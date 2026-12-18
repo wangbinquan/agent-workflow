@@ -140,6 +140,28 @@ agent-workflow backup verify <file|--all> [--deep]  # 整读一遍并与回执�
 `walCheckpointIntervalMs > 0` 时 daemon 周期执行 `PRAGMA wal_checkpoint(TRUNCATE)`，
 把 WAL 帧折进主库文件并截断 `-wal`，避免长期运行下 `-wal` 无界膨胀。默认关（0）。
 
+### 1.5 托管部署（CrewStation）的备份
+
+托管备份是一个 CrewStation 对象（单机 PostgreSQL 逻辑备份格式加侧车 `hosted-backup.json`，不含工作区），
+目录在 `GET /api/backup`（设置页的「托管备份与恢复」卡片），操作见 [CrewStation 备份与恢复](./crewstation-deployment.md#备份与恢复)。
+RFC-718 起与 §1.1 的单机备份对齐：
+
+- **读回之后才可用**：归档在一次性目录里按 RFC-716 写好、读回，上传之后再从对象存储**完整下载一遍**
+  （对象客户端按上传回执核对大小与 SHA-256；摘要相同即与读回过的本地归档逐字节相同，下载的字节不落盘），然后才在同一个事务里
+  把对象发布与目录行标为 `ready`。读回失败的备份以 `failed` 结束（`backup-read-back-failed`），对象随失败路径释放；每次备份多一次下载。
+- **校验下载整个归档**：「校验」下载并读回整个归档，再比较归档里的 `manifest.json` / `hosted-backup.json` 与目录行
+  （备份 id、种类、schema 摘要、源代次、内容计数）。对象不存在报 `backup-archive-unavailable`，内容与记录不符、
+  归档损坏或与目录行不一致报 `backup-archive-damaged`（都是 409）；对象存储暂时不可用或网络出错照原样报错（不是对归档的结论）；成功结果的形状不变。
+  校验要下载并读完整个归档，很大的归档可能碰到既有的请求时限（守护进程 255 秒空闲、前端 300 秒）。
+- **卡住的构建会失败**：构建者在构建、上传与读回期间每 30 秒给自己的目录行续心跳（`updatedAt`）；心跳超过 10 分钟的
+  `building` 行（构建者已不在，同一执行纪元也一样）在下一次备份请求或修剪时被判 `failed`，目录也把它显示为失败，
+  「创建」随即可用。构建失败后的清理写在进程内最多试三次（间隔 1 秒、2 秒），仍失败就留给心跳超时。
+  目录的“失败”是按心跳推断的：构建者其实还活着、只是写不了库超过 10 分钟时，若这期间没有请求或修剪把它判失败，写库恢复后它会续上心跳照常完成（显示回到创建中、可用）。
+- **删除**：有备份权限（`backup:run`，与创建相同）的用户可以在卡片上删除已完成、且不是当前恢复来源的备份
+  （`DELETE /api/backup/:backupId`，确认后执行）：恢复来源报 `backup-restore-source-protected`，未完成的报
+  `backup-not-ready`，不存在的报 `backup-not-found`（404）。删除与修剪一样只释放目录引用，对象在备份释放水位之后由维护任务解除固定；删除的备份在列表里显示为已释放，30 天后从历史里清除。
+  单机部署没有这条路由。
+
 ---
 
 ## 2. 恢复
@@ -327,6 +349,12 @@ epoch-2 PostgreSQL 备份走同 epoch logical restore：目标先安装 native h
 新增表为空；含其他变更的版本需用备份对应的 binary 恢复后再升级（RFC-401 §10.4）。generation / first-write
 由目标恢复协议建立，不能把源的活动 writer 状态当成新安装继续使用。托管动作及两个 Job
 见 [CrewStation 备份与恢复](./crewstation-deployment.md#备份与恢复)。
+
+托管恢复 Job 在日志里打印一行结果（RFC-718）：`hosted restore: restored`（本次恢复）或 `hosted restore: already finalized`
+（同一恢复已完成，重复的尝试），带操作、代次、备份、`restored=`、续做时的 `resumedFrom=` 与各 owner 归一的计数。
+恢复定稿时把跑过的 owner 归一记进 `hosted-restore` 回执；独立校验 Job 要求部署装配的每个 owner 归一都在其中，
+缺失时以 `hosted-restore-normalization-missing` 失败（不打印回执、非零退出、原因写进日志），CrewStation 记一次可重试的失败；
+满足时回执与此前逐字节相同。
 
 若当前安装还有 open epoch switch，首写前的 restore / provider move 会被拒绝，并提示先
 `complete` 或 `rollback`。已首写时，替换 pointer 前先持久化该 switch 的完成与保留记录；

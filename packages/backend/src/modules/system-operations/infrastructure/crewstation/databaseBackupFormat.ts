@@ -13,6 +13,20 @@ import {
 export const HOSTED_BACKUP_OWNER = 'database-backup'
 export const HOSTED_BACKUP_SIDECAR = 'hosted-backup.json'
 
+/** RFC-718: a building backup renews its catalog row's `updatedAt` this often (fenced, while it builds, uploads and
+ * reads its archive back). */
+export const HOSTED_BACKUP_HEARTBEAT_MS = 30_000
+/** RFC-718: a building row whose heartbeat is older than this has no live builder: `recover()` fails it and the catalog
+ * presents it as failed. Twenty heartbeats; a build, an upload and a read-back keep renewing it. */
+export const HOSTED_BACKUP_STALE_MS = 10 * 60_000
+
+/** RFC-718: a `building` row whose builder stopped renewing it. */
+export const hostedBackupHeartbeatExpired = (
+  row: { readonly state: string; readonly updatedAt: number },
+  now: number,
+  staleAfterMs: number = HOSTED_BACKUP_STALE_MS,
+): boolean => row.state === 'building' && row.updatedAt < now - staleAfterMs
+
 export const HostedBackupContents = z
   .object({
     workflows: z.number().int().nonnegative(),

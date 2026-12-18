@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { HostedBackupCatalog, HostedBackupVerification } from '@agent-workflow/shared'
 import { HostedBackupCard } from '../src/components/settings/HostedBackupCard'
@@ -22,7 +22,9 @@ const actor: MeResponse = {
   pats: [],
 }
 const backupId = '01a13e6d-3e00-7000-9e3c-000000000001'
-const catalog: HostedBackupCatalog = {
+const deletableId = '01a13e6d-3e00-7000-9e3c-000000000002'
+const failedId = '01a13e6d-3e00-7000-9e3c-000000000003'
+const protectedCatalog: HostedBackupCatalog = {
   backups: [
     {
       id: backupId,
@@ -35,6 +37,30 @@ const catalog: HostedBackupCatalog = {
   ],
   hasMore: false,
 }
+// RFC-718: a deletable completed backup, the protected restore source and a failed attempt.
+const mixedCatalog: HostedBackupCatalog = {
+  backups: [
+    {
+      id: deletableId,
+      kind: 'scheduled',
+      state: 'ready',
+      createdAt: 3,
+      sizeBytes: 3 * 1024 * 1024,
+      protected: false,
+    },
+    ...protectedCatalog.backups,
+    {
+      id: failedId,
+      kind: 'manual',
+      state: 'failed',
+      createdAt: 0,
+      sizeBytes: null,
+      protected: false,
+    },
+  ],
+  hasMore: false,
+}
+let catalog: HostedBackupCatalog
 const verification: HostedBackupVerification = {
   backupId,
   verifiedAt: 2,
@@ -48,7 +74,8 @@ const verification: HostedBackupVerification = {
 let client: QueryClient
 let currentActor: MeResponse
 let calls: { path: string; method: string; body: unknown }[]
-let failVerification = false
+let failVerification: false | 'backup-archive-unavailable' | 'backup-archive-damaged' = false
+let failDelete: string | null = null
 beforeEach(async () => {
   await i18n.changeLanguage('en-US')
   setBaseUrl(`http://backup-${crypto.randomUUID()}.test`)
@@ -59,7 +86,9 @@ beforeEach(async () => {
   currentActor = actor
   client.setQueryData(meQueryOptions('backup-token').queryKey, actor)
   calls = []
+  catalog = protectedCatalog
   failVerification = false
+  failDelete = null
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const path = new URL(String(input)).pathname
     const method = init?.method ?? 'GET'
@@ -70,10 +99,22 @@ beforeEach(async () => {
     if (path === `/api/backup/${backupId}/verify`)
       return failVerification
         ? Response.json(
-            { ok: false, code: 'backup-archive-unavailable', message: 'object digest mismatch' },
+            { ok: false, code: failVerification, message: 'object digest mismatch' },
             { status: 409 },
           )
         : Response.json(verification)
+    if (method === 'DELETE' && path.startsWith('/api/backup/')) {
+      const id = path.slice('/api/backup/'.length)
+      if (failDelete !== null)
+        return Response.json({ ok: false, code: failDelete, message: 'refused' }, { status: 409 })
+      catalog = {
+        ...catalog,
+        backups: catalog.backups.map((row) =>
+          row.id === id ? { ...row, state: 'released' as const } : row,
+        ),
+      }
+      return Response.json({ backupId: id, state: 'released' })
+    }
     throw new Error(`unexpected ${path}`)
   })
 })
@@ -118,7 +159,7 @@ test.each(['en-US', 'zh-CN'])(
 )
 
 test('standby disables creation but allows verification, and failed verification exposes no restore reference', async () => {
-  failVerification = true
+  failVerification = 'backup-archive-unavailable'
   await show(true)
   expect(screen.getByRole('button', { name: i18n.t('hostedBackup.create') })).toHaveProperty(
     'disabled',
@@ -148,4 +189,86 @@ test('missing backup permission prevents queries and all actions', async () => {
   await show(false, true, false)
   expect(screen.queryByText(i18n.t('hostedBackup.title'))).toBeNull()
   expect(calls).toEqual([])
+})
+
+// RFC-718 (b): the verify downloads and reads the archive back; a damaged archive has its own outcome.
+test('a damaged archive is reported as damaged and exposes no restore reference', async () => {
+  // The outcome has its own message in both languages (not the key echoed back).
+  for (const language of ['en-US', 'zh-CN'])
+    for (const key of ['errors.backup-archive-damaged', 'errors.backup-restore-source-protected'])
+      expect(i18n.exists(key, { lng: language })).toBe(true)
+  failVerification = 'backup-archive-damaged'
+  await show()
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('hostedBackup.verify') }))
+  await screen.findByText(i18n.t('errors.backup-archive-damaged'))
+  expect(screen.queryByText(i18n.t('errors.backup-archive-unavailable'))).toBeNull()
+  expect(screen.queryByRole('textbox', { name: i18n.t('hostedBackup.reference') })).toBeNull()
+})
+
+// RFC-718 (e): only a completed backup that is not the restore source offers Delete; deleting asks first.
+test.each(['en-US', 'zh-CN'])(
+  'a completed backup that is not the restore source is deleted after a confirmation (%s)',
+  async (language) => {
+    await i18n.changeLanguage(language)
+    catalog = mixedCatalog
+    await show()
+    const deleteButtons = screen.getAllByRole('button', { name: i18n.t('hostedBackup.delete') })
+    expect(deleteButtons).toHaveLength(1)
+    const row = deleteButtons[0]!.closest('tr')!
+    expect(within(row).getByText(i18n.t('hostedBackup.scheduled'))).toBeTruthy()
+    expect(deleteButtons[0]!.className).toContain('btn--danger')
+    fireEvent.click(deleteButtons[0]!)
+    const dialog = await screen.findByRole('dialog', { name: i18n.t('hostedBackup.deleteTitle') })
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(false)
+    const confirm = within(dialog).getByRole('button', {
+      name: i18n.t('hostedBackup.deleteConfirm'),
+    })
+    expect(confirm.className).toContain('btn--danger')
+    const listsBefore = calls.filter((call) => call.path === '/api/backup').length
+    fireEvent.click(confirm)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls.filter((call) => call.method === 'DELETE')).toEqual([
+      { path: `/api/backup/${deletableId}`, method: 'DELETE', body: null },
+    ])
+    // The catalog is read again and shows the backup as deleted.
+    await waitFor(() =>
+      expect(calls.filter((call) => call.path === '/api/backup').length).toBeGreaterThan(
+        listsBefore,
+      ),
+    )
+    await screen.findByText(i18n.t('hostedBackup.states.released'))
+    expect(screen.queryAllByRole('button', { name: i18n.t('hostedBackup.delete') })).toHaveLength(0)
+  },
+)
+
+test('cancelling the confirmation deletes nothing', async () => {
+  catalog = mixedCatalog
+  await show()
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('hostedBackup.delete') }))
+  const dialog = await screen.findByRole('dialog', { name: i18n.t('hostedBackup.deleteTitle') })
+  fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('common.cancel') }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(calls.some((call) => call.method === 'DELETE')).toBe(false)
+})
+
+test('a refused delete keeps the confirmation open with the reason', async () => {
+  catalog = mixedCatalog
+  failDelete = 'backup-restore-source-protected'
+  await show()
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('hostedBackup.delete') }))
+  const dialog = await screen.findByRole('dialog', { name: i18n.t('hostedBackup.deleteTitle') })
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: i18n.t('hostedBackup.deleteConfirm') }),
+  )
+  await within(dialog).findByText(i18n.t('errors.backup-restore-source-protected'))
+  expect(screen.getByRole('dialog', { name: i18n.t('hostedBackup.deleteTitle') })).toBeTruthy()
+})
+
+test('standby disables Delete', async () => {
+  catalog = mixedCatalog
+  await show(true)
+  expect(screen.getByRole('button', { name: i18n.t('hostedBackup.delete') })).toHaveProperty(
+    'disabled',
+    true,
+  )
 })

@@ -8,6 +8,7 @@ import type {
 import type { CommandContext, QueryContext } from '@/modules/identity-access/public/participants'
 import type {
   HostedBackupCatalog,
+  HostedBackupDeletion,
   HostedBackupId,
   HostedBackupVerification,
 } from '@agent-workflow/shared'
@@ -23,6 +24,10 @@ export interface SystemOperationCommands {
   readonly stageRestore: StageRestoreCommand
   readonly cancelStagedRestore: CancelStagedRestoreCommand
   readonly activateLocalRestore: ActivateLocalRestoreCommand
+  /** RFC-718: hosted only (registered with the hosted catalog) — delete a completed backup. */
+  readonly deleteHostedBackup?: {
+    execute(context: CommandContext, input: HostedBackupId): Promise<HostedBackupDeletion>
+  }
 }
 
 export interface SystemOperationQueries {

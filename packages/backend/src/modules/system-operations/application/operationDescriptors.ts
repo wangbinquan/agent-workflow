@@ -7,9 +7,11 @@
 import { z } from 'zod'
 import {
   HostedBackupCatalogSchema,
+  HostedBackupDeletionSchema,
   HostedBackupVerificationSchema,
   HostedBackupIdSchema,
   type HostedBackupCatalog,
+  type HostedBackupDeletion,
   type HostedBackupId,
   type HostedBackupVerification,
 } from '@agent-workflow/shared'
@@ -81,6 +83,12 @@ export interface SystemOperationDescriptors {
     HostedBackupId,
     HostedBackupVerification,
     QueryContext
+  >
+  /** RFC-718: hosted only — delete a completed backup (`DELETE /api/backup/:backupId`). */
+  readonly deleteHostedBackup?: CommandOperationDescriptor<
+    HostedBackupId,
+    HostedBackupDeletion,
+    CommandContext
   >
   /** RFC-716: the standalone backup catalog (absent with a hosted catalog). */
   readonly localBackupCatalog?: QueryOperationDescriptor<
@@ -300,6 +308,27 @@ export function createSystemOperationDescriptors(input: {
       invoke: (context: QueryContext, command: HostedBackupId) =>
         input.queries.verifyHostedBackup!.execute(context, command),
     })
+  const deleteHostedBackup: SystemOperationDescriptors['deleteHostedBackup'] =
+    input.commands.deleteHostedBackup &&
+    Object.freeze({
+      id: operationId('system-operations.delete-hosted-backup.v1'),
+      kind: 'command',
+      contextKind: 'authenticated-command',
+      summary: 'Delete a completed hosted database backup that is not the active restore source',
+      // RFC-718: the same permission as creating a backup.
+      permissions: BACKUP_PERMISSION,
+      publicErrors: ['validation-failed', 'conflict', 'not-found', 'internal-error'] as const,
+      input: zodOperationCodec(
+        'system-operations.delete-hosted-backup.input.v1',
+        HostedBackupIdSchema,
+      ),
+      output: zodOperationCodec(
+        'system-operations.delete-hosted-backup.output.v1',
+        HostedBackupDeletionSchema,
+      ),
+      invoke: (context: CommandContext, command: HostedBackupId) =>
+        input.commands.deleteHostedBackup!.execute(context, command),
+    })
   const localBackupCatalog: SystemOperationDescriptors['localBackupCatalog'] =
     input.queries.localBackupCatalog &&
     Object.freeze({
@@ -323,6 +352,7 @@ export function createSystemOperationDescriptors(input: {
     stageRestore,
     ...(hostedBackupCatalog === undefined ? {} : { hostedBackupCatalog }),
     ...(verifyHostedBackup === undefined ? {} : { verifyHostedBackup }),
+    ...(deleteHostedBackup === undefined ? {} : { deleteHostedBackup }),
     ...(localBackupCatalog === undefined ? {} : { localBackupCatalog }),
   })
 }

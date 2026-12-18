@@ -9,6 +9,8 @@ export interface HostedBackupCatalogQueries {
 
 export interface AdminBackupCoordinatorPort {
   readonly catalog?: HostedBackupCatalogQueries
+  /** RFC-718: hosted only (beside `catalog`) — delete a completed backup that is not the active restore source. */
+  readonly retire?: (backupId: string) => Promise<void>
   request(
     input: Readonly<{ includeWorktrees: boolean; kind?: 'manual' | 'scheduled' }>,
     /** RFC-716: who asked (the command's request id is recorded in the attempt and the receipt). */

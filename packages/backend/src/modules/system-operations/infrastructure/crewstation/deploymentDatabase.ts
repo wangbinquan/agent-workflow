@@ -6,7 +6,10 @@ import {
   type PostgresqlDatabaseClient,
 } from '@/platform/persistence/postgresqlDatabaseClient'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import { restoreCrewStationDatabaseFromEnvironment } from './crewstationDatabaseRestore'
+import {
+  describeHostedRestoreResult,
+  restoreCrewStationDatabaseFromEnvironment,
+} from './crewstationDatabaseRestore'
 // RFC-370 M0 — system-operations selections of a CrewStation-hosted instance.
 // The platform injects every input through environment variables; a missing
 // input refuses to start and names all of them at once. Bootstrap passes the
@@ -92,7 +95,7 @@ export async function prepareCrewStationMigrationInstallation(input: {
     | undefined
 }) {
   const { contract, liveSchema, environment, env, normalization } = input
-  await restoreCrewStationDatabaseFromEnvironment({
+  const restore = await restoreCrewStationDatabaseFromEnvironment({
     contract,
     liveSchema,
     environment,
@@ -114,7 +117,10 @@ export async function prepareCrewStationMigrationInstallation(input: {
       now: Date.now(),
       installed: prepared.receipt.installedSeeds,
     })
-    const schemaOutcome = prepared.describeSchemaOutcome()
+    // RFC-718: a restore Job reports what it did in one line before the schema outcome.
+    const schemaOutcome =
+      (restore === undefined ? '' : describeHostedRestoreResult(restore)) +
+      prepared.describeSchemaOutcome()
     return {
       ...prepared,
       describeSchemaOutcome: () =>

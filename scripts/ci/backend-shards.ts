@@ -182,6 +182,11 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   // builder's YAML) and their PostgreSQL behaviour (D2 on a PostgreSQL target); core shards run their SQLite half.
   'packages/backend/tests/rfc717-archive-member-oracle.test.ts',
   'packages/backend/tests/rfc717-archive-members.test.ts',
+  // RFC-718: the hosted backup read-back, verify, heartbeat and delete on both engines; core shards run the SQLite half.
+  'packages/backend/tests/rfc718-hosted-backup-alignment.test.ts',
+  // RFC-718 (d): the hosted restore receipt's facts (the owner normalizations that ran, the verify Job's receipt derived
+  // from them, the restore Job's result line) need a real hosted restore; this suite also stays in the migration tier.
+  'packages/backend/tests/rfc370-m3-hosted-database-restore.integration.test.ts',
 ] as const)
 
 /**

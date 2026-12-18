@@ -7,7 +7,8 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 export interface RestoreNormalizationParticipant {
-  /** Owner context name, used for diagnostics only. */
+  /** Owner context name: diagnostics, and (RFC-718) the hosted restore receipt records it as run; the hosted verify
+   * Job requires every name its assembly binds. */
   readonly name: string
   /** Idempotent: a resumed restore runs every participant again, each in its own transaction. */
   normalize(

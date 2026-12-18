@@ -30,6 +30,11 @@ export interface HostedBackupMessages {
   restoreStep3: string
   changedPermission: string
   verifiedAt: string
+  /** RFC-718: deleting a completed backup. */
+  delete: string
+  deleteTitle: string
+  deleteDescription: string
+  deleteConfirm: string
   states: Record<'building' | 'ready' | 'failed' | 'released', string>
 }
 export const hostedBackupZh: HostedBackupMessages = {
@@ -68,6 +73,11 @@ export const hostedBackupZh: HostedBackupMessages = {
     '恢复后运行中的任务被中断，未完成任务暂停自动恢复；核对各任务的工作区后再手工续跑。',
   changedPermission: '当前账号或备份权限已变化，请刷新页面。',
   verifiedAt: '校验时间：{{time}}',
+  delete: '删除',
+  deleteTitle: '删除这份备份？',
+  deleteDescription:
+    '将删除 {{time}} 创建的备份（{{size}}）。它的恢复引用随之失效，归档在保留期结束后从对象存储中释放；此操作不可撤销。',
+  deleteConfirm: '删除备份',
   states: {
     building: '创建中',
     ready: '可用',
@@ -113,6 +123,11 @@ export const hostedBackupEn: HostedBackupMessages = {
     'After the restore, running tasks are interrupted and unfinished tasks stay paused for automatic recovery. Check each task workspace before resuming it manually.',
   changedPermission: 'Your signed-in account or backup permission changed. Refresh the page.',
   verifiedAt: 'Verified at {{time}}',
+  delete: 'Delete',
+  deleteTitle: 'Delete this backup?',
+  deleteDescription:
+    'The backup created {{time}} ({{size}}) will be deleted. Its restore reference stops working and its archive is released from object storage once retention allows. This cannot be undone.',
+  deleteConfirm: 'Delete backup',
   states: {
     building: 'Building',
     ready: 'Ready',

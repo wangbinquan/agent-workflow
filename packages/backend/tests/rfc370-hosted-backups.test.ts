@@ -2,12 +2,14 @@ import { registerContentObjectInTx } from '@/platform/content/infrastructure/con
 // RFC-370 v3 V5 — hosted database backups and their catalog. Locks: a backup
 // is one archive published through the neutral journal in the transaction that
 // makes the catalog row ready; workspaces are refused (C10); prune and failure
-// only release catalog references (maintenance unpins behind the horizon); the
-// lightweight verify is catalog + `stat`, never a download.
+// only release catalog references (maintenance unpins behind the horizon).
+// RFC-718: the verify downloads and reads the archive back (it used to be a
+// `stat`); the read-back, heartbeat and delete cases are in
+// `rfc718-hosted-backup-alignment.test.ts`.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
@@ -30,6 +32,7 @@ import type { PostgresqlLogicalSource } from '@/platform/persistence/postgresqlL
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { describeEachProvider } from './helpers/eachProvider'
 import { objectFixture } from './helpers/rfc370Objects'
+import { writeHostedBackupArchive } from './helpers/hostedBackupArchive'
 
 const SPACE = '01a13e6d-3e00-7000-9e3c-00000000aaaa'
 
@@ -58,6 +61,7 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
       db: harness.db,
       fence,
       publications: journal.publications,
+      objects: objects.objects,
       installation: 'project/service',
       objectSpaceId: SPACE,
       keyFingerprint: 'f'.repeat(64),
@@ -71,8 +75,6 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
         if (failArchive) throw new Error('archive-export-failed')
         const directory = mkdtempSync(join(tmpdir(), 'rfc370-backup-test-'))
         directories.push(directory)
-        const path = join(directory, 'backup.tar.gz')
-        writeFileSync(path, `archive of ${request.backupId}`)
         const sidecar: HostedBackupSidecar = {
           format: 'aw-hosted-database-backup-v2',
           backupId: request.backupId,
@@ -86,6 +88,8 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
           sourceGenerationId: 'dbg_hosted_backup_test',
           contents: { workflows: 3, skills: 2 },
         }
+        // RFC-718: the object is read back before ready, so the archive is a real one.
+        const path = await writeHostedBackupArchive(directory, sidecar)
         return { path, sidecar, dispose: () => rmSync(directory, { recursive: true, force: true }) }
       },
     })
@@ -170,7 +174,8 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
       state: 'building',
       activeSlot: 'global',
       createdAt: 1,
-      updatedAt: 1,
+      // RFC-718: a live builder's heartbeat (an expired one is failed: rfc718-hosted-backup-alignment.test.ts).
+      updatedAt: 10_000_000,
     })
     await expect(f.backups.backup.request({ includeWorktrees: false })).rejects.toMatchObject({
       code: 'backup-in-progress',
@@ -258,7 +263,7 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
     )
   })
 
-  test('the catalog verifies a ready backup with stat only and reports missing archives', async () => {
+  test('the catalog verifies a ready backup by reading its archive back and reports missing archives', async () => {
     const f = fixture({ protectedIds: [] })
     const receipt = await f.backups.backup.request({ includeWorktrees: false })
     const [row] = await f.rows()
@@ -275,6 +280,12 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
       workflows: 3,
       skills: 2,
     })
+    // RFC-718: a download whose bytes are not the recorded archive is damaged, not verified.
+    f.tamper('body')
+    await expect(f.catalog.verify(row!.id)).rejects.toMatchObject({
+      code: 'backup-archive-damaged',
+    })
+    f.tamper(undefined)
     await expect(f.catalog.verify('01a13e6d-3e00-7000-9e3c-0000000000e9')).rejects.toMatchObject({
       code: 'backup-not-found',
     })

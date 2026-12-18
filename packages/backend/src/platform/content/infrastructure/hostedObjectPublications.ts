@@ -432,6 +432,8 @@ export function createHostedObjectPublications(input: {
       await eachLimited(bound, options.concurrency ?? 1, async (entry, index) => {
         receipts[index] = await transfer(entry)
       })
+      // RFC-718: the stored bytes are read back before anything becomes ready.
+      await options.readBack?.(receipts)
       await write(async (tx) => {
         for (let index = 0; index < bound.length; index++)
           await markReady(tx, bound[index]!, receipts[index]!)

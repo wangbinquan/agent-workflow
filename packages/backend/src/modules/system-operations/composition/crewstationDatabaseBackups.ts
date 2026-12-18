@@ -1,6 +1,8 @@
 // RFC-370 v3 V5 — assemble hosted database backups: the standalone PostgreSQL
 // logical backup format, stored as one CS object through the publication
 // journal. Assembly only; provenance and catalog reads live in infrastructure.
+// RFC-718: the object client's download serves the read-back before ready and the catalog's verify; `retire` is handed
+// out as the hosted delete.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import type { CrewStationStreamObjectStorage } from '@/platform/crewstation/objectStorage'
@@ -22,7 +24,7 @@ export function composeCrewStationDatabaseBackups(input: {
   readonly db: PersistenceDb
   readonly runtime: PostgresqlDatabaseRuntime
   readonly fence: CrewStationMutationFence
-  readonly objects: Pick<CrewStationStreamObjectStorage, 'stat'>
+  readonly objects: Pick<CrewStationStreamObjectStorage, 'open'>
   readonly publications: HostedObjectPublications
   readonly installation: string
   readonly objectSpaceId: string
@@ -58,6 +60,7 @@ export function composeCrewStationDatabaseBackups(input: {
         objects: input.objects,
         protectedBackupIds: provenance,
       }),
+      retire: selected.retire,
     },
   }
 }

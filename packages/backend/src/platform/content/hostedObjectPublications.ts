@@ -62,6 +62,10 @@ export interface HostedObjectPublishOptions {
   /** Runs in the fenced transaction that marks every publication ready, so the
    * owner's reference rows and the ready publications become visible together. */
   readonly commit?: (tx: PersistenceDb, receipts: readonly HostedObjectReceipt[]) => Promise<void>
+  /** RFC-718: the owner reads the stored objects back after every transfer and its upload receipt check, before the
+   * fenced transaction above. A throw fails the publish: no publication becomes ready and `commit` never runs (the
+   * publications stay pending for the owner's own failure path to release). */
+  readonly readBack?: (receipts: readonly HostedObjectReceipt[]) => Promise<void>
   /** Bounded parallel transfers (default 1). */
   readonly concurrency?: number
 }

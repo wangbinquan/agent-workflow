@@ -1,8 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { HostedBackupCatalogSchema, HostedBackupVerificationSchema } from '@agent-workflow/shared'
+import {
+  HostedBackupCatalogSchema,
+  HostedBackupDeletionSchema,
+  HostedBackupVerificationSchema,
+  type HostedBackupCatalog,
+} from '@agent-workflow/shared'
 import { api } from '@/api/client'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Dialog } from '@/components/Dialog'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Field, TextArea } from '@/components/Form'
@@ -19,7 +25,8 @@ import { SettingsCard } from './SettingsCard'
 
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`
 
-/** RFC-370 v3 V5: hosted backups are database archives; workspaces are not part of them. */
+/** RFC-370 v3 V5: hosted backups are database archives; workspaces are not part of them.
+ * RFC-718: a completed backup that is not the active restore source can be deleted (after a confirmation). */
 export function HostedBackupCard({ canRun }: { canRun: boolean }) {
   const revision = useAuthSessionRevision()
   const permitted = usePermission('backup:run')
@@ -33,7 +40,9 @@ function HostedBackupContents({ revision }: { revision: number }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<HostedBackupCatalog['backups'][number] | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null)
   const queryKey = ['hosted-backups', revision]
   const assertCurrent = () => {
     if (revision !== getAuthSessionRevision() || !hasPermissionAtRequest(client, 'backup:run'))
@@ -69,6 +78,19 @@ function HostedBackupContents({ revision }: { revision: number }) {
     onSuccess: () => {
       setCopied(false)
       setCopyError(null)
+    },
+  })
+  // RFC-718: a hosted delete; the ConfirmDialog shows its error and closes only when it succeeded.
+  const remove = useMutation({
+    mutationFn: async (backupId: string) => {
+      assertCurrent()
+      availability.assertAvailable()
+      return HostedBackupDeletionSchema.parse(
+        await api.delete(`/api/backup/${encodeURIComponent(backupId)}`),
+      )
+    },
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey })
     },
   })
   const date = (time: number) => new Date(time).toLocaleString(i18n.language)
@@ -113,7 +135,13 @@ function HostedBackupContents({ revision }: { revision: number }) {
                 <thead>
                   <tr>
                     {(['createdAt', 'kind', 'state', 'size', 'actions'] as const).map((key) => (
-                      <th key={key}>{t(`hostedBackup.${key}`)}</th>
+                      // The actions header lines up with its right-aligned buttons (`.data-table__actions`).
+                      <th
+                        key={key}
+                        className={key === 'actions' ? 'data-table__actions' : undefined}
+                      >
+                        {t(`hostedBackup.${key}`)}
+                      </th>
                     ))}
                   </tr>
                 </thead>
@@ -137,7 +165,7 @@ function HostedBackupContents({ revision }: { revision: number }) {
                         {row.protected && <p className="muted">{t('hostedBackup.protected')}</p>}
                       </td>
                       <td>{row.sizeBytes === null ? '—' : megabytes(row.sizeBytes)}</td>
-                      <td>
+                      <td className="data-table__actions">
                         <button
                           type="button"
                           className="btn btn--sm"
@@ -146,6 +174,19 @@ function HostedBackupContents({ revision }: { revision: number }) {
                         >
                           {t('hostedBackup.verify')}
                         </button>
+                        {row.state === 'ready' && !row.protected && (
+                          <button
+                            type="button"
+                            className="btn btn--sm btn--danger"
+                            disabled={!availability.available || remove.isPending}
+                            onClick={(event) => {
+                              deleteTriggerRef.current = event.currentTarget
+                              setDeleting(row)
+                            }}
+                          >
+                            {t('hostedBackup.delete')}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -156,6 +197,26 @@ function HostedBackupContents({ revision }: { revision: number }) {
         </QueryState>
         {query.data?.hasMore && <p className="muted">{t('hostedBackup.recent')}</p>}
       </div>
+      <ConfirmDialog
+        open={deleting !== null}
+        title={t('hostedBackup.deleteTitle')}
+        description={
+          deleting === null
+            ? ''
+            : t('hostedBackup.deleteDescription', {
+                time: date(deleting.createdAt),
+                size: deleting.sizeBytes === null ? '—' : megabytes(deleting.sizeBytes),
+              })
+        }
+        confirmLabel={t('hostedBackup.deleteConfirm')}
+        tone="danger"
+        triggerRef={deleteTriggerRef}
+        onClose={() => setDeleting(null)}
+        onConfirm={async () => {
+          if (deleting === null) return
+          await remove.mutateAsync(deleting.id)
+        }}
+      />
       <Dialog
         open={selected !== null}
         title={t('hostedBackup.verify')}

@@ -17,13 +17,13 @@
    `recover()` 是一条带条件的 `UPDATE`：`building` 且（别的纪元，或 `updatedAt` 早于 10 分钟）→ `failed` 并释放发布，条件由更新本身复核（活的构建者刚续过的行不动）。不加列、不加迁移。维护 Worker 自己的实例走同一规则，心跳新鲜的行不会被它判失败。
    失败时的清理写在进程内重试（共 3 次，间隔 1 秒、2 秒），仍失败就留给心跳超时。时钟是同一进程的 `Date.now()`；别的纪元由纪元规则兜住。
    **目录读取把心跳超时的 `building` 行呈现为 `failed`（纯读）**，不在目录里执行 `recover()`：`GET /api/backup` 是 standby 也允许、不带执行组的查询（`inbound/http/backupRoutes.ts`），写库要围栏（实例不 active 时抛错，`deploymentDatabase.ts`），且设置页在有 `building` 行时每 3 秒轮询（`HostedBackupCard.tsx`）；“创建”只被列出的 `building` 行禁用，呈现为失败即解开。下一次请求或修剪在库里判失败。
-   余项：心跳证明进程活着、不证明在推进（挂住但活着的构建者一直续）；构建期间写库冻结超过 10 分钟会使这次构建失败（可重试）；交接时旧纪元的 `building` 行在目录里最多显示 10 分钟（目录不知道纪元；今天要等下一次修剪或请求）。
+   余项：心跳证明进程活着、不证明在推进（挂住但活着的构建者一直续）；构建期间写库冻结超过 10 分钟，目录会把这行显示为失败，若这期间有请求或修剪执行 `recover()` 就在库里判失败（可重试），没有则写库恢复后构建者续上心跳照常完成、显示回到创建中 / 可用（实现门 Q4）；交接时旧纪元的 `building` 行在目录里最多显示 10 分钟（目录不知道纪元；今天要等下一次修剪或请求）。
 4. **(d) 回执由事实推出**：托管恢复在定稿时把跑过的 owner 归一（名单与计数）记进 `hosted-restore` 回执（`infrastructure/crewstation/epoch2RestoreReceipt.ts` 的 `HostedEpoch2RestoreReceipt`，新增可选字段 `normalization`）。回执的读者不是严格 schema（`JSON.parse` 加对解析值的摘要，`epoch2RestoreReceipt.ts`），
    回滚到旧二进制照读（设计门用 HEAD 的二进制对候选恢复的库实测：读回执、摘要过、验证 Job 打印常量回执、恢复 Job 视为已定稿）。
    `verifyHostedDatabaseRestore`（`infrastructure/crewstation/databaseRestoreVerification.ts`）要求名单含 **bootstrap 为恢复 Job 绑定的每个 owner**（今天 = task-execution；由 `bootstrap/deployment.ts` 交入 `requiredNormalization`，system-operations 不写死 owner 名）；“跑过”指名单里有它，计数可为 0。
    不满足时以 `hosted-restore-normalization-missing` 失败：不打印回执行、退出码 1、原因进 stderr；CrewStation 记一次 `failure: 'exit'` 的可重试失败（不读日志）。满足时回执行与今天逐字节相同（`version: 1` 的五个字段，恰好一行）。
    旧形状的回执照读但不再通过验证——在同一个 CrewStation 恢复操作里不会出现（恢复 Job 与验证 Job 跑同一个镜像）。
-   恢复 Job（`restoreCrewStationDatabaseFromEnvironment`，`infrastructure/crewstation/crewstationDatabaseRestore.ts`）保留恢复结果并打印一行：`hosted restore: restored operation=… generation=… backup=… restored=true normalized=<owner>:<计数>,…`，
+   恢复 Job（`restoreCrewStationDatabaseFromEnvironment`，`infrastructure/crewstation/crewstationDatabaseRestore.ts`）保留恢复结果并打印一行：`hosted restore: restored operation=… generation=… backup=… restored=true normalized=<owner>.<计数器>:<值>,…`（每个计数器一项；跑过但没有计数器的 owner 不出现在这一行，回执里照记，实现门 N3），
    已定稿时 `hosted restore: already finalized … restored=false normalized=none`，续做时加 `resumedFrom=activated`；CrewStation 不解析恢复 Job 的标准输出（只看退出状态，`modules/release/adapters/k8s/databaseRestoreJobs.ts`），迁移 Job 只找自己的标记行，多一行无碍。
 5. **(e) 删除**：装配交出 `retire`（`composition/crewstationDatabaseBackups.ts`），托管部署独有的 `DELETE /api/backup/:backupId` 绑定 `system-operations.delete-hosted-backup.v1`：命令，权限 `backup:run`（与创建备份相同），执行组 `maintenance`（standby 答 503），输出 `{ backupId, state: 'released' }`（共享的 `HostedBackupDeletionSchema`）；
    操作目录登记、合同登记表（`tests/contracts/registry.ts`）加一条。**不进 MCP 面账本**：RFC-329 的守卫只量独立部署挂出的路由，给没挂出的路由记一条会被判为过期（今天托管独有的 `GET /api/backup`、`POST …/verify` 也不在账本里）。
@@ -53,13 +53,14 @@
 - (d)：空的 owner 归一集合 → 验证 Job 失败、无回执行；正常 → 回执逐字节与今天相同；旧形状的 `hosted-restore` 回执照读；恢复 Job 打印的结果行区分恢复与重复。
 - (e)：删除已完成 → `released`、对象释放；恢复来源 → 受保护；未完成 → 未完成；不存在 → 404；独立部署无路由；合同登记、MCP 面账本、操作目录唯一；前端卡片的删除与确认对话框（Vitest，按角色断言）。
 - 守卫：RFC-317、RFC-562、操作目录（一条路由一个操作）、`api-contract-coverage`、前端公共组件约束。
-- **(d) 在推送档也有行为用例**（设计门 should-fix 5：今天 Job 级的恢复与验证只在迁移层 `rfc370-m3-hosted-database-restore.integration` 里跑，`mode=full` 与夜间才有）：`rfc718` 用例文件的 PostgreSQL 一半在进程内恢复一份托管归档并验证——回执记下归一名单、缺 owner 时验证失败、成功回执的五个字段逐字节；恢复 Job 结果行的格式化是纯函数，单测加源码锁（迁移 Job 打印它）。
+- **(d) 在推送档也有行为用例**（设计门 should-fix 5：今天 Job 级的恢复与验证只在迁移层 `rfc370-m3-hosted-database-restore.integration` 里跑，`mode=full` 与夜间才有）：把 `rfc370-m3-hosted-database-restore.integration`（进程内的托管恢复与验证——回执记下归一名单、缺 owner 时验证失败、成功回执的五个字段逐字节——以及经对象端点的迁移 / 验证 Job 输出）加进推送档的 PostgreSQL 通道（`TEST_BACKEND_POSTGRESQL_FILES`），迁移层照旧跑；另写一份同样的进程内搭建要重建它的大半（真实的托管安装、备份与对象夹具），不取。恢复 Job 结果行的格式化是纯函数，单测在 `rfc718` 文件里。
 - 随改的钉与账本（设计门实测）：`rfc370-hosted-backups` 的夹具（构建接缝写真归档、“一个构建槽”的行用新鲜的 `updatedAt`）、合同登记表（+DELETE）、RFC-662 预言（`backup-archive-damaged` 409 两处、`backup-archive-unavailable` 409 2 → 1、`backup-not-found` 404 1 → 2）、RFC-518 的导出钉（结果行的格式化若在 `crewstationDatabaseRestore.ts`）、`scripts/ci/backend-shards.ts` 的 `TEST_BACKEND_POSTGRESQL_FILES`（+`rfc718` 文件）与共享池同步、`overlay-ux-inventory` 里 `HostedBackupCard` 的对话框计数 1 → 2；新用例不点名 `PostgresqlLogicalSource`（RFC-359 覆盖对等账本）。
 
 ## 4. 偏离与余项
 
 - 托管恢复较旧 schema 的备份、独立部署与托管恢复安装合一、`contents.skills` 口径：非目标（proposal §3）。
 - 同一实例以同一纪元重新取得所有权的行为未从 CrewStation 源码确定；(c) 不依赖它。
+- 校验下载并读完整个归档：很大的归档可能碰到既有的请求时限（守护进程 255 秒空闲、前端 300 秒；实现门 Q4），本 RFC 不改时限也不把校验改成后台作业，文档写明。
 - RFC-329 的 MCP 面守卫在同一进程里先组装过托管 HTTP 时报 “declared operation has no mounted binding: system-operations.hosted-backup-catalog.v1”（操作目录是进程级的，守卫只把路由表放进作用域）：设计门在 HEAD 与候选上同一种子都复现（同样 3 条），是既有的顺序依赖；CI 的分组不把它们放进同一单元（设计门按候选的分片计划核对过）。不在本 RFC 修，记入 backlog（与 RFC-696 T2c 操作目录的作用域恢复同一类）。
 
 ## 5. 设计门（2026-12-18，本会话派生的只读 subagent，只审功能）
@@ -67,7 +68,41 @@
 在 `703481084` 的 scratch 副本里实现了全部设计（43 个文件，+2,092 / −117），补丁在 `703481084` 上干净地应用；结论**通过（有应改，无 blocking）**，应改都是设计与计划的文字，均已按上文改定：
 
 - **S1** DELETE 不进 MCP 面账本（§0 第 5 条）；**S2** 不存在的 id 今天答 `backup-not-ready`，`retire` 加存在检查、改答 404（RFC-662 预言随改）；**S3** 心跳用 `startInterval`（直接 `setInterval` 使计数 7 → 8，RFC-376 的结构守卫红）；
-  **S4** 计划 T7 / T9 列出随改的钉与账本（§3）；**S5** (d) 的事实只在迁移层有用例 → 推送档加进程内用例（§3）；**S6** 事实不符由 unavailable 改为 damaged（§0 第 2 条写明）。
+  **S4** 计划 T7 / T9 列出随改的钉与账本（§3）；**S5** (d) 的事实只在迁移层有用例 → 托管恢复的集成用例也进推送档的 PostgreSQL 通道（§3）；**S6** 事实不符由 unavailable 改为 damaged（§0 第 2 条写明）。
 - **小项**：(a) 的读回可以只核摘要（采纳，§0 第 1 条）；`objects` 只需 `open`；`POST /api/backup` 多等一次下载；交接时旧纪元的 `building` 行最多显示 10 分钟；心跳证明活着不证明推进；验证不做单飞；RFC-329 守卫的既有顺序依赖（§4）；前端卡片用例单独抓不到英文键缺失（`i18n-keys-symmetry` 抓得到）。
 - **实测**：G1～G5 在两个引擎上都翻为 AC-1～AC-5；30 秒 / 10 分钟够用（真实构建 30.5 秒、事件循环最坏延迟 101 毫秒、16 次续写）；读回 19.9 MB 0.27 秒、197 MB 2.5 秒；HEAD 的二进制读候选恢复的库照常；成员之外的行为不变（架构 153 个文件 1,575 过、回归 45 个文件 1,044 过、PostgreSQL 矩阵 29 个文件 258 过、前端 921 个文件 8,471 过）；
   门禁前后都过（`architecture-report --gates` 的门数组与计数相同）；共享进程（不加 `--isolate`）15 个组装应用的文件 733 过；变异 50 个全抓，其中 4 个（D1、D3、D4、D6）只在迁移层抓到 → S5。
+
+## 6. 实现与集中验证（2026-12-18，共享主树；构建、依赖 `git ls-files` 的检查与测试在逐文件核对一致的 scratch 副本里跑）
+
+实现以设计门的模拟补丁为起点（43 个文件，在共享主树上干净地应用），本会话逐文件读过生产代码后按 §0 的改定补齐：
+
+- (a) 的读回改为完整下载一次、核摘要（`databaseBackupReadBack.ts` 的 `downloadHostedBackupObject`：流读到底、字节丢弃；`readBackHostedBackupObject` 只给验证用），构建者去掉对归档旁车的比对；门的用例里专测那一比对的一条随之删去；
+- (d) 的推送档用例：`rfc370-m3-hosted-database-restore.integration` 进 `TEST_BACKEND_POSTGRESQL_FILES`（RFC-627 的规划器用例 23 → 24）；
+- 门的用例“续写发现行已不在 building 即在上传前停下”原先靠 `Bun.sleep(100)` 等 10 毫秒间隔的续写写完，负载高的 CI 上会偶发失败 → 构建者加一个测试接缝 `onHeartbeat`（每次续写报告是否还找到 building 行），用例等它报告“没找到”，不再等时钟；`eventually` 的上限 2 秒 → 10 秒；
+- 文档（`docs/disaster-recovery.md` §1.5 的读回说法）随改。
+
+候选 = 45 个路径（门的 43 个 + 本 RFC 的 design / plan）；scratch 副本 `v718/clone` 与共享主树逐文件一致后提交为 scratch 提交 `ca8487b26`。
+
+- **静态**：tsgo（backend、frontend、shared）、prettier、eslint `--max-warnings 0`（候选的全部 TS / TSX 与两个 CI 脚本）、`lint:promises`、depcheck（5,153 个模块，0 / 0）、`architecture:report --gates` 都过。`docs/crewstation-deployment.md` 在 HEAD 上就不合 prettier，CI 的格式检查不覆盖 `docs/`，不改它的既有格式。
+- **核心层（SQLite，CI 自己的分片执行器 `run-backend-shard.ts --tier=core --workers=4`，四片逐片）**：两组种子（7281～7284、7291～7294）各 26,368 过 0 红。
+- **PostgreSQL（PostgreSQL 17，两个引擎，逐文件）**：推送档 PostgreSQL 通道的 24 个文件 + 迁移层里引用改动代码或托管备份 / 恢复的 15 个文件（去重 38 个）全过；`rfc718` 40 过、托管恢复集成用例 1 过（21 秒）、托管待命启动与写窗口 1 + 7 过；唯一的跳过是既有门控的 `rfc357-postgresql-page.integration`。
+- **前端**：改动的卡片、对话框清单、i18n 键对称等 5 个文件 34 过；全量前端（921 个文件 8,471 过）沿用设计门在同一份前端内容上的结果（候选的前端文件与门的相同）。
+- **e2e**（候选的 e2e 二进制在 scratch 副本里构建）：碰备份路由的四个运维 spec（设置面板、启动门与清扫、本地恢复、备份与恢复 CLI）27 过（3.5 分钟）；托管部署没有 e2e，由 Job 级的集成用例覆盖。
+- **本机不跑、取 CI**：PostgreSQL 门的 P0 变异阶段、`RUN_GIT_NETWORK` 的用例、迁移层其余部分、Windows 与 macOS。
+
+## 7. 实现门（2026-12-18，本会话派生的只读 subagent，只审功能）
+
+审 scratch 副本的候选 `51c246ec1`（差异 `4b6978bb1..51c246ec1`）：§0 第 1～5 条、§2、§3 与 AC-1～AC-5 都已实现，生产代码没有缺陷；结论**通过（一条应改，都是用例缺口）**。基线与候选跑同一批用例，通过 / 失败没有差别（候选只多了用例）；
+候选的用例放到基线代码上（只补纯函数让文件能加载）有 21 / 48 条因功能缺失而失败，集成用例在第一条新断言（`opens` 0 而不是 1）就失败。变异 64 个抓到 55 个，存活的 9 个按下面处理：
+
+- **S1** 验证有六处行为没有用例钉：清单的 `provider` 与 `rawSqlitePath` 各自的检查（原用例的 SQLite 清单两处一起改）、`includesWorktrees`、行比较的 `kind` 与 `schemaDigest`、“别的平台 / 网络错误原样上抛”。
+  后果：重构把暂时的 503 映射成 `backup-archive-damaged`，设置页会让管理员弃用一份完好的备份，CI 仍绿。补两条用例：每项检查单独改一处；对象端点 503 与网络错误原样到达调用方。
+- **N1** 心跳定时器停下没有用例（删掉 `timer.stop()` 照过）→ 补用例：备份就绪之后十个心跳周期内不再续写。
+- **N2** `docs/disaster-recovery.md` 写“重试三次”，代码是共试三次（间隔 1 秒、2 秒）→ 改文档。**N3** 恢复 Job 的结果行是每个计数器一项 `<owner>.<计数器>:<值>`，没有计数器的 owner 不出现在这一行 → 改 §0 第 4 条。
+- **N4** 操作列的按钮右对齐而表头左对齐 → 表头同用 `.data-table__actions`。**N5** 两个存活变异由别处兜住（读回前后的 `assertBuilding()` 由提交的 `WHERE state='building'` 兜；已定稿恢复的 owner 要求由验证 Job 自己的检查兜），不改。
+- **Q4**：删除的备份在列表里显示为已释放、30 天后清除；创建时读回失败显示通用的内部错误（同 RFC-716 的独立部署）；很大的归档校验可能碰到既有的请求时限；构建者活着但写不了库超过 10 分钟、期间又没有 `recover()` 时，显示会从失败回到创建中 / 可用
+  ——都写进文档（§0 第 3 条余项、§4、`docs/disaster-recovery.md` §1.5），不改行为。
+- **门的实测**：`rfc718` SQLite 21 / 21、两个引擎 40 / 40，模拟 PostgreSQL 通道（只 PostgreSQL）21 条 + 集成用例 1 条（约 23 秒）；机器共享时另跑六组随机种子 240 / 240；分片计划核对：两个文件都在 `TEST_BACKEND_POSTGRESQL_FILES`，集成用例仍在迁移层，都不在 PostgreSQL 门的共享批里。
+- **修后复验**（scratch 副本同步到修后的候选、逐文件与共享主树一致）：tsgo（backend、frontend）、prettier 过；`rfc718` 两个引擎 46 / 46；前端卡片、对话框清单、i18n 键对称 17 / 17；
+  门存活的 7 个变异（B07、B08、B09、B11、B12、B17、C08）在修后的候选上逐个重放，都被新用例在预期的那一项上抓到。

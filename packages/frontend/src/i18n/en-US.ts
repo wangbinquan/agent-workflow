@@ -8206,11 +8206,17 @@ export const enUS: Resources = {
     'backup-in-progress': 'A database backup is already running.',
     'backup-in-progress__hint': 'Wait for it to finish, then refresh the backup list.',
     'backup-not-found': 'This backup no longer exists.',
-    'backup-not-ready': 'Only a completed backup can be verified.',
+    'backup-not-ready': 'Only a completed backup can be verified or deleted.',
     'backup-archive-unavailable':
       'The archive of this backup is no longer available in CrewStation object storage.',
     'backup-archive-unavailable__hint':
       'Do not use its restore reference. Create a new backup and verify that one instead.',
+    'backup-archive-damaged':
+      'The archive of this backup in CrewStation object storage is damaged: its download does not match the backup.',
+    'backup-archive-damaged__hint':
+      'Do not use its restore reference. Create a new backup and verify that one instead.',
+    'backup-restore-source-protected':
+      'This backup is the source of the current database restore and is retained.',
     'network-unreachable__hint':
       'Make sure the daemon is running and the network is reachable, then retry.',
     'request-timeout': 'The request timed out and we stopped waiting.',

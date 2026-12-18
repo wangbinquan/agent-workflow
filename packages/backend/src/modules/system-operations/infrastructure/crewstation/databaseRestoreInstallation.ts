@@ -17,6 +17,8 @@ import {
 //   3. run every owner's restore-normalization participant (no cross-context SQL);
 //   4. finalize: record the per-table digests the verify Job checks and clear
 //      the live-write marker that the normalization writes themselves set.
+//      RFC-718: the final receipt names the owner normalizations that ran and
+//      their counters; the verify Job requires the bound owners among them.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CrewStationStreamObjectStorage } from '@/platform/crewstation/objectStorage'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -36,6 +38,15 @@ import { createHostedSystemRestoreNormalization } from './hostedRestoreNormaliza
 
 const SCHEMA_LOCK = 'rfc359-schema-upgrade'
 
+export interface HostedDatabaseRestoreResult {
+  /** False: this exact restore was already finalized (a repeated Job attempt). */
+  readonly restored: boolean
+  readonly backupId: string
+  /** RFC-718: the copy stage an interrupted restore of this archive was resumed from (null: none to resume). */
+  readonly resumedFrom: string | null
+  readonly normalized: Readonly<Record<string, number>>
+}
+
 export async function restoreHostedDatabaseInstallation(input: {
   readonly headContract: LogicalSchemaContract
   readonly runtime: PostgresqlDatabaseRuntime
@@ -54,7 +65,7 @@ export async function restoreHostedDatabaseInstallation(input: {
   readonly openClient?: (runtime: PostgresqlDatabaseRuntime) => PersistenceDb
   /** RFC-545: the live schema the default client is built with. */
   readonly liveSchema: RuntimeSchemaBinding
-}): Promise<{ restored: boolean; backupId: string; normalized: Readonly<Record<string, number>> }> {
+}): Promise<HostedDatabaseRestoreResult> {
   const now = input.now ?? Date.now
   const artifact = await (input.openArtifact ?? openHostedDatabaseBackupArchive)({
     ...input,
@@ -144,8 +155,11 @@ export async function restoreHostedDatabaseInstallation(input: {
           receipt.backupId !== artifact.sidecar.backupId
         )
           throw new Error('hosted-restore-target-not-empty')
-        await verifyHostedDatabaseRestore(input)
-        return { restored: false, backupId: receipt.backupId, normalized: {} }
+        await verifyHostedDatabaseRestore({
+          ...input,
+          requiredNormalization: input.normalization.map((participant) => participant.name),
+        })
+        return { restored: false, backupId: receipt.backupId, resumedFrom: null, normalized: {} }
       }
     }
     const openTarget = () =>
@@ -190,7 +204,8 @@ export async function restoreHostedDatabaseInstallation(input: {
         ? input.openClient(input.runtime)
         : createPostgresqlDatabaseClient(input.runtime, { liveSchema: input.liveSchema })
     const session = databaseSessionFor(client),
-      normalized: Record<string, number> = {}
+      normalized: Record<string, number> = {},
+      participants: string[] = []
     for (const participant of [
       createHostedSystemRestoreNormalization({
         sidecar: artifact.sidecar,
@@ -204,6 +219,7 @@ export async function restoreHostedDatabaseInstallation(input: {
           now: now(),
         }),
       )
+      participants.push(participant.name)
       for (const [key, value] of Object.entries(counters))
         normalized[`${participant.name}.${key}`] = value
     }
@@ -229,6 +245,8 @@ export async function restoreHostedDatabaseInstallation(input: {
         backupId: artifact.sidecar.backupId,
         logicalDigest: input.contract.digest,
         completedAt: now(),
+        // RFC-718: the facts the verify Job derives its receipt from.
+        normalization: { participants, counters: normalized },
       } satisfies HostedEpoch2RestoreReceipt)
       await transaction.unsafe(
         'UPDATE agent_workflow_meta.first_write SET first_live_write_at=NULL WHERE generation_id=$1',
@@ -241,7 +259,12 @@ export async function restoreHostedDatabaseInstallation(input: {
     } finally {
       await finalizedTarget.close()
     }
-    return { restored: true, backupId: artifact.sidecar.backupId, normalized }
+    return {
+      restored: true,
+      backupId: artifact.sidecar.backupId,
+      resumedFrom: state?.stage ?? null,
+      normalized,
+    }
   } finally {
     try {
       if (locked)

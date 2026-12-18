@@ -13,6 +13,13 @@ import { readContentObject, hostedObjectOf } from '@/platform/content/infrastruc
 // interrupted verified copy -> resumed restore with owner normalization ->
 // release migrate -> CS RFC-042 verify receipt. Uses only the CI test
 // database, never the local CrewStation deployment.
+// RFC-718: the builder reads its object back before ready, the composition
+// hands out the delete, the final restore receipt records the owner
+// normalizations that ran and the verify Job derives its receipt from them
+// (byte-identical when they ran, a failure without receipt when one is missing,
+// also for a receipt written before RFC-718); the restore Job prints one result
+// line (restored / already finalized), end to end through `migrate` and
+// `verify-database-restore` against an object endpoint.
 import {
   readTaskFixtures,
   readWorkflowFixtures,
@@ -43,6 +50,11 @@ import {
   verifyRestoredDatabaseDigests,
   restoredDatabaseDigests,
 } from '@/modules/system-operations/infrastructure/crewstation/databaseRestoreVerification'
+import {
+  readRestoreReceipt,
+  writeRestoreReceipt,
+  type HostedEpoch2RestoreReceipt,
+} from '@/modules/system-operations/infrastructure/crewstation/epoch2RestoreReceipt'
 import {
   createHostedObjectPublications,
   hostedPublicationId,
@@ -94,6 +106,14 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
     }
     const fixture = objectFixture(),
       secretKey = Buffer.alloc(32, 1)
+    let opens = 0
+    const countedObjects = {
+      ...fixture.objects,
+      open: (...args: Parameters<typeof fixture.objects.open>) => {
+        opens++
+        return fixture.objects.open(...args)
+      },
+    }
     const objectSpaceId = '01a13e6d-3e00-7000-9e3c-000000000001'
     const installation = `${environment.project}/${environment.service}`
     const identity = {
@@ -183,7 +203,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
           db,
           runtime: serving.runtime.runtime,
           fence,
-          objects: fixture.objects,
+          objects: countedObjects,
           publications: createHostedObjectPublications({ db, fence, objects: fixture.objects })
             .publications,
           installation,
@@ -194,6 +214,8 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
           code: 'hosted-backup-worktrees-unsupported',
         })
         reference = (await backup.backup.request({ includeWorktrees: false })).path
+        // RFC-718: the real builder read its object back once before the row became ready.
+        expect(opens).toBe(1)
         const archiveRoot = mkdtempSync(join(tmpdir(), 'mc-hosted-metadata-'))
         try {
           const stored = fixture.stored.get(parseHostedBackupReference(reference).id)!
@@ -233,6 +255,20 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
         expect((await backup.backup.catalog!.verify(catalog.backups[0]!.id)).reference).toBe(
           reference,
         )
+        // RFC-718: the verify read the real archive back (manifest and sidecar against the row).
+        expect(opens).toBe(2)
+        // RFC-718: the composition hands out the hosted delete.
+        const second = await backup.backup.request({ includeWorktrees: false })
+        await backup.backup.retire(second.backupId)
+        expect(
+          (await backup.backup.catalog!.list()).backups.find(
+            (entry) => entry.id === second.backupId,
+          ),
+        ).toMatchObject({ state: 'released' })
+        await expect(backup.backup.retire(catalog.backups[0]!.id)).resolves.toBeUndefined()
+        await expect(backup.backup.catalog!.verify(catalog.backups[0]!.id)).rejects.toMatchObject({
+          code: 'backup-not-ready',
+        })
         let targetOpens = 0
         const attempt = (override: Partial<typeof identity> = {}) =>
           restoreHostedDatabaseInstallation({
@@ -354,32 +390,89 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
       }
       expect(await restoreHostedDatabaseInstallation(input)).toMatchObject({
         restored: true,
+        // RFC-718: resumed from the copy stage the interrupted attempt left.
+        resumedFrom: 'activated',
         normalized: {
           'system-operations.adoptedBackups': 1,
           'task-execution.interruptedTasks': 1,
           'task-execution.cancelledBindings': 1,
         },
       })
-      expect(await restoreHostedDatabaseInstallation(input)).toMatchObject({ restored: false })
+      expect(await restoreHostedDatabaseInstallation(input)).toMatchObject({
+        restored: false,
+        resumedFrom: null,
+      })
+      // RFC-718: the final receipt records the owner normalizations that ran and their counters.
+      const finalReceipt = (await readRestoreReceipt<HostedEpoch2RestoreReceipt>(
+        runtime.providerPool(),
+        generation.operationId!,
+        'hosted-restore',
+      ))!
+      expect(finalReceipt.normalization).toMatchObject({
+        participants: ['system-operations', 'task-execution'],
+        counters: {
+          'system-operations.adoptedBackups': 1,
+          'task-execution.interruptedTasks': 1,
+        },
+      })
       // The release Job continues with the ordinary migrate of the same generation.
       await selectDeployment(restoreEnv).migrate()
-      expect(
-        await verifyHostedDatabaseRestore({
-          runtime,
-          reference: reference!,
-          contract,
-          generation: {
-            generationId: generation.generationId,
-            operationId: generation.operationId!,
-          },
-        }),
-      ).toEqual({
+      const verifyInput = {
+        runtime,
+        reference: reference!,
+        contract,
+        generation: {
+          generationId: generation.generationId,
+          operationId: generation.operationId!,
+        },
+        requiredNormalization: ['task-execution'],
+      }
+      const expectedReceipt = {
         version: 1,
         backupReferenceDigest: createHash('sha256').update(reference!).digest('hex'),
         schemaDigest: contract.digest,
         complete: true,
         autoResumeSuspended: true,
-      })
+      } as const
+      const verified = await verifyHostedDatabaseRestore(verifyInput)
+      expect(verified).toEqual(expectedReceipt)
+      // Byte for byte the receipt CrewStation's strict schema accepted before RFC-718 (key order included).
+      expect(JSON.stringify(verified)).toBe(
+        `{"version":1,"backupReferenceDigest":"${expectedReceipt.backupReferenceDigest}","schemaDigest":"${contract.digest}","complete":true,"autoResumeSuspended":true}`,
+      )
+      // An owner the assembly binds but the restore did not record fails the verify (no receipt).
+      await expect(
+        verifyHostedDatabaseRestore({
+          ...verifyInput,
+          requiredNormalization: ['task-execution', 'another-owner'],
+        }),
+      ).rejects.toThrow('hosted-restore-normalization-missing')
+      // A receipt written before RFC-718 is still read (the restore resumes nothing on it), but it proves no
+      // normalization, so it no longer verifies.
+      const { normalization: _recorded, ...olderReceipt } = finalReceipt
+      await writeRestoreReceipt(
+        runtime.providerPool(),
+        generation.operationId!,
+        'hosted-restore',
+        olderReceipt,
+      )
+      expect(
+        await readRestoreReceipt<HostedEpoch2RestoreReceipt>(
+          runtime.providerPool(),
+          generation.operationId!,
+          'hosted-restore',
+        ),
+      ).toEqual(olderReceipt)
+      await expect(verifyHostedDatabaseRestore(verifyInput)).rejects.toThrow(
+        'hosted-restore-normalization-missing',
+      )
+      await writeRestoreReceipt(
+        runtime.providerPool(),
+        generation.operationId!,
+        'hosted-restore',
+        finalReceipt,
+      )
+      expect(await verifyHostedDatabaseRestore(verifyInput)).toEqual(expectedReceipt)
       const verifiedConnection = await runtime.providerPool().reserve()
       try {
         await verifiedConnection.unsafe('BEGIN')
@@ -456,6 +549,75 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
         )
       } finally {
         await restored.runtime.close()
+      }
+
+      // RFC-718, end to end: the restore Job (`migrate` with the platform's restore reference) and the independent
+      // verify Job (`verify-database-restore`) against an object endpoint serving the archive.
+      const server = Bun.serve({
+        port: 0,
+        hostname: '127.0.0.1',
+        fetch(request) {
+          const match = /^\/objects\/([^/]+)\/content$/.exec(new URL(request.url).pathname)
+          const stored = match ? fixture.stored.get(match[1]!) : undefined
+          if (request.headers.get('authorization') !== 'Bearer restore-token' || !stored)
+            return Response.json({ error: 'not_found' }, { status: 404 })
+          return new Response(stored.bytes, {
+            headers: {
+              'content-length': String(stored.size),
+              'x-cs-object-sha256': stored.sha256,
+            },
+          })
+        },
+      })
+      try {
+        const jobEnv = {
+          ...restoreEnv,
+          CS_DATABASE_RESTORE_OPERATION: restoreEnv.CS_DATABASE_GENERATION_OPERATION,
+          CS_DATABASE_RESTORE_REFERENCE: reference!,
+          CS_OBJECTS_URL: `http://127.0.0.1:${server.port}/objects`,
+          CS_OBJECTS_TOKEN: 'restore-token',
+          CS_OBJECT_SPACE_ID: objectSpaceId,
+          AW_SECRET_KEY: secretKey.toString('base64'),
+        }
+        await emptyTarget()
+        const first = (await selectDeployment(jobEnv).migrate()).output.split('\n')
+        expect(first[0]).toStartWith(
+          `hosted restore: restored operation=${generation.operationId} generation=${generation.generationId} backup=`,
+        )
+        expect(first[0]).toContain(' restored=true normalized=system-operations.frozenControl:1,')
+        expect(first[0]).toContain('task-execution.interruptedTasks:1')
+        expect(first.filter((line) => line.startsWith('hosted restore:'))).toHaveLength(1)
+        const repeated = (await selectDeployment(jobEnv).migrate()).output.split('\n')
+        expect(repeated[0]).toStartWith('hosted restore: already finalized ')
+        expect(repeated[0]).toContain(' restored=false normalized=none')
+        const receiptLog = await selectDeployment(jobEnv).verifyDatabaseRestore()
+        expect(receiptLog).toBe(`CS_DATABASE_RESTORE_RECEIPT=${JSON.stringify(expectedReceipt)}\n`)
+
+        // A restore whose task owner did not normalize (an empty participant set) leaves a running task that would
+        // resume on its own: the verify Job fails instead of claiming `autoResumeSuspended: true`.
+        await emptyTarget()
+        expect(
+          await restoreHostedDatabaseInstallation({ ...input, normalization: [] }),
+        ).toMatchObject({ restored: true })
+        await expect(selectDeployment(jobEnv).verifyDatabaseRestore()).rejects.toThrow(
+          'hosted-restore-normalization-missing: the finalized restore did not record the restore normalization of task-execution',
+        )
+        const unnormalized = await prepareCrewStationDatabase({
+          liveSchema: persistenceSchemaBinding,
+          contract: getLogicalSchemaContract(),
+          environment,
+          schema: 'verify',
+          env: restoreEnv,
+        })
+        try {
+          expect(
+            (await readTaskFixtures(unnormalized.openBootstrapClient(), { id: TASK }))[0],
+          ).toMatchObject({ status: 'running', autoRecoverySuspended: false })
+        } finally {
+          await unnormalized.runtime.close()
+        }
+      } finally {
+        await server.stop(true)
       }
     } finally {
       {

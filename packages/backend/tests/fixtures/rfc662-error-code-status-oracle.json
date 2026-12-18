@@ -147,8 +147,11 @@
     "automation-policy-publish-blocked": {
       "422": 1
     },
-    "backup-archive-unavailable": {
+    "backup-archive-damaged": {
       "409": 2
+    },
+    "backup-archive-unavailable": {
+      "409": 1
     },
     "backup-credentialed-path": {
       "409": 2
@@ -160,7 +163,7 @@
       "422": 1
     },
     "backup-not-found": {
-      "404": 1
+      "404": 2
     },
     "backup-not-ready": {
       "409": 2

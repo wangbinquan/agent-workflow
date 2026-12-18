@@ -86,15 +86,40 @@ export async function verifyRestoredDatabaseDigests(
     throw new Error('hosted-restore-finalized-content-changed')
 }
 
+/** RFC-718: the bound owners whose restore normalization the finalized restore did not record (empty: all ran). A
+ * receipt written before RFC-718 records none. "Ran" is by name: an owner that normalized zero rows still ran. */
+export function missingRestoreNormalization(
+  receipt: Pick<HostedEpoch2RestoreReceipt, 'normalization'>,
+  required: readonly string[],
+): string[] {
+  const ran = new Set(receipt.normalization?.participants ?? [])
+  return required.filter((name) => !ran.has(name))
+}
+
+/** RFC-718: the finalized restore did not record a bound owner's normalization (the verify Job fails: no receipt). */
+export class HostedRestoreNormalizationMissingError extends Error {
+  constructor(readonly missing: readonly string[]) {
+    super(
+      `hosted-restore-normalization-missing: the finalized restore did not record the restore normalization of ${missing.join(', ')}; restored tasks may resume on their own, so the restore is not confirmed`,
+    )
+    this.name = 'HostedRestoreNormalizationMissingError'
+  }
+}
+
 /** The CS RFC-042 verify Job (`agent-workflow verify-database-restore`): the
  * platform generation must be exactly the finalized restore of this reference,
  * untouched by live traffic, and every restored table must still hash to the
- * digest the restore recorded after owner normalization. No archive download. */
+ * digest the restore recorded after owner normalization. No archive download.
+ * RFC-718: the receipt is derived from the finalized restore's facts — every
+ * owner normalization the assembly binds (`requiredNormalization`, from
+ * bootstrap) must be recorded as run, or the Job fails without a receipt. */
 export async function verifyHostedDatabaseRestore(input: {
   readonly runtime: PostgresqlDatabaseRuntime
   readonly reference: string
   readonly contract: LogicalSchemaContract
   readonly generation: { readonly generationId: string; readonly operationId: string }
+  /** The owner participants that must have normalized the restored database (their names). */
+  readonly requiredNormalization: readonly string[]
 }) {
   const object = parseHostedBackupReference(input.reference)
   const connection = await input.runtime.providerPool().reserve()
@@ -118,6 +143,8 @@ export async function verifyHostedDatabaseRestore(input: {
       receipt.copyOperationId !== hostedRestoreCopyOperationId(object)
     )
       throw new Error('hosted-restore-finalization-not-confirmed')
+    const missing = missingRestoreNormalization(receipt, input.requiredNormalization)
+    if (missing.length > 0) throw new HostedRestoreNormalizationMissingError(missing)
     await verifyRestoredDatabaseDigests(connection, input.contract, input.generation.operationId)
     await connection.unsafe('COMMIT')
   } finally {

@@ -150,6 +150,10 @@ async function verifyCrewStationRestore(env: DeploymentEnvironment): Promise<str
     contract: getLogicalSchemaContract(),
     environment,
     env,
+    // RFC-718: the receipt is derived from facts — the owners the restore Job binds must have normalized the database.
+    requiredNormalization: composeCrewStationRestoreNormalization().map(
+      (participant) => participant.name,
+    ),
   })
   return `CS_DATABASE_RESTORE_RECEIPT=${JSON.stringify(receipt)}\n`
 }

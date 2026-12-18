@@ -140,9 +140,10 @@ const OVERLAY_CALLSITES = {
   },
   // RFC-370 v3 V5 — verifying a hosted backup shows its complete restore
   // reference and the CrewStation restore steps in one Dialog.
+  // RFC-718: +1 = the confirmation before deleting a completed hosted backup.
   'components/settings/HostedBackupCard.tsx': {
     family: 'access-and-settings',
-    count: 1,
+    count: 2,
   },
   'components/users/CreateUserDialog.tsx': { family: 'access-and-settings', count: 1 },
   'components/users/EditUserDialog.tsx': { family: 'access-and-settings', count: 1 },

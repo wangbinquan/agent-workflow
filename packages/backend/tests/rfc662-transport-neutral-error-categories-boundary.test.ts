@@ -421,7 +421,8 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       expect(driftOf(frozen, oracleOf(census, toStatus))).toEqual([])
       // RFC-715: three restore codes left with the legacy pending markers and coordinator (restore-already-pending,
       // postgresql-restore-generation-mismatch, postgresql-restore-operation-mismatch); 1140 → 1137.
-      expect(Object.keys(frozen.codes).length).toBe(1137)
+      // RFC-718: + backup-archive-damaged (the hosted verify's damaged archive, 409); 1137 → 1138.
+      expect(Object.keys(frozen.codes).length).toBe(1138)
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,
   )

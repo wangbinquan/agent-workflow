@@ -3,6 +3,9 @@
 // creation, while verification never invokes the live database restore path.
 // RFC-370 v3 V5: the hosted refusal of workspace capture (C10) surfaces with its
 // own translated code through the operation boundary.
+// RFC-718: the hosted delete (`DELETE /api/backup/:backupId`) needs the backup
+// permission, maps the catalog's refusals to their statuses, is refused in
+// standby, and exists only beside the hosted catalog.
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -13,6 +16,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeSystemOperationsWithRecoveryAdapter } from '@/modules/system-operations/composition'
 import { createStandbyExecutionAuthority } from '@/modules/system-operations/infrastructure/crewstation/standbyExecutionAuthority'
 import { HostedBackupWorktreesUnsupportedError } from '@/modules/system-operations/infrastructure/crewstation/databaseBackups'
+import { DomainError, NotFoundError } from '@/platform/errors/domainErrors'
 import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 
@@ -22,6 +26,10 @@ const cleanup: (() => void)[] = []
 afterEach(() => {
   for (const close of cleanup.splice(0)) close()
 })
+const PROTECTED = '01a13e6d-3e00-7000-9e3c-0000000000a1'
+const BUILDING = '01a13e6d-3e00-7000-9e3c-0000000000a2'
+const UNKNOWN = '01a13e6d-3e00-7000-9e3c-0000000000a3'
+
 async function setup(standby = false) {
   const appHome = mkdtempSync(join(tmpdir(), 'rfc370-backup-http-'))
   cleanup.push(() => rmSync(appHome, { recursive: true, force: true }))
@@ -64,6 +72,25 @@ async function setup(standby = false) {
               skills: 0,
             }
           },
+        },
+        async retire(id) {
+          calls.push(`delete:${id}`)
+          if (id === PROTECTED)
+            throw new DomainError(
+              'backup-restore-source-protected',
+              'The backup this database was restored from is retained.',
+              'conflict',
+              undefined,
+            )
+          if (id === BUILDING)
+            throw new DomainError(
+              'backup-not-ready',
+              'Only a completed backup can be removed.',
+              'conflict',
+              undefined,
+            )
+          if (id === UNKNOWN)
+            throw new NotFoundError('backup-not-found', 'The backup does not exist.')
         },
       },
       restore: {
@@ -153,4 +180,37 @@ test('creation preserves the empty-body contract and refuses hosted workspace ca
   expect(await refused.json()).toMatchObject({ code: 'hosted-backup-worktrees-unsupported' })
   expect((await f.request('/api/backup', 'POST', '{"includeWorktrees":"yes"}')).status).toBe(422)
   expect(f.calls).toEqual([{ includeWorktrees: false }, { includeWorktrees: true }])
+})
+
+test('the hosted delete needs the backup permission and maps the catalog refusals', async () => {
+  const f = await setup()
+  const remove = (id: string, token?: string) =>
+    f.request(`/api/backup/${id}`, 'DELETE', undefined, token)
+  expect((await remove(f.backupId, f.userToken)).status).toBe(403)
+  expect(f.calls).toEqual([])
+  const deleted = await remove(f.backupId)
+  expect(deleted.status).toBe(200)
+  expect(await deleted.json()).toEqual({ backupId: f.backupId, state: 'released' })
+  const protectedSource = await remove(PROTECTED)
+  expect(protectedSource.status).toBe(409)
+  expect(await protectedSource.json()).toMatchObject({ code: 'backup-restore-source-protected' })
+  const unfinished = await remove(BUILDING)
+  expect(unfinished.status).toBe(409)
+  expect(await unfinished.json()).toMatchObject({ code: 'backup-not-ready' })
+  const unknown = await remove(UNKNOWN)
+  expect(unknown.status).toBe(404)
+  expect(await unknown.json()).toMatchObject({ code: 'backup-not-found' })
+  expect((await remove('not-an-id')).status).toBe(422)
+  expect(f.calls).toEqual([
+    `delete:${f.backupId}`,
+    `delete:${PROTECTED}`,
+    `delete:${BUILDING}`,
+    `delete:${UNKNOWN}`,
+  ])
+})
+
+test('standby refuses the hosted delete like a new backup', async () => {
+  const f = await setup(true)
+  expect((await f.request(`/api/backup/${f.backupId}`, 'DELETE')).status).toBe(503)
+  expect(f.calls).toEqual([])
 })

@@ -68,6 +68,8 @@
 - **缺口**（RFC-717 同一轮调研，两个引擎实测）：G1 托管备份零次对象读就 `ready`；G2 清理写失败留下的当前纪元 `building` 行挡住备份直到纪元轮换；G3 `retire` 没接；G4 验证只 `stat`；G5 恢复 Job 无结果、验证回执常量。
 - **裁定**（design §0）：发布协议加中性的 `readBack` 钩子（读回在围栏翻转之前）；验证流式下载 + RFC-716 一遍读回，新码 `backup-archive-damaged`；构建心跳续 `updatedAt`、时限判失败（无迁移）；`hosted-restore` 回执记 owner 归一名单、验证要求任务 owner。CrewStation 源码核对：验证回执是严格 schema（`version: 1` 五字段、`complete` 与 `autoResumeSuspended` 只能是 `true`），所以“未完成”以验证 Job 失败表达（proposal §4 第 4 条更正）；恢复 Job 的输出 CrewStation 不解析。托管删除走 `DELETE /api/backup/:backupId` 与设置页确认对话框。
 - **设计门**（design §5，在 RFC-717 落地后的 `703481084` 上整批模拟，43 个文件）：通过、无 blocking；应改都是设计与计划的文字，已折入——DELETE 不进 MCP 面账本（RFC-329 守卫只量独立部署的路由）、不存在的 id 改答 404（今天答 `backup-not-ready`）、心跳用 `startInterval`（直接 `setInterval` 撞 RFC-376 的计数上限）、目录把心跳超时的 `building` 行呈现为失败（纯读，不在查询里写库）、事实不符由 unavailable 改为 damaged、(d) 推送档补进程内用例；另取门的小项：(a) 的读回只完整下载一次并核摘要（不落盘、不再遍历，本地归档上传前已由 RFC-716 读回）。G1～G5 两个引擎都翻为 AC-1～AC-5，变异 50 个全抓（4 个只在迁移层，由推送档用例补）。实现以门的模拟补丁为起点。
+- **实现与集中验证**（design §6）：门的补丁之上——(a) 的读回改为完整下载一次、客户端核摘要（不落盘、不遍历）；托管恢复的集成用例进推送档的 PostgreSQL 通道（(d) 的事实每次推送都验）；一条靠 `Bun.sleep(100)` 的心跳用例改为等续写报告（新测试接缝 `onHeartbeat`），不再看时钟。scratch 副本与共享主树逐文件一致：静态门全过；核心层两组种子各 26,368 过 0 红；PostgreSQL 38 个文件两个引擎全过；改动的前端用例过；碰备份路由的四个 e2e spec 27 过。
+- **实现门**（design §7，派生只读 subagent，只审功能）：通过、生产代码无缺陷；一条应改——验证的六项检查各自没有用例（如把 503 误报成“已损坏”CI 也不红）→ 补用例；小项：心跳定时器停下的用例、文档里“重试三次”与结果行格式的说法、操作列表头对齐；变异 64 个抓 55 个，存活的 7 个补用例后逐个重放都被抓到，另 2 个由别处兜住。
 
 ## 2026-12-18 RFC-717 物理恢复第三批：归档成员归各 owner 参与方（RFC-294 W9-E）（Done；`70348108`；`design/RFC-717-backup-archive-members/`）
 

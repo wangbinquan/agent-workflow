@@ -1264,6 +1264,8 @@ export const ENDPOINTS: EndpointSpec[] = [
   // RFC-716 — a standalone installation's local backup catalog (receipts, attempts, stale temporaries).
   { method: 'GET', path: '/api/backup/local' },
   { method: 'POST', path: '/api/backup/:backupId/verify' },
+  // RFC-718 — hosted only: delete a completed backup that is not the active restore source.
+  { method: 'DELETE', path: '/api/backup/:backupId' },
   // ---- RFC-213 disaster recovery ----
   { method: 'POST', path: '/api/restore' },
   // RFC-213 impl-gate P1-5 — staged-restore visibility + cancel (admin-only).

@@ -33,4 +33,10 @@ export interface HostedEpoch2RestoreReceipt {
   backupId: string
   logicalDigest: string
   completedAt: number
+  /** RFC-718 (optional: receipts written before it lack it): the owner restore normalizations that ran in this
+   * restore, in order, and their counters (`<owner>.<counter>`). The verify Job derives its receipt from it. */
+  normalization?: {
+    participants: string[]
+    counters: Record<string, number>
+  }
 }

@@ -193,6 +193,71 @@ describeEachProvider('RFC-370 hosted object publication journal', (harness) => {
     expect(f.releases).toEqual([hostedPublicationPin(pending!)])
   })
 
+  // RFC-718: the owner's read-back runs after every transfer and its upload receipt check, before the fenced ready
+  // transaction; a throw fails the publish with nothing ready (the publication stays pending, like a refused commit).
+  test('readBack runs once after the transfer and before the ready transaction; a throw leaves nothing ready', async () => {
+    const f = fixture()
+    const bytes = content('read me back')
+    const seen: unknown[] = []
+    let committed = 0
+    const [object] = await f.publications.publish(
+      [{ owner: 'task-artifact', key: 'runs/t2/ports/a', scope: 't2', content: bytes }],
+      {
+        readBack: async (receipts) => {
+          seen.push({
+            receipts,
+            state: (await f.row('task-artifact', 'runs/t2/ports/a'))?.state,
+            committed,
+            pinned: f.pins.length,
+          })
+          seen.push(await new Response(await f.objects.open(receipts[0]!)).text())
+        },
+        commit: async () => {
+          committed++
+        },
+      },
+    )
+    expect(seen).toEqual([
+      { receipts: [object], state: 'pending', committed: 0, pinned: 1 },
+      'read me back',
+    ])
+    expect(committed).toBe(1)
+    expect(await f.row('task-artifact', 'runs/t2/ports/a')).toMatchObject({ state: 'ready' })
+    await expect(
+      f.publications.publish(
+        [
+          {
+            owner: 'task-artifact',
+            key: 'runs/t3/ports/a',
+            scope: 't3',
+            content: content('other'),
+          },
+        ],
+        {
+          readBack: async () => {
+            throw new Error('read-back-refused')
+          },
+          commit: async () => {
+            committed++
+          },
+        },
+      ),
+    ).rejects.toThrow('read-back-refused')
+    expect(committed).toBe(1)
+    const pending = await f.row('task-artifact', 'runs/t3/ports/a')
+    expect(pending).toMatchObject({ state: 'pending', objectId: null })
+    // Released like any orphan upload once no live writer can still finish it.
+    f.advance(HOSTED_PUBLICATION_ABANDON_MS + 1)
+    expect(await f.maintenance().run()).toMatchObject({ resolved: 1, released: 1 })
+    expect(f.releases).toEqual([hostedPublicationPin(pending!)])
+    // Nothing to read back: an empty batch never calls it.
+    await f.publications.publish([], {
+      readBack: async () => {
+        throw new Error('must not run for an empty batch')
+      },
+    })
+  })
+
   test('an abandoned upload whose bytes never arrived settles without a platform release', async () => {
     const f = fixture()
     const bytes = content('never uploaded')

@@ -19,6 +19,30 @@ import { sha256Hex } from '@/platform/contracts/hash'
 
 export const HOSTED_RESTORE_REFERENCE_ENV = 'CS_DATABASE_RESTORE_REFERENCE'
 
+/** RFC-718: what one restore Job attempt did (printed as one line by the migrate Job). */
+interface HostedRestoreJobResult {
+  readonly operationId: string
+  readonly generationId: string
+  readonly backupId: string
+  readonly restored: boolean
+  readonly resumedFrom: string | null
+  readonly normalized: Readonly<Record<string, number>>
+}
+
+/** RFC-718: the restore Job's one result line (CrewStation reads only the Job's exit status). */
+export function describeHostedRestoreResult(result: HostedRestoreJobResult): string {
+  const counters = Object.entries(result.normalized)
+    .map(([name, value]) => `${name}:${value}`)
+    .join(',')
+  return (
+    `hosted restore: ${result.restored ? 'restored' : 'already finalized'}` +
+    ` operation=${result.operationId} generation=${result.generationId} backup=${result.backupId}` +
+    ` restored=${result.restored}` +
+    (result.resumedFrom === null ? '' : ` resumedFrom=${result.resumedFrom}`) +
+    ` normalized=${counters === '' ? 'none' : counters}\n`
+  )
+}
+
 interface RestoreEnvironmentInput {
   readonly contract: LogicalSchemaContract
   readonly environment: { readonly project: string; readonly service: string }
@@ -33,22 +57,27 @@ export async function restoreCrewStationDatabaseFromEnvironment(
     /** RFC-545: the live schema the restored database's client is built with. */
     readonly liveSchema: RuntimeSchemaBinding
   },
-): Promise<void> {
+): Promise<HostedRestoreJobResult | undefined> {
   const prepared = prepareRestore(input)
-  if (!prepared) return
+  if (!prepared) return undefined
   try {
     if (input.normalization === undefined) throw new Error('hosted-restore-normalization-unwired')
     const history = await loadPostgresqlMigrationHistory({
       headContract: input.contract,
       schemaHistory: input.liveSchema.history,
     })
-    await restoreHostedDatabaseInstallation({
+    const result = await restoreHostedDatabaseInstallation({
       headContract: input.contract,
       ...prepared,
       plan: history.head.plan,
       normalization: input.normalization,
       liveSchema: input.liveSchema,
     })
+    return {
+      operationId: prepared.generation.operationId,
+      generationId: prepared.generation.generationId,
+      ...result,
+    }
   } finally {
     await prepared.runtime.close()
   }
@@ -100,11 +129,19 @@ function prepareRestore(input: RestoreEnvironmentInput) {
   }
 }
 
-export async function verifyCrewStationDatabaseRestore(input: RestoreEnvironmentInput) {
+export async function verifyCrewStationDatabaseRestore(
+  input: RestoreEnvironmentInput & {
+    /** RFC-718: the owner participants the restore Job binds (bootstrap); each must be recorded as run. */
+    readonly requiredNormalization: readonly string[]
+  },
+) {
   const prepared = prepareRestore(input)
   if (!prepared) throw new Error('hosted-restore-reference-missing')
   try {
-    return await verifyHostedDatabaseRestore(prepared)
+    return await verifyHostedDatabaseRestore({
+      ...prepared,
+      requiredNormalization: input.requiredNormalization,
+    })
   } finally {
     await prepared.runtime.close()
   }

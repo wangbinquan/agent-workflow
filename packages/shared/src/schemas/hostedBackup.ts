@@ -18,8 +18,11 @@ export const HostedBackupCatalogSchema = z
     hasMore: z.boolean(),
   })
   .strict()
-/** Catalog facts plus a platform check that the archive object still exists
- * with its recorded size and digest. The restore Job verifies the bytes. */
+/** Catalog facts of a backup whose archive object was downloaded and read back
+ * (RFC-718): its bytes match the recorded size and digest, the gzip and tar are
+ * intact, and the archive's manifest and hosted sidecar agree with the catalog.
+ * A missing object is `backup-archive-unavailable`, anything else wrong is
+ * `backup-archive-damaged`. The restore Job verifies the bytes again. */
 export const HostedBackupVerificationSchema = z
   .object({
     backupId: z.guid({ error: 'Invalid uuid' }).meta({ format: 'uuid' }),
@@ -39,3 +42,12 @@ export const HostedBackupIdSchema = z
   .object({ backupId: z.guid({ error: 'Invalid uuid' }).meta({ format: 'uuid' }) })
   .strict()
 export type HostedBackupId = z.infer<typeof HostedBackupIdSchema>
+
+/** RFC-718: `DELETE /api/backup/:backupId` (hosted only) — the completed backup was released. */
+export const HostedBackupDeletionSchema = z
+  .object({
+    backupId: z.guid({ error: 'Invalid uuid' }).meta({ format: 'uuid' }),
+    state: z.literal('released'),
+  })
+  .strict()
+export type HostedBackupDeletion = z.infer<typeof HostedBackupDeletionSchema>

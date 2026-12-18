@@ -55,7 +55,19 @@ export function createSystemOperationsApplication(deps: {
   /** RFC-716: the local backup catalog (standalone; a hosted deployment lists its own catalog instead). */
   readonly localBackups?: { list(): BackupListing }
 }): SystemOperationsApplication {
+  const retire = deps.backup.catalog === undefined ? undefined : deps.backup.retire
   const commands: SystemOperationCommands = {
+    // RFC-718: the hosted delete exists only beside the hosted catalog.
+    ...(retire === undefined
+      ? {}
+      : ({
+          deleteHostedBackup: {
+            async execute(_context, input) {
+              await retire(input.backupId)
+              return { backupId: input.backupId, state: 'released' as const }
+            },
+          },
+        } satisfies Pick<SystemOperationCommands, 'deleteHostedBackup'>)),
     requestBackup: {
       async execute(context, input) {
         // RFC-716: the command context (the request id) reaches the attempt record and the receipt.

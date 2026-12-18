@@ -156,4 +156,13 @@ test('a standalone installation serves its local backup catalog at GET /api/back
     temporaries: { count: 0, bytes: 0 },
   })
   expect((await get('/api/backup')).status).not.toBe(200)
+  // RFC-718: the hosted delete is not a route of a standalone installation, even one with a backup catalog.
+  const removed = await app.fetch(
+    new Request('http://localhost/api/backup/01a13e6d-3e00-7000-9e3c-000000000001', {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer daemon-backup' },
+    }),
+  )
+  expect(removed.status).toBe(404)
+  expect(await removed.json()).toMatchObject({ code: 'route-not-found' })
 })

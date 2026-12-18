@@ -163,8 +163,8 @@ API、全部 writer 同代切换、freeze 和 admission 的真实联调是 T18-h
 
 ## 备份与恢复
 
-- **备份**：AW 设置页的「备份」（托管）或 `POST /api/backup`（`includeWorktrees: false`）。归档是单机 PostgreSQL 逻辑备份格式，存为 CS 对象，可在同页校验。托管备份不包含工作树（能力影响 C10）。
-- **epoch-2 恢复**：在 CS 发布页发起数据库恢复（CS RFC-042）：选择备份引用 → 平台建空的新数据库世代 → 恢复 Job 以 `CS_DATABASE_RESTORE_REFERENCE` 运行 `agent-workflow migrate`（校验 native contract、导入业务行和 `epoch2-metadata.json`、恢复后归一）→ 独立校验 Job 运行 `agent-workflow verify-database-restore` → 显式进入维护并切换；原库保留。恢复后非终态任务标为 `auto_recovery_suspended`，未结算的执行绑定按 `restored` 取消结算，进行中的平台恢复请求以失败结束。
+- **备份**：AW 设置页的「备份」（托管）或 `POST /api/backup`（`includeWorktrees: false`）。归档是单机 PostgreSQL 逻辑备份格式，存为 CS 对象；上传后下载读回一次才成为可用（RFC-718）。同页可校验（下载并读回整个归档，区分不可用与已损坏）与删除已完成、非恢复来源的备份（`DELETE /api/backup/:backupId`）。托管备份不包含工作树（能力影响 C10）。细节见 [灾难恢复 §1.5](./disaster-recovery.md)。
+- **epoch-2 恢复**：在 CS 发布页发起数据库恢复（CS RFC-042）：选择备份引用 → 平台建空的新数据库世代 → 恢复 Job 以 `CS_DATABASE_RESTORE_REFERENCE` 运行 `agent-workflow migrate`（校验 native contract、导入业务行和 `epoch2-metadata.json`、恢复后归一）→ 独立校验 Job 运行 `agent-workflow verify-database-restore`（回执由恢复记下的 owner 归一推出，缺失时校验 Job 失败，RFC-718）→ 显式进入维护并切换；原库保留。恢复后非终态任务标为 `auto_recovery_suspended`，未结算的执行绑定按 `restored` 取消结算，进行中的平台恢复请求以失败结束。
 
 - **epoch-1 备份**：同时提供 migration operation ID 与 restore reference，使 migrate 进入
   `restore-backup` converter 并输出 PLAN；批准后 action=run，再用独立

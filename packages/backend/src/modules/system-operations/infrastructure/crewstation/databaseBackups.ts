@@ -4,28 +4,47 @@
 // retires it. Pruning is a pure catalog decision: physical unpinning happens in
 // the hosted object maintenance job behind the release horizon, so no platform
 // outage can block a backup, a prune or a later restore.
+// RFC-718: the archive object is downloaded once (size and digest checked) before the row becomes ready; a building row renews its
+// `updatedAt` while its builder lives (heartbeat), so a row whose builder is gone fails after HOSTED_BACKUP_STALE_MS even
+// in the current execution epoch; the failure cleanup is retried in process; `retire` is a user's delete.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, desc, eq, inArray, lte, ne } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, lte, ne, or } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
+import type { CrewStationStreamObjectStorage } from '@/platform/crewstation/objectStorage'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PostgresqlLogicalSource } from '@/platform/persistence/postgresqlLogicalSource'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { WorkflowArchiveExport } from '../../application/ports/backupArchiveMembers'
-import { DomainError } from '@/platform/errors/domainErrors'
+import { DomainError, NotFoundError } from '@/platform/errors/domainErrors'
+import { createLogger } from '@/platform/logging/logger'
+import { startInterval } from '@/platform/background/intervalTimer'
 import type { AdminBackupCoordinatorPort } from '../../application/ports/adminBackupCoordinator'
-import type { HostedObjectPublications } from '@/platform/content/hostedObjectPublications'
+import type {
+  HostedObjectPublications,
+  HostedObjectReceipt,
+} from '@/platform/content/hostedObjectPublications'
 import type { DatabaseBackupMaintenance } from '../../public/commands'
+import { BackupOperationError } from '../../domain/backupOperation'
 import {
   createHostedDatabaseBackupArchive,
   hostedBackupFileContent,
 } from './databaseBackupArtifact'
-import { HOSTED_BACKUP_OWNER, hostedBackupReference } from './databaseBackupFormat'
+import {
+  HOSTED_BACKUP_HEARTBEAT_MS,
+  HOSTED_BACKUP_OWNER,
+  HOSTED_BACKUP_STALE_MS,
+  hostedBackupReference,
+} from './databaseBackupFormat'
+import { downloadHostedBackupObject } from './databaseBackupReadBack'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 
 /** Settled catalog rows are kept this long for the administrator's history. */
 export const HOSTED_BACKUP_HISTORY_MS = 30 * 86_400_000
+/** RFC-718: in-process attempts of a failed build's cleanup write (then the heartbeat expiry fails the row). */
+const CLEANUP_ATTEMPTS = 3
+const CLEANUP_RETRY_MS = 1_000
 
 export class HostedBackupWorktreesUnsupportedError extends DomainError {
   constructor() {
@@ -43,6 +62,8 @@ export function createHostedDatabaseBackups(input: {
   readonly db: PersistenceDb
   readonly fence: CrewStationMutationFence
   readonly publications: HostedObjectPublications
+  /** RFC-718: the archive object is downloaded once (size and digest checked) before the row becomes ready. */
+  readonly objects: Pick<CrewStationStreamObjectStorage, 'open'>
   readonly installation: string
   readonly objectSpaceId: string
   readonly keyFingerprint: string
@@ -59,9 +80,18 @@ export function createHostedDatabaseBackups(input: {
   readonly now?: () => number
   /** Infrastructure test seam; production builds the standalone archive. */
   readonly buildArchive?: typeof createHostedDatabaseBackupArchive
+  /** RFC-718 test seams: heartbeat period, heartbeat expiry, the cleanup retry's wait, and each renewal's outcome. */
+  readonly heartbeatMs?: number
+  readonly staleAfterMs?: number
+  readonly sleep?: (ms: number) => Promise<void>
+  readonly onHeartbeat?: (beat: { readonly renewed: boolean }) => void
 }) {
   const now = input.now ?? Date.now
   const buildArchive = input.buildArchive ?? createHostedDatabaseBackupArchive
+  const heartbeatMs = input.heartbeatMs ?? HOSTED_BACKUP_HEARTBEAT_MS
+  const staleAfterMs = input.staleAfterMs ?? HOSTED_BACKUP_STALE_MS
+  const sleep = input.sleep ?? ((ms: number) => Bun.sleep(ms))
+  const log = createLogger('hosted-database-backups')
   const session = databaseSessionFor(input.db)
   const write = async <T>(operation: (tx: PersistenceDb) => Promise<T>): Promise<T> => {
     const lease = input.fence.current()
@@ -96,26 +126,113 @@ export function createHostedDatabaseBackups(input: {
     )
     return rows.length
   }
-  /** A building row of an earlier execution epoch can never complete. */
+  /** A building row of an earlier execution epoch can never complete; neither can one whose heartbeat expired
+   * (RFC-718: its builder is gone, in this epoch too). The age is re-checked by the update itself, so a row a live
+   * builder renewed meanwhile is kept. */
   const recover = async (): Promise<number> =>
     write(async (tx) => {
       const { hostedDatabaseBackups } = tablesOf(tx)
-      const stale = await tx
-        .select({ id: hostedDatabaseBackups.id })
-        .from(hostedDatabaseBackups)
+      const rows = await tx
+        .update(hostedDatabaseBackups)
+        .set({ state: 'failed', activeSlot: null, updatedAt: now() })
         .where(
           and(
             eq(hostedDatabaseBackups.state, 'building'),
-            ne(hostedDatabaseBackups.epoch, input.fence.current().epoch),
+            or(
+              ne(hostedDatabaseBackups.epoch, input.fence.current().epoch),
+              lt(hostedDatabaseBackups.updatedAt, now() - staleAfterMs),
+            ),
           ),
         )
-      return retireInTx(
-        tx,
-        stale.map((row) => row.id),
-        ['building'],
-        'failed',
-      )
+        .returning({ id: hostedDatabaseBackups.id })
+      if (rows.length > 0)
+        await input.publications.release(
+          { owner: HOSTED_BACKUP_OWNER, keys: rows.map((row) => row.id) },
+          tx,
+        )
+      return rows.length
     })
+  /** RFC-718: a building backup renews its row while it lives; a renewal that finds the row no longer building (another
+   * process failed it) stops the build. A renewal that fails is retried at the next beat. */
+  const startHeartbeat = (id: string) => {
+    let lost: Error | null = null
+    let beating: Promise<void> | null = null
+    const beat = async () => {
+      try {
+        const renewed = await write(async (tx) => {
+          const { hostedDatabaseBackups } = tablesOf(tx)
+          return tx
+            .update(hostedDatabaseBackups)
+            .set({ updatedAt: now() })
+            .where(
+              and(eq(hostedDatabaseBackups.id, id), eq(hostedDatabaseBackups.state, 'building')),
+            )
+            .returning({ id: hostedDatabaseBackups.id })
+        })
+        if (renewed.length === 0) lost = new Error('hosted-backup-no-longer-building')
+        input.onHeartbeat?.({ renewed: renewed.length > 0 })
+      } catch (error) {
+        log.warn('hosted backup heartbeat failed; retrying at the next beat', {
+          backupId: id,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+    // RFC-529: the platform's fixed-rate timer (no direct setInterval in a business module).
+    const timer = startInterval({
+      owner: 'system-operations.hosted-backup-heartbeat',
+      everyMs: heartbeatMs,
+      tick: () => {
+        if (beating !== null || lost !== null) return
+        beating = beat().finally(() => {
+          beating = null
+        })
+      },
+    })
+    return {
+      assertBuilding(): void {
+        if (lost !== null) throw lost
+      },
+      async stop(): Promise<void> {
+        timer.stop()
+        await beating
+      },
+    }
+  }
+  /** RFC-718: the failure cleanup is retried in process; when every attempt fails, the heartbeat expiry fails the row. */
+  const failBuilding = async (id: string): Promise<void> => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await write((tx) => retireInTx(tx, [id], ['building'], 'failed'))
+        return
+      } catch (error) {
+        if (attempt >= CLEANUP_ATTEMPTS) {
+          log.warn(
+            'hosted backup failure cleanup did not commit; the row fails when its heartbeat expires',
+            {
+              backupId: id,
+              attempts: attempt,
+              error: error instanceof Error ? error.message : String(error),
+            },
+          )
+          return
+        }
+        await sleep(CLEANUP_RETRY_MS * attempt)
+      }
+    }
+  }
+  /** RFC-718: the uploaded object is downloaded once, to its end; the object client checks its size and SHA-256 against
+   * the upload receipt, i.e. against the archive that was built (read back locally by RFC-716 before the upload). */
+  const readBack = async (receipt: HostedObjectReceipt): Promise<void> => {
+    try {
+      await downloadHostedBackupObject({ objects: input.objects, object: receipt })
+    } catch (error) {
+      throw new BackupOperationError(
+        'backup-read-back-failed',
+        `hosted backup read-back failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+  }
   const purgeHistory = async (): Promise<number> =>
     write(async (tx) => {
       const { hostedDatabaseBackups } = tablesOf(tx)
@@ -163,6 +280,7 @@ export function createHostedDatabaseBackups(input: {
           updatedAt: createdAt,
         })
       })
+      const heartbeat = startHeartbeat(id)
       try {
         const archive = await buildArchive({
           backupId: id,
@@ -177,13 +295,17 @@ export function createHostedDatabaseBackups(input: {
           workflows: input.workflows,
           db: input.db,
           assertBornHosted: input.assertBornHosted,
-          assertAuthority: () => write(async () => undefined),
+          assertAuthority: async () => {
+            heartbeat.assertBuilding()
+            await write(async () => undefined)
+          },
           ...(input.workDirectory === undefined ? {} : { workDirectory: input.workDirectory }),
           now,
         })
         try {
           const { sidecar } = archive
           const content = await hostedBackupFileContent(archive.path)
+          heartbeat.assertBuilding()
           const [object] = await input.publications.publish(
             [
               {
@@ -195,6 +317,12 @@ export function createHostedDatabaseBackups(input: {
               },
             ],
             {
+              // RFC-718: never ready before the stored object was read back once.
+              async readBack([receipt]) {
+                heartbeat.assertBuilding()
+                await readBack(receipt!)
+                heartbeat.assertBuilding()
+              },
               async commit(tx, [receipt]) {
                 const { hostedDatabaseBackups } = tablesOf(tx)
                 const updated = await tx
@@ -234,8 +362,11 @@ export function createHostedDatabaseBackups(input: {
           archive.dispose()
         }
       } catch (error) {
-        await write((tx) => retireInTx(tx, [id], ['building'], 'failed')).catch(() => undefined)
+        await heartbeat.stop()
+        await failBuilding(id)
         throw error
+      } finally {
+        await heartbeat.stop()
       }
     },
   }
@@ -287,6 +418,8 @@ export function createHostedDatabaseBackups(input: {
     backup,
     maintenance,
     recover,
+    /** RFC-718: a user's delete (`DELETE /api/backup/:backupId`): only a completed backup that is not the active
+     * restore source. Like a prune, it releases the catalog reference; maintenance unpins behind the horizon. */
     async retire(id: string): Promise<void> {
       if ((await input.protectedBackupIds()).includes(id))
         throw new DomainError(
@@ -295,14 +428,22 @@ export function createHostedDatabaseBackups(input: {
           'conflict',
           undefined,
         )
-      const retired = await write((tx) => retireInTx(tx, [id], ['ready'], 'released'))
-      if (retired === 0)
-        throw new DomainError(
-          'backup-not-ready',
-          'Only a completed backup can be removed.',
-          'conflict',
-          undefined,
-        )
+      await write(async (tx) => {
+        const { hostedDatabaseBackups } = tablesOf(tx)
+        const [row] = await tx
+          .select({ id: hostedDatabaseBackups.id })
+          .from(hostedDatabaseBackups)
+          .where(eq(hostedDatabaseBackups.id, id))
+          .limit(1)
+        if (!row) throw new NotFoundError('backup-not-found', 'The backup does not exist.')
+        if ((await retireInTx(tx, [id], ['ready'], 'released')) === 0)
+          throw new DomainError(
+            'backup-not-ready',
+            'Only a completed backup can be removed.',
+            'conflict',
+            undefined,
+          )
+      })
     },
   }
 }

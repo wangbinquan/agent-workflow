@@ -1,6 +1,7 @@
 // POST /api/backup — produce a tarball under ~/.agent-workflow/backups/.
 // The Settings page "Export backup" button calls this. GET /api/backup lists the hosted catalog (hosted deployments);
 // RFC-716: GET /api/backup/local lists a standalone installation's local catalog.
+// RFC-718: DELETE /api/backup/:backupId deletes a completed hosted backup (hosted deployments only).
 
 import type { Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
@@ -19,7 +20,11 @@ import { z } from 'zod'
 interface BackupRouteSystemOperations {
   readonly operations: Pick<
     SystemOperationDescriptors,
-    'requestBackup' | 'hostedBackupCatalog' | 'verifyHostedBackup' | 'localBackupCatalog'
+    | 'requestBackup'
+    | 'hostedBackupCatalog'
+    | 'verifyHostedBackup'
+    | 'deleteHostedBackup'
+    | 'localBackupCatalog'
   >
 }
 
@@ -91,6 +96,23 @@ export function mountBackupRoutes(
       decode: () => ({}),
       context: (c) =>
         identityAccess.contexts.queryFromAuthority(
+          identityAccess.directAuthority.authorityForLegacyProjection(requestPrincipalOf<Actor>(c)),
+          'http',
+        ),
+      encode: (c, output) => c.json(output),
+    })
+  // RFC-718: the hosted delete is a fenced write (standby answers 503 like a new backup does); a standalone daemon has
+  // no such route (its local catalog is files, `agent-workflow backup` and RFC-716's sweep manage them).
+  if (systemOperations.operations.deleteHostedBackup)
+    registerOperationRoute(app, {
+      descriptor: systemOperations.operations.deleteHostedBackup,
+      method: 'DELETE',
+      path: '/api/backup/:backupId',
+      executionGroup: 'maintenance',
+      tokenAccess: 'allow',
+      decode: (c) => ({ backupId: c.req.param('backupId') }),
+      context: (c) =>
+        identityAccess.contexts.fromAuthority(
           identityAccess.directAuthority.authorityForLegacyProjection(requestPrincipalOf<Actor>(c)),
           'http',
         ),

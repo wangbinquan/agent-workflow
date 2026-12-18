@@ -101,6 +101,8 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
   ],
   'modules/system-operations/infrastructure/crewstation/crewstationDatabaseRestore': [
     'HOSTED_RESTORE_REFERENCE_ENV',
+    // RFC-718: the restore Job's one result line (printed by the migrate Job's installation).
+    'describeHostedRestoreResult',
     'restoreCrewStationDatabaseFromEnvironment',
     'verifyCrewStationDatabaseRestore',
   ],
