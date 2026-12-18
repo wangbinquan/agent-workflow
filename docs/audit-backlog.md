@@ -105,6 +105,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
   `tests/rfc370-m3-backup-http.test.ts:47` 组合的那种，不用作用域快照）留下 `hosted-backup-catalog` 的声明；其后在作用域里复位再组合不带备份目录的应用（rfc247 的 `:51`、`:70`）时，这条声明没有路由，闭合检查失败。
 - **待办**（owner 待定：操作目录的作用域恢复〔RFC-696 T2c〕或托管备份 HTTP 测试的维护方；按 RFC-294 12-09 R31，调度性红格的 owner 由用户指定）：先按上面的单元与种子二分出留下声明的文件，再让它在作用域快照里组合
   （或让作用域的 `reset()` 回到不含先前文件描述符声明的目录）；修好之前，推送 CI 出现同一形态的红按本条归因，不以重跑转绿作为通过依据。
+- 2026-12-18（RFC-718 设计门，本机共享进程、不加 `--isolate`）：`tests/architecture/rfc329-mcp-surface-guard.test.ts` 同一症状——RFC-717 起它在作用域里复位路由再组合独立部署（`useScopedRouteRegistry({ reset: true })`），同一进程先组装过托管 HTTP（带备份目录）时组合抛同一句 `system-operations.hosted-backup-catalog.v1: declared operation has no mounted binding`；`703481084` 与 RFC-718 的候选同一种子（2789198036）都是这 3 条，按两者的分片计划，CI 没把它们排进同一单元。RFC-718 给托管装配加了一条描述符声明（`system-operations.delete-hosted-backup.v1`），同一机制下会一样残留。仍按本条归因、owner 待定。
 
 ## intent `settleTurn` 读后写会话行：PostgreSQL 上两次结算重叠时把已结束的轮次写回“在途”（2026-12-16，RFC-699 实现门顺带发现，未修）
 

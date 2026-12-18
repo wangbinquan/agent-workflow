@@ -1419,7 +1419,8 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 - **W9-E 物理恢复 generation**（独立 RFC）：按 provider 能力分别实现 checkpoint / stage / replace / verify，补齐两种 provider 的
   恢复与失败矩阵；托管 profile 的恢复路径由 RFC-370 承接的部分与之对齐。2026-12-17 第一批 [RFC-715](../RFC-715-restore-operation-protocol/proposal.md) Done（`7b233fff`）：
   恢复成为持久、可续、互斥的操作（两个 provider）。2026-12-18 第二批 [RFC-716](../RFC-716-backup-publication-protocol/proposal.md) Done（`72e668f6`）：备份成为可验证、原子发布、
-  带回执的操作，备份一侧落位到 system-operations；后继：归档成员归各 owner 参与方（备份与恢复两侧，收窄 RFC-317 的例外）与托管（RFC-370）的对齐（见其 design §5）。
+  带回执的操作，备份一侧落位到 system-operations；同日第三批 [RFC-717](../RFC-717-backup-archive-members/proposal.md) Done（`70348108`）：归档成员归各 owner 参与方
+  （备份与恢复两侧，RFC-317 的两条成员例外清零）；后继：托管（RFC-370）的对齐，[RFC-718](../RFC-718-hosted-backup-alignment/proposal.md)（设计门通过，实现中）。
 - **W9-D facade 清仓**：所有 facade 的生产与测试 consumer 归零后删除；`services/` 只剩到期删除的一跳 facade；更新 code map 与
   onboarding。前置：S2、W9-C、W9-E（2026-11-09 说明：这是最终收口的前置；逐族搬迁已先行推进，不受其约束，见 §5 的补充）。
 - **2026-10-30**：W9-A / W9-B 已由 S2a / S2b 关闭；W9-C（domain / application 仍带 HTTP 状态、无 `OperationContext`）、

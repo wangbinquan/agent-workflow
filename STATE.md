@@ -56,12 +56,13 @@
 - **采纳、写进 plan / design**：R42（design §10.4 的宿主一行分成“部署配置”与“守护进程启动”两种创建者）、R43（切换丢写——应答之后仍写库的工作——进 plan §5 的 P1，owner 为提供方切换一族的新后继；plan §0 第 13 条“违反既定合同的发现在 plan 写 owner”）、R44（design §3 矩阵补注 `*Entry.ts` 入口绑定）、R45（plan §6 加三行冲突面）、R41 的规则句（plan §0 第 9 条）、R46 的记账（§1.2 分隔行、RFC-694 一行补 Done 之后的修复 `aca5b5b7d`、§1.3、§5、§6、§7.1、§8、proposal、索引）。
 - **待用户**：R31——CI 环境性红格的 owner 仍未指定（macOS 作业没分到 runner、PostgreSQL / macOS 时限类；system-mocks 孤儿一类已由 `aadcbfe68` 修复）。
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
-- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，(a)～(e) 经用户成组批准，Draft）设计门进行中；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
+- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，(a)～(e) 经用户成组批准）设计门通过、实现中；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
 
-## 2026-12-18 RFC-718 托管备份与恢复对齐（RFC-294 W9-E 第四批）（Draft；`design/RFC-718-hosted-backup-alignment/`）
+## 2026-12-18 RFC-718 托管备份与恢复对齐（RFC-294 W9-E 第四批）（In Progress；`design/RFC-718-hosted-backup-alignment/`）
 
 - **缺口**（RFC-717 同一轮调研，两个引擎实测）：G1 托管备份零次对象读就 `ready`；G2 清理写失败留下的当前纪元 `building` 行挡住备份直到纪元轮换；G3 `retire` 没接；G4 验证只 `stat`；G5 恢复 Job 无结果、验证回执常量。
-- **裁定**（design §0）：发布协议加中性的 `readBack` 钩子（读回在围栏翻转之前）；验证流式下载 + RFC-716 一遍读回，新码 `backup-archive-damaged`；构建心跳续 `updatedAt`、时限判失败（无迁移）；`hosted-restore` 回执记 owner 归一名单、验证要求任务 owner。CrewStation 源码核对：验证回执是严格 schema（`version: 1` 五字段、`complete` 与 `autoResumeSuspended` 只能是 `true`），所以“未完成”以验证 Job 失败表达（proposal §4 第 4 条更正）；恢复 Job 的输出 CrewStation 不解析。托管删除走 `DELETE /api/backup/:backupId` 与设置页确认对话框。设计门在 RFC-717 落地之后。
+- **裁定**（design §0）：发布协议加中性的 `readBack` 钩子（读回在围栏翻转之前）；验证流式下载 + RFC-716 一遍读回，新码 `backup-archive-damaged`；构建心跳续 `updatedAt`、时限判失败（无迁移）；`hosted-restore` 回执记 owner 归一名单、验证要求任务 owner。CrewStation 源码核对：验证回执是严格 schema（`version: 1` 五字段、`complete` 与 `autoResumeSuspended` 只能是 `true`），所以“未完成”以验证 Job 失败表达（proposal §4 第 4 条更正）；恢复 Job 的输出 CrewStation 不解析。托管删除走 `DELETE /api/backup/:backupId` 与设置页确认对话框。
+- **设计门**（design §5，在 RFC-717 落地后的 `703481084` 上整批模拟，43 个文件）：通过、无 blocking；应改都是设计与计划的文字，已折入——DELETE 不进 MCP 面账本（RFC-329 守卫只量独立部署的路由）、不存在的 id 改答 404（今天答 `backup-not-ready`）、心跳用 `startInterval`（直接 `setInterval` 撞 RFC-376 的计数上限）、目录把心跳超时的 `building` 行呈现为失败（纯读，不在查询里写库）、事实不符由 unavailable 改为 damaged、(d) 推送档补进程内用例；另取门的小项：(a) 的读回只完整下载一次并核摘要（不落盘、不再遍历，本地归档上传前已由 RFC-716 读回）。G1～G5 两个引擎都翻为 AC-1～AC-5，变异 50 个全抓（4 个只在迁移层，由推送档用例补）。实现以门的模拟补丁为起点。
 
 ## 2026-12-18 RFC-717 物理恢复第三批：归档成员归各 owner 参与方（RFC-294 W9-E）（Done；`70348108`；`design/RFC-717-backup-archive-members/`）
 

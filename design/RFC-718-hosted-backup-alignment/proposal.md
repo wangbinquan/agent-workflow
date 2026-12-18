@@ -2,7 +2,7 @@
 
 - **状态**：Draft（2026-12-18）。调研与 RFC-717 同一轮（只读 subagent，origin/main `8bb0cc3fd`，两个引擎实测，报告 §3）；CrewStation 一侧的合同由本会话读 CrewStation 源码核对（design §1）。
   用户 2026-12-18 成组批准本 RFC 的 (a)～(e)（proposal §4）；其余取舍按用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」由本会话裁定（design §0），可推翻。
-  设计门在 RFC-717 落地之后跑（两者都动托管构建者的装配）；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+  设计门在 RFC-717 落地之后跑过（2026-12-18，通过、无 blocking，应改已折入 design §0 / §3，记录见 design §5）；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §4.6 W9-E、§7.1 AC-17；[RFC-370](../RFC-370-crewstation-hosted-deployment/proposal.md)（托管部署）。
   前序：[RFC-715](../RFC-715-restore-operation-protocol/proposal.md)（恢复）、[RFC-716](../RFC-716-backup-publication-protocol/proposal.md)（备份）、[RFC-717](../RFC-717-backup-archive-members/proposal.md)（归档成员）。
 
@@ -54,4 +54,4 @@
 - **AC-2**：对象缺失时验证报“不可用”，内容不符或归档损坏时报“已损坏”，完好时通过并给出与今天相同形状的结果。
 - **AC-3**：构建失败且清理写失败之后，心跳超时前请求仍报 `backup-in-progress`，超时之后下一次请求被接受、旧行为 `failed`；设置页在超时之后显示失败、“创建”可用；正在构建（心跳新鲜）的行从不被别的进程（维护 Worker）判失败。
 - **AC-4**：任务的 owner 归一没跑时验证 Job 失败并说明原因；跑了时回执与今天逐字节相同（`version: 1` 的五个字段）。恢复 Job 打印的结果行区分“恢复了”“已完成（重复）”。
-- **AC-5**：托管部署可删除已完成的备份；删除恢复来源报受保护、删除未完成的报未完成；独立部署没有这条路由；设置页的删除走确认对话框。
+- **AC-5**：托管部署可删除已完成的备份；删除恢复来源报受保护、删除未完成的报未完成、删除不存在的报不存在（404，今天报未完成）；独立部署没有这条路由；设置页的删除走确认对话框。
