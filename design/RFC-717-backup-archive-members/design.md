@@ -17,7 +17,8 @@
    `members` 是每个装配的必填输入：两个 provider 的守护进程（`bootstrap/daemonSessionAdapters.ts` → 备份快照与 `POST /api/restore` 的门）、`bootstrap/restoreDrivers.ts`（CLI 备份与恢复、经 `composeLocalDaemonDatabaseInstallation` 的启动步骤）、
    托管构建者（`bootstrap/crewstation.ts`、`bootstrap/crewstationMaintenance.ts`，只 `workflows`）、测试助手。漏绑是编译错误；两个守护进程的门另有经 `POST /api/restore` 的行为用例。
 4. **顺序与日志**（调研 §2.2）：备份组装仍是库快照 → 配置 → 技能 → 工作流 → 工作区 → 清单；恢复的门、暂存、替换（步骤名 `config-swapped` / `skills-swapped` / `pointer-*` 不变）、验证（计数 → 归一 → 工作区重建 → 恢复事件 → 清首写标记）、清理顺序不变；回执（`members`）不变。
-   恢复日志的结果新增两个**可选**字段 `worktreesSkipped`、`worktreesParked`，有界（同回执 200 / 500），**只在非空时写**，所以常见情况下与 RFC-715 的字节相同（字节预言钉住）。
+   恢复日志的结果新增两个**可选**字段 `worktreesSkipped`、`worktreesParked`，有界（同回执 200 / 500），**只在非空时写**，所以没有跳过、没有停放的操作与 RFC-715 的字节相同（字节预言钉住）。
+   同机恢复时还在盘上的工作区都记进 `worktreesSkipped`，这样的日志只有同一发布的读者读得了——即 §5 的发布约束（实现门 N5 更正：此前写作“常见情况下”字节相同）。
    日志 schema 处处 `.strict()`（`domain/restoreOperation.ts`），只认 RFC-715 的二进制读到带这两个字段的日志会拒绝（设计门 S3 实测 `restore-operation-corrupt`）：RFC-715 尚未发布（最新的 v0.20.1 是 2026-12-04，早于 RFC-715），
    所以 RFC-715 与 RFC-717 一同进入下一个发布；不会有只含 RFC-715 的发布版去读这种日志（§5）。
 5. **D2（续做重做半成品）**：工作区成员在操作的工作目录里记它建的工作区：`work/worktrees/<taskId>.started` / `.done`，内容 `{worktreePath, repoPath}`，落盘（临时文件、fsync、改名、目录 fsync）。
@@ -41,8 +42,8 @@
    SQLite：`validateBackupForStage` 收必填的 `checkPayload`，适配器以 `rawDatabase` 绑定成员，由 resource-catalog 读自己的行。PostgreSQL：`inspectPortableDatabaseBackup` 加 `inspectExtracted` 钩子（解包删除之前），以逻辑清单的 `tables[].rowCount` 调 `validate`。
    两个引擎的暂存都再核一次（PostgreSQL 的再核只在接管来的旧格式暂存操作上可达——它们的门没有这道检查）。
 8. **符号链接保持相对**：`platform/persistence/treeCopy.ts` 的 `copyTreePreservingLinks`（Bun 1.4.3 `cpSync` 的 `verbatimSymlinks`：设计门在 macOS 实测相对、`../`、绝对与悬空链接都原样，模式与空目录保留；Linux 由 CI 的用例覆盖），`isRealDirectory` 一并挪来。
-   用于贡献、原样拷贝、恢复前的配置与技能拷贝、暂存、互换与停放的回退复制；**并用于技能库自己的版本快照复制**（resource-catalog 的生命周期、版本与版本恢复内容存储，设计门 N3 读出 5 处 `cpSync`）——否则 `versions/v<n>/files/` 在备份之前就已带着指向家目录的绝对链接，换家目录恢复后照样指错。
-   已有家目录里已经被改写成绝对的链接不回写。
+   用于贡献、原样拷贝、恢复前的配置与技能拷贝、暂存、互换与停放的回退复制。技能库自己的版本快照复制（设计门 N3 读出 5 处 `cpSync`）**不改**：技能库拒绝含符号链接的技能树（`modules/resource-catalog/infrastructure/legacy/skillHash.ts` 的 `assertRegularFileTree`，`skill-identity-tree-invalid`），
+   生命周期存储在复制之前、版本存储在复制之后都核过，版本快照里不会有链接，N3 不成立（本会话读码核实）。已有家目录里已经被改写成绝对的链接不回写。
 9. **删除与落位**：`platform/persistence/portableApplicationAssets.ts`、`portableBackupArchive.ts`、`worktreeBackup.ts`、`workflowCatalogPredicate.ts` 删去；组装与成员类型到 system-operations 的 `infrastructure/local/portableBackupPayload.ts`，`stampForFilename` 到 `backupPublication.ts`；
    tar 捕获与重建到 task-execution 的 `infrastructure/local/worktreeArchive.ts`；目录谓词到 resource-catalog 的 `infrastructure/workflowCatalogPredicate.ts`（唯一的用户）；`assertBackupSkillsPayload` / `dbHasSkillRows` 从 platform 删去。
    工作流导出复用 resource-catalog 的 `decodeStoredWorkflowDefinition`：定义迁移抛出的非校验错误从原样逃逸变为 422 `workflow-definition-corrupt`（备份照样失败；RFC-662 普查 422×4 → ×2）。重建之前按名排序元数据文件（HEAD 用未排序的 `readdirSync`，Linux 上顺序不定）。
@@ -71,7 +72,7 @@
 - **字节预言**（手写，不从被测代码生成，RFC-398 规则）：`tests/rfc717-archive-member-oracle.test.ts` + 接缝 `tests/helpers/archiveMemberOracle.ts`（只有接缝随挪动改）；挪动之前在 HEAD 上跑绿、之后在候选上跑绿，两个引擎。
   钉住：工作流 YAML 的字节与 sha256、工作区元数据 JSON 的文本与键序、捕获结果与跳过原因、tar 条目、全新工作目录里的重建与恢复出的树（模式、大小、sha256）与 `git status`、回执 `members`、归档条目、清单、配置字节、技能树、原样拷贝与恢复前拷贝的条目、两个引擎的日志步骤与整个结果、托管 YAML 等于独立部署。
   夹具加一个保留锚点的工作流行（目录谓词排除它），使谓词在推送 CI 上被抓（设计门 M01 只在迁移层被抓）。
-- **缺陷回归**：D2（重建中途被打断 → 续做后完整、结果记跳过、已完成的不重做、之前存在的不碰）、D3（退回停放到 `rolled-back-worktrees/`、`git worktree list` 不再有、失败于工作区步骤的半成品也停放、没有记录的不碰）、技能门两个引擎一致与 CLI 越过、相对符号链接（备份、两个引擎的恢复、原样拷贝、恢复前拷贝、退回、技能库版本快照）。
+- **缺陷回归**：D2（重建中途被打断 → 续做后完整、结果记跳过、已完成的不重做、之前存在的不碰）、D3（退回停放到 `rolled-back-worktrees/`、`git worktree list` 不再有、失败于工作区步骤的半成品也停放、没有记录的不碰）、技能门两个引擎一致与 CLI 越过、相对符号链接（备份、两个引擎的恢复、原样拷贝、恢复前拷贝、退回）。
 - **顺序钉住**（设计门存活的变异）：`.started` 在 `git worktree add` 之前写（源码锁，M19）；退回先停放——注入停放失败，指针、配置与技能都不动、可重试（M44）；PostgreSQL 暂存再核以接管来的旧格式暂存操作测到，否则删去（M33）。
 - **杀点矩阵**（真实进程，两个引擎）：夹具加一个运行中的任务与一棵 `backup --include-worktrees` 捕获的工作区（每个用例先删掉工作区，续做或下一次启动必须完整重建）；新格：冷与暂存的 `restore-worktree-added`、SQLite 的 `restore rollback` 停放、两个引擎的 CLI 技能门与 `--skip-integrity-check`。
 - **守卫**：§0 第 10 条。**共享进程**：多个装配应用的用例文件在一个 `bun test` 进程里（不加 `--isolate`）跑一遍，暴露进程级登记表的冲突（RFC-716 的教训）。
@@ -88,6 +89,7 @@
 - `contents.skills` 在独立部署是文件数、在托管是行数：只记，不改合同。托管（RFC-370）的对齐：RFC-718。
 - **发布约束**：RFC-715 与 RFC-717 须在同一个发布里（§0 第 4 条）；只回退 RFC-717 而保留 RFC-715 的构建读不了带非空 `worktreesSkipped` / `worktreesParked` 的日志——这样的构建不发布即无影响。
 - 已有家目录里被旧复制改写成绝对路径的技能链接不回写（只有之后的复制保留相对）。
+- 停放处（`restore-operations/<op>/rolled-back-worktrees/`）不自动清理，与操作目录里的其余记录一样留着；`docs/disaster-recovery.md` 写明可手工删（实现门 Q4）。
 
 ## 6. 设计门（2026-12-18，本会话派生的只读 subagent，只审功能）
 
@@ -96,8 +98,42 @@
 - **B1** 停放到 `work/` 之下会被退回随后的 `removeWorkFiles` 清掉（实测停放之后 `work/` 为空、原路径也没了）→ 停到 `rolled-back-worktrees/`（§0 第 6 条）。
 - **S1** 只停 `.done` 会留下失败于工作区步骤的恢复的半成品 → 停所有有记录且在盘上的；**S2** 判定放 system-operations 的 domain 撞 RFC-562 → task-execution 的 domain；**S3** 日志 strict → 可选、非空才写、与 RFC-715 同发布；
   **S4** PostgreSQL 一半要进 PostgreSQL 通道（写成的预言在 HEAD 上就红 RFC-627 不变式）；**S5** 新 bootstrap 文件要进 `BOOTSTRAP_FILES`。
-- **N1** 账本的机械更新（§0 第 10 条）；**N2** 存活的变异（M19、M33、M44、M01，§3 的“顺序钉住”与预言夹具）；**N3** 技能库版本快照的 `cpSync`（§0 第 8 条扩到它们）；**N4** `restore rollback` 输出停放路径；**N5** D2 重做的语义写进文档。
+- **N1** 账本的机械更新（§0 第 10 条）；**N2** 存活的变异（M19、M33、M44、M01，§3 的“顺序钉住”与预言夹具）；**N3** 技能库版本快照的 `cpSync`——读码核实不成立（技能库拒绝含链接的树，§0 第 8 条）；**N4** `restore rollback` 输出停放路径；**N5** D2 重做的语义写进文档。
 - **实测**：字节预言在 HEAD 与候选上都绿（两个引擎），调研的金样逐字节复现（两处更正：调研的 `git status` 丢了 ` M` 的前导空格；PostgreSQL 恢复按配置 schema 重写 `config.json`，预言只钉稳定字段）；
   探针 D2 从“验证、重建 0、40 个文件剩 19 个”翻为“重建 1、40 个齐”，D3 从“留在原位与登记里”翻为“停放、不在原位与列表”，技能门 PostgreSQL 从“接受”翻为“拒绝”；杀点矩阵 SQLite 37 → 41 格、PostgreSQL 33 → 36 格全过；
   成员之外的行为（RFC-715 / 716、提供方切换、纪元切换、自动升级、启动、诊断、CLI、托管）不变；门禁（tsgo、eslint、prettier、`lint:promises`、depcheck、`architecture-report --gates`、架构用例 1586 过）全过；共享进程（16 个装配应用的文件、不加 `--isolate`）118 过；
   变异 50 个、抓到 47 个（存活的三个见 N2）。
+
+## 7. 集中验证（2026-12-18，共享主树；构建、依赖 `git ls-files` 的检查与测试在逐文件核对一致的 scratch 副本里跑）
+
+候选 = 设计门的模拟补丁 + 本会话的余项（88 个路径；scratch 副本 `v717/clone` 与共享主树逐文件 `cmp` 一致后提交为 scratch 提交）。
+
+- **静态**：tsgo（backend）、prettier、eslint `--max-warnings 0`（74 个后端文件 + 两个 CI 脚本）、`lint:promises`、depcheck（5,152 个模块，0 / 0）、`architecture:report --gates` 都过。
+- **核心层（SQLite，CI 自己的分片执行器 `run-backend-shard.ts --tier=core --workers=4`，四片逐片）**：第一轮（种子 7171～7174）三条红，都已修：
+  - 预言的 `tableRows.workflows`：夹具加了保留锚点的工作流行之后库里是 3 行、导出仍是 2 个——预言改钉“库 3 行、导出 2 个”（本会话的缺陷）；
+  - 新写的“退回先停放”用例假定恢复出的家目录有 `config.json`，而这个夹具的归档没有——改为恢复前在家目录放一份、比对状态（本会话的缺陷）；
+  - **RFC-329 AC-11 的路由守卫**报 `POST /integrations/crewstation/events` 未覆盖：守卫读的是进程级的路由表（`allRouteMeta()`），本 RFC 的池同步让共享单元重新分组之后，`rfc370-m3-event-inbox` 先在同一进程里挂上了托管路由。
+    两个文件同进程即可复现（27 过 1 红），整单元（47 个文件、种子 7173）411 过 1 红。修法：守卫在 RFC-696 的 `useScopedRouteRegistry({ reset: true })` 作用域里组装并读取（它的兄弟用例 `rfc329-mcp-dead-paths` 早就这样做），只量独立部署自己的路由；修后整单元 412 过 0 红。
+    归因：潜在的顺序依赖，由本 RFC 改变的分组触发，所以由本 RFC 修。
+  - 第二轮（种子 7181～7184）四片全绿。
+- **PostgreSQL（PostgreSQL 17，两个引擎，逐文件）**：PostgreSQL 通道的 22 个文件 + 迁移层里引用改动代码或与恢复 / 备份相关的 29 个文件，共 51 个，783 过 0 红；rfc717 的成员用例 15 过、预言 5 过（两个引擎的一半都真跑了，无跳过），PostgreSQL 杀点矩阵 26 + 10 过。
+- **e2e**（候选的 e2e 二进制在 scratch 副本里构建）：运维六个 spec（本地恢复、备份与恢复 CLI、诊断与迁移、设置面板、启动门与清扫、CLI 生命周期）52 过（4.1 分钟）。
+- **本机不跑、取 CI**：PostgreSQL 门的 P0 变异阶段（本机放不进它的时限）、`RUN_GIT_NETWORK` 的用例、迁移层其余部分、Windows 与 macOS。
+- **设计门的 N3 不成立**：读码核实技能库拒绝含符号链接的技能树（§0 第 8 条），版本快照的复制不改。
+
+## 8. 实现门（2026-12-18，本会话派生的只读 subagent，只审功能）
+
+在 scratch 副本的候选 `df7e9d946` 上审：§0 第 1～10 条、§2、§3 与 AC-1～AC-6 全部实现且两个引擎行为如述；字节预言在候选上绿，经接缝指回 platform 旧代码时在基线 `c3c5dc0d0` 上也绿；同一组恢复场景（冷恢复与安全拷贝、状态、退回、启动时应用暂存、失败后续做、取消暂存）在基线与候选上的日志与目录布局逐行相同（归一化 id、时间、摘要后 1,045 行）。结论**通过，无 blocking**；三条应改都是测试缺口（代码是对的），变异 44 个抓到 39 个，存活的 M08、M19、M20、M37、M40 即 S1～S3：
+
+- **S1** 重新开始一棵工作区时删去旧的 `.done`（§0 第 5 条）没有用例钉：删掉那一行，全部用例与 SQLite 杀点矩阵照过；后果是完成过一次、又丢了、被下一次尝试建了一半的工作区被再下一次当成已完成，验证通过而覆盖内容缺一截（D2 重现）。补用例（`rfc717-archive-members`：三次尝试，第三次重做）。
+- **S2** CLI 真进程输出的停放路径没钉：`main.ts` 不传数据目录时输出 `<data directory>/…`，杀点矩阵也照过。SQLite 杀点矩阵的 D3 格断言 `restore rollback` 与 `restore status` 的 `parked:` 行是这个数据目录下的绝对路径。
+- **S3** 停放的 `-n` 后缀与跨卷（`EXDEV`）回退没有用例。跨卷移动抽成 `platform/persistence/treeCopy.ts` 的 `moveTreePreservingLinks`（中性机制，移动函数可注入，用例注入 `EXDEV`，不 mock `node:fs`——共享进程的单元里 mock 会漏到别的文件），工作区停放经它移动（守卫钉住不再裸 `renameSync`）；补两条单元用例（重建后再停放成 `<taskId>-1`、两份都在；跨卷时连链接与权限复制后删源，别的错误原样抛出、什么都不复制）。
+- **N1** 停放处不再是 git 工作树（prune 摘掉了登记，`git status` 报 not a git repository），分支仍在镜像：写进 `docs/disaster-recovery.md`，连同实现门 Q4 的“停放处不自动清理”（可手工删 `rolled-back-worktrees/`，`operation.json` 留着）。
+- **N2** 真进程杀点矩阵不看日志里的重建与跳过：两个引擎丢过工作区的格都断言“重建 1、无跳过”（`verifiedWorktrees`；此前 PostgreSQL 验证丢掉跳过名单的变异只有 PostgreSQL 通道的进程内用例抓得到）。
+- **N3** `git worktree add` 失败后 `.started` 留着：保持。失败的 add 也可能留下半截目录，记录留着，续做才会把它当本次的半成品重做、退回才会停放它；那个路径是平台按任务 id 给的工作区路径。
+- **N4** `guard-manifest.json` 里本次两个守卫的行数同步（rfc717 守卫、rfc329 守卫）。
+- **N5** proposal §5 补 `worktrees: N not rebuilt` 一行；§0 第 4 条的字节说法更正（同机恢复会写 `worktreesSkipped`，由 §5 的发布约束兜住）。
+- **N6** PostgreSQL D2 用例标题里的 “links stay relative” 删去（链接由 AC-5 那条钉）。**N7** 设计门 N3 的撤回成立（门也读码核实），不动。
+- 冷恢复完成时打印的摘要不列工作区（与改动前相同）：不改，`docs/disaster-recovery.md` 写明用 `restore status` 看。
+- **门的实测**：RFC-717 四个文件两个引擎 38 过；PostgreSQL 通道的两个文件 19 过；改动的核心层用例 24 个文件 221 过、迁移层 4 个文件 47 过；SQLite 杀点矩阵 23 过、PostgreSQL 26 过；架构与边界 167 个文件 1,701 过（4 个 RFC-319 的既有跳过）；CI 的 git 子进程池加 RFC-717 文件同进程（不加 `--isolate`）571 过。成员之外的回归批 34 个文件 299 过。
+- **复验**（scratch 副本同步到修后的候选，逐文件与共享主树一致）：tsgo、eslint、prettier 过；架构目录 153 个文件 1,575 过 0 红（4 个既有跳过，两个吃内存的守卫单独跑）；两个引擎逐文件：RFC-717 的单元 14、成员 16、预言 5，RFC-213 工作区捕获 8、RFC-457 平台机制 8、RFC-359 W9 一致性 10，SQLite 杀点矩阵 23、PostgreSQL 杀点矩阵 26，全过无跳过。门存活的变异在修后的候选上逐个重放，都被新用例在预期的断言上抓到：M08（`file.txt` 仍是 `base`）、M19（第二次停放撞上非空目录）、M20（`EXDEV` 原样抛出）、停放改回裸 `renameSync`（守卫）、M37 与 M40（`parked:` 行不是这个数据目录下的路径）。

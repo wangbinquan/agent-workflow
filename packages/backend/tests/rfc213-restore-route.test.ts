@@ -6,6 +6,9 @@
 // operation (re-uploading it answers 200 with its id), and another open restore refuses a
 // different one with 409 `recovery-operation-open` naming it. GET /api/restore/pending adds
 // `operation`.
+// RFC-717: the daemon runs the restore door of POST /api/restore, and that door's skills check is the skills archive
+// member's — both daemon assemblies (SQLite and PostgreSQL) bind it; an upload whose database has skill rows but no
+// skills tree is refused 400 on both (the PostgreSQL daemon used to stage it).
 
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -23,7 +26,13 @@ import {
   DirectAuthorityRuntime,
   DirectOperationContextFactory,
 } from '../src/modules/identity-access/application/operationContext'
-import { composeSystemOperations } from '../src/modules/system-operations/composition'
+import {
+  composePostgresqlSystemOperations,
+  composeSystemOperations,
+} from '../src/modules/system-operations/composition'
+import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { sqliteSourceHome } from './helpers/archiveMemberFixtures'
 import { createBackup } from './helpers/backups'
 import { parseRestoreOperation } from '../src/modules/system-operations/domain/restoreOperation'
 import { stageRestoreForTest } from './helpers/restoreOperations'
@@ -31,6 +40,7 @@ import { publishLiveSqlitePointer } from './helpers/restoreLiveHome'
 import { mountRestoreRoutes } from '../src/modules/system-operations/inbound/http/restoreRoutes'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { useScopedEnv } from './helpers/scopedEnv'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 const scopedEnv = useScopedEnv()
 
 /** The restore operations recorded in a home. */
@@ -73,7 +83,10 @@ afterEach(() => {
 /** Impl-gate P1-5: the routes are ADMIN-ONLY now — inject an actor the way
  *  multiAuth does (c.set('actor', …)). Default admin keeps the older tests'
  *  behaviour; role='user' exercises the 403 gate. */
-async function appWithRoute(role: 'admin' | 'user' = 'admin'): Promise<Hono> {
+async function appWithRoute(
+  role: 'admin' | 'user' = 'admin',
+  provider: 'sqlite' | 'postgresql' = 'sqlite',
+): Promise<Hono> {
   const appHome = process.env.AGENT_WORKFLOW_HOME
   if (appHome === undefined) throw new Error('test app home is required')
   const registry = new AuthorityClaimRegistry()
@@ -109,20 +122,54 @@ async function appWithRoute(role: 'admin' | 'user' = 'admin'): Promise<Hono> {
   }
   app.use('*', inject)
   app.onError(errorHandler)
+  const repositoryBackupPreparation = {
+    async prepare() {
+      return { sealed: 0, linked: 0, scrubbed: 0 }
+    },
+  }
   mountRestoreRoutes(
     app,
-    composeSystemOperations({
-      schemaHistory: persistenceSchemaBinding.history,
-      contract: getLogicalSchemaContract(),
-      db: {} as DbClient,
-      secretBox: undefined,
-      repositoryBackupPreparation: {
-        async prepare() {
-          return { sealed: 0, linked: 0, scrubbed: 0 }
-        },
-      },
-      appHome,
-    }),
+    provider === 'sqlite'
+      ? composeSystemOperations({
+          members: composeBackupArchiveMembers(),
+          schemaHistory: persistenceSchemaBinding.history,
+          contract: getLogicalSchemaContract(),
+          db: {} as DbClient,
+          secretBox: undefined,
+          repositoryBackupPreparation,
+          appHome,
+        })
+      : // RFC-717: the PostgreSQL daemon's assembly — the door refuses before the target is ever dialed.
+        composePostgresqlSystemOperations({
+          members: composeBackupArchiveMembers(),
+          headContract: getLogicalSchemaContract(),
+          contract: getLogicalSchemaContract(),
+          schemaHistory: persistenceSchemaBinding.history,
+          // A real runtime that is never dialed: the door refuses before the target is touched.
+          runtime: createPostgresqlDatabaseRuntime({
+            config: {
+              provider: 'postgresql',
+              urlEnv: 'RFC717_UNUSED_DATABASE_URL',
+              poolMax: 1,
+              connectTimeoutMs: 5_000,
+              statementTimeoutMs: 30_000,
+              idleTimeoutMs: 30_000,
+            },
+            generationId: 'dbg_rfc717_daemon',
+            env: { RFC717_UNUSED_DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:1/unused' },
+          }),
+          db: {} as PersistenceDb,
+          databaseConfig: {
+            provider: 'postgresql',
+            urlEnv: 'RFC717_UNUSED_DATABASE_URL',
+            poolMax: 2,
+            connectTimeoutMs: 5_000,
+            statementTimeoutMs: 30_000,
+            idleTimeoutMs: 30_000,
+          },
+          repositoryBackupPreparation,
+          appHome,
+        }),
     {
       contexts: new DirectOperationContextFactory(
         { id: () => 'rfc213-route', now: () => 1 },
@@ -303,4 +350,32 @@ describe('impl-gate P1-5 — admin gate + pending visibility + cancel', () => {
     ).json()) as { cleared: boolean }
     expect(again.cleared).toBe(false)
   })
+})
+
+describe('RFC-717 — both daemon assemblies run the skills archive member at the door', () => {
+  for (const provider of ['sqlite', 'postgresql'] as const)
+    test(`${provider}: an upload with skill rows and no skills tree is refused 400, nothing staged`, async () => {
+      const appHome = tmp()
+      scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
+      const source = tmp()
+      const db = sqliteSourceHome(source)
+      db.$client.exec(
+        "INSERT INTO skills (id,name) VALUES ('skill-without-files','Missing payload')",
+      )
+      const backup = await createBackup({
+        contract: getLogicalSchemaContract(),
+        db,
+        appHome: source,
+      })
+      db.$client.close()
+      const form = new FormData()
+      form.append('file', new Blob([readFileSync(backup.path)]), 'backup.tar.gz')
+      const app = await appWithRoute('admin', provider)
+      const res = await app.request('/api/restore', { method: 'POST', body: form })
+      expect(res.status).toBe(400)
+      expect(((await res.json()) as { error: string }).error).toContain(
+        'stage refused: backup contains skill rows but no matching skills filesystem payload',
+      )
+      expect(operationsOf(appHome)).toEqual([])
+    })
 })

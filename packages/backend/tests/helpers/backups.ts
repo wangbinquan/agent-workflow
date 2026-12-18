@@ -23,8 +23,10 @@ import {
 import {
   assemblePortableBackupPayload,
   type AssemblePortableBackupPayloadOptions,
-  type WorktreeCaptureSummary,
-} from '@/platform/persistence/portableBackupArchive'
+} from '@/modules/system-operations/infrastructure/local/portableBackupPayload'
+import type { WorktreeCaptureSummary } from '@/modules/system-operations/composition/required-ports'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 import {
   createPostgresqlBackupSnapshot,
   type CreatePostgresqlBackupSnapshotOptions,
@@ -44,6 +46,13 @@ export interface TestBackupOptions {
 
 const noCheckpoint = async () => undefined
 
+/** A database handle for assemblies whose members read none (any use is a test bug). */
+const NO_DATABASE = new Proxy({} as PersistenceDb, {
+  get(_target, property) {
+    throw new Error(`this test assembly reads no database (accessed ${String(property)})`)
+  },
+})
+
 /** A SQLite portable backup through the backup use case (no preparation participant). */
 export async function createBackup(
   options: TestBackupOptions,
@@ -52,7 +61,13 @@ export async function createBackup(
   const published = await createLocalBackupOperations({
     appHome,
     snapshot: () =>
-      createSqliteBackupSnapshot({ appHome, contract: options.contract, db: options.db }),
+      createSqliteBackupSnapshot({
+        appHome,
+        contract: options.contract,
+        db: options.db,
+        // RFC-717: the owners' archive members, as bootstrap binds them.
+        members: composeBackupArchiveMembers(),
+      }),
     checkpoint: noCheckpoint,
     ...(options.now === undefined ? {} : { now: () => options.now! }),
   }).request(
@@ -165,9 +180,13 @@ export async function preMigrationCopy(options: {
   })
 }
 
-/** A PostgreSQL portable backup through the backup use case (what `createPostgresqlProviderBackup` did). */
+/**
+ * A PostgreSQL portable backup through the backup use case (what `createPostgresqlProviderBackup` did). RFC-717: the
+ * members default to the owners' participants as bootstrap binds them.
+ */
 export async function createPostgresqlBackup(
-  options: CreatePostgresqlBackupSnapshotOptions & {
+  options: Omit<CreatePostgresqlBackupSnapshotOptions, 'members'> & {
+    readonly members?: CreatePostgresqlBackupSnapshotOptions['members']
     readonly headContract?: LogicalSchemaContract
     readonly kind?: 'manual' | 'scheduled'
     readonly includeWorktrees?: boolean
@@ -176,7 +195,11 @@ export async function createPostgresqlBackup(
 ): Promise<AdminBackupReceipt & { readonly receipt: BackupReceipt }> {
   const published = await createLocalBackupOperations({
     appHome: options.appHome,
-    snapshot: () => createPostgresqlBackupSnapshot(options),
+    snapshot: () =>
+      createPostgresqlBackupSnapshot({
+        ...options,
+        members: options.members ?? composeBackupArchiveMembers(),
+      }),
     checkpoint: noCheckpoint,
     ...(options.now === undefined ? {} : { now: () => options.now! }),
   }).request(
@@ -189,7 +212,8 @@ export async function createPostgresqlBackup(
 
 /**
  * What platform's `createPortableBackupArchive` did (one portable archive from a custom database export), now through
- * the publication: the payload is assembled into the staging root, read back and published with a receipt.
+ * the publication: the payload is assembled into the staging root, read back and published with a receipt. RFC-717: the
+ * custom workflow / worktree producers stand in for those members; the skills tree is the real member's (as before).
  */
 export async function createPortableBackupArchive(options: {
   readonly appHome: string
@@ -229,15 +253,23 @@ export async function createPortableBackupArchive(options: {
           kind,
           includeWorktrees: options.includeWorktrees === true,
           createdAt,
-          application: {
-            exportWorkflows: (destination) => options.application.exportWorkflows(destination),
-            async captureWorktrees(stagingDirectory) {
-              return (
-                (await options.application.captureWorktrees(stagingDirectory)) ?? {
-                  captured: 0,
-                  skipped: [],
-                }
-              )
+          // The custom producers read no database.
+          db: NO_DATABASE,
+          members: {
+            workflows: {
+              exportWorkflows: (destination) => options.application.exportWorkflows(destination),
+            },
+            skills: composeBackupArchiveMembers().skills,
+            worktrees: {
+              ...composeBackupArchiveMembers().worktrees,
+              async capture(stagingDirectory) {
+                return (
+                  (await options.application.captureWorktrees(stagingDirectory)) ?? {
+                    captured: 0,
+                    skipped: [],
+                  }
+                )
+              },
             },
           },
           exportDatabase: options.exportDatabase,

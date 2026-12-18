@@ -19,7 +19,6 @@ import { runConversion } from '@/platform/persistence/migration/conversion/engin
 import { openFrozenSource } from '@/platform/persistence/migration/freeze/sourceAccess'
 import { unpackOldEpochBackup } from '@/platform/persistence/migration/freeze/oldEpochBackup'
 import { createBackup, createPostgresqlBackup } from './helpers/backups'
-import { createPortableBackupApplicationAssets } from '@/platform/persistence/portableApplicationAssets'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import {
@@ -104,7 +103,8 @@ describeEachProvider(
             headContract: getLogicalSchemaContract(),
             contract: getLogicalSchemaContract(),
             runtime: source.runtime,
-            application: createPortableBackupApplicationAssets({ db: h.db }),
+            // RFC-717: the owners' archive members (the helper's default) read the source rows.
+            db: h.db,
             appHome: home,
           })
           const target = h.database(1).applicationBinding

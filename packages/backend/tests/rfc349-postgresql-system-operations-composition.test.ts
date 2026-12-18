@@ -10,6 +10,7 @@ import type { LogicalSchemaContract } from '@/platform/persistence/schemaContrac
 import type { PostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import type { AdminBackupCoordinatorPort } from '@/modules/system-operations/application/ports/adminBackupCoordinator'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 
 const roots: string[] = []
 // Shared by the composition cases below; the runtime is an opaque identity — no case issues SQL through it.
@@ -35,6 +36,7 @@ function composeFixture(input: {
   roots.push(appHome)
   const selected = input.backup
   return composePostgresqlSystemOperations({
+    members: composeBackupArchiveMembers(),
     schemaHistory: persistenceSchemaBinding.history,
     headContract: getLogicalSchemaContract(),
     runtime: RUNTIME,
@@ -64,6 +66,7 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
     const plan = { contractDigest: DIGEST } as PostgresqlSchemaPlan
 
     const systemOperations = composePostgresqlSystemOperations({
+      members: composeBackupArchiveMembers(),
       schemaHistory: persistenceSchemaBinding.history,
       headContract: getLogicalSchemaContract(),
       runtime: RUNTIME,
@@ -98,6 +101,7 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
     roots.push(appHome)
     expect(() =>
       composePostgresqlSystemOperations({
+        members: composeBackupArchiveMembers(),
         schemaHistory: persistenceSchemaBinding.history,
         headContract: getLogicalSchemaContract(),
         runtime: {

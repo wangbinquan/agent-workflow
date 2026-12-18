@@ -49,6 +49,14 @@ export interface InspectPortableDatabaseBackupOptions {
   readonly appHome: string
   readonly restoreOperationId: string
   readonly contract: LogicalSchemaContract
+  /**
+   * RFC-717: further checks over the extracted archive once the database payload verified (the restore door's member
+   * checks), run before the extraction is removed.
+   */
+  readonly inspectExtracted?: (
+    extracted: string,
+    verification: LogicalDatabaseArtifactVerification,
+  ) => Promise<void>
 }
 
 export interface PortableDatabaseBackupInspection {
@@ -158,12 +166,22 @@ export async function inspectPortableDatabaseBackup(
       expectedLegacyArchiveFileDigest: envelope.payload.legacyArchiveFileDigest,
       contract: sourceContract,
     })
+    await options.inspectExtracted?.(stagingDirectory, verification)
     return Object.freeze({ manifest, envelope, verification })
   } finally {
     if (existsSync(stagingDirectory)) {
       rmSync(stagingDirectory, { recursive: true, force: true })
     }
   }
+}
+
+/** RFC-717: the incoming row count per logical table, as the verified logical manifest records it. */
+export function logicalTableRows(
+  verification: Pick<LogicalDatabaseArtifactVerification, 'manifest'>,
+): Record<string, number> {
+  return Object.fromEntries(
+    verification.manifest.payload.tables.map((entry) => [entry.table, entry.rowCount]),
+  )
 }
 
 /**

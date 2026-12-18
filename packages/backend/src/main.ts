@@ -369,6 +369,7 @@ async function main(): Promise<void> {
             verb,
             Bun.argv.slice(4),
             operations.restoreOperations,
+            { dataDirectory: Paths.root },
           )
           process.stdout.write(result.output)
           if (result.status !== 'ok') process.exit(1)

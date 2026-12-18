@@ -74,6 +74,11 @@ export type RestoreOperationOwner = z.infer<typeof RestoreOperationOwnerSchema>
 
 const DirectionSchema = z.enum(['same', 'forward', 'downgrade'])
 
+/** RFC-717: a captured worktree a restore's verification skipped (the backup receipt's shape and bounds). */
+const RestoreWorktreeSkipSchema = z
+  .object({ taskId: z.string().min(1).max(200), reason: z.string().max(500) })
+  .strict()
+
 export const RestoreOperationPayloadSchema = z
   .object({
     version: z.literal(1),
@@ -138,10 +143,20 @@ export const RestoreOperationPayloadSchema = z
       .object({
         normalized: z.record(z.string(), z.number().int()),
         worktreesReconstructed: z.number().int().nonnegative(),
+        /**
+         * RFC-717: the captured worktrees verification did not rebuild, with the reason (written only when there is one —
+         * an operation without skips keeps RFC-715's bytes; older journals omit it).
+         */
+        worktreesSkipped: z.array(RestoreWorktreeSkipSchema).optional(),
         cleaned: z.boolean(),
       })
       .strict()
       .nullable(),
+    /**
+     * RFC-717: the worktrees a rollback parked under `restore-operations/<op>/rolled-back-worktrees/` (the ones this
+     * operation reconstructed; written only when there is one, older journals omit it).
+     */
+    worktreesParked: z.array(z.string().min(1).max(200)).optional(),
   })
   .strict()
 export type RestoreOperationPayload = z.infer<typeof RestoreOperationPayloadSchema>
@@ -264,12 +279,18 @@ export type RestoreOperationEvent =
   | { readonly kind: 'replaced' }
   | {
       readonly kind: 'verified'
-      readonly result: Omit<NonNullable<RestoreOperationPayload['result']>, 'cleaned'>
+      readonly result: Omit<
+        NonNullable<RestoreOperationPayload['result']>,
+        'cleaned' | 'worktreesSkipped'
+      > & {
+        readonly worktreesSkipped?: readonly { readonly taskId: string; readonly reason: string }[]
+      }
     }
   | { readonly kind: 'cleaned' }
   | { readonly kind: 'failed'; readonly failure: Omit<RestoreOperationFailure, 'phase' | 'at'> }
   | { readonly kind: 'canceled'; readonly reason: 'requested' | 'stale-binding' }
-  | { readonly kind: 'rolled-back' }
+  /** RFC-717: with the worktrees the rollback parked (recorded only when there is one). */
+  | { readonly kind: 'rolled-back'; readonly worktreesParked?: readonly string[] }
 
 /** The single transition function: every journal rewrite is `revise(current, event)`. */
 export function reviseRestoreOperation(
@@ -319,17 +340,31 @@ export function reviseRestoreOperation(
         illegal('replaced only after the pointer is written')
       next = { ...p, phase: 'replaced', failure: null, times: { ...p.times, replacedAt: now } }
       break
-    case 'verified':
+    case 'verified': {
       if (!open || p.phase !== 'replaced') illegal('verified only after replacement')
+      const { worktreesSkipped, ...result } = event.result
       next = {
         ...p,
         phase: 'verified',
         status: 'verified',
         failure: null,
-        result: { ...event.result, cleaned: false },
+        result: {
+          ...result,
+          // RFC-717: recorded only when a worktree was skipped (bounded like the backup receipt's skip list).
+          ...(worktreesSkipped !== undefined && worktreesSkipped.length > 0
+            ? {
+                worktreesSkipped: worktreesSkipped.map((skip) => ({
+                  taskId: skip.taskId.slice(0, 200) || '(none)',
+                  reason: skip.reason.slice(0, 500),
+                })),
+              }
+            : {}),
+          cleaned: false,
+        },
         times: { ...p.times, verifiedAt: now, endedAt: now },
       }
       break
+    }
     case 'cleaned':
       if (p.status !== 'verified' || p.result === null) illegal('cleanup only after verification')
       next = { ...p, result: { ...p.result, cleaned: true } }
@@ -347,8 +382,11 @@ export function reviseRestoreOperation(
         times: { ...p.times, endedAt: now },
       }
       break
-    case 'rolled-back':
+    case 'rolled-back': {
       if (!RESTORE_PROVIDER_TRAITS[p.provider].rollback) illegal('rollback is SQLite-only')
+      const parked = (event.worktreesParked ?? [])
+        .filter((name) => name.length > 0)
+        .map((name) => name.slice(0, 200))
       if (!(open && p.phase !== 'accepted') && p.status !== 'verified')
         illegal('nothing to roll back')
       next = {
@@ -356,8 +394,11 @@ export function reviseRestoreOperation(
         status: 'rolled-back',
         endReason: 'rollback',
         times: { ...p.times, endedAt: now },
+        // The parked folders as the rollback found them (`<taskId>` or `<taskId>-<n>`), held to the journal's bounds.
+        ...(parked.length > 0 ? { worktreesParked: parked } : {}),
       }
       break
+    }
   }
   return sealRestoreOperation({ ...next, revision: p.revision + 1 })
 }

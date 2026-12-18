@@ -307,6 +307,11 @@ export const NAME_BLIND_CAPABILITY_PAIRS: readonly string[] = [
   // RFC-715 (RFC-294 W9-E, first batch) **销账一条**：恢复那一对合一——`AdminRestoreCoordinatorPort` 只剩一个中立实现
   // （`infrastructure/local/restoreOperationCoordinator.ts`，两个 provider 共用一份恢复操作协议），provider 机制改由
   // 按名字成对的 `RestoreGenerationAdapter`（`local/sqliteRestoreGeneration.ts` / `postgresqlRestoreGeneration.ts`）承担。
+  // RFC-717 (W9-E, third batch): that pair was never visible to W5 (the two files sit in different directories) — it was
+  // hidden here only because the PostgreSQL mechanism imported `isRealDirectory` from `platform/persistence/sqlite/`, which
+  // made it read as both engines. The skills archive member took that check, so the pair is counted now (not a new pair),
+  // witnessed by the restore door's cross-provider parity.
+  'modules/system-operations/application/ports/restoreOperations.ts:RestoreGenerationAdapter: modules/system-operations/infrastructure/local/sqliteRestoreGeneration.ts + modules/system-operations/infrastructure/postgresqlRestoreGeneration.ts — verified by rfc717-archive-members.test.ts',
 ]
 
 /**
@@ -317,7 +322,8 @@ export const NAME_BLIND_CAPABILITY_PAIRS: readonly string[] = [
  */
 // RFC-359 AC-1（命名债收尾 §5hj）3 → 2：上一刀那条 `ActiveTaskExecutionParticipant` 撤回
 // （`implementsPort` 的假阳性，见上面那段），回到只剩灾难恢复那两对的真实状态。
-export const NAME_BLIND_PAIR_COUNT = 1
+// RFC-717 1 → 2: the restore mechanisms' pair became visible (see above); it existed since RFC-715.
+export const NAME_BLIND_PAIR_COUNT = 2
 
 /** 其中「连一份对拍都没有」的对数。**只降不升**——补一份对拍就减一。 */
 export const NAME_BLIND_UNVERIFIED_COUNT = 0

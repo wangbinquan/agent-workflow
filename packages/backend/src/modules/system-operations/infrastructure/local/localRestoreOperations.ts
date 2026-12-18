@@ -26,6 +26,7 @@ import type {
   RestoreGenerationAdapter,
   RestoreNormalizationParticipant,
 } from '../../application/ports/restoreOperations'
+import type { BackupArchiveMembers } from '../../application/ports/backupArchiveMembers'
 import { settleEpochSwitchBeforePointerReplacement } from '../epochSwitch/pointerReplacement'
 import { autoUpgradeTestCheckpoint, autoUpgradeTestFailure } from './autoUpgradeTestHooks'
 import {
@@ -66,6 +67,11 @@ export interface LocalRestoreOperationsInput {
   readonly liveSchema: RuntimeSchemaBinding | null
   /** Owner participants (bootstrap binds them); every driven restore runs them. */
   readonly normalization: readonly RestoreNormalizationParticipant[]
+  /**
+   * RFC-717: the archive members (bootstrap binds the owners' participants). Every assembly binds them — a daemon too:
+   * it runs the restore door of `POST /api/restore`, whose skills payload check is the skills member's.
+   */
+  readonly members: BackupArchiveMembers
   readonly env?: Readonly<Record<string, string | undefined>>
   /** Instance port for tests (the factory graph injects it); the default is RFC-398's env-gated hook. */
   readonly checkpoint?: (point: string) => Promise<void>
@@ -120,6 +126,7 @@ const RESTORE_GENERATIONS = {
       contract: input.contract,
       schemaHistory: input.schemaHistory,
       normalization: input.normalization,
+      members: input.members,
       checkpoint,
       // RFC-716: the safety copies are backups (published, read back, with receipts naming this operation).
       safetyCopies: (request) =>
@@ -143,6 +150,7 @@ const RESTORE_GENERATIONS = {
           },
         }),
       normalization: input.normalization,
+      members: input.members,
       checkpoint,
       env: input.env,
       ...(input.inspectBackup === undefined ? {} : { inspectBackup: input.inspectBackup }),

@@ -120,6 +120,7 @@ import {
   type LocalRestoreOperationsInput,
 } from './composition/restoreOperations'
 import type { RestoreNormalizationParticipant } from './application/ports/restoreNormalization'
+import type { BackupArchiveMembers } from './application/ports/backupArchiveMembers'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 
 import { createPostgresqlAdminBackupCoordinator } from './infrastructure/postgresqlAdminBackupCoordinator'
@@ -261,6 +262,11 @@ export function composeSystemOperations(deps: {
   readonly secretBox: SecretBox | undefined
   /** Bootstrap-bound Source Control backup preparation participant. */
   readonly repositoryBackupPreparation: RepositoryBackupPreparation
+  /**
+   * RFC-717: the archive members (bootstrap binds the owners' participants) — the backup's members and the restore
+   * door's skills payload check (`POST /api/restore`).
+   */
+  readonly members: BackupArchiveMembers
   readonly appHome?: string
   readonly dbPath?: string
   readonly lockPath?: string
@@ -273,7 +279,13 @@ export function composeSystemOperations(deps: {
   // manual path's preparation participant (RFC-426).
   const backups = createLocalBackupOperations({
     appHome,
-    snapshot: () => createSqliteBackupSnapshot({ appHome, contract: deps.contract, db: deps.db }),
+    snapshot: () =>
+      createSqliteBackupSnapshot({
+        appHome,
+        contract: deps.contract,
+        db: deps.db,
+        members: deps.members,
+      }),
     prepare: bindRepositoryBackupPreparation(deps.repositoryBackupPreparation),
   })
   const backup = createLocalBackupCoordinator(backups, { scheduledPreparation: false })
@@ -289,6 +301,7 @@ export function composeSystemOperations(deps: {
       databaseConfig: { provider: 'sqlite' } as DatabaseConfig,
       liveSchema: null,
       normalization: [],
+      members: deps.members,
     },
   })
   return composeSystemOperationsWithArtifacts({
@@ -325,7 +338,7 @@ export function composePostgresqlSystemOperations(deps: {
   readonly runtime: PostgresqlDatabaseRuntime
   /**
    * RFC-359 W9：备份 / 还原要读的 workflow 与 worktree 行没有 provider 差异，走中立
-   * 客户端（`portableApplicationAssets.ts`）。runtime 仍然只负责真正按引擎分叉的那一半
+   * 客户端（RFC-717: read by their owners' archive members）。runtime 仍然只负责真正按引擎分叉的那一半
    * ——逻辑快照 / 逻辑还原目标与 advisory lock。
    */
   readonly db: PersistenceDb
@@ -340,6 +353,11 @@ export function composePostgresqlSystemOperations(deps: {
   /** RFC-715: only an assembly that drives restores passes these (the CLI); the daemon stages and lists. */
   readonly liveSchema?: RuntimeSchemaBinding
   readonly restoreNormalization?: readonly RestoreNormalizationParticipant[]
+  /**
+   * RFC-717: the archive members (bootstrap binds the owners' participants) — the backup's members and the restore
+   * door's skills payload check (`POST /api/restore`), also in the daemon.
+   */
+  readonly members: BackupArchiveMembers
 }): PostgresqlSystemOperationsModule {
   const appHome = deps.appHome ?? Paths.root
   const contract = deps.contract
@@ -361,6 +379,7 @@ export function composePostgresqlSystemOperations(deps: {
       databaseConfig: deps.databaseConfig,
       liveSchema: deps.liveSchema ?? null,
       normalization: deps.restoreNormalization ?? [],
+      members: deps.members,
     },
   })
   // RFC-370 / RFC-426: the hosted platform backup when the deployment selects one, otherwise the local PostgreSQL
@@ -371,6 +390,7 @@ export function composePostgresqlSystemOperations(deps: {
     contract,
     runtime: deps.runtime,
     db: deps.db,
+    members: deps.members,
     appHome,
     prepare: bindRepositoryBackupPreparation(deps.repositoryBackupPreparation),
   })
@@ -427,6 +447,8 @@ interface LocalSystemOperationsComposeInput {
 export interface LocalRestoreDrivers {
   readonly liveSchema: RuntimeSchemaBinding
   readonly normalization: readonly RestoreNormalizationParticipant[]
+  /** RFC-717: the archive members (the owners' participants) every backup and restore of the assembly uses. */
+  readonly members: BackupArchiveMembers
   /** RFC-716: the restore door's verifier the command already used (the CLI classification). */
   readonly artifactVerifier?: RestoreArtifactVerifier
 }
@@ -470,6 +492,7 @@ function composePostgresqlLocalSystemOperations({
     contract,
     liveSchema: restore.liveSchema,
     restoreNormalization: restore.normalization,
+    members: restore.members,
   })
   const prepareRestoreArtifact = async (path: string) => module.artifacts.ingestLocalPath(path)
   const restoreOperations = composeLocalRestoreOperationCommands(
@@ -480,6 +503,7 @@ function composePostgresqlLocalSystemOperations({
       databaseConfig: postgresqlConfig,
       liveSchema: restore.liveSchema,
       normalization: restore.normalization,
+      members: restore.members,
       artifactVerifier: restore.artifactVerifier,
     }),
     Paths.lock,
@@ -523,7 +547,12 @@ function composeSqliteLocalSystemOperations({
   const backups = createLocalBackupOperations({
     appHome,
     snapshot: async () =>
-      createSqliteBackupSnapshot({ appHome, contract, db: await resolveDatabase() }),
+      createSqliteBackupSnapshot({
+        appHome,
+        contract,
+        db: await resolveDatabase(),
+        members: restore.members,
+      }),
     prepare: bindRepositoryBackupPreparation(repositoryBackupPreparation),
   })
   const backup = createLocalBackupCoordinator(backups, { scheduledPreparation: false })
@@ -538,6 +567,7 @@ function composeSqliteLocalSystemOperations({
       databaseConfig,
       liveSchema: restore.liveSchema,
       normalization: restore.normalization,
+      members: restore.members,
       artifactVerifier: restore.artifactVerifier,
     },
   })

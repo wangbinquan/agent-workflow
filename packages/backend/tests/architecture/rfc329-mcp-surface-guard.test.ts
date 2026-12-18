@@ -41,6 +41,7 @@ import type { McpToolContext } from '@/platform/mcp/tools'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import { ALL_TOOLS, MCP_RESOURCE_KINDS } from '../helpers/mcpToolSurface'
 import { allRouteMeta } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from '../helpers/scopedRouteRegistry'
 import { recordingOperationHandles } from '../helpers/mcpOperationRecording'
 import {
   composeDatabaseMigrationModule,
@@ -72,36 +73,44 @@ async function mountedRoutes(): Promise<
 > {
   const home = mkdtempSync(join(tmpdir(), 'aw-rfc329-guard-'))
   writeFileSync(join(home, 'config.json'), JSON.stringify({ $schema_version: 1 }), 'utf-8')
-  await openTestApplication(
-    { provider: 'sqlite', db: createInMemoryDb() },
-    {
-      token: 'rfc329-guard',
-      configPath: join(home, 'config.json'),
-      opencodeVersion: '1.15.5',
-      dbVersion: 28,
-      secretBox: createSecretBoxFromKey(randomBytes(32)),
-      databaseMigration: composeDatabaseMigrationModule({
-        schemaHistory: persistenceSchemaBinding.history,
-        fileSnapshots: createFileSnapshotTracker(),
-        contract: getLogicalSchemaContract(),
-        sqlitePath: join(home, 'db.sqlite'),
-        operationsRoot: join(home, 'database-migrations'),
-        generationPointerPath: join(home, 'database-generation.json'),
-        configuration: createFileDatabaseConfiguration(join(home, 'config.json')),
-        admission: {
-          async freezeAndDrain() {},
-          async reopenSqlite() {},
-          async activatePostgresql() {},
-          async openPostgresqlAdmission() {},
-        },
-      }),
-      appHome: home,
-    },
-  )
-  return allRouteMeta().map((meta) => ({
-    key: canon(meta.method, meta.path),
-    permissions: meta.permissions as ReadonlyArray<Permission>,
-  }))
+  // The route table is process-wide: in a shared test batch it also holds the routes of whatever ran before (2026-12-18,
+  // RFC-717's verification: `rfc370-m3-event-inbox` left the hosted `POST /integrations/crewstation/events` behind and
+  // this guard reported it uncovered). Measure the standalone daemon's own routes in a reset, restored scope.
+  const routesScope = useScopedRouteRegistry({ reset: true })
+  try {
+    await openTestApplication(
+      { provider: 'sqlite', db: createInMemoryDb() },
+      {
+        token: 'rfc329-guard',
+        configPath: join(home, 'config.json'),
+        opencodeVersion: '1.15.5',
+        dbVersion: 28,
+        secretBox: createSecretBoxFromKey(randomBytes(32)),
+        databaseMigration: composeDatabaseMigrationModule({
+          schemaHistory: persistenceSchemaBinding.history,
+          fileSnapshots: createFileSnapshotTracker(),
+          contract: getLogicalSchemaContract(),
+          sqlitePath: join(home, 'db.sqlite'),
+          operationsRoot: join(home, 'database-migrations'),
+          generationPointerPath: join(home, 'database-generation.json'),
+          configuration: createFileDatabaseConfiguration(join(home, 'config.json')),
+          admission: {
+            async freezeAndDrain() {},
+            async reopenSqlite() {},
+            async activatePostgresql() {},
+            async openPostgresqlAdmission() {},
+          },
+        }),
+        appHome: home,
+      },
+    )
+    return allRouteMeta().map((meta) => ({
+      key: canon(meta.method, meta.path),
+      permissions: meta.permissions as ReadonlyArray<Permission>,
+    }))
+  } finally {
+    routesScope.restore()
+  }
 }
 
 /**

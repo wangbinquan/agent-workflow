@@ -43,7 +43,6 @@ import {
   fsyncFile,
   publishNoClobber,
 } from '@/platform/persistence/archivePublication'
-import { stampForFilename } from '@/platform/persistence/portableBackupArchive'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import {
   attemptRecordsToDrop,
@@ -69,6 +68,14 @@ import type {
 } from '../../application/ports/backupOperations'
 
 const log = createLogger('backup')
+
+/**
+ * The archive file name's time part (`2026-12-17T12-00-00-000`), also the portable payload's logical export id (RFC-717:
+ * moved here from `platform/persistence/portableBackupArchive.ts` with the payload assembly).
+ */
+export function stampForFilename(now: number): string {
+  return new Date(now).toISOString().replace(/[:.]/g, '-').replace(/Z$/, '')
+}
 
 export const RECEIPT_SUFFIX = '.receipt.json'
 export const CHECK_SUFFIX = '.check.json'

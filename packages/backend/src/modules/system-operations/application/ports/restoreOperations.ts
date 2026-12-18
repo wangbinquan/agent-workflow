@@ -85,6 +85,8 @@ export type RestoreStageResult = NonNullable<RestoreOperationPayload['staged']>
 export interface RestoreVerifyResult {
   readonly normalized: Readonly<Record<string, number>>
   readonly worktreesReconstructed: number
+  /** RFC-717: the captured worktrees verification did not rebuild, with the reason (only when there is one). */
+  readonly worktreesSkipped?: readonly { readonly taskId: string; readonly reason: string }[]
 }
 
 /**
@@ -114,8 +116,11 @@ export interface RestoreGenerationAdapter {
   cleanup(input: RestoreStageInput): Promise<void>
   /** SQLite: the new generation's first-write marker (null: no business write since verification). */
   firstLiveWriteAt(operation: RestoreOperation): Promise<number | null>
-  /** SQLite: put the previous pointer, config and skills back. */
-  rollback(input: RestoreStageInput): Promise<void>
+  /**
+   * SQLite: put the previous pointer, config and skills back; RFC-717: park the worktrees the operation reconstructed
+   * (returned, recorded in the journal).
+   */
+  rollback(input: RestoreStageInput): Promise<{ readonly worktreesParked: readonly string[] }>
 }
 
 /** RFC-715 — every open physical recovery operation of the installation (restore, provider move, epoch switch). */

@@ -698,6 +698,10 @@ stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exi
 （独立部署的本地目录、托管目录），两种部署的应用在同一进程里先后组装就撞上，之后组装的每个应用都失败。
 **定式**：新增或改动 HTTP 路由 / 操作的注册时，一条路由只能对应一个操作 id（按部署不同的操作就给不同的路由）；本机复核按 CI 的跑法把组装应用的几个文件放进一个进程跑一遍
 （`bun test <几个文件>`，不加 `--isolate`），再交 CI。
+**再撞（2026-12-18，RFC-717 的集中验证）**：另一种形态——**读**进程级登记的守卫。RFC-329 AC-11 的路由守卫组装一个独立部署再读 `allRouteMeta()`，读到的是整个进程攒下的路由；
+RFC-717 的池同步让共享单元重新分组，`rfc370-m3-event-inbox` 先在同一进程里挂上托管的 `POST /integrations/crewstation/events`，守卫就报它“未覆盖”（两个文件同进程即复现）。
+改池、加文件都会让共享单元重新分组，原本碰不到一起的文件就会同进程。**定式**：读进程级登记（路由表、操作目录）来量“某个应用的面”的用例，在 `tests/helpers/scopedRouteRegistry.ts` 的
+`useScopedRouteRegistry({ reset: true })` 作用域里组装并读取、`finally` 里还原；改了 `scripts/ci/backend-shared-pool.ts` 或加了进共享池的文件，本机按 CI 的分片执行器（`run-backend-shard.ts`）换两组种子跑一遍核心层。
 
 ## 超时类红格的归因：先求导入闭包与提交改动的交集，再看同分片的耗时比（2026-12-10，RFC-682 的 run 48562226060）
 

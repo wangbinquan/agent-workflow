@@ -22,8 +22,12 @@ import type {
   PostgresqlPool,
 } from '@/platform/persistence/postgresqlRuntime'
 import { readManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
-import type { PortableBackupApplicationAssets } from '@/platform/persistence/portableBackupArchive'
-import { captureWorktreeRows } from '@/platform/persistence/worktreeBackup'
+// RFC-717: the archive members are their owners' participants; this envelope test binds stand-ins for the workflow and
+// worktree members (the real worktree archive mechanism, Task Execution's) and the real skills member.
+import type { BackupArchiveMembers } from '@/modules/system-operations/composition/required-ports'
+import { captureWorktreeRows } from '@/modules/task-execution/infrastructure/local/worktreeArchive'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { extractTarGz } from '@/platform/persistence/archive'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { workflowFixture } from './helpers/model'
@@ -104,39 +108,53 @@ async function livePostgresqlFixture() {
   return { appHome, runtime, worktreePath, repoPath, generationId, dbPath }
 }
 
+/** The stand-in members read no database: any access through this handle is a test bug. */
+const NO_DATABASE = new Proxy({} as PersistenceDb, {
+  get(_target, property) {
+    throw new Error(`the stand-in members read no database (accessed ${String(property)})`)
+  },
+})
+
 /**
  * 归档信封用例只关心「一份 workflow YAML + 一份 worktree tar 进了包」，
  * 行选择本身的双引擎判据在
  * `rfc359-w9-system-operations-application-assets-conformance.test.ts` 里对真库跑。
  * worktree 那半仍走**真的**归档机制，tar 断言才有意义。
  */
-function fixtureApplication(fixture: {
+function fixtureMembers(fixture: {
   readonly worktreePath: string
   readonly repoPath: string
-}): PortableBackupApplicationAssets {
+}): BackupArchiveMembers {
+  const real = composeBackupArchiveMembers()
   return {
-    async exportWorkflows(destination: string) {
-      writeFileSync(
-        join(destination, '01ARZ3NDEKTSV4RRFFQ69G5FAV.yaml'),
-        'id: 01ARZ3NDEKTSV4RRFFQ69G5FAV\nname: PostgreSQL backup workflow\n',
-        'utf-8',
-      )
-      return 1
+    ...real,
+    workflows: {
+      async exportWorkflows(destination: string) {
+        writeFileSync(
+          join(destination, '01ARZ3NDEKTSV4RRFFQ69G5FAV.yaml'),
+          'id: 01ARZ3NDEKTSV4RRFFQ69G5FAV\nname: PostgreSQL backup workflow\n',
+          'utf-8',
+        )
+        return 1
+      },
     },
-    async captureWorktrees(stagingDirectory: string) {
-      const result = await captureWorktreeRows(
-        [
-          {
-            id: '01ARZ3NDEKTSV4RRFFQ69G5FAW',
-            worktreePath: fixture.worktreePath,
-            branch: 'agent-workflow/postgresql-backup',
-            repoPath: fixture.repoPath,
-            baseCommit: null,
-          },
-        ],
-        stagingDirectory,
-      )
-      return { captured: result.captured.length, skipped: result.skipped }
+    worktrees: {
+      ...real.worktrees,
+      async capture(stagingDirectory: string) {
+        const result = await captureWorktreeRows(
+          [
+            {
+              id: '01ARZ3NDEKTSV4RRFFQ69G5FAW',
+              worktreePath: fixture.worktreePath,
+              branch: 'agent-workflow/postgresql-backup',
+              repoPath: fixture.repoPath,
+              baseCommit: null,
+            },
+          ],
+          stagingDirectory,
+        )
+        return { captured: result.captured.length, skipped: result.skipped }
+      },
     },
   }
 }
@@ -196,7 +214,8 @@ describe('RFC-349 PostgreSQL provider backup', () => {
       contract: CONTRACT,
       now: 5,
       includeWorktrees: true,
-      application: fixtureApplication(fixture),
+      db: NO_DATABASE,
+      members: fixtureMembers(fixture),
       openLogicalSource: async () => logicalSource(fixture, () => (closed += 1)),
     })
 
@@ -277,7 +296,8 @@ describe('RFC-349 PostgreSQL provider backup', () => {
       now: 7,
       kind: 'scheduled',
       includeWorktrees: false,
-      application: fixtureApplication(fixture),
+      db: NO_DATABASE,
+      members: fixtureMembers(fixture),
       openLogicalSource: async () => logicalSource(fixture, () => {}),
     })
 
@@ -302,12 +322,13 @@ describe('RFC-349 PostgreSQL provider backup', () => {
         appHome,
         runtime,
         contract: CONTRACT,
-        application: {
-          async exportWorkflows() {
-            return 0
-          },
-          async captureWorktrees() {
-            return { captured: 0, skipped: [] }
+        db: NO_DATABASE,
+        members: {
+          ...composeBackupArchiveMembers(),
+          workflows: {
+            async exportWorkflows() {
+              return 0
+            },
           },
         },
         openLogicalSource: async () => {

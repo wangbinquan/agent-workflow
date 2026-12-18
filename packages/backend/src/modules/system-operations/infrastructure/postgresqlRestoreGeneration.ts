@@ -4,11 +4,12 @@
 // research M9), activated after the copy verified; config and skills are swapped in only AFTER activation (each step
 // journaled); the pointer is always rewritten. Every target stage resumes: `prepared` replays, `verified` activates,
 // `activated` / `finalized` skip ahead (research M12). `markFinalized` follows verification (cleanup).
+// RFC-717: the skills tree (door check — new here, the same rule as SQLite's —, stage, swap) and the worktree
+// reconstruction are their owners' archive members (`BackupArchiveMembers`, bound by bootstrap).
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import {
   copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -20,6 +21,7 @@ import {
 import { join } from 'node:path'
 import { bumpRecoveryCounter } from '@/platform/health/recoveryCounters'
 import { extractTarGz } from '@/platform/persistence/archive'
+import { readLogicalArtifactManifest } from '@/platform/persistence/logicalDatabaseArtifact'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import {
   readGenerationPointerV2,
@@ -27,7 +29,6 @@ import {
   writeGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
 import { migrationPostgresqlRuntime } from '@/platform/persistence/migration/freeze/postgresqlDatabases'
-import { reconstructWorktrees } from '@/platform/persistence/portableApplicationAssets'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { openPostgresqlLogicalTarget } from '@/platform/persistence/postgresqlLogicalTarget'
 import {
@@ -43,7 +44,6 @@ import type { PostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSche
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
-import { isRealDirectory } from '@/platform/persistence/sqlite/systemProviderRestore'
 import { DomainError } from '@/platform/errors/domainErrors'
 import type {
   RestoreGenerationAdapter,
@@ -52,6 +52,7 @@ import type {
   RestoreTestCheckpoint,
 } from '../application/ports/restoreOperations'
 import type { RestoreReplaceStep } from '../domain/restoreOperation'
+import type { BackupArchiveMembers } from '../application/ports/backupArchiveMembers'
 import { flushEpochFile, syncEpochDirectory } from './epochSwitch/fileJournal'
 import { readRestoreBinding, RestoreVerificationError } from './local/restoreBinding'
 import {
@@ -60,6 +61,7 @@ import {
 } from './local/restoreVerifyProgress'
 import {
   inspectPortableDatabaseBackup,
+  logicalTableRows,
   readExtractedPortableDatabaseBackup,
   replayExtractedPortableDatabaseBackup,
 } from './portableDatabaseRestore'
@@ -98,6 +100,8 @@ export function createPostgresqlRestoreGeneration(input: {
   readonly schemaHistory: SchemaHistoryRuntime
   readonly liveSchema: RuntimeSchemaBinding
   readonly normalization: readonly RestoreNormalizationParticipant[]
+  /** RFC-717: the archive members a restore puts back (the skills tree, the captured worktrees). */
+  readonly members: Pick<BackupArchiveMembers, 'skills' | 'worktrees'>
   readonly checkpoint: RestoreTestCheckpoint
   readonly env?: Readonly<Record<string, string | undefined>>
   readonly now?: () => number
@@ -200,7 +204,7 @@ export function createPostgresqlRestoreGeneration(input: {
 
     binding: () => readRestoreBinding(appHome),
 
-    async validate({ artifactPath, operationId }) {
+    async validate({ artifactPath, operationId, options, mode }) {
       const inspection = await (input.inspectBackup ?? inspectPortableDatabaseBackup)({
         headContract: input.headContract,
         tarballPath: artifactPath,
@@ -208,6 +212,17 @@ export function createPostgresqlRestoreGeneration(input: {
         restoreOperationId: operationId,
         contract: input.contract,
         schemaHistory: input.schemaHistory,
+        // RFC-717: the skills payload check SQLite's door always made (an archive with skill rows and no `skills/` tree
+        // used to be accepted here and restored an empty tree), over the logical manifest's row counts.
+        inspectExtracted: (extracted, verified) =>
+          input.members.skills.validate(
+            extracted,
+            { tableRows: logicalTableRows(verified), rawDatabase: null },
+            {
+              skipIntegrityCheck: options.skipIntegrityCheck,
+              refusal: mode === 'cold' ? 'restore refused' : 'stage refused',
+            },
+          ),
       })
       await withRuntime(`dbg_restore_preflight`, (runtime) => assertTarget(runtime, operationId))
       return {
@@ -231,6 +246,20 @@ export function createPostgresqlRestoreGeneration(input: {
         contract: input.contract,
       })
       const sourceGenerationId = read.envelope.payload.sourceGenerationId
+      // RFC-717: the door's skills check again before anything is written (as SQLite's stage does; a staged restore an
+      // older binary accepted never passed it at the door).
+      await input.members.skills.validate(
+        extract,
+        {
+          tableRows: logicalTableRows({
+            manifest: readLogicalArtifactManifest(
+              join(extract, read.manifest.database.logicalPath, 'logical-manifest.json'),
+            ),
+          }),
+          rawDatabase: null,
+        },
+        { skipIntegrityCheck: p.options.skipIntegrityCheck, refusal: 'restore refused' },
+      )
       // The backup's config keeps the admitted PostgreSQL profile: a portable archive may come from SQLite or another
       // server, and its own `database` section must not move this installation (RFC-349). Missing fields take the
       // defaults the daemon itself fills in when it reads a config (a sparse config used to fail the restore after the
@@ -275,10 +304,7 @@ export function createPostgresqlRestoreGeneration(input: {
         return await countRows(runtime)
       })
       await input.checkpoint('restore-stage-published')
-      const restoredSkills = isRealDirectory(join(extract, 'skills'))
-      if (restoredSkills)
-        cpSync(join(extract, 'skills'), join(staged, 'skills'), { recursive: true })
-      else mkdirSync(join(staged, 'skills'), { recursive: true })
+      const { restored: restoredSkills } = await input.members.skills.stage(extract, staged)
       return {
         direction: read.sourceContract.digest === input.contract.digest ? 'same' : 'forward',
         migrated: false,
@@ -331,22 +357,9 @@ export function createPostgresqlRestoreGeneration(input: {
           syncEpochDirectory(appHome)
           return
         }
-        case 'skills-swapped': {
-          const live = join(appHome, 'skills')
-          const parked = join(previous, 'skills')
-          if (existsSync(live) && !existsSync(parked)) {
-            renameSync(live, parked)
-            syncEpochDirectory(previous)
-          }
-          if (existsSync(parked)) rmSync(live, { recursive: true, force: true })
-          const temporary = join(appHome, `.skills.restore-${process.pid}.tmp`)
-          rmSync(temporary, { recursive: true, force: true })
-          cpSync(join(staged, 'skills'), temporary, { recursive: true })
-          rmSync(live, { recursive: true, force: true })
-          renameSync(temporary, live)
-          syncEpochDirectory(appHome)
+        case 'skills-swapped':
+          await input.members.skills.swap(staged, previous, appHome)
           return
-        }
         case 'pointer-retained':
           retainGenerationPointer(pointerPath, p.operationId)
           return
@@ -417,8 +430,14 @@ export function createPostgresqlRestoreGeneration(input: {
             ),
           checkpoint: input.checkpoint,
         })
+        // RFC-717: the worktree member records what it creates in the work directory (a resume redoes a half-built one).
         const worktrees = staged.includesWorktrees
-          ? await reconstructWorktrees(client, paths(workDirectory).extract)
+          ? await input.members.worktrees.reconstruct(
+              client,
+              paths(workDirectory).extract,
+              workDirectory,
+              { checkpoint: input.checkpoint },
+            )
           : null
         const eventId = `rst_${p.operationId.slice('dbm_restore_'.length)}`
         const recorded = await pool.unsafe(
@@ -452,7 +471,13 @@ export function createPostgresqlRestoreGeneration(input: {
           `UPDATE "agent_workflow_meta"."first_write" SET first_live_write_at = NULL WHERE generation_id = $1`,
           [p.generationId],
         )
-        return { normalized, worktreesReconstructed: worktrees?.reconstructed.length ?? 0 }
+        return {
+          normalized,
+          worktreesReconstructed: worktrees?.reconstructed.length ?? 0,
+          ...(worktrees !== null && worktrees.skipped.length > 0
+            ? { worktreesSkipped: worktrees.skipped }
+            : {}),
+        }
       })
     },
 

@@ -28,6 +28,7 @@ import type { ProviderDatabaseHarness } from './eachProvider'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { QUIET_REVALIDATION } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 
 export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appHome: string) {
   const binding = harness.applicationBinding,
@@ -38,6 +39,7 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
   const adapters =
     binding.provider === 'sqlite'
       ? DAEMON_PROVIDER_CORE_ADAPTERS.sqlite({
+          members: composeBackupArchiveMembers(),
           schemaHistory: persistenceSchemaBinding.history,
           contract: getLogicalSchemaContract(),
           db: binding.db,
@@ -45,6 +47,7 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
           secretBox,
         })
       : DAEMON_PROVIDER_CORE_ADAPTERS.postgresql({
+          members: composeBackupArchiveMembers(),
           schemaHistory: persistenceSchemaBinding.history,
           contract: getLogicalSchemaContract(),
           db: binding.db,

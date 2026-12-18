@@ -3,6 +3,9 @@
 // stopped at an RFC-398 test checkpoint (`AGENT_WORKFLOW_TEST_EPOCH_UPGRADE` barrier) and killed with SIGKILL; then the
 // same command is run again (cold) or the daemon is started again (staged) and the outcome is checked: the operation is
 // `verified`, the data, config and skills are the backup's, the pointer names the new generation with `previous` set.
+// RFC-717: the fixture also holds a running task whose worktree the backup captured (`backup --include-worktrees`);
+// every case loses that worktree before the restore and checks that verification rebuilt it completely — including a
+// kill inside the worktree step (`restore-worktree-added`, after `git worktree add`, before the captured overlay).
 import {
   cpSync,
   existsSync,
@@ -16,6 +19,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveBackendCliCommand } from './releaseUpgrade/cliCommand'
+import { git, mirrorRepository, taskWorktree, worktreeList } from './archiveMemberFixtures'
 
 export interface CliResult {
   readonly code: number | null
@@ -168,6 +172,16 @@ export function restoreOperations(home: KillMatrixHome): Record<string, unknown>
     .map((name) => JSON.parse(readFileSync(join(root, name, 'operation.json'), 'utf8')).payload)
 }
 
+/**
+ * RFC-717 AC-3: what the verified operation's journal says about the worktrees — the cases lose the captured worktree
+ * first, so it is rebuilt and nothing is skipped (`worktreesSkipped` is written only when there is a skip).
+ */
+export function verifiedWorktrees(home: KillMatrixHome) {
+  const result = restoreOperations(home).find((operation) => operation.status === 'verified')
+    ?.result as { worktreesReconstructed?: number; worktreesSkipped?: unknown } | null | undefined
+  return { reconstructed: result?.worktreesReconstructed, skipped: result?.worktreesSkipped }
+}
+
 export const retentionOf = (home: KillMatrixHome) =>
   (
     JSON.parse(readFileSync(join(home.home, 'config.json'), 'utf8')) as {
@@ -184,21 +198,82 @@ export function setRetention(home: KillMatrixHome, value: number): void {
   writeFileSync(path, JSON.stringify({ ...config, backupRetentionCount: value }, null, 2))
 }
 
+/** RFC-717: the fixture's running task, its mirror and its worktree (outside the home: a restore rebuilds it). */
+export const KILL_MATRIX_TASK = '01J717000000000000000000K1'
+export interface KillMatrixWorktree {
+  readonly taskId: string
+  readonly repoPath: string
+  readonly branch: string
+  readonly path: string
+}
+
+/** Seeds the running task's rows into the (stopped) fixture installation; engine-specific (the caller's). */
+export type KillMatrixTaskSeed = (
+  template: KillMatrixHome,
+  worktree: KillMatrixWorktree,
+) => Promise<void>
+
+/** The mirror and the task worktree with in-flight work, under the fixture root. */
+async function killMatrixWorktree(root: string): Promise<KillMatrixWorktree> {
+  const base = join(root, 'fixture-repositories')
+  const repoPath = await mirrorRepository(base)
+  const worktree = await taskWorktree(base, repoPath, KILL_MATRIX_TASK, 'IN FLIGHT\n')
+  return { taskId: KILL_MATRIX_TASK, repoPath, branch: worktree.branch, path: worktree.path }
+}
+
+/** The worktree is lost before a restore (removed and unregistered), so verification has to rebuild it. */
+export async function loseWorktree(worktree: KillMatrixWorktree): Promise<void> {
+  rmSync(worktree.path, { recursive: true, force: true })
+  await git(worktree.repoPath, ['worktree', 'prune'])
+}
+
+/** The rebuilt worktree is complete — the captured overlay, not a bare checkout — and registered once. */
+export async function worktreeRestored(worktree: KillMatrixWorktree): Promise<{
+  readonly file: string | null
+  readonly untracked: boolean
+  readonly dataFiles: number
+  readonly registered: number
+}> {
+  const at = (name: string) => join(worktree.path, name)
+  return {
+    file: existsSync(at('file.txt')) ? readFileSync(at('file.txt'), 'utf8') : null,
+    untracked: existsSync(at('untracked.txt')),
+    dataFiles: existsSync(at('data')) ? readdirSync(at('data')).length : 0,
+    registered: (await worktreeList(worktree.repoPath)).filter((path) =>
+      path.endsWith(`/${worktree.taskId}`),
+    ).length,
+  }
+}
+export const WORKTREE_RESTORED = {
+  file: 'IN FLIGHT\n',
+  untracked: true,
+  dataFiles: 8,
+  registered: 1,
+}
+
 /**
  * The fixture every case copies: an installed home with alice, retention 7 and skill A, its backup, then bob,
- * retention 9 and skill B.
+ * retention 9 and skill B. RFC-717: with `seedTask`, also a running task whose worktree the backup captures.
  */
-export async function buildFixture(base: Record<string, string>): Promise<{
+export async function buildFixture(
+  base: Record<string, string>,
+  seedTask?: KillMatrixTaskSeed,
+): Promise<{
   readonly template: KillMatrixHome
   readonly backup: string
+  readonly worktree: KillMatrixWorktree | null
 }> {
-  return await buildFixtureIn(killMatrixHome(base))
+  return await buildFixtureIn(killMatrixHome(base), seedTask)
 }
 
 /** `buildFixture` in a prepared home (e.g. one whose config selects PostgreSQL before its first start). */
-export async function buildFixtureIn(template: KillMatrixHome): Promise<{
+export async function buildFixtureIn(
+  template: KillMatrixHome,
+  seedTask?: KillMatrixTaskSeed,
+): Promise<{
   readonly template: KillMatrixHome
   readonly backup: string
+  readonly worktree: KillMatrixWorktree | null
 }> {
   const started = await boot(template)
   if (!/ listening url=/.test(started.output))
@@ -216,7 +291,15 @@ export async function buildFixtureIn(template: KillMatrixHome): Promise<{
   setRetention(template, 7)
   mkdirSync(join(template.home, 'skills', 'skillA'), { recursive: true })
   writeFileSync(join(template.home, 'skills', 'skillA', 'SKILL.md'), 'a')
-  const backup = await cli(template, ['backup'])
+  let worktree: KillMatrixWorktree | null = null
+  if (seedTask !== undefined) {
+    worktree = await killMatrixWorktree(template.root)
+    await seedTask(template, worktree)
+  }
+  const backup = await cli(
+    template,
+    worktree === null ? ['backup'] : ['backup', '--include-worktrees'],
+  )
   if (backup.code !== 0) throw new Error(`fixture backup failed:\n${backup.output}`)
   const path = /backup written: (\S+)/.exec(backup.output)?.[1]
   if (path === undefined) throw new Error(`fixture backup path missing:\n${backup.output}`)
@@ -235,7 +318,7 @@ export async function buildFixtureIn(template: KillMatrixHome): Promise<{
   setRetention(template, 9)
   rmSync(join(template.home, 'skills', 'skillA'), { recursive: true })
   mkdirSync(join(template.home, 'skills', 'skillB'), { recursive: true })
-  return { template, backup: archive }
+  return { template, backup: archive, worktree }
 }
 
 /** The kill points of design §3, in protocol order (the provider decides which replacement steps exist). */
@@ -248,5 +331,7 @@ export const COLD_KILL_POINTS = [
   'restore-after-skills-swapped',
   'restore-after-pointer-written',
   'restore-verify-normalized-task-execution',
+  // RFC-717: inside the worktree step (after `git worktree add`, before the captured overlay).
+  'restore-worktree-added',
   'restore-verified',
 ] as const

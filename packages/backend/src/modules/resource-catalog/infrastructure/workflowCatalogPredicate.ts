@@ -1,9 +1,15 @@
-import type { SQL, SQLWrapper } from 'drizzle-orm'
-import { isTaskDefinitionHostId } from '@agent-workflow/shared'
-import { workflowCatalogPredicate } from '@/platform/persistence/workflowCatalogPredicate'
+import { and, notInArray, type SQL, type SQLWrapper } from 'drizzle-orm'
+import { isTaskDefinitionHostId, TASK_DEFINITION_HOST_IDS } from '@agent-workflow/shared'
 import { ForbiddenError } from '@/platform/errors/domainErrors'
 
-export { workflowCatalogPredicate }
+/**
+ * RFC-395 II-a: all SQL catalog readers exclude the same reserved definition anchors. RFC-717: defined here (it was
+ * `platform/persistence/workflowCatalogPredicate.ts`, kept in platform only for the backup's workflow export, which is
+ * resource-catalog's archive member now).
+ */
+export function workflowCatalogPredicate(id: SQLWrapper, predicate?: SQL): SQL {
+  return and(notInArray(id, [...TASK_DEFINITION_HOST_IDS]), predicate)!
+}
 
 /** The four definition anchors remain reserved even when no catalog row exists. */
 export function assertWorkflowCatalogIdWritable(id: string | null): void {

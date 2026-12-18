@@ -3098,7 +3098,7 @@
       "422": 1
     },
     "workflow-definition-corrupt": {
-      "422": 4
+      "422": 2
     },
     "workflow-deleted": {
       "404": 1

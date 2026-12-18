@@ -27,6 +27,7 @@ import type { createMaintenanceService } from '@/platform/background/maintenance
 import type { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import type { StatisticsReadWorkerDatabase } from '@/modules/run-observability/composition/runObservation'
 import { join } from 'node:path'
+import { composeBackupArchiveMembers } from './backupArchiveMembers'
 
 type ApplicationProviders = {
   readonly sqlite: Pick<
@@ -84,6 +85,8 @@ export const DAEMON_SESSION_ADAPTERS: {
         dbPath: input.dbPath ?? join(input.appHome, 'db.sqlite'),
         lockPath: input.lockPath,
         secretBox: input.secretBox,
+        // RFC-717: the daemon runs the restore door of `POST /api/restore` — its skills check is the skills member.
+        members: composeBackupArchiveMembers(),
       }),
     taskExecution: (input) => DAEMON_TASK_EXECUTION_ADAPTERS.sqlite({ db: input.db }),
     afterCore: async () => {},
@@ -137,6 +140,8 @@ export const DAEMON_SESSION_ADAPTERS: {
         backup: input.databaseBackup,
         appHome: input.appHome,
         lockPath: input.lockPath,
+        // RFC-717: the daemon runs the restore door of `POST /api/restore` — its skills check is the skills member.
+        members: composeBackupArchiveMembers(),
       }),
     taskExecution: (input) =>
       DAEMON_TASK_EXECUTION_ADAPTERS.postgresql({ db: input.db, runtime: input.provider.runtime }),

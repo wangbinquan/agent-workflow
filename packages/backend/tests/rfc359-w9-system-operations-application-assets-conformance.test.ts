@@ -66,11 +66,13 @@ import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+// RFC-717: the workflow export is Resource Catalog's archive member, the worktree capture / reconstruction Task
+// Execution's (moved from `platform/persistence/portableApplicationAssets.ts`); the dual-engine contract is unchanged.
+import { createWorkflowArchiveExport } from '@/modules/resource-catalog/infrastructure/local/archiveMembers'
 import {
   captureWorktrees,
-  createPortableBackupApplicationAssets,
   reconstructWorktrees,
-} from '@/platform/persistence/portableApplicationAssets'
+} from '@/modules/task-execution/infrastructure/local/worktreeArchive'
 import { createTaskStatusCounts } from '@/modules/task-execution/composition'
 import { extractTarGz } from '@/platform/persistence/archive'
 import { DomainError } from '@/platform/errors/domainErrors'
@@ -184,8 +186,8 @@ describeEachProvider('RFC-359 W9 System Operations application-asset reads', (ha
     await seedWorkflow(db, { id: '01ARZ3NDEKTSV4RRFFQ69G5FB1', name: 'Portable workflow' })
     await seedWorkflow(db, { id: '01ARZ3NDEKTSV4RRFFQ69G5FB2', name: 'Second workflow' })
 
-    const assets = createPortableBackupApplicationAssets({ db })
-    expect(await assets.exportWorkflows(destination)).toBe(2)
+    const assets = createWorkflowArchiveExport()
+    expect(await assets.exportWorkflows(destination, db)).toBe(2)
 
     const yaml = parseYaml(
       readFileSync(join(destination, '01ARZ3NDEKTSV4RRFFQ69G5FB1.yaml'), 'utf-8'),
@@ -213,10 +215,10 @@ describeEachProvider('RFC-359 W9 System Operations application-asset reads', (ha
       definition: JSON.stringify({ $schema_version: 1, nodes: 'not-an-array' }),
     })
 
-    const assets = createPortableBackupApplicationAssets({ db })
+    const assets = createWorkflowArchiveExport()
     let thrown: unknown
     try {
-      await assets.exportWorkflows(destination)
+      await assets.exportWorkflows(destination, db)
     } catch (error) {
       thrown = error
     }
@@ -307,7 +309,7 @@ describeEachProvider('RFC-359 W9 System Operations application-asset reads', (ha
     await patchTaskFixture(db, { id: terminalId }, { status: 'done' })
     await db.delete(tasks).where(eq(tasks.id, goneId))
 
-    const result = await reconstructWorktrees(db, staging)
+    const result = await reconstructWorktrees(db, staging, join(root, 'restore-work'))
     // 三个 worktree 目录都还在盘上,所以 live 那个是「已存在,不覆盖」;
     // 另外两个必须分别按 DB 行的状态 / 存在性被挡掉——这正是 findById 的判据。
     expect(result.reconstructed).toEqual([])

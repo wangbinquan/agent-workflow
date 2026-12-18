@@ -178,6 +178,10 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   'packages/backend/tests/rfc108-auto-resume.test.ts',
   'packages/backend/tests/rfc333-human-gate-continuation-recovery.test.ts',
   'packages/backend/tests/rfc386-task-drive-coordinator-factory.test.ts',
+  // RFC-717: the archive members' byte oracle (producers on both engines, the PostgreSQL restore journal and the hosted
+  // builder's YAML) and their PostgreSQL behaviour (D2 on a PostgreSQL target); core shards run their SQLite half.
+  'packages/backend/tests/rfc717-archive-member-oracle.test.ts',
+  'packages/backend/tests/rfc717-archive-members.test.ts',
 ] as const)
 
 /**

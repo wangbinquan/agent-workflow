@@ -127,6 +127,9 @@ const ALLOWED_SKIP_COUNTS: Record<string, number> = {
   'packages/backend/tests/rfc716-backup-kill-matrix-postgresql.integration.test.ts#skip': 1,
   // RFC-716: the downgrade rollback runs an operator-provided older checkout (AW_TEST_OLDER_BACKEND_MAIN).
   'packages/backend/tests/rfc716-downgrade-restore.integration.test.ts#skip': 1,
+  // RFC-717: the PostgreSQL cases of the archive member oracle and of the member behaviour run only with a real server.
+  'packages/backend/tests/rfc717-archive-member-oracle.test.ts#skip': 1,
+  'packages/backend/tests/rfc717-archive-members.test.ts#skip': 1,
   // Remaining RFC-349 standalone evidence requires an explicit disposable PG target.
   'packages/backend/tests/rfc349-postgresql-logical-migration.integration.test.ts#skip': 1,
   'packages/backend/tests/rfc349-postgresql-target-faults.integration.test.ts#skip': 1,

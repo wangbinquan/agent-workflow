@@ -20,6 +20,7 @@ import type { BackupSnapshotPort } from '@/modules/system-operations/application
 import { createLocalBackupOperations } from '@/modules/system-operations/infrastructure/local/localBackupOperations'
 import { readManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
 import { extractTarGz } from '@/platform/persistence/archive'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 
 const roots: string[] = []
 afterEach(() => {
@@ -83,6 +84,7 @@ describe('RFC-426 SQLite: the scheduled backup stays an in-process snapshot', ()
     let prepared = 0
     try {
       const module = composeSystemOperations({
+        members: composeBackupArchiveMembers(),
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
         db,

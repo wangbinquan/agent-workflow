@@ -12,11 +12,14 @@
 //            and the first-write marker those writes stamped is cleared (no business write yet — the rollback window);
 //   rollback the retained pointer bytes, config and skills go back; the new generation directory is removed.
 // The previous generation directory is left intact until the NEXT restore verifies.
+//
+// RFC-717: the skills tree (door check, stage, swap, rollback) and the worktrees (reconstruction at verification, parked
+// at rollback) are their owners' archive members (`BackupArchiveMembers`, bound by bootstrap); this adapter keeps the
+// order and the journal steps.
 import { Database } from 'bun:sqlite'
 import {
   constants,
   copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -36,7 +39,6 @@ import {
   retainGenerationPointer,
   writeGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
-import { reconstructWorktrees } from '@/platform/persistence/portableApplicationAssets'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import { applyHistoryVersion } from '@/platform/persistence/schema/history/apply'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
@@ -45,10 +47,8 @@ import { atomicScratch } from '@/platform/persistence/sqlite/atomicScratch'
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
 import { currentAppVersion, readManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
 import {
-  assertBackupSkillsPayload,
   computeRestoreDirection,
   consolidateIncomingWal,
-  isRealDirectory,
   recordedEpoch2Version,
   RestoreDowngradeError,
   RestoreIntegrityError,
@@ -64,6 +64,7 @@ import type {
   RestoreTestCheckpoint,
 } from '../../application/ports/restoreOperations'
 import type { RestoreOperation, RestoreReplaceStep } from '../../domain/restoreOperation'
+import type { BackupArchiveMembers } from '../../application/ports/backupArchiveMembers'
 import { createRecoveryEventRows } from '../recoveryEventRows'
 import { flushEpochFile, syncEpochDirectory } from '../epochSwitch/fileJournal'
 import { readRestoreBinding, RestoreVerificationError } from './restoreBinding'
@@ -110,6 +111,8 @@ export function createSqliteRestoreGeneration(input: {
   readonly contract: LogicalSchemaContract
   readonly schemaHistory: SchemaHistoryRuntime
   readonly normalization: readonly RestoreNormalizationParticipant[]
+  /** RFC-717: the archive members a restore puts back (the skills tree, the captured worktrees). */
+  readonly members: Pick<BackupArchiveMembers, 'skills' | 'worktrees'>
   readonly checkpoint: RestoreTestCheckpoint
   /**
    * RFC-716: the pre-restore safety copies (the live database's raw copy and the configuration / skills), published
@@ -143,7 +146,21 @@ export function createSqliteRestoreGeneration(input: {
     extract: join(work, 'extract'),
     staged: join(work, 'staged'),
     previous: join(work, 'previous'),
+    // RFC-717: outside `work/` — the rollback removes the work files, the parked worktrees stay with the operation.
+    parkedWorktrees: join(dirname(work), 'rolled-back-worktrees'),
   })
+  /** RFC-717: the skills archive member's door check over the extracted archive and its incoming database. */
+  const checkSkillsPayload = (
+    extracted: string,
+    incomingDb: string,
+    options: RestoreOperation['payload']['options'],
+    refusal: 'stage refused' | 'restore refused',
+  ) =>
+    input.members.skills.validate(
+      extracted,
+      { tableRows: null, rawDatabase: incomingDb },
+      { skipIntegrityCheck: options.skipIntegrityCheck, refusal },
+    )
 
   /** The checks every restore path shares; returns the facts the stage records. */
   const inspect = async (extracted: string, options: RestoreOperation['payload']['options']) => {
@@ -180,7 +197,7 @@ export function createSqliteRestoreGeneration(input: {
       input.contract,
       input.schemaHistory,
     )
-    assertBackupSkillsPayload(extracted, incomingDb, 'restore refused')
+    await checkSkillsPayload(extracted, incomingDb, options, 'restore refused')
     return { manifest, backupVersion, direction, incomingDb }
   }
 
@@ -191,12 +208,15 @@ export function createSqliteRestoreGeneration(input: {
     binding: () => readRestoreBinding(appHome),
 
     async validate({ artifactPath, options, mode }) {
+      const refusal = mode === 'cold' ? 'restore refused' : 'stage refused'
       const plan = await validateBackupForStage(artifactPath, {
         contract: input.contract,
         appHome,
         skipIntegrityCheck: options.skipIntegrityCheck,
         schemaHistory: input.schemaHistory,
-        refusal: mode === 'cold' ? 'restore refused' : 'stage refused',
+        refusal,
+        checkPayload: (extracted, incomingDb) =>
+          checkSkillsPayload(extracted, incomingDb, options, refusal),
       })
       if (options.noMigrate && plan.direction === 'forward')
         throw new Error(
@@ -323,9 +343,7 @@ export function createSqliteRestoreGeneration(input: {
       mkdirSync(staged, { recursive: true })
       const restoredConfig = existsSync(join(extract, 'config.json'))
       if (restoredConfig) copyFileSync(join(extract, 'config.json'), join(staged, 'config.json'))
-      if (isRealDirectory(join(extract, 'skills')))
-        cpSync(join(extract, 'skills'), join(staged, 'skills'), { recursive: true })
-      else mkdirSync(join(staged, 'skills'), { recursive: true })
+      await input.members.skills.stage(extract, staged)
       // The extracted database copies are not needed again; captured worktrees are (verification reconstructs them).
       for (const name of ['db.sqlite', 'db.sqlite-wal', 'db.sqlite-shm'])
         rmSync(join(extract, name), { force: true })
@@ -359,28 +377,10 @@ export function createSqliteRestoreGeneration(input: {
           replaceFile(join(staged, 'config.json'), live)
           return
         }
-        case 'skills-swapped': {
-          const live = join(appHome, 'skills')
-          const parked = join(previous, 'skills')
-          if (existsSync(live) && !existsSync(parked)) {
-            renameSync(live, parked)
-            syncEpochDirectory(previous)
-          } else if (!existsSync(parked)) {
-            // A home without a skills tree (a fresh install) parks an empty one: rollback then removes the restored
-            // tree, and a resumed step never parks the restored tree as if it were the original.
-            mkdirSync(parked, { recursive: true })
-            syncEpochDirectory(previous)
-          }
-          // The live tree is either missing or a (partial) copy of the staged one: the original is parked.
-          if (existsSync(parked)) rmSync(live, { recursive: true, force: true })
-          const temporary = join(appHome, `.skills.restore-${process.pid}.tmp`)
-          rmSync(temporary, { recursive: true, force: true })
-          cpSync(join(staged, 'skills'), temporary, { recursive: true })
-          rmSync(live, { recursive: true, force: true })
-          renameSync(temporary, live)
-          syncEpochDirectory(appHome)
+        case 'skills-swapped':
+          // The live tree is parked under `previous/skills` (rollback), the staged one moves in.
+          await input.members.skills.swap(staged, previous, appHome)
           return
-        }
         case 'pointer-retained':
           retainGenerationPointer(pointerPath, p.operationId)
           return
@@ -465,8 +465,14 @@ export function createSqliteRestoreGeneration(input: {
             ),
           checkpoint: input.checkpoint,
         })
+        // RFC-717: the worktree member records what it creates in the work directory (a resume redoes a half-built one).
         const worktrees = staged.includesWorktrees
-          ? await reconstructWorktrees(db, paths(workDirectory).extract)
+          ? await input.members.worktrees.reconstruct(
+              db,
+              paths(workDirectory).extract,
+              workDirectory,
+              { checkpoint: input.checkpoint },
+            )
           : null
         const events = createRecoveryEventRows(db)
         const eventId = `rst_${p.operationId.slice('dbm_restore_'.length)}`
@@ -494,7 +500,13 @@ export function createSqliteRestoreGeneration(input: {
             createdAt: at,
           })
         }
-        return { normalized, worktreesReconstructed: worktrees?.reconstructed.length ?? 0 }
+        return {
+          normalized,
+          worktreesReconstructed: worktrees?.reconstructed.length ?? 0,
+          ...(worktrees !== null && worktrees.skipped.length > 0
+            ? { worktreesSkipped: worktrees.skipped }
+            : {}),
+        }
       } finally {
         sqlite.close()
         // Verification's own writes stamped the first-write marker; no business write happened yet (the daemon has not
@@ -566,7 +578,11 @@ export function createSqliteRestoreGeneration(input: {
 
     async rollback({ operation, workDirectory }) {
       const p = operation.payload
-      const { previous } = paths(workDirectory)
+      const { previous, parkedWorktrees } = paths(workDirectory)
+      // RFC-717 (D3): first the worktrees this operation reconstructed leave their place and their mirrors' worktree
+      // lists (the reverse of the apply order: verification rebuilt them last); a worktree that existed before the
+      // restore is never touched. Idempotent like every step below (a killed rollback is run again).
+      const { parked } = await input.members.worktrees.rollback(workDirectory, parkedWorktrees)
       if (existsSync(pointerPath)) {
         const current = readGenerationPointerV2(pointerPath)
         if (current.payload.generationId === p.generationId) {
@@ -584,15 +600,11 @@ export function createSqliteRestoreGeneration(input: {
         renameSync(parkedConfig, join(appHome, 'config.json'))
         syncEpochDirectory(appHome)
       }
-      const parkedSkills = join(previous, 'skills')
-      if (existsSync(parkedSkills)) {
-        rmSync(join(appHome, 'skills'), { recursive: true, force: true })
-        renameSync(parkedSkills, join(appHome, 'skills'))
-        syncEpochDirectory(appHome)
-      }
+      await input.members.skills.rollback(previous, appHome)
       rmSync(generationDirectory(p.generationId), { recursive: true, force: true })
       rmSync(join(databases, `.${p.generationId}.tmp`), { recursive: true, force: true })
       rmSync(retainedPointer(p.operationId), { force: true })
+      return { worktreesParked: parked }
     },
   }
   return Object.freeze(adapter)

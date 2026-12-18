@@ -12,7 +12,7 @@ import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFe
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PostgresqlLogicalSource } from '@/platform/persistence/postgresqlLogicalSource'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
-import type { PortableBackupApplicationAssets } from '@/platform/persistence/portableBackupArchive'
+import type { WorkflowArchiveExport } from '../../application/ports/backupArchiveMembers'
 import { DomainError } from '@/platform/errors/domainErrors'
 import type { AdminBackupCoordinatorPort } from '../../application/ports/adminBackupCoordinator'
 import type { HostedObjectPublications } from '@/platform/content/hostedObjectPublications'
@@ -50,7 +50,8 @@ export function createHostedDatabaseBackups(input: {
   /** RFC-549: the binary's schema history. */
   readonly schemaHistory: SchemaHistoryRuntime
   readonly openSource: () => Promise<PostgresqlLogicalSource>
-  readonly workflows: Pick<PortableBackupApplicationAssets, 'exportWorkflows'>
+  /** RFC-717: Resource Catalog's workflow YAML export, the hosted archive's only member besides the database. */
+  readonly workflows: WorkflowArchiveExport
   readonly assertBornHosted: () => Promise<void>
   /** The active restored generation retains its source backup for its lifetime. */
   readonly protectedBackupIds: () => Promise<readonly string[]>
@@ -174,6 +175,7 @@ export function createHostedDatabaseBackups(input: {
           metaTables: input.schemaHistory.metaTables,
           source: await input.openSource(),
           workflows: input.workflows,
+          db: input.db,
           assertBornHosted: input.assertBornHosted,
           assertAuthority: () => write(async () => undefined),
           ...(input.workDirectory === undefined ? {} : { workDirectory: input.workDirectory }),

@@ -104,6 +104,7 @@ import type { RestoreArtifactRef } from '@/modules/system-operations/public/type
 import type { CommandContext, QueryContext } from '@/modules/identity-access/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 
 const CONTEXT = Object.freeze({}) as CommandContext & QueryContext
 
@@ -217,6 +218,7 @@ function harness(provider: ProviderName, appHome: string): RecoveryHarness {
         )
       : (() => {
           const coordinator = createPostgresqlAdminBackupCoordinator({
+            members: composeBackupArchiveMembers(),
             schemaHistory: persistenceSchemaBinding.history,
             headContract: getLogicalSchemaContract(),
             contract: getLogicalSchemaContract(),

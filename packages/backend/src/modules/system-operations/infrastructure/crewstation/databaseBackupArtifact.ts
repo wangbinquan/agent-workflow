@@ -1,9 +1,11 @@
 // RFC-370 v3 V5 — build one hosted backup archive with the standalone
-// provider-neutral backup format: `createPortableBackupArchive` writes the
+// provider-neutral backup format: the portable payload assembly writes the
 // manifest v2 envelope and the workflow export, and the PostgreSQL logical
 // artifact is exported from one repeatable-read snapshot exactly as the
 // standalone PostgreSQL backup does. Hosted adds only its installation sidecar.
 // Workspaces are never captured: they live on platform volumes (C10).
+// RFC-717: the workflow export is Resource Catalog's archive member (bound by bootstrap); the hosted archive has no
+// skills tree or worktrees member (skills and configuration live in the database).
 import { createReadStream, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,10 +16,9 @@ import {
   type LogicalSchemaContract,
 } from '@/platform/persistence/schemaContract'
 import type { MetaTableDeclaration } from '@/platform/persistence/schema/history/meta'
-import {
-  assemblePortableBackupPayload,
-  type PortableBackupApplicationAssets,
-} from '@/platform/persistence/portableBackupArchive'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { WorkflowArchiveExport } from '../../application/ports/backupArchiveMembers'
+import { assemblePortableBackupPayload } from '../local/portableBackupPayload'
 import { createLocalBackupStore } from '../local/backupCatalog'
 import { portablePayloadSummary } from '../local/sqliteBackupSnapshot'
 import type { HostedObjectContent } from '@/platform/content/hostedObjectPublications'
@@ -58,7 +59,9 @@ export async function createHostedDatabaseBackupArchive(input: {
   /** RFC-549: the binary's epoch-2 meta tables (the exported metadata is checked against them). */
   readonly metaTables: readonly MetaTableDeclaration[]
   readonly source: PostgresqlLogicalSource
-  readonly workflows: Pick<PortableBackupApplicationAssets, 'exportWorkflows'>
+  readonly workflows: WorkflowArchiveExport
+  /** The hosted database client the workflow export reads. */
+  readonly db: PersistenceDb
   readonly assertBornHosted: () => Promise<void>
   /** Checked before the snapshot and on every source consistency probe. */
   readonly assertAuthority: () => Promise<void>
@@ -94,11 +97,8 @@ export async function createHostedDatabaseBackupArchive(input: {
             includeWorktrees: false,
             createdAt: input.createdAt,
             now,
-            application: {
-              exportWorkflows: (destination) => input.workflows.exportWorkflows(destination),
-              captureWorktrees: () =>
-                Promise.reject(new Error('hosted-backup-worktrees-unsupported')),
-            },
+            db: input.db,
+            members: { workflows: input.workflows, skills: null, worktrees: null },
             async exportDatabase({ stagingDirectory, logicalArtifactRoot, operationId }) {
               await input.assertAuthority()
               const snapshot = await input.source.preflight()

@@ -4,7 +4,6 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import type { CrewStationStreamObjectStorage } from '@/platform/crewstation/objectStorage'
-import { createPortableBackupApplicationAssets } from '@/platform/persistence/portableApplicationAssets'
 import { openPostgresqlLogicalSource } from '@/platform/persistence/postgresqlLogicalSource'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
@@ -14,6 +13,7 @@ import { createHostedBackupCatalog } from '../infrastructure/crewstation/databas
 import { readHostedDatabaseBackupProvenance } from '../infrastructure/crewstation/databaseBackupProvenance'
 import { createHostedDatabaseBackups } from '../infrastructure/crewstation/databaseBackups'
 import { sha256Hex } from '@/platform/contracts/hash'
+import type { WorkflowArchiveExport } from '../application/ports/backupArchiveMembers'
 
 export function composeCrewStationDatabaseBackups(input: {
   readonly contract: LogicalSchemaContract
@@ -27,6 +27,8 @@ export function composeCrewStationDatabaseBackups(input: {
   readonly installation: string
   readonly objectSpaceId: string
   readonly secretKey: Uint8Array
+  /** RFC-717: Resource Catalog's workflow YAML export (bootstrap binds it), the archive's only member. */
+  readonly workflows: WorkflowArchiveExport
 }) {
   const contract = input.contract
   const provenance = () => readHostedDatabaseBackupProvenance(input.runtime, contract)
@@ -34,7 +36,7 @@ export function composeCrewStationDatabaseBackups(input: {
     ...input,
     contract,
     keyFingerprint: sha256Hex(input.secretKey),
-    workflows: createPortableBackupApplicationAssets({ db: input.db }),
+    workflows: input.workflows,
     openSource: () =>
       openPostgresqlLogicalSource({
         runtime: input.runtime,

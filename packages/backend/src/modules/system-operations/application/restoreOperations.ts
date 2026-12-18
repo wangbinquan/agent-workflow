@@ -496,10 +496,14 @@ export function createRestoreOperationsApplication(
           'conflict',
           { operationId, reason: eligibility.reason },
         )
-      await deps.adapter().rollback(stageInput(operation))
-      const rolledBack = deps.journal.revise(operation, { kind: 'rolled-back' }, deps.now())
+      const { worktreesParked } = await deps.adapter().rollback(stageInput(operation))
+      const rolledBack = deps.journal.revise(
+        operation,
+        { kind: 'rolled-back', worktreesParked },
+        deps.now(),
+      )
       deps.journal.removeWorkFiles(rolledBack.payload.operationId, [])
-      deps.log.warn('restore operation rolled back', { operationId })
+      deps.log.warn('restore operation rolled back', { operationId, worktreesParked })
       return rolledBack
     },
 

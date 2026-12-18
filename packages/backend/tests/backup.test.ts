@@ -326,14 +326,17 @@ describe('createBackup', () => {
     // `application`），PostgreSQL 侧是同一批查询的手写 SQL 副本、从来不受这条守卫约束；
     // 现在两个 provider 共用 `portableApplicationAssets.ts`，守卫跟着钉在那一份上。
     // 判据仍是同一条：导出用的是列表那**一次**读回来的行，绝不按 id 回读第二次。
+    // RFC-717: the export is Resource Catalog's archive member now; the guard follows it there.
     const source = readFileSync(
       resolve(
         import.meta.dir,
         '..',
         'src',
-        'platform',
-        'persistence',
-        'portableApplicationAssets.ts',
+        'modules',
+        'resource-catalog',
+        'infrastructure',
+        'local',
+        'archiveMembers.ts',
       ),
       'utf8',
     )

@@ -21,6 +21,7 @@
 import { cpSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { sqliteRawDbSnapshotMechanisms } from '@/platform/persistence/sqlite/rawDbSnapshotMechanisms'
+import { copyTreePreservingLinks } from '@/platform/persistence/treeCopy'
 import { createLogger } from '@/platform/logging/logger'
 import {
   type BackupKind,
@@ -121,9 +122,10 @@ export function assembleRawDbPayload(options: RawDbPayloadOptions): RawDbPayload
   // RFC-223 PR-5: DB paths and skills/ are one migration generation. Once
   // 0116 renames skills/{name} to skills/{id}, a DB-only pre-migration
   // snapshot can no longer restore an old binary-readable state.
+  // RFC-717: a byte copy that keeps symbolic links verbatim (a relative link used to become an absolute one).
   const skillsRoot = join(options.appHome, 'skills')
   if (existsSync(skillsRoot)) {
-    cpSync(skillsRoot, join(root, 'skills'), { recursive: true })
+    copyTreePreservingLinks(skillsRoot, join(root, 'skills'))
     copied.skills = true
   }
 

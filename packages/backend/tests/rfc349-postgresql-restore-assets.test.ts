@@ -22,6 +22,7 @@ import { newRestoreOperation } from '@/modules/system-operations/domain/restoreO
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
 import { createBackup } from './helpers/backups'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 
 const TARGET_DATABASE = Object.freeze({
   provider: 'postgresql',
@@ -49,6 +50,7 @@ afterEach(() => {
 function adapterFor(appHome: string) {
   const contract = getLogicalSchemaContract()
   return createPostgresqlRestoreGeneration({
+    members: composeBackupArchiveMembers(),
     appHome,
     databaseConfig: TARGET_DATABASE,
     headContract: contract,

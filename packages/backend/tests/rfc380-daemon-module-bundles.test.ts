@@ -34,6 +34,7 @@ import { createMcpProbeEnvironment } from '@/modules/resource-catalog/compositio
 import { createResourceOperationCoordinator } from '@/modules/resource-catalog/composition/resourceOperationCoordinators'
 import { defaultDistillPolicy } from './helpers/memoryDistill'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 
 const scopedSpies = useScopedSpy()
 
@@ -49,6 +50,7 @@ function graph(
   const adapters =
     binding.provider === 'sqlite'
       ? DAEMON_PROVIDER_CORE_ADAPTERS.sqlite({
+          members: composeBackupArchiveMembers(),
           schemaHistory: persistenceSchemaBinding.history,
           contract: getLogicalSchemaContract(),
           db: binding.db,
@@ -56,6 +58,7 @@ function graph(
           secretBox,
         })
       : DAEMON_PROVIDER_CORE_ADAPTERS.postgresql({
+          members: composeBackupArchiveMembers(),
           schemaHistory: persistenceSchemaBinding.history,
           contract: getLogicalSchemaContract(),
           db: binding.db,

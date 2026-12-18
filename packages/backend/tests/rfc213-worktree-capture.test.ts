@@ -18,11 +18,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { openDb, type DbClient } from '../src/db/client'
-import { DEFAULT_MAX_WORKTREE_BYTES } from '../src/platform/persistence/worktreeBackup'
+// RFC-717: the capture / reconstruction moved from platform to Task Execution's archive member (the reconstruction
+// records what it creates in the restore operation's work directory: each call here gets a fresh one).
 import {
   captureWorktrees,
-  reconstructWorktrees,
-} from '../src/platform/persistence/portableApplicationAssets'
+  DEFAULT_MAX_WORKTREE_BYTES,
+  reconstructWorktrees as reconstructInto,
+} from '../src/modules/task-execution/infrastructure/local/worktreeArchive'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { runTestGit } from './helpers/testGit'
 
@@ -32,6 +34,10 @@ function tmp(): string {
   tmps.push(d)
   return d
 }
+
+/** A reconstruction with its own (fresh) restore work directory, as one restore operation's verification has. */
+const reconstructWorktrees = (db: DbClient, extracted: string) =>
+  reconstructInto(db, extracted, tmp())
 // RFC-254 T32: the appHome temp dirs here hold an open `db.sqlite`, and on
 // Windows an open handle makes the delete fail outright — measured, five of
 // this file's tests reported `(unnamed)` teardown failures with all of their

@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (834 files). */
+/** Pure read-only core backend tests (835 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -137,6 +137,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc653-transaction-effects.test.ts',
   'packages/backend/tests/architecture/rfc715-restore-operation-guards.test.ts',
   'packages/backend/tests/architecture/rfc716-backup-publication-guards.test.ts',
+  'packages/backend/tests/architecture/rfc717-archive-member-guards.test.ts',
   'packages/backend/tests/architecture/source-path-reads.test.ts',
   'packages/backend/tests/audit-gate.test.ts',
   'packages/backend/tests/call-graph-classindex.test.ts',
@@ -1912,7 +1913,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc213-credential-brick.test.ts',
   'packages/backend/tests/rfc213-pending-restore.test.ts',
   'packages/backend/tests/rfc213-raw-snapshot.test.ts',
-  'packages/backend/tests/rfc213-restore-route.test.ts',
   'packages/backend/tests/rfc213-sqlite-synchronous.test.ts',
   'packages/backend/tests/rfc213-wal-checkpoint.test.ts',
   'packages/backend/tests/rfc215-batch-engine.test.ts',
@@ -2871,6 +2871,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc713-provider-switch-request-work.test.ts',
   'packages/backend/tests/rfc715-physical-operation-exclusion.test.ts',
   'packages/backend/tests/rfc715-restore-operation-journal.test.ts',
+  'packages/backend/tests/rfc717-archive-member-units.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
   'packages/backend/tests/routes-inventory.test.ts',
@@ -3244,7 +3245,6 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc213-credential-brick.test.ts',
   'packages/backend/tests/rfc213-pending-restore.test.ts',
   'packages/backend/tests/rfc213-raw-snapshot.test.ts',
-  'packages/backend/tests/rfc213-restore-route.test.ts',
   'packages/backend/tests/rfc213-sqlite-synchronous.test.ts',
   'packages/backend/tests/rfc213-wal-checkpoint.test.ts',
   'packages/backend/tests/rfc215-fc-dual-track.test.ts',
@@ -3695,6 +3695,7 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc714-provider-switch-after-freeze-guard.test.ts',
   'packages/backend/tests/rfc715-physical-operation-exclusion.test.ts',
   'packages/backend/tests/rfc715-restore-operation-journal.test.ts',
+  'packages/backend/tests/rfc717-archive-member-units.test.ts',
   'packages/backend/tests/runner-plugin-load-failed.test.ts',
   'packages/backend/tests/runner-resume-session-flag.test.ts',
   'packages/backend/tests/runner-stream-bounds.test.ts',
@@ -4062,7 +4063,7 @@ export const SQLITE_GIT_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/tasks.test.ts',
 ] as const)
 
-/** RFC-700 T3a / RFC-705 T2d: AST-verified core SQLite git-subprocess batch pool (82 files). */
+/** RFC-700 T3a / RFC-705 T2d: AST-verified core SQLite git-subprocess batch pool (84 files). */
 export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-module-boundary.test.ts',
   'packages/backend/tests/input-port-contract.test.ts',
@@ -4083,6 +4084,7 @@ export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc167-dw-e2e.test.ts',
   'packages/backend/tests/rfc167-dynamic-workflow-engine.test.ts',
   'packages/backend/tests/rfc210-subrepo-snapshot-rollback.test.ts',
+  'packages/backend/tests/rfc213-restore-route.test.ts',
   'packages/backend/tests/rfc213-worktree-capture.test.ts',
   'packages/backend/tests/rfc230-wrapper-finalize-superseded.test.ts',
   'packages/backend/tests/rfc248-git-primitives.test.ts',
@@ -4129,6 +4131,7 @@ export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc396-verification.test.ts',
   'packages/backend/tests/rfc396-workspace.test.ts',
   'packages/backend/tests/rfc627-ci-change-classification.test.ts',
+  'packages/backend/tests/rfc717-archive-members.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts',
   'packages/backend/tests/scheduler-audit-s05-fanout-inner-chain.test.ts',

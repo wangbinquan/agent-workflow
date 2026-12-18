@@ -54,6 +54,7 @@ import { composeLocalSystemOperations } from '../src/modules/system-operations/c
 import { composeStandaloneLocalSystemOperationsSelection } from './helpers/systemOperations'
 import {
   applyDueRestoreForTest,
+  doorPayloadCheck,
   failAt,
   restoreOperationsForTest,
   stageRestoreForTest,
@@ -405,6 +406,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
     const plan = await validateBackupForStage(ok, {
       schemaHistory: persistenceSchemaBinding.history,
       contract: getLogicalSchemaContract(),
+      checkPayload: doorPayloadCheck(),
       appHome: home,
       migrationsFolder: MIGRATIONS,
     })
@@ -414,6 +416,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
     const legacyPlan = await validateBackupForStage(legacy, {
       schemaHistory: persistenceSchemaBinding.history,
       contract: getLogicalSchemaContract(),
+      checkPayload: doorPayloadCheck(),
       appHome: home,
       migrationsFolder: MIGRATIONS,
     })
@@ -424,6 +427,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
       validateBackupForStage(noDb, {
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
+        checkPayload: doorPayloadCheck(),
         appHome: home,
         migrationsFolder: MIGRATIONS,
       }),
@@ -434,6 +438,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
       validateBackupForStage(garbage, {
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
+        checkPayload: doorPayloadCheck(),
         appHome: home,
         migrationsFolder: MIGRATIONS,
       }),
@@ -441,6 +446,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
     const unreadable = validateBackupForStage(garbage, {
       schemaHistory: persistenceSchemaBinding.history,
       contract: getLogicalSchemaContract(),
+      checkPayload: doorPayloadCheck({ skipIntegrityCheck: true }),
       appHome: home,
       skipIntegrityCheck: true,
     })
@@ -455,12 +461,14 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
       validateBackupForStage(salvageable, {
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
+        checkPayload: doorPayloadCheck(),
         appHome: home,
       }),
     ).rejects.toThrow(RestoreIntegrityError)
     const escaped = await validateBackupForStage(salvageable, {
       schemaHistory: persistenceSchemaBinding.history,
       contract: getLogicalSchemaContract(),
+      checkPayload: doorPayloadCheck({ skipIntegrityCheck: true }),
       appHome: home,
       migrationsFolder: MIGRATIONS,
       skipIntegrityCheck: true,
@@ -473,6 +481,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
       validateBackupForStage(newer, {
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
+        checkPayload: doorPayloadCheck(),
         appHome: home,
         migrationsFolder: MIGRATIONS,
       }),

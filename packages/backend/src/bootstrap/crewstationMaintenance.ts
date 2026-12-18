@@ -1,3 +1,4 @@
+import { composeHostedWorkflowArchiveExport } from './backupArchiveMembers'
 import type { MaintenanceWorkerEffectsFactory } from './maintenanceWorkerEffects'
 import {
   createContentStore,
@@ -205,6 +206,8 @@ export const createCrewStationMaintenanceEffects: MaintenanceWorkerEffectsFactor
         installation: `${environment.project}/${environment.service}`,
         objectSpaceId: environment.objectSpaceId,
         secretKey: environment.secretKey,
+        // RFC-717: the hosted archive's only member besides the database (Resource Catalog's workflow export).
+        workflows: composeHostedWorkflowArchiveExport(),
       }).maintenance,
       ...resources.maintenance,
       databaseWrites,

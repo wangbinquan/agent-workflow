@@ -28,7 +28,22 @@ const MOVED: Readonly<Record<string, string>> = {
   'services/gitVersion': 'platform/workspace/local/gitVersion',
   'services/configAppliedListeners': 'platform/configuration/configAppliedListeners',
 }
-const DELETED = [...Object.keys(MOVED), 'services/execution/managedProcessLauncher']
+/**
+ * RFC-717 (RFC-294 W9-E, third batch): two of those mechanisms moved on to their owners with the archive members — the
+ * payload assembly to System Operations, the worktree capture / reconstruction to Task Execution. Their platform files
+ * are gone (and imported nowhere); the new homes hold the code.
+ */
+const MOVED_ON: Readonly<Record<string, string>> = {
+  'platform/persistence/portableBackupArchive':
+    'modules/system-operations/infrastructure/local/portableBackupPayload',
+  'platform/persistence/worktreeBackup':
+    'modules/task-execution/infrastructure/local/worktreeArchive',
+}
+const DELETED = [
+  ...Object.keys(MOVED),
+  'services/execution/managedProcessLauncher',
+  ...Object.keys(MOVED_ON),
+]
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
@@ -89,11 +104,13 @@ const isDeleted = (target: string) => DELETED.includes(target)
 const srcFile = (rel: string) => join(SRC, rel)
 
 describe('RFC-457 —— 平台机制迁出 services/', () => {
-  test('9 个旧文件都不在了，8 个新位置都在', () => {
+  test('9 个旧文件都不在了，8 个新位置都在（RFC-717：其中两个再迁往 owner）', () => {
     for (const from of DELETED)
       expect([from, existsSync(srcFile(`${from}.ts`))]).toEqual([from, false])
-    for (const to of Object.values(MOVED))
-      expect([to, existsSync(srcFile(`${to}.ts`))]).toEqual([to, true])
+    for (const to of Object.values(MOVED)) {
+      const home = MOVED_ON[to] ?? to
+      expect([home, existsSync(srcFile(`${home}.ts`))]).toEqual([home, true])
+    }
   })
 
   test('src/、用例与脚本里零 import 旧路径', () => {
@@ -114,9 +131,13 @@ describe('RFC-457 —— 平台机制迁出 services/', () => {
 })
 
 describe('RFC-457 —— 平台不取 legacy 与模块', () => {
-  const movedFiles = Object.values(MOVED).map((to) => srcFile(`${to}.ts`))
+  // RFC-717: the two that moved on to their owners are module code now; the rest stay platform mechanisms.
+  const movedFiles = Object.values(MOVED)
+    .filter((to) => MOVED_ON[to] === undefined)
+    .map((to) => srcFile(`${to}.ts`))
 
-  test('8 个新文件不取 modules/ 与 services/', () => {
+  test('留在平台的新文件不取 modules/ 与 services/', () => {
+    expect(movedFiles).toHaveLength(6)
     expect(
       importsMatching(movedFiles, (t) => t.startsWith('modules/') || t.startsWith('services/')),
     ).toEqual([])

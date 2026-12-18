@@ -16,6 +16,7 @@ import type { BackupSnapshotPort } from '@/modules/system-operations/application
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { SCHEDULED_BACKUP_REQUEST } from '@/modules/system-operations/domain/backup'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 
 /** 协调器只把它转交给资产工厂；本文件的判据都在协调器这一层，不碰任何一条查询。 */
 const NEUTRAL_DATABASE = {} as PersistenceDb
@@ -66,6 +67,7 @@ describe('RFC-349 PostgreSQL admin backup coordinator', () => {
     const appHome = home()
     let options: CreatePostgresqlBackupSnapshotOptions | undefined
     const coordinator = createPostgresqlAdminBackupCoordinator({
+      members: composeBackupArchiveMembers(),
       schemaHistory: persistenceSchemaBinding.history,
       headContract: getLogicalSchemaContract(),
       contract: getLogicalSchemaContract(),
@@ -92,14 +94,18 @@ describe('RFC-349 PostgreSQL admin backup coordinator', () => {
     expect(calls).toEqual(['prepare', 'backup'])
     expect(received).toEqual([{ kind: 'manual', includeWorktrees: true }])
     expect(options).toMatchObject({ runtime: ADMIN_BACKUP_RUNTIME, appHome })
-    // RFC-359 W9：应用侧资产由协调器用中立客户端装配一次，再交给 provider 快照。
-    expect(typeof options?.application.exportWorkflows).toBe('function')
-    expect(typeof options?.application.captureWorktrees).toBe('function')
+    // RFC-359 W9：应用侧资产由协调器用中立客户端装配一次，再交给 provider 快照。RFC-717: the members bootstrap bound
+    // and the client they read reach the provider snapshot unchanged.
+    expect(options?.db).toBe(NEUTRAL_DATABASE)
+    expect(typeof options?.members.workflows.exportWorkflows).toBe('function')
+    expect(typeof options?.members.worktrees.capture).toBe('function')
+    expect(typeof options?.members.skills.contribute).toBe('function')
   })
 
   test('does not start a provider backup when preparation fails', async () => {
     const calls: string[] = []
     const coordinator = createPostgresqlAdminBackupCoordinator({
+      members: composeBackupArchiveMembers(),
       schemaHistory: persistenceSchemaBinding.history,
       headContract: getLogicalSchemaContract(),
       contract: getLogicalSchemaContract(),
@@ -127,6 +133,7 @@ describe('RFC-349 PostgreSQL admin backup coordinator', () => {
     const received: { kind: string; includeWorktrees: boolean }[] = []
     const appHome = home()
     const coordinator = createPostgresqlAdminBackupCoordinator({
+      members: composeBackupArchiveMembers(),
       schemaHistory: persistenceSchemaBinding.history,
       headContract: getLogicalSchemaContract(),
       contract: getLogicalSchemaContract(),

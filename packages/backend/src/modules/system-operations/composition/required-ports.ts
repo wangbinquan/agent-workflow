@@ -27,3 +27,15 @@ export interface DoctorRepositoryCredentialsPort {
 // RFC-562 / RFC-715: each owner normalizes only its own rows after a restore (hosted and standalone); task-execution
 // implements this through its system-operations adapter.
 export type { RestoreNormalizationParticipant } from '../application/ports/restoreNormalization'
+
+// RFC-717: the archive members a backup carries and a restore puts back — resource-catalog (workflows, skills) and
+// task-execution (worktrees) implement them structurally; bootstrap binds the bundle (`bootstrap/backupArchiveMembers.ts`).
+export type {
+  BackupArchiveMembers,
+  SkillsArchiveIncoming,
+  SkillsArchiveMember,
+  WorkflowArchiveExport,
+  WorktreeArchiveMember,
+  WorktreeArchiveSkip,
+  WorktreeCaptureSummary,
+} from '../application/ports/backupArchiveMembers'

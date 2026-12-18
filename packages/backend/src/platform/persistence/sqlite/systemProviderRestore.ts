@@ -12,11 +12,13 @@ import type { SchemaHistoryRuntime } from '../schema/history/runtime'
 //
 //   - version gate = MIGRATION IDENTITY (the recorded epoch-2 history version), never a file count;
 //   - the incoming DB's WAL is consolidated and quick_checked before anything is replaced;
-//   - the raw database and the logical payload of a v2 archive must agree;
-//   - an old DB and its name-keyed skills tree are one restore generation (RFC-223 PR-5).
+//   - the raw database and the logical payload of a v2 archive must agree.
+// RFC-717: whether the archive's skills tree matches the incoming `skills` rows (RFC-223 PR-5: an old DB and its
+// name-keyed skills tree are one restore generation) is Resource Catalog's skills archive member's check; the door runs
+// it through `checkPayload` (the platform reads no business table).
 
 import { Database } from 'bun:sqlite'
-import { existsSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { quickCheckDbFile } from '@/db/integrity'
 import { extractTarGz } from '@/platform/persistence/archive'
@@ -264,6 +266,11 @@ export async function validateBackupForStage(
     schemaHistory: SchemaHistoryRuntime
     /** RFC-715: a cold restore validates through the same door and keeps its own wording. */
     refusal?: 'stage refused' | 'restore refused'
+    /**
+     * RFC-717: the members' payload checks over the extracted archive and its incoming database (the skills archive
+     * member's), after the database checks; the caller binds them (no default — a door without them is not a door).
+     */
+    checkPayload: (extracted: string, incomingDb: string) => Promise<void>
   },
 ): Promise<RestorePlan> {
   const refusal = opts.refusal ?? 'stage refused'
@@ -299,48 +306,9 @@ export async function validateBackupForStage(
       opts.contract,
       opts.schemaHistory,
     )
-    assertBackupSkillsPayload(staging, incomingDb, refusal)
+    await opts.checkPayload(staging, incomingDb)
     return { manifest, backupLastCreatedAt, currentMaxWhen, direction }
   } finally {
     rmSync(staging, { recursive: true, force: true })
-  }
-}
-
-function dbHasSkillRows(dbPath: string): boolean {
-  const db = openSqliteForRead(dbPath)
-  try {
-    const table = db
-      .query("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='skills' LIMIT 1")
-      .get()
-    if (table === null) return false
-    return db.query('SELECT 1 AS present FROM skills LIMIT 1').get() !== null
-  } finally {
-    db.close()
-  }
-}
-
-export function assertBackupSkillsPayload(
-  staging: string,
-  incomingDb: string,
-  prefix: 'stage refused' | 'restore refused',
-): void {
-  // Filesystem-first short circuit is load-bearing for corruption salvage:
-  // when a real payload is present, --skip-integrity-check must not query a
-  // damaged but potentially recoverable DB merely to validate this invariant.
-  if (isRealDirectory(join(staging, 'skills'))) return
-  if (dbHasSkillRows(incomingDb)) {
-    throw new Error(
-      `${prefix}: backup contains skill rows but no matching skills filesystem payload`,
-    )
-  }
-}
-
-export function isRealDirectory(path: string): boolean {
-  try {
-    const stat = lstatSync(path)
-    return stat.isDirectory() && !stat.isSymbolicLink()
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false
-    throw err
   }
 }

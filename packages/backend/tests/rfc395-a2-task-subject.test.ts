@@ -47,7 +47,8 @@ import { createWorkflowMutationParticipant } from '@/modules/resource-catalog/in
 import { createTaskExecutionCatalogSourceFactory } from '@/modules/task-execution/infrastructure/taskExecutionCatalogSources'
 import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
-import { createPortableBackupApplicationAssets } from '@/platform/persistence/portableApplicationAssets'
+// RFC-717: the backup's workflow export is Resource Catalog's archive member.
+import { createWorkflowArchiveExport } from '@/modules/resource-catalog/infrastructure/local/archiveMembers'
 import { listReviewSummaries, getReviewDetail } from './helpers/reviewUseCases'
 import { countPendingReviews } from '@/modules/collaboration/infrastructure/review/pendingReviewCount'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
@@ -257,7 +258,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
     expect((await listWorkflows(db)).map((row) => row.id)).toEqual(['authored'])
     const directory = mkdtempSync(join(tmpdir(), 'rfc395-subject-export-'))
     try {
-      expect(await createPortableBackupApplicationAssets({ db }).exportWorkflows(directory)).toBe(1)
+      expect(await createWorkflowArchiveExport().exportWorkflows(directory, db)).toBe(1)
       expect(readdirSync(directory)).toEqual(['authored.yaml'])
     } finally {
       rmSync(directory, { recursive: true, force: true })

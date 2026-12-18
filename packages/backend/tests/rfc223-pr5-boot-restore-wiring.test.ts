@@ -3,6 +3,8 @@
 // Operations (`infrastructure/local/sqliteRestoreGeneration.ts`): it builds a NEW generation directory, swaps
 // config and skills by parking the live ones under the operation's `work/previous/` (rollback), and the owners'
 // restore normalization participant replaced the platform's direct task suspension.
+// RFC-717: the skills payload check, stage, swap and rollback are Resource Catalog's skills archive member and the
+// worktree reconstruction Task Execution's member; the locks below follow them there.
 import { expect, test } from 'bun:test'
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { resolve, join } from 'node:path'
@@ -10,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { validateBackupForStage } from '@/platform/persistence/sqlite/systemProviderRestore'
-import { coldRestoreForTest } from './helpers/restoreOperations'
+import { coldRestoreForTest, doorPayloadCheck } from './helpers/restoreOperations'
 import { liveSqlitePath } from './helpers/restoreLiveHome'
 import { tarGz } from '@/platform/persistence/archive'
 import { openDb } from '@/db/client'
@@ -81,7 +83,10 @@ test('same-epoch restore validates before it replaces and retains current recove
     restore.indexOf('const adapter:'),
   )
   expect(inspect).toContain('verifyPortableDatabasePayload(')
-  expect(inspect).toContain('assertBackupSkillsPayload(')
+  expect(inspect).toContain('await checkSkillsPayload(')
+  // RFC-717: the door (`validate`) binds the same skills member check into the platform's door.
+  const door = restore.slice(restore.indexOf('async validate('), restore.indexOf('async stage('))
+  expect(door).toContain('checkSkillsPayload(extracted, incomingDb, options, refusal)')
   const stage = restore.slice(
     restore.indexOf('async stage('),
     restore.indexOf('async replaceStep('),
@@ -94,12 +99,19 @@ test('same-epoch restore validates before it replaces and retains current recove
   expect(stage.indexOf('copyFileSync(facts.incomingDb')).toBeLessThan(
     stage.indexOf('renameSync(temporary, generationDirectory('),
   )
-  // The live skills tree is parked for rollback, never deleted, before the staged one moves in.
+  // The live skills tree is parked for rollback, never deleted, before the staged one moves in (RFC-717: by the skills
+  // archive member the replacement step calls).
   const replace = restore.slice(
     restore.indexOf('async replaceStep('),
     restore.indexOf('async verify('),
   )
-  expect(replace).toContain('renameSync(live, parked)')
+  expect(replace).toContain('await input.members.skills.swap(staged, previous, appHome)')
+  const members = source('modules/resource-catalog/infrastructure/local/archiveMembers.ts')
+  const swap = members.slice(members.indexOf('async swap('), members.indexOf('async rollback('))
+  expect(swap.indexOf('renameSync(live, parked)')).toBeGreaterThan(-1)
+  expect(swap.indexOf('renameSync(live, parked)')).toBeLessThan(
+    swap.indexOf('rmSync(live, { recursive: true, force: true })'),
+  )
   // Steps run in this order; verification (openDb, then the owners' participants) follows the pointer switch.
   expect(restore).toContain(
     "replaceSteps: ['config-swapped', 'skills-swapped', 'pointer-retained', 'pointer-written']",
@@ -107,7 +119,10 @@ test('same-epoch restore validates before it replaces and retains current recove
   const verify = restore.slice(restore.indexOf('async verify('), restore.indexOf('async cleanup('))
   expect(verify.indexOf('openDb({')).toBeGreaterThan(-1)
   expect(verify.indexOf('openDb({')).toBeLessThan(verify.indexOf('participant.normalize('))
-  expect(verify).toContain('reconstructWorktrees(db, paths(workDirectory).extract)')
+  expect(verify).toContain('input.members.worktrees.reconstruct(')
+  expect(verify.indexOf('participant.normalize(')).toBeLessThan(
+    verify.indexOf('input.members.worktrees.reconstruct('),
+  )
   expect(verify).not.toContain('UPDATE tasks')
 })
 test('old identity, alias and filesystem outcomes remain converter tests', () => {
@@ -151,6 +166,7 @@ test('epoch-2 skill rows without a skills payload are refused by cold and staged
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
         contract: getLogicalSchemaContract(),
+        checkPayload: doorPayloadCheck(),
       }),
     ).rejects.toThrow(
       'stage refused: backup contains skill rows but no matching skills filesystem payload',

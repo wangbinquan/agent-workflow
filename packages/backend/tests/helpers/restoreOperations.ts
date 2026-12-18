@@ -3,12 +3,16 @@
 // (`composeLocalRestoreOperations`), with the real owner participants (`composeRestoreDrivers`).
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { composeRestoreNormalization } from '@/bootstrap/restoreDrivers'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import {
   composeLocalRestoreOperations,
   type LocalRestoreOperationsInput,
 } from '@/modules/system-operations/composition/restoreOperations'
-import type { RestoreNormalizationParticipant } from '@/modules/system-operations/composition/required-ports'
+import type {
+  BackupArchiveMembers,
+  RestoreNormalizationParticipant,
+} from '@/modules/system-operations/composition/required-ports'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 import type { RestoreOperation } from '@/modules/system-operations/domain/restoreOperation'
 
@@ -17,6 +21,8 @@ export interface RestoreForTestOptions {
   readonly schemaHistory?: SchemaHistoryRuntime
   readonly databaseConfig?: DatabaseConfig
   readonly normalization?: readonly RestoreNormalizationParticipant[]
+  /** RFC-717: the archive members (default: the owners' participants, as bootstrap binds them). */
+  readonly members?: BackupArchiveMembers
   readonly noSafetyBackup?: boolean
   readonly noMigrate?: boolean
   readonly skipIntegrityCheck?: boolean
@@ -43,6 +49,7 @@ export function restoreOperationsForTest(options: RestoreForTestOptions) {
     databaseConfig: options.databaseConfig ?? ({ provider: 'sqlite' } as DatabaseConfig),
     liveSchema: persistenceSchemaBinding,
     normalization: options.normalization ?? composeRestoreNormalization(),
+    members: options.members ?? composeBackupArchiveMembers(),
     ...(options.env === undefined ? {} : { env: options.env }),
     ...(options.checkpoint === undefined ? {} : { checkpoint: options.checkpoint }),
     ...(options.inspectBackup === undefined ? {} : { inspectBackup: options.inspectBackup }),
@@ -94,4 +101,26 @@ export async function stageRestoreForTest(tarballPath: string, options: RestoreF
 /** The boot's restore step (before the installation is classified and the database prepared). */
 export async function applyDueRestoreForTest(options: RestoreForTestOptions) {
   return await restoreOperationsForTest(options).applyDue()
+}
+
+/**
+ * RFC-717: the restore door's member payload check as the SQLite door binds it (`validateBackupForStage`'s
+ * `checkPayload`) — the skills archive member over the extracted archive and its incoming database.
+ */
+export function doorPayloadCheck(
+  options: {
+    readonly skipIntegrityCheck?: boolean
+    readonly refusal?: 'stage refused' | 'restore refused'
+  } = {},
+) {
+  const skills = composeBackupArchiveMembers().skills
+  return (extracted: string, incomingDb: string) =>
+    skills.validate(
+      extracted,
+      { tableRows: null, rawDatabase: incomingDb },
+      {
+        skipIntegrityCheck: options.skipIntegrityCheck === true,
+        refusal: options.refusal ?? 'stage refused',
+      },
+    )
 }

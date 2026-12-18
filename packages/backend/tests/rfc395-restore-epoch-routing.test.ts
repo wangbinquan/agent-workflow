@@ -14,7 +14,7 @@ import { writeManifest } from '@/platform/persistence/sqlite/systemBackupManifes
 import { tarGz } from '@/platform/persistence/archive'
 import { openFrozenEpoch1Db, FROZEN_MIGRATIONS } from './migration-freeze'
 import { materializeFrozenEpoch1Sqlite } from './helpers/rfc398FrozenSqliteFixture'
-import { coldRestoreForTest } from './helpers/restoreOperations'
+import { coldRestoreForTest, doorPayloadCheck } from './helpers/restoreOperations'
 import { liveSqlitePath, publishLiveSqlitePointer } from './helpers/restoreLiveHome'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { workflowFixture, readWorkflowFixtures } from './helpers/model'
@@ -57,6 +57,7 @@ test('non-backup archives retain the restore and stage refusal before epoch rout
         schemaHistory: persistenceSchemaBinding.history,
         appHome: root,
         contract: getLogicalSchemaContract(),
+        checkPayload: doorPayloadCheck(),
       }),
     ).rejects.toThrow('stage refused: backup contains no db.sqlite (not a backup tarball?)')
     expect(existsSync(join(root, '.restore-pending'))).toBeFalse()
@@ -279,6 +280,7 @@ for (const skipIntegrityCheck of [false, true])
           appHome: join(root, 'stage'),
           contract: getLogicalSchemaContract(),
           skipIntegrityCheck,
+          checkPayload: doorPayloadCheck({ skipIntegrityCheck }),
         }),
       ).rejects.toBeInstanceOf(RestoreIntegrityError)
       await expect(

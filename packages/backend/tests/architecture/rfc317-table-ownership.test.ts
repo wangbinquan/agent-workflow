@@ -515,14 +515,6 @@ const GLOBAL_INFRASTRUCTURE: Readonly<
     tables: ['authLoginPolicy'],
     why: '全库迁移播种，从刚迁移的源库复制 registry 各表初始行并标记一次性完成。',
   },
-  'platform/persistence/portableApplicationAssets.ts': {
-    tables: ['taskRepositoryMounts', 'taskWorkspaces', 'tasks', 'workflows'],
-    why: '全库便携备份/恢复的应用资产附件，按原有选择规则导出工作流和工作区。',
-  },
-  'platform/persistence/sqlite/systemProviderRestore.ts': {
-    tables: ['skills'],
-    why: 'RFC-715：恢复的用例已归 system-operations（任务归一由 task-execution 的参与方、恢复事件由 system-operations 自己的表记），这里只剩备份包的只读检查：库里有技能行时必须带技能文件载荷。',
-  },
   'platform/content/infrastructure/contentStore.ts': {
     tables: ['contentBytes', 'contentObjects', 'contentPublications'],
     why: 'RFC-395 II-b: ContentStore owns its object, bytes and publication tables; this is not a cross-context business-table exemption.',
@@ -635,9 +627,11 @@ describe('RFC-395 II-a A7 part 2 横向全表引用闭合', () => {
   test('陈旧或重复例外均报红，移走债务不能用新路径顶替', () => {
     // RFC-665: the horizontal ledger is empty, so the allowed key the probe drops is a global-infrastructure one.
     // RFC-715: the restore no longer writes `recovery_events` from platform; the probe uses the key that remains.
+    // RFC-717: the archive members moved to their owners (both backup / restore exceptions are gone); the probe uses
+    // the hosted installation seed's key.
     const allowedKey = key({
-      table: 'skills',
-      file: 'platform/persistence/sqlite/systemProviderRestore.ts',
+      table: 'authLoginPolicy',
+      file: 'platform/persistence/hostedInstallationSeed.ts',
     })
     const actual = horizontalTableReferences(units, persistenceSchema.tables).map(key)
     const allowed = [...globalInfrastructureKeys, ...horizontalDebtKeys]

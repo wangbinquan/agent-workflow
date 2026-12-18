@@ -8,6 +8,7 @@ import {
   contentExclusive,
 } from '@/platform/content/composition'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
+import { composeHostedWorkflowArchiveExport } from './backupArchiveMembers'
 import { composeRepositoryWorkspacePorts } from './repositoryWorkspacePorts'
 import { createCrewStationMcpDiagnostics } from '@/modules/resource-catalog/composition/crewstationMcpDiagnostics'
 import { createLogger } from '@/platform/logging/logger'
@@ -289,6 +290,8 @@ export async function composeCrewStationProfile(
     installation: `${environment.project}/${environment.service}`,
     objectSpaceId: environment.objectSpaceId,
     secretKey: environment.secretKey,
+    // RFC-717: the hosted archive's only member besides the database (Resource Catalog's workflow export).
+    workflows: composeHostedWorkflowArchiveExport(),
   }).backup
   const intentArtifacts = composeCrewStationIntentArtifacts(resourceArtifacts.intent)
   // RFC-709: the host's call-graph index cache over the task volumes; hosted maintenance never invalidates it (as before).

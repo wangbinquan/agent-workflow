@@ -67,7 +67,9 @@
 
 - **调研**（只读 subagent，origin/main `8bb0cc3fd`，两个引擎）：工作流 YAML 与工作区任务行由 platform 读、恢复门的技能检查由 platform 读 `skills` 表，RFC-317 为此留两条例外；成员缺陷 D2（重建中途被打断、续做当“已存在”跳过）、D3（SQLite 退回留下重建的工作区）；D1 属 RFC-715（归一提交后续做重数行、PostgreSQL 卡死），已由 `f33cb0279` 修（两个引擎的回归用例，修前失败、修后通过）。托管的 G1～G5 另立 RFC-718。
 - **裁定**（design §0）：消费方拥有的窄端口、owner 结构性实现、bootstrap 一捆装配；日志与回执 schema 不变、字节预言先行；D2 重做、D3 停放；技能门两个引擎一致（CLI 可越过）；保留链接的复制。能力影响 3 项（PostgreSQL 拒绝缺技能目录、退回停放工作区、相对链接保持相对）经用户 2026-12-18 确认（提问时说 SQLite 今天可越过有误，按所述实现，proposal §4 记更正）。
-- **设计门**（design §6）：blocking——停放处在 `work/` 之下会被退回随后的清理删掉（实测）→ 停到 `restore-operations/<op>/rolled-back-worktrees/`；另 S1～S5（停所有有记录的、判定归 task-execution 的 domain、日志可选字段与 RFC-715 同发布、PostgreSQL 一半进 PostgreSQL 通道、新 bootstrap 文件登记）与 N1～N5 全部折入；相对链接的修扩到技能库自己的版本快照。实现以设计门的模拟补丁为起点（81 个文件，已应用到共享主树），余项：三个存活变异的钉住、版本快照复制、`restore rollback` 输出停放路径、文档。
+- **设计门**（design §6）：blocking——停放处在 `work/` 之下会被退回随后的清理删掉（实测）→ 停到 `restore-operations/<op>/rolled-back-worktrees/`；另 S1～S5（停所有有记录的、判定归 task-execution 的 domain、日志可选字段与 RFC-715 同发布、PostgreSQL 一半进 PostgreSQL 通道、新 bootstrap 文件登记）与 N1～N5 全部折入；实现以设计门的模拟补丁为起点（81 个文件，已应用到共享主树），余项：三个存活变异的钉住、`restore rollback` 输出停放路径、文档（设计门的 N3〔版本快照的复制会改写链接〕读码核实不成立：技能库拒绝含链接的树）。
+- **集中验证**（design §7，scratch 副本与共享主树逐文件一致）：静态门全过；核心层按 CI 的分片执行器四片两组种子全绿（第一轮三条红都已修：本会话的两处用例缺陷，以及本 RFC 的池同步触发的 RFC-329 路由守卫顺序依赖——改为在作用域路由表里量）；PostgreSQL 51 个文件两个引擎 783 / 0（含两份杀点矩阵）；运维 e2e 六个 spec 52 / 0。
+- **实现门**（design §8，派生只读 subagent，只审功能）：通过、无 blocking；变异 44 个抓到 39 个，存活的五个对应三条测试缺口，都已补：重新开始时删旧 `.done`（三次尝试的用例）、真进程 CLI 输出的停放路径（杀点矩阵断言 `parked:` 行）、停放的 `-n` 后缀与跨卷回退（抽出 `moveTreePreservingLinks`、注入 `EXDEV` 的单元用例）；另补文档（停放处不再是 git 工作树、不自动清理、`worktrees: N not rebuilt` 一行）、杀点矩阵断言日志的重建与跳过、守卫清单行数。
 
 ## 2026-12-18 RFC-716 物理恢复第二批：备份成为可验证、原子发布、带回执的操作（RFC-294 W9-E）（Done；`72e668f6` / `c4135b15` / `b53bb698`；`design/RFC-716-backup-publication-protocol/`）
 

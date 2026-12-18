@@ -348,10 +348,12 @@ describe('RFC-454 —— 原位置不再导出迁走的名字', () => {
   })
 
   test('event-center 与平台不再取 task-execution / resource-catalog', () => {
+    // RFC-717: `platform/persistence/portableApplicationAssets.ts` (scanned here by path) is gone — the archive members
+    // moved to their owners; the whole platform tree is scanned instead, so no member comes back importing an owner.
     const files = [
       ...walk(join(SRC, 'modules', 'event-center')),
+      ...walk(join(SRC, 'platform')),
       join(SRC, 'platform', 'execution', 'local', 'scriptInterpreter.ts'),
-      join(SRC, 'platform', 'persistence', 'portableApplicationAssets.ts'),
     ]
     expect(
       importsMatching(

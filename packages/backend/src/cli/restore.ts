@@ -4,6 +4,7 @@
 // stops (so a fat-fingered restore can't overwrite data); --yes applies it.
 
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import type {
   ActivateLocalRestoreCommand,
   StageRestoreCommand,
@@ -57,7 +58,18 @@ interface RestoreOperationLike {
       readonly message: string
     } | null
     readonly endReason: string | null
+    /** RFC-717: verification's skipped worktrees (only when there were some). */
+    readonly result?: {
+      readonly worktreesSkipped?: readonly { readonly taskId: string; readonly reason: string }[]
+    } | null
+    /** RFC-717: the folders a rollback parked under `restore-operations/<op>/rolled-back-worktrees/`. */
+    readonly worktreesParked?: readonly string[]
   }
+}
+
+/** Where the command can say parked worktrees are (the data directory, when the caller knows it). */
+export interface RestoreOperationCommandOptions {
+  readonly dataDirectory?: string
 }
 
 export interface RestoreOperationCommandDeps {
@@ -70,10 +82,30 @@ export interface RestoreOperationCommandDeps {
   cancel(): Promise<{ readonly cleared: boolean; readonly operation: RestoreOperationLike | null }>
 }
 
-function describeOperation(operation: RestoreOperationLike): string[] {
+const LISTED_WORKTREES = 10
+
+function listed(items: readonly string[]): string {
+  const shown = items.slice(0, LISTED_WORKTREES).join(', ')
+  return items.length > LISTED_WORKTREES
+    ? `${shown}, … (${items.length - LISTED_WORKTREES} more)`
+    : shown
+}
+
+function describeOperation(
+  operation: RestoreOperationLike,
+  options: RestoreOperationCommandOptions = {},
+): string[] {
   const p = operation.payload
   const time = (value: number | null | undefined) =>
     value === null || value === undefined ? '-' : new Date(value).toISOString()
+  const skipped = p.result?.worktreesSkipped ?? []
+  const parked = p.worktreesParked ?? []
+  const parkedRoot = join(
+    options.dataDirectory ?? '<data directory>',
+    'restore-operations',
+    p.operationId,
+    'rolled-back-worktrees',
+  )
   return [
     `restore operation ${p.operationId}`,
     `  mode:       ${p.mode} (${p.provider})`,
@@ -84,6 +116,14 @@ function describeOperation(operation: RestoreOperationLike): string[] {
     ...(p.failure
       ? [`  failure:    ${p.failure.step} ${p.failure.code}: ${p.failure.message}`]
       : []),
+    ...(skipped.length > 0
+      ? [
+          `  worktrees:  ${skipped.length} not rebuilt: ${listed(skipped.map((s) => `${s.taskId} (${s.reason})`))}`,
+        ]
+      : []),
+    ...(parked.length > 0
+      ? [`  parked:     ${parked.length} worktree(s) in ${parkedRoot}: ${listed(parked)}`]
+      : []),
   ]
 }
 
@@ -91,6 +131,7 @@ export async function restoreOperationCommand(
   verb: RestoreOperationVerb,
   argv: readonly string[],
   deps: RestoreOperationCommandDeps,
+  options: RestoreOperationCommandOptions = {},
 ): Promise<RestoreCommandResult> {
   try {
     switch (verb) {
@@ -107,7 +148,7 @@ export async function restoreOperationCommand(
           }
         }
         if (status.operation === null) return { output: 'no restore operation\n', status: 'ok' }
-        const lines = describeOperation(status.operation)
+        const lines = describeOperation(status.operation, options)
         if (status.rollback !== null)
           lines.push(
             `  rollback:   ${status.rollback.eligible ? 'eligible' : `not eligible (${status.rollback.reason})`}`,
@@ -136,7 +177,7 @@ export async function restoreOperationCommand(
         const operation =
           verb === 'resume' ? await deps.resume(operationId) : await deps.rollback(operationId)
         return {
-          output: `${[`restore ${verb === 'resume' ? 'resumed' : 'rolled back'}:`, ...describeOperation(operation)].join('\n')}\n`,
+          output: `${[`restore ${verb === 'resume' ? 'resumed' : 'rolled back'}:`, ...describeOperation(operation, options)].join('\n')}\n`,
           status: 'ok',
         }
       }

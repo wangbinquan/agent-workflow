@@ -55,6 +55,7 @@ import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgres
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 import { objectFixture } from './helpers/rfc370Objects'
+import { composeHostedWorkflowArchiveExport } from '@/bootstrap/backupArchiveMembers'
 
 const TASK = '01ARZ3NDEKTSV4RRFFQ69G5FAV'
 
@@ -176,6 +177,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
           instanceId: 'owner',
         })
         const backup = composeCrewStationDatabaseBackups({
+          workflows: composeHostedWorkflowArchiveExport(),
           schemaHistory: persistenceSchemaBinding.history,
           contract: getLogicalSchemaContract(),
           db,

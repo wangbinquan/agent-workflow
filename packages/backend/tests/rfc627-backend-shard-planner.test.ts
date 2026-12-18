@@ -100,8 +100,9 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
     expect(strandedPurePg).toEqual([])
   })
 
-  test('TEST_BACKEND_POSTGRESQL_FILES (20 files) all exist and drive ci-work.yml:test-backend-postgresql via run-postgresql-gate.ts', () => {
-    expect(TEST_BACKEND_POSTGRESQL_FILES).toHaveLength(20)
+  test('TEST_BACKEND_POSTGRESQL_FILES (22 files) all exist and drive ci-work.yml:test-backend-postgresql via run-postgresql-gate.ts', () => {
+    // RFC-717: + the archive member oracle and behaviour (their PostgreSQL halves).
+    expect(TEST_BACKEND_POSTGRESQL_FILES).toHaveLength(22)
     expect(pgGateSet.size).toBe(TEST_BACKEND_POSTGRESQL_FILES.length)
     for (const file of [
       'packages/backend/tests/rfc108-auto-resume.test.ts',

@@ -69,6 +69,7 @@ export function composeLocalDaemonDatabaseInstallation(input: {
               databaseConfig: config.database,
               liveSchema: input.restore.liveSchema,
               normalization: input.restore.normalization,
+              members: input.restore.members,
               artifactVerifier: input.restore.artifactVerifier,
             }),
           upgradeLog: () => createLogger('epoch-upgrade'),

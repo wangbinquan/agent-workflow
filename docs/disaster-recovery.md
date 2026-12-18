@@ -186,7 +186,9 @@ usage: agent-workflow restore <tarball> [--yes] [--stage] [--dry-run]
 
 1. 解包 + 读 manifest，**版本闸**判定（见 2.1.1）；`downgrade` 直接拒绝。
 2. 合并包内 DB 的 WAL 帧，对包内 DB 跑 `quick_check`——**损坏的备份不会被换入**
-   （除非 `--skip-integrity-check`）。
+   （除非 `--skip-integrity-check`）。库里有技能行、包里却没有 `skills/` 目录的备份同样在门口被拒绝
+   （`backup contains skill rows but no matching skills filesystem payload`；RFC-717 起 SQLite 与 PostgreSQL 一致，
+   此前 PostgreSQL 会接受并恢复出一棵空的技能树）；CLI 的 `--skip-integrity-check` 在两个引擎上都越过这道检查。
 3. **恢复前安全备份（fail-closed）**：`backups/pre-restore-<时间戳>.tar.gz`（当前库的原始字节拷贝）与
    `backups/pre-restore-fs-<时间戳>.tar.gz`（当前 `config.json` + `skills/`）；安全备份失败即中止，当前数据一字节不动。
 4. **暂存到一个新代次**：SQLite 在 `databases/<新代次>/` 建好新库并前滚迁移（`--no-migrate` 时跳过）；PostgreSQL 恢复进
@@ -204,7 +206,9 @@ usage: agent-workflow restore <tarball> [--yes] [--stage] [--dry-run]
 恢复了一半的库。PostgreSQL 一旦开始往目标库暂存，失败后也拒绝启动（目标是被清空的库，没有可服务的内容），续完即可。
 
 **退回（仅 SQLite）**：`agent-workflow restore rollback <operationId>` 恢复原指针字节、移回原 `config.json` 与 `skills/`、
-删去新代次目录。可退的时机：恢复还开着时，或验证完成之后、守护进程**还没在新代次上启动过**之前（启动会写库）。
+删去新代次目录。本次恢复重建的 worktree（见 3.2）被**停放**到 `restore-operations/<operationId>/rolled-back-worktrees/<taskId>/`
+并从源仓镜像的 `git worktree list` 里摘掉（RFC-717；此前留在原位、仍在登记里），恢复之后在其中做的改动随之保留在停放处；
+恢复之前就存在的 worktree 一概不碰。操作日志的 `worktreesParked` 记下停放处的文件夹（`<taskId>`，撞名时加 `-<n>`），`restore rollback` 与 `restore status` 的输出列出它们与所在目录；停放在退回的其余步骤之前，停放失败时指针、配置与技能都没动，再跑一次 `restore rollback` 即可，重跑时已停放的照样列出。停放处是普通文件夹，不再是 git 工作树（镜像里的登记已摘掉，在其中跑 `git status` 报 not a git repository）；任务分支仍在源仓镜像里，要接着用就从分支另建 worktree、把需要的文件拷过去。停放处不会自动清理，确认不再需要后手工删去 `rolled-back-worktrees/`（操作目录里的 `operation.json` 是这次恢复的记录，留着）。可退的时机：恢复还开着时，或验证完成之后、守护进程**还没在新代次上启动过**之前（启动会写库）。
 原代次目录保留到下一次恢复完成，之后删去（磁盘上至多多一份库）。PostgreSQL 的恢复不能退回（目标通常就是被清空的原库），
 续完或恢复另一份备份。
 
@@ -356,7 +360,14 @@ epoch-2 PostgreSQL 备份走同 epoch logical restore：目标先安装 native h
 - **已存在的 worktree 绝不覆盖**（现场的活可能比备份新）；
 - 重建出来的树定位是**供查看 / 手工抢救**（把没提交的活捡回来）；resume 依旧走正常回滚
   语义，不会因为这棵树是重建的而有任何特殊化；
-- 源仓镜像不在（典型：异机恢复）时跳过并记录原因。
+- 源仓镜像不在（典型：异机恢复）时跳过并记录原因；
+- **被打断的重建会重做**（RFC-717）：恢复在操作目录（`restore-operations/<operationId>/work/worktrees/`）里记下它开始与
+  完成重建的每棵 worktree；在重建中途被杀或失败、续做时（`restore resume` 或再跑同一条命令），本次恢复留下的半成品被删去、
+  清理登记后重新建（此前会被当成“已存在”跳过，覆盖内容缺一截却报验证通过）——在失败与续做之间对这棵半成品做的改动随之删去；已完整重建的不再重做；
+- 没有重建的 worktree 连同原因记进恢复结果（`worktreesSkipped`，只在有跳过时出现）：`restore status`、`restore resume` 与
+  `restore rollback` 的输出用一行 `worktrees: N not rebuilt: <taskId> (<原因>), …` 列出（超过十棵只列前十）；同机恢复时还在磁盘上的
+  worktree 每一棵都在其中（原因 `worktree already present (not overwritten)`）。恢复完成时打印的摘要不列，用 `restore status` 看；
+- `restore rollback` 停放本次恢复重建的 worktree（见 2.1 的「退回」）。
 
 ---
 
@@ -435,7 +446,11 @@ WantedBy=multi-user.target
 - **manual / pre-restore / pre-migration 备份按家族各保留最新 `backupProtectedKeepCount` 份**（默认 10，
   `0` = 永不自动删除）；`backupMaxTotalBytes` 不管它们。验证失败的包不被自动删除，需要手工清理。
 - **恢复拒绝损坏的归档**（gzip 校验失败，或字节与回执不符，`restore-artifact-damaged`）：CLI 可用
-  `--skip-integrity-check` 越过（同时跳过备份库的 `quick_check`，不安全）；Settings 上传的暂存恢复不提供越过。
+  `--skip-integrity-check` 越过（同时跳过备份库的 `quick_check` 与“有技能行、无技能目录”的检查，不安全）；Settings
+  上传的暂存恢复不提供越过。
+- **技能里的符号链接原样保留**（RFC-717）：备份、原样拷贝（迁移前 / 恢复前）、恢复前的配置与技能拷贝、恢复的暂存与换入，
+  都按链接原样复制——相对链接保持相对，恢复到另一个家目录后仍指向技能自己的文件（此前被改写成指向源家目录的绝对路径）。
+  此前写出的归档里已经是绝对路径的链接不会被改回。技能库自身的版本快照（`versions/v<n>/`）里没有链接：技能库拒绝含符号链接的技能树（`skill-identity-tree-invalid`）。
 - **并发备份允许**（CLI 与 daemon 的定时 / 手动备份可同时跑）：各自有独立的 id 与暂存，发布不覆盖；
   同一毫秒撞名时后发布的加 `-<n>` 序号。
 - **定时备份不含 worktrees**：`--include-worktrees` 只在手动 CLI 备份上可用；Settings

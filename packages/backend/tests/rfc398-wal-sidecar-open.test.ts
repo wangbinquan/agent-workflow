@@ -1,6 +1,7 @@
 // RFC-398-T1 / §5 and §7.6: every disk reader handles missing WAL sidecars without changing source bytes.
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { doorPayloadCheck } from './helpers/restoreOperations'
 import { useScopedEnv } from './helpers/scopedEnv'
 import { Database } from 'bun:sqlite'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -512,6 +513,8 @@ test('systemProviderRestore history and skill-row probes accept a missing-sideca
         schemaHistory: persistenceSchemaBinding.history,
         appHome: directory(),
         contract: getLogicalSchemaContract(),
+        // RFC-717: the skills archive member's check (it reads the incoming database's skills table here).
+        checkPayload: doorPayloadCheck(),
       })
     ).direction,
   ).toBe('same')

@@ -29,6 +29,7 @@ import type {
   PostgresqlReservedConnection,
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
+import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 
 const roots: string[] = []
 
@@ -166,6 +167,7 @@ describe('RFC-349 daemon provider core', () => {
       db,
       appHome,
       adapters: DAEMON_PROVIDER_CORE_ADAPTERS.sqlite({
+        members: composeBackupArchiveMembers(),
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
         db,
@@ -209,6 +211,7 @@ describe('RFC-349 daemon provider core', () => {
       credentials: composeLocalCredentialAdapters,
       db: fake.db,
       adapters: DAEMON_PROVIDER_CORE_ADAPTERS.postgresql({
+        members: composeBackupArchiveMembers(),
         schemaHistory: persistenceSchemaBinding.history,
         contract: getLogicalSchemaContract(),
         db: fake.db,

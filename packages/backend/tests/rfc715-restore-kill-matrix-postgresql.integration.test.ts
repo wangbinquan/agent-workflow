@@ -5,18 +5,23 @@
 // research M9), the target stage ends `finalized`, the pointer is rewritten with `previous`. A staged restore is applied
 // before the database is prepared (M8), and a pointer-less home killed mid-copy is resumed by the boot instead of being
 // classified as an epoch-1 source (M12).
+// RFC-717: the fixture holds a running task whose worktree the backup captured; every case loses the worktree first and
+// checks that verification rebuilt it completely, including a kill inside the worktree step (`restore-worktree-added`,
+// research D2). The PostgreSQL restore door now refuses an archive with skill rows and no skills tree as SQLite's does
+// (it used to accept it and restore an empty tree); `--skip-integrity-check` admits it.
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
-import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createInMemoryDb } from '@/db/client'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { createBackup } from './helpers/backups'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { failAt, restoreOperationsForTest } from './helpers/restoreOperations'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
+import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 import {
   boot,
@@ -25,12 +30,18 @@ import {
   cli,
   killAt,
   killMatrixHome,
+  loseWorktree,
   pointerPayload,
   restoreOperations,
   retentionOf,
   skillsOf,
+  verifiedWorktrees,
+  WORKTREE_RESTORED,
+  worktreeRestored,
   type KillMatrixHome,
+  type KillMatrixTaskSeed,
 } from './helpers/restoreKillMatrix'
+import { seedTask, seedWorkflow, sqliteSourceHome } from './helpers/archiveMemberFixtures'
 
 setDefaultTimeout(300_000)
 
@@ -111,19 +122,48 @@ const generations = () =>
     ).map((row) => String(row.generation_id)),
   )
 
+/** RFC-717: the running task's rows, written into the stopped fixture installation's active PostgreSQL generation. */
+const seedPostgresqlTask: KillMatrixTaskSeed = async (template, worktree) => {
+  const runtime = createPostgresqlDatabaseRuntime({
+    config: {
+      provider: 'postgresql',
+      urlEnv: urlEnv(),
+      poolMax: 2,
+      connectTimeoutMs: 5_000,
+      statementTimeoutMs: 30_000,
+      idleTimeoutMs: 30_000,
+    },
+    generationId: pointerPayload(template).generationId,
+  })
+  try {
+    const db = createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding })
+    await seedWorkflow(db)
+    await seedTask(db, {
+      id: worktree.taskId,
+      status: 'running',
+      repoPath: worktree.repoPath,
+      worktreePath: worktree.path,
+      branch: worktree.branch,
+    })
+  } finally {
+    await runtime.close()
+  }
+}
+
 let fixture: Awaited<ReturnType<typeof buildFixtureIn>> | undefined
 /** The fixture installation lives in the test database; every case copies its home and empties the target. */
 async function preparedPostgresql() {
-  if (fixture !== undefined) return fixture
-  await emptyTarget()
-  const seed = killMatrixHome(base)
-  writeFileSync(
-    join(seed.home, 'config.json'),
-    JSON.stringify({ database: { provider: 'postgresql', urlEnv: urlEnv() } }),
-  )
-  fixture = await buildFixtureIn(seed)
-  roots.push(fixture.template.root)
-  return fixture
+  if (fixture === undefined) {
+    await emptyTarget()
+    const seed = killMatrixHome(base)
+    writeFileSync(
+      join(seed.home, 'config.json'),
+      JSON.stringify({ database: { provider: 'postgresql', urlEnv: urlEnv() } }),
+    )
+    fixture = await buildFixtureIn(seed, seedPostgresqlTask)
+    roots.push(fixture.template.root)
+  }
+  return fixture as typeof fixture & { readonly worktree: NonNullable<typeof fixture.worktree> }
 }
 
 async function expectRestored(home: KillMatrixHome, previous: string | null): Promise<void> {
@@ -153,6 +193,8 @@ const PG_POINTS = [
   'restore-after-skills-swapped',
   'restore-after-pointer-written',
   'restore-verify-normalized-task-execution',
+  // RFC-717: inside the worktree step (after `git worktree add`, before the captured overlay).
+  'restore-worktree-added',
   'restore-verified',
 ] as const
 
@@ -161,11 +203,12 @@ describe('RFC-715 PostgreSQL cold restore killed at every phase boundary', () =>
     realTest(
       `killed at ${point}: the same command completes it (own backup, emptied target — M9 / M11 / M12)`,
       async () => {
-        const { template, backup } = await preparedPostgresql()
+        const { template, backup, worktree } = await preparedPostgresql()
         const home = killMatrixHome(base, template.home)
         roots.push(home.root)
         const original = pointerPayload(home).generationId
         await emptyTarget()
+        await loseWorktree(worktree)
         expect((await killAt(home, point, ['restore', backup, '--yes'])).reached).toBeTrue()
         // Design §0.6: config and skills are swapped only after the new generation is activated (HEAD swapped them
         // before activation, M9's mixed files); the pointer is written after both swaps.
@@ -179,6 +222,9 @@ describe('RFC-715 PostgreSQL cold restore killed at every phase boundary', () =>
         expect(rerun.output).toMatch(/restore (complete|already complete)/)
         expect(rerun.code).toBe(0)
         await expectRestored(home, original)
+        expect(await worktreeRestored(worktree)).toEqual(WORKTREE_RESTORED)
+        // RFC-717 AC-3 (implementation gate N2): the journal records the lost worktree as rebuilt, nothing skipped.
+        expect(verifiedWorktrees(home)).toEqual({ reconstructed: 1, skipped: undefined })
         expect((await boot(home)).output).toMatch(/ listening url=/)
         expect(await users()).toEqual(['alice'])
       },
@@ -210,16 +256,19 @@ describe('RFC-715 one physical operation at a time on real processes (M13)', () 
 describe('RFC-715 PostgreSQL staged restore: applied before the database is prepared, the boot killed at every boundary', () => {
   for (const point of PG_POINTS.filter((candidate) => candidate !== 'restore-accepted'))
     realTest(`boot killed at ${point}: the next boot completes it (M8)`, async () => {
-      const { template, backup } = await preparedPostgresql()
+      const { template, backup, worktree } = await preparedPostgresql()
       const home = killMatrixHome(base, template.home)
       roots.push(home.root)
       const original = pointerPayload(home).generationId
       await emptyTarget()
+      await loseWorktree(worktree)
       expect((await cli(home, ['restore', backup, '--stage'])).code).toBe(0)
       expect((await killAt(home, point, ['start', '--port', '0'])).reached).toBeTrue()
       const second = await boot(home)
       expect(second.output).toMatch(/ listening url=/)
       await expectRestored(home, original)
+      expect(await worktreeRestored(worktree)).toEqual(WORKTREE_RESTORED)
+      expect(verifiedWorktrees(home)).toEqual({ reconstructed: 1, skipped: undefined })
     })
 
   // The boot step runs before the installation is classified: a pointer-less target that already holds tables is an
@@ -336,5 +385,33 @@ describe('RFC-715 PostgreSQL: a restore interrupted after the owners normalized 
     expect((await restoreOperationsForTest(options).status()).operation?.payload.status).toBe(
       'verified',
     )
+  })
+})
+
+describe('RFC-717 AC-6: the PostgreSQL restore door refuses skill rows without a skills tree (CLI)', () => {
+  realTest('refused like SQLite; --skip-integrity-check restores it', async () => {
+    const { template } = await preparedPostgresql()
+    const home = killMatrixHome(base, template.home)
+    roots.push(home.root)
+    // A portable archive (any provider restores it) whose database has a skill row and which carries no skills tree.
+    const source = join(home.root, 'source')
+    const db = sqliteSourceHome(source)
+    db.$client.exec("INSERT INTO skills (id,name) VALUES ('skill-without-files','Missing payload')")
+    const archive = (
+      await createBackup({ contract: getLogicalSchemaContract(), db, appHome: source })
+    ).path
+    db.$client.close()
+    await emptyTarget()
+    const refused = await cli(home, ['restore', archive, '--yes'])
+    expect(refused.code).not.toBe(0)
+    expect(refused.output).toContain(
+      'restore refused: backup contains skill rows but no matching skills filesystem payload',
+    )
+    expect(restoreOperations(home)).toEqual([])
+    expect(skillsOf(home)).toEqual(['skillB'])
+    const admitted = await cli(home, ['restore', archive, '--yes', '--skip-integrity-check'])
+    expect(admitted.output).toContain('restore complete:')
+    expect(admitted.code).toBe(0)
+    expect(skillsOf(home)).toEqual([])
   })
 })
