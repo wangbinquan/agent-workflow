@@ -56,20 +56,21 @@
 - **采纳、写进 plan / design**：R42（design §10.4 的宿主一行分成“部署配置”与“守护进程启动”两种创建者）、R43（切换丢写——应答之后仍写库的工作——进 plan §5 的 P1，owner 为提供方切换一族的新后继；plan §0 第 13 条“违反既定合同的发现在 plan 写 owner”）、R44（design §3 矩阵补注 `*Entry.ts` 入口绑定）、R45（plan §6 加三行冲突面）、R41 的规则句（plan §0 第 9 条）、R46 的记账（§1.2 分隔行、RFC-694 一行补 Done 之后的修复 `aca5b5b7d`、§1.3、§5、§6、§7.1、§8、proposal、索引）。
 - **待用户**：R31——CI 环境性红格的 owner 仍未指定（macOS 作业没分到 runner、PostgreSQL / macOS 时限类；system-mocks 孤儿一类已由 `aadcbfe68` 修复）。
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
-- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批分两份：RFC-717（归档成员归各 owner 参与方，Draft、能力影响 3 项经用户确认、待设计门）与 RFC-718（托管对齐，(a)～(e) 经用户成组批准，Draft，设计门待 RFC-717 落地后）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
+- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，(a)～(e) 经用户成组批准，Draft）设计门进行中；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
 
 ## 2026-12-18 RFC-718 托管备份与恢复对齐（RFC-294 W9-E 第四批）（Draft；`design/RFC-718-hosted-backup-alignment/`）
 
 - **缺口**（RFC-717 同一轮调研，两个引擎实测）：G1 托管备份零次对象读就 `ready`；G2 清理写失败留下的当前纪元 `building` 行挡住备份直到纪元轮换；G3 `retire` 没接；G4 验证只 `stat`；G5 恢复 Job 无结果、验证回执常量。
 - **裁定**（design §0）：发布协议加中性的 `readBack` 钩子（读回在围栏翻转之前）；验证流式下载 + RFC-716 一遍读回，新码 `backup-archive-damaged`；构建心跳续 `updatedAt`、时限判失败（无迁移）；`hosted-restore` 回执记 owner 归一名单、验证要求任务 owner。CrewStation 源码核对：验证回执是严格 schema（`version: 1` 五字段、`complete` 与 `autoResumeSuspended` 只能是 `true`），所以“未完成”以验证 Job 失败表达（proposal §4 第 4 条更正）；恢复 Job 的输出 CrewStation 不解析。托管删除走 `DELETE /api/backup/:backupId` 与设置页确认对话框。设计门在 RFC-717 落地之后。
 
-## 2026-12-18 RFC-717 物理恢复第三批：归档成员归各 owner 参与方（RFC-294 W9-E）（In Progress；`design/RFC-717-backup-archive-members/`）
+## 2026-12-18 RFC-717 物理恢复第三批：归档成员归各 owner 参与方（RFC-294 W9-E）（Done；`70348108`；`design/RFC-717-backup-archive-members/`）
 
 - **调研**（只读 subagent，origin/main `8bb0cc3fd`，两个引擎）：工作流 YAML 与工作区任务行由 platform 读、恢复门的技能检查由 platform 读 `skills` 表，RFC-317 为此留两条例外；成员缺陷 D2（重建中途被打断、续做当“已存在”跳过）、D3（SQLite 退回留下重建的工作区）；D1 属 RFC-715（归一提交后续做重数行、PostgreSQL 卡死），已由 `f33cb0279` 修（两个引擎的回归用例，修前失败、修后通过）。托管的 G1～G5 另立 RFC-718。
 - **裁定**（design §0）：消费方拥有的窄端口、owner 结构性实现、bootstrap 一捆装配；日志与回执 schema 不变、字节预言先行；D2 重做、D3 停放；技能门两个引擎一致（CLI 可越过）；保留链接的复制。能力影响 3 项（PostgreSQL 拒绝缺技能目录、退回停放工作区、相对链接保持相对）经用户 2026-12-18 确认（提问时说 SQLite 今天可越过有误，按所述实现，proposal §4 记更正）。
 - **设计门**（design §6）：blocking——停放处在 `work/` 之下会被退回随后的清理删掉（实测）→ 停到 `restore-operations/<op>/rolled-back-worktrees/`；另 S1～S5（停所有有记录的、判定归 task-execution 的 domain、日志可选字段与 RFC-715 同发布、PostgreSQL 一半进 PostgreSQL 通道、新 bootstrap 文件登记）与 N1～N5 全部折入；实现以设计门的模拟补丁为起点（81 个文件，已应用到共享主树），余项：三个存活变异的钉住、`restore rollback` 输出停放路径、文档（设计门的 N3〔版本快照的复制会改写链接〕读码核实不成立：技能库拒绝含链接的树）。
 - **集中验证**（design §7，scratch 副本与共享主树逐文件一致）：静态门全过；核心层按 CI 的分片执行器四片两组种子全绿（第一轮三条红都已修：本会话的两处用例缺陷，以及本 RFC 的池同步触发的 RFC-329 路由守卫顺序依赖——改为在作用域路由表里量）；PostgreSQL 51 个文件两个引擎 783 / 0（含两份杀点矩阵）；运维 e2e 六个 spec 52 / 0。
 - **实现门**（design §8，派生只读 subagent，只审功能）：通过、无 blocking；变异 44 个抓到 39 个，存活的五个对应三条测试缺口，都已补：重新开始时删旧 `.done`（三次尝试的用例）、真进程 CLI 输出的停放路径（杀点矩阵断言 `parked:` 行）、停放的 `-n` 后缀与跨卷回退（抽出 `moveTreePreservingLinks`、注入 `EXDEV` 的单元用例）；另补文档（停放处不再是 git 工作树、不自动清理、`worktrees: N not rebuilt` 一行）、杀点矩阵断言日志的重建与跳过、守卫清单行数。
+- **实现与 CI**（design §9）：`70348108`（89 个文件，只含本会话的改动）。exact SHA 的主 CI run 50266849423：26 个作业通过；后端核心分片 2/4 收到 runner 关机信号（exit 143），归入 backlog「后端核心分片 2/4」的容量边（R31）——两个语料单元的 180 个文件与上一次这一分片通过时（`c3c5dc0d`）逐个相同，不归本 RFC，不算通过、未重跑，owner 仍未指定；本 RFC 落在该分片的用例在同一 run 的 PostgreSQL 作业里两个引擎都过，其余在分片 1/3/4 与迁移层通过；RFC-715 D1 的 SQLite 回归用例也在这次（分片 3/4）与 `c3c5dc0d` 的 run 里通过。`c3c5dc0d`（只改文档）的 run 另红在迁移层 `rfc398-rfc349-finalize` 的一条 CLI 用例挂满 180 秒（同一份代码在 `f33cb027` 的 run 里通过），记入 backlog，owner 待定。
 
 ## 2026-12-18 RFC-716 物理恢复第二批：备份成为可验证、原子发布、带回执的操作（RFC-294 W9-E）（Done；`72e668f6` / `c4135b15` / `b53bb698`；`design/RFC-716-backup-publication-protocol/`）
 
