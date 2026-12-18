@@ -19,7 +19,7 @@ export interface SystemOperationsApplication {
   readonly queries: SystemOperationQueries
 }
 
-/** RFC-716: the standalone catalog view (`GET /api/backup` without a hosted catalog, `backup list --json`). */
+/** RFC-716: the standalone catalog view (`GET /api/backup/local`, `backup list --json`). */
 export function projectLocalBackupCatalog(listing: BackupListing) {
   return localBackupCatalogViewSchema.parse({
     backups: listing.entries.map((entry) => ({

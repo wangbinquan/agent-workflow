@@ -390,9 +390,12 @@ describe('POST /api/backup', () => {
       expect(body.archiveDigest).toMatch(/^sha256:[a-f0-9]{64}$/)
       expect(existsSync(`${body.path}.receipt.json`)).toBe(true)
 
-      // RFC-716: a standalone daemon lists its local catalog at GET /api/backup (its own contract).
+      // RFC-716: a standalone daemon lists its local catalog at GET /api/backup/local (its own route and contract; the
+      // platform's operation catalog binds one route to one operation, and GET /api/backup is the hosted catalog's).
       const listed = await app.fetch(
-        new Request('http://localhost/api/backup', { headers: { Authorization: 'Bearer tok' } }),
+        new Request('http://localhost/api/backup/local', {
+          headers: { Authorization: 'Bearer tok' },
+        }),
       )
       expect(listed.status).toBe(200)
       const catalog = (await listed.json()) as {

@@ -19,7 +19,7 @@
    不覆盖地发布到最终文件名，旁边写 `<名字>.tar.gz.receipt.json` 回执（备份 id、种类、provider、大小、归档摘要——与 RFC-715 恢复操作的 `artifactDigest` 同一个值、清单摘要、成员、跳过的工作区与原因、各时间、写者）。
 2. **备份的尝试有记录**：失败的尝试与被杀的尝试（由清扫转成 `interrupted`）都留下记录，定时备份也一样。
 3. **清扫过期的临时项**：写者进程已不在的暂存目录与临时文件（含 RFC-715 留下的恢复临时项）在启动、每次备份之前与每小时的保留任务里被清掉；回执已写好、归档已出现的暂存**向前补完**。
-4. **由回执组成的目录**驱动所有读者：`doctor`、损坏与 schema 漂移的指引（只推荐已验证、可恢复的备份）、保留策略（验证失败的不计入保留数、也不自动删）、恢复的计划与门（验证归档）、CLI `backup list` / `backup verify`、独立部署的 `GET /api/backup`。
+4. **由回执组成的目录**驱动所有读者：`doctor`、损坏与 schema 漂移的指引（只推荐已验证、可恢复的备份）、保留策略（验证失败的不计入保留数、也不自动删）、恢复的计划与门（验证归档）、CLI `backup list` / `backup verify`、独立部署的 `GET /api/backup/local`。
 5. **落位**：备份的用例与策略归 system-operations（application / domain / infrastructure），legacy 适配器删去，platform 只留中性机制（定时器、tar、发布步骤、VACUUM worker）。
 6. 迁移前拷贝失败时给出说明原因的报错（今天是裸的系统错误），损坏分支上拷贝失败不再盖掉损坏指引，改正文档；保住“新二进制升级时写下的迁移前拷贝可由旧二进制 `--no-migrate` 恢复”这条降级路径。
 
@@ -42,11 +42,11 @@
    - (e) 回读验证失败的备份报失败（CLI 退出码 1、HTTP 报错、定时尝试留记录），不再发布；每次备份多读一遍；
    - (f) 同一个损坏库上反复失败的启动不再每次写一份新的取证拷贝（去重，内容不丢）。
 4. **并发备份保持允许**（不加每个安装一把的锁）：每次尝试有自己的 id 与暂存、发布不覆盖。**用户确认。**
-5. 只列、不收缩：删去只有测试用到的路径（调度器的内部清理模式、`restorePortableDatabaseBackup`）；`POST /api/backup` 与 CLI `backup` 的输出加字段、新增独立部署的 `GET /api/backup`（纯增加）。
+5. 只列、不收缩：删去只有测试用到的路径（调度器的内部清理模式、`restorePortableDatabaseBackup`）；`POST /api/backup` 与 CLI `backup` 的输出加字段、新增独立部署的 `GET /api/backup/local`（纯增加）。
 
 ## 5. 用户可见变化
 
-- `agent-workflow backup` 打印备份 id 与归档摘要；新命令 `agent-workflow backup list [--json]`、`agent-workflow backup verify <file|--all> [--deep]`；独立部署的 `GET /api/backup` 列出备份与最近的失败尝试。
+- `agent-workflow backup` 打印备份 id 与归档摘要；新命令 `agent-workflow backup list [--json]`、`agent-workflow backup verify <file|--all> [--deep]`；独立部署的 `GET /api/backup/local` 列出备份与最近的失败尝试。
 - `doctor` 的备份一行分开报告：已验证（其中可恢复的）/ 无回执 / 损坏的数量、最新的已验证备份、最近一次失败或被打断的尝试、过期临时项。
 - 库损坏与 schema 漂移时的指引先列最新的、已验证且可恢复的备份。
 - 恢复遇到损坏的归档时给出明确的拒绝（指出是归档损坏，可用 `--skip-integrity-check` 越过）。
@@ -60,5 +60,5 @@
 - **AC-3**：`doctor`、指引、保留策略与恢复的计划只把已验证的归档当作可恢复的备份；截断或损坏的不计入保留数、不被推荐；损坏的归档被恢复拒绝，`--skip-integrity-check` 越过。
 - **AC-4**：保留策略在有截断的较新归档时不再删掉好备份（P3 翻转）；损坏库上反复失败的启动只留一份取证拷贝。
 - **AC-5**：迁移前拷贝失败时启动给出清楚的报错（不是裸的 `EEXIST`），损坏分支上拷贝失败照样打印损坏指引；新二进制升级较旧安装时写下的迁移前拷贝仍可由较旧的二进制 `--no-migrate` 恢复（降级路径；push CI 钉住格式，发布升级门以真的旧二进制验证）。
-- **AC-6**：`backup list`、`backup verify` 与 `GET /api/backup` 给出备份 id、种类、大小、摘要、验证时间与最近的失败尝试；没有回执的旧归档列为“无回执”。
+- **AC-6**：`backup list`、`backup verify` 与 `GET /api/backup/local` 给出备份 id、种类、大小、摘要、验证时间与最近的失败尝试；没有回执的旧归档列为“无回执”。
 - **AC-7**：较早的二进制照读本 RFC 写下的归档（格式与清单版本不变），忽略回执文件与隐藏的暂存目录。

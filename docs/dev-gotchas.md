@@ -690,6 +690,15 @@ stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exi
 `planBackendShards` 与 `run-backend-shard.ts` 的 `buildShardExecutionUnits`，按日志里的 tier、分片与 `--workers` 重建单元清单（只算清单、不跑用例），
 再在仓库根用日志里的种子跑那个单元：`bun test --randomize --seed=<seed> <清单>`（单元不带 `--isolate` 就别加）。
 
+## 本机全量用 `--isolate` 跑绿不等于 CI 的共享单元绿：进程级登记只在多个文件同进程时才撞（2026-12-18，RFC-716 的 run 50218286145）
+
+**现象**：本机全量（每个文件一个进程）全绿，CI 后端分片 4/4 同一瞬间红了 33 条“应用生命周期”用例（托管备份、webhook、触发规则、worktree 文件……），
+第一条的报错是 `GET /api/backup: already bound to operation …`。**原因**：CI 把可共享的文件编进同一个进程跑（共享单元不带 `--isolate`），
+而 `platform/operations/catalog.ts` 的 `declareHttpOperation` 在整个进程里让一条路由只绑一个操作；RFC-716 让 `GET /api/backup` 按部署绑两个不同的操作
+（独立部署的本地目录、托管目录），两种部署的应用在同一进程里先后组装就撞上，之后组装的每个应用都失败。
+**定式**：新增或改动 HTTP 路由 / 操作的注册时，一条路由只能对应一个操作 id（按部署不同的操作就给不同的路由）；本机复核按 CI 的跑法把组装应用的几个文件放进一个进程跑一遍
+（`bun test <几个文件>`，不加 `--isolate`），再交 CI。
+
 ## 超时类红格的归因：先求导入闭包与提交改动的交集，再看同分片的耗时比（2026-12-10，RFC-682 的 run 48562226060）
 
 从失败用例的入口文件起，按静态与动态 import 求传递闭包（`@/` 映射到 `src/`，相对路径照解析），与提交改动的源文件求交；交集为空，本提交的代码就不会在该用例里执行。

@@ -40,7 +40,7 @@
    - 恢复的计划与门：gunzip 校验一遍、有回执时比对摘要，失败答 `restore-artifact-damaged`（指出归档损坏；HTTP 是 400 带 `{error, code}`）；打印匹配的回执（备份 id、验证时间）或“无回执”。
      **校验放在三处、每个装配一个校验器实例**（设计门 S1：分类只在 CLI 做，`main.ts:374`；HTTP 暂存走 `inbound/http/restoreRoutes.ts:68,89` → `stageRestore` → application 的请求，从不分类）：application 的请求路径（算 `digestOf` 之前，`application/restoreOperations.ts:282`）、计划器（`infrastructure/local/localRestoreOperations.ts`）与 CLI 的分类（`bootstrap/epochMigrationEntry.ts`）；
      CLI 把分类用的校验器交给恢复操作，同一个归档只读一遍，校验得到的摘要就是操作的 `artifactDigest`。校验器是实例而不是模块级记忆（RFC-546 不许模块单例）。越过只在 CLI：既有的 `--skip-integrity-check` 今天跳过备份库的 `quick_check`（`platform/persistence/sqlite/systemProviderRestore.ts:143-159`），本 RFC 让它也跳过归档校验；HTTP 暂存今天固定不越过（`inbound/http/restoreRoutes.ts:89`），照旧。
-   - 列表：CLI `backup list [--json]`、`backup verify <file|--all> [--deep]`；独立部署的 `GET /api/backup` 自有严格合同（托管的合同是托管形状，不复用）；`POST /api/backup` 与 CLI `backup` 加 `backupId`、`archiveDigest`（`system-operations.request-backup.output.v1` 加字段，必填）。这个输出合同托管与独立部署共用（`application/operationDescriptors.ts:206`），托管的协调器用它的备份行填这两个字段（设计门 S6：§0.1 说托管不动，但共享合同一加必填字段，托管的 `POST /api/backup` 就会输出校验失败）。独立部署的 `GET /api/backup` 只在没有托管目录时注册（托管的照旧，`inbound/http/backupRoutes.ts:67-80`）；Settings 按 `isGatewayIdentity()` 选托管卡片（`packages/frontend/src/routes/settings.tsx:1774-1779`），不靠探测这条路由。
+   - 列表：CLI `backup list [--json]`、`backup verify <file|--all> [--deep]`；独立部署的 `GET /api/backup/local` 自有严格合同（托管的合同是托管形状，不复用）；`POST /api/backup` 与 CLI `backup` 加 `backupId`、`archiveDigest`（`system-operations.request-backup.output.v1` 加字段，必填）。这个输出合同托管与独立部署共用（`application/operationDescriptors.ts:206`），托管的协调器用它的备份行填这两个字段（设计门 S6：§0.1 说托管不动，但共享合同一加必填字段，托管的 `POST /api/backup` 就会输出校验失败）。独立部署的列表是自己的一条路由 `GET /api/backup/local`，只在没有托管目录时注册；托管的 `GET /api/backup` 照旧（`inbound/http/backupRoutes.ts:67-80`）。不共用 `GET /api/backup`：平台的操作目录在整个进程里让一条路由只绑一个操作（`platform/operations/catalog.ts` 的 `declareHttpOperation`），两种部署先后在一个进程里组装时（CI 的共享测试进程）就撞上——实现提交 `72e668f6` 的 CI 正是红在这里（§9）。Settings 按 `isGatewayIdentity()` 选托管卡片（`packages/frontend/src/routes/settings.tsx:1774-1779`），不靠探测路由。
 6. **迁移前拷贝**（W4）：失败时拒绝启动（fail closed，用户确认），报错说明原因与 `backupOnMigration=false`；代码的意图本来就是拒绝（`bootstrap/daemonStart.ts:330-332` 的注释：缺回滚拷贝的待迁移是致命的，`backupOnMigration=false` 是明确的关闭），错的是文档与报错：任何拷贝失败都给出说明原因的报错（调研 P11 把 `backups` 换成普通文件来制造失败，今天报裸的 `EEXIST`）。损坏分支上取证拷贝失败不得盖掉损坏指引（今天 `databaseProviderRuntime.ts:701-711` 先等拷贝再抛 `DbCorruptionError`，拷贝一抛错指引就不打印）：记日志与失败的尝试记录，照样抛损坏错误、打印指引。去重：同一个损坏库（大小、修改时间、摘要相同）的取证拷贝已存在且已验证时不再写新的。
    保住降级路径：新二进制升级较旧安装时写下的 `pre-migration-<from>-<to>-…`（清单 v1）可由较旧的二进制 `restore … --yes --no-migrate` 恢复（调研 P9）。验证分三层（设计门 S5：只靠仓内的真二进制用例，它在 CI 里哪儿也不跑）：
    - **push CI**：一条钉住格式的用例——原样拷贝的成员与清单 v1 的字段按较早二进制的读取器所需手写成预言（不从被测的写者生成）；
@@ -72,7 +72,7 @@
 - **infrastructure**：`infrastructure/local/backupPublication.ts`（暂存、回读、发布、回执、尝试记录、清扫）、`infrastructure/local/backupCatalog.ts`（目录）、PostgreSQL 的备份并入（`postgresqlAdminBackupCoordinator.ts` 收进用例）；`legacyPlatformRecoveryAdapter.ts` 删去。
 - **platform**：`portableBackupArchive.ts` / `sqlite/rawDbSnapshot.ts` / `archive.ts` 只留中性步骤（写暂存、tar、回读流、不覆盖的发布）；`providerBackupScheduler.ts` 只留定时器，保留与迁移前策略移走；启动准备经端口调迁移前拷贝。
 - **bootstrap**：启动时的清扫（持锁之后）；指引改读目录；迁移前拷贝端口的绑定。
-- **入站**：CLI `backup`（输出加字段）、`backup list`、`backup verify`；HTTP `POST /api/backup`（加字段）、独立部署的 `GET /api/backup`；Settings 不变（可选的列表留到以后）。
+- **入站**：CLI `backup`（输出加字段）、`backup list`、`backup verify`；HTTP `POST /api/backup`（加字段）、独立部署的 `GET /api/backup/local`；Settings 不变（可选的列表留到以后）。
 - **前端**：创建备份的结果显示备份 id（两种语言），复用既有组件。
 
 ## 3. 测试策略
@@ -80,10 +80,10 @@
 - **真实进程的杀点矩阵**（两个引擎，迁移层，RFC-627）：W1～W5 在暂存中、写归档中、回读中、发布与回执改名之间被杀；之后最终名上没有截断归档、清扫补完或丢弃并记 `interrupted`、下一次备份照常。
 - **缺陷回归**：P1（截断不出现在最终名）、P3（保留不删好备份；升级之前留下的截断旧归档经一次校验后分到“损坏”、不计入、不删）、P2b / P12（指引只推荐可恢复的已验证备份、取证拷贝去重）、P13（损坏归档被恢复拒绝、`--skip-integrity-check` 越过）、P11（迁移前拷贝失败的明确报错）、P9（降级路径：较早二进制恢复迁移前拷贝）。
 - **单元**：domain（阶段、身份、回执与记录的 schema、目录分类、保留决定、指引排序、去重）；发布（回读抓截断与翻转、不覆盖、撞名加序号、不支持硬链接时的退路、向前补完）；清扫（带 pid / 不带 pid / 别的主机 / 年龄阈值 / 孤儿回执 / `.classify-` / `.restore-upload`）；损坏分支上拷贝失败照样打印指引。
-- **读者**：`doctor` 的分开报告；保留在有截断与损坏归档时的决定；`backup list` / `verify [--deep]` 与 `GET /api/backup` 的合同（有托管目录时不注册独立部署的那条）；`POST /api/backup` 加字段；恢复的门在 CLI 与 HTTP 暂存两条路上的拒绝与 CLI 越过。
+- **读者**：`doctor` 的分开报告；保留在有截断与损坏归档时的决定；`backup list` / `verify [--deep]` 与 `GET /api/backup/local` 的合同（托管部署不注册它）；`POST /api/backup` 加字段；恢复的门在 CLI 与 HTTP 暂存两条路上的拒绝与 CLI 越过。
 - **兼容**：较早二进制的清单读取器读新归档；旁车回执与隐藏目录被较早的读者忽略。
 - **守卫**（登记 guard-manifest）：最终名只经不覆盖的发布写出（没有写者直接 `tar` 到 `backups/` 顶层的 `*.tar.gz`）；新的临时名字都带 pid；platform 不再有备份策略；legacy 适配器不再存在；启动清扫在 RFC-715 的恢复步骤之前。
-- **要随改的守卫与账本**（设计门 S4，模拟里逐个红过）：RFC-359 W5-T19f 测试引擎账本、RFC-329 MCP 面账本（`GET /api/backup`）、RFC-546 模块单例、RFC-359 W5-T19 provider 名分支、RFC-572 `archive.ts` 的导出与依赖锁、RFC-254 platform 面（文件身份比较用 `assertSameFileIdentity`、路径用 `posix`）、RFC-517 `fileDatabaseProviderBoot.ts` 的 import 钉、RFC-524 调用形状锁、
+- **要随改的守卫与账本**（设计门 S4，模拟里逐个红过）：RFC-359 W5-T19f 测试引擎账本、RFC-329 MCP 面账本（`GET /api/backup/local`）、RFC-546 模块单例、RFC-359 W5-T19 provider 名分支、RFC-572 `archive.ts` 的导出与依赖锁、RFC-254 platform 面（文件身份比较用 `assertSameFileIdentity`、路径用 `posix`）、RFC-517 `fileDatabaseProviderBoot.ts` 的 import 钉、RFC-524 调用形状锁、
   `test-suite-policy` 的 `ALLOWED_SKIP_COUNTS`（两条门控的跳过）、RFC-223 与 RFC-346 的源码锁、W5-T17 provider 文件账本、W8 能力对账本、RFC-213 持久化守卫（改查 fsync → link → 目录 fsync 的顺序）、RFC-346 消费者清单、`architectureReport` 的 W9-E 兼容清单、后端共享池、RFC-627 迁移层模式、guard-manifest 行；
   恢复一致性 ⑦ 与 RFC-349 管理员恢复用例里不是 tar.gz 的占位换成真归档。
 - **降级路径**：push CI 上钉住格式的用例；发布升级门里的旧二进制恢复步骤（§0 第 6 条）。
@@ -116,3 +116,27 @@
   - 门禁：tsgo、lint、format、`lint:promises`、depcheck（0 违规）、`architecture-report --gates`（只差 SHA 一行）、全部 guard-manifest 文件与 `tests/architecture`（461 个文件 4173 / 14 / 0）、RFC-627、test-suite-policy、RFC-662、RFC-349 功能证据、前端 23 个文件都过；备份、恢复、纪元切换、提供方迁移、托管、doctor、守护进程的 77 个文件两个引擎 1419 / 3 / 0（HEAD 72 个文件 1360 / 3 / 0）。
   - 变异 45 个：42 个第一轮就被抓；M18、M19（不覆盖的发布与撞名加序号）、M42（每次备份先清扫）补了两条用例后全抓。抓到它们的都是默认分片里的单元或源码用例（push CI 就跑）；杀点矩阵只在完整档与夜间跑，不是任何一个变异的唯一抓手。
 - **门顺带发现（不属本 RFC）**：夜间 e2e 的 OPS-019 两条在 HEAD 上就红——RFC-715 改了 `--stage` 的措辞与落盘布局、冷恢复写进新代次，用例没跟上（push 档不跑 `@nightly`）。归属 RFC-715、由本会话修：`e3351066f`（本地以 HEAD 的 e2e 二进制跑整个 spec 7/7 通过），记入 RFC-715 design §9。
+
+## 7. 集中验证（2026-12-18；共享主树，在 `236174abc` 上）
+
+- **候选**：设计门的模拟补丁（122 个文件）并入共享主树，本会话逐文件读过生产代码后补上 N5（续做的恢复复用本次接受之后发布的恢复前拷贝）、N8（doctor 的“其中可恢复”数）、S5（push CI 钉住原样拷贝的格式、发布升级门的降级步骤与它的选取用例）与两处文档；N6 不采纳（HEAD 的计划本来就在 `backups/` 里解包）。冻结后集中验证；验证与实现门（§8）的修正之后终稿 128 个文件（+8,686 / −1,570），即 `72e668f6c`。
+- **静态**：tsgo（全部包）、lint（含 repo-ui 与 `lint:promises`）、format:check、depcheck（5,147 个模块，0 违规）都过；发布工具（`scripts/release-upgrade`、`.github/scripts/release-upgrade.test.ts`，只在发布与夜间跑）：prettier、eslint、`tsc`（tsgo 不认这份 tsconfig 的 `baseUrl`，与本 RFC 无关）、策略用例 26 / 26。
+- **后端 SQLite 全量**（`--isolate --randomize`，四块并行，每块独立 home 与临时目录；两个内存重的语料单元单跑）：3,402 个文件，29,482 通过 / 182 跳过 / 4 失败，四个都是候选的：
+  ① RFC-716 W5 的杀点用例仍按“续做再拍一对”断言——N5 之后只留一对（改断言，并核对复用的就是被杀时已发布的那一份）；② RFC-370 的源码锁要求调度器的 `pruneMode:'external'`——调度器已没有清理模式，锁改为“不带保留参数、结算后唤醒 `backupPrune`”；
+  ③ RFC-399 的维护任务对拍拿垃圾字节当归档——一次校验把它们分到损坏、不计入，改用完整归档并断言新增的计数；④ RFC-349 的提供方完整性守卫抓到备份的 domain 与端口手写了 `'sqlite' | 'postgresql'`——改从 `DATABASE_PROVIDERS` 推出。
+  修后复跑受影响的 19 个文件 160 / 11 跳过 / 0；guard-manifest 的全部守卫与 `tests/architecture`（461 个文件）4,173 / 14 跳过 / 0。
+- **PostgreSQL**（两个引擎，一次性 tmpfs 容器）：备份、恢复、保留、托管、提供方与 RFC-716 的用例 23 个文件 220 / 0（含 PostgreSQL 杀点矩阵）。
+- **前端**：备份卡片、设置、恢复界面、托管备份与 i18n 24 个文件 225 / 0。
+- **e2e**（候选的 e2e 二进制在 scratch 副本里构建——共享主树的 `dist/` 别的会话也在用；副本与候选逐文件核对一致）：改动的 5 个夜间 spec 44 / 0（含 OPS-019 两条与 doctor 的新措辞）。
+- **发布升级门的一个真实用例**（scratch 副本里构建的候选生产二进制、v0.20.1 的发布资产）：`v0.20.1 sqlite` 通过，36 秒——候选把它从 20 升到 29、续完迁移来的评审与提问、跑完新任务、重启、doctor，之后新加的降级步骤：v0.20.1 `restore pre-migration-20-29-….tar.gz --yes --no-migrate`、启动、API 投影与升级之前相同（AC-5 的真二进制证据）。
+
+## 8. 实现门（2026-12-18；派生只读 subagent，只审功能；在候选的精确副本上，128 个文件）
+
+- **结论**：通过，带 2 条应改与几条小项，没有阻塞；设计 §0（S1～S7、N 项处置）与计划 T1～T8 逐项对过。
+- **应改（均已修）**：
+  - SF1 清扫把还在用的解包目录当过期删掉：年龄规则先于 pid 判断、只看修改时间，而 GNU tar 把归档里的时间设到解出的条目与解包根目录上——两天前的备份一解开就“24 小时没写”，保留任务、每次备份之前与启动时的清扫会删掉活着的计划、校验、分类、检视与 `verify --deep` 目录（连清扫者自己的）。改为取修改与状态变化时间的较晚者（设时间本身就是状态变化、改不回去）；补用例（GNU tar 的落盘状态：条目与根目录都是旧时间、写者活着 → 不删）；两条靠回拨修改时间模拟过期的用例改用清扫的时钟。
+  - SF2 设计门 N3 没按设计落地：回执能解析但指着别的文件时，目录不读那份一次性校验——保留任务每次都重读、截断的改名副本一直算“无回执、可恢复”（还会被 Recover with 推荐），`backup verify` 把完好的改名副本报成“与回执不符”。改为回执不指本文件时读校验、`verify` 把它当无回执；补用例。
+- **小项（均已处理）**：回执到位之后清理失败不再让备份失败，清扫对已发布的暂存不再记“被打断”（新检查点 `backup-receipt-published` + 用例）；暂存之前就失败的尝试记在 `requested` 阶段（用例）；PostgreSQL 协调器上无效的 `scheduledPreparation: true` 去掉（抽出 `createLocalBackupPort`）；补三处用例缺口——N5 的 `acceptedAt` 接线（取消后再请求同一份备份要拍新的一对）、HTTP 400 的 `code` 字段（含翻一个字节的上传）、降级选取的回执名 / 归档存在 / 新者优先。
+- **门报告的行为差异**：托管的构建者经同一发布、上传之前回读（已记入 §0 第 1 条）；N6（每个 CLI 恢复动词需要可写的 `backups/`——HEAD 的计划本来就要）。
+- **门的测量**：RFC-716 用例与 SQLite 杀点矩阵 18 / 18、PostgreSQL 杀点矩阵 10 / 10；对着 v0.20.1 源码的门控降级用例 1 / 1（9.5 秒）；覆盖改动代码的 199 个文件 2,009 / 31 跳过 / 0，其中有 PostgreSQL 矩阵的 59 个 944 / 0；设计 §3 列的守卫与账本 16 个文件 197 / 0；发布工具 26 / 0；前端 13 个文件 125 / 0；变异 33 个：25 个被抓、2 个等价、6 个存活（即上面补的用例缺口）。
+- **修后本会话复验**：受影响的 29 个文件 263 / 11 跳过 / 0；发布工具 26 / 0；全部守卫 461 个文件 4,173 / 14 / 0；PostgreSQL 24 个文件 231 / 0；对修正做的 11 个变异全部被抓（含门里存活的 `acceptedAt` 接线、HTTP `code` 与选取的三处）；门里存活的 `>=` 边界由 Done 提交补的同一毫秒用例抓住（变异复核）。

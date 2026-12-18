@@ -1277,7 +1277,7 @@ export const MCP_SURFACE_EXEMPTION_LEAVES: ReadonlyArray<ExemptLeaf> = [
   { leaf: 'POST /api/workgroups/:id/tasks', group: '/api/workgroups', category: 'not-in-scope' },
   { leaf: 'GET /api/worktree-files/:id', group: '/api/worktree-files', category: 'not-in-scope' },
   { leaf: 'GET /api/worktree-files/:id/*', group: '/api/worktree-files', category: 'not-in-scope' },
-  { leaf: 'GET /api/backup', group: '/api/backup', category: 'system-point' },
+  { leaf: 'GET /api/backup/local', group: '/api/backup', category: 'system-point' },
   { leaf: 'POST /api/backup', group: '/api/backup', category: 'system-point' },
   { leaf: 'GET /api/config', group: '/api/config', category: 'system-point' },
   { leaf: 'PUT /api/config', group: '/api/config', category: 'system-point' },

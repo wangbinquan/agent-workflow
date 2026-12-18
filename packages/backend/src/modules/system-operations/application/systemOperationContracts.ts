@@ -79,7 +79,7 @@ export const backupResultViewSchema = z
   })
   .strict()
 
-/** RFC-716: one archive of the local catalog (`backup list --json`, standalone `GET /api/backup`). */
+/** RFC-716: one archive of the local catalog (`backup list --json`, standalone `GET /api/backup/local`). */
 export const localBackupEntryViewSchema = z
   .object({
     name: z.string(),

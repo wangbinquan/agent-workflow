@@ -12,7 +12,7 @@ W9-E 的第二批（第一批 RFC-715 收恢复）；归档成员与托管对齐
 | T3   | application：`requestBackup` / 迁移前与恢复前拷贝 / `listBackups` / `verifyBackup` / 清扫；PostgreSQL 备份并入；legacy 适配器删去；保留与迁移前策略从 platform 移走                                                                       | T1, T2 |
 | T4   | 读者：`doctor`、损坏与 schema 漂移指引、保留、恢复的计划与门（`restore-artifact-damaged`）                                                                                                                                                | T3     |
 | T5   | 迁移前拷贝：失败的明确报错（fail closed）、损坏分支上拷贝失败不盖掉指引、取证去重；续做的恢复复用恢复前拷贝；降级路径三层验证（push CI 的格式钉、发布升级门的旧二进制恢复步骤、门控的真二进制用例）                                       | T3     |
-| T6   | 入站：CLI `backup`（加字段）、`backup list`、`backup verify [--deep]`；HTTP `POST /api/backup`（加字段）、独立部署的 `GET /api/backup`；前端显示备份 id（两种语言）                                                                       | T3, T4 |
+| T6   | 入站：CLI `backup`（加字段）、`backup list`、`backup verify [--deep]`；HTTP `POST /api/backup`（加字段）、独立部署的 `GET /api/backup/local`；前端显示备份 id（两种语言）                                                                 | T3, T4 |
 | T7   | 文档：`docs/disaster-recovery.md` 与配置注释改正                                                                                                                                                                                          | T4, T5 |
 | T8   | design §3 的测试：两个引擎的真实进程杀点矩阵、缺陷回归、单元、读者、兼容与守卫；design §3 列的守卫与账本（设计门 S4）、随改的既有用例、夹具、池、guard-manifest 与 RFC-627 分层；nightly e2e 的措辞                                       | T1～T7 |
 | T9   | 集中验证（共享 main；含受影响的 nightly spec 与发布升级门的一个真实用例）、实现门（派生只读 subagent，只审功能），提交推送，按 exact SHA 跟 CI 并手动跑一次 `e2e-full-nightly`；RFC-294 plan 记账、`design/plan.md` 与 `STATE.md` 转 Done | T8     |

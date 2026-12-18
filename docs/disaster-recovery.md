@@ -59,7 +59,7 @@ agent-workflow backup list [--json]            # 已验证 / 无回执 / 损坏�
 agent-workflow backup verify <file|--all> [--deep]  # 整读一遍并与回执比对；--deep 再解包检查库
 ```
 
-独立部署的 `GET /api/backup` 返回同一份目录（托管部署的这条路由是托管目录，形状不同）。
+独立部署的 `GET /api/backup/local` 返回同一份目录（托管部署的 `GET /api/backup` 是托管目录，形状不同）。
 
 #### `--include-worktrees` 及其限制
 

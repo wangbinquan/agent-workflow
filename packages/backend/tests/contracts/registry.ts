@@ -1261,6 +1261,8 @@ export const ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/api/backup' },
   // RFC-370 v3 V5 — hosted backup catalog and complete-archive verification.
   { method: 'GET', path: '/api/backup' },
+  // RFC-716 — a standalone installation's local backup catalog (receipts, attempts, stale temporaries).
+  { method: 'GET', path: '/api/backup/local' },
   { method: 'POST', path: '/api/backup/:backupId/verify' },
   // ---- RFC-213 disaster recovery ----
   { method: 'POST', path: '/api/restore' },

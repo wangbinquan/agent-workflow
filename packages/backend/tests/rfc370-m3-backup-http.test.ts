@@ -125,6 +125,8 @@ test('catalog and full verification require backup permission and a valid backup
   ).toBe(403)
   expect(f.calls).toEqual([])
   expect((await f.request('/api/backup')).status).toBe(200)
+  // RFC-716: the standalone local catalog's route is not part of a hosted deployment.
+  expect((await f.request('/api/backup/local')).status).toBe(404)
   const verified = await f.request(`/api/backup/${f.backupId}/verify`, 'POST', '{}')
   expect(verified.status).toBe(200)
   expect(await verified.json()).toMatchObject({

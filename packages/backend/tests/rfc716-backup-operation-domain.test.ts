@@ -348,6 +348,10 @@ describe('forensic dedupe (research P2b), attempts, the sweep rule', () => {
     expect(reusableSafetyCopy([ours, newer], verified, input)).toEqual(newer)
     // The same identity accepted again after a cancel: copies from before the new acceptance are stale.
     expect(reusableSafetyCopy([ours, newer], verified, { ...input, acceptedAt: NOW })).toBeNull()
+    // A copy taken in the same millisecond as the acceptance belongs to it (copies follow their acceptance).
+    expect(
+      reusableSafetyCopy([newer], verified, { ...input, acceptedAt: newer.createdAt }),
+    ).toEqual(newer)
     // Another operation, another kind, or a copy that is not verified in the catalog (damaged) is never reused.
     expect(
       reusableSafetyCopy([ours], verified, { ...input, restoreOperationId: 'dbm_restore_bb' }),
