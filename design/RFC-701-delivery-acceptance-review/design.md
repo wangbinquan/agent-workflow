@@ -37,7 +37,7 @@
 
 ## 4. 接口、页面与恢复
 
-- 在[现有设计路由](../../packages/backend/src/modules/development-automation/infrastructure/http/graphDesignRoutes.ts)新增 `GET /api/development-designs/:id/acceptance-review`。返回 `target`、`requirements[]`、`excluded[]`、`decisionChanges[]`。每行有来源、场景、预期、观察、证据 ID、范围、时点、结论与原因。可传同设计既有依据作对照。服务端按当前目标重算，差异隐藏仅影响显示。
+- 在[现有设计路由](../../packages/backend/src/modules/development-automation/inbound/http/graphDesignRoutes.ts)新增 `GET /api/development-designs/:id/acceptance-review`。返回 `target`、`requirements[]`、`excluded[]`、`decisionChanges[]`。每行有来源、场景、预期、观察、证据 ID、范围、时点、结论与原因。可传同设计既有依据作对照。服务端按当前目标重算，差异隐藏仅影响显示。
 - 对明确安排的后置人工项，使用 `POST /api/development-designs/:id/mr-observations`。仅在 MR 已出现后追加观察，绑定冻结依据、义务 ID、MR、证据作用范围、事件或提交、操作人、判断与可读取的产物摘要。缺证据或作用范围不符不得判通过。见证外部结果的材料与系统回执冲突时展示冲突待复核。使用设计记录附加独立版本，不复用候选验收、不重开终态 Case。历史补证不触发交付。
 - 拆分、确认和重议沿原 `changes`、`baseline-previews`、`review-requests` 等版本化命令。现有 `acceptance` 继续绑定精确候选，`verification-requests` 继续负责重跑。旧窗口遇到修订或候选变化时保留输入并要求刷新，不向新候选移植验收。
 - 在 [GraphDesignEvidence](../../packages/frontend/src/features/development-automation/graph-development/GraphDesignEvidence.tsx) 与设计编辑器显示“按要求复核”“只看变化”“查看原始结果”。从 [GraphDesignDelivery](../../packages/frontend/src/features/development-automation/graph-development/GraphDesignDelivery.tsx) 回到同一条 MR 事实。沿用 Dialog、Field、Select、既有双语和键盘操作。无依据、未运行、结果过期、产物暂时不可读给出不同动作。

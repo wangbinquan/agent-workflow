@@ -135,3 +135,10 @@ MCP `tools/list` / `describe_*` 与改名 13 个 id 的工具 60 次真实调用
   §2 的 `clientSnippets` 签名、`STATE.md` 与 RFC-294 plan 的“20 处”（实为 17 + 3 处允许的）、`rfc678` 一条用例标题随改。**nit 7** 前缀规则两半的边界记入 §5。
 - **门的实测**：守卫 12 / 12、身份预言 48 / 48、改动与受影响的既有用例 218 过、相关守卫 / MCP / WebSocket 32 个文件 359 过、`tests/architecture/` 154 个文件 1,587 过（4 个既有跳过）、两个引擎 7 个文件 189 过；不加 `--isolate` 的共享进程 26 个文件四种顺序各 393 过；静态门全过。
 - **修后复验**：守卫 12 / 12（含新对照）；`tests/architecture/` 全目录 1,587 过 0 红（4 个既有跳过）；两个引擎上 `rfc380`（含定时任务 ACL 与注销两条新用例）14 / 14、`rfc678` 48 / 48、`test-suite-policy` 12 / 12；门存活的 G08、G13、M24c 与应改 1 的变异（去掉 `in-memory` 中和）、M12（身份撤销带上 ACL 帧）在修后的候选上逐个重放，都在预期的那一项上被抓到。
+
+## 9. CI（2026-12-18）
+
+- `85558fb97`（本 RFC 的实现，与 RFC-718 Done 的文档提交 `ab2d80281` 一起推送）的主 CI run 50310433926（完整档）：26 个作业通过、3 个按档跳过；**静态检查红在设计链接检查**——
+  `design/RFC-701-delivery-acceptance-review/design.md` 第 40 行的链接指向本 RFC 移走的 `development-automation/infrastructure/http/graphDesignRoutes.ts`（Lychee：File not found）。
+  归因：本 RFC 的缺陷（移动文件时只改了代码与用例里的引用，没查文档里的 Markdown 链接）；修法：把那条链接改到 `inbound/http/graphDesignRoutes.ts`（设计文档里只有这一条链接指向被移动的三个文件）。
+  后端核心四片、PostgreSQL 通道、迁移层八片、前端与 e2e 都绿。
