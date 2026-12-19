@@ -1393,6 +1393,7 @@ development-automation 的 candidate / delivery / conflict adapter 改用 opaque
 2026-12-13 就地补明（RFC-294 R38）：“内部 import = 0，绝对路径不穿 public 合同” → 保留两项并核验上列终态维护的越 DAG 类型依赖消失。
 由 task-execution 认领和落最终戳，source-control 以不透明引用执行并返回幂等回执。以重复清理、旧认领迟到与失败后恢复对拍归属，
 避免复制同形类型使静态计数下降但仍由两个模块决定任务终态。
+2026-12-18：W5 第一步 [RFC-724](../RFC-724-task-owned-workspace-prune/proposal.md)（Draft）——回收协议、认领、终戳与两个维护作业的处理器归 task-execution，source-control 只经公开参与方做物理删除并回执，越图边清掉；第二步（工作区引用不透明）、第三步（开发自动化按引用）待立，W4-E5 的快照合同随后。
 
 ### 4.4 W8（可选）
 
