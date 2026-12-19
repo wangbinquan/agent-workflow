@@ -13,6 +13,7 @@
 // (the goldens hash only the room's own statements, not what Task Execution's participant is asked): a post continuing a
 // parked or interrupted room from the status it read and as its author, and the dismissed-humans kick continuing from the
 // status it reads fresh and as the system user. They are pinned here too.
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import {
@@ -159,10 +160,14 @@ async function dismiss(
   moved: readonly string[],
 ) {
   const room = fakeRoom(mode, { shardKeys, moved })
-  await room.commands.updateConfig(room.authority, {
-    taskId: 't-1',
-    submission: room.submission({ removeMemberIds: ['m-carol'] }),
-  })
+  await room.commands.updateConfig(
+    room.authority,
+    {
+      taskId: 't-1',
+      submission: room.submission({ removeMemberIds: ['m-carol'] }),
+    },
+    testTaskCommandContext(),
+  )
   return {
     requeues: room.handed
       .filter(([name]) => name === 'requeueAwaitingHuman')
@@ -230,10 +235,14 @@ describe('RFC-679 the room use case decides the completion gate it hands the ses
       { decision: 'reject', comment: '  redo the tests  ' },
     ]) {
       const room = fakeRoom('leader_worker', { status: 'awaiting_review' })
-      await room.commands.confirmGate(room.authority, {
-        taskId: 't-1',
-        submission: room.submission(decision),
-      })
+      await room.commands.confirmGate(
+        room.authority,
+        {
+          taskId: 't-1',
+          submission: room.submission(decision),
+        },
+        testTaskCommandContext(),
+      )
       decided.push(
         ...room.handed.filter(([name]) => name === 'decideGate').map(([, input]) => input),
       )
@@ -248,14 +257,29 @@ describe('RFC-679 the room use case decides the completion gate it hands the ses
 describe('RFC-679 the room use cases continue the task they read', () => {
   const continued = (handed: ReadonlyArray<readonly [string, unknown]>) =>
     handed.filter(([name]) => name === 'continueTask').map(([, input]) => input)
+  // RFC-722: the continuation's identity carries the command context's correlation id and, as its cause, its operation
+  // id (three distinct ids, so a swap shows); the operation ref and the per-call event group stay the room's.
+  const context = Object.freeze({
+    ...testTaskCommandContext(),
+    operation: Object.freeze({
+      ...testTaskCommandContext().operation,
+      operationId: 'operation-rfc722',
+      correlationId: 'correlation-rfc722',
+      causationId: 'cause-rfc722',
+    }),
+  })
 
   test('a post to a parked or interrupted room continues it from the status it read, as its author', async () => {
     for (const status of ['awaiting_human', 'interrupted'] as const) {
       const room = fakeRoom('free_collab', { status })
-      await room.commands.postMessage(room.authority, {
-        taskId: 't-1',
-        submission: room.submission({ body: 'hello' }),
-      })
+      await room.commands.postMessage(
+        room.authority,
+        {
+          taskId: 't-1',
+          submission: room.submission({ body: 'hello' }),
+        },
+        context,
+      )
       expect(continued(room.handed)).toEqual([
         {
           taskId: 't-1',
@@ -266,7 +290,8 @@ describe('RFC-679 the room use cases continue the task they read', () => {
             operationRef: 'workgroup-task-room.post-message.v1',
             eventGroupId: 'id-2',
             eventGroupOrdinal: 0,
-            correlationRef: 'id-2',
+            correlationRef: 'correlation-rfc722',
+            causationRef: 'operation-rfc722',
           },
         },
       ])
@@ -275,10 +300,14 @@ describe('RFC-679 the room use cases continue the task they read', () => {
 
   test('after the last human leaves, the kick continues a room still parked from the status it reads fresh, as the system user', async () => {
     const room = fakeRoom('free_collab', { fresh: 'interrupted' })
-    await room.commands.updateConfig(room.authority, {
-      taskId: 't-1',
-      submission: room.submission({ removeMemberIds: ['m-carol'] }),
-    })
+    await room.commands.updateConfig(
+      room.authority,
+      {
+        taskId: 't-1',
+        submission: room.submission({ removeMemberIds: ['m-carol'] }),
+      },
+      context,
+    )
     // The update itself does not continue a running room; the immediate kick does (the late one reads the task gone).
     expect(continued(room.handed)).toEqual([
       {
@@ -290,7 +319,9 @@ describe('RFC-679 the room use cases continue the task they read', () => {
           operationRef: 'workgroup-task-room.dismissed-humans-kick.v1',
           eventGroupId: 'id-2',
           eventGroupOrdinal: 0,
-          correlationRef: 'id-2',
+          // RFC-722: the kick runs for the configuration update, with its context.
+          correlationRef: 'correlation-rfc722',
+          causationRef: 'operation-rfc722',
         },
       },
     ])

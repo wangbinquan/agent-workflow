@@ -66,11 +66,17 @@ export interface WorkgroupTaskRoomHostRunSnapshot {
   readonly wgRound: number | null
 }
 
+/**
+ * A room continuation's / failure's committed event identity. RFC-722: `correlationRef` / `causationRef` follow RFC-663's
+ * convention (the command context's correlation id, the command's operation id); the operation ref and the per-call event
+ * group stay the room's own.
+ */
 export interface WorkgroupTaskRoomEventIdentity {
   readonly operationRef: string
   readonly eventGroupId: string
   readonly eventGroupOrdinal: number
   readonly correlationRef: string
+  readonly causationRef: string
 }
 
 export interface WorkgroupTaskRoomHolderClose {

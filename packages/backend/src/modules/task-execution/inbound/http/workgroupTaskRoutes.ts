@@ -14,10 +14,14 @@
 // new-content).
 
 import type { WorkgroupRuntimeConfig } from '@agent-workflow/shared'
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
+import type {
+  TaskCommandContext,
+  TaskCommandContextFactory,
+} from '../../application/ports/taskCommandContext'
 import type { WorkgroupOperationContext } from '../../application/ports/workgroupTaskRoom'
-import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
+import { requestPrincipalOf, requestTransportOf } from '@/platform/http/requestPrincipal'
 import type { WorkgroupTaskRoomCommands } from '../../application/workgroup/taskRoomContracts'
 import type { WorkgroupTaskRoomModule } from '../../application/workgroup/taskRoomContracts'
 import type { WorkgroupTaskRoomQueries } from '../../application/workgroup/taskRoomContracts'
@@ -64,6 +68,8 @@ export function resolveRoomPauseReason(
 export interface WorkgroupTaskRouteDependencies {
   readonly module: WorkgroupTaskRoomModule
   readonly authorityFor: (actor: Actor) => WorkgroupOperationContext
+  /** RFC-722: identity-access's direct context factory (the task routes' one, bound by bootstrap); one per command. */
+  readonly commandContexts: TaskCommandContextFactory
 }
 
 async function submission(request: Request) {
@@ -79,6 +85,9 @@ export function mountWorkgroupTaskRoutes(
 ): void {
   const commands: WorkgroupTaskRoomCommands = dependencies.module.commands
   const queries: WorkgroupTaskRoomQueries = dependencies.module.queries
+  // RFC-722 (RFC-663's convention): each room command request gets one context; the bound MCP invoker marks its own.
+  const commandContextOf = (c: Context): TaskCommandContext =>
+    dependencies.commandContexts.forRequest(requestPrincipalOf<Actor>(c), requestTransportOf(c))
 
   registerRoute(
     app,
@@ -164,6 +173,7 @@ export function mountWorkgroupTaskRoutes(
             taskId: c.req.param('taskId'),
             submission: await submission(c.req.raw),
           },
+          commandContextOf(c),
         ),
       ),
   )
@@ -186,6 +196,7 @@ export function mountWorkgroupTaskRoutes(
             taskId: c.req.param('taskId'),
             submission: await submission(c.req.raw),
           },
+          commandContextOf(c),
         ),
         201,
       ),
@@ -209,10 +220,14 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       c.json(
-        await commands.postMessage(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
-          taskId: c.req.param('taskId'),
-          submission: await submission(c.req.raw),
-        }),
+        await commands.postMessage(
+          dependencies.authorityFor(requestPrincipalOf<Actor>(c)),
+          {
+            taskId: c.req.param('taskId'),
+            submission: await submission(c.req.raw),
+          },
+          commandContextOf(c),
+        ),
         201,
       ),
   )
@@ -234,11 +249,15 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       c.json(
-        await commands.deliverAssignment(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
-          taskId: c.req.param('taskId'),
-          assignmentId: c.req.param('id'),
-          submission: await submission(c.req.raw),
-        }),
+        await commands.deliverAssignment(
+          dependencies.authorityFor(requestPrincipalOf<Actor>(c)),
+          {
+            taskId: c.req.param('taskId'),
+            assignmentId: c.req.param('id'),
+            submission: await submission(c.req.raw),
+          },
+          commandContextOf(c),
+        ),
         201,
       ),
   )
@@ -261,10 +280,14 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       c.json(
-        await commands.confirmGate(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
-          taskId: c.req.param('taskId'),
-          submission: await submission(c.req.raw),
-        }),
+        await commands.confirmGate(
+          dependencies.authorityFor(requestPrincipalOf<Actor>(c)),
+          {
+            taskId: c.req.param('taskId'),
+            submission: await submission(c.req.raw),
+          },
+          commandContextOf(c),
+        ),
       ),
   )
 
@@ -284,10 +307,14 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       c.json(
-        await commands.updateConfig(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
-          taskId: c.req.param('taskId'),
-          submission: await submission(c.req.raw),
-        }),
+        await commands.updateConfig(
+          dependencies.authorityFor(requestPrincipalOf<Actor>(c)),
+          {
+            taskId: c.req.param('taskId'),
+            submission: await submission(c.req.raw),
+          },
+          commandContextOf(c),
+        ),
       ),
   )
 
@@ -307,10 +334,14 @@ export function mountWorkgroupTaskRoutes(
       summary: 'Cancel an assignment',
     },
     async (c) => {
-      await commands.cancelAssignment(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
-        taskId: c.req.param('taskId'),
-        assignmentId: c.req.param('id'),
-      })
+      await commands.cancelAssignment(
+        dependencies.authorityFor(requestPrincipalOf<Actor>(c)),
+        {
+          taskId: c.req.param('taskId'),
+          assignmentId: c.req.param('id'),
+        },
+        commandContextOf(c),
+      )
       return c.body(null, 204)
     },
   )

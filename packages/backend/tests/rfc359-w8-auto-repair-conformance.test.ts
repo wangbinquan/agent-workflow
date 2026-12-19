@@ -44,6 +44,7 @@ import { listOpenLifecycleAlertsForTask } from '@/modules/task-execution/applica
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createFileRepositoryWorkspaceReadQueries } from '@/modules/source-control/composition'
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 
 /** RFC-569: notices that drop every report (cases that do not look at the broadcasts). */
 const SILENT_NOTICES: TaskLifecycleAlertNotices = Object.freeze({ alert() {}, resolved() {} })
@@ -605,6 +606,7 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
       ).options,
     ])
     const result = await repairs.applyRepair({
+      context: testTaskCommandContext(),
       actor,
       ...manual,
       optionId: 'S4.kick-task',
@@ -642,6 +644,7 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
     const { persistence, repairs } = repairEngineFor(harness, { resume })
     expect(
       await repairs.applyRepair({
+        context: testTaskCommandContext(),
         actor,
         ...manual,
         optionId: 'S4.kick-task',
@@ -753,6 +756,7 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
     const automaticNotices: (readonly [TaskRouteLifecycleAlertNotice, string])[] = []
     const resolved: string[] = []
     await repairs.applyRepair({
+      context: testTaskCommandContext(),
       actor,
       ...manual,
       optionId: 'S4.kick-task',
@@ -810,6 +814,7 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
       if (caller === 'manual') {
         await expect(
           repairs.applyRepair({
+            context: testTaskCommandContext(),
             actor,
             ...entry,
             optionId: 'S4.kick-task',

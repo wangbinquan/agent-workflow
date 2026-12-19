@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 // RFC-167 T13 — generate→confirm→execute END TO END over the real engine
@@ -228,10 +229,14 @@ describe('RFC-167 T13 — dynamic workflow end to end (mock opencode)', () => {
       }) as unknown as DirectAuthenticatedAuthority
       await withActiveTaskDeadline(() =>
         withScopedEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ plan: '拆解完毕：三步走' }) }, () =>
-          room.commands.confirmDynamicWorkflow(authority, {
-            taskId: task.id,
-            submission: { kind: 'json-body', body: JSON.stringify({ decision: 'approve' }) },
-          }),
+          room.commands.confirmDynamicWorkflow(
+            authority,
+            {
+              taskId: task.id,
+              submission: { kind: 'json-body', body: JSON.stringify({ decision: 'approve' }) },
+            },
+            testTaskCommandContext(),
+          ),
         ),
       )
 

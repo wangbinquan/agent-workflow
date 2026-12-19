@@ -1,0 +1,120 @@
+[
+  {
+    "step": "retry snapshot-lost over http",
+    "answer": {
+      "status": 409,
+      "body": {
+        "ok": false,
+        "code": "snapshot-lost",
+        "message": "node_run <retry-run-http> (node worker) pre-snapshot is missing from the object database (pruned by gc?): snapshot 0123456789abcdef0123456789abcdef01234567 not found in the object database (pruned by gc?); no repo touched"
+      }
+    }
+  },
+  {
+    "step": "retry snapshot-lost over mcp",
+    "answer": {
+      "status": 409,
+      "code": "snapshot-lost",
+      "message": "node_run <retry-run-mcp> (node worker) pre-snapshot is missing from the object database (pruned by gc?): snapshot 0123456789abcdef0123456789abcdef01234567 not found in the object database (pruned by gc?); no repo touched"
+    }
+  },
+  {
+    "step": "sync snapshot-lost over http",
+    "answer": {
+      "status": 409,
+      "body": {
+        "ok": false,
+        "code": "snapshot-lost",
+        "message": "node_run <ulid> (node worker) pre-snapshot is missing from the object database (pruned by gc?): snapshot 0123456789abcdef0123456789abcdef01234567 not found in the object database (pruned by gc?); no repo touched"
+      }
+    }
+  },
+  {
+    "step": "delete over http",
+    "answer": {
+      "status": 200,
+      "body": {
+        "taskId": "<delete-task-http>",
+        "cleanup": "pending"
+      }
+    }
+  },
+  {
+    "step": "delete over mcp",
+    "answer": {
+      "ok": {
+        "taskId": "<delete-task-mcp>",
+        "cleanup": "pending"
+      }
+    }
+  },
+  {
+    "step": "delete refused (running) over http",
+    "answer": {
+      "status": 409,
+      "body": {
+        "ok": false,
+        "code": "task-not-terminal",
+        "message": "task '<delete-running>' is running; cancel it first",
+        "details": {
+          "status": "running"
+        }
+      }
+    }
+  },
+  {
+    "step": "delete confirmation mismatch over http",
+    "answer": {
+      "status": 422,
+      "body": {
+        "ok": false,
+        "code": "delete-confirm-mismatch",
+        "message": "the entered name does not match this task",
+        "details": {
+          "resourceType": "task"
+        }
+      }
+    }
+  },
+  {
+    "step": "repair S4.kick-task over http",
+    "answer": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "auditId": "<ulid>",
+        "outcome": "success",
+        "resolvedAlertIds": ["<repair-kick-alert>"],
+        "newAlerts": [
+          {
+            "id": "<ulid>",
+            "rule": "S4"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "step": "repair S4.cancel-task over mcp",
+    "answer": {
+      "ok": {
+        "ok": true,
+        "auditId": "<ulid>",
+        "outcome": "success",
+        "resolvedAlertIds": ["<repair-cancel-alert>"],
+        "newAlerts": []
+      }
+    }
+  },
+  {
+    "step": "repair preflight stale over http",
+    "answer": {
+      "status": 409,
+      "body": {
+        "ok": false,
+        "code": "repair-preflight-stale",
+        "message": "preflight for 'S4.kick-task' is no longer available (diagnose.repair.S4.unavailable.taskNotPending)"
+      }
+    }
+  }
+]

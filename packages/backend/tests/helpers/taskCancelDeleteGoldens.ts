@@ -1303,7 +1303,9 @@ scenario('D01 delete a terminal tree: claim, transaction, cleanup, frames', asyn
   await seedDeleteTree(db)
   await patch(db, 'tasks', "parent_task_id = 'up'", "id = 'd'")
   const ops = operations(db)
-  await call(h, 'delete with the statistics projection', () => ops.delete('d'))
+  await call(h, 'delete with the statistics projection', () =>
+    ops.delete('d', testTaskCommandContext()),
+  )
 })
 scenario('D02 the front gates', async (h) => {
   const db = h.db
@@ -1321,20 +1323,20 @@ scenario('D02 the front gates', async (h) => {
   await task(db, 'tree', { status: 'done', finishedAt: 2_000 })
   await task(db, 'tree-kid', { parentTaskId: 'tree', status: 'done', finishedAt: 2_100 })
   const ops = operations(db, { active: ['busy', 'tree-kid'], observe: false })
-  await call(h, 'missing', () => ops.delete('missing'))
-  await call(h, 'not terminal', () => ops.delete('running'))
-  await call(h, 'internal', () => ops.delete('internal'))
-  await call(h, 'active', () => ops.delete('busy'))
-  await call(h, 'a non-terminal descendant', () => ops.delete('has-live'))
-  await call(h, 'a non-terminal parent', () => ops.delete('kid'))
-  await call(h, 'an active member', () => ops.delete('tree'))
+  await call(h, 'missing', () => ops.delete('missing', testTaskCommandContext()))
+  await call(h, 'not terminal', () => ops.delete('running', testTaskCommandContext()))
+  await call(h, 'internal', () => ops.delete('internal', testTaskCommandContext()))
+  await call(h, 'active', () => ops.delete('busy', testTaskCommandContext()))
+  await call(h, 'a non-terminal descendant', () => ops.delete('has-live', testTaskCommandContext()))
+  await call(h, 'a non-terminal parent', () => ops.delete('kid', testTaskCommandContext()))
+  await call(h, 'an active member', () => ops.delete('tree', testTaskCommandContext()))
 })
 scenario('D03 the cleanup fails: the claim stays pending', async (h) => {
   const db = h.db
   await seedBase(db)
   await seedDeleteTree(db)
   const ops = operations(db, { failCleanup: true })
-  await call(h, 'cleanup pending', () => ops.delete('d'))
+  await call(h, 'cleanup pending', () => ops.delete('d', testTaskCommandContext()))
 })
 scenario('D04 the transaction refuses: 404, 409, a changed tree, a moved claim', async (h) => {
   const db = h.db
@@ -1349,17 +1351,23 @@ scenario('D04 the transaction refuses: 404, 409, a changed tree, a moved claim',
       await db.delete(tasks).where(sql`${tasks.id} = 'gone'`)
     },
   })
-  await call(h, 'the root vanished under the permit', () => ops.delete('gone'))
+  await call(h, 'the root vanished under the permit', () =>
+    ops.delete('gone', testTaskCommandContext()),
+  )
   state.hooks.push({
     call: 'permit.acquire',
     run: () => patch(db, 'tasks', "status = 'running'", "id = 'flip'"),
   })
-  await call(h, 'the root came back to life under the permit', () => ops.delete('flip'))
+  await call(h, 'the root came back to life under the permit', () =>
+    ops.delete('flip', testTaskCommandContext()),
+  )
   state.hooks.push({
     call: 'permit.acquire',
     run: () => task(db, 'grow-kid', { parentTaskId: 'grow', status: 'done', finishedAt: 2_100 }),
   })
-  await call(h, 'the tree grew under the permit', () => ops.delete('grow'))
+  await call(h, 'the tree grew under the permit', () =>
+    ops.delete('grow', testTaskCommandContext()),
+  )
   state.hooks.push({
     call: 'permit.acquire',
     run: () =>
@@ -1370,8 +1378,12 @@ scenario('D04 the transaction refuses: 404, 409, a changed tree, a moved claim',
         "root_task_id = 'claim'",
       ),
   })
-  await call(h, 'the claim moved under the permit', () => ops.delete('claim'))
-  await call(h, 'a second delete of a claimed tree', () => ops.delete('claim'))
+  await call(h, 'the claim moved under the permit', () =>
+    ops.delete('claim', testTaskCommandContext()),
+  )
+  await call(h, 'a second delete of a claimed tree', () =>
+    ops.delete('claim', testTaskCommandContext()),
+  )
 })
 scenario('D05 writer contention in the delete transaction', async (h) => {
   const db = h.db
@@ -1379,7 +1391,9 @@ scenario('D05 writer contention in the delete transaction', async (h) => {
   await seedDeleteTree(db)
   const ops = operations(db)
   state.busy = { call: 'collaboration.members' }
-  await call(h, 'SQLite replays, PostgreSQL does not', () => ops.delete('d'))
+  await call(h, 'SQLite replays, PostgreSQL does not', () =>
+    ops.delete('d', testTaskCommandContext()),
+  )
 })
 // RFC-692 implementation gate N4: D05's contention fires before the audience is built, so a replay after it was never
 // recorded. Here SQLite replays after the audience (at the feedback delete): the frames must still name each audience
@@ -1391,7 +1405,7 @@ scenario('D07 writer contention after the audience is built', async (h) => {
   const ops = operations(db)
   state.busy = { call: 'collaboration.deleteFeedback' }
   await call(h, 'SQLite replays after the audience; each audience framed once', () =>
-    ops.delete('d'),
+    ops.delete('d', testTaskCommandContext()),
   )
 })
 scenario('D06 delete without the statistics projection: a leaf under a live tree', async (h) => {
@@ -1408,7 +1422,9 @@ scenario('D06 delete without the statistics projection: a leaf under a live tree
   await task(db, 'sib', { parentTaskId: 'pa', status: 'done', finishedAt: 2_700, startedAt: 1_500 })
   await collaborator(db, 'leaf', 'u_member')
   const ops = operations(db, { observe: false })
-  await call(h, 'leaf deleted, ancestors recomputed, no projection', () => ops.delete('leaf'))
+  await call(h, 'leaf deleted, ancestors recomputed, no projection', () =>
+    ops.delete('leaf', testTaskCommandContext()),
+  )
 })
 
 export const TASK_CANCEL_DELETE_GOLDEN_SCENARIOS = [...scenarios.keys()]

@@ -3,6 +3,7 @@
 // document / submission codecs. Moved from `infrastructure/workgroupTaskRoom.ts` and `workgroupTaskSubmission.ts`
 // (HEAD 0f5f7719) unchanged; the statements behind them are the session's.
 import { NotFoundError } from '@/platform/errors/domainErrors'
+import type { TaskCommandContext } from '../ports/taskCommandContext'
 import type { WorkgroupRuntimeConfig } from '@agent-workflow/shared'
 import { deriveBudgetUsed, roundedModeOf } from '../../domain/workgroup/roomProjection'
 import { parseConfig } from '../../domain/workgroup/roomRules'
@@ -55,16 +56,23 @@ export async function loadVisibleTask(
   return { task, ...parsed, state: await room.loadState(taskId) }
 }
 
+/**
+ * The identity of the committed event a room command appends: a fresh event group per call (the room never replays a
+ * group), and — RFC-722, RFC-663's convention — the command context's correlation id and, as the cause, its operation id
+ * (before RFC-722 the correlation was the fresh group id).
+ */
 export function identity(
   operationRef: string,
   nextId: () => string,
+  context: TaskCommandContext,
 ): WorkgroupTaskRoomEventIdentity {
   const eventGroupId = nextId()
   return Object.freeze({
     operationRef,
     eventGroupId,
     eventGroupOrdinal: 0,
-    correlationRef: eventGroupId,
+    correlationRef: context.operation.correlationId,
+    causationRef: context.operation.operationId,
   })
 }
 

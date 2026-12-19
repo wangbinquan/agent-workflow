@@ -446,7 +446,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       // existence/authz, before the deleteTask business gates).
       assertDeleteConfirm(await readDeleteBody(c), task.name, 'task')
       captureDeleteSnapshot(c, requestPrincipalOf<Actor>(c), { name: task.name })
-      const result = await operations.delete(id)
+      const result = await operations.delete(id, commandContextOf(c))
       return c.json(result)
     },
   )
@@ -699,6 +699,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
         optionId: parsed.data.optionId,
         // RFC-569: the same notices object the diagnose route passes.
         notices: lifecycleAlerts,
+        context: commandContextOf(c),
       })
       return c.json(result)
     },

@@ -893,8 +893,8 @@ scenario('W01 factory wiring', async (h) => {
   await call(h, 'repair options missing alert', () =>
     ops.repairOptions({ taskId: 't1', alertId: 'nope' } as never),
   )
-  await call(h, 'delete', () => ops.delete('t5'))
-  await call(h, 'delete missing', () => ops.delete('missing'))
+  await call(h, 'delete', () => ops.delete('t5', testTaskCommandContext()))
+  await call(h, 'delete missing', () => ops.delete('missing', testTaskCommandContext()))
 })
 
 export const TASK_ROUTE_READ_GOLDEN_SCENARIOS: readonly string[] = Object.keys(SCENARIOS)

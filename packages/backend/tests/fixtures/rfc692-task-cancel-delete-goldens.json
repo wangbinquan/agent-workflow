@@ -487,7 +487,9 @@
         "statementCount": 79,
         "statements": "1e62764f7c017f98f30c9451",
         "rows": "da8020f3140a51959b783415",
-        "logs": []
+        "logs": [
+          "79 INFO  [task-command] task command command=task.delete outcome=ok taskId=leaf operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       }
     ],
     "C09 the status CAS races (beforeStatusCas) and starves": [
@@ -618,7 +620,9 @@
         "statementCount": 111,
         "statements": "cf2df94b14185739a18505c7",
         "rows": "6fb9cbfac46cf6a57bcff73b",
-        "logs": []
+        "logs": [
+          "111 WARN  [task-command] task command command=task.delete outcome=failed errorCode=40001 taskId=d operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       }
     ],
     "D03 the cleanup fails: the claim stays pending": [
@@ -722,7 +726,8 @@
           "146 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
           "146 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
           "146 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
-          "146 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\""
+          "146 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
+          "153 INFO  [task-command] task command command=task.delete outcome=ok taskId=d operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
         ]
       }
     ],
@@ -928,7 +933,9 @@
         "statementCount": 45,
         "statements": "767c7fd026dc6295123cf72d",
         "rows": "928a3dccd887343f90cbcb48",
-        "logs": []
+        "logs": [
+          "45 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-not-found taskId=gone operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       },
       {
         "label": "the root came back to life under the permit",
@@ -969,7 +976,9 @@
         "statementCount": 46,
         "statements": "dcaeda108f2b729452b9ce61",
         "rows": "54af461bcae8538a6c018f69",
-        "logs": []
+        "logs": [
+          "46 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-not-terminal taskId=flip operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       },
       {
         "label": "the tree grew under the permit",
@@ -1008,7 +1017,9 @@
         "statementCount": 69,
         "statements": "fb34daf19d35f508ac17c680",
         "rows": "2d6abbfee6cfe03b36582565",
-        "logs": []
+        "logs": [
+          "69 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-terminal-maintenance-conflict taskId=grow operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       },
       {
         "label": "the claim moved under the permit",
@@ -1043,7 +1054,9 @@
         "statementCount": 42,
         "statements": "fa3943f8233017118c589c51",
         "rows": "6c71a9e4b4f4598d5284bb38",
-        "logs": []
+        "logs": [
+          "42 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-terminal-maintenance-conflict taskId=claim operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       },
       {
         "label": "a second delete of a claimed tree",
@@ -1070,7 +1083,9 @@
         "statementCount": 28,
         "statements": "c40747adc9918141793b291d",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "28 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-terminal-maintenance-conflict taskId=claim operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       }
     ],
     "C10 a node-run CAS misses inside the transaction": [
@@ -1119,7 +1134,9 @@
         "statementCount": 1,
         "statements": "0a7c0928941e00e3f1c47d2d",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "1 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-not-found taskId=missing operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "not terminal",
@@ -1139,7 +1156,9 @@
         "statementCount": 1,
         "statements": "5b8c15628af776e5fe1334ec",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "1 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-not-terminal taskId=running operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "internal",
@@ -1157,7 +1176,9 @@
         "statementCount": 1,
         "statements": "7d40b045026f8c2b20e0ac67",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "1 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-internal taskId=internal operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "active",
@@ -1175,7 +1196,9 @@
         "statementCount": 1,
         "statements": "d91d412bf91f11c9cfc40e81",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "1 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-active taskId=busy operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "a non-terminal descendant",
@@ -1193,7 +1216,9 @@
         "statementCount": 2,
         "statements": "0534cb1546591c376ae7ef5f",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "2 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-has-active-children taskId=has-live operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "a non-terminal parent",
@@ -1211,7 +1236,9 @@
         "statementCount": 3,
         "statements": "a50d1605f7ad9aae4811adc6",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "3 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-parent-active taskId=kid operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "an active member",
@@ -1235,7 +1262,9 @@
         "statementCount": 17,
         "statements": "9925fd031dba19a407a6812c",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "17 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-active taskId=tree operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       }
     ],
     "C08 the owner revoke misses once (same connection) and the retry revokes": [
@@ -1363,7 +1392,9 @@
         "statementCount": 163,
         "statements": "2ece3b43a2d6030fb6108ccb",
         "rows": "6f20a9b7de648067d07a16eb",
-        "logs": []
+        "logs": [
+          "163 INFO  [task-command] task command command=task.delete outcome=ok taskId=d operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       }
     ],
     "C01 user cancel: runs, intents and a cascade into cancelable children": [
@@ -1542,7 +1573,9 @@
         "statementCount": 112,
         "statements": "36f303a5e0056890a676f366",
         "rows": "6fb9cbfac46cf6a57bcff73b",
-        "logs": []
+        "logs": [
+          "112 WARN  [task-command] task command command=task.delete outcome=failed errorCode=40001 taskId=d operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       }
     ]
   },
@@ -1596,7 +1629,9 @@
         "statementCount": 57,
         "statements": "0f42a934ea864a9ad6219e4a",
         "rows": "9f0aab9bdc2c043baec5787e",
-        "logs": []
+        "logs": [
+          "57 INFO  [task-command] task command command=task.delete outcome=ok taskId=leaf operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       }
     ],
     "D02 the front gates": [
@@ -1616,7 +1651,9 @@
         "statementCount": 1,
         "statements": "677dadf47821669592feafb0",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "1 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-not-found taskId=missing operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "not terminal",
@@ -1636,7 +1673,9 @@
         "statementCount": 1,
         "statements": "5adcadf2bbda89e4b2a550ee",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "1 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-not-terminal taskId=running operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "internal",
@@ -1654,7 +1693,9 @@
         "statementCount": 1,
         "statements": "c9a245c816da5841756c617b",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "1 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-internal taskId=internal operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "active",
@@ -1672,7 +1713,9 @@
         "statementCount": 1,
         "statements": "21083525fc8a96f2ff3a90cf",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "1 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-active taskId=busy operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "a non-terminal descendant",
@@ -1690,7 +1733,9 @@
         "statementCount": 2,
         "statements": "8ae4601e245714cd1929e47d",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "2 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-has-active-children taskId=has-live operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "a non-terminal parent",
@@ -1708,7 +1753,9 @@
         "statementCount": 3,
         "statements": "1d44aa03c638d5d0cb63fc60",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "3 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-parent-active taskId=kid operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       },
       {
         "label": "an active member",
@@ -1732,7 +1779,9 @@
         "statementCount": 16,
         "statements": "ee5dc6206bd8b41103cb24bc",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "16 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-active taskId=tree operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
       }
     ],
     "D05 writer contention in the delete transaction": [
@@ -1836,7 +1885,8 @@
         "statements": "fa13c7a4362fb012597e19d3",
         "rows": "160e7790b4a26be429e50d78",
         "logs": [
-          "99 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
+          "99 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100",
+          "130 INFO  [task-command] task command command=task.delete outcome=ok taskId=d operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
         ]
       }
     ],
@@ -2475,7 +2525,8 @@
           "118 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
           "118 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
           "118 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
-          "118 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\""
+          "118 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
+          "123 INFO  [task-command] task command command=task.delete outcome=ok taskId=d operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
         ]
       }
     ],
@@ -2649,7 +2700,9 @@
         "statementCount": 129,
         "statements": "de41d2967b3180ded9a1a378",
         "rows": "ed60f1f7cb7dde62eb4a34a6",
-        "logs": []
+        "logs": [
+          "129 INFO  [task-command] task command command=task.delete outcome=ok taskId=d operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       }
     ],
     "C10 a node-run CAS misses inside the transaction": [
@@ -2752,7 +2805,9 @@
         "statementCount": 36,
         "statements": "53f6bda9fc7cf2ce332c1cef",
         "rows": "3ebc1eef2364b0dd4132a372",
-        "logs": []
+        "logs": [
+          "36 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-not-found taskId=gone operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       },
       {
         "label": "the root came back to life under the permit",
@@ -2793,7 +2848,9 @@
         "statementCount": 36,
         "statements": "0194cf1b82af9ef71a812d63",
         "rows": "eb84ab6743efb117d2404f4c",
-        "logs": []
+        "logs": [
+          "36 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-not-terminal taskId=flip operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       },
       {
         "label": "the tree grew under the permit",
@@ -2832,7 +2889,9 @@
         "statementCount": 53,
         "statements": "d9f2745e3b681e4e08f2a894",
         "rows": "3ef9242894549d9337b17390",
-        "logs": []
+        "logs": [
+          "53 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-terminal-maintenance-conflict taskId=grow operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       },
       {
         "label": "the claim moved under the permit",
@@ -2867,7 +2926,9 @@
         "statementCount": 33,
         "statements": "dee086458328d90516127358",
         "rows": "07d3a76842549f7bdfcbdff9",
-        "logs": []
+        "logs": [
+          "33 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-terminal-maintenance-conflict taskId=claim operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       },
       {
         "label": "a second delete of a claimed tree",
@@ -2894,7 +2955,9 @@
         "statementCount": 24,
         "statements": "6383ff3c9eb02c1c7955a9dc",
         "rows": "44136fa355b3678a1146ad16",
-        "logs": []
+        "logs": [
+          "24 WARN  [task-command] task command command=task.delete outcome=failed errorCode=task-terminal-maintenance-conflict taskId=claim operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
+        ]
       }
     ],
     "C03 prune claim, a failing policy and a claim already stamped (starved)": [
@@ -3195,7 +3258,8 @@
         "statements": "00072101d8eada9d75d6b7cf",
         "rows": "160e7790b4a26be429e50d78",
         "logs": [
-          "100 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
+          "100 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100",
+          "131 INFO  [task-command] task command command=task.delete outcome=ok taskId=d operationId=<ulid1> correlationId=<ulid1> causationId=null transport=http"
         ]
       }
     ]

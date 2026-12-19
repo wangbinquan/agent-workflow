@@ -18,6 +18,7 @@
 // `running` for the next start's recovery. The oracle, where a database is involved: once the admission is closed and
 // drained (or the handle stopped and drained), the statement recorder sees no insert / update / delete / replace until
 // everything held has been released and has settled.
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -302,13 +303,17 @@ function lateKickRoom(work: ApplicationWork, fresh: ReadonlyArray<string | null>
     runner,
   )
   const dismissLastHuman = async () =>
-    await commands.updateConfig({ user: { id: 'u-owner' } } as never, {
-      taskId: 't-1',
-      submission: {
-        kind: 'json-body' as const,
-        body: JSON.stringify({ removeMemberIds: ['m-carol'] }),
+    await commands.updateConfig(
+      { user: { id: 'u-owner' } } as never,
+      {
+        taskId: 't-1',
+        submission: {
+          kind: 'json-body' as const,
+          body: JSON.stringify({ removeMemberIds: ['m-carol'] }),
+        },
       },
-    })
+      testTaskCommandContext(),
+    )
   return { dismissLastHuman, continued, drives, loads: () => loads }
 }
 

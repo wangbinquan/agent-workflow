@@ -3,6 +3,16 @@ import type { TaskStatus } from '@agent-workflow/shared'
 
 import type { TaskExecutionContextRef } from './taskExecutionTopology'
 
+/**
+ * RFC-722 (RFC-294 W9-C2 step 2): the ids a lifecycle write a task command makes in its own call carries (RFC-663's
+ * convention: correlation = the context's correlation id, causation = the command's operation id). Internal writers
+ * leave it out and their event keeps both ids null; the operation ref and the event group stay the lifecycle defaults.
+ */
+export interface TaskRuntimeLifecycleEventIdentity {
+  readonly correlationRef: string
+  readonly causationRef: string
+}
+
 export interface TaskRuntimeLifecycleMutation {
   readonly finishedAt?: number | null
   readonly errorSummary?: string | null
@@ -21,6 +31,8 @@ export interface TaskRuntimeLifecyclePersistence {
     readonly extra?: TaskRuntimeLifecycleMutation
     readonly executionGeneration?: NodeRunMintGeneration
     readonly executionContext?: TaskExecutionContextRef
+    /** RFC-722: the command's ids for the committed event (the adapter hands the input to the write sequence as is). */
+    readonly committedEventIdentity?: TaskRuntimeLifecycleEventIdentity
     readonly now: number
     readonly reason: string
   }): Promise<boolean>

@@ -28,6 +28,7 @@ import { RETRYABLE_TASK_STATUSES, retryNodeIds } from '../../domain/taskRetry'
 import { nextRetryIndex } from '../nextRetryIndex'
 import { nodeRunMintIdentityForSlot } from '../nodeRunMintIdentity'
 import { taskCommandEventIdentity } from '../taskCommandContext'
+import type { TaskCommandContext } from '../ports/taskCommandContext'
 import type { NodeRunCheckpointSnapshot } from '../ports/nodeRunQueries'
 import type {
   TaskRetryDependencies,
@@ -71,6 +72,10 @@ export function assertNotSourceTerminated(
 /**
  * RFC-098 WP-9 —— 承诺要恢复的基线已被 gc prune：失败关闭。任务落 `failed`
  * （`errorSummary='snapshot-lost'` / `'live-child-survived'`），调用方拿 409。返回 `never`。
+ *
+ * RFC-722: the escalation happens inside the retry's / sync's own call, so its `failed` event carries the command's ids
+ * (RFC-663's convention). The helpers take the command's context, not a pair of ids: a call site has only its one context
+ * to hand over, so it cannot swap the two; the ids are derived here, once. The recovery event row has no id columns.
  */
 async function escalateUnsafeContinuation(
   dependencies: Pick<TaskRetryDependencies, 'store' | 'persistence' | 'now' | 'id'>,
@@ -81,6 +86,8 @@ async function escalateUnsafeContinuation(
     code: 'snapshot-lost' | 'live-child-survived'
     detail: string
     reason: string
+    /** RFC-722: the command's context — required: every escalation happens inside a retry's or a sync's own call. */
+    context: TaskCommandContext
   }>,
 ): Promise<never> {
   const now = dependencies.now?.() ?? Date.now()
@@ -99,6 +106,7 @@ async function escalateUnsafeContinuation(
     },
     now,
     reason: `${input.reason}:${input.code}`,
+    committedEventIdentity: taskCommandEventIdentity(input.context),
   })
   await dependencies.persistence.recoveryAdministration.recordEvent({
     id: dependencies.id?.() ?? ulid(),
@@ -126,6 +134,8 @@ export async function assertRollbackBaselinesPresent(
     runs: readonly NodeRunRow[]
     allowedFrom: readonly TaskStatus[]
     reason: string
+    /** RFC-722: the retry's / sync's context, whose ids the escalation's event carries (required). */
+    context: TaskCommandContext
   }>,
 ): Promise<void> {
   // 没记过任何快照的行在 resume 口径下本来就是「什么都不动」，连 git 都不会跑到——
@@ -145,6 +155,7 @@ export async function assertRollbackBaselinesPresent(
         code: 'snapshot-lost',
         detail: `node_run ${run.id} (node ${run.nodeId}) pre-snapshot is missing from the object database (pruned by gc?): ${detail}`,
         reason: input.reason,
+        context: input.context,
       })
     }
   }
@@ -166,6 +177,8 @@ export async function rollbackRunsForContinuation(
     runs: readonly NodeRunRow[]
     allowedFrom: readonly TaskStatus[]
     reason: string
+    /** RFC-722: the sync's context, whose ids the escalation's event carries (required). */
+    context: TaskCommandContext
   }>,
 ): Promise<void> {
   if (input.runs.length === 0) return
@@ -188,6 +201,7 @@ export async function rollbackRunsForContinuation(
         code: 'live-child-survived',
         detail: `node_run ${run.id} child reap could not be proven (kill-failed, pid ${run.pid ?? '?'}); refusing to reset the worktree while a writer may still be alive`,
         reason: input.reason,
+        context: input.context,
       })
     }
   }
@@ -202,6 +216,7 @@ export async function rollbackRunsForContinuation(
         code: 'snapshot-lost',
         detail: `node_run ${run.id} (node ${run.nodeId}) pre-snapshot is missing from the object database (pruned by gc?): ${detail}`,
         reason: input.reason,
+        context: input.context,
       })
     }
   }
@@ -411,6 +426,8 @@ export async function retryNodeProjection(
       runs: [target],
       allowedFrom: RETRYABLE_TASK_STATUSES,
       reason: 'retryNode',
+      // RFC-722: the escalation is the retry's own write, so its event carries the request's ids.
+      context: input.context,
     })
   }
 
@@ -500,6 +517,7 @@ export async function retryNodeProjection(
         to: 'failed',
         allowedFrom: ['interrupted'],
         allowTerminal: true,
+        committedEventIdentity: identity,
         now: dependencies.now?.() ?? Date.now(),
         extra: {
           finishedAt: dependencies.now?.() ?? Date.now(),
@@ -600,7 +618,7 @@ export async function retryNodeProjection(
               operationRef: `${operationRef}:nodes`,
               eventGroupId: operationRef,
               eventGroupOrdinal: 1,
-              correlationRef: null,
+              // The retry's context is non-null, so its ids always apply (RFC-722's overload makes that a type fact).
               ...identity,
             },
           })

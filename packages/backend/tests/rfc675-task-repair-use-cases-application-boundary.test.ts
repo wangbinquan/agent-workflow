@@ -361,7 +361,8 @@ const APPLY = [
   "'workgroup-repair-unsupported',",
   'const prepared = await preflight(engine, optionId, ctx)',
   "outcome: 'preflight-stale',",
-  'applied = await applyAction(engine, ctx, optionId, prepared.action, taskErrorMessage)',
+  // RFC-722: the repair hands its command context to the action (its lifecycle write carries the ids).
+  'applied = await applyAction( engine, ctx, optionId, prepared.action, taskErrorMessage, input.context, )',
   "outcome: staleAutomaticTask ? 'preflight-stale' : 'apply-failed',",
   'const auditId = await writeAudit(engine, {',
   'await input.resume(ctx.task.id)',

@@ -783,7 +783,12 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       collaborationContext: boundCollaborationContext,
       memoryOperations,
     }),
-    workgroupTasks: Object.freeze({ module: workgroupTaskRoom, authorityFor }),
+    // RFC-722: the room's command routes create their contexts with the task routes' factory.
+    workgroupTasks: Object.freeze({
+      module: workgroupTaskRoom,
+      authorityFor,
+      commandContexts: taskCommandContexts,
+    }),
   })
 
   const codeHostFetch = input.testSeams?.codeHostRuntime?.codeHostFetch

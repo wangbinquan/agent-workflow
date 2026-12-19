@@ -12,8 +12,14 @@
 //   · a daemon-internal cancel (no inbound request) keeps both refs null and logs nothing;
 // and, at source level, that the route creates one context per command and the five operations declare it (the
 // declaration detector has negative fixtures).
+//
+// RFC-722 (W9-C2 step 2) extends the source level: `delete` and `applyRepair` declare the context too (required and
+// non-null: only the routes call them; the automatic repair loop runs through the repair operations' private input),
+// the task routes create eight, the seven workgroup task room commands declare a non-null one and the
+// room routes create seven; the drive and the engine name no command context (W9-C2 item 1: the events a driver writes
+// after the command returned keep both ids null). Its runtime half is `rfc722-task-command-context-remainders.test.ts`.
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ts from 'typescript'
@@ -56,29 +62,51 @@ import { createEachProviderTaskExecution } from './helpers/eachProviderTaskExecu
 const SRC = join(import.meta.dir, '..', 'src')
 const ROUTES = 'modules/task-execution/inbound/http/taskRoutes.ts'
 const COMMANDS = 'modules/task-execution/public/commands.ts'
+const ROOM_ROUTES = 'modules/task-execution/inbound/http/workgroupTaskRoutes.ts'
+const ROOM_CONTRACTS = 'modules/task-execution/application/workgroup/taskRoomContracts.ts'
 const read = (path: string): string => readFileSync(join(SRC, path), 'utf8')
 
 // ---------------------------------------------------------------------------------------------------------------
 // Source level: the five operations declare the context; the route creates it once per command.
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Required context per member: `cancel` / `resume` also serve daemon-internal callers, which pass `null`. */
-const EXPECTED: ReadonlyArray<
-  readonly [member: string, where: 'parameter' | 'input', type: string]
-> = [
+type Expected = ReadonlyArray<readonly [member: string, where: 'parameter' | 'input', type: string]>
+
+/**
+ * Required context per member: `cancel` / `resume` also serve daemon-internal callers, which pass `null`. RFC-722:
+ * `delete` and `applyRepair` take a non-null one (design §0 item 2: their only callers are the routes).
+ */
+const EXPECTED: Expected = [
   ['launchWorkflow', 'parameter', 'TaskCommandContext'],
   ['launchMultipart', 'parameter', 'TaskCommandContext'],
   ['cancel', 'parameter', 'TaskCommandContext | null'],
+  ['delete', 'parameter', 'TaskCommandContext'],
   ['resume', 'input', 'TaskCommandContext | null'],
   ['retry', 'input', 'TaskCommandContext'],
   ['syncWorkflow', 'input', 'TaskCommandContext'],
+  ['applyRepair', 'input', 'TaskCommandContext'],
 ]
 
-function memberSignature(file: string, text: string, member: string): ts.MethodSignature | null {
+/** RFC-722: the room's seven commands — only routes call them, so the context is never `null`. */
+const ROOM_EXPECTED: Expected = [
+  'postMessage',
+  'deliverAssignment',
+  'confirmGate',
+  'confirmDynamicWorkflow',
+  'saveDynamicWorkflow',
+  'updateConfig',
+  'cancelAssignment',
+].map((member) => [member, 'parameter', 'TaskCommandContext'] as const)
+
+function memberSignature(
+  file: string,
+  text: string,
+  member: string,
+  contract = 'TaskRouteOperations',
+): ts.MethodSignature | null {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
   for (const statement of source.statements) {
-    if (!ts.isInterfaceDeclaration(statement) || statement.name.text !== 'TaskRouteOperations')
-      continue
+    if (!ts.isInterfaceDeclaration(statement) || statement.name.text !== contract) continue
     for (const item of statement.members)
       if (ts.isMethodSignature(item) && item.name.getText(source) === member) return item
   }
@@ -86,10 +114,15 @@ function memberSignature(file: string, text: string, member: string): ts.MethodS
 }
 
 /** Every way the context can go missing from a member: absent, optional, or of another type. */
-export function contextDeclarationIssues(file: string, text: string): string[] {
+export function contextDeclarationIssues(
+  file: string,
+  text: string,
+  expected: Expected = EXPECTED,
+  contract = 'TaskRouteOperations',
+): string[] {
   const issues: string[] = []
-  for (const [member, where, type] of EXPECTED) {
-    const signature = memberSignature(file, text, member)
+  for (const [member, where, type] of expected) {
+    const signature = memberSignature(file, text, member, contract)
     if (signature === null) {
       issues.push(`${member}: not declared`)
       continue
@@ -114,7 +147,7 @@ export function contextDeclarationIssues(file: string, text: string): string[] {
 }
 
 describe('RFC-663 — the declarations', () => {
-  test('the five task operations declare a required context (nullable only for cancel and resume)', () => {
+  test('the task operations declare a required context (nullable only for cancel and resume)', () => {
     expect(contextDeclarationIssues(COMMANDS, read(COMMANDS))).toEqual([])
   })
 
@@ -124,23 +157,61 @@ describe('RFC-663 — the declarations', () => {
       '  launchWorkflow(actor: A, task: StartTask): Promise<Task>\n' +
       '  launchMultipart(request: Request, actor: A, context?: TaskCommandContext): Promise<Task>\n' +
       '  cancel(taskId: string, context: TaskCommandContext): Promise<Task>\n' +
+      '  delete(taskId: string, context: TaskCommandContext | null): Promise<TaskRouteDeleteResult>\n' +
       '  resume(input: { readonly actor: A; readonly taskId: string }): Promise<Task>\n' +
       '  retry(input: { readonly taskId: string; readonly context?: TaskCommandContext }): Promise<Task>\n' +
       '  syncWorkflow(input: { readonly context: TaskCommandContext | null }): Promise<Task>\n' +
+      '  applyRepair(input: { readonly taskId: string; readonly context?: TaskCommandContext | null }): Promise<R>\n' +
       '}\n'
     expect(contextDeclarationIssues('probe.ts', fixture)).toEqual([
       'launchWorkflow: no context',
       'launchMultipart: optional context',
       'cancel: context is TaskCommandContext',
+      'delete: context is TaskCommandContext | null',
       'resume: no context',
       'retry: optional context',
       'syncWorkflow: context is TaskCommandContext | null',
+      'applyRepair: optional context',
+    ])
+  })
+
+  // RFC-722: the room's command contract (application, not public: the room left `public/` with its HTTP binding).
+  test('the seven workgroup task room commands declare a required, non-null context', () => {
+    expect(
+      contextDeclarationIssues(
+        ROOM_CONTRACTS,
+        read(ROOM_CONTRACTS),
+        ROOM_EXPECTED,
+        'WorkgroupTaskRoomCommands',
+      ),
+    ).toEqual([])
+  })
+
+  test('negative fixture: a room command without, with an optional or with a nullable context is reported', () => {
+    const fixture =
+      'export interface WorkgroupTaskRoomCommands {\n' +
+      '  postMessage(authority: A, input: I): Promise<R>\n' +
+      '  deliverAssignment(authority: A, input: I, context?: TaskCommandContext): Promise<R>\n' +
+      '  confirmGate(authority: A, input: I, context: TaskCommandContext | null): Promise<R>\n' +
+      '  confirmDynamicWorkflow(authority: A, input: I, context: TaskCommandContext): Promise<R>\n' +
+      '  saveDynamicWorkflow(authority: A, input: I, context: TaskCommandContext): Promise<R>\n' +
+      '  updateConfig(authority: A, input: I, context: CommandContext): Promise<R>\n' +
+      '}\n'
+    expect(
+      contextDeclarationIssues('probe.ts', fixture, ROOM_EXPECTED, 'WorkgroupTaskRoomCommands'),
+    ).toEqual([
+      'postMessage: no context',
+      'deliverAssignment: optional context',
+      'confirmGate: context is TaskCommandContext | null',
+      'updateConfig: context is CommandContext',
+      'cancelAssignment: not declared',
     ])
   })
 
   test('the route creates one context per command, from the request principal and the transport marker', () => {
     const route = read(ROUTES)
-    expect(route.split('commandContextOf(c)').length - 1).toBe(6)
+    // RFC-722: launch (JSON, multipart), cancel, resume, retry, sync — and delete and repair.
+    expect(route.split('commandContextOf(c)').length - 1).toBe(8)
     expect(route).toContain(
       'commandContexts.forRequest(requestPrincipalOf<Actor>(c), requestTransportOf(c))',
     )
@@ -153,9 +224,57 @@ describe('RFC-663 — the declarations', () => {
       "if (deps.commandContexts === undefined) throw new Error('task-command-contexts-not-composed')",
     )
     // The route never hands a command `null`: only daemon-internal callers do.
-    expect(route).not.toMatch(/context:\s*null|operations\.cancel\((?:[^()]|\([^()]*\))*,\s*null\)/)
+    expect(route).not.toMatch(
+      /context:\s*null|operations\.(?:cancel|delete)\((?:[^()]|\([^()]*\))*,\s*null\)/,
+    )
+    // RFC-722: the negative control — the regex sees a `null` delete.
+    expect('const result = await operations.delete(id, null)\n').toMatch(
+      /context:\s*null|operations\.(?:cancel|delete)\((?:[^()]|\([^()]*\))*,\s*null\)/,
+    )
+  })
+
+  // RFC-722: the room's seven command routes create one context each the same way (the room route binding has no other
+  // way to reach the factory; the queries create none).
+  test('the room routes create one context per command, from the request principal and the transport marker', () => {
+    const route = read(ROOM_ROUTES)
+    expect(route.split('commandContextOf(c)').length - 1).toBe(7)
+    expect(route).toContain(
+      'dependencies.commandContexts.forRequest(requestPrincipalOf<Actor>(c), requestTransportOf(c))',
+    )
+    expect(route).toContain('readonly commandContexts: TaskCommandContextFactory')
+    expect(route).not.toMatch(/,\s*null,?\s*\)/)
+    // RFC-722 implementation gate N8: the negative control — the regex sees a room command handed `null` for its context.
+    expect("          { taskId: c.req.param('taskId') },\n          null,\n        ),\n").toMatch(
+      /,\s*null,?\s*\)/,
+    )
+  })
+
+  // RFC-722 R6 (W9-C2 item 1, "do not do"): the events a driver writes after the command returned carry no ids. The
+  // drive and the engine never see a command context, so no event they write can carry one.
+  test('the drive and the engine name no command context or command identity', () => {
+    const names = /\bTaskCommandContext\b|\btaskCommandEventIdentity\b|\bcommittedEventIdentity\b/
+    const files = [
+      ...walkTs(join(SRC, 'modules/task-execution/engine')),
+      ...walkTs(join(SRC, 'modules/task-execution/application/drive')),
+    ]
+    expect(files.length).toBeGreaterThan(40)
+    expect(files.filter((file) => names.test(readFileSync(file, 'utf8')))).toEqual([])
+    // Negative control: a drive file that took the context is reported.
+    expect(
+      names.test("import type { TaskCommandContext } from '../ports/taskCommandContext'"),
+    ).toBe(true)
   })
 })
+
+function walkTs(dir: string): string[] {
+  const out: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...walkTs(path))
+    else if (entry.name.endsWith('.ts')) out.push(path)
+  }
+  return out
+}
 
 describe('RFC-663 — composition', () => {
   test('task route composition requires the command context factory before registering handlers', () => {

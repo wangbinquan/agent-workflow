@@ -8,7 +8,8 @@
 //   · every side event in order — frames, the room's fact changes, task-execution's after-commit fact changes, drives,
 //     resumability checks and the collaborator calls — each stamped with the number of room statements dispatched before
 //     it (`at`), so a frame published inside the transaction or a drive moved ahead of the frames shows;
-//   · the identities of the committed events the call appended (operation ref, event group id, ordinal, correlation ref);
+//   · the identities of the committed events the call appended (operation ref, event group id, ordinal, correlation ref
+//     and — RFC-722 — causation ref);
 //   · the task status transitions;
 //   · a SHA-256 of the room's statement stream: the statements that name one of the room's four tables, the agent / grant
 //     read of the visibility check, and the transaction framing (SQL text and bound values, in order);
@@ -52,6 +53,22 @@ import { withTargetMintIdentity } from './rfc395Mint'
 export const ROOM_GOLDEN_CLOCK = 1_600_000_000_000
 const T = ROOM_GOLDEN_CLOCK
 
+/**
+ * RFC-722: the command context every golden call runs with (the room's routes create one per request). Fixed ids, so
+ * the recorded identities are deterministic: RFC-722 moved the room events' correlation ref from the per-call event
+ * group id to this correlation id and set their causation ref to this operation id (`rfc678` maps HEAD's fixture).
+ */
+export const ROOM_GOLDEN_COMMAND_CONTEXT = Object.freeze({
+  operation: Object.freeze({
+    authority: Object.freeze({}),
+    operationId: 'rfc722-golden-operation',
+    correlationId: 'rfc722-golden-correlation',
+    causationId: 'rfc722-golden-cause',
+    now: 0,
+  }),
+  transport: 'http' as const,
+})
+
 /** What the room's composition takes besides its participant factories and the two resource-catalog parts. */
 export interface RoomGoldenDependencies {
   readonly db: PersistenceDb
@@ -72,6 +89,8 @@ export interface RoomGoldenDependencies {
 }
 
 type Call = (authority: never, input: never) => Promise<unknown>
+/** RFC-722: a room command also takes its route's command context. */
+type CommandCall = (authority: never, input: never, context: never) => Promise<unknown>
 export interface RoomUnderTest {
   readonly commands: Readonly<
     Record<
@@ -82,7 +101,7 @@ export interface RoomUnderTest {
       | 'saveDynamicWorkflow'
       | 'updateConfig'
       | 'cancelAssignment',
-      Call
+      CommandCall
     >
   >
   readonly queries: Readonly<Record<'pendingCount' | 'pending' | 'room', Call>>
@@ -634,7 +653,11 @@ const A = {
 const command =
   (context: RoomGoldenContext, name: keyof RoomUnderTest['commands']) =>
   (authority: DirectAuthenticatedAuthority, input: unknown) =>
-    context.room.commands[name](authority as never, input as never)
+    context.room.commands[name](
+      authority as never,
+      input as never,
+      ROOM_GOLDEN_COMMAND_CONTEXT as never,
+    )
 
 export const ROOM_GOLDEN_SCENARIOS: readonly RoomGoldenScenario[] = [
   {
@@ -1159,6 +1182,7 @@ export async function recordRoomGolden(
             eventGroupId: event.eventGroupId,
             eventGroupOrdinal: event.eventGroupOrdinal,
             correlationRef: event.correlationRef,
+            causationRef: event.causationRef,
             eventType: event.eventType,
           }
         }),

@@ -15,7 +15,14 @@ export interface TaskCommandEventIdentity {
   readonly causationRef: string
 }
 
-/** The identity a command-written task event carries; none without a context (internal callers). */
+/**
+ * The identity a command-written task event carries; none without a context (internal callers). RFC-722: a non-null
+ * context always yields one, so a write that must carry the command's ids can require it by type.
+ */
+export function taskCommandEventIdentity(context: TaskCommandContext): TaskCommandEventIdentity
+export function taskCommandEventIdentity(
+  context: TaskCommandContext | null | undefined,
+): TaskCommandEventIdentity | undefined
 export function taskCommandEventIdentity(
   context: TaskCommandContext | null | undefined,
 ): TaskCommandEventIdentity | undefined {

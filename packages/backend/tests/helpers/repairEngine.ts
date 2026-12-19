@@ -32,6 +32,7 @@ import {
 } from '@/modules/task-execution/application/taskRepair'
 import { createTaskRepairStore } from '@/modules/task-execution/infrastructure/taskRepairStore'
 import type { TaskRouteLifecycleAlertNotice } from '@/modules/task-execution/public/types'
+import type { TaskCommandContext } from '@/modules/task-execution/application/ports/taskCommandContext'
 import {
   composePortArtifactOperations,
   createFilePortArtifactContent,
@@ -40,6 +41,7 @@ import { createFileWorkspacePresenceQueries } from '@/modules/source-control/com
 import { createFileRepositoryWorkspaceReadQueries } from '@/modules/source-control/composition'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { testTaskRealtimeTopic } from './realtimeTopics'
+import { testTaskCommandContext } from './taskCommandContext'
 
 type Dependencies = Parameters<typeof createTaskRepairOperations>[0]
 
@@ -86,6 +88,7 @@ export interface RepairEngine {
     readonly actorUserId?: string | null
     readonly onAlert?: (row: TaskRouteLifecycleAlertNotice, transition: 'new' | 'promoted') => void
     readonly onResolved?: (taskId: string) => void
+    readonly context?: TaskCommandContext
   }): Promise<Awaited<ReturnType<TaskRepairOperations['applyRepair']>>>
 }
 
@@ -167,6 +170,9 @@ export function createRepairEngine(
     },
     async applyRepairOption(input) {
       return await repairs.applyRepair({
+        // RFC-722: a caller-chosen context (the route's), else a fresh test one — the public contract takes a non-null
+        // context; only the automatic loop (its own binding) runs without one.
+        context: input.context ?? testTaskCommandContext(),
         actor: actorFor(input.actorUserId ?? null),
         taskId: input.taskId,
         alertId: input.alertId,

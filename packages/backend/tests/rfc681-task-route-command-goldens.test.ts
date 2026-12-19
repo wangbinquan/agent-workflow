@@ -8,6 +8,11 @@
 // call keeps) and fails on any difference: a statement added, dropped, reordered or re-bound, a transaction boundary
 // moved, a port or effect call moved across a statement, a clock or id draw added or moved, a different error, a
 // different committed event identity or row change. `AW_RFC681_RECORD_GOLDENS=1` re-records (only ever on HEAD).
+//
+// RFC-722 (RFC-294 W9-C2 step 2) changed the escalations on purpose and re-recorded on its candidate: the escalation and
+// child-cancel scenarios (R11, R16, S03–S05 and S13's escalating case) now write their `failed` event with the command's
+// two ids (RFC-663's convention extended to the failure paths), so those ids and the row / statement digests covering
+// them are all that moved — checked field by field against the HEAD recording (rfc722 design §6).
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

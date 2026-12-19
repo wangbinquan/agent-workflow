@@ -20,6 +20,7 @@ import type { CollaborationRuntimeMechanics } from '../ports/collaborationRuntim
 import type { NodeRunPromptOperations } from '../ports/nodeRunPromptContent'
 import type { RepositoryPreparationRetryCommand } from '../ports/taskAutoResumeCommand'
 import type { TaskCommandContext } from '../ports/taskCommandContext'
+import type { TaskDeletionResult } from '../ports/taskDeletion'
 import type { TaskExecutionPersistence } from '../ports/taskExecutionPersistence'
 import type { TaskExecutionResourceAuthority } from '../ports/taskExecutionResourceSnapshots'
 import type {
@@ -95,8 +96,8 @@ export interface TaskRouteOperationsPorts {
   readonly commands: TaskRouteCommandStore
   /** RFC-675: the repair's alert, task, node-run and audit rows. */
   readonly repairStore: TaskRepairStore
-  /** The task deletion (its transaction, effects and announcements). */
-  readonly deleteTask: TaskRouteOperations['delete']
+  /** The task deletion (its transaction, effects and announcements); RFC-722: the route operation logs around it. */
+  readonly deleteTask: (taskId: string) => Promise<TaskDeletionResult>
   /** The multipart launch's form parser. */
   readonly parseMultipart: TaskRouteMultipartParser
 }
@@ -259,7 +260,10 @@ export function createTaskRouteOperations(
         ),
       )
     },
-    delete: (taskId) => dependencies.deleteTask(taskId),
+    // RFC-722: the deletion writes no committed event (the cascade drops the rows; the lifecycle facts survive as Event
+    // Center records); the command's ids reach its log line only.
+    delete: (taskId, context) =>
+      logged('task.delete', context, taskId, () => dependencies.deleteTask(taskId)),
     async resume({ actor, taskId, context }) {
       return logged('task.resume', context, taskId, async () => {
         await resumeTaskAs(actor, taskId, context)
@@ -349,7 +353,9 @@ export function createTaskRouteOperations(
       )
     },
     repairOptions: (input) => repairs.repairOptions(input),
-    applyRepair: (input) => repairs.applyRepair(input),
+    // RFC-722: the repair's lifecycle events (its own transition and the resume it hands over to) carry the context's ids.
+    applyRepair: (input) =>
+      logged('task.repair', input.context, input.taskId, () => repairs.applyRepair(input)),
   }
   return Object.freeze({ ...operations, automaticRepair: repairs.automaticRepair })
 }

@@ -3,7 +3,7 @@
 - **状态**：In Progress（2026-12-18，设计门之后；同日 Draft）。依据：只读 subagent 的 W9-C2 调研（HEAD `431af5226`，RFC-721 design §0 第 1 条的第 2、5、8 项），本会话读码复核
   （`application/taskRoutes/retryNode.ts` 的失败升级、`application/ports/taskRuntimeLifecyclePersistence.ts` 与其适配器的身份转交、RFC-663 design §0 的约定）。
   用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；
-  本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0 / §1 / §2，记录见 design §5）。
+  本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0 / §1 / §2，记录见 design §5）；实现门同日通过（无 blocking，处置与复验见 design §7）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.6 的 W9-C2（逐条裁定见 [RFC-721](../RFC-721-single-error-family/design.md) §0 第 1 条）。
 
 ## 1. 背景
@@ -33,7 +33,9 @@ operationId，每个命令写一行结构化日志（`loggedTaskCommand`）。�
 没有关闭或收缩任何既有能力。可观察的变化（按 RFC-663 的约定补齐，没有新的对外接口）：
 
 - 上述事件在 `committed_events` 里的 `correlation_ref` / `causation_ref` 由空（房间：事件组 id）变为命令上下文的 id；`payload_json` 含这两个 id，`payload_digest` 随之变化（设计门实测）；
-- 删除、修复与房间命令各多一行命令日志。
+- 删除、修复与房间命令各多一行命令日志；
+- 修复交给恢复之后，恢复意图的 id 与恢复世代的 `operation_ref` 是请求的 operationId（RFC-663 的约定：命令引起的恢复以命令的 operation id 为意图；改前新铸一个 ULID），
+  没有 API 暴露这两个值（实现门发现，design §0 第 2 条）。
 
 ## 5. 用户故事
 

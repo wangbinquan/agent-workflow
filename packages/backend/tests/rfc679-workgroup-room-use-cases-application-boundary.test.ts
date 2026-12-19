@@ -699,7 +699,7 @@ const ORDER: Readonly<Record<string, readonly string[]>> = {
     'await dependencies.dynamicWorkflow.validateGenerated(authority, {',
     "await dependencies.continuation.assertResumable(input.taskId, 'resume') const { rejectionComment",
     "dwStateJson: JSON.stringify({ ...rest, phase: 'executing' })",
-    "identity: identity('workgroup-task-room.confirm-dynamic-workflow.v1', nextId)",
+    "'workgroup-task-room.confirm-dynamic-workflow.v1', nextId, context",
     'if (rejectRounds >= 10) {',
     'dwStateJson: JSON.stringify(nextDw), now: at, }) const failed = await participant.failTask({',
     "await dependencies.continuation.assertResumable(input.taskId, 'resume') const { generatedDef",
@@ -747,10 +747,10 @@ const ORDER: Readonly<Record<string, readonly string[]>> = {
     "type: 'wg.message.created'",
     'await drive(input.taskId, result.continuation)',
     // RFC-713: the second (late) kick runs as the application's admitted work, its wait cut short by a freeze.
-    'await continueIfStillParked(input.taskId) // RFC-713: the second beat',
+    'await continueIfStillParked(input.taskId, context) // RFC-713: the second beat',
     'const lateKick = dependencies.work.launch(',
     'await waitOrAbort(LATE_KICK_DELAY_MS, signal)',
-    "if (applicationWorkAbortCause(signal) === 'daemon-shutdown') return await continueIfStillParked(input.taskId)",
+    "if (applicationWorkAbortCause(signal) === 'daemon-shutdown') return await continueIfStillParked(input.taskId, context)",
     'void lateKick.settled.catch(',
   ],
   cancelAssignment: [
@@ -1114,8 +1114,8 @@ describe('RFC-679 ④ the transactions and HEAD’s order', () => {
       commandFindings(
         swap(
           commands,
-          "        occurredAt: now(),\n        identity: identity('workgroup-task-room.dismissed-humans-kick.v1', nextId),\n",
-          "        identity: identity('workgroup-task-room.dismissed-humans-kick.v1', nextId),\n        occurredAt: now(),\n",
+          "        occurredAt: now(),\n        identity: identity('workgroup-task-room.dismissed-humans-kick.v1', nextId, context),\n",
+          "        identity: identity('workgroup-task-room.dismissed-humans-kick.v1', nextId, context),\n        occurredAt: now(),\n",
         ),
       ),
     ).toContain('continueIfStillParked: 0 × occurredAt: now(), identity: identity(')

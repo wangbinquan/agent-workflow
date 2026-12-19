@@ -30,6 +30,8 @@ import type {
   WorkgroupTaskRoomCommandDependencies,
   WorkgroupTaskRoomTransactionRunner,
 } from '../ports/workgroupTaskRoom'
+import type { TaskCommandContext } from '../ports/taskCommandContext'
+import { loggedTaskCommand, taskCommandLog } from '../taskCommandContext'
 import type { WorkgroupTaskRoomCommands } from './taskRoomContracts'
 import {
   identity,
@@ -97,7 +99,10 @@ export function createWorkgroupTaskRoomCommands(
    * 合一前 SQLite 的 configActions 用「立刻重读一次 + 2.5s 后再重读一次」兜这个窗口
    * （`kickIfParked` / `lateKick.unref()`），这里是同一条，只是准入换成房间的继续意图。
    */
-  const continueIfStillParked = async (taskId: string): Promise<void> => {
+  const continueIfStillParked = async (
+    taskId: string,
+    context: TaskCommandContext,
+  ): Promise<void> => {
     const continuation = await withTransaction(async (_room, participant) => {
       // 任务行归 TaskExecution，房间只能通过参与者读它（rfc345 的边界锁：房间不得 import `tasks`）。
       const fresh = await participant.load(taskId)
@@ -107,14 +112,14 @@ export function createWorkgroupTaskRoomCommands(
         expectedStatus: fresh.status,
         actorUserId: dependencies.systemUserId,
         occurredAt: now(),
-        identity: identity('workgroup-task-room.dismissed-humans-kick.v1', nextId),
+        identity: identity('workgroup-task-room.dismissed-humans-kick.v1', nextId, context),
       })
       return continued?.intentId ?? null
     })
     await drive(taskId, continuation)
   }
   const commands = Object.freeze<WorkgroupTaskRoomCommands>({
-    async postMessage(authority, input) {
+    async postMessage(authority, input, context) {
       const result = await withTransaction(async (room, participant) => {
         const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         const parsed = PostMessageSchema.safeParse(inputBody(input.submission))
@@ -170,7 +175,7 @@ export function createWorkgroupTaskRoomCommands(
             expectedStatus: loaded.task.status,
             actorUserId: authority.user.id,
             occurredAt: at,
-            identity: identity('workgroup-task-room.post-message.v1', nextId),
+            identity: identity('workgroup-task-room.post-message.v1', nextId, context),
           })
           continuation = continued?.intentId ?? null
         }
@@ -196,7 +201,7 @@ export function createWorkgroupTaskRoomCommands(
       await drive(input.taskId, result.continuation)
       return result.receipt
     },
-    async deliverAssignment(authority, input) {
+    async deliverAssignment(authority, input, context) {
       const result = await withTransaction(async (room, participant) => {
         const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         const parsed = DeliverSchema.safeParse(inputBody(input.submission))
@@ -257,7 +262,7 @@ export function createWorkgroupTaskRoomCommands(
             expectedStatus: loaded.task.status,
             actorUserId: authority.user.id,
             occurredAt: at,
-            identity: identity('workgroup-task-room.deliver-assignment.v1', nextId),
+            identity: identity('workgroup-task-room.deliver-assignment.v1', nextId, context),
           })
           continuation = continued?.intentId ?? null
         }
@@ -277,7 +282,7 @@ export function createWorkgroupTaskRoomCommands(
       await drive(input.taskId, result.continuation)
       return { messageId: result.messageId }
     },
-    async confirmGate(authority, input) {
+    async confirmGate(authority, input, context) {
       const result = await withTransaction(async (room, participant) => {
         const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         const parsed = ConfirmSchema.safeParse(inputBody(input.submission))
@@ -318,7 +323,7 @@ export function createWorkgroupTaskRoomCommands(
           expectedStatus: 'awaiting_review',
           actorUserId: authority.user.id,
           occurredAt: at,
-          identity: identity('workgroup-task-room.confirm-gate.v1', nextId),
+          identity: identity('workgroup-task-room.confirm-gate.v1', nextId, context),
           closeHolder: {
             rerunCause: 'wg-gate',
             reason: parsed.data.decision === 'approve' ? 'wg-gate-approved' : 'wg-gate-rejected',
@@ -373,7 +378,7 @@ export function createWorkgroupTaskRoomCommands(
       await drive(input.taskId, result.continuation)
       return { decision: result.decision }
     },
-    async confirmDynamicWorkflow(authority, input) {
+    async confirmDynamicWorkflow(authority, input, context) {
       const result = await withTransaction(async (room, participant) => {
         const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         const parsed = ConfirmSchema.safeParse(inputBody(input.submission))
@@ -428,7 +433,7 @@ export function createWorkgroupTaskRoomCommands(
             actorUserId: authority.user.id,
             occurredAt: at,
             workflowSnapshot: JSON.stringify(definition),
-            identity: identity('workgroup-task-room.confirm-dynamic-workflow.v1', nextId),
+            identity: identity('workgroup-task-room.confirm-dynamic-workflow.v1', nextId, context),
             closeHolder: { rerunCause: 'dw-gate', reason: 'dw-gate-approved' },
           })
           if (continued === null) {
@@ -459,7 +464,7 @@ export function createWorkgroupTaskRoomCommands(
             errorSummary: 'dw-reject-exhausted',
             errorMessage: `dynamic workflow rejected ${rejectRounds} time(s) — DW_MAX_REJECT_ROUNDS reached`,
             occurredAt: at,
-            identity: identity('workgroup-task-room.reject-dynamic-workflow.v1', nextId),
+            identity: identity('workgroup-task-room.reject-dynamic-workflow.v1', nextId, context),
             closeHolder: { rerunCause: 'dw-gate', reason: 'dw-gate-rejected' },
           })
           if (failed === null) {
@@ -491,7 +496,7 @@ export function createWorkgroupTaskRoomCommands(
           expectedStatus: 'awaiting_review',
           actorUserId: authority.user.id,
           occurredAt: at,
-          identity: identity('workgroup-task-room.reject-dynamic-workflow.v1', nextId),
+          identity: identity('workgroup-task-room.reject-dynamic-workflow.v1', nextId, context),
           closeHolder: { rerunCause: 'dw-gate', reason: 'dw-gate-rejected' },
         })
         if (continued === null) {
@@ -535,7 +540,7 @@ export function createWorkgroupTaskRoomCommands(
       })
       return dependencies.dynamicWorkflow.create(authority, prepared)
     },
-    async updateConfig(authority, input) {
+    async updateConfig(authority, input, context) {
       const result = await withTransaction(async (room, participant) => {
         const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         if (['done', 'failed', 'canceled'].includes(loaded.task.status)) {
@@ -819,7 +824,7 @@ export function createWorkgroupTaskRoomCommands(
             expectedStatus: loaded.task.status,
             actorUserId: authority.user.id,
             occurredAt: at,
-            identity: identity('workgroup-task-room.update-config.v1', nextId),
+            identity: identity('workgroup-task-room.update-config.v1', nextId, context),
           })
           continuation = continued?.intentId ?? null
         }
@@ -841,7 +846,7 @@ export function createWorkgroupTaskRoomCommands(
       await drive(input.taskId, result.continuation)
       if (result.dismissedHumans) {
         // 紧接着一次，外加 2.5s 后一次：慢一拍才提交的 park 也能被接住（形态同合一前）。
-        await continueIfStillParked(input.taskId)
+        await continueIfStillParked(input.taskId, context)
         // RFC-713: the second beat runs as the application's admitted work — a provider switch's freeze cuts the wait
         // short and kicks at once, so the kick lands before the freeze completes instead of after it (in the frozen
         // source). A daemon shutdown skips it (the process exits before the beat, as the unref'd timer did). Refused
@@ -851,7 +856,7 @@ export function createWorkgroupTaskRoomCommands(
           async (signal) => {
             await waitOrAbort(LATE_KICK_DELAY_MS, signal)
             if (applicationWorkAbortCause(signal) === 'daemon-shutdown') return
-            await continueIfStillParked(input.taskId)
+            await continueIfStillParked(input.taskId, context)
           },
           { abortOnClose: true },
         )
@@ -920,5 +925,42 @@ export function createWorkgroupTaskRoomCommands(
       })
     },
   })
-  return commands
+  // RFC-722 (RFC-663's convention): each room command writes one `task command` line with its context's ids — on
+  // success, and on failure with the error code. The name is the route's process-metrics action where it has one.
+  const logged = <T>(
+    command: string,
+    context: TaskCommandContext,
+    taskId: string,
+    run: () => Promise<T>,
+  ): Promise<T> => loggedTaskCommand(taskCommandLog, command, context, taskId, run)
+  return Object.freeze<WorkgroupTaskRoomCommands>({
+    postMessage: (authority, input, context) =>
+      logged('workgroup.message', context, input.taskId, () =>
+        commands.postMessage(authority, input, context),
+      ),
+    deliverAssignment: (authority, input, context) =>
+      logged('workgroup.deliver', context, input.taskId, () =>
+        commands.deliverAssignment(authority, input, context),
+      ),
+    confirmGate: (authority, input, context) =>
+      logged('workgroup.confirm', context, input.taskId, () =>
+        commands.confirmGate(authority, input, context),
+      ),
+    confirmDynamicWorkflow: (authority, input, context) =>
+      logged('workgroup.plan-confirm', context, input.taskId, () =>
+        commands.confirmDynamicWorkflow(authority, input, context),
+      ),
+    saveDynamicWorkflow: (authority, input, context) =>
+      logged('workgroup.save-as-workflow', context, input.taskId, () =>
+        commands.saveDynamicWorkflow(authority, input, context),
+      ),
+    updateConfig: (authority, input, context) =>
+      logged('workgroup.config', context, input.taskId, () =>
+        commands.updateConfig(authority, input, context),
+      ),
+    cancelAssignment: (authority, input, context) =>
+      logged('workgroup.cancel-assignment', context, input.taskId, () =>
+        commands.cancelAssignment(authority, input, context),
+      ),
+  })
 }

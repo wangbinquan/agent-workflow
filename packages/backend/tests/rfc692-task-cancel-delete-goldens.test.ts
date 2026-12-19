@@ -10,6 +10,10 @@
 // added, dropped, reordered, re-bound or moved to another connection, a port call moved across a statement, a clock or id
 // draw moved, a retry budget or swallowed error changed, a frame or claim transition moved, a different response, error or
 // row. `AW_RFC692_RECORD_GOLDENS=1` re-records (only ever on HEAD).
+//
+// RFC-722 (RFC-294 W9-C2 step 2) changed the delete on purpose and re-recorded on its candidate: every delete call now
+// writes its one `task-command` log line (`ok`, or `failed` with the error code); nothing else moved — checked field by
+// field against the HEAD recording (rfc722 design §6).
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

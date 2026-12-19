@@ -53,6 +53,7 @@ import { runStuckTaskDetector } from './lifecycleAlerts/stuckTaskDetector'
 import type { Actor } from './ports/actor'
 import type { CollaborationRuntimeMechanics } from './ports/collaborationRuntimeMechanics'
 import type { TaskClarifyRepairPort, TaskReviewRepairPort } from './ports/collaborationRepair'
+import type { TaskCommandContext } from './ports/taskCommandContext'
 import type { TaskLifecycleAlertNotices } from './ports/taskDiagnostics'
 import type { TaskExecutionPersistence } from './ports/taskExecutionPersistence'
 import type { ActiveTaskExecutionParticipant } from './ports/taskExecutionRuntimeParticipants'
@@ -64,6 +65,7 @@ import type {
 } from './ports/taskRepairStore'
 import type { TaskLifecycleAutoRepairBinding } from './recovery/autoRepair'
 import { createRunHistorySnapshot } from './runHistory'
+import { taskCommandEventIdentity } from './taskCommandContext'
 import type { TaskRouteOperations } from '../public/commands'
 
 type RepairOperations = Pick<TaskRouteOperations, 'repairOptions' | 'applyRepair'>
@@ -87,6 +89,11 @@ interface RepairExecutionInput {
   readonly alertId: string
   readonly optionId: string
   readonly actorUserId: string | null
+  /**
+   * RFC-722: the route's command context (its events carry the ids, RFC-663's convention); `null` for the automatic
+   * loop, which runs without a request — its events keep both ids null.
+   */
+  readonly context: TaskCommandContext | null
   readonly resume: (taskId: string) => Promise<void>
   readonly onAlert?: (row: LifecycleAlertRow, transition: 'new' | 'promoted') => void
   readonly onResolved?: (taskId: string) => void
@@ -137,7 +144,12 @@ export interface TaskRepairDependencies {
    * 此前这里要三样（`children` / `topology` / `resumeRuntimeFor`），而它们只在一处组合成这一句；
    * 收成一个端口之后，没有装配完整 runtime 的组合根（`server.ts` 那条）也能接上同一份实现。
    */
-  readonly resumeTaskAs: (actor: Actor, taskId: string) => Promise<void>
+  readonly resumeTaskAs: (
+    actor: Actor,
+    taskId: string,
+    /** RFC-722: the repair's context, so the resume it hands over to carries the request's ids (as retry / sync do). */
+    context: TaskCommandContext | null,
+  ) => Promise<void>
   readonly collaborationRuntime: CollaborationRuntimeMechanics
   readonly clarify: TaskClarifyRepairPort
   readonly review: TaskReviewRepairPort
@@ -814,6 +826,7 @@ async function setTask(
     allowTerminal?: boolean
     finishedAt: number | null
     errorMessage: string
+    context: TaskCommandContext | null
   }>,
 ): Promise<void> {
   const won = await dependencies.persistence.runtimeLifecycle.trySet({
@@ -830,6 +843,8 @@ async function setTask(
     },
     now: dependencies.now?.() ?? Date.now(),
     reason: input.optionId,
+    // RFC-722: the repair's own lifecycle write carries the command's ids; the automatic loop has none.
+    committedEventIdentity: taskCommandEventIdentity(input.context),
   })
   if (!won) {
     throw new ConflictError(
@@ -845,6 +860,7 @@ async function applyAction(
   optionId: RepairOptionId,
   action: RepairAction,
   taskErrorMessage: string,
+  context: TaskCommandContext | null,
 ): Promise<AppliedRepair> {
   const now = dependencies.now ?? Date.now
   switch (action.kind) {
@@ -864,6 +880,7 @@ async function applyAction(
         ...(action.allowTerminal === true ? { allowTerminal: true } : {}),
         finishedAt: action.finishedAt === 'clear' ? null : now(),
         errorMessage: taskErrorMessage,
+        context,
       })
       return {
         before: { task: { id: ctx.task.id, status: ctx.task.status } },
@@ -922,6 +939,7 @@ async function applyAction(
         to: 'interrupted',
         finishedAt: now(),
         errorMessage: taskErrorMessage,
+        context,
       })
       return {
         before: {
@@ -1189,7 +1207,14 @@ export function createTaskRepairOperations(input: TaskRepairDependencies): TaskR
       ? `RFC-057 repair ${optionId} via alert ${ctx.alert.id}`
       : `RFC-057 repair ${optionId}`
     try {
-      applied = await applyAction(engine, ctx, optionId, prepared.action, taskErrorMessage)
+      applied = await applyAction(
+        engine,
+        ctx,
+        optionId,
+        prepared.action,
+        taskErrorMessage,
+        input.context,
+      )
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       const staleAutomaticTask =
@@ -1286,8 +1311,9 @@ export function createTaskRepairOperations(input: TaskRepairDependencies): TaskR
         alertId: input.alertId,
         optionId: input.optionId,
         actorUserId: input.actor.user.id,
+        context: input.context,
         resume: async (taskId) => {
-          await dependencies.resumeTaskAs(input.actor, taskId)
+          await dependencies.resumeTaskAs(input.actor, taskId, input.context)
         },
         // RFC-569: the route's notices (a closed interface); an alert row leaves with its three public fields only.
         onAlert: (row, transition) =>
@@ -1308,6 +1334,8 @@ export function createTaskRepairOperations(input: TaskRepairDependencies): TaskR
             alertId: alert.id,
             optionId,
             actorUserId: null,
+            // RFC-722: the automatic loop has no inbound request — its events keep both ids null, and it logs no line.
+            context: null,
             resume: (taskId) => options.resume.resume(taskId),
             // RFC-671: the repair route's notices object and the same three public fields of a row (RFC-569).
             onAlert: (row, transition) =>

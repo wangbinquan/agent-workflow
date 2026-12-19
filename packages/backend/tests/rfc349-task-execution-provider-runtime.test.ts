@@ -42,7 +42,10 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
     expect(source).toContain('store: dependencies.repairStore,')
     expect(composition).toContain('repairStore: createTaskRepairStore(dependencies.db),')
     expect(source).toContain('repairOptions: (input) => repairs.repairOptions(input)')
-    expect(source).toContain('applyRepair: (input) => repairs.applyRepair(input)')
+    // RFC-722: the route operation logs the repair (`task.repair`) around the factory's repair.
+    expect(source).toContain(
+      "applyRepair: (input) =>\n      logged('task.repair', input.context, input.taskId, () => repairs.applyRepair(input)),",
+    )
     for (const text of [source, composition]) {
       expect(text).not.toContain('dependencies.repairs')
       expect(text).not.toContain('@/platform/persistence/sqlite')

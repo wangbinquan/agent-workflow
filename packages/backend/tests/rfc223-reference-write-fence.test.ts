@@ -15,6 +15,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // stored ref is grandfathered. RFC-228 intentionally ends the historical
 // allowance for never-resolved managed-Skill refs.
 
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import {
   patchAgentFixture,
   readAgentFixtures,
@@ -618,6 +619,7 @@ describeEachProvider('RFC-223 ordinary reference final-transaction fences', (har
             }),
           },
         },
+        testTaskCommandContext(),
       ),
     ).rejects.toMatchObject({ code: 'acl-missing-refs' })
     const stored = JSON.parse(

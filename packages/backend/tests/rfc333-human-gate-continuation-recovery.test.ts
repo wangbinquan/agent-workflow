@@ -1,4 +1,5 @@
 import { openReadonlySqliteDatabase } from '@/platform/persistence/sqlite/readonlySqliteDatabase'
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -363,11 +364,21 @@ async function handoff(db: PersistenceDb, readCommitted: () => Promise<string[]>
     })
     const actor = owner(ROOM_GOLDEN_USERS.owner)
     const submission = { kind: 'json-body' as const, body: JSON.stringify({ decision: 'approve' }) }
-    expect(await room.commands.confirmGate(actor, { taskId: gate, submission })).toMatchObject({
+    expect(
+      await room.commands.confirmGate(
+        actor,
+        { taskId: gate, submission },
+        testTaskCommandContext(),
+      ),
+    ).toMatchObject({
       decision: 'approve',
     })
     expect(
-      await room.commands.confirmDynamicWorkflow(actor, { taskId: graph, submission }),
+      await room.commands.confirmDynamicWorkflow(
+        actor,
+        { taskId: graph, submission },
+        testTaskCommandContext(),
+      ),
     ).toMatchObject({ decision: 'approve' })
     expect(wakes.map((w) => w.taskId).sort()).toEqual([gate, graph].sort())
     const before = await intents()
@@ -464,10 +475,14 @@ async function admittedRoom(db: PersistenceDb) {
   })
   const actor = owner(ROOM_GOLDEN_USERS.owner)
   const taskId = 'task-gate'
-  await room.commands.confirmGate(actor, {
-    taskId,
-    submission: { kind: 'json-body', body: JSON.stringify({ decision: 'approve' }) },
-  })
+  await room.commands.confirmGate(
+    actor,
+    {
+      taskId,
+      submission: { kind: 'json-body', body: JSON.stringify({ decision: 'approve' }) },
+    },
+    testTaskCommandContext(),
+  )
   expect(refs).toHaveLength(1)
   const ref = refs[0]!
   const { taskExecutionIntents } = tablesOf(db)
@@ -556,13 +571,17 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
     })
     expect((await loadWorkgroupTaskState(db, ref.taskId)).gateStatus).toBe('approved')
     expect(await roomWake.interruptPending(ref)).toBe(false)
-    await room.commands.postMessage(actor, {
-      taskId: ref.taskId,
-      submission: {
-        kind: 'json-body',
-        body: JSON.stringify({ body: 'Continue the approved work.' }),
+    await room.commands.postMessage(
+      actor,
+      {
+        taskId: ref.taskId,
+        submission: {
+          kind: 'json-body',
+          body: JSON.stringify({ body: 'Continue the approved work.' }),
+        },
       },
-    })
+      testTaskCommandContext(),
+    )
     expect(refs).toHaveLength(2)
     const successor = refs[1]!
     expect(successor.intentId).not.toBe(ref.intentId)

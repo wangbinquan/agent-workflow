@@ -1,4 +1,5 @@
 import { testTaskCommandContext } from './taskCommandContext'
+import type { TaskCommandContext } from '@/modules/task-execution/application/ports/taskCommandContext'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import { composeRepositoryPreparationLookup } from '@/modules/source-control/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
@@ -108,6 +109,8 @@ export interface RetryEngine {
     readonly nodeRunId: string
     readonly cascade?: boolean
     readonly actorUserId?: string | null
+    /** RFC-722: a caller-chosen context (three distinct ids); a fresh direct one by default. */
+    readonly context?: TaskCommandContext
   }): Promise<Task>
 }
 
@@ -268,7 +271,7 @@ export function createRetryEngine(
           taskId: input.taskId,
           nodeRunId: input.nodeRunId,
           cascade: input.cascade ?? true,
-          context: testTaskCommandContext(),
+          context: input.context ?? testTaskCommandContext(),
         },
       )
     },

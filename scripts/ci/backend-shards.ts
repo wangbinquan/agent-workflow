@@ -193,6 +193,9 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   // RFC-721: the error family's real paths on PostgreSQL (a transition refusal through both call sites of the shared state
   // machine, account errors over REST / MCP / CLI, the visibility middleware); core shards run the SQLite half.
   'packages/backend/tests/rfc721-single-error-family-behaviour.test.ts',
+  // RFC-722: the remaining task commands' ids, logs and exact answers on PostgreSQL (retry / sync escalations, delete,
+  // repair, the workgroup task room); core shards run the SQLite half.
+  'packages/backend/tests/rfc722-task-command-context-remainders.test.ts',
 ] as const)
 
 /**

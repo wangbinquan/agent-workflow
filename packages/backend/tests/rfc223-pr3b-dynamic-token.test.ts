@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
@@ -681,10 +682,14 @@ describe('RFC-223 AC16 — two-owner same-name dynamic members stay id-canonical
           MOCK_OPENCODE_CAPTURE_ARGV_TO: argvCapturePath,
         },
         () =>
-          room.commands.confirmDynamicWorkflow(ownerAuthority, {
-            taskId,
-            submission: { kind: 'json-body', body: JSON.stringify({ decision: 'approve' }) },
-          }),
+          room.commands.confirmDynamicWorkflow(
+            ownerAuthority,
+            {
+              taskId,
+              submission: { kind: 'json-body', body: JSON.stringify({ decision: 'approve' }) },
+            },
+            testTaskCommandContext(),
+          ),
       )
 
       const finalTask = (await readTaskFixtures(db, { id: taskId }))[0]

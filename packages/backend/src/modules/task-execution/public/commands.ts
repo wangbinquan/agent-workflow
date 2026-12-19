@@ -142,6 +142,9 @@ export interface TaskRouteOperations {
 
   // RFC-663: the five task commands carry the operation context their inbound adapter created. `cancel` and `resume`
   // also serve daemon-internal callers (digital employees, hosted recovery), which pass `null`: no inbound request.
+  // RFC-722: `delete` and `applyRepair` take it too, required and non-null: their only callers are the routes (MCP's
+  // `delete_task` and `repair_alert` dispatch into them), and RFC-663 allows `null` only for a real internal caller —
+  // the automatic repair loop runs through the repair operations' private input, where it is `null`.
   launchWorkflow(
     actor: AuthenticatedAuthoritySnapshot,
     task: StartTask,
@@ -153,7 +156,7 @@ export interface TaskRouteOperations {
     context: TaskCommandContext,
   ): Promise<Task>
   cancel(taskId: string, context: TaskCommandContext | null): Promise<Task>
-  delete(taskId: string): Promise<TaskRouteDeleteResult>
+  delete(taskId: string, context: TaskCommandContext): Promise<TaskRouteDeleteResult>
   resume(input: {
     readonly actor: AuthenticatedAuthoritySnapshot
     readonly taskId: string
@@ -204,5 +207,6 @@ export interface TaskRouteOperations {
     readonly optionId: string
     /** RFC-569: where the repair reports alert changes — the closed interface the diagnose pass already takes. */
     readonly notices: TaskLifecycleAlertNotices
+    readonly context: TaskCommandContext
   }): Promise<RepairResponse>
 }

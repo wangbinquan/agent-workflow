@@ -850,21 +850,23 @@ describeEachProvider('rfc359-w7 task route · A 段公共契约', (harness) => {
 
   test('A19 delete：非终态 / 框架内部 / 非终态子任务 / 非终态父任务四道前置门', async () => {
     const ops = operations(harness)
-    expect(await code(ops.delete('t_missing'))).toBe('task-not-found')
+    expect(await code(ops.delete('t_missing', testTaskCommandContext()))).toBe('task-not-found')
 
     const running = await seedTask(harness.db, { status: 'running' })
-    expect(await code(ops.delete(running))).toBe('task-not-terminal')
+    expect(await code(ops.delete(running, testTaskCommandContext()))).toBe('task-not-terminal')
 
     const internal = await seedTask(harness.db, { spaceKind: 'internal' })
-    expect(await code(ops.delete(internal))).toBe('task-internal')
+    expect(await code(ops.delete(internal, testTaskCommandContext()))).toBe('task-internal')
 
     const parent = await seedTask(harness.db)
     await seedTask(harness.db, { parentTaskId: parent, status: 'running' })
-    expect(await code(ops.delete(parent))).toBe('task-has-active-children')
+    expect(await code(ops.delete(parent, testTaskCommandContext()))).toBe(
+      'task-has-active-children',
+    )
 
     const liveParent = await seedTask(harness.db, { status: 'running' })
     const child = await seedTask(harness.db, { parentTaskId: liveParent })
-    expect(await code(ops.delete(child))).toBe('task-parent-active')
+    expect(await code(ops.delete(child, testTaskCommandContext()))).toBe('task-parent-active')
   })
 
   // RFC-359 AC-1（plan §5hn 之后的盘点，第 5 刀）：**合并解锁的两格覆盖**。
@@ -945,14 +947,17 @@ describeEachProvider('rfc359-w7 task route · A 段公共契约', (harness) => {
 
     const active = await seedTask(harness.db)
     activeTaskIds.add(active)
-    expect(await code(ops.delete(active)), '终态但仍有活进程 → 先取消').toBe('task-active')
+    expect(
+      await code(ops.delete(active, testTaskCommandContext())),
+      '终态但仍有活进程 → 先取消',
+    ).toBe('task-active')
 
     // **两门同时失败**——这是唯一能观测到次序的那一格（没有它，把两道门对调的变异会
     // 静静绿过去；`diff` 那一刀实撞过同样的事）。判据：先报永久性的主因。
     const internalAndActive = await seedTask(harness.db, { spaceKind: 'internal' })
     activeTaskIds.add(internalAndActive)
     expect(
-      await code(ops.delete(internalAndActive)),
+      await code(ops.delete(internalAndActive, testTaskCommandContext())),
       '框架内部是「永远不能直接删」，活进程只是「先取消再来」——先报前者',
     ).toBe('task-internal')
 

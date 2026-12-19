@@ -445,6 +445,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
         eventGroupId: ulid(),
         eventGroupOrdinal: 0,
         correlationRef: taskId,
+        causationRef: taskId,
       },
     }
     const result = await harness.session.transaction((tx) =>

@@ -326,6 +326,16 @@ export async function createProductionPerformanceApplication(
         module: workgroupTaskRoom,
         authorityFor: (actor) =>
           identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor),
+        // RFC-722: the room's command routes create their contexts the way bootstrap's factory does.
+        commandContexts: {
+          forRequest: (actor, transport) => ({
+            operation: identityAccess.contexts.fromAuthority(
+              identityAccess.directAuthority.authorityForLegacyProjection(actor),
+              transport,
+            ),
+            transport,
+          }),
+        },
       })
       mountTaskCatalogRoutes(app, taskCatalog)
       mountReviewRoutes(app, collaboration, appHome)

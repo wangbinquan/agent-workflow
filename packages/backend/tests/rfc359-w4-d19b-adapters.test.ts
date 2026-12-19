@@ -1,3 +1,4 @@
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 // RFC-359 W4-D19b —— 工作组任务房本体合一：SQLite 不再走 legacy engine 上的薄驱动，两个 provider 用同一份
@@ -184,10 +185,14 @@ describeEachProvider('RFC-359 W4-D19b —— 工作组任务房', (harness) => {
     const broadcasts: string[] = []
     const room = roomFor(harness.db, broadcasts)
 
-    await room.commands.postMessage(owner.authority, {
-      taskId,
-      submission: { kind: 'json-body', body: JSON.stringify({ body: 'hello squad' }) },
-    })
+    await room.commands.postMessage(
+      owner.authority,
+      {
+        taskId,
+        submission: { kind: 'json-body', body: JSON.stringify({ body: 'hello squad' }) },
+      },
+      testTaskCommandContext(),
+    )
     const { workgroupMessages } = tablesOf(harness.db)
     const rows = await harness.db
       .select({
@@ -206,10 +211,14 @@ describeEachProvider('RFC-359 W4-D19b —— 工作组任务房', (harness) => {
     // 空正文被 schema 拒绝，终态任务被生命周期判据拒绝——两条都在两个引擎上同样成立。
     expect(
       await codeOf(() =>
-        room.commands.postMessage(owner.authority, {
-          taskId,
-          submission: { kind: 'json-body', body: JSON.stringify({ body: '   ' }) },
-        }),
+        room.commands.postMessage(
+          owner.authority,
+          {
+            taskId,
+            submission: { kind: 'json-body', body: JSON.stringify({ body: '   ' }) },
+          },
+          testTaskCommandContext(),
+        ),
       ),
     ).toBe('workgroup-message-invalid')
 
@@ -219,10 +228,14 @@ describeEachProvider('RFC-359 W4-D19b —— 工作组任务房', (harness) => {
     })
     expect(
       await codeOf(() =>
-        room.commands.postMessage(owner.authority, {
-          taskId: finished,
-          submission: { kind: 'json-body', body: JSON.stringify({ body: 'too late' }) },
-        }),
+        room.commands.postMessage(
+          owner.authority,
+          {
+            taskId: finished,
+            submission: { kind: 'json-body', body: JSON.stringify({ body: 'too late' }) },
+          },
+          testTaskCommandContext(),
+        ),
       ),
     ).toBe('workgroup-task-terminal')
   })

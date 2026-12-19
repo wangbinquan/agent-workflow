@@ -310,6 +310,8 @@ export async function syncWorkflow(
     runs: syncRollbackRuns,
     allowedFrom: allowedFromForTaskEvent({ kind: 'sync-workflow' }),
     reason: 'syncTaskWorkflow',
+    // RFC-722: an escalation in the sync's own call carries the request's ids (as its hand-over event does).
+    context: input.context,
   })
 
   // RFC-109 F5 TOCTOU 复检:上面的校验 / diff 全是本地读,并发的 workflow PUT 可能在这个
@@ -347,7 +349,7 @@ export async function syncWorkflow(
       status: 'interrupted',
       errorSummary: row.errorSummary,
       occurredAt: now,
-      ...(identity === undefined ? {} : { identity }),
+      identity,
       // RFC-359 W8：这是两段式准入的**内部交棒**，不是任务真的中断了——第二段
       // `children.resume` 的 `admitResume` 马上把它 CAS 回 pending。不打这个标记，
       // 三个只看「状态值是不是终态」的消费者会在 PG 上把「同步进行中」谎报成
@@ -364,6 +366,7 @@ export async function syncWorkflow(
     runs: syncRollbackRuns,
     allowedFrom: ['interrupted'],
     reason: 'syncTaskWorkflow',
+    context: input.context,
   })
   await dependencies.resumeTaskAs(input.actor, input.taskId, input.context)
   const updated = await dependencies.store.reads.loadTask(input.taskId)

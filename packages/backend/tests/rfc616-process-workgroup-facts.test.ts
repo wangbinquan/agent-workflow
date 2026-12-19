@@ -10,6 +10,7 @@
 //     opened when it was minted and closed by the decision;
 //   - gate decisions: the room message a completion-gate decision leaves behind;
 //   - activity and texts: what people wrote, and only that.
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import {
@@ -309,21 +310,25 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
 
       // A person edits the running configuration in the room.
       const room = roomFor(db, { value: T0 + HOUR })
-      await room.commands.updateConfig(owner.authority, {
-        taskId,
-        submission: body({
-          maxRounds: 9,
-          removeMemberIds: ['m-coder'],
-          addMembers: [
-            {
-              memberType: 'human',
-              userId: 'u-late',
-              displayName: 'late',
-              roleDesc: 'reviews the release',
-            },
-          ],
-        }),
-      })
+      await room.commands.updateConfig(
+        owner.authority,
+        {
+          taskId,
+          submission: body({
+            maxRounds: 9,
+            removeMemberIds: ['m-coder'],
+            addMembers: [
+              {
+                memberType: 'human',
+                userId: 'u-late',
+                displayName: 'late',
+                roleDesc: 'reviews the release',
+              },
+            ],
+          }),
+        },
+        testTaskCommandContext(),
+      )
       await setPauseReason(db, taskId, 'max-rounds-wrapup')
 
       const [edited] = await facts.rosters([taskId])
@@ -437,24 +442,36 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
 
       // A person hands the worker another card by mentioning them.
       clock.value = T0 + 20 * MINUTE
-      const posted = await room.commands.postMessage(owner.authority, {
-        taskId,
-        submission: body({ body: '@coder also cover the retry path' }),
-      })
+      const posted = await room.commands.postMessage(
+        owner.authority,
+        {
+          taskId,
+          submission: body({ body: '@coder also cover the retry path' }),
+        },
+        testTaskCommandContext(),
+      )
       expect(posted.assignmentIds).toHaveLength(1)
       const mentionedCard = posted.assignmentIds[0]!
       // The person delivers their own card, and cancels the other one.
       clock.value = T0 + 30 * MINUTE
-      await room.commands.deliverAssignment(owner.authority, {
-        taskId,
-        assignmentId: 'card-human',
-        submission: body({ body: 'the spec is attached' }),
-      })
+      await room.commands.deliverAssignment(
+        owner.authority,
+        {
+          taskId,
+          assignmentId: 'card-human',
+          submission: body({ body: 'the spec is attached' }),
+        },
+        testTaskCommandContext(),
+      )
       clock.value = T0 + 40 * MINUTE
-      await room.commands.cancelAssignment(owner.authority, {
-        taskId,
-        assignmentId: 'card-dropped',
-      })
+      await room.commands.cancelAssignment(
+        owner.authority,
+        {
+          taskId,
+          assignmentId: 'card-dropped',
+        },
+        testTaskCommandContext(),
+      )
       // A later delivery message for the same card does not move the delivery time.
       await insertOne(db, workgroupMessages, {
         id: 'late-delivery',
@@ -541,10 +558,14 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
       const room = roomFor(db, clock)
       const facts = createProcessWorkgroupFacts(db)
       // A configuration edit is a person's `system` message too, and is no decision.
-      await room.commands.updateConfig(owner.authority, {
-        taskId,
-        submission: body({ maxRounds: 8 }),
-      })
+      await room.commands.updateConfig(
+        owner.authority,
+        {
+          taskId,
+          submission: body({ maxRounds: 8 }),
+        },
+        testTaskCommandContext(),
+      )
 
       const before = Date.now()
       const firstHolder = await openCompletionGate(db, taskId, 2)
@@ -569,10 +590,14 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
       // The person rejects; the leader works two more rounds and the gate opens again.
       const rejectedAt = after + 5 * MINUTE
       clock.value = rejectedAt
-      await room.commands.confirmGate(owner.authority, {
-        taskId,
-        submission: body({ decision: 'reject', comment: 'the concurrent path is not covered' }),
-      })
+      await room.commands.confirmGate(
+        owner.authority,
+        {
+          taskId,
+          submission: body({ decision: 'reject', comment: 'the concurrent path is not covered' }),
+        },
+        testTaskCommandContext(),
+      )
       const secondHolder = await openCompletionGate(db, taskId, 4)
       const secondOpenedAt = await startedAtOf(db, secondHolder)
 
@@ -605,10 +630,14 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
       const approvedHolder = await openCompletionGate(db, approvedId, 1)
       const approvedAt = Date.now() + 5 * MINUTE
       clock.value = approvedAt
-      await room.commands.confirmGate(owner.authority, {
-        taskId: approvedId,
-        submission: body({ decision: 'approve' }),
-      })
+      await room.commands.confirmGate(
+        owner.authority,
+        {
+          taskId: approvedId,
+          submission: body({ decision: 'approve' }),
+        },
+        testTaskCommandContext(),
+      )
       expect(await facts.gateRuns([approvedId])).toEqual([
         {
           taskId: approvedId,
@@ -823,10 +852,14 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
       // The person approves in the room.
       await patchTaskFixture(db, { id: taskId }, { status: 'awaiting_review' })
       const approvedAt = after + 5 * MINUTE
-      await roomFor(db, { value: approvedAt }).commands.confirmGate(owner.authority, {
-        taskId,
-        submission: body({ decision: 'approve' }),
-      })
+      await roomFor(db, { value: approvedAt }).commands.confirmGate(
+        owner.authority,
+        {
+          taskId,
+          submission: body({ decision: 'approve' }),
+        },
+        testTaskCommandContext(),
+      )
       const [closed] = await workgroups.gateRuns([taskId])
       const [decision] = await workgroups.gateDecisions([taskId])
       expect(closed).toMatchObject({ nodeRunId: gates[0]!.nodeRunId, closedAt: approvedAt })
@@ -946,6 +979,7 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
           taskId,
           submission: body({ decision: 'reject', comment: 'split it into smaller steps' }),
         },
+        testTaskCommandContext(),
       )
       expect(receipt).toEqual({ decision: 'reject' })
 
@@ -975,21 +1009,33 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
       const quietId = await seedGroupTask(db, 'quiet', owner.id, squad(owner.id))
       const clock = { value: T0 + 10 * MINUTE }
       const room = roomFor(db, clock)
-      await room.commands.postMessage(owner.authority, {
-        taskId,
-        submission: body({ body: 'please keep the changelog short' }),
-      })
+      await room.commands.postMessage(
+        owner.authority,
+        {
+          taskId,
+          submission: body({ body: 'please keep the changelog short' }),
+        },
+        testTaskCommandContext(),
+      )
       clock.value = T0 + 20 * MINUTE
-      await room.commands.postMessage(owner.authority, {
-        taskId,
-        submission: body({ body: '@coder cover the retry path' }),
-      })
+      await room.commands.postMessage(
+        owner.authority,
+        {
+          taskId,
+          submission: body({ body: '@coder cover the retry path' }),
+        },
+        testTaskCommandContext(),
+      )
       // Other things a person does in the room are not talk.
       clock.value = T0 + 30 * MINUTE
-      await room.commands.updateConfig(owner.authority, {
-        taskId,
-        submission: body({ maxRounds: 9 }),
-      })
+      await room.commands.updateConfig(
+        owner.authority,
+        {
+          taskId,
+          submission: body({ maxRounds: 9 }),
+        },
+        testTaskCommandContext(),
+      )
       const { workgroupMessages } = tablesOf(db)
       const other = { taskId, round: 1, mentionsJson: '[]', createdAt: T0 + 40 * MINUTE }
       // Neither is what members and the platform itself write, whatever the kind.

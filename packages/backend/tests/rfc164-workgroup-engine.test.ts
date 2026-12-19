@@ -1053,7 +1053,8 @@ describe('RFC-164 engine — source locks', () => {
       ROOM_COMMANDS_SRC.indexOf('const lateKick = dependencies.work.launch('),
       ROOM_COMMANDS_SRC.indexOf('return { changes: result.changes }'),
     )
-    expect(late).toContain('continueIfStillParked(input.taskId)')
+    // RFC-722: the late kick carries the config update's command context.
+    expect(late).toContain('continueIfStillParked(input.taskId, context)')
     expect(late).toContain('void lateKick.settled.catch(')
   })
 

@@ -57,6 +57,7 @@ import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBin
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 import {
   recordRoomGolden,
+  ROOM_GOLDEN_COMMAND_CONTEXT,
   ROOM_GOLDEN_SCENARIOS,
   type RoomComposer,
   type RoomGoldenRecord,
@@ -674,8 +675,9 @@ describe('RFC-678 ⑤ the wiring', () => {
     const end = text.indexOf('constcodeHostFetch', start)
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
+    // RFC-722: the room's command routes take the task routes' command context factory.
     expect(text.slice(start, end)).toContain(
-      'workgroupTasks:Object.freeze({module:workgroupTaskRoom,authorityFor}),',
+      'workgroupTasks:Object.freeze({module:workgroupTaskRoom,authorityFor,commandContexts:taskCommandContexts,}),',
     )
     expect(text.slice(0, start)).not.toContain('workgroupTasks:Object.freeze(')
     expect(text.slice(end)).not.toContain('workgroupTasks:Object.freeze(')
@@ -1111,9 +1113,27 @@ function asGolden(record: RoomGoldenRecord): unknown {
     engine: { roomStatements: record.roomStatements, eventAt: events.map((event) => event.at) },
   }
 }
+/**
+ * RFC-722: the one difference from HEAD's fixture — a room event's correlation ref is the command context's correlation
+ * id (HEAD: the call's event group id) and its causation ref the command's operation id (HEAD: null, not recorded). The
+ * operation ref, the event group id and its ordinal stay HEAD's.
+ */
 const fromFixture = (row: GoldenRow, engine: string): unknown => {
-  const { engines, ...rest } = row
-  return { ...rest, engine: engines[engine] }
+  const { engines, identities, ...rest } = row
+  return {
+    ...rest,
+    identities: identities.map((identity) => {
+      const recorded = identity as Readonly<Record<string, unknown>>
+      if (recorded.correlationRef !== recorded.eventGroupId)
+        throw new Error(`HEAD fixture: correlation ref is not the event group id (${row.label})`)
+      return {
+        ...recorded,
+        correlationRef: ROOM_GOLDEN_COMMAND_CONTEXT.operation.correlationId,
+        causationRef: ROOM_GOLDEN_COMMAND_CONTEXT.operation.operationId,
+      }
+    }),
+    engine: engines[engine],
+  }
 }
 
 describeEachProvider('RFC-678 ⑧ the moved room against the HEAD goldens', (harness) => {

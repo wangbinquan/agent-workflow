@@ -765,7 +765,7 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
       parentTaskId: parentId,
     })
 
-    await ops().delete(childId)
+    await ops().delete(childId, testTaskCommandContext())
 
     // RFC-311 P1-6：`branch_started_at` 是「子树 max(started_at)」的物化值。子树没了，
     // 它必须回落到父任务自己的 started_at；否则列表默认视图（按物化列排序的快路径）
