@@ -85,7 +85,7 @@ describeEachProvider('RFC-359 W4-B1 批 2b —— 任务执行读模型', (harne
     const db = harness.db
     const { id } = await seedTask(db)
     const reads = createTaskExecutionOwnReadModels(db)
-    expect(await reads.callGraphWorkspace.find(id)).toEqual({
+    expect<unknown>(await reads.callGraphWorkspace.find(id)).toEqual({
       taskId: id,
       worktreePath: `/tmp/worktree/${id}`,
       repos: [{ mountPath: '', worktreePath: `/tmp/worktree/${id}` }],

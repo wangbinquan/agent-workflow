@@ -8,6 +8,7 @@
 // application function against the volume. These tests run the real handler
 // over a fixture volume, next to a twin repository driven by the standalone
 // scope, and lock one command per use case with identical outcomes.
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -81,8 +82,8 @@ test('prepare, commit and preview are one volume command each with native outcom
       api: {} as CrewStationBusinessExecution,
     }).repositoryGitWorkspaces.bind({
       taskId: 'task',
-      workspaceRef: 'cs-workspace:task/repo',
-      repositoryRef: 'cs-workspace:task/repo',
+      workspaceRef: wsRef('cs-workspace:task/repo'),
+      repositoryRef: repoRef('cs-workspace:task/repo'),
     })
     const hosted = bindRepositoryCommitParticipant({
       repoPath: 'cs-workspace:task/repo',

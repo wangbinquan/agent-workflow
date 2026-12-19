@@ -1,5 +1,6 @@
 import type { RepositoryContentBaseline } from '@agent-workflow/shared'
 import type { UploadLineageEntry } from '../domain/changeCandidate'
+import type { WorkspaceRef } from '../domain/workspaceRef'
 import type {
   DeriveChangeCandidateResult,
   StageCandidateTreeResult,
@@ -77,7 +78,7 @@ export interface RepositoryPublicationSession {
   readonly endpointUrl: string
   readonly receipt: RepositoryPublicationReceipt
   runNetwork(
-    repoPath: string,
+    repoPath: WorkspaceRef,
     args: readonly string[],
     options?: RepositoryPublicationGitOptions,
   ): Promise<RepositoryPublicationGitResult>
@@ -371,6 +372,17 @@ export interface CandidateDeliveryParticipant {
     readonly publicationSubject?: RepositoryPublicationSubject
   }): Promise<PushCandidateResult>
 }
+
+// RFC-726 (RFC-294 W5 step two, lower half, one): the opaque workspace and repository references and their codec.
+export type { RepositoryRef, WorkspaceRef } from '../domain/workspaceRef'
+export {
+  boundRepositoryRef,
+  boundWorkspaceRef,
+  storedRepositoryRef,
+  storedWorkspaceRef,
+  workspaceRefFromStored,
+  workspaceRefOrNull,
+} from '../domain/workspaceRef'
 
 // RFC-585: the node-isolation errors Task Execution's diagnostics recognise (declared in the domain).
 export { IsoWorkspaceBlockedError, MergeAgentChildUnreapedError } from '../domain/isolationErrors'

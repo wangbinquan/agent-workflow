@@ -1,3 +1,4 @@
+import { wsRef } from './helpers/workspaceRefs'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -117,7 +118,7 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
     expect(rows[0]!.repoPath).toBe(scratchDir)
     expect(rows[0]!.repoUrl).toBe(null)
     expect(rows[0]!.baseBranch).toBe('main')
-    expect(rows[0]!.worktreePath).toBe(scratchDir)
+    expect(rows[0]!.worktreePath).toBe(wsRef(scratchDir))
   })
 
   test('S2 root-commit identity: platform default, overridden by resolved task identity', async () => {

@@ -1,3 +1,4 @@
+import { wsRef } from './helpers/workspaceRefs'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { composeTestRoomContinuation } from './helpers/legacyTaskDrive'
 // RFC-370: resume and human-gate admission must await selected workspace reads.
@@ -72,7 +73,7 @@ describeEachProvider('RFC-370 selected workspace resume presence', (harness) => 
         getTask: (id) => getTask(harness.db, id),
         taskRecoveryOperations: taskRecoveryOperations(harness.db),
         async worktreeExists(reference) {
-          expect(reference).toBe(workspace)
+          expect<unknown>(reference).toBe(workspace)
           entered.release()
           await release.pending
           if (result === 'unavailable') throw new Error('workspace presence unavailable')
@@ -117,7 +118,7 @@ describeEachProvider('RFC-370 selected workspace resume presence', (harness) => 
   for (const anyPresent of [true, false]) {
     test(`multi-repo sequential probes retain the original any-present predicate (${anyPresent})`, async () => {
       const { task, workspace } = await seed(harness.db)
-      const calls: string[] = [],
+      const calls: (string | null)[] = [],
         entered = barrier(),
         release = barrier()
       const refs = [1, 2, 3].map((n) => `${workspace}/repo-${n}`)
@@ -185,7 +186,7 @@ describeEachProvider('RFC-370 selected workspace resume presence', (harness) => 
       release = barrier()
     const workspacePresence = {
       expected: workspace,
-      async exists(reference: string) {
+      async exists(reference: string | null) {
         expect(reference).toBe(this.expected)
         entered.release()
         await release.pending
@@ -218,9 +219,11 @@ test('the independent local presence adapter retains real file existence behavio
   const root = mkdtempSync(join(tmpdir(), 'aw-rfc370-presence-'))
   const local = createFileWorkspacePresenceQueries()
   try {
-    expect(local.exists(root)).toBe(true)
-    expect(local.exists(join(root, 'missing'))).toBe(false)
-    expect(local.exists('')).toBe(false)
+    expect(local.exists(wsRef(root))).toBe(true)
+    expect(local.exists(wsRef(join(root, 'missing')))).toBe(false)
+    // RFC-726: an unbound workspace is `null` in the public signature, answered as the empty reference was.
+    expect(local.exists(null)).toBe(false)
+    expect(local.exists(wsRef(''))).toBe(false)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

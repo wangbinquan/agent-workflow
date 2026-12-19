@@ -4,6 +4,7 @@
 // registration is looked up first (`find`) and file reads resume an existing
 // parent only (`open`). A volume created by a release that predates this
 // operation answers a typed 410 instead of falling back to per-file commands.
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 import { DomainError } from '@/platform/errors/domainErrors'
 import type { CrewStationBusinessExecution } from '@/platform/crewstation/businessExecution'
 import { isCrewStationApiError } from '@/platform/crewstation/platformApi'
@@ -153,7 +154,9 @@ export function createHostedRepositoryRevisionContent(input: {
     return { size: first.size, bytes: Buffer.concat(chunks) }
   }
 
-  const bind = (workspaceRef: string): RepositoryRevisionContent => {
+  // RFC-726: an unbound reference (`null`) binds the stored empty reference, as before (texts and memo keys unchanged).
+  const bind = (reference: WorkspaceRef | null): RepositoryRevisionContent => {
+    const workspaceRef: string = reference ?? ''
     const workspace = locate(workspaceRef)
     const call = async <T>(request: CodeReviewVolumeRequest): Promise<T> => {
       if (workspace === null || (await input.workspaces.find(workspace.taskId)) === null)

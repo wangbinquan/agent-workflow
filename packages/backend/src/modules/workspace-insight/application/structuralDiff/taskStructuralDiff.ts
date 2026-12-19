@@ -17,6 +17,7 @@
 // task (a `cs-workspace:` volume) is analyzed in its volume. A terminal
 // generation is served from the store first: no worktree read, no volume wake.
 
+import { workspaceRefOrNull } from '@/modules/source-control/public/types'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import {
   canonicalRepoKeys,
@@ -176,7 +177,7 @@ export async function getTaskStructuralDiff(
     scope,
     generation: terminalGeneration(task),
   }
-  const content = reads.content.bind(task.worktreePath)
+  const content = reads.content.bind(workspaceRefOrNull(task.worktreePath))
   const stored = await storedFirst(reads, storeKey, content, deepOpts)
   if (stored !== null) return withContentDigest(stored)
 
@@ -243,7 +244,7 @@ export async function getTaskStructuralDiff(
   // RFC-089 P1: a repo worktree dir can outlive its source repo, so existence
   // isn't enough — drop non-git ones as bad shards (mirrors getTaskDiff).
   const presence = await Promise.all(
-    candidates.map((r) => reads.content.bind(r.worktreePath).presence()),
+    candidates.map((r) => reads.content.bind(workspaceRefOrNull(r.worktreePath)).presence()),
   )
   const usable = candidates.filter((_, i) => presence[i] === 'git')
   if (usable.length === 0) {
@@ -265,7 +266,7 @@ export async function getTaskStructuralDiff(
       scope,
       worktreePath: repo.worktreePath,
       fromRef: repo.baseCommit as string,
-      content: reads.content.bind(repo.worktreePath),
+      content: reads.content.bind(workspaceRefOrNull(repo.worktreePath)),
     })
     parts.push({ label: labelOf.get(repo) ?? 'repo', diff })
   }
@@ -359,7 +360,7 @@ async function getNodeStructuralDiff(
     const stored = await storedFirst(
       reads,
       storeKey,
-      reads.content.bind(task.worktreePath),
+      reads.content.bind(workspaceRefOrNull(task.worktreePath)),
       deepOpts,
     )
     if (stored !== null) return stored
@@ -371,7 +372,7 @@ async function getNodeStructuralDiff(
       const res = resolveNodeScope(perRepoNodeRuns([...rows], repo.mountPath), nodeRunId)
       if (res.kind !== 'between' && res.kind !== 'to-worktree') continue // node didn't write this repo
       hadSnapshot = true
-      const content = reads.content.bind(repo.worktreePath)
+      const content = reads.content.bind(workspaceRefOrNull(repo.worktreePath))
       if ((await content.presence()) !== 'git') {
         hadError = true
         continue
@@ -445,7 +446,7 @@ async function getNodeStructuralDiff(
     return emptyNodeDiff(task.id, nodeRunId, 'readonly-node-no-snapshot')
   }
   const worktreePath = task.worktreePath
-  const content = reads.content.bind(worktreePath)
+  const content = reads.content.bind(workspaceRefOrNull(worktreePath))
   const stored = await storedFirst(reads, storeKey, content, deepOpts)
   if (stored !== null) return stored
   if ((await content.presence()) !== 'git') {
@@ -551,7 +552,7 @@ async function getWrapperStructuralDiff(
     )
   }
   const worktreePath = task.worktreePath
-  const content = reads.content.bind(worktreePath)
+  const content = reads.content.bind(workspaceRefOrNull(worktreePath))
   const storeKey: StructuralDiffArtifactKey = {
     taskId: task.id,
     scope: 'wrapper',

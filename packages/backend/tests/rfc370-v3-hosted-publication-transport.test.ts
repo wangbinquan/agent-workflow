@@ -3,6 +3,7 @@
 // the deployment's Git credentials), never as local Git on a `cs-workspace:`
 // reference. Before this, the PostgreSQL daemon root's in-process transport ran
 // local git against the hosted reference and every hosted publish failed.
+import { wsRef } from './helpers/workspaceRefs'
 import { expect, test } from 'bun:test'
 import { createHostedRepositoryPublicationTransport } from '@/modules/source-control/infrastructure/crewstation/publicationTransport'
 import {
@@ -65,5 +66,5 @@ test('a non-hosted repository path is refused instead of running local Git', asy
     remoteUrl: 'http://gitlab.local/group/repo.git',
   })
   if (!opened.ok) throw new Error('fixture')
-  await expect(opened.session.runNetwork('/tmp/local/repo', ['push'])).rejects.toThrow()
+  await expect(opened.session.runNetwork(wsRef('/tmp/local/repo'), ['push'])).rejects.toThrow()
 })

@@ -1,3 +1,4 @@
+import { wsRef } from './helpers/workspaceRefs'
 import { createTestIsolationBinding } from './helpers/executionKernel'
 import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
@@ -261,7 +262,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         await expect(
           getCallTargets(
             callGraphIndex,
-            { find: async () => ({ ...workspace, worktreePath, repos: [] }) },
+            { find: async () => ({ ...workspace, worktreePath: wsRef(worktreePath), repos: [] }) },
             legacyId,
             'src/A.java#A.run',
             localRevisionContent,
@@ -722,7 +723,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             taskRecoveryOperations(harness.db),
             task,
             'resume',
-            existsSync,
+            (path) => existsSync(path ?? ''),
           )
         await preflight()
 
@@ -740,7 +741,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             recoveryEvents: o2Ports(harness.db).recoveryEvents,
           }),
           log,
-          workspacePresence: { exists: async (path: string) => existsSync(path) },
+          workspacePresence: { exists: async (path: string | null) => existsSync(path ?? '') },
           workspaceGitOperations: localWorkspaceGitOperations,
           activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
           get runtimeSessionLeases(): never {

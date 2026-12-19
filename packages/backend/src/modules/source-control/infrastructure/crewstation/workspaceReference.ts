@@ -1,8 +1,10 @@
+import type { WorkspaceRef } from '../../domain/workspaceRef'
+
 const PREFIX = 'cs-workspace:'
 
 /** References encode the owning AW task as well as its volume-relative path.
  * A container path alone is ambiguous because every task has its own /work. */
-export function hostedWorkspaceReference(taskId: string, path: string): string {
+export function hostedWorkspaceReference(taskId: string, path: string): WorkspaceRef {
   const relative = (path === '/work' ? '' : path.replace(/^\/work\//, '')).replace(/\/+$/, '')
   if (
     relative.startsWith('/') ||
@@ -12,7 +14,7 @@ export function hostedWorkspaceReference(taskId: string, path: string): string {
   ) {
     throw new Error('hosted-workspace-path-invalid')
   }
-  return `${PREFIX}${encodeURIComponent(taskId)}/${relative}`
+  return `${PREFIX}${encodeURIComponent(taskId)}/${relative}` as WorkspaceRef
 }
 
 export function parseHostedWorkspaceReference(reference: string): {
@@ -55,7 +57,7 @@ export function hostedVolumePaths<const K extends string>(
   return { owner, paths }
 }
 
-export function joinHostedWorkspaceReference(reference: string, relative: string): string {
+export function joinHostedWorkspaceReference(reference: string, relative: string): WorkspaceRef {
   const workspace = parseHostedWorkspaceReference(reference)
   return hostedWorkspaceReference(workspace.taskId, `${workspace.path}/${relative}`)
 }

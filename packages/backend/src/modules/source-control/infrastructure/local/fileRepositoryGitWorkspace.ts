@@ -11,6 +11,7 @@ import type {
   RepositoryGitWorkspaceScope,
 } from '../../application/ports/repositoryGitWorkspace'
 import { createFileRepositoryPreviewIndexPort } from './fileRepositoryPreviewIndex'
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 
 /** Native compatibility delegates to the original Git, discovery and index owners. */
 export function createFileRepositoryGitWorkspaceFactory(
@@ -29,7 +30,7 @@ export function createFileRepositoryGitWorkspaceFactory(
           operation,
         ),
       subrepository: (relativePath) =>
-        bind({ ...binding, workspaceRef: join(repoPath, relativePath) }),
+        bind({ ...binding, workspaceRef: join(repoPath, relativePath) as WorkspaceRef }),
     } satisfies RepositoryGitWorkspaceScope)
   }
   return Object.freeze({ bind })

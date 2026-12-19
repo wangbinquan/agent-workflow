@@ -1,3 +1,5 @@
+import { wsRef } from './helpers/workspaceRefs'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
@@ -57,7 +59,7 @@ afterEach(() => {
 })
 
 type Method = keyof RepositoryWorkspaceReadQueries
-type Call = { method: Method; reference: string; argument?: unknown }
+type Call = { method: Method; reference: string | null; argument?: unknown }
 class ReadStore {
   readonly paths = new Map<string, string>()
   readonly calls: Call[] = []
@@ -74,23 +76,24 @@ class MappedReads implements RepositoryWorkspaceReadQueries {
   constructor(store: ReadStore) {
     this.#store = store
   }
-  async #call(method: Method, reference: string, argument?: unknown): Promise<void> {
+  async #call(method: Method, reference: string | null, argument?: unknown): Promise<void> {
     const call = { method, reference, argument }
     this.#store.calls.push(call)
     await this.#store.before?.(call)
   }
-  #path(reference: string): string {
+  #path(reference: string): WorkspaceRef {
     const path = this.#store.paths.get(reference)
     if (path === undefined) throw new Error('Unmapped workspace ref: ' + reference)
-    return path
+    return wsRef(path)
   }
-  async exists(reference: string): Promise<boolean> {
+  // RFC-726: an unbound workspace arrives as `null` (the stored empty reference before).
+  async exists(reference: string | null): Promise<boolean> {
     await this.#call('exists', reference)
-    return await this.#native.exists(this.#path(reference))
+    return await this.#native.exists(this.#path(reference ?? ''))
   }
-  async isGitWorkTree(reference: string): Promise<boolean> {
+  async isGitWorkTree(reference: string | null): Promise<boolean> {
     await this.#call('isGitWorkTree', reference)
-    return await this.#native.isGitWorkTree(this.#path(reference))
+    return await this.#native.isGitWorkTree(this.#path(reference ?? ''))
   }
   async gitDiffSnapshot(reference: string, base: string): Promise<string> {
     await this.#call('gitDiffSnapshot', reference, base)
@@ -105,10 +108,10 @@ class MappedReads implements RepositoryWorkspaceReadQueries {
   }
   async isolationRoot(
     input: Parameters<RepositoryWorkspaceReadQueries['isolationRoot']>[0],
-  ): Promise<string> {
+  ): Promise<WorkspaceRef> {
     // RFC-725: the storage root is the selection's own; the request names the task.
     await this.#call('isolationRoot', input.taskId, input)
-    return this.#store.isolationRef
+    return wsRef(this.#store.isolationRef)
   }
 }
 
@@ -204,7 +207,7 @@ describeEachProviderHttpApplication(
       > & { baseCommit: string }
       const native = await selectRepositoryWorkspaceReadQueries(
         createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
-      ).worktreeDiff(repo.root, repo.base)
+      ).worktreeDiff(wsRef(repo.root), repo.base)
       expect(body).toEqual({ ...native, baseCommit: repo.base })
       expect(body.diff).toContain('tracked change')
       expect(body.diff).toContain('中文未跟踪.txt')
@@ -537,7 +540,7 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
     ).toEqual({
       ...(await selectRepositoryWorkspaceReadQueries(
         createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
-      ).worktreeDiff(repo.root, repo.base)),
+      ).worktreeDiff(wsRef(repo.root), repo.base)),
       baseCommit: repo.base,
     })
   }, 60_000)
@@ -756,11 +759,11 @@ test('native isolation derivation preserves persisted physical generation and le
     nodeRunId: 'legacy-row',
     persistedWorkspaceRef: join(root, 'previous', 'generation'),
   }
-  expect(await native.isolationRoot(input)).toBe(join(root, 'iso', 'task', 'generation'))
-  expect(await native.isolationRoot({ ...input, persistedWorkspaceRef: null })).toBe(
+  expect<unknown>(await native.isolationRoot(input)).toBe(join(root, 'iso', 'task', 'generation'))
+  expect<unknown>(await native.isolationRoot({ ...input, persistedWorkspaceRef: null })).toBe(
     join(root, 'iso', 'task', 'legacy-row'),
   )
-  expect(await native.isolationRoot({ ...input, persistedWorkspaceRef: '' })).toBe(
+  expect<unknown>(await native.isolationRoot({ ...input, persistedWorkspaceRef: '' })).toBe(
     join(root, 'iso', 'task', 'legacy-row'),
   )
 })

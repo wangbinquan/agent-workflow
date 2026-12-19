@@ -7,6 +7,8 @@
 // workspace reference and offers exactly the reads those views make; the
 // selected adapter decides where they run (the daemon host, or the task volume).
 
+import type { WorkspaceRef } from '../../domain/workspaceRef'
+
 /** What a workspace reference names right now. */
 export type RepositoryPresence = 'git' | 'directory' | 'absent'
 
@@ -88,7 +90,8 @@ export interface RepositoryRevisionContent {
   snapshotDigest(): Promise<string>
 }
 
-/** The selected owner interprets the reference; a binding never changes receiver. */
+/** The selected owner interprets the reference; a binding never changes receiver. RFC-726: `null` binds an unbound
+ * workspace (absent content, today's texts) exactly as the stored empty reference did. */
 export interface RepositoryRevisionContentFactory {
-  bind(workspaceRef: string): RepositoryRevisionContent
+  bind(workspaceRef: WorkspaceRef | null): RepositoryRevisionContent
 }

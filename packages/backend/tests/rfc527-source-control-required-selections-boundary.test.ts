@@ -10,6 +10,7 @@
 //    要求给出索引；单机排除档案按应用根目录绑定。
 // 均带负对照。
 // RFC-725: the RFC-308 binder left `composition.ts`; fixtures take the module's own.
+import { wsRef } from './helpers/workspaceRefs'
 import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
@@ -638,7 +639,7 @@ describe('RFC-527 ④ 行为', () => {
     expect(local.localFixtureSession?.('https://example.invalid/r.git')).toBeNull()
     const session = local.localFixtureSession?.('/srv/remote.git')
     expect(session?.receipt.endpointSource).toBe('local-fixture')
-    await session?.runNetwork('/baseline', ['ls-remote', '/srv/remote.git'])
+    await session?.runNetwork(wsRef('/baseline'), ['ls-remote', '/srv/remote.git'])
     expect(calls).toEqual([['/baseline', 'ls-remote', '/srv/remote.git']])
   })
 
@@ -669,7 +670,7 @@ describe('RFC-527 ④ 行为', () => {
     const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc527-exclude-'))
     try {
       const participant = composeLocalWorkspaceExcludeProfiles({ appHome }).bind({
-        workspaceRef: join(appHome, 'worktree'),
+        workspaceRef: wsRef(join(appHome, 'worktree')),
       })
       expect(typeof participant.ensure).toBe('function')
     } finally {

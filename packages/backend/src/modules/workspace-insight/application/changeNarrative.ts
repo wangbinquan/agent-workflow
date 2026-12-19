@@ -30,6 +30,7 @@ import { databaseMaintenanceError } from '@/platform/errors/databaseMaintenance'
 import type { Logger } from '@/platform/logging/logger'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { SystemAgentRunFamily } from '@/modules/task-execution/public/participants'
+import { workspaceRefFromStored } from '@/modules/source-control/public/types'
 import {
   codeReviewReads,
   getTaskStructuralDiff,
@@ -96,9 +97,13 @@ export async function buildNarrativeInput(
     diff.dependencyChanges.flatMap((d) => (d.manifestPath === undefined ? [] : [d.manifestPath])),
   )
 
+  // RFC-726: the route's task detail carries the stored references as strings; decoded once here (`null` is unbound).
   const repos = multiRepo
-    ? task.repos.map((r) => ({ worktreePath: r.worktreePath, base: r.baseCommit }))
-    : [{ worktreePath: task.worktreePath, base: task.baseCommit }]
+    ? task.repos.map((r) => ({
+        workspace: workspaceRefFromStored(r.worktreePath),
+        base: r.baseCommit,
+      }))
+    : [{ workspace: workspaceRefFromStored(task.worktreePath), base: task.baseCommit }]
   // Same canonical labels the structural service prefixed files with — ONE
   // function on both sides, so `label/rel` keys line up by construction.
   const labels = multiRepo ? canonicalRepoKeys(task.repos) : [undefined]
@@ -112,7 +117,7 @@ export async function buildNarrativeInput(
     let lineStats: ReadonlyMap<string, { added: number; removed: number }> = new Map()
     try {
       const changes = await reads.content
-        .bind(repo.worktreePath)
+        .bind(repo.workspace)
         .changes({ from: repo.base, lineStats: true })
       changed = changes.entries
       lineStats = changes.lineStats ?? lineStats

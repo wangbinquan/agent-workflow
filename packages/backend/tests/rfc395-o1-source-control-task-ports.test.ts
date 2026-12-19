@@ -114,7 +114,7 @@ describeEachProvider('RFC-395 II-b O1 source-control × task-execution', (harnes
       await composeWorkspaceAnchorQueries(db).anchoredTaskIds(['requested', 'missing']),
     ).toEqual(new Set(['requested']))
     const located = await createTaskWorktreeLocator(db).find('mounted')
-    expect(located).toEqual({
+    expect<unknown>(located).toEqual({
       taskId: 'mounted',
       worktreePath: '/workspace/mounted',
       baseCommit: 'base/0',

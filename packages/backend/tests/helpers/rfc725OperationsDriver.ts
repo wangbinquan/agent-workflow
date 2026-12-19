@@ -3,6 +3,7 @@
 // source-control's local git functions; now each deployment's `WorkspaceGitOperations` is handed in (standalone: the local
 // git; hosted: the explicit refusal) and the stale-preparation reclaim is the preparation binding's own. The scenarios,
 // the transcript and the comparison did not change.
+import { workspaceRefFromStored } from '@/modules/source-control/public/types'
 import { composeTaskExecutionParticipantBindings } from '@/bootstrap/crossContextClosure'
 import { buildNodeExecutionWorkgroupHooks } from '@/modules/task-execution/composition/nodeExecution'
 import type { TaskMechanicsState } from '@/modules/task-execution/composition/taskMechanicsState'
@@ -141,6 +142,6 @@ export function rfc725HostedLocate(reference: string, relative?: string) {
 
 /** The hosted volume activity's owner of a task reference (a native reference: the task itself). */
 export function rfc725VolumeOwner(reference: string): string {
-  const location = createHostedWorkspaceLocations().resolve(reference)
+  const location = createHostedWorkspaceLocations().resolve(workspaceRefFromStored(reference))
   return location.kind === 'volume' ? location.owner : '<self>'
 }

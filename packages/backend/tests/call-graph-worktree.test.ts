@@ -1,6 +1,7 @@
 // RFC-085 T3 — worktree-backed expansion: the class→file index + path-safe reader
 // over a real temp directory resolve a cross-file call.
 
+import { wsRef } from './helpers/workspaceRefs'
 import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
@@ -40,7 +41,7 @@ describe('worktreeExpandCtx', () => {
     const ctx = await worktreeExpandCtx(
       createCallGraphIndexCache(),
       root,
-      localRevisionContent.bind(root),
+      localRevisionContent.bind(wsRef(root)),
     )
     const out = await expandMethod('src/A.java#A.run', ctx)
     expect(out).toHaveLength(1)
@@ -58,7 +59,7 @@ describe('worktreeExpandCtx', () => {
     const ctx = await worktreeExpandCtx(
       createCallGraphIndexCache(),
       root,
-      localRevisionContent.bind(root),
+      localRevisionContent.bind(wsRef(root)),
     )
     expect(await ctx.readFile('../../../etc/hosts')).toBeNull()
     expect(await ctx.readFile('x.ts')).toContain('class X')

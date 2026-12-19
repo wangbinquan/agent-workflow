@@ -4,6 +4,7 @@ import { taskMountReadColumns, taskReadColumns } from './taskRepositorySql'
 // RFC-359 W4-B1 —— 回滚目标投影：一份实现，两个 provider 共用（此前 sqlite / postgresql 两份逐字相同）。
 
 import { asc, eq } from 'drizzle-orm'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 import { projectStoredTaskRepositorySurface } from './taskRepositorySurface'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -38,6 +39,8 @@ export class DrizzleTaskRollbackQueries implements TaskRollbackQueries {
       .orderBy(asc(taskRepos.ordinal))
       .then((rows) => rows.map(projectTaskMountReadRow))
 
+    // RFC-726: a mount-less task's surface comes back through the platform projection as strings; branded here in the
+    // stored spelling the task read projects.
     return Object.freeze({
       taskId: task.taskId,
       worktreePath: task.worktreePath,
@@ -45,7 +48,7 @@ export class DrizzleTaskRollbackQueries implements TaskRollbackQueries {
         repositoryRows.length > 0
           ? repositoryRows.map((repository) => Object.freeze({ ...repository }))
           : projectStoredTaskRepositorySurface(task).repos.map(({ worktreePath, mountPath }) =>
-              Object.freeze({ worktreePath, mountPath }),
+              Object.freeze({ worktreePath: storedWorkspaceRef(worktreePath), mountPath }),
             ),
       ),
     })

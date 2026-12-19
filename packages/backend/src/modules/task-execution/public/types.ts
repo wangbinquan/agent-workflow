@@ -4,6 +4,7 @@ import type {
   TaskListOrigin,
   TaskStatus,
 } from '@agent-workflow/shared'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskReadSubject } from '../domain/taskSubject'
 import type { TaskWorkgroupConfig } from '../domain/taskWorkgroupConfig'
 // RFC-553: the closed manual/api launch initiator other contexts launching tasks record (knowledge-evolution's fusions).
@@ -69,12 +70,13 @@ export interface TaskStatusProjectionReadModel {
   find(taskId: string): Promise<TaskStatusProjectionSnapshot | null>
 }
 
+/** RFC-726: references branded where the rows are read, in their stored spelling (`''` is unbound). */
 export interface TaskCallGraphWorkspace {
   readonly taskId: string
-  readonly worktreePath: string
+  readonly worktreePath: WorkspaceRef | ''
   readonly repos: readonly {
     readonly mountPath: string
-    readonly worktreePath: string
+    readonly worktreePath: WorkspaceRef | ''
   }[]
 }
 

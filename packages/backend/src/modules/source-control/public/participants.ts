@@ -1,4 +1,4 @@
-import type { WorkspaceExcludeProfileReceipt } from './types'
+import type { RepositoryRef, WorkspaceExcludeProfileReceipt, WorkspaceRef } from './types'
 
 /** A worktree-bound participant; absolute paths never cross this interface. */
 export interface WorkspaceExcludeParticipant {
@@ -7,7 +7,7 @@ export interface WorkspaceExcludeParticipant {
 
 /** The selected owner interprets workspace references and binds a complete profile participant. */
 export interface WorkspaceExcludeProfileFactory {
-  bind(input: { readonly workspaceRef: string }): WorkspaceExcludeParticipant
+  bind(input: { readonly workspaceRef: WorkspaceRef }): WorkspaceExcludeParticipant
 }
 
 // ---------------------------------------------------------------------------
@@ -97,11 +97,11 @@ export type { TaskWorkspaceReclamationParticipant } from '../application/ports/w
 /** Complete repository cleanup acknowledgement after AW finalizes a task deletion. */
 export interface TaskDeletionRepositoryParticipant {
   removeWorktree(input: {
-    readonly repoPath: string
-    readonly worktreePath: string
+    readonly repoPath: RepositoryRef
+    readonly worktreePath: WorkspaceRef
     readonly force: true
   }): void | Promise<void>
-  deleteSnapshotRefs(repoPath: string, taskId: string): void | Promise<void>
+  deleteSnapshotRefs(repoPath: RepositoryRef, taskId: string): void | Promise<void>
 }
 
 // RFC-725: the selection checks and binders below resolve to application code (moved from `composition/*`).

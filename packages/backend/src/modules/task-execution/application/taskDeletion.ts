@@ -44,6 +44,7 @@
 
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import { projectStoredTaskRepositorySurface } from '@/platform/persistence/taskRepositorySurface'
+import { storedRepositoryRef, storedWorkspaceRef } from '@/modules/source-control/public/types'
 import { isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import type { DeleteCleanupPlanV2, DeleteWorktreeTarget } from '../domain/taskDeleteCleanupPlan'
@@ -151,10 +152,15 @@ export async function deleteTask(
         .filter((taskRow) => taskRow.spaceKind !== 'inherited')
         .flatMap((taskRow) => {
           const owned = repoRows.filter((repo) => repo.taskId === taskRow.id)
+          // RFC-726: a mount-less (legacy) task's surface comes back through the platform projection as strings — the
+          // stored references it was given, re-branded here in their stored spelling.
           return owned.length > 0
             ? owned.map((repo) => ({ repoPath: repo.repoPath, worktreePath: repo.worktreePath }))
             : projectStoredTaskRepositorySurface(taskRow).repos.map(
-                ({ repoPath, worktreePath }) => ({ repoPath, worktreePath }),
+                ({ repoPath, worktreePath }) => ({
+                  repoPath: storedRepositoryRef(repoPath),
+                  worktreePath: storedWorkspaceRef(worktreePath),
+                }),
               )
         })
         .map((target) => [`${target.repoPath}\u0000${target.worktreePath}`, target] as const),
@@ -164,7 +170,10 @@ export async function deleteTask(
     // 于是这里会用两个空串去调 git，拿到 `fatal: '' is not a working tree`，API 回给
     // 调用方一个**假的** `cleanup: "pending"`——任务与 node_runs 其实已经删干净了，
     // 只是从来就没有工作树要清（四轮门 Codex 契约面实测）。空路径直接不进清理面。
-    .filter((w) => !isTaskWorkspaceUnbound(w.worktreePath) && w.repoPath !== '')
+    .filter(
+      (w): w is DeleteWorktreeTarget =>
+        !isTaskWorkspaceUnbound(w.worktreePath) && w.repoPath !== '',
+    )
 
   // RFC-328: claim the complete terminal tree before the first destructive
   // database or filesystem action.  This is durable, so a crash leaves a

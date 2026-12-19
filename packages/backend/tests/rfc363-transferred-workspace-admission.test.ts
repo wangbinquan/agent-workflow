@@ -1,3 +1,4 @@
+import { wsRef } from './helpers/workspaceRefs'
 import { workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -101,7 +102,7 @@ describeEachProvider('RFC-363 transferred workspace admission', (harness) => {
     // RFC-370 §10 V20: the workspace arrives through the selected effects; this
     // fixture hands the existing prepared repository over unchanged.
     const workspaces: FusionWorkspaceEffects = {
-      prepare: async () => ({ worktreePath: root, baseCommit }),
+      prepare: async () => ({ worktreePath: wsRef(root), baseCommit }),
       collect: async () => {
         throw new Error('unused')
       },

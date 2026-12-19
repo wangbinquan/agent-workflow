@@ -17,6 +17,7 @@
 // 而 `harness.recordStatements()` 还能把「几条语句 / 取回几行 / 有没有 ORDER BY」
 // 这些**形状**判据一起锁住，两个引擎同一套。
 
+import { wsRef } from './helpers/workspaceRefs'
 import { taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -118,10 +119,10 @@ describeEachProvider('RFC-359 任务执行读模型（双引擎，单一实现�
       })
       await expect(readModels.callGraphWorkspace.find('task-1')).resolves.toEqual({
         taskId: 'task-1',
-        worktreePath: '/worktrees/task-1',
+        worktreePath: wsRef('/worktrees/task-1'),
         repos: [
-          { mountPath: 'api', worktreePath: '/worktrees/task-1/api' },
-          { mountPath: 'web', worktreePath: '/worktrees/task-1/web' },
+          { mountPath: 'api', worktreePath: wsRef('/worktrees/task-1/api') },
+          { mountPath: 'web', worktreePath: wsRef('/worktrees/task-1/web') },
         ],
       })
       await expect(readModels.taskReviewNodes.find('task-1')).resolves.toEqual({
@@ -152,8 +153,8 @@ describeEachProvider('RFC-359 任务执行读模型（双引擎，单一实现�
     const readModels = createTaskExecutionOwnReadModels(h.db)
     await expect(readModels.callGraphWorkspace.find('task-2')).resolves.toEqual({
       taskId: 'task-2',
-      worktreePath: '/worktrees/task-2',
-      repos: [{ mountPath: '', worktreePath: '/worktrees/task-2' }],
+      worktreePath: wsRef('/worktrees/task-2'),
+      repos: [{ mountPath: '', worktreePath: wsRef('/worktrees/task-2') }],
     })
     await expect(readModels.taskReviewNodes.find('task-2')).resolves.toEqual({
       taskId: 'task-2',

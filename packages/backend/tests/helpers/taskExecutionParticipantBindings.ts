@@ -1,3 +1,4 @@
+import { wsRef } from './workspaceRefs'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { testReviewMutationQueue } from './reviewMutationQueue'
 import { testExecutionPermits } from './executionPermits'
@@ -54,7 +55,7 @@ export const taskExecutionParticipants: TaskExecutionParticipantBindings = Objec
   createNodeRunWorkspaceRollback: (db: PersistenceDb) =>
     createNodeRunWorkspaceRollback(db, localWorkspaceGitOperations),
   rollbackWorkspaceToSnapshot: (worktreePath: string, snapshot: string) =>
-    localWorkspaceGitOperations.rollbackToSnapshot(worktreePath, snapshot),
+    localWorkspaceGitOperations.rollbackToSnapshot(wsRef(worktreePath), snapshot),
   createHumanGatePersistenceParticipantInTx,
   createConsumedInputsParticipantInTx,
   createTaskClarifyDirectivePersistence,

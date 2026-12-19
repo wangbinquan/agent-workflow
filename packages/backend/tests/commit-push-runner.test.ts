@@ -1,3 +1,4 @@
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
@@ -653,7 +654,7 @@ describeEachProvider('RFC-370 selected Git in actual commit-push', (harness) => 
       expect(generated).toBe(1)
       expect(locks).toEqual(['acquire', 'release', 'acquire', 'release'])
       expect(store.bindings).toEqual([
-        { taskId: f.taskId, workspaceRef: ref, repositoryRef: 'opaque:repository' },
+        { taskId: f.taskId, workspaceRef: wsRef(ref), repositoryRef: repoRef('opaque:repository') },
       ])
       expect(
         store.calls

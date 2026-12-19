@@ -1,3 +1,4 @@
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 import {
   closeSync,
   existsSync,
@@ -59,7 +60,7 @@ export async function executeTaskImageUploadOperation(
       file?: string
     }
     const scope = await createFileWorkspaceUploadContentFactory().bind({
-      workspaceRef: workPath(input.workspace),
+      workspaceRef: workPath(input.workspace) as WorkspaceRef,
     })
     switch (input.method) {
       case 'prepareTarget':

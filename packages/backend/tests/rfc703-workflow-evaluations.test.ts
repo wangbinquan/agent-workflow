@@ -1,3 +1,4 @@
+import { wsRef } from './helpers/workspaceRefs'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import {
@@ -77,7 +78,7 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
           ancestry: [taskId],
           root: taskId,
           sourceRef: null,
-          workspace: taskId,
+          workspace: wsRef(taskId),
           mount: '',
           input: { taskId },
         }),

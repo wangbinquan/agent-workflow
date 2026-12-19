@@ -520,7 +520,7 @@ describeEachProvider('RFC-359 W10 —— task-execution 同步事务面中立化
 
     const { taskSpaceNodes } = tablesOf(h.db)
     const { nodeRuns } = tablesOf(h.db)
-    expect(
+    expect<unknown>(
       (
         await readTaskFixtures(h.db, { id: seeded.taskId }, { limit: 1 }).then((rows) =>
           rows.map((row) => ({ worktreePath: row.worktreePath })),
@@ -594,7 +594,7 @@ describeEachProvider('RFC-359 W10 —— task-execution 同步事务面中立化
     ).rejects.toMatchObject({ code: 'illegal-node-run-transition' })
 
     const { taskSpaceNodes } = tablesOf(h.db)
-    expect(
+    expect<unknown>(
       (
         await readTaskFixtures(h.db, { id: seeded.taskId }, { limit: 1 }).then((rows) =>
           rows.map((row) => ({ worktreePath: row.worktreePath })),

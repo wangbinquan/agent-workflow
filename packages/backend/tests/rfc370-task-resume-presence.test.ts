@@ -103,7 +103,7 @@ describeEachProvider('RFC-370 ordinary task resume selected workspace presence',
       const unavailable = new Error('selected presence unavailable')
       const selected = {
         expected: fixture.workspace,
-        async exists(reference: string) {
+        async exists(reference: string | null) {
           expect(reference).toBe(this.expected)
           entered.release()
           await release.pending
@@ -161,7 +161,7 @@ describeEachProvider('RFC-370 ordinary task resume selected workspace presence',
       const fixture = await seed(harness.db, 3),
         entered = barrier(),
         release = barrier()
-      const calls: string[] = []
+      const calls: (string | null)[] = []
       const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc370-resume-multi-'))
       const execution = await createEachProviderTaskExecution(
         harness,

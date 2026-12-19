@@ -1,4 +1,5 @@
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
+import { wsRef } from './helpers/workspaceRefs'
 import { taskMountWorktreePath } from '@/modules/task-execution/domain/taskMountPath'
 import { eq } from 'drizzle-orm'
 // RFC-395 II-a A7 part 2：横向调用方改走 owner 后保留投影、空值、原字节、排序与事务可见性。
@@ -242,8 +243,8 @@ describeEachProvider('RFC-395 II-a A7 horizontal owner queries', (h) => {
     })
     expect(await query.status('parent')).toEqual({ status: 'done' })
     const workspaces = await query.workspaces(['parent', 'child', 'missing'])
-    expect(workspaces.tasks.map((t) => t.id).sort()).toEqual(['child', 'parent'])
-    expect(workspaces.repositories).toEqual([
+    expect<unknown>(workspaces.tasks.map((t) => t.id).sort()).toEqual(['child', 'parent'])
+    expect<unknown>(workspaces.repositories).toEqual([
       { taskId: 'child', repoPath: '/repo', worktreePath: '/work' },
       { taskId: 'parent', repoPath: '/member', worktreePath: '/work/member' },
     ])
@@ -387,8 +388,8 @@ describeEachProvider('RFC-395 II-a A7 horizontal owner queries', (h) => {
 
 test('mount worktree projection is independent of SQL dialect and preserves root references', () => {
   expect(taskMountWorktreePath(null, 'a')).toBe('')
-  expect(taskMountWorktreePath('/root/', '')).toBe('/root/')
-  expect(taskMountWorktreePath('/root/', 'a/b')).toBe('/root/a/b')
-  expect(taskMountWorktreePath('C:\\root\\', 'a/b')).toBe('C:\\root\\a\\b')
-  expect(taskMountWorktreePath('memory:root', 'a')).toBe('memory:root/a')
+  expect<unknown>(taskMountWorktreePath(wsRef('/root/'), '')).toBe('/root/')
+  expect<unknown>(taskMountWorktreePath(wsRef('/root/'), 'a/b')).toBe('/root/a/b')
+  expect<unknown>(taskMountWorktreePath(wsRef('C:\\root\\'), 'a/b')).toBe('C:\\root\\a\\b')
+  expect<unknown>(taskMountWorktreePath(wsRef('memory:root'), 'a')).toBe('memory:root/a')
 })

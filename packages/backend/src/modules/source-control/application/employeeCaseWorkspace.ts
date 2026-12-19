@@ -1,3 +1,4 @@
+import type { WorkspaceRef } from '../domain/workspaceRef'
 import { isAbsolute } from 'node:path'
 import { ulid } from 'ulid'
 
@@ -206,7 +207,7 @@ export async function fetchEmployeeWorkspaceRemoteHead(
         throw new Error(`employee workspace publication transport failed: ${opened.code}`)
       }
       try {
-        fetched = await opened.session.runNetwork(input.baselineRepoPath, [
+        fetched = await opened.session.runNetwork(input.baselineRepoPath as WorkspaceRef, [
           'fetch',
           '--quiet',
           '--no-tags',

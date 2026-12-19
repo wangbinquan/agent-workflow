@@ -8,6 +8,7 @@
 // 第一轮双路实现门都在看 diff，所以**都没看见**——这些消费点不在 diff 里。本文件
 // 是「按放宽了的取值范围反查所有消费方」这条方法的产物。
 
+import { wsRef } from './helpers/workspaceRefs'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -99,7 +100,7 @@ describe('AC-10 读洞③④：code-intel 取根时必须拒「还没有工作�
     expect(() => resolveRepoTarget(multi, 'sub')).toThrow(/worktree/i)
     // 反向：同一任务里已就绪的那个仓照常返回（守卫不一刀切）。
     expect(resolveRepoTarget(multi, '.')).toEqual({
-      worktreePath: '/tmp/wt-root',
+      worktreePath: wsRef('/tmp/wt-root'),
       baseCommit: 'abc',
     })
   })
@@ -107,7 +108,7 @@ describe('AC-10 读洞③④：code-intel 取根时必须拒「还没有工作�
   test('已准备好的任务照常返回根（守卫不误伤正常路径）', () => {
     const t = taskLike({ worktreePath: '/tmp/wt', baseCommit: 'abc' })
     expect(resolveRepoTarget(t, undefined)).toEqual({
-      worktreePath: '/tmp/wt',
+      worktreePath: wsRef('/tmp/wt'),
       baseCommit: 'abc',
     })
   })

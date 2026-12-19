@@ -345,7 +345,7 @@ describe('RFC-243 e2e — call-workflow 全链', () => {
       const callRow = (
         await readNodeRunFixtures(h.db, { $and: [{ taskId: parentTaskId }, { nodeId: 'call1' }] })
       ).find((r) => r.parentNodeRunId === null)!
-      expect(child.worktreePath).toBe(callRow.isoWorktreePath!)
+      expect<unknown>(child.worktreePath).toBe(callRow.isoWorktreePath!)
       expect(child.repos.map((repo) => [repo.mountPath, repo.worktreePath])).toEqual([
         [mountPath, join(child.worktreePath, mountPath)],
       ])

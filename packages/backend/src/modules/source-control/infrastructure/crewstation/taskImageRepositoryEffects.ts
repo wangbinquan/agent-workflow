@@ -4,6 +4,7 @@
 // each and run the same application function as standalone, with the native
 // step effects against the volume. Paths arrive as volume paths and are
 // contained to it before any effect.
+import type { RepositoryRef, WorkspaceRef } from '../../domain/workspaceRef'
 import { gitCommitExists } from '@/platform/workspace/local/gitQueries'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { mkdirSync, rmSync } from 'node:fs'
@@ -148,12 +149,12 @@ export async function executeTaskImageRepositoryOperation(
       const effects = createGitTaskDeletionRepositoryEffects()
       if (input.method === 'removeWorktree')
         return effects.removeWorktree({
-          repoPath: workPath(input.repoPath),
-          worktreePath: workPath(input.worktreePath),
+          repoPath: workPath(input.repoPath) as RepositoryRef,
+          worktreePath: workPath(input.worktreePath) as WorkspaceRef,
           force: true,
         })
       if (input.method === 'deleteSnapshotRefs')
-        return effects.deleteSnapshotRefs(workPath(input.repoPath), input.taskId!)
+        return effects.deleteSnapshotRefs(workPath(input.repoPath) as RepositoryRef, input.taskId!)
       throw new Error('hosted-task-delete-repository-operation-unknown')
     }
     case 'candidate-derive':

@@ -8,6 +8,7 @@
 // byte-identical（determinism 由测试锁定）。overlay 里的 symlink 一律拒收
 // （workspace validator 之外的纵深防御：candidate 树只承载常规文件）。
 
+import type { WorkspaceRef } from '../domain/workspaceRef'
 import type {
   RepositoryCandidateStepEffectsFactory,
   RepositoryCandidateSession,
@@ -123,7 +124,8 @@ export interface StageCandidateTreeInput {
 export type StageCandidateTreeResult =
   | {
       readonly ok: true
-      readonly ws: string
+      /** RFC-726: the staged candidate workspace, as a reference this module mints (readers bind content to it). */
+      readonly ws: WorkspaceRef
       readonly treeOid: string
       cleanup(): void | Promise<void>
     }
@@ -243,7 +245,7 @@ export async function stageCandidateTreeInSession(
     }
     return {
       ok: true,
-      ws: workspace.reference,
+      ws: workspace.reference as WorkspaceRef,
       workspace,
       treeOid: writeTree.stdout.trim(),
       cleanup,

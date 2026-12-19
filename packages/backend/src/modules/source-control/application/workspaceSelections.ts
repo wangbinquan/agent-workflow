@@ -4,6 +4,7 @@
 // application code only. They check and bind the caller's selection; none performs IO. (The publication binder is
 // `workspaceChangePublicationBinding.ts`, so a reader of these checks does not load the publication use case.)
 import type { IsolationWorkspaceFactory } from './ports/isolationWorkspace'
+import type { WorkspaceRef } from '../domain/workspaceRef'
 import type {
   RepositoryGitWorkspaceBinding,
   RepositoryGitWorkspaceFactory,
@@ -68,7 +69,7 @@ export function selectIsolationWorkspaceFactory(
 
 export function bindWorkspaceExcludeProfile(
   factory: WorkspaceExcludeProfileFactory,
-  input: { readonly workspaceRef: string },
+  input: { readonly workspaceRef: WorkspaceRef },
 ): WorkspaceExcludeParticipant {
   const participant = factory.bind(input)
   requireWorkspaceExcludeParticipant(participant)

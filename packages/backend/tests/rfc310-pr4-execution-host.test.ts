@@ -279,7 +279,7 @@ describe('rfc310 pr4 — digital-employee host execution (real subprocess)', () 
     const row = (await readTaskFixtures(h.db, { id: launched.executionRef }))[0]!
     expect(row.workflowId).toBe(TASK_DEFINITION_HOSTS['digital-employee'].id)
     expect(row.catalogVisibility).toBe('internal')
-    expect(row.worktreePath).toBe(h.workspacePath)
+    expect<unknown>(row.worktreePath).toBe(h.workspacePath)
     expect(row.spaceKind).toBe('internal')
     expect(JSON.parse(row.platformInputPathsJson!)).toEqual([
       '.agent-workflow/inputs/requirements/bundle-1',

@@ -44,6 +44,7 @@ import { composeHumanGateTaskLockPort } from '@/modules/task-execution/compositi
 // RFC-592: collaboration's review gate rollback takes the workspace snapshot rollback through its bindings. RFC-725: from
 // the session's workspace git operations (the deployment's; the maintenance worker's refusal), not a local function.
 import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
+import { boundWorkspaceRef } from '@/modules/source-control/public/types'
 
 /** RFC-395 II-b O2: the selected session's owner adapters travel through explicit dependencies. */
 export function composeCrossContextClosure(
@@ -116,8 +117,10 @@ export function composeTaskExecutionParticipantBindings(
     createWorkgroupAssignmentRequeueParticipantInTx,
     createNodeRunWorkspaceRollback: (db: PersistenceDb) =>
       createNodeRunWorkspaceRollback(db, workspaceGitOperations),
+    // RFC-726: collaboration holds no source-control types (no edge on the target graph); its validated plan's stored
+    // reference is decoded at this binding, the one place both sides meet.
     rollbackWorkspaceToSnapshot: (worktreePath: string, snapshot: string) =>
-      workspaceGitOperations.rollbackToSnapshot(worktreePath, snapshot),
+      workspaceGitOperations.rollbackToSnapshot(boundWorkspaceRef(worktreePath), snapshot),
     createHumanGatePersistenceParticipantInTx,
     createConsumedInputsParticipantInTx,
     createTaskClarifyDirectivePersistence,

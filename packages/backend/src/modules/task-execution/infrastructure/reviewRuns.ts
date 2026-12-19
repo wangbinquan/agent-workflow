@@ -7,6 +7,7 @@ import type { ReviewRunFacts } from '../application/ports/reviewRuns'
 import type { TaskExecutionOutcomeReadModel } from '../public/types'
 import { taskReadColumns } from './taskRepositorySql'
 import { taskMountWorktreePath } from '../domain/taskMountPath'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 import { getExecutionOutcome } from './executionOutcome'
 import { reviewDigest } from '../domain/reviewExperiment'
 
@@ -233,7 +234,8 @@ export function createReviewRunFacts(
           ancestry: [...ancestry],
           sourceRef: source ? reviewDigest(source) : null,
           baseline: mount.baseCommit,
-          workspace: taskMountWorktreePath(row.workspace, mount.mountPath) || null,
+          workspace:
+            taskMountWorktreePath(storedWorkspaceRef(row.workspace), mount.mountPath) || null,
           mount: mount.mountPath,
         }
       })

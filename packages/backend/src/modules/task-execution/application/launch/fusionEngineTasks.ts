@@ -5,6 +5,7 @@
 // callback inline here) whose statements are members of the launch session (`application/ports/taskLaunchSession.ts`,
 // implemented in `infrastructure/taskLaunchStore.ts`); a launch that fails before the task row exists gives the
 // workspace back.
+import { workspaceRefOrNull, type WorkspaceRef } from '@/modules/source-control/public/types'
 import { ulid } from 'ulid'
 import type {
   FusionWorkspaceEffects,
@@ -53,10 +54,15 @@ async function launchInFusionWorkspace(input: {
 /** The settled task's workspace back to Source Control (`finished`). */
 async function releaseFusionWorkspace(
   workspaces: FusionWorkspaceEffects,
-  task: { readonly taskId: string; readonly worktreePath: string } | null,
+  task: { readonly taskId: string; readonly worktreePath: WorkspaceRef | '' } | null,
 ): Promise<void> {
   if (task === null) return
-  await workspaces.release({ ...task, mode: 'finished' })
+  // RFC-726: the public signature spells an unbound reference `null`.
+  await workspaces.release({
+    taskId: task.taskId,
+    worktreePath: workspaceRefOrNull(task.worktreePath),
+    mode: 'finished',
+  })
 }
 
 async function validateCollaborators(
@@ -250,7 +256,7 @@ export function createFusionEngineTaskOperations(
       if (task.baseCommit === null) throw new Error('fusion engine task has no baseline commit')
       return await dependencies.workspaces.collect({
         taskId,
-        worktreePath: task.worktreePath,
+        worktreePath: workspaceRefOrNull(task.worktreePath),
         baseCommit: task.baseCommit,
       })
     },

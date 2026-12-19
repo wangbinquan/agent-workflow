@@ -204,8 +204,9 @@ describe('RFC-592 —— 评审门的回滚经装配绑定', () => {
       'readonly rollbackWorkspaceToSnapshot: (worktreePath: string, snapshot: string) => Promise<void>',
     )
     // RFC-725: the assembly root binds the session's workspace git operations (the deployment's), not the local function.
+    // RFC-726: collaboration's stored reference is decoded at this binding (collaboration holds no source-control types).
     expect(read('bootstrap/crossContextClosure.ts')).toContain(
-      'workspaceGitOperations.rollbackToSnapshot(worktreePath, snapshot),',
+      'workspaceGitOperations.rollbackToSnapshot(boundWorkspaceRef(worktreePath), snapshot),',
     )
     expect(read('bootstrap/crossContextClosure.ts')).not.toContain('rollbackToSnapshot,')
   })

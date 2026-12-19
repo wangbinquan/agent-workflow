@@ -1,3 +1,4 @@
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { CrewStationBusinessExecution } from '@/platform/crewstation/businessExecution'
 import { isCrewStationApiError } from '@/platform/crewstation/platformApi'
@@ -97,12 +98,13 @@ export function createHostedWorkspaceEffects(input: {
     }
   }
   const workspaceReads: RepositoryWorkspaceReadQueries = {
-    exists: (reference) => call(reference, 'exists'),
-    isGitWorkTree: (reference) => call(reference, 'is-git'),
+    // RFC-726: an unbound reference (`null`) is refused as the stored empty reference always was.
+    exists: (reference) => call(reference ?? '', 'exists'),
+    isGitWorkTree: (reference) => call(reference ?? '', 'is-git'),
     gitDiffSnapshot: (reference, from) => call(reference, 'git-diff', { from }),
     worktreeDiff: (reference, from) => call(reference, 'worktree-diff', { from }),
     isolationRoot: (request) =>
-      request.persistedWorkspaceRef ??
+      (request.persistedWorkspaceRef as WorkspaceRef | null) ??
       hostedWorkspaceReference(request.taskId, `/work/iso/${request.taskId}/${request.nodeRunId}`),
   }
   const workspaceContent: WorkspaceContentEffectsFactory = {

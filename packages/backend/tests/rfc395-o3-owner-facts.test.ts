@@ -54,7 +54,7 @@ describeEachProvider('RFC-395 II-b O3 owner facts', (harness) => {
     expect(await queries.findTask('missing')).toBeNull()
     expect(await queries.findNodeRun('missing')).toBeNull()
     expect(await queries.listNodeRuns('missing')).toEqual([])
-    expect((await queries.findTask('workspace'))?.repos).toEqual([
+    expect<unknown>((await queries.findTask('workspace'))?.repos).toEqual([
       { mountPath: '', worktreePath: '/work/workspace', baseCommit: 'base' },
     ])
     expect(await taskCheckpointMountPaths(db, 'workspace')).toEqual([''])
@@ -101,7 +101,7 @@ describeEachProvider('RFC-395 II-b O3 owner facts', (harness) => {
     })
     const queries = createTaskCodeWorkspaceQueries(db)
     expect(await taskCheckpointMountPaths(db, 'mounts')).toEqual(['a', 'z'])
-    expect((await queries.findTask('mounts'))?.repos).toEqual([
+    expect<unknown>((await queries.findTask('mounts'))?.repos).toEqual([
       { mountPath: 'a', worktreePath: '/work/mounts/a', baseCommit: null },
       { mountPath: 'z', worktreePath: '/work/mounts/z', baseCommit: 'z-base' },
     ])

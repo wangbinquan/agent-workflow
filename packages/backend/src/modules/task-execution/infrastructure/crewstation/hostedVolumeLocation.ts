@@ -2,6 +2,7 @@
 // names, through Source Control's `WorkspaceLocations` (it replaced the `locate` closure bootstrap handed over). A native
 // reference has no volume: the adapters refuse it with the error the closure threw.
 import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
+import { workspaceRefFromStored } from '@/modules/source-control/public/types'
 
 export interface HostedVolumeLocation {
   readonly taskId: string
@@ -14,7 +15,9 @@ export function hostedVolumeLocation(
   workspaceRef: string,
   relative?: string,
 ): HostedVolumeLocation {
-  const location = locations.resolve(workspaceRef, relative)
+  // RFC-726: the engine's and the isolation family's references reach this last hop as strings until they carry the
+  // brand (the isolation step); decoded here (an empty one is refused as before).
+  const location = locations.resolve(workspaceRefFromStored(workspaceRef), relative)
   if (location.kind !== 'volume') throw new Error('hosted-workspace-reference-required')
   return { taskId: location.owner, path: location.path, relative: location.relative }
 }

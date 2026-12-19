@@ -26,6 +26,7 @@ import type {
   WorkspaceChangeMessage,
 } from '@/modules/source-control/public/types'
 import { sha256Hex } from '@/platform/contracts/hash'
+import { boundRepositoryRef, boundWorkspaceRef } from '@/modules/source-control/public/types'
 import { createLogger, type Logger } from '@/platform/logging/logger'
 import { createLocalEffectAttemptObserver } from '../application/localEffectObserver'
 import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
@@ -66,10 +67,11 @@ export async function runCommitPush(
   deps: CommitPushDeps,
 ): Promise<{ nodeRunId: string; meta: CommitPushMeta; processUnreaped?: true }> {
   const repositoryGitWorkspaces = selectRepositoryGitWorkspaceFactory(deps.repositoryGitWorkspaces)
+  // RFC-726: the engine's request does not carry the brand yet (a commit runs in a bound workspace).
   const workspace = bindRepositoryGitWorkspace(repositoryGitWorkspaces, {
     taskId: params.taskId,
-    workspaceRef: params.worktreePath,
-    repositoryRef: params.repositoryIdentity ?? params.worktreePath,
+    workspaceRef: boundWorkspaceRef(params.worktreePath),
+    repositoryRef: boundRepositoryRef(params.repositoryIdentity ?? params.worktreePath),
   })
   const log = deps.log ?? createLogger('commit-push')
   const W = workspace.workspaceRef

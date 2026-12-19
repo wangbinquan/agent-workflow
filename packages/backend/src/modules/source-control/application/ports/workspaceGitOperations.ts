@@ -4,12 +4,14 @@
 // the implementation (`bootstrap/standalone.ts`: the local git; the hosted root: an explicit refusal — the daemon of a
 // hosted deployment runs no git); callers hold references, never paths.
 
+import type { WorkspaceRef } from '../../domain/workspaceRef'
+
 /** Git operations on one workspace reference, as the selected deployment performs them. */
 export interface WorkspaceGitOperations {
   /** Reset the workspace to a recorded pre-snapshot (`''`: the clean tree); fails closed when the snapshot is gone. */
-  rollbackToSnapshot(workspaceRef: string, snapshot: string): Promise<void>
+  rollbackToSnapshot(workspaceRef: WorkspaceRef, snapshot: string): Promise<void>
   /** Files changed against `fromCommit`, untracked files included. */
-  filesChanged(workspaceRef: string, fromCommit: string): Promise<number>
+  filesChanged(workspaceRef: WorkspaceRef, fromCommit: string): Promise<number>
   /** Whether `sha` still names a commit in the workspace's object database. */
-  commitExists(workspaceRef: string, sha: string): Promise<boolean>
+  commitExists(workspaceRef: WorkspaceRef, sha: string): Promise<boolean>
 }

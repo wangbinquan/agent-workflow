@@ -2,19 +2,25 @@
 // terminal-maintenance claim, the final stamp and recovery. Source Control keeps the physical half (the reclamation
 // participant below) and the three phases that read no task state: scratch, orphan worktree and partial clone.
 
-/** What a reclamation reads of a task workspace (the caller may pass a wider record; the hosted adapter forwards it). */
+import type { RepositoryRef, WorkspaceRef } from '../../domain/workspaceRef'
+
+/**
+ * What a reclamation reads of a task workspace (the caller may pass a wider record; the hosted adapter forwards it).
+ * RFC-726: the references keep the stored spelling of an unbound workspace (`''`) — the protocol hands the task row's
+ * record over as it is (the RFC-724 transcript pins it), so this is the one public record that does not spell it `null`.
+ */
 export interface TaskWorkspaceReclamationTarget {
   readonly id: string
   readonly spaceKind: string
-  readonly repoPath: string
-  readonly worktreePath: string
+  readonly repoPath: RepositoryRef | ''
+  readonly worktreePath: WorkspaceRef | ''
 }
 
-/** What a reclamation reads of one repository mount of a task workspace. */
+/** What a reclamation reads of one repository mount of a task workspace (stored spelling, as above). */
 export interface TaskWorkspaceReclamationMount {
   readonly mountPath: string
-  readonly repoPath: string
-  readonly worktreePath: string
+  readonly repoPath: RepositoryRef | ''
+  readonly worktreePath: WorkspaceRef | ''
 }
 
 /**
@@ -23,7 +29,7 @@ export interface TaskWorkspaceReclamationMount {
  * the caller's claim for recovery.
  */
 export interface TaskWorkspaceReclamationParticipant {
-  exists(path: string): boolean | Promise<boolean>
+  exists(path: WorkspaceRef | ''): boolean | Promise<boolean>
   /** Task ids that still have an isolation container (the hosted adapter remembers the volume each one was seen in). */
   listIsoTaskIds(): readonly string[] | Promise<readonly string[]>
   removeWorkspace(
@@ -34,7 +40,7 @@ export interface TaskWorkspaceReclamationParticipant {
     workspace: TaskWorkspaceReclamationTarget | null,
     taskId: string,
   ): Promise<boolean>
-  isMerged(worktreePath: string, baseBranch: string, branch: string): Promise<boolean>
+  isMerged(worktreePath: WorkspaceRef | '', baseBranch: string, branch: string): Promise<boolean>
 }
 
 /** Which of these task ids a task still anchors (Task Execution implements it; bootstrap binds it). */

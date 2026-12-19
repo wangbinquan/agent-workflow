@@ -6,6 +6,7 @@
 // RFC-370 §10 V16 — both sides are read through the selected revision content.
 
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import { basename } from 'node:path'
 import {
   canonicalRepoKeys,
@@ -30,7 +31,7 @@ type LoadedTask = CodeWorkspaceTask
 export function resolveRepoTarget(
   task: LoadedTask,
   repoWire: string | undefined,
-): { worktreePath: string; baseCommit: string | null } {
+): { worktreePath: WorkspaceRef; baseCommit: string | null } {
   // RFC-287 G7：任务可能**还没有工作树**（仓库准备移到任务行落库之后，准备窗口内
   // `worktreePath` 是空串）。空根往下传会出两种事故，且都不是理论：
   //   · `openContainedFile` 里 `resolve('')` = daemon 的 cwd ⇒ 符号表接口把 daemon

@@ -21,6 +21,7 @@
 import { isSingleRootRepository, taskWorkspacePhase, type Task } from '@agent-workflow/shared'
 import { ConflictError, DomainError } from '@/platform/errors/domainErrors'
 import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
+import { workspaceRefFromStored } from '@/modules/source-control/public/types'
 
 import type { TaskRecoveryOperations } from './ports/taskRecoveryOperations'
 
@@ -87,14 +88,16 @@ export async function assertWorktreePresentForResume(
   // deletes the dir), so an existence check is the right gate — and it does not
   // false-fire on tasks whose worktree dir is present but not (yet) a git repo
   // (a per-repo "source moved" edge that the diff path handles separately).
-  if (!(await worktreeExists(task.worktreePath))) {
+  // RFC-726: the projection's stored reference, decoded (an unbound task asks with `null`, answered as the empty
+  // reference was); the text keeps the projection's spelling.
+  if (!(await worktreeExists(workspaceRefFromStored(task.worktreePath)))) {
     gone(`worktree '${task.worktreePath}' does not exist`)
   }
   // Multi-repo: the container survived but every per-repo worktree was reclaimed.
   if (!isSingleRootRepository(task.repos.map((repo) => repo.mountPath)) && task.repos.length > 0) {
     let anyRepoPresent = false
     for (const repo of task.repos) {
-      if (await worktreeExists(repo.worktreePath)) {
+      if (await worktreeExists(workspaceRefFromStored(repo.worktreePath))) {
         anyRepoPresent = true
         break
       }

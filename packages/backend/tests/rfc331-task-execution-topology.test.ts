@@ -3,6 +3,7 @@
 // Functionality only: these tests lock request shape, status/call-graph parity,
 // explicit fixture topology and the three dependency cuts.
 
+import { wsRef } from './helpers/workspaceRefs'
 import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
@@ -238,8 +239,8 @@ describeEachProvider('RFC-331 purpose-specific read models', (harness) => {
     })
     expect(await reads.callGraphWorkspace.find('task-rfc331')).toEqual({
       taskId: 'task-rfc331',
-      worktreePath: '/tmp/rfc331/worktree',
-      repos: [{ mountPath: '', worktreePath: '/tmp/rfc331/worktree' }],
+      worktreePath: wsRef('/tmp/rfc331/worktree'),
+      repos: [{ mountPath: '', worktreePath: wsRef('/tmp/rfc331/worktree') }],
     })
     expect(await reads.statusProjection.find('missing')).toBeNull()
     expect(await reads.callGraphWorkspace.find('missing')).toBeNull()
@@ -264,10 +265,10 @@ describe('RFC-331 purpose-specific read models', () => {
         {
           find: async () => ({
             taskId: 'multi',
-            worktreePath: '/unused',
+            worktreePath: wsRef('/unused'),
             repos: [
-              { mountPath: 'a', worktreePath: '/unused/a' },
-              { mountPath: 'b', worktreePath: '/unused/b' },
+              { mountPath: 'a', worktreePath: wsRef('/unused/a') },
+              { mountPath: 'b', worktreePath: wsRef('/unused/b') },
             ],
           }),
         },

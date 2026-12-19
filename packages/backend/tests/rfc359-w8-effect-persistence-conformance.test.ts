@@ -718,13 +718,13 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     })
     const { taskSpaceNodes, nodeRuns } = tablesOf(db)
     const task = (await readTaskFixtures(db, { id: fixture.taskId }))[0]!
-    expect(task.worktreePath).toBe('/tmp/wt/w8')
+    expect<unknown>(task.worktreePath).toBe('/tmp/wt/w8')
     expect(task.baseCommit).toBe('deadbeef')
     const repos = await readTaskRepoFixtures(db, { taskId: fixture.taskId })
     expect(repos).toHaveLength(1)
     // Epoch 2 persists one mount identity and its actual workspace location.
     expect(repos[0]!.mountPath).toBe('')
-    expect(repos[0]!.worktreePath).toBe('/tmp/wt/w8')
+    expect<unknown>(repos[0]!.worktreePath).toBe('/tmp/wt/w8')
     const storedMount = (await readStoredTaskRepoFixtures(db, fixture.taskId))[0]!
     expect(storedMount).toMatchObject({
       ordinal: 0,

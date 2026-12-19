@@ -1,4 +1,5 @@
 import type { RepositoryPreviewIndexScope } from './repositoryPreviewIndex'
+import type { RepositoryRef, WorkspaceRef } from '../../domain/workspaceRef'
 import type {
   CommitPreparedResult,
   PrepareRepositoryCommitResult,
@@ -21,8 +22,8 @@ export interface RepositoryGitOutcome {
 /** Logical references are interpreted only by the selected workspace factory. */
 export interface RepositoryGitWorkspaceBinding {
   readonly taskId: string
-  readonly workspaceRef: string
-  readonly repositoryRef: string
+  readonly workspaceRef: WorkspaceRef
+  readonly repositoryRef: RepositoryRef
 }
 
 /** One submodule as reported by `git submodule status --recursive`. */
@@ -76,7 +77,7 @@ export interface RepositoryCommitWorkspaceOperations {
 
 /** A complete receiver for local repository effects, including its candidate index. */
 export interface RepositoryGitWorkspaceScope {
-  readonly workspaceRef: string
+  readonly workspaceRef: WorkspaceRef
   run(args: readonly string[], options?: RepositoryGitOptions): Promise<RepositoryGitOutcome>
   hasSubmodules(): boolean | Promise<boolean>
   effectiveSubmodules(): SubmoduleEntry[] | Promise<SubmoduleEntry[]>

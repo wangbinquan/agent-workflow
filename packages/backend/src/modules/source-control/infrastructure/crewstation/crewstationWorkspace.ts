@@ -13,7 +13,7 @@ import { createHostedWorkspaceImageUpgrades } from './workspaceImageUpgrade'
 import { createHostedWorkspaceEffects } from './workspaceEffects'
 import { createHostedRepositoryRevisionContent } from './repositoryRevisionContent'
 import { createHostedRepositoryRemote } from './repositoryRemote'
-import { createHostedWorkspaceMaintenance } from './workspaceMaintenance'
+import { createHostedWorkspaceMaintenance, hostedWorkspacePresence } from './workspaceMaintenance'
 import { createHostedIsolationWorkspaces } from './isolationWorkspace'
 import { createHostedRepositoryCandidateOperations } from './repositoryCandidate'
 import { createHostedConflictMergeEffects } from './conflictMerge'
@@ -237,7 +237,7 @@ export function composeCrewStationWorkspaceOwner(
               joinHostedWorkspaceReference(workspacePath, relativePath),
             ),
         },
-        workspacePresence: { exists: workspaceMaintenanceFilesystem.exists },
+        workspacePresence: hostedWorkspacePresence(workspaceMaintenanceFilesystem),
         workspaceMaintenanceFilesystem,
         isolationWorkspaces: createHostedIsolationWorkspaces(helper),
         repositoryCandidateEffects: createHostedRepositoryCandidateOperations({

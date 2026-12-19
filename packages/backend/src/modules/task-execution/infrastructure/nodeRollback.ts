@@ -8,6 +8,7 @@ import { hasTaskRollbackCheckpoint } from '../domain/taskCheckpointRollback'
 import type { RollbackOutcome } from '../domain/nodeRunRollbackOutcome'
 import { taskRollbackPlan } from './taskRollbackCodec'
 import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
+import { boundWorkspaceRef } from '@/modules/source-control/public/types'
 import type { Logger } from '@/platform/logging/logger'
 import { sha256Hex } from '@/platform/contracts/hash'
 import {
@@ -96,7 +97,7 @@ export async function rollbackNodeRunWorktrees(
   // Preserve the existing all-repository pre-pass and the single-worktree checkOnly path.
   if (plan.mapped || opts.checkOnly) {
     for (const entry of plan.targets) {
-      if (await git.commitExists(entry.worktreePath, entry.snapshot)) continue
+      if (await git.commitExists(boundWorkspaceRef(entry.worktreePath), entry.snapshot)) continue
       outcome.failures.push({
         ...(plan.mapped ? { worktreeDirName: entry.mountPath } : {}),
         code: 'snapshot-missing',
@@ -124,7 +125,7 @@ export async function rollbackNodeRunWorktrees(
   await effect?.beforeAct()
   for (const entry of plan.targets) {
     try {
-      await git.rollbackToSnapshot(entry.worktreePath, entry.snapshot)
+      await git.rollbackToSnapshot(boundWorkspaceRef(entry.worktreePath), entry.snapshot)
       outcome.attempted = true
     } catch (error) {
       outcome.failures.push({

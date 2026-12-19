@@ -134,7 +134,11 @@ describe('RFC-187 §4 — source locks', () => {
       'countCanonicalFilesChanged(state.repos, state.opts.workspaceGitOperations)',
     )
     // per-repo worktree+base, not the task-level parent.
-    expect(canonicalDelta).toContain('git.filesChanged(r.worktreePath, r.baseCommit as string)')
+    // RFC-726: each mount's own worktree is bound to a workspace reference at this edge (the engine's mounts carry no brand
+    // yet); compared without whitespace, the call still diffs every repository at its worktree and base.
+    expect(canonicalDelta.replace(/\s+/g, '')).toContain(
+      'git.filesChanged(boundWorkspaceRef(r.worktreePath),r.baseCommitasstring)',
+    )
     expect(`${nodeMechanics}\n${canonicalDelta}`).not.toContain(
       'filesChanged(task.worktreePath, task.baseCommit)',
     )

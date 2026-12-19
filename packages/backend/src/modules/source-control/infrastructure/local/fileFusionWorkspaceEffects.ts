@@ -9,6 +9,7 @@ import {
   seedFusionWorktree,
   type FusionWorkspaceGit,
 } from './fusionWorkspaceTree'
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 
 const FUSION_ID = /^[0-9A-HJKMNP-TV-Z]{26}$/
 
@@ -43,19 +44,22 @@ export function createFileFusionWorkspaceEffects(input: {
           appHome: input.appHome,
           ...(input.git === undefined ? {} : { git: input.git }),
         })
-        return { worktreePath: workDir, baseCommit } satisfies FusionWorkspacePreparation
+        return {
+          worktreePath: workDir as WorkspaceRef,
+          baseCommit,
+        } satisfies FusionWorkspacePreparation
       } catch (error) {
         rmSync(workDir, { recursive: true, force: true })
         throw error
       }
     },
     async collect(request: Parameters<FusionWorkspaceEffects['collect']>[0]) {
-      return await collectFusionWorktree(request.worktreePath, request.baseCommit)
+      return await collectFusionWorktree(request.worktreePath ?? '', request.baseCommit)
     },
     async release(request: Parameters<FusionWorkspaceEffects['release']>[0]) {
-      if (request.mode !== 'abandon' || !resolve(request.worktreePath).startsWith(fusionsRoot))
-        return
-      rmSync(request.worktreePath, { recursive: true, force: true })
+      const worktreePath = request.worktreePath ?? ''
+      if (request.mode !== 'abandon' || !resolve(worktreePath).startsWith(fusionsRoot)) return
+      rmSync(worktreePath, { recursive: true, force: true })
     },
   } satisfies FusionWorkspaceEffects)
 }

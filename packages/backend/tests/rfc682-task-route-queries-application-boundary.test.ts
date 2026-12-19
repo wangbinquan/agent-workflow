@@ -719,7 +719,8 @@ describe('RFC-682 ⑥ error sites, gate order, single-flight', () => {
     const diffAnchors = [
       'await dependencies.reads.loadTask(taskId)',
       "'task-no-base-commit'",
-      'await workspaceReads.isGitWorkTree(task.worktreePath)',
+      // RFC-726: the projection's reference, decoded once (`workspace`).
+      'await workspaceReads.isGitWorkTree(workspace)',
       "'task-worktree-missing'",
     ]
     expect(ascending(order(diff, diffAnchors))).toBe(true)
@@ -749,7 +750,7 @@ describe('RFC-682 ⑥ error sites, gate order, single-flight', () => {
     // Negative control: the 410 moved before the 409.
     const swapped = diff.replace(
       'if (task.baseCommit === null) {',
-      'if (!(await workspaceReads.isGitWorkTree(task.worktreePath))) {} if (task.baseCommit === null) {',
+      'if (!(await workspaceReads.isGitWorkTree(workspace))) {} if (task.baseCommit === null) {',
     )
     expect(ascending(order(swapped, diffAnchors))).toBe(false)
   })

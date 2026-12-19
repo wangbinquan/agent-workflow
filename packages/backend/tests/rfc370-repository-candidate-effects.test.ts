@@ -440,7 +440,7 @@ describe('RFC-370 selected repository candidate effects', () => {
     const pending = Promise.resolve(staged.cleanup())
     try {
       await enteredBeforeCompletion(close.entered, pending)
-      expect(staged.ws).toBe('artifact:temporary-candidate')
+      expect<unknown>(staged.ws).toBe('artifact:temporary-candidate')
       expect(fx.trace).not.toContain('session:close')
       close.release()
       await pending

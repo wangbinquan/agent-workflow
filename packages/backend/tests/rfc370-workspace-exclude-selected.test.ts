@@ -1,5 +1,6 @@
 // RFC-370: the real provider drive keeps multi-repository order, waits for the
 // selected profile acknowledgement and persists the existing failure facts.
+import { wsRef } from './helpers/workspaceRefs'
 import {
   readTaskFixtures,
   taskFixture,
@@ -450,7 +451,7 @@ describe('RFC-370 profile bootstrap choice', () => {
       bindWorkspaceExcludeProfile(
         { bind: () => ({}) } as unknown as WorkspaceExcludeProfileFactory,
         {
-          workspaceRef: 'object:missing',
+          workspaceRef: wsRef('object:missing'),
         },
       ),
     ).toThrow(TypeError)
@@ -466,9 +467,9 @@ describe('RFC-370 profile bootstrap choice', () => {
     }
     const factory = composeTaskWorkspaceExcludeProfilesFor()(request)
     expect(reads).toBe(0)
-    bindWorkspaceExcludeProfile(factory, { workspaceRef: 'native:late-workspace' })
+    bindWorkspaceExcludeProfile(factory, { workspaceRef: wsRef('native:late-workspace') })
     expect(reads).toBe(1)
-    bindWorkspaceExcludeProfile(factory, { workspaceRef: 'native:second-workspace' })
+    bindWorkspaceExcludeProfile(factory, { workspaceRef: wsRef('native:second-workspace') })
     expect(reads).toBe(2)
     const chosen: WorkspaceExcludeProfileFactory = {
       bind: () => ({

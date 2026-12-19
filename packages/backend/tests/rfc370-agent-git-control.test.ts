@@ -1,4 +1,5 @@
 // RFC-370: Task's original six semantic Git observations must survive the purpose cut.
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -147,8 +148,8 @@ describe('RFC-370 Task Agent Git control purpose', () => {
     store.locations.set(workspaceRef, f.repo)
     const workspace = new MappedGitWorkspaceFactory(store).bind({
       taskId: 'task-control',
-      workspaceRef,
-      repositoryRef: 'opaque:repository:control',
+      workspaceRef: wsRef(workspaceRef),
+      repositoryRef: repoRef('opaque:repository:control'),
     })
     expect(store.calls).toEqual([])
     expect(await captureAgentWorkspaceGitControlSnapshot(workspace)).toEqual(

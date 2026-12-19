@@ -7,6 +7,7 @@ import { taskMountReadColumns, taskReadColumns } from './taskRepositorySql'
 
 import { projectStoredTaskRepositorySurface } from '@/platform/persistence/taskRepositorySurface'
 import { asc, eq } from 'drizzle-orm'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
@@ -43,6 +44,8 @@ export function createTaskCodeWorkspaceQueries(db: PersistenceDb): TaskCodeWorks
         .where(eq(taskRepos.taskId, taskId))
         .orderBy(asc(taskRepos.ordinal))
         .then((rows) => rows.map(projectTaskMountReadRow))
+      // RFC-726: a mount-less task's surface comes back through the platform projection as strings; branded here in the
+      // stored spelling the task read projects.
       return {
         ...task,
         repos:
@@ -51,7 +54,7 @@ export function createTaskCodeWorkspaceQueries(db: PersistenceDb): TaskCodeWorks
             : projectStoredTaskRepositorySurface(task).repos.map(
                 ({ mountPath, worktreePath, baseCommit }) => ({
                   mountPath,
-                  worktreePath,
+                  worktreePath: storedWorkspaceRef(worktreePath),
                   baseCommit,
                 }),
               ),

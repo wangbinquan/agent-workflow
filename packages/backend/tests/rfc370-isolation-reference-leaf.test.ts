@@ -28,7 +28,7 @@ test('the real selected native reader preserves persisted generation and pre-col
     { persistedWorkspaceRef: null, nodeRunId: 'original-row', expectedKey: 'original-row' },
     { persistedWorkspaceRef: '', nodeRunId: 'legacy-row', expectedKey: 'legacy-row' },
   ]) {
-    expect(
+    expect<unknown>(
       await queries.isolationRoot({
         taskId,
         nodeRunId: entry.nodeRunId,

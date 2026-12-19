@@ -1,6 +1,8 @@
+import type { WorkspaceRef } from '../../domain/workspaceRef'
+
 /** The selected adapter alone interprets these workspace and content references. */
 export interface WorkspaceUploadBinding {
-  readonly workspaceRef: string
+  readonly workspaceRef: WorkspaceRef
   readonly generation?: string
   readonly version?: string
 }

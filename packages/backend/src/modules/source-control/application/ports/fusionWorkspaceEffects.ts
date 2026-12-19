@@ -7,6 +7,8 @@
 // baseline, the agent's result manifest and the complete edited tree) and gives
 // the workspace back once the engine task no longer needs it.
 
+import type { WorkspaceRef } from '../../domain/workspaceRef'
+
 /** One file of a skill tree (SKILL.md included), as exact bytes. */
 export interface FusionWorkspaceFile {
   readonly path: string
@@ -14,7 +16,7 @@ export interface FusionWorkspaceFile {
 }
 
 export interface FusionWorkspacePreparation {
-  readonly worktreePath: string
+  readonly worktreePath: WorkspaceRef
   readonly baseCommit: string
 }
 
@@ -43,16 +45,18 @@ export interface FusionWorkspaceEffects {
     readonly base: readonly FusionWorkspaceFile[]
     readonly overlay: readonly FusionWorkspaceFile[] | null
   }): Promise<FusionWorkspacePreparation>
+  /** RFC-726: `worktreePath` is the engine task's stored reference (`null` only for a row that lost it, answered as the
+   * empty reference was). */
   collect(request: {
     readonly taskId: string
-    readonly worktreePath: string
+    readonly worktreePath: WorkspaceRef | null
     readonly baseCommit: string
   }): Promise<FusionWorkspaceResult>
   /** `abandon`: the engine task was never admitted. `finished`: its proposal
    * has been collected (or it settled without one). Idempotent. */
   release(request: {
     readonly taskId: string
-    readonly worktreePath: string
+    readonly worktreePath: WorkspaceRef | null
     readonly mode: 'abandon' | 'finished'
   }): Promise<void>
 }

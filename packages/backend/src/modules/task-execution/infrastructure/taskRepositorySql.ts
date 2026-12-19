@@ -1,4 +1,5 @@
 import { taskMountWorktreePath } from '../domain/taskMountPath'
+import { storedWorkspaceRef, type WorkspaceRef } from '@/modules/source-control/public/types'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { requestedSourceCachedRepoSql } from '@/platform/persistence/taskRepositorySurface'
 import { engineForHandle, tablesOf } from '@/platform/persistence/sessionTables'
@@ -103,7 +104,9 @@ export function taskReadColumns(db: object) {
     requestedSource: workspaceField(workspace.requestedSource),
     workgroupLaunchConfigJson: definitionField(definition.workgroupConfigJson),
     workgroupConfigJson: field(state.runtimeConfigJson, state, state.taskId),
-    worktreePath: sql<string>`coalesce(${tasks.workspaceRootRef}, '')`,
+    // RFC-726: the task root's stored reference, branded where every task read projects it (stored spelling: `''` is
+    // unbound) — the one mint for all task reads; the mount rows below derive theirs from it.
+    worktreePath: sql<WorkspaceRef | ''>`coalesce(${tasks.workspaceRootRef}, '')`,
     repoPath: primary<string>(mounts.repoPath, sourceText('repoPath')),
     repoUrl: primary<string | null>(mounts.repoUrl, sourceText('repoUrl')),
     cachedRepoId: primary<string | null>(mounts.cachedRepoId, sourceText('cachedRepoId')),
@@ -150,14 +153,18 @@ export function taskMountReadColumns(db: object) {
 }
 type TaskMountStoredReadRow = SelectResultFields<ReturnType<typeof taskMountReadColumns>>
 export type TaskMountReadRow = Omit<TaskMountStoredReadRow, 'workspaceRootRef'> & {
-  readonly worktreePath: string
+  readonly worktreePath: WorkspaceRef | ''
 }
 
+/** RFC-726: the mount row mapper — the mount's reference is derived from the task root's, in its stored spelling. */
 export function projectTaskMountReadRow<
   Row extends { readonly workspaceRootRef: string | null; readonly mountPath: string },
 >(row: Row) {
   const { workspaceRootRef, ...mount } = row
-  return { ...mount, worktreePath: taskMountWorktreePath(workspaceRootRef, row.mountPath) }
+  return {
+    ...mount,
+    worktreePath: taskMountWorktreePath(storedWorkspaceRef(workspaceRootRef), row.mountPath),
+  }
 }
 
 /** Preparation consumes the frozen request, never ordinal-0 materialization. */

@@ -22,6 +22,7 @@
 // workspace's artifact digest is over them). Replays are scripted, never raced: a one-shot failure thrown at a named
 // participant call inside the launch transaction — `SQLITE_BUSY` on SQLite (writer contention: the transaction is run
 // again) and SQLSTATE 40001 on PostgreSQL (SERIALIZABLE replays the whole callback) — after the id and clock draws.
+import { wsRef } from './workspaceRefs'
 import { mock } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { sql } from 'drizzle-orm'
@@ -358,7 +359,7 @@ const workspaces: FusionWorkspaceEffects = {
     })
     if (state.prepareFails) throw new Error('injected preparation failure')
     return {
-      worktreePath: `/rfc695/fusion/${request.taskId}`,
+      worktreePath: wsRef(`/rfc695/fusion/${request.taskId}`),
       baseCommit: `base-${request.iteration}`,
     }
   },

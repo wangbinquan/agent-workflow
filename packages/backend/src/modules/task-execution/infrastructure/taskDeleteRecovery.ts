@@ -90,6 +90,7 @@ export function parseDeleteCleanupPlan(
       v: 2,
       taskId: parsed.taskId,
       parentTaskId: typeof parsed.parentTaskId === 'string' ? parsed.parentTaskId : null,
+      // RFC-726: the stored plan's references are decoded here (the plan only ever holds bound ones).
       worktrees: parsed.worktrees as DeleteWorktreeTarget[],
       directories,
     }

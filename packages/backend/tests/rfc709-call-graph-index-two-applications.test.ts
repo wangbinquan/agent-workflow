@@ -56,9 +56,12 @@ afterAll(() => {
 })
 
 /** The local revision content, with every class index build recorded by its worktree root. */
-function countingContent(): { factory: RepositoryRevisionContentFactory; builds: string[] } {
+function countingContent(): {
+  factory: RepositoryRevisionContentFactory
+  builds: (string | null)[]
+} {
   const local = composeLocalRepositoryRevisionContent()
-  const builds: string[] = []
+  const builds: (string | null)[] = []
   return {
     builds,
     factory: {

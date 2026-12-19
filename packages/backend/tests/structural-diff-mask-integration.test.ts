@@ -9,6 +9,7 @@
 // Negative: D appears in C ONLY inside a `#` comment + a docstring → NO C→D edge.
 // Positive control: E references D in real code → the E→D edge DOES form, so the
 // negative assertion isn't vacuously passing.
+import { wsRef } from './helpers/workspaceRefs'
 import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -58,7 +59,7 @@ describe('RFC-087 masking integration (computeFromWorktree, Python #/docstring)'
       taskId: 't',
       scope: 'task',
       worktreePath: dir,
-      content: localRevisionContent.bind(dir),
+      content: localRevisionContent.bind(wsRef(dir)),
       fromRef: 'HEAD',
     })
 

@@ -11,6 +11,7 @@
 //   · the fusion's reads on the root handle (its workflow document and member check before the transaction, the task
 //     row behind `load`, `collect`, `release` and the failure probe);
 //   · the after-commit publication of committed events on the root handle.
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskCatalogVisibility, TaskLaunchOrigin, TaskStatus } from '@agent-workflow/shared'
 import type {
   WorkflowExecutionDocument,
@@ -151,7 +152,8 @@ export interface TaskLaunchTransactions {
 export interface FusionLaunchTaskRow {
   readonly status: TaskStatus
   readonly errorSummary: string | null
-  readonly worktreePath: string
+  /** RFC-726: branded by the row mapper, in its stored spelling (the fusion port reads it back as a string). */
+  readonly worktreePath: WorkspaceRef | ''
   readonly baseCommit: string | null
 }
 

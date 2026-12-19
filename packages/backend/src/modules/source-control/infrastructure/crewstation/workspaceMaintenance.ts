@@ -9,8 +9,21 @@
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { WorkspaceMaintenanceEffectsFilesystem } from '../../application/ports/workspaceMaintenance'
+import type { WorkspacePresenceQueries } from '../../application/ports/workspacePresence'
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 import type { HostedTaskWorkspaces } from './taskWorkspace'
 import { hostedWorkspaceReference, parseHostedWorkspaceReference } from './workspaceReference'
+
+/** RFC-726: the hosted presence query is the maintenance existence check; an unbound reference (`null`) is absent, as the
+ * stored empty reference always was (the check's own `''` answer), without a helper call. */
+export function hostedWorkspacePresence(
+  filesystem: Pick<WorkspaceMaintenanceEffectsFilesystem, 'exists'>,
+): WorkspacePresenceQueries {
+  return Object.freeze({
+    exists: (reference: WorkspaceRef | null) =>
+      reference === null ? false : filesystem.exists(reference),
+  })
+}
 
 export function createHostedWorkspaceMaintenance(input: {
   readonly helper: WorkspaceHelper

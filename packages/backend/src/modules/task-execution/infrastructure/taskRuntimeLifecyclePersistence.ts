@@ -13,6 +13,7 @@ import { type TaskStatus, isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 
 import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { driveAsyncProgram } from '@/platform/persistence/transactionProgram'
@@ -39,7 +40,8 @@ import {
 
 type LifecycleRow = Readonly<{
   status: TaskStatus
-  worktreePath: string
+  /** RFC-726: the task read's branded root (stored spelling: `''` is unbound). */
+  worktreePath: WorkspaceRef | ''
   spaceKind: 'local' | 'scratch' | 'remote' | 'internal' | 'inherited'
   workspacePruningAt: number | null
   workspacePruneCause: 'webhook-terminal' | null

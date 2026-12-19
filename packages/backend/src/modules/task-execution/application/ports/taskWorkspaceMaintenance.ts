@@ -1,10 +1,14 @@
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
+
+// RFC-726: the references are branded where the row is read (`infrastructure/taskWorkspaceMaintenanceStore.ts`), in the
+// stored spelling the reclamation hands on (an unbound root is `null` here, as before; a mount's is `''`).
 export interface WorkspaceGcTask {
   readonly taskId: string
   readonly status: string
   readonly spaceKind: string
-  readonly workspaceRootRef: string | null
+  readonly workspaceRootRef: WorkspaceRef | null
   readonly primary: {
-    readonly repoPath: string
+    readonly repoPath: RepositoryRef | ''
     readonly branch: string
     readonly baseBranch: string
   }
@@ -20,8 +24,8 @@ export interface WorkspaceGcTask {
 
 export interface WorkspaceGcMount {
   readonly mountPath: string
-  readonly repoPath: string
-  readonly worktreePath: string
+  readonly repoPath: RepositoryRef | ''
+  readonly worktreePath: WorkspaceRef | ''
   readonly branch: string
   readonly baseBranch: string
 }
@@ -36,7 +40,7 @@ export interface TaskWorkspaceGcQueries {
     staleBefore: number,
   ): Promise<readonly { taskId: string; pruningAt: number }[]>
   listUnstampedTerminalWorkspaces(): Promise<
-    readonly { taskId: string; workspaceRootRef: string; lifecycleRevision: number }[]
+    readonly { taskId: string; workspaceRootRef: WorkspaceRef | ''; lifecycleRevision: number }[]
   >
 }
 

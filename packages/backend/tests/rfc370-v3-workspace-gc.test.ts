@@ -6,6 +6,7 @@
 // only directories inside the volume; the parent closes only when its owner is
 // deleted. With parents paused while idle, GC sweeps and existence checks must
 // also never wake a paused parent (one resume per volume per GC pass).
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { expect, test } from 'bun:test'
 import { createHostedWorkspaceMaintenance } from '@/modules/source-control/infrastructure/crewstation/workspaceMaintenance'
 import { createHostedTaskDeletionRepositories } from '@/modules/source-control/infrastructure/crewstation/taskDeletionRepositories'
@@ -64,8 +65,8 @@ const task = (
 ): WorkspaceTaskRecord => ({
   id,
   status: 'done',
-  repoPath: `cs-workspace:${id}/repos/repo`,
-  worktreePath: worktree,
+  repoPath: repoRef(`cs-workspace:${id}/repos/repo`),
+  worktreePath: wsRef(worktree),
   branch: 'aw/task',
   baseBranch: 'main',
   spaceKind: 'remote',
@@ -107,11 +108,11 @@ test('a parent without a registration has nothing to remove and is not closed by
 test('existence checks answer from the platform state without waking a dormant parent', async () => {
   const f = harness({ dormant: 'dormant', gone: 'gone', absent: 'absent', live: 'running' })
   expect(await f.maintenance.exists('')).toBe(false)
-  expect(await f.maintenance.exists('cs-workspace:dormant/worktrees/dormant')).toBe(true)
-  expect(await f.maintenance.exists('cs-workspace:gone/worktrees/gone')).toBe(false)
-  expect(await f.maintenance.exists('cs-workspace:absent/worktrees/absent')).toBe(false)
+  expect(await f.maintenance.exists(wsRef('cs-workspace:dormant/worktrees/dormant'))).toBe(true)
+  expect(await f.maintenance.exists(wsRef('cs-workspace:gone/worktrees/gone'))).toBe(false)
+  expect(await f.maintenance.exists(wsRef('cs-workspace:absent/worktrees/absent'))).toBe(false)
   expect(f.calls).toEqual([])
-  expect(await f.maintenance.exists('cs-workspace:live/worktrees/live')).toBe(true)
+  expect(await f.maintenance.exists(wsRef('cs-workspace:live/worktrees/live'))).toBe(true)
   expect(f.calls).toEqual([
     { taskId: 'live', operation: 'exists', value: { path: '/work/worktrees/live' } },
   ])
@@ -141,27 +142,27 @@ test('orphan sweeps visit only running parents', async () => {
 test('task deletion cleans repositories in a registered volume and never closes it', async () => {
   const f = harness({ owner: 'running', gone: 'absent' })
   await f.repositories.removeWorktree({
-    repoPath: 'cs-workspace:owner/repos/repo',
-    worktreePath: 'cs-workspace:owner/worktrees/child',
+    repoPath: repoRef('cs-workspace:owner/repos/repo'),
+    worktreePath: wsRef('cs-workspace:owner/worktrees/child'),
     force: true,
   })
-  await f.repositories.deleteSnapshotRefs('cs-workspace:owner/repos/repo', 'child')
+  await f.repositories.deleteSnapshotRefs(repoRef('cs-workspace:owner/repos/repo'), 'child')
   expect(f.calls.map((call) => (call.value as { method: string }).method)).toEqual([
     'removeWorktree',
     'deleteSnapshotRefs',
   ])
   // A volume without a registered parent holds nothing left to clean.
   await f.repositories.removeWorktree({
-    repoPath: 'cs-workspace:gone/repos/repo',
-    worktreePath: 'cs-workspace:gone/worktrees/gone',
+    repoPath: repoRef('cs-workspace:gone/repos/repo'),
+    worktreePath: wsRef('cs-workspace:gone/worktrees/gone'),
     force: true,
   })
-  await f.repositories.deleteSnapshotRefs('cs-workspace:gone/repos/repo', 'gone')
+  await f.repositories.deleteSnapshotRefs(repoRef('cs-workspace:gone/repos/repo'), 'gone')
   expect(f.calls).toHaveLength(2)
   await expect(
     f.repositories.removeWorktree({
-      repoPath: 'cs-workspace:owner/repos/repo',
-      worktreePath: 'cs-workspace:other/worktrees/child',
+      repoPath: repoRef('cs-workspace:owner/repos/repo'),
+      worktreePath: wsRef('cs-workspace:other/worktrees/child'),
       force: true,
     }),
   ).rejects.toThrow('owner-mismatch')

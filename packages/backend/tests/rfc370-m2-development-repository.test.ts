@@ -62,7 +62,7 @@ describeEachProvider('RFC-370 canonical development repository volume', (harness
     const prepared = await owner.prepare({ repositoryId: 'repo' })
     expect(calls[0]!.operationId).toBe(calls[1]!.operationId)
     expect(calls[0]!.value).toEqual(calls[1]!.value)
-    expect(prepared).toEqual({
+    expect<unknown>(prepared).toEqual({
       id: 'repo',
       localPath: 'cs-workspace:development%3Ashared/repos/repo',
       defaultBranch: 'main',

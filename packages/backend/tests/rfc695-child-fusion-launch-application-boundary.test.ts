@@ -654,7 +654,8 @@ function fusionFindings(text: string): string[] {
       'launch: (workspace) => launchPrepared(command, workspace)',
       'load: loadTask',
       "if (task.baseCommit === null) throw new Error('fusion engine task has no baseline commit')",
-      'return await dependencies.workspaces.collect({ taskId, worktreePath: task.worktreePath, baseCommit: task.baseCommit, })',
+      // RFC-726: the public signature spells an unbound reference `null`.
+      'return await dependencies.workspaces.collect({ taskId, worktreePath: workspaceRefOrNull(task.worktreePath), baseCommit: task.baseCommit, })',
       'await releaseFusionWorkspace(dependencies.workspaces, task === null ? null : { taskId, worktreePath: task.worktreePath })',
       "await dependencies.cancellation.cancel({ taskId, cause: { kind: 'user' } })",
     ]),

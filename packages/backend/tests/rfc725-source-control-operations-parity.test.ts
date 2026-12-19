@@ -14,6 +14,7 @@
 // The hosted deployment's node and review rollbacks are not in the transcript: RFC-725 replaces the local git functions
 // both deployments bound with an explicit hosted refusal (design §0.1), so their failure code and message change by
 // design. `RFC725_PROBE_OUT=<file>` writes what each deployment returns for them, for the design gate's record.
+import { wsRef } from './helpers/workspaceRefs'
 import { afterAll, describe, expect, test } from 'bun:test'
 import {
   existsSync,
@@ -529,7 +530,7 @@ describe('RFC-725 parity: workspace uploads', () => {
     mkdirSync(join(workspace, 'docs'), { recursive: true })
     writeFileSync(join(workspace, 'docs', 'spec.txt'), 'existing\n')
     const plan = {
-      workspace: { workspaceRef: workspace },
+      workspace: { workspaceRef: wsRef(workspace) },
       defs: new Map([
         ['doc', { key: 'doc', targetDir: 'docs' }],
         ['img', { key: 'img', targetDir: 'assets/img', onConflict: 'overwrite' as const }],

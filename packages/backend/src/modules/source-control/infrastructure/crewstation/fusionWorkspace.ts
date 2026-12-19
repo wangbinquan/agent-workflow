@@ -102,7 +102,7 @@ export function createHostedFusionWorkspaces(input: {
       }
     },
     async collect(request: Parameters<FusionWorkspaceEffects['collect']>[0]) {
-      const location = parseHostedWorkspaceReference(request.worktreePath)
+      const location = parseHostedWorkspaceReference(request.worktreePath ?? '')
       if (location.taskId !== request.taskId)
         throw new Error('hosted-fusion-workspace-owner-mismatch')
       const wire = await valueOf(

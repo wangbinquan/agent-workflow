@@ -15,6 +15,7 @@
 //     stuck-task snapshot's member check gives the same verdicts through the bound ports; and, end to end through the
 //     fusion launch, that a system-owned launch passes, inactive members are refused before the transaction and the
 //     member rows land with the task.
+import { wsRef } from './helpers/workspaceRefs'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -627,7 +628,7 @@ describeEachProvider('RFC-658 — the owner ports do what the removed statements
         // The ports exactly as bootstrap binds them (the closure).
         memberAdmission: o2Ports(db).memberAdmission,
         workspaces: {
-          prepare: async () => ({ worktreePath: workspace, baseCommit: 'base-commit' }),
+          prepare: async () => ({ worktreePath: wsRef(workspace), baseCommit: 'base-commit' }),
           collect: async () => {
             throw new Error('unused collection')
           },

@@ -1,10 +1,13 @@
 // RFC-395 II-b O3 — task-owned workspace and checkpoint facts for legacy code reads.
 
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskRepositoryCheckpoint } from '../../domain/taskCheckpoint'
 
+// RFC-726: the references are branded where the rows are read (the task read's projection), in their stored spelling
+// (`''` is unbound) — workspace-insight's texts print them as before; it binds content with `workspaceRefOrNull`.
 export interface CodeWorkspaceRepository {
   readonly mountPath: string
-  readonly worktreePath: string
+  readonly worktreePath: WorkspaceRef | ''
   readonly baseCommit: string | null
 }
 
@@ -12,7 +15,7 @@ export interface CodeWorkspaceTask {
   readonly id: string
   readonly status: string
   readonly spaceKind: string
-  readonly worktreePath: string
+  readonly worktreePath: WorkspaceRef | ''
   readonly baseCommit: string | null
   readonly repos: readonly CodeWorkspaceRepository[]
   /** RFC-370 §10 V16 — set on each terminal transition, cleared on resume:

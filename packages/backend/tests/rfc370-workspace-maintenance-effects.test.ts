@@ -111,7 +111,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       harness.db,
       selectedEffects({
         async exists(path) {
-          expect(path).toBe(workspace)
+          expect<unknown>(path).toBe(workspace)
           calls.push('exists')
           if (fail) {
             entered.release()
@@ -159,7 +159,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       harness.db,
       selectedEffects({
         async exists(path) {
-          expect(path).toBe(workspace)
+          expect<unknown>(path).toBe(workspace)
           return true
         },
         async removeWorkspace(task, repositories) {
@@ -219,7 +219,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       harness.db,
       selectedEffects({
         async exists(path) {
-          expect(path).toBe(workspace)
+          expect<unknown>(path).toBe(workspace)
           entered.release()
           await release.pending
           return true
@@ -248,7 +248,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       harness.db,
       selectedEffects({
         async exists(path) {
-          expect(path).toBe(workspace)
+          expect<unknown>(path).toBe(workspace)
           if (fail) {
             entered.release()
             await release.pending
@@ -292,7 +292,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
         harness.db,
         selectedEffects({
           async exists(path) {
-            expect(path).toBe(workspace)
+            expect<unknown>(path).toBe(workspace)
             entered.release()
             await release.pending
             return false
@@ -337,7 +337,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       let removes = 0
       const effects = selectedEffects({
         async exists(path) {
-          expect(path).toBe(workspace)
+          expect<unknown>(path).toBe(workspace)
           existenceEntered.release()
           await existenceReleased.pending
           return false

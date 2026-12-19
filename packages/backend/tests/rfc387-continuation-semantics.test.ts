@@ -1,3 +1,4 @@
+import { wsRef } from './helpers/workspaceRefs'
 import {
   withLocalRepositoryPreparation,
   withWorkspaceMaintenancePorts,
@@ -174,7 +175,7 @@ async function fusionSeed(harness: ProviderDatabaseHarness, appHome: string) {
       completionMode: 'await-settle' as const,
     },
     workspaces: {
-      prepare: async () => ({ worktreePath: appHome, baseCommit: 'base-commit' }),
+      prepare: async () => ({ worktreePath: wsRef(appHome), baseCommit: 'base-commit' }),
       collect: async () => {
         throw new Error('unused collection')
       },
@@ -714,7 +715,10 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
         ...fixture.input.selection,
         fusionWorkspaces: {
           ...seed.workspaces,
-          prepare: async () => ({ worktreePath: repo, baseCommit: git('rev-parse', 'HEAD') }),
+          prepare: async () => ({
+            worktreePath: wsRef(repo),
+            baseCommit: git('rev-parse', 'HEAD'),
+          }),
         },
       },
     })

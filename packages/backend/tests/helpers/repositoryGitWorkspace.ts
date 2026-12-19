@@ -1,3 +1,4 @@
+import { wsRef } from './workspaceRefs'
 import type { RepositoryGit } from '@/modules/source-control/application/repositoryCommit'
 import type {
   RepositoryGitOptions,
@@ -6,6 +7,7 @@ import type {
   RepositoryGitWorkspaceScope,
   RepositoryPublicationTransport,
   RepositoryPublicationSession,
+  WorkspaceRef,
 } from '@/modules/source-control/public/types'
 import type { RepositoryPreviewIndexScope } from '@/modules/source-control/application/ports/repositoryPreviewIndex'
 import { selectRepositoryGitWorkspaceFactory } from '@/modules/source-control/public/participants'
@@ -43,10 +45,10 @@ export class GitWorkspaceStore {
   before: (call: GitWorkspaceCall) => void | Promise<void> = () => {}
   after: (call: GitWorkspaceCall) => void | Promise<void> = () => {}
 
-  physical(ref: string): string {
+  physical(ref: string): WorkspaceRef {
     const value = this.locations.get(ref)
     if (value === undefined) throw new Error('test-workspace-reference-unmapped:' + ref)
-    return value
+    return wsRef(value)
   }
 
   async effect<T>(call: GitWorkspaceCall, operation: () => Promise<T> | T): Promise<T> {
@@ -119,7 +121,7 @@ export class MappedGitWorkspaceFactory implements RepositoryGitWorkspaceFactory 
 class MappedGitWorkspaceScope implements RepositoryGitWorkspaceScope {
   constructor(
     readonly store: GitWorkspaceStore,
-    readonly workspaceRef: string,
+    readonly workspaceRef: WorkspaceRef,
     readonly native: RepositoryGitWorkspaceScope,
   ) {}
 
@@ -160,8 +162,9 @@ class MappedGitWorkspaceScope implements RepositoryGitWorkspaceScope {
       args: [relativePath],
     })
     const native = this.native.subrepository(relativePath)
-    const workspaceRef =
-      'opaque-child:' + encodeURIComponent(this.workspaceRef + '\0' + relativePath)
+    const workspaceRef = wsRef(
+      'opaque-child:' + encodeURIComponent(this.workspaceRef + '\0' + relativePath),
+    )
     this.store.locations.set(workspaceRef, native.workspaceRef)
     return Object.freeze(new MappedGitWorkspaceScope(this.store, workspaceRef, native))
   }

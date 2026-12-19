@@ -1,3 +1,4 @@
+import { wsRef } from './helpers/workspaceRefs'
 import { test, expect } from 'bun:test'
 import { createHostedWorkspaceEffects } from '@/modules/source-control/infrastructure/crewstation/workspaceEffects'
 import { hostedWorkspaceReference } from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
@@ -87,7 +88,7 @@ test('RFC-702/703 hosted volume adapter freezes only selected bytes and rechecks
         ancestry: [taskId],
         sourceRef: null,
         root: taskId,
-        workspace: root + '/sub',
+        workspace: wsRef(root + '/sub'),
         mount: 'sub',
       }),
     },
@@ -250,7 +251,7 @@ describeEachProvider('RFC-702/703 hosted review journey', (h) => {
           ancestry: [taskId],
           sourceRef: null,
           root: taskId,
-          workspace: root(taskId) + '/sub',
+          workspace: wsRef(root(taskId) + '/sub'),
           mount: 'sub',
         }),
         existing: async (id) => {

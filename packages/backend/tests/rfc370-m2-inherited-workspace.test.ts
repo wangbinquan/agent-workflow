@@ -1,3 +1,4 @@
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
 import { createHostedExecutionWorkspaces } from '@/modules/task-execution/infrastructure/crewstation/executionWorkspaces'
@@ -94,8 +95,8 @@ test('workspace GC never reclaims a borrowed canonical scene and orphan isolatio
   const child: WorkspaceTaskRecord = {
     id: 'child',
     status: 'done',
-    repoPath: 'cs-workspace:parent/repos/repo',
-    worktreePath: 'cs-workspace:parent/worktrees/parent',
+    repoPath: repoRef('cs-workspace:parent/repos/repo'),
+    worktreePath: wsRef('cs-workspace:parent/worktrees/parent'),
     branch: 'main',
     baseBranch: 'main',
     spaceKind: 'remote',

@@ -1,3 +1,4 @@
+import { wsRef } from './helpers/workspaceRefs'
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import {
@@ -134,7 +135,7 @@ test('hosted uploads preserve binary contents, rename collisions and recovery ac
     const bytes = Buffer.alloc(HOSTED_UPLOAD_CHUNK_BYTES * 2 + 17)
     for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251
     const plan = {
-      workspace: { workspaceRef: 'cs-workspace:task/workspace' },
+      workspace: { workspaceRef: wsRef('cs-workspace:task/workspace') },
       defs: new Map([['input', { key: 'input', targetDir: 'inputs' }]]),
       files: [{ inputKey: 'input', filename: 'binary.dat', declaredMime: '', bytes }],
       limits: { perFile: bytes.length, perRequest: bytes.length, perCount: 1 },
@@ -177,7 +178,7 @@ test('hosted uploads keep exclusive creation, reject symlink escapes and compens
     mkdirSync(join(f.root, 'workspace', 'inputs'), { recursive: true })
     mkdirSync(join(f.root, 'outside'))
     symlinkSync(join(f.root, 'outside'), join(f.root, 'workspace', 'escape'), 'dir')
-    const scope = await f.uploads.bind({ workspaceRef: 'cs-workspace:task/workspace' })
+    const scope = await f.uploads.bind({ workspaceRef: wsRef('cs-workspace:task/workspace') })
     await expect(Promise.resolve(scope.prepareTarget('escape'))).rejects.toThrow()
     const existing = 'cs-workspace:task/workspace/inputs/existing.txt'
     writeFileSync(join(f.root, 'workspace', 'inputs', 'existing.txt'), 'retained')
@@ -193,7 +194,7 @@ test('hosted uploads keep exclusive creation, reject symlink escapes and compens
       runWorkspaceUploadPolicy(
         workspaceUploadPolicy(
           {
-            workspace: { workspaceRef: 'cs-workspace:task/workspace' },
+            workspace: { workspaceRef: wsRef('cs-workspace:task/workspace') },
             defs: new Map([
               ['input', { key: 'input', targetDir: 'inputs', onConflict: 'overwrite' as const }],
             ]),
@@ -492,7 +493,7 @@ test('development action, baseline and employee case owners use the same remote 
     await git(baseline, ['commit', '-m', 'baseline'])
     const baselineSha = await git(baseline, ['rev-parse', 'HEAD'])
     const readFile = async (reference: string) => {
-      const root = await f.uploads.bind({ workspaceRef: 'cs-workspace:task/' })
+      const root = await f.uploads.bind({ workspaceRef: wsRef('cs-workspace:task/') })
       return root.read(reference)
     }
     const selected = composeCrewStationDevelopmentWorkspaces({

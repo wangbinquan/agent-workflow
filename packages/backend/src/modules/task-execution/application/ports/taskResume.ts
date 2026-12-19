@@ -11,6 +11,8 @@
 //   · the reads on the root handle, the resume's workspace and process effects (built with the resume's own logger) and
 //     the after-commit publication on the root handle.
 import type { TaskStatus } from '@agent-workflow/shared'
+import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type {
   HistoryRestrictionDecision,
   HistoryRestrictionRequest,
@@ -157,7 +159,8 @@ export interface TaskResumeTaskRow {
   readonly workflowSnapshot: string
   readonly refClosureJson: string | null
   readonly triggerContextJson: string | null
-  readonly worktreePath: string
+  /** RFC-726: branded where the row is read, in its stored spelling (`''` is unbound). */
+  readonly worktreePath: WorkspaceRef | ''
   readonly workspacePruningAt: number | null
   readonly workspacePrunedAt: number | null
   readonly sourceTerminationFence: 'closed' | 'merged' | null
@@ -185,9 +188,8 @@ export interface TaskResumeReads {
 export type TaskResumeEffects = TaskRouteContinuationEffects
 
 /** The workspace presence probe the admission asks (a real filesystem check; source-control's presence queries). */
-export interface TaskResumeWorkspacePresence {
-  exists(path: string): boolean | Promise<boolean>
-}
+/** RFC-726: source-control's presence query itself (a re-declared `string` port would accept an unbranded path). */
+export type TaskResumeWorkspacePresence = Pick<WorkspacePresenceQueries, 'exists'>
 
 /** The resume's whole dependency surface (built lazily by `createTaskResumeDependencies`). */
 export interface TaskResumeDependencies {

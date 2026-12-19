@@ -4,6 +4,7 @@ import type {
   UploadResult,
 } from '@/modules/task-execution/infrastructure/local/nativeWorkspaceUploads'
 import type { WorkspaceUploadContentFactory } from '@/modules/source-control/public/types'
+import { boundWorkspaceRef } from '@/modules/source-control/public/types'
 import type { WorkspaceUploadResult } from '../application/ports/workspaceUploads'
 import { applyWorkspaceUploads } from '../composition/workspaceUploads'
 import { canonicalJson } from '@agent-workflow/shared'
@@ -124,7 +125,8 @@ export async function applyTaskWorkspaceUploads(
       ? await applyWorkspaceUploads(
           {
             workspace: {
-              workspaceRef: plan.worktreePath,
+              // RFC-726: the launch's prepared workspace does not carry the brand yet (it is bound).
+              workspaceRef: boundWorkspaceRef(plan.worktreePath),
               generation: String(prepared.ownerFence),
               version: String(prepared.version),
             },

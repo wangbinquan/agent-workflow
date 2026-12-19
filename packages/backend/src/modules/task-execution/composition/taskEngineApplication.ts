@@ -1,5 +1,6 @@
 import { projectStoredTaskRepositoryMounts } from '../infrastructure/taskRepositorySurface'
 import { bindWorkspaceExcludeProfile } from '@/modules/source-control/public/participants'
+import { boundWorkspaceRef } from '@/modules/source-control/public/types'
 import { resolveTaskDriveConfig } from '../application/drive/taskDriveTypes'
 import type { BoundRunTaskOptions } from './taskEngineRuntimeOptions'
 import type {
@@ -89,8 +90,11 @@ export function createTaskRunPorts(
         return opts.ensureWorkspaceProfiles === true
       },
       project: (task, rows) => projectStoredTaskRepositoryMounts(task, rows),
+      // RFC-726: the engine's workspace reference does not carry the brand yet (the profile is ensured on a bound one).
       ensureExcludeProfile: ({ workspaceRef, directChildMounts }) =>
-        bindWorkspaceExcludeProfile(opts.workspaceExcludeProfiles, { workspaceRef }).ensure({
+        bindWorkspaceExcludeProfile(opts.workspaceExcludeProfiles, {
+          workspaceRef: boundWorkspaceRef(workspaceRef),
+        }).ensure({
           directChildMounts,
         }),
     },

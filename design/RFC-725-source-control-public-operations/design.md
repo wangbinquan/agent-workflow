@@ -106,4 +106,7 @@ W5 第二步上：source-control 的公开面只交合同，按部署的实现�
 
 - `c7c29d91a`（实现，代码、用例与账本 + 文档；连同 RFC-724 Done 记账与 RFC-725 设计门文档一起推送）的主 CI run 50474055207：**全绿**，28 格通过——后端核心四片、PostgreSQL 通道（含本 RFC 的对拍与
   归档来源）、迁移层八片、前端两片、三个系统的 e2e、两个系统的构建、lint 与类型检查、静态检查与设计链接；汇总门 `CI required` 通过；另 3 格按分档跳过。windows-platform、git-protocols-e2e、
-  maintenance-soak-nightly 都成功；随推送触发的 e2e-cross-os-nightly 记账时仍在跑。没有需要归因的红。
+  maintenance-soak-nightly 都成功。没有需要本 RFC 归因的红。
+- 随推送触发的 e2e-cross-os-nightly run 50474904350 后来以 1 格红结束：Frontend tests（windows-latest 分片 1/2）的 `tasks-list-surgery`“a searched destination can commit after the task page has
+  settled”在 `waitFor` 里等到的仍是 `/tasks`（期望 `/memory?tab=all`），其余 12 格通过。本提交与它的父提交之间前端与 shared 没有任何改动，与本 RFC 无关；该夜间档此前几天也多次以失败结束
+  （失败格未逐一核对）。归属不明，未重跑、不算通过，如实记在此处并向用户报告。

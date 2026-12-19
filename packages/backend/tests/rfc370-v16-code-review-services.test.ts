@@ -10,6 +10,7 @@
 //   - a live diff reads each side once and in batches;
 //   - deep mode degrades to the baseline with `indexing-unavailable`;
 //   - file content, call targets and the narrative status use the selections.
+import { wsRef } from './helpers/workspaceRefs'
 import { describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { mountTaskWorkspaceInsightRoutes } from '@/modules/workspace-insight/inbound/http/taskWorkspaceInsightRoutes'
@@ -43,7 +44,7 @@ import { composeStructuralDeepIndexing } from '@/modules/workspace-insight/compo
 const TASK = '01V16CODEREVIEWSERVICES000'
 // RFC-453: the deep indexing is a required code-review read; hosted content never reaches it here.
 const deep = composeStructuralDeepIndexing()
-const REF = `cs-workspace:${TASK}/worktrees/${TASK}`
+const REF = wsRef(`cs-workspace:${TASK}/worktrees/${TASK}`)
 
 function workspace(task: Partial<CodeWorkspaceTask> = {}): TaskCodeWorkspaceQueries {
   const row: CodeWorkspaceTask = {
@@ -71,7 +72,7 @@ function hostedContent(options: {
   const calls: string[] = []
   const factory: RepositoryRevisionContentFactory = {
     bind(workspaceRef) {
-      expect(workspaceRef).toBe(REF)
+      expect<unknown>(workspaceRef).toBe(REF)
       return {
         capabilities: { indexing: false },
         async presence() {

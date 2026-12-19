@@ -3,6 +3,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
 import { eq, inArray } from 'drizzle-orm'
+import { storedRepositoryRef } from '@/modules/source-control/public/types'
 import type { TaskDeletionQueries } from '../application/ports/taskDeletion'
 import { taskMountReadColumns, taskReadColumns } from './taskRepositorySql'
 
@@ -50,11 +51,18 @@ export function createTaskDeletionQueries(db: PersistenceDb): TaskDeletionQuerie
         })
         .from(taskRepos)
         .where(inArray(taskRepos.taskId, [...taskIds]))
+      // RFC-726: the deletion's row mapper brands the repository paths it reads (stored spelling kept).
       return {
-        tasks: memberTaskRows,
+        tasks: memberTaskRows.map((row) => ({
+          ...row,
+          repoPath: storedRepositoryRef(row.repoPath),
+        })),
         repositories: repoRows
           .map(projectTaskMountReadRow)
-          .map(({ mountPath: _mountPath, ...row }) => row),
+          .map(({ mountPath: _mountPath, ...row }) => ({
+            ...row,
+            repoPath: storedRepositoryRef(row.repoPath),
+          })),
       }
     },
     async nonTerminalDescendant(rootId) {

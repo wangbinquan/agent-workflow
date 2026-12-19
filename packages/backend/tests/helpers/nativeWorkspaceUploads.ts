@@ -1,6 +1,7 @@
 // RFC-527: the native upload entry only tests used, moved out of production
 // (modules/task-execution/infrastructure/local/nativeWorkspaceUploads.ts keeps its plan and result types). It lands a
 // plan through the one Task-owned upload policy with the local upload content — what the retired fallback built.
+import { wsRef } from './workspaceRefs'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import type {
   WorkspaceUploadPlan,
@@ -18,7 +19,7 @@ function isNativeUploadResult(value: WorkspaceUploadResult): value is UploadResu
 
 export async function applyUploadsToWorktree(plan: UploadPlan): Promise<UploadResult> {
   const request: WorkspaceUploadPlan = {
-    workspace: { workspaceRef: plan.worktreePath },
+    workspace: { workspaceRef: wsRef(plan.worktreePath) },
     defs: plan.defs,
     files: plan.files,
     limits: plan.limits,

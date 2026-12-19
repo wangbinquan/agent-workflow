@@ -1,3 +1,4 @@
+import { wsRef } from './helpers/workspaceRefs'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { workflowFixture } from './helpers/model'
@@ -217,7 +218,10 @@ describeEachProvider('RFC-381 CFG-45 fusion live configuration', (harness) => {
           isTaskActive: () => false,
         }
         const workspaces: FusionWorkspaceEffects = {
-          prepare: async () => ({ worktreePath: appHome, baseCommit: git('rev-parse', 'HEAD') }),
+          prepare: async () => ({
+            worktreePath: wsRef(appHome),
+            baseCommit: git('rev-parse', 'HEAD'),
+          }),
           collect: async () => {
             throw new Error('unused fusion collection')
           },

@@ -145,7 +145,7 @@ test('lost verification response blocks candidate cleanup and retries one reques
     overlayRoot: 'cs-workspace:case/overlay',
   })
   if (!staged.ok) throw new Error('stage failed')
-  expect(staged.ws).toBe('cs-workspace:case/tmp/candidates/candidate-test/ws')
+  expect<unknown>(staged.ws).toBe('cs-workspace:case/tmp/candidates/candidate-test/ws')
   const owner = createCrewStationVerificationCommandEffectsFactory({
     helper,
     locate: (ref) => ({ taskId: 'case', path: '/work/' + ref.split('/').slice(1).join('/') }),

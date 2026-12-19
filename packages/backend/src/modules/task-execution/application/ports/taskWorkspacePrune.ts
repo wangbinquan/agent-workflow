@@ -3,15 +3,17 @@
 // rows, mounts and both claims are Task Execution's own (`infrastructure/taskWorkspacePruneStore.ts`, the terminal-
 // maintenance persistence); the physical half is Source Control's reclamation participant.
 import type { TaskWorkspaceReclamationParticipant } from '@/modules/source-control/public/participants'
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TerminalMaintenanceStore } from './terminalMaintenanceStore'
 
 export type { TaskWorkspaceReclamationParticipant }
 
+// RFC-726: the stored spelling of an unbound workspace (`''`) is what the reclamation participant receives.
 export interface WorkspaceTaskRecord {
   readonly id: string
   readonly status: string
-  readonly repoPath: string
-  readonly worktreePath: string
+  readonly repoPath: RepositoryRef | ''
+  readonly worktreePath: WorkspaceRef | ''
   readonly branch: string
   readonly baseBranch: string
   readonly spaceKind: string
@@ -25,8 +27,8 @@ export interface WorkspaceTaskRecord {
 
 export interface WorkspaceTaskRepositoryRecord {
   readonly mountPath: string
-  readonly repoPath: string
-  readonly worktreePath: string
+  readonly repoPath: RepositoryRef | ''
+  readonly worktreePath: WorkspaceRef | ''
   readonly branch: string
   readonly baseBranch: string
 }

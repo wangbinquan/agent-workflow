@@ -24,6 +24,7 @@ import {
   selectRepositoryWorkspaceReadQueries,
   type RepositoryWorkspaceReadQueries,
 } from '@/modules/source-control/public/queries'
+import { workspaceRefFromStored, type WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskNodeRunClarifyNavPort } from '../../composition/required-ports'
 import type { TaskRouteOperations } from '../../public/commands'
 import { branchTraceForTask } from '../branchTrace'
@@ -445,39 +446,44 @@ export async function taskDiffProjection(
     }
     // `existsSync` 不够：工作树目录可以比它的源仓活得久（源仓被移动 / 删除），留下一个
     // git 解析不了的目录。在这里探一次，把 `git diff` 那份 600 行的 `--no-index` 用法转储
-    // 换成一个干净的 410。
-    if (!(await workspaceReads.isGitWorkTree(task.worktreePath))) {
+    // 换成一个干净的 410。RFC-726: the projection's stored reference, decoded once (an unbound task asks with `null`,
+    // which each deployment answers as it answered the empty reference); the texts keep the projection's spelling.
+    const workspace = workspaceRefFromStored(task.worktreePath)
+    if (!(await workspaceReads.isGitWorkTree(workspace)) || workspace === null) {
       throw new DomainError(
         'task-worktree-missing',
-        (await workspaceReads.exists(task.worktreePath))
+        (await workspaceReads.exists(workspace))
           ? `worktree '${task.worktreePath}' is no longer a valid git repository (its source repo was moved or deleted); cannot compute diff`
           : `worktree '${task.worktreePath}' does not exist; cannot compute diff`,
         'gone',
       )
     }
-    const result = await workspaceReads.worktreeDiff(task.worktreePath, task.baseCommit)
+    const result = await workspaceReads.worktreeDiff(workspace, task.baseCommit)
     return { ...result, baseCommit: task.baseCommit }
   }
 
   // 多仓：父工作树目录必须在（它是 runtime 子进程的 cwd）。
-  if (!(await workspaceReads.exists(task.worktreePath))) {
+  if (!(await workspaceReads.exists(workspaceRefFromStored(task.worktreePath)))) {
     throw new DomainError(
       'task-worktree-missing',
       `worktree '${task.worktreePath}' does not exist; cannot compute diff`,
       'gone',
     )
   }
-  const candidates: (typeof task.repos)[number][] = []
+  const candidates: { readonly repo: (typeof task.repos)[number]; readonly ref: WorkspaceRef }[] =
+    []
   for (const repo of task.repos) {
+    const ref = workspaceRefFromStored(repo.worktreePath)
     if (
       repo.baseCommit !== null &&
       repo.baseCommit !== '' &&
-      (await workspaceReads.exists(repo.worktreePath))
+      (await workspaceReads.exists(ref)) &&
+      ref !== null
     )
-      candidates.push(repo)
+      candidates.push({ repo, ref })
   }
   const valid = await Promise.all(
-    candidates.map((repo) => workspaceReads.isGitWorkTree(repo.worktreePath)),
+    candidates.map((candidate) => workspaceReads.isGitWorkTree(candidate.ref)),
   )
   const usable = candidates.filter((_, index) => valid[index] === true)
   if (usable.length === 0) {
@@ -491,9 +497,9 @@ export async function taskDiffProjection(
   const labelOf = new Map(task.repos.map((repo, index) => [repo, labels[index] ?? '.']))
   let diff = ''
   let truncated = false
-  for (const repo of usable) {
+  for (const { repo, ref } of usable) {
     if (repo.readonly === true) continue
-    const value = await workspaceReads.gitDiffSnapshot(repo.worktreePath, repo.baseCommit as string)
+    const value = await workspaceReads.gitDiffSnapshot(ref, repo.baseCommit as string)
     if (value === '') continue
     const header = `# === Repo: ${labelOf.get(repo) ?? '.'} ===\n`
     const remaining = TASK_DIFF_MAX_BYTES - diff.length

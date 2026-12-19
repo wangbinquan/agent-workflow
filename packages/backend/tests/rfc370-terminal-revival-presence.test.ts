@@ -77,7 +77,7 @@ describeEachProvider('RFC-370 provider runtime shares selected terminal presence
       const presence: WorkspacePresenceQueries = {
         async exists(reference) {
           expect(this).toBe(presence)
-          expect(reference).toBe('workspace:selected')
+          expect<unknown>(reference).toBe('workspace:selected')
           entered.resolve()
           await release.promise
           if (result === 'failure') throw failure
@@ -171,7 +171,7 @@ describeEachProvider('RFC-370 terminal revival selected presence', (harness) => 
         const presence: WorkspacePresenceQueries = {
           async exists(reference) {
             expect(this).toBe(presence)
-            expect(reference).toBe('workspace:selected')
+            expect<unknown>(reference).toBe('workspace:selected')
             entered.resolve()
             await release.promise
             return present

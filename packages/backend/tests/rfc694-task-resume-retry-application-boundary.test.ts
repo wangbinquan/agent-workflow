@@ -600,7 +600,8 @@ function resumeFindings(text: string): string[] {
       "phase === 'pruned' || isTaskWorkspaceUnbound(task.worktreePath) || !(await dependencies.workspacePresence.exists(task.worktreePath))",
       "throw new DomainError('task-worktree-missing'",
       'const rollbackTarget = await dependencies.reads.rollbackTargetSnapshot(task.id)',
-      'if (await dependencies.workspacePresence.exists(repository.worktreePath)) {',
+      // RFC-726: the public signature spells an unbound reference `null`.
+      'if (await dependencies.workspacePresence.exists(workspaceRefOrNull(repository.worktreePath))) {',
       "throw new DomainError('task-worktree-missing'",
       'if (task.sourceTerminationFence !== null) {',
       'throw new ConflictError(',

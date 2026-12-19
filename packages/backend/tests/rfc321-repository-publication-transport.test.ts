@@ -3,6 +3,7 @@
 // personal > global selection, deterministic SSH -> HTTP(S), one fixed
 // exact-target lease per publication attempt, and no fallback after selection.
 
+import { wsRef } from './helpers/workspaceRefs'
 import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, expect, test } from 'bun:test'
@@ -118,8 +119,8 @@ async function captureLease(
   }>
 }> {
   const start = capture.calls.length
-  await session.runNetwork('/fixture/repo', ['push', 'origin', 'main'])
-  await session.runNetwork('/fixture/repo', ['ls-remote', 'origin'])
+  await session.runNetwork(wsRef('/fixture/repo'), ['push', 'origin', 'main'])
+  await session.runNetwork(wsRef('/fixture/repo'), ['ls-remote', 'origin'])
   const calls = capture.calls.slice(start)
   const credentialFile = calls[0]?.options?.env?.AW_GIT_CRED_FILE
   if (typeof credentialFile !== 'string') throw new Error('credential lease path was not injected')

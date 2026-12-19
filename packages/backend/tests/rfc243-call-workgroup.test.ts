@@ -319,7 +319,7 @@ describe('RFC-243 e2e — call-workgroup 全链', () => {
             $and: [{ taskId: parentTaskId }, { nodeId: 'callwg' }],
           })
         ).find((r) => r.parentNodeRunId === null)!
-        expect(child.worktreePath).toBe(callRow.isoWorktreePath!)
+        expect<unknown>(child.worktreePath).toBe(callRow.isoWorktreePath!)
         expect(child.repos.map((repo) => [repo.mountPath, repo.worktreePath])).toEqual([
           [mountPath, join(child.worktreePath, mountPath)],
         ])

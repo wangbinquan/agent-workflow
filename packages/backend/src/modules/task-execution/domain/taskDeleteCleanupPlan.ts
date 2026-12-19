@@ -2,11 +2,14 @@
 // `infrastructure/taskDeleteRecovery.ts` (the deletion's use case, `application/taskDeletion.ts`, builds it; the boot
 // recovery parses it back). Types only.
 
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
+
 /** A worktree the deleted task owned — captured BEFORE the row (and its
- *  cascade) vanish, so the post-tx cleanup still knows what to reap. */
+ *  cascade) vanish, so the post-tx cleanup still knows what to reap. RFC-726: bound references (unbound targets never
+ *  enter the plan); the stored plan holds their strings, decoded by the boot recovery. */
 export interface DeleteWorktreeTarget {
-  readonly repoPath: string
-  readonly worktreePath: string
+  readonly repoPath: RepositoryRef
+  readonly worktreePath: WorkspaceRef
 }
 
 export interface DeleteCleanupPlanV2 {

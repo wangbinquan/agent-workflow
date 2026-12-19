@@ -239,13 +239,13 @@ describeEachProvider('RFC-359 W4-B1 —— 回滚目标投影一份实现', (har
     ])
     const queries = new DrizzleTaskRollbackQueries(db)
     const target = await queries.load(multi)
-    expect(target?.repositories).toEqual([
+    expect<unknown>(target?.repositories).toEqual([
       { worktreePath: '/tmp/wt/a', mountPath: 'a' },
       { worktreePath: '/tmp/wt/b', mountPath: 'b' },
     ])
     expect(target?.repositories).toHaveLength(2)
     const single = await seedTask(db, wf, { status: 'running' })
-    expect((await queries.load(single))?.repositories).toEqual([
+    expect<unknown>((await queries.load(single))?.repositories).toEqual([
       { worktreePath: `/tmp/worktree/${single}`, mountPath: '' },
     ])
     expect(await queries.load('missing')).toBeNull()

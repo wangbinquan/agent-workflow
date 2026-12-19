@@ -1,6 +1,7 @@
 // RFC-725: the hosted interpretation of workspace references for the named last-hop adapters — the parsers the
 // bootstrap closures (`locate` / `reference`) and `hostedWorkspaceOwnerFromReference` used, unchanged. A native
 // reference (not `cs-workspace:`) has no platform owner: it resolves to a host location.
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 import type {
   WorkspaceLocation,
   WorkspaceLocations,
@@ -13,7 +14,12 @@ import {
 
 const PREFIX = 'cs-workspace:'
 
-function resolveHostedWorkspace(workspaceRef: string, relative?: string): WorkspaceLocation {
+// RFC-726: an unbound reference (`null`) resolves as the stored empty reference always did (a host location).
+function resolveHostedWorkspace(
+  reference: WorkspaceRef | null,
+  relative?: string,
+): WorkspaceLocation {
+  const workspaceRef: string = reference ?? ''
   if (!workspaceRef.startsWith(PREFIX))
     return {
       kind: 'host',

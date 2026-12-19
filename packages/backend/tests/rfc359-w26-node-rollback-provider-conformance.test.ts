@@ -112,8 +112,8 @@ describeEachProvider('RFC-359 W26 node rollback persistence', (harness) => {
     const recording = harness.recordStatements()
     try {
       const target = await loadNodeRollbackTarget(harness.db, taskId)
-      expect(target?.db).toBe(harness.db)
-      expect({ ...target, db: undefined }).toEqual({
+      expect<unknown>(target?.db).toBe(harness.db)
+      expect<unknown>({ ...target, db: undefined }).toEqual({
         taskId,
         db: undefined,
         worktreePath: '/fixture/worktrees/task',
@@ -140,8 +140,8 @@ describeEachProvider('RFC-359 W26 node rollback persistence', (harness) => {
     const recording = harness.recordStatements()
     try {
       const target = await loadNodeRollbackTarget(harness.db, taskId)
-      expect(target?.db).toBe(harness.db)
-      expect({ ...target, db: undefined }).toEqual({
+      expect<unknown>(target?.db).toBe(harness.db)
+      expect<unknown>({ ...target, db: undefined }).toEqual({
         taskId,
         db: undefined,
         worktreePath: '/fixture/worktrees/task',
@@ -159,7 +159,7 @@ describeEachProvider('RFC-359 W26 node rollback persistence', (harness) => {
       recording.stop()
     }
     expect(await readStored(harness.db)).toEqual(before)
-    expect(before.repositoryRows.map((row) => row.repoIndex)).toEqual([1, 2, 4])
+    expect<unknown>(before.repositoryRows.map((row) => row.repoIndex)).toEqual([1, 2, 4])
   })
 
   test('the actual transaction handle sees edits and rolls both complete rows back on failure', async () => {
@@ -187,8 +187,8 @@ describeEachProvider('RFC-359 W26 node rollback persistence', (harness) => {
           .where(eq(taskRepos.repoKey, repositoryRow(1).repoKey))
         await insertOne(tx, taskRepos, repositoryRow(0))
         const target = await loadNodeRollbackTarget(tx, taskId)
-        expect(target?.db).toBe(tx)
-        expect({ ...target, db: undefined }).toEqual({
+        expect<unknown>(target?.db).toBe(tx)
+        expect<unknown>({ ...target, db: undefined }).toEqual({
           taskId,
           db: undefined,
           worktreePath: '/fixture/transaction/task',
@@ -198,7 +198,7 @@ describeEachProvider('RFC-359 W26 node rollback persistence', (harness) => {
           ],
         })
         const inside = await readStored(tx)
-        expect(inside.taskRows).toEqual(
+        expect<unknown>(inside.taskRows).toEqual(
           before.taskRows.map((row) => ({
             ...row,
             repoCount: 2,
@@ -210,7 +210,7 @@ describeEachProvider('RFC-359 W26 node rollback persistence', (harness) => {
           })),
         )
         expect(inside.repositoryRows).toHaveLength(2)
-        expect(inside.repositoryRows.find((row) => row.repoIndex === 1)).toEqual({
+        expect<unknown>(inside.repositoryRows.find((row) => row.repoIndex === 1)).toEqual({
           ...before.repositoryRows[0]!,
           worktreePath: '/fixture/transaction/task/nested/repo-1',
           mountPath: 'nested/repo-1',

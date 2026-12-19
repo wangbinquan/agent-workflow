@@ -1,3 +1,4 @@
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { testExecutionPermits } from './helpers/executionPermits'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
@@ -113,8 +114,8 @@ function plan(taskId = 'task'): DeleteCleanupPlanV2 {
     taskId,
     parentTaskId: null,
     worktrees: [
-      { repoPath: 'repository:a', worktreePath: 'worktree:a' },
-      { repoPath: 'repository:b', worktreePath: 'worktree:b' },
+      { repoPath: repoRef('repository:a'), worktreePath: wsRef('worktree:a') },
+      { repoPath: repoRef('repository:b'), worktreePath: wsRef('worktree:b') },
     ],
     directories: ['logical:one', 'logical:two'],
   }
@@ -516,9 +517,13 @@ test('SC native factory removes a real Git worktree and only the task snapshot r
     git('worktree', 'add', '--detach', worktree, 'HEAD')
     const native = createGitTaskDeletionRepositoryEffects()
     expect(Object.isFrozen(native)).toBe(true)
-    await native.removeWorktree({ repoPath: repo, worktreePath: worktree, force: true })
+    await native.removeWorktree({
+      repoPath: repoRef(repo),
+      worktreePath: wsRef(worktree),
+      force: true,
+    })
     expect(existsSync(worktree)).toBe(false)
-    await native.deleteSnapshotRefs(repo, taskId)
+    await native.deleteSnapshotRefs(repoRef(repo), taskId)
     expect(git('for-each-ref', '--format=%(refname)', ref)).toBe('')
     expect(git('show-ref', '--verify', otherRef)).toContain(head)
   } finally {

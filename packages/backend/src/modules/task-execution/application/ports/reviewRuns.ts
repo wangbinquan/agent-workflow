@@ -6,6 +6,7 @@ import type {
   ReviewTargetSearch,
   ReviewTarget,
 } from '@agent-workflow/shared'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { Actor } from './actor'
 import type { FrozenReviewMethod, ReviewWorkflow } from '../../domain/reviewExperiment'
 
@@ -18,7 +19,8 @@ export interface ReviewTaskSource {
   ancestry: string[]
   sourceRef: string | null
   root: string | null
-  workspace: string | null
+  /** RFC-726: the mount's workspace reference (branded by the row mapper; `null` when unbound). */
+  workspace: WorkspaceRef | null
   mount: string
 }
 export interface ReviewRunFacts {
@@ -50,7 +52,7 @@ export interface ReviewRunDependencies {
   caseRepository?(caseId: string): Promise<string | null>
   visible(actor: Actor, taskId: string): Promise<boolean>
   read(taskId: string, path: string): Promise<{ content: string; oversized: boolean; size: number }>
-  diff(workspace: string, from: string): Promise<string>
+  diff(workspace: WorkspaceRef, from: string): Promise<string>
   available(actor: Actor): Promise<readonly ReviewWorkflow[]>
   method(actor: Actor, id: string): Promise<FrozenReviewMethod>
   launch(

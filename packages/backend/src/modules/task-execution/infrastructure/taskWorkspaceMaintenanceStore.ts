@@ -3,12 +3,17 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { type RawRowCodecs, rawRows } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
-  isTaskWorkspaceUnbound,
   isTerminalTaskStatus,
   TERMINAL_TASK_STATUSES,
   type TaskStatus,
 } from '@agent-workflow/shared'
 import { sql, type SQLWrapper } from 'drizzle-orm'
+import {
+  storedRepositoryRef,
+  storedWorkspaceRef,
+  workspaceRefFromStored,
+  type WorkspaceRef,
+} from '@/modules/source-control/public/types'
 import {
   taskMountReadColumns,
   taskReadColumns,
@@ -79,12 +84,18 @@ function ids(values: readonly string[]): SQLWrapper {
   )
 }
 
+// RFC-726: the row mapper brands the stored references (the root decodes to `null` when unbound, as before; the
+// repository path keeps its stored spelling).
 function mapTask(row: RawWorkspaceTaskRow): WorkspaceGcTask {
   return {
     taskId: row.id,
     status: row.status,
-    workspaceRootRef: isTaskWorkspaceUnbound(row.worktree_path) ? null : row.worktree_path,
-    primary: { repoPath: row.repo_path, branch: row.branch, baseBranch: row.base_branch },
+    workspaceRootRef: workspaceRefFromStored(row.worktree_path),
+    primary: {
+      repoPath: storedRepositoryRef(row.repo_path),
+      branch: row.branch,
+      baseBranch: row.base_branch,
+    },
     spaceKind: row.space_kind,
     startedAt: Number(row.started_at),
     finishedAt: row.finished_at === null ? null : Number(row.finished_at),
@@ -100,8 +111,8 @@ function mapTask(row: RawWorkspaceTaskRow): WorkspaceGcTask {
 function mapRepository(row: RawWorkspaceRepositoryRow): WorkspaceGcMount {
   return {
     mountPath: row.mount_path,
-    repoPath: row.repo_path,
-    worktreePath: taskMountWorktreePath(row.workspace_root_ref, row.mount_path),
+    repoPath: storedRepositoryRef(row.repo_path),
+    worktreePath: taskMountWorktreePath(storedWorkspaceRef(row.workspace_root_ref), row.mount_path),
     branch: row.branch,
     baseBranch: row.base_branch,
   }
@@ -327,7 +338,7 @@ export class TaskWorkspaceMaintenanceStore
   }
 
   async listUnstampedTerminalWorkspaces(): Promise<
-    readonly { taskId: string; workspaceRootRef: string; lifecycleRevision: number }[]
+    readonly { taskId: string; workspaceRootRef: WorkspaceRef | ''; lifecycleRevision: number }[]
   > {
     const persistenceDb = this.database
 
@@ -352,7 +363,7 @@ export class TaskWorkspaceMaintenanceStore
     )
     return rows.map((row) => ({
       taskId: row.id,
-      workspaceRootRef: row.worktree_path,
+      workspaceRootRef: storedWorkspaceRef(row.worktree_path),
       lifecycleRevision: Number(row.lifecycle_event_revision),
     }))
   }

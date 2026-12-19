@@ -99,7 +99,7 @@ describeEachProvider('RFC-370 selected upload journal and launch bindings', (har
       workspaceUploads: factory,
     })
     await entered.promise
-    expect(factory.bindings).toEqual([
+    expect<unknown>(factory.bindings).toEqual([
       { workspaceRef: 'opaque:prepared', generation: '7', version: String(f.saved.version) },
     ])
     expect(content.entries.size).toBe(0)

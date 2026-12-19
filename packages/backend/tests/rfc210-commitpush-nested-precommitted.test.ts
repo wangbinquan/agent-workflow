@@ -13,6 +13,7 @@
 // 不到 recorded（新增子仓，父层 HEAD 里没有）按"必须推"处理，不是按"没动"。
 // A8 原修复的语义保持不变：真正没动过的子仓一个 ref 都不写。
 
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -292,7 +293,7 @@ describeEachProvider('RFC-370 selected opaque recursive Git workspace', (harness
       (call) =>
         call.method === 'run' && call.args?.[0] === 'rev-parse' && call.args[1] === 'HEAD:inner',
     )!
-    expect(store.physical(parentProbe.workspaceRef)).toBe(join(parent, 'vendor'))
+    expect<unknown>(store.physical(parentProbe.workspaceRef)).toBe(join(parent, 'vendor'))
     expect(parentProbe.workspaceRef).not.toBe(join(ref, 'vendor'))
     expect(
       store.calls.some((call) => call.method === 'run' && call.args?.[1] === 'HEAD:vendor/inner'),
@@ -309,11 +310,15 @@ describeEachProvider('RFC-370 selected opaque recursive Git workspace', (harness
         (call) => call.args.includes('push') || call.args.includes('ls-remote'),
       ),
     ).toBe(true)
-    expect(new Set(store.networkCalls.map((call) => store.physical(call.workspaceRef)))).toEqual(
-      new Set([parent, join(parent, 'vendor'), inner]),
-    )
+    expect<unknown>(
+      new Set(store.networkCalls.map((call) => store.physical(call.workspaceRef))),
+    ).toEqual(new Set([parent, join(parent, 'vendor'), inner]))
     expect(store.bindings).toEqual([
-      { taskId: 't1', workspaceRef: ref, repositoryRef: 'opaque:nested-repository' },
+      {
+        taskId: 't1',
+        workspaceRef: wsRef(ref),
+        repositoryRef: repoRef('opaque:nested-repository'),
+      },
     ])
   }, 120_000)
 })

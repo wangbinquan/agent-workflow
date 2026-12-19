@@ -9,6 +9,7 @@ import { taskMountReadColumns, taskReadColumns } from './taskRepositorySql'
 import { portFallbackMount } from '@/platform/content/locations/portArchive'
 
 import { and, asc, desc, eq } from 'drizzle-orm'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 import { taskReadSubjectFromDefinition } from '../domain/taskSubject'
 import { projectStoredTaskRepositorySurface } from './taskRepositorySurface'
 import { taskWorkgroupConfigSelection } from './taskWorkgroupConfig'
@@ -100,6 +101,8 @@ function buildTaskExecutionReadModels(
         .orderBy(asc(taskRepos.ordinal))
         .then((rows) => rows.map(projectTaskMountReadRow))
 
+      // RFC-726: a mount-less task's surface comes back through the platform projection as strings; branded here in the
+      // stored spelling the task read projects.
       return {
         taskId: task.taskId,
         worktreePath: task.worktreePath,
@@ -108,7 +111,7 @@ function buildTaskExecutionReadModels(
             ? repoRows
             : projectStoredTaskRepositorySurface(task).repos.map(({ mountPath, worktreePath }) => ({
                 mountPath,
-                worktreePath,
+                worktreePath: storedWorkspaceRef(worktreePath),
               })),
       }
     },

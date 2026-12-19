@@ -1,12 +1,15 @@
-/** Provider-neutral projection required before a node-run workspace rollback. */
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
+
+/** Provider-neutral projection required before a node-run workspace rollback. RFC-726: references branded by the row
+ * mapper, in their stored spelling (`''` is unbound). */
 export interface TaskRollbackRepositorySnapshot {
-  readonly worktreePath: string
+  readonly worktreePath: WorkspaceRef | ''
   readonly mountPath: string
 }
 
 export interface TaskRollbackTargetSnapshot {
   readonly taskId: string
-  readonly worktreePath: string
+  readonly worktreePath: WorkspaceRef | ''
   readonly repositories: readonly TaskRollbackRepositorySnapshot[]
 }
 

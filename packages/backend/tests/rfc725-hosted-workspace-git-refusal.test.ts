@@ -9,6 +9,7 @@
 // propagates it; the refusal is a plain error, so an HTTP request that reaches it still answers `internal-error`.
 // The failure text differs from today's (`Executable not found in $PATH: "git"`); every path that reaches it needs a
 // historical pre-snapshot checkpoint, which no code writes since RFC-130 (design §1).
+import { wsRef } from './helpers/workspaceRefs'
 import { describe, expect, test } from 'bun:test'
 
 import { DomainError } from '@/platform/errors/domainErrors'
@@ -37,9 +38,9 @@ async function rejection(work: () => Promise<unknown>) {
 describe('RFC-725 hosted workspace git refusal', () => {
   test('every operation rejects with a plain error that names the operation and the workspace', async () => {
     for (const [operation, act] of [
-      ['rollback', () => refusal.rollbackToSnapshot(HOSTED, SNAPSHOT)],
-      ['files-changed', () => refusal.filesChanged(HOSTED, SNAPSHOT)],
-      ['commit-exists', () => refusal.commitExists(HOSTED, SNAPSHOT)],
+      ['rollback', () => refusal.rollbackToSnapshot(wsRef(HOSTED), SNAPSHOT)],
+      ['files-changed', () => refusal.filesChanged(wsRef(HOSTED), SNAPSHOT)],
+      ['commit-exists', () => refusal.commitExists(wsRef(HOSTED), SNAPSHOT)],
     ] as const) {
       const error = await rejection(act)
       expect(error).toBeInstanceOf(Error)
@@ -99,7 +100,7 @@ describe('RFC-725 hosted workspace git refusal', () => {
     const executor = new GateWorkspaceRollbackExecutorAdapter(
       { get: async () => ({ taskId: 'task-1', manifestJson }) as never },
       createExecutionPermitRegistry(),
-      (worktreePath, snapshot) => refusal.rollbackToSnapshot(worktreePath, snapshot),
+      (worktreePath, snapshot) => refusal.rollbackToSnapshot(wsRef(worktreePath), snapshot),
     )
     const view = await executor.loadValidatedPlan({
       taskId: 'task-1',
@@ -116,13 +117,16 @@ describe('RFC-725 hosted workspace git refusal', () => {
 
   test('the hosted locations keep a native reference out of every volume', () => {
     const locations = createHostedWorkspaceLocations()
-    expect(locations.resolve('')).toEqual({ kind: 'host', path: '' })
-    expect(locations.resolve(`${HOSTED}worktrees/x`)).toEqual({
+    // RFC-726: an unbound reference is `null` in the public signature, resolved as the empty reference was.
+    expect(locations.resolve(null)).toEqual({ kind: 'host', path: '' })
+    expect(locations.resolve(wsRef(`${HOSTED}worktrees/x`))).toEqual({
       kind: 'volume',
       owner: '01JR725HOSTED000000000000',
       path: '/work/worktrees/x',
       relative: 'worktrees/x',
     })
-    expect(locations.reference('01JR725HOSTED000000000000', '/work/runs/x')).toBe(`${HOSTED}runs/x`)
+    expect<unknown>(locations.reference('01JR725HOSTED000000000000', '/work/runs/x')).toBe(
+      `${HOSTED}runs/x`,
+    )
   })
 })

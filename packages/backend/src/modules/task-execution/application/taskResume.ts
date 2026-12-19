@@ -16,6 +16,7 @@ import {
   type TaskStatus,
 } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
+import { workspaceRefOrNull } from '@/modules/source-control/public/types'
 import { assertTriggerPreflight } from '@/modules/resource-catalog/public/queries'
 import {
   ConflictError,
@@ -176,7 +177,10 @@ async function assertResumeAdmission(
   ) {
     let remainingWorkspace = false
     for (const repository of rollbackTarget.repositories) {
-      if (await dependencies.workspacePresence.exists(repository.worktreePath)) {
+      // RFC-726: the public signature spells an unbound reference `null`.
+      if (
+        await dependencies.workspacePresence.exists(workspaceRefOrNull(repository.worktreePath))
+      ) {
         remainingWorkspace = true
         break
       }

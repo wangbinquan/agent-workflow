@@ -14,6 +14,7 @@
 //     already-realpath'd target), then verify regular-file/size/NUL on the
 //     file handle and read from that same handle.
 
+import { workspaceRefOrNull } from '@/modules/source-control/public/types'
 import { basename } from 'node:path'
 import { canonicalRepoKeys, isSingleRootRepository, parseRepoKeyWire } from '@agent-workflow/shared'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -77,7 +78,8 @@ export async function getTaskFileContent(
     baseCommit = repo.baseCommit
   }
 
-  const content = deps.content.bind(worktreePath)
+  // RFC-726: the public signature spells an unbound reference `null`.
+  const content = deps.content.bind(workspaceRefOrNull(worktreePath))
 
   if (q.side === 'base') {
     if (baseCommit === null || baseCommit === '') {

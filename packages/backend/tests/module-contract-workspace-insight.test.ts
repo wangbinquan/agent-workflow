@@ -1,3 +1,4 @@
+import { wsRef } from './helpers/workspaceRefs'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import {
@@ -17,20 +18,25 @@ type WorktreeReadRequest = Parameters<RepositoryRevisionContent['readWorktree']>
 function setup() {
   let location: TaskWorktreeLocation | null = {
     taskId: 'task',
-    worktreePath: 'task-workspace',
+    worktreePath: wsRef('task-workspace'),
     baseCommit: 'outer-base',
     repos: [
-      { ordinal: 0, mountPath: '', worktreePath: 'root-workspace', baseCommit: 'root-base' },
-      { ordinal: 1, mountPath: 'app', worktreePath: 'app-workspace', baseCommit: 'app-base' },
+      { ordinal: 0, mountPath: '', worktreePath: wsRef('root-workspace'), baseCommit: 'root-base' },
+      {
+        ordinal: 1,
+        mountPath: 'app',
+        worktreePath: wsRef('app-workspace'),
+        baseCommit: 'app-base',
+      },
     ],
   }
   let file: RevisionFileRead | undefined = { kind: 'text', content: 'hello', size: 5 }
   const requests: {
-    workspace: string
+    workspace: string | null
     revision?: RevisionReadRequest
     worktree?: WorktreeReadRequest
   }[] = []
-  const bound: string[] = []
+  const bound: (string | null)[] = []
   let lookups = 0
   const unused = (): never => {
     throw new Error('file content must not invoke another insight capability')
@@ -116,11 +122,11 @@ describe('workspace-insight composed file query contract', () => {
     ])
     h.setLocation({
       taskId: 'task',
-      worktreePath: 'moved-task',
+      worktreePath: wsRef('moved-task'),
       baseCommit: 'new-base',
       repos: [
-        { ordinal: 0, mountPath: '', worktreePath: 'moved-root', baseCommit: 'root-v2' },
-        { ordinal: 1, mountPath: 'app', worktreePath: 'moved-app', baseCommit: 'app-v2' },
+        { ordinal: 0, mountPath: '', worktreePath: wsRef('moved-root'), baseCommit: 'root-v2' },
+        { ordinal: 1, mountPath: 'app', worktreePath: wsRef('moved-app'), baseCommit: 'app-v2' },
       ],
     })
     await h.insight.fileContent('task', { path: 'root.md', side: 'worktree', repo: '.' })

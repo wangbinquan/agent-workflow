@@ -1,4 +1,5 @@
 // RFC-370: retain the original upload policy and native timing while selected content waits for ACKs.
+import { wsRef } from './helpers/workspaceRefs'
 import { expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,7 +21,7 @@ import {
 
 function plan(overrides: Partial<WorkspaceUploadPlan> = {}): WorkspaceUploadPlan {
   return {
-    workspace: { workspaceRef: 'opaque:workspace', generation: 'g4', version: 'v7' },
+    workspace: { workspaceRef: wsRef('opaque:workspace'), generation: 'g4', version: 'v7' },
     defs: new Map([['refs', { key: 'refs', targetDir: 'inputs' }]]),
     files: [
       { inputKey: 'refs', filename: 'a.txt', declaredMime: 'text/plain', bytes: Uint8Array.of(65) },

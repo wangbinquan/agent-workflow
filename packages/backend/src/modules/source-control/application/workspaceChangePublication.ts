@@ -11,6 +11,7 @@
 // and receives the resulting `CommitPushMeta`. git is never asked to
 // force-push, and a push that can't be honored never loses the agent's work —
 // the local commit always lands first.
+import type { WorkspaceRef } from '../domain/workspaceRef'
 import type {
   CommitPushMeta,
   CommitPushOutcome,
@@ -369,7 +370,7 @@ export async function publishWorkspaceChanges(
   const session = opened.session
   publicationReceipt = session.receipt
   const sessionRunGit: RepositoryGit = (repoPath, args, options) =>
-    session.runNetwork(repoPath, args, options)
+    session.runNetwork(repoPath as WorkspaceRef, args, options)
   const remoteOverride = ['-c', `remote.${remote}.url=${session.endpointUrl}`]
   let attempts = 0
   const collectFinalization = (...args: Parameters<typeof finalize>): Parameters<typeof finalize> =>
@@ -845,7 +846,7 @@ async function commitPushSubmodules(args: {
     const session = opened.session
     entry.publicationReceipt = session.receipt
     const sessionRunGit: RepositoryGit = (repoPath, gitArgs, options) =>
-      session.runNetwork(repoPath, gitArgs, options)
+      session.runNetwork(repoPath as WorkspaceRef, gitArgs, options)
     const remoteOverride = ['-c', `remote.${remote}.url=${session.endpointUrl}`]
     let publication: RepositoryPublishResult
     try {

@@ -1,5 +1,6 @@
 // RFC-370: actual SC and Task consumers must use the complete selected Git workspace.
 // RFC-725: the RFC-308 binder left `composition.ts`; fixtures take the module's own.
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { DEFAULT_CONFIG_DIR_PROFILE } from '@agent-workflow/shared'
@@ -71,8 +72,8 @@ async function fixture() {
   const factory = Object.freeze(new MappedGitWorkspaceFactory(store))
   const workspace = bindRepositoryGitWorkspace(factory, {
     taskId: 'task-git',
-    workspaceRef: ref,
-    repositoryRef: 'opaque:repository',
+    workspaceRef: wsRef(ref),
+    repositoryRef: repoRef('opaque:repository'),
   })
   return { repo, remote, baseSha, store, ref, factory, workspace }
 }
@@ -110,7 +111,7 @@ describe('RFC-370 complete selected repository Git workspace', () => {
           throw new Error('legacy index used')
         },
       },
-      runNetworkGit: (cwd, args, opts) => session.runNetwork(cwd, args, opts),
+      runNetworkGit: (cwd, args, opts) => session.runNetwork(wsRef(cwd), args, opts),
     })
     const cleanupEntered = held<void>(),
       releaseCleanup = held<void>()
@@ -210,7 +211,7 @@ describe('RFC-370 complete selected repository Git workspace', () => {
     expect(f.store.opened).toBe(1)
     expect(f.store.closed).toBe(1)
     expect(fallbackCalls).toBe(0)
-    expect(f.store.bindings).toEqual([
+    expect<unknown>(f.store.bindings).toEqual([
       { taskId: 'task-git', workspaceRef: f.ref, repositoryRef: 'opaque:repository' },
     ])
   }, 30_000)
@@ -234,12 +235,12 @@ describe('RFC-370 complete selected repository Git workspace', () => {
     )
     const root = bindRepositoryGitWorkspace(native, {
       taskId: 'a',
-      workspaceRef: '/native/root',
-      repositoryRef: 'repo-a',
+      workspaceRef: wsRef('/native/root'),
+      repositoryRef: repoRef('repo-a'),
     })
     const child = root.subrepository('vendor/with spaces')
     expect(calls).toEqual([])
-    expect(child.workspaceRef).toBe(join('/native/root', 'vendor/with spaces'))
+    expect<unknown>(child.workspaceRef).toBe(join('/native/root', 'vendor/with spaces'))
     expect(await child.run(args, options)).toBe(result)
     expect(calls[0]).toEqual([child.workspaceRef, args, options])
     expect(calls[0]![1]).toBe(args)
@@ -257,8 +258,8 @@ describe('RFC-370 complete selected repository Git workspace', () => {
     await expect<unknown>(
       bindRepositoryGitWorkspace(rejecting, {
         taskId: 'b',
-        workspaceRef: '/native/b',
-        repositoryRef: 'repo-b',
+        workspaceRef: wsRef('/native/b'),
+        repositoryRef: repoRef('repo-b'),
       }).run(args),
     ).rejects.toBe(raw)
   })
@@ -373,8 +374,8 @@ describe('RFC-370 complete selected repository Git workspace', () => {
     )
     const scope = bindRepositoryGitWorkspace(factory, {
       taskId: 'rejected-task',
-      workspaceRef: f.ref,
-      repositoryRef: 'rejected-repository',
+      workspaceRef: wsRef(f.ref),
+      repositoryRef: repoRef('rejected-repository'),
     })
     const participant = bindRepositoryCommitParticipant({
       repoPath: f.ref,
@@ -464,7 +465,7 @@ describe('RFC-370 complete selected repository Git workspace', () => {
       releasePersistence.resolve()
     }
     await pending
-    expect(f.store.bindings.at(-1)).toEqual({
+    expect<unknown>(f.store.bindings.at(-1)).toEqual({
       taskId: 'readonly-task',
       workspaceRef: f.ref,
       repositoryRef: 'readonly-repo',

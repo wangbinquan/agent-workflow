@@ -1,4 +1,5 @@
 import type { TaskStatus, Task } from '@agent-workflow/shared'
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TerminalMaintenanceClaim } from '../../domain/ownership'
 import type { DeleteCleanupPlanV2 } from '../../domain/taskDeleteCleanupPlan'
 import type { TaskDeletionCollaborationPort } from './taskDeletionCollaboration'
@@ -18,17 +19,18 @@ export interface TaskDeletionContext {
   readonly parentNodeRunId: string | null
 }
 
+/** RFC-726: the references are branded by the row mapper, in their stored spelling (`''` is unbound). */
 export interface TaskDeletionWorkspaces {
   readonly tasks: readonly {
     readonly id: string
     readonly spaceKind: Task['spaceKind']
-    readonly repoPath: string
-    readonly worktreePath: string
+    readonly repoPath: RepositoryRef | ''
+    readonly worktreePath: WorkspaceRef | ''
   }[]
   readonly repositories: readonly {
     readonly taskId: string
-    readonly repoPath: string
-    readonly worktreePath: string
+    readonly repoPath: RepositoryRef | ''
+    readonly worktreePath: WorkspaceRef | ''
   }[]
 }
 

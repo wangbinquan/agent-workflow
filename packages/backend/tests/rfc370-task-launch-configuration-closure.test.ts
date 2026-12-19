@@ -217,7 +217,7 @@ describeEachProvider('RFC-370 selected task caller and repository budget closure
       workspaces: {
         ...effects,
         async release(request) {
-          expect(request).toEqual({ taskId, worktreePath, mode: 'abandon' })
+          expect<unknown>(request).toEqual({ taskId, worktreePath, mode: 'abandon' })
           cleanupEntered.resolve()
           await cleanupRelease.promise
           await effects.release(request)

@@ -2,6 +2,7 @@
 // the Git or filesystem primitive the code-review services called directly
 // before the port existed; the task image runs this same adapter against its
 // volume (`../crewstation/codeReviewVolumeOperation.ts`).
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 import { existsSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { extname, join, relative } from 'node:path'
@@ -147,6 +148,8 @@ export function createLocalRepositoryRevisionContentFactory(
   options: { readonly hooks?: ContainedFileHooks } = {},
 ): RepositoryRevisionContentFactory {
   return Object.freeze({
-    bind: (workspaceRef: string) => bindLocalRepositoryRevisionContent(workspaceRef, options),
+    // RFC-726: an unbound reference (`null`) binds the stored empty reference, as before (absent content).
+    bind: (workspaceRef: WorkspaceRef | null) =>
+      bindLocalRepositoryRevisionContent(workspaceRef ?? '', options),
   })
 }

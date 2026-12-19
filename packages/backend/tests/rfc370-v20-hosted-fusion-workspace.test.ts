@@ -10,6 +10,7 @@
 // release or after a failed preparation. The fake helper below runs the real
 // task-image dispatch against a fixture volume, translating `/work`, exactly as
 // the CS task container would.
+import { wsRef } from './helpers/workspaceRefs'
 import { afterEach, expect, test } from 'bun:test'
 import {
   mkdtempSync,
@@ -131,7 +132,7 @@ test('one command seeds the volume working copy; one command collects diff, mani
     base: seed(),
     overlay: null,
   })
-  expect(prepared.worktreePath).toBe(`cs-workspace:${v.taskId}/fusion`)
+  expect<unknown>(prepared.worktreePath).toBe(`cs-workspace:${v.taskId}/fusion`)
   expect(prepared.baseCommit).toMatch(/^[0-9a-f]{40}$/)
   expect(v.operations).toEqual(['fusion-workspace:prepare'])
   const work = join(v.root, 'fusion')
@@ -208,7 +209,7 @@ test('a failed preparation and every release give the engine task parent back', 
   expect(v.abandoned).toEqual([v.taskId])
   await v.effects.release({
     taskId: v.taskId,
-    worktreePath: `cs-workspace:${v.taskId}/fusion`,
+    worktreePath: wsRef(`cs-workspace:${v.taskId}/fusion`),
     mode: 'finished',
   })
   expect(v.abandoned).toEqual([v.taskId, v.taskId])
@@ -226,7 +227,7 @@ test('the standalone adapter builds the same working copy under the app home and
     base: seed(),
     overlay: null,
   })
-  expect(prepared.worktreePath).toBe(join(appHome, 'fusions', fusionId, 'iter1', 'work'))
+  expect<unknown>(prepared.worktreePath).toBe(join(appHome, 'fusions', fusionId, 'iter1', 'work'))
   writeFileSync(join(prepared.worktreePath, 'SKILL.md'), 'edited\n')
   const result = await local.collect({ taskId: 'task', ...prepared })
   expect(result.diff).toContain('edited')

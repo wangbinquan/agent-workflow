@@ -109,7 +109,7 @@ describeEachProvider('RFC-395 T requested source and actual mounts', (harness) =
       .select(taskMountReadColumns(harness.db))
       .from(taskRepositoryMounts)
       .then((rows) => rows.map(projectTaskMountReadRow))
-    expect(row?.worktreePath).toBe('/work/svc')
+    expect<unknown>(row?.worktreePath).toBe('/work/svc')
     expect(row?.worktreeDirName).toBe('svc')
     const { tasks } = tablesOf(harness.db)
     const [task] = await harness.db.select(taskReadColumns(harness.db)).from(tasks)

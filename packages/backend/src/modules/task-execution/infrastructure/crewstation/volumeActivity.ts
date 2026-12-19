@@ -12,6 +12,7 @@ import type {
   WorkspaceLocations,
 } from '@/modules/source-control/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { workspaceRefOrNull, type WorkspaceRef } from '@/modules/source-control/public/types'
 import { inArray } from 'drizzle-orm'
 import type { HostedExecutionStore } from './executionStore'
 
@@ -24,8 +25,9 @@ export function createHostedVolumeActivity(input: {
   /** RFC-725: a native reference resolves to a host location — no platform owner, the task is its own. */
   readonly locations: WorkspaceLocations
 }): HostedVolumeActivity {
-  const ownerOf = (task: { id: string; worktreePath: string }) => {
-    const location = input.locations.resolve(task.worktreePath)
+  // RFC-726: an unbound task (`''` in the task read) resolves as the empty reference did: its own owner.
+  const ownerOf = (task: { id: string; worktreePath: WorkspaceRef | '' }) => {
+    const location = input.locations.resolve(workspaceRefOrNull(task.worktreePath))
     return location.kind === 'volume' ? location.owner : task.id
   }
   return {

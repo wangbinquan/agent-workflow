@@ -15,6 +15,7 @@
 //     released;
 //   - a volume created by an older image answers a typed 410, no per-file fallback;
 //   - the task-image handler answers through the ONE dispatch line.
+import { wsRef } from './helpers/workspaceRefs'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -84,7 +85,7 @@ function hosted(options: {
     },
     ...(options.now === undefined ? {} : { now: options.now }),
   })
-  return { content: content.bind(REF), calls, reads }
+  return { content: content.bind(wsRef(REF)), calls, reads }
 }
 
 describe('RFC-370 §10 V16 hosted revision content', () => {

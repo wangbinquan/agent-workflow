@@ -8,6 +8,7 @@
 // RFC-370 §10 V16 — the index and the file reads come from the selected
 // revision content (the native worktree, or a hosted task volume).
 
+import { workspaceRefOrNull } from '@/modules/source-control/public/types'
 import { isSingleRootRepository, type CallTarget } from '@agent-workflow/shared'
 import type { TaskCallGraphWorkspaceReadModel } from '@/modules/task-execution/public/types'
 import {
@@ -151,7 +152,8 @@ export async function getCallTargets(
     label = split.dir
   }
 
-  const content = revisionContent.bind(worktreePath)
+  // RFC-726: the public signature spells an unbound reference `null` (the text keeps the stored spelling).
+  const content = revisionContent.bind(workspaceRefOrNull(worktreePath))
   if ((await content.presence()) !== 'git') {
     throw new DomainError(
       'task-worktree-missing',

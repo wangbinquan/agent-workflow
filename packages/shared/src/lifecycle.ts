@@ -421,7 +421,7 @@ export function allowedFromForTaskEvent(ev: TaskTransitionEvent): readonly TaskS
  */
 export type TaskWorkspacePhase = 'preparing' | 'available' | 'pruning' | 'pruned'
 
-export function isTaskWorkspaceUnbound(rootRef: string | null): boolean {
+export function isTaskWorkspaceUnbound(rootRef: string | null): rootRef is '' | null {
   return rootRef === null || rootRef === ''
 }
 
