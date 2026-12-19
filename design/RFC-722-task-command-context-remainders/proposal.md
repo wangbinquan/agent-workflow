@@ -1,6 +1,6 @@
 # RFC-722 任务命令的余项带上下文（RFC-294 W9-C2 第二步）
 
-- **状态**：In Progress（2026-12-18，设计门之后；同日 Draft）。依据：只读 subagent 的 W9-C2 调研（HEAD `431af5226`，RFC-721 design §0 第 1 条的第 2、5、8 项），本会话读码复核
+- **状态**：Done（2026-12-18，`c60fba837`，CI run 50431941175 全绿；同日 Draft、设计门之后 In Progress）。依据：只读 subagent 的 W9-C2 调研（HEAD `431af5226`，RFC-721 design §0 第 1 条的第 2、5、8 项），本会话读码复核
   （`application/taskRoutes/retryNode.ts` 的失败升级、`application/ports/taskRuntimeLifecyclePersistence.ts` 与其适配器的身份转交、RFC-663 design §0 的约定）。
   用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；
   本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0 / §1 / §2，记录见 design §5）；实现门同日通过（无 blocking，处置与复验见 design §7）。
