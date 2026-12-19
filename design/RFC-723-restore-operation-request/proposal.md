@@ -1,6 +1,6 @@
 # RFC-723 恢复操作记录发起请求（RFC-294 W9-C2 第三步）
 
-- **状态**：In Progress（2026-12-18，设计门之后；同日 Draft）。依据：只读 subagent 的 W9-C2 调研（HEAD `431af5226`，RFC-721 design §0 第 1 条的第 13 项）与本会话读码
+- **状态**：Done（2026-12-18，`6717e42bc`；CI run 50442068704 本 RFC 相关的格全过，唯一的红格是已记的前端 dom-shared 泄漏、owner 待定，见 design §8；同日 Draft、设计门之后 In Progress）。依据：只读 subagent 的 W9-C2 调研（HEAD `431af5226`，RFC-721 design §0 第 1 条的第 13 项）与本会话读码
   （`system-operations/domain/restoreOperation.ts` 的日志结构、`domain/backupOperation.ts` 的请求上下文、`application/backupOperations.ts` 的 `backupRequestContextOf`、
   `inbound/http/restoreRoutes.ts` 的命令上下文）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定
   （design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0～§2，记录见 design §5）；实现门同日通过（无 blocking，处置与复验见 design §7），集中验证见 design §6。

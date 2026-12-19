@@ -56,20 +56,21 @@
 - **采纳、写进 plan / design**：R42（design §10.4 的宿主一行分成“部署配置”与“守护进程启动”两种创建者）、R43（切换丢写——应答之后仍写库的工作——进 plan §5 的 P1，owner 为提供方切换一族的新后继；plan §0 第 13 条“违反既定合同的发现在 plan 写 owner”）、R44（design §3 矩阵补注 `*Entry.ts` 入口绑定）、R45（plan §6 加三行冲突面）、R41 的规则句（plan §0 第 9 条）、R46 的记账（§1.2 分隔行、RFC-694 一行补 Done 之后的修复 `aca5b5b7d`、§1.3、§5、§6、§7.1、§8、proposal、索引）。
 - **待用户**：R31——CI 环境性红格的 owner 仍未指定（macOS 作业没分到 runner、PostgreSQL / macOS 时限类；system-mocks 孤儿一类已由 `aadcbfe68` 修复）。
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
-- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；W9-C2 第一步 RFC-721（错误单一家族，`d8d4038d3`）、第二步 RFC-722（任务命令的余项带上下文，`c60fba837`）已 Done；下一步 W9-C2 第三步 RFC-723（恢复记录发起请求，实现门通过、实现已提交、跟 CI），之后 W5 第一步 RFC-724（任务工作区的回收协议归 task-execution，Draft）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
+- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；W9-C2 第一步 RFC-721（错误单一家族，`d8d4038d3`）、第二步 RFC-722（任务命令的余项带上下文，`c60fba837`）、第三步 RFC-723（恢复记录发起请求，`6717e42bc`）已 Done——**W9-C2 完成**；下一步 W5 第一步 RFC-724（任务工作区的回收协议归 task-execution，Draft、设计门进行中）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
 
 ## 2026-12-18 RFC-724 任务工作区的回收协议归 task-execution（RFC-294 W5 第一步）（Draft；`design/RFC-724-task-owned-workspace-prune/`）
 
 - **依据**（只读 subagent 的 W5 / W4-E5 调研，HEAD `e2c1d3b08`；本会话读码复核）：工作树与 iso 两段的回收协议（选候选、两层认领、终戳、恢复、收尾）写在 source-control 的 application，经 task-execution 的公开类型驱动它的维护认领——`rfc294-review-offered-edge-dag` 账本里 source-control → task-execution 的唯一一条；数据与 SQL 在 task-execution，物理删除在 source-control。
 - **裁定**（design §0）：协议与两个维护作业的处理器正文原样搬进 task-execution 的 application；source-control 经公开回收参与方只做物理删除、存在性与合并判断（本地与托管适配器原样），留 scratch / 孤儿 / partial 三段，锚点经窄端口问 task-execution；越图边清掉、守卫防回流；作业键、游标、计数、认领计划与对外行为不变。W5 第二步（不透明引用）、第三步（开发自动化按引用）与 W4-E5 另立。
 
-## 2026-12-18 RFC-723 恢复操作记录发起请求（RFC-294 W9-C2 第三步）（In Progress；`design/RFC-723-restore-operation-request/`）
+## 2026-12-18 RFC-723 恢复操作记录发起请求（RFC-294 W9-C2 第三步）（Done；`6717e42bc`；`design/RFC-723-restore-operation-request/`）
 
 - **依据**（W9-C2 调研第 13 项 + 本会话读码）：恢复日志（严格结构）没有请求字段，备份回执已记 `{ origin, requestId }`；RFC-715 把“请求 id 进操作记录”记为 AC-17 的缺口。
 - **裁定**（design §0）：备份与恢复共用请求上下文的结构与推导；恢复在接受时记一次（可选字段，续做不改写）；`restore status` 与 `/api/restore/pending` 显示（视图加可选字段）；降级（旧二进制读到带新字段的未结束日志会拒绝）由设计门实测并补用例与说明。与 RFC-722 无共同文件；设计门排在 RFC-722 之后。
 - **设计门**（design §5，在 `227e4e0fd` 上整批模拟，26 个文件）：通过、无 blocking；两个引擎上只多日志字段、视图字段与 `status` 一行。应改折入——降级：v0.20.1 不受影响，RFC-715～722 的 main 构建拒绝每一份带 `request` 的日志（已结束的也一样，“先结束或取消”无效）→ 手册 §3e、同一发布版、降级用例；记的请求 id 不出现在日志里 → 用途按实情写、不加日志；视图契约是后台严格的 schema、须在那里声明。变异 27 个全抓。与 RFC-722 同改两个账本：RFC-722 提交之后再应用补丁。
 - **集中验证**（design §6，`c60fba837` 之上的 scratch 副本）：静态门禁全过；核心层 26,530 过、0 失败；`tests/architecture/` 1,606 过；迁移层的两个恢复 kill 矩阵（SQLite 23、PostgreSQL 26）与两个备份 kill 矩阵全过；降级用例以 v0.20.1 的 checkout 实跑 2/2。
 - **实现门**（design §7）：通过、无 blocking；两个引擎以真实进程对拍，除了日志字段、视图字段与 `status` 一行之外 0 处差异，降级处方按真实二进制核实，变异 33 个除两个预期的都抓。处置——两个定时备份的上下文收成常量 `SCHEDULED_REQUEST_CONTEXT`、各有推送档的用例（S1）；plan 与两本手册的说法订正（采纳旧标记的日志不带 `request`、请求 id 只在恢复日志里、PostgreSQL 通常只见 `cli`）。复验：272 个文件 2,679 过、0 失败，S1 的三个变异全抓。
+- **CI**（design §8）：`6717e42bc` 的主 CI run 50442068704：26 格通过、3 格按分档跳过；唯一的红格是 Frontend tests（ubuntu 分片 1/2）——`docs/audit-backlog.md` 已记的前端 dom-shared 池澄清草稿泄漏（第四次出现；本提交与 `c60fba837` 之间前端与 shared 没有任何改动，后者的 run 50431941175 两个前端分片都通过；owner 待定），按规则不算通过、未重跑，证据记入该条；本 RFC 相关的格全过。W9-C2 三步至此完成。
 
 ## 2026-12-18 RFC-722 任务命令的余项带上下文（RFC-294 W9-C2 第二步）（Done；`c60fba837`；`design/RFC-722-task-command-context-remainders/`）
 

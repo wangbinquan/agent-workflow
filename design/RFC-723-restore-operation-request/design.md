@@ -109,3 +109,13 @@ W9-C2 第三步：恢复与备份一样能追回发起它的请求，补上 RFC-
 - **复验**（同一 scratch 副本，候选 28 个路径与主树逐文件一致，提交成 scratch 提交）：tsgo、eslint、`lint:promises`、depcheck、`architecture-report --gates`、`sync:backend-pool --check` 全过；
   受影响的 116 个用例文件（备份、恢复、系统运维的组合与命令、RFC-716 / 723）加 `tests/architecture/` 全目录共 272 个文件 2,679 过、0 失败、8 跳过；SQLite 的备份 kill 矩阵 18 过；
   S1 的三个变异（常量、PostgreSQL 一处、SQLite 一处改成 `cli`）各由对应的新用例抓到。
+
+## 8. CI
+
+- `6717e42bc`（实现，28 个代码、用例与手册路径 + 文档；连同此前本地提交的 RFC-722 Done 记账 `e2c1d3b08` 与 RFC-724 Draft `2ce6277fa` 一起推送）的主 CI run 50442068704：
+  26 格通过、3 格按分档跳过——后端核心四片、PostgreSQL 通道、迁移层八片（含两个恢复 kill 矩阵与两个备份 kill 矩阵）、Ubuntu / Windows / macOS 的 e2e、两个系统的构建、lint 与类型检查、
+  静态检查与设计链接都过。
+- **唯一的红格**：Frontend tests（ubuntu 分片 1/2）的 `tests/notice-banner.test.tsx`“last task banner dismissal moves focus to the active section destination”在 afterEach 抛
+  `Unexpected network request(s) escaped test mocks: - PUT http://localhost/api/clarify/nr_clarify/draft`（4,077 个用例 1 败），汇总门 `CI required` 随之红。归因：`docs/audit-backlog.md`
+  已记的“前端 dom-shared 池：澄清草稿保存逃出用例”（`rfc490-clarify-route` 的草稿保存在它的用例结束之后才发出，落进同一 worker 里下一个用例的窗口；本次是第四次出现）——本提交与
+  `c60fba837` 之间前端与 shared 没有任何改动，后者的 run 50431941175 两个前端分片都通过。owner 待定（R31 一类，由用户指定）；按规则不算通过、未重跑，证据记入该条。

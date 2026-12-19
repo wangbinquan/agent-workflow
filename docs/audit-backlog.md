@@ -116,6 +116,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
   修好之前，同一形态的红按本条归因，不以重跑转绿作为通过依据。
 - 2026-12-18：只改文档的 `b63b5b15` + `4b6978bb` 的主 CI run 50278381281，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/rfc714-instant-rollback-settings.test.tsx` 的“no window hint once the rollback is closed, or before cutover”在 afterEach 抛 `Unexpected network request(s) escaped test mocks: - PUT http://localhost/api/clarify/nr_clarify/draft`（4,077 个用例 1 败）——同一泄漏落进同一 dom-shared worker 里下一个用例；前端代码与 `70348108` 相同（其 run 50266849423 两个前端分片都通过）。不算通过、未重跑；owner 待定。
 - 2026-12-18：只改文档的 `ce945273` 的主 CI run 50313002781，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/memory-actor-query-continuity.test.tsx` 的一条用例在 afterEach 抛同一句（逃出的仍是 `PUT http://daemon.test/api/clarify/nr_clarify/draft`）；前端代码与 `85558fb9` 相同（其 run 50310433926 两个前端分片都通过）。不算通过、未重跑；owner 待定。
+- 2026-12-18：RFC-723 提交 `6717e42bc`（后端与文档，不改前端）的主 CI run 50442068704，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/notice-banner.test.tsx` 的“last task banner dismissal moves focus to the active section destination”在 afterEach 抛同一句（逃出的是 `PUT http://localhost/api/clarify/nr_clarify/draft`；4,077 个用例 1 败）；前端代码与 `c60fba837` 相同（其 run 50431941175 两个前端分片都通过），其余 26 格全过。不算通过、未重跑；owner 待定。
 
 ## 后端应用池：托管备份目录的操作声明跨文件残留，之后在作用域里复位路由再组合的用例闭合检查失败（2026-12-16，RFC-711 实现门顺带发现，归属待定，未修）
 
