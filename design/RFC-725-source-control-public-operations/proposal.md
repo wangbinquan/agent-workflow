@@ -1,8 +1,8 @@
 # RFC-725 源码控制的公开面只交参与方：工作区操作、位置解析与存储根归 owner（RFC-294 W5 第二步上）
 
-- **状态**：Draft（2026-12-18）。依据：只读 subagent 的 W5 第二步调研（HEAD `2a9399157` 加 RFC-724 的工作树改动），本会话读码复核。用户 2026-12-04「你继续长稳推进RFC294，
+- **状态**：In Progress（2026-12-19，设计门之后；2026-12-18 Draft）。依据：只读 subagent 的 W5 第二步调研（HEAD `2a9399157` 加 RFC-724 的工作树改动），本会话读码复核。用户 2026-12-04「你继续长稳推进RFC294，
   中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读
-  subagent 执行，只审功能。排在 RFC-724 之后。
+  subagent 执行，只审功能；设计门 2026-12-19 通过（无 blocking，应改已折入 design §0～§2，记录见 design §5）。排在 RFC-724 之后。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.3 的 W5（“绝对路径不穿 public 合同”）。
 
 ## 1. 背景
@@ -11,8 +11,8 @@ W5 要求 source-control 对外只给不透明的工作区引用、绝对路径�
 
 - **公开面上有本地实现**：`public/participants.ts` 把 infrastructure / composition 里按路径工作的函数直接转出——`rollbackToSnapshot`、`worktreeFilesChanged`（task-execution 的节点回滚与
   零改动告警、collaboration 的评审回滚经 bootstrap 绑定）、`composeLocalRepositoryRevisionContent` 与 `openContainedFileWithin`（workspace-insight 在 application 里当本地默认值）、
-  `hostedWorkspaceOwnerFromReference`；`composition.ts` 还有三个 RFC-308 的路径绑定器（生产里没有模块外的读者）。其中两处本地实现对两种部署都绑定（`composition/nodeExecution.ts`、
-  `bootstrap/crossContextClosure.ts`）：托管部署里它们拿到 `cs-workspace:` 引用，git 失败——零改动告警吞掉错误、评审回滚的执行回 `rollback-failed`（推断，设计门实测）。
+  `hostedWorkspaceOwnerFromReference`；`composition.ts` 还有三个 RFC-308 的路径绑定器（生产里没有模块外的读者）。本地 git 对两种部署都绑定的有三处（`composition/nodeExecution.ts`、`infrastructure/nodeRollback.ts`、
+  `bootstrap/crossContextClosure.ts`）：托管的生产镜像没有 git，节点回滚与评审回滚以 `ENOENT` 失败，零改动告警吞掉错误（设计门实测）。
 - **引用由使用方自己解析与拼装**：最后一跳要真实路径的适配器（代理与脚本的工作目录、端口输出校验与产物、删除兜底、合并代理、SCIP 索引）各自拿 bootstrap 交来的 `locate` / `reference`
   闭包或直接把引用当路径用；task-execution 把 `appHome` 当 `storageRootRef` 传给 source-control，`deferredRepositoryPreparation` 还自己按 `{appHome}/worktrees/{slug}/{taskId}` 拼工作区。
 
@@ -34,8 +34,9 @@ W5 要求 source-control 对外只给不透明的工作区引用、绝对路径�
 
 ## 4. 能力影响清单
 
-没有关闭或收缩任何既有能力。托管部署里节点回滚之外的两处 git 操作（零改动告警、评审回滚）今天经本地实现失败；本 RFC 改为托管部署显式选择“不支持”的实现，**结果与今天相同**
-（告警照旧不触发、评审回滚照旧 `rollback-failed`；文案若有差异由设计门实测后在 design 写明），托管里补上这两个操作另立（能力增加，不在本 RFC）。
+没有关闭或收缩任何既有能力。一处可见变化：托管部署里节点回滚与评审回滚的 git 操作今天经本地实现、因镜像里没有 git 以 `ENOENT` 失败；改后托管显式选择“不支持”的实现，**同样失败**，
+失败码与文案变为显式拒绝（`workspace git operation '…' is not available in the hosted realm …`）——这两条路径要 RFC-130 之前写下的快照，实际上走不到；零改动告警两边都静默。托管里补上这些
+git 操作另立（能力增加）。
 
 ## 5. 用户故事
 
@@ -48,4 +49,4 @@ W5 要求 source-control 对外只给不透明的工作区引用、绝对路径�
 - **AC-2**：节点回滚、零改动告警与评审回滚经按部署选择的工作区 git 操作参与方；与部署无关的装配与两个 daemon 根不绑定 source-control 的本地实现。
 - **AC-3**：最后一跳的真实路径只经位置解析参与方取得，调用方限于点名的适配器清单（守卫，带负对照）。
 - **AC-4**：source-control 之外没有 `storageRootRef`；准备回收的布局知识在 source-control。
-- **AC-5**：两个引擎、两种部署形态上的行为与输出改动前后逐字节相同（存储值、摘要、托管辅助命令参数、REST / MCP / WebSocket、提示词变量与错误文本）。
+- **AC-5**：两个引擎、两种部署形态上的行为与输出改动前后逐字节相同（存储值、摘要、托管辅助命令参数与线上请求、REST / MCP / WebSocket、提示词变量、脚本环境与日志），唯一的例外是 §4 的托管回滚失败码与文案。

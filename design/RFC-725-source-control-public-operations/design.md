@@ -3,33 +3,51 @@
 落点：source-control 的 `public/participants.ts` / `public/types.ts`（工作区 git 操作与位置解析两个参与方）、`application/ports/`、`infrastructure/local` 与 `infrastructure/crewstation`
 （两种部署的实现）、`composition.ts`（删去路径绑定器）；task-execution、collaboration（经 bootstrap 的绑定）与 workspace-insight 的使用方；bootstrap 按部署绑定。不新增 context 边。
 
-## 0. 本次裁定（按用户 2026-12-04 授权，可推翻；设计门待跑）
+## 0. 本次裁定（按用户 2026-12-04 授权，可推翻；设计门 2026-12-19 的结论已折入，§5）
 
 1. **工作区 git 操作参与方** `WorkspaceGitOperations`（source-control 公开）：`rollbackToSnapshot(ref, sha)`、`filesChanged(ref, from)`、`commitExists(ref, sha)`——吸收今天转出的
-   `rollbackToSnapshot` / `worktreeFilesChanged` 与 task-execution 节点回滚前用的平台 `gitCommitExists`。本地实现即今天的函数；托管实现显式拒绝（今天绑定的本地实现在托管引用上同样失败），
-   使用方的结果与今天相同（零改动告警吞掉错误、评审回滚 `rollback-failed`、节点回滚的现有分支）——设计门实测今天的托管结果与文案并据此定型。bootstrap 按部署绑定；
-   `composition/nodeExecution.ts` 与 `bootstrap/crossContextClosure.ts` 不再直接绑定本地函数。
-2. **位置解析参与方** `WorkspaceLocations`（source-control 公开）：`resolve(ref)` 返回带标签的位置——`{ kind: 'host', path }`（本地）或 `{ kind: 'volume', owner, path }`（托管）——
-   代替 bootstrap 交出的 `locate` / `reference` 闭包与 `hostedWorkspaceOwnerFromReference`；要 daemon 主机路径的使用方拿到 `volume` 时显式失败而不是把卷路径当主机路径。只有点名的
-   infrastructure 适配器可以调用（代理与脚本运行族、端口输出校验与产物、删除兜底、合并代理、SCIP 索引、RFC-717 的工作区归档——清单由设计门实测补齐）。
-3. **workspace-insight 去掉本地默认值**：`composeLocalRepositoryRevisionContent` 与 `openContainedFileWithin` 不再从公开面转出；workspace-insight 的 application 只用装配交入的内容参与方
-   （生产里本来如此），用例经测试助手取本地实现。
-4. **存储根归 source-control**：`IsolationWorkspaceBinding` 与 `isolationRoot` 去掉 `storageRootRef`，本地工厂在构造时取 `appHome`；陈旧准备的回收与 `{appHome}/worktrees/{slug}/{taskId}` 的
-   拼装（`task-execution/infrastructure/deferredRepositoryPreparation.ts`）移进 source-control 的准备绑定（正文原样，字节不变）。
-5. **删去**：`composition.ts` 的三个 RFC-308 路径绑定器与两处“待 W5”的注释。
-6. **行为不变**：存储值与摘要（资源键、回滚计划摘要、清理计划、RFC-724 的对拍录制）、托管辅助命令参数、REST / MCP / WebSocket、提示词变量、脚本环境、错误文本与日志逐字节相同。
-7. **退出门（可判定，各带会红的变异）**：G1 `public/*` 的导出不解析到 `infrastructure/**` / `composition/**`；G2 `composition.ts` 不导出三个绑定器；G3 source-control 之外没有 `storageRootRef`；
-   G4 位置解析参与方只在点名清单里被引用；G5 与部署无关的装配与两个 daemon 根不绑定 source-control 的本地实现（以上都是带负对照的守卫）；G6 两个引擎、两种部署的行为对拍不变。
+   `rollbackToSnapshot` / `worktreeFilesChanged` 与节点回滚前用的平台 `gitCommitExists`。本地实现即今天的函数（只在 `standalone.ts` 选）；托管与维护 worker 选显式拒绝的实现
+   （`crewstationWorkspace.ts`、`maintenanceWorkerGraph.ts` 的 `'maintenance-worker'`）：拒绝不带错误码，文案 `workspace git operation '<op>' is not available in the hosted realm (workspace '…')`。
+   今天在托管里这三处绑的是本地 git（`bootstrap/crossContextClosure.ts`、`task-execution/composition/nodeExecution.ts`、`infrastructure/nodeRollback.ts`），生产镜像没有 git，失败为
+   `ENOENT`；改后同样失败、只是码与文案变成显式拒绝（见 §0 第 6 条与 proposal §4）。零改动告警两边都静默，不变。
+2. **位置解析参与方** `WorkspaceLocations`（source-control 公开）：`resolve(ref)` 返回带标签的位置——`{ kind: 'host', path }`（本地路径与原生引用；空引用照今天的处理）或
+   `{ kind: 'volume', owner, path, relative }`（托管）——加 `reference(owner, path)` 铸造引用；只要卷的适配器拿到 `host` 时以今天的原文 `hosted-workspace-reference-required` 拒绝。
+   它代替 `hostedWorkspaceOwnerFromReference` 与 bootstrap 交给 task-execution 托管适配器的 `locate` / `reference` 闭包；调用方限于点名清单——infrastructure/crewstation 的
+   `taskAgentRunScope`、`portArtifactContent`、`taskDeletionContent`、`taskArchiveSources`、`executionWorkspaces`、`volumeActivity` 与新的 `hostedVolumeLocation`，以及 composition 的
+   `crewstationTaskRunSelection`、`crewstationExecution`、`crewstationArchive`。合并代理没有自己的适配器（走代理运行族）；SCIP 索引不读位置（用 `capabilities.indexRoot`）。本地适配器仍把引用当
+   主机路径（没有本地的位置解析，留给 W5 第二步下）；development-automation 与 resource-catalog 拿的闭包不动（W5 第三步）。
+3. **workspace-insight 去掉本地默认值**：`composeLocalRepositoryRevisionContent`、`openContainedFileWithin` 不再从公开面转出，application（含 `deepStructuralDiff` 的默认值）改为必填输入，
+   `standalone.ts` 从 composition 选本地实现；用例经测试助手取。
+4. **存储根与准备回收归 source-control**：`IsolationWorkspaceBinding` 与 `isolationRoot` 去掉 `storageRootRef`，本地工厂构造时取 `appHome`；托管的线上请求仍以第二个键带 `storageRootRef: '/work'`
+   （托管隔离适配器自己补上，`hosted_workspace_commands.request_json` 与任务镜像的输入逐字节不变）。陈旧准备的回收与 `{appHome}/worktrees/{slug}/{taskId}` 的拼装从
+   `task-execution/infrastructure/deferredRepositoryPreparation.ts` 移进 source-control 的准备绑定（`reclaimStalePreparation(task, log)`，用调用方的 `'task'` 日志器，正文原样）；
+   task-execution 的 `RepositoryPreparationLookup` 端口与 source-control → task-execution 的类型适配器随之删去（该方向的 context 对 1 → 0）；`IsolationMechanicsPorts.appHome` 等不再有读者的取值删去。
+5. **公开面不转出 composition / infrastructure**：除第 1～3 条，今天还有七处公开导出解析到 composition / infrastructure（上传、git 工作区、隔离三组的选择函数，`bindWorkspaceExcludeProfile`、
+   `HostedWorkspaceCommands` 类型、`bindWorkspaceChangePublication`、`selectRepositoryWorkspaceReadQueries`）。这些“选择函数”不构造实现，只校验、收窄注入的参与方——原样移到 application
+   （`application/workspaceSelections.ts`、`application/workspaceChangePublicationBinding.ts`、`application/ports/hostedWorkspaceCommands.ts`），构造实现仍在 composition；这改写了 RFC-511 记的
+   “选择留在 composition”（§4 偏离）。删去 `composition.ts` 的三个 RFC-308 路径绑定器与两处“待 W5”的注释。
+6. **行为不变**：存储值与摘要（资源键、回滚计划摘要、清理计划、RFC-724 的对拍录制）、托管辅助命令与线上请求、REST / MCP / WebSocket、提示词变量、脚本环境、日志逐字节相同——
+   唯一的例外是第 1 条：托管里已经失败的节点回滚与评审回滚，失败码与文案由 `ENOENT` 变为显式拒绝（这两条路径要 RFC-130 之前写下的快照，实际上走不到）。
+7. **退出门（可判定，各带会红的变异）**：G1 `public/*` 的导出不解析到 `infrastructure/**` / `composition/**`；G2 `composition.ts` 不导出三个绑定器；G3 source-control 之外没有标识符
+   `storageRootRef`（精确匹配，development-automation 的 `storageRootReference` 不算）；G4 位置解析参与方只在第 2 条的点名清单里被引用（含三个 task-execution 的 composition 文件）；
+   G5 crossContextClosure、daemonApplication、daemonHttpComposition、daemonSession、daemonModules/taskExecution、maintenanceWorkerGraph 与 task-execution `composition/nodeExecution.ts`
+   不按导入名绑定 source-control 的本地 git（参与方方法同名，按导入名判；gitQueries 的其它助手不算）；G6 两个引擎的行为对拍不变（对拍进推送档的 PostgreSQL 通道）。以上都带负对照。
 
-## 1. 盘点
+## 1. 盘点（设计门实测，HEAD `8c08586e1`）
 
-见 proposal §1；逐项的使用方清单与改后形状由设计门实测补齐（调研：source-control 约 20 个文件、task-execution 约 21 个、workspace-insight 5 个、collaboration 0～1 个、bootstrap 6～8 个、
-用例约 25 个）。
+- 公开导出解析到 infrastructure / composition 的十条：两个本地 git 函数（使用方 crossContextClosure、nodeRollback、经 nodeExecution 的 canonicalDelta）、托管宿主解析（volumeActivity）、
+  两个本地内容实现与类型（workspace-insight 五处默认值）、§0 第 5 条的七处。`composition.ts` 的三个绑定器没有模块外的生产读者。本地 git 对两种部署都绑定的三处见 §0 第 1 条。
+  存储根三处（`executionWorkspaceBinding.ts`、`engine/kernel/isolation.ts`、`taskRepair.ts`），准备回收在 `deferredRepositoryPreparation.ts`。
+- 规模：source-control 30、task-execution 32、workspace-insight 6、bootstrap 11 个源文件，用例 95 个文件。
 
 ## 2. 测试策略
 
-- **先写、先在 HEAD 上跑绿**：节点回滚、零改动告警、评审回滚（本地与托管两种部署）、工作区上传、准备回收、代理与脚本的工作目录与环境、端口校验与产物的对拍；RFC-724 的对拍录制原样不动。
-- 守卫 G1～G5（带负对照）；钉着今天形状的用例随改（调研列出的绑定器、公开本地函数与 `storageRootRef` 的用例）。
+- **先写、先在 HEAD 上跑绿**：对拍 `rfc725-...-parity`（节点回滚六个场景、零改动告警、评审回滚、上传、准备回收〔两个引擎〕、存储根、任务镜像与托管请求、托管位置），录制在 HEAD 上；
+  托管适配器（端口产物、归档、删除兜底）的辅助命令请求与错误由一条用例钉住（设计门的探针改成用例）；托管拒绝由 `rfc725-hosted-workspace-git-refusal` 钉住。RFC-724 的对拍与录制原样不动。
+- 对拍进推送档的 PostgreSQL 通道（规划器用例 28 → 29）。
+- 守卫 G1～G5（带负对照）。钉着今天形状、要随改的用例：rfc066-pr-b、rfc187、rfc287-t13、rfc308-source-cutover、rfc394、rfc395-a3、rfc399、rfc414、rfc417、rfc431（计数）、rfc447、rfc475、
+  rfc477、rfc478、rfc511（选择位置的表）、rfc526、rfc527、rfc565、rfc592、rfc593、rfc622、rfc627、rfc669、rfc677、rfc694（惰性工厂的放行表放宽）、rfc711、rfc724 P1（source-control →
+  task-execution 的边表清空）、scheduler-audit-s02 / s15、deploymentSelectionPartition；guard-manifest、共享池、backend-shards 随改。
 - 门禁：tsgo、eslint、prettier、`lint:promises`、depcheck、`architecture-report --gates`、`tests/architecture/` 全目录、守卫清单、共享池。
 
 ## 3. RFC-294 演进
@@ -38,6 +56,17 @@ W5 第二步上：source-control 的公开面只交合同，按部署的实现�
 
 ## 4. 偏离与余项
 
-- **偏离**：无。
+- **偏离**：① §0 第 5 条的选择函数移到 application，改写 RFC-511 的“选择留在 composition”——它们只校验、收窄注入的参与方，公开面要转出它们又不能指向 composition；
+  ② 托管里已经失败的两处回滚改为显式拒绝（码与文案变，§0 第 6 条）；③ 位置解析只替换 task-execution 托管适配器拿的闭包，development-automation 与 resource-catalog 的留给 W5 第三步。
 - **余项**：引用的品牌类型（W5 第二步下）；开发自动化的三个参与方与冲突合并的工作区效果（W5 第三步）；托管部署补上零改动告警与评审回滚的 git 操作（能力增加，另立）；
   task-execution 交给 workspace-insight 的读模型（W4-E5）。
+
+## 5. 设计门（2026-12-19，本会话派生的只读 subagent，只审功能）
+
+在 `8c08586e1` 的 scratch 副本里整批模拟实现（177 个文件），先在 HEAD 上录对拍：22 个场景两个引擎前后相同，托管位置与辅助命令参数逐字节相同；结论**通过（有应改，无 blocking）**。
+应改已按上文改定：S1 托管里的回滚今天以 `ENOENT` 失败、改后是显式拒绝——不是“结果相同”，记为可见变化（§0 第 1、6 条，proposal §4）；S2 G1 还抓到七处导出，原样移到 application（§0 第 5 条，
+§4 偏离）；S3 位置参与方的形状（`reference`、`relative`、原生引用归 `host`、只要卷的适配器的原文拒绝）与点名清单（§0 第 2 条）；S4 对拍进推送档的 PostgreSQL 通道；S5 钉着今天形状的用例与
+账本清单（§2）；S6 G5 的文件清单含维护 worker、本地 git 两用的是三处、按导入名判（§0 第 1、7 条）；S7 托管线上请求的 `'/work'`、回收用调用方的日志器、删去的端口与适配器（§0 第 4 条）。
+小项：不再有读者的 `appHome` 取值删去、RFC-694 的放行表放宽、`deepStructuralDiff` 的默认值、托管适配器的用例、G3 精确匹配、G4 含三个 composition 文件。
+实测：门禁前后都过（越图与 context 对计数不变，source-control → task-execution 1 → 0）；SQLite 743 个文件 6,457 过、PostgreSQL 382 个文件 3,536 过（rfc311 的一条须两个引擎同进程，单独跑过）、
+共享进程四组都过；变异 29 个全抓，全在推送的核心层。补丁 `rfc725-gate-sim.patch` 在 `8c08586e1` 与 `9709224cc` 上都干净应用。
