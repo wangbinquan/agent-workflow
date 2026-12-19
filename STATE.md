@@ -56,15 +56,16 @@
 - **采纳、写进 plan / design**：R42（design §10.4 的宿主一行分成“部署配置”与“守护进程启动”两种创建者）、R43（切换丢写——应答之后仍写库的工作——进 plan §5 的 P1，owner 为提供方切换一族的新后继；plan §0 第 13 条“违反既定合同的发现在 plan 写 owner”）、R44（design §3 矩阵补注 `*Entry.ts` 入口绑定）、R45（plan §6 加三行冲突面）、R41 的规则句（plan §0 第 9 条）、R46 的记账（§1.2 分隔行、RFC-694 一行补 Done 之后的修复 `aca5b5b7d`、§1.3、§5、§6、§7.1、§8、proposal、索引）。
 - **待用户**：R31——CI 环境性红格的 owner 仍未指定（macOS 作业没分到 runner、PostgreSQL / macOS 时限类；system-mocks 孤儿一类已由 `aadcbfe68` 修复）。
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
-- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；W9-C2 第一步 RFC-721（错误单一家族，`d8d4038d3`）、第二步 RFC-722（任务命令的余项带上下文，`c60fba837`）、第三步 RFC-723（恢复记录发起请求，`6717e42bc`）已 Done——**W9-C2 完成**；W5 第一步 RFC-724（任务工作区的回收协议归 task-execution，`8c08586e1`）已 Done；W5 第二步上 RFC-725（源码控制的公开面只交参与方，`c7c29d91a`）已 Done；下一步 W5 第二步下·一 RFC-726（工作区引用的品牌类型，实现门通过、实现已提交、跟 CI）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
+- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；W9-C2 第一步 RFC-721（错误单一家族，`d8d4038d3`）、第二步 RFC-722（任务命令的余项带上下文，`c60fba837`）、第三步 RFC-723（恢复记录发起请求，`6717e42bc`）已 Done——**W9-C2 完成**；W5 第一步 RFC-724（任务工作区的回收协议归 task-execution，`8c08586e1`）已 Done；W5 第二步上 RFC-725（源码控制的公开面只交参与方，`c7c29d91a`）已 Done；W5 第二步下·一 RFC-726（工作区引用的品牌类型，`e4c85dc6b`）已 Done；下一步 W5 第二步下·二（隔离一族、`IsoHandle`、引擎与启动状态、物化空间，调研中）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
 
-## 2026-12-19 RFC-726 工作区引用的品牌类型（RFC-294 W5 第二步下·一）（In Progress；`design/RFC-726-workspace-ref-brand/`）
+## 2026-12-19 RFC-726 工作区引用的品牌类型（RFC-294 W5 第二步下·一）（Done；`e4c85dc6b`；`design/RFC-726-workspace-ref-brand/`）
 
 - **依据**（W5 第二步调研 Q3～Q5，RFC-725 落地后复核）：工作区 / 仓库引用在公开面上仍是裸 `string`（本地是绝对路径、托管是 `cs-workspace:` 引用）；调研以 tsc 实测，类型上的品牌让所有读取照常编译，只挡住凭空造引用的地方。
 - **裁定**（design §0）：`WorkspaceRef` / `RepositoryRef` 品牌与编解码在 source-control（未绑定用 `null`），隔离一族与开发自动化三个参与方之外的公开成员改用品牌，铸造收拢到 source-control 与点名的行映射，collaboration 的回滚端口改为自己的签名；字节、存储与输出不变。隔离一族与 `IsoHandle` 另立。
 - **设计门**（design §5，在 `669dd4584` 上整批模拟，146 个文件）：通过、无 blocking；改定之后两个引擎、两种部署行为中立（对拍、托管适配器、REST 金样与 MCP 面前后 359 条相同）。应改折入——铸造不止行映射（20 个点名文件，任务投影即铸造点）、`null` 只用在未绑定真会到达的签名且各实现还原 `''` 行为（新用例钉住）、回收参与方与内部记录保留 `''`、成员清单补三项并明确推迟物化空间、collaboration 在绑定处显式解码。变异 28 个，非等价的 25 个抓 23 个（两个是 HEAD 上已有的缺口）。实现以门的模拟补丁为起点。
 - **集中验证**（design §6）：静态门禁全过；核心层 26,641 过、1 失败（`rfc187` 的源码锁钉着旧表达式，按新表达式改锁后过）；两个引擎 43 个文件全过。
 - **实现门**（design §7）：通过、无 blocking；探针前后只差托管存在性对未绑定答同步的 `false`，对拍、金样与 MCP 面两个引擎 359 条全过。处置——第 21 个铸造点（删除计划的解码）与更宽的铸造检测、按联合成员的普查与 64 项推迟清单、两处未绑定错误文本的用例、编解码与 fusion 的用例补齐（由派生 subagent 在五个文件里改，本会话复核 88 过）。
+- **CI**（design §8）：`e4c85dc6b` 的主 CI run 50500170872 全绿（28 格；3 格按分档跳过），windows-platform、CI timing refresh、visual-regression-nightly 都成功，无需归因。
 
 ## 2026-12-18 RFC-725 源码控制的公开面只交参与方（RFC-294 W5 第二步上）（Done；`c7c29d91a`；`design/RFC-725-source-control-public-operations/`）
 
@@ -73,7 +74,7 @@
 - **设计门**（design §5，2026-12-19，在 `8c08586e1` 上整批模拟，177 个文件）：通过、无 blocking；先在 HEAD 上录对拍，22 个场景两个引擎前后相同，托管位置与辅助命令参数逐字节相同。应改折入——托管里的两处回滚今天以 `ENOENT` 失败、改后显式拒绝（记为可见变化）、G1 还抓到七处选择函数（原样移到 application，偏离 RFC-511 的记载）、位置参与方的形状与点名清单、对拍进 PostgreSQL 通道、钉着今天形状的用例清单、G5 含维护 worker 与第三处本地 git、托管线上请求的 `'/work'` 与回收的日志器。变异 29 个全抓。实现以门的模拟补丁为起点。
 - **集中验证**（design §6）：静态门禁全过；核心层第一次 4 个红——存储根改由工厂构造时取 app home 后，测试拓扑用默认 `Paths.root` 而几个用例的驱动跑在自己的 app home 下（生产不受影响）；测试拓扑改为收 app home，三个用例文件传自己的，实测改前确定地红、改后全过；复跑核心层 26,620 过、0 失败；两个引擎 102 个文件全过。
 - **实现门**（design §7）：通过、无 blocking；改动前后两个引擎除了记下的托管拒绝之外无差异，变异 51 个抓 45 个。处置——对拍的临时根取真实路径（S1，软链接 TMPDIR 实测改前红）、补托管归档来源的用例（进 PostgreSQL 通道）与脚本路径、诊断闭包两处守卫钉点（S2）、过期注释与无读者的函数。
-- **CI**（design §8）：`c7c29d91a` 的主 CI run 50474055207 全绿（28 格；3 格按分档跳过），windows-platform、git-protocols-e2e、maintenance-soak-nightly 都成功（e2e-cross-os-nightly 记账时仍在跑），无需归因。
+- **CI**（design §8）：`c7c29d91a` 的主 CI run 50474055207 全绿（28 格；3 格按分档跳过），windows-platform、git-protocols-e2e、maintenance-soak-nightly 都成功；随推送触发的 e2e-cross-os-nightly 以 1 格红结束（Windows 前端分片 1/2 的 `tasks-list-surgery` 导航用例；本提交前后前端与 shared 无改动，与本 RFC 无关，归属不明，未重跑，design §8）。
 
 ## 2026-12-18 RFC-724 任务工作区的回收协议归 task-execution（RFC-294 W5 第一步）（Done；`8c08586e1`；`design/RFC-724-task-owned-workspace-prune/`）
 

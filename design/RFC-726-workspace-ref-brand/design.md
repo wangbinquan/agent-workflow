@@ -21,7 +21,7 @@
    不用逐行 `.then`——RFC-694 / 695 的守卫不许）。collaboration 保留它的属性端口，在 bootstrap 的绑定处显式解码（`boundWorkspaceRef`）；`TaskResumeWorkspacePresence` 改为
    `Pick<WorkspacePresenceQueries, 'exists'>`。
 5. **行为不变**：存储写入仍把 `''` 写成 NULL、任务 DTO 出自投影（`''` 仍是 `''`）、托管辅助命令的输入不变、错误文本印存储的写法；RFC-724 / 725 的录制原样（RFC-725 对拍的用例源码与驱动只有类型上的改动）。
-6. **退出门**：T1 类型普查（带位置名的公开成员不是裸 `string`，61 项推迟清单写去处，带负对照）；T2 铸造只在 source-control 与点名的 20 个文件（含 `sql<…Ref>` 的类型实参，带负对照）；
+6. **退出门**：T1 类型普查（带位置名的公开成员不是裸 `string`，64 项推迟清单写去处，带负对照；设计时为 61 项，实现门 S2 补三项）；T2 铸造只在 source-control 与点名的 21 个文件（含 `sql<…Ref>` 的类型实参，带负对照；设计时为 20 个，实现门 S1 补一个）；
    T3 每个收 `null` 的实现有用例；T4 两个引擎的既有对拍、金样与 MCP 面全过。
 
 ## 1. 盘点（设计门实测）
@@ -79,3 +79,8 @@ SQLite 614 个文件 5,195 过、PostgreSQL 398 个文件 3,693 过、共享进�
   更强的变体（映射到某个任务的 fusion 目录）由新的释放用例抓到。
 - **复验**：子代理在 scratch 副本里 tsgo、eslint、prettier 全过，三个 rfc726 文件两组种子 28 过，`tests/architecture/` 全目录 159 个文件 1,642 过，另 34 个扫用例语料的守卫 374 过；
   要求的变异除 M09（等价）外全被抓到。本会话把五个文件同步进自己的副本，tsgo 过，三个 rfc726 文件、rfc395 仓库边界、rfc317 账本 / 语料下限 / 负对照共 88 过。
+
+## 8. CI（2026-12-19）
+
+- 实现提交 `e4c85dc6b`（与本地的 RFC-725 Done 记账、RFC-726 Draft 与设计门文档一起推送）：主 CI run 50500170872 全绿（28 格；3 格按分档跳过：完整 CI 的前后端定向用例与文档快速门）；
+  windows-platform run 50500170778、CI timing refresh run 50501031221、visual-regression-nightly run 50501026880 都成功。没有需要归因的红。
