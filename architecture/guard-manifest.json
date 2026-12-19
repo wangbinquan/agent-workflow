@@ -34,7 +34,7 @@
       "minCorpusFiles": null,
       "assertsAbsence": true,
       "negativeFixture": true,
-      "lines": 159
+      "lines": 161
     },
     {
       "assertsAbsence": true,
@@ -54,7 +54,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts",
       "id": "rfc294-review-offered-edge-dag",
-      "lines": 381,
+      "lines": 377,
       "mechanism": "ast",
       "minCorpusFiles": 300,
       "negativeFixture": true,
@@ -318,7 +318,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc317-workspace-phase.test.ts",
       "id": "rfc317-workspace-phase",
-      "lines": 331,
+      "lines": 332,
       "mechanism": "ast",
       "minCorpusFiles": 701,
       "negativeFixture": true,
@@ -863,7 +863,7 @@
       "minCorpusFiles": 1500,
       "assertsAbsence": true,
       "negativeFixture": true,
-      "lines": 1109
+      "lines": 1110
     },
     {
       "assertsAbsence": true,
@@ -931,7 +931,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc389-maintenance-worker-root.test.ts",
       "id": "rfc389-maintenance-worker-root",
-      "lines": 403,
+      "lines": 406,
       "mechanism": "ast",
       "minCorpusFiles": 2000,
       "negativeFixture": true,
@@ -1882,6 +1882,18 @@
       "lines": 224,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc724-workspace-prune-boundary.test.ts",
+      "id": "rfc724-workspace-prune-boundary",
+      "lines": 392,
+      "mechanism": "ast",
+      "minCorpusFiles": 200,
       "negativeFixture": true,
       "runner": "bun"
     },
@@ -3584,7 +3596,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc527-source-control-required-selections-boundary.test.ts",
       "id": "rfc527-source-control-required-selections-boundary",
-      "lines": 743,
+      "lines": 745,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,
@@ -3848,7 +3860,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc551-public-unconsumed-sweep-lock.test.ts",
       "id": "rfc551-public-unconsumed-sweep-lock",
-      "lines": 372,
+      "lines": 373,
       "mechanism": "ast",
       "minCorpusFiles": 1500,
       "negativeFixture": true,

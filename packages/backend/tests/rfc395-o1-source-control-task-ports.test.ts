@@ -2,7 +2,12 @@
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import { createTaskWorktreeLocator, existingTaskIds } from '@/modules/task-execution/composition'
+import {
+  composeWorkspaceAnchorQueries,
+  createTaskWorktreeLocator,
+  existingTaskIds,
+} from '@/modules/task-execution/composition'
+import { TaskWorkspaceMaintenanceStore } from '@/modules/task-execution/infrastructure/taskWorkspaceMaintenanceStore'
 import { composeRepositoryWorkspaceStore } from '@/modules/source-control/composition'
 import { createTaskRepositoryUsageQueries } from '@/modules/task-execution/infrastructure/taskRepositoryUsage'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
@@ -104,9 +109,10 @@ describeEachProvider('RFC-395 II-b O1 source-control × task-execution', (harnes
     expect([...usage.requestedOnly]).toEqual(['mounted-repo'])
     expect([...(await ports.taskUsage.countTaskReferences(ids))]).toEqual([['mounted-repo', 2]])
     expect([...(await existingTaskIds(db, ['mounted', 'missing', 'mounted']))]).toEqual(['mounted'])
-    expect(await ports.workspaceGc.existingTaskIds(['requested', 'missing'])).toEqual(
-      new Set(['requested']),
-    )
+    // RFC-724: source-control's scratch / orphan phases ask Task Execution's anchor query.
+    expect(
+      await composeWorkspaceAnchorQueries(db).anchoredTaskIds(['requested', 'missing']),
+    ).toEqual(new Set(['requested']))
     const located = await createTaskWorktreeLocator(db).find('mounted')
     expect(located).toEqual({
       taskId: 'mounted',
@@ -247,7 +253,9 @@ describeEachProvider('RFC-395 II-b O1 source-control × task-execution', (harnes
     expect(pruneCauseParity).toBe(true)
     await workflowFixture(db, { id: 'o1-workflow', name: 'o1-workflow', definition: '{}' })
     await task(db, 'prune', null, true)
-    const { workspaceGc, workspacePrune } = composeRepositoryWorkspacePorts(db)
+    // RFC-724: the reclamation reads and writes Task Execution's own rows (no composition port in between).
+    const workspaceGc = new TaskWorkspaceMaintenanceStore(db)
+    const workspacePrune = workspaceGc
     expect(await workspacePrune.claim('prune', 100, 50)).toBe(true)
     expect(await workspacePrune.claim('prune', 200, 100)).toBe(false)
     expect(await workspacePrune.claim('prune', 200, 101)).toBe(true)

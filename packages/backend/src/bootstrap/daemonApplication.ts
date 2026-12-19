@@ -15,7 +15,7 @@ import {
   createCodeHistoryQueryReader,
 } from '@/modules/code-capability/composition/historyQueries'
 import {
-  composeSourceControlTaskPorts,
+  composeTaskWorkspacePruneCommand,
   createTaskTriggerQueries,
   redactEventPayload,
 } from '@/modules/task-execution/composition'
@@ -146,7 +146,6 @@ import {
   readCommittedReviewArtifactBody,
   resolveCollaborationTaskAccess,
 } from '@/modules/collaboration/public/queries'
-import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition'
 import { composeResourceLimitOperations } from './resourceLimits'
 import {
   composeTaskIdleTimeoutOperations,
@@ -280,7 +279,7 @@ export type DaemonApplicationPhase =
 export interface DaemonApplication<P extends DatabaseProvider = DatabaseProvider> {
   readonly modules: ProviderAppOwnerInput<P>['modules']
   readonly operations: {
-    readonly workspaceMaintenance: ReturnType<typeof composeWorkspaceMaintenanceCommand>
+    readonly workspaceMaintenance: ReturnType<typeof composeTaskWorkspacePruneCommand>
     readonly resourceLimits: ReturnType<typeof composeResourceLimitOperations>
     readonly taskIdleTimeout: TaskIdleTimeoutOperations
     readonly integrationIdentityAccess: ProviderAppOwnerInput<P>['integrationIdentityAccess']
@@ -343,7 +342,8 @@ export interface DaemonApplicationRuntime<P extends DatabaseProvider = DatabaseP
   readonly webhookSpoolReplay: ProviderAppComposition<P>['webhookSpoolReplay']
   readonly mcpRuntimeTests: McpDiagnosticsRuntime
   readonly webhookTerminalControl: ReturnType<typeof composeMrTerminalControl>
-  readonly workspaceMaintenance: ReturnType<typeof composeWorkspaceMaintenanceCommand>
+  /** RFC-724: Task Execution's workspace reclamation (the finalization triggers and the boot recovery share it). */
+  readonly workspaceMaintenance: ReturnType<typeof composeTaskWorkspacePruneCommand>
   readonly intentModules: DaemonIntentModules
   readonly resourcePackageActivity: ResourcePackageApplyActivityQuery
   /** RFC-616: the text-theme analysis queue the session's `process-insight` job works. */
@@ -802,9 +802,11 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     activeReviewer: async (id) =>
       (await core.accountReads(input.db).activeUserIds([id])).includes(id),
   })
-  const workspaceMaintenance = composeWorkspaceMaintenanceCommand({
-    ...composeSourceControlTaskPorts(input.db),
-    filesystem: input.workspaceMaintenanceFilesystem,
+  // RFC-724: Task Execution's workspace reclamation over its own rows and claims; the deployment's maintenance filesystem
+  // is the reclamation participant.
+  const workspaceMaintenance = composeTaskWorkspacePruneCommand({
+    db: input.db,
+    reclamation: input.workspaceMaintenanceFilesystem,
     terminalMaintenance: taskExecutionPersistence.terminalMaintenance,
   })
 

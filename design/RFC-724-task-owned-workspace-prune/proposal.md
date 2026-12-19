@@ -4,7 +4,7 @@
   `application/ports/workspaceMaintenance.ts`、`application/maintenanceJobs.ts`、`infrastructure/workspaceMaintenanceStore.ts`、`composition/workspaceMaintenance.ts`、
   `composition/required-ports.ts`，task-execution 的 `application/maintenanceJobs.ts`，`tests/architecture/rfc294-review-offered-edge-dag.test.ts` 的债务账本）。
   用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；
-  本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0～§2，记录见 design §5）。
+  本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0～§2，记录见 design §5）；实现门同日通过（无 blocking，处置与复验见 design §7），集中验证见 design §6。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.3 的 W5（含 2026-12-13 R38 的就地补明）。
 
 ## 1. 背景

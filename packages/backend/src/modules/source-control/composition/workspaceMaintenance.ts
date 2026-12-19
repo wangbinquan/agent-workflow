@@ -1,33 +1,26 @@
-import type { WorkspaceGcTaskPort, TaskWorkspacePruneParticipant } from './required-ports'
 import { createWorkspaceMaintenanceCommand } from '../application/workspaceMaintenance'
 import type {
+  WorkspaceAnchorQueries,
   WorkspaceMaintenanceFilesystem,
-  WorkspaceTerminalMaintenance,
 } from '../application/ports/workspaceMaintenance'
-import { PortWorkspaceMaintenanceStore } from '../infrastructure/workspaceMaintenanceStore'
-import type {
-  WorkspaceClaimFinalizationCommand,
-  WorkspaceMaintenanceCommand,
-} from '../public/commands'
+import type { WorkspaceMaintenanceCommand } from '../public/commands'
 
 interface WorkspaceMaintenanceCompositionInput {
-  readonly workspaceGc: WorkspaceGcTaskPort
-  readonly workspacePrune: TaskWorkspacePruneParticipant
-  readonly terminalMaintenance: WorkspaceTerminalMaintenance
+  /** RFC-724: the one task fact the scratch and orphan phases need (Task Execution implements it; bootstrap binds it). */
+  readonly anchors: WorkspaceAnchorQueries
   /**
-   * Selected workspace effects are shared by GC, recovery and finalization. RFC-527: required (standalone: the local
-   * filesystem, which carries the app home, the materializing check and the path invalidation itself).
+   * The deployment's maintenance filesystem. RFC-527: required (standalone: the local filesystem, which carries the app
+   * home and the materializing check itself).
    */
   readonly filesystem: WorkspaceMaintenanceFilesystem
 }
 
-/** RFC-359 W3-T15-B / W4-B6：一份 store，调用方（boot / 测试）看不见 provider。 */
+/** RFC-724: the scratch, orphan-worktree and partial-clone phases; the task workspace reclamation is Task Execution's. */
 export function composeWorkspaceMaintenanceCommand(
   input: WorkspaceMaintenanceCompositionInput,
-): WorkspaceMaintenanceCommand & WorkspaceClaimFinalizationCommand {
+): WorkspaceMaintenanceCommand {
   return createWorkspaceMaintenanceCommand({
-    store: new PortWorkspaceMaintenanceStore(input),
-    terminalMaintenance: input.terminalMaintenance,
+    anchors: input.anchors,
     filesystem: input.filesystem,
   })
 }

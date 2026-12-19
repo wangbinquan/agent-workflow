@@ -42,14 +42,13 @@ import {
 } from '@/modules/source-control/composition/repositoryPreparation'
 import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
 import type { SchedulerDriverPort } from '@/modules/task-execution/public/commands'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
+import { composeWorkspaceAnchorQueries } from '@/modules/task-execution/composition'
 import {
   composeWorkspacePreparationMaintenance,
   createWorkerWorkspaceMaintenanceCommand,
 } from '@/modules/task-execution/composition/workspacePreparationMaintenance'
 import { withTaskExecutionWrite } from '@/modules/task-execution/infrastructure/ownedTaskExecution'
 import { prepareScratchWorkspace } from '@/modules/task-execution/infrastructure/scratchWorkspacePreparation'
-import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import { createWorkspacePreparationJournal } from '@/modules/task-execution/infrastructure/workspacePreparationJournal'
 import type { DomainError } from '@/platform/errors/domainErrors'
 import { httpStatusOf } from '@/platform/http/errorStatus'
@@ -159,9 +158,8 @@ function workerMaintenance(db: PersistenceDb, appHome: string) {
         preparationEffects: effects.preparation,
       }),
       maintenance: composeWorkspaceMaintenanceCommand({
-        ...composeSourceControlTaskPorts(db),
+        anchors: composeWorkspaceAnchorQueries(db),
         filesystem: effects.filesystem(isMaterializingTask),
-        terminalMaintenance: new DrizzleTerminalMaintenancePersistence(db),
       }),
     }),
   )
@@ -253,8 +251,15 @@ describeEachProvider('RFC-710 materialization leases across applications on one 
       })
       expect(existsSync(scratchDir)).toBe(true)
       expect(await preparationState(taskId)).toBe('preparing')
-      // …and so does B's own maintenance with nothing protected: the profile's predicate reads the same table.
-      expect(await b.taskExecution.workspace.runGcPhase(scratchGc([], later))).toEqual({
+      // …and so does B's own maintenance with nothing protected: the profile's predicate reads the same table. RFC-724: the
+      // scratch phase is Source Control's command over the profile's filesystem (B's application holds only the
+      // reclamation, which never asks whether a task is materializing).
+      expect(
+        await composeWorkspaceMaintenanceCommand({
+          anchors: composeWorkspaceAnchorQueries(h.db),
+          filesystem: shared.workspaceMaintenanceFilesystem,
+        }).runGcPhase(scratchGc([], later)),
+      ).toEqual({
         scanned: 1,
         removed: 0,
         skipped: 1,

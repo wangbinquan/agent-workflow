@@ -108,6 +108,16 @@ export interface WorkgroupTaskRoomClarifyParticipantInTx {
 
 /** Bootstrap must supply one daemon-scoped driver to every command caller. */
 
+/**
+ * RFC-724 (RFC-294 W5 step one): finish a workspace-prune claim already attached to a terminal task — the driver release,
+ * the `task-workspace-prune-nudge` consumer and the MR terminal control call it after the durable owner is released. A
+ * transient claim conflict leaves the tombstone for the next pass; a failed removal keeps the claim for recovery and
+ * rejects with `workspace-prune-finalization-failed:<taskId>`.
+ */
+export interface TaskWorkspaceFinalizationCommand {
+  finalizeClaimedWorkspace(taskId: string, now?: number): Promise<void>
+}
+
 // RFC-587: the archive maintenance command port is taken by its binding from application/ports (no outside consumer).
 
 // RFC-434: the `/api/tasks` route face, folded in from the former non-exact `public/taskRoutes`.

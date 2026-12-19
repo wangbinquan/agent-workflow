@@ -237,7 +237,8 @@ describe('RFC-551 —— 未消费符号撤出两个 context 的 public', () => 
       [IA + 'public/queries.ts', 'OwnerIdentityQueries', false],
       // RFC-643: the three redaction values RFC-639 offered here were withdrawn; the file offers only types now.
       [IA + 'public/types.ts', 'ResolvedAuthoritySubject', false],
-      [SC + 'public/commands.ts', 'WorkspaceClaimFinalizationCommand', false],
+      // RFC-724: the claim finalization moved to Task Execution's public commands with the reclamation protocol.
+      [SC + 'public/commands.ts', 'WorkspaceMaintenanceCommand', false],
       [SC + 'public/participants.ts', 'bindRepositoryGitWorkspace', true],
       // RFC-565: `existingRepositoryIds` left the public (it took a database handle); the control names a value still there.
       [SC + 'public/queries.ts', 'selectRepositoryWorkspaceReadQueries', true],

@@ -29,7 +29,8 @@ describe('终态集合单源化（flag-audit W0）', () => {
   // RFC-675：留下的那一份拆成用例（application，preflight 的 R1 / R2 分支）与规则（domain），两份都钉。
   test('曾手抄终态数组的文件已全部改引 shared', () => {
     for (const rel of [
-      'modules/source-control/application/workspaceMaintenance.ts',
+      // RFC-724: the workspace reclamation (and its terminal check) moved to task-execution's application.
+      'modules/task-execution/application/taskWorkspacePrune.ts',
       'modules/task-execution/application/lifecycleAlerts/stuckTaskDetector.ts',
       'modules/knowledge-evolution/application/fusionOrchestration.ts',
       'modules/task-execution/application/taskRepair.ts',

@@ -1,7 +1,6 @@
 // RFC-395 BF-D27: AF-D1 fences the claim mutation once and preserves its CAS result.
 import { createEpoch2PostgresqlMetadata } from './helpers/epoch2PostgresqlMetadata'
 import { withWorkspaceMaintenancePorts } from './helpers/sourceControlTaskPorts'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { withNativeTransactions } from './helpers/nativeTransactions'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -20,8 +19,9 @@ import { join, resolve } from 'node:path'
 import { monotonicFactory } from 'ulid'
 
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
-import { PortWorkspaceMaintenanceStore } from '@/modules/source-control/infrastructure/workspaceMaintenanceStore'
+import { composeWorkspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
+import { TaskWorkspacePruneStore } from '@/modules/task-execution/infrastructure/taskWorkspacePruneStore'
+import { TaskWorkspaceMaintenanceStore } from '@/modules/task-execution/infrastructure/taskWorkspaceMaintenanceStore'
 import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
@@ -50,29 +50,33 @@ afterEach(() => {
 describe('RFC-349 Source Control workspace maintenance provider', () => {
   test('public/application surfaces expose a Promise command without database mechanisms', () => {
     const sourceRoot = resolve(import.meta.dir, '..', 'src', 'modules', 'source-control')
-    for (const path of ['public/commands.ts', 'application/workspaceMaintenance.ts']) {
-      const source = readFileSync(resolve(sourceRoot, path), 'utf8')
+    const taskRoot = resolve(import.meta.dir, '..', 'src', 'modules', 'task-execution')
+    // RFC-724: the reclamation protocol moved to Task Execution's application with the same rule.
+    for (const path of [
+      resolve(sourceRoot, 'public/commands.ts'),
+      resolve(sourceRoot, 'application/workspaceMaintenance.ts'),
+      resolve(taskRoot, 'application/taskWorkspacePrune.ts'),
+    ]) {
+      const source = readFileSync(path, 'utf8')
       expect(source, path).not.toMatch(/@\/db|drizzle-orm|bun:sqlite|PostgresqlDatabaseClient/)
     }
-    const composition = readFileSync(
-      resolve(sourceRoot, 'composition/workspaceMaintenance.ts'),
-      'utf8',
+    const composition = readFileSync(resolve(taskRoot, 'composition/taskWorkspacePrune.ts'), 'utf8')
+    expect(composition).toContain('composeTaskWorkspacePruneCommand')
+    expect(composition).toContain(
+      'store: new TaskWorkspacePruneStore(new TaskWorkspaceMaintenanceStore(input.db))',
     )
-    expect(composition).toContain('composeWorkspaceMaintenanceCommand')
-    expect(composition).toContain('store: new PortWorkspaceMaintenanceStore(input)')
     // RFC-359 W4-B6：只有一份中立 store，两个 provider 共用；它不得把中立句柄断言成 SQLite 客户端。
     const neutral = readFileSync(
-      resolve(sourceRoot, 'infrastructure/workspaceMaintenanceStore.ts'),
+      resolve(taskRoot, 'infrastructure/taskWorkspacePruneStore.ts'),
       'utf8',
     )
-    // RFC-395 O1: the Source Control store delegates to Task-owned ports.
-    expect(neutral).toContain('readonly workspaceGc: WorkspaceGcTaskPort')
-    expect(neutral).toContain('readonly workspacePrune: TaskWorkspacePruneParticipant')
-    expect(neutral).not.toMatch(/PersistenceDb|sessionTables|drizzle-orm|bun:sqlite/)
-    expect(neutral).toContain('this.ports.workspaceGc.listGcCandidates()')
+    // RFC-395 O1 / RFC-724: the record store adapts Task Execution's own task rows and lease commands.
     expect(neutral).toContain(
-      'this.ports.workspacePrune.claim(taskId, now, now - WORKSPACE_PRUNING_LEASE_MS)',
+      'private readonly rows: TaskWorkspaceGcQueries & TaskWorkspacePruneCommands',
     )
+    expect(neutral).not.toMatch(/PersistenceDb|sessionTables|drizzle-orm|bun:sqlite/)
+    expect(neutral).toContain('this.rows.listGcCandidates()')
+    expect(neutral).toContain('this.rows.claim(taskId, now, now - WORKSPACE_PRUNING_LEASE_MS)')
     expect(neutral).not.toMatch(/as\s+(?:unknown\s+as\s+)?DbClient|createInMemoryDb|deasync/)
   })
 
@@ -136,8 +140,8 @@ describe('RFC-349 Source Control workspace maintenance provider', () => {
       },
       async close() {},
     }
-    const store = new PortWorkspaceMaintenanceStore(
-      composeSourceControlTaskPorts(
+    const store = new TaskWorkspacePruneStore(
+      new TaskWorkspaceMaintenanceStore(
         createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
       ),
     )
@@ -195,7 +199,7 @@ describeEachProvider('RFC-349 Source Control workspace maintenance provider', (h
       finishedAt: 2,
     })
     const invalidated: string[] = []
-    const command = composeWorkspaceMaintenanceCommand(
+    const command = composeWorkspaceMaintenanceForTest(
       withWorkspaceMaintenancePorts({
         db,
         appHome,
@@ -251,7 +255,7 @@ describeEachProvider('RFC-349 Source Control workspace maintenance provider', (h
     mkdirSync(collision, { recursive: true })
     utimesSync(partial, old, old)
     utimesSync(collision, old, old)
-    const command = composeWorkspaceMaintenanceCommand(
+    const command = composeWorkspaceMaintenanceForTest(
       withWorkspaceMaintenancePorts({
         db,
         appHome,
@@ -324,7 +328,7 @@ describeEachProvider('RFC-349 Source Control workspace maintenance provider', (h
       cleanupPlanJson: JSON.stringify({ v: 1, kind: 'workspace-prune', taskId }),
       now: 100,
     })
-    const command = composeWorkspaceMaintenanceCommand(
+    const command = composeWorkspaceMaintenanceForTest(
       withWorkspaceMaintenancePorts({
         db,
         appHome,
@@ -375,7 +379,7 @@ describeEachProvider('RFC-349 Source Control workspace maintenance provider', (h
       startedAt: 1,
       finishedAt: 2,
     })
-    const command = composeWorkspaceMaintenanceCommand(
+    const command = composeWorkspaceMaintenanceForTest(
       withWorkspaceMaintenancePorts({
         db,
         appHome,
@@ -427,7 +431,7 @@ describeEachProvider('RFC-349 Source Control workspace maintenance provider', (h
       finishedAt: 2,
       workspacePruningAt: 200,
     })
-    const store = new PortWorkspaceMaintenanceStore(composeSourceControlTaskPorts(db))
+    const store = new TaskWorkspacePruneStore(new TaskWorkspaceMaintenanceStore(db))
 
     await expect(store.releaseIsoClaim(taskId, 100)).resolves.toBeFalse()
     expect((await readTaskFixtures(db, { id: taskId }))[0]?.workspacePruningAt).toBe(200)

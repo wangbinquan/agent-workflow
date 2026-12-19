@@ -214,12 +214,8 @@ export const OFF_DAG_OFFERED_EDGE_DEBT: readonly OfferedEdgeDebt[] = [
   // 能力），memory 的蒸馏端口从 task-execution 的系统代理运行合同上取词汇（memory → task-execution 是目标 DAG 上的边）。
   // RFC-563：source-control 与 resource-catalog 取 runtime-management public 的 4 条销账——任务代理的内容引用与资源材料改由它们用自己的形状声明
   // （source-control 的工作区引用、resource-catalog 的技能 / 插件材料与托管插件读取的入参），bootstrap 照旧结构绑定。
-  {
-    from: 'packages/backend/src/modules/source-control/application/ports/workspaceMaintenance.ts',
-    to: 'task-execution',
-    why: 'RFC-349 provider cutover 新增了 owner-closed public participant 消费，但该 bounded-context 对尚未进入 design §3.1 目标 DAG；先逐文件精确锁定，待 ownership/DAG 正式收敛后销账。',
-    removeAfterWave: 'W4-E（RFC-294 provider-neutral bounded-context convergence）',
-  },
+  // RFC-724（W5 第一步）：source-control 的 `application/ports/workspaceMaintenance.ts` 取 task-execution 终态维护认领类型的
+  // 一条销账——回收协议、两层认领与终戳归 task-execution 的 application，source-control 只经公开回收参与方做物理删除并回执。
   // RFC-561：system-operations 的总览聚合（`application/overview.ts`）取 integration / memory / resource-catalog / source-control /
   // task-execution public 的 5 条销账——五个来源改由它自己的端口声明（`application/ports/systemOverviewSources.ts`），bootstrap 绑定。
   // RFC-638：system-operations 的备份准备改由它自己的端口（`application/ports/repositoryBackupPreparation.ts`）定型，bootstrap 交入

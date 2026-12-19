@@ -19,7 +19,7 @@ import type {
   ScratchWorkspaceEffectsSelection,
 } from '@/modules/source-control/composition'
 import type { FusionWorkspaceEffects } from '@/modules/source-control/public/participants'
-import type { WorkspaceMaintenanceFilesystem } from '@/modules/source-control/composition'
+import type { WorkspaceMaintenanceEffectsFilesystem } from '@/modules/source-control/composition'
 import type { DevelopmentPurposeSelection } from './developmentPurposeRoot'
 import type { RuntimeManagementSelection, SystemAgentRuntimeBinder } from './runFamilyProviders'
 import type { SystemAgentRunFamilySelection } from '@/modules/task-execution/composition/systemAgentRunFamilySelection'
@@ -159,7 +159,8 @@ export interface DeploymentSelections {
   readonly workspacePresence: WorkspacePresenceQueries
   /** RFC-370 §10 V20 — hosted: the fusion engine task's volume workspace. */
   readonly fusionWorkspaceEffects: FusionWorkspaceEffects
-  readonly workspaceMaintenanceFilesystem: WorkspaceMaintenanceFilesystem
+  /** RFC-724: the deployment's maintenance filesystem — Source Control's phases and Task Execution's reclamation participant. */
+  readonly workspaceMaintenanceFilesystem: WorkspaceMaintenanceEffectsFilesystem
   /** RFC-709: the profile's host state, built once with the profile (see `DeploymentHostState`). */
   readonly hostState: DeploymentHostState
   workspaceExcludeProfiles: WorkspaceExcludeProfileFactory

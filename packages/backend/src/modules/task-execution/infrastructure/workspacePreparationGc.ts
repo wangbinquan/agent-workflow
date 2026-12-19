@@ -99,7 +99,11 @@ export function createWorkspacePreparationMaintenance(input: {
   })
 }
 
-/** Worker payload supplies the active materialization snapshot for each GC phase. */
+/**
+ * Worker payload supplies the active materialization snapshot for each GC phase. RFC-724: it wraps Source Control's three
+ * phases (the only ones that ask whether a task is materializing); the reclamation and its recovery are Task Execution's
+ * own command.
+ */
 export function createWorkerWorkspaceMaintenance(
   factory: (isMaterializingTask: (taskId: string) => boolean) => WorkspaceMaintenanceCommand,
 ): WorkspaceMaintenanceCommand {
@@ -114,7 +118,5 @@ export function createWorkerWorkspaceMaintenance(
         protectedTaskIds.clear()
       }
     },
-    recover: (input: Parameters<WorkspaceMaintenanceCommand['recover']>[0]) =>
-      command.recover(input),
   })
 }

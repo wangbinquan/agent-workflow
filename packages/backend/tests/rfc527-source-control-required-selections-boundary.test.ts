@@ -286,12 +286,12 @@ describe('RFC-527 ① 选项的形状', () => {
       false,
       false,
     ])
+    // RFC-724: the task facts, the prune CAS and the terminal-maintenance claims left with the reclamation protocol (Task
+    // Execution's); the three phases take the anchor query and the filesystem, both required.
     expect([
       ...members(MAINTENANCE, text(MAINTENANCE), 'WorkspaceMaintenanceCompositionInput'),
     ]).toEqual([
-      ['workspaceGc', false],
-      ['workspacePrune', false],
-      ['terminalMaintenance', false],
+      ['anchors', false],
       ['filesystem', false],
     ])
     const commitPush = members(COMMIT_PUSH, text(COMMIT_PUSH), 'CommitPushDeps')
@@ -480,13 +480,15 @@ describe('RFC-527 ③ 装配处的显式构造', () => {
   })
 
   test('daemon 的维护命令只交部署选择的文件系统；两项托管能力原样交入', () => {
-    expect(
-      callArguments(DAEMON_APP, text(DAEMON_APP), 'composeWorkspaceMaintenanceCommand'),
-    ).toEqual([
+    // RFC-724: the daemon holds Task Execution's reclamation; its participant is the deployment's maintenance filesystem.
+    expect(callArguments(DAEMON_APP, text(DAEMON_APP), 'composeTaskWorkspacePruneCommand')).toEqual(
       [
-        '{...composeSourceControlTaskPorts(input.db),filesystem:input.workspaceMaintenanceFilesystem,terminalMaintenance:taskExecutionPersistence.terminalMaintenance}',
+        [
+          '{db:input.db,reclamation:input.workspaceMaintenanceFilesystem,terminalMaintenance:taskExecutionPersistence.terminalMaintenance}',
+        ],
       ],
-    ])
+    )
+    expect(text(DAEMON_APP)).not.toContain('composeWorkspaceMaintenanceCommand')
     const application = squash(text(DAEMON_APP))
     expect(application).toContain('inputFiles:input.taskInputFiles,')
     expect(application).toContain(

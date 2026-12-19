@@ -27,7 +27,8 @@ const taskRecovery = (selected: Partial<TaskRecoveryOperations>): TaskRecoveryOp
 
 function owners(): MaintenanceOwnerCommands {
   return {
-    workspace: { runGcPhase: unexpected, recover: unexpected },
+    workspace: { runGcPhase: unexpected },
+    taskWorkspace: { runGcPhase: unexpected, recover: unexpected },
     developmentAutomation: { sweepExpiredUploads: unexpected, sweepRetention: unexpected },
     digitalEmployee: { sweepExpiredInputUploads: unexpected },
     atomicApply: { converge: unexpected },
@@ -75,8 +76,16 @@ test('worktreeGc preserves five phase order, counters, cursor version and 25 ms 
   const commands = owners()
   const calls: unknown[] = []
   const phases = ['worktree', 'iso', 'scratch', 'orphan', 'partial'] as const
+  // RFC-724: the worktree / iso phases run Task Execution's reclamation, the other three Source Control's phases.
+  const owner: unknown[] = []
+  commands.taskWorkspace.runGcPhase = async (input) => {
+    calls.push(input)
+    owner.push('task-execution')
+    return { scanned: 7, removed: 2, skipped: 5 }
+  }
   commands.workspace.runGcPhase = async (input) => {
     calls.push(input)
+    owner.push('source-control')
     return { scanned: 7, removed: 2, skipped: 5 }
   }
   let cursor: unknown
@@ -112,11 +121,18 @@ test('worktreeGc preserves five phase order, counters, cursor version and 25 ms 
     ),
   ).rejects.toThrow('maintenance-worktree-gc-cursor-invalid')
   expect(calls).toHaveLength(5)
+  expect(owner).toEqual([
+    'task-execution',
+    'task-execution',
+    'source-control',
+    'source-control',
+    'source-control',
+  ])
 })
 
 test('workspaceRecovery keeps active IDs, time and every recovery counter', async () => {
   const commands = owners()
-  commands.workspace.recover = async (input) => {
+  commands.taskWorkspace.recover = async (input) => {
     expect(input).toEqual({ activeTaskIds: ['task'], now: expect.any(Number) })
     return { completed: 2, failed: 3, skipped: 4, healed: 5 }
   }

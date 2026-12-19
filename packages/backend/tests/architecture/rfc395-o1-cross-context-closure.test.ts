@@ -38,18 +38,18 @@ function taskTableBindings(text: string): string[] {
 }
 
 test('source-control persistence reads only its own Task ports', () => {
-  const sources = [
-    'repositoryWorkspaceSqlStore',
-    'repositoryWorkspaceStore',
-    'workspaceMaintenanceStore',
-  ].map((name) => read('modules/source-control/infrastructure/' + name + '.ts'))
-  expect(sources.length).toBe(3)
+  // RFC-724: the workspace maintenance store left with the reclamation protocol (task-execution's own rows, no port).
+  const sources = ['repositoryWorkspaceSqlStore', 'repositoryWorkspaceStore'].map((name) =>
+    read('modules/source-control/infrastructure/' + name + '.ts'),
+  )
+  expect(sources.length).toBe(2)
   expect(sources.flatMap(taskTableBindings)).toEqual([])
   for (const retired of [
     'platform/persistence/sqlite/taskLifecycle.ts',
     'platform/persistence/terminalWorkspacePrune.ts',
     'platform/persistence/taskRepositorySql.ts',
     'modules/source-control/infrastructure/workspaceMaintenanceSqlStore.ts',
+    'modules/source-control/infrastructure/workspaceMaintenanceStore.ts',
   ])
     expect(existsSync(resolve(root, 'packages/backend/src', retired))).toBe(false)
   const adapter = read('modules/task-execution/application/adapters/source-control-adapter.ts')

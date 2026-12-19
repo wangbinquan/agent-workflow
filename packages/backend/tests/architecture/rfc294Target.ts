@@ -85,8 +85,8 @@ export const REQUIRED_CONTEXT_EDGES: ReadonlyArray<
   ['integration', 'source-control', 'RepositoryProviderEndpointDiscoveryPort'],
   ['integration', 'source-control', 'GlobalRepositoryTransportProjectionPort'],
   ['task-execution', 'system-operations', 'DoctorTaskLifecyclePort'],
-  ['task-execution', 'source-control', 'WorkspaceGcTaskPort'],
-  ['task-execution', 'source-control', 'TaskWorkspacePruneParticipant'],
+  // RFC-724: the reclamation reads Task Execution's own rows; source-control's scratch / orphan phases keep one anchor query.
+  ['task-execution', 'source-control', 'WorkspaceAnchorQueries'],
   ['task-execution', 'source-control', 'CachedRepositoryTaskUsagePort'],
   ['task-execution', 'source-control', 'TaskRepositorySourceSealingPort'],
   ['collaboration', 'task-execution', 'HumanGatePreparationPort/HumanGateOpenParticipantInTx'],

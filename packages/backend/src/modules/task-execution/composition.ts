@@ -108,23 +108,24 @@ export function composeSubjectTaskReferencePort(tx: PersistenceTx) {
   return composeSubjectTaskReferenceParticipant(createSubjectTaskReferences(tx))
 }
 
-import { TaskWorkspaceMaintenanceStore } from './infrastructure/taskWorkspaceMaintenanceStore'
 import {
-  composeWorkspaceGcTaskPort,
-  composeTaskWorkspacePruneParticipant,
   composeCachedRepositoryTaskUsagePort,
   composeTaskRepositorySourceSealingPort,
 } from './application/adapters/source-control-adapter'
 
 export function composeSourceControlTaskPorts(db: PersistenceDb) {
-  const workspace = new TaskWorkspaceMaintenanceStore(db)
   return {
     taskUsage: composeCachedRepositoryTaskUsagePort(createTaskRepositoryUsageQueries(db)),
     sourceSealing: composeTaskRepositorySourceSealingPort(createTaskRepositorySourceStore(db)),
-    workspaceGc: composeWorkspaceGcTaskPort(workspace),
-    workspacePrune: composeTaskWorkspacePruneParticipant(workspace),
   }
 }
+
+// RFC-724 (RFC-294 W5 step one): the task workspace reclamation (worktree / iso phases, claims, recovery, finalization)
+// and the anchor query source-control's scratch / orphan phases take; bootstrap binds both.
+export {
+  composeTaskWorkspacePruneCommand,
+  composeWorkspaceAnchorQueries,
+} from './composition/taskWorkspacePrune'
 
 export { existingTaskIds } from './infrastructure/existingTaskIds'
 

@@ -1,5 +1,4 @@
 import { withWorkspaceMaintenancePorts } from './helpers/sourceControlTaskPorts'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-370: selected workspace maintenance reads may be remote and asynchronous.
 // Use real provider stores/claims with explicit effect fakes; local fallback must
 // not run and durable cleanup completion must follow acknowledged effects.
@@ -8,9 +7,10 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { monotonicFactory } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { WorkspaceMaintenanceFilesystem } from '@/modules/source-control/application/ports/workspaceMaintenance'
-import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
-import { PortWorkspaceMaintenanceStore } from '@/modules/source-control/infrastructure/workspaceMaintenanceStore'
+import type { WorkspaceMaintenanceEffectsFilesystem as WorkspaceMaintenanceFilesystem } from '@/modules/source-control/application/ports/workspaceMaintenance'
+import { composeWorkspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
+import { TaskWorkspacePruneStore } from '@/modules/task-execution/infrastructure/taskWorkspacePruneStore'
+import { TaskWorkspaceMaintenanceStore } from '@/modules/task-execution/infrastructure/taskWorkspaceMaintenanceStore'
 import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -43,7 +43,7 @@ function selectedEffects(
   }
 }
 function command(db: PersistenceDb, filesystem: WorkspaceMaintenanceFilesystem) {
-  return composeWorkspaceMaintenanceCommand(
+  return composeWorkspaceMaintenanceForTest(
     withWorkspaceMaintenancePorts({
       db,
       appHome: '/selected-adapter-only',
@@ -164,7 +164,8 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
         },
         async removeWorkspace(task, repositories) {
           expect(task.id).toBe(taskId)
-          expect(repositories).toEqual([
+          // RFC-724: Task Execution passes its full mount record (the hosted helper receives it unchanged).
+          expect(repositories as unknown).toEqual([
             {
               mountPath: '',
               repoPath: workspace,
@@ -357,8 +358,8 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
       try {
         await existenceEntered.pending
         expect(
-          await new PortWorkspaceMaintenanceStore(
-            composeSourceControlTaskPorts(harness.db),
+          await new TaskWorkspacePruneStore(
+            new TaskWorkspaceMaintenanceStore(harness.db),
           ).claimWorkspace(taskId, 10001),
         ).toBe(true)
         finalizationResult = command(harness.db, effects)

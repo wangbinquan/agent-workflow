@@ -9,7 +9,6 @@ import type { WorkspaceMaintenanceCommand } from '@/modules/source-control/publi
 
 import type { MaintenanceSystemOperations } from '@/modules/system-operations/composition'
 import type { MaintenanceJobHandlers } from '@/platform/contracts/maintenanceJob'
-import { createSourceControlMaintenanceJobHandlers } from '@/modules/source-control/composition'
 import { createIntegrationMaintenanceJobHandlers } from '@/modules/integration/composition'
 import { createDevelopmentAutomationMaintenanceJobHandlers } from '@/modules/development-automation/composition'
 import { createDigitalEmployeeMaintenanceJobHandlers } from '@/modules/digital-employee/composition'
@@ -33,7 +32,10 @@ type TaskExecutionMaintenanceCommands = Parameters<
 >[0]
 
 export interface MaintenanceOwnerCommands {
+  /** RFC-724: Source Control's scratch / orphan / partial phases (Task Execution's `worktreeGc` handler runs them). */
   readonly workspace: WorkspaceMaintenanceCommand
+  /** RFC-724: Task Execution's workspace reclamation — the worktree / iso phases and `workspaceRecovery`. */
+  readonly taskWorkspace: TaskExecutionMaintenanceCommands['taskWorkspace']
   readonly developmentAutomation: DevelopmentAutomationMaintenanceCommands
   readonly digitalEmployee: DigitalEmployeeMaintenanceCommands
   readonly atomicApply: {
@@ -59,7 +61,6 @@ export function composeMaintenanceJobBindings(
   commands: MaintenanceOwnerCommands,
 ): MaintenanceJobHandlers {
   return Object.freeze({
-    ...createSourceControlMaintenanceJobHandlers(commands.workspace),
     ...createIntegrationMaintenanceJobHandlers(commands.integration),
     ...createDevelopmentAutomationMaintenanceJobHandlers(commands.developmentAutomation),
     ...createDigitalEmployeeMaintenanceJobHandlers(commands.digitalEmployee),
@@ -72,6 +73,8 @@ export function composeMaintenanceJobBindings(
       {
         taskRecovery: commands.taskRecovery,
         taskArchive: commands.taskArchive,
+        taskWorkspace: commands.taskWorkspace,
+        sourceControlWorkspace: commands.workspace,
       },
       { runLifecycleInvariants, runStuckTaskDetector },
     ),

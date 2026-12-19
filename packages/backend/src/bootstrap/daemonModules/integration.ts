@@ -34,13 +34,13 @@ import { composeWebhookEndpointServiceDependencies } from '@/modules/integration
 import { composeWebhookDeliveryRuntimeFor } from '@/modules/integration/composition/webhookIngress'
 import { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
 import { codeHostEventCatalogJson } from '@/modules/integration/public/events'
-import type { WorkspaceClaimFinalizationCommand } from '@/modules/source-control/public/commands'
 import { createWebhookCachedRepositoryLookup } from '@/modules/source-control/composition'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { createTaskTriggerQueries } from '@/modules/task-execution/composition'
 import { composeTaskSourceTermination } from '@/modules/task-execution/composition/sourceTermination'
 import { createTaskAutomationWorkStartProvider } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { taskLifecycleEventCatalogJson } from '@/modules/task-execution/public/events'
+import type { TaskWorkspaceFinalizationCommand } from '@/modules/task-execution/public/commands'
 import {
   createWebhookDispatcher,
   supportsEventCenterCodeHostDelivery,
@@ -80,7 +80,8 @@ export function composeDaemonIntegrationModules(input: {
   readonly reviewMutationQueue: Parameters<
     typeof composeTaskSourceTermination
   >[0]['reviewMutationQueue']
-  readonly workspaceMaintenance: WorkspaceClaimFinalizationCommand
+  /** RFC-724: Task Execution's claim finalization (the MR terminal control's no-driver path). */
+  readonly workspaceMaintenance: TaskWorkspaceFinalizationCommand
   readonly taskExecutions: Parameters<
     typeof createWebhookDispatchExecutionRuntime
   >[0]['taskExecutions']

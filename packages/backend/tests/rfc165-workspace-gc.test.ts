@@ -1,7 +1,4 @@
-import {
-  composeSourceControlTaskPorts,
-  neverPruneTerminalWorkspaces,
-} from '@/modules/task-execution/composition'
+import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import {
   type TaskFixtureSpec,
   patchTaskFixture,
@@ -11,8 +8,9 @@ import {
   workflowFixture,
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { createWorkspaceMaintenanceCommand } from '@/modules/source-control/application/workspaceMaintenance'
-import { PortWorkspaceMaintenanceStore } from '@/modules/source-control/infrastructure/workspaceMaintenanceStore'
+import { createTaskWorkspacePruneCommand } from '@/modules/task-execution/application/taskWorkspacePrune'
+import { TaskWorkspacePruneStore } from '@/modules/task-execution/infrastructure/taskWorkspacePruneStore'
+import { TaskWorkspaceMaintenanceStore } from '@/modules/task-execution/infrastructure/taskWorkspaceMaintenanceStore'
 // RFC-395 II-pre：GC 改接生产 workspaceMaintenance，断言其回执及实际目录 / 行状态。
 import {
   workspaceMaintenanceForTest,
@@ -52,7 +50,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { DrizzleTerminalMaintenancePersistence } from '../src/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
-import { WORKSPACE_PRUNING_LEASE_MS } from '@/modules/source-control/application/workspaceMaintenance'
+import { WORKSPACE_PRUNING_LEASE_MS } from '@/modules/task-execution/domain/taskWorkspacePrunePlan'
 import { setTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 
@@ -264,7 +262,7 @@ describeEachProvider('RFC-165 工作区墓碑 + 复活闸（双引擎）', (harn
         repoPath: dir,
       })
       let injected = false
-      const store = new PortWorkspaceMaintenanceStore(composeSourceControlTaskPorts(h.db))
+      const store = new TaskWorkspacePruneStore(new TaskWorkspaceMaintenanceStore(h.db))
       const scan = store.listGcCandidates.bind(store)
       store.listGcCandidates = async () => {
         const candidates = await scan()
@@ -272,10 +270,10 @@ describeEachProvider('RFC-165 工作区墓碑 + 复活闸（双引擎）', (harn
         injected = true
         return candidates
       }
-      const command = createWorkspaceMaintenanceCommand({
+      const command = createTaskWorkspacePruneCommand({
         store,
         terminalMaintenance: new DrizzleTerminalMaintenancePersistence(h.db),
-        filesystem: workspaceMaintenanceFilesystemForTest(h.appHome),
+        reclamation: workspaceMaintenanceFilesystemForTest(h.appHome),
       })
       const result = await command.runGcPhase({
         phase: 'worktree',

@@ -8,7 +8,7 @@
 // answer from the parent's platform state while it is dormant.
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
-import type { WorkspaceMaintenanceFilesystem } from '../../application/ports/workspaceMaintenance'
+import type { WorkspaceMaintenanceEffectsFilesystem } from '../../application/ports/workspaceMaintenance'
 import type { HostedTaskWorkspaces } from './taskWorkspace'
 import { hostedWorkspaceReference, parseHostedWorkspaceReference } from './workspaceReference'
 
@@ -16,7 +16,7 @@ export function createHostedWorkspaceMaintenance(input: {
   readonly helper: WorkspaceHelper
   readonly workspaces: Pick<HostedTaskWorkspaces, 'find' | 'probe' | 'listRunning'>
   readonly isMaterializingTask: (taskId: string) => boolean
-}): WorkspaceMaintenanceFilesystem {
+}): WorkspaceMaintenanceEffectsFilesystem {
   const observedIsoOwners = new Map<string, Set<string>>()
   const call = <T>(taskId: string, method: string, args: readonly unknown[]) =>
     input.helper.call<T>(taskId, 'workspace-maintenance', { method, args })

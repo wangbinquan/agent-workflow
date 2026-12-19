@@ -181,8 +181,7 @@ flowchart LR
   INTEG -. "implements GlobalRepositoryTransportProjectionPort" .-> SC
   TE -. "implements DoctorTaskLifecyclePort" .-> SO["system-operations"]
   TE -. "implements RestoreNormalizationParticipant" .-> SO
-  TE -. "implements WorkspaceGcTaskPort" .-> SC
-  TE -. "implements TaskWorkspacePruneParticipant" .-> SC
+  TE -. "implements WorkspaceAnchorQueries" .-> SC
   TE -. "implements CachedRepositoryTaskUsagePort" .-> SC
   TE -. "implements TaskRepositorySourceSealingPort" .-> SC
   KE["knowledge-evolution"] --> MEM

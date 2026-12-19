@@ -2092,9 +2092,13 @@ export function capabilityForgeViolations(units: readonly SourceUnit[]): string[
           // RFC-480 moved the task-ownership capabilities out of public/participants (no other
           // module named them) into the domain file that holds their brands and their one factory
           // each; the same brand/readonly/factory/registry rules keep applying there.
+          // RFC-724 moved the terminal-maintenance claim there too (its last outside consumer, source-control's workspace
+          // maintenance port, is gone); its brand and its one factory are in the same file.
           (location.context === 'task-execution' &&
             location.rest === 'domain/ownership' &&
-            (statement.name.text === 'WorkerIdentity' || statement.name.text === 'OwnedTaskTx')))
+            (statement.name.text === 'WorkerIdentity' ||
+              statement.name.text === 'OwnedTaskTx' ||
+              statement.name.text === 'TerminalMaintenanceClaim')))
       ) {
         const key = `${location.context}:${statement.name.text}`
         sensitiveOwners.set(key, unit.path)

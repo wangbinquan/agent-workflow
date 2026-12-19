@@ -41,7 +41,7 @@ import { computeSummary, repoKeyWire, type StructuralDiff } from '@agent-workflo
 import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
 import { composeLocalCodeReviewArtifacts } from '@/modules/workspace-insight/composition/codeReviewArtifacts'
 import { localCodeReviewReads } from './helpers/workspaceInsightReads'
-import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
+import { composeWorkspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
 import { selectIsolationWorkspaceFactory } from '@/modules/source-control/public/participants'
 import { assertWorktreePresentForResume } from '@/modules/task-execution/application/worktreeResumePreflight'
 import {
@@ -714,7 +714,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           const ref = `refs/agent-workflow/snapshots/${task.id}/test`
           for (const repo of task.repos)
             await workspaceGit(repo.repoPath, ['update-ref', ref, repo.baseCommit!])
-          const command = composeWorkspaceMaintenanceCommand(
+          const command = composeWorkspaceMaintenanceForTest(
             withWorkspaceMaintenancePorts({
               db: harness.db,
               appHome,

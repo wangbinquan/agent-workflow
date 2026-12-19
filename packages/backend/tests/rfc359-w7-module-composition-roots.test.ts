@@ -40,7 +40,7 @@ import { composeDevelopmentConfigOperationsFor } from '@/modules/development-aut
 import { composeDevelopmentAdapterConfigOperationsFor } from '@/modules/integration/composition/developmentAdapterConfigOperations'
 import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
+import { composeWorkspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
 import { composeDynamicWorkflowPersistence } from '@/modules/task-execution/composition/dynamicWorkflowPersistence'
 import { createNodeRunLifecycleParticipantInTx } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
@@ -335,7 +335,7 @@ describeEachProvider('RFC-359 W7 —— development-automation / source-control 
         workspacePruningAt: T0,
         workspacePruneCause: 'webhook-terminal',
       })
-      const command = composeWorkspaceMaintenanceCommand(
+      const command = composeWorkspaceMaintenanceForTest(
         withWorkspaceMaintenancePorts({
           db: harness.db,
           appHome,

@@ -7,10 +7,8 @@ import {
   createMaterializingSpaces,
   type MaterializingSpaces,
 } from '@/platform/workspace/materializingSpaces'
-import {
-  type composeWorkspaceMaintenanceCommand,
-  createNodeWorkspaceMaintenanceFilesystem,
-} from '@/modules/source-control/composition'
+import { createNodeWorkspaceMaintenanceFilesystem } from '@/modules/source-control/composition'
+import type { composeWorkspaceMaintenanceForTest } from './workspaceMaintenance'
 import {
   composeLocalRepositoryPreparationEffects,
   composeLocalScratchWorkspaceEffects,
@@ -52,25 +50,24 @@ export function withLocalRepositoryPreparation<
   }
 }
 
-type MaintenanceInput = Parameters<typeof composeWorkspaceMaintenanceCommand>[0]
+type MaintenanceInput = Parameters<typeof composeWorkspaceMaintenanceForTest>[0]
 
 /**
- * The maintenance command input with the Task-owned ports; without a given filesystem, the local one over the app home,
- * the materializing check and the path invalidation (the three are only its arguments).
+ * The maintenance pair's input (RFC-724: Task Execution's reclamation and Source Control's phases share the filesystem);
+ * without a given filesystem, the local one over the app home, the materializing check and the path invalidation (the
+ * three are only its arguments).
  */
 export function withWorkspaceMaintenancePorts(
-  input: Omit<MaintenanceInput, 'workspaceGc' | 'workspacePrune' | 'filesystem'> & {
-    readonly db: PersistenceDb
+  input: Omit<MaintenanceInput, 'filesystem'> & {
     readonly appHome: string
     readonly isMaterializingTask: (taskId: string) => boolean
     readonly invalidateWorkspacePath: (path: string) => void
     readonly filesystem?: MaintenanceInput['filesystem']
   },
 ): MaintenanceInput {
-  const { db, appHome, isMaterializingTask, invalidateWorkspacePath, filesystem, ...rest } = input
+  const { appHome, isMaterializingTask, invalidateWorkspacePath, filesystem, ...rest } = input
   return {
     ...rest,
-    ...composeRepositoryWorkspacePorts(db),
     filesystem:
       filesystem ??
       createNodeWorkspaceMaintenanceFilesystem({

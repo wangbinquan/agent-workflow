@@ -5,7 +5,7 @@ import type {
   StageCandidateTreeResult,
 } from '../application/changeCandidate'
 import type { CommitCandidateResult, PushCandidateResult } from '../application/deliverCandidate'
-import type { WorkspaceMaintenanceFilesystem } from '../application/ports/workspaceMaintenance'
+import type { WorkspaceMaintenanceEffectsFilesystem } from '../application/ports/workspaceMaintenance'
 import type { RepositoryPreparationEffectFactory } from '../application/ports/repositoryPreparationEffects'
 import type { ScratchWorkspaceEffects } from '../application/ports/scratchWorkspaceEffects'
 import type {
@@ -239,10 +239,19 @@ export type {
 
 export type { ConflictMergeWorkspaceEffects } from '../application/ports/conflictMergeWorkspaceEffects'
 
+// RFC-724 (RFC-294 W5 step one): what the reclamation participant reads of a task workspace and its mounts.
+export type {
+  TaskWorkspaceReclamationMount,
+  TaskWorkspaceReclamationTarget,
+} from '../application/ports/workspaceMaintenance'
+
 /** Complete content family for the maintenance Worker; a hosted worker must
- * not fall back to the service container's filesystem during cold recovery. */
+ * not fall back to the service container's filesystem during cold recovery. RFC-724: one filesystem serves Source
+ * Control's three phases and Task Execution's reclamation (`TaskWorkspaceReclamationParticipant`). */
 export interface WorkspaceMaintenanceEffects {
-  filesystem(isMaterializingTask: (taskId: string) => boolean): WorkspaceMaintenanceFilesystem
+  filesystem(
+    isMaterializingTask: (taskId: string) => boolean,
+  ): WorkspaceMaintenanceEffectsFilesystem
   readonly preparation: RepositoryPreparationEffectFactory
   readonly scratch: ScratchWorkspaceEffects
 }

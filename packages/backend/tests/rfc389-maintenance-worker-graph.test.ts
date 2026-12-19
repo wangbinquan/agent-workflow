@@ -20,6 +20,9 @@ import {
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { objectFixture } from './helpers/rfc370Objects'
+import { existsSync, mkdirSync } from 'node:fs'
+import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
+import { runMaintenanceJob } from '@/platform/background/maintenanceJobRunner'
 
 type MaintenanceWorkerGraph = Awaited<ReturnType<typeof composeMaintenanceWorkerGraph>>
 
@@ -158,6 +161,8 @@ describeEachProvider('RFC-389 neutral maintenance Worker graph', (harness) => {
         'system',
         'taskArchive',
         'taskRecovery',
+        // RFC-724: Task Execution's workspace reclamation (the worktree / iso phases and recovery).
+        'taskWorkspace',
         'tokenAudit',
         'workspace',
       ])
@@ -174,6 +179,64 @@ describeEachProvider('RFC-389 neutral maintenance Worker graph', (harness) => {
     })
   })
 
+  // RFC-724: the worktree / iso phases and the recovery job run Task Execution's reclamation through the graph's job
+  // table; the three task-independent phases still run Source Control's command.
+  test('worktreeGc and workspaceRecovery reach the reclamation the graph composes', async () => {
+    await fixture(harness, async ({ compose, db, request }) => {
+      const appHome = request.appHome
+      const workspace = join(appHome, 'scratch', '01JR724WG0000000000000000T')
+      mkdirSync(workspace, { recursive: true })
+      await workflowFixture(db, {
+        id: '01JR724WG0000000000000000W',
+        name: 'rfc724 worker graph',
+        definition: '{}',
+        createdAt: 1,
+        updatedAt: 1,
+      })
+      await taskFixture(db, {
+        id: '01JR724WG0000000000000000T',
+        workflowId: '01JR724WG0000000000000000W',
+        workflowSnapshot: '{}',
+        repoPath: workspace,
+        worktreePath: workspace,
+        baseBranch: 'main',
+        branch: 'agent-workflow/rfc724',
+        status: 'done',
+        inputs: '{}',
+        spaceKind: 'scratch',
+        startedAt: 1,
+        finishedAt: 2,
+      })
+      const graph = await compose()
+      const job = (key: 'worktreeGc' | 'workspaceRecovery', payload: unknown, cursor?: unknown) =>
+        runMaintenanceJob({
+          handlers: graph.handlers,
+          appHome,
+          job: key,
+          payload,
+          ...(cursor === undefined ? {} : { cursor }),
+        })
+      const worktree = await job('worktreeGc', { worktreeAutoGc: { enabled: true } })
+      expect(worktree).toMatchObject({
+        counters: { scanned: 1, removed: 1, skipped: 0 },
+        continuation: { cursor: { version: 1, phase: 'iso' } },
+      })
+      expect(existsSync(workspace)).toBe(false)
+      const [row] = await readTaskFixtures(db, { id: '01JR724WG0000000000000000T' })
+      expect(row?.workspacePrunedAt).toEqual(expect.any(Number))
+      expect(
+        await job(
+          'worktreeGc',
+          { worktreeAutoGc: { enabled: true } },
+          worktree.continuation?.cursor,
+        ),
+      ).toMatchObject({ counters: { scanned: 0, removed: 0, skipped: 0 } })
+      expect(await job('workspaceRecovery', { activeTaskIds: [] })).toEqual({
+        counters: { completed: 0, failed: 0, skipped: 0, healed: 0 },
+        delta: { kind: 'none' },
+      })
+    })
+  })
   test('selected archive, retention and storage commands retain their provider receipts', async () => {
     await fixture(harness, async ({ compose, request }) => {
       const graph = await compose()

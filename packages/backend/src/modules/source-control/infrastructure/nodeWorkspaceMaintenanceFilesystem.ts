@@ -12,9 +12,9 @@ import {
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { createLogger } from '@/platform/logging/logger'
 import type {
-  WorkspaceMaintenanceFilesystem,
-  WorkspaceTaskRecord,
-  WorkspaceTaskRepositoryRecord,
+  TaskWorkspaceReclamationMount,
+  TaskWorkspaceReclamationTarget,
+  WorkspaceMaintenanceEffectsFilesystem,
 } from '../application/ports/workspaceMaintenance'
 import { WORKSPACE_ORPHAN_MIN_AGE_MS } from '../application/workspaceMaintenance'
 
@@ -25,14 +25,14 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
   readonly appHome: string
   readonly isMaterializingTask: (taskId: string) => boolean
   readonly invalidateWorkspacePath: (path: string) => void
-}): WorkspaceMaintenanceFilesystem {
+}): WorkspaceMaintenanceEffectsFilesystem {
   return Object.freeze({
     exists: existsSync,
     isMaterializingTask: input.isMaterializingTask,
 
     async removeWorkspace(
-      task: WorkspaceTaskRecord,
-      repositories: readonly WorkspaceTaskRepositoryRecord[],
+      task: TaskWorkspaceReclamationTarget,
+      repositories: readonly TaskWorkspaceReclamationMount[],
     ): Promise<boolean> {
       const workspaceExisted =
         !isTaskWorkspaceUnbound(task.worktreePath) && existsSync(task.worktreePath)
@@ -76,7 +76,10 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
       return workspaceExisted
     },
 
-    async removeIsoContainer(task: WorkspaceTaskRecord | null, taskId: string): Promise<boolean> {
+    async removeIsoContainer(
+      task: TaskWorkspaceReclamationTarget | null,
+      taskId: string,
+    ): Promise<boolean> {
       const containerRoot = join(input.appHome, 'iso', taskId)
       const existed = existsSync(containerRoot)
       // RFC-356 T5：退避删除。容器是装着 N 棵 iso 工作树的普通父目录，

@@ -3,10 +3,7 @@ import {
   withLocalRepositoryPreparation,
   withWorkspaceMaintenancePorts,
 } from './helpers/sourceControlTaskPorts'
-import {
-  composeSourceControlTaskPorts,
-  neverPruneTerminalWorkspaces,
-} from '@/modules/task-execution/composition'
+import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 // RFC-387: both providers exercise session continuation semantics, with the former wiring retained as controls.
 import {
   patchTaskFixture,
@@ -48,8 +45,9 @@ import { createRepositoryPreparationRetryStore } from '@/modules/task-execution/
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { composeDeferredRepositoryPreparation } from '@/modules/task-execution/composition/deferredRepositoryPreparation'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
-import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
-import { PortWorkspaceMaintenanceStore } from '@/modules/source-control/infrastructure/workspaceMaintenanceStore'
+import { composeWorkspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
+import { TaskWorkspacePruneStore } from '@/modules/task-execution/infrastructure/taskWorkspacePruneStore'
+import { TaskWorkspaceMaintenanceStore } from '@/modules/task-execution/infrastructure/taskWorkspaceMaintenanceStore'
 import { ownershipTokenKey } from '@/modules/task-execution/domain/ownership'
 import { layoutBuiltinWorkflowSnapshotJson } from '@/modules/task-execution/domain/builtinWorkflowLayout'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
@@ -741,12 +739,12 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
         fixture = taskBundleInput(harness, appHome)
       let fail = true,
         removes = 0
-      const store = new PortWorkspaceMaintenanceStore(composeSourceControlTaskPorts(harness.db))
+      const store = new TaskWorkspacePruneStore(new TaskWorkspaceMaintenanceStore(harness.db))
       const bundle = composeDaemonTaskExecutionModules({
         ...fixture.input,
         finalizeWorkspace: (id) => maintenance.finalizeClaimedWorkspace(id),
       })
-      const maintenance = composeWorkspaceMaintenanceCommand(
+      const maintenance = composeWorkspaceMaintenanceForTest(
         withWorkspaceMaintenancePorts({
           db: harness.db,
           appHome,

@@ -196,6 +196,9 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   // RFC-722: the remaining task commands' ids, logs and exact answers on PostgreSQL (retry / sync escalations, delete,
   // repair, the workgroup task room); core shards run the SQLite half.
   'packages/backend/tests/rfc722-task-command-context-remainders.test.ts',
+  // RFC-724: the workspace-prune parity transcript and its in-flight case (P3 / P4) on PostgreSQL on every push; the core
+  // shards run the SQLite half.
+  'packages/backend/tests/rfc724-workspace-prune-parity.test.ts',
 ] as const)
 
 /**

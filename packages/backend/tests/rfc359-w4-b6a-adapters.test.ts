@@ -21,7 +21,8 @@ import type {
   EventTypeDescriptor,
 } from '@/modules/event-center/domain/model'
 import { DrizzleRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
-import { PortWorkspaceMaintenanceStore } from '@/modules/source-control/infrastructure/workspaceMaintenanceStore'
+import { TaskWorkspacePruneStore } from '@/modules/task-execution/infrastructure/taskWorkspacePruneStore'
+import { TaskWorkspaceMaintenanceStore } from '@/modules/task-execution/infrastructure/taskWorkspaceMaintenanceStore'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
@@ -132,7 +133,8 @@ describeEachProvider('RFC-359 W4-B6a —— 工作区维护与仓库工作区存
       finishedAt: 2,
       workspacePruningAt: 200,
     })
-    const maintenance = new PortWorkspaceMaintenanceStore(composeRepositoryWorkspacePorts(db))
+    // RFC-724: the reclamation's record store is Task Execution's (over its own task rows).
+    const maintenance = new TaskWorkspacePruneStore(new TaskWorkspaceMaintenanceStore(db))
     expect((await maintenance.listGcCandidates()).map((row) => row.id)).toContain(terminal)
     expect(await maintenance.releaseIsoClaim(terminal, 100)).toBe(false)
     expect(await maintenance.releaseIsoClaim(terminal, 200)).toBe(true)
@@ -488,6 +490,7 @@ test('源码锁：provider 命名的孪生实现不得复活', () => {
   const modules = resolve(import.meta.dir, '..', 'src', 'modules')
   for (const [context, stem] of [
     ['source-control', 'WorkspaceMaintenanceStore'],
+    ['task-execution', 'TaskWorkspacePruneStore'],
     ['source-control', 'RepositoryWorkspaceStore'],
     ['event-center', 'EventResponseRuleStore'],
     ['event-center', 'CustomEventSourceStore'],

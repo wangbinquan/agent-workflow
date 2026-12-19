@@ -1,7 +1,6 @@
 import { openApplicationWork } from './applicationWorkFixture'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { testRealtimeTopics } from './realtimeTopics'
-import { withWorkspaceMaintenancePorts } from './sourceControlTaskPorts'
 // RFC-383: real session bundles on each provider; no daemon, timers or external services.
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
@@ -17,7 +16,8 @@ import {
   type DaemonDigitalEmployeeInput,
 } from '@/bootstrap/daemonModules/digitalEmployee'
 import { composeDaemonDevelopmentAutomationModules } from '@/bootstrap/daemonModules/developmentAutomation'
-import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
+import { createNodeWorkspaceMaintenanceFilesystem } from '@/modules/source-control/composition'
+import { composeTaskWorkspacePruneCommand } from '@/modules/task-execution/composition'
 import { createEventAutomationDelegatedContextBinding } from '@/modules/identity-access/composition'
 import { selectDevelopmentWorkspaceEffectBinding } from '@/modules/development-automation/composition'
 import { composeDevelopmentPurposeRoot } from '@/bootstrap/developmentPurposeRoot'
@@ -115,15 +115,16 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
     bindEventAutomationContexts: createEventAutomationDelegatedContextBinding,
     runtimeRegistry: taskExecution.executionModule.runtimeRegistry,
     reviewMutationQueue: taskExecution.reviewMutationQueue,
-    workspaceMaintenance: composeWorkspaceMaintenanceCommand(
-      withWorkspaceMaintenancePorts({
-        db,
+    // RFC-724: the MR terminal control's claim finalization is Task Execution's reclamation command.
+    workspaceMaintenance: composeTaskWorkspacePruneCommand({
+      db,
+      terminalMaintenance: taskExecution.persistence.terminalMaintenance,
+      reclamation: createNodeWorkspaceMaintenanceFilesystem({
         appHome,
-        terminalMaintenance: taskExecution.persistence.terminalMaintenance,
         isMaterializingTask: () => false,
         invalidateWorkspacePath() {},
       }),
-    ),
+    }),
     taskExecutions: taskExecution.trigger.taskExecutions,
     digitalEmployeeWorkStart: { launch: (request) => employee.workStart.launch(request) },
     developmentCodeHostBinding: repository.developmentCodeHost.binding,

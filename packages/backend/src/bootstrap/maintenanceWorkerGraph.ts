@@ -23,7 +23,10 @@ import { persistenceSchema } from './persistenceSchema'
 import { composeContentBackupHorizon } from '@/modules/system-operations/composition/contentRetention'
 import { createActiveHistoryRestrictionProvider } from '@/modules/system-operations/composition/epochInstallation'
 import { composeCrossContextClosure } from './crossContextClosure'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
+import {
+  composeTaskWorkspacePruneCommand,
+  composeWorkspaceAnchorQueries,
+} from '@/modules/task-execution/composition'
 // RFC-389 — one passive in-thread graph; provider differences live in the adapter table.
 import { join } from 'node:path'
 import {
@@ -328,13 +331,19 @@ export const composeMaintenanceWorkerGraph = async (
           preparationEffects: effects.workspaceMaintenance.preparation,
         }),
         maintenance: composeWorkspaceMaintenanceCommand({
-          ...composeSourceControlTaskPorts(client),
+          anchors: composeWorkspaceAnchorQueries(client),
           filesystem: effects.workspaceMaintenance.filesystem(isMaterializingTask),
-          terminalMaintenance: taskExecution.terminalMaintenance,
         }),
       })
     },
   )
+  // RFC-724: the reclamation (worktree / iso phases and recovery) is Task Execution's; its participant is the same
+  // deployment filesystem (the worker's protected set only guards the scratch / orphan phases, which ask for it).
+  const taskWorkspacePruneCommand = composeTaskWorkspacePruneCommand({
+    db: client,
+    terminalMaintenance: taskExecution.terminalMaintenance,
+    reclamation: effects.workspaceMaintenance.filesystem(() => false),
+  })
   const tokenCallAudit = createTokenCallAudit(client)
   const pluginGenerationGcCommand = composePluginGenerationGcCommand(
     client,
@@ -392,6 +401,7 @@ export const composeMaintenanceWorkerGraph = async (
   ])
   const ownerCommands = Object.freeze({
     workspace: workspaceMaintenanceCommand,
+    taskWorkspace: taskWorkspacePruneCommand,
     developmentAutomation: developmentAutomationMaintenance,
     digitalEmployee: digitalEmployeeMaintenance,
     intent: intentMaintenanceCommands,

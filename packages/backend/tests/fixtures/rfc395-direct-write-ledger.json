@@ -120,6 +120,7 @@
     "rfc395-w2fix-nb-regressions.test.ts": "target-model-contract",
     "rfc395-workflow-index-target.test.ts": "target-model-contract",
     "rfc626-source-readers-upgrade.test.ts": "historical-schema",
+    "rfc724-workspace-prune-parity.test.ts": "target-model-contract",
     "upgrade-rolling.test.ts": "historical-schema",
     "wg-readonly-claim-and-pause-reason.test.ts": "target-runtime-state"
   },

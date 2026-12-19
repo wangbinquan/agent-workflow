@@ -204,10 +204,6 @@ test('the worker maintenance protects the active tasks for one phase and clears 
       if (fail) throw new Error('phase failed')
       return { input } as never
     },
-    async recover(input: unknown) {
-      observed.push(['recover', input])
-      return undefined as never
-    },
   }))
   await command.runGcPhase({ phase: 'orphan', activeTaskIds: ['task-1'] } as never)
   fail = true
@@ -216,13 +212,13 @@ test('the worker maintenance protects the active tasks for one phase and clears 
   ).rejects.toThrow('phase failed')
   fail = false
   await command.runGcPhase({ phase: 'orphan', activeTaskIds: [] } as never)
-  await command.recover({ taskId: 'task-1' } as never)
   expect(observed).toEqual([
     [true, false],
     [false, true],
     [false, false],
-    ['recover', { taskId: 'task-1' }],
   ])
+  // RFC-724: the recovery is Task Execution's reclamation command, not this wrapper's.
+  expect(Object.keys(command)).toEqual(['runGcPhase'])
 })
 
 test('the preparation maintenance delegates every phase except orphan and scratch', async () => {
@@ -235,9 +231,6 @@ test('the preparation maintenance delegates every phase except orphan and scratc
       async runGcPhase(request: unknown) {
         delegated.push(request)
         return { delegated: true } as never
-      },
-      async recover() {
-        return undefined as never
       },
     } as never,
   })

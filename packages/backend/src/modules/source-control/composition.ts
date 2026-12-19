@@ -98,13 +98,15 @@ export type { ScratchWorkspaceEffects } from './application/ports/scratchWorkspa
 // RFC-370 §10 V20: the standalone fusion engine workspace (`fusions/<id>/iter<n>/work`).
 export { createFileFusionWorkspaceEffects } from './infrastructure/local/fileFusionWorkspaceEffects'
 export type {
-  WorkspaceGcTaskPort,
-  TaskWorkspacePruneParticipant,
+  WorkspaceAnchorQueries,
   CachedRepositoryTaskUsagePort,
   TaskRepositorySourceSealingPort,
   RepositoryWorkspaceTaskPorts,
 } from './composition/required-ports'
-export type { WorkspaceMaintenanceFilesystem } from './application/ports/workspaceMaintenance'
+export type {
+  WorkspaceMaintenanceEffectsFilesystem,
+  WorkspaceMaintenanceFilesystem,
+} from './application/ports/workspaceMaintenance'
 
 export interface RepositoryWorkspaceOperations {
   readonly backupPreparation: RepositoryBackupPreparationParticipant
@@ -333,8 +335,8 @@ export function composeRepositoryPreparationLookup(db: PersistenceDb) {
   return bindRepositoryPreparationLookup(createRepositoryPreparationLookup(db))
 }
 
-// RFC-399 B1: bootstrap's maintenance job table takes these handlers via composition.
-export { createSourceControlMaintenanceJobHandlers } from './application/maintenanceJobs'
+// RFC-724: the `worktreeGc` / `workspaceRecovery` handlers moved to Task Execution with the reclamation protocol; its
+// `worktreeGc` handler runs this module's three phases through `WorkspaceMaintenanceCommand`.
 
 // RFC-518: the CrewStation / task-image adapters live in infrastructure/crewstation; bootstrap takes them here.
 export { composeCrewStationWorkspaceOwner } from './infrastructure/crewstation/crewstationWorkspace'

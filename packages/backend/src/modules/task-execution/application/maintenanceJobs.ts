@@ -7,6 +7,8 @@ import type {
   TaskLifecycleAlertReconciliation,
 } from './ports/taskRecoveryOperations'
 import type { TaskArchiveMaintenanceCommand } from './ports/taskArchiveMaintenanceCommand'
+import type { TaskWorkspacePruneCommand } from './ports/taskWorkspacePrune'
+import type { WorkspaceMaintenanceCommand } from '@/modules/source-control/public/commands'
 import type {
   MaintenanceJobExecutionResult,
   MaintenanceJobHandlers,
@@ -44,6 +46,30 @@ export type TaskStuckTaskDetectorRunner = (
 ) => Promise<TaskMaintenanceAlertResult>
 
 const NONE: MaintenanceWorkerDelta = { kind: 'none' }
+
+// RFC-724 (RFC-294 W5 step one): the `worktreeGc` / `workspaceRecovery` bodies moved verbatim from source-control
+// `application/maintenanceJobs.ts` with the reclamation protocol. Cursor, phase order, counters and continuation are
+// unchanged; the worktree and iso phases run this module's command, the other three Source Control's.
+const WORKTREE_GC_PHASES = ['worktree', 'iso', 'scratch', 'orphan', 'partial'] as const
+type WorktreeGcPhase = (typeof WORKTREE_GC_PHASES)[number]
+
+function worktreeGcPhase(value: unknown): WorktreeGcPhase {
+  if (value === undefined || value === null) return 'worktree'
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    (value as { version?: unknown }).version !== 1 ||
+    !WORKTREE_GC_PHASES.includes((value as { phase?: WorktreeGcPhase }).phase as WorktreeGcPhase)
+  ) {
+    throw new Error('maintenance-worktree-gc-cursor-invalid')
+  }
+  return (value as { phase: WorktreeGcPhase }).phase
+}
+
+function nextWorktreeGcPhase(phase: WorktreeGcPhase): WorktreeGcPhase | null {
+  const index = WORKTREE_GC_PHASES.indexOf(phase)
+  return WORKTREE_GC_PHASES[index + 1] ?? null
+}
 
 export async function runLifecycleInvariantsMaintenanceJob(input: {
   readonly run: TaskLifecycleInvariantsRunner
@@ -129,13 +155,58 @@ export function createTaskExecutionMaintenanceJobHandlers(
   commands: {
     readonly taskRecovery: TaskRecoveryOperations
     readonly taskArchive: TaskArchiveMaintenanceCommand
+    /** RFC-724: the reclamation's worktree / iso phases and recovery. */
+    readonly taskWorkspace: TaskWorkspacePruneCommand
+    /** RFC-724: Source Control's scratch / orphan / partial phases. */
+    readonly sourceControlWorkspace: WorkspaceMaintenanceCommand
   },
   runners: {
     readonly runLifecycleInvariants: TaskLifecycleInvariantsRunner
     readonly runStuckTaskDetector: TaskStuckTaskDetectorRunner
   },
-): Pick<MaintenanceJobHandlers, 'taskArchive' | 'lifecycleInvariants' | 'stuckTaskDetector'> {
+): Pick<
+  MaintenanceJobHandlers,
+  'taskArchive' | 'lifecycleInvariants' | 'stuckTaskDetector' | 'worktreeGc' | 'workspaceRecovery'
+> {
   return {
+    async worktreeGc(input) {
+      const payload = parseMaintenanceJobPayload('worktreeGc', input.payload)
+      const phase = worktreeGcPhase(input.cursor)
+      const request = {
+        activeTaskIds: payload.activeTaskIds,
+        worktreeAutoGc: payload.worktreeAutoGc,
+        gitCloneTimeoutMs: payload.gitCloneTimeoutMs ?? 0,
+        now: Date.now(),
+      }
+      const result =
+        phase === 'worktree' || phase === 'iso'
+          ? await commands.taskWorkspace.runGcPhase({ phase, ...request })
+          : await commands.sourceControlWorkspace.runGcPhase({ phase, ...request })
+      const nextPhase = nextWorktreeGcPhase(phase)
+      return {
+        counters: { scanned: result.scanned, removed: result.removed, skipped: result.skipped },
+        delta: NONE,
+        ...(nextPhase === null
+          ? {}
+          : {
+              continuation: {
+                cursor: { version: 1, phase: nextPhase },
+                resumeAfterMs: 25,
+              },
+            }),
+      }
+    },
+    async workspaceRecovery(input) {
+      const payload = parseMaintenanceJobPayload('workspaceRecovery', input.payload)
+      const result = await commands.taskWorkspace.recover({
+        activeTaskIds: payload.activeTaskIds,
+        now: Date.now(),
+      })
+      return {
+        counters: { ...result },
+        delta: NONE,
+      }
+    },
     async taskArchive(input) {
       const { appHome } = input
       const payload = parseMaintenanceJobPayload('taskArchive', input.payload)

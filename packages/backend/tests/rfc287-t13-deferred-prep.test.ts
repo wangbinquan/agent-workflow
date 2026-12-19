@@ -2139,20 +2139,22 @@ describe('RFC-287 —— 半成品镜像目录的回收', () => {
   })
 
   test('已挂进每小时 GC（否则函数写了也没人调）', () => {
-    // RFC-399 B1：作业体从 platform 分派器迁到 owner（source-control application/maintenanceJobs.ts），
-    // bootstrap 装配表按作业键挂上；两处都要在，才算「挂进每小时 GC」。
+    // RFC-399 B1：作业体从 platform 分派器迁到 owner；RFC-724：`worktreeGc` 随回收协议归 task-execution
+    // 的 application/maintenanceJobs.ts，partial 段经 source-control 的公开命令执行。bootstrap 装配表按作业键挂上、
+    // 并把 source-control 的命令交进去；两处都要在，才算「挂进每小时 GC」。
     const bindings = readSrc(
       resolve(import.meta.dir, '..', 'src', 'bootstrap', 'maintenanceJobBindings.ts'),
       'utf8',
     )
-    expect(bindings).toContain('...createSourceControlMaintenanceJobHandlers(commands.workspace)')
+    expect(bindings).toContain('...createTaskExecutionMaintenanceJobHandlers(')
+    expect(bindings).toContain('sourceControlWorkspace: commands.workspace')
     const src = readSrc(
       resolve(
         import.meta.dir,
         '..',
         'src',
         'modules',
-        'source-control',
+        'task-execution',
         'application',
         'maintenanceJobs.ts',
       ),
@@ -2162,12 +2164,12 @@ describe('RFC-287 —— 半成品镜像目录的回收', () => {
     const i = src.indexOf('async worktreeGc(input) {')
     expect(i, 'GC ticker 应存在').toBeGreaterThan(-1)
     const ticker = src.slice(i, i + 1600)
-    expect(ticker).toContain('commands.runGcPhase({')
+    expect(ticker).toContain('commands.sourceControlWorkspace.runGcPhase({')
     // 两个参数都得接上：年龄阈值要随配置的克隆超时放大（否则长超时下会删掉仍在写的
     // partial），而删除必须 await（同步 rmSync 一个接近完整镜像体量的目录会把 Bun 的
     // 单事件循环冻住，取消请求与 timer 全排在它后面）。
     expect(ticker, '必须把 gitCloneTimeoutMs 传下去').toContain('gitCloneTimeoutMs:')
-    expect(ticker, '调用点要 await').toMatch(/await commands\.runGcPhase\(/)
+    expect(ticker, '调用点要 await').toMatch(/await commands\.sourceControlWorkspace\.runGcPhase\(/)
     // ⚠️ 上面那条测的是**调用点**的 await，与「删除原语是不是同步的」完全两码事
     // ——五轮门自查实测：把函数体里的 `await rm` 改回 `rmSync`，用例全绿（函数是
     // async，rmSync 照样过 typecheck）。真正要防的是同步递归删除冻住 Bun 的单事件

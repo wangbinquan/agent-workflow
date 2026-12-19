@@ -256,16 +256,16 @@
     },
     {
       "auditedBy": "critic",
-      "claimAudit": "RFC-395 II-pre 删除 services/gc.ts 兼容门面与 SQLite GC 副本；本条改指既有生产 workspaceMaintenance 命令，其空间类型判据维持原状。",
+      "claimAudit": "RFC-395 II-pre 删除 services/gc.ts 兼容门面与 SQLite GC 副本；本条改指既有生产 workspaceMaintenance 命令，其空间类型判据维持原状。RFC-724（RFC-294 W5 第一步）：认领 → 删除 → 终戳的协议原样迁入 task-execution 的 application（taskWorkspacePrune.ts）；scratch 孤儿收割不读任务状态，留在 source-control 的 workspaceMaintenance.ts，不再算本条（实现门 N3：一条一个 owner）。",
       "core": false,
       "files": [
-        "packages/backend/src/modules/source-control/application/workspaceMaintenance.ts"
+        "packages/backend/src/modules/task-execution/application/taskWorkspacePrune.ts"
       ],
       "guards": [],
       "id": "workspace-gc-prune-eligibility-kernel",
       "layer": "application",
-      "owner": "source-control",
-      "singleSourceOf": "Hourly two-phase tombstone prune of task workspaces (claim → delete → finalize), plus the scratch-orphan reaper.",
+      "owner": "task-execution",
+      "singleSourceOf": "Hourly two-phase tombstone prune of task workspaces (claim → delete → finalize).",
       "title": "Workspace GC / prune-eligibility kernel"
     },
     {

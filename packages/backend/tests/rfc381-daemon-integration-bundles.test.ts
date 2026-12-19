@@ -14,8 +14,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProviderTaskExecutionModule } from '@/modules/task-execution/composition'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
-import type { WorkspaceMaintenanceFilesystem } from '@/modules/source-control/composition'
+import { composeWorkspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
+import type { WorkspaceMaintenanceEffectsFilesystem as WorkspaceMaintenanceFilesystem } from '@/modules/source-control/composition'
 import { composeWebhookTerminalWorkspacePrunePolicy } from '@/modules/integration/composition/terminalWorkspaceCleanup'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { collaborationCommittedEventCatalogJson } from '@/modules/collaboration/public/events'
@@ -349,7 +349,7 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
       removeAgedPath: async () => false,
       runPartialCloneGc: async () => ({ scanned: 0, removed: 0 }),
     }
-    const workspaceMaintenance = composeWorkspaceMaintenanceCommand(
+    const workspaceMaintenance = composeWorkspaceMaintenanceForTest(
       withWorkspaceMaintenancePorts({
         db: harness.db,
         appHome: home(),

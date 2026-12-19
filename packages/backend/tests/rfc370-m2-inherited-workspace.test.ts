@@ -9,7 +9,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { createHostedTaskDeletionContent } from '@/modules/task-execution/infrastructure/crewstation/taskDeletionContent'
 import { cleanupDeletedTaskResources } from '@/modules/task-execution/infrastructure/taskDeleteRecovery'
 import { createHostedWorkspaceMaintenance } from '@/modules/source-control/infrastructure/crewstation/workspaceMaintenance'
-import type { WorkspaceTaskRecord } from '@/modules/source-control/application/ports/workspaceMaintenance'
+import type { WorkspaceTaskRecord } from '@/modules/task-execution/application/ports/taskWorkspacePrune'
 
 describeEachProvider('RFC-370 inherited task volume ownership', (harness) => {
   test('call/fusion children resolve the persisted workspace owner while fresh and System tasks retain their identity', async () => {

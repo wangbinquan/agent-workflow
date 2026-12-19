@@ -39,7 +39,6 @@ import type {
   AcceptedHumanGateDecision,
 } from '../application/acceptHumanGateDecision'
 import { createGateContinuationDriver as createGateContinuationDriverInternal } from '../application/drive/gateContinuationDriver'
-import type { RecoverableTerminalMaintenanceClaim } from '../application/ports/terminalMaintenanceStore'
 import { currentTaskExecutionContext as currentTaskExecutionContextInternal } from '../application/taskExecutionContext'
 import { composeWorktreeResumePreflight as composeWorktreeResumePreflightInternal } from '../application/worktreeResumePreflight'
 import {
@@ -55,10 +54,10 @@ import {
   type HumanGateNodeProjectionFence,
   type HumanGateWorkspaceRollbackRef,
 } from '../domain/humanGateContinuation'
-import type {
-  MaintenanceMemberSnapshot,
-  TerminalMaintenanceState,
-} from '../domain/terminalMaintenance'
+// RFC-724: the terminal-maintenance claim vocabulary (the recoverable claim, the claim and its operation, its state and its
+// member snapshot) left with its only outside consumer (source-control's workspace maintenance port); the reclamation
+// protocol that drives it is task-execution's application now, and the claim capability lives with its constructor in
+// `domain/ownership.ts`.
 // RFC-359：bun:sqlite 专属的三个**同步**参与者（`appendTask{Created,LifecycleTransition,
 // NodeStatuses}CommittedEventTx`）随最后一个同步调用方退役，`taskLifecycleEventParticipant.ts`
 // 整文件删除。事件形状本来就只有一份，在 `taskLifecycleCommittedEvents.ts`；两个引擎共用的中立
@@ -67,7 +66,6 @@ import type {
 // 生命周期写事务从 bun:sqlite 专属同步面搬走之后，`onTransitionTx` 回调里的参与者都要用这一侧。
 
 declare const ownershipTokenBrand: unique symbol
-declare const maintenanceClaimBrand: unique symbol
 
 export type {
   SourceTerminationEffectCapability,
@@ -89,21 +87,6 @@ export interface OwnershipToken {
   readonly [ownershipTokenBrand]: true
 }
 
-export type TerminalMaintenanceOperation =
-  | 'archive'
-  | 'delete'
-  | 'retention'
-  | 'workspace-gc'
-  | 'repair-metadata'
-
-export interface TerminalMaintenanceClaim {
-  readonly claimId: string
-  readonly operation: TerminalMaintenanceOperation
-  readonly revision: number
-  readonly memberSetDigest: string
-  readonly [maintenanceClaimBrand]: true
-}
-
 export type {
   AcceptHumanGateDecisionInput,
   AcceptedHumanGateDecision,
@@ -112,9 +95,6 @@ export type {
   HumanGateContinuationLineage,
   HumanGateNodeProjectionFence,
   HumanGateWorkspaceRollbackRef,
-  MaintenanceMemberSnapshot,
-  RecoverableTerminalMaintenanceClaim,
-  TerminalMaintenanceState,
 }
 
 declare const taskNodeStatusEventsParticipantBrand: unique symbol

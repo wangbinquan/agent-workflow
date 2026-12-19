@@ -116,7 +116,8 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
     // RFC-566: the development purpose selection is declared in bootstrap and Development Automation types the pipeline
     // execution with its own runner port — its two pairs into integration are settled.
     // RFC-561: Intent's platform inventory names its two cross-context sources with its own ports; bootstrap binds them.
-    'packages/backend/src/modules/source-control/application/ports/workspaceMaintenance.ts -> task-execution',
+    // RFC-724 (RFC-294 W5 step one): the reclamation protocol and its claims moved to Task Execution; Source Control's
+    // maintenance port no longer takes the terminal-maintenance claim types — the last pair is settled.
     // RFC-561: the system overview names its five sources with its own ports; bootstrap binds the owners' queries.
     // RFC-638: the backup preparation is typed by System Operations' own port (source-control's participant satisfies it
     // structurally), so system-operations/composition.ts no longer reads source-control's public; that pair is settled.

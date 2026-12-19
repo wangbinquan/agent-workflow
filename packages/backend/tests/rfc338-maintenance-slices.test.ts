@@ -41,6 +41,10 @@ import { createFileWorkspacePresenceQueries } from '@/modules/source-control/com
 const unusedOwnerCommands = (db: DbClient, appHome = '/provider-owned/application-home') => ({
   workspace: {
     runGcPhase: async () => ({ scanned: 0, removed: 0, skipped: 0 }),
+  },
+  // RFC-724: the reclamation's worktree / iso phases and recovery are Task Execution's command.
+  taskWorkspace: {
+    runGcPhase: async () => ({ scanned: 0, removed: 0, skipped: 0 }),
     recover: async () => ({ completed: 0, failed: 0, skipped: 0, healed: 0 }),
   },
   developmentAutomation: {

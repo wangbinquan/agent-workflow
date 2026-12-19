@@ -28,7 +28,7 @@ import { join } from 'node:path'
 import { monotonicFactory } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { WORKSPACE_PRUNING_LEASE_MS } from '@/modules/source-control/application/workspaceMaintenance'
+import { WORKSPACE_PRUNING_LEASE_MS } from '@/modules/task-execution/domain/taskWorkspacePrunePlan'
 import { workspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
 import { getTask } from './helpers/taskDetailRead'
 import {

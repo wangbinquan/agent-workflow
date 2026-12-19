@@ -26,7 +26,7 @@ import {
 import { createRoomContinuation } from '@/modules/task-execution/application/drive/roomContinuation'
 import {
   composeHumanGateTaskLockPort,
-  composeSourceControlTaskPorts,
+  composeTaskWorkspacePruneCommand,
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
 import { composeGateContinuationPreDrive } from '@/modules/task-execution/composition/gateContinuationPreDrive'
@@ -43,7 +43,6 @@ import { resolveTaskLaunchRuntimeConfiguration } from '@/modules/task-execution/
 import type { TaskLaunchConfigurationQueries } from '@/modules/task-execution/application/ports/taskLaunchConfiguration'
 import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
 import {
-  composeWorkspaceMaintenanceCommand,
   createFileWorkspacePresenceQueries,
   createNodeWorkspaceMaintenanceFilesystem,
 } from '@/modules/source-control/composition'
@@ -181,10 +180,11 @@ export function composeTestTaskDriveFactory(input: {
     })
   // RFC-527: the filesystem is required; the local one is what the command built from these arguments.
   const materializingSpaces = input.materializingSpaces ?? createMaterializingSpaces()
-  const maintenance = composeWorkspaceMaintenanceCommand({
-    ...composeSourceControlTaskPorts(input.deps.db),
+  // RFC-724: the claim finalization is Task Execution's reclamation command.
+  const maintenance = composeTaskWorkspacePruneCommand({
+    db: input.deps.db,
     terminalMaintenance: persistence.terminalMaintenance,
-    filesystem: createNodeWorkspaceMaintenanceFilesystem({
+    reclamation: createNodeWorkspaceMaintenanceFilesystem({
       appHome: input.appHome,
       isMaterializingTask: (taskId) => materializingSpaces.has(taskId),
       invalidateWorkspacePath: () => {},

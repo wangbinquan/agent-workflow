@@ -56,6 +56,9 @@ const FACTORIES = [
   'createWorkerWorkspaceMaintenanceCommand',
   'composeRepositoryPreparation',
   'composeWorkspaceMaintenanceCommand',
+  // RFC-724: the task workspace reclamation (worktree / iso phases, recovery) and the anchor query the three phases take.
+  'composeTaskWorkspacePruneCommand',
+  'composeWorkspaceAnchorQueries',
   'createTokenCallAudit',
   'composePluginGenerationGcCommand',
   'createMaintenanceExecutionFence',

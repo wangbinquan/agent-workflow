@@ -27,7 +27,7 @@ import { join } from 'node:path'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
+import { composeWorkspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
 import { createTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/providerRuntime'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -184,7 +184,7 @@ describeEachProvider(
   'RFC-359 W3-T15-B —— 工作区恢复（workspaceMaintenance.recover）',
   (harness) => {
     function command(db: PersistenceDb, appHome: string) {
-      return composeWorkspaceMaintenanceCommand(
+      return composeWorkspaceMaintenanceForTest(
         withWorkspaceMaintenancePorts({
           db,
           appHome,

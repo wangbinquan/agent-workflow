@@ -1,104 +1,56 @@
-import type {
-  MaintenanceMemberSnapshot,
-  RecoverableTerminalMaintenanceClaim,
-  TerminalMaintenanceClaim,
-  TerminalMaintenanceOperation,
-  TerminalMaintenanceState,
-} from '@/modules/task-execution/public/participants'
+// RFC-724 (RFC-294 W5 step one): Task Execution owns the task workspace reclamation — candidates, the task row's lease, the
+// terminal-maintenance claim, the final stamp and recovery. Source Control keeps the physical half (the reclamation
+// participant below) and the three phases that read no task state: scratch, orphan worktree and partial clone.
 
-export interface WorkspaceTaskRecord {
+/** What a reclamation reads of a task workspace (the caller may pass a wider record; the hosted adapter forwards it). */
+export interface TaskWorkspaceReclamationTarget {
   readonly id: string
-  readonly status: string
+  readonly spaceKind: string
   readonly repoPath: string
   readonly worktreePath: string
-  readonly branch: string
-  readonly baseBranch: string
-  readonly spaceKind: string
-  readonly startedAt: number
-  readonly finishedAt: number | null
-  readonly workspacePruningAt: number | null
-  readonly workspacePruneCause: string | null
-  readonly workspacePrunedAt: number | null
-  readonly lifecycleEventRevision: number
 }
 
-export interface WorkspaceTaskRepositoryRecord {
+/** What a reclamation reads of one repository mount of a task workspace. */
+export interface TaskWorkspaceReclamationMount {
   readonly mountPath: string
   readonly repoPath: string
   readonly worktreePath: string
-  readonly branch: string
-  readonly baseBranch: string
 }
 
-export interface WebhookWorkspaceClaimRecord {
-  readonly id: string
-  readonly workspacePruningAt: number
-}
-
-export interface WorkspaceMaintenanceStore {
-  listGcCandidates(): Promise<readonly WorkspaceTaskRecord[]>
-  listTasks(ids: readonly string[]): Promise<readonly WorkspaceTaskRecord[]>
-  listTaskRepositories(taskId: string): Promise<readonly WorkspaceTaskRepositoryRecord[]>
-  anchoredTaskIds(ids: readonly string[]): Promise<ReadonlySet<string>>
-  hasLiveOrRevivableChild(taskId: string): Promise<boolean>
-  claimWorkspace(taskId: string, now: number): Promise<boolean>
-  claimIsoWorkspace(taskId: string, now: number): Promise<boolean>
-  reclaimWebhookWorkspace(taskId: string, expectedAt: number, now: number): Promise<boolean>
-  finalizeWorkspace(taskId: string, now: number): Promise<boolean>
-  releaseIsoClaim(taskId: string, expectedAt?: number): Promise<boolean>
-  healMissingWorkspace(
-    taskId: string,
-    now: number,
-    expected: Pick<WorkspaceTaskRecord, 'worktreePath' | 'lifecycleEventRevision'>,
-  ): Promise<boolean>
-  listStaleWebhookClaims(staleBefore: number): Promise<readonly WebhookWorkspaceClaimRecord[]>
-  /** 终态、无 tombstone、也没有在途认领、却仍记着 worktree 路径的任务（RFC-165 之前被 GC 删掉目录的历史行）。 */
-  listUnstampedTerminalWorkspaces(): Promise<
-    readonly Pick<WorkspaceTaskRecord, 'id' | 'worktreePath' | 'lifecycleEventRevision'>[]
-  >
-}
-
-export interface WorkspaceTerminalMaintenance {
-  snapshotMembers(taskIds: readonly string[]): Promise<readonly MaintenanceMemberSnapshot[]>
-  claim(input: {
-    readonly rootTaskId: string
-    readonly operation: TerminalMaintenanceOperation
-    readonly members: readonly MaintenanceMemberSnapshot[]
-    readonly cleanupPlanJson: string
-    readonly now?: number
-  }): Promise<TerminalMaintenanceClaim>
-  transition(input: {
-    readonly claim: TerminalMaintenanceClaim
-    readonly to: TerminalMaintenanceState
-    readonly now?: number
-    readonly releaseMembers?: boolean
-  }): Promise<TerminalMaintenanceClaim>
-  complete(input: {
-    readonly claim: TerminalMaintenanceClaim
-    readonly now?: number
-  }): Promise<void>
-  listRecoverable(input: {
-    readonly operation?: TerminalMaintenanceOperation
-    readonly rootTaskId?: string
-  }): Promise<readonly RecoverableTerminalMaintenanceClaim[]>
-}
-
-export interface WorkspaceMaintenanceFilesystem {
+/**
+ * The physical half of a task workspace reclamation (the local and hosted adapters implement it). A removal reports whether
+ * the directory existed (`false` once nothing is left, so a repeated call converges) and throws on failure, which keeps
+ * the caller's claim for recovery.
+ */
+export interface TaskWorkspaceReclamationParticipant {
   exists(path: string): boolean | Promise<boolean>
-  isMaterializingTask(taskId: string): boolean | Promise<boolean>
+  /** Task ids that still have an isolation container (the hosted adapter remembers the volume each one was seen in). */
+  listIsoTaskIds(): readonly string[] | Promise<readonly string[]>
   removeWorkspace(
-    task: WorkspaceTaskRecord,
-    repositories: readonly WorkspaceTaskRepositoryRecord[],
+    workspace: TaskWorkspaceReclamationTarget,
+    repositories: readonly TaskWorkspaceReclamationMount[],
   ): Promise<boolean>
-  removeIsoContainer(task: WorkspaceTaskRecord | null, taskId: string): Promise<boolean>
+  removeIsoContainer(
+    workspace: TaskWorkspaceReclamationTarget | null,
+    taskId: string,
+  ): Promise<boolean>
   isMerged(worktreePath: string, baseBranch: string, branch: string): Promise<boolean>
+}
+
+/** Which of these task ids a task still anchors (Task Execution implements it; bootstrap binds it). */
+export interface WorkspaceAnchorQueries {
+  anchoredTaskIds(ids: readonly string[]): Promise<ReadonlySet<string>>
+}
+
+/** The scratch, orphan-worktree and partial-clone phases' filesystem. */
+export interface WorkspaceMaintenanceFilesystem {
+  isMaterializingTask(taskId: string): boolean | Promise<boolean>
   listScratchDirectories():
     | readonly { readonly taskId: string; readonly path: string }[]
     | Promise<readonly { readonly taskId: string; readonly path: string }[]>
   listWorktreeLeaves():
     | readonly { readonly taskId: string; readonly path: string }[]
     | Promise<readonly { readonly taskId: string; readonly path: string }[]>
-  listIsoTaskIds(): readonly string[] | Promise<readonly string[]>
   removeAgedPath(path: string, now: number, minAgeMs: number): Promise<boolean>
   runPartialCloneGc(
     now: number,
@@ -108,3 +60,7 @@ export interface WorkspaceMaintenanceFilesystem {
     readonly removed: number
   }>
 }
+
+/** A deployment's maintenance filesystem: both halves over one adapter (the hosted one shares its observed iso owners). */
+export type WorkspaceMaintenanceEffectsFilesystem = WorkspaceMaintenanceFilesystem &
+  TaskWorkspaceReclamationParticipant

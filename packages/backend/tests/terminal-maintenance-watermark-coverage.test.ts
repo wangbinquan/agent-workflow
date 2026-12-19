@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // Locks in two workspace-GC defects found while chasing a PostgreSQL daemon that
 // warned "workspace prune failed (durable claim kept for recovery)" once per GC
 // tick for ~30 terminal tasks, whose worktrees were therefore never reclaimed.
@@ -29,9 +28,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import { createWorkspaceMaintenanceCommand } from '@/modules/source-control/application/workspaceMaintenance'
+import { createTaskWorkspacePruneCommand } from '@/modules/task-execution/application/taskWorkspacePrune'
 import { createNodeWorkspaceMaintenanceFilesystem } from '@/modules/source-control/infrastructure/nodeWorkspaceMaintenanceFilesystem'
-import { PortWorkspaceMaintenanceStore } from '@/modules/source-control/infrastructure/workspaceMaintenanceStore'
+import { TaskWorkspacePruneStore } from '@/modules/task-execution/infrastructure/taskWorkspacePruneStore'
+import { TaskWorkspaceMaintenanceStore } from '@/modules/task-execution/infrastructure/taskWorkspaceMaintenanceStore'
 import { DrizzleTaskOwnershipPersistence } from '@/modules/task-execution/infrastructure/taskOwnershipPersistence'
 import { operationFamilyKey, requestHash } from '@/modules/task-execution/domain/executionEffect'
 import {
@@ -256,10 +256,10 @@ describeEachProvider('终态维护保留水位覆盖（双引擎）', (harness) 
           { status: 'done', finishedAt: 65, workspacePruningAt: 66 },
         )
 
-        const command = createWorkspaceMaintenanceCommand({
-          store: new PortWorkspaceMaintenanceStore(composeSourceControlTaskPorts(database)),
+        const command = createTaskWorkspacePruneCommand({
+          store: new TaskWorkspacePruneStore(new TaskWorkspaceMaintenanceStore(database)),
           terminalMaintenance: new DrizzleTerminalMaintenancePersistence(database),
-          filesystem: createNodeWorkspaceMaintenanceFilesystem({
+          reclamation: createNodeWorkspaceMaintenanceFilesystem({
             appHome,
             isMaterializingTask: () => false,
             invalidateWorkspacePath: () => {},

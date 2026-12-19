@@ -85,6 +85,13 @@ export type {
   WorkspaceContentParticipant,
 } from '../application/ports/repositoryLaunch'
 
+/**
+ * RFC-724 (RFC-294 W5 step one): the physical half of a task workspace reclamation. Task Execution owns the candidates, the
+ * task row's lease, the terminal-maintenance claim and the final stamp; the local and hosted adapters list iso containers,
+ * answer existence and merge questions and remove directories, reporting whether they existed.
+ */
+export type { TaskWorkspaceReclamationParticipant } from '../application/ports/workspaceMaintenance'
+
 /** Complete repository cleanup acknowledgement after AW finalizes a task deletion. */
 export interface TaskDeletionRepositoryParticipant {
   removeWorktree(input: {

@@ -86,7 +86,7 @@
       "purpose": "owner projection joins task roots/workspaces and child-run facts for workspace GC; no run selection",
       "a7": {
         "status": "closed",
-        "via": "source-control/composition/required-ports.ts#WorkspaceGcTaskPort",
+        "via": "task-execution/application/ports/taskWorkspacePrune.ts#WorkspaceMaintenanceStore",
         "why": "RFC-395 II-b O1: task facts and prune CAS moved into their owner."
       }
     },

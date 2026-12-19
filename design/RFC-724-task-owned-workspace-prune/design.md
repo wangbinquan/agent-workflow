@@ -19,9 +19,11 @@ bootstrap 改绑。不新增 context 边（task-execution → source-control 是
    `removeWorkspace(workspace, repositories) → boolean`、`removeIsoContainer(workspace | null, taskId) → boolean`、`isMerged(worktreePath, baseBranch, branch) → boolean`、
    `listIsoTaskIds()`（iso 段的候选；托管适配器在列举时记下每个 iso 容器的宿主，`removeIsoContainer(null, id)` 靠它找宿主，所以两者必须是**同一个适配器实例**）。
    本地与托管两个适配器各在一个实例上同时实现三段的文件系统端口与这个参与方（类型 `WorkspaceMaintenanceEffectsFilesystem`），`WorkspaceMaintenanceEffects.filesystem()` 交出两半。
-   协议交给它的是**完整的**任务记录（13 个字段）与完整的挂载记录——托管适配器把记录整个展开进辅助命令的参数（`infrastructure/crewstation/workspaceMaintenance.ts` 的 `native`），收窄会改变
-   托管辅助命令的参数（AC-5）；记录类型由 source-control 定义（即今天的 `WorkspaceTaskRecord` / `WorkspaceTaskRepositoryRecord`）。回执语义不变（删除前不存在返回 `false`，重复调用收敛；
-   失败抛错、由协议保留认领）。路径照旧穿过这个参与方——W5 第二步把它们与其余引用一起改成不透明引用。
+   参与方的记录类型只声明删除读的字段（工作区 `TaskWorkspaceReclamationTarget` `{ id, spaceKind, repoPath, worktreePath }`、挂载 `TaskWorkspaceReclamationMount`
+   `{ mountPath, repoPath, worktreePath }`），source-control 的合同里不出现任务状态的词汇；协议交给它的是**完整的**任务记录（13 个字段）与完整的挂载记录——托管适配器把收到的记录
+   整个展开进辅助命令的参数（`infrastructure/crewstation/workspaceMaintenance.ts` 的 `native`），传完整记录才保持辅助命令的参数不变（AC-5，由对拍的托管场景与
+   `rfc370-workspace-maintenance-effects` 钉住）。回执语义不变（删除前不存在返回 `false`，重复调用收敛；失败抛错、由协议保留认领）。路径照旧穿过这个参与方——W5 第二步把它们与其余引用
+   一起改成不透明引用。
 3. **source-control 只留三段**：`createWorkspaceMaintenanceCommand` 只剩 scratch / 孤儿工作树 / partial clone（`WorkspaceMaintenanceCommand.runGcPhase` 只收这三段，`recover` 删去），
    没有认领、恢复与收尾；它要知道的“哪些任务还锚着这些目录”经窄端口 `WorkspaceAnchorQueries.anchoredTaskIds(ids)`（source-control 的 `application/ports` 声明、`required-ports` 转出，
    task-execution 的适配器 `composeWorkspaceAnchorQueries` 以 `existingTaskIds` 实现，bootstrap 绑定），`isMaterializingTask` 仍在它自己的文件系统端口。`ports/workspaceMaintenance.ts`
@@ -82,7 +84,8 @@ bootstrap 的装配点（`daemonApplication.ts`、`daemonSession.ts`、`daemonMo
   `terminal-maintenance-watermark-coverage`、`rfc389-maintenance-worker-graph` 与四个助手（测试用的五段路由助手 `composeWorkspaceMaintenanceForTest`）；钉着形状或文本的
   `rfc294-review-offered-edge-dag`、`rfc317-workspace-phase`、`rfc389-maintenance-worker-root`、`rfc395-o1-cross-context-closure`、`rfc527`、`rfc551`、`terminal-status-single-source`、
   `rfc287-t13`、`rfc423`、`rfc363`、`rfc399`、`rfc338-maintenance-slices` 随改。
-- 门禁：tsgo、eslint、prettier、`lint:promises`、depcheck、`architecture-report --gates`（越图计数 1 → 0）、`tests/architecture/` 全目录、守卫清单（新守卫一行）、共享池。
+- 对拍文件进推送档的 PostgreSQL 通道（`TEST_BACKEND_POSTGRESQL_FILES`，规划器用例 27 → 28；实现门 S1）。
+- 门禁：tsgo、eslint、prettier、`lint:promises`、depcheck、`architecture-report --gates`（越图计数 1 → 0；计数的强制在 `rfc376-structural-guards`）、`tests/architecture/` 全目录、守卫清单（新守卫一行）、共享池。
 
 ## 3. RFC-294 演进
 
@@ -109,3 +112,30 @@ W5 第一步：回收的协议、认领与终戳归 task-execution，source-cont
 - **实测**：门禁前后都过（越图计数 1 → 0，其余 KNOWN 列表不变）；架构与全部后端守卫 467 个文件 4,238 过；回收 / GC / 删除与改动的用例 102 个文件 SQLite 1,329 过、PostgreSQL（62 个引擎相关文件）
   691 过；其余 581 个使用方 4,162 过；共享进程两组都过。变异 33 个抓 32 个（1 个等价：JSON 键序不可观察），全在推送档。补丁 `rfc724-gate-sim.patch` 在 `2ce6277fa` 上干净应用；叠在 RFC-723 之上
   只有两个账本冲突（guard-manifest 的插行顺序、共享池重生成）。
+
+## 6. 集中验证（2026-12-18，scratch 副本，与主树逐文件一致）
+
+- **候选**：`2a9399157` 之上 77 个路径（设计门的模拟补丁叠在 RFC-723 之上：guard-manifest 的新行排到 RFC-723 那一行之后、共享池由同步脚本重生成；另把直接访问清单里一条过期的 `via` 改到新端口，
+  design §0 第 2 条的记录类型按模拟的窄类型订正）；在副本里提交成 scratch 提交 `554378033`（有的守卫从 `git ls-files` 取语料）。录制文件 318 KB 按 HEAD 录下的原样保留（39 个场景里 36 个两个引擎相同，
+  不为省体积改格式、动 HEAD 的录制）。
+- **静态**：tsgo、eslint（`--max-warnings 0`，75 个现存的改动文件）、prettier（本 RFC 的文件；RFC-294 的 design.md 在 HEAD 上就不合 prettier、不在 `format:check` 里）、`lint:promises`、
+  depcheck（5,163 个模块，0 / 0）、`architecture-report --gates`（两个越图计数都为 0）、`sync:backend-pool --check`（ro=838）全过。
+- **核心层**（SQLite，种子 7240，CI 的分片执行器）：四片 26,580 过、0 失败、62 跳过。
+- **两个引擎**（PostgreSQL 17）：受影响的 117 个用例文件里与引擎相关的 62 个，两个引擎全过（1,346 条；对拍 `rfc724-workspace-prune-parity` 78/78）。受影响的用例都不在迁移层。
+
+## 7. 实现门（2026-12-18，本会话派生的只读 subagent，只审功能）
+
+- **对象**：候选 `554378033`（`2a9399157` 之上）。门在改动前的代码 `2a9399157` 上用设计门的驱动重录对拍，78 份转写与 20 份在途行集（认领 id 之外）与提交的录制逐项相同（含设计门后补的两个场景）；
+  另写一份改动前后对拍的探针，经真实的 daemon 应用与维护 worker 图、真实的 git 仓库、本地与托管两种适配器、两个引擎跑五组场景（收尾矩阵、删除失败再恢复、启动接管 webhook 认领、遗留行补戳、
+  删除与收尾相遇、五段作业链、五种状态两类认领的恢复、托管的辅助命令）——转写全同。变异 45 个抓 41 个（1 个等价：字段次序），全在推送的核心层。结论：通过、无 blocking；应改一条、细节五条，处置如下。
+- **S1（P3 / P4 的 PostgreSQL 一半推送时不跑）**：对拍文件不在 `TEST_BACKEND_POSTGRESQL_FILES` 里，核心层只跑 SQLite，两个引擎的承诺只在夜间档兑现 → 加进推送档的 PostgreSQL 通道
+  （`scripts/ci/backend-shards.ts`，规划器用例 27 → 28），同 RFC-717～722。
+- **N1**：生命周期消费者 `task-workspace-prune-nudge` 的绑定改成空操作没有用例红（改动前就如此，§0 第 5 条把它列为改绑的触发点）→ 守卫逐条钉住 daemon 会话里这条绑定的两句
+  （活跃就返回，否则经 task-execution 的命令收尾；逐条比，防止合成一句“活跃才收尾”的反转），带负对照；变异复验抓到。
+- **N2**：对拍依赖 `listGcCandidates` 的行序（没有 ORDER BY，三个场景两个引擎的调用次序本来就不同）→ 不改：今天稳定，加排序会改变调用次序、让对拍失去“与改动前相同”的意义；行序变化时再议。
+- **N3**：commons-manifest 的 `workspace-gc-prune-eligibility-kernel` 一条写 owner 为 task-execution、文件里却留着 source-control 的 scratch 孤儿收割 → 该条只留 task-execution 的协议文件（孤儿收割不读任务状态，
+  不再算本条），一条一个 owner。
+- **N4**：守卫的 P1 只看静态 import / export，看不见 `import()` / `require` → 不改：结构守卫的普查看得见动态边，覆盖在那里。
+- **N5**：`architecture-report --gates` 在计数超过上限时仍退出 0 → 记明：计数的强制在 `rfc376-structural-guards`（越图计数重现即红，门的变异 M30 实测），§2 的“门禁”一条按此理解。
+- **复验**（同一 scratch 副本，提交成 scratch 提交）：tsgo、eslint、`sync:backend-pool --check`、`architecture-report --gates` 全过；`tests/architecture/` 全目录与规划器用例 1,625 过
+  （补齐 N1 的期望之前，新钉的一条按实际代码不带分号红过一次，已按逐条比较改正）；新守卫、账本与规划器 35 过；N1 的变异（绑定改空操作）由新守卫抓到。

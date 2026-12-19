@@ -10,7 +10,7 @@ import { expect, test } from 'bun:test'
 import { createHostedWorkspaceMaintenance } from '@/modules/source-control/infrastructure/crewstation/workspaceMaintenance'
 import { createHostedTaskDeletionRepositories } from '@/modules/source-control/infrastructure/crewstation/taskDeletionRepositories'
 import type { HostedWorkspaceProbe } from '@/modules/source-control/infrastructure/crewstation/taskWorkspace'
-import type { WorkspaceTaskRecord } from '@/modules/source-control/application/ports/workspaceMaintenance'
+import type { WorkspaceTaskRecord } from '@/modules/task-execution/application/ports/taskWorkspacePrune'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 
 function harness(probes: Record<string, HostedWorkspaceProbe> = {}) {
