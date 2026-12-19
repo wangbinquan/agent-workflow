@@ -119,3 +119,5 @@ W9-C2 第三步：恢复与备份一样能追回发起它的请求，补上 RFC-
   `Unexpected network request(s) escaped test mocks: - PUT http://localhost/api/clarify/nr_clarify/draft`（4,077 个用例 1 败），汇总门 `CI required` 随之红。归因：`docs/audit-backlog.md`
   已记的“前端 dom-shared 池：澄清草稿保存逃出用例”（`rfc490-clarify-route` 的草稿保存在它的用例结束之后才发出，落进同一 worker 里下一个用例的窗口；本次是第四次出现）——本提交与
   `c60fba837` 之间前端与 shared 没有任何改动，后者的 run 50431941175 两个前端分片都通过。owner 待定（R31 一类，由用户指定）；按规则不算通过、未重跑，证据记入该条。
+- **后继证据**（2026-12-18）：RFC-724 的提交 `8c08586e1` 的主 CI run 50454972370 全绿，前端两片都过。`6717e42bc` 是它的祖先；本 RFC 的代码、用例与手册路径在两者之间只有两个账本变了
+  （guard-manifest 与共享池各加 RFC-724 的行，本 RFC 的行原样），前端与 shared 没有改动——属于包含本候选的后继证据；上面那格红仍按规则不算通过、未重跑。

@@ -139,3 +139,9 @@ W5 第一步：回收的协议、认领与终戳归 task-execution，source-cont
 - **N5**：`architecture-report --gates` 在计数超过上限时仍退出 0 → 记明：计数的强制在 `rfc376-structural-guards`（越图计数重现即红，门的变异 M30 实测），§2 的“门禁”一条按此理解。
 - **复验**（同一 scratch 副本，提交成 scratch 提交）：tsgo、eslint、`sync:backend-pool --check`、`architecture-report --gates` 全过；`tests/architecture/` 全目录与规划器用例 1,625 过
   （补齐 N1 的期望之前，新钉的一条按实际代码不带分号红过一次，已按逐条比较改正）；新守卫、账本与规划器 35 过；N1 的变异（绑定改空操作）由新守卫抓到。
+
+## 8. CI
+
+- `8c08586e1`（实现，77 个代码、用例与账本路径 + 文档；连同此前本地提交的 RFC-723 Done 记账、RFC-724 设计门文档与 RFC-725 Draft 一起推送）的主 CI run 50454972370：**全绿**，28 格通过——
+  后端核心四片、PostgreSQL 通道（含本 RFC 的对拍）、迁移层八片、前端两片、Ubuntu / Windows / macOS 的 e2e、两个系统的构建、lint 与类型检查、静态检查与设计链接；汇总门 `CI required` 通过；
+  另 3 格按分档跳过。windows-platform run 50454972301 与 maintenance-soak-nightly run 50454972363 都成功。没有需要归因的红。

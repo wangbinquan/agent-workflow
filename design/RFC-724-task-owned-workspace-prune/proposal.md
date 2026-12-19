@@ -1,6 +1,6 @@
 # RFC-724 任务工作区的回收协议归 task-execution（RFC-294 W5 第一步）
 
-- **状态**：In Progress（2026-12-18，设计门之后；同日 Draft）。依据：只读 subagent 的 W5 / W4-E5 调研（HEAD `e2c1d3b08`），本会话读码复核（source-control 的 `application/workspaceMaintenance.ts`、
+- **状态**：Done（2026-12-18，`8c08586e1`，CI run 50454972370 全绿；同日 Draft、设计门之后 In Progress）。依据：只读 subagent 的 W5 / W4-E5 调研（HEAD `e2c1d3b08`），本会话读码复核（source-control 的 `application/workspaceMaintenance.ts`、
   `application/ports/workspaceMaintenance.ts`、`application/maintenanceJobs.ts`、`infrastructure/workspaceMaintenanceStore.ts`、`composition/workspaceMaintenance.ts`、
   `composition/required-ports.ts`，task-execution 的 `application/maintenanceJobs.ts`，`tests/architecture/rfc294-review-offered-edge-dag.test.ts` 的债务账本）。
   用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；
