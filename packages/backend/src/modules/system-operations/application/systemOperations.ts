@@ -1,5 +1,6 @@
 import { projectAdminBackupReceipt } from '../domain/backup'
-import { backupRequestContextOf, type BackupListing } from './backupOperations'
+import type { BackupListing } from './backupOperations'
+import { operationRequestContextOf } from './operationRequest'
 import { projectAdminRecoveryStatus } from '../domain/recovery'
 import type { AdminBackupCoordinatorPort } from './ports/adminBackupCoordinator'
 import type { AdminRestoreCoordinatorPort } from './ports/adminRestoreCoordinator'
@@ -73,19 +74,24 @@ export function createSystemOperationsApplication(deps: {
         // RFC-716: the command context (the request id) reaches the attempt record and the receipt.
         return backupResultViewSchema.parse(
           projectAdminBackupReceipt(
-            await deps.backup.request(input, backupRequestContextOf(context, 'cli')),
+            await deps.backup.request(input, operationRequestContextOf(context, 'cli')),
           ),
         )
       },
     },
     stageRestore: {
-      async execute(_context, input) {
+      async execute(context, input) {
+        // RFC-723: the request that accepts a restore is recorded in its journal (once, at acceptance).
         return stageRestoreResultSchema.parse(
-          await deps.restore.stage(input.artifactRef, {
-            noSafetyBackup: input.noSafetyBackup,
-            noMigrate: input.noMigrate,
-            skipIntegrityCheck: input.skipIntegrityCheck,
-          }),
+          await deps.restore.stage(
+            input.artifactRef,
+            {
+              noSafetyBackup: input.noSafetyBackup,
+              noMigrate: input.noMigrate,
+              skipIntegrityCheck: input.skipIntegrityCheck,
+            },
+            operationRequestContextOf(context, 'cli'),
+          ),
         )
       },
     },
@@ -95,13 +101,17 @@ export function createSystemOperationsApplication(deps: {
       },
     },
     activateLocalRestore: {
-      async execute(_context, input) {
+      async execute(context, input) {
         return localRestoreActivationSchema.parse(
-          await deps.restore.activateLocal(input.artifactRef, {
-            noSafetyBackup: input.noSafetyBackup,
-            noMigrate: input.noMigrate,
-            skipIntegrityCheck: input.skipIntegrityCheck,
-          }),
+          await deps.restore.activateLocal(
+            input.artifactRef,
+            {
+              noSafetyBackup: input.noSafetyBackup,
+              noMigrate: input.noMigrate,
+              skipIntegrityCheck: input.skipIntegrityCheck,
+            },
+            operationRequestContextOf(context, 'cli'),
+          ),
         )
       },
     },

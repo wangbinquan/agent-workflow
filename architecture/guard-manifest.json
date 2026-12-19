@@ -1877,6 +1877,18 @@
       "assertsAbsence": true,
       "classified": true,
       "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc723-operation-request-guards.test.ts",
+      "id": "rfc723-operation-request-guards",
+      "lines": 224,
+      "mechanism": "ast",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
       "file": "packages/backend/tests/rfc709-call-graph-index-host-instance-boundary.test.ts",
       "id": "rfc709-call-graph-index-host-instance-boundary",
       "lines": 1061,

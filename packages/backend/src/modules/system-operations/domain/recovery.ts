@@ -2,6 +2,7 @@
 // (`restoreOperation.ts`); these are the administration views over it.
 
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
+import type { OperationRequestOrigin } from './operationRequest'
 
 export type RestoreDirection = 'same' | 'forward' | 'downgrade'
 
@@ -43,6 +44,8 @@ export interface AdminRestoreOperationView {
   readonly cancelable: boolean
   readonly rollbackEligible: boolean
   readonly guidance: string | null
+  /** RFC-723: the request that accepted the operation (absent when its journal recorded none). */
+  readonly request?: Readonly<{ origin: OperationRequestOrigin; requestId: string | null }>
 }
 
 export interface AdminRecoveryStatus {

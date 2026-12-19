@@ -353,6 +353,8 @@ describe('RFC-349 / RFC-715 PostgreSQL restore administration', () => {
       options: { noSafetyBackup: false, noMigrate: true, skipIntegrityCheck: false },
       times: { acceptedAt: 7 },
     })
+    // RFC-723: the request that staged a legacy marker is unknown, so the adopted journal records none.
+    expect('request' in adopted[0]!.payload).toBe(false)
     expect(existsSync(legacy)).toBe(false)
     expect(readFileSync(journal.artifactPath(adopted[0]!.payload.operationId), 'utf8')).toBe(
       `legacy-archive:${LIVE_GENERATION}`,

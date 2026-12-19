@@ -3,6 +3,7 @@
 // (`CancelStagedRestoreResult`, `RecoveryStatusView`), which RFC-576 infers here.
 import { z } from 'zod'
 import { DATABASE_PROVIDERS } from '@/platform/persistence/databaseProviders'
+import { OperationRequestContextSchema } from '../domain/operationRequest'
 
 const restoredComponentsSchema = z
   .object({ db: z.boolean(), config: z.boolean(), skills: z.boolean() })
@@ -47,6 +48,8 @@ export const restoreOperationViewSchema = z
     cancelable: z.boolean(),
     rollbackEligible: z.boolean(),
     guidance: z.string().nullable(),
+    /** RFC-723: the request that accepted the operation (absent when its journal recorded none). */
+    request: OperationRequestContextSchema.optional(),
   })
   .strict()
 export type RestoreOperationView = z.infer<typeof restoreOperationViewSchema>

@@ -13,6 +13,7 @@
 
 import { z } from 'zod'
 import { DATABASE_PROVIDERS, type DatabaseProvider } from '@/platform/persistence/databaseProviders'
+import { OperationRequestContextSchema } from './operationRequest'
 
 export const BACKUP_KINDS = [
   'manual',
@@ -29,9 +30,6 @@ export type BackupPhase = (typeof BACKUP_PHASES)[number]
 export const BACKUP_RECORD_PHASES = ['requested', ...BACKUP_PHASES] as const
 export type BackupRecordPhase = (typeof BACKUP_RECORD_PHASES)[number]
 
-export const BACKUP_ORIGINS = ['cli', 'http', 'scheduled', 'boot', 'restore', 'internal'] as const
-export type BackupOrigin = (typeof BACKUP_ORIGINS)[number]
-
 /** `bkp_` + a ULID (Crockford base32, time-ordered: lexical order is creation order). */
 export const BACKUP_ID_PATTERN = /^bkp_[0-9A-HJKMNP-TV-Z]{26}$/
 export const isBackupId = (value: string): boolean => BACKUP_ID_PATTERN.test(value)
@@ -45,15 +43,6 @@ const Digest = z.string().regex(/^sha256:[a-f0-9]{64}$/)
 const At = z.number().int().nonnegative()
 const BackupIdSchema = z.string().regex(BACKUP_ID_PATTERN)
 const Provider = z.enum(DATABASE_PROVIDERS)
-
-export const BackupRequestContextSchema = z
-  .object({
-    origin: z.enum(BACKUP_ORIGINS),
-    /** The command's request id (HTTP / CLI), when the caller had one. */
-    requestId: z.string().min(1).max(200).nullable(),
-  })
-  .strict()
-export type BackupRequestContext = z.infer<typeof BackupRequestContextSchema>
 
 export const BackupWriterSchema = z
   .object({
@@ -82,7 +71,7 @@ export const BackupAttemptSchema = z
     fileName: z.string().min(1).max(255),
     startedAt: At,
     writer: BackupWriterSchema,
-    request: BackupRequestContextSchema,
+    request: OperationRequestContextSchema,
     source: z
       .object({ generationId: z.string().nullable(), pointerDigest: Digest.nullable() })
       .strict(),
@@ -148,7 +137,7 @@ export const BackupReceiptSchema = z
       })
       .strict(),
     writer: BackupWriterSchema,
-    request: BackupRequestContextSchema,
+    request: OperationRequestContextSchema,
     verification: z
       .object({
         method: z.literal('gunzip-sha256-tar-inventory'),
@@ -192,7 +181,7 @@ export const BackupAttemptRecordSchema = z
     startedAt: At,
     endedAt: At,
     writer: BackupWriterSchema.nullable(),
-    request: BackupRequestContextSchema.nullable(),
+    request: OperationRequestContextSchema.nullable(),
     error: z.object({ code: z.string().min(1).max(160), message: z.string().max(4000) }).strict(),
   })
   .strict()

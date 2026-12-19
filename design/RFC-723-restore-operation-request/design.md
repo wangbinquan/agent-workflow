@@ -76,3 +76,36 @@ W9-C2 第三步：恢复与备份一样能追回发起它的请求，补上 RFC-
 - **小项**：推导函数三处调用（备份与两个恢复命令）；保留六个来源；再次接受、竞争、采纳旧标记三种情形写明；只有 `status` 多一行；视图字段挂在 `operation` 上；降级用例只在运维提供旧 checkout 时运行；
   与 RFC-722 同改两个账本。另：今天的备份推导没有用例，新用例补上。
 - **实测**：门禁前后都过；SQLite 541 个文件、两个引擎 9 个文件、SQLite 与 PostgreSQL 两个 kill 矩阵（各补 `request` 断言）、共享进程都过；变异 27 个全抓（全在推送的核心层；H5 只在运维提供旧 checkout 时由降级用例抓）。
+
+## 6. 集中验证（2026-12-18，scratch 副本，与主树逐文件一致）
+
+- **候选**：`c60fba837`（RFC-722 的提交）之上 26 个路径，即设计门的模拟补丁原样（它在 RFC-722 改过的两个账本上干净应用；共享池与 guard-manifest 复核一致，不需重生成）。
+  对照 §0 / §2 逐项核过：一个请求结构与一个推导、三处调用、日志与视图的可选字段、`status` 的一行、手册 §3e 与 §2.2、两个 kill 矩阵的断言、降级用例（§2 的备份回执对拍里，两个定时备份当时没有推送档的用例——实现门 S1 补上，§7）；采纳旧标记不记请求已由
+  `rfc349-postgresql-admin-restore` 钉住（两个引擎共用文件日志的采纳路径），不另加。
+- **静态**：tsgo、eslint（`--max-warnings 0`）、prettier（本 RFC 的文件；`docs/release-upgrade-rollback.md` 别处的表格在 HEAD 上就不合 prettier，CI 不查该文件，不动）、`lint:promises`、
+  depcheck、`architecture-report --gates`、`sync:backend-pool --check` 全过（后两者在提交了候选的副本上跑：有的守卫从 `git ls-files` 取语料）。
+- **核心层**（SQLite，种子 7230，CI 的分片执行器）：四片 26,530 过、0 失败、62 跳过；`tests/architecture/` 全目录（156 个文件，在提交了候选的副本上）1,606 过、0 失败、4 跳过（RFC-319 的全量对账）。
+- **迁移层的恢复与备份**（两个引擎，PostgreSQL 17）：`rfc715` 的两个 kill 矩阵（SQLite 23 过、PostgreSQL 26 过，每个情形都断言日志记 `request: cli`）、`rfc716` 的两个备份 kill 矩阵（18、10 过）全过；
+  降级用例 `rfc716-downgrade-restore` 以 v0.20.1 的 checkout 实跑（`AW_TEST_OLDER_BACKEND_MAIN`）2 条全过——本版暂存的恢复日志带 `request`，按 §1 的降级回滚之后旧版本正常服务、日志原样留着（H5）。
+
+## 7. 实现门（2026-12-18，本会话派生的只读 subagent，只审功能）
+
+- **对象**：候选 `0b17bcfb1`（`c60fba837` 之上 26 个路径）。门在两个引擎上以真实进程对拍 `c60fba837` 与候选——安装与登录、待办视图、HTTP / CLI / 定时备份、HTTP 暂存 / 重复 / 取消再暂存、
+  CLI 暂存与取消、启动应用、冷恢复与重复、续做、退回、未知 id 的续做、试运行，每步之后的 `status` 与盘上的回执和日志：规范化之后除了三样预期的新增（日志字段、视图字段、`status` 一行）
+  0 处差异（PostgreSQL 只有 1.5 秒里定时备份个数的时序噪声）；daemon 日志、失败尝试记录与迁移前拷贝的回执相同。手册的降级处方按真实二进制核实（RFC-722 的构建拒绝本版已结束的日志，
+  把操作目录移出即可；v0.20.1 的降级用例 2/2）。变异 33 个：除了预期不抓的“日志带请求”与 guard-manifest 的行数字段（既有性质），全由推送的核心层抓到。结论：通过、无 blocking；
+  应改一条、细节六条，处置如下。
+- **S1（§2 的备份回执对拍只做了一半）**：两个定时备份各自传一个写死的上下文、不经推导，推送档没有用例钉住——把 PostgreSQL 定时备份的来源改成 `cli` 没有用例红，SQLite 的只在迁移层红。
+  处置：定时备份的上下文收成 domain 的一个常量 `SCHEDULED_REQUEST_CONTEXT`（`domain/operationRequest.ts`，两处都用它）；SQLite 的定时备份由本 RFC 的用例、PostgreSQL 的由
+  `rfc349-postgresql-system-operations-composition` 的定时备份用例钉住（都在推送的核心层）；失败尝试与迁移前拷贝由 RFC-716 既有用例钉住（门实测）。§6 的说法随之订正。
+- **N1**：plan T4 的“共享类型”与 §0 第 3 条矛盾 → 改正。**N2**：手册 §3e 说“每份新接受的日志”都带 `request`，采纳旧标记得到的没有 → 改正。
+- **N3**：手册只说“HTTP 请求 id”，没说别处查不到 → 两本手册写明它只记在恢复操作日志里，不出现在 `POST /api/restore` 的回答与 daemon 日志中（§0 第 5 条）。
+- **N4**：守卫里几条按字面的检查对格式敏感，也有绕得过去的写法 → 不改：意图由行为用例覆盖，字面检查是防回流的辅助（改格式时随改）。
+- **N5**：PostgreSQL daemon 的组合经 HTTP 接受暂存没有仓内用例 → 不加：推导与协调器两个引擎是同一段代码（本 RFC 的 PostgreSQL 情形以无服务器的接缝驱动它），PostgreSQL 的门只在目标库为空时
+  接受、要真实服务器；门在进程内对空的真实目标核过一次（日志与视图都记 `{http, …}`，改动前不记）。
+- **N6**：guard-manifest 的行数字段没有用例校验 → 既有性质，不在本 RFC。
+- **用户可见的提示**（门的 Q4）：PostgreSQL 的 daemon 只在目标库为空时接受 HTTP 暂存，所以 PostgreSQL 安装上通常只见 `request: cli`；对已开着的同一备份再次暂存，显示的仍是第一次接受的请求——
+  写进灾难恢复手册 §2.2。
+- **复验**（同一 scratch 副本，候选 28 个路径与主树逐文件一致，提交成 scratch 提交）：tsgo、eslint、`lint:promises`、depcheck、`architecture-report --gates`、`sync:backend-pool --check` 全过；
+  受影响的 116 个用例文件（备份、恢复、系统运维的组合与命令、RFC-716 / 723）加 `tests/architecture/` 全目录共 272 个文件 2,679 过、0 失败、8 跳过；SQLite 的备份 kill 矩阵 18 过；
+  S1 的三个变异（常量、PostgreSQL 一处、SQLite 一处改成 `cli`）各由对应的新用例抓到。

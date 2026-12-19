@@ -4,6 +4,7 @@ import type {
   LocalRestoreActivation,
   RestoreDirection,
 } from '../../domain/recovery'
+import type { OperationRequestContext } from '../../domain/operationRequest'
 import type { RestoreArtifactRef } from '../../public/types'
 
 export interface AdminRestoreCoordinatorPort {
@@ -18,6 +19,8 @@ export interface AdminRestoreCoordinatorPort {
       noMigrate: boolean
       skipIntegrityCheck: boolean
     }>,
+    /** RFC-723: who asked (recorded in the journal when this request accepts the operation). */
+    context?: OperationRequestContext,
   ): Promise<
     Readonly<{
       direction: RestoreDirection
@@ -34,5 +37,7 @@ export interface AdminRestoreCoordinatorPort {
       noMigrate: boolean
       skipIntegrityCheck: boolean
     }>,
+    /** RFC-723: who asked (recorded in the journal when this request accepts the operation). */
+    context?: OperationRequestContext,
   ): Promise<LocalRestoreActivation>
 }

@@ -64,6 +64,8 @@ interface RestoreOperationLike {
     } | null
     /** RFC-717: the folders a rollback parked under `restore-operations/<op>/rolled-back-worktrees/`. */
     readonly worktreesParked?: readonly string[]
+    /** RFC-723: the request that accepted the operation (only when its journal recorded one). */
+    readonly request?: { readonly origin: string; readonly requestId: string | null }
   }
 }
 
@@ -149,6 +151,12 @@ export async function restoreOperationCommand(
         }
         if (status.operation === null) return { output: 'no restore operation\n', status: 'ok' }
         const lines = describeOperation(status.operation, options)
+        // RFC-723: who started it — the HTTP request (with its request id) or the CLI.
+        const request = status.operation.payload.request
+        if (request !== undefined)
+          lines.push(
+            `  request:    ${request.origin}${request.requestId === null ? '' : ` (request id ${request.requestId})`}`,
+          )
         if (status.rollback !== null)
           lines.push(
             `  rollback:   ${status.rollback.eligible ? 'eligible' : `not eligible (${status.rollback.reason})`}`,

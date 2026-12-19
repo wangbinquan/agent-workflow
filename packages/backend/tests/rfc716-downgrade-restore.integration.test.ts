@@ -5,8 +5,12 @@
 // directories) and starts again. The older binary is an operator-provided checkout:
 // `AW_TEST_OLDER_BACKEND_MAIN=<checkout>/packages/backend/src/main.ts` (with its dependencies installed); without it the
 // case is skipped (it cannot be built from this tree).
+// RFC-723 H5: this release's restore journals record the accepting request (`request`). A release older than RFC-715 does
+// not read `restore-operations/` at all, so the same documented downgrade works with an open restore operation of this
+// release on disk (a binary built between RFC-715 and RFC-723 — never released — refuses every journal carrying the
+// field, open or ended: docs/release-upgrade-rollback.md §3e).
 import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
@@ -112,5 +116,47 @@ realTest(
     expect(restored.code).toBe(0)
     expect(restored.output).toContain('restore complete')
     expect(await boot(older, home)).toMatch(/ listening url=/)
+  },
+)
+
+realTest(
+  "RFC-723: an older release ignores this release's restore journal and its request; the documented downgrade still works",
+  async () => {
+    const older = [process.execPath, 'run', olderMain!] as const
+    const current = resolveBackendCliCommand({ forceSource: true })
+    const root = mkdtempSync(join(tmpdir(), 'rfc723-downgrade-'))
+    roots.push(root)
+    const home = join(root, 'home')
+    expect(await boot(older, home)).toMatch(/ listening url=/)
+    expect(await boot(current, home)).toMatch(/ listening url=/)
+    const backups = join(home, 'backups')
+    const copy = readdirSync(backups).find(
+      (name) => name.startsWith('pre-migration-') && name.endsWith('.tar.gz'),
+    )
+    expect(copy).toBeDefined()
+    // This binary stages a restore from the CLI: an open operation whose journal records the request.
+    const backup = await run([...current, 'backup'], home)
+    expect(backup.code).toBe(0)
+    const archive = /backup written: (\S+)/.exec(backup.output)?.[1]
+    expect(archive).toBeDefined()
+    const staged = await run([...current, 'restore', archive!, '--stage'], home)
+    expect(staged.code).toBe(0)
+    const operationId = /STAGED as restore operation (dbm_restore_[a-f0-9]{32})/.exec(
+      staged.output,
+    )?.[1]
+    expect(operationId).toBeDefined()
+    const journal = join(home, 'restore-operations', operationId!, 'operation.json')
+    expect(
+      (JSON.parse(readFileSync(journal, 'utf8')) as { payload: { request?: unknown } }).payload
+        .request,
+    ).toEqual({ origin: 'cli', requestId: null })
+    // The documented downgrade: the older binary restores the pre-migration copy and starts; the journal is untouched.
+    const restored = await run(
+      [...older, 'restore', join(backups, copy!), '--yes', '--no-migrate'],
+      home,
+    )
+    expect(restored.code).toBe(0)
+    expect(await boot(older, home)).toMatch(/ listening url=/)
+    expect(existsSync(journal)).toBe(true)
   },
 )

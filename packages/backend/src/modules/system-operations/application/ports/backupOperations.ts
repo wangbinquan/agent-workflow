@@ -6,10 +6,10 @@ import type {
   BackupAttemptRecord,
   BackupCatalogFacts,
   BackupReceipt,
-  BackupRequestContext,
   BackupWriterKind,
   LegacyArchiveCheck,
 } from '../../domain/backupOperation'
+import type { OperationRequestContext } from '../../domain/operationRequest'
 
 /** What a writer staged into the archive root (the receipt's content-describing half). */
 export interface BackupPayloadSummary {
@@ -31,7 +31,7 @@ export interface BackupPublicationRequest {
   readonly stamp: 'iso' | 'epoch-ms'
   readonly createdAt: number
   readonly provider: DatabaseProvider | null
-  readonly request: BackupRequestContext
+  readonly request: OperationRequestContext
   readonly source: { readonly generationId: string | null; readonly pointerDigest: string | null }
   readonly restoreOperationId: string | null
   assemble(root: string): Promise<BackupPayloadSummary>

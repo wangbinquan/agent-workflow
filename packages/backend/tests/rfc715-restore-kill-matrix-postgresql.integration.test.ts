@@ -9,6 +9,8 @@
 // checks that verification rebuilt it completely, including a kill inside the worktree step (`restore-worktree-added`,
 // research D2). The PostgreSQL restore door now refuses an archive with skill rows and no skills tree as SQLite's does
 // (it used to accept it and restore an empty tree); `--skip-integrity-check` admits it.
+// RFC-723: every case is accepted by the CLI and finished by another process (the rerun or the boot); the verified journal
+// still names the CLI as the accepting request (the PostgreSQL half of the SQLite matrix's check).
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -181,6 +183,7 @@ async function expectRestored(home: KillMatrixHome, previous: string | null): Pr
   expect(await users()).toEqual(['alice'])
   expect(retentionOf(home)).toBe(7)
   expect(skillsOf(home)).toEqual(['skillA'])
+  expect(verified[0]!.request).toEqual({ origin: 'cli', requestId: null })
 }
 
 const PG_POINTS = [

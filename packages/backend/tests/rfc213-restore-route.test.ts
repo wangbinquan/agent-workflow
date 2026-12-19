@@ -9,6 +9,9 @@
 // RFC-717: the daemon runs the restore door of POST /api/restore, and that door's skills check is the skills archive
 // member's — both daemon assemblies (SQLite and PostgreSQL) bind it; an upload whose database has skill rows but no
 // skills tree is refused 400 on both (the PostgreSQL daemon used to stage it).
+// RFC-723: the staged operation records the request that accepted it — over HTTP, the command context's correlation id
+// (this harness mints `rfc213-route`) — and GET /api/restore/pending names it; an operation staged without a request
+// (the in-process helper) has no such field in the view.
 
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -197,6 +200,12 @@ describe('POST /api/restore', () => {
     const [operation] = operationsOf(appHome)
     expect(operation?.payload).toMatchObject({ mode: 'staged', phase: 'accepted', status: 'open' })
     expect(body.operationId).toBe(operation!.payload.operationId)
+    // RFC-723: the accepting request is recorded with the command's correlation id, and the view names it.
+    expect(operation!.payload.request).toEqual({ origin: 'http', requestId: 'rfc213-route' })
+    const view = (await (await app.request('/api/restore/pending')).json()) as {
+      operation: { request?: unknown } | null
+    }
+    expect(view.operation?.request).toEqual({ origin: 'http', requestId: 'rfc213-route' })
     // The upload is released after staging (the operation keeps its own copy).
     expect(readdirSync(join(appHome, '.restore-upload'))).toEqual([])
   })
@@ -333,6 +342,8 @@ describe('impl-gate P1-5 — admin gate + pending visibility + cancel', () => {
       phase: 'accepted',
       cancelable: true,
     })
+    // RFC-723: staged without a request (the in-process helper): the view has no request field.
+    expect(got.operation !== null && 'request' in got.operation).toBe(false)
 
     const del = (await (
       await app.request('/api/restore/pending', { method: 'DELETE' })

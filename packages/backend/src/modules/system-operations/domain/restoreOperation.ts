@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { canonicalSchemaJson, digestSchemaContract } from '@/platform/persistence/schemaContract'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
+import { OperationRequestContextSchema, type OperationRequestContext } from './operationRequest'
 
 export const RESTORE_OPERATION_PHASES = ['accepted', 'staged', 'replaced', 'verified'] as const
 export type RestoreOperationPhase = (typeof RESTORE_OPERATION_PHASES)[number]
@@ -157,6 +158,12 @@ export const RestoreOperationPayloadSchema = z
      * operation reconstructed; written only when there is one, older journals omit it).
      */
     worktreesParked: z.array(z.string().min(1).max(200)).optional(),
+    /**
+     * RFC-723: the request that accepted the operation (HTTP with its request id, or the CLI), recorded once at
+     * acceptance — a resume of the same operation never rewrites it. Written only when the acceptance knew it (an
+     * adopted pre-RFC-715 marker does not); older journals omit it.
+     */
+    request: OperationRequestContextSchema.optional(),
   })
   .strict()
 export type RestoreOperationPayload = z.infer<typeof RestoreOperationPayloadSchema>
@@ -239,6 +246,8 @@ export function newRestoreOperation(input: {
   readonly options: RestoreOperationPayload['options']
   readonly owner: RestoreOperationOwner
   readonly now: number
+  /** RFC-723: the accepting request (omitted when unknown). */
+  readonly request?: OperationRequestContext
 }): RestoreOperation {
   const identity = restoreOperationIdentity(input)
   return sealRestoreOperation({
@@ -269,6 +278,9 @@ export function newRestoreOperation(input: {
     failure: null,
     endReason: null,
     result: null,
+    ...(input.request === undefined
+      ? {}
+      : { request: { origin: input.request.origin, requestId: input.request.requestId } }),
   })
 }
 

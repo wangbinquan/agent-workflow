@@ -134,10 +134,12 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
   // command, which drops the kind, so those scheduled backups were written as manual `agent-workflow-*` archives.
   test('RFC-426 hosted: the scheduled backup reaches the selected platform backup once; manual input unchanged', async () => {
     const requests: unknown[] = []
+    const contexts: unknown[] = []
     const systemOperations = composeFixture({
       backup: {
-        async request(input) {
+        async request(input, context) {
           requests.push(input)
+          contexts.push(context)
           return {
             path: 'object-reference',
             sizeBytes: 1,
@@ -152,6 +154,8 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
 
     await systemOperations.scheduledBackup()
     expect(requests).toEqual([{ includeWorktrees: false, kind: 'scheduled' }])
+    // RFC-723 implementation gate S1: the scheduled backup records the scheduler without a request id (RFC-716 value).
+    expect(contexts).toEqual([{ origin: 'scheduled', requestId: null }])
     await systemOperations.application.commands.requestBackup.execute(
       systemOperations.localContext,
       { includeWorktrees: true },

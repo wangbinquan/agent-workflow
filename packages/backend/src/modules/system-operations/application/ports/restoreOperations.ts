@@ -3,6 +3,7 @@
 // operations view lets every physical recovery operation see the others; owners normalise their own rows.
 import type { RestoreNormalizationParticipant } from './restoreNormalization'
 export type { RestoreNormalizationParticipant }
+import type { OperationRequestContext } from '../../domain/operationRequest'
 import type {
   OpenPhysicalOperation,
   RestoreOperation,
@@ -135,4 +136,6 @@ export interface RestoreRequest {
   readonly artifactPath: string
   readonly mode: RestoreOperationMode
   readonly options: RestoreOperationPayload['options']
+  /** RFC-723: who asked — recorded in the journal when this request accepts the operation (a resume keeps the first). */
+  readonly request?: OperationRequestContext
 }

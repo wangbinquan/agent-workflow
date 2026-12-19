@@ -438,6 +438,23 @@ discard 结束该操作并处理其目标残留，源不变；它不是清理源
 返回 epoch 1 使用本节的首写前 switch rollback，或切换前备份与旧 build。不要把旧命令的
 OK / BLOCKED 当成 epoch-2 的回退许可。
 
+### 3e. 恢复操作日志与降级（RFC-715 / RFC-723）
+
+恢复操作日志 `restore-operations/<operationId>/operation.json` 是严格结构：读到不认识的字段就当作损坏——
+`restore status` 报 `restore operation journal is corrupt`、daemon 拒绝启动、再暂存恢复也被拒；启动时逐份读所有操作日志，
+**已结束的操作（取消、退回、完成）同样如此**。RFC-723 起，经 HTTP 或 CLI 接受的恢复日志多一个 `request`（接受它的请求：HTTP 带请求 id，
+或 CLI；采纳 RFC-715 之前的暂存标记得到的日志没有它），`restore status` 多一行 `request:`。请求 id 只记在恢复操作日志里，
+不出现在 `POST /api/restore` 的回答与 daemon 日志中。
+
+- **降级到发布版（v0.20.1 及更早）**：这些版本没有恢复操作日志，不读 `restore-operations/`，`request` 不影响降级
+  （实测：本版暂存一次恢复后，按 §1 的降级回滚 `restore <迁移前拷贝> --yes --no-migrate` 再启动，旧版本正常服务）。
+  开着的恢复会被旧版本无视，见[灾难恢复 §2.2「失败、取证与降级」](./disaster-recovery.md)：降级前先把恢复续完或退回。
+- **降级到 RFC-715 与 RFC-723 之间从 main 构建的二进制（没有发布版）**：它拒绝本版写下的**每一份**恢复日志，开着的与已结束的都一样，
+  “先结束或取消进行中的恢复”也没有用。前滚回本版；必须换回那种构建时，先用本版把开着的恢复续完或取消，再把已结束的操作目录
+  移出 `restore-operations/`（它们只是记录）。
+- RFC-715～RFC-723 须进同一个发布版（其间不发版）：否则从含 RFC-723 的版本降级到那个中间版本，就是上一条的情形。
+  以后给恢复日志加字段同样会让上一个发布版拒绝新日志，加字段的 RFC 要写明降级处理。
+
 ---
 
 ## 4. 备份

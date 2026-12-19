@@ -14,9 +14,9 @@ import {
   reusableSafetyCopy,
   type BackupAttemptRecord,
   type BackupCatalogEntry,
-  type BackupRequestContext,
   type BackupRetentionPolicy,
 } from '../domain/backupOperation'
+import { SCHEDULED_REQUEST_CONTEXT, type OperationRequestContext } from '../domain/operationRequest'
 import type { AdminBackupReceipt } from '../domain/backup'
 import { SCHEDULED_BACKUP_REQUEST } from '../domain/backup'
 import type { AdminBackupCoordinatorPort } from './ports/adminBackupCoordinator'
@@ -70,7 +70,7 @@ export interface BackupPruneResult {
 export interface BackupOperations {
   request(
     input: Readonly<{ includeWorktrees: boolean; kind?: 'manual' | 'scheduled' }>,
-    context: BackupRequestContext,
+    context: OperationRequestContext,
     options: { readonly prepare: boolean },
   ): Promise<PublishedBackup>
   preMigrationCopy(input: PreMigrationCopyInput): Promise<void>
@@ -415,17 +415,6 @@ export function createBackupOperations(deps: BackupOperationsDependencies): Back
   return Object.freeze(operations)
 }
 
-/** The request context a backup records: the command's request id (HTTP) or the CLI / scheduler origin. */
-export function backupRequestContextOf(
-  context: unknown,
-  fallback: BackupRequestContext['origin'],
-): BackupRequestContext {
-  const correlationId = (context as { correlationId?: unknown } | null)?.correlationId
-  return typeof correlationId === 'string' && correlationId.length > 0
-    ? { origin: 'http', requestId: correlationId.slice(0, 200) }
-    : { origin: fallback, requestId: null }
-}
-
 export function projectPublishedBackup(published: PublishedBackup): AdminBackupReceipt {
   const members = published.receipt.members
   return Object.freeze({
@@ -470,11 +459,9 @@ export function createLocalBackupCoordinator(
     backup: createLocalBackupPort(operations),
     scheduledBackup: async () =>
       projectPublishedBackup(
-        await operations.request(
-          SCHEDULED_BACKUP_REQUEST,
-          { origin: 'scheduled', requestId: null },
-          { prepare: options.scheduledPreparation },
-        ),
+        await operations.request(SCHEDULED_BACKUP_REQUEST, SCHEDULED_REQUEST_CONTEXT, {
+          prepare: options.scheduledPreparation,
+        }),
       ),
   })
 }

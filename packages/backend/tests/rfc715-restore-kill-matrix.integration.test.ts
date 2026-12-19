@@ -9,6 +9,8 @@
 // the resume used to skip the half-built worktree as "already present" — research D2). A rollback parks the rebuilt
 // worktree (D3), and the CLI's restore door refuses an archive with skill rows and no skills tree unless
 // `--skip-integrity-check` is given.
+// RFC-723: every case is accepted by the CLI (`restore --yes` / `--stage`) and finished by another process (the rerun or
+// the boot): the verified journal still names the CLI as the accepting request, and `restore status` prints it.
 import { Database } from 'bun:sqlite'
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -100,6 +102,8 @@ function expectRestored(home: KillMatrixHome, originalGeneration: string): void 
   expect(skillsOf(home)).toEqual(['skillA'])
   // RFC-717 AC-3 (implementation gate N2): every case lost the worktree first; the journal records it rebuilt.
   expect(verifiedWorktrees(home)).toEqual({ reconstructed: 1, skipped: undefined })
+  // RFC-723: accepted by the CLI; no later process (rerun, boot) rewrote the request.
+  expect(verified[0]!.request).toEqual({ origin: 'cli', requestId: null })
 }
 
 describe('RFC-715 SQLite cold restore killed at every phase boundary', () => {
@@ -244,7 +248,10 @@ describe('RFC-715 SQLite verification failure and rollback (AC-2)', () => {
     // gate S2: the binary passes its data directory to both).
     const parkedLine = `  parked:     1 worktree(s) in ${parked}: ${worktree.taskId}`
     expect(rolledBack.output).toContain(parkedLine)
-    expect((await cli(home, ['restore', 'status'])).output).toContain(parkedLine)
+    const status = (await cli(home, ['restore', 'status'])).output
+    expect(status).toContain(parkedLine)
+    // RFC-723: the status names the accepting request (the CLI, without a request id).
+    expect(status).toContain('\n  request:    cli\n')
     expect(readdirSync(parked)).toEqual([worktree.taskId])
     expect(readFileSync(join(parked, worktree.taskId, 'file.txt'), 'utf8')).toBe('IN FLIGHT\n')
     const journal = restoreOperations(home).find(

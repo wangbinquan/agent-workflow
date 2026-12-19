@@ -60,6 +60,12 @@ export function projectRestoreOperationView(
     cancelable: canCancelRestore(operation),
     rollbackEligible: rollback?.eligible === true,
     guidance: p.status === 'open' ? restoreGuidance(operation) : null,
+    // RFC-723: the accepting request, only when the journal recorded one (the other fields are unchanged).
+    ...(p.request === undefined
+      ? {}
+      : {
+          request: Object.freeze({ origin: p.request.origin, requestId: p.request.requestId }),
+        }),
   })
 }
 
@@ -92,11 +98,12 @@ export function createRestoreOperationCoordinator(input: {
   const coordinator: AdminRestoreCoordinatorPort = {
     plan: (artifactRef, options) => input.plan(input.artifacts.pathOf(artifactRef), options),
 
-    async stage(artifactRef, options) {
+    async stage(artifactRef, options, context) {
       const outcome = await input.operations().request({
         artifactPath: input.artifacts.pathOf(artifactRef),
         mode: 'staged',
         options,
+        ...(context === undefined ? {} : { request: context }),
       })
       return Object.freeze({
         direction:
@@ -151,7 +158,7 @@ export function createRestoreOperationCoordinator(input: {
       return Object.freeze({ cleared: (await input.operations().cancel()).cleared })
     },
 
-    async activateLocal(artifactRef, options) {
+    async activateLocal(artifactRef, options, context) {
       const pid = mechanisms.readPidFromLock(input.lockPath)
       if (pid !== null && mechanisms.isProcessAlive(pid)) return { status: 'daemon-running', pid }
       let lock: ReturnType<typeof acquireLock>
@@ -165,6 +172,7 @@ export function createRestoreOperationCoordinator(input: {
           artifactPath: input.artifacts.pathOf(artifactRef),
           mode: 'cold',
           options,
+          ...(context === undefined ? {} : { request: context }),
         })
         const p = outcome.operation.payload
         return {

@@ -132,6 +132,7 @@ import { createPostgresqlAdminBackupCoordinator } from './infrastructure/postgre
 export type PostgresqlBackupCoordinatorFactory = typeof createPostgresqlAdminBackupCoordinator
 export { createPostgresqlAdminBackupCoordinator }
 import { SCHEDULED_BACKUP_REQUEST } from './domain/backup'
+import { SCHEDULED_REQUEST_CONTEXT } from './domain/operationRequest'
 import {
   createLiveRestoreStageInputCodec,
   createRestoreArtifactIngress,
@@ -399,8 +400,7 @@ export function composePostgresqlSystemOperations(deps: {
     adapter: {
       backup,
       restore,
-      scheduledBackup: () =>
-        backup.request(SCHEDULED_BACKUP_REQUEST, { origin: 'scheduled', requestId: null }),
+      scheduledBackup: () => backup.request(SCHEDULED_BACKUP_REQUEST, SCHEDULED_REQUEST_CONTEXT),
       localBackups: createLocalBackupOperations({ appHome }),
     },
   })

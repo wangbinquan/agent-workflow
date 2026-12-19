@@ -294,13 +294,18 @@ agent-workflow stop && agent-workflow start
 **查看 / 取消暂存**：
 
 ```bash
-agent-workflow restore status        # 在途或最近一次恢复操作：id、阶段、新旧代次、失败细节、可否退回
+agent-workflow restore status        # 在途或最近一次恢复操作：id、阶段、新旧代次、失败细节、可否退回、发起它的请求（HTTP 请求 id 或 CLI）
 agent-workflow restore cancel        # 取消还没开始应用的暂存（daemon 须已停；运行中用下面的 API）
 curl -H "Authorization: Bearer <admin token>" http://127.0.0.1:8720/api/restore/pending
 curl -X DELETE -H "Authorization: Bearer <admin token>" http://127.0.0.1:8720/api/restore/pending
 ```
 
 PostgreSQL 的暂存一旦开始往目标库写，就不能再取消（取消会留下一个下次启动用不了的非空目标），只能续完。
+
+`restore status` 的 `request:` 行（RFC-723）说明这次恢复是经 HTTP（带请求 id）还是 CLI 接受的；对已开着的同一备份再次暂存不改写它，
+显示的仍是第一次接受的请求。请求 id 只记在恢复操作日志里，不出现在 `POST /api/restore` 的回答与 daemon 日志中——它回答“经哪条路、
+是哪一次接受”，不用来对请求日志。PostgreSQL 的 daemon 只在目标库为空时接受 HTTP 暂存（非空即拒，与以前相同），所以 PostgreSQL
+安装上通常看到的是 `request: cli`。
 
 #### 失败、取证与降级
 
@@ -313,7 +318,8 @@ RFC-715 之前的二进制留下的暂存（`.restore-pending/`、`.restore-pend
 （内含 `error.txt`）并在启动日志里说明，不应用。隔离目录不会自动清理，取证后手工删除。
 
 **降级**：恢复操作开着时换回 RFC-715 之前的二进制，它看不见 `restore-operations/`，会按指针服务——可能是一个还没验证的新代次，
-且它写入之后新二进制的验证会失败、只能退回。降级前先把恢复续完或退回。
+且它写入之后新二进制的验证会失败、只能退回。降级前先把恢复续完或退回。RFC-723 起操作日志记下发起它的请求（`request`），
+介于 RFC-715 与 RFC-723 之间的构建读不了这样的日志，见[发布 / 升级 / 回滚 §3e](./release-upgrade-rollback.md)。
 
 ### 2.3 epoch-1 备份通过 converter 恢复
 

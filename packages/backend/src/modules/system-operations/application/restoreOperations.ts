@@ -345,6 +345,8 @@ export function createRestoreOperationsApplication(
         options: input.options,
         owner: deps.owner(),
         now: deps.now(),
+        // RFC-723: recorded once, here — the resume, duplicate and race paths above and below keep the journal's own.
+        ...(input.request === undefined ? {} : { request: input.request }),
       })
       const accepted = await deps.journal.accept(created, input.artifactPath)
       if (accepted === null) {
