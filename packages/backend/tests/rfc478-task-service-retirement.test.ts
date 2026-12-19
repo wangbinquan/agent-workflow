@@ -401,8 +401,10 @@ describe('RFC-478 —— 准备绑定与清理账本', () => {
     expect(preparation).not.toContain('repositoryPreparation?:')
     // The deleted no-binding fallback took `repositoryWorkspace`; only a comment still names it.
     expect(codeOnly(preparation)).not.toContain('repositoryWorkspace')
+    // RFC-725: the stale-preparation reclaim (with its group member resolution) moved into source-control; the binding
+    // offers it whole.
     expect(read(TE + 'infrastructure/repositoryPreparationBinding.ts')).toContain(
-      '  groupCachedRepoIds(groupId: string): Promise<readonly string[]>\n',
+      '  reclaimStalePreparation(task: StalePreparationTask, log: Logger): Promise<void>\n',
     )
     // RFC-499: the preparation binding moved from composition/repositoryPreparation.ts into infrastructure.
     const binding = read('modules/source-control/infrastructure/repositoryPreparationBridge.ts')
@@ -412,14 +414,18 @@ describe('RFC-478 —— 准备绑定与清理账本', () => {
       '          groupId,\n' +
       '        )\n'
     const groupName = binding.indexOf('    async groupName(groupId: string): Promise<string> {')
-    const memberIds = binding.indexOf(
-      '    async groupCachedRepoIds(groupId: string): Promise<readonly string[]> {',
-    )
     expect(groupName).toBeGreaterThan(0)
-    expect(memberIds).toBeGreaterThan(groupName)
-    expect(binding.slice(groupName, memberIds)).toContain(resolution)
-    expect(binding.slice(memberIds, binding.indexOf('    legacy: {', memberIds))).toContain(
-      resolution + '      ).repos.map((repository) => repository.cachedRepoId)\n',
+    expect(binding.slice(groupName, binding.indexOf('    legacy: {', groupName))).toContain(
+      resolution,
+    )
+    // The reclaim resolves the members with the same resolution over the same store.
+    const reclaim = read('modules/source-control/infrastructure/local/stalePreparationReclaim.ts')
+    expect(reclaim).toContain(
+      '      const layout = await resolveRepoGroupLayout(\n' +
+        '        composeRepositoryWorkspaceStore(input.db, input.taskPorts),\n' +
+        '        requestedSource.repoGroupId,\n' +
+        '      )\n' +
+        '      for (const cachedRepoId of layout.repos.map((repository) => repository.cachedRepoId)) {\n',
     )
   })
 

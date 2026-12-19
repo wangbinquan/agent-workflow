@@ -1,4 +1,6 @@
 import { testExecutionPermits } from './executionPermits'
+import { localWorkspaceGitOperations } from './workspaceGitOperations'
+import { Paths } from '@/platform/configuration/installationPaths'
 import { testChildTaskBudget } from './childTaskBudget'
 import { testTaskTerminalWatch } from './taskTerminalWatch'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
@@ -202,6 +204,11 @@ export function composeTaskExecutionTestRuntime(
     terminalWorkspacePrune?: TerminalWorkspacePrunePolicy
     /** RFC-669: the task topic the drives publish on (a case that reads the frames passes its own). */
     realtime?: TaskRealtimeTopic
+    /**
+     * RFC-725: the storage root of the local isolation factory (the binding no longer carries the drive's app home);
+     * `Paths.root` as the daemon roots it, unless a case roots its scenes elsewhere.
+     */
+    appHome?: string
   }> = {},
 ) {
   const realtime = options.realtime ?? testTaskRealtimeTopic()
@@ -237,8 +244,11 @@ export function composeTaskExecutionTestRuntime(
       }),
       workspaceExcludeProfilesFor: composeTaskWorkspaceExcludeProfilesFor(),
       // RFC-527: the local workspace factories the drive participant used to build.
-      isolationWorkspaces: createLocalIsolationWorkspaceFactory(),
+      isolationWorkspaces: createLocalIsolationWorkspaceFactory({
+        appHome: options.appHome ?? Paths.root,
+      }),
       repositoryGitWorkspaces: createFileRepositoryGitWorkspaceFactory(),
+      workspaceGitOperations: localWorkspaceGitOperations,
       db,
       createWorkflowExecutionQueries,
       ...singleProcessDeploymentPorts(db, terminalWorkspacePrune),
@@ -353,8 +363,16 @@ export function createPoisonSchedulerDriver(
 export function createTaskExecutionTestTopology(input: {
   readonly db: DbClient
   readonly driver: 'real' | 'noop' | 'poison' | SchedulerDriverPort
+  /**
+   * RFC-725: the storage root of the runtime's local isolation factory (`Paths.root` by default, as the daemon roots it).
+   * A case whose drives run under their own app home passes it, so a resumed drive finds the scenes its first drive made.
+   */
+  readonly appHome?: string
 }): SchedulerRuntimeTopology {
-  const topology = composeTaskExecutionTestRuntime(input.db).topology
+  const topology = composeTaskExecutionTestRuntime(
+    input.db,
+    input.appHome === undefined ? {} : { appHome: input.appHome },
+  ).topology
   const schedulerDriver =
     input.driver === 'real'
       ? topology.schedulerDriver
@@ -430,8 +448,11 @@ export function runTaskWithRealTestTopology(
     options.repositoryPublicationTransport ?? createTestRepositoryPublicationTransport()
   // RFC-527: the local workspace factories the selections used to build when a test gave none.
   const isolationWorkspaces = selectIsolationWorkspaceFactory(
-    options.isolationWorkspaces ?? createLocalIsolationWorkspaceFactory(),
+    options.isolationWorkspaces ??
+      createLocalIsolationWorkspaceFactory({ appHome: options.appHome }),
   )
+  // RFC-725: the standalone deployment's workspace git operations, unless a case gives its own.
+  const workspaceGitOperations = options.workspaceGitOperations ?? localWorkspaceGitOperations
   const repositoryGitWorkspaces = selectRepositoryGitWorkspaceFactory(
     options.repositoryGitWorkspaces ?? createFileRepositoryGitWorkspaceFactory(),
   )
@@ -496,6 +517,7 @@ export function runTaskWithRealTestTopology(
       repositoryPublicationTransport,
       isolationWorkspaces,
       repositoryGitWorkspaces,
+      workspaceGitOperations,
       realtime,
     }),
   })
@@ -510,6 +532,7 @@ export function runTaskWithRealTestTopology(
       taskAgentRuns,
       taskScriptRuns,
       workspaceExcludeProfiles,
+      workspaceGitOperations,
       identityAccess,
       memoryInjectionQueries,
       observationInvocations,

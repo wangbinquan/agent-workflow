@@ -256,7 +256,6 @@ export function createAgentNodeExecutionPorts(state: TaskMechanicsState): AgentN
       createIsoUnderLock: (isoKeyRunId, log) =>
         createIsoUnderLock({
           writeSem: state.writeSem,
-          appHome: state.opts.appHome,
           taskId: state.taskId,
           binding: isolatedRunBinding(state),
           isoKeyRunId,

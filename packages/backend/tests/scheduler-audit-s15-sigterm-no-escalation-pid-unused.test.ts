@@ -254,7 +254,8 @@ describe('S-15 guard: nodeRuns.pid is consumed by process governance', () => {
     ).toBeGreaterThan(retryKill)
     const effects = readFileSync(RETRY_EFFECTS, 'utf8')
     expect(countNonCommentMatches(effects, /killStaleRunProcessTree\(run\)/g)).toBe(1)
-    expect(effects).toContain('rollbackNodeRunWorktrees(target, run.rollback, {}, log)')
+    // RFC-725: the rollback runs on the deployment's workspace git operations.
+    expect(effects).toContain('rollbackNodeRunWorktrees(target, run.rollback, {}, log, git)')
   })
 
   test('stuck detector grew the S5 rule and surfaces pid in its detail', () => {

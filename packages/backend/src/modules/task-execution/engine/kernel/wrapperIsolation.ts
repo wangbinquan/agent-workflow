@@ -151,7 +151,6 @@ export async function createOrRebuildWrapperIso(
   // locked — wrapper execution itself remains concurrent.
   const handle = await createIsoUnderLock({
     writeSem: ports.writeSem,
-    appHome: ports.appHome,
     taskId,
     isoKeyRunId: wrapperRunId,
     canonRepos: ports.repos,

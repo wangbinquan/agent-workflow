@@ -1,10 +1,7 @@
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { testExecutionPermits } from './helpers/executionPermits'
-import {
-  composeRepositoryPreparationLookup,
-  createFileWorkspaceUploadContentFactory,
-} from '@/modules/source-control/composition'
+import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
@@ -141,6 +138,17 @@ const DEFERRED_PREPARATION = resolve(
   'task-execution',
   'infrastructure',
   'deferredRepositoryPreparation.ts',
+)
+// RFC-725: the stale-preparation reclaim's new home (source-control's local infrastructure).
+const STALE_PREPARATION_RECLAIM = resolve(
+  import.meta.dir,
+  '..',
+  'src',
+  'modules',
+  'source-control',
+  'infrastructure',
+  'local',
+  'stalePreparationReclaim.ts',
 )
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'aw-rfc287-t13-home-'))
 
@@ -1268,7 +1276,6 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
             deps: { db: db2, schedulerDriver: schedulerDriver2, configPath: cfgPath },
             appHome: home,
             repositoryPreparation: composeDeferredRepositoryPreparation({
-              repositoryPreparationLookup: composeRepositoryPreparationLookup(db2),
               repositoryPreparation: composeRepositoryPreparation(
                 withLocalRepositoryPreparation({
                   db: db2,
@@ -1280,7 +1287,6 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
               db: db2,
               createWorkflowExecutionQueries,
               terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-              appHome: home,
 
               gitBaselineSyncWindowMs: 0,
               cloneTimeoutMs: 3000,
@@ -2281,8 +2287,9 @@ describe('RFC-287 五轮门 —— 对抗输入', () => {
 // RFC-287 五轮门 · Codex「专审第四轮修复」抓到的 6 条新回归 + 1 条没修净的老问题。
 // 共同点:全部是**修复自身的收尾**没做干净,不是原始需求没做。
 describe('RFC-287 五轮门 —— 第四轮修复的收尾', () => {
+  // RFC-725: the reclaim moved verbatim into source-control (with the `{appHome}/worktrees` layout it scans).
   const reclaim = (): string => {
-    const src = readSrc(DEFERRED_PREPARATION, 'utf8')
+    const src = readSrc(STALE_PREPARATION_RECLAIM, 'utf8')
     const i = src.indexOf('async function reclaimStalePrepArtifacts(')
     expect(i, '应有 reclaimStalePrepArtifacts').toBeGreaterThan(-1)
     return src.slice(i, src.indexOf('\n}\n', i))
@@ -2367,24 +2374,10 @@ describe('RFC-287 五轮门 —— 第四轮修复的收尾', () => {
   test('F6：worktree prune 必须持 registry 锁（与 add/remove 同一把）', () => {
     // prune 会改 common-dir registry：不持锁时会观察并删掉另一个任务正在 add 的
     // 半初始化注册项。util/git.ts 的锁注释里记着这类真实事故。
-    // RFC-593: the reclaim calls the prune through task's own preparation binding; source-control's bridge holds the lock.
+    // RFC-593 / RFC-725: the reclaim is source-control's own; its prune holds the registry lock inline.
     const body = reclaim()
-    expect(body).toContain('await binding.pruneWorktreeRegistry(localPath)')
-    const bridge = readSrc(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src',
-        'modules',
-        'source-control',
-        'infrastructure',
-        'repositoryPreparationBridge.ts',
-      ),
-      'utf8',
-    )
-    const prune = bridge.slice(bridge.indexOf('async pruneWorktreeRegistry('))
-    expect(prune.slice(0, prune.indexOf('\n    },\n'))).toMatch(
-      /withWorktreeRegistryLock\([\s\S]{0,160}'worktree', 'prune'/,
+    expect(body).toMatch(
+      /await withWorktreeRegistryLock\(localPath, \(\) => runGit\(localPath, \['worktree', 'prune'\]\)\)/,
     )
   })
 

@@ -25,6 +25,7 @@
 // 确定性说明：纯本地 git（init/commit/worktree add/stash create/gc/update-ref），
 //   无网络/clone——不属于 RUN_GIT_NETWORK 门控形态（8859a67）。
 
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 import { legacyStashSnapshotFixture } from './helpers/legacyStashSnapshot'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { resolveSubmoduleParams } from '@/modules/source-control/infrastructure/local/submoduleParams'
@@ -230,6 +231,7 @@ describe('RFC-098 WP-9 修订#3 — multi-repo rollback is two-phase all-or-noth
         run,
         { checkOnly },
         log,
+        localWorkspaceGitOperations,
       )
       expect(outcome.attempted).toBe(false)
       expect(outcome.failures).toHaveLength(1)
@@ -254,6 +256,7 @@ describe('RFC-098 WP-9 修订#3 — multi-repo rollback is two-phase all-or-noth
       fixedRun,
       {},
       log,
+      localWorkspaceGitOperations,
     )
     expect(okOutcome.attempted).toBe(true)
     expect(okOutcome.failures).toEqual([])

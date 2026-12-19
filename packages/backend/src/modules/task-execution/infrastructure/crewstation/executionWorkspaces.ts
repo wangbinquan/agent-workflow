@@ -1,16 +1,21 @@
 // RFC-417: hosted (CrewStation) execution workspaces, moved verbatim from composition/crewstationExecution.ts:
 // logical call / fusion children resolve the physical volume that owns their workspace before any platform parent is
 // allocated, and workspace helper commands always address that physical owner.
-import type { HostedWorkspaceCommands } from '@/modules/source-control/public/participants'
+import type {
+  HostedWorkspaceCommands,
+  WorkspaceLocations,
+} from '@/modules/source-control/public/participants'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import { readTaskWorkspaceRef } from '../taskExecutionTaskReads'
+import { hostedVolumeLocation } from './hostedVolumeLocation'
 
 /** Bind logical child executions to the physical volume owning their workspace. */
 export function createHostedExecutionWorkspaces(input: {
   readonly db: PersistenceDb
-  readonly locate: (reference: string) => { readonly taskId: string }
+  /** RFC-725: Source Control's last-hop interpretation (replacing the `locate` closure bootstrap handed over). */
+  readonly locations: WorkspaceLocations
   readonly workspaces: {
     ensure(taskId: string): Promise<{ readonly businessTaskId: string }>
     find(taskId: string): Promise<{ readonly businessTaskId: string } | null>
@@ -22,7 +27,7 @@ export function createHostedExecutionWorkspaces(input: {
   const owner = async (taskId: string) => {
     const workspaceRef = await readTaskWorkspaceRef(input.db, taskId)
     return workspaceRef !== undefined && !isTaskWorkspaceUnbound(workspaceRef)
-      ? input.locate(workspaceRef).taskId
+      ? hostedVolumeLocation(input.locations, workspaceRef).taskId
       : taskId
   }
   return {

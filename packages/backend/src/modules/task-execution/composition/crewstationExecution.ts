@@ -1,5 +1,8 @@
 import type { HostedRuntimeCapabilities } from '@/modules/runtime-management/public/types'
-import type { HostedWorkspaceCommands } from '@/modules/source-control/public/participants'
+import type {
+  HostedWorkspaceCommands,
+  WorkspaceLocations,
+} from '@/modules/source-control/public/participants'
 import { hostedPrompt, readHostedPrompt } from '@/platform/content/locations/prompt'
 import type { CrewStationBusinessExecution } from '@/platform/crewstation/businessExecution'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
@@ -46,7 +49,6 @@ export function composeCrewStationExecutionOwner(
     Parameters<typeof composeCrewStationTaskRunSelection>[0],
     | 'profiles'
     | 'skills'
-    | 'reference'
     | 'runtimeBindingsFor'
     | 'pluginFiles'
     | 'materialFiles'
@@ -56,7 +58,12 @@ export function composeCrewStationExecutionOwner(
         Parameters<typeof createHostedPortArtifactContent>[0]['workspace'] & {
           close(taskId: string): Promise<boolean>
         }
-      readonly locate: Parameters<typeof createHostedPortArtifactContent>[0]['locate']
+      /**
+       * RFC-725: Source Control's last-hop interpretation of workspace references — the named adapters (agent and script
+       * runs, port output validation and artifacts, deletion, owner routing, volume activity) resolve through it; it
+       * replaced the `locate` / `reference` closures bootstrap handed over.
+       */
+      readonly locations: WorkspaceLocations
     },
 ) {
   const executionWorkspaces = createHostedExecutionWorkspaces(input)
@@ -78,7 +85,9 @@ export function composeCrewStationExecutionOwner(
     executions,
     profiles: input.profiles,
     helper,
-    reference: input.reference,
+    locations: input.locations,
+    // The System Agent and MCP diagnostic families mint their run references through the same interpretation.
+    reference: (owner: string, path: string) => input.locations.reference(owner, path),
     workspaces: executionWorkspaces,
     startupInventoryAvailable: capability('startupInventoryVersion'),
     nativeConfigAvailable: capability('nativeConfigVersion'),
@@ -118,7 +127,7 @@ export function composeCrewStationExecutionOwner(
     helper,
     executions,
     /** Volume-use facts for Source Control's hosted parent lifecycle (§9.2 V3). */
-    volumeActivity: createHostedVolumeActivity({ db: input.db, store }),
+    volumeActivity: createHostedVolumeActivity({ db: input.db, store, locations: input.locations }),
     /** Inputs every hosted Agent family (System Agent, MCP diagnostics,
      * runtime smoke) shares; assembled by bootstrap. RFC-489: bootstrap also pairs the hosted System Agent family and
      * runtime management with runtime-management's hosted contents and management. */
@@ -134,7 +143,7 @@ export function composeCrewStationExecutionOwner(
       taskDeletionEffects: {
         content: createHostedTaskDeletionContent({
           helper,
-          locate: input.locate,
+          locations: input.locations,
           workspaces: input.workspaces,
         }),
         repositories: input.taskDeletionRepositories(),
@@ -144,7 +153,6 @@ export function composeCrewStationExecutionOwner(
       taskRunSelection: composeCrewStationTaskRunSelection({
         ...hostedAgents,
         skills: input.skills,
-        locate: input.locate,
         runtimeBindingsFor: input.runtimeBindingsFor,
         ...(input.materialFiles === undefined ? {} : { materialFiles: input.materialFiles }),
         materialObjectsAvailable: capability('materialObjectsVersion'),

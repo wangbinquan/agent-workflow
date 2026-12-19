@@ -42,9 +42,11 @@ import type {
   RepositoryLaunchSource,
   SealedPublicRepositorySourceRef,
 } from '../public/types'
-import { reclaimStaleRefLocks, withWorktreeRegistryLock } from './local/gitRepository'
-import { runGit } from '@/platform/execution/local/gitProcess'
 import type { Logger } from '@/platform/logging/logger'
+import {
+  reclaimStalePrepArtifacts,
+  type StalePreparationTask,
+} from './local/stalePreparationReclaim'
 
 /** Root-only bridge. No Task rows, Task lease or autonomous worker are owned here. */
 export function createRepositoryPreparationBridge(
@@ -66,29 +68,10 @@ export function createRepositoryPreparationBridge(
         )
       ).groupName
     },
-    // RFC-478：task-execution 延后准备的重试回收原先自己解析组布局（取 source-control composition）；改经绑定，同一份解析。
-    async groupCachedRepoIds(groupId: string): Promise<readonly string[]> {
-      return (
-        await resolveRepoGroupLayout(
-          composeRepositoryWorkspaceStore(input.db, input.taskPorts),
-          groupId,
-        )
-      ).repos.map((repository) => repository.cachedRepoId)
-    },
-    // RFC-593：延后准备的重试回收在每个候选镜像里做的两步（原先 task-execution 直接取 util/git）。
-    async pruneWorktreeRegistry(repoPath: string): Promise<void> {
-      await withWorktreeRegistryLock(repoPath, () => runGit(repoPath, ['worktree', 'prune']))
-    },
-    reclaimStaleRefLocks(lock: {
-      readonly repoPath: string
-      readonly branchRef: string
-      readonly log?: Logger | undefined
-    }): Promise<number> {
-      return reclaimStaleRefLocks({
-        repoPath: lock.repoPath,
-        branchRef: lock.branchRef,
-        log: lock.log,
-      })
+    // RFC-725：延后准备重试前的残骸回收（原在 task-execution，经本绑定的组解析、持锁 prune 与陈旧锁三步）整段归本模块，连同
+    // `{appHome}/worktrees/{slug}/{taskId}` 的布局知识；日志用调用方的 logger，逐行不变。
+    reclaimStalePreparation(task: StalePreparationTask, log: Logger): Promise<void> {
+      return reclaimStalePrepArtifacts(input, task, log)
     },
     legacy: {
       reclaim(

@@ -10,6 +10,7 @@ import { parseMultipartLaunch } from '../inbound/http/multipartLaunch'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { OwnerIdentityQueries } from '@/modules/identity-access/public/queries'
 import type { RepositoryWorkspaceReadQueries } from '@/modules/source-control/public/queries'
+import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
 import type { TaskExecutionLaunchParticipant } from '../application/launch/taskExecutionLaunchParticipant'
 import type { Actor } from '../application/ports/actor'
 import type { AgentLaunchResourceOperations } from '../application/ports/agentLaunchResourceOperations'
@@ -81,6 +82,8 @@ export interface TaskRouteOperationsDependencies {
   readonly archivedEvents?: TaskArchivedEventsReader
   /** RFC-527: the deployment's workspace reads (required). */
   readonly workspaceReads: RepositoryWorkspaceReadQueries
+  /** RFC-725: the deployment's workspace git operations (the retry's and the sync's node rollback). */
+  readonly workspaceGitOperations: WorkspaceGitOperations
   /** RFC-526: the deployment's prompt operations (required; the daemon gives its task run selection's). */
   readonly nodeRunPrompts: NodeRunPromptOperations
   readonly db: PersistenceDb
@@ -162,7 +165,11 @@ export function composeTaskRouteCommandReads(source: WorkflowReadSource): TaskRo
 
 /** RFC-681 / RFC-682 —— the task route commands' whole store (transactions, reads, workspace effects, publication). */
 export function composeTaskRouteCommandStore(
-  source: WorkflowReadSource & Readonly<{ historyRestrictions: HistoryRestrictionPort }>,
+  source: WorkflowReadSource &
+    Readonly<{
+      historyRestrictions: HistoryRestrictionPort
+      workspaceGitOperations: WorkspaceGitOperations
+    }>,
 ): TaskRouteCommandStore {
   const detail = createTaskDetailReads(source)
   return createTaskRouteCommandStore({

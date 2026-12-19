@@ -1,4 +1,6 @@
 import { testExecutionPermits } from './helpers/executionPermits'
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
+import { Paths } from '@/platform/configuration/installationPaths'
 import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { createChildTaskBudgetRuntime } from '@/modules/task-execution/infrastructure/childBudget'
 import { createTaskTerminalWatch } from '@/modules/task-execution/infrastructure/executionWatch'
@@ -212,8 +214,9 @@ function sharedInput(
     }),
     workspaceExcludeProfilesFor: composeTaskWorkspaceExcludeProfilesFor(),
     // RFC-527: the local workspace factories the drive participant used to build.
-    isolationWorkspaces: createLocalIsolationWorkspaceFactory(),
+    isolationWorkspaces: createLocalIsolationWorkspaceFactory({ appHome: Paths.root }),
     repositoryGitWorkspaces: createFileRepositoryGitWorkspaceFactory(),
+    workspaceGitOperations: localWorkspaceGitOperations,
     workspacePresence: createFileWorkspacePresenceQueries(),
     persistence: createTaskExecutionPersistence(db, {
       workspacePresence: createFileWorkspacePresenceQueries(),

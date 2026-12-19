@@ -475,7 +475,7 @@ describe('RFC-144 wrapper 同行复活的 iso 基（实现门 P2 第二半）', 
       opts: {
         appHome: h.appHome,
         isolationWorkspaces: selectIsolationWorkspaceFactory(
-          createLocalIsolationWorkspaceFactory(),
+          createLocalIsolationWorkspaceFactory({ appHome: h.appHome }),
         ),
         persistence: createTaskExecutionPersistence(h.db, {
           workspacePresence: createFileWorkspacePresenceQueries(),

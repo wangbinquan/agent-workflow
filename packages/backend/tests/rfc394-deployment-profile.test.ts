@@ -94,6 +94,8 @@ const HOSTED_SELECTION_KEYS = [
   'verificationCommands',
   'workspaceContent',
   'workspaceExcludeProfiles',
+  // RFC-725: the workspace git operations (hosted: Source Control's explicit refusal).
+  'workspaceGitOperations',
   'workspaceMaintenanceFilesystem',
   'workspacePresence',
   'workspaceReads',
@@ -162,8 +164,9 @@ test('selection projection preserves all receivers and excludes session-only fie
   expect('requiredProvider' in selected).toBe(false)
   // RFC-428: four dead / shadowed selections retired (72 → 68); RFC-429: the evidence group (68 → 64);
   // RFC-430: three derivable selections (64 → 61); RFC-431: graph-development artifacts (61 → 62); RFC-531: the nullable
-  // repository remote became the mirrors and their refresh (62 → 63); RFC-709: the host state group (63 → 64).
-  expect(Object.keys(DEPLOYMENT_SELECTION_KEYS)).toHaveLength(64)
+  // repository remote became the mirrors and their refresh (62 → 63); RFC-709: the host state group (63 → 64); RFC-725: the
+  // workspace git operations (64 → 65).
+  expect(Object.keys(DEPLOYMENT_SELECTION_KEYS)).toHaveLength(65)
 })
 for (const version of ['git version 2.37.9', null])
   test('incompatible standalone git returns the unchanged fatal message: ' + version, async () => {
@@ -359,8 +362,9 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
         // RFC-428: the shadowed portArtifactContentEffects left the hosted selections (69 → 68);
         // RFC-429: the evidence group collapsed into evidenceArtifacts (68 → 64);
         // RFC-430: three derivable selections left (64 → 61); RFC-431: graph-development artifacts (62); RFC-531: the
-        // remote became the mirrors and their refresh (63); RFC-709: the host state group (64).
-        expect(HOSTED_SELECTION_KEYS).toHaveLength(64)
+        // remote became the mirrors and their refresh (63); RFC-709: the host state group (64); RFC-725: the workspace git
+        // operations (65).
+        expect(HOSTED_SELECTION_KEYS).toHaveLength(65)
         expect(profile.selections.graphDevelopmentArtifacts).toBe(
           profile.selections.evidenceArtifacts,
         )

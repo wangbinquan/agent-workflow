@@ -1,4 +1,5 @@
 import { testTaskCommandContext } from './helpers/taskCommandContext'
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { o2Ports } from './helpers/o2Closure'
@@ -265,6 +266,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
           db: harness.db,
           createWorkflowExecutionQueries,
           historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+          workspaceGitOperations: localWorkspaceGitOperations,
         }),
         persistence: {} as TaskWorkflowSyncDependencies['persistence'],
         activity: {

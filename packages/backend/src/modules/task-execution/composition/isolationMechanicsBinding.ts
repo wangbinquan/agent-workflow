@@ -19,9 +19,6 @@ export function createIsolationMechanicsPorts(state: TaskMechanicsState): Isolat
     get taskId() {
       return state.taskId
     },
-    get appHome() {
-      return state.opts.appHome
-    },
     get repos() {
       return state.repos
     },

@@ -11,6 +11,7 @@ import { cpSync } from 'node:fs'
 // `RepositoryWorkspaceStore`）。`openContainedFile` 那一组**一条数据库语句都没有**
 // ——纯文件系统判据，双跑只是白花墙钟，留单份。
 
+import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync, renameSync } from 'node:fs'
@@ -20,8 +21,16 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 import {
   FILE_CONTENT_MAX_BYTES,
   getTaskFileContent,
-  openContainedFile,
 } from '../src/modules/workspace-insight/application/fileContent'
+// RFC-725: workspace-insight's `openContainedFile` left with its last production reader; the primitive it wrapped is
+// source-control's local contained read, locked here at the rendered view's ceiling as before.
+import {
+  openContainedFileWithin,
+  type ContainedFileHooks,
+} from '@/modules/source-control/infrastructure/local/containedFileRead'
+
+const openContainedFile = (root: string, relPath: string, hooks?: ContainedFileHooks) =>
+  openContainedFileWithin(root, relPath, FILE_CONTENT_MAX_BYTES, hooks)
 import { createTaskWorktreeLocator } from '@/modules/task-execution/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -163,35 +172,55 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
 
     // worktree side: live edit visible
     writeFileSync(join(dir, 'doc.md'), 'edited text\n')
-    const wt = await getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-      path: 'doc.md',
-      side: 'worktree',
-    })
+    const wt = await getTaskFileContent(
+      createTaskWorktreeLocator(db),
+      taskId,
+      {
+        path: 'doc.md',
+        side: 'worktree',
+      },
+      { content: localRevisionContent },
+    )
     expect(wt).toEqual({ exists: true, content: 'edited text\n', size: 12 })
 
     // base side: original content
-    const base = await getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-      path: 'doc.md',
-      side: 'base',
-    })
+    const base = await getTaskFileContent(
+      createTaskWorktreeLocator(db),
+      taskId,
+      {
+        path: 'doc.md',
+        side: 'base',
+      },
+      { content: localRevisionContent },
+    )
     expect(base.content).toBe('original text\n')
 
     // pure add → no base side; pure delete → no worktree side. Neither errors.
     writeFileSync(join(dir, 'new.md'), 'brand new\n')
     expect(
-      await getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-        path: 'new.md',
-        side: 'base',
-      }),
+      await getTaskFileContent(
+        createTaskWorktreeLocator(db),
+        taskId,
+        {
+          path: 'new.md',
+          side: 'base',
+        },
+        { content: localRevisionContent },
+      ),
     ).toEqual({
       exists: false,
     })
     rmSync(join(dir, 'README.md'))
     expect(
-      await getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-        path: 'README.md',
-        side: 'worktree',
-      }),
+      await getTaskFileContent(
+        createTaskWorktreeLocator(db),
+        taskId,
+        {
+          path: 'README.md',
+          side: 'worktree',
+        },
+        { content: localRevisionContent },
+      ),
     ).toEqual({
       exists: false,
     })
@@ -205,19 +234,29 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
 
     // without basePath the base side is a miss (file never existed there) …
     expect(
-      await getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-        path: 'renamed.md',
-        side: 'base',
-      }),
+      await getTaskFileContent(
+        createTaskWorktreeLocator(db),
+        taskId,
+        {
+          path: 'renamed.md',
+          side: 'base',
+        },
+        { content: localRevisionContent },
+      ),
     ).toEqual({
       exists: false,
     })
     // … with basePath (the structural renamedFrom) it reads the old blob.
-    const base = await getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-      path: 'renamed.md',
-      side: 'base',
-      basePath: 'doc.md',
-    })
+    const base = await getTaskFileContent(
+      createTaskWorktreeLocator(db),
+      taskId,
+      {
+        path: 'renamed.md',
+        side: 'base',
+        basePath: 'doc.md',
+      },
+      { content: localRevisionContent },
+    )
     expect(base.content).toBe('original text\n')
   })
 
@@ -262,24 +301,39 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
 
     // repo param required for multi-repo
     await expect(
-      getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-        path: 'doc.md',
-        side: 'base',
-      }),
+      getTaskFileContent(
+        createTaskWorktreeLocator(db),
+        taskId,
+        {
+          path: 'doc.md',
+          side: 'base',
+        },
+        { content: localRevisionContent },
+      ),
     ).rejects.toThrow(/repo query param required/)
     // the SECONDARY repo's own base commit serves its content (v2, not v1)
-    const base = await getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-      path: 'doc.md',
-      side: 'base',
-      repo: 'secondary',
-    })
-    expect(base.content).toBe('secondary v2\n')
-    await expect(
-      getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
+    const base = await getTaskFileContent(
+      createTaskWorktreeLocator(db),
+      taskId,
+      {
         path: 'doc.md',
         side: 'base',
-        repo: 'nope',
-      }),
+        repo: 'secondary',
+      },
+      { content: localRevisionContent },
+    )
+    expect(base.content).toBe('secondary v2\n')
+    await expect(
+      getTaskFileContent(
+        createTaskWorktreeLocator(db),
+        taskId,
+        {
+          path: 'doc.md',
+          side: 'base',
+          repo: 'nope',
+        },
+        { content: localRevisionContent },
+      ),
     ).rejects.toThrow(/not found/)
   })
 
@@ -288,33 +342,53 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     const { dir } = await makeRepo()
     const noBase = await seedTask(db, { worktreePath: dir, baseCommit: null })
     await expect(
-      getTaskFileContent(createTaskWorktreeLocator(db), noBase, {
-        path: 'doc.md',
-        side: 'base',
-      }),
+      getTaskFileContent(
+        createTaskWorktreeLocator(db),
+        noBase,
+        {
+          path: 'doc.md',
+          side: 'base',
+        },
+        { content: localRevisionContent },
+      ),
     ).rejects.toThrow(/no base commit/)
 
     const { dir: dir2, commit } = await makeRepo()
     const taskId = await seedTask(db, { worktreePath: dir2, baseCommit: commit })
     await expect(
-      getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-        path: '../etc/hosts',
-        side: 'worktree',
-      }),
+      getTaskFileContent(
+        createTaskWorktreeLocator(db),
+        taskId,
+        {
+          path: '../etc/hosts',
+          side: 'worktree',
+        },
+        { content: localRevisionContent },
+      ),
     ).rejects.toThrow(/outside the worktree/)
     writeFileSync(join(dir2, 'big.md'), 'x'.repeat(FILE_CONTENT_MAX_BYTES + 1))
     await expect(
-      getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-        path: 'big.md',
-        side: 'worktree',
-      }),
+      getTaskFileContent(
+        createTaskWorktreeLocator(db),
+        taskId,
+        {
+          path: 'big.md',
+          side: 'worktree',
+        },
+        { content: localRevisionContent },
+      ),
     ).rejects.toThrow(/rendered-view limit/)
     writeFileSync(join(dir2, 'bin.md'), Buffer.from([0x00, 0x01]))
     await expect(
-      getTaskFileContent(createTaskWorktreeLocator(db), taskId, {
-        path: 'bin.md',
-        side: 'worktree',
-      }),
+      getTaskFileContent(
+        createTaskWorktreeLocator(db),
+        taskId,
+        {
+          path: 'bin.md',
+          side: 'worktree',
+        },
+        { content: localRevisionContent },
+      ),
     ).rejects.toThrow(/binary/)
   })
 })

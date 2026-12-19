@@ -3,6 +3,7 @@
 // Functionality only: these tests lock request shape, status/call-graph parity,
 // explicit fixture topology and the three dependency cuts.
 
+import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 import { describe, expect, test } from 'bun:test'
@@ -253,6 +254,7 @@ describe('RFC-331 purpose-specific read models', () => {
         { find: async () => null },
         'missing',
         'src/A.ts#A.run',
+        localRevisionContent,
       ),
     ).rejects.toMatchObject({ code: 'task-not-found', category: 'not-found' })
 
@@ -271,6 +273,7 @@ describe('RFC-331 purpose-specific read models', () => {
         },
         'multi',
         'c/src/A.ts#A.run',
+        localRevisionContent,
       ),
     ).rejects.toMatchObject({ code: 'call-target-repo-unresolved', category: 'not-found' })
   })

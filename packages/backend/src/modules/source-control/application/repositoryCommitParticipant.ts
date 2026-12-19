@@ -1,7 +1,7 @@
 // RFC-308 — the bound commit + publication surface of one repository (moved
 // out of the module root `composition.ts` by RFC-475 so the workspace change
 // publication binder can take it without the root's whole import graph; the
-// root still re-exports it). RFC-622: moved unchanged from `composition/repositoryCommit.ts` into application — choosing
+// root's re-export was removed by RFC-725). RFC-622: moved unchanged from `composition/repositoryCommit.ts` into application — choosing
 // whether a scope's remote volume or this process runs each commit use case is use-case orchestration, not assembly.
 
 import {
@@ -25,9 +25,8 @@ import type {
 } from './ports/repositoryCommit'
 
 /**
- * RFC-308 temporary path binder. Consumers receive operations bound to one
- * repository and one immutable settings slice; Git mechanics stay private to
- * source-control. RFC-294 W5 replaces the absolute-path binding with WorkspaceRef.
+ * RFC-308 path binder, module-internal (RFC-725: no longer offered by `composition.ts`). Consumers receive operations
+ * bound to one repository and one immutable settings slice; Git mechanics stay private to source-control.
  *
  * Without a workspace scope the commit use cases run in this process — the module's own path (a hosted scope runs the same
  * use cases in its volume). RFC-527: the preview then reads the caller's `previewIndex`; none is built here.

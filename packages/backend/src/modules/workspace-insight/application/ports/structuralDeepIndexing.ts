@@ -32,8 +32,8 @@ export interface DeepDeps {
    *  Callers that can name the cache scope pass it; tests with injected
    *  probe/run seams keep the direct path. */
   cacheScope?: { taskId: string; repoKey: string; cache?: ScipIndexAnswers }
-  /** RFC-370 §10 V16 — the selected content's snapshot digest (the cache key);
-   *  the native worktree's when absent. */
+  /** RFC-370 §10 V16 — the selected content's snapshot digest (the cache key). RFC-725: required with `cacheScope`
+   *  (no local default); the direct path does not read it. */
   snapshotDigest?: () => Promise<string>
   /** injection seams for tests (stub probe/run, no real indexer). */
   probeIndexer?: (spec: IndexerSpec, overrides?: DeepIndexerOverrides) => Promise<IndexerProbe>

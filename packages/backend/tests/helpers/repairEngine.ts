@@ -130,7 +130,7 @@ export function createRepairEngine(
   }
   const repairs = createTaskRepairOperations({
     // RFC-527: the repair operations' workspace reads are required — a test's own, else the local ones they used to build.
-    workspaceReads: options.workspaceReads ?? createFileRepositoryWorkspaceReadQueries(),
+    workspaceReads: options.workspaceReads ?? createFileRepositoryWorkspaceReadQueries({ appHome }),
     // RFC-675: the alert / task / node-run / audit rows come through the store, as in `taskRouteOperations.ts`.
     store: createTaskRepairStore(db),
     persistence,

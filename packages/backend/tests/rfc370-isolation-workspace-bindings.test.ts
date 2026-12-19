@@ -319,7 +319,6 @@ async function fixture(db: PersistenceDb, mounts = ['']) {
 async function create(f: Awaited<ReturnType<typeof fixture>>, id: string, state = f.state) {
   return await createIsoUnderLock({
     writeSem: state.writeSem,
-    appHome: state.opts.appHome,
     taskId: f.taskId,
     isoKeyRunId: id,
     canonRepos: state.repos,

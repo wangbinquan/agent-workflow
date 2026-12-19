@@ -3,12 +3,16 @@
 // each overridable. The HTTP composition always passes all of them; since RFC-453 the use cases no longer build the
 // standalone artifact store or the deep indexing themselves, so direct callers assemble them here.
 import type { TaskCodeWorkspaceQueries } from '@/modules/task-execution/public/types'
-import { composeLocalRepositoryRevisionContent } from '@/modules/source-control/public/participants'
+// RFC-725: the standalone revision content comes from source-control's composition (it left the public surface).
+import { composeLocalRepositoryRevisionContent } from '@/modules/source-control/composition/repositoryRevisionContent'
 import {
   composeLocalCodeReviewArtifacts,
   composeStructuralDeepIndexing,
 } from '@/modules/workspace-insight/composition'
 import type { CodeReviewReads } from '@/modules/workspace-insight/application/structuralDiff/taskStructuralDiff'
+
+/** RFC-725: the standalone revision content the workspace-insight use cases take as a required input. */
+export const localRevisionContent = composeLocalRepositoryRevisionContent()
 
 export function localCodeReviewReads(
   workspace: TaskCodeWorkspaceQueries,

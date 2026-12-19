@@ -11,9 +11,9 @@ export interface IsolationCanonicalRepository {
   readonly baseBranch: string
 }
 
+/** RFC-725: the storage root is the selected factory's own (the local one is built over its app home). */
 export interface IsolationWorkspaceBinding {
   readonly taskId: string
-  readonly storageRootRef: string
   readonly repositories: readonly IsolationCanonicalRepository[]
   readonly generation?: string
 }

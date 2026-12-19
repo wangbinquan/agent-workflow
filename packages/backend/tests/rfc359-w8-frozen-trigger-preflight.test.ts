@@ -21,6 +21,7 @@
 // 头注释刻意**不点名**任一 provider 适配器的文件：`rfc359-w5-t19d-coverage-parity` 按「测试文件
 // 提到该侧模块名」计注意力，一句讲历史的散文就能把「PG 侧被更多测试盯着」的倒挂推深一格——
 // 而这条测试恰恰是喂两侧的。
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
@@ -41,6 +42,7 @@ function reads(db: PersistenceDb) {
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     db,
     createWorkflowExecutionQueries,
+    workspaceGitOperations: localWorkspaceGitOperations,
   }).reads
 }
 

@@ -1,4 +1,5 @@
 import { createTestIsolationBinding } from './helpers/executionKernel'
+import { Paths } from '@/platform/configuration/installationPaths'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -147,6 +148,7 @@ describeEachProvider('RFC-395 II-a A2 checkpoint list ports', (harness) => {
       const beforeEmpty = await readStoredCheckpointFixture(harness.db, emptyTreeRun)
       await persistIsoNodeTree(
         createTestIsolationBinding({
+          appHome: Paths.root,
           persistence: createTaskExecutionPersistence(harness.db, {
             workspacePresence: createFileWorkspacePresenceQueries(),
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,

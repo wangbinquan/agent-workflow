@@ -8,9 +8,8 @@ export interface RepositoryWorkspaceReadQueries extends WorkspacePresenceQueries
     workspaceRef: string,
     fromCommit: string,
   ): Promise<{ diff: string; truncated: boolean }>
-  /** Derive the existing isolation reference without creating or restoring it. */
+  /** Derive the existing isolation reference without creating or restoring it (RFC-725: under the selection's own root). */
   isolationRoot(input: {
-    storageRootRef: string
     taskId: string
     nodeRunId: string
     persistedWorkspaceRef: string | null

@@ -5,6 +5,7 @@
 // `isTaskActive`, `awaitTaskSettled`, optional `id` / `now`) plus the history restriction port its store binds, the frozen
 // trigger preflight HEAD's `(db, taskId, candidate?)`. They build the production use cases over the production store
 // factories (`infrastructure/taskContinuationStore.ts`, the commands' read port for the preflight).
+import { localWorkspaceGitOperations } from './workspaceGitOperations'
 import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/application/repositoryPreparationRetry'
 import type { RepositoryPreparationRetryDependencies } from '@/modules/task-execution/application/ports/taskResume'
 import {
@@ -75,6 +76,7 @@ export function frozenTriggerPreflight(
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       db,
       createWorkflowExecutionQueries,
+      workspaceGitOperations: localWorkspaceGitOperations,
     }).reads,
     taskId,
     candidate,

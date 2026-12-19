@@ -23,6 +23,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 //      against a real prefix conflict. A naive first-match impl would corrupt the
 //      inner ref. (expandService.ts:113.)
 
+import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { workflowFixture } from './helpers/model'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
@@ -160,6 +161,7 @@ describe('getCallTargets — multi-repo external ownerClass re-prefix (RFC-089 P
       createTaskExecutionOwnReadModels(h.db).callGraphWorkspace,
       task.id,
       `${dirA}/src/A.java#A.run`,
+      localRevisionContent,
     )
     expect(out).toHaveLength(1)
     expect(out[0]).toMatchObject({

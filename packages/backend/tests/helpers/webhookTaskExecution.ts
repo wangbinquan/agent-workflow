@@ -1,7 +1,4 @@
-import {
-  composeRepositoryPreparationLookup,
-  createFileWorkspaceUploadContentFactory,
-} from '@/modules/source-control/composition'
+import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
@@ -167,7 +164,6 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
       },
       // RFC-287 G7：webhook 触发延后仓库准备，第 0 步由这台协调器推进。
       repositoryPreparation: composeDeferredRepositoryPreparation({
-        repositoryPreparationLookup: composeRepositoryPreparationLookup(input.db),
         repositoryPreparation: composeRepositoryPreparation(
           withLocalRepositoryPreparation({
             db: input.db,
@@ -179,8 +175,6 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
         db: input.db,
         createWorkflowExecutionQueries,
         terminalWorkspacePrune,
-        appHome,
-
         secretBox: input.secretBox,
         ...launchRuntimeKnobs,
       }),

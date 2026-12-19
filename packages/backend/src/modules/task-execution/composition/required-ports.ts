@@ -171,7 +171,8 @@ export type {
   HumanGateOpenParticipantInTx,
 } from '../application/ports/humanGateOpenFactory'
 
-export type { RepositoryPreparationLookup } from '../application/ports/repositoryPreparationLookup'
+// RFC-725: `RepositoryPreparationLookup` (the mirror path the stale-preparation reclaim read) left with the reclaim for
+// source-control's preparation binding.
 
 // RFC-557: Resource Catalog implements the workgroup launch resource port; its designated task-execution adapter takes
 // this port type-only.

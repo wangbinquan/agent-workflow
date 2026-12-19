@@ -1,7 +1,7 @@
 import { testTaskCommandContext } from './taskCommandContext'
+import { localWorkspaceGitOperations } from './workspaceGitOperations'
 import type { TaskCommandContext } from '@/modules/task-execution/application/ports/taskCommandContext'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
-import { composeRepositoryPreparationLookup } from '@/modules/source-control/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { o2Ports } from './o2Closure'
@@ -33,7 +33,6 @@ import type { TaskContinuationDependencies } from './taskContinuationDependencie
 import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/application/repositoryPreparationRetry'
 import { createRepositoryPreparationRetryStore } from '@/modules/task-execution/infrastructure/taskContinuationStore'
 import { composeDeferredRepositoryPreparation } from '@/modules/task-execution/composition/deferredRepositoryPreparation'
-import type { RepositoryPreparationLookup } from '@/modules/task-execution/application/ports/repositoryPreparationLookup'
 import type { TaskRepositoryPreparationBinding } from '@/modules/task-execution/infrastructure/repositoryPreparationBinding'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { composeTestTaskDriveFactory } from './legacyTaskDrive'
@@ -188,6 +187,7 @@ export function createRetryEngine(
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
             db,
             createWorkflowExecutionQueries,
+            workspaceGitOperations: localWorkspaceGitOperations,
           }),
           persistence,
           activity:
@@ -205,26 +205,21 @@ export function createRetryEngine(
                 return
               }
               if (options.resumeWith !== undefined) {
-                await retryRepositoryPreparation(
-                  db,
-                  taskId,
-                  {
-                    historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-                    ...options.resumeWith,
-                    taskExecutionParticipants,
-                    repositoryPreparation:
-                      options.resumeWith.repositoryPreparation ??
-                      composeRepositoryPreparation(
-                        withLocalRepositoryPreparation({
-                          db,
-                          appHome: options.resumeWith.appHome ?? appHome,
-                          secretBox: options.resumeWith.secretBox,
-                          cloneTimeoutMs: options.resumeWith.cloneTimeoutMs,
-                        }),
-                      ),
-                  },
-                  composeRepositoryPreparationLookup(db),
-                )
+                await retryRepositoryPreparation(db, taskId, {
+                  historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+                  ...options.resumeWith,
+                  taskExecutionParticipants,
+                  repositoryPreparation:
+                    options.resumeWith.repositoryPreparation ??
+                    composeRepositoryPreparation(
+                      withLocalRepositoryPreparation({
+                        db,
+                        appHome: options.resumeWith.appHome ?? appHome,
+                        secretBox: options.resumeWith.secretBox,
+                        cloneTimeoutMs: options.resumeWith.cloneTimeoutMs,
+                      }),
+                    ),
+                })
               }
             },
           },
@@ -289,7 +284,6 @@ async function retryRepositoryPreparation(
   deps: TaskContinuationDependencies & {
     readonly repositoryPreparation: TaskRepositoryPreparationBinding
   },
-  repositoryPreparationLookup: RepositoryPreparationLookup,
 ): Promise<void> {
   const appHome = deps.appHome ?? Paths.root
   const factory = composeTestTaskDriveFactory({
@@ -299,12 +293,10 @@ async function retryRepositoryPreparation(
     deps: { ...deps, db },
     appHome,
     repositoryPreparation: composeDeferredRepositoryPreparation({
-      repositoryPreparationLookup,
       repositoryPreparation: deps.repositoryPreparation,
       db,
       createWorkflowExecutionQueries,
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      appHome,
       ...(deps.secretBox === undefined ? {} : { secretBox: deps.secretBox }),
       ...(deps.cloneTimeoutMs === undefined ? {} : { cloneTimeoutMs: deps.cloneTimeoutMs }),
       ...(deps.gitBaselineSyncWindowMs === undefined

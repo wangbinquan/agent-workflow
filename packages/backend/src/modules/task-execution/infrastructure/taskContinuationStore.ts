@@ -36,6 +36,7 @@ import type {
   TaskResumeSnapshotSession,
 } from '../application/ports/taskResume'
 import { loadRollbackTargetFrom, rollbackNodeRunWorktrees } from './nodeRollback'
+import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
 import { createNodeRunQueries } from './nodeRunQueries'
 import { assertTaskOwnerlessTx } from './ownedTaskExecution'
 import { createRunSelectionReader } from './runSelection/table/reader'
@@ -239,15 +240,22 @@ export function createTaskResumeReads(db: PersistenceDb): TaskResumeReads {
   })
 }
 
-/** The resume's workspace and process effects (HEAD's rollback target loader: no database handle on the target). */
-export function createTaskResumeEffects(db: PersistenceDb): TaskResumeEffects {
+/**
+ * The resume's workspace and process effects (HEAD's rollback target loader: no database handle on the target).
+ * RFC-725: the snapshot check and the rollback run on the deployment's workspace git operations.
+ */
+export function createTaskResumeEffects(
+  db: PersistenceDb,
+  git: WorkspaceGitOperations,
+): TaskResumeEffects {
   return Object.freeze<TaskResumeEffects>({
     loadRollbackTarget: (taskId) =>
       loadRollbackTargetFrom(new DrizzleTaskRollbackQueries(db), taskId),
     checkRollbackBaseline: (target, run) =>
-      rollbackNodeRunWorktrees(target, run.rollback, { checkOnly: true }, log),
+      rollbackNodeRunWorktrees(target, run.rollback, { checkOnly: true }, log, git),
     killRunProcessTree: (run) => killStaleRunProcessTree(run),
-    rollbackRunWorktrees: (target, run) => rollbackNodeRunWorktrees(target, run.rollback, {}, log),
+    rollbackRunWorktrees: (target, run) =>
+      rollbackNodeRunWorktrees(target, run.rollback, {}, log, git),
   })
 }
 
@@ -261,6 +269,8 @@ export interface TaskResumeStoreInput {
   readonly log: TaskResumeDependencies['log']
   readonly activity: TaskResumeDependencies['activity']
   readonly coordinatorFactory: TaskResumeDependencies['coordinatorFactory']
+  /** RFC-725: the deployment's workspace git operations (the resume's node rollback). */
+  readonly workspaceGitOperations: WorkspaceGitOperations
 }
 
 /**
@@ -273,7 +283,7 @@ export function createTaskResumeDependencies(input: TaskResumeStoreInput): TaskR
   return Object.freeze<TaskResumeDependencies>({
     reads: createTaskResumeReads(input.db),
     transactions: createTaskContinuationTransactions(input),
-    effects: createTaskResumeEffects(input.db),
+    effects: createTaskResumeEffects(input.db, input.workspaceGitOperations),
     get activity() {
       return input.activity
     },

@@ -19,6 +19,7 @@
 // the per-table row difference, the committed events' identities and the log lines. The workspace effects and the
 // publication are observed through `mock.module` wrappers (the effects are scripted per scenario: no real git or process);
 // ULIDs, random nonces, digests and wall-clock values are numbered or masked by first appearance.
+import { localWorkspaceGitOperations } from './workspaceGitOperations'
 import { mock } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -445,7 +446,8 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
       memberTaskIds: taskMembershipSubquery,
       nodeRunPrompts: composeNodeRunPromptOperations(createFileNodeRunPromptContent(Paths.runsDir)),
       effects: composeStandaloneTaskDeletionEffects(),
-      workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+      workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
+      workspaceGitOperations: localWorkspaceGitOperations,
       collaboration: {} as never,
       reviewers: composeTaskReviewersPort({} as never, {} as never),
       owners: composeOwnerIdentityQueries(db),

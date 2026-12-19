@@ -1,8 +1,5 @@
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
-import {
-  composeRepositoryPreparationLookup,
-  createFileWorkspaceUploadContentFactory,
-} from '@/modules/source-control/composition'
+import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { deleteAgent, deleteWorkgroup } from './helpers/resourceCatalogDeletion'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
@@ -151,14 +148,12 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
       deps: { db, schedulerDriver, configPath },
       appHome,
       repositoryPreparation: composeDeferredRepositoryPreparation({
-        repositoryPreparationLookup: composeRepositoryPreparationLookup(db),
         repositoryPreparation: composeRepositoryPreparation(
           withLocalRepositoryPreparation({ db, appHome, materializingSpaces }),
         ),
         db,
         createWorkflowExecutionQueries,
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        appHome,
       }),
       engineFailureMessage: 'rfc165 scheduled kinds drive threw',
       failureReporter: { report: () => undefined },

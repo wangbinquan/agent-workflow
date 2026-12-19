@@ -62,6 +62,8 @@ const DISPOSITION = {
   isolationWorkspaces: 'dropped-registered',
   // Each child reuses its selected factory and binds its own repository workspaces.
   repositoryGitWorkspaces: 'dropped-registered',
+  // RFC-725: the deployment's workspace git operations are re-supplied by the registered participants.
+  workspaceGitOperations: 'dropped-registered',
   // RFC-370: each child binds the selected profiles at its own runtime composition.
   workspaceExcludeProfiles: 'dropped-registered',
   // RFC-370: the selected driver binds current settings for every child drive.
@@ -149,6 +151,7 @@ describe('RFC-284 T20 — 子任务继承面双向锁', () => {
         'portArtifacts',
         'isolationWorkspaces',
         'repositoryGitWorkspaces',
+        'workspaceGitOperations',
         'workspaceExcludeProfiles',
         'operationConfiguration',
         'taskDagCollaboration',

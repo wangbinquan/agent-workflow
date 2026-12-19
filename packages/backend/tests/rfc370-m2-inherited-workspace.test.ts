@@ -2,7 +2,8 @@ import { taskFixture, workflowFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
 import { createHostedExecutionWorkspaces } from '@/modules/task-execution/infrastructure/crewstation/executionWorkspaces'
 import { createHostedIsolationWorkspaces } from '@/modules/source-control/infrastructure/crewstation/isolationWorkspace'
-import { parseHostedWorkspaceReference } from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
+// RFC-725: the hosted adapters resolve references through Source Control's hosted `WorkspaceLocations`.
+import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { IsolationWorkspace } from '@/modules/source-control/application/ports/isolationWorkspace'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -41,7 +42,7 @@ describeEachProvider('RFC-370 inherited task volume ownership', (harness) => {
     const owners: string[] = []
     const binding = createHostedExecutionWorkspaces({
       db: harness.db,
-      locate: parseHostedWorkspaceReference,
+      locations: createHostedWorkspaceLocations(),
       workspaces: {
         find: async (taskId) => ({ businessTaskId: `parent-for-${taskId}` }),
         ensure: async (taskId) => {
@@ -141,7 +142,6 @@ test('child isolation keeps logical task identity while every filesystem referen
   }
   const scope = await createHostedIsolationWorkspaces(helper).bind({
     taskId: 'child',
-    storageRootRef: 'unused-native-root',
     repositories: [
       {
         repositoryRef: 'cs-workspace:parent/repos/repo',
@@ -169,7 +169,6 @@ test('child isolation keeps logical task identity while every filesystem referen
   expect(() =>
     createHostedIsolationWorkspaces(helper).bind({
       taskId: 'child',
-      storageRootRef: 'unused',
       repositories: [
         {
           repositoryRef: 'cs-workspace:other/repos/repo',
@@ -196,7 +195,7 @@ test('deletion receipts retain inherited volume ownership and wait for physical 
   }
   const content = createHostedTaskDeletionContent({
     helper,
-    locate: parseHostedWorkspaceReference,
+    locations: createHostedWorkspaceLocations(),
     workspaces: {
       find: async () => (closing ? null : { businessTaskId: 'parent' }),
       close: async (id) => {

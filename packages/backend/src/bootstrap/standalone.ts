@@ -28,6 +28,7 @@ import {
   createFileWorkspaceUploadContentFactory,
   createGitTaskDeletionRepositoryEffects,
   createLocalIsolationWorkspaceFactory,
+  createLocalWorkspaceGitOperations,
   createLocalRepositoryCandidateEffects,
   createNodeWorkspaceMaintenanceFilesystem,
   createRepositoryPublicationTransport,
@@ -123,9 +124,12 @@ export function standaloneSelections(input: { readonly appHome: string }): Deplo
       configPath: join(appHome, 'config.json'),
     }),
     workspaceUploads: createFileWorkspaceUploadContentFactory(),
-    isolationWorkspaces: createLocalIsolationWorkspaceFactory(),
+    // RFC-725: the local isolation scenes and the isolation read live under the app home the profile is rooted at.
+    isolationWorkspaces: createLocalIsolationWorkspaceFactory({ appHome }),
     repositoryGitWorkspaces: createFileRepositoryGitWorkspaceFactory(),
-    workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+    // RFC-725: the local git performs the node rollback, the zero-delta delta and the review gate's rollback.
+    workspaceGitOperations: createLocalWorkspaceGitOperations(),
+    workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome }),
     workspaceContent: createFileWorkspaceContentEffectsFactory(),
     workspacePresence: createFileWorkspacePresenceQueries(),
     fusionWorkspaceEffects: createFileFusionWorkspaceEffects({ appHome }),

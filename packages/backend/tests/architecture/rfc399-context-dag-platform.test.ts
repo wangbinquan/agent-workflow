@@ -39,7 +39,8 @@ test('new required-SPI providers import consumer required ports only with import
     ['resource-catalog', 'integration'],
     ['collaboration', 'task-execution'],
     ['memory', 'task-execution'],
-    ['source-control', 'task-execution'],
+    // RFC-725: source-control's task-execution adapter (the mirror lookup of the stale-preparation reclaim) left with the
+    // reclaim, which source-control now performs itself.
   ] as const
   for (const [provider, consumer] of providers) {
     const path = `modules/${provider}/application/adapters/${consumer}-adapter.ts`

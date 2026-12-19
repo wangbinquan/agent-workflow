@@ -21,6 +21,7 @@ import { cancelTaskProjection } from '../application/taskCancel'
 import { resumeTaskProjection } from '../application/taskResume'
 import { createTaskCancelDependencies } from './taskCancelStore'
 import { createTaskResumeDependencies } from './taskContinuationStore'
+import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
 
 /**
  * RFC-359 AC-1（第 12 刀）—— 两个 provider 在子任务生命周期上**唯一**的差异面。
@@ -55,6 +56,8 @@ export interface ChildTaskLifecycleDependencies extends ChildTaskLifecycleRuntim
   readonly log: TaskExecutionTopologyLogger
   /** RFC-711: the application's review mutation queue (the cancel reserves its turn there). */
   readonly reviewMutationQueue: Pick<TaskReviewMutationQueueInstance, 'reserve'>
+  /** RFC-725: the deployment's workspace git operations (the resume's node rollback). */
+  readonly workspaceGitOperations: WorkspaceGitOperations
 }
 
 /**

@@ -1,4 +1,3 @@
-import type { RepositoryPreparationLookup } from '../application/ports/repositoryPreparationLookup'
 import type { TaskRepositoryPreparationBinding } from '../infrastructure/repositoryPreparationBinding'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SecretBox } from '@/platform/contracts/secretBox'
@@ -26,7 +25,6 @@ import {
  */
 export function composeDeferredRepositoryPreparationStep(input: {
   readonly deps: DeferredRepositoryPreparationDependencies
-  readonly appHome: string
 }): PersistedRepositoryPreparationStep {
   return new PersistedRepositoryPreparationStep(
     createDeferredRepositoryPreparationReader({ deps: input.deps }),
@@ -44,14 +42,12 @@ export function composeDeferredRepositoryPreparationStep(input: {
  * `repositoryPreparation` 必填、`loadFrozenSpaceLayout` 由 Task 提供：这一步因此不认识任何引擎。
  */
 export function composeDeferredRepositoryPreparation(input: {
-  readonly repositoryPreparationLookup: RepositoryPreparationLookup
   readonly repositoryPreparation: TaskRepositoryPreparationBinding
   readonly db: PersistenceDb
   /** RFC-568: Resource Catalog's workflow read factory (the prepared task's detail), handed over by bootstrap. */
   readonly createWorkflowExecutionQueries: DeferredRepositoryPreparationDependencies['createWorkflowExecutionQueries']
   /** RFC-534: the session's terminal workspace prune policy. */
   readonly terminalWorkspacePrune: TerminalWorkspacePrunePolicy
-  readonly appHome: string
   readonly secretBox?: SecretBox
   readonly cloneTimeoutMs?: number
   readonly gitBaselineSyncWindowMs?: number
@@ -64,7 +60,6 @@ export function composeDeferredRepositoryPreparation(input: {
       createWorkflowExecutionQueries: input.createWorkflowExecutionQueries,
       terminalWorkspacePrune: input.terminalWorkspacePrune,
       repositoryPreparation: input.repositoryPreparation,
-      repositoryPreparationLookup: input.repositoryPreparationLookup,
       loadFrozenSpaceLayout: (sourceTaskId) => loadFrozenSpaceLayout(input.db, sourceTaskId),
       ...(input.secretBox === undefined ? {} : { secretBox: input.secretBox }),
       ...(input.cloneTimeoutMs === undefined ? {} : { cloneTimeoutMs: input.cloneTimeoutMs }),
@@ -78,6 +73,5 @@ export function composeDeferredRepositoryPreparation(input: {
         ? {}
         : { workspaceCleanupHook: input.workspaceCleanupHook }),
     },
-    appHome: input.appHome,
   })
 }

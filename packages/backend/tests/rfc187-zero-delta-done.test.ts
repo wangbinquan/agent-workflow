@@ -129,13 +129,14 @@ describe('RFC-187 §4 — source locks', () => {
       ),
       'utf8',
     )
+    // RFC-725: through the deployment's workspace git operations the drive carries.
     expect(nodeMechanics).toContain(
-      'getCanonicalFilesChanged: () => countCanonicalFilesChanged(state.repos)',
+      'countCanonicalFilesChanged(state.repos, state.opts.workspaceGitOperations)',
     )
     // per-repo worktree+base, not the task-level parent.
-    expect(canonicalDelta).toContain('worktreeFilesChanged(r.worktreePath, r.baseCommit as string)')
+    expect(canonicalDelta).toContain('git.filesChanged(r.worktreePath, r.baseCommit as string)')
     expect(`${nodeMechanics}\n${canonicalDelta}`).not.toContain(
-      'worktreeFilesChanged(task.worktreePath, task.baseCommit)',
+      'filesChanged(task.worktreePath, task.baseCommit)',
     )
     // and SchedulerState.repos carries the per-repo base that makes it possible.
     // RFC-412: the execution state type moved into task-execution composition (assembly only).

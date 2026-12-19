@@ -9,10 +9,9 @@ import type {
   IsolationWorkspaceFactory,
   IsolationWorkspaceScope,
 } from '@/modules/source-control/application/ports/isolationWorkspace'
-import {
-  requireIsolationWorkspaceScope,
-  selectIsolationWorkspaceFactory,
-} from '@/modules/source-control/composition/isolationWorkspaces'
+// RFC-725: the selection check moved to application (the public surface resolves to no composition).
+import { selectIsolationWorkspaceFactory } from '@/modules/source-control/application/workspaceSelections'
+import { requireIsolationWorkspaceScope } from '@/modules/source-control/application/workspacePorts'
 import { createLocalIsolationWorkspaceFactory } from '@/modules/source-control/infrastructure/local/localIsolationWorkspace'
 import { describeEffectError } from '@/modules/task-execution/domain/effectErrorDescription'
 import { runGit } from '@/platform/execution/local/gitProcess'
@@ -20,7 +19,6 @@ import { removeTempDirSync } from './fixtures/tempDir'
 
 const binding: IsolationWorkspaceBinding = {
   taskId: 'logical-task',
-  storageRootRef: 'opaque:storage',
   repositories: [
     {
       repositoryRef: 'opaque:repo',
@@ -33,7 +31,9 @@ const binding: IsolationWorkspaceBinding = {
 
 describe('RFC-370 isolation scope selection', () => {
   test('native construction and scene binding perform no IO', async () => {
-    const factory = selectIsolationWorkspaceFactory(createLocalIsolationWorkspaceFactory())
+    const factory = selectIsolationWorkspaceFactory(
+      createLocalIsolationWorkspaceFactory({ appHome: 'opaque:storage' }),
+    )
     const scope = await factory.bind(binding)
     requireIsolationWorkspaceScope(scope)
     expect(Object.isFrozen(factory)).toBe(true)
@@ -90,10 +90,11 @@ test('native create, snapshot, merge and restart restore retain topology and rea
     expect((await runGit(canon, ['commit', '-q', '-m', 'init'])).exitCode).toBe(0)
     const scene: IsolationWorkspaceBinding = {
       taskId: 'rfc370-native-scope',
-      storageRootRef,
       repositories: [{ repositoryRef: canon, workspaceRef: canon, mount: '', baseBranch: 'main' }],
     }
-    const scope = await createLocalIsolationWorkspaceFactory().bind(scene)
+    const scope = await createLocalIsolationWorkspaceFactory({ appHome: storageRootRef }).bind(
+      scene,
+    )
     const chosen = await scope.chooseGeneration('actual-run-2')
     expect(chosen).toEqual({ key: 'actual-run-2', generation: 0, reclaimed: 0 })
     const workspace = await scope.create({ key: chosen.key, dbNodeRunId: 'actual-run' })
@@ -116,7 +117,9 @@ test('native create, snapshot, merge and restart restore retain topology and rea
     ).toBe(false)
     const snapshot = await scope.snapshot(workspace)
     expect(snapshot.workspace).toBe(workspace)
-    const restoredScope = await createLocalIsolationWorkspaceFactory().bind(scene)
+    const restoredScope = await createLocalIsolationWorkspaceFactory({
+      appHome: storageRootRef,
+    }).bind(scene)
     const key = await restoredScope.recoverKey(workspace.workspaceRef, workspace.dbNodeRunId)
     const restored = await restoredScope.restore({
       key,

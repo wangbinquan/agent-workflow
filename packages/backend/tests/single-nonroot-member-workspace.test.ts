@@ -1,4 +1,6 @@
 import { createTestIsolationBinding } from './helpers/executionKernel'
+import { localRevisionContent } from './helpers/workspaceInsightReads'
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 import { bindIsolationCleanup } from '@/modules/task-execution/infrastructure/executionKernelBinding'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
@@ -213,13 +215,25 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
       for (const side of ['base', 'worktree'] as const) {
         for (const repo of [undefined, 'ignored-for-root']) {
           expect(
-            await getTaskFileContent(store, legacyId, { path: 'src/a.ts', side, repo }),
+            await getTaskFileContent(
+              store,
+              legacyId,
+              { path: 'src/a.ts', side, repo },
+              { content: localRevisionContent },
+            ),
           ).toMatchObject({
             exists: true,
             content: `export function value() { return ${side === 'base' ? 1 : 2} }\n`,
           })
         }
-        expect(await getTaskFileContent(store, legacyId, { path: 'missing.ts', side })).toEqual({
+        expect(
+          await getTaskFileContent(
+            store,
+            legacyId,
+            { path: 'missing.ts', side },
+            { content: localRevisionContent },
+          ),
+        ).toEqual({
           exists: false,
         })
       }
@@ -229,7 +243,13 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
       expect(workspace.repos.map((repo) => repo.mountPath)).toEqual([''])
       // The port also allows repos: []; retain the same fallback for such callers.
       for (const reads of [readModel, { find: async () => ({ ...workspace, repos: [] }) }]) {
-        const targets = await getCallTargets(callGraphIndex, reads, legacyId, 'src/A.java#A.run')
+        const targets = await getCallTargets(
+          callGraphIndex,
+          reads,
+          legacyId,
+          'src/A.java#A.run',
+          localRevisionContent,
+        )
         expect(targets).toHaveLength(1)
         expect(targets[0]).toMatchObject({
           label: 'charge()',
@@ -244,6 +264,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             { find: async () => ({ ...workspace, worktreePath, repos: [] }) },
             legacyId,
             'src/A.java#A.run',
+            localRevisionContent,
           ),
         ).rejects.toMatchObject({ code: 'task-worktree-missing', category: 'gone' })
       }
@@ -273,11 +294,23 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
       const store = createTaskWorktreeLocator(harness.db)
       expect((await store.find(deferredId))!.repos).toEqual([])
       const path = `not-materialized-${deferredId}.ts`
-      expect(await getTaskFileContent(store, deferredId, { path, side: 'worktree' })).toEqual({
+      expect(
+        await getTaskFileContent(
+          store,
+          deferredId,
+          { path, side: 'worktree' },
+          { content: localRevisionContent },
+        ),
+      ).toEqual({
         exists: false,
       })
       await expect(
-        getTaskFileContent(store, deferredId, { path, side: 'base' }),
+        getTaskFileContent(
+          store,
+          deferredId,
+          { path, side: 'base' },
+          { content: localRevisionContent },
+        ),
       ).rejects.toMatchObject({ code: 'task-no-base-commit', category: 'conflict' })
     },
     TIMEOUT,
@@ -299,6 +332,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         if ('subdir' in shape || 'directories' in shape)
           expect(task.worktreePath).toContain(join('worktrees', 'group'))
         const binding = createTestIsolationBinding({
+          appHome,
           persistence: createTaskExecutionPersistence(harness.db, {
             workspacePresence: createFileWorkspacePresenceQueries(),
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
@@ -320,7 +354,6 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         const handle = await createIsoUnderLock({
           binding,
           writeSem,
-          appHome,
           taskId: task.id,
           isoKeyRunId: runId,
           canonRepos: task.repos,
@@ -375,7 +408,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             appHome,
             persistence: binding.persistence,
             isolationWorkspaces: selectIsolationWorkspaceFactory(
-              createLocalIsolationWorkspaceFactory(),
+              createLocalIsolationWorkspaceFactory({ appHome }),
             ),
           },
           log,
@@ -420,7 +453,13 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         expect(plan.map((r) => [r.worktreePath, r.snapshot])).toEqual(
           task.repos.map((r) => [r.worktreePath, snapshots[r.mountPath]!]),
         )
-        const rollbackResult = await rollbackNodeRunWorktrees(target, rollbackRun, {}, log)
+        const rollbackResult = await rollbackNodeRunWorktrees(
+          target,
+          rollbackRun,
+          {},
+          log,
+          localWorkspaceGitOperations,
+        )
         expect(rollbackResult).toEqual({ attempted: true, failures: [] })
         for (const repo of task.repos) {
           expect(readFileSync(join(repo.worktreePath, 'src/a.ts'), 'utf8')).toContain('return 10')
@@ -473,11 +512,16 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         change(task)
         for (const side of ['base', 'worktree'] as const) {
           for (const mount of shape.mounts) {
-            const answer = await getTaskFileContent(store, task.id, {
-              path: 'src/a.ts',
-              side,
-              repo: repoKeyWire(mount),
-            })
+            const answer = await getTaskFileContent(
+              store,
+              task.id,
+              {
+                path: 'src/a.ts',
+                side,
+                repo: repoKeyWire(mount),
+              },
+              { content: localRevisionContent },
+            )
             expect(answer).toMatchObject({
               exists: true,
               content: `export function value() { return ${side === 'base' ? 1 : 2} }\n`,
@@ -485,19 +529,34 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           }
           if (shape.scalar) {
             expect(
-              await getTaskFileContent(store, task.id, { path: 'src/a.ts', side }),
+              await getTaskFileContent(
+                store,
+                task.id,
+                { path: 'src/a.ts', side },
+                { content: localRevisionContent },
+              ),
             ).toMatchObject({ exists: true })
           } else {
             for (const repo of [undefined, '']) {
               await expect(
-                getTaskFileContent(store, task.id, { path: 'src/a.ts', side, repo }),
+                getTaskFileContent(
+                  store,
+                  task.id,
+                  { path: 'src/a.ts', side, repo },
+                  { content: localRevisionContent },
+                ),
               ).rejects.toMatchObject({
                 code: 'file-content-repo-required',
                 category: 'validation',
               })
             }
             await expect(
-              getTaskFileContent(store, task.id, { path: 'src/a.ts', side, repo: 'missing' }),
+              getTaskFileContent(
+                store,
+                task.id,
+                { path: 'src/a.ts', side, repo: 'missing' },
+                { content: localRevisionContent },
+              ),
             ).rejects.toMatchObject({ code: 'file-content-repo-not-found', category: 'not-found' })
           }
         }
@@ -512,6 +571,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             readModel,
             task.id,
             `${prefix}src/A.java#A.run`,
+            localRevisionContent,
           )
           expect(targets).toHaveLength(1)
           expect(targets[0]).toMatchObject({
@@ -523,7 +583,13 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         }
         if (!shape.scalar) {
           await expect(
-            getCallTargets(callGraphIndex, readModel, task.id, 'src/A.java#A.run'),
+            getCallTargets(
+              callGraphIndex,
+              readModel,
+              task.id,
+              'src/A.java#A.run',
+              localRevisionContent,
+            ),
           ).rejects.toMatchObject({ code: 'call-target-repo-unresolved', category: 'not-found' })
         }
       },
@@ -562,7 +628,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
 
         const diff = await taskDiffProjection(
           {
-            workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+            workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome }),
             reads: taskRouteReadsFor(harness.db, { createWorkflowExecutionQueries }),
           },
           task.id,
@@ -675,6 +741,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           }),
           log,
           workspacePresence: { exists: async (path: string) => existsSync(path) },
+          workspaceGitOperations: localWorkspaceGitOperations,
           activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
           get runtimeSessionLeases(): never {
             throw new Error('admission must not drive runtime')

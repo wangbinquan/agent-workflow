@@ -907,8 +907,16 @@ describe('RFC-669 ③ frames through the real topic and table are HEAD-identical
       portArtifacts: { archive: async () => [], read: async () => null },
       workspaces: { ensure: async () => ({ businessTaskId: 'biz-669' }) },
       runtimeBindingsFor: () => ({}) as never,
-      locate: (reference: string) => ({ taskId: TASK, path: `/work/${reference}` }),
-      reference: (taskId: string, path: string) => `ref:${taskId}:${path}`,
+      // RFC-725: Source Control's last-hop interpretation (it replaced the `locate` / `reference` closures).
+      locations: {
+        resolve: (reference: string) => ({
+          kind: 'volume',
+          owner: TASK,
+          path: `/work/${reference}`,
+          relative: reference,
+        }),
+        reference: (taskId: string, path: string) => `ref:${taskId}:${path}`,
+      },
     } as never)
     const hostedRuns = []
     for (const nodeStatus of ports) {

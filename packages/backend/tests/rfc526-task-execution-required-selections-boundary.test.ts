@@ -381,7 +381,7 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
       'operationConfiguration:createFileTaskOperationConfiguration(configPath)',
     )
     // RFC-534: the session's terminal workspace prune policy is the closure's fourth argument; RFC-711: the application's
-    // review mutation queue its fifth.
+    // review mutation queue its fifth; RFC-725: the deployment's workspace git operations its sixth.
     expect(callArguments(DAEMON_TE, text(DAEMON_TE), 'composeCrossContextClosure')).toEqual([
       [
         'db',
@@ -389,6 +389,7 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
         'observation.workspacePresence',
         'input.terminalWorkspacePrune',
         'reviewMutationQueue',
+        'selection.workspaceGitOperations',
       ],
     ])
     // RFC-530: the daemon's task get / cancel are its routes; the ports take only the database.
@@ -401,6 +402,7 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
         'input.selections.workspacePresence',
         'taskExecutionProvider.terminalWorkspacePrune',
         'taskExecutionProvider.reviewMutationQueue',
+        'input.selections.workspaceGitOperations',
       ],
     ])
     expect(
@@ -411,6 +413,7 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
         'input.workspacePresence',
         'runtime.taskExecutionModules.terminalWorkspacePrune',
         'runtime.taskExecutionModules.reviewMutationQueue',
+        'input.workspaceGitOperations',
       ],
     ])
     for (const [path, holder] of [[CLARIFY, 'input']] as const) {
@@ -464,6 +467,8 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
         'workspacePresence',
         'neverPruneTerminalWorkspaces',
         'createTaskReviewMutationQueue()',
+        // RFC-725: the worker rolls back no workspace — Source Control's explicit refusal.
+        "createUnavailableWorkspaceGitOperations('maintenance-worker')",
       ],
     ])
     const persistence = callArguments(WORKER, text(WORKER), 'createTaskExecutionPersistence')

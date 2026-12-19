@@ -4,6 +4,7 @@ import {
   AGENT_NODE_SOURCE,
   LEAF_NODE_SOURCES,
 } from './helpers/executionMechanismSources'
+import { Paths } from '@/platform/configuration/installationPaths'
 import { createTestIsolationBinding } from './helpers/executionKernel'
 // RFC-585: these handles come straight from createNodeIso (no Source Control scope); the helper binds the native discard.
 import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
@@ -123,9 +124,13 @@ function canonRepos(worktreePath: string): CanonRepo[] {
   return [{ repoPath: worktreePath, worktreePath, mountPath: '', baseBranch: 'main' }]
 }
 
-function isolatedRunBinding(db: PersistenceDb): IsolatedAgentRunBinding {
+function isolatedRunBinding(
+  db: PersistenceDb,
+  appHome: string = Paths.root,
+): IsolatedAgentRunBinding {
   return Object.freeze(
     createTestIsolationBinding({
+      appHome,
       persistence: createTaskExecutionPersistence(db, {
         workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
@@ -161,11 +166,10 @@ describeEachProvider(
       const runId = await mintedRow(db, taskId)
       const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc188-home-'))
       const writeSem = stubWriteSem()
-      const binding = isolatedRunBinding(db)
+      const binding = isolatedRunBinding(db, appHome)
 
       const iso: IsoHandle = await createIsoUnderLock({
         writeSem,
-        appHome,
         taskId,
         binding,
         isoKeyRunId: runId,
@@ -204,13 +208,12 @@ describeEachProvider(
       const taskId = await seedTaskRow(db, repo)
       const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc188-home2-'))
       const writeSem = stubWriteSem()
-      const binding = isolatedRunBinding(db)
+      const binding = isolatedRunBinding(db, appHome)
 
       for (const resolved of [false, true]) {
         const runId = await mintedRow(db, taskId)
         const iso = await createIsoUnderLock({
           writeSem,
-          appHome,
           taskId,
           binding,
           isoKeyRunId: runId,
@@ -258,11 +261,10 @@ describeEachProvider(
       const runId = await mintedRow(db, taskId)
       const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc188-home3-'))
       const writeSem = stubWriteSem()
-      const binding = isolatedRunBinding(db)
+      const binding = isolatedRunBinding(db, appHome)
 
       const iso = await createIsoUnderLock({
         writeSem,
-        appHome,
         taskId,
         binding,
         isoKeyRunId: runId,

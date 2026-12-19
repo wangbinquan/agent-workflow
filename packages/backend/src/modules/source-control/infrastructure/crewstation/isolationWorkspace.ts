@@ -46,10 +46,15 @@ export function createHostedIsolationWorkspaces(
         binding.repositories.length === 0
           ? binding.taskId
           : parseHostedWorkspaceReference(binding.repositories[0]!.workspaceRef).taskId
-      const nativeBinding: IsolationWorkspaceBinding = {
-        ...mapHostedWorkspacePaths({ ...binding, storageRootRef: '/work' }, 'native', volumeTaskId),
-        storageRootRef: '/work',
-      }
+      // RFC-725: the binding no longer carries a storage root; the helper request still does, as the second member
+      // (the stored `request_json` and the task image's input are unchanged — the image roots the scene at its volume).
+      const { taskId, ...members } = binding
+      const nativeBinding: IsolationWorkspaceBinding & { readonly storageRootRef: string } =
+        mapHostedWorkspacePaths(
+          { taskId, storageRootRef: '/work', ...members },
+          'native',
+          volumeTaskId,
+        )
       const call = async <T>(method: string, args: readonly unknown[]): Promise<T> => {
         const result = await helper.call<T>(volumeTaskId, 'isolation', {
           binding: nativeBinding,

@@ -4,7 +4,10 @@ import type { TaskTerminalWatch } from './executionWatch'
 import type { TaskReviewMutationQueueInstance } from './reviewMutationQueue'
 import type { TaskMemorySnapshotPort } from '../application/ports/taskMemorySnapshots'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
-import type { WorkspaceExcludeProfileFactory } from '@/modules/source-control/public/participants'
+import type {
+  WorkspaceExcludeProfileFactory,
+  WorkspaceGitOperations,
+} from '@/modules/source-control/public/participants'
 import type {
   IsolationWorkspaceFactory,
   RepositoryGitWorkspaceFactory,
@@ -97,6 +100,8 @@ export interface TaskExecutionRuntimeParticipantsInput {
   ) => WorkspaceExcludeProfileFactory
   readonly isolationWorkspaces: IsolationWorkspaceFactory
   readonly repositoryGitWorkspaces: RepositoryGitWorkspaceFactory
+  /** RFC-725: the deployment's workspace git operations (canonical delta; the resume's node rollback). */
+  readonly workspaceGitOperations: WorkspaceGitOperations
   readonly operationConfiguration?: TaskOperationConfigurationQueries
   readonly taskDagCollaboration: TaskDagCollaborationOperations
   readonly collaborationRuntime: CollaborationRuntimeMechanics
@@ -184,6 +189,7 @@ export function createTaskExecutionRuntimeParticipants(
         nodeRunRuntime: input.nodeRunRuntime,
         isolationWorkspaces,
         repositoryGitWorkspaces,
+        workspaceGitOperations: input.workspaceGitOperations,
         ...(input.operationConfiguration === undefined
           ? {}
           : { operationConfiguration: input.operationConfiguration }),
@@ -242,6 +248,7 @@ export function createTaskExecutionRuntimeParticipants(
       activity: input.activity,
       stop: input.stop,
       reviewMutationQueue: input.reviewMutationQueue,
+      workspaceGitOperations: input.workspaceGitOperations,
     }),
     activity: input.activity,
   })

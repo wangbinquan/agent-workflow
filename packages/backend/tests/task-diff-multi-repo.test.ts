@@ -15,6 +15,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 //   B18 one repo has zero changes: that repo's section (including header)
 //       is silently dropped; only the changed repo appears in output.
 
+import { Paths } from '@/platform/configuration/installationPaths'
 import { workflowFixture } from './helpers/model'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
@@ -103,7 +104,7 @@ describe('RFC-066 PR-B T12 — getTaskDiff multi-repo concat', () => {
     writeFileSync(join(task.worktreePath, 'README.md'), '# repo-0 (mutated)\n')
     const diff = await taskDiffProjection(
       {
-        workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+        workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
         reads: taskRouteReadsFor(h.db, { createWorkflowExecutionQueries }),
       },
       task.id,
@@ -141,7 +142,7 @@ describe('RFC-066 PR-B T12 — getTaskDiff multi-repo concat', () => {
 
     const diff = await taskDiffProjection(
       {
-        workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+        workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
         reads: taskRouteReadsFor(h.db, { createWorkflowExecutionQueries }),
       },
       task.id,
@@ -182,7 +183,7 @@ describe('RFC-066 PR-B T12 — getTaskDiff multi-repo concat', () => {
 
     const diff = await taskDiffProjection(
       {
-        workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+        workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
         reads: taskRouteReadsFor(h.db, { createWorkflowExecutionQueries }),
       },
       task.id,

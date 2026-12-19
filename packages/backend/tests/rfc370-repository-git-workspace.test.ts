@@ -1,4 +1,6 @@
 // RFC-370: actual SC and Task consumers must use the complete selected Git workspace.
+// RFC-725: the RFC-308 binder left `composition.ts`; fixtures take the module's own.
+import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { DEFAULT_CONFIG_DIR_PROFILE } from '@agent-workflow/shared'
 import type { TaskAgentRunFamily } from '@/modules/task-execution/application/ports/taskAgentRunFamily'
@@ -6,10 +8,7 @@ import { EMPTY_RUNTIME_PROFILE } from '@/modules/runtime-management/public/types
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import {
-  bindRepositoryCommitParticipant,
-  createFileRepositoryGitWorkspaceFactory,
-} from '@/modules/source-control/composition'
+import { createFileRepositoryGitWorkspaceFactory } from '@/modules/source-control/composition'
 import {
   bindRepositoryGitWorkspace,
   selectRepositoryGitWorkspaceFactory,

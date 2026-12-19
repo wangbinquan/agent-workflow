@@ -532,7 +532,8 @@ describe('RFC-677 ③ wiring', () => {
   test('negative controls: a composer that forgot it, a public re-export, a value import in collaboration', () => {
     const closure = read(CLOSURE)
     const forgot = closure.replace(
-      /\n\s+createWorkgroupAssignmentRequeueParticipantInTx,\n(\s+createNodeRunWorkspaceRollback,\n\s+rollbackWorkspaceToSnapshot)/,
+      // RFC-725: the rollback factory and the review rollback are bound to the session's workspace git operations.
+      /\n\s+createWorkgroupAssignmentRequeueParticipantInTx,\n(\s+createNodeRunWorkspaceRollback: \(db: PersistenceDb\) =>)/,
       '\n$1',
     )
     expect(forgot).not.toBe(closure)

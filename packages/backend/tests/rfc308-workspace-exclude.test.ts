@@ -13,10 +13,10 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import {
-  bindWorkspaceExcludeParticipant,
-  ensureBoundPlatformWorkspaceDirectory,
-} from '../src/modules/source-control/composition'
+// RFC-725: the RFC-308 binders left `composition.ts` (no reader outside the module; the platform directory wrapper is
+// gone); fixtures take the module's own implementations.
+import { bindWorkspaceExcludeParticipant } from '@/modules/source-control/infrastructure/workspaceExcludeBinding'
+import { ensurePlatformWorkspaceDirectory } from '@/modules/source-control/infrastructure/platformWorkspaceDirectory'
 import {
   gitignoreDirectoryRule,
   planWorkspaceExcludeProfile,
@@ -161,7 +161,7 @@ describe('RFC-308 workspace exclude profile', () => {
     symlinkSync(outside, join(worktree, '.agent-workflow'))
 
     expect(() =>
-      ensureBoundPlatformWorkspaceDirectory({
+      ensurePlatformWorkspaceDirectory({
         worktreePath: worktree,
         kind: 'runs',
         segments: ['code-capability', 'round', 'stage'],

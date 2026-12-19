@@ -1,6 +1,7 @@
 // RFC-370 A4: a selected index owns acquisition/release; AW retains candidate selection.
 import { describe, expect, test } from 'bun:test'
-import { bindRepositoryCommitParticipant } from '../src/modules/source-control/composition'
+// RFC-725: the RFC-308 binder left `composition.ts`; fixtures take the module's own.
+import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
 import type {
   RepositoryPreviewIndexPort,
   RepositoryPreviewIndexScope,

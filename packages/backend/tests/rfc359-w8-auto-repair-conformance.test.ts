@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { Paths } from '@/platform/configuration/installationPaths'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -124,7 +125,7 @@ function repairEngineFor(
     awaitReleasedSettled: async () => {},
   }
   const repairs = createTaskRepairOperations({
-    workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+    workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
     store: createTaskRepairStore(harness.db),
     persistence,
     activity,

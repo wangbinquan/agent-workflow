@@ -40,11 +40,11 @@ import {
   workspaceHelperArguments,
   workspaceHelperValue,
   workspaceResultPath,
-  type WorkspaceHelper,
   type WorkspaceHelperOptions,
   type WorkspaceHelperOutcome,
 } from '@/platform/crewstation/workspaceProtocol'
 import { sha256Hex } from '@/platform/contracts/hash'
+import type { HostedWorkspaceCommands } from '../../application/ports/hostedWorkspaceCommands'
 import {
   isUnknownTaskImageOperation,
   NO_HOSTED_IMAGE_UPGRADES,
@@ -72,15 +72,8 @@ export class WorkspaceCommandUnknownError extends Error {
   }
 }
 
-export interface HostedWorkspaceCommands extends WorkspaceHelper {
-  /** Observe only an already-persisted operation; never start a new one. */
-  recover<T>(taskId: string, operationId: string): Promise<{ value: T } | null>
-  /** Volumes that still run a command started by any process. */
-  hasUnsettledCommands(businessTaskId: string): Promise<boolean>
-  /** Settle running commands left by a previous process and abandon the
-   * never-acknowledged ones. Commands of this process are left alone. */
-  reconcile(signal: AbortSignal): Promise<void>
-}
+// RFC-725: the client's contract is declared in `application/ports/hostedWorkspaceCommands.ts`.
+export type { HostedWorkspaceCommands } from '../../application/ports/hostedWorkspaceCommands'
 
 interface CommandOutcome {
   readonly exitCode: number | null

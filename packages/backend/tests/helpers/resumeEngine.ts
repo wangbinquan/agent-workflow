@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { localWorkspaceGitOperations } from './workspaceGitOperations'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { o2Ports } from './o2Closure'
 // RFC-395 II-pre：GC 改接生产 workspaceMaintenance，断言其回执及实际目录 / 行状态。
@@ -70,6 +71,8 @@ export function createResumeEngine(db: PersistenceDb, options: ResumeEngineOptio
         createTaskResumeDependencies({
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
           db,
+          // RFC-725: the standalone deployment's workspace git operations (the resume's node rollback).
+          workspaceGitOperations: localWorkspaceGitOperations,
           workspacePresence: options.workspacePresence ?? createFileWorkspacePresenceQueries(),
           persistence: createTaskExecutionPersistence(db, {
             workspacePresence: createFileWorkspacePresenceQueries(),

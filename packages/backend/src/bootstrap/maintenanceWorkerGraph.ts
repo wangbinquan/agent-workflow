@@ -63,6 +63,7 @@ import { composeWebhookDeliveryPersistenceFor } from '@/modules/integration/comp
 import { composeIntegrationMaintenanceCommands } from '@/modules/integration/composition/maintenance'
 import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
+import { createUnavailableWorkspaceGitOperations } from '@/modules/source-control/composition'
 import { createMaintenanceRunStore } from '@/modules/system-operations/composition/maintenanceRunStore'
 import { createMaintenanceExecutionFence } from '@/modules/task-execution/composition/maintenanceExecutionFence'
 import { composeEventsArchiveStore } from './eventsArchiveStore'
@@ -283,6 +284,9 @@ export const composeMaintenanceWorkerGraph = async (
     neverPruneTerminalWorkspaces,
     // RFC-711: the worker realm's own queue (it never shared the daemon's; the worker drives no task).
     createTaskReviewMutationQueue(),
+    // RFC-725: the worker drives no task and rolls back no workspace — Source Control's explicit refusal, in both
+    // deployments (its closure's rollback members were never reached).
+    createUnavailableWorkspaceGitOperations('maintenance-worker'),
   )
   const { appHome } = input
   const store = createMaintenanceRunStore(client)

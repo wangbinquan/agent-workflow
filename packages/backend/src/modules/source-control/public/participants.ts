@@ -33,11 +33,13 @@ export interface WorkspaceExcludeProfileFactory {
 
 // RFC-648: the owner factory and the existence reads left the public; source-control's composition builds the participant
 // (`composeRepositoryScopeAuthorization`) and bootstrap hands it to memory's catalog binding.
-// RFC-593: the two local git repository operations other modules call directly — the node-run snapshot rollback
-// (task-execution's node rollback; the assembly root binds it for collaboration's review gate) and the worktree change
-// check (task-execution's canonical delta). Task-execution's deferred preparation reaches the rest through its own
-// preparation binding, which source-control implements (`infrastructure/repositoryPreparationBridge.ts`).
-export { rollbackToSnapshot, worktreeFilesChanged } from '../infrastructure/local/gitRepository'
+// RFC-725 (RFC-294 W5 step two, upper half): the two local git functions RFC-593 offered here (the node-run snapshot
+// rollback and the worktree change count) left the public with the platform's commit check: the deployment selects one
+// `WorkspaceGitOperations` (standalone: the local git; hosted and the maintenance worker: an explicit refusal) and
+// bootstrap hands it to task-execution (node rollback, canonical delta) and, through the participant bindings, to
+// collaboration's review gate. `WorkspaceLocations` interprets references for the named hosted last-hop adapters.
+export type { WorkspaceGitOperations } from '../application/ports/workspaceGitOperations'
+export type { WorkspaceLocation, WorkspaceLocations } from '../application/ports/workspaceLocations'
 
 /** 一个仓库 scope 或仓库组 scope 的目标。 */
 export interface RepositoryScopeTarget {
@@ -102,25 +104,22 @@ export interface TaskDeletionRepositoryParticipant {
   deleteSnapshotRefs(repoPath: string, taskId: string): void | Promise<void>
 }
 
+// RFC-725: the selection checks and binders below resolve to application code (moved from `composition/*`).
+export {
+  requireIsolationWorkspaceScope,
+  requireWorkspaceUploadContent,
+} from '../application/workspacePorts'
 export {
   selectWorkspaceUploadContentFactory,
-  requireWorkspaceUploadContent,
-} from '../composition/workspaceUploads'
-
-// RFC-475: `bindRepositoryGitSubworkspace` left public with its only outside consumer (the submodule stage
-// of the former commit&push runner); the workspace change publication binds sub-workspaces inside the module.
-export {
+  // RFC-475: `bindRepositoryGitSubworkspace` left public with its only outside consumer (the submodule stage
+  // of the former commit&push runner); the workspace change publication binds sub-workspaces inside the module.
   selectRepositoryGitWorkspaceFactory,
   bindRepositoryGitWorkspace,
-} from '../composition/repositoryGitWorkspaces'
-
-export {
   selectIsolationWorkspaceFactory,
-  requireIsolationWorkspaceScope,
-} from '../composition/isolationWorkspaces'
-
-// RFC-527: the exclude-profile selection left with its only caller (a task-execution entry only tests used).
-export { bindWorkspaceExcludeProfile } from '../composition/workspaceExcludeProfiles'
+  // RFC-527: the exclude-profile selection left with its only caller (a task-execution entry only tests used).
+  bindWorkspaceExcludeProfile,
+} from '../application/workspaceSelections'
+export { bindWorkspaceChangePublication } from '../application/workspaceChangePublicationBinding'
 
 export type {
   AgentWorkspaceGitControlSnapshot,
@@ -128,7 +127,8 @@ export type {
 } from '../application/ports/agentWorkspaceGitControl'
 // RFC-565: `readHostedWorkspaceOwnerForBusinessTask` left the public (it takes a database handle); bootstrap hands Task
 // Execution's hosted recovery selection the bound read from source-control's composition.
-export { hostedWorkspaceOwnerFromReference } from '../infrastructure/crewstation/workspaceOwnership'
+// RFC-725: `hostedWorkspaceOwnerFromReference` left the public — the hosted `WorkspaceLocations` answers a reference's
+// volume owner (a native reference resolves to a host location).
 /**
  * RFC-370 §9.2 V3 — volume-use facts Source Control's hosted parent lifecycle
  * needs but does not own. Implemented by task-execution and injected by the
@@ -142,8 +142,9 @@ export interface HostedVolumeActivity {
 }
 
 /** RFC-370 §9.2 V2 — every non-node task-image helper command on a hosted
- * volume runs through Source Control's journaled command client. */
-export type { HostedWorkspaceCommands } from '../infrastructure/crewstation/workspaceCommands'
+ * volume runs through Source Control's journaled command client. RFC-725: the contract is declared in
+ * `application/ports` (the journaled client in `infrastructure/crewstation/workspaceCommands.ts` implements it). */
+export type { HostedWorkspaceCommands } from '../application/ports/hostedWorkspaceCommands'
 
 /** RFC-370 §10 V16 — the revision and worktree content the task "Changes"
  * views read. Roots select the standalone or hosted factory; services bind it
@@ -159,12 +160,8 @@ export type {
   RevisionLineStat,
   WorktreeFileRead,
 } from '../application/ports/repositoryRevisionContent'
-export {
-  composeLocalRepositoryRevisionContent,
-  openContainedFileWithin,
-  type ContainedFileHooks,
-  type ContainedRead,
-} from '../composition/repositoryRevisionContent'
+// RFC-725: the local revision content and its contained file read left the public — workspace-insight reads only the
+// content factory its assembly hands in (standalone: `composeLocalRepositoryRevisionContent`, from composition).
 
 /** RFC-370 §10 V20 — the fusion engine task's workspace (a skill tree as a Git
  * baseline), prepared, collected and released for task-execution. */
@@ -183,7 +180,6 @@ export type {
  * `CommitPushMeta`. task-execution keeps the commit node run and its effect.
  */
 export type { WorkspaceChangePublicationParticipant } from '../application/ports/workspaceChangePublication'
-export { bindWorkspaceChangePublication } from '../composition/workspaceChangePublication'
 
 // RFC-586: the merge-resolver template Task Execution's merge-conflict port binds (agent, node id and prompt share the
 // agent's output port, so they stay with the conflict parsing in Source Control's domain).

@@ -12,12 +12,16 @@ export function createTestIsolationBinding(input: {
     'artifactPaths' | 'effects' | 'mergeStates' | 'nodeExecution'
   >
   readonly executionContext?: TaskExecutionContextRef
+  /** RFC-725: the local factory's storage root (the binding no longer carries it). */
+  readonly appHome: string
 }) {
   return {
     ...bindIsolationKernel({
       ...input.persistence,
       workspace: createIsolationWorkspacePort((binding) =>
-        selectIsolationWorkspaceFactory(createLocalIsolationWorkspaceFactory()).bind(binding),
+        selectIsolationWorkspaceFactory(
+          createLocalIsolationWorkspaceFactory({ appHome: input.appHome }),
+        ).bind(binding),
       ),
       ...(input.executionContext === undefined ? {} : { executionContext: input.executionContext }),
     }),

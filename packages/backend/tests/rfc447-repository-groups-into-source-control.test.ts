@@ -157,6 +157,8 @@ describe('RFC-447 —— 位置与引用', () => {
     expect(importers.sort()).toEqual([
       `${SC}/composition/repositoryGroups.ts`,
       `${SC}/infrastructure/legacyWorkspaceRecovery.ts`,
+      // RFC-725: the stale-preparation reclaim resolves a group's mirrors itself (it moved from task-execution).
+      `${SC}/infrastructure/local/stalePreparationReclaim.ts`,
       // RFC-499: the preparation binding moved from composition/repositoryPreparation.ts into infrastructure.
       `${SC}/infrastructure/repositoryPreparationBridge.ts`,
       `${SC}/infrastructure/workspaceMaterializer.ts`,

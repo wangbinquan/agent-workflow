@@ -223,10 +223,10 @@ describe('RFC-724 P1 —— source-control reaches task-execution only through i
     expect(SOURCE_CONTROL.length).toBeGreaterThanOrEqual(200)
   })
 
-  test('the only edge into task-execution is the type-only required-SPI adapter', () => {
-    expect(SOURCE_CONTROL.flatMap(taskExecutionEdges).sort()).toEqual([
-      'application/adapters/task-execution-adapter.ts -> task-execution/composition/required-ports (type)',
-    ])
+  // RFC-725: the type-only required-SPI adapter (the mirror lookup of the stale-preparation reclaim) left with the reclaim,
+  // which source-control now performs itself — no edge into task-execution remains.
+  test('no source-control file reaches task-execution', () => {
+    expect(SOURCE_CONTROL.flatMap(taskExecutionEdges).sort()).toEqual([])
   })
 
   test('no source-control code names the terminal-maintenance claim, the lease or the final stamp', () => {

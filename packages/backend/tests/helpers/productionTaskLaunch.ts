@@ -1,9 +1,6 @@
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
-import {
-  composeRepositoryPreparationLookup,
-  createFileWorkspaceUploadContentFactory,
-} from '@/modules/source-control/composition'
+import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { o2Ports } from './o2Closure'
@@ -362,14 +359,12 @@ export async function launchTestTask(
   const preparation = composeDeferredRepositoryPreparationStep({
     deps: {
       createWorkflowExecutionQueries,
-      repositoryPreparationLookup: composeRepositoryPreparationLookup(db),
       // RFC-534: the deferred preparation's failure write only goes to `failed`; the never-prune policy is exact.
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       ...options,
       repositoryPreparation,
       loadFrozenSpaceLayout: (id) => loadFrozenSpaceLayout(db, id),
     },
-    appHome,
   })
   const drive = createTestTaskDriveCoordinator({
     humanGateOpen,

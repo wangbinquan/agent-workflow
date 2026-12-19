@@ -214,6 +214,7 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
       | 'hostState'
       | 'repositoryMirrors'
       | 'workspacePresence'
+      | 'workspaceGitOperations'
     > & {
       /** RFC-432: the deployment's package skill artifact owner, built for this session. */
       resourcePackageSkillArtifacts: ResourcePackageSkillArtifactOwner
@@ -324,6 +325,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     input.selections.workspacePresence,
     taskExecutionProvider.terminalWorkspacePrune,
     taskExecutionProvider.reviewMutationQueue,
+    input.selections.workspaceGitOperations,
   )
   const collaborationTaskAccess = createCollaborationTaskAccessPort(
     input.db,

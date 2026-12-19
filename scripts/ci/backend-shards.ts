@@ -199,6 +199,12 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   // RFC-724: the workspace-prune parity transcript and its in-flight case (P3 / P4) on PostgreSQL on every push; the core
   // shards run the SQLite half.
   'packages/backend/tests/rfc724-workspace-prune-parity.test.ts',
+  // RFC-725: the source-control operations parity transcript (node rollback, canonical delta and the zero-delta warning,
+  // review rollback, uploads, the stale-preparation reclaim, the storage root, hosted locations) on PostgreSQL on every
+  // push; the core shards run the SQLite half.
+  'packages/backend/tests/rfc725-source-control-operations-parity.test.ts',
+  // RFC-725 implementation gate S2: the hosted archive sources' owner routing and file references (they read task rows).
+  'packages/backend/tests/rfc725-hosted-archive-sources.test.ts',
 ] as const)
 
 /**

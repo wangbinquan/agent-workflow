@@ -89,7 +89,8 @@ test('the isolation ports read the execution state on use and build a fresh kern
   const { raw, state } = fakeState()
   const ports = createIsolationMechanicsPorts(state)
   expect(ports.taskId).toBe('task-1')
-  expect(ports.appHome).toBe('/app')
+  // RFC-725: the storage root is Source Control's (its factories take the app home); the isolation ports carry none.
+  expect('appHome' in ports).toBe(false)
   expect(ports.repos).toBe(raw.repos as never)
   expect(ports.writeSem).toBe(raw.writeSem)
   expect(ports.log).toBe(raw.log)

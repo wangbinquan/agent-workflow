@@ -31,7 +31,6 @@ export interface HumanConflictOutcome {
 
 export interface IsolationMechanicsPorts {
   readonly taskId: string
-  readonly appHome: string
   readonly repos: TaskRepositoryMount[]
   readonly execution: TaskExecutionContextRef | undefined
   readonly writeSem: Semaphore

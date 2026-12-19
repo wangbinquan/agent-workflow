@@ -10,7 +10,6 @@
 // batches, so a hosted volume answers a whole diff in a few commands.
 
 import {
-  composeLocalRepositoryRevisionContent,
   type RepositoryRevisionContent,
   type RevisionChangeEntry,
   type RevisionFileRead,
@@ -132,9 +131,9 @@ async function prefetchAnalyzed(
 
 function contentOf(opts: {
   readonly worktreePath: string
-  readonly content?: RepositoryRevisionContent
+  readonly content: RepositoryRevisionContent
 }): RepositoryRevisionContent {
-  return opts.content ?? composeLocalRepositoryRevisionContent().bind(opts.worktreePath)
+  return opts.content
 }
 
 /** Compute the baseline structural diff between `fromRef` and the current
@@ -145,8 +144,8 @@ export async function computeFromWorktree(opts: {
   nodeRunId?: string
   worktreePath: string
   fromRef: string
-  /** RFC-370 §10 V16 — the selected content; the native worktree when absent. */
-  content?: RepositoryRevisionContent
+  /** RFC-370 §10 V16 — the selected content (RFC-725: required; every caller binds one). */
+  content: RepositoryRevisionContent
 }): Promise<StructuralDiff> {
   const content = contentOf(opts)
   // RFC-239 — typed enumeration: renames arrive as ONE entry whose old side is
@@ -179,8 +178,8 @@ export async function computeBetweenRefs(opts: {
   worktreePath: string
   fromRef: string
   toRef: string
-  /** RFC-370 §10 V16 — the selected content; the native worktree when absent. */
-  content?: RepositoryRevisionContent
+  /** RFC-370 §10 V16 — the selected content (RFC-725: required; every caller binds one). */
+  content: RepositoryRevisionContent
 }): Promise<StructuralDiff> {
   const content = contentOf(opts)
   const changedFiles = (await content.changes({ from: opts.fromRef, to: opts.toRef })).entries

@@ -30,6 +30,7 @@ export const DEPLOYMENT_SELECTION_KEYS = {
   workspaceUploads: true,
   isolationWorkspaces: true,
   repositoryGitWorkspaces: true,
+  workspaceGitOperations: true,
   repositoryCandidateEffects: true,
   workspaceReads: true,
   employeeCaseWorkspaceEffects: true,

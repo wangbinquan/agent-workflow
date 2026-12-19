@@ -1,20 +1,17 @@
-// RFC-475 — binds the workspace change publication (application/workspaceChangePublication.ts)
-// to one selected workspace scope and the RFC-321 transport; the commit and
-// sub-workspace binders are this module's own. Assembly only: no filesystem,
-// process or database access here.
-import { publishWorkspaceChanges } from '../application/workspaceChangePublication'
-import type { RepositoryGitWorkspaceScope } from '../application/ports/repositoryGitWorkspace'
+// RFC-475 — binds the workspace change publication (application/workspaceChangePublication.ts) to one selected workspace
+// scope and the RFC-321 transport; the commit and sub-workspace binders are this module's own. RFC-725: moved verbatim
+// from `composition/workspaceChangePublication.ts` (the public surface resolves to application code only).
+import { publishWorkspaceChanges } from './workspaceChangePublication'
+import { bindRepositoryCommitParticipant } from './repositoryCommitParticipant'
+import type { RepositoryGitWorkspaceScope } from './ports/repositoryGitWorkspace'
 import type {
   RepositoryPublicationLogger,
   WorkspaceChangePublicationParticipant,
   WorkspaceChangePublicationRequest,
-} from '../application/ports/workspaceChangePublication'
+} from './ports/workspaceChangePublication'
 import type { RepositoryPublicationTransport } from '../public/types'
-import { bindRepositoryCommitParticipant } from '../application/repositoryCommitParticipant'
-import {
-  bindRepositoryGitSubworkspace,
-  requireRepositoryGitWorkspaceScope,
-} from './repositoryGitWorkspaces'
+import { bindRepositoryGitSubworkspace } from './workspaceSelections'
+import { requireRepositoryGitWorkspaceScope } from './workspacePorts'
 
 export function bindWorkspaceChangePublication(input: {
   readonly workspace: RepositoryGitWorkspaceScope

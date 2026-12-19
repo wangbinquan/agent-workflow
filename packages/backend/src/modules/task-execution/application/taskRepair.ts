@@ -286,7 +286,6 @@ async function deriveScopeRoot(
   if (wrapperRun === undefined) return taskWorktreePath
   const workspaceReads = selectRepositoryWorkspaceReadQueries(dependencies.workspaceReads)
   const isoRoot = await workspaceReads.isolationRoot({
-    storageRootRef: dependencies.appHome,
     taskId: ctx.task.id,
     nodeRunId: wrapperRun.id,
     persistedWorkspaceRef: wrapperRun.isoWorktreePath ?? null,

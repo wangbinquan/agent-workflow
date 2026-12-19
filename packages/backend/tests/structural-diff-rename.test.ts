@@ -12,6 +12,7 @@
 //  - canonicalRepoKeys（RFC-248 取代 canonicalRepoLabels）：ONE key per repo
 //    prefixes (sanitize-then-unique, design gate 3rd-round P1-N4)
 
+import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { describe, expect, test, afterAll } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -101,6 +102,7 @@ describe('rename enumeration + assemble (real git)', () => {
       taskId: 't',
       scope: 'task',
       worktreePath: dir,
+      content: localRevisionContent.bind(dir),
       fromRef: 'HEAD',
     })
     const f = diff.files.find((x) => x.filePath === 'new_mod.py')
@@ -128,6 +130,7 @@ describe('rename enumeration + assemble (real git)', () => {
       taskId: 't',
       scope: 'task',
       worktreePath: dir,
+      content: localRevisionContent.bind(dir),
       fromRef: 'HEAD',
     })
     const f = diff.files.find((x) => x.filePath === 'b.py')

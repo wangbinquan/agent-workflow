@@ -10,6 +10,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 // chain keeps resolving in the same repo on the next click. Also locks the pure
 // splitRepoRef seam.
 
+import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { workflowFixture } from './helpers/model'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
@@ -136,6 +137,7 @@ describe('getCallTargets — multi-repo (RFC-089 P4)', () => {
       readModel,
       task.id,
       `${dirA}/src/A.java#A.run`,
+      localRevisionContent,
     )
     expect(out).toHaveLength(1)
     expect(out[0]).toMatchObject({
@@ -152,7 +154,13 @@ describe('getCallTargets — multi-repo (RFC-089 P4)', () => {
     const task = await twoRepoTask(h)
     const readModel = createTaskExecutionOwnReadModels(h.db).callGraphWorkspace
     await expect(
-      getCallTargets(createCallGraphIndexCache(), readModel, task.id, 'nope/src/A.java#A.run'),
+      getCallTargets(
+        createCallGraphIndexCache(),
+        readModel,
+        task.id,
+        'nope/src/A.java#A.run',
+        localRevisionContent,
+      ),
     ).rejects.toThrow(/does not match any repo/)
   }, 60_000)
 })

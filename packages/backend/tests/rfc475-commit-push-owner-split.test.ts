@@ -27,7 +27,9 @@ import {
 import { BACKEND_PREFIX, publicSurfaceViolations } from './architecture/rfc294Gates'
 import * as sourceControlComposition from '@/modules/source-control/composition'
 import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
-import { bindWorkspaceChangePublication } from '@/modules/source-control/composition/workspaceChangePublication'
+// RFC-725: the publication binder moved from `composition/workspaceChangePublication.ts` to application
+// (`workspaceChangePublicationBinding.ts`; the public surface resolves to no composition or infrastructure).
+import { bindWorkspaceChangePublication } from '@/modules/source-control/application/workspaceChangePublicationBinding'
 import * as sourceControlParticipants from '@/modules/source-control/public/participants'
 import { bottomUp, usableSubmodules } from '@/modules/source-control/domain/gitRepositoryModel'
 
@@ -41,7 +43,7 @@ const TE = 'modules/task-execution/'
 const SOURCE_CONTROL_FILES = [
   SC + 'application/workspaceChangePublication.ts',
   SC + 'application/ports/workspaceChangePublication.ts',
-  SC + 'composition/workspaceChangePublication.ts',
+  SC + 'application/workspaceChangePublicationBinding.ts',
   SC + 'application/repositoryCommitParticipant.ts',
   SC + 'domain/repositoryPushFailure.ts',
   SC + 'domain/stagedChangeSummary.ts',
@@ -395,10 +397,11 @@ describe('RFC-475 —— source-control 的发布合同', () => {
     ])
   }, 120_000)
 
-  test('模块根照旧转出同一个提交 binder，推送失败分类不再经 composition 转出', () => {
-    expect(sourceControlComposition.bindRepositoryCommitParticipant).toBe(
-      bindRepositoryCommitParticipant,
-    )
+  // RFC-725: the commit binder (an RFC-308 path binder with no reader outside the module) left the module root too; the
+  // publication binds it inside the module.
+  test('模块根不再转出提交 binder，推送失败分类不再经 composition 转出', () => {
+    expect('bindRepositoryCommitParticipant' in sourceControlComposition).toBe(false)
+    expect(typeof bindRepositoryCommitParticipant).toBe('function')
     expect('classifyRepositoryPushFailure' in sourceControlComposition).toBe(false)
     expect(read(SC + 'composition.ts')).not.toContain(
       'export function bindRepositoryCommitParticipant',

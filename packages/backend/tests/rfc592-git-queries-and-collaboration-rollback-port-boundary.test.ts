@@ -203,8 +203,10 @@ describe('RFC-592 —— 评审门的回滚经装配绑定', () => {
     ).toContain(
       'readonly rollbackWorkspaceToSnapshot: (worktreePath: string, snapshot: string) => Promise<void>',
     )
+    // RFC-725: the assembly root binds the session's workspace git operations (the deployment's), not the local function.
     expect(read('bootstrap/crossContextClosure.ts')).toContain(
-      'rollbackWorkspaceToSnapshot: rollbackToSnapshot,',
+      'workspaceGitOperations.rollbackToSnapshot(worktreePath, snapshot),',
     )
+    expect(read('bootstrap/crossContextClosure.ts')).not.toContain('rollbackToSnapshot,')
   })
 })

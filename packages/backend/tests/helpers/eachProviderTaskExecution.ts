@@ -1,4 +1,5 @@
 import { openApplicationWork } from './applicationWorkFixture'
+import { localWorkspaceGitOperations } from './workspaceGitOperations'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { testExecutionPermits } from './executionPermits'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
@@ -403,7 +404,7 @@ export async function createEachProviderTaskExecution(
         createWorkflowExecutionQueries,
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         // RFC-431: the provider runtime takes the deployment's workspace reads as stated.
-        workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+        workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome }),
         persistence,
         execution: testProcessTaskExecutionBinding(sqlite),
         log: createLogger('task'),
@@ -434,8 +435,9 @@ export async function createEachProviderTaskExecution(
           workspaceExcludeProfilesFor,
           // RFC-527: the local workspace factories the drive participant used to build when a test gave none.
           isolationWorkspaces:
-            options.isolationWorkspaces ?? createLocalIsolationWorkspaceFactory(),
+            options.isolationWorkspaces ?? createLocalIsolationWorkspaceFactory({ appHome }),
           repositoryGitWorkspaces: createFileRepositoryGitWorkspaceFactory(),
+          workspaceGitOperations: localWorkspaceGitOperations,
           workspacePresence,
           identityAccess: runtimeIdentity,
           memoryInjectionQueries: sqliteMemoryInjectionQueries(sqlite),
@@ -621,7 +623,7 @@ export async function createEachProviderTaskExecution(
       db: postgresql,
       createWorkflowExecutionQueries,
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+      workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome }),
       persistence,
       execution: composeSessionTaskExecutionBinding({
         daemonGeneration: `rfc359-execution-chain-${ulid()}`,
@@ -644,8 +646,10 @@ export async function createEachProviderTaskExecution(
         ...runBinding,
         workspaceExcludeProfilesFor,
         // RFC-527: the local workspace factories the drive participant used to build when a test gave none.
-        isolationWorkspaces: options.isolationWorkspaces ?? createLocalIsolationWorkspaceFactory(),
+        isolationWorkspaces:
+          options.isolationWorkspaces ?? createLocalIsolationWorkspaceFactory({ appHome }),
         repositoryGitWorkspaces: createFileRepositoryGitWorkspaceFactory(),
+        workspaceGitOperations: localWorkspaceGitOperations,
         workspacePresence,
         observationInvocations: composeRunObservationCalls(db),
         runtimeRegistry: composeRuntimeRegistryOperations(db),

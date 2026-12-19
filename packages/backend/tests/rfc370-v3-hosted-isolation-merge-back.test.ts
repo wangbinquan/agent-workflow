@@ -78,7 +78,6 @@ test('an agent change is snapshotted and merged back through the hosted command 
   const { worktree } = await canonicalWorkspace('task')
   const scope = await createHostedIsolationWorkspaces(helper).bind({
     taskId: 'task',
-    storageRootRef: 'unused-native-root',
     repositories: [
       {
         repositoryRef: hostedWorkspaceReference('task', '/work/repos/task'),

@@ -1,0 +1,463 @@
+{
+  "\"cs-workspace:01JR725HOSTED000000000000/\" size": {
+    "result": {
+      "value": 7
+    },
+    "calls": [
+      [
+        "helper.call",
+        "01JR725HOSTED000000000000",
+        "file-info",
+        {
+          "workspaceRef": "/work",
+          "relativePath": "out/file.txt"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/\" linkTarget": {
+    "result": {
+      "value": null
+    },
+    "calls": [
+      [
+        "helper.call",
+        "01JR725HOSTED000000000000",
+        "file-info",
+        {
+          "workspaceRef": "/work",
+          "relativePath": "out/file.txt"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/\" existsWorkspace": {
+    "result": {
+      "value": true
+    },
+    "calls": [
+      [
+        "helper.call",
+        "01JR725HOSTED000000000000",
+        "exists",
+        {
+          "path": "/work/out/file.txt"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/\" readWorkspace": {
+    "result": {
+      "value": "payload"
+    },
+    "calls": [
+      ["workspace.open", "01JR725HOSTED000000000000"],
+      [
+        "api.readFile",
+        "biz-01JR725HOSTED000000000000",
+        {
+          "path": "out/file.txt",
+          "offset": 0,
+          "limit": 1048576
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/\" readPrefix": {
+    "result": {
+      "value": "payload"
+    },
+    "calls": [
+      ["workspace.open", "01JR725HOSTED000000000000"],
+      [
+        "api.readFile",
+        "biz-01JR725HOSTED000000000000",
+        {
+          "path": "out/file.txt",
+          "offset": 0,
+          "limit": 3
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/\" deletion.directories": {
+    "result": {
+      "value": [
+        "aw-hosted-task-retention:01JR725HOSTED000000000000/task-x/runs",
+        "aw-hosted-task-retention:01JR725HOSTED000000000000/task-x/logs",
+        "aw-hosted-task-retention:01JR725HOSTED000000000000/task-x/scratch"
+      ]
+    },
+    "calls": []
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/\" deletion.removeIfPresent": {
+    "result": {
+      "value": null
+    },
+    "calls": [
+      ["workspaces.find", "01JR725HOSTED000000000000"],
+      [
+        "helper.call",
+        "01JR725HOSTED000000000000",
+        "delete-task-content",
+        {
+          "path": "/work"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/sub/dir\" size": {
+    "result": {
+      "value": 7
+    },
+    "calls": [
+      [
+        "helper.call",
+        "01JR725HOSTED000000000000",
+        "file-info",
+        {
+          "workspaceRef": "/work/sub/dir",
+          "relativePath": "out/file.txt"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/sub/dir\" linkTarget": {
+    "result": {
+      "value": null
+    },
+    "calls": [
+      [
+        "helper.call",
+        "01JR725HOSTED000000000000",
+        "file-info",
+        {
+          "workspaceRef": "/work/sub/dir",
+          "relativePath": "out/file.txt"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/sub/dir\" existsWorkspace": {
+    "result": {
+      "value": true
+    },
+    "calls": [
+      [
+        "helper.call",
+        "01JR725HOSTED000000000000",
+        "exists",
+        {
+          "path": "/work/sub/dir/out/file.txt"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/sub/dir\" readWorkspace": {
+    "result": {
+      "value": "payload"
+    },
+    "calls": [
+      ["workspace.open", "01JR725HOSTED000000000000"],
+      [
+        "api.readFile",
+        "biz-01JR725HOSTED000000000000",
+        {
+          "path": "sub/dir/out/file.txt",
+          "offset": 0,
+          "limit": 1048576
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/sub/dir\" readPrefix": {
+    "result": {
+      "value": "payload"
+    },
+    "calls": [
+      ["workspace.open", "01JR725HOSTED000000000000"],
+      [
+        "api.readFile",
+        "biz-01JR725HOSTED000000000000",
+        {
+          "path": "sub/dir/out/file.txt",
+          "offset": 0,
+          "limit": 3
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/sub/dir\" deletion.directories": {
+    "result": {
+      "value": [
+        "aw-hosted-task-retention:01JR725HOSTED000000000000/task-x/runs",
+        "aw-hosted-task-retention:01JR725HOSTED000000000000/task-x/logs",
+        "aw-hosted-task-retention:01JR725HOSTED000000000000/task-x/scratch"
+      ]
+    },
+    "calls": []
+  },
+  "\"cs-workspace:01JR725HOSTED000000000000/sub/dir\" deletion.removeIfPresent": {
+    "result": {
+      "value": null
+    },
+    "calls": [
+      ["workspaces.find", "01JR725HOSTED000000000000"],
+      [
+        "helper.call",
+        "01JR725HOSTED000000000000",
+        "delete-task-content",
+        {
+          "path": "/work/sub/dir"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725PARENT000000000000/child-iso\" size": {
+    "result": {
+      "value": 7
+    },
+    "calls": [
+      [
+        "helper.call",
+        "01JR725PARENT000000000000",
+        "file-info",
+        {
+          "workspaceRef": "/work/child-iso",
+          "relativePath": "out/file.txt"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725PARENT000000000000/child-iso\" linkTarget": {
+    "result": {
+      "value": null
+    },
+    "calls": [
+      [
+        "helper.call",
+        "01JR725PARENT000000000000",
+        "file-info",
+        {
+          "workspaceRef": "/work/child-iso",
+          "relativePath": "out/file.txt"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725PARENT000000000000/child-iso\" existsWorkspace": {
+    "result": {
+      "value": true
+    },
+    "calls": [
+      [
+        "helper.call",
+        "01JR725PARENT000000000000",
+        "exists",
+        {
+          "path": "/work/child-iso/out/file.txt"
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725PARENT000000000000/child-iso\" readWorkspace": {
+    "result": {
+      "value": "payload"
+    },
+    "calls": [
+      ["workspace.open", "01JR725PARENT000000000000"],
+      [
+        "api.readFile",
+        "biz-01JR725PARENT000000000000",
+        {
+          "path": "child-iso/out/file.txt",
+          "offset": 0,
+          "limit": 1048576
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725PARENT000000000000/child-iso\" readPrefix": {
+    "result": {
+      "value": "payload"
+    },
+    "calls": [
+      ["workspace.open", "01JR725PARENT000000000000"],
+      [
+        "api.readFile",
+        "biz-01JR725PARENT000000000000",
+        {
+          "path": "child-iso/out/file.txt",
+          "offset": 0,
+          "limit": 3
+        }
+      ]
+    ]
+  },
+  "\"cs-workspace:01JR725PARENT000000000000/child-iso\" deletion.directories": {
+    "result": {
+      "value": [
+        "aw-hosted-task-retention:01JR725PARENT000000000000/task-x/runs",
+        "aw-hosted-task-retention:01JR725PARENT000000000000/task-x/logs",
+        "aw-hosted-task-retention:01JR725PARENT000000000000/task-x/scratch"
+      ]
+    },
+    "calls": []
+  },
+  "\"cs-workspace:01JR725PARENT000000000000/child-iso\" deletion.removeIfPresent": {
+    "result": {
+      "value": null
+    },
+    "calls": [
+      ["workspaces.find", "01JR725PARENT000000000000"],
+      [
+        "helper.call",
+        "01JR725PARENT000000000000",
+        "delete-task-content",
+        {
+          "path": "/work/child-iso"
+        }
+      ]
+    ]
+  },
+  "\"/abs/native/worktree\" size": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"/abs/native/worktree\" linkTarget": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"/abs/native/worktree\" existsWorkspace": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"/abs/native/worktree\" readWorkspace": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"/abs/native/worktree\" readPrefix": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"/abs/native/worktree\" deletion.directories": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"/abs/native/worktree\" deletion.removeIfPresent": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"\" size": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"\" linkTarget": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"\" existsWorkspace": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"\" readWorkspace": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"\" readPrefix": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  },
+  "\"\" deletion.directories": {
+    "result": {
+      "value": [
+        "aw-hosted-task-retention:task-x/task-x/runs",
+        "aw-hosted-task-retention:task-x/task-x/logs",
+        "aw-hosted-task-retention:task-x/task-x/scratch"
+      ]
+    },
+    "calls": []
+  },
+  "\"\" deletion.removeIfPresent": {
+    "result": {
+      "error": {
+        "name": "Error",
+        "code": null,
+        "message": "hosted-workspace-reference-required"
+      }
+    },
+    "calls": []
+  }
+}

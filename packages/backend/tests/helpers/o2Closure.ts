@@ -1,4 +1,5 @@
 import { testExecutionPermits } from './executionPermits'
+import { localWorkspaceGitOperations } from './workspaceGitOperations'
 import { testReviewMutationQueue } from './reviewMutationQueue'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
@@ -24,6 +25,8 @@ export const o2Ports = (db: PersistenceDb) =>
     neverPruneTerminalWorkspaces,
     // RFC-711: the legacy fixtures' shared review mutation queue (production: the application's).
     testReviewMutationQueue,
+    // RFC-725: the standalone deployment's workspace git operations.
+    localWorkspaceGitOperations,
   )
 
 /**

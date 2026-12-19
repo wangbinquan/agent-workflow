@@ -45,6 +45,7 @@ import * as taskExecutionTypes from '@/modules/task-execution/public/types'
 import * as resourceCatalogQueries from '@/modules/resource-catalog/public/queries'
 import * as resourceCatalogTypes from '@/modules/resource-catalog/public/types'
 import * as systemOperations from '@/modules/system-operations/public/operations'
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -346,7 +347,10 @@ describe('RFC-477 —— R1 销账与方向', () => {
     expect(root).toMatch(
       /import \{[^}]*\bcreateNodeRunWorkspaceRollback\b[^}]*\} from '@\/modules\/task-execution\/composition'/,
     )
-    expect(root).toContain('    createNodeRunWorkspaceRollback,\n')
+    // RFC-725: bound with the session's workspace git operations (collaboration's port still takes only the database).
+    expect(root).toContain(
+      '    createNodeRunWorkspaceRollback: (db: PersistenceDb) =>\n      createNodeRunWorkspaceRollback(db, workspaceGitOperations),\n',
+    )
     expect(composedRollback).toBe(createNodeRunWorkspaceRollback)
   })
 
@@ -362,7 +366,8 @@ describe('RFC-477 —— R1 销账与方向', () => {
     expect(body).toContain(
       'plan: (run: RollbackRunRow) => planNodeRunRollbackTargets(target, run),',
     )
-    expect(body).toContain('rollbackNodeRunWorktrees(target, run, {}, log),')
+    // RFC-725: the rollback runs on the deployment's workspace git operations the scope was built with.
+    expect(body).toContain('rollbackNodeRunWorktrees(target, run, {}, log, git),')
     // Negative control: the provider-neutral loader builds a target without `db` (no journal); the scope must not use it.
     expect(text).toContain('export async function loadRollbackTargetFrom(')
     expect(body).not.toContain('loadRollbackTargetFrom(')
@@ -528,13 +533,20 @@ describeEachProvider('RFC-477 —— 回滚作用域', (harness) => {
   const log = { warn: (msg: string) => void warnings.push(msg) }
 
   test('任务不在时为 null', async () => {
-    expect(await createNodeRunWorkspaceRollback(harness.db).load('rfc477-missing-task')).toBeNull()
+    expect(
+      await createNodeRunWorkspaceRollback(harness.db, localWorkspaceGitOperations).load(
+        'rfc477-missing-task',
+      ),
+    ).toBeNull()
   })
 
   test('plan 与 rollback 落到同一个目标：与直接规划 / 回滚的结果相同', async () => {
     const taskId = `rfc477-task-${process.pid}`
     await seedTask(harness.db, taskId)
-    const scope = await createNodeRunWorkspaceRollback(harness.db).load(taskId)
+    const scope = await createNodeRunWorkspaceRollback(
+      harness.db,
+      localWorkspaceGitOperations,
+    ).load(taskId)
     expect(scope).not.toBeNull()
     const target = (await loadRollbackTarget(harness.db, taskId))!
     // The loader the scope uses (source lock above) returns the db-bearing target the RFC-328 effect journal needs.
@@ -543,7 +555,7 @@ describeEachProvider('RFC-477 —— 回滚作用域', (harness) => {
     expect(scope!.plan(run)).toEqual(planNodeRunRollbackTargets(target, run))
     warnings.length = 0
     const viaScope = await scope!.rollback(run, log)
-    const direct = await rollbackNodeRunWorktrees(target, run, {}, log)
+    const direct = await rollbackNodeRunWorktrees(target, run, {}, log, localWorkspaceGitOperations)
     // No recorded checkpoint: both are the same no-op outcome, and neither warns.
     expect(viaScope).toEqual(direct)
     expect(viaScope).toEqual({ attempted: false, failures: [] })

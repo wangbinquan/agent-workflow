@@ -145,9 +145,11 @@ describe('RFC-593 —— util/git 归 source-control', () => {
     ).toEqual([GIT])
   })
 
-  test('public/participants 转出那 2 个名字', () => {
+  // RFC-725: the two names left the public — the deployment's `WorkspaceGitOperations` participant offers the operations.
+  test('public/participants 不再转出那 2 个名字，改交工作区 git 操作参与方的类型', () => {
     const offered = offeredNames(`${PARTICIPANTS}.ts`, read(PARTICIPANTS))
-    for (const name of OFFERED) expect([name, offered.includes(name)]).toEqual([name, true])
+    for (const name of OFFERED) expect([name, offered.includes(name)]).toEqual([name, false])
+    expect(offered.includes('WorkspaceGitOperations')).toBe(true)
   })
 
   test('新文件只取 platform、shared、node 内置与本模块 domain；负对照：取别的模块或 util 会被认出', () => {

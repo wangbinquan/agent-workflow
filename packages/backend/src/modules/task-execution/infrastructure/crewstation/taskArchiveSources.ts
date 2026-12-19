@@ -15,13 +15,15 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import type { HostedArchiveFile, HostedArchiveSources } from './taskArchiveContent'
+import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
+import { hostedVolumeLocation } from './hostedVolumeLocation'
 
 export function createHostedTaskArchiveSources(input: {
   readonly db: PersistenceDb
   readonly objects: Pick<CrewStationStreamObjectStorage, 'open'>
   readonly helper: WorkspaceHelper
-  readonly locate: (reference: string) => { taskId: string }
-  readonly reference: (taskId: string, path: string) => string
+  /** RFC-725: Source Control's last-hop interpretation (replacing the `locate` / `reference` closures). */
+  readonly locations: WorkspaceLocations
   readonly workspaces: { find(taskId: string): Promise<unknown | null> }
   readonly openFile: (reference: string) => Promise<ReadableStream<Uint8Array>>
   readonly reviewFiles: (
@@ -88,7 +90,9 @@ export function createHostedTaskArchiveSources(input: {
     )[0]
     // RFC-395 II-a A2: retain the absent-row fallback and use the shared empty-root predicate.
     const hasWorkspace = task !== undefined && !isTaskWorkspaceUnbound(task.workspace)
-    const owner = hasWorkspace ? input.locate(task.workspace).taskId : taskId
+    const owner = hasWorkspace
+      ? hostedVolumeLocation(input.locations, task.workspace).taskId
+      : taskId
     const workspace = await input.workspaces.find(owner)
     if (hasWorkspace && !workspace) throw new Error('hosted-archive-source-volume-unavailable')
     let exists = files.size > 0
@@ -106,7 +110,7 @@ export function createHostedTaskArchiveSources(input: {
             throw new Error('hosted-archive-source-collision')
           continue
         }
-        const reference = input.reference(owner, `/work/${kind}/${taskId}/${file.path}`)
+        const reference = input.locations.reference(owner, `/work/${kind}/${taskId}/${file.path}`)
         files.set(file.path, { ...file, open: () => input.openFile(reference) })
       }
     }

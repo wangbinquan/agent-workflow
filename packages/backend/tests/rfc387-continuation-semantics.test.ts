@@ -1,4 +1,3 @@
-import { composeRepositoryPreparationLookup } from '@/modules/source-control/composition'
 import {
   withLocalRepositoryPreparation,
   withWorkspaceMaintenancePorts,
@@ -349,11 +348,9 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
         throw new Error('fatal: rfc387 clone failed')
       }
       const preparation = composeDeferredRepositoryPreparation({
-        repositoryPreparationLookup: composeRepositoryPreparationLookup(harness.db),
         db: harness.db,
         createWorkflowExecutionQueries,
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        appHome,
         gitBaselineSyncWindowMs: 0,
         repositoryPreparation: { ...binding, legacy: { ...binding.legacy, prepare } },
       })

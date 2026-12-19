@@ -30,8 +30,10 @@ import {
 } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 // RFC-676: Collaboration's member task ids subquery, as bootstrap binds the task-gate reads and the visible condition.
 import { taskMembershipSubquery } from './taskMembershipFacts'
-// RFC-592: the review gate's workspace rollback (the bootstrap binds the same function).
-import { rollbackToSnapshot } from '@/modules/source-control/infrastructure/local/gitRepository'
+// RFC-592 / RFC-725: the review gate's workspace rollback and the node-run rollback run on the standalone deployment's
+// workspace git operations, as the bootstrap binds them.
+import { localWorkspaceGitOperations } from './workspaceGitOperations'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 export const taskExecutionParticipants: TaskExecutionParticipantBindings = Object.freeze({
   executionPermits: testExecutionPermits,
@@ -49,8 +51,10 @@ export const taskExecutionParticipants: TaskExecutionParticipantBindings = Objec
   createHumanGateNodeRunMintOperations,
   // RFC-677: as bootstrap's cross-context closure binds it.
   createWorkgroupAssignmentRequeueParticipantInTx,
-  createNodeRunWorkspaceRollback,
-  rollbackWorkspaceToSnapshot: rollbackToSnapshot,
+  createNodeRunWorkspaceRollback: (db: PersistenceDb) =>
+    createNodeRunWorkspaceRollback(db, localWorkspaceGitOperations),
+  rollbackWorkspaceToSnapshot: (worktreePath: string, snapshot: string) =>
+    localWorkspaceGitOperations.rollbackToSnapshot(worktreePath, snapshot),
   createHumanGatePersistenceParticipantInTx,
   createConsumedInputsParticipantInTx,
   createTaskClarifyDirectivePersistence,

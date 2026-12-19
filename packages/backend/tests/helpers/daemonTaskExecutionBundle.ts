@@ -217,6 +217,7 @@ export function taskBundleInput(
       // RFC-527: the drive participant's workspace factories are required — the standalone profile's.
       isolationWorkspaces: standalone.isolationWorkspaces,
       repositoryGitWorkspaces: standalone.repositoryGitWorkspaces,
+      workspaceGitOperations: standalone.workspaceGitOperations,
       // RFC-527: the two hosted-only capabilities, stated as standalone states them.
       inputFiles: standalone.taskInputFiles,
       recoverySelection: null,

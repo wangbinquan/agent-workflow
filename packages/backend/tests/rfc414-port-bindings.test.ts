@@ -3,6 +3,7 @@
 // digital-employee execution metadata read on both providers, the preparation GC phase's delegation and receipt merge,
 // the zero-delta canonical delta's no-base refusal, the local action workspace entry check — and lock that composition
 // still binds them where the moved code was.
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -140,11 +141,14 @@ test('the composed maintenance hands other phases straight to source-control wit
 })
 
 test('the canonical delta refuses without any base commit, with the original message', async () => {
-  await expect(countCanonicalFilesChanged([])).rejects.toThrow(
+  await expect(countCanonicalFilesChanged([], localWorkspaceGitOperations)).rejects.toThrow(
     'no base commit on any repo — cannot compute canonical delta',
   )
   await expect(
-    countCanonicalFilesChanged([{ worktreePath: '/nowhere', baseCommit: null }]),
+    countCanonicalFilesChanged(
+      [{ worktreePath: '/nowhere', baseCommit: null }],
+      localWorkspaceGitOperations,
+    ),
   ).rejects.toThrow('no base commit on any repo — cannot compute canonical delta')
 })
 
@@ -180,8 +184,9 @@ test('composition binds the moved I/O where the original code ran it', () => {
   expect(source('digitalEmployeeExecution.ts')).toContain(
     'inspectDigitalEmployeeHumanReviewSnapshot(db, executionRef)',
   )
+  // RFC-725: the count runs on the deployment's workspace git operations (bootstrap binds them per deployment).
   expect(source('nodeExecution.ts')).toContain(
-    'getCanonicalFilesChanged: () => countCanonicalFilesChanged(state.repos),',
+    'countCanonicalFilesChanged(state.repos, state.opts.workspaceGitOperations),',
   )
   expect(source('taskImageExecution.ts')).toContain(
     "from '../infrastructure/crewstation/taskImageExecution'",

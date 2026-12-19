@@ -1,7 +1,6 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { parseHostedWorkspaceReference } from './workspaceReference'
 
 /** Volume owners are AW task ids (bare ULIDs) or namespaced shared owners
  * (`system:intent`, `development:shared`, `mcp-test:<session>`, …). A shared
@@ -17,13 +16,6 @@ import { parseHostedWorkspaceReference } from './workspaceReference'
 export function hostedWorkspaceOwnerKind(owner: string): 'task' | 'shared' | 'scratch' {
   if (!owner.includes(':')) return 'task'
   return owner.startsWith('system:') || owner.startsWith('mcp-test:') ? 'scratch' : 'shared'
-}
-
-/** Native paths have no platform owner; malformed hosted references fail closed. */
-export function hostedWorkspaceOwnerFromReference(reference: string): string | null {
-  return reference.startsWith('cs-workspace:')
-    ? parseHostedWorkspaceReference(reference).taskId
-    : null
 }
 
 /** The AW task owning the volume of one CrewStation parent task, whatever its

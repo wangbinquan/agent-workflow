@@ -921,8 +921,11 @@ function storeFindings(text: string): string[] {
   const effects = functionBody(STORE, text, 'createTaskResumeEffects')
   if (
     !effects.includes('loadRollbackTargetFrom(new DrizzleTaskRollbackQueries(db), taskId)') ||
-    !effects.includes('rollbackNodeRunWorktrees(target, run.rollback, { checkOnly: true }, log)') ||
-    !effects.includes('rollbackNodeRunWorktrees(target, run.rollback, {}, log)') ||
+    // RFC-725: the rollback runs on the deployment's workspace git operations the resume was given.
+    !effects.includes(
+      'rollbackNodeRunWorktrees(target, run.rollback, { checkOnly: true }, log, git)',
+    ) ||
+    !effects.includes('rollbackNodeRunWorktrees(target, run.rollback, {}, log, git)') ||
     !effects.includes('killStaleRunProcessTree(run)')
   )
     findings.push('the effects are not HEAD resume effects')
@@ -960,7 +963,11 @@ function storeFindings(text: string): string[] {
     .map(([, m]) => m.body)
     .join(' ')
   const reads = (eager.match(/\binput\.\w+/g) ?? []).sort()
-  if (JSON.stringify([...new Set(reads)]) !== JSON.stringify(['input.db']))
+  // RFC-725: the effects are built on the deployment's workspace git operations (a required selection, given with the handle).
+  if (
+    JSON.stringify([...new Set(reads)]) !==
+    JSON.stringify(['input.db', 'input.workspaceGitOperations'])
+  )
     findings.push(`createTaskResumeDependencies reads ${[...new Set(reads)].join(', ')} eagerly`)
   // The publications hand the committed events over on the root handle.
   if (count(code(STORE, text), 'publishCommittedEventsAfterCommit(input.db, eventRefs)') !== 2)
@@ -1267,7 +1274,7 @@ describe('RFC-694 ③ the statements live in the store and the fragment', () => 
       ),
     ).toEqual([
       'createTaskResumeDependencies.runtimeSessionLeases is not a lazy getter',
-      'createTaskResumeDependencies reads input.db, input.runtimeSessionLeases eagerly',
+      'createTaskResumeDependencies reads input.db, input.runtimeSessionLeases, input.workspaceGitOperations eagerly',
     ])
   })
 

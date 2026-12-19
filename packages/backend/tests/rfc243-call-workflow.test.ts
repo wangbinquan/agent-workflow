@@ -552,8 +552,11 @@ describe('RFC-243 e2e — 生命周期', () => {
       resumeWith: {
         db: h.db,
         taskRecoveryOperations: taskRecoveryOperations(h.db),
-        schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })
-          .schedulerDriver,
+        schedulerDriver: createTaskExecutionTestTopology({
+          db: h.db,
+          driver: 'real',
+          appHome: h.appHome,
+        }).schedulerDriver,
         appHome: h.appHome,
         binaryOverride: ['bun', 'run', h.mockPath],
       } as unknown as TaskContinuationDependencies,
@@ -738,8 +741,11 @@ describe('RFC-243 e2e — 叠加形态与恢复矩阵（实现门 P1-5 / 验收 
     writeFileSync(h.planFile, JSON.stringify({ worker: { output: { out: 'RESUMED', echo: 'x' } } }))
     await createResumeEngine(h.db, {
       appHome: h.appHome,
-      schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })
-        .schedulerDriver,
+      schedulerDriver: createTaskExecutionTestTopology({
+        db: h.db,
+        driver: 'real',
+        appHome: h.appHome,
+      }).schedulerDriver,
       awaitScheduler: true,
       runConfig: { binaryOverride: ['bun', 'run', h.mockPath] },
     }).resume(parentTaskId)

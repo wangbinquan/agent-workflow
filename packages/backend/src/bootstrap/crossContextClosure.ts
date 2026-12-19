@@ -41,8 +41,9 @@ import {
   workflowNameExpression,
 } from '@/modules/resource-catalog/composition'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
-// RFC-592: collaboration's review gate rollback takes the workspace snapshot rollback through its bindings.
-import { rollbackToSnapshot } from '@/modules/source-control/public/participants'
+// RFC-592: collaboration's review gate rollback takes the workspace snapshot rollback through its bindings. RFC-725: from
+// the session's workspace git operations (the deployment's; the maintenance worker's refusal), not a local function.
+import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
 
 /** RFC-395 II-b O2: the selected session's owner adapters travel through explicit dependencies. */
 export function composeCrossContextClosure(
@@ -54,6 +55,8 @@ export function composeCrossContextClosure(
   terminalWorkspacePrune: TerminalWorkspacePrunePolicy,
   /** RFC-711: the session's review mutation queue (the daemon: its task-execution package's; the maintenance worker: its own). */
   reviewMutationQueue: TaskReviewMutationQueue,
+  /** RFC-725: the session's workspace git operations (the daemon: its deployment's; the maintenance worker: the refusal). */
+  workspaceGitOperations: WorkspaceGitOperations,
 ) {
   const taskRolePolicy = composeCollaborationTaskRolePolicy()
   const taskExecutionParticipants = composeTaskExecutionParticipantBindings(
@@ -61,6 +64,7 @@ export function composeCrossContextClosure(
     workspacePresence,
     terminalWorkspacePrune,
     reviewMutationQueue,
+    workspaceGitOperations,
   )
   return {
     taskRolePolicy,
@@ -93,6 +97,8 @@ export function composeTaskExecutionParticipantBindings(
   terminalWorkspacePrune: TerminalWorkspacePrunePolicy,
   /** RFC-711: the application's review mutation queue (collaboration's review writes and collaborator changes). */
   reviewMutationQueue: TaskReviewMutationQueue,
+  /** RFC-725: the session's workspace git operations — collaboration's review gate rolls back through them. */
+  workspaceGitOperations: WorkspaceGitOperations,
 ) {
   return Object.freeze({
     executionPermits,
@@ -108,8 +114,10 @@ export function composeTaskExecutionParticipantBindings(
     createHumanGateNodeRunMintOperations,
     // RFC-677: collaboration's autonomous clarify dismissal requeues the parked workgroup assignments through it.
     createWorkgroupAssignmentRequeueParticipantInTx,
-    createNodeRunWorkspaceRollback,
-    rollbackWorkspaceToSnapshot: rollbackToSnapshot,
+    createNodeRunWorkspaceRollback: (db: PersistenceDb) =>
+      createNodeRunWorkspaceRollback(db, workspaceGitOperations),
+    rollbackWorkspaceToSnapshot: (worktreePath: string, snapshot: string) =>
+      workspaceGitOperations.rollbackToSnapshot(worktreePath, snapshot),
     createHumanGatePersistenceParticipantInTx,
     createConsumedInputsParticipantInTx,
     createTaskClarifyDirectivePersistence,

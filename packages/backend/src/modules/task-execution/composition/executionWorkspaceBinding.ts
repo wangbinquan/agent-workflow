@@ -27,9 +27,9 @@ export function createTaskWorkspaceSession(
     const current = state()
     return {
       factory: current.opts.isolationWorkspaces,
+      // RFC-725: the storage root is the selected factory's (source-control's), no longer the drive's app home.
       binding: {
         taskId: current.taskId,
-        storageRootRef: current.opts.appHome,
         repositories: current.repos.map((repo) => ({
           repositoryRef: repo.repoPath,
           workspaceRef: repo.worktreePath,

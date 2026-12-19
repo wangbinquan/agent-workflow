@@ -197,8 +197,16 @@ function runScope(skills: readonly Record<string, unknown>[]) {
         return [{ path: 'SKILL.md', bytes: new TextEncoder().encode('hello') }]
       },
     },
-    locate: (reference: string) => ({ taskId: `phys-of-${reference}`, path: `/work/${reference}` }),
-    reference: (taskId: string, path: string) => `ref:${taskId}:${path}`,
+    // RFC-725: Source Control's last-hop interpretation (it replaced the `locate` / `reference` closures).
+    locations: {
+      resolve: (reference: string) => ({
+        kind: 'volume',
+        owner: `phys-of-${reference}`,
+        path: `/work/${reference}`,
+        relative: reference,
+      }),
+      reference: (taskId: string, path: string) => `ref:${taskId}:${path}`,
+    },
   } as never
   const purpose = openHostedTaskAgentRun(
     input,

@@ -127,8 +127,11 @@ async function runTask(options: Parameters<typeof runTaskBase>[0]): Promise<void
       taskExecutionParticipants,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       ...runOptions,
-      schedulerDriver: createTaskExecutionTestTopology({ db: options.db, driver: 'real' })
-        .schedulerDriver,
+      schedulerDriver: createTaskExecutionTestTopology({
+        db: options.db,
+        driver: 'real',
+        ...(options.appHome === undefined ? {} : { appHome: options.appHome }),
+      }).schedulerDriver,
       awaitScheduler: true,
     })
     return
@@ -401,8 +404,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -486,8 +492,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -643,8 +652,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -863,8 +875,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
       {
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         db: c.db,
-        schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-          .schedulerDriver,
+        schedulerDriver: createTaskExecutionTestTopology({
+          db: c.db,
+          driver: 'real',
+          appHome: c.appHome,
+        }).schedulerDriver,
         appHome: c.appHome,
         binaryOverride: opencodeCmd(),
         awaitScheduler: true,
@@ -963,8 +978,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -1097,8 +1115,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -1265,8 +1286,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -1385,8 +1409,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -1511,8 +1538,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -1600,8 +1630,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -1742,8 +1775,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -1894,8 +1930,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -2029,8 +2068,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -2177,8 +2219,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -2339,8 +2384,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -2480,8 +2528,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -2602,8 +2653,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,
@@ -2794,8 +2848,11 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
         {
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: c.db,
-          schedulerDriver: createTaskExecutionTestTopology({ db: c.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: c.db,
+            driver: 'real',
+            appHome: c.appHome,
+          }).schedulerDriver,
           appHome: c.appHome,
           binaryOverride: opencodeCmd(),
           awaitScheduler: true,

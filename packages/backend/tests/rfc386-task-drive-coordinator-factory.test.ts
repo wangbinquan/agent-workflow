@@ -1,4 +1,5 @@
 import { autoResumeInterruptedTasks } from '@/modules/task-execution/application/recovery/autoResume'
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { composeGateContinuationSupport } from '@/modules/collaboration/composition'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
@@ -30,7 +31,8 @@ import { composeDaemonTaskExecutionModules } from '@/bootstrap/daemonModules/tas
 import { composeGateContinuationPreDrive } from '@/modules/task-execution/composition/gateContinuationPreDrive'
 import { createLogger } from '@/platform/logging/logger'
 import { gitDiffSnapshot } from '@/modules/source-control/infrastructure/local/gitRepository'
-import { bindWorkspaceExcludeParticipant } from '@/modules/source-control/composition'
+// RFC-725: the RFC-308 binder left `composition.ts`; fixtures take the module's own.
+import { bindWorkspaceExcludeParticipant } from '@/modules/source-control/infrastructure/workspaceExcludeBinding'
 import type { MemoryDistillPolicySource } from '@/modules/memory/application/distill/schedule'
 import {
   createTaskDriveCoordinatorFactory,
@@ -234,6 +236,7 @@ function resumeDependencies(
     coordinatorFactory: factory,
     runtimeSessionLeases: fixture.input.observation.runtimeSessionLeases,
     workspacePresence: fixture.input.observation.workspacePresence,
+    workspaceGitOperations: localWorkspaceGitOperations,
     log: createLogger('rfc386'),
     activity: {
       isActive: bundle.isTaskActive,

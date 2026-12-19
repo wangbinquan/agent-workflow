@@ -296,9 +296,9 @@ export async function executeTaskImageWorkspaceOperation(
     }
     case 'isolation': {
       const input = value as { binding: IsolationWorkspaceBinding; method: string; args: unknown[] }
-      const scope = await createLocalIsolationWorkspaceFactory().bind({
+      // RFC-725: the scene is rooted at the volume (the request's `storageRootRef` member was always overridden with it).
+      const scope = await createLocalIsolationWorkspaceFactory({ appHome: root }).bind({
         ...input.binding,
-        storageRootRef: root,
         repositories: input.binding.repositories.map((repo) => ({
           ...repo,
           repositoryRef: workPath(repo.repositoryRef),

@@ -145,7 +145,10 @@ export async function mergeLocalIsolationWorkspace(
   }
 }
 
-function bindLocalIsolationWorkspace(binding: IsolationWorkspaceBinding): IsolationWorkspaceScope {
+function bindLocalIsolationWorkspace(
+  appHome: string,
+  binding: IsolationWorkspaceBinding,
+): IsolationWorkspaceScope {
   const canonRepos = binding.repositories.map((repo) => ({
     repoPath: repo.repositoryRef,
     worktreePath: repo.workspaceRef,
@@ -156,7 +159,7 @@ function bindLocalIsolationWorkspace(binding: IsolationWorkspaceBinding): Isolat
     recoverKey: isoKeyOf,
     chooseGeneration: (baseKey, log) =>
       chooseIsoWorkspaceKey({
-        appHome: binding.storageRootRef,
+        appHome,
         taskId: binding.taskId,
         baseKey,
         canonRepos,
@@ -165,7 +168,7 @@ function bindLocalIsolationWorkspace(binding: IsolationWorkspaceBinding): Isolat
     async create(input) {
       return describeWorkspace(
         await createNodeIso({
-          appHome: binding.storageRootRef,
+          appHome,
           taskId: binding.taskId,
           nodeRunId: input.key,
           dbNodeRunId: input.dbNodeRunId,
@@ -182,7 +185,7 @@ function bindLocalIsolationWorkspace(binding: IsolationWorkspaceBinding): Isolat
     restore(input) {
       return describeWorkspace(
         rebuildIsoHandle({
-          appHome: binding.storageRootRef,
+          appHome,
           taskId: binding.taskId,
           nodeRunId: input.key,
           dbNodeRunId: input.dbNodeRunId,
@@ -252,7 +255,15 @@ function bindLocalIsolationWorkspace(binding: IsolationWorkspaceBinding): Isolat
   })
 }
 
-/** Construction and binding do not touch the filesystem or Git. */
-export function createLocalIsolationWorkspaceFactory(): IsolationWorkspaceFactory {
-  return Object.freeze({ bind: bindLocalIsolationWorkspace })
+/**
+ * Construction and binding do not touch the filesystem or Git. RFC-725: the storage root is the factory's (the
+ * standalone profile's app home; a task image's volume root), no longer each binding's.
+ */
+export function createLocalIsolationWorkspaceFactory(input: {
+  readonly appHome: string
+}): IsolationWorkspaceFactory {
+  return Object.freeze({
+    bind: (binding: IsolationWorkspaceBinding) =>
+      bindLocalIsolationWorkspace(input.appHome, binding),
+  })
 }

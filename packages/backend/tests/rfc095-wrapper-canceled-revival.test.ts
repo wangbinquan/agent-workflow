@@ -254,8 +254,11 @@ describe('RFC-095 — canceled wrapper-loop 经 retryNode 复活后续跑（同�
       resume: async (id) => {
         await createResumeEngine(h.db, {
           appHome: h.appHome,
-          schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: h.db,
+            driver: 'real',
+            appHome: h.appHome,
+          }).schedulerDriver,
           runConfig: {
             binaryOverride: ['bun', 'run', h.mockPath],
           },
@@ -355,8 +358,11 @@ describe('RFC-095 — canceled wrapper-loop 经 retryNode 复活后续跑（同�
       resume: async (id) => {
         await createResumeEngine(h.db, {
           appHome: h.appHome,
-          schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })
-            .schedulerDriver,
+          schedulerDriver: createTaskExecutionTestTopology({
+            db: h.db,
+            driver: 'real',
+            appHome: h.appHome,
+          }).schedulerDriver,
           runConfig: {
             binaryOverride: ['bun', 'run', h.mockPath],
           },

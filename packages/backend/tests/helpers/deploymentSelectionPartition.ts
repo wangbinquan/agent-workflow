@@ -9,6 +9,8 @@ export const REQUIRED_SELECTIONS = [
   'workspaceUploads',
   'isolationWorkspaces',
   'repositoryGitWorkspaces',
+  // RFC-725: the workspace git operations (standalone: the local git; hosted: Source Control's refusal).
+  'workspaceGitOperations',
   'workspaceReads',
   'workspaceContent',
   'workspacePresence',

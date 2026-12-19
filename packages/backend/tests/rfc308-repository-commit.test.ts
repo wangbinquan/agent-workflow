@@ -9,7 +9,8 @@ import {
   type RepositoryGit,
 } from '../src/modules/source-control/application/repositoryCommit'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import { bindRepositoryCommitParticipant } from '../src/modules/source-control/composition'
+// RFC-725: the RFC-308 binder left `composition.ts` (no reader outside the module); fixtures take the module's own.
+import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
 import { createFileRepositoryPreviewIndexPort } from '../src/modules/source-control/infrastructure/local/fileRepositoryPreviewIndex'
 
 const roots: string[] = []

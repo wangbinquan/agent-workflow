@@ -6,7 +6,6 @@ import {
   createTaskReviewMutationQueue,
   createTaskTerminalWatch,
 } from '@/modules/task-execution/composition'
-import { composeRepositoryPreparationLookup } from '@/modules/source-control/composition'
 import {
   composeCollaborationRepairPorts,
   composeTaskClarifyDirectiveRouteOperations,
@@ -170,7 +169,10 @@ export interface DaemonTaskExecutionInput<P extends DatabaseProvider = DatabaseP
   readonly selection: Required<
     Pick<ProviderDependencies['runtime'], 'taskRunBinding' | 'workspaceExcludeProfilesFor'>
   > &
-    Pick<ProviderDependencies['runtime'], 'isolationWorkspaces' | 'repositoryGitWorkspaces'> & {
+    Pick<
+      ProviderDependencies['runtime'],
+      'isolationWorkspaces' | 'repositoryGitWorkspaces' | 'workspaceGitOperations'
+    > & {
       readonly nodeRunPrompts: RouteInputs['nodeRunPrompts']
       readonly portArtifacts: ReturnType<typeof composePortArtifactOperations>
       // RFC-431: the deployment's selections arrive stated (the optional ones are steps 3–4 or hosted-only).
@@ -240,6 +242,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     observation.workspacePresence,
     input.terminalWorkspacePrune,
     reviewMutationQueue,
+    selection.workspaceGitOperations,
   )
   const log = createLogger('task')
   const resourceSnapshots = composeTaskExecutionResourceBinding(taskExecutionResourceDependencies)
@@ -336,7 +339,6 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
       }),
     })
   }
-  const repositoryPreparationLookup = composeRepositoryPreparationLookup(db)
   const preparationInput: RepositoryPreparationInput = {
     taskPorts: composeRepositoryWorkspacePorts(db),
     db,
@@ -376,12 +378,10 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
       async run(context) {
         const fresh = await runConfiguration()
         return composeDeferredRepositoryPreparation({
-          repositoryPreparationLookup,
           db,
           // RFC-568: Resource Catalog's workflow read factory (the prepared task's detail names its workflow).
           createWorkflowExecutionQueries,
           terminalWorkspacePrune: input.terminalWorkspacePrune,
-          appHome,
           secretBox,
           repositoryPreparation,
           cloneTimeoutMs: fresh.cloneTimeoutMs,
@@ -430,6 +430,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
       workspaceExcludeProfilesFor: selection.workspaceExcludeProfilesFor,
       isolationWorkspaces: selection.isolationWorkspaces,
       repositoryGitWorkspaces: selection.repositoryGitWorkspaces,
+      workspaceGitOperations: selection.workspaceGitOperations,
       workspacePresence: observation.workspacePresence,
       // RFC-526: every drive (root, child, resume) carries the local configuration file's operation settings, read at each
       // commit and each binary freeze — what the commit and freeze paths used to build from the run's `configPath`.

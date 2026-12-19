@@ -47,9 +47,8 @@ test('a merge-back after a commit-and-push keeps that commit on the branch', asy
   const canon = await repository()
   const storageRootRef = mkdtempSync(join(tmpdir(), 'aw-rfc370-race-home-'))
   roots.push(storageRootRef)
-  const scope = await createLocalIsolationWorkspaceFactory().bind({
+  const scope = await createLocalIsolationWorkspaceFactory({ appHome: storageRootRef }).bind({
     taskId: 'race',
-    storageRootRef,
     repositories: [{ repositoryRef: canon, workspaceRef: canon, mount: '', baseBranch: 'main' }],
   })
   // The sibling node's isolated workspace is created first …

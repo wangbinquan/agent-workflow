@@ -44,7 +44,6 @@ function contextInput(binding: IsolatedAgentRunBinding) {
  */
 export async function createIsoUnderLock(args: {
   writeSem: WriteSemLike
-  appHome: string
   taskId: string
   /** Iso path/ref key — the mainline passes its ORIGINAL row id across the
    *  whole retry loop (D17); other sites pass the run's own id. */
@@ -57,7 +56,6 @@ export async function createIsoUnderLock(args: {
 }): Promise<IsoHandle> {
   const scope = await args.binding.workspace.acquire({
     taskId: args.taskId,
-    storageRootRef: args.appHome,
     repositories: args.canonRepos.map((repo) => ({
       repositoryRef: repo.repoPath,
       workspaceRef: repo.worktreePath,

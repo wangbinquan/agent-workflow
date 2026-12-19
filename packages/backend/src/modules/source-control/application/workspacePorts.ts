@@ -1,5 +1,6 @@
 // RFC-511 — workspace port completeness checks: a selected isolation, Git, upload, exclude or read implementation is complete,
-// or the assembly fails. Selection itself stays in composition.
+// or the assembly fails. RFC-725: the selection functions are application (`workspaceSelections.ts`, they only check and
+// narrow an injected implementation); composition still constructs the implementations.
 import type { WorkspaceExcludeParticipant } from '../public/participants'
 import type { IsolationWorkspaceFactory, IsolationWorkspaceScope } from './ports/isolationWorkspace'
 import type {

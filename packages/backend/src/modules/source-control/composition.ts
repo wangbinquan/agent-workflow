@@ -1,7 +1,5 @@
 import type { RepositoryBackupPreparationParticipant } from './application/repositoryCredentialSealing'
 import type { RepositoryPublicationTransport } from './public/types'
-import { ensurePlatformWorkspaceDirectory } from './infrastructure/platformWorkspaceDirectory'
-import type { PlatformWorkspaceKind } from '@agent-workflow/shared'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import { RepositoryTransportCredentials } from './application/repositoryTransportCredentials'
 import type { RepositoryTransportCredentialRepository } from './ports/repositoryTransportCredentialRepository'
@@ -176,18 +174,9 @@ export function composeRepositoryTransportCredentials(
   return module
 }
 
-export { bindWorkspaceExcludeParticipant } from './infrastructure/workspaceExcludeBinding'
-
-export { bindRepositoryCommitParticipant } from './application/repositoryCommitParticipant'
-
-/** RFC-308 composition-only path binding; absolute path never enters public DTOs. */
-export function ensureBoundPlatformWorkspaceDirectory(input: {
-  worktreePath: string
-  kind: PlatformWorkspaceKind
-  segments?: readonly string[]
-}): string {
-  return ensurePlatformWorkspaceDirectory(input)
-}
+// RFC-725: the three RFC-308 path binders (`bindWorkspaceExcludeParticipant`, `bindRepositoryCommitParticipant`,
+// `ensureBoundPlatformWorkspaceDirectory`) left this entry point — no reader outside the module; the module's own users
+// import their implementations.
 
 /**
  * RFC-310 PR-4 T48 —— ChangeCandidate 派生的组装（development-automation 以
@@ -325,15 +314,15 @@ export {
 
 export { createGitTaskDeletionRepositoryEffects } from './infrastructure/local/gitTaskDeletionRepositoryEffects'
 
+// RFC-725: the deployment's workspace git operations — standalone selects the local git; the hosted root and the
+// maintenance worker select the explicit refusal.
+export { createLocalWorkspaceGitOperations } from './infrastructure/local/workspaceGitOperations'
+export { createUnavailableWorkspaceGitOperations } from './infrastructure/unavailableWorkspaceGitOperations'
+
 export { schemaContribution } from './composition/schema'
 
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createRepositoryPreparationLookup } from './infrastructure/repositoryPreparationLookup'
-import { composeRepositoryPreparationLookup as bindRepositoryPreparationLookup } from './application/adapters/task-execution-adapter'
-
-export function composeRepositoryPreparationLookup(db: PersistenceDb) {
-  return bindRepositoryPreparationLookup(createRepositoryPreparationLookup(db))
-}
+// RFC-725: the mirror lookup Task Execution's stale-preparation reclaim took from here moved with the reclaim into the
+// preparation binding (`infrastructure/repositoryPreparationBridge.ts` reads the mirror rows itself).
 
 // RFC-724: the `worktreeGc` / `workspaceRecovery` handlers moved to Task Execution with the reclamation protocol; its
 // `worktreeGc` handler runs this module's three phases through `WorkspaceMaintenanceCommand`.

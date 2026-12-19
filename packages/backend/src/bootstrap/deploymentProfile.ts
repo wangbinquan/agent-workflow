@@ -25,7 +25,10 @@ import type { RuntimeManagementSelection, SystemAgentRuntimeBinder } from './run
 import type { SystemAgentRunFamilySelection } from '@/modules/task-execution/composition/systemAgentRunFamilySelection'
 import type { McpDiagnosticsSelection } from '@/modules/resource-catalog/composition/mcpDiagnostics'
 import type { TaskRunRootSelection } from '@/modules/task-execution/composition/taskRunSelection'
-import type { WorkspaceExcludeProfileFactory } from '@/modules/source-control/public/participants'
+import type {
+  WorkspaceExcludeProfileFactory,
+  WorkspaceGitOperations,
+} from '@/modules/source-control/public/participants'
 import type {
   WorkspaceUploadContentFactory,
   IsolationWorkspaceFactory,
@@ -154,6 +157,11 @@ export interface DeploymentSelections {
   workspaceUploads: WorkspaceUploadContentFactory
   isolationWorkspaces: IsolationWorkspaceFactory
   repositoryGitWorkspaces: RepositoryGitWorkspaceFactory
+  /**
+   * RFC-725: the deployment's workspace git operations — node rollback, the zero-delta canonical delta and (through the
+   * participant bindings) the review gate's rollback. Standalone: the local git; hosted: Source Control's explicit refusal.
+   */
+  readonly workspaceGitOperations: WorkspaceGitOperations
   workspaceReads: RepositoryWorkspaceReadQueries
   workspaceContent: WorkspaceContentEffectsFactory
   readonly workspacePresence: WorkspacePresenceQueries

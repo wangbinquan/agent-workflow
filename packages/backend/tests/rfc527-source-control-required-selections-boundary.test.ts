@@ -9,6 +9,8 @@
 // ④ 行为：选择助手只核对、原样交出；镜像两支的登记方式与手动刷新按 `kind` 分支；本机候选推送打开夹具会话、步骤替身不带；没有作用域时预览
 //    要求给出索引；单机排除档案按应用根目录绑定。
 // 均带负对照。
+// RFC-725: the RFC-308 binder left `composition.ts`; fixtures take the module's own.
+import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import { createRepoImportRealtimeTopic } from '@/modules/source-control/composition'
@@ -26,7 +28,6 @@ import {
   bindCandidateDeliveryParticipant,
   bindChangeCandidateParticipant,
   bindConflictMergeParticipant,
-  bindRepositoryCommitParticipant,
   composeCachedRepositoryOperations,
   composeLocalRepositoryMirrors,
   createRepositoryBatchImports,
@@ -72,7 +73,9 @@ const CONFLICT = SC_C('conflictMerge.ts')
 const CANDIDATE = SC('application', 'repositoryCandidateParticipants.ts')
 const PREPARATION = SC_C('repositoryPreparation.ts')
 const MAINTENANCE = SC_C('workspaceMaintenance.ts')
-const PUBLICATION_C = SC_C('workspaceChangePublication.ts')
+// RFC-725: the selection checks and the publication binder moved from composition into application.
+const SELECTIONS = SC('application', 'workspaceSelections.ts')
+const PUBLICATION_C = SC('application', 'workspaceChangePublicationBinding.ts')
 const PUBLICATION_APP = SC('application', 'workspaceChangePublication.ts')
 const CHANGE_APP = SC('application', 'changeCandidate.ts')
 const DELIVER_APP = SC('application', 'deliverCandidate.ts')
@@ -234,10 +237,10 @@ const NULL_TO_UNDEFINED = /==?=null\?undefined:/
 describe('RFC-527 ① 选项的形状', () => {
   test('四个选择助手只收必填的选择；只为回落存在的 legacyRunGit 与 readLocalAppHome 不在', () => {
     for (const [file, name] of [
-      [SC_C('isolationWorkspaces.ts'), 'selectIsolationWorkspaceFactory'],
-      [SC_C('repositoryGitWorkspaces.ts'), 'selectRepositoryGitWorkspaceFactory'],
-      [SC_C('repositoryWorkspaceReadQueries.ts'), 'selectRepositoryWorkspaceReadQueries'],
-      [SC_C('workspaceUploads.ts'), 'selectWorkspaceUploadContentFactory'],
+      [SELECTIONS, 'selectIsolationWorkspaceFactory'],
+      [SELECTIONS, 'selectRepositoryGitWorkspaceFactory'],
+      [SELECTIONS, 'selectRepositoryWorkspaceReadQueries'],
+      [SELECTIONS, 'selectWorkspaceUploadContentFactory'],
     ] as const)
       expect([name, parameters(file, text(file), name)]).toEqual([name, [['selected']]])
   })
@@ -307,7 +310,9 @@ describe('RFC-527 ① 选项的形状', () => {
     expect([
       participants.get('isolationWorkspaces'),
       participants.get('repositoryGitWorkspaces'),
-    ]).toEqual([false, false])
+      // RFC-725: the deployment's workspace git operations are required too.
+      participants.get('workspaceGitOperations'),
+    ]).toEqual([false, false, false])
     // The publication bound its policies by path only when no factory was selected; the factory is now always given.
     for (const file of [PUBLICATION_APP, PUBLICATION_C, COMMIT_PUSH])
       expect(text(file)).not.toContain('bindPoliciesToWorkspace')

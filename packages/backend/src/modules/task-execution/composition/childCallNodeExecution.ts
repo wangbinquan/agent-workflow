@@ -183,7 +183,6 @@ export function createChildCallNodeExecutionPorts(
       createIsoUnderLock: (isoKeyRunId) =>
         createIsoUnderLock({
           writeSem: state.writeSem,
-          appHome: state.opts.appHome,
           taskId: state.taskId,
           binding: isolatedRunBinding(state),
           isoKeyRunId,

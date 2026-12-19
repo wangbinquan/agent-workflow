@@ -26,23 +26,20 @@ import type {
   PlannedSpaceLayout,
 } from '../application/ports/preparedWorkspace'
 import type { Logger } from '@/platform/logging/logger'
+import type { TaskRepositorySourceColumns } from '@/platform/persistence/taskRepositorySurface'
+
+/** What the reclaim reads of a task: its id and its requested repository source. */
+export type StalePreparationTask = TaskRepositorySourceColumns & { readonly id: string }
 
 /** Provider-private binding assembled by the root. Task retains its transaction and owner. */
 export interface TaskRepositoryPreparationBinding {
   groupName(groupId: string): Promise<string>
-  /** RFC-478：仓库组成员的缓存仓 id（与 `groupName` 同源），延后准备的重试回收按它找要清理的镜像。 */
-  groupCachedRepoIds(groupId: string): Promise<readonly string[]>
   /**
-   * RFC-593：在一个缓存镜像里持 worktree registry 锁做 `git worktree prune`（prune 与 add / remove 一样改 common-dir
-   * registry），重试回收的第一步；结果不检查，与原调用处相同。
+   * RFC-725：延后准备重试前的残骸回收——`{appHome}/worktrees/*` 下该任务的残留工作树、候选镜像（单仓或组成员）里持锁的
+   * `worktree prune`、陈旧的 ref 锁与 `agent-workflow/{taskId}` 前缀的分支（RFC-287 四/五轮门）。全部失败只记 warn，经
+   * 调用方的 logger。原先 task-execution 自己扫目录、取镜像路径，经本绑定的组解析、prune 与锁回收三步完成。
    */
-  pruneWorktreeRegistry(repoPath: string): Promise<void>
-  /** RFC-593：清掉被中断的 `worktree add` 留下的陈旧 `<branchRef>.lock`，返回清掉的个数。 */
-  reclaimStaleRefLocks(input: {
-    readonly repoPath: string
-    readonly branchRef: string
-    readonly log?: Logger | undefined
-  }): Promise<number>
+  reclaimStalePreparation(task: StalePreparationTask, log: Logger): Promise<void>
   /** Explicit compatibility for persisted Tasks created before RFC-363. */
   legacy: {
     reclaim(

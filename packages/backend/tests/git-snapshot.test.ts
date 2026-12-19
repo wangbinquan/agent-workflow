@@ -4,6 +4,7 @@
 // RFC-395 II-a A2 update (the original rationale above is retained as history):
 // RFC-395 II-a A2: historical stash fixtures exercise surviving rollback and diff behavior.
 
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 import { legacyStashSnapshotFixture } from './helpers/legacyStashSnapshot'
 import { rollbackNodeRunWorktrees } from '@/modules/task-execution/infrastructure/nodeRollback'
 import { createLogger } from '@/platform/logging/logger'
@@ -52,6 +53,7 @@ describe('historical snapshots and rollbackToSnapshot', () => {
       },
       {},
       createLogger('snapshot-fixture'),
+      localWorkspaceGitOperations,
     )
     expect(outcome).toEqual({ attempted: false, failures: [] })
     expect(readFileSync(join(r.path, 'a.txt'), 'utf8')).toBe('later\n')
@@ -84,6 +86,7 @@ describe('historical snapshots and rollbackToSnapshot', () => {
       },
       {},
       createLogger('snapshot-fixture'),
+      localWorkspaceGitOperations,
     )
     expect(outcome).toEqual({ attempted: false, failures: [] })
     expect(readFileSync(join(r.path, 'fresh.txt'), 'utf8')).toBe('new\n')

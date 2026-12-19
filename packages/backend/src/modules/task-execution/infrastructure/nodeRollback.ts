@@ -7,8 +7,7 @@ import type { TaskRollbackCheckpointRun } from '../domain/taskCheckpointRollback
 import { hasTaskRollbackCheckpoint } from '../domain/taskCheckpointRollback'
 import type { RollbackOutcome } from '../domain/nodeRunRollbackOutcome'
 import { taskRollbackPlan } from './taskRollbackCodec'
-import { rollbackToSnapshot } from '@/modules/source-control/public/participants'
-import { gitCommitExists } from '@/platform/workspace/local/gitQueries'
+import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
 import type { Logger } from '@/platform/logging/logger'
 import { sha256Hex } from '@/platform/contracts/hash'
 import {
@@ -74,11 +73,17 @@ export async function loadRollbackTargetFrom(
   }
 }
 
+/**
+ * RFC-725: the snapshot check and the rollback itself are the deployment's workspace git operations (standalone: the
+ * local git, as before; hosted: the explicit refusal, whose plain error keeps today's outcome — the pre-check
+ * propagates it, the act reports `rollback-failed`).
+ */
 export async function rollbackNodeRunWorktrees(
   target: RollbackTarget,
   run: RollbackRunRow,
   opts: { checkOnly?: boolean },
   log: NodeRunRollbackLog,
+  git: WorkspaceGitOperations,
 ): Promise<RollbackOutcome> {
   const outcome: RollbackOutcome = { attempted: false, failures: [] }
   const plan = taskRollbackPlan(target, run)
@@ -91,7 +96,7 @@ export async function rollbackNodeRunWorktrees(
   // Preserve the existing all-repository pre-pass and the single-worktree checkOnly path.
   if (plan.mapped || opts.checkOnly) {
     for (const entry of plan.targets) {
-      if (await gitCommitExists(entry.worktreePath, entry.snapshot)) continue
+      if (await git.commitExists(entry.worktreePath, entry.snapshot)) continue
       outcome.failures.push({
         ...(plan.mapped ? { worktreeDirName: entry.mountPath } : {}),
         code: 'snapshot-missing',
@@ -119,7 +124,7 @@ export async function rollbackNodeRunWorktrees(
   await effect?.beforeAct()
   for (const entry of plan.targets) {
     try {
-      await rollbackToSnapshot(entry.worktreePath, entry.snapshot)
+      await git.rollbackToSnapshot(entry.worktreePath, entry.snapshot)
       outcome.attempted = true
     } catch (error) {
       outcome.failures.push({
@@ -154,7 +159,10 @@ export async function rollbackNodeRunWorktrees(
  * 规划与执行都对着它；与原来 collaboration 直接调 `loadRollbackTarget(db, taskId)` 再调
  * `planNodeRunRollbackTargets(target, run)` / `rollbackNodeRunWorktrees(target, run, {}, log)` 是同一条路径。
  */
-export function createNodeRunWorkspaceRollback(db: NodeRollbackDatabase) {
+export function createNodeRunWorkspaceRollback(
+  db: NodeRollbackDatabase,
+  git: WorkspaceGitOperations,
+) {
   return Object.freeze({
     async load(taskId: string) {
       const target = await loadRollbackTarget(db, taskId)
@@ -162,7 +170,7 @@ export function createNodeRunWorkspaceRollback(db: NodeRollbackDatabase) {
       return Object.freeze({
         plan: (run: RollbackRunRow) => planNodeRunRollbackTargets(target, run),
         rollback: (run: RollbackRunRow, log: NodeRunRollbackLog) =>
-          rollbackNodeRunWorktrees(target, run, {}, log),
+          rollbackNodeRunWorktrees(target, run, {}, log, git),
       })
     },
   })

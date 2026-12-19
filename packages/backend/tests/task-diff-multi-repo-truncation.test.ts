@@ -24,6 +24,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 //       truncated:false } with NO header emitted. This is a distinct boundary
 //       from B18 (one-of-two empty): here EVERY repo is empty.
 
+import { Paths } from '@/platform/configuration/installationPaths'
 import { workflowFixture } from './helpers/model'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
@@ -128,7 +129,7 @@ describe('RFC-066 PR-B — getTaskDiff multi-repo truncation + all-clean fall-th
 
     const diff = await taskDiffProjection(
       {
-        workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+        workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
         reads: taskRouteReadsFor(h.db, { createWorkflowExecutionQueries }),
       },
       task.id,
@@ -164,7 +165,7 @@ describe('RFC-066 PR-B — getTaskDiff multi-repo truncation + all-clean fall-th
     // every per-repo snapshot is '' so the loop `continue`s every repo.
     const diff = await taskDiffProjection(
       {
-        workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+        workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
         reads: taskRouteReadsFor(h.db, { createWorkflowExecutionQueries }),
       },
       task.id,

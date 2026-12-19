@@ -388,9 +388,10 @@ function registerNativeCases2() {
     // delegates to the shared function…
     expect(resumeSrc.includes('async function rollbackForResume(')).toBe(true)
     expect(resumeSrc.includes('await dependencies.effects.rollbackRunWorktrees(')).toBe(true)
-    expect(resumeStoreSrc.includes('rollbackNodeRunWorktrees(target, run.rollback, {}, log)')).toBe(
-      true,
-    )
+    // RFC-725: on the deployment's workspace git operations.
+    expect(
+      resumeStoreSrc.includes('rollbackNodeRunWorktrees(target, run.rollback, {}, log, git)'),
+    ).toBe(true)
     // …the per-repo map read lives in the shared authority…
     expect(rollbackSrc.includes('preSnapshotReposJson')).toBe(true)
     // …RFC-130 SUPERSEDES the scheduler retry-rollback: the fresh-session retry no

@@ -291,7 +291,6 @@ test('remote merge Agent resolution uses task-volume references and preserves an
     await git(baseline, ['commit', '-m', 'base'])
     const scope = await createHostedIsolationWorkspaces(f.helper).bind({
       taskId: 'task',
-      storageRootRef: 'cs-workspace:task/',
       repositories: [
         {
           repositoryRef: 'cs-workspace:task/baseline',
@@ -388,7 +387,6 @@ for (const decision of ['resolved', 'unresolved', 'unreaped'] as const) {
       await git(baseline, ['commit', '-m', 'base with submodules'])
       const scope = await createHostedIsolationWorkspaces(f.helper).bind({
         taskId: 'task',
-        storageRootRef: 'unused',
         repositories: [
           {
             repositoryRef: 'cs-workspace:task/baseline',

@@ -1,7 +1,7 @@
 import type { WorkspaceExcludeParticipant } from '../public/participants'
 import { ensureWorkspaceExcludeProfile } from './workspaceExcludeManager'
 
-/** RFC-308 temporary composition seam until RFC-294 W5 owns durable WorkspaceRef. */
+/** RFC-308: the per-worktree exclude profile binder (RFC-725: module-internal; selections and the materializer bind it). */
 export function bindWorkspaceExcludeParticipant(input: {
   worktreePath: string
   appHome?: string

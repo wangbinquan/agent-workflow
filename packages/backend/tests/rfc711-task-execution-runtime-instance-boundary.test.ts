@@ -488,7 +488,7 @@ const HANDOFFS: ReadonlyArray<readonly [string, string, number]> = [
   // The bundle: the closure, the provider runtime, the bundle's own return.
   [
     BUNDLE,
-    'constclosure=composeCrossContextClosure(db,executionPermits,observation.workspacePresence,input.terminalWorkspacePrune,reviewMutationQueue,)',
+    'constclosure=composeCrossContextClosure(db,executionPermits,observation.workspacePresence,input.terminalWorkspacePrune,reviewMutationQueue,selection.workspaceGitOperations,)',
     1,
   ],
   [BUNDLE, 'runtime:{executionPermits,reviewMutationQueue,childTaskBudget,', 1],
@@ -500,7 +500,7 @@ const HANDOFFS: ReadonlyArray<readonly [string, string, number]> = [
   // The closure → the participant bindings (collaboration's queue).
   [
     CLOSURE,
-    'composeTaskExecutionParticipantBindings(executionPermits,workspacePresence,terminalWorkspacePrune,reviewMutationQueue,)',
+    'composeTaskExecutionParticipantBindings(executionPermits,workspacePresence,terminalWorkspacePrune,reviewMutationQueue,workspaceGitOperations,)',
     1,
   ],
   [
@@ -511,18 +511,18 @@ const HANDOFFS: ReadonlyArray<readonly [string, string, number]> = [
   // The worker graph's own queue (its own realm).
   [
     WORKER_GRAPH,
-    'constclosure=composeCrossContextClosure(client,createExecutionPermitRegistry(),workspacePresence,neverPruneTerminalWorkspaces,createTaskReviewMutationQueue(),)',
+    "constclosure=composeCrossContextClosure(client,createExecutionPermitRegistry(),workspacePresence,neverPruneTerminalWorkspaces,createTaskReviewMutationQueue(),createUnavailableWorkspaceGitOperations('maintenance-worker'),)",
     1,
   ],
   // The session's and the HTTP composition's bindings take the bundle's queue.
   [
     SESSION,
-    'composeTaskExecutionParticipantBindings(runtime.taskExecutionModules.executionPermits,input.workspacePresence,runtime.taskExecutionModules.terminalWorkspacePrune,runtime.taskExecutionModules.reviewMutationQueue,)',
+    'composeTaskExecutionParticipantBindings(runtime.taskExecutionModules.executionPermits,input.workspacePresence,runtime.taskExecutionModules.terminalWorkspacePrune,runtime.taskExecutionModules.reviewMutationQueue,input.workspaceGitOperations,)',
     1,
   ],
   [
     HTTP,
-    'composeTaskExecutionParticipantBindings(taskExecutionProvider.executionPermits,input.selections.workspacePresence,taskExecutionProvider.terminalWorkspacePrune,taskExecutionProvider.reviewMutationQueue,)',
+    'composeTaskExecutionParticipantBindings(taskExecutionProvider.executionPermits,input.selections.workspacePresence,taskExecutionProvider.terminalWorkspacePrune,taskExecutionProvider.reviewMutationQueue,input.selections.workspaceGitOperations,)',
     1,
   ],
   // The application → integration → the source termination.
@@ -1068,7 +1068,11 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
     // The worker graph using the daemon's queue shape (no own construction) → one site fewer.
     expect(
       constructionFindings(
-        edited(WORKER_GRAPH, '    createTaskReviewMutationQueue(),\n  )', '    sharedQueue,\n  )'),
+        edited(
+          WORKER_GRAPH,
+          '    createTaskReviewMutationQueue(),\n    // RFC-725',
+          '    sharedQueue,\n    // RFC-725',
+        ),
       ).some((f) => f.startsWith(`calls:${QUEUE_FACTORY}:`)),
     ).toBe(true)
     // A construction hoisted to module scope in a bootstrap file (the census skips bootstrap files).
@@ -1173,8 +1177,8 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
       handoffFindings(
         edited(
           HTTP,
-          '    taskExecutionProvider.reviewMutationQueue,\n  )',
-          '    createTaskReviewMutationQueue(),\n  )',
+          '    taskExecutionProvider.reviewMutationQueue,\n    input.selections.workspaceGitOperations,\n  )',
+          '    createTaskReviewMutationQueue(),\n    input.selections.workspaceGitOperations,\n  )',
         ),
       ).some((f) => f.startsWith(`handoff:${short(HTTP)}:`)),
     ).toBe(true)
@@ -1182,8 +1186,8 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
       handoffFindings(
         edited(
           SESSION,
-          '    runtime.taskExecutionModules.reviewMutationQueue,\n  )',
-          '    runtime.taskExecutionModules.reviewMutationQueue ?? createTaskReviewMutationQueue(),\n  )',
+          '    runtime.taskExecutionModules.reviewMutationQueue,\n    input.workspaceGitOperations,\n  )',
+          '    runtime.taskExecutionModules.reviewMutationQueue ?? createTaskReviewMutationQueue(),\n    input.workspaceGitOperations,\n  )',
         ),
       ).some((f) => f.startsWith(`handoff:${short(SESSION)}:`)),
     ).toBe(true)
@@ -1211,8 +1215,8 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
       handoffFindings(
         edited(
           RUNTIME_PARTICIPANTS,
-          '      reviewMutationQueue: input.reviewMutationQueue,\n    }),',
-          '      reviewMutationQueue: freshQueue,\n    }),',
+          '      reviewMutationQueue: input.reviewMutationQueue,\n      workspaceGitOperations: input.workspaceGitOperations,\n    }),',
+          '      reviewMutationQueue: freshQueue,\n      workspaceGitOperations: input.workspaceGitOperations,\n    }),',
         ),
       ).some((f) => f.startsWith(`handoff:${short(RUNTIME_PARTICIPANTS)}:`)),
     ).toBe(true)

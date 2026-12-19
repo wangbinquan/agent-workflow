@@ -50,8 +50,9 @@ describe('RFC-308 hard-cut source inventory', () => {
       join(sourceControl, 'application', 'workspaceChangePublication.ts'),
       'utf8',
     )
+    // RFC-725: the publication binder moved from composition into application.
     const binder = readFileSync(
-      join(sourceControl, 'composition', 'workspaceChangePublication.ts'),
+      join(sourceControl, 'application', 'workspaceChangePublicationBinding.ts'),
       'utf8',
     )
     const consumer = readFileSync(

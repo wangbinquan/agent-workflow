@@ -27,6 +27,7 @@
 // RFC-395 II-a A2: preserve historical pre-snapshot rollback; unrecorded and clean checkpoints skip.
 // Real Git fixtures cover scalar fallback, partial maps, malformed maps and repeated resume.
 
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 import { decodeTaskRollbackCheckpoints } from '@/modules/task-execution/infrastructure/migration/run/legacyCheckpointCodec'
 import { legacyStashSnapshotFixture } from './helpers/legacyStashSnapshot'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -106,6 +107,7 @@ describe('RFC-092 rollbackNodeRunWorktrees (shared rollback authority)', () => {
         },
         {},
         log,
+        localWorkspaceGitOperations,
       )
 
       expect(readFileSync(join(repo, 'data.txt'), 'utf-8')).toBe('SNAPSHOT-TIME\n')
@@ -126,6 +128,7 @@ describe('RFC-092 rollbackNodeRunWorktrees (shared rollback authority)', () => {
       },
       {},
       log,
+      localWorkspaceGitOperations,
     )
 
     expectDirty(repo)
@@ -143,6 +146,7 @@ describe('RFC-092 rollbackNodeRunWorktrees (shared rollback authority)', () => {
         { id: ulid(), checkpoints: preSnapshot === null ? [] : [{ mountPath: '', preSnapshot }] },
         {},
         log,
+        localWorkspaceGitOperations,
       )
 
       expectDirty(repo)
@@ -176,6 +180,7 @@ describe('RFC-092 rollbackNodeRunWorktrees (shared rollback authority)', () => {
       },
       {},
       log,
+      localWorkspaceGitOperations,
     )
 
     expect(readFileSync(join(repoA, 'data.txt'), 'utf-8')).toBe('SNAP-A\n')
@@ -205,12 +210,24 @@ describe('RFC-092 rollbackNodeRunWorktrees (shared rollback authority)', () => {
     }
 
     // Resume mode: repo-a (real sha) restored, repo-b (sha='') skipped.
-    await rollbackNodeRunWorktrees(multiTarget(container, repoA, repoB), run, {}, log)
+    await rollbackNodeRunWorktrees(
+      multiTarget(container, repoA, repoB),
+      run,
+      {},
+      log,
+      localWorkspaceGitOperations,
+    )
     expect(readFileSync(join(repoA, 'data.txt'), 'utf-8')).toBe('SNAP-A\n')
     expectDirty(repoB)
 
     // Repeated resume keeps the same per-mount decision.
-    await rollbackNodeRunWorktrees(multiTarget(container, repoA, repoB), run, {}, log)
+    await rollbackNodeRunWorktrees(
+      multiTarget(container, repoA, repoB),
+      run,
+      {},
+      log,
+      localWorkspaceGitOperations,
+    )
     expect(readFileSync(join(repoA, 'data.txt'), 'utf-8')).toBe('SNAP-A\n')
     expectDirty(repoB)
   })
@@ -247,6 +264,7 @@ describe('RFC-092 rollbackNodeRunWorktrees (shared rollback authority)', () => {
       },
       {},
       log,
+      localWorkspaceGitOperations,
     )
 
     // Legacy worktree restored through the single-string path…
@@ -289,6 +307,7 @@ describe('RFC-092 rollbackNodeRunWorktrees (shared rollback authority)', () => {
       },
       {},
       log,
+      localWorkspaceGitOperations,
     )
 
     // Neither a member nor the root has a recorded rollback action.
@@ -322,12 +341,24 @@ describe('RFC-092 rollbackNodeRunWorktrees (shared rollback authority)', () => {
     // Resume mode: parse failure → empty map → every repo reads sha='' and is
     // skipped (the historical outcome — task.ts's old comment claimed a
     // single-repo fallthrough that never actually happened).
-    await rollbackNodeRunWorktrees(multiTarget(container, repoA, repoB), run, {}, log)
+    await rollbackNodeRunWorktrees(
+      multiTarget(container, repoA, repoB),
+      run,
+      {},
+      log,
+      localWorkspaceGitOperations,
+    )
     expectDirty(repoA)
     expectDirty(repoB)
 
     // A second resume remains a no-op; corruption never becomes an invented checkpoint.
-    await rollbackNodeRunWorktrees(multiTarget(container, repoA, repoB), run, {}, log)
+    await rollbackNodeRunWorktrees(
+      multiTarget(container, repoA, repoB),
+      run,
+      {},
+      log,
+      localWorkspaceGitOperations,
+    )
     expectDirty(repoA)
     expectDirty(repoB)
     expect(readFileSync(join(container, 'container-marker.txt'), 'utf-8')).toBe('keep-me\n')

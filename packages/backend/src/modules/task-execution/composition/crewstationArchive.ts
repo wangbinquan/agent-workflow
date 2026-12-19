@@ -8,6 +8,7 @@ import type {
   HostedStoredObject,
 } from '@/platform/crewstation/objectStorage'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
 import { createHostedTaskArchiveContent } from '../infrastructure/crewstation/taskArchiveContent'
 import { createHostedTaskArchiveSources } from '../infrastructure/crewstation/taskArchiveSources'
 
@@ -17,8 +18,8 @@ export function composeCrewStationTaskArchive(input: {
   readonly objects: Pick<CrewStationStreamObjectStorage, 'open'>
   readonly publications: HostedObjectPublications
   readonly helper: WorkspaceHelper
-  readonly locate: (reference: string) => { taskId: string }
-  readonly reference: (taskId: string, path: string) => string
+  /** RFC-725: Source Control's last-hop interpretation (replacing the `locate` / `reference` closures). */
+  readonly locations: WorkspaceLocations
   readonly workspaces: {
     find(taskId: string): Promise<unknown | null>
     abandon(taskId: string): Promise<void>

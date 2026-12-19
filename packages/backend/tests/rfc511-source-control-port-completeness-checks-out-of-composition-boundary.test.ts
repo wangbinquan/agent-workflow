@@ -78,44 +78,33 @@ const ROOTS: Readonly<
     }
   >
 > = {
-  [root('isolationWorkspaces')]: {
-    offers: ['requireIsolationWorkspaceScope', 'selectIsolationWorkspaceFactory'],
-    shapes: [],
-    takes: [
-      `import ${PORTS}: requireIsolationWorkspaceFactory`,
-      `export ${PORTS}: requireIsolationWorkspaceScope`,
-    ],
-  },
-  [root('repositoryGitWorkspaces')]: {
+  // RFC-725: the selection checks and binders of `isolationWorkspaces`, `repositoryGitWorkspaces`, `workspaceUploads`,
+  // `repositoryWorkspaceReadQueries` and `workspaceExcludeProfiles` moved verbatim into application (the public surface
+  // resolves to no composition); the publication binder into its own application file.
+  [`${SC}/application/workspaceSelections`]: {
     offers: [
       'bindRepositoryGitSubworkspace',
       'bindRepositoryGitWorkspace',
-      'requireRepositoryGitWorkspaceScope',
+      'bindWorkspaceExcludeProfile',
+      'selectIsolationWorkspaceFactory',
       'selectRepositoryGitWorkspaceFactory',
+      'selectRepositoryWorkspaceReadQueries',
+      'selectWorkspaceUploadContentFactory',
     ],
     shapes: [],
     takes: [
-      `import ${PORTS}: requireRepositoryGitWorkspaceFactory, requireRepositoryGitWorkspaceScope`,
-      `export ${PORTS}: requireRepositoryGitWorkspaceScope`,
+      `import ${PORTS}: requireIsolationWorkspaceFactory, requireRepositoryGitWorkspaceFactory, requireRepositoryGitWorkspaceScope, requireRepositoryWorkspaceReadQueries, requireWorkspaceExcludeParticipant, requireWorkspaceUploadContentFactory`,
     ],
   },
-  [root('workspaceUploads')]: {
-    offers: ['requireWorkspaceUploadContent', 'selectWorkspaceUploadContentFactory'],
+  [`${SC}/application/workspaceChangePublicationBinding`]: {
+    offers: ['bindWorkspaceChangePublication'],
     shapes: [],
-    takes: [
-      `import ${PORTS}: requireWorkspaceUploadContentFactory`,
-      `export ${PORTS}: requireWorkspaceUploadContent`,
-    ],
+    takes: [`import ${PORTS}: requireRepositoryGitWorkspaceScope`],
   },
   [root('workspaceExcludeProfiles')]: {
-    offers: ['bindWorkspaceExcludeProfile', 'composeLocalWorkspaceExcludeProfiles'],
+    offers: ['composeLocalWorkspaceExcludeProfiles'],
     shapes: [],
-    takes: [`import ${PORTS}: requireWorkspaceExcludeParticipant`],
-  },
-  [root('repositoryWorkspaceReadQueries')]: {
-    offers: ['selectRepositoryWorkspaceReadQueries'],
-    shapes: [],
-    takes: [`import ${PORTS}: requireRepositoryWorkspaceReadQueries`],
+    takes: [],
   },
   [root('conflictMerge')]: {
     // RFC-527: the effects are required; the composition hands out the local ones for standalone.
@@ -145,25 +134,32 @@ const CALLS: Readonly<
     null,
   ],
   // RFC-527: the selection helpers check the caller's required selection as given.
-  requireIsolationWorkspaceFactory: [[`${root('isolationWorkspaces')} x1`], [['selected']]],
+  requireIsolationWorkspaceFactory: [[`${SC}/application/workspaceSelections x1`], [['selected']]],
   requireRepositoryGitWorkspaceScope: [
     [
       // RFC-622: the commit binder moved into application.
       `${SC}/application/repositoryCommitParticipant x1`,
-      `${root('repositoryGitWorkspaces')} x2`,
-      `${root('workspaceChangePublication')} x1`,
+      // RFC-725: the binders moved from composition into application.
+      `${SC}/application/workspaceChangePublicationBinding x1`,
+      `${SC}/application/workspaceSelections x2`,
     ],
     null,
   ],
-  requireRepositoryGitWorkspaceFactory: [[`${root('repositoryGitWorkspaces')} x1`], [['selected']]],
+  requireRepositoryGitWorkspaceFactory: [
+    [`${SC}/application/workspaceSelections x1`],
+    [['selected']],
+  ],
   requireWorkspaceUploadContent: [['modules/task-execution/application/workspaceUploads x1'], null],
-  requireWorkspaceUploadContentFactory: [[`${root('workspaceUploads')} x1`], [['selected']]],
+  requireWorkspaceUploadContentFactory: [
+    [`${SC}/application/workspaceSelections x1`],
+    [['selected']],
+  ],
   requireWorkspaceExcludeParticipant: [
-    [`${root('workspaceExcludeProfiles')} x1`],
+    [`${SC}/application/workspaceSelections x1`],
     [['participant']],
   ],
   requireRepositoryWorkspaceReadQueries: [
-    [`${root('repositoryWorkspaceReadQueries')} x1`],
+    [`${SC}/application/workspaceSelections x1`],
     [['selected']],
   ],
   requireConflictMergeWorkspaceEffects: [[`${root('conflictMerge')} x1`], [['effects']]],

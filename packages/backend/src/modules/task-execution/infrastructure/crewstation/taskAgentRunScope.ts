@@ -23,6 +23,8 @@ import {
   type HostedAgentProfile,
 } from './agentInvocationPreparation'
 import type { HostedExecution } from './execution'
+import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
+import { hostedVolumeLocation } from './hostedVolumeLocation'
 
 /** The hosted task-run selection's inputs (declared with the adapter that interprets them). */
 export interface HostedTaskRunSelectionInput {
@@ -47,8 +49,8 @@ export interface HostedTaskRunSelectionInput {
   readonly nodeRunPrompts: NodeRunPromptOperations
   readonly portArtifacts: PortArtifactOperations
   readonly workspaces: { ensure(taskId: string): Promise<{ readonly businessTaskId: string }> }
-  readonly locate: (reference: string) => { readonly taskId: string; readonly path: string }
-  readonly reference: (taskId: string, path: string) => string
+  /** RFC-725: Source Control's last-hop interpretation (replacing the `locate` / `reference` closures). */
+  readonly locations: WorkspaceLocations
   readonly runtimeBindingsFor: (
     binding: Pick<TaskRunFamilyBinding, 'nodeRunRuntime' | 'runtimeRegistry'>,
   ) => TaskAgentRuntimeBindings
@@ -64,16 +66,16 @@ export function openHostedTaskAgentRun(
   },
   scope: TaskAgentRunScope,
 ): TaskAgentRunPurpose {
-  const location = input.locate(scope.workspaceRef)
+  const location = hostedVolumeLocation(input.locations, scope.workspaceRef)
   const runPath = `/work/runs/${scope.taskId}/${scope.nodeRunId}`
   const workspace: AgentMaterialWorkspace = {
     workspace: { owner: 'source-control', reference: scope.workspaceRef, version: null },
     runContent: {
       owner: 'runtime-management',
-      reference: input.reference(location.taskId, runPath),
+      reference: input.locations.reference(location.taskId, runPath),
       version: null,
     },
-    retainedRef: input.reference(location.taskId, runPath),
+    retainedRef: input.locations.reference(location.taskId, runPath),
     async prepare(seeds = []) {
       await input.helper.call(
         scope.taskId,
@@ -101,7 +103,7 @@ export function openHostedTaskAgentRun(
           rawContent: request.rawContent,
           kind: request.kind,
           port: request.port,
-          worktreePath: input.locate(request.workspaceRef).path,
+          worktreePath: hostedVolumeLocation(input.locations, request.workspaceRef).path,
         }),
     },
     selectMaterial() {

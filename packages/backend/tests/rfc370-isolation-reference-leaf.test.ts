@@ -13,8 +13,11 @@ test('native isolation addresses retain one shared leaf function identity', () =
 })
 
 test('the real selected native reader preserves persisted generation and pre-column fallback references', async () => {
-  const queries = selectRepositoryWorkspaceReadQueries(createFileRepositoryWorkspaceReadQueries())
   const storageRootRef = join(tmpdir(), 'aw-rfc370-reference-only')
+  // RFC-725: the storage root is the selection's, given at construction.
+  const queries = selectRepositoryWorkspaceReadQueries(
+    createFileRepositoryWorkspaceReadQueries({ appHome: storageRootRef }),
+  )
   const taskId = 'task-中文'
   for (const entry of [
     {
@@ -27,7 +30,6 @@ test('the real selected native reader preserves persisted generation and pre-col
   ]) {
     expect(
       await queries.isolationRoot({
-        storageRootRef,
         taskId,
         nodeRunId: entry.nodeRunId,
         persistedWorkspaceRef: entry.persistedWorkspaceRef,

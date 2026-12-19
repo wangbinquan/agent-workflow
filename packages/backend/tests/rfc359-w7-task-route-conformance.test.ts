@@ -1,4 +1,5 @@
 import { testTaskCommandContext } from './helpers/taskCommandContext'
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
 import { testExecutionPermits } from './helpers/executionPermits'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
@@ -222,7 +223,8 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
       nodeRunPrompts: composeNodeRunPromptOperations(createFileNodeRunPromptContent(Paths.runsDir)),
       effects: composeStandaloneTaskDeletionEffects(),
       // RFC-527: the route operations' workspace reads are required — the local ones they used to build.
-      workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+      workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
+      workspaceGitOperations: localWorkspaceGitOperations,
       collaboration: {} as never,
       reviewers: composeTaskReviewersPort({} as never, {} as never),
       owners: composeOwnerIdentityQueries(db),

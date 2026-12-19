@@ -179,6 +179,7 @@ type ProviderRouteOperationsAssembled =
   | 'historyRestrictions'
   | 'clarifyNav'
   | 'workspaceReads'
+  | 'workspaceGitOperations'
   | 'db'
   | 'workflowName'
   | 'memberTaskIds'
@@ -423,6 +424,8 @@ export function composeTaskExecutionProviderRuntime(
     ...routeDependencies,
     historyRestrictions: dependencies.historyRestrictions,
     workspaceReads,
+    // RFC-725: the deployment's workspace git operations the runtime participants carry (the route's node rollback).
+    workspaceGitOperations: dependencies.runtime.workspaceGitOperations,
   })
   const cancellation = cancellationCommand(participants)
   const taskExecutions = createTaskExecutionTriggerParticipant({

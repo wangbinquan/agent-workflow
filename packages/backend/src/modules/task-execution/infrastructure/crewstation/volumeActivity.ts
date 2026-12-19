@@ -7,9 +7,9 @@ import { taskReadColumns } from '../taskRepositorySql'
 // inherited tasks map to the physical owner named by their workspace
 // reference; owners that are not tasks (`system:…`, `development:shared`) are
 // their own owner.
-import {
-  hostedWorkspaceOwnerFromReference,
-  type HostedVolumeActivity,
+import type {
+  HostedVolumeActivity,
+  WorkspaceLocations,
 } from '@/modules/source-control/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { inArray } from 'drizzle-orm'
@@ -21,9 +21,13 @@ const SQL_CHUNK = 500
 export function createHostedVolumeActivity(input: {
   readonly db: PersistenceDb
   readonly store: Pick<HostedExecutionStore, 'unsettled'>
+  /** RFC-725: a native reference resolves to a host location — no platform owner, the task is its own. */
+  readonly locations: WorkspaceLocations
 }): HostedVolumeActivity {
-  const ownerOf = (task: { id: string; worktreePath: string }) =>
-    hostedWorkspaceOwnerFromReference(task.worktreePath) ?? task.id
+  const ownerOf = (task: { id: string; worktreePath: string }) => {
+    const location = input.locations.resolve(task.worktreePath)
+    return location.kind === 'volume' ? location.owner : task.id
+  }
   return {
     async activeVolumeOwners() {
       const owners = new Set<string>()

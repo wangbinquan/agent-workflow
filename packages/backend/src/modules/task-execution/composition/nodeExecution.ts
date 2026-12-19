@@ -138,8 +138,10 @@ function workgroupEngineSupport(
     broadcastNodeStatus: (nodeRunId, nodeId, status) =>
       publishNodeStatus(state.opts.realtime, taskId, nodeRunId, nodeId, status as NodeStatus),
     // RFC-187 §4 — canonical delta for the zero-delta-done warn, summed over every canonical repo at its own
-    // worktree/base (RFC-414: the git reads are infrastructure/local/canonicalDelta.ts).
-    getCanonicalFilesChanged: () => countCanonicalFilesChanged(state.repos),
+    // worktree/base (RFC-414: the git reads are infrastructure/local/canonicalDelta.ts; RFC-725: through the
+    // deployment's workspace git operations the drive carries).
+    getCanonicalFilesChanged: () =>
+      countCanonicalFilesChanged(state.repos, state.opts.workspaceGitOperations),
   }
 }
 

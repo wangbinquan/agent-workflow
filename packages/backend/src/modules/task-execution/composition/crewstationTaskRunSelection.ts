@@ -6,6 +6,7 @@ import {
 } from '../infrastructure/crewstation/taskAgentRunScope'
 import { createHostedTaskMaterialReferences } from '../infrastructure/crewstation/taskMaterialReferences'
 import { createHostedTaskScriptRunFamily } from '../infrastructure/crewstation/taskScriptRunFamily'
+import { hostedVolumeLocation } from '../infrastructure/crewstation/hostedVolumeLocation'
 
 /** RFC-417: the hosted run scope and material references are the CrewStation adapter; this selection ensures each
  * drive's physical workspace and hands the scope out. */
@@ -33,7 +34,7 @@ export function composeCrewStationTaskRunSelection(
         createHostedTaskScriptRunFamily({
           ...input,
           taskId: binding.taskId,
-          path: (reference) => input.locate(reference).path,
+          path: (reference) => hostedVolumeLocation(input.locations, reference).path,
         }),
     },
   }

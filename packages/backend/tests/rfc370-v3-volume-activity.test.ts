@@ -3,6 +3,7 @@
 // its volume is pending/running or an execution on it has not settled; a task
 // that waits for a person (or finished) no longer keeps it running. Logical
 // children map to the physical owner named by their workspace reference.
+import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
 import { patchTaskFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
 import { createHostedVolumeActivity } from '@/modules/task-execution/infrastructure/crewstation/volumeActivity'
@@ -34,6 +35,7 @@ describeEachProvider('RFC-370 hosted volume activity', (harness) => {
     const activity = createHostedVolumeActivity({
       db: harness.db,
       store: { unsettled: async () => [binding('t-bound'), binding('system:intent')] },
+      locations: createHostedWorkspaceLocations(),
     })
     expect([...(await activity.activeVolumeOwners())].sort()).toEqual(
       // t-run (itself + child), t-pend (no volume yet: its own id), the
@@ -48,6 +50,7 @@ describeEachProvider('RFC-370 hosted volume activity', (harness) => {
     const activity = createHostedVolumeActivity({
       db: harness.db,
       store: { unsettled: async () => [] },
+      locations: createHostedWorkspaceLocations(),
     })
     expect((await activity.activeVolumeOwners()).size).toBe(0)
   })

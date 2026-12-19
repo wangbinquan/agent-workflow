@@ -108,6 +108,7 @@ describeEachProvider('single non-root member isolation checkpoint regression', (
       cleanup,
     })
     const binding = createTestIsolationBinding({
+      appHome,
       persistence: createTaskExecutionPersistence(db, {
         workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
@@ -129,7 +130,7 @@ describeEachProvider('single non-root member isolation checkpoint regression', (
         appHome,
         persistence: binding.persistence,
         isolationWorkspaces: selectIsolationWorkspaceFactory(
-          createLocalIsolationWorkspaceFactory(),
+          createLocalIsolationWorkspaceFactory({ appHome }),
         ),
       },
       log: createLogger('iso-single-nonroot-test'),
@@ -141,7 +142,6 @@ describeEachProvider('single non-root member isolation checkpoint regression', (
       const handle = await createIsoUnderLock({
         binding,
         writeSem,
-        appHome,
         taskId: task.id,
         isoKeyRunId: runId,
         canonRepos: task.repos,
@@ -278,6 +278,7 @@ describeEachProvider('single non-root member isolation checkpoint regression', (
         await runtime(handle)
         const crash = new Error('injected crash after mark-pending-merge, before merge-back')
         const crashBinding: IsolatedAgentRunBinding = createTestIsolationBinding({
+          appHome,
           persistence: {
             ...f.binding.persistence,
             mergeStates: {

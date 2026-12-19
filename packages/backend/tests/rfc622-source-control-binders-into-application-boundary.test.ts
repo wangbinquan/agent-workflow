@@ -139,7 +139,7 @@ function oldPathFindings(path: string, text: string): string[] {
 }
 
 describe('RFC-622 —— source-control 的候选与提交绑定器迁入 application', () => {
-  test('旧提交绑定文件不在；三个绑定器只在 application 声明；模块根从 application 转出', () => {
+  test('旧提交绑定文件不在；三个绑定器只在 application 声明；模块根从 application 转出两个候选绑定器', () => {
     expect(existsSync(join(SRC, `${OLD_COMMIT}.ts`))).toBe(false)
     for (const [name, file] of Object.entries(BINDERS)) {
       const path = join(SRC, `${file}.ts`)
@@ -163,7 +163,13 @@ describe('RFC-622 —— source-control 的候选与提交绑定器迁入 applic
         .filter((name) => name in BINDERS)
         .map((name) => [name, targetOf(root, site.specifier)] as const),
     )
-    expect(Object.fromEntries(reexports)).toEqual(BINDERS)
+    // RFC-725: the module root no longer offers the commit binder (one of the three RFC-308 path binders without an
+    // out-of-module production reader); the two candidate binders still go out from application.
+    expect(Object.fromEntries(reexports)).toEqual(
+      Object.fromEntries(
+        Object.entries(BINDERS).filter(([name]) => name !== 'bindRepositoryCommitParticipant'),
+      ),
+    )
   })
 
   test('两个 application 文件只取本模块的 application、domain 与 public 类型', () => {

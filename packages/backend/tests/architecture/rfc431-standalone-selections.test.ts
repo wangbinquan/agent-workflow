@@ -320,9 +320,10 @@ test(
     // session factory, the mirrors built over the session's store in both deployments (62 → 63, 53 → 55, 9 → 8; session
     // factories 10 → 11, factories 11 → 13).
     // RFC-532: the database installation left the nullable group — standalone states its local installation (55 → 56,
-    // 8 → 7). RFC-709: the host state joined the required group (63 → 64, 56 → 57).
-    expect(STATED).toHaveLength(64)
-    expect(REQUIRED).toHaveLength(57)
+    // 8 → 7). RFC-709: the host state joined the required group (63 → 64, 56 → 57). RFC-725: the workspace git operations
+    // joined it (64 → 65, 57 → 58).
+    expect(STATED).toHaveLength(65)
+    expect(REQUIRED).toHaveLength(58)
     expect(NULLABLE).toHaveLength(7)
     expect(SESSION_FACTORIES).toHaveLength(11)
     expect(SESSION_BUILT).toEqual(['repositoryMirrors'])

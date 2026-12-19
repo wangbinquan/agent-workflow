@@ -205,8 +205,8 @@ export async function composeCrewStationProfile(
     initialCapabilities,
     workspaces: workspace.workspaces,
     taskDeletionRepositories: workspace.deletionRepositories,
-    locate: workspace.locate,
-    reference: workspace.reference,
+    // RFC-725: Source Control's last-hop interpretation (replacing the `locate` / `reference` closures).
+    locations: workspace.locations,
     skills: resources.resourcePackageSkillContent,
     // Deferred until dispatch: plugin installation itself uses execution.helper.
     // All owners are initialized before this composition is returned to startup.
@@ -386,8 +386,7 @@ export async function composeCrewStationProfile(
         objects,
         publications,
         helper: execution.helper,
-        locate: workspace.locate,
-        reference: workspace.reference,
+        locations: workspace.locations,
         workspaces: workspace.workspaces,
         openFile: workspace.openFile,
         reviewFiles: reviewArtifacts.archiveFiles,
@@ -447,6 +446,8 @@ export async function composeCrewStationProfile(
         fence,
       }),
       ...workspaceSelections,
+      // RFC-725: the daemon of a hosted deployment runs no git on workspaces — Source Control's explicit refusal.
+      workspaceGitOperations: workspace.gitOperations,
       repositoryPublicationTransport: () => repositoryPublicationTransport,
       developmentWorkspaceRepositoryPreparation: () => developmentWorkspaceRepositoryPreparation,
       repositoryPreparationEffects: () => repositoryPreparationEffects,

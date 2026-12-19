@@ -57,7 +57,7 @@ W5 第二步上：source-control 的公开面只交合同，按部署的实现�
 ## 4. 偏离与余项
 
 - **偏离**：① §0 第 5 条的选择函数移到 application，改写 RFC-511 的“选择留在 composition”——它们只校验、收窄注入的参与方，公开面要转出它们又不能指向 composition；
-  ② 托管里已经失败的两处回滚改为显式拒绝（码与文案变，§0 第 6 条）；③ 位置解析只替换 task-execution 托管适配器拿的闭包，development-automation 与 resource-catalog 的留给 W5 第三步。
+  ② 托管里已经失败的两处回滚改为显式拒绝（码与文案变，§0 第 6 条）；③ 位置解析只替换 task-execution 托管适配器拿的闭包；development-automation 与 resource-catalog 的留给 W5 第三步，task-execution 的 `mcpDiagnosticSessions` 与 runtime-management 的 `crewstationSystemAgentMaterial` 仍拿一个由参与方造出的 `reference` 闭包（实现门 N5）。
 - **余项**：引用的品牌类型（W5 第二步下）；开发自动化的三个参与方与冲突合并的工作区效果（W5 第三步）；托管部署补上零改动告警与评审回滚的 git 操作（能力增加，另立）；
   task-execution 交给 workspace-insight 的读模型（W4-E5）。
 
@@ -70,3 +70,34 @@ W5 第二步上：source-control 的公开面只交合同，按部署的实现�
 小项：不再有读者的 `appHome` 取值删去、RFC-694 的放行表放宽、`deepStructuralDiff` 的默认值、托管适配器的用例、G3 精确匹配、G4 含三个 composition 文件。
 实测：门禁前后都过（越图与 context 对计数不变，source-control → task-execution 1 → 0）；SQLite 743 个文件 6,457 过、PostgreSQL 382 个文件 3,536 过（rfc311 的一条须两个引擎同进程，单独跑过）、
 共享进程四组都过；变异 29 个全抓，全在推送的核心层。补丁 `rfc725-gate-sim.patch` 在 `8c08586e1` 与 `9709224cc` 上都干净应用。
+
+## 6. 集中验证（2026-12-19，scratch 副本，与主树逐文件一致）
+
+- **候选**：`eaf818008` 之上 183 个路径（设计门的模拟补丁原样应用，另补：托管适配器的用例 `rfc725-hosted-workspace-adapters`〔录制即设计门在 HEAD 上跑的探针输出〕、
+  删去不再有读者的 `IsolationMechanicsPorts.appHome`〔`rfc413-port-bindings` 随改〕、共享池重同步）；在副本里提交成 scratch 提交。
+- **静态**：tsgo、eslint（173 个改动的 TS 文件）、prettier、`lint:promises`、depcheck、`architecture-report --gates`、`sync:backend-pool --check` 全过。
+- **核心层第一次**（SQLite，种子 7250，CI 的分片执行器）：26,616 过、**4 失败**——`rfc243-call-workflow` 的重启恢复、`rfc095-wrapper-canceled-revival` 两条、`clarify-review-combination-scenarios`
+  的 S13。根因是本 RFC 的改动在测试装配里的后果：存储根改由本地隔离工厂在构造时取 app home（§0 第 4 条）之后，`createTaskExecutionTestTopology` 组装的调度运行时用默认的 `Paths.root`
+  （分片 worker 的家目录），而这几条用例的驱动跑在它们自己的临时 app home 下——第一次驱动在用例的家目录下建隔离场景，恢复时的驱动去 worker 的家目录里找，合并回写报
+  `cannot change to '<worker home>/iso/…'`。改动前存储根随每次驱动的 app home 逐次传入，所以一致。生产不受影响（`standalone.ts` 用驱动同一个 app home 构造工厂）。
+  处置（只改用例装配）：`createTaskExecutionTestTopology` 收 app home 并交给运行时，三个用例文件传各自的 app home；在同样的环境里实测改前的用例确定地红这 4 条、改后全过（33 条）。
+- **两个引擎**（PostgreSQL 17）：受影响的 252 个用例文件里与引擎相关的 102 个，两个引擎全过（1,897 条）。
+- **核心层复跑**（种子 7260，含上面的用例装配修正）：四片 26,620 过、0 失败、62 跳过——其余用到真调度器测试拓扑的用例里没有同样的隐患。
+
+## 7. 实现门（2026-12-19，本会话派生的只读 subagent，只审功能）
+
+- **对象**：候选 `97a34e315`（`eaf818008` 之上 186 个路径）。门在改动前的代码上用设计门的驱动重录对拍，20 个场景两个引擎与提交的录制 JSON 相同；托管适配器的录制与设计门在 HEAD 上的探针输出相同；
+  无 git 的托管里改动前后只差记下的拒绝（码与文案）；归档来源两个引擎前后相同；线上请求与键序相同。变异 51 个抓 45 个，全在推送的核心层。结论：通过、无 blocking；应改两条、细节六条，处置如下。
+- **S1（对拍的临时根经软链接时红）**：git 打印真实路径，macOS 的 `/var/folders`、`/tmp` 是软链接，回收场景的转写留下 `/private<root>`、规范化替换不到（夜间的 macOS 档会红）→ 临时根取
+  `realpathSync`；用软链接的 TMPDIR 实测改前红、改后过（录制不变）。
+- **S2（几处改绑的托管调用点没有用例钉住）**：归档来源的宿主路由与文件引用、托管脚本的路径（`.path` 改成 `.relative` 不红）、System Agent / MCP 诊断的引用闭包、回收里分组成员的镜像 → 新用例
+  `rfc725-hosted-archive-sources`（两个引擎，录制即门在 HEAD 上的探针输出，进推送档的 PostgreSQL 通道，规划器 29 → 30）；脚本路径与诊断闭包在守卫里钉住确切的表达式（带负对照）。四个变异复验都抓到。
+  分组成员的镜像回收（门的 M51）仍只靠门的探针核过前后相同，没有补对拍场景（要在 HEAD 上重录），记为余项。
+- **N1**：三处过期的注释（“选择留在 composition”、根仍转出、已删去的 `groupCachedRepoIds`）→ 改正。**N2**：`hostedWorkspaceOwnerFromReference` 不再有读者 → 删去；`ContainedFileHooks` 的转出仍有用例在用，不动。
+- **N3**：守卫按名字认（别名转出、会话里的 `standaloneSelections(...)`、collaboration 回滚只靠文本锁）→ 不改：这些由 RFC-711 / RFC-477 的锁兜着，记明。
+- **N4**：`deepStructuralDiff` 新的 `build-failed` 分支没有用例 → 不加：生产唯一的调用方总传摘要，走不到。
+- **N5**：§0 第 2 条与 §4 只点名 development-automation 与 resource-catalog 仍拿闭包，实际 task-execution 的 `mcpDiagnosticSessions` 与 runtime-management 的 `crewstationSystemAgentMaterial`
+  也拿着一个由参与方造出的 `reference` 闭包 → §4 订正。
+- **N6**：测试拓扑在组装时读 `Paths.root`，驱动跑在自己 app home 下的用例会把隔离场景建在分片的家目录里 → 集中验证已为三个红的用例改成传 app home（§6）；其余用例今天不受影响（门在 962 个文件上 0 失败）。
+- **复验**（scratch 提交）：tsgo、eslint、`sync:backend-pool --check`、`architecture-report --gates`、depcheck 全过；`tests/architecture/` 1,631 过；本 RFC 的五个用例文件、规划器、rfc565 与 task-file-content
+  在软链接的 TMPDIR 下两个引擎 77 过。

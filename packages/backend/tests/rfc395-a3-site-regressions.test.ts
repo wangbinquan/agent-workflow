@@ -23,6 +23,7 @@ import {
 } from '@/modules/task-execution/application/drive/repositoryPreparationStep'
 import type { TaskDriveContext } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
 import { ConflictError, DomainError, NotFoundError } from '@/platform/errors/domainErrors'
+import { createLogger } from '@/platform/logging/logger'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture, nodeRunFixture, patchTaskFixture } from './helpers/model'
 import { wakeSnapshotOf } from './helpers/workgroupWake'
@@ -86,9 +87,8 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
       fenceTaskWrite: async () => {
         effects.push('fence')
       },
-      reclaimStalePrepArtifacts: async () => {
-        effects.push('cleanup')
-      },
+      // RFC-725: the mechanics hand the module's logger to the binding's reclaim.
+      log: createLogger('rfc395-a3'),
       runDeferredRepoPreparation: async () => {
         effects.push('prepare')
         return { ok: true }
@@ -99,15 +99,22 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
     >(taskPath, 'createDeferredRepositoryPreparationReader', bindings)
     const mechanics = rfc395SourceFunction<
       (input: {
-        deps: { db: PersistenceDb }
-        appHome: string
+        deps: {
+          db: PersistenceDb
+          repositoryPreparation: { reclaimStalePreparation: () => Promise<void> }
+        }
       }) => RepositoryPreparationMechanicsPort
     >(taskPath, 'createDeferredRepositoryPreparationMechanics', bindings)
-    const deps = { db: harness.db }
-    return new PersistedRepositoryPreparationStep(
-      reader({ deps }),
-      mechanics({ deps, appHome: '/unused/site-test' }),
-    )
+    // RFC-725: the stale-preparation reclaim is source-control's, through the preparation binding.
+    const deps = {
+      db: harness.db,
+      repositoryPreparation: {
+        reclaimStalePreparation: async () => {
+          effects.push('cleanup')
+        },
+      },
+    }
+    return new PersistedRepositoryPreparationStep(reader({ deps }), mechanics({ deps }))
   }
   test('B1 first preparation reaches prepare without retry-only work; a prior attempt takes that path', async () => {
     await seed()

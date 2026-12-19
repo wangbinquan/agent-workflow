@@ -36,7 +36,6 @@ import type {
 import type { StructuralDeepIndexing } from '../ports/structuralDeepIndexing'
 import type { StructuralDiffOptions } from '../ports/taskWorkspaceInsight'
 import {
-  composeLocalRepositoryRevisionContent,
   type RepositoryRevisionContent,
   type RepositoryRevisionContentFactory,
 } from '@/modules/source-control/public/participants'
@@ -58,8 +57,8 @@ type DeepOpts = StructuralDiffOptions
  */
 export interface CodeReviewReads {
   readonly workspace: TaskCodeWorkspaceQueries
-  /** The selected revision content; the native worktrees of this host when absent. */
-  readonly content?: RepositoryRevisionContentFactory
+  /** The selected revision content (RFC-725: required; the assembly always gave it). */
+  readonly content: RepositoryRevisionContentFactory
   /** The selected artifact store. */
   readonly artifacts: CodeReviewArtifactStore
   /** RFC-453 — the deep (SCIP) indexing behind `mode=deep` and the code-intel clicks. */
@@ -76,7 +75,7 @@ export interface ResolvedCodeReviewReads {
 export function codeReviewReads(input: CodeReviewReads): ResolvedCodeReviewReads {
   return {
     workspace: input.workspace,
-    content: input.content ?? composeLocalRepositoryRevisionContent(),
+    content: input.content,
     artifacts: input.artifacts,
     deep: input.deep,
   }

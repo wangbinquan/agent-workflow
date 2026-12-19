@@ -1,8 +1,4 @@
-import type {
-  WorkspaceExcludeParticipant,
-  WorkspaceExcludeProfileFactory,
-} from '../public/participants'
-import { requireWorkspaceExcludeParticipant } from '../application/workspacePorts'
+import type { WorkspaceExcludeProfileFactory } from '../public/participants'
 import { bindWorkspaceExcludeParticipant } from '../infrastructure/workspaceExcludeBinding'
 
 // RFC-527: the exclude-profile selection is gone — its only caller was a task-execution entry only tests used, and the
@@ -25,11 +21,5 @@ export function composeLocalWorkspaceExcludeProfiles(input: {
   })
 }
 
-export function bindWorkspaceExcludeProfile(
-  factory: WorkspaceExcludeProfileFactory,
-  input: { readonly workspaceRef: string },
-): WorkspaceExcludeParticipant {
-  const participant = factory.bind(input)
-  requireWorkspaceExcludeParticipant(participant)
-  return participant
-}
+// RFC-725: `bindWorkspaceExcludeProfile` moved to `application/workspaceSelections.ts` (the public surface
+// resolves to application code only).

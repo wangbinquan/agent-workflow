@@ -164,13 +164,14 @@ describe('RFC-066 PR-B — source guards', () => {
     expect(RESUME_SRC.includes('await dependencies.effects.rollbackRunWorktrees(')).toBe(true)
     const calls = RESUME_STORE_SRC.match(/rollbackNodeRunWorktrees\(target, run\.rollback, /g) ?? []
     expect(calls.length).toBeGreaterThanOrEqual(2)
+    // RFC-725: both run on the deployment's workspace git operations.
     expect(
       ROUTE_OPERATIONS_SRC.includes(
-        'rollbackNodeRunWorktrees(target, run.rollback, { checkOnly: true }, log)',
+        'rollbackNodeRunWorktrees(target, run.rollback, { checkOnly: true }, log, git)',
       ),
     ).toBe(true)
     expect(
-      ROUTE_OPERATIONS_SRC.includes('rollbackNodeRunWorktrees(target, run.rollback, {}, log)'),
+      ROUTE_OPERATIONS_SRC.includes('rollbackNodeRunWorktrees(target, run.rollback, {}, log, git)'),
     ).toBe(true)
     expect(TASK_SRC.includes('rollbackNodeRunForResume')).toBe(false)
   })

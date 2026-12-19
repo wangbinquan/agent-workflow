@@ -10,19 +10,21 @@ import {
 import type { RepositoryWorkspaceReadQueries } from '../../application/ports/repositoryWorkspaceReadQueries'
 import { createFileWorkspacePresenceQueries } from './fileWorkspacePresence'
 
-/** The existing native readers and isolation address rules remain the sole mechanism. */
-export function createFileRepositoryWorkspaceReadQueries(): RepositoryWorkspaceReadQueries {
+/** The existing native readers and isolation address rules remain the sole mechanism (RFC-725: under `appHome`). */
+export function createFileRepositoryWorkspaceReadQueries(input: {
+  readonly appHome: string
+}): RepositoryWorkspaceReadQueries {
   const presence = createFileWorkspacePresenceQueries()
   return Object.freeze({
     exists: (workspaceRef: string) => presence.exists(workspaceRef),
     isGitWorkTree,
     gitDiffSnapshot,
     worktreeDiff,
-    isolationRoot: (input: Parameters<RepositoryWorkspaceReadQueries['isolationRoot']>[0]) =>
+    isolationRoot: (request: Parameters<RepositoryWorkspaceReadQueries['isolationRoot']>[0]) =>
       isoWorktreePathFor(
-        input.storageRootRef,
-        input.taskId,
-        isoKeyOf(input.persistedWorkspaceRef, input.nodeRunId),
+        input.appHome,
+        request.taskId,
+        isoKeyOf(request.persistedWorkspaceRef, request.nodeRunId),
         '',
       ),
   })

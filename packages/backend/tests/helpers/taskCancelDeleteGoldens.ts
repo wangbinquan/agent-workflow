@@ -502,6 +502,7 @@ function participant(db: PersistenceDb, setup: CancelSetup = {}) {
     activity: {} as never,
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     workspacePresence: createFileWorkspacePresenceQueries(),
+    workspaceGitOperations: {} as never,
     runtimeSessionLeases: {} as never,
     log: { warn: () => {}, info: () => {}, error: () => {} } as never,
     reviewMutationQueue: recordingQueue,

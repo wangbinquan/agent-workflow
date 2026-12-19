@@ -11,7 +11,6 @@
 import { isSingleRootRepository, type CallTarget } from '@agent-workflow/shared'
 import type { TaskCallGraphWorkspaceReadModel } from '@/modules/task-execution/public/types'
 import {
-  composeLocalRepositoryRevisionContent,
   type RepositoryClassIndex,
   type RepositoryRevisionContent,
   type RepositoryRevisionContentFactory,
@@ -68,7 +67,7 @@ function makeReader(content: RepositoryRevisionContent): (p: string) => Promise<
 export async function worktreeExpandCtx(
   callGraphIndex: CallGraphIndexCache,
   root: string,
-  content: RepositoryRevisionContent = composeLocalRepositoryRevisionContent().bind(root),
+  content: RepositoryRevisionContent,
 ): Promise<ExpandCtx> {
   return {
     readFile: makeReader(content),
@@ -122,8 +121,8 @@ export async function getCallTargets(
   workspaceReadModel: TaskCallGraphWorkspaceReadModel,
   taskId: string,
   methodRef: string,
-  /** RFC-370 §10 V16 — the selected revision content; this host's worktrees when absent. */
-  revisionContent: RepositoryRevisionContentFactory = composeLocalRepositoryRevisionContent(),
+  /** RFC-370 §10 V16 — the selected revision content (RFC-725: required; the assembly always gave it). */
+  revisionContent: RepositoryRevisionContentFactory,
 ): Promise<CallTarget[]> {
   const workspace = await workspaceReadModel.find(taskId)
   if (workspace === null) {

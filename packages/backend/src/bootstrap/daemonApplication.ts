@@ -651,6 +651,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       portArtifacts,
       isolationWorkspaces,
       repositoryGitWorkspaces,
+      workspaceGitOperations: input.workspaceGitOperations,
       archive: input.taskArchive,
       workspaceReads,
       effects: input.taskDeletionEffects,
@@ -1029,6 +1030,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       hostState: input.hostState,
       repositoryMirrors: input.repositoryMirrors,
       workspacePresence: input.workspacePresence,
+      // RFC-725: collaboration's review gate rolls back through the deployment's workspace git operations.
+      workspaceGitOperations: input.workspaceGitOperations,
     },
     testSeams: {
       codeHostRuntime: { codeHostFetch: input.testSeams?.codeHostFetch },

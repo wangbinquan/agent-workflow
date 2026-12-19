@@ -1,0 +1,545 @@
+{
+  "canonical-delta/hosted": {
+    "rejected": true
+  },
+  "canonical-delta/standalone": {
+    "single": {
+      "resolved": 1
+    },
+    "summed": {
+      "resolved": 3
+    },
+    "noBase": {
+      "rejected": {
+        "name": "Error",
+        "code": null,
+        "message": "no base commit on any repo — cannot compute canonical delta"
+      }
+    },
+    "badBase": {
+      "rejected": {
+        "name": "DomainError",
+        "code": "worktree-diff-failed",
+        "message": "git diff failed: fatal: bad object <sha>"
+      }
+    }
+  },
+  "hosted-locations": {
+    "located": [
+      {
+        "ref": "cs-workspace:01JR725PARENT0000000000000/",
+        "relative": null,
+        "locate": {
+          "resolved": {
+            "taskId": "01JR725PARENT0000000000000",
+            "path": "/work",
+            "relative": ""
+          }
+        },
+        "owner": {
+          "resolved": "01JR725PARENT0000000000000"
+        }
+      },
+      {
+        "ref": "cs-workspace:01JR725PARENT0000000000000/worktrees/parent",
+        "relative": null,
+        "locate": {
+          "resolved": {
+            "taskId": "01JR725PARENT0000000000000",
+            "path": "/work/worktrees/parent",
+            "relative": "worktrees/parent"
+          }
+        },
+        "owner": {
+          "resolved": "01JR725PARENT0000000000000"
+        }
+      },
+      {
+        "ref": "cs-workspace:01JR725PARENT0000000000000/worktrees/parent",
+        "relative": "src/a.ts",
+        "locate": {
+          "resolved": {
+            "taskId": "01JR725PARENT0000000000000",
+            "path": "/work/worktrees/parent/src/a.ts",
+            "relative": "worktrees/parent/src/a.ts"
+          }
+        },
+        "owner": {
+          "resolved": "01JR725PARENT0000000000000"
+        }
+      },
+      {
+        "ref": "cs-workspace:01JR725PARENT0000000000000/worktrees/parent",
+        "relative": "../escape",
+        "locate": {
+          "rejected": {
+            "name": "Error",
+            "code": null,
+            "message": "hosted-workspace-path-invalid"
+          }
+        },
+        "owner": {
+          "resolved": "01JR725PARENT0000000000000"
+        }
+      },
+      {
+        "ref": "cs-workspace:system%3Aintent/scratch",
+        "relative": null,
+        "locate": {
+          "resolved": {
+            "taskId": "system:intent",
+            "path": "/work/scratch",
+            "relative": "scratch"
+          }
+        },
+        "owner": {
+          "resolved": "system:intent"
+        }
+      },
+      {
+        "ref": "cs-workspace:/worktrees/parent",
+        "relative": null,
+        "locate": {
+          "rejected": {
+            "name": "Error",
+            "code": null,
+            "message": "hosted-workspace-reference-invalid"
+          }
+        },
+        "owner": {
+          "rejected": {
+            "name": "Error",
+            "code": null,
+            "message": "hosted-workspace-reference-invalid"
+          }
+        }
+      },
+      {
+        "ref": "cs-workspace:01JR725PARENT0000000000000",
+        "relative": null,
+        "locate": {
+          "rejected": {
+            "name": "Error",
+            "code": null,
+            "message": "hosted-workspace-reference-invalid"
+          }
+        },
+        "owner": {
+          "rejected": {
+            "name": "Error",
+            "code": null,
+            "message": "hosted-workspace-reference-invalid"
+          }
+        }
+      },
+      {
+        "ref": "/home/agent-workflow/.agent-workflow/worktrees/x",
+        "relative": null,
+        "locate": {
+          "rejected": {
+            "name": "Error",
+            "code": null,
+            "message": "hosted-workspace-reference-required"
+          }
+        },
+        "owner": {
+          "resolved": "<self>"
+        }
+      },
+      {
+        "ref": "",
+        "relative": null,
+        "locate": {
+          "rejected": {
+            "name": "Error",
+            "code": null,
+            "message": "hosted-workspace-reference-required"
+          }
+        },
+        "owner": {
+          "resolved": "<self>"
+        }
+      }
+    ]
+  },
+  "node-rollback/clean-tree": {
+    "outcome": {
+      "resolved": {
+        "attempted": false,
+        "failures": []
+      }
+    },
+    "files": {
+      "a.txt": "later\n"
+    },
+    "log": []
+  },
+  "node-rollback/mapped/pre-check-refuses": {
+    "outcome": {
+      "resolved": {
+        "attempted": false,
+        "failures": [
+          {
+            "worktreeDirName": "b",
+            "code": "snapshot-missing",
+            "message": "snapshot <sha> not found in the object database (pruned by gc?); no repo touched"
+          }
+        ]
+      }
+    },
+    "a": {
+      "a.txt": "a-later\n"
+    },
+    "b": {
+      "a.txt": "b-later\n"
+    },
+    "log": [
+      [
+        "warn",
+        "node-run rollback pre-check: per-repo snapshot missing",
+        {
+          "nodeRunId": "run-6",
+          "worktreeDirName": "b",
+          "sha": "<sha>"
+        }
+      ]
+    ]
+  },
+  "node-rollback/mapped/restores": {
+    "outcome": {
+      "resolved": {
+        "attempted": true,
+        "failures": []
+      }
+    },
+    "a": {
+      "a.txt": "a-at-snapshot\n"
+    },
+    "b": {
+      "a.txt": "b-at-snapshot\n"
+    },
+    "log": []
+  },
+  "node-rollback/single-root/check-only": {
+    "present": {
+      "resolved": {
+        "attempted": false,
+        "failures": []
+      }
+    },
+    "missing": {
+      "resolved": {
+        "attempted": false,
+        "failures": [
+          {
+            "code": "snapshot-missing",
+            "message": "snapshot <sha> not found in the object database (pruned by gc?); no repo touched"
+          }
+        ]
+      }
+    },
+    "files": {
+      "a.txt": "later\n"
+    },
+    "log": []
+  },
+  "node-rollback/single-root/missing-snapshot": {
+    "outcome": {
+      "resolved": {
+        "attempted": false,
+        "failures": [
+          {
+            "code": "snapshot-missing",
+            "message": "snapshot <sha> not found in the object database (pruned by gc?); worktree left untouched"
+          }
+        ]
+      }
+    },
+    "files": {
+      "a.txt": "later\n"
+    },
+    "log": [
+      [
+        "warn",
+        "node-run rollback failed",
+        {
+          "nodeRunId": "run-2",
+          "error": "snapshot <sha> not found in the object database (pruned by gc?); worktree left untouched"
+        }
+      ]
+    ]
+  },
+  "node-rollback/single-root/restores": {
+    "outcome": {
+      "resolved": {
+        "attempted": true,
+        "failures": []
+      }
+    },
+    "files": {
+      "a.txt": "at-snapshot\n"
+    },
+    "log": []
+  },
+  "reclaim/postgresql/cached-repo": {
+    "order": [
+      "reclaimed a stale prep worktree before retry",
+      "reclaimed a stale git ref lock",
+      "reclaimed stale branch ref locks before retry",
+      "reclaimed a stale prep branch before retry"
+    ],
+    "lines": [
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale git ref lock",
+        "lockPath": "<root>/mirror/.git/refs/heads/agent-workflow/01JR725TASK000000000000000-3.lock",
+        "staleAge": true
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000-2"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep worktree before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "path": "<root>/home/worktrees/slug-a/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep worktree before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "path": "<root>/home/worktrees/slug-b/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed stale branch ref locks before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "count": 1
+      }
+    ],
+    "worktrees": ["slug-a", "slug-a/other-task", "slug-b", "stray-file"],
+    "mirror": {
+      "branches": ["refs/heads/agent-workflow/keep-me", "refs/heads/main", "refs/heads/scratch-wt"],
+      "locks": [".git/refs/heads/agent-workflow/01JR725TASK000000000000000-4.lock"],
+      "registered": ["<root>/mirror"]
+    },
+    "freshLockKept": true,
+    "staleLockKept": false
+  },
+  "reclaim/postgresql/unreadable-root": {
+    "order": ["could not scan worktrees root while reclaiming stale prep state"],
+    "lines": [
+      {
+        "level": "warn",
+        "service": "task",
+        "message": "could not scan worktrees root while reclaiming stale prep state",
+        "taskId": "01JR725TASK000000000000000",
+        "error": "ENOTDIR"
+      }
+    ],
+    "rootIsFile": true
+  },
+  "reclaim/sqlite/cached-repo": {
+    "order": [
+      "reclaimed a stale prep worktree before retry",
+      "reclaimed a stale git ref lock",
+      "reclaimed stale branch ref locks before retry",
+      "reclaimed a stale prep branch before retry"
+    ],
+    "lines": [
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale git ref lock",
+        "lockPath": "<root>/mirror/.git/refs/heads/agent-workflow/01JR725TASK000000000000000-3.lock",
+        "staleAge": true
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000-2"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep worktree before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "path": "<root>/home/worktrees/slug-a/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep worktree before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "path": "<root>/home/worktrees/slug-b/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed stale branch ref locks before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "count": 1
+      }
+    ],
+    "worktrees": ["slug-a", "slug-a/other-task", "slug-b", "stray-file"],
+    "mirror": {
+      "branches": ["refs/heads/agent-workflow/keep-me", "refs/heads/main", "refs/heads/scratch-wt"],
+      "locks": [".git/refs/heads/agent-workflow/01JR725TASK000000000000000-4.lock"],
+      "registered": ["<root>/mirror"]
+    },
+    "freshLockKept": true,
+    "staleLockKept": false
+  },
+  "reclaim/sqlite/unreadable-root": {
+    "order": ["could not scan worktrees root while reclaiming stale prep state"],
+    "lines": [
+      {
+        "level": "warn",
+        "service": "task",
+        "message": "could not scan worktrees root while reclaiming stale prep state",
+        "taskId": "01JR725TASK000000000000000",
+        "error": "ENOTDIR"
+      }
+    ],
+    "rootIsFile": true
+  },
+  "review-rollback/standalone": {
+    "restored": {
+      "resolved": null
+    },
+    "after": {
+      "a.txt": "at-snapshot\n"
+    },
+    "missing": {
+      "rejected": {
+        "name": "DomainError",
+        "code": "snapshot-missing",
+        "message": "snapshot <sha> not found in the object database (pruned by gc?); worktree left untouched"
+      }
+    },
+    "untouched": {
+      "a.txt": "later-again\n"
+    }
+  },
+  "storage-root/hosted-request": {
+    "requests": [
+      "{\"taskId\":\"01JR725PARENT0000000000000\",\"operation\":\"isolation\",\"value\":{\"binding\":{\"taskId\":\"rfc725-iso-task\",\"storageRootRef\":\"/work\",\"repositories\":[{\"repositoryRef\":\"/work/repos/repo\",\"workspaceRef\":\"/work/worktrees/parent\",\"mount\":\"\",\"baseBranch\":\"main\"}]},\"method\":\"chooseGeneration\",\"args\":[\"nodeA\"]}}",
+      "{\"taskId\":\"01JR725PARENT0000000000000\",\"operation\":\"isolation\",\"value\":{\"binding\":{\"taskId\":\"rfc725-iso-task\",\"storageRootRef\":\"/work\",\"repositories\":[{\"repositoryRef\":\"/work/repos/repo\",\"workspaceRef\":\"/work/worktrees/parent\",\"mount\":\"\",\"baseBranch\":\"main\"}]},\"method\":\"head\",\"args\":[\"/work/worktrees/parent\"]}}"
+    ]
+  },
+  "storage-root/local": {
+    "chosen": {
+      "key": "nodeA",
+      "generation": 0,
+      "reclaimed": 0
+    },
+    "workspaceRef": "<root>/home/iso/rfc725-iso-task/nodeA",
+    "repositories": ["<root>/home/iso/rfc725-iso-task/nodeA"],
+    "roots": {
+      "persisted": "<root>/home/iso/rfc725-iso-task/node-2-g1",
+      "legacy": "<root>/home/iso/rfc725-iso-task/node-3"
+    }
+  },
+  "storage-root/task-image": {
+    "recover": {
+      "resolved": "nodeB-g2"
+    },
+    "chosen": {
+      "resolved": {
+        "key": "nodeA",
+        "generation": 0,
+        "reclaimed": 0
+      }
+    },
+    "created": {
+      "resolved": "<root>/iso/t/nodeA"
+    }
+  },
+  "uploads/local": {
+    "result": {
+      "resolved": {
+        "doc": ["docs/spec (1).txt"],
+        "img": ["assets/img/logo.txt"]
+      }
+    },
+    "files": {
+      "assets/img/logo.txt": "second\n",
+      "docs/spec (1).txt": "first\n",
+      "docs/spec.txt": "existing\n"
+    },
+    "broken": {
+      "rejected": {
+        "name": "TypeError",
+        "code": null,
+        "message": "Workspace uploads require a complete content factory"
+      }
+    },
+    "unbound": {
+      "rejected": {
+        "name": "TypeError",
+        "code": null,
+        "message": "Workspace uploads require a complete content receiver"
+      }
+    }
+  },
+  "zero-delta/hosted": {
+    "hosted": {
+      "commits": [],
+      "log": []
+    }
+  },
+  "zero-delta/standalone": {
+    "quiet": {
+      "commits": [
+        [
+          {
+            "kind": "create-message",
+            "bodyMd": "⚠️ 1 assignment(s) completed but the canonical worktree has no changes — outputs may not have merged. Check that each worker wrote inside its own working copy (relative paths), not an absolute path outside it.",
+            "templateKey": "zeroDeltaDone",
+            "templateParams": {
+              "count": 1
+            }
+          }
+        ]
+      ],
+      "log": [
+        [
+          "warn",
+          "workgroup done with zero canonical delta despite completed work",
+          {
+            "taskId": "rfc725-task",
+            "doneAssignmentCount": 1
+          }
+        ]
+      ]
+    },
+    "busy": {
+      "commits": [],
+      "log": []
+    }
+  }
+}

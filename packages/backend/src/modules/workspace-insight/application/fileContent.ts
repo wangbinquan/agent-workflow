@@ -18,13 +18,7 @@ import { basename } from 'node:path'
 import { canonicalRepoKeys, isSingleRootRepository, parseRepoKeyWire } from '@agent-workflow/shared'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { TaskWorktreeLocator } from '@/modules/task-execution/public/queries'
-import {
-  composeLocalRepositoryRevisionContent,
-  openContainedFileWithin,
-  type ContainedFileHooks,
-  type ContainedRead,
-  type RepositoryRevisionContentFactory,
-} from '@/modules/source-control/public/participants'
+import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
 import { MAX_ANALYZE_BYTES } from '../engine/structuralDiff/baseline'
 import type { FileContentResult } from './ports/taskWorkspaceInsight'
 
@@ -32,27 +26,13 @@ import type { FileContentResult } from './ports/taskWorkspaceInsight'
  *  view falls back to the textual diff anyway. */
 export const FILE_CONTENT_MAX_BYTES = MAX_ANALYZE_BYTES
 
-export type { ContainedFileHooks }
-
-/**
- * Handle-first contained read of one worktree file under the rendered-view
- * ceiling. RFC-370 §10 V16 moved the primitive into Source Control's local
- * revision content (`openContainedFileWithin`), which the worktree side of this
- * view now reads through; this keeps the original entry point.
- */
-export function openContainedFile(
-  root: string,
-  relPath: string,
-  hooks?: ContainedFileHooks,
-): ContainedRead {
-  return openContainedFileWithin(root, relPath, FILE_CONTENT_MAX_BYTES, hooks)
-}
+// RFC-725: `openContainedFile` (the standalone contained read under this ceiling) left with its last production reader;
+// the worktree side reads through the selected revision content (Source Control's local one is built on the same
+// `openContainedFileWithin`).
 
 export interface FileContentDeps {
-  /** RFC-370 §10 V16 — the selected revision content; this host's worktrees when absent. */
-  readonly content?: RepositoryRevisionContentFactory
-  /** Test seam of the standalone contained read. */
-  readonly hooks?: ContainedFileHooks
+  /** RFC-370 §10 V16 — the selected revision content. RFC-725: required (the assembly always gave it). */
+  readonly content: RepositoryRevisionContentFactory
 }
 
 /**
@@ -64,7 +44,7 @@ export async function getTaskFileContent(
   locator: TaskWorktreeLocator,
   taskId: string,
   q: { path: string; side: 'base' | 'worktree'; basePath?: string; repo?: string },
-  deps: FileContentDeps = {},
+  deps: FileContentDeps,
 ): Promise<FileContentResult> {
   if (q.path === '') {
     throw new ValidationError('file-content-missing-path', 'path query param required')
@@ -97,10 +77,7 @@ export async function getTaskFileContent(
     baseCommit = repo.baseCommit
   }
 
-  const content = (
-    deps.content ??
-    composeLocalRepositoryRevisionContent(deps.hooks === undefined ? {} : { hooks: deps.hooks })
-  ).bind(worktreePath)
+  const content = deps.content.bind(worktreePath)
 
   if (q.side === 'base') {
     if (baseCommit === null || baseCommit === '') {

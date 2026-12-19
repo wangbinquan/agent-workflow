@@ -42,6 +42,8 @@ import {
   joinHostedWorkspaceReference,
 } from './workspaceReference'
 import { sha256Hex } from '@/platform/contracts/hash'
+import { createUnavailableWorkspaceGitOperations } from '../unavailableWorkspaceGitOperations'
+import { createHostedWorkspaceLocations } from './workspaceLocations'
 
 /** Source Control owns both parent volumes, all interpretations of their
  * references and every non-node helper command run inside them (§9.2 V2),
@@ -172,6 +174,10 @@ export function composeCrewStationWorkspaceOwner(
         relative === undefined ? reference : joinHostedWorkspaceReference(reference, relative),
       )
     },
+    /** RFC-725: the last-hop interpretation the named Task Execution adapters take (replacing `locate` / `reference`). */
+    locations: createHostedWorkspaceLocations(),
+    /** RFC-725: the daemon of a hosted deployment runs no git on workspaces — the explicit refusal. */
+    gitOperations: createUnavailableWorkspaceGitOperations('hosted'),
     /** RFC-710: `materializingSpaces` is the deployment profile's lease table (a Worker realm hands its own, never written). */
     bind(materializingSpaces: MaterializingSpaces) {
       const workspaceMaintenanceFilesystem = createHostedWorkspaceMaintenance({

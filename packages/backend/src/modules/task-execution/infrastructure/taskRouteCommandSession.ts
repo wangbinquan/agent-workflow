@@ -28,6 +28,7 @@ import type {
 } from '../application/ports/taskRouteCommands'
 import type { WorkflowExecutionQueriesFactory } from './executionResourceReads'
 import { loadRollbackTargetFrom, rollbackNodeRunWorktrees } from './nodeRollback'
+import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
 import { createNodeRunMintParticipantInTx } from './nodeRunMintParticipant'
 import { createNodeRunQueries } from './nodeRunQueries'
 import { withTaskExecutionAggregateWrite } from './ownedTaskExecution'
@@ -187,17 +188,22 @@ export function createTaskRouteCommandReads(
   })
 }
 
-/** The continuation's workspace effects (HEAD's rollback target loader: no database handle on the target). */
+/**
+ * The continuation's workspace effects (HEAD's rollback target loader: no database handle on the target). RFC-725: the
+ * snapshot check and the rollback run on the deployment's workspace git operations.
+ */
 export function createTaskRouteContinuationEffects(
   db: PersistenceDb,
+  git: WorkspaceGitOperations,
 ): TaskRouteContinuationEffects {
   return Object.freeze<TaskRouteContinuationEffects>({
     loadRollbackTarget: (taskId) =>
       loadRollbackTargetFrom(new DrizzleTaskRollbackQueries(db), taskId),
     checkRollbackBaseline: (target, run) =>
-      rollbackNodeRunWorktrees(target, run.rollback, { checkOnly: true }, log),
+      rollbackNodeRunWorktrees(target, run.rollback, { checkOnly: true }, log, git),
     killRunProcessTree: (run) => killStaleRunProcessTree(run),
-    rollbackRunWorktrees: (target, run) => rollbackNodeRunWorktrees(target, run.rollback, {}, log),
+    rollbackRunWorktrees: (target, run) =>
+      rollbackNodeRunWorktrees(target, run.rollback, {}, log, git),
   })
 }
 
@@ -209,12 +215,17 @@ export function createTaskRouteCommandStore(
     historyRestrictions: HistoryRestrictionPort
     loadTask: TaskRouteCommandReads['loadTask']
     workflowIdentity: TaskRouteCommandReads['workflowIdentity']
+    /** RFC-725: the deployment's workspace git operations (the retry's and the sync's node rollback). */
+    workspaceGitOperations: WorkspaceGitOperations
   }>,
 ): TaskRouteCommandStore {
   return Object.freeze<TaskRouteCommandStore>({
     transactions: createTaskRouteCommandTransactions(dependencies),
     reads: createTaskRouteCommandReads(dependencies),
-    continuation: createTaskRouteContinuationEffects(dependencies.db),
+    continuation: createTaskRouteContinuationEffects(
+      dependencies.db,
+      dependencies.workspaceGitOperations,
+    ),
     publishAfterCommit: (eventRefs) =>
       publishCommittedEventsAfterCommit(dependencies.db, eventRefs),
   })

@@ -15,7 +15,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
-import { openContainedFile } from '@/modules/workspace-insight/application/fileContent'
+import { FILE_CONTENT_MAX_BYTES } from '@/modules/workspace-insight/application/fileContent'
+// RFC-725: the contained read workspace-insight wrapped is source-control's local primitive (the wrapper left).
+import { openContainedFileWithin } from '@/modules/source-control/infrastructure/local/containedFileRead'
+
+const openContainedFile = (root: string, relPath: string) =>
+  openContainedFileWithin(root, relPath, FILE_CONTENT_MAX_BYTES)
 import { resolveRepoTarget } from '@/modules/workspace-insight/application/codeIntel/fileSymbols'
 
 describe('AC-10 读洞①②：空根不得锚到 daemon 的 cwd（openContainedFile）', () => {

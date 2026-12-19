@@ -237,9 +237,11 @@ describe('RFC-565 —— 裸句柄的读撤出两个 owner 的 public', () => {
       'TaskTerminalWorkspace',
     ])
       expect([name, kept.includes(name)]).toEqual([name, true])
+    // RFC-725: `hostedWorkspaceOwnerFromReference` left the public too (the hosted `WorkspaceLocations` answers the owner);
+    // the location participant's type stays.
     const sourceControl = [
       ['modules/source-control/public/queries.ts', 'selectRepositoryWorkspaceReadQueries'],
-      ['modules/source-control/public/participants.ts', 'hostedWorkspaceOwnerFromReference'],
+      ['modules/source-control/public/participants.ts', 'WorkspaceLocations'],
     ] as const
     for (const [path, name] of sourceControl)
       expect([name, exportedNames(path, read(path)).includes(name)]).toEqual([name, true])

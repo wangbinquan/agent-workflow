@@ -9,7 +9,6 @@
 // merging is a follow-up.
 
 import type { StructuralDiff } from '@agent-workflow/shared'
-import { composeLocalRepositoryRevisionContent } from '@/modules/source-control/public/participants'
 import type { DeepDeps, ScipIndexAnswers } from '../../application/ports/structuralDeepIndexing'
 import { preciseImpactFromBaseline } from '../../domain/deep/deepImpact'
 import { DeepUnavailableError, type DeepDegradedReason } from '../../domain/deep/deepIndexing'
@@ -46,8 +45,14 @@ export async function computeDeepStructuralDiff(
     deps.runIndexer === undefined
   ) {
     const cache = deps.cacheScope.cache ?? daemonCache
-    const snapshotDigest = await (deps.snapshotDigest?.() ??
-      composeLocalRepositoryRevisionContent().bind(worktreePath).snapshotDigest())
+    // RFC-725: the cache key is the selected content's snapshot digest; no local default (every caller that names a
+    // cache scope passes it with the content it read).
+    if (deps.snapshotDigest === undefined)
+      throw new DeepUnavailableError(
+        'build-failed',
+        'the cache scope needs the content snapshot digest',
+      )
+    const snapshotDigest = await deps.snapshotDigest()
     const graphs: ScipGraph[] = []
     let lastReason: DeepDegradedReason = 'indexer-missing'
     let anyAvailable = false

@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { Paths } from '@/platform/configuration/installationPaths'
 import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
@@ -67,7 +68,9 @@ class ReadStore {
 /** Frozen prototype methods use private receivers and real native Git behind opaque refs. */
 class MappedReads implements RepositoryWorkspaceReadQueries {
   #store: ReadStore
-  #native = selectRepositoryWorkspaceReadQueries(createFileRepositoryWorkspaceReadQueries())
+  #native = selectRepositoryWorkspaceReadQueries(
+    createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
+  )
   constructor(store: ReadStore) {
     this.#store = store
   }
@@ -103,7 +106,8 @@ class MappedReads implements RepositoryWorkspaceReadQueries {
   async isolationRoot(
     input: Parameters<RepositoryWorkspaceReadQueries['isolationRoot']>[0],
   ): Promise<string> {
-    await this.#call('isolationRoot', input.storageRootRef, input)
+    // RFC-725: the storage root is the selection's own; the request names the task.
+    await this.#call('isolationRoot', input.taskId, input)
     return this.#store.isolationRef
   }
 }
@@ -199,7 +203,7 @@ describeEachProviderHttpApplication(
         ReturnType<RepositoryWorkspaceReadQueries['worktreeDiff']>
       > & { baseCommit: string }
       const native = await selectRepositoryWorkspaceReadQueries(
-        createFileRepositoryWorkspaceReadQueries(),
+        createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
       ).worktreeDiff(repo.root, repo.base)
       expect(body).toEqual({ ...native, baseCommit: repo.base })
       expect(body.diff).toContain('tracked change')
@@ -525,14 +529,14 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
     expect(
       await taskDiffProjection(
         {
-          workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+          workspaceReads: createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
           reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
         },
         await seedTask(provider.db, repo.root, repo.base),
       ),
     ).toEqual({
       ...(await selectRepositoryWorkspaceReadQueries(
-        createFileRepositoryWorkspaceReadQueries(),
+        createFileRepositoryWorkspaceReadQueries({ appHome: Paths.root }),
       ).worktreeDiff(repo.root, repo.base)),
       baseCommit: repo.base,
     })
@@ -662,9 +666,8 @@ describeEachProvider('RFC-370 S1 repair selected isolation reader handoff', (pro
       expect(f.dispatched).toEqual([f.store.isolationRef])
       expect(f.store.calls[0]).toEqual({
         method: 'isolationRoot',
-        reference: f.appHome,
+        reference: f.taskId,
         argument: {
-          storageRootRef: f.appHome,
           taskId: f.taskId,
           nodeRunId: f.latestWrapper,
           persistedWorkspaceRef: 'cs-workspace:persisted-generation',
@@ -744,10 +747,11 @@ describeEachProvider('RFC-370 S1 repair selected isolation reader handoff', (pro
 })
 
 test('native isolation derivation preserves persisted physical generation and legacy row fallback', async () => {
-  const native = selectRepositoryWorkspaceReadQueries(createFileRepositoryWorkspaceReadQueries()),
-    root = temp()
+  const root = temp()
+  const native = selectRepositoryWorkspaceReadQueries(
+    createFileRepositoryWorkspaceReadQueries({ appHome: root }),
+  )
   const input = {
-    storageRootRef: root,
     taskId: 'task',
     nodeRunId: 'legacy-row',
     persistedWorkspaceRef: join(root, 'previous', 'generation'),

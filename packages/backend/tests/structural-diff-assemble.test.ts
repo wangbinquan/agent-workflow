@@ -4,6 +4,7 @@
 //  - computeFromWorktree: end-to-end against a real temp git repo (changed-file
 //    enumeration + `git show <ref>:<path>` old side + worktree new side).
 
+import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -110,6 +111,7 @@ describe('computeFromWorktree — real git repo', () => {
       taskId: 't1',
       scope: 'task',
       worktreePath: dir,
+      content: localRevisionContent.bind(dir),
       fromRef: 'HEAD',
     })
 
@@ -146,6 +148,7 @@ describe('computeFromWorktree — real git repo', () => {
       taskId: 't',
       scope: 'node',
       worktreePath: dir,
+      content: localRevisionContent.bind(dir),
       fromRef: from,
       toRef: to,
     })
@@ -180,6 +183,7 @@ describe('computeFromWorktree — real git repo', () => {
       taskId: 't',
       scope: 'task',
       worktreePath: dir,
+      content: localRevisionContent.bind(dir),
       fromRef: 'HEAD',
     })
     const chargeImpact = diff.impact.find((i) => i.changedSymbolId.includes('charge'))
@@ -205,6 +209,7 @@ describe('computeFromWorktree — real git repo', () => {
       taskId: 't',
       scope: 'task',
       worktreePath: dir,
+      content: localRevisionContent.bind(dir),
       fromRef: 'HEAD',
     })
     expect(diff.classEdges).toContainEqual({
@@ -229,6 +234,7 @@ describe('computeFromWorktree — real git repo', () => {
       taskId: 't',
       scope: 'task',
       worktreePath: dir,
+      content: localRevisionContent.bind(dir),
       fromRef: 'HEAD',
     })
     expect(diff.files).toEqual([])

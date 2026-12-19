@@ -38,7 +38,10 @@ import type { TaskScriptRunFamily } from '../application/ports/taskScriptRunFami
 import type { ChildTaskBudgetRuntime } from '../infrastructure/childBudget'
 import type { TaskTerminalWatch } from '../infrastructure/executionWatch'
 import type { TaskReviewMutationQueueInstance } from '../infrastructure/reviewMutationQueue'
-import type { WorkspaceExcludeProfileFactory } from '@/modules/source-control/public/participants'
+import type {
+  WorkspaceExcludeProfileFactory,
+  WorkspaceGitOperations,
+} from '@/modules/source-control/public/participants'
 import type { NodeStatusEvents } from '../application/ports/nodeExecutionSupport'
 import type { TaskRealtimeTopic } from '../infrastructure/realtimeTopics'
 
@@ -71,6 +74,8 @@ export interface RunTaskOptions {
   /** Bootstrap selects a complete factory; each effective canonical scene binds its own scope. */
   isolationWorkspaces?: IsolationWorkspaceFactory
   repositoryGitWorkspaces?: RepositoryGitWorkspaceFactory
+  /** RFC-725: the deployment's workspace git operations (the zero-delta warning's canonical delta). */
+  workspaceGitOperations?: WorkspaceGitOperations
   /** Collaboration-owned DAG scheduling projection selected by bootstrap. */
   taskDagCollaboration?: TaskDagCollaborationOperations
   /** Collaboration-owned node/review/clarify mechanics selected by bootstrap. */
@@ -263,6 +268,7 @@ export type BoundRunTaskOptions = RunTaskOptions & {
   readonly workspaceExcludeProfiles: WorkspaceExcludeProfileFactory
   readonly isolationWorkspaces: IsolationWorkspaceFactory
   readonly repositoryGitWorkspaces: RepositoryGitWorkspaceFactory
+  readonly workspaceGitOperations: WorkspaceGitOperations
   readonly taskDagCollaboration: TaskDagCollaborationOperations
   readonly collaborationRuntime: CollaborationRuntimeMechanics
   readonly workgroupTurns: WorkgroupTurnsOperations

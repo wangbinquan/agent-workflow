@@ -1,0 +1,494 @@
+{
+  "postgresql": {
+    "arch-inherit runs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "01JR725PARENT0000000000000"],
+        [
+          "helper.call",
+          "01JR725PARENT0000000000000",
+          "archive-task-files",
+          {
+            "kind": "runs",
+            "taskId": "arch-inherit"
+          }
+        ],
+        ["openFile", "cs-workspace:01JR725PARENT0000000000000/runs/arch-inherit/node/prompt.md"]
+      ]
+    },
+    "arch-inherit logs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "01JR725PARENT0000000000000"],
+        [
+          "helper.call",
+          "01JR725PARENT0000000000000",
+          "archive-task-files",
+          {
+            "kind": "logs",
+            "taskId": "arch-inherit"
+          }
+        ],
+        ["openFile", "cs-workspace:01JR725PARENT0000000000000/logs/arch-inherit/node/prompt.md"]
+      ]
+    },
+    "arch-own runs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-own"],
+        [
+          "helper.call",
+          "arch-own",
+          "archive-task-files",
+          {
+            "kind": "runs",
+            "taskId": "arch-own"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-own/runs/arch-own/node/prompt.md"]
+      ]
+    },
+    "arch-own logs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-own"],
+        [
+          "helper.call",
+          "arch-own",
+          "archive-task-files",
+          {
+            "kind": "logs",
+            "taskId": "arch-own"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-own/logs/arch-own/node/prompt.md"]
+      ]
+    },
+    "arch-root runs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-root"],
+        [
+          "helper.call",
+          "arch-root",
+          "archive-task-files",
+          {
+            "kind": "runs",
+            "taskId": "arch-root"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-root/runs/arch-root/node/prompt.md"]
+      ]
+    },
+    "arch-root logs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-root"],
+        [
+          "helper.call",
+          "arch-root",
+          "archive-task-files",
+          {
+            "kind": "logs",
+            "taskId": "arch-root"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-root/logs/arch-root/node/prompt.md"]
+      ]
+    },
+    "arch-unbound runs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-unbound"],
+        [
+          "helper.call",
+          "arch-unbound",
+          "archive-task-files",
+          {
+            "kind": "runs",
+            "taskId": "arch-unbound"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-unbound/runs/arch-unbound/node/prompt.md"]
+      ]
+    },
+    "arch-unbound logs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-unbound"],
+        [
+          "helper.call",
+          "arch-unbound",
+          "archive-task-files",
+          {
+            "kind": "logs",
+            "taskId": "arch-unbound"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-unbound/logs/arch-unbound/node/prompt.md"]
+      ]
+    },
+    "arch-native runs": {
+      "error": "hosted-workspace-reference-required",
+      "calls": []
+    },
+    "arch-native logs": {
+      "error": "hosted-workspace-reference-required",
+      "calls": []
+    },
+    "arch-malformed runs": {
+      "error": "hosted-workspace-reference-invalid",
+      "calls": []
+    },
+    "arch-malformed logs": {
+      "error": "hosted-workspace-reference-invalid",
+      "calls": []
+    },
+    "arch-gone runs": {
+      "error": "hosted-archive-source-volume-unavailable",
+      "calls": [["find", "gone-owner"]]
+    },
+    "arch-gone logs": {
+      "error": "hosted-archive-source-volume-unavailable",
+      "calls": [["find", "gone-owner"]]
+    },
+    "arch-missing runs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-missing"],
+        [
+          "helper.call",
+          "arch-missing",
+          "archive-task-files",
+          {
+            "kind": "runs",
+            "taskId": "arch-missing"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-missing/runs/arch-missing/node/prompt.md"]
+      ]
+    },
+    "arch-missing logs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-missing"],
+        [
+          "helper.call",
+          "arch-missing",
+          "archive-task-files",
+          {
+            "kind": "logs",
+            "taskId": "arch-missing"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-missing/logs/arch-missing/node/prompt.md"]
+      ]
+    }
+  },
+  "sqlite": {
+    "arch-inherit runs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "01JR725PARENT0000000000000"],
+        [
+          "helper.call",
+          "01JR725PARENT0000000000000",
+          "archive-task-files",
+          {
+            "kind": "runs",
+            "taskId": "arch-inherit"
+          }
+        ],
+        ["openFile", "cs-workspace:01JR725PARENT0000000000000/runs/arch-inherit/node/prompt.md"]
+      ]
+    },
+    "arch-inherit logs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "01JR725PARENT0000000000000"],
+        [
+          "helper.call",
+          "01JR725PARENT0000000000000",
+          "archive-task-files",
+          {
+            "kind": "logs",
+            "taskId": "arch-inherit"
+          }
+        ],
+        ["openFile", "cs-workspace:01JR725PARENT0000000000000/logs/arch-inherit/node/prompt.md"]
+      ]
+    },
+    "arch-own runs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-own"],
+        [
+          "helper.call",
+          "arch-own",
+          "archive-task-files",
+          {
+            "kind": "runs",
+            "taskId": "arch-own"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-own/runs/arch-own/node/prompt.md"]
+      ]
+    },
+    "arch-own logs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-own"],
+        [
+          "helper.call",
+          "arch-own",
+          "archive-task-files",
+          {
+            "kind": "logs",
+            "taskId": "arch-own"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-own/logs/arch-own/node/prompt.md"]
+      ]
+    },
+    "arch-root runs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-root"],
+        [
+          "helper.call",
+          "arch-root",
+          "archive-task-files",
+          {
+            "kind": "runs",
+            "taskId": "arch-root"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-root/runs/arch-root/node/prompt.md"]
+      ]
+    },
+    "arch-root logs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-root"],
+        [
+          "helper.call",
+          "arch-root",
+          "archive-task-files",
+          {
+            "kind": "logs",
+            "taskId": "arch-root"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-root/logs/arch-root/node/prompt.md"]
+      ]
+    },
+    "arch-unbound runs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-unbound"],
+        [
+          "helper.call",
+          "arch-unbound",
+          "archive-task-files",
+          {
+            "kind": "runs",
+            "taskId": "arch-unbound"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-unbound/runs/arch-unbound/node/prompt.md"]
+      ]
+    },
+    "arch-unbound logs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-unbound"],
+        [
+          "helper.call",
+          "arch-unbound",
+          "archive-task-files",
+          {
+            "kind": "logs",
+            "taskId": "arch-unbound"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-unbound/logs/arch-unbound/node/prompt.md"]
+      ]
+    },
+    "arch-native runs": {
+      "error": "hosted-workspace-reference-required",
+      "calls": []
+    },
+    "arch-native logs": {
+      "error": "hosted-workspace-reference-required",
+      "calls": []
+    },
+    "arch-malformed runs": {
+      "error": "hosted-workspace-reference-invalid",
+      "calls": []
+    },
+    "arch-malformed logs": {
+      "error": "hosted-workspace-reference-invalid",
+      "calls": []
+    },
+    "arch-gone runs": {
+      "error": "hosted-archive-source-volume-unavailable",
+      "calls": [["find", "gone-owner"]]
+    },
+    "arch-gone logs": {
+      "error": "hosted-archive-source-volume-unavailable",
+      "calls": [["find", "gone-owner"]]
+    },
+    "arch-missing runs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-missing"],
+        [
+          "helper.call",
+          "arch-missing",
+          "archive-task-files",
+          {
+            "kind": "runs",
+            "taskId": "arch-missing"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-missing/runs/arch-missing/node/prompt.md"]
+      ]
+    },
+    "arch-missing logs": {
+      "files": [
+        {
+          "path": "node/prompt.md",
+          "size": 3,
+          "sha256": "abc"
+        }
+      ],
+      "calls": [
+        ["find", "arch-missing"],
+        [
+          "helper.call",
+          "arch-missing",
+          "archive-task-files",
+          {
+            "kind": "logs",
+            "taskId": "arch-missing"
+          }
+        ],
+        ["openFile", "cs-workspace:arch-missing/logs/arch-missing/node/prompt.md"]
+      ]
+    }
+  }
+}
