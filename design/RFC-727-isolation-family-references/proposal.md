@@ -1,8 +1,8 @@
 # RFC-727 隔离一族与引擎状态的引用品牌（RFC-294 W5 第二步下·二）
 
-- **状态**：Draft（2026-12-19）。依据：只读 subagent 的调研（HEAD `e4c85dc6b`，Q1～Q7，`file:line` 逐条），本会话读码复核关键结论（platform 合同与 26 个生产引用方、18 处 `as IsoHandle`、drive 只在准备答 `ready`
+- **状态**：In Progress（2026-12-19，设计门之后；同日 Draft）。依据：只读 subagent 的调研（HEAD `e4c85dc6b`，Q1～Q7，`file:line` 逐条），本会话读码复核关键结论（platform 合同与 26 个生产引用方、18 处 `as IsoHandle`、drive 只在准备答 `ready`
   后启动、node_runs 的 iso 根只写容器路径且历史上从未写 `''`）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），
-  可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+  可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-19 通过（无 blocking，应改已折入 design §0～§2，记录见 design §5）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.3 的 W5（“对外只给不透明的工作区引用，绝对路径不穿 public 合同”）；承接
   [RFC-726](../RFC-726-workspace-ref-brand/proposal.md) 的余项（design §4：隔离一族、`IsoHandle`、引擎与启动状态、物化空间，同时去掉它点名的边）。
 
@@ -39,5 +39,5 @@ RFC-726 给工作区 / 仓库引用加了只在类型上的品牌，但隔离一
 
 - **AC-1**：`platform/contracts/isolationWorkspace.ts` 删除；引擎句柄族在 task-execution `application/ports`、原生句柄族在 source-control 内部；架构门（platform → 模块 0、越图边 0、不可达文件账本）不变。
 - **AC-2**：§2 第 2 条的 29 个成员用品牌类型；类型普查守卫的推迟清单 35 项（W5 第三步 34、共享 DTO 1），普查覆盖引擎句柄与引擎挂载所在的端口文件，带负对照。
-- **AC-3**：铸造只在 source-control 与点名的文件里；五条边从点名清单里消失，新增的铸造点只在 task-execution 的 infrastructure（drive 的加载、零挂载合成的包装、iso 根的解码），守卫带负对照。
+- **AC-3**：铸造只在 source-control 与点名的文件里；五条边从点名清单里消失，新增的铸造点只在 task-execution 的 infrastructure（drive 的加载、零挂载合成的包装、iso 根的解码、回滚计划的条目），守卫带负对照。
 - **AC-4**：两个引擎、两种部署形态上的行为与输出改动前后逐字节相同（RFC-724 / 725 对拍、REST 金样与 MCP 面不动且全过）。

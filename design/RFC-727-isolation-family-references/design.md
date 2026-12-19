@@ -2,75 +2,91 @@
 
 路径相对 `packages/backend/src/`；SC = `modules/source-control/`，TE = `modules/task-execution/`。调研全文（只读 subagent，HEAD `e4c85dc6b`）在本会话的 scratch 里，结论与依据摘入本文。
 
-## 0. 本次裁定（按用户 2026-12-04 授权，可推翻）
+## 0. 本次裁定（按用户 2026-12-04 授权，可推翻；设计门 2026-12-19 的结论已折入，§5）
 
 1. **品牌留在 source-control，删 platform 的隔离合同**（调研的方案 C）。删除 `platform/contracts/isolationWorkspace.ts`（rfc376 的不可达文件账本要求删除、不留孤儿）。
    - 引擎的句柄族（`IsoHandle`、`IsoRepo`、`CanonRepo`、`MergeBackConflict`、`MergeBackResult`、`DiscardLock`）移到 TE `application/ports/isolationHandle.ts`，名字不变、引用字段打品牌
-     （`import type` 自 SC `public/types`，既有的 TE → SC 边）；24 个 TE 文件改 import（引擎文件按 rfc402 / 403 / 404 / 405 / 413 只能经 TE `application/ports` 拿到品牌）。
-   - SC 的原生句柄族在 SC 内部另立（`infrastructure/local/nativeIsolationHandle.ts`，名字加 `Native` 前缀、字段保持 `string`）；本地适配器 `localIsolationWorkspace.ts` 在端口边界铸造（SC 内部）。
-     原生与引擎两份只经 SC 公开的隔离端口相接，今天就是各自翻译（`localIsolationWorkspace.ts` 与 TE `isolationWorkspaceView.ts`）。
+     （`import type` 自 SC `public/types`，既有的 TE → SC 边）；TE 文件改 import（引擎文件按 rfc402 / 403 / 404 / 405 / 413 只能经 TE `application/ports` 拿到品牌）。
+   - SC 的原生句柄族在 SC 内部另立（`infrastructure/local/nativeIsolationHandle.ts`，名字加 `Native` 前缀、字段保持 `string`）；本地适配器 `localIsolationWorkspace.ts` 在端口边界铸造（SC 内部），
+     原生的 `runAgent` 选项是属性类型、端口的方法参数带品牌，所以本地适配器包一层（设计门 N2）。原生与引擎两份只经 SC 公开的隔离端口相接，今天就是各自翻译（`localIsolationWorkspace.ts` 与 TE `isolationWorkspaceView.ts`）。
    - 否决：A 品牌下沉到 platform（推翻 RFC-726 AC-1，platform 增加 SC 的词汇与跨上下文的业务形状，违背 RFC-294 design §3.4）；B platform 的形状改泛型（保留共享内核，泛型漏进每个引擎签名）。
 2. **隔离端口的 19 个成员打品牌**（`IsolationCanonicalRepository`、`IsolationRepository`、`IsolationWorkspace`、`IsolationRestoreInput`、`IsolationConflict` 与作用域的方法，
-   及 `RepositoryWorkspaceReadQueries.isolationRoot` 的入参）。未绑定只在 `recoverKey`、`isolationRoot` 的 `persistedWorkspaceRef` 与 `IsolationRestoreInput.workspaceRef` 用 `null`（后者保持可选）。
+   及 `RepositoryWorkspaceReadQueries.isolationRoot` 的入参）。未绑定只在 `recoverKey`、`isolationRoot` 的 `persistedWorkspaceRef` 与 `IsolationRestoreInput.workspaceRef` 用 `null`（后者保持可选）；
+   仓库引用按存储的写法 `RepositoryRef | ''`（第 3 条）。冲突容器一链（`MergeConflictRequest.containerPath`、代理与脚本端口的冲突解决器、`resolveIsolatedConflict`）、`ChildCallWorkspacePort.restoreIso`
+   与修复读取的端口随之带品牌。
    - node_runs 的 iso 根：在端口记录 `NodeExecutionSnapshot`（TE `application/ports/nodeExecutionPersistence.ts`）的体内收窄为 `WorkspaceRef | null`，在实现端口的 infrastructure
-     （`infrastructure/nodeRunSnapshot.ts`、`nodeRunQueries.ts`，修复读取的 `taskRepairStore.ts`）以 `workspaceRefFromStored` 解码。等价性：唯一的写入点只写容器路径、passthrough 不写
-     （`engine/kernel/isolation.ts:127-133`），清除只写 NULL，`git log -S` 查不到写 `''` 的历史提交；新用例钉住写入点。domain 视图不动（rfc395 钉着它）、`mergeRecovery.ts` 与组合绑定的文本不动（rfc210、rfc420）。
-3. **引擎的挂载**：TE 自有的挂载类型 `TaskEngineMount`（`application/ports`，`worktreePath: WorkspaceRef`、`repoPath: RepositoryRef`，其余字段同 platform 的 `TaskRepositoryMount`），用于
-   `TaskMechanicsState.repos` 与携带它的端口（drive 快照的 `repositories`、`TaskRunPorts`、`IsolationMechanicsPorts`、`AutoCommitPushPorts`、`ReadonlyInspectionPorts`、`WrapperBodyMounts`）。
-   在 drive 加载挂载的地方（`infrastructure/taskEngineApplicationPersistence.ts`）以“已绑定”铸造一次；零挂载的合成经 TE infrastructure 里包装 platform 投影的函数铸造（不再在 composition）。
-   依据：drive 只在仓库准备答 `ready` 之后启动（`application/drive/taskDriveCoordinator.ts:207-209`），`ready` 意味着根已绑定；挂载的工作树由根派生、根为 NULL 时才是 `''`。
-   去掉 canonicalDelta、commitPushBinding、taskEngineApplication 三条边与 commitPushAttempt 的工作区一半；两处 `IsolationCanonicalRepository` 的生产者、作用域的 `head` / `submodulePresence` 调用随之不必铸造。
-   挂载的 `repoPath` 只有零挂载的旧行在存储的来源没有路径时才是 `''`（今天的启动都写挂载行），而它唯一的去处 `RepositoryGitWorkspaceBinding.repositoryRef` 没有读者（RFC-726 门的 N2），运行时无差别。
-   platform 的 `TaskRepositoryMount` 不动（创建路径与 DTO 的形状）；任务级的 `scopeRoot` 与运行族端口随下一步。
-4. **提交的回退**：`AutoCommitPushRequest.repositoryIdentity` 改为必填并带品牌。生产总是给它（`engine/node/commit-push/runCommitPush.ts:199-205` 取挂载的 `repoPath`），`?? worktreePath` 的回退只有用例走到；
-   省略它的用例显式传原先回退到的工作树，摘要与资源键不变。commitPushAttempt 从点名清单消失。
-5. **回滚目标（边 3）**：在已是铸造点的 `infrastructure/taskRollbackQueries.ts` 以“已绑定”铸造（回滚目标要求已记录的非空前快照，只由在已绑定工作区里跑过的节点写），`RollbackTarget` 与回滚计划带品牌；
-   domain 的 `planTaskCheckpointRollback` 对引用类型取泛型，不新增 domain → SC 的类型 import（RFC-726 已有的两处不扩大）。collaboration 的回滚端口保持 `string`（返回值协变）。
+     （`infrastructure/nodeRunSnapshot.ts` 与 `nodeRunQueries.ts` 的列；修复读取经同一列，不另解码）以 `workspaceRefFromStored` 解码。等价性：唯一的写入点只写容器路径、passthrough 不写
+     （`engine/kernel/isolation.ts:127-133`），清除只写 NULL，`git log -S` / `-G` 查不到写 `''` 的历史提交；新用例钉住写入点。domain 视图不动（rfc395 钉着它）、`mergeRecovery.ts` 与组合绑定的文本不动（rfc210、rfc420）。
+   - 收窄按名字传到 15 个记录（TE 9 个，collaboration 6 个：经 TE 公开的 `NodeRunFactSnapshot`，图上既有的边，只在类型上，各门计数不变）；`nodeRunQueries.ts` 里到
+     `NodeRunFactSnapshot` / `NodeRunHistoryFactSnapshot` 的两处记录强转列为铸造（列的解码处）；collaboration `rerunLedger.ts` 的 `'done' as NodeRunRow['status']` 改为 `'done' as const`
+     （守卫按名字认记录，`Pick` 了不含根的字段也算带品牌，设计门 S1）。
+3. **引擎的挂载与任务根**：TE 自有的挂载类型 `TaskEngineMount`（单独的端口文件 `application/ports/taskEngineMount.ts`，`Omit<TaskRepositoryMount, 'repoPath' | 'worktreePath'>` 加
+   `worktreePath: WorkspaceRef`、`repoPath: RepositoryRef | ''`），用于 `TaskMechanicsState.repos` 与携带它的端口（drive 快照的 `repositories`、`TaskRunPorts`、`IsolationMechanicsPorts`、
+   `AutoCommitPushPorts`、`ReadonlyInspectionPorts`、`WrapperBodyMounts`）。
+   - 在 drive 加载挂载的地方（`infrastructure/taskEngineApplicationPersistence.ts`）铸造一次：工作树以“已绑定”、仓库按存储的写法；零挂载的合成经 TE infrastructure 里包装 platform 投影的函数铸造
+     （`infrastructure/taskRepositorySurface.ts` 的 `projectTaskEngineMounts`，不再在 composition）。同一处以“已绑定”铸造任务根 `TaskEngineTaskSnapshot.worktreePath`（设计门 S4：
+     引擎的继承调用空间 `inheritedCallSpace` 用它回退，构造带品牌的物化记录；`ChildCallTaskFacts.worktreePath` 由它定型）。
+   - 依据：drive 只在仓库准备答 `ready` 之后启动（`application/drive/taskDriveCoordinator.ts:207-209`），`ready` 检查的正是这个根（`infrastructure/deferredRepositoryPreparation.ts:108`）；
+     挂载的工作树由根派生、根为 NULL 时才是 `''`。挂载的 `repoPath` 在零挂载的旧行里可能回退到 `''`（`platform/persistence/taskRepositorySurface.ts:104`），所以保留存储的写法并一路带到
+     `IsolationCanonicalRepository.repositoryRef`、`IsolationRepository.repositoryRef`、引擎的 `IsoRepo` / `CanonRepo` 与提交的仓库身份；`RepositoryGitWorkspaceBinding.repositoryRef`（没有读者）放宽到
+     `RepositoryRef | ''`（设计门 S6a：它的去处还有托管请求、场景摘要、模板变量与资源键，值都与今天相同）。
+   - 去掉 canonicalDelta、commitPushBinding、taskEngineApplication 三条边与 commitPushAttempt 的工作区一半；两处 `IsolationCanonicalRepository` 的生产者、作用域的 `head` / `submodulePresence` 调用随之不必铸造。
+     platform 的 `TaskRepositoryMount` 不动（创建路径与 DTO 的形状）；`TaskMechanicsState.scopeRoot` 与运行族端口随下一步。
+4. **提交的回退**：`AutoCommitPushRequest.repositoryIdentity` 改为必填（`RepositoryRef | ''`）。生产总是给它（`engine/node/commit-push/runCommitPush.ts:199-205` 取挂载的 `repoPath`），
+   `?? worktreePath` 的回退只有用例走到；省略它的用例显式传原先回退到的工作树，摘要与资源键不变（设计门在两个引擎上实测仓库围栏键前后相同）。commitPushAttempt 从点名清单消失。
+5. **回滚目标（边 3）**：读出的目标保留存储的写法 `WorkspaceRef | ''`（续跑与重试也会为根为 NULL 的任务读目标，设计门 S6b）；回滚计划的条目——要求已记录的非空前快照，只由在已绑定工作区里跑过的节点写
+   （`domain/taskCheckpointRollback.ts:19-22`）——在形成计划的 `infrastructure/taskRollbackCodec.ts` 以“已绑定”铸造；domain 的 `planTaskCheckpointRollback` 对引用类型取泛型，不新增 domain → SC 的类型 import
+   （RFC-726 已有的两处不扩大）。nodeRollback 不再铸造；collaboration 的回滚端口保持 `string`（返回值协变）。
 6. **上传（边 6）留下**，理由改记为“由启动的上传规则保证已绑定”：只在 `earlyError === null` 且不延迟准备时上传（`application/launch/rootTaskLaunch.ts` 的两个条件）；延迟的占位是 `earlyError: null` 加 `''`，
    类型上去掉它要把准备好的工作区改成联合类型，不在本 RFC。
 7. **collaboration（边 8）是最终形状**：组合根对 collaboration 已校验的存储计划解码（计划拒绝未绑定目标，`modules/collaboration/domain/workspaceRollbackPlan.ts:52-60`；collaboration → source-control 不是图上的边，
    类型 import 也计越图），改记为“存储的解码”；rfc592 的两处钉点不动。
 8. **托管最后一跳（边 1）随下一步**：要先给运行族端口带品牌（≈25～30 个文件，`removeIfPresent` 混着工作区与保留期引用、两处原生路径用同一记录），再改用不铸造的 `workspaceRefOrNull`。
-9. **物化空间**：SC 的记录（`application/workspaceMaterialization.ts`、`domain/gitRepositoryModel.ts` 的清理来源）与 TE 的结构副本（`application/ports/preparedWorkspace.ts`）一起按存储的写法打品牌
-   （`WorkspaceRef | ''` / `RepositoryRef | ''`；`worktreePath`、`repos[]` 的两个、`resolvedSources[].repoPath`、`nodePaths[]`、`cleanup.ownedRoot`、清理来源的两个、清理事件的 `path` 与 `repoPath`）。
-   - journal 回执的 zod 模式（`infrastructure/workspaceMaterializer.ts` 的 `materializedSpaceSchema`）以类型断言给字符串模式打品牌，不用 `.transform` / `z.custom`（解析管线与错误文本不变）。
-   - 两份副本加互相可赋值的类型断言（方法参数双变，单边漏改编译不报，调研实测）。
-   - `infrastructure/local/gitRepository.ts` 不 import 品牌（rfc377），清理来源经 `gitRepositoryModel.ts` 的记录类型；TE `infrastructure/deferredRepositoryPreparation.ts` 不 import SC（rfc478 / rfc447），只用 TE 端口类型。
+9. **物化空间**：SC 的记录（`application/workspaceMaterialization.ts`、`domain/gitRepositoryModel.ts` 的清理来源）与 TE 的结构副本（`application/ports/preparedWorkspace.ts`）一起打品牌：
+   `worktreePath`、`repos[]` 的两个、`resolvedSources[].repoPath` 按存储的写法（`| ''`），清理来源的两个是品牌，失败的 `repoPath` 是 `RepositoryRef | undefined`，`cleanup.ownedRoot` 是 `WorkspaceRef | null`。
+   - 不打品牌：`nodePaths`（任务根下的目录节点，存为 `task_space_nodes.node_path`，有 `['']` 字面量，设计门 S2）；清理事件的 `path`（打了就得给 `TaskRoutePreparedWorkspace` 带品牌，
+     继而在借用开发自动化工作区的 `hostTaskLaunch.ts` 多一个铸造点，归 W5 第三步，设计门 S3）。
+   - journal 回执的 zod 模式（`infrastructure/workspaceMaterializer.ts` 的 `materializedSpaceSchema`）以类型断言给字符串模式打品牌，不用 `.transform` / `z.custom`（解析管线与错误文本不变，新用例钉住）。
+   - 两份副本加互相可赋值的类型断言（方法参数双变，单边漏改编译不报；设计门的变异只有这条断言抓到）。
+   - `infrastructure/local/gitRepository.ts` 不 import 品牌（rfc377），清理来源经 `gitRepositoryModel.ts` 的记录类型（`WorktreeCleanupProvenance['…']`）；TE `infrastructure/deferredRepositoryPreparation.ts`
+     不 import SC（rfc478 / rfc447），只用 TE 端口类型。
 10. **SC 内部三项**：`WorkspaceMaintenanceFilesystem` 的 `listScratchDirectories` / `listWorktreeLeaves` 的 `path` 与 `removeAgedPath` 的参数打品牌（本地铸造 `join(...)` 的结果，托管已产出品牌）。
-11. **引擎里的 18 处 `as IsoHandle`**（5 个文件）改写为类型上的写法，不把引擎文件列成铸造点：闭包捕获的 `IsoHandle | null` 用非空断言；`engine/kernel/assembly.ts` 的隔离钩子对句柄类型取泛型
-    （`H extends IsoLike`），`persist` / `discardIso` 直接拿到 `IsoHandle`。
+11. **引擎里的 18 处 `as IsoHandle`**（5 个文件）改写为类型上的写法，不把引擎文件列成铸造点：闭包捕获的 `IsoHandle | null` 用非空断言（10 处）；`runWorkgroupHost.ts` 的 3 处本就是同类型、直接删；
+    `engine/kernel/assembly.ts` 的隔离钩子对句柄类型取泛型（`H extends IsoLike`，5 处），`persist` / `discardIso` 直接拿到 `IsoHandle`；TypeScript 不做部分推断，五处 `runAssembly<…>` 显式传第四个类型实参。
 12. **守卫**（`tests/architecture/rfc726-workspace-ref-brand-boundary.test.ts`）：
     - DEFERRED 64 → 35（去掉隔离 19、物化 7、SC 内部 3），按去处的计数随之改；`BRANDED_MEMBERS` 加 `undefined`（负对照：`string | undefined` 仍报裸）。
-    - T1 的入口加引擎句柄与引擎挂载所在的 TE 端口文件；名字正则加 `canonWorktreePath`、`isoWorktreePath`、`containerPath`、`nodePaths`、`ownedRoot`（或进无名清单）。
-    - MINT_SITES 去掉 canonicalDelta、commitPushBinding、taskEngineApplication、commitPushAttempt、nodeRollback；加 drive 的加载器、零挂载合成的包装、iso 根的解码处；`taskRollbackQueries.ts` 加 `boundWorkspaceRef`；
-      上传与 collaboration 改记理由。BRANDED_RECORDS 按源码精确增（等式检查）。
-    - SC 编解码里 `bound*` 的文档注释改为“由调用方点名的不变量保证已绑定（drive 的准备门、回滚目标的前快照、上传规则、collaboration 已校验的计划）”。
-13. **行为不变**：存储、摘要（效果回执、资源键、任务镜像的场景摘要）、托管辅助命令的输入与输出、错误文本、日志逐字节不变；RFC-724 / 725 对拍、REST 金样（681 / 682 / 692 / 694 / 695）与 MCP 面（672）两个引擎全过。
+    - T1 的入口加两个 TE 端口文件（`isolationHandle.ts`、`taskEngineMount.ts`）；名字正则加 `canonWorktreePath`、`isoWorktreePath`、`containerPath`、`ownedRoot`；普查 96 → 106 个键。
+    - MINT_SITES 去掉 canonicalDelta、commitPushBinding、taskEngineApplication、commitPushAttempt、nodeRollback；加 drive 的加载器、零挂载合成的包装、iso 根的两处解码、回滚计划的条目；
+      上传与 collaboration 改记理由。BRANDED_RECORDS 按源码精确增（等式检查）。新负对照：引擎里的 `as IsoHandle`、canonicalDelta 重新铸造。
+    - SC 编解码里 `bound*` 的文档注释改为“由调用方点名的不变量保证已绑定（drive 的准备门、回滚计划条目的前快照、上传规则、collaboration 已校验的计划）”。
+13. **行为不变**：存储、摘要（效果回执、资源键、提交的仓库围栏、任务镜像的场景摘要）、托管辅助命令的输入与输出、错误文本、日志逐字节不变；RFC-724 / 725 对拍、REST 金样（681 / 682 / 692 / 694 / 695）
+    与 MCP 面（672）两个引擎全过。
 
-## 1. 盘点（调研实测，HEAD `e4c85dc6b`）
+## 1. 盘点（调研与设计门实测）
 
-- 推迟清单里归本步的 29 个键：隔离 19、物化 7、SC 内部 3；普查今天 96 个键、0 违规；改后推迟 35 项。普查打印出的可选成员（`IsolationRestoreInput.workspaceRef`、`WorkspaceCleanupFailure.repoPath`）带 `undefined`。
-- platform 合同的引用方：生产 26 个文件（TE 24、SC 2：`nodeIsolation.ts`、`localIsolationWorkspace.ts`），用例 23 个（都只引用类型）；引擎里 18 处 `as IsoHandle`（`runScriptNode.ts`、`runFanoutAggregator.ts`、
-  `runWorkgroupHost.ts`、`runFanoutShard.ts`、`runAgentSingleNode.ts`）。
+- 推迟清单里归本步的 29 个键：隔离 19、物化 7、SC 内部 3；普查今天 96 个键、0 违规；改后 106 个键、推迟 35 项（W5 第三步 34、共享 DTO 1）。
+- platform 合同的引用方：生产 26 个文件（TE 24、SC 2），用例 23 个（都只引用类型）；引擎里 18 处 `as IsoHandle`。
 - 引擎状态的来路：启动经数据库到 drive（根列、挂载行、请求的来源 JSON），drive 读回时三次丢掉品牌（platform 的挂载解码、platform 的表面投影、端口的 `string`）；子调用与 fusion 把父 iso 仓库拷进子任务的创建输入。
 - 八条边：四条同源（引擎挂载：canonicalDelta、commitPushAttempt、commitPushBinding、taskEngineApplication），回滚目标一条，上传一条，托管最后一跳一条（运行族端口），collaboration 一条。
-- 规模：生产 ≈75～90 个文件（不含托管最后一跳）；用例 23 个改 import，6 / 5 / 22 / 1 个手写的 `IsoHandle` / `IsoRepo` / `CanonRepo` / `MergeBackConflict` 字面量，≈15～18 个用例文件把原生句柄交给引擎函数（需要一个转换助手）。
-- 改动时同时要改的锁：`rfc726-workspace-ref-brand-boundary`；`rfc187-zero-delta-done` 的三处（canonicalDelta 的表达式、`TaskMechanicsState.repos` 的类型）。按文本保持不动的：rfc395（domain 的 iso 根字段）、
-  rfc210（`mergeRecovery.ts` 的两行与 `recoverKey: isoKeyOf,`）、rfc420（绑定文件里不出现 `isoWorktreePath` / `recoverKey(`）、rfc066（`canonRepos: state.repos` 两处）、rfc193（两处 `scopeRoot` 赋值）、rfc592。
+- 规模（设计门的整批模拟）：141 个路径——生产 68（SC 17、TE 49、collaboration 1，含 3 个新文件；platform 合同删除），用例 71（64 改、1 新、5 个助手、守卫 1），另有 guard-manifest 与共享池文件。
+  用例侧：`wsRef` 96 处、`repoRef` 47 处、新助手 `engineIsoHandle` 41 处、`expect<unknown>` 16 处；四个文件显式传提交的仓库身份。
+- 改动时同时要改的锁：`rfc726-workspace-ref-brand-boundary`；`rfc187-zero-delta-done` 的两处（canonicalDelta 的表达式、`TaskMechanicsState.repos` 的类型与挂载的 `Omit` 一行）；`rfc287-t1-discard-failure-paths`
+  的两个正则（`discardIso: async (h: IsoHandle)`）；rfc412 不许 composition 之外出现 `TaskMechanicsState` 字样（端口注释不能写它）。按文本保持不动且全过：rfc395、rfc210、rfc420、rfc066、rfc193、rfc592、
+  rfc376、rfc377、rfc402、rfc403、rfc404、rfc405、rfc408、rfc413、rfc478、rfc447、rfc604、rfc724、rfc527、rfc518、scheduler-audit-s13。
 - 位置约束：platform → 模块 0；引擎文件不能 import SC `public/*`；`engine/kernel/` 钉死 9 个文件（rfc402）；`gitRepository.ts` 不 import 品牌（rfc377）；`deferredRepositoryPreparation.ts` 不 import SC；
   `isolationWorkspaceView.ts` 的两个 `WeakMap` 与 `workspaceView` 在单例例外账本里（文件与名字保留）。
 
 ## 2. 测试策略
 
-- **守卫**：§0 第 12 条的改动，每条带负对照（推迟项回裸、可选成员 `string | undefined`、引擎端口文件里的裸字段、点名清单外的铸造、去掉的边回来）。
-- **新用例**：
-  - iso 根：写入点只写容器路径、passthrough 不写（钉住 `''` 从不写入）；端口实现读回的解码（NULL → `null`、路径 → 原值）。
-  - 引擎挂载：drive 加载的挂载与零挂载合成的结果逐字段等于改动前（值不变，只多了品牌）。
+- **守卫**：§0 第 12 条的改动，每条带负对照（推迟项回裸、可选成员 `string | undefined`、引擎端口文件里的裸字段、点名清单外的铸造、引擎里的 `as IsoHandle`、去掉的边回来）。
+- **新用例** `tests/rfc727-isolation-family-references.test.ts`（两个引擎；进 PostgreSQL 通道）：
+  - iso 根：写入点只写容器路径、passthrough 不写（钉住 `''` 从不写入）；端口实现读回的解码（NULL → `null`、路径 → 原值；快照与列两处）。
+  - drive：加载的挂载、任务根与零挂载合成的结果逐字段等于改动前（值不变，只多了品牌），不会把已存的挂载重新合成。
+  - 托管 `isolationRoot` 用存储的根（改动的行，此前没有用例）；journal 回执的解析管线（`.min(1)` 与 `z.custom` 的变异都被抓到）；回滚计划的条目只来自有前快照的挂载。
   - 物化空间两份副本互相可赋值（类型断言，`tsgo` 在门禁里跑）。
-  - 提交：`repositoryIdentity` 必填（类型）且摘要与资源键对省略前的用例不变。
-- **既有用例**：RFC-724 / 725 对拍、托管适配器 / 归档 / 拒绝、RFC-726 的编解码与未绑定成员、REST 金样与 MCP 面不动且全过；隔离、启动与物化、维护的用例全过。
-  集中验证除 CI 的 SQLite 核心层外，在本地另跑受影响文件的 PostgreSQL 半边（CI 推送只跑 PostgreSQL 通道的点名文件）。
-- **改锁**：rfc187 的三处钉点改成新写法并保留原意（零改动判定按每个仓库的挂载累计、挂载类型保留 `baseCommit`）。
+- **既有用例**：RFC-724 / 725 对拍、托管适配器 / 归档 / 拒绝、RFC-726 的编解码与未绑定成员、REST 金样与 MCP 面不动且全过；隔离、启动与物化、维护的用例全过；提交的用例显式传仓库身份，仓库围栏键不变。
+  集中验证除 CI 的 SQLite 核心层外，在本地另跑受影响的按引擎参数化文件的 PostgreSQL 半边（CI 推送只跑 PostgreSQL 通道的点名文件）。
+- **改锁**：rfc187 的两处、rfc287-t1 的两个正则改成新写法并保留原意（零改动判定按每个仓库的挂载累计、挂载类型保留 `baseCommit`；丢弃钩子拿到隔离句柄）。
 
 ## 3. RFC-294 演进
 
@@ -79,6 +95,19 @@ W5 第二步下（二）：platform 去掉一份跨上下文的业务形状（�
 
 ## 4. 偏离与余项
 
-- **偏离**：“已绑定”的铸造落在点名的不变量处（drive 的加载、回滚查询、上传、collaboration 的解码），不是只在行映射里；RFC-726 在 TE domain 里的两处 SC 类型 import 保留、不扩大。
-- **余项**：运行族端口的引用与托管最后一跳、引擎任务级的 `scopeRoot`（W5 第二步下·三）；没有读者的 `isolationRef` / `resolveWorkspaceRef`（删除会改托管线上字节，另行处理）；
-  池目录（`IsoRepo.poolDirs` / `IsolationRepository.poolRefs`）不是工作区或仓库引用，不打品牌；开发自动化三个参与方与冲突合并（W5 第三步）；workspace-insight 的读模型（W4-E5）。
+- **偏离**：“已绑定”的铸造落在点名的不变量处（drive 的加载、回滚计划的条目、上传、collaboration 的解码），不是只在行映射里；RFC-726 在 TE domain 里的两处 SC 类型 import 保留、不扩大；
+  守卫按名字认带品牌的记录，`Pick` 了不含引用字段的别名也算（本 RFC 改写一处 collaboration 的强转绕开，守卫的精度留作余项）。
+- **余项**：运行族端口的引用与托管最后一跳、引擎的 `TaskMechanicsState.scopeRoot`（W5 第二步下·三）；没有读者的 `isolationRef` / `resolveWorkspaceRef`（删除会改托管线上字节，另行处理）；
+  任务镜像把 `repositoryRef` 映射回来的那一步没有用例（HEAD 上就有的缺口，值只到描述与场景摘要，设计门 M20）；池目录（`IsoRepo.poolDirs` / `IsolationRepository.poolRefs`）与 `nodePaths` 不是工作区或仓库引用，
+  不打品牌；开发自动化三个参与方与冲突合并（W5 第三步）；workspace-insight 的读模型（W4-E5）。
+
+## 5. 设计门（2026-12-19，本会话派生的只读 subagent，只审功能）
+
+- **对象**：`54e69605c` 上的三件套。门在 scratch 副本里整批模拟实现（141 个路径，补丁在 `54e69605c` 上干净应用、两种方式得到同一棵树），并先后在改动前后实测。
+- **结论**：通过、无 blocking；应改七条，均已折入上文：S1 iso 根收窄按名字传到 15 个记录（§0 第 2 条）；S2 `nodePaths` 不打品牌、S3 清理事件的 `path` 不打品牌（§0 第 9 条）；S4 引擎的继承调用空间要求任务根带品牌（§0 第 3 条）；
+  S5 锁的清单补 rfc287-t1、rfc412 与第四个类型实参（§0 第 11 条、§1）；S6 两处“已绑定”的依据不准——挂载的仓库路径改按存储的写法一路携带、回滚改为只铸造计划的条目（§0 第 3、5 条，本会话在门的模拟之上改定）；
+  S7 补托管 `isolationRoot` 与回执解析的用例（§2）。细节：三处无效的强转删去、本地适配器的 `runAgent` 包一层、挂载类型单独成文件、修复读取不另解码、新用例进 PostgreSQL 通道。
+- **实测**：131 个行为文件两个引擎改动前后都是 1,651 条通过、同名、零差异；托管隔离辅助命令 10 次请求与回答、隔离创建的效果请求、资源键与回执、begin-isolation 转移、引擎句柄与清理请求的 JSON 前后逐字节相同；
+  提交的仓库围栏键在两个引擎上前后相同。静态门禁全过，`architecture-report --gates` 各门计数不变（只多两个生产文件）。用例：受影响的 437 个文件 SQLite、313 个按引擎参数化的文件 PostgreSQL 17 全过，
+  CI 同形的共享进程切片全过。变异 35 个抓 33 个（tsgo 12、守卫 6、行为用例 15；两个存活：任务镜像的 `repositoryRef` 映射是 HEAD 上就有的缺口，`resolveWorkspaceRef` 恒为 `null` 对生产等价）。
+- **实现**以门的模拟补丁为起点，在其上按 §0 第 3、5 条改定仓库路径的写法与回滚的铸造位置，并把新用例加进 PostgreSQL 通道。
