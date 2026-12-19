@@ -1,10 +1,10 @@
 # RFC-724 任务工作区的回收协议归 task-execution（RFC-294 W5 第一步）
 
-- **状态**：Draft（2026-12-18）。依据：只读 subagent 的 W5 / W4-E5 调研（HEAD `e2c1d3b08`），本会话读码复核（source-control 的 `application/workspaceMaintenance.ts`、
+- **状态**：In Progress（2026-12-18，设计门之后；同日 Draft）。依据：只读 subagent 的 W5 / W4-E5 调研（HEAD `e2c1d3b08`），本会话读码复核（source-control 的 `application/workspaceMaintenance.ts`、
   `application/ports/workspaceMaintenance.ts`、`application/maintenanceJobs.ts`、`infrastructure/workspaceMaintenanceStore.ts`、`composition/workspaceMaintenance.ts`、
   `composition/required-ports.ts`，task-execution 的 `application/maintenanceJobs.ts`，`tests/architecture/rfc294-review-offered-edge-dag.test.ts` 的债务账本）。
   用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；
-  本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+  本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0～§2，记录见 design §5）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.3 的 W5（含 2026-12-13 R38 的就地补明）。
 
 ## 1. 背景
@@ -27,7 +27,7 @@ W5 的其余部分——工作区引用不透明（`WorkspaceRef`）与参与方
 1. 回收协议归 task-execution 的 application：工作树与 iso 两段的候选、认领、终戳、恢复与收尾命令，以及维护作业 `worktreeGc` / `workspaceRecovery` 的处理器（作业键、五段游标、段序与计数不变）。
 2. source-control 只做物理的事：经公开参与方交出删除工作区与 iso 容器、存在性与合并判断（本地与托管各一份，即今天的适配器），回执语义不变；保留与任务状态无关的三段
    （scratch、孤儿工作树、partial clone），它们要知道的“哪些任务还锚着这些目录”经一个窄端口问 task-execution。
-3. source-control 不再引用 task-execution 的任何类型：账本里那条越图的边删去，守卫防止回流。
+3. source-control 不再引用 task-execution 的公开面（唯一的边是目标图允许的那个 required-SPI 适配器）：账本里那条越图的边删去，守卫防止回流；task-execution 撤下没有读者了的认领类型。
 
 ## 3. 非目标
 
@@ -49,7 +49,7 @@ W5 的其余部分——工作区引用不透明（`WorkspaceRef`）与参与方
 ## 6. 验收标准
 
 - **AC-1**：回收协议（工作树与 iso 两段、恢复、收尾命令）与两个维护作业的处理器在 task-execution 的 application；source-control 的 application 只剩 scratch / 孤儿 / partial clone 三段，没有认领与恢复。
-- **AC-2**：source-control 的源码不引用 task-execution（账本那条删去，边重现即红）；source-control 里没有维护认领与终戳的词汇（守卫，带负对照）。
+- **AC-2**：source-control 不引用 task-execution 的公开面，唯一的边是指定的 required-SPI 适配器（账本那条越图边删去，重现即红）；source-control 里没有维护认领与终戳的词汇（守卫，带负对照）。
 - **AC-3**：行为对拍：两个引擎上，改动前后在 design §2 列出的场景里，文件系统效果的调用序列、数据库的行差异与回执逐项相同（改动前在 HEAD 上录）。
 - **AC-4**：作业键、五段游标与段序、计数、认领清理计划 JSON 不变；以改动前的代码写下的各状态认领由新代码续完（两个引擎）。
 - **AC-5**：托管的维护效果（辅助命令名与参数）不变。
