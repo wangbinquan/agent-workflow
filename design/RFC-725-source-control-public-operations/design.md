@@ -101,3 +101,9 @@ W5 第二步上：source-control 的公开面只交合同，按部署的实现�
 - **N6**：测试拓扑在组装时读 `Paths.root`，驱动跑在自己 app home 下的用例会把隔离场景建在分片的家目录里 → 集中验证已为三个红的用例改成传 app home（§6）；其余用例今天不受影响（门在 962 个文件上 0 失败）。
 - **复验**（scratch 提交）：tsgo、eslint、`sync:backend-pool --check`、`architecture-report --gates`、depcheck 全过；`tests/architecture/` 1,631 过；本 RFC 的五个用例文件、规划器、rfc565 与 task-file-content
   在软链接的 TMPDIR 下两个引擎 77 过。
+
+## 8. CI
+
+- `c7c29d91a`（实现，代码、用例与账本 + 文档；连同 RFC-724 Done 记账与 RFC-725 设计门文档一起推送）的主 CI run 50474055207：**全绿**，28 格通过——后端核心四片、PostgreSQL 通道（含本 RFC 的对拍与
+  归档来源）、迁移层八片、前端两片、三个系统的 e2e、两个系统的构建、lint 与类型检查、静态检查与设计链接；汇总门 `CI required` 通过；另 3 格按分档跳过。windows-platform、git-protocols-e2e、
+  maintenance-soak-nightly 都成功；随推送触发的 e2e-cross-os-nightly 记账时仍在跑。没有需要归因的红。

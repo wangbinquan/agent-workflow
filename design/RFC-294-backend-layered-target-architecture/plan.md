@@ -1,7 +1,7 @@
 # RFC-294 实施路径：从散点 services 到分层 bounded contexts
 
 > **2026-12-13 当前入口 · In Progress**。本次修订 D11，新增 D21～D24、C14～C16、AC-15～AC-18。
-> S20 已于 2026-12-16 完成（RFC-711 收最后一族，R40 的普查口径 `43616370` 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`，2026-12-17）Done，D24 对 AC-15 的阻断解除；W9-E 第一批 RFC-715（恢复，`7b233fff`）同日 Done，第二批 RFC-716（备份，`72e668f6`，2026-12-18）Done，第三批 RFC-717（归档成员，`70348108`，同日）Done，第四批 RFC-718（托管对齐，`1a840ada5`，同日）Done——W9-E 完成；P2 的 S21 同日完成（RFC-719 `85558fb97`、RFC-720 `7477d561f`），W9-C2 三步 RFC-721（`d8d4038d3`）、RFC-722（`c60fba837`）、RFC-723（`6717e42bc`）同日 Done——W9-C2 完成；W5 第一步 RFC-724（`8c08586e1`）同日 Done，第二步上 RFC-725 实现中；接着按 [§5](#5-依赖顺序) 的排期，按 [§7](#7-验证栈) 取证，按 [§8](#8-全计划完成判据) 关闭。
+> S20 已于 2026-12-16 完成（RFC-711 收最后一族，R40 的普查口径 `43616370` 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`，2026-12-17）Done，D24 对 AC-15 的阻断解除；W9-E 第一批 RFC-715（恢复，`7b233fff`）同日 Done，第二批 RFC-716（备份，`72e668f6`，2026-12-18）Done，第三批 RFC-717（归档成员，`70348108`，同日）Done，第四批 RFC-718（托管对齐，`1a840ada5`，同日）Done——W9-E 完成；P2 的 S21 同日完成（RFC-719 `85558fb97`、RFC-720 `7477d561f`），W9-C2 三步 RFC-721（`d8d4038d3`）、RFC-722（`c60fba837`）、RFC-723（`6717e42bc`）同日 Done——W9-C2 完成；W5 第一步 RFC-724（`8c08586e1`）同日 Done，第二步上 RFC-725（`c7c29d91a`）Done；接着按 [§5](#5-依赖顺序) 的排期，按 [§7](#7-验证栈) 取证，按 [§8](#8-全计划完成判据) 关闭。
 > 已关闭后继及其证据保留在 §1.2。本次只修订目标，不重置 §0 第 10 条的对账周期。
 >
 > **2026-12-16 独立对账**（[review-2026-12-16](./review-2026-12-16.md)，第 20 个后继 RFC-710 收口时到期）：S17 Done 复核成立；S15 记 Done，恢复与维护一族裁定为效应恢复协议（R39）；
@@ -326,6 +326,7 @@
 | W9-C2 第二步 | [RFC-722](../RFC-722-task-command-context-remainders/proposal.md) | 任务命令的余项按 RFC-663 的约定带上下文：重试与同步的失败升级（帮助函数收命令的上下文、一处推出两个 id）与重试取消子任务失败时的置 `failed` 带命令的 id；公开的 `delete` / `applyRepair` 收非空上下文（修复的写与交给恢复的那一步带 id，恢复意图以请求的 operationId 命名；自动修复仍为空）；工作组任务房的七个命令收非空上下文、房间事件的 `correlationRef` 收敛到约定、解散人员后的延迟唤醒带配置更新的 id；删除、修复与房间命令每次调用一行命令日志；HTTP / MCP / WebSocket 输出不变、无 schema 变化；实现 `c60fba837`（CI run 50431941175 全绿） | `rfc722-task-command-context-remainders`（R4 按完全相等钉住改动前录下的回答，改动前只过 R4 与自动修复两条；进 PostgreSQL 通道）、RFC-663 守卫的声明检查 / 上下文计数 / 房间路由计数 / 驱动不见命令上下文的语料守卫（带负对照，已登记 guard-manifest）、`rfc681` / `rfc692` 金样按设计重录、`rfc678` 金样只换两个 id；设计门 32 个变异抓 28 个，实现门 46 个变异抓 39 个（改设计与补用例之后，7 个存活者复验全抓）；覆盖：指定文件 |
 | W9-C2 第三步 | [RFC-723](../RFC-723-restore-operation-request/proposal.md) | 恢复操作记录发起请求（RFC-715 记的 AC-17 缺口）：备份与恢复共用一个请求结构与一个推导（`operationRequestContextOf`，三处调用，定时备份的上下文收成常量），恢复日志在接受时记一次可选的 `request`（HTTP 记命令的 correlation id、CLI 记来源；续做、重复、竞争与启动驱动不改写，已结束的同一身份再接受记新的），视图契约与 `restore status` 显示；降级：发布版不受影响，RFC-715～723 须进同一发布版（手册 §3e）；实现 `6717e42bc`（CI run 50442068704 本 RFC 相关的格全过，唯一的红格是已记的前端泄漏） | `rfc723-restore-operation-request`（HEAD 值钉住备份与定时备份的回执、旧日志字节与摘要）、`architecture/rfc723-operation-request-guards`（带负对照，已登记 guard-manifest）、两个恢复 kill 矩阵的断言、降级用例（运维提供旧 checkout 时运行，以 v0.20.1 实跑）；设计门 27 个变异全抓，实现门 33 个变异除两个预期的都抓（补定时备份的用例之后其三个变异全抓）；覆盖：指定文件 |
 | W5 第一步 | [RFC-724](../RFC-724-task-owned-workspace-prune/proposal.md) | 任务工作区的回收协议归 task-execution：工作树与 iso 两段的候选、两层认领、终戳、恢复与收尾命令，以及维护作业 `worktreeGc` / `workspaceRecovery` 的处理器原样搬进 task-execution；source-control 只经公开回收参与方做物理删除、存在性、合并判断与 iso 列举（同一适配器实例，协议传完整记录），留 scratch / 孤儿 / partial 三段并经窄端口问锚点；source-control → task-execution 的越图边清掉（越图计数归零），task-execution 撤下五个没有读者的认领类型；对外行为、作业键、游标与认领计划不变；实现 `8c08586e1`（CI run 50454972370 全绿） | `rfc724-workspace-prune-parity`（改动前录的 39 个场景，两个引擎，含在途续完；进 PostgreSQL 通道）、`architecture/rfc724-workspace-prune-boundary`（P1 / P2、启动恢复与生命周期消费者的绑定，带负对照；已登记 guard-manifest）、`rfc294-review-offered-edge-dag` 账本清空、`rfc294-design-parity` 边数 111 → 110；设计门 33 个变异抓 32 个、实现门 45 个变异抓 41 个（各 1 个等价）；覆盖：指定文件 |
+| W5 第二步上 | [RFC-725](../RFC-725-source-control-public-operations/proposal.md) | 源码控制的公开面只交参与方：工作区 git 操作按部署选择（本地只在 standalone，托管与维护 worker 显式拒绝）、带标签的位置解析代替托管宿主解析与 `locate` / `reference` 闭包（点名适配器）、workspace-insight 去掉本地默认值、存储根与准备回收归 source-control、七处选择函数移到 application（偏离 RFC-511 的记载）、删去三个路径绑定器；唯一可见变化是托管里已失败的两处回滚改为显式拒绝；实现 `c7c29d91a`（CI run 50474055207 全绿） | `rfc725-source-control-operations-parity`（改动前录，两个引擎，进 PostgreSQL 通道）、托管拒绝 / 托管适配器 / 托管归档来源的用例、`architecture/rfc725-source-control-public-operations-boundary`（G1～G5 与两处钉点，带负对照；已登记 guard-manifest）；设计门 29 个变异全抓、实现门 51 个抓 45 个（补用例后其四个复验全抓）；覆盖：指定文件 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -1395,7 +1396,7 @@ development-automation 的 candidate / delivery / conflict adapter 改用 opaque
 2026-12-13 就地补明（RFC-294 R38）：“内部 import = 0，绝对路径不穿 public 合同” → 保留两项并核验上列终态维护的越 DAG 类型依赖消失。
 由 task-execution 认领和落最终戳，source-control 以不透明引用执行并返回幂等回执。以重复清理、旧认领迟到与失败后恢复对拍归属，
 避免复制同形类型使静态计数下降但仍由两个模块决定任务终态。
-2026-12-18：W5 第一步 [RFC-724](../RFC-724-task-owned-workspace-prune/proposal.md)（Done，`8c08586e1`）——回收协议、认领、终戳与两个维护作业的处理器归 task-execution，source-control 只经公开参与方做物理删除并回执，越图边清掉；第二步分上下：上 [RFC-725](../RFC-725-source-control-public-operations/proposal.md)（设计门、实现门通过，实现已提交、跟 CI：公开面只交参与方——工作区 git 操作、位置解析、存储根归 owner），下（引用的品牌类型）待立；第三步（开发自动化按引用）待立，W4-E5 的快照合同随后。
+2026-12-18：W5 第一步 [RFC-724](../RFC-724-task-owned-workspace-prune/proposal.md)（Done，`8c08586e1`）——回收协议、认领、终戳与两个维护作业的处理器归 task-execution，source-control 只经公开参与方做物理删除并回执，越图边清掉；第二步分上下：上 [RFC-725](../RFC-725-source-control-public-operations/proposal.md)（Done，`c7c29d91a`：公开面只交参与方——工作区 git 操作、位置解析、存储根归 owner），下（引用的品牌类型）待立；第三步（开发自动化按引用）待立，W4-E5 的快照合同随后。
 
 ### 4.4 W8（可选）
 
@@ -1655,7 +1656,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 | P1（已完成） | S20 收口 | 2026-12-16 完成：RFC-711 Done（`b86b5040`），R40 的普查口径入库（`43616370`）；S15 已于同日对账记 Done（恢复与维护一族为效应恢复协议，R39） |
 | P1（已完成） | 提供方切换覆盖应答之后仍写库的工作（review-2026-12-16 F52、R43） | owner：system-operations 的提供方切换一族（RFC-349 线）的新后继。范围：HTTP 应答之后仍在跑、会写库的工作——流式 MCP 工具、webhook 派生、澄清追问生成、源上的 intent 轮次；先盘点，再逐项定排空、取消或交接。证据见 `docs/audit-backlog.md` 的切换丢写一条。它关闭前 AC-15 不整体核销（D24）。2026-12-16：第一批 RFC-712 Done（`da651cdf`：工作准入、MCP、webhook 暂存与有序重放、通知、任务执行的节点结算与收尾）；第二批 RFC-713 Done（`6a8901e2`：请求发起的长工作进准入、有界暂停与恢复、失败细节可见）；2026-12-17 第三批 RFC-714 Done（`6a193de4`：使命的中止与持久唤醒、切换后即时回滚、SQLite `query_only` 防线）——P1 完成，D24 对 AC-15 的阻断解除 |
 | P1 | 事务重放、投递与外部动作恢复 | 先按 §7 复用 S16 / RFC-653、W3、S7 与任务执行已有证据，缺口由相应 owner 的后继补齐。W9-E 优先设计，生产切换避开发版窗口，托管部分与 RFC-370 对齐。2026-12-17：W9-E 第一批 RFC-715 Done（`7b233fff`：恢复成为持久、可续、互斥的操作）；2026-12-18 第二批 RFC-716 Done（`72e668f6`：备份成为可验证、原子发布、带回执的操作）；同日第三批 RFC-717 Done（`70348108`：归档成员归各 owner 参与方）、第四批 RFC-718 Done（`1a840ada5`：托管备份与恢复对齐）——W9-E 完成 |
-| P2 | W9-C2、S21、W5、W4-E5 / E8 | W9-C2 与 S21 避开共同入站文件。W5 与 E5 一起切换快照合同，E8 收编兼容岛。复杂用例随对应后继评估，不按文件另起搬迁波次。2026-12-18：S21 完成（RFC-719、RFC-720）；W9-C2 完成（RFC-721～723）；W5 第一步 RFC-724 Done，第二步上 RFC-725 实现中 |
+| P2 | W9-C2、S21、W5、W4-E5 / E8 | W9-C2 与 S21 避开共同入站文件。W5 与 E5 一起切换快照合同，E8 收编兼容岛。复杂用例随对应后继评估，不按文件另起搬迁波次。2026-12-18：S21 完成（RFC-719、RFC-720）；W9-C2 完成（RFC-721～723）；W5 第一步 RFC-724、第二步上 RFC-725 Done |
 | 收口 | W9-D | 前置全部通过再核销，含顶层目录去向、计数、兼容入口、code map、测试边界裁决和守卫退役证据 |
 
 <details>
