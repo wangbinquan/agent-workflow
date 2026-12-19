@@ -58,6 +58,11 @@
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
 - **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；W9-C2 第一步 RFC-721（错误单一家族，`d8d4038d3`）、第二步 RFC-722（任务命令的余项带上下文，`c60fba837`）、第三步 RFC-723（恢复记录发起请求，`6717e42bc`）已 Done——**W9-C2 完成**；下一步 W5 第一步 RFC-724（任务工作区的回收协议归 task-execution，设计门通过、实现中）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
 
+## 2026-12-18 RFC-725 源码控制的公开面只交参与方（RFC-294 W5 第二步上）（Draft；`design/RFC-725-source-control-public-operations/`）
+
+- **依据**（只读 subagent 的 W5 第二步调研，HEAD `2a9399157` 加 RFC-724 的工作树改动；本会话读码复核）：`public/*` 直接转出按路径工作的本地函数（`rollbackToSnapshot`、`worktreeFilesChanged`、本地内容实现、托管宿主解析），其中两处本地实现对两种部署都绑定（托管里 git 失败，推断）；最后一跳的使用方各自拿 `locate` / `reference` 闭包或把引用当路径；task-execution 传 `appHome` 当 `storageRootRef`、自己拼准备工作区的路径。
+- **裁定**（design §0）：工作区 git 操作参与方按部署绑定（托管显式拒绝，结果与今天相同）；位置解析参与方返回带标签的位置、只有点名适配器可用；workspace-insight 去掉本地默认值；存储根与准备回收的布局知识归 source-control；删去三个路径绑定器。不改任何值的表示与对外输出。引用的品牌类型（W5 第二步下）另立。排在 RFC-724 之后。
+
 ## 2026-12-18 RFC-724 任务工作区的回收协议归 task-execution（RFC-294 W5 第一步）（In Progress；`design/RFC-724-task-owned-workspace-prune/`）
 
 - **依据**（只读 subagent 的 W5 / W4-E5 调研，HEAD `e2c1d3b08`；本会话读码复核）：工作树与 iso 两段的回收协议（选候选、两层认领、终戳、恢复、收尾）写在 source-control 的 application，经 task-execution 的公开类型驱动它的维护认领——`rfc294-review-offered-edge-dag` 账本里 source-control → task-execution 的唯一一条；数据与 SQL 在 task-execution，物理删除在 source-control。
