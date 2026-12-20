@@ -189,7 +189,6 @@ export async function resolveIsolatedConflict(
 ): Promise<{
   readonly resolved: boolean
   readonly unresolved: ScopeConflictResult['unresolved']
-  readonly resolveIsoPath: ScopeConflictResult['resolveWorkspaceRef']
 }> {
   const record = conflicts.get(conflict)
   if (record === undefined) throw new TypeError('Task isolation conflict has no retained scope')
@@ -198,11 +197,7 @@ export async function resolveIsolatedConflict(
     runAgent: input.runAgent,
     ...(input.log === undefined ? {} : { log: input.log }),
   })
-  return {
-    resolved: result.resolved,
-    unresolved: result.unresolved,
-    resolveIsoPath: result.resolveWorkspaceRef,
-  }
+  return { resolved: result.resolved, unresolved: result.unresolved }
 }
 
 export async function completeIsolatedHumanConflict(

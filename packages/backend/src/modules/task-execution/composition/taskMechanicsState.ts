@@ -46,6 +46,7 @@ export interface TaskMechanicsState {
   readonly wrapperScopes: WrapperScopeReadModel
   readonly driveScope: (state: TaskMechanicsState, args: TaskScopeArgs) => Promise<TaskScopeOutcome>
   readonly repos: TaskEngineMount[]
-  readonly scopeRoot: string
+  /** RFC-728: the task root the drive loaded, or a wrapper body's iso container (both branded already). */
+  readonly scopeRoot: TaskEngineTaskSnapshot['worktreePath']
   readonly repoGroupName: string | null
 }

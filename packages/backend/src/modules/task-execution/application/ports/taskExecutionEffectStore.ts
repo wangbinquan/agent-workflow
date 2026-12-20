@@ -1,3 +1,4 @@
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 import type {
   ApplicationEvidence,
   RetryAuthority,
@@ -110,18 +111,19 @@ export interface CodeHostNodeSettlementProjection {
 
 /** Closed projection written together with a successful workspace-prepare
  * effect. Infrastructure owns the provider transaction; callers cannot pass a
- * database callback through this contract. */
+ * database callback through this contract. RFC-728: its references come from the materialized space (RFC-727), in the
+ * stored spelling. */
 export interface WorkspacePreparationRepositoryProjection {
   readonly taskId: string
   readonly repoIndex: number
-  readonly repoPath: string
+  readonly repoPath: RepositoryRef | ''
   readonly repoUrl: string | null
   readonly cachedRepoId: string | null
   readonly baseBranch: string
   readonly branch: string
   readonly workingBranch: string | null
   readonly baseCommit: string | null
-  readonly worktreePath: string
+  readonly worktreePath: WorkspaceRef | ''
   readonly worktreeDirName: string
   readonly mountPath: string
   readonly subdir: string
@@ -140,10 +142,10 @@ export interface WorkspacePreparationSettlementProjection {
   readonly prepNodeRunId: string
   readonly finishedAt: number
   readonly task: Readonly<{
-    worktreePath: string
+    worktreePath: WorkspaceRef | ''
     branch: string
     baseCommit: string | null
-    repoPath: string
+    repoPath: RepositoryRef | ''
     repoUrl: string | null
     cachedRepoId: string | null
     baseBranch: string

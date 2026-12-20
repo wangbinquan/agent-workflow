@@ -253,12 +253,7 @@ function bindLocalIsolationWorkspace(
         runAgent: (prompt, cwd, manifest) => input.runAgent(prompt, workspaceRefOf(cwd), manifest),
         ...(input.log === undefined ? {} : { log: input.log }),
       })
-      return {
-        resolved: result.resolved,
-        unresolved: result.unresolved,
-        resolveWorkspaceRef:
-          result.resolveIsoPath === null ? null : workspaceRefOf(result.resolveIsoPath),
-      }
+      return { resolved: result.resolved, unresolved: result.unresolved }
     },
     completeHumanConflict: (workspace, trees, log) =>
       completeHumanResolvedConflict(nativeHandle(workspace), trees, log),

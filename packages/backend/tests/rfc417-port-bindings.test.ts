@@ -6,6 +6,7 @@
 // rule down to the platform material request). The recovery proof stays in composition: RFC-328 lets only
 // composition/bootRecovery.ts mint it.
 import { expect, test } from 'bun:test'
+import { wsRef } from './helpers/workspaceRefs'
 import {
   createCachedHostedCapabilities,
   hostedProfileCapability,
@@ -222,10 +223,10 @@ function runScope(skills: readonly Record<string, unknown>[]) {
     {
       taskId: 'task-1',
       nodeRunId: 'nr-1',
-      workspaceRef: 'ws',
+      workspaceRef: wsRef('ws'),
       material: { skills } as never,
       runtimeBinding: undefined,
-      taskMountRefs: () => ['mount-a'],
+      taskMountRefs: () => [wsRef('mount-a')],
     },
   )
   const log = { ...createLogger('rfc417'), info: (...args: unknown[]) => void info.push(args) }

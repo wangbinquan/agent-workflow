@@ -3,6 +3,7 @@
 // code). Unchanged, with the relative imports written as aliases.
 import type { TaskMemorySnapshotPort } from '@/modules/task-execution/application/ports/taskMemorySnapshots'
 import type { ClarifyMindmapConfig } from '@agent-workflow/shared'
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 // Runner: spawn ONE opencode subprocess for one node_run, stream its output
 // into the DB, persist the parsed envelope, and clean up.
 //
@@ -135,9 +136,10 @@ export interface RunNodeOptions {
      * just forwards this to `renderUserPrompt`; the scheduler is the
      * source of truth.
      */
+    // RFC-728: the Task policy's branded repository metadata (the compatibility run hands these options to it).
     repos?: Array<{
-      repoPath: string
-      worktreePath: string
+      repoPath: RepositoryRef | ''
+      worktreePath: WorkspaceRef
       mountPath: string
       baseBranch: string
     }>

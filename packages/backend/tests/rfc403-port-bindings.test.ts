@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { wsRef } from './helpers/workspaceRefs'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { createCodeHostNodeExecutionPorts } from '@/modules/task-execution/composition/codeHostNodeExecution'
 import { createReviewNodeExecutionPorts } from '@/modules/task-execution/composition/humanGateNodeExecution'
@@ -261,7 +262,7 @@ test('review binding reads the current participant and context and preserves the
   const ports = createReviewNodeExecutionPorts({
     taskId,
     definition,
-    scopeRoot: '/scope/canonical',
+    scopeRoot: wsRef('/scope/canonical'),
     repos: [{ mountPath: 'repo' }],
     opts,
   })

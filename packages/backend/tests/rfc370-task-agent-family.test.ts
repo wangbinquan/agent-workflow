@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { wsRef } from './helpers/workspaceRefs'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -171,7 +172,7 @@ test('normal family entry selects one whole purpose, waits for the original nonc
     version: 1,
   })
   const pending = runTaskAgentWithFamily(family, policy, {
-    workspaceRef: 'workspace:chosen',
+    workspaceRef: wsRef('workspace:chosen'),
     material,
     runtimeBinding,
   })
@@ -186,7 +187,7 @@ test('normal family entry selects one whole purpose, waits for the original nonc
   await expect(pending).rejects.toBe(selectedError)
   expect(calls).toEqual(['open', 'nonce', 'material'])
   expect(mountReads).toBe(0)
-  expect(scopes[0]!.taskMountRefs()).toEqual(['workspace:first', 'workspace:second'])
+  expect<unknown>(scopes[0]!.taskMountRefs()).toEqual(['workspace:first', 'workspace:second'])
   expect(mountReads).toBe(1)
 })
 
@@ -215,7 +216,7 @@ for (const protocol of ['opencode', 'claude-code'] as const) {
       const purpose = family.open({
         taskId: 'task',
         nodeRunId: 'run',
-        workspaceRef: working,
+        workspaceRef: wsRef(working),
         material: { skills: [], plugins: [] },
         runtimeBinding: null,
         taskMountRefs: () => [],

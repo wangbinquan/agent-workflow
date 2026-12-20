@@ -1,6 +1,8 @@
 // RFC-726 (RFC-294 W5 step two, lower half, one) — exit rules T1 / T2 of the workspace and repository reference brand.
 // RFC-727 (lower half, two) extends them to the isolation family, the materialized space and the engine's handles and
-// mounts (task-execution `application/ports`), and drops the edges the branded engine state removed.
+// mounts (task-execution `application/ports`), and drops the edges the branded engine state removed. RFC-728 (lower half,
+// three) adds the run family's ports, the executors' facts ports and the engine's scope root, takes the hosted last hop's
+// decode away (the hosted content receivers decode their dialect), and judges records by declaration and by field.
 //
 // Why this guard exists: source-control's public members took workspace and repository references as bare `string`s, so
 // any module could hand a plain path in as a reference (or forge one by string arithmetic) and every behaviour test stayed
@@ -14,13 +16,20 @@
 //     so the list only shrinks; a named member the census no longer reaches fails as well.
 // T2 (minting): outside source-control, production code mints a reference only in the files listed below, each with what
 //     it uses: a type assertion whose type names a brand anywhere in it (`as WorkspaceRef | ''`) or a record whose fields
-//     carry one (`as DeleteWorktreeTarget[]`), a `sql<…>` projection typed with one, or a call of one of the codec's
-//     minting functions or any other reference to one (`.map(boundWorkspaceRef)`, a re-export) — under whatever name the
-//     file imports it as. The branded records are an explicit list, kept equal to the records the corpus declares.
+//     carry one (`as DeleteWorktreeTarget[]`), a `sql<…>` projection typed with one, a brand as another call's type
+//     argument (`z.custom<WorkspaceRef>(…)`, RFC-728), or a call of one of the codec's minting functions or any other
+//     reference to one (`.map(boundWorkspaceRef)`, a re-export) — under whatever name the file imports it as. The branded
+//     records are an explicit list, kept equal to the records the corpus declares; RFC-728: a record counts by declaration
+//     (a name resolves through the file's imports) and by field (`as Row['status']` mints nothing when `status` carries
+//     no brand); an inline `import('…').WorkspaceRef` names what it imports.
+//     T2 is syntactic. It does not see (RFC-728 implementation gate S2, recorded as residuals): a value typed `any` or cast
+//     `as never` flowing into a branded position, a type argument inferred from an annotation (`const r: WorkspaceRef =
+//     cast(…)`), a branded record as a call's type argument (legitimate instantiations such as `runAssembly<…, IsoHandle>`
+//     look the same), and records derived through `Parameters<…>` / `ReturnType<…>`.
 // Every detector is fed negative controls.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { relative, resolve } from 'node:path'
+import { dirname, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
 import { repoTsFiles } from './census'
@@ -31,10 +40,30 @@ const SRC = resolve(BACKEND, 'src')
 const PUBLIC = ['types', 'participants', 'queries', 'commands'].map((name) =>
   resolve(SRC, 'modules', 'source-control', 'public', `${name}.ts`),
 )
-/** RFC-727: the engine's isolation handles and repository mount, declared in task-execution's ports. */
-const ENGINE_STATE = ['isolationHandle', 'taskEngineMount'].map((name) =>
-  resolve(SRC, 'modules', 'task-execution', 'application', 'ports', `${name}.ts`),
-)
+/**
+ * RFC-727: the engine's isolation handles and repository mount, declared in task-execution's ports. RFC-728: the run
+ * family's ports, the executors' facts ports and the wrapper body's mounts (the engine's scope root), and the ports whose
+ * members are named like references but carry the content receivers' dialect or the execution binding's token.
+ */
+const ENGINE_STATE = [
+  ...[
+    'isolationHandle',
+    'taskEngineMount',
+    'taskAgentRunFamily',
+    'taskScriptRunFamily',
+    'scriptNodeExecution',
+    'agentNodeExecution',
+    'childCallNodeExecution',
+    'humanGateNodeExecution',
+    'taskDeletionContentEffects',
+    'mergeConflictResolution',
+    'portArtifactContent',
+    'portOutputValidation',
+    'taskAgentMaterial',
+    'executionEffect',
+  ].map((name) => resolve(SRC, 'modules', 'task-execution', 'application', 'ports', `${name}.ts`)),
+  resolve(SRC, 'modules', 'task-execution', 'engine', 'wrapper', 'wrapperBodyScope.ts'),
+]
 const slash = (path: string) => path.split('\\').join('/')
 const srcPath = (path: string) => slash(relative(SRC, path))
 
@@ -42,7 +71,7 @@ const srcPath = (path: string) => slash(relative(SRC, path))
 
 /** Member and parameter names that say a value is a workspace or repository reference. */
 export const REFERENCE_NAME =
-  /^(workspaceRef|repositoryRef|worktreePath|repoPath|workspacePath|baselineRepoPath|sourceRepoPath|currentWorkspacePath|caseRoot|overlayRoot|checkpointRoot|persistedWorkspaceRef|resolveWorkspaceRef|isolationRef|canonicalRef|containerRef|workspaceReference|baselineReference|storageRootReference|canonWorktreePath|isoWorktreePath|containerPath|ownedRoot)$/
+  /^(workspaceRef|repositoryRef|worktreePath|repoPath|workspacePath|baselineRepoPath|sourceRepoPath|currentWorkspacePath|caseRoot|overlayRoot|checkpointRoot|persistedWorkspaceRef|resolveWorkspaceRef|isolationRef|canonicalRef|containerRef|workspaceReference|baselineReference|storageRootReference|canonWorktreePath|isoWorktreePath|containerPath|ownedRoot|scopeRoot)$/
 
 /**
  * Members whose names do not say they carry a reference but do, by census key: the census records each (a returned
@@ -57,6 +86,13 @@ export const UNNAMED_REFERENCES: readonly string[] = [
   'WorkspaceMaintenanceFilesystem.listScratchDirectories=>.path',
   'WorkspaceMaintenanceFilesystem.listWorktreeLeaves=>.path',
   'WorkspaceMaintenanceFilesystem.removeAgedPath(path)',
+  // RFC-728: the script request's repository worktrees, the run's mount references and the merge agent's working copy
+  'TaskScriptRunRequest.repositories.reference',
+  'TaskAgentRunScope.taskMountRefs=>',
+  'MergeConflictPorts.workspace.resolveIsolatedConflict(input).runAgent(cwd)',
+  // RFC-728: the purpose's content dialect and the read fallback, recorded so their classification is explicit
+  'TaskAgentRunPurpose.outputWorkspaceRef',
+  'PortArtifactReadRequest.fallbackWorkspaceRef',
 ]
 
 /** Bare-string members the census accepts, each with the step that brands it. */
@@ -98,6 +134,34 @@ export const DEFERRED: Readonly<Record<string, string>> = {
   'ConflictMergeWorkspaceEffects.discard(workspaceReference)': 'W5 step three',
   // The commit&push meta is a shared DTO (`CommitPushMeta.repoPath`, a display value the task REST output carries).
   'WorkspaceChangePublicationResult.meta.repoPath': 'not a reference: the shared task DTO',
+  // RFC-728: the content receivers' dialect, not uniformly a reference — at a standalone purpose the runtime's alias
+  // (`aw-agent-workspace:<ulid>:working`, which the local family translates), native paths in the same records (the
+  // native compatibility layer, the task image); a workspace reference in a hosted deployment (decoded by the hosted
+  // receivers) and on the read fallback
+  'PortArtifactWorkspaceFile.workspaceRef':
+    "the content receiver's dialect (a reference only when hosted)",
+  'PortOutputContentValidation.resolve(request).workspaceRef':
+    "the content receiver's dialect (a reference only when hosted)",
+  'PortOutputValidationRequest.workspaceRef':
+    "the content receiver's dialect (a reference only when hosted)",
+  'PortOutputValidationContent.resolve(workspaceRef)':
+    "the content receiver's dialect (a reference only when hosted)",
+  'TaskAgentRunPurpose.outputWorkspaceRef':
+    "the content receiver's dialect (a reference only when hosted)",
+  // RFC-728: the native validation's own option (an absolute root: the host path, or the task image's `/work` path) and
+  // the local execution binding's token (`aw-execution-workspace:<ulid>`, checked for identity)
+  'ResolvePortContentOptions.worktreePath': 'not a reference: a native path',
+  'ExecutionEffectRequest.workspaceRef': 'not a reference: the execution binding token',
+  // RFC-728: the `{{__repo_path__}}` prompt value (an iso worktree or the task row's repository path)
+  'AgentTaskFacts.repoPath': 'not a reference: the {{__repo_path__}} value',
+  'AgentRunRequest.templateMeta.repoPath': 'not a reference: the {{__repo_path__}} value',
+  'MergeAgentRunInput.templateMeta.repoPath': 'not a reference: the {{__repo_path__}} value',
+  // RFC-728: references kept bare with their destination — collaboration's review dispatch input (the repair action's
+  // domain record holds it too)
+  'BoundGate(input).scopeRoot': "collaboration's review dispatch input",
+  // the read fallback is a workspace reference in production (the read route's task root, collaboration's scope root);
+  // collaboration produces it and holds no source-control types
+  'PortArtifactReadRequest.fallbackWorkspaceRef': "collaboration's review dispatch input",
 }
 
 interface CensusEntry {
@@ -141,15 +205,40 @@ export function printedUnionMembers(printed: string): string[] {
 const BRANDS_PRINTED = new Set(['WorkspaceRef', 'RepositoryRef'])
 
 /**
- * Branded, structurally: every member of the printed union is a brand, `""`, `null` or `undefined`, and at least one is a
- * brand (`WorkspaceRef | string` is not; RFC-727 implementation gate N4: neither is `"" | null` or `null | undefined`).
+ * RFC-728: the element type of a printed array member (`readonly WorkspaceRef[]`, `(A | B)[]`, `Array<A>`,
+ * `ReadonlyArray<A>`), or null when the member is not an array.
  */
-const isBranded = (printed: string): boolean => {
-  const members = printedUnionMembers(printed)
-  return (
-    members.every((member) => BRANDED_MEMBERS.has(member)) &&
-    members.some((member) => BRANDS_PRINTED.has(member))
-  )
+export function printedArrayElement(member: string): string | null {
+  const text = member.startsWith('readonly ') ? member.slice('readonly '.length) : member
+  if (text.endsWith('[]')) {
+    const element = text.slice(0, -2)
+    const parenthesized = element.startsWith('(') && element.endsWith(')')
+    return parenthesized && printedUnionMembers(element).length === 1
+      ? element.slice(1, -1)
+      : element
+  }
+  const generic = /^(?:Readonly)?Array<(.*)>$/s.exec(text)
+  return generic === null ? null : generic[1]!
+}
+
+/**
+ * Branded, structurally: every member of the printed union is a brand, `""`, `null`, `undefined` or an array of a
+ * branded type, and at least one is a brand or such an array (`WorkspaceRef | string` is not; RFC-727 implementation
+ * gate N4: neither is `"" | null` or `null | undefined`; RFC-728: `readonly WorkspaceRef[]` is, `readonly string[]` and
+ * `(WorkspaceRef | string)[]` are not).
+ */
+export const isBranded = (printed: string): boolean => {
+  let brand = false
+  for (const member of printedUnionMembers(printed)) {
+    if (BRANDS_PRINTED.has(member)) brand = true
+    else if (BRANDED_MEMBERS.has(member)) continue
+    else {
+      const element = printedArrayElement(member)
+      if (element === null || !isBranded(element)) return false
+      brand = true
+    }
+  }
+  return brand
 }
 
 const CONTAINERS = new Set([
@@ -176,9 +265,16 @@ export function referenceCensus(
   const listed = new Set(unnamed)
   const found = new Map<string, CensusEntry>()
   const visited = new Set<ts.Type>()
-  // Only declared interfaces, classes and type aliases name a path segment (a method's function type does not).
+  // Only declared interfaces, classes and type aliases name a path segment (a method's function type does not). RFC-728:
+  // a TypeScript library alias (`Readonly`, `Partial`, `Omit`, `Pick`) names none — the key keeps its owner's path, so
+  // two records' members never fold into one `Readonly.repoPath`.
+  const fromLibrary = (symbol: ts.Symbol) =>
+    (symbol.declarations ?? []).some((declaration) =>
+      program.isSourceFileDefaultLibrary(declaration.getSourceFile()),
+    )
   const named = (type: ts.Type): string | null => {
-    if (type.aliasSymbol !== undefined) return type.aliasSymbol.getName()
+    if (type.aliasSymbol !== undefined && !fromLibrary(type.aliasSymbol))
+      return type.aliasSymbol.getName()
     const symbol = type.getSymbol()
     if (symbol === undefined || !(symbol.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.Class)))
       return null
@@ -307,7 +403,9 @@ const CODEC_RESULTS: Readonly<Record<string, Brand>> = {
 /**
  * The records whose fields carry a brand (directly or through another of them): an assertion to one — or to an array of
  * them — brands what it asserts without naming a brand (`parsed.worktrees as DeleteWorktreeTarget[]`). Kept equal to the
- * records the corpus declares (`brandedRecordsIn`), so a new one is listed the day it appears.
+ * records the corpus declares (`brandedRecordsIn`), so a new one is listed the day it appears. RFC-728: judged by
+ * declaration and by field — a `Pick` of fields that carry none, an indexed access to one and a same-named record that
+ * carries none are not branded records.
  */
 export const BRANDED_RECORDS = [
   // source-control's own records (an assertion to one outside the module mints)
@@ -368,8 +466,6 @@ export const BRANDED_RECORDS = [
   'AutoCommitPushPorts',
   'AutoCommitPushRequest',
   'CanonRepo',
-  'ChildCallActor',
-  'ChildCallFrozenWorkgroup',
   'ChildCallNodeExecutionPorts',
   'ChildCallTaskFacts',
   'ChildCallWorkflowLaunch',
@@ -378,7 +474,6 @@ export const BRANDED_RECORDS = [
   'ChildLaunchRequest',
   'ChildWorkflowLaunchRequest',
   'ChildWorkgroupLaunchRequest',
-  'CodeHostNodeExecutionBinding',
   'CommitPushParams',
   'IsoHandle',
   'IsoRepo',
@@ -403,23 +498,41 @@ export const BRANDED_RECORDS = [
   'WrapperBodyMounts',
   'WrapperBodyScopePorts',
   'WrapperWorkspaceEnginePorts',
-  // RFC-727: the node-run read records (the port record narrows the stored isolation root), by name — collaboration's
-  // dispatch rows pick from them without the root (the census is by name)
-  'ClarifyLedgerRunRow',
-  'DispatchRunRow',
-  'FrontierRunRow',
+  // RFC-727: the node-run read records (the port record narrows the stored isolation root); RFC-728: by declaration and
+  // field — collaboration's dispatch rows that pick from them without the root are not branded records
   'NodeExecutionSnapshot',
   'NodeRunCheckpointSnapshot',
-  'NodeRunDispatchFacts',
   'NodeRunFactSnapshot',
-  'NodeRunFactsQuery',
   'NodeRunHistoryFactSnapshot',
   'NodeRunRow',
-  'OpenDispatchInputs',
   'PreparedRerun',
   'PreparedRerunUpstream',
   'PreparedSibling',
   'ResumeRun',
+  // RFC-728: the run family's ports, the executors' facts ports and the records holding them, and the deferred
+  // preparation's settlement projection
+  'AgentNodeExecutionPorts',
+  'AgentRunLaunch',
+  'AgentRunRequest',
+  'AgentTaskFacts',
+  'DispatchAggregatorArgs',
+  'DispatchShardArgs',
+  'MergeAgentRunInput',
+  'MergeAgentScope',
+  'ReviewNodeExecutionPorts',
+  'ScriptNodeExecutionPorts',
+  'ScriptTaskFacts',
+  'TaskAgentRunPolicy',
+  'TaskAgentRunScope',
+  'TaskScriptRunRequest',
+  'WorkspacePreparationRepositoryProjection',
+  'WorkspacePreparationSettlementProjection',
+  // RFC-728: the node-run write views (the isolation root they write is the kernel's container path, or NULL) and the
+  // port patches that alias them
+  'MergeStateProjectionPatch',
+  'NodeExecutionProjectionPatch',
+  'NodeRunMergeWrite',
+  'NodeRunProjectionWrite',
 ] as const
 type BrandedRecord = (typeof BRANDED_RECORDS)[number]
 
@@ -427,13 +540,13 @@ type Mint =
   | MintFunction
   | `${MintFunction} (reference)`
   | `as ${Brand | BrandedRecord}`
-  | `sql<${Brand | BrandedRecord}>`
+  | `${string}<${Brand | BrandedRecord}>`
 
 /**
  * The production files outside source-control that mint, with what they use. Row mappers brand the stored references they
  * read; a `bound*` mint names the invariant that keeps its value bound (RFC-727: the drive's preparation gate, the
- * rollback target's recorded pre-snapshot, the launch's upload rule, collaboration's validated plan); the hosted last
- * hop's decode is removed with the run-family references (RFC-727 design §0 item 8).
+ * rollback target's recorded pre-snapshot, the launch's upload rule, collaboration's validated plan); RFC-728: the hosted
+ * last hop mints nothing — the hosted content receivers decode their dialect.
  */
 export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
   // task-execution row mappers: the task read's projection (every task read's root), the mount rows derived from it, the
@@ -485,9 +598,15 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
     'storedRepositoryRef',
   ],
   'modules/workspace-insight/application/changeNarrative.ts': ['workspaceRefFromStored'],
-  // the hosted last hop: the run-family ports do not carry the brand yet (removed with them, the next step)
-  'modules/task-execution/infrastructure/crewstation/hostedVolumeLocation.ts': [
-    'workspaceRefFromStored',
+  // RFC-728: the hosted content receivers decode their dialect (a workspace reference in a hosted deployment: the hosted
+  // purpose hands `scope.workspaceRef` out as its content reference); a hosted deletion reference that is not a retention
+  // reference is a cleanup plan's worktree. The last hop itself takes branded references only.
+  'modules/task-execution/infrastructure/crewstation/portArtifactContent.ts': [
+    'storedWorkspaceRef',
+  ],
+  'modules/task-execution/infrastructure/crewstation/taskAgentRunScope.ts': ['storedWorkspaceRef'],
+  'modules/task-execution/infrastructure/crewstation/taskDeletionContent.ts': [
+    'storedWorkspaceRef',
   ],
   // bound by the launch's upload rule: uploads run only without an early error and never with a deferred preparation
   'modules/task-execution/infrastructure/taskWorkspaceUploads.ts': ['boundWorkspaceRef'],
@@ -509,11 +628,11 @@ const rightmost = (name: ts.EntityName): string =>
   ts.isIdentifier(name) ? name.text : name.right.text
 
 /**
- * What a unit's names stand for: a brand, a codec function or a branded record, under its own name or under the name the
- * unit imports it as (`import { boundWorkspaceRef as asRef }`, `import type { WorkspaceRef as Ref }`).
+ * What a unit's names stand for: a brand or a codec function, under its own name or under the name the unit imports it
+ * as (`import { boundWorkspaceRef as asRef }`, `import type { WorkspaceRef as Ref }`).
  */
-function bindingsOf(source: ts.SourceFile, records: readonly string[]): Map<string, string> {
-  const known = new Set<string>([...BRANDS, ...Object.keys(CODEC_RESULTS), ...records])
+function bindingsOf(source: ts.SourceFile): Map<string, string> {
+  const known = new Set<string>([...BRANDS, ...Object.keys(CODEC_RESULTS)])
   const bindings = new Map([...known].map((name) => [name, name]))
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement)) continue
@@ -526,19 +645,448 @@ function bindingsOf(source: ts.SourceFile, records: readonly string[]): Map<stri
   return bindings
 }
 
-/** The brands and branded records a type names anywhere in it (`typeof` a codec function names its brand). */
-function brandsNamed(type: ts.TypeNode, bindings: ReadonlyMap<string, string>): string[] {
+// RFC-728: records are judged by declaration and by field. A type's shape says whether its value is a brand and, for
+// each field, that field's shape; a record carries a brand when its shape does anywhere. A `Pick` of fields that carry
+// none, an indexed access to such a field, an `Omit` of every field that carries one and a same-named record in another
+// file carry none.
+
+/** A type's reference-carrying shape: whether its value is a brand, and the shape of each field. */
+interface Shape {
+  readonly brand: boolean
+  readonly fields: ReadonlyMap<string, Shape>
+}
+const NO_SHAPE: Shape = { brand: false, fields: new Map() }
+const BRAND_SHAPE: Shape = { brand: true, fields: new Map() }
+const carriedBy = new WeakMap<Shape, boolean>()
+/** Whether a shape carries a brand: its value, or a field at any depth. */
+function carries(shape: Shape): boolean {
+  const known = carriedBy.get(shape)
+  if (known !== undefined) return known
+  carriedBy.set(shape, false)
+  let result = shape.brand
+  for (const field of shape.fields.values()) if (!result && carries(field)) result = true
+  carriedBy.set(shape, result)
+  return result
+}
+const valueShape = (shape: Shape): Shape => (carries(shape) ? BRAND_SHAPE : NO_SHAPE)
+function merge(shapes: readonly Shape[]): Shape {
+  if (shapes.length === 0) return NO_SHAPE
+  if (shapes.length === 1) return shapes[0]!
+  const fields = new Map<string, Shape[]>()
+  let brand = false
+  for (const shape of shapes) {
+    brand ||= shape.brand
+    for (const [name, field] of shape.fields)
+      (fields.get(name) ?? fields.set(name, []).get(name)!).push(field)
+  }
+  return { brand, fields: new Map([...fields].map(([name, list]) => [name, merge(list)])) }
+}
+
+type RecordNode = ts.InterfaceDeclaration | ts.TypeAliasDeclaration
+interface RecordDeclaration {
+  readonly file: string
+  readonly name: string
+  readonly node: RecordNode
+}
+interface Import {
+  readonly specifier: string
+  readonly imported: string
+}
+interface Reexport {
+  readonly specifier: string | null
+  readonly imported: string
+}
+
+/** The corpus's records: their declarations by file and by name, and how each file's names resolve to them. */
+export interface RecordIndex {
+  readonly declarations: readonly RecordDeclaration[]
+  /** The shape of a declared record. */
+  shapeOf(declaration: RecordDeclaration): Shape
+  /** The shape of a type written in a file. */
+  shape(type: ts.TypeNode, file: string): Shape
+  /** The declarations a name written in a file stands for (its own, an import's, else every one of that name). */
+  lookup(file: string, name: string): readonly RecordDeclaration[]
+  bindings(file: string): ReadonlyMap<string, string>
+}
+
+const COLLECTIONS = new Set([
+  'Array',
+  'ReadonlyArray',
+  'Promise',
+  'PromiseLike',
+  'Set',
+  'ReadonlySet',
+  'WeakSet',
+])
+const DICTIONARIES = new Set(['Map', 'ReadonlyMap', 'WeakMap', 'Record'])
+const SAME_SHAPE = new Set(['Partial', 'Required', 'Readonly', 'NonNullable', 'Awaited'])
+
+/** The string literals a key type names (`'a' | 'b'`), or null when it names others. */
+function literalKeys(type: ts.TypeNode | undefined): Set<string> | null {
+  if (type === undefined) return null
+  const keys = new Set<string>()
+  const visit = (node: ts.TypeNode): boolean => {
+    if (ts.isParenthesizedTypeNode(node)) return visit(node.type)
+    if (ts.isUnionTypeNode(node)) return node.types.every(visit)
+    if (ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal)) {
+      keys.add(node.literal.text)
+      return true
+    }
+    return false
+  }
+  return visit(type) ? keys : null
+}
+
+/** Whether a name written at a node is a type parameter of an enclosing declaration, mapped type or `infer`. */
+function typeParameterInScope(node: ts.Node, name: string): boolean {
+  for (let current = node.parent; current !== undefined; current = current.parent) {
+    const parameters = (current as { typeParameters?: ts.NodeArray<ts.TypeParameterDeclaration> })
+      .typeParameters
+    if (parameters?.some((parameter) => parameter.name.text === name)) return true
+    if (ts.isMappedTypeNode(current) && current.typeParameter.name.text === name) return true
+    if (ts.isConditionalTypeNode(current)) {
+      let inferred = false
+      const visit = (child: ts.Node): void => {
+        if (ts.isInferTypeNode(child) && child.typeParameter.name.text === name) inferred = true
+        ts.forEachChild(child, visit)
+      }
+      visit(current.extendsType)
+      if (inferred) return true
+    }
+  }
+  return false
+}
+
+export function recordIndex(units: readonly Unit[]): RecordIndex {
+  const files = new Map(units.map((unit) => [unit.path, unit]))
+  const byFile = new Map<string, Map<string, RecordDeclaration[]>>()
+  const byName = new Map<string, RecordDeclaration[]>()
+  const imports = new Map<string, Map<string, Import>>()
+  const reexports = new Map<string, { named: Map<string, Reexport>; star: string[] }>()
+  const declarations: RecordDeclaration[] = []
+  for (const unit of units) {
+    const own = new Map<string, RecordDeclaration[]>()
+    const visit = (node: ts.Node): void => {
+      if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
+        const declaration = { file: unit.path, name: node.name.text, node }
+        declarations.push(declaration)
+        ;(own.get(declaration.name) ?? own.set(declaration.name, []).get(declaration.name)!).push(
+          declaration,
+        )
+        ;(
+          byName.get(declaration.name) ?? byName.set(declaration.name, []).get(declaration.name)!
+        ).push(declaration)
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(unit.source)
+    byFile.set(unit.path, own)
+    const named = new Map<string, Import>()
+    const exported = { named: new Map<string, Reexport>(), star: [] as string[] }
+    for (const statement of unit.source.statements) {
+      if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
+        const specifier = statement.moduleSpecifier.text
+        const clause = statement.importClause
+        if (clause?.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings))
+          for (const element of clause.namedBindings.elements)
+            named.set(element.name.text, {
+              specifier,
+              imported: (element.propertyName ?? element.name).text,
+            })
+      } else if (ts.isExportDeclaration(statement)) {
+        const specifier =
+          statement.moduleSpecifier !== undefined && ts.isStringLiteral(statement.moduleSpecifier)
+            ? statement.moduleSpecifier.text
+            : null
+        if (statement.exportClause === undefined) {
+          if (specifier !== null) exported.star.push(specifier)
+        } else if (ts.isNamedExports(statement.exportClause))
+          for (const element of statement.exportClause.elements)
+            exported.named.set(element.name.text, {
+              specifier,
+              imported: (element.propertyName ?? element.name).text,
+            })
+      }
+    }
+    imports.set(unit.path, named)
+    reexports.set(unit.path, exported)
+  }
+  const resolveModule = (from: string, specifier: string): string | null => {
+    const base = specifier.startsWith('@/')
+      ? resolve(SRC, specifier.slice(2))
+      : specifier.startsWith('.')
+        ? resolve(dirname(from), specifier)
+        : null
+    if (base === null) return null
+    for (const candidate of [base, `${base}.ts`, resolve(base, 'index.ts')])
+      if (files.has(candidate)) return candidate
+    return null
+  }
+  // What a module exports under a name: its own declaration, a named or star re-export (followed).
+  const exportOf = (file: string, name: string, depth: number): RecordDeclaration[] | null => {
+    if (depth > 12) return null
+    const own = byFile.get(file)?.get(name)
+    if (own !== undefined) return own
+    const named = reexports.get(file)?.named.get(name)
+    if (named !== undefined) {
+      if (named.specifier === null) return bound(file, named.imported, depth + 1)
+      const target = resolveModule(file, named.specifier)
+      return target === null ? [] : exportOf(target, named.imported, depth + 1)
+    }
+    for (const specifier of reexports.get(file)?.star ?? []) {
+      const target = resolveModule(file, specifier)
+      const found = target === null ? null : exportOf(target, name, depth + 1)
+      if (found !== null) return found
+    }
+    return null
+  }
+  // A name a file declares or imports; an import from outside the corpus stands for none of its records.
+  const bound = (file: string, name: string, depth: number): RecordDeclaration[] | null => {
+    const own = byFile.get(file)?.get(name)
+    if (own !== undefined) return own
+    const imported = imports.get(file)?.get(name)
+    if (imported === undefined) return null
+    const target = resolveModule(file, imported.specifier)
+    return target === null ? [] : (exportOf(target, imported.imported, depth + 1) ?? [])
+  }
+  const lookup = (file: string, name: string): readonly RecordDeclaration[] =>
+    bound(file, name, 0) ?? byName.get(name) ?? []
+  const bindingCache = new Map<string, ReadonlyMap<string, string>>()
+  const bindings = (file: string): ReadonlyMap<string, string> => {
+    let known = bindingCache.get(file)
+    if (known === undefined) {
+      const unit = files.get(file)
+      known = unit === undefined ? new Map() : bindingsOf(unit.source)
+      bindingCache.set(file, known)
+    }
+    return known
+  }
+  // Shapes are computed in rounds until the records that carry a brand stop changing: a cycle (a record reaching itself
+  // through its fields) reads the record's shape from the round before.
+  let previous = new Map<RecordDeclaration, Shape>()
+  let shapes = new Map<RecordDeclaration, Shape | null>()
+  let shapeCache = new WeakMap<ts.TypeNode, Shape>()
+  const membersShape = (members: readonly ts.Node[], file: string): Shape => {
+    const fields = new Map<string, Shape>()
+    for (const member of members) {
+      if (
+        ts.isPropertySignature(member) &&
+        member.type !== undefined &&
+        member.name !== undefined
+      ) {
+        const name =
+          ts.isIdentifier(member.name) || ts.isStringLiteral(member.name) ? member.name.text : null
+        if (name !== null) fields.set(name, shape(member.type, file))
+      } else if (ts.isIndexSignatureDeclaration(member) && member.type !== undefined)
+        fields.set('[index]', shape(member.type, file))
+    }
+    return { brand: false, fields }
+  }
+  const shapeOf = (declaration: RecordDeclaration): Shape => {
+    const known = shapes.get(declaration)
+    if (known !== undefined) return known ?? previous.get(declaration) ?? NO_SHAPE
+    shapes.set(declaration, null)
+    const { node, file } = declaration
+    let result: Shape
+    if (ts.isTypeAliasDeclaration(node)) result = shape(node.type, file)
+    else {
+      const heritage = (node.heritageClauses ?? []).flatMap((clause) =>
+        clause.types.map((type) =>
+          ts.isIdentifier(type.expression)
+            ? reference(type.expression.text, type.typeArguments, file)
+            : NO_SHAPE,
+        ),
+      )
+      result = merge([...heritage, membersShape(node.members, file)])
+    }
+    shapes.set(declaration, result)
+    return result
+  }
+  // A named type with its type arguments: a brand, a library utility, a corpus record, else nothing it does not carry.
+  const reference = (
+    name: string,
+    typeArguments: readonly ts.TypeNode[] | undefined,
+    file: string,
+  ): Shape => {
+    const canonical = bindings(file).get(name)
+    if (canonical !== undefined && (BRANDS as readonly string[]).includes(canonical))
+      return BRAND_SHAPE
+    const args = typeArguments ?? []
+    const declared = lookup(file, name)
+    if (declared.length === 0) {
+      if (name === 'Pick' || name === 'Omit') {
+        const base = args[0] === undefined ? NO_SHAPE : shape(args[0], file)
+        const keys = literalKeys(args[1])
+        if (keys === null) return base
+        const fields = [...base.fields].filter(([field]) => keys.has(field) === (name === 'Pick'))
+        return { brand: base.brand, fields: new Map(fields) }
+      }
+      if (SAME_SHAPE.has(name)) return args[0] === undefined ? NO_SHAPE : shape(args[0], file)
+      if (COLLECTIONS.has(name))
+        return args[0] === undefined ? NO_SHAPE : valueShape(shape(args[0], file))
+      if (DICTIONARIES.has(name)) {
+        const value = args[args.length - 1]
+        return value === undefined ? NO_SHAPE : valueShape(shape(value, file))
+      }
+    }
+    // A generic's type parameters are not followed: an argument that carries one carries through it.
+    const carried = args.some((argument) => carries(shape(argument, file)))
+    return merge([...declared.map(shapeOf), carried ? BRAND_SHAPE : NO_SHAPE])
+  }
+  const shape = (type: ts.TypeNode, file: string): Shape => {
+    const cached = shapeCache.get(type)
+    if (cached !== undefined) return cached
+    let result: Shape
+    if (ts.isTypeReferenceNode(type))
+      result = typeParameterInScope(type, rightmost(type.typeName))
+        ? NO_SHAPE
+        : reference(rightmost(type.typeName), type.typeArguments, file)
+    else if (ts.isTypeLiteralNode(type)) result = membersShape(type.members, file)
+    else if (ts.isUnionTypeNode(type) || ts.isIntersectionTypeNode(type))
+      result = merge(type.types.map((member) => shape(member, file)))
+    else if (ts.isArrayTypeNode(type)) result = valueShape(shape(type.elementType, file))
+    else if (ts.isTupleTypeNode(type))
+      result = valueShape(
+        merge(
+          type.elements.map((element) =>
+            shape(ts.isNamedTupleMember(element) ? element.type : element, file),
+          ),
+        ),
+      )
+    else if (
+      ts.isParenthesizedTypeNode(type) ||
+      ts.isOptionalTypeNode(type) ||
+      ts.isRestTypeNode(type)
+    )
+      result = shape(type.type, file)
+    else if (ts.isTypeOperatorNode(type))
+      result = type.operator === ts.SyntaxKind.KeyOfKeyword ? NO_SHAPE : shape(type.type, file)
+    else if (ts.isIndexedAccessTypeNode(type)) {
+      const object = shape(type.objectType, file)
+      const keys = literalKeys(type.indexType)
+      result =
+        keys === null
+          ? valueShape(object)
+          : merge([...keys].map((key) => object.fields.get(key) ?? NO_SHAPE))
+    } else if (ts.isTypeQueryNode(type)) {
+      const canonical = bindings(file).get(rightmost(type.exprName))
+      result = canonical !== undefined && canonical in CODEC_RESULTS ? BRAND_SHAPE : NO_SHAPE
+    } else if (ts.isImportTypeNode(type) && type.qualifier !== undefined) {
+      const argument = type.argument
+      const specifier =
+        ts.isLiteralTypeNode(argument) && ts.isStringLiteral(argument.literal)
+          ? argument.literal.text
+          : null
+      const target = specifier === null ? null : resolveModule(file, specifier)
+      const declared = target === null ? [] : (exportOf(target, rightmost(type.qualifier), 0) ?? [])
+      result = merge(declared.map(shapeOf))
+    } else if (ts.isConditionalTypeNode(type))
+      result = merge([shape(type.trueType, file), shape(type.falseType, file)])
+    else if (ts.isMappedTypeNode(type))
+      result = type.type === undefined ? NO_SHAPE : valueShape(shape(type.type, file))
+    else result = NO_SHAPE
+    shapeCache.set(type, result)
+    return result
+  }
+  const carrying = () =>
+    declarations
+      .filter((declaration) => carries(shapeOf(declaration)))
+      .map((declaration) => `${declaration.file}#${declaration.name}`)
+      .join('\n')
+  for (let last = carrying(), rounds = 0; rounds < 16; rounds++) {
+    previous = new Map(
+      [...shapes].map(([declaration, known]) => [declaration, known ?? NO_SHAPE] as const),
+    )
+    shapes = new Map()
+    shapeCache = new WeakMap()
+    const next = carrying()
+    if (next === last) break
+    last = next
+  }
+  return { declarations, shapeOf, shape, lookup, bindings }
+}
+
+/**
+ * The brands and branded records an assertion's (or a projection's) type names where they carry a brand (`typeof` a codec
+ * function names its brand). RFC-728: a record counts by declaration and by field — `X['status']`, `Pick<X, 'status'>`
+ * or a same-named unbranded record name nothing.
+ */
+function brandsNamed(type: ts.TypeNode, file: string, index: RecordIndex): string[] {
+  const named = new Set<string>()
+  const bindings = index.bindings(file)
+  const visit = (node: ts.Node): void => {
+    if (ts.isIndexedAccessTypeNode(node) && ts.isTypeReferenceNode(node.objectType)) {
+      const record = rightmost(node.objectType.typeName)
+      if (index.lookup(file, record).length > 0) {
+        if (carries(index.shape(node, file))) named.add(index.lookup(file, record)[0]!.name)
+        return
+      }
+    }
+    if (ts.isTypeReferenceNode(node)) {
+      const name = rightmost(node.typeName)
+      const canonical = bindings.get(name)
+      if (canonical !== undefined && (BRANDS as readonly string[]).includes(canonical)) {
+        named.add(canonical)
+        return
+      }
+      const [first] = node.typeArguments ?? []
+      if ((name === 'Pick' || name === 'Omit') && index.lookup(file, name).length === 0) {
+        if (first !== undefined && ts.isTypeReferenceNode(first)) {
+          const record = index.lookup(file, rightmost(first.typeName))
+          if (record.length > 0 && carries(index.shape(node, file))) named.add(record[0]!.name)
+          if (record.length > 0) return
+        }
+      } else {
+        const declared = index.lookup(file, name)
+        if (declared.some((declaration) => carries(index.shapeOf(declaration))))
+          named.add(declared[0]!.name)
+      }
+    }
+    if (ts.isTypeQueryNode(node)) {
+      const canonical = bindings.get(rightmost(node.exprName))
+      if (canonical !== undefined && canonical in CODEC_RESULTS)
+        named.add(CODEC_RESULTS[canonical]!)
+      return
+    }
+    // RFC-728 implementation gate S1: an inline import type (`import('…/types').WorkspaceRef`, or a record imported that
+    // way that carries a brand) names what it imports.
+    if (ts.isImportTypeNode(node) && node.qualifier !== undefined) {
+      const name = rightmost(node.qualifier)
+      if ((BRANDS as readonly string[]).includes(name)) named.add(name)
+      else if (carries(index.shape(node, file))) named.add(name)
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(type)
+  return [...named].sort()
+}
+
+/**
+ * The brands a type names directly, anywhere in it (`WorkspaceRef | ''`, `readonly RepositoryRef[]`, an inline
+ * `import('…').WorkspaceRef`). A call's type argument is read with this one: a branded record there is a generic's
+ * instantiation as often as a mint (`runAssembly<…, IsoHandle>`), so only the brands themselves count (RFC-728 residual).
+ */
+function brandsIn(type: ts.TypeNode, bindings: ReadonlyMap<string, string>): string[] {
   const named = new Set<string>()
   const visit = (node: ts.Node): void => {
+    if (ts.isImportTypeNode(node) && node.qualifier !== undefined) {
+      const name = rightmost(node.qualifier)
+      if ((BRANDS as readonly string[]).includes(name)) named.add(name)
+      return
+    }
     const name = ts.isTypeReferenceNode(node)
       ? rightmost(node.typeName)
       : ts.isTypeQueryNode(node)
         ? rightmost(node.exprName)
-        : ts.isImportTypeNode(node) && node.qualifier !== undefined
-          ? rightmost(node.qualifier)
-          : null
+        : null
     const canonical = name === null ? undefined : bindings.get(name)
-    if (canonical !== undefined) named.add(CODEC_RESULTS[canonical] ?? canonical)
+    if (canonical !== undefined) {
+      const brand = (BRANDS as readonly string[]).includes(canonical)
+        ? canonical
+        : CODEC_RESULTS[canonical]
+      if (brand !== undefined) named.add(brand)
+    }
     ts.forEachChild(node, visit)
   }
   visit(type)
@@ -589,25 +1137,40 @@ function isCalled(node: ts.Identifier): boolean {
   return ts.isCallExpression(callee.parent) && callee.parent.expression === callee
 }
 
-/** T2 — every mint in a unit (`<file>: <mint>`): an assertion, a typed projection, a codec call or other reference. */
-export function mintsIn(unit: Unit, records: readonly string[] = BRANDED_RECORDS): string[] {
+/**
+ * T2 — every mint in a unit (`<file>: <mint>`): an assertion, a typed projection, a brand as a type argument, a codec call
+ * or other reference. Names resolve through the index (its records by declaration; RFC-728).
+ */
+export function mintsIn(unit: Unit, index: RecordIndex = recordIndex([unit])): string[] {
   const hits: string[] = []
   const file = srcPath(unit.path)
-  const bindings = bindingsOf(unit.source, records)
+  const bindings = bindingsOf(unit.source)
   const visit = (node: ts.Node): void => {
-    // An assertion whose type names a brand or a branded record anywhere in it brands what it asserts.
+    // An assertion whose type names a brand or a branded record (where it carries one) brands what it asserts.
     if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node))
-      for (const name of brandsNamed(node.type, bindings)) hits.push(`${file}: as ${name}`)
-    // A projection typed `sql<…WorkspaceRef…>` brands what the driver returns.
+      for (const name of brandsNamed(node.type, unit.path, index)) hits.push(`${file}: as ${name}`)
+    // A projection typed `sql<…WorkspaceRef…>` brands what the driver returns; RFC-728 (RFC-727 implementation gate N4):
+    // a brand as any other call's type argument (`z.custom<WorkspaceRef>(…)`) brands what the generic hands back.
     const target = ts.isTaggedTemplateExpression(node)
       ? node.tag
       : ts.isCallExpression(node)
         ? node.expression
         : null
-    if (target !== null && ts.isIdentifier(target) && target.text === 'sql')
-      for (const argument of (node as ts.TaggedTemplateExpression | ts.CallExpression)
-        .typeArguments ?? [])
-        for (const name of brandsNamed(argument, bindings)) hits.push(`${file}: sql<${name}>`)
+    if (target !== null) {
+      const typeArguments =
+        (node as ts.TaggedTemplateExpression | ts.CallExpression).typeArguments ?? []
+      const projection = ts.isIdentifier(target) && target.text === 'sql'
+      const callee = ts.isIdentifier(target)
+        ? target.text
+        : ts.isPropertyAccessExpression(target)
+          ? target.name.text
+          : 'call'
+      for (const argument of typeArguments)
+        for (const name of projection
+          ? brandsNamed(argument, unit.path, index)
+          : brandsIn(argument, bindings))
+          hits.push(`${file}: ${callee}<${name}>`)
+    }
     // Types name a codec function only through `typeof` (read above). A value reference mints when it is called and hands
     // the codec on otherwise (`.map(boundWorkspaceRef)`, a re-export, an assignment).
     if (ts.isTypeNode(node)) return
@@ -626,14 +1189,14 @@ export function mintsIn(unit: Unit, records: readonly string[] = BRANDED_RECORDS
 export function mintViolations(
   units: readonly Unit[],
   allowed: Readonly<Record<string, readonly string[]>>,
-  records: readonly string[] = BRANDED_RECORDS,
+  index: RecordIndex = recordIndex(units),
 ): string[] {
   const violations = new Set<string>()
   const used = new Map<string, Set<string>>()
   for (const unit of units) {
     const file = srcPath(unit.path)
     if (file.startsWith('modules/source-control/')) continue
-    for (const hit of mintsIn(unit, records)) {
+    for (const hit of mintsIn(unit, index)) {
       const mint = hit.slice(file.length + 2)
       if (!(allowed[file] ?? []).includes(mint)) violations.add(`unlisted mint: ${hit}`)
       ;(used.get(file) ?? used.set(file, new Set()).get(file)!).add(mint)
@@ -646,58 +1209,31 @@ export function mintViolations(
 }
 
 /**
- * The records the corpus declares whose fields carry a brand, directly or through another of them: an interface's property
- * signatures and heritage, a type alias's type. Members that are functions or methods do not carry one.
+ * The records the corpus declares whose fields carry a brand, directly or through another of them (an interface's
+ * property signatures and heritage, a type alias's type; members that are functions or methods carry none). RFC-728: by
+ * declaration and by field.
  */
-export function brandedRecordsIn(units: readonly Unit[]): string[] {
-  const declarations: { readonly name: string; readonly names: readonly string[] }[] = []
-  const namesIn = (node: ts.Node, out: string[]): void => {
+export function brandedRecordsIn(
+  units: readonly Unit[],
+  index: RecordIndex = recordIndex(units),
+): string[] {
+  const names = new Set<string>()
+  for (const declaration of index.declarations)
     if (
-      ts.isFunctionTypeNode(node) ||
-      ts.isConstructorTypeNode(node) ||
-      ts.isMethodSignature(node) ||
-      ts.isCallSignatureDeclaration(node) ||
-      ts.isConstructSignatureDeclaration(node)
+      !(BRANDS as readonly string[]).includes(declaration.name) &&
+      carries(index.shapeOf(declaration))
     )
-      return
-    if (ts.isTypeReferenceNode(node)) out.push(rightmost(node.typeName))
-    else if (ts.isExpressionWithTypeArguments(node) && ts.isIdentifier(node.expression))
-      out.push(node.expression.text)
-    ts.forEachChild(node, (child) => namesIn(child, out))
-  }
-  for (const unit of units) {
-    const visit = (node: ts.Node): void => {
-      if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
-        const names: string[] = []
-        if (ts.isTypeAliasDeclaration(node)) namesIn(node.type, names)
-        else
-          for (const part of [...(node.heritageClauses ?? []), ...node.members])
-            namesIn(part, names)
-        declarations.push({ name: node.name.text, names })
-      }
-      ts.forEachChild(node, visit)
-    }
-    visit(unit.source)
-  }
-  const branded = new Set<string>(BRANDS)
-  for (let grew = true; grew; ) {
-    grew = false
-    for (const declaration of declarations)
-      if (!branded.has(declaration.name) && declaration.names.some((name) => branded.has(name))) {
-        branded.add(declaration.name)
-        grew = true
-      }
-  }
-  for (const brand of BRANDS) branded.delete(brand)
-  return [...branded].sort()
+      names.add(declaration.name)
+  return [...names].sort()
 }
 
 /** T2 — branded records the list misses, and listed records the corpus no longer declares with a brand. */
 export function brandedRecordViolations(
   units: readonly Unit[],
   listed: readonly string[],
+  index: RecordIndex = recordIndex(units),
 ): string[] {
-  const declared = new Set(brandedRecordsIn(units))
+  const declared = new Set(brandedRecordsIn(units, index))
   const violations: string[] = []
   for (const name of declared)
     if (!listed.includes(name)) violations.push(`unlisted branded record: ${name}`)
@@ -715,7 +1251,7 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
   ])
 
   test('the census reaches the public surface (corpus floor)', () => {
-    expect(census.length).toBeGreaterThanOrEqual(80)
+    expect(census.length).toBeGreaterThanOrEqual(140)
     for (const key of [
       'WorkspaceGitOperations.rollbackToSnapshot(workspaceRef)',
       'WorkspacePresenceQueries.exists(workspaceRef)',
@@ -738,6 +1274,24 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
       'CanonRepo.worktreePath',
       'TaskEngineMount.worktreePath',
       'TaskEngineMount.repoPath',
+      // RFC-728: the run family, the executors' facts, the engine's scope root and the content receivers' dialect
+      'TaskAgentRunScope.workspaceRef',
+      'TaskAgentRunScope.taskMountRefs=>',
+      'TaskScriptRunRequest.workspaceRef',
+      'TaskScriptRunRequest.repositories.reference',
+      'ScriptTaskFacts.scopeRoot',
+      'ScriptTaskFacts.repos.worktreePath',
+      'AgentTaskFacts.worktreePath',
+      'ChildCallTaskFacts.repos.worktreePath',
+      'ReviewNodeExecutionPorts.scopeRoot',
+      'WrapperBodyMounts.scopeRoot',
+      'TaskDeletionContentEffects.directories(workspaceReference)',
+      'MergeConflictPorts.workspace.resolveIsolatedConflict(input).runAgent(cwd)',
+      'AgentRunRequest.templateMeta.repos.worktreePath',
+      'WorkspacePreparationSettlementProjection.task.worktreePath',
+      'PortArtifactWorkspaceFile.workspaceRef',
+      'TaskAgentRunPurpose.outputWorkspaceRef',
+      'ExecutionEffectRequest.workspaceRef',
     ])
       expect(census.map((entry) => entry.key)).toContain(key)
   })
@@ -747,13 +1301,18 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
     for (const [key, step] of Object.entries(DEFERRED)) expect(`${key}: ${step}`).toMatch(/: \S/)
   })
 
-  test('the deferred list is exact: 35 members, counted by destination', () => {
+  test('the deferred list is exact: 47 members, counted by destination', () => {
     const byDestination: Record<string, number> = {}
     for (const step of Object.values(DEFERRED)) byDestination[step] = (byDestination[step] ?? 0) + 1
-    expect(Object.keys(DEFERRED)).toHaveLength(35)
+    expect(Object.keys(DEFERRED)).toHaveLength(47)
     expect(byDestination).toEqual({
       'W5 step three': 34,
       'not a reference: the shared task DTO': 1,
+      "the content receiver's dialect (a reference only when hosted)": 5,
+      'not a reference: the {{__repo_path__}} value': 3,
+      'not a reference: a native path': 1,
+      'not a reference: the execution binding token': 1,
+      "collaboration's review dispatch input": 2,
     })
   })
 
@@ -804,10 +1363,79 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
       'unreached: Probe.renamed(path)',
     ])
   })
+
+  test('negative control (RFC-728): an array member is branded by its element', () => {
+    expect(isBranded('readonly WorkspaceRef[]')).toBe(true)
+    expect(isBranded('Array<RepositoryRef>')).toBe(true)
+    expect(isBranded('readonly ("" | WorkspaceRef)[]')).toBe(true)
+    expect(isBranded('WorkspaceRef[] | null')).toBe(true)
+    expect(isBranded('readonly string[]')).toBe(false)
+    expect(isBranded('(WorkspaceRef | string)[]')).toBe(false)
+    expect(isBranded('ReadonlyArray<"" | null>')).toBe(false)
+    expect(isBranded('WorkspaceRef[] | string')).toBe(false)
+  })
+
+  test('negative control (RFC-728): a library alias names no key segment, and a returned array is judged by its element', () => {
+    const files = new Map([
+      [
+        '/rfc728-probe/public.ts',
+        "declare const b: unique symbol\nexport type WorkspaceRef = string & { readonly [b]: 'WorkspaceRef' }\n" +
+          'export interface Aliased {\n  readonly a: Readonly<{ worktreePath: string }>\n' +
+          '  readonly b: Partial<{ worktreePath: WorkspaceRef }>\n' +
+          "  readonly c: Omit<{ scopeRoot: string; other: number }, 'other'>\n" +
+          '  mounts(): readonly WorkspaceRef[]\n  roots(): readonly string[]\n}\n',
+      ],
+    ])
+    const options: ts.CompilerOptions = {
+      strict: true,
+      noEmit: true,
+      target: ts.ScriptTarget.ES2022,
+    }
+    const host = ts.createCompilerHost(options)
+    const read = host.getSourceFile.bind(host)
+    host.getSourceFile = (name, language) =>
+      files.has(name) ? ts.createSourceFile(name, files.get(name)!, language) : read(name, language)
+    host.fileExists = (name) => files.has(name) || ts.sys.fileExists(name)
+    const program = ts.createProgram({ rootNames: [...files.keys()], options, host })
+    const unnamed = ['Aliased.mounts=>', 'Aliased.roots=>']
+    const entries = referenceCensus(program, [...files.keys()], unnamed)
+    expect(entries.map((entry) => entry.key)).toEqual([
+      'Aliased.a.worktreePath',
+      'Aliased.b.worktreePath',
+      'Aliased.c.scopeRoot',
+      'Aliased.mounts=>',
+      'Aliased.roots=>',
+    ])
+    expect(censusViolations(entries, {}, unnamed)).toEqual([
+      'bare: Aliased.a.worktreePath: string',
+      'bare: Aliased.c.scopeRoot: string',
+      'bare: Aliased.roots=>: readonly string[]',
+    ])
+  })
+
+  test('negative control (RFC-728): a run-family member gone bare, and a "not a reference" member branded or gone, are reported', () => {
+    const changed = census
+      .filter((entry) => entry.key !== 'AgentTaskFacts.repoPath')
+      .map((entry) =>
+        entry.key === 'TaskScriptRunRequest.workspaceRef'
+          ? { ...entry, type: 'string' }
+          : entry.key === 'PortArtifactWorkspaceFile.workspaceRef'
+            ? { ...entry, type: 'WorkspaceRef' }
+            : entry,
+      )
+    expect(censusViolations(changed, DEFERRED, UNNAMED_REFERENCES)).toEqual([
+      'bare: TaskScriptRunRequest.workspaceRef: string',
+      'stale deferral: AgentTaskFacts.repoPath',
+      'stale deferral: PortArtifactWorkspaceFile.workspaceRef',
+    ])
+  })
 })
 
 describe('RFC-726 T2 — references are minted only in source-control and the listed sites', () => {
   const units = repoTsFiles(SRC).map((path) => parseUnit(path, readFileSync(path, 'utf8')))
+  const index = recordIndex(units)
+  /** Probes resolve their imports against the corpus (a probe at a corpus path stands in for that file). */
+  const probeIndex = (probes: readonly Unit[]) => recordIndex([...units, ...probes])
   const probe = (name: string, text: string) =>
     parseUnit(resolve(SRC, 'modules', 'task-execution', 'application', `${name}.ts`), text)
 
@@ -815,13 +1443,13 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
     expect(units.length).toBeGreaterThanOrEqual(3000)
   })
 
-  test('outside source-control, only the 21 listed files mint, with what they use', () => {
-    expect(Object.keys(MINT_SITES)).toHaveLength(21)
-    expect(mintViolations(units, MINT_SITES)).toEqual([])
+  test('outside source-control, only the 23 listed files mint, with what they use', () => {
+    expect(Object.keys(MINT_SITES)).toHaveLength(23)
+    expect(mintViolations(units, MINT_SITES, index)).toEqual([])
   })
 
   test('the branded records are exactly the records the corpus declares with a brand', () => {
-    expect(brandedRecordViolations(units, BRANDED_RECORDS)).toEqual([])
+    expect(brandedRecordViolations(units, BRANDED_RECORDS, index)).toEqual([])
   })
 
   test('negative control: every minting form in an unlisted file is reported, and a stale site', () => {
@@ -882,12 +1510,44 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
         resolve(SRC, 'modules', 'task-execution', 'infrastructure', 'local', 'canonicalDelta.ts'),
         `import { boundWorkspaceRef } from ${types}\nexport const p = boundWorkspaceRef('/m')\n`,
       ),
+      // RFC-728: the hosted last hop decoding again, and a brand as a call's type argument (RFC-727 implementation gate N4)
+      parseUnit(
+        resolve(
+          SRC,
+          'modules',
+          'task-execution',
+          'infrastructure',
+          'crewstation',
+          'hostedVolumeLocation.ts',
+        ),
+        `import { workspaceRefFromStored } from ${types}\nexport const q = workspaceRefFromStored('/h')\n`,
+      ),
+      probe(
+        'rfc728TypeArgument',
+        `import type { WorkspaceRef } from ${types}\n` +
+          "export const r = z.custom<WorkspaceRef>((value) => typeof value === 'string')\n" +
+          "export const s = cast<RepositoryRef | ''>('/x')\n" +
+          'export const t = cast<readonly WorkspaceRef[]>([])\n',
+      ),
+      // RFC-728 implementation gate S1: an inline import type names what it imports (an assertion, a projection, a call's
+      // type argument)
+      probe(
+        'rfc728ImportType',
+        "export const u = '/x' as import('@/modules/source-control/public/types').WorkspaceRef\n" +
+          `export const v = JSON.parse('{}') as import(${plan}).DeleteWorktreeTarget\n` +
+          "export const w = cast<import('@/modules/source-control/public/types').RepositoryRef>('/y')\n" +
+          "export const x = sql<import('@/modules/source-control/public/types').WorkspaceRef>`x`\n",
+      ),
     ]
     expect(
-      mintViolations(probes, {
-        'modules/task-execution/application/rfc726Cast.ts': ['as WorkspaceRef'],
-        'modules/task-execution/infrastructure/gone.ts': ['storedWorkspaceRef'],
-      }),
+      mintViolations(
+        probes,
+        {
+          'modules/task-execution/application/rfc726Cast.ts': ['as WorkspaceRef'],
+          'modules/task-execution/infrastructure/gone.ts': ['storedWorkspaceRef'],
+        },
+        probeIndex(probes),
+      ),
     ).toEqual([
       'stale mint site: modules/task-execution/infrastructure/gone.ts: storedWorkspaceRef',
       'unlisted mint: modules/task-execution/application/rfc726AliasCall.ts: boundWorkspaceRef',
@@ -905,6 +1565,14 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
       'unlisted mint: modules/task-execution/application/rfc726Uncalled.ts: boundWorkspaceRef (reference)',
       'unlisted mint: modules/task-execution/application/rfc726Union.ts: as WorkspaceRef',
       'unlisted mint: modules/task-execution/application/rfc727EngineCast.ts: as IsoHandle',
+      'unlisted mint: modules/task-execution/application/rfc728ImportType.ts: as DeleteWorktreeTarget',
+      'unlisted mint: modules/task-execution/application/rfc728ImportType.ts: as WorkspaceRef',
+      'unlisted mint: modules/task-execution/application/rfc728ImportType.ts: cast<RepositoryRef>',
+      'unlisted mint: modules/task-execution/application/rfc728ImportType.ts: sql<WorkspaceRef>',
+      'unlisted mint: modules/task-execution/application/rfc728TypeArgument.ts: cast<RepositoryRef>',
+      'unlisted mint: modules/task-execution/application/rfc728TypeArgument.ts: cast<WorkspaceRef>',
+      'unlisted mint: modules/task-execution/application/rfc728TypeArgument.ts: custom<WorkspaceRef>',
+      'unlisted mint: modules/task-execution/infrastructure/crewstation/hostedVolumeLocation.ts: workspaceRefFromStored',
       'unlisted mint: modules/task-execution/infrastructure/local/canonicalDelta.ts: boundWorkspaceRef',
     ])
   })
@@ -916,7 +1584,11 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
         'export const a: WorkspaceRef | null = workspaceRefOrNull(stored)\n' +
         'export const b = { boundWorkspaceRef: 1, storedWorkspaceRef() {} }\n' +
         'export const c = value as VersionedRepositoryRef\n' +
-        'export interface D {\n  readonly worktreePath: WorkspaceRef\n  storedRepositoryRef(): void\n}\n',
+        'export interface D {\n  readonly worktreePath: WorkspaceRef\n  storedRepositoryRef(): void\n}\n' +
+        // RFC-728: a constructor's type argument, a field that carries none, a `Pick` of such fields
+        'export const e = new Map<string, WorkspaceRef>()\n' +
+        "export const f = 'done' as D['storedRepositoryRef']\n" +
+        "export const g = row as Pick<D, 'storedRepositoryRef'>\n",
     )
     expect(mintsIn(clean)).toEqual([])
   })
@@ -937,5 +1609,65 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
       'unlisted branded record: ProbeChild',
       'unlisted branded record: ProbePlan',
     ])
+  })
+
+  test('negative control (RFC-728): a record is branded by field — a Pick, an Omit and an indexed access count only with a field that carries one', () => {
+    const records = probe(
+      'rfc728Records',
+      "export interface FieldRow {\n  readonly worktreePath: WorkspaceRef | ''\n  readonly status: string\n}\n" +
+        "export type PickedStatus = Pick<FieldRow, 'status'>\n" +
+        "export type PickedRoot = Pick<FieldRow, 'worktreePath' | 'status'>\n" +
+        "export type OmittedRoot = Omit<FieldRow, 'worktreePath'>\n" +
+        "export type OmittedStatus = Omit<FieldRow, 'status'>\n" +
+        "export type RowStatus = FieldRow['status']\n" +
+        "export type RowRoot = FieldRow['worktreePath']\n" +
+        'export type ReadonlyRow = Readonly<FieldRow>\n' +
+        'export interface Generic<T> {\n  readonly value: T\n}\n' +
+        'export type Wrapped = Generic<FieldRow>\n',
+    )
+    expect(brandedRecordsIn([records])).toEqual([
+      'FieldRow',
+      'OmittedStatus',
+      'PickedRoot',
+      'ReadonlyRow',
+      'RowRoot',
+      'Wrapped',
+    ])
+  })
+
+  test('negative control (RFC-728): an assertion mints by declaration and by field', () => {
+    const at = (module: string, name: string, text: string) =>
+      parseUnit(resolve(SRC, 'modules', module, 'application', `${name}.ts`), text)
+    const branded = at(
+      'task-execution',
+      'rfc728Rows',
+      'export interface Row {\n  readonly worktreePath: WorkspaceRef\n  readonly status: string\n}\n',
+    )
+    const plain = at(
+      'collaboration',
+      'rfc728Rows',
+      'export interface Row {\n  readonly status: string\n}\n',
+    )
+    const brandedUser = at(
+      'task-execution',
+      'rfc728RowUser',
+      "import type { Row } from './rfc728Rows'\nexport const a = x as Row\n" +
+        "export const b = 'done' as Row['status']\nexport const c = y as Row['worktreePath']\n" +
+        "export const d = z as Pick<Row, 'status'>\nexport const e = w as Pick<Row, 'worktreePath'>\n" +
+        "export const f = v as Omit<Row, 'worktreePath'>\n",
+    )
+    const plainUser = at(
+      'collaboration',
+      'rfc728RowUser',
+      "import type { Row } from './rfc728Rows'\nexport const g = x as Row\nexport const h = 'done' as Row['status']\n",
+    )
+    const index = recordIndex([branded, plain, brandedUser, plainUser])
+    expect(mintsIn(brandedUser, index)).toEqual([
+      'modules/task-execution/application/rfc728RowUser.ts: as Row',
+      'modules/task-execution/application/rfc728RowUser.ts: as Row',
+      'modules/task-execution/application/rfc728RowUser.ts: as Row',
+    ])
+    expect(mintsIn(plainUser, index)).toEqual([])
+    expect(brandedRecordsIn([branded, plain])).toEqual(['Row'])
   })
 })

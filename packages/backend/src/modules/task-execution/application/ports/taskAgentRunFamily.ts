@@ -6,17 +6,19 @@ import type {
   TaskAgentMaterialReferences,
   TaskAgentResourceMaterial,
 } from '@/modules/resource-catalog/public/participants'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskAgentRunPurpose } from './taskAgentMaterial'
 
 /** One invocation's owner-issued content, with no native process or resource
- * locator. Working/mount references use the selected Source Control dialect. */
+ * locator. Working/mount references use the selected Source Control dialect (RFC-728: its opaque workspace references —
+ * an iso worktree, the task root, a canonical mount worktree or a merge resolve workspace, all bound). */
 export interface TaskAgentRunScope {
   readonly taskId: string
   readonly nodeRunId: string
-  readonly workspaceRef: string
+  readonly workspaceRef: WorkspaceRef
   readonly material: TaskAgentResourceMaterial
   readonly runtimeBinding: AgentMaterialIntent['runtimeBinding']
-  taskMountRefs(): readonly string[]
+  taskMountRefs(): readonly WorkspaceRef[]
 }
 
 /** Bootstrap binds this complete family once per drive, including children.

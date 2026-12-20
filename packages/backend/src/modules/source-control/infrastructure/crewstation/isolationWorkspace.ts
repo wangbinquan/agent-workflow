@@ -132,14 +132,7 @@ export function createHostedIsolationWorkspaces(
               agentError,
             })
           }
-          return {
-            resolved: result.resolved,
-            unresolved: result.unresolved,
-            resolveWorkspaceRef:
-              result.resolveIsoPath === null
-                ? null
-                : hostedWorkspaceReference(volumeTaskId, result.resolveIsoPath),
-          }
+          return { resolved: result.resolved, unresolved: result.unresolved }
         },
         completeHumanConflict: (workspace, trees) =>
           call('completeHumanConflict', [workspace, trees]),

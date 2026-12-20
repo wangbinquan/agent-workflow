@@ -1,4 +1,5 @@
 import type { RecordedNodeRunInput } from '../../domain/consumedInputs'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type {
   NodeRunIdentitySnapshot,
   NodeRunConfigView,
@@ -59,7 +60,10 @@ export interface NodeRunProjectionWrite {
     >
   >
   readonly config?: Partial<Omit<NodeRunConfigView, 'agentOverrideName' | 'agentOverrideId'>>
-  readonly runtime?: Partial<Omit<NodeRunRuntimeStateView, 'mergeState'>>
+  readonly runtime?: Partial<Omit<NodeRunRuntimeStateView, 'mergeState' | 'isoWorktreePath'>> & {
+    /** RFC-728: the isolation root is Source Control's reference (the kernel's container path), or NULL to clear it. */
+    readonly isoWorktreePath?: WorkspaceRef | null
+  }
   readonly result?: Partial<Omit<NodeRunResultView, 'supersededByReview'>>
   readonly checkpoint?: NodeRunCheckpointWrite
   readonly inputs?: Partial<NodeRunInputView> & {
@@ -69,9 +73,10 @@ export interface NodeRunProjectionWrite {
 
 /** merge_state 与隔离根 / wrapper 进度同组，checkpoint 只在 CAS 命中时随写。 */
 export interface NodeRunMergeWrite {
-  readonly runtime?: Partial<
-    Pick<NodeRunRuntimeStateView, 'isoWorktreePath' | 'wrapperProgressJson'>
-  >
+  readonly runtime?: Partial<Pick<NodeRunRuntimeStateView, 'wrapperProgressJson'>> & {
+    /** RFC-728: the isolation root is Source Control's reference (the kernel's container path), or NULL to clear it. */
+    readonly isoWorktreePath?: WorkspaceRef | null
+  }
   readonly checkpoint?: Omit<NodeRunCheckpointWrite, 'pendingSubResolves'>
 }
 

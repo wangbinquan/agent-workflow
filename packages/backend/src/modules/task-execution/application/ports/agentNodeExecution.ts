@@ -14,6 +14,7 @@ import type {
   TaskExecutionMcpSnapshot,
 } from '@/modules/resource-catalog/public/types'
 import type { TaskAgentRuntimeBindings } from '@/modules/runtime-management/public/participants'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { IsoHandle, MergeBackConflict } from './isolationHandle'
 import type { Semaphore } from '@/platform/contracts/semaphore'
 import type * as agentRunHistory from '../agentRunHistory'
@@ -48,9 +49,11 @@ export interface AgentTaskFacts {
   readonly taskId: string
   readonly definition: WorkflowDefinition
   readonly triggerContext: TriggerContext | null
+  /** The task row's repository path, read only as the `{{__repo_path__}}` fallback (RFC-728: a prompt value). */
   readonly repoPath: string
   readonly baseBranch: string
-  readonly worktreePath: string
+  /** RFC-728: the task root as the drive loaded it. */
+  readonly worktreePath: WorkspaceRef
   readonly gitUserName: string | null
   readonly gitUserEmail: string | null
   readonly platformInputPathsJson: string | null

@@ -5,7 +5,10 @@
 // parsed out of output. Interruptions follow the agent rules: a daemon
 // shutdown detaches and the run ends with the daemon, a user cancel ends at
 // once, an unobservable outcome is a failure, an output gap marks truncation.
+// RFC-728 (design gate S4): the frozen run-script request carries the workspace's and each repository's own volume
+// path (a repository's path comes from its own reference, not the workspace's).
 import { expect, test } from 'bun:test'
+import { wsRef } from './helpers/workspaceRefs'
 import { DAEMON_SHUTDOWN_ABORT_REASON, type WorkflowNode } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TaskScriptRunRequest } from '@/modules/task-execution/application/ports/taskScriptRunFamily'
@@ -23,7 +26,10 @@ import type {
 } from '@/modules/task-execution/infrastructure/crewstation/executionStore'
 import type { BusinessEvent } from '@/platform/crewstation/businessExecution'
 import { CrewStationApiError } from '@/platform/crewstation/platformApi'
-import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import {
+  decodeWorkspaceHelperArguments,
+  type WorkspaceHelper,
+} from '@/platform/crewstation/workspaceProtocol'
 
 const unavailable = (): never => {
   throw new Error('unexpected effect')
@@ -168,8 +174,8 @@ async function request(
     node: { id: 'script', kind: 'script' } as unknown as WorkflowNode,
     inputs: {},
     runContent: family.prepareRunContent('task', 'run'),
-    workspaceRef: 'cs-workspace:task/worktrees/task',
-    repositories: [{ name: 'repo', reference: 'cs-workspace:task/worktrees/task/repo' }],
+    workspaceRef: wsRef('cs-workspace:task/worktrees/task'),
+    repositories: [{ name: 'repo', reference: wsRef('cs-workspace:task/worktrees/task/repo') }],
     taskId: 'task',
     nodeId: 'script',
     nodeRunId: 'run',
@@ -231,6 +237,17 @@ test('one journaled execution: stable line keys, outcome from the result file, s
     'agent-workflow',
     'workspace',
   ])
+  const helperRequest =
+    submitted.request.kind === 'command'
+      ? decodeWorkspaceHelperArguments(submitted.request.argv.slice(2))
+      : null
+  expect(helperRequest).toMatchObject({
+    operation: 'run-script',
+    input: {
+      worktreePath: '/work/worktrees/task',
+      repos: [{ name: 'repo', path: '/work/worktrees/task/repo' }],
+    },
+  })
   // The binding is settled only after its outcome was read.
   expect(f.calls.at(-1)).toBe('settle')
   expect(f.calls.at(-2)).toStartWith('read:.aw/command-results/')

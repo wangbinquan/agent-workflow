@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { wsRef } from './helpers/workspaceRefs'
 // RFC-397：租约顶层使用 READ COMMITTED；刻意建立的外层 SERIALIZABLE 覆盖继续保留。
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 // RFC-395 N-a: CAS and all subordinate writes share the owner's real transaction.
@@ -323,7 +324,7 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
       new DrizzleMergeStateLifecyclePersistence(h.db).transition({
         nodeRunId: 'r',
         event: { kind: 'mark-pending-merge' },
-        extra: { runtime: { isoWorktreePath: '/wrong' } },
+        extra: { runtime: { isoWorktreePath: wsRef('/wrong') } },
       }),
     ).rejects.toThrow('superseded by a newer generation')
     expect((await h.db.select().from(tables().nodeRunRuntimeStates))[0]).toMatchObject({

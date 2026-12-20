@@ -3,7 +3,7 @@
 // source-control's local git functions; now each deployment's `WorkspaceGitOperations` is handed in (standalone: the local
 // git; hosted: the explicit refusal) and the stale-preparation reclaim is the preparation binding's own. The scenarios,
 // the transcript and the comparison did not change.
-import { workspaceRefFromStored } from '@/modules/source-control/public/types'
+import { storedWorkspaceRef, workspaceRefFromStored } from '@/modules/source-control/public/types'
 import { composeTaskExecutionParticipantBindings } from '@/bootstrap/crossContextClosure'
 import { buildNodeExecutionWorkgroupHooks } from '@/modules/task-execution/composition/nodeExecution'
 import type { TaskMechanicsState } from '@/modules/task-execution/composition/taskMechanicsState'
@@ -134,9 +134,16 @@ export function rfc725IsolationRoot(
   return createFileRepositoryWorkspaceReadQueries({ appHome }).isolationRoot(request)
 }
 
-/** The hosted adapters' last hop: Source Control's hosted `WorkspaceLocations` (RFC-725). */
+/**
+ * The hosted adapters' last hop: Source Control's hosted `WorkspaceLocations` (RFC-725). RFC-728: the last hop takes a
+ * branded reference; the parity's recorded strings stand in their stored spelling (a hosted receiver's decode).
+ */
 export function rfc725HostedLocate(reference: string, relative?: string) {
-  const location = hostedVolumeLocation(createHostedWorkspaceLocations(), reference, relative)
+  const location = hostedVolumeLocation(
+    createHostedWorkspaceLocations(),
+    storedWorkspaceRef(reference),
+    relative,
+  )
   return { taskId: location.taskId, path: location.path, relative: location.relative }
 }
 

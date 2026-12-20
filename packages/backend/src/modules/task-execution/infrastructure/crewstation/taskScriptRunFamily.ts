@@ -1,4 +1,5 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import type { CrewStationBusinessExecution } from '@/platform/crewstation/businessExecution'
 import { isCrewStationApiError } from '@/platform/crewstation/platformApi'
@@ -52,7 +53,8 @@ export function createHostedTaskScriptRunFamily(input: {
   readonly executions: HostedExecution
   readonly api: Pick<CrewStationBusinessExecution, 'readFile'>
   readonly workspaces: { ensure(taskId: string): Promise<{ readonly businessTaskId: string }> }
-  readonly path: (reference: string) => string
+  /** RFC-728: the volume path of a script request's workspace or repository reference. */
+  readonly path: (reference: WorkspaceRef) => string
 }): TaskScriptRunFamily {
   const interpreters = new WeakMap<object, ResolvedInterpreter>()
   const environments = new WeakMap<object, ScriptDepsEnv>()

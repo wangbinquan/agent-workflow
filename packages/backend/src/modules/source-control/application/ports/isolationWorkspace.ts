@@ -156,7 +156,6 @@ export interface IsolationWorkspaceScope {
   ): Effect<{
     readonly resolved: boolean
     readonly unresolved: MergeConflictEntry[]
-    readonly resolveWorkspaceRef: WorkspaceRef | null
   }>
   completeHumanConflict(
     workspace: IsolationWorkspace,

@@ -173,7 +173,7 @@ class MemoryIsolationScope implements IsolationWorkspaceScope {
         })),
       )
     }
-    return { resolved: true, unresolved: [], resolveWorkspaceRef: reference }
+    return { resolved: true, unresolved: [] }
   }
   async completeHumanConflict(
     workspace: IsolationWorkspace,

@@ -1,5 +1,6 @@
 import type { NodeStatusEvents, ExecutionDiagnostics } from './nodeExecutionSupport'
 import type { ScriptFailureCode, ScriptLanguage, WorkflowNode } from '@agent-workflow/shared'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { IsoHandle, MergeBackConflict } from './isolationHandle'
 import type { NodeExecutionPersistence, NodeExecutionSnapshot } from './nodeExecutionPersistence'
 import type {
@@ -30,8 +31,9 @@ export interface ScriptTaskFacts {
   readonly taskId: string
   readonly gitUserName: string | null
   readonly gitUserEmail: string | null
-  readonly scopeRoot: string
-  readonly repos: readonly { readonly mountPath: string; readonly worktreePath: string }[]
+  /** RFC-728: the scope's root (the task root, or a wrapper body's iso container). */
+  readonly scopeRoot: WorkspaceRef
+  readonly repos: readonly { readonly mountPath: string; readonly worktreePath: WorkspaceRef }[]
 }
 export interface ScriptInputPort {
   resolveUpstreamInputs(

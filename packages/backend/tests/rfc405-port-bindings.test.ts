@@ -304,7 +304,7 @@ test('task facts, policy, pools, observer and injection are read on use; rules a
   raw.log = { name: 'log-2' }
   raw.agentSem = { name: 'sem-2' }
   expect(ports.task.taskId).toBe('task-1')
-  expect(ports.task.worktreePath).toBe('/worktree-2')
+  expect<unknown>(ports.task.worktreePath).toBe('/worktree-2')
   expect(ports.task.gitUserName).toBeNull()
   expect(ports.task.triggerContext).toBeNull()
   expect(ports.policy.defaultNodeRetries).toBeUndefined()

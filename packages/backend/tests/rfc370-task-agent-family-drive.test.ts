@@ -209,7 +209,7 @@ describeEachProvider('RFC-370 complete Task family in real provider drives', (ha
         const creates = isolation.calls.filter((call) => call.method === 'create')
         expect(creates).toHaveLength(1)
         const createdKey = (creates[0]!.args[0] as { key: string }).key
-        expect(scopes[0]!.workspaceRef).toBe('memory:workspace:' + createdKey)
+        expect<unknown>(scopes[0]!.workspaceRef).toBe('memory:workspace:' + createdKey)
         expect(creates[0]!.binding.taskId).toBe(taskId)
         expect(compiles).toBe(1)
         const rows = await readNodeRunFixtures(db, { taskId })

@@ -30,7 +30,10 @@ export interface ChildCallTaskFacts {
   /** RFC-727: the task root as the drive loaded it (a borrowed child space falls back to it). */
   readonly worktreePath: TaskEngineTaskSnapshot['worktreePath']
   readonly branch: string | null
-  readonly repos: readonly { readonly mountPath: string; readonly worktreePath: string }[]
+  readonly repos: readonly {
+    readonly mountPath: string
+    readonly worktreePath: TaskEngineTaskSnapshot['worktreePath']
+  }[]
   readonly collaboratorUserIds: readonly string[]
   readonly triggerContext: TriggerContext | null
 }

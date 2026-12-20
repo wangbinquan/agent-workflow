@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { wsRef } from './helpers/workspaceRefs'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { composeGateContinuationSupport } from '@/modules/collaboration/composition'
 import {
@@ -341,7 +342,7 @@ describeEachProvider('RFC-359 W4-B1 批 2d —— merge_state 迁移', (harness)
         event: { kind: 'begin-isolation' },
         extra: {
           runtime: {
-            isoWorktreePath: '/tmp/iso',
+            isoWorktreePath: wsRef('/tmp/iso'),
           },
         },
       }),

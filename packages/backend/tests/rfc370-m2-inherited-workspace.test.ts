@@ -216,7 +216,7 @@ test('deletion receipts retain inherited volume ownership and wait for physical 
     taskId: 'child',
     parentTaskId: 'parent',
     worktrees: [],
-    directories: content.directories('child', 'cs-workspace:parent/worktrees/parent'),
+    directories: content.directories('child', wsRef('cs-workspace:parent/worktrees/parent')),
   }
   expect(await cleanupDeletedTaskResources(childPlan, { content, repositories })).toBe('done')
   expect(closes).toEqual([])
@@ -230,7 +230,7 @@ test('deletion receipts retain inherited volume ownership and wait for physical 
     taskId: 'parent',
     parentTaskId: null,
     worktrees: [],
-    directories: content.directories('parent', 'cs-workspace:parent/worktrees/parent'),
+    directories: content.directories('parent', wsRef('cs-workspace:parent/worktrees/parent')),
   }
   expect(await cleanupDeletedTaskResources(rootPlan, { content, repositories })).toBe('pending')
   expect(closes).toEqual(['parent'])

@@ -67,7 +67,7 @@ describeEachProvider('RFC-414 task-execution infrastructure reads', (harness) =>
   test('the status and workspace reads return the row values and an absent row as null / undefined', async () => {
     await seedTask('rfc414-a')
     expect(await readTaskStatus(harness.db, 'rfc414-a')).toBe('running')
-    expect(await readTaskWorkspaceRef(harness.db, 'rfc414-a')).toBe('/tmp/rfc414/rfc414-a')
+    expect<unknown>(await readTaskWorkspaceRef(harness.db, 'rfc414-a')).toBe('/tmp/rfc414/rfc414-a')
     expect(await readTaskStatus(harness.db, 'rfc414-missing')).toBeNull()
     expect(await readTaskWorkspaceRef(harness.db, 'rfc414-missing')).toBeUndefined()
   })

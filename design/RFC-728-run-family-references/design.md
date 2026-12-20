@@ -26,12 +26,13 @@
    它的理由（RFC-727 记的上传规则）就是终态。
 6. **删除 `resolveWorkspaceRef`**：没有生产读者，由守护进程一侧计算、不在托管线上（设计门四种变体探针：辅助命令的请求与回答、命令日志字节不变）；SC 的端口与本地 / 托管实现、TE 的视图，用例 3 个
    （`rfc370-isolation-workspace-bindings` 在 `expect<unknown>` 里断言它，只在运行时报错）。**唯一的可见差异**：任务镜像若回了格式不对的 resolve 路径（自家代码，实际到不了），今天在合并代理跑完后以
-   `hosted-workspace-path-invalid` 失败（托管适配器为这个没人读的字段解析路径），删除后冲突转人工处理。`isolationRef` 留下（删它会改托管 `isolation` 的请求与回答 JSON 与命令日志）。
+   `hosted-workspace-path-invalid` 失败（托管适配器为这个没人读的字段解析路径），删除后冲突转人工处理；回答里干脆没有这个字段时今天抛 `TypeError`，删除后照常走（`resolved` 为真按已解决，否则转人工）——同版本的任务镜像总是带上它（`nodeIsolation.ts` 的 `finishConflictResolution`），实际到不了（实现门 N2）。`isolationRef` 留下（删它会改托管 `isolation` 的请求与回答 JSON 与命令日志）。
 7. **守卫**（`tests/architecture/rfc726-workspace-ref-brand-boundary.test.ts`）：
    - 普查入口 6 → 19（端口 12 个与 `engine/wrapper/wrapperBodyScope.ts`）；名字正则加 `scopeRoot`（`resolveWorkspaceRef` 留在正则里，重新加成裸字段会被抓到），无名清单加 5 个键；普查 106 → 150 个键；
      DEFERRED 35 → 47（第 2 条的三类，各写原因或去处）；点名清单 23；带品牌的记录按源码精确（约 112）。
    - 精度修正，各带负对照：数组按元素类型判；键的路径跳过 TypeScript 库的工具类型别名（今天的 106 个键不变）；带品牌的记录按声明、按字段认（`Pick` / `Omit` / 索引访问只在保留带品牌字段时算，
-     同名记录按 import 解析；纯语法，约 0.6 s、不建程序），去掉 9 个假阳性；品牌作调用的类型实参算铸造（构造调用不算，今天没有这种写法）。
+     同名记录按 import 解析；纯语法，约 0.6 s、不建程序），去掉 9 个假阳性；品牌作调用的类型实参算铸造（构造调用不算，今天没有这种写法；带品牌的记录作类型实参不算——`runAssembly<…, IsoHandle>`、
+     `createWrapperScopeDriver<TaskMechanicsState>` 这类合法的实例化长得一样，实现门 S2 试过会误报）；行内 `import('…').WorkspaceRef` 与这样引进来的带品牌记录照样算（实现门 S1：改写检测时丢了，已补回并加负对照）。
    - **不做** `any` 流入的扫描（设计门 S1）：类型检查器版本精确、零误报，但完整版单跑 31 s / 7.0 GB、只查有注解目标的版本 7.6 s / 3.5 GB，放进共享进程池会压垮小内存 runner
      （`tests/rfc635-memory-heavy-units-on-small-runners.test.ts` 记过），而显式 `any` 已是 lint 失败，剩下的缺口只有 `JSON.parse` 直接赋给带品牌变量，记为余项。
 8. **行为不变**：值、存储、摘要、托管辅助命令的输入与输出、错误文本逐字节不变（第 6 条的边角除外）；RFC-724 / 725 对拍、托管适配器 / 归档 / 拒绝、REST 金样与 MCP 面两个引擎全过。
@@ -56,8 +57,7 @@ W5 第二步下（三）：运行族与引擎作用域的引用在类型上不�
 ## 4. 偏离与余项
 
 - **偏离**：三个托管接收端各自解码（比在最后一跳统一解码多两个点名文件），换来最后一跳只收带品牌的值、方言值的解码落在知道部署语义的地方；删除 `resolveWorkspaceRef` 带一处边角差异（第 6 条）。
-- **余项**：`any` 流入带品牌位置的扫描（第 7 条）；`Parameters<…>` / `ReturnType<…>` 派生的别名（`IsolationRestoreRequest`、`ScopeConflictInput`、`TaskReadRow`、`TaskRow` 等 5 个）带品牌却认不出，
-  对它们的强转不报（改动前后一样）；上传的铸造（终态）；`isolationRef`；`removeIfPresent` 的两种值；`CollaborationReviewDispatchInput.scopeRoot` 与 `PortArtifactReadRequest.fallbackWorkspaceRef`（随 collaboration）；
+- **余项**：T2 是语法检查，看不见（实现门 S2）：`any` 或 `as never` 流进带品牌位置（第 7 条；`as never` 在 `src` 里约 70 处、lint 不管）、由注解推断出的类型实参（`const r: WorkspaceRef = cast(…)`）、带品牌的记录作调用的类型实参、`Parameters<…>` / `ReturnType<…>` 派生的别名（`IsolationRestoreRequest`、`ScopeConflictInput`、`TaskReadRow`、`TaskRow` 等 5 个，对它们的强转不报，改动前后一样）；“引擎文件不 import SC”今天成立但不是每个引擎目录都有守卫（`engine/wrapper/wrapperBodyScope.ts` 加一行 SC import 能过全部架构用例，实现门 N4）；上传的铸造（终态）；`isolationRef`；`removeIfPresent` 的两种值；`CollaborationReviewDispatchInput.scopeRoot` 与 `PortArtifactReadRequest.fallbackWorkspaceRef`（随 collaboration）；
   W5 第三步；W4-E5。
 
 ## 5. 设计门（2026-12-20，本会话派生的只读 subagent，只审功能）
@@ -69,3 +69,24 @@ W5 第二步下（三）：运行族与引擎作用域的引用在类型上不�
 - **实测**：66 个行为文件两个引擎基线 1,035 → 候选 1,040，同名、零状态变化；托管最后一跳 10 个输入 × 2、三个接收端 8 个输入、托管输出校验、托管冲突解决四种变体与本地别名翻译的 1,180 行 JSON
   除第 6 条外逐字节相同；托管 `run-script` 命令的输入与拒绝相同。静态门禁全过；守卫单跑 3.3 s / 1.13 GB → 3.9 s / 1.39 GB。变异 41 个抓 40 个（tsgo 14、守卫 18、行为 8），存活的一个即 S4。
 - **实现**以门的模拟补丁为起点，在其上给节点运行写视图带品牌、补托管脚本请求的钉点。
+
+## 6. 集中验证（2026-12-20，scratch 副本，与主树逐文件一致）
+
+- **静态**（候选 `a67624cfc`）：全部包的 `tsgo`、改动的 TS 文件 eslint `--max-warnings 0`、prettier、`lint:promises`、depcheck（5,169 个模块，0 违规）、`sync:backend-pool --check`、`architecture-report --gates` 全过。
+- **核心层**（CI 同形的 SQLite 四分片）：26,666 过、1 失败——节点运行写视图带品牌后多出四个带品牌的记录（两个写视图与给它们起别名的两个端口补丁），守卫的记录清单没跟上；补进清单（`f775d6271`），复跑守卫、
+  guard-manifest 与夹具读写边界的守卫 79 过。
+- **PostgreSQL 半边**（设计门列出的按引擎参数化的受影响文件、本 RFC 改到的用例与 CI PostgreSQL 通道的文件，共 533 个，一个进程）：4,948 过、8 跳过、0 失败；`rfc311-perf-guards` 两个引擎一起跑 15 / 15 过。
+
+## 7. 实现门（2026-12-20，本会话派生的只读 subagent，只审功能）
+
+- **对象**：候选 `f775d6271`（`ce4db9cda` 之上 50 个路径）。结论：通过、无 blocking；两个引擎、两种部署形态上行为与基线相同，只差记下的 resolve 路径边角与它没记的一面（N2）。
+  每个带品牌的字段的值都来自已带品牌的来源，没有哪种部署把方言值送进带品牌的字段；三类划分与代码一致。探针 243 条转写（最后一跳 16 个输入 × 5 个相对路径、三个接收端、保留期引用、托管运行与校验、本地别名翻译）
+  除托管合并冲突的 8 个变体外逐字节相同，那 8 个里请求、回答与合并代理的工作目录都相同，差异只在删除的字段与记下的边角。SQLite 定向 187 个文件 1,961 过、回归集 500 个文件 4,205 过；
+  两个引擎 270 个文件 4,358 过（2 个是并行建模板库撞车，单跑基线与候选都过）；CI 同形的 24 个核心单元 10,040 过（一条 5 s 超时的用例在两边都受负载影响）。变异 49 个抓 38 个。
+- **S1（守卫丢了行内 import 类型的铸造）**：改写检测时 `import('…').WorkspaceRef`、这样引进来的带品牌记录、作类型实参的这种写法都不再报（基线报）→ 补回两处检测并加负对照；把这种强转写进
+  `crewstation/taskDeletionContent.ts` 的变异现被守卫抓到。
+- **S2（余项清单把 T2 的盲点说少了）**：`as never` 转发、注解推断的类型实参、带品牌的记录作类型实参都能过 → §4 与守卫文件头照实列出；试过把记录也算进类型实参的规则，生产里的合法实例化
+  （`runAssembly<…, IsoHandle>` 五处、`createWrapperScopeDriver<TaskMechanicsState>`）会被误报，保留只认品牌本身。
+- **细节**：N1 推迟清单用例标题的计数改为 47；N2 边角的另一面记进 §0 第 6 条；N3 边角与删掉的字段在本地适配器上没有用例钉住——输入对同版本的任务镜像不可达，不为它钉住偶然行为，记下；
+  N4 引擎目录 import 规则的覆盖缺口记进 §4；N5 方言一组的去处改写成“内容接收端的方言（只有托管里是引用）”，与 §0 第 2 条的三类一致。
+- **复验**：守卫、guard-manifest、rfc317 三个与夹具读写边界的守卫 79 过；S1 的变异被抓到；静态检查改动文件全过。

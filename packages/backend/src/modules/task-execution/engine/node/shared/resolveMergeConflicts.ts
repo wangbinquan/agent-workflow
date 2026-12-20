@@ -28,7 +28,7 @@ export async function resolveMergeConflicts(
   const mergeNodeId = ports.template.mergeResolveNodeId(opts.nodeId, opts.iteration)
   const runAgent = async (
     _legacyPrompt: string,
-    cwd: string,
+    cwd: MergeConflictRequest['containerPath'],
     manifest: MergeConflictManifest,
   ): Promise<void> => {
     const sessionRunId = await ports.ledger.mintNodeRun({

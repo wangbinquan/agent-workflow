@@ -1,5 +1,6 @@
 import type { TaskMemorySnapshotPort } from './taskMemorySnapshots'
 import type { ClarifyMindmapConfig } from '@agent-workflow/shared'
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 // Runner: spawn ONE opencode subprocess for one node_run, stream its output
 // into the DB, persist the parsed envelope, and clean up.
 //
@@ -171,7 +172,10 @@ export interface TaskAgentRunPolicy {
   inputs: Record<string, string>
   /** Enforce that the Agent subprocess cannot mutate Git control state. */
   gitMutationPolicy?: 'read-only'
-  /** Template variable substitutions for {{__repo_path__}} etc. */
+  /**
+   * Template variable substitutions for {{__repo_path__}} etc. `repoPath` is the `{{__repo_path__}}` value (an iso
+   * worktree or the task's repository path), not a reference (RFC-728).
+   */
   templateMeta: {
     repoPath: string
     baseBranch: string
@@ -188,8 +192,10 @@ export interface TaskAgentRunPolicy {
      * source of truth.
      */
     repos?: Array<{
-      repoPath: string
-      worktreePath: string
+      /** RFC-728: the mount's source repository, in the stored spelling (RFC-727). */
+      repoPath: RepositoryRef | ''
+      /** RFC-728: the mount's worktree (an iso worktree, or a canonical one); also the run's mount references. */
+      worktreePath: WorkspaceRef
       mountPath: string
       baseBranch: string
     }>

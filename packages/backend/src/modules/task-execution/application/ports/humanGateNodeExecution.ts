@@ -1,4 +1,5 @@
 import type { WorkflowDefinition } from '@agent-workflow/shared'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { CollaborationRuntimeMechanics } from './collaborationRuntimeMechanics'
 import type { NodeRunLedger, NodeRunIdentityFactory, Logger } from './executionKernel'
 import type { NodeExecutionPersistence } from './nodeExecutionPersistence'
@@ -20,7 +21,8 @@ export interface ReviewNodeExecutionPorts {
   readonly taskId: string
   readonly appHome: string
   readonly definition: WorkflowDefinition
-  readonly scopeRoot: string
+  /** RFC-728: the scope's root (the task root, or a wrapper body's iso container). */
+  readonly scopeRoot: WorkspaceRef
   readonly repoMounts: readonly string[]
   portFallbackMount(mounts: readonly string[]): string
   dispatchReviewNode: BoundGate<HumanGateCollaboration['dispatchReviewNode']>

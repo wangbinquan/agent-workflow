@@ -1102,11 +1102,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
           } finally {
             ack.resolve()
           }
-          expect<unknown>(await pending).toEqual({
-            resolved: true,
-            unresolved: [],
-            resolveIsoPath: 'memory:resolve:',
-          })
+          expect<unknown>(await pending).toEqual({ resolved: true, unresolved: [] })
           expect(invocations).toEqual([
             {
               prompt: 'same resolver callback',

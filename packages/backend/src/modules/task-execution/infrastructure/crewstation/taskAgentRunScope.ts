@@ -24,6 +24,7 @@ import {
 } from './agentInvocationPreparation'
 import type { HostedExecution } from './execution'
 import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 import { hostedVolumeLocation } from './hostedVolumeLocation'
 
 /** The hosted task-run selection's inputs (declared with the adapter that interprets them). */
@@ -98,12 +99,17 @@ export function openHostedTaskAgentRun(
       capture: () => input.helper.call(location.taskId, 'git-control', { path: location.path }),
     },
     outputValidation: {
+      // RFC-728: the request carries this purpose's content dialect (`outputWorkspaceRef` above), a workspace reference
+      // in a hosted deployment — decoded here, in its stored spelling.
       resolve: (request) =>
         input.helper.call(location.taskId, 'validate-output', {
           rawContent: request.rawContent,
           kind: request.kind,
           port: request.port,
-          worktreePath: hostedVolumeLocation(input.locations, request.workspaceRef).path,
+          worktreePath: hostedVolumeLocation(
+            input.locations,
+            storedWorkspaceRef(request.workspaceRef),
+          ).path,
         }),
     },
     selectMaterial() {

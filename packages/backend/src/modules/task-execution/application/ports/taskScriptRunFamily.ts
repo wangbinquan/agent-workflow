@@ -1,5 +1,6 @@
 import type { ScriptFailureCode, ScriptLanguage, WorkflowNode } from '@agent-workflow/shared'
 import type { Logger } from '@/platform/logging/logger'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { NodeExecutionPersistence } from './nodeExecutionPersistence'
 import type { TaskExecutionContextRef } from './taskExecutionTopology'
 import type { TaskExecutionEffectPersistence } from './taskExecutionEffectStore'
@@ -71,8 +72,10 @@ export interface TaskScriptRunRequest {
   readonly node: WorkflowNode
   readonly inputs: Record<string, string>
   readonly runContent: TaskScriptRunContent
-  readonly workspaceRef: string
-  readonly repositories: ReadonlyArray<{ readonly name: string; readonly reference: string }>
+  /** RFC-728: the attempt's workspace (its iso worktree, or the scope root without a handle). */
+  readonly workspaceRef: WorkspaceRef
+  /** RFC-728: each repository's worktree — a workspace reference, under the name `reference`. */
+  readonly repositories: ReadonlyArray<{ readonly name: string; readonly reference: WorkspaceRef }>
   readonly taskId: string
   readonly nodeId: string
   readonly nodeRunId: string

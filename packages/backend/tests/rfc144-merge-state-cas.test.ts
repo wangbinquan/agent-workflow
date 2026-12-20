@@ -1,4 +1,5 @@
 import { taskAggregateWrite } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
+import { wsRef } from './helpers/workspaceRefs'
 import { withTargetMintIdentity } from './helpers/rfc395Mint'
 // RFC-144 T2 —— merge_state 的两条写路径：状态机 CAS 迁移，与铸行时的 supersede 闭包。
 //
@@ -126,7 +127,7 @@ describeEachProvider('RFC-144 merge_state 迁移 —— happy path', (harness) =
       event: { kind: 'begin-isolation' },
       extra: {
         runtime: {
-          isoWorktreePath: '/iso/x',
+          isoWorktreePath: wsRef('/iso/x'),
         },
         checkpoint: {
           checkpoints: [{ mountPath: '', isolationBase: 'sha-base' }],
@@ -211,7 +212,7 @@ describeEachProvider('RFC-144 merge_state 迁移 —— happy path', (harness) =
       event: { kind: 'begin-isolation' },
       extra: {
         runtime: {
-          isoWorktreePath: '/iso/old',
+          isoWorktreePath: wsRef('/iso/old'),
         },
         checkpoint: {
           checkpoints: [{ mountPath: '', isolationBase: 'sha-old' }],
@@ -224,7 +225,7 @@ describeEachProvider('RFC-144 merge_state 迁移 —— happy path', (harness) =
       event: { kind: 'begin-isolation' },
       extra: {
         runtime: {
-          isoWorktreePath: '/iso/new',
+          isoWorktreePath: wsRef('/iso/new'),
         },
         checkpoint: {
           checkpoints: [{ mountPath: '', isolationBase: 'sha-new' }],
@@ -305,7 +306,7 @@ describeEachProvider('RFC-144 merge_state 迁移 —— CAS 竞态', (harness) =
         event: { kind: 'begin-isolation' },
         extra: {
           runtime: {
-            isoWorktreePath: '/iso/loser',
+            isoWorktreePath: wsRef('/iso/loser'),
           },
         },
       }),

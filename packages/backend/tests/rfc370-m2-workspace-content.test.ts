@@ -346,7 +346,7 @@ test('remote merge Agent resolution uses task-volume references and preserves an
         })
       },
     })
-    expect(resolved).toEqual({ resolved: true, unresolved: [], resolveWorkspaceRef: null })
+    expect(resolved).toEqual({ resolved: true, unresolved: [] })
     expect(readFileSync(join(baseline, 'file.txt'), 'utf8')).toBe('resolved\n')
     expect(existsSync(join(f.root, parseHostedWorkspaceReference(preserved!).relative))).toBe(false)
     await scope.discard(merge.workspace)

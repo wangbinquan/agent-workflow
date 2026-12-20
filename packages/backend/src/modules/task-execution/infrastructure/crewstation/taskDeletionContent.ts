@@ -6,6 +6,7 @@ import {
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { TaskDeletionContentEffects } from '../../application/ports/taskDeletionContentEffects'
 import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 import { hostedVolumeLocation } from './hostedVolumeLocation'
 
 /** The deletion journal captures physical ownership before its task rows are
@@ -34,7 +35,9 @@ export function createHostedTaskDeletionContent(input: {
     },
     async removeIfPresent(reference) {
       if (!reference.startsWith(PREFIX)) {
-        const location = hostedVolumeLocation(input.locations, reference)
+        // RFC-728: a non-retention reference is a cleanup plan's worktree (a workspace reference; `directories` above
+        // answers retention references only) — decoded here, in its stored spelling.
+        const location = hostedVolumeLocation(input.locations, storedWorkspaceRef(reference))
         if (!(await available(location.taskId))) return
         await input.helper.call(location.taskId, 'delete-task-content', { path: location.path })
         return

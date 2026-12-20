@@ -2,7 +2,7 @@
 
 - **状态**：In Progress（2026-12-20，设计门之后；同日 Draft）。依据：只读 subagent 的调研（主树 HEAD `986f6a7ba` 加 RFC-727 未提交的实现，Q1～Q9，`file:line` 逐条，并在 scratch 副本里整批模拟、`tsgo` 实测）。用户 2026-12-04
   「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读
-  subagent 执行，只审功能；设计门 2026-12-20 在 RFC-727 提交之后跑、通过（无 blocking，应改已折入 design §0～§2，记录见 design §5）。
+  subagent 执行，只审功能；设计门 2026-12-20 在 RFC-727 提交之后跑、通过（无 blocking，应改已折入 design §0～§2，记录见 design §5）；实现门同日通过（无 blocking，处置与复验见 design §7），集中验证见 design §6。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.3 的 W5；承接 [RFC-727](../RFC-727-isolation-family-references/proposal.md) 的余项（design §0 第 3、6、8 条与 §4：
   运行族端口的引用与托管最后一跳、引擎的 `scopeRoot`）。
 

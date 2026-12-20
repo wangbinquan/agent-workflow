@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { wsRef } from './helpers/workspaceRefs'
 import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
@@ -201,7 +202,7 @@ describeEachProvider(
         createReviewNodeExecutionPorts({
           taskId: seeded.taskId,
           definition: input.definition,
-          scopeRoot: input.scopeRoot,
+          scopeRoot: wsRef(input.scopeRoot),
           repos: [],
           opts: {
             appHome: APP_HOME,

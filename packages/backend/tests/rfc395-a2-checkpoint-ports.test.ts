@@ -1,4 +1,5 @@
 import { createTestIsolationBinding } from './helpers/executionKernel'
+import { wsRef } from './helpers/workspaceRefs'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
@@ -94,7 +95,7 @@ describeEachProvider('RFC-395 II-a A2 checkpoint list ports', (harness) => {
         event: { kind: 'begin-isolation' },
         extra: {
           runtime: {
-            isoWorktreePath: '/iso/run',
+            isoWorktreePath: wsRef('/iso/run'),
           },
           checkpoint: {
             checkpoints: [{ mountPath, isolationBase: 'base', submodules: topology }],

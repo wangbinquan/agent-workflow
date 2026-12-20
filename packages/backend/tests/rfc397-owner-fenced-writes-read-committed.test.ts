@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 // RFC-397 — CI run 41052627131: proposal §1.2 traced exhausted 40001 retries to
 // SERIALIZABLE owner-fenced writers; §1.3 showed that removing the fence kept stale
 // snapshots. These tests retain the fence and prove fresh reads, family locking,
@@ -660,7 +661,7 @@ describeEachProvider('RFC-397 functional contracts', (h) => {
                 prepNodeRunId: f.runId,
                 finishedAt: 30,
                 task: {
-                  worktreePath: '/tmp/rfc397',
+                  worktreePath: wsRef('/tmp/rfc397'),
                   branch: 'main',
                   baseCommit: null,
                   repoPath: '',
@@ -844,10 +845,10 @@ describeEachProvider('RFC-397 functional contracts', (h) => {
                 prepNodeRunId: other.runId,
                 finishedAt: 30,
                 task: {
-                  worktreePath: '/tmp',
+                  worktreePath: wsRef('/tmp'),
                   branch: 'main',
                   baseCommit: null,
-                  repoPath: '/tmp',
+                  repoPath: repoRef('/tmp'),
                   repoUrl: null,
                   cachedRepoId: null,
                   baseBranch: 'main',

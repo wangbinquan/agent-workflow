@@ -5,6 +5,7 @@
 // (`nodeRunTableWrite`) still renames its stable names (opencodeSessionId → session_id,
 // isoWorktreePath → isolation_root_ref) and keeps writing.
 import { expect, test } from 'bun:test'
+import { wsRef } from './helpers/workspaceRefs'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
@@ -96,7 +97,7 @@ describeEachProvider('RFC-395 D13 NodeRun companion writes take only their own c
     await expect(
       transaction((tx) =>
         compareAndWriteMergeStateInTx(tx, 'r1', null, 'isolating', {
-          runtime: { isoWorktreePath: '/iso' } as never,
+          runtime: { isoWorktreePath: wsRef('/iso') } as never,
         }),
       ),
     ).rejects.toThrow('node-run-write-unknown-column:runtime.isoWorktreePath')
@@ -114,7 +115,7 @@ describeEachProvider('RFC-395 D13 NodeRun companion writes take only their own c
     )
     await transaction((tx) =>
       writeNodeRunProjectionInTx(tx, 'r1', {
-        runtime: { pid: 7, opencodeSessionId: 's1', isoWorktreePath: '/iso' },
+        runtime: { pid: 7, opencodeSessionId: 's1', isoWorktreePath: wsRef('/iso') },
         result: { tokTotal: 5 },
       }),
     )

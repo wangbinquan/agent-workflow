@@ -1,5 +1,6 @@
 // RFC-395 II-a A3: grouped writes retain epoch-1 bytes, CAS predicates and rollback boundaries on both providers.
 import { expect, test } from 'bun:test'
+import { wsRef } from './helpers/workspaceRefs'
 import { ulid } from 'ulid'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
@@ -341,7 +342,7 @@ describeEachProvider('RFC-395 II-a A3 grouped writes', (harness) => {
           nodeRunId: s.id,
           event: { kind: 'begin-isolation' },
           extra: {
-            runtime: { isoWorktreePath: '/lost', wrapperProgressJson: '{"lost":true}' },
+            runtime: { isoWorktreePath: wsRef('/lost'), wrapperProgressJson: '{"lost":true}' },
             checkpoint: { checkpoints: [{ mountPath: '', isolationBase: 'lost-base' }] },
           },
         }),
@@ -412,7 +413,7 @@ describeEachProvider('RFC-395 II-a A3 grouped writes', (harness) => {
       nodeRunId: s.id,
       event: { kind: 'begin-isolation' },
       extra: {
-        runtime: { isoWorktreePath: '/iso', wrapperProgressJson: '{ "round":1 }' },
+        runtime: { isoWorktreePath: wsRef('/iso'), wrapperProgressJson: '{ "round":1 }' },
         checkpoint: {
           checkpoints: [{ mountPath: '', isolationBase: 'base', submodules: topology }],
         },
@@ -444,7 +445,7 @@ describeEachProvider('RFC-395 II-a A3 grouped writes', (harness) => {
         nodeRunId: s.id,
         event: { kind: 'mark-pending-merge' },
         extra: {
-          runtime: { isoWorktreePath: '/wrong' },
+          runtime: { isoWorktreePath: wsRef('/wrong') },
           checkpoint: { checkpoints: [{ mountPath: '', nodeTree: 'wrong' }] },
         },
       }),

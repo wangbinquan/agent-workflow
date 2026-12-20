@@ -84,7 +84,7 @@ export interface MergeConflictPorts {
       conflict: MergeBackConflict,
       input: {
         containerPath: WorkspaceRef
-        runAgent(prompt: string, cwd: string, manifest: MergeConflictManifest): Promise<void>
+        runAgent(prompt: string, cwd: WorkspaceRef, manifest: MergeConflictManifest): Promise<void>
         log: Logger
       },
     ): Promise<{

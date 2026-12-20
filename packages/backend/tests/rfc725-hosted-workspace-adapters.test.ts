@@ -7,6 +7,7 @@
 // and every outcome (value or error name, code and message) must equal the transcript recorded on HEAD 8c08586e1 with the
 // `locate` closure (`fixtures/rfc725-hosted-workspace-adapters.json`, the design gate's probe output).
 import { expect, test } from 'bun:test'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
 import { createHostedPortArtifactContent } from '@/modules/task-execution/infrastructure/crewstation/portArtifactContent'
 import { createHostedTaskDeletionContent } from '@/modules/task-execution/infrastructure/crewstation/taskDeletionContent'
@@ -92,7 +93,10 @@ test('hosted port artifacts and task deletion send the same requests and give th
       ['existsWorkspace', () => content.existsWorkspace(source)],
       ['readWorkspace', () => content.readWorkspace(source)],
       ['readPrefix', () => content.readPrefix(source, 3)],
-      ['deletion.directories', () => deletion.directories('task-x', workspaceRef)],
+      [
+        'deletion.directories',
+        () => deletion.directories('task-x', storedWorkspaceRef(workspaceRef)),
+      ],
       ['deletion.removeIfPresent', () => deletion.removeIfPresent(workspaceRef)],
     ] as const) {
       calls.length = 0

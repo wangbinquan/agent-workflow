@@ -15,7 +15,8 @@ import type { TaskEngineMount } from '../../application/ports/taskEngineMount'
 /** A wrapper body's repositories and container root. */
 export interface WrapperBodyMounts {
   readonly repos: TaskEngineMount[]
-  readonly scopeRoot: string
+  /** RFC-728: the scene's iso container. */
+  readonly scopeRoot: IsoHandle['containerPath']
 }
 
 /**

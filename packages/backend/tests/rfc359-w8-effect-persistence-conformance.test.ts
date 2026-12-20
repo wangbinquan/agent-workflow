@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
 // RFC-359 W8 —— `TaskExecutionEffectPersistence` 端口的双引擎对拍。
@@ -679,10 +680,10 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
         prepNodeRunId: fixture.prepRunId,
         finishedAt,
         task: {
-          worktreePath: '/tmp/wt/w8',
+          worktreePath: wsRef('/tmp/wt/w8'),
           branch: `agent-workflow/${fixture.taskId}`,
           baseCommit: 'deadbeef',
-          repoPath: '/tmp/repo/w8',
+          repoPath: repoRef('/tmp/repo/w8'),
           repoUrl: null,
           cachedRepoId: null,
           baseBranch: 'main',
@@ -692,14 +693,14 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
           {
             taskId: fixture.taskId,
             repoIndex: 0,
-            repoPath: '/tmp/repo/w8',
+            repoPath: repoRef('/tmp/repo/w8'),
             repoUrl: null,
             cachedRepoId: null,
             baseBranch: 'main',
             branch: `agent-workflow/${fixture.taskId}`,
             workingBranch: null,
             baseCommit: 'deadbeef',
-            worktreePath: '/tmp/wt/w8',
+            worktreePath: wsRef('/tmp/wt/w8'),
             worktreeDirName: 'w8',
             mountPath: '',
             subdir: '',
@@ -770,10 +771,10 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
           prepNodeRunId: fixture.prepRunId,
           finishedAt: Date.now(),
           task: {
-            worktreePath: '/tmp/wt/rolled-back',
+            worktreePath: wsRef('/tmp/wt/rolled-back'),
             branch: `agent-workflow/${fixture.taskId}`,
             baseCommit: null,
-            repoPath: '/tmp/repo',
+            repoPath: repoRef('/tmp/repo'),
             repoUrl: null,
             cachedRepoId: null,
             baseBranch: 'main',

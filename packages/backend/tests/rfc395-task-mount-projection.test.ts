@@ -1,4 +1,5 @@
 import type { TaskCreationInput } from '@/modules/task-execution/application/ports/taskCreation'
+import { wsRef } from './helpers/workspaceRefs'
 import { createTaskCreationParticipantInTx } from '@/modules/task-execution/infrastructure/taskCreationParticipant'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -375,7 +376,7 @@ describeEachProvider(
         nodeRunId: 'isolated-run',
         event: { kind: 'begin-isolation' },
         extra: {
-          runtime: { isoWorktreePath: '/isolation' },
+          runtime: { isoWorktreePath: wsRef('/isolation') },
           checkpoint: { checkpoints: [{ mountPath: '', isolationBase: 'base-tree' }] },
         },
       })

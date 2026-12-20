@@ -26,6 +26,7 @@ import type {
 import { HOSTED_TASK_ARTIFACT_OWNER, retainHostedTaskArtifactInTx } from './taskArtifacts'
 import { sha256Hex } from '@/platform/contracts/hash'
 import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 import { hostedVolumeLocation } from './hostedVolumeLocation'
 
 export function createHostedPortArtifactContent(input: {
@@ -41,6 +42,10 @@ export function createHostedPortArtifactContent(input: {
   /** `open` resumes a paused parent: platform file reads need it running. */
   readonly workspace: { open(taskId: string): Promise<{ readonly businessTaskId: string } | null> }
 }): PortArtifactContentEffects {
+  // RFC-728: a hosted content reference is a workspace reference (the hosted purpose hands `scope.workspaceRef` out as
+  // its content dialect; the task read fallback is the task's stored root) — decoded here, in its stored spelling.
+  const locate = (source: PortArtifactWorkspaceFile, relative?: string) =>
+    hostedVolumeLocation(input.locations, storedWorkspaceRef(source.workspaceRef), relative)
   const content = createContentStore({
     db: input.db,
     policy: databaseContentPolicy,
@@ -67,7 +72,7 @@ export function createHostedPortArtifactContent(input: {
     source: PortArtifactWorkspaceFile,
     limit?: number,
   ): Promise<Uint8Array> => {
-    const location = hostedVolumeLocation(input.locations, source.workspaceRef, source.relativePath)
+    const location = locate(source, source.relativePath)
     const workspace = await input.workspace.open(location.taskId)
     if (workspace === null) throw new Error('hosted-workspace-not-found')
     const chunks: Buffer[] = []
@@ -113,7 +118,7 @@ export function createHostedPortArtifactContent(input: {
     )
   }
   const info = (source: PortArtifactWorkspaceFile) => {
-    const location = hostedVolumeLocation(input.locations, source.workspaceRef)
+    const location = locate(source)
     return input.helper.call<{ size: number; linkTarget: PortArtifactLinkTarget }>(
       location.taskId,
       'file-info',
@@ -151,11 +156,7 @@ export function createHostedPortArtifactContent(input: {
     },
     readWorkspace: (source) => readSource(source),
     async existsWorkspace(source) {
-      const location = hostedVolumeLocation(
-        input.locations,
-        source.workspaceRef,
-        source.relativePath,
-      )
+      const location = locate(source, source.relativePath)
       return input.helper.call(location.taskId, 'exists', { path: location.path })
     },
   }
