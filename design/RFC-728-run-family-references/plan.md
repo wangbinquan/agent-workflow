@@ -1,14 +1,14 @@
 # RFC-728 实施计划
 
 单个 RFC、单批提交（CLAUDE.md 文首第 1 条：先写完全部实现与用例，再集中验证）。设计门由本会话派生的只读 subagent 执行（只审功能），在 RFC-727 提交之后、在 scratch 副本里整批模拟实现并实测；
-实现以它的模拟补丁为起点。集中验证在与共享主树逐文件一致的 scratch 副本里进行。排在 RFC-727 之后。
+实现以它的模拟补丁为起点。集中验证在与共享主树逐文件一致的 scratch 副本里进行。排在 RFC-727 之后。设计门已跑（2026-12-20，design §5）：实现以它的模拟补丁（42 个路径）为起点，在其上给节点运行写视图带品牌、补托管脚本请求的钉点；`any` 流入的扫描不做。
 
 ## 1. 任务
 
-- **RFC-728-T1 运行族与事实端口带品牌**：design §0 第 1 条的字段；用例的字面量改用 `tests/helpers/workspaceRefs.ts`。
+- **RFC-728-T1 运行族与事实端口带品牌**：design §0 第 1 条的字段（含延迟准备结算投影与节点运行写视图）；用例的字面量改用 `tests/helpers/workspaceRefs.ts`；托管 `run-script` 请求的钉点。
 - **RFC-728-T2 托管最后一跳**：`hostedVolumeLocation` 收 `WorkspaceRef | ''`、用 `workspaceRefOrNull`；三个托管接收端以 `storedWorkspaceRef` 解码。
-- **RFC-728-T3 删除 `resolveWorkspaceRef`**：端口、本地与托管实现、TE 的视图与用例。
-- **RFC-728-T4 守卫**：普查入口、名字正则与无名清单、放行表的 12 项“不是引用”、点名清单、三处精度修正与负对照；`architecture/guard-manifest.json` 的行数。
+- **RFC-728-T3 删除 `resolveWorkspaceRef`**：端口、本地与托管实现、TE 的视图与 3 个用例。
+- **RFC-728-T4 守卫**：普查入口（19 个）、名字正则与无名清单、放行表的三类、点名清单（23）、精度修正与负对照；`architecture/guard-manifest.json` 的行数。
 
 依赖：T1 → T2；T3 独立；T4 收尾。
 
