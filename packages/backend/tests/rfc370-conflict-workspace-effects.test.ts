@@ -25,6 +25,7 @@ import {
   materializeActionWorkspace,
 } from '../src/modules/development-automation/application/actionWorkspace'
 import { businessTreeDigestOf } from './helpers/developmentActionWorkspace'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import {
   selectActionWorkspaceEffects,
   selectDevelopmentWorkspaceEffectBinding,
@@ -65,7 +66,7 @@ function git(cwd: string, ...args: string[]) {
 }
 function prepareInput() {
   return {
-    baselineRepoPath: codec.reference(repo),
+    baselineRepoPath: codec.repository(repo),
     sourceSha,
     targetSha,
     workspacesRoot: codec.reference(join(home, 'workspaces')),
@@ -117,10 +118,10 @@ describe('complete SC conflict workspace owner', () => {
     }
     const prepared = await participant.prepare(
       withHook({
-        baselineRepoPath: repo,
+        baselineRepoPath: repoRef(repo),
         sourceSha,
         targetSha,
-        workspacesRoot: join(home, 'native-hook-workspaces'),
+        workspacesRoot: wsRef(join(home, 'native-hook-workspaces')),
       }),
     )
     expect(reads).toBe(0)
@@ -409,7 +410,7 @@ describe('DA action workspace keeps the selected reference interpreter and origi
     const pending = materializeActionWorkspace(
       deps,
       {
-        baselineRepoPath: codec.reference(repo),
+        baselineRepoPath: codec.repository(repo),
         baselineSha: sourceSha,
         seedRef: 'seed-1',
         bundles: [{ bundleId: bundle.bundleId, mountPath }],

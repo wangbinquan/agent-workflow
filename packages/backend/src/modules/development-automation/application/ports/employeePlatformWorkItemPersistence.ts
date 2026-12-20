@@ -1,3 +1,4 @@
+import type { RepositoryRef } from '@/modules/source-control/public/types'
 import type {
   EmployeeCaseWorkspaceRow,
   EmployeeCaseWorkspaceRows,
@@ -50,7 +51,7 @@ export interface EmployeeChangeCandidateRecord {
 export interface EmployeePlatformWorkItemPersistence {
   currentWorkspace(caseId: string): Promise<{
     readonly row: EmployeeCaseWorkspaceRow
-    readonly repositoryLocalPath: string
+    readonly repositoryLocalPath: RepositoryRef
   } | null>
   prepareApprovalSaga(
     input: PrepareEmployeeApprovalSagaInput,

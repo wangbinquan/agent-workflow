@@ -53,6 +53,8 @@ import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixtur
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { createAgent } from './helpers/model/resourceWrites'
+import { wsRef } from './helpers/workspaceRefs'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import {
   neverPruneTerminalWorkspaces,
@@ -81,8 +83,8 @@ interface Harness {
   appHome: string
   /** exact baseline sha（workspace 由它 clone + detach）。 */
   baselineSha: string
-  /** DA 侧物化形状的 action workspace：detached clone + 未提交 overlay。 */
-  workspacePath: string
+  /** DA 侧物化形状的 action workspace：detached clone + 未提交 overlay（RFC-729: handed over as a reference）。 */
+  workspacePath: WorkspaceRef
   agentId: string
   tmp: string
   actor: Actor
@@ -130,7 +132,7 @@ async function buildHarness(): Promise<Harness> {
   // 「workspace 是什么」只依赖形状：git checkout + 未提交 overlay + exclude）。
   // 必须落 appHome 之下：RFC-308 exclude participant 拒绝平台家外的 worktree
   // （workspace-exclude-owner-mismatch）——这是对 DA 物化落点的真实集成约束。
-  const workspacePath = join(appHome, 'de-workspaces', 'ws')
+  const workspacePath = wsRef(join(appHome, 'de-workspaces', 'ws'))
   mkdirSync(join(appHome, 'de-workspaces'), { recursive: true })
   git(appHome, 'clone', '--no-hardlinks', '-q', baseline, workspacePath)
   git(workspacePath, 'checkout', '-q', '--detach', sha)
@@ -380,7 +382,7 @@ describe('rfc310 pr4 — digital-employee host execution (real subprocess)', () 
 
     const bad3 = await r.launch({
       ...launchInput(h, 'ar-v3'),
-      workspacePath: join(h.tmp, 'nowhere'),
+      workspacePath: wsRef(join(h.tmp, 'nowhere')),
     })
     expect(!bad3.ok && bad3.failure.code).toBe('de-workspace-unavailable')
 

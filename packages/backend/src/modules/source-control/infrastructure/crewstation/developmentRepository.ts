@@ -1,3 +1,4 @@
+import type { RepositoryRef } from '../../domain/workspaceRef'
 import type { RepositoryWorkspaceTaskPorts } from '../../composition/required-ports'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -61,7 +62,10 @@ export function createHostedDevelopmentRepositoryPreparation(input: {
             throw error
           }
           if (row.urlHash !== frozen.urlHash) throw new Error('cached-repo-identity-mismatch')
-          const localPath = hostedWorkspaceReference(input.taskId, resolved.path)
+          const localPath = hostedWorkspaceReference(
+            input.taskId,
+            resolved.path,
+          ) as string as RepositoryRef
           if (
             !(await store.updateCachedRepo(
               row.id,

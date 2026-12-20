@@ -24,6 +24,7 @@ import { createGraphExecutionConsumption } from '@/modules/development-automatio
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import { describeEachProvider } from './helpers/eachProvider'
 import { graphFixture } from './helpers/graphDesign'
+import { repoRef as asRepositoryRef } from './helpers/workspaceRefs'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import {
@@ -122,7 +123,9 @@ describeEachProvider('RFC-396 selected workspace material and recovery', (harnes
               effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
             })
           : createHostedEmployeeCaseWorkspaceOperations({ helper }).operations
-      const repoRef = deployment === 'standalone' ? repository : 'cs-workspace:task/repo'
+      const repoRef = asRepositoryRef(
+        deployment === 'standalone' ? repository : 'cs-workspace:task/repo',
+      )
       const resolved = await sourceControl.resolveBaseline({
         baselineRepoPath: repoRef,
         preferredBranch: 'main',

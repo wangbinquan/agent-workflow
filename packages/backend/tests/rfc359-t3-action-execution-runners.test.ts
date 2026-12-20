@@ -50,6 +50,8 @@ import {
 import { sha256Hex } from '@/platform/contracts/hash'
 import { DrizzleTaskArtifactPathQueries } from '@/modules/task-execution/infrastructure/taskArtifactPathQueries'
 import { describeEachProvider } from './helpers/eachProvider'
+import { wsRef } from './helpers/workspaceRefs'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
@@ -145,10 +147,11 @@ function fakeEnvironment(
   return { env, launches, cancels }
 }
 
-function workspaceDir(): string {
+/** RFC-729: the borrowed scene, as development automation hands it over (a workspace reference). */
+function workspaceDir(): WorkspaceRef {
   const dir = mkdtempSync(join(tmpdir(), 'aw-rfc359-t3-'))
   mkdirSync(join(dir, '.git'), { recursive: true })
-  return dir
+  return wsRef(dir)
 }
 
 describeEachProvider('RFC-359 T3 —— 借用工作区的平台输入', (harness) => {
@@ -299,7 +302,7 @@ describeEachProvider('RFC-359 T3 —— agent 动作执行器（F-H2-2）', (har
         failure: { code: 'de-baseline-invalid' },
       })
       expect(
-        await runner.launch({ ...base, workspacePath: join(workspace, 'nope') }),
+        await runner.launch({ ...base, workspacePath: wsRef(join(workspace, 'nope')) }),
       ).toMatchObject({ ok: false, failure: { code: 'de-workspace-unavailable' } })
     } finally {
       rmSync(workspace, { recursive: true, force: true })

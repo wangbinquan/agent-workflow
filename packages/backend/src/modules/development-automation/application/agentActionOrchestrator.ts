@@ -18,6 +18,7 @@
 // requirement/pipeline bundles 作为 platformInputPaths 冻结到 task row，节点
 // 隔离快照逐轮 force-include；workspace protected-root 对拍保持只读边界。
 
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 import { randomBytes } from 'node:crypto'
 import { ulid } from 'ulid'
 
@@ -80,7 +81,7 @@ interface FeedbackAttemptSnapshot {
  * turn a retry into a different task.
  */
 interface FrozenAttemptReplay {
-  readonly baselineRepoPath: string
+  readonly baselineRepoPath: RepositoryRef
   readonly baselineSha: string
   readonly seedRef: string | null
   readonly requirementBundle: AgentInputManifestV1['requirementBundle']
@@ -111,11 +112,11 @@ interface AttemptPreState {
   readonly scriptRef: string | null
   readonly templateSupplement: string | null
   readonly budget: AttemptBudget
-  readonly baselineRepoPath: string
+  readonly baselineRepoPath: RepositoryRef
   readonly baselineSha: string
   readonly seedRef: string | null
   readonly bundles: readonly { readonly bundleId: string; readonly mountPath: string }[]
-  readonly workspacePath: string
+  readonly workspacePath: WorkspaceRef
   readonly businessTreeDigest: string
   /** WorkspaceValidationPort.capturePreState 的 opaque JSON。 */
   readonly preStateJson: string
@@ -393,7 +394,7 @@ export async function launchAgentAttempt(
   // 被 finish 的「冲突集之外不得有改动」如实拒掉。
   let conflictPaths: readonly string[] | null = null
   let conflictPin: { readonly sourceSha: string; readonly targetSha: string } | undefined
-  let workspace: { readonly workspacePath: string; readonly businessTreeDigest: string }
+  let workspace: { readonly workspacePath: WorkspaceRef; readonly businessTreeDigest: string }
   if (definition.workspaceMode === 'edit-conflicts') {
     const conflict = input.frozenReplay?.conflict ?? input.conflictInput
     if (conflict === undefined) {

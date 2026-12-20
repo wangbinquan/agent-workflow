@@ -2,6 +2,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { RepositoryRef } from '@/modules/source-control/public/types'
+import { repoRef } from './workspaceRefs'
 /**
  * Test-only adapter for fixtures whose "cached repository" is an intentionally
  * local, already-prepared Git directory. Production composition must use the
@@ -11,7 +13,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 export function staticCachedRepositoryPreparation(db: PersistenceDb): {
   readonly prepare: (input: { readonly repositoryId: string }) => Promise<{
     readonly id: string
-    readonly localPath: string
+    readonly localPath: RepositoryRef
     readonly defaultBranch: string | null
   }>
 } {
@@ -31,7 +33,8 @@ export function staticCachedRepositoryPreparation(db: PersistenceDb): {
       if (row === undefined) {
         throw new Error(`cached repository is unavailable: ${input.repositoryId}`)
       }
-      return row
+      // RFC-729: the row mapper stands where Source Control mints the cached repository's reference.
+      return { ...row, localPath: repoRef(row.localPath) }
     },
   }
 }

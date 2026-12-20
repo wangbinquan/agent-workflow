@@ -126,7 +126,9 @@ export async function applyTaskWorkspaceUploads(
           {
             workspace: {
               // RFC-727: bound by the launch's upload rule — uploads run only when the preparation succeeded
-              // (`earlyError === null`) and was not deferred (`application/launch/rootTaskLaunch.ts`).
+              // (`earlyError === null`) and was not deferred (`application/launch/rootTaskLaunch.ts`). RFC-729: a
+              // borrowed scene arrives branded through the host-launch ports, but the native upload plan's root is
+              // still a string (and a deferred root is `''`), so the mint stays.
               workspaceRef: boundWorkspaceRef(plan.worktreePath),
               generation: String(prepared.ownerFence),
               version: String(prepared.version),

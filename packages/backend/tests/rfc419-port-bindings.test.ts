@@ -9,6 +9,7 @@ import {
   launchActionHostTask,
 } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
 import { createActionExecutionEnvironment } from '@/modules/task-execution/composition/actionExecutionEnvironment'
+import { wsRef } from './helpers/workspaceRefs'
 
 const snapshot = { $schema_version: 2, inputs: [], nodes: [], edges: [] }
 
@@ -96,7 +97,7 @@ test('the action environment launches through the adapter and returns the launch
 
 test('the borrowed workspace prepares the caller directory and settles exactly once', async () => {
   const participant = borrowedPostgresqlWorkspace({
-    workspacePath: '/scene',
+    workspacePath: wsRef('/scene'),
     baselineSha: 'd'.repeat(40),
   })
   const committed = await participant.prepare({ taskId: 'task-1' } as never)

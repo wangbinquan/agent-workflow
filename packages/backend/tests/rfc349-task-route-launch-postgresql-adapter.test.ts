@@ -62,6 +62,7 @@ import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import type { ProtectedMrLaunchGuard } from '@/modules/integration/application/ports/mrTerminalControl'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+import { wsRef } from './helpers/workspaceRefs'
 
 interface SqlResponse {
   readonly objects?: readonly Record<string, unknown>[]
@@ -324,7 +325,7 @@ async function workspaceParticipant(input: {
         cachedRepoId: null,
         repoGroupId: null,
         repoGroupName: null,
-        worktreePath,
+        worktreePath: wsRef(worktreePath),
         baseBranch: 'main',
         branch: `agent-workflow/${request.taskId}`,
         baseCommit: 'base-commit',
@@ -904,7 +905,7 @@ function gitMetadataHarness(
           cachedRepoId: null,
           repoGroupId: null,
           repoGroupName: null,
-          worktreePath: '/controlled/task-worktree',
+          worktreePath: wsRef('/controlled/task-worktree'),
           baseBranch: 'main',
           branch: `agent-workflow/${request.taskId}`,
           baseCommit: null,

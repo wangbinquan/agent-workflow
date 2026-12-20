@@ -39,13 +39,14 @@ import type { FactCellValue } from '@/modules/development-automation/domain/fact
 import { createAutomationPolicy, publishAutomationPolicy } from './helpers/digitalEmployeeStore'
 import { buildPr3Fixture, type ProviderPr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
+import { wsRef } from './helpers/workspaceRefs'
 import {
   composeStandaloneDevelopmentAutomationSelections,
   unusedDevelopmentProviders,
 } from './helpers/developmentAutomation'
 
 type KnownVerificationCell = Extract<FactCell<FactCellValue>, { readonly state: 'known' }>
-const workspaceRef = 'owner:workspace:verification'
+const workspaceRef = wsRef('owner:workspace:verification')
 const artifact = {
   selector: 'file-glob:reports/*.json',
   path: 'reports/result.json',

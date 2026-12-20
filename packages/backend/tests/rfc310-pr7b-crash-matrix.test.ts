@@ -35,6 +35,13 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 const TREE = 'ab'.repeat(20)
 const COMMIT = 'cd'.repeat(20)
+/** RFC-729: the delivery port is Source Control's participant, whose push receipt always carries its publication. */
+const PUBLICATION = {
+  credentialSource: 'legacy',
+  credentialRevision: null,
+  endpointSource: 'local-fixture',
+  endpointBindingDigest: null,
+} as const
 
 function cell(value: FactCellValue): FactCell<FactCellValue> {
   return { state: 'known', value, sourceRevision: 'crash-test' }
@@ -209,6 +216,7 @@ function goodDelivery(commits: unknown[], pushes: unknown[]): CandidateDeliveryP
           oldSha: input.expectedRemoteSha,
           newSha: input.commitSha,
           reused: pushes.length > 1,
+          publication: PUBLICATION,
         },
       }
     },

@@ -3,7 +3,11 @@ import {
   repositoryMaterializationCommit,
   type RepositoryContentBaseline,
 } from '@agent-workflow/shared'
-import type { EmployeeCaseWorkspaceParticipant } from '@/modules/source-control/public/types'
+import type {
+  EmployeeCaseWorkspaceParticipant,
+  RepositoryRef,
+  WorkspaceRef,
+} from '@/modules/source-control/public/types'
 import { stableIdentityComponent } from '@/platform/contracts/gitRef'
 import { graphDigest, staleGraphReads } from '../../domain/graph-development/model'
 import type { EmployeePlatformWorkItemPersistence } from '../ports/employeePlatformWorkItemPersistence'
@@ -34,8 +38,8 @@ export interface GraphMrBeforePublishInput {
   readonly caseId: string
   readonly roundRef: string
   readonly workItemRef: 'prepare-change' | 'publish-mr' | 'publish-conflict'
-  readonly workspacePath: string
-  readonly baselineRepoPath: string
+  readonly workspacePath: WorkspaceRef
+  readonly baselineRepoPath: RepositoryRef
   readonly baselineSha: string
   readonly expectedTreeOid: string
   readonly expectedCandidateRef?: string
@@ -115,11 +119,11 @@ export function createGraphMrCare(deps: {
   readonly sourceControl: Pick<EmployeeCaseWorkspaceParticipant, 'resolveBaseline'>
   readonly persistence: Pick<EmployeePlatformWorkItemPersistence, 'currentWorkspace'>
   readonly verification: Pick<ReturnType<typeof createGraphVerification>, 'run'>
-  readonly workspacePath: (caseId: string) => string
+  readonly workspacePath: (caseId: string) => WorkspaceRef
 }) {
   async function baseline(
     handoff: GraphMrHandoff,
-    baselineRepoPath: string,
+    baselineRepoPath: RepositoryRef,
     baselineSha: string,
   ): Promise<RepositoryContentBaseline> {
     // The empty anchor is only a checkout mechanism; never turn it into a business parent.

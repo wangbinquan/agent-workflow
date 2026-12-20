@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { executeTaskImageRepositoryOperation } from '@/modules/source-control/infrastructure/crewstation/taskImageRepositoryEffects'
 import { createHostedEmployeeCaseWorkspaceOperations } from '@/modules/source-control/infrastructure/crewstation/employeeCaseWorkspace'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import {
   bindEmployeeCaseWorkspaceParticipant,
   createFileEmployeeCaseWorkspaceEffectsFactory,
@@ -40,7 +41,7 @@ test('unborn content baseline is deterministic, leaves branches untouched and pr
     effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
   })
   const request = {
-    baselineRepoPath: baseline,
+    baselineRepoPath: repoRef(baseline),
     preferredBranch: 'main',
     sourceBranch: null,
     allowUnborn: true,
@@ -51,8 +52,8 @@ test('unborn content baseline is deterministic, leaves branches untouched and pr
   expect(first.contentBaseline?.kind).toBe('unborn')
   expect(git(baseline, 'for-each-ref', '--format=%(refname)').length).toBe(0)
   const materialized = await workspace.materialize({
-    caseRoot: join(directory(), 'case'),
-    baselineRepoPath: baseline,
+    caseRoot: wsRef(join(directory(), 'case')),
+    baselineRepoPath: repoRef(baseline),
     baselineSha: first.baselineSha,
   })
   expect(git(materialized.workspacePath, 'rev-parse', 'HEAD')).toBe(first.baselineSha)
@@ -128,7 +129,7 @@ test('ordinary committed repositories keep commit parent semantics; unresolved r
   const resolved = await bindEmployeeCaseWorkspaceParticipant({
     effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
   }).resolveBaseline({
-    baselineRepoPath: root,
+    baselineRepoPath: repoRef(root),
     preferredBranch: 'main',
     sourceBranch: null,
     allowUnborn: true,
@@ -138,7 +139,7 @@ test('ordinary committed repositories keep commit parent semantics; unresolved r
   const legacy = await bindEmployeeCaseWorkspaceParticipant({
     effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
   }).resolveBaseline({
-    baselineRepoPath: root,
+    baselineRepoPath: repoRef(root),
     preferredBranch: 'main',
     sourceBranch: null,
   })
@@ -147,7 +148,7 @@ test('ordinary committed repositories keep commit parent semantics; unresolved r
     bindEmployeeCaseWorkspaceParticipant({
       effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
     }).resolveBaseline({
-      baselineRepoPath: directory(),
+      baselineRepoPath: repoRef(directory()),
       preferredBranch: 'main',
       sourceBranch: null,
       allowUnborn: true,

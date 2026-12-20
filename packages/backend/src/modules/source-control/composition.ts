@@ -1,12 +1,15 @@
 import type { RepositoryBackupPreparationParticipant } from './application/repositoryCredentialSealing'
-import type { RepositoryPublicationTransport } from './public/types'
+import type {
+  EmployeeCaseWorkspaceParticipant,
+  RepositoryPublicationTransport,
+} from './public/types'
+import type { WorkspaceRef } from './domain/workspaceRef'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import { RepositoryTransportCredentials } from './application/repositoryTransportCredentials'
 import type { RepositoryTransportCredentialRepository } from './ports/repositoryTransportCredentialRepository'
 export { reconcileRepositoryTransportConnectionProjections } from './application/repositoryTransportConnectionProjection'
 import {
   checkpointEmployeeCaseWorkspace,
-  discardEmployeeCaseWorkspace,
   importEmployeeWorkspaceCommit,
   fetchEmployeeWorkspaceRemoteHead,
   materializeEmployeeCaseWorkspace,
@@ -198,10 +201,6 @@ export { bindCandidateDeliveryParticipant } from './application/repositoryCandid
  */
 export { bindConflictMergeParticipant } from './composition/conflictMerge'
 
-type BoundEmployeeCaseOperation<F extends (...args: never[]) => unknown> = (
-  request: Parameters<F>[0],
-) => ReturnType<F>
-
 /**
  * A complete effects factory for a durable, single-writer employee Case scene. RFC-527: the effects are the deployment's
  * selection (standalone: the local factory).
@@ -209,16 +208,7 @@ type BoundEmployeeCaseOperation<F extends (...args: never[]) => unknown> = (
 export function bindEmployeeCaseWorkspaceParticipant(input: {
   readonly publicationTransport?: RepositoryPublicationTransport
   readonly effects: EmployeeCaseWorkspaceEffectsFactory
-}): {
-  materialize: BoundEmployeeCaseOperation<typeof materializeEmployeeCaseWorkspace>
-  rematerialize: BoundEmployeeCaseOperation<typeof rematerializeEmployeeCaseWorkspace>
-  fetchRemoteHead: BoundEmployeeCaseOperation<typeof fetchEmployeeWorkspaceRemoteHead>
-  checkpoint: BoundEmployeeCaseOperation<typeof checkpointEmployeeCaseWorkspace>
-  restore: BoundEmployeeCaseOperation<typeof restoreEmployeeCaseWorkspace>
-  discard: BoundEmployeeCaseOperation<typeof discardEmployeeCaseWorkspace>
-  resolveBaseline: BoundEmployeeCaseOperation<typeof resolveEmployeeWorkspaceBaseline>
-  importCommit: BoundEmployeeCaseOperation<typeof importEmployeeWorkspaceCommit>
-} {
+}): EmployeeCaseWorkspaceParticipant {
   const selected = input.effects
   // RFC-370 §9.2 V3: a hosted scene runs each whole use case in its volume,
   // fetching with the volume's own platform Git credentials.
@@ -227,9 +217,13 @@ export function bindEmployeeCaseWorkspaceParticipant(input: {
     return selected.operations
   }
   const effects = selected
+  // RFC-729: the use cases answer the scene's working copy as this module laid it out (`<caseRoot>/workspace`) — a
+  // reference this module mints.
+  const scene = (materialized: Promise<{ readonly workspacePath: string }>) =>
+    materialized as Promise<{ readonly workspacePath: WorkspaceRef }>
   return {
-    materialize: (request) => materializeEmployeeCaseWorkspace(request, effects),
-    rematerialize: (request) => rematerializeEmployeeCaseWorkspace(request, effects),
+    materialize: (request) => scene(materializeEmployeeCaseWorkspace(request, effects)),
+    rematerialize: (request) => scene(rematerializeEmployeeCaseWorkspace(request, effects)),
     fetchRemoteHead: (request) =>
       fetchEmployeeWorkspaceRemoteHead(
         {
@@ -241,8 +235,7 @@ export function bindEmployeeCaseWorkspaceParticipant(input: {
         effects,
       ),
     checkpoint: (request) => checkpointEmployeeCaseWorkspace(request, effects),
-    restore: (request) => restoreEmployeeCaseWorkspace(request, effects),
-    discard: (request) => discardEmployeeCaseWorkspace(request, effects),
+    restore: (request) => scene(restoreEmployeeCaseWorkspace(request, effects)),
     resolveBaseline: (request) => resolveEmployeeWorkspaceBaseline(request, effects),
     importCommit: (request) => importEmployeeWorkspaceCommit(request, effects),
   }

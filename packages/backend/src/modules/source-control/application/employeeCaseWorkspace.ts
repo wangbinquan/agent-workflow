@@ -463,15 +463,6 @@ export async function restoreEmployeeCaseWorkspace(
   })
 }
 
-export async function discardEmployeeCaseWorkspace(
-  caseRoot: string,
-  effects: EmployeeCaseWorkspaceStepEffectsFactory,
-): Promise<void> {
-  return withEmployeeCaseEffects(effects, async (scope) => {
-    await scope.remove(caseRoot)
-  })
-}
-
 function literalGitOperands(values: readonly string[]): readonly EmployeeCaseGitOperand[] {
   return values.map((value) => ({ kind: 'literal', value }))
 }

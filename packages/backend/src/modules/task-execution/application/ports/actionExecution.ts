@@ -1,6 +1,7 @@
 // RFC-415 — the ports of the digital employee agent / script action executors (application/actionExecutionRunners.ts),
 // moved verbatim from composition/actionExecutionRunners.ts. Providers appear only in the environment: launching a host
 // task on a borrowed workspace, cancelling it, the read models, the task status read and the workspace entry check.
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { TaskStatus } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -24,7 +25,7 @@ export interface DigitalEmployeeLaunchInput {
   readonly capabilityId: string
   readonly agentId: string
   readonly prompt: string
-  readonly workspacePath: string
+  readonly workspacePath: WorkspaceRef
   readonly baselineSha: string
   readonly platformInputPaths: readonly string[]
   readonly wallTimeMs: number | null
@@ -35,7 +36,7 @@ export interface DigitalEmployeeScriptLaunchInput {
   readonly capabilityId: string
   readonly scriptRef: string
   readonly prompt: string
-  readonly workspacePath: string
+  readonly workspacePath: WorkspaceRef
   readonly baselineSha: string
   readonly platformInputPaths: readonly string[]
   readonly wallTimeMs: number | null
@@ -86,7 +87,7 @@ export interface ActionHostTaskLaunch {
    * 序列化进 `digitalEmployeeLaunch.snapshotJson`，PostgreSQL 用 schema 解析成启动主体的快照。
    */
   readonly snapshot: ReturnType<typeof synthesizeDigitalEmployeeHostSnapshot>
-  readonly workspacePath: string
+  readonly workspacePath: WorkspaceRef
   readonly baselineSha: string
   readonly platformInputPaths: readonly string[]
 }
@@ -147,5 +148,5 @@ export interface ActionExecutionEnvironment {
 }
 
 export interface ActionWorkspaceEntries {
-  exists(workspacePath: string, relativePath: string): Promise<boolean>
+  exists(workspacePath: WorkspaceRef, relativePath: string): Promise<boolean>
 }

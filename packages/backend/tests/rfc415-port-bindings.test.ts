@@ -5,6 +5,7 @@
 import { expect, test } from 'bun:test'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
+import { wsRef } from './helpers/workspaceRefs'
 import { launchDigitalEmployeeHost } from '@/modules/task-execution/infrastructure/hostTaskLaunch'
 import { createActionExecutionEnvironment } from '@/modules/task-execution/composition/actionExecutionEnvironment'
 import { localActionWorkspaceEntries } from '@/modules/task-execution/infrastructure/local/localActionWorkspaceEntries'
@@ -77,7 +78,7 @@ test('a synthesized host launch on a repository scene borrows the workspace and 
     subject: { kind: 'digital-employee', workflowSnapshot: snapshot },
     repository: {
       platformInputPaths: ['.agent-workflow/inputs/a'],
-      workspacePath: '/scene',
+      workspacePath: wsRef('/scene'),
       baselineSha: 'b'.repeat(40),
     },
   })

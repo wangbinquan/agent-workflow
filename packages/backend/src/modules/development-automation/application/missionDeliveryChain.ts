@@ -15,6 +15,7 @@
 // `verification.repair` 的规则闭环需要 verification 结果升为 catalog fact 才能
 // 被谓词读到，属 PR-6 注记（plan.md 交付注记）。
 
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 import { ulid } from 'ulid'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 
@@ -186,9 +187,9 @@ export function redispatchDelivery(
 interface CandidateContext {
   readonly treeOid: string
   readonly runId: string
-  readonly baselineRepoPath: string
+  readonly baselineRepoPath: RepositoryRef
   readonly baselineSha: string
-  readonly overlayRoot: string
+  readonly overlayRoot: WorkspaceRef
   readonly uploadPlan: {
     readonly entries: readonly {
       readonly targetPath: string
@@ -242,9 +243,10 @@ async function loadCandidateContext(
   return {
     treeOid,
     runId,
-    baselineRepoPath: pre.baselineRepoPath,
+    // RFC-729: the frozen pre-state blob's references, decoded where the context is rebuilt from it.
+    baselineRepoPath: pre.baselineRepoPath as RepositoryRef,
     baselineSha: pre.baselineSha,
-    overlayRoot: pre.workspacePath,
+    overlayRoot: pre.workspacePath as WorkspaceRef,
     uploadPlan,
   }
 }

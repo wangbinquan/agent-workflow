@@ -25,7 +25,6 @@ import {
 } from '../../application/deliverCandidate'
 import {
   checkpointEmployeeCaseWorkspace,
-  discardEmployeeCaseWorkspace,
   fetchEmployeeWorkspaceRemoteHead,
   importEmployeeWorkspaceCommit,
   materializeEmployeeCaseWorkspace,
@@ -184,19 +183,21 @@ export async function executeTaskImageRepositoryOperation(
         localFixtureSession: platformPublicationSession,
       })
     case HOSTED_EMPLOYEE_CASE_OPERATION:
-      return executeEmployeeCaseOperation(value, workPath, volumeRoot)
+      return executeEmployeeCaseOperation(value, workPath)
     case 'conflict-allocate':
-      return createFileConflictMergeWorkspaceEffects().allocate(rootFor('conflicts'))
+      return createFileConflictMergeWorkspaceEffects().allocate(
+        rootFor('conflicts') as WorkspaceRef,
+      )
     case 'conflict-workspace': {
       const input = value as { workspaceReference: string; method: string; args: unknown[] }
-      const path = workspaceFor(input.workspaceReference, 'conflicts')
+      const path = workspaceFor(input.workspaceReference, 'conflicts') as WorkspaceRef
       // Keep cleanup bound to precisely the allocated parent, never the shared root.
       if (basename(path) !== 'ws' || dirname(path) === rootFor('conflicts'))
         throw new Error('hosted-conflict-owner-mismatch')
       const effects = createFileConflictMergeWorkspaceEffects()
       switch (input.method) {
         case 'cloneBaseline':
-          return effects.cloneBaseline(path, workPath(input.args[0]))
+          return effects.cloneBaseline(path, workPath(input.args[0]) as RepositoryRef)
         case 'installPlatformExclude':
           return effects.installPlatformExclude(path)
         case 'readConflictFile':
@@ -217,7 +218,6 @@ export async function executeTaskImageRepositoryOperation(
 async function executeEmployeeCaseOperation(
   value: unknown,
   workPath: (path: unknown) => string,
-  volumeRoot: string,
 ): Promise<unknown> {
   const { method, input } = value as { method: string; input: Record<string, unknown> }
   const effects = createFileEmployeeCaseWorkspaceEffectsFactory()
@@ -280,13 +280,6 @@ async function executeEmployeeCaseOperation(
         },
         effects,
       )
-    case 'discard': {
-      const caseRoot = workPath(input.caseRoot)
-      if (caseRoot === requireWorkPath(volumeRoot, volumeRoot))
-        throw new Error('hosted-workspace-root-removal-refused')
-      await discardEmployeeCaseWorkspace(caseRoot, effects)
-      return null
-    }
     case 'resolveBaseline':
       return resolveEmployeeWorkspaceBaseline(
         {

@@ -1,3 +1,4 @@
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 import { createHash } from 'node:crypto'
 import { PLATFORM_WORKSPACE_DIR } from '@agent-workflow/shared'
 import type { EvidenceArtifactPort } from './ports/evidenceArtifacts'
@@ -20,7 +21,7 @@ export interface WorkspaceDeps {
 }
 
 export interface MaterializeInput {
-  readonly baselineRepoPath: string
+  readonly baselineRepoPath: RepositoryRef
   readonly baselineSha: string
   /** placement 的 seedChangeRef（= planDigest）；null = 无上传 seed。 */
   readonly seedRef: string | null
@@ -28,7 +29,7 @@ export interface MaterializeInput {
 }
 
 export interface MaterializedWorkspace {
-  readonly workspacePath: string
+  readonly workspacePath: WorkspaceRef
   readonly businessTreeDigest: string
 }
 
@@ -181,7 +182,7 @@ export async function materializeActionWorkspace(
     const factory = selected.contents
     const ws = (
       (await tree.run('action-scene-prepare', scene(factory))) as {
-        readonly workspacePath: string
+        readonly workspacePath: WorkspaceRef
       }
     ).workspacePath
     await overlayEvidenceBundles(deps, ws, input.bundles, factory)
@@ -191,7 +192,9 @@ export async function materializeActionWorkspace(
     }
   }
   return withSelectedAutomationWorkspaceEffects(selected.contents, async (contents, factory) => {
-    const ws = await prepareActionSceneInScope(scene(factory), selected, contents)
+    // RFC-729: the local action scene development automation's own effects allocated, minted here (a hosted scene
+    // arrives as Source Control's reference, above).
+    const ws = (await prepareActionSceneInScope(scene(factory), selected, contents)) as WorkspaceRef
     await overlayEvidenceBundles(deps, ws, input.bundles, factory)
     return {
       workspacePath: ws,
@@ -204,7 +207,7 @@ export async function materializeActionWorkspace(
 export async function adoptActionWorkspace(
   deps: Pick<WorkspaceDeps, 'evidence'>,
   input: {
-    readonly workspacePath: string
+    readonly workspacePath: WorkspaceRef
     readonly bundles: readonly { readonly bundleId: string; readonly mountPath: string }[]
   },
   selected: ActionWorkspaceEffects,

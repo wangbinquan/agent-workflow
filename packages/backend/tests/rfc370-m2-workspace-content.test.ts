@@ -244,7 +244,7 @@ test('remote conflict scenes preserve markers and the shared finish policy rejec
     const targetSha = await git(baseline, ['rev-parse', 'HEAD'])
     const effects = createHostedConflictMergeEffects(f.helper)
     const scene = await prepareConflictMerge(
-      { baselineRepoPath: 'cs-workspace:task/baseline', sourceSha, targetSha },
+      { baselineRepoPath: repoRef('cs-workspace:task/baseline'), sourceSha, targetSha },
       effects,
     )
     // The whole result, so a CI failure names its code and Git detail (this
@@ -510,7 +510,7 @@ test('development action, baseline and employee case owners use the same remote 
     const materialized = await materializeActionWorkspace(
       { evidence: nativeForbidden, seedsRoot: 'cs-workspace:task/seeds' },
       {
-        baselineRepoPath: 'cs-workspace:task/baseline',
+        baselineRepoPath: repoRef('cs-workspace:task/baseline'),
         baselineSha,
         seedRef: null,
         bundles: [],
@@ -553,7 +553,7 @@ test('development action, baseline and employee case owners use the same remote 
       baselineSha,
     }
     const caseWorkspace = await employee.materialize(input)
-    expect(caseWorkspace.workspacePath).toBe('cs-workspace:task/cases/one/workspace')
+    expect(caseWorkspace.workspacePath).toBe(wsRef('cs-workspace:task/cases/one/workspace'))
     mkdirSync(join(f.root, 'cases', 'one', 'workspace', '.agent-workflow'), { recursive: true })
     writeFileSync(
       join(f.root, 'cases', 'one', 'workspace', '.agent-workflow', 'retained.json'),

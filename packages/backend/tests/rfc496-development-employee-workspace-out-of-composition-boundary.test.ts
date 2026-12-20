@@ -344,6 +344,29 @@ function takenFromOldLocations(file: string, source: string): string[] {
 const mentionsOldLocation = (source: string) =>
   /digitalEmployeeWorkspace|protectedSnapshot|workspaceValidator|attemptSupport/.test(source)
 
+const SOURCE_CONTROL_TYPES = '@/modules/source-control/public/types'
+
+/** Whether an import or re-export brings in types only (`import type`, or every named binding `type`). */
+function typeOnly(node: ts.ImportDeclaration | ts.ExportDeclaration): boolean {
+  if (ts.isExportDeclaration(node))
+    return (
+      node.isTypeOnly ||
+      (node.exportClause !== undefined &&
+        ts.isNamedExports(node.exportClause) &&
+        node.exportClause.elements.every((element) => element.isTypeOnly))
+    )
+  const clause = node.importClause
+  if (clause === undefined) return false
+  if (clause.isTypeOnly) return true
+  if (clause.name !== undefined) return false
+  const bindings = clause.namedBindings
+  return (
+    bindings !== undefined &&
+    ts.isNamedImports(bindings) &&
+    bindings.elements.every((element) => element.isTypeOnly)
+  )
+}
+
 /** The closed dependency surface of the application files (design §4 ⑤). */
 function allowedDependency(file: string, specifier: string): boolean {
   if (
@@ -352,6 +375,8 @@ function allowedDependency(file: string, specifier: string): boolean {
       '@/platform/contracts/hash',
       '@/platform/contracts/gitRef',
       '@/modules/digital-employee/public/types',
+      // RFC-729: Source Control's participants and reference types (type-only, `typeOnlyFindings`)
+      SOURCE_CONTROL_TYPES,
     ].includes(specifier)
   )
     return true
@@ -376,6 +401,15 @@ function purityFindings(
       !allowed(file, node.moduleSpecifier.text)
     )
       findings.push(`import ${node.moduleSpecifier.text}`)
+    // RFC-729: Source Control's public types come in as types only (no codec function, no value).
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      node.moduleSpecifier.text === SOURCE_CONTROL_TYPES &&
+      !typeOnly(node)
+    )
+      findings.push(`value import ${SOURCE_CONTROL_TYPES}`)
     if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
@@ -594,7 +628,7 @@ describe('RFC-496 ④ 没有文件从旧位置取迁出的名字', () => {
 })
 
 describe('RFC-496 ⑤ 新文件的依赖面是闭集、不用进程全局', () => {
-  test('三个 application 文件只取 zod、shared、@/platform/contracts/hash、@/platform/contracts/gitRef、digital-employee 的 public/types 与本模块 domain / application', () => {
+  test('三个 application 文件只取 zod、shared、@/platform/contracts/hash、@/platform/contracts/gitRef、digital-employee 的 public/types、source-control 的 public/types（只引类型）与本模块 domain / application', () => {
     for (const location of [WORKSPACE, SNAPSHOT, VALIDATOR]) {
       const path = sourceOf(location)
       expect([location, purityFindings(path, text(path))]).toEqual([location, []])
@@ -613,6 +647,9 @@ describe('RFC-496 ⑤ 新文件的依赖面是闭集、不用进程全局', () =
       `import { utf16MinLength } from '@agent-workflow/shared'`,
       `import { sha256Hex } from '@/platform/contracts/hash'`,
       `import type { EmployeeReactionRoundQueryPort } from '@/modules/digital-employee/public/types'`,
+      `import type { WorkspaceRef } from '@/modules/source-control/public/types'`,
+      `import { storedWorkspaceRef } from '@/modules/source-control/public/types'`,
+      `import { type RepositoryRef, workspaceRefOrNull } from '@/modules/source-control/public/types'`,
       `import { GIT_METADATA_SKIP_PREFIXES } from '../domain/gitMetadataOwnership'`,
       `import { withSelectedAutomationWorkspaceEffects } from './automationWorkspaceEffectLifetime'`,
       `import { readFileSync } from 'node:fs'
@@ -625,6 +662,8 @@ describe('RFC-496 ⑤ 新文件的依赖面是闭集、不用进程全局', () =
       `const at = new Date(0).toISOString()`,
     ].join('\n')
     expect(purityFindings(file, source)).toEqual([
+      'value import @/modules/source-control/public/types',
+      'value import @/modules/source-control/public/types',
       'import node:fs',
       'import ../infrastructure/automationWorkspaceEffects',
       'import ../composition/digitalEmployeeWorkspace',

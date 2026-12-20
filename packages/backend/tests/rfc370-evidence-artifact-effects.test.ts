@@ -18,6 +18,7 @@ import { placeUploadSeed } from '@/modules/development-automation/infrastructure
 import type { UploadPlacementPersistence } from '@/modules/development-automation/application/ports/uploadPlacementStore'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { GatedEvidenceArtifacts } from './helpers/rfc370EvidenceArtifacts'
+import { wsRef } from './helpers/workspaceRefs'
 
 const bytes = new Uint8Array([0, 255, 10, 65, 42])
 const budget = { maxFiles: 2, maxFileBytes: 1024, maxTotalBytes: 1024 }
@@ -66,7 +67,7 @@ test('adopting an existing workspace waits for selected bundle materialization b
   let pending: ReturnType<typeof adoptActionWorkspace> | undefined
   try {
     const staged = join(root, 'staged'),
-      workspace = join(root, 'workspace')
+      workspace = wsRef(join(root, 'workspace'))
     mkdirSync(staged)
     mkdirSync(workspace)
     writeFileSync(join(staged, 'input.bin'), bytes)

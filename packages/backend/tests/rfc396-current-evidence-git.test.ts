@@ -28,6 +28,7 @@ import {
 } from '@/modules/source-control/application/repositoryCandidateParticipants'
 import { describeEachProvider } from './helpers/eachProvider'
 import { graphFixture } from './helpers/graphDesign'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { createLocalRepositoryCandidateEffects } from '@/modules/source-control/composition'
 
 type Input = Parameters<typeof composeGraphDevelopment>[0]
@@ -66,9 +67,9 @@ describeEachProvider('RFC-396 published evidence uses the actual Git tree', (har
     const stages: Stage[] = []
     const restore: (() => void)[] = []
     try {
-      const repository = join(root, 'repository')
-      const graphWorkspace = join(root, 'graph-workspace')
-      const careWorkspace = join(root, 'care-workspace')
+      const repository = repoRef(join(root, 'repository'))
+      const graphWorkspace = wsRef(join(root, 'graph-workspace'))
+      const careWorkspace = wsRef(join(root, 'care-workspace'))
       for (const path of [repository, graphWorkspace, careWorkspace]) mkdirSync(path)
       git(repository, 'init', '-q', '-b', 'main')
       const baseline = commit(repository, '{"implemented":false}', 'baseline')

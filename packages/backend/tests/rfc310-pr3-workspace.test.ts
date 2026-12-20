@@ -19,6 +19,7 @@ import {
   discardWorkspace,
   materializeActionWorkspace,
 } from './helpers/developmentActionWorkspace'
+import { repoRef } from './helpers/workspaceRefs'
 
 async function git(cwd: string, args: string[]): Promise<string> {
   const r = await runGit(cwd, args)
@@ -63,7 +64,7 @@ describe('rfc310 pr3 action workspace', () => {
     const baseline = await mkBaselineRepo()
     const { deps } = mkDeps()
     const ws = await materializeActionWorkspace(deps, {
-      baselineRepoPath: baseline.repoPath,
+      baselineRepoPath: repoRef(baseline.repoPath),
       baselineSha: baseline.firstSha,
       seedRef: null,
       bundles: [],
@@ -99,7 +100,7 @@ describe('rfc310 pr3 action workspace', () => {
       maxTotalBytes: 4096,
     })
     const ws = await materializeActionWorkspace(deps, {
-      baselineRepoPath: baseline.repoPath,
+      baselineRepoPath: repoRef(baseline.repoPath),
       baselineSha: baseline.headSha,
       seedRef,
       bundles: [{ bundleId: bundle.bundleId, mountPath: '.agent-workflow/inputs/requirement' }],
@@ -113,7 +114,7 @@ describe('rfc310 pr3 action workspace', () => {
     ).toBe('the requirement\n')
     // seed 是业务树的一部分、bundle mount（.agent-workflow）不是。
     const digestNoSeed = await materializeActionWorkspace(deps, {
-      baselineRepoPath: baseline.repoPath,
+      baselineRepoPath: repoRef(baseline.repoPath),
       baselineSha: baseline.headSha,
       seedRef: null,
       bundles: [],
@@ -130,7 +131,7 @@ describe('rfc310 pr3 action workspace', () => {
     mkdirSync(join(deps.seedsRoot, seedRef), { recursive: true })
     writeFileSync(join(deps.seedsRoot, seedRef, 'seeded.txt'), 'seed\n')
     const input = {
-      baselineRepoPath: baseline.repoPath,
+      baselineRepoPath: repoRef(baseline.repoPath),
       baselineSha: baseline.firstSha,
       seedRef,
       bundles: [],
@@ -147,7 +148,7 @@ describe('rfc310 pr3 action workspace', () => {
     const baseline = await mkBaselineRepo()
     const { deps } = mkDeps()
     const ws = await materializeActionWorkspace(deps, {
-      baselineRepoPath: baseline.repoPath,
+      baselineRepoPath: repoRef(baseline.repoPath),
       baselineSha: baseline.headSha,
       seedRef: null,
       bundles: [],
@@ -166,7 +167,7 @@ describe('rfc310 pr3 action workspace', () => {
     const baseline = await mkBaselineRepo()
     const { deps } = mkDeps()
     const ws = await materializeActionWorkspace(deps, {
-      baselineRepoPath: baseline.repoPath,
+      baselineRepoPath: repoRef(baseline.repoPath),
       baselineSha: baseline.headSha,
       seedRef: null,
       bundles: [],

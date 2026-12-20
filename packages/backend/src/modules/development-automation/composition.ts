@@ -1,3 +1,4 @@
+import { applicationSceneRoot, sceneLocation } from './application/sceneLocations'
 import type { EvidenceStagingFactory } from './application/ports/evidenceStaging'
 import { selectedRequirementMaterializerContent } from './application/evidenceStaging'
 import type { AutomationWorkspaceEffectsFactory } from './application/ports/automationWorkspaceEffects'
@@ -385,8 +386,9 @@ function composeDevelopmentAutomationFromPersistence(
       prepare: (input: Parameters<ConflictMergePort['prepare']>[0]) =>
         deps.conflictMerge.prepare({
           ...input,
-          workspacesRoot: factory.resolve(
-            factory.applicationRootReference ?? deps.appHome,
+          workspacesRoot: sceneLocation(
+            factory,
+            applicationSceneRoot(factory, deps.appHome),
             'workspaces',
             'conflicts',
           ),

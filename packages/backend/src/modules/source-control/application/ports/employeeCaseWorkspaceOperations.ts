@@ -6,7 +6,6 @@
 // volume's native step effects instead of one round trip per file.
 import type {
   checkpointEmployeeCaseWorkspace,
-  discardEmployeeCaseWorkspace,
   fetchEmployeeWorkspaceRemoteHead,
   importEmployeeWorkspaceCommit,
   materializeEmployeeCaseWorkspace,
@@ -15,19 +14,23 @@ import type {
   restoreEmployeeCaseWorkspace,
 } from '../employeeCaseWorkspace'
 import type { EmployeeCaseWorkspaceStepEffectsFactory } from './employeeCaseWorkspaceEffects'
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 
 type Operation<F extends (input: never, effects: never) => unknown> = (
   input: Parameters<F>[0],
 ) => ReturnType<F>
+/** RFC-729: a use case that answers the scene's working copy answers it as a workspace reference. */
+type SceneOperation<F extends (input: never, effects: never) => unknown> = (
+  input: Parameters<F>[0],
+) => Promise<{ readonly workspacePath: WorkspaceRef }>
 
 export interface EmployeeCaseWorkspaceOperations {
-  materialize: Operation<typeof materializeEmployeeCaseWorkspace>
-  rematerialize: Operation<typeof rematerializeEmployeeCaseWorkspace>
+  materialize: SceneOperation<typeof materializeEmployeeCaseWorkspace>
+  rematerialize: SceneOperation<typeof rematerializeEmployeeCaseWorkspace>
   /** Fetches with the environment's own Git credentials. */
   fetchRemoteHead: Operation<typeof fetchEmployeeWorkspaceRemoteHead>
   checkpoint: Operation<typeof checkpointEmployeeCaseWorkspace>
-  restore: Operation<typeof restoreEmployeeCaseWorkspace>
-  discard: Operation<typeof discardEmployeeCaseWorkspace>
+  restore: SceneOperation<typeof restoreEmployeeCaseWorkspace>
   resolveBaseline: Operation<typeof resolveEmployeeWorkspaceBaseline>
   importCommit: Operation<typeof importEmployeeWorkspaceCommit>
 }
@@ -38,7 +41,6 @@ export const EMPLOYEE_CASE_WORKSPACE_OPERATIONS = [
   'fetchRemoteHead',
   'checkpoint',
   'restore',
-  'discard',
   'resolveBaseline',
   'importCommit',
 ] as const satisfies readonly (keyof EmployeeCaseWorkspaceOperations)[]

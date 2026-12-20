@@ -55,6 +55,7 @@ import type { TaskContinuationDependencies } from './taskContinuationDependencie
 import type { TaskLaunchProvenance } from '@/modules/task-execution/domain/taskLaunchOrigin'
 import type { TaskDriveCoordinator } from '@/modules/task-execution/application/drive/taskDriveTypes'
 import { createTestHostTaskLaunchKernel } from './hostTaskLaunchKernel'
+import { wsRef } from './workspaceRefs'
 import { composeTestTaskDriveFactory, createTestTaskDriveCoordinator } from './legacyTaskDrive'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { NotFoundError } from '@/platform/errors/domainErrors'
@@ -171,7 +172,7 @@ function transferredWorkspace(
           cachedRepoId: options.preResolvedSource?.cachedRepoId ?? null,
           repoGroupId: null,
           repoGroupName: null,
-          worktreePath: preset.worktreePath,
+          worktreePath: wsRef(preset.worktreePath),
           baseBranch: source.baseBranch ?? '',
           branch: preset.branch,
           baseCommit: preset.baseCommit,

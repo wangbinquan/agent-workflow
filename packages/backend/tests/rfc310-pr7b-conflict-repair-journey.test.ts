@@ -46,6 +46,7 @@ import {
 } from '../src/modules/source-control/composition'
 import { buildPr3Fixture, type ProviderPr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
+import { wsRef } from './helpers/workspaceRefs'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { requirementBundlePath } from '@agent-workflow/shared'
 import { createRequirementBundleRefPersistence } from '../src/modules/development-automation/infrastructure/requirementBundleRefPersistence'
@@ -633,7 +634,7 @@ describeEachProvider(
             expect(pre.bundles).toHaveLength(2)
           } else expect(pre.bundles).toEqual([])
         } finally {
-          await world.conflict.discard(launch.workspacePath)
+          await world.conflict.discard(wsRef(launch.workspacePath))
         }
       },
       120_000,
@@ -728,7 +729,7 @@ describeEachProvider(
         await enteredBeforeOutcome(cleanup, pending)
         try {
           expect(returned).toBe(false)
-          expect(world.conflict.discards).toEqual([launch.workspacePath])
+          expect(world.conflict.discards).toEqual([wsRef(launch.workspacePath)])
           expect(world.action.discards).toEqual([])
           expect(world.conflict.allocations).toHaveLength(1)
           expect(launches).toHaveLength(1)
@@ -761,7 +762,7 @@ describeEachProvider(
           expect((await world.evidence.contexts.load(attempts[1]!.preSnapshotRef!))!).toContain(
             launches[1]!.workspacePath,
           )
-          await world.conflict.discard(launches[1]!.workspacePath)
+          await world.conflict.discard(wsRef(launches[1]!.workspacePath))
         } else {
           const code = mode === 'canceled' ? 'agent-execution-canceled' : 'conflict-head-changed'
           expect(collected.result).toMatchObject({ kind: 'action-failed', blockCode: code })

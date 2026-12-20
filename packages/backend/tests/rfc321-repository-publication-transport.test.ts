@@ -44,6 +44,7 @@ import { DrizzleRepositoryTransportCredentialRepository } from '../src/modules/s
 import type { GitCredentialLeasePayloadV1 } from '../src/platform/execution/local/gitCredentialLease'
 import { runGit as executeGit } from '../src/platform/execution/local/gitProcess'
 import { createUser } from './helpers/userFixture'
+import { repoRef } from './helpers/workspaceRefs'
 
 const DIGEST = 'a'.repeat(64)
 const PERSONAL_TOKEN = 'aw-rfc321-personal-push-token-9876' // gitleaks:allow
@@ -655,14 +656,10 @@ describeEachProvider('RFC-321 repository publication transport', (harness) => {
     const networkCalls: string[][] = []
     const openedInputs: Parameters<CandidatePublicationTransport['open']>[0][] = []
     let closes = 0
+    // RFC-729: the binder answers the public participant, whose request carries no transport — the transport is bound
+    // where bootstrap binds it (the request's subject is still the persisted owner).
     const result = await bindEmployeeCaseWorkspaceParticipant({
       effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
-    }).fetchRemoteHead({
-      baselineRepoPath,
-      remoteUrl: originalRemoteUrl,
-      branch: 'main',
-      expectedHeadSha,
-      publicationSubject: owner,
       publicationTransport: {
         async open(input) {
           openedInputs.push(input)
@@ -687,6 +684,12 @@ describeEachProvider('RFC-321 repository publication transport', (harness) => {
           }
         },
       },
+    }).fetchRemoteHead({
+      baselineRepoPath: repoRef(baselineRepoPath),
+      remoteUrl: originalRemoteUrl,
+      branch: 'main',
+      expectedHeadSha,
+      publicationSubject: owner,
     })
 
     expect(openedInputs).toEqual([{ subject: owner, remoteUrl: originalRemoteUrl }])

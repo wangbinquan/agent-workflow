@@ -2,6 +2,14 @@
 // verbatim from composition/digitalEmployeePlatformWorkItems.ts. Composition selects the workspace effects,
 // creates the evidence store on first use, binds the business-tree digest and the baseline file reader, and
 // supplies the clock; this file only sees ports and those bound functions.
+import type {
+  CandidateDeliveryParticipant,
+  ChangeCandidateParticipant,
+  ConflictMergeParticipant,
+  EmployeeCaseWorkspaceParticipant,
+  WorkspaceRef,
+} from '@/modules/source-control/public/types'
+import { applicationSceneRoot, sceneLocation } from './sceneLocations'
 import { z } from 'zod'
 import { PLATFORM_WORKSPACE_DIR, utf16MaxLength, utf16MinLength } from '@agent-workflow/shared'
 
@@ -229,7 +237,9 @@ const conflictValidationSchema = z
     postBusinessDigest: z.string().regex(/^[a-f0-9]{64}$/),
     conflict: z
       .object({
-        workspacePath: z.string().min(1),
+        // RFC-729: the round validation's stored conflict scene decodes as a workspace reference (same schema, same
+        // issue texts; only the type names the brand).
+        workspacePath: z.string().min(1) as unknown as z.ZodType<WorkspaceRef>,
         sourceSha: z.string().regex(/^[a-f0-9]{40}$/),
         targetSha: z.string().regex(/^[a-f0-9]{40}$/),
         conflictPaths: z.array(z.string().min(1)).min(1),
@@ -568,153 +578,19 @@ export interface DevelopmentEmployeePlatformWorkItemsInput {
       | { readonly ok: false; readonly code: string; readonly detail: string }
     >
   }
-  readonly sourceControl: {
-    derive(request: {
-      readonly baselineRepoPath: string
-      readonly baselineSha: string
-      readonly overlayRoot: string
-      readonly excludePolicyDigest: string
-      readonly agentOutcomeRef: string
-      readonly uploadPlan: {
-        readonly planDigest: string
-        readonly entries: readonly {
-          readonly targetPath: string
-          readonly contentPolicy: 'preserve-upload' | 'agent-editable'
-          readonly fileMode: 'regular' | 'executable'
-          readonly disposition: 'create' | 'replace' | 'already-present'
-          readonly uploadSha256: string | null
-        }[]
-      } | null
-      readonly uploadsAlreadyPublished: boolean
-    }): Promise<
-      | {
-          readonly ok: true
-          readonly receipt: {
-            readonly candidateRef: string
-            readonly treeOid: string
-            readonly changed: {
-              readonly added: readonly string[]
-              readonly modified: readonly string[]
-              readonly deleted: readonly string[]
-            }
-          }
-        }
-      | { readonly ok: false; readonly code: string; readonly detail: string }
+  /** RFC-729: Source Control's participants' own members, not copied shapes (see the reconciler's ports). */
+  readonly sourceControl: Pick<ChangeCandidateParticipant, 'derive'> &
+    Pick<CandidateDeliveryParticipant, 'commit' | 'push'> &
+    Pick<
+      EmployeeCaseWorkspaceParticipant,
+      | 'checkpoint'
+      | 'restore'
+      | 'materialize'
+      | 'rematerialize'
+      | 'fetchRemoteHead'
+      | 'importCommit'
     >
-    commit(request: {
-      readonly baselineRepoPath: string
-      readonly baselineSha: string
-      readonly overlayRoot: string
-      readonly expectedTreeOid: string
-      readonly missionId: string
-      readonly summarySource: string
-      readonly contextEnvelope: {
-        readonly employeeCaseRef: string
-        readonly issueContextRef: string
-        readonly schemaRef: 'issue-handling.v1'
-        readonly workItemRef: string
-      }
-      readonly uploadPlan: {
-        readonly entries: readonly {
-          readonly targetPath: string
-          readonly disposition: 'create' | 'replace' | 'already-present'
-          readonly fileMode: 'regular' | 'executable'
-        }[]
-      } | null
-    }): Promise<
-      | {
-          readonly ok: true
-          readonly commitSha: string
-          readonly localRef: string
-          readonly reused: boolean
-        }
-      | { readonly ok: false; readonly code: string; readonly detail: string }
-    >
-    push(request: {
-      readonly baselineRepoPath: string
-      readonly commitSha: string
-      readonly remoteUrl: string
-      readonly branch: string
-      readonly expectedRemoteSha: string | null
-      readonly expectedTreeOid: string
-      readonly baselineSha: string
-      readonly publicationSubject:
-        | { readonly kind: 'user'; readonly userId: string }
-        | { readonly kind: 'system' }
-    }): Promise<
-      | {
-          readonly ok: true
-          readonly receipt: {
-            readonly remoteRef: string
-            readonly oldSha: string | null
-            readonly newSha: string
-            readonly reused: boolean
-          }
-        }
-      | { readonly ok: false; readonly code: string; readonly detail: string }
-    >
-    checkpoint(request: {
-      readonly workspacePath: string
-      readonly checkpointRoot: string
-    }): { readonly checkpointDigest: string } | Promise<{ readonly checkpointDigest: string }>
-    restore(request: {
-      readonly caseRoot: string
-      readonly baselineRepoPath: string
-      readonly baselineSha: string
-      readonly checkpointRoot: string
-      readonly expectedCheckpointDigest: string
-    }): Promise<{ readonly workspacePath: string }>
-    materialize(request: {
-      readonly caseRoot: string
-      readonly baselineRepoPath: string
-      readonly baselineSha: string
-    }): Promise<{ readonly workspacePath: string }>
-    rematerialize(request: {
-      readonly caseRoot: string
-      readonly baselineRepoPath: string
-      readonly baselineSha: string
-      readonly currentWorkspacePath: string
-    }): Promise<{ readonly workspacePath: string }>
-    fetchRemoteHead(request: {
-      readonly baselineRepoPath: string
-      readonly remoteUrl: string
-      readonly branch: string
-      readonly expectedHeadSha: string
-      readonly publicationSubject:
-        | { readonly kind: 'user'; readonly userId: string }
-        | { readonly kind: 'system' }
-    }): Promise<
-      | { readonly ok: true; readonly headSha: string }
-      | {
-          readonly ok: false
-          readonly code: 'remote-head-moved'
-          readonly expectedHeadSha: string
-          readonly actualHeadSha: string
-        }
-    >
-    importCommit(request: {
-      readonly baselineRepoPath: string
-      readonly sourceRepoPath: string
-      readonly commitSha: string
-    }): Promise<void>
-  }
-  readonly conflictMerge: {
-    finish(request: {
-      readonly workspacePath: string
-      readonly sourceSha: string
-      readonly targetSha: string
-      readonly conflictPaths: readonly string[]
-      readonly validatedChangedPaths?: readonly string[]
-      readonly missionId: string
-    }): Promise<
-      | { readonly ok: true; readonly mergeCommitSha: string; readonly treeOid: string }
-      | {
-          readonly ok: false
-          readonly code: 'conflict-unresolved' | 'conflict-extra-changes' | 'finish-failed'
-          readonly detail: string
-        }
-    >
-  }
+  readonly conflictMerge: Pick<ConflictMergeParticipant, 'finish'>
   readonly now: () => number
 }
 
@@ -738,14 +614,15 @@ export function createDevelopmentEmployeePlatformWorkItems(
   const now = input.now
   const evidenceStore = input.evidenceStore
   const caseDirectory = (caseId: string) =>
-    factory.resolve(
-      factory.applicationRootReference ?? input.appHome,
+    sceneLocation(
+      factory,
+      applicationSceneRoot(factory, input.appHome),
       'workspaces',
       'employee-cases',
       stableIdentityComponent(caseId),
     )
-  const sceneRoot = (caseId: string) => factory.resolve(caseDirectory(caseId), 'scene')
-  const workspacePath = (caseId: string) => factory.resolve(sceneRoot(caseId), 'workspace')
+  const sceneRoot = (caseId: string) => sceneLocation(factory, caseDirectory(caseId), 'scene')
+  const workspacePath = (caseId: string) => sceneLocation(factory, sceneRoot(caseId), 'workspace')
 
   const currentWorkspace = async (caseId: string) => {
     const current = await input.persistence.currentWorkspace(caseId)
@@ -1867,7 +1744,8 @@ export function createDevelopmentEmployeePlatformWorkItems(
             summary: `MR 创建或绑定失败：${ensured.code} · ${ensured.detail}`,
           })
         }
-        const publishedCheckpoint = factory.resolve(
+        const publishedCheckpoint = sceneLocation(
+          factory,
           caseDirectory(plan.caseRef.id),
           'published',
           candidate.candidateRef,

@@ -11,6 +11,7 @@
 // CAS 面与同一套 effects 台账（`conflict-push` 已在 DELIVERY_EFFECT_KINDS
 // 里，悬挂行按 idempotencyKey 撞回重放）。平台在此绝不 force、绝不改方向。
 
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import {
   claimDeliveryEffect,
   missionPublicationSubject,
@@ -20,7 +21,7 @@ import type { MissionRow } from './ports/missionStore'
 
 export interface ConflictRepairPublishInput {
   readonly actionRunId: string
-  readonly workspacePath: string
+  readonly workspacePath: WorkspaceRef
   readonly sourceSha: string
   readonly targetSha: string
   readonly conflictPaths: readonly string[]

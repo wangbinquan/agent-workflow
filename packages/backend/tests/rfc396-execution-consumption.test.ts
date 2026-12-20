@@ -13,6 +13,7 @@ import { graphEmployeeRuntimeCodec } from '@/modules/development-automation/appl
 import { GRAPH_CONTEXT_TYPE } from '@/modules/development-automation/application/graph-development/employeeType'
 import { describeEachProvider } from './helpers/eachProvider'
 import { graphFixture, bookingView } from './helpers/graphDesign'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { createEmployeeExecutionArtifactQueries } from '@/modules/task-execution/infrastructure/employeeExecutionArtifacts'
 import { createLocalRepositoryCandidateEffects } from '@/modules/source-control/composition'
 
@@ -417,8 +418,8 @@ describeEachProvider('RFC-396 committed execution consumption', (harness) => {
   test('system work returns direct business JSON for the existing contract owner to wrap exactly once', async () => {
     const f = await fixture()
     const state = {
-      workspacePath: 'fixture',
-      baselineRepoPath: 'fixture',
+      workspacePath: wsRef('fixture'),
+      baselineRepoPath: repoRef('fixture'),
       baseline: f.document.repositoryBaseline!,
     }
     const platform = createGraphPlatformWorkItems({

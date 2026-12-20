@@ -32,6 +32,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { buildPr3Fixture, PR3_JAVA_CELLS } from './helpers/rfc310Pr3Fixture'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
 import { graphDeliveryWithoutDesign } from './helpers/developmentAutomation'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
 function gate() {
@@ -439,13 +440,13 @@ describeEachProvider('RFC-370 actual DA selected workspace ordering', (harness) 
           actionWorkspace: {
             async materialize() {
               return {
-                workspacePath: 'logical:action-workspace',
+                workspacePath: wsRef('logical:action-workspace'),
                 businessTreeDigest: 'b'.repeat(64),
               }
             },
             adopt() {
               return {
-                workspacePath: 'logical:action-workspace',
+                workspacePath: wsRef('logical:action-workspace'),
                 businessTreeDigest: 'b'.repeat(64),
               }
             },
@@ -613,7 +614,11 @@ describeEachProvider('RFC-370 actual DA selected workspace ordering', (harness) 
         },
         repositoryPreparation: {
           async prepare() {
-            return { id: 'selected-repo', localPath: 'logical:repo', defaultBranch: 'main' }
+            return {
+              id: 'selected-repo',
+              localPath: repoRef('logical:repo'),
+              defaultBranch: 'main',
+            }
           },
         },
         sourceControl: {
@@ -624,9 +629,9 @@ describeEachProvider('RFC-370 actual DA selected workspace ordering', (harness) 
             const path = tree.resolve(caseRoot, 'workspace')
             tree.directory(path)
             tree.file(tree.resolve(path, 'README.md'), 'baseline')
-            return { workspacePath: path }
+            return { workspacePath: wsRef(path) }
           },
-          checkpoint() {
+          async checkpoint() {
             checkpoints += 1
             expect(tree.trace).toContain('1:closed')
             return { checkpointDigest: 'c'.repeat(64) }

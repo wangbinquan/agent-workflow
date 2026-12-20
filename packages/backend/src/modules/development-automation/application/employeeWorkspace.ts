@@ -3,6 +3,13 @@
 // the protected-root snapshot, workspace validation and Git metadata rules from this layer and the domain.
 
 import type {
+  ConflictMergeParticipant,
+  EmployeeCaseWorkspaceParticipant,
+  RepositoryRef,
+  WorkspaceRef,
+} from '@/modules/source-control/public/types'
+import { applicationSceneRoot, sceneLocation } from './sceneLocations'
+import type {
   AutomationWorkspaceEffects,
   AutomationWorkspaceEffectsFactory,
 } from './ports/automationWorkspaceEffects'
@@ -128,7 +135,7 @@ interface SerializedPreState {
   }
   readonly business: readonly (readonly [string, string])[]
   readonly conflict?: {
-    readonly workspacePath: string
+    readonly workspacePath: WorkspaceRef
     readonly sourceSha: string
     readonly targetSha: string
     readonly conflictPaths: readonly string[]
@@ -140,7 +147,7 @@ export interface DevelopmentEmployeeWorkspaceParticipant {
     | { readonly kind: 'scratch' }
     | {
         readonly kind: 'repository'
-        readonly workspacePath: string
+        readonly workspacePath: WorkspaceRef
         readonly baselineSha: string
         readonly platformInputPaths: readonly string[]
         readonly contractProjectionJson?: string
@@ -542,7 +549,7 @@ interface RepositoryPreparationPort {
    */
   prepare(input: { readonly repositoryId: string }): Promise<{
     readonly id: string
-    readonly localPath: string
+    readonly localPath: RepositoryRef
     readonly defaultBranch: string | null
   }>
 }
@@ -601,65 +608,12 @@ export interface DevelopmentEmployeeWorkspaceInput {
     copyBlobTo(blobRef: string, absoluteTargetPath: string): void | Promise<void>
   }
   readonly repositoryPreparation: RepositoryPreparationPort
-  readonly sourceControl: {
-    resolveBaseline(request: {
-      readonly baselineRepoPath: string
-      readonly preferredBranch: string | null
-      readonly sourceBranch: string | null
-    }): Promise<{
-      readonly baselineSha: string
-      readonly targetBranch: string
-      readonly remoteHeadSha: string | null
-    }>
-    materialize(request: {
-      readonly caseRoot: string
-      readonly baselineRepoPath: string
-      readonly baselineSha: string
-    }): Promise<{ readonly workspacePath: string }>
-    checkpoint(request: {
-      readonly workspacePath: string
-      readonly checkpointRoot: string
-    }): { readonly checkpointDigest: string } | Promise<{ readonly checkpointDigest: string }>
-    restore(request: {
-      readonly caseRoot: string
-      readonly baselineRepoPath: string
-      readonly baselineSha: string
-      readonly checkpointRoot: string
-      readonly expectedCheckpointDigest: string
-    }): Promise<{ readonly workspacePath: string }>
-  }
-  readonly conflictMerge: {
-    prepare(request: {
-      readonly baselineRepoPath: string
-      readonly sourceSha: string
-      readonly targetSha: string
-      readonly workspacesRoot?: string
-    }): Promise<
-      | {
-          readonly ok: true
-          readonly workspacePath: string
-          readonly conflictPaths: readonly string[]
-          cleanup(): void | Promise<void>
-        }
-      | {
-          readonly ok: false
-          readonly code: 'conflict-workspace-failed' | 'no-conflict' | 'merge-failed'
-          readonly detail: string
-        }
-    >
-    inspect(request: {
-      readonly workspacePath: string
-      readonly conflictPaths: readonly string[]
-      readonly validatedChangedPaths?: readonly string[]
-    }): Promise<
-      | { readonly ok: true }
-      | {
-          readonly ok: false
-          readonly code: 'conflict-unresolved' | 'conflict-extra-changes' | 'finish-failed'
-          readonly detail: string
-        }
-    >
-  }
+  /** RFC-729: Source Control's participants' own members, not copied shapes (see the reconciler's ports). */
+  readonly sourceControl: Pick<
+    EmployeeCaseWorkspaceParticipant,
+    'resolveBaseline' | 'materialize' | 'checkpoint' | 'restore'
+  >
+  readonly conflictMerge: Pick<ConflictMergeParticipant, 'prepare' | 'inspect'>
   readonly now: () => number
 }
 
@@ -670,16 +624,17 @@ export function createDevelopmentEmployeeWorkspace(
   const sourceControl = input.sourceControl
   const now = input.now
   const caseDirectory = (caseId: string) =>
-    factory.resolve(
-      factory.applicationRootReference ?? input.appHome,
+    sceneLocation(
+      factory,
+      applicationSceneRoot(factory, input.appHome),
       'workspaces',
       'employee-cases',
       stableIdentityComponent(caseId),
     )
-  const sceneRoot = (caseId: string) => factory.resolve(caseDirectory(caseId), 'scene')
-  const workspacePath = (caseId: string) => factory.resolve(sceneRoot(caseId), 'workspace')
+  const sceneRoot = (caseId: string) => sceneLocation(factory, caseDirectory(caseId), 'scene')
+  const workspacePath = (caseId: string) => sceneLocation(factory, sceneRoot(caseId), 'workspace')
   const checkpointRoot = (caseId: string, roundId: string) =>
-    factory.resolve(caseDirectory(caseId), 'checkpoints', roundId)
+    sceneLocation(factory, caseDirectory(caseId), 'checkpoints', roundId)
 
   /**
    * A completed write round can be followed by a preempting provider fact before
@@ -924,7 +879,8 @@ export function createDevelopmentEmployeeWorkspace(
             baselineRepoPath: repositoryLocalPath,
             sourceSha: mergeRequest.headSha,
             targetSha: mergeRequest.targetSha,
-            workspacesRoot: factory.resolve(
+            workspacesRoot: sceneLocation(
+              factory,
               caseDirectory(plan.caseRef.id),
               'conflicts',
               plan.roundRef,

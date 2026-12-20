@@ -151,6 +151,17 @@ import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './realtimeTopics'
 import { taskMembershipSubquery } from './taskMembershipFacts'
+import { wsRef } from './workspaceRefs'
+
+/** RFC-729: the borrowed scene, handed over as the reference development automation would hand it. */
+const borrowedScene = (workspace: {
+  readonly workspacePath: string
+  readonly baselineSha: string
+}) => ({
+  ...workspace,
+  workspacePath: wsRef(workspace.workspacePath),
+})
+
 /** Real catalog rows and owner decoders supply the validation inventory on either DB. */
 export async function loadTestDynamicWorkflowInventory(db: PersistenceDb) {
   const plugins = createPluginRepository({ db }).repository
@@ -371,7 +382,7 @@ export async function createEachProviderTaskExecution(
       resourceAuthority: launchResources,
       invoker: { type: 'user', launchKind: 'direct-json' },
       task,
-      internal: { workspace: borrowedPostgresqlWorkspace(workspace) },
+      internal: { workspace: borrowedPostgresqlWorkspace(borrowedScene(workspace)) },
       subject: {
         subject: { kind: 'workflow' as const, sourceId: workflow.id },
         workflowName: workflow.name,
@@ -812,7 +823,7 @@ export async function createEachProviderTaskExecution(
         resourceAuthority: launchResources,
         invoker: { type: 'user', launchKind: 'direct-json' },
         task,
-        internal: { workspace: borrowedPostgresqlWorkspace(workspace) },
+        internal: { workspace: borrowedPostgresqlWorkspace(borrowedScene(workspace)) },
         subject: {
           subject: { kind: 'workflow' as const, sourceId: workflow.id },
           workflowName: workflow.name,

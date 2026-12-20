@@ -19,6 +19,7 @@ import {
   graphDeliveryWithoutDesign,
   unusedEmployeePlatformProviders,
 } from './helpers/developmentAutomation'
+import { wsRef } from './helpers/workspaceRefs'
 import { sourceUnit } from './architecture/census'
 
 const COMPOSITION = join(
@@ -112,7 +113,7 @@ describe('RFC-601 —— 员工工作区与平台工作项装配的 provider 必
       sourceControl: unused,
       persistence: unused,
       verification: unused,
-      workspacePath: () => '/never',
+      workspacePath: () => wsRef('/never'),
     })
     const double = graphDeliveryWithoutDesign()
     const publish = { caseId: 'case-without-design' } as Parameters<typeof real.beforePublish>[0]

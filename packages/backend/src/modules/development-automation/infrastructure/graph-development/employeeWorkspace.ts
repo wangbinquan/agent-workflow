@@ -9,12 +9,17 @@ import type {
   EmployeeReactionRoundQueryPort,
   WorkspaceFailureClass,
 } from '@/modules/digital-employee/public/types'
-import type { EmployeeCaseWorkspaceParticipant } from '@/modules/source-control/public/types'
+import type {
+  EmployeeCaseWorkspaceParticipant,
+  RepositoryRef,
+  WorkspaceRef,
+} from '@/modules/source-control/public/types'
 import { stableIdentityComponent } from '@/platform/contracts/gitRef'
 import { graphDigest } from '../../domain/graph-development/model'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { GraphVerificationWorkspace } from '../../application/graph-development/verification'
+import { applicationSceneRoot, sceneLocation, sceneParent } from '../../application/sceneLocations'
 import {
   GRAPH_DESIGN_AUTHORING_RULES,
   graphToolResultSchema,
@@ -41,11 +46,11 @@ import { GIT_METADATA_SKIP_PREFIXES } from '../../domain/gitMetadataOwnership'
 import { withAutomationWorkspaceEffects } from '../automationWorkspaceEffects'
 
 export interface GraphWorkspaceState extends GraphVerificationWorkspace {
-  readonly baselineRepoPath: string
+  readonly baselineRepoPath: RepositoryRef
   readonly baseline: RepositoryContentBaseline
   readonly targetBranch: string
   readonly remoteHeadSha: string | null
-  readonly workspacePath: string
+  readonly workspacePath: WorkspaceRef
 }
 export function createGraphEmployeeWorkspace(deps: {
   readonly appHome: string
@@ -58,7 +63,7 @@ export function createGraphEmployeeWorkspace(deps: {
   readonly repositoryPreparation: {
     prepare(input: {
       repositoryId: string
-    }): Promise<{ id: string; localPath: string; defaultBranch: string | null }>
+    }): Promise<{ id: string; localPath: RepositoryRef; defaultBranch: string | null }>
   }
   readonly inputArtifacts: { copyBlobTo(blobRef: string, target: string): void | Promise<void> }
   readonly consumeResult: (input: { planJson: string; outputJson: string }) => Promise<void>
@@ -91,8 +96,9 @@ export function createGraphEmployeeWorkspace(deps: {
     const document = await deps.commands.document(work.designId)
     if (!document.repositoryBaseline) throw new Error('graph-repository-baseline-missing')
     const repository = await deps.repositoryPreparation.prepare({ repositoryId: work.repositoryId })
-    const caseRoot = factory.resolve(
-      factory.applicationRootReference ?? deps.appHome,
+    const caseRoot = sceneLocation(
+      factory,
+      applicationSceneRoot(factory, deps.appHome),
       'graph-development',
       stableIdentityComponent(work.caseId),
     )
@@ -180,8 +186,9 @@ export function createGraphEmployeeWorkspace(deps: {
       const initial = (await deps.store.records(material.work.designId))
         .filter((row) => row.kind === 'scene' && row.id.startsWith(`scene:${plan.roundRef}:`))
         .sort((a, b) => Number(a.id.split(':').at(-1)) - Number(b.id.split(':').at(-1)))[0]
-      const checkpointRoot = factory.resolve(
-        factory.parent(factory.parent(workspace.workspacePath)),
+      const checkpointRoot = sceneLocation(
+        factory,
+        sceneParent(factory, sceneParent(factory, workspace.workspacePath)),
         'checkpoints',
         stableIdentityComponent(plan.roundRef),
       )
@@ -191,7 +198,7 @@ export function createGraphEmployeeWorkspace(deps: {
           : null
         if (!snapshot?.checkpointDigest) throw new Error('graph-workspace-checkpoint-missing')
         await deps.sourceControl.restore({
-          caseRoot: factory.parent(workspace.workspacePath),
+          caseRoot: sceneParent(factory, workspace.workspacePath),
           baselineRepoPath: workspace.baselineRepoPath,
           baselineSha: repositoryMaterializationCommit(workspace.baseline),
           checkpointRoot,

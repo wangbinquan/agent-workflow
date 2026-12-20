@@ -24,6 +24,7 @@ import {
   completionBarrier,
   enteredBeforeOutcome,
 } from './helpers/repositoryCandidatePublication'
+import { repoRef } from './helpers/workspaceRefs'
 
 async function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'rfc370-candidate-publication-'))
@@ -318,7 +319,7 @@ describe('RFC-370 selected candidate publication', () => {
           publicationTransport: Object.freeze(new MappedCandidatePublicationTransport(f.store)),
         })
         pending = employee.fetchRemoteHead({
-          baselineRepoPath: f.baseline,
+          baselineRepoPath: repoRef(f.baseline),
           remoteUrl: f.input.remoteUrl,
           branch: f.input.branch,
           expectedHeadSha: f.input.commitSha,

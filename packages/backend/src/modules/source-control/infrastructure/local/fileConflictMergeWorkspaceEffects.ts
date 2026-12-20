@@ -5,6 +5,7 @@ import { PLATFORM_WORKSPACE_DIR } from '@agent-workflow/shared'
 import { runGit as defaultRunGit } from '@/platform/execution/local/gitProcess'
 import type { RepositoryGit } from '../../application/repositoryCommit'
 import type { ConflictMergeWorkspaceEffects } from '../../application/ports/conflictMergeWorkspaceEffects'
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 
 /** Native mechanics retain the original clone, exclude, read and parent cleanup. */
 export function createFileConflictMergeWorkspaceEffects(
@@ -19,7 +20,7 @@ export function createFileConflictMergeWorkspaceEffects(
         mkdirSync(storageRootReference, { recursive: true })
         parent = mkdtempSync(join(storageRootReference, 'conflict-'))
       }
-      return join(parent, 'ws')
+      return join(parent, 'ws') as WorkspaceRef
     },
     cloneBaseline(workspaceReference, baselineReference) {
       return runGit(dirname(workspaceReference), [

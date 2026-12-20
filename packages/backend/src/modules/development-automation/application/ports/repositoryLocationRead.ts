@@ -1,6 +1,7 @@
+import type { RepositoryRef } from '@/modules/source-control/public/types'
 /** Provider-neutral lookup for the daemon-owned local checkout of a repository. */
 export interface RepositoryLocationRead {
-  localPath(repositoryId: string): Promise<string | null>
+  localPath(repositoryId: string): Promise<RepositoryRef | null>
 }
 
 /**

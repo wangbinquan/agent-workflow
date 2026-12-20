@@ -6,22 +6,15 @@ import {
   requireConflictMergeWorkspaceEffects,
 } from '../application/conflictMerge'
 import type { ConflictMergeWorkspaceEffects } from '../application/ports/conflictMergeWorkspaceEffects'
+import type { ConflictMergeParticipant } from '../public/types'
 
 export { createFileConflictMergeWorkspaceEffects } from '../infrastructure/local/fileConflictMergeWorkspaceEffects'
 
-type BoundConflictOperation<
-  F extends (input: never, effects: ConflictMergeWorkspaceEffects) => unknown,
-> = (input: Parameters<F>[0]) => ReturnType<F>
-
-/** RFC-527: the effects are the deployment's selection (standalone: the local ones the composition hands out). */
+/** RFC-527: the effects are the deployment's selection (standalone: the local ones the composition hands out). RFC-729:
+ * it answers the public participant development automation consumes. */
 export function bindConflictMergeParticipant(input: {
   readonly effects: ConflictMergeWorkspaceEffects
-}): {
-  prepare: BoundConflictOperation<typeof prepareConflictMerge>
-  inspect: BoundConflictOperation<typeof inspectConflictMerge>
-  finish: BoundConflictOperation<typeof finishConflictMerge>
-  discard: BoundConflictOperation<typeof discardConflictMergeWorkspace>
-} {
+}): ConflictMergeParticipant {
   const effects = input.effects
   requireConflictMergeWorkspaceEffects(effects)
   return {

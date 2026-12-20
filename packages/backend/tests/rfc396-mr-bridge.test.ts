@@ -58,6 +58,7 @@ import {
 } from '@/modules/development-automation/domain/verificationProfile'
 import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
 import { graphFixture } from './helpers/graphDesign'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
@@ -179,7 +180,7 @@ function registerMrBridgeSuite(
   ) {
     const root = mkdtempSync(join(tmpdir(), 'rfc396-mr-bridge-'))
     trackRoot(root)
-    const repo = join(root, 'repo')
+    const repo = repoRef(join(root, 'repo'))
     cpSync(getMrBridgeTemplateRepo(unborn), repo, { recursive: true })
     const sourceControl = bindEmployeeCaseWorkspaceParticipant({
       effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
@@ -192,7 +193,7 @@ function registerMrBridgeSuite(
     })
     const baseline = resolved.contentBaseline!
     const graphScene = await sourceControl.materialize({
-      caseRoot: join(root, 'graph-scene'),
+      caseRoot: wsRef(join(root, 'graph-scene')),
       baselineRepoPath: repo,
       baselineSha: resolved.baselineSha,
     })
@@ -2125,7 +2126,7 @@ function registerMrBridgeSuite(
         baselineRepoPath: f.repo,
         sourceSha: f.committed.commitSha,
         targetSha: git(f.repo, 'rev-parse', 'HEAD'),
-        workspacesRoot: join(f.root, 'conflicts'),
+        workspacesRoot: wsRef(join(f.root, 'conflicts')),
       })
       if (!conflict.ok) throw new Error(`${conflict.code}: ${conflict.detail}`)
       try {
@@ -2296,8 +2297,8 @@ function registerMrBridgeSuite(
         caseId: 'ordinary-case',
         roundRef: 'ordinary',
         workItemRef: 'publish-mr',
-        workspacePath: 'unused',
-        baselineRepoPath: 'unused',
+        workspacePath: wsRef('unused'),
+        baselineRepoPath: repoRef('unused'),
         baselineSha: 'unused',
         expectedTreeOid: 'unused',
       })

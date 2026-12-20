@@ -19,6 +19,7 @@ import * as deferredPreparation from '@/modules/task-execution/composition/defer
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskBundleInput, seedBundleTask, emptyWorkflow } from './helpers/daemonTaskExecutionBundle'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
+import { wsRef } from './helpers/workspaceRefs'
 
 const scopedSpies = useScopedSpy()
 
@@ -205,7 +206,7 @@ describeEachProvider('RFC-382 session task execution bundle', (harness) => {
         },
         internal: {
           workspace: borrowedPostgresqlWorkspace({
-            workspacePath: appHome,
+            workspacePath: wsRef(appHome),
             baselineSha: 'a'.repeat(40),
           }),
         },

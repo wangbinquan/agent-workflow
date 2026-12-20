@@ -21,7 +21,8 @@
 4. **铸造的位置**：
    - 开发自动化的一个场景布局文件（新，`DA/application/sceneLocations.ts`；案例目录、场景根、重新推导的工作副本、检查点、冲突与动作的存储根、图开发的案例根都在这里由应用根推导）——开发自动化
      按案例 / 轮次 / 尝试决定布局、不存这些路径，先例是 task-execution 的 `domain/taskMountPath.ts`；只有 `applicationSceneRoot(factory, appHome)` 收普通字符串、铸造应用根，`sceneLocation` 只从引用推导
-     （设计门 S2：否则任何开发自动化文件都能经它把任意字符串变成引用，而守卫看不见）；
+     （设计门 S2：否则任何开发自动化文件都能经它把任意字符串变成引用，而守卫看不见）。这三个函数的调用也算铸造，调用它们的五个文件点名（实现门 S1），守卫另钉住它们的第二个参数（只有应用根收字符串）；
+     交给 source-control 参与方的场景位置都在这里推导，开发自动化在同一根下的其他路径（种子、动作存储根、冻结的产物）仍是普通字符串、从不进带品牌的成员（实现门 N2 更正）；
    - 开发自动化对存储 JSON 的解码：图开发的工作区状态（`infrastructure/graph-development/employeeWorkspace.ts`）、合并请求交接记录（`mrCare.ts` / `deliveryBridge.ts`）、序列化的前状态
      （`employeeWorkspace.ts`）、冲突校验的 zod 模式（按 RFC-727 的写法给字符串模式打品牌）、尝试的前状态（`agentActionOrchestrator.ts`、`missionDeliveryChain.ts`）；
    - 本地动作场景的分配与托管树操作无类型结果的解码（`DA/application/actionWorkspace.ts` 的两处断言）。
@@ -32,8 +33,9 @@
    `requireEmployeeCaseWorkspaceOperations` 不再要求它；任务镜像的 `employee-case` 命令拒绝 `discard`（`hosted-employee-case-operation-unknown`）；`hosted-workspace-root-removal-refused` 随命令一起消失。
    两个用例改写而不是删掉：选中范围不完整时以 `employee-case-workspace-effects-incomplete` 失败且只关闭一次、托管命令的转写与镜像的 `outside-work-volume` 拒绝都改由 `checkpoint` 承担，并加托管 `discard` 已是未知方法的断言。
 7. **守卫**：DEFERRED 47 → 13；名字正则加 `workspacesRoot`（冲突存储根今天漏过）；普查纳入 `ConflictMergeParticipant` 与 `ConflictMergeWorkspaceEffects.allocate=>`（普查 150 → 156）；点名铸造加开发自动化的 9 个文件
-   （23 → 32）；带品牌的记录按源码精确（114 → 136）；**新的 T3**：七个端口都必须是从 `@/modules/source-control/public/types` 引进来的某个 `*Participant` 的 `Pick`（或 `Pick` 的交、或参与方本身），带负对照（设计门 S1：
-   端口改回手写形状时 tsgo 照过、品牌在接缝处悄悄丢掉）；RFC-495 ④ 与 RFC-496 ⑤ 的闭合 import 集合放进 `@/modules/source-control/public/types` 且只许类型 import（带负对照）。
+   （23 → 33，含调用场景函数的 `composition.ts`）；带品牌的记录按源码精确（114 → 136）；**新的 T3**：七个端口与 14 个持有它们或内联同样形状的接缝（`ReconcilerPorts` 与 `DevelopmentAutomationProviders` 的三个成员、
+   图开发各工厂参数里的 `sourceControl` / `candidates`）都必须是从 `@/modules/source-control/public/types` 引进来的某个 `*Participant`、它的 `Pick`、它们的交，或列出的端口别名，带负对照（设计门 S1：
+   端口改回手写形状时 tsgo 照过、品牌在接缝处悄悄丢掉；实现门 S2 补上持有者与内联参数）；一个成员同时带两种品牌只许 `push` 的来源（实现门 N3）；RFC-495 ④ 与 RFC-496 ⑤ 的闭合 import 集合放进 `@/modules/source-control/public/types` 且只许类型 import（带负对照）。
 8. **行为不变**：值、存储、摘要、托管辅助命令的输入与输出、错误文本逐字节不变；开发自动化的案例工作区、候选、交付与冲突合并的用例与 RFC-724～728 的对拍两个引擎全过。
 
 ## 1. 盘点（调研与设计门实测）
@@ -59,7 +61,8 @@ W5 第三步：source-control 公开面上的工作区 / 仓库引用全部带�
 
 - **偏离**：开发自动化的场景布局文件是铸造点（开发自动化决定布局、source-control 只操作它）；`push` 的输入是仓库或工作区两种引用之一。
 - **余项**：托管的冲突分配忽略开发自动化算出的存储根（今天的行为）；开发自动化在 9 处里有 8 处不用 source-control 返回的场景路径、自己再推导（行为相同）；source-control 合同里 `publicationSubject` 等字段可选
-  （第 3 条；若对所有调用方都是必填，应在 source-control 的合同里改必填，另议）；开发自动化记录里单个字段回裸而记录仍带品牌时守卫看不见（按设计，tsgo 会抓）；W4-E8、W4-E5；W5 推迟清单剩下的 13 项。
+  （第 3 条；若对所有调用方都是必填，应在 source-control 的合同里改必填，另议）；开发自动化记录里单个字段回裸而记录仍带品牌时守卫看不见（按设计，tsgo 会抓）；点名铸造按文件放行，
+  一个已点名的大文件里再多一处同类断言不报（实现门 N1；`employeePlatformWorkItems.ts`、`missionDeliveryChain.ts`、`actionWorkspace.ts`）；T3 按点名的声明检查，别处新写的复制形状要新点名；W4-E8、W4-E5；W5 推迟清单剩下的 13 项。
 
 ## 5. 设计门（2026-12-20，本会话派生的只读 subagent，只审功能）
 
@@ -70,3 +73,19 @@ W5 第三步：source-control 公开面上的工作区 / 仓库引用全部带�
 - **实测**：SQLite 聚焦 158 个文件 1,405 → 1,408（只多守卫的三条）；两个引擎 91 个文件 1,650 → 1,650；托管辅助命令 36 次请求与回答及存储的合并请求交接解码逐字节相同（只差绑定的案例参与方没有 `discard`）；
   直接使用者 845 个文件 7,412 过；CI 同形的 30 个共享单元 10,220 过。静态门禁全过、架构计数不变（未消费公开符号 0）。变异 26 个全抓（tsgo、守卫、两把锁与行为用例，都在每次推送时跑）。
 - **实现**以门的模拟补丁为起点。
+
+## 6. 集中验证（2026-12-20，scratch 副本，与主树逐文件一致）
+
+- **静态**（候选 `c1135f9c5`）：全部包的 `tsgo`、改动的 TS 文件 eslint `--max-warnings 0`、prettier、`lint:promises`、depcheck（5,170 个模块，0 违规）、`sync:backend-pool --check`、`architecture-report --gates` 全过。
+- **核心层**（CI 同形的 SQLite 四分片，含扫用例语料的守卫）：26,670 过、0 失败、62 跳过。
+- **PostgreSQL 半边**（设计门的两个引擎聚焦清单、本 RFC 改到的按引擎参数化的用例与 CI PostgreSQL 通道的文件，共 117 个，一个进程）：1,250 过、2 跳过、0 失败。
+
+## 7. 实现门（2026-12-20，本会话派生的只读 subagent，只审功能）
+
+- **对象**：候选 `c1135f9c5`（`37324a288` 之上 87 个路径）。结论：通过、无 blocking；生产路径的行为除规定删掉的 `discard` 外不变（去掉类型的 JS、托管辅助命令的 38 次请求与回答、场景布局与存储状态的探针、两个引擎）。
+  聚焦 SQLite 158 个文件 1,405 → 1,408、两个引擎 91 个文件 1,650 → 1,650；CI 同形的 30 个共享单元 10,220 过；守卫单跑与分片 2 的只读单元内存不增。变异 38 个抓 33 个。
+- **S1（场景布局文件是守卫看不见的铸造函数）**：从未点名的文件调用 `applicationSceneRoot` / `sceneLocation`、或把 `sceneLocation` 的基改回字符串都能过 → 三个函数的调用算铸造，调用它们的五个文件点名
+  （`composition.ts` 新进清单，点名 33 个文件），守卫另钉住三个函数的第二个参数（只有应用根收字符串），各带负对照。
+- **S2（T3 只锁七个声明）**：`ReconcilerPorts.conflictMerge` 改成内联复制、图开发 `createGraphMrCare` 的参数改成复制形状都能过 → T3 接受列出的端口别名、认得函数参数的内联类型，补 14 个接缝（共 21 个），带负对照。
+- **细节**：N1 按文件放行的粒度记入 §4；N2 场景布局文件与 §0 第 4 条的措辞更正（只有交给参与方的位置在这里推导）；N3 一个成员同时带两种品牌只许 `push` 的来源（负对照）；N4 一个用例的替身仍用部分回执（无害，留着）。
+- **复验**：门报告存活的六个变异（字符串基、未点名文件里的两种场景调用、两处内联复制、两种品牌并用）全被守卫抓到；守卫、guard-manifest 与 rfc317 的守卫 78 过；`tsgo` 通过。

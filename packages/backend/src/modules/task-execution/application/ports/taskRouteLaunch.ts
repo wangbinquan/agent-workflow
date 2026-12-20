@@ -1,6 +1,7 @@
 // RFC-486: the ports the task launch use case consumes — the caller-owned workspace lease and the Resource Catalog
 // projection the workgroup arm reads. Implemented in infrastructure, wired by composition.
 
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   type GitCommitIdentity,
@@ -52,7 +53,7 @@ export interface TaskRoutePreparedWorkspace {
   readonly cachedRepoId: string | null
   readonly repoGroupId: string | null
   readonly repoGroupName: string | null
-  readonly worktreePath: string
+  readonly worktreePath: WorkspaceRef | ''
   readonly baseBranch: string
   readonly branch: string
   readonly baseCommit: string | null

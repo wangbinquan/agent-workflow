@@ -1,11 +1,17 @@
 import type { RepositoryContentBaseline } from '@agent-workflow/shared'
 import type { UploadLineageEntry } from '../domain/changeCandidate'
-import type { WorkspaceRef } from '../domain/workspaceRef'
+import type { DeliveryContextEnvelope } from '../domain/deliveryPolicy'
+import type { RepositoryRef, WorkspaceRef } from '../domain/workspaceRef'
 import type {
   DeriveChangeCandidateResult,
   StageCandidateTreeResult,
 } from '../application/changeCandidate'
 import type { CommitCandidateResult, PushCandidateResult } from '../application/deliverCandidate'
+import type {
+  FinishConflictMergeResult,
+  InspectConflictMergeResult,
+  PrepareConflictMergeResult,
+} from '../application/conflictMerge'
 import type { WorkspaceMaintenanceEffectsFilesystem } from '../application/ports/workspaceMaintenance'
 import type { RepositoryPreparationEffectFactory } from '../application/ports/repositoryPreparationEffects'
 import type { ScratchWorkspaceEffects } from '../application/ports/scratchWorkspaceEffects'
@@ -240,6 +246,34 @@ export type {
 
 export type { ConflictMergeWorkspaceEffects } from '../application/ports/conflictMergeWorkspaceEffects'
 
+/**
+ * RFC-729 (RFC-294 W5 step three): the conflict merge participant bootstrap binds over the deployment's selected effects
+ * (`bindConflictMergeParticipant`) and development automation consumes — the scene it prepares, inspects, finishes and
+ * discards is a workspace reference, the baseline it clones a repository reference.
+ */
+export interface ConflictMergeParticipant {
+  prepare(input: {
+    readonly baselineRepoPath: RepositoryRef
+    readonly sourceSha: string
+    readonly targetSha: string
+    readonly workspacesRoot?: WorkspaceRef
+  }): Promise<PrepareConflictMergeResult>
+  inspect(input: {
+    readonly workspacePath: WorkspaceRef
+    readonly conflictPaths: readonly string[]
+    readonly validatedChangedPaths?: readonly string[]
+  }): Promise<InspectConflictMergeResult>
+  finish(input: {
+    readonly workspacePath: WorkspaceRef
+    readonly sourceSha: string
+    readonly targetSha: string
+    readonly conflictPaths: readonly string[]
+    readonly validatedChangedPaths?: readonly string[]
+    readonly missionId: string
+  }): Promise<FinishConflictMergeResult>
+  discard(input: { readonly workspacePath: WorkspaceRef }): void | Promise<void>
+}
+
 // RFC-724 (RFC-294 W5 step one): what the reclamation participant reads of a task workspace and its mounts.
 export type {
   TaskWorkspaceReclamationMount,
@@ -263,18 +297,18 @@ export interface WorkspaceMaintenanceEffects {
  * Git/process factories; callers cannot smuggle execution functions in a DTO. */
 export interface EmployeeCaseWorkspaceParticipant {
   materialize(input: {
-    readonly caseRoot: string
-    readonly baselineRepoPath: string
+    readonly caseRoot: WorkspaceRef
+    readonly baselineRepoPath: RepositoryRef
     readonly baselineSha: string
-  }): Promise<{ readonly workspacePath: string }>
+  }): Promise<{ readonly workspacePath: WorkspaceRef }>
   rematerialize(input: {
-    readonly caseRoot: string
-    readonly baselineRepoPath: string
+    readonly caseRoot: WorkspaceRef
+    readonly baselineRepoPath: RepositoryRef
     readonly baselineSha: string
-    readonly currentWorkspacePath: string
-  }): Promise<{ readonly workspacePath: string }>
+    readonly currentWorkspacePath: WorkspaceRef
+  }): Promise<{ readonly workspacePath: WorkspaceRef }>
   fetchRemoteHead(input: {
-    readonly baselineRepoPath: string
+    readonly baselineRepoPath: RepositoryRef
     readonly remoteUrl: string
     readonly branch: string
     readonly expectedHeadSha: string
@@ -289,19 +323,18 @@ export interface EmployeeCaseWorkspaceParticipant {
       }
   >
   checkpoint(input: {
-    readonly workspacePath: string
-    readonly checkpointRoot: string
+    readonly workspacePath: WorkspaceRef
+    readonly checkpointRoot: WorkspaceRef
   }): Promise<{ readonly checkpointDigest: string }>
   restore(input: {
-    readonly caseRoot: string
-    readonly baselineRepoPath: string
+    readonly caseRoot: WorkspaceRef
+    readonly baselineRepoPath: RepositoryRef
     readonly baselineSha: string
-    readonly checkpointRoot: string
+    readonly checkpointRoot: WorkspaceRef
     readonly expectedCheckpointDigest: string
-  }): Promise<{ readonly workspacePath: string }>
-  discard(caseRoot: string): Promise<void>
+  }): Promise<{ readonly workspacePath: WorkspaceRef }>
   resolveBaseline(input: {
-    readonly baselineRepoPath: string
+    readonly baselineRepoPath: RepositoryRef
     readonly preferredBranch: string | null
     readonly sourceBranch: string | null
     readonly allowUnborn?: boolean
@@ -312,8 +345,8 @@ export interface EmployeeCaseWorkspaceParticipant {
     readonly contentBaseline?: RepositoryContentBaseline
   }>
   importCommit(input: {
-    readonly baselineRepoPath: string
-    readonly sourceRepoPath: string
+    readonly baselineRepoPath: RepositoryRef
+    readonly sourceRepoPath: WorkspaceRef
     readonly commitSha: string
   }): Promise<void>
 }
@@ -321,9 +354,9 @@ export interface EmployeeCaseWorkspaceParticipant {
 export interface ChangeCandidateParticipant {
   derive(input: {
     readonly repositoryBaseline?: RepositoryContentBaseline
-    readonly baselineRepoPath: string
+    readonly baselineRepoPath: RepositoryRef
     readonly baselineSha: string
-    readonly overlayRoot: string
+    readonly overlayRoot: WorkspaceRef
     readonly excludePolicyDigest: string
     readonly agentOutcomeRef: string
     readonly protectedRoots?: readonly string[]
@@ -345,24 +378,27 @@ export interface CandidateUploadEntries {
 
 export interface CandidateDeliveryParticipant {
   stage(input: {
-    readonly baselineRepoPath: string
+    readonly baselineRepoPath: RepositoryRef
     readonly baselineSha: string
-    readonly overlayRoot: string
+    readonly overlayRoot: WorkspaceRef
     readonly uploadPlan?: CandidateUploadEntries | null
   }): Promise<StageCandidateTreeResult>
   commit(input: {
     readonly repositoryBaseline?: RepositoryContentBaseline
-    readonly baselineRepoPath: string
+    readonly baselineRepoPath: RepositoryRef
     readonly baselineSha: string
-    readonly overlayRoot: string
+    readonly overlayRoot: WorkspaceRef
     readonly expectedTreeOid: string
     readonly missionId: string
     readonly summarySource: string
+    /** RFC-729: the platform-owned recovery hint the legacy employee path already passes (rendered into the message). */
+    readonly contextEnvelope?: DeliveryContextEnvelope
     readonly uploadPlan?: CandidateUploadEntries | null
   }): Promise<CommitCandidateResult>
   push(input: {
     readonly repositoryBaseline?: RepositoryContentBaseline
-    readonly baselineRepoPath: string
+    /** RFC-729: the repository the commit is pushed from — the cached repository, or a conflict scene (a clone). */
+    readonly baselineRepoPath: RepositoryRef | WorkspaceRef
     readonly baselineSha: string
     readonly commitSha: string
     readonly remoteUrl: string

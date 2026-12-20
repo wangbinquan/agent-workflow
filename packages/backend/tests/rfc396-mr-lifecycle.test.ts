@@ -37,6 +37,9 @@ import {
   composeStandalonePlatformWorkItemEvidence,
   unusedEmployeePlatformProviders,
 } from './helpers/developmentAutomation'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
+import type { ChangeCandidateReceipt } from '@/modules/source-control/domain/changeCandidate'
+import type { PushCandidateResult } from '@/modules/source-control/application/deliverCandidate'
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 
@@ -484,7 +487,7 @@ function platformFixture(
     }),
     directPublicationSubject: { kind: 'system' },
     persistence: {
-      currentWorkspace: async () => ({ row, repositoryLocalPath: '/repo-baseline' }),
+      currentWorkspace: async () => ({ row, repositoryLocalPath: repoRef('/repo-baseline') }),
       prepareApprovalSaga: unexpected,
       approvalSaga: unexpected,
       recordApprovalSubmission: unexpected,
@@ -548,13 +551,14 @@ function platformFixture(
     sourceControl: {
       derive: async () => {
         calls.push('candidate.derive')
+        // RFC-729: the port is Source Control's own member; this double answers the receipt fields the use case reads.
         return {
-          ok: true,
+          ok: true as const,
           receipt: {
             candidateRef,
             treeOid,
             changed: { added: ['book.ts'], modified: [], deleted: [] },
-          },
+          } as unknown as ChangeCandidateReceipt,
         }
       },
       commit: async () => {
@@ -564,19 +568,20 @@ function platformFixture(
       push: async (request) => {
         calls.push(`push:${request.expectedTreeOid}`)
         return {
-          ok: true,
+          ok: true as const,
+          // RFC-729: the receipt the use case stores, as this double always answered it (no publication).
           receipt: {
             remoteRef: `refs/heads/${request.branch}`,
             oldSha: request.expectedRemoteSha,
             newSha: request.commitSha,
             reused: false,
-          },
+          } as unknown as Extract<PushCandidateResult, { ok: true }>['receipt'],
         }
       },
       checkpoint: async () => ({ checkpointDigest: nonce }),
-      restore: async () => ({ workspacePath: '/scene/workspace' }),
+      restore: async () => ({ workspacePath: wsRef('/scene/workspace') }),
       materialize: unexpected,
-      rematerialize: async () => ({ workspacePath: '/scene/workspace' }),
+      rematerialize: async () => ({ workspacePath: wsRef('/scene/workspace') }),
       fetchRemoteHead: unexpected,
       importCommit: async () => {
         calls.push('commit.import')

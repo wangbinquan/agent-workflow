@@ -436,6 +436,7 @@ describe('RFC-516 ④ 行为', () => {
     ])
   })
 
+  // RFC-729: the case-root discard had no production caller and left the operations with its command.
   test('员工案例操作宿主：操作齐全时放行，缺操作或操作为空时抛原文错误', () => {
     const operations = Object.fromEntries(
       [
@@ -444,7 +445,6 @@ describe('RFC-516 ④ 行为', () => {
         'fetchRemoteHead',
         'checkpoint',
         'restore',
-        'discard',
         'resolveBaseline',
         'importCommit',
       ].map((name) => [name, () => undefined]),

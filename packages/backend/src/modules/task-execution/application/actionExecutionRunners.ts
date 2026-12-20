@@ -11,6 +11,7 @@
 // RFC-415: moved from composition/actionExecutionRunners.ts into the application layer; the task status read and the
 // workspace entry check arrive through the environment port.
 
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import { ulid } from 'ulid'
 
 import { normalizeTaskPlatformInputPaths } from '../domain/taskPlatformInputPaths'
@@ -56,7 +57,7 @@ function parseScriptRef(value: string): { workflowId: string; digest: string } |
 
 /** 共享的工作区 / 输入挂载前置校验（经所选工作区实现查存在性 + 纯函数）。 */
 async function assertWorkspace(input: {
-  readonly workspacePath: string
+  readonly workspacePath: WorkspaceRef
   readonly baselineSha: string
   readonly platformInputPaths: readonly string[]
   readonly codes: Readonly<{ baseline: string; workspace: string; mount: string }>

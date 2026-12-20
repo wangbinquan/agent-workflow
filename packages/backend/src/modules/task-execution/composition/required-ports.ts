@@ -1,3 +1,4 @@
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskExecutionFailureClass } from '../application/ports/digitalEmployeeExecutionCore'
 /**
  * Consumer-owned workspace contract for one Digital Employee Reaction.
@@ -9,7 +10,7 @@ export interface DigitalEmployeeWorkspacePort {
     | { readonly kind: 'scratch' }
     | {
         readonly kind: 'repository'
-        readonly workspacePath: string
+        readonly workspacePath: WorkspaceRef
         readonly baselineSha: string
         readonly platformInputPaths: readonly string[]
         /** Optional business facts discovered while materializing the scene. */

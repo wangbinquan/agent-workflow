@@ -687,7 +687,7 @@ describeEachProvider('RFC-664 — the owners run the removed statements', (harne
       remoteHeadSha: 'f'.repeat(40),
       updatedAt: T0 + 3,
     })
-    expect(await platform.currentWorkspace(caseId)).toEqual(
+    expect<unknown>(await platform.currentWorkspace(caseId)).toEqual(
       await removed.currentWorkspace(db, caseId),
     )
     expect((await platform.currentWorkspace(caseId))?.row).toMatchObject({

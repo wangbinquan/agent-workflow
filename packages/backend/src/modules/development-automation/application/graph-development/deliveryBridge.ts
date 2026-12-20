@@ -1,6 +1,7 @@
 // RFC-498 (RFC-294 S10 step 5): the graph delivery bridge use case moved here from composition/graphDeliveryBridge.ts,
 // unchanged except that its assembly supplies the clock and its one effect scope opens on the factory it is given
 // (bootstrap already selected that factory).
+import { applicationSceneRoot, sceneLocation } from '../sceneLocations'
 import { canonicalJson, repositoryMaterializationCommit } from '@agent-workflow/shared'
 import type {
   CandidateDeliveryParticipant,
@@ -167,14 +168,16 @@ export function createGraphDeliveryBridge(deps: {
 }) {
   const now = deps.now
   const caseRoot = (caseId: string) =>
-    deps.factory.resolve(
-      deps.factory.applicationRootReference ?? deps.appHome,
+    sceneLocation(
+      deps.factory,
+      applicationSceneRoot(deps.factory, deps.appHome),
       'workspaces',
       'employee-cases',
       stableIdentityComponent(caseId),
     )
-  const sceneRoot = (caseId: string) => deps.factory.resolve(caseRoot(caseId), 'scene')
-  const workspacePath = (caseId: string) => deps.factory.resolve(sceneRoot(caseId), 'workspace')
+  const sceneRoot = (caseId: string) => sceneLocation(deps.factory, caseRoot(caseId), 'scene')
+  const workspacePath = (caseId: string) =>
+    sceneLocation(deps.factory, sceneRoot(caseId), 'workspace')
   const care = createGraphMrCare({
     ...deps,
     persistence: deps.platformPersistence,
@@ -577,7 +580,8 @@ export function createGraphDeliveryBridge(deps: {
         if (current && record.status !== 'prepared')
           throw new Error('graph-mr-workspace-already-owned')
         if (!current) {
-          const checkpointRoot = deps.factory.resolve(
+          const checkpointRoot = sceneLocation(
+            deps.factory,
             caseRoot(work.caseId),
             'graph-handoff',
             stableIdentityComponent(record.id),

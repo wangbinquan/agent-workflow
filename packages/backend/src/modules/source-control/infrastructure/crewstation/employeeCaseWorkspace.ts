@@ -8,6 +8,7 @@ import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { EmployeeCaseWorkspaceOperationHost } from '../../application/ports/employeeCaseWorkspaceOperations'
 import { assertHostedRepositoryUrl } from './repositoryUrl'
 import { hostedVolumePaths, hostedWorkspaceReference } from './workspaceReference'
+import type { WorkspaceRef } from '../../domain/workspaceRef'
 
 export const HOSTED_EMPLOYEE_CASE_OPERATION = 'employee-case'
 
@@ -20,7 +21,7 @@ export function createHostedEmployeeCaseWorkspaceOperations(input: {
     owner: string,
     method: string,
     value: unknown,
-  ): Promise<{ readonly workspacePath: string }> => {
+  ): Promise<{ readonly workspacePath: WorkspaceRef }> => {
     const result = await run<{ readonly workspacePath: string }>(owner, method, value)
     return { workspacePath: hostedWorkspaceReference(owner, result.workspacePath) }
   }
@@ -63,10 +64,6 @@ export function createHostedEmployeeCaseWorkspaceOperations(input: {
           checkpointRoot: request.checkpointRoot,
         })
         return scene(volume.owner, 'restore', { ...request, ...volume.paths })
-      },
-      async discard(caseRoot) {
-        const volume = hostedVolumePaths({ caseRoot })
-        await run(volume.owner, 'discard', volume.paths)
       },
       resolveBaseline(request) {
         const volume = hostedVolumePaths({ baselineRepoPath: request.baselineRepoPath })

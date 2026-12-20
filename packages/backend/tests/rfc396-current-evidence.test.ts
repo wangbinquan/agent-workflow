@@ -6,6 +6,7 @@ import { canonicalJson, type GraphEvidenceBinding } from '@agent-workflow/shared
 import { composeGraphDevelopment } from '@/modules/development-automation/composition/graphDevelopment'
 import { bookingDesign, graphFixture } from './helpers/graphDesign'
 import { describeEachProvider } from './helpers/eachProvider'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { projectGraphEvidence } from '@/modules/development-automation/domain/graph-development/evidence'
 
 const scopedSpies = useScopedSpy()
@@ -145,8 +146,8 @@ describeEachProvider('RFC-396 current workspace evidence projection', (harness) 
       scopedSpies.spy(graph.commands, 'document').mockImplementation(f.commands.document),
       scopedSpies.spy(graph.commands, 'basis').mockImplementation(f.commands.basis),
       scopedSpies.spy(graph.workspace, 'state').mockResolvedValue({
-        workspacePath: '/tmp/rfc396-current-evidence/workspace',
-        baselineRepoPath: '/tmp/rfc396-current-evidence/repository',
+        workspacePath: wsRef('/tmp/rfc396-current-evidence/workspace'),
+        baselineRepoPath: repoRef('/tmp/rfc396-current-evidence/repository'),
         baseline: basis.document.repositoryBaseline!,
         targetBranch: 'main',
         remoteHeadSha: 'a'.repeat(40),

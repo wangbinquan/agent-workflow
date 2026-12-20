@@ -11,11 +11,12 @@
 
 import { AW_INTERNAL_GIT_IDENTITY } from '@/modules/source-control/domain/gitRepositoryModel'
 import type { ConflictMergeWorkspaceEffects } from './ports/conflictMergeWorkspaceEffects'
+import type { RepositoryRef, WorkspaceRef } from '../domain/workspaceRef'
 
 export type PrepareConflictMergeResult =
   | {
       readonly ok: true
-      readonly workspacePath: string
+      readonly workspacePath: WorkspaceRef
       readonly conflictPaths: readonly string[]
       cleanup(): void | Promise<void>
     }
@@ -33,7 +34,7 @@ export type PrepareConflictMergeResult =
  */
 export async function prepareConflictMerge(
   input: {
-    readonly baselineRepoPath: string
+    readonly baselineRepoPath: RepositoryRef
     readonly sourceSha: string
     readonly targetSha: string
     /**
@@ -41,7 +42,7 @@ export async function prepareConflictMerge(
      * 对平台家外的 worktree 抛 owner-mismatch，交给 Agent 的 task 会起不来
      * （actionWorkspace 同款约束）；缺省 tmpdir 仅供不派 Agent 的 merge 单测。
      */
-    readonly workspacesRoot?: string
+    readonly workspacesRoot?: WorkspaceRef
   },
   effects: ConflictMergeWorkspaceEffects,
 ): Promise<PrepareConflictMergeResult> {
@@ -130,7 +131,7 @@ function porcelainPaths(line: string): string[] {
  */
 export async function inspectConflictMerge(
   input: {
-    readonly workspacePath: string
+    readonly workspacePath: WorkspaceRef
     readonly conflictPaths: readonly string[]
     /**
      * Platform-authoritative delta relative to the prepared merge scene. When
@@ -192,7 +193,7 @@ export async function inspectConflictMerge(
 
 /** Remove one platform-created conflict scene after its commit was published. */
 export function discardConflictMergeWorkspace(
-  input: { readonly workspacePath: string },
+  input: { readonly workspacePath: WorkspaceRef },
   effects: ConflictMergeWorkspaceEffects,
 ): void | Promise<void> {
   return effects.discard(input.workspacePath)
@@ -207,7 +208,7 @@ export function discardConflictMergeWorkspace(
  */
 export async function finishConflictMerge(
   input: {
-    readonly workspacePath: string
+    readonly workspacePath: WorkspaceRef
     readonly sourceSha: string
     readonly targetSha: string
     readonly conflictPaths: readonly string[]

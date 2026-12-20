@@ -22,6 +22,7 @@ import { join } from 'node:path'
 
 import { EvidenceStore } from '../src/modules/development-automation/infrastructure/evidenceStore'
 import { materializeActionWorkspace } from './helpers/developmentActionWorkspace'
+import { repoRef } from './helpers/workspaceRefs'
 import { snapshotProtectedRoots } from '../src/modules/development-automation/infrastructure/protectedSnapshot'
 // RFC-496: the pure helpers and types moved to development-automation's application layer; the default-selecting wrappers stay.
 import type { ProtectedRootSnapshot } from '../src/modules/development-automation/application/protectedSnapshot'
@@ -82,7 +83,7 @@ interface Scene {
 async function freshScene(): Promise<Scene> {
   const materialized = await materializeActionWorkspace(
     { evidence, seedsRoot: join(tmpdir(), 'rfc310-pr4-no-seeds') },
-    { baselineRepoPath: baselineRepo, baselineSha, seedRef: null, bundles: [] },
+    { baselineRepoPath: repoRef(baselineRepo), baselineSha, seedRef: null, bundles: [] },
   )
   const ws = materialized.workspacePath
   const roots = { 'git-meta': join(ws, '.git'), evidence: join(ws, '.agent-workflow') }

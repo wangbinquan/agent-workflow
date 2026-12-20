@@ -48,6 +48,7 @@ import {
   workspaceResultPath,
   type WorkspaceHelper,
 } from '@/platform/crewstation/workspaceProtocol'
+import { repoRef } from './helpers/workspaceRefs'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 
@@ -161,7 +162,7 @@ test('scene preparation and digest are one command each and match the native sce
     const materialized = await materializeActionWorkspace(
       { evidence: noEvidence, seedsRoot: 'cs-workspace:task/seeds' },
       {
-        baselineRepoPath: 'cs-workspace:task/baseline',
+        baselineRepoPath: repoRef('cs-workspace:task/baseline'),
         baselineSha: v.baselineSha,
         seedRef: 'seed-1',
         bundles: [],

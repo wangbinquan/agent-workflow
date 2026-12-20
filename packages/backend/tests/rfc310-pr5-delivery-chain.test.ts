@@ -45,9 +45,17 @@ import { createMissionPersistence } from '../src/modules/development-automation/
 import { buildPr3Fixture, type ProviderPr3Fixture as Pr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { reconcilerPortsFor } from './helpers/developmentAutomation'
 import { describeEachProvider } from './helpers/eachProvider'
+import { wsRef } from './helpers/workspaceRefs'
 
 const TREE = 't'.repeat(40)
 const COMMIT = 'c'.repeat(40)
+/** RFC-729: the delivery port is Source Control's participant, whose push receipt always carries its publication. */
+const PUBLICATION = {
+  credentialSource: 'legacy',
+  credentialRevision: null,
+  endpointSource: 'local-fixture',
+  endpointBindingDigest: null,
+} as const
 
 function cell(value: FactCellValue): FactCell<FactCellValue> {
   return { state: 'known', value, sourceRevision: 'test' }
@@ -218,7 +226,7 @@ function fakeDelivery(overrides: Partial<CandidateDeliveryPort> = {}): Candidate
       void input
       return {
         ok: true,
-        ws,
+        ws: wsRef(ws),
         treeOid: TREE,
         cleanup: () => rmSync(parent, { recursive: true, force: true }),
       }
@@ -234,6 +242,7 @@ function fakeDelivery(overrides: Partial<CandidateDeliveryPort> = {}): Candidate
           oldSha: input.expectedRemoteSha,
           newSha: input.commitSha,
           reused: false,
+          publication: PUBLICATION,
         },
       }
     },
@@ -437,7 +446,7 @@ describeEachProvider('rfc310 pr5 — verification arm', (harness) => {
           mkdirSync(ws)
           return {
             ok: true,
-            ws,
+            ws: wsRef(ws),
             treeOid: opts.stagedTree ?? TREE,
             cleanup:
               opts.beforeCleanup === undefined
@@ -641,6 +650,7 @@ describeEachProvider('rfc310 pr5 — publish chain through reconcile rounds', (h
             oldSha: input.expectedRemoteSha,
             newSha: input.commitSha,
             reused: false,
+            publication: PUBLICATION,
           },
         }
       },

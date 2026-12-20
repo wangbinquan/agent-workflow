@@ -1,3 +1,4 @@
+import type { RepositoryRef } from '../domain/workspaceRef'
 import { eq, exists, inArray, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -55,7 +56,7 @@ export function createRepositoryIdentityQueries(db: PersistenceDb) {
      * verbatim from development-automation's repository location read (its baseline resolution, repository facts and the
      * employee workspaces locate the checkout with it).
      */
-    async localPath(repositoryId: string): Promise<string | null> {
+    async localPath(repositoryId: string): Promise<RepositoryRef | null> {
       const { cachedRepos } = tablesOf(db)
       const row = (
         await db
@@ -64,7 +65,7 @@ export function createRepositoryIdentityQueries(db: PersistenceDb) {
           .where(eq(cachedRepos.id, repositoryId))
           .limit(1)
       )[0]
-      return row?.localPath ?? null
+      return (row?.localPath ?? null) as RepositoryRef | null
     },
   })
 }

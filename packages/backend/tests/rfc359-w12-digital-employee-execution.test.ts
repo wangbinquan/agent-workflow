@@ -54,6 +54,7 @@ import { createTestHostTaskLaunchKernel } from './helpers/hostTaskLaunchKernel'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createFileProgramToolSource } from '@/modules/task-execution/infrastructure/local/fileProgramToolSource'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
+import { wsRef } from './helpers/workspaceRefs'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 const CONTRACT = { contractId: 'development.analyze-implement', version: 1 }
@@ -108,7 +109,7 @@ describeEachProvider('RFC-359 W12 Digital Employee real execution', (harness) =>
   for (const kind of ['workflow', 'agent'] as const) {
     test(`${kind} plan launches the selected runtime, completes and can be inspected by a fresh participant`, async () => {
       const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc359-employee-execution-'))
-      const workspacePath = join(appHome, 'workspace')
+      const workspacePath = wsRef(join(appHome, 'workspace'))
       const capture = join(appHome, 'invocations.jsonl')
       const roundRef = `round-${ulid()}`
       const caseId = `case-${ulid()}`

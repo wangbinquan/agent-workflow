@@ -1,3 +1,4 @@
+import type { RepositoryRef } from '@/modules/source-control/public/types'
 import type {
   RepositoryBaselineEffects,
   RepositoryBaselineEffectsFactory,
@@ -66,7 +67,7 @@ async function withRepositoryBaselineEffects<T>(
 export function createActionBaselineResolver(
   repositories: RepositoryLocationRead,
   factory: RepositoryBaselineEffectsFactory,
-): (repositoryId: string) => Promise<{ repoPath: string; headSha: string } | null> {
+): (repositoryId: string) => Promise<{ repoPath: RepositoryRef; headSha: string } | null> {
   const effects = factory
   return async (repositoryId) => {
     const localPath = await repositories.localPath(repositoryId)

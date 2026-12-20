@@ -25,6 +25,7 @@ import {
 } from '@/platform/crewstation/workspaceProtocol'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { remoteUrlFor, startGitHttpRemote, stopGitHttpRemote } from './helpers/gitHttpRemote'
+import { wsRef } from './helpers/workspaceRefs'
 
 beforeAll(startGitHttpRemote)
 afterAll(stopGitHttpRemote)
@@ -98,7 +99,7 @@ test('scene lifecycle runs as one command per use case with standalone semantics
       baselineRepoPath,
       baselineSha: v.baselineSha,
     })
-    expect(scene).toEqual({ workspacePath: 'cs-workspace:task/cases/one/workspace' })
+    expect(scene).toEqual({ workspacePath: wsRef('cs-workspace:task/cases/one/workspace') })
     const workspace = join(v.root, 'cases', 'one', 'workspace')
     expect(readFileSync(join(workspace, 'app.txt'), 'utf8')).toBe('baseline\n')
     expect(await git(workspace, ['remote'])).toBe('')
@@ -166,8 +167,7 @@ test('scene lifecycle runs as one command per use case with standalone semantics
       commitSha,
     })
     expect(await git(v.baseline, ['cat-file', '-t', commitSha])).toBe('commit')
-    await operations.discard(caseRoot)
-    expect(existsSync(join(v.root, 'cases', 'one'))).toBe(false)
+    // RFC-729: the participant's `discard` had no production caller and was deleted with its command.
     expect(v.calls).toEqual(
       [
         'materialize',
@@ -177,7 +177,6 @@ test('scene lifecycle runs as one command per use case with standalone semantics
         'restore',
         'resolveBaseline',
         'importCommit',
-        'discard',
       ].map((method) => ({ operation: 'employee-case', method })),
     )
   } finally {
@@ -223,7 +222,7 @@ test('the remote head is fetched in the volume with its own credentials', async 
   }
 }, 60_000)
 
-test('scene references stay on one volume and the volume root is never discarded', async () => {
+test('scene references stay on one volume, paths stay in it and the deleted discard command is unknown', async () => {
   const v = await volume()
   try {
     expect(() =>
@@ -234,10 +233,6 @@ test('scene references stay on one volume and the volume root is never discarded
       }),
     ).toThrow('volume-mismatch')
     expect(v.calls).toEqual([])
-    await expect(v.host.operations.discard('cs-workspace:task/')).rejects.toThrow(
-      'root-removal-refused',
-    )
-    expect(existsSync(v.baseline)).toBe(true)
     await expect(
       executeWorkspaceTaskImageOperation(
         'employee-case',
@@ -249,11 +244,24 @@ test('scene references stay on one volume and the volume root is never discarded
     await expect(
       executeWorkspaceTaskImageOperation(
         'employee-case',
-        { method: 'discard', input: { caseRoot: join(v.root, '..') } },
+        {
+          method: 'checkpoint',
+          input: { workspacePath: join(v.root, '..'), checkpointRoot: join(v.root, 'checkpoint') },
+        },
         undefined,
         v.root,
       ),
     ).rejects.toThrow('outside-work-volume')
+    // RFC-729: the removed case-root discard is an unknown method now, and the volume is untouched.
+    await expect(
+      executeWorkspaceTaskImageOperation(
+        'employee-case',
+        { method: 'discard', input: { caseRoot: join(v.root, 'cases') } },
+        undefined,
+        v.root,
+      ),
+    ).rejects.toThrow('employee-case-operation-unknown')
+    expect(existsSync(v.baseline)).toBe(true)
   } finally {
     v.close()
   }

@@ -46,6 +46,7 @@ import { ensureDigitalEmployeeAgentTemplates } from '@/modules/development-autom
 import { employeeAutomationFixture } from './helpers/daemonEmployeeAutomationBundle'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeEventCenter, standaloneEventCenterSelections } from './helpers/eventCenter'
+import { wsRef } from './helpers/workspaceRefs'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const graph = composeGraphDeliveryLifecycleRuntimeCodec(graphEmployeeRuntimeCodec)
@@ -570,7 +571,7 @@ describeEachProvider('RFC-396 MR catalog and runtime wiring', (harness) => {
             prepared.push(input.planJson)
             return {
               kind: 'repository',
-              workspacePath: join(home, 'scene'),
+              workspacePath: wsRef(join(home, 'scene')),
               baselineSha: headSha,
               platformInputPaths: [projectedMaterials.approvedBasisPath],
               materialInstructions,

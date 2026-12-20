@@ -51,6 +51,7 @@ import {
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 
 const definition = WorkflowDefinitionSchema.parse({
   $schema_version: WORKFLOW_SCHEMA_VERSION,
@@ -602,7 +603,7 @@ describe('RFC-395 II-a A2 launch response projection', () => {
           cachedRepoId: spec.cachedRepoId ?? null,
           repoGroupId: spec.repoGroupId ?? null,
           repoGroupName: spec.repoGroupName ?? null,
-          worktreePath: spec.worktreePath,
+          worktreePath: storedWorkspaceRef(spec.worktreePath),
           baseBranch: spec.baseBranch,
           branch: spec.branch,
           baseCommit: spec.baseCommit ?? null,

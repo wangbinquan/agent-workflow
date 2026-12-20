@@ -10,6 +10,8 @@ import {
 import type {
   CandidateDeliveryParticipant,
   ChangeCandidateParticipant,
+  RepositoryRef,
+  WorkspaceRef,
 } from '@/modules/source-control/public/types'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
 import { sha1Hex, sha256Hex } from '@/platform/contracts/hash'
@@ -31,8 +33,8 @@ export interface GraphVerificationWorkspace {
   readonly targetBranch?: string
   readonly uploadPlan?: Parameters<ChangeCandidateParticipant['derive']>[0]['uploadPlan']
   readonly uploadsAlreadyPublished?: boolean
-  readonly workspacePath: string
-  readonly baselineRepoPath: string
+  readonly workspacePath: WorkspaceRef
+  readonly baselineRepoPath: RepositoryRef
   readonly baseline: NonNullable<GraphImplementationBasis['document']['repositoryBaseline']>
 }
 export function createGraphVerification(deps: {

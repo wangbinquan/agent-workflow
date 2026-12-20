@@ -1,3 +1,4 @@
+import type { RepositoryRef } from '@/modules/source-control/public/types'
 export interface EmployeeCaseWorkspaceRow {
   readonly caseId: string
   readonly repositoryId: string
@@ -26,7 +27,7 @@ export interface EmployeeRoundWorkspaceStateRow {
 export interface EmployeeWorkspacePersistence {
   workspace(caseId: string): Promise<EmployeeCaseWorkspaceRow | null>
   insertWorkspace(row: EmployeeCaseWorkspaceRow): Promise<void>
-  repositoryLocalPath(cachedRepoId: string): Promise<string | null>
+  repositoryLocalPath(cachedRepoId: string): Promise<RepositoryRef | null>
   latestRoundState(roundId: string): Promise<EmployeeRoundWorkspaceStateRow | null>
   roundState(
     roundId: string,

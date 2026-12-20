@@ -21,7 +21,13 @@ import type {
 } from '../../domain/stepSaga'
 import type { AttemptContextStorePort } from './attemptContextStore'
 import type { PlaybookSagaPersistence } from './playbookSagaStore'
-import type { RepositoryPublicationReceipt } from '@agent-workflow/shared'
+import type {
+  CandidateDeliveryParticipant,
+  ChangeCandidateParticipant,
+  ConflictMergeParticipant,
+  RepositoryRef,
+  WorkspaceRef,
+} from '@/modules/source-control/public/types'
 
 export interface RepositoryFactsCollectorPort {
   collect(input: { readonly missionId: string; readonly repositoryId: string }): Promise<{
@@ -82,7 +88,7 @@ export interface AgentActionLauncherPort {
     readonly capabilityId: string
     readonly agentId: string
     readonly prompt: string
-    readonly workspacePath: string
+    readonly workspacePath: WorkspaceRef
     readonly baselineSha: string
     /** Exact read-only requirement/pipeline mount roots visible inside Agent isolation. */
     readonly platformInputPaths: readonly string[]
@@ -102,7 +108,7 @@ export interface ScriptActionLauncherPort {
     readonly capabilityId: string
     readonly scriptRef: string
     readonly prompt: string
-    readonly workspacePath: string
+    readonly workspacePath: WorkspaceRef
     readonly baselineSha: string
     readonly platformInputPaths: readonly string[]
     readonly wallTimeMs: number | null
@@ -249,29 +255,29 @@ export interface RequirementMaterializePort {
 export interface ActionBaselinePort {
   resolve(
     repositoryId: string,
-  ): Promise<{ readonly repoPath: string; readonly headSha: string } | null>
+  ): Promise<{ readonly repoPath: RepositoryRef; readonly headSha: string } | null>
 }
 
 /** PR-4 —— action workspace 物化/整树废弃（infrastructure/actionWorkspace 的结构同形）。 */
 export interface ActionWorkspacePort {
   materialize(input: {
-    readonly baselineRepoPath: string
+    readonly baselineRepoPath: RepositoryRef
     readonly baselineSha: string
     readonly seedRef: string | null
     readonly bundles: readonly { readonly bundleId: string; readonly mountPath: string }[]
-  }): Promise<{ readonly workspacePath: string; readonly businessTreeDigest: string }>
+  }): Promise<{ readonly workspacePath: WorkspaceRef; readonly businessTreeDigest: string }>
   /**
    * PR-7b T78 —— 采纳一个**平台在别处准备好的** workspace（当前唯一来源是
    * conflict merge 的 prepare：它含 .git/MERGE_HEAD，不能由 materialize 重建）。
    * 只补 action 侧的挂载与 digest，不动业务树；discard 与 materialize 同路。
    */
   adopt(input: {
-    readonly workspacePath: string
+    readonly workspacePath: WorkspaceRef
     readonly bundles: readonly { readonly bundleId: string; readonly mountPath: string }[]
   }):
-    | { readonly workspacePath: string; readonly businessTreeDigest: string }
-    | Promise<{ readonly workspacePath: string; readonly businessTreeDigest: string }>
-  discard(workspacePath: string): void | Promise<void>
+    | { readonly workspacePath: WorkspaceRef; readonly businessTreeDigest: string }
+    | Promise<{ readonly workspacePath: WorkspaceRef; readonly businessTreeDigest: string }>
+  discard(workspacePath: WorkspaceRef): void | Promise<void>
 }
 
 /** PR-4 —— upload plan 读侧（seed 定位用 planDigest、validator/candidate 用 entries）。 */
@@ -295,44 +301,11 @@ export interface ActionTemplateContentPort {
   content(id: string, revision: number): Promise<unknown | null>
 }
 
-/** PR-4 T48 —— source-control 的 candidate 派生（结构同形注入，跨模块零内部 import）。 */
-export interface ChangeCandidatePort {
-  derive(input: {
-    readonly baselineRepoPath: string
-    readonly baselineSha: string
-    readonly overlayRoot: string
-    readonly excludePolicyDigest: string
-    readonly agentOutcomeRef: string
-    readonly protectedRoots?: readonly string[]
-    readonly uploadsAlreadyPublished?: boolean
-    readonly uploadPlan?: {
-      readonly planDigest: string
-      readonly entries: readonly {
-        readonly targetPath: string
-        readonly contentPolicy: 'preserve-upload' | 'agent-editable'
-        readonly fileMode: 'regular' | 'executable'
-        readonly disposition: 'create' | 'replace' | 'already-present'
-        readonly uploadSha256: string | null
-      }[]
-    } | null
-  }): Promise<
-    | {
-        readonly ok: true
-        readonly receipt: {
-          readonly candidateRef: string
-          readonly treeOid: string
-          readonly uploadLineage: {
-            readonly planDigest: string
-            readonly finalDigests: readonly {
-              readonly targetPath: string
-              readonly sha256: string
-            }[]
-          } | null
-        }
-      }
-    | { readonly ok: false; readonly code: string; readonly detail: string }
-  >
-}
+/**
+ * PR-4 T48 —— source-control 的 candidate 派生。RFC-729: the participant's own member, not a copied shape (a copy with
+ * method signatures took the participant bivariantly and dropped its references' brand at the bootstrap seam).
+ */
+export type ChangeCandidatePort = Pick<ChangeCandidateParticipant, 'derive'>
 
 /**
  * PR-4 —— attempt pre-state 上下文的持久面（内容寻址 JSON，evidence 池实现；
@@ -388,76 +361,8 @@ export interface RepoRemotePort {
     | null
 }
 
-/** PR-5 T59 —— source-control 发布链（stage/commit/push 结构同形注入）。 */
-export interface CandidateDeliveryPort {
-  stage(input: {
-    readonly baselineRepoPath: string
-    readonly baselineSha: string
-    readonly overlayRoot: string
-    readonly uploadPlan?: {
-      readonly entries: readonly {
-        readonly targetPath: string
-        readonly disposition: 'create' | 'replace' | 'already-present'
-        readonly fileMode: 'regular' | 'executable'
-      }[]
-    } | null
-  }): Promise<
-    | {
-        readonly ok: true
-        readonly ws: string
-        readonly treeOid: string
-        cleanup(): void | Promise<void>
-      }
-    | { readonly ok: false; readonly code: string; readonly detail: string }
-  >
-  commit(input: {
-    readonly baselineRepoPath: string
-    readonly baselineSha: string
-    readonly overlayRoot: string
-    readonly expectedTreeOid: string
-    readonly missionId: string
-    readonly summarySource: string
-    readonly uploadPlan?: {
-      readonly entries: readonly {
-        readonly targetPath: string
-        readonly disposition: 'create' | 'replace' | 'already-present'
-        readonly fileMode: 'regular' | 'executable'
-      }[]
-    } | null
-  }): Promise<
-    | {
-        readonly ok: true
-        readonly commitSha: string
-        readonly localRef: string
-        readonly reused: boolean
-      }
-    | { readonly ok: false; readonly code: string; readonly detail: string }
-  >
-  push(input: {
-    readonly baselineRepoPath: string
-    readonly commitSha: string
-    readonly remoteUrl: string
-    readonly branch: string
-    readonly expectedRemoteSha: string | null
-    readonly expectedTreeOid: string
-    readonly baselineSha: string
-    readonly publicationSubject:
-      | { readonly kind: 'user'; readonly userId: string }
-      | { readonly kind: 'system' }
-  }): Promise<
-    | {
-        readonly ok: true
-        readonly receipt: {
-          readonly remoteRef: string
-          readonly oldSha: string | null
-          readonly newSha: string
-          readonly reused: boolean
-          readonly publication?: RepositoryPublicationReceipt
-        }
-      }
-    | { readonly ok: false; readonly code: string; readonly detail: string }
-  >
-}
+/** PR-5 T59 —— source-control 发布链（stage/commit/push）。RFC-729: the participant's own members (see above). */
+export type CandidateDeliveryPort = Pick<CandidateDeliveryParticipant, 'stage' | 'commit' | 'push'>
 
 /** PR-5 T57 —— verification profile 内容读侧 + 程序执行（runner 结构同形）。 */
 export interface VerificationProfileContentPort {
@@ -703,35 +608,8 @@ export interface MrEffectsPort {
   >
 }
 
-/** PR-7b T77 —— source-control conflict merge（prepare/finish 结构同形）。 */
-export interface ConflictMergePort {
-  prepare(input: {
-    readonly baselineRepoPath: string
-    readonly sourceSha: string
-    readonly targetSha: string
-    /** 装配点注入的 workspace 宿主根（appHome 之下）；application 层不传。 */
-    readonly workspacesRoot?: string
-  }): Promise<
-    | {
-        readonly ok: true
-        readonly workspacePath: string
-        readonly conflictPaths: readonly string[]
-        cleanup(): void | Promise<void>
-      }
-    | { readonly ok: false; readonly code: string; readonly detail: string }
-  >
-  finish(input: {
-    readonly workspacePath: string
-    readonly sourceSha: string
-    readonly targetSha: string
-    readonly conflictPaths: readonly string[]
-    readonly missionId: string
-  }): Promise<
-    | { readonly ok: true; readonly mergeCommitSha: string; readonly treeOid: string }
-    | { readonly ok: false; readonly code: string; readonly detail: string }
-  >
-  discard(input: { readonly workspacePath: string }): void | Promise<void>
-}
+/** PR-7b T77 —— source-control conflict merge（prepare/finish/discard）。RFC-729: the participant's own members. */
+export type ConflictMergePort = Pick<ConflictMergeParticipant, 'prepare' | 'finish' | 'discard'>
 
 /**
  * RFC-603 (RFC-294 W4-E8): every member is required — the composition builds all 25, and the reconcile use case reads

@@ -1,6 +1,7 @@
 // RFC-419: host task launch adapters on the provider-selected root launch kernel, moved verbatim from composition
 // (actionExecutionEnvironment.ts, digitalEmployeeExecution.ts): each maps an application port's narrow launch request
 // (subject, builtin geometry, internal facts) onto the kernel request and borrows the caller's workspace.
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import { WorkflowDefinitionSchema, type TaskStartOptions } from '@agent-workflow/shared'
 import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -28,7 +29,7 @@ export interface HostTaskLaunchDependencies {
  * 回滚只释放租约，物理清理仍由物化它的一方负责。
  */
 export function borrowedPostgresqlWorkspace(input: {
-  readonly workspacePath: string
+  readonly workspacePath: WorkspaceRef
   readonly baselineSha: string
 }): TaskRouteWorkspaceParticipant {
   return Object.freeze({

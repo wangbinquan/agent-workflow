@@ -11,7 +11,11 @@ import {
   bindCandidateDeliveryParticipant,
   createLocalRepositoryCandidateEffects,
 } from '@/modules/source-control/composition'
-import type { ConflictMergeWorkspaceEffects } from '@/modules/source-control/public/types'
+import type {
+  ConflictMergeWorkspaceEffects,
+  RepositoryRef,
+  WorkspaceRef,
+} from '@/modules/source-control/public/types'
 import { createFileConflictMergeWorkspaceEffects } from '@/modules/source-control/infrastructure/local/fileConflictMergeWorkspaceEffects'
 import type {
   EmployeeCaseWorkspaceEffects,
@@ -20,6 +24,7 @@ import type {
 import { createFileEmployeeCaseWorkspaceEffectsFactory } from '@/modules/source-control/infrastructure/local/fileEmployeeCaseWorkspaceEffects'
 import { GatedEvidenceArtifacts, type EvidenceEffect } from './rfc370EvidenceArtifacts'
 import { createFileEvidenceDocumentCommands } from '@/modules/development-automation/infrastructure/local/fileEvidenceDocumentCommands'
+import { repoRef, wsRef } from './workspaceRefs'
 
 export type WorkspaceEffectGate = (effect: string, reference?: string) => Promise<void>
 const immediate: WorkspaceEffectGate = async () => {}
@@ -27,13 +32,21 @@ const immediate: WorkspaceEffectGate = async () => {}
 /** Only these fixture adapters decode references; production consumers see opaque strings. */
 export class WorkspaceReferenceCodec {
   readonly #prefix = 'aw-fixture-workspace:'
-  reference(path: string): string {
-    return `${this.#prefix}${encodeURIComponent(path)}`
+  /** RFC-729: the fixture stands where Source Control mints its references (the brand is type-only). */
+  reference(path: string): WorkspaceRef {
+    return wsRef(`${this.#prefix}${encodeURIComponent(path)}`)
+  }
+  repository(path: string): RepositoryRef {
+    return repoRef(this.reference(path))
   }
   physical(reference: string): string {
     return reference.startsWith(this.#prefix)
       ? decodeURIComponent(reference.slice(this.#prefix.length))
       : reference
+  }
+  /** The decoded location, handed to Source Control's native effects as the reference they take. */
+  physicalRef(reference: string): WorkspaceRef {
+    return wsRef(this.physical(reference))
   }
 }
 
@@ -125,8 +138,8 @@ export class OpaqueContentFactory implements AutomationWorkspaceEffectsFactory {
 export class OpaqueConflictEffects implements ConflictMergeWorkspaceEffects {
   readonly #native = createFileConflictMergeWorkspaceEffects()
   readonly calls: string[] = []
-  readonly allocations: string[] = []
-  readonly discards: string[] = []
+  readonly allocations: WorkspaceRef[] = []
+  readonly discards: WorkspaceRef[] = []
   constructor(
     readonly codec: WorkspaceReferenceCodec,
     readonly gate: WorkspaceEffectGate = immediate,
@@ -137,39 +150,42 @@ export class OpaqueConflictEffects implements ConflictMergeWorkspaceEffects {
     this.calls.push(effect)
     await this.gate(effect, reference)
   }
-  async allocate(root?: string) {
+  async allocate(root?: WorkspaceRef) {
     await this.#before('allocate', root)
     const path = await this.#native.allocate(
-      root === undefined ? undefined : this.codec.physical(root),
+      root === undefined ? undefined : this.codec.physicalRef(root),
     )
     const reference = this.codec.reference(path)
     this.allocations.push(reference)
     return reference
   }
-  async cloneBaseline(workspace: string, baseline: string) {
+  async cloneBaseline(workspace: WorkspaceRef, baseline: RepositoryRef) {
     await this.#before('cloneBaseline', workspace)
-    return this.#native.cloneBaseline(this.codec.physical(workspace), this.codec.physical(baseline))
+    return this.#native.cloneBaseline(
+      this.codec.physicalRef(workspace),
+      repoRef(this.codec.physical(baseline)),
+    )
   }
   async run(...[reference, args, options]: Parameters<ConflictMergeWorkspaceEffects['run']>) {
     await this.#before('run', reference)
-    return this.#native.run(this.codec.physical(reference), args, options)
+    return this.#native.run(this.codec.physicalRef(reference), args, options)
   }
-  async installPlatformExclude(reference: string) {
+  async installPlatformExclude(reference: WorkspaceRef) {
     await this.#before('installPlatformExclude', reference)
-    return this.#native.installPlatformExclude(this.codec.physical(reference))
+    return this.#native.installPlatformExclude(this.codec.physicalRef(reference))
   }
-  async readConflictFile(reference: string, relativePath: string) {
+  async readConflictFile(reference: WorkspaceRef, relativePath: string) {
     await this.#before('readConflictFile', reference)
-    return this.#native.readConflictFile(this.codec.physical(reference), relativePath)
+    return this.#native.readConflictFile(this.codec.physicalRef(reference), relativePath)
   }
-  async mergeHeadExists(reference: string) {
+  async mergeHeadExists(reference: WorkspaceRef) {
     await this.#before('mergeHeadExists', reference)
-    return this.#native.mergeHeadExists(this.codec.physical(reference))
+    return this.#native.mergeHeadExists(this.codec.physicalRef(reference))
   }
-  async discard(reference: string) {
+  async discard(reference: WorkspaceRef) {
     this.discards.push(reference)
     await this.#before('discard', reference)
-    return this.#native.discard(this.codec.physical(reference))
+    return this.#native.discard(this.codec.physicalRef(reference))
   }
 }
 

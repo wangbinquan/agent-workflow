@@ -10,6 +10,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
@@ -86,7 +87,7 @@ describe('rfc310 pr7b T77 — conflict merge prepare/finish', () => {
       content: 'line1-from-target\nline2\n',
     })
     const prepared = await prepareConflictMerge({
-      baselineRepoPath: repo,
+      baselineRepoPath: repoRef(repo),
       sourceSha,
       targetSha,
     })
@@ -145,7 +146,7 @@ describe('rfc310 pr7b T77 — conflict merge prepare/finish', () => {
     // ---- 干净合并路：target 改不同文件 → no-conflict（不该派 repair）。
     const clean = conflictRepo({ file: 'other.txt', content: 'target-side\n' })
     const cleanPrep = await prepareConflictMerge({
-      baselineRepoPath: clean.repo,
+      baselineRepoPath: repoRef(clean.repo),
       sourceSha: clean.sourceSha,
       targetSha: clean.targetSha,
     })
@@ -158,7 +159,7 @@ describe('rfc310 pr7b T77 — conflict merge prepare/finish', () => {
       [{ file: 'automatic.txt', content: 'target automatic merge result\n' }],
     )
     const prepared = await prepareConflictMerge({
-      baselineRepoPath: repo,
+      baselineRepoPath: repoRef(repo),
       sourceSha,
       targetSha,
     })
@@ -211,10 +212,10 @@ describe('rfc310 pr7b T77 — conflict merge prepare/finish', () => {
     })
     const root = join(mkdtempSync(join(tmpdir(), 'rfc310-t78-home-')), 'workspaces', 'conflicts')
     const prepared = await prepareConflictMerge({
-      baselineRepoPath: repo,
+      baselineRepoPath: repoRef(repo),
       sourceSha,
       targetSha,
-      workspacesRoot: root,
+      workspacesRoot: wsRef(root),
     })
     expect(prepared.ok).toBe(true)
     if (!prepared.ok) return

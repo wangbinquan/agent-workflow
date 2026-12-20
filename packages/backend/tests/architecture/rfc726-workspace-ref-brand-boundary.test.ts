@@ -3,6 +3,9 @@
 // mounts (task-execution `application/ports`), and drops the edges the branded engine state removed. RFC-728 (lower half,
 // three) adds the run family's ports, the executors' facts ports and the engine's scope root, takes the hosted last hop's
 // decode away (the hosted content receivers decode their dialect), and judges records by declaration and by field.
+// RFC-729 (W5 step three) brands development automation's three participants and the conflict merge (its participant is
+// public now), names development automation's own mints (its scene layout, its stored decodes, the local action scene),
+// and adds T3: development automation's ports onto those participants are the participants' own members, not copies.
 //
 // Why this guard exists: source-control's public members took workspace and repository references as bare `string`s, so
 // any module could hand a plain path in as a reference (or forge one by string arithmetic) and every behaviour test stayed
@@ -26,6 +29,10 @@
 //     `as never` flowing into a branded position, a type argument inferred from an annotation (`const r: WorkspaceRef =
 //     cast(…)`), a branded record as a call's type argument (legitimate instantiations such as `runAssembly<…, IsoHandle>`
 //     look the same), and records derived through `Parameters<…>` / `ReturnType<…>`.
+// T3 (RFC-729): development automation's ports onto Source Control's participants are `Pick`s of the participants (an
+//     intersection of them at most), imported from source-control's public types. A copied shape with method signatures
+//     takes a branded participant bivariantly, so a copy written with bare strings drops the brand at the bootstrap seam
+//     with nothing for T2 to see.
 // Every detector is fed negative controls.
 import { describe, expect, test } from 'bun:test'
 import { dirname, relative, resolve } from 'node:path'
@@ -70,7 +77,7 @@ const srcPath = (path: string) => slash(relative(SRC, path))
 
 /** Member and parameter names that say a value is a workspace or repository reference. */
 export const REFERENCE_NAME =
-  /^(workspaceRef|repositoryRef|worktreePath|repoPath|workspacePath|baselineRepoPath|sourceRepoPath|currentWorkspacePath|caseRoot|overlayRoot|checkpointRoot|persistedWorkspaceRef|resolveWorkspaceRef|isolationRef|canonicalRef|containerRef|workspaceReference|baselineReference|storageRootReference|canonWorktreePath|isoWorktreePath|containerPath|ownedRoot|scopeRoot)$/
+  /^(workspaceRef|repositoryRef|worktreePath|repoPath|workspacePath|baselineRepoPath|sourceRepoPath|currentWorkspacePath|caseRoot|overlayRoot|checkpointRoot|persistedWorkspaceRef|resolveWorkspaceRef|isolationRef|canonicalRef|containerRef|workspaceReference|baselineReference|storageRootReference|workspacesRoot|canonWorktreePath|isoWorktreePath|containerPath|ownedRoot|scopeRoot)$/
 
 /**
  * Members whose names do not say they carry a reference but do, by census key: the census records each (a returned
@@ -92,45 +99,12 @@ export const UNNAMED_REFERENCES: readonly string[] = [
   // RFC-728: the purpose's content dialect and the read fallback, recorded so their classification is explicit
   'TaskAgentRunPurpose.outputWorkspaceRef',
   'PortArtifactReadRequest.fallbackWorkspaceRef',
+  // RFC-729: the conflict scene the effects allocate (everything the conflict merge hands on starts from it)
+  'ConflictMergeWorkspaceEffects.allocate=>',
 ]
 
 /** Bare-string members the census accepts, each with the step that brands it. */
 export const DEFERRED: Readonly<Record<string, string>> = {
-  // Development automation's three participants and the conflict merge's workspace effects (W5 step three).
-  'EmployeeCaseWorkspaceParticipant.materialize(input).caseRoot': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.materialize(input).baselineRepoPath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.materialize=>.workspacePath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.rematerialize(input).caseRoot': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.rematerialize(input).baselineRepoPath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.rematerialize(input).currentWorkspacePath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.rematerialize=>.workspacePath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.fetchRemoteHead(input).baselineRepoPath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.checkpoint(input).workspacePath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.checkpoint(input).checkpointRoot': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.restore(input).caseRoot': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.restore(input).baselineRepoPath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.restore(input).checkpointRoot': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.restore=>.workspacePath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.discard(caseRoot)': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.resolveBaseline(input).baselineRepoPath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.importCommit(input).baselineRepoPath': 'W5 step three',
-  'EmployeeCaseWorkspaceParticipant.importCommit(input).sourceRepoPath': 'W5 step three',
-  'ChangeCandidateParticipant.derive(input).baselineRepoPath': 'W5 step three',
-  'ChangeCandidateParticipant.derive(input).overlayRoot': 'W5 step three',
-  'CandidateDeliveryParticipant.stage(input).baselineRepoPath': 'W5 step three',
-  'CandidateDeliveryParticipant.stage(input).overlayRoot': 'W5 step three',
-  'CandidateDeliveryParticipant.commit(input).baselineRepoPath': 'W5 step three',
-  'CandidateDeliveryParticipant.commit(input).overlayRoot': 'W5 step three',
-  'CandidateDeliveryParticipant.push(input).baselineRepoPath': 'W5 step three',
-  'ConflictMergeWorkspaceEffects.allocate(storageRootReference)': 'W5 step three',
-  'ConflictMergeWorkspaceEffects.allocate(baselineReference)': 'W5 step three',
-  'ConflictMergeWorkspaceEffects.cloneBaseline(workspaceReference)': 'W5 step three',
-  'ConflictMergeWorkspaceEffects.cloneBaseline(baselineReference)': 'W5 step three',
-  'ConflictMergeWorkspaceEffects.run(workspaceReference)': 'W5 step three',
-  'ConflictMergeWorkspaceEffects.installPlatformExclude(workspaceReference)': 'W5 step three',
-  'ConflictMergeWorkspaceEffects.readConflictFile(workspaceReference)': 'W5 step three',
-  'ConflictMergeWorkspaceEffects.mergeHeadExists(workspaceReference)': 'W5 step three',
-  'ConflictMergeWorkspaceEffects.discard(workspaceReference)': 'W5 step three',
   // The commit&push meta is a shared DTO (`CommitPushMeta.repoPath`, a display value the task REST output carries).
   'WorkspaceChangePublicationResult.meta.repoPath': 'not a reference: the shared task DTO',
   // RFC-728: the content receivers' dialect, not uniformly a reference — at a standalone purpose the runtime's alias
@@ -350,10 +324,19 @@ export function referenceCensus(
  * T1 — reference members typed as anything but a brand outside the deferred list, deferred entries gone stale, and named
  * members the census no longer reaches.
  */
+/**
+ * RFC-729 implementation gate N3: the members that may carry either brand — `push` publishes from the cached repository or
+ * straight from a conflict scene. Any other member whose printed union holds both brands is reported.
+ */
+export const MIXED_BRAND_MEMBERS: ReadonlySet<string> = new Set([
+  'CandidateDeliveryParticipant.push(input).baselineRepoPath',
+])
+
 export function censusViolations(
   census: readonly CensusEntry[],
   deferred: Readonly<Record<string, string>>,
   unnamed: readonly string[] = [],
+  mixed: ReadonlySet<string> = MIXED_BRAND_MEMBERS,
 ): string[] {
   const reached = new Set(census.map((entry) => entry.key))
   const bare = new Map(census.filter((entry) => !isBranded(entry.type)).map((e) => [e.key, e]))
@@ -363,6 +346,16 @@ export function censusViolations(
   for (const key of Object.keys(deferred))
     if (!bare.has(key)) violations.push(`stale deferral: ${key}`)
   for (const key of unnamed) if (!reached.has(key)) violations.push(`unreached: ${key}`)
+  for (const entry of census) {
+    const members = printedUnionMembers(entry.type)
+    if (
+      members.includes('WorkspaceRef') &&
+      members.includes('RepositoryRef') &&
+      !mixed.has(entry.key)
+    )
+      violations.push(`mixed brands: ${entry.key}: ${entry.type}`)
+  }
+  for (const key of mixed) if (!reached.has(key)) violations.push(`unreached: ${key}`)
   return violations.sort()
 }
 
@@ -387,6 +380,11 @@ const MINTS = [
   'storedWorkspaceRef',
   'storedRepositoryRef',
   'boundWorkspaceRef',
+  // RFC-729 implementation gate S1: development automation's scene-layout derivations brand what they return, so a call
+  // of one is a mint like a codec call (`application/sceneLocations.ts`)
+  'applicationSceneRoot',
+  'sceneLocation',
+  'sceneParent',
 ] as const
 type MintFunction = (typeof MINTS)[number]
 
@@ -397,6 +395,9 @@ const CODEC_RESULTS: Readonly<Record<string, Brand>> = {
   storedWorkspaceRef: 'WorkspaceRef',
   boundWorkspaceRef: 'WorkspaceRef',
   storedRepositoryRef: 'RepositoryRef',
+  applicationSceneRoot: 'WorkspaceRef',
+  sceneLocation: 'WorkspaceRef',
+  sceneParent: 'WorkspaceRef',
 }
 
 /**
@@ -532,6 +533,31 @@ export const BRANDED_RECORDS = [
   'NodeExecutionProjectionPatch',
   'NodeRunMergeWrite',
   'NodeRunProjectionWrite',
+  // RFC-729: the conflict merge's prepared scene, development automation's records that hold its participants' references
+  // (the action and attempt records, the stored pre-states, the graph workspace and MR handoff, the delivery inputs) and
+  // task-execution's host-launch records of the borrowed scene
+  'PrepareConflictMergeResult',
+  'AttemptPreState',
+  'CandidateContext',
+  'ConflictRepairPublishInput',
+  'FrozenAttemptReplay',
+  'GraphDeliveryInput',
+  'GraphMrBeforePublishInput',
+  'GraphMrDeliveryInput',
+  'GraphMrHandoff',
+  'GraphPublishedInput',
+  'GraphVerificationWorkspace',
+  'GraphWorkspaceState',
+  'LaunchAgentAttemptInput',
+  'MaterializeInput',
+  'MaterializedWorkspace',
+  'SerializedPreState',
+  'ActionHostTaskLaunch',
+  'DigitalEmployeeHostLaunch',
+  'DigitalEmployeeLaunchInput',
+  'DigitalEmployeeScriptLaunchInput',
+  'RootTaskAdmissionRequest',
+  'TaskRoutePreparedWorkspace',
 ] as const
 type BrandedRecord = (typeof BRANDED_RECORDS)[number]
 
@@ -608,10 +634,84 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
     'storedWorkspaceRef',
   ],
   // bound by the launch's upload rule: uploads run only without an early error and never with a deferred preparation
+  // (RFC-729: the borrowed scene arrives branded through the host-launch ports; the native upload plan's root is still a
+  // string, so the mint stays)
   'modules/task-execution/infrastructure/taskWorkspaceUploads.ts': ['boundWorkspaceRef'],
   // a stored decode: collaboration holds no source-control types; its validated rollback plan (which refuses an unbound
   // target) is decoded where bootstrap binds it
   'bootstrap/crossContextClosure.ts': ['boundWorkspaceRef'],
+  // RFC-729: development automation lays its scenes out (case, round, attempt) under its application root and stores none
+  // of them — its one derivation of a scene location (the root is the only bare input), as `taskMountPath` is
+  // task-execution's of a mount. Calls of its three functions are mints too (implementation gate S1): the files that lay
+  // scenes out are listed with the ones they call
+  'modules/development-automation/application/sceneLocations.ts': ['as WorkspaceRef'],
+  'modules/development-automation/composition.ts': ['applicationSceneRoot', 'sceneLocation'],
+  // RFC-729: the action scene — the local one development automation's own effects allocate, and the hosted tree
+  // operation's answer (Source Control's reference, decoded from the operation's untyped result)
+  'modules/development-automation/application/actionWorkspace.ts': ['as WorkspaceRef'],
+  // RFC-729: development automation's stored decodes — the round validation's conflict scene, the serialized pre-state, the
+  // attempt pre-state blob (read twice), the MR handoff records and the graph workspace state
+  'modules/development-automation/application/employeePlatformWorkItems.ts': [
+    'as WorkspaceRef',
+    'applicationSceneRoot',
+    'sceneLocation',
+  ],
+  'modules/development-automation/application/employeeWorkspace.ts': [
+    'as SerializedPreState',
+    'applicationSceneRoot',
+    'sceneLocation',
+  ],
+  'modules/development-automation/application/agentActionOrchestrator.ts': ['as AttemptPreState'],
+  'modules/development-automation/application/missionDeliveryChain.ts': [
+    'as RepositoryRef',
+    'as WorkspaceRef',
+  ],
+  'modules/development-automation/application/graph-development/mrCare.ts': ['as GraphMrHandoff'],
+  'modules/development-automation/application/graph-development/deliveryBridge.ts': [
+    'as GraphMrHandoff',
+    'applicationSceneRoot',
+    'sceneLocation',
+  ],
+  'modules/development-automation/infrastructure/graph-development/employeeWorkspace.ts': [
+    'as GraphWorkspaceState',
+    'applicationSceneRoot',
+    'sceneLocation',
+    'sceneParent',
+  ],
+}
+
+/** RFC-729 implementation gate S1: the scene-layout file's functions and the type of each one's second parameter. */
+export const SCENE_DERIVATIONS: Readonly<Record<string, string>> = {
+  applicationSceneRoot: 'string',
+  sceneLocation: 'WorkspaceRef',
+  sceneParent: 'WorkspaceRef',
+}
+
+/**
+ * The scene-layout file derives only from a reference: `applicationSceneRoot` is its one bare input (the app home), and
+ * `sceneLocation` / `sceneParent` take a `WorkspaceRef`. Reports a function whose second parameter has another type, an
+ * exported function the list does not know, and a listed one that is gone.
+ */
+export function sceneDerivationViolations(
+  unit: { readonly source: ts.SourceFile } | undefined,
+  expected: Readonly<Record<string, string>> = SCENE_DERIVATIONS,
+): string[] {
+  const violations: string[] = []
+  const seen = new Set<string>()
+  for (const statement of unit?.source.statements ?? []) {
+    if (!ts.isFunctionDeclaration(statement) || statement.name === undefined) continue
+    if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))
+      continue
+    const name = statement.name.text
+    seen.add(name)
+    const parameter = statement.parameters[1]
+    const type = parameter?.type?.getText(unit!.source) ?? '(none)'
+    if (!(name in expected)) violations.push(`unlisted scene derivation: ${name}`)
+    else if (type !== expected[name]) violations.push(`scene derivation input: ${name}: ${type}`)
+  }
+  for (const name of Object.keys(expected))
+    if (!seen.has(name)) violations.push(`missing scene derivation: ${name}`)
+  return violations.sort()
 }
 
 interface Unit {
@@ -1241,6 +1341,147 @@ export function brandedRecordViolations(
   return violations.sort()
 }
 
+// ---------------------------------------------------------------------------------------------------------- T3 (RFC-729)
+
+const SOURCE_CONTROL_TYPES = '@/modules/source-control/public/types'
+
+/**
+ * Development automation's ports onto Source Control's participants, by file: a type alias, a record's member
+ * (`Record.member`) or a member of a function parameter's inline type (`createX(deps).member`). Each is a participant
+ * imported from source-control's public types, a `Pick` of one, an intersection of those, or one of the listed aliases
+ * (RFC-729 implementation gate S2: the holders and the graph-development seams onto the same participants).
+ */
+export const PARTICIPANT_PORTS: Readonly<Record<string, readonly string[]>> = {
+  'modules/development-automation/application/ports/reconcilerPorts.ts': [
+    'ChangeCandidatePort',
+    'CandidateDeliveryPort',
+    'ConflictMergePort',
+    'ReconcilerPorts.changeCandidate',
+    'ReconcilerPorts.candidateDelivery',
+    'ReconcilerPorts.conflictMerge',
+  ],
+  'modules/development-automation/composition.ts': [
+    'DevelopmentAutomationProviders.changeCandidate',
+    'DevelopmentAutomationProviders.candidateDelivery',
+    'DevelopmentAutomationProviders.conflictMerge',
+  ],
+  'modules/development-automation/application/graph-development/deliveryBridge.ts': [
+    'createGraphDeliveryBridge(deps).sourceControl',
+    'createGraphDeliveryBridge(deps).candidates',
+  ],
+  'modules/development-automation/application/graph-development/platformWorkItems.ts': [
+    'createGraphPlatformWorkItems(deps).candidates',
+  ],
+  'modules/development-automation/application/graph-development/evidenceAcceptance.ts': [
+    'GraphEvidenceAcceptanceDependencies.candidates',
+  ],
+  'modules/development-automation/application/graph-development/verification.ts': [
+    'createGraphVerification(deps).candidates',
+  ],
+  'modules/development-automation/application/graph-development/mrCare.ts': [
+    'createGraphMrCare(deps).sourceControl',
+  ],
+  'modules/development-automation/infrastructure/graph-development/employeeWorkspace.ts': [
+    'createGraphEmployeeWorkspace(deps).sourceControl',
+  ],
+  'modules/development-automation/composition/graphDevelopment.ts': [
+    'composeGraphDevelopment(input).candidates',
+  ],
+  'modules/development-automation/application/employeeWorkspace.ts': [
+    'DevelopmentEmployeeWorkspaceInput.sourceControl',
+    'DevelopmentEmployeeWorkspaceInput.conflictMerge',
+  ],
+  'modules/development-automation/application/employeePlatformWorkItems.ts': [
+    'DevelopmentEmployeePlatformWorkItemsInput.sourceControl',
+    'DevelopmentEmployeePlatformWorkItemsInput.conflictMerge',
+  ],
+}
+
+/** T3 — listed ports that are not `Pick`s of Source Control's participants, and listed ports that are gone. */
+export function participantPortViolations(
+  units: readonly Unit[],
+  ports: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  const violations: string[] = []
+  const byFile = new Map(units.map((unit) => [srcPath(unit.path), unit]))
+  // A listed alias stands for its participants wherever a holder names it (it is checked where it is declared).
+  const aliases = new Set(
+    Object.values(ports)
+      .flat()
+      .filter((name) => !name.includes('.')),
+  )
+  for (const [file, names] of Object.entries(ports)) {
+    const unit = byFile.get(file)
+    const participants = new Set<string>()
+    const declared = new Map<string, ts.TypeNode | undefined>()
+    for (const statement of unit?.source.statements ?? []) {
+      if (
+        ts.isImportDeclaration(statement) &&
+        ts.isStringLiteral(statement.moduleSpecifier) &&
+        statement.moduleSpecifier.text === SOURCE_CONTROL_TYPES &&
+        statement.importClause?.namedBindings !== undefined &&
+        ts.isNamedImports(statement.importClause.namedBindings)
+      )
+        for (const element of statement.importClause.namedBindings.elements)
+          if ((element.propertyName ?? element.name).text.endsWith('Participant'))
+            participants.add(element.name.text)
+      if (ts.isTypeAliasDeclaration(statement)) declared.set(statement.name.text, statement.type)
+      // An interface is a copied shape by construction (its members are its own signatures).
+      if (ts.isInterfaceDeclaration(statement)) declared.set(statement.name.text, undefined)
+      if (ts.isInterfaceDeclaration(statement))
+        for (const member of statement.members)
+          if (
+            ts.isPropertySignature(member) &&
+            member.name !== undefined &&
+            ts.isIdentifier(member.name)
+          )
+            declared.set(`${statement.name.text}.${member.name.text}`, member.type)
+      // A function parameter's inline type: `createX(deps: { readonly member: … })`.
+      if (ts.isFunctionDeclaration(statement) && statement.name !== undefined)
+        for (const parameter of statement.parameters)
+          if (
+            ts.isIdentifier(parameter.name) &&
+            parameter.type !== undefined &&
+            ts.isTypeLiteralNode(parameter.type)
+          )
+            for (const member of parameter.type.members)
+              if (
+                ts.isPropertySignature(member) &&
+                member.name !== undefined &&
+                ts.isIdentifier(member.name)
+              )
+                declared.set(
+                  `${statement.name.text}(${parameter.name.text}).${member.name.text}`,
+                  member.type,
+                )
+    }
+    const participant = (type: ts.TypeNode | undefined): boolean =>
+      type !== undefined &&
+      ts.isTypeReferenceNode(type) &&
+      ts.isIdentifier(type.typeName) &&
+      (participants.has(type.typeName.text) || aliases.has(type.typeName.text))
+    // A participant itself, a `Pick` of one, or an intersection of those.
+    const picked = (type: ts.TypeNode): boolean => {
+      if (ts.isParenthesizedTypeNode(type)) return picked(type.type)
+      if (ts.isIntersectionTypeNode(type)) return type.types.every(picked)
+      if (participant(type)) return true
+      return (
+        ts.isTypeReferenceNode(type) &&
+        rightmost(type.typeName) === 'Pick' &&
+        participant(type.typeArguments?.[0])
+      )
+    }
+    for (const name of names) {
+      if (!declared.has(name)) violations.push(`missing port: ${file}: ${name}`)
+      else {
+        const type = declared.get(name)
+        if (type === undefined || !picked(type)) violations.push(`copied shape: ${file}: ${name}`)
+      }
+    }
+  }
+  return violations.sort()
+}
+
 // ------------------------------------------------------------------------------------------------------------- tests
 
 describe('RFC-726 T1 — source-control public references are branded', () => {
@@ -1291,6 +1532,18 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
       'PortArtifactWorkspaceFile.workspaceRef',
       'TaskAgentRunPurpose.outputWorkspaceRef',
       'ExecutionEffectRequest.workspaceRef',
+      // RFC-729: development automation's three participants, the conflict merge participant and its effects
+      'EmployeeCaseWorkspaceParticipant.materialize(input).caseRoot',
+      'EmployeeCaseWorkspaceParticipant.restore=>.workspacePath',
+      'EmployeeCaseWorkspaceParticipant.importCommit(input).sourceRepoPath',
+      'ChangeCandidateParticipant.derive(input).overlayRoot',
+      'CandidateDeliveryParticipant.push(input).baselineRepoPath',
+      'ConflictMergeParticipant.prepare(input).baselineRepoPath',
+      'ConflictMergeParticipant.prepare(input).workspacesRoot',
+      'ConflictMergeParticipant.prepare=>.workspacePath',
+      'ConflictMergeParticipant.finish(input).workspacePath',
+      'ConflictMergeWorkspaceEffects.allocate(storageRootReference)',
+      'ConflictMergeWorkspaceEffects.allocate=>',
     ])
       expect(census.map((entry) => entry.key)).toContain(key)
   })
@@ -1300,12 +1553,11 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
     for (const [key, step] of Object.entries(DEFERRED)) expect(`${key}: ${step}`).toMatch(/: \S/)
   })
 
-  test('the deferred list is exact: 47 members, counted by destination', () => {
+  test('the deferred list is exact: 13 members, counted by destination', () => {
     const byDestination: Record<string, number> = {}
     for (const step of Object.values(DEFERRED)) byDestination[step] = (byDestination[step] ?? 0) + 1
-    expect(Object.keys(DEFERRED)).toHaveLength(47)
+    expect(Object.keys(DEFERRED)).toHaveLength(13)
     expect(byDestination).toEqual({
-      'W5 step three': 34,
       'not a reference: the shared task DTO': 1,
       "the content receiver's dialect (a reference only when hosted)": 5,
       'not a reference: the {{__repo_path__}} value': 3,
@@ -1349,7 +1601,7 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
     const probe = ts.createProgram({ rootNames: [...files.keys()], options, host })
     const unnamed = ['Probe.exists(path)', 'Probe.locate=>', 'Probe.root=>', 'Probe.renamed(path)']
     const entries = referenceCensus(probe, [...files.keys()], unnamed)
-    expect(censusViolations(entries, { 'Probe.retired': 'x' }, unnamed)).toEqual([
+    expect(censusViolations(entries, { 'Probe.retired': 'x' }, unnamed, new Set())).toEqual([
       'bare: Probe.baselineRepoPath: "" | null',
       'bare: Probe.exists(path): string',
       'bare: Probe.open(workspaceRef): string',
@@ -1360,6 +1612,24 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
       'bare: Probe.workspacePath: string | WorkspaceRef',
       'stale deferral: Probe.retired',
       'unreached: Probe.renamed(path)',
+    ])
+  })
+
+  test('negative control: a member carrying both brands is reported unless it is a listed push source', () => {
+    const push = 'CandidateDeliveryParticipant.push(input).baselineRepoPath'
+    expect(
+      censusViolations(
+        [
+          { key: 'Probe.caseRoot', type: 'WorkspaceRef | RepositoryRef' },
+          { key: push, type: 'RepositoryRef | WorkspaceRef' },
+        ],
+        {},
+        [],
+        new Set([push, 'Probe.gone']),
+      ),
+    ).toEqual([
+      'mixed brands: Probe.caseRoot: WorkspaceRef | RepositoryRef',
+      'unreached: Probe.gone',
     ])
   })
 
@@ -1405,7 +1675,7 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
       'Aliased.mounts=>',
       'Aliased.roots=>',
     ])
-    expect(censusViolations(entries, {}, unnamed)).toEqual([
+    expect(censusViolations(entries, {}, unnamed, new Set())).toEqual([
       'bare: Aliased.a.worktreePath: string',
       'bare: Aliased.c.scopeRoot: string',
       'bare: Aliased.roots=>: readonly string[]',
@@ -1428,6 +1698,26 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
       'stale deferral: PortArtifactWorkspaceFile.workspaceRef',
     ])
   })
+
+  test('negative control (RFC-729): a participant member gone bare or half-branded, and the conflict storage root, are reported', () => {
+    const bare = new Map([
+      ['EmployeeCaseWorkspaceParticipant.materialize(input).caseRoot', 'string'],
+      ['CandidateDeliveryParticipant.push(input).baselineRepoPath', 'string | WorkspaceRef'],
+      ['ConflictMergeParticipant.prepare(input).workspacesRoot', 'string | undefined'],
+      ['ConflictMergeWorkspaceEffects.run(workspaceReference)', 'string'],
+    ])
+    const changed = census.map((entry) =>
+      bare.has(entry.key) ? { ...entry, type: bare.get(entry.key)! } : entry,
+    )
+    expect(censusViolations(changed, DEFERRED, UNNAMED_REFERENCES)).toEqual([
+      'bare: CandidateDeliveryParticipant.push(input).baselineRepoPath: string | WorkspaceRef',
+      'bare: ConflictMergeParticipant.prepare(input).workspacesRoot: string | undefined',
+      'bare: ConflictMergeWorkspaceEffects.run(workspaceReference): string',
+      'bare: EmployeeCaseWorkspaceParticipant.materialize(input).caseRoot: string',
+    ])
+    // The conflict storage root is named a reference under its own name (it escaped the census before RFC-729).
+    expect(REFERENCE_NAME.test('workspacesRoot')).toBe(true)
+  })
 })
 
 describe('RFC-726 T2 — references are minted only in source-control and the listed sites', () => {
@@ -1448,9 +1738,34 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
     expect(units.length).toBeGreaterThanOrEqual(3000)
   })
 
-  test('outside source-control, only the 23 listed files mint, with what they use', () => {
-    expect(Object.keys(MINT_SITES)).toHaveLength(23)
+  test('outside source-control, only the 33 listed files mint, with what they use', () => {
+    expect(Object.keys(MINT_SITES)).toHaveLength(33)
     expect(mintViolations(units, MINT_SITES, index)).toEqual([])
+  })
+
+  test("development automation's scene layout derives only from a reference (the app home is its one bare input)", () => {
+    const file = resolve(
+      SRC,
+      'modules',
+      'development-automation',
+      'application',
+      'sceneLocations.ts',
+    )
+    expect(sceneDerivationViolations(units.find((unit) => unit.path === file))).toEqual([])
+  })
+
+  test('negative control: a scene derivation from a bare string, an unlisted one and a missing one are reported', () => {
+    const probe = parseUnit(
+      resolve(SRC, 'modules', 'development-automation', 'application', 'sceneLocations.ts'),
+      'export function applicationSceneRoot(factory: F, appHome: string): R { return f(appHome) }\n' +
+        'export function sceneLocation(factory: F, base: string, ...segments: string[]): R { return g(base) }\n' +
+        'export function sceneSibling(factory: F, base: WorkspaceRef): R { return h(base) }\n',
+    )
+    expect(sceneDerivationViolations(probe)).toEqual([
+      'missing scene derivation: sceneParent',
+      'scene derivation input: sceneLocation: string',
+      'unlisted scene derivation: sceneSibling',
+    ])
   })
 
   test('the branded records are exactly the records the corpus declares with a brand', () => {
@@ -1536,6 +1851,13 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
       ),
       // RFC-728 implementation gate S1: an inline import type names what it imports (an assertion, a projection, a call's
       // type argument)
+      // RFC-729 implementation gate S1: a scene derivation called from a file that is not listed
+      probe(
+        'rfc729SceneCall',
+        "import { applicationSceneRoot, sceneLocation } from '../../development-automation/application/sceneLocations'\n" +
+          "export const root = applicationSceneRoot({}, '/forged')\n" +
+          "export const scene = sceneLocation({ resolve: () => '/forged/scene' }, root)\n",
+      ),
       probe(
         'rfc728ImportType',
         "export const u = '/x' as import('@/modules/source-control/public/types').WorkspaceRef\n" +
@@ -1577,6 +1899,8 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
       'unlisted mint: modules/task-execution/application/rfc728TypeArgument.ts: cast<RepositoryRef>',
       'unlisted mint: modules/task-execution/application/rfc728TypeArgument.ts: cast<WorkspaceRef>',
       'unlisted mint: modules/task-execution/application/rfc728TypeArgument.ts: custom<WorkspaceRef>',
+      'unlisted mint: modules/task-execution/application/rfc729SceneCall.ts: applicationSceneRoot',
+      'unlisted mint: modules/task-execution/application/rfc729SceneCall.ts: sceneLocation',
       'unlisted mint: modules/task-execution/infrastructure/crewstation/hostedVolumeLocation.ts: workspaceRefFromStored',
       'unlisted mint: modules/task-execution/infrastructure/local/canonicalDelta.ts: boundWorkspaceRef',
     ])
@@ -1674,5 +1998,64 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
     ])
     expect(mintsIn(plainUser, index)).toEqual([])
     expect(brandedRecordsIn([branded, plain])).toEqual(['Row'])
+  })
+})
+
+describe("RFC-729 T3 — development automation's participant ports are the participants' own members", () => {
+  const units: Unit[] = backendUnits(REPO_ROOT)
+    .filter((unit) => unit.path.includes('/development-automation/'))
+    .map((unit) => ({ path: resolve(REPO_ROOT, unit.path), source: unit.source }))
+  const at = (file: string, text: string) => parseUnit(resolve(SRC, file), text)
+  const port = 'modules/development-automation/application/ports/rfc729Ports.ts'
+
+  test('every listed port is a Pick of a Source Control participant', () => {
+    expect(Object.values(PARTICIPANT_PORTS).flat()).toHaveLength(21)
+    expect(participantPortViolations(units, PARTICIPANT_PORTS)).toEqual([])
+  })
+
+  test('negative control: a copied shape, a Pick of a look-alike, a non-participant Pick and a missing port are reported', () => {
+    const probe = at(
+      port,
+      "import type { ChangeCandidateParticipant, WorkspaceRef } from '@/modules/source-control/public/types'\n" +
+        "import type { CandidateDeliveryParticipant as Delivery } from '@/modules/source-control/public/types'\n" +
+        "import type { ConflictMergeParticipant } from './localCopy'\n" +
+        'export interface CopiedPort {\n  derive(input: { readonly baselineRepoPath: string }): Promise<unknown>\n}\n' +
+        "export type LookAlikePort = Pick<ConflictMergeParticipant, 'prepare'>\n" +
+        "export type NotParticipantPort = Pick<WorkspaceRef, 'length'>\n" +
+        "export type AliasedPort = Pick<Delivery, 'push'> & Pick<ChangeCandidateParticipant, 'derive'>\n" +
+        'export type WholePort = ChangeCandidateParticipant\n' +
+        'export interface Input {\n  readonly sourceControl: { derive(input: { readonly overlayRoot: string }): void }\n' +
+        "  readonly picked: Pick<ChangeCandidateParticipant, 'derive'>\n}\n" +
+        // implementation gate S2: a holder naming a listed alias passes, an inline parameter copy does not
+        'export interface Holder {\n  readonly delivery: AliasedPort\n  readonly copied: CopiedLocal\n}\n' +
+        'export function make(deps: {\n  readonly sourceControl: { resolveBaseline(input: { baselineRepoPath: string }): void }\n' +
+        '  readonly candidates: ChangeCandidateParticipant\n}) {}\n',
+    )
+    expect(
+      participantPortViolations([probe], {
+        [port]: [
+          'CopiedPort',
+          'LookAlikePort',
+          'NotParticipantPort',
+          'AliasedPort',
+          'WholePort',
+          'Input.sourceControl',
+          'Input.picked',
+          'Holder.delivery',
+          'Holder.copied',
+          'make(deps).sourceControl',
+          'make(deps).candidates',
+          'GonePort',
+        ],
+      }),
+    ).toEqual([
+      `copied shape: ${port}: CopiedPort`,
+      `copied shape: ${port}: Holder.copied`,
+      `copied shape: ${port}: Input.sourceControl`,
+      `copied shape: ${port}: LookAlikePort`,
+      `copied shape: ${port}: NotParticipantPort`,
+      `copied shape: ${port}: make(deps).sourceControl`,
+      `missing port: ${port}: GonePort`,
+    ])
   })
 })

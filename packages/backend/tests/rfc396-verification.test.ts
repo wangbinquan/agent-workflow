@@ -22,6 +22,7 @@ import {
 import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { graphFixture } from './helpers/graphDesign'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { codeFeedbackProposal, limitationReviewCommand } from './helpers/graphLimitationReview'
 import { createGraphPlatformWorkItems } from '@/modules/development-automation/application/graph-development/platformWorkItems'
 import { graphEmployeeRuntimeCodec } from '@/modules/development-automation/application/graph-development/employeeCodec'
@@ -247,7 +248,7 @@ describeEachProvider('RFC-396 candidate verification', (harness) => {
       verification,
       verificationDependencies,
       implementationResult: result,
-      workspace: { workspacePath: ws, baselineRepoPath: repo, baseline },
+      workspace: { workspacePath: wsRef(ws), baselineRepoPath: repoRef(repo), baseline },
     }
   }
   test.skipIf(process.platform === 'win32')(

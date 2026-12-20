@@ -418,7 +418,7 @@ describeEachProvider(
         sourceBranch: 'aw/case-b5a',
         state: 'active',
       })
-      expect(await workspaces.repositoryLocalPath('crepo-b5a')).toBe('/tmp/b5a/crepo')
+      expect<unknown>(await workspaces.repositoryLocalPath('crepo-b5a')).toBe('/tmp/b5a/crepo')
       expect(await workspaces.repositoryLocalPath('nope')).toBeNull()
 
       await insertOne(db, employeeReactionRounds, {

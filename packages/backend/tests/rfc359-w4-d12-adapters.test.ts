@@ -261,7 +261,7 @@ describeEachProvider('RFC-359 W4-D12 —— bundle 指针 / 仓库位置 / 保�
     })
     // RFC-664: development automation's repository location read is source control's (the owner of `cached_repos`).
     const read = createRepositoryIdentityQueries(harness.db)
-    expect(await read.localPath(id)).toBe(`/tmp/aw-repos/${id}`)
+    expect<unknown>(await read.localPath(id)).toBe(`/tmp/aw-repos/${id}`)
     expect(await read.localPath('missing')).toBeNull()
   })
 

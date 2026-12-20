@@ -13,6 +13,8 @@ import type {
   RepositoryCandidateFileFacts,
   RepositoryCandidateGitOutcome,
 } from '@/modules/source-control/application/ports/repositoryCandidateEffects'
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 const SHA = 'a'.repeat(40)
 const OK: RepositoryCandidateGitOutcome = { exitCode: 0, stdout: '', stderr: '' }
@@ -40,14 +42,19 @@ class Fixture {
   gitResult: (argv: readonly string[]) => RepositoryCandidateGitOutcome = (argv) =>
     argv[0] === 'rev-parse' ? { ...OK, stdout: `${SHA}\n` } : OK
 
-  reference(path: string): string {
+  // RFC-729: the fixture stands where development automation hands Source Control its references.
+  reference(path: string): WorkspaceRef {
     const normalized = posix.normalize(path)
     const known = this.references.get(normalized)
-    if (known !== undefined) return known
+    if (known !== undefined) return wsRef(known)
     const reference = `artifact:employee-case:${this.references.size}`
     this.references.set(normalized, reference)
     this.paths.set(reference, normalized)
-    return reference
+    return wsRef(reference)
+  }
+
+  repository(path: string): RepositoryRef {
+    return repoRef(this.reference(path))
   }
 
   path(reference: string): string {
@@ -273,7 +280,7 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
   test('clone maps only tagged operands, preserves literal values and publishes after move ACK', async () => {
     const fixture = new Fixture()
     const caseRoot = fixture.reference('cases/one')
-    const baselineRepoPath = fixture.reference('baselines/one')
+    const baselineRepoPath = fixture.repository('baselines/one')
     const baselineSha = baselineRepoPath
     const held = fixture.hold('move')
     const pending = fixture.participant().materialize({ caseRoot, baselineRepoPath, baselineSha })
@@ -309,7 +316,7 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
     const caseRoot = fixture.reference('cases/one')
     const result = await fixture.participant().rematerialize({
       caseRoot,
-      baselineRepoPath: fixture.reference('baselines/one'),
+      baselineRepoPath: fixture.repository('baselines/one'),
       baselineSha: SHA,
       currentWorkspacePath: fixture.reference('cases/one/workspace'),
     })
@@ -329,7 +336,7 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
     fixture.gitResult = () => ({ ...OK, exitCode: 1, stderr: 'selected-clone-failed' })
     const pending = fixture.participant().materialize({
       caseRoot: fixture.reference('cases/one'),
-      baselineRepoPath: fixture.reference('baselines/one'),
+      baselineRepoPath: fixture.repository('baselines/one'),
       baselineSha: SHA,
     })
     await awaitEffect(held.entered, pending)
@@ -350,7 +357,7 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
     fixture.entries.delete('checkpoint/.git')
     const input = {
       caseRoot: fixture.reference('cases/restored'),
-      baselineRepoPath: fixture.reference('baselines/one'),
+      baselineRepoPath: fixture.repository('baselines/one'),
       baselineSha: SHA,
       checkpointRoot,
       expectedCheckpointDigest: 'wrong-digest',
@@ -374,7 +381,7 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
 
   test('remote head, baseline selection and commit import retain exact Git outcome decisions', async () => {
     const fixture = new Fixture()
-    const baselineRepoPath = fixture.reference('baselines/one')
+    const baselineRepoPath = fixture.repository('baselines/one')
     const participant = fixture.participant()
     expect(
       await participant.fetchRemoteHead({
@@ -460,7 +467,7 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
       argv[2] === 'HEAD^{commit}' ? { ...OK, stdout: `${SHA}\n` } : { ...OK, exitCode: 1 }
     expect(
       await fixture.participant().resolveBaseline({
-        baselineRepoPath: fixture.reference('baselines/one'),
+        baselineRepoPath: fixture.repository('baselines/one'),
         preferredBranch: 'feature',
         sourceBranch: null,
       }),
@@ -474,15 +481,9 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
     expect(fixture.trace.at(-1)).toBe('close')
   })
 
-  test('discard waits for selected release and an incomplete selected scope never falls back', async () => {
-    const fixture = new Fixture()
-    const caseRoot = fixture.sourceTree('case')
-    const held = fixture.hold('close')
-    const pending = fixture.participant().discard(caseRoot)
-    await awaitEffect(held.entered, pending)
-    expect(fixture.entries.size).toBe(0)
-    held.release()
-    await pending
+  // RFC-729: the participant's `discard` had no production caller and was deleted; waiting for the selected release is
+  // covered by the checkpoint tests above, and the incomplete-scope check moved to another use case.
+  test('an incomplete selected scope never falls back', async () => {
     let closed = 0
     const incomplete = bindEmployeeCaseWorkspaceParticipant({
       effects: {
@@ -494,9 +495,12 @@ describe('RFC-370 complete selected EmployeeCase content and Git scope', () => {
           }) as EmployeeCaseWorkspaceEffects,
       },
     })
-    await expect(incomplete.discard('artifact:incomplete')).rejects.toThrow(
-      'employee-case-workspace-effects-incomplete',
-    )
+    await expect(
+      incomplete.checkpoint({
+        workspacePath: wsRef('artifact:incomplete'),
+        checkpointRoot: wsRef('artifact:incomplete-checkpoint'),
+      }),
+    ).rejects.toThrow('employee-case-workspace-effects-incomplete')
     expect(closed).toBe(1)
     expect(existsSync('artifact:incomplete')).toBe(false)
   })

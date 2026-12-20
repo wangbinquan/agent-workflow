@@ -11,6 +11,7 @@ import { graphEmployeeRuntimeCodec } from '@/modules/development-automation/appl
 import { createGraphExecutionConsumption } from '@/modules/development-automation/application/graph-development/executionConsumption'
 import { describeEachProvider } from './helpers/eachProvider'
 import { graphFixture } from './helpers/graphDesign'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 const homes: string[] = []
 afterEach(() => {
@@ -90,8 +91,8 @@ describeEachProvider('RFC-396 H6 unchanged implementation rounds', (harness) => 
       writeFileSync(join(path, 'booking.ts'), 'previous implementation')
     }
     const state = (workspacePath: string) => ({
-      workspacePath,
-      baselineRepoPath: home,
+      workspacePath: wsRef(workspacePath),
+      baselineRepoPath: repoRef(home),
       baseline: basis.document.repositoryBaseline!,
       targetBranch: 'main',
       remoteHeadSha: 'a'.repeat(40),
@@ -122,12 +123,11 @@ describeEachProvider('RFC-396 H6 unchanged implementation rounds', (harness) => 
         rematerialize: unexpectedWorkspaceOperation,
         fetchRemoteHead: unexpectedWorkspaceOperation,
         restore: unexpectedWorkspaceOperation,
-        discard: unexpectedWorkspaceOperation,
         resolveBaseline: unexpectedWorkspaceOperation,
         importCommit: unexpectedWorkspaceOperation,
       },
       repositoryPreparation: {
-        prepare: async () => ({ id: 'repo-a', localPath: home, defaultBranch: 'main' }),
+        prepare: async () => ({ id: 'repo-a', localPath: repoRef(home), defaultBranch: 'main' }),
       },
       inputArtifacts: {
         copyBlobTo() {

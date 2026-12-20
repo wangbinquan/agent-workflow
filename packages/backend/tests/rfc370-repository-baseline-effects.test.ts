@@ -20,8 +20,10 @@ import {
 } from '@/modules/development-automation/infrastructure/gitBaselineReader'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
+import type { RepositoryRef } from '@/modules/source-control/public/types'
+import { repoRef } from './helpers/workspaceRefs'
 
-const REFERENCE = 'cs:repository/opaque#baseline-input'
+const REFERENCE = repoRef('cs:repository/opaque#baseline-input')
 const SHA = 'c'.repeat(40)
 const FILE: BaselineStat = { kind: 'file', sha256: 'd'.repeat(64), mode: 'regular' }
 type Phase = 'acquire' | 'head' | 'bind' | 'stat' | 'close'
@@ -120,7 +122,7 @@ function fixture(options: Partial<Controls> = {}) {
   }
   return { controls, factory: new PrototypeFactory(controls) }
 }
-function locations(reference: string | null = REFERENCE): RepositoryLocationRead {
+function locations(reference: RepositoryRef | null = REFERENCE): RepositoryLocationRead {
   return Object.freeze({
     async localPath(id: string) {
       expect(id).toBe('repository-id')
@@ -468,7 +470,7 @@ test('the native selected default retains exact binary Git bytes, index modes an
   ])
   const head = await git(['rev-parse', 'HEAD'])
   const context = await createRepositoryBaselineResolverFromLocations(
-    locations(root),
+    locations(repoRef(root)),
     createFileRepositoryBaselineEffectsFactory(),
   )('repository-id')
   if (context === null) throw new Error('native-baseline-context-missing')
@@ -488,11 +490,11 @@ test('the native selected default retains exact binary Git bytes, index modes an
   expect(await context.reader.stat('absent')).toBe('missing')
   expect(
     await createActionBaselineResolver(
-      locations(root),
+      locations(repoRef(root)),
       createFileRepositoryBaselineEffectsFactory(),
     )('repository-id'),
   ).toEqual({
-    repoPath: root,
+    repoPath: repoRef(root),
     headSha: head,
   })
 }, 15_000)

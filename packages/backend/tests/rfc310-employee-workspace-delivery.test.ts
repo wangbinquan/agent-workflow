@@ -31,6 +31,7 @@ import type { EmployeeInputArtifactPort } from '@/modules/digital-employee/compo
 import type { ReactionExecutionPlan as EmployeeReactionExecutionPlan } from '@/modules/digital-employee/domain/runtimeModel'
 import { canonicalDigest } from '@/modules/development-automation/domain/canonicalJson'
 import { staticCachedRepositoryPreparation } from './helpers/staticCachedRepositoryPreparation'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 import { createHeldEmployeeCaseFactory } from './fixtures/rfc370-employee-case-held-effects'
 import { stableIdentityComponent } from '@/platform/contracts/gitRef'
 import {
@@ -187,14 +188,16 @@ describeEachProvider('RFC-310 数字员工共享工作区与平台交付（双�
       effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
     })
     const workspace = await sourceControl.materialize({
-      caseRoot: join(
-        appHome,
-        'workspaces',
-        'employee-cases',
-        stableIdentityComponent('case-selected'),
-        'scene',
+      caseRoot: wsRef(
+        join(
+          appHome,
+          'workspaces',
+          'employee-cases',
+          stableIdentityComponent('case-selected'),
+          'scene',
+        ),
       ),
-      baselineRepoPath: baseline,
+      baselineRepoPath: repoRef(baseline),
       baselineSha,
     })
     writeFileSync(join(workspace.workspacePath, 'selected.txt'), 'selected DE candidate\n')
@@ -450,7 +453,7 @@ describeEachProvider('RFC-310 数字员工共享工作区与平台交付（双�
     })
     await expect(
       sourceControl.resolveBaseline({
-        baselineRepoPath: baselineRepo,
+        baselineRepoPath: repoRef(baselineRepo),
         preferredBranch: 'main',
         sourceBranch: 'feature/rfc336-existing',
       }),
@@ -461,7 +464,7 @@ describeEachProvider('RFC-310 数字员工共享工作区与平台交付（双�
     })
     await expect(
       sourceControl.resolveBaseline({
-        baselineRepoPath: baselineRepo,
+        baselineRepoPath: repoRef(baselineRepo),
         preferredBranch: 'main',
         sourceBranch: 'feature/rfc336-new',
       }),

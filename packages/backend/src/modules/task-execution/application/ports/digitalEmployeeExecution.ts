@@ -1,6 +1,7 @@
 // RFC-415 — the ports of the digital employee Reaction execution core (application/digitalEmployeeExecution.ts). The
 // composition binds them from `DigitalEmployeeExecutionDependencies`: the read ports pass through, the program source is
 // selected there, and `launchHost` is the narrow launch of one host task on the provider's root launch kernel.
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskStartOptions, WorkflowDefinition } from '@agent-workflow/shared'
 import type {
   ExecutionContractParticipant,
@@ -31,7 +32,7 @@ export interface DigitalEmployeeHostLaunch {
   /** A materialized repository scene the task borrows; null for scratch / cached / group environments. */
   readonly repository: {
     readonly platformInputPaths: readonly string[]
-    readonly workspacePath: string
+    readonly workspacePath: WorkspaceRef
     readonly baselineSha: string
   } | null
 }

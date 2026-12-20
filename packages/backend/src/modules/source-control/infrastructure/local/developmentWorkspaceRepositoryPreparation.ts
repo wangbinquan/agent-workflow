@@ -2,6 +2,7 @@
 // configured default branch is fresh before a Digital Employee baseline is frozen (RFC-451: moved verbatim from
 // services/developmentDeliveryDeps; a deployment selection, chosen by the deployment profile).
 
+import type { RepositoryRef } from '../../domain/workspaceRef'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { RepositoryWorkspaceStore } from '../../ports/repositoryWorkspaceStore'
 import { unsealRepoUrl } from '../repositoryUrlSealing'
@@ -109,7 +110,7 @@ export function createDevelopmentWorkspaceRepositoryPreparation(input: {
       })
       return {
         id: prepared.cached.id,
-        localPath: prepared.cached.localPath,
+        localPath: prepared.cached.localPath as RepositoryRef,
         defaultBranch,
       }
     },
