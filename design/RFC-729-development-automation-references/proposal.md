@@ -1,7 +1,7 @@
 # RFC-729 开发自动化的参与方与冲突合并的引用品牌（RFC-294 W5 第三步）
 
-- **状态**：Draft（2026-12-20）。依据：只读 subagent 的调研（HEAD `0fb3eff77`，Q1～Q8，`file:line` 逐条，并在 scratch 副本里分步模拟、`tsgo` 实测）。用户 2026-12-04「你继续长稳推进RFC294，
-  中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+- **状态**：In Progress（2026-12-20，设计门之后；同日 Draft）。依据：只读 subagent 的调研（HEAD `0fb3eff77`，Q1～Q8，`file:line` 逐条，并在 scratch 副本里分步模拟、`tsgo` 实测）。用户 2026-12-04「你继续长稳推进RFC294，
+  中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-20 通过（无 blocking，应改已折入 design §0～§4，记录见 design §5）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.3 的 W5（“对外只给不透明的工作区引用，绝对路径不穿 public 合同”）；承接 RFC-726～728 推迟清单里去处为“W5 第三步”的 34 项。
 
 ## 1. 背景
@@ -12,7 +12,7 @@ source-control 的引用写法（托管里是 source-control 解析的 `cs-works
 
 ## 2. 目标
 
-1. 34 个成员带品牌（仓库引用 12 个，其余工作区引用），推迟清单 47 → 13（剩下的都是“不是引用 / 方言 / 随 collaboration 推迟”）。
+1. 33 个成员带品牌（仓库引用 12 个，其余工作区引用）、没有生产调用方的 `discard` 删除，推迟清单 47 → 13（剩下的都是“不是引用 / 方言 / 随 collaboration 推迟”）。
 2. 冲突合并的参与方作为公开合同从 `public/types` 交出并带品牌；开发自动化复制的端口改为 source-control 参与方的 `Pick`，不再各写一份形状。
 3. 铸造只在 source-control 与点名的文件里：开发自动化的一个场景布局文件、它对存储 JSON 的几处解码、本地动作场景的分配。
 4. 借来的宿主工作区经 task-execution 的宿主启动端口带品牌（准备好的工作区按存储的写法 `WorkspaceRef | ''`），上传的铸造按 RFC-728 的结论留下。
@@ -26,7 +26,8 @@ source-control 的引用写法（托管里是 source-control 解析的 `cs-works
 
 ## 4. 能力影响清单
 
-没有关闭或收缩任何既有能力：品牌只在类型上，运行时的值逐字节不变；删除的 `EmployeeCaseWorkspaceParticipant.discard` 没有生产调用方。
+没有关闭或收缩任何用户可见的能力：品牌只在类型上，运行时的值逐字节不变。删除的 `EmployeeCaseWorkspaceParticipant.discard` 没有生产调用方；随之完整性检查不再要求它、任务镜像的 `employee-case` 命令拒绝它、
+`hosted-workspace-root-removal-refused` 随命令一起消失——都到不了生产（design §0 第 6 条）。
 
 ## 5. 用户故事
 
@@ -35,7 +36,7 @@ source-control 的引用写法（托管里是 source-control 解析的 `cs-works
 
 ## 6. 验收标准
 
-- **AC-1**：34 个成员与冲突合并参与方带品牌；推迟清单 13 项；开发自动化的端口是 source-control 参与方的 `Pick`（守卫与类型检查覆盖）。
+- **AC-1**：33 个成员与冲突合并参与方带品牌、`discard` 删除；推迟清单 13 项；开发自动化的七个端口是 source-control 参与方的 `Pick`（守卫 T3 与类型检查覆盖）。
 - **AC-2**：铸造只在 source-control 与点名的文件里（开发自动化的场景布局、存储 JSON 的解码、本地动作场景），守卫带负对照。
 - **AC-3**：借来的宿主工作区带品牌，不新增铸造。
 - **AC-4**：两个引擎、两种部署形态上的行为与输出改动前后逐字节相同（开发自动化的案例工作区、候选、交付、冲突合并与 RFC-724～728 的对拍与用例不动且全过）。

@@ -1,15 +1,15 @@
 # RFC-729 实施计划
 
 单个 RFC、单批提交（CLAUDE.md 文首第 1 条：先写完全部实现与用例，再集中验证）。设计门由本会话派生的只读 subagent 执行（只审功能），在 scratch 副本里整批模拟实现并实测；
-实现以它的模拟补丁为起点。集中验证在与共享主树逐文件一致的 scratch 副本里进行。排在 RFC-728 之后。
+实现以它的模拟补丁为起点。集中验证在与共享主树逐文件一致的 scratch 副本里进行。排在 RFC-728 之后。设计门已跑（2026-12-20，design §5）：实现以门的模拟补丁（87 个文件）为起点，不照搬调研的补丁。
 
 ## 1. 任务
 
-- **RFC-729-T1 source-control 的公开面**：三个参与方与冲突合并效果的 34 个成员带品牌；交出 `ConflictMergeParticipant`；`commit` 补 `contextEnvelope?`；删除 `discard`（含实现与任务镜像的处理）；缓存仓库读取处铸造仓库引用。
+- **RFC-729-T1 source-control 的公开面**：三个参与方与冲突合并效果的 33 个成员带品牌；交出 `ConflictMergeParticipant`；`commit` 补 `contextEnvelope?`；删除 `discard`（含实现与任务镜像的处理）；缓存仓库读取处铸造仓库引用。
 - **RFC-729-T2 开发自动化**：端口改为参与方的 `Pick`；场景布局文件；存储 JSON 的解码；本地动作场景的分配；图开发、旧员工与旧任务流的调用点随类型编译。
 - **RFC-729-T3 借来的宿主工作区**：task-execution 宿主启动端口带品牌，`TaskRoutePreparedWorkspace.worktreePath` 按存储的写法；上传铸造的理由。
-- **RFC-729-T4 守卫与锁**：design §0 第 7 条；RFC-495 ④ / RFC-496 ⑤；guard-manifest 行数。
-- **RFC-729-T5 用例**：字面量改用 `tests/helpers/workspaceRefs.ts`；删除 `discard` 的两个用例。
+- **RFC-729-T4 守卫与锁**：design §0 第 7 条（含 T3 端口规则）；RFC-495 ④ / RFC-496 ⑤ 只许类型 import；guard-manifest 行数。
+- **RFC-729-T5 用例**：字面量改用 `tests/helpers/workspaceRefs.ts`；`discard` 的两个用例改写（完整性检查、托管转写与镜像拒绝改由 `checkpoint` 承担，加托管 `discard` 已是未知方法的断言）；替身返回完整结果。
 
 依赖：T1 → T2 → T3；T4、T5 收尾。
 
