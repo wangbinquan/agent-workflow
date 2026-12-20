@@ -1314,6 +1314,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   合同——幂等的叙述生成与取消（现为进程内单飞）、只消费 task / source-control / runtime 的不可变快照 participant；生产切换与
   source-control 快照一起完成。
   2026-12-04 对账：未开工，叙述生成仍是按任务的进程内去重（`modules/workspace-insight/application/changeNarrative.ts:62-66`、`:345-374`）。
+  2026-12-20：拆两步——第一步 [RFC-730](../RFC-730-workspace-insight-snapshot-participants/proposal.md)（快照参与方与叙述运行端口，只动架构，Draft）；第二步 RFC-731（持久、幂等、可取消的叙述作业）涉及用户可见的产品选择，等用户回答后另立。
 - **E8 development-automation**（2026-11-04 入站绑定部分由 [RFC-439](../RFC-439-code-capability-inbound-bindings/proposal.md)
   Done，`ce164ed44`：两个 HTTP 绑定归入兼容岛自己的 `inbound/http`；整体吸收仍开放）：把 26 成员可选袋拆为按用例、非可选的 required 端口与 exact provider adapter；
   `services/developmentDeliveryDeps.ts` 迁为 integration 的 provider adapter；mission / config / activity 路由只调 public；
