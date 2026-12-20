@@ -757,13 +757,13 @@ test('native isolation derivation preserves persisted physical generation and le
   const input = {
     taskId: 'task',
     nodeRunId: 'legacy-row',
-    persistedWorkspaceRef: join(root, 'previous', 'generation'),
+    persistedWorkspaceRef: wsRef(join(root, 'previous', 'generation')),
   }
   expect<unknown>(await native.isolationRoot(input)).toBe(join(root, 'iso', 'task', 'generation'))
   expect<unknown>(await native.isolationRoot({ ...input, persistedWorkspaceRef: null })).toBe(
     join(root, 'iso', 'task', 'legacy-row'),
   )
-  expect<unknown>(await native.isolationRoot({ ...input, persistedWorkspaceRef: '' })).toBe(
+  expect<unknown>(await native.isolationRoot({ ...input, persistedWorkspaceRef: wsRef('') })).toBe(
     join(root, 'iso', 'task', 'legacy-row'),
   )
 })

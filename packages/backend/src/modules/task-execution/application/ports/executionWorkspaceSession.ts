@@ -1,4 +1,4 @@
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from './isolationHandle'
 import type {
   IsolationRestoreInput,
   IsolationWorkspaceScope,

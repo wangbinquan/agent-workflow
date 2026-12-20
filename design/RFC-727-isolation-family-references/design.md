@@ -16,7 +16,7 @@
    与修复读取的端口随之带品牌。
    - node_runs 的 iso 根：在端口记录 `NodeExecutionSnapshot`（TE `application/ports/nodeExecutionPersistence.ts`）的体内收窄为 `WorkspaceRef | null`，在实现端口的 infrastructure
      （`infrastructure/nodeRunSnapshot.ts` 与 `nodeRunQueries.ts` 的列；修复读取经同一列，不另解码）以 `workspaceRefFromStored` 解码。等价性：唯一的写入点只写容器路径、passthrough 不写
-     （`engine/kernel/isolation.ts:127-133`），清除只写 NULL，`git log -S` / `-G` 查不到写 `''` 的历史提交；新用例钉住写入点。domain 视图不动（rfc395 钉着它）、`mergeRecovery.ts` 与组合绑定的文本不动（rfc210、rfc420）。
+     （`engine/kernel/isolation.ts:127-133`），清除只写 NULL，`git log -S` / `-G` 查不到写 `''` 的历史提交；新用例钉住写入点。domain 视图不动（rfc395 钉着它）；`mergeRecovery.ts` 只改了两处签名的类型、组合绑定不动，rfc210 与 rfc420 钉住的行文本照旧（实现门 N3 更正）。
    - 收窄按名字传到 15 个记录（TE 9 个，collaboration 6 个：经 TE 公开的 `NodeRunFactSnapshot`，图上既有的边，只在类型上，各门计数不变）；`nodeRunQueries.ts` 里到
      `NodeRunFactSnapshot` / `NodeRunHistoryFactSnapshot` 的两处记录强转列为铸造（列的解码处）；collaboration `rerunLedger.ts` 的 `'done' as NodeRunRow['status']` 改为 `'done' as const`
      （守卫按名字认记录，`Pick` 了不含根的字段也算带品牌，设计门 S1）。
@@ -35,8 +35,8 @@
 4. **提交的回退**：`AutoCommitPushRequest.repositoryIdentity` 改为必填（`RepositoryRef | ''`）。生产总是给它（`engine/node/commit-push/runCommitPush.ts:199-205` 取挂载的 `repoPath`），
    `?? worktreePath` 的回退只有用例走到；省略它的用例显式传原先回退到的工作树，摘要与资源键不变（设计门在两个引擎上实测仓库围栏键前后相同）。commitPushAttempt 从点名清单消失。
 5. **回滚目标（边 3）**：读出的目标保留存储的写法 `WorkspaceRef | ''`（续跑与重试也会为根为 NULL 的任务读目标，设计门 S6b）；回滚计划的条目——要求已记录的非空前快照，只由在已绑定工作区里跑过的节点写
-   （`domain/taskCheckpointRollback.ts:19-22`）——在形成计划的 `infrastructure/taskRollbackCodec.ts` 以“已绑定”铸造；domain 的 `planTaskCheckpointRollback` 对引用类型取泛型，不新增 domain → SC 的类型 import
-   （RFC-726 已有的两处不扩大）。nodeRollback 不再铸造；collaboration 的回滚端口保持 `string`（返回值协变）。
+   （`domain/taskCheckpointRollback.ts:19-22`）——在形成计划的 `infrastructure/taskRollbackCodec.ts` 以“已绑定”铸造；domain 的计划函数不动（门的模拟给它加了泛型，条目改在 codec 里铸造后不需要），
+   不新增 domain → SC 的类型 import（RFC-726 已有的两处不扩大）。nodeRollback 不再铸造；collaboration 的回滚端口保持 `string`（返回值协变）。
 6. **上传（边 6）留下**，理由改记为“由启动的上传规则保证已绑定”：只在 `earlyError === null` 且不延迟准备时上传（`application/launch/rootTaskLaunch.ts` 的两个条件）；延迟的占位是 `earlyError: null` 加 `''`，
    类型上去掉它要把准备好的工作区改成联合类型，不在本 RFC。
 7. **collaboration（边 8）是最终形状**：组合根对 collaboration 已校验的存储计划解码（计划拒绝未绑定目标，`modules/collaboration/domain/workspaceRollbackPlan.ts:52-60`；collaboration → source-control 不是图上的边，
@@ -58,7 +58,9 @@
     - T1 的入口加两个 TE 端口文件（`isolationHandle.ts`、`taskEngineMount.ts`）；名字正则加 `canonWorktreePath`、`isoWorktreePath`、`containerPath`、`ownedRoot`；普查 96 → 106 个键。
     - MINT_SITES 去掉 canonicalDelta、commitPushBinding、taskEngineApplication、commitPushAttempt、nodeRollback；加 drive 的加载器、零挂载合成的包装、iso 根的两处解码、回滚计划的条目；
       上传与 collaboration 改记理由。BRANDED_RECORDS 按源码精确增（等式检查）。新负对照：引擎里的 `as IsoHandle`、canonicalDelta 重新铸造。
-    - SC 编解码里 `bound*` 的文档注释改为“由调用方点名的不变量保证已绑定（drive 的准备门、回滚计划条目的前快照、上传规则、collaboration 已校验的计划）”。
+    - SC 编解码里 `boundWorkspaceRef` 的文档注释改为“由调用方点名的不变量保证已绑定（drive 的准备门、回滚计划条目的前快照、上传规则、collaboration 已校验的计划）”。仓库引用一律按存储的写法携带之后，
+      `boundRepositoryRef` 没有生产读者（source-control 未消费公开符号上限 0），撤下；用例的 `repoRef` 改为用例里的断言。
+    - MINT_SITES 仍是 21 个文件（去五加五）。
 13. **行为不变**：存储、摘要（效果回执、资源键、提交的仓库围栏、任务镜像的场景摘要）、托管辅助命令的输入与输出、错误文本、日志逐字节不变；RFC-724 / 725 对拍、REST 金样（681 / 682 / 692 / 694 / 695）
     与 MCP 面（672）两个引擎全过。
 
@@ -110,4 +112,27 @@ W5 第二步下（二）：platform 去掉一份跨上下文的业务形状（�
 - **实测**：131 个行为文件两个引擎改动前后都是 1,651 条通过、同名、零差异；托管隔离辅助命令 10 次请求与回答、隔离创建的效果请求、资源键与回执、begin-isolation 转移、引擎句柄与清理请求的 JSON 前后逐字节相同；
   提交的仓库围栏键在两个引擎上前后相同。静态门禁全过，`architecture-report --gates` 各门计数不变（只多两个生产文件）。用例：受影响的 437 个文件 SQLite、313 个按引擎参数化的文件 PostgreSQL 17 全过，
   CI 同形的共享进程切片全过。变异 35 个抓 33 个（tsgo 12、守卫 6、行为用例 15；两个存活：任务镜像的 `repositoryRef` 映射是 HEAD 上就有的缺口，`resolveWorkspaceRef` 恒为 `null` 对生产等价）。
-- **实现**以门的模拟补丁为起点，在其上按 §0 第 3、5 条改定仓库路径的写法与回滚的铸造位置，并把新用例加进 PostgreSQL 通道。
+- **实现**以门的模拟补丁为起点，在其上按 §0 第 3、5 条改定仓库路径的写法与回滚的铸造位置（domain 的计划函数因此不动、`boundRepositoryRef` 撤下），并把新用例加进 PostgreSQL 通道（31 个文件）。
+
+## 6. 集中验证（2026-12-19，scratch 副本，与主树逐文件一致）
+
+- **静态**（候选 `b61844025`）：全部包的 `tsgo`、改动的 142 个 TS 文件 eslint `--max-warnings 0`、prettier、`lint:promises`、depcheck（5,169 个模块，0 违规）、`sync:backend-pool --check`（新用例进应用池，1,456）、
+  `architecture-report --gates` 全过。
+- **核心层**（CI 同形的 SQLite 四分片）：26,661 过、0 失败、62 跳过。
+- **PostgreSQL 半边**（受影响的按引擎参数化文件与 CI PostgreSQL 通道的 31 个文件，共 385 个，一个进程）：3,776 过、2 跳过、2 失败，逐条归因——
+  - `rfc311-perf-guards` 的跨引擎对比只完成 0 / 8：本次只跑 PostgreSQL 一个引擎所致（CI 的通道两个引擎都跑）；两个引擎复跑 15 / 15 过。
+  - `rfc678` 的 `updateConfigDismissalLateKick` [postgresql]：场景在调用后固定等 2.8 s 收集迟到踢人落库的事件身份，本次在另一个门并发跑用例的负载下用时 5,354 ms、漏记；安静的机器上基线 `986f6a7ba` 与候选各跑 3 次都通过（约 4.0 s），
+    设计门的运行里也通过。与本 RFC 无关、测试不是本 RFC 的，未改，记入 `docs/audit-backlog.md`（owner 待定）；不以复跑转绿作为通过依据，归因依据是基线与候选同样表现与读码。
+
+## 7. 实现门（2026-12-19，本会话派生的只读 subagent，只审功能）
+
+- **对象**：候选 `b61844025`（`986f6a7ba` 之上 146 个路径）。结论：通过、无 blocking，规格完整实现；两个引擎、两种部署形态上行为与输出与基线逐字节相同，唯一的差异是文档里写明的、从未写入的 `''` iso 根解码为 `null`。
+  探针 3,536 行 JSON（托管隔离 20 次请求与回答、引擎的效果请求 / 资源键摘要 / 回执与 begin-isolation 转移、本地端口输出、drive 加载的快照与投影挂载含键序、回滚计划、iso 根的 5 条读取路径）除这一行外逐字节相同；
+  金样、托管与对拍两个引擎基线 467 → 候选 479 条（只多新用例与改名的守卫标题）；受影响的 290 个文件 SQLite 2,345 过。变异 42 个抓 33 个。
+- **S1（drive 加载的用例不核对挂载的仓库引用）**：把加载器的 `repoPath` 换成工作树（B04）能过 9 个文件 → 用例逐个挂载对照存储的行（仓库、挂载路径、工作树），加两个挂载（一个是仓库路径为 `''` 的旧挂载），去掉同义反复的回环断言；B04 现被它与 `scheduler-commit-push` 抓到。
+- **S2（围栏键的断言分不清仓库身份与工作树）**：`commit-push-runner` 的持久发布改用不同于工作树的身份（生产的形状）；`scheduler-commit-push` 在引擎一层断言发布的围栏键来自挂载的源克隆；
+  B09（围栏键改取工作树）被两个文件抓到、B10（引擎传空身份）被 `scheduler-commit-push` 抓到。
+- **细节**：N1 新用例补回滚计划条目只来自有前快照的挂载（变异抓到）；N2 两处过期注释更正；N3 本文 §0 第 2 条更正；N4 普查里没有品牌、只有 `""` / `null` / `undefined` 的成员改为报裸（负对照），
+  `any` 流入与品牌作类型实参的铸造并入 RFC-728 的守卫工作；N5 `ChildCallTaskFacts.repos[].worktreePath` 在 RFC-728 的清单里；N6“已绑定”的铸造依赖点名的不变量，已记；N7 两处写法整理。
+- **复验**：改动文件的 `tsgo`、eslint、prettier 全过；RFC-727 与 `commit-push-runner` 两个引擎 55 过；守卫、编解码、未绑定成员、`scheduler-commit-push`、rfc317 三个、rfc627、`test-suite-policy`、rfc395-w2fix 共 128 过；
+  B04 / B09 / B10 与回滚条目的变异各自被抓到。

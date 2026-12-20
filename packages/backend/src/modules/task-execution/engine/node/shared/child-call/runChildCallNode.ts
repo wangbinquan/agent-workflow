@@ -1,6 +1,6 @@
 import { startInterval } from '@/platform/background/intervalTimer'
 import { DAEMON_RESTART_ERROR_SUMMARY, TERMINAL_TASK_STATUSES } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../../../application/ports/isolationHandle'
 import type {
   ChildCallNodeExecutionPorts,
   ChildCallOutcome,

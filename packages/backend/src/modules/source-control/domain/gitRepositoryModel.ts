@@ -3,6 +3,8 @@
 // materialized worktree records for its cleanup, and the submodule filter and order. No I/O; the application layer and the
 // infrastructure both take them from here.
 
+import type { RepositoryRef, WorkspaceRef } from './workspaceRef'
+
 /**
  * RFC-130: a FIXED author/committer identity for the platform's INTERNAL git commits
  * — the iso full-state snapshots (`snapshotFullState`) and the merge-resolution /
@@ -34,8 +36,8 @@ export const AW_INTERNAL_GIT_IDENTITY: Record<string, string> = {
  * writer is never overwritten or force-deleted.
  */
 export interface WorktreeCleanupProvenance {
-  repoPath: string
-  worktreePath: string
+  repoPath: RepositoryRef
+  worktreePath: WorkspaceRef
   branch: string
   branchRef: string
   branchBefore: string | null

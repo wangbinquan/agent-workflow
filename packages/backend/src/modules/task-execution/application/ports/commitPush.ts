@@ -3,8 +3,12 @@
 // through Source Control's public workspace change publication — RFC-475) and the built-in commit agent
 // (domain/commitAgent.ts) arrive through the composition binding.
 import type { Language } from '@agent-workflow/shared'
-import type { RepositoryPublicationTransport } from '@/modules/source-control/public/types'
-import type { TaskRepositoryMount } from '../../domain/taskRepository'
+import type {
+  RepositoryPublicationTransport,
+  RepositoryRef,
+  WorkspaceRef,
+} from '@/modules/source-control/public/types'
+import type { TaskEngineMount } from './taskEngineMount'
 import type { AgentRunLaunch, AgentRunRequest } from './agentNodeExecution'
 import type { Logger } from './executionKernel'
 import type { NodeRunLifecyclePersistence } from './nodeRunLifecyclePersistence'
@@ -48,9 +52,12 @@ export interface AutoCommitPushRequest {
   agentName: string
   /** node_run id of the triggering agent (becomes parentNodeRunId). */
   parentNodeRunId: string | null
-  worktreePath: string
-  /** Stable source-repository identity for cross-worktree publication fencing. */
-  repositoryIdentity?: string
+  worktreePath: WorkspaceRef
+  /**
+   * Stable source-repository identity for cross-worktree publication fencing. RFC-727: required (the engine always
+   * passes its mount's repository; the former fallback to the worktree was reached only by tests).
+   */
+  repositoryIdentity: RepositoryRef | ''
   /** Local branch to commit on + push (working branch or isolation branch). */
   repoBranch: string
   /** Base ref the worktree was branched from (for prompt context). */
@@ -84,7 +91,7 @@ export interface AutoCommitPushRequest {
 export interface AutoCommitPushPorts {
   readonly task: TaskEngineTaskSnapshot
   /** The task's repository mounts as the execution state holds them (template metadata takes the same list). */
-  readonly repos: TaskRepositoryMount[]
+  readonly repos: TaskEngineMount[]
   readonly repoGroupName: string | null
   readonly signal: AbortSignal | undefined
   readonly history: Pick<SchedulerCompletionPersistence, 'listDoneNodeRuns'>
@@ -137,7 +144,7 @@ export interface AutoCommitPushPorts {
   }
   readonly repository: {
     /** `git status --porcelain` of one repository's task workspace. */
-    statusPorcelain(repo: TaskRepositoryMount): Promise<{ stdout: string }>
+    statusPorcelain(repo: TaskEngineMount): Promise<{ stdout: string }>
   }
   readonly effects: {
     runCommitPush(

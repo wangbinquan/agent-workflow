@@ -6,7 +6,7 @@ import {
   type WorkflowEdge,
   type WorkflowNode,
 } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../../application/ports/isolationHandle'
 import { nodeRunMintIdentityForSlot } from '../../../application/nodeRunMintIdentity'
 import type { AgentNodeExecutionPorts } from '../../../application/ports/agentNodeExecution'
 import type { Logger } from '../../../application/ports/executionKernel'
@@ -341,7 +341,7 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
   // 又在 iso 物化的同一个 try 内，所以未兜住的抛出走 onIsoSetupFailure，形态
   // 与现状一致（design §10.2 的 beforeSpawn 契约就是为它写的）。
   let shardIso: IsoHandle | null = null
-  return await runAssembly<Record<string, never>, RunResult, DispatchShardResult>(
+  return await runAssembly<Record<string, never>, RunResult, DispatchShardResult, IsoHandle>(
     {},
     {
       pools: [ports.agentSem, ports.subprocessSem],
@@ -352,11 +352,11 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
         },
         persistBase: 'in-setup',
         persist: async (h: IsoLike) => {
-          if (!h.passthrough) await workspace.persistIsoBase(shardRunId, shardIso as IsoHandle)
+          if (!h.passthrough) await workspace.persistIsoBase(shardRunId, shardIso!)
         },
       },
       beforeSpawn: async () => {
-        const iso = shardIso as IsoHandle
+        const iso = shardIso!
         if (priorShardUndo !== null && !iso.passthrough && !workspace.adoptedExecution(iso)) {
           for (const r of iso.repos) {
             try {
@@ -396,7 +396,7 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
           opts.defaultRuntime,
           null,
         )
-        const iso = shardIso as IsoHandle
+        const iso = shardIso!
         const result = await ports.runtime.runAgent(
           {
             taskId,
@@ -479,14 +479,14 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
             },
           }
         }
-        if ((shardIso as IsoHandle).passthrough) {
+        if (shardIso!.passthrough) {
           return { skip: 'passthrough', keep: false, then: 'settle' }
         }
         return 'merge'
       },
       mergeBack: {
         run: async (_c, result) => {
-          const iso = shardIso as IsoHandle
+          const iso = shardIso!
           const merge = await workspace.mergeBackAndSettle({
             handle: iso,
             nodeRunId: shardRunId,
@@ -555,7 +555,7 @@ async function dispatchFanoutShardAttempt(args: DispatchShardArgs): Promise<Disp
           retry: { retryIndex: shardRetryIndex, failureCode: null },
         }
       },
-      discardIso: async (h: IsoLike) => workspace.discardNodeIso(h as IsoHandle, log),
+      discardIso: async (h: IsoHandle) => workspace.discardNodeIso(h, log),
       settle: async (_c, result) => ({
         kind: 'ok',
         shardKey,

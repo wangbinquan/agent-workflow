@@ -1,12 +1,17 @@
 import type { MergeConflictEntry, MergeConflictManifest } from '../../domain/isolationConflict'
+import type { RepositoryRef, WorkspaceRef } from '../../domain/workspaceRef'
 import type { Logger } from '@/platform/logging/logger'
 
 type Effect<T> = T | Promise<T>
 
-/** Only the selected adapter interprets workspace, repository and storage references. */
+/**
+ * Only the selected adapter interprets workspace, repository and storage references. RFC-727: they are the module's
+ * branded references (type-only; the values are the strings they always were). An unbound reference is `null` only where
+ * one is handed back from storage (`recoverKey`, the restore input and `isolationRoot`'s persisted input).
+ */
 export interface IsolationCanonicalRepository {
-  readonly repositoryRef: string
-  readonly workspaceRef: string
+  readonly repositoryRef: RepositoryRef | ''
+  readonly workspaceRef: WorkspaceRef
   readonly mount: string
   readonly baseBranch: string
 }
@@ -19,9 +24,9 @@ export interface IsolationWorkspaceBinding {
 }
 
 export interface IsolationRepository {
-  readonly repositoryRef: string
-  readonly canonicalRef: string
-  readonly workspaceRef: string
+  readonly repositoryRef: RepositoryRef | ''
+  readonly canonicalRef: WorkspaceRef
+  readonly workspaceRef: WorkspaceRef
   readonly mount: string
   readonly baseBranch: string
   readonly baseSnapshot: string
@@ -37,8 +42,8 @@ export interface IsolationWorkspace {
   readonly taskId: string
   readonly key: string
   readonly dbNodeRunId: string
-  readonly isolationRef: string
-  readonly workspaceRef: string
+  readonly isolationRef: WorkspaceRef
+  readonly workspaceRef: WorkspaceRef
   readonly passthrough: boolean
   /** An already-started execution owns this retained scene; preparation must not rewind it. */
   readonly adoptedExecution?: boolean
@@ -57,7 +62,7 @@ export interface IsolationCreateInput {
 export interface IsolationRestoreInput {
   readonly key: string
   readonly dbNodeRunId: string
-  readonly workspaceRef?: string | null
+  readonly workspaceRef?: WorkspaceRef | null
   readonly baseSnapshots: Record<string, string>
   readonly taskBaseHeads: Record<string, string>
   readonly forcedContainerPaths?: string[]
@@ -77,7 +82,7 @@ export interface IsolationConflict {
   readonly mergedTree: string
   readonly rawConflictOutput: string
   readonly base: string
-  readonly canonicalRef: string
+  readonly canonicalRef: WorkspaceRef
   readonly taskBaseHead: string
   readonly salvagedPaths: string[]
   readonly forcedRelativePaths: string[]
@@ -89,7 +94,7 @@ export interface IsolationCanonicalWriteWindow {
 
 /** One complete receiver retained for one effective canonical scene. */
 export interface IsolationWorkspaceScope {
-  recoverKey(workspaceRef: string | null, rowId: string): Effect<string>
+  recoverKey(workspaceRef: WorkspaceRef | null, rowId: string): Effect<string>
   chooseGeneration(
     baseKey: string,
     log?: Logger,
@@ -100,14 +105,14 @@ export interface IsolationWorkspaceScope {
   }>
   create(input: IsolationCreateInput): Effect<IsolationWorkspace>
   restore(input: IsolationRestoreInput): Effect<IsolationWorkspace>
-  head(workspaceRef: string): Effect<{
+  head(workspaceRef: WorkspaceRef): Effect<{
     readonly stdout: string
     readonly stderr: string
     readonly exitCode: number
   }>
-  submodulePresence(workspaceRef: string): Effect<boolean>
-  changedFiles(workspaceRef: string, baseline: string): Effect<string[]>
-  blobHashes(workspaceRef: string, paths: string[]): Effect<Record<string, string>>
+  submodulePresence(workspaceRef: WorkspaceRef): Effect<boolean>
+  changedFiles(workspaceRef: WorkspaceRef, baseline: string): Effect<string[]>
+  blobHashes(workspaceRef: WorkspaceRef, paths: string[]): Effect<Record<string, string>>
   snapshot(
     workspace: IsolationWorkspace,
     log?: Logger,
@@ -124,7 +129,7 @@ export interface IsolationWorkspaceScope {
     readonly workspace: IsolationWorkspace
   }>
   undoShard(input: {
-    readonly workspaceRef: string
+    readonly workspaceRef: WorkspaceRef
     readonly priorNodeCommit: string | undefined
     readonly priorBaseCommit: string | undefined
     readonly forcedRelativePaths?: string[]
@@ -140,14 +145,18 @@ export interface IsolationWorkspaceScope {
   resolveConflict(
     conflict: IsolationConflict,
     input: {
-      readonly containerRef: string
-      runAgent(prompt: string, workspaceRef: string, manifest: MergeConflictManifest): Promise<void>
+      readonly containerRef: WorkspaceRef
+      runAgent(
+        prompt: string,
+        workspaceRef: WorkspaceRef,
+        manifest: MergeConflictManifest,
+      ): Promise<void>
       readonly log?: Logger
     },
   ): Effect<{
     readonly resolved: boolean
     readonly unresolved: MergeConflictEntry[]
-    readonly resolveWorkspaceRef: string | null
+    readonly resolveWorkspaceRef: WorkspaceRef | null
   }>
   completeHumanConflict(
     workspace: IsolationWorkspace,

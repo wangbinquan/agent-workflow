@@ -125,7 +125,8 @@ export async function applyTaskWorkspaceUploads(
       ? await applyWorkspaceUploads(
           {
             workspace: {
-              // RFC-726: the launch's prepared workspace does not carry the brand yet (it is bound).
+              // RFC-727: bound by the launch's upload rule — uploads run only when the preparation succeeded
+              // (`earlyError === null`) and was not deferred (`application/launch/rootTaskLaunch.ts`).
               workspaceRef: boundWorkspaceRef(plan.worktreePath),
               generation: String(prepared.ownerFence),
               version: String(prepared.version),

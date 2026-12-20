@@ -1,6 +1,6 @@
 // Task-owned cleanup receipt; provider participation and physical operations are inputs.
 import { isolationCleanupRequest } from './isolationEffectRequest'
-import type { IsoHandle, DiscardLock } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle, DiscardLock } from '../../application/ports/isolationHandle'
 import type { IsolationCleanupBinding, Logger } from '../../application/ports/executionKernel'
 import { sha256Hex } from '../../domain/digest'
 

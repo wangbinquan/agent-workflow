@@ -1,5 +1,5 @@
 import type { WorkflowNode, ScriptLanguage } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../../application/ports/isolationHandle'
 import type { TaskScriptInterpreter } from '../../../application/ports/taskScriptRunFamily'
 
 export interface ScriptAttemptArgs {

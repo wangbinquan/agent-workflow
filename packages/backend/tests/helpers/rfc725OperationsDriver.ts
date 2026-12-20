@@ -26,7 +26,7 @@ import {
 import { standaloneSelections } from '@/bootstrap/standalone'
 import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
 import { hostedVolumeLocation } from '@/modules/task-execution/infrastructure/crewstation/hostedVolumeLocation'
-import type { IsolationWorkspaceFactory } from '@/modules/source-control/public/types'
+import type { IsolationWorkspaceFactory, WorkspaceRef } from '@/modules/source-control/public/types'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -129,7 +129,7 @@ export function rfc725LocalIsolationFactory(appHome: string): IsolationWorkspace
 /** The standalone isolation read over `appHome` (RFC-725: the storage root is the selection's). */
 export function rfc725IsolationRoot(
   appHome: string,
-  request: { taskId: string; nodeRunId: string; persistedWorkspaceRef: string | null },
+  request: { taskId: string; nodeRunId: string; persistedWorkspaceRef: WorkspaceRef | null },
 ) {
   return createFileRepositoryWorkspaceReadQueries({ appHome }).isolationRoot(request)
 }

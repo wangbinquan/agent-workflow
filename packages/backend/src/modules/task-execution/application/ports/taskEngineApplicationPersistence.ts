@@ -2,7 +2,8 @@ import type { TaskWorkgroupConfig } from '../../domain/taskWorkgroupConfig'
 import type { TaskSubject } from '../../domain/taskSubject'
 import type { TaskStatus } from '@agent-workflow/shared'
 
-import type { TaskRepositoryMount } from '../../domain/taskRepository'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
+import type { TaskEngineMount } from './taskEngineMount'
 import type { TaskExecutionContextRef } from './taskExecutionTopology'
 
 /** Frozen execution-owned task row; provider storage rows never cross this seam. */
@@ -18,7 +19,8 @@ export interface TaskEngineTaskSnapshot {
   readonly repoUrl: string | null
   readonly cachedRepoId: string | null
   readonly workingBranch: string | null
-  readonly worktreePath: string
+  /** RFC-727: the task root, branded where the drive loads it (a drive runs only over a bound root). */
+  readonly worktreePath: WorkspaceRef
   readonly baseBranch: string
   readonly branch: string
   readonly parentTaskId: string | null
@@ -40,7 +42,8 @@ export interface TaskEngineTaskSnapshot {
   readonly platformInputPathsJson: string | null
 }
 
-export type TaskEngineRepositorySnapshot = TaskRepositoryMount
+/** RFC-727: the task's mounts as the drive loads them (branded where the snapshot is read). */
+export type TaskEngineRepositorySnapshot = TaskEngineMount
 
 export interface TaskEngineCollaboratorSnapshot {
   readonly userId: string | null

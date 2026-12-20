@@ -1,10 +1,10 @@
 // RFC-413 — the ports of the kernel's pre-drive merge recovery and wrapper isolation
 // (engine/kernel/mergeRecovery.ts, engine/kernel/wrapperIsolation.ts). The composition binds them over one
 // execution state; every value is read when the kernel asks for it, exactly as the moved bodies read the state.
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from './isolationHandle'
 import type { Semaphore } from '@/platform/contracts/semaphore'
 import type { IsoSubmoduleTopology } from '../../domain/isoSubmodules'
-import type { TaskRepositoryMount } from '../../domain/taskRepository'
+import type { TaskEngineMount } from './taskEngineMount'
 import type { ExecutionWorkspaceSession } from './executionWorkspaceSession'
 import type { IsolatedAgentRunBinding, IsolationCleanupBinding, Logger } from './executionKernel'
 import type { MergeConflictResolver } from './mergeConflictResolution'
@@ -31,7 +31,7 @@ export interface HumanConflictOutcome {
 
 export interface IsolationMechanicsPorts {
   readonly taskId: string
-  readonly repos: TaskRepositoryMount[]
+  readonly repos: TaskEngineMount[]
   readonly execution: TaskExecutionContextRef | undefined
   readonly writeSem: Semaphore
   /** The execution state's own log (wrapper isolation creates and cleans up under it). */

@@ -19,6 +19,7 @@ import {
 } from '@/modules/source-control/application/repositoryCommit'
 import { createLocalIsolationWorkspaceFactory } from '@/modules/source-control/infrastructure/local/localIsolationWorkspace'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 const roots: string[] = []
 afterAll(() => {
@@ -49,7 +50,9 @@ test('a merge-back after a commit-and-push keeps that commit on the branch', asy
   roots.push(storageRootRef)
   const scope = await createLocalIsolationWorkspaceFactory({ appHome: storageRootRef }).bind({
     taskId: 'race',
-    repositories: [{ repositoryRef: canon, workspaceRef: canon, mount: '', baseBranch: 'main' }],
+    repositories: [
+      { repositoryRef: repoRef(canon), workspaceRef: wsRef(canon), mount: '', baseBranch: 'main' },
+    ],
   })
   // The sibling node's isolated workspace is created first …
   const workspace = await scope.create({ key: 'sibling', dbNodeRunId: 'sibling' })

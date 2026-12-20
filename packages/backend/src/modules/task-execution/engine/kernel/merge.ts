@@ -23,7 +23,7 @@
 // Conflict resolution and physical workspace operations are explicit inputs.
 import { isolationMergeRequest } from './isolationEffectRequest'
 import { persistIsoNodeTree } from './isolation'
-import type { IsoHandle, MergeBackConflict } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle, MergeBackConflict } from '../../application/ports/isolationHandle'
 import type {
   IsolatedAgentRunBinding,
   WriteSemLike,
@@ -75,7 +75,7 @@ export async function mergeBackAndSettle(args: {
   extraForcedContainerPaths?: string[]
   conflictResolver: (
     conflicts: MergeBackConflict[],
-    containerPath: string,
+    containerPath: IsoHandle['containerPath'],
   ) => Promise<{ allResolved: boolean; detail: string }>
   log?: Logger
 }): Promise<MergeSettleOutcome> {

@@ -31,7 +31,10 @@ export interface PoolLike {
   acquire(): Promise<() => void>
 }
 
-/** 隔离工作树句柄的最小切片。 */
+/**
+ * 隔离工作树句柄的最小切片。RFC-727：骨架对句柄类型取泛型（`H extends IsoLike`），各线声明自己的句柄类型，
+ * `persist` / `discardIso` 直接拿到它（不再在钩子里窄化）。
+ */
 export interface IsoLike {
   passthrough: boolean
 }
@@ -62,11 +65,11 @@ export interface Disposition<TCtx, TResult> {
   ): { keep: boolean; produce(ctx: TCtx): Promise<TResult> }
 }
 
-export interface AssemblySpec<TCtx, TOutcome, TResult> {
+export interface AssemblySpec<TCtx, TOutcome, TResult, H extends IsoLike = IsoLike> {
   /** 顺序 = 获取序；释放恒逆序且由 finally 保证。 */
   pools: readonly PoolLike[]
   iso: {
-    create(): Promise<IsoLike>
+    create(): Promise<H>
     /**
      * 落基线的相位——**按线声明**（design §10.10）：
      *   'in-setup'  = 在物化的同一个 try 内（L1/L5/L6：抛出 → 释放许可 + 返回结构化
@@ -75,7 +78,7 @@ export interface AssemblySpec<TCtx, TOutcome, TResult> {
      * 统一成任一种都会改掉另外几条线的结果形态，故不设默认值。
      */
     persistBase: 'in-setup' | 'in-window'
-    persist(handle: IsoLike): Promise<void>
+    persist(handle: H): Promise<void>
   } | null
   /** L5 的 T14 undo 唯一消费方；钉在物化的同一个 try 内，hook 内自兜。 */
   beforeSpawn?(ctx: TCtx): Promise<void>
@@ -170,7 +173,7 @@ export interface AssemblySpec<TCtx, TOutcome, TResult> {
    * 走默认路径却没提供 = 编程错误，骨架响亮抛出而不是静默跳过标记。
    */
   markMergeFailed?(msg: string, ctx: TCtx): Promise<void>
-  discardIso(handle: IsoLike): Promise<void>
+  discardIso(handle: H): Promise<void>
   settle(ctx: TCtx, outcome: TOutcome): Promise<TResult>
   log: Logger
 }
@@ -181,12 +184,12 @@ export interface AssemblySpec<TCtx, TOutcome, TResult> {
  * 相位：取许可 → 物化 iso（+ 可选落基线 + beforeSpawn）→ spawn → 合并相位判定 →
  * merge-back（或跳过）→ settle；finally 释放许可（逆序）后再按 keep 清理 iso。
  */
-export async function runAssembly<TCtx, TOutcome, TResult>(
+export async function runAssembly<TCtx, TOutcome, TResult, H extends IsoLike = IsoLike>(
   ctx: TCtx,
-  spec: AssemblySpec<TCtx, TOutcome, TResult>,
+  spec: AssemblySpec<TCtx, TOutcome, TResult, H>,
 ): Promise<TResult> {
   const releases: Array<() => void> = []
-  let handle: IsoLike | null = null
+  let handle: H | null = null
   let keep = false
 
   for (const pool of spec.pools) releases.push(await pool.acquire())

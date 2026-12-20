@@ -21,7 +21,7 @@ import {
   mergeBackNodeIso,
   snapshotNodeIsoFinal,
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
-import { type CanonRepo } from '@/platform/contracts/isolationWorkspace'
+import type { NativeCanonRepo as CanonRepo } from '@/modules/source-control/infrastructure/local/nativeIsolationHandle'
 import { subSlug } from '@/modules/source-control/infrastructure/local/gitSubmodule'
 import { snapshotFullState } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '@/platform/execution/local/gitProcess'

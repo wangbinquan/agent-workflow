@@ -181,7 +181,7 @@ describeEachProvider('RFC-210 嵌套子仓预提交推送（双引擎）', (harn
 
       await seedTask(harness.db, parent)
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: parent },
+        { ...baseParams, worktreePath: wsRef(parent), repositoryIdentity: repoRef(parent) },
         composeSqliteCommitPushDeps(harness.db),
       )
 
@@ -222,7 +222,7 @@ describeEachProvider('RFC-210 嵌套子仓预提交推送（双引擎）', (harn
 
       await seedTask(harness.db, parent)
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: parent },
+        { ...baseParams, worktreePath: wsRef(parent), repositoryIdentity: repoRef(parent) },
         composeSqliteCommitPushDeps(harness.db),
       )
       expect(res.meta.pushOutcome).toBe('pushed')
@@ -261,7 +261,11 @@ describeEachProvider('RFC-370 selected opaque recursive Git workspace', (harness
     const factory = Object.freeze(new MappedGitWorkspaceFactory(store))
     const native = composeSqliteCommitPushDeps(harness.db)
     const result = await runCommitPush(
-      { ...baseParams, worktreePath: ref, repositoryIdentity: 'opaque:nested-repository' },
+      {
+        ...baseParams,
+        worktreePath: wsRef(ref),
+        repositoryIdentity: repoRef('opaque:nested-repository'),
+      },
       {
         ...native,
         repositoryGitWorkspaces: factory,

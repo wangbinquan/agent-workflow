@@ -23,7 +23,10 @@ import {
   completeHumanResolvedConflict,
   resolveConflictWithAgent,
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
-import { type IsoHandle, type MergeBackConflict } from '@/platform/contracts/isolationWorkspace'
+import type {
+  NativeIsoHandle as IsoHandle,
+  NativeMergeBackConflict as MergeBackConflict,
+} from '@/modules/source-control/infrastructure/local/nativeIsolationHandle'
 
 async function initRepo(seed: Record<string, string>): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), 'aw-rfc130-mr-'))

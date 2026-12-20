@@ -4,7 +4,7 @@
 // bytes. Public signatures spell an unbound reference `null` (the reclamation participant, which is handed the task row's
 // record as it is, keeps the stored spelling `''`); records keep the stored spelling. Outside this module a reference is
 // minted only where the RFC-726 guard names it: the task read's projection and the row mappers, the readers of the task
-// DTO, and the edges whose callers do not carry the brand yet (each removed by the isolation step).
+// DTO, the stored decodes, and the places a named invariant keeps a value bound (RFC-727).
 
 declare const workspaceRefBrand: unique symbol
 /** Where a task's (or a mount's) working copy lives, as only Source Control interprets it. */
@@ -39,15 +39,12 @@ export function storedRepositoryRef(value: string | null): RepositoryRef | '' | 
 }
 
 /**
- * A stored reference the caller's own invariant keeps bound (a running task's mount, a planned deletion target): branded
- * as it is (an empty value would pass on unchanged, as before). For the edges whose callers do not carry the brand yet —
- * each is named by the RFC-726 minting guard with the step that removes it.
+ * A stored reference the caller's own invariant keeps bound: branded as it is (an empty value would pass on unchanged, as
+ * before). RFC-727: each caller is named by the RFC-726 minting guard with its invariant — the drive's preparation gate
+ * (the engine's task root and mount worktrees), a rollback plan entry's recorded pre-snapshot, the launch's upload rule
+ * and collaboration's validated rollback plan. Its repository counterpart went with RFC-727: a repository reference is
+ * carried in its stored spelling (`storedRepositoryRef`).
  */
 export function boundWorkspaceRef(value: string): WorkspaceRef {
   return value as WorkspaceRef
-}
-
-/** The repository counterpart of `boundWorkspaceRef`. */
-export function boundRepositoryRef(value: string): RepositoryRef {
-  return value as RepositoryRef
 }

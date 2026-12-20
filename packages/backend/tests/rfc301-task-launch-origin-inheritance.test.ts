@@ -28,6 +28,7 @@ import { launchTestTask } from './helpers/productionTaskLaunch'
 import type { MaterializedSpace } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 const EMPTY_DEF = JSON.stringify({ $schema_version: 4, inputs: [], nodes: [], edges: [] })
 
@@ -53,13 +54,13 @@ function inheritedSpace(h: Harness, taskId: string): MaterializedSpace {
     kind: 'single',
     spaceKind: 'inherited',
     taskId,
-    worktreePath,
+    worktreePath: wsRef(worktreePath),
     branch,
     baseCommit: null,
     earlyError: null,
     resolvedSources: [
       {
-        repoPath: worktreePath,
+        repoPath: repoRef(worktreePath),
         baseBranch: 'main',
         repoUrl: null,
         cachedRepoId: null,
@@ -70,13 +71,13 @@ function inheritedSpace(h: Harness, taskId: string): MaterializedSpace {
     repos: [
       {
         repoIndex: 0,
-        repoPath: worktreePath,
+        repoPath: repoRef(worktreePath),
         repoUrl: null,
         cachedRepoId: null,
         baseBranch: 'main',
         branch,
         baseCommit: null,
-        worktreePath,
+        worktreePath: wsRef(worktreePath),
         worktreeDirName: '',
         mountPath: '',
         subdir: '',

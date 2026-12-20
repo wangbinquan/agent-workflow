@@ -1,7 +1,11 @@
 import type { WorktreeCleanupProvenance } from '@/modules/source-control/domain/gitRepositoryModel'
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/domain/workspaceRef'
+
+// RFC-727: the materialized space's references are this module's branded references in their stored spelling (`''` is
+// a failure arm's or a deferred placeholder's unbound value); task-execution's launch pipeline carries them as they are.
 
 export interface ResolvedRepoSource {
-  repoPath: string
+  repoPath: RepositoryRef | ''
   baseBranch: string | undefined
   /** First concrete commit persisted by the preparation operation; display keeps baseBranch. */
   resolvedCommit?: string
@@ -17,13 +21,13 @@ export interface ResolvedRepoSource {
 
 export interface MaterializedRepo {
   repoIndex: number
-  repoPath: string
+  repoPath: RepositoryRef | ''
   repoUrl: string | null
   cachedRepoId: string | null
   baseBranch: string
   branch: string
   baseCommit: string | null
-  worktreePath: string
+  worktreePath: WorkspaceRef | ''
   worktreeDirName: string
   /** RFC-248: 相对任务根的挂载路径；'' = 挂根。取代 worktreeDirName 成为规范 key。 */
   mountPath: string
@@ -63,7 +67,7 @@ export interface MaterializedSpace {
   spaceKind: 'local' | 'remote' | 'scratch' | 'internal' | 'inherited'
   taskId: string
   /** Multi: the container dir; single: the worktree; scratch: the repo dir; '' on failure. */
-  worktreePath: string
+  worktreePath: WorkspaceRef | ''
   branch: string
   baseCommit: string | null
   earlyError: string | null
@@ -79,7 +83,7 @@ export interface WorkspaceCleanupHookEvent {
   stage: 'worktree-remove' | 'branch-restore' | 'owned-root-remove'
   taskId: string
   path: string
-  repoPath?: string
+  repoPath?: RepositoryRef
   branch?: string
 }
 
@@ -96,7 +100,7 @@ export interface WorkspaceCleanupReport {
 export interface MaterializedSpaceCleanup {
   taskId: string
   /** Scratch/multi/fusion ephemeral root only; never a URL cache or user source. */
-  ownedRoot: string | null
+  ownedRoot: WorkspaceRef | null
   /** Exact provenance emitted by createWorktree; never inferred after the fact. */
   worktrees: WorktreeCleanupProvenance[]
   state: 'owned' | 'committed' | 'cleaned'

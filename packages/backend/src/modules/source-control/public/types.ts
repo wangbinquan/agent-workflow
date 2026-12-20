@@ -376,7 +376,6 @@ export interface CandidateDeliveryParticipant {
 // RFC-726 (RFC-294 W5 step two, lower half, one): the opaque workspace and repository references and their codec.
 export type { RepositoryRef, WorkspaceRef } from '../domain/workspaceRef'
 export {
-  boundRepositoryRef,
   boundWorkspaceRef,
   storedRepositoryRef,
   storedWorkspaceRef,

@@ -24,6 +24,7 @@ import {
 } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { workspaceRefFromStored } from '@/modules/source-control/public/types'
 import { type ContentStore, contentRefColumns } from '@/platform/content/contentStore'
 
 import { readDatabaseContent } from '@/platform/content/infrastructure/contentStore'
@@ -72,7 +73,12 @@ export function nodeRunReadColumns(db: object) {
     opencodeSessionId: field(s.sessionId, s, s.nodeRunId),
     startupVerificationJson: field(s.startupVerificationJson, s, s.nodeRunId),
     wrapperProgressJson: field(s.wrapperProgressJson, s, s.nodeRunId),
-    isoWorktreePath: field(s.isolationRootRef, s, s.nodeRunId),
+    // RFC-727: the stored isolation root, decoded as the snapshot projection decodes it.
+    isoWorktreePath: sql<
+      string | null
+    >`(select ${s.isolationRootRef} from ${s} where ${s.nodeRunId} = ${r.id})`.mapWith(
+      workspaceRefFromStored,
+    ),
     mergeState: field(s.mergeState, s, s.nodeRunId),
     tokInput: field(o.tokInput, o, o.nodeRunId),
     tokOutput: field(o.tokOutput, o, o.nodeRunId),

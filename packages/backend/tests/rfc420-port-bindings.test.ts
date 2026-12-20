@@ -26,6 +26,7 @@ import {
 } from '@/modules/task-execution/engine/wrapper/wrapperBodyScope'
 import { restoreNodeIso } from '@/modules/task-execution/engine/kernel/mergeRecovery'
 import { declaredPorts } from '@agent-workflow/shared'
+import { wsRef } from './helpers/workspaceRefs'
 
 function portPersistence(input: {
   readonly containerRows?: Record<string, Record<string, unknown>>
@@ -413,7 +414,7 @@ test('a call row iso is rebuilt in the replay order: scope, task heads, recovery
   expect(
     await restoreNodeIso(ports, {
       nodeRunId: 'call-run',
-      workspaceRef: '/iso/call',
+      workspaceRef: wsRef('/iso/call'),
       baseSnapshots: { a: 'snap-a' },
       checkpoints,
     }),

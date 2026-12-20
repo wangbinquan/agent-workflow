@@ -1,7 +1,7 @@
 // RFC-413 — the pre-drive merge recovery (RFC-130 / 144 / 210 / 369 / 370), moved verbatim from
 // composition/executionMergeRecovery.ts onto the isolation mechanics ports. The composition binds the ports over the
 // frame's own execution state (the task's at task entry, a wrapper's when the wrapper drives its body).
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../application/ports/isolationHandle'
 import { taskCheckpointRefs, type TaskRepositoryCheckpoint } from '../../domain/taskCheckpoint'
 import { discardNodeIso } from './isolationCleanup'
 // RFC-188: the shared assembly for isolated agent runs — iso lock-window,
@@ -20,7 +20,9 @@ import type {
 
 async function replaySubmodulesMissing(
   scope: IsolationScope,
-  repos: ReadonlyArray<{ worktreePath: string; mountPath: string }>,
+  repos: ReadonlyArray<
+    Pick<IsolationMechanicsPorts['repos'][number], 'worktreePath' | 'mountPath'>
+  >,
   persisted: Record<string, { subBases: Record<string, string> }>,
 ): Promise<string | null> {
   for (const repo of repos) {
@@ -93,7 +95,7 @@ export async function restoreNodeIso(
   ports: IsolationMechanicsPorts,
   input: {
     readonly nodeRunId: string
-    readonly workspaceRef: string | null
+    readonly workspaceRef: NodeExecutionSnapshot['isoWorktreePath']
     readonly baseSnapshots: Record<string, string>
     readonly checkpoints: readonly TaskRepositoryCheckpoint[]
   },

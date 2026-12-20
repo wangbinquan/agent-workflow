@@ -5,7 +5,7 @@ import {
   type WorkflowDefinition,
   type WorkflowNode,
 } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../../application/ports/isolationHandle'
 import { nodeRunMintIdentityForSlot } from '../../../application/nodeRunMintIdentity'
 import type { AgentNodeExecutionPorts } from '../../../application/ports/agentNodeExecution'
 import type { Logger } from '../../../application/ports/executionKernel'
@@ -343,7 +343,7 @@ async function dispatchFanoutAggregatorAttempt(
   //     C8 落地时改 abandon）；合并抛出保留 iso + 标记合并失败；
   //   · 线级 catch-all 带 retry 载荷（failureCode 为 null ⇒ 会重试到上限）。
   let aggIso: IsoHandle | null = null
-  return await runAssembly<Record<string, never>, RunResult, DispatchAggregatorResult>(
+  return await runAssembly<Record<string, never>, RunResult, DispatchAggregatorResult, IsoHandle>(
     {},
     {
       pools: [ports.agentSem, ports.subprocessSem],
@@ -354,7 +354,7 @@ async function dispatchFanoutAggregatorAttempt(
         },
         persistBase: 'in-setup',
         persist: async (h: IsoLike) => {
-          if (!h.passthrough) await workspace.persistIsoBase(aggRunId, aggIso as IsoHandle)
+          if (!h.passthrough) await workspace.persistIsoBase(aggRunId, aggIso!)
         },
       },
       onIsoSetupFailure: () => ({
@@ -371,7 +371,7 @@ async function dispatchFanoutAggregatorAttempt(
           opts.defaultRuntime,
           null,
         )
-        const iso = aggIso as IsoHandle
+        const iso = aggIso!
         const result = await ports.runtime.runAgent(
           {
             taskId,
@@ -455,7 +455,7 @@ async function dispatchFanoutAggregatorAttempt(
           }
         }
         // RFC-130 §段③: merge the aggregator's iso delta back into canonical.
-        if ((aggIso as IsoHandle).passthrough) {
+        if (aggIso!.passthrough) {
           return { skip: 'passthrough', keep: false, then: 'settle' }
         }
         return 'merge'
@@ -465,7 +465,7 @@ async function dispatchFanoutAggregatorAttempt(
         // conflict-human + fail loudly (per-node awaiting_human bubbling for
         // fanout is a follow-up, #4/PR-E); conflict never lost.
         run: async (_c, result) => {
-          const iso = aggIso as IsoHandle
+          const iso = aggIso!
           const merge = await workspace.mergeBackAndSettle({
             handle: iso,
             nodeRunId: aggRunId,
@@ -526,7 +526,7 @@ async function dispatchFanoutAggregatorAttempt(
           retry: { retryIndex: aggRetryIndex, failureCode: null },
         }
       },
-      discardIso: async (h: IsoLike) => workspace.discardNodeIso(h as IsoHandle, log),
+      discardIso: async (h: IsoHandle) => workspace.discardNodeIso(h, log),
       // Aggregator's outputs are already persisted by runner.ts (nodeRunOutputs
       // upsert at runner.ts §port-persist). The wrapper-row outlet copy is
       // handled by FanoutStrategy after this attempt returns.

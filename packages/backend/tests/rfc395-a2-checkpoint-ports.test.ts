@@ -115,7 +115,7 @@ describeEachProvider('RFC-395 II-a A2 checkpoint list ports', (harness) => {
       ]
       const row = (await nodes.read(runId))!
       expect(row.checkpoints).toEqual(expected)
-      expect(row.isoWorktreePath).toBe('/iso/run')
+      expect<unknown>(row.isoWorktreePath).toBe('/iso/run')
       expect(row.mergeState).toBe('pending-merge')
       const stored = await readStoredCheckpointFixture(harness.db, runId)
       const { taskRepositoryMounts } = tablesOf(harness.db)

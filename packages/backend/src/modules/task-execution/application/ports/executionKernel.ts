@@ -1,9 +1,4 @@
-import type {
-  IsoHandle,
-  MergeBackConflict,
-  MergeBackResult,
-  DiscardLock,
-} from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle, MergeBackConflict, MergeBackResult, DiscardLock } from './isolationHandle'
 import type { Logger } from '@/platform/logging/logger'
 import type {
   IsolationWorkspaceBinding,

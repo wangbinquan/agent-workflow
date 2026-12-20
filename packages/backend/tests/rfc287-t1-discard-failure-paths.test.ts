@@ -88,7 +88,8 @@ describe('RFC-287 T1⑤ — iso 清理失败的处置现状（C3b 基线）', ()
     const body = SCRIPT_NODE_SOURCE.slice(
       SCRIPT_NODE_SOURCE.indexOf('async function runScriptNode('),
     )
-    const m = body.slice(0, 20000).match(/discardIso: async \(h: IsoLike\)[\s\S]{0,240}?\n {6}\}/)
+    // RFC-727: the skeleton is generic over the line's handle, so the hook takes the engine's `IsoHandle` directly.
+    const m = body.slice(0, 20000).match(/discardIso: async \(h: IsoHandle\)[\s\S]{0,240}?\n {6}\}/)
     expect(m).not.toBeNull()
     expect(m![0]).toContain('discardNodeIso(')
     expect(m![0]).not.toMatch(/\.catch\(/)
@@ -124,7 +125,7 @@ describe('RFC-287 T1⑤ — iso 清理失败的处置现状（C3b 基线）', ()
     expect(start).toBeGreaterThan(-1)
     const body = WORKGROUP_HOST_SOURCE.slice(start, start + 40000)
     expect(body).toMatch(
-      /discardIso: async \(h: IsoLike\) => \{\s*\n\s*await (?:(?:ports\.)?workspace\.)?discardNodeIso\(/,
+      /discardIso: async \(h: IsoHandle\) => \{\s*\n\s*await (?:(?:ports\.)?workspace\.)?discardNodeIso\(/,
     )
     // 反向：本线不得再自己起 try/catch 兜清理（会把骨架的 warn 吃掉）。
     expect(body).not.toMatch(/try \{[^}]{0,120}await (?:(?:ports\.)?workspace\.)?discardNodeIso\(/)

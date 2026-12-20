@@ -25,6 +25,7 @@ import { nonInteractiveGitEnv } from '../src/platform/execution/local/gitProcess
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createAgent, createWorkflow } from './helpers/model/resourceWrites'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 const GIT_TIMEOUT_MS = 10_000
@@ -407,13 +408,13 @@ describe('RFC-320 task Git identity snapshot', () => {
           kind: 'single',
           spaceKind: 'inherited',
           taskId: childId,
-          worktreePath: parent.worktreePath,
+          worktreePath: wsRef(parent.worktreePath),
           branch: parent.branch,
           baseCommit: parent.baseCommit,
           earlyError: null,
           resolvedSources: [
             {
-              repoPath: parent.repoPath,
+              repoPath: repoRef(parent.repoPath),
               repoUrl: null,
               cachedRepoId: null,
               baseBranch: parent.baseBranch,
@@ -423,6 +424,8 @@ describe('RFC-320 task Git identity snapshot', () => {
           ],
           repos: parent.repos.map((repo) => ({
             ...repo,
+            repoPath: repoRef(repo.repoPath),
+            worktreePath: wsRef(repo.worktreePath),
             submoduleInitOk: repo.submoduleInitOk === true,
             hasSubmodules: repo.hasSubmodules === true,
           })),

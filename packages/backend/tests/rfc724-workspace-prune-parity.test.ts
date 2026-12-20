@@ -35,6 +35,7 @@ import {
 } from '@/platform/logging/logger'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
+import { wsRef } from './helpers/workspaceRefs'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures', 'rfc724-workspace-prune-parity.json')
 const RECORD = process.env.RFC724_PARITY_RECORD === '1'
@@ -150,13 +151,14 @@ function scriptedFilesystem(state: Script, calls: unknown[][]): PruneDriverFiles
       calls.push(['isMerged', worktreePath, baseBranch, branch])
       return state.merged.has(`${worktreePath}|${baseBranch}|${branch}`)
     },
+    // RFC-727: the filesystem's paths are the adapter's references (the scripted state keeps plain paths).
     listScratchDirectories() {
       calls.push(['listScratchDirectories'])
-      return state.scratch
+      return state.scratch.map((entry) => ({ ...entry, path: wsRef(entry.path) }))
     },
     listWorktreeLeaves() {
       calls.push(['listWorktreeLeaves'])
-      return state.leaves
+      return state.leaves.map((entry) => ({ ...entry, path: wsRef(entry.path) }))
     },
     listIsoTaskIds() {
       calls.push(['listIsoTaskIds'])

@@ -6,6 +6,7 @@ import * as leaf from '@/modules/source-control/infrastructure/local/isolationRe
 import * as native from '@/modules/source-control/infrastructure/local/nodeIsolation'
 import { selectRepositoryWorkspaceReadQueries } from '@/modules/source-control/public/queries'
 import { createFileRepositoryWorkspaceReadQueries } from '@/modules/source-control/composition'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 
 test('native isolation addresses retain one shared leaf function identity', () => {
   expect(native.isoKeyOf).toBe(leaf.isoKeyOf)
@@ -26,13 +27,15 @@ test('the real selected native reader preserves persisted generation and pre-col
       expectedKey: 'old-key-3',
     },
     { persistedWorkspaceRef: null, nodeRunId: 'original-row', expectedKey: 'original-row' },
+    // RFC-727: a stored empty root decodes to `null` before it reaches the port (`workspaceRefFromStored`); the reader
+    // still answers the raw empty reference as it always did.
     { persistedWorkspaceRef: '', nodeRunId: 'legacy-row', expectedKey: 'legacy-row' },
   ]) {
     expect<unknown>(
       await queries.isolationRoot({
         taskId,
         nodeRunId: entry.nodeRunId,
-        persistedWorkspaceRef: entry.persistedWorkspaceRef,
+        persistedWorkspaceRef: entry.persistedWorkspaceRef as WorkspaceRef | null,
       }),
     ).toBe(join(storageRootRef, 'iso', taskId, entry.expectedKey))
   }

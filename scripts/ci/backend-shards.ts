@@ -205,6 +205,9 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   'packages/backend/tests/rfc725-source-control-operations-parity.test.ts',
   // RFC-725 implementation gate S2: the hosted archive sources' owner routing and file references (they read task rows).
   'packages/backend/tests/rfc725-hosted-archive-sources.test.ts',
+  // RFC-727: the node run's isolation root decode and the drive's mount / task-root load (they read node-run and task
+  // rows) on PostgreSQL on every push; the core shards run the SQLite half.
+  'packages/backend/tests/rfc727-isolation-family-references.test.ts',
 ] as const)
 
 /**

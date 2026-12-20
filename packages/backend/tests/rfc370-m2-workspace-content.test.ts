@@ -1,4 +1,4 @@
-import { wsRef } from './helpers/workspaceRefs'
+import { wsRef, repoRef } from './helpers/workspaceRefs'
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import {
@@ -294,8 +294,8 @@ test('remote merge Agent resolution uses task-volume references and preserves an
       taskId: 'task',
       repositories: [
         {
-          repositoryRef: 'cs-workspace:task/baseline',
-          workspaceRef: 'cs-workspace:task/baseline',
+          repositoryRef: repoRef('cs-workspace:task/baseline'),
+          workspaceRef: wsRef('cs-workspace:task/baseline'),
           mount: '',
           baseBranch: 'main',
         },
@@ -390,8 +390,8 @@ for (const decision of ['resolved', 'unresolved', 'unreaped'] as const) {
         taskId: 'task',
         repositories: [
           {
-            repositoryRef: 'cs-workspace:task/baseline',
-            workspaceRef: 'cs-workspace:task/baseline',
+            repositoryRef: repoRef('cs-workspace:task/baseline'),
+            workspaceRef: wsRef('cs-workspace:task/baseline'),
             mount: '',
             baseBranch: 'main',
           },

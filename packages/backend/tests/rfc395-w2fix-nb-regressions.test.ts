@@ -375,7 +375,7 @@ describeEachProvider('RFC-395 N-b wave-2 functional regressions', (h) => {
         { worktreePath: '/task', repos: [{ mountPath: path, worktreePath: '/task/repo' }] },
         { id: 'wrapper', checkpoints: [{ mountPath: path, preSnapshot: 'snapshot' }] },
       )
-      expect(plan.targets).toEqual([
+      expect<unknown>(plan.targets).toEqual([
         { mountPath: path, worktreePath: '/task/repo', snapshot: 'snapshot' },
       ])
     })

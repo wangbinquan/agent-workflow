@@ -383,7 +383,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
         const handle = await pending
         expect(handle.nodeRunId).toBe(id + '-2')
         expect(handle.dbNodeRunId).toBe(id)
-        expect((await f.read(id)).isoWorktreePath).toBe('memory:workspace:' + id + '-2')
+        expect<unknown>((await f.read(id)).isoWorktreePath).toBe('memory:workspace:' + id + '-2')
         expect(f.store.calls.filter((call) => call.method === 'bind')).toHaveLength(1)
       } finally {
         bindAck.resolve()
@@ -564,7 +564,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
               iteration: 0,
             }),
           ).toEqual({ kind: 'merged' })
-          expect(
+          expect<unknown>(
             f.store.calls
               .filter((call) => call.method === 'bind')
               .map((call) => call.binding.repositories[0]!.workspaceRef),
@@ -573,7 +573,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
             'memory:workspace:' + outerId + '-2',
             'memory:workspace:' + innerId + '-2',
           ])
-          expect(
+          expect<unknown>(
             f.store.merged.map((workspace) => workspace.repositories[0]!.canonicalRef),
           ).toEqual([
             'memory:workspace:' + innerId + '-2',
@@ -1102,7 +1102,7 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
           } finally {
             ack.resolve()
           }
-          expect(await pending).toEqual({
+          expect<unknown>(await pending).toEqual({
             resolved: true,
             unresolved: [],
             resolveIsoPath: 'memory:resolve:',
@@ -1257,8 +1257,8 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
             checkpoints: [{ mountPath: '', nodeTree: 'tree@kept-inner:' }],
           })
           expect((await f.read(innerPinned)).mergeState).toBe('merged')
-          expect(targetOf(inner)).toBe('memory:workspace:wrapper-w')
-          expect(targetOf(innerPinned)).toBe('memory:workspace:wrapper-w')
+          expect<unknown>(targetOf(inner)).toBe('memory:workspace:wrapper-w')
+          expect<unknown>(targetOf(innerPinned)).toBe('memory:workspace:wrapper-w')
           // Only the interrupted runs are snapshotted: a pinned tree bypasses it.
           expect(
             f.store.calls

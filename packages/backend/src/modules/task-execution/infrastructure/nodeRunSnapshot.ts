@@ -1,6 +1,7 @@
 import { MERGE_STATES, RerunCauseSchema, type MergeStateOrNull } from '@agent-workflow/shared'
 import { and, asc, eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { workspaceRefFromStored } from '@/modules/source-control/public/types'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { contentRefColumns, type ContentStore } from '@/platform/content/contentStore'
 import type { NodeExecutionSnapshot } from '../application/ports/nodeExecutionPersistence'
@@ -157,7 +158,8 @@ export function projectNodeRunHistoryFacts(
     opencodeSessionId: runtime?.sessionId ?? null,
     startupVerificationJson: runtime?.startupVerificationJson ?? null,
     wrapperProgressJson: runtime?.wrapperProgressJson ?? null,
-    isoWorktreePath: runtime?.isolationRootRef ?? null,
+    // RFC-727: the stored isolation root, decoded (only the kernel's container path or NULL is ever written).
+    isoWorktreePath: workspaceRefFromStored(runtime?.isolationRootRef ?? null),
     mergeState: runtime?.mergeState ?? null,
     tokInput: result?.tokInput ?? null,
     tokOutput: result?.tokOutput ?? null,

@@ -4,6 +4,7 @@
 // `infrastructure/taskRouteRepairOperations.ts`). Status writes do not come through here: the task and node-run CAS
 // stay on `TaskExecutionPersistence` (`runtimeLifecycle.trySet`, `nodeRuns.set / transition`).
 import type { NodeRunStatus, TaskStatus } from '@agent-workflow/shared'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskDefinitionSubject } from '../../domain/taskSubject'
 import type { TaskWorkgroupConfig } from '../../domain/taskWorkgroupConfig'
 
@@ -84,7 +85,7 @@ export interface TaskRepairStore {
   latestRunWorkspace(
     taskId: string,
     nodeId: string,
-  ): Promise<Readonly<{ id: string; isoWorktreePath?: string | null }> | undefined>
+  ): Promise<Readonly<{ id: string; isoWorktreePath?: WorkspaceRef | null }> | undefined>
   writeAudit(record: RepairAuditRecord): Promise<void>
   /** The task's open alerts, oldest first. */
   openAlerts(taskId: string): Promise<readonly Readonly<{ id: string; rule: string }>[]>

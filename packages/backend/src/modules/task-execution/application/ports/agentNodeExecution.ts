@@ -14,7 +14,7 @@ import type {
   TaskExecutionMcpSnapshot,
 } from '@/modules/resource-catalog/public/types'
 import type { TaskAgentRuntimeBindings } from '@/modules/runtime-management/public/participants'
-import type { IsoHandle, MergeBackConflict } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle, MergeBackConflict } from './isolationHandle'
 import type { Semaphore } from '@/platform/contracts/semaphore'
 import type * as agentRunHistory from '../agentRunHistory'
 import type { PortValidationFailure } from '../portOutputValidation'
@@ -219,7 +219,7 @@ export interface AgentWorkspacePort {
     extraForcedContainerPaths?: string[]
     conflictResolver(
       conflicts: MergeBackConflict[],
-      containerPath: string,
+      containerPath: IsoHandle['containerPath'],
     ): Promise<{ allResolved: boolean; detail: string }>
     log?: Logger
   }): Promise<{ kind: 'merged' | 'conflict-human'; detail?: string }>
@@ -240,7 +240,7 @@ export interface AgentWorkspacePort {
   undoShard(
     handle: IsoHandle,
     input: {
-      readonly workspaceRef: string
+      readonly workspaceRef: IsoHandle['repos'][number]['isoWorktreePath']
       readonly priorNodeCommit: string | undefined
       readonly priorBaseCommit: string | undefined
       readonly log: Logger

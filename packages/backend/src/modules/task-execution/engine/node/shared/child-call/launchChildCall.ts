@@ -5,11 +5,12 @@ import {
   type TriggerContext,
   type WorkflowNode,
 } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../../../application/ports/isolationHandle'
 import type {
   ChildCallFrozenWorkflow,
   ChildCallFrozenWorkgroup,
   ChildCallNodeExecutionPorts,
+  ChildCallTaskFacts,
 } from '../../../../application/ports/childCallNodeExecution'
 import { childCallRefusal } from '../../../../application/childCallErrors'
 import { pickString } from '../../../../domain/nodeFields'
@@ -22,7 +23,7 @@ export function inheritedCallSpace({
   childId,
 }: {
   parentMounts: readonly string[]
-  parentWorktreePath: string
+  parentWorktreePath: ChildCallTaskFacts['worktreePath']
   branch: string | null
   iso: IsoHandle
   childId: string

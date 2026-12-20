@@ -25,6 +25,7 @@ import type {
   IsolationWorkspaceBinding,
 } from '../../application/ports/isolationWorkspace'
 import type { RepositoryCommitWorkspaceOperations } from '../../application/ports/repositoryGitWorkspace'
+import type { RepositoryRef, WorkspaceRef } from '../../domain/workspaceRef'
 import {
   commitPreparedRepository,
   prepareRepositoryCommit,
@@ -57,6 +58,10 @@ import {
   TASK_IMAGE_REPOSITORY_OPERATIONS,
 } from './taskImageRepositoryEffects'
 import { executeTaskImageUploadOperation, TASK_IMAGE_UPLOAD_OPERATIONS } from './taskImageUploads'
+
+/** RFC-727: on the volume the module's references are its local paths; the local receivers take them as references. */
+const volumeWorkspaceRef = (path: string) => path as WorkspaceRef
+const volumeRepositoryRef = (path: string) => path as RepositoryRef
 
 interface ResolveRepositoryInput {
   readonly id: string
@@ -101,7 +106,7 @@ async function resolveRepository(
     })
   return {
     ...source,
-    repoPath,
+    repoPath: volumeRepositoryRef(repoPath),
     repoUrl: input.url,
     cachedRepoId: input.id,
     baseBranch: input.ref || source.baseBranch || 'HEAD',
@@ -155,7 +160,7 @@ async function materializeSingle(
     kind: 'single',
     spaceKind: 'remote',
     taskId: input.taskId,
-    worktreePath: materialized.worktreePath,
+    worktreePath: volumeWorkspaceRef(materialized.worktreePath),
     branch: materialized.branch,
     baseCommit: materialized.baseCommit,
     earlyError: materialized.earlyError,
@@ -170,7 +175,7 @@ async function materializeSingle(
         baseBranch: source.baseBranch ?? 'HEAD',
         branch: materialized.branch,
         baseCommit: materialized.baseCommit,
-        worktreePath: materialized.worktreePath,
+        worktreePath: volumeWorkspaceRef(materialized.worktreePath),
         worktreeDirName: '',
         mountPath: '',
         subdir: '',
@@ -198,6 +203,8 @@ export async function executeTaskImageWorkspaceOperation(
 ): Promise<unknown> {
   const root = resolve(volumeRoot)
   const workPath = (path: string) => requireWorkPath(path, root)
+  // RFC-727: the local isolation receiver takes the port's references; on the volume they are its local paths.
+  const workspaceRefAt = (path: string) => volumeWorkspaceRef(workPath(path))
   if ((TASK_IMAGE_REPOSITORY_OPERATIONS as readonly string[]).includes(operation))
     return executeTaskImageRepositoryOperation(operation, value, root)
   if ((TASK_IMAGE_UPLOAD_OPERATIONS as readonly string[]).includes(operation))
@@ -272,7 +279,7 @@ export async function executeTaskImageWorkspaceOperation(
       return prepareLocalIsolationConflict(
         {
           ...input.conflict,
-          canonicalRef: workPath(input.conflict.canonicalRef),
+          canonicalRef: workspaceRefAt(input.conflict.canonicalRef),
         },
         workPath(input.containerRef),
       )
@@ -301,8 +308,8 @@ export async function executeTaskImageWorkspaceOperation(
         ...input.binding,
         repositories: input.binding.repositories.map((repo) => ({
           ...repo,
-          repositoryRef: workPath(repo.repositoryRef),
-          workspaceRef: workPath(repo.workspaceRef),
+          repositoryRef: volumeRepositoryRef(workPath(repo.repositoryRef)),
+          workspaceRef: workspaceRefAt(repo.workspaceRef),
         })),
       })
       switch (input.method) {
@@ -482,7 +489,7 @@ export async function executeTaskImageWorkspaceOperation(
       return cleanupMaterializedSpaceLease(decodeMaterializedSpace(value).cleanup)
     case 'scratch': {
       const input = value as { taskId: string; gitCommitIdentity: GitCommitIdentity | null }
-      const path = workPath(join(root, 'scratch', input.taskId))
+      const path = volumeWorkspaceRef(workPath(join(root, 'scratch', input.taskId)))
       const result = await initScratchRepo({
         dir: path,
         resumeExisting: true,

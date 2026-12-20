@@ -13,6 +13,7 @@ import { TaskWorkspacePruneStore } from '@/modules/task-execution/infrastructure
 import { TaskWorkspaceMaintenanceStore } from '@/modules/task-execution/infrastructure/taskWorkspaceMaintenanceStore'
 import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import { describeEachProvider } from './helpers/eachProvider'
+import { wsRef } from './helpers/workspaceRefs'
 
 const ulid = monotonicFactory()
 function barrier() {
@@ -424,7 +425,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
         materialized = barrier()
       const entries = [protectedId, removableId].map((taskId) => ({
         taskId,
-        path: `workspace://${taskId}`,
+        path: wsRef(`workspace://${taskId}`),
       }))
       const calls: string[] = []
       const list = async () => {
@@ -450,7 +451,7 @@ describeEachProvider('RFC-370 selected async workspace maintenance', (harness) =
           },
           async removeAgedPath(path, now, age) {
             calls.push(`remove:${path}`)
-            expect(path).toBe(`workspace://${removableId}`)
+            expect<unknown>(path).toBe(`workspace://${removableId}`)
             expect(now).toBe(10000)
             expect(age).toBe(24 * 60 * 60 * 1000)
             return true

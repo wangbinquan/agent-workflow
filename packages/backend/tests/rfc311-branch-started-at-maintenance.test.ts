@@ -39,6 +39,7 @@ import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopo
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
 import { clearTaskDriverLifecycleForTesting } from './helpers/taskDriverLifecycle'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 const EMPTY_DEF = JSON.stringify({ $schema_version: 4, inputs: [], nodes: [], edges: [] })
 
@@ -56,13 +57,13 @@ function spaceFor(taskId: string, root: string): MaterializedSpace {
     kind: 'single',
     spaceKind: 'inherited',
     taskId,
-    worktreePath: root,
+    worktreePath: wsRef(root),
     branch: `agent-workflow/${taskId}`,
     baseCommit: null,
     earlyError: null,
     resolvedSources: [
       {
-        repoPath: root,
+        repoPath: repoRef(root),
         baseBranch: 'main',
         repoUrl: null,
         cachedRepoId: null,
@@ -73,8 +74,8 @@ function spaceFor(taskId: string, root: string): MaterializedSpace {
     repos: [
       {
         repoIndex: 0,
-        repoPath: root,
-        worktreePath: root,
+        repoPath: repoRef(root),
+        worktreePath: wsRef(root),
         baseBranch: 'main',
         branch: `agent-workflow/${taskId}`,
         baseCommit: null,

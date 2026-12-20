@@ -21,6 +21,7 @@ import {
   type WorktreeLifecycleHookEvent,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { type WorktreeCleanupProvenance } from '@/modules/source-control/domain/gitRepositoryModel'
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/domain/workspaceRef'
 import { createLogger } from '@/platform/logging/logger'
 import type {
   GitCommitIdentity,
@@ -63,6 +64,10 @@ export type {
   WorkspaceCleanupReport,
 } from '../application/workspaceMaterialization'
 const log = createLogger('task')
+
+/** RFC-727: the materializer names the spaces it creates by the module's references (host paths here). */
+const workspaceRefAt = (path: string) => path as WorkspaceRef
+const repositoryRefAt = (path: string) => path as RepositoryRef
 
 /** Physical source/options only. Legacy StartTask callers remain structurally compatible. */
 export interface WorkspaceMaterializationRequest {
@@ -254,7 +259,7 @@ export async function resolveRepoSourceSingleWithProvider(
     // test helper) — the public wire is URL-only, and the RFC-068 path-mode
     // opt-in fetch retired with it (URL mirrors always auto-fetch + FF).
     return {
-      repoPath: spec.repoPath,
+      repoPath: repositoryRefAt(spec.repoPath),
       baseBranch: spec.baseBranch,
       repoUrl: null,
       cachedRepoId: null,
@@ -378,7 +383,7 @@ export async function resolveRepoSourceSingleWithProvider(
     )
   }
   return {
-    repoPath: resolved.cached.localPath,
+    repoPath: repositoryRefAt(resolved.cached.localPath),
     baseBranch,
     repoUrl: sourceUrl,
     cachedRepoId: sourceCachedRepoId ?? resolved.cached.id,
@@ -394,7 +399,7 @@ export function createMaterializedSpaceCleanup(
 ): MaterializedSpaceCleanup {
   return {
     taskId,
-    ownedRoot,
+    ownedRoot: ownedRoot === null ? null : workspaceRefAt(ownedRoot),
     worktrees,
     state: 'owned',
     report: null,
@@ -756,7 +761,7 @@ export async function materializeGroupSpace(opts: {
         baseBranch: src.baseBranch ?? '',
         branch: wt.branch,
         baseCommit: wt.baseCommit,
-        worktreePath: wt.worktreePath,
+        worktreePath: workspaceRefAt(wt.worktreePath),
         worktreeDirName: p.mountPath,
         mountPath: p.mountPath,
         subdir: p.subdir,
@@ -793,7 +798,7 @@ export async function materializeGroupSpace(opts: {
       spaceKind: resolvedSources.some((s) => s.repoUrl === null) ? 'local' : 'remote',
       taskId,
       // 有仓挂根时 cwd 就是那个仓的 worktree；否则是不属于任何仓的父目录。
-      worktreePath: groupRoot,
+      worktreePath: workspaceRefAt(groupRoot),
       branch: head0?.branch ?? '',
       baseCommit: head0?.baseCommit ?? null,
       earlyError: null,
@@ -873,7 +878,7 @@ export async function materializeSpaceWithProvider(
         kind: 'scratch',
         spaceKind: 'scratch',
         taskId,
-        worktreePath: scratchDir,
+        worktreePath: workspaceRefAt(scratchDir),
         branch: 'main',
         baseCommit: init.rootCommit,
         earlyError: null,
@@ -883,13 +888,13 @@ export async function materializeSpaceWithProvider(
         repos: [
           {
             repoIndex: 0,
-            repoPath: scratchDir,
+            repoPath: repositoryRefAt(scratchDir),
             repoUrl: null,
             cachedRepoId: null,
             baseBranch: 'main',
             branch: 'main',
             baseCommit: init.rootCommit,
-            worktreePath: scratchDir,
+            worktreePath: workspaceRefAt(scratchDir),
             worktreeDirName: '',
             mountPath: '',
             subdir: '',
@@ -1133,7 +1138,7 @@ export async function materializeSpaceWithProvider(
             ? 'remote'
             : 'local',
       taskId,
-      worktreePath: wt.worktreePath,
+      worktreePath: workspaceRefAt(wt.worktreePath),
       branch: wt.branch,
       baseCommit: wt.baseCommit,
       earlyError: wt.earlyError,
@@ -1149,7 +1154,7 @@ export async function materializeSpaceWithProvider(
           baseBranch: source.baseBranch ?? '',
           branch: wt.branch !== '' ? wt.branch : `agent-workflow/${taskId}`,
           baseCommit: wt.baseCommit,
-          worktreePath: wt.worktreePath,
+          worktreePath: workspaceRefAt(wt.worktreePath),
           worktreeDirName: '',
           mountPath: '',
           subdir: '',
@@ -1179,11 +1184,17 @@ export async function materializeSpaceWithProvider(
   )
 }
 
+// RFC-727: a receipt's references parse as the plain string schema they always were (same pipeline, same issue texts);
+// only the schemas' types name the module's brands.
+const workspaceRefSchema = z.string() as unknown as z.ZodType<WorkspaceRef>
+const repositoryRefSchema = z.string() as unknown as z.ZodType<RepositoryRef>
+const storedWorkspaceRefSchema = z.string() as unknown as z.ZodType<WorkspaceRef | ''>
+const storedRepositoryRefSchema = z.string() as unknown as z.ZodType<RepositoryRef | ''>
 const cleanupFailureSchema = z.object({
   stage: z.enum(['worktree-remove', 'branch-restore', 'owned-root-remove']),
   taskId: z.string(),
   path: z.string(),
-  repoPath: z.string().optional(),
+  repoPath: repositoryRefSchema.optional(),
   branch: z.string().optional(),
   message: z.string(),
 })
@@ -1196,14 +1207,14 @@ const materializedSpaceSchema: z.ZodType<MaterializedSpace> = z.object({
   kind: z.enum(['scratch', 'single', 'multi', 'group']),
   spaceKind: z.enum(['local', 'remote', 'scratch', 'internal', 'inherited']),
   taskId: z.string(),
-  worktreePath: z.string(),
+  worktreePath: storedWorkspaceRefSchema,
   branch: z.string(),
   baseCommit: z.string().nullable(),
   earlyError: z.string().nullable(),
   resolvedSources: z.array(
     z
       .object({
-        repoPath: z.string(),
+        repoPath: storedRepositoryRefSchema,
         baseBranch: z.string().optional(),
         resolvedCommit: z.string().optional(),
         repoUrl: z.string().nullable(),
@@ -1216,13 +1227,13 @@ const materializedSpaceSchema: z.ZodType<MaterializedSpace> = z.object({
   repos: z.array(
     z.object({
       repoIndex: z.number().int().nonnegative(),
-      repoPath: z.string(),
+      repoPath: storedRepositoryRefSchema,
       repoUrl: z.string().nullable(),
       cachedRepoId: z.string().nullable(),
       baseBranch: z.string(),
       branch: z.string(),
       baseCommit: z.string().nullable(),
-      worktreePath: z.string(),
+      worktreePath: storedWorkspaceRefSchema,
       worktreeDirName: z.string(),
       mountPath: z.string(),
       subdir: z.string(),
@@ -1237,11 +1248,11 @@ const materializedSpaceSchema: z.ZodType<MaterializedSpace> = z.object({
   nodePaths: z.array(z.string()),
   cleanup: z.object({
     taskId: z.string(),
-    ownedRoot: z.string().nullable(),
+    ownedRoot: workspaceRefSchema.nullable(),
     worktrees: z.array(
       z.object({
-        repoPath: z.string(),
-        worktreePath: z.string(),
+        repoPath: repositoryRefSchema,
+        worktreePath: workspaceRefSchema,
         branch: z.string(),
         branchRef: z.string(),
         branchBefore: z.string().nullable(),

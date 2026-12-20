@@ -46,6 +46,7 @@ import {
 } from '../src/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { createLogger } from '../src/platform/logging/logger'
+import { wsRef } from './helpers/workspaceRefs'
 
 const ulid = monotonicFactory()
 const log = createLogger('test.rfc098-snapshot-pin')
@@ -191,10 +192,10 @@ describe('RFC-098 WP-9 修订#3 — multi-repo rollback is two-phase all-or-noth
 
   function multiTarget(container: string, repoA: string, repoB: string): RollbackTarget {
     return {
-      worktreePath: container,
+      worktreePath: wsRef(container),
       repos: [
-        { worktreePath: repoA, mountPath: 'repo-a' },
-        { worktreePath: repoB, mountPath: 'repo-b' },
+        { worktreePath: wsRef(repoA), mountPath: 'repo-a' },
+        { worktreePath: wsRef(repoB), mountPath: 'repo-b' },
       ],
     }
   }

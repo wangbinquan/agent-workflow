@@ -46,7 +46,7 @@ export function createHostedWorkspaceMaintenance(input: {
     return { ...row, worktreePath: path(row.worktreePath), repoPath: path(row.repoPath) }
   }
   const directories = async (method: string) => {
-    const result: Array<{ taskId: string; path: string }> = []
+    const result: Array<{ taskId: string; path: WorkspaceRef }> = []
     for (const workspace of await input.workspaces.listRunning()) {
       const rows = await call<readonly { taskId: string; path: string }[]>(
         workspace.taskId,

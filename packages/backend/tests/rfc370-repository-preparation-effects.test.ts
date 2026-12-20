@@ -9,6 +9,7 @@ import type { MaterializedSpace } from '@/modules/source-control/infrastructure/
 import type { RepositoryPreparationEffectFactory } from '@/modules/source-control/application/ports/repositoryPreparationEffects'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { describeEachProvider } from './helpers/eachProvider'
+import { wsRef } from './helpers/workspaceRefs'
 
 describeEachProvider('RFC-370 selected repository preparation effects', (harness) => {
   async function fixture() {
@@ -60,7 +61,7 @@ describeEachProvider('RFC-370 selected repository preparation effects', (harness
         kind: 'single',
         spaceKind: 'remote',
         taskId: f.request.taskId,
-        worktreePath: 'workspace:selected',
+        worktreePath: wsRef('workspace:selected'),
         branch: 'selected-branch',
         baseCommit: 'frozen-commit',
         earlyError: null,
@@ -69,7 +70,7 @@ describeEachProvider('RFC-370 selected repository preparation effects', (harness
         nodePaths: [],
         cleanup: {
           taskId: f.request.taskId,
-          ownedRoot: 'workspace:selected',
+          ownedRoot: wsRef('workspace:selected'),
           worktrees: [],
           state: 'owned',
           report: null,

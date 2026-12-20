@@ -3,7 +3,7 @@
 // from composition/wrapperMechanics.ts onto the isolation mechanics ports; the git / loop wrappers reach it through
 // the wrapper workspace port (engine/wrapper/wrapperWorkspace.ts).
 import type { WorkflowNode } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../application/ports/isolationHandle'
 import { taskCheckpointRefs, type TaskRepositoryCheckpoint } from '../../domain/taskCheckpoint'
 import { describeEffectError } from '../../domain/effectErrorDescription'
 // RFC-210 replay: submodule topology read-back + the fail-closed gate around it.

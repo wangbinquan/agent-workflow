@@ -46,6 +46,7 @@ import type { MaterializedSpace } from '@/modules/source-control/infrastructure/
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 // RFC-537: a test's pump rides on the database it publishes on; every attached pump is released after the test.
 const pumpReleases: Array<() => void> = []
@@ -71,7 +72,7 @@ const inheritedSpace: MaterializedSpace = {
   kind: 'single',
   spaceKind: 'inherited',
   taskId: 'child-task',
-  worktreePath: '/workspace/child-task',
+  worktreePath: wsRef('/workspace/child-task'),
   branch: 'agent-workflow/parent-task',
   baseCommit: 'base-commit',
   earlyError: null,
@@ -87,13 +88,13 @@ const inheritedSpace: MaterializedSpace = {
   repos: [
     {
       repoIndex: 0,
-      repoPath: '/repo',
+      repoPath: repoRef('/repo'),
       repoUrl: null,
       cachedRepoId: null,
       baseBranch: 'main',
       branch: 'agent-workflow/parent-task',
       baseCommit: 'base-commit',
-      worktreePath: '/workspace/child-task',
+      worktreePath: wsRef('/workspace/child-task'),
       worktreeDirName: '',
       mountPath: '',
       subdir: '',

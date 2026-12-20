@@ -12,6 +12,7 @@ import { projectStoredTaskRepositorySurface } from './taskRepositorySurface'
 import { taskWorkgroupConfigFromRow } from './taskWorkgroupConfig'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { boundWorkspaceRef, storedRepositoryRef } from '@/modules/source-control/public/types'
 
 import type {
   TaskEngineApplicationPersistence,
@@ -48,13 +49,21 @@ export class DrizzleTaskEngineApplicationPersistence implements TaskEngineApplic
       ...repository
     } = projectStoredTaskRepositorySurface(task, mounts, [], 'stored')
     return {
+      // RFC-727: the engine's task root and mounts carry the brand from here on — bound: a drive runs only after its
+      // repository preparation answered `ready` (`application/drive/taskDriveCoordinator.ts`: a bound task root), and
+      // every mount worktree derives from that root.
       task: {
         ...task,
         ...repository,
+        worktreePath: boundWorkspaceRef(repository.worktreePath),
         subject: taskSubjectFromDefinition(task),
         workgroupConfig: taskWorkgroupConfigFromRow(task),
       },
-      repositories: mounts,
+      repositories: mounts.map((mount) => ({
+        ...mount,
+        repoPath: storedRepositoryRef(mount.repoPath),
+        worktreePath: boundWorkspaceRef(mount.worktreePath),
+      })),
       collaborators,
     }
   }

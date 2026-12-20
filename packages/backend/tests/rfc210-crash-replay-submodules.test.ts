@@ -18,7 +18,7 @@
 import { describe, expect, test } from 'bun:test'
 import { IsoSubmodulesSchema } from '@agent-workflow/shared'
 import { rebuildIsoHandle } from '@/modules/source-control/infrastructure/local/nodeIsolation'
-import { type CanonRepo } from '@/platform/contracts/isolationWorkspace'
+import type { NativeCanonRepo as CanonRepo } from '@/modules/source-control/infrastructure/local/nativeIsolationHandle'
 
 const canonRepos: CanonRepo[] = [
   { repoPath: '/r/a', worktreePath: '/wt/a', mountPath: 'a', baseBranch: 'main' },

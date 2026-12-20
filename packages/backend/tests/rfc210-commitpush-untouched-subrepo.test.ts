@@ -29,6 +29,7 @@ import { runGit } from '@/platform/execution/local/gitProcess'
 import { composeSqliteCommitPushDeps } from './helpers/commitPush'
 import { describeEachProvider } from './helpers/eachProvider'
 import { useScopedEnv } from './helpers/scopedEnv'
+import { wsRef, repoRef } from './helpers/workspaceRefs'
 const scopedEnv = useScopedEnv()
 
 const created: string[] = []
@@ -163,7 +164,7 @@ describeEachProvider('RFC-210 未触碰子仓的提交推送（双引擎）', (h
 
       await seedTask(harness.db, parent)
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: parent },
+        { ...baseParams, worktreePath: wsRef(parent), repositoryIdentity: repoRef(parent) },
         composeSqliteCommitPushDeps(harness.db),
       )
 
@@ -182,7 +183,7 @@ describeEachProvider('RFC-210 未触碰子仓的提交推送（双引擎）', (h
 
       await seedTask(harness.db, parent)
       await runCommitPush(
-        { ...baseParams, worktreePath: parent },
+        { ...baseParams, worktreePath: wsRef(parent), repositoryIdentity: repoRef(parent) },
         composeSqliteCommitPushDeps(harness.db),
       )
 
@@ -216,7 +217,7 @@ describeEachProvider('RFC-210 未触碰子仓的提交推送（双引擎）', (h
 
       await seedTask(harness.db, parent)
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: parent },
+        { ...baseParams, worktreePath: wsRef(parent), repositoryIdentity: repoRef(parent) },
         composeSqliteCommitPushDeps(harness.db),
       )
 

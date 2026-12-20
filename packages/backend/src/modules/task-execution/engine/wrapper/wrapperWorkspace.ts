@@ -2,7 +2,7 @@
 // repositories a git wrapper diffs, its entry snapshot (baseline + RFC-098 B3 preDirty) and changed-file subtraction,
 // and the merge-back. Moved verbatim from composition/wrapperMechanics.ts; the composition binds the isolation ports
 // over the state the wrapper node lives in and resolves a handle's scope.
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle, IsoRepo } from '../../application/ports/isolationHandle'
 import { describeEffectError } from '../../domain/effectErrorDescription'
 import type { WrapperNodeKind } from '../../domain/wrapperExecution'
 import type { Logger } from '../../application/ports/executionKernel'
@@ -132,7 +132,10 @@ export function createWrapperWorkspace(
 // not pre-resume.
 // -----------------------------------------------------------------------------
 
-async function captureHead(scope: WrapperGitScope, worktreePath: string): Promise<string> {
+async function captureHead(
+  scope: WrapperGitScope,
+  worktreePath: IsoRepo['isoWorktreePath'],
+): Promise<string> {
   try {
     const r = await scope.head(worktreePath)
     if (r.exitCode === 0) return r.stdout.trim()
@@ -165,7 +168,7 @@ const GIT_PRE_DIRTY_MAX_JSON_BYTES = 256 * 1024
  */
 async function captureGitPreDirty(
   scope: WrapperGitScope,
-  worktreePath: string,
+  worktreePath: IsoRepo['isoWorktreePath'],
   baseline: string,
   log: Logger,
 ): Promise<Record<string, string>> {

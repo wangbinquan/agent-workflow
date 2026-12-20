@@ -17,6 +17,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
+import { wsRef, repoRef } from './helpers/workspaceRefs'
 
 const spies = useScopedSpy()
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -174,13 +175,13 @@ async function childRequest(harness: ProviderDatabaseHarness, appHome: string) {
       kind: 'single' as const,
       spaceKind: 'inherited' as const,
       taskId: childId,
-      worktreePath: appHome,
+      worktreePath: wsRef(appHome),
       branch: childId,
       baseCommit: null,
       earlyError: null,
       resolvedSources: [
         {
-          repoPath: appHome,
+          repoPath: repoRef(appHome),
           baseBranch: 'main',
           repoUrl: null,
           cachedRepoId: null,
@@ -191,13 +192,13 @@ async function childRequest(harness: ProviderDatabaseHarness, appHome: string) {
       repos: [
         {
           repoIndex: 0,
-          repoPath: appHome,
+          repoPath: repoRef(appHome),
           repoUrl: null,
           cachedRepoId: null,
           baseBranch: 'main',
           branch: childId,
           baseCommit: null,
-          worktreePath: appHome,
+          worktreePath: wsRef(appHome),
           worktreeDirName: '',
           mountPath: '',
           subdir: '',

@@ -15,6 +15,7 @@ import {
 } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
+import { repoRef } from './helpers/workspaceRefs'
 
 const roots: string[] = []
 afterEach(() => {
@@ -36,7 +37,7 @@ function repository() {
   }
   const base = commit('frozen')
   const source: ResolvedRepoSource = {
-    repoPath: repo,
+    repoPath: repoRef(repo),
     baseBranch: 'main',
     resolvedCommit: base,
     repoUrl: 'https://example.test/repo.git',

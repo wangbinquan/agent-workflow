@@ -1,4 +1,6 @@
 // RFC-726 (RFC-294 W5 step two, lower half, one) — exit rules T1 / T2 of the workspace and repository reference brand.
+// RFC-727 (lower half, two) extends them to the isolation family, the materialized space and the engine's handles and
+// mounts (task-execution `application/ports`), and drops the edges the branded engine state removed.
 //
 // Why this guard exists: source-control's public members took workspace and repository references as bare `string`s, so
 // any module could hand a plain path in as a reference (or forge one by string arithmetic) and every behaviour test stayed
@@ -29,6 +31,10 @@ const SRC = resolve(BACKEND, 'src')
 const PUBLIC = ['types', 'participants', 'queries', 'commands'].map((name) =>
   resolve(SRC, 'modules', 'source-control', 'public', `${name}.ts`),
 )
+/** RFC-727: the engine's isolation handles and repository mount, declared in task-execution's ports. */
+const ENGINE_STATE = ['isolationHandle', 'taskEngineMount'].map((name) =>
+  resolve(SRC, 'modules', 'task-execution', 'application', 'ports', `${name}.ts`),
+)
 const slash = (path: string) => path.split('\\').join('/')
 const srcPath = (path: string) => slash(relative(SRC, path))
 
@@ -36,7 +42,7 @@ const srcPath = (path: string) => slash(relative(SRC, path))
 
 /** Member and parameter names that say a value is a workspace or repository reference. */
 export const REFERENCE_NAME =
-  /^(workspaceRef|repositoryRef|worktreePath|repoPath|workspacePath|baselineRepoPath|sourceRepoPath|currentWorkspacePath|caseRoot|overlayRoot|checkpointRoot|persistedWorkspaceRef|resolveWorkspaceRef|isolationRef|canonicalRef|containerRef|workspaceReference|baselineReference|storageRootReference)$/
+  /^(workspaceRef|repositoryRef|worktreePath|repoPath|workspacePath|baselineRepoPath|sourceRepoPath|currentWorkspacePath|caseRoot|overlayRoot|checkpointRoot|persistedWorkspaceRef|resolveWorkspaceRef|isolationRef|canonicalRef|containerRef|workspaceReference|baselineReference|storageRootReference|canonWorktreePath|isoWorktreePath|containerPath|ownedRoot)$/
 
 /**
  * Members whose names do not say they carry a reference but do, by census key: the census records each (a returned
@@ -55,26 +61,6 @@ export const UNNAMED_REFERENCES: readonly string[] = [
 
 /** Bare-string members the census accepts, each with the step that brands it. */
 export const DEFERRED: Readonly<Record<string, string>> = {
-  // The isolation family and the platform's `IsoHandle` (RFC-726's next step).
-  'IsolationCanonicalRepository.repositoryRef': 'isolation step',
-  'IsolationCanonicalRepository.workspaceRef': 'isolation step',
-  'IsolationRepository.repositoryRef': 'isolation step',
-  'IsolationRepository.canonicalRef': 'isolation step',
-  'IsolationRepository.workspaceRef': 'isolation step',
-  'IsolationWorkspace.isolationRef': 'isolation step',
-  'IsolationWorkspace.workspaceRef': 'isolation step',
-  'IsolationRestoreInput.workspaceRef': 'isolation step',
-  'IsolationConflict.canonicalRef': 'isolation step',
-  'IsolationWorkspaceScope.recoverKey(workspaceRef)': 'isolation step',
-  'IsolationWorkspaceScope.head(workspaceRef)': 'isolation step',
-  'IsolationWorkspaceScope.submodulePresence(workspaceRef)': 'isolation step',
-  'IsolationWorkspaceScope.changedFiles(workspaceRef)': 'isolation step',
-  'IsolationWorkspaceScope.blobHashes(workspaceRef)': 'isolation step',
-  'IsolationWorkspaceScope.undoShard(input).workspaceRef': 'isolation step',
-  'IsolationWorkspaceScope.resolveConflict(input).containerRef': 'isolation step',
-  'IsolationWorkspaceScope.resolveConflict(input).runAgent(workspaceRef)': 'isolation step',
-  'IsolationWorkspaceScope.resolveConflict=>.resolveWorkspaceRef': 'isolation step',
-  'RepositoryWorkspaceReadQueries.isolationRoot(input).persistedWorkspaceRef': 'isolation step',
   // Development automation's three participants and the conflict merge's workspace effects (W5 step three).
   'EmployeeCaseWorkspaceParticipant.materialize(input).caseRoot': 'W5 step three',
   'EmployeeCaseWorkspaceParticipant.materialize(input).baselineRepoPath': 'W5 step three',
@@ -110,25 +96,8 @@ export const DEFERRED: Readonly<Record<string, string>> = {
   'ConflictMergeWorkspaceEffects.readConflictFile(workspaceReference)': 'W5 step three',
   'ConflictMergeWorkspaceEffects.mergeHeadExists(workspaceReference)': 'W5 step three',
   'ConflictMergeWorkspaceEffects.discard(workspaceReference)': 'W5 step three',
-  // The materialized space the scratch effects hand back (`WorkspaceMaintenanceEffects.scratch`): task-execution's launch
-  // pipeline carries it into the engine state, which brands with the isolation step.
-  'MaterializedSpace.worktreePath': 'launch pipeline (isolation step)',
-  'MaterializedRepo.repoPath': 'launch pipeline (isolation step)',
-  'MaterializedRepo.worktreePath': 'launch pipeline (isolation step)',
-  'ResolvedRepoSource.repoPath': 'launch pipeline (isolation step)',
-  'WorktreeCleanupProvenance.repoPath': 'launch pipeline (isolation step)',
-  'WorktreeCleanupProvenance.worktreePath': 'launch pipeline (isolation step)',
-  'WorkspaceCleanupFailure.repoPath': 'launch pipeline (isolation step)',
   // The commit&push meta is a shared DTO (`CommitPushMeta.repoPath`, a display value the task REST output carries).
   'WorkspaceChangePublicationResult.meta.repoPath': 'not a reference: the shared task DTO',
-  // The scratch and orphan-worktree phases' filesystem (`WorkspaceMaintenanceFilesystem`): its paths are consumed only
-  // inside source-control.
-  'WorkspaceMaintenanceFilesystem.listScratchDirectories=>.path':
-    'source-control internal (W5 second step, part two)',
-  'WorkspaceMaintenanceFilesystem.listWorktreeLeaves=>.path':
-    'source-control internal (W5 second step, part two)',
-  'WorkspaceMaintenanceFilesystem.removeAgedPath(path)':
-    'source-control internal (W5 second step, part two)',
 }
 
 interface CensusEntry {
@@ -136,8 +105,11 @@ interface CensusEntry {
   readonly type: string
 }
 
-/** What a branded entry's printed union may hold: a brand, the stored spelling of an unbound reference or `null`. */
-const BRANDED_MEMBERS = new Set(['WorkspaceRef', 'RepositoryRef', '""', 'null'])
+/**
+ * What a branded entry's printed union may hold: a brand, the stored spelling of an unbound reference, `null`, or
+ * `undefined` (an optional member — RFC-727: `IsolationRestoreInput.workspaceRef`, `WorkspaceCleanupFailure.repoPath`).
+ */
+const BRANDED_MEMBERS = new Set(['WorkspaceRef', 'RepositoryRef', '""', 'null', 'undefined'])
 
 /** The top-level members of a printed union type (`"" | Promise<A | B>` is `""` and `Promise<A | B>`). */
 export function printedUnionMembers(printed: string): string[] {
@@ -165,9 +137,20 @@ export function printedUnionMembers(printed: string): string[] {
   return members
 }
 
-/** Branded, structurally: every member of the printed union is a brand, `""` or `null` (`WorkspaceRef | string` is not). */
-const isBranded = (printed: string): boolean =>
-  printedUnionMembers(printed).every((member) => BRANDED_MEMBERS.has(member))
+/** The members that make a printed union a reference at all. */
+const BRANDS_PRINTED = new Set(['WorkspaceRef', 'RepositoryRef'])
+
+/**
+ * Branded, structurally: every member of the printed union is a brand, `""`, `null` or `undefined`, and at least one is a
+ * brand (`WorkspaceRef | string` is not; RFC-727 implementation gate N4: neither is `"" | null` or `null | undefined`).
+ */
+const isBranded = (printed: string): boolean => {
+  const members = printedUnionMembers(printed)
+  return (
+    members.every((member) => BRANDED_MEMBERS.has(member)) &&
+    members.some((member) => BRANDS_PRINTED.has(member))
+  )
+}
 
 const CONTAINERS = new Set([
   'Promise',
@@ -309,7 +292,6 @@ const MINTS = [
   'storedWorkspaceRef',
   'storedRepositoryRef',
   'boundWorkspaceRef',
-  'boundRepositoryRef',
 ] as const
 type MintFunction = (typeof MINTS)[number]
 
@@ -320,7 +302,6 @@ const CODEC_RESULTS: Readonly<Record<string, Brand>> = {
   storedWorkspaceRef: 'WorkspaceRef',
   boundWorkspaceRef: 'WorkspaceRef',
   storedRepositoryRef: 'RepositoryRef',
-  boundRepositoryRef: 'RepositoryRef',
 }
 
 /**
@@ -363,6 +344,82 @@ export const BRANDED_RECORDS = [
   // workspace-insight's readers of the code workspace
   'LoadedTask',
   'ResolvedTask',
+  // RFC-727: source-control's isolation port records and the materialized space (its task-execution copy has the same names)
+  'CreatedWorktree',
+  'HostedGroupPreparationPlan',
+  'HostedPreparationPlan',
+  'HostedSinglePreparationPlan',
+  'IsolationCanonicalRepository',
+  'IsolationConflict',
+  'IsolationRepository',
+  'IsolationRestoreInput',
+  'IsolationWorkspace',
+  'IsolationWorkspaceBinding',
+  'MaterializedRepo',
+  'MaterializedSpace',
+  'MaterializedSpaceCleanup',
+  'ResolvedRepoSource',
+  'WorkspaceCleanupFailure',
+  'WorkspaceCleanupHookEvent',
+  'WorkspaceCleanupReport',
+  'WorkspaceMaterializationDependencies',
+  'WorktreeCleanupProvenance',
+  // RFC-727: task-execution's engine handles, mounts, drive state, rollback target and the ports and records holding them
+  'AutoCommitPushPorts',
+  'AutoCommitPushRequest',
+  'CanonRepo',
+  'ChildCallActor',
+  'ChildCallFrozenWorkgroup',
+  'ChildCallNodeExecutionPorts',
+  'ChildCallTaskFacts',
+  'ChildCallWorkflowLaunch',
+  'ChildCallWorkgroupLaunch',
+  'ChildLaunchContext',
+  'ChildLaunchRequest',
+  'ChildWorkflowLaunchRequest',
+  'ChildWorkgroupLaunchRequest',
+  'CodeHostNodeExecutionBinding',
+  'CommitPushParams',
+  'IsoHandle',
+  'IsoRepo',
+  'IsolationMechanicsPorts',
+  'MergeBackConflict',
+  'MergeBackResult',
+  'MergeConflictPorts',
+  'MergeConflictRequest',
+  'PlannedNodeRunRollbackTarget',
+  'ReadonlyInspectionPorts',
+  'RepositoryPreparationOwnership',
+  'RollbackTarget',
+  'ScriptAttemptArgs',
+  'TaskDrivePreparation',
+  'TaskEngineDriveSnapshot',
+  'TaskEngineMount',
+  'TaskEngineRepositorySnapshot',
+  'TaskEngineTaskSnapshot',
+  'TaskMechanicsState',
+  'TaskRouteRollbackTarget',
+  'WorkspaceRecord',
+  'WrapperBodyMounts',
+  'WrapperBodyScopePorts',
+  'WrapperWorkspaceEnginePorts',
+  // RFC-727: the node-run read records (the port record narrows the stored isolation root), by name — collaboration's
+  // dispatch rows pick from them without the root (the census is by name)
+  'ClarifyLedgerRunRow',
+  'DispatchRunRow',
+  'FrontierRunRow',
+  'NodeExecutionSnapshot',
+  'NodeRunCheckpointSnapshot',
+  'NodeRunDispatchFacts',
+  'NodeRunFactSnapshot',
+  'NodeRunFactsQuery',
+  'NodeRunHistoryFactSnapshot',
+  'NodeRunRow',
+  'OpenDispatchInputs',
+  'PreparedRerun',
+  'PreparedRerunUpstream',
+  'PreparedSibling',
+  'ResumeRun',
 ] as const
 type BrandedRecord = (typeof BRANDED_RECORDS)[number]
 
@@ -374,8 +431,9 @@ type Mint =
 
 /**
  * The production files outside source-control that mint, with what they use. Row mappers brand the stored references they
- * read; the `bound*` edges are the callers that do not carry the brand yet (engine state, the isolation family,
- * collaboration's stored plan), each removed by the step named in RFC-726 design §0 item 4.
+ * read; a `bound*` mint names the invariant that keeps its value bound (RFC-727: the drive's preparation gate, the
+ * rollback target's recorded pre-snapshot, the launch's upload rule, collaboration's validated plan); the hosted last
+ * hop's decode is removed with the run-family references (RFC-727 design §0 item 8).
  */
 export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
   // task-execution row mappers: the task read's projection (every task read's root), the mount rows derived from it, the
@@ -391,6 +449,9 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
   ],
   'modules/task-execution/infrastructure/taskDeletionQueries.ts': ['storedRepositoryRef'],
   'modules/task-execution/infrastructure/taskRollbackQueries.ts': ['storedWorkspaceRef'],
+  // RFC-727: a rollback plan's entries are bound — an entry exists only for a mount with a recorded nonempty pre-snapshot,
+  // which only a run in the bound workspace wrote (the loaded target keeps the stored spelling)
+  'modules/task-execution/infrastructure/taskRollbackCodec.ts': ['boundWorkspaceRef'],
   'modules/task-execution/infrastructure/taskCodeWorkspaceQueries.ts': ['storedWorkspaceRef'],
   'modules/task-execution/infrastructure/taskExecutionReadModels.ts': ['storedWorkspaceRef'],
   'modules/task-execution/infrastructure/reviewRuns.ts': ['storedWorkspaceRef'],
@@ -398,6 +459,24 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
   'modules/task-execution/domain/taskMountPath.ts': ['as WorkspaceRef'],
   // the boot recovery's decoder of the stored deletion plan (a JSON column that only ever holds bound targets)
   'modules/task-execution/infrastructure/taskDeleteRecovery.ts': ['as DeleteWorktreeTarget'],
+  // RFC-727: the node run's stored isolation root, decoded where the node-run ports are implemented
+  'modules/task-execution/infrastructure/nodeRunSnapshot.ts': ['workspaceRefFromStored'],
+  'modules/task-execution/infrastructure/nodeRunQueries.ts': [
+    'workspaceRefFromStored (reference)',
+    'as NodeRunFactSnapshot',
+    'as NodeRunHistoryFactSnapshot',
+  ],
+  // RFC-727: the engine's task root and mount worktrees, bound where the drive loads them (a drive runs only after its
+  // repository preparation answered `ready`) and where a mount-less task's one mount is synthesized; the mounts'
+  // repository references in the stored spelling
+  'modules/task-execution/infrastructure/taskEngineApplicationPersistence.ts': [
+    'boundWorkspaceRef',
+    'storedRepositoryRef',
+  ],
+  'modules/task-execution/infrastructure/taskRepositorySurface.ts': [
+    'boundWorkspaceRef',
+    'storedRepositoryRef',
+  ],
   // readers of the task detail DTO (shared type) and the legacy mount-less surface (platform projection)
   'modules/task-execution/application/taskRoutes/taskRouteQueries.ts': ['workspaceRefFromStored'],
   'modules/task-execution/application/worktreeResumePreflight.ts': ['workspaceRefFromStored'],
@@ -406,23 +485,14 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
     'storedRepositoryRef',
   ],
   'modules/workspace-insight/application/changeNarrative.ts': ['workspaceRefFromStored'],
-  // edges whose callers do not carry the brand yet (engine state; the isolation family's references)
+  // the hosted last hop: the run-family ports do not carry the brand yet (removed with them, the next step)
   'modules/task-execution/infrastructure/crewstation/hostedVolumeLocation.ts': [
     'workspaceRefFromStored',
   ],
-  'modules/task-execution/infrastructure/local/canonicalDelta.ts': ['boundWorkspaceRef'],
-  'modules/task-execution/infrastructure/nodeRollback.ts': ['boundWorkspaceRef'],
-  'modules/task-execution/infrastructure/commitPushAttempt.ts': [
-    'boundWorkspaceRef',
-    'boundRepositoryRef',
-  ],
+  // bound by the launch's upload rule: uploads run only without an early error and never with a deferred preparation
   'modules/task-execution/infrastructure/taskWorkspaceUploads.ts': ['boundWorkspaceRef'],
-  'modules/task-execution/composition/commitPushBinding.ts': [
-    'boundWorkspaceRef',
-    'boundRepositoryRef',
-  ],
-  'modules/task-execution/composition/taskEngineApplication.ts': ['boundWorkspaceRef'],
-  // collaboration holds no source-control types: its stored rollback plan is decoded where bootstrap binds it
+  // a stored decode: collaboration holds no source-control types; its validated rollback plan (which refuses an unbound
+  // target) is decoded where bootstrap binds it
   'bootstrap/crossContextClosure.ts': ['boundWorkspaceRef'],
 }
 
@@ -639,7 +709,10 @@ export function brandedRecordViolations(
 // ------------------------------------------------------------------------------------------------------------- tests
 
 describe('RFC-726 T1 — source-control public references are branded', () => {
-  const census = referenceCensus(programFor(PUBLIC), PUBLIC)
+  const census = referenceCensus(programFor([...PUBLIC, ...ENGINE_STATE]), [
+    ...PUBLIC,
+    ...ENGINE_STATE,
+  ])
 
   test('the census reaches the public surface (corpus floor)', () => {
     expect(census.length).toBeGreaterThanOrEqual(80)
@@ -652,6 +725,19 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
       'TaskWorkspaceReclamationTarget.worktreePath',
       'FusionWorkspacePreparation.worktreePath',
       'RepositoryPublicationSession.runNetwork(repoPath)',
+      // RFC-727: the isolation family, the materialized space and the engine's handles and mounts
+      'IsolationRepository.workspaceRef',
+      'IsolationWorkspaceScope.resolveConflict(input).runAgent(workspaceRef)',
+      'MaterializedSpace.worktreePath',
+      'MaterializedSpaceCleanup.ownedRoot',
+      'WorktreeCleanupProvenance.repoPath',
+      'IsoHandle.containerPath',
+      'IsoRepo.isoWorktreePath',
+      'IsoRepo.canonWorktreePath',
+      'MergeBackConflict.canonWorktreePath',
+      'CanonRepo.worktreePath',
+      'TaskEngineMount.worktreePath',
+      'TaskEngineMount.repoPath',
     ])
       expect(census.map((entry) => entry.key)).toContain(key)
   })
@@ -661,16 +747,13 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
     for (const [key, step] of Object.entries(DEFERRED)) expect(`${key}: ${step}`).toMatch(/: \S/)
   })
 
-  test('the deferred list is exact: 64 members, counted by destination', () => {
+  test('the deferred list is exact: 35 members, counted by destination', () => {
     const byDestination: Record<string, number> = {}
     for (const step of Object.values(DEFERRED)) byDestination[step] = (byDestination[step] ?? 0) + 1
-    expect(Object.keys(DEFERRED)).toHaveLength(64)
+    expect(Object.keys(DEFERRED)).toHaveLength(35)
     expect(byDestination).toEqual({
-      'isolation step': 19,
       'W5 step three': 34,
-      'launch pipeline (isolation step)': 7,
       'not a reference: the shared task DTO': 1,
-      'source-control internal (W5 second step, part two)': 3,
     })
   })
 
@@ -690,6 +773,8 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
           'export interface Probe {\n  open(workspaceRef: string): void\n  readonly worktreePath: WorkspaceRef\n' +
           '  readonly repoPath: string | null\n  readonly workspacePath: WorkspaceRef | string\n' +
           "  readonly caseRoot: '' | WorkspaceRef | null\n  exists(path: string): boolean\n" +
+          '  readonly overlayRoot?: string\n  readonly checkpointRoot?: WorkspaceRef | null\n' +
+          "  readonly baselineRepoPath: '' | null\n  readonly sourceRepoPath?: null\n" +
           '  locate(): Promise<WorkspaceRef>\n  root(): Promise<string>\n}\n',
       ],
     ])
@@ -707,10 +792,13 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
     const unnamed = ['Probe.exists(path)', 'Probe.locate=>', 'Probe.root=>', 'Probe.renamed(path)']
     const entries = referenceCensus(probe, [...files.keys()], unnamed)
     expect(censusViolations(entries, { 'Probe.retired': 'x' }, unnamed)).toEqual([
+      'bare: Probe.baselineRepoPath: "" | null',
       'bare: Probe.exists(path): string',
       'bare: Probe.open(workspaceRef): string',
+      'bare: Probe.overlayRoot: string | undefined',
       'bare: Probe.repoPath: string | null',
       'bare: Probe.root=>: string',
+      'bare: Probe.sourceRepoPath: null | undefined',
       'bare: Probe.workspacePath: string | WorkspaceRef',
       'stale deferral: Probe.retired',
       'unreached: Probe.renamed(path)',
@@ -767,7 +855,7 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
       probe(
         'rfc726Namespace',
         `import * as sc from ${types}\nexport const k = sc.storedWorkspaceRef('/s')\n` +
-          "export const l = ['/r'].map(sc.boundRepositoryRef)\n",
+          "export const l = ['/r'].map(sc.storedRepositoryRef)\n",
       ),
       probe(
         'rfc726Record',
@@ -788,6 +876,12 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
         resolve(SRC, 'modules', 'source-control', 'application', 'rfc726Probe.ts'),
         "export const d = '/w' as WorkspaceRef\n",
       ),
+      // RFC-727: an engine narrowing back to the handle, and a removed edge minting again
+      probe('rfc727EngineCast', 'export const o = (handle as IsoHandle).containerPath\n'),
+      parseUnit(
+        resolve(SRC, 'modules', 'task-execution', 'infrastructure', 'local', 'canonicalDelta.ts'),
+        `import { boundWorkspaceRef } from ${types}\nexport const p = boundWorkspaceRef('/m')\n`,
+      ),
     ]
     expect(
       mintViolations(probes, {
@@ -800,7 +894,7 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
       'unlisted mint: modules/task-execution/application/rfc726AliasType.ts: as WorkspaceRef',
       'unlisted mint: modules/task-execution/application/rfc726Call.ts: boundWorkspaceRef',
       'unlisted mint: modules/task-execution/application/rfc726Cast.ts: as RepositoryRef',
-      'unlisted mint: modules/task-execution/application/rfc726Namespace.ts: boundRepositoryRef (reference)',
+      'unlisted mint: modules/task-execution/application/rfc726Namespace.ts: storedRepositoryRef (reference)',
       'unlisted mint: modules/task-execution/application/rfc726Namespace.ts: storedWorkspaceRef',
       'unlisted mint: modules/task-execution/application/rfc726NullUnion.ts: as WorkspaceRef',
       'unlisted mint: modules/task-execution/application/rfc726Projection.ts: sql<WorkspaceRef>',
@@ -810,6 +904,8 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
       'unlisted mint: modules/task-execution/application/rfc726Typeof.ts: as WorkspaceRef',
       'unlisted mint: modules/task-execution/application/rfc726Uncalled.ts: boundWorkspaceRef (reference)',
       'unlisted mint: modules/task-execution/application/rfc726Union.ts: as WorkspaceRef',
+      'unlisted mint: modules/task-execution/application/rfc727EngineCast.ts: as IsoHandle',
+      'unlisted mint: modules/task-execution/infrastructure/local/canonicalDelta.ts: boundWorkspaceRef',
     ])
   })
 
@@ -820,7 +916,7 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
         'export const a: WorkspaceRef | null = workspaceRefOrNull(stored)\n' +
         'export const b = { boundWorkspaceRef: 1, storedWorkspaceRef() {} }\n' +
         'export const c = value as VersionedRepositoryRef\n' +
-        'export interface D {\n  readonly worktreePath: WorkspaceRef\n  boundRepositoryRef(): void\n}\n',
+        'export interface D {\n  readonly worktreePath: WorkspaceRef\n  storedRepositoryRef(): void\n}\n',
     )
     expect(mintsIn(clean)).toEqual([])
   })

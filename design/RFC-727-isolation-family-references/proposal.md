@@ -2,7 +2,7 @@
 
 - **状态**：In Progress（2026-12-19，设计门之后；同日 Draft）。依据：只读 subagent 的调研（HEAD `e4c85dc6b`，Q1～Q7，`file:line` 逐条），本会话读码复核关键结论（platform 合同与 26 个生产引用方、18 处 `as IsoHandle`、drive 只在准备答 `ready`
   后启动、node_runs 的 iso 根只写容器路径且历史上从未写 `''`）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），
-  可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-19 通过（无 blocking，应改已折入 design §0～§2，记录见 design §5）。
+  可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-19 通过（无 blocking，应改已折入 design §0～§2，记录见 design §5）；实现门同日通过（无 blocking，处置与复验见 design §7），集中验证见 design §6。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.3 的 W5（“对外只给不透明的工作区引用，绝对路径不穿 public 合同”）；承接
   [RFC-726](../RFC-726-workspace-ref-brand/proposal.md) 的余项（design §4：隔离一族、`IsoHandle`、引擎与启动状态、物化空间，同时去掉它点名的边）。
 

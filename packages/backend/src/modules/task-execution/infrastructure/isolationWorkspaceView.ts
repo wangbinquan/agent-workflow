@@ -8,7 +8,7 @@ import type {
   IsolationWorkspaceScope,
 } from '@/modules/source-control/public/types'
 import { requireIsolationWorkspaceScope } from '@/modules/source-control/public/participants'
-import { type IsoHandle, type MergeBackConflict } from '@/platform/contracts/isolationWorkspace'
+import { type IsoHandle, type MergeBackConflict } from '../application/ports/isolationHandle'
 import type { Logger } from '@/platform/logging/logger'
 
 type ScopeAcquisition = () => IsolationWorkspaceScope | Promise<IsolationWorkspaceScope>
@@ -182,7 +182,7 @@ type ScopeConflictResult = Awaited<ReturnType<IsolationWorkspaceScope['resolveCo
 export async function resolveIsolatedConflict(
   conflict: MergeBackConflict,
   input: {
-    readonly containerPath: string
+    readonly containerPath: ScopeConflictInput['containerRef']
     readonly runAgent: ScopeConflictInput['runAgent']
     readonly log?: Logger
   },

@@ -8,6 +8,7 @@ import { Paths } from '@/platform/configuration/installationPaths'
 import { createTestIsolationBinding } from './helpers/executionKernel'
 // RFC-585: these handles come straight from createNodeIso (no Source Control scope); the helper binds the native discard.
 import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
+import { engineIsoHandle, repoRef, wsRef } from './helpers/workspaceRefs'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
@@ -51,7 +52,10 @@ import {
 } from '@/modules/task-execution/engine/kernel/isolation'
 import { markMergeFailed, mergeBackAndSettle } from '@/modules/task-execution/engine/kernel/merge'
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
-import { type CanonRepo, type IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type {
+  CanonRepo,
+  IsoHandle,
+} from '@/modules/task-execution/application/ports/isolationHandle'
 import { snapshotFullState } from '../src/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
@@ -121,7 +125,14 @@ async function seedTaskRow(db: PersistenceDb, worktreePath: string): Promise<str
 }
 
 function canonRepos(worktreePath: string): CanonRepo[] {
-  return [{ repoPath: worktreePath, worktreePath, mountPath: '', baseBranch: 'main' }]
+  return [
+    {
+      repoPath: repoRef(worktreePath),
+      worktreePath: wsRef(worktreePath),
+      mountPath: '',
+      baseBranch: 'main',
+    },
+  ]
 }
 
 function isolatedRunBinding(
@@ -197,7 +208,7 @@ describeEachProvider(
       expect(
         row?.checkpoints.find((checkpoint) => checkpoint.mountPath === '')?.nodeTree ?? null,
       ).toBeTruthy()
-      await discardNodeIso(nativeIsolationCleanup(), iso)
+      await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(iso))
       rmSync(repo, { recursive: true, force: true })
       rmSync(appHome, { recursive: true, force: true })
     })
@@ -246,7 +257,7 @@ describeEachProvider(
           expect(settle.detail).toContain('f.txt')
           expect(row?.mergeState).toBe('conflict-human')
         }
-        await discardNodeIso(nativeIsolationCleanup(), iso)
+        await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(iso))
         // 复原 canonical，供下一轮。
         await runGit(repo, ['checkout', '--', '.'])
       }
@@ -280,7 +291,7 @@ describeEachProvider(
         { mergeState: 'pending-merge', checkpoints: [{ mountPath: '', nodeTree }] },
       )
       await catchUpLegacySequenceTask(db, taskId)
-      await discardNodeIso(nativeIsolationCleanup(), iso)
+      await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(iso))
 
       const settle = await mergeBackAndSettle({
         binding,

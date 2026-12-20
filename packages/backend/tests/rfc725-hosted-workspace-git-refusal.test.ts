@@ -57,7 +57,10 @@ describe('RFC-725 hosted workspace git refusal', () => {
     const log = {
       warn: (message: string, fields?: unknown) => void warnings.push([message, fields]),
     }
-    const target = { worktreePath: HOSTED, repos: [{ worktreePath: HOSTED, mountPath: '' }] }
+    const target = {
+      worktreePath: wsRef(HOSTED),
+      repos: [{ worktreePath: wsRef(HOSTED), mountPath: '' }],
+    }
     const run = { id: 'run-1', checkpoints: [{ mountPath: '', preSnapshot: SNAPSHOT }] }
     const outcome = await rollbackNodeRunWorktrees(target, run, {}, log, refusal)
     expect(outcome.attempted).toBe(false)
@@ -72,7 +75,7 @@ describe('RFC-725 hosted workspace git refusal', () => {
 
   test('the canonical delta rejects, so the zero-delta warning stays silent', async () => {
     await expect(
-      countCanonicalFilesChanged([{ worktreePath: HOSTED, baseCommit: SNAPSHOT }], refusal),
+      countCanonicalFilesChanged([{ worktreePath: wsRef(HOSTED), baseCommit: SNAPSHOT }], refusal),
     ).rejects.toThrow("workspace git operation 'files-changed' is not available")
   })
 

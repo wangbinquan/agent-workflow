@@ -1,5 +1,6 @@
 // RFC-585: these handles come straight from createNodeIso (no Source Control scope); the helper binds the native discard.
 import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
+import { engineIsoHandle } from './helpers/workspaceRefs'
 // RFC-370's native ownership split must preserve existing function/class
 // identity. Old direct consumers continue to use the exact native helpers;
 // cleanup alone owns the Task receipt shell.
@@ -62,7 +63,7 @@ describe('RFC-370 isolation native compatibility', () => {
           return reads > 1
         },
       })
-      await discardNodeIso(nativeIsolationCleanup(), handle)
+      await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(handle))
       expect(reads).toBe(1)
       expect(existsSync(iso)).toBe(false)
       expect(existsSync(join(canon, 'base.txt'))).toBe(true)

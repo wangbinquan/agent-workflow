@@ -13,6 +13,7 @@ import { createExecutionScopeIndex } from '@/modules/task-execution/domain/execu
 import type { SchedulerRuntimeTopology } from '@/modules/task-execution/application/ports/taskExecutionTopology'
 import type { BoundRunTaskOptions } from '@/modules/task-execution/composition/taskEngineRuntimeOptions'
 import { triggerPreflightIssue } from '@/modules/resource-catalog/domain/triggerPreflight'
+import { wsRef } from './helpers/workspaceRefs'
 
 type Calls = Record<string, unknown[]>
 
@@ -182,7 +183,10 @@ test('workspace, rules, dynamic-workflow persistence and the review lock forward
   raw.ensureWorkspaceProfiles = true
   expect(ports.workspace.ensureProfiles).toBe(true)
   expect(
-    await ports.workspace.ensureExcludeProfile({ workspaceRef: '/wt', directChildMounts: ['lib'] }),
+    await ports.workspace.ensureExcludeProfile({
+      workspaceRef: wsRef('/wt'),
+      directChildMounts: ['lib'],
+    }),
   ).toEqual({ version: 1, digest: 'digest-1' })
   expect(calls.bind).toEqual([{ workspaceRef: '/wt' }])
   expect(calls.ensure).toEqual([{ directChildMounts: ['lib'] }])

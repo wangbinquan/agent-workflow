@@ -11,6 +11,7 @@
 //     reset) and the after-commit publication of committed events.
 import type { Task, TaskStatus } from '@agent-workflow/shared'
 import type { CommittedEventRef } from '@/platform/events/committed/types'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { RollbackOutcome } from '../../domain/nodeRunRollbackOutcome'
 import type {
   TaskLifecycleTransitionedPayloadV1,
@@ -159,8 +160,8 @@ export interface FrozenTaskTriggerRow {
 /** The workspace a continuation rolls back: the task's root and mounts, never a database handle. */
 export interface TaskRouteRollbackTarget {
   taskId?: string
-  worktreePath: string
-  repos: Array<{ worktreePath: string; mountPath: string }>
+  worktreePath: WorkspaceRef | ''
+  repos: Array<{ worktreePath: WorkspaceRef | ''; mountPath: string }>
 }
 
 /** What the live-child kill reports (the platform's stale-run kill outcome). */

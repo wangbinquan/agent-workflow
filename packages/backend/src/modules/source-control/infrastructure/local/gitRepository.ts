@@ -844,8 +844,8 @@ export async function createWorktree(opts: CreateWorktreeOptions): Promise<Creat
           preparedCommit: baseCommit,
         })
         const provenance: WorktreeCleanupProvenance = {
-          repoPath: opts.repoPath,
-          worktreePath,
+          repoPath: opts.repoPath as WorktreeCleanupProvenance['repoPath'],
+          worktreePath: worktreePath as WorktreeCleanupProvenance['worktreePath'],
           branch,
           branchRef,
           branchBefore,
@@ -872,8 +872,8 @@ export async function createWorktree(opts: CreateWorktreeOptions): Promise<Creat
       await applySparseSubdir(worktreePath, opts.sparseSubdir, opts.signal)
     }
     cleanup = {
-      repoPath: opts.repoPath,
-      worktreePath,
+      repoPath: opts.repoPath as WorktreeCleanupProvenance['repoPath'],
+      worktreePath: worktreePath as WorktreeCleanupProvenance['worktreePath'],
       branch,
       branchRef,
       branchBefore,
@@ -1395,9 +1395,10 @@ async function checkoutWorkingBranch(opts: {
     )
   }
 
+  // RFC-727: the provenance names the worktree and its source repository by the module's references (host paths here).
   const provenance: WorktreeCleanupProvenance = {
-    repoPath,
-    worktreePath,
+    repoPath: repoPath as WorktreeCleanupProvenance['repoPath'],
+    worktreePath: worktreePath as WorktreeCleanupProvenance['worktreePath'],
     branch,
     branchRef,
     branchBefore,

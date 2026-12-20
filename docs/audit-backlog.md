@@ -118,6 +118,14 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 2026-12-18：只改文档的 `ce945273` 的主 CI run 50313002781，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/memory-actor-query-continuity.test.tsx` 的一条用例在 afterEach 抛同一句（逃出的仍是 `PUT http://daemon.test/api/clarify/nr_clarify/draft`）；前端代码与 `85558fb9` 相同（其 run 50310433926 两个前端分片都通过）。不算通过、未重跑；owner 待定。
 - 2026-12-18：RFC-723 提交 `6717e42bc`（后端与文档，不改前端）的主 CI run 50442068704，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/notice-banner.test.tsx` 的“last task banner dismissal moves focus to the active section destination”在 afterEach 抛同一句（逃出的是 `PUT http://localhost/api/clarify/nr_clarify/draft`；4,077 个用例 1 败）；前端代码与 `c60fba837` 相同（其 run 50431941175 两个前端分片都通过），其余 26 格全过。不算通过、未重跑；owner 待定。
 
+## 后端 PostgreSQL：RFC-678 房间金样的迟到踢人靠固定 2.8 s 等待，机器负载高时等不到（2026-12-19，RFC-727 集中验证顺带发现，归属待定，未修）
+
+- **现象**：本地的 PostgreSQL 半边（385 个文件一个进程，同时另有一个门在跑用例）里，`tests/rfc678-workgroup-task-room-into-task-execution-boundary.test.ts` 的 `updateConfigDismissalLateKick` [postgresql]
+  期望的 `task.lifecycle-transitioned.v1`（`workgroup-task-room.dismissed-humans-kick.v1`）身份没出现、`identities` 为空，用时 5,354 ms；RFC-727 的候选与它的基线 `986f6a7ba` 在安静的机器上各跑 3 次都通过（约 4.0 s），
+  设计门的 PostgreSQL 运行里它也通过（4,185 ms）。不算通过、未在 CI 出现。
+- **原因**（读码）：`tests/helpers/workgroupTaskRoomGoldens.ts` 的场景在调用后固定 `Bun.sleep(2_800)` 再收集落库的事件身份（`settleMs`），迟到的踢人若在窗口之后才提交就漏记。
+- **待办**（owner 待定：RFC-678 房间金样的维护方）：改成等到预期的事件出现（带上限的轮询）再收集；修好之前同一形态的红按本条归因，不以重跑转绿作为通过依据。
+
 ## 后端应用池：托管备份目录的操作声明跨文件残留，之后在作用域里复位路由再组合的用例闭合检查失败（2026-12-16，RFC-711 实现门顺带发现，归属待定，未修）
 
 - **现象**：按推送 CI 的应用池单元跑（不隔离、`AW_TEST_SHARED_APP_POOL=1`），3 号分片单元 8（49 个文件，种子 711）里 `tests/rfc247-api-docs.test.ts` 的 AC-22 两个用例（“changing a route’s permission changes what the docs

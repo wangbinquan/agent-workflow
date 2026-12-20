@@ -26,7 +26,6 @@ import type {
   WorkspaceChangeMessage,
 } from '@/modules/source-control/public/types'
 import { sha256Hex } from '@/platform/contracts/hash'
-import { boundRepositoryRef, boundWorkspaceRef } from '@/modules/source-control/public/types'
 import { createLogger, type Logger } from '@/platform/logging/logger'
 import { createLocalEffectAttemptObserver } from '../application/localEffectObserver'
 import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
@@ -67,14 +66,13 @@ export async function runCommitPush(
   deps: CommitPushDeps,
 ): Promise<{ nodeRunId: string; meta: CommitPushMeta; processUnreaped?: true }> {
   const repositoryGitWorkspaces = selectRepositoryGitWorkspaceFactory(deps.repositoryGitWorkspaces)
-  // RFC-726: the engine's request does not carry the brand yet (a commit runs in a bound workspace).
+  // RFC-727: the engine's request carries the mount's references (minted where the drive loads its mounts).
   const workspace = bindRepositoryGitWorkspace(repositoryGitWorkspaces, {
     taskId: params.taskId,
-    workspaceRef: boundWorkspaceRef(params.worktreePath),
-    repositoryRef: boundRepositoryRef(params.repositoryIdentity ?? params.worktreePath),
+    workspaceRef: params.worktreePath,
+    repositoryRef: params.repositoryIdentity,
   })
   const log = deps.log ?? createLogger('commit-push')
-  const W = workspace.workspaceRef
   const remote = params.pushRemote ?? 'origin'
   const publicationSubject: RepositoryPublicationSubject =
     params.ownerUserId === undefined ||
@@ -128,7 +126,7 @@ export async function runCommitPush(
       repoSlug: params.repoSlug ?? '',
     },
     resourceKeys: [
-      `repository:${sha256Hex(`${params.repositoryIdentity ?? W}\u0000${remote}\u0000${params.repoBranch}`)}`,
+      `repository:${sha256Hex(`${params.repositoryIdentity}\u0000${remote}\u0000${params.repoBranch}`)}`,
     ],
   })
   // Repository publication owns the remote branch turn. The existing short

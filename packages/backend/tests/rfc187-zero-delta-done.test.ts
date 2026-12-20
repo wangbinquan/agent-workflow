@@ -134,10 +134,10 @@ describe('RFC-187 §4 — source locks', () => {
       'countCanonicalFilesChanged(state.repos, state.opts.workspaceGitOperations)',
     )
     // per-repo worktree+base, not the task-level parent.
-    // RFC-726: each mount's own worktree is bound to a workspace reference at this edge (the engine's mounts carry no brand
-    // yet); compared without whitespace, the call still diffs every repository at its worktree and base.
+    // RFC-727: the engine's mounts carry the workspace reference (minted where the drive loads them); compared without
+    // whitespace, the call still diffs every repository at its own worktree and base.
     expect(canonicalDelta.replace(/\s+/g, '')).toContain(
-      'git.filesChanged(boundWorkspaceRef(r.worktreePath),r.baseCommitasstring)',
+      'git.filesChanged(r.worktreePath,r.baseCommitasstring)',
     )
     expect(`${nodeMechanics}\n${canonicalDelta}`).not.toContain(
       'filesChanged(task.worktreePath, task.baseCommit)',
@@ -156,8 +156,19 @@ describe('RFC-187 §4 — source locks', () => {
       ),
       'utf8',
     )
-    // RFC-395 II-a A2: per-repository base comes from the shared TaskRepo contract.
-    expect(mechanicsState).toContain('readonly repos: TaskRepositoryMount[]')
+    // RFC-395 II-a A2: per-repository base comes from the shared TaskRepo contract. RFC-727: the engine's own mount type
+    // (task-execution ports) keeps every field of the platform mount but the two references, which it brands.
+    expect(mechanicsState).toContain('readonly repos: TaskEngineMount[]')
+    const engineMount = readFileSync(
+      resolve(
+        import.meta.dir,
+        '../src/modules/task-execution/application/ports/taskEngineMount.ts',
+      ),
+      'utf8',
+    )
+    expect(engineMount).toContain(
+      "TaskEngineMount extends Omit<TaskRepositoryMount, 'repoPath' | 'worktreePath'>",
+    )
     const repositoryContract = readFileSync(
       resolve(import.meta.dir, '../src/platform/taskRepository.ts'),
       'utf8',

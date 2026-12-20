@@ -21,30 +21,38 @@ import {
   undoPriorShardDeltaInIso,
   type SubmoduleMergeResolutions,
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
-import { type IsoHandle, type MergeBackConflict } from '@/platform/contracts/isolationWorkspace'
+import type { NativeIsoHandle, NativeMergeBackConflict } from './nativeIsolationHandle'
+import type { RepositoryRef, WorkspaceRef } from '../../domain/workspaceRef'
 import {
   gitBlobHashes,
   gitChangedFiles,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '@/platform/execution/local/gitProcess'
 
+/**
+ * RFC-727: the native mechanics work on host paths; this adapter is the port boundary, so it brands what it hands out
+ * (a native path is the workspace or repository reference the port spells) and hands the native code plain strings.
+ */
+const workspaceRefOf = (path: string) => path as WorkspaceRef
+const repositoryRefOf = (path: string) => path as RepositoryRef
+
 /** Task-image preparation uses precisely the same conflict interpretation. */
 export function prepareLocalIsolationConflict(conflict: IsolationConflict, containerRef: string) {
   return prepareConflictResolution(nativeConflict(conflict), { containerPath: containerRef })
 }
 
-function describeWorkspace(handle: IsoHandle): IsolationWorkspace {
+function describeWorkspace(handle: NativeIsoHandle): IsolationWorkspace {
   return {
     taskId: handle.taskId,
     key: handle.nodeRunId,
     dbNodeRunId: handle.dbNodeRunId,
-    isolationRef: handle.containerPath,
-    workspaceRef: handle.containerPath,
+    isolationRef: workspaceRefOf(handle.containerPath),
+    workspaceRef: workspaceRefOf(handle.containerPath),
     passthrough: handle.passthrough,
     repositories: handle.repos.map((repo) => ({
-      repositoryRef: repo.repoPath,
-      canonicalRef: repo.canonWorktreePath,
-      workspaceRef: repo.isoWorktreePath,
+      repositoryRef: repositoryRefOf(repo.repoPath),
+      canonicalRef: workspaceRefOf(repo.canonWorktreePath),
+      workspaceRef: workspaceRefOf(repo.isoWorktreePath),
       mount: repo.mountPath,
       baseBranch: repo.baseBranch,
       baseSnapshot: repo.baseSnapshot,
@@ -57,7 +65,7 @@ function describeWorkspace(handle: IsoHandle): IsolationWorkspace {
   }
 }
 
-function nativeHandle(workspace: IsolationWorkspace): IsoHandle {
+function nativeHandle(workspace: IsolationWorkspace): NativeIsoHandle {
   return {
     taskId: workspace.taskId,
     nodeRunId: workspace.key,
@@ -81,7 +89,7 @@ function nativeHandle(workspace: IsolationWorkspace): IsoHandle {
 }
 
 /** Native topology mutations survive both completion and rejection. */
-function retainTopology(workspace: IsolationWorkspace, handle: IsoHandle): void {
+function retainTopology(workspace: IsolationWorkspace, handle: NativeIsoHandle): void {
   for (let index = 0; index < handle.repos.length; index += 1) {
     const target = workspace.repositories[index]!
     const native = handle.repos[index]!
@@ -92,21 +100,21 @@ function retainTopology(workspace: IsolationWorkspace, handle: IsoHandle): void 
   }
 }
 
-function describeConflict(conflict: MergeBackConflict): IsolationConflict {
+function describeConflict(conflict: NativeMergeBackConflict): IsolationConflict {
   return {
     mount: conflict.mountPath,
     paths: conflict.paths,
     mergedTree: conflict.mergedTree,
     rawConflictOutput: conflict.rawConflictOutput,
     base: conflict.base,
-    canonicalRef: conflict.canonWorktreePath,
+    canonicalRef: workspaceRefOf(conflict.canonWorktreePath),
     taskBaseHead: conflict.taskBaseHead,
     salvagedPaths: conflict.salvagedPaths,
     forcedRelativePaths: conflict.forcedRepoRelPaths,
   }
 }
 
-function nativeConflict(conflict: IsolationConflict): MergeBackConflict {
+function nativeConflict(conflict: IsolationConflict): NativeMergeBackConflict {
   return {
     mountPath: conflict.mount,
     paths: conflict.paths,
@@ -241,13 +249,15 @@ function bindLocalIsolationWorkspace(
     async resolveConflict(conflict, input) {
       const result = await resolveConflictWithAgent(nativeConflict(conflict), {
         containerPath: input.containerRef,
-        runAgent: input.runAgent,
+        // The native resolver hands the agent its resolve-iso path; the port's agent receives it as a reference.
+        runAgent: (prompt, cwd, manifest) => input.runAgent(prompt, workspaceRefOf(cwd), manifest),
         ...(input.log === undefined ? {} : { log: input.log }),
       })
       return {
         resolved: result.resolved,
         unresolved: result.unresolved,
-        resolveWorkspaceRef: result.resolveIsoPath,
+        resolveWorkspaceRef:
+          result.resolveIsoPath === null ? null : workspaceRefOf(result.resolveIsoPath),
       }
     },
     completeHumanConflict: (workspace, trees, log) =>

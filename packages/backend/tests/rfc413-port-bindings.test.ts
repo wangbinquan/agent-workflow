@@ -7,7 +7,7 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Semaphore } from '@/platform/contracts/semaphore'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '@/modules/task-execution/application/ports/isolationHandle'
 import type { IsolationMechanicsPorts } from '@/modules/task-execution/application/ports/isolationMechanics'
 import { createIsolationMechanicsPorts } from '@/modules/task-execution/composition/isolationMechanicsBinding'
 import type { TaskMechanicsState } from '@/modules/task-execution/composition/taskMechanicsState'
@@ -15,6 +15,7 @@ import { createWrapperRunLedgerPorts } from '@/modules/task-execution/compositio
 import { completeFrameMerges } from '@/modules/task-execution/engine/kernel/mergeRecovery'
 import { createWrapperWorkspace } from '@/modules/task-execution/engine/wrapper/wrapperWorkspace'
 import { prepareConsumedInputs } from '@/modules/task-execution/infrastructure/consumedInputsParticipant'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 function logger(warnings: string[] = []) {
   const log = {
@@ -200,7 +201,7 @@ function handleFor(id: string, repos: IsoHandle['repos'] = []): IsoHandle {
     taskId: 'task-1',
     nodeRunId: id,
     dbNodeRunId: id,
-    containerPath: `/iso/${id}`,
+    containerPath: wsRef(`/iso/${id}`),
     passthrough: false,
     repos,
   }
@@ -350,9 +351,9 @@ function workspacePorts(git: {
 }) {
   const handle = handleFor('wrapper-1', [
     {
-      repoPath: '/repo-app',
-      canonWorktreePath: '/wt-app',
-      isoWorktreePath: '/iso/app',
+      repoPath: repoRef('/repo-app'),
+      canonWorktreePath: wsRef('/wt-app'),
+      isoWorktreePath: wsRef('/iso/app'),
       mountPath: 'app',
       baseBranch: 'main',
       baseSnapshot: 'base-app',
@@ -363,9 +364,9 @@ function workspacePorts(git: {
       pendingSubResolves: [],
     },
     {
-      repoPath: '/repo-lib',
-      canonWorktreePath: '/wt-lib',
-      isoWorktreePath: '/iso/lib',
+      repoPath: repoRef('/repo-lib'),
+      canonWorktreePath: wsRef('/wt-lib'),
+      isoWorktreePath: wsRef('/iso/lib'),
       mountPath: 'lib',
       baseBranch: 'main',
       baseSnapshot: 'base-lib',

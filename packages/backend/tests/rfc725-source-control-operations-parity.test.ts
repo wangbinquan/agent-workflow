@@ -193,8 +193,8 @@ async function settle<T>(work: () => Promise<T>): Promise<unknown> {
 
 describe('RFC-725 parity: node rollback', () => {
   const single = (repo: string) => ({
-    worktreePath: repo,
-    repos: [{ worktreePath: repo, mountPath: '' }],
+    worktreePath: wsRef(repo),
+    repos: [{ worktreePath: wsRef(repo), mountPath: '' }],
   })
 
   test('single-root rollback restores the pre-snapshot', async () => {
@@ -303,10 +303,10 @@ describe('RFC-725 parity: node rollback', () => {
       rfc725NodeRollback(
         'standalone',
         {
-          worktreePath: join(root, 'ws'),
+          worktreePath: wsRef(join(root, 'ws')),
           repos: [
-            { worktreePath: a, mountPath: 'a' },
-            { worktreePath: b, mountPath: 'b' },
+            { worktreePath: wsRef(a), mountPath: 'a' },
+            { worktreePath: wsRef(b), mountPath: 'b' },
           ],
         },
         {
@@ -342,10 +342,10 @@ describe('RFC-725 parity: node rollback', () => {
       rfc725NodeRollback(
         'standalone',
         {
-          worktreePath: join(root, 'ws'),
+          worktreePath: wsRef(join(root, 'ws')),
           repos: [
-            { worktreePath: a, mountPath: 'a' },
-            { worktreePath: b, mountPath: 'b' },
+            { worktreePath: wsRef(a), mountPath: 'a' },
+            { worktreePath: wsRef(b), mountPath: 'b' },
           ],
         },
         {
@@ -364,7 +364,10 @@ describe('RFC-725 parity: node rollback', () => {
 
   test('probe: hosted references (not in the transcript)', async () => {
     const { lines, log } = recordingLog()
-    const target = { worktreePath: HOSTED, repos: [{ worktreePath: HOSTED, mountPath: '' }] }
+    const target = {
+      worktreePath: wsRef(HOSTED),
+      repos: [{ worktreePath: wsRef(HOSTED), mountPath: '' }],
+    }
     const act = await settle(() =>
       rfc725NodeRollback(
         'hosted',
@@ -777,7 +780,7 @@ describe('RFC-725 parity: storage root and hosted locations', () => {
       persisted: await rfc725IsolationRoot(appHome, {
         taskId: 'rfc725-iso-task',
         nodeRunId: 'node-2',
-        persistedWorkspaceRef: join(appHome, 'iso', 'rfc725-iso-task', 'node-2-g1'),
+        persistedWorkspaceRef: wsRef(join(appHome, 'iso', 'rfc725-iso-task', 'node-2-g1')),
       }),
       legacy: await rfc725IsolationRoot(appHome, {
         taskId: 'rfc725-iso-task',
@@ -824,7 +827,7 @@ describe('RFC-725 parity: storage root and hosted locations', () => {
     )
     const scope = await session.scope()
     await scope.chooseGeneration('nodeA')
-    await scope.head('cs-workspace:01JR725PARENT0000000000000/worktrees/parent')
+    await scope.head(wsRef('cs-workspace:01JR725PARENT0000000000000/worktrees/parent'))
     check('storage-root/hosted-request', { requests }, '/nonexistent-root')
   })
 

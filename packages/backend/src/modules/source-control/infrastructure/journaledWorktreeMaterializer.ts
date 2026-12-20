@@ -9,16 +9,18 @@ import {
   type WorktreeLifecycleHookEvent,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { type WorktreeCleanupProvenance } from '@/modules/source-control/domain/gitRepositoryModel'
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/domain/workspaceRef'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { syncSubmodules } from '@/modules/source-control/infrastructure/local/gitSubmodule'
 import { resolveSubmoduleParams } from '@/modules/source-control/infrastructure/local/submoduleParams'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { materializeWorktree } from './workspaceMaterializer'
 
+// RFC-727: the provenance's references are the module's brands — type-only: the parse is the plain string schema.
 const provenanceSchema = z
   .object({
-    repoPath: z.string(),
-    worktreePath: z.string(),
+    repoPath: z.string() as unknown as z.ZodType<RepositoryRef>,
+    worktreePath: z.string() as unknown as z.ZodType<WorkspaceRef>,
     branch: z.string(),
     branchRef: z.string(),
     branchBefore: z.string().nullable(),
@@ -85,8 +87,8 @@ export function createJournaledWorktreeMaterializer(input: {
           event.stage === 'post-add-before-submodules')
       ) {
         const intent: WorktreeCleanupProvenance = {
-          repoPath: event.repoPath,
-          worktreePath: event.worktreePath,
+          repoPath: event.repoPath as RepositoryRef,
+          worktreePath: event.worktreePath as WorkspaceRef,
           branch: event.branch,
           branchRef: event.branchRef,
           branchBefore: event.branchBefore,

@@ -121,10 +121,10 @@ test('existence checks answer from the platform state without waking a dormant p
 
 test('orphan sweeps visit only running parents', async () => {
   const f = harness({ live: 'running', paused: 'dormant' })
-  expect(await f.maintenance.listScratchDirectories()).toEqual([
+  expect<unknown>(await f.maintenance.listScratchDirectories()).toEqual([
     { taskId: 'leaf', path: 'cs-workspace:live/scratch/leaf' },
   ])
-  expect(await f.maintenance.listWorktreeLeaves()).toEqual([
+  expect<unknown>(await f.maintenance.listWorktreeLeaves()).toEqual([
     { taskId: 'leaf', path: 'cs-workspace:live/scratch/leaf' },
   ])
   expect(await f.maintenance.listIsoTaskIds()).toEqual(['iso-task'])

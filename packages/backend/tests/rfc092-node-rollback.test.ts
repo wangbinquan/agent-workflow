@@ -39,6 +39,7 @@ import { rollbackNodeRunWorktrees } from '../src/modules/task-execution/infrastr
 import type { RollbackTarget } from '../src/modules/task-execution/infrastructure/nodeRollback'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { createLogger } from '../src/platform/logging/logger'
+import { wsRef } from './helpers/workspaceRefs'
 
 const ulid = monotonicFactory()
 const log = createLogger('test.rfc092-node-rollback')
@@ -66,15 +67,15 @@ function expectDirty(repo: string): void {
 }
 
 function singleTarget(repo: string): RollbackTarget {
-  return { worktreePath: repo, repos: [{ worktreePath: repo, mountPath: '' }] }
+  return { worktreePath: wsRef(repo), repos: [{ worktreePath: wsRef(repo), mountPath: '' }] }
 }
 
 function multiTarget(container: string, repoA: string, repoB: string): RollbackTarget {
   return {
-    worktreePath: container,
+    worktreePath: wsRef(container),
     repos: [
-      { worktreePath: repoA, mountPath: 'repo-a' },
-      { worktreePath: repoB, mountPath: 'repo-b' },
+      { worktreePath: wsRef(repoA), mountPath: 'repo-a' },
+      { worktreePath: wsRef(repoB), mountPath: 'repo-b' },
     ],
   }
 }
@@ -254,7 +255,7 @@ describe('RFC-092 rollbackNodeRunWorktrees (shared rollback authority)', () => {
       {
         ...multiTarget(legacyWorktree, repoA, repoB),
         repos: [
-          { mountPath: '', worktreePath: legacyWorktree },
+          { mountPath: '', worktreePath: wsRef(legacyWorktree) },
           ...multiTarget(legacyWorktree, repoA, repoB).repos,
         ],
       },

@@ -1,5 +1,6 @@
 import type { TaskStatus, TriggerContext, WorkflowDefinition } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from './isolationHandle'
+import type { TaskEngineTaskSnapshot } from './taskEngineApplicationPersistence'
 import type { TaskRepositoryCheckpoint } from '../../domain/taskCheckpoint'
 import type {
   ChildWorkflowLaunchRequest,
@@ -26,7 +27,8 @@ export interface ChildCallTaskFacts {
   readonly invocationDepth: number
   readonly parentTaskId: string | null
   readonly ownerUserId: string | null
-  readonly worktreePath: string
+  /** RFC-727: the task root as the drive loaded it (a borrowed child space falls back to it). */
+  readonly worktreePath: TaskEngineTaskSnapshot['worktreePath']
   readonly branch: string | null
   readonly repos: readonly { readonly mountPath: string; readonly worktreePath: string }[]
   readonly collaboratorUserIds: readonly string[]
@@ -147,7 +149,7 @@ export interface ChildCallWorkspacePort extends Pick<
   /** Rebuild an adopted call row's iso from its persisted columns (replay idiom). */
   restoreIso(input: {
     nodeRunId: string
-    workspaceRef: string | null
+    workspaceRef: IsoHandle['containerPath'] | null
     baseSnapshots: Record<string, string>
     checkpoints: readonly TaskRepositoryCheckpoint[]
   }): Promise<IsoHandle>

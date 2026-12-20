@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { monotonicFactory } from 'ulid'
 import { createNodeIso } from '@/modules/source-control/infrastructure/local/nodeIsolation'
-import { type CanonRepo } from '@/platform/contracts/isolationWorkspace'
+import type { NativeCanonRepo as CanonRepo } from '@/modules/source-control/infrastructure/local/nativeIsolationHandle'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import {

@@ -1,5 +1,6 @@
 // RFC-585: these handles come straight from createNodeIso (no Source Control scope); the helper binds the native discard.
 import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
+import { engineIsoHandle } from './helpers/workspaceRefs'
 // RFC-130 D15 / T3c2 — crash-safety: the deriveFrontier merge_state gate + the
 // resume-time pending-merge replay.
 //
@@ -30,7 +31,7 @@ import {
   snapshotNodeIsoFinal,
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
-import { type CanonRepo } from '@/platform/contracts/isolationWorkspace'
+import type { NativeCanonRepo as CanonRepo } from '@/modules/source-control/infrastructure/local/nativeIsolationHandle'
 import { deriveFrontier } from './helpers/frontierSelection'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
@@ -183,7 +184,7 @@ describe('RFC-130 crash replay (D15 gate + T3c2 replay)', () => {
     const handle = await createNodeIso({ appHome: h.appHome, taskId, nodeRunId: 'r-A', canonRepos })
     writeFileSync(join(handle.repos[0]!.isoWorktreePath, 'produced.txt'), 'by node A\n')
     const nodeTrees = await snapshotNodeIsoFinal(handle)
-    await discardNodeIso(nativeIsolationCleanup(), handle) // simulate the worktree being gone after a crash
+    await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(handle)) // simulate the worktree being gone after a crash
 
     const nrId = ulid()
     await nodeRunFixture(h.db, {

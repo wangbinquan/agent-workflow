@@ -299,7 +299,7 @@ describeEachProvider('RFC-395 II-a A2 task creation and checkpoints', (harness) 
       const queried = (await new DrizzleTaskRollbackQueries(harness.db).load(id))!
       const loaded = (await loadNodeRollbackTarget(harness.db, id))!
       expect(loaded.repos).toEqual([...queried.repositories])
-      expect(
+      expect<unknown>(
         planTaskCheckpointRollback(
           queried.repositories.map((repo) => ({
             mountPath: repo.mountPath,

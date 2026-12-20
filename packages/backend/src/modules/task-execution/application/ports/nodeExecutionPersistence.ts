@@ -1,4 +1,5 @@
 import type { MergeStateOrNull, NodeRunStatus } from '@agent-workflow/shared'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 
 import type {
   NodeRunIdentitySnapshot,
@@ -27,6 +28,11 @@ export interface NodeExecutionSnapshot
     NodeRunInputView {
   /** II-a 既有选择端口的尝试编号别名；由适配器与 attemptIndex 同源投影。 */
   readonly retryIndex: number
+  /**
+   * RFC-727: the stored isolation root (the container path the kernel persisted at `begin-isolation`; NULL when none
+   * was recorded — passthrough, a cleared wrapper re-entry), decoded by the adapters that implement this port.
+   */
+  readonly isoWorktreePath: WorkspaceRef | null
 }
 
 export interface NodeExecutionOutputSnapshot {

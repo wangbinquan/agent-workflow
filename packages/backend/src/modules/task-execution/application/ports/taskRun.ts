@@ -6,7 +6,7 @@ import type {
 } from '@agent-workflow/shared'
 import type { ExecutionScopeIndex } from '../../domain/executionScope'
 import type { TaskEngineKind, TaskScopeOutcome } from '../../domain/taskEngine'
-import type { TaskRepositoryMount } from '../../domain/taskRepository'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { ResolvedTaskDriveConfig } from '../drive/taskDriveTypes'
 import type { DynamicWorkflowPersistence } from './dynamicWorkflowPersistence'
 import type { Logger } from './executionKernel'
@@ -19,6 +19,7 @@ import type {
 import type { TaskExecutionContextRef } from './taskExecutionTopology'
 import type { TaskOwnershipPersistence } from './taskOwnershipPersistence'
 import type { TaskRuntimeLifecyclePersistence } from './taskRuntimeLifecyclePersistence'
+import type { TaskEngineMount } from './taskEngineMount'
 
 /**
  * RFC-408 — the facts the task control plane has established before a drive: the composition
@@ -30,7 +31,7 @@ export interface TaskDrivePreparation<Admission> {
   readonly collaborators: readonly TaskEngineCollaboratorSnapshot[]
   readonly admission: Admission
   readonly definition: WorkflowDefinition
-  readonly repos: TaskRepositoryMount[]
+  readonly repos: TaskEngineMount[]
   readonly triggerContext: TriggerContext | null
   readonly inputsMap: Record<string, string>
   readonly scopeIndex: ExecutionScopeIndex
@@ -78,12 +79,9 @@ export interface TaskRunPorts<Admission> {
   }
   readonly workspace: {
     readonly ensureProfiles: boolean
-    project(
-      task: TaskEngineTaskSnapshot,
-      rows: readonly TaskRepositoryMount[],
-    ): TaskRepositoryMount[]
+    project(task: TaskEngineTaskSnapshot, rows: readonly TaskEngineMount[]): TaskEngineMount[]
     ensureExcludeProfile(input: {
-      readonly workspaceRef: string
+      readonly workspaceRef: WorkspaceRef
       readonly directChildMounts: string[]
     }): Promise<{ readonly version: number; readonly digest: string }>
   }

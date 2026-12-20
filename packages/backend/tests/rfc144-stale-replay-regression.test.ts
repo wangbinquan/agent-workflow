@@ -1,5 +1,6 @@
 // RFC-585: these handles come straight from createNodeIso (no Source Control scope); the helper binds the native discard.
 import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
+import { engineIsoHandle } from './helpers/workspaceRefs'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { withTargetMintIdentity } from './helpers/rfc395Mint'
@@ -60,7 +61,7 @@ import {
   snapshotNodeIsoFinal,
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
-import { type CanonRepo } from '@/platform/contracts/isolationWorkspace'
+import type { NativeCanonRepo as CanonRepo } from '@/modules/source-control/infrastructure/local/nativeIsolationHandle'
 import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
 // RFC-413: the wrapper iso helper moved into engine/kernel/wrapperIsolation.ts on the isolation mechanics ports;
 // the cases drive it through the real binding over the fake execution state.
@@ -171,7 +172,7 @@ async function fabricateCrashWindowRow(h: Harness, taskId: string, runId: string
   const handle = await createNodeIso({ appHome: h.appHome, taskId, nodeRunId: runId, canonRepos })
   writeFileSync(join(handle.repos[0]!.isoWorktreePath, 'produced.txt'), 'stale generation\n')
   const nodeTrees = await snapshotNodeIsoFinal(handle)
-  await discardNodeIso(nativeIsolationCleanup(), handle)
+  await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(handle))
   await nodeRunFixture(h.db, {
     id: runId,
     taskId,

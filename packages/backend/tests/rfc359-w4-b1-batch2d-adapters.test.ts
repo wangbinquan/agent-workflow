@@ -349,7 +349,7 @@ describeEachProvider('RFC-359 W4-B1 批 2d —— merge_state 迁移', (harness)
     const rows = await readNodeRunFixtures(db, { id: runId }).then((rows) =>
       rows.map((row) => ({ mergeState: row.mergeState, iso: row.isoWorktreePath })),
     )
-    expect(rows[0]).toEqual({ mergeState: 'isolating', iso: '/tmp/iso' })
+    expect<unknown>(rows[0]).toEqual({ mergeState: 'isolating', iso: '/tmp/iso' })
     // 非法迁移（isolating 上 mark-merged）/ 不存在的 run：tryTransition 折成 false，transition 抛错。
     expect(
       await persistence.tryTransition({ nodeRunId: runId, event: { kind: 'mark-merged' } }),

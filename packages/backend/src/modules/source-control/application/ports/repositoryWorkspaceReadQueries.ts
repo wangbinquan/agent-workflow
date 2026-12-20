@@ -11,10 +11,11 @@ export interface RepositoryWorkspaceReadQueries extends WorkspacePresenceQueries
     fromCommit: string,
   ): Promise<{ diff: string; truncated: boolean }>
   /** Derive the existing isolation reference without creating or restoring it (RFC-725: under the selection's own root).
-   * RFC-726: the derived root is a reference this module mints; the persisted input stays the isolation family's (next step). */
+   * RFC-726: the derived root is a reference this module mints. RFC-727: the persisted input is the node run's stored
+   * isolation root (`null`: none recorded). */
   isolationRoot(input: {
     taskId: string
     nodeRunId: string
-    persistedWorkspaceRef: string | null
+    persistedWorkspaceRef: WorkspaceRef | null
   }): WorkspaceRef | Promise<WorkspaceRef>
 }

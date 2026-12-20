@@ -1,11 +1,12 @@
 import type { PlannedRepo, PlannedDirectoryNode } from '@agent-workflow/shared'
+import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 
 /** Task-private receiving facts for workspace admission and old-task recovery.
  * The root structurally binds SC results; Task imports no SC implementation or
  * legacy service type. This does not replace RFC-362's offered participants. */
 interface WorktreeCleanupProvenance {
-  repoPath: string
-  worktreePath: string
+  repoPath: RepositoryRef
+  worktreePath: WorkspaceRef
   branch: string
   branchRef: string
   branchBefore: string | null
@@ -13,7 +14,7 @@ interface WorktreeCleanupProvenance {
 }
 
 export interface ResolvedRepoSource {
-  repoPath: string
+  repoPath: RepositoryRef | ''
   baseBranch: string | undefined
   /** First concrete commit persisted by the preparation operation; display keeps baseBranch. */
   resolvedCommit?: string
@@ -29,13 +30,13 @@ export interface ResolvedRepoSource {
 
 export interface MaterializedRepo {
   repoIndex: number
-  repoPath: string
+  repoPath: RepositoryRef | ''
   repoUrl: string | null
   cachedRepoId: string | null
   baseBranch: string
   branch: string
   baseCommit: string | null
-  worktreePath: string
+  worktreePath: WorkspaceRef | ''
   worktreeDirName: string
   /** RFC-248: 相对任务根的挂载路径；'' = 挂根。取代 worktreeDirName 成为规范 key。 */
   mountPath: string
@@ -59,7 +60,7 @@ export interface MaterializedSpace {
   spaceKind: 'local' | 'remote' | 'scratch' | 'internal' | 'inherited'
   taskId: string
   /** Multi: the container dir; single: the worktree; scratch: the repo dir; '' on failure. */
-  worktreePath: string
+  worktreePath: WorkspaceRef | ''
   branch: string
   baseCommit: string | null
   earlyError: string | null
@@ -75,7 +76,7 @@ export interface WorkspaceCleanupHookEvent {
   stage: 'worktree-remove' | 'branch-restore' | 'owned-root-remove'
   taskId: string
   path: string
-  repoPath?: string
+  repoPath?: RepositoryRef
   branch?: string
 }
 
@@ -92,7 +93,7 @@ export interface WorkspaceCleanupReport {
 export interface MaterializedSpaceCleanup {
   taskId: string
   /** Scratch/multi/fusion ephemeral root only; never a URL cache or user source. */
-  ownedRoot: string | null
+  ownedRoot: WorkspaceRef | null
   /** Exact provenance emitted by createWorktree; never inferred after the fact. */
   worktrees: WorktreeCleanupProvenance[]
   state: 'owned' | 'committed' | 'cleaned'

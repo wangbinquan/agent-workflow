@@ -67,6 +67,7 @@ import {
   type WorkflowWritePrincipal,
 } from './helpers/model/resourceWrites'
 import { httpStatusOf } from '@/platform/http/errorStatus'
+import { repoRef } from './helpers/workspaceRefs'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -933,7 +934,7 @@ describe('RFC-107 — launchTestTask preResolvedSource (resolve-once + redaction
           binaryOverride: [stubOpencode],
           awaitScheduler: true,
           preResolvedSource: {
-            repoPath: realRepo,
+            repoPath: repoRef(realRepo),
             baseBranch: 'main',
             repoUrl: credentialedUrl,
             cachedRepoId: null,

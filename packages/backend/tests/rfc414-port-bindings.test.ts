@@ -19,6 +19,7 @@ import { runWorkspacePreparationGcPhase } from '@/modules/task-execution/infrast
 import { composeWorkspacePreparationMaintenance } from '@/modules/task-execution/composition/workspacePreparationMaintenance'
 import { countCanonicalFilesChanged } from '@/modules/task-execution/infrastructure/local/canonicalDelta'
 import { localActionWorkspaceEntries } from '@/modules/task-execution/infrastructure/local/localActionWorkspaceEntries'
+import { wsRef } from './helpers/workspaceRefs'
 
 const directories: string[] = []
 afterEach(() => {
@@ -146,7 +147,7 @@ test('the canonical delta refuses without any base commit, with the original mes
   )
   await expect(
     countCanonicalFilesChanged(
-      [{ worktreePath: '/nowhere', baseCommit: null }],
+      [{ worktreePath: wsRef('/nowhere'), baseCommit: null }],
       localWorkspaceGitOperations,
     ),
   ).rejects.toThrow('no base commit on any repo — cannot compute canonical delta')

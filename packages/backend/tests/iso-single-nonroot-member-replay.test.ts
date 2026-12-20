@@ -45,7 +45,7 @@ import { mergeBackAndSettle } from '@/modules/task-execution/engine/kernel/merge
 import { type IsolatedAgentRunBinding } from '@/modules/task-execution/application/ports/executionKernel'
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
 import { snapshotNodeIsoFinal } from '@/modules/source-control/infrastructure/local/nodeIsolation'
-import { type IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '@/modules/task-execution/application/ports/isolationHandle'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { createLogger } from '@/platform/logging/logger'
 import { Semaphore } from '@/platform/contracts/semaphore'
@@ -61,6 +61,7 @@ import { createProviderTaskExecutionTestTopology } from './helpers/providerTaskE
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createLocalIsolationWorkspaceFactory } from '@/modules/source-control/composition'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { wsRef, repoRef } from './helpers/workspaceRefs'
 
 const TIMEOUT = 60_000
 const shapes = [
@@ -144,7 +145,11 @@ describeEachProvider('single non-root member isolation checkpoint regression', (
         writeSem,
         taskId: task.id,
         isoKeyRunId: runId,
-        canonRepos: task.repos,
+        canonRepos: task.repos.map((repo) => ({
+          ...repo,
+          repoPath: repoRef(repo.repoPath),
+          worktreePath: wsRef(repo.worktreePath),
+        })),
       })
       expect(handle.passthrough).toBe(false)
       return { runId, handle }

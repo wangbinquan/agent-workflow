@@ -95,6 +95,7 @@ import { createFileWorkspacePresenceQueries } from '@/modules/source-control/com
 import { createDatabaseTaskDriverLifecyclePort } from './helpers/taskDriverLifecycle'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 const NOW = 1_788_278_400_000
 const PARENT_TASK_ID = 'parent-task-0001'
@@ -143,13 +144,13 @@ function inheritedSpace(taskId: string): MaterializedSpace {
     kind: 'single',
     spaceKind: 'inherited',
     taskId,
-    worktreePath,
+    worktreePath: wsRef(worktreePath),
     branch,
     baseCommit: null,
     earlyError: null,
     resolvedSources: [
       {
-        repoPath: worktreePath,
+        repoPath: repoRef(worktreePath),
         baseBranch: 'main',
         repoUrl: null,
         cachedRepoId: null,
@@ -160,13 +161,13 @@ function inheritedSpace(taskId: string): MaterializedSpace {
     repos: [
       {
         repoIndex: 0,
-        repoPath: worktreePath,
+        repoPath: repoRef(worktreePath),
         repoUrl: null,
         cachedRepoId: null,
         baseBranch: 'main',
         branch,
         baseCommit: null,
-        worktreePath,
+        worktreePath: wsRef(worktreePath),
         worktreeDirName: '',
         mountPath: '',
         subdir: '',

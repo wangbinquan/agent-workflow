@@ -10,7 +10,7 @@ import {
   type ClarifyNode,
   type EnvelopeFollowupReason,
 } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../../application/ports/isolationHandle'
 import { retryAttemptCap } from '@/platform/contracts/retryAttemptCap'
 import { borrowDuplicateExecutionRejection } from '../../../application/agentNodeErrors'
 import { nodeRunMintIdentityForSlot } from '../../../application/nodeRunMintIdentity'
@@ -1064,7 +1064,12 @@ export async function runAgentSingleNode(
     return lastResult
   }
 
-  const windowOut = await runAssembly<Record<string, never>, RunResult | null, AgentWindowOut>(
+  const windowOut = await runAssembly<
+    Record<string, never>,
+    RunResult | null,
+    AgentWindowOut,
+    IsoHandle
+  >(
     {},
     {
       // RFC-208：许可由骨架自取自放（全五条线同一口径）。
@@ -1230,7 +1235,7 @@ export async function runAgentSingleNode(
         // Discard the iso worktree on a terminal exit; keep it when the node is
         // parked (awaiting_human / merge conflict) so the resume path (D19) + the
         // future merge agent (PR-B) can reuse the exact same worktree state.
-        await workspace.discardNodeIso(h as IsoHandle)
+        await workspace.discardNodeIso(h)
       },
       settle: async () => ({ kind: 'ran', result: lastResult }),
       log,

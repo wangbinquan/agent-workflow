@@ -1,7 +1,7 @@
 // RFC-412: moved from services/execution/taskMechanicsState.ts — the execution state is an assembly type and lives
 // only in composition (RFC-294 S6 exit gate).
 import type { TriggerContext, WorkflowDefinition } from '@agent-workflow/shared'
-import type { TaskRepositoryMount } from '../domain/taskRepository'
+import type { TaskEngineMount } from '../application/ports/taskEngineMount'
 import type { SchedulerRuntimeTopology } from '../application/ports/taskExecutionTopology'
 import type { WrapperScopeReadModel } from '../engine/node/wrapperDelegatingNodeExecutors'
 import type { TaskEngineTaskSnapshot } from '../application/ports/taskEngineApplicationPersistence'
@@ -45,7 +45,7 @@ export interface TaskMechanicsState {
   readonly topLevelIds: Set<string>
   readonly wrapperScopes: WrapperScopeReadModel
   readonly driveScope: (state: TaskMechanicsState, args: TaskScopeArgs) => Promise<TaskScopeOutcome>
-  readonly repos: TaskRepositoryMount[]
+  readonly repos: TaskEngineMount[]
   readonly scopeRoot: string
   readonly repoGroupName: string | null
 }

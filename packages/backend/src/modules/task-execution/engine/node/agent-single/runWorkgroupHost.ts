@@ -1,5 +1,5 @@
 import { findClarifyNodeForAgent } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../../application/ports/isolationHandle'
 import type { AgentNodeExecutionPorts } from '../../../application/ports/agentNodeExecution'
 import type { RunResult } from '../../../application/ports/taskAgentRun'
 import type {
@@ -59,7 +59,12 @@ export async function runWorkgroupHost(
   type HostSpawn =
     | { kind: 'early'; out: WorkgroupHostExecutionResult }
     | { kind: 'ran'; result: RunResult; projected: Record<string, string> }
-  return await runAssembly<Record<string, never>, HostSpawn, WorkgroupHostExecutionResult>(
+  return await runAssembly<
+    Record<string, never>,
+    HostSpawn,
+    WorkgroupHostExecutionResult,
+    IsoHandle
+  >(
     {},
     {
       // RFC-208：许可由骨架自己取自己放——外面先抢再传进来会留出「抢到许可 ~
@@ -403,7 +408,7 @@ export async function runWorkgroupHost(
           // 里既有的 keepHookIso 赋值决定（processUnreaped 那一维经 keepFromOutcome）。
           return { skip: 'park', keep: keepHookIso, then: { produce: async () => s.out } }
         }
-        if (!(iso as IsoHandle).passthrough && req.discardWrites === true) {
+        if (!iso.passthrough && req.discardWrites === true) {
           // RFC-167 (Codex impl-gate P1): the orchestrator GENERATION run must
           // never mutate the canonical worktree — validation and the human
           // confirm gate happen AFTER this run, so even a syntactically perfect
@@ -423,7 +428,7 @@ export async function runWorkgroupHost(
             },
           }
         }
-        if ((iso as IsoHandle).passthrough) {
+        if (iso.passthrough) {
           return { skip: 'passthrough', keep: keepHookIso, then: 'settle' }
         }
         return 'merge'
@@ -432,7 +437,7 @@ export async function runWorkgroupHost(
         run: async () => {
           const merge = await (async (): Promise<MergeSettleOutcome> => {
             return await workspace.mergeBackAndSettle({
-              handle: iso as IsoHandle,
+              handle: iso,
               nodeRunId: req.nodeRunId,
               via: 'live',
               conflictResolver: (conflicts, containerPath) =>
@@ -472,8 +477,8 @@ export async function runWorkgroupHost(
         log.error('workgroup host-node run failed', { nodeRunId: req.nodeRunId, error: msg })
         return { status: 'failed', outputs: {}, errorMessage: msg }
       },
-      discardIso: async (h: IsoLike) => {
-        await workspace.discardNodeIso(h as IsoHandle)
+      discardIso: async (h: IsoHandle) => {
+        await workspace.discardNodeIso(h)
       },
       settle: async (_c, s) =>
         s.kind === 'ran'

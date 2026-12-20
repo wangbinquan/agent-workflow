@@ -141,9 +141,7 @@ export async function isDispatchedEntryConsumed(
   const projected =
     supersededIds.size === 0
       ? lineageViews
-      : lineageViews.map((v) =>
-          supersededIds.has(v.id) ? { ...v, status: 'done' as NodeRunRow['status'] } : v,
-        )
+      : lineageViews.map((v) => (supersededIds.has(v.id) ? { ...v, status: 'done' as const } : v))
   const hr = await resolveHandlerRun({
     effectiveTargetNodeId: anchorRow.nodeId,
     iteration: anchorRow.iteration,

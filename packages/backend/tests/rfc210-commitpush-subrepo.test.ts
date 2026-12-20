@@ -35,6 +35,7 @@ import {
   enteredBeforeOutcome,
 } from './helpers/repositoryCandidatePublication'
 import { useScopedEnv } from './helpers/scopedEnv'
+import { wsRef, repoRef } from './helpers/workspaceRefs'
 const scopedEnv = useScopedEnv()
 
 const created: string[] = []
@@ -196,7 +197,7 @@ describeEachProvider('RFC-370 recursive publication close completion', (harness)
           if (rejectClose) throw failure
         })
         const pending = runCommitPush(
-          { ...baseParams, worktreePath: parent },
+          { ...baseParams, worktreePath: wsRef(parent), repositoryIdentity: repoRef(parent) },
           composeSqliteCommitPushDeps(db, {
             publicationTransport: Object.freeze(new MappedCandidatePublicationTransport(store)),
           }),
@@ -278,7 +279,12 @@ describeEachProvider('RFC-210 子仓递归 commit-push（双引擎）', (harness
       }
 
       const result = await runCommitPush(
-        { ...baseParams, worktreePath: parent, ownerUserId: 'submodule-owner' },
+        {
+          ...baseParams,
+          worktreePath: wsRef(parent),
+          repositoryIdentity: repoRef(parent),
+          ownerUserId: 'submodule-owner',
+        },
         composeSqliteCommitPushDeps(await seedTask(parent), { publicationTransport }),
       )
 
@@ -328,7 +334,12 @@ describeEachProvider('RFC-210 子仓递归 commit-push（双引擎）', (harness
       }
 
       const result = await runCommitPush(
-        { ...baseParams, worktreePath: parent, ownerUserId: 'submodule-owner' },
+        {
+          ...baseParams,
+          worktreePath: wsRef(parent),
+          repositoryIdentity: repoRef(parent),
+          ownerUserId: 'submodule-owner',
+        },
         composeSqliteCommitPushDeps(await seedTask(parent), { publicationTransport }),
       )
 
@@ -346,7 +357,7 @@ describeEachProvider('RFC-210 子仓递归 commit-push（双引擎）', (harness
       writeFileSync(join(parent, 'vendor', 'a.txt'), 'edited-by-agent\n')
 
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: parent },
+        { ...baseParams, worktreePath: wsRef(parent), repositoryIdentity: repoRef(parent) },
         composeSqliteCommitPushDeps(await seedTask(parent)),
       )
       expect(res.meta.pushOutcome).not.toBe('skipped-empty')
@@ -362,7 +373,7 @@ describeEachProvider('RFC-210 子仓递归 commit-push（双引擎）', (harness
       const { parent, subOrigin } = await fixture(true)
       writeFileSync(join(parent, 'vendor', 'a.txt'), 'published\n')
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: parent },
+        { ...baseParams, worktreePath: wsRef(parent), repositoryIdentity: repoRef(parent) },
         composeSqliteCommitPushDeps(await seedTask(parent)),
       )
       const sha = res.meta.subrepos?.[0]?.toSha ?? ''
@@ -380,7 +391,12 @@ describeEachProvider('RFC-210 子仓递归 commit-push（双引擎）', (harness
       const before = (await runGit(subOrigin, ['rev-parse', 'refs/heads/main'])).stdout.trim()
 
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: parent, excludePatterns: ['/vendor/'] },
+        {
+          ...baseParams,
+          worktreePath: wsRef(parent),
+          repositoryIdentity: repoRef(parent),
+          excludePatterns: ['/vendor/'],
+        },
         composeSqliteCommitPushDeps(await seedTask(parent)),
       )
       expect(res.meta.pushOutcome).toBe('skipped-excluded')
@@ -397,7 +413,12 @@ describeEachProvider('RFC-210 子仓递归 commit-push（双引擎）', (harness
       writeFileSync(join(parent, 'vendor', 'secret.tmp'), 'must stay local\n')
 
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: parent, excludePatterns: ['*.tmp'] },
+        {
+          ...baseParams,
+          worktreePath: wsRef(parent),
+          repositoryIdentity: repoRef(parent),
+          excludePatterns: ['*.tmp'],
+        },
         composeSqliteCommitPushDeps(await seedTask(parent)),
       )
       expect(res.meta.pushOutcome).toBe('skipped-excluded')
@@ -416,7 +437,12 @@ describeEachProvider('RFC-210 子仓递归 commit-push（双引擎）', (harness
       await runGit(sub, ['commit', '-q', '-m', 'agent leak'])
 
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: parent, excludePatterns: ['*.trace'] },
+        {
+          ...baseParams,
+          worktreePath: wsRef(parent),
+          repositoryIdentity: repoRef(parent),
+          excludePatterns: ['*.trace'],
+        },
         composeSqliteCommitPushDeps(await seedTask(parent)),
       )
       expect(res.meta.pushOutcome).toBe('commit-local-subrepo-failed')
@@ -436,7 +462,7 @@ describeEachProvider('RFC-210 子仓递归 commit-push（双引擎）', (harness
       const parentHeadBefore = (await runGit(parent, ['rev-parse', 'HEAD'])).stdout.trim()
 
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: parent },
+        { ...baseParams, worktreePath: wsRef(parent), repositoryIdentity: repoRef(parent) },
         composeSqliteCommitPushDeps(await seedTask(parent)),
       )
 
@@ -463,7 +489,7 @@ describeEachProvider('RFC-210 子仓递归 commit-push（双引擎）', (harness
       writeFileSync(join(plain, 'f.txt'), 'v2\n')
 
       const res = await runCommitPush(
-        { ...baseParams, worktreePath: plain },
+        { ...baseParams, worktreePath: wsRef(plain), repositoryIdentity: repoRef(plain) },
         composeSqliteCommitPushDeps(await seedTask(plain)),
       )
       expect(res.meta.pushOutcome).toBe('pushed')

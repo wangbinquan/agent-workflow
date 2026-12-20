@@ -1,6 +1,6 @@
 import type { NodeStatusEvents, ExecutionDiagnostics } from './nodeExecutionSupport'
 import type { ScriptFailureCode, ScriptLanguage, WorkflowNode } from '@agent-workflow/shared'
-import type { IsoHandle, MergeBackConflict } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle, MergeBackConflict } from './isolationHandle'
 import type { NodeExecutionPersistence, NodeExecutionSnapshot } from './nodeExecutionPersistence'
 import type {
   ResolveSchedulerRunRowInput,
@@ -69,7 +69,7 @@ export interface ScriptWorkspacePort {
     via: 'live' | 'replay'
     conflictResolver(
       conflicts: MergeBackConflict[],
-      containerPath: string,
+      containerPath: IsoHandle['containerPath'],
     ): Promise<{ allResolved: boolean; detail: string }>
   }): Promise<{ kind: 'merged' | 'conflict-human'; detail?: string }>
   markMergeFailed(nodeRunId: string, message: string): Promise<void>

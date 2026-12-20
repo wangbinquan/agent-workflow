@@ -14,13 +14,14 @@ import {
 import { createWorkspacePreparationJournal } from '@/modules/task-execution/infrastructure/workspacePreparationJournal'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { describeEachProvider } from './helpers/eachProvider'
+import { wsRef } from './helpers/workspaceRefs'
 
 function space(taskId: string): MaterializedSpace {
   return {
     kind: 'scratch',
     spaceKind: 'scratch',
     taskId,
-    worktreePath: `workspace:selected:${taskId}`,
+    worktreePath: wsRef(`workspace:selected:${taskId}`),
     branch: 'main',
     baseCommit: 'selected-root',
     earlyError: null,
@@ -29,7 +30,7 @@ function space(taskId: string): MaterializedSpace {
     nodePaths: [],
     cleanup: {
       taskId,
-      ownedRoot: `workspace:selected:${taskId}`,
+      ownedRoot: wsRef(`workspace:selected:${taskId}`),
       worktrees: [],
       state: 'owned',
       report: null,

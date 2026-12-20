@@ -62,6 +62,7 @@ import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDe
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 const EMPTY_DEF = JSON.stringify({ $schema_version: 4, inputs: [], nodes: [], edges: [] })
 
@@ -179,13 +180,13 @@ describe('RFC-243 §4.3 — cancel cascade with durable marker', () => {
       kind: 'single',
       spaceKind: 'inherited',
       taskId: childId,
-      worktreePath: childRoot,
+      worktreePath: wsRef(childRoot),
       branch: `agent-workflow/${childId}`,
       baseCommit: null,
       earlyError: null,
       resolvedSources: [
         {
-          repoPath: childRoot,
+          repoPath: repoRef(childRoot),
           baseBranch: 'main',
           repoUrl: null,
           cachedRepoId: null,
@@ -196,13 +197,13 @@ describe('RFC-243 §4.3 — cancel cascade with durable marker', () => {
       repos: [
         {
           repoIndex: 0,
-          repoPath: childRoot,
+          repoPath: repoRef(childRoot),
           repoUrl: null,
           cachedRepoId: null,
           baseBranch: 'main',
           branch: `agent-workflow/${childId}`,
           baseCommit: null,
-          worktreePath: childRoot,
+          worktreePath: wsRef(childRoot),
           worktreeDirName: '',
           mountPath: '',
           subdir: '',

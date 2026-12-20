@@ -1,6 +1,7 @@
 // RFC-585: the seeded handle is a literal (no Source Control scope); the helper binds the native discard on top of
 // Task Execution's cleanup binding, whose receipt selection this test is about.
 import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
+import { engineIsoHandle, wsRef } from './helpers/workspaceRefs'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
@@ -41,7 +42,7 @@ import {
   type LineageSlot,
 } from '@/modules/task-execution/domain/executionIntent'
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '@/modules/task-execution/application/ports/isolationHandle'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 
@@ -133,7 +134,7 @@ async function seedClaimedTask(db: PersistenceDb) {
       taskId,
       nodeRunId: runId,
       dbNodeRunId: runId,
-      containerPath,
+      containerPath: wsRef(containerPath),
       repos: [],
       passthrough: false,
     } satisfies IsoHandle,
@@ -164,7 +165,7 @@ describeEachProvider(
         persistence: seeded.persistence,
       })
       await runWithTaskExecutionContext(context, () =>
-        discardNodeIso(nativeIsolationCleanup(), seeded.handle),
+        discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(seeded.handle)),
       )
       expect(await cleanupEffects(harness.db, seeded.taskId)).toEqual([])
     })
@@ -184,7 +185,7 @@ describeEachProvider(
         db: harness.db,
       })
       await runWithTaskExecutionContext(context, () =>
-        discardNodeIso(nativeIsolationCleanup(), seeded.handle),
+        discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(seeded.handle)),
       )
       expect(await cleanupEffects(harness.db, seeded.taskId)).toEqual([{ state: 'succeeded' }])
     })
@@ -198,7 +199,7 @@ test('cleanup selects participation before evaluating the effect request', async
     taskId: 'no-context',
     nodeRunId: 'physical-key',
     dbNodeRunId: 'run',
-    containerPath: 'unused',
+    containerPath: wsRef('unused'),
     passthrough: false,
     repos: [],
   }

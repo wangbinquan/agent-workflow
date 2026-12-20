@@ -51,7 +51,7 @@ import type { SchedulerDriverPort } from '@/modules/task-execution/application/p
 import { inheritedCallSpace } from '@/modules/task-execution/engine/node/shared/child-call/launchChildCall'
 import * as repositorySqlModule from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { createWorkspacePreparationJournal } from '@/modules/task-execution/infrastructure/workspacePreparationJournal'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '@/modules/task-execution/application/ports/isolationHandle'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import * as runtimeModule from '@/platform/events/committed/runtime'
@@ -758,7 +758,7 @@ function space(spec: SpaceSpec = {}) {
   const mounts = spec.mounts ?? ['']
   return inheritedCallSpace({
     parentMounts: mounts,
-    parentWorktreePath: '/rfc695/work/t-parent',
+    parentWorktreePath: wsRef('/rfc695/work/t-parent'),
     branch: spec.branch === undefined ? null : spec.branch,
     iso: {
       containerPath: `/rfc695/iso/${childId}`,

@@ -17,6 +17,7 @@ import {
   rollbackToSnapshot,
 } from '../src/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '../src/platform/execution/local/gitProcess'
+import { wsRef } from './helpers/workspaceRefs'
 
 interface Repo {
   path: string
@@ -46,7 +47,7 @@ describe('historical snapshots and rollbackToSnapshot', () => {
     expect(snapshot).toBe('')
     writeFileSync(join(r.path, 'a.txt'), 'later\n')
     const outcome = await rollbackNodeRunWorktrees(
-      { worktreePath: r.path, repos: [{ worktreePath: r.path, mountPath: '' }] },
+      { worktreePath: wsRef(r.path), repos: [{ worktreePath: wsRef(r.path), mountPath: '' }] },
       {
         id: 'historical-clean',
         checkpoints: [{ mountPath: '', preSnapshot: snapshot }],
@@ -79,7 +80,7 @@ describe('historical snapshots and rollbackToSnapshot', () => {
     const sha = await legacyStashSnapshotFixture(r.path)
     expect(sha).toBe('')
     const outcome = await rollbackNodeRunWorktrees(
-      { worktreePath: r.path, repos: [{ worktreePath: r.path, mountPath: '' }] },
+      { worktreePath: wsRef(r.path), repos: [{ worktreePath: wsRef(r.path), mountPath: '' }] },
       {
         id: 'historical-untracked',
         checkpoints: [{ mountPath: '', preSnapshot: sha }],

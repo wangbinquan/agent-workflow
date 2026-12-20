@@ -10,6 +10,8 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 //   - autoCommitPush OFF → no commit node_run (byte-baseline: zero change).
 //   - RFC-370: a commit&push interrupted by a restart or a lost execution lease
 //     is re-run once by the resume, so its change still reaches the remote.
+//   - RFC-727 (implementation gate S2): the engine hands the publication the mount's repository identity (its
+//     source clone, not its worktree), so the repository fence is keyed by the clone.
 //   - clarify/readonly/no-change are covered by commit-push-core unit tests;
 //     here we lock the live wiring path (diff-driven trigger + runNode-driven
 //     commit-agent message + git push).
@@ -25,7 +27,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { runGit } from '../src/platform/execution/local/gitProcess'
@@ -206,6 +209,43 @@ describe('RFC-075 scheduler auto commit&push', () => {
       `refs/heads/agent-workflow/${task.id}`,
     ])
     expect(ls.exitCode).toBe(0)
+
+    // RFC-727: the publication's repository fence is keyed by the mount's source clone (the identity the engine passes
+    // from the drive's mount), not by the task worktree.
+    const {
+      taskRepositoryMounts,
+      taskExecutionEffects,
+      taskExecutionEffectAttempts,
+      taskExecutionEffectFences,
+    } = tablesOf(h.db)
+    const mounts = await h.db
+      .select()
+      .from(taskRepositoryMounts)
+      .where(eq(taskRepositoryMounts.taskId, task.id))
+    expect(mounts).toHaveLength(1)
+    const worktree = (await readTaskFixtures(h.db, { id: task.id }))[0]!.worktreePath
+    expect(mounts[0]!.repoPath).not.toBe('')
+    expect(mounts[0]!.repoPath).not.toBe(worktree)
+    const publications = (
+      await h.db.select().from(taskExecutionEffects).where(eq(taskExecutionEffects.taskId, task.id))
+    ).filter((effect) => effect.kind === 'repository')
+    expect(publications).toHaveLength(1)
+    const attempts = await h.db
+      .select()
+      .from(taskExecutionEffectAttempts)
+      .where(eq(taskExecutionEffectAttempts.effectId, publications[0]!.id))
+    const fences = await h.db
+      .select()
+      .from(taskExecutionEffectFences)
+      .where(
+        inArray(
+          taskExecutionEffectFences.effectAttemptId,
+          attempts.map((attempt) => attempt.id),
+        ),
+      )
+    expect([...new Set(fences.map((fence) => fence.fenceKey))]).toEqual([
+      `repository:${sha256Hex(`${mounts[0]!.repoPath}\u0000origin\u0000agent-workflow/${task.id}`)}`,
+    ])
   })
 
   // RFC-370 (2026-10-17 hosted acceptance): a handoff — like a daemon restart —

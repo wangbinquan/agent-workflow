@@ -15,8 +15,8 @@ export function hostedVolumeLocation(
   workspaceRef: string,
   relative?: string,
 ): HostedVolumeLocation {
-  // RFC-726: the engine's and the isolation family's references reach this last hop as strings until they carry the
-  // brand (the isolation step); decoded here (an empty one is refused as before).
+  // RFC-726 / 727: the run-family ports still hand this last hop strings (RFC-728 brands them); decoded here (an empty
+  // one is refused as before).
   const location = locations.resolve(workspaceRefFromStored(workspaceRef), relative)
   if (location.kind !== 'volume') throw new Error('hosted-workspace-reference-required')
   return { taskId: location.owner, path: location.path, relative: location.relative }

@@ -13,6 +13,7 @@ import type {
 } from '@/modules/source-control/application/workspaceMaterialization'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { assertHostedRepositoryUrl } from '@/modules/source-control/infrastructure/crewstation/repositoryUrl'
+import { repoRef } from './helpers/workspaceRefs'
 
 test('hosted remote locations retain SSH account names without embedding credentials', () => {
   for (const url of [
@@ -55,7 +56,7 @@ test('hosted nested/sparse group preserves source pairing, directory nodes and c
     await git(repoPath, ['add', '--', filename])
     await git(repoPath, ['commit', '-m', 'fixture'])
     return {
-      repoPath,
+      repoPath: repoRef(repoPath),
       baseBranch: 'main',
       resolvedCommit: await git(repoPath, ['rev-parse', 'HEAD']),
       repoUrl: `https://example.invalid/${name}.git`,

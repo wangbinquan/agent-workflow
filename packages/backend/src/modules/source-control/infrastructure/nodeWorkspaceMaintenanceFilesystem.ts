@@ -16,6 +16,7 @@ import type {
   TaskWorkspaceReclamationTarget,
   WorkspaceMaintenanceEffectsFilesystem,
 } from '../application/ports/workspaceMaintenance'
+import type { WorkspaceRef } from '../domain/workspaceRef'
 import { WORKSPACE_ORPHAN_MIN_AGE_MS } from '../application/workspaceMaintenance'
 
 const PARTIAL_CLONE_DIRECTORY = /~partial~[0-9A-HJKMNP-TV-Z]{26}$/
@@ -121,19 +122,22 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
       if (!existsSync(root)) return []
       return readdirSync(root, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
-        .map((entry) => ({ taskId: entry.name, path: join(root, entry.name) }))
+        .map((entry) => ({ taskId: entry.name, path: join(root, entry.name) as WorkspaceRef }))
     },
 
     listWorktreeLeaves() {
       const root = join(input.appHome, 'worktrees')
       if (!existsSync(root)) return []
-      const leaves: Array<{ readonly taskId: string; readonly path: string }> = []
+      const leaves: Array<{ readonly taskId: string; readonly path: WorkspaceRef }> = []
       for (const repository of readdirSync(root, { withFileTypes: true })) {
         if (!repository.isDirectory()) continue
         const repositoryRoot = join(root, repository.name)
         for (const task of readdirSync(repositoryRoot, { withFileTypes: true })) {
           if (task.isDirectory()) {
-            leaves.push({ taskId: task.name, path: join(repositoryRoot, task.name) })
+            leaves.push({
+              taskId: task.name,
+              path: join(repositoryRoot, task.name) as WorkspaceRef,
+            })
           }
         }
       }
@@ -148,7 +152,7 @@ export function createNodeWorkspaceMaintenanceFilesystem(input: {
         .map((entry) => entry.name)
     },
 
-    async removeAgedPath(path: string, now: number, minAgeMs: number): Promise<boolean> {
+    async removeAgedPath(path: WorkspaceRef, now: number, minAgeMs: number): Promise<boolean> {
       if (now - statSync(path).mtimeMs < minAgeMs) return false
       await removeDirectoryWithRetry(path, { log }) // RFC-356 T5
       return true

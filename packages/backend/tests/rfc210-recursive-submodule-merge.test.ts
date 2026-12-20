@@ -1,5 +1,6 @@
 // RFC-585: these handles come straight from createNodeIso (no Source Control scope); the helper binds the native discard.
 import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
+import { engineIsoHandle } from './helpers/workspaceRefs'
 // RFC-210 T23 — 子仓层递归三路合并（AC-5）。
 //
 // 为什么这些测试存在：
@@ -29,7 +30,7 @@ import {
   snapshotNodeIsoFinal,
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
-import { type CanonRepo } from '@/platform/contracts/isolationWorkspace'
+import type { NativeCanonRepo as CanonRepo } from '@/modules/source-control/infrastructure/local/nativeIsolationHandle'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
@@ -132,8 +133,8 @@ describe('RFC-210 per-submodule three-way merge', () => {
     expect((await mergeBackNodeIso(b, await snapshotNodeIsoFinal(b))).clean).toBe(true)
     expect(readFileSync(join(canonSub, 'a.txt'), 'utf8')).toBe('l1-A\nl2\nl3-B\n')
 
-    await discardNodeIso(nativeIsolationCleanup(), a)
-    await discardNodeIso(nativeIsolationCleanup(), b)
+    await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(a))
+    await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(b))
   }, 180_000)
 
   test('the merged submodule commit keeps ours as an ancestor (superproject invariant)', async () => {
@@ -167,8 +168,8 @@ describe('RFC-210 per-submodule three-way merge', () => {
     const isAncestor = await runGit(canonSub, ['merge-base', '--is-ancestor', afterA, afterB])
     expect(isAncestor.exitCode).toBe(0)
 
-    await discardNodeIso(nativeIsolationCleanup(), a)
-    await discardNodeIso(nativeIsolationCleanup(), b)
+    await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(a))
+    await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(b))
   }, 180_000)
 
   test('conflicting edits to the SAME line withhold the repo instead of picking a side', async () => {
@@ -203,7 +204,7 @@ describe('RFC-210 per-submodule three-way merge', () => {
     expect((await runGit(canonSub, ['rev-parse', 'HEAD'])).stdout.trim()).toBe(afterA)
     expect(readFileSync(join(canonSub, 'a.txt'), 'utf8')).toBe('A-version\n')
 
-    await discardNodeIso(nativeIsolationCleanup(), a)
-    await discardNodeIso(nativeIsolationCleanup(), b)
+    await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(a))
+    await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(b))
   }, 180_000)
 })

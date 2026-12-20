@@ -23,7 +23,7 @@ export interface RepositoryGitOutcome {
 export interface RepositoryGitWorkspaceBinding {
   readonly taskId: string
   readonly workspaceRef: WorkspaceRef
-  readonly repositoryRef: RepositoryRef
+  readonly repositoryRef: RepositoryRef | ''
 }
 
 /** One submodule as reported by `git submodule status --recursive`. */

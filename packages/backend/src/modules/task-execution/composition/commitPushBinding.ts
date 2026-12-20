@@ -7,7 +7,6 @@ import {
   bindRepositoryGitWorkspace,
   selectRepositoryGitWorkspaceFactory,
 } from '@/modules/source-control/public/participants'
-import { boundRepositoryRef, boundWorkspaceRef } from '@/modules/source-control/public/types'
 import { runCommitPush } from '../infrastructure/commitPushAttempt'
 import { resolveSyntheticTaskAgentInjection } from '../infrastructure/taskExecutionResources'
 import { readTaskCommitExcludePatterns } from '../application/operationConfiguration'
@@ -20,7 +19,7 @@ import {
   COMMIT_MESSAGE_PORT,
   commitPushNodeId,
 } from '../domain/commitAgent'
-import type { TaskRepositoryMount } from '../domain/taskRepository'
+import type { TaskEngineMount } from '../application/ports/taskEngineMount'
 import { runTaskAgentWithFamily } from './taskAgentRunFamily'
 import type { TaskMechanicsState } from './taskMechanicsState'
 
@@ -44,12 +43,11 @@ function repositoryStatus(state: TaskMechanicsState) {
   )
   return {
     repositoryGitWorkspaces,
-    statusPorcelain: (repo: TaskRepositoryMount) =>
-      // RFC-726: the engine's mounts do not carry the brand yet (a running task's mounts are bound).
+    statusPorcelain: (repo: TaskEngineMount) =>
       bindRepositoryGitWorkspace(repositoryGitWorkspaces, {
         taskId: state.task.id,
-        workspaceRef: boundWorkspaceRef(repo.worktreePath),
-        repositoryRef: boundRepositoryRef(repo.repoPath),
+        workspaceRef: repo.worktreePath,
+        repositoryRef: repo.repoPath,
       }).run(['status', '--porcelain']),
   }
 }

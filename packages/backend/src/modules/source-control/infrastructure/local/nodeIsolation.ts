@@ -1,11 +1,11 @@
 import type {
-  IsoRepo,
-  IsoHandle,
-  CanonRepo,
-  MergeBackConflict,
-  MergeBackResult,
-  DiscardLock,
-} from '@/platform/contracts/isolationWorkspace'
+  NativeIsoRepo,
+  NativeIsoHandle,
+  NativeCanonRepo,
+  NativeMergeBackConflict,
+  NativeMergeBackResult,
+  NativeDiscardLock,
+} from './nativeIsolationHandle'
 // RFC-130 — per-node isolated worktree lifecycle (design.md §2/§4/§5).
 //
 // Each agent node run executes in its OWN isolated git worktree, branched from a
@@ -172,7 +172,7 @@ export async function chooseIsoWorkspaceKey(opts: {
   taskId: string
   /** 基键——通常是 D17 那条贯穿全部 attempt 的原始行 id。 */
   baseKey: string
-  canonRepos: CanonRepo[]
+  canonRepos: NativeCanonRepo[]
   log?: Logger
   reclaimDelaysMs?: readonly number[]
 }): Promise<IsoWorkspaceKeyChoice> {
@@ -248,25 +248,25 @@ export async function chooseIsoWorkspaceKey(opts: {
 export async function createNodeIso(opts: {
   appHome: string
   taskId: string
-  /** 物理 iso 键（见 `IsoHandle.nodeRunId`）。 */
+  /** 物理 iso 键（见 `NativeIsoHandle.nodeRunId`）。 */
   nodeRunId: string
   /**
    * 真实的 `node_runs` 行 id。缺省 = 与物理键相同（今天所有调用点都如此）。
    * RFC-356 代际自愈把物理键推进成 `{原键}-N` 时**必须**显式传它。
    */
   dbNodeRunId?: string
-  canonRepos: CanonRepo[]
+  canonRepos: NativeCanonRepo[]
   /**
    * RFC-193 K1：container-relative force-include roster (forcedPortPathsForTask
    * 的产出，调用方聚合——本模块保持 git-only、不查 DB)。Split per-repo onto
-   * IsoRepo.forcedRepoRelPaths; the BASE snapshot below already carries it so
+   * NativeIsoRepo.forcedRepoRelPaths; the BASE snapshot below already carries it so
    * a downstream iso checks out the gitignored port files of its upstreams.
    */
   forcedContainerPaths?: string[]
   submoduleMode?: 'auto' | 'always' | 'never'
   submoduleJobs?: number
   log?: Logger
-}): Promise<IsoHandle> {
+}): Promise<NativeIsoHandle> {
   // 2026-08-04 incident gate: a canonical worktree that does not EXIST fails
   // fast here — before the retry loop and spawn.
   // The passthrough below used to swallow it (missing ⇒ "not a git repo") and
@@ -317,7 +317,7 @@ export async function createNodeIso(opts: {
       })),
     }
   }
-  const repos: IsoRepo[] = []
+  const repos: NativeIsoRepo[] = []
   for (const r of opts.canonRepos) {
     const isoWorktreePath = isoWorktreePathFor(
       opts.appHome,
@@ -466,7 +466,7 @@ async function captureSubmoduleTopology(
   return { subBases, poolDirs }
 }
 
-/** Reconstruct an IsoHandle from persisted columns (resume / GC replay — D15). */
+/** Reconstruct an NativeIsoHandle from persisted columns (resume / GC replay — D15). */
 export function rebuildIsoHandle(opts: {
   appHome: string
   taskId: string
@@ -474,7 +474,7 @@ export function rebuildIsoHandle(opts: {
   nodeRunId: string
   /** 真实的 `node_runs` 行 id；缺省 = 与物理键相同（RFC-356 P0-1）。 */
   dbNodeRunId?: string
-  canonRepos: CanonRepo[]
+  canonRepos: NativeCanonRepo[]
   baseSnapshots: Record<string, string>
   taskBaseHeads: Record<string, string>
   /** RFC-193 K1（同 createNodeIso）：resume 路径的快照同样要带清单。 */
@@ -496,8 +496,8 @@ export function rebuildIsoHandle(opts: {
       pendingSubResolves?: string[]
     }
   >
-}): IsoHandle {
-  const repos: IsoRepo[] = opts.canonRepos.map((r) => ({
+}): NativeIsoHandle {
+  const repos: NativeIsoRepo[] = opts.canonRepos.map((r) => ({
     repoPath: r.repoPath,
     canonWorktreePath: r.worktreePath,
     isoWorktreePath: isoWorktreePathFor(opts.appHome, opts.taskId, opts.nodeRunId, r.mountPath),
@@ -526,7 +526,7 @@ export function rebuildIsoHandle(opts: {
  * persist iso_node_tree(+_repos_json) BEFORE the merge-back (crash-replay, D15).
  */
 export async function snapshotNodeIsoFinal(
-  handle: IsoHandle,
+  handle: NativeIsoHandle,
   log?: Logger,
   /**
    * RFC-193 K1：EXTRA container-relative force-include paths unioned onto the
@@ -600,12 +600,12 @@ export interface SubmoduleMergeResolutions {
 }
 
 async function mergeSubmodulesIntoTheirs(
-  r: IsoRepo,
+  r: NativeIsoRepo,
   theirsCommit: string,
   log?: Logger,
   agent?: {
     containerPath: string
-    resolveSubConflict?: (conflict: MergeBackConflict) => Promise<{ resolved: boolean }>
+    resolveSubConflict?: (conflict: NativeMergeBackConflict) => Promise<{ resolved: boolean }>
     resolutions?: SubmoduleMergeResolutions
   },
 ): Promise<{ theirs: string; conflicts: string[] }> {
@@ -739,7 +739,7 @@ async function mergeSubmodulesIntoTheirs(
  * Returns the sub paths whose node refs must be KEPT.
  */
 async function anchorNewPathsAtDiscard(
-  r: IsoRepo,
+  r: NativeIsoRepo,
   taskId: string,
   log?: Logger,
 ): Promise<Set<string>> {
@@ -792,7 +792,7 @@ async function anchorNewPathsAtDiscard(
 /**
  * RFC-210 T25 — run the merge agent inside a conflicted submodule.
  *
- * Builds the same `MergeBackConflict` shape the parent level uses, but pointed at
+ * Builds the same `NativeMergeBackConflict` shape the parent level uses, but pointed at
  * the submodule's own work tree, and lets `resolveConflictWithAgent` do the rest
  * (resolve-iso, prompt, per-path verdict, materialize). Returns the resolved
  * commit, or null to fall back to withholding the repo.
@@ -802,14 +802,14 @@ async function anchorNewPathsAtDiscard(
  * as a directory name segment here.
  */
 async function tryAgentResolveSubmodule(
-  r: IsoRepo,
+  r: NativeIsoRepo,
   subPath: string,
   ctx: {
     base: string
     ours: string
     theirs: string
     containerPath?: string
-    resolveSubConflict?: (conflict: MergeBackConflict) => Promise<{ resolved: boolean }>
+    resolveSubConflict?: (conflict: NativeMergeBackConflict) => Promise<{ resolved: boolean }>
     log?: Logger
   },
 ): Promise<string | null> {
@@ -833,7 +833,7 @@ async function tryAgentResolveSubmodule(
   }
   if (mt.conflicts.length === 0) return null
 
-  const conflict: MergeBackConflict = {
+  const conflict: NativeMergeBackConflict = {
     // Names the resolve-iso directory; slugged because subPath has slashes.
     mountPath: `sub/${subSlug(subPath)}`,
     // These paths are relative to the submodule worktree. The parent gitlink
@@ -882,11 +882,11 @@ async function tryAgentResolveSubmodule(
 }
 
 /**
- * The worktree-scoped anchor is keyed on the task, but IsoRepo does not carry the
+ * The worktree-scoped anchor is keyed on the task, but NativeIsoRepo does not carry the
  * task id. Deriving it from the container path keeps the anchor stable without
  * widening the struct for one caller.
  */
-function handleTaskIdOf(r: IsoRepo): string {
+function handleTaskIdOf(r: NativeIsoRepo): string {
   // `{appHome}/iso/{taskId}/{isoKey}[/{dir}]` — walk up from the iso worktree.
   //
   // RFC-356 T18：**两种分隔符都要认**。路径由 `join()` 生成，Windows 上是 `\`，
@@ -920,7 +920,7 @@ function handleTaskIdOf(r: IsoRepo): string {
  * its module dir is private to the iso worktree's admin area and dies with it,
  * so "degraded" is not survivable there.
  */
-async function publishSubmoduleHeads(handle: IsoHandle, r: IsoRepo): Promise<void> {
+async function publishSubmoduleHeads(handle: NativeIsoHandle, r: NativeIsoRepo): Promise<void> {
   if (Object.keys(r.subBases).length === 0 && !detectSubmodules(r.isoWorktreePath)) return
   const fail = (subPath: string, step: string, detail: string): never => {
     throw new Error(
@@ -1033,7 +1033,7 @@ async function publishSubmoduleHeads(handle: IsoHandle, r: IsoRepo): Promise<voi
  * re-read from the persisted column on a replay).
  */
 export async function mergeBackNodeIso(
-  handle: IsoHandle,
+  handle: NativeIsoHandle,
   nodeTrees: Record<string, string>,
   log?: Logger,
   /**
@@ -1046,11 +1046,11 @@ export async function mergeBackNodeIso(
    * get wrong. Absent (or unresolved) ⟹ today's behaviour: withhold the whole
    * repo and park for a human.
    */
-  resolveSubConflict?: (conflict: MergeBackConflict) => Promise<{ resolved: boolean }>,
+  resolveSubConflict?: (conflict: NativeMergeBackConflict) => Promise<{ resolved: boolean }>,
   submoduleResolutions?: SubmoduleMergeResolutions,
-): Promise<MergeBackResult> {
+): Promise<NativeMergeBackResult> {
   if (handle.passthrough) return { clean: true, conflicts: [] }
-  const conflicts: MergeBackResult['conflicts'] = []
+  const conflicts: NativeMergeBackResult['conflicts'] = []
   for (const r of handle.repos) {
     let theirs = nodeTrees[r.mountPath]
     if (theirs === undefined) continue
@@ -1355,9 +1355,9 @@ export const ISO_DISCARD_GIT_TIMEOUT_MS = 60_000
  *  guard. Callers that cannot supply the lock (tests, GC sweeps) keep the
  *  CAS-only behavior. */
 export async function discardIsolationWorkspace(
-  handle: IsoHandle,
+  handle: NativeIsoHandle,
   log?: Logger,
-  writeSem?: DiscardLock,
+  writeSem?: NativeDiscardLock,
   onProgress?: (partialFailures: number) => void,
 ): Promise<void> {
   let partialFailures = 0
@@ -1413,7 +1413,7 @@ export async function discardIsolationWorkspace(
  * Best-effort: this is cleanup, and a leaked ref costs disk, not correctness.
  */
 async function dropNodePoolRefs(
-  r: IsoRepo,
+  r: NativeIsoRepo,
   taskId: string,
   nodeRunId: string,
   log?: Logger,
@@ -1470,7 +1470,7 @@ export interface ResolveConflictOutcome {
  * agent RUN resolves to `{ resolved: false }` with the iso kept.
  */
 export async function resolveConflictWithAgent(
-  conflict: MergeBackConflict,
+  conflict: NativeMergeBackConflict,
   opts: {
     containerPath: string
     runAgent: (prompt: string, cwd: string, manifest: MergeConflictManifest) => Promise<void>
@@ -1494,7 +1494,7 @@ export type PreparedConflictResolution =
   | { readonly kind: 'parked'; readonly outcome: ResolveConflictOutcome }
   | {
       readonly kind: 'agent'
-      readonly conflict: MergeBackConflict
+      readonly conflict: NativeMergeBackConflict
       readonly resolveIso: string
       readonly manifest: MergeConflictManifest
       readonly unhandled: MergeConflictEntry[]
@@ -1502,7 +1502,7 @@ export type PreparedConflictResolution =
     }
 
 export async function prepareConflictResolution(
-  conflict: MergeBackConflict,
+  conflict: NativeMergeBackConflict,
   opts: {
     containerPath: string
     log?: Logger
@@ -1692,7 +1692,7 @@ function gatherResolvedStates(
  * `nodeTrees` maps mountPath → the node's persisted final tree (iso_node_tree).
  */
 export async function completeHumanResolvedConflict(
-  handle: IsoHandle,
+  handle: NativeIsoHandle,
   nodeTrees: Record<string, string>,
   log?: Logger,
 ): Promise<{ allResolved: boolean; unresolvedRepos: string[] }> {

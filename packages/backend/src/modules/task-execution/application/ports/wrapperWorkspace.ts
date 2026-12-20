@@ -1,5 +1,5 @@
 import type { WorkflowNode } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from './isolationHandle'
 import type { OpenWrapperGeneration, WrapperNodeKind } from '../../domain/wrapperExecution'
 import type { IsolationMechanicsPorts, IsolationScope } from './isolationMechanics'
 

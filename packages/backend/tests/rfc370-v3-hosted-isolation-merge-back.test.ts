@@ -20,6 +20,7 @@ import {
 } from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { repoRef } from './helpers/workspaceRefs'
 
 const volume = mkdtempSync(join(tmpdir(), 'aw-hosted-iso-'))
 afterAll(() => rmSync(volume, { recursive: true, force: true }))
@@ -80,7 +81,7 @@ test('an agent change is snapshotted and merged back through the hosted command 
     taskId: 'task',
     repositories: [
       {
-        repositoryRef: hostedWorkspaceReference('task', '/work/repos/task'),
+        repositoryRef: repoRef(hostedWorkspaceReference('task', '/work/repos/task')),
         workspaceRef: hostedWorkspaceReference('task', '/work/worktrees/task'),
         mount: '',
         baseBranch: 'main',

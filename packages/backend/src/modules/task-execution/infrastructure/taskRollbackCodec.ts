@@ -2,6 +2,7 @@ import { isSingleRootRepository } from '@agent-workflow/shared'
 import type { TaskRollbackCheckpointRun } from '../domain/taskCheckpointRollback'
 import { planTaskCheckpointRollback } from '../domain/taskCheckpointRollback'
 import { taskCheckpointRefs } from '../domain/taskCheckpoint'
+import { boundWorkspaceRef } from '@/modules/source-control/public/types'
 
 /** Target checkpoints always refer to real mounts, including a real ordinal-0 root mount. */
 export function taskRollbackPlan(
@@ -16,7 +17,12 @@ export function taskRollbackPlan(
   return {
     mapped,
     parseError: null,
-    targets: planTaskCheckpointRollback(target.repos, run.checkpoints),
+    // RFC-727: an entry exists only for a mount with a recorded nonempty pre-snapshot, which only a run in the bound
+    // workspace wrote — so the entry's reference is bound (the loaded target keeps the stored spelling).
+    targets: planTaskCheckpointRollback(target.repos, run.checkpoints).map((entry) => ({
+      ...entry,
+      worktreePath: boundWorkspaceRef(entry.worktreePath),
+    })),
     request: mapped
       ? { v: 1 as const, runId: run.id, snapshots }
       : { v: 1 as const, runId: run.id, snapshot: snapshots[''] ?? '' },

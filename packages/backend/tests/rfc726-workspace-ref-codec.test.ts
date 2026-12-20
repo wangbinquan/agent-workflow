@@ -8,7 +8,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
-  boundRepositoryRef,
   boundWorkspaceRef,
   storedRepositoryRef,
   storedWorkspaceRef,
@@ -56,10 +55,8 @@ describe('RFC-726 workspace reference codec', () => {
   })
 
   test('bound decoders hand the value on as it is (an empty value is not refused or rewritten)', () => {
-    for (const decode of [boundWorkspaceRef, boundRepositoryRef]) {
-      expect<unknown>(decode('')).toBe('')
-      for (const value of VALUES) expect<unknown>(decode(value)).toBe(value)
-    }
+    expect<unknown>(boundWorkspaceRef('')).toBe('')
+    for (const value of VALUES) expect<unknown>(boundWorkspaceRef(value)).toBe(value)
   })
 
   test('a reference serializes to the same JSON as the string it was decoded from', () => {

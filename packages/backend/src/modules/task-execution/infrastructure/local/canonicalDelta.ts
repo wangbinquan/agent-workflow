@@ -3,7 +3,7 @@
 // (standalone: the local git, as before; hosted: the explicit refusal — the warning swallows it, as it swallowed the
 // local git's failure on a hosted reference).
 import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
-import { boundWorkspaceRef } from '@/modules/source-control/public/types'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 
 /**
  * RFC-187 §4 — canonical delta for the zero-delta-done warn. Throws (engine swallows) when there's no base commit to
@@ -15,18 +15,16 @@ import { boundWorkspaceRef } from '@/modules/source-control/public/types'
  * Single-repo is unchanged (repos[0].worktreePath === task.worktreePath).
  */
 export async function countCanonicalFilesChanged(
-  repos: ReadonlyArray<{ readonly worktreePath: string; readonly baseCommit: string | null }>,
+  repos: ReadonlyArray<{ readonly worktreePath: WorkspaceRef; readonly baseCommit: string | null }>,
   git: WorkspaceGitOperations,
 ): Promise<number> {
   const diffable = repos.filter((r) => r.baseCommit !== null)
   if (diffable.length === 0) {
     throw new Error('no base commit on any repo — cannot compute canonical delta')
   }
-  // RFC-726: the engine's mounts do not carry the brand yet; a running task's mounts are bound.
+  // RFC-727: the engine's mounts carry the brand (minted where the drive loads them).
   const perRepo = await Promise.all(
-    diffable.map((r) =>
-      git.filesChanged(boundWorkspaceRef(r.worktreePath), r.baseCommit as string),
-    ),
+    diffable.map((r) => git.filesChanged(r.worktreePath, r.baseCommit as string)),
   )
   return perRepo.reduce((sum, n) => sum + n, 0)
 }

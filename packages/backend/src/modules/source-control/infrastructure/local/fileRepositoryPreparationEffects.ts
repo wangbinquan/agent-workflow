@@ -26,10 +26,12 @@ import {
 import { cleanupRepositoryPreparationWorktrees } from '../repositoryPreparationCleanup'
 import type { WorkspaceCleanupHookEvent } from '../workspaceMaterializer'
 import type { RepositoryPreparationCleanupEffects } from '../../application/repositoryPreparationCleanup'
+import type { RepositoryRef } from '../../domain/workspaceRef'
 
 const resolvedSourceSchema = z
   .object({
-    repoPath: z.string(),
+    // RFC-727: parsed as the plain string it always was; typed as the module's repository reference.
+    repoPath: z.string() as unknown as z.ZodType<RepositoryRef>,
     baseBranch: z.string().optional(),
     resolvedCommit: z.string(),
     repoUrl: z.string().nullable(),

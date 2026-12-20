@@ -1,6 +1,6 @@
 import type { Agent } from '@agent-workflow/shared'
-import type { CanonRepo, MergeBackConflict } from '@/platform/contracts/isolationWorkspace'
-import type { MergeConflictManifest } from '@/modules/source-control/public/types'
+import type { CanonRepo, MergeBackConflict } from './isolationHandle'
+import type { MergeConflictManifest, WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskAgentRunPolicy, RunResult } from './taskAgentRun'
 import type { TaskAgentRunFamily, TaskAgentRunScope } from './taskAgentRunFamily'
 import type { NodeRunLedger, NodeRunIdentityFactory, Logger } from './executionKernel'
@@ -8,7 +8,7 @@ import type { NodeRunLedger, NodeRunIdentityFactory, Logger } from './executionK
 export type { MergeConflictManifest }
 export interface MergeConflictRequest {
   readonly conflicts: MergeBackConflict[]
-  readonly containerPath: string
+  readonly containerPath: WorkspaceRef
   readonly conflictNodeRunId: string
   readonly nodeId: string
   readonly iteration: number
@@ -83,7 +83,7 @@ export interface MergeConflictPorts {
     resolveIsolatedConflict(
       conflict: MergeBackConflict,
       input: {
-        containerPath: string
+        containerPath: WorkspaceRef
         runAgent(prompt: string, cwd: string, manifest: MergeConflictManifest): Promise<void>
         log: Logger
       },

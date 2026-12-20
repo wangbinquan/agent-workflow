@@ -1,4 +1,3 @@
-import type { WorkspaceRef } from '../../domain/workspaceRef'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { CrewStationBusinessExecution } from '@/platform/crewstation/businessExecution'
 import { isCrewStationApiError } from '@/platform/crewstation/platformApi'
@@ -104,7 +103,7 @@ export function createHostedWorkspaceEffects(input: {
     gitDiffSnapshot: (reference, from) => call(reference, 'git-diff', { from }),
     worktreeDiff: (reference, from) => call(reference, 'worktree-diff', { from }),
     isolationRoot: (request) =>
-      (request.persistedWorkspaceRef as WorkspaceRef | null) ??
+      request.persistedWorkspaceRef ??
       hostedWorkspaceReference(request.taskId, `/work/iso/${request.taskId}/${request.nodeRunId}`),
   }
   const workspaceContent: WorkspaceContentEffectsFactory = {

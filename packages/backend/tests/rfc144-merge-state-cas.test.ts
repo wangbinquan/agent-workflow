@@ -136,7 +136,7 @@ describeEachProvider('RFC-144 merge_state 迁移 —— happy path', (harness) =
     expect(r).toEqual({ from: null, to: 'isolating' })
     const after = (await readNodeRunFixtures(db, { id }))[0]!
     expect(after.mergeState).toBe('isolating')
-    expect(after.isoWorktreePath).toBe('/iso/x')
+    expect<unknown>(after.isoWorktreePath).toBe('/iso/x')
     expect(
       after.checkpoints.find((checkpoint) => checkpoint.mountPath === '')?.isolationBase ?? null,
     ).toBe('sha-base')
@@ -233,7 +233,7 @@ describeEachProvider('RFC-144 merge_state 迁移 —— happy path', (harness) =
     })
     expect(r).toEqual({ from: 'isolating', to: 'isolating' })
     const after = (await readNodeRunFixtures(db, { id }))[0]!
-    expect(after.isoWorktreePath).toBe('/iso/new')
+    expect<unknown>(after.isoWorktreePath).toBe('/iso/new')
     expect(
       after.checkpoints.find((checkpoint) => checkpoint.mountPath === '')?.isolationBase ?? null,
     ).toBe('sha-new')

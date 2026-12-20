@@ -2,19 +2,19 @@
 // `scopeDriver.drive`): the body's repository mounts over the scene's iso handle, the scope log, the RFC-370 merge
 // completion and the body scope drive. `S` is the execution state the composition assembles; the engine never reads
 // it, it only hands the body's state from `enter` to `completeMerges` and `drive`.
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../application/ports/isolationHandle'
 import type { FrameCoordinate } from '../../domain/environmentChain'
 import type { TaskScopeOutcome } from '../../domain/taskEngine'
-import type { TaskRepositoryMount } from '../../domain/taskRepository'
 import type { WrapperNodeKind } from '../../domain/wrapperExecution'
 import type { DagScopeArgs } from '../../application/ports/dagScope'
 import type { Logger } from '../../application/ports/executionKernel'
 import type { WrapperScopeDriverPort } from '../../application/ports/wrapperScopeDriver'
 import type { WrapperWorkspaceScene } from '../../application/ports/wrapperWorkspace'
+import type { TaskEngineMount } from '../../application/ports/taskEngineMount'
 
 /** A wrapper body's repositories and container root. */
 export interface WrapperBodyMounts {
-  readonly repos: TaskRepositoryMount[]
+  readonly repos: TaskEngineMount[]
   readonly scopeRoot: string
 }
 
@@ -24,7 +24,7 @@ export interface WrapperBodyMounts {
  * iso's mount and is writable.
  */
 export function wrapperBodyMounts(
-  outer: readonly TaskRepositoryMount[],
+  outer: readonly TaskEngineMount[],
   handle: IsoHandle,
   kind: WrapperNodeKind,
 ): WrapperBodyMounts | null {
@@ -50,7 +50,7 @@ export interface WrapperBodyScopePorts<S> {
   /** The state the wrapper node runs in. */
   readonly outer: S
   /** The outer state's repositories; each body mount extends its outer row. */
-  readonly outerRepos: readonly TaskRepositoryMount[]
+  readonly outerRepos: readonly TaskEngineMount[]
   /** The scene's iso handle and wrapper kind (the wrapper workspace opened it). */
   resolve(scene: WrapperWorkspaceScene): {
     readonly handle: IsoHandle

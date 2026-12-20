@@ -10,6 +10,7 @@ import { o2Ports } from './helpers/o2Closure'
 
 import { nodeRunFixture, taskFixture, workflowFixture, readNodeRunFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { withScopedEnv } from './helpers/scopedEnv'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -146,7 +147,9 @@ function baseParams(f: Fixture, over: Partial<CommitPushParams> = {}): CommitPus
     agentNodeId: 'agent-1',
     agentName: 'fixer',
     parentNodeRunId: 'parent-agent-run',
-    worktreePath: f.repo,
+    worktreePath: wsRef(f.repo),
+    // RFC-727: required — the identity the former fallback took (the worktree itself).
+    repositoryIdentity: repoRef(f.repo),
     repoBranch: 'feature/x',
     baseRef: 'main',
     gitUserName: 'AW Bot',
@@ -611,8 +614,8 @@ describeEachProvider('RFC-370 selected Git in actual commit-push', (harness) => 
       const native = composeSqliteCommitPushDeps(f.db)
       const pending = runCommitPush(
         baseParams(f, {
-          worktreePath: ref,
-          repositoryIdentity: 'opaque:repository',
+          worktreePath: wsRef(ref),
+          repositoryIdentity: repoRef('opaque:repository'),
           excludePatterns: ['*.tmp'],
           acquireWrite: async () => {
             locks.push('acquire')
@@ -767,7 +770,9 @@ describeEachProvider('RFC-370 publication close precedes Task and effect success
           writeFileSync(join(f.repo, 'close-ack.txt'), 'real durable publication\n')
           pending = runWithTaskExecutionContext(context, () =>
             runCommitPush(
-              baseParams(f),
+              // Production shape (implementation gate S2): the repository identity is the mount's source clone, not the
+              // worktree — the fence below must come from the identity.
+              baseParams(f, { repositoryIdentity: repoRef('/src/identity-clone') }),
               composeSqliteCommitPushDeps(f.db, {
                 publicationTransport: Object.freeze(new MappedCandidatePublicationTransport(store)),
               }),
@@ -795,6 +800,16 @@ describeEachProvider('RFC-370 publication close precedes Task and effect success
           expect(effects[0]!.receiptJson).toBeNull()
           expect(attempts).toHaveLength(1)
           expect(attempts[0]!.state).toBe('acting')
+          // RFC-727: the request's repository identity is required now (the former `repositoryIdentity ?? worktreePath`
+          // fallback is gone); the publication fences the identity's repository key, not the worktree's.
+          const { taskExecutionEffectFences } = tablesOf(f.db)
+          const fences = await f.db
+            .select()
+            .from(taskExecutionEffectFences)
+            .where(eq(taskExecutionEffectFences.effectAttemptId, attempts[0]!.id))
+          expect(fences.map((fence) => fence.fenceKey)).toEqual([
+            `repository:${sha256Hex(`/src/identity-clone\u0000origin\u0000feature/x`)}`,
+          ])
           const remote = await runGit(f.remote, ['rev-parse', 'refs/heads/feature/x'])
           expect(remote.exitCode).toBe(0)
           expect(remote.stdout.trim()).toBe(

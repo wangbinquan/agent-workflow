@@ -145,8 +145,8 @@ test('child isolation keeps logical task identity while every filesystem referen
     taskId: 'child',
     repositories: [
       {
-        repositoryRef: 'cs-workspace:parent/repos/repo',
-        workspaceRef: 'cs-workspace:parent/worktrees/parent',
+        repositoryRef: repoRef('cs-workspace:parent/repos/repo'),
+        workspaceRef: wsRef('cs-workspace:parent/worktrees/parent'),
         mount: '',
         baseBranch: 'main',
       },
@@ -154,7 +154,7 @@ test('child isolation keeps logical task identity while every filesystem referen
   })
   const workspace: IsolationWorkspace = await scope.create({ key: 'node', dbNodeRunId: 'node' })
   expect(workspace.taskId).toBe('child')
-  expect(workspace.workspaceRef).toBe('cs-workspace:parent/iso/child/node')
+  expect<unknown>(workspace.workspaceRef).toBe('cs-workspace:parent/iso/child/node')
   expect(requests[0]).toMatchObject({
     taskId: 'parent',
     value: {
@@ -172,8 +172,8 @@ test('child isolation keeps logical task identity while every filesystem referen
       taskId: 'child',
       repositories: [
         {
-          repositoryRef: 'cs-workspace:other/repos/repo',
-          workspaceRef: 'cs-workspace:parent/worktrees/parent',
+          repositoryRef: repoRef('cs-workspace:other/repos/repo'),
+          workspaceRef: wsRef('cs-workspace:parent/worktrees/parent'),
           mount: '',
           baseBranch: 'main',
         },

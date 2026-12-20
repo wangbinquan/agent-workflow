@@ -6,6 +6,7 @@ import type {
   IsolationWorkspaceFactory,
   IsolationWorkspaceScope,
 } from '@/modules/source-control/application/ports/isolationWorkspace'
+import { wsRef } from './workspaceRefs'
 
 export interface IsolationCall {
   readonly method: keyof IsolationWorkspaceScope | 'bind'
@@ -53,13 +54,13 @@ class MemoryIsolationScope implements IsolationWorkspaceScope {
       taskId: this.#binding.taskId,
       key: input.key,
       dbNodeRunId: input.dbNodeRunId,
-      isolationRef: reference,
-      workspaceRef: reference,
+      isolationRef: wsRef(reference),
+      workspaceRef: wsRef(reference),
       passthrough: false,
       repositories: this.#binding.repositories.map((repo) => ({
         repositoryRef: repo.repositoryRef,
         canonicalRef: repo.workspaceRef,
-        workspaceRef: repo.mount === '' ? reference : `${reference}:${repo.mount}`,
+        workspaceRef: wsRef(repo.mount === '' ? reference : `${reference}:${repo.mount}`),
         mount: repo.mount,
         baseBranch: repo.baseBranch,
         baseSnapshot: input.baseSnapshots?.[repo.mount] ?? `base@${repo.workspaceRef}`,
@@ -160,7 +161,7 @@ class MemoryIsolationScope implements IsolationWorkspaceScope {
     input: Parameters<IsolationWorkspaceScope['resolveConflict']>[1],
   ) {
     await this.#enter('resolveConflict', conflict, input)
-    const reference = `memory:resolve:${conflict.mount}`
+    const reference = wsRef(`memory:resolve:${conflict.mount}`)
     if (this.#store.invokeResolver) {
       await input.runAgent(
         'same resolver callback',

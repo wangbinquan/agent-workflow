@@ -4,12 +4,12 @@ import {
   resolveScriptReadonly,
   SCRIPT_PERMANENT_FAILURE_CODES,
 } from '@agent-workflow/shared'
-import type { IsoHandle } from '@/platform/contracts/isolationWorkspace'
+import type { IsoHandle } from '../../../application/ports/isolationHandle'
 import type { ScriptNodeExecutionPorts } from '../../../application/ports/scriptNodeExecution'
 import type { NodeStepRequest, NodeStepOutcome } from '../../../domain/nodeExecution'
 import { nodeRunAttemptIndex } from '../../../domain/nodeRunAttempt'
 import { describeEffectError } from '../../../domain/effectErrorDescription'
-import { runAssembly, type IsoLike } from '../../kernel/assembly'
+import { runAssembly } from '../../kernel/assembly'
 import { runOneScriptAttempt } from './runOneScriptAttempt'
 import type { ScriptAttemptOutcome } from './types'
 
@@ -114,7 +114,7 @@ export async function runScriptNode(
     return isoHandle
   }
 
-  return await runAssembly<Record<string, never>, ScriptAttemptOutcome, NodeStepOutcome>(
+  return await runAssembly<Record<string, never>, ScriptAttemptOutcome, NodeStepOutcome, IsoHandle>(
     {},
     {
       pools: [scriptSem],
@@ -253,7 +253,7 @@ export async function runScriptNode(
       },
       mergeBack: {
         run: async () => {
-          const iso = isoHandle as IsoHandle
+          const iso = isoHandle!
           const merge = await ports.workspace.mergeBackAndSettle({
             handle: iso,
             nodeRunId,
@@ -298,8 +298,8 @@ export async function runScriptNode(
       // 不要在这里 `.catch(() => {})`：骨架自己会 catch 并 `log.warn('iso discard
       // failed')`，本地先吞掉等于把那条约定好的告警变成永不可达，残留工作树 / ref
       // 的清理失败就彻底没了痕迹（T14 实现门）。
-      discardIso: async (h: IsoLike) => {
-        await ports.workspace.discardNodeIso(h as IsoHandle)
+      discardIso: async (h: IsoHandle) => {
+        await ports.workspace.discardNodeIso(h)
       },
       settle: async () => {
         if (succeeded) return { kind: 'ok', summary: '', message: '' }

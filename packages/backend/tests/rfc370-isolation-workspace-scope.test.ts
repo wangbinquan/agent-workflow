@@ -16,13 +16,14 @@ import { createLocalIsolationWorkspaceFactory } from '@/modules/source-control/i
 import { describeEffectError } from '@/modules/task-execution/domain/effectErrorDescription'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { removeTempDirSync } from './fixtures/tempDir'
+import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 const binding: IsolationWorkspaceBinding = {
   taskId: 'logical-task',
   repositories: [
     {
-      repositoryRef: 'opaque:repo',
-      workspaceRef: 'opaque:workspace',
+      repositoryRef: repoRef('opaque:repo'),
+      workspaceRef: wsRef('opaque:workspace'),
       mount: '',
       baseBranch: 'main',
     },
@@ -90,7 +91,14 @@ test('native create, snapshot, merge and restart restore retain topology and rea
     expect((await runGit(canon, ['commit', '-q', '-m', 'init'])).exitCode).toBe(0)
     const scene: IsolationWorkspaceBinding = {
       taskId: 'rfc370-native-scope',
-      repositories: [{ repositoryRef: canon, workspaceRef: canon, mount: '', baseBranch: 'main' }],
+      repositories: [
+        {
+          repositoryRef: repoRef(canon),
+          workspaceRef: wsRef(canon),
+          mount: '',
+          baseBranch: 'main',
+        },
+      ],
     }
     const scope = await createLocalIsolationWorkspaceFactory({ appHome: storageRootRef }).bind(
       scene,
@@ -140,7 +148,7 @@ test('native create, snapshot, merge and restart restore retain topology and rea
     expect(merged.clean).toBe(true)
     expect(merged.conflicts).toEqual([])
     expect(readFileSync(join(canon, 'base.txt'), 'utf8')).toBe('scope edit\n')
-    expect((await restoredScope.head(canon)).stdout.trim()).toBe(repo.taskBaseHead)
+    expect((await restoredScope.head(wsRef(canon))).stdout.trim()).toBe(repo.taskBaseHead)
     await restoredScope.discard(restored)
     expect(existsSync(repo.workspaceRef)).toBe(false)
     expect(existsSync(canon)).toBe(true)

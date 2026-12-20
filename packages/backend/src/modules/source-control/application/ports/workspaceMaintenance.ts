@@ -48,16 +48,16 @@ export interface WorkspaceAnchorQueries {
   anchoredTaskIds(ids: readonly string[]): Promise<ReadonlySet<string>>
 }
 
-/** The scratch, orphan-worktree and partial-clone phases' filesystem. */
+/** The scratch, orphan-worktree and partial-clone phases' filesystem (RFC-727: the paths are the adapter's references). */
 export interface WorkspaceMaintenanceFilesystem {
   isMaterializingTask(taskId: string): boolean | Promise<boolean>
   listScratchDirectories():
-    | readonly { readonly taskId: string; readonly path: string }[]
-    | Promise<readonly { readonly taskId: string; readonly path: string }[]>
+    | readonly { readonly taskId: string; readonly path: WorkspaceRef }[]
+    | Promise<readonly { readonly taskId: string; readonly path: WorkspaceRef }[]>
   listWorktreeLeaves():
-    | readonly { readonly taskId: string; readonly path: string }[]
-    | Promise<readonly { readonly taskId: string; readonly path: string }[]>
-  removeAgedPath(path: string, now: number, minAgeMs: number): Promise<boolean>
+    | readonly { readonly taskId: string; readonly path: WorkspaceRef }[]
+    | Promise<readonly { readonly taskId: string; readonly path: WorkspaceRef }[]>
+  removeAgedPath(path: WorkspaceRef, now: number, minAgeMs: number): Promise<boolean>
   runPartialCloneGc(
     now: number,
     cloneTimeoutMs: number,

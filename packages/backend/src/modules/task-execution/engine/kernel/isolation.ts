@@ -22,7 +22,7 @@
 //
 // Conflict resolution and physical workspace operations are explicit inputs.
 import { isolationCreateRequest } from './isolationEffectRequest'
-import type { CanonRepo, IsoHandle, IsoRepo } from '@/platform/contracts/isolationWorkspace'
+import type { CanonRepo, IsoHandle, IsoRepo } from '../../application/ports/isolationHandle'
 import type {
   IsolatedAgentRunBinding,
   WriteSemLike,

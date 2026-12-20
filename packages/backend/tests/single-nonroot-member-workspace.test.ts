@@ -1,4 +1,4 @@
-import { wsRef } from './helpers/workspaceRefs'
+import { wsRef, repoRef } from './helpers/workspaceRefs'
 import { createTestIsolationBinding } from './helpers/executionKernel'
 import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
@@ -357,13 +357,17 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           writeSem,
           taskId: task.id,
           isoKeyRunId: runId,
-          canonRepos: task.repos,
+          canonRepos: task.repos.map((repo) => ({
+            ...repo,
+            repoPath: repoRef(repo.repoPath),
+            worktreePath: wsRef(repo.worktreePath),
+          })),
         })
         cleanup.push(() => discardNodeIso(bindIsolationCleanup(), handle))
         const childId = ulid()
         const space = inheritedCallSpace({
           parentMounts: task.repos.map((repo) => repo.mountPath),
-          parentWorktreePath: task.worktreePath,
+          parentWorktreePath: wsRef(task.worktreePath),
           branch: task.branch,
           iso: handle,
           childId,
@@ -376,7 +380,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         expect(space.baseCommit).toBe(handle.repos[0]!.baseSnapshot)
         expect(space.repos.map((repo) => repo.mountPath)).toEqual([...shape.mounts])
         for (const [index, repo] of space.repos.entries()) {
-          expect(repo.worktreePath).toBe(join(space.worktreePath, repo.mountPath))
+          expect<unknown>(repo.worktreePath).toBe(join(space.worktreePath, repo.mountPath))
           expect(repo.worktreePath).toBe(handle.repos[index]!.isoWorktreePath)
           expect(repo.baseCommit).toBe(handle.repos[index]!.baseSnapshot)
         }
