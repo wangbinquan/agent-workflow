@@ -1397,7 +1397,7 @@ development-automation 的 candidate / delivery / conflict adapter 改用 opaque
 2026-12-13 就地补明（RFC-294 R38）：“内部 import = 0，绝对路径不穿 public 合同” → 保留两项并核验上列终态维护的越 DAG 类型依赖消失。
 由 task-execution 认领和落最终戳，source-control 以不透明引用执行并返回幂等回执。以重复清理、旧认领迟到与失败后恢复对拍归属，
 避免复制同形类型使静态计数下降但仍由两个模块决定任务终态。
-2026-12-18：W5 第一步 [RFC-724](../RFC-724-task-owned-workspace-prune/proposal.md)（Done，`8c08586e1`）——回收协议、认领、终戳与两个维护作业的处理器归 task-execution，source-control 只经公开参与方做物理删除并回执，越图边清掉；第二步分上下：上 [RFC-725](../RFC-725-source-control-public-operations/proposal.md)（Done，`c7c29d91a`：公开面只交参与方——工作区 git 操作、位置解析、存储根归 owner），下（引用的品牌类型）分两步：一 [RFC-726](../RFC-726-workspace-ref-brand/proposal.md)（Done，`e4c85dc6b`，隔离一族之外），二 [RFC-727](../RFC-727-isolation-family-references/proposal.md)（隔离一族、`IsoHandle`、引擎挂载与物化空间，设计门通过、实现中），三（运行族的引用与托管最后一跳）待立；第三步（开发自动化按引用）待立，W4-E5 的快照合同随后。
+2026-12-18：W5 第一步 [RFC-724](../RFC-724-task-owned-workspace-prune/proposal.md)（Done，`8c08586e1`）——回收协议、认领、终戳与两个维护作业的处理器归 task-execution，source-control 只经公开参与方做物理删除并回执，越图边清掉；第二步分上下：上 [RFC-725](../RFC-725-source-control-public-operations/proposal.md)（Done，`c7c29d91a`：公开面只交参与方——工作区 git 操作、位置解析、存储根归 owner），下（引用的品牌类型）分两步：一 [RFC-726](../RFC-726-workspace-ref-brand/proposal.md)（Done，`e4c85dc6b`，隔离一族之外），二 [RFC-727](../RFC-727-isolation-family-references/proposal.md)（隔离一族、`IsoHandle`、引擎挂载与物化空间，设计门通过、实现中），三 [RFC-728](../RFC-728-run-family-references/proposal.md)（运行族的引用与托管最后一跳，Draft）；第三步（开发自动化按引用）待立，W4-E5 的快照合同随后。
 
 ### 4.4 W8（可选）
 
