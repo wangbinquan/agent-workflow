@@ -28,11 +28,10 @@
 //     look the same), and records derived through `Parameters<…>` / `ReturnType<…>`.
 // Every detector is fed negative controls.
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
-import { repoTsFiles } from './census'
+import { backendUnits } from './census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
 const BACKEND = resolve(REPO_ROOT, 'packages', 'backend')
@@ -1432,7 +1431,13 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
 })
 
 describe('RFC-726 T2 — references are minted only in source-control and the listed sites', () => {
-  const units = repoTsFiles(SRC).map((path) => parseUnit(path, readFileSync(path, 'utf8')))
+  // The production corpus comes from census.ts's process cache, shared with the other corpus guards in the same shared
+  // test process (CI's shard 2 read-only unit): parsing the ~3,800 files again here kept a second full copy of their trees
+  // alive and pushed that 16 GB runner over its memory (RFC-727 / 728 CI, shard 2/4 killed by the runner's shutdown signal).
+  const units: Unit[] = backendUnits(REPO_ROOT).map((unit) => ({
+    path: resolve(REPO_ROOT, unit.path),
+    source: unit.source,
+  }))
   const index = recordIndex(units)
   /** Probes resolve their imports against the corpus (a probe at a corpus path stands in for that file). */
   const probeIndex = (probes: readonly Unit[]) => recordIndex([...units, ...probes])

@@ -1915,7 +1915,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc726-workspace-ref-brand-boundary.test.ts",
       "id": "rfc726-workspace-ref-brand-boundary",
-      "lines": 1673,
+      "lines": 1678,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,
