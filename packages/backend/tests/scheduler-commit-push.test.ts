@@ -21,6 +21,7 @@ import {
   patchTaskFixture,
   readTaskFixtures,
   readNodeRunFixtures,
+  readStoredTaskRepoFixtures,
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -212,16 +213,9 @@ describe('RFC-075 scheduler auto commit&push', () => {
 
     // RFC-727: the publication's repository fence is keyed by the mount's source clone (the identity the engine passes
     // from the drive's mount), not by the task worktree.
-    const {
-      taskRepositoryMounts,
-      taskExecutionEffects,
-      taskExecutionEffectAttempts,
-      taskExecutionEffectFences,
-    } = tablesOf(h.db)
-    const mounts = await h.db
-      .select()
-      .from(taskRepositoryMounts)
-      .where(eq(taskRepositoryMounts.taskId, task.id))
+    const { taskExecutionEffects, taskExecutionEffectAttempts, taskExecutionEffectFences } =
+      tablesOf(h.db)
+    const mounts = await readStoredTaskRepoFixtures(h.db, task.id)
     expect(mounts).toHaveLength(1)
     const worktree = (await readTaskFixtures(h.db, { id: task.id }))[0]!.worktreePath
     expect(mounts[0]!.repoPath).not.toBe('')

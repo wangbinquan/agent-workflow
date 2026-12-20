@@ -136,3 +136,12 @@ W5 第二步下（二）：platform 去掉一份跨上下文的业务形状（�
   `any` 流入与品牌作类型实参的铸造并入 RFC-728 的守卫工作；N5 `ChildCallTaskFacts.repos[].worktreePath` 在 RFC-728 的清单里；N6“已绑定”的铸造依赖点名的不变量，已记；N7 两处写法整理。
 - **复验**：改动文件的 `tsgo`、eslint、prettier 全过；RFC-727 与 `commit-push-runner` 两个引擎 55 过；守卫、编解码、未绑定成员、`scheduler-commit-push`、rfc317 三个、rfc627、`test-suite-policy`、rfc395-w2fix 共 128 过；
   B04 / B09 / B10 与回滚条目的变异各自被抓到。
+
+## 8. CI（2026-12-20）
+
+- 实现提交 `2bcc37dc8`（与本地已提交的 RFC-726 Done、RFC-727 Draft / 设计门、RFC-728 Draft 文档一起推送）：主 CI run 50560134373 红三格，逐条归因——
+  - **Backend 分片 4/4**：`rfc395-fixture-direct-writes`（RFC-395 II-a A1 夹具写边界）报新用例成了账本外的直写者——实现门 S1 的修正在用例里直接插挂载行。本 RFC 引入，改用 `taskRepoFixture`；
+    本地复跑全量核心层时又露出同一族的读边界（`rfc395-fixture-direct-reads`：新用例与 `scheduler-commit-push` 直读挂载表），一并改用 `readStoredTaskRepoFixtures`。实现门之后的复验只跑了被改的文件、
+    没跑扫用例语料的守卫（`docs/dev-gotchas.md` 早已记下的坑），责任在本 session。
+  - **Backend 分片 2/4**：runner 收到关机信号（exit 143，“The runner has received a shutdown signal”），分片没跑完、不是用例结果——R31 一类的环境性红格（owner 待用户指定），不算通过；修复提交的 CI 重新跑全部分片。
+  - **`CI required`**：汇总门随上面两格。windows-platform run 50560134357 成功。

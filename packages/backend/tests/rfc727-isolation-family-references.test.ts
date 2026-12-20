@@ -37,9 +37,14 @@ import { taskRollbackPlan } from '@/modules/task-execution/infrastructure/taskRo
 import { createHostedWorkspaceEffects } from '@/modules/source-control/infrastructure/crewstation/workspaceEffects'
 import { hostedWorkspaceReference } from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
 import { decodeMaterializedSpace } from '@/modules/source-control/infrastructure/workspaceMaterializer'
-import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
-import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
+import {
+  nodeRunFixture,
+  readStoredTaskRepoFixtures,
+  taskFixture,
+  taskRepoFixture,
+  workflowFixture,
+} from './helpers/model'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
 
 type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
@@ -277,37 +282,30 @@ describeEachProvider('RFC-727 the stored isolation root and the drive mounts', (
 
   test('the drive loads its task root and each mount with its own stored repository and worktree', async () => {
     await seedTask()
-    const { taskRepositoryMounts } = tablesOf(harness.db)
     // Implementation gate S1: more than one mount, one of them a legacy mount whose stored source has no path.
-    await harness.db.insert(taskRepositoryMounts).values([
+    await taskRepoFixture(harness.db, [
       {
         taskId: 'task-727',
-        repoKey: 'rfc727-app',
-        ordinal: 1,
-        mountPath: 'app',
+        repoIndex: 1,
         repoPath: '/src/app-clone',
-        baseBranch: null,
-        branch: null,
-        baseCommit: null,
-        branchState: 'none',
+        branch: 'main',
+        worktreePath: '/app/worktrees/repo/task-727/app',
+        mountPath: 'app',
       },
       {
         taskId: 'task-727',
-        repoKey: 'rfc727-legacy',
-        ordinal: 2,
-        mountPath: 'legacy',
+        repoIndex: 2,
         repoPath: '',
-        baseBranch: null,
-        branch: null,
-        baseCommit: null,
-        branchState: 'none',
+        branch: 'main',
+        worktreePath: '/app/worktrees/repo/task-727/legacy',
+        mountPath: 'legacy',
       },
     ])
     const drive = (await new DrizzleTaskEngineApplicationPersistence(harness.db, {
       taskMembers: async () => [],
     }).load('task-727'))!
     expect<unknown>(drive.task.worktreePath).toBe('/app/worktrees/repo/task-727')
-    const rows = await harness.db.select().from(taskRepositoryMounts)
+    const rows = await readStoredTaskRepoFixtures(harness.db, 'task-727')
     expect(rows).toHaveLength(3)
     expect(drive.repositories.map((mount) => mount.ordinal)).toEqual([0, 1, 2])
     for (const mount of drive.repositories) {
