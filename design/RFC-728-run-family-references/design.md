@@ -29,6 +29,7 @@
    - MINT_SITES 21 → 23（第 3 条）；BRANDED_RECORDS 按源码精确。
    - 三处精度修正，各带负对照：`isBranded` 拆开数组（`taskMountRefs=>` 打印成 `readonly WorkspaceRef[]`）；键的路径跳过 TypeScript 库里的工具类型别名（`Readonly.repoPath`、`Partial.isoWorktreePath`、
      `Omit.scopeRoot` 得到准确路径，今天的 106 个键不变）；带品牌的记录按声明、按字段认（`Pick` 了不含引用字段的别名、索引访问不再算），去掉 9 个假阳性名字，记录清单落到 108 个。
+   - RFC-727 实现门 N4 的两个盲点一并处理：品牌作类型实参的铸造（`z.custom<WorkspaceRef>(…)`、`f<RepositoryRef>(…)`）在点名清单外报出；`any` 流进带品牌位置的铸造语法上看不见，由类型检查器对点名清单外的文件做一遍“返回 / 赋值 / 实参的源类型是 `any`、目标类型带品牌”的扫描（带负对照）。普查里只有 `""` / `null` / `undefined` 的成员 RFC-727 已改为报裸。
 8. **行为不变**：值、存储、摘要、托管辅助命令的输入与输出、错误文本逐字节不变；RFC-724 / 725 对拍、托管适配器 / 归档 / 拒绝、REST 金样与 MCP 面两个引擎全过。
 
 ## 1. 盘点（调研实测）
