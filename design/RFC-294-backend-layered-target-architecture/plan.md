@@ -1357,7 +1357,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   2026-12-09 对账（F39、R27）：表归属账本里记在 W4-E8 名下的 4 条（integration 的开发适配器定义与修订存储读写 development-automation 的两张表）转 S17 第十三批，E8 只剩兼容岛的物理并入。
   RFC-680（S17 第十三批，2026-12-09）清偿这 4 条（模块账本 6 → 2），`RFC-294 W4-E8` 出表归属门的开放后继词表。
   兼容岛在 RFC-660～679 期间多了 4 个文件（RFC-667、670、672 的 owner 贡献，63 → 67 个文件）：此后能放进 development-automation 的 owner 贡献不再放进 code-capability。
-  2026-12-22：物理并入的调研完成（今天 64 个文件、7,281 行），由 RFC-732 承担：两个家族目录进 development-automation 的各层，两个持久化 owner 的名字保留、不再收新表，因此不动 schema 历史版本；三件套随后入库。
+  2026-12-22：物理并入的调研完成（今天 64 个文件、7,281 行），由 [RFC-732](../RFC-732-code-capability-merge/proposal.md)（Draft）承担：两个家族目录进 development-automation 的各层，两个持久化 owner 的名字保留、不再收新表，因此不动 schema 历史版本。
 - **E9 digital-employee / event-center / execution-contract**（2026-11-03 路由部分由 [RFC-436](../RFC-436-module-inbound-http-bindings/proposal.md)
   Done，`3cb987341`：两个 HTTP 绑定归入各自模块 `inbound/http`，句柄合同留在 `application/ports`；XC 兼容 seam 仍开放）：在 RFC-361/365/368 已落切片之上，完成路由到 public command / query、
   Event observer 进入生命周期程序、XC 对 legacy agent / workflow / scriptRun 的兼容 seam 退役。
