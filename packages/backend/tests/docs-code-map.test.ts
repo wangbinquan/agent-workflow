@@ -2,16 +2,31 @@
 // notices when a module is added or a named file moves: this test does. It checks presence only, never the wording.
 
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const REPO_ROOT = join(import.meta.dir, '..', '..', '..')
 const SRC = join(REPO_ROOT, 'packages', 'backend', 'src')
 const codeMap = readFileSync(join(REPO_ROOT, 'docs', 'code-map.md'), 'utf8')
 
-const foldersOf = (parent: string): string[] =>
-  readdirSync(join(SRC, parent), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
+/** Git keeps no empty folder: what is left of one in a checkout (nothing in it, at any depth) is not part of the tree. */
+const holdsAFile = (folder: string): boolean =>
+  readdirSync(folder, { withFileTypes: true }).some(
+    (entry) => !entry.isDirectory() || holdsAFile(join(folder, entry.name)),
+  )
+
+const foldersOf = (parent: string, root = SRC): string[] =>
+  readdirSync(join(root, parent), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && holdsAFile(join(root, parent, entry.name)))
     .map((entry) => entry.name)
     .sort()
 
@@ -40,6 +55,18 @@ describe('docs/code-map.md', () => {
     for (const parent of ['modules', 'platform']) {
       expect(foldersOf(parent).length).toBeGreaterThan(10)
       expect(rowsOf(codeMap, parent)).toEqual(foldersOf(parent))
+    }
+  })
+
+  test('a folder counts once it holds a file at any depth', () => {
+    const root = mkdtempSync(join(tmpdir(), 'aw-code-map-'))
+    try {
+      mkdirSync(join(root, 'modules', 'left-over', 'infrastructure'), { recursive: true })
+      mkdirSync(join(root, 'modules', 'owner', 'domain'), { recursive: true })
+      writeFileSync(join(root, 'modules', 'owner', 'domain', 'rule.ts'), '')
+      expect(foldersOf('modules', root)).toEqual(['owner'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 

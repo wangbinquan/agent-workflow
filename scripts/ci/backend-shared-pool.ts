@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (848 files). */
+/** Pure read-only core backend tests (847 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -180,7 +180,6 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/digital-employee-conflict-instructions.test.ts',
   'packages/backend/tests/dispatch-frontier-fanout-fresh.test.ts',
   'packages/backend/tests/dispatch-frontier.test.ts',
-  'packages/backend/tests/docs-code-map.test.ts',
   'packages/backend/tests/docs-node-kind-coverage.test.ts',
   'packages/backend/tests/docs-runbook-command-guard.test.ts',
   'packages/backend/tests/e2e-development-type-ref.test.ts',
@@ -1583,7 +1582,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1466 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1467 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1667,6 +1666,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/db.test.ts',
   'packages/backend/tests/digital-employee-builtin-tool-catalog-cache.test.ts',
   'packages/backend/tests/dispatch-multi-row-consistency.test.ts',
+  'packages/backend/tests/docs-code-map.test.ts',
   'packages/backend/tests/embed.test.ts',
   'packages/backend/tests/envelope-parse-md-edge-cases.test.ts',
   'packages/backend/tests/envelope-resolve-port-detailed.test.ts',
@@ -3144,7 +3144,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (652 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (653 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3184,6 +3184,7 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/createindb-snapshot-parity.test.ts',
   'packages/backend/tests/cross-clarify-inline-fallback.test.ts',
   'packages/backend/tests/db.test.ts',
+  'packages/backend/tests/docs-code-map.test.ts',
   'packages/backend/tests/docs-implementation-parity.test.ts',
   'packages/backend/tests/embed.test.ts',
   'packages/backend/tests/envelope-parse-md-edge-cases.test.ts',
