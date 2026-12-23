@@ -1003,7 +1003,7 @@ async function commitDispatchPlan(
         // SQLite 的 BEGIN IMMEDIATE 本就全库独占（no-op）。
         await session.lockTask(taskId)
         // (Codex re-gate H2): the terminal pre-check (assertTaskAcceptsQuestions, above) is a
-        // TOCTOU window — the scheduler can trySetTaskStatus(done/canceled) between it and this
+        // TOCTOU window — the scheduler can write done / canceled between it and this
         // tx. Re-read tasks.status INSIDE the tx and roll back the WHOLE tx (no stamp, no mint)
         // if the task went terminal, so nothing is minted onto a finished task. Reuses the SAME
         // terminal set as the pre-check (no drift).

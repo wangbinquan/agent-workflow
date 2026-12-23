@@ -1,4 +1,3 @@
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import {
   type TaskFixtureSpec,
   patchTaskFixture,
@@ -22,8 +21,9 @@ import {
 // Cases:
 //   G1  scratch prune is two-phase: claim (pruning_at) → rm → finalize
 //       (pruned_at); plain recursive rm, no `git worktree remove`.
-//   G2  a held claim blocks every revive: setTaskStatus revival → 409
-//       workspace-pruning.
+//   G2  a held claim blocks the status writer's revival (RFC-733: the production
+//       writer, `trySet` → false; the 409 workspace-pruning a user sees comes from the
+//       resume admission, rfc359-w10-resume-admission-parity).
 //   G3  a finalized tombstone blocks revive with 410 workspace-pruned.
 //   G4  revive wins the race: once the task left the terminal set, GC's claim
 //       (conditional UPDATE requires terminal) loses and the dir survives.
@@ -51,7 +51,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { DrizzleTerminalMaintenancePersistence } from '../src/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { WORKSPACE_PRUNING_LEASE_MS } from '@/modules/task-execution/domain/taskWorkspacePrunePlan'
-import { setTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { taskStatusWriter } from './helpers/taskStatusWriter'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 
 const ulid = monotonicFactory()
@@ -124,6 +124,18 @@ function seedFixture(harness: ProviderHarness): void {
   h = buildHarness(harness)
 }
 
+/** Bring a failed task back to life through the production status writer (real folder check). */
+function revive(taskId: string, now = Date.now()): Promise<boolean> {
+  return taskStatusWriter(h.db).trySet({
+    taskId,
+    to: 'pending',
+    allowedFrom: ['failed'],
+    allowTerminal: true,
+    now,
+    reason: 'test-revive',
+  })
+}
+
 describeEachProvider('RFC-165 工作区墓碑 + 复活闸（双引擎）', (harness) => {
   beforeEach(() => {
     seedFixture(harness)
@@ -167,55 +179,38 @@ describeEachProvider('RFC-165 工作区墓碑 + 复活闸（双引擎）', (harn
       ).toEqual([{ releasedAt: expect.any(Number) }])
     })
 
-    test('G2 held claim blocks revive with 409 workspace-pruning', async () => {
+    test('G2 held claim blocks revive until it is released', async () => {
       const dir = mkDir(h, 'ws-claimed')
       const id = await seedTask(h, { status: 'failed', worktreePath: dir })
+      const before = await taskRow(h, id)
       await patchTaskFixture(h.db, { id }, { workspacePruningAt: Date.now() })
 
-      await expect(
-        setTaskStatus({
-          db: h.db,
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-          taskId: id,
-          to: 'pending',
-          allowedFrom: ['failed'],
-          allowTerminal: true,
-          reason: 'test-revive',
-        }),
-      ).rejects.toThrow(/workspace is being reclaimed/)
+      expect(await revive(id)).toBe(false)
+      expect((await taskRow(h, id)).status).toBe('failed')
+      // The claim is the only reason: the same write goes through once it is gone.
+      await patchTaskFixture(h.db, { id }, { workspacePruningAt: null })
+      expect(await taskRow(h, id)).toEqual(before)
+      expect(await revive(id)).toBe(true)
     })
 
     test('G3 finalized tombstone blocks revive with 410 workspace-pruned', async () => {
       const id = await seedTask(h, { status: 'failed', worktreePath: '' })
       await patchTaskFixture(h.db, { id }, { workspacePrunedAt: Date.now() })
 
-      await expect(
-        setTaskStatus({
-          db: h.db,
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-          taskId: id,
-          to: 'pending',
-          allowedFrom: ['failed'],
-          allowTerminal: true,
-          reason: 'test-revive',
-        }),
-      ).rejects.toThrow(/workspace was reclaimed/)
+      await expect(revive(id)).rejects.toMatchObject({
+        code: 'workspace-pruned',
+        category: 'gone',
+        message: expect.stringMatching(/workspace was reclaimed/),
+      })
+      expect((await taskRow(h, id)).status).toBe('failed')
     })
 
     test('G4 revive first ⇒ GC claim loses and the dir survives', async () => {
       const dir = mkDir(h, 'ws-revive-wins')
       const id = await seedTask(h, { status: 'failed', worktreePath: dir })
 
-      const flip = await setTaskStatus({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        taskId: id,
-        to: 'pending',
-        allowedFrom: ['failed'],
-        allowTerminal: true,
-        reason: 'test-revive',
-      })
-      expect(flip.to).toBe('pending')
+      expect(await revive(id)).toBe(true)
+      expect((await taskRow(h, id)).status).toBe('pending')
 
       const r = await workspaceMaintenanceForTest(h.db).runGcPhase({
         phase: 'worktree',
@@ -340,19 +335,12 @@ describeEachProvider('RFC-165 工作区墓碑 + 复活闸（双引擎）', (harn
         worktreePath: join(h.appHome, 'vanished'),
       })
 
-      await expect(
-        setTaskStatus({
-          db: h.db,
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-          taskId: id,
-          to: 'pending',
-          allowedFrom: ['failed'],
-          allowTerminal: true,
-          reason: 'test-revive',
-        }),
-      ).rejects.toThrow(/no longer exists/)
-      const row = await taskRow(h, id)
-      expect(row.workspacePrunedAt).not.toBe(null)
+      await expect(revive(id, 700)).rejects.toMatchObject({
+        code: 'workspace-pruned',
+        category: 'gone',
+        message: expect.stringMatching(/no longer exists/),
+      })
+      expect(await taskRow(h, id)).toMatchObject({ status: 'failed', workspacePrunedAt: 700 })
     })
 
     test('G7 boot reconcile backfills tombstones for vanished dirs only', async () => {

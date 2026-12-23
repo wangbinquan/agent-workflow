@@ -342,7 +342,8 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc359-provider-schema-column-facade.test.ts: 1', // sqlite-only-primitive
   // RFC-401 T6 (G5): `rfc359-w14-agent-commit-sequence.test.ts: 1 → 0` — its SQLite-only lane locked the deleted
   // legacy Agent bundle exports (`commitAgentCreateInTx` / `commitAgentUpdateInTx`).
-  'rfc359-w16-task-lifecycle-write-sequence.test.ts: 1', // sqlite-only-primitive
+  // RFC-733: `rfc359-w16-task-lifecycle-write-sequence.test.ts: 1 → 0` — what held it to SQLite was the case of the
+  // deleted task-status writer (`db.$client.inTransaction`); the human-gate case that is left runs on both engines.
   'rfc359-w25-task-page-bounded-prefix.test.ts: 1', // cross-provider-oracle
   'rfc359-w36-skill-operation-state-query.test.ts: 1', // sqlite-only-primitive
   'rfc359-w6-t26-postgresql-plan-audit.test.ts: 1', // provider-composition-root

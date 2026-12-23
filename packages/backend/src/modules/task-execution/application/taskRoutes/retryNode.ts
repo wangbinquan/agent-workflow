@@ -396,7 +396,7 @@ export async function retryNodeProjection(
   //
   // ① RFC-292：重试复用任务不可变的 webhook 溯源。
   await assertFrozenTaskTriggerPreflight(dependencies.store.reads, input.taskId)
-  // ② MR/PR 终结栅栏透传：SQLite 侧由准入 CAS（`setTaskStatus`）抛出这两个码并原样上抛；
+  // ② MR/PR 终结栅栏透传：合一前 SQLite 侧由准入 CAS（旧写点 `setTaskStatus`，RFC-733 删除）抛出这两个码并原样上抛；
   //    PG 的 CAS 是裸条件 UPDATE，栅栏既不在谓词里也没人判，于是被栅栏的任务照样被推进
   //    `interrupted`，直到 `children.resume` 才发现——那时任务已经改坏了。
   assertNotSourceTerminated(task)

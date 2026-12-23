@@ -4,7 +4,7 @@ import { testExecutionPermits } from './helpers/executionPermits'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { taskStatusWriter } from './helpers/taskStatusWriter'
 // RFC-395 II-pre：GC 改接生产 workspaceMaintenance，断言其回执及实际目录 / 行状态。
 
 import {
@@ -1287,8 +1287,7 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
               ),
               db: db2,
               createWorkflowExecutionQueries,
-              terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-
+              runtimeLifecycle: taskStatusWriter(db2),
               gitBaselineSyncWindowMs: 0,
               cloneTimeoutMs: 3000,
             }),
@@ -1606,37 +1605,16 @@ describe('RFC-287 AC-14 —— 准备窗口内的取消', () => {
 
 // RFC-287 AC-15 —— 准备失败**不得**被打上工作区墓碑。
 //
-// 为什么这条要独立锁：墓碑（`workspacePrunedAt`）一旦落下，`setTaskStatus` 会以 410
-// `workspace-pruned` 拒绝一切复活，AC-11 的「重试准备仓库」当场作废——而准备失败的
-// 任务恰恰是最需要重试的那一类。三轮门 AC 对账查到 AC-15 只有一处顺带断言，没有
-// 覆盖真正危险的那个写点：`lifecycle.ts` 的**惰性补写**（发现 worktreePath 指向的
-// 目录不存在就补墓碑）。它今天靠 `row.worktreePath !== ''` 这个前置条件避开了准备
-// 失败的任务——但那是**巧合级的保护**：谁要是把判据改成「路径为空也算工作区没了」，
-// 看起来更严谨，实际会把 AC-11 整条打死，且现有用例一条都不会红。
+// 为什么这条要独立锁：墓碑（`workspacePrunedAt`）一旦落下，重试准备与任务修复都会以 410
+// `workspace-pruned` 拒绝，AC-11 的「重试准备仓库」当场作废——而准备失败的任务恰恰是最需要重试的那一类。
+// 真正危险的是状态写点的**惰性补写**：复活一个终态任务时发现 worktreePath 指向的目录不存在，就补墓碑。
+// 准备失败的任务 worktreePath 是空串——工作区还没建过，不是被回收了——所以写点必须先认出「未绑定」，
+// 不去查目录。谁把判据改成「路径为空也算工作区没了」，看起来更严谨，实际会把 AC-11 整条打死。
+//
+// RFC-733：这里此前是一条源码文本锁加一次对旧写点的直调（生产已不再调用它，已删除）；现在驱动生产写点并断言行为。
+// 重试准备自己的准入（`admitRepositoryPreparationRetry`）由上面 AC-11 那组端到端覆盖。
 describe('RFC-287 AC-15 —— 准备失败不打墓碑（AC-11 的地基）', () => {
-  test('惰性补墓碑必须跳过 worktreePath 为空的任务', () => {
-    const src = readSrc(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src',
-        'modules',
-        'task-execution',
-        'infrastructure',
-        'taskLifecycle.ts',
-      ),
-      'utf8',
-    )
-    // 补写分支的守卫必须同时要求「路径非空」与「路径不存在」。
-    const m = src.match(
-      /if \(!isTaskWorkspaceUnbound\(row\.worktreePath\) && !existsSync\(row\.worktreePath\)\) \{[\s\S]{0,400}?workspacePrunedAt: Date\.now\(\)/,
-    )
-    expect(m, '惰性补墓碑的守卫必须先排除空路径（准备失败的任务正是空路径）').not.toBeNull()
-  })
-
-  test('端到端：准备失败的任务上没有墓碑，且能 CAS 回 pending', async () => {
-    // 上一条锁的是「守卫写对了」，这条锁的是「墓碑真的没落下、复活真的能走」——
-    // 只有源码锁的话，别处再补一个写点就完全测不出来。
+  test('端到端：准备失败的任务上没有墓碑，复活时不查目录、不补墓碑', async () => {
     const db = createInMemoryDb()
     const s = await seed(db)
     const id = await launchFailingPrep2(db, s, 'ac15-no-tombstone')
@@ -1645,19 +1623,27 @@ describe('RFC-287 AC-15 —— 准备失败不打墓碑（AC-11 的地基）', (
     expect(before?.worktreePath ?? '').toBe('')
     expect(before?.workspacePrunedAt ?? null, '准备失败不得打墓碑').toBeNull()
 
-    // 复活闸门：能从 failed CAS 回 pending，就说明墓碑没挡路（AC-11 的前提）。
-    const { setTaskStatus } = await import('@/modules/task-execution/infrastructure/taskLifecycle')
-    await setTaskStatus({
-      db,
+    const probed: unknown[] = []
+    const won = await taskStatusWriter(db, {
+      workspacePresence: {
+        async exists(reference) {
+          probed.push(reference)
+          return false
+        },
+      },
+    }).trySet({
       taskId: id,
       to: 'pending',
       allowedFrom: ['failed'],
       allowTerminal: true,
+      now: Date.now(),
       reason: 'ac15-probe',
-      extra: {},
-    } as never)
+    })
+    expect(won, '空路径不是「工作区没了」，复活必须放行').toBe(true)
+    expect(probed, '空路径不查目录').toEqual([])
     const after = (await readTaskFixtures(db, { id }))[0]
     expect(after?.status).toBe('pending')
+    expect(after?.workspacePrunedAt ?? null).toBeNull()
   }, 120_000)
 })
 

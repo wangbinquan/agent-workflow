@@ -270,17 +270,19 @@
     },
     {
       "auditedBy": "lifecycle-state",
-      "claimAudit": "The 'only writer' claim DOES hold for the drizzle builder form — packages/backend/tests/scheduler-audit-s14-tasks-status-blind-write-inventory.test.ts:38-40 pins exactly 1 write in this file and rejects any other file. It does NOT hold for raw SQL: the scanner matches only `.update(tasks)`, and packages/backend/src/services/restore.ts:317-326 already writes `UPDATE tasks SET ...` through an `as unknown as` cast to the raw bun:sqlite handle.",
+      "claimAudit": "Re-audited in RFC-733, which deleted the second copy this row used to name (`setTaskStatus` / `trySetTaskStatus`). `packages/backend/tests/scheduler-audit-s14-tasks-status-blind-write-inventory.test.ts` lists every file that writes `tasks.status`, compared for equality: this writer's CAS and the named atoms that write inside their own transaction (retry, shutdown, human gates, the workgroup room, cancel, resume and repository-preparation retry). The scanner reads `.update(tasks)`; no production file writes `UPDATE tasks` as raw SQL.",
       "core": true,
       "files": [
-        "packages/backend/src/modules/task-execution/infrastructure/taskLifecycle.ts"
+        "packages/backend/src/modules/task-execution/infrastructure/taskRuntimeLifecyclePersistence.ts",
+        "packages/backend/src/modules/task-execution/infrastructure/taskLifecycleWriteSequence.ts",
+        "packages/backend/src/modules/task-execution/infrastructure/taskDefinitionWriteParticipant.ts"
       ],
       "guards": [],
-      "id": "settaskstatus-trysettaskstatus",
+      "id": "task-status-cas-writer",
       "layer": "application",
       "owner": "task-execution",
-      "singleSourceOf": "Single allowlisted tasks.status writer: CAS in WHERE, terminal gate, RFC-165 workspace-revival gate, RFC-207 running-time accounting, lifecycle-event outbox, terminal hooks.",
-      "title": "setTaskStatus / trySetTaskStatus (task CAS writer)"
+      "singleSourceOf": "The tasks.status writer for everybody without a transaction of their own: CAS in WHERE, terminal gate, RFC-165 workspace-revival gate, RFC-207 running-time accounting, lifecycle committed event, workspace prune claim.",
+      "title": "TaskRuntimeLifecyclePersistence.trySet (task status CAS writer)"
     },
     {
       "auditedBy": "lifecycle-state",

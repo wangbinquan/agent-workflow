@@ -174,7 +174,7 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
         ),
         db: input.db,
         createWorkflowExecutionQueries,
-        terminalWorkspacePrune,
+        runtimeLifecycle: persistence.runtimeLifecycle,
         secretBox: input.secretBox,
         ...launchRuntimeKnobs,
       }),

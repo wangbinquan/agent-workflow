@@ -3,8 +3,7 @@
 // lifecycle-repair-harness.ts).
 //
 // Background: RFC-097 made runTask's entry a CAS claim —
-// `trySetTaskStatus(running, from={pending})` (services/lifecycle.ts /
-// scheduler.ts, audit S-8). Tests that used to simulate "resume" by calling
+// `trySet(running, from={pending})` (task-execution `engine/task/runTask.ts`, audit S-8). Tests that used to simulate "resume" by calling
 // runTask a second time while the task sat in awaiting_review /
 // awaiting_human / failed now silently no-op ("task not claimable") and the
 // downstream assertions go red (or, worse, hollow-green for negative

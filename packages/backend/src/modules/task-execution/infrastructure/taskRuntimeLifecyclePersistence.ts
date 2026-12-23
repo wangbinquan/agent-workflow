@@ -3,12 +3,16 @@ import { taskAggregateWrite } from './taskDefinitionWriteParticipant'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { taskReadColumns, taskWorkspaceRootMatchesSql } from './taskRepositorySql'
 // RFC-359 W4-B1 批 2g —— 任务运行时状态迁移（tasks.status 的 CAS + lifecycle committed event）：一份实现，两个 provider 共用。
-// 此前 SQLite 侧只是 `modules/task-execution/infrastructure/taskLifecycle.ts` 同步内核的薄壳，PG 侧是整份实现；现在端口两侧都走
-// 统一写事务 + owner 围栏（PG READ COMMITTED：CAS 与围栏都是行级条件 UPDATE）。同步内核暂留给尚未迁移的 legacy 直接调用方。
+// 端口两侧都走统一写事务 + owner 围栏（PG READ COMMITTED：CAS 与围栏都是行级条件 UPDATE）。RFC-733 删掉了
+// `taskLifecycle.ts` 里那份只剩一个生产调用方的旧写点（`setTaskStatus` / `trySetTaskStatus`），没有自己事务的写手都走这里。
 
 import { first } from '@/platform/persistence/queryHelpers'
 
-import { type TaskStatus, isTaskWorkspaceUnbound } from '@agent-workflow/shared'
+import {
+  isTaskWorkspaceUnbound,
+  isTerminalTaskStatus,
+  type TaskStatus,
+} from '@agent-workflow/shared'
 
 import { and, eq, isNull } from 'drizzle-orm'
 
@@ -27,12 +31,13 @@ import {
   withTaskExecutionWrite,
   type TaskExecutionTransaction,
 } from './ownedTaskExecution'
-import { ConcurrentTaskTransition, isTerminalTaskStatus } from './taskLifecycle'
+import { ConcurrentTaskTransition } from './taskLifecycle'
 import { appendTaskLifecycleTransitionCommittedEvent } from './taskLifecycleCommittedEvents'
 import {
   taskLifecycleWriteSequence,
   type TaskLifecycleWriteInput,
 } from './taskLifecycleWriteSequence'
+import type { TerminalWorkspacePruneCandidate } from '../domain/terminalWorkspacePrune'
 import {
   resolveTerminalWorkspacePruneDecision,
   type TerminalWorkspacePrunePolicy,
@@ -44,7 +49,7 @@ type LifecycleRow = Readonly<{
   worktreePath: WorkspaceRef | ''
   spaceKind: 'local' | 'scratch' | 'remote' | 'internal' | 'inherited'
   workspacePruningAt: number | null
-  workspacePruneCause: 'webhook-terminal' | null
+  workspacePruneCause: TerminalWorkspacePruneCandidate['workspacePruneCause']
   workspacePrunedAt: number | null
   sourceTerminationFence: 'closed' | 'merged' | null
   errorSummary: string | null

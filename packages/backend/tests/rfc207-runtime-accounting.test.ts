@@ -1,7 +1,7 @@
 // RFC-207 §3.8 — run-time accounting through the ACTUAL status transitions.
 //
 // design/test-guard-audit-2026-07-21 gap B2-lifecycle-3 (Top-11): the
-// `runningMs` / `runningSince` accounting is computed inside setTaskStatus, but
+// `runningMs` / `runningSince` accounting is computed inside the status write, but
 // the only tests that touched those columns SEEDED them directly and never
 // drove a real transition. So getting the accounting wrong either way stayed
 // green:
@@ -11,11 +11,13 @@
 //     counts against the limit and the task is killed the instant the human
 //     answers (exactly what RFC-207 §3.8 exists to prevent).
 //
-// These drive real transitions with an INJECTED clock (setTaskStatus now takes
-// `now`) so the arithmetic is deterministic, and pair the accounting with the
-// limits reader to prove the end-to-end behaviour.
+// These drive real transitions through the production writer
+// (`TaskRuntimeLifecyclePersistence.trySet`; RFC-733: they used to drive a second
+// copy production had stopped calling) with an INJECTED clock (`now`) so the
+// arithmetic is deterministic, and pair the accounting with the limits reader to
+// prove the end-to-end behaviour.
 //
-// RFC-359 AC-6 —— 记账本体（`setTaskStatus`，形参已是中立客户端）跑双引擎。
+// RFC-359 AC-6 —— 记账本体跑双引擎。
 // 末尾那一段 `enforceLimits` 的端到端配对**留在 SQLite 单引擎**：`enforceLimits(db, …)`
 // 的裸 db 形参经 `composeLegacySqliteResourceLimitOperations(db: DbClient)` 取
 // `services/task.ts` 的 `cancelTask(db: LegacySqliteTaskDatabase, …)`，PostgreSQL 侧的
@@ -32,10 +34,9 @@ import {
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { setTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { enforceLimits } from './helpers/resourceLimits'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { taskStatusWriter, type TaskStatusWrite } from './helpers/taskStatusWriter'
 
 let db: PersistenceDb
 let workflowId: string
@@ -88,6 +89,11 @@ async function acct(taskId: string): Promise<{ runningMs: number; runningSince: 
 
 const T0 = 1_000_000
 
+/** One real transition at an injected instant; it must win. */
+async function move(write: TaskStatusWrite): Promise<void> {
+  expect(await taskStatusWriter(db).trySet(write)).toBe(true)
+}
+
 describeEachProvider('RFC-207 运行时长记账（双引擎）', (harness: ProviderHarness) => {
   beforeEach(async () => {
     await seedFixture(harness.db, true)
@@ -96,9 +102,7 @@ describeEachProvider('RFC-207 运行时长记账（双引擎）', (harness: Prov
   describe('RFC-207 run-time accounting through real transitions', () => {
     test('entering running opens a stretch (runningSince set, runningMs untouched)', async () => {
       const id = await seed('pending')
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'running',
         allowedFrom: ['pending'],
@@ -110,18 +114,14 @@ describeEachProvider('RFC-207 运行时长记账（双引擎）', (harness: Prov
 
     test('parking (running → awaiting_human) closes the stretch and clears runningSince', async () => {
       const id = await seed('pending')
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'running',
         allowedFrom: ['pending'],
         reason: 't',
         now: T0,
       })
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'awaiting_human',
         allowedFrom: ['running'],
@@ -134,18 +134,14 @@ describeEachProvider('RFC-207 运行时长记账（双引擎）', (harness: Prov
 
     test('parked time does NOT accrue, and unparking reopens the clock without double-counting', async () => {
       const id = await seed('pending')
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'running',
         allowedFrom: ['pending'],
         reason: 't',
         now: T0,
       })
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'awaiting_human',
         allowedFrom: ['running'],
@@ -153,9 +149,7 @@ describeEachProvider('RFC-207 运行时长记账（双引擎）', (harness: Prov
         now: T0 + 5_000,
       })
       // Human takes a long time (1 hour parked) — this must NOT accrue.
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'running',
         allowedFrom: ['awaiting_human'],
@@ -168,36 +162,28 @@ describeEachProvider('RFC-207 运行时长记账（双引擎）', (harness: Prov
 
     test('multiple running stretches sum; final done adds the last stretch', async () => {
       const id = await seed('pending')
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'running',
         allowedFrom: ['pending'],
         reason: 't',
         now: T0,
       })
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'awaiting_human',
         allowedFrom: ['running'],
         reason: 'park',
         now: T0 + 4_000,
       })
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'running',
         allowedFrom: ['awaiting_human'],
         reason: 'unpark',
         now: T0 + 100_000,
       })
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'done',
         allowedFrom: ['running'],
@@ -211,9 +197,7 @@ describeEachProvider('RFC-207 运行时长记账（双引擎）', (harness: Prov
 
     test('a transition NOT involving running leaves the accounting untouched', async () => {
       const id = await seed('pending', { runningMs: 1234, runningSince: null })
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'canceled',
         allowedFrom: ['pending'],
@@ -227,9 +211,7 @@ describeEachProvider('RFC-207 运行时长记账（双引擎）', (harness: Prov
     test('COALESCE fallback: leaving running with a null runningSince adds zero, not NaN/negative', async () => {
       // Defensive: a crash-recovered row can be `running` with runningSince null.
       const id = await seed('running', { runningMs: 500, runningSince: null })
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await move({
         taskId: id,
         to: 'failed',
         allowedFrom: ['running'],
@@ -244,17 +226,17 @@ describeEachProvider('RFC-207 运行时长记账（双引擎）', (harness: Prov
   describe('RFC-207 accounting columns are not caller-writable (B2-lifecycle-3 guard)', () => {
     test('the extra type rejects runningMs / runningSince', () => {
       // Compile-time lock: extra spreads AFTER the computed accounting, so allowing
-      // these would let a caller clobber it silently. TaskStatusUpdateExtra must
+      // these would let a caller clobber it silently. The port's `extra` must
       // not include them. `@ts-expect-error` fails to compile (TS2353) only while
-      // the exclusion holds — remove either field from the Pick and this reds.
+      // the exclusion holds — add either field to `TaskRuntimeLifecycleMutation` and this reds.
       const bad = () =>
-        setTaskStatus({
-          db,
+        taskStatusWriter(db).trySet({
           taskId: 'x',
           to: 'running',
           allowedFrom: ['pending'],
+          now: T0,
           reason: 'test',
-          // @ts-expect-error — runningMs is computed by writeStatus, never caller-set (RFC-207)
+          // @ts-expect-error — runningMs is computed by the write itself, never caller-set (RFC-207)
           extra: { runningMs: 999 },
         })
       expect(typeof bad).toBe('function')
@@ -279,9 +261,7 @@ describeEachProvider('RFC-207 记账驱动限额（端到端，双引擎）', (h
 
   test('accumulated running time over maxDurationMs makes enforceLimits cancel', async () => {
     const id = await seed('pending', { maxDurationMs: 10_000 })
-    await setTaskStatus({
-      db,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    await move({
       taskId: id,
       to: 'running',
       allowedFrom: ['pending'],
@@ -296,18 +276,14 @@ describeEachProvider('RFC-207 记账驱动限额（端到端，双引擎）', (h
 
   test('a running task whose PARKED time exceeds the cap is NOT canceled — only running time counts', async () => {
     const id = await seed('pending', { maxDurationMs: 10_000 })
-    await setTaskStatus({
-      db,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    await move({
       taskId: id,
       to: 'running',
       allowedFrom: ['pending'],
       reason: 't',
       now: T0,
     })
-    await setTaskStatus({
-      db,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    await move({
       taskId: id,
       to: 'awaiting_human',
       allowedFrom: ['running'],
@@ -316,9 +292,7 @@ describeEachProvider('RFC-207 记账驱动限额（端到端，双引擎）', (h
     })
     // Unpark after an HOUR parked; the task is running again.
     const unpark = T0 + 3_605_000
-    await setTaskStatus({
-      db,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    await move({
       taskId: id,
       to: 'running',
       allowedFrom: ['awaiting_human'],

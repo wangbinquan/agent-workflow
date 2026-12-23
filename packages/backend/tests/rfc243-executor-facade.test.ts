@@ -33,12 +33,10 @@ import { resolveTaskEngineSelection as resolveTaskEngine } from '../src/modules/
 import { createTaskExecutionLaunchParticipant } from '../src/modules/task-execution/application/launch/taskExecutionLaunchParticipant'
 import { createTaskTerminalWatch } from '../src/modules/task-execution/infrastructure/executionWatch'
 import { decodeTaskWorkgroupConfig } from '@/modules/task-execution/domain/taskWorkgroupConfig'
-import { trySetTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
-import { setTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { taskStatusWriter } from './helpers/taskStatusWriter'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 
@@ -317,14 +315,14 @@ describeEachProvider('RFC-243 T5 — executionWatch', (harness) => {
     const taskId = await seedTask(db, 'running')
     const watching = watch.watch(db, taskId, { pollMs: 60_000 })
     await Bun.sleep(10)
-    await setTaskStatus({
-      db,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    const won = await taskStatusWriter(db).trySet({
       taskId,
       to: 'failed',
       allowedFrom: ['running'],
+      now: Date.now(),
       reason: 'rfc243-test',
     })
+    expect(won).toBe(true)
     expect(await watching).toEqual({ kind: 'terminal', status: 'failed' })
   })
 
@@ -335,12 +333,11 @@ describeEachProvider('RFC-243 T5 — executionWatch', (harness) => {
     const a = watch.watch(db, taskId, { pollMs: 60_000 })
     const b = watch.watch(db, taskId, { pollMs: 60_000 })
     await Bun.sleep(10)
-    const won = await trySetTaskStatus({
-      db,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    const won = await taskStatusWriter(db).trySet({
       taskId,
       to: 'interrupted',
       allowedFrom: ['running'],
+      now: Date.now(),
       reason: 'rfc243-test',
     })
     expect(won).toBe(true)

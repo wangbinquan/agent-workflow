@@ -32,14 +32,13 @@ import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
-import { trySetTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { enforceLimits } from './helpers/resourceLimits'
 import { isTaskActive } from './helpers/taskDriverRegistry'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createResumeEngine } from './helpers/resumeEngine'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { taskStatusWriter } from './helpers/taskStatusWriter'
 
 // 慢 mock：先把完整 envelope 写上 stdout，再写起跑 marker，然后挂起等 SIGTERM。
 // 「envelope 已在手但 abort 仍赢」是比单纯挂起更尖的 oracle——runner 对 abort 的
@@ -248,27 +247,32 @@ describe('RFC-097 — cancel 赢家语义 + limits 不污染', () => {
 
   test('limits 竞态窗口：扫描后任务落 done → cancelTask 抛 task-not-cancelable 被吞 + 条件覆写不命中，文案零污染', async () => {
     const finishedAt = Date.now() - 10
+    // 计时看的是累计运行时长（RFC-207：`runningMs` + 本段 `runningSince`），不是 `startedAt`。少了
+    // `runningSince` 任务不算超时，取消根本不会发生，这条用例就什么也没验（RFC-733 之前正是如此）。
     const taskId = await seedLimitsTask(h.db, {
       status: 'running',
       maxDurationMs: 5_000,
-      startedAt: Date.now() - 60_000, // 超时——必进扫描、必触发 cancel 流程
+      startedAt: Date.now() - 60_000,
+      runningSince: Date.now() - 60_000, // 超时——必进扫描、必触发 cancel 流程
     })
 
-    // 不 await：让 enforceLimits 的扫描 SELECT 先排队（读到 running），
-    // 然后在它走到 cancelTask 之前用合法写者把任务翻 done——精确复现
-    // 「scan 与 cancel 之间任务自然完成」的竞态窗口。
-    const race = enforceLimits(h.db, Date.now())
-    const flipped = await trySetTaskStatus({
-      db: h.db,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      taskId,
-      to: 'done',
-      allowedFrom: ['running'],
-      extra: { finishedAt, errorSummary: null, errorMessage: null },
-      reason: 'test: scheduler done landing between limits scan and cancel',
+    // 扫描已读到 running、还没走到取消时，由生产写点把任务翻 done——精确复现
+    // 「scan 与 cancel 之间任务自然完成」的竞态窗口（注入点在两者之间，不靠调度时序碰运气）。
+    const flips: boolean[] = []
+    const r = await enforceLimits(h.db, Date.now(), async (candidate) => {
+      expect(candidate).toBe(taskId)
+      flips.push(
+        await taskStatusWriter(h.db).trySet({
+          taskId,
+          to: 'done',
+          allowedFrom: ['running'],
+          extra: { finishedAt, errorSummary: null, errorMessage: null },
+          now: Date.now(),
+          reason: 'test: scheduler done landing between limits scan and cancel',
+        }),
+      )
     })
-    expect(flipped).toBe(true) // 窗口构造成立：done 在 cancel 落账前先赢
-    const r = await race
+    expect(flips).toEqual([true]) // 窗口构造成立：done 在 cancel 落账前先赢
     expect(r.scanned).toBe(1) // 任务确实在扫描集里（竞态真实发生过）
 
     // 两层防护殊途同归：cancelTask 对终态抛 task-not-cancelable（被 enforceLimits

@@ -40,9 +40,8 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { dispatchReviewNode } from './helpers/reviewUseCases'
 import { setDocumentSelection } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
-import { transitionTaskStatusByEvent } from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { moveTaskStatus } from './helpers/taskStatusWriter'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 const PATHS = ['cases/a.md', 'cases/b.md', 'cases/c.md']
 
@@ -215,13 +214,7 @@ describeEachProvider('RFC-129 — cross-round selection inheritance', (harness) 
       // A real scheduler claim performs this edge before it dispatches the
       // freshly re-minted review round. This test calls dispatchReviewNode
       // directly, so model that lifecycle step explicitly.
-      await transitionTaskStatusByEvent({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        taskId: ctx.taskId,
-        event: { kind: 'claim' },
-        reason: 'review-multidoc-inherit-test-scheduler-claim',
-      })
+      await moveTaskStatus(db, { taskId: ctx.taskId, to: 'running', allowedFrom: ['pending'] })
     }
     const r = await dispatchReviewNode(
       withO2Closure({

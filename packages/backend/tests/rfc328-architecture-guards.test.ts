@@ -202,13 +202,7 @@ const TASK_EFFECT_BOUNDARIES = new Map<string, readonly TaskEffectBoundaryContra
 const CANONICAL_MUTATION_SYMBOLS = new Map<string, ReadonlySet<string>>([
   [
     'packages/backend/src/modules/task-execution/infrastructure/taskLifecycle.ts',
-    new Set([
-      'setNodeRunStatus',
-      'setNodeRunStatusTx',
-      'setTaskStatus',
-      'transitionNodeRunStatusTx',
-      'writeTaskStatusTx',
-    ]),
+    new Set(['setNodeRunStatus', 'setNodeRunStatusTx', 'transitionNodeRunStatusTx']),
   ],
   [
     'packages/backend/src/modules/task-execution/infrastructure/taskPreparationParticipant.ts',

@@ -1132,7 +1132,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (418 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (419 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1317,6 +1317,7 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc359-w12-rfc311-performance-harness.test.ts',
   'packages/backend/tests/rfc359-w14-artifact-recovery-fallback.test.ts',
   'packages/backend/tests/rfc359-w16-filtered-catalog-query-conformance.test.ts',
+  'packages/backend/tests/rfc359-w16-task-lifecycle-write-sequence.test.ts',
   'packages/backend/tests/rfc359-w19-resource-insert-rows-conformance.test.ts',
   'packages/backend/tests/rfc359-w19-task-page-cte-conformance.test.ts',
   'packages/backend/tests/rfc359-w20-agent-dependency-traversal-conformance.test.ts',
@@ -1579,7 +1580,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1459 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1458 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2347,7 +2348,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc359-w14-workgroup-codec-conformance.test.ts',
   'packages/backend/tests/rfc359-w15-events-archive-store-conformance.test.ts',
   'packages/backend/tests/rfc359-w15-workgroup-row-values-conformance.test.ts',
-  'packages/backend/tests/rfc359-w16-task-lifecycle-write-sequence.test.ts',
   'packages/backend/tests/rfc359-w16-workflow-boundary-conformance.test.ts',
   'packages/backend/tests/rfc359-w17-boot-orphan-terminalization.test.ts',
   'packages/backend/tests/rfc359-w18-task-count-index-conformance.test.ts',

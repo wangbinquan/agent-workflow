@@ -71,7 +71,7 @@ import { createAgentLaunchReservation } from '../src/modules/resource-catalog/ap
 import { composeDatabaseAgentResourceIntegrity } from '../src/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { taskStatusWriter } from './helpers/taskStatusWriter'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
@@ -154,7 +154,7 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
         ),
         db,
         createWorkflowExecutionQueries,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+        runtimeLifecycle: taskStatusWriter(db),
       }),
       engineFailureMessage: 'rfc165 scheduled kinds drive threw',
       failureReporter: { report: () => undefined },

@@ -1,7 +1,6 @@
 import type { TaskRepositoryPreparationBinding } from '../infrastructure/repositoryPreparationBinding'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { TerminalWorkspacePrunePolicy } from '../domain/terminalWorkspacePrune'
 import { type WorkspaceCleanupHookEvent } from '../application/ports/preparedWorkspace'
 
 import { loadFrozenSpaceLayout } from '../infrastructure/frozenWorkspaceLayout'
@@ -46,8 +45,8 @@ export function composeDeferredRepositoryPreparation(input: {
   readonly db: PersistenceDb
   /** RFC-568: Resource Catalog's workflow read factory (the prepared task's detail), handed over by bootstrap. */
   readonly createWorkflowExecutionQueries: DeferredRepositoryPreparationDependencies['createWorkflowExecutionQueries']
-  /** RFC-534: the session's terminal workspace prune policy. */
-  readonly terminalWorkspacePrune: TerminalWorkspacePrunePolicy
+  /** RFC-733: the session's writer of `tasks.status` (`TaskExecutionPersistence.runtimeLifecycle`). */
+  readonly runtimeLifecycle: DeferredRepositoryPreparationDependencies['runtimeLifecycle']
   readonly secretBox?: SecretBox
   readonly cloneTimeoutMs?: number
   readonly gitBaselineSyncWindowMs?: number
@@ -58,7 +57,7 @@ export function composeDeferredRepositoryPreparation(input: {
     deps: {
       db: input.db,
       createWorkflowExecutionQueries: input.createWorkflowExecutionQueries,
-      terminalWorkspacePrune: input.terminalWorkspacePrune,
+      runtimeLifecycle: input.runtimeLifecycle,
       repositoryPreparation: input.repositoryPreparation,
       loadFrozenSpaceLayout: (sourceTaskId) => loadFrozenSpaceLayout(input.db, sourceTaskId),
       ...(input.secretBox === undefined ? {} : { secretBox: input.secretBox }),

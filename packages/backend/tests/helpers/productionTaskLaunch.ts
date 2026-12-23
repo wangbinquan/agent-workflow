@@ -360,9 +360,8 @@ export async function launchTestTask(
   const preparation = composeDeferredRepositoryPreparationStep({
     deps: {
       createWorkflowExecutionQueries,
-      // RFC-534: the deferred preparation's failure write only goes to `failed`; the never-prune policy is exact.
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       ...options,
+      runtimeLifecycle: persistence.runtimeLifecycle,
       repositoryPreparation,
       loadFrozenSpaceLayout: (id) => loadFrozenSpaceLayout(db, id),
     },

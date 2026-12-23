@@ -35,6 +35,7 @@ import type {
   WorkspaceCleanupHookEvent,
 } from '../application/ports/preparedWorkspace'
 import type { TaskLaunchConfigurationQueries } from '../application/ports/taskLaunchConfiguration'
+import type { TaskRuntimeLifecyclePersistence } from '../application/ports/taskRuntimeLifecyclePersistence'
 import { currentTaskExecutionContext } from '../application/taskExecutionContext'
 import {
   acceptDurableRepositoryWorkspace,
@@ -49,8 +50,7 @@ import { fenceTaskWrite, withTaskExecutionWrite } from './ownedTaskExecution'
 import type { TaskRepositoryPreparationBinding } from './repositoryPreparationBinding'
 import type { WorkflowExecutionQueriesFactory } from './executionResourceReads'
 import { getTask } from './taskDetailRead'
-import { setNodeRunStatus, setTaskStatus } from './taskLifecycle'
-import type { TerminalWorkspacePrunePolicy } from './terminalWorkspacePrune'
+import { setNodeRunStatus } from './taskLifecycle'
 import { createTaskPreparationParticipantInTx } from './taskPreparationParticipant'
 import { createTaskPreparationQueries } from './taskPreparationQueries'
 
@@ -70,8 +70,8 @@ export interface DeferredRepositoryPreparationDependencies {
   readonly db: PersistenceDb
   /** RFC-568: Resource Catalog's workflow read factory (the prepared task's detail names its workflow), from bootstrap. */
   readonly createWorkflowExecutionQueries: WorkflowExecutionQueriesFactory
-  /** RFC-534: the session's terminal workspace prune policy (the failure write hands it to the lifecycle writer). */
-  readonly terminalWorkspacePrune: TerminalWorkspacePrunePolicy
+  /** RFC-733: the session's writer of `tasks.status`; a failed preparation moves the task from `pending` to `failed`. */
+  readonly runtimeLifecycle: Pick<TaskRuntimeLifecyclePersistence, 'trySet'>
   /** source-control 的物化、清理、组解析与重试前的残骸回收都经它（bootstrap 装配的 task 自有绑定）。 */
   readonly repositoryPreparation: TaskRepositoryPreparationBinding
   /** 重放（`sourceTaskId`）用的冻结布局读取，由装配方交。 */
@@ -540,8 +540,7 @@ async function runDeferredRepoPreparation(args: {
   }
   if (prepared.earlyError !== null) {
     // 租约释放必须在 finally 里——两个写点都是**会抛**的 CAS：任务在准备窗口内
-    // 被取消时，`setTaskStatus` 见到 terminal 的 'canceled' 会抛
-    // ConflictError('illegal-task-transition')（lifecycle.ts 的终态保护），
+    // 被取消时，状态写点见到 terminal 的 'canceled' 会拒绝（终态保护），
     // 直着写就会跳过下面的 release，把驱动租约永久漏在注册表里——此后这个任务
     // 的每次重试都撞 `task-still-running`，只有重启 daemon 能解。
     //
@@ -574,20 +573,23 @@ async function runDeferredRepoPreparation(args: {
     let finalStatus: TaskStatus = 'failed'
     try {
       // 走 RFC-097 的 CAS 写点：allowedFrom 只放 pending——准备阶段任务必然还在
-      // pending（G7 不新增状态）。已取消/已推进时抛出，此时**保留既有终态**。
-      await setTaskStatus({
-        db: deps.db,
-        terminalWorkspacePrune: deps.terminalWorkspacePrune,
+      // pending（G7 不新增状态）。已取消/已推进时写不进去，此时**保留既有终态**。
+      const now = Date.now()
+      const recorded = await deps.runtimeLifecycle.trySet({
         taskId,
         to: 'failed',
         allowedFrom: ['pending'],
+        now,
         reason: 'repo-prep-failed',
         extra: {
-          finishedAt: Date.now(),
+          finishedAt: now,
           errorSummary: `repo preparation failed: ${prepared.earlyError}`,
           errorMessage: prepared.earlyError,
         },
       })
+      if (!recorded) {
+        throw new ConflictError('illegal-task-transition', `task ${taskId} is no longer pending`)
+      }
     } catch (err) {
       // 取消赢了这场竞速：任务已是 canceled，不得被准备失败改写成 failed。
       // 回给调用方的状态也必须是库里的真值，不能一律报 failed。

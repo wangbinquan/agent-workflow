@@ -53,7 +53,7 @@ import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { trySetTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { taskStatusWriter } from './helpers/taskStatusWriter'
 import { dispatchReviewNode } from './helpers/reviewUseCases'
 import {
   addReviewComment,
@@ -76,7 +76,6 @@ import { drainCommittedEventDeliveriesForTests } from './helpers/committedEventH
 import { describeEachProvider } from './helpers/eachProvider'
 import { testTaskExecutionModule as taskExecutionModule } from './helpers/taskExecutionModule'
 import { clearTaskDriverLifecycleForTesting } from './helpers/taskDriverLifecycle'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 interface Harness<Database extends PersistenceDb = PersistenceDb> {
   db: Database
@@ -1083,23 +1082,24 @@ describe('review mutation vs task cancellation linearization (SQLite 原生注�
     const childMaySettle = new Promise<void>((resolveSettle) => {
       letChildSettle = resolveSettle
     })
-    let schedulerSettled: Promise<void> = Promise.resolve()
+    // The driver's own closing write. The cancel commits before it asks the child to stop, so this write is refused.
+    let closingWrite: Promise<boolean> = Promise.resolve(true)
     childController.signal.addEventListener(
       'abort',
       () => {
         childAborted()
-        schedulerSettled = testReviewMutationQueue.run(childId, async () => {
+        closingWrite = testReviewMutationQueue.run(childId, async () => {
           await childMaySettle
-          await trySetTaskStatus({
-            db: h.db,
-            terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+          const won = await taskStatusWriter(h.db).trySet({
             taskId: childId,
             to: 'canceled',
             allowedFrom: ['running'],
             extra: { finishedAt: Date.now() },
+            now: Date.now(),
             reason: 'test-scheduler-cancel',
           })
           childRuntime.release()
+          return won
         })
       },
       { once: true },
@@ -1116,8 +1116,12 @@ describe('review mutation vs task cancellation linearization (SQLite 原生注�
     expect(parentProbeEntered).toBe(true)
 
     letChildSettle()
-    await Promise.all([parentProbe, schedulerSettled, cancel])
-    expect((await readTaskFixtures(h.db, { id: childId }))[0]?.status).toBe('canceled')
+    await Promise.all([parentProbe, closingWrite, cancel])
+    expect(await closingWrite).toBe(false)
+    expect((await readTaskFixtures(h.db, { id: childId }))[0]).toMatchObject({
+      status: 'canceled',
+      errorSummary: 'canceled by parent task',
+    })
   })
 
   test('parent cascade surfaces child cancel starvation instead of reporting success', async () => {

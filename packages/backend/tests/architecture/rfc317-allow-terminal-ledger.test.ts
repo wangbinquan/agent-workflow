@@ -7,7 +7,7 @@
 //   · `services/lifecycle.ts` 对 `setNodeRunStatus.allowTerminal` 写着
 //     「Default false. Set true ONLY for fixup scripts — never in normal flows.」
 //   · 对 `setTaskStatus` 写着「holders: resumeTask, retryNode, repair CR-1,
-//     repair T3, and RFC-109 syncTaskWorkflow」——**五个具名持有者**。
+//     repair T3, and RFC-109 syncTaskWorkflow」——**五个具名持有者**（那段注释随旧写点在 RFC-733 删除）。
 //
 // 开账时实测是 **21 个生产站点**；RFC-339 把 scheduler 中 5 个 wrapper 站点收敛到
 // wrapperMechanics / wrapperRunLifecycle 的 3 个具名站点；RFC-349 为 PostgreSQL 修复引擎

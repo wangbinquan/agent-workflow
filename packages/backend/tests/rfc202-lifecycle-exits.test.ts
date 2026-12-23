@@ -34,7 +34,6 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createHumanGateTerminalSweepCommand } from '../src/modules/collaboration/infrastructure/humanGateTerminalSweep'
-import { trySetTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { sealRoundQuestions } from './helpers/clarifyUseCases'
@@ -45,7 +44,7 @@ import { listClarifyRoundSummaries } from '../src/modules/collaboration/infrastr
 import { scheduledRowsReferencingWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import { buildActor } from './helpers/auth/actor'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { taskStatusWriter } from './helpers/taskStatusWriter'
 
 type TaskStatusCol = TaskFixtureSpec['status']
 type NodeRunStatusCol = NodeRunFixtureSpec['status']
@@ -193,12 +192,11 @@ describeEachProvider('RFC-202 T2 — terminal sweep', (provider) => {
       },
     })
     const a = await seedTask(db, { status: 'running' })
-    const won = await trySetTaskStatus({
-      db,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    const won = await taskStatusWriter(db).trySet({
       taskId: a.taskId,
       to: 'canceled',
       allowedFrom: ['running'],
+      now: Date.now(),
       reason: 'test',
     })
     expect(won).toBe(true)
@@ -207,14 +205,15 @@ describeEachProvider('RFC-202 T2 — terminal sweep', (provider) => {
     expect(calls).toEqual([{ taskId: a.taskId, to: 'canceled' }])
 
     const b = await seedTask(db, { status: 'running' })
-    await trySetTaskStatus({
-      db,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      taskId: b.taskId,
-      to: 'failed',
-      allowedFrom: ['running'],
-      reason: 'test',
-    })
+    expect(
+      await taskStatusWriter(db).trySet({
+        taskId: b.taskId,
+        to: 'failed',
+        allowedFrom: ['running'],
+        now: Date.now(),
+        reason: 'test',
+      }),
+    ).toBe(true)
     // failed is revivable — no sweep
     expect(calls.length).toBe(1)
   })

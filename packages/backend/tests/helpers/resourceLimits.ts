@@ -7,12 +7,18 @@ import { enforceLimits as enforceLimitsWithPorts } from '@/modules/task-executio
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { composeTaskCancellation } from './taskCancellation'
 
-export function enforceLimits(db: PersistenceDb, now?: number) {
+export function enforceLimits(
+  db: PersistenceDb,
+  now?: number,
+  /** Runs between the scan and the cancel of a task over its limit: where a test lands a competing write. */
+  beforeCancel: (taskId: string) => Promise<void> = async () => {},
+) {
   return enforceLimitsWithPorts(
     composeResourceLimitOperations({
       db,
-      cancelTask: (taskId, reason) =>
-        composeTaskCancellation(
+      cancelTask: async (taskId, reason) => {
+        await beforeCancel(taskId)
+        return await composeTaskCancellation(
           db,
           epoch2RuntimeTestPorts(db).historyRestrictions,
           composeHumanGateOpenParticipantFactory(),
@@ -20,7 +26,8 @@ export function enforceLimits(db: PersistenceDb, now?: number) {
         ).cancel(taskId, {
           kind: 'resource-reaped',
           ...reason,
-        }),
+        })
+      },
     }),
     now,
   )

@@ -56,7 +56,7 @@ import {
   workspaceUploadPolicy,
 } from '@/modules/task-execution/application/workspaceUploads'
 import { warnIfZeroDelta } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { taskStatusWriter } from './helpers/taskStatusWriter'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -659,7 +659,7 @@ describeEachProvider('RFC-725 parity: stale preparation reclaim', (h) => {
         deps: {
           db: h.db,
           createWorkflowExecutionQueries,
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+          runtimeLifecycle: taskStatusWriter(h.db),
           loadFrozenSpaceLayout: async () => {
             throw new Error('rfc725-no-frozen-layout')
           },

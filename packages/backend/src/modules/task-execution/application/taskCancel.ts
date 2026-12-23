@@ -40,7 +40,7 @@ export async function cancelTaskProjection(
   const acquireMutationSlot = dependencies.slots.reserve(taskId)
   // RFC-300 / RFC-359 AC-1（第 11 刀补的**第五样**）—— 终态工作区回收的认领。
   //
-  // 退役那份走 `setTaskStatus` → `taskLifecycleWriteSequence`：那条写序列在同一笔 CAS 里盖上
+  // 退役那份走旧写点 `setTaskStatus`（RFC-733 删除）→ `taskLifecycleWriteSequence`：那条写序列在同一笔 CAS 里盖上
   // `workspace_pruning_at` / `workspace_prune_cause`，并把 `workspacePruneClaim` 放进生命周期
   // 事件；`task-workspace-prune-nudge` 消费者据此去回收工作树。
   // 这一侧**整个没有这一步**（它自己写 tasks 行、自己追加事件，绕过了那条写序列），

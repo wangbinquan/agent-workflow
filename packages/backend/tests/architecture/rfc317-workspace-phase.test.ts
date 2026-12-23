@@ -121,7 +121,7 @@ export function handWrittenPhasePredicates(
         if (node !== body && ts.isFunctionLike(node)) return
         // 只认 `worktreePath === ''` 或正向 shared 判据（「还没建出来」），不认反向存在性检查。
         // 后者是存在性检查，prune/GC 机制本身到处在用（`finishClaimedWorkspacePrune`
-        // 判目录还在不在、`setTaskStatus` 的工作区复活闸），那些函数当然也读墓碑列——
+        // 判目录还在不在、任务状态写点的工作区复活闸），那些函数当然也读墓碑列——
         // 把它们一起报出来只会逼人加一堆豁免，判据就此失去意义。
         if (
           ts.isBinaryExpression(node) &&

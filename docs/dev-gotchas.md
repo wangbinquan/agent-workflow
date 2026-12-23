@@ -569,7 +569,7 @@ RFC-633 第一版交付时本地与 CI 全绿、四轮实现门通过，接手�
 - **bun 报表里的每条耗时**含* beforeEach/afterEach*，**而默认 5s 超时只管 test body**——所以别拿报表数字给「哪些测试贴着上限」排序。直接探针实测：3s `beforeEach` + 3s body，报表打印 **6.02s，测试照样 pass**。真实后果两个方向都有：把重活放 `beforeEach` 的文件报表数字很大而风险低（`git-repo-cache` / `clarify-inline-isolated-parity` 在 CPU 打满的 Windows 上报表 5.5–6.0s，两轮都没红）；反过来在 body 里做真 I/O 的文件报表值≈body 值，4947ms 那条就是真的会红（`rfc130-node-isolation`，同负载 3 条超时）。**判据是「body 里做了多少真 I/O」，报表数字只配当粗筛。**
 - **上一条的严重版：超时的测试如果「持有一块工作区」，它会把还在跑的东西一起带走，而报错点名的是错的子系统**。bun 判超时后会**回收该测试的子进程**，于是 RFC-254 T32 里出现这条链：在飞的 `git rev-list` 收 SIGTERM（`exited 143`）→ `seedWorktree` 认为基线解析失败并抛错 → `createFusion` 的 `finally` 删掉它仍持有的 fusion work dir → 而**该测试此前已经启动的任务还在被调度**，于是 iso 从一个已被删除的目录上建，报出 `git worktree add (iso): fatal: cannot change to '…'` / `workspace-missing: canonical worktree does not exist` / `TypeError: … 'task.worktreePath'`。**这四行点名的全是 git，真正的主语却是「这个测试文件没声明预算」**——它一度被立成一条「Windows 上 git worktree 坏了」的 P1。**判据**：看到 git 报「路径不存在 / 对象解析不了」，先查同一批日志里有没有 `exited 143` 或 `this test timed out`；有就先修预算再谈缺陷。**预防**：凡是「真的起任务 / 真的建仓 / 真的拉子进程」的用例，文件顶上写 `setDefaultTimeout(60_000)`（先例：`task-start-pre-worktree` / `clarify-review-combination-scenarios` / `fusion-engine`），别让它贴着默认 5s 跑——安静机器上 1.5–3.4s 看着安全，那已经是预算的 30–70%。**又一例（2026-08-25）**：`rfc321-cached-repo-refresh-credential`（Codex 提交时没写预算）body 里 init / commit / bare clone / 经 smart-HTTP 冷 clone / 再 fetch，**绿的时候** Ubuntu 3.4s、macOS 4.0–4.6s，macOS 分片 3 以 5019ms 翻红，随后 `killed 1 dangling process` + afterEach 删夹具 + 被判超时的 body 跑到 `expect` 抛成「Unhandled error between tests」——三行都点名 git。接手 Codex 提交的「真跑 git」测试文件时先看顶上有没有预算。
 - **`architecture/guard-manifest.json` 里有一批「手工维护格」，重跑 census 不会带上它们**（2026-09-18 实撞，推红一次）：`corpusScanner` / `minCorpusFiles` / `assertsAbsence` 这几格是**种子**，`scripts/architecture-census.ts` 读它、原样写回，**不重算**。于是「改完代码跑一次 census」这条定式在它们上面**不成立**：本地跑的那几个账本守卫全绿（它们读的是别的账本），推上去 CI 才在`rfc317-guard-corpus-floor` / `rfc317-guard-negative-fixture` 上翻红。触发条件很平常——守卫的扫描形状变了（本次：从「扫一个目录」变成「读一个文件」⇒ `corpusScanner` 该翻 false），或者给守卫补了一条空集断言（⇒ `assertsAbsence` 该翻 true）。**定式**：动了任何 `GUARD_FILE_NAME_PATTERN` 命中的测试文件（名字里带 architecture / boundary / ratchet / lock / guard / invariants / preflight / callsite / extinction / interlock）之后，**把 `tests/architecture/` 整目录跑一遍**（69 个文件、分片 8 个一批约两分钟），别只跑你以为相关的那几个；真值可以用 census 导出的 `isCorpusScanner` / `assertsAbsence` / `corpusFloor` 三个纯函数直接算出来对账。
-- **退役一份实现时，守卫的「语料」会静默缩小——抽取器只认一种写法的那些尤其危险**（2026-09-18 RFC-359 第 8 刀实撞）：`rfc317-transition-table-oracle` 靠 AST 抽 `setTaskStatus({ to, allowedFrom })` 这种**调用参数对象**来数「CAS 站点」。合并两份修复实现、退役其中一份之后，语料从 **35 掉到 15**——而掉走的那 20 个正是这条预言头注释里逐条点名的**反例来源**。留下的那份把同样的 `(from, to)` 放在 `kind: 'task-transition' 的动作描述符里，一样静态可知，抽取器却看不见。**症状是「守卫还绿着，射程却少了一半」**，比红更难发现：只有「语料非空」那条下限断言偶然挡了一下（`>= 35`变成量到 15）。**定式**：①这类守卫必须有「语料下限」断言，且下限要够高、能在射程塌一半时报出来（只写`> 0` 等于没有）；②被测实现换写法（哪怕只是把参数对象挪进一个描述符）时，要回头问一句「原来那个抽取器还认得它吗」；③给抽取器补第二种形态时，把两种形态各写一条自证 fixture，别让「只认一种」再次静默发生。本次补上第二种形态后语料回到 28，三条越界边按新锚点重新入账。
+- **退役一份实现时，守卫的「语料」会静默缩小——抽取器只认一种写法的那些尤其危险**（2026-09-18 RFC-359 第 8 刀实撞）：`rfc317-transition-table-oracle` 靠 AST 抽 `trySet({ to, allowedFrom })`（当时写作 `setTaskStatus`，RFC-733 删除了那份旧写点）这种**调用参数对象**来数「CAS 站点」。合并两份修复实现、退役其中一份之后，语料从 **35 掉到 15**——而掉走的那 20 个正是这条预言头注释里逐条点名的**反例来源**。留下的那份把同样的 `(from, to)` 放在 `kind: 'task-transition' 的动作描述符里，一样静态可知，抽取器却看不见。**症状是「守卫还绿着，射程却少了一半」**，比红更难发现：只有「语料非空」那条下限断言偶然挡了一下（`>= 35`变成量到 15）。**定式**：①这类守卫必须有「语料下限」断言，且下限要够高、能在射程塌一半时报出来（只写`> 0` 等于没有）；②被测实现换写法（哪怕只是把参数对象挪进一个描述符）时，要回头问一句「原来那个抽取器还认得它吗」；③给抽取器补第二种形态时，把两种形态各写一条自证 fixture，别让「只认一种」再次静默发生。本次补上第二种形态后语料回到 28，三条越界边按新锚点重新入账。
 - **源码锁的锚点文件被删掉时，要跟着实现走、不是删条目**（同一刀，8 处）：`lifecycle-repair-grep-guard`（不许裸写 node_run 状态 / 不许 delete）、`rfc165 A7c`（会复活执行的修复选项必须盖章）、`rfc193 case 8d`（S1 的 scopeRoot 要按 wrapper 血缘推导）、`s13 G5`（fork 排序不得回来）这些锁**锁的是行为约束，不是那个文件**。实现搬家 / 合并时把锚点换到留下的那一份，约束就继续生效；顺手删掉条目则等于把约束一起退役——而这次重挂锚点**当场照出一处真缺陷**：留下的那份 S1 直接传 `task.worktreePath`，正是 case 8d 明令禁止的写法（wrapper 内的评审修复会落在任务根而不是 iso 工作树上）。
 - **搬迁把调用从标识符改成经 binding / 端口的属性调用时，AST 抽取器同样会漏站点，转发层还会被记成新站点**（2026-10-31 RFC-402 集中验证实撞）：上两条讲退役实现时语料缩小，搬迁还会改变调用形状。`runAssembly` 迁入 `engine/kernel/` 后，kernel 经 `args.binding.createLocalEffectAttemptObserver(...)` 调用观察者，RFC-328 effect 账本只认标识符调用，原站点「消失」，infrastructure 里那层一行转发反倒成了未分类的新站点；按文件路径取语料的源码锁（RFC-188 / 292 / 345）在主体搬到新文件后直接扫不到；RFC-317 的 `casSites` 按 `file:line` 字符串排序，新用例按数字行号写期望也会红。**定式**：①搬迁前对 tests / `.github/workflows` / scripts 全量 grep 被搬文件的路径与被调函数名，列出要改指的守卫；②AST 账本把新的属性调用形状显式识别为原站点，转发层只接受「原样转发」并补负例（改写参数、删观察者调用、附加字段），不靠放宽匹配；③CI `paths:` 过滤与 JSON 账本按原格式改，不要整文件重排。
 - **负例在整份 live corpus 上反复跑同一个全量 AST 扫描，本机几秒、Windows runner 就超 bun 默认 5 s**（2026-10-31 RFC-403 实撞）：新结构锁的 owner 检查每次调用都按 6 个 helper 各遍历一遍 task-execution 全部文件，两个负例共调用约 50 次；本机 3.0 s / 2.5 s 能过，windows-platform `41279488331` 上 6.1 s 超时（`d18850d35` 修）。**定式**：负例只替换或新增少数文件时，把逐文件扫描结果按 `SourceUnit` 对象缓存（`WeakMap`），每个文件一次遍历收集全部目标名；计数保留原语义。本机用例超过 1 s 就要按 Windows 约 2 倍的余量重新估算，不靠调大超时。按名字逐个做全量声明扫描也一样（RFC-487：④ 对 4 个名字各解析一遍全部约 3,200 个生产文件，负载下 8.7 s 超默认 5 s；本地前几轮都给了 60 秒单条时限，直到按 CI 跑法跑文档批才现形）：先按文本筛出含该名字的文件再解析，文件文本只读一次。
@@ -4210,7 +4210,7 @@ GIT_DIR=<repo>/.git AW_TEST_PROVIDERS=sqlite bun test --isolate \
 ### 「SQLite 上表达不出并发交错」——只对**事务内**成立
 
 SQLite 会话是进程内单写者租约 + `BEGIN IMMEDIATE`，它串的是**事务**。
-凡是「读在事务**外**、写在事务**内**」的形状（本仓 `setTaskStatus` 先读、再 `dbTxSync` 写就是），
+凡是「读在事务**外**、写在事务**内**」的形状（本仓任务状态写点 `TaskRuntimeLifecyclePersistence.trySet` 先读、再开事务写就是），
 **读—写窗口是真实存在的**，SQLite 上同样能被别人插进来——源终止那段 race-winner 复原分支
 正是为这个窗口存在的。
 
@@ -9413,7 +9413,8 @@ fire-and-forget 的可观测时机在两个引擎上不同。那条讲的是「�
   `await Promise.all(xs.map(async …))`（`Promise.all` 保序，断言不用动）；
   有写序依赖的 `forEach` 改 `for (const x of xs) { await … }`。
 
-- **CAS 竞态的插队点要走生产自带的注入口**（例如 `setTaskStatus` 的 `beforeCas`），不要从外面包
+- **CAS 竞态的插队点要走生产自带的注入口**（例如取消的 `beforeStatusCas`；任务状态写点则是它在读与写之间等待的
+  回收策略，见 `tests/helpers/taskStatusWriter.ts`），不要从外面包
   db 代理：统一事务原语不走 drizzle 的 `db.transaction`、SQLite 上事务句柄**就是 db 对象本身**，
   老的代理写法在新原语下**一次都不触发**——用例照样绿，却一个并发场景都没验。没有自带注入口时用
   `tests/helpers/competingWriter.ts`（同时挂 `update` 与 `transaction` 两条来路，插入点用 drizzle
@@ -9760,11 +9761,12 @@ gh run rerun <id> --failed
 
 **正解是找一个「两个引擎都被 await」的注入点**，而不是把判据降级。这次用的是 helper 自己就有的
 `await args.beforeCas?.()`（在 SELECT + 双闸校验之后、CAS 事务之前），代理整个删掉。
-生产侧没有这种点时，**去生产侧开一个**（本次顺带给 `trySetTaskStatus` 补了 `beforeCas` 的类型
-声明——它本来就原样转交 `args`，运行时一直是通的），也别把断言改松。
+生产侧没有这种点时，先看它**在那个窗口里本来就等着哪个依赖**：RFC-733 删掉带 `beforeCas` 的旧写点后，同一组用例改从
+生产写点注入的回收策略里插队（写点读完行、写 CAS 之前等它），生产不必为测试开口子。真的一个都没有，再去生产侧开一个，
+也别把断言改松。
 
-**最后一定要做变异验证**：把那个注入点在生产里注释掉重跑。这次删掉 `await args.beforeCas?.()`
-⇒ **两个引擎共 4 格红**（sqlite/postgresql × setTaskStatus/trySetTaskStatus）。
+**最后一定要做变异验证**：把那个注入点在生产里注释掉重跑。当时删掉 `await args.beforeCas?.()`
+⇒ **两个引擎共 4 格红**（sqlite/postgresql × 旧写点的两个入口）。
 只有这一步能证明「新造法在**两个引擎上**都真的咬」，而不是靠 SQLite 那半边撑着。
 
 ### 本地「大半径一次跑完」有上限：342 个文件塞进一个 `bun test` 进程，会自己造出 55 个假红

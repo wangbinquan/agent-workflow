@@ -77,9 +77,9 @@ describe('RFC-108 nextTaskStatus — 转移表 oracle 与 allowedFrom 自洽', (
     expect(nextTaskStatus('running', { kind: 'complete' })).toBe('done')
   })
 
-  test('terminal 源对 resume/retry 合法（allowTerminal 由 setTaskStatus 把关，非 oracle）', () => {
+  test('terminal 源对 resume/retry 合法（allowTerminal 由任务状态写点把关，非 oracle）', () => {
     // The oracle permits the transition; the terminal-overwrite guard lives in
-    // setTaskStatus (allowTerminal escape hatch), not here.
+    // the task status writer (its `allowTerminal` escape hatch), not here.
     expect(nextTaskStatus('failed', { kind: 'resume' })).toBe('pending')
     expect(nextTaskStatus('interrupted', { kind: 'resume' })).toBe('pending')
     expect(nextTaskStatus('done', { kind: 'retry' })).toBe('pending')

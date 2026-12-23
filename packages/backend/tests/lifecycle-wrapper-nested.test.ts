@@ -38,11 +38,10 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { dispatchReviewNode } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
-import { transitionTaskStatusByEvent } from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { moveTaskStatus } from './helpers/taskStatusWriter'
 
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 interface Fixture {
   db: PersistenceDb
@@ -294,12 +293,10 @@ describeEachProvider('循环 / 扇出 / 包装器嵌套（双引擎）', (harnes
       // The manually seeded review row represents an already parked gate. The
       // production dispatch path performs running -> awaiting_review before a
       // decision can release it; this direct fixture must model that edge too.
-      await transitionTaskStatusByEvent({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await moveTaskStatus(h.db, {
         taskId: h.taskId,
-        event: { kind: 'park-review' },
-        reason: 'lifecycle-wrapper-nested-test-review-park',
+        to: 'awaiting_review',
+        allowedFrom: ['running'],
       })
 
       await submitReviewDecision(

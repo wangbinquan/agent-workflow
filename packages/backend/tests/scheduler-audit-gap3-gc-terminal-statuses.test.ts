@@ -25,8 +25,8 @@
 // RFC-165 落地记录（2026-07-10）：多仓盲区已按上述"正确语义"修复——gc.ts 现按
 // task_repos 逐子仓 removeWorktree + 删容器目录 + 两阶段墓碑（workspace_pruning_at
 // 认领 / workspace_pruned_at 完成）；对应用例已翻转为锁修复后行为。"GC 删掉可恢复
-// worktree"的另一半由 setTaskStatus 的 revival 门保护（pruned→410 / pruning→409 /
-// 目录缺失→补墓碑+410，services/lifecycle.ts），专项锁见 rfc165-workspace-gc.test.ts。
+// worktree"的另一半由各条复活路径自己的准入保护（resume / retry / 仓库准备重试：pruned→410 / pruning→409 /
+// 目录缺失→410），专项锁见 rfc359-w10-resume-admission-parity.test.ts 与 rfc165-workspace-gc.test.ts。
 
 import {
   type TaskFixtureSpec,

@@ -149,7 +149,8 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // `df820f1c1`: 651 -> 654; the other three unchanged. A floor only catches a scanner that stopped seeing callbacks, so each
 // dated review tightens it (plan §0 item 9); a feature that adds a transaction does not have to.
 // RFC-733 step 3: the aggregate transaction only tests opened left production: 654 -> 653, 237 -> 236, 94 -> 93.
-const SCOPES_FLOOR = 653
+// RFC-733 step 4: the second task-status writer's three transactions and the owned-write wrapper only it used: 653 -> 650.
+const SCOPES_FLOOR = 650
 const ENTRY_DECLARATIONS_FLOOR = 236
 const FORWARDERS_FLOOR = 93
 const UNRESOLVED_CALLBACKS_CEILING = 25

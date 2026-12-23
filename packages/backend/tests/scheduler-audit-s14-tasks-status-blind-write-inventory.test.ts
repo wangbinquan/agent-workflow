@@ -2,21 +2,16 @@
 // ALLOWLIST RATCHET — RFC-097 (audit S-14 / WP-4): tasks.status 直写禁令。
 //
 // 本文件前身是 CURRENT-BEHAVIOR LOCK（27 处 / 15 文件的盲写普查清单 +
-// "尚无 task 级 CAS helper" 的 characterization）。RFC-097 落地了
-// services/lifecycle.ts 尾部的 setTaskStatus / trySetTaskStatus（转移表 +
-// CAS + 终态闸），按原文件头的处置说明，本文件改写为 RFC-053
-// lifecycle-grep-guard 同款的 allowlist 棘轮：
+// "尚无 task 级 CAS helper" 的 characterization）。RFC-097 落地了任务状态的 CAS 写点（转移判据 +
+// CAS + 终态闸；当时叫 setTaskStatus / trySetTaskStatus，如今是 `TaskRuntimeLifecyclePersistence.trySet`，
+// RFC-733 删除了旧名字下的第二份），按原文件头的处置说明，本文件改写为 RFC-053
+// lifecycle-grep-guard 同款的 allowlist：
 //
-//   1. 「`.update(tasks)` 且 `.set({...})` 含 `status:`」的直写，唯一的
-//      永久 allowlist 是 services/lifecycle.ts 自身（恰 1 处，即
-//      setTaskStatus 内部带 `rfc097-allow-direct-task-status-write` 标记的
-//      CAS 写）。其余任何 src 文件出现 status 直写 → 本测试红。
-//   2. （已收紧）RFC-097 迁移完成，lifecycleRepair 15 处已全部走 setTaskStatus；
-//      status 直写（design §2 表 13-27 行）的迁移属并行分域，尚未全部落地。
-//      它们以「逐文件上限」登记——计数只许降不许升（棘轮）；迁移落地后
-//      计数自然归零仍绿，届时请顺手删掉对应行（收紧棘轮）。
-//      **任何新文件、或既有文件计数上升，一律红**——新写点的作者必须改走
-//      setTaskStatus / trySetTaskStatus，而不是登记新豁免。
+//   1. 「`.update(tasks)` 且 `.set({...})` 含 `status:`」的直写只出现在下面 `STATUS_WRITE_ALLOWLIST` 登记的文件：
+//      写点本体的 CAS（带 `rfc097-allow-direct-task-status-write` 标记）与几笔自带事务的具名原子。
+//      其余任何 src 文件出现 status 直写 → 本测试红。
+//   2. 登记表与实测**逐行相等**（RFC-733；此前只查「出现的文件」，登记了却不再写的行查不出来，
+//      差额就成了下一个人的免费槽位）。新写点的作者改走 `trySet`，而不是登记新豁免。
 //   3. 非 status 的 `.update(tasks)` 写点（如 limits.ts 对 errorSummary 的
 //      `WHERE status='canceled'` 条件覆写）不在 status 棘轮射程内，但做
 //      逐文件计数快照防失控：新增非 status 写点也要有意识地登记于此。
@@ -104,7 +99,6 @@ const NON_STATUS_UPDATE_TASKS_SNAPSHOT: Record<string, number> = {
   // 不翻状态，抢不到就是空操作，与上面 taskIdleTimeoutPersistence 那条同形。
   // RFC-692：这处写点随取消用例的语句迁入取消存储（会话成员 `stampCascadeOrigin`）。
   'modules/task-execution/infrastructure/taskCancelStore.ts': 1,
-  'modules/task-execution/infrastructure/taskLifecycle.ts': 1,
   'modules/task-execution/infrastructure/taskPreparationParticipant.ts': 1,
   'modules/task-execution/infrastructure/taskDeletionParticipant.ts': 1,
 }
@@ -176,34 +170,10 @@ function countUpdateTasksSites(): SiteCounts {
 describe('S-14 ratchet: direct tasks.status writes confined to provider lifecycle persistence', () => {
   const counts = countUpdateTasksSites()
 
-  test('status writes: exactly the allowlist, pending-migration files only ratchet DOWN', () => {
-    const violations: string[] = []
-    for (const [file, n] of Object.entries(counts.status)) {
-      const allowed = STATUS_WRITE_ALLOWLIST[file]
-      if (allowed !== undefined) {
-        if (n !== allowed) {
-          violations.push(
-            `${file}: ${n} status write(s), allowlist pins exactly ${allowed} — route new writes through setTaskStatus/trySetTaskStatus`,
-          )
-        }
-        continue
-      }
-      // The ratchet is final: any status writer outside a reviewed provider
-      // lifecycle kernel is a violation, full stop.
-      violations.push(
-        `${file}: ${n} direct tasks.status write(s) outside the provider lifecycle allowlist`,
-      )
-    }
-    expect(violations).toEqual([])
-    // allowlist 本身必须被占用：共享程序的那 1 处 CAS 写真实存在
-    // （防止扫描器失效导致全文件 0 命中的空洞绿）。
-    expect(
-      counts.status['modules/task-execution/infrastructure/taskDefinitionWriteParticipant.ts'],
-    ).toBe(3)
-    expect(counts.status['modules/task-execution/infrastructure/taskLifecycle.ts']).toBeUndefined()
-    expect(
-      counts.status['modules/task-execution/infrastructure/taskRuntimeLifecyclePersistence.ts'],
-    ).toBeUndefined()
+  test('status writes: exactly the allowlist, in both directions', () => {
+    // 红了怎么办：多出来的文件或计数 —— 新写点改走 `TaskRuntimeLifecyclePersistence.trySet`，不登记新豁免；
+    // 少了的 —— 写点已经搬走或删除，把对应行一并删掉。扫描器失效（全仓 0 命中）同样在这里红。
+    expect(counts.status).toEqual(STATUS_WRITE_ALLOWLIST)
   })
 
   test('the single allowlisted write carries the rfc097 marker comment', () => {
@@ -223,7 +193,7 @@ describe('S-14 ratchet: direct tasks.status writes confined to provider lifecycl
   test('non-status update(tasks) writes: per-file count snapshot (keep it from creeping)', () => {
     // 红了怎么办：确属必要的非 status 写点（不翻状态、只写伴随列）在
     // 上方 NON_STATUS_UPDATE_TASKS_SNAPSHOT 登记并附理由；翻状态的写点
-    // 一律不允许登记，改走 setTaskStatus。
+    // 一律不允许登记，改走 `TaskRuntimeLifecyclePersistence.trySet`。
     expect(counts.nonStatus).toEqual(NON_STATUS_UPDATE_TASKS_SNAPSHOT)
   })
 })

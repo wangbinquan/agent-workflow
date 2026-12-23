@@ -485,7 +485,7 @@
       "409": 2
     },
     "concurrent-task-transition": {
-      "409": 7
+      "409": 6
     },
     "config-invalid": {
       "422": 2
@@ -1363,7 +1363,7 @@
       "422": 1
     },
     "illegal-task-transition": {
-      "409": 5
+      "409": 4
     },
     "import-ref-ambiguous": {
       "409": 1
@@ -2710,7 +2710,7 @@
       "503": 2
     },
     "task-execution-stale-owner": {
-      "409": 27
+      "409": 26
     },
     "task-filter-invalid": {
       "422": 4
@@ -2773,7 +2773,7 @@
       "409": 1
     },
     "task-not-found": {
-      "404": 56,
+      "404": 55,
       "409": 2
     },
     "task-not-resumable": {
@@ -2852,10 +2852,10 @@
       "422": 2
     },
     "task-source-terminal-closed": {
-      "409": 6
+      "409": 5
     },
     "task-source-terminal-merged": {
-      "409": 6
+      "409": 5
     },
     "task-still-running": {
       "409": 6
@@ -3325,10 +3325,10 @@
       "409": 2
     },
     "workspace-pruned": {
-      "410": 5
+      "410": 3
     },
     "workspace-pruning": {
-      "409": 4
+      "409": 3
     },
     "workspace-read-bounds-invalid": {
       "422": 1

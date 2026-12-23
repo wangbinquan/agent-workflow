@@ -50,7 +50,10 @@ import {
 } from '@/modules/task-execution/domain/ownership'
 import { DrizzleTaskExecutionRecoveryPersistence } from '@/modules/task-execution/infrastructure/taskExecutionRecovery'
 import { DrizzleTaskOwnershipPersistence } from '@/modules/task-execution/infrastructure/taskOwnershipPersistence'
-import { withOwnedTaskWrite } from '@/modules/task-execution/infrastructure/taskOwnershipPersistence'
+import {
+  assertTaskOwnerTx,
+  withTaskExecutionWrite,
+} from '@/modules/task-execution/infrastructure/ownedTaskExecution'
 import { closeOutcomeUnknownAndRelease } from '@/modules/task-execution/infrastructure/effectQuiescence'
 import {
   aggregateEffectOutcome,
@@ -228,18 +231,12 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
         expectedRevision: before.revision,
         now: 13,
       })
-      // RFC-359：围栏走**中立**的 `withOwnedTaskWrite`（`taskOwnershipPersistence.ts`）。
-      // 同步孪生 `withOwnedTaskTx` 的 src 调用方已经清零（生命周期与 effect 两处都换了），
-      // 挡着它的就只有这一处夹具；两者体内逐行等价（同一条 owner fence 条件 UPDATE），
-      // 差别只有事务边界与 CAS 判据的形态。
+      // The fence every worker write takes first (`fenceTaskWrite` with an execution context, `ownedTaskExecution.ts`).
+      // RFC-733: this used to go through `withOwnedTaskWrite`, a wrapper production had stopped using.
       await expect(
-        withOwnedTaskWrite({
-          db: database,
-          token: claimed.token,
-          now: 14,
-          run: async (tx) => {
-            return await patchTaskFixture(tx, { id: 'task-owner' }, { errorSummary: 'stale-write' })
-          },
+        withTaskExecutionWrite(database, async (tx) => {
+          await assertTaskOwnerTx(tx, claimed.token, 14)
+          await patchTaskFixture(tx, { id: 'task-owner' }, { errorSummary: 'stale-write' })
         }),
       ).rejects.toEqual(expect.objectContaining({ code: 'task-execution-stale-owner' }))
       expect(

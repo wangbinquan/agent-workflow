@@ -10,13 +10,10 @@
 //     重放授权悬空。合一按强侧（SQLite）抬齐：这里调用中立的
 //     `terminalizeTaskExecutionIntentsInTx`，缺口关闭。
 //
-// 同步事务面：`sqliteTaskOwnership.ts` 仍留着 bun:sqlite 专属的同步 store，但只为那些**签名
-// 钉死在 `DbTxSync` 上**的参与者（`withOwnedTaskTx` 的回调、`revokeExactTx`）与它们的调用方
-// （`services/task.ts` 的 `onTransitionTx`、`modules/task-execution/infrastructure/taskLifecycle.ts`、
-// `taskDriverLifecycle.ts` 的同步认领）服务。端口这一侧不再经它——`releaseAfterStop` /
-// `releaseRecovered` / `revokeOldDaemon` 已从同步 store 删除（W8），`revokeExact` 的事务包装也在
-// W10 去掉（单语句 CAS 本就原子），同步事务面因此 5 → 3 → 2
-// （账本 `rfc359-sync-transaction-highwater.test.ts`）。
+// 同步事务面已经清零（账本 `rfc359-sync-transaction-highwater.test.ts`）：`releaseAfterStop` / `releaseRecovered` /
+// `revokeOldDaemon` 在 W8 离开同步 store，`revokeExact` 的事务包装在 W10 去掉（单语句 CAS 本就原子），`sqliteTaskOwnership.ts`
+// 随后删除。写手用的 owner 围栏是 `ownedTaskExecution.ts` 的 `fenceTaskWrite`；带回调的 `withOwnedTaskWrite` 随它唯一的
+// 调用方（旧的任务状态写点）在 RFC-733 删除。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
@@ -32,13 +29,10 @@ import {
   assertVerifiedStopProof,
   assertVerifiedTakeoverProof,
   assertWorkerIdentity,
-  createOwnedTaskTx,
   createOwnershipToken,
   decideOwnerTransition,
   refreshOwnershipToken,
-  type OwnedTaskTx,
   type OwnerSnapshot,
-  type OwnershipToken,
 } from '../domain/ownership'
 import { terminalizeTaskExecutionIntentsInTx } from './taskExecutionIntentTerminalPersistence'
 
@@ -186,55 +180,6 @@ export async function releaseRecoveredOwnerInTx(
  * `sqliteTaskOwnership.ts#revokeExactTx` 一条路，PostgreSQL 侧只能在
  * `postgresqlSourceTerminationParticipant.ts` 里再抄一份 inline CAS。
  */
-/**
- * RFC-359 —— `withOwnedTaskTx` 的**中立异步孪生**。
- *
- * 体内与同步那份逐行等价：一条 owner 行上的条件 UPDATE（精确 owner 元组 + `state='claimed'`，
- * revision +1）作围栏，命中后把事务句柄与 `OwnedTaskTx` 交给回调。差别只有两处，都是形态而非语义：
- *   · 事务边界从 `dbTxSync`（bun:sqlite 专属同步面）换成 `databaseSessionFor(db).transaction`
- *     （显式 BEGIN，两个引擎共用）；
- *   · CAS 判据从 `.get() === undefined` 换成中立的「取回行数为 0」。
- *
- * 事务体因此可以 `await`，也就有了事件循环让渡窗口——护栏见
- * `platform/persistence/databaseTransaction.ts` 头注释三条，其中最要紧的一条是
- * **事务体只 await 数据库操作**。这里的回调由 `setTaskStatus` 传入，链路上只有库写。
- */
-export async function withOwnedTaskWrite<T>(input: {
-  readonly db: PersistenceDb
-  readonly token: OwnershipToken
-  readonly now: number
-  readonly run: (tx: PersistenceTx, owned: OwnedTaskTx) => T | Promise<T>
-}): Promise<T> {
-  assertOwnershipToken(input.token)
-  return await databaseSessionFor(input.db).transaction(async (tx) => {
-    const { taskExecutionOwners } = tablesOf(tx)
-    const fenced = await tx
-      .update(taskExecutionOwners)
-      .set({
-        revision: sql`${taskExecutionOwners.revision} + 1`,
-        updatedAt: input.now,
-      })
-      .where(
-        and(
-          eq(taskExecutionOwners.taskId, input.token.taskId),
-          eq(taskExecutionOwners.ownerId, input.token.ownerId),
-          eq(taskExecutionOwners.daemonGeneration, input.token.daemonGeneration),
-          eq(taskExecutionOwners.epoch, input.token.epoch),
-          eq(taskExecutionOwners.state, 'claimed'),
-        ),
-      )
-      .returning({ revision: taskExecutionOwners.revision })
-    const revision = fenced[0]?.revision
-    if (revision === undefined) {
-      throw new TaskExecutionError(
-        'task-execution-stale-owner',
-        `task '${input.token.taskId}' mutation was fenced by a newer owner`,
-      )
-    }
-    return await input.run(tx, createOwnedTaskTx({ token: input.token, revision }))
-  })
-}
-
 export async function revokeExactOwnerInTx(
   tx: PersistenceTx,
   input: {

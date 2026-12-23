@@ -1,29 +1,17 @@
-// RFC-097 — setTaskStatus / trySetTaskStatus 单测（tasks.status CAS 三件套）。
+// RFC-097 — tasks.status 的写点合同（CAS 三件套的任务侧，node_runs 侧的镜像是 lifecycle-cas-race.test.ts）。
 //
-// 锁定 services/lifecycle.ts 尾部 task 级 CAS helper 的全部合同
-// （RFC-053 node_runs 侧 lifecycle-cas-race.test.ts 的 1:1 镜像）：
-//   - CAS 赢：返回 { from, to }，行翻转，extra 伴随列原子落库；
-//   - CAS 输（真并发模拟：在 helper 的 SELECT 与 UPDATE 之间插入竞争写者）
-//     → ConcurrentTaskTransition（code 'concurrent-task-transition'，409），
-//     赢家的写不被覆盖；
-//   - allowedFrom 拒绝 → ConflictError('illegal-task-transition')，行不动；
-//   - 终态 from 默认拒绝（即使列在 allowedFrom 里）；allowTerminal=true 的
-//     逃生口放行（恰 4 类持有者：resumeTask / retryNode / 修复 CR-1 / T3）；
-//   - extra 显式 null 写入生效（resume 清错误四元组、T3 清 finishedAt）；
-//   - 任务不存在 → NotFoundError('task-not-found')；
-//   - trySetTaskStatus：赢 → true；Conflict / NotFound → false（"尊重赢家"
-//     语义，见 helper docstring）；其他错误原样重抛。
-//   - 转移矩阵表驱动：design §1 矩阵按各调用方的 allowedFrom 形态抽样
-//     合法 / 非法组合。
+// 被测的是生产写点 `TaskRuntimeLifecyclePersistence.trySet`（RFC-733：此前这里断言的是
+// `infrastructure/taskLifecycle.ts` 里那份生产已不再调用的旧写点，已删除）：
+//   - CAS 赢 → true，行翻转，extra 伴随列原子落库；
+//   - 输 → false，赢家的写不被覆盖：来源不在 allowedFrom、来源是终态（即使列在 allowedFrom 里）、
+//     任务不存在、以及真并发（在写点的 SELECT 与 UPDATE 之间插入竞争写者）；
+//   - allowTerminal=true 的逃生口放行；extra 显式 null 写入生效（resume 清错误四元组、T3 清 finishedAt）；
+//   - 其他错误原样重抛，不折成 false；
+//   - 转移矩阵表驱动：design §1 矩阵按各调用方的 allowedFrom 形态抽样合法 / 非法组合。
 //
-// RFC-359 AC-6（2026-09-15）：本文件从单引擎迁到 `describeEachProvider`，两个引擎各跑一遍。
-// 迁移里唯一需要重新设计的是**CAS 竞态怎么造**：原来靠代理 `db.run` / `db.transaction`，
-// 在「事务正要开始」的瞬间**同步**插入竞争写者——那依赖 bun:sqlite 的同步落库
-// （`.run()` 立即生效），PostgreSQL 上驱动是异步的，同样的代理只会让竞争写者还在飞、
-// CAS 照常成功，判据静默退化成「没有并发」。
-// 改用 helper 自己的注入点 `beforeCas`：它在 SELECT + 双闸校验之后、CAS 事务之前**被 await**，
-// 正是「SELECT 与 UPDATE 之间」这个位置，且两个引擎都成立。承重的判据一条没少——
-// 竞争写者先落库、CAS 的 `WHERE status = from` 必然 miss、赢家的写不被覆盖。
+// RFC-359 AC-6（2026-09-15）：两个引擎各跑一遍。CAS 竞态怎么造：写点在「读状态、过两道闸」之后、开写事务之前
+// **await** 会话的终态回收策略（只在写 `done` / `canceled` 时问），所以竞争写者从这个注入的策略里落库——
+// 两个引擎上都是「SELECT 与 UPDATE 之间」这个确定位置，不依赖驱动的同步性，也不需要生产侧的测试注入口。
 
 import {
   type TaskFixtureSpec,
@@ -33,24 +21,20 @@ import {
   workflowFixture,
 } from './helpers/model'
 import { inheritDatabaseHandle } from '@/platform/persistence/sessionTables'
-import type { TaskStatus } from '@agent-workflow/shared'
+import {
+  isTerminalTaskStatus,
+  TERMINAL_TASK_STATUSES,
+  type TaskStatus,
+} from '@agent-workflow/shared'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { monotonicFactory } from 'ulid'
-import {
-  ConcurrentTaskTransition,
-  isTerminalTaskStatus,
-  TERMINAL_TASK_STATUSES,
-  trySetTaskStatus,
-} from '@/modules/task-execution/infrastructure/taskLifecycle'
-import { setTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
-import { ConflictError, NotFoundError } from '../src/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
-import { httpStatusOf } from '@/platform/http/errorStatus'
+import { taskStatusWriter, type TaskStatusWrite } from './helpers/taskStatusWriter'
+import { prunePolicyOf } from './helpers/terminalWorkspacePrune'
 
 const ulid = monotonicFactory()
 
@@ -99,6 +83,26 @@ async function statusOf(db: PersistenceDb, taskId: string): Promise<string> {
   return (await readTaskFixtures(db, { id: taskId }))[0]!.status
 }
 
+const NOW = 1_000
+
+/** One write through the production writer; `true` when it won. */
+function write(db: PersistenceDb, input: Omit<TaskStatusWrite, 'now'>): Promise<boolean> {
+  return taskStatusWriter(db).trySet({ ...input, now: NOW })
+}
+
+/** The same write, with a competing writer that commits between this writer's read and its CAS. */
+function writeAgainst(
+  db: PersistenceDb,
+  input: Omit<TaskStatusWrite, 'now' | 'to'> & { readonly to: 'done' | 'canceled' },
+  compete: () => Promise<void>,
+): Promise<boolean> {
+  const terminalWorkspacePrune = prunePolicyOf(async () => {
+    await compete()
+    return { prune: false }
+  })
+  return taskStatusWriter(db, { terminalWorkspacePrune }).trySet({ ...input, now: NOW })
+}
+
 describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
   let h: Harness
   beforeEach(async () => {
@@ -114,32 +118,24 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
         'interrupted',
       ])
       for (const s of TERMINAL_TASK_STATUSES) expect(isTerminalTaskStatus(s)).toBe(true)
-      for (const s of ['pending', 'running', 'awaiting_review', 'awaiting_human']) {
+      for (const s of ['pending', 'running', 'awaiting_review', 'awaiting_human'] as const) {
         expect(isTerminalTaskStatus(s)).toBe(false)
       }
     })
   })
 
-  describe('RFC-097 setTaskStatus', () => {
-    test('CAS win: pending → running returns {from,to} and flips the row', async () => {
+  describe('RFC-097 production writer', () => {
+    test('CAS win: pending → running returns true and flips the row', async () => {
       const taskId = await h.seedTask('pending')
-      const r = await setTaskStatus({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        taskId,
-        to: 'running',
-        allowedFrom: ['pending'],
-        reason: 'unit-happy-path',
-      })
-      expect(r).toEqual({ from: 'pending', to: 'running' })
+      expect(
+        await write(h.db, { taskId, to: 'running', allowedFrom: ['pending'], reason: 'unit-win' }),
+      ).toBe(true)
       expect(await statusOf(h.db, taskId)).toBe('running')
     })
 
     test('extra companion columns land atomically with the status flip', async () => {
       const taskId = await h.seedTask('running')
-      await setTaskStatus({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await write(h.db, {
         taskId,
         to: 'failed',
         allowedFrom: ['pending', 'running'],
@@ -166,9 +162,7 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
         errorMessage: 'm',
         failedNodeId: 'n1',
       })
-      await setTaskStatus({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await write(h.db, {
         taskId,
         to: 'pending',
         allowedFrom: ['failed', 'interrupted', 'awaiting_review', 'awaiting_human'],
@@ -186,9 +180,7 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
 
     test('repair T3 shape: done → interrupted with allowTerminal clears finishedAt to null', async () => {
       const taskId = await h.seedTask('done', { finishedAt: 456 })
-      await setTaskStatus({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      await write(h.db, {
         taskId,
         to: 'interrupted',
         allowedFrom: ['done'],
@@ -201,173 +193,89 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
       expect(row.finishedAt).toBeNull()
     })
 
-    test('allowedFrom miss → ConflictError(illegal-task-transition), row untouched', async () => {
+    test('allowedFrom miss → false, row untouched', async () => {
       const taskId = await h.seedTask('running')
-      let err: unknown = null
-      try {
-        await setTaskStatus({
-          db: h.db,
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      const before = await readTaskFixtures(h.db, { id: taskId })
+      expect(
+        await write(h.db, {
           taskId,
-          to: 'running',
+          to: 'awaiting_review',
           allowedFrom: ['pending'],
           reason: 'unit-stale-gate',
-        })
-      } catch (e) {
-        err = e
-      }
-      expect(err).toBeInstanceOf(ConflictError)
-      expect((err as ConflictError).code).toBe('illegal-task-transition')
-      expect(await statusOf(h.db, taskId)).toBe('running')
+        }),
+      ).toBe(false)
+      expect(await readTaskFixtures(h.db, { id: taskId })).toEqual(before)
     })
 
     test('terminal from is refused by default EVEN IF listed in allowedFrom', async () => {
       const taskId = await h.seedTask('done', { finishedAt: 1 })
-      let err: unknown = null
-      try {
-        await setTaskStatus({
-          db: h.db,
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      expect(
+        await write(h.db, {
           taskId,
           to: 'pending',
           allowedFrom: ['done'], // 列了也没用：终态闸先于 allowedFrom 检查
           reason: 'unit-terminal-gate',
-        })
-      } catch (e) {
-        err = e
-      }
-      expect((err as ConflictError).code).toBe('illegal-task-transition')
-      expect((err as ConflictError).message).toContain('terminal')
+        }),
+      ).toBe(false)
       expect(await statusOf(h.db, taskId)).toBe('done')
     })
 
     test('allowTerminal=true escape hatch lets retry revive a canceled task (RFC-095 shape)', async () => {
       const taskId = await h.seedTask('canceled')
-      const r = await setTaskStatus({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        taskId,
-        to: 'pending',
-        allowedFrom: [
-          'done',
-          'failed',
-          'canceled',
-          'interrupted',
-          'awaiting_review',
-          'awaiting_human',
-        ],
-        allowTerminal: true,
-        reason: 'unit-retry-revival',
-      })
-      expect(r.from).toBe('canceled')
+      expect(
+        await write(h.db, {
+          taskId,
+          to: 'pending',
+          allowedFrom: [
+            'done',
+            'failed',
+            'canceled',
+            'interrupted',
+            'awaiting_review',
+            'awaiting_human',
+          ],
+          allowTerminal: true,
+          reason: 'unit-retry-revival',
+        }),
+      ).toBe(true)
       expect(await statusOf(h.db, taskId)).toBe('pending')
     })
 
-    test('missing task → NotFoundError(task-not-found)', async () => {
-      let err: unknown = null
-      try {
-        await setTaskStatus({
-          db: h.db,
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    test('missing task → false ("respect the winner" also covers a deleted row)', async () => {
+      expect(
+        await write(h.db, {
           taskId: '01NOPE00000000000000000000',
           to: 'running',
           allowedFrom: ['pending'],
           reason: 'unit-missing',
+        }),
+      ).toBe(false)
+    })
+
+    // 竞争写者在 CAS UPDATE 之前把任务挪走：cancelTask 兜底赢得 done-vs-cancel 窗口的实战形态，以及失败写赢的那一格。
+    for (const winner of ['canceled', 'failed'] as const) {
+      test(`CAS loss: a competing '${winner}' between SELECT and UPDATE → false, winner kept`, async () => {
+        const taskId = await h.seedTask('running')
+        expect(
+          await writeAgainst(
+            h.db,
+            { taskId, to: 'done', allowedFrom: ['running'], reason: 'unit-cas-loss' },
+            async () => {
+              await patchTaskFixture(
+                h.db,
+                { id: taskId },
+                { status: winner, errorSummary: `won-by-${winner}` },
+              )
+            },
+          ),
+        ).toBe(false)
+        const row = (await readTaskFixtures(h.db, { id: taskId }))[0]!
+        expect({ status: row.status, errorSummary: row.errorSummary }).toEqual({
+          status: winner,
+          errorSummary: `won-by-${winner}`,
         })
-      } catch (e) {
-        err = e
-      }
-      expect(err).toBeInstanceOf(NotFoundError)
-      expect((err as NotFoundError).code).toBe('task-not-found')
-    })
-
-    test('CAS loss: competing writer between SELECT and UPDATE → ConcurrentTaskTransition, winner kept', async () => {
-      const taskId = await h.seedTask('running')
-      // 竞争写者在 helper 发 CAS UPDATE 前把任务翻成 canceled
-      // （cancelTask fallback 赢得 done-vs-cancel 窗口的实战形态）。
-      // `beforeCas` 在 SELECT + 双闸校验之后、CAS 事务之前**被 await**——两个引擎上都是
-      // 「SELECT 与 UPDATE 之间」这个确定位置，不依赖任何驱动的同步性。
-      let err: unknown = null
-      try {
-        await setTaskStatus({
-          db: h.db,
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-          taskId,
-          to: 'done',
-          allowedFrom: ['running'],
-          reason: 'unit-cas-loss',
-          beforeCas: async () => {
-            await patchTaskFixture(h.db, { id: taskId }, { status: 'canceled' })
-          },
-        })
-      } catch (e) {
-        err = e
-      }
-      expect(err).toBeInstanceOf(ConcurrentTaskTransition)
-      expect((err as ConcurrentTaskTransition).code).toBe('concurrent-task-transition')
-      expect(httpStatusOf(err as ConcurrentTaskTransition)).toBe(409)
-      // 赢家（canceled）的写不被输家覆盖。
-      expect(await statusOf(h.db, taskId)).toBe('canceled')
-    })
-  })
-
-  describe('RFC-097 trySetTaskStatus', () => {
-    test('winner returns true and flips the row', async () => {
-      const taskId = await h.seedTask('pending')
-      const won = await trySetTaskStatus({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        taskId,
-        to: 'running',
-        allowedFrom: ['pending'],
-        reason: 'unit-try-win',
       })
-      expect(won).toBe(true)
-      expect(await statusOf(h.db, taskId)).toBe('running')
-    })
-
-    test('status-gate miss returns false (no throw), row untouched', async () => {
-      const taskId = await h.seedTask('canceled')
-      const won = await trySetTaskStatus({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        taskId,
-        to: 'running',
-        allowedFrom: ['pending'],
-        reason: 'unit-try-terminal',
-      })
-      expect(won).toBe(false)
-      expect(await statusOf(h.db, taskId)).toBe('canceled')
-    })
-
-    test('CAS loss returns false, winner kept', async () => {
-      const taskId = await h.seedTask('running')
-      const won = await trySetTaskStatus({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        taskId,
-        to: 'done',
-        allowedFrom: ['running'],
-        reason: 'unit-try-cas-loss',
-        beforeCas: async () => {
-          await patchTaskFixture(h.db, { id: taskId }, { status: 'failed' })
-        },
-      })
-      expect(won).toBe(false)
-      expect(await statusOf(h.db, taskId)).toBe('failed')
-    })
-
-    test('missing task returns false (NotFound maps to "respect the winner" semantics)', async () => {
-      const won = await trySetTaskStatus({
-        db: h.db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        taskId: '01NOPE00000000000000000000',
-        to: 'running',
-        allowedFrom: ['pending'],
-        reason: 'unit-try-missing',
-      })
-      expect(won).toBe(false)
-    })
+    }
 
     test('non-domain errors are rethrown, not swallowed', async () => {
       const exploding = {
@@ -377,13 +285,11 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
       } as unknown as PersistenceDb
       inheritDatabaseHandle(exploding, h.db)
       await expect(
-        trySetTaskStatus({
-          db: exploding,
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+        write(exploding, {
           taskId: 'whatever',
           to: 'running',
           allowedFrom: ['pending'],
-          reason: 'unit-try-rethrow',
+          reason: 'unit-rethrow',
         }),
       ).rejects.toThrow('db exploded')
     })
@@ -391,7 +297,7 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
 
   // ---------------------------------------------------------------------------
   // 转移矩阵表驱动（design §1）：按各调用方真实传入的 allowedFrom 形态抽样。
-  // legal 行断言翻转成功 + 落库；illegal 行断言 illegal-task-transition + 行不动。
+  // legal 行断言翻转成功 + 落库；illegal 行断言写不进去 + 行不动。
   // ---------------------------------------------------------------------------
 
   interface MatrixCase {
@@ -575,37 +481,16 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
     for (const c of MATRIX) {
       test(`${c.expectOk ? 'legal' : 'illegal'}: ${c.name} (${c.from} → ${c.to})`, async () => {
         const taskId = await h.seedTask(c.from)
-        if (c.expectOk) {
-          const r = await setTaskStatus({
-            db: h.db,
-            terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+        expect(
+          await write(h.db, {
             taskId,
             to: c.to,
             allowedFrom: c.allowedFrom,
             allowTerminal: c.allowTerminal,
             reason: `matrix:${c.name}`,
-          })
-          expect(r).toEqual({ from: c.from, to: c.to })
-          expect(await statusOf(h.db, taskId)).toBe(c.to)
-        } else {
-          let err: unknown = null
-          try {
-            await setTaskStatus({
-              db: h.db,
-              terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-              taskId,
-              to: c.to,
-              allowedFrom: c.allowedFrom,
-              allowTerminal: c.allowTerminal,
-              reason: `matrix:${c.name}`,
-            })
-          } catch (e) {
-            err = e
-          }
-          expect(err).toBeInstanceOf(ConflictError)
-          expect((err as ConflictError).code).toBe('illegal-task-transition')
-          expect(await statusOf(h.db, taskId)).toBe(c.from)
-        }
+          }),
+        ).toBe(c.expectOk)
+        expect(await statusOf(h.db, taskId)).toBe(c.expectOk ? c.to : c.from)
       })
     }
   })

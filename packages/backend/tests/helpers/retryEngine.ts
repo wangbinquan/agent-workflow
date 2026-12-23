@@ -42,6 +42,7 @@ import { createFileWorkspacePresenceQueries } from '@/modules/source-control/com
 import { testTaskExecutionModule as taskExecutionModule } from './taskExecutionModule'
 import { awaitTaskDriverReleasedSettled, isTaskDriverActive } from './taskDriverLifecycle'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { taskStatusWriter } from './taskStatusWriter'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
 export interface RetryEngineOptions {
@@ -299,7 +300,7 @@ async function retryRepositoryPreparation(
       repositoryPreparation: deps.repositoryPreparation,
       db,
       createWorkflowExecutionQueries,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      runtimeLifecycle: taskStatusWriter(db),
       ...(deps.secretBox === undefined ? {} : { secretBox: deps.secretBox }),
       ...(deps.cloneTimeoutMs === undefined ? {} : { cloneTimeoutMs: deps.cloneTimeoutMs }),
       ...(deps.gitBaselineSyncWindowMs === undefined

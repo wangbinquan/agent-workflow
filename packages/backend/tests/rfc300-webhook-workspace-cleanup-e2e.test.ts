@@ -10,6 +10,7 @@ import { workspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
 // CAS -> owner release -> physical cleanup. No launch/cancel fake is injected.
 
 import {
+  DAEMON_SHUTDOWN_ABORT_REASON,
   WORKFLOW_SCHEMA_VERSION,
   gitUrlCacheKeyWith,
   parseGitUrl,
@@ -43,9 +44,8 @@ import { composeTaskExecutionTestRuntime } from './helpers/taskExecutionTestTopo
 import { createSqliteWebhookTaskExecutionParticipant } from './helpers/webhookTaskExecution'
 
 import { composeWebhookTerminalWorkspacePrunePolicy } from '../src/modules/integration/composition/terminalWorkspaceCleanup'
-import { setTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { getTask } from './helpers/taskDetailRead'
-import { isTaskActive } from './helpers/taskDriverRegistry'
+import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { createWebhookDispatcher } from '../src/modules/integration/application/webhookDispatch'
 import { sha1Hex } from '../src/platform/contracts/hash'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
@@ -376,15 +376,9 @@ test('real Webhook remote/scratch done/canceled delete while failed/interrupted 
       if (one.terminal === 'canceled') {
         await cancelViaEngine(db, taskId, { terminalWorkspacePrune: prune })
       } else {
-        await setTaskStatus({
-          db,
-          terminalWorkspacePrune: prune,
-          taskId,
-          to: 'interrupted',
-          allowedFrom: ['running'],
-          extra: { finishedAt: Date.now(), errorSummary: 'daemon restart fixture' },
-          reason: 'rfc300-interrupted-control',
-        })
+        // RFC-733: a daemon shutdown is what interrupts a driven task — its driver writes `interrupted` itself. (This case
+        // used to write the row from outside through a copy of the status writer that skipped the driver's ownership.)
+        expect(abortAllActiveTasks(DAEMON_SHUTDOWN_ABORT_REASON)).toEqual([taskId])
         await waitFor(
           async () => (isTaskActive(taskId) ? null : true),
           `${one.space} interrupted driver settlement`,

@@ -1,7 +1,7 @@
 // RFC-317 T28（LC-04）—— 通用任务状态写点必须**不点名任何集成来源**。
 //
-// 背景：`services/lifecycle.ts` 是 commons-manifest 里 `core: true` 的内核
-// （`settaskstatus-trysettaskstatus`），全部 ~25 个状态转移调用点都从它走。LC-04 抓到的
+// 背景：任务状态写点是 commons-manifest 里 `core: true` 的内核（`task-status-cas-writer`；开账时是
+// `services/lifecycle.ts` 的 `setTaskStatus`），全部 ~25 个状态转移调用点都从它走。LC-04 抓到的
 // 形态不是 if/switch——注入本身是对的——而是**半次反转**：策略被搬出去了、词汇表没搬。
 // port 返回裸 `boolean`，于是「这次回收叫什么名字」只能由 kernel 自己铸
 // （`workspacePruneCause: 'webhook-terminal' as const`），第二个来源要表达自己的原因，
@@ -30,7 +30,7 @@ const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
 const unitOf = (rel: string): SourceUnit =>
   sourceUnit(rel, readFileSync(resolve(REPO_ROOT, rel), 'utf8'))
 
-// RFC-359 AC-1（命名债收尾 §5hj）：**本守卫现在要读两个文件**，因为它钉的是两件事。
+// RFC-359 AC-1（命名债收尾 §5hj）：**本守卫读两处**，因为它钉的是两件事。
 //
 // 策略端口（`TerminalWorkspacePrunePolicy` / 它的中立入参与闭合返回）已从
 // `sqlite/taskLifecycle.ts` 拆到中立的 `terminalWorkspacePrune.ts`——那段代码的注释自己就写着
@@ -38,14 +38,19 @@ const unitOf = (rel: string): SourceUnit =>
 // provider 的账本把引用它的共用实现误判成 SQLite 适配器（`rfc359-w8` 实撞，凭空多出 2 对
 // 没有对拍的假适配器对）。
 //
-//   · `KERNEL` —— 通用状态写点本体。「kernel 不许自己铸回收原因」钉的是**它**；
-//     语料下限（>10k 字符）也是它的规模，证明确实解析到了那台 kernel。
+//   · `KERNEL` —— 通用状态写点本体。「kernel 不许自己铸回收原因」钉的是**它**。RFC-733 之前这里读的是
+//     `taskLifecycle.ts` 里那份生产已不再调用的旧写点；现在读生产写点的三个文件：入口（读行、过闸、问策略、开事务）、
+//     写序列、写那一行的 CAS。每个文件都要认得出回收认领这一段，证明确实解析到了那台 kernel。
 //   · `PORT` —— 策略端口的**形状**（入参中立、返回闭合联合）。端口搬家，判据跟着端口走。
 //
 // RFC-569：端口从函数类型别名改成只有一个方法的闭合接口（`TerminalWorkspacePrunePolicy.decide(row, to)`，入参是具名的
 // `TerminalWorkspacePruneCandidate`）。两条形状判据随之改读这个方法：入参属性集取第一个参数的类型（内联的字面量类型，或同一
 // 文件里声明的接口 / 字面量别名），返回类型取方法的返回类型。端口不是“带这个方法的接口”时两个读法都回 null，不假绿。
-const KERNEL = 'packages/backend/src/modules/task-execution/infrastructure/taskLifecycle.ts'
+const KERNEL = [
+  'packages/backend/src/modules/task-execution/infrastructure/taskRuntimeLifecyclePersistence.ts',
+  'packages/backend/src/modules/task-execution/infrastructure/taskLifecycleWriteSequence.ts',
+  'packages/backend/src/modules/task-execution/infrastructure/taskDefinitionWriteParticipant.ts',
+] as const
 const PORT = 'packages/backend/src/modules/task-execution/domain/terminalWorkspacePrune.ts'
 
 /** Read the compiled column domain; new values automatically join the kernel vocabulary check. */
@@ -123,7 +128,7 @@ export function portReturnTypeName(
   return portMethod(unit, typeName, methodName)?.type?.getText(unit.source) ?? null
 }
 
-const kernelUnit = unitOf(KERNEL)
+const kernelUnits = KERNEL.map(unitOf)
 const portUnit = unitOf(PORT)
 const PRUNE_CAUSES = columnEnumValues(persistenceSchema.tables, 'workspace_prune_cause')
 
@@ -147,12 +152,17 @@ describe('RFC-317 T28（LC-04）—— 通用状态写点的来源中立性', ()
       'workspace_prune_cause 的 enum 没派生出取值——列被改名或换了声明形态，' +
         '此时下面那条「kernel 不铸这些字面量」会因为词汇表为空而必然绿',
     ).toBeGreaterThanOrEqual(1)
-    expect(kernelUnit.text.length).toBeGreaterThan(10_000)
+    expect(
+      kernelUnits
+        .filter((unit) => !unit.text.includes('workspacePruneDecision'))
+        .map((u) => u.path),
+      '写点的这一段里看不到回收认领——文件被拆走或改名，下面那条会在错误的语料上必然绿',
+    ).toEqual([])
   })
 
   test('kernel 里不出现任何 workspace_prune_cause 取值（词汇表属于注入方）', () => {
     expect(
-      mintedVocabulary(kernelUnit, PRUNE_CAUSES),
+      kernelUnits.flatMap((unit) => mintedVocabulary(unit, PRUNE_CAUSES)),
       '通用状态写点自己铸了回收原因。原因属于**决定回收的那个来源**，' +
         'kernel 只负责把 port 给的 cause 原样写下去；一旦 kernel 认识某个原因，' +
         '第二个来源就只能回来改这个所有任务都要走的写点',

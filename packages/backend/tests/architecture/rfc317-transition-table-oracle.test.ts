@@ -3,10 +3,11 @@
 // 两台状态机各有一张「(状态, 事件) → 状态」的表，注释里自称单一事实源。实测：
 // **写入者从不查它**。
 //
-//   · `setTaskStatus` 读行、判 `isTerminalTaskStatus(from) && !allowTerminal`、再判
-//     `args.allowedFrom.includes(from)` —— 全程不 import、不调用 `nextTaskStatus`。
-//     唯一从表里派生 allowedFrom 的是薄封装 `transitionTaskStatusByEvent`，
-//     而它在 lifecycle.ts 之外**只有一个**生产调用者。
+//   · 任务侧的写点 `TaskRuntimeLifecyclePersistence.trySet` 读行、判 `isTerminalTaskStatus(from) && !allowTerminal`、
+//     再判 `input.allowedFrom.includes(from)` —— 全程不 import、不调用 `nextTaskStatus`。
+//     从表里派生 allowedFrom 的只有具名原子（`syncWorkflow`、`transitionHumanGateTaskTx`）。
+//     （开账时这里点名的是旧写点 `setTaskStatus` 与它的薄封装 `transitionTaskStatusByEvent`；
+//     两者早已没有生产调用方，RFC-733 删除。）
 //   · node 侧同形：`setNodeRunStatus` 从不调 `nextNodeRunStatus`，且它有 49 个生产
 //     调用点，事件路径只有 25 个；`mark-done` / `mark-failed` / `mark-canceled` /
 //     `iterate-review` / `reject-review` / `mark-exhausted` 六个事件**零生产构造点**。
@@ -127,7 +128,11 @@ function nodeOracle(to: string): ReadonlySet<string> {
 // 挡不住「慢慢漏光」。任务侧与节点侧不会撞名——20 个站点的接收者全是任务生命周期端口
 // （`runtimeLifecycle` / `taskLifecycle` / `lifecycle`），节点行的 CAS 走的是
 // `setNodeRunStatus*` 那一组名字。
-const TASK_WRITERS = new Set(['setTaskStatus', 'trySetTaskStatus', 'trySet'])
+//
+// RFC-733：旧写点删除，`setTaskStatus` / `trySetTaskStatus` 两个名字随之退出。同一个写点的另外两个入口补进来：
+// `trySetWithGuard`（同一笔事务里先过调用方的围栏）与 `trySetWhenNoManualQuestionParks`（人工问题围栏）。
+// 它们此前不在集合里，任务收场的四笔（两次解除停泊、评审停泊、`done`）和房间唤醒那一笔都看不见。
+const TASK_WRITERS = new Set(['trySet', 'trySetWithGuard', 'trySetWhenNoManualQuestionParks'])
 // RFC-359 W10 —— `setNodeRunStatusInTransaction` 是中立异步孪生
 // （`modules/task-execution/infrastructure/nodeRunLifecycleTransition.ts` 的 `setNodeRunStatusTx`）
 // 在调用方那边的惯用别名：`taskLifecycle.ts` / `services/task.ts` 都按这个名字 import，用来跟
@@ -356,7 +361,8 @@ describe('RFC-317 T47 —— CAS 站点的 allowedFrom 必须能从转移表推�
     // 其余 19 条本来就守着转移表，只是没人看得见。
     // RFC-386: the session, child-launch and resume reporters share one factory CAS (40 -> 38).
     // RFC-387 removes three duplicate legacy/fusion CAS sites; off-table entries remain exact.
-    expect(sites.length).toBeGreaterThanOrEqual(35)
+    // RFC-733: measured 54 with the writer's two guarded entries (49 before them); 35 let a third of the corpus go.
+    expect(sites.length).toBeGreaterThanOrEqual(50)
     expect(
       sites.filter(
         (site) =>
@@ -379,7 +385,8 @@ describe('RFC-317 T47 —— CAS 站点的 allowedFrom 必须能从转移表推�
     // RFC-382: six root failure reporters collapse into one bundle reporter; measured 37 -> 32.
     // The exact off-table ledger below remains unchanged.
     // RFC-386: the three table-conforming reporters now have one shared implementation (32 -> 30).
-    expect(onTable.length).toBeGreaterThanOrEqual(27)
+    // RFC-733: measured 42.
+    expect(onTable.length).toBeGreaterThanOrEqual(38)
   })
 
   test('越界站点与偏离账本**逐条相等**（新增一条 ⇒ 红；改对一条不销账 ⇒ 也红）', () => {
@@ -417,7 +424,7 @@ describe('RFC-317 T47 负向 fixture —— 预言与抽取判据真的会咬', 
     const sites = casSites([
       sourceUnit(
         'packages/backend/src/x.ts',
-        `await setTaskStatus({ db, taskId, to: 'running', allowedFrom: ['pending'] })`,
+        `await runtimeLifecycle.trySet({ taskId, to: 'running', allowedFrom: ['pending'] })`,
       ),
     ])
     expect(sites).toHaveLength(1)
@@ -439,7 +446,7 @@ describe('RFC-317 T47 负向 fixture —— 预言与抽取判据真的会咬', 
     const [site] = casSites([
       sourceUnit(
         'packages/backend/src/x.ts',
-        `await setTaskStatus({ db, taskId, to: 'running', allowedFrom: ['pending'] })`,
+        `await runtimeLifecycle.trySet({ taskId, to: 'running', allowedFrom: ['pending'] })`,
       ),
     ])
     expect(offTableSources(site!)).toEqual([])
@@ -449,7 +456,7 @@ describe('RFC-317 T47 负向 fixture —— 预言与抽取判据真的会咬', 
     const [site] = casSites([
       sourceUnit(
         'packages/backend/src/x.ts',
-        `await setTaskStatus({ db, taskId, to: 'running', allowedFrom: ['pending', 'done'] })`,
+        `await runtimeLifecycle.trySet({ taskId, to: 'running', allowedFrom: ['pending', 'done'] })`,
       ),
     ])
     expect(offTableSources(site!)).toEqual(['done'])
@@ -472,7 +479,7 @@ describe('RFC-317 T47 负向 fixture —— 预言与抽取判据真的会咬', 
       casSites([
         sourceUnit(
           'packages/backend/src/x.ts',
-          `await setTaskStatus({ db, taskId, to: 'running', allowedFrom: SOURCES })`,
+          `await runtimeLifecycle.trySet({ taskId, to: 'running', allowedFrom: SOURCES })`,
         ),
       ]),
     ).toEqual([])

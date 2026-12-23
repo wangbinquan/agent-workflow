@@ -117,9 +117,11 @@ describe('RFC-202 source locks', () => {
     expect(start).toContain('closeTerminalGates(taskId, status)')
     expect(consumers).toContain("id: 'task-terminal-gate-close'")
     expect(start).not.toContain('registerTerminalTaskHook')
+    // RFC-733: the writer itself (this read the deleted second copy in `taskLifecycle.ts`).
     const lifecycle = read(
-      'packages/backend/src/modules/task-execution/infrastructure/taskLifecycle.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/taskRuntimeLifecyclePersistence.ts',
     )
+    expect(lifecycle).toContain('publishCommittedEventsAfterCommit(')
     expect(lifecycle).not.toContain('registerTerminalTaskHook')
     expect(lifecycle).not.toContain("from '@/services/terminalSweep'")
     expect(lifecycle).not.toContain("from '@/modules/collaboration/infrastructure/review'")

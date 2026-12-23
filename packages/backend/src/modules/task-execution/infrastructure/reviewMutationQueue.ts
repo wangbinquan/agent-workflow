@@ -3,7 +3,7 @@
 // Review decisions can mutate sibling review rows and task cancellation seals
 // every open review row through the lifecycle terminal hook.  They therefore
 // share one FIFO critical section per task.  This is intentionally narrower
-// than the general task lifecycle writer: wrapping every setTaskStatus call
+// than the general task lifecycle writer: wrapping every task status write
 // would make review paths re-enter their own lock when they resume a task.
 //
 // RFC-476: moved from `services/reviewMutationCoordinator.ts` into task-execution — the queue is per-task

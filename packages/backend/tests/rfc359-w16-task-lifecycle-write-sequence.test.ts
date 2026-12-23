@@ -4,6 +4,11 @@
 // asynchronously, and a transaction observes its own uncommitted rows only
 // through its own tx.
 //
+// RFC-733: the third writer (`setTaskStatus`, whose transaction companion and deferred publication two cases here
+// locked) is deleted. The companion half is locked below on the shared sequence; "publish after the commit, nothing
+// after a rollback" is locked on the production writer in `rfc359-w4-b1-batch2g-adapters.test.ts` ("guard stays before
+// CAS; successful publication reads committed rows and a failed guard rolls back").
+//
 // RFC-359：本文件此前还锁过「同一个 program 用 `driveSyncProgram` 解释时保持同步返回」。
 // 那条判据锁的是**实现机制**，而 `taskLifecycleWriteSequence` 的同步解释随
 // `appendTaskLifecycleTransitionCommittedEventTx`（整个 `taskLifecycleEventParticipant.ts`）
@@ -18,33 +23,16 @@ import {
   workflowFixture,
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { queryRows, queryWrite } from '@/platform/persistence/queryHelpers'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { canonicalJson } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 
-import { createInMemoryDb } from './helpers/sqliteDatabase'
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { transitionHumanGateTask } from '@/modules/task-execution/infrastructure/humanGateTaskTransition'
 import type { TaskNodeChangeV1 } from '@/modules/task-execution/domain/taskLifecycleCommittedEvent'
 import { writeTaskRuntimeLifecycleInTx } from '@/modules/task-execution/infrastructure/taskRuntimeLifecyclePersistence'
-import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
-import type { CommittedEventRef } from '@/platform/events/committed/types'
-import { setTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { describeEachProvider } from './helpers/eachProvider'
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
-
-// RFC-537: a test's pump rides on the database it publishes on; every attached pump is released after the test.
-const pumpReleases: Array<() => void> = []
-function attachTestPump(db: object, pump: Parameters<typeof attachAfterCommitEventPump>[1]): void {
-  pumpReleases.push(attachAfterCommitEventPump(db, pump))
-}
-function releaseTestPumps(): void {
-  for (const release of pumpReleases.splice(0)) release()
-}
 
 const NOW = 1_700_000_000_250
 const INITIAL: TaskNodeChangeV1 = {
@@ -125,19 +113,9 @@ const writeInput = (taskId: string) =>
     previousErrorSummary: 'previous-error',
   }) satisfies Parameters<typeof writeTaskRuntimeLifecycleInTx>[1]
 
-describe('RFC-359 lifecycle native writer contract', () => {
-  let db: DbClient
-
-  beforeEach(async () => {
-    db = createInMemoryDb()
-    await seedTask(db, 'native')
-  })
-
-  afterEach(() => {
-    releaseTestPumps()
-    db.$client.close()
-  })
-
+// RFC-733: on both engines. What held this block to SQLite was `db.$client.inTransaction` in the case of the deleted
+// writer; the human gate runs the shared sequence through the neutral session.
+describeEachProvider('RFC-359 lifecycle native writer contract', (harness) => {
   // RFC-359：同步的 `transitionHumanGateTaskTx` 已随整条同步人工门链退役
   //（`bindTaskDecisionParticipantInTx` → `LegacyHumanGateTaskLifecycle` → 它 → `writeTaskStatusTx`，
   // 生产侧一直零消费者）。原判据里那句 `expect(result).not.toBeInstanceOf(Promise)` 锁的是
@@ -145,10 +123,11 @@ describe('RFC-359 lifecycle native writer contract', () => {
   // 「外层抛错要把 CAS 与事件一起回滚」——是**产品行为**，改锁在中立的
   // `transitionHumanGateTask` 上，与生产路径一致。
   test('human-gate CAS and event roll back together when the outer transaction throws', async () => {
-    const before = await taskRow(db, 'native')
+    await seedTask(harness.db, 'native')
+    const before = await taskRow(harness.db, 'native')
     const sentinel = new Error('native outer rollback')
     await expect(
-      databaseSessionFor(db).transaction(async (tx) => {
+      harness.session.transaction(async (tx) => {
         const result = await transitionHumanGateTask(tx, {
           taskId: 'native',
           expectedTaskRevision: 4,
@@ -168,80 +147,8 @@ describe('RFC-359 lifecycle native writer contract', () => {
         throw sentinel
       }),
     ).rejects.toBe(sentinel)
-    expect(await taskRow(db, 'native')).toEqual(before)
-    expect(await durableRows(db)).toEqual({ events: [], heads: [], deliveries: [] })
-  })
-
-  test('legacy companion is synchronous and defer runs after commit with the original receipt', async () => {
-    const order: string[] = []
-    const deferred: CommittedEventRef[] = []
-    attachTestPump(db, {
-      async publishNow() {
-        order.push('unexpected-publish')
-      },
-      nudge() {},
-    })
-    const result = await setTaskStatus({
-      db,
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      taskId: 'native',
-      to: 'done',
-      allowedFrom: ['running'],
-      now: NOW,
-      reason: 'native-companion',
-      // RFC-359：`setTaskStatus` 的写事务已经搬到中立的显式边界，`onTransitionTx` 因此收到的是
-      // `PersistenceTx`——判据一字未改，只是每条语句都要 await（同步 drizzle 面上
-      // `.get()` / `.all()` 直接返回值，中立面上返回的是 thenable）。
-      async onTransitionTx(tx, transition, collector) {
-        order.push('companion')
-        expect(transition).toEqual({ from: 'running', to: 'done' })
-        const { committedEvents } = tablesOf(tx)
-        expect((await readTaskFixtures(tx, { id: 'native' }))[0]?.status).toBe('done')
-        expect(await tx.select().from(committedEvents)).toEqual([])
-        await patchTaskFixture(tx, { id: 'native' }, { name: 'companion-written' })
-        collector.addNodeChanges([ADDED])
-      },
-      deferCommittedEventPublication(refs) {
-        order.push('defer')
-        expect(db.$client.inTransaction).toBe(false)
-        const { committedEvents } = tablesOf(db)
-        expect(queryRows(db.select().from(committedEvents))).toHaveLength(1)
-        deferred.push(...refs)
-      },
-    })
-    expect(result).toEqual({ from: 'running', to: 'done' })
-    expect(order).toEqual(['companion', 'defer'])
-    expect(deferred).toMatchObject([{ eventId: 'task-lifecycle:native:5' }])
-    expect((await taskRow(db, 'native')).name).toBe('companion-written')
-    const [event] = (await durableRows(db)).events
-    expect(JSON.parse(event?.payloadJson ?? 'null').payload.nodeChanges).toEqual([ADDED])
-  })
-
-  test('legacy companion failure preserves the error and rolls back before defer or publication', async () => {
-    const before = await taskRow(db, 'native')
-    const sentinel = new Error('native companion failed')
-    let publications = 0
-    await expect(
-      setTaskStatus({
-        db,
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        taskId: 'native',
-        to: 'done',
-        allowedFrom: ['running'],
-        now: NOW,
-        reason: 'native-rollback',
-        onTransitionTx(tx) {
-          queryWrite(patchTaskFixture(tx, { id: 'native' }, { name: 'must-rollback' }))
-          throw sentinel
-        },
-        deferCommittedEventPublication() {
-          publications += 1
-        },
-      }),
-    ).rejects.toBe(sentinel)
-    expect(publications).toBe(0)
-    expect(await taskRow(db, 'native')).toEqual(before)
-    expect(await durableRows(db)).toEqual({ events: [], heads: [], deliveries: [] })
+    expect(await taskRow(harness.db, 'native')).toEqual(before)
+    expect(await durableRows(harness.db)).toEqual({ events: [], heads: [], deliveries: [] })
   })
 })
 

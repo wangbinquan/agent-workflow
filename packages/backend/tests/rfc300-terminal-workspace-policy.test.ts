@@ -1,6 +1,7 @@
 // RFC-300 — locks the exact direct-Webhook terminal workspace admission rule
 // and the lifecycle atomicity seam: terminal status + prune claim are one CAS,
-// while a losing CAS leaves no orphaned claim.
+// while a losing CAS leaves no orphaned claim. RFC-733: the writes go through the
+// production writer (`TaskRuntimeLifecyclePersistence.trySet`), not a second copy.
 
 import {
   type TaskFixtureSpec,
@@ -14,16 +15,15 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { monotonicFactory } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { ConcurrentTaskTransition } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import {
   neverPruneTerminalWorkspaces,
   type TerminalWorkspacePrunePolicy,
 } from '@/modules/task-execution/infrastructure/terminalWorkspacePrune'
-import { setTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 import { shouldRequestWebhookWorkspacePrune } from '../src/modules/integration/application/terminalWorkspaceCleanup'
 import { composeWebhookTerminalWorkspacePrunePolicy } from '../src/modules/integration/composition/terminalWorkspaceCleanup'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
+import { taskStatusWriter, type TaskStatusWrite } from './helpers/taskStatusWriter'
 import { prunePolicyOf } from './helpers/terminalWorkspacePrune'
 
 const ulid = monotonicFactory()
@@ -36,6 +36,10 @@ let uninstallAfterCommitPump: (() => void) | null = null
 let prune: TerminalWorkspacePrunePolicy = neverPruneTerminalWorkspaces
 function usePrunePolicy(policy: TerminalWorkspacePrunePolicy): void {
   prune = policy
+}
+/** One write through the production writer, with the policy the case set; `true` when it won. */
+function write(input: TaskStatusWrite): Promise<boolean> {
+  return taskStatusWriter(db, { terminalWorkspacePrune: prune }).trySet(input)
 }
 
 describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
@@ -189,15 +193,15 @@ describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
         },
       })
 
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: prune,
-        taskId,
-        to: 'done',
-        allowedFrom: ['running'],
-        now: 300,
-        reason: 'rfc300-atomic-win',
-      })
+      expect(
+        await write({
+          taskId,
+          to: 'done',
+          allowedFrom: ['running'],
+          now: 300,
+          reason: 'rfc300-atomic-win',
+        }),
+      ).toBe(true)
 
       const row = await rowOf(taskId)
       expect(row.status).toBe('done')
@@ -218,15 +222,15 @@ describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
 
       const startedWhileOff = await seedTask()
       enabled = true
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: prune,
-        taskId: startedWhileOff,
-        to: 'done',
-        allowedFrom: ['running'],
-        now: 305,
-        reason: 'rfc300-enabled-before-terminal',
-      })
+      expect(
+        await write({
+          taskId: startedWhileOff,
+          to: 'done',
+          allowedFrom: ['running'],
+          now: 305,
+          reason: 'rfc300-enabled-before-terminal',
+        }),
+      ).toBe(true)
       expect(await rowOf(startedWhileOff)).toMatchObject({
         workspacePruningAt: 305,
         workspacePruneCause: 'webhook-terminal',
@@ -234,15 +238,15 @@ describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
 
       const finishingAfterDisable = await seedTask()
       enabled = false
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: prune,
-        taskId: finishingAfterDisable,
-        to: 'canceled',
-        allowedFrom: ['running'],
-        now: 306,
-        reason: 'rfc300-disabled-before-terminal',
-      })
+      expect(
+        await write({
+          taskId: finishingAfterDisable,
+          to: 'canceled',
+          allowedFrom: ['running'],
+          now: 306,
+          reason: 'rfc300-disabled-before-terminal',
+        }),
+      ).toBe(true)
       expect(await rowOf(finishingAfterDisable)).toMatchObject({
         workspacePruningAt: null,
         workspacePruneCause: null,
@@ -263,24 +267,25 @@ describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
           effectCount += 1
         },
       })
-      // RFC-359：插队点必须走 `setTaskStatus` 自带的 `beforeCas`，不能从外面包 db 代理——
-      // 统一事务原语不走 drizzle 的 `db.transaction`、SQLite 上事务句柄就是 db 对象本身，
-      // 老的代理写法在新原语下**一次都不触发**，用例照样绿却一个并发场景都没验
-      // （这条注入点的头注释与 `docs/dev-gotchas.md` 都记着这次复盘）。
-      await expect(
-        setTaskStatus({
-          db,
-          terminalWorkspacePrune: prune,
+      // 插队点：写点在「读状态」与「CAS」之间 await 回收策略，竞争写者就从策略里落库，然后策略照常判「要回收」——
+      // 所以这里锁的是「判了要回收、CAS 却输了」时既不留认领也不发效果。不能从外面包 db 代理：SQLite 上事务句柄就是
+      // db 对象本身，代理写法**一次都不触发**（`docs/dev-gotchas.md` 有复盘）。
+      const decided = prune
+      usePrunePolicy(
+        prunePolicyOf(async (row, to) => {
+          await patchTaskFixture(db, { id: taskId }, { status: 'canceled' })
+          return decided.decide(row, to)
+        }),
+      )
+      expect(
+        await write({
           taskId,
           to: 'done',
           allowedFrom: ['running'],
           now: 301,
           reason: 'rfc300-atomic-loss',
-          beforeCas: async () => {
-            await patchTaskFixture(db, { id: taskId }, { status: 'canceled' })
-          },
         }),
-      ).rejects.toBeInstanceOf(ConcurrentTaskTransition)
+      ).toBe(false)
 
       const row = await rowOf(taskId)
       expect(row.status).toBe('canceled')
@@ -304,19 +309,15 @@ describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
         },
       })
 
-      const outcomes = await Promise.allSettled([
-        setTaskStatus({
-          db,
-          terminalWorkspacePrune: prune,
+      const outcomes = await Promise.all([
+        write({
           taskId,
           to: 'done',
           allowedFrom: ['running'],
           now: 310,
           reason: 'rfc300-done-racer',
         }),
-        setTaskStatus({
-          db,
-          terminalWorkspacePrune: prune,
+        write({
           taskId,
           to: 'canceled',
           allowedFrom: ['running'],
@@ -325,7 +326,7 @@ describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
         }),
       ])
 
-      expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1)
+      expect(outcomes.filter((won) => won)).toHaveLength(1)
       const row = await rowOf(taskId)
       expect(row.workspacePruningAt).toBe(row.status === 'done' ? 310 : 311)
       expect(row.workspacePruneCause).toBe('webhook-terminal')
@@ -348,14 +349,15 @@ describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
 
       for (const to of ['failed', 'interrupted'] as const) {
         const taskId = await seedTask()
-        await setTaskStatus({
-          db,
-          terminalWorkspacePrune: prune,
-          taskId,
-          to,
-          allowedFrom: ['running'],
-          reason: `rfc300-retained-${to}`,
-        })
+        expect(
+          await write({
+            taskId,
+            to,
+            allowedFrom: ['running'],
+            reason: `rfc300-retained-${to}`,
+            now: 320,
+          }),
+        ).toBe(true)
         expect(await rowOf(taskId)).toMatchObject({
           workspacePruningAt: null,
           workspacePruneCause: null,
@@ -367,14 +369,15 @@ describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
         spaceKind: 'inherited',
         triggerContextJson: JSON.stringify({ webhook: { event_type: 'push' } }),
       })
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: prune,
-        taskId: inheritedId,
-        to: 'done',
-        allowedFrom: ['running'],
-        reason: 'rfc300-context-only-inherited-child',
-      })
+      expect(
+        await write({
+          taskId: inheritedId,
+          to: 'done',
+          allowedFrom: ['running'],
+          reason: 'rfc300-context-only-inherited-child',
+          now: 320,
+        }),
+      ).toBe(true)
       expect(await rowOf(inheritedId)).toMatchObject({
         workspacePruningAt: null,
         workspacePruneCause: null,
@@ -390,14 +393,15 @@ describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
           enabled: () => false,
         }),
       )
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: prune,
-        taskId: disabledId,
-        to: 'done',
-        allowedFrom: ['running'],
-        reason: 'rfc300-disabled',
-      })
+      expect(
+        await write({
+          taskId: disabledId,
+          to: 'done',
+          allowedFrom: ['running'],
+          reason: 'rfc300-disabled',
+          now: 320,
+        }),
+      ).toBe(true)
       expect(await rowOf(disabledId)).toMatchObject({
         workspacePruningAt: null,
         workspacePruneCause: null,
@@ -409,14 +413,15 @@ describeEachProvider('rfc300-terminal-workspace-policy', (harness) => {
           throw new Error('corrupt config fixture')
         }),
       )
-      await setTaskStatus({
-        db,
-        terminalWorkspacePrune: prune,
-        taskId: throwingId,
-        to: 'canceled',
-        allowedFrom: ['running'],
-        reason: 'rfc300-provider-error',
-      })
+      expect(
+        await write({
+          taskId: throwingId,
+          to: 'canceled',
+          allowedFrom: ['running'],
+          reason: 'rfc300-provider-error',
+          now: 320,
+        }),
+      ).toBe(true)
       const throwing = await rowOf(throwingId)
       expect(throwing.status).toBe('canceled')
       expect(throwing.workspacePruningAt).toBeNull()

@@ -62,10 +62,9 @@ describeEachProvider(
         workflowId,
         workflowSnapshot: '{}',
         repoPath: '/repo',
-        // Must exist on disk — setTaskStatus's revival gate 410s (workspace-pruned)
-        // before the UPDATE when the worktree is missing, which would mask the bug
-        // (the CAS wouldn't run at all). With a real dir the CAS proceeds, so this
-        // test exercises the actual "state mutated before the nodeRunId 404" path.
+        // A real folder, so that nothing but the node-run guard can refuse this retry: with a missing one the
+        // resume at its end answers 410 (`task-worktree-missing`), and that refusal would hide the bug this test is
+        // about ("state mutated before the nodeRunId 404").
         worktreePath: appHome,
         baseBranch: 'main',
         branch: 'b',

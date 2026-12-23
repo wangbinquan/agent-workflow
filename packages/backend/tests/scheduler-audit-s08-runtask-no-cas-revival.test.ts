@@ -8,8 +8,8 @@
 //   3. status='running'（语义上已有另一个调度器实例持有）的任务被静默接管
 //      ——这正是 S-8 "并发 resume/retry 起两个调度器双写同一 worktree" 的入口面。
 //
-// RFC-097 修复（services/scheduler.ts runTask "3. Mark running"）：
-//   `trySetTaskStatus({ to: 'running', allowedFrom: ['pending'] })`，
+// RFC-097 修复（task-execution `engine/task/runTask.ts` "3. Mark running"）：
+//   `trySet({ to: 'running', allowedFrom: ['pending'] })`，
 //   CAS 失败（终态 / 已 running / 任意非 pending）→ log + return，
 //   不铸任何 node_runs、不覆写 finishedAt / errorSummary。
 //

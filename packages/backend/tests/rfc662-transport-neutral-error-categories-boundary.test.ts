@@ -430,6 +430,10 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // state machine's refusal adds illegal-node-run-transition 422 × 1 (the 409 × 2 of setNodeRunStatusTx stay); the
       // two deleted route mappers take their eight forwarding sites (dynamic ConflictError / NotFoundError / ValidationError
       // `error.code` 4 → 2, 4 → 2, 9 → 7, ForbiddenError `error.code` 2 → gone). Code count unchanged.
+      // RFC-733: the second copy of the task-status writer left production with its nine construction sites
+      // (concurrent-task-transition 7 → 6, illegal-task-transition 5 → 4, task-execution-stale-owner 27 → 26, task-not-found
+      // 404 56 → 55, task-source-terminal-closed / -merged 6 → 5, workspace-pruned 5 → 3, workspace-pruning 4 → 3). Every
+      // status and the code count are unchanged.
       expect(Object.keys(frozen.codes).length).toBe(1138)
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,

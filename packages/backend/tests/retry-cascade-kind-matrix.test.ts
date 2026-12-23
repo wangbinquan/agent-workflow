@@ -206,8 +206,7 @@ async function seedLiveChildForCallRow(
  * （`retryNode.childCancelBeforeStatusCas`）——统一事务原语不走 drizzle 的 `db.transaction`，
  * 旧注入器**一次都不触发**，用例照样绿却一个并发场景都没验（`docs/dev-gotchas.md` 有完整复盘）；
  * 第 9 刀合并两份 `retry` 之后，级联取消本身成了依赖（`cancelChildTaskForCascade`），
- * 注入点就是 `retryVia` 往那条依赖里穿的 `cancelTask.beforeStatusCas` → `setTaskStatus.beforeCas`
- * （生产都不传）。
+ * 注入点就是 `retryVia` 往那条依赖里穿的 `cancelTask.beforeStatusCas`（生产不传）。
  *
  * 目标状态是**读当前值再翻**，不是固定轮换：搅动与 CAS 之间不再隔着事务边界，
  * 固定轮换会与 CAS 的期望值对上号，几轮之后反而让 CAS 赢了。
@@ -441,7 +440,7 @@ describeEachProvider('RFC-053 PR-A T1d — retry cascade kind matrix', (provider
 
     // Four earlier ownership / intent transactions (retry status CAS, intent claim,
     // RFC-359：注入点从「包 db 代理拦 `db.transaction`」挪到了级联取消这条依赖上
-    // （`retryVia` → `cancelTask.beforeStatusCas` → `setTaskStatus.beforeCas`）。
+    // （`retryVia` → `cancelTask.beforeStatusCas`）。
     // 这个计数因此**从含噪变成精确**：
     // 代理时代它顺带数进了几笔与子任务取消无关的事务（retry 的归属 CAS、intent 认领、
     // 取消前的状态写、releaseAfterStop……），数字一路从 13 → 12 → 11 地随「哪些事务走统一原语」往下掉；
