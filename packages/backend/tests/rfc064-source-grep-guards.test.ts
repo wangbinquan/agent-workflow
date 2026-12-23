@@ -5,34 +5,28 @@
 //       packages/backend/src/, packages/shared/src/, packages/frontend/src/
 //       (the migration 0035 SQL file is the only allowed occurrence — it
 //       references the dropped column name in its DROP statement).
-//   C4: services/clarify.ts re-exports the cross-clarify helpers that used
-//       to live in services/crossClarify.ts (file kept for now, but the
-//       `buildExternalFeedbackContext` symbol is part of the unified
-//       interface).
-//   C6: `isFresherForCutoff` (services/clarifyRounds.ts) ranks on the
-//       3-layer key (clarifyIteration → retryIndex → id).
-//   C9-747dcae: scheduler.ts has both branches of the
-//       `applyLatestDirective` gate using ONE shared local
-//       (`isClarifyRerun || reviewContext === undefined`; RFC-100 Codex
-//       review #2 broadened it so a process-retry / revival of a clarify
-//       round keeps its directive). The OR-pattern source-text guard in
-//       cross-clarify-stop-directive-scoped-to-cci-rerun.test.ts already
-//       enforces the cross-questioner branch; this file adds a count check
-//       so both branches stay in sync.
+//   C4: self and cross clarify rounds are opened by one kind-generalized
+//       function in collaboration's application.
+//   C9-747dcae: the stop directive is per-node state; the shared per-round
+//       `applyLatestDirective` local of RFC-100 does not come back.
 
 import { describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { blindClauses, brokenClauses, type SourceLock } from '../../shared/tests/helpers/sourceLock'
 import { nonInteractiveGitEnv } from '../src/platform/execution/local/gitProcess'
 import { AGENT_MECHANICS_SOURCE } from './helpers/executionMechanismSources'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const GIT_TIMEOUT_MS = 10_000
+const SRC_PATHS = ['packages/backend/src', 'packages/shared/src', 'packages/frontend/src']
 
-function gitGrep(pattern: string, paths: string[]): string[] {
+/** `path:line:text` of every line that names `identifier`. */
+function linesNaming(identifier: string): string[] {
   try {
-    const out = execFileSync('git', ['grep', '--line-number', '-e', pattern, '--', ...paths], {
+    const args = ['grep', '--line-number', '--fixed-strings', '-e', identifier, '--', ...SRC_PATHS]
+    const out = execFileSync('git', args, {
       cwd: REPO_ROOT,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -47,43 +41,37 @@ function gitGrep(pattern: string, paths: string[]): string[] {
   }
 }
 
-describe('RFC-064 C3 — cross-clarify counter absent from live source code', () => {
-  // We grep for property / field ACCESSES rather than the bare identifier so
-  // historical commentary that names the dropped column (e.g. "this used to
-  // mirror crossClarifyIteration") doesn't trip the guard. The patterns
-  // below catch every way a live code path could still touch the field:
-  //   - `.crossClarifyIteration`           (object property access)
-  //   - `crossClarifyIteration:`           (object literal key)
-  //   - `nodeRuns.crossClarifyIteration`   (drizzle column reference)
-  // The same approach for the snake_case SQL column name.
-  const SRC_PATHS = ['packages/backend/src', 'packages/shared/src', 'packages/frontend/src']
+/** Is this line of code, not a comment, an access to the field or an object key of that name? */
+function usesField(hit: string, field: string): boolean {
+  const code = hit.replace(/^[^:]+:\d+:/, '')
+  return !/^\s*(?:\*|\/\/)/.test(code) && new RegExp(`\\.${field}\\b|\\b${field}\\s*:`).test(code)
+}
 
-  function findCodeReferences(identifier: string, pathList: string[]): string[] {
-    const accessPattern = `\\.${identifier}\\b`
-    const keyPattern = `\\b${identifier}\\s*:`
-    const accessHits = gitGrep(`-E`, [...pathList]) // unused — kept for shape
-    void accessHits
-    const a = gitGrep(accessPattern, pathList).filter((l) => !/^\s*\*|^\s*\/\//.test(l))
-    const b = gitGrep(keyPattern, pathList).filter((l) => !/^\s*\*|^\s*\/\//.test(l))
-    return [...a, ...b]
+describe('RFC-064 C3 — cross-clarify counter absent from live source code', () => {
+  // Property / field ACCESSES rather than the bare identifier, so historical commentary that names
+  // the dropped column doesn't trip the guard. Migration 0035 names the column in its DROP
+  // statement — that's in db/migrations/, outside the src/ trees.
+  for (const field of ['crossClarifyIteration', 'cross_clarify_iteration']) {
+    test(`no code reads or sets ${field}`, () => {
+      expect(linesNaming(field).filter((hit) => usesField(hit, field))).toEqual([])
+    })
   }
 
-  test('crossClarifyIteration property access / field-literal absent from source code', () => {
-    const hits = findCodeReferences('crossClarifyIteration', SRC_PATHS)
-    if (hits.length > 0) {
-      throw new Error(`Unexpected crossClarifyIteration code references:\n${hits.join('\n')}`)
-    }
-    expect(hits.length).toBe(0)
+  test('an access and a key count, a comment and a longer name do not', () => {
+    const lines = [
+      'a.ts:1:  const round = run.crossClarifyIteration + 1',
+      'a.ts:2:  insert({ crossClarifyIteration: 0 })',
+      'a.ts:3:  // this used to mirror run.crossClarifyIteration',
+      'a.ts:4:   * crossClarifyIteration: the dropped counter',
+      'a.ts:5:  const next = run.crossClarifyIterationLabel',
+    ]
+    expect(lines.filter((line) => usesField(line, 'crossClarifyIteration'))).toEqual(
+      lines.slice(0, 2),
+    )
   })
 
-  test('cross_clarify_iteration column-name absent from source code (SQL files exempt)', () => {
-    // Migration 0035 references the dropped column in its DROP statement —
-    // that's in db/migrations/, outside the src/ trees.
-    const hits = findCodeReferences('cross_clarify_iteration', SRC_PATHS)
-    if (hits.length > 0) {
-      throw new Error(`Unexpected cross_clarify_iteration code references:\n${hits.join('\n')}`)
-    }
-    expect(hits.length).toBe(0)
+  test('the search itself sees the three source trees', () => {
+    expect(linesNaming('clarifyIteration').length).toBeGreaterThan(10)
   })
 })
 
@@ -94,25 +82,24 @@ describe('RFC-064 C3 — cross-clarify counter absent from live source code', ()
 // guard that locked the 3-layer sort key would now fail vacuously; the
 // `rfc070-aging-stamp-grep-guards.test.ts` C-group locks the new contract.
 
-describe('RFC-064 C9 / RFC-132 PR-C — applyLatestDirective plumbing removed (directive = per-node state)', () => {
-  test('nodeMechanics.ts no longer carries the per-round applyLatestDirective local', () => {
-    // RFC-405: the agent-single body moved out of nodeMechanics.ts.
-    const src = AGENT_MECHANICS_SOURCE
-    // RFC-132 (PR-C §7): the round-grouped injectors + their per-round directive plumbing are gone.
-    // The standing continue/stop directive is now the per-node clarify state (nodeDirective /
-    // nodeStopOverride), so there is no shared applyLatestDirective local anymore.
-    expect(src).not.toContain('applyLatestDirective')
-    expect(src).toContain('const nodeStopOverride = nodeDirective === ')
-  })
-})
+const LOCKS = {
+  // RFC-132 (PR-C §7): the round-grouped injectors + their per-round directive plumbing are gone. The standing
+  // continue/stop directive is the per-node clarify state (nodeDirective / nodeStopOverride).
+  directiveIsPerNode: {
+    says: ['const nodeStopOverride = nodeDirective === '],
+    never: ['applyLatestDirective'],
+  },
+  // RFC-217 T9 merged clarify.ts + crossClarify.ts into one kind-generalized create; RFC-684 moved it to
+  // collaboration's application (`clarify/openRound.ts`).
+  oneRoundCreate: { says: ['export async function createClarifyRound'] },
+} satisfies Record<string, SourceLock>
 
-describe('RFC-064 C4 — services exports', () => {
-  test('Collaboration owns the SQLite clarify lifecycle helpers', () => {
-    // RFC-217 T9 completed the merge RFC-064 anticipated: clarify.ts +
-    // crossClarify.ts → services/clarify/service.ts, kind-generalized create.
-    // (RFC-132 PR-E2: the legacy quick-channel submit export is no longer part
-    // of the locked surface — answers flow through services/clarifyAutoDispatch.)
-    // RFC-684: the kind-generalized create moved to collaboration's application (`clarify/openRound.ts`).
+describe('RFC-064 C9 / C4 — the unified clarify runtime', () => {
+  test('C9: the agent node carries no per-round applyLatestDirective local', () => {
+    expect(brokenClauses(AGENT_MECHANICS_SOURCE, LOCKS.directiveIsPerNode)).toEqual([])
+  })
+
+  test('C4: collaboration owns the one create of a clarify round', () => {
     const src = readFileSync(
       resolve(
         REPO_ROOT,
@@ -120,6 +107,10 @@ describe('RFC-064 C4 — services exports', () => {
       ),
       'utf8',
     )
-    expect(src).toContain('export async function createClarifyRound')
+    expect(brokenClauses(src, LOCKS.oneRoundCreate)).toEqual([])
+  })
+
+  test('each clause catches the text that breaks it', () => {
+    expect(blindClauses(LOCKS)).toEqual([])
   })
 })

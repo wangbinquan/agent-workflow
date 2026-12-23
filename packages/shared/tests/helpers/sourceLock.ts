@@ -1,0 +1,59 @@
+// A source lock says what one source text must contain and must not contain. Test files keep their locks in a table at the
+// top: one test reads the real file and expects no broken clause, another expects no blind clause — so a lock cannot stay
+// green because its pattern stopped matching anything. Used by the tests of all three packages.
+
+export interface SourceLock {
+  /** Has to be there. */
+  readonly says?: readonly (string | RegExp)[]
+  /** Must not be there. A pattern comes with a text it has to catch; a plain string is its own example. */
+  readonly never?: readonly (string | readonly [pattern: RegExp, caught: string])[]
+  /** Has to be there exactly this many times. */
+  readonly times?: Readonly<Record<string, number>>
+}
+
+const finds = (text: string, clause: string | RegExp): boolean =>
+  typeof clause === 'string' ? text.includes(clause) : text.search(clause) !== -1
+
+/** The clauses of `lock` that `text` breaks; empty when the lock holds. */
+export function brokenClauses(text: string, lock: SourceLock): string[] {
+  const forbidden = (lock.never ?? []).map((clause) =>
+    typeof clause === 'string' ? clause : clause[0],
+  )
+  return [
+    ...(lock.says ?? []).filter((clause) => !finds(text, clause)).map((c) => `missing: ${c}`),
+    ...forbidden.filter((clause) => finds(text, clause)).map((c) => `forbidden: ${c}`),
+    ...Object.entries(lock.times ?? {}).flatMap(([clause, times]) => {
+      const found = text.split(clause).length - 1
+      return found === times ? [] : [`${found} of ${times}: ${clause}`]
+    }),
+  ]
+}
+
+/** The clauses that stay silent on a text that breaks them, and the locks without a clause. */
+export function blindClauses(locks: Readonly<Record<string, SourceLock>>): string[] {
+  return Object.entries(locks).flatMap(([name, { says = [], never = [], times = {} }]) => {
+    const probes: (readonly [clause: string, text: string, lock: SourceLock])[] = [
+      ...says.map((clause) => [String(clause), '', { says: [clause] }] as const),
+      ...never.map((clause) => {
+        const [pattern, caught] = typeof clause === 'string' ? [clause, clause] : clause
+        return [String(pattern), caught, { never: [clause] }] as const
+      }),
+      ...Object.entries(times).map(
+        ([clause, n]) => [clause, '', { times: { [clause]: n } }] as const,
+      ),
+    ]
+    if (probes.length === 0) return [`${name}: no clause`]
+    return probes
+      .filter(([, text, lock]) => brokenClauses(text, lock).length === 0)
+      .map(([clause]) => `${name}: ${clause}`)
+  })
+}
+
+/** From the first `from` to the next `to` after it (or that many characters); empty when either is missing. */
+export function regionOf(text: string, from: string, to: string | number): string {
+  const start = text.indexOf(from)
+  if (start === -1) return ''
+  if (typeof to === 'number') return text.slice(start, start + to)
+  const end = text.indexOf(to, start + from.length)
+  return end === -1 ? '' : text.slice(start, end)
+}

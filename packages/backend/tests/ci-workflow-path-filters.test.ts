@@ -58,9 +58,25 @@ function loadWorkflows(): Record<string, unknown> {
   )
 }
 
+/** The workflows that filter a push and a pull request by different lists. */
+export function differingPathFilters(workflows: Readonly<Record<string, unknown>>): string[] {
+  return Object.entries(workflows)
+    .filter(([, workflow]) => {
+      const on = (workflow as { on?: Record<string, { paths?: unknown } | null> }).on
+      const lists = [on?.push?.paths, on?.pull_request?.paths]
+      return lists.every(Array.isArray) && JSON.stringify(lists[0]) !== JSON.stringify(lists[1])
+    })
+    .map(([file]) => file)
+}
+
 describe('CI workflow path filters', () => {
   test('every path filter names a file or directory that exists', () => {
     expect(stalePathFilters(loadWorkflows(), (path) => existsSync(join(ROOT, path)))).toEqual([])
+  })
+
+  // RFC-735: said for windows-platform.yml alone by the guards of seven moves (RFC-487…573), each for its own files.
+  test('a workflow filters a push and a pull request by the same list', () => {
+    expect(differingPathFilters(loadWorkflows())).toEqual([])
   })
 
   test('the git protocol suite re-runs when the repository mirror cache changes (RFC-451)', () => {
@@ -99,5 +115,19 @@ describe('CI workflow path filters', () => {
       'x.yml on.push.paths: !a/gone-too.ts',
       'x.yml on.pull_request.paths-ignore: docs/**',
     ])
+  })
+
+  test('negative control: an entry that one of the two lists lacks is reported; a workflow with one list is not', () => {
+    const both = (push: string[], pullRequest: string[]) => ({
+      on: { push: { paths: push }, pull_request: { paths: pullRequest } },
+    })
+    expect(
+      differingPathFilters({
+        'equal.yml': both(['a.ts', 'b/**'], ['a.ts', 'b/**']),
+        'missing.yml': both(['a.ts', 'b/**'], ['a.ts']),
+        'one.yml': { on: { push: { paths: ['a.ts'] }, schedule: [{ cron: '0 8 * * *' }] } },
+        'none.yml': { on: 'push' },
+      }),
+    ).toEqual(['missing.yml'])
   })
 })

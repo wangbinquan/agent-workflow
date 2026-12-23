@@ -164,6 +164,27 @@ describe('RFC-376 G7 added layer rules', () => {
       ]),
     ).toEqual([])
   })
+  // RFC-735: the per-file copies of this rule (the route guards of RFC-576…590) are gone; this one looks at every binding.
+  test('inbound cannot take its own adapters or assembly, by value or by type', () => {
+    const path = 'packages/backend/src/modules/probe/inbound/http/routes.ts'
+    for (const code of [
+      "import { probe } from '../../infrastructure/probe'",
+      "import type { Probe } from '@/modules/probe/infrastructure/probe'",
+      "export { probe } from '../../composition/probe'",
+      "import { composeProbe } from '@/modules/probe/composition'",
+    ])
+      expect(moduleLayerViolations([sourceUnit(path, code)]).map((item) => item.rule)).toEqual([
+        'inbound-own-adapter-import',
+      ])
+    expect(
+      moduleLayerViolations([
+        sourceUnit(
+          path,
+          "import { probe } from '../../application/probe'; import { x } from '../../domain/x'; import { y } from './y'; import type { Z } from '../../public/types'",
+        ),
+      ]),
+    ).toEqual([])
+  })
   test('domain fs and process variants, including type/import/export/require syntax, fail', () => {
     const path = 'packages/backend/src/modules/probe/domain/model.ts'
     for (const code of [

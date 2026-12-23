@@ -609,6 +609,7 @@ export type ModuleLayerRule =
   | 'application-composition-import'
   | 'inbound-db-import'
   | 'inbound-context-internal-import'
+  | 'inbound-own-adapter-import'
   | 'persistence-surface-import'
   | 'application-persistence-type-import'
 export interface ModuleLayerViolation {
@@ -672,6 +673,14 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
       !to.rest.startsWith('public/')
     )
       push('inbound-context-internal-import')
+    // RFC-735: a binding decodes, calls and maps; what its own module's adapters and assembly make is handed to it.
+    if (
+      layer === 'inbound' &&
+      to?.context === from.context &&
+      /^(?:infrastructure|composition)(?:\/|$)/.test(to.rest) &&
+      !PERSISTENCE_SURFACE.test(edge.target)
+    )
+      push('inbound-own-adapter-import')
   }
   return [...found.values()].sort((a, b) => moduleLayerKey(a).localeCompare(moduleLayerKey(b)))
 }

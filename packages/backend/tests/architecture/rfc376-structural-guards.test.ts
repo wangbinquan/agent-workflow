@@ -136,6 +136,14 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
     // RFC-661 (RFC-294 S19): the persistence surface rules registered one application type use — the task creation
     // split typed its rows by `PersistenceTables[...]['$inferInsert']`. RFC-681: the rows are structural domain types
     // (`domain/taskCreationRows.ts`) and `application/ports/taskSplit.ts` is deleted — the last one is settled.
+    // RFC-735: a binding does not take its own module's adapters or assembly. The route guards of RFC-576…590 said so for
+    // the files each of them moved; the general rule finds three files none of them had looked at.
+    'inbound-own-adapter-import|packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts|../../infrastructure/passwords',
+    'inbound-own-adapter-import|packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts|../../infrastructure/oidc/endpoints',
+    'inbound-own-adapter-import|packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts|../../infrastructure/oidc/flow',
+    'inbound-own-adapter-import|packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts|../../infrastructure/oidc/identity',
+    'inbound-own-adapter-import|packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts|../../infrastructure/oidc/tokens',
+    'inbound-own-adapter-import|packages/backend/src/modules/integration/inbound/http/crewstationEvents.ts|../../infrastructure/crewstation/eventContract',
   ],
   'composition-forbidden-import-files': [
     // RFC-518: the last twelve (RFC-370 task-image and hosted adapters) moved to infrastructure/crewstation.
@@ -197,10 +205,9 @@ const SUCCESSORS: Readonly<Record<string, { successor: string; reason: string }>
     reason: 'Move effects behind application ports and retire unreachable implementations.',
   },
   'module-layer-violations': {
-    // S5/S6 cleared the earlier entries; the one RFC-661 entry goes with S15.
-    successor: 'RFC-294 S15',
+    successor: 'RFC-735',
     reason:
-      'Type the task creation split with task-execution row shapes instead of PersistenceTables when S15 moves the creation use case into application.',
+      'Three bindings take their own adapters: hand them the sign-in steps and the event contract as parameters.',
   },
   'composition-forbidden-import-files': {
     successor: 'RFC-370 closure / RFC-294 S6',

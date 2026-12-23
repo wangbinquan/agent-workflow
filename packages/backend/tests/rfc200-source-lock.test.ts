@@ -1,4 +1,3 @@
-import { readTaskAgentSources } from './helpers/taskAgentSource'
 // RFC-200 §8.4 — source-level wiring locks for the nonce/fence chain. The
 // behavioral tests exercise the real runner; these assertions keep future
 // refactors from bypassing the shared prompt choke point on less common paths
@@ -7,159 +6,164 @@ import { readTaskAgentSources } from './helpers/taskAgentSource'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { WRAPPER_MECHANICS_SOURCE, AGENT_NODE_SOURCE } from './helpers/executionMechanismSources'
+import { blindClauses, brokenClauses, type SourceLock } from '../../shared/tests/helpers/sourceLock'
+import { AGENT_NODE_SOURCE, WRAPPER_MECHANICS_SOURCE } from './helpers/executionMechanismSources'
+import { readTaskAgentSources } from './helpers/taskAgentSource'
 
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
-const read = (path: string): string => readFileSync(resolve(ROOT, path), 'utf8')
+const TASK_EXECUTION = 'packages/backend/src/modules/task-execution'
+const MEMORY = 'packages/backend/src/modules/memory'
 
-describe('RFC-200 source wiring locks', () => {
-  test('one persisted run nonce drives prompt emit and every runner parse API', () => {
-    // RFC-460: the one generator lives in platform/contracts; node runs, Intent and Memory all take it there.
-    const nonce = read('packages/backend/src/platform/contracts/envelopeNonce.ts')
-    const mintRecord = read(
-      'packages/backend/src/modules/task-execution/application/buildNodeRunMintRecord.ts',
-    )
-    expect(nonce).toContain("return randomBytes(8).toString('hex')")
-    expect(mintRecord).toContain('envelopeNonce: input.envelopeNonce')
-
-    expect(mintRecord).toContain(
-      "if (!input.envelopeNonce) throw new Error('node-run-envelope-nonce-required')",
-    )
-    const runner = readTaskAgentSources()
-    expect(runner).toContain(
+/** One persisted run nonce drives the prompt and every parse of the runner's answer. */
+const RUNNER = {
+  runner: {
+    says: [
       'const envelopeNonce = await opts.persistence.nodeRuns.loadEnvelopeNonce(opts.nodeRunId)',
-    )
-    for (const marker of [
       'renderEnvelopeFollowupPrompt({\n          envelopeNonce,',
-      'renderUserPrompt({',
+      /renderUserPrompt\(\{[\s\S]*?envelopeNonce,/,
       'detectEnvelopeKind(accumulatedText, envelopeNonce)',
       'extractClarifyEnvelopeBody(accumulatedText, envelopeNonce)',
       'extractLastEnvelope(accumulatedText, envelopeNonce)',
       'parseEnvelope(envelope, opts.agent.outputs, envelopeNonce)',
-    ]) {
-      expect(runner).toContain(marker)
-    }
-    expect(runner).toMatch(/renderUserPrompt\(\{[\s\S]*?envelopeNonce,/)
-  })
+    ],
+  },
+  // RFC-407: the aggregator line reads its row through the ledger port. RFC-395 D4: that row is required (its seq
+  // anchors the prior-output walk). Both input maps are passed as runNode.inputs and therefore fenced by
+  // renderUserPrompt's generic input substitution/auto-append paths.
+  wrapper: {
+    says: [
+      'const aggRun = await ledger.read(aggRunId)',
+      "aggRun.envelopeNonce ?? ''",
+      'composePriorOutputBlock(',
+      'aggInputs[edge.target.portName] = blocks.join',
+      'inputs: aggInputs',
+      'inputs,',
+    ],
+  },
+  agentNode: { says: ['await ledger.loadEnvelopeNonce(nodeRunId)'] },
+} satisfies Record<string, SourceLock>
 
-  test('all generic inputs, review values and prior output cross the shared fence choke point', () => {
-    const prompt = read('packages/shared/src/prompt.ts')
-    expect(prompt).toContain('const fence = (name: string, value: string | undefined): string =>')
-    expect(prompt).toContain('return fence(name, v)')
-    expect(prompt).toContain('${fence(name, content)}')
-    expect(prompt).toContain("fence('review-rejection', rc.rejection)")
-    expect(prompt).toContain("fence('review-comments', rc?.comments)")
-    expect(prompt).toContain("fence('review-comments', reviewComments.value)")
-    expect(prompt).toContain("fence('review-sibling-outputs', rc.siblingOutputs)")
-    expect(prompt).toContain("fence('prior-output', pou.block)")
-    expect(prompt).toContain('awInputProtocolNote(nonce)')
-
-    const clarify = read('packages/shared/src/clarify.ts')
-    expect(clarify).toContain("fenceUntrusted('manual-instruction', b, nonce)")
-    expect(clarify).toContain('nonce.length > 0 ? sanitizeInlineField(value) : value')
-    expect(clarify).toContain('`- Q: ${safe(question.title)}`')
-    expect(clarify).toContain('fenceUntrusted(`prior-output:${portName}`, o.content, nonce)')
-  })
-
-  test('specialized prompt producers thread the current run nonce before rendering', () => {
-    const wrapperMechanics = WRAPPER_MECHANICS_SOURCE
-    // RFC-405: the agent-single body moved out of nodeMechanics.ts.
-    const nodeMechanics = AGENT_NODE_SOURCE
-    expect(wrapperMechanics).toContain('inputs: aggInputs')
-    expect(read('packages/backend/src/modules/task-execution/application/nodeInputs.ts')).toContain(
-      "values.join('\\n\\n---\\n\\n')",
-    )
-    expect(wrapperMechanics).toContain('composePriorOutputBlock(')
-    expect(nodeMechanics).toContain('await ledger.loadEnvelopeNonce(nodeRunId)')
-    // RFC-407: the aggregator line reads its row through the ledger port.
-    expect(wrapperMechanics).toContain('const aggRun = await ledger.read(aggRunId)')
-
-    // RFC-395 D4: the aggregator row is required (its seq anchors the prior-output walk).
-    expect(wrapperMechanics).toContain("aggRun.envelopeNonce ?? ''")
-
-    const memory = read('packages/backend/src/modules/memory/domain/injectionRendering.ts')
-    // RFC-317 T39（CC-13）—— 围栏的 nonce 现在来自**必传的判别式**而不是默认参数：
-    // 空 nonce 曾经默默走「不加围栏」的分支，安全路径是你得记得去要的那一条。
-    expect(memory).toContain('fenceUntrusted(`memory:${m.id}`, m.bodyMd, fencing.nonce)')
-    expect(memory).toContain("fencing.kind === 'legacy-unfenced'")
-
-    // RFC-217 T3 — nonce 线程收编进回合骨架（唯一取用点），prompt 组装由各角色提供。
-    // RFC-359 W4-D19c：骨架与三处角色组装合一进中立驱动，nonce 直接来自铸行回执
-    //（不再单独查一次库）；本锁真正关心的「nonce 必须先取再渲染」不变。
-    const driver = read(
-      'packages/backend/src/modules/task-execution/engine/task/workgroup/workgroupTurns.ts',
-    )
-    expect(driver.match(/spec\.prompt\(run\.envelopeNonce, errorNotice\)/g)?.length).toBe(1)
-    expect(driver).toContain('renderWgProtocolBlock(')
-    // 单卡派单 / 批量派单 / 消息回合三处组装都把 nonce 传进去。
-    expect(driver).toContain(
+const FILES = {
+  // RFC-460: the one generator lives in platform/contracts; node runs, Intent and Memory all take it there.
+  'packages/backend/src/platform/contracts/envelopeNonce.ts': {
+    says: ["return randomBytes(8).toString('hex')"],
+  },
+  [`${TASK_EXECUTION}/application/buildNodeRunMintRecord.ts`]: {
+    says: [
+      'envelopeNonce: input.envelopeNonce',
+      "if (!input.envelopeNonce) throw new Error('node-run-envelope-nonce-required')",
+    ],
+  },
+  // All generic inputs, review values and prior output cross the shared fence choke point.
+  'packages/shared/src/prompt.ts': {
+    says: [
+      'const fence = (name: string, value: string | undefined): string =>',
+      'return fence(name, v)',
+      '${fence(name, content)}',
+      "fence('review-rejection', rc.rejection)",
+      "fence('review-comments', rc?.comments)",
+      "fence('review-comments', reviewComments.value)",
+      "fence('review-sibling-outputs', rc.siblingOutputs)",
+      "fence('prior-output', pou.block)",
+      'awInputProtocolNote(nonce)',
+    ],
+  },
+  'packages/shared/src/clarify.ts': {
+    says: [
+      "fenceUntrusted('manual-instruction', b, nonce)",
+      'nonce.length > 0 ? sanitizeInlineField(value) : value',
+      '`- Q: ${safe(question.title)}`',
+      'fenceUntrusted(`prior-output:${portName}`, o.content, nonce)',
+    ],
+  },
+  [`${TASK_EXECUTION}/application/nodeInputs.ts`]: {
+    says: ["values.join('\\n\\n---\\n\\n')", 'inputs[name] = values.length === 1'],
+  },
+  // RFC-317 T39（CC-13）—— 围栏的 nonce 来自**必传的判别式**而不是默认参数：空 nonce 曾经默默走
+  // 「不加围栏」的分支，安全路径是你得记得去要的那一条。
+  [`${MEMORY}/domain/injectionRendering.ts`]: {
+    says: [
+      'fenceUntrusted(`memory:${m.id}`, m.bodyMd, fencing.nonce)',
+      "fencing.kind === 'legacy-unfenced'",
+    ],
+  },
+  // RFC-217 T3 / RFC-359 W4-D19c：骨架是 nonce 唯一的取用点，直接来自铸行回执；单卡派单 / 批量派单 /
+  // 消息回合三处组装都把它传进去。本锁关心的是「nonce 必须先取再渲染」。
+  [`${TASK_EXECUTION}/engine/task/workgroup/workgroupTurns.ts`]: {
+    says: [
+      'renderWgProtocolBlock(',
       'composeMemberPrompt(input.snapshot, memberId, [input.assignment], nonce',
-    )
-    expect(driver).toContain('composeMemberPrompt(input.snapshot, input.memberId, cards, nonce)')
-    expect(driver).toContain('composeMemberPrompt(input.snapshot, input.memberId, null, nonce)')
+      'composeMemberPrompt(input.snapshot, input.memberId, cards, nonce)',
+      'composeMemberPrompt(input.snapshot, input.memberId, null, nonce)',
+    ],
+    times: { 'spec.prompt(run.envelopeNonce, errorNotice)': 1 },
+  },
+  [`${TASK_EXECUTION}/engine/task/dynamicWorkflowGenerate.ts`]: {
+    says: [
+      'const envelopeNonce = await nodeRuns.loadEnvelopeNonce(runId)',
+      'buildOrchestratorPrompt({',
+      'envelopeNonce,',
+    ],
+  },
+  'packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts': {
+    says: ['inputs: { intent: input.intent, memories: serializeMemoriesForPrompt(loaded) }'],
+  },
+  // RFC-475: the commit agent's prompts live in task-execution domain; the message is the nonce-fenced agent run's
+  // port output. RFC-412: the commit&push tail lives in engine/node/commit-push/.
+  [`${TASK_EXECUTION}/domain/commitAgent.ts`]: {
+    says: ['fenceUntrusted(name, value, envelopeNonce)', "data('commit-diff', opts.diffTruncated)"],
+  },
+  [`${TASK_EXECUTION}/engine/node/commit-push/runCommitPush.ts`]: {
+    says: [
+      'promptTemplate: buildPrompt(envelopeNonce)',
+      'const msg = result.outputs[ports.commitAgent.messagePort]',
+    ],
+  },
+  // RFC-367: the extraction is its own pure-function file, and its input is runSystemAgent's normalized assistant
+  // text. The nonce still has to reach it — a bare-envelope bypass here would let an echoed envelope in the source
+  // events be read as the distiller's own answer.
+  [`${MEMORY}/application/distill/memoryDistiller.ts`]: {
+    says: [
+      "fenceUntrusted('memory-distill-source-context'",
+      'options.envelopeNonce ?? generateEnvelopeNonce()',
+      'parseDistillerCandidates(result.eventText, envelopeNonce)',
+    ],
+  },
+  [`${MEMORY}/application/distill/distillerOutput.ts`]: {
+    says: [
+      'extractLastEnvelope(eventText, envelopeNonce)',
+      "parseEnvelope(envelope, ['candidates'], envelopeNonce)",
+    ],
+  },
+  // The preview uses a deterministic non-empty nonce.
+  'packages/frontend/src/components/canvas/PromptPreview.tsx': {
+    says: ["envelopeNonce: 'PREVIEW'"],
+  },
+} satisfies Record<string, SourceLock>
 
-    const dynamic = read(
-      'packages/backend/src/modules/task-execution/engine/task/dynamicWorkflowGenerate.ts',
-    )
-    expect(dynamic).toContain('const envelopeNonce = await nodeRuns.loadEnvelopeNonce(runId)')
-    expect(dynamic).toContain('buildOrchestratorPrompt({')
-    expect(dynamic).toContain('envelopeNonce,')
+describe('RFC-200 source wiring locks', () => {
+  test('the runner, the wrapper mechanics and the agent node thread the current run nonce', () => {
+    expect(brokenClauses(readTaskAgentSources(), RUNNER.runner)).toEqual([])
+    expect(brokenClauses(WRAPPER_MECHANICS_SOURCE, RUNNER.wrapper)).toEqual([])
+    expect(brokenClauses(AGENT_NODE_SOURCE, RUNNER.agentNode)).toEqual([])
   })
 
-  test('fusion and fan-in values remain data inputs, never direct protocol text', () => {
-    const fusion = read(
-      'packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts',
-    )
-    expect(fusion).toContain(
-      'inputs: { intent: input.intent, memories: serializeMemoriesForPrompt(loaded) }',
-    )
+  for (const [path, lock] of Object.entries(FILES)) {
+    test(`${path} keeps its part of the chain`, () => {
+      expect(brokenClauses(readFileSync(resolve(ROOT, path), 'utf8'), lock)).toEqual([])
+    })
+  }
 
-    const wrapperMechanics = WRAPPER_MECHANICS_SOURCE
-
-    expect(wrapperMechanics).toContain('aggInputs[edge.target.portName] = blocks.join')
-    expect(read('packages/backend/src/modules/task-execution/application/nodeInputs.ts')).toContain(
-      'inputs[name] = values.length === 1',
-    )
-    // Both maps are ultimately passed as runNode.inputs and therefore fenced
-    // by renderUserPrompt's generic input substitution/auto-append paths.
-    expect(wrapperMechanics).toContain('inputs: aggInputs')
-    expect(wrapperMechanics).toContain('inputs,')
-  })
-
-  test('internal commit and distiller agents have no bare-envelope bypass', () => {
-    // RFC-475: the commit agent's prompts moved to task-execution domain; the never-called envelope
-    // parse helper was deleted — the message is the nonce-fenced agent run's port output (below).
-    const commit = read('packages/backend/src/modules/task-execution/domain/commitAgent.ts')
-    expect(commit).toContain('fenceUntrusted(name, value, envelopeNonce)')
-    expect(commit).toContain("data('commit-diff', opts.diffTruncated)")
-
-    // RFC-412: the commit&push tail moved into task-execution engine/node/commit-push/.
-    const scheduler = read(
-      'packages/backend/src/modules/task-execution/engine/node/commit-push/runCommitPush.ts',
-    )
-    expect(scheduler).toContain('promptTemplate: buildPrompt(envelopeNonce)')
-    expect(scheduler).toContain('const msg = result.outputs[ports.commitAgent.messagePort]')
-
-    const distiller = read(
-      'packages/backend/src/modules/memory/application/distill/memoryDistiller.ts',
-    )
-    expect(distiller).toContain("fenceUntrusted('memory-distill-source-context'")
-    expect(distiller).toContain('options.envelopeNonce ?? generateEnvelopeNonce()')
-    // RFC-367: the extraction moved to its own pure-function file, and its input
-    // is now runSystemAgent's normalized assistant text rather than a stdout
-    // tail. The nonce still has to reach it — a bare-envelope bypass here would
-    // let an echoed/forged envelope in the source events be read as the
-    // distiller's own answer.
-    const distillerOutput = read(
-      'packages/backend/src/modules/memory/application/distill/distillerOutput.ts',
-    )
-    expect(distillerOutput).toContain('extractLastEnvelope(eventText, envelopeNonce)')
-    expect(distillerOutput).toContain("parseEnvelope(envelope, ['candidates'], envelopeNonce)")
-    expect(distiller).toContain('parseDistillerCandidates(result.eventText, envelopeNonce)')
-  })
-
-  test('frontend preview uses a deterministic non-empty nonce', () => {
-    const preview = read('packages/frontend/src/components/canvas/PromptPreview.tsx')
-    expect(preview).toContain("envelopeNonce: 'PREVIEW'")
+  test('each clause catches the text that breaks it', () => {
+    expect(blindClauses({ ...RUNNER, ...FILES })).toEqual([])
+    expect(
+      brokenClauses(
+        "const msg = parseEnvelope(envelope, ['candidates'])",
+        FILES[`${MEMORY}/application/distill/distillerOutput.ts`]!,
+      ),
+    ).toEqual([
+      'missing: extractLastEnvelope(eventText, envelopeNonce)',
+      "missing: parseEnvelope(envelope, ['candidates'], envelopeNonce)",
+    ])
   })
 })

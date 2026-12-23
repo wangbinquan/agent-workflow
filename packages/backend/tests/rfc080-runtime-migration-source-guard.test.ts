@@ -9,36 +9,41 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { blindClauses, brokenClauses, type SourceLock } from '../../shared/tests/helpers/sourceLock'
 
-const FILES: Record<string, string> = {
-  'shared/src/prompt.ts': join(import.meta.dir, '../../shared/src/prompt.ts'),
-  'backend/src/services/envelope.ts': join(
-    import.meta.dir,
-    '../src/modules/task-execution/application/portOutputValidation.ts',
-  ),
-  'backend/src/services/runner.ts': join(
-    import.meta.dir,
-    '../src/modules/task-execution/application/taskAgentRun.ts',
-  ),
-}
+// Call syntax only (open paren) — prose mentions in comments are fine.
+const LEGACY_CALLS = [
+  'getOutputKindHandler(',
+  'groupPortsByKind(',
+  'composePerKindRepairBlocks(',
+] as const
+
+/** Each dispatch point names the parametric replacement it goes through. */
+const LOCKS = {
+  '../../shared/src/prompt.ts': { says: ['groupPortsByParsedKind'], never: LEGACY_CALLS },
+  '../src/modules/task-execution/application/portOutputValidation.ts': {
+    says: ['getHandlerForParsedKind'],
+    never: LEGACY_CALLS,
+  },
+  '../src/modules/task-execution/application/taskAgentRun.ts': {
+    says: ['composePerParsedKindRepairBlocks'],
+    never: LEGACY_CALLS,
+  },
+} satisfies Record<string, SourceLock>
 
 describe('RFC-080 runtime migration source guard', () => {
-  for (const [label, path] of Object.entries(FILES)) {
-    test(`${label} does not CALL the legacy 3-key registry helpers`, () => {
-      const src = readFileSync(path, 'utf8')
-      // Call syntax only (open paren) — prose mentions in comments are fine.
-      expect(src).not.toContain('getOutputKindHandler(')
-      expect(src).not.toContain('groupPortsByKind(')
-      expect(src).not.toContain('composePerKindRepairBlocks(')
+  for (const [path, lock] of Object.entries(LOCKS)) {
+    test(`${path} goes through the parametric registry and never the legacy 3-key helpers`, () => {
+      expect(brokenClauses(readFileSync(join(import.meta.dir, path), 'utf8'), lock)).toEqual([])
     })
   }
 
-  test('the three files reference the parametric replacements', () => {
-    const prompt = readFileSync(FILES['shared/src/prompt.ts']!, 'utf8')
-    const envelope = readFileSync(FILES['backend/src/services/envelope.ts']!, 'utf8')
-    const runner = readFileSync(FILES['backend/src/services/runner.ts']!, 'utf8')
-    expect(prompt).toContain('groupPortsByParsedKind')
-    expect(envelope).toContain('getHandlerForParsedKind')
-    expect(runner).toContain('composePerParsedKindRepairBlocks')
+  test('a call of a legacy helper is caught, a comment that names it is not', () => {
+    const lock = LOCKS['../../shared/src/prompt.ts']
+    expect(blindClauses(LOCKS)).toEqual([])
+    expect(
+      brokenClauses('for (const group of groupPortsByKind(ports)) render(group)', lock),
+    ).toEqual(['missing: groupPortsByParsedKind', 'forbidden: groupPortsByKind('])
+    expect(brokenClauses('groupPortsByParsedKind(ports) // was groupPortsByKind', lock)).toEqual([])
   })
 })

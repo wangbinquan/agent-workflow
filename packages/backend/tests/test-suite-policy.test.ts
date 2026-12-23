@@ -7,8 +7,8 @@
 // skip in one reviewed inventory.
 
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { relative, resolve, sep } from 'node:path'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { posix, relative, resolve, sep } from 'node:path'
 import { repositoryText } from './architecture/census'
 import { sourcePathReads } from './architecture/sourcePathReads'
 import ts from 'typescript'
@@ -402,6 +402,53 @@ function collectTestModifiers(): {
   return { modifiers, aliases, gates }
 }
 
+const MODULE_REPLACER =
+  /^(?:mock\.module|vi\.(?:mock|doMock|unmock|doUnmock|importActual|importMock))$/
+
+/** The relative and `@/` paths a file hands to `mock.module` / `vi.mock` and its relatives; a path inside a string is none. */
+function replacedModules(file: string, text: string): string[] {
+  if (!/\b(?:mock\.module|vi\.\w*(?:[mM]ock|importActual)\w*)\b/.test(text)) return []
+  const found: string[] = []
+  const source = ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && MODULE_REPLACER.test(node.expression.getText(source))) {
+      const [target] = node.arguments
+      if (
+        target !== undefined &&
+        ts.isStringLiteralLike(target) &&
+        /^(?:@|\.{1,2})\//.test(target.text)
+      )
+        found.push(target.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+/** `file: path` for every replaced module that is no file; `@/` is the `src/` of the file's own package. */
+function missingReplacedModules(
+  file: string,
+  text: string,
+  isFile: (repositoryPath: string) => boolean,
+): string[] {
+  const own = file.split('/').slice(0, 2).join('/')
+  return replacedModules(file, text)
+    .filter((path) => {
+      const base = path.startsWith('@/')
+        ? `${own}/src/${path.slice(2)}`
+        : posix.join(posix.dirname(file), path)
+      return !['', '.ts', '.tsx', '/index.ts', '/index.tsx'].some((end) => isFile(base + end))
+    })
+    .map((path) => `${file}: ${path}`)
+}
+
 describe('repository test-suite policy', () => {
   const inventory = collectTestModifiers()
 
@@ -544,6 +591,56 @@ describe('repository test-suite policy', () => {
     }
     expect(missing.sort()).toEqual([])
   }, 60_000)
+
+  // Why: a module replaced under a path that names no file replaces nothing — the test goes on against the real module and
+  // stays green. A move leaves such paths behind (they are strings, no compiler looks at them); the guards of RFC-571…650
+  // looked for the paths of the files each of them had moved. One was left when this rule was written (RFC-735): the tasks
+  // page test replaced a component deleted long ago.
+  test('every module a test replaces exists', () => {
+    const isFile = (path: string): boolean => {
+      const absolute = resolve(REPO_ROOT, path)
+      return existsSync(absolute) && statSync(absolute).isFile()
+    }
+    const missing = TEST_ROOTS.filter((root) => existsSync(root)).flatMap((root) =>
+      readdirSync(root, { recursive: true })
+        .map(String)
+        .filter((path) => /\.tsx?$/.test(path))
+        .flatMap((path) => {
+          const absolute = resolve(root, path)
+          const file = toPortableRelativePath(relative(REPO_ROOT, absolute))
+          return missingReplacedModules(file, repositoryText(absolute), isFile)
+        }),
+    )
+    expect(missing.sort()).toEqual([])
+  }, 60_000)
+
+  test('negative control: replaced modules that are gone are named, for both runners and both path forms', () => {
+    const files = new Set([
+      'packages/frontend/src/components/Kept.tsx',
+      'packages/backend/src/modules/orders/index.ts',
+      'packages/backend/tests/helpers/orders.ts',
+    ])
+    const isFile = (path: string): boolean => files.has(path)
+    expect(
+      missingReplacedModules(
+        'packages/frontend/tests/page.test.tsx',
+        "vi.mock('@/components/Kept', () => ({}))\nvi.mock('@/components/Gone', () => ({ Gone: () => <i /> }))\n" +
+          "vi.mock('react', () => ({}))\nconst real = await vi.importActual<object>('../src/gone')",
+        isFile,
+      ),
+    ).toEqual([
+      'packages/frontend/tests/page.test.tsx: @/components/Gone',
+      'packages/frontend/tests/page.test.tsx: ../src/gone',
+    ])
+    expect(
+      missingReplacedModules(
+        'packages/backend/tests/helpers/goldens.ts',
+        "mock.module('@/modules/orders', () => ({}))\nmock.module('./orders', () => ({}))\n" +
+          "mock.module('@/services/orders', () => ({}))\nconst text = \"mock.module('@/services/other', x)\"",
+        isFile,
+      ),
+    ).toEqual(['packages/backend/tests/helpers/goldens.ts: @/services/orders'])
+  })
 
   // 为什么存在：workflow 的 `paths:` 触发器与 `scripts/**` 里硬写的源文件清单都是**纯字符串**，
   // 源文件被删或被搬走时没有任何编译期或本地测试会红。两种都实撞过——

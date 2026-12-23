@@ -17,6 +17,12 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import {
+  blindClauses,
+  brokenClauses,
+  regionOf,
+  type SourceLock,
+} from '../../shared/tests/helpers/sourceLock'
 
 // RFC-405: the agent body and the run-history reads it calls left nodeMechanics.ts.
 const TE_SRC = resolve(import.meta.dir, '..', 'src', 'modules', 'task-execution')
@@ -25,39 +31,45 @@ const NODE_MECHANICS_SRC = [
   readFileSync(resolve(TE_SRC, 'application', 'agentRunHistory.ts'), 'utf8'),
 ].join('\n')
 
+const LOCKS = {
+  selector: {
+    says: [
+      'export async function freshestPriorRunWithOutput',
+      'export async function composePriorOutputBlock',
+    ],
+  },
+  // RFC-132 (PR-C): a designer responding to feedback surfaces its working draft through this single generalized path.
+  // RFC-141 (user ruling) removed two of the three skip gates: the RFC-120 §18 override-handoff suppression and the
+  // RFC-119 D6 mandatory ask-back suppression. Only the inline-session-resume gate remains (the resumed session already
+  // holds the prior output). The generation-only cross-clarify proxy and its ownership signal stay gone too.
+  priorOutputUpdate: {
+    says: ['!resumeDecision.inlineMode', 'freshestPriorRunWithOutput'],
+    never: [
+      '!suppressPriorOutput',
+      '!effectiveHasClarifyChannel',
+      '!isCrossClarifyTriggeredRerun',
+      'crossClarifyOwnsPriorOutput',
+    ],
+  },
+  priorDoneGenerations: { says: ["status: 'done'", 'snapshot.list({'] },
+} satisfies Record<string, SourceLock>
+
 describe('RFC-119 — node mechanics source guards', () => {
   test('the broad selector exists and is exported', () => {
-    expect(NODE_MECHANICS_SRC).toContain('export async function freshestPriorRunWithOutput')
-    expect(NODE_MECHANICS_SRC).toContain('export async function composePriorOutputBlock')
+    expect(brokenClauses(NODE_MECHANICS_SRC, LOCKS.selector)).toEqual([])
   })
 
   test('generalized priorOutputUpdate computation: inline gate stays, RFC-141-removed gates stay gone', () => {
-    // RFC-132 (PR-C): the cross-clarify-specific prior-output block (crossClarifyContext.
-    // priorOutputBlock) was removed — a designer responding to feedback now surfaces its working
-    // draft through THIS single generalized path. RFC-141 (user ruling) then removed two of the
-    // three skip gates: the RFC-120 §18 override-handoff suppression and the RFC-119 D6 mandatory
-    // ask-back suppression. Only the inline-session-resume gate remains (the resumed session
-    // already holds the prior output). Isolate the block from the priorOutputUpdate declaration
-    // to the dispatch site.
-    const start = NODE_MECHANICS_SRC.indexOf('let priorOutputUpdate:')
-    expect(start).toBeGreaterThan(-1)
-    const region = NODE_MECHANICS_SRC.slice(start, start + 900)
-    expect(region).toContain('!resumeDecision.inlineMode')
-    expect(region).toContain('freshestPriorRunWithOutput')
-    // RFC-141 negative locks — a revert that re-adds either removed gate goes red here.
-    expect(region).not.toContain('!suppressPriorOutput')
-    expect(region).not.toContain('!effectiveHasClarifyChannel')
-    // The generation-only isCrossClarifyTriggeredRerun proxy stays GONE (Codex impl gate P2), and
-    // the removed cross-clarify ownership signal must not linger either.
-    expect(region).not.toContain('!isCrossClarifyTriggeredRerun')
-    expect(region).not.toContain('crossClarifyOwnsPriorOutput')
+    const region = regionOf(NODE_MECHANICS_SRC, 'let priorOutputUpdate:', 900)
+    expect(brokenClauses(region, LOCKS.priorOutputUpdate)).toEqual([])
   })
 
   test('priorDoneGenerationsForRun stays done-only (must NOT be widened)', () => {
-    const start = NODE_MECHANICS_SRC.indexOf('async function priorDoneGenerationsForRun')
-    expect(start).toBeGreaterThan(-1)
-    const region = NODE_MECHANICS_SRC.slice(start, start + 700)
-    expect(region).toContain("status: 'done'")
-    expect(region).toContain('snapshot.list({')
+    const region = regionOf(NODE_MECHANICS_SRC, 'async function priorDoneGenerationsForRun', 700)
+    expect(brokenClauses(region, LOCKS.priorDoneGenerations)).toEqual([])
+  })
+
+  test('each clause catches the text that breaks it', () => {
+    expect(blindClauses(LOCKS)).toEqual([])
   })
 })

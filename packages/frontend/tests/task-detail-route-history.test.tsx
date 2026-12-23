@@ -111,9 +111,6 @@ vi.mock('@/components/WorktreeFilesPanel', () => ({
 vi.mock('@/components/changes/ChangeReviewPanel', () => ({
   ChangeReviewPanel: () => <div data-testid="change-review-stub" />,
 }))
-vi.mock('@/components/structure/StructuralDiffView', () => ({
-  StructuralDiffView: () => <div data-testid="structural-diff-stub" />,
-}))
 vi.mock('@/components/workgroup/room/WorkgroupRoom', () => ({
   WorkgroupRoom: ({ taskId }: { taskId: string }) => (
     <div data-testid={`workgroup-room-${taskId}`} />
