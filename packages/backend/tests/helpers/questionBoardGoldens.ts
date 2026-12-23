@@ -5,15 +5,17 @@
 // and a PostgreSQL serialization replay) and the question dispatch's two refusals that take the moved rules
 // (`task-terminal` through `assertTaskAcceptsQuestions`, `task-question-unsafe-dispatch-target` through `taskNodeHasRun`).
 // Recorded at HEAD a7c921f7f (before the board moved to application) into
-// `tests/fixtures/rfc688-question-board-goldens.json` and replayed on the moved code, never re-recorded.
+// `tests/fixtures/rfc688-question-board-goldens.json` and replayed on the moved code. Re-recorded once, on 2026-12-23: the
+// board's reads of the rounds and the entries state their order now; an unhashed recording of the code before and after
+// showed no other difference in any call of the three suites that read them.
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the question write lock B (request, enter, exit), task-execution's participant calls (with the
 // handle they were given: root or transaction), the command context factory, the manual question open entry, the
 // decision journal's calls, the after-commit publication, the collaboration facts hint (HEAD sends none), clock draws
-// (`Date.now`, except the PostgreSQL runtime's own connection bookkeeping) and id draws (`ulid`) made by backend source
-// — each with the number of statements dispatched before it, a hash of the events' details, a hash of the whole
-// statement stream (SQL, bound values, failures and — on PostgreSQL — the connection each ran on: the pool, a reserved
+// (`Date.now`, except the PostgreSQL runtime's own connection bookkeeping) and id draws (`ulid`, `monotonicFactory`) made by
+// backend source — each with the number of statements dispatched before it, a hash of the events' details, a hash of the
+// whole statement stream (SQL, bound values, failures and — on PostgreSQL — the connection each ran on: the pool, a reserved
 // connection or a transaction's; BEGIN / isolation / COMMIT / ROLLBACK included), a hash of the per-table row difference
 // and the log lines (the slow-statement logger is timing, not behaviour, and is dropped).
 //
@@ -22,11 +24,12 @@
 // wall-clock values are already masked — every GET rewrites each asker entry's `updated_at` (the reconcile's
 // `excluded.updated_at`), and whether a repeated GET's rows changed must not depend on whether the millisecond moved;
 // rows are sorted again once their ids are numbered (RFC-681 §7). On PostgreSQL each scenario first turns autovacuum off
-// for its database's tables (the rounds, the entries and the runs are read without `ORDER BY`; the entries' read order is
-// the board's response order, so each engine has its own recording), every scenario is its own world on a clean database
+// for its database's tables (the runs are read without `ORDER BY`), every scenario is its own world on a clean database
 // (RFC-684 §2), and the answer projection's `Promise.all` (one projection per round, on the pool) is kept as a multiset
 // with the round ids masked before sorting (RFC-682 §7, RFC-685 §2: those reads complete in network order). The log
 // level is pinned to info. Worlds never tie an `ORDER BY … LIMIT 1` read.
+// First: the source must not be loaded before its id draws are observed.
+import { observeIds } from './observedIds'
 import { mock } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { sql } from 'drizzle-orm'
@@ -120,11 +123,6 @@ function ev(kind: string, detail?: unknown) {
     detail === undefined ? { at: at(), kind } : { at: at(), kind, detail: clone(detail) },
   )
 }
-/** A draw made directly by backend source (its caller frame is under `packages/backend/src/`). */
-function drawnBySource(): boolean {
-  const frames = (new Error().stack ?? '').split('\n')
-  return (frames[3] ?? '').replaceAll('\\', '/').includes('/packages/backend/src/')
-}
 /** The PostgreSQL runtime reads the clock for its own connection bookkeeping: timing, not behaviour (RFC-685 §2). */
 function drawnByNonDriverSource(): boolean {
   const frame = ((new Error().stack ?? '').split('\n')[3] ?? '').replaceAll('\\', '/')
@@ -177,8 +175,6 @@ const ORIGINAL = {
   journal: journalModule.DatabaseHumanGateOperationJournal,
   publish: runtimeModule.publishCommittedEventsAfterCommit,
   facts: factModule.collaborationFactsChangedAfterCommit,
-  // Monotonic, so two ids drawn in one millisecond sort in draw order.
-  ulid: ulidModule.monotonicFactory(),
   now: Date.now,
 }
 mock.module('@/modules/collaboration/application/commandEntries', () => ({
@@ -256,17 +252,11 @@ mock.module('@/modules/collaboration/infrastructure/collaborationFactChanges', (
     return ORIGINAL.facts(...args)
   },
 }))
-mock.module('ulid', () => ({
-  ...ulidModule,
-  ulid: (seedTime?: number) => {
-    if (state.active && drawnBySource()) {
-      ev('id', { seeded: seedTime !== undefined })
-      const forced = state.forcedIds.shift()
-      if (forced !== undefined) return forced
-    }
-    return ORIGINAL.ulid(seedTime)
-  },
-}))
+observeIds((seeded) => {
+  if (!state.active) return undefined
+  ev('id', { seeded })
+  return state.forcedIds.shift()
+})
 Date.now = function now(): number {
   if (state.active && drawnByNonDriverSource()) ev('clock')
   return ORIGINAL.now.call(Date)

@@ -16,17 +16,18 @@
 // side event in order — lock A / lock B enter, hold and exit, the task-execution participant factories with the handle
 // they were given (root or transaction), the node-run workspace rollback load and run, memory distillation, the commit
 // barrier, the after-commit publication (and whether it was handed the root handle), clock draws (`Date.now`) and id
-// draws (`ulid`) made by backend source — each with the number of statements dispatched before it, a hash of the events'
-// details, a hash of the whole statement stream (SQL, bound values and failures, BEGIN / isolation / COMMIT / ROLLBACK
+// draws (`ulid`, `monotonicFactory`) made by backend source — each with the number of statements dispatched before it, a
+// hash of the events' details, a hash of the whole statement stream (SQL, bound values and failures, BEGIN / isolation / COMMIT / ROLLBACK
 // included), a hash of the per-table row difference (rows sorted again once their ids are numbered, RFC-681 §7), the
 // committed events' identities and the log lines (the slow-statement logger is timing, not behaviour, and is dropped).
 // ULIDs, digests, envelope nonces and wall-clock values are numbered or masked by first appearance; so is what the toolchain words rather
 // than the code (zod's message after the seal's own `answer for question '…': ` prefix, RFC-682 §7 item 4). On PostgreSQL
 // each scenario first turns autovacuum off for its database's tables (RFC-681 §7: several reads have no `ORDER BY`).
+// First: the source must not be loaded before its id draws are observed.
+import { observeIds } from './observedIds'
 import { mock } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { sql } from 'drizzle-orm'
-import * as ulidModule from 'ulid'
 import * as committedRuntime from '@/platform/events/committed/runtime'
 import * as barrierModule from '@/modules/collaboration/infrastructure/humanGateDecisionE2eBarrier'
 import { configureLogger, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
@@ -135,9 +136,6 @@ configureLogger({ level: 'info' })
 const ORIGINAL = {
   publish: committedRuntime.publishCommittedEventsAfterCommit,
   barrier: barrierModule.waitAtHumanGateDecisionCommitBarrier,
-  // Monotonic, so two ids drawn in one millisecond sort in draw order: the code sorts entries and reruns by id, and a
-  // random order inside the millisecond would reorder its `IN (...)` lists from run to run.
-  ulid: ulidModule.monotonicFactory(),
   now: Date.now,
 }
 mock.module('@/platform/events/committed/runtime', () => ({
@@ -159,13 +157,10 @@ mock.module('@/modules/collaboration/infrastructure/humanGateDecisionE2eBarrier'
     return await ORIGINAL.barrier(input)
   },
 }))
-mock.module('ulid', () => ({
-  ...ulidModule,
-  ulid: (seedTime?: number) => {
-    if (state.active && drawnBySource()) ev('id', { seeded: seedTime !== undefined })
-    return ORIGINAL.ulid(seedTime)
-  },
-}))
+observeIds((seeded) => {
+  ev('id', { seeded })
+  return undefined
+})
 Date.now = function now(): number {
   if (state.active && drawnBySource()) ev('clock')
   return ORIGINAL.now.call(Date)

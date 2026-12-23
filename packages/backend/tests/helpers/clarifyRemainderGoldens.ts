@@ -15,8 +15,8 @@
 // root or transaction, and their arguments), the decision journal's calls (with their handle), the compiled-E2E barrier,
 // the after-commit publication (with its handle), the collaboration facts hint (RFC-633), the draft and follow-up frames,
 // memory distillation, the scripted follow-up generator, clock draws (`Date.now`, except the PostgreSQL runtime's own
-// connection bookkeeping) and id draws (`ulid`) made by backend source — each with the number of statements dispatched
-// before it, a hash of the events' details, a hash of the whole statement stream (SQL, bound values, failures and — on
+// connection bookkeeping) and id draws (`ulid`, `monotonicFactory`) made by backend source — each with the number of
+// statements dispatched before it, a hash of the events' details, a hash of the whole statement stream (SQL, bound values, failures and — on
 // PostgreSQL — the connection each ran on: the pool, a reserved connection or a transaction's; BEGIN / COMMIT / ROLLBACK
 // included), a hash of the per-table row difference, the committed events' identities and the log lines (the
 // slow-statement logger is timing, not behaviour, and is dropped).
@@ -37,6 +37,8 @@
 // run: every scenario uses fresh runs, and the one scenario that generates (F03) must leave its run unregistered. The log
 // level is pinned to info; race hooks and contention scripts are cleared when a recording starts (RFC-689 implementation
 // gate).
+// First: the source must not be loaded before its id draws are observed.
+import { observeIds } from './observedIds'
 import { openApplicationWork } from './applicationWorkFixture'
 import { mock } from 'bun:test'
 import { createHash } from 'node:crypto'
@@ -167,11 +169,6 @@ function ev(kind: string, detail?: unknown) {
     detail === undefined ? { at: at(), kind } : { at: at(), kind, detail: clone(detail) },
   )
 }
-/** A draw made directly by backend source (its caller frame is under `packages/backend/src/`). */
-function drawnBySource(): boolean {
-  const frames = (new Error().stack ?? '').split('\n')
-  return (frames[3] ?? '').replaceAll('\\', '/').includes('/packages/backend/src/')
-}
 /** The PostgreSQL runtime reads the clock for its own connection bookkeeping: timing, not behaviour (RFC-685 §2). */
 function drawnByNonDriverSource(): boolean {
   const frame = ((new Error().stack ?? '').split('\n')[3] ?? '').replaceAll('\\', '/')
@@ -247,8 +244,6 @@ const ORIGINAL = {
   publish: runtimeModule.publishCommittedEventsAfterCommit,
   barrier: barrierModule.waitAtHumanGateDecisionCommitBarrier,
   facts: factModule.collaborationFactsChangedAfterCommit,
-  // Monotonic, so two ids drawn in one millisecond sort in draw order.
-  ulid: ulidModule.monotonicFactory(),
   now: Date.now,
 }
 class ObservedJournal extends ORIGINAL.journal {
@@ -321,13 +316,10 @@ mock.module('@/modules/collaboration/infrastructure/collaborationFactChanges', (
     return ORIGINAL.facts(...args)
   },
 }))
-mock.module('ulid', () => ({
-  ...ulidModule,
-  ulid: (seedTime?: number) => {
-    if (state.active && drawnBySource()) ev('id', { seeded: seedTime !== undefined })
-    return ORIGINAL.ulid(seedTime)
-  },
-}))
+observeIds((seeded) => {
+  ev('id', { seeded })
+  return undefined
+})
 Date.now = function now(): number {
   if (state.active && drawnByNonDriverSource()) {
     ev('clock')
