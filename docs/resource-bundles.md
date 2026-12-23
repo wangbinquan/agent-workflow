@@ -74,8 +74,8 @@ payload 逐字段对齐**正式的** create/snapshot schema，不是 intent 版�
 
 ## 3. `BundleApply` 引擎
 
-`services/bundle/`（现状：RFC-395 起统一状态机在 `platform/atomic-apply`，资源包是它的场景适配器；依赖规划与回执合同 RFC-455 起在
-resource-catalog `domain/bundlePlan.ts`，资源包算法层在 `application/package/`）。五段生命周期：
+统一的状态机在 `platform/atomic-apply`，资源包是它的一个场景；依赖规划与回执合同在 resource-catalog 的
+`domain/bundlePlan.ts`，资源包的算法在 `application/package/`。五段生命周期：
 
 ```
 ① claim      journal 插入 'prepared'，UNIQUE(scope,key) 幂等
@@ -145,7 +145,7 @@ pre-stage 窗口（npm 安装 / 技能暂存）足够长，claim 期校验过的
 
 ### 4.2 收敛器必须真的被调用
 
-`convergeResourceBundleApplies` 挂在 daemon 启动与每小时后台任务上（`cli/start.ts`，
-与 intent 那条并列、各自 try/catch）。没接线的收敛器等于没有：一次崩在 pre-stage 与
+维护作业 `intentRecovery` 在 daemon 启动时跑一次、之后每小时一次，意图提交、资源包与技能写入三个场景一起收敛
+（`modules/intent/application/maintenanceJobs.ts`）。没接线的收敛器等于没有：一次崩在 pre-stage 与
 big tx 之间的 daemon 会永久留下插件 generation / 暂存技能目录，且那个 importId 每次
 重放都答 `bundle-apply-unsettled`。加收敛器时**同一个 PR 里 grep 一次它的调用点**。

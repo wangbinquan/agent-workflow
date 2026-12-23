@@ -114,7 +114,7 @@ tool，以及被跳过的 disabled MCP、被该 runtime 丢弃的 profile 参数
 
 平台仍负责普通的运行可靠性，且五条 spawn 链路（业务节点 / 系统 agent / MCP
 测试台 / 冒烟探针 / 记忆蒸馏器）的进程可靠性统一由**一个执行器**承担
-（`services/execution/managedProcess.ts`，经 `agentProcess.ts` 适配）：记录 PID、
+（`packages/backend/src/platform/execution/local/managedProcess.ts`，经同目录 `agentProcess.ts` 适配）：记录 PID、
 解析有界 stdout/stderr、处理 timeout/abort、以 `SIGTERM → SIGKILL` 回收整棵
 子进程树、有界 drain，并在 daemon 重启后修复中断状态。这些是生命周期管理，
 不构成安全隔离或执行身份认证。
