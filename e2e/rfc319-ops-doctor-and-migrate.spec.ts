@@ -813,10 +813,15 @@ test('RFC-319 OPS-014: 停机后 db compact 真把空洞还给文件系统；无
       '回执里的「压缩前大小」与磁盘上的实际大小对不上 ⇒ 这份回执读的不是被操作的那个文件',
     ).toContain(`file size: ${(sizeBefore / 1024 / 1024).toFixed(1)} MiB → `)
 
-    // 只断言**磁盘上真实发生了什么**，不断言回执里的「freed」数字——那一行今天是
-    // 错的（见文件末尾「已发现缺陷」①：WAL 下 `after` 在 close 之前就读了）。
-    // 把错的数字写进断言等于把缺陷锁死。
     const sizeAfter = statSync(dbPathOf(home)).size
+    const mib = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`
+    expect(
+      compacted.out,
+      '回执里的「压缩后大小」与磁盘上的实际大小对不上 ⇒ 运维为此停了一次机，读到的却不是真的省了多少' +
+        '（这一行在小库上曾经是「freed 0.0 MiB」，见文件末尾①）',
+    ).toContain(
+      `file size: ${mib(sizeBefore)} → ${mib(sizeAfter)} (freed ${mib(sizeBefore - sizeAfter)})`,
+    )
     expect(
       freelistPages(home),
       'VACUUM 之后 freelist 仍不为零 ⇒ 空洞根本没被回收，这条命令只是慢慢地什么都没做',
@@ -1509,13 +1514,10 @@ test('RFC-319 OPS-X8: __git-credential 不出现在用法里，且对 get 以外
 // 未覆盖 / 已发现缺陷
 // ---------------------------------------------------------------------------
 //
-// ① **`db compact` 的回执里「freed」永远是 0**（`cli/dbCompact.ts:57`）。
-//    `const after = statSync(dbPath).size` 读在 `finally { sqlite.close() }` **之前**，
-//    而 WAL 模式下 VACUUM 的结果要到 close 触发的 checkpoint 才落回主库文件。
-//    实测：21,602,304 → 3,137,536 字节（真的回收了 17.6 MiB），回执却打印
-//    `file size: 20.6 MiB → 20.6 MiB (freed 0.0 MiB)`。运维读到「一个字节都没省」，
-//    会以为这次停机白停了。上面的用例因此只断言磁盘上的真实结果 + 回执里正确的
-//    那半行（`reported reclaimable` 与压缩前大小），不把错的那半锁进来。
+// ① **`db compact` 的回执里「freed」曾经是 0**（2026-08-25 实测：21,602,304 → 3,137,536 字节，回执却打印
+//    `20.6 MiB → 20.6 MiB (freed 0.0 MiB)`）。压缩后的大小读在连接关闭之前，而 WAL 模式下 VACUUM 的结果先进
+//    日志，满 1,000 页才由 SQLite 自动写回主库；当时压缩后只有 766 页。2026-12-23 复核：空库已有 1,837 页，
+//    写回总会发生，回执是对的——上面的用例现在把整行回执与磁盘上的真实大小对上。
 //
 // ② **`migrate`（OPS-012）/ `migration-report`（OPS-013）此前在发行二进制上一跑就挂**
 //    —— 本文件第一轮起草时实测到，主干 f565b1cb7 已修，上面两条用例就是它的回归网。

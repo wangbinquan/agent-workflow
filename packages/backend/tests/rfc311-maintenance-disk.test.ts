@@ -1,4 +1,7 @@
-import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
+import {
+  currentSqlitePath,
+  prepareEpoch2DatabaseProviderRuntime,
+} from '@/platform/persistence/databaseProviderRuntime'
 // RFC-311 T20 —— 可回收空间的盘点、清理与 `db compact`。
 //
 // 审计量到的磁盘全景里，`opencode-stores/` 是 RFC-276 退役留下的**零引用死数据**
@@ -175,11 +178,35 @@ describe('RFC-311 T20 — reclaimable disk report and cleanup', () => {
       expect(blocked.status).toBe('daemon-running')
       expect(blocked.output).toContain('agent-workflow stop')
 
-      // 锁清掉之后才允许执行。
+      // 锁清掉之后才允许执行。先造出一批空洞页：回执里的「压缩后大小」必须是磁盘上的真实大小。
+      // WAL 下 VACUUM 的结果先进日志，满 1,000 页由 SQLite 自动写回主文件；压缩后不到 1,000 页的库读到的是
+      // 「freed 0.0 MiB」（RFC-319 B88 实撞）。今天的空库就有 1,837 页，所以这一行是对的，由这里守住。
       rmSync(join(home, '.daemon.lock'))
+      const live = currentSqlitePath(
+        join(home, 'database-generation.json'),
+        join(home, 'db.sqlite'),
+      )
+      const db = openDb({ path: live })
+      rawExec(db, sql.raw('CREATE TABLE t20_scratch (id INTEGER PRIMARY KEY, blob TEXT)'))
+      rawExec(
+        db,
+        sql.raw(
+          `INSERT INTO t20_scratch (blob) SELECT hex(randomblob(1000)) FROM
+             (WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<4000) SELECT x FROM c)`,
+        ),
+      )
+      rawExec(db, sql.raw('DROP TABLE t20_scratch'))
+      db.$client.exec('PRAGMA wal_checkpoint(TRUNCATE)') // 空洞要在主文件里，不是还躺在日志里
+      db.$client.close()
+      const size = () => `${(statSync(live).size / 1024 / 1024).toFixed(1)} MiB`
+      const before = size()
       const ok = dbCompactCommand(getLogicalSchemaContract())
       expect(ok.status).toBe('ok')
       expect(ok.output).toContain('compacted')
+      const after = size()
+      expect(Number.parseFloat(before) - Number.parseFloat(after)).toBeGreaterThan(5)
+      expect(ok.output).toContain(`file size: ${before} → ${after} (freed `)
+      expect(ok.output).not.toContain('(freed 0.0 MiB)')
     } finally {
       if (prevHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
       else scopedEnv.set('AGENT_WORKFLOW_HOME', prevHome)
