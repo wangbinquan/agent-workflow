@@ -43,7 +43,7 @@ export class DrizzleRuntimeRegistryPersistence implements RuntimeRegistryPersist
 
   async listRuntimes(): Promise<readonly RuntimeRow[]> {
     const { runtimes } = tablesOf(this.db)
-    // The seeded runtimes can share a creation time; the unique name decides then.
+    // Rows of one creation time come by their unique name; `listRuntimes` of the registry places the preseeded ones.
     return await this.db
       .select()
       .from(runtimes)

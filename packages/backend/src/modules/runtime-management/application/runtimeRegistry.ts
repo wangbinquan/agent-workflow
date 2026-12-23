@@ -152,10 +152,20 @@ export function createRuntimeRegistryApplication(effects: RuntimeRegistryEffects
 
   // --- reads -----------------------------------------------------------------
 
+  /**
+   * In creation order. The preseeded runtimes are written together and may share a time: then they keep the order they are
+   * seeded in, before any other row of that time (those the store has put in order by name).
+   */
   async function listRuntimes(
     persistence: RuntimeRegistryPersistence,
   ): Promise<readonly RuntimeRow[]> {
-    return persistence.listRuntimes()
+    const place = ({ name }: RuntimeRow): number => {
+      const seeded = BUILTIN_RUNTIMES.findIndex((builtin) => builtin.name === name)
+      return seeded < 0 ? BUILTIN_RUNTIMES.length : seeded
+    }
+    return [...(await persistence.listRuntimes())].sort(
+      (a, b) => a.createdAt - b.createdAt || place(a) - place(b),
+    )
   }
 
   async function getRuntime(

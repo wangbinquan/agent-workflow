@@ -182,5 +182,33 @@ describeEachProviderHttpApplication(
       const listed = rows.map((item) => item[named] as string)
       expect(listed.filter((name) => EXPECTED.includes(name))).toEqual(EXPECTED)
     })
+
+    // The two runtimes of a fresh installation are written together; SQLite stamps them with the same second. The settings
+    // page has always shown the default one, opencode, first (its visual baseline says so); by name it would be second.
+    test('GET /api/runtimes keeps the preseeded runtimes in the order they are seeded in', async () => {
+      const { runtimes } = tablesOf(db)
+      await db.delete(runtimes)
+      for (const [name, protocol] of [
+        ['another', 'opencode'],
+        ['claude-code', 'claude-code'],
+        ['opencode', 'opencode'],
+      ])
+        await insertOne(db, runtimes, {
+          id: `id-${name}`,
+          name,
+          protocol,
+          createdAt: 1_000,
+          updatedAt: 1_000,
+        } as never)
+      const response = await app.request('/api/runtimes', {
+        headers: { Authorization: `Bearer ${session}` },
+      })
+      const body = (await response.json()) as { runtimes: { name: string }[] }
+      expect(body.runtimes.map((runtime) => runtime.name)).toEqual([
+        'opencode',
+        'claude-code',
+        'another',
+      ])
+    })
   },
 )
