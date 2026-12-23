@@ -28,6 +28,7 @@ import {
   buildStdioEnv,
   classifyProbeError,
   probeMcp,
+  remoteConnectFailure,
   type OpenClientFn,
   type ProbedMcpClient,
 } from '../../src/modules/resource-catalog/infrastructure/mcpProbe'
@@ -434,6 +435,22 @@ describe('classifyProbeError — real Bun + MCP SDK error shapes (RFC-030 §6)',
     expect(classifyProbeError(sseError('Non-200 status code (403)', 403), false)).toBe(
       'auth-required',
     )
+  })
+
+  test('both remote attempts failed: the SSE refusal of a server without SSE is not the reason', () => {
+    const first = Object.assign(new Error('Streamable HTTP error: boom'), { code: 500 })
+    for (const status of [400, 404, 405, 406, 415])
+      expect(remoteConnectFailure(first, sseError(`Non-200 status code (${status})`, status))).toBe(
+        first,
+      )
+    for (const answer of [
+      sseError('Non-200 status code (401)', 401),
+      sseError('Non-200 status code (403)', 403),
+      sseError('Non-200 status code (502)', 502),
+      sseError('Unable to connect. Is the computer able to access the url?'),
+      new Error('initialize timed out after 5000ms'),
+    ])
+      expect(remoteConnectFailure(first, answer)).toBe(answer)
   })
 
   test('SseError carrying HTTP 500 on .code → connect-failed', () => {

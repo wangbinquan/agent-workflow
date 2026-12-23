@@ -161,6 +161,47 @@ describe.skipIf(!RUN_GIT_NETWORK || HTTP_PROXY_CONFIGURED)(
         unauthorized.stop(true)
       }
     }, 15_000)
+
+    // Regression (2026-12-23, a macOS CI failure that nobody could explain): the probe reported only the SSE fallback,
+    // so a Streamable HTTP server that failed for any reason showed up as "SSE error: Non-200 status code (404)" and as
+    // our own bug. After a timeout the fallback was not even tried ("Already connected to a transport").
+    test.each([
+      { post: 500, get: 405, code: 'connect-failed', status: 500, message: 'the real reason' },
+      { post: 401, get: 405, code: 'auth-required', status: 401, message: 'the real reason' },
+      { post: 404, get: 401, code: 'auth-required', status: 401, message: 'SSE error' },
+      { post: 'hangs', get: 405, code: 'handshake-failed', message: 'initialize timed out' },
+      { post: 'hangs', get: 401, code: 'auth-required', status: 401, message: 'SSE error' },
+    ] as const)(
+      'POST $post, GET $get → $code',
+      async ({ post, get, code, message, ...rest }) => {
+        const hang = Promise.withResolvers<void>()
+        const failing = Bun.serve({
+          hostname: '127.0.0.1',
+          port: 0,
+          async fetch(req) {
+            if (req.method !== 'POST') return new Response('no stream here', { status: get })
+            if (post === 'hangs') await hang.promise
+            return new Response('the real reason', { status: post === 'hangs' ? 200 : post })
+          },
+        })
+        try {
+          const mcp = remoteAt(failing.port!)
+          const r = await probeMcp({ ...mcp, config: { ...mcp.config, timeoutMs: 1_000 } } as Mcp, {
+            totalTimeoutMs: 10_000,
+          })
+          expect(r.status).toBe('error')
+          expect(r.errorCode).toBe(code)
+          expect(r.errorMessage).toContain(message)
+          expect((r.errorDetail as { httpStatus?: number } | null)?.httpStatus).toBe(
+            'status' in rest ? rest.status : undefined,
+          )
+        } finally {
+          hang.resolve()
+          failing.stop(true)
+        }
+      },
+      15_000,
+    )
   },
 )
 

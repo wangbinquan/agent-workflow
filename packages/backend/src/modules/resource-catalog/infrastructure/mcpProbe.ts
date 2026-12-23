@@ -412,6 +412,18 @@ export function classifyProbeError(err: unknown, abortedByTimeout: boolean): Mcp
   return 'internal-error'
 }
 
+/**
+ * Which of the two failures of a remote server to report. A server that only speaks Streamable HTTP (most of them)
+ * refuses the SSE attempt with a 4xx of its own, which says nothing about the first failure. A 401 / 403 does: that
+ * endpoint is there and wants credentials.
+ */
+export function remoteConnectFailure(streamableHttp: unknown, sse: unknown): unknown {
+  const status = httpStatusFromFields(sse)
+  const noSseHere =
+    status !== null && status >= 400 && status < 500 && status !== 401 && status !== 403
+  return noSseHere ? streamableHttp : sse
+}
+
 function extractHttpStatus(err: unknown): number | null {
   const fromFields = httpStatusFromFields(err)
   if (fromFields !== null) return fromFields
@@ -468,7 +480,8 @@ export const defaultOpenClient: OpenClientFn = async (mcp, signal, handshakeTime
 
   const PKG_NAME = 'agent-workflow-probe'
   const PKG_VERSION = '0.0.0'
-  const client = new Client({ name: PKG_NAME, version: PKG_VERSION })
+  const newClient = () => new Client({ name: PKG_NAME, version: PKG_VERSION })
+  let client = newClient()
 
   // Build the transport(s) — for remote, try Streamable HTTP first then fall
   // back to SSE (mirrors opencode mcp/index.ts:332/795 ordering).
@@ -549,7 +562,7 @@ export const defaultOpenClient: OpenClientFn = async (mcp, signal, handshakeTime
       const url = new URL(mcp.config.url)
       const headers = mcp.config.headers
       let connected = false
-      let lastErr: unknown = null
+      const failures: unknown[] = []
       for (const TransportCtor of [
         httpMod.StreamableHTTPClientTransport,
         sseMod.SSEClientTransport,
@@ -562,7 +575,7 @@ export const defaultOpenClient: OpenClientFn = async (mcp, signal, handshakeTime
           connected = true
           break
         } catch (err) {
-          lastErr = err
+          failures.push(err)
           // If the failure is auth, don't fall back to SSE — same outcome.
           if (
             err instanceof Error &&
@@ -570,11 +583,14 @@ export const defaultOpenClient: OpenClientFn = async (mcp, signal, handshakeTime
           ) {
             throw err
           }
+          // A timed-out attempt is still under way, and its client refuses a second transport.
+          await client.close().catch(() => {})
+          client = newClient()
           // continue to fallback
         }
       }
       if (!connected) {
-        throw lastErr ?? new Error('all transports failed')
+        throw remoteConnectFailure(failures[0], failures[1])
       }
     }
 

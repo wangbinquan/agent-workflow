@@ -121,6 +121,8 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - **现象**：只改文档的 `ce945273` 的主 CI run 50313002781，`Playwright e2e (macos-latest shard 1/1)` 里 `e2e/system-mocks.spec.ts` 的“daemon probes the unified MCP mock over Streamable HTTP and compiled stdio”失败（`system-mock-http: internal-error SSE error: Non-200 status code (404)`，探测结果 `error` 而不是 `ok`），串行组里其后的用例跳过；重试时第一条“GitLab and GitHub use real REST clients …”在播种时拿到 500 `gitlab project 'system-e2e/gitlab-project' is already seeded`（模拟器留着第一次尝试的状态），MCP 探测再次 404。
 - **证据**：代码与 `85558fb9` 相同，其 run 50310433926 的 macOS e2e 通过；此前 12 个主 CI run 的 macOS e2e 除已归因的 `c4135b15`（RFC-716 的 OPS-020）与一次没分到 runner 的取消外都过。
 - **归因**：不归这次只改文档的提交；间歇性，根因未查明（MCP 模拟器的 Streamable HTTP 会话与 SSE 的时序，或模拟器在重试间不复位），owner 待定（`packages/system-mocks` 与这条 e2e 的维护方）。不算通过、未重跑。
+- 2026-12-23：`6be7fb6d2`（只改一条后端用例里的一个数字）的主 CI run 51313716166，同一格同一条用例以同一句失败，重试又停在已播种的 500；此前四个 run 的这一格没分到 runner，再往前 `a19422203` 通过。不算通过、未重跑；owner 待定。
+  一直查不出根因的原因找到了：探测远端 MCP 先试 Streamable HTTP、再退到 SSE，两次都失败时只报后一次，而这个模拟器对 `GET /mcp` 一律答 404——无论第一次为什么失败，看到的都是这一句。探测已改为报出第一次的原因（`mcpProbe.ts` 的 `remoteConnectFailure`），再现时失败信息就是真正的错误。
 
 ## 迁移层：分片第一个单元连 CI 的 PostgreSQL 服务超时（2026-12-18，RFC-719 的 CI 顺带发现，归属待定，未修）
 
@@ -140,6 +142,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 2026-12-18：只改文档的 `b63b5b15` + `4b6978bb` 的主 CI run 50278381281，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/rfc714-instant-rollback-settings.test.tsx` 的“no window hint once the rollback is closed, or before cutover”在 afterEach 抛 `Unexpected network request(s) escaped test mocks: - PUT http://localhost/api/clarify/nr_clarify/draft`（4,077 个用例 1 败）——同一泄漏落进同一 dom-shared worker 里下一个用例；前端代码与 `70348108` 相同（其 run 50266849423 两个前端分片都通过）。不算通过、未重跑；owner 待定。
 - 2026-12-18：只改文档的 `ce945273` 的主 CI run 50313002781，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/memory-actor-query-continuity.test.tsx` 的一条用例在 afterEach 抛同一句（逃出的仍是 `PUT http://daemon.test/api/clarify/nr_clarify/draft`）；前端代码与 `85558fb9` 相同（其 run 50310433926 两个前端分片都通过）。不算通过、未重跑；owner 待定。
 - 2026-12-18：RFC-723 提交 `6717e42bc`（后端与文档，不改前端）的主 CI run 50442068704，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/notice-banner.test.tsx` 的“last task banner dismissal moves focus to the active section destination”在 afterEach 抛同一句（逃出的是 `PUT http://localhost/api/clarify/nr_clarify/draft`；4,077 个用例 1 败）；前端代码与 `c60fba837` 相同（其 run 50431941175 两个前端分片都通过），其余 26 格全过。不算通过、未重跑；owner 待定。
+- 2026-12-23：`6be7fb6d2`（只改一条后端用例里的一个数字）的主 CI run 51313716166，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/token-create-dialog.test.tsx` 的“HTTP 5xx enters outcome-unknown, reconciles inventory, and never re-POSTs”在 afterEach 抛同一句（逃出的是 `PUT http://localhost/api/clarify/nr_clarify/draft`；4,077 个用例 1 败）；前端代码与 `e50e98a5a` 相同（其 run 51310292502 两个前端分片都通过）。不算通过、未重跑；owner 待定。
 
 ## 后端 PostgreSQL：RFC-678 房间金样的迟到踢人靠固定 2.8 s 等待，机器负载高时等不到（2026-12-19，RFC-727 集中验证顺带发现，归属待定，未修）
 
