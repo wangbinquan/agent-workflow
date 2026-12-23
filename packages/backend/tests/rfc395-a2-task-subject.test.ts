@@ -84,7 +84,7 @@ import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const hosts = TASK_DEFINITION_HOSTS

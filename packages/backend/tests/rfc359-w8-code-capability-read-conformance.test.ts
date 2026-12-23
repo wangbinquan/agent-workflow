@@ -16,14 +16,14 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, expect, test } from 'bun:test'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { DEFAULT_METRICS_WINDOW_MS } from '@/modules/code-capability/application/codeMetricsQuery'
-import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
+import { DEFAULT_METRICS_WINDOW_MS } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
+import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import type {
   CodeMatrixRow,
   CodeMetricsSummary,
-} from '@/modules/code-capability/application/ports/codeQueries'
+} from '@/modules/development-automation/application/ports/code-history/codeQueries'
 
 const NOW = 1_700_000_000_000
 const REPO = 'group/app'

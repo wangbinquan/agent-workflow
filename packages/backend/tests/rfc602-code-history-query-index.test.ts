@@ -7,14 +7,14 @@ import {
   composeCodeHistoryQueries,
   createCodeHistoryIndexCommands,
   createCodeHistoryQueryReader,
-} from '@/modules/code-capability/composition/historyQueries'
+} from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
+import { CODE_HISTORY_TABLES } from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
 import {
-  CODE_HISTORY_TABLES,
   decodeStoredCodeHistoryRecord,
   encodeStoredCodeHistoryRecord,
-} from '@/modules/code-capability/domain/codeHistoryPackage'
-import { projectCodeMetricsSummary } from '@/modules/code-capability/application/codeMetricsQuery'
+} from '@/modules/development-automation/infrastructure/code-history/codeHistoryPackageCodec'
+import { projectCodeMetricsSummary } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { ContentRef } from '@/platform/content/contentRef'
 import { describeEachProvider } from './helpers/eachProvider'

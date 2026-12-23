@@ -5,7 +5,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeCapabilityTemplateOperations,
   createCapabilityTemplatePersistence,
-} from '@/modules/code-capability/composition/capabilityTemplateOperations'
+} from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import {
   composeDevelopmentConfigOperationsFor,
   type DevelopmentConfigResourceAccess,

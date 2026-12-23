@@ -7,10 +7,10 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 
 import { buildActor } from './helpers/auth/actor'
-import { createCodeMatrixQuery } from '@/modules/code-capability/application/codeMatrixQuery'
-import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
+import { createCodeMatrixQuery } from '@/modules/development-automation/application/code-history/codeMatrixQuery'
+import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
-import { createCapabilityMatrixRead } from '@/modules/code-capability/infrastructure/capabilityMatrixRead'
+import { createCapabilityMatrixRead } from '@/modules/development-automation/infrastructure/code-history/capabilityMatrixRead'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
   PostgresqlDatabaseRuntime,
@@ -18,7 +18,7 @@ import type {
   PostgresqlReservedConnection,
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
-import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
+import { mountCodeRoutes } from '@/modules/development-automation/composition'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { createUnboundCodeHistoryReader } from './helpers/codeHistory'

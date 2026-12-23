@@ -6,7 +6,7 @@ import { createDigitalEmployeeWriterCutoverPersistence } from '@/modules/digital
 import { createDigitalEmployeeWriterCutoverOperations } from '@/modules/digital-employee/composition/writerCutover'
 import { appendCommittedEvent } from '@/platform/events/committed/append'
 import { createCommittedEventDeliveryPersistence } from '@/platform/events/committed/deliveryPersistence'
-import { readOnlyProbes } from '@/modules/code-capability/infrastructure/migration/probes'
+import { readOnlyProbes } from '@/modules/development-automation/infrastructure/migration/probes'
 import { describeEachProvider } from './helpers/eachProvider'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'

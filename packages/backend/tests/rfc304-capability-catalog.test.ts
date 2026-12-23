@@ -17,8 +17,8 @@
 // in the frontend would have been the next one.
 
 import { describe, expect, test } from 'bun:test'
-import { CODE_CAPABILITIES } from '../src/modules/code-capability/domain/stageContract'
-import { lookupStageContract } from '../src/modules/code-capability/domain/capabilityRegistry'
+import { CODE_CAPABILITIES } from '../src/modules/development-automation/domain/capability-templates/stageContract'
+import { lookupStageContract } from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
 
 /** What the route builds, expressed here as the contract under test. */
 function catalog(): Array<{ capability: string; agentSlots: string[] }> {

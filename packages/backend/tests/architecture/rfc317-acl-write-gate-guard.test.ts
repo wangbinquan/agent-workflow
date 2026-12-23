@@ -41,9 +41,9 @@ const MODULES_ROOT = resolve(REPO_ROOT, 'packages', 'backend', 'src', 'modules')
 // RFC-641: the mount moved into resource-catalog's inbound layer.
 const ACL_MOUNTER_DEFINITION =
   'packages/backend/src/modules/resource-catalog/inbound/http/resourceAclRoutes.ts'
-/** RFC-439：能力模板的 HTTP 绑定从 `routes/capabilityTemplates.ts` 搬进 code-capability 的 inbound 层。 */
+/** RFC-439：能力模板的 HTTP 绑定从 `routes/capabilityTemplates.ts` 搬进 development-automation 的 inbound 层。 */
 const CAPABILITY_TEMPLATE_ROUTE =
-  'packages/backend/src/modules/code-capability/inbound/http/capabilityTemplateRoutes.ts'
+  'packages/backend/src/modules/development-automation/inbound/http/capabilityTemplateRoutes.ts'
 
 /**
  * 只读地使用 `canViewResource` 的路由文件。每条必须写清「读什么、为什么不是写门」。
@@ -243,7 +243,7 @@ const WORKFLOW_OPERATION_SOURCE =
 const WORKGROUP_OPERATION_SOURCE =
   'packages/backend/src/modules/resource-catalog/application/workgroups/workgroupApplication.ts'
 const CAPABILITY_TEMPLATE_OPERATION_SOURCE =
-  'packages/backend/src/modules/code-capability/application/capabilityTemplateOperations.ts'
+  'packages/backend/src/modules/development-automation/application/capability-templates/capabilityTemplateOperations.ts'
 const RESOURCE_ACL_OPERATION_SOURCE =
   'packages/backend/src/modules/resource-catalog/application/resourceAcl.ts'
 const RESOURCE_ACL_OPERATION_GATES = calledIdentifierNames(

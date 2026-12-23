@@ -29,11 +29,11 @@ import { describeEachProvider } from './helpers/eachProvider'
 import {
   createCodeMetricsQuery as createCodeMetricsQueryFromPort,
   DEFAULT_METRICS_WINDOW_MS,
-} from '../src/modules/code-capability/application/codeMetricsQuery'
-import { composeCodeHistoryQueries } from '../src/modules/code-capability/composition/historyQueries'
+} from '../src/modules/development-automation/application/code-history/codeMetricsQuery'
+import { composeCodeHistoryQueries } from '../src/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
-import { createCodeMetricsRead } from '../src/modules/code-capability/infrastructure/codeMetricsRead'
-import { mountCodeRoutes } from '../src/modules/code-capability/composition/routes'
+import { createCodeMetricsRead } from '../src/modules/development-automation/infrastructure/code-history/codeMetricsRead'
+import { mountCodeRoutes } from '../src/modules/development-automation/composition'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { errorHandler } from '../src/platform/http/errorResponse'
 

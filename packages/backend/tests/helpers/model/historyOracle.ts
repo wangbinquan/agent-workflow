@@ -2,7 +2,7 @@ import { expect } from 'bun:test'
 import type {
   CodeHistoryQueryTable,
   CodeHistoryValue,
-} from '@/modules/code-capability/domain/codeHistoryPackage'
+} from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
 import type { ProviderDatabaseHarness } from '../eachProvider'
 import {
   historyFixtureSource,
@@ -14,12 +14,12 @@ import {
   createCodeWorkItemProjectionQuery,
   createCodeRoundAttemptsQuery,
   createCodeDeliveryChainQuery,
-} from '@/modules/code-capability/application/codeMatrixQuery'
-import { createCodeMetricsQuery } from '@/modules/code-capability/application/codeMetricsQuery'
-import { createWorkItemProjectionRead } from '@/modules/code-capability/infrastructure/workItemProjectionRead'
-import { createRoundAttemptsRead } from '@/modules/code-capability/infrastructure/roundAttemptsRead'
-import { createDeliveryChainRead } from '@/modules/code-capability/infrastructure/deliveryChainRead'
-import { createCodeMetricsRead } from '@/modules/code-capability/infrastructure/codeMetricsRead'
+} from '@/modules/development-automation/application/code-history/codeMatrixQuery'
+import { createCodeMetricsQuery } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
+import { createWorkItemProjectionRead } from '@/modules/development-automation/infrastructure/code-history/workItemProjectionRead'
+import { createRoundAttemptsRead } from '@/modules/development-automation/infrastructure/code-history/roundAttemptsRead'
+import { createDeliveryChainRead } from '@/modules/development-automation/infrastructure/code-history/deliveryChainRead'
+import { createCodeMetricsRead } from '@/modules/development-automation/infrastructure/code-history/codeMetricsRead'
 export function historyProjectionParity<T extends object>(
   kind: 'workItems' | 'attempts' | 'deliveries' | 'metrics',
   source: readonly (readonly (readonly unknown[])[])[],

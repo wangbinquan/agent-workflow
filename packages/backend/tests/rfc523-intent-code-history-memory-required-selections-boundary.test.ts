@@ -37,7 +37,7 @@ const APPLY = at('modules', 'intent', 'composition', 'apply.ts')
 const RECOVERY = at('modules', 'intent', 'composition', 'applyMaintenance.ts')
 const MAINTENANCE = at('modules', 'intent', 'composition', 'maintenance.ts')
 const MEMORY = at('modules', 'memory', 'composition.ts')
-const HISTORY = at('modules', 'code-capability', 'composition', 'historyQueries.ts')
+const HISTORY = at('modules', 'development-automation', 'composition', 'codeHistoryQueries.ts')
 const DAEMON_INTENT = at('bootstrap', 'daemonModules', 'intent.ts')
 const WORKER = at('bootstrap', 'maintenanceWorkerGraph.ts')
 // RFC-528: the standalone worker's intent selections moved into the standalone profile's worker part.

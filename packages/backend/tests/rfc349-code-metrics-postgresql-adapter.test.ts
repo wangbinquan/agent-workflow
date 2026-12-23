@@ -7,7 +7,7 @@ import { withNativeTransactions } from './helpers/nativeTransactions'
 import { expect, test } from 'bun:test'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 
-import { DEFAULT_METRICS_WINDOW_MS } from '@/modules/code-capability/application/codeMetricsQuery'
+import { DEFAULT_METRICS_WINDOW_MS } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
 
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {

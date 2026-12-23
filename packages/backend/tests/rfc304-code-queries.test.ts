@@ -30,12 +30,12 @@ import {
   createCodeRoundAttemptsQuery as createCodeRoundAttemptsQueryFromPort,
   createCodeWorkItemProjectionQuery as createCodeWorkItemProjectionQueryFromPort,
   deriveRoundStatus,
-} from '../src/modules/code-capability/application/codeMatrixQuery'
-import { repairActionsFor } from '../src/modules/code-capability/domain/repairActions'
-import { createCapabilityMatrixRead } from '../src/modules/code-capability/infrastructure/capabilityMatrixRead'
+} from '../src/modules/development-automation/application/code-history/codeMatrixQuery'
+import { repairActionsFor } from '../src/modules/development-automation/domain/code-history/repairActions'
+import { createCapabilityMatrixRead } from '../src/modules/development-automation/infrastructure/code-history/capabilityMatrixRead'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
-import { createRoundAttemptsRead } from '../src/modules/code-capability/infrastructure/roundAttemptsRead'
-import { createWorkItemProjectionRead } from '../src/modules/code-capability/infrastructure/workItemProjectionRead'
+import { createRoundAttemptsRead } from '../src/modules/development-automation/infrastructure/code-history/roundAttemptsRead'
+import { createWorkItemProjectionRead } from '../src/modules/development-automation/infrastructure/code-history/workItemProjectionRead'
 import { seedCapabilityCell } from './helpers/legacyCapabilitySeed'
 
 const NOW = 1_700_000_000_000

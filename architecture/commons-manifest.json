@@ -62,14 +62,14 @@
       "claimAudit": "RFC-550: re-pointed. The original audit (DOES NOT hold: every external consumer bypassed public/queries and deep-imported domain/ and application/) no longer has a subject — the routes moved into the module's own inbound bindings (RFC-439) and no other module imported public/queries, so RFC-550 withdrew it and the read surface is the module's own application port file.",
       "core": false,
       "files": [
-        "packages/backend/src/modules/code-capability/application/ports/codeQueries.ts"
+        "packages/backend/src/modules/development-automation/application/ports/code-history/codeQueries.ts"
       ],
       "guards": [],
-      "id": "code-capability-public-queries",
+      "id": "code-history-query-ports",
       "layer": "application",
-      "owner": "code-capability",
+      "owner": "development-automation",
       "singleSourceOf": "The matrix, work-item, round-attempt and metrics query ports and the result shapes they return, read by the module's inbound HTTP bindings and composition (RFC-550: moved off public/queries, which had no other-module consumer).",
-      "title": "code-capability query ports (application/ports/codeQueries)"
+      "title": "code-history query ports (application/ports/code-history/codeQueries)"
     },
     {
       "auditedBy": "digital-employee-contract",
@@ -504,7 +504,7 @@
     },
     {
       "auditedBy": "resource-acl-catalog",
-      "claimAudit": "Does NOT hold. resourcePackage/closure.ts:62 exports a byte-identical second isBuiltinRow, and its header claim ('only agents + workflows carry the column today', systemResources.ts:24-27) is factually stale — capabilityTemplates carries the column (modules/code-capability/infrastructure/persistence/schema.ts:37). Four other files hand-copy the same stale two-type claim.",
+      "claimAudit": "Does NOT hold. resourcePackage/closure.ts:62 exports a byte-identical second isBuiltinRow, and its header claim ('only agents + workflows carry the column today', systemResources.ts:24-27) is factually stale — capabilityTemplates carries the column (modules/development-automation/infrastructure/persistence/capabilityTemplateSchema.ts). Four other files hand-copy the same stale two-type claim.",
       "core": false,
       "files": [
         "packages/backend/src/modules/resource-catalog/domain/systemResources.ts"

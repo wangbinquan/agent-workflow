@@ -1,7 +1,7 @@
 // RFC-626 design §3.4 row 8 and §3.3 "升级后的服务必须能启动". The new version awaits the code
 // history query index at startup without a guard; it refuses to start unless each of the 13
 // history tables has exactly one package and the index covers every packaged record
-// (modules/code-capability/infrastructure/history/queryIndexBuilder.ts, queryIndexManifest.ts).
+// (modules/development-automation/infrastructure/code-history/queryIndexBuilder.ts, queryIndexManifest.ts).
 // Each history table converts as one unit, so one row the frozen codec rejected used to take
 // the whole table — and its package — out of the conversion. With automatic resolution the
 // history rules take such rows (`takesUndecodedRows`): a row whose rejected cells still have
@@ -35,12 +35,14 @@ import type { LogicalTableContract } from '@/platform/persistence/schema/contrac
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import {
   CODE_HISTORY_TABLES,
-  codeHistoryOriginalId,
   codeHistoryRowSchemas,
-  decodeCodeHistoryPackage,
   projectCodeHistoryRow,
   type CodeHistoryQueryTable,
-} from '@/modules/code-capability/domain/codeHistoryPackage'
+} from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
+import {
+  codeHistoryOriginalId,
+  decodeCodeHistoryPackage,
+} from '@/modules/development-automation/infrastructure/code-history/codeHistoryPackageCodec'
 
 const contract = {
   columns: [

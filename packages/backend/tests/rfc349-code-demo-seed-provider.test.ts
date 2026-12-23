@@ -3,9 +3,9 @@ import { withNativeTransactions } from './helpers/nativeTransactions'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
 
-import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/code-capability/composition/demoSeed'
-import { createCodeCapabilityDemoSeedParticipant } from '@/modules/code-capability/application/demoSeed'
-import { createCodeCapabilityDemoSeedPersistence } from '@/modules/code-capability/infrastructure/demoSeedPersistence'
+import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
+import { createCodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/application/capability-templates/demoSeed'
+import { createCodeCapabilityDemoSeedPersistence } from '@/modules/development-automation/infrastructure/capability-templates/demoSeedPersistence'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
   PostgresqlDatabaseRuntime,

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   deriveReadiness,
   type ReadinessInput,
-} from '../src/modules/code-capability/domain/templateLayers'
+} from '../src/modules/development-automation/domain/capability-templates/templateLayers'
 
 const unconfigured: ReadinessInput = {
   enabled: true,

@@ -362,11 +362,6 @@ export function targetContextFor(path: string): TargetOwner {
     if ((TARGET_PUBLIC_CONTEXTS as readonly string[]).includes(location.context)) {
       return location.context as TargetContext
     }
-    // `modules/code-capability/**` 是 RFC-304 的存量物理模块，不是目标架构里的 bounded
-    // context：它的归宿是 development-automation 的 ActionTemplate（plan.md §8 E8）。
-    // 下面 `targetRemoveAfterWaveFor` 的 physicalContext 特判早就把它钉在 W4-E8 上，这里
-    // 只是把 context 也说清楚，免得它掉进已被删掉的兜底里。
-    if (location.context === 'code-capability') return 'development-automation'
   }
   if (path.startsWith('packages/frontend/src/')) return 'frontend'
   if (path.startsWith('packages/shared/src/')) return 'shared-contracts'
@@ -418,8 +413,6 @@ function uncollectedRemoveAfterWaveFor(
   targetContext: TargetOwner,
 ): string {
   if (RFC346_W9_E_COMPATIBILITY_FILES.has(path)) return 'W9-E'
-  const physicalContext = moduleLocation(path)?.context
-  if (physicalContext === 'code-capability') return 'W4-E8'
   const waves: Readonly<Record<TargetOwner, string>> = {
     unregistered: 'unregistered',
     bootstrap: 'W9',
@@ -820,7 +813,7 @@ function offDagOfferedRemoveAfterWave(fromContext: string, toContext: string): s
   const pair = new Set([fromContext, toContext])
   if (pair.has('collaboration') && pair.has('task-execution')) return 'W4'
   if (pair.has('digital-employee') && pair.has('task-execution')) return 'W4-E9'
-  if (pair.has('development-automation') || pair.has('code-capability')) return 'W4-E8'
+  if (pair.has('development-automation')) return 'W4-E8'
   return targetRemoveAfterWaveFor(
     `packages/backend/src/modules/${toContext}/public/types.ts`,
     '$file',

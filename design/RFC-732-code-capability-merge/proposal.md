@@ -1,6 +1,6 @@
 # RFC-732 code-capability 兼容岛并入 development-automation（RFC-294 W4-E8 收口）
 
-- **状态**：Draft（2026-12-22）。依据：只读 subagent 的调研（Q1～Q9，`file:line` 逐条，整批搬迁在 scratch 副本里实做并两个引擎跑过用例）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
+- **状态**：In Progress（2026-12-22 立项，同日设计门通过，记录见 design §7）。依据：只读 subagent 的调研（Q1～Q9，`file:line` 逐条，整批搬迁在 scratch 副本里实做并两个引擎跑过用例）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   本 RFC 只动架构（目录、owner 约定、守卫与内部重复），按授权记为已批准，取舍由本会话裁定（design §0），可推翻；不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan 的 W4-E8（“capability template 写入与历史查询并入 development-automation 后删除该兼容岛”，2026-12-09 对账 F39 / R27：E8 只剩物理并入）；承接
   [RFC-609](../RFC-609-capability-template-owner-designated-adapter/proposal.md) design §5 记下的两条路。
@@ -38,5 +38,5 @@ RFC-304 的“代码能力”早已由数字员工取代（RFC-308～310），�
 
 - **AC-1**：`modules/code-capability/` 不存在，生产 import 不再解析到它；模块数 18，全部是目标上下文（守卫，带负对照）。
 - **AC-2**：两个持久化标签恰好是今天的 2 + 12 张表并归 development-automation；契约摘要与改动前相同，`schema-history.ts --check` 通过，不新增历史版本、种子或映射预言。
-- **AC-3**：对外的标识（操作 id、路径、MCP 种类、权限、错误码、CLI、存储格式）逐字相同；两个引擎的行为用例只改 import 路径。
-- **AC-4**：兼容岛原有的隔离（与 integration、source-control 互不 import，别人不读它的表）在两个族上继续被守卫抓到（植入违规的前后对照）。
+- **AC-3**：对外的标识（操作 id、路径、MCP 种类、权限、错误码、CLI、存储格式）逐字相同；两个引擎的行为用例只改 import 路径与随清理改名、迁走的符号，只测已删代码的用例删除，其余断言不变。
+- **AC-4**：兼容岛原有的隔离（与 integration、source-control 互不 import，别的模块不读它的表）在两个族上继续被守卫抓到（植入违规的前后对照）。

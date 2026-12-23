@@ -331,7 +331,6 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/cli/user.ts -> @/modules/identity-access/public/participants',
       // RFC-642: each context declares the request actor type once in its own `application/ports/actor.ts`.
       // RFC-644: the MCP surface moved into platform/mcp and reads platform's own principal, so its two rows left.
-      'packages/backend/src/modules/code-capability/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/collaboration/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/development-automation/application/activityOperations.ts -> @/modules/identity-access/public/participants',
       // RFC-497: the development configuration use case moved from composition/configOperations.ts.

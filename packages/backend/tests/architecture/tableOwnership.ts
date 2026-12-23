@@ -59,7 +59,9 @@ export function referencedPersistenceTables(
       continue
     const specifier = statement.moduleSpecifier.text
     const bindings = statement.importClause?.namedBindings
-    const schema = /(?:^|\/)(?:schema|persistenceSchema)(?:\.ts)?$/.test(specifier)
+    // RFC-732: `<name>Schema` too — a module may keep its tables in several definition files.
+    const schema =
+      /(?:^|\/)(?:schema|persistenceSchema|persistence\/[A-Za-z]+Schema)(?:\.ts)?$/.test(specifier)
     if (bindings && ts.isNamespaceImport(bindings) && schema) namespaces.add(bindings.name.text)
     if (bindings && ts.isNamespaceImport(bindings) && /\/sessionTables(?:\.ts)?$/.test(specifier))
       sessionNamespaces.add(bindings.name.text)

@@ -23,8 +23,8 @@ import { preparedHistoryFixtureReader } from './helpers/legacyCapabilitySeed'
 import { beforeEach, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createCodeDeliveryChainQuery as createCodeDeliveryChainQueryFromPort } from '../src/modules/code-capability/application/codeMatrixQuery'
-import { createDeliveryChainRead } from '../src/modules/code-capability/infrastructure/deliveryChainRead'
+import { createCodeDeliveryChainQuery as createCodeDeliveryChainQueryFromPort } from '../src/modules/development-automation/application/code-history/codeMatrixQuery'
+import { createDeliveryChainRead } from '../src/modules/development-automation/infrastructure/code-history/deliveryChainRead'
 import { seedDelivery } from './helpers/legacyCapabilitySeed'
 
 const createCodeDeliveryChainQuery = async (db: PersistenceDb) =>

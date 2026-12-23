@@ -8,7 +8,7 @@ import { composeRepositoryBackupPreparation } from './repositoryBackupPreparatio
 import { createLocalDoctorDiagnosticsFactory } from './doctorDiagnostics'
 import { createLocalRuntimeContent } from './contentRuntime'
 import { readActiveEpochInstallation } from '@/modules/system-operations/composition/epochInstallation'
-import { createCodeHistoryIndexCommands } from '@/modules/code-capability/composition/historyQueries'
+import { createCodeHistoryIndexCommands } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
 import { unhandledDatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { resolveDatabaseProviderRuntimeForRestore } from '@/platform/persistence/databaseProviderRuntime'
@@ -49,7 +49,7 @@ import {
   composeDisabledOwnerRuntimeTests,
   createMcpTransactionLifecycle,
 } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { createResourcePackagePluginInstaller } from '@/modules/resource-catalog/composition/resourcePackagePluginInstaller'
 import { Paths } from '@/platform/configuration/installationPaths'
 import type { Lock } from '@/platform/execution/local/daemonLock'

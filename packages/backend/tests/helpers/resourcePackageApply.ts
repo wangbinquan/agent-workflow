@@ -12,7 +12,7 @@
 import type { Actor } from './auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '../../src/modules/code-capability/composition/capabilityTemplateOperations'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '../../src/modules/development-automation/composition/capabilityTemplateOperations'
 import { AuthorityClaimRegistry } from '../../src/modules/identity-access/application/operationContext'
 import { createMcpTransactionLifecycle } from '../../src/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composePostgresqlResourcePackageProvider } from '../../src/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'

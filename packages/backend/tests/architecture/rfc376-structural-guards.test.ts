@@ -1007,7 +1007,6 @@ describe('RFC-376 counts speed bump', () => {
 // Composition roots also export assembly functions (server.ts mounts routes through them), so they are not the surface:
 // application cannot take them (`application-composition-import`), and no domain, engine or inbound file does.
 const TABLE_REEXPORTING_COMPOSITION_ROOTS = [
-  'modules/code-capability/composition.ts',
   'modules/intent/composition.ts',
   'modules/knowledge-evolution/composition.ts',
   'modules/resource-catalog/composition.ts',

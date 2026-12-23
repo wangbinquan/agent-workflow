@@ -1,5 +1,5 @@
 import type { EpochSwitchApplication } from '@/modules/system-operations/public/commands'
-import type { CodeHistoryIndexBuildReceipt } from '@/modules/code-capability/public/types'
+import type { CodeHistoryIndexBuildReceipt } from '@/modules/development-automation/public/types'
 // RFC-349 — `agent-workflow db ...` adapter. It calls the same
 // system-operations application as Settings; only human/JSON projection and
 // the offline daemon-lock boundary live here.

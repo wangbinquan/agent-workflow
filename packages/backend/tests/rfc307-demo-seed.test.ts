@@ -34,8 +34,8 @@ import {
   DEMO_WORKFLOW_REVIEW_ID,
   seedDemoContent,
 } from '../src/bootstrap/demoSeed'
-import { lookupStageContract } from '../src/modules/code-capability/domain/capabilityRegistry'
-import { composeCodeCapabilityDemoSeedParticipant } from '../src/modules/code-capability/composition/demoSeed'
+import { lookupStageContract } from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
+import { composeCodeCapabilityDemoSeedParticipant } from '../src/modules/development-automation/composition/capabilityTemplateDemoSeed'
 import { composeDemoResourceCatalogSeedParticipant } from '../src/modules/resource-catalog/composition/demoResourceCatalogSeed'
 import { composeLocalInstallationSeedCompletion } from '../src/modules/system-operations/composition/installationSeedCompletion'
 

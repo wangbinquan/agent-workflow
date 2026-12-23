@@ -8,12 +8,12 @@ import { tablesOf, inheritDatabaseHandle } from '@/platform/persistence/sessionT
 import { contentRefColumns } from '@/platform/content/contentStore'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { sha256Hex } from '@/platform/contracts/hash'
-import { decodeCodeHistoryPackage } from '@/modules/code-capability/domain/codeHistoryPackage'
-import { createCodeHistoryPackageReader } from '@/modules/code-capability/infrastructure/history/packageReader'
-import { createWorkItemProjectionRead } from '@/modules/code-capability/infrastructure/workItemProjectionRead'
-import { createRoundAttemptsRead } from '@/modules/code-capability/infrastructure/roundAttemptsRead'
-import { createDeliveryChainRead } from '@/modules/code-capability/infrastructure/deliveryChainRead'
-import { createCodeMetricsRead } from '@/modules/code-capability/infrastructure/codeMetricsRead'
+import { decodeCodeHistoryPackage } from '@/modules/development-automation/infrastructure/code-history/codeHistoryPackageCodec'
+import { createCodeHistoryPackageReader } from '@/modules/development-automation/infrastructure/code-history/packageReader'
+import { createWorkItemProjectionRead } from '@/modules/development-automation/infrastructure/code-history/workItemProjectionRead'
+import { createRoundAttemptsRead } from '@/modules/development-automation/infrastructure/code-history/roundAttemptsRead'
+import { createDeliveryChainRead } from '@/modules/development-automation/infrastructure/code-history/deliveryChainRead'
+import { createCodeMetricsRead } from '@/modules/development-automation/infrastructure/code-history/codeMetricsRead'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   seedEmptyCodeHistory,
@@ -483,13 +483,13 @@ test('the import walker follows directory barrels, value re-exports and nested l
 test('the normal history import closure never loads converter, source-reader or runner code', () => {
   const root = resolve(import.meta.dir, '../src')
   const entries = [
-    'composition/historyQueries',
-    'infrastructure/history/packageReader',
-    'infrastructure/workItemProjectionRead',
-    'infrastructure/roundAttemptsRead',
-    'infrastructure/deliveryChainRead',
-    'infrastructure/codeMetricsRead',
-  ].map((file) => resolve(root, `modules/code-capability/${file}.ts`))
+    'composition/codeHistoryQueries',
+    'infrastructure/code-history/packageReader',
+    'infrastructure/code-history/workItemProjectionRead',
+    'infrastructure/code-history/roundAttemptsRead',
+    'infrastructure/code-history/deliveryChainRead',
+    'infrastructure/code-history/codeMetricsRead',
+  ].map((file) => resolve(root, `modules/development-automation/${file}.ts`))
   const seen = runtimeImportClosure(root, entries, (file) => {
     try {
       return statSync(file).isFile() ? readFileSync(file, 'utf8') : undefined

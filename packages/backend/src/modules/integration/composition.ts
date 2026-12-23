@@ -74,7 +74,7 @@ export { schemaContribution } from './composition/schema'
 
 export { createWebhookFireRetentionPhase } from './infrastructure/retentionPhase'
 
-// RFC-655: the code-host facts code-capability's capability matrix reads; bootstrap builds them on the root handle.
+// RFC-655: the code-host facts development-automation's capability matrix reads; bootstrap builds them on the root handle.
 export { createCodeHostFactQueries } from './infrastructure/codeHostFactQueries'
 
 // RFC-501: the webhook trigger save validation is an application use case; bootstrap takes its factory via composition.

@@ -1,7 +1,7 @@
 import { readAgentFixtures, readWorkflowFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
-import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/code-capability/composition/demoSeed'
+import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
 import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
 import type { InstallationSeedCompletionPort } from '@/modules/system-operations/public/participants'
 import { DEMO_AGENT_ID, seedDemoContent } from '@/bootstrap/demoSeed'

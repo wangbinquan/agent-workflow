@@ -367,7 +367,7 @@ describe('RFC-551 —— 减速带', () => {
       expect([context, counts[`unconsumed-public-symbols-${context}`]?.max]).toEqual([context, 0])
     const all = Object.entries(counts).filter(([id]) => id.startsWith('unconsumed-public-symbols-'))
     // RFC-590: one per context with a public surface; task-catalog has none any more.
-    expect(all.length).toBeGreaterThanOrEqual(18)
+    expect(all.length).toBeGreaterThanOrEqual(17)
     expect(all.filter(([, entry]) => entry.max !== 0).map(([id]) => id)).toEqual([])
   })
 })

@@ -28,7 +28,7 @@ import {
   rejectFrameworkOnlyFields,
   type ReadinessInput,
   type ReadinessIssue,
-} from '../src/modules/code-capability/domain/templateLayers'
+} from '../src/modules/development-automation/domain/capability-templates/templateLayers'
 
 describe('RFC-304 §2.5 — the group layer cannot reach the daemon surface', () => {
   test('a binding write carrying scripts or hooks is rejected, not stripped', () => {

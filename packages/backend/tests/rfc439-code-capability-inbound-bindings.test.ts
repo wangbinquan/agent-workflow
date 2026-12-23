@@ -2,7 +2,7 @@
 //
 // 锁四件事：
 // ① 位置：`routes/code.ts`、`routes/capabilityTemplates.ts` 不存在，绑定在模块的 `inbound/http`；
-//    挂载经 `composition/routes` 转出，`composition.ts` 仍是 RFC-395 登记的 schema-only 根。
+//    挂载经模块根转出（RFC-732 并入 development-automation 之前经 `composition/routes`）。
 // ② B / D 退出门：`routes/` 下没有任何文件深引模块内部（与 R1 账本同一判据，计数归零）。
 // ③ 方向：两个绑定只依赖本模块（相对路径、不碰 infrastructure）与 HTTP 传输工具，
 //    不 import legacy `services/`、`@/db` 与他域。
@@ -11,7 +11,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { CODE_CAPABILITIES } from '@/modules/code-capability/domain/stageContract'
+import { CODE_CAPABILITIES } from '@/modules/development-automation/domain/capability-templates/stageContract'
 import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { importEdges, inboundBoundaryEdges, repoTsFiles, sourceUnit } from './architecture/census'
 import {
@@ -20,7 +20,7 @@ import {
 } from './helpers/providerHttpApplicationScope'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
-const MODULE = join(SRC, 'modules', 'code-capability')
+const MODULE = join(SRC, 'modules', 'development-automation')
 
 const BINDINGS = ['inbound/http/codeRoutes.ts', 'inbound/http/capabilityTemplateRoutes.ts'] as const
 
@@ -52,26 +52,27 @@ describe('RFC-439 —— 位置', () => {
   test('两个原路由文件不再存在，绑定与挂载入口就位', () => {
     expect(existsSync(join(SRC, 'routes', 'code.ts'))).toBe(false)
     expect(existsSync(join(SRC, 'routes', 'capabilityTemplates.ts'))).toBe(false)
-    for (const path of [...BINDINGS, 'composition/routes.ts']) {
+    for (const path of BINDINGS) {
       expect(existsSync(join(MODULE, path)), path).toBe(true)
     }
   })
 
-  test('挂载入口只转出两个绑定；composition.ts 仍只转出 schema', () => {
-    const routes = readFileSync(join(MODULE, 'composition', 'routes.ts'), 'utf8')
-    expect(specifiers('composition/routes.ts', routes).sort()).toEqual([
-      '../inbound/http/capabilityTemplateRoutes',
-      '../inbound/http/codeRoutes',
-    ])
-    expect(routes).toContain('mountCodeRoutes')
-    expect(routes).toContain('mountCapabilityTemplateRoutes')
+  test('模块根转出两个绑定（与本模块其余路由同处）', () => {
     const root = readFileSync(join(MODULE, 'composition.ts'), 'utf8')
-    expect(specifiers('composition.ts', root)).toEqual(['./infrastructure/persistence/schema'])
+    expect(specifiers('composition.ts', root)).toEqual(
+      expect.arrayContaining([
+        './inbound/http/capabilityTemplateRoutes',
+        './inbound/http/codeRoutes',
+      ]),
+    )
+    expect(root).toContain('mountCodeRoutes')
+    expect(root).toContain('mountCapabilityTemplateRoutes')
   })
 
   test('server.ts 经 composition 挂载，不再 import 旧路由', () => {
     const server = readFileSync(join(SRC, 'server.ts'), 'utf8')
-    expect(server).toContain("from '@/modules/code-capability/composition/routes'")
+    expect(server).toContain("from '@/modules/development-automation/composition'")
+    expect(server).not.toContain("from '@/modules/code-capability/")
     expect(server).not.toContain("from '@/routes/code'")
     expect(server).not.toContain("from '@/routes/capabilityTemplates'")
     expect(server).toContain('mountCodeRoutes(app, input.code.history)')
@@ -91,11 +92,11 @@ describe('RFC-439 —— B / D 退出门与方向', () => {
   test('负对照：同一判据认得出路由对模块内部的深引', () => {
     const probe = sourceUnit(
       'packages/backend/src/routes/probe.ts',
-      "import { projectStageGraph } from '@/modules/code-capability/domain/stageGraph'\n" +
-        "import type { CodeMatrixQuery } from '@/modules/code-capability/public/queries'\n",
+      "import { projectStageGraph } from '@/modules/development-automation/domain/capability-templates/stageGraph'\n" +
+        "import type { CodeMatrixQuery } from '@/modules/development-automation/public/queries'\n",
     )
     expect(inboundBoundaryEdges([probe]).map((edge) => edge.specifier)).toEqual([
-      '@/modules/code-capability/domain/stageGraph',
+      '@/modules/development-automation/domain/capability-templates/stageGraph',
     ])
   })
 

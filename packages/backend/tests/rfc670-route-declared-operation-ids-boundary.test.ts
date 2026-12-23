@@ -8,7 +8,7 @@
 // 锁五件事：
 // ① 归属（AST，覆盖 `packages/backend/src` 全部源文件）：下面冻结的 75 行（路由文件、方法、路径、id）各由恰一条
 //    `registerRoute` 元数据经 `operation` 声明，引用解析到的 id / 方法 / 路径与元数据逐字相同；没有别的路由元数据带引用。
-// ② 引用文件：`httpOperationRef(` 只在 9 个 owner 引用文件里调用（各在 owner 的入站目录；RFC-719 起 development-automation
+// ② 引用文件：`httpOperationRef(` 只在 8 个 owner 引用文件里调用（各在 owner 的入站目录；RFC-719 起 development-automation
 //    也在 `inbound/http`，`infrastructure/http` 不再允许），每个引用恰被一条路由用到，路由文件只从同目录的 `./operationRefs` 取引用。
 // ③ 加载顺序（真实挂载 14 个路由文件，桩依赖）：先挂路由再声明绑定表、先声明绑定表再挂路由，操作目录逐项相同，且 75 个
 //    声明为 `compatibility`、kind 随方法；构造引用不写目录。
@@ -58,7 +58,7 @@ import { mountRepoRoutes } from '@/modules/source-control/inbound/http/repoRoute
 import { mountCachedRepoRoutes } from '@/modules/source-control/inbound/http/cachedRepoRoutes'
 import { mountRepoGroupRoutes } from '@/modules/source-control/inbound/http/repoGroupRoutes'
 import { mountScheduledTaskRoutes } from '@/modules/integration/inbound/http/scheduledTaskRoutes'
-import { mountCapabilityTemplateRoutes } from '@/modules/code-capability/inbound/http/capabilityTemplateRoutes'
+import { mountCapabilityTemplateRoutes } from '@/modules/development-automation/inbound/http/capabilityTemplateRoutes'
 import { mountMemoryRoutes } from '@/modules/memory/inbound/http/memoryRoutes'
 import { mountGraphDesignRoutes } from '@/modules/development-automation/inbound/http/graphDesignRoutes'
 
@@ -78,7 +78,7 @@ const REPOS = 'modules/source-control/inbound/http/repoRoutes.ts'
 const CACHED_REPOS = 'modules/source-control/inbound/http/cachedRepoRoutes.ts'
 const REPO_GROUPS = 'modules/source-control/inbound/http/repoGroupRoutes.ts'
 const SCHEDULES = 'modules/integration/inbound/http/scheduledTaskRoutes.ts'
-const TEMPLATES = 'modules/code-capability/inbound/http/capabilityTemplateRoutes.ts'
+const TEMPLATES = 'modules/development-automation/inbound/http/capabilityTemplateRoutes.ts'
 const MEMORIES = 'modules/memory/inbound/http/memoryRoutes.ts'
 const GRAPH_DESIGNS = 'modules/development-automation/inbound/http/graphDesignRoutes.ts'
 
@@ -289,9 +289,8 @@ const COMPATIBILITY_OPERATIONS: ReadonlyArray<readonly [string, string, string, 
   ],
 ]
 
-/** The 9 owner ref files, each in its owner's inbound directory (RFC-719 moved development-automation's there). */
+/** The 8 owner ref files, each in its owner's inbound directory (RFC-719 moved development-automation's there). */
 const REF_FILES = [
-  'modules/code-capability/inbound/http/operationRefs.ts',
   'modules/collaboration/inbound/http/operationRefs.ts',
   'modules/development-automation/inbound/http/operationRefs.ts',
   'modules/integration/inbound/http/operationRefs.ts',
@@ -538,7 +537,7 @@ describe('RFC-670 ①② —— 75 个兼容 id 由 owner 路由声明，引用�
     expect(ownershipProblems(facts)).toEqual([])
   })
 
-  test('② httpOperationRef 只在 9 个 owner 引用文件里调用，兼容引用恰用一次（描述符引用 0 次），路由只从同目录取引用', () => {
+  test('② httpOperationRef 只在 8 个 owner 引用文件里调用，兼容引用恰用一次（描述符引用 0 次），路由只从同目录取引用', () => {
     expect([...new Set(facts.definitions.map((definition) => definition.file))].sort()).toEqual([
       ...REF_FILES,
     ])

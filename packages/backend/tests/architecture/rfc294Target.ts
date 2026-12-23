@@ -152,6 +152,8 @@ export const REQUIRED_CONTEXT_EDGES: ReadonlyArray<
   ['task-execution', 'knowledge-evolution', 'FusionEngineTaskOperations'],
   // RFC-562: Task Execution's system-operations adapter also carries the hosted restore normalization participant.
   ['task-execution', 'system-operations', 'RestoreNormalizationParticipant'],
+  // RFC-732: Development Automation's resource-catalog adapter (capability templates in the resource package commit).
+  ['development-automation', 'resource-catalog', 'CapabilityTemplatePackageMutationOwner'],
 ]
 
 const AUTHORITY_CONTEXTS = TARGET_PUBLIC_CONTEXTS.filter((context) => context !== 'identity-access')

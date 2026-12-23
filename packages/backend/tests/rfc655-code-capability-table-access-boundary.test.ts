@@ -7,7 +7,8 @@
 //   · keeps the four (table, file) keys out of the crossing set and out of the module ledger, and code-capability's
 //     sources free of the four tables (since RFC-661 the rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
 //   · locks the wiring: the port record is a required argument, the daemon hands the bootstrap record, the bootstrap
-//     record binds each port to the right owner method, and the three contexts import none of each other;
+//     record binds each port to the right owner method, and the three import none of each other (RFC-732 merged
+//     code-capability into development-automation as two families; the rule is about those files, not the module);
 //   · proves on both providers that the owner reads return what the removed statements returned (inlined below as the
 //     oracle) and that the matrix facts still follow every filter — enabled endpoints only, triggers by endpoint and
 //     `code-round` (enabled or not), the repository URL breaking a two-provider tie, a missing repository reading null.
@@ -23,11 +24,12 @@ import {
   tableOwnershipCrossings,
   targetModule,
 } from './architecture/census'
+import { isCapabilityFamilyFile } from './architecture/capabilityFamilies'
 import { referencedPersistenceTables } from './architecture/tableOwnership'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
-import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
-import { createCapabilityMatrixRead } from '@/modules/code-capability/infrastructure/capabilityMatrixRead'
+import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
+import { createCapabilityMatrixRead } from '@/modules/development-automation/infrastructure/code-history/capabilityMatrixRead'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -40,10 +42,10 @@ const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
 
 const BATCH = [
-  ['cachedRepos', 'code-capability/infrastructure/repoEndpointRead.ts'],
-  ['codeHostConnections', 'code-capability/infrastructure/repoEndpointRead.ts'],
-  ['webhookEndpoints', 'code-capability/infrastructure/repoEndpointRead.ts'],
-  ['webhookTriggers', 'code-capability/infrastructure/capabilityMatrixRead.ts'],
+  ['cachedRepos', 'development-automation/infrastructure/code-history/repoEndpointRead.ts'],
+  ['codeHostConnections', 'development-automation/infrastructure/code-history/repoEndpointRead.ts'],
+  ['webhookEndpoints', 'development-automation/infrastructure/code-history/repoEndpointRead.ts'],
+  ['webhookTriggers', 'development-automation/infrastructure/code-history/capabilityMatrixRead.ts'],
 ] as const
 const FOREIGN_TABLES = new Set<string>(BATCH.map(([table]) => table))
 const key = (entry: { readonly table: string; readonly file: string }) =>
@@ -81,6 +83,9 @@ type RequiredArgument<
 type HistoryArgs = Parameters<typeof composeCodeHistoryQueries>
 type MatrixArgs = Parameters<typeof createCapabilityMatrixRead>
 
+const FACT_OWNERS: ReadonlySet<string> = new Set(['integration', 'source-control'])
+const moduleOf = (path: string) => /^packages\/backend\/src\/modules\/([^/]+)\//.exec(path)?.[1]
+
 describe('RFC-655 — the four code-capability crossings stay closed', () => {
   test('corpus floor: the scan really reads the backend sources', () => {
     expect(units.length).toBeGreaterThanOrEqual(701)
@@ -92,7 +97,7 @@ describe('RFC-655 — the four code-capability crossings stay closed', () => {
     const ledger = new Set(moduleDebt.entries.map(key))
     expect(BATCH_KEYS.filter((pair) => ledger.has(pair))).toEqual([])
     const codeCapability = units.filter((unit) =>
-      unit.path.startsWith(`${MODULES}code-capability/`),
+      unit.path.startsWith(`${MODULES}development-automation/`),
     )
     expect(codeCapability.length).toBeGreaterThanOrEqual(50)
     expect(
@@ -104,7 +109,10 @@ describe('RFC-655 — the four code-capability crossings stay closed', () => {
     ).toEqual([])
     expect(
       existsSync(
-        resolve(REPO_ROOT, `${MODULES}code-capability/infrastructure/repoEndpointRead.ts`),
+        resolve(
+          REPO_ROOT,
+          `${MODULES}development-automation/infrastructure/code-history/repoEndpointRead.ts`,
+        ),
       ),
     ).toBe(false)
   })
@@ -123,7 +131,7 @@ describe('RFC-655 — the four code-capability crossings stay closed', () => {
 
   test('negative control: a foreign table re-added to the matrix read, or moved verbatim into a sibling, is reported', () => {
     // One scan for the four probes and the move (each scan reads the whole corpus).
-    const path = `${MODULES}code-capability/infrastructure/capabilityMatrixRead.ts`
+    const path = `${MODULES}development-automation/infrastructure/code-history/capabilityMatrixRead.ts`
     const original = unitAt(path)
     const mutated = sourceUnit(
       path,
@@ -136,16 +144,20 @@ describe('RFC-655 — the four code-capability crossings stay closed', () => {
           .join(''),
     )
     const moved = sourceUnit(
-      `${MODULES}code-capability/infrastructure/repoEndpointRead.ts`,
+      `${MODULES}development-automation/infrastructure/code-history/repoEndpointRead.ts`,
       "import { tablesOf } from '@/platform/persistence/sessionTables'\n" +
         'export const endpoints = (db: never) => tablesOf(db).webhookEndpoints\n',
     )
-    const movedKey = 'webhookEndpoints|code-capability/infrastructure/repoEndpointRead.ts'
+    const movedKey =
+      'webhookEndpoints|development-automation/infrastructure/code-history/repoEndpointRead.ts'
     const live = new Set(crossings([...units.filter((unit) => unit.path !== path), mutated, moved]))
     expect(
       [
         ...[...FOREIGN_TABLES].map((table) =>
-          key({ table, file: 'code-capability/infrastructure/capabilityMatrixRead.ts' }),
+          key({
+            table,
+            file: 'development-automation/infrastructure/code-history/capabilityMatrixRead.ts',
+          }),
         ),
         movedKey,
       ].filter((pair) => !live.has(pair)),
@@ -160,13 +172,15 @@ describe('RFC-655 — bootstrap binds the owners into code-capability’s ports'
       'required'
     const matrix: RequiredArgument<MatrixArgs, [MatrixArgs[0], MatrixArgs[1]]> = 'required'
     expect([history, matrix]).toEqual(['required', 'required'])
-    expect(read(`${MODULES}code-capability/composition/historyQueries.ts`)).toContain(
+    expect(read(`${MODULES}development-automation/composition/codeHistoryQueries.ts`)).toContain(
       'matrix: createCodeMatrixQuery(createCapabilityMatrixRead(db, agents, codeHost)),',
     )
   })
 
   test('the matrix resolves the endpoint and reads triggers through the ports, triggers only for a resolved endpoint', () => {
-    const matrix = read(`${MODULES}code-capability/infrastructure/capabilityMatrixRead.ts`)
+    const matrix = read(
+      `${MODULES}development-automation/infrastructure/code-history/capabilityMatrixRead.ts`,
+    )
     expect(matrix).toContain(
       'const endpoint = await resolveRepoEndpoint(codeHost.endpoints, repoId)',
     )
@@ -197,25 +211,24 @@ describe('RFC-655 — bootstrap binds the owners into code-capability’s ports'
     )
   })
 
-  test('code-capability, integration and source-control import none of each other', () => {
-    const contextOf = (path: string) =>
-      /^packages\/backend\/src\/modules\/([^/]+)\//.exec(path)?.[1]
-    const forbidden: Readonly<Record<string, ReadonlySet<string>>> = {
-      'code-capability': new Set(['integration', 'source-control']),
-      integration: new Set(['code-capability']),
-      'source-control': new Set(['code-capability']),
-    }
-    const scanned = units.filter((unit) => forbidden[contextOf(unit.path) ?? ''] !== undefined)
-    expect(scanned.length).toBeGreaterThanOrEqual(300)
-    expect(
-      scanned.flatMap((unit) =>
+  test('the capability-template and code-history files, integration and source-control import none of each other', () => {
+    const family = units.filter((unit) => isCapabilityFamilyFile(unit.path))
+    expect(family.length).toBeGreaterThanOrEqual(50)
+    const owners = units.filter((unit) => FACT_OWNERS.has(moduleOf(unit.path) ?? ''))
+    expect(owners.length).toBeGreaterThanOrEqual(230)
+    const edgesTo = (from: typeof units, forbidden: (context: string, rest: string) => boolean) =>
+      from.flatMap((unit) =>
         importEdges(unit)
           .filter((edge) => {
             const target = targetModule(edge)
-            return target !== null && forbidden[contextOf(unit.path)!]!.has(target.context)
+            return target !== null && forbidden(target.context, target.rest)
           })
           .map((edge) => `${unit.path} -> ${edge.specifier}`),
-      ),
+      )
+    expect(edgesTo(family, (context) => FACT_OWNERS.has(context))).toEqual([])
+    // An import names the target without its extension; the family test takes a file.
+    expect(
+      edgesTo(owners, (context, rest) => isCapabilityFamilyFile(`${MODULES}${context}/${rest}.ts`)),
     ).toEqual([])
   })
 })

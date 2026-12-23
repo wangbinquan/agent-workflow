@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
+import { isCapabilityFamilyFile } from './architecture/capabilityFamilies'
 
+const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const BACKEND_SRC = resolve(import.meta.dir, '..', 'src')
 const SHARED_SRC = resolve(import.meta.dir, '..', '..', 'shared', 'src')
 const FRONTEND_SRC = resolve(import.meta.dir, '..', '..', 'frontend', 'src')
@@ -63,9 +65,12 @@ describe('RFC-308 hard-cut source inventory', () => {
     expect(ordinary).toContain('.prepare()')
     expect(ordinary).toContain('.publish(')
     expect(consumer).toContain('bindWorkspaceChangePublication')
-    const codeCapability = sourceFiles(join(BACKEND_SRC, 'modules', 'code-capability'))
-      .map((path) => readFileSync(path, 'utf8'))
-      .join('\n')
+    // RFC-732: code-capability is two families of development-automation now; the module itself may use source-control.
+    const families = sourceFiles(join(BACKEND_SRC, 'modules', 'development-automation')).filter(
+      (path) => isCapabilityFamilyFile(relative(REPO_ROOT, path).replaceAll('\\', '/')),
+    )
+    expect(families.length).toBeGreaterThanOrEqual(50)
+    const codeCapability = families.map((path) => readFileSync(path, 'utf8')).join('\n')
     expect(codeCapability).not.toMatch(/modules\/(?:source-control|task-execution)\//)
     expect(consumer).not.toMatch(
       /modules\/source-control\/(?:application|domain|infrastructure|composition)/,

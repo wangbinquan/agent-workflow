@@ -6,7 +6,7 @@ import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestric
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { createLogger } from '@/platform/logging/logger'
-import type { CodeHistoryQueryReader as ImportedCodeHistoryReader } from '@/modules/code-capability/composition/historyQueries'
+import type { CodeHistoryQueryReader as ImportedCodeHistoryReader } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
 import { createTaskWorktreeLocator } from '@/modules/task-execution/composition'
 // RFC-392: passive HTTP composition from the application graph's session bundles.
@@ -93,7 +93,7 @@ import { composeResourceCatalogOverviewQuery } from '@/modules/resource-catalog/
 import { composeSystemOverviewQuery } from '@/modules/system-operations/composition/overview'
 import { composeRuntimeProbeConfigFence } from '@/modules/runtime-management/composition/runtimeManagement'
 import { ForbiddenError, NotFoundError } from '@/platform/errors/domainErrors'
-import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
+import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeCapabilityCodeHostPorts } from './codeCapabilityCodeHost'
 import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/composition'
 import { composeChangeNarrativeRunner } from '@/modules/task-execution/composition/changeNarrativeRunner'
@@ -118,7 +118,7 @@ import {
   createWorkgroupTaskRoomDynamicWorkflow,
   mountAclEndpoints,
 } from '@/modules/resource-catalog/composition'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import type { ChildTaskBudgetRuntime } from '@/modules/task-execution/composition'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { listDigitalEmployeeAgentTemplates } from '@/modules/development-automation/public/participants'
@@ -808,7 +808,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         codeHistoryQueries,
         capabilityTemplates: capabilityTemplateOperations,
         capabilityTemplateAcl,
-        // RFC-641: resource-catalog's generic ACL endpoint mount, handed to the code-capability binding.
+        // RFC-641: resource-catalog's generic ACL endpoint mount, handed to the capability templates' binding.
         mountAclEndpoints,
       }),
     })

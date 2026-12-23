@@ -205,7 +205,7 @@ describe('RFC-642 ② —— 类型：每个 context 一处声明', () => {
       ),
     ].sort()
     expect(ports.every((path) => PORT.test(path.replace(/\.ts$/, '')))).toBe(true)
-    expect(ports.length).toBe(17)
+    expect(ports.length).toBe(16)
     for (const path of ports) {
       const shape = portShape(path, readFileSync(join(SRC, path), 'utf8'))
       expect([path, shape.slice(0, 2)]).toEqual([path, PORT_SHAPE])

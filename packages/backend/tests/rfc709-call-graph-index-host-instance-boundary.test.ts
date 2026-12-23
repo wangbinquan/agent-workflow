@@ -639,7 +639,7 @@ describe('RFC-709 ④ negative controls', () => {
   })
 
   test('the map’s old name is reported near the cache only; the invalidator’s anywhere', () => {
-    const elsewhere = SRC + 'modules/code-capability/application/forgedIndex.ts'
+    const elsewhere = SRC + 'modules/development-automation/application/forgedIndex.ts'
     expect(
       callGraphIndexFindings([
         ...forged(),
@@ -654,7 +654,7 @@ describe('RFC-709 ④ negative controls', () => {
       ]),
     ).toEqual([
       'removed name:_indexCache@modules/workspace-insight/application/forgedIndex.ts',
-      'removed name:invalidateCallGraphIndex@modules/code-capability/application/forgedIndex.ts',
+      'removed name:invalidateCallGraphIndex@modules/development-automation/application/forgedIndex.ts',
     ])
   })
 

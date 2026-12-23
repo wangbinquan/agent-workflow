@@ -19,7 +19,7 @@ export const OPERATION_ID_PREFIXES: Readonly<Record<string, string>> = Object.fr
   'system-operations': 'modules/system-operations',
   'task-execution': 'modules/task-execution',
   // Prefixes a module owns besides its name: resource-catalog's per-kind catalogs (descriptors), integration's
-  // schedules and code-capability's templates (compatibility ids, prefixes kept from RFC-670).
+  // schedules and development-automation's templates (compatibility ids, prefixes kept from RFC-670).
   'agent-catalog': 'modules/resource-catalog',
   'mcp-catalog': 'modules/resource-catalog',
   'plugin-catalog': 'modules/resource-catalog',
@@ -27,7 +27,7 @@ export const OPERATION_ID_PREFIXES: Readonly<Record<string, string>> = Object.fr
   'workflow-catalog': 'modules/resource-catalog',
   'workgroup-catalog': 'modules/resource-catalog',
   'scheduled-task': 'modules/integration',
-  'capability-catalog': 'modules/code-capability',
+  'capability-catalog': 'modules/development-automation',
   // Minted by the platform: the route-derived ids of routes no owner names (`declareHttpOperation`), and the MCP
   // transport's two local operations.
   'legacy-http': 'platform/operations',

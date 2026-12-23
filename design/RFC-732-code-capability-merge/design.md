@@ -1,6 +1,6 @@
 # RFC-732 设计：code-capability 兼容岛并入 development-automation
 
-路径相对 `packages/backend/src/`；CC = `modules/code-capability/`，DA = `modules/development-automation/`。调研全文（只读 subagent，HEAD `8b9c918c7` 的 scratch 副本里整批实做，179 个文件、+827/−815、57 个改名）在本会话的 scratch 里，结论与依据摘入本文。
+路径相对 `packages/backend/src/`；CC = `modules/code-capability/`，DA = `modules/development-automation/`。调研全文（只读 subagent，HEAD `8b9c918c7` 的 scratch 副本里整批实做，179 个文件、+827/−815、57 个改名）在本会话的 scratch 里，结论与依据摘入本文。设计门的记录见 §7。
 
 ## 0. 本次裁定（按用户 2026-12-04 授权，可推翻）
 
@@ -15,8 +15,9 @@
    `infrastructure/code-history/codeHistoryPackageCodec.ts`（它本来就是存储代码）。不换成 DA 自己的 `canonicalJson`：两者的字节不同，而这些字节是存储格式与摘要。
 4. **登记一条必需边**：并入后实现 resource-catalog 的 `CapabilityTemplatePackageMutationOwner` 的是 DA。DA → RC 本来就在图上（实线），按 RFC-555 等先例再登记为虚线（实现对方要求的端口）：RFC-294 design 的图与 `rfc294Target.ts`，边数 110 → 111，无环。
    装配不变：ACL 身份、资源包 owner 与目录行都由 bootstrap 交给 resource-catalog。
-5. **守卫不丢牙齿**：靠目录名找到兼容岛的守卫改为找两个族（以及以它们命名的单个文件）；`rfc655`（CC、integration、source-control 互不 import）不改就会“绿着、什么也不查”，因为 DA → source-control 是允许的边，通用的边守卫不再反对。
-   调研在两族文件里植入 12 处违规，并入前抓得到的并入后都抓得到。新守卫：目录不回来、生产 import 不解析到它、不是模块的 owner 只有这两个标签、两个标签恰好是今天的表。
+5. **守卫不丢牙齿**：靠目录名找到兼容岛的守卫改为找两个族与族外的单个文件。哪些文件算，只在 `tests/architecture/capabilityFamilies.ts` 定义一处，`rfc308`、`rfc349`、`rfc655` 与新守卫共用，并带下限（一个文件也找不到时要失败）；
+   各写各的模式会漏掉单个文件（`migration/probes.ts` import source-control 时没有一处报）。`rfc655`（CC、integration、source-control 互不 import）不改就会“绿着、什么也不查”，因为 DA → source-control 是允许的边，通用的边守卫不再反对。
+   设计门植入 48 处违规：并入前抓得到的并入后都抓得到，除了变成同模块 import 的两处。新守卫：目录不回来、生产 import 不解析到它、不是模块的 owner 只有这两个标签、两个标签恰好是今天的表。
 6. **同一模块里的重复与没有读者的导出一并收掉**（对外不可见，§3）。
 7. **名字**：“代码能力”（RFC-304 的概念，`CODE_CAPABILITIES`、`CodeCapabilityId`）保留；只是模块名的改掉——`CodeCapabilityDemoSeed*` → `CapabilityTemplateDemoSeed*`、`CodeCapabilityCodeHostPorts` 与 `bootstrap/codeCapabilityCodeHost.ts` →
    `CodeHistoryCodeHostPorts` 与 `bootstrap/codeHistoryCodeHost.ts`。
@@ -32,33 +33,41 @@
 
 ## 2. 布局
 
-| 层                    | `capability-templates/`                                                                                   | `code-history/`                                                                                                    | 其他                                                                                                                                     |
-| --------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| domain                | capabilityRegistry、stageContract、stageGraph、templateLayers、templateUpstream                           | codeHistoryPackage（表与记录）、deliveryChain、historyQueryProjection、repairActions、repoProvider、stateViewScale |                                                                                                                                          |
-| application           | capabilityTemplateOperations、templateUpstreamStatus、demoSeed                                            | codeMatrixQuery、codeMetricsQuery、readinessFacts、resolveRepoEndpoint                                             | `adapters/resource-catalog-adapter`（RFC-609 的指定适配器）                                                                              |
-| application/ports     | 模板存储、上游存储、示例写入                                                                              | 矩阵、指标、交付、轮次、工作项、历史读者与索引、代码平台事实、查询合同                                             | `actor` 用 DA 的                                                                                                                         |
-| infrastructure        | 目录行（资源包一半）、存储、上游存储、示例、资源包提交与 owner                                            | 矩阵读取、索引的清单 / 建 / 读、包的编解码与读者                                                                   | `configAclIdentity`（第五种类型）、`migration/probes`、`persistence/{capabilityTemplateSchema,codeHistorySchema,codeHistoryQuerySchema}` |
-| inbound / composition | `http/capabilityTemplateRoutes`、`composition/capabilityTemplateOperations`、`capabilityTemplateDemoSeed` | `http/codeRoutes`、`composition/codeHistoryQueries`                                                                | 并入 `composition.ts`、`composition/{mcp,schema}`、`http/operationRefs`、`public/types`；`composition/conversion` 新增                   |
+| 层                    | `capability-templates/`                                                                                   | `code-history/`                                                                                                                   | 其他                                                                                                                                     |
+| --------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| domain                | capabilityRegistry、stageContract、stageGraph、templateBody、templateLayers、templateUpstream             | cellReadiness、codeHistoryPackage（表与记录）、deliveryChain、historyQueryProjection、repairActions、repoProvider、stateViewScale |                                                                                                                                          |
+| application           | capabilityTemplateOperations、templateUpstreamStatus、demoSeed                                            | codeMatrixQuery、codeMetricsQuery、readinessFacts、resolveRepoEndpoint                                                            | `adapters/resource-catalog-adapter`（RFC-609 的指定适配器）                                                                              |
+| application/ports     | 模板存储、上游存储、示例写入                                                                              | 矩阵、指标、交付、轮次、工作项、历史读者与索引、代码平台事实、查询合同                                                            | `actor` 用 DA 的                                                                                                                         |
+| infrastructure        | 目录行（资源包一半）、存储、上游存储、示例、资源包提交与 owner                                            | 矩阵读取、索引的清单 / 建 / 读、包的编解码                                                                                        | `configAclIdentity`（第五种类型）、`migration/probes`、`persistence/{capabilityTemplateSchema,codeHistorySchema,codeHistoryQuerySchema}` |
+| inbound / composition | `http/capabilityTemplateRoutes`、`composition/capabilityTemplateOperations`、`capabilityTemplateDemoSeed` | `http/codeRoutes`、`composition/codeHistoryQueries`                                                                               | 并入 `composition.ts`、`composition/{mcp,schema}`、`http/operationRefs`、`public/types`；`composition/conversion` 新增                   |
 
 schema 文件名必须以 `Schema.ts` 结尾（持久化面守卫的模式），两个贡献在 `bootstrap/persistenceSchema.ts` 的次序不变（次序进契约摘要）。
+两处守卫只认名叫 `schema` 的文件（`rfc395-session-table-imports`、`tableOwnership.ts`），放宽到 `*Schema`，带负对照：不放宽，绕过 `tablesOf(db)` 直接 import 表对象就没有守卫拦——SQLite 用例全过，PostgreSQL 上每次写都失败。
 
 ## 3. 清理（对外不可见）
 
 - **ACL 身份**：`capabilityTemplateCatalogRows.ts` 的 ACL 一半与 `configAclIdentity.ts` 逐语句相同 → 后者加 `capability_template` 一项，前者只留资源包的行；bootstrap 从一处装配五种类型。
-- **快照与摘要**：模板操作与上游状态各有一份 `mergeableSnapshot` 与模板摘要（摘要决定“上游是否变了”，两份会漂移）→ 一份，两处共用。
-- **能力名单**：迁移分析器里的副本只因为架构锁不许 import → 用 `CODE_CAPABILITIES`。
+- **快照与摘要**：模板操作与上游状态各有一份 `mergeableSnapshot` 与模板摘要（两者随副本落库，在 REST 与迁移报告里可见，两份会漂移；上游是否变了由版本号判断）→ 一份，两处共用。
+- **能力名单**：迁移分析器里的副本因为架构锁不许 import → 用 `CODE_CAPABILITIES`。副本的另一个理由（名单是封闭的历史集合）由已有用例承担：`rfc304-stage-contract`「the five capabilities are the closed set」按次序钉住五个名字（把前两个对调，实测会失败）。
+- **上游的报告与合并归模板**：`composeCodeHistoryQueries` 里混着唯一会写的一项（`templateUpstream`），而代码历史的路由从不读它 → 由模板的装配给出（`composeTemplateUpstreamOperations`），模板路由直接收它，历史查询只剩读。
+- **矩阵格的就绪判断归 `code-history`**：`deriveReadiness` 与它的类型住在模板的 `templateLayers.ts`，读者全在另一族，而且并入后同一模块有两个 `ReadinessInput`（另一个是交付任务的）→ 移到 `domain/code-history/cellReadiness.ts`，改名 `CellReadinessInput`。
 - **一行的选择器**（`return history.metrics` 等四个）内联；没有读者的再导出删去（14 张表的再导出、装配里的三处、示例回执类型）。
-- **没有生产读者的导出**：没有任何读者的删除（`deliveryChain` 的五个函数、`stateViewScale` 只供用例的几个常量与函数随用例去留）；只供用例的合同自检（`checkBuiltinContracts`、`checkStageGraphSoundness`、`validateStageContract`）与索引的对拍预言
-  （`createCodeHistoryPackageReader`）迁到用例旁（`tests/helpers/`），它们仍证明四份冻结合同成立、索引与归档一致。
-- **文档与账本**：删去 `docs/env-flags.md` 描述已删文件的 `AW_CWI_*` 一节；`commons-debt.json` 的 `DE-12` 已不成立（删行、基线减一），`ACL-05` 换锚点；`guard-manifest.json` 加新守卫并把行数重算；提到兼容岛的十来处注释改写。
+- **没有生产读者的导出**（设计门逐个核对，后端源码与用例、前端、shared、e2e、脚本都搜过）：
+  - 删除：`describeDelivery`、`describeQueue`、`needsAttention`、`stepIndex`、`QueueDetail`、`DELIVERY_STEPS`（类型保留）；`VIRTUALISE_THRESHOLD`、`describeHidden`、`shouldVirtualise`、`stageMayHaveAttempts`；`FRAMEWORK_ONLY_FIELDS`、`BindingWriteRejection`、
+    `rejectFrameworkOnlyFields`；`packagedUpstreamState`。只测它们的 10 个用例一并删除。`ATTEMPT_PAGE` 删除，`ATTEMPTS_PER_ROUND`、`WindowRequest`、`WindowResult` 与四个 `*_CONTRACT` 不再导出。
+  - 迁到用例旁：合同自检（`registeredCapabilities`、`validateStageContract`、`checkBuiltinContracts`、`checkStageGraphSoundness` → `tests/helpers/stageContractChecks.ts`）与索引的对拍预言（`createCodeHistoryPackageReader` → `tests/helpers/codeHistoryPackageReader.ts`），
+    它们仍证明四份冻结合同成立、索引与归档一致。
+  - 留下：索引读者的 `rows` 与 `find`。它们没有生产读者，但那是 RFC-602 定的诊断面，去留要连同它们读的两张表一起定（那是契约改动），不在本 RFC。
+- **文档与账本**：删去 `docs/env-flags.md` 描述已删文件的 `AW_CWI_*` 一节；`commons-debt.json` 的 `DE-12` 已不成立（保留该行并写 `resolvedIn`，RFC-317 的清单要求 P3 行逐条对应；基线不变），`ACL-05` 换锚点；`guard-manifest.json` 加新守卫并把行数重算；提到兼容岛的十来处注释改写。
+- **关波**：架构报告里还记在 W4-E8 名下的 165 条改记 W9-D，同此前关闭的波。
 
 ## 4. 测试策略
 
-- **守卫**：§0 第 5 条，带负对照；植入违规的前后对照（12 处）在实现上重做一遍。
+- **守卫**：§0 第 5 条，带负对照；植入违规的前后对照（48 处）由设计门在整批实现上做过。
 - **行为**：执行到这些代码的约 40 个用例文件两个引擎各跑一遍，只改 import 路径与清理迁走的符号；断言不变。
 - **标识不变**：并入前后全部字符串字面量的差集（调研的工具）只许多出编解码的类型名与改名带来的文件路径。
-- **契约不变**：`schema-history.ts --check`，加一条用例：契约摘要等于并入前的值由历史头比对保证，不另钉常量。
-- **清理的回归**：五种 ACL 类型的读写（两个引擎）、模板上游的“变没变”在写入与报告两处一致、迁移分析器对五个能力名的分类。
+- **契约不变**：`schema-history.ts --check`（每次推送都跑，比对历史头），不另加用例。
+- **清理的回归**：五种 ACL 类型的读写（两个引擎）；用一个固定模板钉住摘要常量与快照的字段次序（少一个字段或换个次序，原来没有用例会失败）；迁移分析器对五个能力名的分类。
 - **升级与降级**：SQLite 守护进程旧 → 新 → 旧，同一组请求的回答相同（调研做过，实现上重做）；PostgreSQL 靠契约摘要相同。
 
 ## 5. RFC-294 演进
@@ -69,3 +78,12 @@ W4-E8 收口：物理模块 19 → 18，全部是目标上下文；兼容岛在 
 
 - **偏离**：两个持久化标签与模块名不同（第 2 条），由守卫钉死，重编基线时可改。
 - **余项**：五件产品事项（等用户）；`repoProvider` 与 integration 的 `repositoryProviderMatch` 回答同一问题而结论会不同（配置了两个代码平台时，兼容岛认不出普通的 SSH 地址）——收成一份会改变矩阵的回答，随产品决定再做。
+
+## 7. 设计门（2026-12-22，只读 subagent，只审功能）
+
+结论：通过，没有阻断项；四条应修与各条小项都已折入上文。门在 scratch 副本里按两个提交整批实现：
+
+- **行为**：真实守护进程在两个引擎上各回答 381 个请求，并入前、提交一、提交二三版没有差别；旧 → 新 → 旧各走一遍，只差生成的 id 与没有 `ORDER BY` 的列表次序；三版各转换一次旧库，结果相同；契约摘要 255 张表逐位相同；提交二的生产二进制回答相同。
+- **用例**：提交二两个引擎 339 个文件 5,570 过、0 败；迁移层 295 个文件里 7 条 PostgreSQL 用例在忙的机器上超时，四个文件单独重跑 64 / 64；守卫 472 个文件 4,293 过、0 败。
+- **应修**：S1 两处守卫认不出改了名的 schema 文件（§2）；S2 兼容岛的文件集只能有一处定义（§0 第 5 条）；S3 `DE-12` 不能删行（§3）；S4 摘要与快照要有用例钉住（§3、§4）。
+- **没有守卫拦、并入前也没有的**：历史表在建索引之外被写、应用层 import 数据库客户端，不在本 RFC 扩大。

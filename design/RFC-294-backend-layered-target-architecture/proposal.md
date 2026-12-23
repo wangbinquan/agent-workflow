@@ -60,8 +60,8 @@
 
 ## 1. 摘要裁决
 
-后台采用**模块化单体**。按业务领域划分限界上下文，模块内部按实际职责分层。当前 19 个模块目录包含一个兼容岛
-`code-capability`，目标仍为 §3 G2 的 18 个业务上下文，W4-E8 保留原定并入方向。简单用例无需创建空层或纯转发接口。
+后台采用**模块化单体**。按业务领域划分限界上下文，模块内部按实际职责分层。当前 18 个模块目录就是 §3 G2 的 18 个业务上下文
+（兼容岛 `code-capability` 已由 RFC-732 并入 development-automation）。简单用例无需创建空层或纯转发接口。
 
 | 做设计时要回答的问题 | 裁决 | 依据 |
 | --- | --- | --- |
@@ -216,8 +216,8 @@ S9～S13 已关闭，相关计数归零：
 | `system-operations`          | 备份 / 恢复 / 诊断编排、执行权（standby / active / frozen）端口；不拥有业务策略                                                                                          |
 | `platform`（非业务 context） | 持久化 / 事务、进程 / runtime 机制、事件 outbox、配置、后台生命周期机制、错误 / 观测、厂商协议客户端                                                                     |
 
-`code-capability` 不是目标 context：它的历史查询与 capability template 写入是待吸收的兼容岛（目标 owner 为
-development-automation），不得在其中新增能力。跨域共享只能是稳定值对象、port 或领域事件。
+`code-capability` 不是目标 context：它的历史查询与 capability template 写入已由 RFC-732 并入 development-automation，只留下两个
+持久化 owner 标签（design §8）。跨域共享只能是稳定值对象、port 或领域事件。
 
 ### G3：执行结构如实分层
 

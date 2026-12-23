@@ -4,7 +4,7 @@ import { afterEach, expect, test } from 'bun:test'
 import {
   composeCodeHistoryQueries,
   createCodeHistoryQueryReader,
-} from '@/modules/code-capability/composition/historyQueries'
+} from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { describeEachProvider } from './helpers/eachProvider'
 import {

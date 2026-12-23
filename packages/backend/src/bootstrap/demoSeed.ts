@@ -5,7 +5,7 @@
 
 import { DEMO_RESOURCE_ID_PREFIX, SYSTEM_USER_ID } from '@agent-workflow/shared'
 
-import type { CodeCapabilityDemoSeedParticipant } from '@/modules/code-capability/public/types'
+import type { CodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/public/types'
 import type { DemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/public/participants'
 import type { InstallationSeedCompletionPort } from '@/modules/system-operations/public/participants'
 import { createLogger } from '@/platform/logging/logger'

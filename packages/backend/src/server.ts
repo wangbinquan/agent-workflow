@@ -99,12 +99,10 @@ import {
 } from '@/modules/intent/composition/routes'
 import { mountTaskWorkspaceInsightRoutes } from '@/modules/workspace-insight/composition'
 import { mountTaskCatalogRoutes } from '@/modules/task-catalog/composition'
+import { mountDigitalEmployeeRoutes } from '@/modules/digital-employee/composition'
 import {
   mountCapabilityTemplateRoutes,
   mountCodeRoutes,
-} from '@/modules/code-capability/composition/routes'
-import { mountDigitalEmployeeRoutes } from '@/modules/digital-employee/composition'
-import {
   mountDevelopmentCaseRoutes,
   mountDevelopmentConfigRoutes,
   mountDevelopmentMissionRoutes,

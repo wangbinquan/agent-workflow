@@ -11,11 +11,11 @@
 - **RFC-732-T4 清理**：ACL 身份、快照与摘要、能力名单、选择器、没有读者的导出、只供用例的代码、名字。
 - **RFC-732-T5 文档**：RFC-294 三件套、`docs/env-flags.md`、`docs/module-contract-testing.md`、两条债、注释。
 
-依赖：T1 → T2 / T3；T4 在 T1 之后；T5 收尾。提交一 = T1～T3 与 T5 的相应部分，提交二 = T4 与余下的 T5。
+依赖：T1 → T2 / T3；T4 在 T1 之后；T5 收尾。提交一 = T1～T3 与 T5（文档与账本），提交二 = T4。
 
 ## 2. 验证（全部写完之后集中进行）
 
-1. 静态：`tsgo`（全部包）、eslint、prettier、`lint:promises`、depcheck、`sync:backend-pool --check`、`architecture-report --gates`、`schema-history.ts --check`。
+1. 静态：`tsgo`（全部包）、eslint、prettier、`lint:promises`、depcheck、`sync:backend-pool --check`、`schema-history.ts --check`；`architecture-report --gates` 只打印数字，与预期逐个对照（模块 18、边 111）。
 2. 核心层：CI 同形的 SQLite 四分片（含整个 `tests/architecture`）。
 3. PostgreSQL：执行到这两个族的用例与 CI PostgreSQL 通道。
 4. 植入违规的前后对照；字面量差集；SQLite 守护进程的升级与降级。
@@ -24,5 +24,5 @@
 
 - [ ] AC-1：目录不存在、模块数 18、守卫带负对照。
 - [ ] AC-2：标签恰好 2 + 12 张表，契约摘要不变，无新历史版本。
-- [ ] AC-3：对外标识逐字相同，行为用例只改 import。
+- [ ] AC-3：对外标识逐字相同，行为用例只改 import 与随清理改名、迁走的符号。
 - [ ] AC-4：植入违规的前后对照不漏。

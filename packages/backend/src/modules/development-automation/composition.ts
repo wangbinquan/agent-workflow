@@ -518,6 +518,12 @@ export {
 export { mountDevelopmentConfigRoutes } from './inbound/http/developmentConfigRoutes'
 export { mountDevelopmentMissionRoutes } from './inbound/http/developmentMissionRoutes'
 export { mountMissionInputUploadRoutes } from './inbound/http/missionInputUploadRoutes'
+// RFC-439: the capability templates' and the read-only code history's HTTP bindings.
+export {
+  mountCapabilityTemplateRoutes,
+  type CapabilityTemplateRouteDeps,
+} from './inbound/http/capabilityTemplateRoutes'
+export { mountCodeRoutes, type CodeHistoryRouteQueries } from './inbound/http/codeRoutes'
 
 // RFC-518: the CrewStation / task-image adapters live in infrastructure/crewstation; bootstrap takes them here.
 export { composeCrewStationDevelopmentEvidence } from './infrastructure/crewstation/crewstationEvidence'

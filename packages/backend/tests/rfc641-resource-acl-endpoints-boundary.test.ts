@@ -1,17 +1,17 @@
 // RFC-641 — 资源 ACL 端点挂载归 resource-catalog（RFC-294 S14 第四步）。
 //
 // 为什么存在：legacy `routes/` 的最后一个文件 `resourceAcl.ts`（按模板为任一 ACL 资源类型挂出 `GET/PUT {base}/:id/acl`）迁入
-// resource-catalog 的 `inbound/http/resourceAclRoutes.ts`，`routes/` 清空。code-capability 的能力模版路由原来直接取它；改为由 bootstrap
+// resource-catalog 的 `inbound/http/resourceAclRoutes.ts`，`routes/` 清空。能力模版路由（今 development-automation）原来直接取它；改为由 bootstrap
 // 注入挂载函数，路由里那一处调用逐字不变（两道既有守卫按调用原文认它：`api-contract-coverage`、`rfc317-acl-write-gate-guard`）。
 //
 // 锁四件事：
 // ① 旧文件不在，`routes/` 下没有文件；全仓“没有说明符再解析到它、也没有文件落进 `routes/`”的扫描登记在
 //    `architecture/rfc624-migration-reference-guard.test.ts`（规则 `RFC641_RULE`，旧前缀 `routes/`）。
-// ② 归位：挂载函数在 resource-catalog 的入站层、由模块根转出；code-capability 不取 resource-catalog 的内部，挂载函数从依赖取。
+// ② 归位：挂载函数在 resource-catalog 的入站层、由模块根转出；能力模版所在的模块不取 resource-catalog 的内部，挂载函数从依赖取。
 // ③ 装配：bootstrap 把模块根转出的挂载函数放进能力模版路由依赖。
 // ④ 行为（不需要数据库）：按能力模版的配置形状挂出的端点，缺省 404 码、PAT 拒写、载荷校验、内置只读与读写结局。
 //
-// 覆盖范围（C12）：② 的 code-capability 扫描覆盖它的全部源文件；④ 只在合成路由上判定。
+// 覆盖范围（C12）：② 的扫描覆盖 development-automation 的全部源文件；④ 只在合成路由上判定。
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
@@ -23,15 +23,15 @@ import { errorHandler } from '@/platform/http/errorResponse'
 import { REQUEST_PRINCIPAL_KEY } from '@/platform/http/requestPrincipal'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { mountAclEndpoints } from '@/modules/resource-catalog/composition'
-import { mountCapabilityTemplateRoutes } from '@/modules/code-capability/composition/routes'
-import type { CapabilityTemplateAclMount } from '@/modules/code-capability/inbound/http/capabilityTemplateRoutes'
+import { mountCapabilityTemplateRoutes } from '@/modules/development-automation/composition'
+import type { CapabilityTemplateAclMount } from '@/modules/development-automation/inbound/http/capabilityTemplateRoutes'
 import { RFC641_OLD, RFC641_RULE } from './helpers/rfc624MigrationReferenceRules'
 import { repoTsFiles } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
 const RC = 'modules/resource-catalog/'
-const CC = 'modules/code-capability/'
+const CC = 'modules/development-automation/'
 const MOUNTER = RC + 'inbound/http/resourceAclRoutes.ts'
 const CAPABILITY_ROUTES = CC + 'inbound/http/capabilityTemplateRoutes.ts'
 
@@ -85,7 +85,7 @@ function targetOf(fromSrcRelative: string, specifier: string): string | null {
 }
 
 /**
- * What code-capability must not reach (②): resource-catalog outside its exact public and its required-SPI contract
+ * What development-automation must not reach (②): resource-catalog outside its exact public and its required-SPI contract
  * (`composition/required-ports`, RFC-294's one sanctioned composition edge), and the emptied routes/.
  */
 function capabilityOffender(path: string, specifier: string): boolean {
@@ -119,8 +119,8 @@ describe('RFC-641 ② —— 归位', () => {
     expect(specifiers(MOUNTER, read(MOUNTER))).toContain('../../domain/systemResources')
   })
 
-  test('code-capability 不取 resource-catalog 的内部，挂载函数从依赖取、调用的类型与基路径不变', () => {
-    const files = walk(join(SRC, 'modules', 'code-capability')).map(srcRelative)
+  test('development-automation 不取 resource-catalog 的内部，挂载函数从依赖取、调用的类型与基路径不变', () => {
+    const files = walk(join(SRC, 'modules', 'development-automation')).map(srcRelative)
     expect(files.length).toBeGreaterThan(20)
     for (const path of files) {
       const offenders = specifiers(path, read(path)).filter((specifier) =>

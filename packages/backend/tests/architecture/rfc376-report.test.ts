@@ -405,8 +405,8 @@ describe('RFC-376 committed report contract', () => {
     )
     expect(Object.keys(first.counts).length - compositionIds.length - unconsumedIds.length).toBe(22)
     const publicContexts = new Set(first.publicSurfaces.map((entry) => entry.context))
-    // RFC-590: task-catalog is assembled through its composition only and has no public surface (19 modules, 18 with one).
-    expect(publicContexts.size).toBeGreaterThanOrEqual(18)
+    // RFC-590: task-catalog is assembled through its composition only and has no public surface (18 modules, 17 with one).
+    expect(publicContexts.size).toBeGreaterThanOrEqual(17)
     expect(unconsumedIds.sort()).toEqual(
       [...publicContexts].map((context) => `unconsumed-public-symbols-${context}`).sort(),
     )
@@ -418,7 +418,7 @@ describe('RFC-376 committed report contract', () => {
         return module === undefined ? [] : [module]
       }),
     )
-    expect(compositionModules.size).toBeGreaterThanOrEqual(19)
+    expect(compositionModules.size).toBeGreaterThanOrEqual(18)
     expect(compositionIds.sort()).toEqual(
       [...compositionModules].map((module) => `composition-control-flow-${module}`).sort(),
     )

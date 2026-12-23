@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (842 files). */
+/** Pure read-only core backend tests (843 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -764,6 +764,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc716-backup-operation-domain.test.ts',
   'packages/backend/tests/rfc720-employee-case-members-owner-boundary.test.ts',
   'packages/backend/tests/rfc726-workspace-ref-codec.test.ts',
+  'packages/backend/tests/rfc732-code-capability-merge-boundary.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-gate-single-source.test.ts',
   'packages/backend/tests/routes-no-cast.test.ts',
@@ -849,7 +850,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (187 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (189 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -944,6 +945,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc726-workspace-ref-brand-boundary.test.ts',
   'packages/backend/tests/architecture/rfc730-workspace-insight-snapshot-participants-boundary.test.ts',
   'packages/backend/tests/rfc294-architecture-preflight.test.ts',
+  'packages/backend/tests/rfc310-architecture-lock.test.ts',
   'packages/backend/tests/rfc310-digital-employee-os-architecture.test.ts',
   'packages/backend/tests/rfc328-architecture-guards.test.ts',
   'packages/backend/tests/rfc395-ii-pre-architecture-lock.test.ts',
@@ -1037,6 +1039,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc710-materializing-spaces-host-instance-boundary.test.ts',
   'packages/backend/tests/rfc711-task-execution-runtime-instance-boundary.test.ts',
   'packages/backend/tests/rfc720-employee-case-members-owner-boundary.test.ts',
+  'packages/backend/tests/rfc732-code-capability-merge-boundary.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
 ] as const)
 

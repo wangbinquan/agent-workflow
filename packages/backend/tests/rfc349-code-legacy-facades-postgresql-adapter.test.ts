@@ -8,8 +8,8 @@ import { nativeTableSets, persistenceSchemaBinding } from '@/bootstrap/persisten
 import { withNativeTransactions } from './helpers/nativeTransactions'
 import { describe, expect, test } from 'bun:test'
 
-import type { CapabilityTemplateRecord } from '@/modules/code-capability/application/ports/capabilityTemplatePersistence'
-import { createCapabilityTemplatePersistence } from '@/modules/code-capability/infrastructure/capabilityTemplatePersistence'
+import type { CapabilityTemplateRecord } from '@/modules/development-automation/application/ports/capability-templates/capabilityTemplatePersistence'
+import { createCapabilityTemplatePersistence } from '@/modules/development-automation/infrastructure/capability-templates/capabilityTemplatePersistence'
 // RFC-730: the task insight snapshot replaced the code-workspace queries (the same task / mount / node-run reads).
 import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'

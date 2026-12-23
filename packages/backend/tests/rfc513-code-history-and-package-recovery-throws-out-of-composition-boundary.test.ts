@@ -18,7 +18,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
 import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
-import { CodeHistoryReadError } from '@/modules/code-capability/domain/codeHistoryPackage'
+import { CodeHistoryReadError } from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
 import { requireExclusiveRecoverySelection } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
 import { repositoryText, sourceUnit } from './architecture/census'
 
@@ -28,10 +28,10 @@ const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
 const parse = (path: string, text: string) => sourceUnit(path, text).source
 
-const CC = 'modules/code-capability'
+const CC = 'modules/development-automation'
 const RC = 'modules/resource-catalog'
 const MAINTENANCE = `${RC}/application/resourcePackageMaintenance`
-const HISTORY_ROOT = `${CC}/composition/historyQueries`
+const HISTORY_ROOT = `${CC}/composition/codeHistoryQueries`
 const MAINTENANCE_ROOT = `${RC}/composition/resourcePackageMaintenance`
 /** design §3: every listed name with the one file that declares it. */
 const LISTED: readonly (readonly [string, string])[] = [
@@ -280,7 +280,7 @@ describe('RFC-513 ① 清单里的名字只在各自的位置声明', () => {
 })
 
 describe('RFC-513 ② composition 只装配', () => {
-  test('code-capability 组合层的每个文件与 resourcePackageMaintenance.ts 都没有控制流、不构造错误', () => {
+  test('development-automation 组合层的每个文件与 resourcePackageMaintenance.ts 都没有控制流、不构造错误', () => {
     const dir = join(SRC, CC, 'composition')
     const files = readdirSync(dir)
       .filter((name) => name.endsWith('.ts'))

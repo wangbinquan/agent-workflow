@@ -11,8 +11,10 @@
 // `createComposedApp` as `mcpTools`: src/server.ts takes nothing from bootstrap/), which mounts the transport with it
 // and registers its catalog projection after the routes are mounted.
 import { createCollaborationMcpTools } from '@/modules/collaboration/composition/mcp'
-import { CAPABILITY_TEMPLATE_MCP_RESOURCE_KIND } from '@/modules/code-capability/composition/mcp'
-import { DEVELOPMENT_AUTOMATION_MCP_TOOLS } from '@/modules/development-automation/composition/mcp'
+import {
+  CAPABILITY_TEMPLATE_MCP_RESOURCE_KIND,
+  DEVELOPMENT_AUTOMATION_MCP_TOOLS,
+} from '@/modules/development-automation/composition/mcp'
 import { SCHEDULED_TASK_MCP_RESOURCE_KIND } from '@/modules/integration/composition/mcp'
 import {
   FUSION_OPERATION_REFS,

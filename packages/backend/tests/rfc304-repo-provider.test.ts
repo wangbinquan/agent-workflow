@@ -20,7 +20,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   resolveRepoProvider,
   type ConnectionCandidate,
-} from '../src/modules/code-capability/domain/repoProvider'
+} from '../src/modules/development-automation/domain/code-history/repoProvider'
 
 const GITLAB: ConnectionCandidate = {
   provider: 'gitlab',

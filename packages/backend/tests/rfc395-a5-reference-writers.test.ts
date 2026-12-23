@@ -38,7 +38,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 const OWNER = 'a5-writer-owner'
 const authority = buildActor({
   source: 'pat',

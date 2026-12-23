@@ -109,7 +109,7 @@ packages/backend/src/
   迁移编号与 schema admission 仍由 `platform/persistence` 统一。（2026-12-22 补注：`services/`、`routes/`、`util/`、`auth/`、`ws/`、`mcp/` 与点名的两个 `cli/` 装配文件、`db/schema.ts` 都已删除；
   `db/`、`config/`、`cli/` 与顶层入口的终态由 W9-D 第一步定，见 plan §4.6。）
 - **不建垃圾桶**：不建 `common/`、`misc/`、`helpers/`；共享物必须有 owner 与 consumer。
-- `modules/code-capability/` 不是目标 context，是待吸收的兼容岛（§8）。
+- 兼容岛 `modules/code-capability/` 已由 RFC-732 并入 development-automation（§8）。
 
 ## 3. 层次与禁止依赖矩阵
 
@@ -256,6 +256,7 @@ flowchart LR
   RC -. "implements RuntimeProfileUsageReader" .-> RM
   RC -. "implements WorkgroupRouteLaunchResources" .-> TE
   TE -. "implements FusionEngineTaskOperations" .-> KE
+  DA -. "implements CapabilityTemplatePackageMutationOwner" .-> RC
 ```
 
 虚线上的端口名是当时设计的称呼；代码中的实际类型名以实现它的后继 RFC 为准（例如 RFC-368 对 Reaction 两个端口的命名）。
@@ -633,9 +634,9 @@ RFC-310 的 development effect journal 是领域恢复，不计作 AtomicApply �
 - **digital-employee / event-center / execution-contract / development-automation**：保持 RFC-310 的四域分工；development-automation
   的真实 SPI 由可选袋拆为按用例、非可选的 required 端口；无实现无调用的声明删除。
 - **task-catalog**：public 查询改为 typed query / page，不接 full Actor、不返回 JSON 字符串（W4-E10）。
-- **code-capability**（兼容岛）：历史查询与 capability template 写入（`routes/capabilityTemplates.ts` 的增删改由
-  `modules/code-capability/application/capabilityTemplateOperations.ts` 提供）目标上并入 development-automation；在此之前不新增能力，
-  不恢复 code-round。
+- **code-capability**（兼容岛，RFC-732 并入 development-automation 后删除）：历史查询在 development-automation 的 `code-history` 子目录，
+  capability template 在 `capability-templates` 子目录；不恢复 code-round。两个持久化 owner 名（`code-capability`、`code-capability/history`）
+  是写进 schema 契约的标签，不随目录改名。
 
 ## 9. 部署 profile
 
@@ -902,7 +903,7 @@ dated review 用“规则拒绝所在层”的分布跟踪，不设全仓门。
 | Intent 与 ResourcePackage 两套 apply、两套资源写入栈                | platform/atomic-apply + 各资源 participant                          | S7                                                   |
 | `util/git` 及 git cache / submodule / version                       | source-control infrastructure                                       | S8（RFC-377）叶子化；物理迁入归 W5 余项（plan §4.3） |
 | structuralDiff / codeIntel / changeNarrative                        | workspace-insight                                                   | W4 余项                                              |
-| capability template 写入与历史查询（code-capability）               | development-automation                                              | W4-E8                                                |
+| capability template 写入与历史查询（原 code-capability）            | development-automation                                              | W4-E8（RFC-732）                                     |
 | `ReconcilerPorts` 可选袋、`developmentDeliveryDeps`                 | development-automation required 端口 + integration provider adapter | W4-E8                                                |
 | Task Catalog 的 full Actor / JSON 字符串接口                        | task-catalog typed query                                            | W4-E10                                               |
 | 死代码与投机合同（review F8）                                       | 删除                                                                | S3                                                   |

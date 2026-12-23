@@ -1,7 +1,7 @@
 # 模块对外合同与用例防护
 
-本轮基于 2026-11-25 的主树，对 RFC-294 划分的 18 个正式后端模块、仍保留的
-`code-capability` 兼容模块，以及前端的数据消费与公共集合组件进行功能用例审视。
+本轮基于 2026-11-25 的主树，对 RFC-294 划分的 18 个正式后端模块、当时仍保留的
+`code-capability` 兼容模块（2026-12 由 RFC-732 并入 development-automation），以及前端的数据消费与公共集合组件进行功能用例审视。
 新增文件采用 `module-contract-*` 命名，沿用现有 Bun / Vitest 自动发现入口。
 不新增模块注册表、不复制公开 API 清单。首次补测的生产修正是旧工作项历史分页的续页条件：按已有的
 `createdAt + id` 游标规格处理相同时间戳，避免漏行；没有更改游标编码、DTO、页大小或历史归档格式。后续 RFC-602 的四项查询优化与新增证据单列如下。
@@ -57,9 +57,9 @@ Task 启动和恢复还核对了 `rfc294-task-execution-compat-oracles.test.ts` 
 | event-center：目录、观察/订阅/消费、observer、作者、response、durable delivery   | `rfc359-w12-event-center-composition.test.ts` 验证重装配、独立投递和晚订阅；`rfc310-event-center.test.ts` 验证观察轮转、不丢 nudge、零订阅停止、作者脚本与自动化失败隔离；`rfc341-committed-event-store.test.ts` 验证原子追加、FIFO、有限 dead-letter 与重试                                                                                                                                                     | [事件合同](../packages/backend/tests/module-contract-event-center.test.ts)：23 事件以 5/5/5/5/3/0 排空；重复 accept 幂等；重装配后 pending/accepted/event 页一致；错误精确引用不落部分事实；失败不损坏已有投递                       |
 | integration：webhook 构造/分发、交付持久化/诊断、恢复/保留                       | `rfc257-webhook-dispatch.test.ts` 验证 workflow/agent payload、fan-out、supersede、串行、launch 错误与坏行隔离；`rfc359-w4-d2-adapters.test.ts` 验证去重、恢复及两阶段 GC；`rfc261-webhook-delivery-pagination.test.ts` 验证 limit 200、120 个同时间戳分页和组合过滤                                                                                                                                             | [交付合同](../packages/backend/tests/module-contract-integration.test.ts)：续片保持初始 cutoff，时钟前进也不扩大本轮清理；每片最多改 1 行；进行中/精确边界保留；恢复幂等；坏 batch/cursor 零修改，存储失败不伪报完成                 |
 | execution-contract：注册/guide、输入输出 envelope、Agent/Program 校验            | `execution-contract-platform.test.ts` 验证各 guide、矛盾注册、输入投影、缺项/额外项和跨 round；`rfc361-execution-contract-providers.test.ts` 验证 pairing、validator receipt、机制失败、参数、清理、nonzero exit 与超时                                                                                                                                                                                          | [执行规格合同](../packages/backend/tests/module-contract-execution-contract.test.ts)：150 个候选按精确修订去重至 3 次 inspect，各失败回执独立；空批零 IO；缺/矛盾注册、依赖错误和下一请求恢复；失败程序回执仅执行一次并保留原 check  |
-| code-capability：旧 matrix/metrics/template upstream、只读历史投影               | `rfc359-w8-code-capability-read-conformance.test.ts` 验证 matrix 批读及 metrics 四桶/窗口；`rfc304-template-upstream.test.ts` 验证 current/快进/冲突/删除/digest；`rfc349-code-template-upstream-postgresql-adapter.test.ts` 验证真实 PG 同事务决定与写入                                                                                                                                                        | [历史读取合同](../packages/backend/tests/module-contract-code-capability.test.ts)：105 项按 100+5 翻页、25 轮仅返 20 并报告隐藏数、205 attempts 限 200、stage 顺序、项目/关联链/失败诊断；非法 limit 预先拒绝，reader 异常不伪装空页 |
+| development-automation 的能力模板与代码历史：旧 matrix/metrics/template upstream、只读历史投影 | `rfc359-w8-code-capability-read-conformance.test.ts` 验证 matrix 批读及 metrics 四桶/窗口；`rfc304-template-upstream.test.ts` 验证 current/快进/冲突/删除/digest；`rfc349-code-template-upstream-postgresql-adapter.test.ts` 验证真实 PG 同事务决定与写入                                                                                                                                                        | [历史读取合同](../packages/backend/tests/module-contract-code-capability.test.ts)：105 项按 100+5 翻页、25 轮仅返 20 并报告隐藏数、205 attempts 限 200、stage 顺序、项目/关联链/失败诊断；非法 limit 预先拒绝，reader 异常不伪装空页 |
 
-首次补测时，`code-capability` 的 `history.rows(table)` 仍可能加载全表；后续 RFC-602 将正常查询迁至持久派生索引，见下方。
+首次补测时，代码历史（当时的 `code-capability`）的 `history.rows(table)` 仍可能加载全表；后续 RFC-602 将正常查询迁至持久派生索引，见下方。
 自动化 retention 的单次命令/计数断言也不证明其内部已经按数据库行数分片；事件消费的批量返回上限不证明索引执行计划。
 这些既有实现限制与新测试的实际证明范围分开记录。
 

@@ -5,7 +5,7 @@ import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import {
   createCodeHistoryIndexCommands,
   createCodeHistoryQueryReader,
-} from '@/modules/code-capability/composition/historyQueries'
+} from '@/modules/development-automation/composition/codeHistoryQueries'
 import { readActiveEpochInstallation } from '@/modules/system-operations/composition/epochInstallation'
 // RFC-392: exercise the passive HTTP injection boundary with complete session modules on both engines.
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'

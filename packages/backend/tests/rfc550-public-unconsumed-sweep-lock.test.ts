@@ -26,7 +26,6 @@ const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
 
 const CONTEXTS = [
-  'code-capability',
   'development-automation',
   'digital-employee',
   'event-center',
@@ -130,7 +129,9 @@ const publicExportsOf = (context: Context) =>
     return existsSync(join(SRC, file)) ? exportedNames(file, read(file)) : []
   })
 
+/** The merged compatibility island (its retired public/queries is still one of the fixture's rows). */
 const CC = 'modules/code-capability/'
+const DA = 'modules/development-automation/'
 const DE = 'modules/digital-employee/'
 const EC = 'modules/event-center/'
 const IN = 'modules/integration/'
@@ -139,7 +140,7 @@ const SO = 'modules/system-operations/'
 
 /** design §2: declarations that lived in a public file and now live in the module, by content. */
 const MOVED: Readonly<Record<string, readonly string[]>> = {
-  [CC + 'application/ports/codeQueries.ts']: [
+  [DA + 'application/ports/code-history/codeQueries.ts']: [
     'CodeAdoptionBuckets',
     'CodeAiAttemptProjection',
     'CodeMatrixQuery',
@@ -156,9 +157,9 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
     'CodeWorkItemProjectionQuery',
   ],
   // The repair action is what the domain's repair table returns; the query ports take it from there.
-  [CC + 'domain/repairActions.ts']: ['CodeRepairAction'],
+  [DA + 'domain/code-history/repairActions.ts']: ['CodeRepairAction'],
   // `public/queries` carried a copy of the domain's stage graph that only a test compared; the copy is gone.
-  [CC + 'domain/stageGraph.ts']: [
+  [DA + 'domain/capability-templates/stageGraph.ts']: [
     'StageGraph',
     'StageGraphEdge',
     'StageGraphNode',
@@ -442,15 +443,15 @@ describe('RFC-550 —— public 里的声明按内容落进模块内部（design
     ).toBe(false)
   })
 
-  test('code-capability 的修复动作落在 domain：domain 不取 application，查询端口从 domain 取它', () => {
-    const repair = CC + 'domain/repairActions.ts'
+  test('代码历史的修复动作落在 domain：domain 不取 application，查询端口从 domain 取它', () => {
+    const repair = DA + 'domain/code-history/repairActions.ts'
     const domainSpecifiers = specifiersIn(read(repair))
     expect(domainSpecifiers.filter((specifier) => /\/application(\/|$)/.test(specifier))).toEqual(
       [],
     )
     expect(domainSpecifiers.length).toBeGreaterThan(0)
-    expect(specifiersIn(read(CC + 'application/ports/codeQueries.ts'))).toContain(
-      '../../domain/repairActions',
+    expect(specifiersIn(read(DA + 'application/ports/code-history/codeQueries.ts'))).toContain(
+      '../../../domain/code-history/repairActions',
     )
   })
 })

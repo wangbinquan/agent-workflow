@@ -15,12 +15,6 @@
       "evidence": "Only schema exports; owner contributions are assembled by bootstrap/persistenceSchema.ts. No runtime behavior is excluded."
     },
     {
-      "path": "packages/backend/src/modules/code-capability/composition.ts",
-      "role": "schema-declaration",
-      "sha256": "df1c630cb0bb4cd23d41919fe061b2dbcda7751851d8c0b0fa63a78774a5f19f",
-      "evidence": "Only schema exports; owner contributions are assembled by bootstrap/persistenceSchema.ts. No runtime behavior is excluded."
-    },
-    {
       "path": "packages/backend/src/modules/knowledge-evolution/composition.ts",
       "role": "schema-declaration",
       "sha256": "c91398b8d44c8d3ed2697fb4c070affc1c3b3c108aea43fe6d3fd57870f694d8",

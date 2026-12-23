@@ -1,5 +1,5 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { composeCapabilityTemplateOperations } from '../src/modules/code-capability/composition/capabilityTemplateOperations'
+import { composeCapabilityTemplateOperations } from '../src/modules/development-automation/composition/capabilityTemplateOperations'
 // RFC-304 T57 → RFC-309 — the capability template, merged.
 //
 // RFC-304 split this into a department framework (scripts + hooks) and a group
@@ -26,7 +26,7 @@ import { composeCapabilityTemplateOperations } from '../src/modules/code-capabil
 import type { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Actor } from './helpers/auth/actor'
-import { createCapabilityTemplatePersistence } from '../src/modules/code-capability/infrastructure/capabilityTemplatePersistence'
+import { createCapabilityTemplatePersistence } from '../src/modules/development-automation/infrastructure/capability-templates/capabilityTemplatePersistence'
 import {
   canViewResource,
   filterVisibleRows,

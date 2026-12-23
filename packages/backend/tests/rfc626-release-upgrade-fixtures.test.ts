@@ -142,7 +142,7 @@ describe('RFC-626 resolution oracle', () => {
     const probeFiles = [
       'platform/content/migration/probes.ts',
       'modules/collaboration/infrastructure/migration/probes.ts',
-      'modules/code-capability/infrastructure/migration/probes.ts',
+      'modules/development-automation/infrastructure/migration/probes.ts',
       'modules/intent/infrastructure/migration/probes.ts',
       'modules/resource-catalog/infrastructure/migration/probes.ts',
       'modules/task-execution/infrastructure/runSelection/table/probes.ts',

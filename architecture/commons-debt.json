@@ -250,7 +250,7 @@
       "anchors": [
         "packages/backend/src/modules/resource-catalog/infrastructure/persistence/schema.ts:35",
         "packages/backend/src/modules/resource-catalog/infrastructure/persistence/schema.ts:808",
-        "packages/backend/src/modules/code-capability/infrastructure/persistence/schema.ts:37",
+        "packages/backend/src/modules/development-automation/infrastructure/persistence/capabilityTemplateSchema.ts:38",
         "packages/backend/src/modules/resource-catalog/domain/systemResources.ts:24-28",
         "packages/backend/src/services/resourcePackage/closure.ts:55-62",
         "packages/backend/src/services/resourcePackage/commit.ts:621-625",
@@ -889,18 +889,15 @@
     },
     {
       "anchors": [
-        "packages/backend/tests/rfc310-architecture-lock.test.ts:274-287",
-        "packages/backend/tests/rfc310-architecture-lock.test.ts:296-319",
-        "packages/backend/src/services/demoSeed.ts:249-297",
-        "packages/backend/src/bootstrap/daemonStart.ts:662-665",
-        "packages/backend/src/modules/code-capability/application/codeMatrixQuery.ts",
-        "design/RFC-294-backend-layered-target-architecture/proposal.md:157-159"
+        "packages/backend/tests/rfc395-demo-template-only.test.ts",
+        "packages/backend/tests/rfc732-code-capability-merge-boundary.test.ts"
       ],
       "findingId": "DE-12",
       "kind": "missing-guard",
-      "removeWhen": "随该锚点所属域的下一个 RFC 顺带清理；清理后必须从本表删除（stale 条目会红）。",
+      "removeWhen": "已解决：findings.md 的 P3 集合两向钉死，故条目保留；下一个触及该域的 RFC 若确认无残留可连同 findings 一起归档。",
       "title": "The code-capability retirement ratchet is module-scoped, and a live production writer to the retired round tables survives outside it",
-      "why": "2026-08-23 审计判定为 P3：形态真实但不产生用户可见的错误结果、授权错误或数据丢失，RFC-317 只登记不修。"
+      "why": "2026-08-23 审计判定为 P3（RFC-317 只登记不修）。RFC-395 T12 收口：点名的写者（demo 种子对三张轮次表的插入）随 epoch 2 删除，示例只写能力模板；三张轮次表只剩 epoch 1、归档与历史包格式的代码。RFC-732 核对后销账，并把模块并入 development-automation。",
+      "resolvedIn": "RFC-395 T12"
     },
     {
       "anchors": [

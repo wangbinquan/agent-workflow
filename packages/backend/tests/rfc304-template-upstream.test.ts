@@ -1,4 +1,4 @@
-import { composeCapabilityTemplateOperations } from '../src/modules/code-capability/composition/capabilityTemplateOperations'
+import { composeCapabilityTemplateOperations } from '../src/modules/development-automation/composition/capabilityTemplateOperations'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 // RFC-304 §11.6 (T64) — the four states, and the base that makes them knowable.
@@ -20,9 +20,9 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { describe, expect, test } from 'bun:test'
 
 import type { Actor } from './helpers/auth/actor'
-import { createCapabilityTemplatePersistence } from '../src/modules/code-capability/infrastructure/capabilityTemplatePersistence'
-import { readUpstreamReport } from '../src/modules/code-capability/application/templateUpstreamStatus'
-import { createTemplateUpstreamPersistence } from '../src/modules/code-capability/infrastructure/templateUpstreamPersistence'
+import { createCapabilityTemplatePersistence } from '../src/modules/development-automation/infrastructure/capability-templates/capabilityTemplatePersistence'
+import { readUpstreamReport } from '../src/modules/development-automation/application/capability-templates/templateUpstreamStatus'
+import { createTemplateUpstreamPersistence } from '../src/modules/development-automation/infrastructure/capability-templates/templateUpstreamPersistence'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import {
@@ -31,7 +31,7 @@ import {
   packagedUpstreamState,
   resolveThreeWay,
   type UpstreamLink,
-} from '../src/modules/code-capability/domain/templateUpstream'
+} from '../src/modules/development-automation/domain/capability-templates/templateUpstream'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const link: UpstreamLink = { upstreamId: 'fw-1', upstreamVersion: 100, baseDigest: 'd0' }

@@ -1,8 +1,8 @@
-// RFC-655 (RFC-294 S17 batch 2) — the code-host facts code-capability's capability matrix reads: the enabled webhook
-// endpoints, the code-host connections and one endpoint's `code-round` triggers. Integration owns the three tables; the
-// three statements moved here verbatim from `code-capability/infrastructure/repoEndpointRead.ts` and
-// `capabilityMatrixRead.ts`. Bootstrap builds this read on the root handle and hands it to code-capability, which
-// declares the ports it needs (`RepoEndpointReadPort`, `CodeRoundTriggerReadPort`) and imports nothing from here.
+// RFC-655 (RFC-294 S17 batch 2) — the code-host facts the capability matrix reads: the enabled webhook endpoints, the
+// code-host connections and one endpoint's `code-round` triggers. Integration owns the three tables; the three statements
+// moved here verbatim from the matrix's own reads. Bootstrap builds this read on the root handle and hands it to
+// development-automation's `code-history` family (code-capability until RFC-732), which declares the ports it needs
+// (`RepoEndpointReadPort`, `CodeRoundTriggerReadPort`) and imports nothing from here.
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq } from 'drizzle-orm'

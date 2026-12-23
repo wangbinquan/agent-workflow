@@ -48,11 +48,12 @@
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。
 - **本 RFC**：四线 12 项零防护降级优化全部交付——Track 1：`eachProvider` 共享 PG 批跑新鲜 `DatabaseHandleContext`、`pgIsolated` 工作窃取、16 GiB 内存重型非独占拆分、`transactionEffects`/`rfc629` 加速、`source-manifest` 进程内深冻结缓存、PG Gate 缓存与 `.github/frontend-test-timings.json`（915 份）自动闭环及 19 处前端防抖改造；Track 2：88 份 Migration V2/V3/626 共享 PG 批跑池、`release-upgrade-matrix` 负控并行与双 SQLite 模板缓存、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/26 份 `SQLITE_GIT_HTTP_BATCH_POOL_FILES` 收回 Core 隔离池；Track 3：E2E 门控节拍接线、`OS_CORE` 队首并发、4 份重型 spec 拆分与 `sharedBasicTest` 扩至 88 份（`a11y` 保持隔离）；Track 4：PG Gate 7 文件共享批跑、前端 `setup.ts` 跳首轮恢复与 25 份 `dom-isolated → dom-shared`（129→104）、`rfc630`/`rfc633` 热点瘦身。
 
-## 2026-12-22 RFC-732 code-capability 兼容岛并入 development-automation（RFC-294 W4-E8 收口）（Draft；`design/RFC-732-code-capability-merge/`）
+## 2026-12-22 RFC-732 code-capability 兼容岛并入 development-automation（RFC-294 W4-E8 收口）（In Progress；`design/RFC-732-code-capability-merge/`）
 
 - **依据**（只读 subagent 的调研，HEAD `8b9c918c7`，整批搬迁在 scratch 副本里实做、两个引擎跑过用例）：代码能力模板与归档的代码历史仍在用，报告、表归属与操作 id 早已算在 development-automation 名下，余下的是物理目录与一处测试约定。
 - **裁定**（design §0）：两个族目录；两个持久化 owner 的标签保留、对新表关闭（改名要 14 个历史版本、每个库多约 35 MB，且旧二进制打不开）；编解码从 domain 拆到 infrastructure；登记 development-automation → resource-catalog 的必需边；守卫改为找两个族并新增一条；两个提交（先搬迁、后清理）、一次验证。
-- **下一步**：设计门（派生只读 subagent，只审功能，整批模拟两个提交）。
+- **设计门**（派生只读 subagent，只审功能，两个提交在 scratch 副本里整批实现）：通过，没有阻断项。四条应修已折入：两处守卫认不出改了名的 schema 文件、兼容岛的文件集只能有一处定义、`DE-12` 不能删行、摘要与快照要有用例钉住。
+- **实现**：两个提交一起推送；清理里另加两处——会写的模板上游从只读的历史查询里搬出、矩阵格的就绪判断归 `code-history`。下一步：主 CI。
 
 ## 2026-12-22 RFC-294 独立对账（`design/RFC-294-backend-layered-target-architecture/review-2026-12-22.md`）
 

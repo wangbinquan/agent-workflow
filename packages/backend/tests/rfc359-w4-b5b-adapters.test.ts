@@ -13,10 +13,10 @@ import { tablesOf, type PersistenceTables } from '@/platform/persistence/session
 import { beforeEach, expect, test } from 'bun:test'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { TemplateUpstreamMergePatch } from '@/modules/code-capability/application/ports/templateUpstreamPersistence'
-import { createDeliveryChainRead } from '@/modules/code-capability/infrastructure/deliveryChainRead'
-import { createTemplateUpstreamPersistence } from '@/modules/code-capability/infrastructure/templateUpstreamPersistence'
-import { createWorkItemProjectionRead } from '@/modules/code-capability/infrastructure/workItemProjectionRead'
+import type { TemplateUpstreamMergePatch } from '@/modules/development-automation/application/ports/capability-templates/templateUpstreamPersistence'
+import { createDeliveryChainRead } from '@/modules/development-automation/infrastructure/code-history/deliveryChainRead'
+import { createTemplateUpstreamPersistence } from '@/modules/development-automation/infrastructure/capability-templates/templateUpstreamPersistence'
+import { createWorkItemProjectionRead } from '@/modules/development-automation/infrastructure/code-history/workItemProjectionRead'
 import { createReactionRoundQueries } from '@/modules/digital-employee/infrastructure/reactionRoundQueries'
 import { describeEachProvider } from './helpers/eachProvider'
 

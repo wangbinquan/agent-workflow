@@ -1,6 +1,6 @@
 // RFC-609 — 能力模板的 PostgreSQL 归属方经指定 adapter 取资源目录的端口合同（RFC-294 S9 余项：跨 context 内部文件对 4 → 2）。
 //
-// 为什么存在：资源包 PostgreSQL 事务里能力模板那一支的 owner-native 实现（code-capability 的
+// 为什么存在：资源包 PostgreSQL 事务里能力模板那一支的 owner-native 实现（development-automation 的
 // `postgresqlCapabilityTemplatePackageMutationOwner.ts`）此前直接 import resource-catalog infrastructure 的两个文件——合同接口在资源包参与方
 // 文件里，事务类型在 `repositorySupport.ts` 里（只是平台 `PersistenceTx` 的别名）——占全仓 4 条跨 context 内部文件对里的 2 条。现在合同是
 // resource-catalog 的 application 端口，经 `composition/required-ports` 交出；实现只从自己的指定 adapter 取它（只取类型），事务直接用平台的
@@ -8,14 +8,14 @@
 // ① 归属方文件不 import resource-catalog 的任何文件；合同取自指定 adapter，事务类型取自平台。
 // ② 指定 adapter 只以 `import type` 取 `@/modules/resource-catalog/composition/required-ports`，自己只转出类型。
 // ③ 合同声明在 resource-catalog 的 application 端口里，资源包参与方文件不再声明它、改从端口取；required-ports 交出它。
-// ④ 架构门在真实语料上没有从 code-capability 出发的跨 context 内部文件对（语料下限 3,000）。
+// ④ 架构门在真实语料上没有从 development-automation 出发的跨 context 内部文件对（语料下限 3,000）。
 // ⑤ 编译期：归属方工厂的返回值就是 required-ports 交出的合同。
 // ①② 的判据也喂伪造源码做负对照，不碰真实语料。
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
-import type { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
+import type { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import type { CapabilityTemplatePackageMutationOwner } from '@/modules/resource-catalog/composition/required-ports'
 import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
 import { createGateCorpus, crossContextInternalPairs } from './architecture/rfc294Gates'
@@ -23,8 +23,10 @@ import { createGateCorpus, crossContextInternalPairs } from './architecture/rfc2
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
 const OWNER =
-  SRC + 'modules/code-capability/infrastructure/postgresqlCapabilityTemplatePackageMutationOwner.ts'
-const ADAPTER = SRC + 'modules/code-capability/application/adapters/resource-catalog-adapter.ts'
+  SRC +
+  'modules/development-automation/infrastructure/capability-templates/postgresqlCapabilityTemplatePackageMutationOwner.ts'
+const ADAPTER =
+  SRC + 'modules/development-automation/application/adapters/resource-catalog-adapter.ts'
 const PORT = SRC + 'modules/resource-catalog/application/ports/capabilityTemplatePackageOwner.ts'
 const PARTICIPANTS =
   SRC +
@@ -91,7 +93,7 @@ function ownerFindings(unit: SourceUnit): string[] {
   const contract = imports.filter((fact) => fact.names.includes(CONTRACT))
   if (
     contract.length !== 1 ||
-    contract[0]!.specifier !== '../application/adapters/resource-catalog-adapter' ||
+    contract[0]!.specifier !== '../../application/adapters/resource-catalog-adapter' ||
     !contract[0]!.typeOnly
   )
     findings.push('contract not taken from the designated adapter')
@@ -168,13 +170,13 @@ describe('RFC-609 —— 能力模板归属方经指定 adapter 取资源目录�
   })
 
   test(
-    '真实语料上没有从 code-capability 出发的跨 context 内部文件对',
+    '真实语料上没有从 development-automation 出发的跨 context 内部文件对',
     () => {
       const units = backendUnits(REPO)
       expect(units.length).toBeGreaterThanOrEqual(3000)
       expect(
         crossContextInternalPairs(createGateCorpus(units)).filter((pair) =>
-          pair.startsWith(SRC + 'modules/code-capability/'),
+          pair.startsWith(SRC + 'modules/development-automation/'),
         ),
       ).toEqual([])
     },

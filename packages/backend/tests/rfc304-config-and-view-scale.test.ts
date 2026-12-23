@@ -21,7 +21,7 @@ import {
   shouldVirtualise,
   stageMayHaveAttempts,
   VIRTUALISE_THRESHOLD,
-} from '../src/modules/code-capability/domain/stateViewScale'
+} from '../src/modules/development-automation/domain/code-history/stateViewScale'
 
 describe('RFC-304 T66 — the state view is bounded', () => {
   test('a short history is returned whole with nothing hidden', () => {

@@ -15,6 +15,7 @@
 // 变异实证（2026-08-18，开发期手工做过一轮）：在 domain 下临时放一个
 // `import { Hono } from 'hono'` 文件 → 第 3 条红；在 services/ 下临时 import
 // composition.ts → 第 2 条红；public/ 下临时建 misc.ts → 第 1 条红。
+import { importEdges, sourceUnit } from './architecture/census'
 import { isSchemaDeclarationFile } from './architecture/schemaRoles'
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -90,22 +91,13 @@ interface Edge {
   typeOnly: boolean
 }
 
-// Imports are routinely formatted across multiple lines. Keeping this to one
-// physical line silently dropped bootstrap/daemonStart.ts from the exact consumer ledger.
-const FROM_RE = /(?:^|\n)\s*(import|export)\s+(type\s+)?[\s\S]*?\bfrom\s*['"]([^'"]+)['"]/g
-const BARE_IMPORT_RE = /(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g
-const DYNAMIC_RE = /\b(?:import|require)\s*\(\s*['"]([^'"]+)['"]\s*\)/g
-
-function edgesOf(file: string): Edge[] {
-  const text = readFileSync(file, 'utf8')
-  const edges: Edge[] = []
-  for (const m of text.matchAll(FROM_RE)) {
-    edges.push({ file, specifier: m[3]!, typeOnly: m[2] !== undefined })
-  }
-  for (const m of text.matchAll(BARE_IMPORT_RE))
-    edges.push({ file, specifier: m[1]!, typeOnly: false })
-  for (const m of text.matchAll(DYNAMIC_RE)) edges.push({ file, specifier: m[1]!, typeOnly: false })
-  return edges
+// The syntax tree, not a pattern over the text: a comment or string that says `from '…'` is not an import.
+function edgesOf(file: string, text = readFileSync(file, 'utf8')): Edge[] {
+  return importEdges(sourceUnit(file, text)).map((edge) => ({
+    file,
+    specifier: edge.specifier,
+    typeOnly: edge.kind === 'type',
+  }))
 }
 
 function rel(file: string): string {
@@ -199,12 +191,6 @@ describe('rfc310 development-automation architecture lock', () => {
         }
         if (inside !== 'composition.ts' && s === `${MODULE_SPEC}/composition/required-ports`) {
           flag('required-ports is composition/adapter-only')
-        }
-        // T7：新路径不得消费被取代的 code-capability（含其 generic
-        // `action: string` code-host port）；code-host 副作用只走本模块
-        // required-ports 的 closed DevelopmentCodeHostEffect。
-        if (s.startsWith('@/modules/code-capability')) {
-          flag('development-automation must not consume legacy code-capability')
         }
       }
     }
@@ -348,20 +334,15 @@ describe('RFC-317 T13 —— 语料非空', () => {
   })
 })
 
-// RFC-317 T14 —— 负 fixture：把伪造的源码喂给**上面解析边用的同一组正则**。
+// RFC-317 T14 —— 负 fixture：把伪造的源码喂给**上面解析边用的同一个函数**。
 //
 // 边界锁的判据链是「解析出 import 边 → 判断目标是否越界」。第一环一旦漏掉一种
 // 语法形态（`export … from`、裸 import、`await import()`、`require()`），越界边
 // 根本不会出现在集合里，规则于是永远零违规——与「模块干净」完全同形。
 // 本仓已经因为「只查静态 import」漏过 dynamic import 绕过（见 docs/dev-gotchas.md）。
 describe('RFC-317 T14 —— matcher 自证：五种 import 语法都必须被解析出来', () => {
-  const specifiersOf = (text: string): string[] => {
-    const out: string[] = []
-    for (const m of text.matchAll(FROM_RE)) out.push(m[3]!)
-    for (const m of text.matchAll(BARE_IMPORT_RE)) out.push(m[1]!)
-    for (const m of text.matchAll(DYNAMIC_RE)) out.push(m[1]!)
-    return out
-  }
+  const edgesIn = (text: string) => edgesOf(join(MODULE_ROOT, 'domain', 'probe.ts'), text)
+  const specifiersOf = (text: string): string[] => edgesIn(text).map((edge) => edge.specifier)
 
   test('static / type-only / export-from / 裸 import / 动态 import / require 全覆盖', () => {
     const fabricated =
@@ -384,10 +365,16 @@ describe('RFC-317 T14 —— matcher 自证：五种 import 语法都必须被�
   })
 
   test('type-only 标记被正确读出（type 边与 value 边的判据不同，认错就等于放行）', () => {
-    const typeOnly = [..."import type { B } from '@/x'\n".matchAll(FROM_RE)][0]
-    const valueEdge = [..."import { b } from '@/x'\n".matchAll(FROM_RE)][0]
-    expect(typeOnly?.[2]).toBeDefined()
-    expect(valueEdge?.[2]).toBeUndefined()
+    expect(edgesIn("import type { B } from '@/x'\n").map((edge) => edge.typeOnly)).toEqual([true])
+    expect(edgesIn("import { b } from '@/x'\n").map((edge) => edge.typeOnly)).toEqual([false])
+  })
+
+  test('注释与字符串里的 from 不是 import', () => {
+    expect(
+      specifiersOf(
+        "/** indistinguishable from 'stuck' */\nexport type A = 1\nexport const s = \"from 'x'\"\n",
+      ),
+    ).toEqual([])
   })
 })
 

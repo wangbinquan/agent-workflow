@@ -132,7 +132,6 @@ const OPEN_SUCCESSORS: readonly string[] = []
  * 有 offered 边仍须记账的被重塑表站点（RFC-395 II-a 集中验证发现）：
  *   · 人工门 journal 被 task-execution 生命周期持久化反向 import，改走 owner public participant
  *     会形成文件级值依赖环（RFC-376 backend-value-scc，模块初始化 TDZ）；
- *   · code-capability 在 RFC-376 结构门里按物理目录计为独立 context，经 resource-catalog 闭合越出已提交 DAG；
  *   · runtime-management → resource-catalog 的值边会把 runtime-management 拉进存量上下文环。
  */
 const OFFERED_BUT_BLOCKED = new Set<string>()
@@ -453,7 +452,7 @@ describe('RFC-395 II-a A7 全表负向控制', () => {
     expect(tableOwnerContext('code-capability/history')).toBe('development-automation')
     expect(
       tableOwnershipCrossings({
-        units: [unit("import { things } from '@/db/schema'", 'code-capability')],
+        units: [unit("import { things } from '@/db/schema'", 'development-automation')],
         tables: ['things'],
         owners: { things: 'code-capability/history' },
       }),

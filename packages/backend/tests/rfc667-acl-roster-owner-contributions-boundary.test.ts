@@ -40,7 +40,7 @@ import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/ea
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import type { composeResourcePackageProvider } from '@/modules/resource-catalog/composition/resourcePackageProvider'
 import type {
@@ -111,7 +111,10 @@ const ROSTER_USERS = [
 ] as const
 /** The owner files that now run the moved statements (each references only its own context's tables). */
 const OWNER_FILES = [
-  ['code-capability/infrastructure/capabilityTemplateCatalogRows.ts', ['capabilityTemplates']],
+  [
+    'development-automation/infrastructure/capability-templates/capabilityTemplateCatalogRows.ts',
+    ['capabilityTemplates'],
+  ],
   [
     'development-automation/infrastructure/configAclIdentity.ts',
     ['actionTemplates', 'automationPolicies', 'digitalEmployees', 'verificationProfiles'],
@@ -128,6 +131,7 @@ const CONTRIBUTED_TYPES = [
 ] as const satisfies readonly ContributedAclResourceType[]
 const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
+const copyName = (file: string) => file.split('/').at(-1)!.replace(/\.ts$/, '')
 const compact = (text: string) => text.replace(/\s+/g, '')
 const moduleImports = (text: string) => text.match(/from ['"]@\/modules\/[^'"]+['"]/g) ?? []
 /** The compacted text of the first call starting with `opening`, up to its closing line. */
@@ -244,8 +248,10 @@ describe('RFC-667 — the roster holds the catalog’s own tables', () => {
       expect([file, moduleImports(unit.text)]).toEqual([file, []])
     }
     expect(
-      read('modules/code-capability/infrastructure/capabilityTemplateCatalogRows.ts'),
-    ).toContain("from '../application/adapters/resource-catalog-adapter'")
+      read(
+        'modules/development-automation/infrastructure/capability-templates/capabilityTemplateCatalogRows.ts',
+      ),
+    ).toContain("from '../../application/adapters/resource-catalog-adapter'")
     expect(BOOTSTRAP_FILES).toContain(`${SRC}bootstrap/resourceAclContributions.ts`)
   })
 
@@ -270,7 +276,8 @@ describe('RFC-667 — the roster holds the catalog’s own tables', () => {
     expect(Object.keys(contributions).sort()).toEqual([...CONTRIBUTED_TYPES])
     for (const [type, contribution] of Object.entries(contributions))
       expect(contribution.type).toBe(type as ContributedAclResourceType)
-    // Each contributed type's table belongs to the contributing owner (code capability counts as its own module here).
+    // Each contributed type's table belongs to the contributing owner. `code-capability` is a persisted owner label, not a
+    // module path: `tableOwnerContext` maps it to development-automation.
     expect(owners.get('capabilityTemplates')).toBe('code-capability')
     for (const table of [
       'actionTemplates',
@@ -302,7 +309,7 @@ describe('RFC-667 — the roster holds the catalog’s own tables', () => {
     for (const [file] of OWNER_FILES)
       corpus.push(
         sourceUnit(
-          `${MODULES}resource-catalog/infrastructure/rfc667${file.split('/')[0]}Copy.ts`,
+          `${MODULES}resource-catalog/infrastructure/rfc667${copyName(file)}Copy.ts`,
           moduleUnit(file).text,
         ),
       )
@@ -310,9 +317,9 @@ describe('RFC-667 — the roster holds the catalog’s own tables', () => {
     const expected = [
       ...BATCH_KEYS,
       'actionTemplates|resource-catalog/infrastructure/rfc667Roster.ts',
-      'capabilityTemplates|resource-catalog/infrastructure/rfc667code-capabilityCopy.ts',
+      'capabilityTemplates|resource-catalog/infrastructure/rfc667capabilityTemplateCatalogRowsCopy.ts',
       ...['actionTemplates', 'automationPolicies', 'digitalEmployees', 'verificationProfiles'].map(
-        (table) => `${table}|resource-catalog/infrastructure/rfc667development-automationCopy.ts`,
+        (table) => `${table}|resource-catalog/infrastructure/rfc667configAclIdentityCopy.ts`,
       ),
     ]
     expect(expected.filter((pair) => !reported.has(pair))).toEqual([])
@@ -389,7 +396,7 @@ describe('RFC-667 — wiring', () => {
     expect(
       compact(
         read(
-          'modules/code-capability/infrastructure/postgresqlCapabilityTemplatePackageMutationOwner.ts',
+          'modules/development-automation/infrastructure/capability-templates/postgresqlCapabilityTemplatePackageMutationOwner.ts',
         ),
       ),
     ).toContain('returnObject.freeze({...createCapabilityTemplatePackageRows(),')

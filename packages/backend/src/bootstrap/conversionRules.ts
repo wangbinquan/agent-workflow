@@ -29,7 +29,7 @@ import { readOnlyProbes as taskProbes } from '@/modules/task-execution/compositi
 import { readOnlyProbes as collaborationProbes } from '@/modules/collaboration/composition/conversion'
 import { readOnlyProbes as intentProbes } from '@/modules/intent/composition/conversion'
 import { readOnlyProbes as contentProbes } from '@/platform/content/migration/probes'
-import { readOnlyProbes as historyProbes } from '@/modules/code-capability/composition/conversion'
+import { readOnlyProbes as historyProbes } from '@/modules/development-automation/composition/conversion'
 import { conversion as resourceConversion } from '@/modules/resource-catalog/composition/conversion'
 import { conversion as intentConversion } from '@/modules/intent/composition/conversion'
 import { conversion as contentConversion } from '@/platform/content/migration'

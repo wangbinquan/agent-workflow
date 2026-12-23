@@ -97,19 +97,21 @@ import type { ContentRef } from '@/platform/content/contentRef'
 import type { SourceRow, TargetRow } from '@/platform/persistence/migration/conversion/types'
 import { contentRefColumns } from '@/platform/content/contentStore'
 import { sha256Hex } from '@/platform/contracts/hash'
-import { createCodeHistoryPackageReader } from '@/modules/code-capability/infrastructure/history/packageReader'
-import { createCodeHistoryIndexCommands } from '@/modules/code-capability/infrastructure/history/queryIndexBuilder'
-import { createCodeHistoryQueryReader } from '@/modules/code-capability/infrastructure/history/queryIndexRead'
+import { createCodeHistoryPackageReader } from '@/modules/development-automation/infrastructure/code-history/packageReader'
+import { createCodeHistoryIndexCommands } from '@/modules/development-automation/infrastructure/code-history/queryIndexBuilder'
+import { createCodeHistoryQueryReader } from '@/modules/development-automation/infrastructure/code-history/queryIndexRead'
 import {
   CODE_HISTORY_TABLES,
-  codeHistoryOriginalId,
-  decodeCodeHistoryPackage,
   type CodeHistorySource,
   type CodeHistoryTable,
   type CodeHistoryQueryTable,
   type CodeHistoryQueryRow,
   type CodeHistoryValue,
-} from '@/modules/code-capability/domain/codeHistoryPackage'
+} from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
+import {
+  codeHistoryOriginalId,
+  decodeCodeHistoryPackage,
+} from '@/modules/development-automation/infrastructure/code-history/codeHistoryPackageCodec'
 import { sourceRow } from './rfc395V2/runFixtures'
 import { frozenValues } from './rfc395V2/contentFixtures'
 
@@ -269,23 +271,29 @@ import {
   createCodeWorkItemProjectionQuery,
   createCodeRoundAttemptsQuery,
   createCodeDeliveryChainQuery,
-} from '@/modules/code-capability/application/codeMatrixQuery'
-import { createCodeMetricsQuery } from '@/modules/code-capability/application/codeMetricsQuery'
-import { ROUND_WINDOW, roundWindow } from '@/modules/code-capability/domain/stateViewScale'
-import type { WorkItemProjectionReadPort } from '@/modules/code-capability/application/ports/workItemProjectionRead'
-import type { RoundAttemptsReadPort } from '@/modules/code-capability/application/ports/roundAttemptsRead'
+} from '@/modules/development-automation/application/code-history/codeMatrixQuery'
+import { createCodeMetricsQuery } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
+import {
+  ROUND_WINDOW,
+  roundWindow,
+} from '@/modules/development-automation/domain/code-history/stateViewScale'
+import type { WorkItemProjectionReadPort } from '@/modules/development-automation/application/ports/code-history/workItemProjectionRead'
+import type { RoundAttemptsReadPort } from '@/modules/development-automation/application/ports/code-history/roundAttemptsRead'
 import type {
   DeliveryChainReadPort,
   DeliveryRow,
-} from '@/modules/code-capability/application/ports/deliveryChainRead'
-import type { DeliveryOutcome, DeliveryStep } from '@/modules/code-capability/domain/deliveryChain'
-import type { CodeMetricsReadPort } from '@/modules/code-capability/application/ports/codeMetricsRead'
+} from '@/modules/development-automation/application/ports/code-history/deliveryChainRead'
+import type {
+  DeliveryOutcome,
+  DeliveryStep,
+} from '@/modules/development-automation/domain/code-history/deliveryChain'
+import type { CodeMetricsReadPort } from '@/modules/development-automation/application/ports/code-history/codeMetricsRead'
 import { rawExec } from '@/platform/persistence/queryHelpers'
 import type {
   CodeRoundProjection,
   CodeStageProjection,
   CodeWorkItemProjection,
-} from '@/modules/code-capability/application/ports/codeQueries'
+} from '@/modules/development-automation/application/ports/code-history/codeQueries'
 
 function epoch1HistoryTables(db: object): FrozenPersistenceTables {
   return frozenTableSets[engineForHandle(db).provider] as FrozenPersistenceTables

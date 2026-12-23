@@ -116,8 +116,9 @@ describe('RFC-376 G11 design parity', () => {
     // Resource Catalog's workgroup launch resources (-> 109); RFC-560 adds Task Execution's fusion engine task operations
     // (-> 110); RFC-562 adds Task Execution's hosted restore normalization participant for System Operations (-> 111).
     // RFC-724 replaces Task Execution's two workspace-GC ports for Source Control (the task facts and the prune CAS) with
-    // the one anchor query Source Control's scratch / orphan phases still need (-> 110).
-    expect(designEdges(DESIGN)).toHaveLength(110)
+    // the one anchor query Source Control's scratch / orphan phases still need (-> 110). RFC-732 adds Development
+    // Automation's capability-template package owner for Resource Catalog (-> 111).
+    expect(designEdges(DESIGN)).toHaveLength(111)
     expect(designPublicContexts(DESIGN)).toHaveLength(18)
   })
   test('in-memory design mutations add and remove edges, rename a context, or delete the IA row', () => {

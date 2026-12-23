@@ -25,12 +25,12 @@ import { describe, expect, test } from 'bun:test'
 import {
   lookupStageContract,
   registeredCapabilities,
-} from '../src/modules/code-capability/domain/capabilityRegistry'
+} from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
 import {
   checkStageGraphSoundness,
   projectStageGraph,
-} from '../src/modules/code-capability/domain/stageGraph'
-import type { StageContract } from '../src/modules/code-capability/domain/stageContract'
+} from '../src/modules/development-automation/domain/capability-templates/stageGraph'
+import type { StageContract } from '../src/modules/development-automation/domain/capability-templates/stageContract'
 // RFC-550 (RFC-294 S9): the public copy of the stage graph shape had no consumer outside code-capability and was
 // withdrawn; the domain projection is the only shape.
 

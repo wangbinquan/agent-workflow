@@ -1456,3 +1456,7 @@ export const schemaContribution = {
     developmentObjectArtifactsDefinition,
   ],
 } as const
+
+// The merged compatibility island's tables: two more persistence owners in this module (their owner strings are frozen).
+export { capabilityTemplateSchemaContribution } from './capabilityTemplateSchema'
+export { codeHistorySchemaContribution } from './codeHistorySchema'

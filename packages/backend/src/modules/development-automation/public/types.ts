@@ -22,3 +22,10 @@ export const DEVELOPMENT_APPROVAL_STATUS_CHANGED_EVENT_REF = {
   id: 'approval.status.changed',
   revision: 1,
 } as const
+
+// RFC-474 — what bootstrap's first-run sample orchestrator is handed for the capability templates' part of the sample.
+export type {
+  CodeCapabilityDemoSeedParticipant,
+  CodeCapabilityDemoSeedReceipt,
+} from '../application/capability-templates/demoSeed'
+export type { CodeHistoryIndexBuildReceipt } from '../application/ports/code-history/historyQueryIndex'

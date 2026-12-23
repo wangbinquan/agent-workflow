@@ -103,7 +103,7 @@ describe('RFC-627 change classification rules', () => {
       'packages/backend/src/modules/system-operations/application/databaseMigrationRunner.ts',
       'packages/backend/src/modules/task-execution/composition/conversion.ts',
       'packages/backend/src/modules/task-execution/infrastructure/persistence/schema.ts',
-      'packages/backend/src/modules/code-capability/infrastructure/persistence/historyQuerySchema.ts',
+      'packages/backend/src/modules/development-automation/infrastructure/persistence/codeHistoryQuerySchema.ts',
       'packages/backend/src/platform/audit/composition/schema.ts',
       'packages/backend/src/platform/audit/infrastructure/migration/v1.ts',
       'packages/backend/src/db/index.ts',

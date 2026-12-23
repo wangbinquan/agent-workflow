@@ -374,7 +374,7 @@
     },
     {
       "kind": "capability-templates",
-      "owner": "code-capability",
+      "owner": "development-automation",
       "describe": "4174a7d460d80627f1c6637ff75bcab403c0161b2e2d223b484b483e564739dd"
     },
     {

@@ -2,13 +2,12 @@ import { persistenceHead, persistenceHistory, persistenceCatalogCache } from './
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 // RFC-395 activation: the single live epoch-2 registry.
-import {
-  schemaContribution as contribution0,
-  historySchemaContribution as contribution1,
-} from '@/modules/code-capability/composition/schema'
-
 import { schemaContribution as contribution2 } from '@/modules/collaboration/composition/schema'
-import { schemaContribution as contribution3 } from '@/modules/development-automation/composition/schema'
+import {
+  capabilityTemplateSchemaContribution as contribution0,
+  codeHistorySchemaContribution as contribution1,
+  schemaContribution as contribution3,
+} from '@/modules/development-automation/composition/schema'
 import { schemaContribution as contribution4 } from '@/modules/digital-employee/composition/schema'
 import { schemaContribution as contribution5 } from '@/modules/event-center/composition/schema'
 import { schemaContribution as contribution6 } from '@/modules/identity-access/composition/schema'

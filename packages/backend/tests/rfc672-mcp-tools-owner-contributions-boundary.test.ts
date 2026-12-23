@@ -434,11 +434,11 @@ describe('RFC-672 ③ —— bootstrap 汇总一次、按 HEAD 顺序；路由�
     ).toEqual([])
   })
 
-  test('各 owner 的 composition/mcp.ts 只转出本模块的 MCP 工厂、kind 与操作引用（9 个文件）', () => {
+  test('各 owner 的 composition/mcp.ts 只转出本模块的 MCP 工厂、kind 与操作引用（8 个文件）', () => {
     const files = units.filter((unit) =>
       /\/src\/modules\/[^/]+\/composition\/mcp\.ts$/.test(unit.path),
     )
-    expect(files).toHaveLength(9)
+    expect(files).toHaveLength(8)
     expect(compositionMcpProblems(units)).toEqual([])
   })
 

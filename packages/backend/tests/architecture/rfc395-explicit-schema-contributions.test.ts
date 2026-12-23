@@ -5,6 +5,7 @@ import ts from 'typescript'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { isSchemaDeclarationFile } from './schemaRoles'
 import { packageSrcUnits, sourceUnit, importEdges, type SourceUnit } from './census'
+import { tableOwnerContext } from './tableOwnership'
 
 const ROOT = resolve(import.meta.dir, '../../../..')
 const BOOTSTRAP = 'packages/backend/src/bootstrap/persistenceSchema.ts'
@@ -87,7 +88,7 @@ describe('RFC-395 I-a explicit schema structural lock', () => {
         persistenceSchema.contributions.map((entry) => {
           const area = entry.owner.startsWith('platform/')
             ? entry.owner
-            : `modules/${entry.owner.split('/')[0]}`
+            : `modules/${tableOwnerContext(entry.owner)}`
           return `packages/backend/src/${area}/infrastructure/persistence/schema.ts`
         }),
       ),
@@ -96,7 +97,7 @@ describe('RFC-395 I-a explicit schema structural lock', () => {
     for (const contribution of persistenceSchema.contributions) {
       const area = contribution.owner.startsWith('platform/')
         ? contribution.owner
-        : `modules/${contribution.owner.split('/')[0]}`
+        : `modules/${tableOwnerContext(contribution.owner)}`
       const file = `packages/backend/src/${area}/infrastructure/persistence/schema.ts`
       const declarations = (await import(resolve(ROOT, file))) as Record<string, unknown>
       const entry = (await import(

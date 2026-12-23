@@ -12,7 +12,7 @@ const tableSymbols: ReadonlySet<string> = new Set(
 function wiring(path: string): boolean {
   return (
     path.startsWith('platform/persistence/') ||
-    /^(?:modules\/[^/]+|platform\/[^/]+)\/(?:infrastructure\/persistence|composition)\/schema\.ts$/.test(
+    /^(?:modules|platform)\/[^/]+\/(?:infrastructure\/persistence\/[A-Za-z]*[Ss]chema|composition\/schema)\.ts$/.test(
       path,
     ) ||
     [
@@ -43,7 +43,8 @@ export function directNativeTableImports(path: string, text: string): readonly s
     const schemaModule =
       /^(?:db\/(?:schema|observation|graphDevelopment)|bootstrap\/persistenceSchema)$/.test(
         destination,
-      ) || /\/(?:composition|infrastructure\/persistence)\/schema$/.test(destination)
+      ) ||
+      /\/(?:composition\/schema|infrastructure\/persistence\/[A-Za-z]*[Ss]chema)$/.test(destination)
     const names = clause.namedBindings
     if (ts.isNamespaceImport(names) && schemaModule) violations.push(names.name.text)
     if (ts.isNamedImports(names))
@@ -97,6 +98,13 @@ describe('RFC-395 I-b native table import boundary', () => {
         "import { tasks } from '@/modules/task-execution/composition/schema'",
       ),
     ).toEqual(['tasks'])
+    // RFC-732: a module may keep its tables in several definition files (`<name>Schema.ts`).
+    expect(
+      directNativeTableImports(
+        'modules/development-automation/infrastructure/capability-templates/store.ts',
+        "import { capabilityTemplates } from '../persistence/capabilityTemplateSchema'",
+      ),
+    ).toEqual(['capabilityTemplates'])
     expect(
       directNativeTableImports(
         path,

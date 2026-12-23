@@ -3,10 +3,11 @@
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { basename, join, relative, resolve } from 'node:path'
+import { isCapabilityFamilyFile } from './architecture/capabilityFamilies'
 
 const BACKEND = resolve(import.meta.dir, '..')
-const MODULE = join(BACKEND, 'src', 'modules', 'code-capability')
+const MODULE = join(BACKEND, 'src', 'modules', 'development-automation')
 const BANNED_PROVIDER_MECHANISMS = [
   /from\s+['"]@\/db(?:\/|['"])/,
   /from\s+['"](?:bun:sqlite|drizzle-orm)/,
@@ -36,11 +37,18 @@ export function providerMechanismViolations(candidates: readonly CandidateSource
   )
 }
 
+/** RFC-732: the files of the two families (the former code-capability module) in one layer of development-automation. */
+const familyFiles = (layer: string): string[] =>
+  files(join(MODULE, layer)).filter((file) =>
+    isCapabilityFamilyFile(`packages/backend/${relative(BACKEND, file).replaceAll('\\', '/')}`),
+  )
+
 describe('RFC-349 code-capability provider boundary', () => {
   test('application/domain/public and code transport contain no database mechanism', () => {
+    const families = [...familyFiles('application'), ...familyFiles('domain')]
+    expect(families.length).toBeGreaterThanOrEqual(30)
     const candidates = [
-      ...files(join(MODULE, 'application')),
-      ...files(join(MODULE, 'domain')),
+      ...families,
       ...files(join(MODULE, 'public')),
       // RFC-439: the two code HTTP bindings moved from `routes/` into the module's inbound layer.
       ...files(join(MODULE, 'inbound')),
@@ -88,22 +96,18 @@ describe('RFC-349 code-capability provider boundary', () => {
     expect(
       providerMechanismViolations([
         {
-          file: 'src/modules/code-capability/application/orders.ts',
+          file: 'src/modules/development-automation/application/orders.ts',
           source: "import { openDb } from '@/db/client'",
         },
       ]),
     ).toEqual([
-      'src/modules/code-capability/application/orders.ts => /from\\s+[\'"]@\\/db(?:\\/|[\'"])/',
+      'src/modules/development-automation/application/orders.ts => /from\\s+[\'"]@\\/db(?:\\/|[\'"])/',
     ])
   })
 
   // RFC-359 W12 / RFC-375：十一个存活读面家族均已合一，两个 provider 共用一份实现。
   test('SQLite and PostgreSQL own the same closed live adapter families', () => {
-    const infrastructure = new Set(
-      files(join(MODULE, 'infrastructure')).map((file) =>
-        relative(join(MODULE, 'infrastructure'), file),
-      ),
-    )
+    const infrastructure = new Set(familyFiles('infrastructure').map((file) => basename(file)))
     const families = [
       ['capabilityMatrixRead.ts'],
       ['codeMetricsRead.ts'],
@@ -130,10 +134,11 @@ describe('RFC-349 code-capability provider boundary', () => {
   })
 
   test('PostgreSQL adapters do not cast to SQLite, shadow data, or deasync', () => {
-    const source = files(join(MODULE, 'infrastructure'))
-      .filter((file) => /\/postgresql[^/]+\.ts$/.test(file))
-      .map((file) => readFileSync(file, 'utf8'))
-      .join('\n')
+    const adapters = familyFiles('infrastructure').filter((file) =>
+      /\/postgresql[^/]+\.ts$/.test(file),
+    )
+    expect(adapters).not.toEqual([])
+    const source = adapters.map((file) => readFileSync(file, 'utf8')).join('\n')
     expect(source).not.toMatch(/\bas\s+(?:unknown\s+as\s+)?DbClient\b/)
     expect(source).not.toContain('createInMemoryDb')
     expect(source).not.toContain('bun:sqlite')
@@ -142,7 +147,7 @@ describe('RFC-349 code-capability provider boundary', () => {
 
   test('package mutation exposes provider-bound atomic participants', () => {
     const source = readFileSync(
-      join(MODULE, 'infrastructure', 'capabilityTemplatePackageCommit.ts'),
+      join(MODULE, 'infrastructure', 'capability-templates', 'capabilityTemplatePackageCommit.ts'),
       'utf8',
     )
     // RFC-359（apply 引擎合一，plan §5dy）：同步那一臂
@@ -171,7 +176,10 @@ describe('RFC-349 code-capability provider boundary', () => {
   })
 
   test('demo seed exposes one provider-neutral aggregate participant', () => {
-    const source = readFileSync(join(MODULE, 'composition', 'demoSeed.ts'), 'utf8')
+    const source = readFileSync(
+      join(MODULE, 'composition', 'capabilityTemplateDemoSeed.ts'),
+      'utf8',
+    )
     expect(source).toContain('composeCodeCapabilityDemoSeedParticipant')
     expect(source).toContain('composeCodeCapabilityDemoSeedParticipant')
     expect(source).toContain('createCodeCapabilityDemoSeedParticipant')

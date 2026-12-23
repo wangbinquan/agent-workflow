@@ -6,12 +6,12 @@ import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { Hono, type Context } from 'hono'
 import { buildActor } from './helpers/auth/actor'
 import { errorHandler } from '@/platform/http/errorResponse'
-import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
+import { mountCodeRoutes } from '@/modules/development-automation/composition'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import {
   composeCodeHistoryQueries,
   type CodeHistoryQueries,
-} from '@/modules/code-capability/composition/historyQueries'
+} from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -47,8 +47,8 @@ import { historyRule } from '@/platform/persistence/migration/archives/codeHisto
 import { HISTORY_ADOPTIONS } from '@/platform/persistence/migration/archives/adoptions'
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
-import { createCodeHistoryPackageReader } from '@/modules/code-capability/infrastructure/history/packageReader'
-import type { CodeHistoryQueryTable } from '@/modules/code-capability/domain/codeHistoryPackage'
+import { createCodeHistoryPackageReader } from '@/modules/development-automation/infrastructure/code-history/packageReader'
+import type { CodeHistoryQueryTable } from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
 import type { DecodedSourceRow } from '@/platform/persistence/migration/sourceTypes'
 import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
 

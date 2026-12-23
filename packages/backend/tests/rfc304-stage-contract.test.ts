@@ -18,7 +18,7 @@ import {
   type CodeCapabilityId,
   type StageContract,
   type StageDef,
-} from '../src/modules/code-capability/domain/stageContract'
+} from '../src/modules/development-automation/domain/capability-templates/stageContract'
 
 const program = (name: string, requires: string[] = [], produces: string[] = []): StageDef => ({
   kind: 'program',
@@ -295,7 +295,10 @@ describe('RFC-304 §4.1 — the union itself carries the constitution', () => {
     // runtime trace, so this asserts on the source that the field is required
     // (no `?`) inside the ai arm.
     const src = Bun.file(
-      new URL('../src/modules/code-capability/domain/stageContract.ts', import.meta.url),
+      new URL(
+        '../src/modules/development-automation/domain/capability-templates/stageContract.ts',
+        import.meta.url,
+      ),
     )
     return src.text().then((text) => {
       const aiArm = text.slice(text.indexOf("kind: 'ai'"), text.indexOf("kind: 'invoke'"))

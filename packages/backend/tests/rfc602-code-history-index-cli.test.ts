@@ -8,8 +8,8 @@ import { composeLocalDatabaseMigrationCommandOperations } from '@/bootstrap/comm
 import {
   createCodeHistoryIndexCommands,
   createCodeHistoryQueryReader,
-} from '@/modules/code-capability/composition/historyQueries'
-import type { CodeHistoryIndexBuildReceipt } from '@/modules/code-capability/public/types'
+} from '@/modules/development-automation/composition/codeHistoryQueries'
+import type { CodeHistoryIndexBuildReceipt } from '@/modules/development-automation/public/types'
 import { acquireLock, readPidFromLock, type Lock } from '@/platform/execution/local/daemonLock'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { tablesOf } from '@/platform/persistence/sessionTables'

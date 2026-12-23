@@ -1,4 +1,4 @@
-import type { CodeHistoryQueryReader } from '@/modules/code-capability/application/ports/historyQueryIndex'
+import type { CodeHistoryQueryReader } from '@/modules/development-automation/application/ports/code-history/historyQueryIndex'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 // RFC-349 — the code-history HTTP surface consumes one provider-neutral
 // aggregate. A PostgreSQL composition must reach all four history endpoints
@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { buildActor } from './helpers/auth/actor'
-import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
+import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
@@ -20,7 +20,7 @@ import type {
   PostgresqlReservedConnection,
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
-import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
+import { mountCodeRoutes } from '@/modules/development-automation/composition'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
@@ -30,7 +30,7 @@ const CODE_ROUTE_SOURCE = resolve(
   '..',
   'src',
   'modules',
-  'code-capability',
+  'development-automation',
   'inbound',
   'http',
   'codeRoutes.ts',

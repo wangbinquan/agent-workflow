@@ -26,18 +26,18 @@ import { describeEachProvider } from './helpers/eachProvider'
 import {
   mergeFromUpstream as mergeFromUpstreamWithPort,
   readUpstreamReport as readUpstreamReportWithPort,
-} from '../src/modules/code-capability/application/templateUpstreamStatus'
-import { composeCodeHistoryQueries } from '../src/modules/code-capability/composition/historyQueries'
+} from '../src/modules/development-automation/application/capability-templates/templateUpstreamStatus'
+import { composeCodeHistoryQueries } from '../src/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import {
   composeCapabilityTemplateOperations,
   createCapabilityTemplatePersistence,
-} from '../src/modules/code-capability/composition/capabilityTemplateOperations'
-import { createTemplateUpstreamPersistence } from '../src/modules/code-capability/infrastructure/templateUpstreamPersistence'
+} from '../src/modules/development-automation/composition/capabilityTemplateOperations'
+import { createTemplateUpstreamPersistence } from '../src/modules/development-automation/infrastructure/capability-templates/templateUpstreamPersistence'
 import {
   mountCapabilityTemplateRoutes,
   type CapabilityTemplateRouteDeps,
-} from '../src/modules/code-capability/composition/routes'
+} from '../src/modules/development-automation/composition'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import {
   canViewResource,

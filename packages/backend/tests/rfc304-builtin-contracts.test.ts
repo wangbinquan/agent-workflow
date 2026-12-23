@@ -25,11 +25,11 @@ import {
   checkBuiltinContracts,
   lookupStageContract,
   registeredCapabilities,
-} from '../src/modules/code-capability/domain/capabilityRegistry'
+} from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
 import {
   validateStageContract,
   type StageContract,
-} from '../src/modules/code-capability/domain/stageContract'
+} from '../src/modules/development-automation/domain/capability-templates/stageContract'
 
 describe('RFC-304 — every shipped contract is self-consistent', () => {
   test('the registry has no issues', () => {

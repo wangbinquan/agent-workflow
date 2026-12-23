@@ -125,7 +125,7 @@ describe('RFC-479 —— composition 控制流（F13 口径）', () => {
     const units = backendUnits(ROOT)
     expect(units.length).toBeGreaterThanOrEqual(2000)
     const sets = compositionControlFlowSets(createGateCorpus(units))
-    expect(Object.keys(sets).length).toBeGreaterThanOrEqual(19)
+    expect(Object.keys(sets).length).toBeGreaterThanOrEqual(18)
     const mismatches = units
       .filter((unit) =>
         /^packages\/backend\/src\/modules\/[a-z0-9-]+\/composition\//.test(unit.path),
@@ -194,13 +194,13 @@ describe('RFC-479 —— 登记', () => {
     const unconsumed = Object.keys(counts).filter((id) =>
       id.startsWith('unconsumed-public-symbols-'),
     )
-    // RFC-590: task-catalog has no public surface any more, so it has no unconsumed count (18 contexts with one).
-    expect(unconsumed.length).toBeGreaterThanOrEqual(18)
+    // RFC-590: task-catalog has no public surface any more, so it has no unconsumed count (17 contexts with one).
+    expect(unconsumed.length).toBeGreaterThanOrEqual(17)
     for (const id of unconsumed)
       expect([id, counts[id]!.reason.includes('unconsumedPublicSymbols')]).toEqual([id, true])
     expect(counts['public-surface-deviations']?.reason).toContain('publicSurfaceDeviations')
     const ids = Object.keys(counts).filter((id) => id.startsWith('composition-control-flow-'))
-    expect(ids.length).toBeGreaterThanOrEqual(19)
+    expect(ids.length).toBeGreaterThanOrEqual(18)
     for (const id of ids) {
       expect([id, counts[id]!.reason.includes('F13'), counts[id]!.reason.includes('S10')]).toEqual([
         id,
