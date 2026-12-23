@@ -6,13 +6,12 @@ import { readCommittedArchitectureSource } from '../../../../scripts/lib/committ
 import type { ArchitectureSource } from './architectureReport'
 import { sourceUnit, type SourceUnit } from './census'
 
-interface CachedReportSource {
-  readonly sourceSha: string
-  readonly sourceTime: string
-  readonly units: readonly SourceUnit[]
-  readonly architectureFiles: readonly string[]
-  readonly readText: (path: string) => string | undefined
-}
+type CachedReportSource = ArchitectureSource
+
+const PRODUCT = /^packages\/(?:backend|system-mocks)\/src\//
+/** RFC-735: what reads backend exports besides the product, and the backend's own tests. */
+const READER = /^(?:scripts|e2e|packages\/system-mocks|packages\/backend\/scripts)\/.*\.tsx?$/
+const TEST_FILE = /^packages\/backend\/tests\/.*\.tsx?$/
 
 const reportSourceByShaCache = new Map<string, CachedReportSource>()
 
@@ -35,11 +34,9 @@ export function readReportSource(repoRoot: string, ref = 'HEAD'): ArchitectureSo
     const cached = reportSourceByShaCache.get(cacheKey)
     if (cached !== undefined) {
       return {
-        sourceSha: cached.sourceSha,
-        sourceTime: cached.sourceTime,
+        ...cached,
         units: [...cached.units],
         architectureFiles: [...cached.architectureFiles],
-        readText: cached.readText,
       }
     }
   }
@@ -51,18 +48,21 @@ export function readReportSource(repoRoot: string, ref = 'HEAD'): ArchitectureSo
     base.sourceSha,
     '--',
     'packages/backend/src',
+    'packages/backend/scripts',
+    'packages/backend/tests',
     'packages/system-mocks',
     'architecture',
-    'scripts/build-binary.ts',
+    'scripts',
+    'e2e',
   ])
     .split('\0')
     .filter(Boolean)
   const extras = paths.filter(
     (path) =>
-      path === 'scripts/build-binary.ts' ||
       path === 'packages/system-mocks/package.json' ||
-      /\.[cm]?jsx?$/.test(path) ||
-      (path.startsWith('packages/system-mocks/src/') && /\.[cm]?tsx?$/.test(path)),
+      (PRODUCT.test(path) && /\.[cm]?jsx?$/.test(path)) ||
+      READER.test(path) ||
+      TEST_FILE.test(path),
   )
   const texts = new Map<string, string>()
   // Batch-read supplemental blobs; this does not create a checkout or consult the working tree.
@@ -70,7 +70,7 @@ export function readReportSource(repoRoot: string, ref = 'HEAD'): ArchitectureSo
     const result = spawnSync('git', ['cat-file', '--batch'], {
       cwd: repoRoot,
       input: extras.map((path) => `${base.sourceSha}:${path}\n`).join(''),
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: 256 * 1024 * 1024,
     })
     if (result.status !== 0) throw new Error('architecture supplemental object read failed')
     let offset = 0
@@ -97,20 +97,20 @@ export function readReportSource(repoRoot: string, ref = 'HEAD'): ArchitectureSo
     units: [
       ...base.units,
       ...extras
-        .filter((path) => /\.[cm]?[jt]sx?$/.test(path) && path.includes('/src/'))
+        .filter((path) => PRODUCT.test(path))
         .map((path) => sourceUnit(path, texts.get(path)!)),
     ].sort((a, b) => a.path.localeCompare(b.path)),
+    readers: extras
+      .filter((path) => READER.test(path))
+      .map((path) => sourceUnit(path, texts.get(path)!)),
+    testFiles: extras
+      .filter((path) => TEST_FILE.test(path))
+      .map((path) => ({ path, text: texts.get(path)! })),
     architectureFiles: paths
       .filter((path) => path.startsWith('architecture/'))
       .map((path) => path.slice('architecture/'.length)),
     readText: (path) => texts.get(path) ?? base.readText(path),
   }
   if (cacheKey !== null) reportSourceByShaCache.set(cacheKey, entry)
-  return {
-    sourceSha: entry.sourceSha,
-    sourceTime: entry.sourceTime,
-    units: [...entry.units],
-    architectureFiles: [...entry.architectureFiles],
-    readText: entry.readText,
-  }
+  return { ...entry, units: [...entry.units], architectureFiles: [...entry.architectureFiles] }
 }

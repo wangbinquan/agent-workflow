@@ -16,6 +16,7 @@ import { describe, expect, test } from 'bun:test'
 import { posix, resolve } from 'node:path'
 import ts from 'typescript'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
+import { FORWARDING_PLACES, NAMED_FORWARDING_FILES } from './forwardingPlaces'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
 const SRC = 'packages/backend/src/'
@@ -23,18 +24,6 @@ const SRC = 'packages/backend/src/'
 const CORPUS_TIMEOUT = 30_000
 
 // ── ① files that only pass names on ──────────────────────────────────────────────────────────────────────────────────
-
-const FORWARDING_PLACES: readonly RegExp[] = [
-  /^modules\/[^/]+\/public\//,
-  /^modules\/[^/]+\/application\/(?:ports|adapters)\//,
-  /^(?:modules|platform)\/[^/]+\/composition(?:\.ts$|\/)/,
-]
-const NAMED_FORWARDING_FILES: Readonly<Record<string, string>> = {
-  'platform/persistence/persistenceDb.ts':
-    'the one name of the two handle types (`PersistenceDb`, `PersistenceTx`) that every module reads; `querySurface.ts` beside it derives them from the drivers',
-  'platform/persistence/migration/legacy/schemaContract.ts':
-    'the frozen surface of the released migration chain: it changes with no refactoring',
-}
 
 const isExported = (statement: ts.Statement): boolean =>
   ts.canHaveModifiers(statement) &&

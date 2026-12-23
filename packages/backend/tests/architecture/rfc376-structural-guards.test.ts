@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
-import { backendUnits, packageSrcUnits, sourceUnit, type SourceUnit } from './census'
+import { backendUnits, packageSrcUnits, packageUnits, sourceUnit, type SourceUnit } from './census'
 import {
   ARCHITECTURE_FILES,
   BACKEND_PREFIX,
@@ -30,6 +30,7 @@ import {
   SQLITE_CLIENT_ROOT,
   stronglyConnected,
 } from './rfc294Gates'
+import { EXPORT_READER_ROOTS } from './exportReaders'
 import { OFFERED_CONTEXT_EDGES } from './rfc294Target'
 import {
   binaryEntries,
@@ -934,6 +935,7 @@ describe('RFC-376 counts speed bump', () => {
       [],
       ENTRIES,
       parseKnownViolations(readFileSync(resolve(ROOT, 'scripts/depcheck.ts'), 'utf8')),
+      EXPORT_READER_ROOTS.flatMap((root) => packageUnits(ROOT, root)),
       PUBLIC_CONTRACT,
       OBSERVED,
     )

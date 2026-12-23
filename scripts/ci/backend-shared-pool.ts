@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (849 files). */
+/** Pure read-only core backend tests (850 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -145,6 +145,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc730-workspace-insight-snapshot-participants-boundary.test.ts',
   'packages/backend/tests/architecture/rfc734-bootstrap-requests.test.ts',
   'packages/backend/tests/architecture/rfc734-file-shapes.test.ts',
+  'packages/backend/tests/architecture/rfc735-export-readers.test.ts',
   'packages/backend/tests/architecture/source-path-reads.test.ts',
   'packages/backend/tests/audit-gate.test.ts',
   'packages/backend/tests/call-graph-classindex.test.ts',
@@ -856,7 +857,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (190 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (191 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -951,6 +952,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc726-workspace-ref-brand-boundary.test.ts',
   'packages/backend/tests/architecture/rfc730-workspace-insight-snapshot-participants-boundary.test.ts',
   'packages/backend/tests/architecture/rfc734-file-shapes.test.ts',
+  'packages/backend/tests/architecture/rfc735-export-readers.test.ts',
   'packages/backend/tests/rfc294-architecture-preflight.test.ts',
   'packages/backend/tests/rfc310-architecture-lock.test.ts',
   'packages/backend/tests/rfc310-digital-employee-os-architecture.test.ts',

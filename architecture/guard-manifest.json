@@ -875,7 +875,7 @@
       "minCorpusFiles": 1500,
       "assertsAbsence": true,
       "negativeFixture": true,
-      "lines": 1049
+      "lines": 1051
     },
     {
       "assertsAbsence": true,
@@ -1963,7 +1963,19 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc734-file-shapes.test.ts",
       "id": "rfc734-file-shapes",
-      "lines": 453,
+      "lines": 442,
+      "mechanism": "ast",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc735-export-readers.test.ts",
+      "id": "rfc735-export-readers",
+      "lines": 261,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,

@@ -406,7 +406,7 @@ describe('RFC-376 committed report contract', () => {
     const unconsumedIds = Object.keys(first.counts).filter((id) =>
       id.startsWith('unconsumed-public-symbols-'),
     )
-    expect(Object.keys(first.counts).length - compositionIds.length - unconsumedIds.length).toBe(22)
+    expect(Object.keys(first.counts).length - compositionIds.length - unconsumedIds.length).toBe(25)
     const publicContexts = new Set(first.publicSurfaces.map((entry) => entry.context))
     // RFC-590: task-catalog is assembled through its composition only and has no public surface (18 modules, 17 with one).
     expect(publicContexts.size).toBeGreaterThanOrEqual(17)

@@ -5,7 +5,9 @@
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import ts from 'typescript'
+import { exportReaders } from './exportReaders'
 import { tableMember } from './insertLineage'
+import { testReach } from './testReach'
 import {
   importEdges,
   BOOTSTRAP_FILES,
@@ -51,6 +53,7 @@ import {
   TRANSPORT_PERSISTENCE_SOURCE,
   resolveImport,
   BINARY_ENTRIES,
+  PROCESS_LOADED_ASSETS,
   type GateCorpus,
 } from './rfc294Gates'
 type TargetOwner = RegisteredTargetOwner | 'unregistered'
@@ -2518,6 +2521,10 @@ export interface ArchitectureSource {
   readonly sourceSha: string
   readonly sourceTime: string
   readonly units: readonly SourceUnit[]
+  /** What reads backend exports besides the product itself: the scripts, the end-to-end tests, the system mocks (RFC-735). */
+  readonly readers: readonly SourceUnit[]
+  /** The backend's own tests and fixtures, as text: the report counts how far they reach (RFC-735). */
+  readonly testFiles: readonly { readonly path: string; readonly text: string }[]
   readonly architectureFiles: readonly string[]
   readonly readText: (path: string) => string | undefined
 }
@@ -3586,6 +3593,7 @@ export function reportGateSets(
   architectureFiles: readonly string[],
   entries: readonly string[],
   known: readonly KnownViolationRecord[],
+  readers: readonly SourceUnit[],
   publicContract: PublicContractInputs = corpusPublicContract(corpus),
   gateSets: Readonly<Record<string, string[]>> = gateViolationSets(
     corpus,
@@ -3608,8 +3616,17 @@ export function reportGateSets(
         (statement) => ts.isExportDeclaration(statement) || ts.isEmptyStatement(statement),
       ),
   )
+  const names = exportReaders(
+    corpus.backend.filter((unit) => !PROCESS_LOADED_ASSETS.includes(unit.path)),
+    readers,
+  )
   return {
     ...gateSets,
+    // RFC-735 (RFC-733 design §1.3): the first two stay at zero; a test seam says so in its name and is listed in
+    // `rfc735-export-readers.test.ts`. The third may only go down.
+    'exported-names-nobody-reads': names.unread,
+    'second-names-nobody-takes': names.untaken,
+    'names-forwarded-elsewhere': names.forwardedElsewhere,
     'depcheck-known-violations': known
       .map((entry) => `${entry.rule}|${entry.from}|${entry.to}`)
       .sort(),
@@ -3676,7 +3693,7 @@ export function buildArchitectureReport(source: ArchitectureSource) {
   const publicSurfaces = buildPublicSurfaces(corpus.backend, inventoryUnits, edges)
   const publicSurfaceDeviations = publicSurfaceViolations(inventoryUnits)
   // RFC-479: the two public-contract counts come from the same surfaces as the two report sections below.
-  const gates = reportGateSets(corpus, source.architectureFiles, entries, known, {
+  const gates = reportGateSets(corpus, source.architectureFiles, entries, known, source.readers, {
     publicSurfaces,
     publicSurfaceDeviations,
   })
@@ -3715,6 +3732,7 @@ export function buildArchitectureReport(source: ArchitectureSource) {
     backgroundJobs: backgroundDefinitions(corpus.backend),
     ambientWiring: mutableSingletons(corpus.backend),
     facades: buildFacades(corpus.backend, edges),
+    testReach: testReach(source.testFiles),
   }
 }
 export type ArchitectureReport = ReturnType<typeof buildArchitectureReport>
@@ -3725,7 +3743,8 @@ export function renderReportStatus(report: ArchitectureReport): string {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([id, count]) => `- ${id}: ${count}`)
       .join('\n') +
-    '\n'
+    `\n\nWithout a limit (RFC-733 design §1.5): ${report.testReach.tests.length} test files and ` +
+    `${report.testReach.fixtures.length} fixtures reach into two or more modules.\n`
   )
 }
 export function renderGateBaselines(
