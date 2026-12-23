@@ -56,7 +56,6 @@ const FACTORIES = new Set([
   'createDevelopmentMissionExecutionTerminalObserver',
   'composeAgentActionExecution',
   'composeScriptActionExecution',
-  'createTaskDriveCoordinator',
   'DefaultTaskDriveCoordinator',
   'createTaskDriveCoordinatorFactory',
   'composeTaskExecutionProviderRuntime',
@@ -69,26 +68,19 @@ const FACTORIES = new Set([
   'createTaskExecutionRuntimeParticipants',
   'composeTaskExecutionRuntime',
   'createTaskDriverLifecyclePort',
-  'createDatabaseTaskDriverLifecyclePort',
   'createTaskExecutionLaunchParticipant',
   'createTaskRouteLaunchOperations',
   'createBuildScheduleLaunch',
   'createTaskExecutionTriggerParticipant',
   'createTaskOverviewQuery',
   'createDatabaseTaskLifecycleWsProjector',
-  'createSqliteTaskLifecycleWsProjector',
   'composeTaskClarifyDirectiveRouteOperations',
   'composeWorkgroupTaskRoomTaskParticipantFactory',
   'composeTaskExecutionCatalogSources',
   'createDatabaseTaskExecutionCatalogSourceFactory',
-  'composeHostTaskLaunchKernel',
   'composeRepositoryWorkspaceStore',
-  'composeSqliteRepositoryWorkspaceStore',
-  'composePostgresqlRepositoryWorkspaceStore',
   'composeRepositoryWorkspaceOperations',
   'DrizzleRepositoryTransportCredentialRepository',
-  'SQLiteRepositoryTransportCredentialRepository',
-  'PostgresqlRepositoryTransportCredentialRepository',
   'createAuthRuntimeFor',
   'createTokenCallAudit',
   'createIdentityAccessRuntime',
@@ -144,10 +136,7 @@ const FACTORIES = new Set([
   'createFileWorkspacePresenceQueries',
   'createRuntimeSessionLeaseOperations',
   'composeMemoryOperationsFor',
-  'composePostgresqlMemoryOperations',
   'composeMemoryInjectionQueriesFor',
-  'composeSqliteMemoryInjectionQueries',
-  'composePostgresqlMemoryInjectionQueries',
   'composeMemoryCatalogOperations',
   'composeScheduledTaskRuntimeFor',
   'composeIntegrationTriggerResourceSnapshotFactory',
@@ -201,6 +190,22 @@ function callNames(node: ts.Node): string[] {
   return ts.isCallExpression(node) || ts.isNewExpression(node)
     ? expressionNames(node.expression)
     : []
+}
+/** Entries of the list that no production file declares: such an entry guards nothing, and its factory may live on renamed. */
+function undeclaredFactories(units: readonly SourceUnit[]): string[] {
+  const declared = new Set<string>()
+  for (const { source } of units)
+    for (const node of source.statements) {
+      if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name)
+        declared.add(node.name.text)
+      if (ts.isVariableStatement(node))
+        for (const { name } of node.declarationList.declarations)
+          if (ts.isIdentifier(name)) declared.add(name.text)
+      // `export { createX as composeX } from …`: the assembly hands an implementation on under its own name.
+      if (ts.isExportDeclaration(node) && node.exportClause && ts.isNamedExports(node.exportClause))
+        for (const { name } of node.exportClause.elements) declared.add(name.text)
+    }
+  return [...FACTORIES].filter((name) => !declared.has(name))
 }
 function valueImport(node: ts.ImportDeclaration): boolean {
   if (!node.importClause) return true
@@ -294,9 +299,19 @@ describe('RFC-380 daemon module bundles', () => {
         units.filter((u) => u.path.startsWith(PREFIX + 'bootstrap/daemonModules/')),
       ).toHaveLength(13)
       expect(daemonBundleViolations(units)).toEqual([])
+      expect(undeclaredFactories(units)).toEqual([])
     },
     SLOW_TEST_TIMEOUT_MS,
   )
+  test('a listed factory that no file declares is reported', () => {
+    const [first, second, third, fourth, ...rest] = [...FACTORIES]
+    const declared = unit(
+      'modules/x/composition.ts',
+      `export function ${first}() {} export class ${second} {} export const ${third} = 1
+       export { make as ${fourth} } from './make'`,
+    )
+    expect(undeclaredFactories([declared])).toEqual(rest)
+  })
   test('accepts one bundle per session', () => {
     expect(daemonBundleViolations(valid())).toEqual([])
   })

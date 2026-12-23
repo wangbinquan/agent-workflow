@@ -27,8 +27,8 @@ import type { WorkspaceGitOperations } from '@/modules/source-control/public/par
  * RFC-359 AC-1（第 12 刀）—— 两个 provider 在子任务生命周期上**唯一**的差异面。
  *
  * 三格说的是同一件事：「这台部署里，谁在跑、怎么认领、怎么请它停」。
- *   · `coordinatorFactory`：RFC-386 会话工厂持有生命周期，SQLite 绑进程级单例的
- *     同步认领（`createDatabaseTaskDriverLifecyclePort`），PostgreSQL 绑持久化租约（`claimPersisted`）；
+ *   · `coordinatorFactory`：RFC-386 会话工厂持有生命周期，认领方式随执行绑定（`composition/taskExecutionBinding.ts`）：
+ *     进程级的 `claim({ db, intentId })` 或会话级的 `claimPersisted({ intentId })`；
  *   · `activity`：准入门读的「进程内是不是已经有人在跑」；
  *   · `stop`：取消要用的停机票据面（取票 / 请求停 / 等停）。
  *

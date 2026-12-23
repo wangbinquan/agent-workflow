@@ -66,8 +66,8 @@ import {
  *
  * 逐格量完，两侧真正剩下的差异只有**三个端口**，而且三个说的是同一件事——
  * 「这台部署里，谁在跑、怎么认领、怎么请它停」：
- *   · `coordinatorFactory`：RFC-386 会话工厂封装生命周期，SQLite 绑进程级单例的
- *     同步认领（`createDatabaseTaskDriverLifecyclePort`），PostgreSQL 绑持久化租约（`claimPersisted`）；
+ *   · `coordinatorFactory`：RFC-386 会话工厂封装生命周期，认领方式随执行绑定（`composition/taskExecutionBinding.ts`）：
+ *     进程级的 `claim({ db, intentId })` 或会话级的 `claimPersisted({ intentId })`；
  *   · `activity` / `stop`：RFC-388 两个部署都读注入执行模块的运行注册表。
  *
  * 按 plan §5fq 的判据，这三格命中的是**部署形态**而不是 ①②③ 里的任何一条，所以它们是

@@ -223,7 +223,6 @@ export function composeMemoryOperationsFor(
         }),
   })
 }
-export { composeMemoryOperationsFor as composePostgresqlMemoryOperations }
 
 // RFC-668: the two realtime topics this context publishes on; bootstrap builds each once per daemon application.
 export {

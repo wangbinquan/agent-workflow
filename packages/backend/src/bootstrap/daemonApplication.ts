@@ -128,7 +128,7 @@ import { type WebhookDispatcher } from '@/modules/integration/composition/webhoo
 import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { reconcileRepositoryTransportConnectionProjections } from '@/modules/source-control/composition'
-import type { composePostgresqlMemoryOperations } from '@/modules/memory/composition'
+import type { composeMemoryOperationsFor } from '@/modules/memory/composition'
 import type { ResourcePackageApplyActivityQuery } from '@/modules/resource-catalog/public/queries'
 import { type SelectedTaskExecutionProviderRuntime } from '@/modules/task-execution/composition/providerRuntime'
 import { ulid } from 'ulid'
@@ -320,7 +320,7 @@ export interface DaemonApplicationRuntime<P extends DatabaseProvider = DatabaseP
   readonly collaborationContext: CollaborationRouteContext
   readonly scheduledTasks: DaemonScheduledTaskModules['scheduledTaskRuntime']
   readonly scheduledTaskIdentityAccess: ScheduleAuthorityRuntime
-  readonly memory: ReturnType<typeof composePostgresqlMemoryOperations>
+  readonly memory: ReturnType<typeof composeMemoryOperationsFor>
   readonly developmentAutomation: ReturnType<typeof composeDevelopmentAutomation>
   readonly digitalEmployee: DigitalEmployeeModuleWithRuntime
   readonly digitalEmployeeModules: DaemonDigitalEmployeeModules

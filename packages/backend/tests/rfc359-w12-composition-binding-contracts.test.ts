@@ -27,7 +27,6 @@ import { createIdentityAccessRuntime } from '@/modules/identity-access/compositi
 import {
   composeMemoryInjectionQueriesFor,
   composeMemoryOperationsFor,
-  composePostgresqlMemoryOperations,
   type ComposeMemoryOperationsOptions,
   type MemoryOperationsWithCatalog,
 } from '@/modules/memory/composition'
@@ -119,27 +118,22 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
         repositoryScopes: composeRepositoryScopeAuthorization(),
       },
     }
-    // Every entry must typecheck without a cast or a catalog-presence check.
-    const modules: readonly MemoryOperationsWithCatalog[] = [
-      composeMemoryOperationsFor(options),
-      composePostgresqlMemoryOperations(options),
-    ]
-    for (const [index, module] of modules.entries()) {
-      const created = await module.catalog.commands.createManual({
-        scopeType: 'global',
-        scopeId: null,
-        title: `Composition binding ${index}`,
-        bodyMd: 'Stored through the catalog returned by the full memory composition.',
-      })
-      expect((await module.catalog.queries.getById(created.id))?.memory).toMatchObject({
-        id: created.id,
-        title: `Composition binding ${index}`,
-        status: 'candidate',
-      })
-      expect(Object.isFrozen(module)).toBe(true)
-      await module.catalog.commands.delete(created.id)
-      expect(await module.catalog.queries.getById(created.id)).toBeNull()
-    }
+    // It must typecheck without a cast or a catalog-presence check.
+    const module: MemoryOperationsWithCatalog = composeMemoryOperationsFor(options)
+    const created = await module.catalog.commands.createManual({
+      scopeType: 'global',
+      scopeId: null,
+      title: 'Composition binding',
+      bodyMd: 'Stored through the catalog returned by the full memory composition.',
+    })
+    expect((await module.catalog.queries.getById(created.id))?.memory).toMatchObject({
+      id: created.id,
+      title: 'Composition binding',
+      status: 'candidate',
+    })
+    expect(Object.isFrozen(module)).toBe(true)
+    await module.catalog.commands.delete(created.id)
+    expect(await module.catalog.queries.getById(created.id)).toBeNull()
   })
 
   test('memory: omitted or optional bindings keep the distill-only contract', async () => {
@@ -176,7 +170,6 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
     for (const module of [
       omitted,
       optional,
-      composePostgresqlMemoryOperations(options),
       composeMemoryOperationsFor({
         ...options,
         catalogBinding: undefined,
