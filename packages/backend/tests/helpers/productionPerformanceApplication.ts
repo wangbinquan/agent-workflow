@@ -264,6 +264,7 @@ export async function createProductionPerformanceApplication(
     agentVisibility: createWorkgroupRoomAgentVisibility,
     continuation: {
       assertResumable: unusedRuntimeCapability,
+      canResume: unusedRuntimeCapability,
       driveAfterCommit: unusedRuntimeCapability,
     },
     systemUserId: '__system__',

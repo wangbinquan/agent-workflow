@@ -43,8 +43,10 @@ describe('RFC-187 F2 — source lock (all gated kick sites use the resumable gat
     expect(SRC).not.toMatch(/status === 'awaiting_human'\)\s*(kickResume|continueTask)/)
     // 判据本身与 `isWorkgroupKickResumable` 同形：两个可恢复态，其余一律不驱动。
     expect(SRC).toContain("status === 'awaiting_human' || status === 'interrupted'")
-    // 三条房间路径（发言 / 交付 / 改配置）都走同一个判据。
-    const uses = SRC.split('isResumable(loaded.task.status)').length - 1
-    expect(uses).toBeGreaterThanOrEqual(3)
+    // 判据只写在 `wake` 里一处；三条房间路径（发言 / 交付 / 改配置）和「人都走了」的补驱动都经它。
+    const count = (text: string): number => SRC.split(text).length - 1
+    expect(count('if (!isResumable(task.status)) return null')).toBe(1)
+    expect(count('await wake(participant, loaded.task, () => ({')).toBe(3)
+    expect(count('return wake(participant, fresh, () => ({')).toBe(1)
   })
 })

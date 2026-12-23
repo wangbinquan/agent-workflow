@@ -567,7 +567,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     coordinator,
   })
   const roomContinuation = createRoomContinuation({
-    assertResumable: composeWorktreeResumePreflight({
+    ...composeWorktreeResumePreflight({
       getTask: provider.routes.tasks.get,
       taskRecoveryOperations: provider.recovery,
       worktreeExists: (reference) => observation.workspacePresence.exists(reference),

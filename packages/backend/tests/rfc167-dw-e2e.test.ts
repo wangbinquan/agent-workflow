@@ -202,7 +202,7 @@ describe('RFC-167 T13 — dynamic workflow end to end (mock opencode)', () => {
       // ── phase 3: EXECUTE — the drive runs the confirmed DAG with the mock and waits for it to settle.
       const room = composeTestWorkgroupTaskRoom(db, {
         continuation: {
-          assertResumable: composeWorktreeResumePreflight({
+          ...composeWorktreeResumePreflight({
             getTask: (id) => getTask(db, id),
             taskRecoveryOperations: taskRecoveryOperations(db),
             worktreeExists: (reference) => createFileWorkspacePresenceQueries().exists(reference),

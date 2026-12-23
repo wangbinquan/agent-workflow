@@ -79,6 +79,7 @@ export interface RoomGoldenDependencies {
   }
   readonly continuation: {
     assertResumable(taskId: string, verb: string): Promise<void>
+    canResume(taskId: string): Promise<boolean>
     driveAfterCommit(continuation: { taskId: string; intentId: string }): Promise<void>
   }
   readonly broadcast: (taskId: string, event: never) => void
@@ -1123,6 +1124,12 @@ export async function recordRoomGolden(
       async assertResumable(taskId, verb) {
         push('assertResumable', { taskId, verb })
         await behaviours.resumable(taskId, verb)
+      },
+      // Asked since 2026-12-23 before a room change wakes a stopped task. HEAD's goldens know no such question, so it is
+      // not an event here: that they still hold says a task that can run is woken exactly as before
+      // (`rfc187-room-change-on-unrunnable-task.test.ts` has the tasks that cannot).
+      async canResume() {
+        return true
       },
       async driveAfterCommit(continuation) {
         push('drive', continuation)

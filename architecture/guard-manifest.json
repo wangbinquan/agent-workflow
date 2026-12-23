@@ -5228,7 +5228,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc679-workgroup-room-use-cases-application-boundary.test.ts",
       "id": "rfc679-workgroup-room-use-cases-application-boundary",
-      "lines": 1210,
+      "lines": 1234,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,

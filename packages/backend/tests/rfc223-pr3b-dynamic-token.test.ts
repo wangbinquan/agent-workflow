@@ -640,7 +640,7 @@ describe('RFC-223 AC16 — two-owner same-name dynamic members stay id-canonical
       // DAG swap and phase flip in one transaction); the injected drive runs the confirmed DAG to settle.
       const room = composeTestWorkgroupTaskRoom(db, {
         continuation: {
-          assertResumable: composeWorktreeResumePreflight({
+          ...composeWorktreeResumePreflight({
             getTask: (id) => getTask(db, id),
             taskRecoveryOperations: taskRecoveryOperations(db),
             worktreeExists: (reference) => createFileWorkspacePresenceQueries().exists(reference),

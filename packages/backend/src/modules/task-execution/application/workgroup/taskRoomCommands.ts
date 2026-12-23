@@ -27,6 +27,8 @@ import {
 } from '../../domain/workgroup/roomRules'
 import type {
   WorkgroupTaskRoomCommandDependencies,
+  WorkgroupTaskRoomTaskParticipantInTx,
+  WorkgroupTaskRoomTaskSnapshot,
   WorkgroupTaskRoomTransactionRunner,
 } from '../ports/workgroupTaskRoom'
 import type { TaskCommandContext } from '../ports/taskCommandContext'
@@ -91,6 +93,29 @@ export function createWorkgroupTaskRoomCommands(
     await dependencies.continuation.driveAfterCommit({ taskId, intentId: continuation })
   }
   /**
+   * RFC-187 F2: wakes a parked or interrupted task after a room change. The change stays saved whatever the answer: a
+   * task that cannot run again (its folder is gone, its workspace was reclaimed, its source ended) keeps its status and
+   * its reason, as it did when this went through the ordinary resume. The admission's facts are drawn only for a task
+   * that is asked to continue.
+   */
+  const wake = async (
+    participant: WorkgroupTaskRoomTaskParticipantInTx,
+    task: Pick<WorkgroupTaskRoomTaskSnapshot, 'id' | 'status'>,
+    admission: () => Pick<
+      Parameters<WorkgroupTaskRoomTaskParticipantInTx['continueTask']>[0],
+      'actorUserId' | 'occurredAt' | 'identity'
+    >,
+  ): Promise<AdmittedContinuation> => {
+    if (!isResumable(task.status)) return null
+    if (!(await dependencies.continuation.canResume(task.id))) return null
+    const continued = await participant.continueTask({
+      taskId: task.id,
+      expectedStatus: task.status,
+      ...admission(),
+    })
+    return continued?.intentId ?? null
+  }
+  /**
    * 「还停着就补一次续跑」：自己开一笔短事务重读**新鲜**状态，可恢复才准入 + 驱动。
    *
    * 用途只有一个——配置更新把最后一个人类成员遣散之后。引擎可能带着**遣散前**的快照，
@@ -106,15 +131,12 @@ export function createWorkgroupTaskRoomCommands(
     const continuation = await withTransaction(async (_room, participant) => {
       // 任务行归 TaskExecution，房间只能通过参与者读它（rfc345 的边界锁：房间不得 import `tasks`）。
       const fresh = await participant.load(taskId)
-      if (fresh === null || !isResumable(fresh.status)) return null
-      const continued = await participant.continueTask({
-        taskId,
-        expectedStatus: fresh.status,
+      if (fresh === null) return null
+      return wake(participant, fresh, () => ({
         actorUserId: dependencies.systemUserId,
         occurredAt: now(),
         identity: identity('workgroup-task-room.dismissed-humans-kick.v1', nextId, context),
-      })
-      return continued?.intentId ?? null
+      }))
     })
     await drive(taskId, continuation)
   }
@@ -168,17 +190,11 @@ export function createWorkgroupTaskRoomCommands(
           assignmentId: assignmentIds[0] ?? null,
           createdAt: at,
         })
-        let continuation: AdmittedContinuation = null
-        if (isResumable(loaded.task.status)) {
-          const continued = await participant.continueTask({
-            taskId: input.taskId,
-            expectedStatus: loaded.task.status,
-            actorUserId: authority.user.id,
-            occurredAt: at,
-            identity: identity('workgroup-task-room.post-message.v1', nextId, context),
-          })
-          continuation = continued?.intentId ?? null
-        }
+        const continuation = await wake(participant, loaded.task, () => ({
+          actorUserId: authority.user.id,
+          occurredAt: at,
+          identity: identity('workgroup-task-room.post-message.v1', nextId, context),
+        }))
         return {
           continuation,
           receipt: { messageId, assignmentIds: Object.freeze(assignmentIds) },
@@ -255,17 +271,11 @@ export function createWorkgroupTaskRoomCommands(
           assignmentId: input.assignmentId,
           createdAt: at,
         })
-        let continuation: AdmittedContinuation = null
-        if (isResumable(loaded.task.status)) {
-          const continued = await participant.continueTask({
-            taskId: input.taskId,
-            expectedStatus: loaded.task.status,
-            actorUserId: authority.user.id,
-            occurredAt: at,
-            identity: identity('workgroup-task-room.deliver-assignment.v1', nextId, context),
-          })
-          continuation = continued?.intentId ?? null
-        }
+        const continuation = await wake(participant, loaded.task, () => ({
+          actorUserId: authority.user.id,
+          occurredAt: at,
+          identity: identity('workgroup-task-room.deliver-assignment.v1', nextId, context),
+        }))
         return { messageId, continuation }
       })
       factsChanged(input.taskId)
@@ -817,17 +827,11 @@ export function createWorkgroupTaskRoomCommands(
           mentionsJson: '[]',
           createdAt: at,
         })
-        let continuation: AdmittedContinuation = null
-        if (isResumable(loaded.task.status)) {
-          const continued = await participant.continueTask({
-            taskId: input.taskId,
-            expectedStatus: loaded.task.status,
-            actorUserId: authority.user.id,
-            occurredAt: at,
-            identity: identity('workgroup-task-room.update-config.v1', nextId, context),
-          })
-          continuation = continued?.intentId ?? null
-        }
+        const continuation = await wake(participant, loaded.task, () => ({
+          actorUserId: authority.user.id,
+          occurredAt: at,
+          identity: identity('workgroup-task-room.update-config.v1', nextId, context),
+        }))
         return { changes, assignmentEvents, messageId, continuation, dismissedHumans }
       })
       factsChanged(input.taskId)

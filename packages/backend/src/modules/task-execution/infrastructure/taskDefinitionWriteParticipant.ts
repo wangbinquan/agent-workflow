@@ -134,6 +134,10 @@ export function createTaskDefinitionWriteParticipantInTx(
         eq(tasks.id, input.taskId),
         eq(tasks.status, input.expectedStatus),
         eq(tasks.lifecycleEventRevision, input.expectedLifecycleRevision),
+        // The same three as the ordinary resume (`admitResume`): no driver takes such a task up again.
+        isNull(tasks.workspacePruningAt),
+        isNull(tasks.workspacePrunedAt),
+        isNull(tasks.sourceTerminationFence),
       )
       if (!(await matches(tx, predicate))) return false
       if (input.snapshot !== undefined)

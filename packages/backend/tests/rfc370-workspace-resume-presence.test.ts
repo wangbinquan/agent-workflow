@@ -69,7 +69,7 @@ describeEachProvider('RFC-370 selected workspace resume presence', (harness) => 
       const entered = barrier(),
         release = barrier()
       let settled = false
-      const preflight = composeWorktreeResumePreflight({
+      const { assertResumable: preflight } = composeWorktreeResumePreflight({
         getTask: (id) => getTask(harness.db, id),
         taskRecoveryOperations: taskRecoveryOperations(harness.db),
         async worktreeExists(reference) {
@@ -176,7 +176,7 @@ describeEachProvider('RFC-370 selected workspace resume presence', (harness) => 
         worktreeExists() {
           throw new Error('absent task must not probe')
         },
-      })('missing', 'resume'),
+      }).assertResumable('missing', 'resume'),
     ).resolves.toBeUndefined()
   })
 

@@ -201,6 +201,8 @@ export type WorkgroupTaskRoomEvent =
 export interface WorkgroupTaskRoomContinuationDriver {
   /** 提交前的可恢复性预检；不可恢复就抛（房间的写入随事务回滚）。 */
   assertResumable(taskId: string, verb: string): Promise<void>
+  /** 房间的改动已经照存；停着的任务还唤得醒吗？确定不能继续（工作区没了）才是 false，任务保持原样。 */
+  canResume(taskId: string): Promise<boolean>
   /** 提交后驱动这条**已准入**的继续意图：只认领它，不做第二次生命周期转移、不落第二条意图。 */
   driveAfterCommit(continuation: Readonly<{ taskId: string; intentId: string }>): Promise<void>
 }

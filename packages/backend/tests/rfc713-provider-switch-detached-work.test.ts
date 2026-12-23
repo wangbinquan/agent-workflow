@@ -286,6 +286,7 @@ function lateKickRoom(work: ApplicationWork, fresh: ReadonlyArray<string | null>
       work,
       continuation: {
         assertResumable: async () => {},
+        canResume: async () => true,
         driveAfterCommit: async () => {
           drives.push(performance.now())
         },

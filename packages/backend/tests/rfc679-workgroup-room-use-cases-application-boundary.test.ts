@@ -532,8 +532,13 @@ function drawFindings(label: string, body: string): string[] {
     : [`${label}: now/nextId/identity ${observed.join('/')}`]
 }
 
-/** The participant, outside-port and after-commit calls per operation at HEAD 0f5f7719 (every other one: 0). */
+/**
+ * The participant, outside-port and after-commit calls per operation at HEAD 0f5f7719 (every other one: 0). Since
+ * 2026-12-23 the four changes that wake a stopped task do it through one step, `wake`, which asks first whether the task
+ * can run again.
+ */
 const CALL_MARKERS = [
+  'wake(',
   'loadVisibleTask(',
   'messageRound(',
   'participant.load(',
@@ -542,6 +547,7 @@ const CALL_MARKERS = [
   'participant.replaceConfig(',
   'participant.dismissOpenClarifyParksForAutonomous(',
   'dependencies.continuation.assertResumable(',
+  'dependencies.continuation.canResume(',
   'dependencies.dynamicWorkflow.validateGenerated(',
   'dependencies.dynamicWorkflow.create(',
   'dependencies.activeUsers.findActiveUserIds(',
@@ -556,14 +562,14 @@ const CALLS: Readonly<
   postMessage: {
     'loadVisibleTask(': 1,
     'messageRound(': 1,
-    'participant.continueTask(': 1,
+    'wake(': 1,
     'dependencies.broadcast(': 1,
     'factsChanged(': 1,
     'drive(': 1,
   },
   deliverAssignment: {
     'loadVisibleTask(': 1,
-    'participant.continueTask(': 1,
+    'wake(': 1,
     'dependencies.broadcast(': 2,
     'factsChanged(': 1,
     'drive(': 1,
@@ -590,7 +596,7 @@ const CALLS: Readonly<
   updateConfig: {
     'loadVisibleTask(': 1,
     'messageRound(': 1,
-    'participant.continueTask(': 1,
+    'wake(': 1,
     'participant.replaceConfig(': 1,
     'participant.dismissOpenClarifyParksForAutonomous(': 1,
     'dependencies.activeUsers.findActiveUserIds(': 1,
@@ -600,7 +606,8 @@ const CALLS: Readonly<
     'continueIfStillParked(': 2,
   },
   cancelAssignment: { 'loadVisibleTask(': 1, 'dependencies.broadcast(': 2, 'factsChanged(': 1 },
-  continueIfStillParked: { 'participant.load(': 1, 'participant.continueTask(': 1, 'drive(': 1 },
+  continueIfStillParked: { 'participant.load(': 1, 'wake(': 1, 'drive(': 1 },
+  wake: { 'participant.continueTask(': 1, 'dependencies.continuation.canResume(': 1 },
 }
 function callFindings(label: string, body: string): string[] {
   return CALL_MARKERS.flatMap((marker) => {
@@ -771,6 +778,11 @@ const ORDER: Readonly<Record<string, readonly string[]>> = {
     'occurredAt: now(), identity: identity(',
     'await drive(taskId, continuation)',
   ],
+  wake: [
+    'if (!isResumable(task.status)) return null',
+    'if (!(await dependencies.continuation.canResume(task.id))) return null',
+    'const continued = await participant.continueTask({',
+  ],
 }
 const ROOM_READS =
   'const [messages, assignments, hostRuns, clarify] = await Promise.all([ room.listMessages(input.taskId), room.listAssignmentsOrdered(input.taskId), participant.listHostRuns(input.taskId), participant.loadClarifyProjection(input.taskId), ])'
@@ -802,6 +814,8 @@ function commandFindings(text: string): string[] {
     ...callFindings('continueIfStillParked', kick),
     ...orderFindings('continueIfStillParked', kick, ORDER.continueIfStillParked!),
   )
+  const wake = arrowBody(COMMANDS, text, 'wake')
+  findings.push(...callFindings('wake', wake), ...orderFindings('wake', wake, ORDER.wake!))
   const stripped = flat(code(COMMANDS, text))
   if (count(stripped, 'withTransaction(') !== COMMAND_ENTRIES.length + 1)
     findings.push(`commands: ${count(stripped, 'withTransaction(')} × withTransaction(`)
@@ -1119,6 +1133,16 @@ describe('RFC-679 ④ the transactions and HEAD’s order', () => {
         ),
       ),
     ).toContain('continueIfStillParked: 0 × occurredAt: now(), identity: identity(')
+    // A wake that does not ask whether the task can run again.
+    expect(
+      commandFindings(
+        swap(
+          commands,
+          '    if (!(await dependencies.continuation.canResume(task.id))) return null\n',
+          '',
+        ),
+      ),
+    ).toContain('wake: 0 × dependencies.continuation.canResume( (HEAD 1)')
     // A drive before the frames.
     expect(
       commandFindings(

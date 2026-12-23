@@ -145,7 +145,11 @@ function roomFor(db: PersistenceDb, broadcasts: string[]) {
     agentVisibility: createWorkgroupRoomAgentVisibility,
     systemUserId: 'system',
     // 恢复可行性预检按部署形态注入：单进程查工作树、多进程空操作。本套只断言房间行为，用空操作。
-    continuation: { assertResumable: async () => {}, driveAfterCommit: async () => {} },
+    continuation: {
+      assertResumable: async () => {},
+      canResume: async () => true,
+      driveAfterCommit: async () => {},
+    },
     broadcast(taskId, event) {
       broadcasts.push(`${taskId}:${event.type}`)
     },

@@ -108,15 +108,22 @@ export async function assertWorktreePresentForResume(
   }
 }
 
-/**
- * 房间的 `continuation.assertResumable` 契约：写任何一行之前撞一次上面的判据。
- *
- * 任务不存在不归这里管——房间的可见性判据已经先跑过，会给出 404/403。
- */
+/** 房间问上面那条判据的两种方式（`continuation` 端口的两个成员）。 */
+export interface WorktreeResumePreflight {
+  /** 写任何一行之前撞一次，不能继续就抛：门的决定随事务回滚，可以重试。 */
+  readonly assertResumable: (taskId: string, verb: string) => Promise<void>
+  /**
+   * 房间的改动照存，只用它决定要不要唤醒停着的任务。**确定**不能继续才答 false；问不出来（探测本身失败）照旧唤醒，
+   * 由引擎给出结论，不能因此丢掉用户写下的消息。
+   */
+  readonly canResume: (taskId: string) => Promise<boolean>
+}
+
+/** 任务不存在不归这里管——房间的可见性判据已经先跑过，会给出 404/403。 */
 export function composeWorktreeResumePreflight(
   dependencies: WorktreeResumePreflightDependencies,
-): (taskId: string, verb: string) => Promise<void> {
-  return async (taskId, verb) => {
+): WorktreeResumePreflight {
+  const assertResumable = async (taskId: string, verb: string): Promise<void> => {
     const task = await dependencies.getTask(taskId)
     if (task === null) return
     await assertWorktreePresentForResume(
@@ -126,4 +133,15 @@ export function composeWorktreeResumePreflight(
       dependencies.worktreeExists,
     )
   }
+  return Object.freeze<WorktreeResumePreflight>({
+    assertResumable,
+    async canResume(taskId) {
+      try {
+        await assertResumable(taskId, 'resume')
+        return true
+      } catch (error) {
+        return !(error instanceof DomainError)
+      }
+    },
+  })
 }

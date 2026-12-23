@@ -74,6 +74,9 @@ export function composeTestWorkgroupTaskRoom(
       async assertResumable(taskId, verb) {
         await options.continuation?.assertResumable?.(taskId, verb)
       },
+      async canResume(taskId) {
+        return (await options.continuation?.canResume?.(taskId)) ?? true
+      },
       async driveAfterCommit(continuation) {
         await options.continuation?.driveAfterCommit?.(continuation)
       },

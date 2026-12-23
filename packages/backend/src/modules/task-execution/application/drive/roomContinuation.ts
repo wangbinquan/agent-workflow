@@ -7,6 +7,7 @@ const FIRST_WAKE_GRACE_MS = 1_000
 
 export function createRoomContinuation(input: {
   readonly assertResumable: (taskId: string, verb: string) => Promise<void>
+  readonly canResume: (taskId: string) => Promise<boolean>
   readonly gateContinuation: (
     continuation: Readonly<{ taskId: string; continuationRef: string }>,
   ) => Promise<void>
@@ -31,6 +32,7 @@ export function createRoomContinuation(input: {
 
   return Object.freeze({
     assertResumable: input.assertResumable,
+    canResume: input.canResume,
     async driveAfterCommit(ref: RoomWakeRef): Promise<void> {
       if (wakes.has(ref.intentId)) return
       // Register before awaiting. A late acknowledgement cannot reset the budget.

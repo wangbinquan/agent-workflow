@@ -99,7 +99,7 @@ export function composeTestRoomContinuation(input: {
 }) {
   const presence = input.workspacePresence ?? createFileWorkspacePresenceQueries()
   return createRoomContinuation({
-    assertResumable: composeWorktreeResumePreflight({
+    ...composeWorktreeResumePreflight({
       getTask: (id) => getTask(input.db, id),
       taskRecoveryOperations: input.taskRecoveryOperations,
       worktreeExists: (reference) => presence.exists(reference),

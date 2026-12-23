@@ -517,6 +517,7 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
     const driver = createRoomContinuation({
       now: () => now,
       assertResumable: async () => {},
+      canResume: async () => true,
       log: createLogger('rfc708-test'),
       async gateContinuation(item) {
         calls.push(item)
@@ -601,6 +602,7 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
     const driver = createRoomContinuation({
       now: () => now,
       assertResumable: async () => {},
+      canResume: async () => true,
       log: createLogger('rfc708-test'),
       async gateContinuation({ continuationRef }) {
         calls++
@@ -642,6 +644,7 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
         now: () => now,
         log: createLogger('rfc708-test'),
         assertResumable: async () => {},
+        canResume: async () => true,
         async gateContinuation(item) {
           calls.push(item.continuationRef)
         },
@@ -670,6 +673,7 @@ describeEachProvider('RFC-708 online room handoff', (harness) => {
     const driver = createRoomContinuation({
       now: () => now,
       assertResumable: async () => {},
+      canResume: async () => true,
       log: createLogger('rfc708-pause'),
       async gateContinuation(item) {
         calls.push(item.continuationRef)

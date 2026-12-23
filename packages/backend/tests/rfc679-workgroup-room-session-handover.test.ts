@@ -132,7 +132,11 @@ function fakeRoom(
   const commands = createWorkgroupTaskRoomCommands(
     {
       work: openApplicationWork(),
-      continuation: { assertResumable: async () => {}, driveAfterCommit: async () => {} },
+      continuation: {
+        assertResumable: async () => {},
+        canResume: async () => true,
+        driveAfterCommit: async () => {},
+      },
       activeUsers: { findActiveUserIds: async (ids) => new Set(ids) },
       dynamicWorkflow: {
         validateGenerated: async (_authority, input) => input.definition,
