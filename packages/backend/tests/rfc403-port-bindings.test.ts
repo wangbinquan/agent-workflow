@@ -292,7 +292,7 @@ test('review binding reads the current participant and context and preserves the
     node: request.node,
     containerRunId: request.containerRunId,
     iteration: 4,
-    scopeRoot: '/scope/canonical',
+    scopeRoot: wsRef('/scope/canonical'),
     repoDirName: 'repo',
     executionContext: owner,
   })

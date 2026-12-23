@@ -145,7 +145,7 @@ describeEachProvider('RFC-370 selected complete Task core', (harness) => {
           },
           read: noRead,
         },
-        portArtifacts: { archive: noRead, read: noRead },
+        portArtifacts: { archive: noRead },
         outputWorkspaceRef: workspace.workspace.reference,
         outputValidation: { resolve: noRead },
         gitControlObservation: { capture: noRead },
@@ -396,7 +396,6 @@ describeEachProvider('RFC-370 selected complete Task core', (harness) => {
               portFilePaths: ['docs/report.md'],
             }
           },
-          read: noRead,
         },
         outputValidation: {
           async resolve(request) {

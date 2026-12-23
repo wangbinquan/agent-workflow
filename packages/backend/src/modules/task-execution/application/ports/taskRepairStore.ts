@@ -27,7 +27,7 @@ export interface RepairTask extends TaskDefinitionSubject {
   readonly id: string
   readonly status: TaskStatus
   readonly workflowSnapshot: string
-  readonly worktreePath: string
+  readonly worktreePath: WorkspaceRef | ''
   readonly workgroupId: string | null
   readonly workgroupConfig: TaskWorkgroupConfig | null
 }

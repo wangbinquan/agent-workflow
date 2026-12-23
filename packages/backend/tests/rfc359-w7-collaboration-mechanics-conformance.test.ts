@@ -47,6 +47,7 @@ import {
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { wsRef } from './helpers/workspaceRefs'
 
 const ulid = monotonicFactory()
 
@@ -995,7 +996,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       definition: definition(),
       node: reviewNode,
       iteration: 0,
-      scopeRoot: APP_HOME,
+      scopeRoot: wsRef(APP_HOME),
     }
     expect(await mechanics.dispatchReviewNode({ ...base, taskId: 't_missing' })).toMatchObject({
       kind: 'failed',
@@ -1035,7 +1036,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       definition: definition(),
       node: reviewNode,
       iteration: 0,
-      scopeRoot: APP_HOME,
+      scopeRoot: wsRef(APP_HOME),
     }
     const missingUpstream = await mechanics.dispatchReviewNode(request)
     expect(missingUpstream.kind).toBe('failed')

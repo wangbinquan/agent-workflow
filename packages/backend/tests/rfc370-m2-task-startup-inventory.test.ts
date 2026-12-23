@@ -206,7 +206,6 @@ describeEachProvider('RFC-370 Task startup inventory stream', (harness) => {
               archiveJson: '{"v":1,"items":[]}',
               portFilePaths: ['report.md'],
             }),
-            read: async () => ({ items: [] }),
           },
           outputValidation: {
             resolve: async () => ({ body: '# report', sourcePath: 'report.md' }),

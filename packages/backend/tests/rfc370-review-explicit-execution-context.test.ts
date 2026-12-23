@@ -178,7 +178,7 @@ function request(taskId: string) {
     definition: definition(),
     node: definition().nodes.find((node) => node.id === REVIEW)!,
     iteration: 0,
-    scopeRoot: APP_HOME,
+    scopeRoot: wsRef(APP_HOME),
   }
 }
 

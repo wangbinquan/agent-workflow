@@ -16,6 +16,7 @@ import {
   type WorkflowDefinition,
   type WorkflowNode,
 } from '@agent-workflow/shared'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 
 export type RepairAction =
   | Readonly<{ kind: 'acknowledge' }>
@@ -66,7 +67,7 @@ export type RepairAction =
       definition: WorkflowDefinition
       node: WorkflowNode
       iteration: number
-      scopeRoot: string
+      scopeRoot: WorkspaceRef | ''
     }>
 
 export type Preflight =

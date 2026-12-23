@@ -1,3 +1,5 @@
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
+
 /** RFC-370: the selected adapter alone interprets workspace/archive bindings. */
 export interface PortArtifactWorkspaceFile {
   readonly workspaceRef: string
@@ -94,7 +96,11 @@ export interface PortArtifactReadRequest {
   readonly archiveJson: string | null
   readonly content: string
   readonly kind: string | null
-  readonly fallbackWorkspaceRef: string | null
+  /**
+   * RFC-733: where a row written before RFC-193 (no archive) is read from: Source Control's reference to the task's or
+   * the scope's working copy, in its stored spelling (`''`: unbound); `null` gives no fallback.
+   */
+  readonly fallbackWorkspaceRef: WorkspaceRef | '' | null
   readonly legacyRepoDirName?: string
   readonly only?: 'meta' | number
 }
@@ -121,7 +127,7 @@ export interface NativeReadPortArtifactOptions {
   readonly archiveJson: string | null
   readonly content: string
   readonly kind: string | null
-  fallbackWorktreeRoot: string | null
+  fallbackWorktreeRoot: PortArtifactReadRequest['fallbackWorkspaceRef']
   readonly legacyRepoDirName?: string
   readonly only?: 'meta' | number
 }

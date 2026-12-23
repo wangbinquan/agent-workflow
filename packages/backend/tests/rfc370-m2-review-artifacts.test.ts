@@ -54,6 +54,7 @@ import {
 } from '@/modules/task-execution/composition/portArtifacts'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
+import { wsRef } from './helpers/workspaceRefs'
 
 test('object pin replay is idempotent for one owner lifetime and release is idempotent', async () => {
   const f = objectFixture()
@@ -311,7 +312,7 @@ describeEachProvider('RFC-370 CS review journal content', (harness) => {
           definition,
           node: definition.nodes[1]!,
           iteration: 0,
-          scopeRoot: 'cs-workspace:repo',
+          scopeRoot: wsRef('cs-workspace:repo'),
         })
       ).kind,
     ).toBe('awaiting_review')

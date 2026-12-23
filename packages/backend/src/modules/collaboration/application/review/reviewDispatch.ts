@@ -38,7 +38,10 @@ import {
   loadFrameChain,
   resolveSourceFrame,
 } from '@/modules/task-execution/public/queries'
-import { nodeRunMintIdentityForSlot } from '@/modules/task-execution/public/types'
+import {
+  nodeRunMintIdentityForSlot,
+  type TaskPortArtifactSource,
+} from '@/modules/task-execution/public/types'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
@@ -113,8 +116,10 @@ export interface DispatchReviewArgs {
    * worktree there was THE wrapper-review deadlock this RFC roots out). S1
    * repair derives it from the wrapper run lineage (§4.6). This module must
    * never join paths against a worktree it picked itself (source-locked).
+   * RFC-733: Source Control's reference, as task-execution's contract carries it (the read below takes it as the
+   * artifact's workspace).
    */
-  readonly scopeRoot: string
+  readonly scopeRoot: TaskPortArtifactSource['worktreePath']
   /**
    * repos[0] 的 worktreeDirName（多 repo 存量行回退的前缀；单 repo ''）。
    * 省略默认 ''——S1 修复等无 repos 上下文的调用方保持现状语义。

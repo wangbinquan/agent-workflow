@@ -64,7 +64,8 @@ export interface TaskAgentRunPurpose {
   /** Adoptable executions retain the original observation call identity. */
   readonly invocationId?: string
   readonly nodeRunPrompts: NodeRunPromptOperations
-  readonly portArtifacts: PortArtifactOperations
+  /** RFC-733: a run archives what it declared; it never reads an artifact back. */
+  readonly portArtifacts: Pick<PortArtifactOperations, 'archive'>
   readonly workspace: AgentMaterialWorkspace
   readonly gitControlObservation: AgentWorkspaceGitControlObservation
   /** Content dialect of this purpose, shared by validation and archival. */

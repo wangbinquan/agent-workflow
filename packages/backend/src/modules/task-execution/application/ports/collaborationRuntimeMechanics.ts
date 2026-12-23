@@ -8,6 +8,7 @@ import type {
   WorkflowDefinition,
   WorkflowNode,
 } from '@agent-workflow/shared'
+import type { WorkspaceRef } from '@/modules/source-control/public/types'
 
 import type { TaskExecutionContextRef } from './taskExecutionTopology'
 
@@ -22,7 +23,12 @@ export interface CollaborationReviewDispatchInput {
    */
   readonly containerRunId?: string | null
   readonly iteration: number
-  readonly scopeRoot: string
+  /**
+   * RFC-733: the root of the scope the review node sits in, as Source Control's reference (the task's working copy, or a
+   * wrapper body's iso container). The scheduler's is bound; a repair hands over the task's stored spelling (`''`:
+   * unbound). Read only as the fallback of rows written before RFC-193.
+   */
+  readonly scopeRoot: WorkspaceRef | ''
   readonly repoDirName?: string
   readonly executionContext?: TaskExecutionContextRef
 }

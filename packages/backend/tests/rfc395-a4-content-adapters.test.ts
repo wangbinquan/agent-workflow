@@ -27,6 +27,7 @@ import {
   readNodeRunOutputFixtures,
 } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
+import { wsRef } from './helpers/workspaceRefs'
 
 describeEachProvider('A4 content persistence', (harness) => {
   const seedTask = async (id: string, home: string) =>
@@ -137,7 +138,7 @@ describeEachProvider('A4 content persistence', (harness) => {
         archiveJson: output.archiveJson,
         content: output.content,
         kind: output.kind,
-        fallbackWorkspaceRef: workspace,
+        fallbackWorkspaceRef: wsRef(workspace),
       }
       expect((await ports.read({ ...request, taskId: child })).items[0]).toMatchObject({
         source: 'archive',
@@ -159,7 +160,7 @@ describeEachProvider('A4 content persistence', (harness) => {
             archiveJson: null,
             content: 'old.md',
             kind: 'path<md>',
-            fallbackWorkspaceRef: workspace,
+            fallbackWorkspaceRef: wsRef(workspace),
             legacyRepoDirName: 'nested',
           })
         ).items[0],

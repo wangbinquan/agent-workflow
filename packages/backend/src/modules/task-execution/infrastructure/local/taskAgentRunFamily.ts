@@ -74,7 +74,7 @@ export function createLocalTaskAgentRunFamily(
           return localOutput.readUtf8(targetRef)
         },
       })
-      const portArtifacts: PortArtifactOperations = Object.freeze<PortArtifactOperations>({
+      const portArtifacts = Object.freeze<TaskAgentRunPurpose['portArtifacts']>({
         archive(request) {
           return input.portArtifacts.archive({
             ...request,
@@ -85,15 +85,6 @@ export function createLocalTaskAgentRunFamily(
                 workspaceRef: workspaces.workingDirectory(item.source.workspaceRef),
               },
             })),
-          })
-        },
-        read(request) {
-          return input.portArtifacts.read({
-            ...request,
-            fallbackWorkspaceRef:
-              request.fallbackWorkspaceRef === null
-                ? null
-                : workspaces.workingDirectory(request.fallbackWorkspaceRef),
           })
         },
       })

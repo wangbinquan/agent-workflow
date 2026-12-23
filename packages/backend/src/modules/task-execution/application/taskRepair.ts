@@ -277,7 +277,7 @@ async function deriveScopeRoot(
   dependencies: TaskRepairDependencies,
   ctx: RepairContext,
   reviewNodeId: string,
-): Promise<string> {
+): Promise<RepairTask['worktreePath']> {
   const taskWorktreePath = ctx.task.worktreePath
   if (ctx.definition === null) return taskWorktreePath
   const wrapperId = buildWorkflowScopeParentMap(ctx.definition).get(reviewNodeId)

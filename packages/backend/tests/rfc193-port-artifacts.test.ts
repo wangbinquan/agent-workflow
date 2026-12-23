@@ -59,6 +59,7 @@ import {
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { canonicalizeWorkflowAgentIds } from './helpers/canonicalWorkflowFixture'
+import { wsRef } from './helpers/workspaceRefs'
 
 const ulid = monotonicFactory()
 
@@ -241,7 +242,7 @@ describe('RFC-193 readPortArtifact (module — fallback chain, case 6 core)', ()
       archiveJson: arch.archiveJson,
       content: 'r.md',
       kind: 'path<md>',
-      fallbackWorktreeRoot: join(home, 'wt'),
+      fallbackWorktreeRoot: wsRef(join(home, 'wt')),
     })
     expect(read.items[0]!.source).toBe('archive')
     expect(read.items[0]!.body).toBe('WORKTREE OLD')
@@ -256,7 +257,7 @@ describe('RFC-193 readPortArtifact (module — fallback chain, case 6 core)', ()
       archiveJson: null,
       content: 'sub/a.md',
       kind: 'path<md>',
-      fallbackWorktreeRoot: join(home, 'scope'),
+      fallbackWorktreeRoot: wsRef(join(home, 'scope')),
     })
     expect(read.items[0]!.source).toBe('worktree')
     expect(read.items[0]!.body).toBe('FROM SCOPE')
@@ -271,7 +272,7 @@ describe('RFC-193 readPortArtifact (module — fallback chain, case 6 core)', ()
       archiveJson: null,
       content: 'a.md\nmissing.md',
       kind: 'list<path<md>>',
-      fallbackWorktreeRoot: join(home, 'scope'),
+      fallbackWorktreeRoot: wsRef(join(home, 'scope')),
     })
     expect(read.items.map((i) => i.source)).toEqual(['worktree', 'missing'])
     expect(read.items[0]!.body).toBe('A')
@@ -324,7 +325,7 @@ describe('RFC-193 readPortArtifact (module — fallback chain, case 6 core)', ()
       archiveJson: null,
       content: 'sub/a.md', // repo0 相对（存量行形态）
       kind: 'path<md>',
-      fallbackWorktreeRoot: join(home, 'container'),
+      fallbackWorktreeRoot: wsRef(join(home, 'container')),
       legacyRepoDirName: 'repoA',
     })
     expect(read.items[0]!.source).toBe('worktree')
@@ -379,7 +380,7 @@ describe('RFC-193 readPortArtifact (module — fallback chain, case 6 core)', ()
         archiveJson: null,
         content,
         kind: 'path<md>',
-        fallbackWorktreeRoot: join(home, 'scope'),
+        fallbackWorktreeRoot: wsRef(join(home, 'scope')),
       }).items[0]!
     expect(rd('../outside.txt').source).toBe('missing')
     expect(rd(join(home, 'outside.txt')).source).toBe('missing')

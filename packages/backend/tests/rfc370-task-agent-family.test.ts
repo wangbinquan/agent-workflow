@@ -121,7 +121,7 @@ test('normal family entry selects one whole purpose, waits for the original nonc
   const purpose: TaskAgentRunPurpose = {
     workspace,
     nodeRunPrompts: { store: noRead, read: noRead },
-    portArtifacts: { archive: noRead, read: noRead },
+    portArtifacts: { archive: noRead },
     outputWorkspaceRef: workspace.workspace.reference,
     outputValidation: { resolve: noRead },
     gitControlObservation: { capture: noRead },

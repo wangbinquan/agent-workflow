@@ -29,6 +29,7 @@ import {
 import { truncationNotice, parseArchiveJson } from '@/modules/task-execution/domain/portArtifacts'
 import { readInsideRoot as nativeReadInsideRoot } from '@/platform/content/local/rootFileQueries'
 import { held, callablePromise, MemoryPortArtifactContent } from './helpers/portArtifactContent'
+import { wsRef } from './helpers/workspaceRefs'
 
 const source = Object.freeze({
   workspaceRef: 'workspace:opaque',
@@ -177,7 +178,7 @@ describe('RFC-370 port artifact content', () => {
     )
     const result = await composePortArtifactOperations(content).read({
       ...readRequest(archiveRoster()),
-      fallbackWorkspaceRef: 'workspace:fallback',
+      fallbackWorkspaceRef: wsRef('workspace:fallback'),
     })
     expect(result.items.map((it) => it.source)).toEqual(['worktree', 'missing', 'missing'])
     expect(result.items[0]).toMatchObject({ body: 'workspace body', size: 20, truncated: false })
@@ -198,7 +199,10 @@ describe('RFC-370 port artifact content', () => {
       Buffer.from('C'),
     )
     const operations = composePortArtifactOperations(content)
-    const request = { ...readRequest(archiveRoster()), fallbackWorkspaceRef: 'workspace:fallback' }
+    const request = {
+      ...readRequest(archiveRoster()),
+      fallbackWorkspaceRef: wsRef('workspace:fallback'),
+    }
     const meta = await operations.read({ ...request, only: 'meta' })
     expect(meta.items.map((it) => [it.path, it.source, it.body, it.bytes.length])).toEqual([
       ['repo0/a.md', 'archive', '', 0],
@@ -235,7 +239,7 @@ describe('RFC-370 port artifact content', () => {
       ...readRequest(null),
       kind: 'list<path<md>>',
       content: 'a.md\nb.md',
-      fallbackWorkspaceRef: 'workspace:legacy',
+      fallbackWorkspaceRef: wsRef('workspace:legacy'),
       legacyRepoDirName: 'repo',
     })
     expect(result.items.map((it) => [it.path, it.body, it.source])).toEqual([

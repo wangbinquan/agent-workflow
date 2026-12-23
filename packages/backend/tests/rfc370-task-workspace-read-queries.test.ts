@@ -617,7 +617,7 @@ describeEachProvider('RFC-370 S1 repair selected isolation reader handoff', (pro
         dispatched.push(input.scopeRoot)
         return await native.dispatchReviewNode({
           ...input,
-          scopeRoot: f.store.paths.get(input.scopeRoot)!,
+          scopeRoot: wsRef(f.store.paths.get(input.scopeRoot)!),
         })
       },
     }

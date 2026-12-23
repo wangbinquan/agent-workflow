@@ -13,6 +13,7 @@ import {
   nodeRunFixture,
   nodeRunOutputFixture,
 } from './helpers/model'
+import { wsRef } from './helpers/workspaceRefs'
 
 describeEachProvider('RFC-349 port-artifact provider cutover', (h) => {
   const parent = async (id: string, owner: string, snapshot = '{}') => {
@@ -93,7 +94,7 @@ describeEachProvider('RFC-349 port-artifact provider cutover', (h) => {
       status: 'found',
       artifact: {
         taskId: 'task-1',
-        worktreePath: '/worktrees/task-1',
+        worktreePath: wsRef('/worktrees/task-1'),
         archiveJson: '{"v":1,"items":[]}',
         content: 'docs/result.md',
         kind: 'path<md>',

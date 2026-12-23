@@ -12,6 +12,7 @@
 // handles and ports in the same object as the business input), over the dispatch store's factory
 // (`infrastructure/review/reviewDispatchStore.ts`) — the factory the runtime mechanics' entry calls; the two pure helpers
 // (`pickFreshestReviewRun`, `loadUpstreamPortKind`) keep their signatures and are handed through.
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 import type { ContentStore } from '@/platform/content/contentStore'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -315,7 +316,9 @@ export function buildSiblingOutputsBlock(args: {
 }
 
 /** HEAD's `DispatchReviewArgs`: the dispatch's business input plus the handles and ports it was given. */
-export interface DispatchReviewArgs extends DispatchReviewInput {
+export interface DispatchReviewArgs extends Omit<DispatchReviewInput, 'scopeRoot'> {
+  /** The scope root as the literal path the suites hold; the wrapper hands it on as Source Control's reference. */
+  readonly scopeRoot: string
   readonly taskExecutionParticipants: TaskExecutionParticipantBindings
   taskRolePolicy: CollaborationTaskRolePolicy
   taskLock: HumanGateTaskLockPort
@@ -355,6 +358,6 @@ export function dispatchReviewNode(args: DispatchReviewArgs): Promise<DispatchRe
       ...(reviewArtifacts === undefined ? {} : { reviewArtifacts }),
       portArtifactReader,
     }),
-    input,
+    { ...input, scopeRoot: storedWorkspaceRef(input.scopeRoot) },
   )
 }

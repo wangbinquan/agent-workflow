@@ -49,6 +49,7 @@ import { held, callablePromise, MemoryPortArtifactContent } from './helpers/port
 import { runNode } from './helpers/runner'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { withScopedEnv as withEnv } from './helpers/scopedEnv'
+import { wsRef } from './helpers/workspaceRefs'
 
 async function fixture(db: PersistenceDb) {
   const taskId = freshTaskId(),
@@ -344,7 +345,7 @@ describeEachProvider('RFC-370 real port artifact consumers', (harness) => {
         definition,
         node: reviewNode,
         iteration: 0,
-        scopeRoot: 'workspace:containing-scope',
+        scopeRoot: wsRef('workspace:containing-scope'),
         repoDirName: 'repo',
         containerRunId: null,
       })
@@ -542,7 +543,7 @@ test('both real fanout shard and aggregator launch sites retain the same selecte
 
 // RFC-370 binds the original selected artifact receiver once into the complete
 // family; each launch above uses that family instead of a native options member.
-test('the real drive binds its exact selected artifact receiver into the family and preserves the native archive/read receiver', () => {
+test('the real drive binds its exact selected artifact receiver into the family, which archives through it', () => {
   const drive = source('modules/task-execution/composition/localTaskRunSelection.ts')
   const selected = calls(drive, drive, 'input.taskAgentRunsFor')
   expect(selected).toHaveLength(1)
@@ -556,11 +557,15 @@ test('the real drive binds its exact selected artifact receiver into the family 
   // RFC-422: the port artifact mapping is built by the opener in infrastructure/local/taskAgentRunFamily.ts.
   const local = source('modules/task-execution/infrastructure/local/taskAgentRunFamily.ts')
   expect(calls(local, local, 'input.portArtifacts.archive')).toHaveLength(1)
-  expect(calls(local, local, 'input.portArtifacts.read')).toHaveLength(1)
   expect(local.text).toContain(
     'workspaceRef: workspaces.workingDirectory(item.source.workspaceRef)',
   )
-  expect(local.text).toContain('workspaces.workingDirectory(request.fallbackWorkspaceRef)')
+  // RFC-733: a run archives what it declared and never reads an artifact back, so its purpose carries the archive only;
+  // the artifact route and the review dispatch read through the selected reader, with Source Control's reference.
+  expect(calls(local, local, 'input.portArtifacts.read')).toHaveLength(0)
+  const run = source('modules/task-execution/application/taskAgentRun.ts')
+  expect(calls(run, run, 'portArtifacts.archive')).toHaveLength(1)
+  expect(calls(run, run, 'portArtifacts.read')).toHaveLength(0)
 })
 
 test('CLI initial and replacement sessions carry raw content selection into the real SQLite and PG composers', () => {

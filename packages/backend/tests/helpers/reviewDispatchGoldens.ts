@@ -90,6 +90,7 @@ import {
 import type { ProviderHarness } from './eachProvider'
 import { dumpGoldenDb } from './goldenDbSnapshot'
 import { productionTaskSnapshot } from './productionTaskGolden'
+import { wsRef } from './workspaceRefs'
 
 // ---------------------------------------------------------------- instrumentation
 type Ev = { at: number; kind: string; detail?: unknown }
@@ -574,7 +575,7 @@ function dispatch(world: World, input: DispatchInput, options: MechanicsOptions 
     node: def.nodes.find((node) => node.id === input.node)!,
     containerRunId: input.containerRunId ?? null,
     iteration: input.iteration ?? 0,
-    scopeRoot: world.worktree,
+    scopeRoot: wsRef(world.worktree),
     ...(input.repoDirName === undefined ? {} : { repoDirName: input.repoDirName }),
     ...(input.executionContext === undefined ? {} : { executionContext: input.executionContext }),
   })

@@ -102,14 +102,15 @@ export const UNNAMED_REFERENCES: readonly string[] = [
   'TaskScriptRunRequest.repositories.reference',
   'TaskAgentRunScope.taskMountRefs=>',
   'MergeConflictPorts.workspace.resolveIsolatedConflict(input).runAgent(cwd)',
-  // RFC-728: the purpose's content dialect and the read fallback, recorded so their classification is explicit
+  // RFC-728: the purpose's content dialect, recorded so its classification is explicit; RFC-733: the read fallback, a
+  // reference since the review dispatch carries Source Control's
   'TaskAgentRunPurpose.outputWorkspaceRef',
   'PortArtifactReadRequest.fallbackWorkspaceRef',
   // RFC-729: the conflict scene the effects allocate (everything the conflict merge hands on starts from it)
   'ConflictMergeWorkspaceEffects.allocate=>',
 ]
 
-/** Bare-string members the census accepts, each with the step that brands it. */
+/** Bare-string members the census accepts, each with the reason (RFC-733: none of them is a reference any more). */
 export const DEFERRED: Readonly<Record<string, string>> = {
   // The commit&push meta is a shared DTO (`CommitPushMeta.repoPath`, a display value the task REST output carries).
   'WorkspaceChangePublicationResult.meta.repoPath': 'not a reference: the shared task DTO',
@@ -135,12 +136,6 @@ export const DEFERRED: Readonly<Record<string, string>> = {
   'AgentTaskFacts.repoPath': 'not a reference: the {{__repo_path__}} value',
   'AgentRunRequest.templateMeta.repoPath': 'not a reference: the {{__repo_path__}} value',
   'MergeAgentRunInput.templateMeta.repoPath': 'not a reference: the {{__repo_path__}} value',
-  // RFC-728: references kept bare with their destination — collaboration's review dispatch input (the repair action's
-  // domain record holds it too)
-  'BoundGate(input).scopeRoot': "collaboration's review dispatch input",
-  // the read fallback is a workspace reference in production (the read route's task root, collaboration's scope root);
-  // collaboration produces it and holds no source-control types
-  'PortArtifactReadRequest.fallbackWorkspaceRef': "collaboration's review dispatch input",
 }
 
 interface CensusEntry {
@@ -747,6 +742,18 @@ export const BRANDED_RECORDS = [
   'DigitalEmployeeScriptLaunchInput',
   'RootTaskAdmissionRequest',
   'TaskRoutePreparedWorkspace',
+  // RFC-733: the review dispatch's input (its scope root), the lifecycle repair that hands one over and the port
+  // artifact read's fallback
+  'CollaborationReviewDispatchInput',
+  'DispatchReviewArgs',
+  'NativeReadPortArtifactOptions',
+  'PortArtifactReadRequest',
+  'Preflight',
+  'RepairAction',
+  'RepairContext',
+  'RepairTask',
+  'TaskPortArtifactLookup',
+  'TaskPortArtifactSource',
 ] as const
 type BrandedRecord = (typeof BRANDED_RECORDS)[number]
 
@@ -1793,17 +1800,16 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
     for (const [key, step] of Object.entries(DEFERRED)) expect(`${key}: ${step}`).toMatch(/: \S/)
   })
 
-  test('the deferred list is exact: 13 members, counted by destination', () => {
+  test('the deferred list is exact: 11 members, none of them a reference, counted by reason', () => {
     const byDestination: Record<string, number> = {}
     for (const step of Object.values(DEFERRED)) byDestination[step] = (byDestination[step] ?? 0) + 1
-    expect(Object.keys(DEFERRED)).toHaveLength(13)
+    expect(Object.keys(DEFERRED)).toHaveLength(11)
     expect(byDestination).toEqual({
       'not a reference: the shared task DTO': 1,
       "the content receiver's dialect (a reference only when hosted)": 5,
       'not a reference: the {{__repo_path__}} value': 3,
       'not a reference: a native path': 1,
       'not a reference: the execution binding token': 1,
-      "collaboration's review dispatch input": 2,
     })
   })
 
