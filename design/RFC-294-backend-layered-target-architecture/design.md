@@ -74,7 +74,7 @@ bootstrap 的选择。业务算法、状态机与校验规则只写一份。
 ## 2. 目标物理结构
 
 ```text
-packages/backend/src/           # 终态：顶层恰好五个名字（2026-12-23，RFC-733）；今天多出的 server.ts、embed.ts、embed.generated.ts 由守卫钉住，RFC-734 迁走
+packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（RFC-733 裁定，RFC-734 落地）
 ├── main.ts                     # 进程入口：解析参数、分派；bootstrap/ 之外只有这个文件可以 import bootstrap/
 ├── cli/                        # 命令行入站适配器：只取模块的公开合同与平台机制，不 import bootstrap
 ├── modules/<context>/
@@ -86,7 +86,7 @@ packages/backend/src/           # 终态：顶层恰好五个名字（2026-12-23
 │   │   ├── local/              # 单机 profile 适配器
 │   │   ├── crewstation/        # 托管 profile 适配器
 │   │   └── *.ts                # 与 profile 无关的持久化 / 跨域 adapter
-│   ├── inbound/                # 可选：本域专属的 HTTP / MCP 绑定（只 decode → call → map）
+│   ├── inbound/{http,mcp}/     # 可选：本域专属的绑定（只 decode → call → map）；路由与操作引用只在 http/ 声明，MCP 工具只在 mcp/（守卫：RFC-719 ③）
 │   ├── public/{commands,queries,participants,events,types,operations}.ts
 │   ├── composition/required-ports.ts   # consumer-owned required SPI（仅 bootstrap 与指定 provider adapter 可见）
 │   └── composition.ts          # 唯一装配入口：create<Context>Module(deps) → { commands, queries, offered, jobs }
@@ -109,15 +109,16 @@ packages/backend/src/           # 终态：顶层恰好五个名字（2026-12-23
   并恢复为叶子；`auth/` 归 identity-access；`server.ts`、`cli/start.ts`、`cli/postgresqlDaemonApplication.ts` 中的装配收进
   `bootstrap/` 的工厂图，入口文件只剩参数解析与 profile 选择；`db/schema.ts` 目标上按 context 拆分 schema contribution，
   迁移编号与 schema admission 仍由 `platform/persistence` 统一。（2026-12-22 补注：`services/`、`routes/`、`util/`、`auth/`、`ws/`、`mcp/` 与点名的两个 `cli/` 装配文件、`db/schema.ts` 都已删除；
-  2026-12-23 RFC-733：`db/` 归 `platform/persistence/sqlite/`，活 schema 由装配传入，平台不向上 import；`config/` 归 `platform/configuration`；
+  2026-12-23 RFC-733：`db/` 归 `platform/persistence/sqlite/`，活 schema 由装配传入，平台不向上 import；`config/` 归 `platform/configuration`；RFC-734：`server.ts` 与 `embed*` 也已迁走。
   顶层名单由 `rfc317-module-boundary` 钉住，旧目录不得回来只靠这一条，不再逐个目录写守卫。）
 - **入口层**（2026-12-23，RFC-733 §1.1）：`main.ts` 解析参数并分派；`cli/` 的处理函数是命令行一侧的入站适配器，只取模块的公开合同与平台机制，不 import `bootstrap/`，也不自己开数据库
-  （今天还有 `cli/dbCompact.ts`、`cli/migrationReport.ts` 两个，由 RFC-734 改成 bootstrap 交一个做好的函数）。`server.ts` 只有 `bootstrap/` import 它，不是入口：装配的部分归 `bootstrap/`，
-  按请求内容做的三处决定（请求日志与 404 / 页面回落、哪些请求记一条令牌调用、`/api/whoami`）归 `platform/http/` 与 identity-access。
-  `bootstrap/` 可以把请求往下传，不看它的内容，也不造响应；今天有两处不合（换数据库期间哪些请求照常应答、会话没开时的 503），由 RFC-734 移到 system-operations，之后由守卫钉住。
-  `embed*` 归 `platform/embedded/`；构建时生成的那份会点名模块的文件（取路径，不取代码），是“platform 不点名模块”的具名例外。
-- **整文件转出**（2026-12-23，RFC-733 §1.3）只许出现在合同与装配的位置：`public/`、`composition.ts`、`composition/**`、`application/{ports,adapters}` 里给外来合同起的本模块名字，以及三个具名例外
-  （`platform/persistence/persistenceDb.ts`、冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`）。其余 21 个由 RFC-734 解散；位置之外零散转出的名字另计（今天连那 21 个在内 489 个），只减不增。
+  （由 bootstrap 交一个做好的函数）。HTTP 应用由 `bootstrap/` 组装：`httpRoutes.ts` 写各模块路由的绑定与挂载次序，`httpApplication.ts` 写每个请求经过的步骤。
+  按请求内容做的决定各归其主：请求日志与没有路由匹配时的页面 / 404 在 `platform/http/`，哪些请求记一条令牌调用、`/api/whoami` 在 identity-access，换数据库期间哪些请求照常应答、会话没开时的 503 在 system-operations。
+  `bootstrap/` 可以把请求往下传，不看它的内容，也不造响应，由按类型判的守卫钉住（RFC-734）。
+  打进二进制的文件在 `platform/embedded/`；构建时生成的那份会点名模块的文件（取路径，不取代码），是“platform 不点名模块”的具名例外。
+- **整文件转出**（2026-12-23，RFC-733 §1.3）只许出现在合同与装配的位置：`public/`、`composition.ts`、`composition/**`、`application/{ports,adapters}` 里给外来合同起的本模块名字，以及两个具名例外
+  （`platform/persistence/persistenceDb.ts`、冻结的 `platform/persistence/migration/legacy/schemaContract.ts`）。位置之外的 21 个已由 RFC-734 解散，由 `rfc734-file-shapes` 钉住；
+  原先点名的第三个例外（`application/workgroup/turnIds.ts`）如今自己声明东西，不再是转出。位置之外零散转出的名字另计（RFC-735），只减不增。
 - **不建垃圾桶**：不建 `common/`、`misc/`、`helpers/`；共享物必须有 owner 与 consumer。
 - 兼容岛 `modules/code-capability/` 已由 RFC-732 并入 development-automation（§8）。
 
@@ -137,7 +138,7 @@ packages/backend/src/           # 终态：顶层恰好五个名字（2026-12-23
 
 （2026-12-16 补注，review-2026-12-16 F53、R44：infrastructure 一行另允许一种具名形态——为保持一次延迟载入而静态绑定本模块用例与其依赖的入口模块（`*Entry.ts`），只有 import、
 构造依赖与转交，不含语句与判定；今天 collaboration 有 11 个，是 S15 把用例迁进 application 时留下的，RFC-685 实现门测得两次延迟载入会把节点锁晚发九个微任务。数目进 dated review
-的跟踪表。2026-12-23（RFC-733 §1.6）裁定保留这种形态：迁到 composition 不成立——infrastructure 不得 import composition，而延迟载入它们的正是 infrastructure；RFC-734 加一条查形状的守卫，只看 `modules/*/infrastructure/`；`bootstrap/` 与 `platform/` 里同样后缀的四个是 Worker 或子进程的主文件。）
+的跟踪表。2026-12-23（RFC-733 §1.6）裁定保留这种形态：迁到 composition 不成立——infrastructure 不得 import composition，而延迟载入它们的正是 infrastructure；形状由 `rfc734-file-shapes` 核对，只看 `modules/*/infrastructure/`；`bootstrap/` 与 `platform/` 里同样后缀的四个是 Worker 或子进程的主文件。）
 
 常驻规则：
 
@@ -154,7 +155,7 @@ packages/backend/src/           # 终态：顶层恰好五个名字（2026-12-23
    （RFC-653 §9 的 `outerAccumulations` 覆盖已识别的累加形态，重放行为另验，见 §4.3）；
 7. `platform/**` 禁 import `modules/**`；`bootstrap/` 之外只有 `main.ts` 可以 import `bootstrap/`（2026-12-23，RFC-733；门 `rfc393-cli-bootstrap-separation`）；
 8. `composition/**`（除 `composition.ts` 与 `required-ports.ts`）只允许构造与注入；
-9. 入站 / 传输 → SQLite 客户端目录（`platform/persistence/sqlite/`，RFC-733 前为 `src/db/`）与持久化面：`no-routes-to-db`（起点为模块 `inbound/`）、`no-transport-to-db`（`platform/{http,mcp,websocket}`、`server.ts`）
+9. 入站 / 传输 → SQLite 客户端目录（`platform/persistence/sqlite/`，RFC-733 前为 `src/db/`）与持久化面：`no-routes-to-db`（起点为模块 `inbound/`）、`no-transport-to-db`（`platform/{http,mcp,websocket}` 与 `bootstrap/http{Application,Routes}.ts`）
    与报告的 `route-to-db` / `transport-to-db`（RFC-661）；`no-services-to-routes`、`no-util-to-upper`、`no-auth-to-services` 的源目录已删，保留为墓碑；
    `no-circular` 保留，只能递减；
 10. `infrastructure/**` 不承载用例入口：被 composition 绑定为入站操作或 public command 的编排函数位于 application；
@@ -396,8 +397,8 @@ symbol / field 不公开；“无 commands / events”是合法且更好的 publ
 ### 4.2 Command / Query / Operation
 
 - 每个 operation 只有一个 `execute`；HTTP 与 MCP 表达同一用例时调用同一 handler（RFC-344 OperationCatalog 已落）。
-  目录里有两种声明（2026-12-23，RFC-733 §1.2）：**描述符**带版本化的输入输出编解码、封闭的公开错误表、幂等键与不经 HTTP 的调用入口；**`route`**（今天的名字是 `compatibility`，RFC-734 改名）是一条普通 HTTP 路由在目录里的样子，
-  是常驻形态，不是待迁移的债。只有一个 HTTP 路由的操作什么都不必声明；还要给 MCP 工具用、或由带授权上下文的 CLI 命令执行的，owner 写描述符。已经由 MCP 工具绑在 `route` 上的 75 个操作是冻结名单，只减不增。
+  目录里有两种声明（2026-12-23，RFC-733 §1.2）：**描述符**带版本化的输入输出编解码、封闭的公开错误表、幂等键与不经 HTTP 的调用入口；**`route`** 是一条普通 HTTP 路由在目录里的样子，
+  是常驻形态，不是待迁移的债。只有一个 HTTP 路由的操作什么都不必声明；还要给 MCP 工具用、或由带授权上下文的 CLI 命令执行的，owner 写描述符。已经由 MCP 工具绑在 `route` 上的 75 个操作是冻结名单，只能少、不能换。
   描述符的 id 会出现在 422 的报文与 CLI 的报错里，不随意改名；`route` 的 id 不出进程。
 - RouteMeta 做 transport 粗粒度 admission；OCC、状态机、事务与 audit / event 在 command 内完成。访问控制按 CLAUDE.md
   2026-08-26 硬规则处理（路由层单门、复用既有 ACL kernel，不在命令内叠加二次重验；2026-11-09 修订，review R12）。
@@ -559,7 +560,7 @@ S6 关闭后，§5.2 的四层在 `engine/` 内成立，`composition/` 只装配
   合计约 5.9k 行）把准入规则与查询写在一起。它们是用例，按 §3 常驻规则 10 属于 application：`taskRouteLaunchOperations.ts` 随
   W4-E1（2026-11-12 [RFC-486](../RFC-486-task-route-launch-application/proposal.md) Done，`b69dfabe8`：启动用例拆入 `application/launch/`，
   准入事务留在 infrastructure 适配器），其余按 proposal D14 随功能 RFC 触及时归位，不设单独的退出门。`taskLifecycle.ts` 是 §12 所定的生命周期写入序列，留在
-  infrastructure；它构造带 HTTP 状态的错误这一点归 W9-C。
+  infrastructure（RFC-734 删除这份旧实现，写入序列在 `taskRuntimeLifecyclePersistence.ts` 与 `nodeRunLifecyclePersistence.ts`）；它构造带 HTTP 状态的错误这一点归 W9-C。
 - `application/taskAgentRun.ts` 的 `runNode` 是单个约 2.2k 行的函数，是 agent 运行的主体。按 §5.2 的口径，其中的装配顺序应归
   机制库、kind 专属判定应归执行器；后继触及时拆分，不单设波次。
 - `TaskMechanicsState` 只出现在 `composition/`（S6 退出门成立），但仍是 22 个字段的对象，运行选项袋 61 个成员。§5.2 “拆成按层
@@ -708,7 +709,7 @@ RFC-370 v2 的原则（同一业务路径、端口按语义、崩溃即退出的
 - bootstrap 持有一份工厂图。对同一个组件、生命周期实例和共享键只构造一次，同范围的 HTTP、MCP、CLI 与 worker 消费同一份依赖。
   独立命令、不同宿主或不同代应用可以用同一工厂图构造各自的实例。跨进程通过持久事实与协议协作；
 - SQLite / PostgreSQL 与 standalone / crewstation 都是图内的适配器选择；不存在“SQLite 根”“PostgreSQL 根”“HTTP 根”三份装配；
-- 现有 `server.ts` 的 provider 无关挂载表是可复用的起点，`composeSqliteApplicationDeps` 一类 provider 专属装配与
+- 现有 `server.ts` 的 provider 无关挂载表（RFC-734 后是 `bootstrap/httpRoutes.ts`）是可复用的起点，`composeSqliteApplicationDeps` 一类 provider 专属装配与
   `deps.x ?? composeX(...)` 形态的测试回退构造退役；
 - 测试通过工厂图注入实例 port，不在生产装配里保留测试回退。
 

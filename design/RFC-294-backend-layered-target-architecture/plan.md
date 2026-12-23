@@ -1653,14 +1653,14 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 - **第一步 [RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md)**（Done，2026-12-23，见 §1.2）：先写终态设计（目标树之外的目录与入口、操作目录的 `compatibility` 声明、转出文件与闲置导出、守卫登记表的退役条件），同一个 RFC 里做机械的几处——`db/` 归 `platform/persistence`、
   `config/` 归 `platform/configuration`、无引用者的转出与不可达文件、任务状态的旧写入副本（12 个测试文件改对生产路径）、`tests/architecture/census.ts` 过期的 `topology` 放行，以及 W5 的余项（§4.3）。在 RFC-732 之后做，可少改一遍导入。
   终态的六条裁定在其 design §1，已写进 design §2、§3、§4、§12、§13.6。
-- **第二步 [RFC-734](../RFC-734-entry-layer-and-task-rules/proposal.md)（结构）**：下表标它的几行，再加平台里的任务规则与余下的第二份实现（RFC-733 design §7），以及调研另找到的两处（第五个平台文件、runtime-management 的路由位置）。
+- **第二步 [RFC-734](../RFC-734-entry-layer-and-task-rules/proposal.md)（结构）**：下表标它的几行，再加平台里的任务规则与余下的第二份实现（RFC-733 design §7），以及调研另找到的两处（第五个平台文件；不在 `inbound/http/` 里的路由，runtime-management、knowledge-evolution 与 intent 共五个文件）。
 - **RFC-735（清理）**：下表标它的几行，再加什么也查不到的断言、被角色夹具藏住的 12 个文件、报告的 owner 表（同上）。
 - **收口**：AC-18 核对、code map 与 onboarding 文档（2026-12-23 已先写好：`docs/code-map.md`、`docs/architecture.md`，路径与行数由 `docs-code-map` 用例核对；收口时再对一遍）、完整端到端的证据。前置：§5 其余各行全部完成，含 W4-E5 第二步。
 
   | 裁定（RFC-733 design §1） | 今天（实测，2026-12-23） | 判据 | 由谁 |
   | --- | --- | --- | --- |
   | 1.1 入口层：`server.ts` 的装配归 `bootstrap/`，按请求做的三处决定各归其主，`embed*` 归 `platform/embedded/` | 顶层 8 个名字；`cli/` 里自己开数据库的文件 2 个；`bootstrap/` 里看请求内容的 2 处 | 顶层名单 5；自己开数据库的 0；`bootstrap/` 里看请求内容的 0 | RFC-734 |
-  | 1.2 操作目录：`compatibility` 改名 `route`，常驻 | 423 个；MCP 工具绑在其上的 75 个 | 冻结名单只减不增；“债”的字样与 `legacy-http.` 前缀 0 | RFC-734 |
+  | 1.2 操作目录：`compatibility` 改名 `route`，常驻 | 423 个；MCP 工具绑在其上的 75 个 | 名单冻结，只能少、不能换；“债”的字样与 `legacy-http.` 前缀 0 | RFC-734 |
   | 1.3 转出 | 位置之外整份是转出的文件 21；位置之外转出的名字 489 | 前者 0；后者进 `architecture/counts.json`，只减不增 | 前者 RFC-734，后者 RFC-735 |
   | 1.3 闲置导出 | 已死的 799；没人用的第二个名字 949 | 两项进 `counts.json`，归 0（13 个测试接缝列名保留） | RFC-735 |
   | 1.4 守卫的 `keep` | 513 行都没有 | 没有 `keep` 的行 0；退役条件已满足而还在的行 0；长期的结构守卫都有负对照 | RFC-735 |
@@ -1704,7 +1704,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 | 2 | AC-16 / AC-17 的证据（R48） | **已完成（2026-12-23，`09288b54a`、`ff36f6e19`，CI 见表后）**：逐分句的对照见 [acceptance-ac16-ac17-2026-12-22.md](./acceptance-ac16-ac17-2026-12-22.md)，记录见表后。owner：RFC-294，直接提交、不立 RFC；含托管恢复按阶段的进程击杀与分组成员镜像回收的对拍 |
 | 3 | W4-E8：code-capability 并入 development-automation（[RFC-732](../RFC-732-code-capability-merge/proposal.md)） | **已完成（2026-12-23，`0c6f5235f`、`379b46b64`、`526444634`）**，见 §1.2 |
 | 4 | W9-D 第一步（[RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md)，§4.6） | **已完成（2026-12-23）**，见 §1.2 |
-| 5 | W9-D 的结构一半（[RFC-734](../RFC-734-entry-layer-and-task-rules/proposal.md)，§4.6） | 4 已落地；2026-12-23 立项，待设计门 |
+| 5 | W9-D 的结构一半（[RFC-734](../RFC-734-entry-layer-and-task-rules/proposal.md)，§4.6） | 4 已落地；2026-12-23 立项，设计门通过、实现写完，过实现门后上库 |
 | 6 | W9-D 的清理一半（RFC-735，§4.6） | 5 落地之后 |
 | 7 | W9-D 收口（§4.6） | 1～6 与 W4-E5 第二步全部完成之后，含 AC-18 |
 | 等用户 | W4-E5 第二步：持久、可取消的叙述记录（[RFC-731](../RFC-731-change-narrative-record/proposal.md)） | 2026-12-23 草案已写好，等用户确认它的 proposal §4；不挡 1～6。第 7 项要求它完成，或由用户裁定移出必选范围 |
@@ -1850,7 +1850,7 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 
 | 高冲突面                                                                                             | 必须串行的后继                                 | 备注                                           |
 | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
-| 装配根（`server.ts`、`main.ts`、`bootstrap/`；原 `cli/start.ts`、`cli/postgresqlDaemonApplication.ts` 已删除） | RFC-370 在制品 → S2 → S5 / S6 中涉及装配的部分 | RFC-370 当前大量改动这些文件                   |
+| 装配根（`main.ts`、`bootstrap/`；原 `server.ts`、`cli/start.ts`、`cli/postgresqlDaemonApplication.ts` 已拆分或删除） | RFC-370 在制品 → S2 → S5 / S6 中涉及装配的部分 | RFC-370 当前大量改动这些文件                   |
 | 迁移目录与各 context 的 schema 贡献（原 `db/schema.ts` 已拆分删除）                                    | RFC-370 在制迁移 → S1 → W7 余项                | 迁移编号单 owner 分配                          |
 | `nodeRunMint` / freshness / supersession                                                             | S1 ↔ S6                                        | 同一批只允许一个                               |
 | `tests/architecture/*` 与报告脚本                                                                    | S4 与修改同一守卫的批次                        | 按路径避让；RFC-376 后无 census / 投影发布冲突 |

@@ -51,7 +51,7 @@ RFC-734 移走这两处之后由守卫钉住。
 离线的维护命令（备份、恢复、迁移、压缩）没有授权上下文，直接调 owner 的公开命令，不在此列。
 
 **1.3 转出与闲置导出**。允许整文件转出的位置：`public/`、`composition.ts`、`composition/**`（含平台机制的）、`application/{ports,adapters}` 里给外来合同起的本模块名字；三个具名例外：`platform/persistence/persistenceDb.ts`、
-冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`。位置之外整份都是转出的 21 个解散；“整份”指每条语句都是 import、转出，或一行 `export type X = 引入的名字`（只认转出语句是 20 个）。
+冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`（2026-12-23，RFC-734：它如今自己声明东西，不再是转出，具名例外剩前两个）。位置之外整份都是转出的 21 个解散；“整份”指每条语句都是 import、转出，或一行 `export type X = 引入的名字`（只认转出语句是 20 个）。
 只数整份会漏：写一句自己的代码就不算了；所以另数位置之外转出的**名字**（489 个，在 145 个文件里，那 21 个也在内），只减不增。
 
 闲置导出只数两类，都按八步做完之后的树：
