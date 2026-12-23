@@ -290,6 +290,8 @@ function operations(harness: ProviderHarness, calls: ChildCalls): TaskRouteOpera
         async resume(input: { taskId: string }) {
           calls.resumed.push(input.taskId)
         },
+        // The workspace gate's refusals are `rfc359-w10-resume-admission-parity.test.ts`'s.
+        async assertResumableWorkspace() {},
         async cancel(input: { taskId: string }) {
           calls.canceled.push(input.taskId)
         },

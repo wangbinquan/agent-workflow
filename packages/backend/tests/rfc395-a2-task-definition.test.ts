@@ -302,6 +302,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
         canViewWorkflow: composeAgentLaunchResourceOperations({ db: harness.db }).canViewWorkflow,
         // RFC-470: the workflow row through the same production seam.
         readWorkflow: composeAgentLaunchResourceOperations({ db: harness.db }).readWorkflow,
+        async assertResumableWorkspace() {},
         async resumeTaskAs() {
           resumed = true
         },

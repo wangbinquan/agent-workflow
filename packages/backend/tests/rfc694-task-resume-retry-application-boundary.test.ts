@@ -589,8 +589,18 @@ function resumeFindings(text: string): string[] {
       "throw new ConflictError('call-row-finalized'",
       'validateFrozenTrigger(task)',
     ]),
+    // 2026-12-23: the workspace gates are a function of their own, which a node retry and a workflow sync ask before their first
+    // write; the resume's own order is HEAD's (business, workspace, source fence).
     ...orderFindings('admission gates', functionBody(RESUME, text, 'assertResumeAdmission'), [
       'await assertResumeBusinessAdmission(dependencies, task)',
+      'await assertWorkspaceAvailable(dependencies, task)',
+      'if (task.sourceTerminationFence !== null) {',
+      'throw new ConflictError(',
+    ]),
+    ...orderFindings('workspace alone', functionBody(RESUME, text, 'assertResumableWorkspace'), [
+      'await assertWorkspaceAvailable(dependencies, await loadResumeTask(dependencies.reads, taskId))',
+    ]),
+    ...orderFindings('workspace gates', functionBody(RESUME, text, 'assertWorkspaceAvailable'), [
       'await dependencies.reads.findRepositoryPreparationRun(task.id)',
       'const phase = taskWorkspacePhase({',
       "if (phase === 'preparing') {",
@@ -603,8 +613,6 @@ function resumeFindings(text: string): string[] {
       // RFC-726: the public signature spells an unbound reference `null`.
       'if (await dependencies.workspacePresence.exists(workspaceRefOrNull(repository.worktreePath))) {',
       "throw new DomainError('task-worktree-missing'",
-      'if (task.sourceTerminationFence !== null) {',
-      'throw new ConflictError(',
     ]),
   )
   // The admission: the id and the clock drawn before the transaction, nothing awaited before it; one inline callback.
@@ -1018,6 +1026,8 @@ const DRAWS: Readonly<Record<string, readonly [string, number, number]>> = {
   validateFrozenTrigger: [RESUME, 0, 0],
   loadResumeTask: [RESUME, 0, 0],
   assertResumeBusinessAdmission: [RESUME, 0, 0],
+  assertWorkspaceAvailable: [RESUME, 0, 0],
+  assertResumableWorkspace: [RESUME, 0, 0],
   assertResumeAdmission: [RESUME, 0, 0],
   reapRun: [RESUME, 0, 0],
   rollbackForResume: [RESUME, 0, 0],
@@ -1043,7 +1053,9 @@ const ERRORS: Readonly<Record<string, readonly [string, number]>> = {
   readResumeIntent: [RESUME, 2],
   loadResumeTask: [RESUME, 1],
   assertResumeBusinessAdmission: [RESUME, 3],
-  assertResumeAdmission: [RESUME, 5],
+  assertWorkspaceAvailable: [RESUME, 4],
+  assertResumableWorkspace: [RESUME, 0],
+  assertResumeAdmission: [RESUME, 1],
   admitResume: [RESUME, 2],
   markUnsafeResume: [RESUME, 1],
   rollbackForResume: [RESUME, 1],
@@ -1360,6 +1372,17 @@ describe('RFC-694 ④ the use cases keep HEAD’s order and transactions', () =>
         ),
       ),
     ).toContain('prepare: the settle wait is not the first statement')
+    // Negative control: the workspace gates asked after the source fence.
+    expect(
+      resumeFindings(
+        text
+          .replace('  await assertWorkspaceAvailable(dependencies, task)\n', '')
+          .replace(
+            '    )\n  }\n}\n\nasync function admitResume(',
+            '    )\n  }\n  await assertWorkspaceAvailable(dependencies, task)\n}\n\nasync function admitResume(',
+          ),
+      ).length,
+    ).toBeGreaterThan(0)
   })
 
   test('the retry: snapshot gates, admission and submission', () => {

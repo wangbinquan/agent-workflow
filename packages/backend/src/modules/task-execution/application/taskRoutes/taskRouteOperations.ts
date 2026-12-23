@@ -141,6 +141,8 @@ export function createTaskRouteOperations(
       dependencies.topology,
     )
   }
+  const assertResumableWorkspace = (taskId: string): Promise<void> =>
+    dependencies.children.assertResumableWorkspace(taskId)
   const cancelChildTaskForCascade = async (
     childTaskId: string,
     parentTaskId: string,
@@ -280,6 +282,7 @@ export function createTaskRouteOperations(
             persistence: dependencies.persistence,
             activity: dependencies.activity,
             repositoryPreparationRetry: dependencies.repositoryPreparationRetry,
+            assertResumableWorkspace,
             resumeTaskAs,
             cancelChildTaskForCascade,
             ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
@@ -344,6 +347,7 @@ export function createTaskRouteOperations(
             validateHostWorkflow: dependencies.validateHostWorkflow,
             canViewWorkflow: dependencies.canViewWorkflow,
             readWorkflow: dependencies.readWorkflow,
+            assertResumableWorkspace,
             resumeTaskAs,
             ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
             ...(dependencies.id === undefined ? {} : { id: dependencies.id }),

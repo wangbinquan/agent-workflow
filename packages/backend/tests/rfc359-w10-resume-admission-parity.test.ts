@@ -46,7 +46,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
-import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
+import { nodeRunFixture, taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
+import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { runGit } from '@/platform/execution/local/gitProcess'
@@ -86,6 +87,8 @@ interface SeedOptions {
   readonly repoPrepRun?: boolean
   /** 让这个任务成为子任务，并给它一条处于该状态的父调用行。 */
   readonly parentCallRowStatus?: string
+  /** 节点行带的回滚基线（RFC-130 之前的存量行才有）。 */
+  readonly preSnapshot?: string
 }
 
 async function seedFixture(db: PersistenceDb, options: SeedOptions = {}): Promise<Fixture> {
@@ -200,6 +203,9 @@ async function seedFixture(db: PersistenceDb, options: SeedOptions = {}): Promis
     startedAt: Date.now() - 900,
     finishedAt: Date.now() - 600,
     errorMessage: 'boom',
+    ...(options.preSnapshot === undefined
+      ? {}
+      : { checkpoints: [{ mountPath: '', preSnapshot: options.preSnapshot }] }),
   })
   if (options.repoPrepRun === true) {
     await nodeRunFixture(db, {
@@ -240,6 +246,18 @@ function codeOf(error: unknown): string {
       ? Reflect.get(error, 'code')
       : null
   return typeof value === 'string' ? value : `no-code:${String(error)}`
+}
+
+/**
+ * 删到确认为止：macOS CI 上 `rmSync` 可能留下残骸（刚跑完的 git 子进程还攥着句柄），于是**前置条件**这一行随机红——本机总是绿。
+ * 实撞一次（`afd4ac8e9` 的 macos shard 5/6）。
+ */
+async function removeFolder(path: string): Promise<void> {
+  for (let attempt = 0; attempt < 50 && existsSync(path); attempt++) {
+    rmSync(path, { recursive: true, force: true })
+    if (existsSync(path)) await Bun.sleep(20)
+  }
+  expect(existsSync(path)).toBe(false)
 }
 
 /** 调一次 resume，返回 `(错误码, 事后任务状态)`——两条 lane 对拍的就是这一对。 */
@@ -304,14 +322,7 @@ describeEachProvider('RFC-359 W10 —— resume 的准入面对拍', (harness) =
 
   test('E 工作树已经不在磁盘上 → 410，且任务原样不动', async () => {
     fixture = await seedFixture(harness.db)
-    // macOS CI 上 `rmSync` 可能留下残骸（刚跑完的 git 子进程还攥着句柄），
-    // 于是**前置条件**这一行随机红——本机总是绿。实撞一次（`afd4ac8e9` 的 macos shard 5/6）。
-    // 判据不变（工作树必须真的不在磁盘上），只是删到确认为止。
-    for (let attempt = 0; attempt < 50 && existsSync(fixture.repoPath); attempt++) {
-      rmSync(fixture.repoPath, { recursive: true, force: true })
-      if (existsSync(fixture.repoPath)) await Bun.sleep(20)
-    }
-    expect(existsSync(fixture.repoPath)).toBe(false)
+    await removeFolder(fixture.repoPath)
     const outcome = await resumeOutcome(harness, fixture)
     expect(outcome).toEqual({ code: 'task-worktree-missing', status: 'failed' })
   })
@@ -369,5 +380,113 @@ describeEachProvider('RFC-359 W10 —— resume 的准入面对拍', (harness) =
     expect(resumes).toHaveLength(1)
     expect(resumes[0]!.source).toBe('rest')
     expect(resumes[0]!.replayAuthorizationId).not.toBeNull()
+  })
+})
+
+// 2026-12-23：节点重试以一次 resume 收尾，而重试自己的前置门没有问过 resume 要问的「工作区还在不在」。于是对一个已完成、工作区
+// 已回收 / 正在回收 / 目录已消失的任务点重试，用户拿到的仍是 410 / 409，但那时任务已经从 `done` 变成 `interrupted`、多出一条
+// 「queued for retry」的假尝试，也没有人把它们改回去。被点的行带着 RFC-130 之前的回滚基线时更糟：任务被标成 `failed`（`snapshot-lost`）。
+// 判据：同一个错误码，而任务行、节点行与提交事件一个字都不动。（工作流同步的同一条在 `rfc109-sync-task-workflow.test.ts`。）
+describeEachProvider('RFC-359 W10 —— 工作区走不通的重试，拒绝时任务原样不动', (harness) => {
+  let fixture: Fixture | undefined
+  afterEach(() => {
+    fixture?.cleanup()
+    fixture = undefined
+  })
+
+  async function stored(taskId: string) {
+    const { tasks, nodeRuns, committedEvents } = tablesOf(harness.db)
+    return {
+      task: await harness.db
+        .select(taskReadColumns(harness.db))
+        .from(tasks)
+        .where(eq(tasks.id, taskId)),
+      runs: await harness.db
+        .select(nodeRunFixtureColumns(harness.db))
+        .from(nodeRuns)
+        .where(eq(nodeRuns.taskId, taskId))
+        .orderBy(nodeRuns.id),
+      events: await harness.db
+        .select({ id: committedEvents.id })
+        .from(committedEvents)
+        .where(eq(committedEvents.aggregateId, taskId)),
+    }
+  }
+
+  async function retry(target: Fixture): Promise<string> {
+    const execution = await executionFor(harness, target)
+    try {
+      await execution.provider.routes.tasks.retry({
+        actor: execution.actor,
+        taskId: target.taskId,
+        nodeRunId: target.nodeRunId,
+        cascade: true,
+        context: testTaskCommandContext(),
+      })
+      return 'no-throw'
+    } catch (error) {
+      return codeOf(error)
+    }
+  }
+
+  const refusals: ReadonlyArray<
+    readonly [name: string, seed: SeedOptions, folderGone: boolean, code: string]
+  > = [
+    [
+      'K 工作区已回收',
+      { status: 'done', workspacePrunedAt: 1_700_000_000_000 },
+      true,
+      'task-worktree-missing',
+    ],
+    [
+      'L 工作区正在被 GC 回收',
+      { status: 'done', workspacePruningAt: 1_700_000_000_000 },
+      false,
+      'workspace-pruning',
+    ],
+    ['M 目录已不在磁盘上、没有回收标记', { status: 'done' }, true, 'task-worktree-missing'],
+    [
+      'N 目录已不在、被点的行带存量基线（不得升级成 snapshot-lost）',
+      { status: 'done', preSnapshot: '0123456789abcdef0123456789abcdef01234567' },
+      true,
+      'task-worktree-missing',
+    ],
+  ]
+  for (const [name, seed, folderGone, code] of refusals) {
+    test(`${name} → ${code}`, async () => {
+      fixture = await seedFixture(harness.db, seed)
+      if (folderGone) await removeFolder(fixture.repoPath)
+      const before = await stored(fixture.taskId)
+      expect(before.runs).toHaveLength(1)
+      expect(await retry(fixture)).toBe(code)
+      expect(await stored(fixture.taskId)).toEqual(before)
+    })
+  }
+
+  test('O 多仓任务的仓库目录全部不在（容器目录还在）→ task-worktree-missing', async () => {
+    fixture = await seedFixture(harness.db, { status: 'done' })
+    await taskRepoFixture(
+      harness.db,
+      ['one', 'two'].map((name, repoIndex) => ({
+        taskId: fixture!.taskId,
+        repoIndex,
+        repoPath: `/source/${name}`,
+        worktreePath: join(fixture!.repoPath, name),
+        mountPath: name,
+        branch: `agent-workflow/${fixture!.taskId}`,
+      })),
+    )
+    const before = await stored(fixture.taskId)
+    expect(await retry(fixture)).toBe('task-worktree-missing')
+    expect(await stored(fixture.taskId)).toEqual(before)
+  })
+
+  test('P 对照：工作区在，同一个任务的重试照常放行并铸出新尝试', async () => {
+    fixture = await seedFixture(harness.db, { status: 'done' })
+    expect(await retry(fixture)).toBe('no-throw')
+    const after = await stored(fixture.taskId)
+    expect(after.task[0]?.status).not.toBe('done')
+    expect(after.runs.length).toBeGreaterThan(1)
+    expect(after.events.length).toBeGreaterThan(0)
   })
 })

@@ -253,6 +253,7 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
       }),
       children: {
         resume: async () => unusedDependency('children.resume'),
+        assertResumableWorkspace: async () => unusedDependency('children.assertResumableWorkspace'),
         cancel: async () => unusedDependency('children.cancel'),
       },
       topology: {} as never,

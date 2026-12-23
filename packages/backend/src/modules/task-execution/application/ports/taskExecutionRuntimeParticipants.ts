@@ -34,6 +34,11 @@ export interface ChildTaskLifecycleParticipant {
     },
     topology: SchedulerRuntimeTopology,
   ): Promise<void>
+  /**
+   * The resume's workspace gate alone (reads only, the same refusals): a command that writes before it hands over to `resume` asks
+   * it first, so that a task whose workspace is gone is refused unchanged.
+   */
+  assertResumableWorkspace(taskId: string): Promise<void>
 }
 
 /** Process-local activity is a participant too; the runtime never imports the legacy registry. */

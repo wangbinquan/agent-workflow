@@ -400,6 +400,9 @@ export async function retryNodeProjection(
   //    PG 的 CAS 是裸条件 UPDATE，栅栏既不在谓词里也没人判，于是被栅栏的任务照样被推进
   //    `interrupted`，直到 `children.resume` 才发现——那时任务已经改坏了。
   assertNotSourceTerminated(task)
+  // The retry ends in a resume, and a resume refuses a task whose workspace is reclaimed, being reclaimed or gone. Asked here,
+  // before the baseline check (which would mark the task failed) and the admission, the refusal leaves the task unchanged.
+  await dependencies.assertResumableWorkspace(input.taskId)
 
   // 快照要在 ③ 之前解出来：③ 是否适用取决于被点行是不是「被取消的 wrapper」，而那要查
   // 节点 kind。解不出快照同样是「什么都还没动」的拒绝，提前发生不改变任何已落库的状态。

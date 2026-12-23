@@ -531,6 +531,9 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
       } as never,
       persistence: spiedPersistence,
       children: {
+        // The workspace gate (2026-12-23) is younger than the recording and only reads: it answers yes and records nothing. Its
+        // refusals are driven on the real participant in `rfc359-w10-resume-admission-parity.test.ts`.
+        assertResumableWorkspace: async () => undefined,
         resume: async (
           input: { taskId: string; runtime: unknown; context?: unknown },
           _topology: unknown,

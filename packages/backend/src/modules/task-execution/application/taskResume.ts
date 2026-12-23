@@ -132,12 +132,15 @@ async function assertResumeBusinessAdmission(
   validateFrozenTrigger(task)
 }
 
-async function assertResumeAdmission(
-  dependencies: TaskResumeDependencies,
+/**
+ * The workspace can carry a continuation: prepared, and neither reclaimed, being reclaimed nor gone from disk. Reads only.
+ * The resume asks it before its admission; a node retry and a workflow sync hand over to a resume and ask it before their first
+ * write (`assertResumableWorkspace`), so that a refusal leaves the task as it was.
+ */
+async function assertWorkspaceAvailable(
+  dependencies: Pick<TaskResumeDependencies, 'reads' | 'workspacePresence'>,
   task: ResumeTask,
 ): Promise<void> {
-  await assertResumeBusinessAdmission(dependencies, task)
-
   const hasRepoPrepRow =
     (await dependencies.reads.findRepositoryPreparationRun(task.id))[0] !== undefined
   const phase = taskWorkspacePhase({
@@ -193,6 +196,22 @@ async function assertResumeAdmission(
       )
     }
   }
+}
+
+/** The resume's workspace gate alone, for the commands that end in a resume. */
+export async function assertResumableWorkspace(
+  dependencies: Pick<TaskResumeDependencies, 'reads' | 'workspacePresence'>,
+  taskId: string,
+): Promise<void> {
+  await assertWorkspaceAvailable(dependencies, await loadResumeTask(dependencies.reads, taskId))
+}
+
+async function assertResumeAdmission(
+  dependencies: TaskResumeDependencies,
+  task: ResumeTask,
+): Promise<void> {
+  await assertResumeBusinessAdmission(dependencies, task)
+  await assertWorkspaceAvailable(dependencies, task)
   if (task.sourceTerminationFence !== null) {
     throw new ConflictError(
       task.sourceTerminationFence === 'closed'

@@ -299,6 +299,10 @@ export async function syncWorkflow(
     frozenDefinition.nodes.filter((node) => isWrapperKind(node.kind)).map((node) => node.id),
   )
 
+  // The sync ends in a resume. Gate 6 above refuses an unbound or reclaimed workspace; the resume also refuses one that is being
+  // reclaimed or gone from disk, which has to be known before the baseline check and the new definition are written.
+  await dependencies.assertResumableWorkspace(input.taskId)
+
   const syncRuns = await dependencies.store.reads.listRunsWithCheckpoints(input.taskId)
   const syncRollbackRuns = await selectSyncRollbackTargets(syncRuns, ['canceled'], (nodeId) =>
     frozenWrapperNodeIds.has(nodeId),

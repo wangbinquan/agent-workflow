@@ -635,7 +635,8 @@ function operations(db: PersistenceDb) {
       resourceAuthorityFor: () => ({}) as never,
       launches: {} as never,
       persistence: persistenceFor(db),
-      children: participant(db),
+      // The workspace gate the retry asks first (2026-12-23) is younger than these recordings; `rfc359-w10-…` holds it.
+      children: { ...participant(db), assertResumableWorkspace: async () => undefined },
       topology: TOPOLOGY,
       resumeRuntimeFor: async () => ({ runConfig: RUN_CONFIG }),
       repositoryPreparationRetry: retryCommand(db),

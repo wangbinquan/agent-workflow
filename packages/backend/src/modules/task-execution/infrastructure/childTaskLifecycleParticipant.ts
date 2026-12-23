@@ -18,7 +18,7 @@ import type { TaskExecutionTopologyLogger } from '../application/ports/taskExecu
 import type { ProviderTaskExecutionModule } from './taskExecutionModule'
 import type { TaskReviewMutationQueueInstance } from './reviewMutationQueue'
 import { cancelTaskProjection } from '../application/taskCancel'
-import { resumeTaskProjection } from '../application/taskResume'
+import { assertResumableWorkspace, resumeTaskProjection } from '../application/taskResume'
 import { createTaskCancelDependencies } from './taskCancelStore'
 import { createTaskResumeDependencies } from './taskContinuationStore'
 import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
@@ -95,6 +95,9 @@ export function createChildTaskLifecycleParticipant(
       // dependencies (the stop surface aside); the member's signature and its callers are unchanged.
       // 「进程内是不是已经有人在跑」：`activity` 读执行模块的运行注册表（RFC-388：两个部署同一份）。
       await resumeTaskProjection(createTaskResumeDependencies(dependencies), input, topology)
+    },
+    async assertResumableWorkspace(taskId: string) {
+      await assertResumableWorkspace(createTaskResumeDependencies(dependencies), taskId)
     },
   })
 }

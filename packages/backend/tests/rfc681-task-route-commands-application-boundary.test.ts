@@ -624,6 +624,8 @@ const ORDER: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       'return prepared',
       'await assertFrozenTaskTriggerPreflight(dependencies.store.reads, input.taskId)',
       'assertNotSourceTerminated(task)',
+      // 2026-12-23: the gate of the resume that ends the retry, asked before anything is written.
+      'await dependencies.assertResumableWorkspace(input.taskId)',
       'frozenDefinitionOf(task)',
       'if (!canceledWrapperRevival) {',
       'await assertRollbackBaselinesPresent(dependencies, {',
@@ -708,6 +710,8 @@ const ORDER: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       'await syncRunSummary(dependencies.store.reads, input.taskId)',
       'throw new ConflictError(',
       'throw new ConflictError(',
+      // 2026-12-23: the gate of the resume that ends the sync, asked before anything is written.
+      'await dependencies.assertResumableWorkspace(input.taskId)',
       'await dependencies.store.reads.listRunsWithCheckpoints(input.taskId)',
       'await selectSyncRollbackTargets(syncRuns,',
       'await assertRollbackBaselinesPresent(dependencies, {',
@@ -1091,6 +1095,16 @@ describe('RFC-681 ⑤ HEAD order, draws, error sites, allowTerminal', () => {
         'assertNotSourceTerminated(task); await assertFrozenTaskTriggerPreflight(dependencies.store.reads, input.taskId);',
       )
     expect(orderFindings('retry', preflight, ORDER['retryNodeProjection']![1]).length).toBe(1)
+    // The workspace gate asked after the baseline check, which marks the task failed when it refuses.
+    const gate = 'await dependencies.assertResumableWorkspace(input.taskId);'
+    const late = retry
+      .replace(gate, '')
+      .replace(
+        'const now = dependencies.now?.() ?? Date.now();',
+        `${gate} const now = dependencies.now?.() ?? Date.now();`,
+      )
+    expect(late).not.toBe(retry)
+    expect(orderFindings('retry', late, ORDER['retryNodeProjection']![1]).length).toBe(1)
   })
 
   test('clock and id draws per function match HEAD', () => {

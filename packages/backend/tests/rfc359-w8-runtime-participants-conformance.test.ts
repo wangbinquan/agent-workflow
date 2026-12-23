@@ -317,7 +317,13 @@ describeEachProvider('RFC-359 W8 —— runtime 参与者双引擎对拍', (harn
     expect(Object.isFrozen(participants)).toBe(true)
     expect(Object.keys(participants.drive)).toEqual(['drive'])
     expect(participants.drive.drive.length).toBe(2)
-    expect(Object.keys(participants.children).sort()).toEqual(['cancel', 'resume'])
+    // 2026-12-23：`assertResumableWorkspace` 是 resume 的工作区门单独拿出来，给以 resume 收尾的重试 / 同步先问。
+    expect(Object.keys(participants.children).sort()).toEqual([
+      'assertResumableWorkspace',
+      'cancel',
+      'resume',
+    ])
+    expect(participants.children.assertResumableWorkspace.length).toBe(1)
     expect(participants.children.cancel.length).toBe(1)
     expect(participants.children.resume.length).toBe(2)
     expect(Object.keys(participants.activity).sort()).toEqual(['awaitReleasedSettled', 'isActive'])

@@ -32,7 +32,7 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
@@ -375,6 +375,32 @@ describeEachProvider('RFC-109 syncWorkflow —— 换定义 + 从断点继续', 
     await bumpWorkflow(harness.db, f.workflowId, defWith([inputNode('a'), inputNode('b')]), 2)
     expect(await codeOf(() => syncVia(harness, f!, 2))).toBe('worktree-missing')
   })
+
+  // 2026-12-23: the sync ends in a resume. Gate 6 refuses an unbound or reclaimed workspace, but two more states were refused only by
+  // that resume, after the new definition was stored and the task had become `interrupted`: a workspace being reclaimed and a folder
+  // that is gone. The codes are the resume's; the task has to stay as it was. (The node retry's half: `rfc359-w10-…`.)
+  for (const [state, code] of [
+    ['being reclaimed', 'workspace-pruning'],
+    ['gone from disk', 'task-worktree-missing'],
+  ] as const) {
+    test(`a workspace ${state} → ${code}, definition and task unchanged`, async () => {
+      f = await seedFixture(harness.db, 'done')
+      if (state === 'being reclaimed')
+        await patchTaskFixture(harness.db, { id: f.taskId }, { workspacePruningAt: 1 })
+      await bumpWorkflow(harness.db, f.workflowId, defWith([inputNode('a'), inputNode('b')]), 2)
+      const before = (await readTaskFixtures(harness.db, { id: f.taskId }))[0]!
+      if (state === 'gone from disk') {
+        // Until it is really gone: a git child that has just exited can still hold a handle on macOS.
+        for (let attempt = 0; attempt < 50 && existsSync(before.worktreePath); attempt++) {
+          rmSync(before.worktreePath, { recursive: true, force: true })
+          if (existsSync(before.worktreePath)) await Bun.sleep(20)
+        }
+        expect(existsSync(before.worktreePath)).toBe(false)
+      }
+      expect(await codeOf(() => syncVia(harness, f!, 2))).toBe(code)
+      expect((await readTaskFixtures(harness.db, { id: f.taskId }))[0]).toEqual(before)
+    })
+  }
 
   test('AC-9: concurrent sync — second loses with task-not-syncable, no double swap', async () => {
     f = await seedFixture(harness.db, 'failed')

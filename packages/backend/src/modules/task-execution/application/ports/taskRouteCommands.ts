@@ -209,6 +209,8 @@ export interface TaskWorkflowSyncDependencies {
   readonly validateHostWorkflow: AgentLaunchResourceOperations['validateHostWorkflow']
   readonly canViewWorkflow: AgentLaunchResourceOperations['canViewWorkflow']
   readonly readWorkflow: AgentLaunchResourceOperations['readWorkflow']
+  /** The resume's workspace gate, asked before the sync's first write (`ChildTaskLifecycleParticipant`). */
+  readonly assertResumableWorkspace: (taskId: string) => Promise<void>
   /** RFC-663: the sync's context reaches the resume admission it hands over to. */
   readonly resumeTaskAs: (
     actor: Actor,
@@ -225,6 +227,8 @@ export interface TaskRetryDependencies {
   readonly persistence: TaskExecutionPersistence
   readonly activity: ActiveTaskExecutionParticipant
   readonly repositoryPreparationRetry: RepositoryPreparationRetryCommand
+  /** The resume's workspace gate, asked before the retry's first write (`ChildTaskLifecycleParticipant`). */
+  readonly assertResumableWorkspace: (taskId: string) => Promise<void>
   /** RFC-663: the retry's context reaches the resume admission it hands over to. */
   readonly resumeTaskAs: (
     actor: Actor,

@@ -223,6 +223,9 @@ export function createRetryEngine(
               }
             },
           },
+          // The resume here is a stand-in, so its workspace gate is one too: many of these tasks have no folder on disk. The real
+          // gate is driven in `rfc359-w10-resume-admission-parity.test.ts`.
+          assertResumableWorkspace: async () => undefined,
           resumeTaskAs: async (_actor, taskId) => {
             resumedTaskIds.push(taskId)
             if (options.resume !== undefined) {
