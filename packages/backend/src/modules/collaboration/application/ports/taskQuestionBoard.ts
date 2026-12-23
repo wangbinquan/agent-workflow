@@ -138,11 +138,11 @@ export interface CreateManualTaskQuestionInput {
  * shared helper), handed back as is — a statement read runs when it is awaited.
  */
 export interface TaskQuestionBoardReads {
-  /** Every clarify round of the task (no `ORDER BY`: the reconcile and the projection follow the read order). */
+  /** Every clarify round of the task, oldest first: the reconcile makes the entries in this order. */
   rounds(taskId: string): PromiseLike<readonly TaskQuestionBoardRound[]>
   /** The task's status (task-execution's gate context; empty when the task is gone). */
   taskStatuses(taskId: string): Promise<readonly Readonly<{ status: TaskStatus }>[]>
-  /** Every task question entry of the task (no `ORDER BY`: the read order is the board's order). */
+  /** Every task question entry of the task in the board's order: oldest first, one round's in the order asked. */
   entries(taskId: string): PromiseLike<readonly TaskQuestionEntry[]>
   /** The task's node runs (task-execution's node-run read, `list({ taskId })`). */
   taskRuns(taskId: string): Promise<readonly NodeRunFactSnapshot[]>

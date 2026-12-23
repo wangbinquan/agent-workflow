@@ -8,7 +8,7 @@
 //   · the three writes on the root handle (confirm, stage, unstage) and the dependency factory (the execution permits,
 //     the command context the manual question opens its gate on, built with HEAD's input).
 // It decides nothing: no business error is built or thrown here.
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
@@ -70,7 +70,11 @@ export function createTaskQuestionBoardReads(input: Handle): TaskQuestionBoardRe
   return Object.freeze<TaskQuestionBoardReads>({
     rounds(taskId) {
       const { clarifyRounds } = tablesOf(db)
-      return db.select().from(clarifyRounds).where(eq(clarifyRounds.taskId, taskId))
+      return db
+        .select()
+        .from(clarifyRounds)
+        .where(eq(clarifyRounds.taskId, taskId))
+        .orderBy(asc(clarifyRounds.createdAt), asc(clarifyRounds.id))
     },
     taskStatuses(taskId) {
       return taskExecutionParticipants
@@ -80,7 +84,11 @@ export function createTaskQuestionBoardReads(input: Handle): TaskQuestionBoardRe
     },
     entries(taskId) {
       const { taskQuestions } = tablesOf(db)
-      return db.select().from(taskQuestions).where(eq(taskQuestions.taskId, taskId))
+      return db
+        .select()
+        .from(taskQuestions)
+        .where(eq(taskQuestions.taskId, taskId))
+        .orderBy(asc(taskQuestions.createdAt), asc(taskQuestions.id))
     },
     taskRuns(taskId) {
       return taskExecutionParticipants.createNodeRunQueries(db).list({ taskId: taskId })

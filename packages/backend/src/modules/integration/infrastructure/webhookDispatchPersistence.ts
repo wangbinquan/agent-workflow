@@ -3,7 +3,7 @@
 import type { TaskTriggerQueries } from '@/modules/task-execution/public/queries'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, sql } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WebhookDispatchPersistencePort } from '../application/ports/webhookDispatchPersistence'
@@ -215,6 +215,8 @@ export function createWebhookDispatchPersistence(
         .select()
         .from(webhookTriggers)
         .where(and(eq(webhookTriggers.endpointId, endpointId), eq(webhookTriggers.enabled, true)))
+        // The order one event launches its tasks in. A launch updates its trigger's row, so table order would rotate.
+        .orderBy(asc(webhookTriggers.createdAt), asc(webhookTriggers.id))
     },
 
     async deliveryControlEffectId(deliveryId) {

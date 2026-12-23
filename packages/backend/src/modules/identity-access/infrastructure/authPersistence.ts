@@ -14,7 +14,7 @@
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { and, eq, inArray, isNull, lt } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lt } from 'drizzle-orm'
 import type { AuthLoginPolicy, AuthMethodDiscovery, OidcDefaultRole } from '@agent-workflow/shared'
 
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
@@ -414,7 +414,11 @@ export function createAuthPersistence(db: PersistenceDb): AuthPersistence {
 
     async listActiveSessionsForUser(userId, now) {
       const { userSessions } = tablesOf(db)
-      const rows = await db.select().from(userSessions).where(eq(userSessions.userId, userId))
+      const rows = await db
+        .select()
+        .from(userSessions)
+        .where(eq(userSessions.userId, userId))
+        .orderBy(asc(userSessions.createdAt), asc(userSessions.id))
       return rows.filter((row) => row.revokedAt === null && row.expiresAt >= now).map(mapSession)
     },
 
@@ -479,12 +483,21 @@ export function createAuthPersistence(db: PersistenceDb): AuthPersistence {
 
     async listAllPats() {
       const { userPats } = tablesOf(db)
-      return (await db.select().from(userPats)).map(mapPat)
+      const rows = await db
+        .select()
+        .from(userPats)
+        .orderBy(asc(userPats.createdAt), asc(userPats.id))
+      return rows.map(mapPat)
     },
 
     async listPatsForUser(userId) {
       const { userPats } = tablesOf(db)
-      return (await db.select().from(userPats).where(eq(userPats.userId, userId))).map(mapPat)
+      const rows = await db
+        .select()
+        .from(userPats)
+        .where(eq(userPats.userId, userId))
+        .orderBy(asc(userPats.createdAt), asc(userPats.id))
+      return rows.map(mapPat)
     },
 
     async isOidcManagedUser(userId) {

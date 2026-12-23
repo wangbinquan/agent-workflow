@@ -1,7 +1,7 @@
 // RFC-359 W4-B4 —— webhook 端点管理：一份实现，两个 provider 共用。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WebhookEndpointAdministrationPort } from '../application/ports/webhookEndpointAdministration'
@@ -13,7 +13,10 @@ export function createWebhookEndpointAdministration(
   return {
     async list() {
       const { webhookEndpoints } = tablesOf(db)
-      return await db.select().from(webhookEndpoints)
+      return await db
+        .select()
+        .from(webhookEndpoints)
+        .orderBy(asc(webhookEndpoints.createdAt), asc(webhookEndpoints.id))
     },
     async get(id) {
       const { webhookEndpoints } = tablesOf(db)

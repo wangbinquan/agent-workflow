@@ -1,7 +1,7 @@
 import { createAgentMcpReferenceLookup } from './referenceLookup'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { Mcp } from '@agent-workflow/shared'
-import { and, eq, isNull, ne } from 'drizzle-orm'
+import { and, asc, eq, isNull, ne } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createMcpMutationParticipant } from './mcpMutationParticipant'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -81,7 +81,11 @@ export function createMcpRepository(input: {
   const repository: McpRepository = {
     async list(): Promise<Mcp[]> {
       const { mcps } = tablesOf(input.db)
-      return (await input.db.select().from(mcps)).map(mcpFromPersistenceRow)
+      const rows = await input.db
+        .select()
+        .from(mcps)
+        .orderBy(asc(mcps.createdAt), asc(mcps.name), asc(mcps.id))
+      return rows.map(mcpFromPersistenceRow)
     },
     get,
     async create(record): Promise<Mcp> {

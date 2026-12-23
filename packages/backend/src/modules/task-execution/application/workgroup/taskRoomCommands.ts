@@ -3,7 +3,6 @@
 // order of reads, checks, clock and id draws and writes, the same errors; every statement over the room's own rows is a
 // call on the transaction's room session (`application/ports/workgroupTaskRoom.ts`). After commit: fact change → frames →
 // drive (→ the dismissed-humans kicks), as before.
-import { ulid } from 'ulid'
 import {
   WorkflowDefinitionSchema,
   migrateWorkflowDefinitionToLatest,
@@ -39,6 +38,7 @@ import {
   messageRound,
   workgroupTaskSubmissionBody as inputBody,
 } from './taskRoomLoad'
+import { nextRoomRowId } from './turnIds'
 
 /** 事务里认领到的继续意图 id；没有继续执行就是 null。 */
 type AdmittedContinuation = string | null
@@ -72,7 +72,7 @@ export function createWorkgroupTaskRoomCommands(
   withTransaction: WorkgroupTaskRoomTransactionRunner,
 ): WorkgroupTaskRoomCommands {
   const now = dependencies.now ?? Date.now
-  const nextId = dependencies.id ?? ulid
+  const nextId = dependencies.id ?? nextRoomRowId
   const factChanges = dependencies.processFactChanges ?? NO_PROCESS_FACT_CHANGES
   /**
    * RFC-633 §2.3: a committed room write changed the task's facts (messages, assignments, gates,

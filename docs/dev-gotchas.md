@@ -10370,6 +10370,16 @@ I-b 之前 PostgreSQL 也走 sqlite-core 的 builder（sqlite-proxy），测试�
 - **改了读出顺序，要查谁把这个顺序写进了持久的摘要。** 激活回执里的三组记录曾按读出顺序比摘要，换顺序后，旧版本写下的回执在新版本下会对不上；这类比较改成按多重集合比较。
 - **V3 夹具的 `h.target` 会被换掉：装完目标库再取。** `installTargetFromTemplate` 在 PostgreSQL 且设了 `AW_TEST_FIXTURE_CACHE_DIR`（CI 设，本地默认不设）时，进程里第一条用例走「从集群模板克隆新库」：关掉旧连接，给 `h.target` 换一个新的。安装之前就把 `h.target` 存下来（典型写法是默认参数 `target = h.target`），这条用例就会用到已关的连接，报 `RFC-395 fixture connection is closed`；哪条用例先跑由随机种子决定，不设缓存目录则同一种子也复现不了（CI 47302160250）。本地复现带上 `AW_TEST_FIXTURE_CACHE_DIR=<空目录>`；包装 `h.target` 的观察连接要在每次调用时读 `h.target`。
 
+## 读一组行不写次序：SQLite 上看着对，PostgreSQL 上改过的行会挪位（2026-12-23，RFC-733 实现门）
+
+PostgreSQL 的 UPDATE 写出新的行版本，没有 `ORDER BY` 的扫描于是把改过的行排到后面；SQLite 一直按插入先后。定时任务、Webhook 端点、资源列表在 PostgreSQL 上因此“编辑一次就跳到最后”，反问看板每次轮询都写全部行，卡片会自己换位。
+用例看不见：夹具按次序插入，也不改。
+
+- 列表的次序写进语句，通常是 `(createdAt, id)`。一次导入的几行创建时间相同，有名字的先用名字分先后。
+- 成批铸、以后要按 id 读回的，用 `monotonicFactory()`：同一毫秒里的 `ulid()` 是随机的，六个 id 恰好按次序的机会是 1/720。夹具若自己用单调工厂铸 id，会盖住这一点。
+- 用例把行倒着插入再断言次序，漏写的在两个引擎上都会红。
+- 只读一行、读完整体重排、只当集合用的，不需要次序。
+
 ## RFC-627：CI 分层验证、排队治理与纯文档提交（2026-11-27）
 
 - **多轮文档/设计修订先在本地攒批，收敛后再一次性推送。** 免费公开仓只有 20 个并发 Actions runner 槽；虽然 RFC-627 已将主 CI 收口为工作流级单并发组（去掉 `queue: max`，最多 1 个运行中 + 1 个最新待跑）并为严格 Markdown 纯文档走 `docs-only` 快速通道，每改一轮文档仍立即 `git push` 仍会频繁触发 `detect-changes` + `docs-fast-gate` 甚至打断排队节奏。设计门多轮修订在本地 `main` 逐轮提交，收敛（过设计门请批或收口）后再 `git fetch origin main && git merge origin/main && git push origin main` 一次推上。

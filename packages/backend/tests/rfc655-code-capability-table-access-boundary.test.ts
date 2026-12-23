@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import moduleDebt from './fixtures/rfc395-module-table-ownership-debt.json'
 import {
   importEdges,
@@ -388,6 +388,8 @@ describeEachProvider(
             eq(webhookTriggers.launchKind, 'code-round'),
           ),
         )
+        // The removed read had no order, and PostgreSQL moved every edited trigger (RFC-733 implementation gate).
+        .orderBy(asc(webhookTriggers.createdAt), asc(webhookTriggers.id))
       const urlOracle = async (repoId: string) => {
         const [repo] = await db
           .select({ urlRedacted: cachedRepos.urlRedacted })

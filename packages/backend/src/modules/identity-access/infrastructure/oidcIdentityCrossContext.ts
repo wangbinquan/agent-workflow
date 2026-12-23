@@ -10,7 +10,7 @@
 // 绑定邀请用户时用户不存在报 `user-not-found`；解绑在一笔事务里判存在再删。
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { UserIdentity } from '@agent-workflow/shared'
 
@@ -450,6 +450,7 @@ export function composeOidcIdentityOperations(
         .from(userIdentities)
         .leftJoin(oidcProviders, eq(oidcProviders.id, userIdentities.providerId))
         .where(eq(userIdentities.userId, userId))
+        .orderBy(asc(userIdentities.linkedAt), asc(userIdentities.id))
       return rows.map(mapIdentity)
     },
     async findByProviderSubject(providerId, subject) {

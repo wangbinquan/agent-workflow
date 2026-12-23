@@ -7,7 +7,7 @@
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { affectedRows } from '@/platform/persistence/databaseTransaction'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import type { CodeHostProvider } from '@agent-workflow/shared'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -17,10 +17,10 @@ type ConnectionInsert = PersistenceTables['codeHostConnections']['$inferInsert']
 
 export function createConfiguredCodeHostConnectionRows(db: PersistenceDb) {
   return Object.freeze({
-    /** Every configured connection row, unordered. */
+    /** Every configured connection row, by provider. */
     async list(): Promise<readonly ConnectionRow[]> {
       const { codeHostConnections } = tablesOf(db)
-      return await db.select().from(codeHostConnections)
+      return await db.select().from(codeHostConnections).orderBy(asc(codeHostConnections.provider))
     },
     async find(provider: CodeHostProvider): Promise<ConnectionRow | null> {
       const { codeHostConnections } = tablesOf(db)

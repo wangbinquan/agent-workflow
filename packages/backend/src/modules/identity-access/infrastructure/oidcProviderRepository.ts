@@ -4,7 +4,7 @@
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { and, eq, ne } from 'drizzle-orm'
+import { and, asc, eq, ne } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
@@ -54,14 +54,21 @@ export class DrizzleOidcProviderRepository implements OidcProviderRepository {
 
   async list(): Promise<ReadonlyArray<OidcProviderPersistenceRecord>> {
     const { oidcProviders } = tablesOf(this.db)
-    return (await this.db.select().from(oidcProviders)).map(mapRow)
+    const rows = await this.db
+      .select()
+      .from(oidcProviders)
+      .orderBy(asc(oidcProviders.createdAt), asc(oidcProviders.id))
+    return rows.map(mapRow)
   }
 
   async listEnabled(): Promise<ReadonlyArray<OidcProviderPersistenceRecord>> {
     const { oidcProviders } = tablesOf(this.db)
-    return (await this.db.select().from(oidcProviders).where(eq(oidcProviders.enabled, true))).map(
-      mapRow,
-    )
+    const rows = await this.db
+      .select()
+      .from(oidcProviders)
+      .where(eq(oidcProviders.enabled, true))
+      .orderBy(asc(oidcProviders.createdAt), asc(oidcProviders.id))
+    return rows.map(mapRow)
   }
 
   async findById(id: string): Promise<OidcProviderPersistenceRecord | null> {

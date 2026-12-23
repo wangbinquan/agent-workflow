@@ -6,13 +6,16 @@
 // It decides nothing beyond the protocol itself: no business error is built or thrown here.
 import { reconcileDesiredEntries, type ClarifyQuestion } from '@agent-workflow/shared'
 import { eq, sql } from 'drizzle-orm'
-import { ulid } from 'ulid'
+import { monotonicFactory } from 'ulid'
 import { insertInBatches, lastPerKey } from '@/platform/persistence/batchInsert'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { queryWrite } from '@/platform/persistence/queryHelpers'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 
 type ClarifyRoundRow = PersistenceTables['clarifyRounds']['$inferSelect']
+
+/** The board and the prompt read a round's entries back in id order; made in one millisecond, only these keep it. */
+const nextEntryId = monotonicFactory()
 
 function parseQuestions(json: string): ClarifyQuestion[] {
   try {
@@ -69,14 +72,14 @@ export async function reconcileRoundEntriesTx(
   //     按冲突三元组保留最后一条，落库结果与逐行逐字相同。除 questionTitle 外，一轮里所有列都是
   //     轮级常量（sourceKind / roleKind / defaultTargetNodeId / iteration / loopIter 由 round 决定），
   //     所以「保留最后一条」与逐行的「首行插入 + 后续只改 set 列」在每一列上都同值。
-  //   · **插入顺序**——看板列表的条目读没有 ORDER BY，看板靠插入序显示成 envelope 顺序；
-  //     `lastPerKey` 保留首次出现的相对顺序，单条多行 INSERT 按数组序写，两者合起来与逐行同序。
-  //     ULID 在压平**之后**才铸，免得给被丢弃的重复行白铸一个 id。
+  //   · **提问顺序**——看板按（创建时间，id）排，提示词按（下发时间，id）排，而一轮的条目共用同一毫秒，
+  //     所以 id 必须单调才排得出 agent 提问的顺序（普通 `ulid()` 同毫秒内随机，三个问题只有六分之一的机会排对）。
+  //     `lastPerKey` 保留首次出现的相对顺序；id 在压平**之后**才铸，免得给被丢弃的重复行白铸一个。
   const rows = lastPerKey(
     desired,
     (d) => `${round.intermediaryNodeRunId}\u0000${d.questionId}\u0000${d.roleKind}`,
   ).map((d) => ({
-    id: ulid(),
+    id: nextEntryId(),
     taskId: round.taskId,
     originNodeRunId: round.intermediaryNodeRunId,
     questionId: d.questionId,

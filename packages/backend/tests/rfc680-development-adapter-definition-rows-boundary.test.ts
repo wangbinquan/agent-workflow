@@ -587,6 +587,14 @@ function removedAclIdentity(db: PersistenceDb): DevelopmentAdapterAclIdentityPer
   return Object.freeze(identity)
 }
 
+/**
+ * The one thing these copies no longer share with the removed statements: HEAD listed definitions without an order, and
+ * PostgreSQL moved every edited one to the end of the page (RFC-733 implementation gate).
+ */
+function creationOrder(table: PersistenceTables['developmentAdapterDefinitions']) {
+  return [asc(table.createdAt), asc(table.id)]
+}
+
 function removedStore(db: PersistenceDb): DevelopmentAdapterStore {
   const session = databaseSessionFor(db)
   return {
@@ -636,7 +644,11 @@ function removedStore(db: PersistenceDb): DevelopmentAdapterStore {
     },
     async list() {
       const { developmentAdapterDefinitions } = tablesOf(db)
-      return (await db.select().from(developmentAdapterDefinitions)).map(removedIdentityRow)
+      const rows = await db
+        .select()
+        .from(developmentAdapterDefinitions)
+        .orderBy(...creationOrder(developmentAdapterDefinitions))
+      return rows.map(removedIdentityRow)
     },
     async updateDraft(input) {
       try {
@@ -719,7 +731,11 @@ function removedToolReads(db: PersistenceDb, grantees: DevelopmentToolGrantees) 
     },
     async identities() {
       const { developmentAdapterDefinitions } = tablesOf(db)
-      return (await db.select().from(developmentAdapterDefinitions)).map(removedIdentityRow)
+      const rows = await db
+        .select()
+        .from(developmentAdapterDefinitions)
+        .orderBy(...creationOrder(developmentAdapterDefinitions))
+      return rows.map(removedIdentityRow)
     },
     async revision(id: string, revision: number) {
       const { developmentAdapterDefinitionRevisions } = tablesOf(db)

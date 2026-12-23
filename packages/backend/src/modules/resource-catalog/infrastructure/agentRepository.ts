@@ -1,6 +1,6 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { Agent } from '@agent-workflow/shared'
-import { and, eq, isNull, ne } from 'drizzle-orm'
+import { and, asc, eq, isNull, ne } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -101,7 +101,13 @@ export function createAgentRepository(input: {
 
   const repository: AgentRepository = {
     async list(): Promise<readonly Agent[]> {
-      return loadAgentPersistenceRows(input.db, async (tx) => tx.select().from(tablesOf(tx).agents))
+      return loadAgentPersistenceRows(input.db, async (tx) => {
+        const { agents } = tablesOf(tx)
+        return await tx
+          .select()
+          .from(agents)
+          .orderBy(asc(agents.createdAt), asc(agents.name), asc(agents.id))
+      })
     },
     get,
     async create(authority, submitted): Promise<Agent> {

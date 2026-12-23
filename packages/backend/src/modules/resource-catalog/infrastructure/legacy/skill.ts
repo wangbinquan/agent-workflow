@@ -22,7 +22,7 @@ import {
   isProtectedSkillMainFile,
 } from '@agent-workflow/shared'
 
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -106,7 +106,11 @@ export async function listSkills(db: PersistenceDb): Promise<Skill[]> {
   const { skills } = tablesOf(db)
   // RFC-170 §9: skills mid-creation (reservation_state='reserving') are not yet
   // published and must stay invisible until their reserve op reaches 'ready'.
-  const rows = await db.select().from(skills).where(eq(skills.reservationState, 'ready'))
+  const rows = await db
+    .select()
+    .from(skills)
+    .where(eq(skills.reservationState, 'ready'))
+    .orderBy(asc(skills.createdAt), asc(skills.name), asc(skills.id))
   // RFC-170 §invariant④ (G8-2): also hide anything not available THIS boot — a
   // managed skill whose snapshot hasn't (yet) re-verified, or a quarantined one.
   // Inactive before the boot reverify runs (tests / pre-HTTP), so no filtering then.

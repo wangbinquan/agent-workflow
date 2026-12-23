@@ -14,7 +14,7 @@
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { RuntimeProfileTestInvalidationInTx } from '@/modules/resource-catalog/public/participants'
@@ -43,7 +43,11 @@ export class DrizzleRuntimeRegistryPersistence implements RuntimeRegistryPersist
 
   async listRuntimes(): Promise<readonly RuntimeRow[]> {
     const { runtimes } = tablesOf(this.db)
-    return await this.db.select().from(runtimes)
+    // The seeded runtimes can share a creation time; the unique name decides then.
+    return await this.db
+      .select()
+      .from(runtimes)
+      .orderBy(asc(runtimes.createdAt), asc(runtimes.name))
   }
 
   async getRuntime(name: string): Promise<RuntimeRow | null> {

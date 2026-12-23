@@ -193,8 +193,16 @@ const OPEN_SESSION_MEMBERS = [
   'markOperationPrepared',
   'appendOpenedEvent',
 ]
-/** The reads HEAD issued without `ORDER BY` (the rounds' and entries' read order is the board's order). */
-const UNORDERED_READS = ['rounds', 'entries', 'roundByOrigin', 'roundStatus', 'entry']
+/** The reads of one row: no `ORDER BY`. */
+const SINGLE_ROW_READS = ['roundByOrigin', 'roundStatus', 'entry']
+/**
+ * The two list reads: their order is the board's order. HEAD left it to the table, and on PostgreSQL every poll moved
+ * the rows it wrote, so cards changed places (RFC-733 implementation gate); since then both state it.
+ */
+const LIST_READS: Readonly<Record<string, string>> = {
+  rounds: 'clarifyRounds',
+  entries: 'taskQuestions',
+}
 
 /** HEAD's error construction sites per function, in order (RFC-662 counts them by code). */
 const ERROR_SITES: Readonly<Record<string, readonly string[]>> = {
@@ -808,12 +816,20 @@ function openOrderFindings(open: string): string[] {
   }
   return findings
 }
-/** The unordered reads keep no `ORDER BY`. */
+/** The reads of one row keep no `ORDER BY`; the two list reads are oldest first, then by id. */
 function orderFindings(text: string): string[] {
   const reads = factoryMembers(STORE, text, 'createTaskQuestionBoardReads')
-  return UNORDERED_READS.filter((name) =>
-    /\.orderBy\(/.test(reads.get(name)?.body ?? '.orderBy('),
-  ).map((name) => `${name}: ordered`)
+  return [
+    ...SINGLE_ROW_READS.filter((name) =>
+      /\.orderBy\(/.test(reads.get(name)?.body ?? '.orderBy('),
+    ).map((name) => `${name}: ordered`),
+    ...Object.entries(LIST_READS)
+      .filter(
+        ([name, table]) =>
+          !reads.get(name)?.body.includes(`.orderBy(asc(${table}.createdAt), asc(${table}.id))`),
+      )
+      .map(([name]) => `${name}: not oldest first`),
+  ]
 }
 /** The route adapter: one deferred import for the board (the entry), no static take of the board's modules. */
 function adapterFindings(text: string): string[] {
@@ -1299,12 +1315,14 @@ describe('RFC-688 ④ ⑤ the transaction shape and HEAD order', () => {
     ])
     expect(
       orderFindings(
-        read(STORE).replace(
-          'return db.select().from(taskQuestions).where(eq(taskQuestions.taskId, taskId))',
-          'return db.select().from(taskQuestions).where(eq(taskQuestions.taskId, taskId)).orderBy(taskQuestions.id)',
-        ),
+        read(STORE)
+          .replace('.orderBy(asc(taskQuestions.createdAt), asc(taskQuestions.id))', '')
+          .replace(
+            '.orderBy(asc(clarifyRounds.createdAt), asc(clarifyRounds.id))',
+            '.orderBy(asc(clarifyRounds.id))',
+          ),
       ),
-    ).toEqual(['entries: ordered'])
+    ).toEqual(['rounds: not oldest first', 'entries: not oldest first'])
   })
 })
 

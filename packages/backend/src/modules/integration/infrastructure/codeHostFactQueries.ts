@@ -5,7 +5,7 @@
 // (`RepoEndpointReadPort`, `CodeRoundTriggerReadPort`) and imports nothing from here.
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
@@ -30,7 +30,7 @@ export function createCodeHostFactQueries(db: PersistenceDb) {
         })
         .from(codeHostConnections)
     },
-    /** One endpoint's `code-round` triggers, enabled or not (the matrix decides what they mean). */
+    /** One endpoint's `code-round` triggers, enabled or not, oldest first (the matrix takes the first that fits). */
     async listCodeRoundTriggers(endpointId: string) {
       const { webhookTriggers } = tablesOf(db)
       return await db
@@ -47,6 +47,7 @@ export function createCodeHostFactQueries(db: PersistenceDb) {
             eq(webhookTriggers.launchKind, 'code-round'),
           ),
         )
+        .orderBy(asc(webhookTriggers.createdAt), asc(webhookTriggers.id))
     },
   })
 }

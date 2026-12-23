@@ -21,6 +21,10 @@ const DRIVER_PATH = resolve(
   'workgroupTurns.ts',
 )
 const SRC = readFileSync(DRIVER_PATH, 'utf8')
+const TURN_IDS = readFileSync(
+  resolve(DRIVER_PATH, '../../../../application/workgroup/turnIds.ts'),
+  'utf8',
+)
 
 describe('RFC-186 Phase 3 — engine hardening locks', () => {
   // §3-6: `done` co-emitted with new assignments is a protocol violation (the
@@ -41,8 +45,9 @@ describe('RFC-186 Phase 3 — engine hardening locks', () => {
   // 消息之间没有稳定序，游标若先落在字典序较大的那条上，另一条对该成员**永远不再出现**。
   // 这正是 §3-4 当初引入 monotonicFactory 要消除的窗口，两个 provider 现在都中。已补回。
   test('§3-4: 房间消息 id 用单调 ULID 工厂，不是普通 ulid()', () => {
-    expect(SRC).toContain('const nextMessageId = monotonicFactory()')
-    expect(SRC).toContain('id: nextMessageId()')
+    // 2026-12-23：任务卡按 id 读回，同一回合里用普通 `ulid()` 铸的几张次序随机（RFC-733 实现门）；从此消息与卡同一个工厂。
+    expect(TURN_IDS).toContain('export const nextRoomRowId = monotonicFactory()')
+    expect(SRC.match(/\bid: nextRoomRowId\(\),/g)).toHaveLength(2)
   })
 
   test('§3-4: 同毫秒连发的消息 id 严格递增（游标比较是字典序）', () => {

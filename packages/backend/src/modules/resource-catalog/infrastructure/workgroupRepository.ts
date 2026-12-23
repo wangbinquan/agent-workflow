@@ -14,7 +14,7 @@ import {
   type Workgroup,
   type WorkgroupDetail,
 } from '@agent-workflow/shared'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   ConflictError,
@@ -173,7 +173,10 @@ export function createWorkgroupRepository(
     async list(): Promise<readonly Workgroup[]> {
       return runResourceCatalogTransaction(db, async (transaction) => {
         const { workgroups, workgroupMembers } = tablesOf(transaction)
-        const rows = await transaction.select().from(workgroups)
+        const rows = await transaction
+          .select()
+          .from(workgroups)
+          .orderBy(asc(workgroups.createdAt), asc(workgroups.name), asc(workgroups.id))
         if (rows.length === 0) return []
         const members = await transaction
           .select()

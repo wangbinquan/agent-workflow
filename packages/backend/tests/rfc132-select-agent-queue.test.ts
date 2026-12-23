@@ -22,6 +22,7 @@ import {
   workflowFixture,
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -33,6 +34,7 @@ import {
   bindTriggerRun,
   selectAgentQueue,
 } from '@/modules/collaboration/infrastructure/clarify/queue'
+import { reconcileRoundEntriesTx } from '@/modules/collaboration/infrastructure/questions/taskQuestionEntries'
 import type { ClarifyQuestion } from '@agent-workflow/shared'
 
 const ulid = monotonicFactory()
@@ -237,6 +239,39 @@ describeEachProvider('RFC-132 T2 — selectAgentQueue selection', (harness) => {
     const render = q[0]!.render
     expect('question' in render && render.question.title).toBe('DB choice')
     expect('question' in render && render.answer?.selectedOptionLabels).toEqual(['A'])
+  })
+
+  // Regression (RFC-733 implementation gate): the entries come from the real reconcile here, not from this file's
+  // monotonic fixture ids. Production made a round's ids with plain ulid() in one millisecond, so the prompt listed the
+  // questions in a random order (six of them in the right one once in 720 times).
+  test('the questions of one round reach the prompt in the order asked', async () => {
+    const db = harness.db
+    const taskId = `t_${ulid()}`
+    await seedTask(db, taskId)
+    const asked = ['q-z', 'q-m', 'q-a', 'q-x', 'q-b', 'q-k']
+    const origin = await seedAnsweredRound(db, taskId, {
+      kind: 'self',
+      askingNodeId: P,
+      questions: asked.map((id) => mkQ(id, id)),
+    })
+    const { clarifyRounds, taskQuestions } = tablesOf(db)
+    const [round] = await db
+      .select()
+      .from(clarifyRounds)
+      .where(eq(clarifyRounds.intermediaryNodeRunId, origin))
+    await databaseSessionFor(db).transaction((tx) => reconcileRoundEntriesTx(tx, round!))
+    await db
+      .update(taskQuestions)
+      .set({ sealedAt: 1, dispatchedAt: 2 })
+      .where(eq(taskQuestions.originNodeRunId, origin))
+    const queue = await selectAgentQueue({
+      taskExecutionParticipants,
+      db,
+      taskId,
+      consumerNodeId: P,
+      dispatchedRunId: await seedRun(db, taskId, P, { status: 'running' }),
+    })
+    expect(queue.map((entry) => entry.questionId)).toEqual(asked)
   })
 
   test('inline-session delta keeps unbound/current-run entries and excludes earlier transcript entries', async () => {

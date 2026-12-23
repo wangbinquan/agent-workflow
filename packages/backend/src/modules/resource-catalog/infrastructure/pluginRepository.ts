@@ -1,7 +1,7 @@
 import { createAgentPluginReferenceLookup } from './referenceLookup'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { Plugin } from '@agent-workflow/shared'
-import { and, eq, isNull, ne } from 'drizzle-orm'
+import { and, asc, eq, isNull, ne } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createPluginMutationParticipant } from './pluginMutationParticipant'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -102,7 +102,11 @@ export function createPluginRepository(deps: {
   const repository: PluginRepository = {
     async list(): Promise<Plugin[]> {
       const { plugins } = tablesOf(db)
-      return (await db.select().from(plugins)).map(pluginFromPersistenceRow)
+      const rows = await db
+        .select()
+        .from(plugins)
+        .orderBy(asc(plugins.createdAt), asc(plugins.name), asc(plugins.id))
+      return rows.map(pluginFromPersistenceRow)
     },
     get,
     async assertNameAvailable(input): Promise<void> {

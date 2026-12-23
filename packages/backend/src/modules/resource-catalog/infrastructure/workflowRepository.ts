@@ -7,7 +7,7 @@ import type {
   SaveWorkflowReceipt,
   Workflow,
 } from '@agent-workflow/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { NotFoundError, staleConflictError } from '@/platform/errors/domainErrors'
@@ -122,9 +122,12 @@ export function createWorkflowRepository(input: {
   const repository: WorkflowRepository = {
     async list() {
       const { workflows } = tablesOf(input.db)
-      return (
-        await input.db.select().from(workflows).where(workflowCatalogPredicate(workflows.id))
-      ).map(workflowFromPersistenceRow)
+      const rows = await input.db
+        .select()
+        .from(workflows)
+        .where(workflowCatalogPredicate(workflows.id))
+        .orderBy(asc(workflows.createdAt), asc(workflows.name), asc(workflows.id))
+      return rows.map(workflowFromPersistenceRow)
     },
     get,
     async getAclIdentity(id) {

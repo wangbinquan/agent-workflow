@@ -3,7 +3,7 @@
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { queryRows } from '@/platform/persistence/queryHelpers'
-import { and, count, eq } from 'drizzle-orm'
+import { and, asc, count, eq } from 'drizzle-orm'
 import { RepositoryTransportMappingV1Schema } from '@agent-workflow/shared'
 import type { CodeHostProvider, RepositoryTransportMappingV1 } from '@agent-workflow/shared'
 
@@ -194,7 +194,11 @@ export class DrizzleRepositoryTransportCredentialRepository implements Repositor
 
   async listConnections(): Promise<readonly StoredRepositoryTransportConnection[]> {
     const { repositoryTransportConnections } = tablesOf(this.db)
-    return (await this.db.select().from(repositoryTransportConnections)).map(connectionOf)
+    const rows = await this.db
+      .select()
+      .from(repositoryTransportConnections)
+      .orderBy(asc(repositoryTransportConnections.provider))
+    return rows.map(connectionOf)
   }
 
   async findConnection(
@@ -231,12 +235,12 @@ export class DrizzleRepositoryTransportCredentialRepository implements Repositor
     userId: string,
   ): Promise<readonly StoredPersonalRepositoryTransportCredential[]> {
     const { userRepositoryTransportCredentials } = tablesOf(this.db)
-    return (
-      await this.db
-        .select()
-        .from(userRepositoryTransportCredentials)
-        .where(eq(userRepositoryTransportCredentials.userId, userId))
-    ).map(personalOf)
+    const rows = await this.db
+      .select()
+      .from(userRepositoryTransportCredentials)
+      .where(eq(userRepositoryTransportCredentials.userId, userId))
+      .orderBy(asc(userRepositoryTransportCredentials.provider))
+    return rows.map(personalOf)
   }
 
   async putPersonal(input: {

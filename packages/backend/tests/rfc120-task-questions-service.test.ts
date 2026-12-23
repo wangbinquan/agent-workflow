@@ -177,6 +177,40 @@ describeEachProvider('RFC-120 T3 listTaskQuestions', (harness) => {
     expect(list[0]!.answerSummary).toBe('A')
   })
 
+  // Regression (RFC-733 implementation gate): the board had no stated order and showed table order. PostgreSQL moves a
+  // row on every write, and each poll writes all of them, so cards changed places. The rounds are inserted youngest
+  // first here; six questions share one millisecond, where random ids would be in order once in 720 times.
+  test('cards: older rounds first, the questions of a round in the order asked, also after an edit', async () => {
+    const db = harness.db
+    const taskId = await seedTask(db)
+    const asked = ['q-z', 'q-m', 'q-a', 'q-x', 'q-b', 'q-k']
+    for (const round of [
+      { id: 'younger', createdAt: 2_000 },
+      { id: 'older', createdAt: 1_000 },
+    ])
+      await seedRound(db, taskId, {
+        ...round,
+        kind: 'self',
+        askingNodeId: 'designer',
+        intermediaryNodeRunId: `${round.id}-int`,
+        questions: JSON.stringify(asked.map(Q)),
+      })
+    const cards = async () =>
+      (await listTaskQuestions(db, taskExecutionParticipants, taskId)).map(
+        (card) => `${card.originNodeRunId}/${card.questionId}`,
+      )
+    const expected = ['older', 'younger'].flatMap((round) => asked.map((q) => `${round}-int/${q}`))
+    expect(await cards()).toEqual(expected)
+
+    const [first] = await listTaskQuestions(db, taskExecutionParticipants, taskId)
+    const { taskQuestions } = tablesOf(db)
+    await db
+      .update(taskQuestions)
+      .set({ overrideTargetNodeId: 'coder' })
+      .where(eq(taskQuestions.id, first!.id))
+    expect(await cards()).toEqual(expected)
+  })
+
   // RFC-162: a cross answered round is a SINGLE questioner card by default — NO designer entry
   // (scope / designer-by-default deleted). "Let the upstream revise" is a reassign (see below).
   test('RFC-162: cross answered → questioner single card, NO designer entry', async () => {

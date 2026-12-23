@@ -86,7 +86,10 @@ export function createScheduledTaskPersistence(
   const persistence: ScheduledTaskPersistencePort = {
     async list() {
       const { scheduledTasks } = tablesOf(db)
-      return await db.select().from(scheduledTasks)
+      return await db
+        .select()
+        .from(scheduledTasks)
+        .orderBy(asc(scheduledTasks.createdAt), asc(scheduledTasks.id))
     },
     async countVisible(actor) {
       const { scheduledTasks } = tablesOf(db)

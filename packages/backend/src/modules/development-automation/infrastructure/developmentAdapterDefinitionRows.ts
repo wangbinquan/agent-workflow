@@ -15,7 +15,7 @@
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { and, eq, ne } from 'drizzle-orm'
+import { and, asc, eq, ne } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
@@ -222,7 +222,14 @@ export function createDevelopmentAdapterDefinitionRows(db: PersistenceDb) {
     },
     async list(): Promise<DefinitionIdentityRow[]> {
       const { developmentAdapterDefinitions } = tablesOf(db)
-      return (await db.select().from(developmentAdapterDefinitions)).map(toIdentityRow)
+      const rows = await db
+        .select()
+        .from(developmentAdapterDefinitions)
+        .orderBy(
+          asc(developmentAdapterDefinitions.createdAt),
+          asc(developmentAdapterDefinitions.id),
+        )
+      return rows.map(toIdentityRow)
     },
 
     async updateDraft(input: {

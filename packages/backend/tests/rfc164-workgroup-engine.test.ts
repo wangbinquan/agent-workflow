@@ -35,7 +35,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import {
   type TaskWsMessage,
@@ -675,6 +675,31 @@ describeEachProviderHttpApplication(
       expect(memberRuns[0]?.agentOverrideName).toBe('wg-coder')
       expect(memberRuns[0]?.shardKey).toBe(assignments[0]?.id ?? '')
       expect(memberRuns[0]?.rerunCause).toBe('wg-assignment')
+    })
+
+    // Regression (RFC-733 implementation gate): cards are read back in id order and one turn makes them all within a
+    // millisecond; with plain ulid() six cards kept the leader's order once in 720 times.
+    test('the cards of one leader turn keep the order the leader wrote them in', async () => {
+      const { taskId } = await seedEngineTask(db, cfg({ fanOut: true }))
+      const titles = ['step-1', 'step-2', 'step-3', 'step-4', 'step-5', 'step-6']
+      const { hooks } = scriptedHooks({
+        leader: [
+          doneLeader({
+            assignments: titles.map((title) => ({ member: 'coder', title, brief: title })),
+            decision: { action: 'continue' },
+          }),
+          doneLeader({ decision: { action: 'done', summary: 'all shipped' } }),
+        ],
+        member: titles.map((title) => doneMember(`${title} is done`)),
+      })
+      expect((await runWorkgroupEngine({ db, taskId, log, hooks })).kind).toBe('ok')
+      const { workgroupAssignments } = tablesOf(db)
+      const cards = await db
+        .select()
+        .from(workgroupAssignments)
+        .where(eq(workgroupAssignments.taskId, taskId))
+        .orderBy(asc(workgroupAssignments.id))
+      expect(cards.map((card) => card.title)).toEqual(titles)
     })
 
     test('RFC-229 agent @ mention parents every message produced by that message turn', async () => {
