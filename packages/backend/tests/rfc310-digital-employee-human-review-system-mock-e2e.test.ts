@@ -303,7 +303,7 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
       }
       // RFC-359 AC-1（plan §5hl）：宿主任务启动合一到启动内核——组合根怎么取身份，
       // 这条 e2e 就怎么取（`admitDaemonIdentity` → `__system__`），装配与
-      // `cli/start.ts` / `server.ts` 同形。
+      // `bootstrap/daemonModules/taskExecution.ts` 的 `hostTasks` 同形。
       const identityAccess = createIdentityAccessRuntime({
         runtimeTests: composeDisabledOwnerRuntimeTests(),
         db,

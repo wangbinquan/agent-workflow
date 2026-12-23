@@ -34,9 +34,8 @@ export interface ActionExecutionEnvironmentDependencies {
   /** RFC-568: Resource Catalog's workflow read factory (a script action's workflow definition), handed over by bootstrap. */
   readonly createWorkflowExecutionQueries: WorkflowExecutionQueriesFactory
   /**
-   * **惰性**取 actor：只有 `launchHostTask` 用得到它，而 SQLite 侧的组合根
-   * （`server.ts` 的 `composeFallbackDevelopmentAutomation`）是**同步**函数，
-   * 取不到 `await admitDaemonIdentity(...)`。惰性是两侧都成立的那半。
+   * **惰性**取 actor：只有 `launchHostTask` 用得到它，而它要 `await admitDaemonIdentity(...)`。
+   * 装配根交入 provider 核心的 `daemonActor`，启动宿主任务时才取。
    */
   readonly resolveActor: () => Promise<Actor>
   readonly resourceAuthorityFor: (

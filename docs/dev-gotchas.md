@@ -7823,8 +7823,9 @@ T17 的「allowGrowth 无过期条目」要求当期把它们删掉，否则下�
 
 **为什么**：那条判据看两样东西——import 的 **specifier 里有没有 `sqlite` / `postgresql`**，以及
 **被 import 的名字匹不匹配 `/Sqlite|Postgresql/`**；`isBusinessOrTransport` 把模块的
-`application | domain | engine | public` 四层算在内（`composition` / `infrastructure` 不算，
-`cli/*` 与 `server.ts` 也不算）。所以 `public/` 里出现 `from '../infrastructure/sqliteXxx'` 必中。
+`application | domain | engine | public | inbound` 五层与传输层算在内（`platform/http`、`platform/mcp`、`platform/websocket`，
+以及 `bootstrap/httpApplication.ts`、`bootstrap/httpRoutes.ts`；`composition` / `infrastructure` 与 `cli/*` 不算）。
+所以 `public/` 里出现 `from '../infrastructure/sqliteXxx'` 必中。
 而那份账本的注释写死了**只能缩不能涨**：「New code must accept an owner-defined port from bootstrap
 instead of importing another SQLite/PostgreSQL factory.」
 
@@ -9889,7 +9890,7 @@ SHA 有多个 workflow 时会返回多行，取 run id 要加 `select(.workflowN
     split -n l/4 radius.txt part-       # 或 awk 'NR%4==<i>'
     for p in part-*; do bun test --isolate $(cat $p | tr '\n' ' ') || break; done
 
-RFC-391 后，守护进程应用与会话分别在 `bootstrap/daemonApplication.ts`、`bootstrap/daemonSession.ts`，provider 差异在 `bootstrap/daemonSessionAdapters.ts`；RFC-392 后 HTTP owner 位于 `bootstrap/daemonHttpComposition.ts`，开发用途根位于 `bootstrap/developmentPurposeRoot.ts`，`server.ts` 只保留中立挂载表和请求管线。旧 W29 摘要守卫已退役。改动接线时应覆盖 RFC-379/380/390/391/392 结构锁、RFC-370 根绑定测试与双引擎行为用例，不能只按符号 import 缩小范围。先完成全部开发与用例，再集中验证。
+RFC-391 后，守护进程应用与会话分别在 `bootstrap/daemonApplication.ts`、`bootstrap/daemonSession.ts`，provider 差异在 `bootstrap/daemonSessionAdapters.ts`；RFC-392 后 HTTP owner 位于 `bootstrap/daemonHttpComposition.ts`，开发用途根位于 `bootstrap/developmentPurposeRoot.ts`，中立挂载表与请求管线在 `bootstrap/httpRoutes.ts`、`bootstrap/httpApplication.ts`（RFC-734 前是 `server.ts`）。旧 W29 摘要守卫已退役。改动接线时应覆盖 RFC-379/380/390/391/392 结构锁、RFC-370 根绑定测试与双引擎行为用例，不能只按符号 import 缩小范围。先完成全部开发与用例，再集中验证。
 
 ### 批量改符号名要**带词边界**：`composePostgresqlDigitalEmployee` 是 `…DigitalEmployeeExecution` 的前缀
 
@@ -10026,6 +10027,10 @@ PostgreSQL 侧留 NULL、被 `parseLineage` 兜底成 `workflowRevision: null`�
 两者的通用形式是一句话：**任何以「文件当前内容」为输入的判据，都必须在最后一次编辑之后再跑**。
 
 ## 改了 `server.ts` / `bootstrap/daemonStart.ts` 就必须跑 `rfc359-w29-unstarted-application-composition`（2026-09-17 连撞两次）
+
+> 历史（RFC-370 v2 起不再适用）：这条守卫的源码摘要已退役，它现在只测 `tests/helpers/providerHttpApplication.ts` 的装配生命周期；
+> `server.ts` 在 RFC-734 拆成了 `bootstrap/httpRoutes.ts` 与 `bootstrap/httpApplication.ts`。改接线后该覆盖什么，见
+> 下文「HTTP 组合根变更要同步结构锁与真实入口用例」；按 basename 推半径不可靠这一点仍然有效。
 
 那条守卫对两个组合根的几个装配函数体取 **AST 摘要**（`composeSqliteApiRouteMounts` /
 `composeSqliteApplicationDeps` / `composeApplicationEventCenter`）。它**不在**
@@ -10259,11 +10264,11 @@ Add boot steps, background jobs and close participants to `packages/backend/src/
 
 ## RFC-380：同构守护进程模块按会话装配一次
 
-provider 核心、仓库凭据、资源目录、观测 / 系统 Agent / 运行时管理、记忆只在 `bootstrap/daemonModules/` 的共享函数构造。中立应用图按会话调用一次，HTTP 组合只消费该会话的实例；HTTP 测试也通过同一应用图装配。根与 `server.ts` 不再自行构造组内成员。粒度是 provider 会话，迁移目标必须有独立实例；构造不执行 SQL、不启动定时器，启动恢复与 MCP 诊断作业仍归 `daemonLifecycleProgram.ts`。 RFC-390 后 HTTP 绑定也已中立：`composeProviderAppComposition` 只消费这 12 个模块组，不再调用组工厂；并发热应用取任务执行组的 `processConcurrencyScope`，与调度器使用同一对象。
+provider 核心、仓库凭据、资源目录、观测 / 系统 Agent / 运行时管理、记忆只在 `bootstrap/daemonModules/` 的共享函数构造。中立应用图按会话调用一次，HTTP 组合只消费该会话的实例；HTTP 测试也通过同一应用图装配。根与路由表（`bootstrap/httpRoutes.ts`）不自行构造组内成员。粒度是 provider 会话，迁移目标必须有独立实例；构造不执行 SQL、不启动定时器，启动恢复与 MCP 诊断作业仍归 `daemonLifecycleProgram.ts`。 RFC-390 后 HTTP 绑定也已中立：`composeProviderAppComposition` 只消费这 12 个模块组，不再调用组工厂；并发热应用取任务执行组的 `processConcurrencyScope`，与调度器使用同一对象。
 
 ## RFC-383：数字员工与开发自动化按会话装配，两个引擎共用写者门控
 
-数字员工与开发自动化只在 `bootstrap/daemonModules/digitalEmployee.ts`、`developmentAutomation.ts` 构造；SQLite 的 HTTP、工作启动、启动初始化与 OS 作业共用一个数字员工实例（取代 RFC-359 W12 的两实例决定），`server.ts` 不再保留测试回退。写者切换每会话一份，迁移状态、任务准入、启动与周期共用；两个引擎的唤醒先刷新状态，遗留恢复读当前状态，门控在 development-automation 应用层。宿主任务共用任务执行组的 `hostTasks` 与会话取消成员，守护身份经 provider 核心每次准入。新增接线不要让生产创建无人使用的实例；测试替身只经应用图的 `testSeams` 注入（RFC-392）。
+数字员工与开发自动化只在 `bootstrap/daemonModules/digitalEmployee.ts`、`developmentAutomation.ts` 构造；SQLite 的 HTTP、工作启动、启动初始化与 OS 作业共用一个数字员工实例（取代 RFC-359 W12 的两实例决定），路由表不保留测试回退。写者切换每会话一份，迁移状态、任务准入、启动与周期共用；两个引擎的唤醒先刷新状态，遗留恢复读当前状态，门控在 development-automation 应用层。宿主任务共用任务执行组的 `hostTasks` 与会话取消成员，守护身份经 provider 核心每次准入。新增接线不要让生产创建无人使用的实例；测试替身只经应用图的 `testSeams` 注入（RFC-392）。
 
 ## RFC-384：意图按会话装配，维护直接读取同一应用引擎
 
@@ -10290,9 +10295,9 @@ provider 核心、仓库凭据、资源目录、观测 / 系统 Agent / 运行�
 
 ### RFC-391 中立守护图的维护约定
 
-`main.ts` 选择一次 `DeploymentProfile`，把 CLI 监听参数与 `DevelopmentOverlay` 分开交给 `startCommand`；启动序列直接导入 `composeDaemonSession`。`DeploymentSelections` 只在 `bootstrap/deploymentProfile.ts` 声明，会话输入与应用图输入继承它；会话经 `deploymentSelectionsOf` 的穷尽键表展开转发，新增选择键必须同步键表。监听优先级为 CLI → profile → 配置文件，宿主探测由 profile 提供，`requiredProvider` 在开库前及应用图直调入口检查；启动序列与开发热重载位于 `bootstrap/daemonStart.ts` / `bootstrap/developmentReload.ts`；`cli/` 与 `bootstrap/` 两个方向均不得互相导入，`server.ts` 也不得导入这两个目录（RFC-393 目录级硬门）。应用图只构造被动模块，`unstarted` 相位仅做有限初始化；会话图拥有唯一 `composeDaemonLifecycle` 调用。冷恢复经适配表的 `afterCore` 在核心组之后、资源目录之前执行。受限启动步骤只读 `DAEMON_BOOT_STEPS`，不得在图里另写 provider 分支。恢复证明保留 SQLite 的进程世代与 PostgreSQL 的数据库世代，执行 owner 仍统一使用 `DAEMON_GENERATION`。
+`main.ts` 选择一次 `DeploymentProfile`，把 CLI 监听参数与 `DevelopmentOverlay` 分开交给 `startCommand`；启动序列直接导入 `composeDaemonSession`。`DeploymentSelections` 只在 `bootstrap/deploymentProfile.ts` 声明，会话输入与应用图输入继承它；会话经 `deploymentSelectionsOf` 的穷尽键表展开转发，新增选择键必须同步键表。监听优先级为 CLI → profile → 配置文件，宿主探测由 profile 提供，`requiredProvider` 在开库前及应用图直调入口检查；启动序列与开发热重载位于 `bootstrap/daemonStart.ts` / `bootstrap/developmentReload.ts`；`cli/` 与 `bootstrap/` 两个方向均不得互相导入，`bootstrap/` 之外只有 `main.ts` 可以导入 `bootstrap/`（RFC-393 目录级硬门；HTTP 应用的两个文件在 RFC-734 进了 `bootstrap/`）。应用图只构造被动模块，`unstarted` 相位仅做有限初始化；会话图拥有唯一 `composeDaemonLifecycle` 调用。冷恢复经适配表的 `afterCore` 在核心组之后、资源目录之前执行。受限启动步骤只读 `DAEMON_BOOT_STEPS`，不得在图里另写 provider 分支。恢复证明保留 SQLite 的进程世代与 PostgreSQL 的数据库世代，执行 owner 仍统一使用 `DAEMON_GENERATION`。
 
-维护 Worker 的任务保护集取会话驱动注册表与 `materializingSpaces.keys()` 的并集。新增源代码锁应读取真实图文件；跨层接线锁可用 `tests/helpers/daemonGraphSource.ts`，它每个文件只读取一次。不要恢复两个 provider 副本的计数或按旧 `backgroundJobs[1]` 找 SQLite。RFC-392 已将 `composeProviderAppComposition` 迁到 `bootstrap/daemonHttpComposition.ts`；它只类型依赖挂载表，`server.ts` 不导入 bootstrap。开发用途类型留在 development-automation composition，CLI 不新增 bootstrap 边。`readDaemonGraphSource()` 不包含 HTTP owner 文件，需要该源码的锁单独读取。测试绑定由 `tests/helpers/providerHttpApplication.ts` 补齐临时路径、配置、日志和写窗口，生产会话不传 `testSeams`；入口根瘦身与机制目录迁移留给 S2c。
+维护 Worker 的任务保护集取会话驱动注册表与 `materializingSpaces.keys()` 的并集。新增源代码锁应读取真实图文件；跨层接线锁可用 `tests/helpers/daemonGraphSource.ts`，它每个文件只读取一次。不要恢复两个 provider 副本的计数或按旧 `backgroundJobs[1]` 找 SQLite。RFC-392 已将 `composeProviderAppComposition` 迁到 `bootstrap/daemonHttpComposition.ts`；它只类型依赖挂载表（`bootstrap/httpRoutes.ts`），挂载表不导入 `bootstrap/` 的其他文件。开发用途类型留在 development-automation composition，CLI 不新增 bootstrap 边。`readDaemonGraphSource()` 不包含 HTTP owner 文件，需要该源码的锁单独读取。测试绑定由 `tests/helpers/providerHttpApplication.ts` 补齐临时路径、配置、日志和写窗口，生产会话不传 `testSeams`；入口根瘦身与机制目录迁移留给 S2c。
 
 ## 迁移或改名源文件：检索要覆盖全仓的路径片段与 Markdown 链接（2026-10-21，RFC-393 实撞）
 

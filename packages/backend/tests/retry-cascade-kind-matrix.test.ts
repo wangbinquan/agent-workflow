@@ -231,8 +231,9 @@ function starveTaskCancelCas(
 /**
  * RFC-359 AC-1（第 9 刀）—— 本文件的 `retry` 入口：共用实现 + 生产同形的级联取消。
  *
- * 级联取消在共用实现里是一个**依赖**（`cancelChildTaskForCascade`），生产由 `server.ts`
- * 绑成 `cancelViaEngine(db, childTaskId, { cascadeFromParent: true })`——这里绑的是同一句，
+ * 级联取消在共用实现里是一个**依赖**（`cancelChildTaskForCascade`），生产由
+ * `application/taskRoutes/taskRouteOperations.ts` 绑到子任务参与者的 `cancel`（原因 `parent-cascade`）；
+ * 这里绑的 `cancelViaEngine(…, { cascadeFromParent: true })` 走同一份取消实现，
  * 只是多穿一个 `beforeStatusCas` 给下面两条并发判据用。注入点仍然跟着实现走：
  * 合并前它是被测代码内部的 `retryNode.childCancelBeforeStatusCas`，合并后它就是这条依赖本身。
  */

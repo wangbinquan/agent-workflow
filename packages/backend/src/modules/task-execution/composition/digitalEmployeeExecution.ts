@@ -37,9 +37,7 @@ export interface DigitalEmployeeExecutionDependencies extends Omit<
   /** RFC-370 §10 V19 / RFC-526: the selected program artifact store (required; the daemon gives the deployment's). */
   readonly programs: ProgramToolSource
   /**
-   * **惰性**取 actor：只有 `launch` 用得到它，而 SQLite 那个组合根
-   * （`server.ts` 的 `composeSqliteApiRouteMounts`）是**同步**函数，
-   * 取不到 `await admitDaemonIdentity(...)`。惰性是两个组合根都成立的那半
+   * **惰性**取 actor：只有 `launch` 用得到它，而它要 `await admitDaemonIdentity(...)`
    * （同 `actionExecutionEnvironment.ts` 的 `resolveActor`，plan §5hi）。
    */
   readonly resolveActor: () => Promise<Actor>

@@ -34,8 +34,7 @@ import type { WorkspaceGitOperations } from '@/modules/source-control/public/par
  *
  * 此前这三格是由 `executionModule` + `finalizeWorkspace` 在**工厂里现拼**的，于是拼法
  * （= 认领策略）被锁死在 PostgreSQL 那一侧，SQLite 只能另写一份参与者。端口化之后拼法由
- * 组合根决定，参与者自己不再有任何引擎判断——`server.ts` 那条**不装配完整 runtime** 的路
- * 也接得上同一份实现。
+ * 组合根决定，参与者自己不再有任何引擎判断。
  *
  * ⚠️ `stop` **按名字抓会抓错**：参与者工厂输入里那个 `runtimeRegistry` 是
  * `platform/runtime-registry` 的**运行时档案**注册表（`getRuntime(name)`），与这里要的

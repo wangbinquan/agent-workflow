@@ -100,7 +100,7 @@ const VALID_OPENCODE_RUNTIME = 'rfc224-test-opencode'
  * 此前这里是 `services/scheduleLaunch.ts#buildScheduleLaunch`——`startExecution` 那个
  * 三分支 switch 的第三份写法，随本批一并退役。现在走
  * `createBuildScheduleLaunch(createTaskExecutionTriggerParticipant({ launches, cancellation }))`，
- * 与 `server.ts` / provider runtime 的后台 tick 是同一条路。
+ * 与 provider runtime（`task-execution/composition/providerRuntime.ts`）交给后台 tick 的是同一条路。
  */
 function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: string) {
   const catalog = composeResourceCatalogFor({

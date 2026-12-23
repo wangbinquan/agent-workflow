@@ -739,7 +739,7 @@
       "corpusScanner": false,
       "file": "packages/backend/tests/architecture/rfc359-w5-unattended-void-promise.test.ts",
       "id": "rfc359-w5-unattended-void-promise",
-      "lines": 107,
+      "lines": 108,
       "mechanism": "ast",
       "minCorpusFiles": null,
       "negativeFixture": true,

@@ -135,7 +135,7 @@ export function createTaskExecutionTestIdentity(db: DbClient) {
 
 /**
  * RFC-359 AC-1（plan §5hn 批次二 ⑤）：子任务铸造机的工作组资源面。
- * 与 `server.ts` 回退路同形——走**同一份** `composeWorkgroupLaunchResourceOperations`，
+ * 与 `bootstrap/daemonModules/taskExecution.ts` 同形——走**同一份** `composeWorkgroupLaunchResourceOperations`，
  * 别在测试里手拼 ACL 读法（批次二 ① 实撞过：手拼的那版认不出委派 actor，PG 上 500）。
  */
 export function composeTestChildLaunchWorkgroup(db: PersistenceDb) {

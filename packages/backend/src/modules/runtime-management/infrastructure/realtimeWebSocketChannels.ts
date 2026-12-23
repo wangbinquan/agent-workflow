@@ -714,7 +714,7 @@ export function buildRealtimeWebSocketChannels(input: {
             },
       // 登记 + 快照都在这里，理由有二：
       //   ①presence 只统计 /ws/presence 连接，这本来就是**通道自己的事**，
-      //     放进 server.ts 会长出 per-channel 分支（rfc152-ws-task-channel 的 ratchet 正是防这个）；
+      //     放进 platform/websocket/server.ts 会长出 per-channel 分支（rfc152-ws-task-channel 的 ratchet 正是防这个）；
       //   ②`onOpenExtra` 跑在升级门与 handleOpen 的 epoch 复核**之后**，
       //     满足"登记必须在完整鉴权之后"——否则升级途中被撤销的连接会制造一次假上线并挂满宽限期。
       // 取快照与发送之间**不得有 await**：否则会出现"增量先到被前端丢弃、旧快照后到"的永久陈旧。

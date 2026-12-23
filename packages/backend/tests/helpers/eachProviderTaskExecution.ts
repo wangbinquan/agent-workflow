@@ -535,7 +535,7 @@ export async function createEachProviderTaskExecution(
       persistence: provider.persistence,
       composeLegacyMissionLaunchers(options: LegacyMissionActionLauncherOptions) {
         // RFC-359 AC-1（plan §5hi）：SQLite 这一支也走启动内核，和 PG 同一个装配面
-        // （生产侧对应 `cli/start.ts` / `server.ts`）。协调器是真的——本 harness 的
+        // （生产侧对应 `bootstrap/daemonModules/developmentAutomation.ts`）。协调器是真的——本 harness 的
         // `rfc359-w14-legacy-mission-execution` 要把任务驱到终态，不能用记录式桩。
         const deps = {
           db: sqlite,

@@ -3,7 +3,7 @@
 // WHY THIS EXISTS
 //
 // Before RFC-247, "which permission does this endpoint need" was spread across
-// three unrelated places: middleware mounted by path prefix in `server.ts`,
+// three unrelated places: middleware mounted by path prefix in the HTTP application,
 // `requirePermission(...)` calls inside individual route files, and ad-hoc ACL
 // checks inside handlers. Nothing could answer the question for an arbitrary
 // route, which had two consequences:

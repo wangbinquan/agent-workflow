@@ -99,8 +99,8 @@ async function buildHarness(): Promise<Harness> {
   mkdirSync(appHome, { recursive: true })
   const db = createInMemoryDb()
   await seedTestDefaultOpencodeRuntime(db)
-  // 组合根怎么取身份，这里就怎么取：两个 SQLite 组合根（`cli/start.ts` /
-  // `server.ts`）与 PostgreSQL daemon 都用 `admitDaemonIdentity` admit `__system__`，
+  // 组合根怎么取身份，这里就怎么取：provider 核心（`bootstrap/daemonModules/providerCore.ts` 的
+  // `daemonActor`）用 `admitDaemonIdentity` admit `__system__`，
   // 而启动内核对系统用户不冻结 git identity（见下面 `gitUserName` 断言）。
   const identityAccess = createIdentityAccessRuntime({
     runtimeTests: composeDisabledOwnerRuntimeTests(),

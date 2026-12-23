@@ -20,7 +20,7 @@
 //
 // 这里补上另一半，且**故意走真实生产接线**而不是注入 spy：订阅真实的
 // `intentSessionsBroadcaster`、跑真实的 HTTP 路由，于是这条同时证明
-// `server.ts` 里那次 `createIntentSessionWsPublisher()` 装配也是真的接上的
+// `bootstrap/daemonModules/intent.ts` 里那次 `createIntentSessionWsPublisher()` 装配也是真的接上的
 // （注入 spy 的写法证明不了这一点——bootstrap 忘了注入照样绿）。
 // RFC-668：订阅改在被测应用自己的 `intentSessions` 主题上（组合根每个应用构造一次、频道表与发布方共用）——仍是生产接线，
 // bootstrap 把别的主题交给发布方照样会红。

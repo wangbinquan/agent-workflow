@@ -142,7 +142,7 @@ export interface TaskRepairDependencies {
   /**
    * RFC-359 AC-1（第 8 刀）：复活类修复需要的**全部**就是这一句「以这个 actor 把这个任务拉起来」。
    * 此前这里要三样（`children` / `topology` / `resumeRuntimeFor`），而它们只在一处组合成这一句；
-   * 收成一个端口之后，没有装配完整 runtime 的组合根（`server.ts` 那条）也能接上同一份实现。
+   * 现在是一个端口，由 `taskRoutes/taskRouteOperations.ts` 组合一次后交入。
    */
   readonly resumeTaskAs: (
     actor: Actor,

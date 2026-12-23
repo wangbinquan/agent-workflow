@@ -12,7 +12,7 @@ import { createMaterializingSpaces } from '@/platform/workspace/materializingSpa
 // agent / workgroup 臂 → 根启动内核。这里给出与旧签名等价的调用面，让那些套件改一行 import
 // 就能测到真正在跑的那条路。
 //
-// 装配逐格复刻 `server.ts` 的 `taskRouteLaunchDependencies`；两处刻意不同，各自写明理由。
+// 装配逐格复刻 `task-execution/composition/providerRuntime.ts` 的 `taskRouteLaunchDependencies`；两处刻意不同，各自写明理由。
 import type { Actor } from './auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'

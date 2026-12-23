@@ -12,8 +12,8 @@
 // `resource-catalog → memory/infrastructure` 那条跨 context 内部 import（RFC-317 R2）。
 //
 // 装配在 bootstrap：RFC-294 的目标边表里只有 `knowledge-evolution → resource-catalog`，
-// 反向边不存在，所以 RC 不能 import KE；由 `cli/start.ts` / `server.ts` /
-// `cli/postgresqlDaemonApplication.ts` 把 KE 铸好的协调器交给 RC 的 composition。
+// 反向边不存在，所以 RC 不能 import KE；由 `bootstrap/daemonModules/resourceCatalog.ts`
+// 把 KE 铸好的协调器交给 RC 的 composition。
 // ---------------------------------------------------------------------------
 
 export type { SkillRestoreMembershipRequest } from '../application/skillRestoreMembership'

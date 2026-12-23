@@ -58,7 +58,7 @@
 | 位置                        | 做什么                                                          |
 | --------------------------- | --------------------------------------------------------------- |
 | `platform/persistence`      | 两个数据库引擎、事务、schema 的声明与版本、升级与换库、备份归档 |
-| `platform/http`             | 路由登记、错误到状态码的映射、请求解析                          |
+| `platform/http`             | 路由登记、错误到状态码的映射、请求解析与日志、没有路由接的请求  |
 | `platform/operations`       | 操作目录：同一个用例给 HTTP、MCP 与命令行共用                   |
 | `platform/mcp`              | MCP 服务端                                                      |
 | `platform/websocket`        | WebSocket 连接、主题与权限复查                                  |
@@ -82,7 +82,7 @@
 
 | 想做的事             | 去哪里                                                                                                                                                                                                                   |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 加或改一个 HTTP 接口 | 归属模块的 `inbound/http/`；用例写在 `application/`，由 `composition.ts` 交给 `bootstrap/`                                                                                                                               |
+| 加或改一个 HTTP 接口 | 归属模块的 `inbound/http/`；用例写在 `application/`，由 `composition.ts` 交给 `bootstrap/`，挂载次序在 `bootstrap/httpRoutes.ts`                                                                                         |
 | 加一个 MCP 工具      | 归属模块的 `inbound/mcp/`；与 HTTP 共用的操作写成 `public/operations.ts` 或模块自己的操作描述符                                                                                                                          |
 | 加一张表或一列       | 归属模块的 `infrastructure/persistence/`；新版本与两个引擎的升级步骤见 [升级与回滚手册](./release-upgrade-rollback.md) 与 [开发踩坑](./dev-gotchas.md)                                                                   |
 | 加一个定时或维护作业 | 键在 `packages/shared`，节拍在 `platform/background/maintenanceCatalog.ts`，做什么写在归属模块的 `application/maintenanceJobs.ts`                                                                                        |

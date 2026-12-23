@@ -19,8 +19,8 @@ export interface IntentContextResourceAuthorizationFactory {
  *
  * RFC-359 W8：SQLite 曾有一份同步孪生（`composeSqliteIntentContextResourceAuthorizationSyncFactory`
  * → `createIntentContextResourceAuthorizationSyncSession` → `createIntentContextResourceAuthorizationSyncReadPort`），
- * 供还跑在 `dbTxSync` 回调里的 Intent 宿主用。W7 合掉 IntentSqlProgramRunner 后两个 SQLite
- * bootstrap（`server.ts` / `cli/start.ts`）都改指本工厂，那条同步链自己写下的退役条件成立，整条已删。
+ * 供还跑在 `dbTxSync` 回调里的 Intent 宿主用。W7 合掉 IntentSqlProgramRunner 后当时的两个 SQLite
+ * 组合根都改指本工厂，那条同步链自己写下的退役条件成立，整条已删。
  *
  * RFC-504：逐次核对授权上下文的解析器迁入 application（`createIntentContextCurrentAuthorityResolver`），这里只接线。
  */

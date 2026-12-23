@@ -18,7 +18,7 @@ import { composeRepositoryPreparation } from '@/modules/source-control/compositi
 //（plan §5hn 批次二 ①②），于是这三条 webhook e2e 测的是一个**生产已经不用的形状**：
 // 它能在生产坏掉的时候照样绿。
 //
-// 现在这里逐格复刻 `server.ts` 的 `taskRouteLaunchDependencies`，终端是同一台根启动内核。
+// 现在这里逐格复刻 `task-execution/composition/providerRuntime.ts` 的 `taskRouteLaunchDependencies`，终端是同一台根启动内核。
 // 形参一个字没动，三个调用点因此不必改。
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
