@@ -5,11 +5,11 @@
 // 换掉执行前提——
 //
 //   * REPO-25 仓库组是**共享**资源（一个项目一个组，谁都能编辑）。编辑器打开时抓的是
-//     那一刻的 `version`，保存时把它当栅栏送回去（RepoGroupEditor.tsx:247）。栅栏没送、
+//     那一刻的 `version`，保存时把它当栅栏送回去（RepoGroupEditor.tsx）。栅栏没送、
 //     或服务端没比，两个人同时改就是**后写的静默吃掉先写的**——组是全量替换 nodes 的，
 //     被吃掉的不是一个字段而是整棵目录树。
 //   * REPO-26 组定义的五类拒绝是「保存前的最后一道」。放过任何一条，坏账都留到**启动
-//     任务时**才爆：成环 / 超深度会让展平递归炸开（repoGroupLayout.ts:502-534 的遍历预算
+//     任务时**才爆：成环 / 超深度会让展平递归炸开（repoGroupLayout.ts 的遍历预算
 //     就是为这个加的），挂载点冲突会让两个仓抢同一个目录，非法 subdir 是路径逃逸，
 //     重名让用户在下拉里分不出该选哪个。**每一条都必须有自己可辨的原因与状态码**——
 //     统一报「保存失败」等于把排障成本全丢给用户。
@@ -17,8 +17,8 @@
 //     或反过来）会让用户以为自己的组被删了；展开行看到的展平布局是他**启动前唯一**能
 //     核对「这个组到底会给我几个仓、落在哪」的地方。
 //   * REPO-28 批量加仓 / 粘贴 URL 是组装组的两条主路径。粘贴那条会**现场导入**尚未缓存
-//     的远端（application/repositoryGroups.ts:359-368 的 `importRepositoryUrl`，单机装配为
-//     composition/repositoryGroups.ts:23-27 的 `resolveCachedRepo`）——它静默失效的形态是「保存
+//     的远端（application/repositoryGroups.ts 的 `importRepositoryUrl`，单机装配为
+//     infrastructure/repositoryUrlImport.ts 的 `resolveCachedRepo`）——它静默失效的形态是「保存
 //     成功但那个仓根本没进平台」，直到启动任务才发现。
 //   * REPO-29 批量操作条是节点多起来之后唯一能用的编辑手段。它的五个动作里有三个是
 //     **破坏性**的（摘除 / 移动 / 删除子树），任何一个作用到错误的节点集合上，用户都
@@ -28,38 +28,41 @@
 //     整个巨仓检出来，只读掉了就意味着 agent 的改动会被真的提交推送出去。
 //   * REPO-34 代码平台连接是所有 code-host 调用与托管推送的凭据源。它有两个易错点：
 //     token 只能进不能出（读面只回尾 4 位），以及「测试连接」不能拿**草稿值**的成功
-//     给已保存的坏配置盖绿勾（modules/integration/application/codeHostConnectionTest.ts#testCodeHostConnection）。
+//     给已保存的坏配置盖绿勾（codeHostConnectionTest.ts）。
 //   * REPO-36 两个 GitLab 专属选项都是安全相关：前缀集合决定「哪些 clone URL 算这套
 //     凭据的」，rejectUnauthorized 决定要不要验证书。前者放进一个带凭据 / 带 query 的
 //     串就等于把 token 写进设置读面，后者对 GitHub 放行就等于「保存成功但实际仍校验」
-//     的假配置（connections.ts:114-117 的原话）。
+//     的假配置（codeHostTlsPolicy.ts 的原话）。
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check 逐条
 // 请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/components/repos/RepoGroupsPane.tsx:80-127     搜索（名称∪描述）/ 首次空态 / 无匹配三分支
-//   packages/frontend/src/components/repos/RepoGroupsPane.tsx:38-63      展开行的展平布局来自 /layout，失败只染自己那一行
-//   packages/frontend/src/components/repos/RepoGroupEditor.tsx:241-260   保存：新建 POST、编辑 PUT + expectedVersion
-//   packages/frontend/src/components/repos/RepoGroupEditor.tsx:313-332   批量加仓：优先填空目录，否则分配去重路径
-//   packages/frontend/src/components/repos/RepoGroupEditor.tsx:357-389   批量条五动作 + 「跳过了几个纯目录」回执
-//   packages/frontend/src/components/repos/RepoGroupEditor.tsx:495-583   勾选后工具条让位给批量条
-//   packages/frontend/src/components/repos/RepoBulkAddDialog.tsx:77-89   非法行按行号点名、重复行去重
-//   packages/frontend/src/components/repos/RepoBulkAddDialog.tsx:143-144 有非法行时提交按钮必须禁用
-//   packages/frontend/src/components/repos/RepoLayoutTree.tsx:87-108     ref / subdir / 只读 / via 链的呈现
-//   packages/backend/src/modules/source-control/application/repositoryGroups.ts:456-466  重名大小写不敏感 → 409
-//   packages/backend/src/modules/source-control/application/repositoryGroups.ts:520-525  自引用 → repo-group-cycle
-//   packages/backend/src/modules/source-control/application/repositoryGroups.ts:567-579  OCC 栅栏在事务内重读 version
-//   packages/backend/src/modules/source-control/application/repositoryGroups.ts:378-392  subdir 走 normalizeMountPath，错误带 `subdir: ` 前缀
-//   packages/shared/src/repoGroupLayout.ts:277-291                       同一定义内节点路径大小写折叠查重
-//   packages/shared/src/repoGroupLayout.ts:513-534                       超深度 / 成环 / 遍历预算
-//   packages/shared/src/repoGroupLayout.ts:579-593                       同一挂载点被两个仓占用
-//   packages/backend/src/modules/source-control/infrastructure/workspaceMaterializer.ts  subdir → sparse checkout，且检出为空要报错
-//   packages/backend/src/modules/task-execution/infrastructure/deferredRepositoryPreparation.ts#taskRepoRowsFor  ref/subdir/readonly 落进 task_repos
-//   packages/backend/src/services/scheduler.ts:2124-2143                 只读成员脏检查（每条终态路径都跑，干净写 0）
-//   packages/backend/src/modules/integration/application/codeHostConnectionTest.ts:14-49 测试连接回落已存值；草稿值的结果不回写
-//   packages/backend/src/modules/integration/domain/codeHostTlsPolicy.ts:11-23 rejectUnauthorized=false 仅 GitLab
-//   packages/backend/src/modules/integration/infrastructure/codeHost/connections.ts:133-144 repositoryUrlPrefixes 仅 GitLab
-//   packages/shared/src/codeHost/path.ts:104-125                         前缀归一化：小写 scheme/host、去尾斜杠、拒凭据/query
-//   packages/frontend/src/components/settings/CodeHostsSection.tsx:399-408 前端把每一项归一化后再去重
+//   packages/frontend/src/components/repos/RepoGroupsPane.tsx
+//     搜索（名称∪描述）/ 首次空态 / 无匹配三分支；展开行的展平布局来自 /layout，失败只染自己那一行
+//   packages/frontend/src/components/repos/RepoGroupEditor.tsx
+//     保存：新建 POST、编辑 PUT + expectedVersion；批量加仓：优先填空目录，否则分配去重路径；
+//     批量条五动作 + 「跳过了几个纯目录」回执；勾选后工具条让位给批量条
+//   packages/frontend/src/components/repos/RepoBulkAddDialog.tsx
+//     非法行按行号点名、重复行去重；有非法行时提交按钮必须禁用
+//   packages/frontend/src/components/repos/RepoLayoutTree.tsx  ref / subdir / 只读 / via 链的呈现
+//   packages/backend/src/modules/source-control/application/repositoryGroups.ts
+//     重名大小写不敏感 → 409；自引用 → repo-group-cycle；OCC 栅栏在事务内重读 version；
+//     subdir 走 normalizeMountPath，错误带 `subdir: ` 前缀
+//   packages/shared/src/repoGroupLayout.ts
+//     同一定义内节点路径大小写折叠查重；超深度 / 成环 / 遍历预算；同一挂载点被两个仓占用
+//   packages/backend/src/modules/source-control/infrastructure/workspaceMaterializer.ts
+//     subdir → sparse checkout，且检出为空要报错
+//   packages/backend/src/modules/task-execution/infrastructure/taskPreparationParticipant.ts
+//     ref/subdir/readonly 落进 task_repository_mounts
+//   packages/backend/src/modules/task-execution/engine/task/readonlyInspection.ts
+//     只读成员脏检查（每条终态路径都跑，干净写 0）
+//   packages/backend/src/modules/integration/application/codeHostConnectionTest.ts
+//     测试连接回落已存值；草稿值的结果不回写
+//   packages/backend/src/modules/integration/domain/codeHostTlsPolicy.ts
+//     rejectUnauthorized=false 仅 GitLab
+//   packages/backend/src/modules/integration/infrastructure/codeHost/connections.ts
+//     repositoryUrlPrefixes 仅 GitLab
+//   packages/shared/src/codeHost/path.ts  前缀归一化：小写 scheme/host、去尾斜杠、拒凭据/query
+//   packages/frontend/src/components/settings/CodeHostsSection.tsx  前端把每一项归一化后再去重
 //
 // 与既有覆盖的关系（不重复造轮子）：
 //   · `e2e/repo-group-launch.spec.ts` 覆盖的是**启动链路**（下拉里选组 → 任务按布局物化）
@@ -1657,6 +1660,6 @@ test('RFC-319 REPO-36: GitLab 专属的仓库 URL 前缀校验与 HTTPS 证书�
     'code-host-repository-url-prefixes-unsupported',
   )
   // 刻意**不**在这里断言「GitHub 的 rejectUnauthorized 仍是 true」——非 GitLab 的读面
-  // 恒为 true（connections.ts:129 的 `provider === 'gitlab' ? … : true`），那样写是一条
+  // 恒为 true（codeHostTlsPolicy.ts 的 `provider === 'gitlab' ? … : true`），那样写是一条
   // 无论产品怎么坏都成立的恒真断言。真正的判据就是上面两条 422 + 错误码。
 })

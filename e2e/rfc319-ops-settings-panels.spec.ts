@@ -8,7 +8,7 @@ import { liveSqlitePath } from './storage'
 //
 //   * 【OPS-034】选文件那一刻就上传 = 误点一个文件名相近的 tar.gz 就把全公司的任务
 //     和资源 arm 成一次回滚，而用户以为自己只是"打开了选择框"。产品的承诺写在
-//     `routes/settings.tsx:1394-1396` 的注释里（"NOTHING is uploaded before Confirm"），
+//     `routes/settings.tsx` 的注释里（"NOTHING is uploaded before Confirm"），
 //     这条用例把它变成机器判据：**确认框弹出期间与点取消之后，`/api/restore` 的
 //     POST 计数必须为 0，且服务端 `GET /api/restore/pending` 必须仍是 null**。
 //     只断言"确认后成功了"等于没锁住确认框——那条断言在"选文件即上传"的世界里
@@ -23,7 +23,7 @@ import { liveSqlitePath } from './storage'
 //   * 【OPS-033】备份卡片回显的路径/体积若与磁盘上的文件对不上，用户会拿着一个
 //     不存在（或空）的备份当作灾备依据——直到真的需要恢复那天才发现。
 //   * 【OPS-035】已 arm 的回滚必须**看得见、撤得掉**：看不见 = 下次重启莫名其妙
-//     全站回到上周；撤不掉 = 误 arm 之后只能去手删 `~/.agent-workflow/.restore-pending`。
+//     全站回到上周；撤不掉 = 误 arm 之后只能去手删 `~/.agent-workflow/restore-operations/` 里那条操作。
 //     失败恢复的隔离目录同理——它是"上一次恢复炸了、现场还在盘上"的唯一线索。
 //   * 【OPS-032】网络分区显示的必须是**当前真正在监听的**地址，而不是把 config 里
 //     那份持久值再念一遍。念 config 的话，`--port` 起的实例（config 写 0 / 写别的
@@ -36,30 +36,42 @@ import { liveSqlitePath } from './storage'
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链——外链会被 CI 的
 // markdown link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/settings.tsx:1192-1274   TaskArchiveManualRun：dry-run 预览 → ConfirmDialog → dryRun:false
-//   packages/frontend/src/routes/settings.tsx:1210-1213   treeCount===0 时**不弹**对话框，改出一行提示
-//   packages/frontend/src/routes/settings.tsx:1307-1381   DiskReclaimCard：盘点 + 不可逆删除 + 目录不在时按钮禁用
-//   packages/frontend/src/routes/settings.tsx:1386-1547   BackupCard：备份回显 / 恢复二次确认 / staged 提示 / pending 与 failed 横幅
-//   packages/frontend/src/routes/settings.tsx:1394-1396   "the picked file is held here until the destructive confirmation dialog is answered"
-//   packages/frontend/src/routes/settings.tsx:1173-1174   两张卡片各自的权限门（backup:run / settings:write）
-//   packages/frontend/src/routes/settings.tsx:1570-1614   NetworkTab：GET /api/daemon 的有效绑定读数与「Pin current port」
-//   packages/frontend/src/components/tasks/RecoverySection.tsx:74-85    recovery-events 查询 + clear-recovery-suspension 变更
-//   packages/frontend/src/components/tasks/RecoverySection.tsx:44-55    RECOVERY_EVENT_KINDS 十种 kind 的中英标签映射
-//   packages/backend/src/modules/system-operations/inbound/http/backupRoutes.ts:11-31  POST /api/backup —— backup:run
-//   packages/backend/src/modules/system-operations/inbound/http/restoreRoutes.ts:30-115  /api/restore 三端点 —— backup:run；无 db.sqlite 的包 400 且不 arm
-//   packages/backend/src/modules/system-operations/inbound/http/maintenanceDiskRoutes.ts:13-38  /api/maintenance/disk{,/cleanup} —— settings:write
-//   packages/backend/src/modules/task-execution/inbound/http/taskArchiveRoutes.ts#mountTaskArchiveRoutes  POST /api/tasks/archive —— settings:write，`dryRun !== false` 即预览
-//   packages/backend/src/modules/system-operations/inbound/http/daemonRoutes.ts:14-31  GET /api/daemon —— 有效绑定来自 run-info 文件，不是 config
-//   packages/backend/src/modules/system-operations/infrastructure/local/systemMaintenanceDisk.ts  盘点只读 / 清理不可逆
-//   packages/backend/src/services/taskArchive.ts:288-326  可归档树的判据：整树全终态 ∧ max(finishedAt) ≤ cutoff
-//   packages/backend/src/services/taskArchive.ts:495-520  归档审计行（source/actor/tree_count/task_count）
-//   packages/backend/src/services/pendingRestore.ts:75-105 clearPendingRestore / listFailedRestores
+//   packages/frontend/src/routes/settings.tsx
+//     TaskArchiveManualRun：dry-run 预览 → ConfirmDialog → dryRun:false；
+//     treeCount===0 时**不弹**对话框，改出一行提示；
+//     DiskReclaimCard：盘点 + 不可逆删除 + 目录不在时按钮禁用；
+//     BackupCard：备份回显 / 恢复二次确认 / staged 提示 / pending 与 failed 横幅；
+//     "the picked file is held here until the destructive confirmation dialog is answered"；
+//     两张卡片各自的权限门（backup:run / settings:write）；
+//     NetworkTab：GET /api/daemon 的有效绑定读数与「Pin current port」
+//   packages/frontend/src/components/tasks/RecoverySection.tsx
+//     recovery-events 查询 + clear-recovery-suspension 变更；
+//     RECOVERY_EVENT_KINDS 每种 kind 的中英标签映射
+//   packages/backend/src/modules/system-operations/inbound/http/backupRoutes.ts
+//     POST /api/backup —— backup:run
+//   packages/backend/src/modules/system-operations/inbound/http/restoreRoutes.ts
+//     /api/restore 三端点 —— backup:run；无 db.sqlite 的包 400 且不 arm
+//   packages/backend/src/modules/system-operations/inbound/http/maintenanceDiskRoutes.ts
+//     /api/maintenance/disk{,/cleanup} —— settings:write
+//   packages/backend/src/modules/task-execution/inbound/http/taskArchiveRoutes.ts
+//     POST /api/tasks/archive —— settings:write，`dryRun !== false` 即预览
+//   packages/backend/src/modules/system-operations/inbound/http/daemonRoutes.ts
+//     GET /api/daemon —— 有效绑定来自 run-info 文件，不是 config
+//   packages/backend/src/modules/system-operations/infrastructure/local/systemMaintenanceDisk.ts
+//     盘点只读 / 清理不可逆
+//   packages/backend/src/modules/task-execution/infrastructure/taskArchiveContentCoordinator.ts
+//     可归档树的判据：整树全终态 ∧ 每个成员的 finishedAt ≤ cutoff；
+//     归档审计行（source/actor/tree_count/task_count）
+//   packages/backend/src/modules/system-operations/application/restoreOperations.ts
+//     撤销已 arm 的恢复（cancel）
+//   packages/backend/src/modules/system-operations/infrastructure/local/fileRestoreOperationJournal.ts
+//     失败恢复的隔离目录（listLegacyFailedRestores）
 //
 // 与既有覆盖的分工（不重复造轮子）：
 //   · `e2e/rfc319-settings-sections.spec.ts` 锁的是**配置保存机制**（分区 / 校验 /
 //     stale / 未保存拦截）。本文件一个配置字段都不"保存"，锁的是同一页上那些
 //     **动作型**按钮。
-//   · `e2e/ux-consistency.spec.ts:329-357` 只数 `.settings-card` 的张数（`['gc', 7]`），
+//   · `e2e/ux-consistency.spec.ts` 只数每个分区 `.settings-card` 的张数，
 //     卡片里的按钮按下去会发生什么，它一个字都没断言。
 //   · `e2e/ops-local-recovery.spec.ts` 走的是 CLI / 本地恢复面；本文件全程走浏览器
 //     + 真 HTTP API。
@@ -110,10 +122,10 @@ const ARCHIVE_RETENTION_DAYS = 30
 
 /**
  * 归档语料，四棵树。前两棵可归档（共 3 个任务），后两棵必须幸存，各自堵住
- * 保留期护栏的一半（taskArchive.ts:288-326）：
+ * 保留期护栏的一半（taskArchiveContentCoordinator.ts 的 `findArchivableTrees`）：
  *   · RECENT_ROOT —— 根本身就在保留期内，被**根查询**的 `finished_at ≤ cutoff` 挡掉；
  *   · MIXED_ROOT + MIXED_CHILD —— 根早已超期、子任务两小时前才结束。这一棵只能被
- *     **整树判据** `if (lastFinishedAt > cutoff) continue` 挡住；少了它，「删掉那行
+ *     **整树判据**（任一成员的 `finishedAt > cutoff` 就整树跳过）挡住；少了它，「删掉那行
  *     守卫」这个变异一条用例都咬不到（2026-08-25 实测，第一版语料就漏了这一半）。
  */
 const OLD_ROOT_A = '01JRFC319OPSARCHIVEROOTA0'
@@ -153,7 +165,7 @@ test.beforeAll(async () => {
   writeFileSync(join(homeDir, 'opencode-stores', 'session-b', 'blob.bin'), Buffer.alloc(500_000, 3))
 
   // 归档语料只能直连落库：产品没有"把任务的 finished_at 改到 90 天前"的用户面入口，
-  // 而 `findArchivableTrees` 正是按 finished_at 相对 cutoff 判定的（taskArchive.ts:288-326）。
+  // 而 `findArchivableTrees` 正是按 finished_at 相对 cutoff 判定的。
   const now = Date.now()
   runSqlite(
     dbPath(),
@@ -277,7 +289,7 @@ async function primeToken(target: Page, token: string = daemon.token): Promise<v
   )
 }
 
-/** `SettingsCard` 渲染成带无障碍名的 `<section>`（SettingsCard.tsx:33-49）。 */
+/** `SettingsCard` 渲染成带无障碍名的 `<section>`（SettingsCard.tsx）。 */
 function card(page: Page, title: string): Locator {
   return page.getByRole('region', { name: title })
 }
@@ -349,8 +361,9 @@ function seedTaskSql(row: SeedTask): string {
 
 /**
  * 手搓一个 ustar tar.gz。**故意不带 `db.sqlite`**，用来打
- * `restoreRoutes.ts`（system-operations 的 inbound）→ `validateBackupForStage`（restore.ts:226-229）那条
- * "不是备份包"的拒绝分支——它是产品自己的校验，而不是 tar 解包失败。
+ * `restoreRoutes.ts`（system-operations 的 inbound）→ `validateBackupForStage`
+ * （systemProviderRestore.ts）那条"不是备份包"的拒绝分支——它是产品自己的校验，而不是
+ * tar 解包失败。
  * 不调外部 `tar`：Playwright 跑在 Node 侧，Windows runner 上的 tar 形态另说。
  */
 function makeTarGz(entries: ReadonlyArray<{ name: string; body: string }>): Buffer {
@@ -421,7 +434,7 @@ test('RFC-319 OPS-032：网络分区念的是 daemon 当前真在监听的端口
     '网络分区不显示当前有效端口 ⇒ 用 --port 起的实例上，运维只能去翻进程命令行',
   ).toBeVisible({ timeout: 20_000 })
 
-  // ② 只是打开这个分区，不许把 section 弄脏（settings.tsx:1576-1581 的明文约定：
+  // ② 只是打开这个分区，不许把 section 弄脏（settings.tsx 的明文约定：
   //    "merely opening this tab must not make the section dirty"）。脏了的后果是
   //    用户随手在别处点一下保存，就把一个本次随机端口钉死进配置。
   const save = page.getByRole('button', { name: 'Save', exact: true })
@@ -848,7 +861,7 @@ test('RFC-319 OPS-037：批量归档先给 dry-run 预览且一行不删，确�
     task_count: 3,
   })
 
-  // ⑦ 无可归档时**不弹**确认框（settings.tsx:1210-1213）——"确认删除 0 棵树"
+  // ⑦ 无可归档时**不弹**确认框（settings.tsx）——"确认删除 0 棵树"
   //    是个无事可确认的对话框，训练用户闭眼点确认。
   await archiveCard.getByTestId('task-archive-run').click()
   await expect(
@@ -875,7 +888,7 @@ test('RFC-319 OPS-037：批量归档先给 dry-run 预览且一行不删，确�
 test('RFC-319 OPS-X6：被熔断隔离的任务在详情页亮出恢复横幅、展开列出可读的事件，点「解除隔离」后翻回普通历史 @nightly', async ({
   page,
 }) => {
-  // 隔离标记与恢复事件都只由**系统内部**的熔断器写（modules/task-execution/application/recovery/autoRecoveryBreaker.ts:60-80），
+  // 隔离标记与恢复事件都只由**系统内部**的熔断器写（modules/task-execution/application/recovery/autoRecoveryBreaker.ts），
   // 没有任何用户面入口能造出来，只能直连落库。
   const now = Date.now()
   runSqlite(
@@ -979,8 +992,8 @@ test('RFC-319 OPS-035：已 arm 的回滚在设置页亮成告警条并能两击
     'POST /api/restore 没有把备份 arm 成 staged',
   ).toMatchObject({ status: 'staged' })
 
-  // 失败恢复的隔离现场：上一次 boot 的 apply 炸了，目录被改名留在盘上
-  // （services/pendingRestore.ts:205-212）。它是运维找回现场的唯一线索。
+  // 失败恢复的隔离现场：旧版 boot 的 apply 炸了，目录被改名留在盘上（设置页至今照列，
+  // 见 fileRestoreOperationJournal.ts 的 `listLegacyFailedRestores`）。它是运维找回现场的唯一线索。
   const quarantineDir = join(homeDir, '.restore-pending.failed-1750000000000')
   mkdirSync(quarantineDir, { recursive: true })
   writeFileSync(
@@ -1086,7 +1099,7 @@ test('RFC-319 OPS-034：选备份文件不上传、取消不上传，确认后�
   ).id
   expect(preBackupAgentId, '找不到备份时点的标记代理 ⇒ 往返判据的一半立不住').not.toBe('')
   // 删除走产品自己的写接口，因此要凑齐 RFC-222 的 type-to-confirm（回抄名字）
-  // 与 RFC-231 的双 revision fence（routes/agents.ts:311-320）。
+  // 与 RFC-231 的双 revision fence（agentApplication.ts 的 delete）。
   const preBackupAgent = (await jsonOf(
     await api(`/api/agents/${preBackupAgentId}`),
     'read pre-backup agent',
@@ -1114,7 +1127,7 @@ test('RFC-319 OPS-034：选备份文件不上传、取消不上传，确认后�
   const dialog = confirmDialog(page)
   const backupBytes = statSync(backupPath).size
 
-  // ① 选中文件只该**开确认框**。产品在 settings.tsx:1394-1396 明文承诺
+  // ① 选中文件只该**开确认框**。产品在 settings.tsx 明文承诺
   //    "NOTHING is uploaded before Confirm"——这里把它变成机器判据。
   await fileInput.setInputFiles(backupPath)
   await expect(dialog, '选了备份文件却没有任何确认框 ⇒ 误点一次就 arm 了全实例回滚').toBeVisible({
@@ -1138,7 +1151,7 @@ test('RFC-319 OPS-034：选备份文件不上传、取消不上传，确认后�
   //    arm 一个坏包等于给下一次 boot 埋一个必炸的地雷。
   const notABackup = makeTarGz([{ name: 'readme.txt', body: 'this tarball has no db.sqlite\n' }])
 
-  // 服务端这一侧先取证：它**确实**说得清是哪儿不对（restore.ts:226-229）。
+  // 服务端这一侧先取证：它**确实**说得清是哪儿不对（`validateBackupForStage`）。
   // 下面浏览器那一侧只断言"报了错、没 arm"，不断言具体文案——因为二者今天对不上，
   // 那是一个真实缺陷（见本文件顶部的分工说明与交付报告 §5）：`POST /api/restore`
   // 的失败体是裸 `{error}`，不是全站统一的 `{ok,code,message}` 信封，于是前端的

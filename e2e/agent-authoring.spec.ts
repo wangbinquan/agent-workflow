@@ -2,16 +2,16 @@
 //
 // 为什么需要这个文件：开工审计对账出，在此之前整个 e2e 套件里**唯一**被证明能
 // 「UI 改字段 → PUT → SQLite → reload 读回」的代理字段只有 Runtime
-// （`e2e/ux-consistency.spec.ts:438`），而那条用例的 fixture agent 是个空壳
-// （`:72-77`，没有 skills / mcp / plugins / inputs / role / branchPorts）。
+// （`e2e/ux-consistency.spec.ts`），而那条用例的 fixture agent 是个空壳
+// （没有 skills / mcp / plugins / inputs / role / branchPorts）。
 // 也就是说 `agentToDraft` / `agentToPutBody` 漏拷任何字段，全套 e2e 一格都不会红。
 //
-// 而这件事**已经真实发生过至少四次**：`packages/frontend/src/routes/agents.detail.tsx:315-353`
-// 排着 RFC-115 / RFC-155 / RFC-306 / RFC-166 四条「round-trip fix」注释。
+// 而这件事**已经真实发生过至少四次**：`packages/frontend/src/routes/agents.detail.tsx` 的
+// `agentToDraft` 里排着 RFC-115 / RFC-155 / RFC-306 / RFC-166 四条 round-trip 修复注释。
 // 每一条都是一次「保存之后用户的配置被静默清空」。
 //
-// 同时 `agent-create-button` 在全仓 e2e 里只出现一次，而且只量 boundingBox 宽度
-// （`ux-consistency.spec.ts:826`）、从不点击——所有 e2e 的代理都是 API 播种的，
+// 同时 `agent-create-button` 当时在全仓 e2e 里只出现一次，而且只量 boundingBox 宽度
+// （`ux-consistency.spec.ts`）、从不点击——所有 e2e 的代理都是 API 播种的，
 // 「用户填表创建」这条路从未被走过。
 
 import { expect, type Page } from '@playwright/test'
@@ -172,7 +172,7 @@ test('RFC-319 AGENT-04/23: a description-only save keeps every untouched field i
   for (const field of compared) {
     expect(
       after[field],
-      `保存一次之后 \`${field}\` 变了。这正是 agents.detail.tsx:315-353 那四条 ` +
+      `保存一次之后 \`${field}\` 变了。这正是 agents.detail.tsx 那四条 ` +
         `round-trip fix 注释记录的事故形态：UI 只改了一个字段，其它字段被静默清空`,
     ).toEqual(before[field])
   }
@@ -195,7 +195,7 @@ test('RFC-319 AGENT-07: a stale save is refused with a readable conflict instead
   })
   // PUT 是 sparse patch + exact revision fence（UpdateAgentRequestSchema 是 .strict()，
   // 且 name 被 omit 掉——改名不走这条路）。fence 的两个字段来自 GET 的 updatedAt /
-  // aclRevision，与 agents.detail.tsx:104-105 取的是同一处。
+  // aclRevision，与 agents.detail.tsx 取的是同一处。
   const fenced = (await (await api(`/api/agents/${created.id}`)).json()) as {
     updatedAt: number
     aclRevision: number | null
@@ -238,11 +238,11 @@ test('RFC-319 AGENT-07: a stale save is refused with a readable conflict instead
 // ---------------------------------------------------------------------------
 //
 // ⚠️ 这条用例存在的原因：唯一断言这个告警的浏览器用例
-// （`e2e/rfc250-visual-states.spec.ts:689`）有两个问题——
+// （`e2e/rfc250-visual-states.spec.ts`）有两个问题——
 //   ① 它用 `page.route` **把 `/resource-status` 的响应整个换掉**，所以后端那段
 //      完整性计算一行都没跑过；
-//   ② 它所在的整个 describe 被 `test.skip(!RUN_VISUAL_REGRESSION)` 关着
-//      （同文件 `:530`），默认 `bun run e2e` 与 PR CI 的 Playwright 腿**根本不跑它**，
+//   ② 它所在的整个 describe 被 `test.skip(!RUN_VISUAL_REGRESSION)` 关着，
+//      默认 `bun run e2e` 与 PR CI 的 Playwright 腿**根本不跑它**，
 //      只有 path-filtered 的 visual-regression-nightly 才会执行。
 // 两条叠起来的净效果是：后端完整性判据的回归在 e2e 侧零防护。
 //

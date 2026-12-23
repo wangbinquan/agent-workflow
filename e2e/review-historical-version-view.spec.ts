@@ -18,12 +18,11 @@
 //     它既是越权读，也是一次张冠李戴的误导。
 //
 // 判据取自源码单一事实源：
-//   routes/reviews.detail.tsx:163-173   三态 mode：historical / awaiting / decided
-//   routes/reviews.detail.tsx:440-442   历史模式下决策按钮**不在 DOM**
-//   routes/reviews.detail.tsx:590-620   决策按钮只在 mode !== 'historical' 时渲染
-//   routes/reviews.detail.tsx:699-716   只读横幅 + 「返回当前版」
-//   lib/review/readonly.ts:86           版本列表里找不到 ⇒ mode='invalid'
-//   routes/reviews.detail.tsx:655       非法版本的告警块
+//   routes/reviews.detail.tsx
+//     三态 mode：historical / awaiting / decided；历史模式下决策按钮**不在 DOM**；
+//     决策按钮只在 mode !== 'historical' 时渲染；只读横幅 + 「返回当前版」
+//   lib/review/readonly.ts  版本列表里找不到 ⇒ mode='invalid'
+//   routes/reviews.detail.tsx  非法版本的告警块
 
 import type { Page } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'

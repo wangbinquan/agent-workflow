@@ -7,19 +7,21 @@ import { liveSqlitePath } from './storage'
 // 个子命令、退出码是几、话说得对不对——而运维脚本恰恰只看退出码和那几行字。
 //
 // 判据全部取自源码，不靠记忆：
-//   * 顶层子命令调度 / `--port` `--host` 解析 / 未知子命令 → `packages/backend/src/main.ts:30-49`
-//     （`readFlag` / `readPortFlag` 都以 `process.exit(2)` 收场）与
-//     `packages/backend/src/main.ts:200-243`（help 正文与 `unknown subcommand`）。
-//   * `stop` 的四种结局与各自的话 → `packages/backend/src/cli/stop.ts:46-118`；
-//     退出码由 `packages/backend/src/main.ts:71-80` 决定（只有 timeout / forced 非零）。
-//   * `status` 的三态与 running 那一档的排版 → `packages/backend/src/cli/status.ts:22-84`。
-//   * 单实例锁的拒绝文案 → `packages/backend/src/modules/system-operations/infrastructure/local/nativeDaemonStartupLease.ts#createNativeDaemonStartupLease`；
-//     锁文件本身（`.daemon.lock`，首行是 PID）→ `packages/backend/src/platform/execution/local/daemonLock.ts:47-95`
+//   * 顶层子命令调度 / `--port` `--host` 解析 / 未知子命令 → `packages/backend/src/main.ts`
+//     （`readFlag` / `readPortFlag` 都以 `process.exit(2)` 收场；help 正文与
+//     `unknown subcommand` 也在同一个文件）。
+//   * `stop` 的各种结局与各自的话 → `packages/backend/src/cli/stop.ts`；
+//     退出码由 `packages/backend/src/main.ts` 决定（只有 timeout / forced 非零）。
+//   * `status` 的三态与 running 那一档的排版 → `packages/backend/src/cli/status.ts`。
+//   * 单实例锁的拒绝文案 →
+//     `packages/backend/src/modules/system-operations/infrastructure/local/nativeDaemonStartupLease.ts`；
+//     锁文件本身（`.daemon.lock`，首行是 PID）→ `packages/backend/src/platform/execution/local/daemonLock.ts`
 //     与 `packages/backend/src/platform/configuration/installationPaths.ts`（`Paths.lock` / `daemonInfo` / `controlFile`）。
-//   * `/health` 的载荷字段 → `packages/backend/src/modules/system-operations/inbound/http/healthRoutes.ts#mountHealthRoutes`。
+//   * `/health` 的载荷字段 →
+//     `packages/backend/src/modules/system-operations/inbound/http/healthRoutes.ts`。
 //
-// **本文件没有覆盖 OPS-007（stop 超时 / 强杀时诚实上报非优雅停机）**，原因写在
-// 文件末尾的「未覆盖」注释里——那是一个 e2e 侧的硬墙，不是忘了写。
+// **本文件没有覆盖 OPS-007（stop 超时 / 强杀时诚实上报非优雅停机）**，它在哪里被覆盖、
+// 为什么不放在这里，写在文件末尾的「未覆盖」注释里。
 
 import { taskFixtureSql } from './fixtures/model'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -41,7 +43,7 @@ test.setTimeout(180_000)
  *
  * macOS 的 pid 上限是 99998，Linux 的 `pid_max` 默认 4194304，都远小于这个数；
  * `isProcessAlive` 只把 EPERM 当作「存在但没权限」，其余异常一律判死
- * （`packages/backend/src/platform/execution/local/process.ts:39-52`）。所以造陈旧锁用它，
+ * （`packages/backend/src/platform/execution/local/process.ts`）。所以造陈旧锁用它，
  * 而不是去 kill 一个真实进程——后者会在并发跑的机器上误伤别人。
  */
 const DEAD_PID = 2_147_483_600
@@ -826,24 +828,13 @@ test('RFC-319 OPS-031: /health 不带凭据就能读，且每个读数都是活�
 // 未覆盖：OPS-007（stop 超时 / 强杀时以非零退出码诚实上报「不是优雅停机」）
 // ---------------------------------------------------------------------------
 //
-// 这一条**造得出现场，但 e2e 侧收不到结果**，所以如实留空而不是用 sleep 去赌：
+// 这一条由 `packages/backend/tests/rfc319-stop-not-graceful.test.ts` 真跑 CLI 覆盖，本文件不重复：
 //
-//   * 现场是确定的：在库里放一行 `running` 任务，daemon 的排空会一直等它，
-//     `stop` 于是走到 `packages/backend/src/cli/stop.ts:85-118` 的 timeout 分支，
-//     打印 `did not exit within 30000ms` 并由 `packages/backend/src/main.ts:71-80`
-//     以退出码 1 收场。本地实测复现稳定。
-//   * 收不到的原因是两个硬编码时长撞在一起：`stop` 的等待预算是 30s
-//     （`cli/stop.ts:85`，且 `main.ts:72` 调 `stopCommand()` 时不传任何 options，
-//     CLI 也没有 `--timeout` 之类的旋钮），而 e2e 允许的子进程边界只有
-//     `e2e/command.ts` 的 `runCommandResult`，它的硬超时是 15s
-//     （`e2e/command.ts:15` `COMMAND_TIMEOUT_MS`）。15s 一到子进程被 harness 打死，
-//     拿到的是 `status: -1` 和空输出——那是 harness 的行为，不是产品的契约，
-//     拿它写断言等于自欺。
+//   * 现场：一个不理 SIGTERM 的进程占着锁，`stop --timeout 500` 于是走到
+//     `packages/backend/src/cli/stop.ts` 的 timeout 分支，打印 `did not exit within 500ms`，
+//     并由 `packages/backend/src/main.ts` 以退出码 1 收场。
+//   * 不带 `--timeout` 时 `stop` 等 30s，而 `e2e/command.ts` 的 `runCommandResult` 默认 15s
+//     （`COMMAND_TIMEOUT_MS`）就把子进程打死，拿到的是 `status: -1` 和空输出——那是 harness
+//     的行为，不是产品的契约。
 //   * `forced`（强杀后如实标注「这不是优雅停机」）这一档在 POSIX 上根本不可达：
-//     `cli/stop.ts:104` 明写 `platform === 'win32'` 才会走硬杀，非 Windows 只会
-//     停在 timeout。CI 的 e2e 腿跑在 ubuntu / macOS 上。
-//
-// 要让它可覆盖，二选一（都超出「只新增一个 spec 文件」的范围，留给后续 RFC）：
-//   a) 产品侧给 `stop` 加 `--timeout <ms>`（本身也是真实的运维需求：不同部署对
-//      「愿意等多久」的判断不同）；或
-//   b) e2e 侧让 `runCommandResult` 接受 per-call 超时，供这一条用例放宽到 40s。
+//     `cli/stop.ts` 明写 `platform === 'win32'` 才会走硬杀，非 Windows 只会停在 timeout。

@@ -11,10 +11,12 @@
 //     而新所有者以为东西已经归自己了。
 //
 // 判据取自源码单一事实源：
-//   `POST /api/auth/change-password`（routes/auth.ts:274，含 revokeAllSessionsForUser）
-//   `POST /api/users/:id/reset-password` → `resetPassword`（services/users.ts:129）
-//   `PUT /api/oidc/login-policy` + `routes/auth.ts:85` 的 password-login-disabled
-//   `PUT /api/{resource}/:id/acl` 的 ownerUserId（schemas/resourceAcl.ts:169）
+//   `POST /api/auth/change-password`（modules/identity-access/inbound/http/authRoutes.ts，
+//     含 revokeAllSessionsForUser）
+//   `POST /api/users/:id/reset-password` → `resetPassword`
+//     （modules/identity-access/application/commands/resetUserPassword.ts）
+//   `PUT /api/oidc/login-policy` + `POST /api/auth/login` 的 password-login-disabled
+//   `PUT /api/{resource}/:id/acl` 的 ownerUserId（schemas/resourceAcl.ts）
 
 import { expect, test } from '@playwright/test'
 
@@ -171,7 +173,7 @@ test('RFC-319 IAM-27: an administrator password reset revokes the target session
   ).toBe(false)
   expect((await login(user.username, PASSWORD)).status, '旧密码在重置后仍可登录').toBe(401)
 
-  // 「下次必须改密」是从**登录回执**的 mustChangePassword 出来的（auth.ts:121），
+  // 「下次必须改密」是从**登录回执**的 mustChangePassword 出来的（authRoutes.ts），
   // 前端正是据它跳转改密页——所以判据要落在这个字段上，而不是某个内部列名。
   const signIn = await jsonOf<{ sessionToken: string; mustChangePassword?: boolean }>(
     await login(user.username, issued),
@@ -267,9 +269,9 @@ test('RFC-319 IAM-12: password sign-in cannot be switched off without a way back
 
   // ③ 关掉之后**登录端点**必须真的拒绝。设置存下来了但端点照旧放行，是这条
   //    能力最可能的失效形态——管理员以为收紧了入口，大门还开着。
-  // 变异实证记录：真正执行这条策略的是 `auth/loginPolicy.ts:306`，不是
-  // `routes/auth.ts:85`——把路由那道摘掉用例仍绿（它是冗余的第二层），把
-  // loginPolicy 那道摘掉才转红。判据落在**行为**上而不是某一处实现，所以
+  // 这条策略有两层：登录路由（authRoutes.ts）先拦一次，建会话的事务里
+  // （authPersistence.ts 的 createPasswordLoginSession）再拦一次。只摘掉其中一层
+  // 用例仍绿，两层都摘掉才转红。判据落在**行为**上而不是某一处实现，所以
   // 两层里任何一层还在，这条能力就还成立。
   const blocked = await login(user.username, PASSWORD)
   expect(blocked.status, '密码登录已关闭，登录端点却照旧放行').toBe(403)

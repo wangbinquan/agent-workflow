@@ -15,10 +15,12 @@
 // 所以这里只从 API 断言，不去提示词里找。
 //
 // 判据取自源码单一事实源：
-//   modules/collaboration/inbound/http/clarifyRoutes.ts#mountClarifyRoutes  PUT draft：逐题载荷（roundId + questionId + 值）
-//   schemas/clarify.ts:446-470       answerAttributions（逐题 {userId, role, updatedAt}）与 draftAnswers
-//   schemas/clarify.ts:459-460       「live during drafting, frozen at submit」
-//   routes/clarify.detail.tsx:338-345 服务端草稿是协作事实源，载入时压过本地 IDB 副本
+//   modules/collaboration/inbound/http/clarifyRoutes.ts
+//     PUT draft：逐题载荷（roundId + questionId + 值）
+//   schemas/clarify.ts
+//     answerAttributions（逐题 {userId, role, updatedAt}）与 draftAnswers；
+//     「live during drafting, frozen at submit」
+//   routes/clarify.detail.tsx  服务端草稿是协作事实源，载入时压过本地 IDB 副本
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

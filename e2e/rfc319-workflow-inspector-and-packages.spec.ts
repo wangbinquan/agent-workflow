@@ -53,41 +53,42 @@
 //
 // 判据取自源码单一事实源（纯文本引用，勿改成外链——外链会被 CI 的 markdown
 // link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/components/canvas/inspector/CallWorkflowEdit.tsx:66-84    自排除候选 + id/name 双写的 selectValue 解析
-//   packages/frontend/src/components/canvas/inspector/CallWorkflowEdit.tsx:139-152  选中时同时写 workflowName + workflowId
-//   packages/frontend/src/components/canvas/inspector/CallWorkflowEdit.tsx:167-176   引用不可见 ⇒ 中性占位 call-workflow-ref-unavailable
-//   packages/frontend/src/components/canvas/inspector/CallWorkflowEdit.tsx:112-121   updateLimit：下钳到 1、取整、清空即删 limits
-//   packages/frontend/src/components/canvas/inspector/CallWorkgroupEdit.tsx:159-176  选中时同时写 workgroupName + workgroupId
-//   packages/frontend/src/components/canvas/inspector/CallWorkgroupEdit.tsx:227-231  固定 result 端口说明行
-//   packages/frontend/src/components/canvas/inspector/ScriptEdit.tsx:210-232         切语言时只重写「未改动的 starter 正文」
-//   packages/frontend/src/components/canvas/inspector/ScriptEdit.tsx:184-196         无 scripts:author ⇒ 整个表单不渲染，只出 EmptyState
-//   packages/frontend/src/components/canvas/inspector/ScriptEdit.tsx:339-356          依赖 ChipsInput：bash 禁用 + scriptDependencyIssue 校验
-//   packages/frontend/src/components/canvas/inspector/ScriptEdit.tsx:369-378          env 为空即删字段
-//   packages/frontend/src/components/canvas/inspector/ScriptEdit.tsx:381-391          readonly 关掉即删字段（不是存 false）
-//   packages/frontend/src/components/canvas/inspector/ScriptEdit.tsx:499-520          ScriptEnvTable：保留键当场报错、× 删行、新增取 VAR_n
-//   packages/frontend/src/components/canvas/inspector/JoinModeField.tsx:22-32         入站计数 < 2 ⇒ 整个字段不渲染
-//   packages/frontend/src/components/canvas/inspector/JoinModeField.tsx:47-52         'any' 是默认值 ⇒ 删字段而不是持久化字面量
-//   packages/frontend/src/hooks/usePrivilegedNodes.ts:57-79                           特权节点判定的单一来源（palette 置灰理由 / 受保护 id）
-//   packages/frontend/src/components/workflow-editor/WorkflowNodePicker.tsx:252-256   置灰的条目点下去直接 return（连 DRAG 一起关掉）
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:2443-2461              nodePickerDisabledReason：权限理由排在放置理由之前
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:2649-2662              右键把该节点纳入选择
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:2693-2748              节点右键菜单九项与各自的 disabled 判据
-//   packages/frontend/src/components/canvas/ContextMenu.tsx:46-62                     Escape / 外部点击关闭
-//   packages/frontend/src/routes/workflows.edit.tsx:169-186                           workflowValidationStaleReason：draft 优先于 inventory
-//   packages/frontend/src/routes/workflows.edit.tsx:140-167                           inventorySignature 取 agents/skills/plugins 的 (id,name,updatedAt…)
-//   packages/frontend/src/routes/workflows.edit.tsx:1239-1247                         导出入口的 fence 与「脏草稿即禁用」
-//   packages/frontend/src/routes/workflows.edit.tsx:1161-1166                         onAutoFitWrapper → clearWrapperSize
-//   packages/frontend/src/components/workflow-editor/ValidationPanel.tsx:117-125       过期时摘要文案换成「Revalidation required」
-//   packages/frontend/src/components/workflow-editor/ValidationPanel.tsx:225-234       两种过期原因各自的横幅文案 + 重新校验按钮
-//   packages/frontend/src/components/workflow-editor/ValidationPanel.tsx:330-368       只有 wrapper-children-outside-bounds 才挂「自动适配」
-//   packages/frontend/src/components/canvas/wrapperOps.ts:43-61                        clearWrapperSize：删 size 字段
-//   packages/backend/src/modules/resource-catalog/domain/workflowValidator.ts          wrapper-children-outside-bounds 的判定（warning 档）
-//   packages/shared/src/tokenReadRedaction.ts                                       `***` 与 privileged lens 的落点（RFC-643）
-//   packages/shared/src/privilegedNodeRedaction.ts:87-117                               script 节点被遮的三个字段
-//   packages/backend/src/modules/resource-catalog/application/package/export.ts         root fence 不符 ⇒ package-root-changed
-//   packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts  expectedVersion 只接受纯十进制整数
-//   packages/shared/src/scriptNode.ts:461-486                                            依赖必须精确固定版本的判据与文案
-//   packages/shared/src/scriptNode.ts:631-645                                            保留 env 键 / 前缀的判据与文案
+//   packages/frontend/src/components/canvas/inspector/CallWorkflowEdit.tsx
+//     自排除候选 + id/name 双写的 selectValue 解析；选中时同时写 workflowName + workflowId；
+//     引用不可见 ⇒ 中性占位 call-workflow-ref-unavailable；updateLimit：下钳到 1、取整、清空即删 limits
+//   packages/frontend/src/components/canvas/inspector/CallWorkgroupEdit.tsx
+//     选中时同时写 workgroupName + workgroupId；固定 result 端口说明行
+//   packages/frontend/src/components/canvas/inspector/ScriptEdit.tsx
+//     切语言时只重写「未改动的 starter 正文」；无 scripts:author ⇒ 整个表单不渲染，只出 EmptyState；
+//     依赖 ChipsInput：bash 禁用 + scriptDependencyIssue 校验；env 为空即删字段；
+//     readonly 关掉即删字段（不是存 false）；ScriptEnvTable：保留键当场报错、× 删行、新增取 VAR_n
+//   packages/frontend/src/components/canvas/inspector/JoinModeField.tsx
+//     入站计数 < 2 ⇒ 整个字段不渲染；'any' 是默认值 ⇒ 删字段而不是持久化字面量
+//   packages/frontend/src/hooks/usePrivilegedNodes.ts
+//     特权节点判定的单一来源（palette 置灰理由 / 受保护 id）
+//   packages/frontend/src/components/workflow-editor/WorkflowNodePicker.tsx
+//     置灰的条目点下去直接 return（连 DRAG 一起关掉）
+//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx
+//     nodePickerDisabledReason：权限理由排在放置理由之前；右键把该节点纳入选择；
+//     节点右键菜单九项与各自的 disabled 判据
+//   packages/frontend/src/components/canvas/ContextMenu.tsx  Escape / 外部点击关闭
+//   packages/frontend/src/routes/workflows.edit.tsx
+//     workflowValidationStaleReason：draft 优先于 inventory；
+//     inventorySignature 取 agents/skills/plugins 的 (id,name,updatedAt…)；
+//     导出入口的 fence 与「脏草稿即禁用」；onAutoFitWrapper → clearWrapperSize
+//   packages/frontend/src/components/workflow-editor/ValidationPanel.tsx
+//     过期时摘要文案换成「Revalidation required」；两种过期原因各自的横幅文案 + 重新校验按钮；
+//     只有 wrapper-children-outside-bounds 才挂「自动适配」
+//   packages/frontend/src/components/canvas/wrapperOps.ts  clearWrapperSize：删 size 字段
+//   packages/backend/src/modules/resource-catalog/domain/workflowValidator.ts
+//     wrapper-children-outside-bounds 的判定（warning 档）
+//   packages/shared/src/tokenReadRedaction.ts  `***` 与 privileged lens 的落点（RFC-643）
+//   packages/shared/src/privilegedNodeRedaction.ts  script 节点被遮的三个字段
+//   packages/backend/src/modules/resource-catalog/application/package/export.ts
+//     root fence 不符 ⇒ package-root-changed
+//   packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts
+//     expectedVersion 只接受纯十进制整数
+//   packages/shared/src/scriptNode.ts  依赖必须精确固定版本的判据与文案；保留 env 键 / 前缀的判据与文案
 //
 // 与既有覆盖的边界（**刻意不重叠**）：
 //   * `e2e/rfc319-canvas-inspectors.spec.ts` 锁 WF-26～32 / X3（agent / input /
@@ -119,11 +120,11 @@
 //
 // 分档：九条全部带 `@nightly`——账本里 WF-11/15/33/34/35/37/40/52/56 的 tier 都是
 // nightly（P2/P3）。它们本身不慢（实测 3–30s），但 WF-40 要等编辑器 15s 一轮的
-// 资源清单轮询（`workflows.edit.tsx:355-375` 的 `refetchInterval`），WF-15 / 56
+// 资源清单轮询（`workflows.edit.tsx` 的 `refetchInterval`），WF-15 / 56
 // 依赖渲染出来的画布几何，放在夜跑腿更稳。
 //
 // 执行模型：全文件共用一个 daemon（不需要 runtime 子进程，全部是编辑期能力）。
-// WF-11 另开一个 `user` 角色账号——`shared/schemas/permission.ts:1030-1077` 把
+// WF-11 另开一个 `user` 角色账号——`shared/schemas/permission.ts` 把
 // `scripts:author` / `code-host-calls:author` 放在 manager 预设里，`user` 基线
 // 没有它们，正是这条用例要的那个视角。
 
@@ -403,7 +404,7 @@ async function selectNode(page: Page, nodeId: string): Promise<void> {
 /**
  * 一条选项的标签是不是**这个资源**。
  *
- * `buildResourceOptionLabeler`（lib/resource-option-label.ts:1-5）在有归属人时把
+ * `buildResourceOptionLabeler`（lib/resource-option-label.ts）在有归属人时把
  * 标签渲染成 `名字 · 归属人`，撞名时再补 ` · #<id 后 6 位>`。所以判据只能是
  * 「以这个名字打头、且后面要么什么都没有、要么是那个分隔符」——写成逐字相等会得到
  * 一条恒假（或更糟，恒真的否定式）断言。
@@ -496,7 +497,7 @@ test('RFC-319 WF-33: call-workflow 检查器——引用不可见时给中性占
       // RFC-354 (schema v6): an output node's ports ARE its inbound edges — the
       // node-level `ports[]` declaration is gone. A v5 `ports: [{ name }]` with no
       // `bind` migrates to an output node with NO ports and NO edges
-      // (workflowMigration.ts:213-217 creates one edge per bound port, then drops
+      // (workflowMigration.ts creates one edge per bound port, then drops
       // the key), so the child would advertise `Outputs: none` and this test's
       // whole point — the preview comes from the child's REAL definition — would
       // assert against an empty one. Name the port on the edge instead.
@@ -1053,7 +1054,7 @@ test('RFC-319 WF-11: 没有 scripts:author / code-host-calls:author 的人——
   // ⚠️ 这里不能用 `locator.click()`：Playwright 的可操作性判定把 `aria-disabled="true"`
   // 当成 disabled，于是它会一直等到超时——那证明的是「用户点不到」（上面两条
   // `toHaveAttribute` 已经说了），不是「即便点到了也不算数」。真正的闸在
-  // `WorkflowNodePicker.tsx:252-256` 的 `choose` 里，它同时也是 DRAG 路径的闸，
+  // `WorkflowNodePicker.tsx` 的 `choose` 里，它同时也是 DRAG 路径的闸，
   // 所以这里直接派发一次 click 事件去撞那个闸。
   await scriptRow.dispatchEvent('click')
   await expect(
@@ -1077,7 +1078,7 @@ test('RFC-319 WF-11: 没有 scripts:author / code-host-calls:author 的人——
   // 检查器：整个表单不渲染，只留一句「已隐藏」。渲染一排 `***` 比明说更糟。
   //
   // 这里不能走 `selectNode`——它等的是显示名输入框，而这两个检查器对无权者**根本
-  // 不渲染任何字段**（ScriptEdit.tsx:184-196 / CodeHostCallEdit.tsx:415-423 的提前
+  // 不渲染任何字段**（ScriptEdit.tsx / CodeHostCallEdit.tsx 的提前
   // 返回），等一个不该存在的控件只会超时。
   await clickNode(page, 'call_api')
   await expect(
@@ -1114,14 +1115,14 @@ test('RFC-319 WF-11: 没有 scripts:author / code-host-calls:author 的人——
 // ---------------------------------------------------------------------------
 
 // ⚠️ 实测到的产品缺陷，**刻意没有写成断言**（RFC-319 是零生产改动的加固批）：
-// `WorkflowCanvas.tsx:2658-2661` 写着「把右键命中的节点纳入选择」，但那一发
+// `WorkflowCanvas.tsx` 写着「把右键命中的节点纳入选择」，但那一发
 // `setSelection` 只改 React 侧的选择态，紧接着 xyflow 自己的 `onSelectionChange`
-// （`WorkflowCanvas.tsx:2903-2921`，注释里明说它「在每次 node/edge 更新后都会
+// （`WorkflowCanvas.tsx`，注释里明说它「在每次 node/edge 更新后都会
 // 重新触发」）就用它自己那份仍然只含旧节点的选择把它盖回去。后果：**先选中 A、
 // 再右键 B 并选「删除」，被删掉的是 A**。本机实测（先 selectNode('inner')、再右键
 // 'alpha' 并点 Delete）落库结果是 `['alpha','box']`——inner 被删了，alpha 还在。
 // 这与 `e2e/rfc319-canvas-editing-ops.spec.ts` 记的「Ctrl+A /「Select all」是空操作」
-// 是同一个根因（`WorkflowCanvas.tsx:1921-1927` 的 selectAll 也只写 React 选择态）。
+// 是同一个根因（`WorkflowCanvas.tsx` 的 selectAll 也只写 React 选择态）。
 // 因此本用例只验「右键命中的就是当前选中的那个节点」这条正常路径，不把上面那个
 // 错位行为写成期望。
 test('RFC-319 WF-15: 节点右键菜单——wrapper 专属三项在普通节点上置灰、在 wrapper 上可用，Escape 什么都不做，复制 / 删除真的落库 @nightly', async ({
@@ -1267,12 +1268,12 @@ test('RFC-319 WF-40: 校验回执在草稿改动后与资源清单变动后分�
 
   // ② 资源清单变动 ⇒ 草稿一个字节没动，回执照样不作数。
   //    这里新建一个**无关的**代理：`workflowValidationInventorySignature`
-  //    （workflows.edit.tsx:140-167）把整张代理表按 (id, name, updatedAt) 算进签名，
+  //    （workflows.edit.tsx）把整张代理表按 (id, name, updatedAt) 算进签名，
   //    多一行就够了。刻意不去动被引用的那个代理——改它的名字会连带触发定义里
   //    agentName 的同步改写，那样 `draft` 与 `inventory` 两个原因就分不开了。
   await seedAgent(nextName('bump'), ['answer'])
 
-  // 编辑器按 15s 一轮拉取三张资源清单（workflows.edit.tsx:355-375 的 refetchInterval），
+  // 编辑器按 15s 一轮拉取三张资源清单（workflows.edit.tsx 的 refetchInterval），
   // 所以这里给足两轮的窗口，不用固定 sleep。
   await expect(
     panel,
@@ -1398,7 +1399,7 @@ test('RFC-319 WF-56: 内层节点跑出 wrapper 边界时校验面板报警并�
   page,
 }) => {
   // wrapper 有一个持久化的 `size`，而它的成员节点被摆在那个矩形之外——正是
-  // 手改 YAML / 旧导出会留下的那种漂移（workflow.validator.ts:2127-2161）。
+  // 手改 YAML / 旧导出会留下的那种漂移（workflowValidator.ts）。
   const workflow = await seedWorkflow({
     nodes: [
       agentNode('inner', 'rfc319-wfi-alpha', 900, 640),

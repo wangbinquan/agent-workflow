@@ -15,12 +15,12 @@ import { liveSqlitePath } from './storage'
 //     不通要去修网络，镜像目录损坏要删掉重克隆，「尚未取回内容」要去重试任务的
 //     准备步骤（**不是**删镜像），URL 解不开要去恢复 secret.key，`file://` 则是
 //     这条来源已经不再受支持、要把仓推到真远端。把它们糊成同一句「操作失败」，
-//     用户就会拿错误的处方去治。源码里那两段长注释（modules/source-control/infrastructure/local/repositoryMirrorCache.ts 与
-//     1541-1548）记的正是三轮/四轮门实测到的两次误导。
+//     用户就会拿错误的处方去治。源码里那两段长注释（repositoryMirrorCache.ts 的
+//     `refreshCachedRepo`）记的正是三轮/四轮门实测到的两次误导。
 //   * REPO-06 无引用镜像直删（不弹确认框）是磁盘吃紧时的常规动作。它多弹一个确认
 //     框不算灾难，但**删不掉**就意味着磁盘再也收不回来。
 //   * REPO-X5 相反的一半：镜像被**仓库组**引用时服务端 409，而 `/repos` 的行内删除
-//     对这一种**没有**强删出口（确认框只在「有任务引用」时才开，repos.tsx:718-720）。
+//     对这一种**没有**强删出口（确认框只在「有任务引用」时才开，repos.tsx）。
 //     这条锁的就是「409 之后界面上不该凭空长出一个强删按钮」——那会让用户一键把
 //     别人手工编排的组打出一个洞，而组的定义里从此少一个仓、下次启动才发现。
 //   * REPO-12 子模块徽标是「这仓拉下来是不是残的」的唯一信号。用假数据摆出来的
@@ -37,41 +37,47 @@ import { liveSqlitePath } from './storage'
 //   * REPO-X4 从下拉里复用一个已缓存镜像：必须**复用**而不是再克隆一份。复用坏掉
 //     的表征是磁盘上悄悄多出一份同一个仓的镜像，而界面上看不出任何异常。
 //   * REPO-44 `/api/repos/refs` 与 `/files` 的 `path` 是**调用方可控**的，而
-//     `repos:read` 在 user 基线里（permission.ts:945）。白名单破了 = 任何登录用户
+//     `repos:read` 在 user 基线里（permission.ts）。白名单破了 = 任何登录用户
 //     可以枚举 daemon 主机上任意 git 仓的分支与文件清单。同一对接口又是向导里
 //     分支下拉的数据源，所以白名单与下拉必须一起锁。
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check
 // 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1491-1520   刷新：先失效 facets、行不存在 404、urlRedacted 为 NULL → repo-url-unavailable
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1528-1534   file:// → repo-url-file-scheme-unsupported（400）
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1537-1546   lastFetchedAt=0 且目录不在 → repo-cache-not-fetched-yet（409）
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1547-1555   目录不是合法 git dir → repo-cache-corrupt（409）
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1563-1583   fetch 非零 → repo-refresh-failed（502，details.stderr 带 git 原话）
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:266-276     fetch 的真实 argv：`fetch --all --prune --tags`
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1584-1600   子模块同步失败只落行、不失败请求
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1324        attention 视图 = has_submodules=1 且 last_submodule_sync_ok=0
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1634-1690   删除：任务引用 ∪ 仓库组引用 → CachedRepoHasReferencesError(409)
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:884-892     冷克隆 argv：`clone --recurse-submodules [--jobs N]`
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryIntrospection.ts:76-94  ?path= 读取：path 必须落在某个镜像 local_path 之内
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryIntrospection.ts:34-40  isKnownRepoPath：resolve 后同一或以 root+sep 开头
-//   packages/backend/src/routes/tasks.ts:325-334              JSON 启动 deferRepoPreparation=true（先落任务行、后台准备）
-//   packages/backend/src/services/task.ts:2793-2800           延后准备前先 ensureCachedRepoIdentity（落 lastFetchedAt=0 的身份行）
-//   packages/backend/src/modules/task-execution/infrastructure/deferredRepositoryPreparation.ts#runDeferredRepoPreparation  准备失败 → 合成 `__repo_prep__` 行 failed + git 原话上行
-//   packages/shared/src/gitFailureClass.ts:33                  `repository not found` 判 permanent ⇒ 不占重试窗口，秒失败
-//   packages/shared/src/schemas/repoBatchImport.ts:20-28       批量导入**刻意不拒** file://（存量可见不可运行）
-//   packages/frontend/src/routes/repos.tsx:146-158            refresh / remove 两个 mutation，onSuccess 都 invalidate ['cached-repos']
-//   packages/frontend/src/routes/repos.tsx:566-572            refresh.error / remove.error 各自一条 ErrorBanner
-//   packages/frontend/src/routes/repos.tsx:706-729            行内 Refresh / Delete 按钮
-//   packages/frontend/src/routes/repos.tsx:729-733            删除分流：有任务引用才开确认框，否则直删
-//   packages/frontend/src/routes/repos.tsx:771-806            确认框（唯一的 force=1 出口）
-//   packages/frontend/src/components/repos/SubmoduleBadge.tsx:34-63  三态徽标 + title 带 stderr
-//   packages/frontend/src/components/launch/RepoSourceRow.tsx:205-244 下拉：缓存镜像 / 组 / 手工 URL 三类条目
-//   packages/frontend/src/components/launch/RepoSourceRow.tsx:262-266 URL 非法 → repo-source-url-error-N
-//   packages/frontend/src/components/launch/GitPicker.tsx:52-57       分支下拉的数据源 /api/repos/refs?cachedRepoId=（RFC-370 §10 V17）
-//   packages/frontend/src/lib/launch-repo-source.ts:106-128           resolveUrlCachedRepoId：按 canonical key 找镜像登记行 id
-//   packages/frontend/src/routes/tasks.new.tsx:1106-1114              sourceReady：每一行 URL 都要 parse 得动
-//   packages/frontend/src/i18n/en-US.ts:8031-8046                     repo 家族的精确错误文案（未列码走域兜底 + raw）
+//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts
+//     刷新：先失效 facets、行不存在 404、urlRedacted 为 NULL → repo-url-unavailable；
+//     file:// → repo-url-file-scheme-unsupported（400）；
+//     lastFetchedAt=0 且目录不在 → repo-cache-not-fetched-yet（409）；
+//     目录不是合法 git dir → repo-cache-corrupt（409）；
+//     fetch 非零 → repo-refresh-failed（502，details.stderr 带 git 原话）；
+//     fetch 的真实 argv：`fetch --all --prune --tags`；子模块同步失败只落行、不失败请求；
+//     删除：任务引用 ∪ 仓库组引用 → CachedRepoHasReferencesError(409)；
+//     冷克隆 argv：`clone --recurse-submodules [--jobs N]`
+//   packages/backend/src/modules/source-control/infrastructure/repositoryWorkspaceSqlStore.ts
+//     attention 视图 = has_submodules=1 且 last_submodule_sync_ok=0
+//   packages/backend/src/modules/source-control/infrastructure/local/repositoryIntrospection.ts
+//     ?path= 读取：path 必须落在某个镜像 local_path 之内；
+//     isKnownRepoPath：resolve 后同一或以 root+sep 开头
+//   packages/backend/src/modules/task-execution/application/taskRoutes/taskRouteOperations.ts
+//     JSON 启动 deferRepoPreparation=true（先落任务行、后台准备）
+//   packages/backend/src/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant.ts
+//     延后准备前先落 lastFetchedAt=0 的身份行（`ensureCachedRepoIdentity`）
+//   packages/backend/src/modules/task-execution/infrastructure/deferredRepositoryPreparation.ts
+//     准备失败 → 合成 `__repo_prep__` 行 failed + git 原话上行
+//   packages/shared/src/gitFailureClass.ts  `repository not found` 判 permanent ⇒ 不占重试窗口，秒失败
+//   packages/shared/src/schemas/repoBatchImport.ts  批量导入**刻意不拒** file://（存量可见不可运行）
+//   packages/frontend/src/routes/repos.tsx
+//     refresh / remove 两个 mutation，onSuccess 都 invalidate ['cached-repos']；
+//     refresh.error / remove.error 各自一条 ErrorBanner；行内 Refresh / Delete 按钮；
+//     删除分流：有任务引用才开确认框，否则直删；确认框（唯一的 force=1 出口）
+//   packages/frontend/src/components/repos/SubmoduleBadge.tsx  三态徽标 + title 带 stderr
+//   packages/frontend/src/components/launch/RepoSourceRow.tsx
+//     下拉：缓存镜像 / 组 / 手工 URL 三类条目；URL 非法 → repo-source-url-error-N
+//   packages/frontend/src/components/launch/GitPicker.tsx
+//     分支下拉的数据源 /api/repos/refs?cachedRepoId=（RFC-370 §10 V17）
+//   packages/frontend/src/lib/launch-repo-source.ts
+//     resolveUrlCachedRepoId：按 canonical key 找镜像登记行 id
+//   packages/frontend/src/routes/tasks.new.tsx  sourceReady：每一行 URL 都要 parse 得动
+//   packages/frontend/src/i18n/en-US.ts  repo 家族的精确错误文案（未列码走域兜底 + raw）
 //
 // 与既有覆盖的关系（不重复造轮子）：
 //   · `e2e/rfc319-repos-list-and-import.spec.ts` 覆盖 `/repos` 的**列表与导入**
@@ -268,8 +274,8 @@ interface RemoteFixture {
  * 建一个可克隆的裸仓。
  *
  * 一律走 `repoRemoteUrl` 的真远端而不是 `file://`：产品对 `file://` 的处置是
- * 「导得进来但启动 / 刷新都会被拒」（schemas/repoBatchImport.ts:20-28 与
- * modules/source-control/infrastructure/local/repositoryMirrorCache.ts），拿它造夹具等于让整条用户路径跑在一个产品自己判为
+ * 「导得进来但启动 / 刷新都会被拒」（schemas/repoBatchImport.ts 与
+ * repositoryMirrorCache.ts），拿它造夹具等于让整条用户路径跑在一个产品自己判为
  * 半残的形态上。唯一的例外是下面 REPO-05 那条**专门证明这条拒绝**的用例。
  */
 function makeRemote(label: string, build?: (workingDir: string) => void): RemoteFixture {
@@ -294,8 +300,8 @@ function commitAll(workingDir: string, message: string): void {
 /**
  * 给一个镜像造一条「有任务引用」的事实。
  *
- * `refTaskCount` 的三个来源里，`tasks.cached_repo_id`（且该任务没有 task_repos 行）
- * 是最小的一条（gitRepoCache.ts:1118-1128）。这里只需要「被引用」这个事实本身——
+ * `refTaskCount` 的三个来源里，任务请求的来源仓（且该任务还没有仓库挂载行）
+ * 是最小的一条（taskRepositoryUsage.ts）。这里只需要「被引用」这个事实本身——
  * 真跑一个任务再拿它当对照会让这条用例依赖前面几条**都跑成功**，而 Playwright 在
  * 任一用例失败后会换一个 worker 重跑 `beforeAll`（daemon 也就换了一个），那时前面
  * 那些任务并不存在，对照会莫名其妙地失败并掩盖真正的红。
@@ -739,8 +745,8 @@ test('REPO-X4 从下拉里挑一个已缓存镜像启动：任务绑回同一行
   expect(bodies.length, '启动请求不是一条 ⇒ 要么根本没发，要么重复提交了').toBe(1)
   const wire = JSON.parse(bodies[0]!) as { repoUrl?: string; cachedRepoId?: string }
   // 记录**实际**契约：向导对「选中的镜像」发的是它的脱敏 URL（`buildLaunchBody`
-  // 只盖 repoUrl/ref，不盖 cachedRepoId —— packages/frontend/src/lib/launch-repo-source.ts:75-88，
-  // 由 packages/frontend/tests/task-wizard-builders.test.ts:66 锁死）。账本把这条
+  // 只盖 repoUrl/ref，不盖 cachedRepoId —— packages/frontend/src/lib/launch-repo-source.ts，
+  // 由 packages/frontend/tests/task-wizard-builders.test.ts 锁死）。账本把这条
   // 写成「cachedRepoId 路径」，与实现不符；这里按源码实际断言，见文件末尾的说明。
   expect(
     wire.repoUrl ?? wire.cachedRepoId,
@@ -976,7 +982,7 @@ test('REPO-05 刷新失败的五种原因在界面上各说各的：抓取失败
       '看似成功实则零行（见 docs/dev-gotchas.md）',
   ).toHaveLength(1)
 
-  // 5) file:// 被拒：注册面**刻意不拒** file://（schemas/repoBatchImport.ts:20-28
+  // 5) file:// 被拒：注册面**刻意不拒** file://（schemas/repoBatchImport.ts
   //    的定音：存量可见不可运行），所以这一行也是走产品自己的导入建出来的。
   const fileRemote = makeRemote('filescheme')
   const fileMirror = await importMirror(pathToFileURL(fileRemote.barePath).href)
@@ -1048,7 +1054,7 @@ test('REPO-05 刷新失败的五种原因在界面上各说各的：抓取失败
   expect(
     pendingText,
     '「已登记身份、还没取回内容」被说成别的成因 ⇒ 用户按错误的处方去删镜像，' +
-      '而那正好会把任务重试所依赖的那行 id 一起删掉（gitRepoCache.ts:1537-1546 的原话）',
+      '而那正好会把任务重试所依赖的那行 id 一起删掉（repositoryMirrorCache.ts 的原话）',
   ).toContain('has not fetched its content yet')
   expect(pendingText, '没有告诉用户该去重试任务的准备步骤 ⇒ 处方缺失，用户只能猜').toContain(
     "retry the task's repository-preparation step instead of refreshing",
@@ -1068,7 +1074,7 @@ test('REPO-05 刷新失败的五种原因在界面上各说各的：抓取失败
   expect(
     unreadableText,
     'URL 读不出被谎报成「file:// 已不受支持」⇒ 会把用户引向「把仓推到远端」这条' +
-      '完全错误的修法（gitRepoCache.ts:1509-1520 记的正是这次事故）',
+      '完全错误的修法（repositoryMirrorCache.ts 的长注释记的正是这次事故）',
   ).not.toContain('file:// mirrors are no longer a supported remote')
 
   // 5) file:// —— 必须给出**拒绝的理由**，而不是一句通用失败
@@ -1346,7 +1352,7 @@ test('REPO-06 / REPO-X5 无引用镜像直删不弹确认框；被仓库组引�
     '409 之后行却消失了 ⇒ 界面在骗用户「删掉了」，刷新后它会回来',
   ).toBeVisible()
 
-  // 核心：**没有**强删出口。确认框只在「有任务引用」时才开（repos.tsx:729-733），
+  // 核心：**没有**强删出口。确认框只在「有任务引用」时才开（repos.tsx），
   // 组引用这一支既不开框、也不该在别处冒出一个 force 按钮。
   await expect(
     page.getByTestId('repos-delete-confirm'),

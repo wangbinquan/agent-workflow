@@ -13,9 +13,8 @@
 // 提示语；弹窗里的提示（替换预告、兼容性）只作为「用户按下确认前被告知过」的补充。
 //
 // 判据取自源码单一事实源：
-//   components/workflow-editor/ConnectionDialog.tsx:455-495  new / reuse 两支
-//   components/workflow-editor/ConnectionDialog.tsx:525-552  fanoutKind + shard/broadcast
-//   shared/schemas/workflow.ts                                wrapper-fanout 的 shardSourcePort（RFC-354 schema v6）
+//   components/workflow-editor/ConnectionDialog.tsx  new / reuse 两支；fanoutKind + shard/broadcast
+//   shared/schemas/workflow.ts  wrapper-fanout 的 shardSourcePort（RFC-354 schema v6）
 
 import type { Page } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'
@@ -151,7 +150,7 @@ async function openConnectionDialog(page: Page, nodeId: string): Promise<void> {
   await expect(page.getByTestId('connection-submit')).toBeVisible()
 }
 
-/** 目标节点选项的标签是 `<agentName> (<nodeId>)`（ConnectionDialog.tsx:50 nodeLabel）。 */
+/** 目标节点选项的标签是 `<agentName> (<nodeId>)`（ConnectionDialog.tsx nodeLabel）。 */
 async function pickTargetNode(page: Page, nodeId: string): Promise<void> {
   await page.getByTestId('connection-target-node').click()
   await page.getByRole('option', { name: `rfc319-wf19-agent (${nodeId})`, exact: true }).click()

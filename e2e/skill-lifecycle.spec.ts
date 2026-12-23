@@ -165,7 +165,7 @@ test('RFC-319 RES-13: restoring an earlier version rewrites the content and keep
   const v3 = await contentOf(id)
   expect(v3.bodyMd).toBe('# version three\n')
 
-  // 版本行的序号字段是 `versionIndex`（skillVersion.ts:181），不是 version/contentVersion。
+  // 版本行的序号字段是 `versionIndex`（skillVersion.ts），不是 version/contentVersion。
   const versions = await jsonOf<Array<{ versionIndex: number }>>(
     await req(`/api/skills/${id}/versions`),
     'list versions',

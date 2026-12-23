@@ -18,9 +18,9 @@
 // 这里不重复，只补检查器这一段——它此前零 e2e。
 //
 // 判据取自源码单一事实源：
-//   components/canvas/inspector/CodeHostCallEdit.tsx:603-608  method 选项按 allowDestructive 过滤
-//   components/canvas/inspector/CodeHostCallEdit.tsx:846-861  关开关时把 DELETE 改回 GET
-//   modules/resource-catalog/domain/workflowValidator.ts      服务端第二层（已有单测）
+//   components/canvas/inspector/CodeHostCallEdit.tsx
+//     method 选项按 allowDestructive 过滤；关开关时把 DELETE 改回 GET
+//   modules/resource-catalog/domain/workflowValidator.ts  服务端第二层（已有单测）
 
 import type { Page } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'

@@ -18,9 +18,9 @@
 //   ③ 版本冲突三选一——载入远端 / 覆盖远端 / 另存副本，各自的结果两边都读。
 //
 // 判据取自源码单一事实源：
-//   hooks/useWorkgroupAutosave.ts:153-197   适配器的回执逐项校验
-//   components/workgroup/WorkgroupDraftStatus.tsx:179-212  冲突态三个按钮
-//   routes/workgroups.detail.tsx:583-602    副本走 POST /api/workgroups 并跳转
+//   hooks/useWorkgroupAutosave.ts  适配器的回执逐项校验
+//   components/workgroup/WorkgroupDraftStatus.tsx  冲突态三个按钮
+//   routes/workgroups.detail.tsx  副本走 POST /api/workgroups 并跳转
 
 import type { Page } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'

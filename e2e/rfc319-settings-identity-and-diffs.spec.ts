@@ -7,7 +7,7 @@ import { liveSqlitePath } from './storage'
 // 这一批的共同点是「**没人会主动去点、坏了也不报错**」：
 //
 //   * 【CFG-03】设置分区导航在窄屏折叠成一条下拉。折叠这一半今天有覆盖，**「并可
-//     切换」那一半从来没被执行过**——`e2e/rfc319-settings-sections.spec.ts:147-156`
+//     切换」那一半从来没被执行过**——`e2e/rfc319-settings-sections.spec.ts`
 //     的 `clickSectionNav` 写了 compact 分支，但全文件都在 1280 宽跑，那条分支
 //     一次都没进过。它坏掉的形态是：手机上打开设置页，看得见分区名、点了没反应。
 //   * 【CFG-X5】分区导航上的三种徽标是「你在别的分区还有事没办完」的**唯一**提示。
@@ -27,10 +27,10 @@ import { liveSqlitePath } from './storage'
 //     摘要重来一次」的两步确认。它坏掉的形态是一次点击静默吊销 N 个人的凭据，
 //     下一次自动推送才在别人的任务里报错。
 //   * 【CFG-X6】反代部署下 `publicBaseUrl` 是**要粘进 GitLab 的那条地址**的唯一来源
-//     （`webhookEndpoints.ts:87-97` 明确禁止用 `c.req.url`）。没配的时候产品必须
+//     （`webhookEndpoints.ts` 明确禁止用 `c.req.url`）。没配的时候产品必须
 //     **老实说「还给不出完整 URL」并给出路径**，而不是拿请求头拼一个看起来对、
 //     实际打不到的地址出来。这条与 `/.well-known/mcp` 的规则**故意不同**
-//     （`platform/http/publicOrigin.ts`），本用例把两者放在同一次请求里对照。
+//     （`platform/http/publicOrigin.ts` 文件头），本用例把两者放在同一次请求里对照。
 //   * 【UX-39】在线圆点随 `/ws/presence` 实时增删。既有 IAM-42 锁的是**权限门**
 //     （撤权后 4403 关连接、圆点消失），**没有任何用例让第二个账号真的上线 / 下线过**。
 //     它坏掉的形态是：圆点永远停在页面加载那一刻的快照，越看越像「大家都不在线」。
@@ -39,45 +39,49 @@ import { liveSqlitePath } from './storage'
 //     正在追问、刚失败三种处境说成同一件事。
 //   * 【INTENT-X7】工作上下文弹窗重开时要把**已排队/失败**的那条 delta 回填进表单。
 //     不回填的后果不是「少了个便利」——用户会把想加的资源**再选一遍**提交，
-//     而服务端只允许一条未决变更（`workingSet.ts:505-512`），于是他撞上 409，
+//     而服务端只允许一条未决变更（`intentSqlPersistence.ts`），于是他撞上 409，
 //     或者（更坏）漏掉上一条里已经选好的资源，下一轮生成看不到它。
 //   * 【TASK-35】变更页签的主链（真工作树 → 接口 → 面板）已由 REPO-X2 覆盖。
 //     真缺的两薄片：**作用域切换**（今天只有 `e2e/rfc250-*` 用 `page.route` 灌假
 //     数据点过那个下拉，从没走过真实的 `scope=node`）与 **1 MiB 截断提示**
-//     （`modules/source-control/infrastructure/local/gitRepository.ts`）。后者坏掉时用户拿到的是一份**被悄悄砍掉尾巴**的
+//     （`gitRepository.ts` 的 worktreeDiff）。后者坏掉时用户拿到的是一份**被悄悄砍掉尾巴**的
 //     diff，看起来完整。
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链——外链会被 CI 的
 // markdown link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/components/PageSectionNav.tsx:146-161,489-501  56rem 阈值 → compact/desktop 二选一
-//   packages/frontend/src/components/PageSectionNav.tsx:282-301          Badge：tone → data-tone + aria-label
-//   packages/frontend/src/routes/settings.tsx:205-231                    三态徽标的优先级：结果未知 > 服务端已变 > 脏
-//   packages/frontend/src/routes/settings.tsx:240-250                    每个叶子都是真 Link（rail 形态）
-//   packages/frontend/src/routes/settings.tsx:2180-2183                  lastEnabledProviderIsRequired / loginPolicyLocked
-//   packages/frontend/src/routes/settings.tsx:2404-2421                  删除按钮的 disabled + title
-//   packages/frontend/src/routes/settings.tsx:2447                       编辑弹窗的 preventDisable
-//   packages/frontend/src/routes/settings.tsx:3086-3098                  Enabled 开关被 preventDisable 关死
-//   packages/backend/src/auth/oidc/providers.ts:213-230               PATCH enabled=false 的 last-enabled-oidc-required
-//   packages/backend/src/auth/oidc/providers.ts:255-270               DELETE 的 last-enabled-oidc-required
-//   packages/frontend/src/components/settings/CodeHostsSection.tsx:317-359 删除的两步确认（impact → digest 重来）
-//   packages/frontend/src/components/settings/CodeHostsSection.tsx:519-552 ConfirmDialog 的描述与 removeConfirmAgain
-//   packages/backend/src/modules/integration/infrastructure/codeHost/connections.ts:446-499 remove()：撤销确认摘要 + 连带删除个人凭据
-//   packages/backend/src/modules/integration/application/webhookEndpoints.ts#ingressUrlOf  ingressUrl 只由 publicBaseUrl 拼，缺就是 null
-//   packages/frontend/src/components/WebhookEndpointCard.tsx:416-440     有 URL 给复制按钮，没有就给告警条 + 路径
-//   packages/backend/src/platform/http/publicOrigin.ts  /.well-known/mcp 与 webhook 入站 URL 的**不同**规则
-//   packages/frontend/src/hooks/usePresence.ts:52-66,105-131             presence.changed 增量 → store → 圆点
-//   packages/frontend/src/components/PresenceDot.tsx:14-28               online/offline/undefined 三态渲染
-//   packages/backend/src/modules/identity-access/domain/userPresence.ts:9,26-48  连接计数 + 60s 宽限
-//   packages/frontend/src/routes/intent.detail.tsx:624,1184-1212         draft===null 时按 journey.reason 选空态文案
-//   packages/backend/src/modules/intent/domain/journey.ts#projectIntentJourney  journey.reason 的唯一产地
-//   packages/frontend/src/components/IntentMountDialog.tsx:61-82,103     未决 delta 回填 + replacesChangeId
-//   packages/backend/src/services/intent/workingSet.ts:494-521           一条未决变更；replacesChangeId 才允许顶掉
-//   packages/frontend/src/routes/tasks.detail.tsx:441-455,1248-1258      scope=node:<runId> → structural-diff 查询
-//   packages/backend/src/modules/workspace-insight/application/structuralDiff/taskStructuralDiff.ts:329-488
-//                                                                        node 作用域的 between / to-worktree 解析
-//   packages/backend/src/modules/workspace-insight/application/structuralDiff/nodeScope.ts:27-41 resolveNodeScope
-//   packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts  worktreeDiff 的 1 MiB 上限 + truncated
-//   packages/frontend/src/components/changes/ChangeReviewPanel.tsx:615-620 截断提示条
+//   packages/frontend/src/components/PageSectionNav.tsx
+//     56rem 阈值 → compact/desktop 二选一；Badge：tone → data-tone + aria-label
+//   packages/frontend/src/routes/settings.tsx
+//     三态徽标的优先级：结果未知 > 服务端已变 > 脏；每个叶子都是真 Link（rail 形态）；
+//     lastEnabledProviderIsRequired / loginPolicyLocked；删除按钮的 disabled + title；
+//     编辑弹窗的 preventDisable；Enabled 开关被 preventDisable 关死
+//   packages/backend/src/modules/identity-access/infrastructure/oidcProviderRepository.ts
+//     PATCH enabled=false 与 DELETE 的 last-enabled-oidc-required
+//   packages/frontend/src/components/settings/CodeHostsSection.tsx
+//     删除的两步确认（impact → digest 重来）；ConfirmDialog 的描述与 removeConfirmAgain
+//   packages/backend/src/modules/integration/infrastructure/codeHost/connections.ts
+//     remove()：撤销确认摘要 + 连带删除个人凭据
+//   packages/backend/src/modules/integration/application/webhookEndpoints.ts
+//     ingressUrl 只由 publicBaseUrl 拼，缺就是 null
+//   packages/frontend/src/components/WebhookEndpointCard.tsx  有 URL 给复制按钮，没有就给告警条 + 路径
+//   packages/backend/src/platform/http/publicOrigin.ts
+//     /.well-known/mcp 与 webhook 入站 URL 的**不同**规则
+//   packages/frontend/src/hooks/usePresence.ts  presence.changed 增量 → store → 圆点
+//   packages/frontend/src/components/PresenceDot.tsx  online/offline/undefined 三态渲染
+//   packages/backend/src/modules/identity-access/domain/userPresence.ts  连接计数 + 60s 宽限
+//   packages/frontend/src/routes/intent.detail.tsx  draft===null 时按 journey.reason 选空态文案
+//   packages/backend/src/modules/intent/domain/journey.ts  journey.reason 的唯一产地
+//   packages/frontend/src/components/IntentMountDialog.tsx  未决 delta 回填 + replacesChangeId
+//   packages/backend/src/modules/intent/infrastructure/intentSqlPersistence.ts
+//     一条未决变更；replacesChangeId 才允许顶掉
+//   packages/frontend/src/routes/tasks.detail.tsx  scope=node:<runId> → structural-diff 查询
+//   packages/backend/src/modules/workspace-insight/application/structuralDiff/taskStructuralDiff.ts
+//     node 作用域的 between / to-worktree 解析
+//   packages/backend/src/modules/workspace-insight/application/structuralDiff/nodeScope.ts
+//     resolveNodeScope
+//   packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts
+//     worktreeDiff 的 1 MiB 上限 + truncated
+//   packages/frontend/src/components/changes/ChangeReviewPanel.tsx  截断提示条
 //
 // 与既有覆盖的分工（务必不要重复）：
 //   · `e2e/rfc319-settings-sections.spec.ts` —— CFG-01/02/05/07/09/23/26/27/35/36。
@@ -112,7 +116,7 @@ import { liveSqlitePath } from './storage'
 //   * INTENT-X5 账本写「六种空状态（含 applied）」。`projectIntentJourney` 是
 //     `journey.reason` 的**唯一**产地，而它**从不产出 `'applied'`**
 //     （applied 那一档的 reason 是 `checkpoint-ready`），所以
-//     `intent.detail.tsx:1197` 的 applied 分支在产品里不可达。本用例只锁四种
+//     `intent.detail.tsx` 的 applied 分支在产品里不可达。本用例只锁四种
 //     真正驱动得到的状态，不把不可达的分支写成期望。
 
 import {
@@ -286,7 +290,7 @@ test('RFC-319 CFG-03：窄屏把设置分区导航整条折叠成下拉，从下
   page,
 }) => {
   await primeToken(page, daemon)
-  // 390px = iPhone 逻辑宽度，远低于 PageSectionNav.tsx:148 的 56rem 阈值。
+  // 390px = iPhone 逻辑宽度，远低于 PageSectionNav.tsx 的 56rem 阈值。
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${daemon.baseUrl}/settings?tab=git`)
 
@@ -423,7 +427,7 @@ test('RFC-319 CFG-X5：分区导航的三种徽标各挂各的分区、互相分
   await expect(gcBadge).toHaveAttribute('aria-label', 'Server settings changed')
 
   // ③ 结果未知：把保存请求**掐断**（不是回 4xx——那是「已知失败」，走别的分支）。
-  //    这是产品里唯一一条通向 danger 徽标的路径（settings.tsx:211-223）。
+  //    这是产品里唯一一条通向 danger 徽标的路径（settings.tsx）。
   let aborted = 0
   await page.route(`${daemon.baseUrl}/api/config`, async (route) => {
     const method = route.request().method()
@@ -467,7 +471,7 @@ test('RFC-319 CFG-X5：分区导航的三种徽标各挂各的分区、互相分
 // UX-39 [P3] —— 在线圆点随 /ws/presence 实时增删
 // ---------------------------------------------------------------------------
 
-/** 某个用户目录行上的在线点。行用 data-user-id 定位（UserDirectory.tsx:170）。 */
+/** 某个用户目录行上的在线点。行用 data-user-id 定位（UserDirectory.tsx）。 */
 function presenceDot(page: Page, userId: string): Locator {
   return page.locator(`li.user-directory__item[data-user-id="${userId}"] .presence-dot`)
 }
@@ -521,7 +525,7 @@ test('RFC-319 UX-39：另一个账号上线 / 下线时，管理员**不刷新**
     await session.context.close()
   }
 
-  // —— 下线：连接断开后进入 60s 宽限（userPresence.ts:9 的 PRESENCE_GRACE_MS，
+  // —— 下线：连接断开后进入 60s 宽限（userPresence.ts 的 PRESENCE_GRACE_MS，
   //    刻意抵消刷新 / 路由跳转造成的抖动），宽限到期才翻成离线。
   await expect(
     presenceDot(page, bob.id),
@@ -553,7 +557,7 @@ test('RFC-319 CFG-X3：删除 GitLab 连接会连带吊销别人的个人推送�
   const pusher = await createUserAndLogin(daemon, unique('rfc319cfgx3'))
 
   // 连接必须带 transportMappings，端点绑定摘要才有值——没有它就没有「个人凭据
-  // 会被吊销」这件事，两步确认那条分支根本不可达（connections.ts:516-519）。
+  // 会被吊销」这件事，两步确认那条分支根本不可达（connections.ts）。
   await api(daemon, '/api/code-hosts/gitlab', {
     method: 'PUT',
     body: JSON.stringify({
@@ -856,7 +860,7 @@ async function waitForIntentReason(sessionId: string, reason: string): Promise<v
     .toBe(reason)
 }
 
-/** 评审区的空态卡片（`intent.detail.tsx:1201-1212`，无 testid，按类名定位）。 */
+/** 评审区的空态卡片（`intent.detail.tsx`，无 testid，按类名定位）。 */
 function reviewEmpty(page: Page): Locator {
   return page.locator('.intent-session__draft-empty')
 }
@@ -933,14 +937,14 @@ test('RFC-319 INTENT-X5：没有候选可评审时，评审区按 journey.reason
 /**
  * 从 MultiSelect 的弹层里挑一行资源。
  *
- * 选项的可及名是「名称 + 描述」两行拼起来的（`MultiSelect.tsx:364-370`），
+ * 选项的可及名是「名称 + 描述」两行拼起来的（`MultiSelect.tsx`），
  * 所以 `exact: true` 永远匹配不上；按名称**前缀**锚，避免退化成一个能匹配到
  * 任意一行的宽松子串。列表 portal 到 body，因此从 `page` 而不是 dialog 起手。
  */
 async function pickResource(page: Page, name: string): Promise<void> {
   await page.getByRole('option', { name: new RegExp(`^${name}\\b`) }).click()
   // 多选弹层选完不会自己收起（还要继续选），而它 portal 到 body、正好盖住弹窗页脚。
-  // Escape 只收弹层：Dialog 的 ESC 处理会尊重 `defaultPrevented`（Dialog.tsx:214-226），
+  // Escape 只收弹层：Dialog 的 ESC 处理会尊重 `defaultPrevented`（Dialog.tsx），
   // 所以这一下不会把整个弹窗关掉——下一句就是这件事的守卫。
   await page.getByTestId('intent-mount-picker').press('Escape')
   await expect(
@@ -1002,7 +1006,7 @@ test('RFC-319 INTENT-X7：工作上下文弹窗重开时把已排队的那条 de
       '空表单也报出了待办条目 ⇒ 同上',
     ).toHaveCount(0)
 
-    // 选第一个代理并排队。选项的可及名 = 「名称 + 描述」（MultiSelect.tsx:364-370
+    // 选第一个代理并排队。选项的可及名 = 「名称 + 描述」（MultiSelect.tsx
     // 把两行都放进 li），所以按前缀匹配而不是 exact。
     await dialog.getByTestId('intent-mount-picker').click()
     await pickResource(page, first.name)
@@ -1222,8 +1226,8 @@ test('RFC-319 TASK-35：变更页签的作用域下拉切到某个节点时，�
   expect(task.baseCommit, '任务没有基线提交 ⇒ 变更页签本来就不会渲染').toMatch(/^[0-9a-f]{40}$/)
 
   // 造两段「一个节点跑之前」的真实基线。
-  // 注意：`node_runs.pre_snapshot` 今天没有生产写点（RFC-130 删掉 stash 快照后
-  // `gitStashSnapshot` 零生产调用方），所以按生产会写的形态把它种进去，再走
+  // 注意：节点基线的 `pre_snapshot` 今天没有生产写点（RFC-130 把 stash 快照删了，
+  // 那一列只剩读取与回滚两侧还在用），所以按生产会写的形态把它种进去，再走
   // **公共读接口**验证解析链——与 `e2e/rfc319-worktree-and-commit.spec.ts` 的
   // REPO-38c 同一套做法。这一格的产品缺陷已在交付报告 ⑤ 点名。
   writeIntoWorktree(
@@ -1376,7 +1380,7 @@ test('RFC-319 TASK-35：工作树累积 diff 超过 1 MiB 时，接口在正好 
   ).toBe(true)
   expect(
     big.diff.length,
-    '标了截断，正文却不是正好停在 1 MiB ⇒ 上限没有真的生效（util/git.ts:2263-2273）',
+    '标了截断，正文却不是正好停在 1 MiB ⇒ 上限没有真的生效（gitRepository.ts 的 worktreeDiff）',
   ).toBe(1024 * 1024)
 
   await page.reload()
@@ -1432,7 +1436,7 @@ test('RFC-319 CFG-X6：没配 publicBaseUrl 时 webhook 端点老实说「还给
       '粘进 GitLab 之后每一条投递都石沉大海',
   ).toHaveCount(0)
 
-  // —— 两条规则的差异（platform/http/publicOrigin.ts 明确写下的设计）：
+  // —— 两条规则的差异（platform/http/publicOrigin.ts 文件头明确写下的设计）：
   //    同一次请求带着反代头，`/.well-known/mcp` 会**采纳**它（读者此刻正握着这条连接），
   //    而 webhook 入站 URL **仍然是 null**（那条地址要长期有效，猜出来的比诚实的空更坏）。
   const proxied = await api<Array<{ id: string; ingressUrl: string | null }>>(
@@ -1478,7 +1482,7 @@ test('RFC-319 CFG-X6：没配 publicBaseUrl 时 webhook 端点老实说「还给
     '完整 URL 出来了，「还给不出 URL」的告警条还挂着 ⇒ 两种状态叠在一起',
   ).not.toContainText('The full URL is not available yet')
 
-  // 尾斜杠必须被归一化掉（webhookEndpoints.ts:96 的 `replace(/\/+$/,'')`），
+  // 尾斜杠必须被归一化掉（webhookEndpoints.ts 的 `replace(/\/+$/,'')`），
   // 否则拼出来的是 `…/base//webhooks/…`，反代上多一段空路径就是 404。
   const configured = await api<Array<{ id: string; ingressUrl: string | null }>>(
     daemon,

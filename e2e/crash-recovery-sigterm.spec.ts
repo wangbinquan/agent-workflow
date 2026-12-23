@@ -38,7 +38,7 @@ test('SIGTERM (graceful) → task ends interrupted and remains resumable', async
       'A-running-sigterm',
     )
 
-    // SIGTERM walks the graceful-shutdown path: cli/start.ts aborts
+    // SIGTERM walks the graceful-shutdown path: gracefulShutdown.ts aborts
     // in-flight runners (their AbortControllers SIGTERM the opencode child).
     // RFC-202 records this as daemon-restart/interrupted, not a user cancel,
     // so the existing task remains resumable after the daemon returns.

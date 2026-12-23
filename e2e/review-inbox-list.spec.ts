@@ -17,13 +17,11 @@
 // 「页签根本没生效、永远返回全部」也能让每一条断言成立。
 //
 // 判据取自源码单一事实源：
-//   routes/reviews.tsx:40           五个页签 pending / all / approved / rejected / iterated
-//   routes/reviews.tsx:67           页签直接进 `?status=`
-//   routes/reviews.tsx:143-152      按任务分节，标题取任务名
-//   routes/reviews.tsx:176-188      逐行展开按钮（aria-label = Show history / Hide history）
-//   routes/reviews.tsx:267-284      历史按 nodeRunId 懒加载
-//   routes/reviews.tsx:311-317      历史面板表头 `Version history · {{count}}`
-//   routes/reviews.tsx:111-141      error ⇒ ErrorBanner(onRetry)；空态只在 data 已到且为空时渲染
+//   routes/reviews.tsx
+//     五个页签 pending / all / approved / rejected / iterated；页签直接进 `?status=`；
+//     按任务分节，标题取任务名；逐行展开按钮（aria-label = Show history / Hide history）；
+//     历史按 nodeRunId 懒加载；历史面板表头 `Version history · {{count}}`；
+//     error ⇒ ErrorBanner(onRetry)；空态只在 data 已到且为空时渲染
 
 import type { Page } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'

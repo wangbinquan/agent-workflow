@@ -41,36 +41,47 @@
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check
 // 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/backend/src/routes/workgroups.ts:105-124          GET :id/resource-status（成员 agent 闭包的顾问式判定）
-//   packages/backend/src/routes/workgroups.ts:271-328          POST :id/tasks：退役键 → sourceTaskId 可见性 → schema → startExecution
-//   packages/backend/src/services/workgroup/launch.ts:189-262  404 → id fence → version fence → 就绪性 → agent-missing → 闭包完整性
-//   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts evaluateAgentResourceIntegrity（skill-unavailable 等七个 issue code）
-//   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts assertAgentResourceIntegrity ⇒ 422 agent-resources-invalid（不外泄资源名）
-//   packages/backend/src/services/skillBootVerify.ts:293-301   live 树与已提交版本不一致 ⇒ 本次启动隔离
-//   packages/backend/src/services/workgroup/configActions.ts:117-125 终态任务不给改配置
-//   packages/backend/src/modules/task-execution/application/workgroup/taskRoomCommands.ts#createWorkgroupTaskRoomCommands changes 为空 ⇒ 422 workgroup-config-empty
-//   packages/backend/src/services/workgroup/configActions.ts:186-200 移除 leader ⇒ 422 workgroup-config-leader-immutable
-//   packages/backend/src/services/workgroup/configActions.ts:206-213 重名成员 ⇒ 422 workgroup-config-duplicate-member
-//   packages/backend/src/services/workgroup/configActions.ts:286-311 fresh 行合并 + 名单快照比对 ⇒ 409 workgroup-config-conflict
-//   packages/backend/src/services/workgroup/room.ts:340-434    pending-count：dispatched 人类卡 + awaiting_confirmation 完成门，按任务可见性过滤
-//   packages/backend/src/services/workgroup/taskActions.ts:190-221 @成员 ⇒ 直接派单（source='human'，status='dispatched'）
-//   packages/backend/src/services/scheduledTasks.ts:373-390    定时 workgroup payload：可见性校验 + 服务端刷新 workgroupName
-//   packages/shared/src/schemas/scheduledTask.ts:99-105        ScheduledWorkgroupPayloadSchema：一次性 fence 键 z.never()
-//   packages/backend/src/services/scheduleLaunch.ts:63-79      run-now / 到点触发都补 expectedWorkgroupId
-//   packages/backend/src/modules/integration/application/webhookDispatch.ts#renderWebhookLaunch webhook workgroup 渲染：goal 模板 + 空间字段
-//   packages/backend/src/services/webhook/webhookDispatch.ts:657-670 fire 走 startExecution 并补 expectedWorkgroupId
-//   packages/frontend/src/routes/workgroups.detail.tsx:319-331 resourceStatusQuery（真打 /resource-status，不是本地推断）
-//   packages/frontend/src/routes/workgroups.detail.tsx:687-696 launchDisabled 含 resourceStatusQuery.data?.ok === false
-//   packages/frontend/src/routes/workgroups.detail.tsx:795-802 workgroup-resource-integrity-banner
-//   packages/frontend/src/routes/workgroups.detail.tsx:570-591 launch mutation → /tasks/new?kind=workgroup&workgroupId=&workgroupVersion=
-//   packages/frontend/src/routes/workgroups.tsx:157-160        画廊卡片的 launch search（只带 kind + workgroupId）
-//   packages/frontend/src/routes/tasks.new.tsx:1545-1556       immediateGuards：expectedWorkgroupId + expectedWorkgroupVersion
-//   packages/frontend/src/hooks/useWorkgroupSync.ts:22-41      三种帧各自的失效目标
-//   packages/frontend/src/components/shell/InboxFooterButton.tsx:44-57 三路 pending-count 求和
-//   packages/frontend/src/components/shell/InboxDrawer.tsx:190-222 工作组待办行与 d/g 拆分
-//   packages/frontend/src/components/workgroup/WorkgroupTaskConfigDialog.tsx:117-145 空 patch ⇒ 提交键禁用 + 提示
-//   packages/frontend/src/components/ResourcePackageImportDialog.tsx:886-898 expectedRootType 不符的提示横幅
-//   packages/backend/src/services/resourcePackage/closure.ts:100-127 工作组闭包带上 workgroup_members
+//   packages/backend/src/modules/resource-catalog/inbound/http/workgroupRoutes.ts
+//     GET :id/resource-status（成员 agent 闭包的顾问式判定）
+//   packages/backend/src/modules/task-execution/inbound/http/workgroupTaskLaunchRoutes.ts
+//     POST :id/tasks：退役键 → sourceTaskId 可见性 → schema → 启动
+//   packages/backend/src/modules/task-execution/application/launch/taskLaunchArms.ts
+//     createWorkgroupRouteLaunch：404 → id fence → version fence → 就绪性 → agent-missing → 闭包完整性
+//   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts
+//     evaluateAgentResourceIntegrity（skill-unavailable 等七个 issue code）；
+//     assertAgentResourceIntegrity ⇒ 422 agent-resources-invalid（不外泄资源名）
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts
+//     live 树与已提交版本不一致 ⇒ 本次启动隔离
+//   packages/backend/src/modules/task-execution/application/workgroup/taskRoomCommands.ts
+//     updateConfig：终态任务不给改配置；changes 为空 ⇒ 422 workgroup-config-empty；
+//     移除 leader ⇒ 422 workgroup-config-leader-immutable；重名成员 ⇒ 422 workgroup-config-duplicate-member；
+//     写回时配置已被别人换过 ⇒ 409 workgroup-config-conflict；
+//     postMessage：@成员 ⇒ 直接派单（source='human'，status='dispatched'）
+//   packages/backend/src/modules/task-execution/application/workgroup/taskRoomQueries.ts
+//     pending-count：dispatched 人类卡 + awaiting_confirmation 完成门，按任务可见性过滤
+//   packages/backend/src/modules/integration/application/scheduledTasks.ts
+//     定时 workgroup payload：可见性校验 + 服务端刷新 workgroupName
+//   packages/shared/src/schemas/scheduledTask.ts
+//     ScheduledWorkgroupPayloadSchema：一次性 fence 键 z.never()
+//   packages/backend/src/modules/task-execution/infrastructure/taskExecutionTrigger.ts
+//     run-now / 到点触发都按 payload 里冻住的 workgroupId 启动
+//   packages/backend/src/modules/integration/application/webhookDispatch.ts
+//     renderWebhookLaunch：goal 模板 + 空间字段；fireTrigger 按触发器的 launchRefId 启动
+//   packages/backend/src/modules/resource-catalog/application/package/closure.ts
+//     工作组闭包带上 workgroup_members
+//   packages/frontend/src/routes/workgroups.detail.tsx
+//     resourceStatusQuery（真打 /resource-status，不是本地推断）；workgroup-resource-integrity-banner；
+//     launchDisabled 含 resourceStatusQuery.data?.ok === false；
+//     launch mutation → /tasks/new?kind=workgroup&workgroupId=&workgroupVersion=
+//   packages/frontend/src/routes/workgroups.tsx  画廊卡片的 launch search（只带 kind + workgroupId）
+//   packages/frontend/src/routes/tasks.new.tsx
+//     immediateGuards：expectedWorkgroupId + expectedWorkgroupVersion
+//   packages/frontend/src/hooks/useWorkgroupSync.ts  四种帧各自的失效目标
+//   packages/frontend/src/components/shell/InboxFooterButton.tsx  三路 pending-count 求和
+//   packages/frontend/src/components/shell/InboxDrawer.tsx  工作组待办行与 d/g 拆分
+//   packages/frontend/src/components/workgroup/WorkgroupTaskConfigDialog.tsx
+//     空 patch ⇒ 提交键禁用 + 提示
+//   packages/frontend/src/components/ResourcePackageImportDialog.tsx  expectedRootType 不符的提示横幅
 //
 // ## 执行模型
 //
@@ -81,13 +92,13 @@
 // **beforeAll 里刻意重启了一次 daemon**：WG-15 需要一个「成员 agent 的引用闭包坏了」
 // 的状态，而这个状态在产品里只有一条真实通路——受管技能的 live 目录与已提交版本的
 // 内容哈希对不上，于是**下一次启动**的快照复验把它隔离掉
-// （skillBootVerify.ts:293-301 → skill.ts:75-83 → agentResourceIntegrity.ts:230-243）。
+// （skillBootVerify.ts → agentResourceInventory.ts 的 available → agentResourceIntegrity.ts）。
 // 把技能删掉只会得到 `skill-not-found`（而且删除本身被引用守卫挡着），转私有连
 // issue 都不产生（完整性判定不看 ACL）。所以 beforeAll 的顺序是：起 daemon → 播技能、
 // 引用它的 agent、以及以该 agent 为成员的工作组 → 停 daemon → 在 home 里改坏那份
 // live SKILL.md → 用同一个 home 重新起 daemon。这是用例自己制造的环境状态，不是产品缺陷。
 //
-// stub 用默认的 `basic` 模式：它是 workgroup-aware 的（mode-basic.ts:52-60 —— leader
+// stub 用默认的 `basic` 模式：它是 workgroup-aware 的（mode-basic.ts —— leader
 // 一回合就 `wg_decision {action:'done'}`），所以「启动到 done」与「停在完成门上」
 // 两种终局都能确定性地造出来，不依赖任何具名的夹具 agent。
 
@@ -232,7 +243,7 @@ function expectRejection(
 }
 
 /** DELETE / rename 的 body 需要一个合法 ULID 形状的 clientMutationId
- *  （schemas/workgroup.ts:433-440 的 WorkgroupMutationIdSchema）。 */
+ *  （schemas/workgroup.ts 的 WorkgroupMutationIdSchema）。 */
 function newMutationId(): string {
   const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
   let out = '01'
@@ -250,7 +261,7 @@ async function seedUser(tag: string): Promise<SeededUser> {
     {
       method: 'POST',
       // 邮箱不是可选项：RFC-320 起任务的 git 提交身份取自创建者账号，缺邮箱的
-      // 账号连启动都过不去（getUserGitCommitIdentity.ts:31-34 的
+      // 账号连启动都过不去（getUserGitCommitIdentity.ts 的
       // `git-identity-email-missing`）。本文件的多数用例都要真的起任务。
       body: JSON.stringify({
         username,
@@ -417,7 +428,7 @@ async function launchGatedTask(tag: string): Promise<{
     leaderDisplayName: 'Lead',
     maxRounds: 4,
     // 完成门只有在名单里真的有人的时候才生效
-    // （schemas/workgroup.ts:549-554 的 resolveCompletionGate）。
+    // （schemas/workgroup.ts 的 resolveCompletionGate）。
     completionGate: true,
     members: [
       { memberType: 'agent', agentId: leadAgentId, displayName: 'Lead', roleDesc: 'Coordinates' },
@@ -768,9 +779,9 @@ test('RFC-319 WG-09: 工作组详情页的实时同步：另一个标签页改�
     // **刻意不在这里断言**，理由是实测出来的产品行为，不是遗漏：
     // ACL 写在提交后经注入的通知端口触发撤销原因 `resource-acl-changed`（RFC-649）
     // （`packages/backend/src/modules/resource-catalog/composition/resourceAcl.ts`），连接实例**同步**地把每一条活连接标成
-    // `revalidating`（`ws/connections.ts` 的撤销端口）；紧接着 ACL 路由的
-    // `afterUpdate` 才广播 `workgroup.acl.updated`（routes/workgroups.ts:337-341），
-    // 而广播路径对 `revalidating` 的连接是**直接丢帧**（platform/websocket/registry.ts#gatedSubscribe），
+    // `revalidating`（`packages/backend/src/platform/websocket/connections.ts` 的撤销端口）；紧接着
+    // ACL 写的 `afterUpdated` 才广播 `workgroup.acl.updated`（同目录的 `workgroupOperations.ts`），
+    // 而广播路径对 `revalidating` 的连接是**直接丢帧**（ws 登记表的 gatedSubscribe），
     // `workgroups` 通道又没有实现 `resync` 钩子去补发。于是这一帧在同一次 ACL 写
     // 里必然自己把自己挡掉——本用例最初就是按「它应该让本页重新对账」写的，
     // 实跑证明重取次数一次都不涨。详见报告里的产品缺陷条目；这里不把缺陷
@@ -1287,11 +1298,10 @@ test('RFC-319 WG-34: 运行中改任务配置的两道闸：无改动不给提�
   // 会以为这次运行里真的发生过这次调参。
   //
   // （账本这一行还写着「并发 roster 变更 409」。那道闸确实在
-  // configActions.ts:296-303，但它**在 HTTP 面上不可达**：实测六轮 × 八路并发
-  // PUT 全部返回 200（48/48 串行），因为整个 handler 在两次 await 之间就跑完了。
-  // 产品为此专门留了 `beforeWriteTransaction` 这个确定性竞态缝
-  // （configActions.ts:110，用法见 packages/backend/tests/rfc164-workgroups.test.ts:405-430），
-  // 那是它该待的层。这里不写一条靠运气才红的用例。）
+  // taskRoomCommands.ts 的 updateConfig（写回时比对读到的那份配置，不等就报
+  // `workgroup-config-conflict`），但它**在 HTTP 面上撞不出来**：读、改、写都在同一个
+  // 写事务里，写这条用例时实测六轮 × 八路并发 PUT 全部返回 200（48/48 串行）。
+  // 这里不写一条靠运气才红的用例。）
   await json<{ taskStatus?: string }>(
     fx.owner.token,
     `/api/workgroup-tasks/${fx.taskId}/confirm`,
@@ -1827,7 +1837,7 @@ test('RFC-319 WG-45: 启动的五条拒绝路径各有可辨的状态码与原�
     'workgroup-not-ready',
     '成员 agent 已经被删了还能启动 ⇒ 任务会在建完 worktree 之后才在引擎里炸',
   )
-  // 名字这一格给的是**被删掉那个 agent 的名字**（modules/task-execution/application/launch/taskLaunchArms.ts#createWorkgroupRouteLaunch 取
+  // 名字这一格给的是**被删掉那个 agent 的名字**（taskLaunchArms.ts 取
   // `member.agentName`），不是成员在组里的别名——用户要去找的是那个 agent。
   expect(
     { reasons: missing.reasons, names: missing.missingAgentNames },

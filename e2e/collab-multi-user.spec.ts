@@ -314,9 +314,10 @@ test('/ws/tasks list channel filters per-frame by canViewTask (post-fix)', async
   // task id — server-side dropping happens before send, so the bytes
   // never cross the wire.
   //
-  // See packages/backend/src/ws/server.ts handleOpen('tasks-list') for
-  // the gate + extractTaskIdFromListMessage for the per-message taskId
-  // extraction (drops unknown-shape variants by default).
+  // See the 'tasks-list' entry in packages/backend/src/modules/runtime-management/
+  // infrastructure/realtimeWebSocketChannels.ts: frameGate is the gate, and
+  // extractTaskIdFromListMessage does the per-message taskId extraction (drops
+  // unknown-shape variants by default).
   const alice = await createUserAndLogin({
     username: 'alice-collab-3',
     password: 'AliceCollab3#1',
@@ -356,7 +357,7 @@ test('/ws/tasks list channel filters per-frame by canViewTask (post-fix)', async
 
 // ⚠️ RFC-319 T34（审计条目 TASK-32）—— 任务成员面板此前**从未被打开过**。
 //
-// 全仓 `rg task-members e2e/` 只有一处命中：`visual-regression.spec.ts:1993` 的一行
+// 全仓 `rg task-members e2e/` 只有一处命中：`visual-regression.spec.ts` 的一行
 // `toBeVisible`，而且它嵌在一个截图用例（RFC-199 动态工作流预览）里，是顺手加的
 // 存在性锚，与成员管理无关。对话框从没被打开、`members-save` 从没被点、转让所有权
 // 从没被跑过。
@@ -419,7 +420,7 @@ test('RFC-319: task owner grants a collaborator through the members panel, then 
   await panel.getByTestId('members-users-input').click()
   await panel.getByTestId('members-users-input').fill('dave')
   // 结果列表被 portal 到 document.body（原本的 in-panel 下拉会被 .dialog__body 的
-  // 滚动区裁掉、点不到——`rfc099-ownership-acl.spec.ts:190-193` 的注释记着这个用户
+  // 滚动区裁掉、点不到——`rfc099-ownership-acl.spec.ts` 的注释记着这个用户
   // 报过的「搜索用户无法点击」缺陷）。所以选项要从 page 而不是 panel 子树里找。
   await cPage.getByTestId(`members-users-option-${dave.username}`).click()
   // 选择真的落进了 chip（而不是被上面那条早退悄悄丢掉）——这一步把「静默丢弃」
@@ -428,7 +429,7 @@ test('RFC-319: task owner grants a collaborator through the members panel, then 
   // 结果列表是 portal 出来的，且**会盖住 Save 按钮**——用户越多列表越长，覆盖越确定
   // （这条用例单跑时库里只有两三个用户、列表短，所以隔离跑绿、全量跑红）。
   // UserPicker 对 Dialog 内的第一个 Escape 做了 stopPropagation，专门用来只关列表
-  // 不关弹窗（UserPicker.tsx:181-188），正好是这里要的。
+  // 不关弹窗（UserPicker.tsx），正好是这里要的。
   await panel.getByTestId('members-users-input').press('Escape')
   await expect(cPage.getByRole('listbox')).toHaveCount(0)
   await panel.getByTestId('members-save').click()

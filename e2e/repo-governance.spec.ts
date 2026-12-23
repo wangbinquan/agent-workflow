@@ -4,15 +4,15 @@
 //
 //   * 删除挡板：镜像和仓库组都可能被别的东西引用（任务、上层组、计划任务）。
 //     挡板漏掉一次，用户的编排会静默少一个仓，而他要到下次启动才发现——那时已经
-//     想不起是哪次删除造成的（`modules/source-control/infrastructure/local/repositoryMirrorCache.ts#CachedRepoHasReferencesError` 原话）。
+//     想不起是哪次删除导致的（`repositoryMirrorCache.ts` 原话）。
 //   * 凭据脱敏：带 token 的仓库 URL 一旦以明文出现在任何 wire 回执里，那个 token
 //     就等于泄露了。最容易漏的不是正常路径，是**失败路径**——克隆失败时把
 //     git 的原始 stderr 直接回显出去。
 //
 // 判据取自源码单一事实源：
-//   `deleteCachedRepo` / `CachedRepoHasReferencesError`（modules/source-control/infrastructure/local/repositoryMirrorCache.ts）
-//   `deleteRepoGroup` / `RepoGroupHasReferencesError`（source-control application/repositoryGroups.ts:57,597）
-//   `clipAndRedact` / `redactGitUrl`（repoBatchImport.ts:496-506）
+//   `deleteCachedRepo` / `CachedRepoHasReferencesError`（repositoryMirrorCache.ts）
+//   `deleteRepoGroup` / `RepoGroupHasReferencesError`（source-control application/repositoryGroups.ts）
+//   `clipAndRedact` / `redactGitUrl`（repositoryBatchImport.ts）
 //
 // fixture 里的「令牌」刻意**不带任何真实供应商前缀**（`glpat-` / `ghp_` …）：
 // 仓库的 gitleaks 扫描按前缀 + 熵判定，用真实形状的假令牌会让 Static scans 变红，
@@ -131,7 +131,7 @@ test('RFC-319 REPO-13: a repo URL carrying a token never appears in cleartext on
   // 整段回执逐字节不含 token。断言放在**原始文本**上而不是解析后的某个字段，
   // 是因为泄露最可能发生在没人想到的字段里（message / detail / stderr 摘录）。
   // 变异实证记录：真正被这条断言咬住的是 `rowToWire` 的两次 `redactGitUrl`
-  // （repoBatchImport.ts:505-506）——把它们换成原样回显，这里立刻转红。
+  // （repositoryBatchImport.ts）——把它们换成原样回显，这里立刻转红。
   // 反过来，把 `clipAndRedact` 的脱敏摘掉**不会**让它红：本机 git 对无法解析的
   // host 报错时并不回显 URL 里的密码段。所以这条用例锁的是**回执字段**的脱敏，
   // 而不是错误消息的脱敏——后者仍只有单测守着，这里写清免得下一个人误读。
@@ -179,7 +179,7 @@ test('RFC-319 REPO-07: deleting a mirror that a repo group still points at is re
   expect(
     refused.status,
     '被仓库组引用的镜像被直接删掉了 ⇒ 用户手工编排的组会静默少一个仓，' +
-      '而他要到下次启动才发现（gitRepoCache.ts:1598）',
+      '而他要到下次启动才发现（repositoryMirrorCache.ts）',
   ).toBe(409)
   const detail = (await refused.json()) as {
     code: string

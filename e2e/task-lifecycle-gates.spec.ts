@@ -3,15 +3,17 @@
 // 两条都在任务的**两端**，也都属于「错了要很久才发现」的类别：
 //
 //   * 启动门漏 ⇒ 一个看不见某工作流的人可以用它开工。泄漏形式是「任务启动成功」，
-//     完全不像一次越权（`routes/tasks.ts:295` 对同类问题的原话）。
+//     完全不像一次越权（`taskRoutes.ts` 对同类问题的原话）。
 //   * 删除门漏 ⇒ 任务连同它的工作树、节点运行记录、产物一并消失，没有回收站。
 //     删错一次没有任何补救手段。
 //
 // 判据取自源码单一事实源：
-//   `assertWorkflowLaunchable`（services/taskLaunchGate.ts:26）——不可见与不存在
-//     **同形 404**；内置工作流 403；静态校验不过 422。
-//   `deleteTask`（modules/task-execution/application/taskDeletion.ts）—— 非终态 409 `task-not-terminal`。
-//   `assertDeleteConfirm`（platform/http/deleteConfirm.ts:44）—— 逐字回显任务名。
+//   `createTaskExecutionLaunchParticipant`
+//     （modules/task-execution/application/launch/taskExecutionLaunchParticipant.ts）
+//     —— 不可见与不存在**同形 404**；内置工作流 403；静态校验不过 422。
+//   `deleteTask`（modules/task-execution/application/taskDeletion.ts）
+//     —— 非终态 409 `task-not-terminal`。
+//   `assertDeleteConfirm`（platform/http/deleteConfirm.ts）—— 逐字回显任务名。
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -346,10 +348,10 @@ test('RFC-319 TASK-28: deleting a task requires it to be terminal and the name t
 
   // ① 非终态的任务不能删。这条用一个**确定性**停住的任务来证：它停在评审门上
   //    等人拍板，不依赖任何时序窗口。删一个还在跑的任务会留下孤儿进程与孤儿
-  //    工作树，所以这道门必须在确认门之前就挡下来。
+  //    工作树。确认门排在这道门前面，所以这里带上正确的回显，拒绝只可能来自它。
   //
-  //    变异实证记录：这道门有**两处**实现——`taskDelete.ts:93` 的廉价前置检查，
-  //    与 :174 事务锁内的权威复查。只短路前置那道用例仍绿；两道一起短路才转红。
+  //    变异实证记录：这道门有**两处**实现——`taskDeletion.ts` 里拿锁之前的廉价前置检查，
+  //    与删除事务内的权威复查。只短路前置那道用例仍绿；两道一起短路才转红。
   //    判据落在行为上，所以任一层还在这条能力就成立。
   const parkingWorkflow = await seedParkingWorkflow(`rfc319-parking-wf-${++sequence}`)
   const parkedName = `rfc319-parked-${sequence}`

@@ -19,39 +19,42 @@ import { liveSqlitePath } from './storage'
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown
 // link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
 //
-//   * 事件中心四页签与 search 归一化：packages/frontend/src/routes/events.tsx:35-63、506-548
-//   * 四张汇总卡片的口径：packages/frontend/src/routes/events.tsx:589-612
+//   * 事件中心四页签与 search 归一化：packages/frontend/src/routes/events.tsx
+//   * 四张汇总卡片的口径：packages/frontend/src/routes/events.tsx
 //     （待处理投递只数**当前页** items，且只认 pending / claimed）
-//   * 来源树的观察器健康三分支：packages/frontend/src/routes/events.tsx:667-700
-//   * 有效订阅数 = 各来源 subscriptionCount 之和：packages/frontend/src/routes/events.tsx:512-515、593-595
+//   * 来源树的观察器健康三分支：packages/frontend/src/routes/events.tsx
+//   * 有效订阅数 = 各来源 subscriptionCount 之和：packages/frontend/src/routes/events.tsx
 //   * subscriptionCount = 精确活跃 + 路由目录活跃：
-//     packages/backend/src/modules/event-center/application/eventCenterService.ts:318-344
-//   * 订阅审计：统一分页 + 消费者精确筛选：packages/frontend/src/routes/events.tsx:900-995
-//     服务端合并（exact 表 + 路由目录）：eventCenterService.ts:352-403
+//     packages/backend/src/modules/event-center/application/eventCenterService.ts
+//   * 订阅审计：统一分页 + 消费者精确筛选：packages/frontend/src/routes/events.tsx
+//     服务端合并（exact 表 + 路由目录）：eventCenterService.ts 的 listSubscriptionPage
 //     SQL 侧只取 mode='exact' 且 subscriberRef 用 eq：
-//     packages/backend/src/modules/event-center/infrastructure/eventStore.ts#createEventStore
+//     packages/backend/src/modules/event-center/infrastructure/eventStore.ts
 //   * 事件流水：记录范围 / 状态筛选 + 紧凑表格 + 分页：packages/frontend/src/routes/events.tsx
-//     服务端过滤：modules/event-center/infrastructure/eventStore.ts（state / subscriberRef 均为 eq）
+//     服务端过滤：eventStore.ts 的 listDeliveryStatusPage（state / subscriberRef 均为 eq）
 //   * 全局事件记录：只出 catalogVisibility='public' 的事件类型：
-//     modules/event-center/infrastructure/eventStore.ts（两处 join 都带 eq(catalogVisibility,'public')）
-//   * 事件来源下拉的选项源 = catalog.sources：packages/frontend/src/routes/events.tsx:1155-1172
-//   * Webhook 投递审计的三个过滤维度：packages/frontend/src/components/webhooks/DeliveriesPanel.tsx:98-140、166-231
+//     eventStore.ts 的 listEventRecordPage（计数与取行都带 eq(catalogVisibility,'public')）
+//   * 事件来源下拉的选项源 = catalog.sources：packages/frontend/src/routes/events.tsx
+//   * Webhook 投递审计的三个过滤维度：packages/frontend/src/components/webhooks/DeliveriesPanel.tsx
 //   * 仓库下拉的选项源 = /api/webhook-deliveries/repos（投递里出现过的仓库，非平台仓库表）：
-//     packages/backend/src/routes/webhookDeliveries.ts:121-146（递归 CTE loose index scan，天然升序）
-//   * 服务端过滤 + ULID tie-break 翻页：packages/backend/src/routes/webhookDeliveries.ts:56-118
+//     packages/backend/src/modules/integration/infrastructure/webhookDeliveryQueries.ts
+//     （listRepoPaths：递归 CTE loose index scan，天然升序）
+//   * 服务端过滤 + ULID tie-break 翻页：同一文件的 page；路由：
+//     packages/backend/src/modules/integration/inbound/http/webhookDeliveryRoutes.ts
 //   * 投递详情：原始 body + 终态控制审计 + 不可见任务计数：
-//     packages/backend/src/routes/webhookDeliveries.ts:148-238（hiddenTargetCount 的两条分支）
-//     渲染：packages/frontend/src/components/webhooks/DeliveriesPanel.tsx:395-540
-//   * canViewTask（不可见任务的判据）：packages/backend/src/modules/collaboration/application/taskMembership.ts
-//   * 触发规则启停开关 / 删除：packages/frontend/src/components/webhooks/TriggersPanel.tsx:735-800
+//     webhookDeliveryQueries.ts 的 terminalControl（hiddenTargetCount 的两条分支；不可见 =
+//     没有 tasks:read:all，也不是任务的 owner 或成员）
+//     渲染：packages/frontend/src/components/webhooks/DeliveriesPanel.tsx
+//   * 触发规则启停开关 / 删除：packages/frontend/src/components/webhooks/TriggersPanel.tsx
 //   * 停用后不再进入匹配（enabled=true 是 SQL 级筛选）：
-//     packages/backend/src/services/webhook/webhookDispatch.ts:1180-1185
+//     packages/backend/src/modules/integration/infrastructure/webhookDispatchPersistence.ts
 //   * 删除的 fires / streams 级联（FK ON DELETE CASCADE + 运行时 foreign_keys=ON）：
-//     packages/backend/src/db/schema.ts:1412-1466、`openDb`（packages/backend/src/platform/persistence/sqlite/databaseClient.ts）
-//     服务层只删主行：packages/backend/src/services/webhookTriggers.ts:373-381
-//   * /webhooks 三条兼容重定向：packages/frontend/src/routes/webhooks.tsx:26-53
-//   * 触发规则草稿撤销 / 重做：packages/frontend/src/components/webhooks/webhookDraftHistory.ts:16-105
-//     接线：packages/frontend/src/components/webhooks/TriggersPanel.tsx:964-989、1461-1484
+//     packages/backend/src/modules/integration/infrastructure/persistence/schema.ts、
+//     `openDb`（packages/backend/src/platform/persistence/sqlite/databaseClient.ts）
+//     服务层只删主行：packages/backend/src/modules/integration/application/webhookTriggers.ts
+//   * /webhooks 三条兼容重定向：packages/frontend/src/routes/webhooks.tsx
+//   * 触发规则草稿撤销 / 重做：packages/frontend/src/components/webhooks/webhookDraftHistory.ts
+//     接线：packages/frontend/src/components/webhooks/TriggersPanel.tsx
 //
 // 与既有 spec 的分工（刻意不重叠）：
 //   * e2e/rfc319-ui-primitives-a11y.spec.ts UX-X7 —— 同样站在 `/events?tab=deliveries`
@@ -82,9 +85,9 @@ test.setTimeout(240_000)
 // 语料常量 —— 每一条断言的期望值都来自这里，不从服务端回读（回读等于恒真）。
 // ---------------------------------------------------------------------------
 
-/** 事件中心页内所有分页列表的页大小（events.tsx:161 EVENT_AUDIT_PAGE_SIZE）。 */
+/** 事件中心页内所有分页列表的页大小（events.tsx EVENT_AUDIT_PAGE_SIZE）。 */
 const EVENT_PAGE_SIZE = 50
-/** Webhook 投递审计不传 limit ⇒ 后端默认 50（modules/integration/inbound/http/webhookDeliveryRoutes.ts#mountWebhookDeliveryRoutes）。 */
+/** Webhook 投递审计不传 limit ⇒ 后端默认 50（webhookDeliveryRoutes.ts）。 */
 const WEBHOOK_PAGE_SIZE = 50
 
 const ALPHA = 'rfc319-consumer-alpha'
@@ -119,7 +122,7 @@ const BRAVO_PUSH_DELIVERIES = 3
 const BRAVO_PIPELINE_DELIVERIES = 2
 const ALPHA_AUDIT_DELIVERIES = 52
 const BRAVO_AUDIT_DELIVERIES = BRAVO_PUSH_DELIVERIES + BRAVO_PIPELINE_DELIVERIES
-/** 下拉选项应当**恰好**是这五个仓库，且升序（webhookDeliveries.ts:132-143 的 min() 递归）。 */
+/** 下拉选项应当**恰好**是这五个仓库，且升序（webhookDeliveryQueries.ts 的 min() 递归）。 */
 const DELIVERED_REPOS = [
   'alpha/audit',
   'bravo/audit',
@@ -181,7 +184,7 @@ async function api<T>(path: string, init?: RequestInit, token?: string): Promise
   return (body === '' ? null : JSON.parse(body)) as T
 }
 
-/** GitLab 事件体共用的 project 块；四个字段缺一不可（modules/integration/domain/gitlabWebhookAdapter.ts）。 */
+/** GitLab 事件体共用的 project 块；仓库路径与两个 clone 地址缺一不可（gitlabNormalization.ts）。 */
 function project(repoPath: string): Record<string, unknown> {
   return {
     id: 42,
@@ -355,7 +358,8 @@ function sqlText(value: string): string {
  * 直接改投递状态。
  *
  * 平台自己的通知 worker 只认领 subscriberKind ∈ 已注册消费者的种类（当前只有
- * `automation`，见 eventCenterService.ts:668-676 与 cli/start.ts:820-822），所以
+ * `automation`，见 eventCenterService.ts 的 runOneNotification 与
+ * event-center/composition.ts 的 deliveryConsumers），所以
  * `employee-case` / `system` 两种消费者的投递不会被后台改动——种下的状态是稳定的。
  * 种完必须回读自证：`db.exec()` 对多语句脚本里的约束错误不抛异常（docs/dev-gotchas.md）。
  */
@@ -400,7 +404,7 @@ function exactText(value: string): RegExp {
   return new RegExp(`^\\s*${value.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\\s*$`)
 }
 
-/** 打开一个自绘下拉并选中某个选项（Select.tsx:524-590，选项走 mousedown 提交）。 */
+/** 打开一个自绘下拉并选中某个选项（Select.tsx，选项走 mousedown 提交）。 */
 async function chooseOption(page: Page, triggerTestid: string, label: string): Promise<void> {
   await page.getByTestId(triggerTestid).click()
   const listbox = page.locator('ul[role="listbox"].select__listbox--portal')
@@ -469,7 +473,7 @@ async function openSubscriptionAudit(page: Page): Promise<Locator> {
   return list
 }
 
-/** 汇总卡片的数字（events.tsx:589-612 的四张 Card）。 */
+/** 汇总卡片的数字（events.tsx 的四张 Card）。 */
 function summaryValue(page: Page, title: string): Locator {
   return page
     .locator('.event-center-summary .card')
@@ -523,7 +527,7 @@ test.beforeAll(async ({ daemon: sharedDaemon }) => {
 
   // --- 事件中心：订阅 ---------------------------------------------------------
   // alpha 用 employee-case（列表里会渲染「查看任务」入口），bravo / charlie 用 system
-  // （不渲染），两者一起把 events.tsx:963-971 的那条分支两边都走到。
+  // （不渲染），两者一起把 events.tsx 的那条分支两边都走到。
   const alphaSubjects: string[] = []
   for (let i = 1; i <= ALPHA_SUBSCRIPTIONS; i += 1) {
     const subject = `appr-a-${String(i).padStart(3, '0')}`
@@ -679,7 +683,7 @@ test.beforeAll(async ({ daemon: sharedDaemon }) => {
   for (let i = 0; i < BRAVO_PIPELINE_DELIVERIES; i += 1) {
     await deliver(auditEndpoint, 'Pipeline Hook', pipelineFailedBody('bravo/audit'))
   }
-  // 分小批并发：端点级限流是 300/min（modules/integration/application/webhookRateLimiter.ts#ENDPOINT_RATE_LIMIT_PER_MIN），52 条远在闸下；
+  // 分小批并发：端点级限流是 300/min（webhookRateLimiter.ts），52 条远在闸下；
   // 批内先后不定不影响任何断言（本文件只验两页的**集合**互不相交，不验顺序）。
   for (let i = 0; i < ALPHA_AUDIT_DELIVERIES; i += 4) {
     await Promise.all(
@@ -1196,9 +1200,9 @@ test('RFC-319 EVENT-25: 投递审计按事件类型与仓库分别收窄且两�
   await expect(rows.locator('td:first-child strong')).toHaveText(['Push', 'Push', 'Push'])
 
   // --- (d) 翻页：两页的行集合互不相交 ---------------------------------------
-  // receivedAt 只有秒级精度（schema.ts:1392-1394 的 unixepoch()*1000），52 条投递挤在
-  // 同一秒里：排序完全靠 id（ULID）这个 tie-break。它一旦被去掉，OFFSET 翻页会跨页重/漏，
-  // 而界面上一切正常——两页各自都「有行」。
+  // receivedAt 只有秒级精度（列默认值 unixepoch()*1000，integration 的 schema.ts），
+  // 52 条投递挤在同一秒里：排序完全靠 id（ULID）这个 tie-break。它一旦被去掉，OFFSET 翻页会
+  // 跨页重/漏，而界面上一切正常——两页各自都「有行」。
   await chooseOption(page, 'webhook-delivery-filter-event', 'All events')
   await chooseOption(page, 'webhook-delivery-filter-repo', 'alpha/audit')
   await expect(total).toHaveText(`${String(ALPHA_AUDIT_DELIVERIES)} total`)
@@ -1314,7 +1318,7 @@ test('RFC-319 EVENT-26: 看不见那个任务的人在终态控制审计里只�
   page,
 }) => {
   // 任务归属管理员，这个账号既不是 owner 也没有 tasks:read:all（USER_BASELINE 不含它），
-  // 于是 canViewTask 判否（taskCollab.ts:39-48）。
+  // 于是这个任务对它不可见（webhookDeliveryQueries.ts 的 terminalControl）。
   await primeAuth(page, plainUserToken)
   const panel = await openWebhookAudit(page)
   await chooseOption(page, 'webhook-delivery-filter-repo', 'mr/audit')
@@ -1558,7 +1562,7 @@ test('RFC-319 EVENT-X7: 触发规则向导里连续打字算一步、换控件�
     '刚打开的向导上「撤销」是可点的 ⇒ 点下去要么什么都不发生、要么把用户带回一个他没见过的状态',
   ).toBeDisabled()
   await expect(redo).toBeDisabled()
-  // 新规则草稿的默认仓库范围是「前缀」（TriggersPanel.tsx:162 EMPTY_DRAFT.scopeKind），
+  // 新规则草稿的默认仓库范围是「前缀」（TriggersPanel.tsx EMPTY_DRAFT.scopeKind），
   // 所以前缀输入框一开始就在——这条用例改动的是**离开**这个默认值。
   await expect(prefix, '新建向导的默认仓库范围变了 ⇒ 下面这几步换的不是同一个状态').toBeVisible()
 

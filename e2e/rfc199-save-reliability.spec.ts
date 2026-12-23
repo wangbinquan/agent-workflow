@@ -466,7 +466,7 @@ test.describe('RFC-199 G1 — weak-network save reliability', () => {
   //   * following by declaring a conflict — a tab with ZERO local edits gets
   //     locked into "pick a side", and the only honest answer ("take theirs")
   //     is exactly what the reducer was supposed to do on its own
-  //     (workflow-editor-draft.ts:797-806, adoptRemote when clean).
+  //     (workflow-editor-draft.ts, adoptRemote when clean).
   //
   // Adoption must also move `serverRevision`, not just the rendering — hence
   // the final "and can still save" step: if only the display followed, the very

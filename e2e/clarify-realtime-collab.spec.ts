@@ -16,11 +16,10 @@
 //   ② 同事提交了整轮 ⇒ 这一屏转成只读（两个提交键都禁用）。
 //
 // 判据取自源码单一事实源：
-//   hooks/useClarifyWs.ts:56-63          clarify.draft.updated ⇒ 回调 + 失效聚焦轮
-//   hooks/useClarifyWs.ts:64             clarify.answered ⇒ 失效整片澄清面
-//   routes/clarify.detail.tsx:390-420    远端草稿在本地未分叉时被采纳（本地编辑者本地优先）
-//   routes/clarify.detail.tsx:922-925    「X 刚编辑了第 N 题」提示条
-//   routes/clarify.detail.tsx:660        status !== 'awaiting_human' ⇒ readonly
+//   hooks/useClarifyWs.ts  clarify.draft.updated ⇒ 回调 + 失效聚焦轮；clarify.answered ⇒ 失效整片澄清面
+//   routes/clarify.detail.tsx
+//     远端草稿在本地未分叉时被采纳（本地编辑者本地优先）；「X 刚编辑了第 N 题」提示条；
+//     status !== 'awaiting_human' ⇒ readonly
 
 import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -69,7 +68,7 @@ interface SeededUser {
 
 /**
  * 造一个**真正的第二个人**。这条用例绕不开它：草稿提示条对**自己**的编辑是刻意抑制的
- * （`routes/clarify.detail.tsx:182-184`：`frame.editor.userId === myId` 直接 return），
+ * （`routes/clarify.detail.tsx`：`frame.editor.userId === myId` 直接 return），
  * 用同一个身份在「别处」写草稿，界面正确地什么都不显示。第一版正是这么写的、当场红。
  */
 async function createUserAndLogin(username: string, password: string): Promise<SeededUser> {

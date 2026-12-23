@@ -11,7 +11,7 @@
 // 同样能过——而那意味着节点一旦沾过 wrapper 就再也出不来。
 //
 // 判据取自源码单一事实源：
-//   components/canvas/WorkflowCanvas.tsx:2966-3020  onNodeDragStop 里的矩形命中 + 归属补丁
+//   components/canvas/WorkflowCanvas.tsx  onNodeDragStop 里的矩形命中 + 归属补丁
 
 import type { Locator, Page } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'

@@ -39,25 +39,22 @@
 //         而且期间自动保存一直被这份草稿堵着、界面却不解释。
 //
 // 判据取自（纯文本引用，勿改成外链）：
-//   packages/frontend/src/routes/workgroups.detail.tsx:212-217   —— blockReason：transient-member / invalid
-//   packages/frontend/src/routes/workgroups.detail.tsx:523-543   —— onSetLeader / onRemoveMember 焦点交接 / onAddMember
-//   packages/frontend/src/routes/workgroups.detail.tsx:654-661   —— readiness 由**草稿**计算（不是服务端回执）
-//   packages/frontend/src/routes/workgroups.detail.tsx:714-727   —— 启动按钮 disabled={!readiness.ready || launchDisabled}
-//   packages/frontend/src/routes/workgroups.detail.tsx:774-798   —— readiness 横幅：reasons + warnings
-//   packages/frontend/src/routes/workgroups.detail.tsx:840-861   —— 加成员按钮；dynamic_workflow 隐藏「加人类成员」
-//   packages/frontend/src/routes/workgroups.detail.tsx:1111-1125 —— UnsavedChangesGuard 接线与 onDiscard
-//   packages/frontend/src/components/workgroup/WorkgroupForm.tsx:52-58    —— fc / dyn 判定
-//   packages/frontend/src/components/workgroup/WorkgroupForm.tsx:138-166  —— fc 强制 ON + 通知（不改存储）
-//   packages/frontend/src/components/workgroup/WorkgroupForm.tsx:167-226  —— maxRounds / completionGate / clarifyBudget / fanOut
-//   packages/frontend/src/components/workgroup/WorkgroupContextPanel.tsx:283-326 —— 别名/角色输入 + set-leader / remove
-//   packages/frontend/src/components/workgroup/WorkgroupDraftStatus.tsx:56-79    —— phase chip 文案（含 blocked）
-//   packages/frontend/src/components/workgroup/WorkgroupMemberGallery.tsx:90-137 —— 成员卡 testid 与 leader 徽标
-//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx:100-106,155-195 —— blocker + 留下/放弃
-//   packages/frontend/src/lib/workgroup-form.ts:39,472-496       —— 别名禁用字符与逐行校验
-//   packages/shared/src/schemas/workgroup.ts:483-503             —— workgroupLaunchReadiness 单一事实源
-//   packages/backend/src/routes/workgroups.ts:180-208            —— PUT 全量替换 + 版本围栏
-//   packages/backend/src/services/workgroups.ts:1007,1039        —— agent 成员 id 必须真实存在
-//   packages/backend/src/services/workgroups.ts:1109-1132,1134-1158 —— human 成员必须是活跃账号（预检 + 事务内复查）
+//   packages/frontend/src/routes/workgroups.detail.tsx
+//     blockReason：transient-member / invalid；onSetLeader / onRemoveMember 焦点交接 / onAddMember；
+//     readiness 由**草稿**计算（不是服务端回执）；
+//     启动按钮 disabled={!readiness.ready || launchDisabled}；readiness 横幅：reasons + warnings；
+//     加成员按钮；dynamic_workflow 隐藏「加人类成员」；UnsavedChangesGuard 接线与 onDiscard
+//   packages/frontend/src/components/workgroup/WorkgroupForm.tsx
+//     fc / dyn 判定；fc 强制 ON + 通知（不改存储）；maxRounds / completionGate / clarifyBudget / fanOut
+//   packages/frontend/src/components/workgroup/WorkgroupContextPanel.tsx
+//     别名/角色输入 + set-leader / remove
+//   packages/frontend/src/components/workgroup/WorkgroupDraftStatus.tsx  phase chip 文案（含 blocked）
+//   packages/frontend/src/components/workgroup/WorkgroupMemberGallery.tsx  成员卡 testid 与 leader 徽标
+//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx  blocker + 留下/放弃
+//   packages/frontend/src/lib/workgroup-form.ts  别名禁用字符与逐行校验
+//   packages/shared/src/schemas/workgroup.ts  workgroupLaunchReadiness 单一事实源
+//   packages/backend/src/modules/resource-catalog/infrastructure/workgroupMutationParticipant.ts
+//     PUT 全量替换 + 版本围栏；agent 成员 id 必须真实存在；human 成员必须是活跃账号（保存事务内查）
 //
 // 所有「服务端到底存了什么」的断言一律回读 GET /api/workgroups/{id}，不只信回执。
 
@@ -166,7 +163,7 @@ function countPuts(page: Page, workgroupId: string): () => number {
 }
 
 /**
- * 等过自动保存的去抖窗口（useWorkflowEditorDraft.ts:525 默认 1000ms）再数请求。
+ * 等过自动保存的去抖窗口（useWorkflowEditorDraft.ts 默认 1000ms）再数请求。
  * 少于这个时长的等待下断言「一次都没发」是假红保护：那一刻本来就还没到发送时机。
  */
 async function settleAutosaveWindow(page: Page): Promise<void> {
@@ -288,7 +285,7 @@ test('WG-07 / WG-13 配置自动保存：版本只在回执落地后前进，七
       { memberType: 'agent', agentId: leadAgentId, displayName: 'Lead' },
       { memberType: 'agent', agentId: workerAgentId, displayName: 'Builder' },
       // human 成员在场，completionGate / clarifyBudget 两个控件才不是灰的
-      // （WorkgroupForm.tsx:193,211 的 `!hasHumanMember` 门）。
+      // （WorkgroupForm.tsx 的 `!hasHumanMember` 门）。
       { memberType: 'human', userId: humanUserId, displayName: HUMAN_DISPLAY_NAME },
     ],
   })
@@ -653,7 +650,7 @@ test('WG-11 成员校验：重复别名 / @ / 逗号 / 空白当场拦住且一�
     '别名不合法 / 草稿没填完期间仍在往服务端发保存 ⇒ 服务端会拿到半成品或直接 422',
   ).toBe(putsAfterLoad)
   // 把草稿收掉（Close 不算收掉 —— 未完成的 add 草稿故意留在面板拥有者里，
-  // WorkgroupContextPanel.tsx:86-89），否则下一段的阻断原因会一直是这一条。
+  // WorkgroupContextPanel.tsx），否则下一段的阻断原因会一直是这一条。
   await waitForSave(page, group.id, async () => {
     await confirm.click()
   })

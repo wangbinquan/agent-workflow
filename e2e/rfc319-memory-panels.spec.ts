@@ -10,7 +10,7 @@
 //   * MEM-24 / MEM-31（蒸馏任务分区的权限门与深链回落）
 //     —— e2e/memory-distill-gating.spec.ts；
 //   * RFC-045 的手工建 → 编辑 → 批准直线流程 —— e2e/memory-manual-create-edit.spec.ts；
-//   * 「融合」页签的空态 / 错误态互斥与徽章 —— e2e/fusion-review-surface.spec.ts:285。
+//   * 「融合」页签的空态 / 错误态互斥与徽章 —— e2e/fusion-review-surface.spec.ts。
 //     六个记忆面板里的**第六个**（fusion）因此在本文件的 MEM-X6 里被显式跳过，
 //     不是漏掉——见该用例开头的清单。
 //
@@ -35,55 +35,51 @@
 //     等着人审的候选从此彻底消失在视野里。
 //
 // 判据取自源码单一事实源（纯文本引用，勿改成外链）：
-//   packages/frontend/src/routes/memory.tsx:92-94            requestedTab 解析与 distill 回落
-//   packages/frontend/src/routes/memory.tsx:107-114          未知 tab → replace 成 all，hash 保留
-//   packages/frontend/src/routes/memory.tsx:287-297          面板 aria-labelledby + h2 tabIndex=-1
-//   packages/frontend/src/components/PageSectionNav.tsx:419-441  面板卸载后把焦点交还当前分区链接
-//   packages/frontend/src/components/memory/MemoryFormFields.tsx:108-130  validateMemoryForm
-//   packages/frontend/src/components/memory/MemoryFormFields.tsx:174-182  ChipsInput 的 validateTag
-//   packages/frontend/src/components/memory/MemoryFormFields.tsx:198-226  scopeId 档（global 无目标 / 其余走 Select）
-//   packages/frontend/src/components/memory/MemoryDialogShell.tsx:61-65   校验闸 isInvalid
-//   packages/frontend/src/components/memory/MemoryDialogShell.tsx:120-133 只有非 contentState 才渲染 Save
-//   packages/frontend/src/components/memory/MemoryDialogShell.tsx:136-141 loading / error / 表单三态
-//   packages/frontend/src/components/memory/MemoryEditDialog.tsx:39-61    diffAgainst（顺序无关的 tags 比较）
-//   packages/frontend/src/components/memory/MemoryEditDialog.tsx:150-158  空 diff ⇒ 直接关闭，不发 PATCH
-//   packages/frontend/src/components/memory/MemoryEditDialog.tsx:177-183  contentState 接线
-//   packages/frontend/src/components/memory/MemoryApprovalQueue.tsx:60-85 加载 / 错误 / 空三态
-//   packages/frontend/src/components/memory/MemoryApprovalQueue.tsx:106-141 Compare → approve_and_supersede
-//   packages/frontend/src/components/memory/MemoryApprovalQueue.tsx:142-146 memory-approve-error
-//   packages/frontend/src/components/memory/MemoryApprovalQueue.tsx:231-240 Compare 按钮的出现条件
-//   packages/frontend/src/components/memory/MemoryConflictCompareDialog.tsx:37-43,55-68,82-92
-//   packages/frontend/src/components/memory/MemoryAllList.tsx:316-350     三态 + 两种空态文案
-//   packages/frontend/src/components/memory/MemoryAllList.tsx:329-339     有数据时错误横幅与行**并存**
-//   packages/frontend/src/components/memory/MemoryByScopeBrowser.tsx:41-65 五档分组 + 计数 + 每档空态
-//   packages/frontend/src/components/memory/MemoryDistillJobsTable.tsx:62-68 三态
-//   packages/frontend/src/lib/memory.ts:125-131               SCOPE_TABS 五档顺序
-//   packages/backend/src/services/memory.ts:152-200           createManualCandidate 恒置
-//                                                            distillAction / supersedesId = null
-//   packages/backend/src/services/memory.ts:313-333           getMemoryById 的 supersede 祖先链
-//   packages/backend/src/services/memory.ts:365-425           approve_and_supersede 的四条不变量
-//   packages/backend/src/routes/memories.ts:127-140           dropCandidates
-//   packages/shared/src/schemas/memory.ts:131-155             MemoryCreateRequestSchema
+//   packages/frontend/src/routes/memory.tsx
+//     requestedTab 解析与 distill 回落；未知 tab → replace 成 all，hash 保留；
+//     面板 aria-labelledby + h2 tabIndex=-1
+//   packages/frontend/src/components/PageSectionNav.tsx  面板卸载后把焦点交还当前分区链接
+//   packages/frontend/src/components/memory/MemoryFormFields.tsx
+//     validateMemoryForm；ChipsInput 的 validateTag；scopeId 档（global 无目标 / 其余走 Select）
+//   packages/frontend/src/components/memory/MemoryDialogShell.tsx
+//     校验闸 isInvalid；只有非 contentState 才渲染 Save；loading / error / 表单三态
+//   packages/frontend/src/components/memory/MemoryEditDialog.tsx
+//     planAgainst（顺序无关的 tags 比较）；空 diff ⇒ 直接关闭，不发 PATCH；contentState 接线
+//   packages/frontend/src/components/memory/MemoryApprovalQueue.tsx
+//     加载 / 错误 / 空三态；Compare → approve_and_supersede；memory-approve-error；
+//     Compare 按钮的出现条件
+//   packages/frontend/src/components/memory/MemoryConflictCompareDialog.tsx
+//   packages/frontend/src/components/memory/MemoryAllList.tsx
+//     三态 + 两种空态文案；有数据时错误横幅与行**并存**
+//   packages/frontend/src/components/memory/MemoryByScopeBrowser.tsx  五档分组 + 计数 + 每档空态
+//   packages/frontend/src/components/memory/MemoryDistillJobsTable.tsx  三态
+//   packages/frontend/src/lib/memory.ts  SCOPE_TABS 五档顺序
+//   packages/backend/src/modules/memory/infrastructure/memoryCatalogOperations.ts
+//     createManual 恒置 distillAction / supersedesId = null；getById 的 supersede 祖先链；
+//     promote：approve_and_supersede 的四条不变量
+//   packages/backend/src/modules/memory/domain/candidateVisibility.ts  narrowCandidateRows
+//   packages/shared/src/schemas/memory.ts  MemoryCreateRequestSchema
 //
 // **已知缺陷，本文件如实绕开而不锁死**（交付说明里另有汇报）：
-//   `MemoryDialogShell.tsx:34-38` 把 `/api/cached-repos` 的行声明成 `{ id, url, localPath }`，
-//   `:194-196` 的 `reposToOptions` 于是取 `r.url` 当标签；但 RFC-204 早已把明文 `url`
-//   从 wire 上摘掉，服务端实际只回 `urlRedacted`（`packages/shared/src/schemas/cachedRepo.ts:15`、
-//   `packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:358-364`）。结果是 **repo 档的下拉每一行都是空白**。
+//   `MemoryDialogShell.tsx` 把 `/api/cached-repos` 的行声明成 `{ id, url, localPath }`，
+//   它的 `reposToOptions` 于是取 `r.url` 当标签；但 RFC-204 早已把明文 `url`
+//   从 wire 上摘掉，服务端实际只回 `urlRedacted`（`packages/shared/src/schemas/cachedRepo.ts`、
+//   `source-control/infrastructure/local/repositoryMirrorCache.ts`）。结果是
+//   **repo 档的下拉每一行都是空白**。
 //   本文件在 MEM-02 里按**位置**选中它并用服务端回读校验 scopeId，不去断言它的文案——
 //   断言空白等于把这个 bug 锁进测试。
 //
 // **覆盖边界（如实记，免得后人看到「改了没红」误以为没覆盖）**：
-//   * `MemoryFormFields.tsx:125-128` 里 `validateMemoryForm` 的 errTagTooLong /
-//     errTagsTooMany 两支**在 UI 上够不到**——`:174-182` 的 ChipsInput validate
+//   * `MemoryFormFields.tsx` 里 `validateMemoryForm` 的 errTagTooLong /
+//     errTagsTooMany 两支**在 UI 上够不到**——同一文件里 ChipsInput 的 validate
 //     先把越界 token 挡在 commit 之前，state 里根本不会出现越界标签。删掉那两支
 //     本文件照样绿；真正兜住用户那一层的是 chips 自己的错误行，MEM-03 断的是它。
-//   * `routes/memory.tsx:98,184,293` 的 `sectionHeadingRef` 是**死代码**：造出来、
+//   * `routes/memory.tsx` 的 `sectionHeadingRef` 是**死代码**：造出来、
 //     一路传到 h2 上、全仓没有任何地方调用它的 `focus()`。没有行为可断言，
-//     MEM-23 改断 `PageSectionNav.tsx:419-441` 的焦点交还。
-//   * `MemoryAllList.tsx:331-338` 的逐行取消归档错误（`memory-unarchive-error-<id>`）、
-//     `MemoryConflictCompareDialog.tsx:59-60` 里现有记忆详情拉失败的重试分支、
-//     以及两个弹窗的 in-flight disabled 态（`MemoryDialogShell.tsx:115,128`）——均未覆盖。
+//     MEM-23 改断 `PageSectionNav.tsx` 的焦点交还。
+//   * `MemoryAllList.tsx` 的逐行取消归档错误（`memory-unarchive-error-<id>`）、
+//     `MemoryConflictCompareDialog.tsx` 里现有记忆详情拉失败的重试分支、
+//     以及两个弹窗的 in-flight disabled 态（`MemoryDialogShell.tsx`）——均未覆盖。
 //   * `MemoryScopedList.tsx` （资源详情页的「记忆」子页签）不在 /memory 这一屏内，不属本文件。
 //   * repo 档下拉的**文案**（见上一节的已知缺陷）刻意不断言。
 
@@ -159,7 +155,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /**
- * 手工建的记忆初始状态恒为 `candidate`（`services/memory.ts:152-200`，
+ * 手工建的记忆初始状态恒为 `candidate`（`memoryCatalogOperations.ts` 的 createManual，
  * 没有「跳过人审」的捷径）；`approve=true` 时再走一次 promote 把它送进
  * approved 面。
  */
@@ -473,9 +469,9 @@ test('RFC-319 MEM-23: /memory 的分区由 URL 决定——默认落在 All、�
 
   // ⑤ 焦点归宿：Back 把当前面板整个卸掉时，焦点必须落回「当前分区」那条链接，
   //    否则它掉到 <body>，键盘用户要从页首重新 Tab 一遍。
-  //    （现状备注：`routes/memory.tsx:98,184,293` 造了个 sectionHeadingRef 一路传到
+  //    （现状备注：`routes/memory.tsx` 造了个 sectionHeadingRef 一路传到
   //     h2 上，但**全仓没有任何地方调用它的 focus()**——真正兜住这条的是
-  //     `PageSectionNav.tsx:419-441` 的交还逻辑。这里断的是后者。）
+  //     `PageSectionNav.tsx` 的交还逻辑。这里断的是后者。）
   await openApp(page, '/memory?tab=by-scope')
   await page.getByTestId('memory-section-all').click()
   await expect(page.getByTestId('memory-all')).toBeVisible()
@@ -571,7 +567,7 @@ test('RFC-319 MEM-02: 四个非 global 档都能从下拉选中真实目标，�
     if (scopeCase.optionName !== null) {
       await chooseScopeTarget(page, dialog, scopeCase.optionName)
     } else {
-      // repo 档：下拉行的标签因 `MemoryDialogShell.tsx:194-196` 取了 wire 上
+      // repo 档：下拉行的标签因 `MemoryDialogShell.tsx` 取了 wire 上
       // 已不存在的 `url` 而全是空白（见文件头）。这里按位置选中唯一那一个镜像，
       // 并先断言「占位项 + 1 个镜像」以确保 nth(1) 无歧义。
       await dialog.getByRole('combobox', { name: 'Scope target', exact: true }).click()
@@ -593,7 +589,7 @@ test('RFC-319 MEM-02: 四个非 global 档都能从下拉选中真实目标，�
     await dialog.getByTestId('memory-new-dialog-save').click()
     await expect(dialog).toHaveCount(0)
 
-    // 建成之后页面自己翻到审批队列（`routes/memory.tsx:152-155`），
+    // 建成之后页面自己翻到审批队列（`routes/memory.tsx`），
     // 新候选带着正确的 scope 标签出现在那儿。
     await expect(page.getByTestId('memory-section-approval-queue')).toHaveAttribute(
       'aria-current',
@@ -679,7 +675,7 @@ test('RFC-319 MEM-03: 空/超长标题、空/超长正文、非 global 缺目标
   ).toBeVisible()
   await expect(save).toBeDisabled()
 
-  // ⑤ 标签超长：ChipsInput 自己的 validate 先拦（`MemoryFormFields.tsx:174-182`），
+  // ⑤ 标签超长：ChipsInput 自己的 validate 先拦（`MemoryFormFields.tsx`），
   //    所以这条错落在输入框下面，且**这个标签根本没被加进去**。
   //    （如实记：`validateMemoryForm` 里的 errTagTooLong / errTagsTooMany 两支
   //     在 UI 上够不到——ChipsInput 先把越界 token 挡在 commit 之前，
@@ -759,7 +755,7 @@ test('RFC-319 MEM-20: 按 scope 浏览的五档计数与服务端逐档一致，
 
   await openApp(page, '/memory?tab=by-scope')
 
-  // 五档必须**全部**在场且顺序固定（`lib/memory.ts:125-131`）。少一档的后果是
+  // 五档必须**全部**在场且顺序固定（`lib/memory.ts`）。少一档的后果是
   // RFC-248 真撞过的：用户在新表单里建出来的组记忆，在它自己那一档下永远看不到。
   const labels: Record<string, string> = {
     agent: 'Agent',
@@ -971,10 +967,10 @@ test('RFC-319 MEM-11: 冲突候选能并排对比，「批准并取代」之后�
   const existingId = await seedMemory('global', null, existingTitle, existingBody, true)
   const candidateId = await seedMemory('global', null, candidateTitle, candidateBody, false)
 
-  // 冲突标注（distillAction='conflict_with' + supersedesId）**只能由蒸馏产出**：
-  // 手工建的行恒置这两个字段为 null（`modules/memory/infrastructure/memoryCatalogOperations.ts`），
-  // 公开 API 上没有任何写入口。所以这里只改写审批队列那一次读的**标注字段**，
-  // 让 UI 走进冲突分支；随后的 promote 走真实服务端，四条不变量也在服务端核对。
+  // 冲突标注今天没有真实来路：手工建的行恒置 distillAction / supersedesId 为 null
+  // （`memoryCatalogOperations.ts` 的 createManual），蒸馏产出的候选只带 distillAction，
+  // supersedesId 同样恒为 null（`memoryDistiller.ts`）。所以这里只改写审批队列那一次读的
+  // **标注字段**，让 UI 走进冲突分支；随后的 promote 走真实服务端，四条不变量也在服务端核对。
   await page.route(
     (url) =>
       url.pathname === '/api/memories' &&
@@ -1051,7 +1047,7 @@ test('RFC-319 MEM-11: 冲突候选能并排对比，「批准并取代」之后�
     '取代之后对话框没关 ⇒ 用户以为没生效，会再点一次（第二次必然 409）',
   ).toHaveCount(0)
 
-  // 服务端可核对的四条不变量（`services/memory.ts:365-425`）。
+  // 服务端可核对的四条不变量（`memoryCatalogOperations.ts` 的 promote）。
   // 少任何一条，新旧两条都会同时留在 approved 面上，往后每次注入都把
   // 互相矛盾的两条一起塞进 prompt。
   const promoted = await memoryOf(candidateId)
@@ -1151,7 +1147,7 @@ test('RFC-319 MEM-12: 批准失败时页面把失败摆出来，候选留在原�
 //
 // 记忆页一共六个面板。本用例覆盖其中五个：
 //   审批队列 / 全部已批准 / 全部已归档 / 按 scope 浏览 / 蒸馏任务。
-// 第六个「融合」的空态-错误态互斥与重试已由 e2e/fusion-review-surface.spec.ts:285
+// 第六个「融合」的空态-错误态互斥与重试已由 e2e/fusion-review-surface.spec.ts
 // 锁住（`memory-fusion-error` / `memory-fusion-empty`），这里不重复。
 // ---------------------------------------------------------------------------
 
@@ -1303,7 +1299,7 @@ test('RFC-319 MEM-X6: 五个记忆面板拉取失败时都给错误 + 重试，�
 test('RFC-319 MEM-X6: 已经加载出来的行不会被一次失败的后台刷新清空——错误横幅与列表同时在场 @nightly', async ({
   page,
 }) => {
-  // 这一条锁的是 `MemoryAllList.tsx:329-339`：拿到过数据之后再失败，
+  // 这一条锁的是 `MemoryAllList.tsx`：拿到过数据之后再失败，
   // 横幅走 FeedbackStack 与行**并列**，而不是把行整片换掉。
   // 反过来（失败就清空）意味着用户翻着列表，后台一次抖动就让整页内容凭空消失。
   const victimTitle = `rfc319-x6-keepalive-${++sequence}`
@@ -1325,7 +1321,7 @@ test('RFC-319 MEM-X6: 已经加载出来的行不会被一次失败的后台刷�
   expect(rowsBefore, '列表本来就是空的 ⇒ 「行没被清空」证明不了任何东西').toBeGreaterThan(0)
 
   // 触发后台重取的是**一次成功的行内操作**（归档 → onSuccess 里 invalidate
-  // ['memories','all']，`MemoryAllList.tsx:84-90`）：写成功了、紧接着的那一次
+  // ['memories','all']，`MemoryAllList.tsx`）：写成功了、紧接着的那一次
   // 重取失败。这正是「用户刚做完一个动作，页面却整片空掉」的形态。
   // 刻意不用 WS 事件当触发源——那样这条用例会依赖 socket 建连早于本行代码。
   fault.armed = true

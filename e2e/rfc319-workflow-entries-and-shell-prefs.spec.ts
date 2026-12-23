@@ -38,29 +38,42 @@
 //
 // 判据取自源码单一事实源（纯文本引用，勿改成外链——外链会被 CI 的 markdown
 // link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/workflows.tsx:230-277                    快速创建弹窗 → `workflow-create-package` → 导入弹窗（expectedRootType='workflow'）
-//   packages/backend/src/modules/resource-catalog/application/package/serialize.ts#assignSlugs  local slug = `${type}-${名字归一}`
-//   packages/backend/src/modules/resource-catalog/application/package/serialize.ts#liftWorkflowDefinition  导出时 `agentId` 被抬成 `agentRef`
-//   packages/backend/src/services/bundle/lower.ts:277-282                 导入时 `agentRef` 落回 `agentId`（这就是"重新接线"）
-//   packages/backend/src/modules/resource-catalog/application/package/closure.ts  工作流闭包 = 定义里每个节点的 agentId
-//   packages/frontend/src/hooks/useWorkflowSync.ts:66-72                  `workflow.deleted` 帧 → onRemoteDelete
-//   packages/frontend/src/lib/workflow-editor-draft.ts:364-374            REMOTE_DELETED ⇒ deleted 终态；REMOTE_INACCESSIBLE ⇒ inaccessible 终态
-//   packages/frontend/src/hooks/useWorkflowEditorDraft.ts:425-447         "重试访问"是一次**真的** GET，成败分别派发 SUCCEEDED / FAILED
-//   packages/frontend/src/routes/workflows.edit.tsx:429                   初次加载 403/404 ⇒ observeInaccessible
-//   packages/frontend/src/components/workflow-editor/WorkflowDraftStatus.tsx:232-284  inaccessible / deleted 两块终态区
-//   packages/frontend/src/routes/workflows.edit.tsx:940-949               `workflow-launch-cancel` 只在 preparingLaunch 时渲染，点它 = abort
-//   packages/frontend/src/routes/workflows.edit.tsx:681-690               AbortError ⇒ setActionError(null)（取消不算错误）
-//   packages/backend/src/modules/execution-contract/inbound/http/executionContractRoutes.ts:32-60  目录端点剔除 guideJson；精确端点回整份 guideJson
-//   packages/backend/src/modules/execution-contract/domain/model.ts:427-438  ref 形如 `<contractId>@<version>`
-//   packages/backend/src/modules/execution-contract/application/executionContractService.ts:95-101  未知 ref ⇒ 404 execution-contract-not-found
-//   packages/frontend/src/components/IntentEntryButton.tsx:38-50          create 变体带 hint、modify 变体带 mountType/mountId
-//   packages/frontend/src/components/intent/IntentCreateComposer.tsx:76-85  mount ⇒ 请求体带 `mounts` 且**不带** hint
-//   packages/frontend/src/components/canvas/NodeInspector.tsx:110         'code-round' → CodeRoundEdit
-//   packages/frontend/src/components/canvas/inspector/CodeRoundEdit.tsx:23-30  只有 NoticeBanner + 能力提示，没有任何表单控件
-//   packages/frontend/src/components/LanguageSwitch.tsx:73-98             乐观切换 + 明确错误回滚
-//   packages/frontend/src/lib/config-resource.ts:38-43                    **只有 4xx 算明确失败**；5xx 属结果未知（走 ambiguous 分支）
-//   packages/frontend/src/router.tsx:184-188                              scrollRestoration: true
-//   packages/frontend/src/styles.css:5806-5812                            真正滚动的是 `.content`，window 从不滚（.app-shell 锁 100vh）
+//   packages/frontend/src/routes/workflows.tsx
+//     快速创建弹窗 → `workflow-create-package` → 导入弹窗（expectedRootType='workflow'）
+//   packages/backend/src/modules/resource-catalog/application/package/serialize.ts
+//     local slug = `${type}-${名字归一}`；导出时 `agentId` 被抬成 `agentRef`
+//   packages/backend/src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationArms.ts
+//     导入时 `agentRef` 落回 `agentId`（这就是"重新接线"；两种数据库共用这一份）
+//   packages/backend/src/modules/resource-catalog/application/package/closure.ts
+//     工作流闭包 = 定义里每个节点的 agentId
+//   packages/frontend/src/hooks/useWorkflowSync.ts  `workflow.deleted` 帧 → onRemoteDelete
+//   packages/frontend/src/lib/workflow-editor-draft.ts
+//     REMOTE_DELETED ⇒ deleted 终态；REMOTE_INACCESSIBLE ⇒ inaccessible 终态
+//   packages/frontend/src/hooks/useWorkflowEditorDraft.ts
+//     "重试访问"是一次**真的** GET，成败分别派发 SUCCEEDED / FAILED
+//   packages/frontend/src/routes/workflows.edit.tsx  初次加载 403/404 ⇒ observeInaccessible
+//   packages/frontend/src/components/workflow-editor/WorkflowDraftStatus.tsx
+//     inaccessible / deleted 两块终态区
+//   packages/frontend/src/routes/workflows.edit.tsx
+//     `workflow-launch-cancel` 只在 preparingLaunch 时渲染，点它 = abort；
+//     AbortError ⇒ setActionError(null)（取消不算错误）
+//   packages/backend/src/modules/execution-contract/inbound/http/executionContractRoutes.ts
+//     目录端点剔除 guideJson；精确端点回整份 guideJson
+//   packages/backend/src/modules/execution-contract/domain/model.ts  ref 形如 `<contractId>@<version>`
+//   packages/backend/src/modules/execution-contract/application/executionContractService.ts
+//     未知 ref ⇒ 404 execution-contract-not-found
+//   packages/frontend/src/components/IntentEntryButton.tsx
+//     create 变体带 hint、modify 变体带 mountType/mountId
+//   packages/frontend/src/components/intent/IntentCreateComposer.tsx
+//     mount ⇒ 请求体带 `mounts` 且**不带** hint
+//   packages/frontend/src/components/canvas/NodeInspector.tsx  'code-round' → CodeRoundEdit
+//   packages/frontend/src/components/canvas/inspector/CodeRoundEdit.tsx
+//     只有 NoticeBanner + 能力提示，没有任何表单控件
+//   packages/frontend/src/components/LanguageSwitch.tsx  乐观切换 + 明确错误回滚
+//   packages/frontend/src/lib/config-resource.ts
+//     **只有 4xx 算明确失败**；5xx 属结果未知（走 ambiguous 分支）
+//   packages/frontend/src/router.tsx  scrollRestoration: true
+//   packages/frontend/src/styles.css  真正滚动的是 `.content`，window 从不滚（.app-shell 锁 100vh）
 //
 // 与既有覆盖的边界（避免重复）：
 //   * `e2e/config-package-import.spec.ts`（RES-39）覆盖的是**代理 + 技能**包的
@@ -68,7 +81,7 @@
 //     抽取器、不同的 lower 路径、不同的入口页）。
 //   * `e2e/rfc319-workflow-inspector-and-packages.spec.ts` 的 WF-52 覆盖**导出**
 //     围栏；本文件覆盖**导入**。
-//   * `e2e/rfc250-workflow-camera.spec.ts:798-820` 已锁"他处保存 ⇒ 本页重新拉取
+//   * `e2e/rfc250-workflow-camera.spec.ts` 已锁"他处保存 ⇒ 本页重新拉取
 //     且相机不被抢"；本文件补的是同一条能力里**没有**被覆盖的两个终态
 //     （deleted / inaccessible）。
 //   * `e2e/rfc319-intent-access-boundaries.spec.ts` 锁的是两个入口按钮**按
@@ -170,7 +183,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /**
- * `clientMutationId` 是**严格的 ULID**（schemas/workflow.ts:379-382：长度 26 +
+ * `clientMutationId` 是**严格的 ULID**（schemas/workflow.ts：长度 26 +
  * `^[0-7][0-9A-HJKMNP-TV-Z]{25}$`），随手拼一个可读字符串会被 422 拒。
  */
 function mutationId(): string {
@@ -376,7 +389,7 @@ test('RFC-319 WF-02: 从配置包新建工作流——预览列出根工作流�
   const packagePath = join(workDir, `rfc319-wf02-${run}.zip`)
   writeFileSync(packagePath, Buffer.from(await exported.arrayBuffer()))
 
-  // slug 由 serialize.ts:47-54 从「类型 + 名字归一」派生，所以这里可以**精确**
+  // slug 由 serialize.ts 从「类型 + 名字归一」派生，所以这里可以**精确**
   // 预期它是哪两条，而不是「里面有 workflow 字样的那条」。
   const workflowSlug = `workflow-${sourceWorkflowName}`
   const agentSlug = `agent-${sourceAgentName}`
@@ -512,7 +525,7 @@ test('RFC-319 WF-45: 工作流在别处被删除——本页不刷新就从 Save
   await terminal.getByRole('button', { name: 'Return to workflows' }).click()
   await page.waitForURL((url) => url.pathname === '/workflows', { timeout: 30_000 })
   // 终态里的这个动作是用户的显式决定，产品刻意不再二次确认
-  // （workflows.edit.tsx:1080-1085）——如果它弹了确认框，上面的 waitForURL 会超时，
+  // （workflows.edit.tsx）——如果它弹了确认框，上面的 waitForURL 会超时，
   // 这一条则把「弹了但被自动放行」也堵上。
   await expect(page.getByRole('dialog'), '返回列表这一步弹了二次确认').toHaveCount(0)
 })
@@ -594,7 +607,7 @@ test('RFC-319 WF-45: 编辑器开着时权限被收回——下一次自动保�
     ).toHaveText('Saved', { timeout: 30_000 })
     await expect(page.getByTestId('workflow-draft-status-focus')).toHaveCount(0)
     // 被终态扣下的那一笔编辑在恢复后自己落了地——这就是「本地草稿被保留」的
-    // 可验证形态（workflow-editor-draft.ts:980-993 的 REQUEST_SAVE）。判据不是
+    // 可验证形态（workflow-editor-draft.ts 的 REQUEST_SAVE）。判据不是
     // 「位置变了」而是「布局算对了」：夹具里三个节点**全部**叠在 (0,0)，自动
     // 布局的定义就是把它们摊开成互不重叠的坐标。
     await expect
@@ -718,7 +731,7 @@ test('RFC-319 WF-57: 执行合同目录逐条都能按精确 ref 读回自洽的
   ).toBeGreaterThan(0)
 
   // 目录条目**不是**指南的子集，而是它的一份派生投影
-  // （executionContractService.ts:34-52）：schemaId / topLevelFields /
+  // （executionContractService.ts）：schemaId / topLevelFields /
   // agentOutputPort / agentOutputKind 都是算出来的。所以逐条比的不是「长得像」，
   // 而是「每一格都还能从指南算回来」——投影错一格，选择器与运行期就会各按各的
   // 字段走，而两边都不会报错。
@@ -747,7 +760,7 @@ test('RFC-319 WF-57: 执行合同目录逐条都能按精确 ref 读回自洽的
     expect(summary.allowedExecutorKinds).toEqual(guide.allowedExecutorKinds)
 
     // 「可用执行体」与「有没有 transport」是同一件事的两种说法
-    // （domain/model.ts:327-338 的 superRefine）。任一侧掉了，界面会给出一个
+    // （domain/model.ts 的 superRefine）。任一侧掉了，界面会给出一个
     // 选得中却根本注入不进参数的执行体。
     for (const kind of ['agent', 'workflow', 'program'] as const) {
       expect(
@@ -762,7 +775,7 @@ test('RFC-319 WF-57: 执行合同目录逐条都能按精确 ref 读回自洽的
     ).toBe(agentTransport === null ? null : (agentTransport.outputPort ?? 'agent-result'))
     expect(summary.agentOutputKind).toBe(agentTransport?.outputKind ?? null)
 
-    // 目录**刻意不带**整份指南（executionContracts.ts:40-42 的解构剔除）：
+    // 目录**刻意不带**整份指南（executionContractRoutes.ts 的解构剔除）：
     // 它是一次列全部合同的请求，塞进 N 份指南等于每开一次选择器就传一遍全文。
     expect(
       (summary as Record<string, unknown>).guideJson,
@@ -803,7 +816,7 @@ test('RFC-319 WF-57: 执行合同目录逐条都能按精确 ref 读回自洽的
     '不存在的合同与拼错的 ref 给了同一种拒绝 ⇒ 调用方分不清该改哪一边',
   ).toBe('execution-contract-not-found')
 
-  // 目录端点挂的是 digital-employees:read（modules/execution-contract/inbound/http/executionContractRoutes.ts#mountExecutionContractRoutes），
+  // 目录端点挂的是 digital-employees:read（executionContractRoutes.ts），
   // guest 预设里没有这一点。
   const guest = await createUserAndLogin({
     username: `rfc319-wf57-guest-${run}`,
@@ -919,7 +932,7 @@ test('RFC-319 WF-X4: 工作流列表与编辑器的 AI 入口——列表带工�
   ).toEqual([{ resourceType: 'workflow', resourceId: workflowId }])
   expect(
     createBody!.hint,
-    'modify 请求里还带着工件提示 ⇒ 与挂载目标可能互相矛盾（IntentCreateComposer.tsx:82）',
+    'modify 请求里还带着工件提示 ⇒ 与挂载目标可能互相矛盾（IntentCreateComposer.tsx）',
   ).toBeUndefined()
 })
 
@@ -954,7 +967,7 @@ test('RFC-319 WF-X5: code-round 节点的检查器只给只读说明——点名
   await openEditor(page, workflowId, workflowName)
 
   // 画布卡片：能力与轮次是「读者来这里就是想知道的两件事」，桥接断了就退回
-  // 破折号占位（WorkflowCanvas.tsx:3835-3839）。
+  // 破折号占位（WorkflowCanvas.tsx）。
   await expect(
     page.getByTestId('code-round-node-capability'),
     'code-round 卡片没把本轮能力画出来 ⇒ 快照上只剩一个破折号',
@@ -984,7 +997,7 @@ test('RFC-319 WF-X5: code-round 节点的检查器只给只读说明——点名
     editPanel.locator('input, textarea, select, [contenteditable="true"], [role="combobox"]'),
     'code-round 的检查器渲染出了可编辑控件 ⇒ 用户改完既不落库也没人告诉他为什么',
   ).toHaveCount(0)
-  // 预览页签只对 agent-single / call-workgroup / review 开放（NodeInspector.tsx:170-174），
+  // 预览页签只对 agent-single / call-workgroup / review 开放（NodeInspector.tsx），
   // 所以这里必须**只有**一个页签；多出来的那个会是一片空白。
   await expect(page.locator('[data-inspector-content="node"]').getByRole('tab')).toHaveCount(1)
 })
@@ -1007,7 +1020,7 @@ test('RFC-319 UX-28: 管理员切语言写进 daemon 配置；写被明确拒绝
   const zh = sidebar.locator('.language-switch__option[data-lang="zh-CN"]')
   const en = sidebar.locator('.language-switch__option[data-lang="en-US"]')
   // 两个不同的可观察面，缺一不可：
-  //   * `aria-checked` 跟的是 **daemon 的权威值**（LanguageSwitch.tsx:60-65 里
+  //   * `aria-checked` 跟的是 **daemon 的权威值**（LanguageSwitch.tsx 里
   //     `daemonLanguage` 优先于 i18next），
   //   * 侧栏文案跟的是 **i18next 当前语言**——乐观切换只动得了后者。
   // 只看其中一个就分不清「界面切了」与「daemon 真的改了」。
@@ -1026,7 +1039,7 @@ test('RFC-319 UX-28: 管理员切语言写进 daemon 配置；写被明确拒绝
     })
     .toBe('zh-CN')
 
-  // ② 失败一半。注意判据取自 lib/config-resource.ts:38-43：**只有 4xx 才算
+  // ② 失败一半。注意判据取自 lib/config-resource.ts：**只有 4xx 才算
   //    "明确失败"**，5xx 属于结果未知、走的是另一条 ambiguous 分支。所以这里
   //    注入的是 400，否则测的根本不是回滚那条路径。
   let release: (() => void) | null = null
@@ -1091,7 +1104,7 @@ test('RFC-319 UX-37: 后退回到长页面时恢复的是离开前的滚动位�
 }) => {
   await primeAuth(page)
   await page.goto(`${daemon.baseUrl}/docs/api`)
-  // 真正滚动的是 `.content`（AppShell.tsx:223 的 <main>；styles.css:5806-5812
+  // 真正滚动的是 `.content`（AppShell.tsx 的 <main>；styles.css
   // 给它 overflow:auto，而 .app-shell 锁 100vh + overflow:hidden，window 永远不滚）。
   const content = page.getByTestId('app-shell-main')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 })

@@ -12,14 +12,15 @@
 // 具体节点**的等待横幅、答完第二家之后 designer 才跑起来。
 //
 // 判据取自源码单一事实源：
-//   services/clarify/service.ts:634-641   ready ⟺ 每个兄弟 cross-clarify 的本轮都已结清
-//   modules/collaboration/application/clarify/designerReadiness.ts#evaluateDesignerRerunReadiness  没有兄弟的 handler 立即 ready（reassign 增派的情形）
-//   modules/collaboration/domain/clarifyDesignerRerunReadiness.ts#judgeDesignerRerunReadiness  未结清的兄弟进 pendingCrossClarifyNodeIds
-//   routes/clarify.detail.tsx:539-551      提交响应 outcome='designer-waiting' ⇒ 留在页面并弹横幅
-//   routes/clarify.detail.tsx:850-870      横幅逐条列出还差哪些节点（带跳链）
+//   modules/collaboration/domain/clarifyDesignerRerunReadiness.ts
+//     ready ⟺ 每个兄弟 cross-clarify 的本轮都已结清；未结清的兄弟进 pendingCrossClarifyNodeIds
+//   modules/collaboration/application/clarify/designerReadiness.ts
+//     没有兄弟的 handler 立即 ready（reassign 增派的情形）
+//   routes/clarify.detail.tsx
+//     提交响应 outcome='designer-waiting' ⇒ 留在页面并弹横幅；横幅逐条列出还差哪些节点（带跳链）
 //
 // 覆盖边界（如实记）：本条用 `stop` 作答，而 `stop` 按契约**只算结清、不喂反馈**
-// （`modules/collaboration/domain/clarifyDesignerRerunReadiness.ts`）。于是服务端那道 readiness 栅栏在这个 fixture 下
+// （`clarifyDesignerRerunReadiness.ts`）。于是服务端那道 readiness 栅栏在这个 fixture 下
 // **不可观测**——把它整个拆掉（`evaluateDesignerRerunReadiness` 恒 ready）实测**不红**：
 // 反正没有可喂的 source，designer 本来也不会重跑；而界面的等待横幅另有一条独立来源
 // （`crossPeers`，即仍在等人的兄弟轮），照样渲染。
@@ -121,7 +122,7 @@ test.beforeAll(async () => {
       })
     ).id
   // agent 名必须**逐字**是 `designer` / `questioner`：cross-clarify stub 按名字分支
-  // （`mode-cross-clarify.ts:60-72`），别的名字会落进 `other` 分支直接出 output，
+  // （`mode-cross-clarify.ts`），别的名字会落进 `other` 分支直接出 output，
   // 而强制追问模式会当场拒掉它（实撞：第一版用了自定义名，两个提问者全部 failed，
   // 任务以 `clarify-required-output-emitted` 收场）。
   //
@@ -265,7 +266,7 @@ test('答完一家不算数：designer 不许重跑，页面要点名还差谁 @
   // 为什么是「回到这一屏」而不是「提交后原地断言」：**提交完那一瞬间的落点不稳定**。
   // 2026-08-25 CI（macOS shard 1/2）实红一次，trace 里的页面快照是**任务详情页**——
   // 也就是说那次提交走了跳转分支；本机同一条用例每次都留在原地。差别出在提交响应是不是
-  // `designer-waiting`（`clarify.detail.tsx:481-487`：是则把 pending 存进 crossWaiting
+  // `designer-waiting`（`clarify.detail.tsx`：是则把 pending 存进 crossWaiting
   // 留在原地，否则沿用旧的「跳回任务详情」）。落点本身算不算契约、该不该统一，已记进
   // `docs/audit-backlog.md` 交给该域的人判；**这条用例锁的是那句稳定的承诺**：
   // 这一屏必须点名还差哪一家。回访时数据来自 peers 查询（源码注释也写着这条通路是
@@ -325,7 +326,7 @@ test('两家都答完之后：栅栏放行，任务必须往前走而不是无�
 
   // 顺带锁住一条**容易被误读**的契约：两家都以「停止追问」作答时，designer
   // **不会**因此重跑。`stop` 只算「已结清」，不进 External Feedback
-  // （`modules/collaboration/domain/clarifyDesignerRerunReadiness.ts` 逐字写着）。把它写成「答完就重跑」
+  // （`clarifyDesignerRerunReadiness.ts` 逐字写着）。把它写成「答完就重跑」
   // 会让人以为自己的最后一句话被 agent 读到了，而实际上没有。
   expect(
     (await runsOf('designer')).length,

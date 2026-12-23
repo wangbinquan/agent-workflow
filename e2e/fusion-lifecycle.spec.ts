@@ -22,14 +22,16 @@
 // 真实 agent 执行的融合都必然失败**。既有的 `fusion-engine.test.ts` 照不出它：那条
 // 用例把清单直接写进 `task.worktreePath` 并把任务强制置 done，从不跨越隔离边界。
 // 修法是把清单路径登记进 launch-frozen 的 force-include 名册（
-// `services/fusion.ts` 两处 `startTask` + `taskPlatformInputPaths.ts` 的根白名单），
+// `fusionOrchestration.ts` 两处 `tasks.launch` + `taskPlatformInputPaths.ts` 的根白名单），
 // 快判据在 `packages/backend/tests/rfc319-fusion-manifest-merge-back.test.ts`。
 //
 // 判据取自源码单一事实源：
 //   modules/knowledge-evolution/domain/fusionPrompt.ts  MERGER_PROMPT_TEMPLATE / 结果清单契约
-//   modules/knowledge-evolution/application/fusionOrchestration.ts approveFusion：commitSkillVersion + fuseMemoriesTx
-//   services/memoryInject.ts:206 全局 scope 的注入只取 status='approved'
-//   routes/fusions.ts:161        POST /api/fusions/:id/approve
+//   modules/knowledge-evolution/application/fusionOrchestration.ts
+//     approveFusion：版本写入、记忆转 fused 与融合转 done 是同一事务
+//   modules/memory/infrastructure/memoryInjectionReadStore.ts
+//     每个 scope（含全局）的注入只取 status='approved'
+//   modules/knowledge-evolution/inbound/http/fusionRoutes.ts  POST /api/fusions/:id/approve
 
 import { expect, test, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'

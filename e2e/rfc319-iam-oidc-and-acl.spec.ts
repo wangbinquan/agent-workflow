@@ -37,7 +37,7 @@
 //     登录用户都能改写别人的 public 动作模板。本条把「持有权限点」与「不是 owner」
 //     两件事同时摆上台面——只断言 403 而不证明 bob 真的持有那个点，用例会在权限
 //     点被误删时假绿。
-//   * 【IAM-48】内置资源的权限只读：`assertNotBuiltin` 在 ACL PUT 的**事务内**
+//   * 【IAM-48】内置资源的权限只读：`assertNotBuiltin` 在 ACL PUT 真正写入**之前**
 //     那一跳。它坏掉的后果是框架自带的融合代理 / 融合工作流可以被私有化，从此
 //     所有人的技能融合一起挂。
 //   * 【IAM-X1】强制改密：后端在三处发信号（登录回执 `mustChangePassword`、
@@ -47,38 +47,52 @@
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链——外链会被 CI 的
 // markdown link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/auth.tsx:242-255            handleOidcLogin：POST login/start 后整页跳转
-//   packages/frontend/src/routes/auth.tsx:303-338            auth-oidc-method 面板与 aria-label="Login with X" 按钮
-//   packages/frontend/src/stores/auth.ts:44-63               `#aw_session=` 片段消费（模块初始化时机）
-//   packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts  startFlow + buildAuthorizeUrl（PKCE S256 + nonce + state）
-//   packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts#mountOidcAuthRoutes  回调四道前置门：bootstrap / secretBox / 参数 / state / provider / 端点
-//   packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts#mountOidcAuthRoutes  换 token + 取声明；失败一律 friendly(code) 400
-//   packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts#mountOidcAuthRoutes  provisioning 判定 → 建号 / 绑定 → `#aw_session=` 重定向
-//   packages/backend/src/modules/identity-access/domain/oidcProvisioning.ts decideProvisioning 六分支（本文件只走 auto / invite）
-//   packages/backend/src/modules/identity-access/infrastructure/oidcIdentityCrossContext.ts  bindInvitedUserWithIdentity：同一事务里置 active + 插身份
-//   packages/backend/src/modules/identity-access/inbound/http/oidcResponse.ts  友好页文案表 + friendly() 的 HTML 外壳
-//   packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts  resolveEndpoints：discovery 合并 manual + 两级缓存
-//   packages/backend/src/modules/identity-access/infrastructure/oidc/identity.ts#acquireIdentityClaims  id_token + JWKS 可用时走验签路径
-//   packages/backend/src/modules/identity-access/infrastructure/oidc/tokens.ts  换 token 的三种失败形态
-//   packages/backend/src/modules/identity-access/application/oidcProviders.ts#createOidcProvidersService  PATCH 空 clientSecret = 保留原值
-//   packages/backend/src/modules/identity-access/application/oidcProviders.ts  probe：forceFresh + 逐字段来源 + loginReady 判定
-//   packages/backend/src/services/accountAuthPolicy.ts:37-73 writeLocalPasswordIfUnmanaged：有身份就 403
-//   packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes  change-password 的 oidc-password-managed
-//   packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes  forcePasswordChange 时允许省略 oldPassword 并清零
-//   packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes  登录回执的 mustChangePassword
-//   packages/backend/src/services/users.ts:139-154           resetPassword：OIDC 托管拒绝 + force 落库
-//   packages/frontend/src/components/account/AccountSecurityPanel.tsx:34-43  托管账号不渲染改密表单
-//   packages/frontend/src/components/users/EditUserDialog.tsx:200-217        托管账号不渲染重置按钮
-//   packages/backend/src/services/resourceAcl.ts:814-822     ACL 的 OCC 围栏（resource id + revision）
-//   packages/backend/src/services/resourceAcl.ts:897         每次成功 PUT 单调 +1
-//   packages/frontend/src/components/AclPanel.tsx:264-275    保存失败后刷新权威快照、草稿围栏保持冻结
-//   packages/backend/src/routes/resourceAcl.ts:184-185       assertNotBuiltin 在锁内的新鲜行上执行
-//   packages/backend/src/modules/resource-catalog/domain/systemResources.ts:43-44   两个内置行的确定性 id
-//   packages/backend/src/routes/agents.ts:113                excludeBuiltinAgents 把内置行从用户面列表里剥掉
-//   packages/backend/src/modules/development-automation/application/configOperationHandlers.ts requireEditable / requireGovernable 的分档
-//   packages/backend/src/services/resourceAcl.ts:643-660     requireResourceEdit → resource-read-only
-//   packages/backend/src/services/resourceAcl.ts:621-633     requireResourceGovern → resource-govern-owner-only
-//   packages/shared/src/schemas/permission.ts:979-982        user 预设持有 action-templates 的 update / archive
+//   packages/frontend/src/routes/auth.tsx
+//     handleOidcLogin：POST login/start 后整页跳转；
+//     auth-oidc-method 面板与 aria-label="Login with X" 按钮
+//   packages/frontend/src/stores/auth.ts  `#aw_session=` 片段消费（模块初始化时机）
+//   packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts
+//     login/start：buildAuthorizeUrl（PKCE S256 + nonce + state）；
+//     回调的前置门：bootstrap / 参数 / state / provider / clientSecret / 端点；
+//     换 token + 取声明，失败一律 friendly(code) 400；
+//     provisioning 判定 → 建号 / 绑定 → `#aw_session=` 重定向
+//   packages/backend/src/modules/identity-access/domain/oidcProvisioning.ts
+//     decideProvisioning 六分支（本文件只走 auto / invite）
+//   packages/backend/src/modules/identity-access/infrastructure/oidcIdentityCrossContext.ts
+//     bindInvitedUserWithIdentity：同一事务里置 active + 插身份
+//   packages/backend/src/modules/identity-access/inbound/http/oidcResponse.ts
+//     友好页文案表 + friendly() 的 HTML 外壳
+//   packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts
+//     resolveEndpoints：discovery 合并 manual + 两级缓存
+//   packages/backend/src/modules/identity-access/infrastructure/oidc/identity.ts
+//     acquireIdentityClaims：id_token + JWKS 可用时走验签路径
+//   packages/backend/src/modules/identity-access/infrastructure/oidc/tokens.ts
+//     exchangeCodeForTokens：换 token 的失败形态
+//   packages/backend/src/modules/identity-access/application/oidcProviders.ts
+//     PATCH 空 clientSecret = 保留原值
+//   packages/backend/src/modules/identity-access/infrastructure/oidc/providerProbe.ts
+//     probe：forceFresh + 逐字段来源 + ok 判定
+//   packages/backend/src/modules/identity-access/infrastructure/authPersistence.ts
+//     writeLocalPasswordIfUnmanaged：有身份就 403
+//   packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts
+//     change-password 的 oidc-password-managed；登录回执的 mustChangePassword；
+//     forcePasswordChange 时允许省略 oldPassword 并清零
+//   packages/backend/src/modules/identity-access/application/commands/resetUserPassword.ts
+//     resetPassword：OIDC 托管拒绝 + force 落库
+//   packages/frontend/src/components/account/AccountSecurityPanel.tsx  托管账号不渲染改密表单
+//   packages/frontend/src/components/users/EditUserDialog.tsx  托管账号不渲染重置按钮
+//   packages/backend/src/modules/resource-catalog/application/resourceAcl.ts
+//     ACL 的 OCC 围栏（resource id + revision）；每次成功 PUT 单调 +1；
+//     内置行的 PUT 在写事务之前就被 assertMutable（即 assertNotBuiltin）拒掉
+//   packages/frontend/src/components/AclPanel.tsx  保存失败后刷新权威快照、草稿围栏保持冻结
+//   packages/backend/src/modules/resource-catalog/domain/systemResources.ts  两个内置行的确定性 id
+//   packages/backend/src/modules/resource-catalog/application/agents/agentApplication.ts
+//     excludeBuiltin：把内置行从用户面列表里剥掉
+//   packages/backend/src/modules/development-automation/application/configOperationHandlers.ts
+//     requireEditable / requireGovernable 的分档
+//   packages/backend/src/modules/resource-catalog/application/resourceAuthorization.ts
+//     requireResourceEdit → resource-read-only；requireResourceGovern → resource-govern-owner-only
+//   packages/shared/src/schemas/permission.ts  user 预设持有 action-templates 的 update / archive
 //
 // 与既有覆盖的分工（务必不重复）：
 //   · `e2e/oidc-provisioning-refusals.spec.ts` —— IAM-08 的三条**拒绝**分支
@@ -128,7 +142,7 @@ const IDP_CLIENT_SECRET = 'rfc319-iam-fake-idp-secret'
 const IDP_KID = 'rfc319-iam-key-1'
 const PASSWORD = 'Rfc319IamPass!1'
 
-/** RFC-223 PR-4 的确定性内建 id（modules/resource-catalog/domain/systemResources.ts:43-44）。 */
+/** RFC-223 PR-4 的确定性内建 id（modules/resource-catalog/domain/systemResources.ts）。 */
 const BUILTIN_MERGER_AGENT_ID = '00000000000000000000000001'
 const BUILTIN_FUSION_WORKFLOW_ID = '00000000000000000000000002'
 
@@ -165,7 +179,7 @@ interface AuthorizeRequestRecord {
 /**
  * 一个 realm = 一个独立 issuer 路径。**必须一条用例一个 realm**：daemon 的
  * discovery 正缓存按 issuerUrl key、TTL 一小时，jose 的 RemoteJWKSet 按
- * jwks_uri key 且与进程同寿（modules/identity-access/infrastructure/oidc/endpoints.ts），共用 issuer 会让
+ * jwks_uri key 且与进程同寿（infrastructure/oidc/endpoints.ts），共用 issuer 会让
  * 前一条用例的成功状态渗进后一条的失败断言里。
  */
 interface IdpRealm {
@@ -798,7 +812,7 @@ test('RFC-319 IAM-07: 从 /auth 点身份提供方按钮走完授权码回环，
   const created = after.find((row) => row.username === alice.preferredUsername)
   expect(created).toMatchObject({
     email: alice.email,
-    // IdP 已经验过身份，所以新账号直接 active（modules/identity-access/inbound/http/oidcAuthRoutes.ts#mountOidcAuthRoutes）。
+    // IdP 已经验过身份，所以新账号直接 active（oidcAuthRoutes.ts 的 createUserWithIdentity）。
     status: 'active',
     hasOidcIdentity: true,
   })
@@ -1463,7 +1477,7 @@ test('RFC-319 IAM-33: 权限面板撞上并发 ACL 改动时保存被 409 挡住
 
     await page.getByTestId('acl-save').click()
 
-    // 判据一：弹窗**不许关**。一次成功的保存才关弹窗（AclPanel.tsx:256）；
+    // 判据一：弹窗**不许关**。一次成功的保存才关弹窗（AclPanel.tsx）；
     // 撞了 409 还关，用户就得到了一个「已保存」的假信号。
     await expect(
       panel,
@@ -1532,7 +1546,7 @@ test('RFC-319 IAM-X1: 管理员勾了「下次登录必须改密」之后，后�
     const passwords = resetDialog.locator('input[type="password"]')
     await passwords.nth(0).fill(NEW_PASSWORD)
     await passwords.nth(1).fill(NEW_PASSWORD)
-    // Switch 落的是 <input type="checkbox">（components/Form.tsx:452-465），
+    // Switch 落的是 <input type="checkbox">（components/Form.tsx），
     // 无障碍名取自包裹 label 的全部文本，所以按前缀正则认。
     const forceSwitch = resetDialog.getByRole('checkbox', {
       name: /^Require another password change at next sign-in/,
@@ -1561,8 +1575,8 @@ test('RFC-319 IAM-X1: 管理员勾了「下次登录必须改密」之后，后�
     await page.goto(`${daemon.baseUrl}/auth`)
     const daemonOrigin = new URL(daemon.baseUrl).origin
     // 本文件前面的用例会在同一个 daemon 上留下启用的 provider，于是登录页的首选
-    // 方法变成 OIDC（auth.tsx:40-46 把 oidc 排在 password 之前）。方法选择器只在
-    // 「不止一种方法」时渲染，而且 auth.tsx:370-378 刻意只挂载当前方法的凭证表单。
+    // 方法变成 OIDC（auth.tsx 把 oidc 排在 password 之前）。方法选择器只在
+    // 「不止一种方法」时渲染，而且 auth.tsx 刻意只挂载当前方法的凭证表单。
     // 先等 discovery 收敛，再切到 Password；抢首个 success render 里短暂挂载的密码
     // 表单会和随后把 active 改成 OIDC 的 effect 竞争。
     const passwordForm = page.getByTestId('auth-password-form')
@@ -1631,17 +1645,17 @@ test('RFC-319 IAM-X1: 管理员勾了「下次登录必须改密」之后，后�
 // 【前端对 forcePasswordChange 零消费】—— `grep -rn "mustChangePassword\|
 // forcePasswordChange" packages/frontend/src` 零命中。管理员在
 // `ResetUserPasswordDialog` 里勾上的那个开关（默认就是开）会让后端在
-// `modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes` 的登录回执里回 `mustChangePassword: true`，也会让
-// `modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes` 在这次改密里放行省略的 `oldPassword`；但登录页拿到
-// 回执之后直接 `setToken` + 跳转（`routes/auth.tsx:201-206`），没有任何界面把
+// `authRoutes.ts` 的登录回执里回 `mustChangePassword: true`，也会让
+// `POST /api/auth/change-password` 在这次改密里放行省略的 `oldPassword`；但登录页拿到
+// 回执之后直接 `setToken` + 跳转（`routes/auth.tsx`），没有任何界面把
 // 用户引到改密处。实际后果：管理员发出去的临时口令会被长期使用，而「必须改密」
 // 这件事只存在于数据库列里。本条用例因此只锁后端三处信号，**不锁**跳转目的地
 // ——将来补上引导页时这条用例应当依旧全绿。
 //
 // 【内置资源的权限弹窗仍然可写】—— `getResourceAcl` 的 `canManage` 只看
-// `canGovernAccess`（modules/resource-catalog/application/resourceAcl.ts#createResourceAclApplication），不看 `builtin`，所以持有
+// `canGovernAccess`（application/resourceAcl.ts），不看 `builtin`，所以持有
 // `resource-acl:bypass` 的管理员在面板上会看到可用的「保存」按钮，而
-// `routes/resourceAcl.ts:184-185` 的 `assertNotBuiltin` 一定会把这次保存打回。
+// 同一个文件里 PUT 的 `assertMutable`（`assertNotBuiltin`）一定会把这次保存打回。
 // 本条用例锁的是服务端拒绝 + 列表里没有入口这两件确定的事，没有把「按钮可点」
 // 写成期望（那是缺陷现状，不是契约）。
 // ---------------------------------------------------------------------------

@@ -8,20 +8,20 @@ import { liveSqlitePath, liveSqliteGeneration } from './storage'
 // 上成立**的缺陷（见文件末尾「未覆盖 / 已发现缺陷」）。
 //
 // 判据全部取自源码：
-//   * doctor 的检查清单与顺序 → `packages/backend/src/cli/doctor.ts:28-89`；
-//     排版 `  ✓/✗ <name>: <message>` 与收尾结论 → 同文件 `516-523`；
-//     退出码由 `packages/backend/src/main.ts:96-101` 决定（任一项 ok=false → 1）。
-//   * 各诊断项：git 地板 `modules/system-operations/domain/doctorDiagnostics.ts#evaluateGitCheck`（`MIN_GIT_VERSION` 见
-//     `platform/workspace/local/gitVersion.ts:60-68`）、ssh 忠告 `doctor.ts:314-326`、
-//     secret 权限 `modules/system-operations/infrastructure/local/doctorDiagnostics.ts`、migrations `modules/system-operations/domain/doctorDiagnostics.ts#evaluateMigrationsStatus`、
-//     provider-aware DB 完整性 `doctor.ts:111-183` 与
-//     `platform/persistence/databaseOperationalAdapter.ts`、备份健康 `doctor.ts:170-198`、
-//     密封凭据 `modules/system-operations/infrastructure/local/doctorDiagnostics.ts`、lifecycle `doctor.ts:214-262`。
+//   * doctor 的检查清单与顺序 →
+//     `packages/backend/src/modules/system-operations/application/doctorDiagnostics.ts`；
+//     排版 `  ✓/✗ <name>: <message>` 与收尾结论 →
+//     `packages/backend/src/modules/system-operations/domain/doctorDiagnostics.ts`；
+//     退出码由 `packages/backend/src/main.ts` 决定（任一项 ok=false → 1）。
+//   * 各诊断项：git 地板（`MIN_GIT_VERSION` 见 `platform/contracts/gitVersion.ts`）、ssh 忠告与
+//     migrations 的判定同在那份 `domain/doctorDiagnostics.ts`；secret 权限、provider-aware DB
+//     完整性、备份健康、密封凭据、lifecycle →
+//     `packages/backend/src/modules/system-operations/infrastructure/local/doctorDiagnostics.ts`。
 //   * `db compact` 的三态与停机闸门 → `packages/backend/src/cli/dbCompact.ts` 与
 //     `platform/persistence/offlineCompaction.ts`；
-//     `db` 子命令用法 / 退出码 → `main.ts:105-114`。
+//     `db` 子命令用法 / 退出码 → `packages/backend/src/cli/database.ts` 与 `main.ts`。
 //   * Epoch-2 rollback window → modules/system-operations/application/epochSwitch/rollback.ts.
-//   * 隐藏子命令 `__git-credential` 的协议 → `main.ts:55-66` 与
+//   * 隐藏子命令 `__git-credential` 的协议 → `main.ts` 与
 //     `platform/execution/local/gitCredentialLease.ts`（协议 + 规范化 authority + 仓库路径
 //     三者全中才回答，其余一律空响应）。
 //
@@ -65,7 +65,7 @@ import { defaultBinaryPath, startDaemon, type DaemonHandle } from './harness'
 // （实测——一条用例照样在 90000ms 上被砍），而那种失败读起来像被测行为慢，不像配置没生效。
 const OPS_TEST_TIMEOUT_MS = 240_000
 
-/** doctor 打印的检查清单（`cli/doctor.ts:28-89` 的 push 顺序去序后的集合）。 */
+/** doctor 打印的检查清单（`application/doctorDiagnostics.ts` 的 push 顺序去序后的集合）。 */
 const DOCTOR_CHECK_ROSTER = [
   'opencode binary',
   'git version',
@@ -94,8 +94,8 @@ interface DoctorCheck {
  * 对每份 spec 源码做**纯子串检查**来强制这条，连注释里提到被禁的那几个字面量都会
  * 把守卫打红——所以这里只描述规则、不复述那些词。
  *
- * 注意 `runCommandResult` 在**退出码为 0 时只带回 stdout**；doctor / db compact /
- * downgrade-audit 的正文都写 stdout，用法错误才写 stderr，两边都覆盖得到。
+ * 注意 `runCommandResult` 在**退出码为 0 时只带回 stdout**；doctor / db compact 的正文都写
+ * stdout，用法错误才写 stderr，两边都覆盖得到。
  */
 function runCli(
   home: string,
@@ -212,8 +212,8 @@ let opencodeShim = ''
 test.beforeAll(async () => {
   test.setTimeout(OPS_TEST_TIMEOUT_MS)
   shimRoot = freshDir('shims')
-  // doctor 的 opencode 一项只是**可用性探针**（`modules/system-operations/application/doctorDiagnostics.ts#runDoctorDiagnostics`：`--version` 退 0
-  // 即可）。e2e 的编译桩不认 `--version`，所以这里给一个只回答版本的替身——否则
+  // doctor 的 opencode 一项只是**可用性探针**（`--version` 退 0 即可）。e2e 的编译桩不认
+  // `--version`，所以这里给一个只回答版本的替身——否则
   // 「全绿」这一档根本造不出来，而「全绿 ⇒ 退出 0」正是 OPS-010 的核心。
   opencodeShim = writeShim(shimRoot, 'opencode', 'echo "opencode 9.9.9"\n')
 
@@ -392,7 +392,7 @@ test('RFC-319 OPS-011: ssh 只是可选前置——缺了要说清后果与装�
   const shims = freshDir('sshshim')
   try {
     // 在场：把 banner 也用替身固定下来，免得这条断言实际上在测跑测试的那台机器
-    //（`ssh -V` 把 banner 写 stderr 并退 0，见 `modules/system-operations/infrastructure/local/doctorDiagnostics.ts#checkSsh`）。
+    //（`ssh -V` 把 banner 写 stderr 并退 0，见 `checkSsh`）。
     writeShim(shims, 'ssh', 'echo "OpenSSH_9.9p1 rfc319-probe" >&2\nexit 0\n')
     const present = runCli(home, ['doctor'], { PATH: pathWithShims(shims) })
     expect(
@@ -596,7 +596,7 @@ test('RFC-319 OPS-011: 密封的仓库凭据解不开 / secret.key 丢失，doct
       '一个还没存过任何仓库凭据的 home 上，这一项不明说 ⇒ 后面出现的任何数字都无从对照',
     ).toBe('no sealed credentials')
 
-    // 空串 / NULL 的密文不是「解不开的凭据」，是「压根没存凭据」（`modules/source-control/infrastructure/sealedRepositoryUrls.ts#listSealedRepositoryUrls`
+    // 空串 / NULL 的密文不是「解不开的凭据」，是「压根没存凭据」（`listSealedRepositoryUrls`
     // 的过滤条件）。把它们算进来会让每一台用 ssh 远端的机器凭空多出一堆告警。
     runSqlite(
       dbPathOf(home),
@@ -835,7 +835,7 @@ test('RFC-319 OPS-014: 停机后 db compact 真把空洞还给文件系统；无
     ).toBeLessThan(sizeBefore - (freeBefore * pageSize) / 2)
 
     // 指错 home 是最常见的手滑。此时**绝不能**顺手建一个空库出来：那会让下一次
-    // 真正的诊断（downgrade-audit / restore 前置检查）对着一个假库做判断。
+    // 真正的诊断（doctor / restore 前置检查）对着一个假库做判断。
     const noDb = runCli(empty, ['db', 'compact'])
     expect(
       noDb.code,
@@ -850,8 +850,8 @@ test('RFC-319 OPS-014: 停机后 db compact 真把空洞还给文件系统；无
       '一次针对空目录的 `db compact` 在那里建出了文件 ⇒ 指错路径的手滑就此在机器上留下了一个假状态',
     ).toEqual([])
 
-    // `db` 下面只有 compact 一个动作，写错必须以「用法错误」而不是「执行失败」收场。
-    // （只列这两种：`db compact <多余参数>` 实测是被**忽略**的——`main.ts:106` 只看
+    // 不给动作 / 写错动作必须以「用法错误」而不是「执行失败」收场。
+    // （只列这两种：`db compact <多余参数>` 实测是被**忽略**的——`main.ts` 只看
     //  argv[3]，多余参数照常执行压缩。那是常见的 CLI 宽容度，不是缺陷，所以不断言。）
     for (const args of [['db'], ['db', 'vacuum']]) {
       const misuse = runCli(home, args)
@@ -1057,12 +1057,12 @@ test('RFC-398 OPS-015: epoch-1 data survives plain start in automatic mode @nigh
 // ---------------------------------------------------------------------------
 // OPS-012 / OPS-013 —— migrate 与 migration-report
 //
-// 这两条**曾经在发行二进制上一跑就挂**（`Can't find meta/_journal.json file`，
-// 退出码 1）：`cli/migrate.ts` / `cli/migrationReport.ts` 把源码树里的
-// `Paths.migrationsDir` 直接交给 `openDb`，而 `bun build --compile` 会把
-// `import.meta.dirname` 烤成 `/`（`platform/embedded/embeddedFiles.ts` 自己写着这句），那是一个不存在的
-// 路径。主干 f565b1cb7 把九个调用点收敛到 `util/migrationsFolder.ts` 的
-// `resolveMigrationsFolder()` 之后才成立——下面两条正是那条修复的回归网，
+// 这两条**曾经在发行二进制上一跑就挂**（`Can't find meta/_journal.json file`，退出码 1）：
+// 它们把 `Paths.migrationsDir` 直接交给开库，而 `bun build --compile` 会把
+// `import.meta.dirname` 烤成 `/`（`platform/embedded/embeddedFiles.ts` 自己写着这句），
+// 那是一个不存在的路径。主干 f565b1cb7 把九个调用点收敛到
+// `platform/persistence/migration/migrationsFolder.ts` 的 `resolveMigrationsFolder()` 之后
+// 才成立——下面两条正是那条修复的回归网，
 // 源码侧另有 `packages/backend/tests/cli-embedded-migrations.test.ts` 守着不复辟。
 // ---------------------------------------------------------------------------
 
@@ -1367,7 +1367,7 @@ test('RFC-319 OPS-X8: __git-credential 只回答协议 / 主机 / 仓库路径�
       { mode: 0o600 },
     )
 
-    // 与生产装配同形（`platform/execution/local/gitCredentialLease.ts#leaseTargetBoundGitCredential`）：先清空继承来的
+    // 与生产装配同形（`gitCredentialLease.ts` 的 `leadingArgs`）：先清空继承来的
     // helper 链，再挂上自己这一条；`useHttpPath=true` 是路径能进请求的前提。
     const helper = `!'${defaultBinaryPath()}' '__git-credential'`
     const askpass = join(scratch, 'no-askpass-here')
@@ -1522,24 +1522,12 @@ test('RFC-319 OPS-X8: __git-credential 不出现在用法里，且对 get 以外
 //
 // ② **`migrate`（OPS-012）/ `migration-report`（OPS-013）此前在发行二进制上一跑就挂**
 //    —— 本文件第一轮起草时实测到，主干 f565b1cb7 已修，上面两条用例就是它的回归网。
-//    留下原始判据以免复辟：`cli/migrate.ts` / `cli/migrationReport.ts` / `cli/backup.ts`
-//    曾把 `Paths.migrationsDir` 直接交给 `openDb`，而 `util/paths.ts` 的它是
-//    `resolve(import.meta.dirname, '..', '..', 'db', 'migrations')`——`bun build --compile`
-//    把 `import.meta.dirname` 烤成 `/`（`platform/embedded/embeddedFiles.ts` 自己写着这句），于是那是一个
-//    不存在的路径，三条命令一律 `Can't find meta/_journal.json file` + 退出码 1，
-//    并且在失败前已经把一个 4096 字节的空 `db.sqlite` 留在盘上。同一个二进制的
-//    `user` / `auth` 当时是对的——差的就是 `IS_EMBEDDED` → `extractMigrationsTo` 那一步。
+//    留下原始判据以免复辟：这两条命令与 `backup` 曾把 `Paths.migrationsDir` 直接交给开库，
+//    它在单二进制里不存在，于是一律 `Can't find meta/_journal.json file` + 退出码 1，
+//    并且在失败前已经把一个 4096 字节的空 `db.sqlite` 留在盘上。
 //    进程内单测抓不到这一类：dev 下 `IS_EMBEDDED=false`，`Paths.migrationsDir` 是真路径。
 //    现在这条前置由 `packages/backend/tests/cli-embedded-migrations.test.ts` 守着。
 //
-// ③ **OPS-007（stop 超时 / 强杀时以非零退出码诚实上报「不是优雅停机」）仍然造得出
-//    现场、收不到结果**，与 `rfc319-cli-lifecycle.spec.ts` 末尾记的是同一堵墙，这里
-//    只补一句复核结论：`main.ts:78-86` 调 `stopCommand()` 不传任何 options，CLI 也
-//    没有 `--timeout` 旋钮，等待预算固定 30s（`cli/stop.ts:79`）；而 e2e 允许的子进程
-//    边界只有 `e2e/command.ts` 的 15s 硬超时，15s 到点子进程被打死，拿到的是
-//    harness 的行为不是产品的契约。`forced` 那一档 `cli/stop.ts:95` 明写
-//    `platform === 'win32'`，而 `@nightly` 这一档只在 ubuntu 上跑
-//    （`.github/workflows/e2e-full-nightly.yml`，ci.yml 的 windows 腿带
-//    `AW_E2E_TIER_EXCLUDE='@nightly'`）。放宽 `runCommandResult` 的超时会撞上
-//    `root-test-entrypoint.test.ts` 里「`timeout: COMMAND_TIMEOUT_MS` 恰好出现 3 次」
-//    的守卫，属于跨文件改动，留给后续 RFC 连同产品侧的 `stop --timeout` 一起处置。
+// ③ **OPS-007（stop 超时 / 强杀时以非零退出码诚实上报「不是优雅停机」）不在 e2e 里**，由
+//    `packages/backend/tests/rfc319-stop-not-graceful.test.ts` 真跑 CLI 覆盖；原因见
+//    `rfc319-cli-lifecycle.spec.ts` 末尾。

@@ -9,50 +9,51 @@ import { liveSqlitePath } from './storage'
 //
 //   * 【EVENT-39】弹窗里预告「下次 10 月 3 日 14:17」，服务端却按别的时区排了另一
 //     个时刻 —— 用户按预告安排了下游工作，实际却在半夜跑了。时区不是装饰：
-//     `ScheduleDialog.tsx:22` 把**创建者浏览器的 IANA 时区**写进 spec，服务端的
-//     `scheduleTime.ts:159-188` 就按那个时区解释 HH:MM。两头对不上，没人会发现。
+//     `ScheduleDialog.tsx` 把**创建者浏览器的 IANA 时区**写进 spec，服务端的
+//     `scheduleTime.ts` 就按那个时区解释 HH:MM。两头对不上，没人会发现。
 //   * 【EVENT-40】「立即运行」本该只是试跑一次，如果它顺手推进了 `next_run_at` /
 //     覆盖了「上次运行」/ 动了失败水位，用户每按一次就把真正的排期往后推一格，
 //     或者反过来：手动试跑失败几次就把自动排期给停了。语义边界写在
-//     `modules/integration/application/scheduledTasks.ts`（run-now 只 fireSchedule，不记账）。
+//     `runScheduleNow`（application/scheduledTasks.ts，run-now 只 fireSchedule，不记账）。
 //   * 【EVENT-41】开关关了但服务端还留着 `next_run_at` ⇒ 用户以为已经停了，它却在
 //     半夜自己跑起来；反过来重新打开却不重算时刻 ⇒ 开了等于没开。清空与重算见
-//     `modules/integration/application/scheduledTasks.ts#updateScheduledTask`。
+//     `updateScheduledTask`（同一文件）。
 //   * 【EVENT-43】目标坏掉之后每 30 秒失败一次，永远失败下去：日志被刷屏、下游被
 //     反复惊动，而没有任何人在看。自动停用是这条链的刹车，判据在
-//     `services/scheduledTaskScheduler.ts:120-156`（一条 SQL 原子 +1 并停用，
-//     `WHERE enabled=1 RETURNING` 保证只停一次）。停两次意味着重复通知/重复审计。
+//     `integration/infrastructure/scheduledTaskPersistence.ts` 的 `recordFailure`（一条 SQL
+//     原子 +1 并停用，`WHERE enabled=1 RETURNING` 保证只停一次）。停两次意味着重复通知/重复审计。
 //   * 【EVENT-44】详情页的运行历史是用户回答「它到底跑没跑、跑成什么样」的唯一入口。
 //     它空着或者对不上任务列表，用户就只能靠猜。
 //   * 【EVENT-45】列表是这一域的总控台。搜不到、切不动视图、行高塌掉或者横向溢出，
 //     用户就得靠肉眼在几十行里找那一条。
 //   * 【EVENT-47】历史遗留 / 被写坏的行如果还摆着一个能点的「立即运行」，用户点下去
 //     只会拿到一个看不懂的 500；正确形态是**禁用它并说清要修什么**。降级三态见
-//     `modules/integration/application/scheduledTasks.ts#parseJsonField` 与 `lib/schedule-view.ts:21-28`。
+//     `integration/application/scheduledTasks.ts` 与 `lib/schedule-view.ts`。
 //   * 【EVENT-X1】总开关是管理员的急停闸。关了却还在跑 = 急停闸失灵；关了以后再打开
 //     却不恢复 = 一次误操作把全平台的排期永久废掉。它是 per-tick 热读，不是启动期
-//     快照：`services/scheduledTaskScheduler.ts:230-233`。
+//     快照：`task-execution/application/providerBackground.ts` 的 scheduled-task 循环。
 //   * 【EVENT-X3】删除只有一次机会。少一道确认就是误删，多一道却删不掉就是删不干净。
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链）：
-//   * 轮询与认领（CAS 推进 next_run_at）：packages/backend/src/services/scheduledTaskScheduler.ts:40-85
-//   * 成功记账（重置连败 + firedAt 守卫）：packages/backend/src/services/scheduledTaskScheduler.ts:87-118
-//   * 失败记账与一次性自动停用：packages/backend/src/services/scheduledTaskScheduler.ts:120-156
-//   * tick 周期 30s / 默认阈值 10：packages/backend/src/modules/integration/application/scheduledTaskScheduler.ts
-//   * 总开关与阈值的 per-tick 热读：packages/backend/src/services/scheduledTaskScheduler.ts:218-241
-//   * 创建时排下次触发：packages/backend/src/modules/integration/application/scheduledTasks.ts
-//   * 停用清空 / 重启用重算并清零连败：packages/backend/src/modules/integration/application/scheduledTasks.ts#updateScheduledTask
-//   * run-now 的语义边界（不动节奏字段）：packages/backend/src/services/scheduledTasks.ts:1240-1256
-//   * 逐字段容错三态（degraded / legacy）：packages/backend/src/modules/integration/application/scheduledTasks.ts
-//   * 删除路由：packages/backend/src/routes/scheduledTasks.ts:236-262
-//   * 配置字段与默认值：packages/shared/src/schemas/config.ts:253-256
-//   * 时刻计算（interval 网格 / 预设按 spec 时区）：packages/shared/src/scheduleTime.ts:142-197
-//   * 弹窗字段与预览：packages/frontend/src/components/ScheduleDialog.tsx:22、96-108、150-157、333-344
-//   * 列表行（开关 / 修复徽标 / 立即运行）：packages/frontend/src/routes/scheduled.tsx:306-462
+//   * 轮询与认领（CAS 推进 next_run_at）、成功记账（重置连败 + firedAt 守卫）、
+//     失败记账与一次性自动停用：
+//     packages/backend/src/modules/integration/infrastructure/scheduledTaskPersistence.ts
+//   * 内置的连败阈值 10：packages/backend/src/modules/integration/application/scheduledTaskScheduler.ts
+//   * tick 周期 30s：packages/backend/src/platform/background/daemonCadence.ts
+//   * 总开关与阈值的 per-tick 热读：
+//     packages/backend/src/modules/task-execution/application/providerBackground.ts
+//   * 创建时排下次触发、停用清空 / 重启用重算并清零连败、run-now 的语义边界（不动节奏字段）、
+//     逐字段容错三态（degraded / legacy）：
+//     packages/backend/src/modules/integration/application/scheduledTasks.ts
+//   * 删除路由：packages/backend/src/modules/integration/inbound/http/scheduledTaskRoutes.ts
+//   * 配置字段与默认值：packages/shared/src/schemas/config.ts
+//   * 时刻计算（interval 网格 / 预设按 spec 时区）：packages/shared/src/scheduleTime.ts
+//   * 弹窗字段与预览：packages/frontend/src/components/ScheduleDialog.tsx
+//   * 列表行（开关 / 修复徽标 / 立即运行）：packages/frontend/src/routes/scheduled.tsx
 //   * 详情页（启停 / 删除 / 降级横幅 / 自动停用 / 运行历史）：
-//     packages/frontend/src/routes/scheduled.$id.tsx:98-254
-//   * 立即运行的可用性判据与不可用原因：packages/frontend/src/lib/schedule-view.ts:21-28、
-//     packages/frontend/src/components/ScheduledRunNowAction.tsx:42-69
+//     packages/frontend/src/routes/scheduled.$id.tsx
+//   * 立即运行的可用性判据与不可用原因：packages/frontend/src/lib/schedule-view.ts、
+//     packages/frontend/src/components/ScheduledRunNowAction.tsx
 //
 // 与既有用例的分工（务必不要重复）：
 //   * e2e/scheduled-task-firing.spec.ts —— EVENT-42「到点自己开工」的完整链路。
@@ -301,9 +302,9 @@ function readScheduleColumns(id: string): Record<string, unknown> {
 }
 
 /**
- * 合法 JSON、但不是任何一种合法启动体。读取面据此把行判成 degraded
- * （`modules/integration/application/scheduledTasks.ts#parseJsonField`），触发面据此在启动**之前**抛
- * `schedule-payload-invalid`（`modules/integration/application/scheduledTasks.ts`）——
+ * 合法 JSON、但不是任何一种合法启动体。读取面据此把行判成 degraded，
+ * 触发面据此在启动**之前**抛 `schedule-payload-invalid`
+ * （都在 `integration/application/scheduledTasks.ts`）——
  * 也就是 recordFailure 那条分支的一个确定性替身。
  */
 const BROKEN_PAYLOAD = JSON.stringify({ rfc319: 'launch payload shape is not valid' })
@@ -345,7 +346,7 @@ async function openScheduledDetail(page: Page, id: string): Promise<void> {
   await expect(page.getByTestId('scheduled-detail')).toBeVisible()
 }
 
-/** 两击确认控件（ConfirmButton.tsx:72-90）：第一击只是上膛，第二击才提交。 */
+/** 两击确认控件（ConfirmButton.tsx）：第一击只是上膛，第二击才提交。 */
 async function confirmTwice(button: Locator): Promise<void> {
   await button.click()
   await expect(button).toHaveClass(/btn--armed/)
@@ -449,7 +450,7 @@ test('EVENT-39 新建定时任务：四种频率逐字段落成服务端的 sche
     fillSchedule: async (dialog) => {
       await page.getByTestId('schedule-kind-interval').click()
       await page.getByTestId('schedule-every').fill('30')
-      // 单位下拉是 Select（Select.tsx:415-440，role=combobox + 传送门 listbox）。
+      // 单位下拉是 Select（Select.tsx，role=combobox + 传送门 listbox）。
       // 只在 interval 分支里出现，所以弹窗内唯一。
       await dialog.getByRole('combobox').click()
       await page.getByRole('option', { name: 'minutes', exact: true }).click()
@@ -468,7 +469,7 @@ test('EVENT-39 新建定时任务：四种频率逐字段落成服务端的 sche
   expect(interval.enabled, '新建的定时任务默认就该是启用的，否则用户以为配好了其实没排上').toBe(
     true,
   )
-  // interval 的下次触发 = 创建时刻 + 间隔（scheduleTime.ts:143-153，锚点即创建时刻）。
+  // interval 的下次触发 = 创建时刻 + 间隔（scheduleTime.ts，锚点即创建时刻）。
   // 两个数都来自服务端同一次写入，所以这里可以要求**精确相等**：差一格就意味着
   // 用户选的间隔在服务端被换成了别的值。
   expect(
@@ -507,7 +508,7 @@ test('EVENT-39 新建定时任务：四种频率逐字段落成服务端的 sche
     fillSchedule: async () => {
       await page.getByTestId('schedule-kind-weekly').click()
       await page.getByTestId('schedule-at').fill(weeklyAt)
-      // 默认已选周一（ScheduleDialog.tsx:78），再加一个周四 ⇒ 多选必须都留下。
+      // 默认已选周一（ScheduleDialog.tsx），再加一个周四 ⇒ 多选必须都留下。
       await expect(page.getByTestId('schedule-dow-1')).toHaveAttribute('aria-pressed', 'true')
       await page.getByTestId('schedule-dow-4').click()
       await expect(page.getByTestId('schedule-dow-4')).toHaveAttribute('aria-pressed', 'true')
@@ -680,7 +681,7 @@ test('EVENT-41 启停开关：列表里关掉就清空下次触发时刻，详�
     '列表里的开关关掉了，服务端却仍然认为它是启用的',
   )
   // 只翻 enabled 而留着 next_run_at，行为上等于没关：轮询的 WHERE 是
-  // `enabled=1 AND next_run_at<=now`（scheduledTaskScheduler.ts:45-51），
+  // `enabled=1 AND next_run_at<=now`（scheduledTaskPersistence.ts 的 pollAndClaim），
   // 任何一次误重启用都会让这条陈旧的时刻立刻到点。
   expect(
     disabled.nextRunAt,
@@ -853,7 +854,7 @@ test('EVENT-47 配置已经读不出来的定时任务：列表禁掉「立即�
   const healthy = await createSchedule({ name: `${token}-healthy`, workflowId: wf.id })
 
   // 把 launch_payload 写成**不是 JSON** 的内容——历史遗留行、手工改库、被截断的
-  // 备份恢复都会长成这样。读取面必须逐字段容错（scheduledTasks.ts:89-114）。
+  // 备份恢复都会长成这样。读取面必须逐字段容错（scheduledTasks.ts）。
   plantScheduleColumns(broken.id, { launch_payload: '{ this is not json' })
   const brokenRow = await readSchedule(broken.id)
   expect(
@@ -930,9 +931,9 @@ test('EVENT-X3 删除定时任务：第一次点击只是待确认（服务端�
   await openScheduledDetail(page, schedule.id)
 
   // 这个删除按钮是 `ConfirmButton`，而 ConfirmButton 上膛时会把**可访问名与可见
-  // 文案一起换成「Delete?」**（ConfirmButton.tsx:98-102）。所以这里不能按名字取它
+  // 文案一起换成「Delete?」**（ConfirmButton.tsx）。所以这里不能按名字取它
   // ——按名字取到的 locator 一上膛就不再匹配，第二击会打在空处。改用结构定位：
-  // 详情页页眉里唯一的 danger 按钮就是它（scheduled.$id.tsx:138-144）。
+  // 详情页页眉里唯一的 danger 按钮就是它（scheduled.$id.tsx）。
   const deleteButton = page.locator('[data-testid="scheduled-detail"] .page__actions .btn--danger')
   await expect(deleteButton).toHaveText('Delete')
 
@@ -966,8 +967,8 @@ test('EVENT-X3 删除定时任务：第一次点击只是待确认（服务端�
 // EVENT-X1 / EVENT-43 —— 与后台 tick 耦合的两条（@nightly）
 //
 // 【为什么打 @nightly】这两条的观察窗口由**真实 tick 周期**决定：
-// `SCHEDULE_TICK_MS = 30_000`（scheduledTaskScheduler.ts:22），而 daemon 没有把
-// `intervalMs` 暴露成任何配置（cli/start.ts:1476-1480 用的是默认值），所以「一个
+// `DAEMON_CADENCE.scheduledTasks` 是 30_000（platform/background/daemonCadence.ts），而 daemon 没有把
+// 这个周期暴露成任何配置，所以「一个
 // tick 之内什么都没发生」这件事最少要观察 30 秒以上，没有任何测试技巧能缩短它，
 // 除非改生产代码加旋钮 —— 而本 RFC 是零生产改动。同域的
 // e2e/scheduled-task-firing.spec.ts 已按同一理由分档，这里沿用。
@@ -991,7 +992,7 @@ test('EVENT-X1 定时任务总开关：关掉之后已经到点的排期一个 t
   await putConfig({ scheduledTasksEnabled: false, scheduledTasksMaxFailures: 10 })
   try {
     // 造一个「已经到点」的排期：next_run_at 落在过去 ⇒ 轮询的 WHERE 一定命中它
-    // （scheduledTaskScheduler.ts:45-51）。payload 换成不可启动的形状，这样即便
+    // （scheduledTaskPersistence.ts 的 pollAndClaim）。payload 换成不可启动的形状，这样即便
     // 真的被认领了，也只会留下一条失败记账而不会启动任何进程——观察成本最低，
     // 而认领这件事本身照样看得见（next_run_at 会被 CAS 推进）。
     plantScheduleColumns(probe.id, {
@@ -1015,7 +1016,7 @@ test('EVENT-X1 定时任务总开关：关掉之后已经到点的排期一个 t
     expect(silent.consecutiveFailures, '总开关关着，失败水位却在上涨').toBe(0)
     expect(silent.enabled, '总开关不该改动单条排期自己的启停状态').toBe(true)
 
-    // 总开关关的是**自动**触发（那个 return 在 tick 里，scheduledTaskScheduler.ts:231），
+    // 总开关关的是**自动**触发（那个 return 在 tick 里，task-execution 的 providerBackground.ts），
     // 手动「立即运行」走的是路由，不经过 tick。把它一起关掉，管理员在停摆期间就
     // 既不能验证修复、也不能补跑任何一条排期，只能先把急停闸放开——那等于没有急停闸。
     const manualRun = await runNow(manual.id)
@@ -1071,8 +1072,8 @@ test('EVENT-43 连续失败到达配置的阈值当场自动停用，而且只�
   const suffix = tag()
   const wf = await createWorkflow(`evt43-wf-${suffix}`)
 
-  // 阈值从**配置**取（scheduledTaskScheduler.ts:234 每个 tick 热读）。这里设成 2，
-  // 而代码里的内置默认是 10（scheduledTaskScheduler.ts:25）——所以「第 2 次失败就
+  // 阈值从**配置**取（providerBackground.ts 每个 tick 热读）。这里设成 2，
+  // 而代码里的内置默认是 10（scheduledTaskScheduler.ts）——所以「第 2 次失败就
   // 停用」这件事本身就证明了配置真的接上了线；配置没接线的实现会一直数到 10。
   await putConfig({ scheduledTasksEnabled: true, scheduledTasksMaxFailures: 2 })
   try {
@@ -1126,7 +1127,7 @@ test('EVENT-43 连续失败到达配置的阈值当场自动停用，而且只�
     // ---- 只停这一次 --------------------------------------------------------
     // 把 target 重新摆成「已经到点」，但它现在是停用状态。轮询的 WHERE 带
     // `enabled=1`，所以它不该再被认领；失败记账的 WHERE 也带 `enabled=1`
-    // （scheduledTaskScheduler.ts:145），所以水位也不该再涨。
+    // （scheduledTaskPersistence.ts 的 recordFailure），所以水位也不该再涨。
     // 与此同时把见证行也摆成到点，用它来证明这段窗口里 tick 真的跑过。
     const frozen = readScheduleColumns(target.id)
     const replantedNext = Date.now() - 5_000

@@ -30,23 +30,21 @@ import { liveSqlitePath } from './storage'
 //   * 待审徽章算错 ⇒ 它是个数字，错了没有任何症状，只是导航上多/少一个点。
 //
 // 判据取自源码单一事实源（纯文本引用，勿改成外链）：
-//   packages/backend/src/modules/knowledge-evolution/domain/fusionStateMachine.ts#FUSION_TRANSITIONS  融合状态机转移表
-//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  reconcileFusion：任务终态 → 融合状态
-//   packages/backend/src/services/fusion.ts:793-802    D12「每条已选记忆必须恰好被交代一次」
-//   packages/backend/src/services/fusion.ts:1575       reject 的 nextIter = row.iteration + 1
-//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  reject 清空上一轮提案字段
-//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  cancelFusion + 连带取消引擎任务
-//   packages/backend/src/routes/fusions.ts:115-132     GET /api/fusions/pending-count
-//   packages/frontend/src/routes/fusions.detail.tsx:30,44-46   运行中 2s 轮询
-//   packages/frontend/src/routes/fusions.detail.tsx:147-160    运行中提示条 + 澄清链接
-//   packages/frontend/src/routes/fusions.detail.tsx:163-168    失败态错误区
-//   packages/frontend/src/routes/fusions.detail.tsx:215-233    审批区（仅 awaiting_approval）
-//   packages/frontend/src/routes/fusions.detail.tsx:127-137    取消按钮（仅非终态）
-//   packages/frontend/src/components/memory/MemoryFusionList.tsx:33-62  空态 / 错误重试 / 列表
-//   packages/frontend/src/components/fusion/FuseDialog.tsx:112-123      发起前的本地校验
-//   packages/frontend/src/components/shell/MemoryPendingBadge.tsx:39-52 徽章计数来源
-//   packages/frontend/src/routes/memory.tsx:219-225                     「融合」页签的徽章位
-//   packages/system-mocks/src/runtime/mode-fusion.ts                    唯一能推到待审批的 stub
+//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts
+//     融合的状态转移：每一步都带着期望的旧状态改写；
+//     reconcileFusion：任务终态 → 融合状态；
+//     D12「每条已选记忆必须恰好被交代一次」（也在 reconcileFusion）；
+//     rejectFusion：nextIter = row.iteration + 1，并清空上一轮提案字段；cancelFusion + 连带取消引擎任务
+//   packages/backend/src/modules/knowledge-evolution/inbound/http/fusionRoutes.ts
+//     GET /api/fusions/pending-count
+//   packages/frontend/src/routes/fusions.detail.tsx
+//     运行中 2s 轮询；运行中提示条 + 澄清链接；失败态错误区；审批区（仅 awaiting_approval）；
+//     取消按钮（仅非终态）
+//   packages/frontend/src/components/memory/MemoryFusionList.tsx  空态 / 错误重试 / 列表
+//   packages/frontend/src/components/fusion/FuseDialog.tsx  发起前的本地校验
+//   packages/frontend/src/components/shell/MemoryPendingBadge.tsx  徽章计数来源
+//   packages/frontend/src/routes/memory.tsx  「融合」页签的徽章位
+//   packages/system-mocks/src/runtime/mode-fusion.ts  唯一能推到待审批的 stub
 
 import { expect, test, type Page } from '@playwright/test'
 
@@ -109,7 +107,7 @@ async function seedApprovedMemory(title: string, bodyMd: string): Promise<string
     body: JSON.stringify({ scopeType: 'global', scopeId: null, title, bodyMd }),
   })
   // 手工建的记忆初始是 candidate；融合只吃 approved（createFusion 的
-  // `fusion-memory-not-approved`，modules/knowledge-evolution/application/fusionOrchestration.ts#createFusion）。
+  // `fusion-memory-not-approved`，knowledge-evolution/application/fusionOrchestration.ts）。
   await api(`/api/memories/${created.memory.id}/promote`, {
     method: 'POST',
     body: JSON.stringify({ action: 'approve' }),
@@ -576,9 +574,9 @@ test('RFC-319 INTENT-57: 融合失败时把失败原因摆在页面上，且不�
 }) => {
   // 造一个**真实**的失败，不是 route 伪造的：
   // 审批期间把一条参与融合的记忆归档，再驳回重跑——重跑的 prompt 只带得动仍是
-  // approved 的那条（modules/knowledge-evolution/application/fusionOrchestration.ts），agent 的结果清单于是漏掉一条
+  // approved 的那条（fusionOrchestration.ts 的 rejectFusion），agent 的结果清单于是漏掉一条
   // 已选记忆，reconcile 按 D12「每条已选记忆必须被恰好交代一次」判失败
-  // （services/fusion.ts:793-802）。这条路径本身就是产品里真会发生的事故。
+  // （同一文件的 reconcileFusion）。这条路径本身就是产品里真会发生的事故。
   fusionBId = (
     await api<{ id: string }>('/api/fusions', {
       method: 'POST',
@@ -637,10 +635,10 @@ test('RFC-319 INTENT-57: 融合失败时把失败原因摆在页面上，且不�
 // MEM-X3 补漏 —— 「applying 中不允许取消」这一支。
 //
 // INTENT-56 走的是 `running` 那一支（二次确认 + 连引擎任务一起停）。取消这条路
-// 上真正危险的分支却是另一支：`services/fusion.ts:1755-1775` 的 CAS **只从**
+// 上真正危险的分支却是另一支：`fusionRepository.ts` 的 claimCancellation 这道 CAS **只从**
 // `running` / `awaiting_approval` 放行，因为 `applying` 是 approve 独占持有的
 // 提交窗口——那一刻正有人在改写技能正文、递增版本、把记忆翻成 fused
-// （同文件 1446-1451 领取，1490/1509 收尾）。取消若能从底下把它抽走，赢家的提交
+// （都在 `fusionOrchestration.ts` 的 approveFusion）。取消若能从底下把它抽走，赢家的提交
 // 会写进一个已经被判「取消」的融合里：技能正文变了、版本涨了，而记忆页上那条
 // 融合写着「已取消」，两边再也对不上，而且没有任何报错。
 //
@@ -683,7 +681,7 @@ test('RFC-319 MEM-X3: 提交中的融合取消不掉——界面上那一下被�
     '接口念不到刚种进去的状态 ⇒ 后面每一条断言都在测另一个状态',
   ).toBe('applying')
 
-  // ① 界面这一路：详情页此刻**仍然**给取消按钮（`fusions.detail.tsx:127-137` 只排除
+  // ① 界面这一路：详情页此刻**仍然**给取消按钮（`fusions.detail.tsx` 只排除
   //    done/failed/canceled），所以用户真的按得下去——这条用例锁的正是「按下去之后
   //    产品顶得住」。
   await openApp(page, `/fusions/${fusionCId}`)
@@ -710,7 +708,7 @@ test('RFC-319 MEM-X3: 提交中的融合取消不掉——界面上那一下被�
 
   // ② 服务端这一路：拒绝要落在 CAS 那条分支上，而不是早退的终态分支。两条分支同码
   //    （`fusion-terminal`），只有文案分得开——终态那条写 `is already '<status>'`
-  //    （fusion.ts:1747-1749），CAS 那条写 `no longer cancelable`（1770-1774）。
+  //    （cancelFusion 开头），CAS 没抢到的那条写 `no longer cancelable`。
   const refused = await req(`/api/fusions/${fusionCId}/cancel`, { method: 'POST' })
   expect(refused.status, '提交中的融合还能被取消').toBe(409)
   const refusedBody = (await refused.json()) as { code?: string; message?: string }

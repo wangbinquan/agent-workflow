@@ -7,11 +7,11 @@
 // 只是再也不会自己跑了。而没人会盯着一个本该无人值守的东西。
 //
 // 判据取自源码单一事实源：
-//   `pollAndClaim`（modules/integration/application/scheduledTaskScheduler.ts）—— 认领是一次 CAS：
-//     `WHERE id=? AND next_run_at=<读到的那个值> AND enabled=1`，被别的 tick
-//     抢走就丢弃（多实例下不会重复开工）。
-//   `recordSuccess`（同文件 :93）—— lastRunAt 写在 firedAt 守卫下。
-//   tick 周期 `SCHEDULE_TICK_MS = 30_000`，interval 规格下限是 1 分钟，
+//   `pollAndClaim`（modules/integration/infrastructure/scheduledTaskPersistence.ts）
+//     —— 认领是一次 CAS：`WHERE id=? AND next_run_at=<读到的那个值> AND enabled=1`，
+//     被别的 tick 抢走就丢弃（多实例下不会重复开工）。
+//   `recordSuccess`（同一文件）—— lastRunAt 写在 firedAt 守卫下。
+//   tick 周期 30s（`DAEMON_CADENCE.scheduledTasks`），interval 规格下限是 1 分钟，
 //   所以这条用例必须**真等**，等待预算按最坏情况 = 60s 槽 + 30s tick。
 //
 // **为什么打 `@nightly`（风险是 P1，档位却在夜跑）**：实测墙钟 1.5 分钟，而它

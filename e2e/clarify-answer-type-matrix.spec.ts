@@ -10,12 +10,12 @@
 //   2. 自定义文本（单选的「其他」行）被当成没答——单选一旦没有选中项，
 //      `summariseClarifyAnswer` 走的是 `User chose custom answer:` 那一支，
 //      这支若丢了，agent 收到的是「用户没回答」，而人明明打了字；
-//   3. 空答被悄悄补齐或整题消失——本产品**接受空答**（`schemas/clarify.ts:69-71`
+//   3. 空答被悄悄补齐或整题消失——本产品**接受空答**（`schemas/clarify.ts`
 //      明写「submit accepts empty answers」，必填 chip 已废弃），所以正确行为是
 //      **如实告诉 agent「这题没答」**，而不是把题吞掉让 agent 以为问过了。
 //
 // 还有一条同样静默的：`selectedOptionLabels` 是**服务端按 index 重算**的，客户端
-// 送什么标签都不算数（`modules/collaboration/application/clarify/sealRound.ts#sealAnswersServerSide`）。这是防提示词注入的
+// 送什么标签都不算数（`sealRound.ts` 的 sealAnswersServerSide）。这是防提示词注入的
 // 那道门——它若失守，任何调用方都能把任意字符串塞进 agent 的 `Answer:` 行，而
 // 请求返回 200、界面一切正常。越界 index 同理：被丢掉、退化成「没答」，不是报错。
 //
@@ -24,14 +24,13 @@
 // 真正读到的字节，比任何中间态都更接近用户的实际损失。
 //
 // 判据取自源码单一事实源：
-//   shared/clarify.ts:256-280         summariseClarifyAnswer 的六种句式
-//   shared/clarify.ts:448-466         renderFlatQaItem：`- Q:` / `Type:` / `Answer:` 三行
-//   shared/clarify.ts:431             FLAT_CLARIFY_QUEUE_BLOCK_TITLE = '## Clarify Q&A'
-//   shared/schemas/clarify.ts:69-71   必填 chip 已废弃、submit 接受空答
-//   modules/collaboration/application/clarify/sealRound.ts#sealAnswersServerSide  labels 由 index 重算（客户端标签不算数）
-//   services/clarify/service.ts:848      越界 index 被 filter 掉
-//   components/clarify/QuestionForm.tsx:164-178  多选并入并按 index 排序
-//   components/clarify/QuestionForm.tsx:155-163  单选「其他」行清空选中项
+//   shared/clarify.ts
+//     summariseClarifyAnswer 的六种句式；renderFlatQaItem：`- Q:` / `Type:` / `Answer:` 三行；
+//     FLAT_CLARIFY_QUEUE_BLOCK_TITLE = '## Clarify Q&A'
+//   shared/schemas/clarify.ts  必填 chip 已废弃、submit 接受空答
+//   modules/collaboration/application/clarify/sealRound.ts
+//     labels 由 index 重算（客户端标签不算数）；越界 index 被 filter 掉
+//   components/clarify/QuestionForm.tsx  多选并入并按 index 排序；单选「其他」行清空选中项
 
 import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -179,7 +178,7 @@ interface NodeRunRow {
  * 等任务收尾，取 designer 的**最后一次** node_run（即答完之后的那一轮重跑）
  * 的提示词正文。读的是 session 视图而不是 node-runs 列表的 `promptText` 列：
  * RFC-311 之后新行只写 `prompt_path`、列留空，只有 session 视图才走
- * `readNodeRunPrompt` 的双读（`modules/task-execution/composition/nodeRunPrompts.ts`）。
+ * `NodeRunPromptOperations.read` 的双读（task-execution `application/nodeRunPrompt.ts`）。
  */
 async function finalDesignerPrompt(taskId: string): Promise<string> {
   await expect
@@ -196,7 +195,7 @@ async function finalDesignerPrompt(taskId: string): Promise<string> {
   const view = await api<{ tree: { messages: Array<{ kind: string; text?: string }> } }>(
     `/api/tasks/${taskId}/node-runs/${last.id}/session`,
   )
-  // 会话树把提示词渲染成根上的 user 消息（`sessionView.ts:36-40`）；全部拼起来
+  // 会话树把提示词渲染成根上的 user 消息（`sessionView.ts`）；全部拼起来
   // 而不是只取第一条，免得将来多一条 user 消息就把断言悄悄挪空。
   const prompt = view.tree.messages
     .filter((m) => m.kind === 'user')

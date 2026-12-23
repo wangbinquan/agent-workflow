@@ -947,7 +947,7 @@ test('task canvas mounted in a hidden 0x0 pane refits once after reveal', async 
 })
 
 // ⚠️ RFC-319 T37（审计条目 WF-23）—— 「聚焦选中」这个相机动作此前**零覆盖**：
-// `workflow-camera-focus-selection`（WorkflowCanvas.tsx:3194）在 `e2e/` 与
+// `workflow-camera-focus-selection`（WorkflowCanvas.tsx）在 `e2e/` 与
 // `packages/frontend/tests/` 里一次都没出现过。模式切换、缩放带、wrapper 头部聚焦、
 // 边中点居中、隐藏面板重适配都有真断言，唯独这一个按钮没有——所以把这条能力算成
 // 「已覆盖」是过度声称。

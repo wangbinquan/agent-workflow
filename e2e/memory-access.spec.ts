@@ -7,10 +7,10 @@
 //   * 写面漏 ⇒ 任何看得见的人都能改写/归档别人的记忆，而记忆改了之后只会在下一次
 //     任务的 prompt 里悄悄生效，没有任何人会收到通知。
 //
-// 判据来自 `services/memory.ts` 的两个单一事实源：
-//   `canViewMemory`（:778）—— repo / repo_group / global 全员可读；资源 scope 随
-//                            绑定资源的可见性；资源不存在则 fail closed。
-//   `canManageMemory`（:799）—— repo / repo_group / global **仅** ACL bypass 可管。
+// 判据来自 `modules/memory/domain/scopeAuthorization.ts` 的两个单一事实源：
+//   `decideMemoryScopeView`   —— repo / repo_group / global 全员可读；资源 scope 随
+//                                绑定资源的可见性；资源不存在则 fail closed。
+//   `decideMemoryScopeManage` —— repo / repo_group / global **仅** ACL bypass 可管。
 //
 // 这些规则此前只有内存 DB 单测。这里走编译后的 daemon，连中间件与错误码投影一起锁。
 
@@ -96,7 +96,7 @@ async function seedAgent(name: string): Promise<string> {
  *   * 回执是 `{ memory: { id, … } }`，不是扁平的 `{ id }`；
  *   * **手工建出来的记忆初始状态是 `candidate`**（未审蒸馏产物同一档），
  *     而列表对没有 `resource-acl:bypass` 的 actor 会把 candidate 整个过滤掉
- *     （memories.ts:128 的 `dropCandidates`）。所以要让普通用户看得见，
+ *     （candidateVisibility.ts 的 `narrowCandidateRows`）。所以要让普通用户看得见，
  *     必须先 promote。
  */
 async function seedMemory(
@@ -291,7 +291,7 @@ test('RFC-319 MEM-35: a user who can see an agent-scoped memory still cannot edi
 
 test('RFC-319 MEM-34: candidate rows stay invisible to non-bypass actors until they are promoted', async () => {
   // 这条规则的用途是：蒸馏出来的东西在有人过目之前，不该出现在任何普通用户面前，
-  // 也不该被注入进 prompt。它由 memories.ts:128 的 `dropCandidates` 单点实现——
+  // 也不该被注入进 prompt。它由 candidateVisibility.ts 的 `narrowCandidateRows` 单点实现——
   // 一行 `filter`，删掉它不会有任何测试变红（在这条用例之前）。
   const candidateId = await seedMemory(
     'global',
@@ -325,7 +325,7 @@ test('RFC-319 MEM-34: candidate rows stay invisible to non-bypass actors until t
 
 test('RFC-319 MEM-04: creating a memory on a scope you do not manage is refused @nightly', async () => {
   // 建记忆是**写面**动作：它决定了往后哪些内容会被注入进别人的 prompt。
-  // 读得到 ≠ 写得进——这条锁的就是这个不对称（memories.ts:193 的 canManageMemory 前置）。
+  // 读得到 ≠ 写得进——这条锁的就是这个不对称（memoryRoutes.ts 新建前先问 canManage）。
   const outsider = await plainUser()
   const attempts: string[] = []
 
@@ -401,8 +401,8 @@ test('RFC-319 MEM-10 & MEM-08: rejecting a candidate is terminal — it never be
   ).toBeNull()
 
   // 驳回是**终态**：不能再被 approve 洗回可用。
-  // （实测记录：rejected 行仍留在列表读面上——`dropCandidates` 只挡 candidate。
-  //  那是审计读面，不是注入泄露：注入侧 modules/memory/infrastructure/memoryDistillWorkStore.ts#DrizzleMemoryDistillWorkStore 只取 status='approved'，
+  // （实测记录：rejected 行仍留在列表读面上——`narrowCandidateRows` 只挡 candidate。
+  //  那是审计读面，不是注入泄露：注入侧 memoryInjectionReadStore.ts 只取 status='approved'，
   //  所以真正要锁死的是「回不到 approved」这件事，而不是「看不看得见」。）
   const relaunder = await req(`/api/memories/${id}/promote`, {
     method: 'POST',

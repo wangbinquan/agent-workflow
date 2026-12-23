@@ -17,21 +17,23 @@
 // 还有一条口径必须锁死：原因取的是**转移发生那一刻**记下的 `sealedCause`
 // （park 载体 node_run 的 `errorMessage`），**不是**任务此刻的可变状态。按当前状态
 // 反推会把历史说错——一个取消后又被重试的任务，会把它那轮历史反问重新标成
-// 「工作组自主撤销」。这条判据在 `modules/collaboration/infrastructure/clarifyRounds.ts#getClarifyRoundDetail` 与
-// `routes/clarify.detail.tsx:885-889` 两处各写了一遍注释，说明它被踩过。
+// 「工作组自主撤销」。这条判据在 `modules/collaboration/infrastructure/clarifyRounds.ts` 与
+// `routes/clarify.detail.tsx` 两处各写了一遍注释，说明它被踩过。
 //
-// 另外，封存的钩子是在 **daemon 装配处**接线的（`bootstrap/daemonStart.ts:1013`
-// `sealOpenHumanGatesForTask(hookDb, taskId, 'task-' + to)`），`services/lifecycle.ts`
-// 因为循环依赖拿不到它。也就是说「这个钩子到底有没有被挂上」只有跑真 daemon 才验得出来
-// ——正是 system-mock e2e 的职责。
+// 另外，封存的钩子是在 **daemon 装配处**接线的（`bootstrap/daemonSession.ts` 的
+// `closeTerminalGates`，cause 取 `task-${status}`），由任务终态事件的消费者
+// `task-terminal-gate-close` 触发。也就是说「这个钩子到底有没有被挂上」只有跑真 daemon
+// 才验得出来——正是 system-mock e2e 的职责。
 //
 // 判据取自源码单一事实源：
-//   services/terminalSweep.ts:76-110   self 轮 → 'canceled'，park run → canceled + errorMessage=cause
-//   bootstrap/daemonStart.ts:1013      cause = `task-${to}`（done / canceled）
-//   services/clarify/rounds.ts:312-320 canceled/abandoned 轮才带 sealedCause
-//   modules/collaboration/application/clarify/autoDispatch.ts  非 awaiting_human 的轮次作答 ⇒ 409 clarify-already-answered
-//   routes/clarify.detail.tsx:660-666  readonly ⇒ draftStatus='sealed'，footer 改口
-//   routes/clarify.detail.tsx:883-897  terminatedAs 非空 ⇒ 按 sealedCause 选文案
+//   modules/collaboration/application/humanGateTerminalSweep.ts
+//     self 轮 → 'canceled'，park run → canceled + errorMessage=cause
+//   bootstrap/daemonSession.ts  cause = `task-${status}`（done / canceled）
+//   modules/collaboration/infrastructure/clarifyRounds.ts  canceled/abandoned 轮才带 sealedCause
+//   modules/collaboration/application/clarify/autoDispatch.ts
+//     非 awaiting_human 的轮次作答 ⇒ 409 clarify-already-answered
+//   routes/clarify.detail.tsx
+//     readonly ⇒ draftStatus='sealed'，footer 改口；terminatedAs 非空 ⇒ 按 sealedCause 选文案
 
 import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -225,7 +227,7 @@ test('任务走到终态时，开着的那一轮反问必须被封存并说明�
   // 但把 'wg-clarify-disabled' 写成 'task-canceled' 会让界面把撤销说成任务结束。
   expect(
     detail.sealedCause,
-    '原因取自 park 载体 run 的 errorMessage（bootstrap/daemonStart.ts:1013 传入的 `task-${to}`）',
+    '原因取自 park 载体 run 的 errorMessage（bootstrap/daemonSession.ts 传入的 `task-${status}`）',
   ).toBe('task-canceled')
 
   // ── 服务端：这时候再作答必须被**拒绝**，不能收下 ──────────────────────────

@@ -27,28 +27,28 @@
 //   * 悬浮工具条的「连接下一步」在没有输出端口的节点上仍可点 ⇒ 打开一个必然接不成的弹窗。
 //
 // 判据取自源码单一事实源（纯文本引用，勿改成外链）：
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:1929-1965   画布级快捷键注册在 `.workflow-canvas` 这个 wrapper 上（不是 document）
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:1868-1917   copySelection / pasteFromClipboard（粘贴落在可视区中心）
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:1921-1927   selectAll 只写 React 选择态
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:2241-2257   deleteWrapperWithInner 走一次普通的可撤销事务
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:3419-3439   删 wrapper 的 ConfirmDialog（文案带内层节点数）
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:2472-2545   pickNode 的四种 intent：free / after-node / inside-wrapper / insert-edge
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:3204-3221   workflow-layout-all / workflow-layout-selection 的 disabled 判据
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:3226-3255   选中节点的悬浮工具条四个按钮
-//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx:3274-3302   空画布引导的两个入口
-//   packages/frontend/src/components/canvas/WorkflowCanvasEdge.tsx:36-55   连线中点的「+」内联按钮
-//   packages/frontend/src/components/canvas/nodes/WrapperNodes.tsx:117-129 wrapper 的「在里面添加」内联按钮
-//   packages/frontend/src/components/canvas/canvasCamera.ts:49-56          内联动作的可见性只由缩放决定（26px * zoom ≥ 24px）
-//   packages/frontend/src/components/canvas/canvasClipboard.ts:85-145      buildSlice：只收两端都在切片内的边
-//   packages/frontend/src/components/canvas/EdgeInspector.tsx:88-121       目标端口撞名拒绝提交 / 删除连线
-//   packages/frontend/src/components/canvas/EdgeInspector.tsx:237-247      hasConflict 的判定（同源同目标端口才算撞）
-//   packages/frontend/src/lib/workflow-connection-plan.ts:1151-1186        planWorkflowEdgeInsertion：插入必然顶掉原来那条边
-//   packages/frontend/src/lib/workflow-editor-history.ts:237-277           undo / redo 各自发布一个选择还原提示
-//   packages/frontend/src/lib/workflow-editor-draft.ts:427-429             `phase !== 'clean'` 即「离开不安全」
-//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx:159-206 留在本页 / 放弃更改两个出口
-//   packages/frontend/src/routes/workflows.edit.tsx:891-946                头部撤销 / 重做按钮与它们的意图文案
-//   packages/frontend/src/lib/workflow-starters.ts:131-183                 audit-only 模板固定 3 节点 2 边
-//   packages/shared/src/workflowLayout.ts:412-444                          selection 模式只写选中节点，且避开未选中的矩形
+//   packages/frontend/src/components/canvas/WorkflowCanvas.tsx
+//     画布级快捷键注册在 `.workflow-canvas` 这个 wrapper 上（不是 document）；
+//     copySelection / pasteFromClipboard（粘贴落在可视区中心）；selectAll 只写 React 选择态；
+//     deleteWrapperWithInner 走一次普通的可撤销事务；删 wrapper 的 ConfirmDialog（文案带内层节点数）；
+//     pickNode 的四种 intent：free / after-node / inside-wrapper / insert-edge；
+//     workflow-layout-all / workflow-layout-selection 的 disabled 判据；选中节点的悬浮工具条四个按钮；
+//     空画布引导的两个入口
+//   packages/frontend/src/components/canvas/WorkflowCanvasEdge.tsx  连线中点的「+」内联按钮
+//   packages/frontend/src/components/canvas/nodes/WrapperNodes.tsx  wrapper 的「在里面添加」内联按钮
+//   packages/frontend/src/components/canvas/canvasCamera.ts
+//     内联动作的可见性只由缩放决定（26px * zoom ≥ 24px）
+//   packages/frontend/src/components/canvas/canvasClipboard.ts  buildSlice：只收两端都在切片内的边
+//   packages/frontend/src/components/canvas/EdgeInspector.tsx
+//     目标端口撞名拒绝提交 / 删除连线；hasConflict 的判定（同源同目标端口才算撞）
+//   packages/frontend/src/lib/workflow-connection-plan.ts
+//     planWorkflowEdgeInsertion：插入必然顶掉原来那条边
+//   packages/frontend/src/lib/workflow-editor-history.ts  undo / redo 各自发布一个选择还原提示
+//   packages/frontend/src/lib/workflow-editor-draft.ts  `phase !== 'clean'` 即「离开不安全」
+//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx  留在本页 / 放弃更改两个出口
+//   packages/frontend/src/routes/workflows.edit.tsx  头部撤销 / 重做按钮与它们的意图文案
+//   packages/frontend/src/lib/workflow-starters.ts  audit-only 模板固定 3 节点 2 边
+//   packages/shared/src/workflowLayout.ts  selection 模式只写选中节点，且避开未选中的矩形
 //
 // 与既有覆盖的边界（避免重复）：
 //   * `e2e/workflow-editor.spec.ts` 的 `Ctrl+Z undoes the deletion (RFC-016 undo
@@ -179,7 +179,7 @@ const readDefinition = async (id: string): Promise<Definition> =>
 /**
  * 判据的落点：**服务端定义**，不是画布上画成什么。
  *
- * 编辑器是 1s 去抖自动保存（`hooks/useWorkflowEditorDraft.ts:520-525` 的
+ * 编辑器是 1s 去抖自动保存（`hooks/useWorkflowEditorDraft.ts` 的
  * `debounceMs ?? 1_000`），所以这里 poll 等它落库；poll 的语义天然是「等到变成
  * 这样」，因此**只能**用于正向断言。凡是「这一笔不许落库」的负向断言，一律先做
  * 一次紧随其后的**合法**改动、等它落库当栅栏，再回头断言非法那笔没混进去
@@ -238,7 +238,7 @@ async function openEditor(page: Page, workflowId: string): Promise<void> {
 /**
  * 等相机动画停下来。
  *
- * 相机是 180ms 的 `setCenter` 动画（`WorkflowCanvas.tsx:358-363`），动画途中
+ * 相机是 180ms 的 `setCenter` 动画（`WorkflowCanvas.tsx`），动画途中
  * 拿到的 boundingBox 会在 click 落下之前失效。这里不睡固定时长，而是轮询
  * `.react-flow__viewport` 的 transform，直到**连续两次采样一模一样**——那才是
  * 「相机真的停了」的信号；机器慢就多等几轮，机器快就立刻通过。
@@ -267,7 +267,7 @@ async function waitForCameraSettled(page: Page): Promise<void> {
  *
  * 画布是 transform 视口——视口外的节点在 DOM 里存在却点不到，而 `scrollIntoView`
  * 对 transform 无效。「查看全图」按钮只在当前不是 overview 时渲染
- * （`WorkflowCanvas.tsx:3171-3190` 按 cameraMode 二选一），所以先读属性再决定点不点。
+ * （`WorkflowCanvas.tsx` 按 cameraMode 二选一），所以先读属性再决定点不点。
  */
 async function showFullGraph(page: Page): Promise<void> {
   const canvas = page.locator('.workflow-canvas')
@@ -281,7 +281,7 @@ async function showFullGraph(page: Page): Promise<void> {
 /**
  * 选中一个节点：先取全图视角保证点得到，再点它的卡片头部。
  *
- * 先取全图视角这一步不是装饰：`planInitialCanvasCamera`（canvasCamera.ts:110-131）
+ * 先取全图视角这一步不是装饰：`planInitialCanvasCamera`（canvasCamera.ts）
  * 在整图放不下时会改为只对焦一个节点，其余节点留在可视区外——那时候直接点会
  * 拿到「元素在视口外」。fitView 之后每个节点都在画布里，与字体度量无关。
  */
@@ -351,7 +351,7 @@ async function pickSelectOption(page: Page, trigger: Locator, optionText: string
   await expect(listbox).toBeHidden()
 }
 
-/** 悬浮工具条（`WorkflowCanvas.tsx:3226-3255`）。 */
+/** 悬浮工具条（`WorkflowCanvas.tsx`）。 */
 function nodeToolbar(page: Page): Locator {
   return page.locator('.workflow-canvas__node-actions')
 }
@@ -429,7 +429,7 @@ test('WF-13 撤销 / 重做：头部按钮与快捷键走同一条历史，撤�
   )
 
   // ② 快捷键这条路径。快捷键注册在 `.workflow-canvas` 这个 wrapper 上
-  //    （WorkflowCanvas.tsx:1963），不是 document——点过头部按钮之后焦点在按钮上，
+  //    （WorkflowCanvas.tsx），不是 document——点过头部按钮之后焦点在按钮上，
   //    必须先把焦点交回画布，否则按键根本到不了处理器。
   await page.locator('.workflow-canvas').focus()
   await page.keyboard.press('ControlOrMeta+Shift+z')
@@ -459,9 +459,9 @@ test('WF-13 撤销 / 重做：头部按钮与快捷键走同一条历史，撤�
 // ---------------------------------------------------------------------------
 //
 // 【为什么这条用例里没有 Ctrl+A 的断言】实测（2026-08-25，pinned-w6b）：Ctrl+A
-// 与右键菜单里的「Select all」**都是空操作**——`selectAll`（WorkflowCanvas.tsx:1921-1927）
+// 与右键菜单里的「Select all」**都是空操作**——`selectAll`（WorkflowCanvas.tsx）
 // 只写 React 的 `selection` 状态，不去动 xyflow 自己的选中标记；而 xyflow 在下一次
-// store 更新时又会通过 `onSelectionChange`（同文件 :2903-2921）用它自己那份**空**的
+// store 更新时又会通过 `onSelectionChange`（同一文件）用它自己那份**空**的
 // 选择集把 `selection` 覆盖回去。外部读数（「整理所选」的 disabled）连续采样 8 次 / 6 次
 // 全是 disabled，Shift 多选这条 xyflow 原生路径同一时刻是 enabled。这是**产品缺陷**，
 // 已单独报出登记 backlog；这里**故意不写断言**，免得把错误行为锁成契约。
@@ -493,7 +493,7 @@ test('WF-14 画布剪贴板：复制一个 wrapper 会连内层节点与内部�
   await openEditor(page, workflowId)
 
   // 只选中 wrapper 这**一个**节点：切片按设计要递归展开它的成员闭包
-  // （canvasClipboard.ts:85-145），所以单选也应当复制出「wrapper + 两个内层 + 内部边」。
+  // （canvasClipboard.ts），所以单选也应当复制出「wrapper + 两个内层 + 内部边」。
   // 这条路径顺带绕开了 Shift 多选在 webkit 上的不稳定，两个浏览器腿都能跑。
   await selectNode(page, 'wrap')
   await page.locator('.workflow-canvas').focus()
@@ -637,7 +637,7 @@ test('WF-20 连线中点「插入节点」：新节点接在中间，原来那�
 }) => {
   const workflowId = await seedWorkflow({
     nodes: [
-      // 图故意摆得紧凑：`planInitialCanvasCamera`（canvasCamera.ts:110-131）在
+      // 图故意摆得紧凑：`planInitialCanvasCamera`（canvasCamera.ts）在
       // 整图能以 ≥1.1 的缩放放下时才 fit-all，否则改为对焦单个节点、其余节点
       // 落到可视区外。紧凑布局保证初始视角就是「全都看得见且是可读档」，
       // 中点的「+」因此天然达到可点尺寸，无需先绕一圈相机。
@@ -655,7 +655,7 @@ test('WF-20 连线中点「插入节点」：新节点接在中间，原来那�
   await openEditor(page, workflowId)
 
   // 「+」不需要先选中这条边——它对每条可插入的边常驻渲染，只被缩放挡住
-  //（canvasCamera.ts:49-56：26px × zoom ≥ 24px）。
+  //（canvasCamera.ts：26px × zoom ≥ 24px）。
   const insert = page.getByRole('button', { name: 'Insert a step on this connection' })
   await expect(
     insert,
@@ -707,7 +707,7 @@ test('WF-21 wrapper 内联「在里面添加」：新节点真的进了成员表
         nodeIds: ['seeded_inner'],
         position: { x: 120, y: 80 },
         // 显式尺寸：没有 `size` 时 wrapper 的渲染矩形由内层 bbox 反推
-        // （coordProjection.ts:111-118 的 computeFitBounds），内层节点会被贴到
+        // （coordProjection.ts 的 computeFitBounds），内层节点会被贴到
         // 紧挨头部的位置、正好压住「在里面添加」按钮（实测：按钮 y 334-367，
         // 内层卡片 icon y 342-384，按钮中心命中的是内层卡片）。给一个够大的
         // 显式尺寸，wrapper 才按作者摆的坐标渲染，内层也才留在下方。
@@ -718,7 +718,7 @@ test('WF-21 wrapper 内联「在里面添加」：新节点真的进了成员表
   })
   await openEditor(page, workflowId)
 
-  // 内联动作不需要先选中 wrapper——它只被缩放挡住（canvasCamera.ts:49-56），
+  // 内联动作不需要先选中 wrapper——它只被缩放挡住（canvasCamera.ts），
   // 而小图的初始相机必然停在可读档。`clickCanvasControl` 在点击前做一次
   // elementFromPoint 命中测试：真被别的浮层盖住时当场报出双方矩形，
   // 而不是丢一个没有线索的 15s 超时。
@@ -751,7 +751,7 @@ test('WF-21 wrapper 内联「在里面添加」：新节点真的进了成员表
     '新节点没进 wrapper 的成员表：它画在框里却不属于这个 wrapper，执行语义完全不同',
   ).toEqual(['seeded_inner', added!.id].sort())
 
-  // 落点必须在 wrapper 的内容区（WorkflowCanvas.tsx:2500-2508 的 +40 / +64），
+  // 落点必须在 wrapper 的内容区（WorkflowCanvas.tsx 的 +40 / +64），
   // 否则新节点会盖在 wrapper 头部或直接落到框外，看着像没加进去。
   expect(
     position(after, added!.id),
@@ -768,7 +768,7 @@ test('WF-22 自动布局：「整理所选」一个像素都不碰没选中的�
   browserName,
 }) => {
   // Shift 多选在 Playwright 的 webkit 构建上不稳（xyflow 的第二次点击会顶掉
-  // 第一次的选择，与 `workflow-editor.spec.ts:358` 记录的是同一个上游问题）。
+  // 第一次的选择，与 `workflow-editor.spec.ts` 记录的是同一个上游问题）。
   // 「仅选中」这一档必须先精确选出两个节点，所以整条用例在 webkit 上不成立。
   test.skip(
     browserName === 'webkit',
@@ -807,7 +807,7 @@ test('WF-22 自动布局：「整理所选」一个像素都不碰没选中的�
   const untouchedBefore = position(seeded, 'chain_c')
 
   // 两次点击都停在 readable-focus 档：overview 档下的节点点击走的是
-  // `activateOverviewSelection`（WorkflowCanvas.tsx:2925-2928），它按设计**替换**
+  // `activateOverviewSelection`（WorkflowCanvas.tsx），它按设计**替换**
   // 选择而不是扩展，Shift 在那条路径上没有意义。第一次点击会把相机移到 chain_a，
   // 所以先等它停稳再点第二个，否则拿到的是过期坐标。
   await page.locator('.react-flow__node[data-id="chain_a"] .canvas-node__header').click()
@@ -890,7 +890,7 @@ test('WF-24 空画布引导：「添加第一个节点」落下第一步，「�
   )
 
   // 模板这一档要在**真正空**的画布上验：非空画布会先要一次「替换」二次确认
-  //（WorkflowStarterDialog.tsx:221-225），那是另一条分支。
+  //（WorkflowStarterDialog.tsx），那是另一条分支。
   const templateId = await seedWorkflow({ nodes: [] })
   await openEditor(page, templateId)
   await page.getByTestId('workflow-empty-start-template').click()
@@ -1069,7 +1069,7 @@ test('WF-46 离开未保存草稿：保存失败时导航被拦下，「留在�
 
   // 编辑器是 1s 去抖自动保存，脏窗口只有一瞬——靠「趁去抖没结束赶紧点导航」
   // 是在赌墙钟。这里把保存这一条路径钉死成失败，草稿就**确定**停在非 clean 相位
-  //（workflow-editor-draft.ts:427-429），拦截条件不再依赖时序。
+  //（workflow-editor-draft.ts），拦截条件不再依赖时序。
   const endpoint = `${daemon.baseUrl}/api/workflows/${encodeURIComponent(workflowId)}`
   await page.route(endpoint, async (route) => {
     if (route.request().method() !== 'PUT') {
@@ -1078,7 +1078,7 @@ test('WF-46 离开未保存草稿：保存失败时导航被拦下，「留在�
       await route.continue()
       return
     }
-    // 必须是一个**确定**的 4xx 判决：`workflow-editor-draft.ts:659-663` 把
+    // 必须是一个**确定**的 4xx 判决：`workflow-editor-draft.ts` 把
     // 5xx / 429 / 网络失败一律当作「结果不确定」，那会转进 reconciling 并反复重试，
     // 相位在 Saving / Checking save result 之间来回跳，拿不到稳定读数。
     await route.fulfill({
@@ -1155,7 +1155,7 @@ test('WF-X1 选中节点的悬浮工具条：+ 加下一步落在右侧、连接
   ).toBeVisible()
 
   // ① 「复制」按钮到底有没有把切片放进剪贴板，唯一的外部读数是画布右键菜单里
-  //    「Paste」这一项的 disabled（WorkflowCanvas.tsx:2680-2686）。所以先证明它原本是灰的。
+  //    「Paste」这一项的 disabled（WorkflowCanvas.tsx）。所以先证明它原本是灰的。
   await page.locator('.react-flow__pane').click({ button: 'right', position: { x: 40, y: 40 } })
   await expect(
     page.getByRole('menuitem', { name: 'Paste' }),
@@ -1200,7 +1200,7 @@ test('WF-X1 选中节点的悬浮工具条：+ 加下一步落在右侧、连接
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
 
-  // ④ 「+ 加下一步」把新节点放在被选节点的右侧（WorkflowCanvas.tsx:2489-2496：
+  // ④ 「+ 加下一步」把新节点放在被选节点的右侧（WorkflowCanvas.tsx：
   //    x + 卡片宽 + 80，y 不变），这样它天然排在数据流的下游位置。
   await selectNode(page, 'anchor')
   await toolbar.getByRole('button', { name: 'Add a step after this one' }).click()

@@ -9,10 +9,10 @@
 //     别人的仓库上跑东西。分层坏掉不会有任何报错，只会多出一次没人预期的执行。
 //
 // 判据取自源码单一事实源：
-//   `EventResponseRuleService`（modules/event-center/application/eventResponseRules.ts:120-180）
+//   `EventResponseRuleService`（modules/event-center/application/eventResponseRules.ts）
 //     —— create 落 ownerUserId；update/remove 先过 `#requireOwnedRule`，
 //        非 owner 且无 override-owner ⇒ **NotFound**（与不存在同形，不是 403）。
-//   `assertResponseTargetContract`（domain/responseRule.ts:146）
+//   `assertResponseTargetContract`（domain/responseRule.ts）
 //   角色分层（schemas/permission.ts）：user 只有 `event-automation-rules:read`；
 //     manager 另有 create/update/delete；`:override-owner` 只在管理档。
 

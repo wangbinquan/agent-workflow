@@ -11,7 +11,7 @@
 //     那份用例连一次真实的 `/dw-confirm` 都没发过。本文件补的就是这一层。
 //   · e2e/rfc319-workgroup-room-and-delivery.spec.ts —— 房间的发言 / 派单 / 完成门
 //     **交互**契约。它的 WG-29 顺带断言过「派单卡不刷新自己出现」，但没有任何时间界，
-//     而房间查询自带 15s 兜底轮询（tasks.detail.tsx:335-340），所以那条断言在
+//     而房间查询自带 15s 兜底轮询（tasks.detail.tsx 的 room 查询），所以那条断言在
 //     WS 全断的情况下照样能过。WG-X5 补的正是这个判据缺口：把每次改动卡在
 //     「一次房间取数刚落地」之后发出，再要求 5 秒内自己更新——下一次兜底轮询要
 //     15 秒才来，于是「更新了」只能来自 WS 帧。
@@ -42,22 +42,25 @@
 //  TASK-X4b 子任务若也当根行列出来，运维列表里同一次调用出现两遍、且看不出从属关系；
 //         若根本不挂在父行下，用户没有任何入口找到 call 节点起出来的那条子任务。
 //
-// 判据取自源码单一事实源（纯文本引用，勿改成外链；读的时候按 file:line 复核）：
-//   packages/backend/src/modules/task-execution/engine/task/dynamicWorkflowGenerate.ts:350-361  —— 生成成功 ⇒ phase=awaiting_confirm + 开闸
-//   packages/backend/src/services/workgroup/dwActions.ts:99-170     —— approve：两层复核 + 把生成图换进快照后 resume
-//   packages/backend/src/services/workgroup/dwActions.ts:173-238    —— reject：评论必填、phase 回 generating、反馈进下一轮提示词
-//   packages/backend/src/services/workgroup/dwActions.ts:241-276    —— dw-save-as-workflow：落成普通 workflow 资源
-//   packages/frontend/src/components/workgroup/DynamicWorkflowPanel.tsx:84-88   —— 只有驳回才清掉「已保存」回执
-//   packages/frontend/src/components/workgroup/DynamicWorkflowPanel.tsx:200-258 —— awaiting_confirm：只读预览 + 闸按钮
-//   packages/frontend/src/components/workgroup/DynamicWorkflowPanel.tsx:260-286 —— executing 卡的文案跟着**任务**状态走
-//   packages/frontend/src/components/workgroup/DynamicWorkflowPanel.tsx:303-327 —— 驳回提交在空评论时 disabled
-//   packages/frontend/src/routes/tasks.detail.tsx:984-1000          —— 未 executing ⇒ 工作流画布只给占位空态
-//   packages/frontend/src/routes/tasks.detail.tsx:330-340           —— 房间聚合的 15s 兜底轮询（WG-X5 的对照物）
-//   packages/frontend/src/hooks/useTaskSync.ts:80-82                —— 三帧 → 失效 workgroupRoomKey
-//   packages/backend/src/modules/task-execution/engine/node/shared/child-call/runChildCallNode.ts  —— call 节点：预算/iso/childTaskId stamp/发起子任务
-//   packages/backend/src/modules/task-execution/engine/node/shared/child-call/launchChildCall.ts  —— launchCallWorkgroupChild：冻结组 + 渲染 goalTemplate
-//   packages/frontend/src/routes/tasks.tsx:757-810                  —— 父子树的 TaskBranch / data-depth / 分支容器
-//   packages/frontend/src/routes/tasks.tsx:940-965                  —— 展开按钮 + 子任务计数 chip
+// 判据取自源码单一事实源（纯文本引用，勿改成外链；读的时候按名字复核）：
+//   packages/backend/src/modules/task-execution/engine/task/dynamicWorkflowGenerate.ts
+//     生成成功 ⇒ phase=awaiting_confirm + 开闸
+//   packages/backend/src/modules/task-execution/application/workgroup/taskRoomCommands.ts
+//     confirmDynamicWorkflow 的 approve：两层复核 + 把生成图换进快照后续跑；
+//     confirmDynamicWorkflow 的 reject：评论必填、phase 回 generating、反馈进下一轮提示词；
+//     saveDynamicWorkflow：落成普通 workflow 资源
+//   packages/frontend/src/components/workgroup/DynamicWorkflowPanel.tsx
+//     只有驳回才清掉「已保存」回执；awaiting_confirm：只读预览 + 闸按钮；
+//     executing 卡的文案跟着**任务**状态走；驳回提交在空评论时 disabled
+//   packages/frontend/src/routes/tasks.detail.tsx
+//     未 executing ⇒ 工作流画布只给占位空态；房间聚合的 15s 兜底轮询（WG-X5 的对照物）
+//   packages/frontend/src/hooks/useTaskSync.ts  三帧 → 失效 workgroupRoomKey
+//   packages/backend/src/modules/task-execution/engine/node/shared/child-call/runChildCallNode.ts
+//     call 节点：预算/iso/childTaskId stamp/发起子任务
+//   packages/backend/src/modules/task-execution/engine/node/shared/child-call/launchChildCall.ts
+//     launchCallWorkgroupChild：冻结组 + 渲染 goalTemplate
+//   packages/frontend/src/routes/tasks.tsx
+//     父子树的 TaskBranch / data-depth / 分支容器；展开按钮 + 子任务计数 chip
 //
 // 夹具形态（为什么是这两个 stub）：
 //   · `workgroup-matrix` 是仓内唯一实现了 `aw-workflow-orchestrator` 分支的 stand-in：
@@ -65,7 +68,7 @@
 //     才给 source→reviewer 两节点图。动态工作流的「驳回后重生成」因此是真跑出来的。
 //     它同时提供 `showcase-wg-lead` 的完成分支（目标里带三句完成标记 ⇒ 第一轮就宣布完成），
 //     WG-X5 需要的「停在 awaiting_review + 完成门待确认」的房间由它给出。
-//   · `basic` 是**工作组感知**的最小 stand-in（mode-basic.ts:56-64：看到 `wg_decision`
+//   · `basic` 是**工作组感知**的最小 stand-in（mode-basic.ts：看到 `wg_decision`
 //     端口声明就立刻以 `{"action":"done","summary":"stub e2e leader done"}` 收场），
 //     所以一个 call-workgroup 子任务在一轮之内跑完——WG-42 / TASK-X4b 要的是
 //     「子任务真的起来并收场」，不是组内多轮编排。
@@ -480,7 +483,7 @@ test.describe('dynamic-workflow orchestration surface', () => {
 
     /**
      * 等到「房间取数刚落地」的那一刻再动手：房间查询的兜底轮询是 15s 且每次取数后
-     * 重新计时（tasks.detail.tsx:335-340），所以此后 5 秒内的任何更新都只可能来自
+     * 重新计时（tasks.detail.tsx 的 room 查询），所以此后 5 秒内的任何更新都只可能来自
      * WS 帧——这正是本条用例与 WG-29「不刷新就出现」的区别。
      */
     async function afterFreshRoomFetch(): Promise<void> {

@@ -9,9 +9,9 @@
 //      深链会出现在书签、聊天记录、旧收藏里，静默显示空白是最坏的处置；
 //   ③ 页面不因此发那些他无权发的请求 —— 否则日志里堆满 403，真正的问题被淹没。
 //
-// 判据取自源码单一事实源：`routes/memory.tsx:83-94`（`canManageDistillJobs`
-// 为假时 `requestedTab === 'distill-jobs'` 被改写成 `'all'`）与同文件
-// :117-125 的 `showUnavailableNotice`。
+// 判据取自源码单一事实源：`routes/memory.tsx`（`canManageDistillJobs`
+// 为假时 `requestedTab === 'distill-jobs'` 被改写成 `'all'`）与同文件的
+// `showUnavailableNotice`。
 
 import { expect, type Page } from '@playwright/test'
 

@@ -9,7 +9,7 @@
 //
 // 刻意不在本文件内的：OIDC 那一族（IAM-02/07/09/10/11/15）需要一个真的 OIDC provider。
 // 受牵连的是 IAM-X5 的「SSO 托管」那一半——绑定身份只能由 OIDC 回调写入
-// （`packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes` 的 DELETE 永久拒绝，没有任何写入口），
+// （`DELETE /api/auth/identities/:id` 永久拒绝，没有任何写入口），
 // 所以本文件只覆盖
 // 「本地账号」那一半，并把 `identity-unlink-disabled` 这条永久拒绝顺手锁住。
 //
@@ -17,15 +17,15 @@
 //   * `e2e/session-invalidation.spec.ts` 覆盖「账号被停用 ⇒ 清凭据回登录页」与
 //     「4403 不许把人踢去登录」。本文件的 IAM-44 走的是**另一个触发器**（在另一台设备上
 //     吊销这一条会话），而且用 `page.routeWebSocket` 把 WS 通道整个假掉——否则 4401 关闭码
-//     会抢先自愈，`packages/frontend/src/api/client.ts:223-226` 的 HTTP-401 分支一行都不会跑，
+//     会抢先自愈，`packages/frontend/src/api/client.ts` 的 HTTP-401 分支一行都不会跑，
 //     那是一条空洞的绿。
-//   * `e2e/rfc250-visual-states.spec.ts:571` 是全仓唯一点过 `token-create-confirm` 的用例，
-//     但整个 describe 被 `test.skip(!RUN_VISUAL_REGRESSION)` 罩着（同文件 :529-530），
-//     `RUN_VISUAL_REGRESSION=1` 只出现在 `package.json:32` 与 visual nightly —— 功能车道里
+//   * `e2e/rfc250-visual-states.spec.ts` 是全仓唯一点过 `token-create-confirm` 的用例，
+//     但整个 describe 被 `test.skip(!RUN_VISUAL_REGRESSION)` 罩着（同文件），
+//     `RUN_VISUAL_REGRESSION=1` 只出现在 `package.json` 与 visual nightly —— 功能车道里
 //     等于不存在。IAM-16 把这条链搬进功能车道，并补上它没有的那一半：**关掉弹窗之后**。
-//   * `e2e/collab-multi-user.spec.ts:367` 用过任务成员面板的 UserPicker（搜索 + 点中），
+//   * `e2e/collab-multi-user.spec.ts` 用过任务成员面板的 UserPicker（搜索 + 点中），
 //     但没有验证过**排除**与**字段裁剪**。IAM-41 补的正是这两件。
-//   * `e2e/rfc099-ownership-acl.spec.ts:219-221` 同理：真搜索、真点中，零裁剪断言。
+//   * `e2e/rfc099-ownership-acl.spec.ts` 同理：真搜索、真点中，零裁剪断言。
 
 import type { Browser, Page } from '@playwright/test'
 
@@ -76,7 +76,7 @@ interface SeededAccount {
 /**
  * 建号一律走 `POST /api/users`（产品自己的入口），不直接写库。
  * `withPassword: false` ⇒ 服务端把状态定为 `invited`
- * （`packages/backend/src/routes/users.ts:224`），
+ * （packages/backend/src/modules/identity-access/application/userOperationDescriptors.ts），
  * 这正是 /users 目录里「等待首次登录」那一档的唯一真实来源。
  */
 async function createAccount(opts: {
@@ -107,7 +107,7 @@ async function createAccount(opts: {
 
 /**
  * `userAgent` 直接决定「活跃会话」列表里那一行的标题
- * （packages/frontend/src/components/account/AccountSecurityPanel.tsx:166）。
+ * （packages/frontend/src/components/account/AccountSecurityPanel.tsx）。
  */
 async function login(username: string, userAgent?: string): Promise<string> {
   const { sessionToken } = await jsonOf<{ sessionToken: string }>(
@@ -193,7 +193,7 @@ test('RFC-319 IAM-X5: 概览面板一屏说清「我是谁、什么档、什么�
   page,
 }) => {
   // 角色刻意用 manager 而不是 user：`USER_ROLE_PRESENTATION`
-  // （packages/frontend/src/lib/account-user-presentation.ts:10-17）
+  // （packages/frontend/src/lib/account-user-presentation.ts）
   // 把四个角色映射到四段文案，
   // 用最常见的那一档做断言，写死成 'user' 的实现也能蒙混过关。
   const me = await createAccountAndLogin({
@@ -220,7 +220,7 @@ test('RFC-319 IAM-X5: 概览面板一屏说清「我是谁、什么档、什么�
   //  · 状态 chip 错 ⇒ 被停用的人以为自己还正常，把「什么都点不动」归咎于系统故障；
   //  · 「本地账号 / OIDC 托管」错 ⇒ 用户跑去身份提供方那边改密码，而这里根本不受它管
   //    （改密卡片同一判据分叉，
-  //    packages/frontend/src/components/account/AccountSecurityPanel.tsx:34-43）。
+  //    packages/frontend/src/components/account/AccountSecurityPanel.tsx）。
   await expect(panel.locator('.account-profile-summary__chips > *')).toHaveText([
     'resource admin',
     'Active',
@@ -247,7 +247,7 @@ test('RFC-319 IAM-X5: 概览面板一屏说清「我是谁、什么档、什么�
   )
   expect(identities, '本地账号的已绑定身份列表必须是空的').toEqual([])
 
-  // 解绑是**永久拒绝**的（packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes）。
+  // 解绑是**永久拒绝**的（packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts）。
   // 这条要是哪天变成 204，
   // 用户就能把自己从企业身份体系里摘出去，而这个平台并不是那件事的权威。
   const unlink = await req('/api/auth/identities/01JZZZZZZZZZZZZZZZZZZZZZZZ', {
@@ -266,7 +266,7 @@ test('RFC-319 IAM-14: 安全页列出全部活跃会话，吊销一条只杀掉�
 }) => {
   // 「我在别的设备上还登着」是这个面板存在的唯一理由。两条会话用不同 User-Agent 区分，
   // 因为列表行的标题就是它
-  // （packages/frontend/src/components/account/AccountSecurityPanel.tsx:166）。
+  // （packages/frontend/src/components/account/AccountSecurityPanel.tsx）。
   const account = await createAccount({ slug: `rfc319-sessions-${++sequence}` })
   const browserToken = await login(account.username, 'RFC-319 this browser')
   const otherDeviceToken = await login(account.username, 'RFC-319 lost laptop')
@@ -333,7 +333,7 @@ test('RFC-319 IAM-14: 安全页列出全部活跃会话，吊销一条只杀掉�
 
   // ④ 不存在的会话 id 与别人的会话 id 必须同答 403，而不是 404。
   //    404/403 一旦分叉，任何登录用户都能拿这个端点当「这个 session id 存在吗」的探针
-  //    （packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes 的注释记着这个决定）。
+  //    （packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts 的注释记着这个决定）。
   const strangerSession = await login(
     (await createAccount({ slug: `rfc319-sessions-other-${++sequence}` })).username,
   )
@@ -397,7 +397,7 @@ test('RFC-319 IAM-16: 在界面上签发 PAT —— 明文当场可用，点完�
   // 「这条明文真的能用」的验证。
   await page.getByTestId('token-purpose-general').click()
   // read-only 模板 = 空矩阵：读面永远开着，写面一个都不给
-  // （packages/frontend/src/lib/token-matrix.ts:91-94）。
+  // （packages/frontend/src/lib/token-matrix.ts）。
   await expect(
     page.getByTestId('token-template-read-only'),
     '空矩阵没有被识别成 read-only ⇒ 用户看到的模板与他即将签出的权限对不上',
@@ -572,7 +572,7 @@ test('RFC-319 IAM-28: /users 的搜索与状态/角色筛选真的在过滤，�
   await expectUsernames([`@${adminUser.username}`], 'admin 角色筛选没有收敛到管理员账号')
 
   // ③ 后退键回到上一档筛选。角色 / 状态筛选是 push
-  //    （packages/frontend/src/routes/users.tsx:346-347 传 replace=false），
+  //    （packages/frontend/src/routes/users.tsx 传 replace=false），
   //    所以浏览器历史必须是可用的：筛错了一步却退不回去，用户只能从头再筛一遍。
   await page.goBack()
   await expect
@@ -872,7 +872,7 @@ test('RFC-319 IAM-42: 有 users:presence 的人看得到在线点；权限被收
     slug: `rfc319-pwatch-${seed}`,
     role: 'user',
     // users:read 让他看得到目录；users:presence 是 user 档建号时的默认授予
-    // （packages/backend/src/modules/identity-access/domain/initialGrants.ts:20-32），
+    // （packages/backend/src/modules/identity-access/domain/initialGrants.ts），
     // 管理员可逐账号收回。
     additionalPermissions: ['users:read'],
   })
@@ -904,7 +904,7 @@ test('RFC-319 IAM-42: 有 users:presence 的人看得到在线点；权限被收
   // 它挡的是最容易发生的那类实现：无权限时渲染一个空 span / 一个占位圆点 / 一段
   // 「未知」文案。那些都会让"谁在上班"这件事从一个受权限保护的信号，退化成"看得出这里
   // 本来该有点"的旁路——而 PresenceDot 的契约是 `online === undefined` 时**渲染 null**
-  // （packages/frontend/src/components/PresenceDot.tsx:15-17）。
+  // （packages/frontend/src/components/PresenceDot.tsx）。
   const dotPattern = /<span[^>]*class="presence-dot[^"]*"[^>]*><\/span>/g
   const stripped = withPresence.replace(dotPattern, '')
   expect(
@@ -919,7 +919,7 @@ test('RFC-319 IAM-42: 有 users:presence 的人看得到在线点；权限被收
 
   // 再往前一步：无权限的账号**根本不该建立** presence 连接。
   // 建立了才被服务端拒，等于每 30 秒敲一次门；不建立才是这条设计说的话
-  // （packages/frontend/src/hooks/usePresence.ts:97-119 的 `enabled: canSeePresence`）。
+  // （packages/frontend/src/hooks/usePresence.ts 的 `enabled: canSeePresence`）。
   const socketUrls: string[] = []
   page.on('websocket', (socket) => socketUrls.push(socket.url()))
   await page.reload()
@@ -1013,7 +1013,7 @@ test('RFC-319 IAM-X3: 权限被撤只关掉那一条通道（4403），凭据被
     )
 
   // 前提：两条都真的**被服务端接受**了（hello 帧是服务端在升级门通过之后才发的，
-  // packages/backend/src/platform/websocket/registry.ts#gatedSubscribe）。只看 onopen 不够——一条被立刻拒掉的连接
+  // packages/backend/src/platform/websocket/registry.ts）。只看 onopen 不够——一条被立刻拒掉的连接
   // 也会先 open 再 close。
   await expect
     .poll(async () => Object.values(await sockets()).map((s) => s.hello), { timeout: 30_000 })
@@ -1068,8 +1068,8 @@ test('RFC-319 IAM-44: 会话在别处被吊销后，下一次真实请求的 401
 
   // WS 整条假掉：不 connectToServer 就等于一条永不收到关闭帧的连接。
   // 不这么做的话，凭据一吊销服务端就会用 4401 关掉真连接，`useWebSocket` 的关闭分支
-  // 抢先 clearToken（packages/frontend/src/hooks/useWebSocket.ts:231-234），而
-  // `packages/frontend/src/api/client.ts:223-226` 的 HTTP-401
+  // 抢先 clearToken（packages/frontend/src/hooks/useWebSocket.ts），而
+  // `packages/frontend/src/api/client.ts` 的 HTTP-401
   // 分支一行都不会执行——用例照样绿，覆盖的却是另一条路径。IAM-X3 专门盯那条 WS 路径；
   // 这一条盯的是**没有 WS 时**系统还能不能自愈。
   await page.routeWebSocket(/\/ws\//, () => {})
@@ -1107,7 +1107,7 @@ test('RFC-319 IAM-44: 会话在别处被吊销后，下一次真实请求的 401
 
   // ── 孤儿兜底：token 有效，但它够不着账号面 ────────────────────────────
   // PAT 打 `/api/auth/me` 是 403（`tokenAccess: 'never'`，
-  // packages/backend/src/platform/http/routeRegistry.ts#routeMetaGate），
+  // packages/backend/src/platform/http/routeRegistry.ts），
   // 不是 401 —— 于是凭据不会被自动清掉，`useActor` 拿不到 actor。没有兜底的话，
   // 侧栏连个可点的东西都没有：用户被**锁在一个自己无法退出的会话里**，
   // 只能手动清 localStorage 才能脱身。

@@ -12,16 +12,16 @@
 //
 // 确定性前提：把 `clarify-drafts` 这个 store 的**写事务完成通知**扣住不发（数据照常落盘，
 // 只是不告诉页面）。这不是伪造一个不存在的状态——它就是 `dirtyRef` 定义的那个状态
-// （`latestGeneration > localAckGeneration`，clarify.detail.tsx:327-329），也正是这道闸
+// （`latestGeneration > localAckGeneration`，clarify.detail.tsx），也正是这道闸
 // 存在的理由。不扣的话窗口是毫秒级，用例只能靠抢跑，那种「本地绿、CI 红」的用例本仓不写。
 //
 // 判据取自源码单一事实源：
-//   lib/clarify/draftStore.ts:63-73        本地写在 tx.oncomplete 上 resolve
-//   lib/clarify/durability.ts:490-504      本地写**不**走防抖（防抖只在服务端队列上）
-//   routes/clarify.detail.tsx:326-330      dirtyRef = latestGeneration > localAckGeneration
-//   routes/clarify.detail.tsx:1050-1079    三个回调：保存并离开 / 放弃 / （默认留下）
-//   components/split/UnsavedChangesGuard.tsx:63-70  onSaveAndProceed 必须同步清 dirtyRef，否则 fail closed
-//   components/split/UnsavedChangesGuard.tsx:161-234 四个 testid
+//   lib/clarify/draftStore.ts  本地写在 tx.oncomplete 上 resolve
+//   lib/clarify/durability.ts  本地写**不**走防抖（防抖只在服务端队列上）
+//   routes/clarify.detail.tsx
+//     dirtyRef = latestGeneration > localAckGeneration；三个回调：保存并离开 / 放弃 / （默认留下）
+//   components/split/UnsavedChangesGuard.tsx
+//     onSaveAndProceed 必须同步清 dirtyRef，否则 fail closed；四个 testid
 
 import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -124,7 +124,7 @@ const releaseAcks = (page: Page) =>
  *
  * `marker` 每条用例必须不同：RFC-099 D8 的服务端逐题草稿是协作事实源，上一条用例
  * 留下的草稿会在下一条载入时被采纳为基线；再「改」成同一个值时 `recordChange`
- * 判为无变化直接返回（`lib/clarify/durability.ts:520-523`），页面根本不会变脏，
+ * 判为无变化直接返回（`lib/clarify/durability.ts`），页面根本不会变脏，
  * 于是整条用例会在一个**没有前提**的状态上断言。实撞：第三条用例首次运行即红在
  * 「指示器应为 saving、实际是 saved」。
  */
@@ -305,6 +305,7 @@ test('「放弃」放行：不再拦，直接走到目标页 @nightly', async ({
   await expect(page.getByTestId('unsaved-guard-dialog')).toHaveCount(0)
   // 说明：这里**不**断言「草稿真的没了」。放弃只删本地副本，而 RFC-099 D8 的
   // 服务端逐题草稿是协作事实源、回来时它会赢——把两者混在一条断言里，
-  // 红了也分不清是哪一边。本地删除有单测覆盖（clarify-detail-route.test.ts）。
+  // 红了也分不清是哪一边。这一段由单测分两截守着：放弃会调 `onDiscard`
+  // （unsaved-guard.test.tsx），本地副本删掉之后读不到（clarify-draft-store.test.ts）。
   await releaseAcks(page)
 })

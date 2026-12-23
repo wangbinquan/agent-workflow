@@ -4,9 +4,9 @@
 //
 // 覆盖能力账本 RES-01、RES-02、RES-05、RES-11、RES-12、RES-42、RES-43、RES-45、RES-X5
 // 九行（账本里全部是 gap）。全部是 P2 / P3，所以每条 test 标题末尾都带 ` @nightly`
-// ——PR 腿跑的是 `--grep-invert '@nightly'`（.github/workflows/e2e-full-nightly.yml:4-5），
+// ——PR 腿跑的是 `--grep-invert '@nightly'`（.github/workflows/e2e-full-nightly.yml），
 // 这些用例只在夜跑的全量腿上跑；账本的 `tierWiringMismatches` 守卫会逐字核对这个 tag
-// 与 `tier: 'nightly'` 是否一致（packages/backend/tests/architecture/capabilityLedger.ts:118-142）。
+// 与 `tier: 'nightly'` 是否一致（packages/backend/tests/architecture/capabilityLedger.ts）。
 //
 // 与既有 e2e 的分工（**刻意不重叠**）：
 //   * `e2e/skill-lifecycle.spec.ts` —— 同为 RFC-319，但**整文件不开浏览器**：它在合同层
@@ -75,38 +75,39 @@
 //     v3 就是屏幕上这份内容。
 //
 // 源码锚点（可复跑核对，纯文本引用；禁 GitHub 外链见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/skills.new.tsx:104-109        创建按钮的 disabled 表达式（含 SKILL_NAME_RE）
-//   packages/frontend/src/routes/skills.new.tsx:124-137        data-testid="skill-create-button"
-//   packages/shared/src/schemas/skill.ts:7                     SKILL_NAME_RE = /^[a-z0-9][a-z0-9_-]*$/
-//   packages/frontend/src/components/skills/ImportZipPanel.tsx:196-216   parse 失败 → 回 select 相 + parseError
-//   packages/frontend/src/components/skills/ImportZipPanel.tsx:364-374   parseError 的 ErrorBanner + Retry 按钮
-//   packages/frontend/src/components/skills/ImportZipPanel.tsx:475-503   rows 为空 → 「无候选」EmptyState（此时**不渲染**提交按钮）
-//   packages/frontend/src/components/skills/ImportZipPanel.tsx:536-570   提交按钮只在 rows.length > 0 时存在
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill-zip.ts
-//                                                              zip-decode-failed 的唯一来源（RFC-345 T9 迁位）
-//   packages/frontend/src/i18n/en-US.ts:8004                   errors['zip-decode-failed'] 有 exact 译文 ⇒ 只显示标题
-//   packages/frontend/src/components/SkillFileTree.tsx:100-110 validateNewPath：主文件保护挡在 stage 之前
-//   packages/frontend/src/components/SkillFileTree.tsx:127-131 isPathReadonly（readonlyPaths + 词法判定）
-//   packages/frontend/src/components/SkillFileTree.tsx:213-224 只有非只读路径才渲染「Mark for deletion」
-//   packages/shared/src/skill-md.ts:35-44                      isProtectedSkillMainFile（前后端共用的词法闸）
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill.ts  assertNotSkillMainFile → ConflictError('skill-md-protected')
-//   packages/frontend/src/components/skill/SkillVersionHistory.tsx:128-183  版本行 / current 标记 / Compare 按钮
-//   packages/frontend/src/components/skill/SkillVersionHistory.tsx:190-208  diff 弹窗
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillVersion.ts  gitStyleDirDiff：真 unified diff
-//   packages/frontend/src/components/split/ResourceSplitPage.tsx:362-399    split-count / split-search / split-empty
-//   packages/frontend/src/lib/resource-card-filter.ts:10-21    过滤面 = title ∪ subtitle ∪ searchText
-//   packages/frontend/src/routes/skills.tsx:51-55              技能卡片的 searchText（版本号 / private / 拥有者）
-//   packages/frontend/src/routes/mcps.tsx:71-80                MCP 卡片的 searchText（类型 / 探测态 / 停用 / 拥有者）
-//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx:104-119  busy ⇒ 一律拦
-//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx:196-222  busy 时**不渲染** Discard
-//   packages/frontend/src/routes/skills.detail.tsx:156-172     outcomeUnknown 时取 busy 令牌（不可诚实丢弃）
-//   packages/frontend/src/routes/skills.detail.tsx:254-330     historyBlockedForNav + 三个页签的徽标优先级
-//   packages/frontend/src/routes/skills.detail.tsx:877-909     History 面板：被拦时只给复核 / 丢弃入口
-//   packages/frontend/src/routes/skills.detail.tsx:903-948     acl / save / del 三个入口的权限门
-//   packages/frontend/src/lib/write-outcome.ts:46-52           非 4xx 的写失败一律 unknown
-//   packages/frontend/src/lib/edit-scope.ts:115-128            再编辑一次会清掉 definitive 的 submitError（但保留 staleRemote）
-//   packages/frontend/src/lib/edit-scope.ts:310-336            applyOrdinaryRemoteRead：脏 + 远端第三值 ⇒ staleRemote
-//   packages/frontend/src/components/DetailHeaderActions.tsx:88-96          More 菜单的存在条件
+//   packages/frontend/src/routes/skills.new.tsx
+//     创建按钮的 disabled 表达式（含 SKILL_NAME_RE）；data-testid="skill-create-button"
+//   packages/shared/src/schemas/skill.ts  SKILL_NAME_RE = /^[a-z0-9][a-z0-9_-]*$/
+//   packages/frontend/src/components/skills/ImportZipPanel.tsx
+//     parse 失败 → 回 select 相 + parseError；parseError 的 ErrorBanner + Retry 按钮；
+//     rows 为空 → 「无候选」EmptyState（此时**不渲染**提交按钮）；提交按钮只在 rows.length > 0 时存在
+//   packages/backend/src/modules/resource-catalog/domain/zipArchive.ts  坏 ZIP ⇒ zip-decode-failed
+//   packages/frontend/src/i18n/en-US.ts  errors['zip-decode-failed'] 有 exact 译文 ⇒ 只显示标题
+//   packages/frontend/src/components/SkillFileTree.tsx
+//     validateNewPath：主文件保护挡在 stage 之前；isPathReadonly（readonlyPaths + 词法判定）；
+//     只有非只读路径才渲染「Mark for deletion」
+//   packages/shared/src/skill-md.ts  isProtectedSkillMainFile（前后端共用的词法闸）
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill.ts
+//     assertNotSkillMainFile → ConflictError('skill-md-protected')
+//   packages/frontend/src/components/skill/SkillVersionHistory.tsx
+//     版本行 / current 标记 / Compare 按钮；diff 弹窗
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillVersion.ts
+//     gitStyleDirDiff：真 unified diff
+//   packages/frontend/src/components/split/ResourceSplitPage.tsx
+//     split-count / split-search / split-empty
+//   packages/frontend/src/lib/resource-card-filter.ts  过滤面 = title ∪ subtitle ∪ searchText
+//   packages/frontend/src/routes/skills.tsx  技能卡片的 searchText（版本号 / private / 拥有者）
+//   packages/frontend/src/routes/mcps.tsx  MCP 卡片的 searchText（类型 / 探测态 / 停用 / 拥有者）
+//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx
+//     busy ⇒ 一律拦；busy 时**不渲染** Discard
+//   packages/frontend/src/routes/skills.detail.tsx
+//     outcomeUnknown 时取 busy 令牌（不可诚实丢弃）；historyBlockedForNav + 三个页签的徽标优先级；
+//     History 面板：被拦时只给复核 / 丢弃入口；acl / save / del 三个入口的权限门
+//   packages/frontend/src/lib/write-outcome.ts  非 4xx 的写失败一律 unknown
+//   packages/frontend/src/lib/edit-scope.ts
+//     再编辑一次会清掉 definitive 的 submitError（但保留 staleRemote）；
+//     applyOrdinaryRemoteRead：脏 + 远端第三值 ⇒ staleRemote
+//   packages/frontend/src/components/DetailHeaderActions.tsx  More 菜单的存在条件
 //
 // 执行模型：主体共用一个 daemon（stub 模式，不跑任何任务），全部请求走管理员会话。
 // RES-42 需要一份**真空**的资源列表来分辨「一条都没有」与「筛没了」，所以它单独起第二个
@@ -371,7 +372,7 @@ test('RFC-319 RES-01/RES-02: 手动页签建出的托管技能内容真的落库
   await page.goto(`${daemon.baseUrl}/skills/new`)
 
   // 三个建法（手动 / ZIP / 配置包）的面板是**同时挂载**的（TabPanels 用 hidden 隐藏而不
-  // 卸载，见 components/split/TabPanels.tsx:1-4），所以取字段必须限定在手动那一格里，
+  // 卸载，见 components/split/TabPanels.tsx），所以取字段必须限定在手动那一格里，
   // 否则同名 label 会撞上另外两格的表单。
   const managedPanel = page.locator('#skills-new-panel-managed')
   const nameInput = managedPanel.getByLabel(/^Name/)
@@ -392,7 +393,7 @@ test('RFC-319 RES-01/RES-02: 手动页签建出的托管技能内容真的落库
     '名字里有空格 / 大写也照样能提交 ⇒ 库里会多一条名字不合法的技能：列表里看得见、' +
       '代理里选得上，跑起来按 /skills/:name 找不到',
   ).toBeDisabled()
-  // 表单声明的规则必须和后端 / 运行期加载用的是**同一条**（packages/shared/src/schemas/skill.ts:7）。
+  // 表单声明的规则必须和后端 / 运行期加载用的是**同一条**（packages/shared/src/schemas/skill.ts）。
   // 断言的是属性字面量而不是 `input.validity.patternMismatch`：本仓这几个名字正则形如
   // `[a-z0-9_-]`，末尾那个未转义的 `-` 在 `v` 标志下是语法错误，而当前 HTML 规范要求浏览器
   // 用 `v` 编译 `pattern`——编译失败时约束被**静默丢弃**，于是 `patternMismatch` 恒为 false。
@@ -473,7 +474,7 @@ test('RFC-319 RES-05: ZIP 解不开与包里没技能是两种错，各自给出
   const truncated = intact.slice(0, Math.floor(intact.length / 2))
   // ② 一个结构完整、但里面一个技能都没有的包：一个顶层散文件（名字压根不是合法技能名）
   //    加一个没有 SKILL.md 的目录。两个顶层条目 ⇒ 不触发 wrapper 剥壳
-  //    （packages/shared/src/skill-zip.ts:119-127），于是两种拒绝理由各出现一次。
+  //    （packages/shared/src/skill-zip.ts），于是两种拒绝理由各出现一次。
   const noCandidates = zipSync({
     'readme.txt': new TextEncoder().encode('this archive contains no skill at all\n'),
     'notes/todo.txt': new TextEncoder().encode('a directory without any SKILL.md\n'),
@@ -693,7 +694,7 @@ test('RFC-319 RES-12: 版本历史列出每一版并标出当前版，对比弹�
     '干净的技能也进不去 History ⇒ 用户永远看不到自己改过什么',
   ).toBeVisible()
 
-  // 版本行按 versionIndex 倒序（modules/resource-catalog/infrastructure/legacy/skillVersion.ts#listSkillVersions），所以第 0 行是最新的 v2。
+  // 版本行按 versionIndex 倒序（skillVersion.ts 的 listSkillVersions），所以第 0 行是最新的 v2。
   // 「当前版」标记要认那枚 chip 本身，不能拿整行文本找 'current'——历史行上的按钮文案
   // 「Compare to current」里也有这个词，那样断言会永远为真 / 永远为假。
   const rows = historyPanel.locator('tbody tr')
@@ -946,13 +947,13 @@ test('RFC-319 RES-43/RES-X5: 保存结果未知时既不许离开也不给「丢
   await expect(description).toHaveValue('Before the failed save.')
   await description.fill('A write whose fate nobody knows.')
 
-  // 这一条锁的是界面的哪一段：`aggregate.outcomeUnknown`（skills.detail.tsx:156-172 取
-  // busy 令牌、:254-268 让 History 拒绝开门、:1005-1023 弹告警条）以及守卫在 busy 下
-  // **不渲染 Discard**（UnsavedChangesGuard.tsx:196-222）。
+  // 这一条锁的是界面的哪一段：`aggregate.outcomeUnknown`（skills.detail.tsx 里取
+  // busy 令牌、让 History 拒绝开门、弹告警条）以及守卫在 busy 下
+  // **不渲染 Discard**（UnsavedChangesGuard.tsx）。
   //
   // 怎么确定性地造出这个状态：
   //   ① 保存请求回 500。非 4xx 的写失败一律判 `unknown`——4xx 才证明服务端拒绝了，
-  //      500 只证明处理器被碰到过，可能已经提交（write-outcome.ts:46-52）。
+  //      500 只证明处理器被碰到过，可能已经提交（write-outcome.ts）。
   //   ② 紧接着的自动对账要读一份稳定快照，把 content 读也打成 500，对账拿不到答案，
   //      于是 `ambiguousSubmit` 留在原地——这正是产品定义的「结果未知」。
   // 两个 handler 都只 fulfill、绝不 route.fetch()；匹配用 URL 谓词精确到这两条 pathname。
@@ -1247,7 +1248,7 @@ test('RFC-319 RES-X5: 脏与陈旧徽标各自只落在出问题的那个页签�
     '不提示服务端已经变过 ⇒ 用户会直接再存一次，把别人刚写的内容盖掉',
   ).toBeVisible()
 
-  // 再敲一个字：definitive 的报错随之作废（edit-scope.ts:115-128），但「远端已变」
+  // 再敲一个字：definitive 的报错随之作废（edit-scope.ts），但「远端已变」
   // 这件事不会因为你多打了一个字就不成立——于是徽标应当从「红=保存失败」降为
   // 「黄=远端已变，存之前先看一眼」。
   await description.fill('A description edit that is not saved yet, again.')

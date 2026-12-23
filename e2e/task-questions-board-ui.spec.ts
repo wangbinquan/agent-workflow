@@ -12,10 +12,9 @@
 // 与「过滤正确」完全同形。所以这条用例特意造了两条并行的 designer+clarify 分支。
 //
 // 判据取自源码单一事实源：
-//   components/tasks/TaskQuestionList.tsx:84-90    五列的顺序
-//   components/tasks/TaskQuestionList.tsx:397-405  逐列渲染 + data-phase + 计数
-//   components/tasks/TaskQuestionList.tsx:326-354  承接节点过滤 chip（含「全部」与逐节点计数）
-//   routes/tasks.detail.tsx:1298-1302              看板挂在 `?tab=task-questions`
+//   components/tasks/TaskQuestionList.tsx
+//     五列的顺序；逐列渲染 + data-phase + 计数；承接节点过滤 chip（含「全部」与逐节点计数）
+//   routes/tasks.detail.tsx  看板挂在 `?tab=task-questions`
 
 import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -320,18 +319,17 @@ test('按承接节点过滤：点一个节点只剩它的卡，「全部」把�
 //     或者存进去的是一条没有承接节点的题——那句话谁也不会处理；
 //   * 「加入待下发 / 移出」按错行（组卡取 `rep.id` 而不是整组 handler），
 //     人以为整题都进了待下发，实际只进了一半；
-//   * 「一键下发」把当前视图的 staged 卡全展开成 entryIds（TaskQuestionList.tsx:317）。
+//   * 「一键下发」把当前视图的 staged 卡全展开成 entryIds（TaskQuestionList.tsx）。
 //     它空转的话，题目永远停在「待下发」那一列——没有报错、没有日志，
 //     任务再也不会动，而看板上一切看起来都「已经处理过了」。
 //
 // 判据取自源码单一事实源：
-//   components/tasks/TaskQuestionList.tsx:250-262   「+ 新增问题」按钮
-//   components/tasks/QuestionAuthorForm.tsx:74-77   title/body/handler 三者齐全才放行
-//   components/tasks/QuestionAuthorForm.tsx:59-70   成功后失效看板查询并关闭弹窗
-//   components/tasks/TaskQuestionList.tsx:455-473   组级 stage / unstage 的 id 取法
-//   components/tasks/TaskQuestionList.tsx:315-318   staged 卡 → entryIds 展开
-//   components/tasks/TaskQuestionList.tsx:359-372   一键下发按钮与它的计数
-//   services/taskQuestions.ts:1382-1387            人工提问建出来就是 staged
+//   components/tasks/TaskQuestionList.tsx  「+ 新增问题」按钮
+//   components/tasks/QuestionAuthorForm.tsx
+//     title/body/handler 三者齐全才放行；成功后失效看板查询并关闭弹窗
+//   components/tasks/TaskQuestionList.tsx
+//     组级 stage / unstage 的 id 取法；staged 卡 → entryIds 展开；一键下发按钮与它的计数
+//   modules/collaboration/application/createManualQuestionOpen.ts  人工提问建出来就是 staged
 // ---------------------------------------------------------------------------
 
 const MANUAL_TITLE = 'rfc319-boardui-manual-question'

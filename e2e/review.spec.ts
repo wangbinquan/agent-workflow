@@ -2,9 +2,9 @@
 //
 // Drives a workflow with a review node through reject → iterate → approve.
 // API-driven (not UI-clicking): the UI surfaces are already covered by
-// component tests (Reviews list / detail, CommentPopover, MarkdownView,
-// DiffView). What this spec proves is the end-to-end wire: real daemon +
-// scheduler + DB + WS rebroadcast, exercised by a real opencode stub.
+// component tests (Reviews list / detail, Prose, DiffView). What this spec
+// proves is the end-to-end wire: real daemon + scheduler + DB + WS
+// rebroadcast, exercised by a real opencode stub.
 //
 // The compiled runtime mock in packages/system-mocks emits a fixed envelope
 //   <port name="answer">stub e2e output</port>

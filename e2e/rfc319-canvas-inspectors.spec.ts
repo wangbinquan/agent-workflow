@@ -26,30 +26,33 @@
 //   * 清空显示名留下空字符串而不是删字段 ⇒ 画布标题不再回落到代理名，变成一串 node id。
 //
 // 判据取自源码单一事实源（纯文本引用，勿改成外链）：
-//   packages/frontend/src/components/canvas/NodeInspector.tsx:92-111        每种 kind 一个 Edit 组件的注册表
-//   packages/frontend/src/lib/workflow-inspector-target.ts:16-18            `workflow-inspector-field-<node>-<field>` 锚点 id
-//   packages/frontend/src/components/canvas/inspector/AgentSingleEdit.tsx:102-112   选代理同时写 agentName + agentId
-//   packages/frontend/src/components/canvas/inspector/promptRefs.tsx:20-28  缺失 `{{ref}}` 的判定
-//   packages/frontend/src/components/canvas/inspector/InputEdit.tsx:46-62   inputKey 空 / 重复的报错文案
-//   packages/frontend/src/components/canvas/inspector/InputEdit.tsx:88-95   报错时 blur **不提交**
-//   packages/frontend/src/components/canvas/inspector/InputEdit.tsx:294-298 targetDir 非法判定（.. / 绝对路径 / 盘符）
-//   packages/frontend/src/components/canvas/inspector/InputEdit.tsx:355-369 onConflict 分段控件
-//   packages/frontend/src/components/canvas/inspector/OutputEdit.tsx        端口列表 = 入边（RFC-354 schema v6），Remove 即删边
-//   packages/frontend/src/components/canvas/inspector/ReviewEdit.tsx        内容来源 = `__review_input__` 入边的只读摘要 + 断开
-//   packages/frontend/src/components/canvas/inspector/ReviewEdit.tsx:118-131 端口是否可评审由 outputKinds 判定
-//   packages/frontend/src/components/canvas/inspector/ReviewEdit.tsx:152-159 重跑候选 = 内容来源的可达上游
-//   packages/frontend/src/components/canvas/inspector/ReviewEdit.tsx:99-102  文件回滚开关的默认值（驳回 true / 迭代 false）
-//   packages/frontend/src/components/canvas/inspector/ClarifyEdit.tsx:31-43  绑定提问代理 + loop 内判定
-//   packages/frontend/src/components/canvas/inspector/CrossClarifyEdit.tsx:42-51 绑定提问者 / 设计者 + loop 内判定
-//   packages/frontend/src/components/canvas/inspector/WrapperGitLoopEdit.tsx:38-55 wrapper-git 不渲染任何循环旋钮
-//   packages/frontend/src/components/canvas/inspector/WrapperGitLoopEdit.tsx:111   maxIterations 下钳到 1
-//   packages/frontend/src/components/canvas/inspector/WrapperGitLoopEdit.tsx:181-185 退出条件候选只含当前 loop 成员
-//   packages/frontend/src/components/canvas/inspector/WrapperFanoutEdit.tsx:150-166 分片源单例不变量
-//   packages/frontend/src/components/canvas/inspector/WrapperFanoutEdit.tsx:176-180 分片源 kind 必须是 list<T> 的警告
-//   packages/frontend/src/components/canvas/inspector/NodeTitleField.tsx:38-42     清空显示名 ⇒ 删掉 title 字段本身
-//   packages/shared/src/reviewMultiDoc.ts:81                                `__review_input__` 端口名
-//   packages/shared/src/wrapperFanout.ts:151-167                            无聚合器时派生出 `__done__`
-//   packages/backend/src/modules/resource-catalog/domain/workflowValidator.ts  upload targetDir 的服务端规则
+//   packages/frontend/src/components/canvas/NodeInspector.tsx  每种 kind 一个 Edit 组件的注册表
+//   packages/frontend/src/lib/workflow-inspector-target.ts
+//     `workflow-inspector-field-<node>-<field>` 锚点 id
+//   packages/frontend/src/components/canvas/inspector/AgentSingleEdit.tsx
+//     选代理同时写 agentName + agentId
+//   packages/frontend/src/components/canvas/inspector/promptRefs.tsx  缺失 `{{ref}}` 的判定
+//   packages/frontend/src/components/canvas/inspector/InputEdit.tsx
+//     inputKey 空 / 重复的报错文案；报错时 blur **不提交**；targetDir 非法判定（.. / 绝对路径 / 盘符）；
+//     onConflict 分段控件
+//   packages/frontend/src/components/canvas/inspector/OutputEdit.tsx
+//     端口列表 = 入边（RFC-354 schema v6），Remove 即删边
+//   packages/frontend/src/components/canvas/inspector/ReviewEdit.tsx
+//     内容来源 = `__review_input__` 入边的只读摘要 + 断开；端口是否可评审由 outputKinds 判定；
+//     重跑候选 = 内容来源的可达上游；文件回滚开关的默认值（驳回 true / 迭代 false）
+//   packages/frontend/src/components/canvas/inspector/ClarifyEdit.tsx  绑定提问代理 + loop 内判定
+//   packages/frontend/src/components/canvas/inspector/CrossClarifyEdit.tsx
+//     绑定提问者 / 设计者 + loop 内判定
+//   packages/frontend/src/components/canvas/inspector/WrapperGitLoopEdit.tsx
+//     wrapper-git 不渲染任何循环旋钮；maxIterations 下钳到 1；退出条件候选只含当前 loop 成员
+//   packages/frontend/src/components/canvas/inspector/WrapperFanoutEdit.tsx
+//     分片源单例不变量；分片源 kind 必须是 list<T> 的警告
+//   packages/frontend/src/components/canvas/inspector/NodeTitleField.tsx
+//     清空显示名 ⇒ 删掉 title 字段本身
+//   packages/shared/src/reviewMultiDoc.ts  `__review_input__` 端口名
+//   packages/shared/src/wrapperFanout.ts  无聚合器时派生出 `__done__`
+//   packages/backend/src/modules/resource-catalog/domain/workflowValidator.ts
+//     upload targetDir 的服务端规则
 //
 // 与既有覆盖的边界（避免重复）：
 //   * `e2e/workflow-editor.spec.ts` 锁的是编辑器的**键鼠 / 拖拽 / 相机 / 布局**，
@@ -227,9 +230,9 @@ function inspector(page: Page): Locator {
  * 选中一个节点并等它的检查器挂上。
  *
  * 画布是 transform 视口：初次进入时相机可能只对焦在某一个节点上
- * （canvasCamera.ts:121-135 的 `planInitialCanvasCamera`），别的节点在 DOM 里
+ * （canvasCamera.ts 的 `planInitialCanvasCamera`），别的节点在 DOM 里
  * 存在却在可视区外，点不到。每次先取全图视角——点过节点后相机会回到
- * readable-focus，所以「全图」这个按钮每轮都在（WorkflowCanvas.tsx:3171-3190
+ * readable-focus，所以「全图」这个按钮每轮都在（WorkflowCanvas.tsx
  * 按 cameraMode 二选一渲染）。
  */
 async function selectNode(page: Page, nodeId: string): Promise<void> {
@@ -243,12 +246,12 @@ async function selectNode(page: Page, nodeId: string): Promise<void> {
   await expect(page.locator(`[id="workflow-inspector-field-${nodeId}-title"]`)).toBeVisible()
 }
 
-/** 某个节点某个字段的锚点容器（workflow-inspector-target.ts:16-18）。 */
+/** 某个节点某个字段的锚点容器（workflow-inspector-target.ts）。 */
 function fieldAnchor(page: Page, nodeId: string, field: string): Locator {
   return page.locator(`[id="workflow-inspector-field-${nodeId}-${field}"]`)
 }
 
-/** 共享 <Select>（Select.tsx:406-593）：trigger 是 role=combobox，列表 portal 出去。 */
+/** 共享 <Select>（Select.tsx）：trigger 是 role=combobox，列表 portal 出去。 */
 async function pickSelectOption(page: Page, trigger: Locator, optionText: string): Promise<void> {
   await trigger.click()
   const listbox = page.locator('ul[role="listbox"].select__listbox--portal')
@@ -268,7 +271,7 @@ async function readSelectOptions(page: Page, trigger: Locator): Promise<string[]
   await page.keyboard.press('Escape')
   await expect(listbox).toBeHidden()
   // `<Select>` marks the CURRENTLY SELECTED option with a `✓` glyph
-  // (Select.tsx:585-589 `select__option-check`), which `allInnerTexts()` returns
+  // (Select.tsx `select__option-check`), which `allInnerTexts()` returns
   // as a second line — the selected option reads `"final\n✓"`, every other one
   // reads just its label. Callers compare against the label, so strip the marker
   // here rather than making each assertion tolerate it; only the trailing glyph
@@ -279,7 +282,7 @@ async function readSelectOptions(page: Page, trigger: Locator): Promise<string[]
   return labels.map((label) => label.replace(/\s*✓\s*$/u, ''))
 }
 
-/** 共享 <MultiSelect>（MultiSelect.tsx:237-381）：字段本身是 role=combobox 的 input。 */
+/** 共享 <MultiSelect>（MultiSelect.tsx）：字段本身是 role=combobox 的 input。 */
 async function multiSelectOptions(page: Page, field: Locator): Promise<string[]> {
   await field.click()
   const listbox = page.locator('ul[role="listbox"].multi-select__listbox')
@@ -300,7 +303,7 @@ async function toggleMultiSelectOption(
   await expect(listbox).toBeHidden()
 }
 
-/** 展开一个折叠的 InspectorSection（InspectorSection.tsx:13-17 是 <details>）。 */
+/** 展开一个折叠的 InspectorSection（InspectorSection.tsx 是 <details>）。 */
 async function expandSection(page: Page, title: string): Promise<void> {
   const summary = inspector(page)
     .locator('details.inspector-section--collapsible > summary')
@@ -336,7 +339,7 @@ test('WF-26 agent 检查器：选代理同时写下 id 与 name，缺失的 {{re
     nodes: [
       agentNode('source', 'rfc319-ins-source', 0, 0),
       // 起点绑的是 source；本用例要把它**改**成 writer。持久化写边界拒绝
-      // 没有 agentId 的 agent-single 节点（modules/resource-catalog/infrastructure/workflowPersistence.ts#assertCanonicalWorkflowAgentIds），
+      // 没有 agentId 的 agent-single 节点（workflowPersistence.ts 的 `workflow-agent-id-required`），
       // 所以「完全未绑定」这一态造不出来——改绑是同一条判据里能造出的最强形态：
       // 只改 name 不改 id（或反之）的实现会当场露馅。
       { ...agentNode('worker', 'rfc319-ins-source', 420, 0), promptTemplate: '' },
@@ -361,7 +364,7 @@ test('WF-26 agent 检查器：选代理同时写下 id 与 name，缺失的 {{re
   await pickSelectOption(page, agentField.getByRole('combobox'), 'rfc319-ins-writer')
 
   // 「查看详情」的 href 是节点到底记住了什么的**外部可见证据**：
-  // 它由 agentId 拼出来（ResourceReferenceControl.tsx:36-37），name 拼不出它。
+  // 它由 agentId 拼出来（ResourceReferenceControl.tsx），name 拼不出它。
   await expect(
     inspector(page).getByTestId('agent-ref-open'),
     '选完代理却没有稳定 id 链接 ⇒ 节点只记住了会变的名字，代理改名即失联',
@@ -410,7 +413,7 @@ test('WF-26 agent 检查器：选代理同时写下 id 与 name，缺失的 {{re
   await expect(missing, '删掉不存在的 {{ref}} 后诊断还在 ⇒ 这条警告是常亮的，等于没有').toBeHidden()
 
   // 参数选择器按**光标位置**插入。这里插的是由入边派生的本地端口 token
-  // （AgentSingleEdit.tsx:72-79），与 RFC-295 已锁的内置 token 是两条不同的
+  // （AgentSingleEdit.tsx），与 RFC-295 已锁的内置 token 是两条不同的
   // 目录分支：本地这一支只在检查器里存在。
   //
   // 光标刻意放在**句子中间**（'Summarise ' 之后、' now.' 之前）：放在末尾的话，
@@ -501,7 +504,7 @@ test('WF-27 input 检查器：五种字段类型逐一落库，enum 选项与 up
   await expect(targetDir, 'upload 类型不给落地目录字段 ⇒ 用户上传的文件没有明确去处').toBeVisible()
 
   // 负向 1：targetDir 为空。检查器必须当场说出理由——这条规则在服务端也存在
-  // （workflow.validator.ts:2050-2058 的 upload-input-target-dir-missing），
+  // （workflowValidator.ts 的 upload-input-target-dir-missing），
   // 但用户是在这里配置的，只有这里说出来才来得及改。
   await expect(
     inspector(page).getByText('Target directory must be a repo-relative path', { exact: false }),
@@ -598,7 +601,7 @@ test('WF-27 input 检查器：重复 / 空的 input key 会被拒绝提交，改
     {
       nodeKey: 'subject',
       inputKeys: ['subject', 'taken'],
-      // 改名必须同时改写这个输入节点的**出边源端口**（syncInputDefs.ts:84-88），
+      // 改名必须同时改写这个输入节点的**出边源端口**（syncInputDefs.ts），
       // 否则下游那条边指向一个已经不存在的端口。
       edges: ['in_topic.subject→consumer.topic'],
     },
@@ -703,7 +706,7 @@ test('WF-29 review 检查器：内容来源就是 __review_input__ 入边（只�
     'markdown',
   )
 
-  // 重跑候选 = 内容来源的**可达上游**（ReviewEdit.tsx:52-75 的反向 BFS）。
+  // 重跑候选 = 内容来源的**可达上游**（ReviewEdit.tsx 的反向 BFS）。
   // island / plain 与 author 之间没有边，选中它们只会让校验器拒绝启动。
   const rerunReject = inspector(page).getByTestId('review-rerun-reject')
   const rerunOptions = await multiSelectOptions(page, rerunReject)
@@ -733,7 +736,7 @@ test('WF-29 review 检查器：内容来源就是 __review_input__ 入边（只�
   )
 
   // 文件回滚是「驳回」与「迭代」语义上最大的区别：驳回默认把工作树退回快照，
-  // 迭代默认不退（ReviewEdit.tsx:99-102）。两个开关都必须能被作者显式改写。
+  // 迭代默认不退（ReviewEdit.tsx）。两个开关都必须能被作者显式改写。
   await expandSection(page, 'Advanced')
   await inspector(page)
     .getByRole('checkbox', { name: 'Restore worktree to pre-snapshot when rejecting' })
@@ -915,7 +918,7 @@ test('WF-31 wrapper-git 检查器：只有显示名与成员清单，绝不出�
 
   await expandSection(page, 'Technical')
   await expect(
-    // Field 整体是一个 <label class="form-field">（Form.tsx:95），成员清单是它的
+    // Field 整体是一个 <label class="form-field">（Form.tsx），成员清单是它的
     // 子节点；按标题文本挑出这一个 Field 再看整段文本。
     inspector(page).locator('label.form-field').filter({ hasText: 'Inner node ids' }),
     '不列出成员 ⇒ 作者看不出这次 diff 到底会把谁的改动算进去',
@@ -1061,7 +1064,7 @@ test('WF-32 wrapper-fanout 检查器：参数就是入边、分片源是其中�
     .locator('.fanout-input-row-wrap')
   await expect(rows, '入边没有逐条列成参数行 ⇒ 作者看不出扇出到底吃几个输入').toHaveCount(2)
   // 来源那一段渲染的是**显示名**（`nodeTitle`，此处回落到代理名），node id 挂在
-  // `title` 上（WrapperFanoutEdit.tsx:93-101）。两样都要在：显示名是作者一眼看到的，
+  // `title` 上（WrapperFanoutEdit.tsx）。两样都要在：显示名是作者一眼看到的，
   // node id 才是同一代理的两个节点之间唯一能区分的东西。
   await expect(
     rows.nth(0).locator('.fanout-input-wired'),
@@ -1146,7 +1149,7 @@ test('WF-X3 显示名：自定义标题落库并改写画布卡片，清空则�
   )
 
   // 清空必须删掉 `title` 字段本身，而不是留下空字符串：nodeTitle 的回落链条
-  // 判的是「有没有非空 title」，留一个 '' 会让派生名再也接不上（nodeTitle.ts:53-56）。
+  // 判的是「有没有非空 title」，留一个 '' 会让派生名再也接不上（nodeTitle.ts）。
   await writerTitle.fill('')
   await expect(
     cardTitle('writer'),

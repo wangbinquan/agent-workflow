@@ -7,26 +7,28 @@ import { liveSqlitePath } from './storage'
 // 坏了、管理员账号丢了、daemon 起不来的时候，用户手上只剩 `agent-workflow` 这一个
 // 文件。在源码树上用 `bun run` 调一遍函数证明不了发行版里这些子命令还活着：单二进
 // 制里没有 `node_modules`、没有 `db/migrations` 目录、没有前端 dev server，路径解析
-// 的形态与开发机**完全不同**（本文件末尾「未覆盖 / 实测缺陷」一节记了这条差异今天
-// 已经真实咬到了哪几个子命令）。
+// 的形态与开发机**完全不同**（本文件末尾「未覆盖 / 实测缺陷」一节记了这条差异真实
+// 咬到过哪几个子命令）。
 //
 // 判据全部取自源码，不靠记忆：
-//   * 顶层派发与各子命令的退出码 → `packages/backend/src/main.ts:126-190`
+//   * 顶层派发与各子命令的退出码 → `packages/backend/src/main.ts`
 //     （`config` 用法错走 `process.exit(2)`；backup / restore / package / user
 //     一律 `status !== 'ok'` ⇒ `process.exit(1)`）。
-//   * `config get|set` 的取值 / 解析 / 拒绝 → `packages/backend/src/cli/config-cli.ts:13-58`，
-//     schema 与数值上下界 → `packages/shared/src/schemas/config.ts:116` 起与
-//     `packages/shared/src/settingsNumericBounds.ts:23-48`。
-//   * `user …` 的五个子命令、bootstrap 闸与各拒绝 → `packages/backend/src/cli/user.ts:88-205`；
-//     「首个管理员」的一次性语义 → `packages/backend/src/auth/loginPolicy.ts:96-98,184-205`。
+//   * `config get|set` 的取值 / 解析 / 拒绝 → `packages/backend/src/cli/config-cli.ts`，
+//     schema 与数值上下界 → `packages/shared/src/schemas/config.ts` 起与
+//     `packages/shared/src/settingsNumericBounds.ts`。
+//   * `user …` 的五个子命令、bootstrap 闸与各拒绝 → `packages/backend/src/cli/user.ts`；
+//     「首个管理员」的一次性语义 → `completeBootstrap`
+//     （`packages/backend/src/modules/identity-access/infrastructure/authPersistence.ts`）。
 //   * `restore` 的计划打印 / `--dry-run` / `--stage` / 冷恢复与四类拒绝 →
-//     `packages/backend/src/cli/restore.ts:25-140`；入库前的降级、完整性、
-//     `db.sqlite` 缺失判据 → `packages/backend/src/platform/persistence/sqlite/systemProviderRestore.ts`；
-//     `--stage` 的 O_EXCL 独占与 409 → `packages/backend/src/services/pendingRestore.ts:129-160`。
+//     `packages/backend/src/cli/restore.ts`；入库前的降级、完整性、`db.sqlite` 缺失判据 →
+//     `packages/backend/src/platform/persistence/sqlite/systemProviderRestore.ts`；
+//     同一时刻只许一个恢复操作（武装着一个包时另一个包的 `--stage` 被拒，HTTP 面是 409）→
+//     `packages/backend/src/modules/system-operations/application/restoreOperations.ts`。
 //   * `package export|import` 的强制 `--as-user` 与破窗边界声明 →
-//     `packages/backend/src/cli/package.ts:44-127`。
-//   * `backup` 的回执文案与产物 → `packages/backend/src/cli/backup.ts:14-40` 与
-//     `packages/backend/src/services/backup.ts:145-250`。
+//     `packages/backend/src/cli/package.ts`。
+//   * `backup` 的回执文案与产物 → `packages/backend/src/cli/backup.ts` 与
+//     `packages/backend/src/modules/system-operations/application/backupOperations.ts`。
 //
 // 关于「怎么起子进程」：所有探针都走 `e2e/command.ts` 的受限边界，不在 spec 里自己
 // 起进程——那份边界给每个子进程挂了硬超时，一个挂住的探针否则会把整个 shard 拖死。
@@ -77,7 +79,7 @@ function freshHome(tag: string): string {
 
 /**
  * 系统 `tar`，路径规则与产品自己用的那份保持一致
- * （`packages/backend/src/platform/persistence/archive.ts:28-36`）：Windows 上必须用绝对的
+ * （`packages/backend/src/platform/persistence/archive.ts`）：Windows 上必须用绝对的
  * `System32\tar.exe`（bsdtar），裸名字会先命中 Git for Windows 的 GNU tar，而后者
  * 把 `C:\…` 读成 rsh 的 `host:path`。夹具用的 tar 与产品用的 tar 不是同一个，
  * 就等于夹具在验证另一件事。
@@ -1064,14 +1066,9 @@ test('RFC-319 OPS-023: package export/import 一律以 --as-user 的身份发生
 test('RFC-319 OPS-018: backup 说「写好了」当且仅当盘上真有一个可用的 tar.gz，失败也不许留下残骸 @nightly', () => {
   const home = freshHome('backup')
   try {
-    // ⚠️ 这条用例**不假设 backup 今天能成功**，因为在发行二进制上它今天不能：
-    // `cli/backup.ts:16` 用的是 `Paths.migrationsDir`（`util/paths.ts:94-96`，
-    // 解析到源码树里的 `packages/backend/db/migrations`），而单二进制里没有那个
-    // 目录——`cli/user.ts:72-78` / `cli/restore.ts:32-35` / `cli/start.ts:346-355`
-    // 都为此做了 `IS_EMBEDDED` 的解包，backup 没有。实测详见文件末尾。
-    //
-    // 所以这里锁的是**回执与磁盘的一致性**，这条不变量在缺陷修好之前之后都成立，
-    // 而且修好之后会自动开始校验账本上写的那件事（真的产出一个可用的 tar.gz）：
+    // 这里锁的是**回执与磁盘的一致性**，不是「一定成功」：这条命令曾在发行二进制上一跑就挂
+    // （已修，见文件末尾第 1 条），而这组等价式在坏的与修好的版本上都成立；备份成功时
+    // 接着校验账本上写的那件事（真的产出一个可用的 tar.gz）：
     //   * 说了 `backup written:` ⟺ 退出码为 0；
     //   * 盘上有产物 ⟺ 说了 `backup written:`；
     //   * 无论成败都不许留下 `.staging-*` 半成品。
@@ -1162,15 +1159,10 @@ test('RFC-319 OPS-018: backup 说「写好了」当且仅当盘上真有一个�
 // 未覆盖 / 实测缺陷（写下来是为了让下一个人不必重新发现）
 // ---------------------------------------------------------------------------
 //
-// 1. **`agent-workflow backup` 在 `acad5b94` 的发行单二进制上完全不可用。** 无论新
-//    机器还是 daemon 跑过的机器，它都以退出码 1 收场，stderr 只有一句 `Can't find
-//    meta/_journal.json file`——既没有 `backup failed:` 前缀（那一版 `cli/backup.ts`
-//    的 `openDb` 在 try 之外），也不提这跟迁移目录有关。同一个根因还带塌了
-//    `migrate` / `migration-report`，以及 `package` 在 `--as-user` 之后的全部实质
-//    路径：这四处直接用 `Paths.migrationsDir`（`util/paths.ts:94-96`，指向源码树里
-//    的 `packages/backend/db/migrations`），而 `cli/user.ts` / `cli/restore.ts` /
-//    `cli/start.ts` 都为单二进制做了 `IS_EMBEDDED` 解包。`doctor` 还在主动建议用户
-//    去敲 `agent-workflow backup`。
+// 1. **`agent-workflow backup` 曾在 `acad5b94` 的发行单二进制上完全不可用**（已修）：
+//    它按源码树的路径去找迁移目录，而单二进制里没有那个目录，于是以退出码 1 收场，
+//    stderr 只有一句 `Can't find meta/_journal.json file`；`migrate` / `migration-report` /
+//    `package` 同因同死。
 //    上面 OPS-018 因此写成**回执 ⟺ 磁盘**的等价式而不是「一定成功」：在坏的那一版
 //    上它锁住「失败也不许骗人、不许留残骸」，在修好的版本上成功分支自动接管，开始
 //    校验账本上写的那件事（真的产出一个含 db.sqlite + manifest.json 的 tar.gz）。

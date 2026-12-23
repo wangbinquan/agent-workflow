@@ -21,11 +21,12 @@
 // 没有通知面。它同时也是第 1 条的反向对照：证明那个「1」不是一块永远亮着的死牌子。
 //
 // 判据取自源码单一事实源：
-//   components/shell/InboxFooterButton.tsx:39-57  三路 pending-count 求和，15s 轮询
-//   components/shell/InboxDrawer.tsx:36-53        抽屉用的是列表端点，不是计数端点
-//   lib/inbox-view.ts:126-141                     clarify 行的 rowKey=round.id、导航用 intermediaryNodeRunId
-//   services/clarify/rounds.ts:260-277            计数排除终态任务的轮次（RFC-202 T6）
-//   services/terminalSweep.ts:76-88               取消时 self 轮 awaiting_human → canceled
+//   components/shell/InboxFooterButton.tsx  三路 pending-count 求和，15s 轮询
+//   components/shell/InboxDrawer.tsx  抽屉用的是列表端点，不是计数端点
+//   lib/inbox-view.ts  clarify 行的 rowKey=round.id、导航用 intermediaryNodeRunId
+//   modules/collaboration/infrastructure/clarifyRounds.ts  计数排除终态任务的轮次（RFC-202 T6）
+//   modules/collaboration/application/humanGateTerminalSweep.ts
+//     取消时 self 轮 awaiting_human → canceled
 
 import { expect, test, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -201,7 +202,7 @@ test('真有一条待办时：角标亮出真实计数，抽屉列得出它，�
   await expect(page.getByTestId('inbox-drawer')).toBeVisible()
 
   // 行的 testid 里带的是**轮次 id**，导航用的却是 intermediary node_run id
-  // （`lib/inbox-view.ts:128-130`）——两者写混时抽屉照样画得出来，只是点进去会 404。
+  // （`lib/inbox-view.ts`）——两者写混时抽屉照样画得出来，只是点进去会 404。
   const row = page.getByTestId(`inbox-row-clarify-${roundId}`)
   await expect(row, '抽屉里应当有这条真实轮次').toBeVisible()
   await expect(row.getByTestId('inbox-row-task-name')).toHaveText(TASK_NAME)
@@ -210,7 +211,7 @@ test('真有一条待办时：角标亮出真实计数，抽屉列得出它，�
   await expect(page).toHaveURL(new RegExp(`/clarify/${nodeRunId}$`))
   // 落地页真的是那一轮，而不是一个空壳。
   await expect(page.getByTestId('clarify-question-q-db')).toBeVisible()
-  // 点完行抽屉必须自己收起来（`InboxDrawer.tsx:96-102` 的 navigateAndClose 先 onClose
+  // 点完行抽屉必须自己收起来（`InboxDrawer.tsx` 的 navigateAndClose 先 onClose
   // 再 navigate）。不收的话，人落到详情页上还盖着一层 modal：焦点被 Dialog 的 trap
   // 圈着、背景滚动被锁着，得先想明白「先按 ESC」才能开始回答——而这一屏本来就是
   // 他被角标叫过来要做的那件事。
@@ -255,9 +256,9 @@ test('待办没了：角标自己消失，不用刷新页面 @nightly', async ({
 
 // ---------------------------------------------------------------------------
 // UX-24 补漏 —— 上面两条只走了 clarify 一路，于是三件事没验到：
-//   ① 角标是**三路求和**（`InboxFooterButton.tsx:52-56`）。只有一路非零时，
+//   ① 角标是**三路求和**（`InboxFooterButton.tsx`）。只有一路非零时，
 //      「只念了 clarify 那一路」与「三路求和」完全同形——角标照样是 1。
-//   ② 抽屉里的 **review 行**（`lib/inbox-view.ts:105-115`）。它与 clarify 行的
+//   ② 抽屉里的 **review 行**（`lib/inbox-view.ts`）。它与 clarify 行的
 //      rowKey / navigationId 取法不同（review 两者都是 nodeRunId，clarify 是
 //      round.id 与 intermediaryNodeRunId 两个不同的值），所以 clarify 那一路绿
 //      并不能说明 review 这一路也接对了。

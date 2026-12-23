@@ -22,11 +22,12 @@ import { liveSqlitePath } from './storage'
 //     **界面这一段**：三个面板各自渲染什么、排序按什么、子案例链接落到哪。
 //     「谁有资格写这些行」由后端 system-mock 用例负责，不在本条覆盖范围内。
 //  3. **DE-28 用一个 `review-doc` stub 模式的独立 daemon。** 内置的方案编写 Agent 把
-//     `analysis-plan` 声明成 `path<md>`（`services/digitalEmployeeAgentTemplates.ts:285`），
-//     而 `development` stub 对这份合同只会 `fail('direct-JSON prompt has no
-//     OUTPUT_SCHEMA_EXAMPLE_JSON block')`（`packages/system-mocks/src/runtime/mode-development.ts:302-303`）——
+//     `analysis-plan` 声明成 `path<md>`（development-automation 的
+//     `domain/developmentAgentTemplatesV2.ts`），而 `development` stub 对这份合同只会
+//     `fail('direct-JSON prompt has no OUTPUT_SCHEMA_EXAMPLE_JSON block')`
+//     （`packages/system-mocks/src/runtime/mode-development.ts`）——
 //     案例永远走不到「等待人工评审」。本用例改用一个自建的 Agent 把该端口声明成
-//     `markdown`（同样是 `isReviewableBodyKind`，`packages/shared/src/kindParser.ts:237-241`），
+//     `markdown`（同样是 `isReviewableBodyKind`，`packages/shared/src/kindParser.ts`），
 //     配上会给每个声明端口回一份 Markdown 的 `review-doc` stub，于是评审门禁是被
 //     **真实执行链**推到 `awaiting_review` 的，不是伪造的。
 
@@ -299,7 +300,7 @@ async function launchCase(
 
 /**
  * 把一个真实案例静置成稳定的 `blocked` 现场（形态同
- * `e2e/rfc319-digital-employee-p1.spec.ts:239-282`，那里有完整理由）。
+ * `e2e/rfc319-digital-employee-p1.spec.ts`，那里有完整理由）。
  *
  * 这里用它有两个目的：①给 DE-29 一块不会被 OS worker 改写的画布；②给 DE-30 一个
  * 会一直轮询的**非终态**对照组。
@@ -421,7 +422,7 @@ test('RFC-319 DE-19: 员工卡片的已合入 / 无需修改 / 其他结束 / �
   // 对不上，才会红。四个桶都塞 1 的话，任何一次串桶都仍然是绿的。
   //
   // 「其他结束」用三个不同的终态词、「无需修改」用两个不同的历史终态词：分桶表是
-  // 多对一的（`packages/shared/src/employeeTerminalKind.ts:61-78`），只喂一个词
+  // 多对一的（`packages/shared/src/employeeTerminalKind.ts`），只喂一个词
   // 锁不住「表里少了一行」。
   const terminalKinds: ReadonlyArray<readonly [string, string]> = [
     ['merged', 'merged'],
@@ -451,7 +452,7 @@ test('RFC-319 DE-19: 员工卡片的已合入 / 无需修改 / 其他结束 / �
     })
   }
   // 邻居员工也有一条已合入的案例：`employeeTerminalOutcomeCounts` 的 employeeId
-  // 过滤（`components/digital-employees/outcomes.ts:36`）一旦掉了，下面的 Merged
+  // 过滤（`components/digital-employees/outcomes.ts`）一旦掉了，下面的 Merged
   // 就会变成 2。
   const neighbourCase = await launchCase({
     employeeId: neighbourEmployeeId,
@@ -522,7 +523,7 @@ test('RFC-319 DE-20: 员工卡片的「创建任务」直接带着该员工进�
   await page.waitForURL(/\/tasks\/new\?/)
   const search = new URL(page.url()).searchParams
   // 两个参数缺一不可：只带 kind 会退回选人步骤，只带 employeeId 会连数字员工向导
-  // 都进不去（`routes/tasks.new.tsx:277-281` 要求 `search.kind === source.id`）。
+  // 都进不去（`routes/tasks.new.tsx` 要求 `search.kind === source.id`）。
   expect({ kind: search.get('kind'), employeeId: search.get('employeeId') }).toEqual({
     kind: 'digital-employee',
     employeeId: minimalEmployeeId,
@@ -559,7 +560,7 @@ test('RFC-319 DE-23: 向导用需求 / 问题 ID 发起任务，外部编号随 
 
   await page.getByTestId('wizard-task-name').fill(taskName)
   // 这个选项只在员工绑了「准备输入材料」工具时才出现
-  // （`TaskCreationSubjectDescriptorContract.tsx:154-172` 的 kindRequirements 过滤）。
+  // （`TaskCreationSubjectDescriptorContract.tsx` 的 kindRequirements 过滤）。
   const idOption = page.getByRole('radio', { name: 'Requirement / issue ID', exact: true })
   await expect(idOption).toBeVisible()
   await idOption.click()
@@ -950,7 +951,7 @@ test('RFC-319 DE-29: 案例页的事件队列按待处理 / 优先级 / 时间�
     .locator('.employee-node-panel')
     .filter({ hasText: 'What the next reaction will process' })
   // 排序是三级的，而且和后端的 SQL 排序**不一样**（后端 occurredAt 升序、前端降序，
-  // `modules/digital-employee/infrastructure/runtimeStore.ts#createRuntimePersistence` vs `employee-cases.$caseId.tsx:409-418`）。
+  // digital-employee 的 `runtimeStore.ts` vs `employee-cases.$caseId.tsx`）。
   // 任何一级掉了，下面这个顺序就对不上；而顺序就是「下一轮先处理什么」的全部含义。
   await expect(eventQueue.locator('.node-tool-row span').first()).toBeVisible()
   expect(
@@ -1187,7 +1188,7 @@ test('RFC-319 DE-30: 案例走到终态后显示已合入 / 已结束并停止�
   await expect(statusChip).toHaveText('Needs attention')
 
   // 对照组：同一个页面上，非终态案例确实每 3 秒重取一次
-  // （`employee-cases.$caseId.tsx:366`）。没有这一段，下面「计数没涨」就成了恒真
+  // （`employee-cases.$caseId.tsx`）。没有这一段，下面「计数没涨」就成了恒真
   // ——一个从来不轮询的页面同样满足它。
   const pollingStartedAt = Date.now()
   await expect

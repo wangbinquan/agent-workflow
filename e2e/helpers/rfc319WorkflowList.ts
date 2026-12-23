@@ -10,7 +10,7 @@ import { startDaemon, type DaemonHandle } from '../harness'
 
 export const PASSWORD = 'Rfc319WorkflowPass!1'
 
-/** RFC-223 PR-4 的确定性内建 id（modules/resource-catalog/domain/systemResources.ts:44）。 */
+/** RFC-223 PR-4 的确定性内建 id（modules/resource-catalog/domain/systemResources.ts）。 */
 export const BUILTIN_FUSION_WORKFLOW_ID = '00000000000000000000000002'
 export const BUILTIN_FUSION_WORKFLOW_NAME = 'aw-skill-fusion'
 

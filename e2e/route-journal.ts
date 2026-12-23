@@ -8,10 +8,10 @@
 // 零生产改动，靠三个既有事实拼起来：
 //   1. `packages/backend/src/platform/http/requestLog.ts` 的 `app.use('*')` 中间件逐请求
 //      `log.debug('req', { method, path, status, ms })`。
-//   2. `packages/backend/src/bootstrap/daemonStart.ts#startCommand` 启动时
+//   2. `packages/backend/src/bootstrap/daemonStart.ts` 启动时
 //      `configureLogger({ level: …, logFile: Paths.daemonLog })` —— 每行日志都会
 //      append 到 `<AGENT_WORKFLOW_HOME>/logs/daemon.log`。
-//   3. 同文件 `:375-378` 的 `if (config.logLevel !== 'info') configureLogger(...)`
+//   3. 同文件里 `if (config.logLevel !== 'info')` 那一支又调一次 `configureLogger`
 //      —— config.json 里写非 `info` 就会生效。
 //
 // 所以 harness 只要把它写给每个 daemon 的 `logLevel` 从 `'info'` 改成 `'debug'`，
@@ -48,7 +48,7 @@ export function harnessLogLevel(): 'debug' | 'info' {
 /**
  * `daemon.log` 与它轮转出来的兄弟。
  *
- * `log.ts` 到 10MB 轮转、保留 5 份（`daemon.log.1` … `.5`）。debug 档下长 spec
+ * `logger.ts` 到 10MB 轮转、保留 5 份（`daemon.log.1` … `.5`）。debug 档下长 spec
  * 有机会触发，读漏了的后果是**少记命中**——方向上保守（把已覆盖的报成未覆盖），
  * 不会把未覆盖的漂绿。
  */

@@ -21,24 +21,26 @@
 //      （CFG-17）。
 //
 // 判据取自源码单一事实源（纯文本引用，禁外链）：
-//   packages/frontend/src/components/RuntimeList.tsx:205-311   行渲染（名称 / 各 chip / 二进制 / 动作区）
-//   packages/frontend/src/components/RuntimeList.tsx:222-241   默认 chip、协议 chip、停用 chip、冒烟 chip
-//   packages/frontend/src/components/RuntimeList.tsx:255-264   Set default 只在「非默认且启用」时渲染
-//   packages/frontend/src/components/RuntimeList.tsx:280-290   启停按钮：默认行 disabled + title 提示
-//   packages/frontend/src/components/RuntimeList.tsx:156-171   setDefault = writeConfigPatch({ defaultRuntime })
-//   packages/frontend/src/components/RuntimeList.tsx:429-453   新建带 `probe: trimmed !== ''` 的预检
-//   packages/frontend/src/components/RuntimeList.tsx:493-544   身份字段（name/protocol）在编辑态锁死 + config-dir 覆盖
-//   packages/frontend/src/components/ModelSelect.tsx:110-123   模型清单取不到时的降级：自由文本 + model-select-load-error
-//   packages/frontend/src/components/ModelSelect.tsx:162-171   Refresh 按钮（?refresh=1）
-//   packages/backend/src/routes/runtimes.ts:268-334            POST /api/runtimes：保存前 smoke 预检 → createRuntime → cacheRuntimeProbe
-//   packages/backend/src/routes/runtimes.ts:372-394            POST /:name/enabled
-//   packages/backend/src/routes/runtimes.ts:395-422            DELETE /:name（默认 + 5 个 config 字段 + 代理引用一起扫）
-//   packages/backend/src/modules/runtime-management/application/runtimeManagement.ts  POST /:name/probe + withRuntimeProbeConfigFence 的两处 runtime-probe-stale
-//   packages/backend/src/routes/runtime.ts:57-72               GET /api/runtime/models 失败 → 502（脱敏）
-//   packages/backend/src/routes/config.ts:65-77                默认运行时必须指向 enabled 行
-//   packages/backend/src/services/runtimeRegistry.ts:967-1002  setRuntimeEnabled：有效默认不可停用（409）
-//   packages/backend/src/services/runtimeRegistry.ts:1006-1070 deleteRuntime：最后一行 / 默认 / config 字段 / 代理引用四条拒绝
-//   packages/backend/src/services/runtimeRegistry.ts:819-861   执行画像一变，旧的冒烟回执立刻置 null
+//   packages/frontend/src/components/RuntimeList.tsx
+//     行渲染（名称 / 各 chip / 二进制 / 动作区）；默认 chip、协议 chip、停用 chip、冒烟 chip；
+//     Set default 只在「非默认且启用」时渲染；启停按钮：默认行 disabled + title 提示；
+//     setDefault = writeConfigPatch({ defaultRuntime })；新建带 `probe: trimmed !== ''` 的预检；
+//     身份字段（name/protocol）在编辑态锁死 + config-dir 覆盖
+//   packages/frontend/src/components/ModelSelect.tsx
+//     模型清单取不到时的降级：自由文本 + model-select-load-error；Refresh 按钮（?refresh=1）
+//   packages/backend/src/modules/runtime-management/application/runtimeManagement.ts
+//     POST /api/runtimes：保存前 smoke 预检 → createRuntime → cacheRuntimeProbe；
+//     POST /:name/probe：重测前后画像对不上的两处 runtime-probe-stale
+//   packages/backend/src/modules/runtime-management/inbound/http/runtimesRoutes.ts
+//     POST /:name/enabled、DELETE /:name
+//   packages/backend/src/modules/runtime-management/inbound/http/runtimeRoutes.ts
+//     GET /api/runtime/models 失败 → 502（文案已脱敏）
+//   packages/backend/src/modules/runtime-management/application/runtimeConfiguration.ts
+//     默认运行时必须指向 enabled 行
+//   packages/backend/src/modules/runtime-management/application/runtimeRegistry.ts
+//     setRuntimeEnabled：有效默认不可停用（409）；updateRuntime：执行画像一变，旧的冒烟回执立刻置 null
+//   packages/backend/src/modules/runtime-management/infrastructure/runtimeRegistryPersistence.ts
+//     deleteRuntime：最后一行 / 默认 / 其余 config 字段 / 代理引用四条拒绝，一起扫
 //
 // 与既有设置页覆盖的分工（务必不重复）：
 //   * e2e/settings-save-receipt.spec.ts —— 设置**分区表单**（tab=gc）的保存回执与落库（CFG-04）。
@@ -49,7 +51,7 @@
 // 运行时用的是 harness 的 stub 可执行文件（`daemon.stubOpencode`），不指望机器上有
 // 真的 opencode。stub 选 `slow` 模式并挂上 `STUB_OPENCODE_HOLD_FILE`：平时那个文件
 // 不存在，冒烟照常秒回；只有 CFG-13 的 409 用例临时把它创建出来，才能把一次探测
-// **确定性地**扣在半空中（同 e2e/mcp-acl-session-termination.spec.ts:36-46 的手法），
+// **确定性地**扣在半空中（同 e2e/mcp-acl-session-termination.spec.ts 的手法），
 // 而不是靠 sleep 赌时序。
 
 import { expect, test, type Page } from '@playwright/test'
@@ -77,12 +79,12 @@ const NO_PATH = 'e2e-nopath'
  * 用例从不真的执行它（CFG-12 只保存、CFG-13 只在探测半空中改这一行）。
  *
  * **必须逐平台成立**：写入闸 `validateBinaryPath`
- * （packages/backend/src/modules/runtime-management/application/runtimeBinary.ts#validateBinaryPath）对绝对路径只收
+ * （packages/backend/src/modules/runtime-management/application/runtimeBinary.ts）对绝对路径只收
  * **canonical** 形式——`resolve(p) === p`，否则 422 `runtime-binary-invalid`。
  * 这个判据是平台相关的：原先写死的 `/bin/echo` 在 win32 上 `isAbsolute()` 为真
  * （无盘符的根路径也算绝对），但 `path.win32.resolve('/bin/echo')` 会补上当前
  * 盘符并换成反斜杠（`D:\bin\echo`），两者不等 ⇒ **保存被 422 拒、弹窗按设计
- * 留在原地**（RuntimeList.tsx:445-449 的 `onSuccess` 才关窗）。2026-08-25 的
+ * 留在原地**（RuntimeList.tsx 的 `onSuccess` 才关窗）。2026-08-25 的
  * Windows CI 实红（commit 188dda224，shard 2/3，`toHaveCount(0)` 收到 1）就是
  * 这一条：不是慢、不是竞态，是夹具值在那台机器上本来就非法。
  *
@@ -92,10 +94,10 @@ const NO_PATH = 'e2e-nopath'
  */
 const OTHER_BINARY = process.execPath
 
-// packages/frontend/src/i18n/en-US.ts:3350-3357 —— 冒烟结论 → 界面文案的唯一映射。
+// packages/frontend/src/i18n/en-US.ts —— 冒烟结论 → 界面文案的唯一映射。
 // 用例不预设 stub 会得出哪一种结论，只要求「界面显示的那一句 == 服务端存的那一条」。
 // （实测 stub 走到的是 `stream-nonconforming`：它不回显冒烟自己发的 nonce，
-//  runtimeSmoke.ts:353-361 的 conformed 因此不成立。刻意不写死——换 stub 行为、
+//  runtimeSmoke.ts 的 conformed 因此不成立。刻意不写死——换 stub 行为、
 //  换真二进制都不该让这条红，红只应该来自「界面与回执对不上」。`conforms` 这条
 //  绿路径在 e2e 里造不出来，属已知未覆盖。）
 const SMOKE_LABEL: Record<string, string> = {
@@ -106,9 +108,9 @@ const SMOKE_LABEL: Record<string, string> = {
   'model-call-failed': 'model call failed',
   'stream-nonconforming': 'not conforming',
 }
-/** en-US.ts:3291 —— 从未跑过冒烟时的 chip 文案。 */
+/** en-US.ts —— 从未跑过冒烟时的 chip 文案。 */
 const SMOKE_UNTESTED = 'not tested'
-/** en-US.ts:3290 —— binaryPath 为空时列表里显示的占位。 */
+/** en-US.ts —— binaryPath 为空时列表里显示的占位。 */
 const DEFAULT_BINARY_LABEL = 'default (PATH / configured)'
 
 interface RuntimeSmoke {
@@ -136,7 +138,7 @@ test.beforeAll(async () => {
   expect(
     isAbsolute(OTHER_BINARY) && resolve(OTHER_BINARY) === OTHER_BINARY,
     `夹具不成立：OTHER_BINARY=${OTHER_BINARY} 在本平台不是 canonical 绝对路径，` +
-      '服务端写入闸（runtimeRegistry.ts:567-588）会以 422 拒掉它，' +
+      '服务端写入闸（runtimeBinary.ts 的 validateBinaryPath）会以 422 拒掉它，' +
       '下面「改二进制 → 保存」的用例验的将是夹具而不是产品',
   ).toBe(true)
   expect(
@@ -222,7 +224,7 @@ function row(page: Page, name: string) {
     .filter({ has: page.locator('.runtime-list__name', { hasText: new RegExp(`^${name}$`) }) })
 }
 
-/** 冒烟 chip 是行内唯一带圆点的 chip（RuntimeList.tsx:237 的 `withDot`）。 */
+/** 冒烟 chip 是行内唯一带圆点的 chip（RuntimeList.tsx 的 `withDot`）。 */
 function smokeChip(page: Page, name: string) {
   return row(page, name).locator('.status-chip--with-dot')
 }
@@ -281,7 +283,7 @@ test('RFC-319 CFG-10：运行时表把「会拉起哪个二进制」逐行摊开
 
   // 默认标记必须**恰好一行**：零行 ⇒ 没人知道任务会落到哪个运行时；两行 ⇒ 界面
   // 自相矛盾。config 未设 defaultRuntime 时有效默认是 opencode
-  // （runtimeRegistry.ts:401 `row.name === (defaultRuntimeName ?? 'opencode')`）。
+  // （runtimeProfile.ts `row.name === (defaultRuntimeName ?? 'opencode')`）。
   expect(
     (await readConfig())['defaultRuntime'],
     '前提变了：config 已经写了 defaultRuntime，本条对「隐式默认」的断言不再成立',
@@ -359,7 +361,7 @@ test('RFC-319 CFG-11：新增自定义运行时时，保存前真的把那个二
     '只有一个 chip、没有失败详情 ⇒ 管理员知道「不行」却不知道「哪不行」，无从下手',
   ).toHaveText(stored?.lastProbe?.detail ?? '')
 
-  // 负向对照：不填二进制路径就不该有预检（RuntimeList.tsx:442 `probe: trimmed !== ''`）。
+  // 负向对照：不填二进制路径就不该有预检（RuntimeList.tsx `probe: trimmed !== ''`）。
   // 没有这一步，「新行带回执」也可能只是「每一行都会带回执」。
   await page.getByRole('button', { name: '+ Add runtime', exact: true }).click()
   const second = page.getByRole('dialog', { name: 'Add runtime' })
@@ -389,7 +391,7 @@ test('RFC-319 CFG-17：模型下拉能列能刷新；探测不出清单时降级
 }) => {
   await openRuntimeTab(page)
 
-  // —— 能列：claude-code 的清单是静态表（claudeCode/models.ts:10-21），不依赖二进制。
+  // —— 能列：claude-code 的清单是静态表（claudeCode/models.ts），不依赖二进制。
   await row(page, 'claude-code').getByRole('button', { name: 'Edit', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit runtime' })
   await expect(dialog).toBeVisible()
@@ -442,7 +444,7 @@ test('RFC-319 CFG-17：模型下拉能列能刷新；探测不出清单时降级
     .click()
 
   // —— 探测失败：stub 不实现 `models` 子命令，opencode 协议的清单请求必然 502
-  // （routes/runtime.ts:57-72）。此时**不能**给空下拉——那是最坏的形态：既选不了，
+  // （runtimeRoutes.ts）。此时**不能**给空下拉——那是最坏的形态：既选不了，
   // 也不解释。必须降级成自由文本 + 一句能看懂的原因。
   const modelsFailed = page.waitForResponse(
     (r) => r.url().includes('/api/runtime/models') && r.url().includes(`runtime=${FORK}`),
@@ -546,7 +548,7 @@ test('RFC-319 CFG-12：编辑已注册运行时——身份锁死、路径与 co
   expect(after?.configDirName, 'config-dir 目录名没落库').toBe('e2eforkcfg')
 
   // 关键的一条：冒烟回执描述的是**某一组确切的执行画像**。画像一变，旧结论必须作废
-  // （runtimeRegistry.ts:853-857 直接把 lastProbeJson 置 null）。留着旧绿 = 给一个
+  // （runtimeRegistry.ts 直接把 lastProbeJson 置 null）。留着旧绿 = 给一个
   // 从未被验证过的二进制发通行证。
   expect(
     after?.lastProbe,
@@ -640,7 +642,7 @@ test('RFC-319 CFG-15：非默认运行时能真停用；有效默认停不掉—
     row(page, 'claude-code').getByRole('button', { name: 'Enable', exact: true }),
     '停用后没有还原入口 ⇒ 停用变成单向操作',
   ).toHaveCount(1)
-  // 停用的行不能再被设成默认（RuntimeList.tsx:255 与 routes/config.ts:65-77 两道），
+  // 停用的行不能再被设成默认（RuntimeList.tsx 与 runtimeConfiguration.ts 两道），
   // 否则调度会指向一个已经退出选取面的运行时。
   await expect(
     row(page, 'claude-code').getByRole('button', { name: 'Set default', exact: true }),
@@ -840,7 +842,7 @@ test('RFC-319 CFG-16（一）：删除的三条引用型拒绝分支——被代
   await expectDeleteRefused('claude-code', 'config.memoryDistillRuntime')
 
   // 收尾：解除引用，交给下一条用例做正向删除。
-  // 代理的 DELETE 是 type-to-confirm（platform/http/deleteConfirm.ts:44-66）+ 版本围栏。
+  // 代理的 DELETE 是 type-to-confirm（platform/http/deleteConfirm.ts）+ 版本围栏。
   await api(`/api/agents/${agent.id}`, {
     method: 'DELETE',
     body: JSON.stringify({

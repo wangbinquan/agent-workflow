@@ -5,7 +5,7 @@
 > 下面的每一句「已覆盖」都是**散文**：要验证它，人得回到用例源码去读。RFC-319 的审计
 > 逐条读过之后推翻了其中若干条——最典型的三种形态是：
 >
-> - 断言**恒真**：`rfc099-ownership-acl.spec.ts:188` 用只在弹窗内渲染的 `acl-panel`
+> - 断言**恒真**：`rfc099-ownership-acl.spec.ts` 用只在弹窗内渲染的 `acl-panel`
 >   计数为 0 去断言「陌生人直链进不去」，而那个弹窗从未被打开。
 > - 用例**只走到一半**：`workflow-editor.spec.ts` 的「删除工作流」打开确认框、跑 axe、
 >   点 Cancel——全仓 e2e 对 `/api/workflows` 曾经**零 DELETE**。

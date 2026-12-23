@@ -43,28 +43,25 @@
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check
 // 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/intent.detail.tsx:470-518   六类 turn 卡片与 data-testid
-//   packages/frontend/src/routes/intent.detail.tsx:208-220   贴底 / 「回到最新」的 rAF 效应
-//   packages/frontend/src/routes/intent.detail.tsx:453-458   96px 贴底判定（onScroll）
-//   packages/frontend/src/routes/intent.detail.tsx:520-534   回到最新按钮：smooth 回底 + 重新贴底
-//   packages/frontend/src/routes/intent.detail.tsx:308-317   Cancel generation（仅 canEdit && inFlight）
-//   packages/frontend/src/routes/intent.detail.tsx:1215-1252 失败诊断卡片 + Retry turn
-//   packages/frontend/src/routes/intent.detail.tsx:970-1182  IntentCurrentAction：答案 + 逐项决定 → 一次 POST
-//   packages/frontend/src/routes/intent.detail.tsx:1004-1010 incomplete 门（未答完 / 未选候选即禁用提交）
-//   packages/frontend/src/routes/intent.detail.tsx:897-959   answers / mount-approval 的语义渲染
-//   packages/frontend/src/components/intent/IntentTurnSession.tsx:45-98 执行详情面板
-//   packages/frontend/src/components/IntentMountDialog.tsx:155-176 「停止本轮并立即刷新」
-//   packages/frontend/src/lib/intent-failure-diagnostic.ts:39-90 诊断分类与证据行
-//   packages/backend/src/routes/intentSessions.ts:409-459    mountSuggestions 候选按同类型同名解析
-//   packages/backend/src/routes/intentSessions.ts:500-503    retrySource = 最后一条 agent 错误轮
-//   packages/backend/src/routes/intentSessions.ts:739-789    working-set：interrupt ⇒ 取消当前轮 + 立即激活
-//   packages/backend/src/routes/intentSessions.ts:900-932    cancel-turn
-//   packages/backend/src/modules/intent/application/iteration.ts reserveIntentCurrentAction 的单事务语义
-//   packages/backend/src/modules/intent/application/iteration.ts reserveExactIntentRetry 的身份校验
-//   packages/backend/src/modules/intent/application/turnEngine.ts cancelIntentTurn（abort 优先，DB 兜底）
-//   packages/backend/src/modules/intent/application/turnEngine.ts#runIntentTurn intent-envelope-missing
-//   packages/backend/src/modules/intent/application/turnSession.ts 捕获上限与 effectiveCaptureState
-//   packages/backend/src/services/intent/maintenance.ts:16-56 daemon 重启把 live 捕获降级为 incomplete
+//   packages/frontend/src/routes/intent.detail.tsx
+//     六类 turn 卡片与 data-testid；贴底 / 「回到最新」的 rAF 效应；96px 贴底判定（onScroll）；
+//     回到最新按钮：smooth 回底 + 重新贴底；Cancel generation（仅 canEdit && inFlight）；
+//     失败诊断卡片 + Retry turn；IntentCurrentAction：答案 + 逐项决定 → 一次 POST；
+//     incomplete 门（未答完 / 未选候选即禁用提交）；answers / mount-approval 的语义渲染
+//   packages/frontend/src/components/intent/IntentTurnSession.tsx  执行详情面板
+//   packages/frontend/src/components/IntentMountDialog.tsx  「停止本轮并立即刷新」
+//   packages/frontend/src/lib/intent-failure-diagnostic.ts  诊断分类与证据行
+//   packages/backend/src/modules/intent/domain/mountSuggestions.ts
+//     mountSuggestions 候选按同类型同名解析
+//   packages/backend/src/modules/intent/domain/sessionComposer.ts  retrySource = 最后一条 agent 错误轮
+//   packages/backend/src/modules/intent/inbound/http/intentSessionRoutes.ts
+//     working-set：interrupt ⇒ 取消当前轮 + 立即激活；cancel-turn
+//   packages/backend/src/modules/intent/infrastructure/intentSqlPersistence.ts
+//     reserveCurrentAction 的单事务语义；reserveRetry 的身份校验；
+//     recoverTurnsOnBoot：daemon 重启把 live 捕获降级为 incomplete
+//   packages/backend/src/modules/intent/application/turnEngine.ts
+//     cancelIntentTurn（abort 优先，DB 兜底）；intent-envelope-missing
+//   packages/backend/src/modules/intent/application/turnSession.ts  捕获上限与 effectiveCaptureState
 //
 // 夹具：`STUB_INTENT_VARIANT=questions`（本 RFC 新增，见
 // packages/system-mocks/src/runtime/mode-intent.ts）让 stub 先追问一轮再产出
@@ -268,7 +265,7 @@ async function timelineKinds(page: Page): Promise<string[]> {
     .evaluateAll((cards) => cards.map((card) => (card as HTMLElement).dataset.testid ?? '?'))
 }
 
-/** 「回到最新」与贴底判定都读这个滚动容器（intent.detail.tsx:446-458）。 */
+/** 「回到最新」与贴底判定都读这个滚动容器（intent.detail.tsx）。 */
 function conversation(page: Page): Locator {
   return page.getByTestId('intent-build-workspace')
 }
@@ -347,7 +344,8 @@ test.beforeAll(async () => {
   plainDaemon = holdDaemon
   ;[suggestedAgentId, suggestedWorkflowAId, suggestedWorkflowBId] = await Promise.all([
     seedAgent(suggestDaemon, SUGGESTED_AGENT, 'existing auditor persona'),
-    // 同名两条：workflows.name 没有唯一索引（modules/resource-catalog/infrastructure/persistence/schema.ts 明写「not unique」），
+    // 同名两条：用户工作流的名字没有唯一索引（modules/resource-catalog/infrastructure/
+    // persistence/schema.ts 只对内置行唯一），
     // 这正是「一条建议对上多个候选」在产品里成立的原因。描述不同才好在下拉里分辨。
     seedWorkflow(suggestDaemon, SUGGESTED_WORKFLOW, 'candidate A review pipeline'),
     seedWorkflow(suggestDaemon, SUGGESTED_WORKFLOW, 'candidate B review pipeline'),
@@ -650,7 +648,7 @@ test('RFC-319 INTENT-17: 失败轮的诊断卡片（分类标题 + 建议 + 三�
     await expect(evidence.nth(0)).toHaveText(/^Assistant text: .+ observed, .+ retained$/)
     await expect(evidence.nth(1)).toHaveText(/^Last event: normalized .+; runtime .+$/)
     // stub 只吐一条 text 事件就退出，没有 runtime 终局事件——分类器正是据此把这
-    // 一类失败判成 `assistant-stopped-without-envelope`（intent-failure-diagnostic.ts:134-135）。
+    // 一类失败判成 `assistant-stopped-without-envelope`（intent-failure-diagnostic.ts）。
     await expect(evidence.nth(2)).toHaveText('Runtime terminal result: not observed')
     await expect(
       card.getByText(/diagnostic scratch is retained/),
@@ -1313,7 +1311,7 @@ test('RFC-319 INTENT-X4: 翻历史时新 turn 不抢滚动位置，「回到最�
     .toBeGreaterThan(afterReturn.scrollTop)
 
   // 这里**不**断言「按钮不再出现」：最后一轮的执行详情面板异步长高，会把离底
-  // 距离顶过产品自己的 96px 贴底阈值（intent.detail.tsx:455），于是 onScroll 把
+  // 距离顶过产品自己的 96px 贴底阈值（intent.detail.tsx），于是 onScroll 把
   // 贴底标记清掉、按钮合法地再次弹出。那是内容增长的后果，与「点击有没有恢复
   // 贴底」无关；照着写会把一条正确的产品行为钉成期望。真正区分两者的判据是上面
   // 那条：贴底状态没恢复时 scrollTop 会**一动不动**（正如前面「读历史时新一轮
@@ -1327,21 +1325,21 @@ test('RFC-319 INTENT-X4: 翻历史时新 turn 不抢滚动位置，「回到最�
 // 为 incomplete。但那条链路只走到「把死掉的那一轮收尾」为止。真正会让用户看到
 // **永远转圈**的是它的后半段：
 //
-//   人在生成中打开工作上下文，选了「排队到下一轮」（`IntentMountDialog.tsx:160-168`
+//   人在生成中打开工作上下文，选了「排队到下一轮」（`IntentMountDialog.tsx`
 //   的 `after-current`）。这条变更落成一行 `state='queued'`，它的执行时机被挂在
-//   **当前轮跑完时的那次唤醒上**（`dispatcher.ts:130-137` 的 finally）。进程要是
+//   **当前轮跑完时的那次唤醒上**（`modules/intent/application/dispatcher.ts` 的 finally）。进程要是
 //   在这中间死掉，那次唤醒就永远不会发生——排队的那条变更没有任何人再碰它，会话
-//   的旅程停在 `working-set-queued`（`journey.ts:38-39` 的 step 2「生成中」），
+//   的旅程停在 `working-set-queued`（`modules/intent/domain/journey.ts` 的 step 2「生成中」），
 //   界面上是一枚「Refresh queued」的芯片和一条不会结束的生成。
 //
-// 兜住它的是 boot 上的 `resumeQueuedIntentWorkingSets`（`cli/start.ts:1041`，
-// 实现在 `dispatcher.ts:148-171`）：它把所有 `queued` 行重新领一遍并派发后继。
+// 兜住它的是重启后的 `resumeQueuedIntentWorkingSets`（也在 `dispatcher.ts`，由
+// `bootstrap/daemonSession.ts` 的 onIntentQueued 触发）：它把 `queued` 行重新领一遍并派发后继。
 // 这条用例锁的就是这一步——判据不是「没报错」，而是**排队时选的那个资源最后
 // 真的挂上了、而且是重启之后自己挂上的**。
 //
-// 顺序上有一处必须成立：孤儿轮先结算、后继才领得走（`activateIntentWorkingSetChange`
-// 在 `session.inFlightTurnId !== null` 时直接返回 null，workingSet.ts:300/333）。
-// 这两步在 boot 上就是相邻两行（start.ts:1039-1041），谁被挪到前面都会让这条用例红。
+// 顺序上有一处必须成立：孤儿轮先结算、后继才领得走（会话还有在跑的一轮时，
+// `activateIntentWorkingSetChange` 什么都不领）。`modules/intent/application/maintenanceCommands.ts`
+// 的 recover 先结算孤儿轮，返回之后才把排队的会话交给续跑。
 // ---------------------------------------------------------------------------
 
 test('RFC-319 INTENT-X8: daemon 崩在生成中时，排队中的工作上下文后继在重启后被接着跑完——会话不会永远停在「生成中」 @nightly', async ({
@@ -1356,7 +1354,7 @@ test('RFC-319 INTENT-X8: daemon 崩在生成中时，排队中的工作上下文
     extraEnv: { STUB_INTENT_HOLD_FILE: queuedHold },
   })
 
-  /** 这条会话当前那行工作上下文变更的状态（`routes/intentSessions.ts:488-489`）。 */
+  /** 这条会话当前那行工作上下文变更的状态（会话详情里的 `workingSetChange`）。 */
   const workingSetState = async (d: DaemonHandle, sessionId: string): Promise<string | null> => {
     const detail = await apiJson<{ workingSetChange: { state: string } | null }>(
       d,

@@ -13,11 +13,11 @@
 //     无声吞掉，人看到的是一份「什么都没改」的 diff——最危险的一种假象。
 //
 // 判据取自源码单一事实源：
-//   routes/reviews.detail.tsx:718-745   四段 pill（Source / Word / Line / Block）
-//   routes/reviews.detail.tsx:389-408   Cmd/Ctrl+1/2/3 才切粒度；无修饰键时不拦
-//   routes/reviews.detail.tsx:382-388   焦点在 INPUT/TEXTAREA/SELECT 里时整个快捷键停用
-//   components/review/DiffView.tsx:38   `.diff-view[data-granularity=…]`
-//   routes/reviews.detail.tsx:695-697   上一版正文加载失败 ⇒ review-diff-body-stale-error
+//   routes/reviews.detail.tsx
+//     四段 pill（Source / Word / Line / Block）；Cmd/Ctrl+1/2/3 才切粒度；无修饰键时不拦；
+//     焦点在 INPUT/TEXTAREA/SELECT 里时整个快捷键停用
+//   components/review/DiffView.tsx  `.diff-view[data-granularity=…]`
+//   routes/reviews.detail.tsx  上一版正文加载失败 ⇒ review-diff-body-stale-error
 
 import type { Page } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'
@@ -276,7 +276,7 @@ test('上一版正文取不到时要报出来，而不是画成「什么都没�
 test('版本列表本身取不到时，报的是另一条错，而不是含糊地「没有上一版」 @nightly', async ({
   page,
 }) => {
-  // 三种失败态各有各的 testid（`reviews.detail.tsx:494-506`）。共用一条的话，
+  // 三种失败态各有各的 testid（`reviews.detail.tsx`）。共用一条的话，
   // 「服务端挂了」与「这份文档确实只有一版」在界面上无法区分，而两者该做的事完全不同。
   await page.route('**/api/reviews/*/versions', async (route) => {
     await route.fulfill({
@@ -296,7 +296,7 @@ test('版本列表本身取不到时，报的是另一条错，而不是含糊�
 })
 
 // 覆盖边界（如实记）：第三种失败态 `review-diff-body-stale-error` 只在「**已有缓存数据**、
-// 随后一次刷新失败」时渲染（`reviews.detail.tsx:694-697` 的 `data !== undefined && error`）。
-// 本仓的 QueryClient 关掉了 `refetchOnWindowFocus`（`lib/query-client.ts:49`），
+// 随后一次刷新失败」时渲染（`reviews.detail.tsx` 的 `data !== undefined && error`）。
+// 本仓的 QueryClient 关掉了 `refetchOnWindowFocus`（`lib/query-client.ts`），
 // 外部没有可确定性触发那次刷新的把手，硬造只能靠计时器抢跑——那种用例本仓不写。
 // 这一档留给能拿到 QueryClient 句柄的组件级测试。

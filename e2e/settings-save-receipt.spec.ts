@@ -7,9 +7,9 @@
 //   ① 保存成功要有**明确回执**（不是"没有报错"——那和什么都没发生长得一样）；
 //   ② 回执必须对应**真的落库**了——只渲染一句 "Saved" 而后端没收到，是更坏的谎。
 //
-// 判据取自源码单一事实源：`routes/settings.tsx:3320` 的
+// 判据取自源码单一事实源：`routes/settings.tsx` 的
 // `{success !== null && <span className="form-actions__ok">{t('common.saved')}</span>}`，
-// 其 `success` 由 `save.isSuccess && save.error === null` 驱动（:537 等处）。
+// 其 `success` 由 `save.isSuccess && save.error === null` 驱动。
 
 import { expect, type Page } from '@playwright/test'
 

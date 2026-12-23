@@ -20,8 +20,8 @@
 // 同一份东西。
 //
 // 判据取自源码单一事实源：
-//   routes/intent.detail.tsx:1444-1463          Apply mode 分段控件（仅 update op）
-//   modules/intent/application/resolveChangeset.ts#resolveIntentBundle copy ⇒ 铸新 id；modify ⇒ 沿用原 id
+//   routes/intent.detail.tsx  Apply mode 分段控件（仅 update op）
+//   modules/intent/application/resolveChangeset.ts  copy ⇒ 铸新 id；modify ⇒ 沿用原 id
 
 import type { Page } from '@playwright/test'
 
@@ -114,7 +114,7 @@ async function commitWith(
     page.getByRole('heading', { name: 'Apply mode', exact: true }),
     'update 型操作必须问「改原件还是复制一份」——不问就等于替用户默默选了原地修改',
   ).toBeVisible()
-  // Segmented 渲染成 role=radiogroup / role=radio（components/Segmented.tsx:142,160）。
+  // Segmented 渲染成 role=radiogroup / role=radio（components/Segmented.tsx）。
   await page.getByRole('radio', { name: mode, exact: true }).click()
   await page.getByTestId('intent-commit-next').click()
   if (copyName !== undefined) {

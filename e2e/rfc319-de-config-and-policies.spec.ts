@@ -49,9 +49,9 @@
 //     两类；`/code/config/*` 那五类配置资源在整个 `e2e/` 里从未被授权过一次。本文件的 DE-35
 //     补的正是这一族，并且补上 rfc099 那条用例没有的两件事：**接口层的 404 同形**与
 //     **RFC-324 的 read / write / govern 三档分野**。
-//   * `e2e/visual-regression.spec.ts:1446-1655` —— `/code/config/*` 与 `/code/policies` 在
+//   * `e2e/visual-regression.spec.ts` —— `/code/config/*` 与 `/code/policies` 在
 //     e2e 里此前**只有截图**，而且其中大部分跑在 `routeCodeSurfaceFixtures` 的假 API 上
-//     （`e2e/code-surface-fixtures.ts:304-340` 把 `/api/code/*` 的 GET 全换成假数据），
+//     （`e2e/code-surface-fixtures.ts` 把 `/api/code/*` 的 GET 全换成假数据），
 //     整个 describe 还被 `RUN_VISUAL_REGRESSION` 关着。本文件**不引入任何 fixture 路由**，
 //     全程真 daemon、真 SQLite、真 HTTP。
 //   * `packages/frontend/tests/code-config-pages.test.tsx` / `code-policy-pages.test.tsx` /
@@ -61,32 +61,31 @@
 //
 // ## 源码锚点（可复跑核对，纯文本引用；禁 GitHub 外链见 CLAUDE.md §opencode 源码自取规则）
 //
-//   packages/frontend/src/routes/code.config.tsx:93-103          `?create=1` 三形状解析（数字 1 也认）
-//   packages/frontend/src/routes/code.config.tsx:172-196          三族各自的空态文案 + 空态里的创建按钮
-//   packages/frontend/src/routes/code.config.tsx:355              员工创建：没有已发布规则集则 submit 恒 disabled
-//   packages/frontend/src/routes/code.config.tsx:385-398          `noRuleSet` 横幅取代规则集下拉
-//   packages/frontend/src/routes/code.config.tsx:466-476          只有 action-templates 渲染 capability 必填项
-//   packages/frontend/src/routes/code.config.detail.tsx:72-83     publish 422 的 violations 透传谓词
-//   packages/frontend/src/routes/code.config.detail.tsx:212-222   `config-publish-violations` 逐条 `<li>`
-//   packages/frontend/src/routes/code.config.detail.tsx:93-95     canUpdate / canArchive = 权限点 ∧ 行级授权档
-//   packages/frontend/src/routes/code.config.detail.tsx:283-291   归档走 ConfirmDialog（描述里带资源名）
-//   packages/frontend/src/routes/code.policies.$id.tsx:236-243    publish 在 dirty 时禁用（必须先保存）
-//   packages/frontend/src/routes/code.policies.$id.tsx:259-273    `policy-violations` 逐条 `<li>`
-//   packages/frontend/src/routes/code.policies.$id.tsx:339        Simulate 页签渲染 PolicySimulator(actionRules)
-//   packages/frontend/src/components/code/PolicyRuleBuilder.tsx:242-249  move：列表顺序即求值优先级
-//   packages/frontend/src/components/code/PolicyRuleBuilder.tsx:361-377  add-rule 的确定性默认值
-//   packages/frontend/src/components/code/PolicySimulator.tsx:84-105     preview 用的是**编辑中**的规则
-//   packages/frontend/src/routes/code.assignments.tsx:137-145      DELETE 的 scopeRef 走 query
-//   packages/frontend/src/routes/code.assignments.tsx:242-299      SCOPE_ORDER 分组渲染
-//   packages/frontend/src/routes/code.assignments.tsx:338-366      publishedOnly + revisionOf：钉已发布修订
-//   packages/backend/src/modules/development-automation/application/configOperationHandlers.ts  requireVisible：不可见与不存在同一个 404 载荷
-//   packages/backend/src/modules/development-automation/application/configOperationHandlers.ts  requireEditable / requireGovernable 两档
-//   packages/backend/src/modules/development-automation/domain/digitalEmployee.ts:349-701  发布闭包检查
-//   packages/backend/src/modules/development-automation/domain/automationPolicy.ts:219-272 策略发布检查
-//   packages/backend/src/routes/capabilityTemplates.ts:179-200     copy
-//   packages/backend/src/modules/development-automation/inbound/http/capabilityTemplateRoutes.ts#mountCapabilityTemplateRoutes  upstream/merge + scripts-forbidden
-//   packages/backend/src/services/capabilityTemplates.ts:376-411   copyTemplate：私有 + 记基线快照
-//   packages/backend/src/modules/development-automation/application/capability-templates/templateUpstreamStatus.ts:107-168  三方合并
+//   packages/frontend/src/routes/code.config.tsx
+//     `?create=1` 三形状解析（数字 1 也认）；三族各自的空态文案 + 空态里的创建按钮；
+//     员工创建：没有已发布规则集则 submit 恒 disabled；`noRuleSet` 横幅取代规则集下拉；
+//     只有 action-templates 渲染 capability 必填项
+//   packages/frontend/src/routes/code.config.detail.tsx
+//     publish 422 的 violations 透传谓词；`config-publish-violations` 逐条 `<li>`；
+//     canUpdate / canArchive = 权限点 ∧ 行级授权档；归档走 ConfirmDialog（描述里带资源名）
+//   packages/frontend/src/routes/code.policies.$id.tsx
+//     publish 在 dirty 时禁用（必须先保存）；`policy-violations` 逐条 `<li>`；
+//     Simulate 页签渲染 PolicySimulator(actionRules)
+//   packages/frontend/src/components/code/PolicyRuleBuilder.tsx
+//     move：列表顺序即求值优先级；add-rule 的确定性默认值
+//   packages/frontend/src/components/code/PolicySimulator.tsx  preview 用的是**编辑中**的规则
+//   packages/frontend/src/routes/code.assignments.tsx
+//     DELETE 的 scopeRef 走 query；SCOPE_ORDER 分组渲染；publishedOnly + revisionOf：钉已发布修订
+//   packages/backend/src/modules/development-automation/application/configOperationHandlers.ts
+//     requireVisible：不可见与不存在同一个 404 载荷；requireEditable / requireGovernable 两档
+//   packages/backend/src/modules/development-automation/domain/digitalEmployee.ts  发布闭包检查
+//   packages/backend/src/modules/development-automation/domain/automationPolicy.ts  策略发布检查
+//   packages/backend/src/modules/development-automation/application/capability-templates/capabilityTemplateOperations.ts
+//     copy：私有 + 记基线快照
+//   packages/backend/src/modules/development-automation/inbound/http/capabilityTemplateRoutes.ts
+//     upstream/merge + scripts-forbidden
+//   packages/backend/src/modules/development-automation/application/capability-templates/templateUpstreamStatus.ts
+//     三方合并
 //
 // ## 执行模型
 //
@@ -110,7 +109,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // 零依赖叶子模块（整文件没有一条 import），并且由
-// `packages/frontend/tests/code-policy-pages.test.tsx:95` 的
+// `packages/frontend/tests/code-policy-pages.test.tsx` 的
 // `expect(defaultPolicyTemplate()).toEqual(defaultAutomationPolicyContent())` 与后端
 // domain 逐字段钉住。手抄一份默认策略内容会在后端默认值演进的那天把整份 spec 红在
 // 「发布被拦」上——与被测行为无关的失败。
@@ -255,9 +254,9 @@ async function createUserAndLogin(username: string, role: 'admin' | 'user'): Pro
  * 打开一个 `Select` 并选中给定选项。
  *
  * `Select` 在选项数 ≥ `SELECT_SEARCH_THRESHOLD`(8) 时自动变成 searchable
- * （`packages/frontend/src/components/Select.tsx:195`），焦点落到搜索框上；此时直接点行
+ * （`packages/frontend/src/components/Select.tsx`），焦点落到搜索框上；此时直接点行
  * 会在 portaled listbox 还在滚动时命中过期坐标，所以走组件自己的键盘契约，并先确认
- * 高亮行就是要选的那一行（同 `e2e/rfc319-digital-employee-p1.spec.ts:123-150`）。
+ * 高亮行就是要选的那一行（同 `e2e/rfc319-digital-employee-p1.spec.ts`）。
  */
 async function pickSelectOption(
   page: Page,
@@ -326,7 +325,7 @@ function publishableTemplateDraft(capabilityId: string): Record<string, unknown>
  *
  * 五条各自 code / where / detail 三元组都不同，所以「逐条列出」这件事可以逐条断言，
  * 而不是只能数个数。对照见
- * `packages/backend/src/modules/development-automation/domain/digitalEmployee.ts:349-701`。
+ * `packages/backend/src/modules/development-automation/domain/digitalEmployee.ts`。
  */
 function fiveViolationEmployeeDraft(): Record<string, unknown> {
   return {
@@ -523,7 +522,7 @@ test('RFC-319 DE-32: /code/config 三族配置资源的空态各说各话，创�
   await expect(page.getByTestId('empty-state')).toContainText('Nothing configured yet')
   await expect(page.getByTestId('config-list')).toHaveCount(0)
 
-  // `?create=1` 经 TanStack 的默认解析会变成**数字 1**（code.config.tsx:93-103）。少认这一种，
+  // `?create=1` 经 TanStack 的默认解析会变成**数字 1**（code.config.tsx）。少认这一种，
   // `/code` 首屏主动作点进来只会落到列表页、对话框不开，而且不报错。
   await page.goto(`${emptyDaemon.baseUrl}/code/config/action-templates?create=1`)
   const templateDialog = page.getByRole('dialog')
@@ -883,7 +882,7 @@ test('RFC-319 DE-35: ACL 面板授 read 只给只读、升 write 才给编辑与
     await expect(alicePage.getByTestId('acl-panel')).toBeVisible()
   }
 
-  // (1) alice 通过 UserPicker 授 carol —— 新加的人一律落 `read`（AclPanel.tsx:409 的安全默认）。
+  // (1) alice 通过 UserPicker 授 carol —— 新加的人一律落 `read`（AclPanel.tsx 的安全默认）。
   await openAcl()
   await alicePage.getByTestId('acl-members-input').click()
   await alicePage.getByTestId('acl-members-input').fill(carol.username)
@@ -914,7 +913,7 @@ test('RFC-319 DE-35: ACL 面板授 read 只给只读、升 write 才给编辑与
   expect(readGrantWrite.status).toBe(403)
 
   // (3) 升到 write：内容可改、可发布，但**归档仍然不可以**——归档与删除同级、归治理档，
-  //     编辑授权不覆盖它（developmentConfig.ts:293-303）。三档若坍缩成一档，一个被授权
+  //     编辑授权不覆盖它（`requireGovernable`）。三档若坍缩成一档，一个被授权
   //     「改内容」的人就能把别人的配置整份移出所有选择器。
   await openAcl()
   await alicePage.getByTestId(`acl-level-write-${carol.userId}`).click()
@@ -1108,7 +1107,7 @@ test('RFC-319 DE-37: 同一份事实夹具下，模拟器的判决随编辑中�
 
   // 把默认模板的两条规则清掉，换成一条完全确定的规则：
   // `rule-1` = boolean-is(requirement.bundleComplete, true) → change.implement
-  // （`PolicyRuleBuilder.tsx:361-377` 的 add-rule 默认值）。
+  // （`PolicyRuleBuilder.tsx` 的 add-rule 默认值）。
   await page.getByTestId('policy-action-rule-0-remove').click()
   await page.getByTestId('policy-action-rule-0-remove').click()
   await expect(page.getByTestId('policy-action-rule-0-id')).toHaveCount(0)
@@ -1120,7 +1119,7 @@ test('RFC-319 DE-37: 同一份事实夹具下，模拟器的判决随编辑中�
    * 回到「规则」页签并展开第一条规则的谓词面。
    *
    * `PolicyRuleBuilder` 的 `expanded` 是组件内部 state，而页签切走时整棵规则树被卸载
-   * （`code.policies.$id.tsx:286-325` 是条件渲染），所以每次回来都要重新展开——
+   * （`code.policies.$id.tsx` 是条件渲染），所以每次回来都要重新展开——
    * 少这一下，谓词行根本不在 DOM 里。
    */
   const reopenPredicates = async (): Promise<void> => {
@@ -1318,7 +1317,7 @@ test('RFC-319 DE-38: 指派按 scope 分组呈现、编辑钉住已发布修订�
   )
   await rowA.getByRole('button', { name: 'Delete', exact: true }).click()
   const deleteUrl = new URL((await deleted).url())
-  // scopeKind 在路径上、scopeRef 在查询串上（code.assignments.tsx:137-145）。scopeRef 丢了
+  // scopeKind 在路径上、scopeRef 在查询串上（code.assignments.tsx）。scopeRef 丢了
   // 就变成「删这个 scope 里随便一条」——用户点的是仓库 A 那一行，走掉的可能是仓库 B。
   expect(deleteUrl.pathname).toBe('/api/code/repository-assignments/repository')
   expect(deleteUrl.searchParams.get('scopeRef')).toBe(repoA.id)
@@ -1443,7 +1442,7 @@ test('RFC-319 DE-45: 复制能力模板产出私有副本并记下上游链接�
   )
   expect(carolHidden.status).toBe(404)
   // 这条端点的 404 正文里回显**调用方自己给的 id**
-  // （`capabilityTemplates.ts:64` 的 `template '${id}' not found`），所以两次回执不可能逐字
+  // （`capabilityTemplateOperations.ts` 的 `template '${id}' not found`），所以两次回执不可能逐字
   // 相同——把各自的 id 归一掉之后必须相同。归一后仍然相同这件事挡住了真正的泄露形态：
   // 换成 403（403 本身就是「这个 id 存在」）、换一个 code、或者在消息里多说一句
   // 「你没有权限」/ 带出模板名字，任意一种都会让下面这句红。

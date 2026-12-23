@@ -5,7 +5,7 @@
 // 了怎么办、改完到底生效没有。它的失效形态都很安静，用户往往要等到很久以后才发现：
 //
 //   * 【CFG-02】守卫只藏了侧栏入口，URL 一敲照样进 —— 非管理员看到整页设置骨架
-//     （RFC-270 之前的真实形态，见 routes/settings.tsx:80-106 的注释），以为自己
+//     （RFC-270 之前的真实形态，见 routes/settings.tsx 的注释），以为自己
 //     能改，改完每个请求 403，或更糟：他以为改成功了。
 //   * 【CFG-05】服务端拒绝了却没说为什么（或干脆什么都不显示）—— 用户带着一个从
 //     未落库的值继续走；更坏的是把一次「明确失败」当成「结果未知」处理，整条连接
@@ -28,19 +28,19 @@
 //     框，用户被迫多点一次）。
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链）：
-//   * 路由守卫 / 重定向：packages/frontend/src/routes/settings.tsx:108-124
-//   * ?tab= 规范化：packages/frontend/src/routes/settings.tsx:259-263、296-306
-//   * 保存回执 / 错误 / stale / 重启横幅：packages/frontend/src/routes/settings.tsx:3283-3371
-//   * 「重启才生效」的键集合：packages/frontend/src/routes/settings.tsx:3214-3232
-//   * 分区最小写入白名单（保存只写自己那一份）：packages/frontend/src/lib/settings-drafts.ts:36-118
-//   * stale 判定与「放弃本地」采用服务端当前值：packages/frontend/src/lib/edit-scope.ts:309-335、337-350
-//   * 未保存拦截 + 同资源分区切换放行：packages/frontend/src/components/settings/SettingsDraftProvider.tsx:277-300
-//     与 packages/frontend/src/lib/edit-scope.ts:659-684
-//   * 主题落到 <html data-theme>：packages/frontend/src/hooks/useTheme.ts:88-96
-//   * 语言保存后立即 setLanguage：packages/frontend/src/routes/settings.tsx:1656-1663
-//   * 服务端保存门（body ≤ row）：packages/backend/src/modules/system-operations/application/applicationConfiguration.ts#createApplicationConfiguration
-//   * 六项并发/配额的热应用线性化点：packages/backend/src/routes/config.ts:118-142
-//   * 排除规则的服务端校验（`../` 越界）：packages/shared/src/schemas/config.ts:80-114
+//   * 路由守卫 / 重定向：packages/frontend/src/routes/settings.tsx
+//   * ?tab= 规范化：packages/frontend/src/routes/settings.tsx
+//   * 保存回执 / 错误 / stale / 重启横幅：packages/frontend/src/routes/settings.tsx
+//   * 「重启才生效」的键集合：packages/frontend/src/routes/settings.tsx
+//   * 分区最小写入白名单（保存只写自己那一份）：packages/frontend/src/lib/settings-drafts.ts
+//   * stale 判定与「放弃本地」采用服务端当前值：packages/frontend/src/lib/edit-scope.ts
+//   * 未保存拦截 + 同资源分区切换放行：packages/frontend/src/components/settings/SettingsDraftProvider.tsx
+//     与 packages/frontend/src/lib/edit-scope.ts
+//   * 主题落到 <html data-theme>：packages/frontend/src/hooks/useTheme.ts
+//   * 语言保存后立即 setLanguage：packages/frontend/src/routes/settings.tsx
+//   * 服务端保存门（body ≤ row）与六项并发/配额的热应用线性化点：
+//     packages/backend/src/modules/system-operations/application/applicationConfiguration.ts
+//   * 排除规则的服务端校验（`../` 越界）：packages/shared/src/schemas/config.ts
 //
 // 与既有用例的分工（务必不要重复）：
 //   * e2e/settings-save-receipt.spec.ts —— CFG-04：保存成功要有明确回执，且回执对应
@@ -321,7 +321,7 @@ test('RFC-319 CFG-02：非管理员直接敲 /settings URL 被弹回首页，管
   ).toBeVisible({ timeout: 30_000 })
 
   // 正向对照：同一个 URL，管理员必须进得去——守卫不能宽到把管理员也挡在外面
-  // （settings.tsx:96-101 明确要求 /me 出错时 fail-open，就是怕把管理员锁在门外）。
+  // （settings.tsx 明确要求 /me 出错时 fail-open，就是怕把管理员锁在门外）。
   const adminContext = await browser.newContext()
   try {
     const adminPage = await adminContext.newPage()
@@ -345,7 +345,7 @@ test('RFC-319 CFG-05：服务端明确拒绝时，页面说清原因、原样保
   page,
 }) => {
   // 前提：body(30) ≤ row(90)。下面故意把 body 填到 95 去越过服务端的保存门
-  // （modules/system-operations/application/applicationConfiguration.ts#createApplicationConfiguration —— body 置空窗口不得长于整行保留窗口）。
+  // （applicationConfiguration.ts —— body 置空窗口不得长于整行保留窗口）。
   await seedConfig({ webhookDeliveryBodyRetentionDays: 30, webhookDeliveryRowRetentionDays: 90 })
 
   await primeToken(page)

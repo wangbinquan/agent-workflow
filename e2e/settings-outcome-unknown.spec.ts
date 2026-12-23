@@ -13,8 +13,8 @@
 // 这一条。判据按实际行为写，不照抄审计描述。
 //
 // 判据取自源码单一事实源：`lib/edit-scope.ts` 的 `ambiguousSubmit` →
-// `outcomeUnknown`（:396-423），以及 `routes/settings.tsx:3328-3342` 的
-// 告警条 + 「Recheck server」动作（`editState.reconcile`）。
+// `components/settings/SettingsDraftProvider.tsx` 的 `outcomeUnknown`，以及
+// `routes/settings.tsx` 的告警条 + 「Recheck server」动作（`editState.reconcile`）。
 //
 // 用例用 `page.route` 把保存请求**中途掐断**（不是回错误码——错误码是"已知失败"，
 // 那是另一条路径），精确复现"响应丢失"。
@@ -91,7 +91,7 @@ test('RFC-319 RES-08: a save whose response is lost fails closed — the section
   ).toBeDisabled()
 
   // 实测到的设计比审计条目描述的更强，值得单独锁住：**连接级**的响应丢失
-  // 会把这条连接的写入整体 fail-closed（`lib/config-receipts.ts:166` 的
+  // 会把这条连接的写入整体 fail-closed（`lib/config-receipts.ts` 的
   // `getWriteBlock`），并**刻意不提供**自动重判入口——因为那次写可能仍在
   // 服务端跑，一个迟到的结果会覆盖掉别人后来的保存。恢复路径是重启 daemon
   // 后重载，代价明确、语义干净。

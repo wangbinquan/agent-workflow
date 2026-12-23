@@ -39,43 +39,42 @@
 //
 // 判据取自源码单一事实源（纯文本引用，勿改成外链——外链会被 CI 的 markdown
 // link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/components/fusion/FuseDialog.tsx:78-86    duplicateSkillNames 集合
-//   packages/frontend/src/components/fusion/FuseDialog.tsx:160-187  目标技能下拉（label = 名字 · owner [· 短 id]）
-//   packages/frontend/src/routes/skills.detail.tsx:103-106          canUpdate / canExecuteTasks 的来源
-//   packages/frontend/src/routes/skills.detail.tsx:957-965          融合按钮的挂载条件
-//   packages/frontend/src/routes/skills.detail.tsx:1100-1106        FuseDialog 的挂载条件
-//   packages/frontend/src/routes/fusions.detail.tsx:144             approve 失败的错误横幅
-//   packages/frontend/src/routes/fusions.detail.tsx:255             reject 失败的错误横幅（在弹窗里）
-//   packages/backend/src/modules/knowledge-evolution/inbound/fusionRoutes.ts#mountFusionRoutes  POST /api/fusions 的权限点
-//   packages/backend/src/services/fusion.ts:560-571                 技能：存在 / 可见 / managed / 可写
-//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  记忆：必须 approved 且本人可管
-//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  fusion-skill-unversioned
-//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  claimFusionDecision 的 token CAS
-//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  approve：先 requireCurrentSkillWritable 再 claim
-//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  reject：同一把 claim，在任何副作用之前
-//   packages/backend/src/modules/intent/infrastructure/intentSqlPersistence.ts  assertBudget —— composer 在
-//     「当前有草稿」时走 /iterations，**这条**才是 INTENT-20 实际打到的判据（变异实证：
-//     只改 session.ts 的那份，用例照绿）。同一个谓词在仓内有四份副本：
-//     session.ts:437（/messages、/retry）、iteration.ts:64、workingSet.ts:86、turnEngine.ts:335。
-//   packages/backend/src/modules/intent/application/turnEngine.ts#runIntentTurn  intent-question-budget-exhausted
-//   packages/backend/src/services/intent/workingSet.ts:163-178      validateAdditionsInTx（看不见 = not found）
-//   packages/backend/src/services/intent/workingSet.ts:441-445      活化失败 → state='failed'
-//   packages/backend/src/services/intent/workingSet.ts:619-651      retry：只有 failed 能重试
-//   packages/backend/src/modules/intent/domain/journey.ts#projectIntentJourney  workingSetChange.failed → 'working-set-failed'
-//   packages/frontend/src/routes/intent.detail.tsx:387-407          失败徽标 + 重试按钮
-//   packages/frontend/src/components/IntentMountDialog.tsx:145-154  「丢弃待处理更新」
-//   packages/backend/src/routes/config.ts:47-53                     PUT /api/config（提高预算的那条出路）
-//   packages/system-mocks/src/runtime/skeleton.ts:136-140,173-177   nonce 提取与 stdout 事件格式（X10 的替身照它写）
+//   packages/frontend/src/components/fusion/FuseDialog.tsx
+//     duplicateSkillNames 集合；目标技能下拉（label = 名字 · owner [· 短 id]）
+//   packages/frontend/src/routes/skills.detail.tsx
+//     canUpdate / canExecuteTasks 的来源；融合按钮的挂载条件；FuseDialog 的挂载条件
+//   packages/frontend/src/routes/fusions.detail.tsx
+//     approve 失败的错误横幅；reject 失败的错误横幅（在弹窗里）
+//   packages/backend/src/modules/knowledge-evolution/inbound/http/fusionRoutes.ts
+//     POST /api/fusions 的权限点
+//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts
+//     技能：存在 / 可见 / 可写；记忆：必须 approved 且本人可管；fusion-skill-unversioned；
+//     approve：先 requireCurrentSkillWritable 再 claim；reject：同一把 claim，在任何副作用之前
+//   packages/backend/src/modules/knowledge-evolution/infrastructure/fusionRepository.ts
+//     claimDecision 的 token CAS
+//   packages/backend/src/modules/intent/infrastructure/intentSqlPersistence.ts
+//     assertBudget：凡是要起新一轮生成的写入都过这一个函数；
+//     composer 在「当前有草稿」时走 /iterations，INTENT-20 打到的就是那条路；
+//     activateWorkingSetChange：看不见的资源 = not found；活化失败 → state='failed'；
+//     retry：只有 failed 能重试
+//   packages/backend/src/modules/intent/application/turnEngine.ts  intent-question-budget-exhausted
+//   packages/backend/src/modules/intent/domain/journey.ts
+//     workingSetChange.failed → 'working-set-failed'
+//   packages/frontend/src/routes/intent.detail.tsx  失败徽标 + 重试按钮
+//   packages/frontend/src/components/IntentMountDialog.tsx  「丢弃待处理更新」
+//   packages/backend/src/modules/system-operations/inbound/http/configRoutes.ts
+//     PUT /api/config（提高预算的那条出路）
+//   packages/system-mocks/src/runtime/skeleton.ts  nonce 提取与 stdout 事件格式（X10 的替身照它写）
 //
 // **覆盖边界（如实记，免得后人看到「改了没红」误以为已经覆盖）**：
-//   * `FuseDialog.tsx:162-163` 的 `fusion.noManagedSkills` 空技能列表分支未覆盖：
+//   * `FuseDialog.tsx` 的 `fusion.noManagedSkills` 空技能列表分支未覆盖：
 //     本文件的 daemon 里始终有托管技能，要造这一格得先把全部技能删光，
 //     而那会连带毁掉同一个 daemon 里其余用例的夹具。
-//   * `fusion.ts:1204-1215` 的 `fusion-provenance-quarantined` /
+//   * `fusionOrchestration.ts` 的 `fusion-provenance-quarantined` /
 //     `fusion-precondition-legacy` 两条只在**升级迁移**留下的行上成立，
 //     e2e 无法在不直接改库的情况下造出来（改库造出来的是 migration 的问题，
 //     不是用户面的问题）。
-//   * `workingSet.ts:599-601` 的 `intent-working-set-applying`（applying 中不许丢弃）
+//   * `intentSqlPersistence.ts` 的 `intent-working-set-applying`（applying 中不许丢弃）
 //     未覆盖：applying 只在一次活化事务的窗口里存在，e2e 停不住那一格。
 //   * INTENT-X10 的替身运行时是一个 `#!/usr/bin/env node` 脚本，**只在 POSIX 上可执行**。
 //     本用例带 `@nightly`，而 nightly 腿（.github/workflows/e2e-full-nightly.yml）
@@ -349,7 +348,7 @@ async function listTaskIds(): Promise<string[]> {
  * 反问本身不是这条 spec 要覆盖的能力（e2e/clarify.spec.ts 已经锁住它），但它是
  * 产品的硬契约：merger 节点跑在强制 ask-back 模式下，第一轮直接出
  * `<workflow-output>` 会被以 `clarify-required-output-emitted` 当场判失败
- * （packages/system-mocks/src/runtime/mode-fusion.ts:43-52）。所以必须真答一次，
+ * （packages/system-mocks/src/runtime/mode-fusion.ts）。所以必须真答一次，
  * 融合才走得到待审批——`directive: 'stop'` 是把节点从强制反问里放出来的开关。
  */
 async function answerFusionClarify(id: string): Promise<void> {
@@ -610,7 +609,7 @@ test('RFC-319 INTENT-49: 从记忆页批量勾选后选目标技能——同名�
   await expect(listbox).toBeVisible()
 
   // ① 两个同名技能都在列表里，而且**两行文字不一样**。
-  // 这才是这条能力的核心：`FuseDialog.tsx:78-86` 只有在名字重复时才追加短 id，
+  // 这才是这条能力的核心：`FuseDialog.tsx` 只有在名字重复时才追加短 id，
   // 少了那一段，两行会渲染成逐字相同的字符串——用户面对两行一模一样的选项，
   // 选中哪一个纯属运气，而选错的后果是**改写了另一个人的技能正文**。
   const dupOptions = listbox.getByRole('option', { name: new RegExp(DUP_SKILL_NAME) })
@@ -722,7 +721,7 @@ test('RFC-319 INTENT-X2: 没有 skills:update + tasks:execute 的账号，技能
         '记忆列表、开一个弹窗、填完意图，最后一步才吃 403；而这条路径会改写技能正文',
     ).toHaveCount(0)
     // FuseDialog 挂载与否唯一的用户面痕迹就是这个按钮（Dialog 在 open=false 时
-    // 返回 null，见 components/Dialog.tsx:384）。所以这里再确认一次：整页都没有
+    // 返回 null，见 components/Dialog.tsx）。所以这里再确认一次：整页都没有
     // 任何融合弹窗的躯干。
     await expect(
       guestPage.getByTestId('fusion-memory-picker'),
@@ -795,7 +794,7 @@ test('RFC-319 INTENT-60: 发起融合的三条前置拒绝各说各的原因—�
   await setSkillAcl(fusionDaemon, adminDupSkill.id, { visibility: 'public' })
 
   // ── ① 记忆未批准 ─────────────────────────────────────────────────────────
-  // 未经人审的候选不该被融进技能正文（modules/knowledge-evolution/application/fusionOrchestration.ts#createFusion）。
+  // 未经人审的候选不该被融进技能正文（fusionOrchestration.ts 的 createFusion）。
   const notApproved = await refusal(fusionDaemon, '/api/fusions', {
     method: 'POST',
     body: JSON.stringify({
@@ -815,7 +814,7 @@ test('RFC-319 INTENT-60: 发起融合的三条前置拒绝各说各的原因—�
   ).toContain(candidateMemoryId)
 
   // ── ② 技能没有版本快照 ───────────────────────────────────────────────────
-  // 融合的工作树是从**不可变版本快照**播种的（fusion.ts:1401-1407）；快照不在，
+  // 融合的工作树是从**不可变版本快照**播种的（同文件的 seedFusionFromSnapshot）；快照不在，
   // 只能拒——退回去读「当前文件」等于让 agent 基于一份没有版本身份的内容改写。
   const snapshotDir = join(
     fusionDaemon.home,
@@ -854,7 +853,7 @@ test('RFC-319 INTENT-60: 发起融合的三条前置拒绝各说各的原因—�
 
   // ── ③ 没有写权限 ─────────────────────────────────────────────────────────
   // ownerUser 是普通用户：他**看得见**这个 public 技能（上一条用例把它设成了
-  // public），但不是 owner、也没有 write 授权档 ⇒ 不能写它（fusion.ts:569-571）。
+  // public），但不是 owner、也没有 write 授权档 ⇒ 不能写它（也在 createFusion 里判）。
   const forbidden = await refusal(
     fusionDaemon,
     '/api/fusions',
@@ -876,7 +875,7 @@ test('RFC-319 INTENT-60: 发起融合的三条前置拒绝各说各的原因—�
   ).toBe('fusion-skill-forbidden')
 
   // ③ 的对照：把 write 授权档发给同一个人，同一个请求就**换了一条拒绝理由**
-  // （改为卡在全局作用域记忆的管理权上，services/memory.ts:806-813）。
+  // （改为卡在全局作用域记忆的管理权上，modules/memory/domain/scopeAuthorization.ts）。
   // 少了这一步，上面的 409 也可能只是「这个账号发起任何融合都会失败」。
   await setSkillAcl(fusionDaemon, adminDupSkill.id, {
     grants: [{ userId: ownerUser.userId, level: 'write' }],
@@ -991,7 +990,7 @@ test('RFC-319 INTENT-59: 融合待审期间技能被别人改过——批准与�
   await expect(
     // 断的是**判据**不是逐字文案：必须说清「目标技能变了」并给出「重新发起」这条出路。
     // RFC-349 把「身份不合法」与「快照已过期」两条守卫并成了一条
-    // （modules/knowledge-evolution/application/fusionOrchestration.ts「the target skill changed or no longer exists;
+    // （requireCurrentSkillWritable「the target skill changed or no longer exists;
     // re-initiate the fusion」），逐字断言会在这种无害改写上误报；而原因整段丢失、
     // 或退化成只剩域级标题，仍然照红。
     approveBanner.getByText(/target skill changed[\s\S]*re-initiate/i),
@@ -1039,7 +1038,7 @@ test('RFC-319 INTENT-59: 融合待审期间技能被别人改过——批准与�
   ).toEqual(expect.arrayContaining(approvedMemoryIds))
 
   // ── ③ 重跑（驳回）也必须在**任何副作用之前**被拦住 ────────────────────────
-  // fusion.ts:1554-1558 的 claim 排在建工作树 / 起任务之前——排在之后就会留下
+  // rejectFusion 的 claim 排在播种工作区 / 起任务之前——排在之后就会留下
   // 一个跑起来的任务和一棵没人回收的工作树。
   const rejectStatuses: number[] = []
   page.on('response', (response) => {
@@ -1105,7 +1104,7 @@ test('RFC-319 INTENT-25: 工作上下文刷新失败后给告警与两条出路�
 }) => {
   // 管理员建两个**私有**代理（RFC-231：创建路径恒为 creator-owner + private）。
   // 对 intentUser 来说它们不存在，于是把它们排进工作上下文注定失败
-  // （services/intent/workingSet.ts:163-178 的 canViewResourceInTx）。
+  // （modules/intent/infrastructure/intentSqlPersistence.ts 的 activateWorkingSetChange 先查可见性）。
   const hidden: string[] = []
   for (const suffix of ['retry', 'discard']) {
     const agent = await api<{ id: string }>(intentDaemon, '/api/agents', {
@@ -1201,7 +1200,7 @@ test('RFC-319 INTENT-25: 工作上下文刷新失败后给告警与两条出路�
     await expect(
       discard,
       '待处理的变更没有丢弃入口 ⇒ 一条修不好的变更会永久卡在会话顶部，' +
-        '而它同时挡住了下一条变更（services/intent/workingSet.ts:505-512）',
+        '而它同时挡住了下一条变更（intent-working-set-pending）',
     ).toBeVisible()
     await discard.click()
 
@@ -1244,7 +1243,7 @@ test('RFC-319 INTENT-20: 生成轮次预算耗尽 → 409 点名 intentBuilderMa
   try {
     const page = await context.newPage()
     // composer 的提交端点随「当前有没有草稿」在 /messages 与 /iterations 之间切换
-    // （routes/intent.detail.tsx:104-129）。首轮已经产出了草稿，所以走的是
+    // （routes/intent.detail.tsx）。首轮已经产出了草稿，所以走的是
     // /iterations；两条都收进来，用例才不会因为这个分支静默漏记。
     const statuses: number[] = []
     const submitPaths = new Set([
@@ -1330,20 +1329,18 @@ test('RFC-319 INTENT-20: 生成轮次预算耗尽 → 409 点名 intentBuilderMa
 // INTENT-X10 —— 追问轮次预算耗尽
 // ---------------------------------------------------------------------------
 
-// 一个**会追问**的 opencode 替身。
+// 一个**每一轮都追问**的 opencode 替身。
 //
-// 为什么必须自己写：`AW_STUB_MODE=intent` 的编译替身只会产出 changeset
-// （packages/system-mocks/src/runtime/mode-intent.ts:214-216），仓内**没有任何**
-// 模式会在意图信封里发 `<port name="questions">`，于是
-// `modules/intent/application/turnEngine.ts#runIntentTurn` 的整条追问分支在 e2e 里不可达。
-// RFC-319 明令不改生产代码（packages 下的 src 树，含 system-mocks），所以这里在
-// 临时目录里现写一个只服务这条用例的替身。
+// `AW_STUB_MODE=intent` 的编译替身只有开了 `STUB_INTENT_VARIANT=questions` 才追问，
+// 而且只问一轮、答完就改出 changeset（packages/system-mocks/src/runtime/mode-intent.ts）。
+// 这里在临时目录里现写一个只服务这条用例的替身：它每一轮都在意图信封里发
+// `<port name="questions">`，走的是 `modules/intent/application/turnEngine.ts` 的追问分支。
 //
 // 它的 CLI 契约照 `packages/system-mocks/src/runtime/skeleton.ts` 抄：
-//   * `--version` 退出 0（探测只要求这一点，见 runtime-management 的 infrastructure/drivers/opencode/util.ts:76-86）；
-//   * 提示词是 `--` 之后的那一个位置参数（skeleton.ts:63-70）；
-//   * nonce 取提示词里**最后**一次 `nonce="…"`（skeleton.ts:136-140）；
-//   * stdout 是一行 `{"type":"text",…}` 事件（skeleton.ts:173-177）。
+//   * `--version` 退出 0（探测只要求这一点，见 runtime-management 的 infrastructure/drivers/opencode/util.ts）；
+//   * 提示词是 `--` 之后的那一个位置参数（skeleton.ts）；
+//   * nonce 取提示词里**最后**一次 `nonce="…"`（skeleton.ts）；
+//   * stdout 是一行 `{"type":"text",…}` 事件（skeleton.ts）。
 function writeQuestionsShim(): string {
   const dir = mkdtempSync(join(tmpdir(), 'rfc319-ifg-shim-'))
   shimDir = dir
@@ -1444,7 +1441,7 @@ test('RFC-319 INTENT-X10: 追问轮次预算耗尽——AI 再追问一次就被
     const page = await context.newPage()
     await page.goto(`${daemon.baseUrl}/intent/${cutOff.id}`)
     await expect(page.getByTestId('intent-build-workspace')).toBeVisible({ timeout: 30_000 })
-    // 截停原因在这一轮的卡片上出现两处：可见的状态徽标（intent.detail.tsx:1226）
+    // 截停原因在这一轮的卡片上出现两处：可见的状态徽标（intent.detail.tsx）
     // 与诊断块里的 <strong>。这里断徽标——它是用户不用展开任何东西就看得到的那一份。
     await expect(
       page.getByTestId('intent-turn-error').locator('.status-chip--danger'),

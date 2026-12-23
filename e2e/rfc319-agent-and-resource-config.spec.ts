@@ -66,28 +66,33 @@
 //     ⇒ 用户在插件页点「转让」，改掉的是另一条资源的归属，两边都不会报错。
 //
 // 源码锚点（可复跑核对，纯文本引用；禁 GitHub 外链见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/backend/src/modules/resource-catalog/inbound/http/agentRoutes.ts  POST /api/agents/closure-preview：200 + ok:false
-//   packages/backend/src/modules/resource-catalog/inbound/http/agentRoutes.ts#mountAgentRoutes  acl-missing-refs（引用了看不见的代理）
-//   packages/backend/src/services/agentDeps.ts:158-163   agent-dependency-self
-//   packages/backend/src/services/agentDeps.ts:203-212   agent-dependency-cycle（cyclePath 是裸 id）
-//   packages/frontend/src/components/agents/DependencyTreePreview.tsx:70-131  200ms 防抖 + 三类错误分支
-//   packages/frontend/src/components/agents/DependencyTree.tsx:35-45          role=tree / treeitem + aria-label
-//   packages/frontend/src/lib/agent-dep-detect.ts:52-70  buildGroup：body.includes(name) + 排除已选/自身
-//   packages/frontend/src/lib/agent-dep-detect.ts:118-140 mergeAgentDeps：四组各自 appendUnique
-//   packages/frontend/src/components/agents/DependencyAutodetectDialog.tsx:34-40 打开时全部预勾
-//   packages/frontend/src/lib/agent-import-preview.ts:193-196  validateAgentMarkdownFile：只判扩展名
-//   packages/frontend/src/components/AgentImportDialog.tsx:196-222 扩展名不符 ⇒ 文件不被接受 + 报错
-//   packages/frontend/src/components/AgentImportDialog.tsx:498-503 canCheck ⇒ 「检查内容」按钮的启用条件
-//   packages/frontend/src/routes/agents.detail.tsx:243-272  启动按钮的链接态 / 禁用态二选一
-//   packages/frontend/src/components/AgentForm.tsx:688-750   三个能力 Picker + dependsOn Picker
-//   packages/backend/src/modules/resource-catalog/application/agents/agentApplication.ts  isRuntimeOnlyAgentPatch（按**原始 body** 判）
-//   packages/backend/src/routes/agents.ts:274-276        内置行：非 runtime-only ⇒ assertNotBuiltin
-//   packages/backend/src/modules/resource-catalog/domain/systemResources.ts:78-86  assertNotBuiltin ⇒ 403 builtin-readonly
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/agent.ts#renameAgent       renameAgent：owner 域内重名 ⇒ 409 agent-name-in-use
-//   packages/backend/src/routes/mcps.ts:443-475          MCP rename：govern + expectedConfigHash
-//   packages/backend/src/routes/plugins.ts:223-245       插件 rename：同款双闸
-//   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts#getAgentResourceStatus  resource-status 的 references 投影
-//   packages/backend/src/services/resourceAcl.ts:878-891  转让后前任降级为 read
+//   packages/backend/src/modules/resource-catalog/inbound/http/agentRoutes.ts
+//     POST /api/agents/closure-preview：200 + ok:false；acl-missing-refs（引用了看不见的代理）
+//   packages/backend/src/modules/resource-catalog/domain/agentDependencies.ts
+//     agent-dependency-self；agent-dependency-cycle（cyclePath 是裸 id）
+//   packages/frontend/src/components/agents/DependencyTreePreview.tsx  200ms 防抖 + 三类错误分支
+//   packages/frontend/src/components/agents/DependencyTree.tsx  role=tree / treeitem + aria-label
+//   packages/frontend/src/lib/agent-dep-detect.ts
+//     buildGroup：body.includes(name) + 排除已选/自身；mergeAgentDeps：四组各自 appendUnique
+//   packages/frontend/src/components/agents/DependencyAutodetectDialog.tsx  打开时全部预勾
+//   packages/frontend/src/lib/agent-import-preview.ts  validateAgentMarkdownFile：只判扩展名
+//   packages/frontend/src/components/AgentImportDialog.tsx
+//     扩展名不符 ⇒ 文件不被接受 + 报错；canCheck ⇒ 「检查内容」按钮的启用条件
+//   packages/frontend/src/routes/agents.detail.tsx  启动按钮的链接态 / 禁用态二选一
+//   packages/frontend/src/components/AgentForm.tsx  三个能力 Picker + dependsOn Picker
+//   packages/backend/src/modules/resource-catalog/application/agents/agentApplication.ts
+//     isRuntimeOnlyAgentPatch（按**原始 body** 判）；内置行：非 runtime-only ⇒ assertNotBuiltin
+//   packages/backend/src/modules/resource-catalog/domain/systemResources.ts
+//     assertNotBuiltin ⇒ 403 builtin-readonly
+//   packages/backend/src/modules/resource-catalog/infrastructure/agentRepository.ts
+//     rename：owner 域内重名 ⇒ 409 agent-name-in-use
+//   packages/backend/src/modules/resource-catalog/application/mcps/mcpApplication.ts
+//     MCP rename：govern + expectedConfigHash
+//   packages/backend/src/modules/resource-catalog/application/plugins/pluginApplication.ts
+//     插件 rename：同款双闸
+//   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts
+//     resource-status 的 references 投影
+//   packages/backend/src/modules/resource-catalog/application/resourceAcl.ts  转让后前任降级为 read
 //
 // 执行模型：全文件共用一个 daemon（stub 模式，不跑任何任务），管理员会话直连；需要非管理员
 // 视角的两条用例（AGENT-25 的不可见依赖、RES-X2 的转让）自己 seed 普通用户并开独立
@@ -114,7 +119,7 @@ import { startDaemon, type DaemonHandle } from './harness'
 test.setTimeout(180_000)
 
 const PASSWORD = 'Rfc319AgentRes!1'
-/** RFC-223 PR-4 的确定性框架身份（`systemResources.ts:45`）。 */
+/** RFC-223 PR-4 的确定性框架身份（`systemResources.ts`）。 */
 const BUILTIN_MERGER_AGENT_ID = '00000000000000000000000001'
 
 let daemon: DaemonHandle
@@ -229,7 +234,7 @@ async function seedAgent(
         outputs: ['answer'],
         description: 'rfc319 agent/resource-config fixture',
         bodyMd: '',
-        // 依赖图在 OpenCode 上被能力策略拒（见 e2e/main.spec.ts:645-648 的同款处置），
+        // 依赖图在 OpenCode 上被能力策略拒（见 e2e/main.spec.ts 的同款处置），
         // 所以夹具一律钉在 claude-code 上——这是夹具选择，不是被测行为。
         runtime: 'claude-code',
         ...body,
@@ -541,7 +546,7 @@ test('RFC-319 AGENT-25: 成环 / 自依赖 / 引用看不见的代理 —— 预
       '用户只会看到保存按钮吃一个不明所以的 400',
   ).toBeVisible({ timeout: 30_000 })
   await expect(cycleHint).toHaveAttribute('role', 'alert')
-  // 环路要指得出是哪几个节点（cyclePath 是裸 id，agentDeps.ts:83 的注释写明了这一点）。
+  // 环路要指得出是哪几个节点（cyclePath 是裸 id，不是代理名）。
   await expect(
     cycleHint,
     '提示了「有环」却不说是哪条环 ⇒ 依赖多起来之后用户无从下手',
@@ -599,7 +604,7 @@ test('RFC-319 AGENT-25: 成环 / 自依赖 / 引用看不见的代理 —— 预
       '更糟的是预览可能顺手把那条私有代理的名字回显给他',
   ).toBe(false)
   expect(hiddenPreview.code).toBe('acl-missing-refs')
-  // 回显的是**输入的那个 token**（resourceRefs.ts:411 的 D1 规则），不是那条私有代理的
+  // 回显的是**输入的那个 token**（agentApplication.ts 的 resolveUsableIds），不是那条私有代理的
   // 展示名——把 name 换成 row.name 只会让这条错误信息本身变成一次泄露。
   expect(hiddenPreview.details?.missing).toEqual([{ type: 'agent', name: alicePrivate.id }])
   expect(
@@ -666,7 +671,7 @@ test('RFC-319 AGENT-26: 自动探测只捞正文里真提到的库存，勾掉�
     '一个插件都没提到，插件分组却还渲染着 ⇒ 分组是按「有没有候选」显示的，说明候选算错了',
   ).toHaveCount(0)
 
-  // ② 打开时全部预勾（DependencyAutodetectDialog.tsx:34-40）。把 MCP 那条**取消**，
+  // ② 打开时全部预勾（DependencyAutodetectDialog.tsx）。把 MCP 那条**取消**，
   //    它就不该被合并——复选框要是摆设，用户对导入内容完全失去控制。
   const mcpCheckbox = dialog.getByTestId(`autodetect-checkbox-mcps-${mentionedMcp.id}`)
   await expect(mcpCheckbox).toBeChecked()
@@ -877,7 +882,8 @@ test('RFC-319 AGENT-45: 内置代理只放行 runtime-only 补丁 —— 混进�
   ).toBe('claude-code')
 
   // ② 混合补丁：body 里只要多一个键，整发就被拒。判据按**原始 body** 而不是解析后的
-  //    patch（modules/resource-catalog/application/agents/agentApplication.ts#isRuntimeOnlyAgentPatch），所以「顺手带一个 description」不是灰色地带。
+  //    patch（agentApplication.ts 的 isRuntimeOnlyAgentPatch），所以「顺手带一个 description」
+  //    不是灰色地带。
   const mixed = await raw(daemon.token, `/api/agents/${BUILTIN_MERGER_AGENT_ID}`, {
     method: 'PUT',
     body: JSON.stringify({
@@ -1164,7 +1170,7 @@ test('RFC-319 RES-X2: 技能 / MCP / 插件各自转让一次 —— 只有被�
       expect(
         acl.grants.map((grant) => [grant.user.username, grant.level]),
         `${target.base} 转让把前任彻底踢光了 ⇒ 他连自己刚交出去的东西都看不见` +
-          '（产品规则是降级为只读，resourceAcl.ts:878-891）',
+          '（产品规则是降级为只读，resourceAcl.ts）',
       ).toEqual([[alice.username, 'read']])
 
       // ② 交叉核对：**只有**被转的那一类换主。三个详情页各自往 DetailHeaderActions

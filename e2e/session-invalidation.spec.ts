@@ -9,7 +9,7 @@
 //     是错的（他还能用系统的其它部分）；正确处置是让权威（`/me`）失效重取，
 //     订阅方自己停订。
 //
-// 这两条 RFC-212 / RFC-312 都各自栽过一次，注释写在 `hooks/useWebSocket.ts:40-54`：
+// 这两条 RFC-212 / RFC-312 都各自栽过一次，注释写在 `hooks/useWebSocket.ts`：
 // 早先只认 4401，4403 落进默认分支一路重连，叠加控制帧可能被丢，结果是永久
 // 403 循环且 `/me` 永不刷新。所以判据要**分别**打，不能合成一条「会掉线」。
 
@@ -169,13 +169,13 @@ test('RFC-319 UX-08: a 4403 close means the credential is still good — the use
   // 只写「会掉线」的话，把 4403 也当成 4401 处理同样能通过——而那正是
   // RFC-312 修掉的那个 bug 的镜像。
   //
-  // 4403 的真实触发点只有一个：`modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts#buildRealtimeWebSocketChannels` 里 **task 频道**声明了
+  // 这里用 **task 频道**触发 4403：它在 `realtimeWebSocketChannels.ts` 里声明了
   // `rerunUpgradeGate: true`。把人从任务成员里摘掉，服务端会对**已经连着的**
-  // 那条 socket 重跑上门门禁并以 4403 关闭（`platform/websocket/connections.ts#createWebSocketConnections`）。
-  // 第一版拿 presence 通道构造，那个频道**不**重跑门禁 —— 用例因此什么也没
-  // 观察到、变异实证下仍然绿（一条教科书式的空洞绿，当场作废重写）。
+  // 那条 socket 重跑上门门禁并以 4403 关闭（`platform/websocket/connections.ts`）。
+  // 第一版拿 presence 通道构造，用例什么也没观察到、变异实证下仍然绿
+  // （一条教科书式的空洞绿，当场作废重写）。
   //
-  // 变异实证：把 `useWebSocket.ts:223` 的 4403 分支换成 `clearToken()`（也就是
+  // 变异实证：把 `useWebSocket.ts` 的 4403 分支换成 `clearToken()`（也就是
   // 「当成 4401 处理」，RFC-312 修掉的那个 bug 的原样），这条用例转红。
   const user = await seedUser()
 

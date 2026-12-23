@@ -11,7 +11,7 @@ import { liveSqlitePath } from './storage'
 //     打完字对着旧结果看，以为搜的东西不存在。状态过滤不经 URL 往返，用户就无法把
 //     「我现在看的这一屏」发给同事——那是运维协作里最常见的一个动作。
 //   * TASK-17 分页是列表唯一的翻页手段（RFC-311 之后根层显式按钮独占翻页，滚动哨兵已撤，
-//     见 tasks.tsx:655-666 的注记）。根层与子分支各有各的游标：任何一侧把另一侧的翻页
+//     见 tasks.tsx 的注记）。根层与子分支各有各的游标：任何一侧把另一侧的翻页
 //     状态踩掉，症状都是「点了展开的子任务突然折回去」或「翻到第二页根任务列表回到第一页」。
 //   * TASK-19 两个空态形状不同：全新安装的空态要**教用户下一步做什么**；「无匹配」要给出
 //     **退回全量**的出口。把后者渲染成前者，用户会以为自己的任务全部消失了。
@@ -30,42 +30,43 @@ import { liveSqlitePath } from './storage'
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check 逐条请求，
 // 见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/tasks.tsx:71-117        URL 契约：view / q / statuses / type / scope / origin 六个自有键
-//   packages/frontend/src/routes/tasks.tsx:214-230       actor 就绪后把 URL 规范化（默认值键被删掉）
-//   packages/frontend/src/routes/tasks.tsx:247-265       搜索去抖：350ms，触发 replace 导航
-//   packages/frontend/src/routes/tasks.tsx:282-288       filterDimensionCount / hasAnyFilter 的判据
-//   packages/frontend/src/routes/tasks.tsx:290-294       清除过滤 = 导航到裸 /tasks + 焦点回搜索框
-//   packages/frontend/src/routes/tasks.tsx:295-310       应用过滤：默认值不写进 URL
-//   packages/frontend/src/routes/tasks.tsx:428-434       initialEmpty / noMatches 两个空态的判据
-//   packages/frontend/src/routes/tasks.tsx:462-493       initialEmpty 时连工具条都不渲染
-//   packages/frontend/src/routes/tasks.tsx:499-518       tasks-empty / tasks-no-matches 两个空态
-//   packages/frontend/src/routes/tasks.tsx:538-623       筛选弹窗四个维度：类别 / 状态 / 范围 / 来源
-//   packages/frontend/src/routes/tasks.tsx:705-728       根层「加载更多」尾注（不 disabled，见 RFC-311 注记）
-//   packages/frontend/src/routes/tasks.tsx:858-877       子分支「加载更多子任务」，独立游标
-//   packages/frontend/src/hooks/useTaskOperationsPage.ts:16-44   每页 limit=50，游标来自 nextCursor
-//   packages/frontend/src/hooks/useTaskOperationsSync.ts:32-67   六类帧 → 保留数据的 invalidateQueries（就地重取，绝不清缓存）
-//   packages/frontend/src/components/operations/OperationsToolbar.tsx:66-125  页签 / 搜索 / 筛选 / 清除的 testid 与角色
-//   packages/frontend/src/components/ConfirmButton.tsx:70-99     两击确认：第一击只换文案，不发请求
-//   packages/frontend/src/routes/tasks.detail.tsx:526-531        cancelable 的四个状态
-//   packages/frontend/src/routes/tasks.detail.tsx:638-645        Cancel 走 ConfirmButton
-//   packages/frontend/src/routes/tasks.detail.tsx:853-860        pruning / pruned 两句降级文案
-//   packages/frontend/src/routes/tasks.detail.tsx:2041-2047      pruning 期间 3s 轮询，界面自己收敛到 pruned
-//   packages/frontend/src/components/NodeDetailDrawer.tsx:134-135 工作区不可用 ⇒ 重试按钮直接不渲染
-//   packages/backend/src/services/taskAuthorization.ts:36-55     scope：all / mine（owner∨协作者）/ shared（协作者∧非我）
-//   packages/backend/src/modules/task-execution/infrastructure/taskListPage/filters.ts  view：active / finished / attention 的状态集合
-//   packages/backend/src/modules/task-execution/infrastructure/taskListPage/query.ts  facets 在 non_view_matches 上求值（含 q / scope / 类别）
-//   packages/backend/src/modules/task-execution/infrastructure/taskListPage/query.ts#projectedRows  根层排序 (branch_started_at, id) DESC + 行值游标
-//   packages/backend/src/modules/task-execution/application/adapters/task-catalog-adapter.ts:7,80
-//                                                               类别 = 三个执行源，subject 逐个下推
-//   packages/backend/src/services/task.ts:3265-3268              POST /api/tasks 广播 task.created
-//   packages/shared/src/taskOperations.ts:10-31                  视图 / 状态集合的单一事实源
-//   packages/shared/src/schemas/ws.ts:536                        WS_PATHS.tasksList = '/ws/tasks'
+//   packages/frontend/src/routes/tasks.tsx
+//     URL 契约：view / q / statuses / type / scope / origin 六个自有键；
+//     actor 就绪后把 URL 规范化（默认值键被删掉）；搜索去抖：350ms，触发 replace 导航；
+//     filterDimensionCount / hasAnyFilter 的判据；清除过滤 = 导航到裸 /tasks + 焦点回搜索框；
+//     应用过滤：默认值不写进 URL；initialEmpty / noMatches 两个空态的判据；
+//     initialEmpty 时连工具条都不渲染；tasks-empty / tasks-no-matches 两个空态；
+//     筛选弹窗四个维度：类别 / 状态 / 范围 / 来源；根层「加载更多」尾注（不 disabled，见 RFC-311 注记）；
+//     子分支「加载更多子任务」，独立游标
+//   packages/frontend/src/hooks/useTaskOperationsPage.ts  每页 limit=50，游标来自 nextCursor
+//   packages/frontend/src/hooks/useTaskOperationsSync.ts
+//     六类帧 → 保留数据的 invalidateQueries（就地重取，绝不清缓存）
+//   packages/frontend/src/components/operations/OperationsToolbar.tsx
+//     页签 / 搜索 / 筛选 / 清除的 testid 与角色
+//   packages/frontend/src/components/ConfirmButton.tsx  两击确认：第一击只换文案，不发请求
+//   packages/frontend/src/routes/tasks.detail.tsx
+//     cancelable 的四个状态；Cancel 走 ConfirmButton；pruning / pruned 两句降级文案；
+//     pruning 期间 3s 轮询，界面自己收敛到 pruned
+//   packages/frontend/src/components/NodeDetailDrawer.tsx  工作区不可用 ⇒ 重试按钮直接不渲染
+//   packages/backend/src/modules/task-execution/infrastructure/taskListPage/authorization.ts
+//     scope：all / mine（owner∨协作者）/ shared（协作者∧非我）
+//   packages/backend/src/modules/task-execution/infrastructure/taskListPage/filters.ts
+//     view：active / finished / attention 的状态集合
+//   packages/backend/src/modules/task-execution/infrastructure/taskListPage/query.ts
+//     facets 在 non_view_matches 上求值（含 q / scope / 类别）；
+//     根层排序 (branch_started_at, id) DESC + 行值游标
+//   packages/backend/src/modules/task-execution/application/adapters/task-catalog-adapter.ts
+//     类别 = 三个执行源，subject 逐个下推
+//   packages/backend/src/modules/task-execution/infrastructure/taskLifecycleWsProjector.ts
+//     POST /api/tasks 落库后广播 task.created
+//   packages/shared/src/taskOperations.ts  视图 / 状态集合的单一事实源
+//   packages/shared/src/schemas/ws.ts  WS_PATHS.tasksList = '/ws/tasks'
 //
 // 与既有覆盖的关系（不重复造轮子）：
 //   · `e2e/rfc244-task-operations.spec.ts` 的
 //     `1280px keeps 30+ tasks dense and paginates roots and child branches independently`
 //     已经锁过根层 / 子分支翻页，但它整条跑在 `routeTaskOperationsFixture` 的 **page.route 假
-//     后端**上（e2e/task-operations-fixtures.ts:352-440），锁的是前端接线。本文件的 TASK-17
+//     后端**上（e2e/task-operations-fixtures.ts），锁的是前端接线。本文件的 TASK-17
 //     跑在**真后端真游标**上：它要证的是服务端 `(branch_started_at, id)` 行值游标与
 //     per-source 复合游标真的能把第 51 行之后的任务交出来——那半边假后端一个字节都没碰。
 //   · 同文件的 `debounced deep search restores its visible ancestry and advanced status filtering
@@ -142,7 +143,7 @@ test.beforeAll(async () => {
       STUB_OPENCODE_EXIT_CODE: '1',
       // TASK-24 要一个**确定性地停在 running** 的任务。`STUB_OPENCODE_SLEEP_MS` 只是把窗口
       // 调宽，赢不赢竞态仍看机器快慢；hold 文件给出两个确定信号（stub 起来了会落
-      // `<hold>.started`；文件在就不返回），见 packages/system-mocks/src/runtime/mode-slow.ts:53-77。
+      // `<hold>.started`；文件在就不返回），见 packages/system-mocks/src/runtime/mode-slow.ts。
       // 文件不存在时这段逻辑整个不生效，所以只有 TASK-24 那一刻会 hold。
       STUB_OPENCODE_HOLD_FILE: holdFile,
     },
@@ -297,7 +298,7 @@ type SeedStatus =
   | 'awaiting_review'
   | 'awaiting_human'
 
-/** 类别 = 三个执行源，判据逐字取自 taskOperations.ts:288-299 的 subject 分支。 */
+/** 类别 = 三个执行源，判据同服务端 taskListPage/filters.ts 的 subject 分支。 */
 type SeedCategory = 'workflow' | 'agent' | 'workgroup'
 
 interface SeedTask {
@@ -311,7 +312,7 @@ interface SeedTask {
   adminIsCollaborator?: boolean
   startedAt: number
   parentId?: string
-  /** 子树内 max(started_at) 的物化缓存；根层排序键（schema.ts:1189）。 */
+  /** 子树内 max(started_at) 的物化缓存；根层排序键（`tasks.branch_started_at`）。 */
   branchStartedAt?: number
 }
 
@@ -378,7 +379,7 @@ function seedTasks(rows: readonly SeedTask[]): void {
  * | finished |  7   | done×4（含 shared/foreign/quicksilver）+ failed + canceled + interrupted |
  *
  * 注意 active 与 attention **有重叠**（两个 awaiting_* 同时属于两边），finished 也包含
- * failed —— 这是 shared/taskOperations.ts:14-31 三个集合的定音，不是笔误：四个页签本来
+ * failed —— 这是 shared/taskOperations.ts 三个集合的定音，不是笔误：四个页签本来
  * 就不是一个划分，而是四种「我现在想看什么」。
  *
  * | 范围        | 条数 | 说明                                    |
@@ -401,7 +402,7 @@ const BASE_CORPUS: readonly SeedTask[] = [
     // 我**自己**的任务，同时我也在它的协作名单里。这是 `scope=shared` 判据里
     // 「owner ≠ 我」那一半唯一的反例：少了它，shared 会把我自己的任务也算成
     // 「别人共享给我的」，而这一档存在的全部意义就是回答「别人交给我什么活」
-    // （taskAuthorization.ts:51-53）。
+    // （服务端 taskListPage/authorization.ts）。
     adminIsCollaborator: true,
     startedAt: NOW - 1 * MINUTE,
   },
@@ -541,7 +542,7 @@ function paginationCorpus(): SeedTask[] {
   return rows
 }
 
-/** 一页 50（useTaskOperationsPage.ts:39），三个执行源各自一份游标。 */
+/** 一页 50（useTaskOperationsPage.ts），三个执行源各自一份游标。 */
 const PAGE_LIMIT = 50
 const TOTAL_ROOTS = BASE_ALL + PAGE_ROOTS + 1 // 72
 const TOTAL_WORKFLOW_ROOTS = BASE_WORKFLOW + PAGE_ROOTS + 1 // 67
@@ -682,7 +683,7 @@ test('RFC-319 TASK-19：全新安装的空列表教用户开工，而过滤过�
   await expect(
     page.getByTestId('tasks-views'),
     '空到没有任何任务时仍然渲染视图 / 搜索 / 筛选工具条 ⇒ 一整排永远筛不出东西的控件，' +
-      '把「你还没开始」这条唯一有用的信息挤没了（tasks.tsx:480 的 initialEmpty 判据）',
+      '把「你还没开始」这条唯一有用的信息挤没了（tasks.tsx 的 initialEmpty 判据）',
   ).toHaveCount(0)
 
   // --- 落基础语料，回到有任务的常态 ---------------------------------------------
@@ -710,7 +711,7 @@ test('RFC-319 TASK-19：全新安装的空列表教用户开工，而过滤过�
   ).toContainText('No matches')
   await expect(
     page.getByTestId('tasks-empty'),
-    '同一时刻两个空态同时在场 ⇒ 界面自相矛盾（tasks.tsx:445-451 的 noMatches 定义就是 !initialEmpty）',
+    '同一时刻两个空态同时在场 ⇒ 界面自相矛盾（tasks.tsx 的 noMatches 定义就是 !initialEmpty）',
   ).toHaveCount(0)
   await expect(
     page.getByTestId('tasks-views'),
@@ -789,12 +790,12 @@ test('RFC-319 TASK-16：四个视图页签的计数与行数一致、搜索去�
   await expect(
     page,
     '切回「全部」没有把 view 从 URL 里删掉 ⇒ 默认值被钉进链接，' +
-      '别人打开时看到的不是默认视图（tasks.tsx:487-491 明确把 all 映射成 undefined）',
+      '别人打开时看到的不是默认视图（tasks.tsx 明确把 all 映射成 undefined）',
   ).not.toHaveURL(/[?&]view=/)
 
   // --- 搜索去抖 ---------------------------------------------------------------
   //
-  // 判据是 tasks.tsx:249-267 的 350ms 去抖。这里**不**照着 350 去 waitForTimeout 再硬断言：
+  // 判据是 tasks.tsx 的 350ms 去抖。这里**不**照着 350 去 waitForTimeout 再硬断言：
   //   ① 那样等于把生产常量抄进测试，改常量的变异咬不中；
   //   ② 慢机器上「等够 350ms」也不代表导航已经发生。
   // 改成两条互补的约束：
@@ -836,7 +837,7 @@ test('RFC-319 TASK-16：四个视图页签的计数与行数一致、搜索去�
   await expect(
     viewCount(page, 'all'),
     '搜索之后视图角标没有跟着收敛 ⇒ 角标说 11、列表只有 1 条，用户不知道该信哪个' +
-      '（facets 与匹配集同源，taskOperations.ts:516-535）',
+      '（facets 与匹配集同源，taskListPage/query.ts）',
   ).toHaveText('1')
 
   const typedQueries = catalogRequests.slice(before).filter((qs) => qs.includes('q='))
@@ -893,7 +894,7 @@ test('RFC-319 TASK-16：四个视图页签的计数与行数一致、搜索去�
   await expect(
     page,
     '外来链接里的状态没有被规范化回 running,failed ⇒ 同一屏有两种 URL 写法，' +
-      '分享出去的链接与自己点出来的对不上（tasks.tsx:88-100 的 canonicalSearch）',
+      '分享出去的链接与自己点出来的对不上（tasks.tsx 的 canonicalSearch）',
   ).toHaveURL(/[?&]statuses=running(?:%2C|,)failed(?:&|$)/)
   await expect(
     page.locator('.task-operations__item[data-depth="0"]'),
@@ -940,7 +941,7 @@ test('RFC-319 TASK-X5：筛选弹窗的范围三档与类别三档各自独立�
   await expect(
     page.getByTestId('task-row-rfc319tl-foreign'),
     '管理员默认看不到别人的任务 ⇒ 前置条件不成立（有 tasks:read:all 时默认范围就是「全部」，' +
-      'tasks.tsx:213-215）',
+      'tasks.tsx）',
   ).toBeVisible()
 
   // --- 范围：我的 ---------------------------------------------------------------
@@ -969,7 +970,7 @@ test('RFC-319 TASK-X5：筛选弹窗的范围三档与类别三档各自独立�
   await expect(
     page.getByTestId('task-row-rfc319tl-shared'),
     '把我拉进协作的任务不在「我的任务」里 ⇒ 用户被指派了活却在自己的列表上看不见' +
-      '（taskAuthorization.ts:54 的 mine = owner ∨ 协作者）',
+      '（taskListPage/authorization.ts 的 mine = owner ∨ 协作者）',
   ).toBeVisible()
 
   // --- 范围：共享给我 ------------------------------------------------------------
@@ -996,7 +997,7 @@ test('RFC-319 TASK-X5：筛选弹窗的范围三档与类别三档各自独立�
     page.getByTestId('task-row-rfc319tl-run'),
     '我自己的任务混进了「共享给我」⇒ 判据里少了「owner ≠ 我」那一半：alpha 这条' +
       '既是我拥有的、又挂着我的协作行，它一旦出现在这一档，用户就分不清' +
-      '「别人交给我的活」和「我自己开的活」（taskAuthorization.ts:51-53）',
+      '「别人交给我的活」和「我自己开的活」（taskListPage/authorization.ts）',
   ).toHaveCount(0)
 
   // --- 范围：全部（管理员的默认档，必须从 URL 里消失） -----------------------------
@@ -1009,7 +1010,7 @@ test('RFC-319 TASK-X5：筛选弹窗的范围三档与类别三档各自独立�
   await expect(
     page,
     '回到默认范围后 scope 还钉在 URL 里 ⇒ 默认值被写死进链接，' +
-      '发给权限更低的同事时会被强行降级或报错（tasks.tsx:220-232 的规范化）',
+      '发给权限更低的同事时会被强行降级或报错（tasks.tsx 的规范化）',
   ).not.toHaveURL(/[?&]scope=/)
   await expect(
     page.locator('.task-operations__item[data-depth="0"]'),
@@ -1107,7 +1108,7 @@ test('RFC-319 TASK-17：根层「加载更多」与子分支「加载更多子�
     page.getByTestId('task-row-rfc319pg-child-01'),
     '展开分支后一个子任务都没出来 ⇒ 父任务下面挂的东西对用户不可达',
   ).toBeVisible()
-  // 子层容器是这一行自己的 role="list"（aria-label = 父任务标题，tasks.tsx:788-794）。
+  // 子层容器是这一行自己的 role="list"（aria-label = 父任务标题，tasks.tsx）。
   const childRows = page
     .getByRole('list', { name: 'RFC-319 taskline branch parent', exact: true })
     .locator('.task-operations__row--child')
@@ -1222,8 +1223,8 @@ test('RFC-319 TASK-21：别处新建的任务自己进列表、状态就地翻�
     }).observe(document.body, { childList: true, subtree: true })
   })
 
-  // 触发是**确定性**的：走产品自己的 POST /api/tasks，它在任务落库后同步广播
-  // task.created（services/task.ts:3265-3268）。不靠任何后台定时任务碰巧跑。
+  // 触发是**确定性**的：走产品自己的 POST /api/tasks，任务落库的提交事件随即被投影成
+  // task.created 帧（taskLifecycleWsProjector.ts）。不靠任何后台定时任务碰巧跑。
   const liveName = `RFC-319 taskline live ${Date.now().toString(36)}`
   const liveTaskId = await launchLiveTask(liveName)
 
@@ -1232,7 +1233,7 @@ test('RFC-319 TASK-21：别处新建的任务自己进列表、状态就地翻�
     liveRow,
     '别处新建了任务，已经打开的列表没有把它显示出来 ⇒ 界面就那么静止着：不报错、' +
       '不空白、不转圈，用户以为任务还没开始（/ws/tasks 的 task.created 在 ' +
-      'useTaskOperationsSync.ts:32-39 的规则表里）',
+      'useTaskOperationsSync.ts 的规则表里）',
   ).toBeVisible({ timeout: 30_000 })
   await expect(
     liveRow,
@@ -1275,7 +1276,7 @@ test('RFC-319 TASK-24：详情页取消运行中的任务需要两击，第一�
   page,
 }) => {
   // hold 文件让 stub 停在回合里不返回，任务因此**确定性地**停在 running；
-  // 不靠 sleep 去赌机器快慢（mode-slow.ts:53-77）。先把上一轮留下的 `.started`
+  // 不靠 sleep 去赌机器快慢（mode-slow.ts）。先把上一轮留下的 `.started`
   // 标记删掉，否则下面等的是一个**陈旧**信号，等于没等。
   rmSync(`${holdFile}.started`, { force: true })
   writeFileSync(holdFile, '', 'utf-8')
@@ -1291,7 +1292,7 @@ test('RFC-319 TASK-24：详情页取消运行中的任务需要两击，第一�
     await waitForTaskStatus(
       taskId,
       'running',
-      '任务没有进入 running ⇒ 详情页不会渲染取消按钮（tasks.detail.tsx:526-531 的 cancelable）',
+      '任务没有进入 running ⇒ 详情页不会渲染取消按钮（tasks.detail.tsx 的 cancelable）',
     )
 
     const cancelPosts: string[] = []
@@ -1313,7 +1314,7 @@ test('RFC-319 TASK-24：详情页取消运行中的任务需要两击，第一�
     const confirmButton = page.getByRole('button', { name: 'Confirm?', exact: true })
     await expect(
       confirmButton,
-      '第一击之后按钮没有进入确认态 ⇒ 二次确认没了（ConfirmButton.tsx:70-77）',
+      '第一击之后按钮没有进入确认态 ⇒ 二次确认没了（ConfirmButton.tsx）',
     ).toBeVisible({ timeout: 5000 })
     await expect(
       armButton,
@@ -1390,7 +1391,7 @@ test('RFC-319 TASK-45：工作区从 pruning 走到 pruned，详情页自己收�
 
   // 直连落库把任务推进 pruning / pruned。
   //
-  // 为什么只能直连：这两个状态由后台工作区 GC 的两阶段协议写入（services/gc.ts:10-19：
+  // 为什么只能直连：这两个状态由后台工作区 GC 的两阶段协议写入（taskWorkspacePrune.ts：
   // CLAIM 落 workspace_pruning_at、物理删除成功后才落 workspace_pruned_at），没有任何
   // 用户可达的接口能把一条任务摆成这两个形态。**这一条锁的是界面在这两个形态下的降级
   // 呈现，不是回收本身的判定**（回收链路另有 backend 的 gc 单测覆盖）。同理，这里只写
@@ -1398,7 +1399,7 @@ test('RFC-319 TASK-45：工作区从 pruning 走到 pruned，详情页自己收�
   // 文件系统上。
   runSqlite(dbPath(), patchTaskFixtureSql({ id: taskId }, { workspacePruningAt: Date.now() }))
   // 这一跳需要显式刷新：终态任务在工作区仍可用时**不轮询**
-  // （taskDetailRefetchInterval：isTerminal ⇒ false，tasks.detail.tsx:2042-2047），
+  // （taskDetailRefetchInterval：isTerminal ⇒ false，tasks.detail.tsx），
   // 而 GC 的认领不走 WS。用户真实的动作就是「过一会儿刷新一下这一页」。
   await page.reload()
   await expect(
@@ -1429,7 +1430,7 @@ test('RFC-319 TASK-45：工作区从 pruning 走到 pruned，详情页自己收�
   await expect(
     retryButton,
     '工作区已回收，失败节点上的「重试节点」按钮还在 ⇒ 用户会去点一个必然失败的动作，' +
-      '然后把这个失败当成系统故障报上来（NodeDetailDrawer.tsx:134-135 的判据）',
+      '然后把这个失败当成系统故障报上来（NodeDetailDrawer.tsx 的判据）',
   ).toHaveCount(0)
 
   // 降级不是删除：回收掉的是盘上的工作区，任务记录本身必须原样留着。

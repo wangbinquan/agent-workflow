@@ -11,12 +11,12 @@ import { liveSqlitePath } from './storage'
 // 恢复由 `e2e/rfc310-digital-employee-journey.spec.ts` 的
 // 「RFC-323 DE-18/39: employee Adapter override and restore live in the lane while
 // retired URLs redirect」逐字锁定，本文件只补它没碰的那一半——员工卡片「编辑」
-// 对话框的回填往返（`packages/frontend/src/routes/digital-employees.$typeRef.tsx:3927-3945`）。
+// 对话框的回填往返（`packages/frontend/src/routes/digital-employees.$typeRef.tsx`）。
 //
 // 夹具一律走产品自己的 HTTP API；唯一的例外是 DE-27 的 blocked 现场——平台没有任何
-// 用户面入口能把案例推进 blocked（`packages/backend/src/modules/digital-employee/application/runtimeService.ts:2204`
-// / `:2269` / `:2626` 三处都是失败路径的内部转移），`development` stub 也没有产出
-// blocked 的分支（`packages/system-mocks/src/runtime/mode-development.ts:172-272` 只有
+// 用户面入口能把案例推进 blocked（digital-employee 的 `application/runtimeService.ts` 里，
+// 每一处 `blockCase` 都是失败或预算耗尽时的内部转移），`development` stub 也没有产出
+// blocked 的分支（`packages/system-mocks/src/runtime/mode-development.ts` 只有
 // 成功分支），所以那一条用 `runSqlite` 落库造现场，并在注释里写清它锁的是哪一段。
 
 import type { Locator, Page } from '@playwright/test'
@@ -37,7 +37,7 @@ import { waitForEmployeeCaseUrl } from './employee-case-url'
  * 内置 development 类型包的**当前**引用，从生产 descriptor 派生。
  *
  * 手抄 `development@10` 会在内置包升版的那天把整份 spec 红在「找不到类型」上——
- * 与被测行为无关的失败。这里跟 `e2e/rfc310-zero-config-onboarding.spec.ts:22-27`
+ * 与被测行为无关的失败。这里跟 `e2e/rfc310-zero-config-onboarding.spec.ts`
  * 用同一条来源。
  */
 const DEVELOPMENT_TYPE_REF = (
@@ -123,7 +123,7 @@ async function primeAuth(page: Page): Promise<void> {
 /**
  * 打开一个 `Select` 并选中给定选项。
  *
- * 作用域选择器是 `searchable` 的（`digital-employees.$typeRef.tsx:4256`），打开后
+ * 作用域选择器是 `searchable` 的（`digital-employees.$typeRef.tsx`），打开后
  * 焦点落在搜索框上；先用搜索框收窄再点行，避免 portaled listbox 滚动时命中过期坐标。
  */
 async function pickSelectOption(
@@ -147,7 +147,7 @@ async function pickSelectOption(
   await expect(option).toBeVisible()
   // searchable 的 Select 把焦点放在搜索框上；WebKit 下 portaled listbox 还在滚动时
   // 直接点行会命中过期坐标。走组件自己的键盘契约，并先确认高亮行就是要选的那一行
-  // （同 `e2e/rfc310-zero-config-onboarding.spec.ts:45-58`）。
+  // （同 `e2e/rfc310-zero-config-onboarding.spec.ts` 的 `chooseActiveSelectOption`）。
   const optionId = await option.getAttribute('id')
   expect(optionId).not.toBeNull()
   await expect(listbox).toHaveAttribute('aria-activedescendant', optionId!)
@@ -160,7 +160,7 @@ async function pickSelectOption(
  *
  * 不能用 `getByRole('combobox', { name: 'Job template' })`：这个 Select 没有传
  * `ariaLabel`，可访问名来自 `aria-labelledby` 指向的**当前值**
- * （`packages/frontend/src/components/Select.tsx:430` 与 `:443`）。新建时值是占位文案
+ * （`packages/frontend/src/components/Select.tsx` 的 `labelId`）。新建时值是占位文案
  * 「Choose a job template」，子串恰好命中；编辑时值已经是岗位名，同一个选择器就
  * 找不到了。改用字段标签定位，两种状态下都稳。
  */
@@ -233,11 +233,11 @@ async function getEmployee(employeeId: string): Promise<EmployeeRow> {
 /**
  * 把一个真实案例静置成稳定的 `blocked` 现场。
  *
- * 为什么要落库：用户面没有任何入口能制造阻塞（见文件头注释），而 OS worker 每秒
- * 一跳（`packages/backend/src/platform/background/daemonCadence.ts:57`），单发一条 UPDATE 会被
- * 下一跳改写。这里把 inbox / round / outbox 一起收干净、把续作指针清空，
- * `planOneReaction` 因此不会再碰它（`runtimeService.ts:2258-2260` 只看 active|waiting，
- * `:2299` 无 inbox 无续作即跳过），恢复之后案例也不会立刻二次阻塞。
+ * 为什么要落库：用户面没有任何入口能制造阻塞（见文件头注释），而 OS worker 至少每秒
+ * 一跳（`packages/backend/src/platform/background/daemonCadence.ts` 的
+ * `digitalEmployeeOs`），单发一条 UPDATE 会被下一跳改写。这里把 inbox / round / outbox
+ * 一起收干净、把续作指针清空，`planOneReaction`（`runtimeService.ts`）因此不会再碰它
+ * （自动恢复要么靠 inbox 里的事件，要么靠续作指针），恢复之后案例也不会立刻二次阻塞。
  *
  * 本条只锁「界面这一段」——blocked 页面长什么样、按钮打到哪个端点、端点回给用户
  * 什么。服务端「谁有资格把案例判成 blocked」不在本条覆盖范围内。
@@ -499,7 +499,7 @@ test('DE-17：作用域选择器里选仓库和选仓库组，分别落成 repos
   await dialog.getByLabel('Employee name').fill(repositoryScopedName)
   await pickSelectOption(page, jobTemplateSelect(dialog), jobWithoutPlanName, jobWithoutPlanName)
   // 三类选项（task / 每个仓库 / 每个仓库组）挤在同一个 Select 里，靠 `group:` 前缀
-  // 分流（digital-employees.$typeRef.tsx:4061-4080）。分流错了不会报错，只会把员工
+  // 分流（digital-employees.$typeRef.tsx）。分流错了不会报错，只会把员工
   // 静默绑到错误的代码库集合上——它之后每一次自动接活都在错的仓库里改代码。
   await pickSelectOption(
     page,
@@ -585,7 +585,7 @@ test('DE-18：员工卡片「编辑」回填当前岗位与作用域，只改名
   const dialog = page.getByRole('dialog', { name: 'Edit digital employee' })
   await expect(dialog).toBeVisible()
   // 回填是一次 workScope → scopeKind + scopeValues 的拆解再组装，只存在于前端
-  // （digital-employees.$typeRef.tsx:3927-3945 与 :4061-4066）。拆错时对话框会显示
+  // （digital-employees.$typeRef.tsx）。拆错时对话框会显示
   // 「任务启动时指定仓库」这个默认值，用户按下保存就把员工的仓库作用域悄悄抹掉了。
   await expect(dialog.getByLabel('Employee name')).toHaveValue(before.name)
   await expect(jobTemplateSelect(dialog)).toContainText(jobWithoutPlanName)
@@ -635,7 +635,7 @@ test('DE-X1：任务向导把「先评审方案」打开后随 launch 请求上�
     `${daemon.baseUrl}/tasks/new?kind=digital-employee&employeeId=${employeeWithPlanId}`,
   )
   // 从员工卡片的「创建任务」进来时向导直接落在空间步骤
-  // （`packages/frontend/src/routes/tasks.new.tsx:274-286`）。它要是退回选人步骤，
+  // （`packages/frontend/src/routes/tasks.new.tsx`）。它要是退回选人步骤，
   // 用户每次都得再挑一遍刚点过的那个员工。
   await expect(page.getByTestId('stepper-step-space')).toHaveAttribute('aria-current', 'step')
   // 仓库作用域员工的目标仓库是冻结的：可改的话用户会把任务发到员工不负责的仓库。

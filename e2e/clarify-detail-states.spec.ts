@@ -3,7 +3,7 @@
 // 这一屏是「任务停在等人回答」时人真正会盯着的那一屏。三条契约此前一条 e2e 都没有：
 //
 //   1. **agent 超发题目 / 选项时要显式说「被截断了」**（HUMAN-16）。框架的解析是
-//      permissive 的：超过上限就截断 + 记一条 warning（`shared/clarify.ts:113-145`）。
+//      permissive 的：超过上限就截断 + 记一条 warning（`shared/clarify.ts`）。
 //      页面不说，人看到的就是一份「看起来完整」的问卷——他答完 5 题，agent 问的第 6、
 //      第 7 题从此没有人知道存在过。
 //   2. **两条查询各自的失败要各自可见、各自能重试**（HUMAN-X5）。主查询（本轮）挂了
@@ -18,7 +18,7 @@
 //   fan-out 到不了**：把 clarify 节点接到 wrapper-fanout 的内层 agent 上，工作流能通过
 //   校验、三个分片也都跑完，但**渲染出来的提示词里根本没有 clarify 邀请**（实测三个
 //   分片的 promptText 只列了 `design` 输出端口），于是没有任何一轮被 mint 出来，
-//   任务直接 done。这与 `e2e/clarify.spec.ts:442-450` 那段被 skip 的旧用例的注释一致：
+//   任务直接 done。这与 `e2e/clarify.spec.ts` 那段被 skip 的旧用例的注释一致：
 //   per-shard clarify 从 RFC-060 PR-D 推迟到 PR-D2，至今未接线。
 //   真正能产出「同节点多分片待答」的只剩**工作组**那条路（worker park 的
 //   `askingShardKey` 是任务卡 id，`WG_CLARIFY_NODE_ID` 全组共用一个），需要一个能让
@@ -26,11 +26,10 @@
 //   已记进 `docs/audit-backlog.md`；HUMAN-15 因此仍留在缺口表里。
 //
 // 判据取自源码单一事实源：
-//   routes/clarify.detail.tsx:448-458  shardPeers：同 task + 同 clarify 节点、待答 ≥2 才渲染
-//   routes/clarify.detail.tsx:790-800  截断告警条（逐条 [code] detail）
-//   routes/clarify.detail.tsx:641-655  主查询：加载态 / 错误态（整页）+ 重试
-//   routes/clarify.detail.tsx:749-756  主查询与同伴查询各自一条可重试的错误条
-//   routes/clarify.detail.tsx:1053-1060 clarify-submitter：谁提交 + 角色
+//   routes/clarify.detail.tsx
+//     shardPeers：同 task + 同 clarify 节点、待答 ≥2 才渲染；截断告警条（逐条 [code] detail）；
+//     主查询：加载态 / 错误态（整页）+ 重试；主查询与同伴查询各自一条可重试的错误条；
+//     clarify-submitter：谁提交 + 角色
 
 import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -197,9 +196,9 @@ test.afterAll(async () => {
 // 根因实测（本机 chromium 探针，逐次打时间戳）：
 //
 //   1. 详情页一次冷加载会打**两次** `GET /api/clarify/{nodeRunId}`——第 1 次是 `session`
-//      useQuery 挂载时打的（routes/clarify.detail.tsx:101-105），第 2 次是 `/ws/tasks/{taskId}`
-//      握手成功后 `reconcileOnOpen` 触发的 invalidate 补打的（hooks/useClarifyWs.ts:75 →
-//      hooks/useWsInvalidation.ts:117-124）。本机实测两次相隔约 60ms。
+//      useQuery 挂载时打的（routes/clarify.detail.tsx），第 2 次是 `/ws/tasks/{taskId}`
+//      握手成功后 `reconcileOnOpen` 触发的 invalidate 补打的（hooks/useClarifyWs.ts →
+//      hooks/useWsInvalidation.ts）。本机实测两次相隔约 60ms。
 //   2. 断言只要第 1 次的响应就能满足，于是用例正文常常在第 2 次请求的 route callback 还在飞的
 //      时候就跑完了——本机实测正文结束点只比第 2 次 callback 收尾晚 **29ms**。macOS runner 负载
 //      更高、WS 握手落得更晚，这 29ms 余量翻成负数，那条腿就红。
@@ -325,7 +324,7 @@ test('两条查询各自坏掉：本轮坏了要整页报错可重试，同伴�
   //     往下走了（实测只拦到 3 次重试、`peers.error` 还没最终置位就过了）。原文案也不
   //     能用来锚——错误条渲染的是解析后的文案，注入的 message 只进折叠的详情。
   //     `clarify-peers-error` / `clarify-session-error` 两个 testid 是本批顺带加的
-  //     （ErrorBanner 本来就有 testid 直通，见 components/ErrorBanner.tsx:32）。
+  //     （ErrorBanner 本来就有 testid 直通，见 components/ErrorBanner.tsx）。
   await expect(page.getByTestId('clarify-peers-error')).toBeVisible({ timeout: 30_000 })
   // 问卷这条要**当场**判（短超时），不能给它 15 秒去等一个「好时机」：把「同伴失败也
   // 整页顶掉」注入进去时，那个页面会随 10s 轮询在错误视图与正常视图之间来回摆，

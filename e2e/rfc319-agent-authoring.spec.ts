@@ -4,7 +4,7 @@
 //
 // 覆盖能力账本 AGENT-02 / 03 / 06 / 21 / 22 / 33 / 41 / 42 / X3 / X4 十行。
 // 全部是 P2 / P3，所以每条 test 标题末尾都带 ` @nightly`——PR 腿只跑不带这个 tag 的
-// （`.github/workflows/e2e-full-nightly.yml:4-5`），这十条只在夜跑里执行。
+// （`.github/workflows/e2e-full-nightly.yml`），这十条只在夜跑里执行。
 //
 // ## 与既有代理 e2e 的分工（刻意不重叠）
 //
@@ -15,16 +15,16 @@
 //   * `e2e/rfc319-agent-ports.spec.ts` —— 端口编辑器落库（AGENT-14～20 / X5）。它从不
 //     碰执行契约选择器：`agent-execution-contracts` 这个 testid 在本文件之前的全仓
 //     e2e 里一次都没出现过，受管端口只有组件测（packages/frontend/tests/
-//     rfc310-digital-employee-ui-contract.test.ts:311-345）而没有任何浏览器覆盖。
+//     rfc310-digital-employee-ui-contract.test.ts）而没有任何浏览器覆盖。
 //   * `e2e/rfc319-agent-delete-and-refs.spec.ts` —— 列表投影与四道拒删闸。它不改
 //     表单、不转让归属。
-//   * `e2e/rfc099-ownership-acl.spec.ts:201-219` —— 转让弹窗只做 **NESTED dialog
+//   * `e2e/rfc099-ownership-acl.spec.ts` —— 转让弹窗只做 **NESTED dialog
 //     smoke**：填完名字按两下 Escape 收尾，`acl-transfer-confirm` **一次都没被点过**。
 //     也就是说「转让真的发生了什么」在全仓零覆盖：新主是否拿到治理权、前任是被踢光
 //     还是降级，全靠读代码猜。本文件把这一步走完。
-//   * `e2e/rfc324-graded-grants.spec.ts:90` —— 授权档位的**实时**升降档（不刷新页面）。
+//   * `e2e/rfc324-graded-grants.spec.ts` —— 授权档位的**实时**升降档（不刷新页面）。
 //     本文件的 AGENT-33 只锁「转让这件事本身落库后的结果」，刷新之后再断，两者不重叠。
-//   * `e2e/ux-consistency.spec.ts:541-568` —— 未保存守卫的三个 testid 走过一遍，但那是
+//   * `e2e/ux-consistency.spec.ts` —— 未保存守卫的三个 testid 走过一遍，但那是
 //     在**详情页**上，且只有一个空壳 fixture 代理。`/agents/new` 上的守卫（AGENT-41）
 //     与「切卡片时草稿不许串台」（AGENT-42）都不在其中。
 //
@@ -45,10 +45,10 @@
 //     用户在五个页签之间找不到是哪个字段坏了。
 //   * AGENT-33 —— 转让是**不可逆**的治理动作。新主拿不到治理权 ⇒ 转让等于把资源锁死；
 //     前任若被彻底踢光 ⇒ 他连自己刚交出去的东西都看不见了（产品规则是降级为只读，
-//     packages/backend/src/services/resourceAcl.ts:887）。
+//     packages/backend/src/modules/resource-catalog/application/resourceAcl.ts）。
 //   * AGENT-41 —— 守卫不弹 ⇒ 用户点错一下卡片，刚填的整张表单无声消失。
 //   * AGENT-42 —— 详情面板不重挂载 ⇒ 用户在 A 上改了描述、切到 B，看到的是 **A 的
-//     草稿**；此时按保存就把 A 的内容写进了 B。这是 agents.detail.tsx:4-8 记下的
+//     草稿**；此时按保存就把 A 的内容写进了 B。这是 agents.detail.tsx 记下的
 //     真实事故（T-D11）。
 //   * AGENT-X3 —— Prompt 正文是代理的全部行为来源。预览不跟随 ⇒ 用户写 Markdown 像
 //     在黑盒里打字；正文往返不逐字节相等 ⇒ 保存一次提示词就被悄悄改写。
@@ -58,32 +58,39 @@
 // ## 判据锚点（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check 逐条
 // ## 请求，见 CLAUDE.md §opencode 源码自取规则）
 //
-//   packages/frontend/src/routes/agents.new.tsx:185-192   创建键的禁用条件（只含空名 + JSON/端口校验）
-//   packages/frontend/src/routes/agents.new.tsx:270-288   AgentJsonValidationSummary 与 create.error 的挂点
-//   packages/frontend/src/components/AgentForm.tsx:528    name 上的 HTML5 pattern（不是提交闸）
-//   packages/shared/src/schemas/agent.ts:112-118          AGENT_NAME_RE 与它的 422 文案
-//   packages/frontend/src/components/AgentForm.tsx:433-441 registry 不可用 ⇒ 冻结 Select
-//   packages/frontend/src/components/AgentForm.tsx:558-573 runtime 错误条 + onRetry
-//   packages/frontend/src/components/AgentForm.tsx:289-320 withAgentExecutionContractsAndPorts：契约 ⇒ 端口 + sidecar
-//   packages/frontend/src/components/AgentForm.tsx:592-607 ExecutionContractPicker 的 onChange 接线
-//   packages/frontend/src/components/execution-contracts/ExecutionContractPicker.tsx:33-66  选择器选项来源
-//   packages/frontend/src/components/agent-ports/AgentPortCard.tsx:117-150  受管端口：只有说明，没有 Edit/Delete
-//   packages/frontend/src/components/AgentForm.tsx:366-378 focusJsonField ⇒ useLayoutEffect 真聚焦
-//   packages/frontend/src/components/AgentForm.tsx:876-920 AgentJsonValidationSummary 的 role=alert 与跳转键
-//   packages/frontend/src/components/JsonField.tsx:48-69   raw / parsed / error 三态
-//   packages/frontend/src/components/AclPanel.tsx:640-680  转让弹窗与 acl-transfer-confirm
-//   packages/backend/src/services/resourceAcl.ts:878-891   转让后前任降级为 read（服务端规则）
-//   packages/frontend/src/hooks/useResourceAccess.ts:81-89 canEdit / canManage 的判定
-//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx:76-90   dirty ⇒ 阻断一切站内导航
-//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx:155-195 三个 testid
-//   packages/frontend/src/routes/agents.detail.tsx:52-53   remountDeps：换 param 就重挂载
+//   packages/frontend/src/routes/agents.new.tsx
+//     创建键的禁用条件（只含空名 + JSON/端口校验）；AgentJsonValidationSummary 与 create.error 的挂点
+//   packages/frontend/src/components/AgentForm.tsx  name 上的 HTML5 pattern（不是提交闸）
+//   packages/shared/src/schemas/agent.ts  AGENT_NAME_RE 与它的 422 文案
+//   packages/frontend/src/components/AgentForm.tsx
+//     registry 不可用 ⇒ 冻结 Select；runtime 错误条 + onRetry；
+//     withAgentExecutionContractsAndPorts：契约 ⇒ 端口 + sidecar；
+//     ExecutionContractPicker 的 onChange 接线
+//   packages/frontend/src/components/execution-contracts/ExecutionContractPicker.tsx  选择器选项来源
+//   packages/frontend/src/components/agent-ports/AgentPortCard.tsx
+//     受管端口：只有说明，没有 Edit/Delete
+//   packages/frontend/src/components/AgentForm.tsx
+//     focusJsonField ⇒ useLayoutEffect 真聚焦；AgentJsonValidationSummary 的 role=alert 与跳转键
+//   packages/frontend/src/components/JsonField.tsx  raw / parsed / error 三态
+//   packages/frontend/src/components/AclPanel.tsx  转让弹窗与 acl-transfer-confirm
+//   packages/backend/src/modules/resource-catalog/application/resourceAcl.ts
+//     转让后前任降级为 read（服务端规则）
+//   packages/frontend/src/hooks/useResourceAccess.ts  canEdit / canManage 的判定
+//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx
+//     dirty ⇒ 阻断一切站内导航；三个 testid
+//   packages/frontend/src/routes/agents.detail.tsx  remountDeps：换 param 就重挂载
 //   packages/frontend/src/components/MarkdownEditor.tsx  编辑 / 双栏 / 预览与可调分隔条
-//   packages/frontend/src/components/MultiSelect.tsx:350-363   rowDisabled = 未选中 ∧ disabled ⇒ aria-disabled + 点不动
-//   packages/frontend/src/components/SkillsPicker.tsx:80-84    不可用引用的选项**无条件**并入候选（这才让置灰可达）
-//   packages/frontend/src/components/AgentForm.tsx:459-471     state==='unavailable' ⇒ disabled: true
-//   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts displayRef：可见但不可用 ⇒ 'unavailable'
-//   packages/backend/src/services/skillBootVerify.ts:293-301   live 树与已提交版本不一致 ⇒ 本次启动隔离
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill.ts#listSkills  隔离的技能从 /api/skills 里消失
+//   packages/frontend/src/components/MultiSelect.tsx
+//     rowDisabled = 未选中 ∧ disabled ⇒ aria-disabled + 点不动
+//   packages/frontend/src/components/SkillsPicker.tsx
+//     不可用引用的选项**无条件**并入候选（这才让置灰可达）
+//   packages/frontend/src/components/AgentForm.tsx  state==='unavailable' ⇒ disabled: true
+//   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts
+//     displayRef：可见但不可用 ⇒ 'unavailable'
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts
+//     live 树与已提交版本不一致 ⇒ 本次启动隔离
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill.ts
+//     listSkills：隔离的技能从 /api/skills 里消失
 //
 // ## 执行模型
 //
@@ -94,7 +101,7 @@
 // **beforeAll 里刻意重启了一次 daemon**：AGENT-X4 需要一个「引用的技能不可用」的
 // 状态，而这个状态在产品里只有一条真实通路——受管技能的 live 目录与已提交版本的
 // 内容哈希对不上，于是**下一次启动**的快照复验把它隔离掉
-// （skillBootVerify.ts:293-301 → skill.ts:75-83 → agentResourceIntegrity.ts:496-511）。
+// （skillBootVerify.ts → skill.ts → agentResourceIntegrity.ts）。
 // 把资源删掉或转私有都只会得到 'missing' / 'hidden'，那两种状态**不带** disabled 标记，
 // 走不到置灰分支。所以 beforeAll 的顺序是：起 daemon → 播技能与引用它的代理 →
 // 停 daemon → 在 home 里改坏那份 live SKILL.md → 用同一个 home 重新起 daemon。
@@ -396,8 +403,8 @@ test('RFC-319 AGENT-02: 空名点不动创建键，非法名被服务端逐条�
   ).toBeDisabled()
 
   // (2) 非法格式：**刻意不断言按钮禁用**——当前产品就是放行到服务端再拒
-  //     （agents.new.tsx:185-192 的 disabled 条件只看 `draft.name === ''`；
-  //     AgentForm.tsx:528 的 HTML5 pattern 没有提交事件可拦）。这里锁的是
+  //     （agents.new.tsx 的 disabled 条件只看 `draft.name === ''`；
+  //     AgentForm.tsx 的 HTML5 pattern 没有提交事件可拦）。这里锁的是
   //     「拒绝必须可读」，不是把现状写成期望。
   const illegal = `RFC319 Bad Name ${++sequence}`
   await nameField.fill(illegal)
@@ -568,7 +575,7 @@ test('RFC-319 AGENT-21: 选中平台执行契约自动物化受管端口，取�
   const agentContracts = contracts.items.filter((item) =>
     item.allowedExecutorKinds.includes('agent'),
   )
-  // 选项文案是 displayName['en-US']（ExecutionContractPicker.tsx:61-65）。
+  // 选项文案是 displayName['en-US']（ExecutionContractPicker.tsx）。
   // 只挑**文案唯一**的候选，否则 getByRole('option', {name}) 会撞上多条。
   const labelCount = new Map<string, number>()
   for (const item of agentContracts) {
@@ -838,7 +845,7 @@ test('RFC-319 AGENT-33: 代理所有者真转让一次 —— 新主拿到治理
     expect(
       acl.grants.map((grant) => [grant.user.username, grant.level]),
       '转让把前任彻底踢光了 ⇒ 他连自己刚交出去的东西都看不见（产品规则是降级为只读，' +
-        'packages/backend/src/services/resourceAcl.ts:878-891）',
+        'packages/backend/src/modules/resource-catalog/application/resourceAcl.ts）',
     ).toEqual([[alice.username, 'read']])
 
     // (4) alice 这一侧：面板当场变只读。治理键还在 ⇒ 她还能把资源再转走一次。
@@ -856,11 +863,11 @@ test('RFC-319 AGENT-33: 代理所有者真转让一次 —— 新主拿到治理
     ).toHaveCount(0)
 
     // 刷新后编辑 / 删除入口也必须消失。**用刷新而不是等实时降档**：实时那条路是
-    // e2e/rfc324-graded-grants.spec.ts:90 的地盘，这里只锁「落库之后的结果」。
+    // e2e/rfc324-graded-grants.spec.ts 的地盘，这里只锁「落库之后的结果」。
     await aliceSide.page.reload()
     await expect(
       aliceSide.page.getByTestId('agent-save-button'),
-      '只读授权者仍看得到保存键 ⇒ 他填完整张表单，保存才吃 403（docs/audit-backlog.md:108 记的就是这个）',
+      '只读授权者仍看得到保存键 ⇒ 他填完整张表单，保存才吃 403（docs/audit-backlog.md 记的就是这个）',
     ).toHaveCount(0, { timeout: 30_000 })
     await aliceSide.page.getByTestId('detail-more-actions').click()
     await expect(
@@ -982,7 +989,7 @@ test('RFC-319 AGENT-42: 切换左栏代理卡片时详情重挂载 —— 草稿
   await expect(page.getByTestId('agent-save-button')).toBeVisible()
 
   // ---- 这条用例的全部价值在这一格：**负向**。
-  // 详情面板若不随 param 重挂载（agents.detail.tsx:52-53 的 remountDeps），
+  // 详情面板若不随 param 重挂载（agents.detail.tsx 的 remountDeps），
   // hydrate-once 的草稿会原样留在表单里 —— 用户看到的是 alpha 的草稿、标题却是
   // bravo；此时按一下保存，alpha 的内容就被写进了 bravo。
   await expect(
@@ -1141,7 +1148,7 @@ test('RFC-319 AGENT-X4: 引用的技能不可用时在 Skills 选择器里置灰
     name: `${brokenSkill.skillName} (disabled or unavailable)`,
   })
   // (2) 还挂着的时候必须**可以**摘掉——否则用户永远修不好这个代理
-  //     （MultiSelect.tsx:350 的 rowDisabled 刻意只在「未选中」时才成立）。
+  //     （MultiSelect.tsx 的 rowDisabled 刻意只在「未选中」时才成立）。
   await expect(brokenOption).toHaveAttribute('aria-selected', 'true')
   await expect(
     brokenOption,
@@ -1160,7 +1167,7 @@ test('RFC-319 AGENT-X4: 引用的技能不可用时在 Skills 选择器里置灰
   // `force: true` 是刻意的：Playwright 自己的可操作性检查看到 role=option 上的
   // `aria-disabled="true"` 就已经拒绝点击（普通 `click()` 会在 "element is not
   // enabled" 上超时）——那只证明**标记**对了。这里要证的是更里面那一层：即便一次
-  // 真实的 mousedown 落在这一行上，MultiSelect.tsx:362 的 `if (!rowDisabled)`
+  // 真实的 mousedown 落在这一行上，MultiSelect.tsx 的 `if (!rowDisabled)`
   // 也必须把它挡住。两层缺任何一层，用户都能把坏引用重新挂回去。
   await brokenOption.click({ force: true })
   await expect(

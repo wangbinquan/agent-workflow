@@ -17,39 +17,42 @@ import { liveSqlitePath } from './storage'
 //
 //   ② **后台清理**（OPS-039/040/041/042/043）——周期是 1 小时，**绝不能靠等**。
 //      本文件不等任何一个小时级周期拍，只用产品自己提供的三种可触发入口：
-//        * **boot 首拍**：事件归档器与终态任务 sweeper 都在 `T0 + 30s` 额外跑一次
-//          （`platform/background/maintenanceSchedule.ts` 的 `catchUpDelayMs`，
-//          它存在的理由正是「重启比周期还频繁的部署一次都不会归档」）；
-//        * **boot 同步拍**：备份保留期修剪在 `startBackupScheduler` 里是**开机同步**
-//          执行的（`services/backupScheduler.ts:195` `safePrune('boot prune')`），
-//          所以 daemon 打印 ready 时它已经跑完，一拍都不用等；
-//          崩溃归档续跑（`recoverInterruptedArchives`）同理在 boot 早期触发；
+//        * **boot 首拍**：重清理任务（事件归档、终态任务归档、备份保留期修剪、worktree GC
+//          等）都在 `T0 + 30s` 补跑一次最近错过的那一拍
+//          （`platform/background/maintenanceSchedule.ts` 的 `catchUpDelayMs`，它存在的
+//          理由正是「重启比周期还频繁的部署一次都不会归档」）；
+//        * **boot 步骤**：崩溃归档续跑是启动序列自己的一步
+//          （`bootstrap/daemonApplication.ts` 的 `archive-recovery`），不等任何一拍；
 //        * **1Hz**：资源限额巡检本来就是每秒一拍（`DAEMON_CADENCE.resourceLimits`）。
-//      唯一一条真的要等的是 worktree GC（OPS-040）：它既没有 boot 首拍也没有手动入口，
-//      首个周期拍落在 `T0 + MAINTENANCE_PHASE.worktreeGc` = 4 分钟。这条的代价写在
-//      它自己的注释里，其余九条都在秒级完成。
 //
 // 判据全部取自源码：
-//   * 库损坏拒绝文案 → `packages/backend/src/cli/start.ts:222-251`；
+//   * 库损坏拒绝文案 → `packages/backend/src/bootstrap/daemonStart.ts` 的
+//     `formatDbCorruptionGuidance`；
 //     损坏判定 → `packages/backend/src/platform/persistence/sqlite/databaseClient.ts` 的 `openDb`。
-//   * schema 漂移拒绝文案 → `packages/backend/src/cli/start.ts:254-279`；
+//   * schema 漂移拒绝文案 →
+//     `packages/backend/src/modules/system-operations/infrastructure/local/schemaDriftGuidance.ts`；
 //     两个 stage 的判据 → `packages/backend/src/platform/persistence/schema/history/admission.ts`
-//     （历史收据比对与物理目录比对；epoch-1 的 `schemaAdmission.ts` 自 RFC-733 起只在测试支架里）。
-//   * git 地板 → `packages/backend/src/platform/workspace/local/gitVersion.ts:68-85`，
-//     闸门 → `packages/backend/src/bootstrap/standalone.ts#composeStandaloneProfile`。
-//   * pre-migration 原始备份 → `packages/backend/src/services/backupScheduler.ts:313-330`
-//     与 `platform/persistence/sqlite/rawDbSnapshot.ts:95-190`（字节拷贝，不是逻辑导出）。
-//   * boot auto-resume → `packages/backend/src/cli/start.ts:1488-1526`
+//     （历史收据比对与物理目录比对）。
+//   * git 地板与拒绝文案 → `packages/backend/src/platform/contracts/gitVersion.ts` 的
+//     `mergeTreeGateError`，闸门 → `packages/backend/src/bootstrap/standalone.ts` 的 `probeHost`。
+//   * pre-migration 原始备份 →
+//     `packages/backend/src/modules/system-operations/application/backupOperations.ts` 的
+//     `preMigrationCopy` 与 `platform/persistence/sqlite/rawDbSnapshot.ts`
+//     （字节拷贝，不是逻辑导出）。
+//   * boot auto-resume →
+//     `packages/backend/src/modules/task-execution/application/providerBackground.ts`
 //     与 `modules/task-execution/application/recovery/autoResume.ts`。
 //   * 1Hz 限额 → `packages/backend/src/modules/task-execution/application/resourceLimitEnforcement.ts`（`enforceLimits`）。
 //   * 事件归档 + 读回 → `platform/persistence/sqlite/systemEventsArchive.ts`
-//     与 `services/task.ts:6380-6420`（归档段在前、库内段在后拼成一条流）。
-//   * worktree GC → `services/gc.ts:329-441`。
-//   * 终态任务归档 → `services/taskArchive.ts:354-488/525-564`。
-//   * 备份保留 → `services/backupScheduler.ts:54-135`。
+//     与 `modules/task-execution/infrastructure/taskRouteReads.ts` 的 `nodeRunEventsPage`
+//     （归档段在前、库内段在后拼成一条流）。
+//   * worktree GC → `modules/task-execution/application/taskWorkspacePrune.ts`。
+//   * 终态任务归档 → `modules/task-execution/infrastructure/taskArchiveContentCoordinator.ts`。
+//   * 备份保留 → `modules/system-operations/domain/backupOperation.ts`（判据）
+//     与 `modules/system-operations/application/backupOperations.ts`（执行）。
 //
-// **平台**：本文件全部用例带 `@nightly`，而 nightly 全量腿只跑 ubuntu
-// （`.github/workflows/e2e-full-nightly.yml` 的 `runs-on: ubuntu-latest`），PR 腿
+// **平台**：本文件全部用例带 `@nightly`，而 nightly 全量腿
+// （`.github/workflows/e2e-full-nightly.yml`）只跑 ubuntu，PR 腿
 // 用 `--grep-invert '@nightly'` 把它们排除在外。OPS-029 的 git 垫片因此写成
 // `#!/bin/sh`——它只需要在 POSIX 上可执行，不需要为一条永远不会在 Windows 上跑的
 // 用例去造 `.cmd` 分支。
@@ -355,10 +358,7 @@ test('RFC-319 OPS-027: 数据库损坏时拒绝服务，并把库路径、quick_
   const withBackup = freshHome('corrupt-backed')
   try {
     // 备份走 `POST /api/backup`（设置页「导出备份」按的就是它），**不是** `agent-workflow
-    // backup` 子命令——后者在发行的单二进制里是坏的：`cli/backup.ts:16` 直接用
-    // `Paths.migrationsDir`（开发树里的相对路径）而没有像 `cli/start.ts:346-361` 那样在
-    // `IS_EMBEDDED` 时先把内嵌迁移解出来，于是它必定以 `Can't find meta/_journal.json file`
-    // 收场。这条已实测（见本次交付的缺陷回报），本用例因此绕开它取备份。
+    // backup` 子命令——那条命令的回执与产物由 rfc319-ops-backup-restore-cli 的 OPS-018 负责。
     const backupDaemon = await startDaemon({ home: withBackup })
     try {
       const made = await fetch(`${backupDaemon.baseUrl}/api/backup`, {
@@ -560,10 +560,11 @@ test('RFC-319 OPS-029: git 低于 2.38 时拒绝启动，并把实测版本与�
   const home = await readyHome('gitfloor')
   const shimDir = join(home, 'rfc319-git-shim')
   try {
-    // 产品探测 git 的方式是 `Bun.spawn({ cmd: ['git', …] })`（`util/git.ts:175`），
-    // 也就是**走 PATH**。所以把一个假 git 排在 PATH 最前面就能压低它读到的版本，
-    // 不需要改产品一行代码。垫片只对 `--version` 撒谎（判据要扫遍 argv：产品那条
-    // 探测命令被 `hardenGitArgs` 塞进了一长串 `-c k=v`，`--version` 落在最后）。
+    // 产品探测 git 的方式是 `Bun.spawn({ cmd: ['git', …] })`
+    // （`platform/execution/local/gitProcess.ts`），也就是**走 PATH**。所以把一个假 git 排在
+    // PATH 最前面就能压低它读到的版本，不需要改产品一行代码。垫片只对 `--version` 撒谎
+    // （判据要扫遍 argv：产品那条探测命令被 `hardenGitArgs` 塞进了一长串 `-c k=v`，
+    // `--version` 落在最后）。
     mkdirSync(shimDir, { recursive: true })
     const shim = join(shimDir, 'git')
     writeFileSync(
@@ -1043,7 +1044,7 @@ test('RFC-319 OPS-039: 超阈值的节点事件被归档成 JSONL 并从库里�
   const nodeRunId = '01RFC319OPS039RUN000000'
   const total = 12
   const keep = 3
-  // 归档器的 boot 首拍在 T0+30s（`maintenanceSchedule.ts` 的 `catchUpDelayMs`）。这里
+  // 归档器的 boot 首拍在 T0+30s（`platform/background/maintenanceSchedule.ts`）。这里
   // **不等周期拍**（那是一小时），只等这一拍，再留一倍余量。
   const daemon = await startDaemon({
     home,
@@ -1481,12 +1482,10 @@ test('RFC-319 OPS-043: 备份按份数与天数裁剪、受保护家族按家族
 // OPS-040 —— worktree 自动 GC
 // ---------------------------------------------------------------------------
 //
-// 这是本文件里**唯一**一条真的要等的用例。worktree GC 既没有 boot 首拍也没有任何手动
-// 入口（`services/gc.ts:803-841` 只装了一个周期 ticker，`routes/` 下没有对应端点），
-// 它的第一拍落在 `T0 + MAINTENANCE_PHASE.worktreeGc` = 4 分钟。所以这条用例的成本就是
-// 四分钟——它只在 nightly 全量腿上跑，是可以承受的价格；而把它省掉的代价是「终态任务的
-// 工作区永远不回收」这类事故（一棵 worktree 动辄几百 MB）没有任何端到端防护。
-// 等待用 `expect.poll` 而不是固定 sleep，相位表将来被调小时用例会更快通过、不会假红。
+// worktree GC 没有任何手动入口（没有一个 HTTP 端点能触发它），等的就是 `T0 + 30s` 的 boot
+// 首拍。「终态任务的工作区永远不回收」这类事故（一棵 worktree 动辄几百 MB）除了这条用例
+// 没有任何端到端防护。
+// 等待用 `expect.poll` 而不是固定 sleep：那一拍落得早，用例就通过得早，不会假红。
 
 test('RFC-319 OPS-040: 终态任务的旧工作区被小时级 GC 清掉，而未到龄的与还在跑的都不动 @nightly', async () => {
   test.setTimeout(420_000)

@@ -6,7 +6,7 @@
 // 而用户会以为「还没发生」。这是所有失效形态里最难被发现的一种。
 //
 // 判据取自源码单一事实源：`hooks/useMemoryWs.ts`（`/ws/memories` 的每个
-// `memory.*` 变体映射到一组 react-query key），页面侧 `routes/memory.tsx:127`
+// `memory.*` 变体映射到一组 react-query key），页面侧 `routes/memory.tsx`
 // 的 `useMemoryWs()`。
 //
 // 用例刻意**不碰页面上的任何东西**：不点刷新、不切页签、不重新导航。

@@ -43,39 +43,38 @@
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check
 // 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/workgroups.tsx:68-91        快速新建 mutation + 成功后跳详情
-//   packages/frontend/src/routes/workgroups.tsx:94-175       画廊卡片投影（模式/成员/leader/人类/徽章/就绪）
-//   packages/frontend/src/routes/workgroups.tsx:177-190      唯一一个 createAction 在空态与页头间搬家
-//   packages/frontend/src/routes/workgroups.tsx:204-221      emptyAction / 空态文案 / 搜索占位
-//   packages/frontend/src/routes/workgroups.tsx:231-236      非法名的内联错误只在非空输入时出
-//   packages/frontend/src/components/gallery/ResourceGalleryPage.tsx:82-95   isGenuineEmpty / headerActions 互斥 / 清空后回焦
-//   packages/frontend/src/components/gallery/ResourceGalleryPage.tsx:114-156 空态 / 计数 / 搜索框 / 无匹配空态 + Clear search
-//   packages/frontend/src/components/gallery/GalleryCard.tsx:100-116         启动入口按 launch + tasks:execute
-//   packages/frontend/src/lib/resource-card-filter.ts:11-21   title / subtitle / searchText 三面过滤
-//   packages/frontend/src/components/ResourceBadges.tsx:26-40 Private chip + 归属人徽章
-//   packages/frontend/src/components/QuickCreateDialog.tsx:88-101 确认键禁用判据
-//   packages/frontend/src/lib/workgroup-form.ts:54-72         buildQuickCreatePayload（折叠后判名）
-//   packages/frontend/src/routes/workgroups.detail.tsx:649-652 renameCanSave（合法 ∧ 真的改了）
-//   packages/frontend/src/routes/workgroups.detail.tsx:1047-1082 RenameDialog → 一次 editDrafts（immediate）
-//   packages/frontend/src/routes/workgroups.detail.tsx:611-635 copyResource：ensureSaved + exact-revision
-//   packages/frontend/src/routes/workgroups.detail.tsx:545-563 del：confirm + expectedVersion
-//   packages/frontend/src/routes/workgroups.detail.tsx:1023-1045 ConfirmDialog 的 confirmInput 接线
-//   packages/frontend/src/components/ConfirmDialog.tsx:83-95   confirmMatched 精确相等 + 键盘也走同一道门
-//   packages/backend/src/routes/workgroups.ts:213-235          DELETE：404 → govern → parse → confirm → 业务闸
-//   packages/backend/src/platform/http/deleteConfirm.ts:44-66       delete-confirm-required / -mismatch
-//   packages/backend/src/services/workgroups.ts:445-446        改名资格 + owner 名字域唯一
-//   packages/backend/src/services/workgroups.ts:908-928        assertNameChangeAllowedInTx ⇒ workgroup-name-in-use
-//   packages/backend/src/services/workgroups.ts:264-291        copy：exact-revision fence + nextResourceCopyName
-//   packages/backend/src/services/workgroups.ts:557-568        delete 版本 fence
-//   packages/backend/src/modules/resource-catalog/infrastructure/workgroupRepository.ts  非终态任务引用 ⇒ workgroup-in-use
-//   packages/backend/src/modules/resource-catalog/domain/resourceCopyName.ts:60-76    -copy / -copy-N 阶梯
-//   packages/shared/src/schemas/workgroup.ts:483-503           workgroupLaunchReadiness
-//   packages/shared/src/schemas/workgroup.ts:532-536           workgroupHasHumanMember
-//   packages/shared/src/schemas/permission.ts:915-923          GUEST_BASELINE 有 workgroups:read、没有 :create
-//   packages/shared/src/lifecycle.ts:203-208                   TERMINAL_TASK_STATUSES
+//   packages/frontend/src/routes/workgroups.tsx
+//     快速新建 mutation + 成功后跳详情；画廊卡片投影（模式/成员/leader/人类/徽章/就绪）；
+//     唯一一个 createAction 在空态与页头间搬家；emptyAction / 空态文案 / 搜索占位；
+//     非法名的内联错误只在非空输入时出
+//   packages/frontend/src/components/gallery/ResourceGalleryPage.tsx
+//     isGenuineEmpty / headerActions 互斥 / 清空后回焦；
+//     空态 / 计数 / 搜索框 / 无匹配空态 + Clear search
+//   packages/frontend/src/components/gallery/GalleryCard.tsx  启动入口按 launch + tasks:execute
+//   packages/frontend/src/lib/resource-card-filter.ts  title / subtitle / searchText 三面过滤
+//   packages/frontend/src/components/ResourceBadges.tsx  Private chip + 归属人徽章
+//   packages/frontend/src/components/QuickCreateDialog.tsx  确认键禁用判据
+//   packages/frontend/src/lib/workgroup-form.ts  buildQuickCreatePayload（折叠后判名）
+//   packages/frontend/src/routes/workgroups.detail.tsx
+//     renameCanSave（合法 ∧ 真的改了）；RenameDialog → 一次 editDrafts（immediate）；
+//     copyResource：ensureSaved + exact-revision；del：confirm + expectedVersion；
+//     ConfirmDialog 的 confirmInput 接线
+//   packages/frontend/src/components/ConfirmDialog.tsx  confirmMatched 精确相等 + 键盘也走同一道门
+//   packages/backend/src/modules/resource-catalog/application/workgroups/workgroupApplication.ts
+//     delete：404 → govern → parse → confirm → 业务闸
+//   packages/backend/src/platform/http/deleteConfirm.ts  delete-confirm-required / -mismatch
+//   packages/backend/src/modules/resource-catalog/infrastructure/workgroupMutationParticipant.ts
+//     assertNameAvailable（owner 名字域唯一）⇒ workgroup-name-in-use
+//   packages/backend/src/modules/resource-catalog/infrastructure/workgroupRepository.ts
+//     save：改名资格；copy：exact-revision fence + nextResourceCopyName；
+//     delete：版本 fence，非终态任务引用 ⇒ workgroup-in-use
+//   packages/backend/src/modules/resource-catalog/domain/resourceCopyName.ts  -copy / -copy-N 阶梯
+//   packages/shared/src/schemas/workgroup.ts  workgroupLaunchReadiness；workgroupHasHumanMember
+//   packages/shared/src/schemas/permission.ts  GUEST_BASELINE 有 workgroups:read、没有 :create
+//   packages/shared/src/lifecycle.ts  TERMINAL_TASK_STATUSES
 //
 // 执行模型：全文件共用一个 daemon。stub 用 `slow` 模式并挂上
-// `STUB_OPENCODE_HOLD_FILE`（packages/system-mocks/src/runtime/mode-slow.ts:62-73）：
+// `STUB_OPENCODE_HOLD_FILE`（packages/system-mocks/src/runtime/mode-slow.ts）：
 // 只有 WG-18 需要「一条**确定性**停在非终态的任务」，它在动手前才把 hold 文件
 // 建出来；其余用例期间该文件不存在，stub 完全不受影响。
 // 每条用例各自开一个新用户做夹具，所以「列表里有几条」永远是这条用例自己种的，
@@ -158,7 +157,7 @@ async function json<T>(token: string, path: string, init: RequestInit | undefine
 }
 
 /** DELETE 的 body 需要一个合法 ULID 形状的 clientMutationId
- *  （schemas/workgroup.ts:433-440 的 WorkgroupMutationIdSchema）。 */
+ *  （schemas/workgroup.ts 的 WorkgroupMutationIdSchema）。 */
 function newMutationId(): string {
   const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
   let out = '01'
@@ -176,7 +175,7 @@ async function seedUser(role: 'user' | 'guest', tag: string): Promise<SeededUser
     {
       method: 'POST',
       // 邮箱不是可选项：RFC-320 起任务的 git 提交身份取自创建者账号，缺邮箱的
-      // 账号连启动都过不去（getUserGitCommitIdentity.ts:31-34 的
+      // 账号连启动都过不去（getUserGitCommitIdentity.ts 的
       // `git-identity-email-missing`）。WG-18 要真的起一条任务。
       body: JSON.stringify({
         username,
@@ -282,7 +281,7 @@ async function openAs(
  * 画廊卡片上一格一格的 chip 文本（`.gallery-card__meta` 的直接子 span）。
  *
  * 取 `textContent` 而非 `innerText`：`.status-chip` 带
- * `text-transform: lowercase`（packages/frontend/src/styles.css:6847），
+ * `text-transform: lowercase`（packages/frontend/src/styles.css），
  * innerText 会把渲染后的小写还回来，于是断言锁的就变成了那条 CSS 而不是文案本身。
  */
 async function metaChips(page: Page, cardName: string): Promise<string[]> {
@@ -301,7 +300,7 @@ async function badgeChips(page: Page, cardName: string): Promise<string[]> {
 
 test.beforeAll(async () => {
   // hold 文件此刻**不存在** —— stub 只在文件存在时才扣住一回合
-  // （mode-slow.ts:62-73），所以除 WG-18 外的用例完全不受影响。
+  // （mode-slow.ts），所以除 WG-18 外的用例完全不受影响。
   holdDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-wgcrud-hold-'))
   holdFile = join(holdDir, 'hold')
   daemon = await startDaemon({
@@ -364,7 +363,7 @@ test('WG-04 快速新建：空名与非法名不给提交，合法输入落成 p
     ).toHaveCount(0)
 
     // (2) 非法名：`_` 开头是框架内建行（__workgroup_host__）保留的形状
-    //     （schemas/resourceName.ts:56 的 `(?!_)`）。必须当场给内联错误，
+    //     （schemas/resourceName.ts 的 `(?!_)`）。必须当场给内联错误，
     //     而不是让用户提交后才知道。
     await nameInput.fill('_reserved-prefix')
     await expect(
@@ -477,7 +476,7 @@ test('WG-01 列表画廊：模式/成员数/leader/人类成员/可见性/归属
   // 自由协作组改成 public——「Private 徽章只在私有组上出现」这条断言必须有一个
   // 公开组做对照，否则「所有卡片都印 Private」也能过。
   //
-  // 公开行对**全平台**可见（services/resourceAcl.ts:544-551），会污染同一个
+  // 公开行对**全平台**可见（modules/resource-catalog/domain/resourceAccess.ts），会污染同一个
   // daemon 上后面那些数条数 / 判空态的用例，所以用完必须收回去（finally）。
   await setVisibility(owner, fc.id, 'public')
 
@@ -1178,7 +1177,7 @@ test('WG-18 删除：输入名称确认 + 版本 fence + 非终态任务引用�
     },
     'launch workgroup task',
   )
-  // stub 起来后先落 `<hold>.started` 再进等待循环（mode-slow.ts:64-73）：
+  // stub 起来后先落 `<hold>.started` 再进等待循环（mode-slow.ts）：
   // 看到它就说明这一回合确实在飞，不靠 sleep 猜时序。
   await expect
     .poll(() => existsSync(`${holdFile}.started`), {

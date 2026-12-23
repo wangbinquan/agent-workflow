@@ -21,9 +21,9 @@
 // 退化成「副本被建出来了」——副本的名字本来就是我在对话框里填的。
 //
 // 判据取自源码单一事实源：
-//   lib/workflow-editor-draft.ts:641-660     PUT 409 ⇒ phase='conflict'
-//   components/workflow-editor/WorkflowDraftStatus.tsx:191-232  三个按钮
-//   routes/workflows.edit.tsx:835-846        副本走 POST /api/workflows 并跳转
+//   lib/workflow-editor-draft.ts  PUT 409 ⇒ phase='conflict'
+//   components/workflow-editor/WorkflowDraftStatus.tsx  三个按钮
+//   routes/workflows.edit.tsx  副本走 POST /api/workflows 并跳转
 
 import type { Page } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'

@@ -12,8 +12,8 @@
 //
 // 判据取自源码单一事实源：
 //   modules/identity-access/domain/oidcProvisioning.ts  decideProvisioning 的六分支表
-//   modules/identity-access/inbound/http/oidcAuthRoutes.ts#mountOidcAuthRoutes  reject ⇒ c.html(friendly(reason), 403)
-//   modules/identity-access/inbound/http/oidcResponse.ts#REASON_TO_TEXT  三条拒绝各自的文案
+//   modules/identity-access/inbound/http/oidcAuthRoutes.ts  reject ⇒ c.html(friendly(reason), 403)
+//   modules/identity-access/inbound/http/oidcResponse.ts  三条拒绝各自的文案
 //   modules/identity-access/infrastructure/oidc/identity.ts  email_verified 只认布尔真
 //
 // 第 4 条是**正向对照**，与第 3 条共用一份 provider 配置（同样的 allowlist 域、
@@ -191,7 +191,7 @@ test('invite 开户：没有对应邀请的邮箱一律不开户', async ({ page
 test('allowlist 开户：邮箱域命中但 IdP 没验过邮箱，同样不开户', async ({ page }) => {
   const before = await accountEmails()
   // 与下一条正向对照**同一份配置**：域是 @mock.test（白名单条目是 `@` 前缀的
-  // 邮箱后缀，不是裸域名——EMAIL_DOMAIN_REGEX 见 shared/schemas/oidcProvider.ts:19），
+  // 邮箱后缀，不是裸域名——EMAIL_DOMAIN_REGEX 见 shared/schemas/oidcProvider.ts），
   // 且不信任 IdP 的邮箱声明。
   await createProvider('iam08-unverified', {
     provisioning: 'allowlist',

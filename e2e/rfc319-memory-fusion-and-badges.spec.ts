@@ -44,47 +44,50 @@ import { liveSqlitePath } from './storage'
 //
 // 判据取自源码单一事实源（纯文本引用，勿改成外链——外链会被 CI 的 markdown
 // link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/components/shell/MemoryPendingBadge.tsx:26-28   只认 canManage===true
-//   packages/frontend/src/components/shell/MemoryPendingBadge.tsx:30-53   candidates + fusions 两路 query
-//   packages/frontend/src/components/shell/MemoryPendingBadge.tsx:61-63   total===0 不渲染；>99 显示 '99+'
-//   packages/frontend/src/components/shell/AppShell.tsx:137-139           徽标只挂在 /memory 这一条 nav 上
-//   packages/frontend/src/components/memory/MemoryApprovalQueue.tsx:68-85 rows 先按 canManage 过滤，再判空态
-//   packages/frontend/src/components/memory/MemoryApprovalQueue.tsx:274-318 COLLAPSE_LINE_THRESHOLD=8 + toggle
-//   packages/frontend/src/components/memory/MemoryAllList.tsx:186-197     memory-fuse-button 的文案与出现条件
-//   packages/frontend/src/components/memory/MemoryAllList.tsx:363-371     勾选框只在 approved 视图 + rowManage
-//   packages/frontend/src/components/memory/MemoryRow.tsx:43-54           memory-row-<id>-select
-//   packages/frontend/src/components/fusion/FuseDialog.tsx:53-64          open 时按当前选择重新 seed
-//   packages/frontend/src/components/fusion/FuseDialog.tsx:100-109        POST /api/fusions → 跳详情页
-//   packages/frontend/src/components/home/CapabilityGrid.tsx:60-69,105-120 memory 磁贴 + 计数
-//   packages/backend/src/services/overview.ts:195-198                     磁贴数字 = 可见的 **approved**
-//   packages/backend/src/modules/memory/inbound/http/memoryRoutes.ts#mountMemoryRoutes  非 bypass 账号看不到 candidate
-//   packages/frontend/src/hooks/useMemoryWs.ts:55-67                      七个 memory.* 变体的失效规则表
-//   packages/frontend/src/lib/query-client.ts:46-48                       refetchOnWindowFocus:false（无轮询兜底）
-//   packages/frontend/src/hooks/useWebSocket.ts:82-95                     auth store 一变，整个连接池强制重连
-//   packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts  /ws/memories 逐帧 scope 过滤
-//   packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts#buildRealtimeWebSocketChannels  /ws/memory-distill-jobs 升级门
-//   packages/backend/src/platform/websocket/server.ts#buildWebSocketAdapter  升级门失败 403 / 非握手 426
-//   packages/backend/src/services/memory.ts:778-795                       canViewMemory：repo/global 全员，agent 随资源
-//   packages/backend/src/modules/memory/infrastructure/memoryCatalogOperations.ts#composeMemoryCatalogOperations  archive 发 memory.archived
-//   packages/backend/src/routes/fusions.ts:115-131                        /api/fusions/pending-count
-//   packages/shared/src/schemas/permission.ts:915-923                     guest 预设没有 memory:read
-//   packages/shared/src/schemas/permission.ts:1064-1089                   manager 才有 memory-distill-jobs:manage
+//   packages/frontend/src/components/shell/MemoryPendingBadge.tsx
+//     只认 canManage===true；candidates + fusions 两路 query；total===0 不渲染；>99 显示 '99+'
+//   packages/frontend/src/components/shell/AppShell.tsx  徽标只挂在 /memory 这一条 nav 上
+//   packages/frontend/src/components/memory/MemoryApprovalQueue.tsx
+//     rows 先按 canManage 过滤，再判空态；COLLAPSE_LINE_THRESHOLD=8 + toggle
+//   packages/frontend/src/components/memory/MemoryAllList.tsx
+//     memory-fuse-button 的文案与出现条件；勾选框只在 approved 视图 + rowManage
+//   packages/frontend/src/components/memory/MemoryRow.tsx  memory-row-<id>-select
+//   packages/frontend/src/components/fusion/FuseDialog.tsx
+//     open 时按当前选择重新 seed；POST /api/fusions → 跳详情页
+//   packages/frontend/src/components/home/CapabilityGrid.tsx  memory 磁贴 + 计数
+//   packages/backend/src/modules/system-operations/application/overview.ts
+//     磁贴数字 = 可见的 **approved**
+//   packages/backend/src/modules/memory/domain/candidateVisibility.ts  非 bypass 账号看不到 candidate
+//   packages/frontend/src/hooks/useMemoryWs.ts  七个 memory.* 变体的失效规则表
+//   packages/frontend/src/lib/query-client.ts  refetchOnWindowFocus:false（无轮询兜底）
+//   packages/frontend/src/hooks/useWebSocket.ts  auth store 一变，整个连接池强制重连
+//   packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts
+//     /ws/memories 逐帧 scope 过滤；/ws/memory-distill-jobs 升级门
+//   packages/backend/src/platform/websocket/server.ts  升级门失败 403 / 非握手 426
+//   packages/backend/src/modules/memory/domain/scopeAuthorization.ts
+//     decideMemoryScopeView：repo/global 全员，agent 随资源
+//   packages/backend/src/modules/memory/infrastructure/memoryCatalogOperations.ts
+//     archive 发 memory.archived
+//   packages/backend/src/modules/knowledge-evolution/inbound/http/fusionRoutes.ts
+//     /api/fusions/pending-count
+//   packages/shared/src/schemas/permission.ts
+//     guest 预设没有 memory:read；manager 才有 memory-distill-jobs:manage
 //
 // **覆盖边界（如实记，免得后人看到「改了没红」误以为已经覆盖）**：
-//   * `MemoryPendingBadge.tsx:64` 的 `nav.memoryBadge` sr-only 文案没有被断言——
+//   * `MemoryPendingBadge.tsx` 的 `nav.memoryBadge` sr-only 文案没有被断言——
 //     徽标本体 `aria-hidden`，可读的那一份是同级的 `.sr-only`；本文件只断数字。
-//   * `MemoryPendingBadge.tsx:33-43` 两条 query 的 `refetchInterval: 60_000`
+//   * `MemoryPendingBadge.tsx` 两条 query 的 `refetchInterval: 60_000`
 //     没有被断言（等 60 秒不值当）；本文件所有徽标断言要么发生在导航之后，
 //     要么在 20 秒内完成，因此**不可能**是那个轮询兜出来的。
 //   * FuseDialog 里 `launch.error` 的服务端失败横幅、`fusion.noManagedSkills`
 //     空技能列表分支、以及 `submitting` 期间的 disabled 态——未覆盖。
-//   * `/ws/memories` 的 `memory.superseded` 变体（registry.ts:842-843 一律 drop）
+//   * `/ws/memories` 的 `memory.superseded` 变体（realtimeWebSocketChannels.ts 的 frameGate 一律 drop）
 //     未覆盖：它没有 memoryId，帧里没有可用来分辨「该不该到」的东西。
 //   * MEM-X3 的另一半「applying 中不允许取消」不在此处：`applying` 只在一次
 //     approve 的事务窗口内存在，e2e 无法确定性地停在那一格；服务端 CAS 由
-//     packages/backend/tests/fusion-engine.test.ts:693 锁住。
+//     packages/backend/tests/fusion-engine.test.ts 锁住。
 //   * 需要断言「某一帧到没到」的两处（MEM-45 / MEM-X5）用的是**用例自己开的**
-//     `/ws/memories`，不是应用连接池里的那条——`useWebSocket.ts:82-95` 在 auth
+//     `/ws/memories`，不是应用连接池里的那条——`useWebSocket.ts` 在 auth
 //     store 变动时会把整池强制重连，重连窗口里的帧对那条连接是彻底丢失的。
 //     所以本文件不覆盖「应用自己那条 socket 的具体收帧」；应用侧的证据是界面在
 //     20 秒内自更新（远小于 60 秒的 refetchInterval，且窗口焦点重取是关的）。
@@ -171,7 +174,7 @@ function dbPath(): string {
 }
 
 /**
- * 手工建的记忆初始状态恒为 `candidate`（services/memory.ts:152-200，没有「跳过
+ * 手工建的记忆初始状态恒为 `candidate`（memoryCatalogOperations.ts 的 createManual，没有「跳过
  * 人审」的捷径）；`approve` 时再走一次 promote 把它送进 approved 面。
  */
 async function seedMemory(title: string, bodyMd: string, approve: boolean): Promise<string> {
@@ -274,7 +277,7 @@ function tapSockets(page: Page): SocketTap {
  * 页面里**自己**开的一条 `/ws/memories`，用来收帧。
  *
  * 为什么不直接收应用自己那条 socket 的帧（`page.on('websocket')` + framereceived）：
- * `hooks/useWebSocket.ts:82-84` 在 auth store 一变就把**整个连接池**强制重连
+ * `hooks/useWebSocket.ts` 在 auth store 一变就把**整个连接池**强制重连
  * （`subscribeAuth(() => forceReconnect)`），而重连窗口里发出的帧对这条连接是
  * 彻底丢失的——界面靠 `useWsInvalidation` 的 `reconcileOnOpen` 兜回来，所以用户
  * 看不出异常，但「这一帧到没到」的断言会**间歇性**变红。那种红不是产品 bug，
@@ -282,7 +285,7 @@ function tapSockets(page: Page): SocketTap {
  *
  * 这条 socket 由用例自己建、自己持有：前端框架的重连 / 凭据轮换碰不到它，它从建立
  * 到用例结束一直开着，因此「收到了 / 没收到」是确定的。姿势照抄
- * e2e/rfc319-users-and-account.spec.ts:960-1000（那条用同样的手法把「服务端主动关」
+ * e2e/rfc319-users-and-account.spec.ts（那条用同样的手法把「服务端主动关」
  * 与「前端自己断开」分开）。
  */
 const RAW_FEED_KEY = '__rfc319RawMemoryFeed'
@@ -329,7 +332,7 @@ async function rawFramesMatching(page: Page, needle: string): Promise<string[]> 
  * 反问本身不是这条 spec 要覆盖的能力（e2e/clarify.spec.ts 已经锁住它），但它是
  * 产品的硬契约：merger 节点跑在强制 ask-back 模式下，第一轮直接出
  * `<workflow-output>` 会被以 `clarify-required-output-emitted` 当场判失败
- * （packages/system-mocks/src/runtime/mode-fusion.ts:43-52）。所以必须真答一次，
+ * （packages/system-mocks/src/runtime/mode-fusion.ts）。所以必须真答一次，
  * 融合才走得到待审批——`directive: 'stop'` 是把节点从强制反问里放出来的开关。
  */
 async function answerFusionClarify(id: string): Promise<void> {
@@ -411,7 +414,7 @@ test.beforeAll(async () => {
   ).id
 
   // 首页在「一个 agent 和一个 workflow 都没有」时渲染的是 Onboarding 而不是
-  // Dashboard（routes/index.tsx:56-63），MEM-42 要的能力网格就不在场。建一个
+  // Dashboard（routes/index.tsx），MEM-42 要的能力网格就不在场。建一个
   // 私有代理同时解决两件事：把首页推到 Dashboard 分支，并给 MEM-X5 一个
   // 「陌生人看不见」的 scope（RFC-231：创建路径恒为 creator-owner + private）。
   privateAgentId = (
@@ -465,7 +468,7 @@ test('RFC-319 MEM-14 / MEM-41: 空库时审批队列说的是「没有待审记�
     '空态与列表容器同时在场 ⇒ 页面自相矛盾，用户不知道到底有没有东西等他审',
   ).toHaveCount(0)
 
-  // 徽标的零分支（MemoryPendingBadge.tsx:61-63）。这一条是所有徽标断言的基线：
+  // 徽标的零分支（MemoryPendingBadge.tsx）。这一条是所有徽标断言的基线：
   // 一个恒亮的徽标在「有待办」时也是绿的，只有先证明它会灭，后面的数字才有意义。
   await expect(
     navBadge(page),
@@ -487,7 +490,7 @@ test('RFC-319 MEM-13: 长正文候选默认收起、点一次展开再点一次�
   page,
 }) => {
   // 12 行 > COLLAPSE_LINE_THRESHOLD(8)：出 toggle。3 行：不出。
-  // 阈值是按**换行数**算的（MemoryApprovalQueue.tsx:264-277），不是按字符数，
+  // 阈值是按**换行数**算的（MemoryApprovalQueue.tsx），不是按字符数，
   // 所以两条夹具都用真实的换行而不是长段落。
   const longBody = Array.from({ length: 12 }, (_, i) => `RFC-319 long body line ${i + 1}`).join(
     '\n',
@@ -564,7 +567,7 @@ test('RFC-319 MEM-14: 未经人审的候选不进普通用户的读面——他�
   browser,
 }) => {
   // 服务端事实先立起来：同一时刻，管理员数得到 2 条，普通用户一条都读不到
-  // （modules/memory/inbound/http/memoryRoutes.ts#mountMemoryRoutes 的 dropCandidates）。
+  // （memory/domain/candidateVisibility.ts 的 narrowCandidateRows）。
   expect(
     (await listMemories('candidate')).length,
     '前提：库里应当正好有 2 条候选，否则下面的对照没有基线',
@@ -619,7 +622,7 @@ test('RFC-319 MEM-42: 首页记忆磁贴数的是「已批准」那一档，候�
   archivedId = await seedMemory('rfc319-mfb-archived-1', 'RFC-319 archived fixture body.', true)
   await api(`/api/memories/${archivedId}/archive`, { method: 'POST' })
 
-  // 服务端口径（overview.ts:195-198）：只数当前账号看得见的 **approved**。
+  // 服务端口径（system-operations/application/overview.ts）：只数当前账号看得见的 **approved**。
   // 库里此刻是 3 approved + 1 archived + 2 candidate，所以答案必须是 3——
   // 任何把另外两档算进去的实现都会得到 4 / 5 / 6。
   const overview = await api<{ resources: { memories: number | null } }>('/api/overview')
@@ -680,7 +683,7 @@ test('RFC-319 MEM-22: 已批准库里勾几条就融合几条——按钮带着�
       '而融合会改写技能正文，谁都说不清融进去的是什么',
   ).toHaveCount(0)
 
-  // 勾选只在「已批准」视图给（MemoryAllList.tsx:363-371）。已归档的记忆不是
+  // 勾选只在「已批准」视图给（MemoryAllList.tsx）。已归档的记忆不是
   // 可融合的素材——真给了勾选框，用户会把一条自己刚归档的规矩融回技能里。
   await page.getByTestId('memory-all-filter-archived').click()
   await expect(page.getByTestId(`memory-row-${archivedId}`)).toBeVisible()
@@ -709,7 +712,7 @@ test('RFC-319 MEM-22: 已批准库里勾几条就融合几条——按钮带着�
     '弹窗里的条数与按钮上的对不上 ⇒ 两个数字打架，用户不知道该信哪一个',
   ).toBeVisible()
 
-  // 重开分支（FuseDialog.tsx:53-64）：弹窗关掉时**仍然挂载着**，只是 `open`
+  // 重开分支（FuseDialog.tsx）：弹窗关掉时**仍然挂载着**，只是 `open`
   // 翻成 false。不在每次打开时按当前选择重新 seed，第二次打开拿到的就是第一次
   // 的选择——用户以为自己加了一条，实际融进去的还是旧的两条。
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -847,7 +850,7 @@ test('RFC-319 MEM-45: 一个标签页里批准，另一个标签页不刷新就�
 
     // ① 另一个分区（已批准库）跟上。20 秒的预算刻意远小于两条 query 的
     // `refetchInterval: 60_000`，而 `refetchOnWindowFocus` 在本仓是关的
-    // （lib/query-client.ts:46）——所以这条只可能是 WS 推出来的。
+    // （lib/query-client.ts）——所以这条只可能是 WS 推出来的。
     await expect(
       pageA.getByTestId(`memory-row-${longCandidateId}`),
       '另一个标签页里已经批准了，这一页却还停在旧数据上 ⇒ 界面不报错、不空白、' +
@@ -957,7 +960,7 @@ test('RFC-319 MEM-46: 没有 memory-distill-jobs:manage 的人连不上蒸馏任
   expect(((await asManager.json()) as { code?: string }).code).toBe('upgrade-failed')
 
   // ── ② 浏览器那一半 ────────────────────────────────────────────────────
-  // routes/memory.tsx:128 的 `useMemoryDistillJobWs({ enabled: canManageDistillJobs })`：
+  // routes/memory.tsx 的 `useMemoryDistillJobWs({ enabled: canManageDistillJobs })`：
   // 没权限就**不建**这条连接。服务端拒了固然安全，但每次开记忆页都撞一次 403
   // 会把日志淹掉，真正的问题反而找不到。
   const plainCtx = await openAs(browser, stranger.token)
@@ -1010,7 +1013,7 @@ test('RFC-319 MEM-X5: /ws/memories 逐帧过滤——看不见那个 scope 的�
   browser,
 }) => {
   // 私有 agent scope 的记忆：陌生人看不见那个 agent，于是也看不见它名下的记忆
-  // （services/memory.ts:778-795）。global 那条则是全员可读——两条同走一个通道，
+  // （memory/domain/scopeAuthorization.ts）。global 那条则是全员可读——两条同走一个通道，
   // 差别只在 frameGate。
   const secretId = await api<{ memory: { id: string } }>('/api/memories', {
     method: 'POST',
@@ -1055,7 +1058,7 @@ test('RFC-319 MEM-X5: /ws/memories 逐帧过滤——看不见那个 scope 的�
     await openRawMemoryFeed(adminPage, daemon.token)
 
     // 两条连接都真的**被服务端接受**了：hello 帧是升级门通过之后才发的
-    // （platform/websocket/registry.ts#gatedSubscribe）。只看 onopen 不够——一条被立刻拒掉的连接也会先 open
+    // （platform/websocket/registry.ts）。只看 onopen 不够——一条被立刻拒掉的连接也会先 open
     // 再 close，而那种连接收不到任何后续帧，下面的「没收到」就成了空话。
     for (const [who, target] of [
       ['陌生人', strangerPage],
@@ -1124,12 +1127,12 @@ test('RFC-319 MEM-X5: /ws/memories 逐帧过滤——看不见那个 scope 的�
 test('RFC-319 MEM-41: 待办数超过 99 时徽标显示 99+，而不是把三位数塞进那个小圆点 @nightly', async ({
   page,
 }) => {
-  // 这一条锁的是**徽标的呈现规则**（MemoryPendingBadge.tsx:62 的 `> 99 ? '99+'`），
+  // 这一条锁的是**徽标的呈现规则**（MemoryPendingBadge.tsx 的 `> 99 ? '99+'`），
   // 不是候选是怎么产生的——「产生候选」的路径由 e2e/rfc319-memory-panels.spec.ts
   // （手工建）与 e2e/rfc319-memory-distill-jobs.spec.ts（蒸馏产出）各自覆盖。
   // 走 HTTP 建 120 条要 120 次往返，纯粹是把机器时间花在与本条断言无关的事情上，
   // 所以直接落库。字段取值全部照 CHECK 约束填
-  // （db/migrations/0132_rfc248_memory_repo_group_scope.sql:50-59）：
+  // （memory/infrastructure/persistence/schema.ts）：
   // global scope 的 scope_id 必须为 NULL，非 fused 的 fused_* 必须为 NULL。
   const bulk = 120
   const now = Date.now()

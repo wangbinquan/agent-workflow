@@ -11,12 +11,13 @@
 // `approval_meta`（`auto: 'empty-list'` 标明是框架判的），关掉这一跑，让下游继续。
 //
 // 判据取自源码单一事实源：
-//   modules/collaboration/application/review/reviewDispatch.ts#dispatchReviewNodeUnlocked  list<markdown> 走 splitMarkdownDocs / list<path<md>> 走 splitListItems
-//   modules/collaboration/application/review/reviewDispatch.ts#dispatchReviewNodeUnlocked  docs.length === 0 ⇒ 直接发布空 accepted + approval_meta 并结束
-//   services/review.ts:840-846   approval_meta 里 itemCount/acceptedCount 为 0、auto='empty-list'、无决策人身份
+//   modules/collaboration/application/review/reviewDispatch.ts
+//     list<markdown> 走 splitMarkdownDocs / list<path<md>> 走 splitListItems；
+//     一份文档都没有 ⇒ 直接发布空 accepted + approval_meta 并结束；
+//     approval_meta 里 itemCount/acceptedCount 为 0、auto='empty-list'、无决策人身份
 //
 // fixture 说明：`workflow-matrix` stub 按**提示词里的标记**分支（不是 agent 名），且
-// `iteration=` 也是从提示词里读的（`mode-workflow-matrix.ts:55-61`）。所以在
+// `iteration=` 也是从提示词里读的（`mode-workflow-matrix.ts`）。所以在
 // promptTemplate 里写死 `MATRIX_LOOP_EMPTY` + `iteration=1` 就能拿到一个**空端口**，
 // 写 `iteration=0` 则拿到非空的一份——两条工作流除这一处外逐字相同，正好互为对照。
 

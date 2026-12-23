@@ -9,7 +9,7 @@
 //  ② 凭据豁免不逐项勾选 ⇒ 「看起来像凭据的明文」被静默带进入库资源；扫描器
 //     存在的唯一意义就是让人**看见并逐条认领**，一键放行等于没有扫描器。
 //  ③ humanBinding 不给 UserPicker（或绑了不生效）⇒ 占位真人成员被**静默丢弃**
-//     （resolveChangeset.ts:667 无绑定即 drop），工作组少一个人而没有任何提示。
+//     （resolveChangeset.ts 无绑定即 drop），工作组少一个人而没有任何提示。
 //  ④ finalName 槽失效 ⇒ 撞上重名的草稿永远提交不了，用户唯一的出路（改名）没了。
 //  ⑤ 阻断性校验错误不显形 ⇒ 用户对着一个服务端**必拒**的草稿反复点提交，
 //     错在哪、该让 AI 改什么，界面一个字都不说。
@@ -17,29 +17,25 @@
 //     提交的是自己刚看到的那一版，实际落地的是另一版。
 //
 // 判据源码位置（纯文本引用，禁止外链）：
-//   packages/frontend/src/routes/intent.detail.tsx:1345-1347  requiredDetailsMissing（secret/waiver 才是必填）
-//   packages/frontend/src/routes/intent.detail.tsx:1397       「下一步」在明细未填满时禁用
-//   packages/frontend/src/routes/intent.detail.tsx:1407       「提交」在明细未填满时禁用
-//   packages/frontend/src/routes/intent.detail.tsx:1473-1550  secret / waiver / human / name 四类槽的表单
-//   packages/frontend/src/routes/intent.detail.tsx:1592-1601  复核步逐槽 Provided / Required / Default 读数
-//   packages/frontend/src/routes/intent.detail.tsx:650-659    阻断性错误红横幅（NoticeBanner tone=error）
-//   packages/frontend/src/routes/intent.detail.tsx:425-436    评审页签红色计数徽章（badgeTone danger）
-//   packages/frontend/src/routes/intent.detail.tsx:60-67      REVIEW_FIRST_REASONS（含 draft-invalid）
-//   packages/frontend/src/routes/intent.detail.tsx:254-258    工作区页签初值：每会话只按首读的 journey.reason 定一次
-//   packages/backend/src/modules/intent/domain/journey.ts#projectIntentJourney  reason 投影：inFlight ⇒ generation-running；否则草稿有错 ⇒ draft-invalid
-//   packages/frontend/src/routes/intent.detail.tsx:757-762    错误未清空时 Commit 入口禁用
-//   packages/backend/src/modules/intent/application/resolveChangeset.ts#resolveIntentBundle  intent-secret-required
-//   packages/backend/src/modules/intent/application/resolveChangeset.ts  未豁免的凭据发现 ⇒ intent-secret-value-forbidden
-//   packages/backend/src/modules/intent/application/resolveChangeset.ts#resolveIntentBundle  humanBinding 未绑定 ⇒ 成员被丢弃
-//   packages/backend/src/modules/intent/application/resolveChangeset.ts  finalName 覆盖名字（并重跑命名文法）
-//   RFC-401 起名称冲突由资源写入参与者报出 ⇒ agent-name-in-use（「agent 'x' already exists」，与普通 CRUD 同一错误）
-//   packages/backend/src/modules/intent/application/resolveChangeset.ts#requireDecisionSlots  intent-slot-unknown（服务端只认自己签发的槽）
-//   packages/backend/src/modules/intent/application/resolveChangeset.ts#resolveIntentBundle  intent-draft-invalid
-//   packages/backend/src/modules/intent/application/resolveChangeset.ts#validateDraftChangeset  inventory-only 目标 ⇒ 阻断性错误
-//   packages/backend/src/services/intent/applyChangeset.ts:376        intent-session-archived
-//   packages/backend/src/modules/intent/domain/applyClaim.ts#assertIntentSessionReady  intent-turn-in-flight
-//   packages/backend/src/modules/intent/domain/applyClaim.ts#requireCommittableDraft  intent-draft-hash-mismatch
-//   packages/backend/src/modules/intent/domain/applyClaim.ts          intent-draft-superseded
+//   packages/frontend/src/routes/intent.detail.tsx
+//     requiredDetailsMissing（secret/waiver 才是必填）；「下一步」在明细未填满时禁用；
+//     「提交」在明细未填满时禁用；secret / waiver / human / name 四类槽的表单；
+//     复核步逐槽 Provided / Required / Default 读数；阻断性错误红横幅（NoticeBanner tone=error）；
+//     评审页签红色计数徽章（badgeTone danger）；REVIEW_FIRST_REASONS（含 draft-invalid）；
+//     工作区页签初值：每会话只按首读的 journey.reason 定一次
+//   packages/backend/src/modules/intent/domain/journey.ts
+//     reason 投影：inFlight ⇒ generation-running；否则草稿有错 ⇒ draft-invalid
+//   packages/frontend/src/routes/intent.detail.tsx  错误未清空时 Commit 入口禁用
+//   packages/backend/src/modules/intent/application/resolveChangeset.ts
+//     未填的 secret 槽 ⇒ intent-secret-required；未豁免的凭据发现 ⇒ intent-secret-value-forbidden；
+//     humanBinding 未绑定 ⇒ 成员被丢弃；finalName 覆盖名字（并重跑命名文法）；
+//     intent-slot-unknown（服务端只认自己签发的槽）；intent-draft-invalid；
+//     inventory-only 目标 ⇒ 阻断性错误
+//   packages/backend/src/modules/resource-catalog/infrastructure/agentMutationParticipant.ts
+//     名称冲突 ⇒ agent-name-in-use（「agent 'x' already exists」，与普通 CRUD 同一错误）
+//   packages/backend/src/modules/intent/domain/applyClaim.ts
+//     intent-session-archived / intent-turn-in-flight /
+//       intent-draft-hash-mismatch / intent-draft-superseded
 //
 // 关于 secret / secretWaiver / humanBinding 三类槽：
 //   现行 intent stub（packages/system-mocks/src/runtime/mode-intent.ts）只产出
@@ -48,8 +44,8 @@
 //   因此服务端在真链路里根本不会签发这三类槽。本文件按 RFC-319 的环境约束
 //   （不改 stub，只用 page.route 做请求层注入）把这三类槽注入**详情 GET 的
 //   响应**，锁的是它们唯一没有 e2e 防护的那一段：**明细步的用户面闸门**。
-//   服务端那一侧已有单元覆盖：packages/backend/tests/rfc234-resolve-bundle.test.ts:132
-//   （槽签发）、:238 与 :397（未填 secret / 未豁免 / 重名一律抛）。
+//   服务端那一侧已有单元覆盖：packages/backend/tests/rfc234-resolve-bundle.test.ts
+//   （槽签发；未知槽 / 未填 secret / 未豁免一律抛）。
 //   INTENT-35 结尾还额外断言：注入的槽提交上去会被服务端以 intent-slot-unknown
 //   顶回来——即「前端凭空造槽」本身不是一条可用的绕过路径。
 //
@@ -86,7 +82,7 @@ let holdFile: string
  * updateDaemon 的 HOLD 开关（与 daemon 的分开，免得两个 daemon 互相挂住）。
  *
  * INTENT-30 要断言的是「工作区页签的初值」，而初值只在**详情第一次可读**的那一刻
- * 按 journey.reason 定一次（intent.detail.tsx:254-258）。不挂住这一轮的话，「首次
+ * 按 journey.reason 定一次（intent.detail.tsx）。不挂住这一轮的话，「首次
  * 可读」落在生成中还是落在草稿已就绪，纯看机器快慢——见 INTENT-30 用例内的说明。
  */
 let updateHoldFile: string
@@ -155,7 +151,7 @@ test.beforeAll(async () => {
   updateHoldFile = join(holdDir, 'update-turn.hold')
   daemon = await startDaemon({
     stubMode: 'intent',
-    // 文件不存在时 stub 的等待循环立即退出（mode-intent.ts:198-205），所以这只是
+    // 文件不存在时 stub 的等待循环立即退出（mode-intent.ts），所以这只是
     // 给「让某一轮挂住」留的开关，平时零成本。
     extraEnv: { STUB_INTENT_HOLD_FILE: holdFile },
   })
@@ -213,7 +209,7 @@ async function openCommitToDetails(page: Page): Promise<Locator> {
 /**
  * 提交向导的「上一步」。
  *
- * 它是这套向导里唯一没有 data-testid 的按钮（intent.detail.tsx:1383-1391），
+ * 它是这套向导里唯一没有 data-testid 的按钮（intent.detail.tsx），
  * 所以按可见文案（intent.commitBack = 'Back'）定位 —— 文案本身也是它对用户的
  * 契约。限定在弹窗内以免撞上页面上别的「Back」。
  */
@@ -363,7 +359,7 @@ test('INTENT-36 提交明细步：凭据豁免必须逐项显式勾选，未勾�
   // 反向：退回明细步取消勾选，闸门必须重新锁死 —— 否则「勾一次就永久放行」，
   // 用户在复核步改了主意也拦不住。
   //
-  // 「上一步」按钮没有 data-testid（intent.detail.tsx:1383-1391 只给 next /
+  // 「上一步」按钮没有 data-testid（intent.detail.tsx 只给 next /
   // submit 挂了 testid），所以按可见文案定位；它同时也是这颗按钮对用户的契约。
   await commitBackButton(dialog).click()
   await expect(dialog.getByTestId('intent-commit-step-heading')).toHaveText('Details')
@@ -392,7 +388,7 @@ test('INTENT-37 提交明细步：占位真人成员用 UserPicker 绑定，不�
   ).toBeVisible()
 
   // 先看未绑定时的读数：它必须明确显示「不是已提供」。这条不成立 ⇒ 用户以为
-  // 人已经绑上了，实际提交后这名成员被静默丢弃（resolveChangeset.ts:667）。
+  // 人已经绑上了，实际提交后这名成员被静默丢弃（resolveChangeset.ts）。
   await page.getByTestId('intent-commit-next').click()
   const review = dialog.getByTestId('intent-commit-review')
   const humanRow = review.locator('li', { hasText: 'Human binding' })
@@ -427,8 +423,8 @@ test('INTENT-30 草稿含阻断性校验错误：红横幅逐条列出、评审�
   // ── 前置：把这一轮挂住，钉死「详情第一次可读时会话处在什么状态」 ──────────
   //
   // 工作区页签的初值**只**在详情第一次可读的那一刻按 journey.reason 定一次，
-  // 之后同一会话再不自动切换（intent.detail.tsx:254-258 的 once-per-session ref；
-  // REVIEW_FIRST_REASONS 见 :60-67）。所以「用户落在哪个页签」取决于首读时的
+  // 之后同一会话再不自动切换（intent.detail.tsx 的 once-per-session ref；
+  // REVIEW_FIRST_REASONS 也在那里）。所以「用户落在哪个页签」取决于首读时的
   // reason，而**不**取决于草稿最终长什么样。
   //
   // 不挂住这一轮的话，首读到底撞上 `generation-running`（⇒ Build）还是撞上
@@ -442,7 +438,7 @@ test('INTENT-30 草稿含阻断性校验错误：红横幅逐条列出、评审�
   let sessionId = ''
   try {
     // 不走资源详情页的「Modify via intent」入口 ⇒ 目标只在清单里可见、未挂载，
-    // 服务端据此把草稿判为有阻断性错误（resolveChangeset.ts:144-148）。
+    // 服务端据此把草稿判为有阻断性错误（resolveChangeset.ts）。
     await page.goto(`${updateDaemon.baseUrl}/intent`)
     const composer = page.getByTestId('intent-create-inline')
     await composer.getByTestId('intent-create-message').fill(`rework rfc319-target:${name}`)
@@ -453,7 +449,7 @@ test('INTENT-30 草稿含阻断性校验错误：红横幅逐条列出、评审�
     sessionId = parsed as string
 
     // 「Cancel generation」只在 detail.session.inFlight 为真时渲染
-    // （intent.detail.tsx:309-317）。它可见 = 详情已经读到了，且读到的是**生成中**
+    // （intent.detail.tsx）。它可见 = 详情已经读到了，且读到的是**生成中**
     // —— 这就是上面那段初值论证的前提，必须显式钉住，不能默认。
     await expect(
       page.getByRole('button', { name: 'Cancel generation' }),
@@ -462,8 +458,8 @@ test('INTENT-30 草稿含阻断性校验错误：红横幅逐条列出、评审�
     await expect(page.getByTestId('intent-draft'), '挂住期间不该有任何草稿').toHaveCount(0)
 
     // 窄布局才有页签：宽屏两栏同时可见，TabBar 被 CSS 收起；窄屏下未选中的那一栏
-    // 整个 display:none（styles.css:25386 起的 max-width:1080px 断点，
-    // :25392-25394 放出页签、:25405-25407 藏掉未选中的栏）。这也是下面所有
+    // 整个 display:none（styles.css 的 max-width:1080px 断点：放出页签、
+    // 藏掉未选中的栏）。这也是下面所有
     // 评审栏内容都必须先点开评审页签才断言的原因。
     await page.setViewportSize({ width: 900, height: 1000 })
     await expect(buildTab, '生成中首读 ⇒ 初值必须落在 Build 页签').toHaveAttribute(
@@ -495,7 +491,7 @@ test('INTENT-30 草稿含阻断性校验错误：红横幅逐条列出、评审�
 
   // ── ② 跟着徽章切过去：红横幅 + Commit 入口禁用 ────────────────────────────
   await reviewTab.click()
-  // 红横幅：tone=error 的 NoticeBanner 渲染成 role=alert（NoticeBanner.tsx:103）。
+  // 红横幅：tone=error 的 NoticeBanner 渲染成 role=alert（NoticeBanner.tsx）。
   const banner = page.getByRole('alert').filter({ hasText: 'blocking validation errors' })
   await expect(banner).toBeVisible({ timeout: 30_000 })
   await expect(banner).toHaveClass(/notice-banner--error/)
@@ -515,7 +511,7 @@ test('INTENT-30 草稿含阻断性校验错误：红横幅逐条列出、评审�
   //
   // 上面锁的是「首读=生成中」那一支；刷新（= 从列表页/书签重新进入这个会话）走的
   // 是另一支：首读时草稿已在、且带阻断性错误 ⇒ reason='draft-invalid' ∈
-  // REVIEW_FIRST_REASONS（intent.detail.tsx:60-67）⇒ 直接落在评审栏。
+  // REVIEW_FIRST_REASONS（intent.detail.tsx）⇒ 直接落在评审栏。
   // 这一支不成立 ⇒ 一个「已知必被服务端拒收」的会话，用户重新进来时被扔回 Build
   // 栏，窄屏上要自己想到去点评审页签才看得见错在哪。
   await page.reload()
@@ -683,7 +679,7 @@ test('INTENT-41 提交冲突：会话已归档时拒收 @nightly', async ({ page
   await page.getByTestId('intent-commit-next').click()
   await expect(dialog.getByTestId('intent-commit-review')).toBeVisible()
 
-  // 归档一落地，前端就会把整个提交入口摘掉（intent.detail.tsx:862 的 canEdit 门），
+  // 归档一落地，前端就会把整个提交入口摘掉（intent.detail.tsx 的 canEdit 门），
   // 于是「归档后仍按下提交」这一幕只能发生在**另一个标签页刚归档**的时候。
   // 这里冻结本页的详情 GET 来复现那一幕：页面停在归档前的状态，提交请求照发。
   const frozen = await api<SessionDetail>(daemon, `/api/intent-sessions/${sessionId}`)
@@ -714,7 +710,7 @@ test('INTENT-41 提交冲突：生成轮次还在跑时拒收 @nightly', async (
   await page.getByTestId('intent-commit-next').click()
   await expect(dialog.getByTestId('intent-commit-review')).toBeVisible()
 
-  // 让下一轮挂住（stub 在 HOLD 文件存在期间不返回，mode-intent.ts:198-205）。
+  // 让下一轮挂住（stub 在 HOLD 文件存在期间不返回，mode-intent.ts）。
   writeFileSync(holdFile, 'held')
   try {
     await api(daemon, `/api/intent-sessions/${sessionId}/messages`, {
@@ -768,9 +764,9 @@ test('INTENT-38 提交明细步：重名被服务端挡下，用 finalName 槽�
   )
 
   // ② 改名后必须落地。失败的那次提交已经把本次向导的幂等身份烧成 failed
-  //    （applyChangeset.ts:1251 settleFailed → 同一 clientMutationId 重放即
-  //    intent-apply-failed-replay），所以用户的重试路径是**关掉再打开**向导；
-  //    这也是重开会重新铸 clientMutationId 的原因（intent.detail.tsx:1287-1295）。
+  //    （platform/atomic-apply/stateMachine.ts 把 journal 记成 failed → 同一 clientMutationId
+  //    重放即 intent-apply-failed-replay），所以用户的重试路径是**关掉再打开**向导；
+  //    这也是重开会重新铸 clientMutationId 的原因（intent.detail.tsx）。
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const renamed = `rfc319-intent38-renamed-${++sequence}`

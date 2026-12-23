@@ -12,7 +12,7 @@
 //
 // 与既有 e2e 的分工（**刻意不重叠**）：
 //   * `e2e/rfc319-mcp-management.spec.ts` —— MCP / 插件的**新建、保存、探测、停用、抢写**。
-//     它的头注释第 11 行逐字写着「本文件 RES-18 一次都不删 MCP」，所以删除的拒绝面至今无人写。
+//     它的头注释逐字写着「RES-18 一次都不删 MCP」，所以删除的拒绝面至今无人写。
 //     本文件反过来：一次探测都不做、一次 enabled 开关都不碰。
 //   * `e2e/rfc223-tenant-identity.spec.ts` 的
 //     `admin same-name MCP actions remain bound to the selected tenant id`
@@ -63,34 +63,40 @@
 //     里怎么也找不到刚建的东西，会以为导入失败了、再导一遍。
 //
 // 源码锚点（可复跑核对，纯文本引用；禁 GitHub 外链见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/shared/src/schemas/mcp.ts:41                  MCP_ENV_DENY_RE = /^(?:LD_|DYLD_)/i
-//   packages/shared/src/schemas/mcp.ts:116-120             McpLocalConfigWriteSchema：写路径专用的 env 闸
-//   packages/shared/src/schemas/mcp.ts:200-216             CreateMcp / UpdateMcpLocal 都挂 Write 版
-//   packages/frontend/src/lib/mcp-form.ts:158-167          表单最终用同一份 schema 兜底 ⇒ 请求发不出去
-//   packages/frontend/src/components/McpFields.tsx:24-27   只渲染 name/command/url/timeoutMs 四个简单键
-//   packages/backend/src/platform/http/deleteConfirm.ts:44-66   assertDeleteConfirm：422 delete-confirm-mismatch
-//   packages/backend/src/routes/mcps.ts:413-440            删除顺序：confirm → 独占区内 hash + fresh-name 复核
-//   packages/backend/src/services/mcp.ts:243-287           引用闸：预检 + 同一事务内复核，两处都抛 mcp-still-referenced
-//   packages/backend/src/routes/plugins.ts:200-217         插件删除的同款双闸
-//   packages/backend/src/services/plugin.ts:233-259        插件的引用闸（预检 + 事务内复核）
-//   packages/frontend/src/components/ConfirmDialog.tsx:84-108  键入名字才解锁；失败时弹窗留在原地并挂 ErrorBanner
-//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts  PluginFileNotFoundError（ValidationError ⇒ 422）
-//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#installFilePlugin  file: 源装不上时抛，DB 不落行
-//   packages/backend/src/modules/resource-catalog/application/plugins/pluginApplication.ts  assertOperationSupported：file 源 check/upgrade 422
-//   packages/frontend/src/routes/plugins.detail.tsx:423-426    file 源用通知**替换**掉整个按钮区
-//   packages/frontend/src/routes/plugins.detail.tsx:278-290    validateSnapshot：setErrors + setTab('config') + 聚焦
-//   packages/frontend/src/components/PluginFields.tsx:25-31    focusFirstPluginFieldError 的字段优先序
-//   packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts#parseRootFence  显式空 fence ⇒ 422 package-invalid
-//   packages/backend/src/modules/resource-catalog/application/package/export.ts  fence 不匹配 ⇒ 409 package-root-changed
-//   packages/frontend/src/routes/mcps.detail.tsx:258-266    脏态禁用导出并给出理由
-//   packages/shared/src/bundle/secrets.ts:80-95             env / headers 整体收敛（不逐个判熵）
-//   packages/shared/src/bundle/secrets.ts:159-186           URL 脱敏：userinfo 整段剥掉并记一条 config.url
-//   packages/frontend/src/components/ResourcePackageImportDialog.tsx:108-110  只有 config.url / spec 是必填
-//   packages/frontend/src/components/ResourcePackageImportDialog.tsx:693-703  必填没填 ⇒ commit 按钮不可用
-//   packages/backend/src/modules/resource-catalog/application/package/secretInputs.ts#applyPackageSecretInputs  跳过 = **删键**，不是留占位符
-//   packages/backend/src/modules/resource-catalog/application/package/secretInputs.ts  残留占位符 ⇒ fail closed
-//   packages/frontend/src/components/ResourcePackageImportDialog.tsx:887-899  根类型不符的提示
-//   packages/frontend/src/components/ResourcePackageImportDialog.tsx:757-786  提交后跳到**实际**根
+//   packages/shared/src/schemas/mcp.ts
+//     MCP_ENV_DENY_RE = /^(?:LD_|DYLD_)/i；McpLocalConfigWriteSchema：写路径专用的 env 闸；
+//     CreateMcp / UpdateMcpLocal 都挂 Write 版
+//   packages/frontend/src/lib/mcp-form.ts  表单最终用同一份 schema 兜底 ⇒ 请求发不出去
+//   packages/frontend/src/components/McpFields.tsx  只渲染 name/command/url/timeoutMs 四个简单键
+//   packages/backend/src/platform/http/deleteConfirm.ts
+//     assertDeleteConfirm：422 delete-confirm-mismatch
+//   packages/backend/src/modules/resource-catalog/inbound/http/mcpRoutes.ts  删除先过 confirm
+//   packages/backend/src/modules/resource-catalog/application/mcps/mcpApplication.ts
+//     delete：独占区内 hash + fresh-name 复核；
+//     引用闸：预检 + 删除事务内复核，两处都抛 mcp-still-referenced
+//   packages/backend/src/modules/resource-catalog/application/plugins/pluginApplication.ts
+//     插件删除的同款双闸与引用闸（预检 + 事务内复核）；
+//     assertOperationSupported：file 源 check/upgrade 422
+//   packages/frontend/src/components/ConfirmDialog.tsx
+//     键入名字才解锁；失败时弹窗留在原地并挂 ErrorBanner
+//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts
+//     PluginFileNotFoundError（ValidationError ⇒ 422）；file: 源装不上时抛，DB 不落行
+//   packages/frontend/src/routes/plugins.detail.tsx
+//     file 源用通知**替换**掉整个按钮区；validateSnapshot：setErrors + setTab('config') + 聚焦
+//   packages/frontend/src/components/PluginFields.tsx  focusFirstPluginFieldError 的字段优先序
+//   packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts
+//     显式空 fence ⇒ 422 package-invalid
+//   packages/backend/src/modules/resource-catalog/application/package/export.ts
+//     fence 不匹配 ⇒ 409 package-root-changed
+//   packages/frontend/src/routes/mcps.detail.tsx  脏态禁用导出并给出理由
+//   packages/shared/src/bundle/secrets.ts
+//     env / headers 整体收敛（不逐个判熵）；URL 脱敏：userinfo 整段剥掉并记一条 config.url
+//   packages/frontend/src/components/ResourcePackageImportDialog.tsx
+//     只有 config.url / spec 是必填；必填没填 ⇒ commit 按钮不可用
+//   packages/backend/src/modules/resource-catalog/application/package/secretInputs.ts
+//     跳过 = **删键**，不是留占位符；残留占位符 ⇒ fail closed
+//   packages/frontend/src/components/ResourcePackageImportDialog.tsx
+//     根类型不符的提示；提交后跳到**实际**根
 //
 // 执行模型：全文件共用一个 daemon（默认 stub 模式，不跑任何任务），管理员会话直连——
 // 本文件验的是资源管理本身，不是可见性（RES-15 / RES-45 另有其人）。每条 test 自己 seed
@@ -266,7 +272,7 @@ async function seedFilePlugin(slug: string): Promise<PluginRow> {
       method: 'POST',
       body: JSON.stringify({
         name: slug,
-        // 绝对路径 ⇒ inferSourceKind 判成 'file'（modules/resource-catalog/infrastructure/local/filePluginInstallation.ts）。
+        // 绝对路径 ⇒ inferSourceKind 判成 'file'（filePluginInstallation.ts）。
         spec: daemon.stubOpencode,
         description: 'rfc319 fixture',
         enabled: true,
@@ -429,7 +435,7 @@ test('RFC-319 RES-27: MCP 的 env 只拒动态加载变量，LD_PRELOAD 连请�
   await page.getByTestId('mcp-save-button').click()
 
   // 界面上的**唯一**反馈是页签角上那枚红徽标（mcps.new.tsx 的 badgeTone: 'danger'）。
-  // ⚠️ 现状：`config.env.LD_PRELOAD` 这种完整路径 key 在 McpFields.tsx:24-27 里没有对应的
+  // ⚠️ 现状：`config.env.LD_PRELOAD` 这种完整路径 key 在 McpFields.tsx 里没有对应的
   // 渲染位，所以字段级红字**一个字都没有**——这是一条已报的产品缺陷（见本批报告 §5）。
   // 这里按**源码实际**断言，不去要一条不存在的字段级消息：把缺陷锁成契约和照着账本措辞
   // 写一条永远红的用例一样糟。
@@ -468,9 +474,9 @@ test('RFC-319 RES-27: MCP 的 env 只拒动态加载变量，LD_PRELOAD 连请�
   const putCount = countRequests(page, 'PUT', `/api/mcps/${createdRow.id}`)
   await page.getByLabel('Environment variables').fill('DYLD_INSERT_LIBRARIES=/tmp/evil.dylib')
   await page.getByTestId('mcp-save-button').click()
-  // ⚠️ 现状：详情页的 TabBar（mcps.detail.tsx:193-196）**连徽标都没有**，
+  // ⚠️ 现状：详情页的 TabBar（mcps.detail.tsx）**连徽标都没有**，
   // `showValidationErrors` 的聚焦也只认 name/command/url/timeoutMs 四个字段
-  // （mcps.detail.tsx:116-127）——所以这一次点击在界面上是**彻底无声**的：
+  // （mcps.detail.tsx）——所以这一次点击在界面上是**彻底无声**的：
   // 没有红字、没有徽标、没有焦点跳转。已作为产品缺陷单独报出（本批报告 §5），
   // 这里按源码实际只锁「请求没发出去 + 库没被改」这两件真的成立的事。
   await expect(
@@ -1096,7 +1102,7 @@ test('RFC-319 RES-40: 导入时密钥以密码框补录，必填的没填就提�
     '字面量 <REDACTED:SECRET> 被原样写进了库 ⇒ 系统会拿这串字符当密钥去认证，' +
       '而界面上一切正常——这是这类导入最难被发现的一种坏法',
   ).not.toContain('<REDACTED:SECRET>')
-  // 跳过 = **删键**（secretInputs.ts:110-121）。载体对象本身会留下（这里是空的
+  // 跳过 = **删键**（secretInputs.ts）。载体对象本身会留下（这里是空的
   // `headers: {}`），但那一条 Authorization 必须整条消失——留一个占位符值在里面
   // 才是灾难，所以判据写成「载体里一条都不剩」而不是「载体不存在」。
   expect(

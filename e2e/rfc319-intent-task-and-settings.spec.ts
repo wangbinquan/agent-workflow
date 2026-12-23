@@ -17,20 +17,20 @@ import { liveSqlitePath } from './storage'
 //     选哪张卡都一样，用户点了半天等于没点；反过来若 auto 也硬塞一个 hint，
 //     那就是替用户做了他没做的决定。
 //   * 【INTENT-46】意图会话的轮次是**后台**跑的，页面上没有任何轮询兜底
-//     （query-client.ts:47-54 明写 refetchOnWindowFocus 关、无 refetchInterval）。
+//     （query-client.ts 明写 refetchOnWindowFocus 关、无 refetchInterval）。
 //     WS 失效 = 用户盯着一张永远停在旧状态的列表，只能靠自己按 F5 才知道跑完没。
 //   * 【INTENT-X6】提交是这条产品线上唯一**不可撤销**的动作：它会真的把资源落地。
 //     请求在飞的那几秒里，向导若能被 ESC / 遮罩 / 取消关掉，或者用户能直接切走，
 //     他就失去了「服务端到底改没改」的唯一现场——既看不到结果，也无从判断该不该重试。
 //   * 【CFG-06】bindHost / bindPort 是全仓仅有的两个「重启才生效」的键
-//     （settings.tsx:3214-3217）。保存后不提示，用户会以为端口已经换了，
+//     （settings.tsx）。保存后不提示，用户会以为端口已经换了，
 //     去改反代、改书签，然后发现全连不上；反过来若每次保存都提示重启，
 //     用户就会学会无视这条横幅，真需要重启那次也被忽略。
 //   * 【CFG-24】日志级别的字段提示逐字承诺「Applies to the running daemon
 //     immediately after save.」。它若只落库不生效，运维在排查一个正在发生的故障时
 //     调到 debug 却什么都拿不到——而唯一的补救是重启守护进程，那正是他不能做的事。
 //   * 【CFG-28】body 保留期长于整行保留期是**自相矛盾**的意图：行先删了，body 段
-//     的保留窗口永远空转。这条闸在保存门上（config.ts:79-90），前端没有对应的
+//     的保留窗口永远空转。这条闸在保存门上（PUT /api/config），前端没有对应的
 //     跨字段校验，所以它是用户唯一会撞到的那道门。它若失守，用户会存下一份自己
 //     以为「留 120 天正文」而实际 90 天就整行删干净的配置。
 //   * 【CFG-45】默认运行时决定「新任务拉起哪个模型 / 哪套参数」。改完不生效，
@@ -41,28 +41,28 @@ import { liveSqlitePath } from './storage'
 //     冲回旧值」。
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链）：
-//   * 修改入口的 search 参数：packages/frontend/src/components/IntentEntryButton.tsx:38-50
-//   * 弹窗把 mount 交给 composer：packages/frontend/src/routes/intent.tsx:220-223、263-272
+//   * 修改入口的 search 参数：packages/frontend/src/components/IntentEntryButton.tsx
+//   * 弹窗把 mount 交给 composer：packages/frontend/src/routes/intent.tsx
 //   * mount 时 hint 让位 + 负载形状：
-//     packages/frontend/src/components/intent/IntentCreateComposer.tsx:76-84
+//     packages/frontend/src/components/intent/IntentCreateComposer.tsx
 //   * 提示卡 / 挂载说明二选一：
-//     packages/frontend/src/components/intent/IntentCreateComposer.tsx:236-258
-//   * 会话的挂载清单渲染：packages/frontend/src/routes/intent.detail.tsx:363-382
-//   * WS 失效规则（列表 + 详情）：packages/frontend/src/hooks/useIntentSessionsWs.ts:33-56
-//   * 列表卡片的阶段 chip：packages/frontend/src/components/intent/IntentSessionList.tsx:52-58
-//   * 无轮询兜底：packages/frontend/src/lib/query-client.ts:47-54
-//   * 提交进行中的守卫与不可关闭：packages/frontend/src/routes/intent.detail.tsx:1348-1381
-//   * 守卫对话框的「留下」语义：packages/frontend/src/components/split/UnsavedChangesGuard.tsx:1-12
-//   * 「重启才生效」的键集合与横幅：packages/frontend/src/routes/settings.tsx:3214-3232、3357-3366
-//   * 日志级别热应用：packages/backend/src/routes/config.ts:110-113
+//     packages/frontend/src/components/intent/IntentCreateComposer.tsx
+//   * 会话的挂载清单渲染：packages/frontend/src/routes/intent.detail.tsx
+//   * WS 失效规则（列表 + 详情）：packages/frontend/src/hooks/useIntentSessionsWs.ts
+//   * 列表卡片的阶段 chip：packages/frontend/src/components/intent/IntentSessionList.tsx
+//   * 无轮询兜底：packages/frontend/src/lib/query-client.ts
+//   * 提交进行中的守卫与不可关闭：packages/frontend/src/routes/intent.detail.tsx
+//   * 守卫对话框的「留下」语义：packages/frontend/src/components/split/UnsavedChangesGuard.tsx
+//   * 「重启才生效」的键集合与横幅：packages/frontend/src/routes/settings.tsx
+//   * 日志级别热应用、webhook 保留期保存门：
+//     packages/backend/src/modules/system-operations/application/applicationConfiguration.ts
 //   * 逐请求 debug 日志：packages/backend/src/platform/http/requestLog.ts
-//   * 日志级别与 logFile 的关系：packages/backend/src/platform/logging/logger.ts:57-65、100-110
-//   * webhook 保留期保存门：packages/backend/src/modules/system-operations/application/applicationConfiguration.ts#createApplicationConfiguration
+//   * 日志级别与 logFile 的关系：packages/backend/src/platform/logging/logger.ts
 //   * 默认运行时 → 运行时行 → 冻结进 node_run：
-//     packages/backend/src/modules/runtime-management/application/runtimeRegistry.ts#createRuntimeRegistryApplication、
-//     packages/backend/src/services/scheduler.ts:1221-1223
-//   * Git 分区四个旋钮：packages/frontend/src/routes/settings.tsx:841-931
-//   * 分区最小写入白名单：packages/frontend/src/lib/settings-drafts.ts:110-121
+//     packages/backend/src/modules/runtime-management/application/runtimeRegistry.ts、
+//     packages/backend/src/modules/runtime-management/infrastructure/local/frozenTaskRuntime.ts
+//   * Git 分区四个旋钮：packages/frontend/src/routes/settings.tsx
+//   * 分区最小写入白名单：packages/frontend/src/lib/settings-drafts.ts
 //
 // 与既有用例的分工（起草时逐条 grep 过，务必不要重复）：
 //   * e2e/rfc319-settings-sections.spec.ts —— CFG-27 是同族的「嵌套对象 + 白名单」，
@@ -213,7 +213,7 @@ test.describe('RFC-319 settings', () => {
   // CFG-24 P3 —— 日志级别保存后当场作用到运行中的守护进程
   // -------------------------------------------------------------------------
 
-  /** `daemon.log` 与它轮转出来的兄弟（log.ts 到 10 MiB 轮转、保留 5 份）。 */
+  /** `daemon.log` 与它轮转出来的兄弟（platform/logging/logger.ts 到 10 MiB 轮转、保留 5 份）。 */
   function daemonLogText(): string {
     const dir = join(daemon.home, 'logs')
     let names: string[]
@@ -462,7 +462,7 @@ test.describe('RFC-319 settings', () => {
   // 网络分区一共两个持久键，`bindPort` 被 OPS-032（有效端口 / Pin current port）
   // 与上面的 CFG-06（重启横幅）盖住了，`bindHost` 却一条用例都没有。它偏偏是这一
   // 分区里**唯一一个纯文本输入**：`SettingsNumberInput` 有 `data-testid`、有
-  // placeholder 联动，而 `bindHost` 只是一个裸 `<TextInput>`（settings.tsx:1588-1592），
+  // placeholder 联动，而 `bindHost` 只是一个裸 `<TextInput>`（settings.tsx），
   // 少拷一个字段、绑错一个 state 都不会有任何症状。
   //
   // 它的失效形态还特别贵：用户把 host 从 127.0.0.1 改成对外地址、看见「已保存」+
@@ -566,7 +566,7 @@ test.describe('RFC-319 settings', () => {
     ).toEqual({ enabled: false, intervalMs: 1_800_000, onlyRecentDays: 9 })
 
     // ② 三个标量各自落库。检出策略是唯一能让「不要碰子模块」这个诉求生效的旋钮
-    //    （modules/source-control/infrastructure/local/submoduleParams.ts#submoduleConfigFromDisk 从磁盘上的这份配置读它）。
+    //    （modules/source-control/infrastructure/local/submoduleParams.ts 从磁盘上的这份配置读它）。
     expect(
       after['gitRecurseSubmodules'],
       '子模块检出策略没落库 ⇒ 用户在设置里选了 never，克隆时照样递归拉子模块',
@@ -644,7 +644,7 @@ test.describe('RFC-319 settings', () => {
         `seed agent ${agentName}`,
       )
       // 这条用例的全部意义建立在「这个代理自己没有指定运行时」上
-      // （agents.runtime NULL = 继承 config.defaultRuntime，modules/resource-catalog/infrastructure/persistence/schema.ts）。
+      // （agents.runtime NULL = 继承 config.defaultRuntime，见 resolveAgentRuntime）。
       const stored = querySqlite<{ runtime: string | null }>(
         dbPath(daemon),
         `SELECT runtime FROM agents WHERE id = '${agent.id}'`,
@@ -1010,7 +1010,7 @@ test.describe('RFC-319 intent', () => {
       })
 
       // 带外创建：整个过程浏览器**没有**发生任何用户动作，页面也不失焦
-      // （query-client.ts:47-54 关掉了 refetchOnWindowFocus，且这条查询没有轮询），
+      // （query-client.ts 关掉了 refetchOnWindowFocus，且这条查询没有轮询），
       // 所以列表要是更新了，只可能是 WS 推的。
       const created = await apiJson<{ id: string; title: string }>(
         realtimeDaemon,

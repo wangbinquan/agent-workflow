@@ -25,42 +25,47 @@ import { liveSqlitePath } from './storage'
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链，见 CLAUDE.md）：
 //
-//   * 周期孤儿对账与它的热重配：
-//     packages/backend/src/modules/task-execution/infrastructure/local/deadRunReconcile.ts:341-383（loop + config 监听）、
-//     :128-141（候选 = status='running' 且 startedAt < now-graceMs）、
-//     :78-87（进程探针：pid 活着**且**命令行仍含当初 spawn 的二进制）、
-//     :239-262（CAS 翻 interrupted + periodic-reap 审计）、:270-289（任务行翻 interrupted）。
-//   * 「0 = 关」「正值下限 60s」：packages/shared/src/settingsNumericBounds.ts:72-78
-//     与 packages/backend/src/platform/background/managedPeriodicJob.ts:75-92。
-//   * PUT /api/config 的热应用点：packages/backend/src/routes/config.ts:108-110
-//     （持久化成功之后才 notifyConfigApplied）与
-//     packages/backend/src/platform/configuration/configAppliedListeners.ts:21-32。
+//   * 周期孤儿对账与它的热生效：packages/backend/src/modules/task-execution/application/providerBackground.ts
+//     （循环每分钟醒一次，当场热读 periodicOrphanReconcileMs，到期才扫；0 = 关）与
+//     packages/backend/src/modules/task-execution/infrastructure/local/deadRunReconcile.ts
+//     （候选 = status='running' 且 startedAt < now-graceMs；进程探针：pid 活着**且**命令行仍含
+//     当初 spawn 的二进制；run 翻 interrupted + periodic-reap 审计，任务行随后翻 interrupted）。
+//   * 「0 = 关」「正值下限 60s」：packages/shared/src/settingsNumericBounds.ts。
+//   * PUT /api/config 的热应用点：
+//     packages/backend/src/modules/system-operations/application/applicationConfiguration.ts
+//     （持久化成功之后才通知监听者）与
+//     packages/backend/src/platform/configuration/configAppliedListeners.ts。
 //   * GitHub 验签：packages/backend/src/modules/integration/domain/githubWebhookAdapter.ts
-//     （`sha256=` + HMAC-SHA256(secret, 原始字节)，常量时间比较）、
-//     :143-166（repository.full_name / clone_url / ssh_url 三者缺一即 parse-failed）、
-//     :271-297（push 事件 → push / tag_push）、:573-576（头白名单与事件头）。
-//   * 入口三段式与 401：packages/backend/src/routes/webhooks.ts:156-166。
-//   * 仓库自动注册：packages/backend/src/services/webhook/webhookDispatch.ts:298-358
+//     （`sha256=` + HMAC-SHA256(secret, 原始字节)，常量时间比较；头白名单与事件头）、
+//     归一化 packages/backend/src/modules/integration/domain/githubNormalization.ts
+//     （repository.full_name / clone_url / ssh_url 三者缺一即 parse-failed；push → push / tag_push）。
+//   * 入口三段式：packages/backend/src/modules/integration/application/receiveCodeHostWebhook.ts，
+//     验签失败回 401：packages/backend/src/modules/integration/inbound/http/webhookIngressRoutes.ts。
+//   * 仓库自动注册：packages/backend/src/modules/integration/application/webhookRepositoryResolution.ts
 //     （先按双协议族 key 找既有镜像；没有且 autoRegister=false ⇒ unregistered）、
-//     fire outcome 闭集见 packages/backend/src/db/schema.ts:1421-1436。
-//   * 重启修复投递：packages/backend/src/services/webhook/deliveryStore.ts:120-147
-//     与调用点 packages/backend/src/cli/start.ts:770-777。
+//     fire outcome 闭集见 packages/backend/src/modules/integration/infrastructure/persistence/schema.ts。
+//   * 重启修复投递：packages/backend/src/modules/integration/infrastructure/webhookDeliveryPersistence.ts
+//     的 recoverInterrupted，调用点 packages/backend/src/bootstrap/daemonApplication.ts。
 //   * 按需观察器：packages/backend/src/modules/event-center/infrastructure/eventStore.ts
-//     （订阅把 activation 起成 active，observerTransition='started'）、:492-533（最后一个订阅撤走 ⇒ stopped）、
-//     :1053-1092（claimDueObserver 只认 active/draining 且 nextScanAt 到期）、
-//     路由 packages/backend/src/modules/event-center/inbound/http/eventCenterRoutes.ts#mountEventCenterRoutes。
-//   * 定时任务实时推送：packages/backend/src/services/scheduledTasks.ts:1251-1258
+//     （订阅把 activation 起成 active，observerTransition='started'；最后一个订阅撤走 ⇒ stopped；
+//     claimDueObserver 只认 active/draining 且 nextScanAt 到期）、
+//     路由 packages/backend/src/modules/event-center/inbound/http/eventCenterRoutes.ts。
+//   * 定时任务实时推送：packages/backend/src/modules/integration/application/scheduledTasks.ts
 //     （run-now 广播 scheduled.fired）、订阅面
-//     packages/frontend/src/hooks/useScheduledTaskWs.ts:14-25、
-//     通道鉴权 packages/backend/src/ws/registry.ts:884-887。
-//   * 定时任务改频率 / 全量重编辑：packages/frontend/src/routes/scheduled.$id.tsx:105-130、
-//     packages/frontend/src/routes/tasks.new.tsx:622-661（editScheduled 回填）、
-//     :1690-1702（保存 = 整份 launchPayload 替换）。
-//   * 孤儿工作树回收：packages/backend/src/services/gc.ts:622-660（无任务行锚定 + 24h 年龄地板）、
-//     半成品镜像目录 :583-620，装配与相位 :803-841 与
-//     packages/backend/src/platform/background/daemonCadence.ts:95-96。
-//   * 子模块递归模式落到克隆：packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:466-477
-//     与 :473-495（显式参数 > 设置 > 内置默认）。
+//     packages/frontend/src/hooks/useScheduledTaskWs.ts、通道鉴权
+//     packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts。
+//   * 定时任务改频率 / 全量重编辑：packages/frontend/src/routes/scheduled.$id.tsx、
+//     packages/frontend/src/routes/tasks.new.tsx（editScheduled 回填；保存 = 整份
+//     launchPayload 替换）。
+//   * 孤儿工作树回收：packages/backend/src/modules/source-control/application/workspaceMaintenance.ts
+//     （无任务行锚定 + 24h 年龄地板），半成品镜像目录：
+//     packages/backend/src/modules/source-control/infrastructure/nodeWorkspaceMaintenanceFilesystem.ts；
+//     各阶段的次序在 packages/backend/src/modules/task-execution/application/maintenanceJobs.ts，
+//     起拍时机（开机 30 秒后先补一拍）在
+//     packages/backend/src/platform/background/maintenanceSchedule.ts。
+//   * 子模块递归模式落到克隆：
+//     packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts，
+//     取值次序（显式参数 > 设置 > 内置默认）在同目录的 submoduleParams.ts。
 //
 // 与既有 spec 的分工（刻意不重叠）：
 //   * e2e/rfc319-ops-boot-gates-and-sweepers.spec.ts OPS-040 已经锁了「**终态任务**
@@ -102,8 +107,8 @@ import {
 import { startDaemon, type DaemonHandle, type SpawnOptions } from './harness'
 
 // 每条用例自己起 daemon（配置各不相同），墙钟主要花在两处真实节拍上：
-// 周期孤儿对账的 60s 下限、worktree GC 的 4 分钟相位。文件级预算按最坏的那条给，
-// 单条另有更紧的 `test.setTimeout`。
+// 周期孤儿对账的 60s 下限、worktree GC 开机 30 秒后的那一拍。文件级预算按常规用例给，
+// 更慢的单条另有自己的 `test.setTimeout`。
 test.setTimeout(240_000)
 
 const DAY_MS = 86_400_000
@@ -250,7 +255,7 @@ async function seedEchoWorkflow(daemon: DaemonHandle, name: string): Promise<str
  * 种一条「进程已经不在了，但 run 还挂在 running」的现场。
  *
  * `spawn_binary_path` 指向一个**从来不存在**的可执行文件是刻意的：
- * `probeRunProcessAlive`（modules/task-execution/infrastructure/local/deadRunReconcile.ts）先看 pid 活不活，再看那个 pid 的
+ * `probeRunProcessAlive`（deadRunReconcile.ts）先看 pid 活不活，再看那个 pid 的
  * 命令行里还有没有当初 spawn 的二进制。写一个不可能命中的路径之后，无论这个 pid 号
  * 在本机是空的还是恰好被别的进程回收了，判定都恒为「已消失」——用例因此不依赖
  * 「某个 pid 号一定是死的」这种在 CI 上不成立的假设。
@@ -315,7 +320,7 @@ function readOrphanState(daemon: DaemonHandle, taskId: string, runId: string): R
 test('RFC-319 OPS-X4/OPS-X10: 周期孤儿对账关着时一行都不动，PUT /api/config 打开之后同一个进程就把它收掉了，中途没有重启 @nightly', async () => {
   test.setTimeout(360_000)
   // 出厂默认是 10 分钟一拍，用例要的是「关着」这个起点，所以显式写 0
-  // （settingsNumericBounds.ts:72-78：0 = 关，正值下限 60s）。
+  // （settingsNumericBounds.ts：0 = 关，正值下限 60s）。
   const daemon = await launch({ configOverrides: { periodicOrphanReconcileMs: 0 } })
   const taskId = '01RFC319ORPHANTASK00000'
   const runId = '01RFC319ORPHANRUN000000'
@@ -340,7 +345,7 @@ test('RFC-319 OPS-X4/OPS-X10: 周期孤儿对账关着时一行都不动，PUT /
     await new Promise((resolve) => setTimeout(resolve, 5_000))
     expect(
       readOrphanState(daemon, taskId, runId),
-      'periodicOrphanReconcileMs=0（出厂即「关」）时仍然有人把 running 行收掉了 ⇒ ' +
+      'periodicOrphanReconcileMs=0（「关」）时仍然有人把 running 行收掉了 ⇒ ' +
         '这个开关是假的：运维以为自己关掉了自动回收，实际任务照样会被判成 interrupted',
     ).toEqual({ taskStatus: 'running', runStatus: 'running' })
   }
@@ -426,7 +431,7 @@ async function seedGithubEndpoint(daemon: DaemonHandle, name: string): Promise<G
  * 一条完整的 GitHub Push Hook body。
  *
  * `repository` 里的 full_name / clone_url / ssh_url 三个字段缺一不可
- * （modules/integration/domain/githubWebhookAdapter.ts，缺了就是 parse-failed，用例会停在一个与被测语义
+ * （githubNormalization.ts，缺了就是 parse-failed，用例会停在一个与被测语义
  * 无关的地方）。`clone_url` 由调用方给，因为 EVENT-23 要让它指向一个**真的能
  * 克隆**的 mock 远端。
  */
@@ -601,7 +606,7 @@ test('RFC-319 EVENT-08: 带正确 HMAC 签名的 GitHub 投递一路走到「真
   // 归属列是「这个任务为什么会存在」的唯一凭据。丢了它，任务列表里会凭空多出
   // 一批没人认领的任务，而事故复盘时无从回到那条规则与那次投递。
   // 归属列按**现行**入站链路读：RFC-300 之后 webhook 投递统一经事件中心分发
-  // （webhookDispatch.ts:1049-1064 的 invoker 分流），任务上写的是
+  // （webhookDispatch.ts 的 invoker 分流），任务上写的是
   // `launch_origin='event'` + `event_subscription_id='route:<触发规则 id>:<摘要>'`
   // + `event_delivery_id`，而**不是** `webhook_trigger_id` / `webhook_fire_id`
   // （那两列在这条路径上恒为 NULL —— 见报告 §5 的记录）。
@@ -1258,7 +1263,7 @@ test('RFC-319 EVENT-X2: 频率弹窗改周期真落库并重算下一次触发�
     page.getByTestId('task-wizard'),
     '全量重编辑没有把向导带起来 ⇒ 这条规则的启动参数此后只能靠删了重建来改',
   ).toBeVisible({ timeout: 30_000 })
-  // 回填完成后向导停在「空间」步（tasks.new.tsx:658-660），任务名在下一步。
+  // 回填完成后向导停在「空间」步（tasks.new.tsx），任务名在下一步。
   await page.getByTestId('stepper-next').click()
   const nameField = page.getByTestId('wizard-task-name')
   await expect(nameField, '向导没有走到内容步 ⇒ 下面的回填断言无从落地').toBeVisible({

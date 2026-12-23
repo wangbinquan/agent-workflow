@@ -1,25 +1,24 @@
 import { liveSqlitePath } from './storage'
 // RFC-319 —— 插件的 npm registry 全链（RES-30 / RES-32 / RES-33）+ 若干运维 / 工作组缺口。
 //
-// 为什么这批用例此前一条都没有：`services/pluginInstaller.ts:274-289` spawn 的是**真的**
+// 为什么这批用例此前一条都没有：安装插件（`filePluginInstallation.ts`）spawn 的是**真的**
 // `npm install`，环境直接继承 daemon 的 `process.env`（同文件 `runCommand`）。system-mock
-// 套件早就带了一台 npm registry（`packages/system-mocks/src/registry/server.ts:70-125`
-// 提供 packument + tarball，`suite.ts:426` 把它的 URL 发成 `AW_SYSTEM_MOCK_NPM_REGISTRY_URL`），
+// 套件早就带了一台 npm registry（`packages/system-mocks/src/registry/server.ts`
+// 提供 packument + tarball，`suite.ts` 把它的 URL 发成 `AW_SYSTEM_MOCK_NPM_REGISTRY_URL`），
 // 但 npm 只认 `npm_config_*` —— 少了这一步翻译，任何走 npm 源的用例都会去打真实的
 // registry.npmjs.org。`e2e/harness.ts` 的 `mockNpmRegistryEnv()` 就是补上的那一步；
 // 它只在 mock 套件在跑时才产出变量，其余调用方拿到的 env 逐字节不变。
 //
-// 本文件锁住的生产判据（每条都能指到行）：
-//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts  inferSourceKind：裸包名 ⇒ 'npm'
-//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#installPluginGeneration  真 `npm install <spec>`（含版本钉）
-//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#installPluginGeneration  npm 源装完读不出版本 ⇒ 安装失败
-//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#installPluginGeneration  每次安装写一份不可变 generation manifest
-//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts  checkForUpdate：探针装到旁路目录后比
-//                                                            sourceIdentity；manifest 对不上 ⇒ 'unknown'
-//   packages/backend/src/routes/plugins.ts:331-343            upgrade：known ∧ !available ⇒ 原地不动，
-//                                                            否则真的 reinstall
-//   packages/frontend/src/routes/plugins.detail.tsx:212-217   三种检查结果 ⇒ 三条互斥通知
-//   packages/frontend/src/routes/plugins.detail.tsx:437-460   canRebaseline 决定按钮文案与可用性
+// 本文件锁住的生产判据：
+//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts
+//     inferSourceKind：裸包名 ⇒ 'npm'；
+//     installPlugin：真 `npm install <spec>`（含版本钉），npm 源装完读不出版本 ⇒ 安装失败，
+//       每次安装写一份不可变 generation manifest；
+//     checkForUpdate：探针装到旁路目录后比 sourceIdentity；manifest 对不上 ⇒ 'unknown'
+//   packages/backend/src/modules/resource-catalog/application/plugins/pluginApplication.ts
+//     upgrade：不看检查结果，总是真的 reinstall 并发布新一代（「已是最新」时拦人的是按钮）
+//   packages/frontend/src/routes/plugins.detail.tsx
+//     三种检查结果 ⇒ 三条互斥通知；canRebaseline 决定按钮文案与可用性
 //
 // 执行模型：全文件共用一个 daemon（stub 模式，不跑任何任务），管理员会话直连。每条 test 自己
 // seed 自己那一份**唯一命名**的 npm 包，互不依赖，因此可以整批注入变异后按「红了哪几条」逐条
@@ -330,7 +329,7 @@ function generationDirs(pluginId: string): string[] {
 /**
  * 把当前这一代的 manifest 删掉 —— 模拟「RFC-271 之前装出来的老代次」。
  * `readGenerationManifestForCachedPath` 读不到就把身份判成 unknown
- * （`modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#checkForUpdate`），这正是第三种检查结果的唯一入口。
+ * （`filePluginInstallation.ts` 的 checkForUpdate），这正是第三种检查结果的唯一入口。
  */
 function stripGenerationManifest(pluginId: string): void {
   const dirs = generationDirs(pluginId)
@@ -376,7 +375,7 @@ test.beforeAll(async () => {
   // ⚠️ home 必须是**解析过软链**的真实路径。默认的 `mkdtemp(os.tmpdir())` 在 macOS 上
   // 落在 `/var/folders/…`，而 `/var` 是 `/private/var` 的软链：npm 把 package-lock 的
   // `packages` 键按 realpath 相对根目录算，于是键变成 `../../../../../../private/var/…`，
-  // 而 `modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#readInstalledIdentity` 只认 `node_modules/<name>`，安装一律以
+  // 而 `filePluginInstallation.ts` 的 readInstalledIdentity 只认 `node_modules/<name>`，安装一律以
   // `installed package is missing from package-lock` 收场。生产默认的
   // `~/.agent-workflow` 没有这层软链，所以这是**测试环境**的坑，不是产品行为——
   // 详见回报的产品观察一节。
@@ -424,7 +423,7 @@ test('RFC-319 RES-30: 从 npm registry 装插件——真的取了 packument 与
   page,
 }) => {
   const pkg = nextSlug('rfc319-res30-pkg')
-  // 仓库里同时存在两版，且 latest 是 2.0.0（registry/server.ts:112 取最后写入的那个）。
+  // 仓库里同时存在两版，且 latest 是 2.0.0（registry/server.ts 取最后写入的那个）。
   // 用例钉 1.0.0，于是「装到 1.0.0」既证明 spec 里的版本被真的送进了 npm，也把
   // 「随便拿 latest 充数」这种实现挡在外面——判据能区分「变了」和「算对了」。
   await mocks.seedNpm({ name: pkg, version: '1.0.0' })

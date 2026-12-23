@@ -16,10 +16,10 @@
 // `defer` 为真、重答那次带上了声明。
 //
 // 判据取自源码单一事实源：
-//   components/clarify/CentralizedAnswerDialog.tsx:13     提交走 defer:true + questionIds 上限
-//   components/clarify/CentralizedAnswerDialog.tsx:100    重答走 resubmitQuestionIds（面板预填已封存答案）
-//   components/clarify/CentralizedAnswerDialog.tsx:538-551 只有填了才可提交，按钮带计数
-//   routes/clarify.ts:250-267                             这两个字段只在控制通道上合法（B36 已锁）
+//   components/clarify/CentralizedAnswerDialog.tsx
+//     提交走 defer:true + questionIds 上限；重答走 resubmitQuestionIds（面板预填已封存答案）；
+//     只有填了才可提交，按钮带计数
+//   modules/collaboration/inbound/http/clarifyRoutes.ts  这两个字段只在控制通道上合法（B36 已锁）
 
 import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -286,7 +286,7 @@ test('重答一道已封存的题：必须带上显式的重答声明，否则�
   page,
 }) => {
   // 前置：把那题从「待下发」**撤回**。面板会把 staged 的题整个排除
-  // （`CentralizedAnswerDialog.tsx:107-125`：任何非 pending 的兄弟行都让整题出局，
+  // （`CentralizedAnswerDialog.tsx`：任何非 pending 的兄弟行都让整题出局，
   // 防的是「半新半旧」的题被重复下发），所以重答针对的是「已封存但仍待指派」那一档。
   // 这也是一条真实路径：在面板里答完、又想改，先把它从待下发拉回来。
   const staged = (await board()).find((r) => r.questionId === 'q-db' && r.phase === 'staged')

@@ -15,8 +15,10 @@
 // 提交作正向对照，否则"任何提交都被拒"也能全绿。
 //
 // 判据取自源码单一事实源：
-//   modules/collaboration/application/clarify/autoDispatch.ts  ifMatchIteration !== round.iteration ⇒ 409
-//   modules/collaboration/application/review/reviewDecision.ts  reviewIteration !== run.reviewIteration ⇒ 409
+//   modules/collaboration/application/clarify/autoDispatch.ts
+//     ifMatchIteration !== round.iteration ⇒ 409
+//   modules/collaboration/application/review/reviewDecision.ts
+//     reviewIteration !== run.reviewIteration ⇒ 409
 
 import { expect, test } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -298,7 +300,7 @@ test('HUMAN-31 评审：拿过期轮次号决策被 409 拒绝，任务仍停在
     .toBe(true)
   const before = pending as unknown as ReviewRow
 
-  // 决策值是 `approved` 而不是 `approve`（shared/schemas/review.ts:134 的枚举）。
+  // 决策值是 `approved` 而不是 `approve`（shared/schemas/review.ts 的枚举）。
   // 写错的话 422 会在**乐观锁之前**把请求拦下，这条判据就打不到目标了——第一版
   // 正是这样，红出来的是 `review-decision-invalid`。
   const stale = await rawPost(d, `/api/reviews/${before.nodeRunId}/decision`, {

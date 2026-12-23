@@ -27,33 +27,32 @@ import { liveSqlitePath } from './storage'
 //     门反了 = 填完了也走不下去。
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/tasks.new.tsx:1041-1064   missingRequired：upload 走计数、多选空数组算缺
-//   packages/frontend/src/routes/tasks.new.tsx:1102-1155   四道门 stepModeReady / sourceReady / nameReady / contentReady
-//   packages/frontend/src/routes/tasks.new.tsx:1463-1464   nextEnabled 按步分派
-//   packages/frontend/src/routes/tasks.new.tsx:1492-1502   collectAdvanced：六项高级字段的 wire 白名单
-//   packages/frontend/src/routes/tasks.new.tsx:1544-1556   immediateGuards：expectedWorkflowVersion 等 OCC 栅栏
-//   packages/frontend/src/routes/tasks.new.tsx:1558-1614   start.mutationFn：upload ⇒ multipart，否则 JSON
-//   packages/frontend/src/routes/tasks.new.tsx:1619-1636   onError：definitive 之外一律进对账态
-//   packages/frontend/src/routes/tasks.new.tsx:1648-1686   adoptLatestWorkflow / recoverWorkflowVersion
-//   packages/frontend/src/routes/tasks.new.tsx:1858-1867   canSubmit / canStartNow
-//   packages/frontend/src/routes/tasks.new.tsx:2040-2079   对账横幅 + 两条收口路径
-//   packages/frontend/src/routes/tasks.new.tsx:2102-2151   版本失配的两条横幅（进入时 / 提交时）
-//   packages/frontend/src/routes/tasks.new.tsx:2339-2358   replay 空间卡片（冻结布局）
-//   packages/frontend/src/routes/tasks.new.tsx:2560-2644   高级折叠区五个控件
-//   packages/frontend/src/routes/tasks.new.tsx:2716-2762   确认页的 git 身份行与高级摘要行
-//   packages/frontend/src/components/launch/EnumPicker.tsx:44-49   单选 = 裸串、多选 = JSON 数组
-//   packages/frontend/src/components/launch/FilesPicker.tsx:73-82  files = 换行连接
-//   packages/frontend/src/components/launch/GitPicker.tsx:76-78    git = JSON 对象
-//   packages/frontend/src/components/launch/RepoSourceRow.tsx:249-260  ref 输入框
-//   packages/frontend/src/lib/task-wizard.ts:167-200        buildWorkflowStartFormData：multipart 装配
-//   packages/frontend/src/lib/task-wizard.ts:495-556        taskToLaunchPayload：多仓 ⇒ sourceTaskId 重放
-//   packages/frontend/src/lib/write-outcome.ts:45-52        4xx = definitive，其余一律 unknown
-//   packages/backend/src/modules/task-execution/infrastructure/local/nativeWorkspaceUploads.ts:47-60   上传落点 = 工作树内 targetDir，回填成 {{port}} 值
-//   packages/backend/src/modules/resource-catalog/domain/workflowLaunchInputs.ts  服务端复核 enum 成员与 git 形状
-//   packages/backend/src/modules/source-control/infrastructure/workspaceMaterializer.ts  ref 解析不出来 ⇒ 422 repo-ref-not-found + availableRefs
-//   packages/backend/src/services/task.ts:2533-2542         expectedWorkflowVersion 栅栏（物化之前，不铸任务行）
-//   packages/backend/src/services/multipartTaskStart.ts:107-129   multipart 侧的同一道版本栅栏
-//   packages/backend/src/routes/tasks.ts:330-334            **只有** JSON-body 的 POST /api/tasks 延后仓库准备
+//   packages/frontend/src/routes/tasks.new.tsx
+//     missingRequired：upload 走计数、多选空数组算缺；
+//     四道门 stepModeReady / sourceReady / nameReady / contentReady；nextEnabled 按步分派；
+//     collectAdvanced：六项高级字段的 wire 白名单；immediateGuards：expectedWorkflowVersion 等 OCC 栅栏；
+//     start.mutationFn：upload ⇒ multipart，否则 JSON；onError：definitive 之外一律进对账态；
+//     adoptLatestWorkflow / recoverWorkflowVersion；canSubmit / canStartNow；对账横幅 + 两条收口路径；
+//     版本失配的两条横幅（进入时 / 提交时）；replay 空间卡片（冻结布局）；高级折叠区五个控件；
+//     确认页的 git 身份行与高级摘要行
+//   packages/frontend/src/components/launch/EnumPicker.tsx  单选 = 裸串、多选 = JSON 数组
+//   packages/frontend/src/components/launch/FilesPicker.tsx  files = 换行连接
+//   packages/frontend/src/components/launch/GitPicker.tsx  git = JSON 对象
+//   packages/frontend/src/components/launch/RepoSourceRow.tsx  ref 输入框
+//   packages/frontend/src/lib/task-wizard.ts
+//     buildWorkflowStartFormData：multipart 装配；taskToLaunchPayload：多仓 ⇒ sourceTaskId 重放
+//   packages/frontend/src/lib/write-outcome.ts  4xx = definitive，其余一律 unknown
+//   packages/backend/src/modules/task-execution/infrastructure/local/nativeWorkspaceUploads.ts
+//     上传落点 = 工作树内 targetDir，回填成 {{port}} 值
+//   packages/backend/src/modules/resource-catalog/domain/workflowLaunchInputs.ts
+//     服务端复核 enum 成员与 git 形状
+//   packages/backend/src/modules/source-control/infrastructure/workspaceMaterializer.ts
+//     ref 解析不出来 ⇒ 422 repo-ref-not-found + availableRefs
+//       （file:// 源早一步，在同目录 local/repositoryMirrorCache.ts 就拒）
+//   packages/backend/src/modules/task-execution/application/launch/taskExecutionLaunchParticipant.ts
+//     expectedWorkflowVersion 栅栏（物化之前，不铸任务行；JSON 与 multipart 同走这一道）
+//   packages/backend/src/modules/task-execution/application/taskRoutes/taskRouteOperations.ts
+//     直启里**只有** JSON-body 的 POST /api/tasks 延后仓库准备
 //
 // 与既有覆盖的关系（不重复造轮子）：
 //   · `e2e/task-wizard.spec.ts` 走的是 happy path：agent/workgroup/scheduled 三条链能不能
@@ -702,7 +701,7 @@ test('RFC-319 TASK-05：向导里选本地文件 → multipart 启动 → 文件
     )
     .toBe(true)
   // 注入位置也要对：路径必须落在 **refs 端口自己的** `<aw-input name="refs">` 数据块里
-  // （不可信输入边界，`services/promptAssembly` 的既有形态）。落错端口 = agent 读不到。
+  // （不可信输入边界，`packages/shared/src/promptFencing.ts` 的 fenceUntrusted）。落错端口 = agent 读不到。
   expect(prompt, 'prompt 的 refs 端口槽位里必须逐字带上上传物的工作树路径').toMatch(
     /refs=<<<aw-input name="refs" id="[0-9a-f]+">\r?\ninputs\/refs\/acceptance\.md\r?\n<\/aw-input>>>/,
   )
@@ -1101,7 +1100,7 @@ test('RFC-319 TASK-11：提交结果未知时向导冻结并弹对账横幅，�
   // ① 对账横幅：必须点名是哪一次提交（任务名），否则用户对着一堆任务无从核对。
   //
   // 不按 `wizard-outcome-unknown` 定位，改按文案 + `.notice-banner`：本用例落地时
-  // `tasks.new.tsx:2072` 把该锚点写成 `data-testid=` 传给只认 `testid=` 的
+  // `tasks.new.tsx` 把该锚点写成 `data-testid=` 传给只认 `testid=` 的
   // `<NoticeBanner>`（带连字符的 JSX 属性名 TS 不做 props 校验），锚点从未进 DOM。
   // 该缺陷已在随后一提交里修好（连同另外三处），并由
   // `packages/frontend/tests/jsx-dropped-data-attr-guard.test.ts` 上锁；这里保留按

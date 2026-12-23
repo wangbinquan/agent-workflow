@@ -87,7 +87,7 @@ test('RFC-319 IAM-01/03: the first-admin handoff creates a real account and reti
     expect(login.status, `新建管理员登录失败：${await login.text()}`).toBe(200)
 
     // 交接是**一次性**的。判据不是 /api/auth/bootstrap/status——那个端点要求
-    // daemon 源身份（auth.ts:137），而交接恰恰把那张一次性票退役了，所以交接之后
+    // daemon 源身份（authRoutes.ts），而交接恰恰把那张一次性票退役了，所以交接之后
     // 它本就不再可调。真正该断言的是**那张票不能用了**：
     const retired = await fetch(`${daemon.baseUrl}/api/auth/me`, {
       headers: { Authorization: `Bearer ${daemon.bootstrapToken ?? ''}` },

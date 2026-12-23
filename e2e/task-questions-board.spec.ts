@@ -17,12 +17,12 @@
 // 失效形态都返回 200。
 //
 // 判据取自源码单一事实源：
-//   shared/task-questions.ts:46-56        五个展示态 pending/staged/processing/awaiting_confirm/done
-//   modules/collaboration/inbound/http/taskQuestionRoutes.ts#mountTaskQuestionRoutes  stage：`staged` 缺省为 true
-//   routes/taskQuestions.ts:209-240       dispatch：entryIds 必填，随后释放门、任务继续跑
-//   modules/collaboration/inbound/http/taskQuestionRoutes.ts#mountTaskQuestionRoutes  manual：人工提问
-//   modules/collaboration/inbound/http/taskQuestionRoutes.ts  gateMemberEntry：条目不属于该任务 ⇒ 404
-//   modules/collaboration/inbound/http/clarifyRoutes.ts#mountClarifyRoutes  defer=true 只封存不下发（B36 已锁），本条从它接力
+//   shared/task-questions.ts  五个展示态 pending/staged/processing/awaiting_confirm/done
+//   modules/collaboration/inbound/http/taskQuestionRoutes.ts
+//     stage：`staged` 缺省为 true；dispatch：entryIds 必填，随后释放门、任务继续跑；manual：人工提问；
+//     gateMemberEntry：条目不属于该任务 ⇒ 404
+//   modules/collaboration/inbound/http/clarifyRoutes.ts
+//     defer=true 只封存不下发（B36 已锁），本条从它接力
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -220,7 +220,7 @@ test('人工提问进得了看板：带来源标记、建出来就待下发，�
   const row = after.find((e) => e.id === created.id)
   expect(row, '新建的那条要能在看板上找得到——落库但不进看板等于那句话消失了').toBeDefined()
   expect(row!.sourceKind, '来源要标成 manual，否则人分不出哪些是自己加的').toBe('manual')
-  // 实测契约（`services/taskQuestions.ts:1383-1387`）：人工提问**故意**建成 `staged`
+  // 实测契约（`createManualQuestionOpen.ts`）：人工提问**故意**建成 `staged`
   // 而不是 `pending`——§15 要求它建出来就有 handler，于是直接进「待下发」，
   // 由 park gate 把任务扣在等人上直到有人下发。第一版按直觉断言 `pending`，当场红。
   expect(row!.phase, '人工提问建出来就该在「待下发」（§15：有 handler ⇒ 直接可下发）').toBe(
@@ -356,7 +356,7 @@ test('没答过的题不许推进「待下发」；答过之后撤回是**题**�
   expect(staged.find((e) => e.id === qLang!.id)?.phase).toBe('staged')
 
   // ③ 只把 q-db 撤回。unstage 按**题**级联（同一 originNodeRunId+questionId 的未下发行
-  //    一起撤），但**不能**波及另一道题——`modules/collaboration/application/questions/taskQuestionBoard.ts#stageTaskQuestion` 记着那次
+  //    一起撤），但**不能**波及另一道题——`taskQuestionBoard.ts` 的 stageTaskQuestion 记着那次
   //    用户报障「回答问题的按键又没了」：半 staged 的题会从答题面板上消失且无法重答。
   const un = await raw(`/api/tasks/${other.taskId}/questions/${qDb!.id}/stage`, { staged: false })
   expect(un.status, `unstage: ${un.code}`).toBe(200)

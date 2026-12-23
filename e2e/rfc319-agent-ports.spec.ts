@@ -4,19 +4,19 @@
 //
 // 端口不是一个字段，是**一个值摊在四条线上**：`outputs` 数组 + `outputKinds` /
 // `outputWrapperPortNames` 两张 sidecar 表 + `branchPorts` 名字列表
-// （packages/frontend/src/lib/agent-ports.ts:229-283 的 applyOutputSidecars 就是
+// （packages/frontend/src/lib/agent-ports.ts 的 applyOutputSidecars 就是
 // 为了让改名/删除对这四条线同时生效才存在的）。只要其中一条没跟上，用户看到的
 // 症状全都不是「端口编辑坏了」，而是别的东西坏了：
 //
 //   * 改名没搬 kind ⇒ 端口回落 DEFAULT_OUTPUT_KIND='string'，下游 review 节点
-//     突然说「这个端口不是 Markdown」（agent-ports.ts:379-410 的删除路径同理）；
+//     突然说「这个端口不是 Markdown」（removeOutputPort 的删除路径同理）；
 //   * 删端口没删 branchPorts ⇒ 后端 assertBranchPortsDeclared
-//     （packages/backend/src/modules/resource-catalog/infrastructure/agentBranchPorts.ts#assertBranchPortsDeclared）直接拒收整个代理，用户
+//     （packages/backend/src/modules/resource-catalog/infrastructure/agentBranchPorts.ts）直接拒收整个代理，用户
 //     手里再没有任何界面能改掉那条看不见的残留；
 //   * required 的 true/false 存反 ⇒ 启动表单把用户没勾的端口全判成必填
-//     （agent-ports.ts:77-88 的注释记的就是这次事故）；
+//     （agent-ports.ts 的 compactInputPort 记的就是这次事故）；
 //   * branchPorts 没落库 ⇒ 代理在运行期发 active="false" 会被判协议违规
-//     （packages/backend/src/modules/task-execution/application/taskAgentRun.ts#runNode），任务直接 failed。
+//     （packages/backend/src/modules/task-execution/application/taskAgentRun.ts），任务直接 failed。
 //
 // ## 为什么现有用例挡不住
 //
@@ -33,21 +33,20 @@
 // ## 判据锚点（纯文本，禁外链）
 //
 //   * 事务式对话框 / stale 判定 / canSave：
-//     packages/frontend/src/components/agent-ports/AgentPortDialog.tsx:102-136,
-//     :257-330, :345-380
-//   * 端口名校验四分支：packages/frontend/src/lib/agent-ports.ts:37-67
-//   * 输入端口 required 的 canonical-absent 语义：agent-ports.ts:77-88
-//   * sidecar 随改名搬家 / 随删除清空：agent-ports.ts:229-283, :379-410
-//   * 孤儿 sidecar 发现与清理：agent-ports.ts:412-447；
-//     packages/frontend/src/components/OutputsEditor.tsx:97-99, :158-190
-//   * 五个页签角标：packages/frontend/src/components/AgentForm.tsx:454-515
+//     packages/frontend/src/components/agent-ports/AgentPortDialog.tsx
+//   * 端口名校验四分支：packages/frontend/src/lib/agent-ports.ts 的 validatePortName
+//   * 输入端口 required 的 canonical-absent 语义：agent-ports.ts 的 compactInputPort
+//   * sidecar 随改名搬家 / 随删除清空：agent-ports.ts 的 applyOutputSidecars / removeOutputPort
+//   * 孤儿 sidecar 发现与清理：agent-ports.ts 的 findOrphanOutputSidecars / removeOrphanOutputSidecars；
+//     packages/frontend/src/components/OutputsEditor.tsx
+//   * 五个页签角标：packages/frontend/src/components/AgentForm.tsx
 //   * branchPorts 后端拒收未声明端口：
-//     packages/backend/src/modules/resource-catalog/infrastructure/agentBranchPorts.ts#assertBranchPortsDeclared
+//     packages/backend/src/modules/resource-catalog/infrastructure/agentBranchPorts.ts
 //   * 运行期未声明分支端口 ⇒ failureCode='branch-port-not-declared'：
-//     packages/backend/src/modules/task-execution/application/taskAgentRun.ts#runNode
+//     packages/backend/src/modules/task-execution/application/taskAgentRun.ts
 //   * 详情页 clean-follow（AGENT-17 的前提）：
-//     packages/frontend/src/routes/agents.detail.tsx:96；
-//     packages/frontend/src/hooks/useDraftFromQuery.ts:118-129
+//     packages/frontend/src/routes/agents.detail.tsx；
+//     packages/frontend/src/hooks/useDraftFromQuery.ts
 
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -114,7 +113,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return (await res.json()) as T
 }
 
-/** 带 revision fence 的 PUT —— 与 agents.detail.tsx:105-112 走同一条路。 */
+/** 带 revision fence 的 PUT —— 与 agents.detail.tsx 走同一条路。 */
 async function putAgent(id: string, patch: Record<string, unknown>): Promise<AgentRow> {
   const current = await getJson<AgentRow>(`/api/agents/${id}`)
   const res = await api(`/api/agents/${id}`, {
@@ -355,7 +354,7 @@ test('RFC-319 AGENT-15: 输入端口的增/改/删落库，required 开关与描
   expect(requirement?.description, '描述没有 trim 后落库 ⇒ 存进去的是带空白的脏值').toBe(
     '背景与目标',
   )
-  // RFC-218（agent-ports.ts:77-88）：必填是「缺省即真」，显式 false 才代表可选。
+  // RFC-218（agent-ports.ts）：必填是「缺省即真」，显式 false 才代表可选。
   // 反过来存（存 true、丢 false）会把每个没勾的端口在启动时判成必填。
   expect(
     Object.prototype.hasOwnProperty.call(requirement ?? {}, 'required'),
@@ -442,7 +441,7 @@ test('RFC-319 AGENT-16: 端口名必填/格式/长度/同向重名——对话�
   ).toContainText('Port names must be unique.')
   await expect(save).toBeDisabled()
 
-  // ④ 长度：输出端口刻意不设上限（agent-ports.ts:46-54），输入端口在 128 处
+  // ④ 长度：输出端口刻意不设上限（agent-ports.ts），输入端口在 128 处
   //    由 maxlength 硬拦——用户永远打不出超长名字，而不是打完再被拒。
   const longName = `a${'b'.repeat(199)}`
   await name.fill(longName)
@@ -520,7 +519,7 @@ test('RFC-319 AGENT-17: 对话框开着时底层端口被别人改了——拒�
     inputs: [{ name: 'requirement', kind: 'string', description: '别人写的 v2 描述' }],
   })
 
-  // 详情页的草稿是 clean-follow 的（agents.detail.tsx:96）：网络恢复会触发后台
+  // 详情页的草稿是 clean-follow 的（agents.detail.tsx）：网络恢复会触发后台
   // 重取，把新的服务端值 rebase 进来——对话框脚下的数据就这样被换掉了。
   // 需要等到查询过了 staleTime(5s) 才会真的重取，所以轮询着反复触发。
   const staleNotice = dialog.getByText('The target port changed. Close and reopen the editor.')
@@ -963,7 +962,7 @@ test('RFC-319 AGENT-19: 勾上「分支端口」才让运行期真的关得掉�
     // 两张列表是分开存的，所以会漂：删掉 `all_clear` 却忘了同时摘掉 branchPorts，
     // 编辑器里看不出任何异常，一路要跑到运行期才炸成 branch-port-not-declared——
     // 而那时报的是「你确信自己声明过的端口」，用户完全无从下手。保存时就拦住，
-    // 两张表才不会各说各话（agent.ts:973-985）。
+    // 两张表才不会各说各话（agentBranchPorts.ts 的 assertBranchPortsDeclared）。
     const staleBranch = await api(`/api/agents/${judge.id}`, {
       method: 'PUT',
       body: JSON.stringify({

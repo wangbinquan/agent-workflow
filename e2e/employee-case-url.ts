@@ -1,7 +1,7 @@
 // 案例详情页 URL 的等待与解析——四处 spec 共用一份，别再各写各的。
 //
 // 为什么需要这个 helper：案例详情路由挂载后会把默认 tab **规范化进 URL**
-// （`packages/frontend/src/routes/employee-cases.$caseId.tsx:552-558` 的
+// （`packages/frontend/src/routes/employee-cases.$caseId.tsx` 的
 // `navigate({ replace: true, ...tab='overview' })`）。所以 launch 之后 URL 有两个形态，
 // 且是先后关系：
 //   1. `/tasks/employee-cases/{id}`               ← 落地瞬间，只存在一次 effect flush

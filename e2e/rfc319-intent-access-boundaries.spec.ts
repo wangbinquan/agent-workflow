@@ -27,23 +27,24 @@
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check
 // 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/backend/src/modules/intent/application/session.ts  canReadIntentSession + 404 同形装载
-//   packages/backend/src/modules/intent/application/session.ts#listIntentSessionsForActor  列表 all=1 只对 intent:audit 生效
-//   packages/backend/src/services/intent/session.ts:446-453     assertWritable：非 owner→404、已归档→409
-//   packages/backend/src/services/intent/session.ts:834-836     addIntentMount：不可见资源 → resource-not-found
-//   packages/backend/src/modules/intent/application/session.ts  setIntentSessionStatus：归档/重开 owner-only
-//   packages/backend/src/modules/intent/application/session.ts#listIntentProvenanceForActor  provenance：非本人会话的行被过滤掉
-//   packages/backend/src/routes/intentSessions.ts:241           includeOwner = all && canAuditIntentSessions
-//   packages/backend/src/modules/intent/application/sessionDetail.ts#projectIntentSessionDetail  详情：ownerUserId 仅在「不是本人」时下发
-//   packages/backend/src/routes/intentSessions.ts:910-915       cancel-turn：审计读旁路不延伸到写
+//   packages/backend/src/modules/intent/application/session.ts
+//     canReadIntentSession + 404 同形装载；列表 all=1 只对 intent:audit 生效；
+//     assertWritable：非 owner→404、已归档→409；addIntentMount：不可见资源 → resource-not-found；
+//     provenance：非本人会话的行被过滤掉
+//   packages/backend/src/modules/intent/infrastructure/intentSqlPersistence.ts
+//     setStatus：归档/重开 owner-only
+//   packages/backend/src/modules/intent/inbound/http/intentSessionRoutes.ts
+//     includeOwner = all && canAuditIntentSessions；cancel-turn：审计读旁路不延伸到写
+//   packages/backend/src/modules/intent/application/sessionDetail.ts
+//     详情：ownerUserId 仅在「不是本人」时下发
 //   packages/backend/src/modules/intent/domain/sessionAudit.ts  canAuditIntentSessions = intent:audit
-//   packages/shared/src/schemas/permission.ts:1030-1058         USER_BASELINE 含 intent:read/write
-//   packages/shared/src/schemas/permission.ts:914-923           GUEST_BASELINE 不含 intent:*
-//   packages/frontend/src/routes/intent.detail.tsx:95-98        isAuditView / canManageLifecycle / canEdit
-//   packages/frontend/src/routes/intent.detail.tsx:328-341      归档 / 重新打开按钮
-//   packages/frontend/src/routes/intent.detail.tsx:350-354      auditReadOnly / archivedReadOnly 横幅
-//   packages/frontend/src/components/IntentEntryButton.tsx:30-32   无 intent:write → return null
-//   packages/frontend/src/components/IntentProvenanceBadge.tsx:32-33 无 provenance 行 → return null
+//   packages/shared/src/schemas/permission.ts
+//     USER_BASELINE 含 intent:read/write；GUEST_BASELINE 不含 intent:*
+//   packages/frontend/src/routes/intent.detail.tsx
+//     isAuditView / canManageLifecycle / canEdit；归档 / 重新打开按钮；
+//     auditReadOnly / archivedReadOnly 横幅
+//   packages/frontend/src/components/IntentEntryButton.tsx  无 intent:write → return null
+//   packages/frontend/src/components/IntentProvenanceBadge.tsx  无 provenance 行 → return null
 //
 // 执行模型：本文件所有用例共用一个 daemon（stubMode: 'intent'）。playwright.config.ts
 // 把 fullyParallel 留在默认 false，因此文件内用例按声明顺序串行。**唯一一条真正
@@ -60,7 +61,7 @@ let daemon: DaemonHandle
 
 /**
  * 26 位、字母表合法、但从未被铸造过的 id——404 同形比较的「对照组」。
- * 后端对这两个路径参数没有格式校验（routes/intentSessions.ts:304-306 直接进
+ * 后端对这两个路径参数没有格式校验（modules/intent/application/sessionDetail.ts 一进来就调
  * getIntentSessionForActor），所以它们走的是和真 id 完全相同的代码路径。
  */
 const ABSENT_SESSION_ID = '01JZZZZZZZZZZZZZZZZZZZZZZZ'
@@ -139,8 +140,8 @@ function maskIds(text: string, ...ids: readonly string[]): string {
 }
 
 /** RFC-099 的建号姿势：管理员建用户 → 用户名密码登录拿会话 token。
- *  ACL 的 PUT 是 tokenAccess: 'never'（routes/resourceAcl.ts:163），只有会话
- *  token 能过，所以这里一律用登录换来的 sessionToken，不用 PAT。 */
+ *  ACL 的 PUT 是 tokenAccess: 'never'（modules/resource-catalog/inbound/http/resourceAclRoutes.ts），
+ *  只有会话 token 能过，所以这里一律用登录换来的 sessionToken，不用 PAT。 */
 async function createUserAndLogin(opts: {
   username: string
   password: string
@@ -235,7 +236,7 @@ async function mutationControlCounts(page: Page): Promise<Record<string, number>
   return out
 }
 
-/** 会话详情页的 404 呈现：ErrorBanner 落在 .error-box（components/ErrorBanner.tsx:82）。 */
+/** 会话详情页的 404 呈现：ErrorBanner 落在 .error-box（components/ErrorBanner.tsx）。 */
 async function denialTextAt(page: Page, sessionId: string): Promise<string> {
   await page.goto(`${daemon.baseUrl}/intent/${sessionId}`)
   const banner = page.locator('.error-box').first()
@@ -265,7 +266,7 @@ test('INTENT-45 非成员看他人会话与看不存在的会话：状态码、�
     role: 'user',
   })
 
-  // 标题就是消息原文（modules/intent/application/session.ts#createIntentSessionInternal title = message.slice(0, 80)），
+  // 标题就是消息原文（超过 80 个字符才截断，modules/intent/application/session.ts 的 TITLE_CAP），
   // 挑一个绝不会碰巧出现在别处的串，这样「carol 的 DOM 里不含它」是个真断言。
   const aliceGoal = 'rfc319-i45-secret-goal build a private auditing pipeline'
   const session = await createSession(alice.sessionToken, aliceGoal)
@@ -450,7 +451,7 @@ test('INTENT-44 管理员审计视图：历史一条不少，变更控件一个�
       '写进了拒绝信息，同时也说明这条分支走的不是同一段守卫',
   ).toBe(maskIds(adminArchiveAbsent.body, ABSENT_SESSION_ID))
 
-  // cancel-turn 走的是另一段守卫（routes/intentSessions.ts:910-915：先按审计权
+  // cancel-turn 走的是另一段守卫（modules/intent/inbound/http/intentSessionRoutes.ts：先按审计权
   // 读出会话，再按 owner 拒绝），它的 message 不带 id，因此**不与不存在逐字节
   // 同形**；这不是泄露——能走到这条分支的人本来就有 intent:audit、本来就读得到
   // 这条会话。这里只锁「必须是 404、必须是同一个 code」。
@@ -606,7 +607,7 @@ test('INTENT-27 挂载不可见资源与挂载不存在资源回同一个 404，
     await page.goto(`${daemon.baseUrl}/intent/${carolSession.id}`)
     await page.getByTestId('intent-add-mount').click()
     const picker = page.getByTestId('intent-mount-picker')
-    await picker.focus() // MultiSelect 默认 openOnFocus（components/MultiSelect.tsx:290-292）
+    await picker.focus() // MultiSelect 默认 openOnFocus（components/MultiSelect.tsx）
     // 正向对照先行：下拉确实开着、确实在渲染代理选项。没有它，下一条 count(0)
     // 可能只是「下拉压根没打开」。
     await expect(
@@ -707,7 +708,7 @@ test('INTENT-X1 没有 intent:write：六类资源页的「用 AI 构建 / 修�
   browser,
 }) => {
   // guest 是产品里唯一「登录了、看得见资源、但没有 intent:*」的档位
-  // （shared/schemas/permission.ts:914-923 GUEST_BASELINE）。角色预设只能加不能减，
+  // （shared/schemas/permission.ts GUEST_BASELINE）。角色预设只能加不能减，
   // 所以低权用户只能从 guest 造。
   const guest = await createUserAndLogin({
     username: 'rfc319-x1-guest',
@@ -786,7 +787,7 @@ test('INTENT-X1 没有 intent:write：六类资源页的「用 AI 构建 / 修�
   await makePublic('mcps', mcp.id, daemon.token)
   await makePublic('plugins', plugin.id, daemon.token)
   // 画廊页在「列表真空且有空态主行动」时会整块吞掉 headerActions
-  // （components/gallery/ResourceGalleryPage.tsx:89）——不铺一条可见数据，
+  // （components/gallery/ResourceGalleryPage.tsx）——不铺一条可见数据，
   // 有权账号那半边的正向对照会因为一个无关原因变绿。
   await makePublic('workflows', workflow.id, daemon.token)
   await makePublic('workgroups', workgroup.id, daemon.token)
@@ -840,7 +841,7 @@ test('INTENT-X1 工作流编辑器与工作组详情的入口同样按 intent:wr
   browser,
 }) => {
   // 这两处**不在**画廊页上，其中工作组详情用的是手写的 `canWriteIntent &&`
-  // （routes/workgroups.detail.tsx:929），不是共享的 IntentEntryButton——
+  // （routes/workgroups.detail.tsx），不是共享的 IntentEntryButton——
   // 只断言共享组件的用例覆盖不到它。工作流编辑器走共享组件，但入口藏在编辑器
   // 头部，与详情页是另一条渲染路径，一并锁住。
   const guest = await createUserAndLogin({

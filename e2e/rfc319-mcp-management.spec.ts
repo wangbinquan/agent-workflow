@@ -58,29 +58,30 @@
 //     引用会一路带到运行期才炸，而保存的那一刻系统明明知道它是坏的。
 //
 // 源码锚点（可复跑核对，纯文本引用；禁 GitHub 外链见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/mcps.new.tsx:70-80              submit：校验不过直接 return，**不发请求**
-//   packages/frontend/src/lib/mcp-form.ts:107-118                四条必填 / 格式校验的错误键
-//   packages/frontend/src/components/McpFields.tsx:60-70         type 分段控件（role=radiogroup，aria-label=Type）
-//   packages/frontend/src/components/McpFields.tsx:83-131        local / remote 各自的字段块
-//   packages/frontend/src/routes/mcps.detail.tsx:98-112          保存成功后失效两个探测缓存键
-//   packages/frontend/src/lib/probe-freshness.ts:15-20           startedAt > updatedAt 才算新鲜（相等按过期处理）
-//   packages/frontend/src/routes/mcps.tsx:37-40                  列表卡片 chip：不新鲜 = Unknown
-//   packages/frontend/src/components/mcps/McpInventoryPanel.tsx:96-125   dirty 时分裂成两个按钮
-//   packages/frontend/src/components/mcps/McpInventoryPanel.tsx:175-183  resultStale / savedResultExpired 两条提示
-//   packages/frontend/src/components/mcps/McpInventoryPanel.tsx:200-214  过期空态 / 从未探测空态
-//   packages/frontend/src/components/mcps/McpInventoryPanel.tsx:230-267  ProbeError + 详情折叠
-//   packages/frontend/src/components/mcps/McpInventoryPanel.tsx:269-289  errorCode → i18n 键
-//   packages/frontend/src/lib/mcp-probe-query.ts:100-118         409 stale/superseded → resultStale
-//   packages/backend/src/modules/resource-catalog/application/mcps/probeOperations.ts#createMcpProbeOperations  探测前的 hash 闸与 mcp-disabled 闸
-//   packages/backend/src/routes/mcps.ts:392-394                  PUT 的 hash 闸（assertExpectedHash）
-//   packages/backend/src/modules/resource-catalog/infrastructure/mcpProbe.ts:129-136            enabled=false 在任何 I/O 之前就拒
-//   packages/backend/src/modules/resource-catalog/infrastructure/mcpProbe.ts:196-214            partial：status 仍是 ok，只标 errorCode
-//   packages/backend/src/modules/resource-catalog/infrastructure/mcpProbe.ts:370-414            classifyProbeError 的分档顺序
-//   packages/backend/src/modules/resource-catalog/infrastructure/mcpProbe.ts:55                 HARD_TOTAL_TIMEOUT_MS = 60_000（timeout 档的唯一来源）
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/agent.ts#validatePluginReferences             plugin-disabled（422）
-//   packages/shared/src/mcp-operation.ts:42-57                   操作 hash 覆盖 updatedAt ⇒ 任何写入都会让旧 hash 作废
-//   packages/system-mocks/src/mcp/stdio.ts:6-18                  stdio 桩的 ok / crash / hang 三档（本文件只用既有档，未新增）
-//   packages/system-mocks/src/code-host/http.ts:17-20            未带凭据的请求一律 401（auth-required 的真来源）
+//   packages/frontend/src/routes/mcps.new.tsx  submit：校验不过直接 return，**不发请求**
+//   packages/frontend/src/lib/mcp-form.ts  四条必填 / 格式校验的错误键
+//   packages/frontend/src/components/McpFields.tsx
+//     type 分段控件（role=radiogroup，aria-label=Type）；local / remote 各自的字段块
+//   packages/frontend/src/routes/mcps.detail.tsx  保存成功后失效两个探测缓存键
+//   packages/frontend/src/lib/probe-freshness.ts  startedAt > updatedAt 才算新鲜（相等按过期处理）
+//   packages/frontend/src/routes/mcps.tsx  列表卡片 chip：不新鲜 = Unknown
+//   packages/frontend/src/components/mcps/McpInventoryPanel.tsx
+//     dirty 时分裂成两个按钮；resultStale / savedResultExpired 两条提示；过期空态 / 从未探测空态；
+//     ProbeError + 详情折叠；errorCode → i18n 键
+//   packages/frontend/src/lib/mcp-probe-query.ts  409 stale/superseded → resultStale
+//   packages/backend/src/modules/resource-catalog/application/mcps/probeOperations.ts
+//     探测前的 hash 闸与 mcp-disabled 闸
+//   packages/backend/src/modules/resource-catalog/infrastructure/mcpMutationParticipant.ts
+//     PUT 的 hash 闸（409 resource-operation-stale）
+//   packages/backend/src/modules/resource-catalog/infrastructure/mcpProbe.ts
+//     enabled=false 在任何 I/O 之前就拒；partial：status 仍是 ok，只标 errorCode；
+//     classifyProbeError 的分档顺序；HARD_TOTAL_TIMEOUT_MS = 60_000（timeout 档的唯一来源）
+//   packages/backend/src/modules/resource-catalog/infrastructure/agentMutationParticipant.ts
+//     plugin-disabled（422）
+//   packages/shared/src/mcp-operation.ts  操作 hash 覆盖 updatedAt ⇒ 任何写入都会让旧 hash 作废
+//   packages/system-mocks/src/mcp/stdio.ts
+//     stdio 桩的 ok / crash / hang 三档（本文件只用既有档，未新增）
+//   packages/system-mocks/src/code-host/http.ts  未带凭据的请求一律 401（auth-required 的真来源）
 //
 // 执行模型：全文件共用一个 daemon（默认 stub 模式，不跑任何任务）。所有请求用 daemon 的
 // 管理员会话，避免与 ACL 纠缠——本文件验的是资源管理本身，不是可见性（RES-15 / RES-28
@@ -109,7 +110,7 @@ let sequence = 0
 // ---------------------------------------------------------------------------
 // 夹具：一台**真的**说 MCP stdio 协议的服务器，唯独 prompts/list 回 JSON-RPC 错误。
 //
-// 为什么必须自己写一台：仓内既有的 stdio 桩（packages/system-mocks/src/mcp/server.ts:82-86）
+// 为什么必须自己写一台：仓内既有的 stdio 桩（packages/system-mocks/src/mcp/server.ts）
 // 把 tools / resources / prompts 三种能力全实现了，永远探不出 partial；而
 // `packages/backend/tests/rfc254-stub-differential.test.ts` 要求给桩加档要么补 golden、
 // 要么进 POST_PORT_MODES，动它有连带成本。这台服务器只活在本用例的临时目录里，走的仍是
@@ -701,7 +702,7 @@ test('RFC-319 RES-21: connect-failed / handshake-failed / auth-required / partia
       expectedChip: 'mcp-probe-status-error',
       // 「把那条路径回显出来」这一半**只在 POSIX 上成立**，原因不在本平台：
       // 产品并不自己拼这句话，它转述的是运行时 spawn 失败的原文
-      // （modules/resource-catalog/infrastructure/mcpProbe.ts:322-337 那张 errno 表在 Bun 上一条都命中不了，
+      // （modules/resource-catalog/infrastructure/mcpProbe.ts 那张 errno 表在 Bun 上一条都命中不了，
       // 兜住分类的是 CONNECT_FAILED_MESSAGE_RE 的文本匹配）。POSIX 上 Bun 给的是
       // `ENOENT: no such file or directory, posix_spawn '<path>'`，路径在里面；
       // 2026-08-25 的 Windows CI 实测给的是
@@ -722,7 +723,7 @@ test('RFC-319 RES-21: connect-failed / handshake-failed / auth-required / partia
       // ② 子进程起来了又立刻死掉：走的是另一条判定分支（连接被关闭，而不是 ENOENT），
       //    这一档同样必须落在 connect-failed 上，否则用户会被指去查网络。
       //    ⚠️ 现状：这一档没有可展开的详情——子进程的 stderr 采集不到失败路径上
-      //    （modules/resource-catalog/infrastructure/mcpProbe.ts:246 读的是 `client?.capturedStderr()`，而 openClient
+      //    （modules/resource-catalog/infrastructure/mcpProbe.ts 读的是 `client?.capturedStderr()`，而 openClient
       //    在握手失败时抛错、那个 client 对象根本没被构造出来）。已单独报为产品缺陷；
       //    这里**不**断言「详情不存在」，以免把这个缺陷锁成契约。
       label: 'connect-failed / 子进程起来就崩',
@@ -836,15 +837,15 @@ test('RFC-319 RES-21: connect-failed / handshake-failed / auth-required / partia
 // ---------------------------------------------------------------------------
 
 // **为什么这一条打 `@nightly`（风险是 P2，档位却在夜跑）**：它的判据本身要求真等满
-// `HARD_TOTAL_TIMEOUT_MS = 60_000`（modules/resource-catalog/infrastructure/mcpProbe.ts:55）——per-MCP 的 `timeoutMs` 永远
-// 到不了这个天花板（握手超时的文案会先被 :394 判成 handshake-failed），所以「撞上总时限」
+// `HARD_TOTAL_TIMEOUT_MS = 60_000`（modules/resource-catalog/infrastructure/mcpProbe.ts）——per-MCP 的 `timeoutMs` 永远
+// 到不了这个天花板（握手超时的文案会先被 classifyProbeError 判成 handshake-failed），所以「撞上总时限」
 // 这件事没有任何测试技巧能缩短，除非改生产代码给天花板加旋钮，而本 RFC 是零生产改动。
 // 把它放进 PR 腿等于给每一次提交加一分多钟，换不来更早的反馈：这一档的分类逻辑是纯常量比较，
-// 不是会被日常改动碰坏的东西。同域先例见 e2e/scheduled-task-firing.spec.ts:81 的同类取舍。
+// 不是会被日常改动碰坏的东西。同域先例见 e2e/scheduled-task-firing.spec.ts 的同类取舍。
 test('RFC-319 RES-21: 探测撞上 60 秒总时限时报 timeout，而不是伪装成握手失败 @nightly', async ({
   page,
 }) => {
-  // 单次调用超时故意配得比 60s 天花板还长（modules/resource-catalog/infrastructure/mcpProbe.ts:55），
+  // 单次调用超时故意配得比 60s 天花板还长（modules/resource-catalog/infrastructure/mcpProbe.ts），
   // 于是先触发的必然是**总时限**——这是 timeout 这一档唯一的真实来源。
   const mcp = await seedLocalMcp({
     slug: nextSlug('rfc319-timeout'),

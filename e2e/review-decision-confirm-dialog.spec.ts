@@ -20,11 +20,10 @@
 // 那等于把这道止损闸拆了。
 //
 // 判据取自源码单一事实源：
-//   routes/reviews.detail.tsx:296-315   approve：有草稿或有意见才弹窗，否则直接提交
-//   routes/reviews.detail.tsx:329-338   iterate：noComments 由 comments.length 推出
-//   routes/reviews.detail.tsx:318-328   reject：willRerun 空时回落成「直接上游」而不是「(none)」
-//   routes/reviews.detail.tsx:843-880   三种弹窗正文；reject 的理由必填
-//   i18n/en-US.ts:1763-1772             四段文案
+//   routes/reviews.detail.tsx
+//     approve：有草稿或有意见才弹窗，否则直接提交；iterate：noComments 由 comments.length 推出；
+//     reject：willRerun 空时回落成「直接上游」而不是「(none)」；三种弹窗正文；reject 的理由必填
+//   i18n/en-US.ts  四段文案
 
 import type { Page } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'

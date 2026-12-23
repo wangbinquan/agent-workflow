@@ -10,16 +10,18 @@
 // 「同一个 clarify 节点、多个分片待答」。工作流那条路实测走不通——把 clarify 节点接到
 // wrapper-fanout 的内层 agent 上，工作流能过校验、分片也都跑完，但渲染出来的提示词里
 // 根本没有 clarify 邀请（per-shard clarify 自 RFC-060 PR-D 推迟至今未接线，
-// `e2e/clarify.spec.ts:442-450` 那段被 skip 的旧用例注释亦然）。工作组这边：worker 的
+// `e2e/clarify.spec.ts` 那段被 skip 的旧用例注释亦然）。工作组这边：worker 的
 // park 带 `askingShardKey`（任务卡 id），而 `WG_CLARIFY_NODE_ID` 是全组共用的一个节点，
 // 于是两个 worker 同时反问就正好构成这个形态。
 //
 // 判据取自源码单一事实源：
-//   modules/task-execution/domain/workgroupRuntimeConfig.ts#buildWorkgroupHostSnapshot  全组共用一个 WG_CLARIFY_NODE_ID
-//   services/scheduler.ts:1389             轮次带上 node_run 的 shardKey（worker park ⇒ 任务卡 id）
-//   routes/clarify.detail.tsx:448-458      同 task + 同 clarify 节点、待答 ≥2 才渲染切换器
-//   routes/clarify.detail.tsx:803-828      每项 data-shard-key + aria-current，跳转到该轮自己的详情页
-//   packages/system-mocks/src/runtime/mode-workgroup-matrix.ts（WG_WORKER_CLARIFY 支线，默认不生效）
+//   modules/task-execution/domain/workgroupRuntimeConfig.ts  全组共用一个 WG_CLARIFY_NODE_ID
+//   modules/task-execution/engine/node/agent-single/runWorkgroupHost.ts
+//     轮次带上 node_run 的 shardKey（worker park ⇒ 任务卡 id）
+//   routes/clarify.detail.tsx
+//     同 task + 同 clarify 节点、待答 ≥2 才渲染切换器；
+//     每项 data-shard-key + aria-current，跳转到该轮自己的详情页
+//   packages/system-mocks/src/runtime/mode-workgroup-matrix.ts  WG_WORKER_CLARIFY 支线，默认不生效
 
 import { expect, test, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'

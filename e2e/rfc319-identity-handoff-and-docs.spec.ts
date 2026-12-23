@@ -10,7 +10,7 @@
 //     再 `goto('/setup/admin')`，把「浏览器怎么拿到这张票」整段跳过了。
 //   * 资源权限弹窗（`AclPanel`）只在 agents / workflows / workgroups / 数字员工 上
 //     走过真浏览器；`/skills` `/mcps` `/plugins` 三类**只有一条反向断言**
-//     （`rfc319-skills-management.spec.ts:1129`：无权者看不到入口），正向的
+//     （`rfc319-skills-management.spec.ts`：无权者看不到入口），正向的
 //     「打开弹窗 → 加人 → 保存 → 被授权者当场看得见」一次都没跑过。
 //   * `/api/tokens` 与 `/api/tokens/audit`（平台级令牌清单 + 调用审计）在前端**零消费**
 //     （全仓 grep 无命中），也没有任何 e2e 打过——这是运维在「某个令牌干了不该干的事」
@@ -20,28 +20,35 @@
 //     那条分支恒不成立。同一份 spec 里「宽块在自己容器里横滚」的谓词含
 //     `scrollWidth > 0`，对任何已渲染元素都成立（近似恒真）。
 //   * 未保存改动守卫的 **beforeunload 半边**（刷新 / 关标签页）在 PR 档没有任何断言：
-//     `e2e/rfc250-task-wizard-recovery.spec.ts:105` 只是注册了一个 dialog handler 再
+//     `e2e/rfc250-task-wizard-recovery.spec.ts` 只是注册了一个 dialog handler 再
 //     reload，守卫武装与否都一样过。
 //   * 工作流重命名弹窗的**描述字段**与**名称折叠**（`normalizeResourceDisplayName`）
 //     只有 shared 单测；`e2e/rfc264-unicode-names.spec.ts` 改的是一个不需要折叠的名字，
 //     且从头到尾没碰过描述框。
 //
-// 判据来源（file:line 以 origin/main b8c24a5 为准）：
-//   packages/frontend/src/routes/__root.tsx:22-49              ?token= 落地：scrub → setToken → /auth?bootstrap=token
-//   packages/frontend/src/routes/auth.tsx:135-178              交接 effect：ready 实例上清票回登录页；bootstrap 上校验 daemon 身份再转交
-//   packages/frontend/src/routes/auth.tsx:220-241              handleTokenSubmit：非 daemon 身份 ⇒ clearToken + 可读错误
-//   packages/frontend/src/routes/auth.tsx:339-365              auth-token-form 仅在 bootstrap 且非 handoff 时挂载
-//   packages/frontend/src/routes/auth.tsx:40-45                deriveAuthMethods：bootstrap ⇒ 只有 token；ready ⇒ 密码/OIDC
-//   packages/frontend/src/components/AclPanel.tsx:396-421      加成员一律落 read 档
-//   packages/frontend/src/components/AclPanel.tsx:604-620      acl-save 只在 canManage 时渲染
-//   packages/backend/src/routes/users.ts:112-138               /api/tokens 与 /api/tokens/audit：users:read + tokenAccess never
-//   packages/backend/src/modules/identity-access/inbound/http/tokenCallRecord.ts  PAT 调用审计中间件（fire-and-forget）
-//   packages/backend/src/services/memory.ts:793-813            canManageMemory：repo/repo_group/global 仅 bypass；资源 scope 随写权
-//   packages/backend/src/platform/operations/apiDocs.ts:85-107            按有效权限裁剪端点表 + 逐工具算 grantable
-//   packages/frontend/src/lib/api-docs-markdown.ts:120-133     grantable=false ⇒ 名字后面缀一个 _(not available to your account)_
-//   packages/frontend/src/components/prose/prose.css:310-315   .prose pre 自带 overflow-x: auto（宽块在自己容器里滚）
-//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx:100-105  enableBeforeUnload 随 dirty/busy 武装
-//   packages/frontend/src/routes/workflows.edit.tsx:1358-1379  重命名提交：折叠后的 name + description 一起进本地事务
+// 判据来源：
+//   packages/frontend/src/routes/__root.tsx  ?token= 落地：scrub → setToken → /auth?bootstrap=token
+//   packages/frontend/src/routes/auth.tsx
+//     交接 effect：ready 实例上清票回登录页；bootstrap 上校验 daemon 身份再转交；
+//     handleTokenSubmit：非 daemon 身份 ⇒ clearToken + 可读错误；
+//     auth-token-form 仅在 bootstrap 且非 handoff 时挂载；
+//     deriveAuthMethods：bootstrap ⇒ 只有 token；ready ⇒ 密码/OIDC
+//   packages/frontend/src/components/AclPanel.tsx  加成员一律落 read 档；acl-save 只在 canManage 时渲染
+//   packages/backend/src/modules/identity-access/inbound/http/userRoutes.ts
+//     /api/tokens 与 /api/tokens/audit：users:read + tokenAccess never
+//   packages/backend/src/modules/identity-access/inbound/http/tokenCallRecord.ts
+//     PAT 调用审计中间件（fire-and-forget）
+//   packages/backend/src/modules/memory/domain/scopeAuthorization.ts
+//     记忆管理权：repo/repo_group/global 仅 bypass；资源 scope 随写权
+//   packages/backend/src/platform/operations/apiDocs.ts  按有效权限裁剪端点表 + 逐工具算 grantable
+//   packages/frontend/src/lib/api-docs-markdown.ts
+//     grantable=false ⇒ 名字后面缀一个 _(not available to your account)_
+//   packages/frontend/src/components/prose/prose.css
+//     .prose pre 自带 overflow-x: auto（宽块在自己容器里滚）
+//   packages/frontend/src/components/split/UnsavedChangesGuard.tsx
+//     enableBeforeUnload 随 dirty/busy 武装
+//   packages/frontend/src/routes/workflows.edit.tsx
+//     重命名提交：折叠后的 name + description 一起进本地事务
 //
 // 执行模型：大部分用例共用一个已完成 bootstrap 的 daemon（`beforeAll`），每条用例自带
 // 自己的夹具（不依赖前一条留下的状态）。首启那条必须从「还没有管理员」起步，所以它自带
@@ -176,7 +183,7 @@ test('RFC-319 IAM-02/IAM-X4/UX-05: daemon 打印的 ?token= 链接落地即被�
 
     // --- IAM-X4：把 daemon 打印的那一行原样粘进地址栏 -----------------------
     //
-    // `/api/whoami` 是交接 effect 唯一的服务端往返（auth.tsx:164），而且全前端
+    // `/api/whoami` 是交接 effect 唯一的服务端往返（auth.tsx），而且全前端
     // 只有这一处消费它（其余身份读面走 /api/auth/me）。把它闸住，「交接进行中」
     // 这个瞬时态才变成可确定断言的东西，而不是碰运气去截一帧。
     let release: () => void = () => {}
@@ -409,7 +416,7 @@ test('RFC-319 IAM-34: 技能 / MCP / 插件三类资源的权限弹窗在真浏�
     ).toBeVisible()
     await option.click()
 
-    // 新加的人一律落 `read` 档（AclPanel.tsx:409-413 的安全默认）。
+    // 新加的人一律落 `read` 档（AclPanel.tsx 的安全默认）。
     await expect(
       panel.getByTestId(`acl-level-read-${grantee.id}`),
       `${surface.kind}：新加的成员没有落在 read 档 ⇒ 加个人就等于交出编辑权`,
@@ -496,7 +503,7 @@ test('RFC-319 IAM-X2: 工作流 scope 的记忆随工作流可见性进出读面
   )
   const memoryId = created.memory.id
   // 手工建出来的记忆初始是 candidate，而 candidate 对无 bypass 的账号整体不可见
-  // （memories.ts 的 dropCandidates）。先人审发布，读面断言才落在 scope 规则上。
+  // （candidateVisibility.ts 的 narrowCandidateRows）。先人审发布，读面断言才落在 scope 规则上。
   await jsonOf(
     await req(daemon.baseUrl, `/api/memories/${memoryId}/promote`, daemon.token, {
       method: 'POST',
@@ -505,7 +512,7 @@ test('RFC-319 IAM-X2: 工作流 scope 的记忆随工作流可见性进出读面
     'promote memory',
   )
 
-  // 列表回执是 `{ items: [...] }`（memories.ts:153），不是裸数组。
+  // 列表回执是 `{ items: [...] }`（memoryRoutes.ts），不是裸数组。
   const listIds = async (token: string): Promise<string[]> => {
     const body = await jsonOf<{ items: Array<{ id: string }> }>(
       await req(daemon.baseUrl, '/api/memories', token),
@@ -588,7 +595,7 @@ test('RFC-319 IAM-X2: 工作流 scope 的记忆随工作流可见性进出读面
       '「能改这个工作流的人也能管它名下的记忆」这条规则没有生效，' +
       '而上面那三条拒绝也就退化成「对谁都拒」，证明不了任何针对性',
   ).toBe(true)
-  // 详情回执是 `{ memory: {...}, ancestors: [...] }`（memories.ts:247），不是扁平行。
+  // 详情回执是 `{ memory: {...}, ancestors: [...] }`（memoryRoutes.ts），不是扁平行。
   const after = await jsonOf<{ memory: { title: string } }>(
     await req(daemon.baseUrl, `/api/memories/${memoryId}`, daemon.token),
     'read back memory',
@@ -864,7 +871,7 @@ test('RFC-319 UX-X5b: 390px 下 /docs/api 的宽块真的能在自己的容器�
   })
 
   // 实测：390px 下这一页真正会溢出的**只有代码块**——表格的单元格靠
-  // `.prose { overflow-wrap: anywhere }`（prose.css:48）折行，量到的 15 张表
+  // `.prose { overflow-wrap: anywhere }`（prose.css）折行，量到的 15 张表
   // 全是 `overflows:false`。所以「宽块」这条断言必须落在 `pre` 上；把它写成
   // 「随便哪个 table 或 pre」会让代码块的正常表现盖住表格的任何退化，
   // 而写成「必须有一张溢出的表」则是一条在本页恒假的断言。

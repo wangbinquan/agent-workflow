@@ -8,27 +8,30 @@ import { liveSqlitePath } from './storage'
 // 按钮点下去什么也没发生、横幅挂在那里但动作是空头支票、开关拨到另一边结果却一样——
 // 而这些正是浏览器 e2e 之外任何一层都照不到的地方。
 //
-// 判据取自源码单一事实源（读的时候按 file:line 复核，勿凭记忆）：
-//   packages/frontend/src/components/TaskOutputPanel.tsx:215        showDownload = 文件 kind ∧ 单行值
-//   packages/frontend/src/components/TaskOutputPanel.tsx:223-232    预览源三分支（artifact / file / port）
-//   packages/frontend/src/lib/output-port.ts:11-27                  isFileOutputKind / isSingleLinePath
-//   packages/frontend/src/lib/markdown-preview.ts:40-57             isMarkdownPreviewable
-//   packages/frontend/src/lib/markdown-preview.ts:102-124           resolvePreviewSource：三参数 = artifact
-//   packages/frontend/src/routes/tasks.preview.tsx:97-155           artifact 源；404 回退 file 源
-//   packages/frontend/src/routes/tasks.detail.tsx:1924-1990         commit&push 行：结果 chip / 排除项 / 会话入口
-//   packages/frontend/src/routes/tasks.detail.tsx:1066-1081         只读成员被改动的警告横幅
-//   packages/frontend/src/routes/tasks.detail.tsx:715-744           卡在仓库准备的横幅 + 「重试准备」按钮
-//   packages/frontend/src/routes/tasks.detail.tsx:2107-2119         findRepoPrepRetryTarget：只认**最新**那条准备行
-//   packages/frontend/src/components/NodeDetailDrawer.tsx:117-124   retry?cascade=<开关>
-//   packages/frontend/src/components/tasks/RecoverySection.tsx:80-95 隔离态 + 一键解除
-//   packages/frontend/src/components/tasks/WorkflowSyncBanner.tsx:70-124 「工作流已更新」横幅 + 同步
-//   packages/frontend/src/components/changes/ChangeNarrativeCard.tsx:78-160 变更叙述四态
-//   packages/backend/src/modules/task-execution/application/recovery/autoRecoveryBreaker.ts:23-96          隔离标志的读 / 置 / 清
-//   packages/backend/src/modules/task-execution/application/recovery/autoResume.ts:175,207            隔离中的任务被 boot auto-resume 跳过
-//   packages/backend/src/services/task.ts:5455-5490                cascade=true 才把下游算进重铸集合
-//   packages/backend/src/services/task.ts:5384-5445                `__repo_prep__` 走自己的重试路径
-//   packages/backend/src/modules/workspace-insight/application/changeNarrative.ts:314-327 ready 从磁盘缓存读；404 = 按钮态
-//   packages/backend/src/services/scheduler.ts:2123-2135           只读成员的脏检查落 readonly_dirty_count
+// 判据取自源码单一事实源（读的时候复核，勿凭记忆）：
+//   packages/frontend/src/components/TaskOutputPanel.tsx
+//     showDownload = 文件 kind ∧ 单行值；预览源三分支（artifact / file / port）
+//   packages/frontend/src/lib/output-port.ts  isFileOutputKind / isSingleLinePath
+//   packages/frontend/src/lib/markdown-preview.ts
+//     isMarkdownPreviewable；resolvePreviewSource：三参数 = artifact
+//   packages/frontend/src/routes/tasks.preview.tsx  artifact 源；404 回退 file 源
+//   packages/frontend/src/routes/tasks.detail.tsx
+//     commit&push 行：结果 chip / 排除项 / 会话入口；只读成员被改动的警告横幅；
+//     卡在仓库准备的横幅 + 「重试准备」按钮；findRepoPrepRetryTarget：只认**最新**那条准备行
+//   packages/frontend/src/components/NodeDetailDrawer.tsx  retry?cascade=<开关>
+//   packages/frontend/src/components/tasks/RecoverySection.tsx  隔离态 + 一键解除
+//   packages/frontend/src/components/tasks/WorkflowSyncBanner.tsx  「工作流已更新」横幅 + 同步
+//   packages/frontend/src/components/changes/ChangeNarrativeCard.tsx  变更叙述四态
+//   packages/backend/src/modules/task-execution/application/recovery/autoRecoveryBreaker.ts
+//     隔离标志的读 / 置 / 清
+//   packages/backend/src/modules/task-execution/application/recovery/autoResume.ts
+//     隔离中的任务被 boot auto-resume 跳过
+//   packages/backend/src/modules/task-execution/application/taskRoutes/retryNode.ts
+//     cascade=true 才把下游算进重铸集合；`__repo_prep__` 走自己的重试路径
+//   packages/backend/src/modules/workspace-insight/application/changeNarrative.ts
+//     ready 从磁盘缓存读；404 = 按钮态
+//   packages/backend/src/modules/task-execution/engine/task/readonlyInspection.ts
+//     只读成员的脏检查落 readonly_dirty_count
 //
 // 与已落地的姊妹文件的边界（不重复造轮子）：
 //   · `e2e/rfc319-worktree-and-commit.spec.ts` 覆盖 REPO-X1（工作目录页签的懒加载 /
@@ -43,11 +46,11 @@ import { liveSqlitePath } from './storage'
 //
 // 三处与账本措辞不符、按源码实际写的地方（详见交付报告 ⑤）：
 //   * TASK-X1 的「子仓逐项结果」需要一棵真带 submodule 且 submodule 工作树被改脏的
-//     任务工作树才可达（modules/source-control/application/workspaceChangePublication.ts#publishWorkspaceChanges 起）。本文件覆盖结果 chip / 排除项 /
-//     会话入口三项，子仓那一项如实留空并在报告里点名。
-//   * TASK-X2 的「按需生成」在 e2e 里**必然以失败收场**：变更叙述走 runSystemAgent，
-//     它的提示词不带 RFC-200 信封 nonce，而所有 stub 都在 `requireOutputOpen` 上
-//     exit 3（skeleton.ts:137-143）。所以「按需生成」这一支锁的是**接线**——按钮真的
+//     任务工作树才可达（workspaceChangePublication.ts 的 `commitPushSubmodules`）。
+//     本文件覆盖结果 chip / 排除项 / 会话入口三项，子仓那一项如实留空并在报告里点名。
+//   * TASK-X2 的「按需生成」在 e2e 里**必然以失败收场**：用例给变更叙述选了一个起不来的
+//     runtime（否则本机若真有模型凭据，生成会真的成功）。所以「按需生成」这一支锁的是
+//     **接线**——按钮真的
 //     发了 POST、守护进程真的跑了一次生成、界面真的把结果轮询回来并改写了自己。
 //     「查看」那一支按产品的真实读路径（磁盘缓存 → GET → ready）写。
 //   * 执行模型：**刻意不加** `describe.configure({ mode: 'serial' })`——`fullyParallel`
@@ -79,7 +82,7 @@ test.setTimeout(300_000)
 // ---------------------------------------------------------------------------
 // 三个常驻守护进程 —— stub 行为是 daemon 级 env，互斥，所以只能各起一个：
 //   matrixDaemon —— `workflow-matrix`：唯一能按声明的 kind 吐出七类端口、
-//                    并在工作树里真写出 .md 文件的 stub（mode-workflow-matrix.ts:162）；
+//                    并在工作树里真写出 .md 文件的 stub（mode-workflow-matrix.ts）；
 //   commitDaemon —— `commit`：agent 真往工作树写文件，自动提交才有内容可提；
 //   slowDaemon   —— `slow` + hold 文件：把「这一回合还在飞」做成确定性的。
 // TASK-30 需要在同一个 home 上连起三次 daemon，自带自己的守护进程，不在这里。
@@ -357,7 +360,7 @@ async function seedChainWorkflow(daemon: DaemonHandle): Promise<Fixture> {
  * 级联开关的判据面：`runtime_worker`（首次失败、框架自动重试后成功）→ `merge`。
  *
  * 为什么必须是「首次失败」这条形状：抽屉里的重试按钮只在**被选中那次 run 处于
- * failed / interrupted / exhausted / canceled** 时才渲染（NodeDetailDrawer.tsx:675-686
+ * failed / interrupted / exhausted / canceled** 时才渲染（NodeDetailDrawer.tsx
  * 的 canRetryNodeRun），而级联开关要能被观察到差别，又要求**下游已经跑完过**。
  * 两者同时成立的唯一真实形态就是「上游有一次失败的历史尝试、后续尝试成功、
  * 下游随之跑完」——用户从 Stats 页签的运行历史里点回那次失败尝试再重试。
@@ -946,7 +949,7 @@ test('RFC-319 TASK-X2: 已生成的变更叙述从磁盘缓存读回并完整渲
 }) => {
   const { taskId } = await runKindsTask('rfc319-taskx2-ready')
 
-  // 产品的真实读路径是「磁盘缓存 → GET → ready」（changeNarrative.ts:311-320），
+  // 产品的真实读路径是「磁盘缓存 → GET → ready」（changeNarrative.ts），
   // 生成侧在 e2e 里不可达（见上一条注释），所以按真实形态把缓存种进去。
   const structural = await api<{ contentDigest?: string }>(
     matrixDaemon,
@@ -1103,7 +1106,7 @@ test('RFC-319 TASK-26: 节点抽屉里的重试受「同时重跑下游」开关
     .toEqual(['initial', 'process-retry', 'retry-node', 'revival'])
   await waitForStatus(matrixDaemon, taskId, 'done', '关掉级联的重试没有把任务重新收敛到 done')
   // 下游：**没有**任何 `retry-node-cascade` 作废行。它之所以还是跑了一次，是因为
-  // 上游产出比它新、引擎按「陈旧重派」自行重跑（scheduler.ts:2565 的 isNodeRunFresh），
+  // 上游产出比它新、引擎按「陈旧重派」自行重跑（dagFrontier.ts 按 `isNodeRunFresh` 判），
   // 与级联开关无关——这正是开关两侧唯一真实的分野。
   await expect
     .poll(() => causesOf('merge'), {
@@ -1133,19 +1136,13 @@ test('RFC-319 TASK-26: 节点抽屉里的重试受「同时重跑下游」开关
 // TASK-27 [P2] —— 卡在仓库准备时的横幅与「重试准备」按钮（RFC-287 G7）
 // ===========================================================================
 
-// ⚠️ 本条**刻意不断言**「重试之后准备成功」。实测（见交付报告 ⑤）：
-// `/api/tasks/:id/nodes/:runId/retry` 的路由没有把 `deps.secretBox` 传进
-// `StartTaskDeps`（routes/tasks.ts:998-1006 对比启动路径的
-// routes/tasks.ts:321 `buildStartTaskDeps(…, deps.secretBox)`），于是
-// `retryRepoPreparation → startTask` 走到 task.ts:1050 的 `unsealRepoUrl` 时拿到
-// `secretBox === undefined`，对一条**正常密封**的 `cached_repos.url_enc` 一律返回
-// null ⇒ 409 `cached-repo-credential-unavailable`。也就是说在任何启用了
-// secret.key 的部署里，RFC-287 AC-11 承诺的这条出口**必然失败**，而且错误文案
-// 把原因误导成「密钥不对」。
+// ⚠️ 本条**刻意不断言**「重试之后准备成功」。写它的时候重试路由没有把 secretBox 交给
+// 仓库准备，凡配了 secret.key 的部署一律 409 `cached-repo-credential-unavailable`
+//（2026-08-26 `3cc81b245` 已修），把「必然失败」写进断言只会得到一条**阻止修复**的用例。
 //
 // 所以这里锁的是**与那个缺陷无关、修好之后依然成立**的三件事：按钮打的是合成
 // 准备行自己的重试端点且从不级联、服务端真的重新发起了一次准备尝试（铸出新行）、
-// 以及旧尝试自此被判为过期。把「必然失败」写进断言会得到一条**阻止修复**的用例。
+// 以及旧尝试自此被判为过期。
 test('RFC-319 TASK-27: 卡在仓库准备的任务点「重试准备」，打的是合成准备行自己的重试端点（永不级联），服务端真的重新发起一次准备尝试并把上一次判为过期 @nightly', async ({
   page,
 }) => {
@@ -1229,11 +1226,11 @@ test('RFC-319 TASK-27: 卡在仓库准备的任务点「重试准备」，打的
 
   // 旧尝试自此过期：对它再点重试必须被拒。少了这道门，一条自然序列
   // （失败 → 重试成功 → 后面某个节点才失败）下点旧行 = 对一个已经准备好的任务
-  // 重做准备（task.ts:5424-5437 的实测缺陷）。
+  // 重做准备（retryNode.ts 里 `repo-prep-superseded` 那道门记着这个实测缺陷）。
   //
-  // 先等任务离开 pending/running 再点：`retryNode` 开头有一道**通用**的
-  // `task-still-running` 闸（services/task.ts:5346-5357），它排在 `__repo_prep__`
-  // 分支的过期判据（:5429）之前。重试真的把准备跑起来之后，紧接着点旧行拿到的是
+  // 先等任务离开 pending/running 再点：节点重试（retryNode.ts）开头有一道**通用**的
+  // `task-still-running` 闸，它排在 `__repo_prep__` 分支的过期判据之前。
+  // 重试真的把准备跑起来之后，紧接着点旧行拿到的是
   // `task-still-running` 而不是 `repo-prep-superseded`——那是闸序使然，不是过期判据
   // 失效。2026-08-26 `3cc81b245` 给重试补上 secretBox（此前凡配了 secret.key 的部署
   // 重试必然 409）之后，这条腿才第一次真的走到「重试成功」，这个先后关系也才浮出来。
@@ -1294,7 +1291,7 @@ test('RFC-319 TASK-30: 被熔断隔离的任务在恢复事件区里如实标注
     await daemonA.killChild('SIGKILL')
 
     // 熔断器把这个任务判成 crash-loop 之后的**真实持久形态**
-    // （recoveryBreaker.ts:66-82：置 auto_recovery_suspended + 落一行 quarantine 审计）。
+    // （autoRecoveryBreaker.ts：置 auto_recovery_suspended + 落一行 quarantine 审计）。
     const dbFile = liveSqlitePath(home)
     runSqlite(
       dbFile,
@@ -1365,7 +1362,7 @@ test('RFC-319 TASK-30: 被熔断隔离的任务在恢复事件区里如实标注
 
     // 放行之前的对照半场：boot B 的自动恢复扫描早就跑完了（它排在 boot reap 之后，
     // 而上面已经等到 reap 的结果、又走完了整段界面交互），它**跳过**了这个任务——
-    // 判据是 autoResume.ts:216-225 那条只有真的 resume 才会写的审计行。
+    // 判据是 autoResume.ts 里那条只有真的 resume 才会写的审计行。
     // 只断言「状态还是 interrupted」不够：那对一个压根没开自动恢复的部署同样成立。
     const beforeClear = await recoveryOf(daemonB)
     expect(
@@ -1581,8 +1578,8 @@ test('RFC-319 TASK-X7: 只读成员被改动过的任务，详情页以告警横
     const readonlyMember = running.repos.find((repo) => repo.readonly)
     expect(readonlyMember?.mountPath, '组里那个只读成员没有落到任务上').toBe('vendor/sdk')
 
-    // 框架**不在文件系统层面**阻止写入只读成员（scheduler.ts:2107-2113 的注释就是
-    // 这条能力存在的理由）——照着 agent 的真实行为往里写一笔。
+    // 框架**不在文件系统层面**阻止写入只读成员（所以才有 readonlyInspection.ts 的
+    // 收尾脏检查）——照着 agent 的真实行为往里写一笔。
     const memberWorktree = join(running.worktreePath, 'vendor', 'sdk')
     expect(existsSync(memberWorktree), '只读成员的工作树没有落在挂载点上').toBe(true)
     writeFileSync(join(memberWorktree, 'rfc319-x7-lost.txt'), 'this write is dropped\n', 'utf-8')

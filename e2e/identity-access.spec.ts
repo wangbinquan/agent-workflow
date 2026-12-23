@@ -238,7 +238,7 @@ test.describe('RFC-319 IAM default daemon flows', () => {
   // 这三条是「谁能改谁的权限」的底线，坏了的后果都是**不可逆的**：改坏 `__system__`
   // 会让平台自己的执行身份失效；能改自己的权限就等于任何管理员都能给自己提权；
   // 最后一个管理员被停用后，没有人再能恢复任何东西。判据来自
-  // `modules/identity-access/domain/userAccessPolicy.ts:100-127` 的三个失败码。
+  // `modules/identity-access/domain/userAccessPolicy.ts` 的三个失败码。
   //
   // 此前只有内存 DB 单测。这里走编译后的 daemon，连中间件与错误码投影一起锁。
   test('RFC-319 IAM-30: three hard invariants on user access changes are enforced end to end', async ({
@@ -332,7 +332,7 @@ test.describe('RFC-319 IAM default daemon flows', () => {
       //     `countOtherActiveAccessAdministrators` 对目标而言 ≥ 1，保护不触发；
       //   * 唯一被排除在计数外的是 `__system__`，而以它的身份调 API 要走 bootstrap 档，
       //     那一档在交接完成前对所有业务端点回 `bootstrap-admin-required`（实测 403）。
-      // 所以它是策略层（userAccessPolicy.ts:118-125）的纵深防御，由那一层的单测守着；
+      // 所以它是策略层（userAccessPolicy.ts）的纵深防御，由那一层的单测守着；
       // 用户面这一侧没有能到达它的路径。把这段写在这里，是为了让下一个想「补上第三条」
       // 的人不必再撞一遍。
     } finally {
@@ -347,7 +347,7 @@ test.describe('RFC-319 IAM default daemon flows', () => {
   // IAM-21 + IAM-47 —— 令牌只能管自己，且永远够不到归属 / 授权写面
   // ---------------------------------------------------------------------------
   //
-  // IAM-47 的判据是 `tokenAccess: 'never'`：`resourceAcl.ts:163` 的注释写明
+  // IAM-47 的判据是 `tokenAccess: 'never'`：`resourceAclRoutes.ts` 的注释写明
   // 「a token must NEVER change owner / grants / visibility」，同规则还覆盖
   // `PUT /api/tasks/:id/members` 等三处。这条不变量**只有源码注释在说**，
   // 端到端没有任何东西证明它今天还成立。
@@ -449,7 +449,7 @@ test.describe('RFC-319 IAM default daemon flows', () => {
       })
       expect(
         aclViaPat.ok,
-        '令牌改动了资源的归属 / 授权面。resourceAcl.ts:163 的 tokenAccess: never 就是为了' +
+        '令牌改动了资源的归属 / 授权面。resourceAclRoutes.ts 的 tokenAccess: never 就是为了' +
           '挡住这件事——一个被泄露的 API 令牌不该能把私有资源变成 public',
       ).toBe(false)
       // 对照：**同一个资源、同一个权限**的普通写面照常可用。没有这一条，

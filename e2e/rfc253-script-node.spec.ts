@@ -11,7 +11,7 @@
 //   1. **拖入**走的是 HTML5 原生 drag（`PALETTE_MIME` + `text/plain`），不是 click 插入——
 //      RFC-270 之后 drag 是独立于 click 的第二条创建路径，它自己判权限。
 //   2. **连线**拖到目标卡片上时，新输入端口名由
-//      `dropTarget.ts:144` 的 `nextFreeInputPort(existingInputPorts(…), sourceHandle)` 从上游
+//      `dropTarget.ts` 的 `nextFreeInputPort(existingInputPorts(…), sourceHandle)` 从上游
 //      出口名推出（不是 `translateInboundConnection`——那条只管落在 catch-all 左把手上的
 //      情形；本用例走的是「拖到卡片」的 new-input 路径，两者是不同分支，写测试时曾把机制
 //      认错，靠变异实证才纠正过来）。所以 producer 的 `stdout` 出去，consumer 就必须在

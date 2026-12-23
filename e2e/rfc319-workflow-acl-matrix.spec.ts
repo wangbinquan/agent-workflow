@@ -75,7 +75,7 @@ test('WF-06 卡片「启动」深链：跳到任务向导且工作流已预选�
       '深链没带工作流 id ⇒ 用户落到向导还得自己再挑一次；装了几十个工作流的实例上他多半会挑错',
     ).toBe(target.id)
 
-    // 带对象的深链必须**跳过**第一步（tasks.new.tsx:274-283）：停在第一步等于白点一次。
+    // 带对象的深链必须**跳过**第一步（tasks.new.tsx）：停在第一步等于白点一次。
     await expect(
       page.getByTestId('task-wizard'),
       '向导没渲染出来 ⇒ 「启动」把用户送到了一个空白页',
@@ -114,7 +114,7 @@ test('WF-08 无 workflows:create/update 权限：列表没有新建入口，编�
   const guest = await seedUser(nextTag('wf08g'), 'guest')
   const shared = await seedWorkflow(owner, `rfc319w-${tag}-shared`, 'readable by everyone', 2)
   // guest 预设没有 `resource-acl:private`，所以只有 public 行对他可见
-  // （permission.ts:914-922 / resourceAccessPolicy.ts:99）。
+  // （permission.ts / resource-catalog 的 domain/resourceAccess.ts）。
   await makePublicForThisTest(owner, shared.id)
 
   const side = await openAs(browser, guest.token)
@@ -206,7 +206,7 @@ test('WF-08 无 workflows:create/update 权限：列表没有新建入口，编�
 
     // ---- 整场零写请求 ------------------------------------------------------
     // 「只读」不是「按钮灰了」，是「一发写请求都没有」。heal 自动保存在用户毫无
-    // 动作时就会发出去（workflows.edit.tsx:389-415 的双重守卫正是为它加的），
+    // 动作时就会发出去（workflows.edit.tsx 的双重守卫正是为它加的），
     // 所以这条断言必须覆盖**整场会话**，而不是某一次点击。
     await page.waitForTimeout(2_000)
     expect(
@@ -310,7 +310,7 @@ test('WF-48 只读授权者另存为私有副本：精确修订版围栏拦下�
     await actions.getByTestId('workflow-copy-action').click()
     // 按 class 而不是 role：编辑器整棵树都在 `ManagedLiveRegionProvider` 里，
     // NoticeBanner 在那种情况下**故意不挂** `role="alert"`（改由统一的 live region
-    // 播报，见 NoticeBanner.tsx:103），所以 `getByRole('alert')` 在编辑器内一定落空。
+    // 播报，见 NoticeBanner.tsx），所以 `getByRole('alert')` 在编辑器内一定落空。
     const copyBanner = actions.locator('.notice-banner--error')
     await expect(
       copyBanner,
@@ -483,7 +483,7 @@ test('WF-51 工作流权限面板：授权让对方看得见但改不动、移�
     await expect(carolPage.getByTestId('acl-panel')).toHaveCount(0)
 
     // ⚠️ 治理闸的**服务端**兜底。前台仍然把「删除」渲染给了这个只读授权者
-    // （workflows.edit.tsx:312 的 canDelete 只看方法级权限点 `workflows:delete`，
+    // （workflows.edit.tsx 的 canDelete 只看方法级权限点 `workflows:delete`，
     // 而 user 预设人人都有），所以他点得到、也能把名字敲对。这里断言的是：即便
     // 走到那一步，服务端也必须整笔拒绝并说明理由。这条断言若红掉，任何被授权的人
     // 都能把别人的工作流删掉——那是本行最贵的一种损失。
@@ -508,8 +508,8 @@ test('WF-51 工作流权限面板：授权让对方看得见但改不动、移�
     // ---- (3b) write 档：能改内容，但**依然**删不掉 ------------------------
     // 为什么必须单独有这一段：上面那条走的是 `read` 档，而对 read 档来说
     // 「内容写门」与「治理门」**同时**为假——把治理判据误写成内容写判据
-    //（`canGovernAccess` → `canEditAccess`，services/workflow.ts:1069）拦得住它，
-    // 于是那条断言分辨不出这个错误（实测：只做这一处变异，上面整段照样绿）。
+    //（`resourceAuthorization.ts` 的 requireResourceGovern 里改用 `canEditResource`）拦得住它，
+    // 于是那条断言分辨不出这个错误（只做这一处变异，上面整段照样绿）。
     // 唯一能分辨的是 `write` 档：它该能改内容、但绝不该能删。RFC-324 刚把授权拆成
     // 两档，这正是新引入、也最容易被写错的那一格——一个被请来帮忙改工作流的人，
     // 不该顺手就能把它删掉。
@@ -558,7 +558,7 @@ test('WF-51 工作流权限面板：授权让对方看得见但改不动、移�
     await alicePage.getByTestId(`acl-transfer-option-${carol.username}`).click()
     await transferDialog.getByTestId('acl-transfer-confirm').click()
 
-    // 移交之后面板**不关**（AclPanel.tsx:254-256），因为它刚在用户眼皮底下变了样。
+    // 移交之后面板**不关**（AclPanel.tsx），因为它刚在用户眼皮底下变了样。
     await expect(
       transferPanel.getByTestId('acl-owner-row'),
       '移交之后面板里的归属人没换 ⇒ 用户不知道移交到底成没成，会再移交一次',

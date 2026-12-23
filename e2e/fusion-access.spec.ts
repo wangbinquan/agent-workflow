@@ -6,9 +6,11 @@
 //   * 拍得了板 ⇒ 他可以把任意内容合进别人的技能，而技能改了不会通知任何人。
 //
 // 判据取自源码单一事实源：
-//   列表 / 详情 / 待审计数（routes/fusions.ts:104,148,131）—— 非 `resource-acl:bypass`
-//     的调用方只看得到 `ownerUserId === 自己` 的行；详情对非 owner 与不存在**同形 404**。
-//   `approveFusion` / `rejectFusion` / `cancelFusion`（modules/knowledge-evolution/application/fusionOrchestration.ts）
+//   列表 / 详情 / 待审计数（modules/knowledge-evolution/application/fusionViews.ts）
+//     —— 非 `resource-acl:bypass` 的调用方只看得到 `ownerUserId === 自己` 的行；
+//     详情对非 owner 与不存在**同形 404**。
+//   `approveFusion` / `rejectFusion` / `cancelFusion`
+//     （modules/knowledge-evolution/application/fusionOrchestration.ts）
 //     —— `canDecide` 不过则 `fusion-forbidden`。
 //
 // 这条用例只需要融合**行存在**，不需要它跑完：隔离面在 `running` 阶段就已成立。

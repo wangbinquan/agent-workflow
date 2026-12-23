@@ -21,13 +21,13 @@
 //   * RES-19 —— 「探测通了」是用户把一台 MCP 交给代理之前唯一的凭据。stdio 那条路
 //     `rfc319-mcp-management.spec.ts` 已有正向覆盖，**Streamable HTTP 那条从来没有**：
 //     全仓 e2e 里没有任何一条对 `AW_SYSTEM_MOCK_MCP_URL` 发过探测（既有的 remote 夹具要么指
-//     127.0.0.1:1，要么指 `${GITHUB_API_BASE}/mcp`——后者按 `suite.ts:467` 的 `serviceFor`
+//     127.0.0.1:1，要么指 `${GITHUB_API_BASE}/mcp`——后者按 `suite.ts` 的 `serviceFor`
 //     根本路由到 code-host mock，不是 MCP mock）。这条把两条传输放在同一个断言里，并用
 //     **回执里的 `serverInfo.name`** 指认真正握手的是哪一台（HTTP 那台自报
 //     `system-mock-mcp-http`、stdio 那台自报 `system-mock-mcp-stdio`，见
-//     `packages/system-mocks/src/mcp/server.ts:20/45` 与 `mcp/stdio.ts:17`）——
+//     `packages/system-mocks/src/mcp/server.ts` 与 `mcp/stdio.ts`）——
 //     只断言 `status==='ok'` 分不出「真握手了」与「拿了另一台的旧结果」。
-//   * RES-20 —— 远端 MCP 的两条传输是**有序回退**的（`mcpProbe.ts:534-539` 先 Streamable HTTP
+//   * RES-20 —— 远端 MCP 的两条传输是**有序回退**的（`mcpProbe.ts` 先 Streamable HTTP
 //     再 SSE）。回退若被删掉，只支持 SSE 的服务器一律探成 connect-failed，而用户在界面上得到的
 //     结论是「这台 MCP 不可用」——一条完全可用的服务器被判了死刑。这条把 URL 指到只应答 GET 的
 //     `/mcp/sse`（POST 一律 404，即 Streamable HTTP 必失败），于是「探通了」这件事**本身**
@@ -35,14 +35,14 @@
 //   * RES-46 —— 「用 Intent 修改」是三类资源详情页里唯一把当前资源**带进** AI 会话的入口。
 //     挂载目标若丢了（或者带成了上一次访问的那一个），用户描述完需求、会话开起来，AI 手里
 //     是一份空白工作集或者别人的资源——而这件事在界面上没有任何提示。既有的
-//     `rfc319-intent-access-boundaries.spec.ts:806-846` 只锁了「这颗按钮按 intent:write 收放」，
+//     `rfc319-intent-access-boundaries.spec.ts` 只锁了「这颗按钮按 intent:write 收放」，
 //     **没有任何一条 e2e 点过它**，更没有验证过挂载目标。融合那半同理：
-//     `rfc319-intent-fusion-and-gates.spec.ts:695` 只验证了无权时按钮不在，
+//     `rfc319-intent-fusion-and-gates.spec.ts` 只验证了无权时按钮不在，
 //     全仓所有真正发起过融合的用例（`fusion-lifecycle` / `fusion-review-surface` /
 //     `rfc319-memory-fusion-and-badges`）走的都是 `/memory` 的 `memory-fuse-button`
 //     那个入口，**技能详情页这个入口从未被点过**。
 //   * DE-02 —— 分类工作台的三个页签共享一份 URL search。切页签时该保留什么、该清空什么是
-//     刻意设计的（`digital-employees.$typeRef.tsx:206-215`）：去工具箱要**带着**用户正在配的
+//     刻意设计的（`digital-employees.$typeRef.tsx`）：去工具箱要**带着**用户正在配的
 //     那个职责与工具槽，回员工/岗位则一律清空——否则一个陈旧的 `workItem` 会在用户下次
 //     点回工具箱时凭空弹出一个配置弹窗。这条同时锁两个方向，并且用「弹窗真的按那一对
 //     toolRole/toolSlot 打开了」来证明保留下来的参数**生效了**，而不只是留在地址栏里。
@@ -51,7 +51,7 @@
 //     任何提示**。这条把键盘（ArrowUp/ArrowDown）与指针拖拽两条路都跑一遍，并断言拖拽过程中
 //     先给出**临时目标序**（松手前就能看到会落到哪儿）——没有临时序的拖拽等于盲拖。
 //   * DE-21 —— `canUpdate = usePermission(...) ∧ resourceAccess.canEdit`
-//     （`code.config.detail.tsx:93-94`）是一个**合取门**。`rfc319-de-config-and-policies.spec.ts`
+//     （`code.config.detail.tsx`）是一个**合取门**。`rfc319-de-config-and-policies.spec.ts`
 //     的 DE-35 已经掐死了右腿（行级授权档），**左腿（方法级权限点）没有任何浏览器覆盖**。
 //     这条把资源**转让给**低权账号，于是右腿恒真、只剩左腿说话：一个「东西是我的、但我这个
 //     角色没有这类资源的写权限点」的账号，四个写入口一个都不该渲染，接口也必须同口径 403
@@ -80,27 +80,28 @@
 // ## 源码锚点（纯文本引用，勿改成外链——外链会被 CI 的 markdown link check 逐条请求，
 // 见 CLAUDE.md §opencode 源码自取规则）
 //
-//   packages/frontend/src/lib/skill-zip-import.ts:197-201            两条本地校验（后缀 / 体积）
-//   packages/frontend/src/components/skills/ImportZipPanel.tsx:145-165  校验失败：清空 file + 两句不同文案
-//   packages/frontend/src/components/skills/ImportZipPanel.tsx:216-245  commit 失败：留在 review + commitError
-//   packages/frontend/src/components/skills/ImportZipPanel.tsx:387-396  parse 按钮在 file===null 时禁用
-//   packages/backend/src/modules/resource-catalog/infrastructure/mcpProbe.ts:534-559                 remote 传输顺序 + 回退
-//   packages/backend/src/modules/resource-catalog/infrastructure/mcpProbe.ts:568-578                 serverInfo / protocolVersion 出处
-//   packages/system-mocks/src/mcp/server.ts:20/45/82-108              三台 mock 各自的自报名与工具清单
-//   packages/system-mocks/src/suite.ts:424-425/467                    /mcp 与 /mcp/sse 的 URL 与路由归属
-//   packages/frontend/src/components/IntentEntryButton.tsx:38-51      入口把 mount 编进 /intent 的 search
-//   packages/frontend/src/routes/intent.tsx:220-223/264               search → dialogMount → 组件 key
-//   packages/frontend/src/components/intent/IntentCreateComposer.tsx:80-83  mounts 进 POST body
-//   packages/frontend/src/components/fusion/FuseDialog.tsx:45-63      from-skill 入口的 seed 与重开
-//   packages/frontend/src/components/fusion/FuseDialog.tsx:111-121    needSkill / needMemories 本地拦截
-//   packages/frontend/src/routes/digital-employees.$typeRef.tsx:71-84 search 归一（view / workItem / 成对的 toolRole+toolSlot）
-//   packages/frontend/src/routes/digital-employees.$typeRef.tsx:203-217  切页签时的保留 / 清空
-//   packages/frontend/src/components/digital-employees/EmployeeCapabilityPanorama.tsx:368-376  临时目标序
-//   packages/frontend/src/components/digital-employees/EmployeeCapabilityPanorama.tsx:386-409  落手提交 / 键盘换位
-//   packages/frontend/src/routes/code.config.detail.tsx:93-95         canUpdate / canArchive 的合取门
-//   packages/frontend/src/routes/code.config.tsx:122/151-160          canCreate 决定新建入口
-//   packages/backend/src/modules/development-automation/domain/journeyProjection.ts:126-247  四阶段投影
-//   packages/backend/src/routes/developmentConfig.ts:674-742          /api/code/setup-journey 选谁 + canXxx
+//   packages/frontend/src/lib/skill-zip-import.ts  两条本地校验（后缀 / 体积）
+//   packages/frontend/src/components/skills/ImportZipPanel.tsx
+//     校验失败：清空 file + 两句不同文案；commit 失败：留在 review + commitError；
+//     parse 按钮在 file===null 时禁用
+//   packages/backend/src/modules/resource-catalog/infrastructure/mcpProbe.ts
+//     remote 传输顺序 + 回退；serverInfo / protocolVersion 出处
+//   packages/system-mocks/src/mcp/server.ts  三台 mock 各自的自报名与工具清单
+//   packages/system-mocks/src/suite.ts  /mcp 与 /mcp/sse 的 URL 与路由归属
+//   packages/frontend/src/components/IntentEntryButton.tsx  入口把 mount 编进 /intent 的 search
+//   packages/frontend/src/routes/intent.tsx  search → dialogMount → 组件 key
+//   packages/frontend/src/components/intent/IntentCreateComposer.tsx  mounts 进 POST body
+//   packages/frontend/src/components/fusion/FuseDialog.tsx
+//     from-skill 入口的 seed 与重开；needSkill / needMemories 本地拦截
+//   packages/frontend/src/routes/digital-employees.$typeRef.tsx
+//     search 归一（view / workItem / 成对的 toolRole+toolSlot）；切页签时的保留 / 清空
+//   packages/frontend/src/components/digital-employees/EmployeeCapabilityPanorama.tsx
+//     临时目标序；落手提交 / 键盘换位
+//   packages/frontend/src/routes/code.config.detail.tsx  canUpdate / canArchive 的合取门
+//   packages/frontend/src/routes/code.config.tsx  canCreate 决定新建入口
+//   packages/backend/src/modules/development-automation/domain/journeyProjection.ts  四阶段投影
+//   packages/backend/src/modules/development-automation/application/configOperationHandlers.ts
+//     `readSetupJourney`：/api/code/setup-journey 选谁 + canXxx
 //
 // ## 执行模型
 //
@@ -108,7 +109,8 @@
 //     第一阶段，所以单独起 `journeyDaemon`。
 //   * 只有 RES-06 用了一次 `page.route`：提交失败在产品里没有可复跑的自然触发点
 //     （逐条候选的失败会以 200 + `failed[]` 回来并进入结果页，见
-//     `packages/backend/src/routes/skills.ts:179-182`），唯一的 HTTP 级失败是传输层。
+//     `packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill-zip.ts`），
+//     唯一的 HTTP 级失败是传输层。
 //     handler 里**只有一次 `route.fulfill`**、URL 谓词精确到单条 pathname、且只吞第一发，
 //     没有 `route.fetch()`（`docs/dev-gotchas.md` §「page.route 两把锁」的锁 A）。
 //     `test.afterEach` 统一 `unrouteAll({ behavior: 'wait' })`（锁 B）。
@@ -123,7 +125,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // 零依赖叶子模块（整文件没有一条 import），并且由
-// `packages/frontend/tests/code-policy-pages.test.tsx:95` 的
+// `packages/frontend/tests/code-policy-pages.test.tsx` 的
 // `expect(defaultPolicyTemplate()).toEqual(defaultAutomationPolicyContent())` 与后端 domain
 // 逐字段钉住。手抄一份默认策略会在后端默认值演进的那天把本文件红在「策略发不出去」上——
 // 与被测行为无关的失败。
@@ -138,7 +140,7 @@ import { defaultSystemMockToolPath, startDaemon, type DaemonHandle } from './har
 /** 同一次运行内的唯一后缀：技能 / MCP / 配置资源的名字都有唯一约束。 */
 const RUN_TAG = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
 
-/** `SKILL_ZIP_LIMITS.totalBytes`（packages/shared/src/skill-zip.ts:24）。 */
+/** `SKILL_ZIP_LIMITS.totalBytes`（packages/shared/src/skill-zip.ts）。 */
 const SKILL_ZIP_TOTAL_BYTES = 64 * 1024 * 1024
 
 test.setTimeout(240_000)
@@ -591,7 +593,7 @@ test('RFC-319 RES-06: 提交失败后停在审阅页——文件与逐行决策�
   await page.getByTestId(`zip-rename-${takenName}`).fill(renamedName)
 
   // 提交失败在产品里没有可复跑的自然触发点：逐条候选的失败是 200 + failed[]，会进结果页
-  // （packages/backend/src/routes/skills.ts:179-182）。唯一的 HTTP 级失败是传输层，所以
+  // （见文件头）。唯一的 HTTP 级失败是传输层，所以
   // 这里只吞第一发 commit，之后原样放行——handler 里只有一次 fulfill，没有 route.fetch()。
   let swallowed = 0
   await page.route(
@@ -691,13 +693,13 @@ test('RFC-319 RES-19: Streamable HTTP 与 stdio 各自真握手——回执里�
       { status: receipt.status, code: receipt.errorCode },
       `${transport} 探测没成功（${receipt.errorMessage ?? '无错误信息'}）⇒ 这条传输的握手在产品里根本走不通`,
     ).toEqual({ status: 'ok', code: null })
-    // serverInfo 只可能来自 initialize 的应答（mcpProbe.ts:568-578），所以它是「真握手过」
+    // serverInfo 只可能来自 initialize 的应答（mcpProbe.ts），所以它是「真握手过」
     // 的唯一凭据，也是「用的是哪一条传输」的唯一凭据——两台 mock 自报的名字不同。
     expect(
       receipt.serverInfo?.name,
       `${transport} 的回执没有指认到那台服务器 ⇒ 结果可能来自别的传输或上一次的缓存`,
     ).toBe(serverName)
-    // 协议版本按**当前实现**只对 HTTP 传输存在：`mcpProbe.ts:571-574` 从
+    // 协议版本按**当前实现**只对 HTTP 传输存在：`mcpProbe.ts` 从
     // `activeTransport.protocolVersion` 取，而 SDK 的 `StdioClientTransport` 上没有这个字段。
     // 这是形状差异不是缺陷，所以只在 HTTP 那条上断言，且断言的是「有」而不是某个具体版本号
     // ——写死版本号会在 SDK 升级那天把这条与被测行为无关地变红。
@@ -749,7 +751,7 @@ test('RFC-319 RES-20: Streamable HTTP 打不通时降级到 SSE——探通了�
   const base = requiredEnv('AW_SYSTEM_MOCK_MCP_URL')
   const sseUrl = `${base}/sse`
 
-  // 前提自证：`/mcp/sse` 只应答 GET（system-mocks/src/mcp/server.ts:44），POST 一律 404。
+  // 前提自证：`/mcp/sse` 只应答 GET（system-mocks/src/mcp/server.ts），POST 一律 404。
   // 也就是说 Streamable HTTP 在这个地址上**必然**失败——「探通了」等价于「回退发生了」。
   const streamableAttempt = await fetch(sseUrl, {
     method: 'POST',
@@ -832,7 +834,7 @@ test('RFC-319 RES-46: 技能 / MCP / 插件详情的「用 Intent 修改」各�
     ).toEqual({ mountType: surface.type, mountId: idOf[surface.type] })
 
     // 弹窗必须是「修改」形态：挂载说明在场、类型说的是这一类；而选类型的那组卡片必须消失
-    // ——`IntentCreateComposer.tsx:237-256` 是二选一，两个都在就说明挂载目标其实没生效。
+    // ——`IntentCreateComposer.tsx` 是二选一，两个都在就说明挂载目标其实没生效。
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     await expect(
@@ -922,7 +924,7 @@ test('RFC-319 RES-46: 从技能详情发起融合——目标锁死在这一条�
   await page.getByRole('button', { name: 'Fuse memories', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Fuse memories into a skill' })
   await expect(dialog).toBeVisible()
-  // from-skill 入口整块不渲染「目标技能」（FuseDialog.tsx:160-186 只在 from-memories 时渲染）。
+  // from-skill 入口整块不渲染「目标技能」（FuseDialog.tsx 只在 from-memories 时渲染）。
   // 它若出现，说明入口没有把技能钉住，用户可以在这里把融合结果写进另一条技能。
   // ⚠️ 这里断言的是**这块字段在不在**，不是「那个下拉在不在」：`getByLabel` 只认可标注的
   // 表单控件，而这块字段在没有可写技能时渲染的是一段 `<p>`（fusion.noManagedSkills）——
@@ -1129,7 +1131,7 @@ test('RFC-319 DE-10: 泳道优先级键盘与拖拽都能重排，拖动中先�
 
   // ② 拖拽：抓住现在排第一的那条，一路拖到最后一条的下方。
   //    `updatePointerDrag` 在 `slotBoundaries` 全部越过后落到最后一格
-  //    （EmployeeCapabilityPanorama.tsx:378-388），所以「拖到很下面」是确定性的落点。
+  //    （EmployeeCapabilityPanorama.tsx），所以「拖到很下面」是确定性的落点。
   const afterKeyboard = orderOf(await lanePriorities(page))
   const dragged = afterKeyboard[0]!
   const lastLane = page.locator(
@@ -1200,7 +1202,7 @@ test('RFC-319 DE-21: 没有数字员工写权限点的账号——哪怕东西�
   // guest 预设里没有任何 `digital-employees:*`；只补两个**读侧**能力：
   //   * `digital-employees:read` —— 否则连列表端点都进不去；
   //   * `resource-acl:private`  —— guest 预设不带它，于是**私有行一律不可见，哪怕是自己的**
-  //     （`modules/resource-catalog/domain/resourceAccess.ts#hasPrivateResourceAccess` / `resourceAcl.ts:400`）。少了它这条用例会
+  //     （resource-catalog 的 `domain/resourceAccess.ts`）。少了它这条用例会
   //     红在「所有者看不到自己的资源」上，而那与写权限点无关。
   // 写权限点（create / update / archive）一个都不补——这才是本条要单独掐死的那条腿。
   const reader = await createUserAndLogin(`de21-reader-${RUN_TAG}`, 'guest', [

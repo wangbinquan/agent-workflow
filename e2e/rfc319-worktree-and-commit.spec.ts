@@ -6,26 +6,30 @@ import { liveSqlitePath } from './storage'
 // 都不体面——凭据被原样渲染出来、取消之后工作树被顺手删掉、恢复时没有回滚到
 // 记录的基线、排除规则形同虚设——而且**全部**只有内存 DB 单测守着。
 //
-// 判据取自源码单一事实源（读的时候按 file:line 复核，勿凭记忆）：
-//   packages/shared/src/git-url.ts:redactGitUrl              userinfo → `***@`
-//   packages/backend/src/modules/task-execution/infrastructure/taskDetailQueries.ts  rowToTask 投影脱敏
-//   packages/frontend/src/routes/tasks.detail.tsx:1121       详情页再脱敏一次
-//   packages/backend/src/modules/task-execution/infrastructure/nodeRollback.ts:rollbackNodeRunWorktrees  pre_snapshot 回滚
-//   packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts  rollbackToSnapshot
-//   packages/backend/src/modules/task-execution/engine/node/commit-push/runCommitPush.ts#runAutoCommitPush  `status --porcelain` 空 ⇒ 不生成 commit&push 行
-//   packages/backend/src/modules/source-control/application/workspaceChangePublication.ts:253-262
-//                                                           排除后为空 ⇒ skipped-excluded（RFC-475 前在 services/commitPushRunner.ts）
-//   packages/backend/src/modules/source-control/application/repositoryCommit.ts:105-133
-//                                                           被排除的路径从 index 里 reset 掉
-//   packages/backend/src/modules/task-execution/inbound/http/worktreeFilesRoutes.ts#mountWorktreeFilesRoutes  成员 ACL / 越界 / MIME
-//   packages/backend/src/modules/source-control/infrastructure/local/fileWorkspaceContentEffects.ts  目录列举 + 2 MiB 上限
+// 判据取自源码单一事实源（读的时候按文件与函数名复核，勿凭记忆）：
+//   packages/shared/src/git-url.ts  `redactGitUrl`：userinfo → `***@`
+//   packages/backend/src/modules/task-execution/domain/storedTaskRepositorySurface.ts  任务详情投影脱敏
+//   packages/frontend/src/routes/tasks.detail.tsx  详情页再脱敏一次
+//   packages/backend/src/modules/task-execution/infrastructure/nodeRollback.ts
+//     `rollbackNodeRunWorktrees`：pre_snapshot 回滚
+//   packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts
+//     `rollbackToSnapshot`
+//   packages/backend/src/modules/task-execution/engine/node/commit-push/runCommitPush.ts
+//     `status --porcelain` 空 ⇒ 不生成 commit&push 行
+//   packages/backend/src/modules/source-control/application/workspaceChangePublication.ts
+//     排除后为空 ⇒ skipped-excluded
+//   packages/backend/src/modules/source-control/application/repositoryCommit.ts
+//     被排除的路径从 index 里 reset 掉
+//   packages/backend/src/modules/task-execution/inbound/http/worktreeFilesRoutes.ts
+//     成员 ACL / 越界 / MIME
+//   packages/backend/src/modules/task-execution/application/workspaceRead.ts  目录列举 + 2 MiB 上限
 //
 // 两条与账本措辞不符、按源码实际写的地方（详见交付报告 ⑤）：
-//   * REPO-19「skipped-empty」在守护进程里**不可达**：modules/task-execution/engine/node/commit-push/runCommitPush.ts#runAutoCommitPush 先用
+//   * REPO-19「skipped-empty」在守护进程里**不可达**：runCommitPush.ts 先用
 //     `git status --porcelain` 判空并 `continue`，根本不会生成 commit&push 行。
 //     用例锁的是这条真实可观察语义（不生成行 + 远端不多分支）。
 //   * REPO-38c 的 `pre_snapshot` 今天**没有任何生产写点**（RFC-130 把 stash
-//     快照删了，`gitStashSnapshot` 零生产调用方），但回滚代码仍在 resume 路径上
+//     快照删了），但回滚代码仍在 resume 路径上
 //     执行（design.md D10 保留为纵深防御）。用例把快照按真实形态种进去，再走
 //     公共 resume 接口，验证那段防御真的把工作树带回快照那一刻。
 
@@ -392,8 +396,8 @@ test('RFC-319 REPO-14b: 带凭据的远端 URL 在接口与任务详情页都只
     '凭据以明文躺在 cached_repos.url_enc 里 ⇒ 「唯一密封处」并没有密封',
   ).not.toContain(CRED_SECRET)
 
-  // ② 任务行本身也绝不许留下凭据（services/task.ts:3037 在 insert 处就脱敏，
-  //    RFC-054 W3-4 的既有修复）。这一层塌了，拿到库文件就等于拿到凭据。
+  // ② 任务行本身也绝不许留下凭据（task-execution `infrastructure/rootTaskAdmission.ts` 落行时
+  //    就脱敏，RFC-054 W3-4 的既有修复）。这一层塌了，拿到库文件就等于拿到凭据。
   const stored = querySqlite<{ repoUrl: string }>(
     dbFile,
     readTaskFixturesSql({ id: fixtureSqlParameter }, { repoUrl: 'repoUrl' }),
@@ -535,7 +539,7 @@ test('RFC-319 REPO-38c: 恢复失败任务时，重试节点的工作树被 pre_
   expect(existsSync(worktreePath), '失败任务的工作树不在盘上 ⇒ 无从回滚').toBe(true)
 
   // 1) 造一个「节点开跑前」的真实基线：改一个**被跟踪**的文件后 `git stash create`。
-  //    （`stash create` 只捕获跟踪文件，这与生产里 gitStashSnapshot 的语义一致。）
+  //    （`stash create` 只捕获跟踪文件，与当年生产里写这一列的快照同一语义。）
   const SNAPSHOT_README = '# rfc-319 state at the pre-snapshot moment\n'
   writeFileSync(join(worktreePath, 'README.md'), SNAPSHOT_README, 'utf-8')
   const snapshotSha = runGit(['stash', 'create'], worktreePath).trim()
@@ -549,7 +553,7 @@ test('RFC-319 REPO-38c: 恢复失败任务时，重试节点的工作树被 pre_
   writeIntoWorktree(worktreePath, 'after-snapshot.txt', 'written after the snapshot\n')
 
   // 3) 把快照种到那条失败行的 pre_snapshot 上。
-  //    RFC-130 之后调度器不再写这一列（`gitStashSnapshot` 零生产调用方），
+  //    RFC-130 之后生产代码不再写这一列，
   //    但 resume 仍然会读它并回滚（task-execution `infrastructure/nodeRollback.ts` 的 `rollbackNodeRunWorktrees`）——
   //    这条用例守的就是那段被保留下来的纵深防御。
   const runs = await nodeRuns(failDaemon, taskId)
@@ -697,7 +701,7 @@ test('RFC-319 REPO-19: 任务没有产生任何净改动时，既不生成 commi
   ).toBe('')
 
   // 判据一：连合成节点行都不该出现。
-  // 账本把这条写成「skipped-empty 空跑」，但 modules/task-execution/engine/node/commit-push/runCommitPush.ts#runAutoCommitPush 先用
+  // 账本把这条写成「skipped-empty 空跑」，但 runCommitPush.ts 先用
   // `git status --porcelain` 判空并 `continue`——守护进程这条唯一的生产调用路径上
   // 压根不会生成行，`skipped-empty` 不可达（详见交付报告 ⑤）。
   const runs = await nodeRuns(runDaemon, taskId)
@@ -941,11 +945,11 @@ test('RFC-319 REPO-X1: 工作目录页签逐层懒加载、预览真实内容、
 
   // ③b 「刷新」（TASK-34 补漏）。这个按钮是这块面板上唯一能把缓存打掉的东西，
   //     而工作树是**活的**：agent 在页面开着的时候还在往里写。目录树用
-  //     `staleTime/gcTime: Infinity`（`WorktreeFilesPanel.tsx:143-155`），预览虽然
+  //     `staleTime/gcTime: Infinity`（`WorktreeFilesPanel.tsx`），预览虽然
   //     `staleTime: 0` 但全局 `refetchOnWindowFocus: false`
-  //     （`lib/query-client.ts:47-49`）——两者都不会自己回头看一眼磁盘。
+  //     （`lib/query-client.ts`）——两者都不会自己回头看一眼磁盘。
   //     所以按钮空转的形态是：人点了、什么都没变，而他以为自己看到的就是最新的。
-  //     `refresh()` 一次失效两个 key（同文件 100-104），下面两条断言各咬一个。
+  //     `refresh()` 一次失效两个 key，下面两条断言各咬一个。
   const HELLO_EDITED = `${HELLO}// edited on disk after the tree was cached\n`
   writeIntoWorktree(task.worktreePath, 'src/late.ts', "export const late = 'rfc-319 late'\n")
   writeIntoWorktree(task.worktreePath, 'src/hello.ts', HELLO_EDITED)

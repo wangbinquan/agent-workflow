@@ -5,32 +5,31 @@
 // 没人看的列表里。差别在界面上只有一个小徽标，所以它必须是真的：
 //
 //   * **写下去要真的排进蒸馏**（HUMAN-47）。后端在插入行的同一条链路里 enqueue 一个
-//     distill job 并把 `distilled` 置位（`modules/collaboration/application/taskFeedback.ts:39-61`）。徽标要是
-//     写死的，人会以为每条都进了蒸馏，实际可能一条都没排上。
-//   * **连点要有节流**（HUMAN-47）。纯客户端的 3 秒闸（`TaskFeedbackList.tsx:40,128-135`），
+//     distill job 并把 `distilled` 置位（`modules/collaboration/application/taskFeedback.ts`）。
+//     徽标要是写死的，人会以为每条都进了蒸馏，实际可能一条都没排上。
+//   * **连点要有节流**（HUMAN-47）。纯客户端的 3 秒闸（`TaskFeedbackList.tsx`），
 //     窗口起点是**上一次被放行的点击**那一刻，与那一行何时落库无关。没有它，一次手抖就往
 //     同一个任务里灌好几条一模一样的笔记，蒸馏那头还得逐条处理。
 //   * **看不见的任务与不存在的任务，404 必须逐字节同形**（HUMAN-47）。两者一旦能分辨，
-//     任何人都能拿任务 id 探测「这个 id 存不存在」——`routes/taskFeedback.ts:67-80`
+//     任何人都能拿任务 id 探测「这个 id 存不存在」——`taskFeedbackRoutes.ts` 的 assertVisible
 //     的注释逐字写着这条曾被 byte-oracle 抓到过残余可区分性。
 //   * **深链要能定位到具体那一条**（HUMAN-X6）。蒸馏出来的记忆候选会带着来源链接指回
 //     这条反馈；链接点开落不到那一行，追溯就断了。
 //
-// 覆盖边界（如实记）：`routes/taskFeedback.ts` 自己那句「不可见 ⇒ 404」**测不出来**——
+// 覆盖边界（如实记）：`taskFeedbackRoutes.ts` 自己那句「不可见 ⇒ 404」**测不出来**——
 // 把它改成可区分的 403 文案，本用例照样绿。原因是这条路由挂在 `/api/tasks/:id/*` 的
 // 可见性中间件之下，外人根本走不到路由自己的那一行；真正兜住这条保证的是
-// `routes/tasks.ts:1204-1208` 的中间件（改它当场红）。路由里那句是**双保险的第二层**，
-// 注释也这么写着。记在这里，免得后人看到「改了没红」误以为没覆盖。
+// task-execution 的 `taskRoutes.ts` 里那道中间件（改它当场红）。路由里那句是**双保险的
+// 第二层**，注释也这么写着。记在这里，免得后人看到「改了没红」误以为没覆盖。
 //
 // 判据取自源码单一事实源：
-//   modules/collaboration/application/taskFeedback.ts:39-61  插入 + 排进蒸馏 + distilled 置位
-//   routes/taskFeedback.ts:67-80          两个 404 分支逐字节同形（含带引号文案）
-//   shared/schemas/taskFeedback.ts:17-19  bodyMd trim + 1..4000
-//   components/tasks/TaskFeedbackList.tsx:40          RATE_LIMIT_MS（本文件在运行时读它，见下）
-//   components/tasks/TaskFeedbackList.tsx:126-137     闸门判据与「被挡则不发请求、不清草稿」
-//   components/tasks/TaskFeedbackList.tsx:76-79       提交成功才清空草稿（用作提交完成的真实信号）
-//   components/tasks/TaskFeedbackList.tsx:83-87       提示条自动消失的 RATE_LIMIT_MS 定时器
-//   components/tasks/TaskFeedbackList.tsx:42-44,91-122  锚点 id 与 hash 定位 + 移焦
+//   modules/collaboration/application/taskFeedback.ts  插入 + 排进蒸馏 + distilled 置位
+//   modules/collaboration/inbound/http/taskFeedbackRoutes.ts  两个 404 分支逐字节同形（含带引号文案）
+//   shared/schemas/taskFeedback.ts  bodyMd trim + 1..4000
+//   components/tasks/TaskFeedbackList.tsx
+//     RATE_LIMIT_MS（本文件在运行时读它，见下）；闸门判据与「被挡则不发请求、不清草稿」；
+//     提交成功才清空草稿（用作提交完成的真实信号）；提示条自动消失的 RATE_LIMIT_MS 定时器；
+//     锚点 id 与 hash 定位 + 移焦
 
 import { expect, type Page } from '@playwright/test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -64,9 +63,9 @@ const FEEDBACK_LIST_SOURCE = join(
 /**
  * 冷却窗口的长度**从生产源码里读出来**，不在用例里另拍一个数。
  *
- * 单一事实源是 `TaskFeedbackList.tsx:40` 的 `const RATE_LIMIT_MS = 3000`——同一个常量
- * 同时管两件事：闸门判据 `Date.now() - lastSubmitAt < RATE_LIMIT_MS`（同文件 130-131）
- * 与提示条自动消失的定时器 `setTimeout(…, RATE_LIMIT_MS)`（同文件 83-87）。下面「差 1ms
+ * 单一事实源是 `TaskFeedbackList.tsx` 的 `const RATE_LIMIT_MS = 3000`——同一个常量
+ * 同时管两件事：闸门判据 `Date.now() - lastSubmitAt < RATE_LIMIT_MS`
+ * 与提示条自动消失的定时器 `setTimeout(…, RATE_LIMIT_MS)`。下面「差 1ms
  * 仍被挡 / 正好到点就放行」两条边界断言都由它推导，所以它一旦改名或改值，必须在这里
  * 当场炸出一句人话——而不是让那两条断言以「莫名其妙超时」的形态红，让接手的人从头查起。
  */
@@ -278,8 +277,8 @@ test('连点要被拦住：一次手抖不该往同一个任务里灌两条一�
 
   // ——为什么这一条**不能**靠墙钟等待（旧写法在 CI 上真红过，commit 188dda224）——
   //
-  // 闸门判的是浏览器里的 `Date.now() - lastSubmitAt`（`TaskFeedbackList.tsx:130-131`），
-  // 而窗口起点 `lastSubmitAt` 打在「上一次**被放行的点击**」那一刻（同文件 135），既不是
+  // 闸门判的是浏览器里的 `Date.now() - lastSubmitAt`（`TaskFeedbackList.tsx`），
+  // 而窗口起点 `lastSubmitAt` 打在「上一次**被放行的点击**」那一刻，既不是
   // 那一行落库的时刻，更不是测试进程观察到它的时刻。旧写法在两次点击之间夹了一次服务端
   // 轮询（`expect.poll` 还带 100/250/500/1000ms 的退避量化），CI 一忙，这段间隔就可能超过
   // RATE_LIMIT_MS：第二次点击于是被**合法**放行、提示条根本不该出现，用例白等 15 秒然后红。
@@ -305,11 +304,11 @@ test('连点要被拦住：一次手抖不该往同一个任务里灌两条一�
   // 第一条：正常写进去，把节流窗口的起点打在 `windowStart` 上。
   await page.getByTestId('task-feedback-textarea').fill(NOTE_TWO)
   await page.getByTestId('task-feedback-submit').click()
-  // 真实信号：组件是在 mutation 成功回调里才清空草稿的（`TaskFeedbackList.tsx:76-79`）。
+  // 真实信号：组件是在 mutation 成功回调里才清空草稿的（`TaskFeedbackList.tsx`）。
   // 等这个，而不是等「一秒应该够了吧」——不成立就说明这一条压根没提交成功。
   await expect(page.getByTestId('task-feedback-textarea')).toHaveValue('')
   expect(submits.length, '第一条根本没发出去 —— 后面整条连点链路都无从谈起').toBe(1)
-  // 草稿被清空 ⇒ POST 已经成功返回；服务端是先落库再回包（`modules/collaboration/application/taskFeedback.ts:39-61`），
+  // 草稿被清空 ⇒ POST 已经成功返回；服务端是先落库再回包（collaboration 的 `taskFeedback.ts`），
   // 所以这里既不用轮询也不用等待，行数必须已经加一。
   const baseline = rowsBefore + 1
   expect((await feedbackRows()).length, '提交回了成功，库里却没有这一行').toBe(baseline)
@@ -328,7 +327,7 @@ test('连点要被拦住：一次手抖不该往同一个任务里灌两条一�
   expect((await feedbackRows()).length, '被闸住的那一下还是往任务里灌进了一行').toBe(baseline)
 
   // ②b 窗口到底有多长，也按源码常量钉到边界上，而不是「等个三秒差不多了」。
-  //     先等提示条自己消失——它由同一个 RATE_LIMIT_MS 定时器驱动（`TaskFeedbackList.tsx:83-87`）
+  //     先等提示条自己消失——它由同一个 RATE_LIMIT_MS 定时器驱动（`TaskFeedbackList.tsx`）
   //     且走真实时间，等它消失就是「界面已解锁」的真实信号；余量给足，慢机器上晚几百毫秒无妨。
   //     提示条不肯消失 ⇒ 人被永久卡在只读状态里，再也写不进第二条。
   const bannerGone = { timeout: RATE_LIMIT_MS + 12_000 }

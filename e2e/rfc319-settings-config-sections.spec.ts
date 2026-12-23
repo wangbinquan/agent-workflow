@@ -41,31 +41,40 @@
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链——外链会被 CI 的
 // markdown link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/components/RuntimeList.tsx:410-425      claude 专属字段在协议切换时归零
-//   packages/frontend/src/components/RuntimeList.tsx:576-594      isSandbox Switch + extraArgs ChipsInput 只在 !isOpencode 渲染
-//   packages/frontend/src/components/RuntimeList.tsx:378-388      config-dir 两格的内联错误与 Save 闸
-//   packages/backend/src/routes/runtimes.ts:230-262               POST /api/runtimes/probe —— 能力门在 smokeRuntime **之前**
-//   packages/backend/src/routes/runtimes.ts:264-300               POST /api/runtimes —— 预检 smoke 之前同一道门
-//   packages/backend/src/modules/runtime-management/application/runtimeRegistry.ts#createRuntimeRegistryApplication  assertRuntimeSpawnCapabilities（RFC-317 T71）
-//   packages/backend/src/modules/runtime-management/application/runtimeRegistry.ts#createRuntimeRegistryApplication  validateExtraArgs：协议门 / 平台自有 flag / 裸值 token
-//   packages/backend/src/modules/runtime-management/domain/runtimeProfile.ts  validateConfigDirName / validateConfigDirEnv
-//   packages/shared/src/runtimeConfigDir.ts:52-95                 RESERVED_SPAWN_ENV + 两个共享判据（env 名大小写不敏感）
-//   packages/frontend/src/routes/settings.tsx:1766-1789           System agents 的「一个 Save 两个端点」顺序
-//   packages/frontend/src/components/settings/useFusionAgentDraft.ts:437-455  融合行 PUT /api/agents/<merger>
-//   packages/frontend/src/lib/settings-drafts.ts:38-118           分区最小写入白名单
-//   packages/frontend/src/routes/settings.tsx:709-786             RecoveryTab 的三开关 + 四阈值
-//   packages/backend/src/platform/configuration/mcpSurface.ts:1-20              一个开关关两件事的决定
-//   packages/backend/src/platform/mcp/server.ts:220-223           /api/mcp 的 mcp-surface-disabled
-//   packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes  POST /api/auth/pats 的 token-issuance-disabled
-//   packages/backend/src/platform/http/routeRegistry.ts#routeMetaGate  mcp_only 令牌的 REST 用途门（本文件用 general 令牌绕开它）
-//   packages/frontend/src/routes/settings.tsx:2050-2085           RenderingTab 的连通性测试四分支
-//   packages/backend/src/modules/system-operations/inbound/http/plantumlRoutes.ts#mountPlantumlRoutes  代理的五种响应 + 两道体积闸
-//   packages/backend/src/platform/http/plantuml.ts:140-185             三步回退链与 error-svg 早停
-//   packages/backend/src/modules/task-execution/application/launchConfiguration.ts#applyRuntimeConfiguration  per-node 超时 / 重试 / 会话重启预算的启动期解析
-//   packages/backend/src/services/startTaskDeps.ts:51             每次启动都重读一次 config
-//   packages/backend/src/modules/task-execution/application/taskAgentRun.ts#runNode  `node-timeout: exceeded {N}ms`
-//   packages/backend/src/modules/task-execution/engine/node/agent-single/runAgentSingleNode.ts#runAgentSingleNode  maxRetries = retryAttemptCap(F,R) - 1
-//   packages/shared/src/prompt.ts:1275-1278                       retryAttemptCap = (1+F)×(1+R)
+//   packages/frontend/src/components/RuntimeList.tsx
+//     claude 专属字段在协议切换时归零；isSandbox Switch + extraArgs ChipsInput 只在 !isOpencode 渲染；
+//     config-dir 两格的内联错误与 Save 闸
+//   packages/backend/src/modules/runtime-management/application/runtimeManagement.ts
+//     POST /api/runtimes/probe 与 POST /api/runtimes 的预检：能力门都在 smokeRuntime **之前**
+//   packages/backend/src/modules/runtime-management/application/runtimeRegistry.ts
+//     assertRuntimeSpawnCapabilities（RFC-317 T71）；
+//     validateExtraArgs：协议门 / 平台自有 flag / 裸值 token
+//   packages/backend/src/modules/runtime-management/domain/runtimeProfile.ts
+//     validateConfigDirName / validateConfigDirEnv
+//   packages/shared/src/runtimeConfigDir.ts  RESERVED_SPAWN_ENV + 两个共享判据（env 名大小写不敏感）
+//   packages/frontend/src/routes/settings.tsx  System agents 的「一个 Save 两个端点」顺序
+//   packages/frontend/src/components/settings/useFusionAgentDraft.ts  融合行 PUT /api/agents/<merger>
+//   packages/frontend/src/lib/settings-drafts.ts  分区最小写入白名单
+//   packages/frontend/src/routes/settings.tsx  RecoveryTab 的三开关 + 四阈值
+//   packages/backend/src/platform/configuration/mcpSurface.ts  一个开关关两件事的决定
+//   packages/backend/src/platform/mcp/server.ts  /api/mcp 的 mcp-surface-disabled
+//   packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts
+//     POST /api/auth/pats 的 token-issuance-disabled
+//   packages/backend/src/platform/http/routeRegistry.ts
+//     mcp_only 令牌的 REST 用途门（本文件用 general 令牌绕开它）
+//   packages/frontend/src/routes/settings.tsx  RenderingTab 的连通性测试四分支
+//   packages/backend/src/modules/system-operations/inbound/http/plantumlRoutes.ts
+//     代理的五种响应 + 两道体积闸
+//   packages/backend/src/platform/http/plantuml.ts  三步回退链与 error-svg 早停
+//   packages/backend/src/modules/task-execution/application/launchConfiguration.ts
+//     per-node 超时 / 重试 / 会话重启预算的启动期解析
+//   packages/backend/src/modules/task-execution/composition/launchConfiguration.ts
+//     每次启动都重读一次 config
+//   packages/backend/src/modules/task-execution/application/taskAgentRun.ts
+//     `node-timeout: exceeded {N}ms`
+//   packages/backend/src/modules/task-execution/engine/node/agent-single/runAgentSingleNode.ts
+//     maxRetries = retryAttemptCap(F,R) - 1
+//   packages/backend/src/platform/contracts/retryAttemptCap.ts  retryAttemptCap = (1+F)×(1+R)
 //
 // 与既有覆盖的分工（务必不重复）：
 //   · `e2e/rfc319-settings-sections.spec.ts` —— 保存**机制**本身（分区导航 / 回执 /
@@ -89,7 +98,7 @@
 // 「红了几条」归因）。每条用例自带夹具、自己 seed 前置配置，互不承接状态。
 //   · `daemon`      —— 设置页各分区用。`stubMode: 'slow'` + `STUB_OPENCODE_HOLD_FILE`：
 //     hold 文件本身**从不创建**，只借用 stub 在启动早期写下的 `<hold>.started`
-//     当作「这个二进制真的被拉起来过」的证据（mode-slow.ts:62-70，该写入排在
+//     当作「这个二进制真的被拉起来过」的证据（mode-slow.ts，该写入排在
 //     `requireOutputOpen` 之前，所以冒烟提示词不带 RFC-200 信封也照样留痕）。
 //   · `budgetDaemon` —— CFG-X1 专用。同样的 hold 通道（用来把一个节点确定性地挂住
 //     以触发 per-node 超时），外加 `STUB_OPENCODE_SKIP_ENVELOPE=1`：不挂住时 stub
@@ -107,7 +116,7 @@ import { startDaemon, type DaemonHandle } from './harness'
 
 test.setTimeout(240_000)
 
-/** 融合面背后的内置 Agent 行（useFusionAgentDraft.ts:17）。 */
+/** 融合面背后的内置 Agent 行（useFusionAgentDraft.ts）。 */
 const SKILL_MERGER_AGENT_ID = '00000000000000000000000001'
 
 let daemon: DaemonHandle
@@ -306,7 +315,7 @@ test('RFC-319 CFG-18：extraArgs / IS_SANDBOX 只对 claude-code 露面；非法
 
   // ① 协议默认 opencode 时，两个 claude 专属控件都不该出现。露出来的后果不是
   //    「多一个没用的框」——用户会填进去、点保存、被服务端 422 打回
-  //    （runtimeRegistry.ts:214-219 的 acceptsExtraArgs 能力门），而那条错误
+  //    （runtimeRegistry.ts 的 acceptsExtraArgs 能力门），而那条错误
   //    出现在弹窗底部，与他刚填的那一格隔着半屏。
   await expect(
     dialog.getByTestId('runtime-is-sandbox'),
@@ -381,7 +390,7 @@ test('RFC-319 CFG-18：extraArgs / IS_SANDBOX 只对 claude-code 露面；非法
 
   // ⑤ **本条用例的核心**：非法参数必须在拉起子进程**之前**被拒。
   //    判据不是「接口报错了」，而是「那个二进制根本没被执行」——
-  //    stub 在 mode-slow 的最早期写下 `<hold>.started`（mode-slow.ts:62-70），
+  //    stub 在 mode-slow 的最早期写下 `<hold>.started`（mode-slow.ts），
   //    它就是「进程起来过」的物证。`assertRuntimeSpawnCapabilities` 在
   //    `smokeRuntime` 之前抛出，而响应是在 `smokeRuntime` 之后才写回的，
   //    所以「拿到了响应 + 物证不存在」⇒ 这次请求期间一次子进程都没起。
@@ -488,7 +497,7 @@ test('RFC-319 CFG-19：config-dir 覆盖的保留 env 名（大小写折叠）�
   const nameField = dialog.getByTestId('runtime-config-dir-name')
 
   // ① 保留 env 名：`IS_SANDBOX` 是平台自己写进每次 spawn 的键
-  //    （runtimeConfigDir.ts:52-61）。撞名的后果是两套机制互相覆盖，其中一套
+  //    （runtimeConfigDir.ts）。撞名的后果是两套机制互相覆盖，其中一套
   //    **静默**失效——不会报错，只会在某次任务里表现成「配置目录没生效」。
   await envField.fill('IS_SANDBOX')
   await expect(
@@ -764,7 +773,7 @@ test('RFC-319 CFG-22：只改融合就不再 PUT config；config 被拒时融合
   // ---- 前半：只改融合运行时 ------------------------------------------------
   // 多发一次 config PUT 不会报错、界面也照样显示成功——但它带的是**我进页面时**
   // 的那份 config 快照。同事在这中间改过 commit/memory/merge 的话，这一发就把他的
-  // 改动静默冲回去了（settings.tsx:1770-1773 的注释记的就是这件事）。
+  // 改动静默冲回去了（settings.tsx 的注释记的就是这件事）。
   await pickRuntime(page, 'Fusion runtime', 'claude-code')
   const fusionSaved = page.waitForResponse(
     (r) =>
@@ -794,7 +803,7 @@ test('RFC-319 CFG-22：只改融合就不再 PUT config；config 被拒时融合
   ).toEqual([])
 
   // ---- 后半：config 被拒时，融合一格都不许写 -------------------------------
-  // 顺序是产品的承诺（settings.tsx:1774-1786）：config 先发，融合只在它的
+  // 顺序是产品的承诺（settings.tsx）：config 先发，融合只在它的
   // onSuccess 里提交。倒过来 / 并发发的话，用户看到的是一条「保存失败」的红条，
   // 而融合运行时已经被换掉了——两个资源就此不一致，且没有任何地方能看出来。
   configPuts.length = 0
@@ -1025,11 +1034,11 @@ async function mintPat(name: string): Promise<{ status: number; body: string }> 
   const res = await rawApi('/api/auth/pats', {
     method: 'POST',
     // `general` 而不是默认的 `mcp_only`：本条要同时验证「MCP 关了、REST 不受牵连」，
-    // 而 mcp_only 令牌本来就进不了 REST（platform/http/routeRegistry.ts#routeMetaGate），
+    // 而 mcp_only 令牌本来就进不了 REST（routeRegistry.ts），
     // 用它会让那半条断言恒真。
     //
     // 空矩阵不等于「什么都不能做」：`resolveTokenPermissions`
-    // （shared/schemas/permission.ts:1293-1303）把账号拥有的全部 READ_POINTS
+    // （shared/schemas/permission.ts）把账号拥有的全部 READ_POINTS
     // 无条件并进来，`tasks:read` 正在其中。反过来，**读点不可显式勾选**
     // （grantableMatrixPoints 把 READ_POINTS 排除在外），写成 `scopes:['tasks:read']`
     // 会被 `pat-scope-ungrantable` 拒掉。
@@ -1151,7 +1160,7 @@ const OK_SVG =
   '<title>rfc319 fake renderer</title><rect width="200" height="80" fill="#fff"/></svg>'
 
 /** PlantUML 服务器对**源码有语法错**时的回应形状：4xx + 一张诊断 SVG。
- *  两端都靠 `<svg` + /PlantUML version/i 认它（platform/http/plantuml.ts:72-74）。 */
+ *  两端都靠 `<svg` + /PlantUML version/i 认它（platform/http/plantuml.ts）。 */
 const SYNTAX_ERROR_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="120" viewBox="0 0 400 120">' +
   '<text x="10" y="20">PlantUML version 1.2026.0</text>' +
@@ -1469,11 +1478,11 @@ test('RFC-319 CFG-38：PlantUML 后端代理的五种响应各自成立，鉴权
 // §账本勘误（按源码实际写，见回报④）：账本这一行把六项预算并列成「保存后被新任务
 // 采用」，但源码里只有三项真的进了启动漏斗：
 //   · `defaultPerNodeTimeoutMs` / `defaultNodeRetries` / `sessionRestartBudget`
-//     —— `modules/task-execution/application/launchConfiguration.ts#applyRuntimeConfiguration` 逐条读进 StartTaskDeps。
+//     —— `modules/task-execution/application/launchConfiguration.ts` 逐条读进启动配置。
 //   · `defaultPerTaskMaxDurationMs` / `defaultPerTaskMaxTotalTokens` —— **刻意**不接线：
 //     RFC-108 PR-B 把自动接线撤了（存量 config 持久化着旧的 1h 默认值，一旦消费会
 //     被 limits ticker 当硬上限取消任务，而 canceled 不可 resume），
-//     `packages/backend/tests/rfc108-launch-budget-timeout-floor.test.ts:50-56` 正面锁着
+//     `packages/backend/tests/rfc108-launch-budget-timeout-floor.test.ts` 正面锁着
 //     「不许泄漏这两个字段」。
 //   · `largeOutputThresholdBytes` —— 全仓零消费方（只出现在配置 schema / 设置页 /
 //     最小写入白名单里）。
@@ -1622,7 +1631,7 @@ test('RFC-319 CFG-X1：Limits 的执行预算保存后被新任务采用——�
 
   // ---- 采用验证（一）：per-node 超时 --------------------------------------
   // 把 stub 确定性地挂住，让节点除了被超时杀掉之外没有别的结局。
-  // 判据是**逐字的数值**（runner.ts:1956-1958 的 `node-timeout: exceeded {N}ms`）：
+  // 判据是**逐字的数值**（taskAgentRun.ts 的 `node-timeout: exceeded {N}ms`）：
   // 只断言「任务失败了」是恒真的——它在这条链路上本来就会失败。
   writeFileSync(budgetHoldFile, '')
   let timeoutTaskId: string
@@ -1668,7 +1677,7 @@ test('RFC-319 CFG-X1：Limits 的执行预算保存后被新任务采用——�
 
   // ---- 采用验证（二）：重试预算 -------------------------------------------
   // 这一次不挂住：stub 秒退且不吐信封 ⇒ 节点以 envelope-missing 失败 ⇒ 走重试链。
-  // attempt 上限 = (1+1)×(1+1) = 4（shared/prompt.ts:1275-1278）。
+  // attempt 上限 = (1+1)×(1+1) = 4（platform/contracts/retryAttemptCap.ts）。
   // 两次启动、两组不同的预算、两个不同的观测值——单看任何一次都可能是巧合。
   const retryTaskId = await launchBudgetTask(workflowId, 'rfc319-cfgx1-retries')
   expect(await waitForTerminal(retryTaskId, 120_000), '不吐信封的节点没让任务收敛成失败').toBe(

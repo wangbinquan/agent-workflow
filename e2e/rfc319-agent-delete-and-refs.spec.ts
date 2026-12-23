@@ -7,9 +7,9 @@
 //   * `e2e/agent-authoring.spec.ts` —— 只跑「建 / 改 / 存」：新建表单落库（AGENT-01）、
 //     只改描述其余字段不丢（AGENT-04/23）、陈旧保存被拒（AGENT-07）、插件完整性闸（T32）。
 //     它一次都没删过代理，也没碰过左栏列表。
-//   * `e2e/ux-consistency.spec.ts:505-560` —— 借 `/agents` 页量响应式断点与脏点焦点，
+//   * `e2e/ux-consistency.spec.ts` —— 借 `/agents` 页量响应式断点与脏点焦点，
 //     用的是一个空壳 fixture 代理，从不看卡片徽章、不搜索、不删除。
-//   * `e2e/rfc223-tenant-identity.spec.ts:148-166` —— 走过一次 **MCP** 的
+//   * `e2e/rfc223-tenant-identity.spec.ts` —— 走过一次 **MCP** 的
 //     More→Delete→输入名称，但那是另一类资源，代理侧四条 409 拒删闸一条都不在其中。
 //   * `split-search` 这个 testid 在本文件之前的全仓 e2e 里**一次都没出现过**——
 //     左栏搜索框从来没被点过。
@@ -53,43 +53,43 @@
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check
 // 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/agents.tsx:57-136           列表卡片投影（runtime / 端口数 / private / owner / builtin / aggregator）
-//   packages/frontend/src/routes/agents.tsx:94-102            searchText：把卡片上可见的事实并进过滤面
-//   packages/frontend/src/routes/agents.tsx:105-134           badges 各 chip 的渲染条件与顺序
-//   packages/frontend/src/routes/agents.tsx:150-153           emptyList / emptyDescription / onRetry 接线
-//   packages/frontend/src/components/split/ResourceSplitPage.tsx:364-368  split-count 只在 items 有值时渲染
-//   packages/frontend/src/components/split/ResourceSplitPage.tsx:380-400  loading / ErrorBanner / 真空态 vs 无匹配空态
-//   packages/frontend/src/components/split/ResourceSplitPage.tsx:345-348  clearSearch：清空 + 焦点还给搜索框
-//   packages/frontend/src/lib/resource-card-filter.ts:15-20    title / subtitle / searchText 三面过滤
-//   packages/frontend/src/components/DetailHeaderActions.tsx:120-130      More 触发键
-//   packages/frontend/src/components/DetailHeaderActions.tsx:152-161      More 里的 Delete 动作项
-//   packages/frontend/src/components/DetailHeaderActions.tsx:181-199      ConfirmDialog 接线（confirmName → typedConfirm）
-//   packages/frontend/src/components/ConfirmDialog.tsx:82-90   trim + 精确相等；键盘提交走同一道门
-//   packages/frontend/src/components/ConfirmDialog.tsx:96-108  只有 fulfilled 才关；reject 留在原地并显错
-//   packages/frontend/src/components/ConfirmDialog.tsx:97-100  交给调用方的是用户的敲击，不是 expected 常量
-//   packages/frontend/src/routes/agents.detail.tsx:134-156     del mutation：confirm=typedConfirm + 双 fence + 成功后回列表
-//   packages/frontend/src/components/ErrorDetails.tsx:103-116  principal-aware 名单按名字渲染
-//   packages/frontend/src/components/ErrorDetails.tsx:118-129  legacy 裸数组只出计数（ACL 铁律）
-//   packages/frontend/src/i18n/en-US.ts:3219-3223              deleteConfirm 三条文案
-//   packages/frontend/src/i18n/en-US.ts:3359-3375              agents.* 列表文案
-//   packages/frontend/src/i18n/en-US.ts:7656-7669              errorDetails 名单 / 计数文案
-//   packages/frontend/src/i18n/en-US.ts:7959-7973              四条拒删文案 + hint
-//   packages/backend/src/routes/agents.ts:109-115              GET /api/agents：先剥 builtin，再按 ACL 过滤
-//   packages/backend/src/routes/agents.ts:305-330              DELETE 顺序：404 → builtin → 授权 → confirm → fence → 业务闸
-//   packages/backend/src/platform/http/deleteConfirm.ts:44-66       delete-confirm-required / -mismatch（精确比较，不 trim）
-//   packages/backend/src/modules/resource-catalog/infrastructure/agentPersistenceSemantics.ts#assertNotReferenced             agent-launching
-//   packages/backend/src/modules/resource-catalog/infrastructure/agentPersistenceSemantics.ts#assertNotReferenced             agent-in-use（工作流定义引用）
-//   packages/backend/src/modules/resource-catalog/infrastructure/agentPersistenceSemantics.ts#assertNotReferenced             agent-dependency-still-referenced
-//   packages/backend/src/modules/resource-catalog/infrastructure/agentPersistenceSemantics.ts#assertNotReferenced             agent-tasks-active（只拦非终态）
-//   packages/backend/src/modules/resource-catalog/infrastructure/agentPersistenceSemantics.ts#assertNotReferenced             agent-scheduled-referenced
-//   packages/backend/src/modules/resource-catalog/infrastructure/referenceLookup.ts#createWorkflowAgentReferenceLookup（按 node.agentId 判定）
-//   packages/backend/src/modules/resource-catalog/domain/scheduledTaskRefs.ts:12-27   引用判定**不看** enabled
-//   packages/backend/src/modules/resource-catalog/domain/resourceAccess.ts  discloseRefsSync：{visible[], hiddenCount}
-//   packages/backend/src/modules/resource-catalog/domain/resourceAccess.ts  discloseScheduleRefs
-//   packages/backend/src/modules/resource-catalog/domain/systemResources.ts:53-60     isBuiltinRow / excludeBuiltinAgents
-//   packages/shared/src/schemas/agent.ts:448-452               DeleteAgentSchema（strict：confirm + 双 fence）
-//   packages/shared/src/schemas/permission.ts:955-1004         user 预设自带 agents:* / workflows:* / scheduled-tasks:*
-//   packages/system-mocks/src/runtime/mode-slow.ts:62-73       STUB_OPENCODE_HOLD_FILE：把「回合还在飞」做成确定性
+//   packages/frontend/src/routes/agents.tsx
+//     列表卡片投影（runtime / 端口数 / private / owner / builtin / aggregator）；
+//     searchText：把卡片上可见的事实并进过滤面；badges 各 chip 的渲染条件与顺序；
+//     emptyList / emptyDescription / onRetry 接线
+//   packages/frontend/src/components/split/ResourceSplitPage.tsx
+//     split-count 只在 items 有值时渲染；loading / ErrorBanner / 真空态 vs 无匹配空态；
+//     clearSearch：清空 + 焦点还给搜索框
+//   packages/frontend/src/lib/resource-card-filter.ts  title / subtitle / searchText 三面过滤
+//   packages/frontend/src/components/DetailHeaderActions.tsx
+//     More 触发键；More 里的 Delete 动作项；ConfirmDialog 接线（confirmName → typedConfirm）
+//   packages/frontend/src/components/ConfirmDialog.tsx
+//     trim + 精确相等；键盘提交走同一道门；只有 fulfilled 才关；reject 留在原地并显错；
+//     交给调用方的是用户的敲击，不是 expected 常量
+//   packages/frontend/src/routes/agents.detail.tsx
+//     del mutation：confirm=typedConfirm + 双 fence + 成功后回列表
+//   packages/frontend/src/components/ErrorDetails.tsx
+//     principal-aware 名单按名字渲染；legacy 裸数组只出计数（ACL 铁律）
+//   packages/frontend/src/i18n/en-US.ts
+//     deleteConfirm 三条文案；agents.* 列表文案；errorDetails 名单 / 计数文案；四条拒删文案 + hint
+//   packages/backend/src/modules/resource-catalog/application/agents/agentApplication.ts
+//     GET /api/agents：先剥 builtin，再按 ACL 过滤；
+//     DELETE 顺序：404 → builtin → 授权 → confirm → fence → 业务闸
+//   packages/backend/src/platform/http/deleteConfirm.ts
+//     delete-confirm-required / -mismatch（精确比较，不 trim）
+//   packages/backend/src/modules/resource-catalog/infrastructure/agentPersistenceSemantics.ts
+//     assertNotReferenced 的拒删码：agent-launching；agent-in-use（工作流定义引用）；
+//     agent-dependency-still-referenced；agent-tasks-active（只拦非终态）；agent-scheduled-referenced
+//   packages/backend/src/modules/resource-catalog/infrastructure/referenceLookup.ts
+//     createWorkflowAgentReferenceLookup（按 node.agentId 判定）
+//   packages/backend/src/modules/resource-catalog/domain/scheduledTaskRefs.ts  引用判定**不看** enabled
+//   packages/backend/src/modules/resource-catalog/domain/resourceAccess.ts
+//     discloseRefsSync：{visible[], hiddenCount}；discloseScheduleRefs
+//   packages/backend/src/modules/resource-catalog/domain/systemResources.ts
+//     isBuiltinRow / excludeBuiltinAgents
+//   packages/shared/src/schemas/agent.ts  DeleteAgentSchema（strict：confirm + 双 fence）
+//   packages/shared/src/schemas/permission.ts  user 预设自带 agents:* / workflows:* / scheduled-tasks:*
+//   packages/system-mocks/src/runtime/mode-slow.ts  STUB_OPENCODE_HOLD_FILE：把「回合还在飞」做成确定性
 //
 // 执行模型：全文件共用一个 daemon。stub 用 `slow` 模式并挂上
 // `STUB_OPENCODE_HOLD_FILE`：只有 AGENT-11 需要「一条**确定性**停在非终态的任务」，
@@ -100,12 +100,12 @@
 //
 // 一处**刻意的环境设置**：daemon 跑在一个预先写好 `.demo-seeded` 标记的 home 上，
 // 于是 RFC-307 的样例内容（`[demo] reviewer` 等）不会被种下
-// （bootstrap/demoSeed.ts#resourceCatalogSeedInput 的 marker 门；标记路径见 platform/configuration/installationPaths.ts:56-58）。
+// （bootstrap/demoSeed.ts 的 marker 门；标记路径见 platform/configuration/installationPaths.ts）。
 // 理由不是「样例碍事」，而是它把本行要验的状态**变得不可达**：`[demo] reviewer`
-// 是 `__system__` 名下的 **public** 行（demoSeed.ts:38-42、:156-158），对每个账号都可见，
+// 是 `__system__` 名下的 **public** 行（demoSeed.ts），对每个账号都可见，
 // 于是任何账号的代理列表都永远不为空——AGENT-08 的「删完回到空态列表」与 AGENT-40 的
 // 「真空态」就再也走不到。而「样例已经被删掉的实例」是产品明文支持的一等状态
-// （demoSeed.ts:11-17 规则 1：deleted stays deleted），这里模拟的正是它。
+// （demoSeed.ts：每个安装只种一次，deleted stays deleted），这里模拟的正是它。
 // 顺带把「这个账号看到的恰好是它自己建的那几条」重新变成一条可断言的强事实。
 
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
@@ -206,7 +206,7 @@ async function json<T>(token: string, path: string, init: RequestInit | undefine
 }
 
 /** 工作流 DELETE 的 body 需要一个合法 ULID 形状的 clientMutationId
- *  （schemas/workflow.ts:461-474 的 DeleteWorkflowSchema）。 */
+ *  （schemas/workflow.ts 的 DeleteWorkflowSchema）。 */
 function newMutationId(): string {
   const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
   let out = '01'
@@ -330,7 +330,7 @@ async function openDeleteConfirm(page: Page): Promise<void> {
 
 test.beforeAll(async () => {
   // hold 文件此刻**不存在** —— stub 只在文件存在时才扣住一回合
-  // （mode-slow.ts:62-73），所以除 AGENT-11 外的用例完全不受影响。
+  // （mode-slow.ts），所以除 AGENT-11 外的用例完全不受影响。
   holdDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-agentdel-hold-'))
   holdFile = join(holdDir, 'hold')
 
@@ -694,7 +694,7 @@ test('AGENT-08 / AGENT-13 删除代理：确认名逐字对上才放行，删完
   expect(casing.status, '大小写不同也放行 ⇒ 「逐字确认」名不副实').toBe(422)
   expect((JSON.parse(casing.body) as RefusalBody).code).toBe('delete-confirm-mismatch')
 
-  // 确认闸必须排在 fence 校验**之前**（routes/agents.ts:312-321 的注释就是这条）：
+  // 确认闸必须排在 fence 校验**之前**（agentApplication.ts 的 delete 就是这个顺序）：
   // 名字错 + 版本也错时，用户该看到的是「名字不对」，而不是一个他无从下手的版本冲突。
   const bothWrong = await deleteAgentRequest(owner, victim, {
     confirm: `${victim.name}-2`,
@@ -752,7 +752,7 @@ test('AGENT-08 / AGENT-13 删除代理：确认名逐字对上才放行，删完
       '名字只是「差不多」按钮就亮了 ⇒ 用户会在没意识到的情况下删掉另一个代理',
     ).toBeDisabled()
 
-    // 键盘提交必须走**同一道门**（ConfirmDialog.tsx:164-166 的 Enter 分支）：
+    // 键盘提交必须走**同一道门**（ConfirmDialog.tsx 的 Enter 分支）：
     // 只把按钮置灰而放行回车，等于给最容易误触的那条路开了后门。
     await confirmInput.press('Enter')
     await expect(
@@ -784,12 +784,12 @@ test('AGENT-08 / AGENT-13 删除代理：确认名逐字对上才放行，删完
     )
     // 整页只发出过**一笔**删除，且它带的正是 trim 后的用户敲击。这条断言抓两类回归：
     //   * 多出一笔 ⇒ 上面那次名字不匹配的回车把请求打出去了，前端那道门没关；
-    //   * confirm 带着空格 ⇒ 没 trim 就发，服务端是精确比较（deleteConfirm.ts:57-64），
+    //   * confirm 带着空格 ⇒ 没 trim 就发，服务端是精确比较（deleteConfirm.ts），
     //     从别处复制名字粘贴进来的用户会永远删不掉这个代理。
     // 说清楚这条**抓不到**什么，免得后人以为它管得更宽：「前端把 expected 常量回填成
     // confirm」在这个接缝上不可观测——按钮只在 typed === expected 时才亮，两者此刻
     // 逐字相同，发哪一个在线上都是同一串字节。那一格由前端单测锁
-    //（ConfirmDialog.tsx:97-100 的注释即此意），不是这里。
+    //（ConfirmDialog.tsx 的注释即此意），不是这里。
     expect(
       deleteAttempts,
       '删除端点收到的请求笔数 / confirm 内容不对 ⇒ 键盘旁路，或没 trim 就发，' +
@@ -1043,7 +1043,7 @@ test('AGENT-11 删除还有非终态单代理任务的代理：409 agent-tasks-a
   })
 
   // 先把一条任务**确定性**地扣在非终态：stub 起来后先落 `<hold>.started`
-  // 再进等待循环（mode-slow.ts:62-73），看到它就说明这一回合确实在飞，不靠 sleep 猜时序。
+  // 再进等待循环（mode-slow.ts），看到它就说明这一回合确实在飞，不靠 sleep 猜时序。
   writeFileSync(holdFile, '')
   const task = await json<TaskRow>(
     owner.token,
@@ -1106,7 +1106,7 @@ test('AGENT-11 删除还有非终态单代理任务的代理：409 agent-tasks-a
       '界面上不说是「还有任务在跑」⇒ 用户会以为是权限或系统故障，跑去问管理员',
     ).toContainText('This agent still has non-terminal tasks; cancel or wait before deleting.')
     // taskIds 是**未经可见性过滤**的裸数组，按 ACL 铁律只能出计数、不能出名字/id
-    // （ErrorDetails.tsx:118-129）。这一格若变成点名，等于把别人的任务标识泄漏进错误提示。
+    // （ErrorDetails.tsx）。这一格若变成点名，等于把别人的任务标识泄漏进错误提示。
     await expect(
       dialog,
       '把裸任务 id 数组渲染成了名单 ⇒ 越过了 ACL 铁律，错误提示成了枚举他人任务的信道',
@@ -1163,7 +1163,7 @@ test('AGENT-12 删除被定时任务引用的代理：409 agent-scheduled-refere
   // 刻意用**停用**的定时任务：①它绝不会在用例期间自己触发，从而把「拒删」
   // 与 AGENT-11 的非终态任务闸彻底隔开（两条闸在同一段事务里，触发了就会串味）；
   // ②它同时锁住一条更强的语义——引用判定不看 enabled
-  // （scheduledTaskRefs.ts:12-27）。停用只是「现在不跑」，随时可以重新启用，
+  // （scheduledTaskRefs.ts）。停用只是「现在不跑」，随时可以重新启用，
   // 那时引用早已悬空。
   const schedule = await json<ScheduledTaskRow>(
     owner.token,

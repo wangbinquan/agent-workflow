@@ -20,15 +20,16 @@
 // 里那条「带 ctrl/meta/alt/shift 一律不接管」的守卫，只有真键盘事件才试得出来）。
 //
 // 判据取自源码单一事实源：
-//   shared/reviewMultiDoc.ts:281-303   inheritSelection：继承非 unselected 的选择，内容变了 ⇒ stale
-//   modules/collaboration/application/review/reviewDispatch.ts#dispatchReviewNodeUnlocked  新一轮逐项按 path→index 继承并写 selection_stale
-//   modules/collaboration/application/review/reviewQueries.ts#buildRoundMember  stale = selectionStale === true 出到 ReviewDetail.documents
-//   services/review.ts:2912            人一旦重新表态，stale 归 false
-//   routes/reviews.tsx:203-210         列表多文档徽标
-//   routes/reviews.tsx:355-415         RoundRows：多文档按轮展开，非当前轮的 Open 带 ?round=
-//   components/review/MultiDocReviewView.tsx:366-405  历史轮不渲染整轮决策按钮
-//   components/review/MultiDocReviewView.tsx:445-462  只读横幅（点名第几轮 + 该轮决策）
-//   lib/review/multiDocHotkeys.ts:20-41  q/w = 接受 / 不接受；带修饰键一律不接管
+//   shared/reviewMultiDoc.ts  inheritSelection：继承非 unselected 的选择，内容变了 ⇒ stale
+//   modules/collaboration/application/review/reviewDispatch.ts
+//     新一轮逐项按 path→index 继承并写 selection_stale
+//   modules/collaboration/application/review/reviewQueries.ts
+//     stale = selectionStale === true 出到 ReviewDetail.documents
+//   modules/collaboration/infrastructure/review/reviewRouteStore.ts  人一旦重新表态，stale 归 false
+//   routes/reviews.tsx  列表多文档徽标；RoundRows：多文档按轮展开，非当前轮的 Open 带 ?round=
+//   components/review/MultiDocReviewView.tsx
+//     历史轮不渲染整轮决策按钮；只读横幅（点名第几轮 + 该轮决策）
+//   lib/review/multiDocHotkeys.ts  q/w = 接受 / 不接受；带修饰键一律不接管
 
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -299,7 +300,7 @@ test.beforeAll(async () => {
 
   // ── 单文档对照组：证明「多文档徽标」「按轮展开」不是无条件渲染 ──────────────
   // 单 markdown 端口做 review 源 ⇒ 单文档 approved_doc 形态
-  // （shared/reviewMultiDoc.ts:96-108）。评审节点的源**必须**是 agent 节点
+  // （shared/reviewMultiDoc.ts）。评审节点的源**必须**是 agent 节点
   // （validator: review-input-source-not-markdown），所以这里借 business stub 里
   // 唯一一个输入可由纯文本喂饱的分支（quality-gate）产出那一篇 markdown。
   const singleWf = await api<{ id: string; version: number }>('/api/workflows', {

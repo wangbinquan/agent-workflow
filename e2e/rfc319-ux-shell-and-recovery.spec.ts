@@ -29,23 +29,23 @@
 //     一个写着「just now」的十分钟前的行做判断。
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链）：
-//   * 深链接存原样：packages/frontend/src/routes/__root.tsx:38-48（`location.href` 而非 pathname）
-//   * 开放重定向防线：packages/frontend/src/routes/auth.tsx:29-32（`^\/(?![/\\])`）
-//   * 登录后落回：packages/frontend/src/routes/auth.tsx:206
-//   * 预览页的「链接无效」态：packages/frontend/src/routes/tasks.preview.tsx:71-77
-//   * 一次性 token 解析与擦除：packages/frontend/src/lib/bootstrap-token.ts:18-29
-//     与 packages/frontend/src/routes/__root.tsx:24-37
-//   * 交接页跳转：packages/frontend/src/routes/auth.tsx:168、:34-36
-//   * 授权未解出时的挂起态：packages/frontend/src/components/shell/AppShell.tsx:108-124、224-252
-//   * WS 重连与退避：packages/frontend/src/hooks/useWebSocket.ts:236-247、249-254
-//   * 重连补偿：packages/frontend/src/hooks/useWsInvalidation.ts:117-124
-//     与 packages/frontend/src/hooks/useMemoryWs.ts:69-73（`reconcileOnOpen: broadSurface`）
-//   * 巡览进度持久化：packages/frontend/src/components/tour/SpotlightTour.tsx:66-103、119-133
-//   * 首启屏与三条流程：packages/frontend/src/components/Onboarding.tsx:93、124-150
-//     与 packages/frontend/src/routes/onboarding.tsx:24-28
-//   * 剪贴板兜底：packages/frontend/src/lib/clipboard.ts:11-21、23-66
-//   * 共享 30s 时钟：packages/frontend/src/hooks/useNowTick.ts:11-36
-//     与 packages/frontend/src/components/RelativeTime.tsx:20-48
+//   * 深链接存原样：packages/frontend/src/routes/__root.tsx（`location.href` 而非 pathname）
+//   * 开放重定向防线：packages/frontend/src/routes/auth.tsx（`^\/(?![/\\])`）
+//   * 登录后落回：packages/frontend/src/routes/auth.tsx
+//   * 预览页的「链接无效」态：packages/frontend/src/routes/tasks.preview.tsx
+//   * 一次性 token 解析与擦除：packages/frontend/src/lib/bootstrap-token.ts
+//     与 packages/frontend/src/routes/__root.tsx
+//   * 交接页跳转：packages/frontend/src/routes/auth.tsx
+//   * 授权未解出时的挂起态：packages/frontend/src/components/shell/AppShell.tsx
+//   * WS 重连与退避：packages/frontend/src/hooks/useWebSocket.ts
+//   * 重连补偿：packages/frontend/src/hooks/useWsInvalidation.ts
+//     与 packages/frontend/src/hooks/useMemoryWs.ts（`reconcileOnOpen: broadSurface`）
+//   * 巡览进度持久化：packages/frontend/src/components/tour/SpotlightTour.tsx
+//   * 首启屏与三条流程：packages/frontend/src/components/Onboarding.tsx
+//     与 packages/frontend/src/routes/onboarding.tsx
+//   * 剪贴板兜底：packages/frontend/src/lib/clipboard.ts
+//   * 共享 30s 时钟：packages/frontend/src/hooks/useNowTick.ts
+//     与 packages/frontend/src/components/RelativeTime.tsx
 //
 // 与既有用例的分工（务必不要重复）：
 //   * e2e/identity-access.spec.ts IAM-05/06 —— 「登录表单能进应用 + 三类拒绝可读」。
@@ -194,7 +194,7 @@ test('RFC-319 UX-04: 未登录点开带查询串的深链接，登录后原样�
   await primeAnonymous(page)
 
   // 一条真实会被分享出去的链接：Markdown 预览完全由查询串决定看什么
-  // （routes/tasks.preview.tsx:37-40 的 validateSearch → resolvePreviewSource）。
+  // （routes/tasks.preview.tsx 的 validateSearch → resolvePreviewSource）。
   // 任务 id 是否存在与本条无关：`?path=` 丢了，页面立刻退化成「链接无效」。
   const deepPath = '/tasks/rfc319-ux04-task/preview'
   const deepHref = `${deepPath}?path=docs%2Freport.md&title=Q3+report`

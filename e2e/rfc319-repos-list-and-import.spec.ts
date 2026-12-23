@@ -28,29 +28,28 @@ import { liveSqlitePath } from './storage'
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check 逐条
 // 请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/frontend/src/routes/repos.tsx:190-217          分页查询恒发 limit=50 / view / q / submodules / auto_refresh / cursor
-//   packages/frontend/src/routes/repos.tsx:219-222          facets 来自服务端；isInitialEmpty / noMatches 两个空态分支
-//   packages/frontend/src/routes/repos.tsx:352-373          canOpenBatchDialog：create ∨（execute ∧ 有活跃批次）
-//   packages/frontend/src/routes/repos.tsx:534-560          isInitialEmpty 时连工具条都不渲染
-//   packages/frontend/src/routes/repos.tsx:576-594          repos-empty / repos-no-matches 两个空态
-//   packages/frontend/src/routes/repos.tsx:625-641          「加载更多」尾注（不 disabled，见 RFC-311 注记）
-//   packages/frontend/src/routes/repos.tsx:643-731          行渲染：脱敏 URL / 徽标 / 本地路径 / 分支 / 抓取时间 / 引用数
-//   packages/frontend/src/routes/repos.tsx:678-688          epoch 0 → 「Never synced」，不渲染成「56 年前」
-//   packages/frontend/src/routes/repos.tsx:706-729          canExecute / canDelete 决定行内按钮，两者皆无渲染 em dash
-//   packages/frontend/src/components/repos/BatchImportDialog.tsx:127-165  重开批次时**只读一次**快照
-//   packages/frontend/src/components/repos/BatchImportDialog.tsx:176-206  WS row.update / batch.completed 应用到界面
-//   packages/frontend/src/components/repos/BatchImportDialog.tsx:212-217  订阅路径来自 WS_PATHS.repoImport
-//   packages/frontend/src/components/repos/BatchImportDialog.tsx:293-321  改 URL 重试：空串 = 原 URL 重试
-//   packages/frontend/src/components/VirtualList.tsx:150-163              aria-setsize = 已加载总数
-//   packages/backend/src/modules/source-control/inbound/http/cachedRepoRoutes.ts#mountCachedRepoRoutes  无参 = 旧全量形状；带任一参数 = 分页封套
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1326-1367               q 三列 LIKE / 三个视图 / 游标行值比较
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1441-1452               facets 恒为全量视角
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts:1267                    facets 5s TTL（下面 waitForRepoFacets 的由来）
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryBatchImport.ts:188-224              非法 URL 的行「出生即失败」，不进队列
-//   packages/backend/src/modules/source-control/infrastructure/local/repositoryBatchImport.ts:519-534              rowToWire 两次 redactGitUrl
-//   packages/shared/src/schemas/ws.ts:542                                 WS_PATHS.repoImport
-//   packages/shared/src/schemas/permission.ts:1083-1087                   repos:create/update/delete/execute 是 manager 档
-//   packages/shared/src/schemas/permission.ts:945                         repos:read 在 user 基线里
+//   packages/frontend/src/routes/repos.tsx
+//     分页查询恒发 limit=50 / view / q / submodules / auto_refresh / cursor；
+//     facets 来自服务端；isInitialEmpty / noMatches 两个空态分支；
+//     canOpenBatchDialog：create ∨（execute ∧ 有活跃批次）；isInitialEmpty 时连工具条都不渲染；
+//     repos-empty / repos-no-matches 两个空态；「加载更多」尾注（不 disabled，见 RFC-311 注记）；
+//     行渲染：脱敏 URL / 徽标 / 本地路径 / 分支 / 抓取时间 / 引用数；
+//     epoch 0 → 「Never synced」，不渲染成「56 年前」；
+//     canExecute / canDelete 决定行内按钮，两者皆无渲染 em dash
+//   packages/frontend/src/components/repos/BatchImportDialog.tsx
+//     重开批次时**只读一次**快照；WS row.update / batch.completed 应用到界面；
+//     订阅路径来自 WS_PATHS.repoImport；改 URL 重试：空串 = 原 URL 重试
+//   packages/frontend/src/components/VirtualList.tsx  aria-setsize = 已加载总数
+//   packages/backend/src/modules/source-control/inbound/http/cachedRepoRoutes.ts
+//     无参 = 旧全量形状；带任一参数 = 分页封套
+//   packages/backend/src/modules/source-control/infrastructure/repositoryWorkspaceSqlStore.ts
+//     q 三列 LIKE / 三个视图 / 游标行值比较；facets 恒为全量视角；
+//     facets 5s TTL（下面 waitForRepoFacets 的由来）
+//   packages/backend/src/modules/source-control/infrastructure/local/repositoryBatchImport.ts
+//     非法 URL 的行「出生即失败」，不进队列；rowToWire 两次 redactGitUrl
+//   packages/shared/src/schemas/ws.ts  WS_PATHS.repoImport
+//   packages/shared/src/schemas/permission.ts
+//     repos:create/update/delete/execute 是 manager 档；repos:read 在 user 基线里
 //
 // 与既有覆盖的关系（不重复造轮子）：
 //   · `e2e/main.spec.ts` 的 `RFC-033: batch import remote repos on /repos page` 已经走过一遍
@@ -205,7 +204,7 @@ interface RepoFacets {
  * 等服务端 facets 收敛。
  *
  * 为什么需要它：facets（以及 scheduled 引用集）在 daemon 进程里带 **5 秒 TTL 的缓存**
- * （gitRepoCache.ts:1262），**只有产品自己的写路径**会显式失效它。批量导入走
+ * （repositoryWorkspaceSqlStore.ts），**只有产品自己的写路径**会显式失效它。批量导入走
  * `resolveCachedRepo`，会自己失效；而下面几条用直连 SQL 落的夹具行绕过了那条路径，
  * 于是计数最多滞后一个 TTL。这不是「重跑就过了」——滞后有确定上界，等它收敛是**确定
  * 性等待**，不是碰运气；分页 items 本身是每次实查，从不滞后。
@@ -254,7 +253,7 @@ function withEmbeddedCredential(url: string, credential: string): string {
   return url.replace('http://', `http://ci-bot:${credential}@`)
 }
 
-/** `redactGitUrl` 对 http(s) 的处置是整段 userinfo 换成 `***`（git-url.ts:174）。 */
+/** `redactGitUrl` 对 http(s) 的处置是整段 userinfo 换成 `***`（git-url.ts）。 */
 function expectedRedaction(url: string): string {
   return url.replace('http://', 'http://***@')
 }
@@ -322,8 +321,8 @@ function seedRepoRows(rows: readonly SeedRepoRow[], hashOffset: number): void {
 /**
  * 给一个镜像造一条「有任务引用」的事实。
  *
- * `referencingTaskCount` 的三个来源里，`tasks.cached_repo_id`（且该任务没有 task_repos
- * 行）是最小的一条（gitRepoCache.ts:1310-1316）。真造一条引用要跑完一整个任务——那是
+ * `referencingTaskCount` 的三个来源里，任务请求的来源仓（且该任务还没有仓库挂载行）
+ * 是最小的一条（taskRepositoryUsage.ts）。真造一条引用要跑完一整个任务——那是
  * 另一条链路的覆盖面，这里只要「被引用」这个事实。
  */
 function seedReferencingTask(taskId: string, cachedRepoId: string): void {
@@ -406,7 +405,7 @@ async function waitForImportRowsSettled(page: Page, expectedRows: number): Promi
  * 关掉导入弹窗。
  *
  * 走 footer 里那颗主按钮，而不是 `getByRole('button', { name: 'Close' })`——共享
- * `<Dialog>` 的右上角 `×` 的无障碍名也是 "Close"（Dialog.tsx:425），两者同名，
+ * `<Dialog>` 的右上角 `×` 的无障碍名也是 "Close"（Dialog.tsx），两者同名，
  * 直接按名字取会 strict-mode 撞车。这里限定在 `.dialog__footer` 里，取的就是用户
  * 会去点的那颗。
  */
@@ -440,7 +439,7 @@ test('REPO-11 首次进入 /repos：空态引导取代空表格，工具条与�
     '空态没说清「这里本该有什么、怎么开始」⇒ 引导退化成一句无信息量的「暂无数据」',
   ).toContainText('No cached repos yet')
 
-  // 空态里必须**自带**下一步的按钮。页头那一份在空态下刻意不渲染（repos.tsx:534），
+  // 空态里必须**自带**下一步的按钮。页头那一份在空态下刻意不渲染（repos.tsx），
   // 两处都没有的话用户就真的走不下去了。
   await expect(
     page.getByTestId('repos-empty').getByTestId('repos-batch-import-button'),
@@ -479,7 +478,7 @@ test('REPO-01 批量导入：合法行各自落库、非法行当场判失败，
   await openBatchImportDialog(page)
   await startBatchImport(page, [importedPlainUrl, importedCredentialUrl, garbage])
 
-  // 非法那一行是「出生即失败」的（repoBatchImport.ts:188-206）：它连队列都不进，
+  // 非法那一行是「出生即失败」的（repositoryBatchImport.ts）：它连队列都不进，
   // 所以在同步返回的第一份快照里就该是 failed。
   const failedRowId = await rowIdWithStatus(page, 'failed')
   await expect(
@@ -551,7 +550,7 @@ test('REPO-03 导入进度由 /ws/repo-imports 推上来，界面不靠轮询也
   })
 
   // 快照读取是 REPO-03 的对照面：前端只在「重开一个已有批次」时读一次
-  // （BatchImportDialog.tsx:127-165），此后完全靠 WS。把它数出来，才能排除
+  // （BatchImportDialog.tsx），此后完全靠 WS。把它数出来，才能排除
   // 「其实是轮询轮出来的」这个解释。
   const snapshotReads: string[] = []
   page.on('request', (request) => {
@@ -1123,7 +1122,7 @@ test('REPO-33 只有 repos:read 的账号：读得到全部镜像，四个写入
   page,
 }) => {
   // `user` 预设正好是这条用例要的形状：repos:read 在用户基线里，
-  // 而 repos:create/update/delete/execute 全在 manager 档（permission.ts:945 / 1083-1087）。
+  // 而 repos:create/update/delete/execute 全在 manager 档（permission.ts）。
   const created = await req('/api/users', {
     method: 'POST',
     body: JSON.stringify({
@@ -1156,7 +1155,7 @@ test('REPO-33 只有 repos:read 的账号：读得到全部镜像，四个写入
 
   await primeAuth(page, session.sessionToken)
   // 手上有一个「上次导入」的批次 id：有权限的账号在这种情况下会去读批次快照
-  // （repos.tsx:352 的 canOpenBatchDialog 第二支）。没权限就该连读都不读。
+  // （repos.tsx 的 canOpenBatchDialog 第二支）。没权限就该连读都不读。
   await page.addInitScript(() => {
     window.localStorage.setItem('repo-import-batch-id', 'rfc319-stale-batch-id')
   })

@@ -2,15 +2,15 @@
 // 关掉，再跑一个就一条都不该多。
 //
 // 为什么这条必须是 e2e 而不是单测：RFC-366 的两个触发点分别挂在**引擎的节点结算处**
-// （`nodeMechanics.ts` 每次 attempt 之后）与**持久化 committed-event 消费者**上，中间
+// （`runAgentSingleNode.ts` 每次 attempt 之后）与**持久化 committed-event 消费者**上，中间
 // 隔着 bootstrap 装配、drive 漏斗、事件投递器三层。单测各自锁住了自己那一段
 // （`rfc366-agent-run-observer` / `rfc366-task-terminal-consumer` /
 // `rfc366-execution-end-enqueue`），但「这三段真的接在一起了吗」只有真跑一个任务才知道。
 // 漏接的形态恰恰不响亮：任务照常跑完、界面照常显示 done，只是队列里静静地什么都没多。
 //
 // 同理，「白名单真的挡住了」也只有整条链路跑一遍才算数——准入闸在 `enqueueDistillJob`
-// 里，而策略是**热读**的（D10），中间还隔着 `cli/start.ts` 注册的 provider。
-// 只断言后端纯函数会让「provider 忘了注册」这种漏接全程绿着。
+// 里，而策略是**热读**的（D10），中间还隔着 `bootstrap/daemonApplication.ts` 接进来的
+// `distillPolicy`。只断言后端纯函数会让「策略没接对」这种漏接全程绿着。
 //
 // **验收口径（重要）**：本用例断言到 `memory_distill_jobs` 的**行**为止，不断言候选
 // 记忆落库。蒸馏器的输出协议在 RFC-367 之前是坏的（生产取证：最近 10 次蒸馏
@@ -18,12 +18,13 @@
 // 队列」。详见 `design/RFC-366-execution-end-memory-distill/design.md §11.1`。
 //
 // 判据取自源码单一事实源（纯文本引用，禁 GitHub 外链）：
-//   modules/task-execution/composition/nodeMechanics.ts   agent 结算点只在 done/failed 通知
+//   modules/task-execution/engine/node/agent-single/runAgentSingleNode.ts
+//     agent 结算点只在 done/failed 通知
 //   modules/task-execution/application/taskLifecycleConsumers.ts
-//       `task-terminal-distill-enqueue`：done/failed 且非 continuationHandoff
-//   modules/memory/application/distill/schedule.ts        enqueueDistillJob 单一准入闸
-//   modules/memory/domain/distillAdmission.ts             判据与 reason 顺序
-//   shared/schemas/config.ts                              memoryDistillLaunchOrigins 省略 ≡ ['manual']
+//     `task-terminal-distill-enqueue`：done/failed 且非 continuationHandoff
+//   modules/memory/application/distill/schedule.ts  enqueueDistillJob 单一准入闸
+//   modules/memory/domain/distillAdmission.ts  判据与 reason 顺序
+//   shared/schemas/config.ts  memoryDistillLaunchOrigins 省略 ≡ ['manual']
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

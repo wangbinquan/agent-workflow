@@ -29,7 +29,7 @@
 //     所以这里**逐字断言 tabindex 的值**，并且额外证明「从选中项按 Tab 会离开这个组」。
 //   * **UX-15** —— `<Select>` 是自绘下拉：原生 `<select>` 的键盘行为一条都不白送，
 //     全靠 `onListKey` 里那几十行。type-ahead（首字母跳转）尤其脆——它只在
-//     `!searchable` 时挂着（Select.tsx:373），选项数一过 8 就自动换成搜索框。
+//     `!searchable` 时挂着（Select.tsx），选项数一过 8 就自动换成搜索框。
 //     断言的终点是**列表真的被筛掉了**，不是「高亮换了一行」。
 //   * **UX-16** —— TabBar 同样是 roving tabindex，外加一层溢出滚动：窄容器里
 //     `.tabs-viewport` 要长出两个 44px 的翻页键，并且在 `prefers-reduced-motion`
@@ -53,37 +53,33 @@
 // ## 判据锚点（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check
 // ## 逐条请求，见 CLAUDE.md §opencode 源码自取规则）
 //
-//   packages/frontend/src/components/Dialog.tsx:99-123      body 滚动锁的共享计数与还原
-//   packages/frontend/src/components/Dialog.tsx:190-193     open ⇒ 取锁；关闭 ⇒ 释放
-//   packages/frontend/src/components/Dialog.tsx:400-404     遮罩 mousedown 且 target===遮罩本身才关
-//   packages/frontend/src/components/Dialog.tsx:211-230     ESC：dismissDisabled 时整条监听不挂
-//   packages/frontend/src/components/Dialog.tsx:423-431     × 键的 disabled 跟着 dismissDisabled
-//   packages/frontend/src/components/users/CreateUserDialog.tsx:52  busy ⇒ dismissDisabled
-//   packages/frontend/src/components/Segmented.tsx:95-98     tabStopValue：选中项（或首个可用项）
-//   packages/frontend/src/components/Segmented.tsx:162       tabIndex = 0 / -1 的唯一来源
-//   packages/frontend/src/components/Segmented.tsx:100-137   方向键换选中项并搬走焦点
-//   packages/frontend/src/components/Select.tsx:195          searchable 默认阈值 = 8 个选项
-//   packages/frontend/src/components/Select.tsx:308-405      listbox 的键盘状态机（↑↓/Home/End/Enter/type-ahead）
-//   packages/frontend/src/components/Select.tsx:373-403      type-ahead：只在 !searchable 时存在
-//   packages/frontend/src/components/Select.tsx:407-410      aria-activedescendant 的计算
-//   packages/frontend/src/components/TabBar.tsx:378          tabIndex = 0 / -1 的唯一来源
-//   packages/frontend/src/components/TabBar.tsx:264-316      方向键 + Home/End + automatic 激活
-//   packages/frontend/src/components/TabBar.tsx:121-139      溢出判定与 reduced-motion 的 'auto'
-//   packages/frontend/src/components/TabBar.tsx:326-333      scrollByPage：0.7 屏 + reduced-motion 立即
-//   packages/frontend/src/components/ChipsInput.tsx:50-88    trim → 空 → 去重 → validate → commit
-//   packages/frontend/src/components/ChipsInput.tsx:160      错误行是校验的唯一反馈面
-//   packages/frontend/src/components/memory/MemoryFormFields.tsx:174-182  tag 校验（40 字 / 16 条）
-//   packages/frontend/src/components/MultiSelect.tsx:128-135 allowCustom ⇒ 「添加自定义」行
-//   packages/frontend/src/components/MultiSelect.tsx:181-232 toggle / Backspace / Enter
-//   packages/frontend/src/components/SkillsPicker.tsx:109-120 allowCustom 的唯一开启点
-//   packages/frontend/src/components/ManagedLiveRegion.tsx:41-63 role=status + 序号 key 重挂
-//   packages/frontend/src/components/workflow-editor/WorkflowNodePicker.tsx:233-245 三种播报文案
-//   packages/frontend/src/components/Pagination.tsx:28-45    跳页表单的钳制与 onPageChange
-//   packages/frontend/src/components/FilterBar.tsx:30-48     role=group + trailing 动作位
-//   packages/frontend/src/components/webhooks/DeliveriesPanel.tsx:151-231 状态/事件/仓库三个筛选维度
-//   packages/frontend/src/components/webhooks/DeliveriesPanel.tsx:374-380 Pagination 接线
-//   packages/frontend/src/styles.css:23372,23516-23528       @media (max-width:720px) 的 44px 一族
-//   packages/backend/src/routes/webhookDeliveries.ts:49-118  分页封套与 limit 默认 50
+//   packages/frontend/src/components/Dialog.tsx
+//     body 滚动锁的共享计数与还原；open ⇒ 取锁；关闭 ⇒ 释放；遮罩 mousedown 且 target===遮罩本身才关；
+//     ESC：dismissDisabled 时整条监听不挂；× 键的 disabled 跟着 dismissDisabled
+//   packages/frontend/src/components/users/CreateUserDialog.tsx  busy ⇒ dismissDisabled
+//   packages/frontend/src/components/Segmented.tsx
+//     tabStopValue：选中项（或首个可用项）；tabIndex = 0 / -1 的唯一来源；方向键换选中项并搬走焦点
+//   packages/frontend/src/components/Select.tsx
+//     searchable 默认阈值 = 8 个选项；listbox 的键盘状态机（↑↓/Home/End/Enter/type-ahead）；
+//     type-ahead：只在 !searchable 时存在；aria-activedescendant 的计算
+//   packages/frontend/src/components/TabBar.tsx
+//     tabIndex = 0 / -1 的唯一来源；方向键 + Home/End + automatic 激活；
+//     溢出判定与 reduced-motion 的 'auto'；scrollByPage：0.7 屏 + reduced-motion 立即
+//   packages/frontend/src/components/ChipsInput.tsx
+//     trim → 空 → 去重 → validate → commit；错误行是校验的唯一反馈面
+//   packages/frontend/src/components/memory/MemoryFormFields.tsx  tag 校验（40 字 / 16 条）
+//   packages/frontend/src/components/MultiSelect.tsx
+//     allowCustom ⇒ 「添加自定义」行；toggle / Backspace / Enter
+//   packages/frontend/src/components/SkillsPicker.tsx  allowCustom 的唯一开启点
+//   packages/frontend/src/components/ManagedLiveRegion.tsx  role=status + 序号 key 重挂
+//   packages/frontend/src/components/workflow-editor/WorkflowNodePicker.tsx  三种播报文案
+//   packages/frontend/src/components/Pagination.tsx  跳页表单的钳制与 onPageChange
+//   packages/frontend/src/components/FilterBar.tsx  role=group + trailing 动作位
+//   packages/frontend/src/components/webhooks/DeliveriesPanel.tsx
+//     状态/事件/仓库三个筛选维度；Pagination 接线
+//   packages/frontend/src/styles.css  @media (max-width:720px) 的 44px 一族
+//   packages/backend/src/modules/integration/inbound/http/webhookDeliveryRoutes.ts
+//     分页封套与 limit 默认 50
 //
 // ## 与既有 spec 的分工（刻意不重叠）
 //
@@ -92,7 +88,7 @@
 //     不碰遮罩点按、不碰 body 滚动锁、不碰 dismissDisabled。
 //   * `e2e/ux-consistency.spec.ts` —— UX-22 的三条响应式断点与整页无横向溢出。
 //     它按断点验布局，**从不量任何控件的高度**，所以 44px 触摸目标整条没人守。
-//   * `e2e/workflow-editor.spec.ts:380-390` —— 只断言节点选择器的分类条
+//   * `e2e/workflow-editor.spec.ts` —— 只断言节点选择器的分类条
 //     `scrollWidth > clientWidth`（溢出**存在**）。翻页键能不能用、roving tabindex
 //     是不是只有一个 0、reduced-motion 下是不是立即滚动，全部零覆盖。
 //   * `e2e/rfc319-webhook-endpoints.spec.ts` —— 端点配置面与入口面（EVENT-01…13），
@@ -124,7 +120,7 @@ const REJECTED_COUNT = 3
 const ACCEPTED_TOTAL =
   REPO_COUNTS['alpha/one'] + REPO_COUNTS['bravo/two'] + REPO_COUNTS['charlie/three']
 const DELIVERY_TOTAL = ACCEPTED_TOTAL + REJECTED_COUNT
-/** DeliveriesPanel 不传 limit ⇒ 后端默认 50（webhookDeliveries.ts:50）。 */
+/** DeliveriesPanel 不传 limit ⇒ 后端默认 50（webhookDeliveryRoutes.ts）。 */
 const DELIVERY_PAGE_SIZE = 50
 const DELIVERY_PAGE_COUNT = Math.ceil(DELIVERY_TOTAL / DELIVERY_PAGE_SIZE)
 
@@ -155,7 +151,7 @@ interface MintedEndpoint {
   secret: string
 }
 
-/** GitLab Push Hook —— 平台支持的事件（modules/integration/domain/gitlabWebhookAdapter.ts）。 */
+/** GitLab Push Hook —— 平台支持的事件（gitlabNormalization.ts）。 */
 function pushBody(repoPath: string): string {
   const n = ++sequence
   return JSON.stringify({
@@ -232,7 +228,7 @@ async function openMemoryDialog(page: Page): Promise<{ overlay: Locator; panel: 
   await expect(overlay).toBeVisible()
   const panel = overlay.locator('.dialog__panel')
   await expect(panel).toBeVisible()
-  // Dialog 的焦点陷阱是**异步**把焦点送进面板的（Dialog.tsx:243-248）。
+  // Dialog 的焦点陷阱是**异步**把焦点送进面板的（Dialog.tsx）。
   // 不等它落定就去按键，会和陷阱赛跑——docs/dev-gotchas.md 有专条。
   await expect(page.getByTestId('memory-form')).toBeVisible()
   return { overlay, panel }
@@ -333,7 +329,7 @@ test.beforeAll(async () => {
   })
   const plan: string[] = []
   for (const repo of REPOS) for (let i = 0; i < REPO_COUNTS[repo]; i += 1) plan.push(repo)
-  // 端点级限流是 300/min（modules/integration/application/webhookRateLimiter.ts#ENDPOINT_RATE_LIMIT_PER_MIN），58 条远在闸下；分批只为控制并发。
+  // 端点级限流是 300/min（webhookRateLimiter.ts），58 条远在闸下；分批只为控制并发。
   for (let i = 0; i < plan.length; i += 10) {
     const statuses = await Promise.all(plan.slice(i, i + 10).map((repo) => deliver(endpoint, repo)))
     for (const status of statuses) expect(status, 'seed delivery rejected').toBeLessThan(400)
@@ -377,14 +373,14 @@ test('RFC-319 UX-13: 弹窗打开时 body 滚动被锁住、点面板内部不�
 
   const { overlay, panel } = await openMemoryDialog(page)
 
-  // ① 滚动锁。断言的是 body 的**实际内联样式**——Dialog.tsx:104 写的就是这一句。
+  // ① 滚动锁。断言的是 body 的**实际内联样式**——Dialog.tsx 写的就是这一句。
   //    换成「弹窗可见」的话，把整段 acquireDialogBodyScrollLock 删掉也不会红。
   expect(
     await bodyOverflow(),
     '弹窗开着却没锁住 body 滚动 ⇒ 在弹窗里滚滚轮会把背后的页面滚走，关掉后用户不知道自己在哪',
   ).toBe('hidden')
 
-  // ② 点面板内部**不能**关。守的是 Dialog.tsx:402 的 `e.target === overlayRef.current`：
+  // ② 点面板内部**不能**关。守的是 Dialog.tsx 的 `e.target === overlayRef.current`：
   //    去掉这个判等，弹窗里点任何空白都会把自己关掉，表单当场清空。
   await panel.click({ position: { x: 8, y: 8 } })
   await expect(
@@ -394,11 +390,11 @@ test('RFC-319 UX-13: 弹窗打开时 body 滚动被锁住、点面板内部不�
   expect(await bodyOverflow()).toBe('hidden')
 
   // ③ 点遮罩空白处才关。遮罩是 `position:fixed; inset:0` 且顶部留了 96px 内边距
-  //    （styles.css:17476-17485），(8,8) 稳定落在遮罩自己身上。
+  //    （styles.css），(8,8) 稳定落在遮罩自己身上。
   await overlay.click({ position: { x: 8, y: 8 } })
   await expect(overlay, '点遮罩没有关闭弹窗 ⇒ 全产品最常用的那个关闭手势失效了').toBeHidden()
 
-  // ④ 还锁。释放走的是「最后一个持有者才还原快照值」（Dialog.tsx:114-122）。
+  // ④ 还锁。释放走的是「最后一个持有者才还原快照值」（Dialog.tsx）。
   await expect
     .poll(bodyOverflow, {
       message: '弹窗关了但 body 的 overflow 没还回去 ⇒ 整个页面从此再也滚不动',
@@ -447,11 +443,11 @@ test('RFC-319 UX-13: 创建用户的事务在飞时弹窗三条退出路径全�
     '事务在飞时 × 键仍可点 ⇒ 用户以为自己取消了，账号照建不误',
   ).toBeDisabled()
 
-  // ESC：dismissDisabled 时 Dialog 根本不挂那条 keydown 监听（Dialog.tsx:212）。
+  // ESC：dismissDisabled 时 Dialog 根本不挂那条 keydown 监听（Dialog.tsx）。
   await page.keyboard.press('Escape')
   await expect(panel, '事务在飞时 ESC 关掉了弹窗 ⇒ 同上，取消是假的').toBeVisible()
 
-  // 遮罩点按：同一道闸的另一条分支（Dialog.tsx:401）。
+  // 遮罩点按：同一道闸的另一条分支（Dialog.tsx）。
   await page.locator('.dialog__overlay').click({ position: { x: 8, y: 8 } })
   await expect(panel, '事务在飞时点遮罩关掉了弹窗 ⇒ 同上').toBeVisible()
 
@@ -481,7 +477,7 @@ test('RFC-319 UX-14b: Segmented 单选组只有选中项是 Tab 停靠点，方�
   const options = group.getByRole('radio')
   await expect(options).toHaveCount(5) // global / agent / workflow / repo / repo_group
 
-  // ① 逐字断言 tabindex。这一条是本用例存在的全部理由：把 Segmented.tsx:162 的
+  // ① 逐字断言 tabindex。这一条是本用例存在的全部理由：把 Segmented.tsx 的
   //    `tabIndex={opt.value === tabStopValue ? 0 : -1}` 改成常量 0，页面看起来
   //    一模一样，只有这个数组会变。
   expect(
@@ -588,7 +584,7 @@ test('RFC-319 UX-15: 自绘下拉用方向键 / Home / End / 首字母跳转选�
   const trigger = panel.getByTestId('webhook-delivery-filter-repo')
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
 
-  // 键盘打开：ArrowDown ⇒ openIntent='first'（Select.tsx:299-305）。
+  // 键盘打开：ArrowDown ⇒ openIntent='first'（Select.tsx）。
   await trigger.focus()
   await page.keyboard.press('ArrowDown')
   const listbox = page.locator('ul[role="listbox"].select__listbox--portal')
@@ -596,7 +592,7 @@ test('RFC-319 UX-15: 自绘下拉用方向键 / Home / End / 首字母跳转选�
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 
   // 这个下拉只有 4 个选项（全部仓库 + 三个仓库），低于 SELECT_SEARCH_THRESHOLD=8，
-  // 所以它是**无搜索框**的纯 listbox —— 首字母跳转只在这一档存在（Select.tsx:373）。
+  // 所以它是**无搜索框**的纯 listbox —— 首字母跳转只在这一档存在（Select.tsx）。
   await expect(
     listbox.getByRole('option'),
     '仓库下拉的选项数变了 ⇒ 过了 8 会自动换成搜索框，本用例锁的 type-ahead 那一档就不复存在了',
@@ -606,7 +602,7 @@ test('RFC-319 UX-15: 自绘下拉用方向键 / Home / End / 首字母跳转选�
   const active = listbox.locator('.select__option--active')
   const expectActive = async (label: string, because: string): Promise<void> => {
     // 读 `.select__option-label` 而不是整行：选中行还会渲染一枚 `✓`
-    // （Select.tsx:585-589），拿整行文本会把它一起读进来。
+    // （Select.tsx），拿整行文本会把它一起读进来。
     await expect(active.locator('.select__option-label'), because).toHaveText(label)
     // 高亮行与读屏指针必须是同一行，否则读屏用户听到的和看到的不是一回事。
     const [activeId, pointer] = await Promise.all([
@@ -679,7 +675,7 @@ test('RFC-319 UX-16: 页签条只有选中页签是 Tab 停靠点，方向键与
     `按一次 Tab 后焦点还停在页签条里（testid=${afterTab.testid}）⇒ 这条页签条占了不止一个停靠点`,
   ).not.toBe('tab')
 
-  // 方向键：automatic 激活 ⇒ 移动焦点的同时换页签（TabBar.tsx:286）。
+  // 方向键：automatic 激活 ⇒ 移动焦点的同时换页签（TabBar.tsx）。
   // 终点是**面板真的换了**，不是 aria 属性自说自话。
   await firstTab.focus()
   await page.keyboard.press('ArrowRight')
@@ -702,7 +698,7 @@ test('RFC-319 UX-16: 页签条只有选中页签是 Tab 停靠点，方向键与
   await expect(firstTab).toHaveAttribute('aria-selected', 'true')
   expect(await tabIndexes(tabs)).toEqual(['0', '-1', '-1', '-1', '-1', '-1', '-1'])
 
-  // ArrowLeft 从第一个回绕到最后一个（TabBar.tsx:276 的取模）。
+  // ArrowLeft 从第一个回绕到最后一个（TabBar.tsx 的取模）。
   await page.keyboard.press('ArrowLeft')
   await expect(
     lastTab,
@@ -721,7 +717,7 @@ test.describe('reduced motion', () => {
     // 于是整条 reduced-motion 分支根本没被走到，用例会变成一条假绿）。
     // 下面那句 `jump.reducedMotion` 断言就是这条经验的常驻守卫。
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    // 编辑器在 <1180 走 compact 布局（lib/workflow-editor-workspace.ts:5-10），
+    // 编辑器在 <1180 走 compact 布局（lib/workflow-editor-workspace.ts），
     // 节点选择器仍是弹窗；这个宽度下 7 个分类页签一定装不下。
     await page.setViewportSize({ width: 900, height: 800 })
     const dialog = await openNodePicker(page)
@@ -741,7 +737,7 @@ test.describe('reduced motion', () => {
     await expect(scrollStart, '还没滚动时「向前」键必须是禁用态').toBeDisabled()
     await expect(scrollEnd).toBeEnabled()
 
-    // 44px 触摸目标：两个翻页键是 `.tabs-viewport__scroll`（styles.css:8217-8218）。
+    // 44px 触摸目标：两个翻页键是 `.tabs-viewport__scroll`（styles.css）。
     for (const button of [scrollStart, scrollEnd]) {
       const box = await button.boundingBox()
       expect(box, '翻页键没有盒子 ⇒ 它根本没渲染出来').not.toBeNull()
@@ -749,7 +745,7 @@ test.describe('reduced motion', () => {
       expect(box!.height, '翻页键高度不足 44px').toBeGreaterThanOrEqual(44)
     }
 
-    // reduced-motion ⇒ scrollBy 用 behavior:'auto'（TabBar.tsx:331）。
+    // reduced-motion ⇒ scrollBy 用 behavior:'auto'（TabBar.tsx）。
     // 「立即」这件事只能同步验：把 click 与读值放进**同一个** evaluate，
     // 中间不留任何一帧。behavior 改回 'smooth' 时 after 会停在 0 附近。
     const jump = await viewport.evaluate((root: HTMLElement) => {
@@ -802,7 +798,7 @@ test('RFC-319 UX-17: 标签输入 Enter 与逗号都能提交，重复与超长�
   const chips = panel.locator('.chips-input .chip')
   const error = panel.locator('.chips-input__error')
 
-  // ① Enter 提交 + ② 逗号提交。两条通路都在 ChipsInput.tsx:70-72 的同一个分支里，
+  // ① Enter 提交 + ② 逗号提交。两条通路都在 ChipsInput.tsx 的同一个分支里，
   //    但只测一条的话，把 `|| e.key === ','` 删掉不会有人发现。
   await field.fill('alpha')
   await page.keyboard.press('Enter')
@@ -822,7 +818,7 @@ test('RFC-319 UX-17: 标签输入 Enter 与逗号都能提交，重复与超长�
     '重复被静默丢弃、没有任何提示 ⇒ 用户以为自己没按到回车，会一直重按',
   ).toHaveText('duplicate: alpha')
 
-  // ④ 自定义校验拒收（MemoryFormFields.tsx:174-177，上限 40 字）。
+  // ④ 自定义校验拒收（MemoryFormFields.tsx，上限 40 字）。
   await field.fill('x'.repeat(41))
   await page.keyboard.press('Enter')
   await expect(chips, '超长 tag 被放进来了 ⇒ 提交时才吃服务端 422，用户不知道是哪一条').toHaveCount(
@@ -841,7 +837,7 @@ test('RFC-319 UX-17: 标签输入 Enter 与逗号都能提交，重复与超长�
   await expect(chips).toHaveCount(2)
   await expect(chips.nth(0)).toContainText('bravo')
 
-  // ⑥ 空输入框上的 Backspace 删最后一枚（ChipsInput.tsx:73-75）。
+  // ⑥ 空输入框上的 Backspace 删最后一枚（ChipsInput.tsx）。
   await field.click()
   await expect(field).toHaveValue('')
   await page.keyboard.press('Backspace')
@@ -864,7 +860,7 @@ test('RFC-319 UX-17: 技能多选框接受自由文本提交为项目技能，ch
   const field = combo.locator('xpath=..')
   const chips = field.locator('.chip')
 
-  // ① 自由文本提交（allowCustom，SkillsPicker.tsx:118）。
+  // ① 自由文本提交（allowCustom，SkillsPicker.tsx）。
   await combo.click()
   const listbox = page.locator('ul[role="listbox"][aria-multiselectable="true"]')
   await expect(listbox).toBeVisible()
@@ -879,10 +875,10 @@ test('RFC-319 UX-17: 技能多选框接受自由文本提交为项目技能，ch
   await expect(chips.nth(0)).toContainText('rfc319-project-skill')
 
   // ② 受管选项：点一次选中、再点一次取消——这是 MultiSelect 的去重契约
-  //    （MultiSelect.tsx:181-184 的 toggle），不是「加第二遍」。
+  //    （MultiSelect.tsx 的 toggle），不是「加第二遍」。
   await combo.fill('rfc319-ux-skill-alpha')
   // 只取受管选项行：同一个查询下「添加自定义」行也在列表里（token 前缀不同，
-  // SkillsPicker.tsx:29-31 的 `managed:` / 自由文本不相等），裸 getByRole 会命中两条。
+  // SkillsPicker.tsx 的 `managed:` / 自由文本不相等），裸 getByRole 会命中两条。
   const managedRow = listbox.locator('.multi-select__option', { hasText: 'rfc319-ux-skill-alpha' })
   await managedRow.click()
   await expect(chips).toHaveCount(2)
@@ -901,7 +897,7 @@ test('RFC-319 UX-17: 技能多选框接受自由文本提交为项目技能，ch
   await expect(chips).toHaveCount(1)
   await expect(chips.nth(0)).toContainText('rfc319-ux-skill-alpha')
 
-  // ④ 查询为空时的 Backspace 删最后一枚（MultiSelect.tsx:229-231）。
+  // ④ 查询为空时的 Backspace 删最后一枚（MultiSelect.tsx）。
   await combo.fill('')
   await page.keyboard.press('Backspace')
   await expect(
@@ -920,7 +916,7 @@ test('RFC-319 UX-20: 托管播报区随节点选择器的筛选逐次改写内�
   await primeAuth(page)
   const dialog = await openNodePicker(page)
 
-  // 播报区是页面级的（ManagedLiveRegionProvider 挂在 workflows.edit.tsx:1038），
+  // 播报区是页面级的（ManagedLiveRegionProvider 挂在 workflows.edit.tsx），
   // 不在弹窗里；它必须是 role=status + aria-live=polite，否则读屏不会主动念。
   const region = page.getByTestId('managed-live-region')
   await expect(region).toHaveAttribute('role', 'status')
@@ -928,7 +924,7 @@ test('RFC-319 UX-20: 托管播报区随节点选择器的筛选逐次改写内�
 
   const text = async (): Promise<string> => (await region.textContent())?.trim() ?? ''
 
-  // ① 打开选择器本身就是一次播报（WorkflowNodePicker.tsx:233-245）。
+  // ① 打开选择器本身就是一次播报（WorkflowNodePicker.tsx）。
   await expect
     .poll(text, {
       message: '打开节点选择器后播报区仍是空的 ⇒ 读屏用户不知道目录里有多少可选项',
@@ -1089,7 +1085,7 @@ test('RFC-319 UX-X7: 投递审计的分页键与跳页表单真的换页，筛�
   await expect(label).toHaveText(`Page 1 of ${String(DELIVERY_PAGE_COUNT)}`)
   await expect(rows).toHaveCount(DELIVERY_PAGE_SIZE)
 
-  // ③ 跳页表单：填页码 + 按 Go（Pagination.tsx:29-45）。
+  // ③ 跳页表单：填页码 + 按 Go（Pagination.tsx）。
   const jump = pagination.getByLabel('Page number')
   await jump.fill(String(DELIVERY_PAGE_COUNT))
   await pagination.getByRole('button', { name: 'Go to page' }).click()
@@ -1106,7 +1102,7 @@ test('RFC-319 UX-X7: 投递审计的分页键与跳页表单真的换页，筛�
   )
   await expect(rows).toHaveCount(lastPageRows)
 
-  // ④ 筛选栏：按状态收窄。rejected 只有验签失败那三条（webhooks.ts:157-165）。
+  // ④ 筛选栏：按状态收窄。rejected 只有验签失败那三条（receiveCodeHostWebhook.ts）。
   await expect(
     panel.getByTestId('webhook-deliveries-clear-filters'),
     '还没有任何筛选时就渲染了「清除筛选」 ⇒ 这个动作位失去了它的信号意义',
@@ -1120,7 +1116,7 @@ test('RFC-319 UX-X7: 投递审计的分页键与跳页表单真的换页，筛�
     'Page 1 of 1',
   )
 
-  // ⑤ 一键清除：FilterBar 的 trailing 动作位（FilterBar.tsx:44-48）。
+  // ⑤ 一键清除：FilterBar 的 trailing 动作位（FilterBar.tsx）。
   const clear = panel.getByTestId('webhook-deliveries-clear-filters')
   await expect(
     clear,

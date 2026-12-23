@@ -31,8 +31,8 @@ test.beforeAll(async ({ daemon: sharedDaemon }) => {
   daemon = sharedDaemon
 
   // Build a throwaway git repo for the launcher. The daemon clones it into
-  // a worktree at task launch time; the stub agent never reads it but the
-  // git plumbing in scheduler.ts asserts the worktree exists with a HEAD.
+  // a worktree at task launch time; the stub agent never reads it, but the
+  // launch needs a commit to check out (workspaceMaterializer.ts).
   repoDir = mkdtempSync(join(tmpdir(), 'aw-e2e-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# e2e fixture repo\n', 'utf-8')
   initGitRepo(repoDir)

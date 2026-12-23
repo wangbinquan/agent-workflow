@@ -10,9 +10,10 @@
 // 每一行都挂一个「去回答」在功能上等于没有指示——人会按错，落到一个与他无关的节点上。
 //
 // 判据取自源码单一事实源：
-//   routes/tasks.detail.tsx:2009-2021  只有 awaiting_review / awaiting_human 两个状态出跳转按钮
-//   routes/tasks.detail.tsx:1797-1821  两个按钮的落点：/reviews/$nodeRunId 与 /clarify/$nodeRunId
-//   i18n/en-US.ts:5270-5271            两个按钮的英文标签 Review / Answer
+//   routes/tasks.detail.tsx
+//     只有 awaiting_review / awaiting_human 两个状态出跳转按钮；
+//     两个按钮的落点：/reviews/$nodeRunId 与 /clarify/$nodeRunId
+//   i18n/en-US.ts  两个按钮的英文标签 Review / Answer
 //
 // fixture 用一条同时挂了澄清通道与评审节点的工作流，一个任务连着走完两道门：
 // 先停在等人回答，答完之后重跑出稿、再停在等人评审。两道门因此在同一页上先后出现。

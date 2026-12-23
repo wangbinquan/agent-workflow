@@ -19,9 +19,10 @@
 // 这件事本身的判据：换一格选择，落库结果必须跟着换。
 //
 // 判据取自源码单一事实源：
-//   routes/resourcePackages.ts:321-337   preview 明写 no writes
-//   modules/resource-catalog/inbound/http/resourcePackageRoutes.ts  commit 逐条重算 allowedActions
-//   components/ResourcePackageImportDialog.tsx:1120-1210  逐项 Segmented + 目标选择
+//   modules/resource-catalog/application/package/preview.ts
+//     逐条匹配本地资源、给出可选动作、签发 previewToken
+//   modules/resource-catalog/application/package/commit.ts  allowedActions 服务端重算，不信客户端回传
+//   components/ResourcePackageImportDialog.tsx  逐项 Segmented + 目标选择
 
 import { expect, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'

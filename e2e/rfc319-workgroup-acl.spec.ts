@@ -38,7 +38,7 @@
 // 编写。它在工作组域具体锁住这些事实：
 //
 //   1. **授权有深度，且安全默认是浅的。** 通过界面新加进名单的人一律落 `read`
-//      （AclPanel.tsx:405-410），只有把她显式提到 `write`，`GET /acl` 的
+//      （AclPanel.tsx），只有把她显式提到 `write`，`GET /acl` 的
 //      `grants` 里那一行才变 `write`（WG-19b §(2)/(4)）。断的是**服务端 wire**，
 //      不是界面上那个 aria-checked——界面侧的默认档已由
 //      `e2e/rfc324-graded-grants.spec.ts` 逐字锁住，这里不重复。
@@ -48,7 +48,7 @@
 //      但 `acl-save` / `acl-transfer-owner` / `acl-visibility-*` /
 //      `acl-members-input` 一个都不渲染（WG-19a §(5)）。这一段是本文件里
 //      **唯一非恒真**的只读面板对照：面板确实挂载了，四条 count(0) 才有意义。
-//   3. **详情页的三种门各挂各的。** `workgroups.detail.tsx:191-194` 把入口分成
+//   3. **详情页的三种门各挂各的。** `workgroups.detail.tsx` 把入口分成
 //      三档：权限入口挂方法级点（`canManageAcl`，故意不藏，好让被授权人看得到
 //      自己是被谁、以什么档位授权的）、内容写入口挂 `canUpdate = 点 ∧ canEdit`、
 //      删除挂 `canDelete = 点 ∧ canManage`。于是 `read` 档在详情页看得到权限与
@@ -68,54 +68,55 @@
 //          「private agent disappears for strangers; granting via AclPanel
 //          restores read-only access」锁了**代理域**的只读面板与 owner-transfer
 //          嵌套弹窗。
-//   6. **一处有意不锁的现状（登记在案，不是遗漏）。** `read` 档在详情页
-//      **看得见** `workgroup-acl-button`（挂 `canManageAcl`，detail.tsx:980），
-//      但承载面板的那个 Dialog 仍挂 `canUpdate`（detail.tsx:1012），所以点下去
-//      弹不出面板——一个死按钮。本文件断的是「入口在」+「零可写权限控件」，
-//      **不**断「面板打不开」：那样会把这个缺陷锁成契约，日后把只读面板补上
-//      反而变红。两条断言在缺陷修好前后都成立，且都指向真正要防的那件事——
-//      非 owner 永远碰不到写权限的控件。
+//   6. **`read` 档的面板打得开，但本文件不断这一点。** `workgroup-acl-button` 与
+//      承载面板的 Dialog 挂同一个 `canManageAcl`（`workgroups.detail.tsx`；两处必须
+//      同守卫由 `packages/frontend/tests/rfc324-editor-readonly-source-lock.test.ts`
+//      锁着，RFC-324 落地之初 Dialog 还挂 `canUpdate`，按钮点得到、面板弹不出来）。
+//      本文件对 `read` 档断的是「入口在」+「零可写权限控件」，都指向真正要防的
+//      那件事——非 owner 永远碰不到写权限的控件。
 //
 // ---------------------------------------------------------------------------
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link
 // check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/backend/src/routes/workgroups.ts:61-70          loadVisibleWorkgroup：缺失与不可见同一个 404
-//   packages/backend/src/routes/workgroups.ts:199-203        PUT：先 404 再 requireResourceEdit（内容写）
-//   packages/backend/src/routes/workgroups.ts:222-223        DELETE：requireResourceGovern 排在 confirm 校验之前
-//   packages/backend/src/routes/workgroups.ts:257-258        rename：requireResourceGovern
-//   packages/backend/src/routes/resourceAcl.ts:146-147       GET /acl：不可见 → 同形 404
-//   packages/backend/src/routes/resourceAcl.ts:163           PUT /acl：tokenAccess:'never'（只有会话 token 能过）
-//   packages/backend/src/services/resourceAcl.ts:621-632     requireResourceGovern → 403 resource-govern-owner-only
-//   packages/backend/src/services/resourceAcl.ts:643-659     requireResourceEdit → 先 404 后 403 resource-read-only
-//   packages/backend/src/modules/resource-catalog/composition/resourceAcl.ts  updateResourceAcl 的第一道门就是 requireResourceGovern
-//   packages/backend/src/modules/resource-catalog/domain/resourceAccess.ts canViewAccess / canEditAccess / canGovernAccess
-//   packages/backend/src/services/resourceAccessPolicy.ts:175-186 assertNameUnchangedForEditor → resource-rename-owner-only
-//   packages/backend/src/services/workgroups.ts:443          保存事务内对 write 档做改名围栏（拿 in-tx 当前名比）
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/workgroups.ts  保存事务内只围栏 diffNewAgentMemberIds（新增引用）
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/workgroups.ts  diffNewAgentMemberIds：存量 agentId 全部豁免
-//   packages/backend/src/services/workgroups.ts:984-990      prepareAgentMembers 的 grandfatheredIds
-//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/resourceRefs.ts  missingRefsError → 422 acl-missing-refs，只回显输入 token
-//   packages/shared/src/schemas/resourceAcl.ts:179-183       ResourceGrantSchema：{user, level}
-//   packages/shared/src/schemas/resourceAcl.ts:194-224       GET /acl 响应：grants + canManage + canEdit + aclRevision
-//   packages/shared/src/schemas/resourceAcl.ts:237-257       PUT /acl body：grants 全量替换 + 强制 OCC 围栏
-//   packages/frontend/src/components/AclPanel.tsx:405-410    UserPicker 新加的人一律落 level:'read'
-//   packages/frontend/src/components/AclPanel.tsx:498-540    canManage 才渲染档位 Segmented + 移除；否则只读 StatusChip
-//   packages/frontend/src/components/AclPanel.tsx:571-586    可见性：canManage 才是分段控件，否则只读 chip
-//   packages/frontend/src/components/AclPanel.tsx:607-614    acl-save 仅在 canManage 时渲染
-//   packages/frontend/src/components/AclPanel.tsx:449-458    acl-transfer-owner 仅在 canManage 时渲染
-//   packages/frontend/src/hooks/useResourceAccess.ts:87-89   判定未到时 canEdit/canManage 乐观为真；到手后按真值
-//   packages/frontend/src/routes/workgroups.detail.tsx:191-194 canManageAcl / canUpdate / canDelete 三种门
-//   packages/frontend/src/routes/workgroups.detail.tsx:844-850 workgroup-add-agent-member（canUpdate &&）
-//   packages/frontend/src/routes/workgroups.detail.tsx:939-954 workgroup-intent-entry（手写 canWriteIntent &&）
-//   packages/frontend/src/routes/workgroups.detail.tsx:960-972 workgroup-rename-button（canUpdate &&）
-//   packages/frontend/src/routes/workgroups.detail.tsx:980-991 workgroup-acl-button（canManageAcl &&）
-//   packages/frontend/src/routes/workgroups.detail.tsx:997-1003 workgroup-delete-button（canDelete &&）
-//   packages/frontend/src/routes/workgroups.detail.tsx:1012-1018 workgroup-acl-dialog 仍挂 canUpdate（见上文第 6 条）
-//   packages/frontend/src/routes/workgroups.tsx:192-199      workgroups-intent-entry
-//   packages/frontend/src/components/IntentEntryButton.tsx:32 无 intent:write → return null
-//   packages/frontend/src/components/gallery/ResourceGalleryPage.tsx:89 列表真空会吞掉 headerActions
-//   packages/frontend/src/components/ErrorBanner.tsx:82      拒绝文案落在 .error-box
-//   packages/shared/src/schemas/permission.ts:915-923        GUEST_BASELINE：只有六类 :read，不含 intent:*
+//   packages/backend/src/modules/resource-catalog/application/workgroups/workgroupApplication.ts
+//     缺失与不可见同一个 404；PUT：先 404 再 requireResourceEdit（内容写）；
+//     DELETE：requireResourceGovern 排在 confirm 校验之前；rename：requireResourceGovern
+//   packages/backend/src/modules/resource-catalog/inbound/http/workgroupRoutes.ts
+//     PUT /acl：tokenAccess:'never'（只有会话 token 能过）
+//   packages/backend/src/modules/resource-catalog/application/resourceAcl.ts
+//     GET /acl：不可见 → 同形 404；updateResourceAcl 的第一道门就是 requireResourceGovern
+//   packages/backend/src/modules/resource-catalog/application/resourceAuthorization.ts
+//     requireResourceGovern → 403 resource-govern-owner-only；
+//     requireResourceEdit → 先 404 后 403 resource-read-only
+//   packages/backend/src/modules/resource-catalog/domain/resourceAccess.ts
+//     canViewAccess / canEditAccess / canGovernAccess
+//   packages/backend/src/modules/resource-catalog/application/resourceAccess.ts
+//     assertNameUnchangedForEditor → resource-rename-owner-only
+//   packages/backend/src/modules/resource-catalog/infrastructure/workgroupRepository.ts
+//     保存事务内对 write 档做改名围栏（拿 in-tx 当前名比）
+//   packages/backend/src/modules/resource-catalog/infrastructure/workgroupMutationParticipant.ts
+//     保存事务内只围栏新增的代理成员；存量 agentId 全部豁免，只查存在性
+//   packages/backend/src/modules/resource-catalog/infrastructure/referenceUsability.ts
+//     assertNoMissingResourceRefs → 422 acl-missing-refs，只回显输入的 id
+//   packages/shared/src/schemas/resourceAcl.ts
+//     ResourceGrantSchema：{user, level}；GET /acl 响应：grants + canManage + canEdit + aclRevision；
+//     PUT /acl body：grants 全量替换 + 强制 OCC 围栏
+//   packages/frontend/src/components/AclPanel.tsx
+//     UserPicker 新加的人一律落 level:'read'；canManage 才渲染档位 Segmented + 移除，否则只读 StatusChip；
+//     可见性：canManage 才是分段控件，否则只读 chip；acl-save / acl-transfer-owner 仅在 canManage 时渲染
+//   packages/frontend/src/hooks/useResourceAccess.ts
+//     判定未到时 canEdit/canManage 乐观为真；到手后按真值
+//   packages/frontend/src/routes/workgroups.detail.tsx
+//     canManageAcl / canUpdate / canDelete 三种门：
+//     workgroup-add-agent-member、workgroup-rename-button（canUpdate &&）；workgroup-delete-button（canDelete &&）；
+//     workgroup-acl-button 与 workgroup-acl-dialog（canManageAcl &&，见上文第 6 条）；
+//     workgroup-intent-entry（手写 canWriteIntent &&）
+//   packages/frontend/src/routes/workgroups.tsx  workgroups-intent-entry
+//   packages/frontend/src/components/IntentEntryButton.tsx  无 intent:write → return null
+//   packages/frontend/src/components/gallery/ResourceGalleryPage.tsx  列表真空会吞掉 headerActions
+//   packages/frontend/src/components/ErrorBanner.tsx  拒绝文案落在 .error-box
+//   packages/shared/src/schemas/permission.ts
+//     GUEST_BASELINE：六类 :read 加 account:self，不含 intent:*
 //
 // 执行模型：本文件所有用例共用一个 daemon（默认 stub）。playwright.config.ts 把
 // fullyParallel 留在默认 false，因此文件内用例按声明顺序串行。每个用例自带独立的
@@ -138,7 +139,7 @@ let daemon: DaemonHandle
 
 /**
  * 26 位、字母表合法、但从未被铸造过的 id——404 同形比较的「对照组」。
- * 路由对 :id 没有格式校验（routes/workgroups.ts:89 直接进 loadVisibleWorkgroup），
+ * 路由对 :id 没有格式校验（`GET /api/workgroups/:id` 直接拿它去查行），
  * 所以它走的是和真 id 完全相同的代码路径。
  */
 const ABSENT_WORKGROUP_ID = '01JZZZZZZZZZZZZZZZZZZZZZZZ'
@@ -166,7 +167,7 @@ interface UserPublicLite {
 type GrantLevel = 'read' | 'write'
 
 /**
- * GET /api/{res}/:id/acl 的响应（shared/schemas/resourceAcl.ts:194-224）。
+ * GET /api/{res}/:id/acl 的响应（shared/schemas/resourceAcl.ts）。
  *
  * RFC-324 之后授权名单是 `grants: {user, level}[]`——**必填**，没有兼容分支。
  * 早先这里为了同时吃下 RFC-324 前的平面 `users: UserPublic[]` 留了一个可选
@@ -270,7 +271,7 @@ function maskIds(text: string, ...ids: readonly string[]): string {
 }
 
 /** RFC-099 的建号姿势：管理员建用户 → 用户名密码登录拿会话 token。
- *  ACL 的 PUT 是 tokenAccess:'never'（routes/resourceAcl.ts:163），只有会话
+ *  ACL 的 PUT 是 tokenAccess:'never'（`PUT /api/workgroups/:id/acl`），只有会话
  *  token 能过，所以这里一律用登录换来的 sessionToken，不用 PAT。 */
 async function createUserAndLogin(opts: {
   username: string
@@ -331,7 +332,7 @@ function granteeLevelsOf(acl: AclLite): Array<[string, GrantLevel]> {
   return acl.grants.map((g) => [g.user.id, g.level])
 }
 
-/** ACL 的 PUT 是全量替换 + 强制 OCC 围栏（shared/schemas/resourceAcl.ts:237-257）。 */
+/** ACL 的 PUT 是全量替换 + 强制 OCC 围栏（shared/schemas/resourceAcl.ts）。 */
 async function putAcl(
   token: string,
   kind: AclKind,
@@ -445,7 +446,7 @@ function putWorkgroup(
   })
 }
 
-/** 详情页的拒绝呈现：ErrorBanner 落在 .error-box（components/ErrorBanner.tsx:82）。 */
+/** 详情页的拒绝呈现：ErrorBanner 落在 .error-box（components/ErrorBanner.tsx）。 */
 async function denialTextAt(page: Page, workgroupId: string): Promise<string> {
   await page.goto(`${daemon.baseUrl}/workgroups/${workgroupId}`)
   const banner = page.locator('.error-box').first()
@@ -463,7 +464,7 @@ async function openWorkgroupActions(page: Page): Promise<Locator> {
   return actions
 }
 
-/** More → 权限，并等面板真的挂上来。只有 owner / `write` 档走得通这条（见文件头第 6 条）。 */
+/** More → 权限，并等面板真的挂上来（入口与 Dialog 同一个守卫，见文件头第 6 条）。 */
 async function openWorkgroupAcl(page: Page): Promise<void> {
   await openWorkgroupActions(page)
   await page.getByTestId('workgroup-acl-button').click()
@@ -598,16 +599,15 @@ test('WG-19a ACL 面板的可见性开关：public→private→public 双向生�
     // (4) `read` 档（carol 现在是公开可见、零 grant，也就是 access='read'）：
     //     权限入口**渲染**，但点开之后一个可写权限控件都没有。
     //
-    //     入口渲染是 RFC-324 的明文承诺，不是疏漏：`workgroups.detail.tsx:191`
-    //     把它挂在方法级权限点上而不是行级档位上，理由写在那行注释里——把它藏
-    //     起来，被授权人就再也看不到自己是被谁、以什么档位授权的。所以这里断的
-    //     是 `toBeVisible()`（正向），一旦有人把它重新藏回 `canUpdate` 就变红。
+    //     入口渲染是 RFC-324 的明文承诺，不是疏漏：`workgroups.detail.tsx` 的
+    //     `canManageAcl` 把它挂在方法级权限点上而不是行级档位上，理由写在那行注释
+    //     里——把它藏起来，被授权人就再也看不到自己是被谁、以什么档位授权的。所以
+    //     这里断的是 `toBeVisible()`（正向），一旦有人把它重新藏回 `canUpdate` 就变红。
     //
-    //     面板本身在 `read` 档下暂时挂不上（承载它的 Dialog 仍挂 `canUpdate`，
-    //     detail.tsx:1012），因此这四条 count(0) 在**今天**是靠「什么都没渲染」
-    //     成立的。它们真正要防的是另一件事——面板一旦对只读者开放（那是个该修
-    //     的缺陷），可写控件绝不能跟着一起开放。非恒真的那一份对照在 (5)：
-    //     `write` 档的面板确实挂载了，同样四条仍然是 0。
+    //     面板在 `read` 档下也打得开（Dialog 与入口同一个 `canManageAcl`），内容是
+    //     只读投影。这里没有等它挂载，所以这四条 count(0) 单独看可能只是「还没
+    //     渲染」；它们要防的是可写控件跟着只读面板一起开放。非恒真的那一份对照在
+    //     (5)：`write` 档的面板确实挂载了，同样四条仍然是 0。
     await carolSide.page.goto(`${daemon.baseUrl}/workgroups/${group.id}`)
     const carolActions = await openWorkgroupActions(carolSide.page)
     await expect(
@@ -617,7 +617,7 @@ test('WG-19a ACL 面板的可见性开关：public→private→public 双向生�
     await expect(
       carolSide.page.getByTestId('workgroup-acl-button'),
       'read 档看不到权限入口 ⇒ 被授权人无从知道自己是被谁、以什么档位授权的，' +
-        '想申请编辑权也不知道该找谁（detail.tsx:188-191 明文要求这个入口不随档位隐藏）',
+        '想申请编辑权也不知道该找谁（workgroups.detail.tsx 明文要求这个入口不随档位隐藏）',
     ).toBeVisible()
     await carolSide.page.getByTestId('workgroup-acl-button').click()
     await expectNoAclWriteControls(carolSide.page, 'read 档')
@@ -737,7 +737,7 @@ test('WG-19b ACL 面板的逐用户授权：加人默认落 read、提到 write 
     await expect(
       carolSide.page.getByTestId('workgroup-add-agent-member'),
       'read 档渲染了「添加成员」⇒ 只读授权者一路填完表单，保存那一刻才吃 403；' +
-        '这正是 RFC-324 要终结的那个体感（docs/audit-backlog.md:108）',
+        '这正是 RFC-324 要终结的那个体感（docs/audit-backlog.md「不按 owner 做写门」那条）',
     ).toHaveCount(0)
     // 这一条 count(0) 的非恒真对照就在下一步：同一个人、同一页、同一个 testid，
     // 提到 write 之后必须出现。
@@ -953,7 +953,7 @@ test('WG-21 read 档看得见改不动、write 档只够得着内容：四条写
   const renameBody = (newName: string, version: number): string =>
     JSON.stringify({ newName, expectedVersion: version, clientMutationId: nextMutationId() })
   /** DeleteWorkgroupSchema 也是版本围栏 + type-to-confirm；治理门排在这两项校验
-   *  之前（routes/workgroups.ts:222-223），但仍然发一份**完全合法**的 body，
+   *  之前（workgroupApplication.ts 的 delete），但仍然发一份**完全合法**的 body，
    *  这样 403 只可能来自权限，不会被一条 422 参数错误顶掉。 */
   const deleteBody = (name: string, version: number): string =>
     JSON.stringify({ expectedVersion: version, clientMutationId: nextMutationId(), confirm: name })
@@ -977,7 +977,7 @@ test('WG-21 read 档看得见改不动、write 档只够得着内容：四条写
   expect(
     codeOf(granteePut),
     '内容写的拒绝码变了 ⇒ 前端翻不出「你只有只读权限」，' +
-      '只能显示一条通用错误（audit-backlog:489-499 记的「此资源可能已删除」就是这么来的）',
+      '只能显示一条通用错误（docs/audit-backlog.md 记的「可能已删除」就是这么来的）',
   ).toBe('resource-read-only')
 
   const granteeDelete = await rawRequest(carol.sessionToken, `/api/workgroups/${group.id}`, {
@@ -1042,7 +1042,7 @@ test('WG-21 read 档看得见改不动、write 档只够得着内容：四条写
 
   // 改名夹在内容 PUT 的 body 里——几乎每个资源都在同一份 body 里收名字，所以
   // 「编辑权只覆盖内容」挡不住路由层，只能在保存事务里拿 in-tx 当前名去比
-  //（services/workgroups.ts:443）。这一条一旦破，任何一个被授予编辑权的人
+  //（workgroupRepository.ts 的 save）。这一条一旦破，任何一个被授予编辑权的人
   // 都能顺手把别人的工作组改名，而 owner 只会看到资源凭空换了个名字。
   const daveRenameInBody = await putWorkgroup(dave.sessionToken, group.id, daveCommitted.version, {
     ...snapshotOf(daveCommitted),
@@ -1134,8 +1134,8 @@ test('WG-21 read 档看得见改不动、write 档只够得着内容：四条写
   //
   // RFC-324 之前这一段没有对应行为可断：`workgroups.detail.tsx` 只看方法级权限
   // 点，任何登录用户都会看到「添加成员 / 改名 / 删除 / 权限」四个入口，一路填完
-  // 才吃 403（`docs/audit-backlog.md:108` 记的就是这个）。现在三个入口各挂各的
-  // 门（detail.tsx:191-194），于是「后端 403」在界面上有了对应的「入口根本不
+  // 才吃 403（`docs/audit-backlog.md`「不按 owner 做写门」那条记的就是这个）。现在
+  // 三个入口各挂各的门（见文件头第 3 条），于是「后端 403」在界面上有了对应的「入口根本不
   // 渲染」——用户不再有机会走进一条注定被拒的路。
   const carolSide = await openAs(browser, carol.sessionToken)
   const daveSide = await openAs(browser, dave.sessionToken)
@@ -1246,7 +1246,7 @@ test('WG-22 新增成员引用不可见的私有代理 → 422 acl-missing-refs�
   expect(
     unchanged.status,
     '存量的不可见引用把原样保存也拦下了 ⇒ 新 owner 碰哪儿都是 422' +
-      '（services/workgroups.ts:963-970 的 grandfatheredIds 就是为这个存在）',
+      '（workgroupMutationParticipant.ts 只围栏新增成员，就是为这个存在）',
   ).toBe(200)
 
   const afterEdit = await jsonOf<WorkgroupDetailLite>(
@@ -1284,7 +1284,7 @@ test('WG-22 新增成员引用不可见的私有代理 → 422 acl-missing-refs�
   expect(
     withSecret.body,
     '拒绝信息里回显了私有代理的名字 ⇒ 422 成了「用 id 换名字」的元数据探针' +
-      '（resourceRefs.ts:341-349 的 D1/P2-2）',
+      '（referenceUsability.ts 的 assertNoMissingResourceRefs 只回显输入的 id）',
   ).not.toContain(secretNewName)
 
   // 可见后果：整份保存被整体拒绝，成员没有部分落地。
@@ -1299,11 +1299,11 @@ test('WG-22 新增成员引用不可见的私有代理 → 422 acl-missing-refs�
   expect(afterDenial.version, '422 之后版本号还是涨了 ⇒ 事务没回滚').toBe(afterEdit.version)
 
   // (2b) 引用一个**根本不存在**的代理 id 同样必须被拒——否则名单里会落下一个
-  //      悬空成员，工作组保存成功、启动时才炸。注意这条与 (2) 的**错误码不同**
-  //      （不存在走 workgroup-member-agent-invalid 的存在性校验，不可见走
-  //      acl-missing-refs 的 ACL 围栏）：成员引用面因此能区分「不存在」与
-  //      「存在但你看不到」，与 WG-20 对工作组本身要求的同形不是一回事。这里
-  //      只锁「两者都必须 422、都不得落库」，如实记录现状，不替它背书。
+  //      悬空成员，工作组保存成功、启动时才炸。保存时这条与 (2) 是**同一个错误码**：
+  //      新增成员「不存在」与「存在但看不到」都报 acl-missing-refs。只有新建工作组时
+  //      两者才分得开（不存在走 workgroup-member-agent-invalid 的存在性校验），与
+  //      WG-20 对工作组本身要求的同形不是一回事。这里只锁「两者都必须 422、都不得
+  //      落库」。
   const withAbsentAgent = await putWorkgroup(alice.sessionToken, group.id, afterDenial.version, {
     ...snapshotOf(afterDenial),
     members: [
@@ -1344,7 +1344,7 @@ test('WG-X1 意图构建器入口：有 intent:write 时列表/详情各挂一�
   browser,
 }) => {
   // guest 是产品里唯一「登录了、看得见资源、但没有 intent:*」的档位
-  // （shared/schemas/permission.ts:915-923 GUEST_BASELINE）。角色预设只能加不能减，
+  // （shared/schemas/permission.ts GUEST_BASELINE）。角色预设只能加不能减，
   // 所以低权账号只能从 guest 造。
   const guest = await createUserAndLogin({ username: 'rfc319-wgx1-guest', role: 'guest' })
   const writer = await createUserAndLogin({ username: 'rfc319-wgx1-writer', role: 'user' })
@@ -1355,7 +1355,7 @@ test('WG-X1 意图构建器入口：有 intent:write 时列表/详情各挂一�
     { memberType: 'agent', agentId, displayName: 'Lead', roleDesc: '' },
   ])
   // 画廊页在「列表真空且有空态主行动」时会整块吞掉 headerActions
-  // （components/gallery/ResourceGalleryPage.tsx:89）——不铺一条可见数据，
+  // （components/gallery/ResourceGalleryPage.tsx）——不铺一条可见数据，
   // 有权账号那半边的正向对照会因为一个无关原因变绿。
   await putAcl(daemon.token, 'workgroups', group.id, { visibility: 'public' })
 
@@ -1415,7 +1415,7 @@ test('WG-X1 意图构建器入口：有 intent:write 时列表/详情各挂一�
     ).toBeVisible({ timeout: 30_000 })
     await expect(
       page.getByTestId(`workgroup-card-${wgName}`),
-      '列表真空会让画廊整块吞掉 headerActions（ResourceGalleryPage.tsx:89），' +
+      '列表真空会让画廊整块吞掉 headerActions（ResourceGalleryPage.tsx），' +
         '那样下面的 count(0) 就成了恒真断言',
     ).toBeVisible()
     await expect(

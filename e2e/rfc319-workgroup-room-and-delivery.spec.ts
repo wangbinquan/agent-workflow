@@ -18,16 +18,16 @@ import { liveSqlitePath } from './storage'
 //     `RoomTimeline.tsx` 里那个 1600ms 的 setTimeout 删掉它照样全绿。
 //     **没写进来的那一格**：`referenceUnavailable`（引用的原消息不在房间里）在产品里**不可达**
 //     ——`workgroup_messages.trigger_message_id` 是指向本表的外键且 `ON DELETE SET NULL`，
-//     悬空指针根本存不进库；而房间聚合是按 task 全量取消息的（room.ts:439-444 无分页无窗口），
+//     悬空指针根本存不进库；而房间聚合是按 task 全量取消息的（taskRoomQueries.ts 的 room，无分页无窗口），
 //     所以「非空 trigger 却查不到」这个状态构造不出来。按 docs/dev-gotchas.md
 //     §「变异不咬人有三种成因」的第 2 类处置：如实登记，不为了让它可测去改产品。
 //
 // 各条失效形态（也就是这些断言红掉时用户会遭遇什么）：
 //
 //  WG-29  房间发言是人推动一个已经停机的组任务的唯一手段。不带 @ 的话若只写进消息表而不
-//         kickResume，任务就永远停在 awaiting_human——界面上消息发出去了、看起来一切正常，
+//         让任务续跑，任务就永远停在 awaiting_human——界面上消息发出去了、看起来一切正常，
 //         实际没有任何人被叫醒（而 `pause.leaderIdle` 的文案正明写着「发一条消息即可继续」）。
-//         带 @ 的话若花名册解析（`mentions`）失灵，被点名的人收不到卡，用户以为派活了其实没有。
+//         带 @ 的话若 @ 解析失灵，被点名的人收不到卡，用户以为派活了其实没有。
 //  WG-30  别名补全是「@ 到底该写谁」的唯一提示。弹层不出、或方向键 / Enter 不接管，用户只能
 //         凭记忆手打别名——打错一个字符就静默变成一条谁也没 @ 到的黑板留言。
 //  WG-31  人类成员的卡是「轮到你了」的唯一入口。交付若不落库，卡永远停在 dispatched、组任务
@@ -47,27 +47,32 @@ import { liveSqlitePath } from './storage'
 //         工作组没有画布）。chip 不出或恢复按钮不发请求 = 这个停止变成了单程票。
 //
 // 判据取自（纯文本引用，勿改成外链）：
-//   packages/backend/src/services/workgroup/taskActions.ts:196-266   —— postRoomMessage：@ 派单 + 无 @ 落黑板 + kickResumeIfResumable
-//   packages/backend/src/modules/task-execution/inbound/http/workgroupTaskRoutes.ts  —— isWorkgroupKickResumable（awaiting_human / interrupted）
-//   packages/backend/src/modules/task-execution/inbound/http/workgroupTaskRoutes.ts  —— resolveMentions（花名册 token、去重、顺序稳定）
-//   packages/backend/src/services/workgroup/taskActions.ts:268-336   —— deliverAssignment：双形态归一 + dispatched→delivered CAS + 409
-//   packages/backend/src/modules/task-execution/domain/workgroup/roomRules.ts  —— confirmGate：approve / reject（ConfirmSchema 的 refine 要求 reject 必带 comment）
-//   packages/backend/src/services/workgroup/taskActions.ts:432-479   —— cancelAssignment：open|dispatched → canceled，其余 409
-//   packages/backend/src/services/workgroup/wake.ts:243-266          —— leader 的 new-content 唤醒（无 @ 消息把停机任务拉回引擎）
-//   packages/backend/src/services/workgroup/room.ts:540-551          —— clarifyStops 聚合（directive='stop' 且 shardKey≠''）
-//   packages/backend/src/modules/task-execution/domain/workgroup/roomProjection.ts  —— deriveWorkgroupRunHistory + open-clarify 的 awaiting_human 投影
-//   packages/frontend/src/components/workgroup/room/RoomComposer.tsx:88-118,124-160 —— @ 补全弹层 / commitMention / Esc 会话式关闭
-//   packages/frontend/src/components/workgroup/room/DispatchCard.tsx:100-206        —— 卡片状态 chip / 交付入口 / 取消按钮
-//   packages/frontend/src/components/workgroup/room/DeliverFormDialog.tsx:26-70     —— 结构化交付表单
-//   packages/frontend/src/components/workgroup/room/RoomSideCards.tsx:73-160        —— 花名册四态 chip / ×N 徽标 / 在线点 / 进 session
-//   packages/frontend/src/components/workgroup/room/RoomSideCards.tsx:279-300       —— clarifyStops chip + 恢复按钮
-//   packages/frontend/src/components/workgroup/room/RoomTimeline.tsx:140-170        —— jumpToMessage：聚焦 + 1600ms 一过性高亮
-//   packages/frontend/src/components/workgroup/room/RoomTimeline.tsx:392-406        —— referencedMessage / referenceUnavailable 两支
-//   packages/frontend/src/components/workgroup/room/WorkgroupRoom.tsx:180-190       —— drawerRuns 的成员作用域收口
-//   packages/frontend/src/components/workgroup/room/WorkgroupRoom.tsx:246-292       —— 完成门驳回对话框（空评论 disabled）
-//   packages/frontend/src/lib/workgroup-room.ts:256-278                             —— deriveMemberPresence 四态
-//   packages/frontend/src/lib/workgroup-room.ts:295-318                             —— countMemberActiveRuns（×N 的数据预言）
-//   packages/frontend/src/lib/workgroup-room.ts:413-415                             —— isAssignmentCancelable
+//   packages/backend/src/modules/task-execution/application/workgroup/taskRoomCommands.ts
+//     postMessage：@ 派单 + 无 @ 落黑板 + 停着的任务随即续跑；
+//     deliverAssignment：双形态归一 + dispatched→delivered CAS + 409；
+//     confirmGate：approve / reject；cancelAssignment：open|dispatched → canceled，其余 409
+//   packages/backend/src/modules/task-execution/domain/workgroup/roomRules.ts
+//     isResumable（awaiting_human / interrupted）；mentions（花名册 token、去重、顺序稳定）；
+//     ConfirmSchema 的 refine 要求 reject 必带 comment
+//   packages/backend/src/modules/task-execution/engine/task/workgroup/workgroupTurns.ts
+//     deriveWakeSet：leader 的 new-content 唤醒（无 @ 消息把停机任务拉回引擎）
+//   packages/backend/src/modules/task-execution/application/workgroup/taskRoomQueries.ts
+//     clarifyStops 聚合（directive='stop' 且 shardKey≠''）
+//   packages/backend/src/modules/task-execution/domain/workgroup/roomProjection.ts
+//     deriveWorkgroupRunHistory + open-clarify 的 awaiting_human 投影
+//   packages/frontend/src/components/workgroup/room/RoomComposer.tsx
+//     @ 补全弹层 / commitMention / Esc 会话式关闭
+//   packages/frontend/src/components/workgroup/room/DispatchCard.tsx
+//     卡片状态 chip / 交付入口 / 取消按钮
+//   packages/frontend/src/components/workgroup/room/DeliverFormDialog.tsx  结构化交付表单
+//   packages/frontend/src/components/workgroup/room/RoomSideCards.tsx
+//     花名册四态 chip / ×N 徽标 / 在线点 / 进 session；clarifyStops chip + 恢复按钮
+//   packages/frontend/src/components/workgroup/room/RoomTimeline.tsx
+//     jumpToMessage：聚焦 + 1600ms 一过性高亮；referencedMessage / referenceUnavailable 两支
+//   packages/frontend/src/components/workgroup/room/WorkgroupRoom.tsx
+//     drawerRuns 的成员作用域收口；完成门驳回对话框（空评论 disabled）
+//   packages/frontend/src/lib/workgroup-room.ts
+//     deriveMemberPresence 四态；countMemberActiveRuns（×N 的数据预言）；isAssignmentCancelable
 //
 // 夹具形态（为什么必须用 workgroup-matrix 这个 stub）：
 //   房间的写操作全部要求任务**非终态**，而 `basic` stub 的 leader 第一轮就宣布完成、任务当场

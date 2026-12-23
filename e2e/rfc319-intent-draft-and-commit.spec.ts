@@ -42,31 +42,29 @@
 //             挂着，用户按下的确认就指向了他没看过的内容。
 //
 // 判据取自（纯文本引用，勿改成外链）：
-//   packages/frontend/src/routes/intent.detail.tsx:229          draftIdentity = `${id}:${draftHash}`
-//   packages/frontend/src/routes/intent.detail.tsx:238-252      提交对话框的身份守卫（identity 变 ⇒ 自动关闭）
-//   packages/frontend/src/routes/intent.detail.tsx:260-271      选中 op 的初值（有阻断错误优先，否则第一条）
-//   packages/frontend/src/routes/intent.detail.tsx:355-419      工作上下文条：计数 chip / 已挂载 chips / 管理入口
-//   packages/frontend/src/routes/intent.detail.tsx:318-327      Rebase 按钮（仅 journey.reason === 'draft-stale'）
-//   packages/frontend/src/routes/intent.detail.tsx:645-649      Stale chip + 过期横幅
-//   packages/frontend/src/routes/intent.detail.tsx:660-727      op 大纲 + 选中项富预览卡
-//   packages/frontend/src/routes/intent.detail.tsx:757-767      Commit 入口禁用条件与文案
-//   packages/frontend/src/routes/intent.detail.tsx:774-812      提交记录列表（回执 / fromCopy / 错误原文）
-//   packages/frontend/src/routes/intent.detail.tsx:814-844      候选历史列表与四种生命周期
-//   packages/frontend/src/routes/intent.detail.tsx:1287-1295    clientMutationId 每次「打开对话框」铸一次
-//   packages/frontend/src/components/IntentMountDialog.tsx:150-178  空闲 ⇒ Save and generate；运行中 ⇒ 排队/打断
-//   packages/frontend/src/components/IntentMountDialog.tsx:186-207  已挂载项的移除勾选
-//   packages/frontend/src/components/intent/IntentOpPreview.tsx:121-140 按资源类型分派预览
-//   packages/backend/src/modules/intent/application/sessionDetail.ts#projectIntentSessionDetail  历史草稿逐行读**存下来的** changeset / validation
-//   packages/backend/src/services/intent/turnEngine.ts:420-460  新修订 = 新行 + 旧行落 superseded
-//   packages/backend/src/services/intent/iteration.ts:284-292   regenerate ⇒ 旧行落 discarded
-//   packages/backend/src/services/intent/applyChangeset.ts:362-373 clientMutationId 命中 ⇒ 重放
-//   packages/backend/src/services/intent/applyChangeset.ts:443-455 committed ⇒ 回放原 receipt
-//   packages/backend/src/services/intent/applyChangeset.ts:481-495 失败落 `code: message` 到 journal.error
-//   packages/backend/src/services/intent/applyChangeset.ts:1145-1160 commit ⇒ epoch+1、currentDraftId 清空
-//   packages/backend/src/modules/intent/domain/journey.ts#projectIntentJourney  currentDraft 的 epoch 不等 ⇒ draft-stale
-//   packages/backend/src/modules/intent/application/resolveChangeset.ts#validateDraftChangeset 未挂载目标 ⇒ 阻断性错误
-//   packages/backend/src/services/intent/workingSet.ts:449-560  空闲提交 ⇒ 立即 activate + 起一轮
-//   packages/backend/src/services/intent/session.ts:818-884     POST /mounts：推进纪元、**不**起新轮次
+//   packages/frontend/src/routes/intent.detail.tsx
+//     draftIdentity = `${id}:${draftHash}`；提交对话框的身份守卫（identity 变 ⇒ 自动关闭）；
+//     选中 op 的初值（有阻断错误优先，否则第一条）；工作上下文条：计数 chip / 已挂载 chips / 管理入口；
+//     Rebase 按钮（仅 journey.reason === 'draft-stale'）；Stale chip + 过期横幅；
+//     op 大纲 + 选中项富预览卡；Commit 入口禁用条件与文案；提交记录列表（回执 / fromCopy / 错误原文）；
+//     候选历史列表与四种生命周期；clientMutationId 每次「打开对话框」铸一次
+//   packages/frontend/src/components/IntentMountDialog.tsx
+//     空闲 ⇒ Save and generate；运行中 ⇒ 排队/打断；已挂载项的移除勾选
+//   packages/frontend/src/components/intent/IntentOpPreview.tsx  按资源类型分派预览
+//   packages/backend/src/modules/intent/application/sessionDetail.ts
+//     历史草稿逐行读**存下来的** changeset / validation
+//   packages/backend/src/modules/intent/infrastructure/intentSqlPersistence.ts
+//     新修订 = 新行 + 给旧草稿记一行 superseded；regenerate ⇒ 给旧草稿记一行 discarded；
+//     空闲提交工作上下文 ⇒ 立即 activate + 起一轮
+//   packages/backend/src/platform/atomic-apply/stateMachine.ts  clientMutationId 命中 ⇒ 重放
+//   packages/backend/src/platform/atomic-apply/replay.ts  committed ⇒ 回放原 receipt
+//   packages/backend/src/modules/intent/infrastructure/intentApplyErrors.ts
+//     失败落 `code: message` 到 journal.error
+//   packages/backend/src/modules/intent/infrastructure/intentApplyEngine.ts
+//     commit ⇒ epoch+1、currentDraftId 清空
+//   packages/backend/src/modules/intent/domain/journey.ts  currentDraft 的 epoch 不等 ⇒ draft-stale
+//   packages/backend/src/modules/intent/application/resolveChangeset.ts  未挂载目标 ⇒ 阻断性错误
+//   packages/backend/src/modules/intent/application/session.ts  POST /mounts：推进纪元、**不**起新轮次
 //
 // 故障注入一律走请求层（page.route）且只 fulfill / continue / abort，
 // 绝不 `route.fetch()`（见 docs/dev-gotchas.md 的两把锁）；要回源的真实响应
@@ -250,7 +248,7 @@ async function openCommitToDetails(page: Page): Promise<Locator> {
  * 打开提交向导，在第 0 步（策略）选「复制一份」，停在第 1 步（明细）。
  *
  * 「原地修改 vs 复制一份」这一步只在 changeset 里有 update 操作时才渲染
- * （intent.detail.tsx:1444-1466），所以这个 helper 只对 update 变体有意义。
+ * （intent.detail.tsx），所以这个 helper 只对 update 变体有意义。
  */
 async function openCommitToCopyStrategy(page: Page): Promise<Locator> {
   await page.getByTestId('intent-open-commit').click()
@@ -268,7 +266,7 @@ async function openCommitToCopyStrategy(page: Page): Promise<Locator> {
  *
  * 用 `click()` 而不是 `focus()` 打开下拉：Esc 关掉下拉后输入框**仍持有焦点**，
  * 再 `focus()` 不会重新触发 onFocus，下拉打不开——MultiSelect 正是为此在字段上
- * 单挂了一个 onMouseDown 重开（components/MultiSelect.tsx:240-248）。连挑两个资源时
+ * 单挂了一个 onMouseDown 重开（components/MultiSelect.tsx）。连挑两个资源时
  * 这个差别就是「第二次找不到 option」。
  *
  * 关掉下拉后弹窗要把刚选中的挂载渲染成 chip，这次重渲染会把底部按钮从 DOM 上摘下来
@@ -648,7 +646,7 @@ test('RFC-319 INTENT-31: 别处改动工作上下文后草稿转过期——横�
 
   // ── 另一个写者（另一个标签页 / 脚本）把一个资源挂进了这个会话 ──
   //    POST /mounts 推进纪元但**不**起新轮次，于是当前草稿原地变成过期
-  //    （services/intent/session.ts:818-884）。
+  //    （modules/intent/application/session.ts 的 addIntentMount）。
   await api(daemon, `/api/intent-sessions/${sessionId}/mounts`, {
     method: 'POST',
     body: JSON.stringify({ resourceType: 'agent', resourceId: other.id }),
@@ -662,7 +660,7 @@ test('RFC-319 INTENT-31: 别处改动工作上下文后草稿转过期——横�
   ).toBeVisible({ timeout: 60_000 })
   await expect(staleChip, '过期没用警示色，读起来只是个普通标签').toHaveClass(/status-chip--warn/)
   // tone=warning 的 NoticeBanner 拿的是 role=status（只有 tone=error 才是 alert，
-  // NoticeBanner.tsx:100-105），所以这里按告警底色定位，再逐句核对文案。
+  // NoticeBanner.tsx），所以这里按告警底色定位，再逐句核对文案。
   const notice = page.locator('.notice-banner--warning').filter({
     hasText: 'The session context moved',
   })
@@ -716,7 +714,8 @@ test('RFC-319 INTENT-31: 别处改动工作上下文后草稿转过期——横�
   //    这同时是「上面那些过期信号不是常显」的负向对照。
   //
   //    先刷新：保存工作上下文带 expectedContextRevision 的乐观锁
-  //    （workingSet.ts:486-494），刚刚 Rebase 把纪元推到了 2，页面手里那份必须是
+  //    （modules/intent/infrastructure/intentSqlPersistence.ts 的
+  //    submitWorkingSetChange），刚刚 Rebase 把纪元推到了 2，页面手里那份必须是
   //    最新的才提交得上去。用户在这一态本来就会刷一下页面。
   await page.reload()
   await expect(page.getByTestId('intent-draft')).toBeVisible({ timeout: 60_000 })
@@ -921,7 +920,7 @@ test('RFC-319 INTENT-40: 提交响应丢失后原样重试，同一 clientMutati
   const sessionId = await createSessionAndAwaitDraft(page, daemon, 'build me an auditor agent')
 
   // 提交一旦在服务端落地就会广播 intent.apply.committed，页面据此重取详情、
-  // 发现 currentDraft 变 null 就把提交向导收掉（intent.detail.tsx:243-245）。
+  // 发现 currentDraft 变 null 就把提交向导收掉（intent.detail.tsx）。
   // 但「响应丢了」的用户此刻**什么都不知道**——向导必须还在他眼前，重试才谈得上。
   // 所以把详情钉在提交前那一刻：这正是那位用户的浏览器实际持有的视图。
   const frozen = await detailOf(daemon, sessionId)

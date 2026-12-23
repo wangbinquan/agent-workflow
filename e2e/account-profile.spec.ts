@@ -2,7 +2,7 @@
 //
 // 这条能力**不是**一个可有可无的资料页：账号邮箱是**任务能否启动的前置**。
 // `getUserGitCommitIdentity`（modules/identity-access/application/queries/
-// getUserGitCommitIdentity.ts:31-36）在建任务时读它，缺邮箱直接
+// getUserGitCommitIdentity.ts）在建任务时读它，缺邮箱直接
 // `git-identity-email-missing` 拒绝启动；而 gitName / email 会成为
 // 任务里每一次 git commit 的作者身份。所以判据不能停在「接口回了 200」，
 // 要一路走到**这个值真的改变了系统行为**。
@@ -124,7 +124,7 @@ test('RFC-335: display name and Git name stay independent in the account profile
   expect(me.profile.gitCommitIdentity.name).toBe('RFC-335 Git Author')
 
   // 这是别人的资料——令牌通道够不着自己的账号面，别人的更不用说。
-  // `tokenAccess: 'never'`（routes/auth.ts:248）。
+  // `tokenAccess: 'never'`（authRoutes.ts）。
   const other = await seedSession()
   const cross = await req(
     '/api/auth/me/profile',

@@ -3,7 +3,7 @@
 // 首页这块预览是绝大多数人每天第一眼看到的东西。它错了不会报错，只会让人「今天没
 // 什么事」——而任务正停在等人回答上。三条契约：
 //
-//   1. **两个来源都要进来**。它合的是评审与澄清两条 feed（`lib/homepage.ts:102-150`）。
+//   1. **两个来源都要进来**。它合的是评审与澄清两条 feed（`lib/homepage.ts`）。
 //      少合一条，那一类待办就整类消失——不是显示错，是**完全看不见**。
 //   2. **点得进去**。行是按钮，点了要落到那条待办自己的详情页；落错页面比不给点更糟，
 //      人会以为自己已经处理过了。
@@ -12,10 +12,12 @@
 //      全部清空了。
 //
 // 判据取自源码单一事实源：
-//   components/home/InboxPreviewList.tsx:40-49   两条 feed：/api/reviews?status=pending 与 /api/clarify?status=awaiting_human
-//   lib/homepage.ts:102-150                       合并 + 按时间倒序 + rowKey（评审用 nodeRunId、澄清用 round id）
-//   components/home/InboxPreviewList.tsx:170-190  行是按钮，点击按 kind 落到各自详情页
-//   components/home/InboxPreviewList.tsx:110-165  partial（还有数据）出可重试的 warning 条；全挂才是 ErrorBanner
+//   components/home/InboxPreviewList.tsx
+//     两条 feed：/api/reviews?status=pending 与 /api/clarify?status=awaiting_human
+//   lib/homepage.ts  合并 + 按时间倒序 + rowKey（评审用 nodeRunId、澄清用 round id）
+//   components/home/InboxPreviewList.tsx
+//     行是按钮，点击按 kind 落到各自详情页；
+//     partial（还有数据）出可重试的 warning 条；全挂才是 ErrorBanner
 
 import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'

@@ -163,7 +163,7 @@ test('RFC-324: 只读授权者的编辑器是只读的且零自动保存；升�
   await carolPage.waitForTimeout(2_000)
   expect(
     carolWrites,
-    '只读授权者打开编辑器必须零写请求——那发 heal 自动保存正是 audit-backlog:489-499 里' +
+    '只读授权者打开编辑器必须零写请求——那发 heal 自动保存正是 audit-backlog 里' +
       '「一打开就 403、文案还说可能已删除」的来源',
   ).toEqual([])
 

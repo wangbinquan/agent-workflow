@@ -24,7 +24,7 @@
 //   * `e2e/rfc319-resource-management-rest.spec.ts` 的 RES-38 —— 同一个公共组件
 //     `ResourcePackageExportButton` 在 **MCP / 插件**上的脏态禁用 + 空 fence 422 + 陈旧
 //     fence 409。代理是这个组件的第四个调用点，而**代理的 fence 是两段式的**
-//     （`expectedUpdatedAt` + `expectedAclRevision`，见 `resourcePackage/preview.ts` 的
+//     （`expectedUpdatedAt` + `expectedAclRevision`，见 `application/package/preview.ts` 的
 //     `expectTokenOf`）——「给了就必须给全」与「不认识的字段一律拒」这两条分支在单字段的
 //     MCP / 插件上**永远走不到**，RES-38 一次都没照到。
 //   * `e2e/mcp-runtime-playground.spec.ts` —— 开对话框 / 两种 runtime / 发首条消息 /
@@ -35,7 +35,7 @@
 //   * `e2e/rfc319-de-and-resource-lifecycle.spec.ts` 的 RES-46 —— FuseDialog 的
 //     **from-skill** 入口 + `needMemories` 本地拦截。本文件只走**from-memories** 入口，
 //     锁它独有的 `needSkill` 与 `noManagedSkills` 空态——那两条在 from-skill 入口下
-//     整块不渲染（`FuseDialog.tsx:160-187` 的 `entry.kind === 'from-memories'` 闸），
+//     整块不渲染（`FuseDialog.tsx` 的 `entry.kind === 'from-memories'` 闸），
 //     两份文件互为补集。仓内两处 spec 头注都写着 `fusion.noManagedSkills` 未覆盖。
 //
 // ## 各条断言失效时**用户会遭遇什么**（这是用例存在的理由，不是断言在做什么）
@@ -65,29 +65,37 @@
 // ## 源码锚点（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check 逐条
 // ## 请求，见 CLAUDE.md §opencode 源码自取规则）
 //
-//   packages/backend/src/services/importRefs.ts:306-338         2+ 可见候选 ⇒ 409 import-ref-ambiguous
-//   packages/backend/src/services/importRefs.ts:310-330         带 selections 的第二次解析：按 id + aclRevision 复核
-//   packages/backend/src/services/importRefs.ts:377-445         候选快照只含**可见**行 + owner 用户名
-//   packages/frontend/src/components/ImportRefMappingFields.tsx:93-111  hasEveryImportRefSelection
-//   packages/frontend/src/components/AgentImportDialog.tsx:153-166      canApply 的五个合取项
-//   packages/frontend/src/components/AgentImportDialog.tsx:335-345      409 ⇒ 把候选停在 ambiguities 上
-//   packages/frontend/src/lib/agent-import-warnings.ts:19-27            yaml-parse-failed ⇒ blocking:true
-//   packages/frontend/src/lib/agent-import-merge.ts:47-69               importOrphanSidecarConflicts
-//   packages/frontend/src/components/AgentImportDialog.tsx:725-745      端口冲突横幅 + 「去修端口」
-//   packages/frontend/src/routes/agents.detail.tsx:224-238              代理导出入口的 fence 与禁用条件
-//   packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts  parseRootFence：数值域 + 空串拒绝
-//   packages/backend/src/modules/resource-catalog/application/package/export.ts  给全 / 不认识 / 不相等 三条闸
-//   packages/backend/src/modules/resource-catalog/application/package/preview.ts#expectTokenOf  agent 的两段式 CAS token
-//   packages/backend/src/routes/agents.ts:118-135                       内置数字员工模板端点
-//   packages/backend/src/modules/development-automation/application/digitalEmployeeAgentTemplates.ts#listDigitalEmployeeAgentTemplates  只回 V2 且 builtin+public
-//   packages/backend/src/modules/resource-catalog/domain/systemResources.ts:58-60              GET /api/agents 剔除 builtin
-//   packages/frontend/src/components/mcps/McpRuntimeTestDialog.tsx:341-370  取消 / 结束两颗按钮的渲染条件
-//   packages/backend/src/modules/resource-catalog/infrastructure/mcpRuntimeTestPersistence.ts#createMcpRuntimeTestPersistence  cancel：running ⇒ 记 cancelRequestedAt + abort
-//   packages/backend/src/modules/resource-catalog/domain/mcps/runtimeDiagnostics.ts#resultTurnStatus  cancelRequested && !ending ⇒ turn=canceled
-//   packages/backend/src/modules/resource-catalog/infrastructure/mcpRuntimeTestPersistence.ts#createMcpRuntimeTestPersistence  end：session ⇒ ending / endReason='user'
-//   packages/frontend/src/components/fusion/FuseDialog.tsx:112-123      needSkill / needMemories 本地拦截
-//   packages/frontend/src/components/fusion/FuseDialog.tsx:160-187      from-memories 独有的目标技能字段 + 空态
-//   packages/system-mocks/src/runtime/mode-slow.ts:62-73                STUB_OPENCODE_HOLD_FILE 的两个信号
+//   packages/backend/src/modules/resource-catalog/application/agents/agentImportQueries.ts
+//     2+ 可见候选 ⇒ 409 import-ref-ambiguous；带 selections 的第二次解析：按 id + aclRevision 复核
+//   packages/backend/src/modules/resource-catalog/infrastructure/agentImportSnapshot.ts
+//     候选快照只含**可见**行 + owner 用户名
+//   packages/frontend/src/components/ImportRefMappingFields.tsx  hasEveryImportRefSelection
+//   packages/frontend/src/components/AgentImportDialog.tsx
+//     canApply 的五个合取项；409 ⇒ 把候选停在 ambiguities 上
+//   packages/frontend/src/lib/agent-import-warnings.ts  yaml-parse-failed ⇒ blocking:true
+//   packages/frontend/src/lib/agent-import-merge.ts  importOrphanSidecarConflicts
+//   packages/frontend/src/components/AgentImportDialog.tsx  端口冲突横幅 + 「去修端口」
+//   packages/frontend/src/routes/agents.detail.tsx  代理导出入口的 fence 与禁用条件
+//   packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts
+//     parseRootFence：数值域 + 空串拒绝
+//   packages/backend/src/modules/resource-catalog/application/package/export.ts
+//     assertRootUnchanged：给全 / 不认识 / 不相等 三条闸
+//   packages/backend/src/modules/resource-catalog/application/package/preview.ts
+//     expectTokenOf：agent 的两段式 CAS token
+//   packages/backend/src/modules/resource-catalog/inbound/http/agentRoutes.ts  内置数字员工模板端点
+//   packages/backend/src/modules/development-automation/application/digitalEmployeeAgentTemplates.ts
+//     listDigitalEmployeeAgentTemplates：只回 V2 且 builtin+public
+//   packages/backend/src/modules/resource-catalog/domain/systemResources.ts
+//     GET /api/agents 剔除 builtin
+//   packages/frontend/src/components/mcps/McpRuntimeTestDialog.tsx  取消 / 结束两颗按钮的渲染条件
+//   packages/backend/src/modules/resource-catalog/infrastructure/mcpRuntimeTestPersistence.ts
+//     cancel：running ⇒ 记 cancelRequestedAt，随后 abort 在跑的那一轮；
+//     end：session ⇒ ending / endReason='user'
+//   packages/backend/src/modules/resource-catalog/domain/mcps/runtimeDiagnostics.ts
+//     resultTurnStatus：cancelRequested && !ending ⇒ turn=canceled
+//   packages/frontend/src/components/fusion/FuseDialog.tsx
+//     needSkill / needMemories 本地拦截；from-memories 独有的目标技能字段 + 空态
+//   packages/system-mocks/src/runtime/mode-slow.ts  STUB_OPENCODE_HOLD_FILE 的两个信号
 //
 // ## 执行模型
 //
@@ -113,7 +121,7 @@ test.setTimeout(180_000)
 
 const PASSWORD = 'Rfc319ImportPlay!1'
 
-/** `services/digitalEmployeeAgentTemplates.ts` 的两代稳定 id（外星于 ULID 时间空间）。 */
+/** 数字员工模板的两代稳定 id（development-automation 的 domain 里，外星于 ULID 时间空间）。 */
 const LEGACY_DE_TEMPLATE_IDS = [
   '00000000000000DECODEWRITER',
   '00000000000000DEDIAGNOSE',

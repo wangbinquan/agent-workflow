@@ -14,7 +14,7 @@ import { liveSqlitePath } from './storage'
 //     指定仓库」滑成列表里的第一个变体（`repository`），用户会造出一个绑死在某个仓库上的
 //     员工却毫不知情：他以为「每次任务再选仓库」，实际所有任务都被钉在同一个仓库上，
 //     而这件事要等到发起第二个任务、发现仓库选择器是灰的时候才暴露。判据只有一处
-//     （`digital-employees.$typeRef.tsx:3864-3868` 的 `taskLaunchVariant ?? firstVariant`），
+//     （`digital-employees.$typeRef.tsx` 的 `taskLaunchVariant ?? firstVariant`），
 //     而整套 e2e 从来没有断言过 `POST /employees` 的 `workScope`。
 //   * DE-31b —— 统一任务列表的类别过滤是「这一屏在说谁的事」的开关。既有用例
 //     （`rfc319-task-list-and-filters.spec.ts` 的 TASK-X5）只有 Agent / 工作流 / 工作组三档，
@@ -68,10 +68,10 @@ import { liveSqlitePath } from './storage'
 //     真 SQLite、真 HTTP。所有夹具走产品自己的写接口；唯一的直连落库是 DE-31b 的那条
 //     Agent 任务——平台没有任何「凭空造一条已完成 Agent 任务」的用户面入口，而这条用例
 //     要的只是「列表里存在一条非数字员工任务」这个现场（同
-//     `rfc319-task-list-and-filters.spec.ts:307-358` 的做法）。
+//     `rfc319-task-list-and-filters.spec.ts` 的做法）。
 //  3. **DE-08 的两半分别落在 UI 与接口面**：program 的编辑器（语言、程序内容、契约夹具
 //     实跑）只有浏览器能走完；而「没有 `scripts:author` 的人被挡住」需要第二个身份，
-//     `actorForToolAuthoring`（`modules/digital-employee/inbound/http/digitalEmployeeRoutes.ts`）是 transport 层的判据，
+//     `actorForToolAuthoring`（digital-employee 的 `digitalEmployeeRoutes.ts`）是 transport 层的判据，
 //     接口面就是它的完整用户面。
 
 import { taskFixtureSql } from './fixtures/model'
@@ -93,7 +93,7 @@ import { waitForEmployeeCaseUrl } from './employee-case-url'
  * 内置 development 类型包的**当前**引用，从生产 descriptor 派生。
  *
  * 手抄 `development@10` 会在内置包升版的那天把整份 spec 红在「找不到类型」上——
- * 与被测行为无关的失败。同 `e2e/rfc319-digital-employee-p1.spec.ts:30-44`。
+ * 与被测行为无关的失败。同 `e2e/rfc319-digital-employee-p1.spec.ts`。
  */
 const DEVELOPMENT_TYPE_REF = (
   JSON.parse(developmentEmployeeTypePackage.descriptorJson) as {
@@ -110,8 +110,8 @@ const RUN_TAG = `${Date.now().toString(36)}${Math.random().toString(36).slice(2,
  * 材料准备工具用的确定性脚本（node 运行时）。
  *
  * 输出形状必须逐字符合 `development.prepare-materials.result.v2`——发布前平台会**真的跑
- * 一遍**这个脚本并校验它的 stdout（`modules/execution-contract/application/validateProgramFixture.ts#validateProgramFixture` 的
- * `program-fixture-exact-output`）。同 `e2e/rfc319-de-case-and-wizard.spec.ts:66`。
+ * 一遍**这个脚本并校验它的 stdout（execution-contract 的 `validateProgramFixture.ts`，
+ * 检查项 `program-fixture-exact-output`）。同 `e2e/rfc319-de-case-and-wizard.spec.ts`。
  */
 const PROGRAM_FIXTURE = `process.stdout.write(JSON.stringify({ outcome: 'completed' }))`
 
@@ -292,7 +292,7 @@ async function primeAuth(page: Page): Promise<void> {
  *
  * `Select` 在选项数 ≥ `SELECT_SEARCH_THRESHOLD`(8) 时自动变成 searchable，焦点落到搜索框上；
  * 此时直接点行会在 portaled listbox 还在滚动时命中过期坐标，所以走组件自己的键盘契约，
- * 并先确认高亮行就是要选的那一行（同 `e2e/rfc319-digital-employee-p1.spec.ts:123-150`）。
+ * 并先确认高亮行就是要选的那一行（同 `e2e/rfc319-digital-employee-p1.spec.ts`）。
  */
 async function pickSelectOption(
   page: Page,
@@ -427,7 +427,7 @@ async function getEmployee(employeeId: string): Promise<EmployeeRow> {
  * OS worker 每秒一跳，案例在后台会继续推进；本文件的用例只关心「发起这一步」，
  * 让它继续跑只会给后续用例制造无关噪声。这里把 inbox / round / outbox 一起收干净、
  * 把续作指针清空，`planOneReaction` 因此不会再碰它。
- * 同 `e2e/rfc319-de-case-and-wizard.spec.ts:305-350`。
+ * 同 `e2e/rfc319-de-case-and-wizard.spec.ts`。
  */
 async function forceQuietCase(caseId: string): Promise<void> {
   for (let attempt = 0; attempt < 8; attempt += 1) {
@@ -781,7 +781,7 @@ test('RFC-319 DE-31b: 统一任务列表选「数字员工」类别后只剩员�
 
 test('RFC-319 DE-08: program 工具要 scripts:author 才能写，workflow 工具不要——两条非 Agent 路各自能发布 @nightly', async () => {
   // 一个普通账号：有 digital-employees:update（USER_BASELINE），没有 scripts:author
-  // （那是 MANAGER_EXTRA，permission.ts:1065-1075）。
+  // （那是 MANAGER_EXTRA，permission.ts）。
   const author = await createUserAndLogin(`de08-author-${RUN_TAG}`, 'user')
 
   const programBody = {
@@ -816,10 +816,10 @@ test('RFC-319 DE-08: program 工具要 scripts:author 才能写，workflow 工�
 
   // ② 同一个人写 workflow 工具**不该**被那道门挡住——工具本身不携带脚本正文，判据是合同闭包。
   //    合同工作流本体由 admin 建并公开：工作流里的 script 节点是**另一道**
-  //    `scripts:author` 字段门（`modules/resource-catalog/domain/scriptAuthorGate.ts:46`），与本条要证的
+  //    `scripts:author` 字段门（`modules/resource-catalog/domain/scriptAuthorGate.ts`），与本条要证的
   //    「工具类型门」无关；混在一起会让下面那句「不需要 scripts:author」失去指向。
   //    闭合判据是 text 输入 `prompt` + 输出端口 `agent-result`
-  //    （`modules/resource-catalog/domain/executionContractWorkflow.ts#inspectExecutionContractWorkflowDefinition` 的三条）。
+  //    （resource-catalog 的 `domain/executionContractWorkflow.ts`）。
   const workflow = await api<{ id: string; version: number }>('/api/workflows', {
     method: 'POST',
     body: {
@@ -1418,23 +1418,21 @@ test('RFC-319 DE-40: 遗留发起向导仍打得开，平台在提交处给出�
 // ------------------------------------------------------------------- DE-41
 
 /**
- * 播一行**排干期的遗留 Mission**。
+ * 播一行**没走完的遗留 Mission**。
  *
- * 为什么要直接写库：新建那道门在生产里是焊死的——`cli/start.ts:798` 调
- * `activateDigitalEmployeeOsWriter(db, legacyMissionDrain)` 不传 options，
- * `writerCutover.ts:64` 于是取 `legacyAdmissionsEnabled = false`，全仓再无第二个
- * 开关，`POST /api/code/missions` 永远 409（DE-40 锁的就是那道门）。所以任何全新
- * daemon 里都不可能「正常地」造出一条 Mission。
+ * 为什么要直接写库：新建那道门在生产里是焊死的——digital-employee 的
+ * `writerCutoverPersistence.ts` 恒返 `legacyAdmissionsEnabled: false`，全仓再无第二个
+ * 开关，`POST /api/code/missions` 永远 409（DE-40 锁的就是那道门）。升级也带不进来：
+ * 没走完的存量 Mission 不进新库（`conversion/alignment/developmentMissions.ts`）。所以
+ * 任何 daemon 里都不可能「正常地」出现一条没走完的 Mission。
  *
- * 但**运维动作不在那道门后面**：整个 `routes/developmentMissions.ts` 里
- * `legacyAdmissionsEnabled()` 只出现一次，就在创建那处；`/:id` 之下的 20 个端点
+ * 但**运维动作不在那道门后面**：整个 `missionOperationHandlers.ts` 里
+ * `legacyAdmissionsEnabled()` 只出现一次，就在创建那处；`/:id` 之下的端点
  * （cancel / retry / handoff / attach-mr / resume / source-refresh / answers /
- * decision-trace / …）一个都没被挡。这是刻意的：**升级上来的部署里，存量 Mission
- * 必须还能被排干**——排不干就意味着它们永远卡在 `legacy-draining`，
- * `refreshDigitalEmployeeWriterState` 的 `legacyOpenMissionCount` 永远不归零，
- * 单写切换就永远完不成。所以这条排干路径是活的产品面，只是入口被封了。
+ * decision-trace / …）一个都没被挡。所以把这样一条处置到终态（本用例叫它「排干」）
+ * 仍是活的产品面，只是入口被封了。
  *
- * `getMissionDetail`（missionReadModels.ts:287-317）只读 mission 行 + sources 行，
+ * `getMissionDetail`（missionReadModels.ts）只读 mission 行 + sources 行，
  * `summaryOf` 是恒等函数、不做任何 join，所以一行就够把详情页开起来。
  */
 function seedDrainingMission(input: {
@@ -1485,8 +1483,8 @@ test('RFC-319 DE-41: 排干期遗留任务的运维动作——交接/取消按�
   await page.goto(`${daemon.baseUrl}/code/missions/${drainId}`)
   await expect(
     page.getByTestId('mission-cancel'),
-    '排干期的 Mission 详情页打不开（或没有取消入口）⇒ 升级上来的部署里存量 Mission ' +
-      '再也没有人工出口，legacyOpenMissionCount 永不归零，单写切换永远完不成',
+    '遗留 Mission 的详情页打不开（或没有取消入口）⇒ 库里没走完的那条 Mission 就卡在原地，' +
+      '再也没有人工出口',
   ).toBeVisible()
   await expect(
     page.getByTestId('mission-handoff'),

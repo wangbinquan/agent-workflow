@@ -13,14 +13,14 @@
 //  INTENT-04  创建请求失败后如果不报错、或者 composer 不解锁，用户会看到
 //             「点了没反应」的死界面，只能刷新，刚写的目标全丢；更糟的是
 //             半个会话落在服务端变成僵尸行，列表里多出一条永远转圈的会话。
-//  INTENT-05  创建是**非幂等**的（intent.tsx:157-159 的注释写明了这点）：
+//  INTENT-05  创建是**非幂等**的（intent.tsx 的注释写明了这点）：
 //             进行中若能关弹窗 / 点侧边栏 / 前进后退 / 刷新走掉，用户就会
 //             得到一条自己看不见的会话；若能重复提交，就是一次输入建出两条
 //             会话，两条都在跑 agent 烧 token。
 //             其中「浏览器**前进**」是最容易漏的一格：@tanstack/history
 //             1.161.6 无论 Back 还是 Forward 都用 history.go(1) 回滚，
 //             对 Forward 是反的 —— 产品为此自己写了 pop 守卫
-//             （intent.tsx:44-74），这条用例就是它的回归防护。
+//             （intent.tsx），这条用例就是它的回归防护。
 //  INTENT-06  16 KiB 上限若只写在前端、或计数器不跟着变，用户会一路粘贴到
 //             提交才被服务端打回，前面写的全白费。
 //  INTENT-07  空态若在数据到达前就先闪一次，用户会以为自己的会话全没了；
@@ -32,26 +32,23 @@
 //             在界面上就等于不存在。
 //
 // 判据取自（纯文本引用，勿改成外链）：
-//   packages/frontend/src/components/intent/IntentCreateComposer.tsx:108-141
+//   packages/frontend/src/components/intent/IntentCreateComposer.tsx
 //     —— locked 语义、examples 一键填入 + rAF 聚焦/光标置尾
-//   packages/frontend/src/components/intent/IntentCreateComposer.tsx:123-136
 //     —— submitPendingRef 同一 tick 防重复提交门
-//   packages/frontend/src/components/intent/IntentCreateComposer.tsx:194-222
 //     —— 两条 ErrorBanner（创建失败 / 导航失败）+ maxLength + 字数计数器
-//   packages/frontend/src/routes/intent.tsx:44-74   —— 前进/后退 pop 守卫
-//   packages/frontend/src/routes/intent.tsx:134-175 —— useBlocker + beforeunload
-//   packages/frontend/src/routes/intent.tsx:178-188 —— keyset 分页 limit=12
-//   packages/frontend/src/routes/intent.tsx:247-262 —— Dialog dismissDisabled
-//   packages/frontend/src/components/intent/IntentSessionList.tsx:34-82
+//   packages/frontend/src/routes/intent.tsx
+//     —— 前进/后退 pop 守卫、useBlocker + beforeunload
+//     —— keyset 分页 limit=12、Dialog dismissDisabled
+//   packages/frontend/src/components/intent/IntentSessionList.tsx
 //     —— 空态 / 卡片 chip + 轮次·提交计数 / Load more
-//   packages/frontend/src/components/intent/IntentJourneyProgress.tsx:22-67
+//   packages/frontend/src/components/intent/IntentJourneyProgress.tsx
 //     —— 四阶段 chip 文案与语义色
-//   packages/shared/src/schemas/intentSession.ts:12-16  —— 16 KiB 上限常量
-//   packages/backend/src/routes/intentSessions.ts:242-291 —— page/limit/cursor
-//   packages/backend/src/services/intent/session.ts:101-137 —— keyset 排序与游标
-//   packages/backend/src/services/intent/session.ts:280-296 —— title 截断 / turnSeq=2
-//   packages/backend/src/modules/intent/domain/journey.ts#projectIntentJourney —— 阶段投影
-//   packages/backend/src/platform/errors/domainErrors.ts:46-51 —— ValidationError ⇒ 422
+//   packages/shared/src/schemas/intentSession.ts —— 16 KiB 上限常量
+//   packages/backend/src/modules/intent/inbound/http/intentSessionRoutes.ts —— page/limit/cursor
+//   packages/backend/src/modules/intent/infrastructure/intentSqlPersistence.ts —— keyset 排序与游标
+//   packages/backend/src/modules/intent/application/session.ts —— title 截断 / turnSeq=2
+//   packages/backend/src/modules/intent/domain/journey.ts —— 阶段投影
+//   packages/backend/src/platform/errors/domainErrors.ts —— ValidationError ⇒ 422
 //
 // 故障注入一律走请求层（page.route），不改 stub 文件：本仓既有手法，且
 // stub 是多条用例共用的编译产物。
@@ -91,7 +88,7 @@ interface SessionRow {
   status: 'active' | 'archived'
 }
 
-/** 服务端真值：分页读回全部会话（limit 上限 50，见 intentSessions.ts:245）。 */
+/** 服务端真值：分页读回全部会话（limit 上限 50，见 intentSessionRoutes.ts）。 */
 async function apiListSessions(d: DaemonHandle): Promise<SessionRow[]> {
   const res = await fetch(`${d.baseUrl}/api/intent-sessions?page=1&limit=50`, {
     headers: { Authorization: `Bearer ${d.token}` },
@@ -151,7 +148,7 @@ async function seedSessions(d: DaemonHandle, messages: readonly string[]): Promi
  * 会话卡片 meta 的两格计数（轮次 / 提交）。
  *
  * 必须**逐格**断言，不能对整条 meta 写带词边界的正则：meta 里是三个并排元素
- * （两个 <span> + RelativeTime 的 <time>，IntentSessionList.tsx:60-64），JSX 把
+ * （两个 <span> + RelativeTime 的 <time>，IntentSessionList.tsx），JSX 把
  * 它们之间的空白全吃掉了，textContent 拼出来是 "2 turns0 commitsjust now" ——
  * `/\b2 turns?\b/` 里结尾那个 \b 落在 's' 与 '0' 之间，两边都是词字符，永远
  * 匹配不上。逐格 toHaveText 还顺带把「计数不是子串巧合」也钉住了
@@ -454,7 +451,7 @@ test('INTENT-05 创建进行中：侧边栏跳转、浏览器前进后退、刷�
 
     const composer = page.getByTestId('intent-create-inline')
     const textarea = composer.getByTestId('intent-create-message')
-    // 提交按钮的**可及名字在 pending 时会变**（IntentCreateComposer.tsx:181
+    // 提交按钮的**可及名字在 pending 时会变**（IntentCreateComposer.tsx
     // `pending ? t('common.creating') : t('intent.startBuilding')`），所以这条
     // 用例必须按 type 定位——按名字定位会在最关键的那一刻「找不到元素」，
     // 断言就变成了「按钮不在」而不是「按钮被禁用」。
@@ -652,7 +649,7 @@ test('INTENT-07 / INTENT-09 最近会话列表：空态只在真空时出现，1
       '零条会话还给「加载更多」⇒ 点下去什么都不会发生',
     ).toHaveCount(0)
 
-    // ---- 种够两页（后端 page size 12，见 intent.tsx:184）----
+    // ---- 种够两页（后端 page size 12，见 intent.tsx）----
     const messages = Array.from(
       { length: 13 },
       (_, i) => `rfc319 list fixture ${String(i + 1).padStart(2, '0')}`,
@@ -741,7 +738,7 @@ test('INTENT-08 最近会话卡片：状态 chip 随真实进度从 Generate 走
       /card--highlighted/,
     )
     // 一条会话创建时就写下 2 个 turn（用户消息 + 预留的 agent 轮次，
-    // services/intent/session.ts:295-296 的 `turnSeq: reserve ? 2 : 1`）。
+    // modules/intent/application/session.ts 的 `turnSeq: reserve ? 2 : 1`）。
     await expect(cells.turns, '轮次计数不对 ⇒ 用户无法判断这条会话已经来回了几轮').toHaveText(
       '2 turns',
     )

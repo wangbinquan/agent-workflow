@@ -15,10 +15,10 @@
 // 分组键写成常量也照样绿。
 //
 // 判据取自源码单一事实源：
-//   routes/clarify.tsx:41-47    三个页签映射到 status=awaiting_human / answered / all
-//   routes/clarify.tsx:178-184  按 taskId 分组
-//   routes/clarify.tsx:207-231  error ⇒ ErrorBanner(onRetry)；空态只在 data 已到且为空时渲染
-//   routes/clarify.tsx:101-107  「打开」按钮走 intermediaryNodeRunId，不是轮次 id
+//   routes/clarify.tsx
+//     三个页签映射到 status=awaiting_human / answered / all；按 taskId 分组；
+//     error ⇒ ErrorBanner(onRetry)；空态只在 data 已到且为空时渲染；
+//     「打开」按钮走 intermediaryNodeRunId，不是轮次 id
 
 import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'

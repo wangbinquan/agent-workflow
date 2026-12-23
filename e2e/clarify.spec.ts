@@ -372,7 +372,7 @@ test.describe('RFC-023 clarify e2e — agent-single happy path', () => {
     // RFC-132 PR-B/PR-C: submitting answers now flows through the unified
     // autoDispatchClarifyRound path (seal → dispatch), so the response is the
     // `autodispatch` envelope — NOT the legacy { session, rerunNodeRunId }.
-    // (routes/clarify.ts returns { ok, kind:'autodispatch', roundFullySealed,
+    // (clarifyRoutes.ts returns { ok, kind:'autodispatch', roundFullySealed,
     // sealedQuestionIds, reruns, ... }.)
     const submit = (await submitRes.json()) as {
       ok: boolean
@@ -461,8 +461,8 @@ test.describe
       stubMode: 'clarify',
       extraEnv: {
         CLARIFY_STUB_STATE: stubState,
-        // Only shard "b/x.md" asks back. The diff splitter uses per-file as
-        // default; shard_key for per-file is the file path itself.
+        // Only shard "b/x.md" asks back. The diff splitter used per-file as
+        // default; shard_key for per-file was the file path itself.
         CLARIFY_STUB_ASK_SHARDS: 'b/x.md',
       },
     })
@@ -491,9 +491,10 @@ test.describe
     expectOk(agentRes, 'create agent')
     const agent = (await agentRes.json()) as { id: string }
 
-    // The agent-multi node needs a `sourcePort` carrying a synthetic diff.
+    // The agent-multi node took a `sourcePort` carrying a synthetic diff.
     // We use an input node carrying a hand-crafted 3-file unified-diff string;
-    // splitDiffPerFile chops it into 3 shards keyed by file path.
+    // the per-file diff splitter made 3 shards of it, keyed by file path
+    // (both the node kind and the splitter are gone).
     const syntheticDiff = [
       'diff --git a/a/file1.md b/a/file1.md\nnew file mode 100644\n--- /dev/null\n+++ b/a/file1.md\n@@ -0,0 +1 @@\n+a/file1\n',
       'diff --git a/b/x.md b/b/x.md\nnew file mode 100644\n--- /dev/null\n+++ b/b/x.md\n@@ -0,0 +1 @@\n+b/x\n',

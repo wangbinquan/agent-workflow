@@ -16,7 +16,7 @@
 //
 // Driving page: /repos has the BatchImportDialog (RFC-033) which is the
 // canonical user-facing Dialog instance. The shared primitive is the
-// same for AgentImportDialog / ReviewDecisionDialog etc., so locking
+// same for AgentImportDialog, the review decision dialog etc., so locking
 // these contracts here covers ALL Dialog instances.
 
 import type { Page } from '@playwright/test'

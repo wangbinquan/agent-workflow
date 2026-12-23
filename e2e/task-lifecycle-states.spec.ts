@@ -696,10 +696,9 @@ test.describe('dedicated daemon states', () => {
   })
 
   // LOCKS: task-state-interrupted — SIGKILL daemon mid-task + reboot reaps to
-  // interrupted. NOTE: WS event for the interrupted transition is NOT broadcast
-  // (orphans.ts updates the DB row directly without calling emitTaskStatus), so
-  // this case verifies API + UI only. If a future refactor adds the broadcast,
-  // add a `waitForWsStatus(rec, taskId, 'interrupted')` here.
+  // interrupted. NOTE: the reap (orphanRunReap.ts) runs before the HTTP server
+  // listens, so no page is connected yet that could receive a WS frame for it;
+  // this case verifies API + UI only.
   test('task lifecycle: interrupted (SIGKILL → restart → orphan reap)', async ({ page }) => {
     const daemonA = await startDaemon({
       stubMode: 'slow',

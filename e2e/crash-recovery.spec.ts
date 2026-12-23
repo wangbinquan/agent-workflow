@@ -2,26 +2,24 @@
 // the same home, watch lifecycle invariants flip the orphan task to
 // `interrupted`, then resume via the UI and observe it complete.
 //
-// LOCKS: the "daemon-restart" recovery user骨牌 (orphans.ts boot reap +
-// resumeTask scheduler kick + frontend Resume button wiring). Three angles:
+// LOCKS: the "daemon-restart" recovery user骨牌 (orphanRunReap.ts boot reap +
+// POST /api/tasks/:id/resume + frontend Resume button wiring). Three angles:
 //
 //   1. SIGKILL → restart → interrupted → click Resume → done
 //      (the headline crash recovery loop — what users experience after an
 //       unexpected daemon death.)
 //
-//   2. SIGTERM → restart → task ends `canceled` (NOT resumable via Resume)
-//      (graceful shutdown is a distinct contract — the scheduler's abort
-//       handler marks the task `canceled`, which `resumeTask` deliberately
-//       does not accept. Users relaunch instead of resuming. Catches future
-//       refactors that accidentally collapse the canceled/interrupted
-//       distinction.)
+//   2. SIGTERM → restart → task ends `interrupted` and stays resumable
+//      (in `crash-recovery-sigterm.spec.ts`: a daemon shutdown is not a user
+//       cancel, so RFC-202 records it as daemon-restart and Resume accepts it.
+//       Catches future refactors that let a shutdown read as `canceled`.)
 //
 //   3. Two SIGKILLs in a row → final resume → done
 //      (resume is idempotent across multiple interrupt cycles. Catches
 //       "resume only works once" regressions.)
 //
 // Each case rebuilds a fresh repo + workflow under its own AGENT_WORKFLOW_HOME
-// so they are independent. The slow opencode stub (`stub-opencode-slow.sh`)
+// so they are independent. The slow stub mode (system-mocks `mode-slow.ts`)
 // is driven by env var `STUB_OPENCODE_SLEEP_MS`: on the first daemon we set
 // it high so the task is in `running` when we kill; on the resume daemon we
 // set it 0 so the task completes promptly.

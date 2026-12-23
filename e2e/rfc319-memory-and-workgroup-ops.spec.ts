@@ -6,7 +6,7 @@ import { liveSqlitePath } from './storage'
 // 为什么这九条值得一条用例（每条断言红掉时用户会遭遇什么）：
 //
 //  MEM-X9  记忆是**会被塞进下一次 agent 运行**的内容。global 那一档已经被
-//          e2e/runtime-scenario-matrix.spec.ts:524 走过真实 runtime 提示词了，但**另外四档
+//          e2e/runtime-scenario-matrix.spec.ts 走过真实 runtime 提示词了，但**另外四档
 //          （agent 闭包 / workflow / repo / repo_group）在浏览器 e2e 里一条都没有**——它们只有
 //          内存 DB 单测（packages/backend/tests/memory-inject.test.ts、
 //          rfc248-memory-inject-repo-group.test.ts）。这四档任何一档静默失效，用户看到的
@@ -41,46 +41,48 @@ import { liveSqlitePath } from './storage'
 //          反过来没有聊天室、多一张编排页。搞反了 ⇒ 用户点进去看到的是永远空白的面板。
 //
 // 判据取自源码单一事实源（纯文本引用，勿改成外链）：
-//   packages/backend/src/modules/memory/application/injection/injectMemory.ts（loadInjectableMemories）        loadInjectableMemories 五档各自的 WHERE
-//   packages/backend/src/modules/memory/application/injection/injectMemory.ts（agent 档）        agent 档吃的是**闭包**（agentIds 复数）
-//   packages/backend/src/modules/memory/application/injection/injectMemory.ts（repo_group 档）        repo_group 档：只有用组启动才查
-//   packages/backend/src/modules/memory/domain/injectionRendering.ts（formatMemoryBlockWithSnapshot）        formatMemoryBlockWithSnapshot：逐档 clip
-//   packages/backend/src/modules/memory/application/injection/injectMemory.ts:393-408        clipByBudget：首次溢出即截断
-//   packages/backend/src/modules/memory/application/injection/injectMemory.ts:441-516        injectMemoryForRun：task_repos 取**全部**成员仓
-//   packages/backend/src/modules/memory/application/injection/injectMemory.ts:496-500        单仓直启不注入组记忆
-//   packages/backend/src/services/task.ts:6296                   node-runs 投影出 injectedMemories
-//   packages/frontend/src/lib/injected-memories-card.ts:21-27    decideStatus 三支
-//   packages/frontend/src/lib/injected-memories-card.ts:40-55    SCOPE_ORDER / groupByScope
-//   packages/frontend/src/lib/injected-memories-card.ts:63-67    previewOf 的 200 字截断
-//   packages/frontend/src/components/node-session/InjectedMemoriesCard.tsx:44-121  卡片三态与分档
-//   packages/backend/src/modules/collaboration/application/clarify/autoDispatch.ts 反问整轮封存后 enqueue（仅 self 轮）
-//   packages/backend/src/services/review.ts:3026-3032            评审决定提交后 enqueue
-//   packages/backend/src/modules/memory/application/distill/schedule.ts:90-125 enqueueDistillJob 与 debounceKey
-//   packages/frontend/src/components/tasks/TaskFeedbackList.tsx:75-79,175-183  失败横幅与「成功才清草稿」
-//   packages/backend/src/services/workgroup/taskActions.ts:186-188 终态任务发消息 409 workgroup-task-terminal
-//   packages/frontend/src/lib/workgroup-room.ts:461-463          canPostRoomMessage 的终态判据
-//   packages/frontend/src/components/workgroup/room/RoomComposer.tsx:167-170,238-250 composer 禁用 / 两条互斥提示
-//   packages/backend/src/services/task.ts:6782-6794              frozenWorkgroupName：读任务自己的冻结 JSON，坏了给 null
-//   packages/frontend/src/components/TaskSubjectLink.tsx:105-118 冻结名 → /workgroups/$id；名字为空给破折号
-//   packages/frontend/src/lib/workgroup-room.ts:94-109           pauseReasonCopyKey 五档 + 未知 → null
-//   packages/frontend/src/components/workgroup/room/RoomSideCards.tsx:206-214 成因卡的渲染闸
-//   packages/frontend/src/components/workgroup/room/RoomSideCards.tsx:320-333 fc 的预算读数
-//   packages/frontend/src/components/workgroup/room/FcTaskListCard.tsx:20-77  三分组 + 同批 ×N 徽记
-//   packages/frontend/src/lib/workgroup-room.ts:461-463          fc 卡片列表的 mode 闸（RoomSideCards.tsx:255-263）
-//   packages/frontend/src/lib/task-detail-tabs.ts:206-232        两套页签顺序常量
-//   packages/frontend/src/lib/task-detail-tabs.ts:262-291        capability 过滤
-//   packages/frontend/src/lib/task-detail-route-tabs.ts:107-140  默认页签（chatroom / dw 相位驱动）
+//   packages/backend/src/modules/memory/application/injection/injectMemory.ts
+//     loadInjectableMemories 五档各自的取法；agent 档吃的是**闭包**（agentIds 复数）；
+//     repo_group 档只有用组启动才查，单仓直启不注入组记忆；
+//     injectMemoryForRun：task_repos 取**全部**成员仓
+//   packages/backend/src/modules/memory/domain/injectionRendering.ts
+//     formatMemoryBlockWithSnapshot：逐档 clip；clipByBudget：首次溢出即截断
+//   packages/backend/src/modules/task-execution/application/taskRoutes/taskRouteQueries.ts
+//     node-runs 投影出 injectedMemories
+//   packages/frontend/src/lib/injected-memories-card.ts
+//     decideStatus 三支；SCOPE_ORDER / groupByScope；previewOf 的 200 字截断
+//   packages/frontend/src/components/node-session/InjectedMemoriesCard.tsx  卡片三态与分档
+//   packages/backend/src/modules/collaboration/application/clarify/autoDispatch.ts
+//     反问整轮封存后 enqueue（仅 self 轮）
+//   packages/backend/src/modules/collaboration/application/collaborationCommittedEventConsumers.ts
+//     评审决定提交后 enqueue（review-distill-enqueue）
+//   packages/backend/src/modules/memory/application/distill/schedule.ts
+//     enqueueDistillJob 与 debounceKey
+//   packages/frontend/src/components/tasks/TaskFeedbackList.tsx  失败横幅与「成功才清草稿」
+//   packages/backend/src/modules/task-execution/application/workgroup/taskRoomCommands.ts
+//     终态任务发消息 409 workgroup-task-terminal
+//   packages/frontend/src/lib/workgroup-room.ts  canPostRoomMessage 的终态判据
+//   packages/frontend/src/components/workgroup/room/RoomComposer.tsx  composer 禁用 / 两条互斥提示
+//   packages/backend/src/modules/task-execution/infrastructure/taskListPage/query.ts
+//     workgroupName：读任务自己的冻结 JSON，坏了给 null
+//   packages/frontend/src/components/TaskSubjectLink.tsx  冻结名 → /workgroups/$id；名字为空给破折号
+//   packages/frontend/src/lib/workgroup-room.ts  pauseReasonCopyKey 五档 + 未知 → null
+//   packages/frontend/src/components/workgroup/room/RoomSideCards.tsx
+//     成因卡的渲染闸；fc 的预算读数；fc 卡片列表的 mode 闸
+//   packages/frontend/src/components/workgroup/room/FcTaskListCard.tsx  三分组 + 同批 ×N 徽记
+//   packages/frontend/src/lib/task-detail-tabs.ts  两套页签顺序常量；capability 过滤
+//   packages/frontend/src/lib/task-detail-route-tabs.ts  默认页签（chatroom / dw 相位驱动）
 //
 // **刻意不重复**（已被别处锁住，本文件只当夹具用）：
 //   · MEM-43 / MEM-X10 / MEM-X4 的深链一格 —— e2e/task-feedback-distill.spec.ts（HUMAN-47/X6）
 //     已经把「写下去真的排进蒸馏」「看不见 vs 不存在逐字节同形」「深链落到具体那一条」全锁了；
 //     MEM-44 的 3 秒限流那半边也在那里。本文件的 MEM-44 只补它没做的那半边（失败横幅 + 草稿不丢）。
-//   · MEM-21 / MEM-X2 / MEM-X3 —— e2e/fusion-review-surface.spec.ts:285/427/469/521 已覆盖
+//   · MEM-21 / MEM-X2 / MEM-X3 —— e2e/fusion-review-surface.spec.ts 已覆盖
 //     （融合分区列表 + 空/错态 + 徽章、带反馈驳回触发下一轮、两步确认取消）。
 //   · MEM-49 的设置页那半边 —— e2e/rfc319-settings-config-sections.spec.ts 的 CFG-21 已覆盖
 //     （Memory distill runtime + settings-memory-distill-lang-select 一次保存落库 + 回显）。
-//   · WG-34 的「终态不许改配置 409」 —— e2e/rfc319-workgroup-launch-and-config.spec.ts:1306。
-//     本文件 WG-46 走的是**另一条**闸（taskActions.ts 的 postRoomMessage）。
+//   · WG-34 的「终态不许改配置 409」 —— e2e/rfc319-workgroup-launch-and-config.spec.ts。
+//     本文件 WG-46 走的是**另一条**闸（taskRoomCommands.ts 的 postMessage）。
 //   · 房间发言 / 派单 / 交付 / 完成门 —— e2e/rfc319-workgroup-room-and-delivery.spec.ts。
 //
 // **本文件不用 `test.describe.configure({ mode: 'serial' })`**（变异验证要按「红了几条」归因，
@@ -89,16 +91,16 @@ import { liveSqlitePath } from './storage'
 //
 // **已知缺陷，本文件如实绕开而不锁死**（RFC-319 起草时实测，另在交付说明里汇报）：
 //   · **D1 —— 注入快照卡的 `repo_group` 分档没有 i18n 文案。**
-//     `packages/frontend/src/lib/injected-memories-card.ts:40` 的 `SCOPE_ORDER` 自 RFC-248
-//     起就是五档（含 `repo_group`），`InjectedMemoriesCard.tsx:66-72,100-106` 按
-//     `nodeDrawer.injectedMemoriesGroup_${scope}` 取文案，但 `i18n/en-US.ts:6729-6732` 与
-//     `i18n/zh-CN.ts:12855-12858` 都只有 agent / workflow / repo / global **四条**。于是
+//     `packages/frontend/src/lib/injected-memories-card.ts` 的 `SCOPE_ORDER` 自 RFC-248
+//     起就是五档（含 `repo_group`），`InjectedMemoriesCard.tsx` 按
+//     `nodeDrawer.injectedMemoriesGroup_${scope}` 取文案，但 `i18n/en-US.ts` 与
+//     `i18n/zh-CN.ts` 都只有 agent / workflow / repo / global **四条**。于是
 //     用仓库组启动的任务，那一档的 chip 与小标题直接把原始 key
 //     `nodeDrawer.injectedMemoriesGroup_repo_group` 打在界面上。组件里那处 `as` 联合类型
 //     也只列了四个字面量，正是漏掉这一档的同源证据。本文件因此只断言结构 class
 //     （`.injected-memories-card__group--repo_group`），不断言文案。
 //   · **D2 —— 「同批 ×N」徽记在 showcase 的自由协作场景下够不到。**
-//     `FcTaskListCard.tsx:56` 要求两张卡共用同一个 `nodeRunId`，而实测这套夹具跑出来的
+//     `FcTaskListCard.tsx` 要求两张卡共用同一个 `nodeRunId`，而实测这套夹具跑出来的
 //     三张卡各自独占一个 run（每次批量认领都是 batch of 1）。WG-40 因此把判据写成
 //     「徽记数 == 共用 run 的卡数」——它在这套夹具上锁住的是**反方向**（判据写成 `>= 1`
 //     会给每一张卡挂上「同批 ×1」，当场变红，已实测），正向那一半如实登记为未覆盖。
@@ -364,7 +366,7 @@ async function createLinearWorkflow(
 }
 
 /**
- * 手工建的记忆恒为 candidate（services/memory.ts:152-200 没有跳过人审的捷径），
+ * 手工建的记忆恒为 candidate（`POST /api/memories` 没有跳过人审的捷径），
  * 所以每一条要进注入面的都要再走一次 promote。
  */
 async function seedApprovedMemory(input: {
@@ -551,7 +553,7 @@ test('RFC-319 MEM-X9: agent 闭包 / workflow / repo / repo_group 四档记忆�
     approve: false,
   })
 
-  // ③ 用**仓库组**启动——repo_group 档只有这条路径会查（modules/memory/application/injection/injectMemory.ts#injectMemoryForRun）。
+  // ③ 用**仓库组**启动——repo_group 档只有这条路径会查（injectMemory.ts）。
   const launched = await api<{ id: string }>(
     memDaemon,
     '/api/tasks',
@@ -642,7 +644,7 @@ test('RFC-319 MEM-40: 会话页的注入快照卡摆的是**裁剪之后**的真
   const keptTitle = `${tag}-agent-scoped-kept`
   const keptTail = `${tag}-KEPT-TAIL-MARKER`
 
-  // 两档预算不同（modules/memory/domain/injectionRendering.ts#DEFAULT_BUDGET）：global 500 token / agent 1500 token，
+  // 两档预算不同（injectionRendering.ts 的 DEFAULT_BUDGET）：global 500 token / agent 1500 token，
   // 估算是 chars/4（estimateTokens）。故意造一条 global 记忆**单条就超预算**——
   // clipByBudget 首次溢出即截断，所以它无论排第几都进不来，判据与 createdAt 的
   // 先后无关（同一毫秒内建两条会让「谁新谁旧」失去意义，那种夹具本身就是 flaky 的）。

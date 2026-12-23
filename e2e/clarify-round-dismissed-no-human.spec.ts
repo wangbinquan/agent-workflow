@@ -2,15 +2,15 @@
 //
 // 场景是真会发生的那种：一个工作组任务停在「等人回答」上，管理员这时把花名册里最后
 // 一个人类成员移出去——可能是把这个组改成全自动跑，也可能只是那个人不再参与了。这一
-// 步之后，那条反问**不可能再有人回答**：产品自己也这么认（`resolveWgClarifyAllowed`
-// 在没有人类成员时恒 false，`services/workgroup/lifecycle.ts:471`），连邀请 agent 提问
-// 都不再发出。
+// 步之后，那条反问**不可能再有人回答**：产品自己也这么认（`isWorkgroupClarifyAskAllowed`
+// 在没有人类成员时恒 false，`modules/collaboration/application/clarify/workgroupClarify.ts`），
+// 连邀请 agent 提问都不再发出。
 //
 // 于是三件事必须同时发生，缺一件都是静默故障：
 //
 //   * **轮次得被撤掉**。不撤的话任务永远停在等人回答上，而「人」这个角色已经不存在了
-//     ——RFC-181 A2 的注释逐字写着这条开关存在的理由：不撤销，开关对一个**已经在**
-//     ping-pong 提问的任务就是个空操作（`lifecycle.ts:275-279`）。
+//     ——`design/RFC-181-workgroup-autonomous-hardening/design.md` 写着这条开关存在的理由：
+//     不撤销，开关对一个**已经在** ping-pong 提问的任务就是个空操作。
 //   * **打开着那一屏的人得知道为什么**。撤销和「任务结束了」在界面上完全同形（都是
 //     突然不能答了），但后续动作完全不同：前者要去找管理员问花名册，后者去看任务结果。
 //     RFC-202 T6 点名的回归正是「只读了但不说为什么」，以及更糟的「footer 还在说草稿
@@ -24,11 +24,13 @@
 // 上去」。
 //
 // 判据取自源码单一事实源：
-//   modules/task-execution/application/workgroup/taskRoomCommands.ts#createWorkgroupTaskRoomCommands  最后一个人类成员被移除 ⇒ 触发撤销
-//   services/workgroup/lifecycle.ts:355-385      round → canceled、park run → canceled + errorMessage='wg-clarify-disabled'
-//   modules/collaboration/infrastructure/clarifyRounds.ts#getClarifyRoundDetail  canceled/abandoned 轮才带 sealedCause，逐字取自 park run
-//   services/workgroup/lifecycle.ts:471          没有人类成员 ⇒ 不再邀请提问
-//   routes/clarify.detail.tsx:886-895            按 sealedCause 选文案（wg-clarify-disabled ⇒ roundDismissedNoHuman）
+//   modules/task-execution/application/workgroup/taskRoomCommands.ts  最后一个人类成员被移除 ⇒ 触发撤销
+//   modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts
+//     round → canceled、park run → canceled + errorMessage='wg-clarify-disabled'
+//   modules/collaboration/infrastructure/clarifyRounds.ts
+//     canceled/abandoned 轮才带 sealedCause，逐字取自 park run
+//   modules/collaboration/application/clarify/workgroupClarify.ts  没有人类成员 ⇒ 不再邀请提问
+//   routes/clarify.detail.tsx  按 sealedCause 选文案（wg-clarify-disabled ⇒ roundDismissedNoHuman）
 
 import { expect, test, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -244,8 +246,8 @@ test('撤销之后任务不能继续停在「等人回答」上——那正是�
   // 引擎必须被踢醒、任务离开 awaiting_human。
   //
   // 覆盖边界（如实记）：本 fixture 的 leader stub **只会提问**——它的兜底分支恒发
-  // `<workflow-clarify>`（`packages/system-mocks/src/runtime/mode-workgroup-matrix.ts:223-232`），
-  // 而没有人类成员时提问信封会被拒（`lifecycle.ts:254`）。所以这里能断言的是「离开
+  // `<workflow-clarify>`（`packages/system-mocks/src/runtime/mode-workgroup-matrix.ts`），
+  // 而没有人类成员时提问信封会被拒（`taskAgentRun.ts`，clarify-forbidden）。所以这里能断言的是「离开
   // 等人回答这个态」，不是「继续把活干完」；后者需要一个会在无人可问时改走正常出参的
   // stub 分支，改 stub 会动到 RFC-254 的 shell↔TS 差分基线，留给后续批次。
   await expect

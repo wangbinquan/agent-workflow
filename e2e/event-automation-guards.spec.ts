@@ -3,8 +3,8 @@
 // 打头的 EVENT-35 是本轮审计里**唯一一条直接违反 CLAUDE.md 硬规则**的：
 // 「凡以安全 / 隔离为由关闭或收缩能力的分支，每条禁用 / 拒绝分支必须有测试覆盖」。
 // `event-center` 的 `scripts:author` 拒绝分支有 **5 处**
-// （eventCenter.ts:316 / 339 / 359 / 381 / 401，对应创建 / 读 / 改 / 校验 / 发布），
-// 而 `scripts-author-required` 在全仓 grep **零命中**。
+// （`eventCenterRoutes.ts`，对应创建 / 读 / 改 / 校验 / 发布），而在这份用例之前
+// **没有一条测试**打过它们（错误码 `scripts-author-required`）。
 //
 // 这五处守的是「谁能往平台里写会被执行的宿主代码」——权限目录里 `scripts:author`
 // 明确不给任何 PAT（RFC-253 AC-26），因为它是宿主代码执行能力。守卫失效的后果不是

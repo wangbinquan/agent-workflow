@@ -1,14 +1,11 @@
 // RFC-054 W3-4 — git protocols e2e against a real Gitea container.
 //
 // LOCKS the daemon's git layer end-to-end against a real server:
-//   * HTTPS clone via the daemon's repo cache (gitRepoCache.ts) works
-//     against a real Gitea instance (not a mocked git remote).
+//   * HTTPS clone via the daemon's repo cache (repositoryMirrorCache.ts)
+//     works against a real Gitea instance (not a mocked git remote).
 //   * Cleartext credentials in the input URL never leak into the
 //     persisted task row's `repoUrl` field — `redactGitUrl` runs on
 //     the persistence boundary, not just in the log adapter.
-//   * SSH clone with a deploy key (private key on disk + matching
-//     public key registered with gitea) works — gates the daemon's
-//     ssh-url branch which has zero current coverage.
 //
 // Gating: these tests do NOT run during normal `bun run e2e`. They
 // require a running gitea container at `GITEA_BASE_URL` AND a seeded
@@ -21,13 +18,13 @@
 //   * Gitea takes ~30s to boot + the seed script adds another 5s.
 //     Bolting this onto every PR adds ~35s × 4 shards of setup time.
 //   * The git protocol surface is stable — RFC-054 plan calls for daily
-//     cron + path-filtered PRs (when gitRepoCache.ts / git-url.ts
+//     cron + path-filtered PRs (when repositoryMirrorCache.ts / git-url.ts
 //     touch the diff).
 //
 // SSH note: this file has no SSH case, and that is deliberate — the SSH
 // path needs no gitea fixture at all. `git` reaches an ssh remote by handing
 // `git-upload-pack <path>` to GIT_SSH_COMMAND, which the daemon already
-// inherits from its environment (platform/execution/local/gitProcess.ts#nonInteractiveGitEnv), so a stub ssh exercises
+// inherits from its environment (gitProcess.ts), so a stub ssh exercises
 // the whole transport locally. That is where the coverage now lives:
 // packages/backend/tests/rfc319-ssh-repo-access.test.ts (RFC-319 REPO-42) —
 // real ssh:// clone, scp-form canonicalization, and the `-i <deploy key>`
@@ -57,8 +54,8 @@ test.describe('RFC-054 W3-4 — git protocols against real Gitea', () => {
   })
 
   test('HTTPS: daemon can clone a public repo via a credentialed URL + persisted repoUrl is redacted', async () => {
-    // POST a task targeting the gitea URL. The daemon's gitRepoCache
-    // does the actual clone. We only check that the response indicates
+    // POST a task targeting the gitea URL. The daemon's repository mirror
+    // cache does the actual clone. We only check that the response indicates
     // a successful resolution (no clone-failure error).
     const seedRes = await fetch(`${daemon.baseUrl}/api/agents`, {
       method: 'POST',
@@ -144,8 +141,8 @@ test.describe('RFC-054 W3-4 — git protocols against real Gitea', () => {
     const task = (await taskRes.json()) as { id: string; repoUrl: string | null }
     expect(task.id).toBeTruthy()
 
-    // Post-fix (KNOWN_GAP resolved): services/task.ts now runs
-    // redactGitUrl on input.repoUrl before persisting. The cleartext
+    // Post-fix (KNOWN_GAP resolved): the task admission (rootTaskAdmission.ts)
+    // runs redactGitUrl on repoUrl before persisting. The cleartext
     // token must NOT appear in the persisted row; the redacted form
     // (`***@host`) must be visible to anyone with task-read access.
     expect(task.repoUrl).toBeTruthy()

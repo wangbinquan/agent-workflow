@@ -6,11 +6,12 @@
 // 照旧能把工具调用打过去。撤权的人不会看到任何异常，被撤权的人也不会。
 //
 // 判据取自源码单一事实源：
-//   `transitionMcpAclRuntimeTestsInTx`（services/mcpRuntimeTestTransitions.ts:103）
+//   `transitionMcpAclRuntimeTests`
+//     （modules/resource-catalog/infrastructure/mcpRuntimeTestTransitions.ts）
 //     —— 在 ACL 写入的**同一个事务里**遍历 active 会话；owner 快照判定不再可见
 //        ⇒ `endNow(…, 'access-revoked')`；仍可见 ⇒ 只是本回合后阻断
 //        （`mcp-config-changed`），因为配置变了但人还在。
-//   挂载点：`routes/mcps.ts:621` 的 `afterWriteInTx`。
+//   挂载点：同一文件 `mcpAclRuntimeTestLifecycle` 的 `afterWriteInTransaction`。
 
 import { expect, test } from '@playwright/test'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -31,7 +32,7 @@ let holdFile: string
 
 test.beforeAll(async () => {
   // 前提必须是**确定性**的：撤权那条事务只处理 `status='active'` 的会话
-  //（`services/mcpRuntimeTest.ts`），而会话只在某个回合还在飞的时候才是 active。
+  //（`mcpRuntimeTestTransitions.ts`），而会话只在某个回合还在飞的时候才是 active。
   // 回合一旦自然收尾，会话转 `ending / session-unusable`，撤权看到的已经不是
   // active、什么也不标 —— 用例随即成为空洞绿或红在 endReason 上。
   holdDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-mcpacl-hold-'))

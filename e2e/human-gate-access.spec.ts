@@ -9,9 +9,9 @@
 //     agent prompt，评审的决定会推动任务往下走——两者都没有二次确认。
 //
 // 判据取自源码单一事实源：
-//   `ensureClarifyVisible`（modules/collaboration/inbound/http/clarifyRoutes.ts，RFC-285 B1：**不可见 ≡ 不存在**，
-//     且同形基准是 detail 端点对真缺失产出的那个形状）；
-//   `ensureClarifyMember`（clarify.ts:54）/ `ensureReviewMember`（reviews.ts）
+//   `ensureClarifyVisible`（modules/collaboration/inbound/http/clarifyRoutes.ts，
+//     RFC-285 B1：**不可见 ≡ 不存在**，且同形基准是 detail 端点对真缺失产出的那个形状）；
+//   `ensureClarifyMember`（同一文件）/ `ensureReviewMember`（reviewRoutes.ts）
 //     —— 作答与拍板要求任务成员（或管理档）。
 //
 // 编排沿用 `clarify.spec.ts` 的 stub designer：它第一轮抛问题、任务停在

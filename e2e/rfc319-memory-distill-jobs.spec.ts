@@ -28,36 +28,29 @@ import { liveSqlitePath } from './storage'
 //      一条本该在第三次失败后躺平的 job 获得了无限次重试，每次都真的花钱拉模型。
 //
 // 判据一律取自源码（纯文本引用，禁 GitHub 外链）：
-//   packages/frontend/src/components/memory/MemoryDistillJobsTable.tsx:71-83
-//       空态：`No distill jobs queued` + 说明文案，且不渲染表格
-//   packages/frontend/src/components/memory/MemoryDistillJobsTable.tsx:88-129
-//       六列：Job ID / Status / Source / Attempts / Created / Error
-//   packages/frontend/src/components/memory/MemoryDistillJobsTable.tsx:102-117
-//       整行 onClick → /memory/distill-jobs/$jobId
-//   packages/frontend/src/components/memory/MemoryDistillJobsTable.tsx:131-158
-//       Retry 只挂 failed、Cancel 只挂 pending，两者都 stopPropagation
-//   packages/backend/src/modules/memory/application/distill/schedule.ts:501-523
-//       retryFailedJob：仅 failed 可重试；attempts→0、lastError→NULL、
-//       nextRunAt→now（下一 tick 必被 worker 选中）、发 distill.queued
-//   packages/backend/src/modules/memory/application/distill/schedule.ts:526-540
-//       cancelPendingJob：仅 pending 可取消 → canceled + finishedAt
-//   packages/backend/src/modules/memory/application/distill/schedule.ts:421-431,473-490
-//       startMemoryDistillLoop 开机即 recoverRunning；running→pending，
-//       **attempts 原样不动**、startedAt 清空、nextRunAt 不动
-//   packages/backend/src/modules/memory/application/distill/memoryDistiller.ts:1092-1107
-//       只有 attempts===0 的那一轮才写 user_prompt_md / dedup_snapshot
-//   packages/backend/src/modules/memory/application/distill/memoryDistiller.ts:1132-1151
-//       每次 spawn 之后无条件把 exit_code / stderr_excerpt / session id 落库
-//   packages/frontend/src/routes/memory.distill-jobs.$jobId.tsx:124-190
-//       详情页六段的固定结构
-//   packages/frontend/src/routes/memory.distill-jobs.$jobId.tsx:172-186
-//       session 查询的错误只落在第六段里，前五段照常渲染
-//   packages/frontend/src/lib/distill-job-detail.ts:78-89
-//       shouldShowFailureDiagnostics：failed / exitCode≠0 / lastError / attempts>0
-//   packages/frontend/src/components/memory/distill-job-detail/CandidatesList.tsx:53-60
-//       候选行的「Open in Approval Queue」深链 = /memory?focus=<memoryId>
-//   packages/frontend/src/routes/memory.tsx:54-61,107-114
-//       validateMemorySearch 透传 focus；未知 tab 被改写回 all
+//   packages/frontend/src/components/memory/MemoryDistillJobsTable.tsx
+//     空态：`No distill jobs queued` + 说明文案，且不渲染表格；
+//     六列：Job ID / Status / Source / Attempts / Created / Error；
+//     整行 onClick → /memory/distill-jobs/$jobId；
+//     Retry 只挂 failed、Cancel 只挂 pending，两者都 stopPropagation
+//   packages/backend/src/modules/memory/infrastructure/memoryDistillWorkStore.ts
+//     retryFailed：仅 failed 可重试；attempts→0、lastError→NULL、nextRunAt→now（下一 tick 必被选中）；
+//     cancelPending：仅 pending 可取消 → canceled + finishedAt；
+//     recoverRunning：running→pending，**attempts 原样不动**、startedAt 清空、nextRunAt 不动
+//   packages/backend/src/modules/memory/application/distill/schedule.ts
+//     retryFailedJob 重试之后发 distill.queued
+//   packages/backend/src/bootstrap/daemonSession.ts
+//     memory-distill 句柄：先 recoverRunning，再开始每秒一次的 tick
+//   packages/backend/src/modules/memory/application/distill/memoryDistiller.ts
+//     只有 attempts===0 的那一轮才写 user_prompt_md / dedup_snapshot；
+//     每次 spawn 之后无条件把 exit_code / stderr_excerpt / session id 落库
+//   packages/frontend/src/routes/memory.distill-jobs.$jobId.tsx
+//     详情页六段的固定结构；session 查询的错误只落在第六段里，前五段照常渲染
+//   packages/frontend/src/lib/distill-job-detail.ts
+//     shouldShowFailureDiagnostics：failed / exitCode≠0 / lastError / attempts>0
+//   packages/frontend/src/components/memory/distill-job-detail/CandidatesList.tsx
+//     候选行的「Open in Approval Queue」深链 = /memory?focus=<memoryId>
+//   packages/frontend/src/routes/memory.tsx  validateMemorySearch 透传 focus；未知 tab 被改写回 all
 //
 // 与既有覆盖的分工（避免重复）：
 //   * `e2e/memory-distill-gating.spec.ts` 只管**权限门**（MEM-24/31：没有
@@ -68,7 +61,7 @@ import { liveSqlitePath } from './storage'
 //   * `e2e/task-feedback-distill.spec.ts` 锁的是**上游那一跳**（写反馈 → 真的
 //     enqueue 出 distill job）。本文件因此**不**再走一遍反馈接口去造 job——那会
 //     把同一条链测两遍，还会额外拉起一个不受控的真实蒸馏跑。这里的 job 行由夹具
-//     直接落库（`e2e/command.ts:132` runSqlite），source_event 指向真实的
+//     直接落库（`e2e/command.ts` runSqlite），source_event 指向真实的
 //     task_feedback 行，让详情页的「源事件」段有真东西可解析。
 //
 // 未覆盖 / 已知空档见文件末尾的说明块。
@@ -136,8 +129,7 @@ const DONE_LAST_ERROR = 'distiller timeout after 120000ms (recovered on the thir
 const DISTILL_SESSION_ID = 'ses_rfc319_distill'
 const ATTEMPT0_TEXT = 'RFC-319 attempt 0: gateway timed out before any candidate was emitted.'
 const ATTEMPT1_TEXT = 'RFC-319 attempt 1: extracted two candidates from the feedback batch.'
-/** 与 modules/runtime-management/public/types.ts 的 DISTILL_CAPTURE_FAILED_KIND 一致
- *  （RFC-367 删掉了原定义点 services/runtime/opencode/distillSessionCapture.ts）。 */
+/** 与 modules/memory/domain/distillCapture.ts 的 DISTILL_CAPTURE_FAILED_KIND 一致。 */
 const CAPTURE_FAILED_KIND = 'rfc043/distill-capture-failed'
 
 let daemon: DaemonHandle
@@ -342,7 +334,7 @@ async function seedFixtures(): Promise<void> {
   const base = now - 60 * 60 * 1000
   const at = (i: number): number => base + i * 60_000
   // pending 行的 next_run_at 推到一小时后：1Hz worker 的 SELECT 条件是
-  // `status='pending' AND next_run_at <= now`（modules/memory/infrastructure/memoryDistillWorkStore.ts#DrizzleMemoryDistillWorkStore），
+  // `status='pending' AND next_run_at <= now`（memoryDistillWorkStore.ts 的 listDue），
   // 远期值让这些行在整个用例期间原地不动。
   const far = now + 60 * 60 * 1000
 
@@ -432,7 +424,7 @@ async function seedFixtures(): Promise<void> {
       exitCode: 9,
       stderrExcerpt: FAILED_STDERR,
       // user_prompt_md 刻意留 NULL：重试之后它被重新写出来，就是
-      // 「runDistill 真的从头跑了一轮」的服务端凭据（memoryDistiller.ts:1092-1107）。
+      // 「runDistill 真的从头跑了一轮」的服务端凭据（memoryDistiller.ts）。
       userPromptMd: null,
     },
     {
@@ -506,8 +498,8 @@ async function seedFixtures(): Promise<void> {
                    timestamp: at(2) + 8_000,
                  }),
                )});`,
-    // 把两条记忆挂到 JOB_DONE 上，让「产出候选」段有内容（真实链路由 distiller
-    // 的 persistCandidate 写这两列；stub runtime 不会吐 candidates 端口，所以夹具直连）。
+    // 把两条记忆挂到 JOB_DONE 上，让「产出候选」段有内容（真实链路由 memoryDistiller.ts
+    // 的 validateAndPersistCandidate 写这两列；stub runtime 不会吐 candidates 端口，所以夹具直连）。
     `UPDATE memories SET distill_job_id = ${sqlText(JOB_DONE)}, distill_action = 'new',
         source_kind = 'feedback', source_event_id = ${sqlText(FEEDBACK_ID)},
         source_task_id = ${sqlText(FEEDBACK_TASK_ID)}
@@ -1166,8 +1158,8 @@ test('MEM-47 daemon 重启：中断在 running 的蒸馏任务被重排回 pendi
       page.getByTestId(`distill-job-row-${interrupted}`).locator('td').nth(1),
     ).toHaveText('Running', { timeout: 20_000 })
 
-    // 硬杀。SIGKILL 而不是优雅停机：优雅路径上 loop.stop() 自己也会跑一次
-    // recoverRunning，那样测到的是「停机时顺手收拾」，不是「重启后回收」。
+    // 硬杀。SIGKILL 而不是优雅停机：这条要锁的是「重启后回收」，running 的行必须原样留在库里，
+    // 只由下一次启动的 recoverRunning 收拾。
     await daemonA.killChild('SIGKILL')
 
     daemonB = await startDaemon({ home, stubMode: 'basic' })
@@ -1228,7 +1220,7 @@ test('MEM-47 daemon 重启：中断在 running 的蒸馏任务被重排回 pendi
 // 覆盖边界（如实记，免得后人误以为这里已经锁住）
 // ---------------------------------------------------------------------------
 //
-// * **`?focus=` 目前是空载的**。`routes/memory.tsx:54-61` 只负责把它透传，
+// * **`?focus=` 目前是空载的**。`routes/memory.tsx` 只负责把它透传，
 //   仓内没有任何组件消费 `search.focus`（`components/memory/**` 全域无
 //   `search.focus` 读点），所以「Open in Approval Queue」实际落在 **All Approved**
 //   分区（`search={{ focus }}` 整体替换了 search，tab 因而回落到默认值），
@@ -1243,7 +1235,7 @@ test('MEM-47 daemon 重启：中断在 running 的蒸馏任务被重排回 pendi
 //   这条关联由夹具直连落库。真正锁「模型输出 → 候选行」的是后端单测
 //   （`packages/backend/tests/memory-distiller*.test.ts` 一族）。这里锁的是
 //   **候选段的渲染与深链**，不是 distiller 的解析。
-// * **stderr 的 4000 字符截断**（`lib/distill-job-detail.ts:65-71` 的
+// * **stderr 的 4000 字符截断**（`lib/distill-job-detail.ts` 的
 //   `stderrClipped`）没有覆盖：夹具 stderr 只有三行。后端本来就把它裁到 2KB，
 //   要触发前端这道防线得先绕过后端的裁剪，成本高于收益。
 // * **429 / 409 等操作失败路径**（对着已经不是 failed 的行点 Retry）没有覆盖：

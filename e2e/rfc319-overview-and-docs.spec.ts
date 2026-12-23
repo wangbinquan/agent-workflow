@@ -23,9 +23,9 @@ import { liveSqlitePath } from './storage'
 //     不了」画成「有个可选组件没装」，用户会一直等任务开始。三种状态还必须各自
 //     说出人话——三条都渲染成同一句「未就绪」的话，用户就无从判断是没装、还是
 //     装了但协议对不上。**边界（如实）**：`protocol-incompatible` 在当前构建里
-//     服务端产不出来——modules/runtime-management/application/runtimeManagement.ts#createRuntimeManagement 要 `ran && !compatible`，而两个
-//     驱动的 probe 都写死 `compatible = ran`（opencode/util.ts:95、
-//     claudeCode/probe.ts:79）。ready / not-found 两档全链路真造；第三档只能靠
+//     服务端产不出来——runtimeManagement.ts 要 `ran && !compatible`，而两个
+//     驱动的 probe 都写死 `compatible = ran`（opencode/util.ts、
+//     claudeCode/probe.ts）。ready / not-found 两档全链路真造；第三档只能靠
 //     改写状态接口响应把这份**契约上合法**的载荷送进页面，验它的措辞与颜色，
 //     见下面第二条 CFG-20 用例开头的说明。
 //   * CFG-39 —— 文档按调用者权限裁剪。不裁剪的后果不是「多看了几行」：一个只
@@ -47,33 +47,35 @@ import { liveSqlitePath } from './storage'
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check
 // 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/backend/src/services/overview.ts:44-52        gatedCount：缺粗粒度读权限 → null
-//   packages/backend/src/services/overview.ts:62-79        countAclResource：计数与列表页共用 visibleRowsCondition
-//   packages/backend/src/modules/system-operations/application/overview.ts  WINDOW_7D_MS = 7 天
-//   packages/backend/src/services/overview.ts:96           top-level + catalog_visibility='public' 才进卡片
-//   packages/backend/src/services/overview.ts:103-106      awaiting = review ∪ human；canceled/interrupted 不进 7d 窗口
-//   packages/backend/src/services/overview.ts:182          buildTaskStats 的 cutoff = now - 7d
-//   packages/frontend/src/components/home/CapabilityGrid.tsx:91      visibleTiles：无权限的分区整块不渲染
-//   packages/frontend/src/components/home/CapabilityGrid.tsx:110-120 计数 / 「—」占位
-//   packages/frontend/src/components/home/CapabilityGrid.tsx:131-138 失败时的重试行（软降级）
-//   packages/frontend/src/components/home/HomepageGreeting.tsx:146-150 脉冲行整行可缺省
-//   packages/frontend/src/components/home/HomepageGreeting.tsx:193-212 describePulse：有终态才带成功率
-//   packages/frontend/src/components/home/HomepageGreeting.tsx:223-245 itemSeverity / runtimeItemText
-//   packages/frontend/src/components/home/HomepageGreeting.tsx:86        AGGREGATE_THRESHOLD = 3（超过就折叠成聚合行）
-//   packages/frontend/src/routes/index.tsx:57-67                       首次运行分支
-//   packages/frontend/src/components/Onboarding.tsx:38-56              computeIsFirstRun：demo 行不算「已配置」
-//   packages/backend/src/routes/runtimes.ts:181                        默认运行时 fail-safe 回 opencode
-//   packages/backend/src/routes/runtimes.ts:195-211                    ready / not-found / protocol-incompatible 三态
-//   packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/util.ts:95          probe: compatible = ran（所以第三态今天出不来）
-//   packages/backend/src/modules/runtime-management/infrastructure/drivers/claudeCode/probe.ts:79       同上
-//   packages/shared/src/schemas/runtime.ts:17                          第三态仍是契约上的合法取值
-//   packages/backend/src/platform/operations/apiDocs.ts:85-99                     端点按「账号能不能持有这些点」裁剪
-//   packages/backend/src/platform/operations/apiDocs.ts:101-107                   工具的 grantable 标记
-//   packages/backend/src/platform/operations/apiDocs.ts:240-250                   wellKnownMcp 文档体
-//   packages/backend/src/platform/http/publicOrigin.ts                 derivePublicOrigin 优先级
-//   packages/backend/src/modules/system-operations/inbound/http/docsRoutes.ts  /.well-known/mcp 挂在鉴权域外
-//   packages/frontend/src/routes/settings.tsx:1622-1650                Network 分区 + 文档链接
-//   packages/shared/src/schemas/permission.ts:915-923                  GUEST_BASELINE（只有六个 :read）
+//   packages/backend/src/modules/resource-catalog/application/resourceCatalogOverview.ts
+//     六类资源的计数：缺粗粒度读权限 → null
+//   packages/backend/src/modules/resource-catalog/infrastructure/resourceCatalogOverview.ts
+//     计数与列表页共用 visibleRowsCondition
+//   packages/backend/src/modules/system-operations/application/overview.ts
+//     WINDOW_7D_MS = 7 天，cutoff = now - 7d；其余三类计数同样缺权限 → null
+//   packages/backend/src/modules/task-execution/infrastructure/taskOverviewQuery.ts
+//     top-level + catalog_visibility='public' 才进卡片；
+//     awaiting = review ∪ human；canceled/interrupted 不进 7d 窗口
+//   packages/frontend/src/components/home/CapabilityGrid.tsx
+//     visibleTiles：无权限的分区整块不渲染；计数 / 「—」占位；失败时的重试行（软降级）
+//   packages/frontend/src/components/home/HomepageGreeting.tsx
+//     脉冲行整行可缺省；describePulse：有终态才带成功率；itemSeverity / runtimeItemText；
+//     AGGREGATE_THRESHOLD = 3（超过就折叠成聚合行）
+//   packages/frontend/src/routes/index.tsx  首次运行分支
+//   packages/frontend/src/components/Onboarding.tsx  computeIsFirstRun：demo 行不算「已配置」
+//   packages/backend/src/modules/runtime-management/application/runtimeManagement.ts
+//     默认运行时 fail-safe 回 opencode；ready / not-found / protocol-incompatible 三态
+//   packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/util.ts
+//     probe: compatible = ran（所以第三态今天出不来）
+//   packages/backend/src/modules/runtime-management/infrastructure/drivers/claudeCode/probe.ts  同上
+//   packages/shared/src/schemas/runtime.ts  第三态仍是契约上的合法取值
+//   packages/backend/src/platform/operations/apiDocs.ts
+//     端点按「账号能不能持有这些点」裁剪；工具的 grantable 标记；wellKnownMcp 文档体
+//   packages/backend/src/platform/http/publicOrigin.ts  derivePublicOrigin 优先级
+//   packages/backend/src/modules/system-operations/inbound/http/docsRoutes.ts
+//     /.well-known/mcp 挂在鉴权域外
+//   packages/frontend/src/routes/settings.tsx  Network 分区 + 文档链接
+//   packages/shared/src/schemas/permission.ts  GUEST_BASELINE（资源面只有六个 :read）
 //
 // 执行模型：本文件所有用例共用一个 daemon（默认 basic stub）。playwright.config.ts
 // 把 fullyParallel 留在默认 false，因此文件内用例按**声明顺序串行**。顺序是判据的
@@ -96,10 +98,10 @@ let daemon: DaemonHandle
 
 const PASSWORD = 'longEnoughPassword'
 
-/** 六个能力磁贴的 key（CapabilityGrid.tsx:44-78 的 TILES 顺序）。 */
+/** 六个能力磁贴的 key（CapabilityGrid.tsx 的 TILES 顺序）。 */
 const CAP_TILES = ['agents', 'workflows', 'workgroups', 'memory', 'scheduled', 'repos'] as const
 
-/** guest 预设持有的三个资源读权限对应的磁贴（permission.ts:915-923）。 */
+/** guest 预设持有的三个资源读权限对应的磁贴（permission.ts）。 */
 const GUEST_VISIBLE_TILES = ['agents', 'workflows', 'workgroups'] as const
 
 interface SeededUser {
@@ -301,7 +303,7 @@ test('CFG-43 首次运行分支：空实例给 Onboarding，建出资源后换�
   browser,
 }) => {
   // 先建 guest：guest 没有 agents:create / workflows:create / tasks:execute，
-  // 于是 canUseGuidedTour 为 false（routes/index.tsx:31）。这一档要在实例仍然
+  // 于是 canUseGuidedTour 为 false（routes/index.tsx）。这一档要在实例仍然
   // 空着的时候看 —— 它是「首次运行屏只发给动得了手的人」这条规则的唯一现场。
   const guest = await createUserAndLogin({ username: 'rfc319-cfg43-guest', role: 'guest' })
 
@@ -335,7 +337,7 @@ test('CFG-43 首次运行分支：空实例给 Onboarding，建出资源后换�
       page.getByTestId('homepage'),
       '引导屏和 Dashboard 同时在 ⇒ 首屏有两套主行动，等于没有主行动',
     ).toHaveCount(0)
-    // 引导屏上的能力网格是 variant='intro'（CapabilityGrid.tsx:81-83）：一个
+    // 引导屏上的能力网格是 variant='intro'（CapabilityGrid.tsx）：一个
     // 计数都不该渲染 —— 全新安装不该拿一墙的 0 迎接用户。
     await expect(
       page.getByTestId('home-cap-agents-count'),
@@ -344,7 +346,7 @@ test('CFG-43 首次运行分支：空实例给 Onboarding，建出资源后换�
 
     // 这里的关键前提：平台自己 seed 的 demo 内容（aw-demo- 前缀）此刻已经在库里，
     // 引导屏却仍然出现 —— 也就是 computeIsFirstRun 没有把「平台自己放的样例」
-    // 当成「用户已经配置过了」（Onboarding.tsx:38-56 / RFC-307 事故）。
+    // 当成「用户已经配置过了」（Onboarding.tsx / RFC-307 事故）。
     const seededAgents = await jsonOf<Array<{ id: string }>>(daemon.token, '/api/agents')
     const seededWorkflows = await jsonOf<Array<{ id: string }>>(daemon.token, '/api/workflows')
     expect(
@@ -454,12 +456,12 @@ test('CFG-41 能力网格的计数按人算：两个账号同一时刻看到不�
 test('CFG-41 没有读权限的分区整块不渲染，有权限的磁贴点进去落在自己的列表页 @nightly', async ({
   browser,
 }) => {
-  // guest 预设只有六个资源 :read（permission.ts:915-923），没有 memory:read /
+  // guest 预设只有六个资源 :read（permission.ts），没有 memory:read /
   // scheduled-tasks:read / repos:read —— 产品里唯一「登录了、看得见资源、但读不到
   // 这三类」的档位。
   const guest = await createUserAndLogin({ username: 'rfc319-cfg41-guest', role: 'guest' })
 
-  // 服务端事实：缺粗粒度读权限的键回 null，而不是 0（overview.ts:44-52）。
+  // 服务端事实：缺粗粒度读权限的键回 null，而不是 0。
   // 这个区别是有意义的：0 是「你有权限、确实没有」，null 是「不该由你看到」。
   const guestOverview = await overviewOf(guest.sessionToken)
   expect(guestOverview.resources.memories, 'guest 读到了记忆计数 ⇒ 计数没跟着权限走').toBeNull()
@@ -524,7 +526,7 @@ test('CFG-41 没有读权限的分区整块不渲染，有权限的磁贴点进�
     await page.getByTestId('home-cap-memory').click()
     await page.waitForURL(/\/memory\?tab=all$/)
     // 深链带 tab=all 是有原因的：/memory 的默认视图与磁贴计数口径不同，落错页
-    // 用户会看到一个和磁贴对不上的数字，然后以为哪边错了（CapabilityGrid.tsx:60-69）。
+    // 用户会看到一个和磁贴对不上的数字，然后以为哪边错了（CapabilityGrid.tsx）。
     const memoryUrl = new URL(page.url())
     expect(memoryUrl.pathname).toBe('/memory')
     expect(
@@ -604,18 +606,18 @@ test('CFG-42 任务脉冲行：只数 7 天内的终态、只数自己看得见�
     { suffix: 'DONEA', status: 'done', finishedOffsetMs: -DAY_MS },
     { suffix: 'DONEB', status: 'done', finishedOffsetMs: -DAY_MS },
     { suffix: 'FAIL', status: 'failed', finishedOffsetMs: -DAY_MS },
-    // ① 8 天前完成 —— 落在 7 天窗口外（overview.ts:42 / :182）。
+    // ① 8 天前完成 —— 落在 7 天窗口外（overview.ts 的 WINDOW_7D_MS）。
     { suffix: 'OLD', status: 'done', finishedOffsetMs: -8 * DAY_MS },
     // ② 取消 —— D11 明确把 canceled / interrupted 排除在 7d 窗口外。
     { suffix: 'CANCEL', status: 'canceled', finishedOffsetMs: -DAY_MS },
-    // ③ 内部任务 —— catalog_visibility='internal' 不进首页卡片（overview.ts:96）。
+    // ③ 内部任务 —— catalog_visibility='internal' 不进首页卡片（taskOverviewQuery.ts）。
     {
       suffix: 'INTERNAL',
       status: 'done',
       finishedOffsetMs: -DAY_MS,
       catalogVisibility: 'internal',
     },
-    // ④ 子任务 —— 父任务代表整棵树，子执行不重复计数（overview.ts:96）。
+    // ④ 子任务 —— 父任务代表整棵树，子执行不重复计数（taskOverviewQuery.ts）。
     { suffix: 'CHILD', status: 'done', finishedOffsetMs: -DAY_MS, parentSuffix: 'RUN' },
   ])
 
@@ -677,7 +679,7 @@ test('CFG-42 /api/overview 失败：计数降级为占位、脉冲行整行消�
     await page.route('**/api/overview', (route) => route.abort())
     await page.goto(`${daemon.baseUrl}/`)
     await expect(page.getByTestId('home-cap-grid')).toBeVisible({ timeout: 30_000 })
-    // 先等失败真的落定再看占位符：加载中同样渲染「—」（CapabilityGrid.tsx:118），
+    // 先等失败真的落定再看占位符：加载中同样渲染「—」（CapabilityGrid.tsx），
     // 不等的话下面那一圈断言可能只是在断言「还在转圈」。
     const errorRow = page.locator('.home-cap__error')
     await expect(errorRow, '总览失败连一句提示都没有 ⇒ 一排「—」没有任何解释').toBeVisible()
@@ -746,7 +748,7 @@ test('CFG-20 首页运行时状态行：三种失败各说各的话，缺失的�
 }) => {
   // Each case creates its own dashboard precondition, including worker restarts.
   await createAgent(daemon.token, `rfc319-cfg20-${Date.now()}`)
-  // 造出三行、且只有三行 —— HomepageGreeting.tsx:86 的 AGGREGATE_THRESHOLD=3，
+  // 造出三行、且只有三行 —— HomepageGreeting.tsx 的 AGGREGATE_THRESHOLD=3，
   // 超过就折叠成一句聚合，逐行的措辞与颜色就再也看不见了。内置的 claude-code
   // 在本 harness 里指向同一个 stub（会是 ready），先停用它腾出位置。
   await rawRequest(daemon.token, '/api/runtimes/claude-code/enabled', {
@@ -811,7 +813,7 @@ test('CFG-20 首页运行时状态行：三种失败各说各的话，缺失的�
     expect(byName.get('opencode')?.isDefault).toBe(true)
 
     // 状态行的措辞从**接口实际返回的版本**推导，不写死：ready 有版本号时是
-    // 「name vX」，拿不到版本号时是「name ok」（HomepageGreeting.tsx:233-238）。
+    // 「name vX」，拿不到版本号时是「name ok」（HomepageGreeting.tsx）。
     const opencodeRow = byName.get('opencode')!
     const readyText =
       opencodeRow.version !== null ? `opencode v${opencodeRow.version}` : 'opencode ok'
@@ -885,11 +887,11 @@ test('CFG-20 protocol-incompatible 这一档：与「没装」必须是两句不
   browser,
 }) => {
   await createAgent(daemon.token, `rfc319-cfg20-incompatible-${Date.now()}`)
-  // 诚实说明：这个状态在**当前构建里服务端产不出来**。modules/runtime-management/application/runtimeManagement.ts#createRuntimeManagement
+  // 诚实说明：这个状态在**当前构建里服务端产不出来**。runtimeManagement.ts
   // 只在 `ran===true && compatible===false` 时给出它，而现存两个驱动的 probe 都
-  // 写死 `compatible = ran`（opencode/util.ts:95、claudeCode/probe.ts:79），
+  // 写死 `compatible = ran`（opencode/util.ts、claudeCode/probe.ts），
   // 于是「二进制跑起来了、但协议对不上」没有产生者。它仍是 shared 契约的合法取值
-  // （packages/shared/src/schemas/runtime.ts:17）并且有专属文案，任何一天某个
+  // （packages/shared/src/schemas/runtime.ts）并且有专属文案，任何一天某个
   // 驱动开始区分这两件事，用户看到的就是这句话。
   //
   // 所以这里**改写 /api/runtimes/status 的响应**把这份合法载荷送到页面上：被测
@@ -1061,7 +1063,7 @@ test('CFG-39 /docs/api 由实时注册表生成，并按调用者权限裁剪：
     '管理员的文档里也没有写端点 ⇒ 上面那条空数组是恒真的',
   ).toBeGreaterThan(0)
 
-  // 工具面同理：工具**列出来但标注不可用**（apiDocs.ts:101-107 与 markdown 的
+  // 工具面同理：工具**列出来但标注不可用**（apiDocs.ts 与 markdown 的
   // notAvailableToYou）——藏起来会让读者以为平台没这个能力。
   expect(
     adminDocs.tools.find((t) => t.name === 'launch_task')?.grantable,
@@ -1183,7 +1185,7 @@ test('CFG-40 /.well-known/mcp：无凭据可读，endpoint 用调用者真正到
     '发现文档没说清怎么鉴权 ⇒ 客户端只能靠猜，猜错的表现是 401，看起来像凭据错了',
   ).toBe('bearer')
   // 负向对照：同一条路径**带**一个乱七八糟的凭据也照样 200（它在鉴权域之外，
-  // modules/system-operations/inbound/http/docsRoutes.ts#mountWellKnownRoutes）。若这里 401，说明它被卷进了 /api/* 的鉴权，发现就失效了。
+  // docsRoutes.ts）。若这里 401，说明它被卷进了 /api/* 的鉴权，发现就失效了。
   const withGarbage = await fetch(`${daemon.baseUrl}/.well-known/mcp`, {
     headers: { Authorization: 'Bearer not-a-real-token' },
   })

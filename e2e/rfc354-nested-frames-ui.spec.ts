@@ -16,10 +16,9 @@
 //      四个分组标题就是那四个面包屑。
 //
 // 判据取自源码单一事实源：
-//   packages/frontend/src/routes/tasks.detail.tsx:1869-1873   轮次列：有帧走面包屑，否则裸计数
-//   packages/frontend/src/components/NodeDetailDrawer.tsx:401-408  Stats 的 frame 行
-//   packages/frontend/src/components/NodeDetailDrawer.tsx:501-514  运行历史按帧分组的标题
-//   packages/frontend/src/lib/node-history.ts:87-95           `outer:1/inner:0` → `outer#1 › inner#0`
+//   packages/frontend/src/routes/tasks.detail.tsx  轮次列：有帧走面包屑，否则裸计数
+//   packages/frontend/src/components/NodeDetailDrawer.tsx  Stats 的 frame 行；运行历史按帧分组的标题
+//   packages/frontend/src/lib/node-history.ts  `outer:1/inner:0` → `outer#1 › inner#0`
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

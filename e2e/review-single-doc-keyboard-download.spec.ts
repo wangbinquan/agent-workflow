@@ -3,7 +3,7 @@
 // 这三条都不起眼，但失效的形态都很难看：
 //
 //   * **A / R / I 是三个单键就落地的决定，而 A 在没有评论时不弹窗、直接批准**
-//     （`reviews.detail.tsx:294-317`：只有存在评论 / 草稿才拦一道确认）。也就是说
+//     （`reviews.detail.tsx`：只有存在评论 / 草稿才拦一道确认）。也就是说
 //     这一屏上有一个「按一下就不可逆」的键。那么它必须挡住三类误触：**组合键**
 //     （Cmd+A 是全选，源码注释逐字写着「Never let browser or OS chords such as
 //     Cmd+A submit an irreversible review decision」）、**输入框里打字**（评论里写
@@ -27,11 +27,12 @@
 //     仍留在缺口表里，留给澄清页那一批一起做。
 //
 // 判据取自源码单一事实源：
-//   routes/reviews.detail.tsx:379-419  keydown：historical / 输入框 / 任一修饰键 一律不接管
-//   routes/reviews.detail.tsx:294-317  A：有评论或草稿才弹确认，否则直接提交
-//   routes/reviews.detail.tsx:455-469  下载：空正文禁用；文件名清洗 + 版本号后缀
-//   components/review/ReviewDecisionInfo.tsx:60-72  决策归属（人 + 角色）
-//   services/review.ts（重跑提示词组装）+ rfc099-prompt-isolation 既有单测：归属绝不进 prompt
+//   routes/reviews.detail.tsx
+//     keydown：historical / 输入框 / 任一修饰键 一律不接管；A：有评论或草稿才弹确认，否则直接提交；
+//     下载：空正文禁用；文件名清洗 + 版本号后缀
+//   components/review/ReviewDecisionInfo.tsx  决策归属（人 + 角色）
+//   modules/collaboration/application/review/reviewPromptContext.ts
+//     重跑提示词组装；归属绝不进 prompt（rfc099-prompt-isolation 既有单测）
 
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'

@@ -13,7 +13,7 @@
 // 少任何一步都证明不了「锁死之后能自救」——尤其是③，用进程内函数调一下
 // 只能证明那个函数存在，证明不了发行出去的二进制里有这个子命令。
 //
-// 判据取自 `cli/auth.ts:26-53`（只认 `password-login <status|enable>`，
+// 判据取自 `cli/auth.ts`（只认 `password-login <status|enable>`，
 // 并明写「daemon token remains retired」——找回密码登录**不**等于把一次性
 // 引导票放回来，那是两件事）。
 

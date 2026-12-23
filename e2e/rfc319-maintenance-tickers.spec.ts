@@ -15,32 +15,35 @@ import { liveSqlitePath } from './storage'
 //
 //   * 重维护调度：packages/backend/src/platform/background/maintenanceSchedule.ts
 //     （hourly 错峰、30s catch-up、slot 合并）与 maintenanceJobRunner.ts（Worker body）。
-//   * 自愈节奏：packages/backend/src/platform/background/daemonCadence.ts:31/:37
+//   * 自愈节奏：packages/backend/src/platform/background/daemonCadence.ts
 //     （autoKill / autoRepair 各 5min 周期）。
-//   * 投递保留 GC 的三段判据：packages/backend/src/services/webhook/deliveryStore.ts:176-218
+//   * 投递保留 GC 的判据（`gcSlice`）：
+//     packages/backend/src/modules/integration/infrastructure/webhookDeliveryPersistence.ts
 //     （body 段 `received_at < bodyCutoff AND body_json IS NOT NULL AND status NOT IN
 //     ('received','processing')`；行段 `received_at < rowCutoff` + 同一状态白名单 +
-//     两条 MR 控制面 NOT EXISTS），天数→毫秒 `services/webhook/webhookGc.ts:31-36`。
-//   * 保留期清扫：packages/backend/src/services/maintenanceRetention.ts:98-127
-//     （事件三胞胎按行 ts 过期**且宿主终态**才删；distill 宿主判据
-//     `j.status in ('done','failed','canceled')`）、:129-165（webhook_trigger_fires
-//     按 fired_at 过期，且 `NOT EXISTS` 那条任务未终态的行——实现门 P1-3：
+//     两条 MR 控制面 NOT EXISTS），天数→毫秒在同模块的 `application/maintenanceJobs.ts`。
+//   * 保留期清扫：每张表由它的 owner 出一段删除，都叫 `infrastructure/retentionPhase.ts`——
+//     packages/backend/src/modules/memory 那份（事件按行 ts 过期**且宿主终态**才删；
+//     distill 宿主判据 `status IN ('done', 'failed', 'canceled')`，另两张事件表在
+//     intent / resource-catalog，同一形状）、modules/integration 那份（webhook_trigger_fires
+//     按 fired_at 过期，且排除任务还没终态的行——实现门 P1-3：
 //     supersede 的唯一事实源，吃掉未终态那行会让同一 MR 上两个活任务互相踩）。
-//   * 心跳停滞自动杀：packages/backend/src/modules/task-execution/application/recovery/heartbeatKill.ts:96-110
-//     （`running` + pid 非空 + 最后事件早于 `now - heartbeatStallMs`）、:126-158
-//     （quarantine → breaker → driver lease → killChild → recovery 审计）、
-//     packages/backend/src/platform/execution/local/process.ts:395-465（`killStaleRunProcessTree`：
+//   * 心跳停滞自动杀：packages/backend/src/modules/task-execution/application/recovery/heartbeatKill.ts
+//     （`running` + pid 非空 + 最后事件早于 `now - heartbeatStallMs`；
+//     quarantine → breaker → killChild → recovery 审计）、
+//     packages/backend/src/platform/execution/local/process.ts（`killStaleRunProcessTree`：
 //     pid 活着 + 48h 窗口 + `spawn_binary_path` 命令行匹配三关才发信号）。
-//     **注意 autoKill.ts:149-156 无论 outcome 是什么都会落一条 `heartbeat-kill`
+//     **注意 heartbeatKill.ts 无论 outcome 是什么都会落一条 `heartbeat-kill`
 //     recovery 事件**，所以本文件的判据是「子进程真的没了 + node_run 真的终态」，
 //     那条事件只作为补充断言（且断言它的 `outcome=killed`）。
-//   * 自动修复 + 限流 + 隔离：packages/backend/src/modules/task-execution/application/recovery/autoRepair.ts:56-120
+//   * 自动修复 + 限流 + 隔离：packages/backend/src/modules/task-execution/application/recovery/autoRepair.ts
 //     （规则开关 → quarantine → 唯一可自动应用选项 → breaker → 应用 + 审计）、
-//     packages/shared/src/diagnose-repair.ts:76-79（`selectAutoApplyOption`：
+//     packages/shared/src/diagnose-repair.ts（`selectAutoApplyOption`：
 //     恰好一个 eligible+available 才动手）、
-//     packages/backend/src/services/lifecycleRepair/options-S4.ts:17-77
-//     （v1 唯一 `autoApplyEligible` 的选项 `S4.kick-task`：pending → interrupted → resume）、
-//     packages/backend/src/modules/task-execution/application/recovery/autoRecoveryBreaker.ts:23-84（滚动窗口计数，
+//     packages/backend/src/modules/task-execution/domain/repairOptions.ts
+//     （唯一 `autoApplyEligible` 的选项 `S4.kick-task`；它做的 pending → interrupted → resume
+//     写在同模块的 `application/taskRepair.ts`）、
+//     packages/backend/src/modules/task-execution/application/recovery/autoRecoveryBreaker.ts（滚动窗口计数，
 //     `attempts > maxPerWindow` ⇒ 落 `auto_recovery_suspended` 并记 `quarantine` 事件）。
 //
 // 与既有 spec 的分工（刻意不重叠）：
@@ -156,8 +159,9 @@ async function uptimeSeconds(daemon: DaemonHandle): Promise<number> {
  * 「尺子」的那条腿：在 daemon uptime 到 `targetSeconds` 之前反复跑 `probe`。
  *
  * 用 uptime 而不是本地 `Date.now()` 起算，是因为相位是从**进程启动**那一刻算的
- * （`maintenanceTicker.ts` 在 boot 装配时就把 setTimeout 挂上了），而夹具落库、
- * 建仓、起任务都发生在 ready 之后若干秒。拿本地时钟当起点会系统性地高估余量。
+ * （`maintenanceSchedule.ts` 与 `providerBackground.ts` 在 boot 装配时就把 setTimeout
+ * 挂上了），而夹具落库、建仓、起任务都发生在 ready 之后若干秒。拿本地时钟当起点会
+ * 系统性地高估余量。
  */
 async function holdUntilUptime(
   daemon: DaemonHandle,
@@ -268,8 +272,8 @@ async function readDelivery(daemon: DaemonHandle, id: string): Promise<DeliveryP
 }
 
 /**
- * 四条投递行的状态摘要，**全程走公共 HTTP 面**（`GET /api/webhook-deliveries/:id`,
- * routes/webhookDeliveries.ts:153-158）——用户看到的就是这个面：body 被置空以后
+ * 四条投递行的状态摘要，**全程走公共 HTTP 面**（`GET /api/webhook-deliveries/:id`，
+ * webhookDeliveryRoutes.ts）——用户看到的就是这个面：body 被置空以后
  * 详情页上那段原文没了、整行删掉以后详情页 404。
  */
 async function deliverySnapshot(daemon: DaemonHandle): Promise<string> {
@@ -326,7 +330,7 @@ test('RFC-319 EVENT-28/EVENT-X4/OPS-X9: boot catch-up 合并补跑投递与保�
   test.setTimeout(300_000)
 
   // 保留期全部收到「天」的下限附近，好让 36h / 72h 的夹具行同时落在两侧：
-  // body 1 天、整行 2 天（`routes/config.ts` 的保存门要求 body ≤ row，这里也遵守）；
+  // body 1 天、整行 2 天（`applicationConfiguration.ts` 的保存门要求 body ≤ row，这里也遵守）；
   // 事件流水与 fire 各 1 天。`periodicOrphanReconcileMs: 0` 是归因需要——
   // 关掉唯一一条会去动 running 行的别的循环。
   const daemon = await launch({
@@ -343,7 +347,7 @@ test('RFC-319 EVENT-28/EVENT-X4/OPS-X9: boot catch-up 合并补跑投递与保�
   const db = databasePath(daemon)
 
   // 夹具在 daemon **起来之后**、RFC-338 的 30s boot catch-up 之前种；种在启动前会被
-  // 「重启修复投递」（deliveryStore.ts:120-147）先把 received/processing 行收尾。
+  // 「重启修复投递」（webhookDeliveryPersistence.ts）先把 received/processing 行收尾。
   runSqlite(
     db,
     [
@@ -400,7 +404,7 @@ test('RFC-319 EVENT-28/EVENT-X4/OPS-X9: boot catch-up 合并补跑投递与保�
       message:
         'boot catch-up 没有把 36h 的 body 置空 / 72h 的整行删掉，或者把不该动的动了：' +
         `期望 "${DELIVERIES_AFTER_GC}"。in-flight 那条（status=received）被清了 body 就是 ` +
-        'deliveryStore.ts:187 的状态白名单坏了——正在处理的投递被抽掉原文之后无法重放',
+        'webhookDeliveryPersistence.ts 的状态白名单坏了——正在处理的投递被抽掉原文之后无法重放',
     })
     .toBe(DELIVERIES_AFTER_GC)
 
@@ -411,7 +415,7 @@ test('RFC-319 EVENT-28/EVENT-X4/OPS-X9: boot catch-up 合并补跑投递与保�
       message:
         'boot catch-up 没有删掉过期的 fire / 事件流水，或者删了不该删的：' +
         `期望 "${RETENTION_AFTER_SWEEP}"。fireLiveTask 变成 gone 就是 ` +
-        'maintenanceRetention.ts:141-158 的「未终态任务不许删」失守——supersede 的唯一' +
+        'retentionPhase.ts 的「未终态任务不许删」失守——supersede 的唯一' +
         '事实源被吃掉之后，同一条 MR 上的下一次触发不再取消旧任务，两个活任务同分支互踩；' +
         'evLiveHost 变成 gone 则是宿主终态判据失守，未完成的蒸馏会呈现成「完成但面板空白」',
     })
@@ -453,7 +457,7 @@ function isProcessAlive(pid: number): boolean {
 /**
  * 一条 pending 且**确实卡住**的任务 + 一条 open 的 S4 告警。
  *
- * `started_at` 取 20 分钟前是必须的：`stuckTaskDetector.ts:349-368` 的 S4 判据是
+ * `started_at` 取 20 分钟前是必须的：`stuckTaskDetector.ts` 的 S4 判据是
  * 「pending 超过 5 分钟」，而它自己的 5 分钟拍会与 autoRepair 的拍几乎同时落地。
  * 夹具如果不是真的 S4，那一拍会把我们种的告警 resolve 掉，autoRepair 就无事可做——
  * 用例会以一种看不出原因的方式变红。`worktree_path` 非空同样是必须的：
@@ -594,7 +598,7 @@ async function waitForLiveChild(daemon: DaemonHandle, taskId: string): Promise<L
   if (row === undefined) throw new Error('unreachable')
   expect(
     row.spawnBinaryPath,
-    'node_runs.spawn_binary_path 是空的 ⇒ killStaleRunProcessTree 的命令行身份闸（platform/execution/local/process.ts:416-432）' +
+    'node_runs.spawn_binary_path 是空的 ⇒ killStaleRunProcessTree 的命令行身份闸（platform/execution/local/process.ts）' +
       '会以 command-mismatch 拒杀，本用例测的那条链路根本走不到',
   ).toBeTruthy()
   return { runId: row.id, pid: row.pid, taskId }
@@ -659,7 +663,7 @@ test('RFC-319 OPS-X3/OPS-X5: 心跳停滞的 runtime 子进程与 S4 卡死任�
   initGitRepo(repoDir)
 
   const daemon = await launch({
-    // slow stub：起来之后一言不发地睡 15 分钟，正是 autoKill 模块开头描述的
+    // slow stub：起来之后一言不发地睡 15 分钟，正是 heartbeatKill.ts 开头描述的
     // 「进程活着但事件流全静默」的形态。
     stubMode: 'slow',
     extraEnv: { STUB_OPENCODE_SLEEP_MS: '900000' },
@@ -734,7 +738,7 @@ test('RFC-319 OPS-X3/OPS-X5: 心跳停滞的 runtime 子进程与 S4 卡死任�
   await holdUntilUptime(daemon, 240, async () => {
     expect(
       healSnapshot(daemon, child),
-      'autoKill / autoRepair 的周期都是 5 分钟且**没有 boot 首拍**（autoKill.ts:210、autoRepair.ts:191）——' +
+      'autoKill / autoRepair 的周期都是 5 分钟且**没有 boot 首拍**（providerBackground.ts）——' +
         '第 5 分钟之前谁也不该被杀、被修：提前发生就意味着有人给自愈闭环加了开机即跑的路径，' +
         '而这两条闭环都是 DEFAULT OFF 的破坏性操作，开机风暴里跑它们没有任何护栏',
     ).toBe(HEAL_BEFORE)
@@ -748,9 +752,9 @@ test('RFC-319 OPS-X3/OPS-X5: 心跳停滞的 runtime 子进程与 S4 卡死任�
       intervals: [5_000],
       message:
         `第 5 分钟的自愈拍没有得到期望的结局 "${HEAL_AFTER}"：` +
-        'child 还 alive ⇒ 心跳停滞判据（autoKill.ts:96-110）或 killStaleRunProcessTree 的' +
+        'child 还 alive ⇒ 心跳停滞判据（heartbeatKill.ts）或 killStaleRunProcessTree 的' +
         '三道闸没让信号发出去，一个死锁的子进程会一直占着 30 分钟的硬超时；' +
-        'clean 还 pending ⇒ S4.kick-task 没被自动应用（autoRepair.ts:80-84 要求恰好一个可自动应用选项）；' +
+        'clean 还 pending ⇒ S4.kick-task 没被自动应用（autoRepair.ts 要求恰好一个可自动应用选项）；' +
         'breaker / quarantined 不再是 pending ⇒ 限流窗口或隔离标志失守，' +
         '一个确定性崩溃的任务会被无限重驱、每轮都烧真实模型开销',
     })
@@ -778,7 +782,7 @@ test('RFC-319 OPS-X3/OPS-X5: 心跳停滞的 runtime 子进程与 S4 卡死任�
     })
 
   // --- OPS-X3 的补充判据：那条 recovery 事件必须说自己真的杀掉了 --------------
-  // autoKill.ts:149-156 无论 outcome 是什么都会落一条 heartbeat-kill，所以只看
+  // heartbeatKill.ts 无论 outcome 是什么都会落一条 heartbeat-kill，所以只看
   // 「有没有这条事件」是个恒真断言；要看它的 outcome。
   const killEvents = querySqlite<{ after_json: string | null }>(
     databasePath(daemon),
@@ -795,7 +799,7 @@ test('RFC-319 OPS-X3/OPS-X5: 心跳停滞的 runtime 子进程与 S4 卡死任�
   // --- OPS-X5 的补充判据：三条任务各自留下了该留的审计 ------------------------
   expect(
     recoveryKinds(daemon, REPAIR_TASK_CLEAN),
-    '被自动修复的任务没有留下 auto-repair 审计（autoRepair.ts:93-101）',
+    '被自动修复的任务没有留下 auto-repair 审计（autoRepair.ts）',
   ).toContain('auto-repair')
   const repairAudit = querySqlite<{ option_id: string; outcome: string }>(
     databasePath(daemon),
@@ -804,12 +808,12 @@ test('RFC-319 OPS-X3/OPS-X5: 心跳停滞的 runtime 子进程与 S4 卡死任�
   )
   expect(
     repairAudit.map((row) => row.option_id),
-    '自动修复应用的不是 S4.kick-task ⇒ v1 只有它一个 autoApplyEligible（options-S4.ts:33），' +
+    '自动修复应用的不是 S4.kick-task ⇒ v1 只有它一个 autoApplyEligible（repairOptions.ts），' +
       '出现别的 option_id 说明自动闭环开始猜了',
   ).toEqual(['S4.kick-task'])
   expect(
     recoveryKinds(daemon, REPAIR_TASK_BREAKER),
-    '限流触顶的任务没有留下 quarantine 审计 ⇒ recoveryBreaker.ts:74-83 的转隔离没发生',
+    '限流触顶的任务没有留下 quarantine 审计 ⇒ autoRecoveryBreaker.ts 的转隔离没发生',
   ).toContain('quarantine')
   expect(
     querySqlite<{ suspended: number }>(
@@ -821,7 +825,7 @@ test('RFC-319 OPS-X3/OPS-X5: 心跳停滞的 runtime 子进程与 S4 卡死任�
   ).toBe(1)
   expect(
     recoveryKinds(daemon, REPAIR_TASK_QUARANTINED),
-    '已隔离的任务身上出现了 recovery 事件 ⇒ autoRepair.ts:62-65 的 quarantine 短路失守：' +
+    '已隔离的任务身上出现了 recovery 事件 ⇒ autoRepair.ts 的 quarantine 短路失守：' +
       '人把一个反复炸的任务隔离起来之后，自愈闭环仍然在动它',
   ).toEqual([])
 })
