@@ -10,7 +10,7 @@
 // A unit that cannot be assembled, flattened or written fails alone (design §4 step 7): the batch
 // is retried unit by unit, and only that unit's failures are counted.
 
-import type { ProcessGateKind } from '@agent-workflow/shared'
+import { isTerminalTaskStatus, type ProcessGateKind } from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
 import type {
   ProcessEmployeeCaseRow,
@@ -562,9 +562,7 @@ export function createProjector(deps: ProjectorDeps) {
             taskId: lookup.taskId,
             ownerUserId: lookup.ownerUserId,
             startedAt: lookup.startedAt,
-            terminalAt: ['done', 'failed', 'canceled', 'interrupted'].includes(lookup.status)
-              ? lookup.finishedAt
-              : null,
+            terminalAt: isTerminalTaskStatus(lookup.status) ? lookup.finishedAt : null,
             caseId: lookup.kind === 'employee-host' ? lookup.caseId : null,
           }),
           viewers: viewersOf(lookup.taskId, viewers.get(lookup.taskId)),

@@ -63,21 +63,43 @@ export function forwardsOnly(source: ts.SourceFile): boolean {
       : ts.isQualifiedName(node)
         ? isImported(node.left)
         : ts.isPropertyAccessExpression(node) && isImported(node.expression))
+  /** The other names a line gives, exported or not; none when it declares something of its own. */
+  const renamed = (statement: ts.Statement): readonly ts.Node[] => {
+    if (ts.isTypeAliasDeclaration(statement)) {
+      const { name, type } = statement
+      const passes =
+        (ts.isTypeReferenceNode(type) && isImported(type.typeName)) || ts.isImportTypeNode(type)
+      return passes && type.typeArguments === undefined ? [name] : []
+    }
+    if (ts.isInterfaceDeclaration(statement)) {
+      const parents = statement.heritageClauses?.flatMap(({ types }) => [...types]) ?? []
+      const passes =
+        parents.length === 1 &&
+        isImported(parents[0]!.expression) &&
+        parents[0]!.typeArguments === undefined &&
+        statement.members.length === 0
+      return passes ? [statement.name] : []
+    }
+    if (!ts.isVariableStatement(statement)) return []
+    const { declarations } = statement.declarationList
+    return declarations.every((d) => isImported(d.initializer))
+      ? declarations.map((d) => d.name)
+      : []
+  }
   let passedOn = 0
   for (const statement of source.statements) {
     if (ts.isImportDeclaration(statement)) continue
-    const forwards =
+    if (
       ts.isExportDeclaration(statement) ||
-      (ts.isExportAssignment(statement) && isImported(statement.expression)) ||
-      (isExported(statement) &&
-        ((ts.isTypeAliasDeclaration(statement) &&
-          ts.isTypeReferenceNode(statement.type) &&
-          statement.type.typeArguments === undefined &&
-          isImported(statement.type.typeName)) ||
-          (ts.isVariableStatement(statement) &&
-            statement.declarationList.declarations.every((d) => isImported(d.initializer)))))
-    if (!forwards) return false
-    passedOn += 1
+      (ts.isExportAssignment(statement) && isImported(statement.expression))
+    ) {
+      passedOn += 1
+      continue
+    }
+    const names = renamed(statement)
+    if (names.length === 0) return false
+    for (const name of names) if (ts.isIdentifier(name)) imported.add(name.text)
+    if (isExported(statement)) passedOn += 1
   }
   return passedOn > 0
 }
@@ -109,7 +131,10 @@ describe('RFC-734 ① a file that only passes names on', () => {
     ['imports first, exports after', "import { a } from './a'\nexport { a }"],
     ['renames an imported type', "import type { A } from './a'\nexport type B = A"],
     ['renames a type of a namespace', "import type * as a from './a'\nexport type B = a.A"],
+    ['names a type inside an import(…)', "export type B = import('./a').A"],
     ['renames an imported value', "import { a } from './a'\nexport const b = a"],
+    ['renames first, exports after', "import { a } from './a'\nconst b = a\nexport { b }"],
+    ['extends a type by nothing', "import type { A } from './a'\nexport interface B extends A {}"],
     ['passes a default on', "import a from './a'\nexport default a"],
   ]
   for (const [form, text] of forwarding) {
@@ -136,7 +161,11 @@ describe('RFC-734 ① a file that only passes names on', () => {
       "export { a } from './a'\nexport const b = 1",
       "import type { A } from './a'\nexport type B = Readonly<{ a: A }>",
       "import type { A } from './a'\nexport type B = A<string>",
+      "export type B = import('./a').A<string>",
+      "import type { A } from './a'\nexport interface B extends A { b: 1 }",
+      "import type { A, B } from './a'\nexport interface C extends A, B {}",
       "import { a } from './a'\nexport const b = a()",
+      "import { a } from './a'\nconst b = a\nuse(b)",
       "import { a } from './a'\nexport function b() { return a }",
       "import './a'",
       '',

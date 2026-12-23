@@ -96,6 +96,27 @@ describe('RFC-349 db compact provider dispatch', () => {
     expect(existsSync(live)).toBe(false)
   })
 
+  test('an unreadable configuration stops the command with its own message', async () => {
+    const appHome = mkdtempSync(join(tmpdir(), 'rfc349-db-compact-broken-config-'))
+    roots.push(appHome)
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
+    const installed = await prepareEpoch2DatabaseProviderRuntime({
+      liveSchema: persistenceSchemaBinding,
+      config: { provider: 'sqlite' },
+      contract: getLogicalSchemaContract(),
+      sqlitePath: join(appHome, 'db.sqlite'),
+      generationPointerPath: join(appHome, 'database-generation.json'),
+      operationsRoot: join(appHome, 'database-migrations'),
+      sqliteOptions: {},
+    })
+    await installed.runtime.close()
+    expect(dbCompactCommand(compactDatabase).status).toBe('ok')
+    writeFileSync(join(appHome, 'config.json'), '{ broken')
+    expect(() => dbCompactCommand(compactDatabase)).toThrow(
+      `config: failed to parse ${join(appHome, 'config.json')}`,
+    )
+  })
+
   test('leaves the retained SQLite file untouched when PostgreSQL is live', () => {
     const appHome = mkdtempSync(join(tmpdir(), 'rfc349-db-compact-provider-'))
     roots.push(appHome)

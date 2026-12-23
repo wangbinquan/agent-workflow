@@ -3988,7 +3988,7 @@ export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/upgrade-rolling.test.ts',
 ] as const)
 
-/** RFC-705 T2b: AST-verified zero-PG migration unit batch pool (97 files). */
+/** RFC-705 T2b: AST-verified zero-PG migration unit batch pool (96 files). */
 export const PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/epoch1-permission-text-contract.test.ts',
   'packages/backend/tests/rfc349-postgresql-migration-history-load.test.ts',
@@ -4003,7 +4003,6 @@ export const PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc395-a3-oracle-scope.test.ts',
   'packages/backend/tests/rfc395-a4-clarify-reader-oracles.test.ts',
   'packages/backend/tests/rfc395-a6-codec-compatibility.test.ts',
-  'packages/backend/tests/rfc395-af1-cli-selection.test.ts',
   'packages/backend/tests/rfc395-af1-pointer-replacement.test.ts',
   'packages/backend/tests/rfc395-boot-environment-approval.test.ts',
   'packages/backend/tests/rfc395-boot-rule-coverage.test.ts',

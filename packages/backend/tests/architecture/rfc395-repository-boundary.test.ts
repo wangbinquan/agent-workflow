@@ -442,9 +442,32 @@ function taskRuleHomeProblems(units: readonly SourceUnit[]): string[] {
     .map(([name]) => `${name}: ${(found.get(name) ?? ['nowhere']).join(', ')}`)
 }
 
+/** The platform cannot import a module, so a rule's name there, whatever it names, is the rule written again. */
+function taskRulesNamedInPlatform(units: readonly SourceUnit[]): string[] {
+  const found = new Set<string>()
+  for (const unit of units) {
+    if (!unit.path.startsWith('packages/backend/src/platform/')) continue
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node) && TASK_RULE_HOMES.has(node.text))
+        found.add(`${node.text}: ${unit.path}`)
+      node.forEachChild(visit)
+    }
+    visit(unit.source)
+  }
+  return [...found].sort()
+}
+
 test('the task rules RFC-734 took out of the platform have one declaration each, in task-execution’s domain', () => {
   const units = packageSrcUnits(root, 'backend')
   expect(taskRuleHomeProblems(units)).toEqual([])
+  expect(taskRulesNamedInPlatform(units)).toEqual([])
+  const member = sourceUnit(
+    'packages/backend/src/platform/persistence/nodeRunLifecycleCore.ts',
+    'export const nodeRunRules = { assertNodeRunSourceTerminationAdmission(): void {} }',
+  )
+  expect(taskRulesNamedInPlatform([member])).toEqual([
+    `assertNodeRunSourceTerminationAdmission: ${member.path}`,
+  ])
   // Negative controls: a rule back in the platform (beside its home, or instead of it) is reported.
   const planted = sourceUnit(
     'packages/backend/src/platform/taskRepository.ts',

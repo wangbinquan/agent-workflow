@@ -62,7 +62,8 @@ describeEachProvider('RFC-734 the preparation row when the preparation ends earl
     const nodeRuns: Pick<NodeRunLifecyclePersistence, 'set'> = {
       async set(write) {
         const moved = await writer.set(write)
-        writes.push(`${write.reason}: ${moved.from} -> ${moved.to}`)
+        // The statuses the write may start from, not only the one it found: a wider list would revive a row somebody ended.
+        writes.push(`${write.reason}: ${write.allowedFrom.join('|')} -> ${moved.to}`)
         return moved
       },
     }

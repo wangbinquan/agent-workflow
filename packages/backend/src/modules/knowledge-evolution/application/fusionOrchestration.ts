@@ -26,6 +26,7 @@
 import { ulid } from 'ulid'
 import type { Fusion, FusionStatus, LaunchFusion } from '@agent-workflow/shared'
 import {
+  CANCELABLE_TASK_STATUSES,
   FusionResultManifestSchema,
   PLATFORM_FUSION_MANIFEST,
   TERMINAL_TASK_STATUSES,
@@ -327,6 +328,7 @@ export async function createFusion(
 
 // flag-audit W0：任务终态集合改引 shared 单源（原手抄副本）。
 const TERMINAL_TASK: ReadonlySet<string> = new Set(TERMINAL_TASK_STATUSES)
+const CANCELABLE_TASK: ReadonlySet<string> = new Set(CANCELABLE_TASK_STATUSES)
 
 /** FUSION 自身状态机的终态（与任务终态是不同枚举——fusion 无 interrupted）。 */
 const FUSION_TERMINAL_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'canceled'])
@@ -920,12 +922,7 @@ async function cancelFusionEngineTask(
   for (let attempt = 0; attempt < 8; attempt++) {
     const task = await tasks.load(taskId)
     if (task === null || TERMINAL_TASK.has(task.status)) return // gone or terminal → done
-    if (
-      task.status === 'pending' ||
-      task.status === 'running' ||
-      task.status === 'awaiting_human' ||
-      task.status === 'awaiting_review'
-    ) {
+    if (CANCELABLE_TASK.has(task.status)) {
       await tasks.cancel(taskId).catch(() => undefined)
     }
     // Loop: re-read next iteration; if the cancel landed we return at the top.

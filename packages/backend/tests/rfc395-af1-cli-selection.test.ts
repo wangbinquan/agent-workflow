@@ -1,17 +1,36 @@
 import type { LocalSystemOperationContext } from '@/modules/system-operations/public/types'
-import { expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
+import { expect, spyOn, test } from 'bun:test'
 import { withScopedEnv } from './helpers/scopedEnv'
-import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, mkdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import {
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  mkdirSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { migrationReportCommand } from '@/cli/migrationReport'
 // RFC-474 / RFC-734: the finished analysis is injected; take the function `main.ts` hands the command.
 import { readLegacyAssetMigrationReport } from '@/bootstrap/commandBootstraps'
 import { checkConfiguredDatabase } from '@/modules/system-operations/infrastructure/local/doctorDiagnostics'
 import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
-import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
+import {
+  currentSqlitePath,
+  prepareEpoch2DatabaseProviderRuntime,
+} from '@/platform/persistence/databaseProviderRuntime'
 import { applyDueRestoreForTest, stageRestoreForTest } from './helpers/restoreOperations'
-import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { persistenceHead } from '@/bootstrap/persistenceHead'
+import {
+  getLogicalSchemaContract,
+  persistenceSchemaBinding,
+  substitutePersistenceSchemaHistory,
+} from '@/bootstrap/persistenceSchema'
+import { createRestoreSuccessor } from './helpers/rfc395V3/successor'
 import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { tarGz } from '@/platform/persistence/archive'
@@ -106,6 +125,53 @@ test('AF-D10 report and doctor follow the SQLite pointer even when configuration
     )
     expect(report[0]!.message).toContain('sqlite generation')
     expect(existsSync(join(root, 'db.sqlite'))).toBeFalse()
+  }))
+// RFC-734: one function of bootstrap opens, analyses and closes. An installation older than this program is the usual case for
+// the report (it is read before the upgrade), so it neither upgrades nor refuses it, and it leaves no open file behind.
+test('migration-report reads an installation one schema version behind, changes nothing and closes it', () =>
+  withHome(async (root) => {
+    const pointerPath = join(root, 'database-generation.json')
+    const prepared = await prepareEpoch2DatabaseProviderRuntime({
+      liveSchema: persistenceSchemaBinding,
+      config: { provider: 'sqlite' },
+      contract: getLogicalSchemaContract(),
+      sqlitePath: join(root, 'db.sqlite'),
+      generationPointerPath: pointerPath,
+      operationsRoot: join(root, 'database-migrations'),
+      sqliteOptions: {},
+    })
+    await prepared.runtime.close()
+    const file = currentSqlitePath(pointerPath, join(root, 'db.sqlite'))
+    const state = () => ({
+      files: readdirSync(dirname(file)).sort(),
+      content: createHash('sha256').update(readFileSync(file)).digest('hex'),
+    })
+    const before = state()
+    const head = persistenceHead()
+    const successor = createRestoreSuccessor(head, 'rfc734_probe', 'rfc734-report')
+    const restore = substitutePersistenceSchemaHistory(() => ({
+      head: () => successor,
+      history: () => [head, successor],
+    }))
+    // The files do not tell: SQLite may keep its -wal and -shm beside a closed database.
+    const closed: string[] = []
+    const close = Database.prototype.close
+    const closing = spyOn(Database.prototype, 'close').mockImplementation(function (
+      this: Database,
+      ...args: Parameters<Database['close']>
+    ) {
+      closed.push(this.filename)
+      close.apply(this, args)
+    })
+    try {
+      const { output } = await migrationReportCommand(['--json'], readLegacyAssetMigrationReport)
+      expect(JSON.parse(output)).toBeObject()
+    } finally {
+      closing.mockRestore()
+      restore()
+    }
+    expect(state()).toEqual(before)
+    expect(closed).toEqual([file])
   }))
 // RFC-715: the staged restore is a restore operation that the boot's restore step drives; a legacy
 // `.restore-pending/` marker left by an older binary is adopted by that step.

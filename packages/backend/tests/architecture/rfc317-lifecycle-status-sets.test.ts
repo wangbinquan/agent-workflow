@@ -24,6 +24,7 @@
 //   ⑴ 派生值**逐条等于**改造前那些手抄数组（证明这次是纯收敛，不是顺手改语义）；
 //   ⑵ 集合之间的结构关系成立，且对 `TASK_STATUS` 全集封闭（加状态必须表态）；
 //   ⑶ 没有人再在 backend/src 里手抄一份（棘轮 + 负向 fixture）。
+// RFC-734（实现门）：终态集也在内，逐个比较（`x === 'done' || x === 'failed' || …`）与数组同样算手抄。
 
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
@@ -107,8 +108,36 @@ function stringElements(node: ts.ArrayLiteralExpression): string[] | null {
 
 const setKey = (values: readonly string[]): string => [...new Set(values)].sort().join('|')
 
+/** `x === 'a' || x === 'b' …`（或全用 `!==` 与 `&&`）：同一个值依次比较的字面量；别的写法返回 null。 */
+function comparedStatuses(node: ts.Expression, source: ts.SourceFile): string[] | null {
+  let subject: string | undefined
+  const values: string[] = []
+  const collect = (part: ts.Expression, equal: boolean): boolean => {
+    if (ts.isParenthesizedExpression(part)) return collect(part.expression, equal)
+    if (!ts.isBinaryExpression(part)) return false
+    const operator = part.operatorToken.kind
+    if (operator === (equal ? ts.SyntaxKind.BarBarToken : ts.SyntaxKind.AmpersandAmpersandToken))
+      return collect(part.left, equal) && collect(part.right, equal)
+    if (
+      operator !==
+      (equal ? ts.SyntaxKind.EqualsEqualsEqualsToken : ts.SyntaxKind.ExclamationEqualsEqualsToken)
+    )
+      return false
+    if (!ts.isStringLiteralLike(part.right)) return false
+    values.push(part.right.text)
+    subject ??= part.left.getText(source)
+    return subject === part.left.getText(source)
+  }
+  for (const equal of [true, false]) {
+    subject = undefined
+    values.length = 0
+    if (collect(node, equal)) return values
+  }
+  return null
+}
+
 /**
- * 被派生常量取代的那两个集合的指纹。
+ * 被派生常量取代的那三个集合的指纹（终态集是 RFC-734 实现门加进来的）。
  *
  * 判据是**集合精确相等**，不是「看起来像一串任务状态」。第一版写成后者，实测在真实语料上
  * 报出 24 处，其中绝大多数是误报：
@@ -121,6 +150,7 @@ const setKey = (values: readonly string[]): string => [...new Set(values)].sort(
 const REPLACED_SET_KEYS = new Map<string, string>([
   [setKey(CANCELABLE_TASK_STATUSES), 'CANCELABLE_TASK_STATUSES'],
   [setKey(LIVE_WORKTREE_TASK_STATUSES), 'LIVE_WORKTREE_TASK_STATUSES'],
+  [setKey(TERMINAL_TASK_STATUSES), 'TERMINAL_TASK_STATUSES'],
 ])
 
 interface StatusListExemption {
@@ -144,10 +174,15 @@ const EXEMPTIONS: readonly StatusListExemption[] = [
     removeWhen:
       'node_run 侧也从自己的转移表派生出对应集合（RFC-317 B7 的 T47 会把 node 侧的 allowedFrom 一并纳入表判据），届时这里改 import 那一个。',
   },
+  {
+    site: 'packages/backend/src/modules/task-execution/engine/node/clarify/settleIdleClarify.ts',
+    why: '比较的是 **NodeRunStatus**（澄清节点最近一行是否还在进行中），与上一条同一个理由：两个状态域共用这四个字面量，但分属两台状态机。',
+    removeWhen: '同上一条：node_run 侧有了自己的派生集合。',
+  },
 ]
 
 /**
- * 报出「手抄了已被派生常量取代的那两个集合」的站点。
+ * 报出「手抄了已被派生常量取代的那三个集合」的站点：写成数组，或写成一串比较。
  */
 export function handCopiedStatusListSites(
   units: readonly SourceUnit[],
@@ -162,14 +197,17 @@ export function handCopiedStatusListSites(
   for (const unit of units) {
     if (exempt.has(unit.path)) continue
     const visit = (node: ts.Node): void => {
-      if (ts.isArrayLiteralExpression(node)) {
-        const values = stringElements(node)
-        const replaced = values === null ? undefined : REPLACED_SET_KEYS.get(setKey(values))
-        if (replaced !== undefined) {
-          const line =
-            unit.source.getLineAndCharacterOfPosition(node.getStart(unit.source)).line + 1
-          hits.push(`${unit.path}:${line} 应改 import ${replaced}`)
-        }
+      const values = ts.isArrayLiteralExpression(node)
+        ? stringElements(node)
+        : ts.isBinaryExpression(node)
+          ? comparedStatuses(node, unit.source)
+          : null
+      const replaced = values === null ? undefined : REPLACED_SET_KEYS.get(setKey(values))
+      if (replaced !== undefined) {
+        const line = unit.source.getLineAndCharacterOfPosition(node.getStart(unit.source)).line + 1
+        hits.push(`${unit.path}:${line} 应改 import ${replaced}`)
+        // 一串比较的内层是它自己的一部分，不再单独报。
+        return
       }
       ts.forEachChild(node, visit)
     }
@@ -178,7 +216,7 @@ export function handCopiedStatusListSites(
   return hits.sort()
 }
 
-describe('RFC-317 T51 棘轮 —— backend/src 不得再手抄这两个集合', () => {
+describe('RFC-317 T51 棘轮 —— backend/src 不得再手抄这三个集合', () => {
   const units = packageSrcUnits(REPO_ROOT, 'backend')
 
   test('语料非空（扫空即假绿）', () => {
@@ -248,6 +286,33 @@ describe('RFC-317 T51 负向 fixture —— 判据真的会咬', () => {
     ).toEqual(['packages/backend/src/x.ts:1 应改 import LIVE_WORKTREE_TASK_STATUSES'])
   })
 
+  test('抄全终态集也报；逐个比较与数组一样算', () => {
+    const at = (text: string) =>
+      handCopiedStatusListSites([sourceUnit('packages/backend/src/x.ts', text)])
+    const terminal = ['packages/backend/src/x.ts:1 应改 import TERMINAL_TASK_STATUSES']
+    expect(at(`const S = new Set(['done', 'failed', 'canceled', 'interrupted'])`)).toEqual(terminal)
+    expect(
+      at(
+        `const over = s === 'done' || (s === 'failed' || s === 'canceled') || s === 'interrupted'`,
+      ),
+    ).toEqual(terminal)
+    expect(
+      at(`if (s !== 'interrupted' && s !== 'canceled' && s !== 'failed' && s !== 'done') go()`),
+    ).toEqual(terminal)
+    expect(
+      at(
+        `if (idle && (t.status === 'pending' || t.status === 'running' || t.status === 'awaiting_human' || t.status === 'awaiting_review')) stop()`,
+      ),
+    ).toEqual(['packages/backend/src/x.ts:1 应改 import CANCELABLE_TASK_STATUSES'])
+    // 不是同一个值、不是同一种比较、差一个：都不是手抄。
+    for (const text of [
+      `const x = a === 'done' || b === 'failed' || a === 'canceled' || a === 'interrupted'`,
+      `const x = s === 'done' || s === 'failed' || s === 'canceled' || s !== 'interrupted'`,
+      `const x = s === 'done' || s === 'failed' || s === 'canceled'`,
+    ])
+      expect(at(text), text).toEqual([])
+  })
+
   test('**少一个**不报——判据是精确相等，不是「像」', () => {
     // 第一版判据是「≥3 个任务状态字面量」，在真实语料上报出 24 处误报（NodeRunStatus
     // 清单、schema 列声明、语义不同的子集）。宁可漏报一个真子集，也不要一条被豁免糊住的规则。
@@ -261,7 +326,7 @@ describe('RFC-317 T51 负向 fixture —— 判据真的会咬', () => {
     ).toEqual([])
   })
 
-  test('混进非状态字符串不报（那不是这两个集合）', () => {
+  test('混进非状态字符串不报（那不是这三个集合）', () => {
     expect(
       handCopiedStatusListSites([
         sourceUnit(

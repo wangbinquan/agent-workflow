@@ -1,3 +1,4 @@
+import { isTerminalTaskStatus } from '@agent-workflow/shared'
 import type { CommittedEventConsumerDefinition } from '@/platform/events/committed/types'
 import {
   decodeTaskLifecycleCommittedEvent,
@@ -52,13 +53,7 @@ export function createTaskLifecycleWsProjector(
         // `task.status` frame above IS still emitted: the row really does hold that
         // status right now, and any refetch would read it — muting that frame would
         // only make the socket disagree with the API.
-        if (
-          !payload.continuationHandoff &&
-          (payload.status === 'done' ||
-            payload.status === 'failed' ||
-            payload.status === 'canceled' ||
-            payload.status === 'interrupted')
-        ) {
+        if (!payload.continuationHandoff && isTerminalTaskStatus(payload.status)) {
           realtime.publish(payload.taskId, {
             id: -1,
             type: 'task.done',

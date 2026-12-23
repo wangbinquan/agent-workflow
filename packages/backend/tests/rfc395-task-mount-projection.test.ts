@@ -438,13 +438,12 @@ describeEachProvider(
           'empty',
           'empty/dir',
         ])
+        // The answer lists the shallower folders first, whatever order the rows are stored in.
         expect(
           (await createTaskDetailQueries(harness.db, createWorkflowExecutionQueries).read(
             via,
-          ))!.task
-            .spaceNodes!.map((node) => node.path)
-            .sort(),
-        ).toEqual(['', 'apps', 'apps/api', 'apps/web', 'empty', 'empty/dir'])
+          ))!.task.spaceNodes!.map((node) => node.path),
+        ).toEqual(['', 'apps', 'empty', 'apps/api', 'apps/web', 'empty/dir'])
       })
     test('settlement replay is a clean CAS miss and preserves the first workspace', async () => {
       await harness.session.transaction((tx) =>

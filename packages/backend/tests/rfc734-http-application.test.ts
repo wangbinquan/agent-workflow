@@ -97,6 +97,10 @@ function application(options: { readonly writable?: () => boolean } = {}) {
       routes.get('/api/broken', () => {
         throw new Error('fixture failure')
       })
+      routes.get('/api/slow', async (c) => {
+        await Bun.sleep(40)
+        return c.json({})
+      })
     },
   })
   const request = (path: string, as?: Source, method = 'GET') =>
@@ -155,6 +159,7 @@ describe('RFC-734 ① — the order of the steps', () => {
       'GET /api/open',
       'POST /api/mcp',
       'GET /api/broken',
+      'GET /api/slow',
     ])
     expect(app.routes.filter((route) => route.path === '/api/whoami').length).toBeGreaterThan(0)
   })
@@ -177,6 +182,14 @@ describe('RFC-734 ② — the request log', () => {
       'GET /api/broken 500',
       'GET /nowhere 404',
     ])
+  })
+
+  test('the line says how long the answer took, the route behind it included', async () => {
+    const { request } = application()
+    await request('/api/slow', 'session')
+    expect(requestLines()).toEqual(['GET /api/slow 200'])
+    // A timer may fire a little early; nothing else in this file takes a tenth of it.
+    expect(Number(/\bms=(\d+)/.exec(lines.join('\n'))?.[1])).toBeGreaterThanOrEqual(30)
   })
 
   test('the daemon’s default level (info) writes none of them', async () => {

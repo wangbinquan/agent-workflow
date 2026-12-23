@@ -505,9 +505,13 @@ const REGISTERING = [
   'route',
 ]
 
+/** `deps.app`, `{ app }`, `routes`: an application the file received under another type, or none. */
+const APPLICATION_NAME = /(?:^|\.)(?:app|application|router|routes)$/i
+
 /**
  * What is registered on a Hono application itself, without a declaration: `<path>: <method>(<first argument>)`. The
- * application is known by its declaration in the file: a name typed `Hono`, or one that holds a `new Hono()`.
+ * application is known by its declaration in the file: a name typed `Hono`, or one that holds a `new Hono()`. Where the
+ * file does not say so, the call tells: a path of its own, and a handler or an application's usual name.
  */
 function rawRegistrations(units: readonly SourceUnit[]): string[] {
   const found: string[] = []
@@ -524,13 +528,20 @@ function rawRegistrations(units: readonly SourceUnit[]): string[] {
       node.forEachChild(collect)
     }
     collect(unit.source)
-    if (applications.size === 0) continue
+    const byItsForm = (receiver: string, [path, ...rest]: readonly ts.Expression[]): boolean =>
+      path !== undefined &&
+      ts.isStringLiteralLike(path) &&
+      /^[/*]/.test(path.text) &&
+      rest.length > 0 &&
+      (APPLICATION_NAME.test(receiver) ||
+        rest.some((argument) => ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)))
     const visit = (node: ts.Node): void => {
       if (
         ts.isCallExpression(node) &&
         ts.isPropertyAccessExpression(node.expression) &&
         REGISTERING.includes(node.expression.name.text) &&
-        applications.has(node.expression.expression.getText(unit.source))
+        (applications.has(node.expression.expression.getText(unit.source)) ||
+          byItsForm(node.expression.expression.getText(unit.source), node.arguments))
       )
         found.push(
           `${unit.path}: ${node.expression.name.text}(${node.arguments[0]?.getText(unit.source)})`,
@@ -668,6 +679,10 @@ describe('RFC-719 ③ moved, no forwarding', () => {
 // ---------------------------------------------------------------------------
 // ④ operation id prefixes
 
+/** Files that still spell the prefix route-derived ids had before RFC-734, whole or before a joined rest. */
+const oldPrefixSites = (units: readonly SourceUnit[]): string[] =>
+  units.filter(({ source }) => source.text.includes('legacy-http')).map(({ path }) => path)
+
 describe('RFC-719 ④ every operation id prefix is spelled only under its registered owner', () => {
   test('real corpus', () => {
     expect(
@@ -675,6 +690,7 @@ describe('RFC-719 ④ every operation id prefix is spelled only under its regist
         units.map((unit) => ({ path: unit.path.slice(SRC.length), source: unit.source })),
       ),
     ).toEqual([])
+    expect(oldPrefixSites(units)).toEqual([])
   })
 })
 
@@ -867,10 +883,24 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
         ),
         fabricated('bootstrap/x.ts', "const app = new Hono()\napp.post('/debug', handler)\n"),
         fabricated('platform/x.ts', "api.post('/uploads', body)\nnew Map().get('/api/x')\n"),
+        // RFC-734 implementation gate: an application the file does not type.
+        fabricated(
+          'modules/memory/infrastructure/a.ts',
+          "export function mount({ app }: Deps) { app.get('/api/a', handler) }\n",
+        ),
+        fabricated('modules/memory/infrastructure/b.ts', "deps.app.all('/b', handler)\n"),
+        fabricated(
+          'modules/memory/infrastructure/c.ts',
+          "export function mount(web: MountedApplication) { web.get('/api/c', () => null) }\n",
+        ),
+        fabricated('modules/memory/infrastructure/d.ts', "platform.get('/v3/capabilities')\n"),
       ]),
     ).toEqual([
       `${SRC}bootstrap/x.ts: post('/debug')`,
       `${SRC}modules/memory/composition.ts: get('/api/memories')`,
+      `${SRC}modules/memory/infrastructure/a.ts: get('/api/a')`,
+      `${SRC}modules/memory/infrastructure/b.ts: all('/b')`,
+      `${SRC}modules/memory/infrastructure/c.ts: get('/api/c')`,
     ])
     expect(
       inboundCompositionImports([
@@ -969,5 +999,11 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
         parse('modules/task-execution/domain/events.ts', "const type = 'task.created.v1'\n"),
       ]),
     ).toEqual([])
+    const old = [
+      fabricated('modules/memory/a.ts', "const id = 'legacy-http.get-memories.v1'\n"),
+      fabricated('modules/memory/b.ts', "const id = 'legacy-http.' + verb + '.v1'\n"),
+      fabricated('modules/memory/c.ts', "const id = 'http.get-memories.v1'\n"),
+    ]
+    expect(oldPrefixSites(old)).toEqual(old.slice(0, 2).map(({ path }) => path))
   })
 })

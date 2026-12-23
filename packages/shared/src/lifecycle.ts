@@ -210,7 +210,7 @@ export const TERMINAL_TASK_STATUSES = [
   'interrupted',
 ] as const satisfies readonly TaskStatus[]
 
-export function isTerminalTaskStatus(s: TaskStatus): boolean {
+export function isTerminalTaskStatus(s: TaskStatus): s is (typeof TERMINAL_TASK_STATUSES)[number] {
   return (TERMINAL_TASK_STATUSES as readonly TaskStatus[]).includes(s)
 }
 
