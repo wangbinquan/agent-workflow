@@ -813,7 +813,7 @@ export class McpDiagnosticsApplication {
         session.status === 'active' &&
         canResumeNativeSession(session) &&
         captureComplete &&
-        (await this.deps.effects.workspaceExists(session.scratchRoot))
+        (await this.deps.effects.workspaceExists(session))
       const now = this.now()
       await this.deps.persistence.recoverBootSession({
         sessionId: session.id,

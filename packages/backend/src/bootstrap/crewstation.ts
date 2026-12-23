@@ -205,7 +205,8 @@ export async function composeCrewStationProfile(
     initialCapabilities,
     workspaces: workspace.workspaces,
     taskDeletionRepositories: workspace.deletionRepositories,
-    // RFC-725: Source Control's last-hop interpretation (replacing the `locate` / `reference` closures).
+    // RFC-725: Source Control's interpretation of workspace references. RFC-733: every hosted receiver below that needs
+    // one takes the same participant; none gets a closure of its own.
     locations: workspace.locations,
     skills: resources.resourcePackageSkillContent,
     // Deferred until dispatch: plugin installation itself uses execution.helper.
@@ -223,15 +224,14 @@ export async function composeCrewStationProfile(
     objects,
     publications,
     helper: execution.helper,
-    locate: workspace.locate,
-    reference: workspace.reference,
+    locations: workspace.locations,
     openFile: workspace.openFile,
     writeFile: (reference, stream, facts) => workspace.writeStream(reference, stream, facts),
   })
   const staging = composeCrewStationEvidenceStaging({
     helper: execution.helper,
     evidence: evidence.evidenceArtifacts,
-    reference: workspace.reference,
+    locations: workspace.locations,
   })
   const adapters = composeCrewStationDevelopmentAdapters({ helper: execution.helper, staging })
   const reviewArtifacts = composeCrewStationReviewArtifacts({ db, objects, publications })
@@ -241,7 +241,7 @@ export async function composeCrewStationProfile(
     objects,
     publications,
     helper: execution.helper,
-    reference: workspace.reference,
+    locations: workspace.locations,
     openFile: workspace.openFile,
     retainedReferences: composeCrewStationIntentPluginRetention(db),
   })
@@ -272,9 +272,8 @@ export async function composeCrewStationProfile(
   } = workspace.bind(materializingSpaces)
   const developmentWorkspaces = composeCrewStationDevelopmentWorkspaces({
     helper: execution.helper,
-    applicationRootReference: workspace.reference('development:shared', '/work'),
-    locate: workspace.locate,
-    reference: workspace.reference,
+    applicationRootReference: workspace.locations.reference('development:shared', '/work'),
+    locations: workspace.locations,
     readFile: workspace.readFile,
     // RFC-370 §9.2 V3: large tree-operation inputs travel as volume files.
     writeFile: workspace.writeFile,
@@ -350,7 +349,6 @@ export async function composeCrewStationProfile(
             workspaces: workspace.workspaces,
             ...extra,
           }),
-        locate: workspace.locate,
       }),
       hostedBackgroundOwners: [
         ...execution.backgroundOwners,
@@ -415,8 +413,7 @@ export async function composeCrewStationProfile(
       programFixtureProcess: createHostedScriptFixtureProcess({ helper: execution.helper }),
       verificationCommands: createCrewStationVerificationCommandEffectsFactory({
         helper: execution.helper,
-        locate: workspace.locate,
-        reference: workspace.reference,
+        locations: workspace.locations,
         retainWorkspace: workspace.retainWorkspace,
       }),
       ...composeCrewStationEmployeeContent({

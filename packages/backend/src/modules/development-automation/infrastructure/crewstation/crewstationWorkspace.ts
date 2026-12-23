@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import {
+  hostedVolumeLocation,
+  type WorkspaceLocations,
+} from '@/modules/source-control/public/participants'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 import type {
   AutomationWorkspaceEffectsFactory,
   AutomationWorkspaceTreeOperation,
@@ -21,15 +26,19 @@ import {
  * calls the same native function against the volume. */
 export function composeCrewStationDevelopmentWorkspaces(input: {
   readonly helper: WorkspaceHelper
-  readonly locate: (reference: string) => { readonly taskId: string; readonly path: string }
-  readonly reference: (taskId: string, path: string) => string
+  /** RFC-733: Source Control's interpretation of references (it replaced the `locate` / `reference` closures). */
+  readonly locations: WorkspaceLocations
   readonly readFile: (reference: string) => Promise<Uint8Array>
   /** Writes a volume file; carries tree inputs larger than a command's argv. */
   readonly writeFile?: (reference: string, bytes: Uint8Array) => Promise<void>
   readonly applicationRootReference?: string
 }) {
+  // The content and tree ports carry references as strings (this module's own dialect: scene locations, seeds, results
+  // of a tree operation); every one of them names a volume here.
+  const locate = (reference: string) =>
+    hostedVolumeLocation(input.locations, storedWorkspaceRef(reference))
   const call = <T>(reference: string, method: string, args: unknown[] = []) => {
-    const workspace = input.locate(reference)
+    const workspace = locate(reference)
     return input.helper.call<T>(workspace.taskId, 'development-workspace', {
       path: workspace.path,
       method,
@@ -37,8 +46,8 @@ export function composeCrewStationDevelopmentWorkspaces(input: {
     })
   }
   const paired = (source: string, target: string) => {
-    const from = input.locate(source)
-    const to = input.locate(target)
+    const from = locate(source)
+    const to = locate(target)
     if (from.taskId !== to.taskId) throw new Error('hosted-development-volume-mismatch')
     return to.path
   }
@@ -47,7 +56,7 @@ export function composeCrewStationDevelopmentWorkspaces(input: {
     let owner: string | undefined
     const paths: Record<string, string> = {}
     for (const [key, reference] of Object.entries(references)) {
-      const location = input.locate(reference)
+      const location = locate(reference)
       if (owner !== undefined && location.taskId !== owner)
         throw new Error('hosted-development-volume-mismatch')
       owner = location.taskId
@@ -96,7 +105,7 @@ export function composeCrewStationDevelopmentWorkspaces(input: {
           readonly workspacePath: string
           readonly protectedRoots: Record<string, string>
         }
-        const workspace = input.locate(request.workspacePath)
+        const workspace = locate(request.workspacePath)
         const roots = volume(request.protectedRoots)
         if (roots.owner !== workspace.taskId) throw new Error('hosted-development-volume-mismatch')
         return {
@@ -145,7 +154,7 @@ export function composeCrewStationDevelopmentWorkspaces(input: {
         input.writeFile !== undefined
       ) {
         inputFile = `${DEVELOPMENT_TREE_SCRATCH}/${randomUUID()}.json`
-        await input.writeFile(input.reference(owner, inputFile), Buffer.from(json))
+        await input.writeFile(input.locations.reference(owner, inputFile), Buffer.from(json))
         request = { operation, inputFile }
       }
       let outcome: DevelopmentTreeOutcome
@@ -164,9 +173,9 @@ export function composeCrewStationDevelopmentWorkspaces(input: {
         // platform's versioned file API, never through the outcome file.
         try {
           result = JSON.parse(
-            Buffer.from(await input.readFile(input.reference(owner, outcome.resultFile))).toString(
-              'utf8',
-            ),
+            Buffer.from(
+              await input.readFile(input.locations.reference(owner, outcome.resultFile)),
+            ).toString('utf8'),
           ) as unknown
         } finally {
           await release(outcome.resultFile)
@@ -174,7 +183,7 @@ export function composeCrewStationDevelopmentWorkspaces(input: {
       }
       if (operation === 'action-scene-prepare')
         return {
-          workspacePath: input.reference(
+          workspacePath: input.locations.reference(
             owner,
             (result as { readonly workspacePath: string }).workspacePath,
           ),
@@ -190,12 +199,12 @@ export function composeCrewStationDevelopmentWorkspaces(input: {
       ? {}
       : { applicationRootReference: input.applicationRootReference }),
     resolve(reference, ...segments) {
-      const workspace = input.locate(reference)
-      return input.reference(workspace.taskId, posix.join(workspace.path, ...segments))
+      const workspace = locate(reference)
+      return input.locations.reference(workspace.taskId, posix.join(workspace.path, ...segments))
     },
     parent(reference) {
-      const workspace = input.locate(reference)
-      return input.reference(workspace.taskId, posix.dirname(workspace.path))
+      const workspace = locate(reference)
+      return input.locations.reference(workspace.taskId, posix.dirname(workspace.path))
     },
     acquire() {
       return {

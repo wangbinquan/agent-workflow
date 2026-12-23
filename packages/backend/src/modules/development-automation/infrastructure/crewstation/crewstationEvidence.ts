@@ -3,6 +3,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { HostedObjectPublications } from '@/platform/content/hostedObjectPublications'
 import type { CrewStationStreamObjectStorage } from '@/platform/crewstation/objectStorage'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
+import { workspaceRefFromStored } from '@/modules/source-control/public/types'
 import { createDevelopmentObjectIndex } from './objectIndex'
 import { createCrewStationEvidenceArtifacts, assertEvidenceRelativePath } from './evidenceArtifacts'
 import { inspectEvidenceFile, scanEvidenceTree } from '../local/evidenceFileFacts'
@@ -12,8 +14,8 @@ export function composeCrewStationDevelopmentEvidence(input: {
   readonly objects: CrewStationStreamObjectStorage
   readonly publications: HostedObjectPublications
   readonly helper: WorkspaceHelper
-  readonly locate: (ref: string) => { taskId: string; path: string }
-  readonly reference: (taskId: string, path: string) => string
+  /** RFC-733: Source Control's interpretation of references (it replaced the `locate` / `reference` closures). */
+  readonly locations: WorkspaceLocations
   readonly openFile: (ref: string) => Promise<ReadableStream<Uint8Array>>
   readonly writeFile: (
     ref: string,
@@ -21,53 +23,56 @@ export function composeCrewStationDevelopmentEvidence(input: {
     facts: { size: number; sha256: string },
   ) => Promise<void>
 }) {
-  const remote = (reference: string) => reference.startsWith('cs-workspace:')
+  // The evidence port carries references as strings; what one names is Source Control's to say: a file of a task volume,
+  // or a path of this host (HTTP upload staging only; persistent application paths are opaque references).
+  const locationOf = (reference: string) =>
+    input.locations.resolve(workspaceRefFromStored(reference))
   const selected = createCrewStationEvidenceArtifacts({
     objects: input.objects,
     index: createDevelopmentObjectIndex(input),
     publications: input.publications,
     files: {
       async inspect(reference) {
-        if (!remote(reference)) {
-          // HTTP upload staging only. Persistent application paths are opaque CS refs.
-          if (!isAbsolute(reference)) throw new Error('hosted-evidence-source-reference-required')
+        const source = locationOf(reference)
+        if (source.kind === 'host') {
+          if (!isAbsolute(source.path)) throw new Error('hosted-evidence-source-reference-required')
           return {
-            ...(await inspectEvidenceFile(reference)),
-            open: () => Bun.file(reference).stream(),
+            ...(await inspectEvidenceFile(source.path)),
+            open: () => Bun.file(source.path).stream(),
           }
         }
-        const source = input.locate(reference)
         const facts = await input.helper.call<{ size: number; sha256: string }>(
-          source.taskId,
+          source.owner,
           'evidence-files',
           { method: 'inspect', path: source.path },
         )
         return { ...facts, open: () => input.openFile(reference) }
       },
       async scan(root, budget) {
-        if (!remote(root)) {
-          if (!isAbsolute(root)) throw new Error('hosted-evidence-source-reference-required')
-          return scanEvidenceTree(root, budget)
+        const source = locationOf(root)
+        if (source.kind === 'host') {
+          if (!isAbsolute(source.path)) throw new Error('hosted-evidence-source-reference-required')
+          return scanEvidenceTree(source.path, budget)
         }
-        const source = input.locate(root)
         const files = await input.helper.call<
           { relativePath: string; reference: string; size: number }[]
-        >(source.taskId, 'evidence-files', {
+        >(source.owner, 'evidence-files', {
           method: 'scan',
           path: source.path,
           budget,
         })
         return files.map((file) => ({
           ...file,
-          reference: input.reference(source.taskId, file.reference),
+          reference: input.locations.reference(source.owner, file.reference),
         }))
       },
       write: input.writeFile,
       join(root, relativePath) {
         assertEvidenceRelativePath(relativePath)
-        if (!remote(root)) return join(root, relativePath)
-        const source = input.locate(root)
-        return input.reference(source.taskId, posix.join(source.path, relativePath))
+        const target = locationOf(root)
+        return target.kind === 'host'
+          ? join(target.path, relativePath)
+          : input.locations.reference(target.owner, posix.join(target.path, relativePath))
       },
     },
   })

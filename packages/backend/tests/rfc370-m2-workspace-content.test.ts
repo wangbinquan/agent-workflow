@@ -48,7 +48,7 @@ import { composeCrewStationDevelopmentWorkspaces } from '@/modules/development-a
 import { materializeActionWorkspace } from '@/modules/development-automation/application/actionWorkspace'
 import type { EvidenceArtifactPort } from '@/modules/development-automation/application/ports/evidenceArtifacts'
 import { createHostedEmployeeCaseWorkspaceOperations } from '@/modules/source-control/infrastructure/crewstation/employeeCaseWorkspace'
-import { hostedWorkspaceReference } from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
+import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
 
@@ -498,8 +498,7 @@ test('development action, baseline and employee case owners use the same remote 
     }
     const selected = composeCrewStationDevelopmentWorkspaces({
       helper: f.helper,
-      locate: parseHostedWorkspaceReference,
-      reference: hostedWorkspaceReference,
+      locations: createHostedWorkspaceLocations(),
       readFile,
     })
     const nativeForbidden = new Proxy({} as EvidenceArtifactPort, {

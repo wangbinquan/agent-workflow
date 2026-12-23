@@ -239,6 +239,7 @@ export interface McpRuntimeTestSettlementInput {
 }
 
 export interface McpRuntimeTestCleanupCandidate {
+  readonly sessionId: string
   readonly scratchRoot: string
   readonly cleanupState: McpRuntimeTestCleanupState
   readonly cleanupErrorCode: string | null

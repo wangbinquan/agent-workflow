@@ -25,10 +25,12 @@ import {
 } from '@/modules/source-control/composition'
 import { standaloneSelections } from '@/bootstrap/standalone'
 import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
-import { hostedVolumeLocation } from '@/modules/task-execution/infrastructure/crewstation/hostedVolumeLocation'
 import type { IsolationWorkspaceFactory, WorkspaceRef } from '@/modules/source-control/public/types'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
-import type { WorkspaceGitOperations } from '@/modules/source-control/public/participants'
+import {
+  hostedVolumeLocation,
+  type WorkspaceGitOperations,
+} from '@/modules/source-control/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createDeferredRepositoryPreparationMechanics,

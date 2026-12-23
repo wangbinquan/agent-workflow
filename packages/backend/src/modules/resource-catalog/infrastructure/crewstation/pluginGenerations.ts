@@ -92,7 +92,11 @@ export function createHostedPluginGenerations(input: {
   readonly objects: Pick<CrewStationStreamObjectStorage, 'open'>
   readonly publications: HostedObjectPublications
   readonly helper: WorkspaceHelper
-  readonly reference: (taskId: string, path: string) => string
+  /**
+   * RFC-733: names the installed files in the plugin volume: Source Control's location participant, in the one method
+   * this owner needs (Resource Catalog has no edge to Source Control, so the shape is stated here).
+   */
+  readonly locations: { reference(owner: string, path: string): string }
   readonly openFile: (reference: string) => Promise<ReadableStream<Uint8Array>>
   readonly retainedReferences: (db?: PersistenceDb) => Promise<readonly string[]>
   readonly now?: () => number
@@ -228,7 +232,8 @@ export function createHostedPluginGenerations(input: {
         content: {
           sha256: file.sha256,
           size: file.size,
-          open: () => input.openFile(input.reference(TASK, `${installed.root}/${file.path}`)),
+          open: () =>
+            input.openFile(input.locations.reference(TASK, `${installed.root}/${file.path}`)),
         },
       })),
       { concurrency: 4 },

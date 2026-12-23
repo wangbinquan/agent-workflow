@@ -26,6 +26,8 @@ import { runVerificationProfileWithEffects } from '@/modules/development-automat
 import type { EvidenceArtifactPort } from '@/modules/development-automation/application/ports/evidenceArtifacts'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { VerificationStep } from '@/modules/development-automation/application/ports/verificationCommandEffects'
+import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
+import { hostDirectoryVolume } from './helpers/workspaceRefs'
 
 const step: VerificationStep = {
   stepId: 'check',
@@ -67,8 +69,7 @@ test.skipIf(process.platform === 'win32')(
     try {
       const factory = createCrewStationVerificationCommandEffectsFactory({
         helper,
-        locate: (path) => ({ taskId: 'case', path }),
-        reference: (_task, path) => path,
+        locations: hostDirectoryVolume('case'),
         retainWorkspace: (ref, keep) => {
           if (keep) retained.add(ref)
           else retained.delete(ref)
@@ -148,8 +149,7 @@ test('lost verification response blocks candidate cleanup and retries one reques
   expect<unknown>(staged.ws).toBe('cs-workspace:case/tmp/candidates/candidate-test/ws')
   const owner = createCrewStationVerificationCommandEffectsFactory({
     helper,
-    locate: (ref) => ({ taskId: 'case', path: '/work/' + ref.split('/').slice(1).join('/') }),
-    reference: (_task, path) => path,
+    locations: createHostedWorkspaceLocations(),
     retainWorkspace: (ref, keep) => {
       if (keep) retained.add(ref)
       else retained.delete(ref)

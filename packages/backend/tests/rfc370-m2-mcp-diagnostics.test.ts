@@ -25,10 +25,7 @@ import type {
   CrewStationBusinessExecution,
 } from '@/platform/crewstation/businessExecution'
 import type { HostedStartupInventory } from '@/platform/crewstation/startupInventory'
-import {
-  hostedWorkspaceReference,
-  parseHostedWorkspaceReference,
-} from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
+import { hostedWorkspaceReference } from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
 
 function withExecution(
   input: Omit<Parameters<typeof createCrewStationMcpDiagnosticsEffects>[0], 'createExecution'> &
@@ -223,7 +220,6 @@ function fixture(protocol: 'opencode' | 'claude-code' = 'opencode') {
         ],
       }),
       reference: hostedWorkspaceReference,
-      locate: parseHostedWorkspaceReference,
       helper: {
         async call<T>() {
           calls.push('prepare')
@@ -485,6 +481,7 @@ test('unknown receipts, changed attempts and restored bindings cannot be reaped 
   expect((await f.run()).status).toBe('exit-nonzero')
   expect(await f.effects.hasExecution(f.turn)).toBe(true)
   const cleanup = {
+    sessionId: f.session.id,
     scratchRoot: f.session.scratchRoot,
     cleanupState: 'pending' as const,
     cleanupErrorCode: null,
@@ -519,6 +516,7 @@ test('recovery reads the original terminal attempt, then cleanup waits for physi
   ).toBe(true)
   f.released(false)
   const candidate = {
+    sessionId: f.session.id,
     scratchRoot: f.session.scratchRoot,
     cleanupState: 'pending' as const,
     cleanupErrorCode: null,
@@ -530,17 +528,40 @@ test('recovery reads the original terminal attempt, then cleanup waits for physi
     (await f.effects.cleanupWorkspace({ ...candidate, scratchRoot: '/tmp/another-session' }))
       .cleanupState,
   ).toBe('quarantined')
+  // RFC-733: a session releases only the workspace the runner names for it, whatever valid reference its row holds.
+  const closes = f.calls.filter((call) => call === 'close').length
+  for (const scratchRoot of [
+    hostedWorkspaceReference('another-owner', '/work'),
+    f.effects.workspaceReference('another-session'),
+    `${f.session.scratchRoot}/other`,
+    'cs-workspace:case',
+    '',
+  ])
+    expect(await f.effects.cleanupWorkspace({ ...candidate, scratchRoot })).toEqual({
+      cleanupState: 'quarantined',
+      cleanupErrorCode: 'mcp-test-cleanup-path-unsafe',
+    })
+  expect(f.calls.filter((call) => call === 'close')).toHaveLength(closes)
 })
 
 test('workspace inspection never provisions a missing parent and rejects foreign workspace references', async () => {
   const f = fixture()
   f.parent(false)
-  expect(await f.effects.workspaceExists(f.session.scratchRoot)).toBe(false)
+  expect(await f.effects.workspaceExists(f.session)).toBe(false)
   // `open` resumes a paused parent but never allocates a missing one (§9.2 V3).
   expect(f.calls).toEqual(['open'])
-  expect(await f.effects.workspaceExists(hostedWorkspaceReference('another-owner', '/work'))).toBe(
-    false,
-  )
+  for (const scratchRoot of [
+    hostedWorkspaceReference('another-owner', '/work'),
+    f.effects.workspaceReference('another-session'),
+    'cs-workspace:case',
+    '/tmp/another-session',
+    '',
+  ])
+    expect(await f.effects.workspaceExists({ id: f.session.id, scratchRoot })).toBe(false)
+  // None of them asked the platform.
+  expect(f.calls).toEqual(['open'])
+  f.parent(true)
+  expect(await f.effects.workspaceExists(f.session)).toBe(true)
   expect(f.calls).not.toContain('ensure')
 })
 

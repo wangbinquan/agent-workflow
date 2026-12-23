@@ -5,9 +5,11 @@ import {
 } from '@/platform/content/locations/taskRetention'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { TaskDeletionContentEffects } from '../../application/ports/taskDeletionContentEffects'
-import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
+import {
+  hostedVolumeLocation,
+  type WorkspaceLocations,
+} from '@/modules/source-control/public/participants'
 import { storedWorkspaceRef } from '@/modules/source-control/public/types'
-import { hostedVolumeLocation } from './hostedVolumeLocation'
 
 /** The deletion journal captures physical ownership before its task rows are
  * removed. Replaying a child cleanup can never close its parent's volume. */

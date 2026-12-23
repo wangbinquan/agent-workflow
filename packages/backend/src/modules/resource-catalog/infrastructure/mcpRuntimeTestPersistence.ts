@@ -1992,6 +1992,7 @@ export function createMcpRuntimeTestPersistence(
             .where(eq(mcpRuntimeTestSessions.id, sessionId))
         }
         return {
+          sessionId: session.id,
           scratchRoot: session.scratchRoot,
           cleanupState: session.cleanupState === 'quarantined' ? 'quarantined' : 'pending',
           cleanupErrorCode: session.cleanupErrorCode,

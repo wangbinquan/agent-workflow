@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
 import type { EvidenceArtifactPort } from '../../application/ports/evidenceArtifacts'
 import type {
   EvidenceStagingFactory,
@@ -13,7 +14,8 @@ import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 export function composeCrewStationEvidenceStaging(input: {
   readonly helper: WorkspaceHelper
   readonly evidence: EvidenceArtifactPort
-  readonly reference: (taskId: string, path: string) => string
+  /** RFC-733: the staged files' references are Source Control's to name (it replaced the `reference` closure). */
+  readonly locations: Pick<WorkspaceLocations, 'reference'>
 }) {
   const taskId = 'development:shared'
   const namespace: EvidenceStagingNamespace = {
@@ -63,7 +65,7 @@ export function composeCrewStationEvidenceStaging(input: {
         },
         importTree: (budget) =>
           input.evidence.importStagedTree(
-            input.reference(taskId, path(requireStage(reference).id)),
+            input.locations.reference(taskId, path(requireStage(reference).id)),
             budget,
           ),
         async putDocument(text) {
@@ -75,7 +77,7 @@ export function composeCrewStationEvidenceStaging(input: {
             method: 'writeText',
             args: [text],
           })
-          return input.evidence.putBlobFromFile(input.reference(taskId, file))
+          return input.evidence.putBlobFromFile(input.locations.reference(taskId, file))
         },
         async close() {
           if (stage.closed) return

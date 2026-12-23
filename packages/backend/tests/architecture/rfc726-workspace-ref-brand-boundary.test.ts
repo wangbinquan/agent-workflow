@@ -406,6 +406,9 @@ export const LISTED_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
     'WorkspaceUploadContent.write(fileRef)',
   ],
   'the location adapter: a native path and its relative part, on the other side of the reference': [
+    'HostedVolumeLocation.path',
+    'HostedVolumeLocation.relative',
+    'hostedVolumeLocation(relative)',
     'WorkspaceLocation.path',
     'WorkspaceLocation.relative',
     'WorkspaceLocations.reference(path)',
@@ -833,6 +836,17 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
   ],
   'modules/task-execution/infrastructure/crewstation/taskAgentRunScope.ts': ['storedWorkspaceRef'],
   'modules/task-execution/infrastructure/crewstation/taskDeletionContent.ts': [
+    'storedWorkspaceRef',
+  ],
+  // RFC-733: development automation's hosted adapters do the same: the evidence, verification and workspace ports carry
+  // references as strings (its own dialect), and the adapter decodes one where it asks Source Control what it names.
+  'modules/development-automation/infrastructure/crewstation/crewstationEvidence.ts': [
+    'workspaceRefFromStored',
+  ],
+  'modules/development-automation/infrastructure/crewstation/crewstationVerification.ts': [
+    'storedWorkspaceRef',
+  ],
+  'modules/development-automation/infrastructure/crewstation/crewstationWorkspace.ts': [
     'storedWorkspaceRef',
   ],
   // bound by the launch's upload rule: uploads run only without an early error and never with a deferred preparation
@@ -1989,7 +2003,7 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
   })
 
   test('outside source-control, only the 31 listed files mint, with what they use', () => {
-    expect(Object.keys(MINT_SITES)).toHaveLength(31)
+    expect(Object.keys(MINT_SITES)).toHaveLength(34)
     expect(mintViolations(units, MINT_SITES, index)).toEqual([])
   })
 
@@ -2088,7 +2102,7 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
           'task-execution',
           'infrastructure',
           'crewstation',
-          'hostedVolumeLocation.ts',
+          'taskArchiveSources.ts',
         ),
         `import { workspaceRefFromStored } from ${types}\nexport const q = workspaceRefFromStored('/h')\n`,
       ),
@@ -2182,7 +2196,7 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
       'unlisted mint: modules/task-execution/application/rfc728TypeArgument.ts: custom<WorkspaceRef>',
       'unlisted mint: modules/task-execution/application/rfc729SceneCall.ts: applicationSceneRoot',
       'unlisted mint: modules/task-execution/application/rfc729SceneCall.ts: sceneLocation',
-      'unlisted mint: modules/task-execution/infrastructure/crewstation/hostedVolumeLocation.ts: workspaceRefFromStored',
+      'unlisted mint: modules/task-execution/infrastructure/crewstation/taskArchiveSources.ts: workspaceRefFromStored',
       'unlisted mint: modules/task-execution/infrastructure/local/canonicalDelta.ts: boundWorkspaceRef',
     ])
   })

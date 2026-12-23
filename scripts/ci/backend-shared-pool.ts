@@ -1132,7 +1132,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (419 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (416 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1406,7 +1406,6 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc370-m1-platform-transport.test.ts',
   'packages/backend/tests/rfc370-m1-workspace-commands.test.ts',
   'packages/backend/tests/rfc370-m1-workspace-lifecycle.test.ts',
-  'packages/backend/tests/rfc370-m2-inherited-workspace.test.ts',
   'packages/backend/tests/rfc370-m2-material-object-uploads.test.ts',
   'packages/backend/tests/rfc370-m2-native-material.test.ts',
   'packages/backend/tests/rfc370-m2-retained-scratch.test.ts',
@@ -1533,8 +1532,6 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc714-live-write-horizon.test.ts',
   'packages/backend/tests/rfc714-mission-wake-tick.test.ts',
   'packages/backend/tests/rfc714-provider-switch-after-freeze-guard.test.ts',
-  'packages/backend/tests/rfc725-hosted-archive-sources.test.ts',
-  'packages/backend/tests/rfc725-hosted-workspace-adapters.test.ts',
   'packages/backend/tests/runtime-session-lease.test.ts',
   'packages/backend/tests/scheduler-audit-s10-async-transaction-decorative.test.ts',
   'packages/backend/tests/scheduler-cross-clarify-no-runaway.test.ts',
@@ -1580,7 +1577,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1458 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1462 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2532,6 +2529,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc370-m2-development-adapters.test.ts',
   'packages/backend/tests/rfc370-m2-development-repository.test.ts',
   'packages/backend/tests/rfc370-m2-evidence.test.ts',
+  'packages/backend/tests/rfc370-m2-inherited-workspace.test.ts',
   'packages/backend/tests/rfc370-m2-inventory-read-content.test.ts',
   'packages/backend/tests/rfc370-m2-mcp-diagnostics.test.ts',
   'packages/backend/tests/rfc370-m2-object-content.test.ts',
@@ -2902,11 +2900,14 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc720-employee-case-membership-use-case.test.ts',
   'packages/backend/tests/rfc721-single-error-family-behaviour.test.ts',
   'packages/backend/tests/rfc722-task-command-context-remainders.test.ts',
+  'packages/backend/tests/rfc725-hosted-archive-sources.test.ts',
+  'packages/backend/tests/rfc725-hosted-workspace-adapters.test.ts',
   'packages/backend/tests/rfc725-hosted-workspace-git-refusal.test.ts',
   'packages/backend/tests/rfc725-source-control-operations-parity.test.ts',
   'packages/backend/tests/rfc726-unbound-reference-members.test.ts',
   'packages/backend/tests/rfc727-isolation-family-references.test.ts',
   'packages/backend/tests/rfc730-workspace-insight-snapshot-participants.test.ts',
+  'packages/backend/tests/rfc733-hosted-development-locations.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
   'packages/backend/tests/routes-inventory.test.ts',

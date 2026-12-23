@@ -6,7 +6,7 @@ import {
 } from '../infrastructure/crewstation/taskAgentRunScope'
 import { createHostedTaskMaterialReferences } from '../infrastructure/crewstation/taskMaterialReferences'
 import { createHostedTaskScriptRunFamily } from '../infrastructure/crewstation/taskScriptRunFamily'
-import { hostedVolumeLocation } from '../infrastructure/crewstation/hostedVolumeLocation'
+import { hostedVolumeLocation } from '@/modules/source-control/public/participants'
 
 /** RFC-417: the hosted run scope and material references are the CrewStation adapter; this selection ensures each
  * drive's physical workspace and hands the scope out. */

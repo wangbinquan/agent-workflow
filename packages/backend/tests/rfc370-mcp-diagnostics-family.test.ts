@@ -118,9 +118,9 @@ class PortableDiagnostics implements McpDiagnosticsEffects {
     this.#receiver()
     return 'selected-workspace:' + id
   }
-  workspaceExists(reference: string) {
+  workspaceExists(session: { readonly id: string; readonly scratchRoot: string }) {
     this.#receiver()
-    return reference.startsWith('selected-workspace:')
+    return session.scratchRoot === 'selected-workspace:' + session.id
   }
   cleanupWorkspace() {
     this.#receiver()
@@ -455,6 +455,7 @@ describeEachProvider('RFC-370 selected complete MCP diagnostics family', (harnes
             idleDeadlineAt: now + 30_000,
           })
           expect(await provider.persistence.prepareCleanup(ref.sessionId, now)).toMatchObject({
+            sessionId: ref.sessionId,
             cleanupState: 'quarantined',
           })
           expect(

@@ -11,6 +11,7 @@ import { verifyGraphBehavior } from '@/modules/development-automation/applicatio
 import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
 import type { GraphBehaviorCheck, GraphDesignDocument } from '@agent-workflow/shared'
 import { bookingDesign } from './helpers/graphDesign'
+import { hostDirectoryVolume } from './helpers/workspaceRefs'
 
 const roots: string[] = []
 afterEach(() => {
@@ -99,8 +100,7 @@ for (const deployment of ['standalone', 'hosted'] as const) {
           ? createLocalVerificationCommandEffectsFactory()
           : createCrewStationVerificationCommandEffectsFactory({
               helper,
-              locate: (path) => ({ taskId: 'case', path }),
-              reference: (_task, path) => path,
+              locations: hostDirectoryVolume('case'),
               retainWorkspace: (path, keep) => {
                 if (keep) retained.add(path)
                 else retained.delete(path)

@@ -1,15 +1,15 @@
 // RFC-417: hosted (CrewStation) execution workspaces, moved verbatim from composition/crewstationExecution.ts:
 // logical call / fusion children resolve the physical volume that owns their workspace before any platform parent is
 // allocated, and workspace helper commands always address that physical owner.
-import type {
-  HostedWorkspaceCommands,
-  WorkspaceLocations,
+import {
+  hostedVolumeLocation,
+  type HostedWorkspaceCommands,
+  type WorkspaceLocations,
 } from '@/modules/source-control/public/participants'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import { readTaskWorkspaceRef } from '../taskExecutionTaskReads'
-import { hostedVolumeLocation } from './hostedVolumeLocation'
 
 /** Bind logical child executions to the physical volume owning their workspace. */
 export function createHostedExecutionWorkspaces(input: {

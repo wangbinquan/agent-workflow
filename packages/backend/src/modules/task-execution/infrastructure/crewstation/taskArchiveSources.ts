@@ -15,8 +15,10 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import type { HostedArchiveFile, HostedArchiveSources } from './taskArchiveContent'
-import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
-import { hostedVolumeLocation } from './hostedVolumeLocation'
+import {
+  hostedVolumeLocation,
+  type WorkspaceLocations,
+} from '@/modules/source-control/public/participants'
 
 export function createHostedTaskArchiveSources(input: {
   readonly db: PersistenceDb

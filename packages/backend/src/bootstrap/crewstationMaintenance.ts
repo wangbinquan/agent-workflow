@@ -171,7 +171,7 @@ export const createCrewStationMaintenanceEffects: MaintenanceWorkerEffectsFactor
       objects,
       publications,
       helper,
-      reference: workspace.reference,
+      locations: workspace.locations,
       openFile: workspace.openFile,
       retainedReferences: composeCrewStationIntentPluginRetention(db),
     })

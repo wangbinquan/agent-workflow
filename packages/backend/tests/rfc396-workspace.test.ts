@@ -12,10 +12,8 @@ import {
   createLocalRepositoryCandidateEffects,
 } from '@/modules/source-control/composition'
 import { createHostedEmployeeCaseWorkspaceOperations } from '@/modules/source-control/infrastructure/crewstation/employeeCaseWorkspace'
-import {
-  hostedWorkspaceReference,
-  parseHostedWorkspaceReference,
-} from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
+import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
+import { parseHostedWorkspaceReference } from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { composeCrewStationDevelopmentWorkspaces } from '@/modules/development-automation/infrastructure/crewstation/crewstationWorkspace'
 import { createGraphEmployeeWorkspace } from '@/modules/development-automation/infrastructure/graph-development/employeeWorkspace'
@@ -101,8 +99,7 @@ describeEachProvider('RFC-396 selected workspace material and recovery', (harnes
           ? createFileAutomationWorkspaceEffectsFactory()
           : composeCrewStationDevelopmentWorkspaces({
               helper,
-              locate: parseHostedWorkspaceReference,
-              reference: hostedWorkspaceReference,
+              locations: createHostedWorkspaceLocations(),
               applicationRootReference: 'cs-workspace:task/',
               readFile: async (ref) => readFileSync(physical(ref)),
               writeFile: async (ref, bytes) => {

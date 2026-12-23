@@ -105,7 +105,7 @@ describeEachProvider('RFC-370 hosted resource production families', (harness) =>
         publications: createHostedObjectPublications({ db: harness.db, fence, objects: f.objects })
           .publications,
         fence,
-        reference: (_task, path) => path,
+        locations: { reference: (_owner, path) => path },
         openFile: async () => new Response(bytes).body!,
         retainedReferences: composeCrewStationIntentPluginRetention(harness.db),
       })

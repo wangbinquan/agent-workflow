@@ -53,7 +53,6 @@ export type HostedInput = {
   }[]
   readonly startupInventoryAvailable?: (id: string) => Promise<boolean>
   readonly capabilities: () => Promise<HostedDiagnosticCapabilities>
-  readonly locate: (reference: string) => { readonly taskId: string; readonly path: string }
 }
 
 /** Configuration / ACL changes may be accepted by a standby service slot; their durable invalidation is drained by the active
@@ -99,13 +98,10 @@ export function createCrewStationMcpDiagnosticsEffects(
   >()
   const targets = new WeakMap<object, string>()
   const now = options.now ?? Date.now
-  const sessionForReference = (reference: string) => {
-    const owner = input.locate(reference).taskId
-    if (!owner.startsWith('mcp-test:')) throw new Error('mcp-test-cleanup-path-unsafe')
-    const id = owner.slice('mcp-test:'.length)
-    if (reference !== runner.workspaceReference(id)) throw new Error('mcp-test-cleanup-path-unsafe')
-    return id
-  }
+  // RFC-733: a session owns the workspace the runner names for it. A stored reference that says anything else (another
+  // owner's, a native path of a database that ran standalone) is neither resumed nor released.
+  const ownsWorkspace = (sessionId: string, reference: string) =>
+    reference === runner.workspaceReference(sessionId)
   return {
     now,
     setTimeout(callback, delay) {
@@ -122,12 +118,12 @@ export function createCrewStationMcpDiagnosticsEffects(
       return { cancel: () => timer.stop(), unref: () => timer.unref() }
     },
     workspaceReference: runner.workspaceReference,
-    async workspaceExists(reference) {
+    async workspaceExists(session) {
       try {
-        const owner = input.locate(reference).taskId
-        if (!owner.startsWith('mcp-test:')) return false
-        const id = owner.slice('mcp-test:'.length)
-        return reference === runner.workspaceReference(id) && (await runner.workspaceExists(id))
+        return (
+          ownsWorkspace(session.id, session.scratchRoot) &&
+          (await runner.workspaceExists(session.id))
+        )
       } catch {
         return false
       }
@@ -135,14 +131,10 @@ export function createCrewStationMcpDiagnosticsEffects(
     async cleanupWorkspace(candidate) {
       if (candidate.cleanupState === 'quarantined')
         return { cleanupState: 'quarantined', cleanupErrorCode: candidate.cleanupErrorCode }
-      let sessionId: string
-      try {
-        sessionId = sessionForReference(candidate.scratchRoot)
-      } catch {
+      if (!ownsWorkspace(candidate.sessionId, candidate.scratchRoot))
         return { cleanupState: 'quarantined', cleanupErrorCode: 'mcp-test-cleanup-path-unsafe' }
-      }
       try {
-        return (await runner.cleanup(sessionId))
+        return (await runner.cleanup(candidate.sessionId))
           ? { cleanupState: 'complete', cleanupErrorCode: null }
           : {
               cleanupState: 'pending',

@@ -14,6 +14,7 @@ import type {
   AdapterProcessObservation,
   AdapterProgramReference,
 } from '@/modules/integration/application/ports/developmentAdapterEffects'
+import { wsRef } from './helpers/workspaceRefs'
 import type { EvidenceStagingReference } from '@/modules/development-automation/application/ports/evidenceStaging'
 
 function fixture() {
@@ -99,7 +100,7 @@ function fixture() {
     const staging = composeCrewStationEvidenceStaging({
       helper,
       evidence,
-      reference: (_task, path) => native(path),
+      locations: { reference: (_owner, path) => wsRef(native(path)) },
     })
     return { staging, adapters: composeCrewStationDevelopmentAdapters({ helper, staging }) }
   }

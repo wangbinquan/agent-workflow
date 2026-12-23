@@ -13,7 +13,10 @@
 // G2: `composition.ts` offers none of the three RFC-308 path binders.
 // G3: no production source outside source-control names `storageRootRef`; the stale-preparation reclaim (and the
 //     `{appHome}/worktrees` scan) is declared only in source-control.
-// G4: `WorkspaceLocations` / `hostedVolumeLocation` are named outside source-control only by the listed adapters.
+// G4: `WorkspaceLocations` / `hostedVolumeLocation` are named outside source-control only by the listed adapters
+//     (RFC-733: development automation's four hosted adapters joined them; the last hop itself is source-control's).
+// G6 (RFC-733): the hosted workspace owner hands out no `locate` / `reference` closure next to its participant, and no
+//     production code outside source-control spells the hosted reference's scheme: what a reference names is asked for.
 // G5: the deployment-independent assemblies and the daemon roots import no local git implementation; only the standalone
 //     profile selects `createLocalWorkspaceGitOperations`.
 // Every detector is also fed a negative control.
@@ -138,11 +141,15 @@ export function storageRootOwnership(units: readonly Unit[]): string[] {
 
 /** G4 — the adapters (outside source-control) allowed to name the location participant. */
 const LOCATION_ADAPTERS = new Set([
+  'modules/development-automation/infrastructure/crewstation/crewstationEvidence.ts',
+  'modules/development-automation/infrastructure/crewstation/crewstationEvidenceStaging.ts',
+  'modules/development-automation/infrastructure/crewstation/crewstationVerification.ts',
+  'modules/development-automation/infrastructure/crewstation/crewstationWorkspace.ts',
   'modules/task-execution/composition/crewstationArchive.ts',
   'modules/task-execution/composition/crewstationExecution.ts',
   'modules/task-execution/composition/crewstationTaskRunSelection.ts',
   'modules/task-execution/infrastructure/crewstation/executionWorkspaces.ts',
-  'modules/task-execution/infrastructure/crewstation/hostedVolumeLocation.ts',
+
   'modules/task-execution/infrastructure/crewstation/portArtifactContent.ts',
   'modules/task-execution/infrastructure/crewstation/taskAgentRunScope.ts',
   'modules/task-execution/infrastructure/crewstation/taskArchiveSources.ts',
@@ -164,6 +171,49 @@ export function locationReaders(units: readonly Unit[]): string[] {
           text === 'hostedVolumeLocation',
       ),
     )
+  }
+  return hits
+}
+
+/** G6 — members the hosted workspace owner's returned object states besides its participants: the retired closures. */
+export function ownerClosures(unit: Unit): string[] {
+  const hits: string[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === 'composeCrewStationWorkspaceOwner') {
+      for (const statement of node.body?.statements ?? [])
+        if (
+          ts.isReturnStatement(statement) &&
+          statement.expression !== undefined &&
+          ts.isObjectLiteralExpression(statement.expression)
+        )
+          for (const property of statement.expression.properties) {
+            const name = property.name?.getText(unit.source)
+            if (name === 'locate' || name === 'reference') hits.push(name)
+          }
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(unit.source)
+  return hits
+}
+
+/** G6 — production string literals (any quote, template parts included) outside source-control that spell the scheme. */
+export function schemeSpellings(units: readonly Unit[]): string[] {
+  const hits: string[] = []
+  for (const unit of units) {
+    if (insideSourceControl(unit)) continue
+    const visit = (node: ts.Node): void => {
+      if (
+        (ts.isStringLiteralLike(node) ||
+          ts.isTemplateHead(node) ||
+          ts.isTemplateMiddleOrTemplateTail(node)) &&
+        node.text.includes('cs-workspace')
+      )
+        hits.push(`${srcPath(unit.path)}: ${node.text}`)
+      ts.forEachChild(node, visit)
+    }
+    visit(unit.source)
   }
   return hits
 }
@@ -378,7 +428,7 @@ describe('RFC-725 G4 — only the listed adapters resolve workspace locations', 
       resolve(MODULES, 'task-execution', 'application', 'probe.ts'),
       [
         "import type { WorkspaceLocations } from '@/modules/source-control/public/participants'",
-        "import { hostedVolumeLocation } from '../infrastructure/crewstation/hostedVolumeLocation'",
+        "import { hostedVolumeLocation } from '@/modules/source-control/public/participants'",
         'export const at = (l: WorkspaceLocations) => hostedVolumeLocation(l, "x")',
       ].join('\n'),
     )
@@ -387,6 +437,58 @@ describe('RFC-725 G4 — only the listed adapters resolve workspace locations', 
       'modules/task-execution/application/probe.ts:hostedVolumeLocation',
       'modules/task-execution/application/probe.ts:WorkspaceLocations',
       'modules/task-execution/application/probe.ts:hostedVolumeLocation',
+    ])
+  })
+})
+
+describe('RFC-733 G6 — a hosted reference is asked about, never taken apart', () => {
+  const OWNER = 'modules/source-control/infrastructure/crewstation/crewstationWorkspace.ts'
+
+  test('the hosted owner hands out the participant and no closure of its own', () => {
+    const owner = unitAt(OWNER)
+    expect(ownerClosures(owner)).toEqual([])
+    // Positive control: the object the scan reads is the one that hands the participant out.
+    expect(owner.source.text).toContain('locations: createHostedWorkspaceLocations(),')
+    for (const root of ['bootstrap/crewstation.ts', 'bootstrap/crewstationMaintenance.ts'])
+      expect(unitAt(root).source.text).toContain('locations: workspace.locations,')
+  })
+
+  test('no production code outside source-control spells the scheme of a hosted reference', () => {
+    expect(schemeSpellings(PRODUCTION)).toEqual([])
+    // Positive control: source-control's parser does.
+    expect(
+      unitAt('modules/source-control/infrastructure/crewstation/workspaceReference.ts').source.text,
+    ).toContain("const PREFIX = 'cs-workspace:'")
+  })
+
+  test('negative control: a closure on the owner and a spelled scheme are reported', () => {
+    expect(
+      ownerClosures(
+        parseUnit(
+          resolve(SRC, OWNER),
+          [
+            'export function composeCrewStationWorkspaceOwner(input: Input) {',
+            '  return {',
+            '    reference: hostedWorkspaceReference,',
+            '    locate(reference: string) { return parseHostedWorkspaceReference(reference) },',
+            '    locations: createHostedWorkspaceLocations(),',
+            '  }',
+            '}',
+          ].join('\n'),
+        ),
+      ),
+    ).toEqual(['reference', 'locate'])
+    const probe = parseUnit(
+      resolve(MODULES, 'development-automation', 'infrastructure', 'crewstation', 'probe.ts'),
+      [
+        '// a comment may say cs-workspace:',
+        "export const remote = (reference: string) => reference.startsWith('cs-workspace:')",
+        'export const mint = (owner: string) => `cs-workspace:${owner}/x`',
+      ].join('\n'),
+    )
+    expect(schemeSpellings([probe])).toEqual([
+      'modules/development-automation/infrastructure/crewstation/probe.ts: cs-workspace:',
+      'modules/development-automation/infrastructure/crewstation/probe.ts: cs-workspace:',
     ])
   })
 })

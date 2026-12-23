@@ -92,7 +92,7 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
         helper,
         objects: f.objects,
         publications: journal.publications,
-        reference: (_task, path) => path,
+        locations: { reference: (_owner, path) => path },
         openFile: async () => new Response(bytes).body!,
         retainedReferences: async () => {
           retentionReads++

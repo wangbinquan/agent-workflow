@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
+import {
+  hostedVolumeLocation,
+  type WorkspaceLocations,
+} from '@/modules/source-control/public/participants'
+import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 import type {
   VerificationCommandEffectsFactory,
   VerificationProgramRef,
@@ -9,13 +14,16 @@ import type { HostedVerificationReceipt } from './taskImageVerification'
 
 export function createCrewStationVerificationCommandEffectsFactory(input: {
   readonly helper: WorkspaceHelper
-  readonly locate: (reference: string) => { readonly taskId: string; readonly path: string }
-  readonly reference: (taskId: string, path: string) => string
+  /** RFC-733: Source Control's interpretation of references (it replaced the `locate` / `reference` closures). */
+  readonly locations: WorkspaceLocations
   readonly retainWorkspace: (reference: string, retained: boolean) => void
 }): VerificationCommandEffectsFactory {
+  // The verification ports carry the workspace reference as a string; a hosted command runs in its volume.
+  const locate = (reference: string) =>
+    hostedVolumeLocation(input.locations, storedWorkspaceRef(reference))
   return {
     async environment(workspaceRef) {
-      const source = input.locate(workspaceRef)
+      const source = locate(workspaceRef)
       return await input.helper.call(source.taskId, 'verification-command', {
         method: 'environment',
         path: source.path,
@@ -28,7 +36,7 @@ export function createCrewStationVerificationCommandEffectsFactory(input: {
       >()
       return {
         async invokeBehavior(request) {
-          const source = input.locate(request.workspaceRef)
+          const source = locate(request.workspaceRef)
           input.retainWorkspace(request.workspaceRef, true)
           const result = await input.helper.call<{
             exitCode: number
@@ -52,7 +60,7 @@ export function createCrewStationVerificationCommandEffectsFactory(input: {
           return result
         },
         async resolveProgram(request) {
-          const source = input.locate(request.workspaceRef)
+          const source = locate(request.workspaceRef)
           if (
             !(await input.helper.call<boolean>(source.taskId, 'verification-command', {
               method: 'resolve',
@@ -75,7 +83,7 @@ export function createCrewStationVerificationCommandEffectsFactory(input: {
             spec.argsRef !== step.argsRef
           )
             throw new Error('hosted-verification-program-owner-mismatch')
-          const source = input.locate(workspaceRef)
+          const source = locate(workspaceRef)
           input.retainWorkspace(workspaceRef, true)
           // An uncertain call leaves the workspace retained. A retry uses the same
           // CS request and the task-image receipt; it cannot launch another writer.
@@ -94,8 +102,11 @@ export function createCrewStationVerificationCommandEffectsFactory(input: {
           const outputTailRef =
             receipt.outputFile === null
               ? null
-              : (await evidence.putBlobFromFile(input.reference(source.taskId, receipt.outputFile)))
-                  .sha256
+              : (
+                  await evidence.putBlobFromFile(
+                    input.locations.reference(source.taskId, receipt.outputFile),
+                  )
+                ).sha256
           await input.helper.call(
             source.taskId,
             'verification-command',
@@ -105,7 +116,7 @@ export function createCrewStationVerificationCommandEffectsFactory(input: {
           return { exitCode: receipt.exitCode, timedOut: receipt.timedOut, outputTailRef }
         },
         async collectFiles({ workspaceRef, pattern }) {
-          const source = input.locate(workspaceRef)
+          const source = locate(workspaceRef)
           const paths = await input.helper.call<string[]>(source.taskId, 'verification-command', {
             method: 'collect',
             path: source.path,
@@ -117,7 +128,7 @@ export function createCrewStationVerificationCommandEffectsFactory(input: {
               selector: `file-glob:${pattern}`,
               path,
               ...(await evidence.putBlobFromFile(
-                input.reference(source.taskId, posix.join(source.path, path)),
+                input.locations.reference(source.taskId, posix.join(source.path, path)),
               )),
             })
           return result

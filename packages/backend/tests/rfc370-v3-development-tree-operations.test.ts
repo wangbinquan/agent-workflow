@@ -38,6 +38,7 @@ import {
   validateWorkspaceOutcome,
 } from '@/modules/development-automation/infrastructure/workspaceValidator'
 import { businessTreeDigestOf } from '@/modules/development-automation/infrastructure/local/fileActionWorkspaceEffects'
+import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
 import {
   hostedWorkspaceReference,
   parseHostedWorkspaceReference,
@@ -114,8 +115,7 @@ async function volume(files = 3) {
   }
   const selected = composeCrewStationDevelopmentWorkspaces({
     helper,
-    locate: parseHostedWorkspaceReference,
-    reference: hostedWorkspaceReference,
+    locations: createHostedWorkspaceLocations(),
     readFile: async (reference) => {
       reads.push(reference)
       return readFileSync(physical(reference))

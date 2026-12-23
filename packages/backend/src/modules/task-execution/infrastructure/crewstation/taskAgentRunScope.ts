@@ -23,9 +23,11 @@ import {
   type HostedAgentProfile,
 } from './agentInvocationPreparation'
 import type { HostedExecution } from './execution'
-import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
+import {
+  hostedVolumeLocation,
+  type WorkspaceLocations,
+} from '@/modules/source-control/public/participants'
 import { storedWorkspaceRef } from '@/modules/source-control/public/types'
-import { hostedVolumeLocation } from './hostedVolumeLocation'
 
 /** The hosted task-run selection's inputs (declared with the adapter that interprets them). */
 export interface HostedTaskRunSelectionInput {

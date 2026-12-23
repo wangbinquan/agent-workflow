@@ -10,10 +10,8 @@ import { eq } from 'drizzle-orm'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createHostedDevelopmentRepositoryPreparation } from '@/modules/source-control/infrastructure/crewstation/developmentRepository'
 import { composeCrewStationDevelopmentWorkspaces } from '@/modules/development-automation/infrastructure/crewstation/crewstationWorkspace'
-import {
-  parseHostedWorkspaceReference,
-  hostedWorkspaceReference,
-} from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
+import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
+import { hostedWorkspaceReference } from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
 import { executeWorkspaceTaskImageOperation } from '@/bootstrap/workspaceTaskImage'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import { runGit } from '@/platform/execution/local/gitProcess'
@@ -72,8 +70,7 @@ describeEachProvider('RFC-370 canonical development repository volume', (harness
     ).toBe(prepared.localPath)
     const factory = composeCrewStationDevelopmentWorkspaces({
       helper,
-      locate: parseHostedWorkspaceReference,
-      reference: hostedWorkspaceReference,
+      locations: createHostedWorkspaceLocations(),
       readFile: async () => new Uint8Array(),
       applicationRootReference: hostedWorkspaceReference('development:shared', '/work'),
     }).automationWorkspaceEffects

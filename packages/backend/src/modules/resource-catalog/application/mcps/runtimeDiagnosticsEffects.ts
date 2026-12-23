@@ -40,7 +40,13 @@ export interface McpDiagnosticsEffects {
   supportsSession(protocol: McpRuntimeTestSessionRecord['runtimeProtocol']): boolean
   createNativeSessionId(runtime: ResolvedTestRuntime): string | null
   workspaceReference(sessionId: string): string
-  workspaceExists(reference: string): boolean | Promise<boolean>
+  /**
+   * RFC-733: asked for a session, not for a bare reference: a family that names its workspaces compares the stored
+   * reference with the one it names for that session, so none has to read an owner out of a reference.
+   */
+  workspaceExists(
+    session: Pick<McpRuntimeTestSessionRecord, 'id' | 'scratchRoot'>,
+  ): boolean | Promise<boolean>
   cleanupWorkspace(
     candidate: McpRuntimeTestCleanupCandidate,
   ):

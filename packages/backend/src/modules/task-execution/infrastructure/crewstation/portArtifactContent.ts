@@ -25,9 +25,11 @@ import type {
 } from '../../application/ports/portArtifactContent'
 import { HOSTED_TASK_ARTIFACT_OWNER, retainHostedTaskArtifactInTx } from './taskArtifacts'
 import { sha256Hex } from '@/platform/contracts/hash'
-import type { WorkspaceLocations } from '@/modules/source-control/public/participants'
+import {
+  hostedVolumeLocation,
+  type WorkspaceLocations,
+} from '@/modules/source-control/public/participants'
 import { storedWorkspaceRef } from '@/modules/source-control/public/types'
-import { hostedVolumeLocation } from './hostedVolumeLocation'
 
 export function createHostedPortArtifactContent(input: {
   readonly db: PersistenceDb

@@ -40,6 +40,12 @@ export interface WorkspaceExcludeProfileFactory {
 // collaboration's review gate. `WorkspaceLocations` interprets references for the named hosted last-hop adapters.
 export type { WorkspaceGitOperations } from '../application/ports/workspaceGitOperations'
 export type { WorkspaceLocation, WorkspaceLocations } from '../application/ports/workspaceLocations'
+// RFC-733: the last hop itself, moved here from task-execution when development automation's hosted adapters took the
+// participant too: a reference that must live in a volume, or the refusal.
+export {
+  hostedVolumeLocation,
+  type HostedVolumeLocation,
+} from '../application/hostedVolumeLocation'
 
 /** 一个仓库 scope 或仓库组 scope 的目标。 */
 export interface RepositoryScopeTarget {

@@ -168,13 +168,10 @@ export function composeCrewStationWorkspaceOwner(
       readHostedWorkspaceFile({ api: input.api, workspaces }, reference),
     openFile: (reference: string) =>
       openHostedWorkspaceFile({ api: input.api, workspaces }, reference),
-    reference: hostedWorkspaceReference,
-    locate(reference: string, relative?: string) {
-      return parseHostedWorkspaceReference(
-        relative === undefined ? reference : joinHostedWorkspaceReference(reference, relative),
-      )
-    },
-    /** RFC-725: the last-hop interpretation the named Task Execution adapters take (replacing `locate` / `reference`). */
+    /**
+     * RFC-725: the interpretation of references the named hosted adapters take. RFC-733: development automation and
+     * Resource Catalog take it too, so the `locate` / `reference` closures next to it are gone.
+     */
     locations: createHostedWorkspaceLocations(),
     /** RFC-725: the daemon of a hosted deployment runs no git on workspaces — the explicit refusal. */
     gitOperations: createUnavailableWorkspaceGitOperations('hosted'),

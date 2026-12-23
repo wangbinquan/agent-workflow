@@ -114,7 +114,7 @@ export function createLocalMcpDiagnosticsEffects(
       return { cancel: () => timer.stop(), unref: () => timer.unref() }
     },
     workspaceReference: (id) => join(deps.appHome, 'mcp-runtime-tests', id),
-    workspaceExists: (reference) => existsSync(reference),
+    workspaceExists: (session) => existsSync(session.scratchRoot),
     supportsSession: (protocol) => deps.execution.supportsSession(protocol),
     createNativeSessionId: (runtime) => deps.execution.createNativeSessionId(runtime.row.protocol),
     reapTurn: (() => {
