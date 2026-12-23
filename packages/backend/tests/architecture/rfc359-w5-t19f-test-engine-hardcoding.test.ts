@@ -275,6 +275,9 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc284-batchc-resource-dedup.test.ts: 5', // sqlite-only-primitive
   'rfc287-t13-deferred-prep.test.ts: 27', // sqlite-execution-engine
   'rfc291-unavailable-mount.test.ts: 1', // sync-client-fault-injection
+  // RFC-294 AC-17: SQLite rolls the transaction back itself when a statement fills the disk; PostgreSQL has no counterpart
+  // (a ROLLBACK outside a transaction is only a warning there).
+  'rfc294-failure-code.test.ts: 1', // sqlite-only-primitive
   'rfc294-task-execution-compat-oracles.test.ts: 1', // sqlite-execution-engine
   'rfc300-webhook-workspace-cleanup-e2e.test.ts: 2', // sqlite-execution-engine
   'rfc301-task-launch-origin-inheritance.test.ts: 1', // sqlite-execution-engine

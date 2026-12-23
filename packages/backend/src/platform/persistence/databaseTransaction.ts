@@ -294,18 +294,18 @@ export function createSqliteDatabaseSession(db: DbClient): DatabaseSession {
             db.run(sql.raw('BEGIN IMMEDIATE'))
             const yieldWatch = watchEventLoopYield()
             try {
-              let result: T
-              try {
-                result = await withFrame(client, tx, afterCommit, async () => await body(tx))
-              } catch (error) {
-                // ROLLBACK 自身失败意味着连接状态不可知——不吞，让它盖过原错误往上抛，
-                // 由调用方按「连接不可用」处置。静默继续会把后续语句留在一个开着的事务里。
-                db.run(sql.raw('ROLLBACK'))
-                throw error
-              }
+              const result = await withFrame(client, tx, afterCommit, async () => await body(tx))
               db.run(sql.raw('COMMIT'))
               outcome.committed = afterCommit
               return result
+            } catch (error) {
+              // 失败的语句可能已让 SQLite 自己回滚（库写满、RAISE(ROLLBACK)）：再回滚一次只会把原因换成
+              // 「no transaction is active」。没提交成的 COMMIT（BUSY、延迟外键）相反，事务还开着，不收掉它，
+              // 之后每一次写都失败。所以看事务还在不在，不看是哪一步失败的。
+              // ROLLBACK 自身失败意味着连接状态不可知——不吞，让它盖过原错误往上抛，
+              // 由调用方按「连接不可用」处置。静默继续会把后续语句留在一个开着的事务里。
+              if (db.$client.inTransaction) db.run(sql.raw('ROLLBACK'))
+              throw error
             } finally {
               yieldWatch.stop()
             }

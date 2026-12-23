@@ -1,6 +1,7 @@
 // RFC-341 — bounded durable committed-event delivery driver.
 
 import { createLogger } from '@/platform/logging/logger'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import type { CommittedEventDeliveryPersistencePort } from './persistence'
 import {
   createCommittedEventProjectionLedger,
@@ -96,17 +97,6 @@ export interface CommittedEventDispatcher {
   drain(maxSteps?: number): Promise<Readonly<{ steps: number; madeProgress: boolean }>>
 }
 
-function errorCode(error: unknown): string {
-  if (
-    error !== null &&
-    typeof error === 'object' &&
-    typeof (error as { code?: unknown }).code === 'string'
-  ) {
-    return (error as { code: string }).code
-  }
-  return error instanceof Error ? error.name : 'committed-event-consumer-error'
-}
-
 export function createCommittedEventDispatcher(input: {
   readonly persistence: CommittedEventDeliveryPersistencePort
   readonly workerId: string
@@ -191,13 +181,29 @@ export function createCommittedEventDispatcher(input: {
         await persistence.accept({ claim, now: now() })
         return 'completed'
       } catch (error) {
-        return await persistence.reject({
+        const failure = recordedFailure(error, 'committed-event-consumer-error')
+        const outcome = await persistence.reject({
           claim,
-          errorCode: errorCode(error),
-          errorSummary: error instanceof Error ? error.message : String(error),
+          errorCode: failure.code,
+          errorSummary: failure.message,
           maxAttempts: Math.max(1, Math.trunc((await input.maxAttempts?.()) ?? 5)),
           now: now(),
         })
+        // The row forgets who held the claim: this line keeps the instance that failed, and the command behind the event.
+        const { eventId, type, correlationRef, causationRef } = claim.event.envelope
+        log.warn('committed event delivery failed', {
+          outcome,
+          consumerId: claim.consumerId,
+          eventId,
+          eventType: type,
+          attempt: claim.attemptCount,
+          workerId: input.workerId,
+          errorCode: failure.code,
+          errorSummary: failure.message,
+          correlationId: correlationRef,
+          causationId: causationRef,
+        })
+        return outcome
       }
     },
     async drain(maxSteps = 32) {

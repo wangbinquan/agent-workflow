@@ -18,6 +18,7 @@ import {
 import type { VerifiedLogicalDatabaseArtifactSource } from './legacy/logicalDatabaseRestore'
 import type { SupportedSourceContract, SupportedSourceManifest } from './supportedSources'
 import { unhandledDatabaseProvider } from '../databaseProviders'
+import { rollbackOpenTransaction } from '../nativeTransaction'
 import { openEpoch1SqliteSource } from './sqliteSourceReader'
 import { quoteSourceIdentifier as quote } from './sourceCatalog'
 import { SourceBlockedError, type SourcePreflight, type VersionedSourceReader } from './sourceTypes'
@@ -207,7 +208,7 @@ export async function bridgeReleasedPostgresql(input: {
         throw new SourceBlockedError('postgresql-bridge-catalog-mismatch')
       db.exec('COMMIT')
     } catch (error) {
-      db.exec('ROLLBACK')
+      rollbackOpenTransaction(db)
       throw error
     }
   } catch (error) {

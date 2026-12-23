@@ -4,6 +4,7 @@
 // from the journal; a failure is recorded without changing the phase; nothing is reported as success, nor served,
 // before verification.
 import { DomainError } from '@/platform/errors/domainErrors'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import {
   canCancelRestore,
   decideBootRestoreAction,
@@ -88,7 +89,7 @@ export interface RestoreStatus {
 
 export function restoreIncompleteError(operation: RestoreOperation, cause?: unknown): DomainError {
   const p = operation.payload
-  const reason = cause instanceof Error ? cause.message : cause === undefined ? null : String(cause)
+  const reason = cause === undefined ? null : recordedFailure(cause, '').message
   return new DomainError(
     'restore-operation-incomplete',
     // The callers (CLI, HTTP, boot) say "restore failed" themselves (implementation gate: the CLI printed it twice).
@@ -101,12 +102,6 @@ export function restoreIncompleteError(operation: RestoreOperation, cause?: unkn
       failure: p.failure,
     },
   )
-}
-
-const failureCode = (error: unknown): string => {
-  const code = (error as { code?: unknown } | null)?.code
-  if (typeof code === 'string' && code.length > 0) return code.slice(0, 160)
-  return error instanceof Error && error.name !== 'Error' ? error.name : 'restore-step-failed'
 }
 
 export function createRestoreOperationsApplication(
@@ -180,15 +175,12 @@ export function createRestoreOperationsApplication(
       const current = deps.journal.read(operation.payload.operationId) ?? operation
       // Cleanup after verification is not a restore failure: the next drive or boot finishes it.
       if (current.payload.status !== 'open') throw error
+      const { code, message } = recordedFailure(error, 'restore-step-failed')
       const failed = deps.journal.revise(
         current,
         {
           kind: 'failed',
-          failure: {
-            step,
-            code: failureCode(error),
-            message: (error instanceof Error ? error.message : String(error)).slice(0, 4000),
-          },
+          failure: { step, code: code.slice(0, 160), message: message.slice(0, 4000) },
         },
         deps.now(),
       )

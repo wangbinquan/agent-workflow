@@ -3,6 +3,7 @@ import { SchemaHistoryError } from '../schema/history/types'
 import { sqliteHistoryConnection, type HistoryConnection } from '../schema/history/connection'
 import { collectSqliteHistoryCatalog } from './historyCatalog'
 import type { HistorySession } from '../schema/history/session'
+import { rollbackOpenTransaction } from '../nativeTransaction'
 export async function sqliteHistoryTransaction<T>(
   database: Database,
   body: (connection: HistoryConnection) => Promise<T>,
@@ -33,7 +34,7 @@ export async function sqliteHistoryTransaction<T>(
       database.exec('COMMIT')
       return applied
     } catch (error) {
-      database.exec('ROLLBACK')
+      rollbackOpenTransaction(database)
       throw error
     }
   } finally {

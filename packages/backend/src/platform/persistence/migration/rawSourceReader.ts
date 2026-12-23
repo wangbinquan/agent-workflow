@@ -2,6 +2,7 @@
 import type { Database, SQLQueryBindings } from 'bun:sqlite'
 import { createSha256DigestBuilder } from '@/platform/contracts/hash'
 import { canonicalSchemaJson, digestSchemaContract } from '../schema/canonical'
+import { rollbackOpenTransaction } from '../nativeTransaction'
 import { decodeLogicalValue, type CanonicalLogicalValue } from './legacy/logicalDatabaseArtifact'
 import { quoteSourceIdentifier as quote } from './sourceCatalog'
 import { assertSourceChunkRequest } from './sourceReader'
@@ -163,7 +164,7 @@ export function sqliteContentDigest(
     }
     return `sha256:${hash.digestHex()}`
   } finally {
-    database.exec('ROLLBACK')
+    rollbackOpenTransaction(database)
   }
 }
 /**

@@ -4,6 +4,7 @@
 // Convention (RFC-294 design §4.1): an event a command causes records the request's correlation id and, as its cause,
 // the command's operation id. `operationRef` and the event group keep their defaults: a cascade writes one event per
 // task, and a shared group would collide on `(event_group_id, event_group_ordinal)`.
+import { errorCodeOf } from '@/platform/errors/errorCode'
 import { createLogger } from '@/platform/logging/logger'
 import type { TaskCommandContext } from './ports/taskCommandContext'
 
@@ -53,13 +54,9 @@ export function taskCommandLogFields(
   })
 }
 
-/** The code a failed task command logs: the error's own string code, else its name. */
+/** The code a failed task command logs: the one its error carries (a failed query: the database's), else its name. */
 export function taskCommandErrorCode(error: unknown): string {
-  if (error !== null && typeof error === 'object') {
-    const code = (error as { readonly code?: unknown }).code
-    if (typeof code === 'string' && code !== '') return code
-  }
-  return error instanceof Error ? error.name : 'unknown'
+  return errorCodeOf(error) ?? (error instanceof Error ? error.name : 'unknown')
 }
 
 /** The logger a task command writes its line on (`platform/logging` loggers satisfy it). */

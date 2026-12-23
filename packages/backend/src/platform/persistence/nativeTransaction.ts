@@ -1,3 +1,4 @@
+import type { Database } from 'bun:sqlite'
 import type { PostgresqlTransactionConnection } from './postgresqlRuntime'
 import type { HistoryConnection } from './schema/history/connection'
 
@@ -16,6 +17,14 @@ export async function withNativeTransaction<T>(
     await connection.execute('ROLLBACK')
     throw error
   }
+}
+
+/**
+ * The SQLite counterpart of the rollback above. SQLite may have ended the transaction itself (a full disk,
+ * RAISE(ROLLBACK)); rolling back again would replace its error with "no transaction is active".
+ */
+export function rollbackOpenTransaction(database: Pick<Database, 'exec' | 'inTransaction'>): void {
+  if (database.inTransaction) database.exec('ROLLBACK')
 }
 
 /** Adapt one reserved native channel for history admission, including nested savepoints. */

@@ -9,6 +9,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { readMigrationFiles, type MigrationConfig, type MigrationMeta } from 'drizzle-orm/migrator'
+import { rollbackOpenTransaction } from './nativeTransaction'
 
 const ORDERED_JSON_AGGREGATE_PATTERN =
   /SELECT json_group_array\(\n(?<value>[\s\S]*?)\n[ \t]+ORDER BY (?<order>[^\n]+)\n[ \t]*\)\n[ \t]*FROM (?<source>json_each\([^\n]+\) AS [^\s;\n]+)/gu
@@ -129,7 +130,7 @@ export function migrateSqlite(
     sqlite.exec('COMMIT')
     return applied
   } catch (error) {
-    sqlite.exec('ROLLBACK')
+    rollbackOpenTransaction(sqlite)
     throw error
   }
 }

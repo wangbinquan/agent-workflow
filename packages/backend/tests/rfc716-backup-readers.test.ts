@@ -34,6 +34,7 @@ import { createRestoreArtifactVerifier } from '@/modules/system-operations/infra
 import { restoreCommand } from '@/cli/restore'
 import type { LocalSystemOperationContext } from '@/modules/system-operations/public/types'
 import { createBackup, rawCopy } from './helpers/backups'
+import { failedPostgresqlQuery } from './helpers/failedQuery'
 import { restoreOperationsForTest } from './helpers/restoreOperations'
 import { removeTempDirSync } from './fixtures/tempDir'
 
@@ -153,38 +154,53 @@ describe('doctor and the guidance read the catalog', () => {
   })
 
   // Implementation gate nit (proposal goal 2): an attempt that fails before its staging exists (the preparation
-  // participant, opening the database) is recorded too, not only logged.
-  test('a backup that fails before its staging is recorded at phase requested', async () => {
-    const home = installedHome()
-    await expect(
-      createLocalBackupOperations({
-        appHome: home.appHome,
-        prepare: async () => {
-          throw Object.assign(new Error('a repository holds a credential in its path'), {
-            code: 'repository-backup-preparation-refused',
-          })
-        },
-        checkpoint: async () => undefined,
-      }).request(
-        { includeWorktrees: false },
-        { origin: 'http', requestId: 'req-1' },
-        { prepare: true },
-      ),
-    ).rejects.toThrow('a repository holds a credential in its path')
-    const operations = createLocalBackupOperations({ appHome: home.appHome })
-    expect(operations.list().attempts[0]).toMatchObject({
-      outcome: 'failed',
-      phase: 'requested',
-      kind: 'manual',
-      fileName: null,
-      request: { origin: 'http', requestId: 'req-1' },
-      error: {
+  // participant, opening the database) is recorded too, not only logged. RFC-294 AC-17 (2026-12-22): a failed query with
+  // the database's own code and reason, not with the statement.
+  test.each([
+    [
+      'refused',
+      Object.assign(new Error('a repository holds a credential in its path'), {
+        code: 'repository-backup-preparation-refused',
+      }),
+      {
         code: 'repository-backup-preparation-refused',
         message: 'a repository holds a credential in its path',
       },
-    })
-    expect(describeLocalBackups(home.appHome)).toContain('last failed attempt bkp_')
-  })
+    ],
+    [
+      'a failed query',
+      failedPostgresqlQuery('42501', 'permission denied for table cached_repos'),
+      { code: '42501', message: 'permission denied for table cached_repos' },
+    ],
+  ])(
+    'a backup that fails before its staging is recorded at phase requested: %s',
+    async (_name, failure, recorded) => {
+      const home = installedHome()
+      await expect(
+        createLocalBackupOperations({
+          appHome: home.appHome,
+          prepare: async () => {
+            throw failure
+          },
+          checkpoint: async () => undefined,
+        }).request(
+          { includeWorktrees: false },
+          { origin: 'http', requestId: 'req-1' },
+          { prepare: true },
+        ),
+      ).rejects.toThrow(failure.message)
+      const operations = createLocalBackupOperations({ appHome: home.appHome })
+      expect(operations.list().attempts[0]).toMatchObject({
+        outcome: 'failed',
+        phase: 'requested',
+        kind: 'manual',
+        fileName: null,
+        request: { origin: 'http', requestId: 'req-1' },
+        error: recorded,
+      })
+      expect(describeLocalBackups(home.appHome)).toContain('last failed attempt bkp_')
+    },
+  )
 
   test('Recover with names the newest verified restorable backup — never forensic, fs-only or damaged', async () => {
     const home = installedHome()

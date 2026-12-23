@@ -43,6 +43,7 @@ import {
   sweepBackupTemporaries,
 } from '@/modules/system-operations/infrastructure/local/backupPublication'
 import { restoreArtifactFacts } from '@/modules/system-operations/infrastructure/local/fileRestoreOperationJournal'
+import { failedPostgresqlQuery } from './helpers/failedQuery'
 
 const roots: string[] = []
 afterEach(() => {
@@ -312,6 +313,22 @@ describe('publishBackup', () => {
     expect(names.filter((name) => name.startsWith('.staging-'))).toEqual([])
     const [record] = readAttemptRecords(appHome)
     expect(record).toMatchObject({ outcome: 'failed', phase: 'archived', kind: 'manual' })
+  })
+
+  // RFC-294 AC-17 (2026-12-22): the record kept the statement as the reason, under the code `backup-failed`.
+  test("a query that fails while the members are gathered is recorded with the database's own code and reason", async () => {
+    const appHome = tmp()
+    const reason = 'permission denied for table tasks'
+    const assemble = async () => {
+      throw failedPostgresqlQuery('42501', reason)
+    }
+    await expect(publishBackup(appHome, request({ assemble }), noCheckpoint)).rejects.toThrow(
+      'Failed query',
+    )
+    expect(readAttemptRecords(appHome)[0]).toMatchObject({
+      outcome: 'failed',
+      error: { code: '42501', message: reason },
+    })
   })
 
   test('an archive missing a staged entry fails the inventory comparison', async () => {

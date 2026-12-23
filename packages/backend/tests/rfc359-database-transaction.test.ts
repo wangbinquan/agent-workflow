@@ -21,6 +21,7 @@ import {
   databaseTransactionIsActive,
   queueAfterCommit,
 } from '@/platform/persistence/databaseTransaction'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import { acquireWriterLease, WriterLeaseTimeoutError } from '@/platform/persistence/writerLease'
 import { withScopedLogger } from './helpers/scopedLogger'
 
@@ -459,6 +460,52 @@ describe('RFC-359 W4-B1 —— 写事务的跨进程写锁重试（整笔重跑�
       insert(db, 'after-giving-up')
     })
     expect(values(db)).toEqual(['after-giving-up'])
+  })
+})
+
+// 事务已经不在了还去 ROLLBACK，抛出的就成了「cannot rollback - no transaction is active」：库写满时，调用方、日志与死信
+// 都看不到真正的原因。反过来，没提交成的 COMMIT 会把事务留在唯一的写连接上，之后每一次写都失败，直到守护进程重启。
+describe('RFC-294 AC-17 —— 失败留下真正的原因，不留下开着的事务（2026-12-22）', () => {
+  const run = (db: DbClient, text: string) =>
+    createSqliteDatabaseSession(db).transaction(async () => {
+      rawExec(db, sql.raw(text))
+    })
+
+  test.each([
+    [
+      '库写满',
+      // 模板库有空闲页，先收掉再封顶。写法要紧：又写多行、又可能自己失败的语句只撤自己，事务还开着；单行的写才整笔回滚。
+      `vacuum; pragma max_page_count = 1`,
+      'insert into rfc359_scratch(v) values (hex(randomblob(500000)))',
+      { code: 'SQLITE_FULL', message: 'database or disk is full' },
+    ],
+    [
+      '触发器自己回滚',
+      `create trigger t before insert on rfc359_scratch begin select raise(rollback, 'refused'); end`,
+      `insert into rfc359_scratch(v) values ('x')`,
+      { code: 'SQLITE_CONSTRAINT_TRIGGER', message: 'refused' },
+    ],
+  ])('%s：SQLite 已自己回滚，原因照样抛出', async (_name, prepare, statement, reason) => {
+    const db = scratchDb()
+    db.$client.exec(prepare)
+    const failure = await run(db, statement).catch((error: unknown) => error)
+    expect(recordedFailure(failure, 'write-failed')).toEqual(reason)
+    expect(values(db)).toEqual([])
+  })
+
+  test('COMMIT 没成：原因抛出，事务收掉，下一次写照常', async () => {
+    const db = scratchDb()
+    db.$client.exec(
+      'create table child(p integer references rfc359_scratch(id) deferrable initially deferred)',
+    )
+    const failure = await run(db, 'insert into child values (7)').catch((error: unknown) => error)
+    expect(recordedFailure(failure, 'write-failed')).toEqual({
+      code: 'SQLITE_CONSTRAINT_FOREIGNKEY',
+      message: 'FOREIGN KEY constraint failed',
+    })
+    expect(db.$client.inTransaction).toBe(false)
+    await run(db, `insert into rfc359_scratch(v) values ('next')`)
+    expect(values(db)).toEqual(['next'])
   })
 })
 

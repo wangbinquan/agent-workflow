@@ -38,6 +38,7 @@ import {
   compareArchiveInventory,
   readBackTarGz,
 } from '@/platform/persistence/archiveReadBack'
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import {
   fsyncDirectory,
   fsyncFile,
@@ -203,16 +204,10 @@ function boundAttemptRecords(appHome: string): void {
   }
 }
 
-const errorOf = (error: unknown) => ({
-  code:
-    typeof (error as { code?: unknown } | null)?.code === 'string' &&
-    (error as { code: string }).code.length > 0
-      ? (error as { code: string }).code.slice(0, 160)
-      : error instanceof Error && error.name !== 'Error'
-        ? error.name.slice(0, 160)
-        : 'backup-failed',
-  message: (error instanceof Error ? error.message : String(error)).slice(0, 4000),
-})
+const errorOf = (error: unknown) => {
+  const { code, message } = recordedFailure(error, 'backup-failed')
+  return { code: code.slice(0, 160), message: message.slice(0, 4000) }
+}
 
 /** Recent attempt records, newest first. */
 export function readAttemptRecords(appHome: string, limit = 10): BackupAttemptRecord[] {

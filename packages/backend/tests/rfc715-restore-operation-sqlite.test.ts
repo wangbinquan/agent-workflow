@@ -27,6 +27,7 @@ import {
   writeGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
 import { createBackup } from './helpers/backups'
+import { failedPostgresqlQuery } from './helpers/failedQuery'
 import { assertNoConflictingPhysicalOperation } from '@/modules/system-operations/application/physicalOperations'
 import { composeLocalRestoreOperationCommands } from '@/modules/system-operations/composition/restoreOperations'
 import { acquireLock } from '@/platform/execution/local/daemonLock'
@@ -462,6 +463,23 @@ describe('RFC-715 SQLite failures (fail closed after replacement, serve before i
     failing.clear()
     expect(await applyDueRestoreForTest({ appHome, checkpoint })).toBe('applied')
     expect(workflows(appHome)).toEqual(['wf-backup'])
+  })
+
+  // RFC-294 AC-17 (2026-12-22): on PostgreSQL an owner's failing query arrives wrapped, and the journal and the refusal
+  // gave the statement as the reason, under the code `restore-step-failed`.
+  test("a query that fails during verification is recorded with the database's own code and reason", async () => {
+    const appHome = home()
+    const reason = 'canceling statement due to statement timeout'
+    const refused = await coldRestoreForTest(templateBackup, {
+      appHome,
+      checkpoint: async (point) => {
+        if (point === 'restore-verify-counted') throw failedPostgresqlQuery('57014', reason)
+      },
+    }).catch((error: Error) => error)
+    expect(refused).toMatchObject({ code: 'restore-operation-incomplete' })
+    expect((refused as Error).message.split('\n')[0]).toBe(reason)
+    const failed = (await restoreOperationsForTest({ appHome }).status()).operation!
+    expect(failed.payload.failure).toMatchObject({ step: 'verify', code: '57014', message: reason })
   })
 
   // RFC-715 follow-up (found by the RFC-717 research, its D1): verify counted the restored rows against the staged receipt

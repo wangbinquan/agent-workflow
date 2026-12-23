@@ -4,6 +4,7 @@
 // the pre-restore safety copies of a SQLite restore. Retention, the listing, verification and the sweep read the
 // catalog of receipts. The policies (when a pre-migration copy is due, forensic dedupe, which archives to keep) are
 // this module's; platform keeps the mechanisms.
+import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import {
   backupFileStem,
   BackupOperationError,
@@ -129,6 +130,7 @@ export function createBackupOperations(deps: BackupOperationsDependencies): Back
       } catch (error) {
         // An attempt that fails before its staging exists is recorded too (proposal goal 2: a scheduled backup's
         // failure is not only a log line; implementation gate nit).
+        const { code, message } = recordedFailure(error, 'backup-failed')
         try {
           deps.store.recordFailedAttempt({
             recordVersion: 1,
@@ -142,13 +144,7 @@ export function createBackupOperations(deps: BackupOperationsDependencies): Back
             endedAt: deps.now(),
             writer: null,
             request: context,
-            error: {
-              code:
-                typeof (error as { code?: unknown } | null)?.code === 'string'
-                  ? String((error as { code: string }).code).slice(0, 160)
-                  : 'backup-failed',
-              message: messageOf(error).slice(0, 4000),
-            },
+            error: { code: code.slice(0, 160), message: message.slice(0, 4000) },
           })
         } catch (recordError) {
           deps.log.warn('failed backup attempt could not be recorded', {

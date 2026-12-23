@@ -5,6 +5,7 @@ import {
   rewriteLegacyOrderedJsonAggregates,
   sqliteSupportsOrderedJsonAggregates,
 } from '../legacy/sqliteCompatibility'
+import { rollbackOpenTransaction } from '../../nativeTransaction'
 
 export function createFrozenSqliteJournal(database: Database): void {
   database.exec(
@@ -29,7 +30,7 @@ export function applyFrozenSqliteMigrations(
     }
     database.exec('COMMIT')
   } catch (error) {
-    database.exec('ROLLBACK')
+    rollbackOpenTransaction(database)
     throw error
   }
 }

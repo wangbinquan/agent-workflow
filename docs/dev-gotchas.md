@@ -2918,6 +2918,20 @@ constraint:'…', detail, table, … }`——**SQLSTATE 在 `errno`，`code` 恒
    `postgresqlUniqueViolationConstraint`，新代码不要再各自 `error.code === …`；
 4. 写或审任何错误分类器，先在**真引擎**上把错误 `console.log` 出形状再写判据——这条和上面 Bun `fetch`
    那条是同一课（脚本化 runtime 给不出真实错误对象，它只会返回你预设的行）。
+5. **把失败写进行、文件或日志时也一样**（2026-12-22 实测）：直接取 `error.code` / `error.message`，PostgreSQL 上留下的是 `Error` 和那条语句，
+   SQLite 上却是数据库自己的代码与原因（只有裸 SQL 的 `db.run(sql…)` 也被包）——同一处故障，两个引擎一个能查、一个不能。记录用 `recordedFailure(error, 兜底代码)`
+   （`platform/persistence/queryErrorCause.ts`），只要代码时用 `errorCodeOf`（`platform/errors/errorCode.ts`，应用层可用）。
+
+## SQLite 会自己回滚整笔事务：发 `ROLLBACK` 之前先看事务还在不在（2026-12-22 实撞）
+
+库写满（`SQLITE_FULL`）、`RAISE(ROLLBACK)` 这类失败，SQLite 当场就回滚了整笔事务。再发 `ROLLBACK` 会报 `cannot rollback - no transaction is active`，
+真正的原因被它盖掉：调用方、日志与死信都看不到“磁盘满”，升级时重建一张大表写满了盘，报的也是这句。
+反过来，没提交成的 `COMMIT`（BUSY、延迟外键）**不会**结束事务，不收掉它，之后每一次 `BEGIN` 都失败，直到进程重启。
+
+- **做法**：`COMMIT` 也放进 `try`；失败时先看 `database.inTransaction` 再回滚。原生连接上用 `rollbackOpenTransaction`（`platform/persistence/nativeTransaction.ts`），业务代码一律走会话。
+- **写用例时要挑对语句**（实测，Bun 1.4.3）：又写多行、又可能自己失败的语句（目标列有 `NOT NULL` / `UNIQUE`、带函数、`create index`）写满时只撤自己，事务还开着；其余的——单行的写、
+  `insert into 新表 select 列 from 旧表`——整笔回滚。用前一种写的“库写满”用例，在有缺陷的代码上照样通过。
+  封顶用 `vacuum; pragma max_page_count = 1`：模板库里有几百个空闲页，不先收掉就写得下。
 
 ## Bun `rmSync` 在只读目录上给的 errno 因平台而异，按码白名单分流必漏（2026-09-02 实测）
 
