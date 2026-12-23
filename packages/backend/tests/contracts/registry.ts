@@ -75,6 +75,8 @@ export interface EndpointSpec {
   path: string
   /** true → multiAuth bypasses; no 401 case generated. Default: false. */
   public?: boolean
+  /** Only a hosted deployment mounts it; a standalone daemon answers 404. */
+  hosted?: true
   happy?: HappyFixture
 }
 
@@ -172,7 +174,7 @@ export const ENDPOINTS: EndpointSpec[] = [
   // RFC-370 M3 — CrewStation event delivery: public at the AW session layer
   // (the caller is the platform), authenticated inside the handler by the
   // CrewStation service source token; mounted only in hosted deployments.
-  { method: 'POST', path: '/integrations/crewstation/events', public: true },
+  { method: 'POST', path: '/integrations/crewstation/events', public: true, hosted: true },
   // RFC-257 — management surfaces (T7 endpoints / T8 triggers / T9 deliveries).
   { method: 'GET', path: '/api/webhook-endpoints' },
   { method: 'POST', path: '/api/webhook-endpoints' },
@@ -1261,12 +1263,12 @@ export const ENDPOINTS: EndpointSpec[] = [
   // ---- backup ----
   { method: 'POST', path: '/api/backup' },
   // RFC-370 v3 V5 — hosted backup catalog and complete-archive verification.
-  { method: 'GET', path: '/api/backup' },
+  { method: 'GET', path: '/api/backup', hosted: true },
   // RFC-716 — a standalone installation's local backup catalog (receipts, attempts, stale temporaries).
   { method: 'GET', path: '/api/backup/local' },
-  { method: 'POST', path: '/api/backup/:backupId/verify' },
+  { method: 'POST', path: '/api/backup/:backupId/verify', hosted: true },
   // RFC-718 — hosted only: delete a completed backup that is not the active restore source.
-  { method: 'DELETE', path: '/api/backup/:backupId' },
+  { method: 'DELETE', path: '/api/backup/:backupId', hosted: true },
   // ---- RFC-213 disaster recovery ----
   { method: 'POST', path: '/api/restore' },
   // RFC-213 impl-gate P1-5 — staged-restore visibility + cancel (admin-only).

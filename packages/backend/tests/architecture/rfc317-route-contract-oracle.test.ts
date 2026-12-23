@@ -100,6 +100,21 @@ describe('RFC-317 T52 —— 每个挂载的端点都该有契约条目（运行
     ).toEqual([...ENDPOINTS_WITHOUT_CONTRACT].sort())
   })
 
+  // 反方向：契约写了、应用却没挂。技能来源追溯的路由 2026-09-04 声明、绑定、登记了契约，唯独没有挂上，页面拿了
+  // 将近四个月的 404——上面两条只问「挂了的有没有契约」。契约套件自己看不出来：没有凭据的请求在认证处就被拒了，
+  // 路由存不存在都是 401。
+  test('每条契约都挂着；只在托管部署才有的逐条标在契约上，单机版确实没有它们', async () => {
+    const harness = await buildContractHarness()
+    const mounted = new Set(harness.app.routes.map((route) => `${route.method} ${route.path}`))
+    const missing = ENDPOINTS.filter((entry) => !mounted.has(`${entry.method} ${entry.path}`))
+    const keys = (entries: typeof ENDPOINTS) =>
+      entries.map((entry) => `${entry.method} ${entry.path}`).sort()
+    expect(
+      keys(missing),
+      '有契约却没有挂上的端点（去 `bootstrap/httpRoutes.ts` 的 `mountApiRoutes` 挂上），或者一条标成 hosted 的契约单机版也有',
+    ).toEqual(keys(ENDPOINTS.filter((entry) => entry.hosted === true)))
+  })
+
   test('账本里的每一条**今天确实挂着**（写错路径的条目会永久占坑）', async () => {
     await buildContractHarness()
     const mounted = new Set(allRouteMeta().map((meta) => `${meta.method} ${meta.path}`))

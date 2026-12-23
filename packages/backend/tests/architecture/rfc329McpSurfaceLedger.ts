@@ -1131,6 +1131,7 @@ export const MCP_SURFACE_EXEMPTION_LEAVES: ReadonlyArray<ExemptLeaf> = [
   { leaf: 'GET /api/skills/:id/export-package', group: '/api/skills', category: 'not-in-scope' },
   { leaf: 'GET /api/skills/:id/file', group: '/api/skills', category: 'not-in-scope' },
   { leaf: 'GET /api/skills/:id/files', group: '/api/skills', category: 'not-in-scope' },
+  { leaf: 'GET /api/skills/:id/provenance', group: '/api/skills', category: 'not-in-scope' },
   { leaf: 'GET /api/skills/:id/versions', group: '/api/skills', category: 'not-in-scope' },
   {
     leaf: 'GET /api/skills/:id/versions/:id/content',

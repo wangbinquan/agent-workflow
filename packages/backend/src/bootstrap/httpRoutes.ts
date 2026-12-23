@@ -684,6 +684,7 @@ export function mountApiRoutes(app: Hono, deps: ComposedAppDeps): void {
   routes.mcps(app)
   routes.plugins(app)
   routes.skills(app)
+  routes.skillProvenance(app)
   routes.repos(app)
   routes.cachedRepos(app)
   routes.repoGroups(app)

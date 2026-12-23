@@ -270,7 +270,7 @@
       "corpusScanner": false,
       "file": "packages/backend/tests/architecture/rfc317-route-contract-oracle.test.ts",
       "id": "rfc317-route-contract-oracle",
-      "lines": 126,
+      "lines": 141,
       "mechanism": "behaviour",
       "minCorpusFiles": null,
       "negativeFixture": false,
