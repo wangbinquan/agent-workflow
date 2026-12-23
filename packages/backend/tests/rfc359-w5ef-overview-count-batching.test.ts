@@ -101,7 +101,7 @@ async function seed(harness: ProviderHarness): Promise<void> {
 }
 
 describeEachProvider('RFC-359 §5ef 概览计数批量化（双引擎）', (harness) => {
-  test('①批量的每个数值与单独问那一张表逐个相等（谓词一个字节没变）', async () => {
+  test('①批量的每个数值与单独问那一张表逐个相等（UNION 的分支互不相串）', async () => {
     await seed(harness)
     const port = createResourceCatalogOverviewCountPort(harness.db)
 

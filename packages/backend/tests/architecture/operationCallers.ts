@@ -24,21 +24,51 @@ function isFunctionType(type: ts.TypeNode | undefined): boolean {
   )
 }
 
-/** The name of an operation that a type or a class declares; an object literal only provides one. */
+const isFunctionValue = (node: ts.Node | undefined): boolean =>
+  node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node))
+
+/**
+ * A value whose type nobody wrote down, so that the literal itself declares the members: `const paths = { … }`, the result of
+ * `function createLock() { return { … } }`, and what stands inside such a value.
+ */
+function declaresMembers(value: ts.Node): boolean {
+  let node: ts.Node = value.parent
+  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) node = node.parent
+  if (ts.isReturnStatement(node)) while (!ts.isFunctionLike(node)) node = node.parent
+  if (ts.isFunctionLike(node)) {
+    if (node.type !== undefined) return false
+    if (ts.isFunctionDeclaration(node) || ts.isClassLike(node.parent)) return true
+    if (!ts.isMethodDeclaration(node)) node = node.parent
+  }
+  if (ts.isMethodDeclaration(node) || ts.isPropertyAssignment(node))
+    return declaresMembers(node.parent)
+  return ts.isVariableDeclaration(node) && node.type === undefined
+}
+
+const memberName = (node: ts.Node): string | null => {
+  const { name } = node as ts.NamedDeclaration
+  return name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name))
+    ? name.text
+    : null
+}
+
+/**
+ * The name of an operation that a type, a class or an untyped value declares; any other object literal only provides one. A
+ * getter counts as well: it is code that somebody keeps up.
+ */
 function declaredOperation(node: ts.Node): string | null {
-  if (!ts.isTypeElement(node) && !ts.isClassElement(node)) return null
-  if (ts.isObjectLiteralExpression(node.parent)) return null
+  if (!ts.isTypeElement(node) && !ts.isClassElement(node) && !ts.isPropertyAssignment(node))
+    return null
+  if (ts.isObjectLiteralExpression(node.parent) && !declaresMembers(node.parent)) return null
   const callable =
-    ts.isMethodSignature(node) || ts.isMethodDeclaration(node)
+    ts.isMethodSignature(node) || ts.isMethodDeclaration(node) || ts.isGetAccessor(node)
       ? true
       : ts.isPropertySignature(node)
         ? isFunctionType(node.type)
-        : ts.isPropertyDeclaration(node) &&
-          (isFunctionType(node.type) ||
-            (node.initializer !== undefined &&
-              (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))))
-  if (!callable || node.name === undefined) return null
-  return ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : null
+        : ts.isPropertyDeclaration(node)
+          ? isFunctionType(node.type) || isFunctionValue(node.initializer)
+          : ts.isPropertyAssignment(node) && isFunctionValue(node.initializer)
+  return callable ? memberName(node) : null
 }
 
 /** The names around a declaration, outermost first: `OidcProvidersService`, or `createRunner` for an option of its input. */
@@ -51,9 +81,13 @@ function holderOf(node: ts.Node): string {
   return names.join('.')
 }
 
-/** The members this node takes from a value. */
+/** `{ settle: store.settle }` offers the operation once more, which is no call yet. */
+const passesOn = ({ parent, name }: ts.PropertyAccessExpression): boolean =>
+  ts.isPropertyAssignment(parent) && memberName(parent) === name.text
+
+/** The member this node takes from a value. */
 function takenMember(node: ts.Node): string | null {
-  if (ts.isPropertyAccessExpression(node)) return node.name.text
+  if (ts.isPropertyAccessExpression(node)) return passesOn(node) ? null : node.name.text
   if (ts.isElementAccessExpression(node)) return literal(node.argumentExpression)
   if (!ts.isBindingElement(node) || !ts.isObjectBindingPattern(node.parent)) return null
   const name = node.propertyName ?? node.name

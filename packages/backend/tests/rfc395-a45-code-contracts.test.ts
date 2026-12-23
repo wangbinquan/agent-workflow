@@ -48,7 +48,7 @@ test('answer-only projections decode once and never inspect draft or attribution
   expect(reads).toEqual({ answers: 0, drafts: 0, attributions: 0 })
   expect(decoded.firstAnswer('q')).toEqual(answer)
   expect(decoded.requireAnswers()).toEqual([answer])
-  expect(decoded.requireAnswerMap().get('q')).toEqual(answer)
+  expect(decoded.answerMap(decoded.requireAnswers()).get('q')).toEqual(answer)
   expect(decoded.optionalAnswers).toEqual([answer])
   expect(reads).toEqual({ answers: 1, drafts: 0, attributions: 0 })
   expect(decoded.draftAnswers).toEqual({ q: { selectedOptionIndices: [], customText: 'draft' } })

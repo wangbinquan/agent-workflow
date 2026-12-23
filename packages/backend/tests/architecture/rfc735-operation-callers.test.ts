@@ -1,6 +1,6 @@
-// RFC-735 — every operation a port, a service or a class declares is called by production.
+// RFC-735 — every operation a port, a service, a class or an untyped value declares is called by production.
 //
-// Eighty were not. Each of them had an implementation to keep up, a line in the contract that promised more than the product does,
+// Eighty-nine were not. Each of them had an implementation to keep up, a line in the contract that promised more than the product does,
 // and often a test that proved it. What only a test needs belongs in `tests/helpers/`; an operation that no feature calls goes with
 // its implementation. The limit is in `architecture/counts.json`, measured by the same function.
 //
@@ -67,6 +67,7 @@ describe('RFC-735 what calls an operation', () => {
       'const store: Store = { settle() {} }',
       'const store: Store = { settle: () => {} }',
       'const store = { ...other }',
+      'const next: Store = { settle: store.settle }',
       'function settle() {}\nsettle()',
       "type S = Store['settle']",
     ])
@@ -99,6 +100,13 @@ describe('RFC-735 what declares an operation', () => {
       ['A', 'class A { idle() {} }'],
       ['A', 'class A { idle = () => {} }'],
       ['A', 'class A { private readonly idle: () => void }'],
+      ['A', 'class A { get idle() { return 1 } }'],
+      ['a', 'const a = { idle() {} }'],
+      ['a', 'const a = { get idle() { return 1 } }'],
+      ['a.inner', 'const a = { inner: { idle: () => {} } } as const'],
+      ['make', 'function make() { const b = 1; return { idle: () => b } }'],
+      ['make', 'const make = () => ({ idle() {} })'],
+      ['A.make', 'class A { make() { return { idle() {} } } }\nnew A().make()'],
     ] as const)
       expect(declared(text).uncalled, text).toEqual([`modules/x/domain/a.ts#${holder}.idle`])
   })
@@ -108,7 +116,19 @@ describe('RFC-735 what declares an operation', () => {
       'interface A { readonly idle: string }',
       'interface A { readonly idle: Handler }',
       'class A { idle = 1 }',
-      'const a = { idle() {} }',
+      'const a = { idle: 1 }',
+    ])
+      expect(declared(text).uncalled, text).toEqual([])
+  })
+
+  test('a value of a named type, or one handed on at once, only provides what its type declares', () => {
+    for (const text of [
+      'const a: A = { idle() {} }',
+      'const a: A = { get idle() { return 1 } }',
+      'function make(): A { return { idle() {} } }',
+      'const make = (): A => ({ idle() {} })',
+      'run({ idle() {} })',
+      'list.map(() => ({ idle() {} }))',
     ])
       expect(declared(text).uncalled, text).toEqual([])
   })

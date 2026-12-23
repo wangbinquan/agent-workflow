@@ -14,6 +14,8 @@ type Names = readonly string[] | 'all'
 interface Reading {
   readonly target: string
   readonly names: Names
+  /** Only a type is made of it. */
+  readonly asType?: boolean
 }
 
 interface FileNames {
@@ -22,8 +24,10 @@ interface FileNames {
   readonly offered: ReadonlyMap<string, { readonly from?: string; readonly name: string }>
   readonly stars: readonly string[]
   readonly readings: readonly Reading[]
-  /** Names this file itself uses. */
+  /** Names this file itself uses, each one outside its own declaration. */
   readonly ownUses: ReadonlySet<string>
+  /** The functions it declares: a type made of one (`ReturnType<typeof create>`) does not call it. */
+  readonly functions: ReadonlySet<string>
 }
 
 export interface ExportReaders {
@@ -68,17 +72,26 @@ const patternNames = (pattern: ts.ObjectBindingPattern): Names => {
   return pattern.elements.map((element) => (element.propertyName ?? element.name).getText())
 }
 
-/** The members of `binding` that `scope` names; `all` as soon as the value is handed on as a whole. */
+/** The members of `binding` that a type in `scope` names: `typeof a.make`, `a.Name`. */
+function memberTypes(binding: ts.Identifier, scope: ts.Node): string[] {
+  const names: string[] = []
+  walk(scope, (node) => {
+    if (ts.isQualifiedName(node) && node.left.getText() === binding.text)
+      names.push(node.right.text)
+  })
+  return names
+}
+
+/** The members of `binding` that `scope` uses; `all` as soon as the value is handed on as a whole. */
 function memberNames(binding: ts.Identifier, scope: ts.Node): Names {
   const names: string[] = []
   let whole = false
   walk(scope, (node) => {
     if (!ts.isIdentifier(node) || node === binding || node.text !== binding.text) return
     const parent = node.parent
+    if (ts.isQualifiedName(parent)) return
     if (ts.isPropertyAccessExpression(parent)) {
       if (parent.expression === node) names.push(parent.name.text)
-    } else if (ts.isQualifiedName(parent)) {
-      if (parent.left === node) names.push(parent.right.text)
     } else if (
       ts.isVariableDeclaration(parent) &&
       parent.initializer === node &&
@@ -138,6 +151,50 @@ function isUse(node: ts.Identifier): boolean {
   return named.name !== node || ts.isShorthandPropertyAssignment(parent)
 }
 
+/** `typeof name`, or `typeof name.member`, where a type stands. */
+function inTypeQuery(node: ts.Identifier): boolean {
+  let at: ts.Node = node.parent
+  while (ts.isQualifiedName(at)) at = at.parent
+  return ts.isTypeQueryNode(at)
+}
+
+/** What a statement of the file, or one variable of it, declares. */
+const declaredNames = (node: ts.Node): string[] => {
+  const { name } = node as { readonly name?: ts.Node }
+  if (name === undefined) return []
+  return ts.isVariableDeclaration(node)
+    ? boundNames(node.name)
+    : ts.isIdentifier(name)
+      ? [name.text]
+      : []
+}
+
+/** A function that calls itself, or a type that contains itself, is not read by that. */
+function inOwnDeclaration(node: ts.Identifier): boolean {
+  let at: ts.Node = node
+  while (
+    !ts.isSourceFile(at.parent) &&
+    !(ts.isVariableDeclaration(at) && ts.isSourceFile(at.parent.parent.parent))
+  )
+    at = at.parent
+  return declaredNames(at).includes(node.text)
+}
+
+/** The functions among the declarations of a file. */
+const declaredFunctions = (source: ts.SourceFile): string[] =>
+  source.statements.flatMap((statement) =>
+    ts.isFunctionDeclaration(statement)
+      ? declaredNames(statement)
+      : ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.flatMap((one) =>
+            one.initializer !== undefined &&
+            (ts.isArrowFunction(one.initializer) || ts.isFunctionExpression(one.initializer))
+              ? declaredNames(one)
+              : [],
+          )
+        : [],
+  )
+
 function fileNames(unit: SourceUnit, files: ReadonlySet<string>): FileNames {
   /** The file a specifier leads to; a package keeps its own name. */
   const origin = (specifier: ts.Node): string =>
@@ -146,12 +203,19 @@ function fileNames(unit: SourceUnit, files: ReadonlySet<string>): FileNames {
   const imported = new Map<string, { from: string; name: string }>()
   const stars: string[] = []
   const readings: Reading[] = []
+  const functions = new Set(declaredFunctions(unit.source))
   const ownUses = new Set<string>()
+  /** The names used for more than a type made of them. */
+  const valueUses = new Set<string>()
 
   walk(unit.source, (node) => {
-    if (ts.isIdentifier(node) && isUse(node)) ownUses.add(node.text)
+    if (ts.isIdentifier(node) && isUse(node)) {
+      const asType = inTypeQuery(node)
+      if (!asType) valueUses.add(node.text)
+      if (!(asType && functions.has(node.text)) && !inOwnDeclaration(node)) ownUses.add(node.text)
+    }
     if (ts.isImportTypeNode(node))
-      readings.push({ target: origin(node.argument), names: importTypeNames(node) })
+      readings.push({ target: origin(node.argument), names: importTypeNames(node), asType: true })
     if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
@@ -183,7 +247,10 @@ function fileNames(unit: SourceUnit, files: ReadonlySet<string>): FileNames {
       const bindings = clause.namedBindings
       if (bindings === undefined) continue
       if (ts.isNamespaceImport(bindings))
-        readings.push({ target: from, names: memberNames(bindings.name, unit.source) })
+        readings.push(
+          { target: from, names: memberNames(bindings.name, unit.source) },
+          { target: from, names: memberTypes(bindings.name, unit.source), asType: true },
+        )
       else
         for (const element of bindings.elements)
           imported.set(element.name.text, {
@@ -227,8 +294,13 @@ function fileNames(unit: SourceUnit, files: ReadonlySet<string>): FileNames {
     ),
   )
   for (const [local, { from, name }] of imported)
-    if (!passedOn.has(local) || ownUses.has(local)) readings.push({ target: from, names: [name] })
-  return { path: unit.path, offered, stars, readings, ownUses }
+    if (!passedOn.has(local) || ownUses.has(local))
+      readings.push({
+        target: from,
+        names: [name],
+        asType: ownUses.has(local) && !valueUses.has(local),
+      })
+  return { path: unit.path, offered, stars, readings, ownUses, functions }
 }
 
 /**
@@ -242,34 +314,42 @@ export function exportReaders(
   const files = new Set([...owned, ...others].map((unit) => unit.path))
   const byPath = new Map(owned.map((unit) => [unit.path, fileNames(unit, files)]))
   const read = new Set<string>()
+  const followed = new Set<string>()
   const offers = (path: string, name: string, seen = new Set<string>()): boolean => {
     const file = byPath.get(path)
     if (file === undefined || seen.has(path)) return false
     seen.add(path)
     return file.offered.has(name) || file.stars.some((star) => offers(star, name, seen))
   }
-  const readAll = (path: string): void => {
-    const file = byPath.get(path)
-    if (file === undefined || read.has(`${path}#*`)) return
-    read.add(`${path}#*`)
-    for (const name of file.offered.keys()) readOne(path, name)
-    for (const star of file.stars) readAll(star)
+  /** Follows a reading once as a value and once as a type. */
+  const firstTime = (path: string, name: string, asType: boolean): boolean => {
+    const key = `${path}#${name}${asType ? ' as a type' : ''}`
+    if (followed.has(key)) return false
+    followed.add(key)
+    return true
   }
-  const readOne = (path: string, name: string): void => {
+  const readAll = (path: string, asType: boolean): void => {
     const file = byPath.get(path)
-    if (file === undefined || read.has(`${path}#${name}`)) return
-    read.add(`${path}#${name}`)
+    if (file === undefined || !firstTime(path, '*', asType)) return
+    for (const name of file.offered.keys()) readOne(path, name, asType)
+    for (const star of file.stars) readAll(star, asType)
+  }
+  const readOne = (path: string, name: string, asType: boolean): void => {
+    const file = byPath.get(path)
+    if (file === undefined || !firstTime(path, name, asType)) return
     const one = file.offered.get(name)
+    if (one?.from !== undefined || one === undefined || !asType || !file.functions.has(one.name))
+      read.add(`${path}#${name}`)
     if (one?.from !== undefined) {
-      if (one.name === '*') readAll(one.from)
-      else readOne(one.from, one.name)
+      if (one.name === '*') readAll(one.from, asType)
+      else readOne(one.from, one.name, asType)
     } else if (one === undefined)
-      for (const star of file.stars) if (offers(star, name)) readOne(star, name)
+      for (const star of file.stars) if (offers(star, name)) readOne(star, name, asType)
   }
   for (const file of [...byPath.values(), ...others.map((unit) => fileNames(unit, files))])
-    for (const { target, names } of file.readings)
-      if (names === 'all') readAll(target)
-      else for (const name of names) readOne(target, name)
+    for (const { target, names, asType = false } of file.readings)
+      if (names === 'all') readAll(target, asType)
+      else for (const name of names) readOne(target, name, asType)
 
   const result = {
     unread: [] as string[],

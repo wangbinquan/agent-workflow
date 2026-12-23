@@ -22,7 +22,7 @@ export interface McpDiagnosticsCompositionInput extends McpDiagnosticsApplicatio
   /** RFC-538: the application's MCP probe environment (the in-process probe reads its options). */
   readonly probe: McpProbeEnvironment
 }
-export type McpDiagnosticsRuntime = ReturnType<typeof composeMcpDiagnostics>
+export type McpDiagnosticsRuntime = ReturnType<typeof bindMcpDiagnosticsRuntime>
 
 /** RFC-531: what the session hands the deployment's MCP diagnostics selection. Both profiles take the same input (the
  * hosted one spreads it into its own effects); its effect dependencies are still declared beside the local effects. */
@@ -34,10 +34,6 @@ export interface McpDiagnosticsSelectionInput
 
 /** RFC-531: the deployment's MCP diagnostics (standalone: local probes; hosted: probes in the release's system volume). */
 export type McpDiagnosticsSelection = (input: McpDiagnosticsSelectionInput) => McpDiagnosticsRuntime
-
-export function composeMcpDiagnostics(input: McpDiagnosticsCompositionInput) {
-  return bindMcpDiagnosticsRuntime(createMcpDiagnosticsApplication(input), input)
-}
 
 /** The ordinary and explicit native roots share the same complete runtime graph. */
 export function bindMcpDiagnosticsRuntime(

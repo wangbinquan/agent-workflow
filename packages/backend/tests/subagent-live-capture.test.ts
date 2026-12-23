@@ -426,17 +426,26 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
   })
 
   test('getRootSessionId returning null short-circuits ticks without IO', async () => {
+    let reads = 0
     const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
       getRootSessionId: () => null,
-      persistence: capturePersistence(db),
+      persistence: {
+        ...capturePersistence(db),
+        // The first thing a capture asks, before it waits for anything.
+        listSiblingCapturedSessionIds: async () => {
+          reads += 1
+          return new Set<string>()
+        },
+      },
       pollMs: 50_000,
       consecutiveFailureLimit: 5,
       opencodeDbPath,
     })
     expect(await handle.tick()).toBe(0)
+    expect(reads).toBe(0)
     expect(handle.stats().ticks).toBe(0) // not counted because we returned before BFS
     handle.stop()
   })

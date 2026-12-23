@@ -6,10 +6,7 @@ import type { DatabaseConfigurationPort } from '../application/ports/databaseCon
 import type { DatabaseInstallationPort } from '../application/ports/databaseInstallation'
 import { prepareDatabaseProviderForBoot } from '../composition'
 
-type FilePreparation = Omit<
-  Parameters<typeof prepareDatabaseProviderForBoot>[0],
-  'configuration' | 'configPath'
->
+type FilePreparation = Parameters<typeof prepareDatabaseProviderForBoot>[0]
 /** The prepared provider the daemon boots on. */
 export type PreparedDaemonDatabase = Awaited<ReturnType<typeof prepareDatabaseProviderForBoot>>
 
@@ -56,8 +53,5 @@ export async function prepareDaemonDatabaseProviderForBoot<TPrepared>(
       installation: input.installation,
     })
   }
-  return await prepareDatabaseProviderForBoot({
-    ...input.file,
-    configuration: input.configuration,
-  })
+  return await prepareDatabaseProviderForBoot(input.file)
 }

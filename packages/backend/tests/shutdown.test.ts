@@ -234,8 +234,8 @@ describeEachProvider('gracefulShutdown', (harness) => {
     )
     expect(aborted).toBe(true)
     expect(providerClosed).toBe(true)
-    expect(module.claimGate.isSealed).toBe(true)
-    expect(unrelated.claimGate.isSealed).toBe(false)
+    expect(() => module.claimGate.enter()).toThrow('sealed for daemon shutdown')
+    expect(() => unrelated.claimGate.enter()).not.toThrow()
     expect(lines).toMatchObject([{ id: 'task-execution', stopOutcome: 'timeout' }])
     const row = (await readTaskFixtures(h.db, { id: taskId }))[0]!
     expect(row.status).toBe('interrupted')

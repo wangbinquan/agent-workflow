@@ -38,6 +38,7 @@ import { createManagedSkillWithFiles } from '../src/modules/resource-catalog/inf
 import { type StagedSkillVersion } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { composeStandaloneIntentArtifacts } from './helpers/intentApply'
 import { legacyIntentJournal } from './helpers/legacyIntentJournal'
+import { livePromises } from './helpers/livePromises'
 
 const OWNER_ID = 'rfc343-intent-owner'
 
@@ -137,33 +138,38 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
   })
 
   describe('session apply lock identity', () => {
-    test('the last derived chain deletes the key while an earlier waiter cannot', async () => {
+    test('one that finishes does not let a newcomer past the one still waiting', async () => {
       const applyLock = createAtomicApplyLock()
       const firstGate = deferred()
       const secondGate = deferred()
-      const first = applyLock.run('same-session', () => firstGate.promise)
-      await Promise.resolve()
-      const second = applyLock.run('same-session', () => secondGate.promise)
-      await Promise.resolve()
-      expect(applyLock.size()).toBe(1)
-
+      const order: string[] = []
+      const work = (name: string, gate: Promise<void>) =>
+        applyLock.run('same-session', async () => {
+          order.push(`${name} starts`)
+          await gate
+          order.push(`${name} ends`)
+        })
+      const first = work('first', firstGate.promise)
+      const second = work('second', secondGate.promise)
       firstGate.resolve()
       await first
-      expect(applyLock.size()).toBe(1)
+      const third = work('third', Promise.resolve())
+      await Bun.sleep(1)
+      expect(order).toEqual(['first starts', 'first ends', 'second starts'])
 
       secondGate.resolve()
-      await second
-      expect(applyLock.size()).toBe(0)
+      await Promise.all([second, third])
+      expect(order.slice(3)).toEqual(['second ends', 'third starts', 'third ends'])
     })
 
-    test('high-cardinality completed sessions leave no process-local keys behind', async () => {
+    test('completed sessions leave nothing behind in the process', async () => {
       const applyLock = createAtomicApplyLock()
-      await Promise.all(
-        Array.from({ length: 128 }, (_, index) =>
-          applyLock.run(`session-${index}`, async () => {}),
-        ),
-      )
-      expect(applyLock.size()).toBe(0)
+      const before = livePromises()
+      for (let index = 0; index < 5_000; index += 1)
+        await applyLock.run(`session-${index}`, async () => {})
+      expect(livePromises() - before).toBeLessThan(500)
+      // The lock outlives the count, and with it whatever it might have kept.
+      await applyLock.run('session-0', async () => {})
     })
   })
 

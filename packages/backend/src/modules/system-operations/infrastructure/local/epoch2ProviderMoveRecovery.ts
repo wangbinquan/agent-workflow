@@ -1,17 +1,17 @@
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { existsSync } from 'node:fs'
+import type { ResolveDatabaseProviderRuntimeOptions } from '@/platform/persistence/databaseProviderRuntime'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { DatabaseMigrationRunnerError } from '../../application/databaseMigrationRunner'
 import { createDatabaseMigrationControlPlane } from '../../application/databaseMigrationControlPlane'
 import { createFileDatabaseMigrationStore } from '../fileDatabaseMigrationStore'
 import { createDatabaseMigrationCoordinator } from '../databaseMigrationCoordinator'
-import type { DatabaseSchemaUpgradeOptions } from './fileDatabaseInstallation'
 import type { DatabaseMigrationCoordinatorPort } from '../../application/ports/databaseMigrationCoordinator'
 
 /** Read-only discovery does not require the daemon lock; a selected recovery does. */
 export async function recoverEpoch2ProviderMove(
-  options: Omit<DatabaseSchemaUpgradeOptions, 'readConfig' | 'writeConfig'> & {
+  options: ResolveDatabaseProviderRuntimeOptions & {
     readonly requireUpgradeLock?: () => void | Promise<void>
   },
   /** The recovery selection can be tested without running a complete provider copy. */

@@ -138,7 +138,7 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
     expect(gateScript).toContain("from './backend-shards'")
   })
 
-  test('docs-fast-gate executes all 19 existing backend files under sqlite and 2 existing shared files via shared filter', () => {
+  test('docs-fast-gate executes all 18 existing backend files under sqlite and 2 existing shared files via shared filter', () => {
     const ci = parse(readFileSync(resolve(ROOT, '.github/workflows/ci.yml'), 'utf8'))
     const steps = ci.jobs['docs-fast-gate'].steps as {
       name?: string
@@ -154,8 +154,8 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
       ...(backendStep?.run?.matchAll(/packages\/backend\/tests\/[A-Za-z0-9_./-]+\.test\.ts/g) ??
         []),
     ].map((m) => m[0])
-    expect(backendFiles).toHaveLength(19)
-    expect(new Set(backendFiles).size).toBe(19)
+    expect(backendFiles).toHaveLength(18)
+    expect(new Set(backendFiles).size).toBe(18)
     for (const file of backendFiles) {
       expect(existsSync(resolve(ROOT, file)), `missing docs-fast-gate backend test: ${file}`).toBe(
         true,

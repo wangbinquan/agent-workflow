@@ -1,7 +1,7 @@
 // RFC-735 (RFC-733 design §1.3, §1.5) — every name a backend file exports has a reader.
 //
-// 990 exported names had none, and 868 re-exports offered a second name nobody took. They cost reading time (which of two is the
-// real one?), and 515 of the 990 were read by tests: those tests proved a copy that the product never runs. A name goes when its
+// 995 exported names had none, and 868 re-exports offered a second name nobody took. They cost reading time (which of two is the
+// real one?), and 516 of the 995 were read by tests: those tests proved a copy that the product never runs. A name goes when its
 // last reader goes; what only a test needs belongs in `tests/helpers/`. The limits are in `architecture/counts.json`, measured by
 // the same function; this file names the offenders and proves that the function sees every form of reading.
 //
@@ -117,6 +117,49 @@ describe('RFC-735 what reads a name', () => {
         text,
         exportReaders([DECLARES, file('modules/x/domain/b.ts', text)]).unread.includes(idle[0]!),
       ]).toEqual([text, true])
+  })
+
+  test('a type made of a function does not call it; a constant is there for its type', () => {
+    const makes = file(
+      'modules/x/domain/a.ts',
+      'export function make() {}\nexport const build = () => 1\nexport const LIST = [1] as const\n',
+    )
+    const unread = (path: string, text: string) =>
+      exportReaders([makes, file(path, text)]).unread.filter((id) => id.includes('/a.ts#'))
+    const functions = ['modules/x/domain/a.ts#build', 'modules/x/domain/a.ts#make']
+    for (const text of [
+      "import { build, LIST, make } from './a'\ntype A = [ReturnType<typeof make>, typeof build, typeof LIST]",
+      "import type * as a from './a'\ntype A = [typeof a.make, typeof a.build, typeof a.LIST]",
+      "type A = [typeof import('./a').make, typeof import('./a').build, typeof import('./a').LIST]",
+    ])
+      expect([text, unread('modules/x/domain/b.ts', text)]).toEqual([text, functions])
+    // One call is enough, whatever types are made besides.
+    const called =
+      "import { build, LIST, make } from './a'\ntype A = [typeof make, typeof LIST]\nmake()\nrun(build)"
+    expect(unread('modules/x/domain/b.ts', called)).toEqual([])
+    const own = [
+      'export function make() {}',
+      'type Made = ReturnType<typeof make>',
+      'export const LIST = [1] as const',
+      'type Item = (typeof LIST)[number]',
+    ].join('\n')
+    expect(exportReaders([file('modules/x/domain/a.ts', own)]).unread).toEqual([
+      'modules/x/domain/a.ts#make',
+    ])
+  })
+
+  test('nothing reads itself', () => {
+    const text = [
+      'export function walk() { walk() }',
+      'export const loop = () => loop()',
+      'export interface Tree { readonly next: Tree }',
+      'export class Box { copy() { return new Box() } }',
+      'export function helper() {}',
+      'export function outer() { helper() }',
+    ].join('\n')
+    expect(
+      exportReaders([file('modules/x/domain/a.ts', text)]).unread.map((id) => id.split('#')[1]),
+    ).toEqual(['Box', 'Tree', 'loop', 'outer', 'walk'])
   })
 
   test('its own file is a reader, a test seam is listed apart', () => {

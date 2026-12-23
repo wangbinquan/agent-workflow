@@ -1,6 +1,6 @@
 // RFC-519 — 托管技能工件、备用实例与写入围栏（RFC-294 S10）。
 //
-// 行为：托管技能工件的引用校验与旧工件拒绝；没拿到围栏的备用实例跳过收敛；写入围栏在执行权失效时抛错、在手时交出租约。
+// 行为：托管技能工件的引用校验；没拿到围栏的备用实例跳过收敛；写入围栏在执行权失效时抛错、在手时交出租约。
 // 位置与组合文件的形状由一般规则管（rfc515-composition-assembly-only、RFC-376 的分层门）。
 import { describe, expect, test } from 'bun:test'
 
@@ -13,7 +13,7 @@ import {
 } from '@/modules/system-operations/infrastructure/hostedExecutionControl'
 
 describe('RFC-519 ④ 行为', () => {
-  test('托管技能工件：暂存引用相符才交给工件属主，不符抛原错误；旧工件要先迁移；插件读写照传', async () => {
+  test('托管技能工件：暂存引用相符才交给工件属主，不符抛原错误；插件读写照传', async () => {
     const calls: unknown[] = []
     const resources = {
       pluginArtifacts: 'plugins',

@@ -89,9 +89,6 @@ export function decodeLegacyClarifyAnswerColumns(columns: {
     answerMap(values?: readonly ClarifyAnswer[]) {
       return answerProjection().answerMap(values)
     },
-    effectiveAnswers(submitted = answerProjection().answers, values = draftAnswers()) {
-      return answerProjection().effectiveAnswers(submitted, values)
-    },
     get content(): ClarifyAnswerContent {
       const value = answers()
       if (value.kind === 'absent') return { kind: 'absent' }
@@ -119,9 +116,6 @@ export function decodeLegacyClarifyAnswerColumns(columns: {
         answerProjection().answers ??
         ((value.kind === 'absent' ? [] : value.value) as ClarifyAnswer[])
       )
-    },
-    requireAnswerMap() {
-      return answerProjection().answerMap(this.requireAnswers())
     },
     requireEffectiveAnswers() {
       // follow-up 原先严格 JSON.parse，保留其失败语义。

@@ -112,7 +112,6 @@ async function resolveCommandProvider(lock?: Lock) {
     operationsRoot: Paths.databaseMigrationsDir,
     contract,
     liveSchema: persistenceSchemaBinding,
-    configPath: Paths.config,
     lockPath: Paths.lock,
     ...(lock === undefined ? {} : { lock }),
     sqliteOptions: {},

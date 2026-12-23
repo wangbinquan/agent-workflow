@@ -359,9 +359,11 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
       const tickets = await module.pause('provider-session-paused')
       expect(tickets).toHaveLength(1)
       expect(controller.signal.aborted).toBe(true)
-      expect(module.claimGate.isPaused).toBe(true)
       expect(() => module.claimGate.enter()).toThrow(
-        expect.objectContaining({ code: 'task-execution-shutting-down' }),
+        expect.objectContaining({
+          code: 'task-execution-shutting-down',
+          message: 'task execution admission is paused for provider-session freeze',
+        }),
       )
 
       expect(module.runtimeRegistry.release({ token: claim.token, controller })).toMatchObject({
@@ -370,7 +372,6 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
       module.runtimeRegistry.settle(claim.token)
       await module.runtimeRegistry.awaitStopped(tickets[0]!)
       module.resume()
-      expect(module.claimGate.isPaused).toBe(false)
       const reopened = module.claimGate.enter()
       module.claimGate.leave(reopened)
     })

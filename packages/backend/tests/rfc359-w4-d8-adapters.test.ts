@@ -459,7 +459,7 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
     expect(sameSubject).toMatchObject({ code: 'identity-already-linked' })
   })
 
-  test('OIDC：绑定邀请用户即激活；解绑判存在；用户不存在报 user-not-found', async () => {
+  test('OIDC：绑定邀请用户即激活；用户不存在报 user-not-found', async () => {
     const providerId = await seedProvider(harness.db, CLAIMS)
     const invited = await seedUser(harness.db, { status: 'invited' })
     const oidc = composeOidcIdentityOperations({

@@ -12,7 +12,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { nonInteractiveGitEnv } from '@/platform/execution/local/gitProcess'
+import { nonInteractiveGitEnv, runGit } from '@/platform/execution/local/gitProcess'
 import { envRecordGet } from '@agent-workflow/shared'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
@@ -59,6 +59,23 @@ describe('nonInteractiveGitEnv()', () => {
     )
     expect(envRecordGet(env, 'PATH', process.platform)).not.toBeUndefined()
   })
+})
+
+// RFC-735: a caller with variables of its own (an index file, an identity) adds them to these; the source check below cannot
+// tell adding from replacing.
+test('a git run with an environment of its own stays non-interactive', async () => {
+  for (const opts of [undefined, { env: { AW_PROBE: 'mine' } }]) {
+    const run = await runGit(
+      import.meta.dir,
+      ['-c', 'alias.surroundings=!env', 'surroundings'],
+      opts,
+    )
+    expect(run.exitCode).toBe(0)
+    const env = run.stdout.split('\n').map((line) => line.trim())
+    expect(env).toContain('GIT_TERMINAL_PROMPT=0')
+    expect(env.find((line) => line.startsWith('GIT_SSH_COMMAND='))).toContain('BatchMode=yes')
+    expect(env.includes('AW_PROBE=mine')).toBe(opts !== undefined)
+  }
 })
 
 describe('git spawn sites wire nonInteractiveGitEnv()', () => {

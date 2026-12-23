@@ -50,8 +50,6 @@ describe('RFC-349 shutdown seals task execution before the provider session clos
     gate.seal()
 
     expect(() => gate.pause()).not.toThrow()
-    expect(gate.isSealed).toBe(true)
-    expect(gate.isPaused).toBe(true)
   })
 
   test('a sealed gate still refuses new admissions and refuses to reopen', () => {
@@ -67,12 +65,9 @@ describe('RFC-349 shutdown seals task execution before the provider session clos
     const gate = new TaskClaimGate('generation-1')
     gate.pause()
 
-    expect(gate.isPaused).toBe(true)
-    expect(gate.isSealed).toBe(false)
     expect(() => gate.enter()).toThrow(/paused for provider-session freeze/)
 
     gate.resume()
-    expect(gate.isPaused).toBe(false)
     expect(() => gate.enter()).not.toThrow()
   })
 
@@ -136,7 +131,7 @@ describe('RFC-349 shutdown seals task execution before the provider session clos
       'identity:shutdown',
       'provider:close',
     ])
-    expect(gate.isSealed).toBe(true)
+    expect(() => gate.enter()).toThrow(/sealed for daemon shutdown/)
   })
 })
 

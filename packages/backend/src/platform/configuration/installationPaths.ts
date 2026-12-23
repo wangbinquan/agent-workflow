@@ -62,21 +62,12 @@ export const Paths = {
   get daemonLog() {
     return join(appHome(), 'logs', 'daemon.log')
   },
-  get skillsDir() {
-    return join(appHome(), 'skills')
-  },
   /** RFC-031: framework-managed plugin install root; one subdir per plugin row id. */
   get pluginsDir() {
     return join(appHome(), 'plugins')
   },
-  get worktreesDir() {
-    return join(appHome(), 'worktrees')
-  },
   get runsDir() {
     return join(appHome(), 'runs')
-  },
-  get snapshotsDir() {
-    return join(appHome(), 'snapshots')
   },
   get backupsDir() {
     return join(appHome(), 'backups')

@@ -188,6 +188,28 @@ describe('RFC-376 G7 added layer rules', () => {
       ]),
     ).toEqual([])
   })
+  // RFC-735: the retired lock of the task launch (RFC-486) forbade it for one folder.
+  test('only the assembly takes a binding of its module', () => {
+    const rules = (from: string, code: string) =>
+      moduleLayerViolations([sourceUnit(`packages/backend/src/modules/probe/${from}`, code)]).map(
+        (item) => item.rule,
+      )
+    for (const from of [
+      'application/launch/probe.ts',
+      'engine/node/probe.ts',
+      'infrastructure/local/probe.ts',
+    ])
+      for (const code of [
+        "import { mountProbe } from '@/modules/probe/inbound/http/routes'",
+        "import type { Probe } from '@/modules/probe/inbound/http/routes'",
+      ])
+        expect([from, code, rules(from, code)]).toEqual([from, code, ['own-inbound-import']])
+    for (const from of ['composition.ts', 'composition/http.ts', 'inbound/ws/probe.ts'])
+      expect([
+        from,
+        rules(from, "import { mountProbe } from '@/modules/probe/inbound/http/routes'"),
+      ]).toEqual([from, []])
+  })
   // RFC-735: the lock of development-automation was the only one that asked this; the rule asks every module.
   test('domain and public take nothing from the layers around them', () => {
     const outward = (layer: string, code: string) =>

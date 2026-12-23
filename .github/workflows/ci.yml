@@ -134,7 +134,6 @@ jobs:
           packages/backend/tests/rfc321-repository-publication-ratchet.test.ts
           packages/backend/tests/rfc349-functional-evidence.test.ts
           packages/backend/tests/review-dispatch-cci.test.ts
-          packages/backend/tests/rfc478-task-service-retirement.test.ts
           packages/backend/tests/architecture/rfc294-design-parity.test.ts
           packages/backend/tests/architecture/rfc317-architecture-ledgers.test.ts
           packages/backend/tests/architecture/rfc317-stale-assertion-invariants.test.ts

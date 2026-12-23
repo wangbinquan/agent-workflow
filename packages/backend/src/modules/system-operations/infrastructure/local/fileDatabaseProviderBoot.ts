@@ -2,27 +2,27 @@
 // step asks for it and is released whatever the outcome; epoch admission runs before the provider-move recovery and the
 // runtime preparation.
 import { dirname } from 'node:path'
-import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
+import {
+  prepareEpoch2DatabaseProviderRuntime,
+  type ResolveDatabaseProviderRuntimeOptions,
+} from '@/platform/persistence/databaseProviderRuntime'
+import type { OpenDbOptions } from '@/platform/persistence/sqlite/databaseClient'
 import { acquireLock } from '@/platform/execution/local/daemonLock'
-import type { DatabaseConfigurationPort } from '../../application/ports/databaseConfiguration'
-import type {
-  prepareDatabaseSchemaUpgrade,
-  DatabaseSchemaUpgradeOptions,
-} from '../databaseSchemaUpgradeCoordinator'
+import type { DaemonStartupLease } from '../../application/ports/daemonStartupLease'
 import { admitEpochBoot } from '../epochSwitch/bootAdmission'
 import { recoverEpoch2ProviderMove } from './epoch2ProviderMoveRecovery'
 import { createLocalBackupOperations } from './localBackupOperations'
 
-export type FileDatabaseBootPreparation = Omit<
-  DatabaseSchemaUpgradeOptions,
-  'readConfig' | 'writeConfig'
-> &
-  (
-    | { readonly configuration: DatabaseConfigurationPort; readonly configPath?: never }
-    | { readonly configuration?: never; readonly configPath?: string }
-  )
+export interface FileDatabaseBootPreparation extends ResolveDatabaseProviderRuntimeOptions {
+  readonly sqliteOptions: Omit<OpenDbOptions, 'path'>
+  readonly beforeSqliteOpen?: () => void | Promise<void>
+  readonly backupOnMigration?: boolean
+  readonly lockPath: string
+  /** Daemon start already owns this lock before pending restore. */
+  readonly lock?: Pick<DaemonStartupLease, 'release'>
+}
 
-export type PreparedFileDatabase = Awaited<ReturnType<typeof prepareDatabaseSchemaUpgrade>>
+export type PreparedFileDatabase = Awaited<ReturnType<typeof prepareEpoch2DatabaseProviderRuntime>>
 
 export async function prepareFileDatabaseProviderForBoot(
   input: FileDatabaseBootPreparation,

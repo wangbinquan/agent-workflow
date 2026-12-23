@@ -40,8 +40,8 @@ export async function prepareManualDatabaseMigration(
   options: ManualDatabaseMigrationOptions,
 ): Promise<PreparedManualDatabaseMigration> {
   const configuration = options.configuration
-  // Retain the original read-before-contract/preparation ordering. Recovery
-  // receives this same instance for its later provider activation/re-read.
+  // Retain the original read-before-contract/preparation ordering. A selected
+  // installation receives this same instance for its later provider activation/re-read.
   const config = await configuration.read()
   if (options.kind === 'selected') {
     return await prepareDatabaseProviderForBoot({
@@ -58,7 +58,6 @@ export async function prepareManualDatabaseMigration(
     operationsRoot: Paths.databaseMigrationsDir,
     contract,
     liveSchema,
-    configuration,
     lockPath: Paths.lock,
     sqliteOptions: { migrationsFolder: '' },
     backupOnMigration: loadConfig(Paths.config).backupOnMigration,

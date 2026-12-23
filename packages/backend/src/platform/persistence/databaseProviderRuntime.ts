@@ -30,10 +30,7 @@ import {
   createSqliteDatabaseOperationalAdapter,
   type DatabaseOperationalAdapter,
 } from './databaseOperationalAdapter'
-import type {
-  ResolvedDatabaseGeneration,
-  DatabaseGenerationBootstrapCandidate,
-} from './generationValidation'
+import type { ResolvedDatabaseGeneration } from './generationValidation'
 import {
   createPostgresqlDatabaseRuntime,
   type InstrumentedPostgresqlDatabaseRuntime,
@@ -475,16 +472,6 @@ export function resolveDatabaseProviderRuntimeForRestore(
   )
 }
 
-interface PrepareDatabaseProviderRuntimeOptions extends ResolveDatabaseProviderRuntimeOptions {
-  readonly candidate: DatabaseGenerationBootstrapCandidate
-  readonly history: PostgresqlMigrationHistory
-  readonly sqliteOptions: Omit<OpenDbOptions, 'path'>
-  readonly beforeSqliteOpen?: () => void | Promise<void>
-  readonly requireUpgradeLock: () => void | Promise<void>
-  /** RFC-716: the injected pre-migration copy (see `PreMigrationCopyRequest`). */
-  readonly preMigrationCopy?: PreMigrationCopyPort
-}
-
 type PreparedDatabaseProviderSchema =
   | {
       readonly provider: 'sqlite'
@@ -731,11 +718,6 @@ export async function prepareEpoch2DatabaseProviderRuntime(
   }
 }
 
-export async function prepareDatabaseProviderRuntime(
-  options: PrepareDatabaseProviderRuntimeOptions,
-): Promise<PreparedDatabaseProviderSchema> {
-  return await prepareEpoch2DatabaseProviderRuntime(options)
-}
 export type PreparedPostgresqlProviderSchema = Extract<
   PreparedDatabaseProviderSchema,
   { readonly provider: 'postgresql' }

@@ -267,7 +267,6 @@ export function composeGraphDevelopment(input: {
     }),
     accept: acceptance.accept,
     requestVerification: acceptance.requestVerification,
-    exportBasis: acceptance.exportBasis,
   }
   return graph
 }

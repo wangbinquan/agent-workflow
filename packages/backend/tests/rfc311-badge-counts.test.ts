@@ -168,10 +168,11 @@ describeEachProvider('RFC-311 — countPendingReviews oracle', (harness) => {
       addedAt: 1,
     })
 
-    // Decided version → run no longer awaiting; must not count.
+    // Decided version → run no longer awaiting; must not count, nor does a version of it nobody decided.
     await addTask(db, 't-decided', 'alice', 'running')
     await addReviewRun(db, 't-decided', 'run-decided', 'running')
     await addDocVersion(db, 't-decided', 'run-decided', 1, 'approved')
+    await addDocVersion(db, 't-decided', 'run-decided', 2, 'pending')
 
     // Pending doc on a terminal task → RFC-202 zombie filter drops it.
     await addTask(db, 't-done', 'alice', 'done')

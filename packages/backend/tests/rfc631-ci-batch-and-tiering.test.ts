@@ -326,7 +326,7 @@ describe('RFC-631 T6 — backend frontend+doc contract fast path & runBackendFul
     }
 
     expect(BACKEND_FRONTEND_CONTRACT_TESTS.length).toBeGreaterThanOrEqual(50)
-    expect(BACKEND_DOC_CONTRACT_TESTS).toHaveLength(19)
+    expect(BACKEND_DOC_CONTRACT_TESTS).toHaveLength(18)
     expect(BACKEND_FRONTEND_FAST_PATH_TESTS.length).toBeGreaterThanOrEqual(
       BACKEND_FRONTEND_CONTRACT_TESTS.length,
     )

@@ -85,7 +85,7 @@ export interface PlacedLock extends SourceLock {
   readonly compact?: true
 }
 
-/** What a table of placed locks finds broken, each clause under the name of its place. */
+/** What a table of placed locks finds broken, each clause under the name of its place. A place that is gone locks nothing. */
 export function brokenPlaces(
   read: (path: string) => string,
   locks: Readonly<Record<string, PlacedLock>>,
@@ -93,6 +93,7 @@ export function brokenPlaces(
   return Object.entries(locks).flatMap(([name, lock]) => {
     const file = read(lock.at)
     const region = lock.within === undefined ? file : regionOf(file, ...lock.within)
+    if (region === '') return [`${name}: nothing to read`]
     return brokenClauses(lock.compact ? region.replace(/\s+/g, '') : region, lock).map(
       (clause) => `${name}: ${clause}`,
     )

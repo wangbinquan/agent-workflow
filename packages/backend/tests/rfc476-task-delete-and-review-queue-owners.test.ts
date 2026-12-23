@@ -23,6 +23,7 @@ import { recoverInterruptedTaskDeletes as composedRecovery } from '@/modules/tas
 import { recoverInterruptedTaskDeletes } from '@/modules/task-execution/infrastructure/taskDeleteRecovery'
 import * as taskExecutionParticipants from '@/modules/task-execution/public/participants'
 import * as taskExecutionQueries from '@/modules/task-execution/public/queries'
+import { livePromises } from './helpers/livePromises'
 const SRC = resolve(import.meta.dir, '..', 'src')
 const TE = 'modules/task-execution/'
 const CO = 'modules/collaboration/'
@@ -400,5 +401,14 @@ describe('RFC-476 —— 评审变更队列的行为', () => {
     const next = taskReviewMutationQueue.serialize(id, { run: async () => 'ok' })
     await expect(failing).rejects.toThrow('rfc476 probe failure')
     expect(await next).toBe('ok')
+  })
+
+  test('做完的工作不在进程里留下东西', async () => {
+    const queue = createTaskReviewMutationQueue()
+    const before = livePromises()
+    for (let index = 0; index < 5_000; index += 1) await queue.run(`task-${index}`, async () => {})
+    expect(livePromises() - before).toBeLessThan(500)
+    // The queue outlives the count, and with it whatever it might have kept.
+    await queue.run('task-0', async () => {})
   })
 })

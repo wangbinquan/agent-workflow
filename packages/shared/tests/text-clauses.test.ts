@@ -90,10 +90,9 @@ describe('source locks', () => {
       'load: missing: rows(db)',
       'load: forbidden: tx',
     ])
-    // A place whose file or region is gone says nothing the lock asks for.
-    expect(brokenPlaces(() => '', locks)).toEqual([
-      'save: missing: rows(tx,)',
-      'load: missing: rows(db)',
-    ])
+    // A place whose file or region is gone would keep every `never` for free.
+    const gone = ['save: nothing to read', 'load: nothing to read']
+    expect(brokenPlaces(() => '', locks)).toEqual(gone)
+    expect(brokenPlaces(() => 'function store() {}\n', locks)).toEqual(gone)
   })
 })

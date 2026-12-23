@@ -100,7 +100,6 @@ export const BACKEND_DOC_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc310-ac-evidence-index.test.ts',
   'packages/backend/tests/rfc321-repository-publication-ratchet.test.ts',
   'packages/backend/tests/rfc349-functional-evidence.test.ts',
-  'packages/backend/tests/rfc478-task-service-retirement.test.ts',
 ] as const)
 
 /**

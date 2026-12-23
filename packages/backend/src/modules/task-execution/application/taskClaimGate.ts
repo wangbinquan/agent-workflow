@@ -85,14 +85,6 @@ export class TaskClaimGate {
     this.paused = true
   }
 
-  get isSealed(): boolean {
-    return this.sealed
-  }
-
-  get isPaused(): boolean {
-    return this.paused
-  }
-
   /**
    * Reversible provider-session admission freeze. Existing permits drain.
    *

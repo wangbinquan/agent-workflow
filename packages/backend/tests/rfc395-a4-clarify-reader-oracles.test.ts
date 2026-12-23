@@ -219,9 +219,8 @@ describe('RFC-395 A4 HEAD inline-reader oracles', () => {
         const values = headStrict(round) as Array<{ questionId: string }>
         return new Map(values.map((value) => [value.questionId, value]))
       }
-      expect(outcome(() => decodeLegacyClarifyAnswerColumns(round).requireAnswerMap())).toEqual(
-        outcome(headMap),
-      )
+      const columns = decodeLegacyClarifyAnswerColumns(round)
+      expect(outcome(() => columns.answerMap(columns.requireAnswers()))).toEqual(outcome(headMap))
     }
   })
 })

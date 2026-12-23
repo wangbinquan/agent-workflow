@@ -272,11 +272,10 @@ describe('RFC-517 ④ 行为', () => {
       'task execution module disposal requires a reason',
     )
     expect(await module.pause('freeze')).toEqual([])
-    expect(module.claimGate.isPaused).toBe(true)
+    expect(() => module.claimGate.enter()).toThrow('paused for provider-session freeze')
     module.resume()
-    expect(module.claimGate.isPaused).toBe(false)
+    module.claimGate.leave(module.claimGate.enter())
     expect(await module.dispose('stop')).toEqual([])
-    expect(module.claimGate.isSealed).toBe(true)
     await expect(module.claim({ db: {} as never, intentId: 'intent-2' })).rejects.toThrow(
       'task execution admission is sealed for daemon shutdown',
     )
@@ -287,7 +286,7 @@ describe('RFC-517 ④ 行为', () => {
       const module = new TaskExecutionModule(`rfc517-shutdown-${budgetMs}`)
       const controller = createTaskExecutionShutdownController(module)
       expect(await controller.shutdownActive('rfc517-stop', budgetMs)).toEqual([])
-      expect([budgetMs, module.claimGate.isSealed]).toEqual([budgetMs, true])
+      expect(() => module.claimGate.enter(), String(budgetMs)).toThrow('sealed for daemon shutdown')
     }
   })
 })

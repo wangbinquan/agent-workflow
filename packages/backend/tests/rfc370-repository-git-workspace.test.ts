@@ -77,7 +77,7 @@ async function fixture() {
 }
 
 describe('RFC-370 complete selected repository Git workspace', () => {
-  test('all seven SC operations retain selection, exclusion, preview ACK, options and publication session', async () => {
+  test('all six SC operations retain selection, exclusion, preview ACK, options and publication session', async () => {
     const f = await fixture()
     writeFileSync(join(f.repo, 'keep.txt'), 'visible\n')
     writeFileSync(join(f.repo, 'tracked.tmp'), 'excluded\n')

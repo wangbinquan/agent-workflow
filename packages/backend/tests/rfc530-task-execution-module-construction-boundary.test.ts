@@ -32,9 +32,8 @@ describe('RFC-530 — SQLite 的执行绑定在绑定时构造', () => {
     const db = {} as never
     const closed = composeProcessTaskExecutionBinding({ db, daemonGeneration: 'rfc530-generation' })
     await closed.module.dispose('rfc530-provider-switch')
-    expect(closed.module.claimGate.isSealed).toBe(true)
+    expect(() => closed.module.claimGate.enter()).toThrow('sealed for daemon shutdown')
     const next = composeProcessTaskExecutionBinding({ db, daemonGeneration: 'rfc530-generation' })
-    expect(next.module.claimGate.isSealed).toBe(false)
-    expect(next.module.claimGate.isPaused).toBe(false)
+    expect(() => next.module.claimGate.enter()).not.toThrow()
   })
 })

@@ -428,9 +428,6 @@ describe('RFC-507 ④ 迁出的用例行为不变', () => {
     expect(await acceptance.verificationProfiles()).toEqual([
       { id: 'p1', name: 'P1', revision: 2, digest: 'p1@2' },
     ])
-    expect(await acceptance.exportBasis('design-1', 'basis-1')).toEqual([
-      { path: 'design.md', digest: 'x' },
-    ] as never)
     const profiles = {
       list: async () => [
         { id: 'p1', name: 'P1', publishedRevision: 2, archivedAt: null },

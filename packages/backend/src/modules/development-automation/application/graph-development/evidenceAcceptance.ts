@@ -8,7 +8,6 @@ import {
   graphExpectationConfirmed,
   type GraphVerificationBinding,
   repositoryMaterializationCommit,
-  type GraphImplementationBasis,
 } from '@agent-workflow/shared'
 import type {
   CandidateDeliveryParticipant,
@@ -274,9 +273,6 @@ export function createGraphEvidenceAcceptance(deps: GraphEvidenceAcceptanceDepen
         payloadRef: payload,
         withdrawReview: false,
       })
-    },
-    async exportBasis(id: string, basisId: string): Promise<GraphImplementationBasis['files']> {
-      return (await commands.basis(id, basisId)).basis.files
     },
   }
 }

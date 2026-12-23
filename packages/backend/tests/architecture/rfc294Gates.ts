@@ -586,6 +586,7 @@ export type ModuleLayerRule =
   | 'inbound-db-import'
   | 'inbound-context-internal-import'
   | 'inbound-own-adapter-import'
+  | 'own-inbound-import'
   | 'persistence-surface-import'
   | 'application-persistence-type-import'
 export interface ModuleLayerViolation {
@@ -656,6 +657,14 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
       !PERSISTENCE_SURFACE.test(edge.target)
     )
       push('inbound-own-adapter-import')
+    // RFC-735: it calls inwards, and only the assembly that mounts it takes it. `domain/` and `public/` are asked by
+    // `outwardLayerImports`.
+    if (
+      ['application', 'engine', 'infrastructure'].includes(layer ?? '') &&
+      to?.context === from.context &&
+      to.rest.startsWith('inbound/')
+    )
+      push('own-inbound-import')
   }
   return [...found.values()].sort((a, b) => moduleLayerKey(a).localeCompare(moduleLayerKey(b)))
 }

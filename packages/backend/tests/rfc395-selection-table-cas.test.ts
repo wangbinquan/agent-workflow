@@ -166,9 +166,10 @@ describeEachProvider('RFC-395 selection table CAS', (h) => {
       generationSeq: 1,
       selectedAt: 23,
     })
-    await expect(transaction((tx) => participant.apply(tx, [change('r2', 0)]))).rejects.toThrow(
-      'changed concurrently',
-    )
+    for (const stale of [change('r2', 0), change('r2', 1, 1)])
+      await expect(transaction((tx) => participant.apply(tx, [stale]))).rejects.toThrow(
+        'changed concurrently',
+      )
     const clearedRevision = await reader.revision('t', slot)
     expect(clearedRevision).toBe(2)
     await transaction((tx) => participant.apply(tx, [change('r2', clearedRevision, 1)]))

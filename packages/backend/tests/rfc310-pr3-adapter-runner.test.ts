@@ -244,6 +244,18 @@ describeEachProvider(
         expect(denied.failure.code).toBe('operation-not-declared')
         expect(denied.failure.category).toBe('configuration')
       }
+      // Without an adapter there is nobody to publish the questions through: said so, not sent anywhere.
+      expect(
+        await fx.materializer.publishQuestions({
+          missionId,
+          questionSetRef: fresh.questionSetRef,
+          channel: 'requirement-source',
+          adapterBindingRef: null,
+        }),
+      ).toMatchObject({
+        ok: false,
+        failure: { category: 'configuration', code: 'requirement-source-not-wired' },
+      })
     }, 120_000)
 
     test('T38 refresh: preview detects source revision change; apply lands a new generation and resets cells', async () => {

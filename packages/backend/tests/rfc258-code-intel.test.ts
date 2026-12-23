@@ -332,12 +332,13 @@ describe('ScipIndexCache — weight eviction and oversize refusal (P1-9⑥)', ()
           })),
         },
       ])
+    const weights = [600, 600, 300, 300, 600]
     let which = 0
     const cache = new ScipIndexCache({
       probeIndexer: availableProbe,
       runIndexer: async () => ({
         ok: true,
-        scipBytes: which++ === 0 ? heavy(600, 'a.ts') : heavy(600, 'b.ts'),
+        scipBytes: heavy(weights[which++]!, `f${which}.ts`),
       }),
       maxTotalWeight: 1000,
     })
@@ -354,8 +355,16 @@ describe('ScipIndexCache — weight eviction and oversize refusal (P1-9⑥)', ()
     // total 1200 > 1000 budget → the older d1 entry was evicted, d2 kept
     await cache.get({ ...base, snapshot: 'd2' })
     expect(which).toBe(2)
-    await cache.get({ ...base, snapshot: 'd1' })
+    // d1's weight is given back: 600 + 300 fits, so d3 costs nobody its place
+    await cache.get({ ...base, snapshot: 'd3' })
+    await cache.get({ ...base, snapshot: 'd2' })
     expect(which).toBe(3)
+    // d4 does not fit any more: d3 goes, d2 was asked for later and stays
+    await cache.get({ ...base, snapshot: 'd4' })
+    await cache.get({ ...base, snapshot: 'd2' })
+    expect(which).toBe(4)
+    await cache.get({ ...base, snapshot: 'd1' })
+    expect(which).toBe(5)
   })
 
   test('a single index above the byte cap is refused, not cached', async () => {

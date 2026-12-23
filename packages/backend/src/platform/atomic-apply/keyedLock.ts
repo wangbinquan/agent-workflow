@@ -18,6 +18,5 @@ export function createAtomicApplyLock() {
         if (locks.get(key) === chain) locks.delete(key)
       }
     },
-    size: () => locks.size,
   }
 }
