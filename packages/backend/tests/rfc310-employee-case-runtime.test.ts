@@ -7,7 +7,7 @@ import {
   legacyShapedReactionWiring,
   legacyShapedReactionExecution,
 } from './helpers/legacyShapedReactionExecution'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -21,6 +21,7 @@ import {
 import { createDevelopmentEmployeeCaseWorkspaceDetailReader } from '@/modules/development-automation/composition/digitalEmployeeWorkspace'
 import { composeDevelopmentEmployeeCaseDetailProjection } from '@/modules/development-automation/composition/employeeCaseDetailProjection'
 import { composeDigitalEmployee } from '@/modules/digital-employee/composition'
+import { createDigitalEmployeeAuthoringPersistence } from '@/modules/digital-employee/infrastructure/authoringStore'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
 import {
   DigitalEmployeeRuntimeService,
@@ -510,41 +511,57 @@ describe('RFC-310 stateful employee Case runtime', () => {
           workScope: { kind: 'repository', repositoryId: 'repo-planning' },
         },
       })
-      const employeeRef = { id: employee.id, revision: employee.revision }
-      const launch = (
-        subjectRef: string,
-        request: Record<string, unknown>,
-        materialArtifactRefs: readonly string[] = [],
-      ) =>
-        module.runtime!.commands.launch({
-          employeeRef,
-          primaryContextTypeId: 'development.issue-handling',
-          primaryContextSchemaVersion: 1,
-          primaryContextState: 'active',
-          primaryContextJson: JSON.stringify({
-            status: 'active',
-            subjectRef,
-            repositoryRef: 'repo-planning',
-            request,
-            materialArtifactRefs,
-          }),
-          artifactRefs: materialArtifactRefs,
-          workSubject: { typeId: 'work-request', subjectRef },
+      const { employeeContextRecords } = tablesOf(db)
+      /** Today's start refuses an external id without its acquisition tool, so such a case is a text case whose stored request is changed. */
+      const launch = async (
+        name: string,
+        body: string,
+        stored?: { externalId: string; materialArtifactRefs: readonly string[] },
+      ) => {
+        const launched = await module.runtime!.commands.launchWork({
+          employeeId: employee.id,
+          actorUserId: 'planning-author',
+          intake: {
+            name,
+            kind: 'body',
+            target: { repositoryId: 'repo-planning' },
+            body,
+            externalId: null,
+            uploads: [],
+            idempotencyKey: `manual-work:${name}`,
+          },
         })
-      const healthy = await launch('BODY-1', {
-        kind: 'body',
-        body: '正文输入应由平台材料节点处理',
-        externalId: null,
-        uploads: [],
-        executionOptions: {},
-      })
+        if (stored === undefined) return launched
+        const context = (await first(
+          db
+            .select()
+            .from(employeeContextRecords)
+            .where(eq(employeeContextRecords.caseId, launched.caseRef.id)),
+        ))!
+        const state = JSON.parse(context.stateJson) as { request: Record<string, unknown> }
+        await db
+          .update(employeeContextRecords)
+          .set({
+            stateJson: JSON.stringify({
+              ...state,
+              request: {
+                ...state.request,
+                kind: 'external-id',
+                body: null,
+                externalId: stored.externalId,
+              },
+              materialArtifactRefs: stored.materialArtifactRefs,
+            }),
+            artifactRefsJson: JSON.stringify(stored.materialArtifactRefs),
+          })
+          .where(eq(employeeContextRecords.id, context.id))
+        return launched
+      }
+      const healthy = await launch('BODY-1', '正文输入应由平台材料节点处理')
       now += 1
-      const invalid = await launch('EXTERNAL-1', {
-        kind: 'external-id',
-        body: null,
+      const invalid = await launch('EXTERNAL-1', '外部编号需求', {
         externalId: 'EXTERNAL-1',
-        uploads: [],
-        executionOptions: {},
+        materialArtifactRefs: [],
       })
 
       const planned = await module.runtime!.worker.planOneReaction()
@@ -575,17 +592,10 @@ describe('RFC-310 stateful employee Case runtime', () => {
       now += 1
       const legacyMaterialRef =
         '.agent-workflow/inputs/requirements/legacy-child/external/issue-8.md'
-      const legacyPlatformRecovery = await launch(
-        'INVOCATION-LEGACY-PLATFORM',
-        {
-          kind: 'external-id',
-          body: null,
-          externalId: 'ISSUE-8',
-          uploads: [],
-          executionOptions: {},
-        },
-        [legacyMaterialRef],
-      )
+      const legacyPlatformRecovery = await launch('INVOCATION-LEGACY-PLATFORM', '旧版协作需求', {
+        externalId: 'ISSUE-8',
+        materialArtifactRefs: [legacyMaterialRef],
+      })
       const legacyPlatformRecoveryRow = (await first(
         db
           .select()
@@ -629,13 +639,7 @@ describe('RFC-310 stateful employee Case runtime', () => {
         activeRoundId: legacyRecoveredRound,
       })
 
-      const recoverable = await launch('BODY-RECOVERABLE', {
-        kind: 'body',
-        body: '精确工具暂时不可用后应自动恢复规划',
-        externalId: null,
-        uploads: [],
-        executionOptions: {},
-      })
+      const recoverable = await launch('BODY-RECOVERABLE', '精确工具暂时不可用后应自动恢复规划')
       now += 1
       const recoverableRow = (await first(
         db.select().from(employeeCases).where(eq(employeeCases.id, recoverable.caseRef.id)),
@@ -1313,7 +1317,6 @@ describe('RFC-310 stateful employee Case runtime', () => {
           toolOverrides: [],
         },
       })
-      const employeeRef = { id: employee.id, revision: employee.revision }
       const quorumJob = await module.commands.createJobTemplate({
         typeRef,
         actorUserId: 'author',
@@ -1380,10 +1383,6 @@ describe('RFC-310 stateful employee Case runtime', () => {
           toolOverrides: [],
         },
       })
-      const quorumEmployeeRef = {
-        id: quorumEmployee.id,
-        revision: quorumEmployee.revision,
-      }
       const allJob = await module.commands.createJobTemplate({
         typeRef,
         actorUserId: 'author',
@@ -1442,33 +1441,42 @@ describe('RFC-310 stateful employee Case runtime', () => {
           toolOverrides: [],
         },
       })
-      const allEmployeeRef = { id: allEmployee.id, revision: allEmployee.revision }
-
-      const launched = await runtime.commands.launch({
-        employeeRef,
-        primaryContextTypeId: 'development.issue-handling',
-        primaryContextSchemaVersion: 1,
-        primaryContextState: 'active',
-        primaryContextJson: JSON.stringify({
-          status: 'active',
-          subjectRef: 'REQ-42',
-          repositoryRef: 'repo-1',
-          request: {
-            kind: 'body-and-files',
-            body: '实现一个确定性的数字员工运行链',
+      const launchText = (employeeId: string, name: string, body: string) =>
+        runtime.commands.launchWork({
+          employeeId,
+          actorUserId: 'author',
+          intake: {
+            name,
+            kind: 'body',
+            target: { repositoryId: 'repo-1' },
+            body,
             externalId: null,
-            uploads: [
-              {
-                artifactRef: 'input-artifact-1',
-                targetPath: 'docs/requirements/REQ-42.md',
-                originalName: 'REQ-42.md',
-              },
-            ],
+            uploads: [],
+            idempotencyKey: `manual-work:${name}`,
           },
-          materialArtifactRefs: [],
-        }),
-        artifactRefs: ['input-artifact-1'],
-        workSubject: { typeId: 'work-request', subjectRef: 'REQ-42' },
+        })
+      const executionPolicies = createDigitalEmployeeAuthoringPersistence(db)
+
+      const requirementFile = join(appHome, 'REQ-42.md')
+      writeFileSync(requirementFile, '# REQ-42\n')
+      const upload = await module.inputUploads.create({
+        absolutePath: requirementFile,
+        originalName: 'REQ-42.md',
+        actorUserId: 'author',
+        idempotencyKey: null,
+      })
+      const launched = await runtime.commands.launchWork({
+        employeeId: employee.id,
+        actorUserId: 'author',
+        intake: {
+          name: 'REQ-42',
+          kind: 'body-and-files',
+          target: { repositoryId: 'repo-1' },
+          body: '实现一个确定性的数字员工运行链',
+          externalId: null,
+          uploads: [{ uploadRef: upload.id, targetPath: 'docs/requirements/REQ-42.md' }],
+          idempotencyKey: 'manual-work:REQ-42',
+        },
       })
       expect(launched.state).toBe('active')
       expect(JSON.parse(launched.projectionJson)).toMatchObject({
@@ -1817,26 +1825,11 @@ describe('RFC-310 stateful employee Case runtime', () => {
       // Persist the quorum path as a second real parent Case. Two of three child
       // completions satisfy the join; the remaining channel is detached and a
       // late result is retained as observation-only evidence.
-      const quorumLaunched = await runtime.commands.launch({
-        employeeRef: quorumEmployeeRef,
-        primaryContextTypeId: 'development.issue-handling',
-        primaryContextSchemaVersion: 1,
-        primaryContextState: 'active',
-        primaryContextJson: JSON.stringify({
-          status: 'active',
-          subjectRef: 'REQ-QUORUM',
-          repositoryRef: 'repo-1',
-          request: {
-            kind: 'body',
-            body: '由三个独立数字员工中的任意两个完成协同修复',
-            externalId: null,
-            uploads: [],
-          },
-          materialArtifactRefs: [],
-        }),
-        artifactRefs: [],
-        workSubject: { typeId: 'work-request', subjectRef: 'REQ-QUORUM' },
-      })
+      const quorumLaunched = await launchText(
+        quorumEmployee.id,
+        'REQ-QUORUM',
+        '由三个独立数字员工中的任意两个完成协同修复',
+      )
       await drainWorker(runtime.worker)
       const quorumParentRow = (await first(
         db.select().from(employeeCases).where(eq(employeeCases.id, quorumLaunched.caseRef.id)),
@@ -1928,26 +1921,11 @@ describe('RFC-310 stateful employee Case runtime', () => {
       ).toEqual([expect.objectContaining({ milestoneType: 'observed-late' })])
       expect(quorumProjection.inbox).toHaveLength(quorumInboxCountAfterJoin)
 
-      const allLaunched = await runtime.commands.launch({
-        employeeRef: allEmployeeRef,
-        primaryContextTypeId: 'development.issue-handling',
-        primaryContextSchemaVersion: 1,
-        primaryContextState: 'active',
-        primaryContextJson: JSON.stringify({
-          status: 'active',
-          subjectRef: 'REQ-ALL',
-          repositoryRef: 'repo-1',
-          request: {
-            kind: 'body',
-            body: '等待两个数字员工全部完成协同修复',
-            externalId: null,
-            uploads: [],
-          },
-          materialArtifactRefs: [],
-        }),
-        artifactRefs: [],
-        workSubject: { typeId: 'work-request', subjectRef: 'REQ-ALL' },
-      })
+      const allLaunched = await launchText(
+        allEmployee.id,
+        'REQ-ALL',
+        '等待两个数字员工全部完成协同修复',
+      )
       await drainWorker(runtime.worker)
       const allParentRow = (await first(
         db.select().from(employeeCases).where(eq(employeeCases.id, allLaunched.caseRef.id)),
@@ -2009,26 +1987,11 @@ describe('RFC-310 stateful employee Case runtime', () => {
         blockReason: null,
       })
 
-      const partialLaunched = await runtime.commands.launch({
-        employeeRef: quorumEmployeeRef,
-        primaryContextTypeId: 'development.issue-handling',
-        primaryContextSchemaVersion: 1,
-        primaryContextState: 'active',
-        primaryContextJson: JSON.stringify({
-          status: 'active',
-          subjectRef: 'REQ-PARTIAL',
-          repositoryRef: 'repo-1',
-          request: {
-            kind: 'body',
-            body: '验证法定人数在部分成功后变得不可满足',
-            externalId: null,
-            uploads: [],
-          },
-          materialArtifactRefs: [],
-        }),
-        artifactRefs: [],
-        workSubject: { typeId: 'work-request', subjectRef: 'REQ-PARTIAL' },
-      })
+      const partialLaunched = await launchText(
+        quorumEmployee.id,
+        'REQ-PARTIAL',
+        '验证法定人数在部分成功后变得不可满足',
+      )
       await drainWorker(runtime.worker)
       const partialParentRow = (await first(
         db.select().from(employeeCases).where(eq(employeeCases.id, partialLaunched.caseRef.id)),
@@ -2121,7 +2084,8 @@ describe('RFC-310 stateful employee Case runtime', () => {
         (channel: { childCaseId: string }) => channel.childCaseId,
       )
       await drainWorker(runtime.worker)
-      now += (await module.queries.getExecutionPolicy()).content.externalWaitDeadlineMs + 1
+      now +=
+        (await executionPolicies.getCurrentExecutionPolicy())!.content.externalWaitDeadlineMs + 1
       expect(await runtime.worker.publishOneChannelResult()).toBe('completed')
       expect(await runtime.worker.publishOneChannelResult()).toBe('completed')
       for (let index = 0; index < 8; index += 1) await runtime.worker.pumpOneDelivery()
@@ -2264,15 +2228,18 @@ describe('RFC-310 stateful employee Case runtime', () => {
       await drainWorker(runtime.worker)
 
       retryLimits = { defaultNodeRetries: 5, sessionRestartBudget: 2 }
-      const updatedPolicy = await module.queries.getExecutionPolicy()
-      expect(updatedPolicy).toMatchObject({
+      // The next start freezes the changed limits as a new policy revision; a start with the same limits reuses it.
+      for (const name of ['REQ-LIMITS', 'REQ-SAME-LIMITS']) {
+        const started = await launchText(employee.id, name, '按当前全局重试上限启动')
+        expect(JSON.parse(started.projectionJson).case.executionPolicyRevision).toBe(2)
+        await runtime.commands.terminate(started.caseRef.id, 'cancelled')
+      }
+      await drainWorker(runtime.worker)
+      expect(await executionPolicies.getCurrentExecutionPolicy()).toMatchObject({
         revision: 2,
         content: { sameSceneAttempts: 5, freshSceneAttempts: 2 },
       })
-      const preview = await runtime.commands.previewPolicyUpgrade(
-        launched.caseRef.id,
-        updatedPolicy.revision,
-      )
+      const preview = await runtime.commands.previewPolicyUpgrade(launched.caseRef.id, 2)
       const upgraded = await runtime.commands.applyPolicyUpgrade(preview)
       expect(JSON.parse(upgraded.projectionJson).case.executionPolicyRevision).toBe(2)
 
@@ -2339,31 +2306,15 @@ describe('RFC-310 stateful employee Case runtime', () => {
       ).toEqual({ state: 'cancelled' })
 
       retryLimits = { defaultNodeRetries: 0, sessionRestartBudget: 0 }
-      const latestPolicy = await module.queries.getExecutionPolicy()
-      expect(latestPolicy).toMatchObject({
+      corruptOutputsRemaining = 1
+      const terminalOnFailure = await launchText(
+        employee.id,
+        'REQ-43',
+        '验证失败耗尽后按全局策略直接结束',
+      )
+      expect(await executionPolicies.getCurrentExecutionPolicy()).toMatchObject({
         revision: 3,
         content: { sameSceneAttempts: 0, freshSceneAttempts: 0 },
-      })
-      corruptOutputsRemaining = 1
-      const terminalOnFailure = await runtime.commands.launch({
-        employeeRef,
-        primaryContextTypeId: 'development.issue-handling',
-        primaryContextSchemaVersion: 1,
-        primaryContextState: 'active',
-        primaryContextJson: JSON.stringify({
-          status: 'active',
-          subjectRef: 'REQ-43',
-          repositoryRef: 'repo-1',
-          request: {
-            kind: 'body',
-            body: '验证失败耗尽后按全局策略直接结束',
-            externalId: null,
-            uploads: [],
-          },
-          materialArtifactRefs: [],
-        }),
-        artifactRefs: [],
-        workSubject: { typeId: 'work-request', subjectRef: 'REQ-43' },
       })
       await drainWorker(runtime.worker)
       expect(await runtime.worker.pumpOneDelivery()).toBe(false)

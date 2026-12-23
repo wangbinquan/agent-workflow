@@ -247,16 +247,14 @@ describe('RFC-368 T10/T12/T14 —— Reaction 结算', () => {
     })
 
     test('诊断 sink 在数字员工侧裁剪：工作区路径改相对、栈帧整行丢弃', async () => {
-      const ports = composeReactionArtifactPorts(
-        createReactionArtifactPersistence(harness.db),
-        () => 1,
-      )
+      const artifacts = createReactionArtifactPersistence(harness.db)
+      const ports = composeReactionArtifactPorts(artifacts, () => 1)
       const ref = await ports.diagnosticsSink.put({
         errorCode: 'boom',
         errorDetail: 'failed at /wt/task/src/a.ts\n    at run (/wt/task/src/a.ts:1:2)',
         workspaceRoot: '/wt/task',
       })
-      expect(await ports.diagnostics.read(ref)).toBe('boom: failed at src/a.ts')
+      expect(await artifacts.read(ref)).toBe('boom: failed at src/a.ts')
     })
   })
 })

@@ -18,6 +18,7 @@ import { createMissionPersistence } from '../src/modules/development-automation/
 import { buildPr2Fixture, JAVA_CELLS, type Pr2Fixture } from './helpers/rfc310Pr2Fixture'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
 import { describeEachProvider } from './helpers/eachProvider'
+import { missionEffectState } from './helpers/developmentEffects'
 
 // RFC-714: recovery drives through the composition's single-flight drive; these cases drive the bare driver.
 const recoverMissions = (deps: ReconcileDeps, readers: Parameters<typeof recoverWithDrive>[1]) =>
@@ -127,8 +128,8 @@ describeEachProvider('rfc310 pr2 recovery', (harness) => {
 
     const report = await recoverMissions(f.deps({}), readersOf(f))
     expect(report.invalidatedEffects).toBe(1)
-    expect((await f.store.getEffect(stale.effect.id))!.state).toBe('invalidated')
-    expect((await f.store.getEffect(current.effect.id))!.state).toBe('prepared')
+    expect(await missionEffectState(harness.db, missionId, stale.effect.id)).toBe('invalidated')
+    expect(await missionEffectState(harness.db, missionId, current.effect.id)).toBe('prepared')
   })
 
   test('due wakes fire (ordinal preserved) and drive an ordinary reconcile', async () => {

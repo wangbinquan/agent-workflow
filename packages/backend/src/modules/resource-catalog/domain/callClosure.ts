@@ -1,6 +1,6 @@
 // RFC-454 — the stored call-closure codec (`tasks.ref_closure_json`): the frozen snapshot of the resource-catalog
-// definitions (workflows, workgroups) a call tree launches with. Moved verbatim from task-execution's
-// `infrastructure/legacyCallClosure.ts` (which keeps the freeze walk that reads the rows): resource-catalog's workflow
+// definitions (workflows, workgroups) a call tree launches with. Moved verbatim from task-execution, which keeps the
+// freeze walk that writes it (`application/taskExecutionCallClosure.ts`): resource-catalog's workflow
 // validator and task-execution's child launches both read it, and resource-catalog → task-execution is not a target
 // DAG edge (the validator used to reach it through `services/execution/closure`). Pure: shared types only.
 

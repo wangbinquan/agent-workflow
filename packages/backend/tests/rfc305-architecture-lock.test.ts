@@ -865,7 +865,7 @@ describe('RFC-305 reusable-authority fences', () => {
     expect(scheduled).toContain('.delegatedRequests.forSchedule({')
     expect(scheduled).toContain('invocation,')
     expect(webhook).toContain('.delegatedRequests.forWebhook({')
-    expect(webhook).toContain("'webhook'")
+    expect(webhook).toContain("type: 'event',")
     expect(eventAutomation).toContain('delegatedRequests.forEventAutomation(input)')
     expect(eventAutomation).toContain("throw new Error('foreign-event-automation-context')")
   })

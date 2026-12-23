@@ -1,8 +1,8 @@
 // RFC-437：自 services/webhook/webhookDispatch.ts 迁入 integration application；依赖改从 owner 取。
 // RFC-257 T6 — Webhook response execution service（design §0/§4/§5）。
 // 生产入口只使用 dispatchSubscription：一条 Event Center Delivery 精确执行一条
-// 已匹配规则，绝不重扫 endpoint，也不修改共享 Webhook audit 状态。旧 dispatch
-// 仅为存量嵌入方/回归夹具保留。每个执行结果仍写一条 fires 行；启动唯一收口 =
+// 已匹配规则，绝不重扫 endpoint，也不修改共享 Webhook audit 状态。
+// 每个执行结果仍写一条 fires 行；启动唯一收口 =
 // startExecution（RFC-243 门面）。执行器调用面位于 provider 中立的
 // webhookDispatchRuntime，并由 rfc243-executor-facade.test.ts 的手工清单锁定。
 //
@@ -10,8 +10,6 @@
 // 串行化「supersede 判定 → 熔断评估 → 启动 → 落库」全段。dispatch 全程多
 // await 点（DB / clone / cancel 5s 轮询），无互斥则两并发同流事件会双取消旧
 // 任务后各自启动 —— 双任务存活且 fires 链出孤儿。
-import { ulid } from 'ulid'
-
 import type { Actor } from './ports/actor'
 import type {
   DelegatedRequestAuthorityFactory,
@@ -22,14 +20,10 @@ import type {
   TaskExecutionResourceAuthority,
   TaskExecutionResourceBinding,
 } from '@/modules/task-execution/public/commands'
-import type {
-  EventCenterCodeHostDeliveryDispatcher,
-  WebhookDispatcher,
-  WebhookEndpointRow,
-} from './ports/webhookDispatcher'
+import type { WebhookDispatcher, WebhookEndpointRow } from './ports/webhookDispatcher'
 import { CODE_HOST_ADAPTERS, replayHeaders } from '../domain/codeHostAdapters'
 import type { IntegrationTriggerResourceQueries } from './ports/scheduledTaskPersistence'
-import { markDelivery } from './webhookDeliveryStore'
+
 import {
   evaluateCircuit,
   matchTrigger,
@@ -71,7 +65,7 @@ import type {
   WebhookDispatchPersistencePort,
   WebhookTriggerRecord,
 } from './ports/webhookDispatchPersistence'
-import type { WebhookDeliveryPersistencePort } from './ports/webhookDeliveryPersistence'
+
 import type { MrTerminalControl, ProtectedMrLaunchGuard } from './ports/mrTerminalControl'
 import type { WorkStartReceipt } from './ports/workStartReceipt'
 
@@ -79,7 +73,7 @@ const log = createLogger('webhook-dispatch')
 
 export type WebhookDispatchDeps = {
   persistence: WebhookDispatchPersistencePort
-  deliveryPersistence: WebhookDeliveryPersistencePort
+
   identityAccess: Readonly<{
     delegatedRequests: DelegatedRequestAuthorityFactory
     integrationTriggerResources: IntegrationTriggerResourceQueries
@@ -135,7 +129,6 @@ export type ParsedTrigger = {
 
 function parseTriggerRuleRow(
   row: WebhookTriggerRecord,
-  options: { ignoreTerminalPolicy?: boolean } = {},
 ): { ok: true; rule: TriggerRule } | { ok: false; reason: string } {
   const scope = (() => {
     try {
@@ -156,7 +149,6 @@ function parseTriggerRuleRow(
     return { ok: false, reason: 'event-types-invalid' }
   }
   if (
-    options.ignoreTerminalPolicy !== true &&
     webhookTriggerTerminalPolicyIssue({
       cancelOnMrTerminal: row.cancelOnMrTerminal,
       eventTypes: eventTypes.data,
@@ -184,29 +176,6 @@ function parseTriggerRuleRow(
       ignoreUsernames: ignore.data,
     },
   }
-}
-
-async function recordInvalidTerminalPolicyFire(
-  deps: WebhookDispatchDeps,
-  queue: KeyedSerialQueue<string>,
-  input: {
-    deliveryId: string
-    event: CodeHostEvent
-    row: WebhookTriggerRecord
-  },
-): Promise<void> {
-  const streamKey = streamKeyOf(input.event)
-  await queue.run(`${input.row.id}|${streamKey}`, async () => {
-    const enabled = await deps.persistence.triggerEnabled(input.row.id)
-    await recordFire(deps.persistence, {
-      fireId: ulid(),
-      deliveryId: input.deliveryId,
-      triggerId: input.row.id,
-      streamKey,
-      outcome: enabled ? 'skipped-trigger-invalid' : 'skipped-trigger-disabled',
-      ...(enabled ? { error: 'terminal-policy-invalid' } : {}),
-    })
-  })
 }
 
 export function parseTriggerRow(
@@ -436,15 +405,14 @@ async function fireTrigger(
     endpoint: WebhookEndpointRow
     event: CodeHostEvent
     trigger: ParsedTrigger
-    fireId?: string
-    eventSubscriptionId?: string
-    eventDeliveryId?: string
-    triggerContext?: TriggerContext
+    eventSubscriptionId: string
+    eventDeliveryId: string
+    triggerContext: TriggerContext
   },
 ): Promise<void> {
   const { event, trigger } = input
   const streamKey = streamKeyOf(event)
-  const fireId = input.fireId ?? ulid()
+  const fireId = input.eventDeliveryId
   const triggerId = trigger.row.id
   await queue.run(`${triggerId}|${streamKey}`, async () => {
     const now = Date.now()
@@ -454,19 +422,17 @@ async function fireTrigger(
     // the process stopped after task creation but before delivery settlement,
     // retry adopts the existing task instead of launching a second one.
     if (await deps.persistence.fireExists(input.deliveryId, triggerId)) return
-    if (input.fireId !== undefined) {
-      const existingTaskId = await deps.persistence.findTaskByOrigin({
-        fireId,
-        ...(input.eventDeliveryId === undefined ? {} : { eventDeliveryId: input.eventDeliveryId }),
+    const existingTaskId = await deps.persistence.findTaskByOrigin({
+      fireId,
+      eventDeliveryId: input.eventDeliveryId,
+    })
+    if (existingTaskId !== null) {
+      await recordFire(deps.persistence, {
+        ...base,
+        outcome: 'launched',
+        taskId: existingTaskId,
       })
-      if (existingTaskId !== null) {
-        await recordFire(deps.persistence, {
-          ...base,
-          outcome: 'launched',
-          taskId: existingTaskId,
-        })
-        return
-      }
+      return
     }
 
     // 匹配后启动前可能被并发禁用：互斥段内复查（outcome: skipped-trigger-disabled）。
@@ -736,26 +702,13 @@ async function fireTrigger(
 
     // 启动（唯一收口 startExecution；渲染后的全量校验 = launch 服务既有校验，
     // 失败即 launch-failed —— design §4.2「payload-invalid」不在此重复实现）。
-    const invoker: ExecutionInvoker =
-      input.eventSubscriptionId !== undefined && input.eventDeliveryId !== undefined
-        ? {
-            type: 'event',
-            eventSubscriptionId: input.eventSubscriptionId,
-            eventDeliveryId: input.eventDeliveryId,
-            triggerContext: input.triggerContext ?? webhookTriggerContextOf(event),
-            ...(launchGuard === undefined
-              ? {}
-              : { sourceTerminationSnapshot: launchGuard.snapshot }),
-          }
-        : {
-            type: 'webhook',
-            webhookTriggerId: triggerId,
-            webhookFireId: fireId,
-            triggerContext: webhookTriggerContextOf(event),
-            ...(launchGuard === undefined
-              ? {}
-              : { sourceTerminationSnapshot: launchGuard.snapshot }),
-          }
+    const invoker: ExecutionInvoker = {
+      type: 'event',
+      eventSubscriptionId: input.eventSubscriptionId,
+      eventDeliveryId: input.eventDeliveryId,
+      triggerContext: input.triggerContext,
+      ...(launchGuard === undefined ? {} : { sourceTerminationSnapshot: launchGuard.snapshot }),
+    }
     try {
       const rawReceipt = await deps.launch(
         actor,
@@ -803,124 +756,9 @@ async function fireTrigger(
   })
 }
 
-async function recordInvalidPayloadFire(
-  deps: WebhookDispatchDeps,
-  queue: KeyedSerialQueue<string>,
-  input: {
-    deliveryId: string
-    event: CodeHostEvent
-    row: WebhookTriggerRecord
-  },
-): Promise<void> {
-  const streamKey = streamKeyOf(input.event)
-  const triggerId = input.row.id
-  const fireId = ulid()
-  await queue.run(`${triggerId}|${streamKey}`, async () => {
-    const now = Date.now()
-    if (!(await deps.persistence.triggerEnabled(triggerId))) {
-      await recordFire(deps.persistence, {
-        fireId,
-        deliveryId: input.deliveryId,
-        triggerId,
-        streamKey,
-        outcome: 'skipped-trigger-disabled',
-      })
-      return
-    }
-    const message = 'payload-invalid: webhook launch template migration or validation failed'
-    await recordFire(deps.persistence, {
-      fireId,
-      deliveryId: input.deliveryId,
-      triggerId,
-      streamKey,
-      outcome: 'launch-failed',
-      error: message,
-    })
-    await deps.persistence.markTriggerLaunchFailed(triggerId, message, now)
-  })
-}
-export function createWebhookDispatcher(
-  deps: WebhookDispatchDeps,
-): WebhookDispatcher & EventCenterCodeHostDeliveryDispatcher {
+export function createWebhookDispatcher(deps: WebhookDispatchDeps): WebhookDispatcher {
   const streamQueue = new KeyedSerialQueue<string>()
   return {
-    async dispatch(input) {
-      const { deliveryId, endpoint, event } = input
-      try {
-        await markDelivery(deps.deliveryPersistence, deliveryId, 'processing')
-        const rows = await deps.persistence.listEnabledTriggers(endpoint.id)
-        const hits: ParsedTrigger[] = []
-        const controlEffectId = await deps.persistence.deliveryControlEffectId(deliveryId)
-        let invalidPayloadMatched = false
-        for (const row of rows) {
-          const canonicalRow = await migrateTriggerRowTemplateToV2(deps.persistence, row)
-          const parsed = parseTriggerRow(canonicalRow)
-          if (!parsed.ok) {
-            if (parsed.reason === 'launch-payload-invalid') {
-              const parsedRule = parseTriggerRuleRow(canonicalRow)
-              if (parsedRule.ok && matchTrigger(event, parsedRule.rule).hit) {
-                invalidPayloadMatched = true
-                await recordInvalidPayloadFire(deps, streamQueue, {
-                  deliveryId,
-                  event,
-                  row: canonicalRow,
-                })
-              }
-            } else if (parsed.reason === 'terminal-policy-invalid') {
-              const parsedRule = parseTriggerRuleRow(canonicalRow, {
-                ignoreTerminalPolicy: true,
-              })
-              if (parsedRule.ok && matchTrigger(event, parsedRule.rule).hit) {
-                invalidPayloadMatched = true
-                await recordInvalidTerminalPolicyFire(deps, streamQueue, {
-                  deliveryId,
-                  event,
-                  row: canonicalRow,
-                })
-              }
-            }
-            // 行级容错：单条坏触发器不拖垮端点分发（管理面负责让它修好）。
-            log.warn('skipping unparsable trigger row', {
-              triggerId: row.id,
-              reason: parsed.reason,
-            })
-            continue
-          }
-          if (matchTrigger(event, parsed.trigger.rule).hit) hits.push(parsed.trigger)
-        }
-        if (hits.length === 0 && !invalidPayloadMatched) {
-          if (controlEffectId !== null) {
-            await markDelivery(
-              deps.deliveryPersistence,
-              deliveryId,
-              'matched',
-              'terminal-control-accepted',
-            )
-            deps.terminalControl?.wake(controlEffectId)
-          } else {
-            await markDelivery(
-              deps.deliveryPersistence,
-              deliveryId,
-              'ignored',
-              'no-trigger-matched',
-            )
-          }
-          return
-        }
-        // 命中触发器逐个 fire（同一 delivery 串行；跨 delivery 的并发由
-        // per-stream 互斥收敛）。单个 fire 的失败已在 fires 行内终结，不上抛。
-        for (const trigger of hits) {
-          await fireTrigger(deps, streamQueue, { deliveryId, endpoint, event, trigger })
-        }
-        await markDelivery(deps.deliveryPersistence, deliveryId, 'matched')
-        if (controlEffectId !== null) deps.terminalControl?.wake(controlEffectId)
-      } catch (err) {
-        log.error('webhook dispatch failed', { deliveryId, error: errText(err) })
-        await markDelivery(deps.deliveryPersistence, deliveryId, 'failed', 'internal-error').catch(
-          () => {},
-        )
-      }
-    },
     async dispatchSubscription(input) {
       const envelope = await deps.persistence.subscriptionEnvelope(input.deliveryId)
       const bodyJson = envelope?.delivery.bodyJson ?? null
@@ -953,7 +791,6 @@ export function createWebhookDispatcher(
         endpoint,
         event,
         trigger: parsed.trigger,
-        fireId: input.eventDeliveryId,
         eventSubscriptionId: input.eventSubscriptionId,
         eventDeliveryId: input.eventDeliveryId,
         triggerContext: input.triggerContext,

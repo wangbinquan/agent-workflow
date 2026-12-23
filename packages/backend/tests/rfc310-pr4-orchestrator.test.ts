@@ -405,23 +405,35 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (collect half)', (har
       (row) => row.extra.capabilityId === 'mr.feedback.apply',
     )
     expect(template?.publishedRevision).toBe(1)
-    const feedbackDecision = await fx.store.insertDecision({
-      id: 'feedback-retry-decision',
-      missionId,
-      missionRevision: mission.revision,
-      policyId: mission.policyId,
-      policyRevision: mission.policyRevision,
-      employeeId: mission.employeeId,
-      employeeRevision: mission.employeeRevision,
-      factSnapshotId: null,
-      factDigest: 'd'.repeat(64),
-      workSetJson: null,
-      guardTraceJson: '[]',
-      ruleTraceJson: '[]',
-      selectedJson: JSON.stringify({ capabilityId: 'mr.feedback.apply' }),
-      canonicalDigest: 'c'.repeat(64),
-      decisionInputDigest: 'b'.repeat(64),
-      now: Date.now(),
+    const feedbackDecision = await fx.store.commitFactSnapshotAndDecision({
+      snapshot: {
+        id: 'feedback-retry-snapshot',
+        missionId,
+        missionRevision: mission.revision,
+        capturedAt: '2026-01-01T00:00:00+00:00',
+        cellsJson: '{}',
+        refsJson: '{}',
+        digest: 'a'.repeat(64),
+        now: Date.now(),
+      },
+      decision: {
+        id: 'feedback-retry-decision',
+        missionId,
+        missionRevision: mission.revision,
+        policyId: mission.policyId,
+        policyRevision: mission.policyRevision,
+        employeeId: mission.employeeId,
+        employeeRevision: mission.employeeRevision,
+        factSnapshotId: 'feedback-retry-snapshot',
+        factDigest: 'd'.repeat(64),
+        workSetJson: null,
+        guardTraceJson: '[]',
+        ruleTraceJson: '[]',
+        selectedJson: JSON.stringify({ capabilityId: 'mr.feedback.apply' }),
+        canonicalDigest: 'c'.repeat(64),
+        decisionInputDigest: 'b'.repeat(64),
+        now: Date.now(),
+      },
     })
     const feedbackRunId = 'feedback-retry-action-run'
     expect(

@@ -2,7 +2,7 @@
 // 资源快照在同一个写事务里加载（Integration owner 持有事务，Resource Catalog 把 ACL / 内容读绑定到它）。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
+import { tablesOf } from '@/platform/persistence/sessionTables'
 import { OwnerIdentitySchema } from '@agent-workflow/shared'
 import { and, asc, count, eq, inArray, isNotNull, lte, or, sql } from 'drizzle-orm'
 
@@ -364,19 +364,6 @@ export function createScheduledTaskPersistence(
           )
         return { autoDisabled: result[0]?.enabled === false }
       })
-    },
-    async updateHealedPayload(input) {
-      const patch: Partial<PersistenceTables['scheduledTasks']['$inferInsert']> = {
-        updatedAt: input.updatedAt,
-      }
-      if (input.launchPayload !== undefined) patch.launchPayload = input.launchPayload
-      if (input.disableError !== undefined) {
-        patch.enabled = false
-        patch.nextRunAt = null
-        patch.lastError = input.disableError
-      }
-      const { scheduledTasks } = tablesOf(db)
-      await db.update(scheduledTasks).set(patch).where(eq(scheduledTasks.id, input.id))
     },
   }
   return Object.freeze(persistence)

@@ -1,10 +1,7 @@
 import type { CrewStationEventIngress } from './crewstationEvents'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { WebhookIngressEventCenter } from '../application/ports/webhookIngressEventCenter'
-import {
-  supportsEventCenterCodeHostDelivery,
-  type WebhookDispatcher,
-} from '../application/ports/webhookDispatcher'
+import type { WebhookDispatcher } from '../application/ports/webhookDispatcher'
 import { createCodeHostWebhookReceiver } from '../application/receiveCodeHostWebhook'
 import {
   createWebhookDeliveryReplay,
@@ -93,7 +90,6 @@ export function composeWebhookIngressTransport(input: {
     input.crewStationEvents === null &&
     !!input.secretBox &&
     !!input.webhookDispatcher &&
-    supportsEventCenterCodeHostDelivery(input.webhookDispatcher) &&
     eventCenter !== undefined
   const verifiedIngress =
     !enabled || eventCenter === undefined
@@ -139,7 +135,7 @@ export function composeWebhookIngressTransport(input: {
 }
 
 /**
- * RFC-437：投递重放的可用性与原路由同一条件——事件中心与分发器都已接线，且分发器支持事件中心投递；
+ * RFC-437：投递重放的可用性与原路由同一条件——事件中心与分发器都已接线；
  * 不看密钥箱与托管事件入口。不可用时返回 undefined，绑定报 409 `webhook-ingress-unavailable`。
  */
 export function composeWebhookDeliveryReplay(input: {
@@ -151,13 +147,7 @@ export function composeWebhookDeliveryReplay(input: {
   readonly work: ApplicationWork
 }): WebhookDeliveryReplay | undefined {
   const eventCenter = input.digitalEmployeeEventCenter
-  if (
-    eventCenter === undefined ||
-    input.webhookDispatcher === undefined ||
-    !supportsEventCenterCodeHostDelivery(input.webhookDispatcher)
-  ) {
-    return undefined
-  }
+  if (eventCenter === undefined || input.webhookDispatcher === undefined) return undefined
   return createWebhookDeliveryReplay({
     runtime: input.webhookDeliveryRuntime,
     events: {

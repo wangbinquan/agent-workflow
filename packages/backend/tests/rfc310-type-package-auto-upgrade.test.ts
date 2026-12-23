@@ -1252,8 +1252,21 @@ describeEachProvider('RFC-310 Type Package automatic compatible upgrades', (harn
       }
       const runtimeCodec = {
         typeId: 'design',
-        buildInitialCaseJson() {
-          throw new Error('invocation upgrade fixture launches Cases through the runtime contract')
+        buildInitialCaseJson(requestJson: string) {
+          const request = JSON.parse(requestJson) as {
+            caseRef: string
+            employeeRef: { id: string; revision: number }
+            intake: { body: string }
+          }
+          return JSON.stringify({
+            employeeRef: request.employeeRef,
+            primaryContextTypeId: 'design.work',
+            primaryContextSchemaVersion: 1,
+            primaryContextState: 'active',
+            primaryContextJson: JSON.stringify({ status: 'active', title: request.intake.body }),
+            artifactRefs: [],
+            workSubject: { typeId: 'work-request', subjectRef: `case:${request.caseRef}` },
+          })
         },
         validateContextJson(contextTypeId: string, stateJson: string) {
           if (contextTypeId !== 'design.work') {
@@ -1483,15 +1496,18 @@ describeEachProvider('RFC-310 Type Package automatic compatible upgrades', (harn
           workScope: { kind: 'global' },
         },
       })
-      const parentV1Ref = { id: parent.id, revision: parent.revision }
-      const launched = await v1.runtime!.commands.launch({
-        employeeRef: parentV1Ref,
-        primaryContextTypeId: 'design.work',
-        primaryContextSchemaVersion: 1,
-        primaryContextState: 'active',
-        primaryContextJson: JSON.stringify({ status: 'active', title: '升级恢复委派' }),
-        artifactRefs: [],
-        workSubject: { typeId: 'work-request', subjectRef: 'UPGRADE-RECOVERY-1' },
+      const launched = await v1.runtime!.commands.launchWork({
+        employeeId: parent.id,
+        actorUserId: 'invocation-owner',
+        intake: {
+          name: 'UPGRADE-RECOVERY-1',
+          kind: 'body',
+          target: {},
+          body: '升级恢复委派',
+          externalId: null,
+          uploads: [],
+          idempotencyKey: 'manual-work:UPGRADE-RECOVERY-1',
+        },
       })
       const {
         employeeCases,

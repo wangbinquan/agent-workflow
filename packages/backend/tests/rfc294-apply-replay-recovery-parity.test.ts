@@ -136,7 +136,6 @@ function convergePackageApplies(): Promise<{ failed: number; rolledForward: numb
     db,
     appHome,
     pluginsDir: join(appHome, 'plugins'),
-    activitySource: { activeApplyIds: () => [] },
   })
   return createAtomicApplyRecovery([maintenance.scene])
     .converge({ 'resource-package': [] })

@@ -41,6 +41,7 @@ import {
 } from './helpers/integrationTriggerResourceBinding'
 import { createProviderHttpApplicationFromBinding } from './helpers/providerHttpApplication'
 import { composeTaskExecutionTestRuntime } from './helpers/taskExecutionTestTopology'
+import { composeWebhookPath } from './helpers/webhookPath'
 import {
   createSqliteWebhookTaskExecutionParticipant,
   noDigitalEmployeeWorkStart,
@@ -230,8 +231,7 @@ test('real Webhook remote/scratch done/canceled delete while failed/interrupted 
   const parsed = parseGitUrl(repoUrl)
   if (parsed === null) throw new Error('fixture URL did not parse')
   const cacheKey = gitUrlCacheKeyWith(parsed, sha1Hex)
-  const { cachedRepos, webhookEndpoints, webhookTriggers, webhookDeliveries, webhookTriggerFires } =
-    tablesOf(db)
+  const { cachedRepos, webhookEndpoints, webhookTriggers, webhookTriggerFires } = tablesOf(db)
   const { tasks } = tablesOf(db)
   await insertOne(db, cachedRepos, {
     id: 'cached-rfc300',
@@ -300,6 +300,7 @@ test('real Webhook remote/scratch done/canceled delete while failed/interrupted 
     ...identityDependencies,
     getDefaultRuntime: async () => null,
   })
+  const webhooks = await composeWebhookPath(db, dispatcher)
 
   for (const [index, one] of (
     [
@@ -342,16 +343,7 @@ test('real Webhook remote/scratch done/canceled delete while failed/interrupted 
       author: { username: 'developer' },
       raw: {},
     }
-    const deliveryId = ulid()
-    await insertOne(db, webhookDeliveries, {
-      id: deliveryId,
-      endpointId: endpoint.id,
-      eventUuid: event.eventUuid,
-      status: 'received',
-      eventType: event.eventType,
-      repoPath: event.repoPath,
-    })
-    await dispatcher.dispatch({ deliveryId, endpoint, event })
+    await webhooks.deliver(endpoint.id, event)
 
     const fire = await waitFor(async () => {
       const row = (

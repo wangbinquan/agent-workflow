@@ -133,12 +133,5 @@ export function createEventResponseRuleStore(db: PersistenceDb): EventResponseRu
       await db.delete(eventResponseRules).where(eq(eventResponseRules.id, id))
       return true
     },
-    async recordResult(input) {
-      const { eventResponseRules } = tablesOf(db)
-      await db
-        .update(eventResponseRules)
-        .set({ lastFiredAt: input.now, lastStatus: input.state, lastError: input.error })
-        .where(eq(eventResponseRules.id, input.id))
-    },
   }
 }

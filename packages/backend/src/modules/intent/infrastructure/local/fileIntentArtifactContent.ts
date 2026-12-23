@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { safeJoin } from '@/platform/workspace/local/safePath'
 import type { IntentApplyArtifact } from '@/modules/resource-catalog/public/types'
-import type { IntentJournalArtifact } from '../../domain/journalArtifacts'
+
 import type { PostgresqlSkillArtifactCompensation } from '../../ports/skillArtifactCompensation'
 import type {
   IntentArtifactContentPort,
@@ -109,33 +109,6 @@ function compensatePostgresqlSkill(input: {
   })
 }
 
-function compensateLegacyArtifact(input: {
-  readonly rc: PostgresqlSkillArtifactCompensation
-  readonly appHome: string
-  readonly pluginsDir: string
-  readonly artifact: IntentJournalArtifact
-}): void {
-  switch (input.artifact.kind) {
-    case 'legacy-plugin-install-untracked':
-      return
-    case 'plugin-install':
-      assertManagedPath(input.pluginsDir, input.artifact.generationDir)
-      rmSync(input.artifact.generationDir, { recursive: true, force: true })
-      return
-    case 'skill-stage':
-      assertManagedPath(input.appHome, input.artifact.skillDir)
-      rmSync(input.artifact.skillDir, { recursive: true, force: true })
-      return
-    case 'skill-version-stage': {
-      const staged = input.artifact.staged
-      assertManagedPath(input.appHome, staged.filesDir)
-      assertManagedPath(input.appHome, staged.versionDir)
-      input.rc.cleanupOpDirs(staged.filesDir, staged.publishId)
-      rmSync(staged.versionDir, { recursive: true, force: true })
-    }
-  }
-}
-
 export function createFileIntentArtifactContent(input: {
   readonly appHome: string
   readonly pluginsDir: string
@@ -152,14 +125,6 @@ export function createFileIntentArtifactContent(input: {
     },
     discardSkill(request: Parameters<IntentArtifactContentPort['discardSkill']>[0]) {
       compensatePostgresqlSkill({ ...request, rc: input.skillArtifacts, appHome: input.appHome })
-    },
-    discardLegacy(artifact: IntentJournalArtifact) {
-      compensateLegacyArtifact({
-        rc: input.skillArtifacts,
-        appHome: input.appHome,
-        pluginsDir: input.pluginsDir,
-        artifact,
-      })
     },
   })
 }

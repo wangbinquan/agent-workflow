@@ -1,4 +1,4 @@
-import { asc, eq, inArray, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
+import { eq, inArray, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { loadAgentPersistenceRow, loadAgentPersistenceRows } from './agentPersistence'
@@ -95,14 +95,6 @@ export function createWorkflowExecutionQueries(db: PersistenceDb): WorkflowExecu
         .select({ ...summary, definition: workflows.definition })
         .from(workflows)
         .where(catalogOnly ? workflowCatalogPredicate(workflows.id, condition) : condition)
-    },
-    async namedDocuments(names) {
-      if (names.length === 0) return []
-      return db
-        .select({ ...summary, definition: workflows.definition })
-        .from(workflows)
-        .where(workflowCatalogPredicate(workflows.id, inArray(workflows.name, [...names])))
-        .orderBy(asc(workflows.id))
     },
   }
 }

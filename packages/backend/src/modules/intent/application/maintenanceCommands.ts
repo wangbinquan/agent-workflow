@@ -50,7 +50,6 @@ export function createIntentMaintenanceCommands(
       },
     }),
     recovery: Object.freeze({
-      bootTurnIds: () => dependencies.persistence.listTurnIdsForBootRecovery(),
       async recover(input: IntentBootRecoveryInput) {
         const orphanedTurns = await dependencies.persistence.recoverTurnsOnBoot({
           turnIds: input.recoverTurnIds,

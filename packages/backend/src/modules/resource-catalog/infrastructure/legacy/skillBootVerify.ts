@@ -47,12 +47,10 @@ export interface SkillAvailabilityRow {
 export interface SkillBootAvailability {
   /** Production boot boundary: hide every persisted skill until this boot verifies it (clears, then activates). */
   activate(): void
-  isActive(): boolean
   /** A just-written / freshly-verified managed snapshot is available immediately. */
   markVerified(skillId: string): void
   /** A committed generation is hidden until its exact live publish is proven. */
   unmarkVerified(skillId: string): void
-  isVerified(skillId: string): boolean
   /**
    * The ONE availability predicate shared by every skill entry point. True (no gating) until activated. Once active
    * (RFC-178: skills are managed-only): reservation 'ready' + version_state 'snapshot-authoritative' + verified this
@@ -85,14 +83,12 @@ export function createSkillBootAvailability(): SkillBootAvailability {
     [keepVerified]() {
       active = true
     },
-    isActive: () => active,
     markVerified(skillId) {
       verified.add(skillId)
     },
     unmarkVerified(skillId) {
       verified.delete(skillId)
     },
-    isVerified: (skillId) => verified.has(skillId),
     isAvailable(row) {
       if (!active) return true
       return (
@@ -115,10 +111,8 @@ const UNGATED: SkillBootAvailability = Object.freeze({
   activate() {
     throw new Error('skill-boot-availability-unattached')
   },
-  isActive: () => false,
   markVerified: () => undefined,
   unmarkVerified: () => undefined,
-  isVerified: () => false,
   isAvailable: () => true,
   isInjectable: () => true,
 })

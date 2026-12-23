@@ -2059,6 +2059,20 @@
       "runner": "bun"
     },
     {
+      "assertsAbsence": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc735-operation-callers.test.ts",
+      "id": "rfc735-operation-callers",
+      "keep": {
+        "invariant": "every-name-has-a-reader",
+        "kind": "lasting"
+      },
+      "mechanism": "ast",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
       "assertsAbsence": false,
       "corpusScanner": false,
       "file": "packages/backend/tests/architecture/source-path-reads.test.ts",
@@ -4159,7 +4173,7 @@
       "runner": "bun"
     },
     {
-      "assertsAbsence": false,
+      "assertsAbsence": true,
       "corpusScanner": false,
       "file": "packages/backend/tests/rfc639-identity-access-authentication-family-boundary.test.ts",
       "id": "rfc639-identity-access-authentication-family-boundary",

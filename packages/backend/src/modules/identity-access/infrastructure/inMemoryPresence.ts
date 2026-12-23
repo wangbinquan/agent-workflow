@@ -11,7 +11,6 @@ export class InMemoryUserPresenceStore implements UserPresenceStore {
   private readonly entries = new Map<string, PresenceEntry>()
   /** 宽限中的用户子集，避免为找"最早到期"去扫全表（规模与用户总数无关）。 */
   private readonly pendingIds = new Set<string>()
-  private gen = 0
 
   get(userId: string): PresenceEntry | undefined {
     return this.entries.get(userId)
@@ -21,13 +20,11 @@ export class InMemoryUserPresenceStore implements UserPresenceStore {
     this.entries.set(userId, entry)
     if (entry.connections === 0 && entry.graceUntil !== null) this.pendingIds.add(userId)
     else this.pendingIds.delete(userId)
-    this.gen += 1
   }
 
   delete(userId: string): void {
     this.entries.delete(userId)
     this.pendingIds.delete(userId)
-    this.gen += 1
   }
 
   pending(): ReadonlyArray<readonly [string, PresenceEntry]> {
@@ -43,10 +40,6 @@ export class InMemoryUserPresenceStore implements UserPresenceStore {
     const out: string[] = []
     for (const [id, entry] of this.entries) if (stateOf(entry, now) === 'online') out.push(id)
     return out
-  }
-
-  generation(): number {
-    return this.gen
   }
 }
 

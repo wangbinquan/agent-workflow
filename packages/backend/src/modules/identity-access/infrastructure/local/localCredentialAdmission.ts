@@ -188,11 +188,10 @@ export function admitDaemonIdentity(
  * `resolveIdentity` cannot help — but the work still has to run **as the owner**,
  * because everything it touches is filtered by that account's visibility.
  *
- * `fromSession` is deliberate and matches `localOperator.forLegacyHttpUser`,
- * which made the same choice for the same reason ("preserves session semantics
- * so self-role and audit guards continue to see the acting account").  Unlike
- * that seam this one mints a **registered direct authority**, which is what the
- * RFC-345 Resource Catalog requires: `authorityForLegacyProjection` only
+ * `fromSession` is deliberate: it preserves session semantics, so self-role and
+ * audit guards continue to see the acting account.  It mints a **registered
+ * direct authority**, which is what the RFC-345 Resource Catalog requires:
+ * `authorityForLegacyProjection` only
  * resolves a projection the registry itself minted, so hand-built actors fail
  * with `foreign-legacy-actor-projection`.
  *

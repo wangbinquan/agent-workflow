@@ -1,11 +1,10 @@
-import type { CodeHistoryReader } from './historyReader'
 import type { WorkItemProjectionReadPort } from './workItemProjectionRead'
 import type { RoundAttemptsReadPort } from './roundAttemptsRead'
 import type { DeliveryChainReadPort } from './deliveryChainRead'
 import type { CodeMetricsReadPort } from './codeMetricsRead'
 
 /** A prepared, durable read model. No member may build it or reopen an archive. */
-export interface CodeHistoryQueryReader extends CodeHistoryReader {
+export interface CodeHistoryQueryReader {
   readonly workItems: WorkItemProjectionReadPort
   readonly attempts: RoundAttemptsReadPort
   readonly deliveries: DeliveryChainReadPort

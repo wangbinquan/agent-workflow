@@ -32,6 +32,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeStandaloneResourcePackageApplyMaintenance } from './helpers/resourceCatalog'
+import { isVerified } from './helpers/skillBootAvailability'
 
 function gate() {
   let release!: () => void
@@ -319,23 +320,14 @@ const NOW = 10_000_000
 const CONTENT_HASH = createHash('sha256').update('SKILL.md\x00v2\x00').digest('hex')
 
 describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
-  const compose = (effectsFactory: ResourcePackageRecoveryEffectsFactory, legacy = false) =>
-    harness.capabilities.isolation === 'exclusive' || legacy
-      ? composeStandaloneResourcePackageApplyMaintenance({
-          db: harness.db,
-          appHome: 'logical:aw-home',
-          pluginsDir: 'logical:plugins',
-          recoveryEffectsFactory: effectsFactory,
-          activitySource: { activeApplyIds: () => [] },
-          now: () => NOW,
-        })
-      : composeStandaloneResourcePackageApplyMaintenance({
-          db: harness.db,
-          appHome: 'logical:aw-home',
-          pluginsDir: 'logical:plugins',
-          recoveryEffectsFactory: effectsFactory,
-          now: () => NOW,
-        })
+  const compose = (effectsFactory: ResourcePackageRecoveryEffectsFactory) =>
+    composeStandaloneResourcePackageApplyMaintenance({
+      db: harness.db,
+      appHome: 'logical:aw-home',
+      pluginsDir: 'logical:plugins',
+      recoveryEffectsFactory: effectsFactory,
+      now: () => NOW,
+    })
 
   for (const legacy of [false, true]) {
     for (const currentVersion of [2, 3, null, 1]) {
@@ -362,6 +354,7 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
         }
         const availability = createSkillBootAvailability()
         const detach = attachSkillBootAvailability(harness.db, availability)
+        availability.activate()
         try {
           if (currentVersion !== null) {
             const { skills, skillVersions } = tablesOf(harness.db)
@@ -449,12 +442,12 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
             createdAt: 0,
             updatedAt: 0,
           })
-          const pending = createAtomicApplyRecovery([compose(factory, legacy).scene]).converge({
+          const pending = createAtomicApplyRecovery([compose(factory).scene]).converge({
             'resource-package': [],
           })
           if (currentVersion === 2) {
             await entered.promise
-            expect(availability.isVerified(id)).toBe(false)
+            expect(isVerified(availability, id)).toBe(false)
             expect(state.calls.includes('closed')).toBe(false)
             closing.release()
           }
@@ -463,7 +456,7 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
           // 不变跳过，仍按缺失代际报错留痕。
           const rejected = legacy && currentVersion === 1
           expect(result).toEqual({ failed: 0, rolledForward: rejected ? 0 : 1 })
-          expect(availability.isVerified(id)).toBe(currentVersion === 2)
+          expect(isVerified(availability, id)).toBe(currentVersion === 2)
           expect(state.calls.filter((call) => call.startsWith('swap:'))).toEqual(
             currentVersion === 2 ? [`swap:${live}:${publishId}`] : [],
           )
@@ -568,7 +561,6 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
       },
       pluginsDir: 'logical:plugins',
       artifacts,
-      activitySource: { activeApplyIds: () => [] },
     }
     const existing = composeResourcePackageApplyMaintenance(input)
     expect(
@@ -584,7 +576,6 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
         appHome: 'logical:home',
         pluginsDir: input.pluginsDir,
         artifacts,
-        activitySource: input.activitySource,
         recoveryEffectsFactory: new LogicalFactory(model()),
       }),
     ).toThrow('resource-package-recovery-selections-conflict')

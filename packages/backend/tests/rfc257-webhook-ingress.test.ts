@@ -12,10 +12,7 @@ import { Hono } from 'hono'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import type {
-  EventCenterCodeHostDeliveryDispatcher,
-  WebhookDispatcher,
-} from '../src/modules/integration/application/ports/webhookDispatcher'
+import type { WebhookDispatcher } from '../src/modules/integration/application/ports/webhookDispatcher'
 import type { EventCenterModule } from '../src/modules/event-center/application/ports/eventCenterModule'
 import { createWebhookDeliveryPersistence } from '../src/modules/integration/infrastructure/webhookDeliveryPersistence'
 import { composeWebhookIngressPersistenceFor } from '../src/modules/integration/composition/webhookIngress'
@@ -37,14 +34,11 @@ const box = createSecretBoxFromKey(Buffer.alloc(32, 7))
 
 type DispatchCall = { deliveryId: string }
 
-type IngressDispatcher = WebhookDispatcher & EventCenterCodeHostDeliveryDispatcher
-
-function fakeDispatcher(): { dispatcher: IngressDispatcher; calls: DispatchCall[] } {
+function fakeDispatcher(): { dispatcher: WebhookDispatcher; calls: DispatchCall[] } {
   const calls: DispatchCall[] = []
   return {
     calls,
     dispatcher: {
-      dispatch: async () => {},
       dispatchSubscription: async (input) => {
         calls.push({ deliveryId: input.deliveryId })
       },
@@ -61,7 +55,7 @@ afterEach(() => {
 let db: PersistenceDb
 
 async function harness(opts?: {
-  dispatcher?: IngressDispatcher
+  dispatcher?: WebhookDispatcher
   enabled?: boolean
   omitDispatcher?: boolean
   digitalEmployeeEventCenter?: EventCenterModule
@@ -294,7 +288,6 @@ describeEachProvider('RFC-257 T5 · webhook 入站（双引擎）', (providerHar
       let started = false
       const { app } = await harness({
         dispatcher: {
-          dispatch: async () => {},
           dispatchSubscription: async () => {
             started = true
             await gate

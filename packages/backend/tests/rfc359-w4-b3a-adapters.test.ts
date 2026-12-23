@@ -77,7 +77,7 @@ async function seedTask(db: PersistenceDb, owner: string): Promise<string> {
 }
 
 describeEachProvider('RFC-359 W4-B3a —— 任务反馈与评审人存储', (harness) => {
-  test('反馈：插入 / 单读 / 按任务与最近列表 / 蒸馏标记；评审人：替换 / 指派判定 / 列表', async () => {
+  test('反馈：插入 / 单读 / 按任务列表 / 蒸馏标记；评审人：替换 / 指派判定 / 列表', async () => {
     const db = harness.db
     const owner = await seedUser(db)
     const reviewer = await seedUser(db)
@@ -89,7 +89,7 @@ describeEachProvider('RFC-359 W4-B3a —— 任务反馈与评审人存储', (ha
     await feedback.insert({ id: fid, taskId, authorUserId: owner, bodyMd: 'hello', createdAt: 5 })
     expect((await feedback.getById(fid))?.distilled).toBe(false)
     expect((await feedback.listByTask(taskId)).map((row) => row.id)).toEqual([fid])
-    expect((await feedback.listRecent(50)).some((row) => row.id === fid)).toBe(true)
+
     await feedback.markDistilled(fid, 'job-1')
     expect(await feedback.getById(fid)).toMatchObject({ distilled: true, distillJobId: 'job-1' })
 

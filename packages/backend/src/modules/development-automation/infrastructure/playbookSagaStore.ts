@@ -275,17 +275,7 @@ export function createPlaybookSagaPersistence(db: PersistenceDb): PlaybookSagaPe
       )[0]
       return row === undefined ? null : approval(row)
     },
-    async getApprovalSagaByStepRun(stepRunId) {
-      const { developmentApprovalSagas } = tablesOf(db)
-      const row = (
-        await db
-          .select()
-          .from(developmentApprovalSagas)
-          .where(eq(developmentApprovalSagas.stepRunId, stepRunId))
-          .limit(1)
-      )[0]
-      return row === undefined ? null : approval(row)
-    },
+
     async listApprovalSagas(missionId) {
       const { developmentApprovalSagas } = tablesOf(db)
       return (

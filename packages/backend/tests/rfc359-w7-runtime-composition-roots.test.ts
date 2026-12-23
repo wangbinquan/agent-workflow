@@ -148,51 +148,24 @@ describeEachProvider('RFC-359 W7 —— digital-employee 组合根', (harness) =
 })
 
 describeEachProvider('RFC-359 W7 —— 资源包 apply 维护面组合根', (harness) => {
-  test('两个 provider 的 apply 收敛扫描：空日志上是零收据，活跃 apply 面各自可读', async () => {
+  test('apply 收敛扫描：空日志上是零收据', async () => {
     const appHome = tmpRoot('aw-rfc359-w7-pkg-')
-    const pluginsDir = join(appHome, 'plugins')
-    const active: string[] = []
-    const sqlite = composeStandaloneResourcePackageApplyMaintenance({
-      db: asSqlite(harness.db),
+    const maintenance = composeStandaloneResourcePackageApplyMaintenance({
+      db: harness.db,
       appHome,
-      pluginsDir,
-      activitySource: { activeApplyIds: () => active },
-      now: () => T0,
-    })
-    const postgresql = composeStandaloneResourcePackageApplyMaintenance({
-      db: asPostgresql(harness.db),
-      appHome,
-      pluginsDir,
+      pluginsDir: join(appHome, 'plugins'),
       now: () => T0,
     })
 
-    // 日志表是空的：两个装配面各跑一次真扫描，都收敛到零。
+    // 日志表是空的：跑一次真扫描，收敛到零。
     expect(
-      await createAtomicApplyRecovery([sqlite.scene], () => T0).converge({
+      await createAtomicApplyRecovery([maintenance.scene], () => T0).converge({
         'resource-package': [],
       }),
     ).toEqual({
       failed: 0,
       rolledForward: 0,
     })
-    expect(
-      await createAtomicApplyRecovery([postgresql.scene], () => T0).converge({
-        'resource-package': [],
-      }),
-    ).toEqual({
-      failed: 0,
-      rolledForward: 0,
-    })
-
-    // 活跃 apply 面：SQLite 装配从调用方给的源读，PostgreSQL 装配自带进程内登记簿。
-    expect(sqlite.activity.activeApplyIds()).toEqual([])
-    active.push('apply-1')
-    expect(sqlite.activity.activeApplyIds()).toEqual(['apply-1'])
-    expect(postgresql.activity.activeApplyIds()).toEqual([])
-    const lease = postgresql.activityTracker.enter('apply-2')
-    expect(postgresql.activity.activeApplyIds()).toEqual(['apply-2'])
-    lease.leave()
-    expect(postgresql.activity.activeApplyIds()).toEqual([])
   })
 })
 

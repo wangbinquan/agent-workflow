@@ -3,7 +3,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WebhookDispatchDeps } from '../application/webhookDispatch'
 import type { WebhookTriggerServiceDeps } from '../application/webhookTriggers'
 import type { ScheduledTaskOperations } from '../application/scheduledTasks'
-import { createWebhookDeliveryPersistence } from '../infrastructure/webhookDeliveryPersistence'
+
 import { createWebhookDispatchPersistence } from '../infrastructure/webhookDispatchPersistence'
 import { createWebhookTriggerAdministration } from '../infrastructure/webhookTriggerAdministration'
 import { createWebhookLaunchAdmission } from '../application/webhookAdmission'
@@ -12,10 +12,7 @@ import type { WebhookCachedRepositoryLookup } from '../application/ports/webhook
 
 // RFC-437：分发器与其合同随 Webhook 家族归入本模块，bootstrap 经此取用。
 export { createWebhookDispatcher, type WebhookDispatchDeps } from '../application/webhookDispatch'
-export {
-  supportsEventCenterCodeHostDelivery,
-  type WebhookDispatcher,
-} from '../application/ports/webhookDispatcher'
+export type { WebhookDispatcher } from '../application/ports/webhookDispatcher'
 // RFC-359 W4-B4 / RFC-381：执行运行时只有一份，两个 provider 会话经 `cli/daemonModules/integration.ts` 装配。
 export { createWebhookDispatchExecutionRuntime } from '../infrastructure/webhookDispatchRuntime'
 
@@ -51,7 +48,7 @@ export function composeWebhookTriggerServiceDependenciesFor(
   })
 }
 
-// RFC-359 AC-6：形参放宽到中立客户端——它转交的四件（dispatch/delivery 持久化、仓库解析、
+// RFC-359 AC-6：形参放宽到中立客户端——它转交的三件（派发持久化、仓库解析、
 // 启动准入）形参都已中立，其中仓库解析这一对本轮刚合一（RFC-638 起在 `application/webhookRepositoryResolution.ts`，读取经 source-control 交入的端口）。
 //
 // RFC-359 AC-1（plan §5gs）：连带把 `composeSqlite` 前缀也去掉了。上面那句注释说的是**形参**放宽，
@@ -64,13 +61,10 @@ export function composeWebhookDispatchCore(
   repositoryLookup: WebhookCachedRepositoryLookup,
   scheduledTasks: ScheduledTaskOperations,
   taskTriggers: WebhookDispatchTaskTriggers,
-): Pick<
-  WebhookDispatchDeps,
-  'persistence' | 'deliveryPersistence' | 'resolveRepo' | 'admitLaunch'
-> {
+): Pick<WebhookDispatchDeps, 'persistence' | 'resolveRepo' | 'admitLaunch'> {
   return {
     persistence: createWebhookDispatchPersistence(db, taskTriggers),
-    deliveryPersistence: createWebhookDeliveryPersistence(db),
+
     resolveRepo: createWebhookRepositoryResolver(repositoryLookup),
     admitLaunch: createWebhookLaunchAdmission(scheduledTasks),
   }

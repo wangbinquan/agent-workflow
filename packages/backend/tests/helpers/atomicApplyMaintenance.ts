@@ -88,7 +88,6 @@ export function composeIntentMaintenanceCommandsForDatabase(input: Input) {
   return {
     scratch: intent.scratch,
     recovery: {
-      bootTurnIds: intent.recovery.bootTurnIds,
       async recover(command: {
         readonly recoverTurnIds: readonly string[]
         readonly activeIntentApplyJournalIds: readonly string[]

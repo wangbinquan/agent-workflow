@@ -321,27 +321,6 @@ export interface McpRuntimeTestPersistence {
     readonly reason: McpRuntimeTestEndReason
     readonly now: number
   }): Promise<readonly McpRuntimeTestRunningRef[]>
-  invalidateOwner(input: {
-    readonly ownerUserId: string
-    readonly reason: McpRuntimeTestEndReason
-    readonly now: number
-  }): Promise<readonly McpRuntimeTestRunningRef[]>
-  markMcpConfigChanged(input: { readonly mcpId: string; readonly now: number }): Promise<{
-    readonly idleSessionIds: readonly string[]
-    readonly changedSessionIds: readonly string[]
-  }>
-  markRuntimeProfileChanged(input: {
-    readonly runtimeName: string
-    readonly now: number
-  }): Promise<{
-    readonly idleSessionIds: readonly string[]
-    readonly changedSessionIds: readonly string[]
-  }>
-  invalidateRuntime(input: {
-    readonly runtimeName: string
-    readonly reason: 'runtime-disabled' | 'runtime-deleted'
-    readonly now: number
-  }): Promise<readonly McpRuntimeTestRunningRef[]>
   assertMcpDeleteReady(mcpId: string): Promise<void>
 
   expireIdle(now: number): Promise<readonly string[]>

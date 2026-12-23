@@ -74,7 +74,6 @@ export type WebhookFireRecordInput = Readonly<{
 
 /** Persistence required by webhook matching and work-start orchestration. */
 export interface WebhookDispatchPersistencePort {
-  triggerEnabled(triggerId: string): Promise<boolean | null>
   migrateTriggerTemplate(input: {
     readonly triggerId: string
     readonly expectedLaunchPayload: string
@@ -106,7 +105,7 @@ export interface WebhookDispatchPersistencePort {
     readonly taskId: string | null
     readonly now: number
   }): Promise<void>
-  listEnabledTriggers(endpointId: string): Promise<readonly WebhookTriggerRecord[]>
+
   deliveryControlEffectId(deliveryId: string): Promise<string | null>
   subscriptionEnvelope(deliveryId: string): Promise<WebhookSubscriptionEnvelope | null>
 }

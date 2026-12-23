@@ -45,6 +45,7 @@ import {
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { SkillZipDecisionMap } from '@agent-workflow/shared'
+import { isVerified } from './helpers/skillBootAvailability'
 
 function actor(id: string, role: 'admin' | 'user' = 'user'): Actor {
   return buildActor({
@@ -135,7 +136,7 @@ describeEachProvider('zip import create under the ACTIVE boot availability gate'
     const row = await mustRow(h.db, 'pack-a')
     expect(row.versionState).toBe('snapshot-authoritative')
     expect(row.reservationState).toBe('ready')
-    expect(availability.isVerified(row.id)).toBe(true)
+    expect(isVerified(availability, row.id)).toBe(true)
     const { skillVersions } = tablesOf(h.db)
     const versions = await h.db
       .select()
@@ -270,7 +271,7 @@ describeEachProvider('quarantine recovery via boot rescan', (harness) => {
     await runBootSnapshotReverify(h.db, { appHome: h.fsOpts.appHome })
     const row = await mustRow(h.db, 'frozen')
     expect(row.versionState).toBe('quarantined')
-    expect(availability.isVerified(id)).toBe(false) // never enters the injectable set
+    expect(isVerified(availability, id)).toBe(false) // never enters the injectable set
     expect(await getSkill(h.db, 'frozen')).toBeNull()
   })
 

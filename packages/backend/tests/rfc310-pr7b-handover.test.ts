@@ -30,6 +30,7 @@ import { createUser } from './helpers/userFixture'
 import { buildPr3Fixture, type ProviderPr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
+import { missionEffectState } from './helpers/developmentEffects'
 
 async function seedMission(
   store: MissionPersistence,
@@ -219,8 +220,8 @@ describe('rfc310 pr7b — handoff command', () => {
       expect((await fx.store.listAttempts(runId))[0]!.status).toBe('discarded')
       expect((await fx.store.getActionRun(runId))!.status).toBe('failed')
       // prepared 作废、dispatched 保留（settleFence 按外部真相结算）。
-      expect((await fx.store.getEffect(prepared.effect.id))!.state).toBe('invalidated')
-      expect((await fx.store.getEffect(dispatched.effect.id))!.state).toBe('dispatched')
+      expect(await missionEffectState(fx.db, busy, prepared.effect.id)).toBe('invalidated')
+      expect(await missionEffectState(fx.db, busy, dispatched.effect.id)).toBe('dispatched')
 
       // 二次 handoff：fence 已挂 → mission-command-transition-pending。
       await expect(handoffMission(handoverDeps(fx), { missionId: busy })).rejects.toThrow(

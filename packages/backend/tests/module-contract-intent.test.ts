@@ -3,7 +3,10 @@
 // recovery snapshots, scratch retention boundaries and one batched running-turn lookup.
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import { composeIntentMaintenanceCommandsForDatabase } from '@/modules/intent/composition/maintenance'
+import {
+  composeIntentMaintenanceCommandsForDatabase,
+  composeIntentMaintenanceSnapshotQueriesFor,
+} from '@/modules/intent/composition/maintenance'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/composition'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -53,6 +56,16 @@ describeEachProvider('module contract — intent maintenance', (harness) => {
     })
   }
 
+  /** The turns the daemon reads at boot, before it admits new ones. */
+  function bootTurnIds() {
+    return composeIntentMaintenanceSnapshotQueriesFor({
+      createRuntimeRows: createRuntimeProfileRows,
+      db: harness.db,
+      createAgentExecutionQueries,
+      activity: { activeJournalIds: () => [] },
+    }).bootTurnIds()
+  }
+
   test('boot recovery settles only the captured turns, preserves complete capture and is repeatable', async () => {
     await seedSession(harness.db, 'intent-a', 'turn-live')
     await seedSession(harness.db, 'intent-b', 'turn-complete')
@@ -73,7 +86,7 @@ describeEachProvider('module contract — intent maintenance', (harness) => {
       captureState: 'complete',
     })
     const maintenance = commands()
-    const snapshot = await maintenance.recovery.bootTurnIds()
+    const snapshot = await bootTurnIds()
     expect(snapshot).toEqual(['turn-live', 'turn-complete'])
     await seedSession(harness.db, 'intent-c', 'turn-new')
     await seedTurn(harness.db, {
@@ -119,7 +132,7 @@ describeEachProvider('module contract — intent maintenance', (harness) => {
       queuedWorkingSets: 0,
       queuedSessionIds: [],
     })
-    expect(await maintenance.recovery.bootTurnIds()).toEqual(['turn-new'])
+    expect(await bootTurnIds()).toEqual(['turn-new'])
   })
 
   test('scratch sweep keeps running, failed-removal and exact-cutoff turns while clearing successfully removed older turns', async () => {

@@ -1,3 +1,4 @@
+import { appendFollowup } from './helpers/clarifyFollowups'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { withO2Closure } from './helpers/o2Closure'
@@ -272,7 +273,7 @@ describeEachProvider('RFC-372 review O1: task background for follow-ups', (h) =>
       createClarifyFollowupActivity(),
       { work: openApplicationWork() },
     )
-    await operations.append(fixture.nodeRunId, await request(randomUUID()), editor)
+    await appendFollowup(operations, fixture.nodeRunId, await request(randomUUID()), editor)
     expect(prompt).toContain('taskContext is the original task input')
     expect(JSON.parse(prompt.split('\n\n').at(-1)!).taskContext).toEqual(background)
 
@@ -290,7 +291,12 @@ describeEachProvider('RFC-372 review O1: task background for follow-ups', (h) =>
       createClarifyFollowupActivity(),
       { work: openApplicationWork() },
     )
-    const retried = await failing.append(fixture.nodeRunId, await request(randomUUID()), editor)
+    const retried = await appendFollowup(
+      failing,
+      fixture.nodeRunId,
+      await request(randomUUID()),
+      editor,
+    )
     expect(retried.questionIds).toHaveLength(1)
     expect(prompt).not.toContain('taskContext')
   })

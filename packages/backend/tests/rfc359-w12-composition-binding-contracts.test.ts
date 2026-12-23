@@ -201,9 +201,11 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
     })
     await historical.maintenance.ready()
     for (const module of [neutral, historical]) {
-      expect(JSON.parse(await module.runtime.queries.listCases())).toEqual([])
+      expect(JSON.parse(await module.runtime.queries.listCasePage({}))).toMatchObject({
+        items: [],
+        nextCursor: null,
+      })
       expect(JSON.parse(await module.runtime.queries.listTerminalOutcomeGroups())).toEqual([])
-      expect(await module.runtime.queries.findByExternalSubject('fixture', 'missing')).toBeNull()
       expect(await module.runtime.worker.runOneOutbox()).toBe('idle')
       expect(await module.runtime.worker.pumpOneDelivery()).toBe(false)
       expect(await module.runtime.worker.planOneReaction()).toBeNull()

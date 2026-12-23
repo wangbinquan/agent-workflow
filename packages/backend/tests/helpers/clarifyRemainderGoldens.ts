@@ -1556,21 +1556,35 @@ scenario('F03 the follow-up operations generate and append', async (h) => {
     },
   }
   const followups = createClarifyFollowupActivity()
-  const operations = createClarifyFollowupOperations(followupStore(db), generator, followups, {
-    work: openApplicationWork(),
-    events: { changed: (input) => ev('followup.changed', input) },
-  })
+  const store = followupStore(db)
+  let landed: string[] = []
+  const operations = createClarifyFollowupOperations(
+    {
+      ...store,
+      async append(...input) {
+        await store.append(...input)
+        landed = input[2].map((question) => question.id)
+      },
+    },
+    generator,
+    followups,
+    {
+      work: openApplicationWork(),
+      events: { changed: (input) => ev('followup.changed', input) },
+    },
+  )
+  /** The questions a follow-up made, once it has settled; nothing is read again for them. */
+  const append = async (request: ClarifyFollowup) => {
+    const started = await operations.start(world.origin, request, EDITOR)
+    if (started.state === 'done') return { questionIds: started.questionIds }
+    while (operations.status(world.origin)?.state === 'running') await Bun.sleep(1)
+    return { questionIds: landed }
+  }
   const request = await followupRequest(db, world.origin, 'm1', 'req-op')
-  await call(h, 'generated under the question', () =>
-    operations.append(world.origin, request, EDITOR),
-  )
-  await call(h, 'the same request again is done', () =>
-    operations.append(world.origin, request, EDITOR),
-  )
+  await call(h, 'generated under the question', () => append(request))
+  await call(h, 'the same request again is done', () => append(request))
   const category = await followupRequest(db, world.origin, ['Reliability'], 'req-cat')
-  await call(h, 'generated under an empty category', () =>
-    operations.append(world.origin, category, EDITOR),
-  )
+  await call(h, 'generated under an empty category', () => append(category))
   // The registry (RFC-697: the application's, here this scenario's) is keyed by clarify run: nothing may stay registered.
   if (followups.current(world.origin) !== undefined)
     throw new Error('rfc693 goldens: F03 left its follow-up registered')

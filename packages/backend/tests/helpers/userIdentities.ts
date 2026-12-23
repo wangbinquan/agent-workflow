@@ -93,13 +93,6 @@ export async function syncPreferredSnapshot(
   }
 }
 
-export async function deleteIdentity(
-  db: SqliteIdentityDatabase,
-  identityId: string,
-): Promise<void> {
-  await sqliteOperations(db).unlinkIdentity(identityId)
-}
-
 function identityAccessDomainError(error: unknown): unknown {
   if (!(error instanceof UserAccessError)) return error
   if (error.kind === 'not-found') {

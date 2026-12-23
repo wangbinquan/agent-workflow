@@ -5,7 +5,6 @@ import type { ResourceCatalogAccountReadsFactory } from '../application/ports/ac
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { nextResourceCopyName } from '../domain/resourceCopyName'
 import { scheduledRowsReferencing } from '../domain/scheduledTaskRefs'
-import { monotonicNow } from '@/platform/contracts/monotonicNow'
 import type { WorkgroupsRealtimeTopic } from '../infrastructure/realtimeTopics'
 import { assertNameUnchangedForEditor } from '../application/resourceAccess'
 import { createWorkgroupApplication } from '../application/workgroups/workgroupApplication'
@@ -13,7 +12,6 @@ import type {
   WorkgroupAccessPort,
   WorkgroupDeleteResult,
   WorkgroupEventsPort,
-  WorkgroupMutationClock,
   WorkgroupProjection,
   WorkgroupRepository,
 } from '../application/workgroups/ports'
@@ -106,18 +104,13 @@ export function createWorkgroupEvents(realtime: WorkgroupsRealtimeTopic): Workgr
 export function composeWorkgroupCatalogFromAdapters(
   input: WorkgroupCatalogAdapterCompositionDependencies,
 ): WorkgroupCatalogModule {
-  const now = input.now ?? Date.now
-  const clock: WorkgroupMutationClock = Object.freeze({
-    now,
-    nextUpdatedAt: (workgroup: Workgroup) => monotonicNow(workgroup.updatedAt),
-  })
   const application = createWorkgroupApplication({
     repository: input.repository,
     projection: input.projection,
     access: input.access,
     events: input.events,
     ids: Object.freeze({ next: input.id ?? ulid }),
-    clock,
+    clock: Object.freeze({ now: input.now ?? Date.now }),
   })
   const operations = createWorkgroupOperationDescriptors(
     application.commands,

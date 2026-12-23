@@ -64,6 +64,7 @@ import {
 import {
   composeStandaloneDevelopmentAutomationSelections,
   unusedDevelopmentProviders,
+  stepMission,
 } from './helpers/developmentAutomation'
 
 ensureMinDefaultTimeout(120_000)
@@ -323,7 +324,7 @@ async function dispatchRepair(
   missionId: string,
 ): Promise<{ workspacePath: string; prompt: string; executionRef: string }> {
   await seedConflictedMission(missionId)
-  const launched = await automation.reconcile(missionId)
+  const launched = await stepMission(automation, missionId)
   // 失败时把 block code 一起亮出来——「没派出去」有十几种原因，光看
   // action-launch-failed 排查不了。
   expect({
@@ -361,7 +362,7 @@ describeEachProvider(
       writeFileSync(join(workspacePath, 'X.txt'), 'line1-merged\nline2\n')
       outcomes.set(executionRef, exited(executionRef, conflictEnvelope(prompt, ['X.txt'])))
 
-      const collected = await automation.reconcile(missionId)
+      const collected = await stepMission(automation, missionId)
       expect(collected.kind).toBe('action-collect')
       if (collected.kind !== 'action-collect') return
       expect(collected.result).toMatchObject({
@@ -408,7 +409,7 @@ describeEachProvider(
       writeFileSync(join(workspacePath, 'other.txt'), 'sneaky\n')
       outcomes.set(executionRef, exited(executionRef, conflictEnvelope(prompt, ['X.txt'])))
 
-      const collected = await automation.reconcile(missionId)
+      const collected = await stepMission(automation, missionId)
       expect(collected.kind).toBe('action-collect')
       if (collected.kind !== 'action-collect') return
       expect((collected.result as { kind: string }).kind).toBe('action-failed')
@@ -449,7 +450,7 @@ describeEachProvider(
       writeFileSync(join(workspacePath, 'X.txt'), 'line1-merged\nline2\n')
       outcomes.set(executionRef, exited(executionRef, conflictEnvelope(prompt, ['X.txt'])))
 
-      const collected = await automation.reconcile(missionId)
+      const collected = await stepMission(automation, missionId)
       expect(collected.kind).toBe('action-collect')
       if (collected.kind !== 'action-collect') return
       expect(collected.result).toMatchObject({
@@ -584,7 +585,7 @@ describeEachProvider(
       const requirement = withRequirement
         ? await addActualRequirement(missionId, world.evidence)
         : null
-      const reconciled = await automation.reconcile(missionId)
+      const reconciled = await stepMission(automation, missionId)
       expect(reconciled).toMatchObject({ kind: 'decided', handled: 'action-launched' })
       const launch = launches[launches.length - 1]!
       const mission = (await fx.store.getMission(missionId))!
@@ -654,7 +655,7 @@ describeEachProvider(
       const missionId = 'm-selected-adopt-failure'
       await seedConflictedMission(missionId)
       let returned = false
-      const pending = automation.reconcile(missionId).then(
+      const pending = stepMission(automation, missionId).then(
         (value) => {
           returned = true
           return value
@@ -722,7 +723,7 @@ describeEachProvider(
         // The durable context, not a prepare closure or an in-process owner map, drives cleanup.
         automation = world.compose()
         let returned = false
-        const pending = automation.reconcile(missionId).then((value) => {
+        const pending = stepMission(automation, missionId).then((value) => {
           returned = true
           return value
         })

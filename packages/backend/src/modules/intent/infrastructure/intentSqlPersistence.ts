@@ -473,20 +473,6 @@ function* assertNoUnsettledApply(db: object, sessionId: string) {
   }
 }
 
-function reservationOf(input: {
-  readonly turnId: string
-  readonly envelopeNonce: string
-  readonly launchSession: IntentSessionRecord
-  readonly maxGenerateRounds: number
-}): ReservedIntentTurnRecord {
-  return {
-    turnId: input.turnId,
-    envelopeNonce: input.envelopeNonce,
-    launchSession: input.launchSession,
-    budget: assertBudget(input.launchSession, input.maxGenerateRounds),
-  }
-}
-
 function requestDigest(value: unknown): string {
   return `sha256:${sha256Hex(canonicalJson(value))}`
 }
@@ -1379,20 +1365,6 @@ export class IntentSqlPersistence implements IntentPersistence {
     })
   }
 
-  async createSession(input: {
-    readonly session: IntentSessionRecord
-    readonly userTurn: IntentTurnRecord
-    readonly agentTurn?: IntentTurnRecord
-  }): Promise<void> {
-    const persistenceDb = this.database
-
-    await this.runner.transaction(function* () {
-      yield* mutation(sessionInsert(persistenceDb, input.session))
-      yield* mutation(turnInsert(persistenceDb, input.userTurn))
-      if (input.agentTurn !== undefined) yield* mutation(turnInsert(persistenceDb, input.agentTurn))
-    })
-  }
-
   async createSessionWithAuthorizedResources(input: {
     readonly session: IntentSessionRecord
     readonly userTurn: IntentTurnRecord
@@ -1573,67 +1545,6 @@ export class IntentSqlPersistence implements IntentPersistence {
           budget,
         },
       }
-    })
-  }
-
-  async reserveRetryTurn(input: {
-    readonly ownerUserId: string
-    readonly sessionId: string
-    readonly turnId: string
-    readonly envelopeNonce: string
-    readonly now: number
-    readonly maxGenerateRounds: number
-  }): Promise<ReservedIntentTurnRecord> {
-    const persistenceDb = this.database
-
-    return await this.runner.transaction(function* () {
-      const session = yield* loadSession(persistenceDb, input.sessionId)
-      if (session === null) {
-        throw new NotFoundError(
-          'intent-session-not-found',
-          `intent session '${input.sessionId}' not found`,
-        )
-      }
-      assertWritable(session, input.ownerUserId)
-      if (session.inFlightTurnId !== null) {
-        throw new ConflictError('intent-turn-in-flight', 'a generation turn is already running')
-      }
-      yield* assertNoUnsettledApply(persistenceDb, input.sessionId)
-      const reservation = reservationOf({
-        turnId: input.turnId,
-        envelopeNonce: input.envelopeNonce,
-        launchSession: session,
-        maxGenerateRounds: input.maxGenerateRounds,
-      })
-      const seq = session.turnSeq + 1
-      yield* mutation(
-        turnInsert(persistenceDb, {
-          id: input.turnId,
-          sessionId: input.sessionId,
-          seq,
-          role: 'agent',
-          kind: 'running',
-          contentJson: '{}',
-          contextRevision: session.contextRevision,
-          envelopeNonce: input.envelopeNonce,
-          runMetaJson: null,
-          clientMutationId: null,
-          captureState: 'live',
-          captureLastEventSeq: 0,
-          captureEventBytes: 0,
-          captureRootSessionId: null,
-          captureIncompleteReason: null,
-          scratchRetained: false,
-          createdAt: input.now,
-        }),
-      )
-      const { intentSessions } = tablesOf(persistenceDb)
-      yield* mutation(sql`
-        UPDATE ${intentSessions} SET ${columnIdentifier(intentSessions.inFlightTurnId)} = ${input.turnId},
-          ${columnIdentifier(intentSessions.turnSeq)} = ${seq}, ${columnIdentifier(intentSessions.updatedAt)} = ${input.now}
-        WHERE ${intentSessions.id} = ${input.sessionId}
-      `)
-      return reservation
     })
   }
 

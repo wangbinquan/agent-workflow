@@ -292,7 +292,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
       discardPlugin: async () => {},
       publishSkill: async () => {},
       discardSkill: async () => {},
-      discardLegacy: async () => {},
+
       ...overrides,
     }
   }
@@ -918,10 +918,6 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
         async discardSkill(value) {
           expect(value.artifact).toEqual(native)
           await cleanup('native')
-        },
-        async discardLegacy(value) {
-          expect(value).toEqual(legacy)
-          await cleanup('legacy')
         },
       }),
     })

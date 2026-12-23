@@ -130,6 +130,6 @@ describeEachProvider('rfc310 pr1b verification profile', (harness) => {
     await expect(
       publishVerificationProfile(deps, { id: broken.id, actorUserId: 'u' }),
     ).rejects.toThrow()
-    expect(await deps.store.listRevisions(broken.id)).toEqual([])
+    expect(await deps.store.getRevision(broken.id, 1)).toBeNull()
   })
 })

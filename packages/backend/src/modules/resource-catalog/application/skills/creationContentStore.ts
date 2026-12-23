@@ -13,17 +13,12 @@ export interface SkillContentRoot {
   readonly rootRef: string
 }
 
-export interface SkillCreationContentPlan extends SkillContentRoot {
-  readonly liveRef: string
-}
-
 /**
  * Creation's physical effects only. AW owns reserve/ready transitions and the
  * original best-effort cleanup policy. References must be reproducible from the
  * immutable skill id so the same adapter can service restart recovery.
  */
 export interface SkillCreationContentStore {
-  plan(skillId: string): SkillCreationContentPlan
-  initialize(plan: SkillCreationContentPlan, content: SkillInitialContent): void | Promise<void>
+  plan(skillId: string): SkillContentRoot
   discard(root: SkillContentRoot): void | Promise<void>
 }

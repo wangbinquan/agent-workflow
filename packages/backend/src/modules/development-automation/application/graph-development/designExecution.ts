@@ -7,12 +7,11 @@ import type { GraphSource, RepositoryContentBaseline } from '@agent-workflow/sha
 import { graphDigest } from '../../domain/graph-development/model'
 import type { GraphDesignArtifacts } from '../ports/graphDesignArtifacts'
 import type { GraphDesignExecutionPort } from '../ports/graphDesignExecution'
-import type { GraphExecutionFacts } from '../ports/graphHostFacts'
+
 import { GraphEmployeeContextSchema } from './employeeCodec'
 import { GRAPH_CONTEXT_TYPE } from './employeeType'
 
 export interface GraphDesignExecutionDependencies {
-  readonly executions: GraphExecutionFacts
   readonly readCase: (caseId: string) => Promise<{ projectionJson: string }>
   readonly artifacts: GraphDesignArtifacts
   /** The execution consumption's authoritative human sources. */
@@ -39,18 +38,6 @@ export function createGraphDesignExecution(
   deps: GraphDesignExecutionDependencies,
 ): GraphDesignExecutionPort {
   return {
-    async committedArtifacts(request) {
-      const task = await deps.executions.read(request)
-      return (
-        task?.artifacts.map((artifact) => ({
-          taskId: task.taskId,
-          nodeRunId: artifact.nodeRunId,
-          outputPort: artifact.portName,
-          digest: artifact.digest,
-          content: artifact.content,
-        })) ?? []
-      )
-    },
     humanSources: (request) => deps.humanSources(request.caseId, request.sources),
     reviewReceipt: (request) => deps.reviewReceipt(request),
     async assertMaterialsReadable({ basis, artifact }) {

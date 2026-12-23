@@ -11,7 +11,7 @@
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { randomBytes } from 'node:crypto'
-import { and, eq, isNull, lt } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { SESSION_TOKEN_PREFIX } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -205,20 +205,6 @@ export async function revokeAllSessionsForUser(
     .set({ revokedAt: now })
     .where(and(eq(userSessions.userId, userId), isNull(userSessions.revokedAt)))
   // RFC-649: no WebSocket instance here (see revokeSession).
-}
-
-export async function sweepExpiredSessions(
-  db: PersistenceDb,
-  now: number = Date.now(),
-): Promise<number> {
-  const { userSessions } = tablesOf(db)
-  // Hard-delete fully-expired rows that were already revoked — sessions store grows otherwise.
-  const result = await db
-    .delete(userSessions)
-    .where(and(lt(userSessions.expiresAt, now), lt(userSessions.expiresAt, now)))
-  // Drizzle returns the underlying bun:sqlite ChangeStats; treat unknown safely.
-  const changes = (result as unknown as { changes?: number }).changes
-  return typeof changes === 'number' ? changes : 0
 }
 
 export async function listActiveSessionsForUser(

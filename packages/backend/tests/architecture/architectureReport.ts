@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import ts from 'typescript'
 import { exportReaders } from './exportReaders'
+import { operationCallers } from './operationCallers'
 import { tableMember } from './insertLineage'
 import { testReach } from './testReach'
 import {
@@ -3449,6 +3450,8 @@ export function reportGateSets(
     'exported-names-nobody-reads': names.unread,
     'second-names-nobody-takes': names.untaken,
     'names-forwarded-elsewhere': names.forwardedElsewhere,
+    // RFC-735: the same question for the operations of ports, services and classes (`rfc735-operation-callers.test.ts`).
+    'operations-nobody-calls': operationCallers(corpus.backend, readers).uncalled,
     'depcheck-known-violations': known
       .map((entry) => `${entry.rule}|${entry.from}|${entry.to}`)
       .sort(),

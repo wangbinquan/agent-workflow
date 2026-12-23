@@ -7,7 +7,6 @@ import type {
 } from '@agent-workflow/shared'
 import type { Actor } from './actor'
 import type { AclRow } from '../../domain/resourceAccess'
-import type { CatalogResourceRef } from '../../domain/resourceRef'
 import type { ResourceSummary } from '../../public/types'
 import type { ContributedAclResourceType } from './resourceAclContributions'
 
@@ -151,8 +150,6 @@ export interface ResourceCatalogSummaryReadQuery {
 
 /** Provider-owned classic-six projections; cross-kind merge/cursor stays application-owned. */
 export interface ResourceCatalogSummaryReadPort {
-  /** Exact kind/id lookup with the same projection as listKind; no page traversal. */
-  readOne(actor: Actor, ref: CatalogResourceRef): Promise<ResourceSummary | null>
   listKind(
     actor: Actor,
     kind: IntentResourceType,

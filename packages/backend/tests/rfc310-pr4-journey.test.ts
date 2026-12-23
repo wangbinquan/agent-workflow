@@ -61,6 +61,7 @@ import {
 import {
   composeStandaloneDevelopmentAutomationSelections,
   unusedDevelopmentProviders,
+  stepMission,
 } from './helpers/developmentAutomation'
 
 ensureMinDefaultTimeout(120_000)
@@ -173,9 +174,9 @@ async function launchMissionToAction(key: string): Promise<{
     submission: { title: 'Add feature', body: 'do the thing', uploads: [] },
   })
   expect(stashed.ok).toBe(true)
-  await automation.reconcile(missionId) // materialize requirement bundle
+  await stepMission(automation, missionId) // materialize requirement bundle
   await seedRepositoryCells(missionId)
-  const launched = await automation.reconcile(missionId)
+  const launched = await stepMission(automation, missionId)
   expect(launched.kind === 'decided' && launched.handled).toBe('action-launched')
   const mission = (await fx.store.getMission(missionId))!
   const last = launches[launches.length - 1]!
@@ -269,7 +270,7 @@ describeEachProvider(
         exited(executionRef, await envelopeFor(prompt, missionId, 'changed')),
       )
       store.hooks.set('candidate:acquire', barrier.before)
-      const pending = automation.reconcile(missionId)
+      const pending = stepMission(automation, missionId)
       void pending.catch(() => undefined)
       try {
         await enteredBeforeCandidateOutcome(barrier.entered, pending)
@@ -343,7 +344,7 @@ describeEachProvider(
         }),
       })
       let returned = false
-      const pending = automation.reconcile(first.missionId).then((value) => {
+      const pending = stepMission(automation, first.missionId).then((value) => {
         returned = true
         return value
       })
@@ -385,7 +386,7 @@ describeEachProvider(
       const ref = launches[launches.length - 1]!.executionRef
       outcomes.set(ref, exited(ref, await envelopeFor(prompt, missionId, 'changed')))
 
-      const collected = await automation.reconcile(missionId)
+      const collected = await stepMission(automation, missionId)
       expect(collected.kind).toBe('action-collect')
       if (collected.kind !== 'action-collect') return
       expect(collected.result).toMatchObject({
@@ -428,7 +429,7 @@ describeEachProvider(
       const ref1 = launches[launches.length - 1]!.executionRef
       outcomes.set(ref1, exited(ref1, await envelopeFor(first.prompt, first.missionId, 'changed')))
 
-      const collected = await automation.reconcile(first.missionId)
+      const collected = await stepMission(automation, first.missionId)
       expect(collected.kind).toBe('action-collect')
       if (collected.kind !== 'action-collect') return
       // boundary 检出 → 整树废弃 + fresh rerun（same-session 禁止）。
@@ -464,7 +465,7 @@ describeEachProvider(
         second.executionRef,
         exited(second.executionRef, await envelopeFor(second.prompt, first.missionId, 'changed')),
       )
-      const settled = await automation.reconcile(first.missionId)
+      const settled = await stepMission(automation, first.missionId)
       expect(settled.kind).toBe('action-collect')
       if (settled.kind !== 'action-collect') return
       expect(settled.result).toMatchObject({
@@ -478,7 +479,7 @@ describeEachProvider(
       const { missionId, actionRunId, prompt } = await launchMissionToAction('j4-nochange-1')
       const ref = launches[launches.length - 1]!.executionRef
       outcomes.set(ref, exited(ref, await envelopeFor(prompt, missionId, 'no-change')))
-      const collected = await automation.reconcile(missionId)
+      const collected = await stepMission(automation, missionId)
       expect(collected.kind).toBe('action-collect')
       if (collected.kind !== 'action-collect') return
       expect(collected.result).toMatchObject({

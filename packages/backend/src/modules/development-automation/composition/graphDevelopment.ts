@@ -102,7 +102,6 @@ export function composeGraphDevelopment(input: {
     artifacts = createGraphDesignArtifacts(input.artifacts)
   const profiles = createVerificationProfilePersistence(input.db)
   const execution = createGraphDesignExecution({
-    executions: input.executions,
     readCase: input.readCase,
     artifacts,
     humanSources: (caseId, sources) => consumption.humanSources(caseId, sources),

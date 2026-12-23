@@ -160,7 +160,7 @@ export interface WorkflowValidationCandidate {
 
 /**
  * RFC-271 T6e（决策 28）—— validator 侧的**唯一**解析规则，与启动冻结
- * （`execution/closure.ts:freezeCallClosure`）逐条同构：
+ * （task-execution `application/taskExecutionCallClosure.ts`）逐条同构：
  *
  *   ① id hint 命中、**且该行仍带选择器里的名字** ⇒ 用它（用户在下拉里挑的那个）；
  *   ② 否则回退名字规则（最老 ULID 胜，由 `loadCallWorkflowClosure` 定夺）。
@@ -500,7 +500,6 @@ interface WorkflowValidationTargets {
     direction: 'input' | 'output',
     portName: string,
   ): WorkflowValidationTarget
-  outputBinding(nodeId: string, outputName: string): WorkflowValidationTarget
   edge(edgeId: string): WorkflowValidationTarget
   workflowInput(inputKey: string): WorkflowValidationTarget
   workflow(): WorkflowValidationTarget
@@ -525,13 +524,6 @@ function createWorkflowValidationTargets(def: WorkflowDefinition): WorkflowValid
   // universe for both is the edge set.
   const edgeDeclaredTargetKinds = new Set(['output', 'wrapper-fanout'])
   const nodeKindById = new Map((def.nodes ?? []).map((node) => [node.id, node.kind]))
-  const outputNameCounts = count(
-    (def.edges ?? [])
-      .filter(
-        (edge) => edge.boundary === undefined && nodeKindById.get(edge.target.nodeId) === 'output',
-      )
-      .map((edge) => edge.target.portName),
-  )
   const nodePortCounts = count(
     (def.edges ?? [])
       .filter(
@@ -554,15 +546,6 @@ function createWorkflowValidationTargets(def: WorkflowDefinition): WorkflowValid
         ? workflow()
         : uniqueNode(nodeId, { kind: 'node-port', nodeId, direction, portName })
     },
-    outputBinding: (nodeId, outputName) =>
-      outputNameCounts.get(outputName) === 1
-        ? uniqueNode(nodeId, {
-            kind: 'node-port',
-            nodeId,
-            direction: 'input',
-            portName: outputName,
-          })
-        : workflow(),
     edge: (edgeId) => (edgeIdCounts.get(edgeId) === 1 ? { kind: 'edge', edgeId } : workflow()),
     workflowInput: (inputKey) =>
       inputKeyCounts.get(inputKey) === 1 ? { kind: 'workflow-input', inputKey } : workflow(),
@@ -2643,7 +2626,7 @@ export function validateWorkflowDef(
 
   // 4f. RFC-243 — call-workflow nodes (design §5.4) --------------------------
   // Advisory twin of the launch-time closure freeze (`freezeCallClosure`,
-  // task-execution infrastructure/legacyCallClosure.ts): shown at /validate + /validate-draft,
+  // task-execution application/taskExecutionCallClosure.ts): shown at /validate + /validate-draft,
   // enforced at the launch gate — which additionally fails closed on its own
   // fresh walk, so a stale resolver here can never ADMIT a broken launch.
   // Checks that need the referenced definition run only when the closure was

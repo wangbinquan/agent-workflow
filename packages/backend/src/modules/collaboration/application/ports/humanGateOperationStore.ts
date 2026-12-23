@@ -57,24 +57,14 @@ export interface HumanGateOperationStore {
     readonly leaseMs: number
     readonly limit: number
   }): Promise<readonly HumanGateOperationSnapshot[]>
-  renewRecoveryClaim(input: {
-    readonly operationId: string
-    readonly expectedClaimEpoch: number
-    readonly now: number
-    readonly leaseMs: number
-  }): Promise<HumanGateOperationSnapshot>
+
   markPrepared(input: {
     readonly operationId: string
     readonly expectedClaimEpoch: number
     readonly manifestJson: string
     readonly now: number
   }): Promise<HumanGateOperationSnapshot>
-  commit(input: {
-    readonly operationId: string
-    readonly expectedClaimEpoch: number
-    readonly receiptJson: string
-    readonly now: number
-  }): Promise<HumanGateOperationSnapshot>
+
   complete(input: {
     readonly operationId: string
     readonly expectedClaimEpoch: number

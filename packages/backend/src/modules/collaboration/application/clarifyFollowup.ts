@@ -155,7 +155,7 @@ export function createClarifyFollowupOperations(
     inFlight: ClarifyFollowupInFlight,
     { snapshot, prompt }: { snapshot: ClarifyFollowupSnapshot; prompt: string },
     editor: SaveClarifyDraftInput['editor'],
-  ): Promise<string[]> => {
+  ): Promise<void> => {
     const { abort } = inFlight
     const text = await generator
       .generate({
@@ -206,7 +206,6 @@ export function createClarifyFollowupOperations(
       },
     }))
     await store.append(nodeRunId, request, questions, abort.signal, editor)
-    return questions.map((q) => q.id)
   }
   /** The registered generation for this request: an identical retry shares it. */
   const launch = (
@@ -225,10 +224,6 @@ export function createClarifyFollowupOperations(
       return pending
     }
     const accepted = Promise.withResolvers<ClarifyFollowupStart>()
-    const result = Promise.withResolvers<{ questionIds: string[] }>()
-    // A caller waits for one of the two; the other must not surface as unhandled.
-    accepted.promise.catch(() => {})
-    result.promise.catch(() => {})
     const inFlight: ClarifyFollowupInFlight = {
       requestId: request.requestId,
       requestKey,
@@ -238,7 +233,6 @@ export function createClarifyFollowupOperations(
       abort: new AbortController(),
       generating: false,
       accepted: accepted.promise,
-      result: result.promise,
     }
     // Register before any work starts, so identical concurrent requests share
     // this generation and the round seal sees it immediately.
@@ -260,9 +254,7 @@ export function createClarifyFollowupOperations(
     )
     if (!launched.admitted) {
       release()
-      const refused = databaseMaintenanceError()
-      accepted.reject(refused)
-      result.reject(refused)
+      accepted.reject(databaseMaintenanceError())
       return inFlight
     }
     void launched.settled.catch((error: unknown) => {
@@ -282,13 +274,11 @@ export function createClarifyFollowupOperations(
       } catch (error) {
         release()
         accepted.reject(error)
-        result.reject(error)
         return
       }
       if ('questionIds' in prepared) {
         release()
         accepted.resolve({ state: 'done', questionIds: prepared.questionIds })
-        result.resolve({ questionIds: prepared.questionIds })
         return
       }
       inFlight.generating = true
@@ -296,20 +286,18 @@ export function createClarifyFollowupOperations(
       accepted.resolve({ state: 'running' })
       announce(nodeRunId, prepared.snapshot)
       try {
-        const questionIds = await generate(nodeRunId, request, inFlight, prepared, editor)
+        await generate(nodeRunId, request, inFlight, prepared, editor)
         release()
-        result.resolve({ questionIds })
       } catch (error) {
         remember(nodeRunId, inFlight, error)
         release()
-        result.reject(error)
       }
       announce(nodeRunId, prepared.snapshot)
     }
   }
   return {
     start: async (nodeRunId, request, editor) => await launch(nodeRunId, request, editor).accepted,
-    append: async (nodeRunId, request, editor) => await launch(nodeRunId, request, editor).result,
+
     status(nodeRunId) {
       const pending = activity.current(nodeRunId)
       if (pending?.generating && !pending.abort.signal.aborted)

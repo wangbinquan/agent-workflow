@@ -1070,7 +1070,7 @@
       "id": "aclresourcetype-acl-resource-types",
       "layer": "domain",
       "owner": "shared-contracts",
-      "singleSourceOf": "The canonical enum of ACL'd resource types. Deliberately forked into two narrower sibling lists (BUNDLE_RESOURCE_TYPES:56-69, INTENT_RESOURCE_TYPES:95-102) with explicit narrowing functions asBundleResourceType / asIntentResourceType.",
+      "singleSourceOf": "The canonical enum of ACL'd resource types. Deliberately forked into two narrower sibling lists (BUNDLE_RESOURCE_TYPES:56-69, INTENT_RESOURCE_TYPES:95-102) with one narrowing function, asIntentResourceType, for the second.",
       "title": "AclResourceType / ACL_RESOURCE_TYPES"
     },
     {

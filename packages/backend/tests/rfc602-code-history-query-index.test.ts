@@ -2,7 +2,7 @@
 // tests exercise the owner initialization barrier, immutable archive evidence,
 // recovery, keyset ranges and actual returned SQL rows on both native providers.
 import { expect, test } from 'bun:test'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import {
   composeCodeHistoryQueries,
   createCodeHistoryIndexCommands,
@@ -10,10 +10,7 @@ import {
 } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { CODE_HISTORY_TABLES } from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
-import {
-  decodeStoredCodeHistoryRecord,
-  encodeStoredCodeHistoryRecord,
-} from '@/modules/development-automation/infrastructure/code-history/codeHistoryPackageCodec'
+import { encodeStoredCodeHistoryRecord } from '@/modules/development-automation/infrastructure/code-history/codeHistoryPackageCodec'
 import { projectCodeMetricsSummary } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { ContentRef } from '@/platform/content/contentRef'
@@ -21,7 +18,6 @@ import { describeEachProvider } from './helpers/eachProvider'
 import {
   historyFixtureArchive,
   historyFixtureContent,
-  historyFixtureReader,
   historyFixtureSource,
   preparedHistoryFixtureReader,
   seedCodeHistoryRows,
@@ -54,7 +50,7 @@ function deferred() {
   return { promise, resolve }
 }
 
-test('derived individual records preserve bytes, wide integers, booleans, null and raw evidence', () => {
+test('stored individual records preserve bytes, wide integers, booleans, null and raw evidence', () => {
   const record = {
     key: [{ type: 'text' as const, value: 'original' }],
     row: {
@@ -70,25 +66,22 @@ test('derived individual records preserve bytes, wide integers, booleans, null a
     },
     raw: { source: { bytes: 'AP9B', wide: '9007199254740993' } },
   }
-  const source = {
-    sourceGeneration: 'codec-fixture',
-    contract: {
-      digest: 'codec-fixture',
-      tables: [
-        {
-          id: 'code_artifacts',
-          columns: Object.keys(record.row).map((name) => ({ name })),
-          migrationKey: ['id'],
-        },
-      ],
-    },
-  }
-  expect(
-    decodeStoredCodeHistoryRecord(encodeStoredCodeHistoryRecord(record), 'code_artifacts', source),
-  ).toEqual(record)
-  expect(() => decodeStoredCodeHistoryRecord('{invalid', 'code_artifacts', source)).toThrow(
-    'code-history-query-index-invalid',
-  )
+  expect(JSON.parse(encodeStoredCodeHistoryRecord(record))).toEqual({
+    version: 1,
+    key: record.key,
+    values: [
+      ['id', { type: 'text', value: 'original' }],
+      ['bytes', { type: 'bytes', value: 'AP9B' }],
+      ['wide', { type: 'integer', value: '9007199254740993' }],
+      ['enabled', { type: 'boolean', value: true }],
+      ['missing', { type: 'null' }],
+      ['ratio', { type: 'real', value: '0.125' }],
+      ['count', { type: 'integer', value: '-12' }],
+      ['largeReal', { type: 'real', value: '1e+30' }],
+      ['negativeZero', { type: 'real', value: '-0' }],
+    ],
+    raw: record.raw,
+  })
 })
 
 describeEachProvider('RFC-602 durable code history index', (h) => {
@@ -131,7 +124,7 @@ describeEachProvider('RFC-602 durable code history index', (h) => {
       })
       const reader = createCodeHistoryQueryReader({ db: h.db, installation: empty })
       expect(await reader.workItems.readPage({})).toEqual({ items: [], nextCursor: null })
-      expect(await reader.find('code_work_items', 'missing')).toBeNull()
+
       expect(await reader.deliveries.byCorrelation('missing')).toEqual([])
       expect(await reader.metrics.loadSince(0)).toEqual({ findings: [], rounds: [] })
       expect(recording.statements).toEqual([])
@@ -164,7 +157,7 @@ describeEachProvider('RFC-602 durable code history index', (h) => {
     const building = owner.initialize()
     await started.promise
     expect(owner.initialize()).toBe(building)
-    await expect(cold().find('code_work_items', 'retained')).rejects.toThrow(
+    await expect(cold().workItems.readPage({})).rejects.toThrow(
       'code-history-query-index-not-ready',
     )
     release.resolve()
@@ -176,25 +169,12 @@ describeEachProvider('RFC-602 durable code history index', (h) => {
       previousBuildId: null,
     })
     expect(reads).toBe(CODE_HISTORY_TABLES.length)
-    const recording = h.recordStatements()
-    try {
-      // No content adapter or process cache is passed to this newly constructed reader.
-      const reader = cold()
-      expect((await reader.workItems.readPage({})).items.map((row) => row.workItemId)).toEqual([
-        'retained',
-      ])
-      expect(await reader.find('code_work_items', 'retained')).toEqual(
-        await historyFixtureReader(h.db).find('code_work_items', 'retained'),
-      )
-    } finally {
-      recording.stop()
-    }
-    // The raw evidence comparison above intentionally reads the original archive;
-    // isolate the actual cold request's budget below.
     const coldRecording = h.recordStatements()
     try {
-      expect((await cold().find('code_work_items', 'retained'))?.row.id).toBe('retained')
-      expect((await cold().workItems.readPage({})).items).toHaveLength(1)
+      // No content adapter or process cache is passed to this newly constructed reader.
+      expect((await cold().workItems.readPage({})).items.map((row) => row.workItemId)).toEqual([
+        'retained',
+      ])
     } finally {
       coldRecording.stop()
     }
@@ -202,12 +182,6 @@ describeEachProvider('RFC-602 durable code history index', (h) => {
     expect(coldRecording.statements.every(({ sql }) => !sql.includes('content_inline_bytes'))).toBe(
       true,
     )
-    expect(
-      coldRecording
-        .selects()
-        .filter(({ sql }) => selectedTable(sql) === 'code_history_query_records')
-        .map(({ rows }) => rows),
-    ).toEqual([1])
     expect(
       await commands({
         async read() {
@@ -358,121 +332,9 @@ describeEachProvider('RFC-602 durable code history index', (h) => {
     expect((await otherReader.workItems.readPage({})).items.map((row) => row.workItemId)).toEqual([
       'theirs',
     ])
-    expect((await cold().find('code_work_items', 'ours'))?.row.id).toBe('ours')
-  })
-
-  test('original-ID lookup distinguishes a truly missing id from a damaged legacy ID index after readiness', async () => {
-    await seedCodeHistoryRows(h.db, 'code_work_items', item('real'))
-    await commands().initialize()
-    const t = tablesOf(h.db)
-    expect(await cold().find('code_work_items', 'absent')).toBeNull()
-    const recording = h.recordStatements()
-    try {
-      expect((await cold().find('code_work_items', 'real'))?.row.id).toBe('real')
-    } finally {
-      recording.stop()
-    }
-    expect(
-      recording
-        .selects()
-        .filter(({ sql }) => selectedTable(sql) === 'code_history_query_records')
-        .map(({ rows }) => rows),
-    ).toEqual([1])
-    expect(recording.selects().every(({ sql }) => !sql.includes('content_inline_bytes'))).toBe(true)
-    await h.db
-      .delete(t.codeHistoryIdIndex)
-      .where(
-        and(
-          eq(t.codeHistoryIdIndex.sourceTable, 'code_work_items'),
-          eq(t.codeHistoryIdIndex.originalId, 'real'),
-        ),
-      )
-    await expect(cold().find('code_work_items', 'real')).rejects.toThrow(
-      'code-history-index-invalid',
-    )
-    expect(await cold().find('code_work_items', 'absent')).toBeNull()
-    await expect(commands().rebuild()).rejects.toThrow('code-history-index-invalid')
-  })
-
-  test('a damaged individual derived record fails explicitly and force rebuild restores it from retained evidence', async () => {
-    await seedCodeHistoryRows(h.db, 'code_work_items', item('real'))
-    const built = await commands().initialize()
-    const t = tablesOf(h.db)
-    await h.db
-      .update(t.codeHistoryQueryRecords)
-      .set({ recordPayloadJson: '{broken' })
-      .where(
-        and(
-          eq(t.codeHistoryQueryRecords.buildId, built.buildId!),
-          eq(t.codeHistoryQueryRecords.originalId, 'real'),
-        ),
-      )
-    await expect(cold().find('code_work_items', 'real')).rejects.toThrow(
-      'code-history-query-index-invalid',
-    )
-    await commands().rebuild()
-    expect((await cold().find('code_work_items', 'real'))?.row.id).toBe('real')
-  })
-
-  test('point reads validate canonical columns and row identity without reopening the original package', async () => {
-    await seedCodeHistoryRows(h.db, 'code_work_items', item('real'))
-    const built = await commands().initialize()
-    const t = tablesOf(h.db)
-    const where = and(
-      eq(t.codeHistoryQueryRecords.buildId, built.buildId!),
-      eq(t.codeHistoryQueryRecords.sourceTable, 'code_work_items'),
-      eq(t.codeHistoryQueryRecords.originalId, 'real'),
-    )
-    const [original] = await h.db.select().from(t.codeHistoryQueryRecords).where(where)
-    const expected = await historyFixtureReader(h.db).find('code_work_items', 'real')
-    for (const damage of [
-      'wrong-id',
-      'missing-id',
-      'missing-column',
-      'duplicate-column',
-      'extra-column',
-    ] as const) {
-      const payload = JSON.parse(original!.recordPayloadJson) as {
-        values: Array<[string, unknown]>
-      }
-      if (damage === 'wrong-id')
-        payload.values = payload.values.map(([name, cell]): [string, unknown] => [
-          name,
-          name === 'id' ? { type: 'text', value: 'different-id' } : cell,
-        ])
-      else if (damage === 'missing-id')
-        payload.values = payload.values.filter(([name]) => name !== 'id')
-      else if (damage === 'missing-column')
-        payload.values = payload.values.filter(([name]) => name !== 'status')
-      else if (damage === 'duplicate-column') payload.values.push(payload.values[0]!)
-      else payload.values.push(['not_in_source', { type: 'null' }])
-      await h.db
-        .update(t.codeHistoryQueryRecords)
-        .set({ recordPayloadJson: JSON.stringify(payload) })
-        .where(where)
-      const recording = h.recordStatements()
-      try {
-        await expect(cold().find('code_work_items', 'real'), damage).rejects.toThrow(
-          'code-history-query-index-invalid',
-        )
-      } finally {
-        recording.stop()
-      }
-      expect(
-        recording
-          .selects()
-          .filter(({ sql }) => selectedTable(sql) === 'code_history_query_records')
-          .map(({ rows }) => rows),
-      ).toEqual([1])
-      expect(recording.selects().every(({ sql }) => !sql.includes('content_inline_bytes'))).toBe(
-        true,
-      )
-    }
-    await h.db
-      .update(t.codeHistoryQueryRecords)
-      .set({ recordPayloadJson: original!.recordPayloadJson })
-      .where(where)
-    expect(await cold().find('code_work_items', 'real')).toEqual(expected)
+    expect((await cold().workItems.readPage({})).items.map((row) => row.workItemId)).toEqual([
+      'ours',
+    ])
   })
 
   test('invalid original query rows retain their diagnostic instead of publishing an empty projection', async () => {

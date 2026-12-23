@@ -95,7 +95,7 @@ describe('RFC-633 statistics read limiter', () => {
     const labels = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
     const outcomes = labels.map((label) => track(note(label)))
     expect(fake.started).toEqual(['a', 'b', 'c'])
-    expect(limited.load()).toEqual({ running: 3, waiting: 4 })
+    expect(fake.load.active).toBe(3)
 
     fake.finish('b')
     await flush()
@@ -114,7 +114,7 @@ describe('RFC-633 statistics read limiter', () => {
       labels.map((label) => label.toUpperCase()),
     )
     expect(fake.load.peak).toBe(3)
-    expect(limited.load()).toEqual({ running: 0, waiting: 0 })
+    expect(fake.load.active).toBe(0)
   })
 
   test('under a long stream of calls the cap holds and the start order is the call order', async () => {

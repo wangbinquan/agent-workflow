@@ -41,7 +41,6 @@ const GRAPH_WORK = {
 function execution(overrides: Partial<GraphDesignExecutionDependencies> = {}) {
   const calls: string[] = []
   const port = createGraphDesignExecution({
-    executions: { read: async () => null } as never,
     readCase: async () => ({ projectionJson: JSON.stringify({ contexts: [] }) }),
     artifacts: { files: async () => [] } as never,
     humanSources: async (caseId, sources) => {
@@ -239,7 +238,7 @@ describe('RFC-507 ④ 迁出的用例行为不变', () => {
     ).rejects.toThrow('graph-material-unreadable:c.md')
   })
 
-  test('执行端口：目标分支取自图上下文、没有上下文时为 null；续作基线没有时为 null；产物与转发照旧', async () => {
+  test('执行端口：目标分支取自图上下文、没有上下文时为 null；续作基线没有时为 null；转发照旧', async () => {
     const withContext = execution({
       readCase: async () => ({
         projectionJson: JSON.stringify({
@@ -279,20 +278,7 @@ describe('RFC-507 ④ 迁出的用例行为不变', () => {
         repositoryId: 'repo-1',
       }),
     ).toEqual(BASELINE as never)
-    expect(await without.port.committedArtifacts({ caseId: 'case-1', executionRef: 'x' })).toEqual(
-      [],
-    )
-    const facts = execution({
-      executions: {
-        read: async () => ({
-          taskId: 'task-1',
-          artifacts: [{ nodeRunId: 'n1', portName: 'out', digest: 'd1', content: 'C' }],
-        }),
-      } as never,
-    })
-    expect(await facts.port.committedArtifacts({ caseId: 'case-1', executionRef: 'x' })).toEqual([
-      { taskId: 'task-1', nodeRunId: 'n1', outputPort: 'out', digest: 'd1', content: 'C' },
-    ])
+    const facts = execution()
     await facts.port.humanSources({ caseId: 'case-1', sources: [] })
     await facts.port.reviewReceipt({ caseId: 'case-1', executionRef: 'run-1', basisDigest: 'x' })
     expect(facts.calls).toEqual(['human case-1 0', 'receipt run-1'])

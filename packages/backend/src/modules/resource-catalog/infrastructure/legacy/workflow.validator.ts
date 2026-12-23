@@ -36,7 +36,7 @@ import type {
  *
  * RFC-243 §5.4: pass the candidate being validated to ALSO load its
  * call-workflow reference closure (lazy, name-keyed, transitively — the
- * advisory twin of the launch freeze in task-execution's `infrastructure/legacyCallClosure.ts`).
+ * advisory twin of the launch freeze in task-execution's `application/taskExecutionCallClosure.ts`).
  * Callers that omit it keep the pre-RFC-243 context: call rules that need the
  * child definition then degrade instead of false-failing (see §4f / rule 2).
  */
@@ -152,7 +152,7 @@ function closureFromFrozen(
  * candidate definition: BFS level-by-level over the `workflows` table by
  * authoritative NAME selector, following references of referenced definitions
  * transitively. Never loads unreferenced rows. Lenient advisory twin of the
- * launch freeze (`freezeCallClosure`, task-execution `infrastructure/legacyCallClosure.ts` — keep the
+ * launch freeze (task-execution `application/taskExecutionCallClosure.ts` — keep the
  * two walks shape-identical so the gates cannot drift): an unresolvable name
  * or an unreadable stored definition simply stays absent from the map (the
  * validator reports `call-workflow-ref-missing`), it never throws. The map is

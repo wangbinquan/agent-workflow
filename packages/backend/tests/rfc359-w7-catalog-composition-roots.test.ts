@@ -322,7 +322,7 @@ describeEachProvider('RFC-359 W7 —— Identity Access / Auth / Memory 组合�
     await expect(runtime.setPasswordLoginEnabled(false, T0 + 1)).rejects.toMatchObject({
       code: 'password-login-requires-enabled-oidc',
     })
-    const rolled = await runtime.setOidcDefaultRole('user', T0 + 2)
+    const rolled = await runtime.updateLoginPolicy({ oidcDefaultRole: 'user' }, T0 + 2)
     expect(rolled.oidcDefaultRole).toBe('user')
     expect((await runtime.getLoginPolicy()).oidcDefaultRole).toBe('user')
     expect(await runtime.findUserByUsername(`nobody-${ulid()}`)).toBeNull()

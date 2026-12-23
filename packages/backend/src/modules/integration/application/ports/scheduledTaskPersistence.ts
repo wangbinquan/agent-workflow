@@ -135,13 +135,6 @@ export interface ScheduledTaskPersistencePort {
     readonly recordedAt: number
     readonly maxFailures: number
   }): Promise<Readonly<{ autoDisabled: boolean }>>
-
-  updateHealedPayload(input: {
-    readonly id: string
-    readonly launchPayload?: string
-    readonly disableError?: string
-    readonly updatedAt: number
-  }): Promise<void>
 }
 
 export interface IntegrationOverviewQueries {

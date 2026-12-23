@@ -3,7 +3,7 @@
 import type { TaskExecutionParticipantBindings } from './taskExecutionParticipantBindings'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { asc, desc, eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import type { TaskFeedback } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
@@ -77,16 +77,6 @@ export class DrizzleTaskFeedbackStore implements TaskFeedbackStore {
       .from(taskFeedback)
       .where(eq(taskFeedback.taskId, taskId))
       .orderBy(asc(taskFeedback.createdAt))) as TaskFeedbackRow[]
-    return rows.map(rowToFeedback)
-  }
-
-  async listRecent(limit: number): Promise<readonly TaskFeedback[]> {
-    const { taskFeedback } = tablesOf(this.db)
-    const rows = (await this.db
-      .select()
-      .from(taskFeedback)
-      .orderBy(desc(taskFeedback.createdAt))
-      .limit(limit)) as TaskFeedbackRow[]
     return rows.map(rowToFeedback)
   }
 }

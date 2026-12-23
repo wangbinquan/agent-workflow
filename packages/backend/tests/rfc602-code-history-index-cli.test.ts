@@ -88,6 +88,9 @@ describeEachProvider('RFC-602 code history rebuild CLI with the real owner', (ha
     }
   }
 
+  const readWorkItems = () =>
+    createCodeHistoryQueryReader({ db: harness.db, installation }).workItems.readPage({})
+
   async function seedOne() {
     await seedCodeHistoryRows(harness.db, 'code_work_items', {
       id: 'cli-item',
@@ -168,12 +171,9 @@ describeEachProvider('RFC-602 code history rebuild CLI with the real owner', (ha
         expect(await harness.db.select().from(codeHistoryQueryStates)).toMatchObject([
           { state: 'ready', activeBuildId: rebuilt.buildId },
         ])
-        expect(
-          await createCodeHistoryQueryReader({ db: harness.db, installation }).find(
-            'code_work_items',
-            'cli-item',
-          ),
-        ).toMatchObject({ row: { id: 'cli-item', anchor_id: '7' } })
+        expect((await readWorkItems()).items).toMatchObject([
+          { workItemId: 'cli-item', anchorId: '7' },
+        ])
       }),
     30_000,
   )
@@ -238,12 +238,9 @@ describeEachProvider('RFC-602 code history rebuild CLI with the real owner', (ha
             .from(codeHistoryQueryRecords)
             .where(eq(codeHistoryQueryRecords.buildId, original.buildId!)),
         ).toHaveLength(1)
-        await expect(
-          createCodeHistoryQueryReader({ db: harness.db, installation }).find(
-            'code_work_items',
-            'cli-item',
-          ),
-        ).rejects.toMatchObject({ code: 'code-history-query-index-not-ready' })
+        await expect(readWorkItems()).rejects.toMatchObject({
+          code: 'code-history-query-index-not-ready',
+        })
 
         await harness.db.insert(codeHistoryIdIndex).values(entry!)
         const retried = await databaseCommand(
@@ -253,12 +250,7 @@ describeEachProvider('RFC-602 code history rebuild CLI with the real owner', (ha
         )
         expect(retried.status).toBe('ok')
         expect(retried.output).toMatch(/^Rebuilt code history index .+: 1 records\.\n$/)
-        expect(
-          await createCodeHistoryQueryReader({ db: harness.db, installation }).find(
-            'code_work_items',
-            'cli-item',
-          ),
-        ).toMatchObject({ row: { id: 'cli-item' } })
+        expect((await readWorkItems()).items).toMatchObject([{ workItemId: 'cli-item' }])
         expect(lock.acquired).toHaveLength(3)
         expect(lock.releases).toBe(3)
         expect(existsSync(Paths.lock)).toBe(false)

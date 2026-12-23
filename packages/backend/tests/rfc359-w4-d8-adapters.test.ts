@@ -475,7 +475,7 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
       now: NOW,
       identity: { providerId, subject: 'invited-subject', email: null, emailVerified: true },
     })
-    const { users, userIdentities } = tablesOf(harness.db)
+    const { users } = tablesOf(harness.db)
     expect(
       (
         await harness.db
@@ -486,13 +486,6 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
     ).toEqual({ status: 'active', updatedAt: NOW })
     const [identity] = await oidc.listIdentitiesForUser(invited)
     expect(identity).toMatchObject({ subject: 'invited-subject', emailVerified: true })
-
-    await oidc.unlinkIdentity(identity!.id)
-    expect(
-      await harness.db.select().from(userIdentities).where(eq(userIdentities.id, identity!.id)),
-    ).toEqual([])
-    const missing = await rejection(oidc.unlinkIdentity(identity!.id))
-    expect(missing).toMatchObject({ code: 'identity-not-found' })
 
     const ghost = await rejection(
       oidc.bindInvitedUserWithIdentity({

@@ -124,8 +124,12 @@ describeEachProvider('RFC-359 W4-B2b —— 可见性阶梯与 grant 读端口',
       addedAt: 1,
     })
     const counts = createResourceCatalogOverviewCountPort(db)
-    const countFor = (actor: Actor) =>
-      counts.countVisible(actor, 'agent', { excludeBuiltin: false })
+    const countFor = async (actor: Actor): Promise<number> => {
+      const totals = await counts.countVisibleMany(actor, [
+        { kind: 'agent', excludeBuiltin: false },
+      ])
+      return totals.get('agent')!
+    }
     const all = await countFor(actorFor(admin, 'admin'))
     const ownerSees = await countFor(actorFor(owner, 'user'))
     const granteeSees = await countFor(actorFor(grantee, 'user'))

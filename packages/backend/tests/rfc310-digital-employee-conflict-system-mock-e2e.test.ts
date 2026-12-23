@@ -491,10 +491,10 @@ describeEachProvider('RFC-310 Digital Employee 冲突收口 System Mock E2E（�
             if (inspected !== 'idle' && inspected !== 'pending') progress = true
             if ((await runtime.worker.publishOneChannelResult()) !== 'idle') progress = true
             if (!progress) {
-              const liveCases = JSON.parse(await runtime.queries.listCases()) as Array<{
-                activeRoundId: string | null
-              }>
-              if (liveCases.some((candidate) => candidate.activeRoundId !== null)) {
+              const liveCases = JSON.parse(await runtime.queries.listCasePage({ limit: 100 })) as {
+                items: Array<{ activeRound: { id: string } | null }>
+              }
+              if (liveCases.items.some((candidate) => candidate.activeRound !== null)) {
                 await Bun.sleep(2)
                 continue
               }

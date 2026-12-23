@@ -298,8 +298,7 @@ describeEachProvider('RFC-353 T6 — 真数据库的融合成员关系', (harnes
 
 describe('RFC-353 T6 — fusion 适配器不再直写 memories', () => {
   test('fusion 仓库里对 memories 的写入为 0', async () => {
-    // AC-4 的机器判据（写侧）。读仍然有——`repairProvenance` 要读 `skill_versions` 才能
-    // 发现孤儿 fusion 行、`loadSkillAccess` 要读 `skills` 做授权——那部分按 owner 转交登记，
+    // AC-4 的机器判据（写侧）。读仍然有——`loadSkillAccess` 要读 `skills` 做授权——那部分按 owner 转交登记，
     // 不在本刀。写侧必须归零：跨聚合**写**才是 design §638 给 KE 的禁止清单第一条。
     for (const name of ['fusionRepository.ts']) {
       const source = readFileSync(

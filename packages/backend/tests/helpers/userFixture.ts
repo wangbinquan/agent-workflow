@@ -5,6 +5,7 @@ import { ulid } from 'ulid'
 import type { CreateUserBody, PatchUserBody, UserPublic } from '@agent-workflow/shared'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { AuthRuntime } from '@/modules/identity-access/application/authRuntime'
+import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { HASH_OPTS, hashPassword } from '@/modules/identity-access/infrastructure/passwords'
 import { materializeTestFixtureBytes } from './testFixtureCache'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -158,6 +159,20 @@ export async function createUser(db: PersistenceDb, input: CreateUserInput): Pro
   })
 }
 
+/** Acts as the given account over HTTP, or as the system user at the command line. */
+async function userAccessContext(
+  runtime: ReturnType<typeof createIdentityAccessRuntime>,
+  now: number,
+  actorId?: string,
+) {
+  if (actorId === undefined)
+    return (await runtime.localOperator.forUser(SYSTEM_USER_ID))!.commandContext(now)
+  const identity = await admitDurableWorkOwner(runtime, actorId)
+  if (identity === null)
+    throw new ForbiddenError('user-access-actor-inactive', 'user access actor is not active')
+  return runtime.contexts.fromAuthority(identity.authority, 'http', now)
+}
+
 export async function patchUser(
   db: PersistenceDb,
   id: string,
@@ -167,14 +182,8 @@ export async function patchUser(
   auth: AuthRuntime = createTestAuthRuntime({ db }),
 ): Promise<UserRow> {
   return withIdentity(db, async (runtime) => {
-    const operator =
-      actorId === undefined
-        ? await runtime.localOperator.forUser(SYSTEM_USER_ID)
-        : await runtime.localOperator.forLegacyHttpUser(actorId)
-    if (operator === null)
-      throw new ForbiddenError('user-access-actor-inactive', 'user access actor is not active')
     await composeIdentityUserOperations({ identityAccess: runtime, auth }).updateUser.invoke(
-      operator.commandContext(now),
+      await userAccessContext(runtime, now, actorId),
       { targetUserId: id, ...patch },
     )
     return (await findById(db, id))!

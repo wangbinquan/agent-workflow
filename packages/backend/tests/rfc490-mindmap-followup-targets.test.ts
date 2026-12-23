@@ -6,6 +6,7 @@
 //   §2.2 a draft or a sealed answer that carries a real answer next to a skip status is
 //        stored as that answer; a whole round submits with confirmed skips only;
 //   §2.5 the task question board reports a sealed skip and the note left with it.
+import { appendFollowup } from './helpers/clarifyFollowups'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { withO2Closure } from './helpers/o2Closure'
@@ -216,7 +217,8 @@ describeEachProvider('RFC-490 §3 an empty configured category is a first-round 
         expect(snapshot.categoryPaths).toEqual(CATEGORIES)
         const context = clarifyFollowupContext(snapshot.questions, snapshot.drafts, categoryPath)
         expect(context).toEqual([])
-        const result = await followups.append(
+        const result = await appendFollowup(
+          followups,
           fixture.nodeRunId,
           {
             requestId: randomUUID(),
@@ -268,10 +270,10 @@ describeEachProvider('RFC-490 §3 an empty configured category is a first-round 
     const built = await request(fixture.nodeRunId, ['Reliability'])
     expect(built.basis).toBe(client)
     await expect(
-      followups.append(fixture.nodeRunId, { ...built, basis: 'v2:stale' }, editor),
+      appendFollowup(followups, fixture.nodeRunId, { ...built, basis: 'v2:stale' }, editor),
     ).rejects.toMatchObject({ code: 'clarify-followup-stale' })
     expect(await fixture.stored()).toHaveLength(2)
-    const appended = await followups.append(fixture.nodeRunId, built, editor)
+    const appended = await appendFollowup(followups, fixture.nodeRunId, built, editor)
     expect(await fixture.stored()).toHaveLength(3)
 
     // Once filled, the category is an ordinary one: its branch is no longer empty, so a
@@ -280,7 +282,8 @@ describeEachProvider('RFC-490 §3 an empty configured category is a first-round 
     const context = clarifyFollowupContext(snapshot.questions, snapshot.drafts, ['Reliability'])
     expect(context.map((entry) => entry.question.id)).toEqual(appended.questionIds)
     await expect(
-      followups.append(
+      appendFollowup(
+        followups,
         fixture.nodeRunId,
         { requestId: randomUUID(), categoryPath: ['Reliability'], instruction: '', basis: client },
         editor,
@@ -293,7 +296,12 @@ describeEachProvider('RFC-490 §3 an empty configured category is a first-round 
     const fixture = await seed(h, { questions: [question('a'), question('b')] })
     const { followups, prompts, request } = operations(h)
     const ask = async (target: ClarifyFollowupTarget) => {
-      await followups.append(fixture.nodeRunId, await request(fixture.nodeRunId, target), editor)
+      await appendFollowup(
+        followups,
+        fixture.nodeRunId,
+        await request(fixture.nodeRunId, target),
+        editor,
+      )
       return requestJson(prompts.at(-1)!)
     }
     const empty = await ask(['Reliability', 'Recovery'])
@@ -344,7 +352,8 @@ describeEachProvider('RFC-490 §3 an empty configured category is a first-round 
         category: 'not-found',
       })
       await expect(
-        followups.append(
+        appendFollowup(
+          followups,
           fixture.nodeRunId,
           {
             requestId: randomUUID(),
@@ -372,7 +381,8 @@ describeEachProvider('RFC-490 §3 an empty configured category is a first-round 
         category: 'not-found',
       })
       await expect(
-        followups.append(
+        appendFollowup(
+          followups,
           fixture.nodeRunId,
           {
             requestId: randomUUID(),
@@ -388,7 +398,12 @@ describeEachProvider('RFC-490 §3 an empty configured category is a first-round 
     // Everything that has questions works as in any round.
     for (const target of [['Scope'], [], 'a'] as const) {
       expect((await store.read(fixture.nodeRunId, target)).canAppend).toBe(true)
-      await followups.append(fixture.nodeRunId, await request(fixture.nodeRunId, target), editor)
+      await appendFollowup(
+        followups,
+        fixture.nodeRunId,
+        await request(fixture.nodeRunId, target),
+        editor,
+      )
     }
     expect(await fixture.stored()).toHaveLength(4)
   })
@@ -409,7 +424,8 @@ describeEachProvider('RFC-490 §3 an empty configured category is a first-round 
     expect((await fixture.read()).status).toBe('answered')
     expect((await store.read(fixture.nodeRunId, ['Reliability'])).canAppend).toBe(false)
     await expect(
-      followups.append(
+      appendFollowup(
+        followups,
         fixture.nodeRunId,
         {
           requestId: randomUUID(),
@@ -460,7 +476,8 @@ describeEachProvider('RFC-490 §2.4 a generated question keeps where it came fro
     const fixture = await seed(h)
     const { followups, request } = operations(h)
     const append = async (target: ClarifyFollowupTarget, instruction: string) => {
-      const result = await followups.append(
+      const result = await appendFollowup(
+        followups,
         fixture.nodeRunId,
         await request(fixture.nodeRunId, target, instruction),
         editor,
@@ -514,33 +531,43 @@ describeEachProvider('RFC-490 §2.4 a generated question keeps where it came fro
     const { followups, prompts, request } = operations(h)
     for (const target of [['Reliability', 'Recovery'], 'a'] as const) {
       const first = await request(fixture.nodeRunId, target, 'Why this option?')
-      const appended = await followups.append(fixture.nodeRunId, first, editor)
+      const appended = await appendFollowup(followups, fixture.nodeRunId, first, editor)
       const count = (await fixture.stored()).length
       const generations = prompts.length
-      expect(await followups.append(fixture.nodeRunId, first, editor)).toEqual(appended)
+      expect(await appendFollowup(followups, fixture.nodeRunId, first, editor)).toEqual(appended)
       expect(await followups.start(fixture.nodeRunId, first, editor)).toEqual({
         state: 'done',
         questionIds: appended.questionIds,
       })
       // Another process, with no memory of the request, recovers it from the stored round.
       expect(
-        await createClarifyFollowupOperations(
-          createClarifyFollowupStore(h.db, taskExecutionParticipants, events),
-          {
-            generate: async () => {
-              throw new Error('must not generate again')
+        await appendFollowup(
+          createClarifyFollowupOperations(
+            createClarifyFollowupStore(h.db, taskExecutionParticipants, events),
+            {
+              generate: async () => {
+                throw new Error('must not generate again')
+              },
             },
-          },
-          // RFC-697: another process has its own registry.
-          createClarifyFollowupActivity(),
-          { work: openApplicationWork() },
-        ).append(fixture.nodeRunId, first, editor),
+            // RFC-697: another process has its own registry.
+            createClarifyFollowupActivity(),
+            { work: openApplicationWork() },
+          ),
+          fixture.nodeRunId,
+          first,
+          editor,
+        ),
       ).toEqual(appended)
       expect(await fixture.stored()).toHaveLength(count)
       expect(prompts).toHaveLength(generations)
       // The same id with another direction is a different request, not a replay.
       await expect(
-        followups.append(fixture.nodeRunId, { ...first, instruction: 'Something else' }, editor),
+        appendFollowup(
+          followups,
+          fixture.nodeRunId,
+          { ...first, instruction: 'Something else' },
+          editor,
+        ),
       ).rejects.toMatchObject({ code: 'clarify-followup-request-conflict' })
     }
     expect(await fixture.stored()).toHaveLength(3)

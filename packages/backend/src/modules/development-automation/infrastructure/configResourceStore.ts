@@ -177,15 +177,7 @@ export function createActionTemplatePersistence(db: PersistenceDb): ActionTempla
       )[0]
       return row === undefined ? null : revisionRecord(resourceId, row)
     },
-    async listRevisions(resourceId) {
-      const { actionTemplateRevisions } = tablesOf(db)
-      const rows = await db
-        .select()
-        .from(actionTemplateRevisions)
-        .where(eq(actionTemplateRevisions.templateId, resourceId))
-        .orderBy(asc(actionTemplateRevisions.revision))
-      return rows.map((row) => revisionRecord(resourceId, row))
-    },
+
     async archive(id, now) {
       const { actionTemplates } = tablesOf(db)
       const updated = await db
@@ -310,15 +302,7 @@ export function createVerificationProfilePersistence(
       )[0]
       return row === undefined ? null : revisionRecord(resourceId, row)
     },
-    async listRevisions(resourceId) {
-      const { verificationProfileRevisions } = tablesOf(db)
-      const rows = await db
-        .select()
-        .from(verificationProfileRevisions)
-        .where(eq(verificationProfileRevisions.profileId, resourceId))
-        .orderBy(asc(verificationProfileRevisions.revision))
-      return rows.map((row) => revisionRecord(resourceId, row))
-    },
+
     async archive(id, now) {
       const { verificationProfiles } = tablesOf(db)
       const updated = await db

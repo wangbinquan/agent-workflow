@@ -60,7 +60,7 @@ describe('RFC-349 Intent and Integration maintenance ports', () => {
         excludedTurnIds: ['turn-running', 'turn-failed'],
       },
     ])
-    await expect(commands.recovery.bootTurnIds()).resolves.toEqual(['turn-orphan'])
+
     await expect(
       commands.recovery.recover({
         recoverTurnIds: ['turn-orphan'],
@@ -73,7 +73,7 @@ describe('RFC-349 Intent and Integration maintenance ports', () => {
     })
   })
 
-  test('integration maintenance delegates exact recovery and bounded GC contracts', async () => {
+  test('integration maintenance delegates the exact bounded GC contract', async () => {
     const persistence: WebhookDeliveryPersistencePort = {
       async insert() {
         throw new Error('not used')
@@ -82,7 +82,7 @@ describe('RFC-349 Intent and Integration maintenance ports', () => {
         throw new Error('not used')
       },
       async recoverInterrupted() {
-        return 7
+        throw new Error('not used')
       },
       async gcSlice(input) {
         expect(input).toEqual({
@@ -103,7 +103,6 @@ describe('RFC-349 Intent and Integration maintenance ports', () => {
     }
     const commands = composeIntegrationMaintenanceCommands(persistence)
 
-    await expect(commands.recoverInterruptedWebhookDeliveries()).resolves.toEqual({ recovered: 7 })
     await expect(
       commands.gcWebhookDeliveries({
         now: 50_000,

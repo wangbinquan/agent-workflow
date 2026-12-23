@@ -230,7 +230,7 @@ assertType<
   >
 >(true)
 assertType<Equal<Extract<keyof McpQueries, string>, 'list' | 'get'>>(true)
-assertType<Equal<Extract<keyof McpAclIdentityParticipant, string>, 'load' | 'nextUpdatedAt'>>(true)
+assertType<Equal<Extract<keyof McpAclIdentityParticipant, string>, 'load'>>(true)
 assertType<
   Equal<
     Extract<keyof McpOperationDescriptors, string>,

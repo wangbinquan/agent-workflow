@@ -9,7 +9,6 @@ import { createFileSkillVersionContentStore } from './fileSkillVersionContentSto
 import { createFileSkillCreationContentStore } from './fileSkillCreationContentStore'
 import { createFileSkillDeletionContentStore } from './fileSkillDeletionContentStore'
 import { createFileSkillVersionRecoveryContentStore } from './fileSkillVersionRecoveryContentStore'
-import { createFileSkillIdentityContentStore } from './fileSkillIdentityContentStore'
 import { createFileSkillIdentityInspector } from './fileSkillIdentityInspector'
 import { createFileSkillTreeContentStore } from './fileSkillTreeContentStore'
 import { createFileSkillPackageContentReader } from './fileSkillPackageContentReader'
@@ -27,7 +26,6 @@ export function createFileSkillContentBinding(db: PersistenceDb, appHome: string
     creationContent: createFileSkillCreationContentStore(appHome),
     deletionContent: createFileSkillDeletionContentStore(appHome, db),
     versionRecovery: createFileSkillVersionRecoveryContentStore(appHome),
-    identityContent: createFileSkillIdentityContentStore(appHome),
     identityInspector: createFileSkillIdentityInspector(appHome),
     treeContent: createFileSkillTreeContentStore(appHome, db),
     ...{ packageContent: createFileSkillPackageContentReader(appHome, db) },

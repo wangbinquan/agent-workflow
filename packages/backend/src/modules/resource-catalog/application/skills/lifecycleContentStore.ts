@@ -1,11 +1,5 @@
-/** Storage maintenance for legacy adoption and boot reconciliation. */
+/** Storage maintenance for boot reconciliation. */
 export interface SkillLifecycleContentStore {
-  hasLiveMain(skillId: string): boolean | Promise<boolean>
-  /** No main content means no adoption; otherwise capture the immutable v1. */
-  captureInitial(skillId: string): string | null | Promise<string | null>
-  /** Inspection failures must never be reported as an empty root. */
-  isRootEmpty(skillId: string): boolean | Promise<boolean>
-  removeRoot(skillId: string): void | Promise<void>
   /** Preserve an existing live tree; only restore a missing live main. */
   restoreLiveIfMissing(skillId: string, version: number): void | Promise<void>
 }

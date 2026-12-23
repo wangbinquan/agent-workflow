@@ -775,17 +775,13 @@ const EVENT_CENTER = {
 const RUNTIME = {} as unknown as WebhookDeliveryRuntime
 
 describe('RFC-437 —— 重放可用性', () => {
-  test('缺事件中心、缺分发器或分发器不支持事件中心投递：不构造重放用例', () => {
-    const legacyOnly = { dispatch: async () => {} } as unknown as WebhookDispatcher
-    const eventCenterCapable = {
-      dispatch: async () => {},
-      dispatchSubscription: async () => {},
-    } as unknown as WebhookDispatcher
+  test('缺事件中心或缺分发器：不构造重放用例', () => {
+    const dispatcher: WebhookDispatcher = { dispatchSubscription: async () => {} }
     expect(
       composeWebhookDeliveryReplay({
         work: createApplicationWork().work,
         webhookDeliveryRuntime: RUNTIME,
-        webhookDispatcher: eventCenterCapable,
+        webhookDispatcher: dispatcher,
       }),
     ).toBeUndefined()
     expect(
@@ -800,15 +796,7 @@ describe('RFC-437 —— 重放可用性', () => {
         work: createApplicationWork().work,
         webhookDeliveryRuntime: RUNTIME,
         digitalEmployeeEventCenter: EVENT_CENTER,
-        webhookDispatcher: legacyOnly,
-      }),
-    ).toBeUndefined()
-    expect(
-      composeWebhookDeliveryReplay({
-        work: createApplicationWork().work,
-        webhookDeliveryRuntime: RUNTIME,
-        digitalEmployeeEventCenter: EVENT_CENTER,
-        webhookDispatcher: eventCenterCapable,
+        webhookDispatcher: dispatcher,
       }),
     ).toBeDefined()
   })
@@ -848,11 +836,8 @@ describe('RFC-437 —— 重放可用性', () => {
 })
 
 const DAEMON_TOKEN = 'c'.repeat(64)
-// 与 RFC-257 的 HTTP 用例同形：显式给出支持事件中心投递的分发器，生产装配据此构造重放用例。
-const SCOPE_DISPATCHER: WebhookDispatcher = {
-  dispatch: async () => {},
-  dispatchSubscription: async () => {},
-}
+// 与 RFC-257 的 HTTP 用例同形：显式给出分发器，生产装配据此构造重放用例。
+const SCOPE_DISPATCHER: WebhookDispatcher = { dispatchSubscription: async () => {} }
 
 async function adminSession(db: PersistenceDb, username: string): Promise<string> {
   const user = await createUser(db, {

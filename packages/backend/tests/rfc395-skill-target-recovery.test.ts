@@ -440,7 +440,9 @@ describeV2Providers(
             expect(await localBinding.content.readMain(reference)).toEqual(files[0]!.bytes)
             await target.session.transaction((tx) => deleteTree(tx, 'frozen', 'live'))
             await localBinding.lifecycleContent.restoreLiveIfMissing('frozen', 1)
-            expect(await localBinding.lifecycleContent.hasLiveMain('frozen')).toBe(true)
+            expect(
+              await localBinding.content.readMain({ ...reference, contentVersion: 0 }),
+            ).toEqual(files[0]!.bytes)
           }
           for (const file of files)
             expect(await content.content.readFile(reference, file.path)).toEqual(file.bytes)
@@ -490,7 +492,9 @@ describeV2Providers(
           if (profile === 'local-file') {
             rmSync(join(root, 'skills/legacy/files'), { recursive: true })
             await content.lifecycleContent.restoreLiveIfMissing('frozen', 1)
-            expect(await content.lifecycleContent.hasLiveMain('frozen')).toBe(true)
+            expect(await content.content.readMain({ ...reference, contentVersion: 0 })).toEqual(
+              files[0]!.bytes,
+            )
           }
           await commitSkillVersion(
             target.db,

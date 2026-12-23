@@ -7,7 +7,6 @@ import type {
   WebhookDeliveryInsertReceipt,
   WebhookDeliveryPersistencePort,
 } from './ports/webhookDeliveryPersistence'
-import type { WebhookDeliveryReason, WebhookDeliveryStatus } from '@agent-workflow/shared'
 
 export type InsertDeliveryInput = WebhookDeliveryInsertInput
 export type InsertDeliveryResult = WebhookDeliveryInsertReceipt
@@ -17,15 +16,6 @@ export function insertDelivery(
   input: InsertDeliveryInput,
 ): Promise<InsertDeliveryResult> {
   return persistence.insert(input)
-}
-
-export function markDelivery(
-  persistence: WebhookDeliveryPersistencePort,
-  deliveryId: string,
-  status: WebhookDeliveryStatus,
-  reason?: WebhookDeliveryReason | null,
-): Promise<void> {
-  return persistence.mark({ deliveryId, status, reason })
 }
 
 export function recoverInterruptedDeliveries(

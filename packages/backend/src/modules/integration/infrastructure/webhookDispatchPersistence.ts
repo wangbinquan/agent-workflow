@@ -3,7 +3,7 @@
 import type { TaskTriggerQueries } from '@/modules/task-execution/public/queries'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, sql } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WebhookDispatchPersistencePort } from '../application/ports/webhookDispatchPersistence'
@@ -14,19 +14,6 @@ export function createWebhookDispatchPersistence(
   taskTriggers: Pick<TaskTriggerQueries, 'findByOrigin' | 'status'>,
 ): WebhookDispatchPersistencePort {
   return {
-    async triggerEnabled(triggerId) {
-      const { webhookTriggers } = tablesOf(db)
-      return (
-        (
-          await db
-            .select({ enabled: webhookTriggers.enabled })
-            .from(webhookTriggers)
-            .where(eq(webhookTriggers.id, triggerId))
-            .limit(1)
-        )[0]?.enabled ?? null
-      )
-    },
-
     async migrateTriggerTemplate(input) {
       const { webhookTriggers } = tablesOf(db)
       const changed = (
@@ -207,16 +194,6 @@ export function createWebhookDispatchPersistence(
           updatedAt: input.now,
         })
         .where(eq(webhookTriggers.id, input.triggerId))
-    },
-
-    async listEnabledTriggers(endpointId) {
-      const { webhookTriggers } = tablesOf(db)
-      return await db
-        .select()
-        .from(webhookTriggers)
-        .where(and(eq(webhookTriggers.endpointId, endpointId), eq(webhookTriggers.enabled, true)))
-        // The order one event launches its tasks in. A launch updates its trigger's row, so table order would rotate.
-        .orderBy(asc(webhookTriggers.createdAt), asc(webhookTriggers.id))
     },
 
     async deliveryControlEffectId(deliveryId) {

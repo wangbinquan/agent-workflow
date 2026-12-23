@@ -153,7 +153,7 @@ export function createIdentityAccessRuntime(
   const presenceConnections = new RuntimePresenceConnections(directAuthority, trackUserPresence)
   const publicContexts: DirectCommandContextFactory & DirectQueryContextFactory = Object.freeze({
     fromAuthority: contexts.fromAuthority.bind(contexts),
-    fromAuthorityWithIdempotency: contexts.fromAuthorityWithIdempotency.bind(contexts),
+
     resolveCommandContext: contexts.resolveCommandContext.bind(contexts),
     queryFromAuthority: contexts.queryFromAuthority.bind(contexts),
     resolveQueryContext: contexts.resolveQueryContext.bind(contexts),

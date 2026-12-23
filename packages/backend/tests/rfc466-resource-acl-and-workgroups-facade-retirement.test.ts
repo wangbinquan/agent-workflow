@@ -107,7 +107,7 @@ describe('RFC-466 —— 原消费方改取 owner 的合同', () => {
 })
 
 describe('RFC-466 —— 只剩用例在用的代码在用例树里', () => {
-  test('调用闭包预言与完整启动门不在 src', () => {
+  test('旧的调用闭包行走与完整启动门不在 src', () => {
     const productionDefiners = walk(SRC).filter((path) =>
       /export async function (?:freezeCallClosure|assertWorkflowLaunchable)\(/.test(
         readFileSync(path, 'utf8'),

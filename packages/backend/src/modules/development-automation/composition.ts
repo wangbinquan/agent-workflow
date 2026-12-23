@@ -27,7 +27,7 @@ export type { VerificationCommandEffectsFactory }
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 export { createDevelopmentDeliveryProvider } from './infrastructure/developmentDeliveryProvider'
-import { runMissionReconcile, type ReconcileOutcome } from './application/missionReconciler'
+
 import {
   createDeferredMissionDrive,
   createMissionDriveCoalescer,
@@ -70,7 +70,7 @@ import type {
 } from './application/ports/configResourceStore'
 import type { RequirementBundleRefPersistence } from './application/ports/requirementBundleRefStore'
 import type { RepositoryLocationRead } from './application/ports/repositoryLocationRead'
-import type { UploadMaintenancePersistence } from './application/ports/uploadMaintenance'
+
 import type { UploadPlacementPersistence } from './application/ports/uploadPlacementStore'
 import type { RecoveryReaders } from './application/missionRecovery'
 import type { WakeSweepReaders } from './application/missionWakeSweep'
@@ -100,10 +100,7 @@ import {
 } from './infrastructure/reconcilerReaders'
 import { createMissionPersistence } from './infrastructure/missionStore'
 import { createRequirementBundleRefPersistence } from './infrastructure/requirementBundleRefPersistence'
-import {
-  sweepDevelopmentRetention,
-  type RetentionSweepResult,
-} from './infrastructure/retentionSweeper'
+import { sweepDevelopmentRetention } from './infrastructure/retentionSweeper'
 import type { DevelopmentAutomationMaintenanceCommands } from './public/commands'
 import { createPlaybookSagaPersistence } from './infrastructure/playbookSagaStore'
 import { createChildMissionParticipant } from './infrastructure/childMissionParticipant'
@@ -159,20 +156,12 @@ export function composeDevelopmentAutomationMaintenanceCommands(
 /** RFC-497: the members the Mission operations use are their application port; this participant adds the rest. */
 export interface DevelopmentAutomationModule extends DevelopmentMissionAutomation {
   readonly evidence: EvidenceArtifactPort
-  reconcile(missionId: string): Promise<ReconcileOutcome>
   /**
    * 30s 级 sweep：到期 durable wake（fireWake CAS 认领）+ 未消费 wake hint + RFC-714 当前 attempt 在途的使命。
    * RFC-714：`development-wake` 句柄每拍调用；`signal` 是句柄的停止信号（冻结时在步与步之间停下）。
    */
   sweepWakes(options?: { readonly signal?: AbortSignal }): Promise<{ reconciled: number }>
-  /** hourly：未 claim 上传的 TTL 回收。 */
-  sweepUploads(): Promise<{ swept: number }>
-  /**
-   * RFC-310 T71 —— hourly retention 执行：终态 Mission 的已结算 attempt 台账按
-   * `attemptLedgerTtlDays` 清理、证据指针按 `requirementBundleTerminalTtlDays`
-   * 标 expired。**不删 evidence blob**（缺完整引用索引，见 retentionSweeper 顶注）。
-   */
-  sweepRetention(): Promise<RetentionSweepResult>
+
   /**
    * daemon 启动恢复：fence 悬挂 / epoch 过期 effect / 到期 wake。RFC-714：`development-wake` 句柄每次启动之后的第一个获准入的
    * 一拍执行（不放 `beforeStart`：那会让启动、候选的 resume 与失败冻结后的重开都等全部恢复）；`signal` 是那一拍的准入工作信号。
@@ -250,10 +239,8 @@ interface DevelopmentAutomationPersistenceBundle {
   readonly repositoryLocations: RepositoryLocationRead
   readonly repositoryFacts: RepositoryFactsCollectorPort
   readonly uploadPublication: UploadPublicationPort
-  readonly uploads: UploadMaintenancePersistence
   readonly wakeReaders: WakeSweepReaders
   readonly recoveryReaders: RecoveryReaders
-  sweepRetention(reader: AdmissionLookup, now: number): Promise<RetentionSweepResult>
 }
 
 function composeDevelopmentAutomationFromPersistence(
@@ -422,7 +409,6 @@ function composeDevelopmentAutomationFromPersistence(
       }))
       return { children, approvals }
     },
-    reconcile: (missionId) => runMissionReconcile(reconcileDeps, missionId),
     drive: (missionId, options) => drive(missionId, options),
     confirmNoChange: (rawInput) => confirmNoChange(reconcileDeps, rawInput),
     handoff: (rawInput) => handoffMission(reconcileDeps, rawInput),
@@ -435,8 +421,7 @@ function composeDevelopmentAutomationFromPersistence(
         drive,
         ...(options?.signal === undefined ? {} : { signal: options.signal }),
       }),
-    sweepUploads: async () => ({ swept: await persistence.uploads.sweepExpired(now(), 1_000) }),
-    sweepRetention: () => persistence.sweepRetention(lookup, now()),
+
     recover: (options) =>
       recoverMissions(reconcileDeps, persistence.recoveryReaders, drive, options?.signal),
   }
@@ -466,7 +451,6 @@ export function composeDevelopmentAutomation(
     uploadPublication: {
       record: (input) => recordUploadPublicationReceipt(deps.db, input),
     },
-    uploads: createUploadMaintenancePersistence(deps.db),
     wakeReaders: {
       listUnconsumedWakeHintMissionIds: () => listUnconsumedWakeHintMissionIds(deps.db),
       listInFlightAttempts: () => listInFlightAttempts(deps.db),
@@ -476,14 +460,6 @@ export function composeDevelopmentAutomation(
       listPreparedEffectRows: () => listPreparedEffectRows(deps.db),
       missionEpochsOf: (ids) => missionEpochsOf(deps.db, ids),
     },
-    sweepRetention: (lookup, now) =>
-      sweepDevelopmentRetention(
-        deps.db,
-        {
-          getPolicyRevisionContent: (id, revision) => lookup.getPolicyRevisionContent(id, revision),
-        },
-        now,
-      ),
   })
 }
 

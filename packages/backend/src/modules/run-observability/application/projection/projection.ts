@@ -189,10 +189,7 @@ export function createArchiveParticipant(deps: {
 
 export function createObservationProjection(
   deps: ObservationProjectionDeps,
-): ObservationProjectionParticipants & {
-  /** For tests and the statistic jobs: run one flush of the hints. */
-  readonly flushHints: () => Promise<void>
-} {
+): ObservationProjectionParticipants {
   const frames = createFrameHub({ changedIntervalMs: CHANGED_FRAME_INTERVAL_MS })
   let wakeLoop = () => {}
   const marks = createMarkCommands({
@@ -302,7 +299,6 @@ export function createObservationProjection(
     executionJobs: jobs.executionJobs,
     instanceJobs: jobs.instanceJobs,
     frames,
-    flushHints: merger.flush,
     async health(now) {
       const [backlog, coverage] = await Promise.all([
         deps.store.backlog(now),

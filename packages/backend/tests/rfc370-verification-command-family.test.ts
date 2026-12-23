@@ -43,6 +43,7 @@ import { wsRef } from './helpers/workspaceRefs'
 import {
   composeStandaloneDevelopmentAutomationSelections,
   unusedDevelopmentProviders,
+  stepMission,
 } from './helpers/developmentAutomation'
 
 type KnownVerificationCell = Extract<FactCell<FactCellValue>, { readonly state: 'known' }>
@@ -570,7 +571,7 @@ describeEachProvider('RFC-370 real DA selected verification family', (harness) =
           },
         },
       })
-      const running = automation.reconcile(seeded.missionId).then(
+      const running = stepMission(automation, seeded.missionId).then(
         (result) => ({ ok: true as const, result }),
         (error: unknown) => ({ ok: false as const, error }),
       )

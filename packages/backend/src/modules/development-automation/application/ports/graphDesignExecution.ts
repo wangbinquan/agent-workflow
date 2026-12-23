@@ -33,13 +33,6 @@ export interface GraphDesignCasePort {
   }): Promise<{ readonly caseId: string }>
 }
 
-export interface GraphCommittedArtifact {
-  readonly taskId: string
-  readonly nodeRunId: string
-  readonly outputPort: string
-  readonly digest: string
-  readonly content: string
-}
 export interface GraphReviewReceipt {
   readonly id: string
   readonly caseId: string
@@ -52,10 +45,6 @@ export interface GraphReviewReceipt {
 }
 /** These are reads of committed owner records; this port cannot mint or settle Task / NodeRun. */
 export interface GraphDesignExecutionPort {
-  committedArtifacts(input: {
-    readonly caseId: string
-    readonly executionRef: string
-  }): Promise<readonly GraphCommittedArtifact[]>
   humanSources(input: {
     readonly caseId: string
     readonly sources: readonly GraphSource[]

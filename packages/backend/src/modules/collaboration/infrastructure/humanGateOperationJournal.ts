@@ -106,13 +106,7 @@ export interface HumanGateOperationJournal {
     readonly leaseMs: number
     readonly limit: number
   }): Promise<readonly HumanGateOperationSnapshot[]>
-  renewRecoveryClaimTx(input: {
-    readonly tx: PersistenceTx
-    readonly operationId: string
-    readonly expectedClaimEpoch: number
-    readonly now: number
-    readonly leaseMs: number
-  }): Promise<HumanGateOperationSnapshot>
+
   markPreparedTx(input: {
     readonly tx: PersistenceTx
     readonly operationId: string
@@ -636,30 +630,6 @@ export class DatabaseHumanGateOperationJournal implements HumanGateOperationJour
       }
     }
     return claimed
-  }
-
-  async renewRecoveryClaimTx(input: {
-    readonly tx: PersistenceTx
-    readonly operationId: string
-    readonly expectedClaimEpoch: number
-    readonly now: number
-    readonly leaseMs: number
-  }): Promise<HumanGateOperationSnapshot> {
-    const { collaborationGateOperations } = tablesOf(input.tx)
-    const result = await input.tx
-      .update(collaborationGateOperations)
-      .set({ claimExpiresAt: input.now + input.leaseMs, updatedAt: input.now })
-      .where(
-        and(
-          eq(collaborationGateOperations.id, input.operationId),
-          inArray(collaborationGateOperations.state, ACTIVE_OPERATION_STATES),
-          eq(collaborationGateOperations.claimEpoch, input.expectedClaimEpoch),
-        ),
-      )
-    if (affectedRows(result) !== 1) {
-      staleOperation(await operationById(input.tx, input.operationId), input.expectedClaimEpoch)
-    }
-    return snapshot(await operationById(input.tx, input.operationId))
   }
 
   async markPreparedTx(input: {

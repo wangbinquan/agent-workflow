@@ -37,7 +37,8 @@ describe('ResourceOperationCoordinator', () => {
     ).rejects.toThrow('boom')
     await c.runExclusive('m1', () => order.push('after-error'))
     expect(order).toEqual(['a-start', 'other', 'a-end', 'b', 'after-error'])
-    expect(c.__state()).toEqual({ locks: 0, operations: 0 })
+    await c.runExclusive('m1', () => c.beginOperation('m1', 1, []))
+    expect(c.latestGeneration('m1')).toBe(0) // the id's counters go with its last section
   })
 
   test('same id+hash joins the complete promise and settle removes only that entry', async () => {
@@ -53,10 +54,10 @@ describe('ResourceOperationCoordinator', () => {
     const b = run()
     await Promise.resolve()
     expect(starts).toBe(1)
-    expect(c.__state().operations).toBe(1)
     gate.resolve(7)
     expect(await Promise.all([a, b])).toEqual([7, 7])
-    expect(c.__state().operations).toBe(0)
+    expect(await run()).toBe(7)
+    expect(starts).toBe(2)
   })
 
   test('different hashes get monotonic generations and causal same-ms timestamps', async () => {
@@ -72,6 +73,7 @@ describe('ResourceOperationCoordinator', () => {
         expect(c.activeLastStartedAt('m1')).toBe(103)
       })
     })
-    expect(c.__state()).toEqual({ locks: 0, operations: 0 })
+    expect(c.latestGeneration('m1')).toBe(0)
+    expect(c.activeLastStartedAt('m1')).toBe(0)
   })
 })

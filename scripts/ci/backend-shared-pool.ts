@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (765 files). */
+/** Pure read-only core backend tests (766 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -129,6 +129,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc734-bootstrap-requests.test.ts',
   'packages/backend/tests/architecture/rfc734-file-shapes.test.ts',
   'packages/backend/tests/architecture/rfc735-export-readers.test.ts',
+  'packages/backend/tests/architecture/rfc735-operation-callers.test.ts',
   'packages/backend/tests/architecture/source-path-reads.test.ts',
   'packages/backend/tests/audit-gate.test.ts',
   'packages/backend/tests/auto-commit-push-parent.test.ts',
@@ -772,7 +773,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (130 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (131 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -853,6 +854,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc730-workspace-insight-snapshot-participants-boundary.test.ts',
   'packages/backend/tests/architecture/rfc734-file-shapes.test.ts',
   'packages/backend/tests/architecture/rfc735-export-readers.test.ts',
+  'packages/backend/tests/architecture/rfc735-operation-callers.test.ts',
   'packages/backend/tests/rfc294-architecture-preflight.test.ts',
   'packages/backend/tests/rfc303-architecture-lock.test.ts',
   'packages/backend/tests/rfc310-architecture-lock.test.ts',
@@ -1720,6 +1722,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc165-file-cache-key.test.ts',
   'packages/backend/tests/rfc165-migration-0085.test.ts',
   'packages/backend/tests/rfc165-optional-clarify.test.ts',
+  'packages/backend/tests/rfc165-scheduled-heal.test.ts',
   'packages/backend/tests/rfc165-scheduled-kinds.test.ts',
   'packages/backend/tests/rfc165-scratch-space.test.ts',
   'packages/backend/tests/rfc165-workspace-gc.test.ts',
@@ -1850,7 +1853,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc248-memory-inject-repo-group.test.ts',
   'packages/backend/tests/rfc248-migration-repo-groups.test.ts',
   'packages/backend/tests/rfc248-repo-groups-http.test.ts',
-  'packages/backend/tests/rfc248-scheduled-payload-heal.test.ts',
   'packages/backend/tests/rfc249-migration-repo-group-nodes.test.ts',
   'packages/backend/tests/rfc251-product-boundary.test.ts',
   'packages/backend/tests/rfc253-script-execution.test.ts',
@@ -3867,7 +3869,7 @@ export const PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc626-upgrade-report.test.ts',
 ] as const)
 
-/** RFC-696 T2c: AST-verified core SQLite git-http batch pool (31 files). */
+/** RFC-696 T2c: AST-verified core SQLite git-http batch pool (30 files). */
 export const SQLITE_GIT_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/cached-repos-http.test.ts',
   'packages/backend/tests/callgraph-multirepo-prefix.test.ts',
@@ -3877,7 +3879,6 @@ export const SQLITE_GIT_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/resume-multi-repo-rollback.test.ts',
   'packages/backend/tests/rfc107-url-upload-multipart.test.ts',
   'packages/backend/tests/rfc165-agent-launch.test.ts',
-  'packages/backend/tests/rfc165-scheduled-heal.test.ts',
   'packages/backend/tests/rfc199-start-task-workflow-race.test.ts',
   'packages/backend/tests/rfc210-refresh-recency-self-renewal.test.ts',
   'packages/backend/tests/rfc248-materialize-group.test.ts',

@@ -109,7 +109,7 @@ export interface StatisticJobRecord {
 export interface StatisticJobStore {
   /** The newest job of a share key that is pending or running, or done and not expired. */
   shared(shareKey: string, now: number): Promise<StatisticJobRecord | null>
-  insert(record: StatisticJobRecord): Promise<void>
+
   /**
    * Inserts the job unless one of its share key is pending or running — two requests that arrive
    * together start one job. Returns that other job, or null once this one is inserted.

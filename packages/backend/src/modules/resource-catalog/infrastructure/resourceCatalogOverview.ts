@@ -29,33 +29,11 @@ export function createResourceCatalogOverviewCountPort(
   db: PersistenceDb,
 ): ResourceCatalogOverviewCountPort {
   return Object.freeze({
-    async countVisible(
-      actor: ResourceAclActorProjection,
-      kind: IntentResourceType,
-      options: Readonly<{ excludeBuiltin: boolean }>,
-    ): Promise<number> {
-      const table = ACL_TABLES(db)[kind]
-      const rows = await db
-        .select({ total: count() })
-        .from(table)
-        .where(
-          catalogResourcePredicate(
-            kind,
-            table.id,
-            and(
-              visibleRowsCondition(db, actor, kind, table),
-              builtinCondition(db, kind, options.excludeBuiltin),
-            ),
-          ),
-        )
-      return Number(rows[0]?.total ?? 0)
-    },
-
     /**
      * RFC-359 AC-11（plan §5ef）—— 一条 `UNION ALL` 问完所有表，取代逐表一条 `count(*)`。
      *
-     * 每个分支的 where 逐字复用上面那条单表路径的两个判据（`visibleRowsCondition` +
-     * `builtinCondition`），所以**可见性阶梯一个字节没变**——变的只有往返次数。
+     * 每个分支的 where 仍是 `visibleRowsCondition` + `builtinCondition` 两个判据，
+     * 所以**可见性阶梯一个字节没变**——变的只有往返次数。
      * `unionAll` 是 drizzle 的方言中立构造，两个 provider 生成各自的标准 SQL。
      */
     async countVisibleMany(

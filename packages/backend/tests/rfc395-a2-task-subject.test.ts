@@ -262,7 +262,6 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
       (await packages.listByNames('workflow', ['Authored', ...hostNames])).map((row) => row.id),
     ).toEqual(['authored'])
     const counts = createResourceCatalogOverviewCountPort(db)
-    expect(await counts.countVisible(actor, 'workflow', { excludeBuiltin: false })).toBe(1)
     expect(
       await counts.countVisibleMany(actor, [{ kind: 'workflow', excludeBuiltin: false }]),
     ).toEqual(new Map([['workflow', 1]]))

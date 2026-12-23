@@ -174,7 +174,7 @@ function selectEffects(
         const content = environment.intentArtifactContent
         assertMaintenanceWorkerEffectMethods(
           content,
-          ['pluginExists', 'discardPlugin', 'publishSkill', 'discardSkill', 'discardLegacy'],
+          ['pluginExists', 'discardPlugin', 'publishSkill', 'discardSkill'],
           family,
         )
         selection.intentArtifactContent = content

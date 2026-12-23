@@ -238,8 +238,6 @@ const MAINTENANCE_WORKER_ADAPTERS = {
     const resourcePackageMaintenance = composeResourcePackageApplyMaintenance({
       db,
       artifacts: effects.resourcePackageRecovery,
-      // The main thread supplies active journal ids with each converge payload.
-      activitySource: { activeApplyIds: () => [] },
       log: resourcePackageLog,
     })
     return {

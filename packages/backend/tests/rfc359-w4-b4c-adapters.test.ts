@@ -87,7 +87,7 @@ describeEachProvider('RFC-359 W4-B4c —— OIDC provider 仓库', (harness) => 
       code: 'oidc-slug-taken',
     })
     expect((await repository.list()).map((row) => row.id).sort()).toEqual([a.id, b.id].sort())
-    expect((await repository.listEnabled()).map((row) => row.id)).toEqual([a.id])
+
     expect((await repository.findById(b.id))?.slug).toBe(slugB)
     expect(await repository.findById('missing')).toBeNull()
     expect((await repository.findBySlug(slugA))?.id).toBe(a.id)

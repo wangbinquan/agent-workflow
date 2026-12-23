@@ -291,7 +291,7 @@ describe('RFC-552 —— knowledge-evolution 的连锁撤出（运维函数离�
       'FusionDecisionRecoveryReceipt',
       'FusionPersistence',
       'FusionPersistencePatch',
-      'FusionProvenanceRepairReceipt',
+
       'FusionResourceSeed',
       'FusionSkillAccess',
       'FusionSkillIdentity',
@@ -319,7 +319,7 @@ describe('RFC-552 —— knowledge-evolution 的连锁撤出（运维函数离�
         expect([name, publicExports.includes(name)]).toEqual([name, false])
       }
     }
-    expect(moved).toBe(14)
+    expect(moved).toBe(13)
   })
 
   test('domain 不取 application', () => {

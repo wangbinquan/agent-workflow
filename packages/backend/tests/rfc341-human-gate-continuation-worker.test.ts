@@ -10,6 +10,7 @@ import { createHumanGateContinuationWorkerDefinition } from '@/modules/collabora
 import { startManagedWorkerDefinition } from '@/platform/events/committed/workerDefinitions'
 import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import { describeEachProvider } from './helpers/eachProvider'
+import { runOneCycle } from './helpers/managedWorkerCycle'
 
 const NOW = 1_789_488_200_000
 
@@ -101,9 +102,10 @@ describe('RFC-341 human-gate continuation worker', () => {
       })
       expect(worker.definition.kind).toBe('long-running')
       expect(worker.definition.owner).toBe('collaboration')
-      expect(await worker.runCycle()).toEqual({ attempted: 1, completed: 1, failed: 0 })
+      await runOneCycle(worker.definition)
       expect(driven).toEqual([{ taskId: 'task-gate', continuationRef: 'intent-gate' }])
-      expect(await worker.runCycle()).toEqual({ attempted: 0, completed: 0, failed: 0 })
+      await runOneCycle(worker.definition)
+      expect(driven).toHaveLength(1)
       const { taskExecutionIntents } = tablesOf(db)
       expect(
         await first(
@@ -149,7 +151,6 @@ describe('RFC-341 human-gate continuation worker', () => {
     await driven
     await running.stop()
     expect(scans).toBeGreaterThanOrEqual(2)
-    expect(worker.definition.readiness()).toBe('stopped')
     expect(worker.definition.health()).toMatchObject({ status: 'stopped' })
   })
 
@@ -187,7 +188,7 @@ describe('RFC-341 human-gate continuation worker', () => {
     releaseDrive()
     await stopping
     expect(scans).toBe(1)
-    expect(worker.definition.readiness()).toBe('stopped')
+    expect(worker.definition.health()).toMatchObject({ status: 'stopped' })
   })
 })
 
@@ -212,10 +213,10 @@ test('artifact recovery completes before continuation discovery and does not run
       calls.push('drive')
     },
   })
-  await worker.runCycle()
-  await worker.runCycle()
+  await runOneCycle(worker.definition)
+  await runOneCycle(worker.definition)
   expect(calls).toEqual(['artifacts', 'pending', 'drive', 'pending', 'drive'])
   now = 60_000
-  await worker.runCycle()
+  await runOneCycle(worker.definition)
   expect(calls.slice(-3)).toEqual(['artifacts', 'pending', 'drive'])
 })

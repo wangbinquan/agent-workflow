@@ -44,6 +44,19 @@ interface Harness {
   sessionToken: string
 }
 
+/** The retention job's slices, one after the other until it is done. */
+async function prune(db: PersistenceDb, retentionDays: number, now?: number) {
+  const audit = createTokenCallAudit(db)
+  const total = { audits: 0, snapshots: 0 }
+  for (let cursor: unknown = null; ; ) {
+    const slice = await audit.pruneSlice(retentionDays, cursor, now)
+    total.audits += slice.counters.audits
+    total.snapshots += slice.counters.snapshots
+    if (slice.done) return total
+    cursor = slice.cursor
+  }
+}
+
 async function harness(scope: ProviderHttpApplicationScope): Promise<Harness> {
   const db = scope.harness.db
   const user = await createUser(db, {
@@ -413,9 +426,7 @@ describeEachProviderHttpApplication(
       )
       expect((await h.audit.list()).length).toBe(3)
 
-      const pruned = await createTokenCallAudit(h.db).prune(90, now)
-      expect(pruned.audits).toBe(2)
-      expect(pruned.snapshots).toBe(1)
+      expect(await prune(h.db, 90, now)).toEqual({ audits: 2, snapshots: 1 })
 
       const left = await h.audit.list()
       expect(left.length).toBe(1)
@@ -439,7 +450,7 @@ describeEachProviderHttpApplication(
         patId: h.patId,
       })
       await createTokenCallAudit(h.db).record({ actor, channel: 'rest', statusCode: 200 })
-      expect((await createTokenCallAudit(h.db).prune(1)).audits).toBe(0)
+      expect(await prune(h.db, 1)).toEqual({ audits: 0, snapshots: 0 })
     })
   },
 )

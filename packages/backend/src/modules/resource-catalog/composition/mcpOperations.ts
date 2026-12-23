@@ -45,21 +45,17 @@ export interface McpCatalogCompositionDependencies extends Omit<
 export function composeMcpCatalogFromAdapters(
   input: McpCatalogAdapterCompositionDependencies,
 ): McpCatalogModule {
-  const clock = Object.freeze({ next: input.nextMutationTimestamp })
   const application = createMcpApplication({
     repository: input.repository,
     projection: input.projection,
     access: input.access,
     coordinator: input.coordinator,
-    clock,
+    clock: Object.freeze({ next: input.nextMutationTimestamp }),
     runtime: input.runtime,
     id: input.id ?? ulid,
     now: input.now ?? Date.now,
   })
-  const aclIdentity = createMcpAclIdentityParticipant({
-    repository: input.repository,
-    clock,
-  })
+  const aclIdentity = createMcpAclIdentityParticipant({ repository: input.repository })
   const operations = createMcpOperationDescriptors(
     application.commands,
     application.queries,

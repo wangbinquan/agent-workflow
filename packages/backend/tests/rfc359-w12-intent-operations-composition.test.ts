@@ -30,7 +30,6 @@ import {
 } from '@agent-workflow/shared'
 
 import { buildActor } from './helpers/auth/actor'
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { IntentApplyInput } from '@/modules/intent/application/ports/intentApplyOperations'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
 import { composeIntentMaintenanceSnapshotQueriesFor } from '@/modules/intent/composition/maintenance'
@@ -40,10 +39,8 @@ import {
   createFileIntentPluginArtifactOwner,
   createFileIntentSkillArtifactOwner,
 } from '@/modules/resource-catalog/infrastructure/local/fileIntentApplyArtifactOwners'
-import { createResourcePackageApplyActivityRegistry } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/infrastructure/mcpTransactionLifecycle'
-import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { composeStandaloneResourcePackageApplyMaintenance } from './helpers/resourceCatalog'
@@ -133,19 +130,11 @@ function composeFor(harness: ProviderHarness, appHome: string, prepared?: () => 
       appHome,
       pluginsDir,
       scratchDirectoryName: SCRATCH_DIRECTORY,
-      resourcePackages:
-        harness.capabilities.isolation === 'exclusive'
-          ? composeStandaloneResourcePackageApplyMaintenance({
-              db: harness.db as DbClient,
-              appHome,
-              pluginsDir,
-              activitySource: createResourcePackageApplyActivityRegistry().query,
-            }).scene
-          : composeStandaloneResourcePackageApplyMaintenance({
-              db: harness.db as PostgresqlDatabaseClient,
-              appHome,
-              pluginsDir,
-            }).scene,
+      resourcePackages: composeStandaloneResourcePackageApplyMaintenance({
+        db: harness.db,
+        appHome,
+        pluginsDir,
+      }).scene,
     }),
   }
 }
@@ -439,7 +428,7 @@ describeEachProvider('RFC-359 intent apply and maintenance composition', (harnes
     const scratch = writeScratch(appHome, turnId, stale)
     const admitted = await composition.snapshots.bootTurnIds()
     expect(admitted).toEqual([turnId])
-    expect(await composition.maintenance.recovery.bootTurnIds()).toEqual(admitted)
+
     const laterSession = await seedSession(harness)
     const laterTurn = await seedTurn(harness, laterSession, stale)
     const laterScratch = writeScratch(appHome, laterTurn, stale)

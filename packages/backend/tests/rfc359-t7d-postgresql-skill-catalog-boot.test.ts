@@ -33,6 +33,7 @@ import {
 import { listActiveOps } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { plantSkillOperation } from './helpers/skillOperation'
 import { describeEachProvider } from './helpers/eachProvider'
+import { gateIsOn, isVerified } from './helpers/skillBootAvailability'
 
 test('PostgreSQL daemon：屏障紧跟 restore、fail-closed、闸在 HTTP 之前，后台 reverify 在 HTTP 之后', () => {
   const source = readFileSync(
@@ -99,7 +100,7 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
       const report = await boot.recoverOperations()
       expect(report).toMatchObject({ total: 0, rolledBack: 0, rolledForward: 0 })
       boot.activateAvailabilityGate()
-      expect(availability.isActive()).toBe(true)
+      expect(gateIsOn(availability)).toBe(true)
       await boot.reconcileLiveFiles()
       expect(await boot.reverifySnapshots()).toMatchObject({ verified: 0, quarantined: 0 })
     } finally {
@@ -202,12 +203,12 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
       const boot = composeSkillCatalogBoot({ db, appHome })
       await boot.recoverOperations()
       boot.activateAvailabilityGate()
-      expect(availability.isActive()).toBe(true)
-      expect(availability.isVerified(skill.id)).toBe(false)
+      expect(gateIsOn(availability)).toBe(true)
+      expect(isVerified(availability, skill.id)).toBe(false)
       expect((await listSkills(db)).map((row) => row.id)).toEqual([])
       await boot.reconcileLiveFiles()
       await boot.reverifySnapshots()
-      expect(availability.isVerified(skill.id)).toBe(true)
+      expect(isVerified(availability, skill.id)).toBe(true)
       expect((await listSkills(db)).map((row) => row.id)).toEqual([skill.id])
       expect(
         await db.select().from(skillVersions).where(eq(skillVersions.skillId, skill.id)),

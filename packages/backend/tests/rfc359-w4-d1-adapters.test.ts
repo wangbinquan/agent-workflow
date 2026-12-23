@@ -274,18 +274,6 @@ describeEachProvider('RFC-359 W4-D1 —— 定时任务持久化 + 触发器资�
       id: owner.user.id,
     })
 
-    await persistence.updateHealedPayload({
-      id: 'sch-2',
-      launchPayload: '{"healed":true}',
-      disableError: 'unhealable',
-      updatedAt: NOW + 7,
-    })
-    expect(await persistence.get('sch-2')).toMatchObject({
-      launchPayload: '{"healed":true}',
-      enabled: false,
-      nextRunAt: null,
-      lastError: 'unhealable',
-    })
     expect((await persistence.delete('sch-2'))?.id).toBe('sch-2')
     expect(await persistence.delete('sch-2')).toBeNull()
     expect(

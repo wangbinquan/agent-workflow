@@ -4,7 +4,7 @@
 // not import skillVersion, which imports skillBootVerify for the session's availability marks — RFC-652).
 
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, readFileSync, readlinkSync, readdirSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { ValidationError } from '@/platform/errors/domainErrors'
 
@@ -76,47 +76,6 @@ export function assertRegularFileTree(root: string): void {
     }
   }
   walk(root)
-}
-
-/**
- * No-follow structural fingerprint for identity migration. Unlike authority
- * hashing it deliberately accepts symlinks/special entries: renaming a root
- * does not traverse them, and the later per-skill verifier quarantines content
- * that is unsafe to inject. The fingerprint still detects any in-flight entry,
- * type, target, metadata, or regular-file byte change without dereferencing.
- */
-export function fingerprintTree(root: string): string {
-  const h = createHash('sha256')
-  const walk = (path: string, rel: string): void => {
-    const stat = lstatSync(path)
-    const type = stat.isDirectory()
-      ? 'dir'
-      : stat.isFile()
-        ? 'file'
-        : stat.isSymbolicLink()
-          ? 'symlink'
-          : `special:${stat.mode}:${stat.rdev}`
-    h.update(rel)
-    h.update(NUL)
-    h.update(type)
-    h.update(NUL)
-    if (stat.isDirectory()) {
-      for (const name of readdirSync(path).sort()) {
-        walk(join(path, name), rel === '.' ? name : `${rel}/${name}`)
-      }
-    } else if (stat.isFile()) {
-      h.update(readFileSync(path))
-      h.update(NUL)
-    } else if (stat.isSymbolicLink()) {
-      h.update(readlinkSync(path))
-      h.update(NUL)
-    } else {
-      h.update(String(stat.size))
-      h.update(NUL)
-    }
-  }
-  walk(root, '.')
-  return h.digest('hex')
 }
 
 export function collectFiles(absRoot: string, relRoot: string, out: string[]): void {

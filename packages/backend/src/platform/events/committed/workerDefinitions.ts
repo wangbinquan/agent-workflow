@@ -57,9 +57,6 @@ export function createCommittedEventDispatcherWorkerDefinition(input: {
   const reconcileMs = input.reconcileMs ?? 1_000
   const latch = createWakeLatch()
   let readiness: 'starting' | 'ready' | 'stopped' | 'degraded' = 'stopped'
-  let running = false
-  let cycles = 0
-  let deliveries = 0
   let lastError: string | null = null
 
   const definition = defineManagedWorker({
@@ -68,19 +65,14 @@ export function createCommittedEventDispatcherWorkerDefinition(input: {
     kind: 'long-running',
     phase: 'after-ready',
     dependencies: ['sqlite', 'event-center'],
-    readiness: () => readiness,
-    state: () => ({ running, cycles, deliveries, lastError }),
     start() {
       readiness = 'starting'
     },
     async run(context) {
-      running = true
       readiness = 'ready'
       try {
         while (!context.signal.aborted) {
           const result = await input.dispatcher.drain(32)
-          cycles += 1
-          deliveries += result.steps
           if (!result.madeProgress) await latch.wait(reconcileMs, context.signal)
         }
       } catch (error) {
@@ -88,7 +80,6 @@ export function createCommittedEventDispatcherWorkerDefinition(input: {
         readiness = 'degraded'
         throw error
       } finally {
-        running = false
         if (readiness !== 'degraded') readiness = 'stopped'
       }
     },

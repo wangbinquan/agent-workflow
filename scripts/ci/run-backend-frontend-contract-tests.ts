@@ -119,6 +119,7 @@ export const BACKEND_E2E_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/architecture/rfc395-r1-target-dormancy.test.ts',
   'packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts',
   'packages/backend/tests/architecture/rfc735-export-readers.test.ts',
+  'packages/backend/tests/architecture/rfc735-operation-callers.test.ts',
   'packages/backend/tests/ci-e2e-timing-refresh.test.ts',
   'packages/backend/tests/e2e-development-type-ref.test.ts',
   'packages/backend/tests/e2e-release-cli-budget.test.ts',

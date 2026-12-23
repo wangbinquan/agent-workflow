@@ -61,16 +61,6 @@ export class DrizzleOidcProviderRepository implements OidcProviderRepository {
     return rows.map(mapRow)
   }
 
-  async listEnabled(): Promise<ReadonlyArray<OidcProviderPersistenceRecord>> {
-    const { oidcProviders } = tablesOf(this.db)
-    const rows = await this.db
-      .select()
-      .from(oidcProviders)
-      .where(eq(oidcProviders.enabled, true))
-      .orderBy(asc(oidcProviders.createdAt), asc(oidcProviders.id))
-    return rows.map(mapRow)
-  }
-
   async findById(id: string): Promise<OidcProviderPersistenceRecord | null> {
     const { oidcProviders } = tablesOf(this.db)
     const row = (

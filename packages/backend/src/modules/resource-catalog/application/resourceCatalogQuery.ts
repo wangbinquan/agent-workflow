@@ -1,7 +1,6 @@
 import type { Actor } from './ports/actor'
 import type { QueryContext } from '@/modules/identity-access/public/participants'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import type { CatalogResourceRef } from '../domain/resourceRef'
 import { INTENT_RESOURCE_TYPES, type IntentResourceType } from '@agent-workflow/shared'
 import type { ResourceCatalogQuery } from '../public/queries'
 import type {
@@ -104,14 +103,6 @@ export async function listVisibleResourceSummaries(
   }
 }
 
-export async function getVisibleResourceSummary(
-  actor: Actor,
-  ref: CatalogResourceRef,
-  summaries: ResourceCatalogSummaryReadPort,
-): Promise<ResourceSummary | null> {
-  return summaries.readOne(actor, ref)
-}
-
 export interface ResourceCatalogQueryApplicationDependencies {
   readonly summaries: ResourceCatalogSummaryReadPort
   resolveActor(context: QueryContext): Actor
@@ -126,13 +117,6 @@ export function createResourceCatalogQueryApplication(
       return listVisibleResourceSummaries(
         dependencies.resolveActor(context),
         query,
-        dependencies.summaries,
-      )
-    },
-    getVisibleSummary(context: QueryContext, ref: CatalogResourceRef) {
-      return getVisibleResourceSummary(
-        dependencies.resolveActor(context),
-        ref,
         dependencies.summaries,
       )
     },

@@ -1073,9 +1073,8 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
       })
     /** Boot recovery as the daemon runs it: snapshot the in-flight turns, then settle that snapshot. */
     const recoverOnBoot = async (recoverTurnIds?: readonly string[]): Promise<number> => {
-      const commands = maintenance()
-      const turnIds = recoverTurnIds ?? (await commands.recovery.bootTurnIds())
-      return (await commands.recovery.recover({ recoverTurnIds: turnIds })).orphanedTurns
+      const turnIds = recoverTurnIds ?? (await persistence.listTurnIdsForBootRecovery())
+      return (await maintenance().recovery.recover({ recoverTurnIds: turnIds })).orphanedTurns
     }
 
     test('boot recovery settles orphaned in-flight turns', async () => {
@@ -1136,7 +1135,7 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
       }
 
       const orphaned = await reserveRunningTurn('previous generation')
-      const bootSnapshot = await maintenance().recovery.bootTurnIds()
+      const bootSnapshot = await persistence.listTurnIdsForBootRecovery()
       const current = await reserveRunningTurn('current generation')
 
       expect(await recoverOnBoot(bootSnapshot)).toBe(1)

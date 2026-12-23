@@ -39,7 +39,6 @@ function fileSkillContentWithPackage(
     'creationContent',
     'deletionContent',
     'versionRecovery',
-    'identityContent',
     'identityInspector',
     'treeContent',
   ] as const)

@@ -38,6 +38,7 @@ import {
   type PendingHumanGateContinuation,
 } from '@/modules/collaboration/application/humanGateContinuationWorker'
 import { describeEachProvider } from './helpers/eachProvider'
+import { runOneCycle } from './helpers/managedWorkerCycle'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { afterEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
@@ -298,12 +299,11 @@ describeEachProvider('RFC-333 pending human-gate continuation recovery', (harnes
       },
     })
 
-    const result = await worker.runCycle()
+    await runOneCycle(worker.definition)
     expect(calls).toEqual([
       { taskId: 'task-gate-a', continuationRef: 'intent-gate-a' },
       { taskId: 'task-gate-b', continuationRef: 'intent-gate-b' },
     ])
-    expect(result).toEqual({ attempted: 2, completed: 1, failed: 1 })
     expect(failures).toEqual([
       {
         taskId: 'task-gate-b',
@@ -439,7 +439,7 @@ async function handoff(db: PersistenceDb, readCommitted: () => Promise<string[]>
         driven.push(command)
       },
     })
-    expect(await worker.runCycle()).toEqual({ attempted: 1, completed: 1, failed: 0 })
+    await runOneCycle(worker.definition)
     expect(driven).toEqual(expected)
     expect((await task(graph)).workflowSnapshot).toBe(snapshot)
     expect((await loadWorkgroupTaskState(db, graph)).dwState).toEqual(graphState)
@@ -805,7 +805,7 @@ describeEachProvider('RFC-707 AC-02 continuation owners', (harness) => {
         driven.push(item)
       },
     })
-    expect(await worker.runCycle()).toEqual({ attempted: 2, completed: 2, failed: 0 })
+    await runOneCycle(worker.definition)
     expect(ordered(driven)).toEqual(expected)
   })
 
@@ -818,10 +818,10 @@ describeEachProvider('RFC-707 AC-02 continuation owners', (harness) => {
     const failed: PendingHumanGateContinuation[] = []
     // The first wake fails before claiming. The sibling really claims and settles.
     // Rebuild the worker and persistence on the same database across the boot.
-    const cycle = (generation: string) => {
+    const cycle = async (generation: string) => {
       const persistence = recoveryPersistence(db)
       const { intents, ownership, runtimeLifecycle } = persistence
-      return createHumanGateContinuationWorkerDefinition({
+      const worker = createHumanGateContinuationWorkerDefinition({
         listPending: () => intents.listPendingGateContinuations(),
         onError({ taskId, continuationRef, error }) {
           if (error !== unavailable) throw error
@@ -869,9 +869,10 @@ describeEachProvider('RFC-707 AC-02 continuation owners', (harness) => {
             now,
           })
         },
-      }).runCycle()
+      })
+      await runOneCycle(worker.definition)
     }
-    expect(await cycle('before')).toEqual({ attempted: 2, completed: 1, failed: 1 })
+    await cycle('before')
     expect(ordered(calls)).toEqual(expected)
     const [missed, settled] = calls as [PendingHumanGateContinuation, PendingHumanGateContinuation]
     expect(failed).toEqual([missed])
@@ -880,8 +881,9 @@ describeEachProvider('RFC-707 AC-02 continuation owners', (harness) => {
     expect(await store.listPendingGateContinuations()).toEqual([missed])
     await bootAndScan(db)
     expect(await store.listPendingGateContinuations()).toEqual([missed])
-    expect(await cycle('after')).toEqual({ attempted: 1, completed: 1, failed: 0 })
+    await cycle('after')
     expect(calls).toEqual([missed, settled, missed])
+    expect(failed).toEqual([missed])
     expect(effects).toEqual([settled.continuationRef, missed.continuationRef])
     expect(await store.listPendingGateContinuations()).toEqual([])
     const { taskExecutionIntents } = tablesOf(db)

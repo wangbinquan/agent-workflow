@@ -492,118 +492,107 @@ describeEachProvider('RFC-370 selected resource package artifacts', (harness) =>
     expect(existsSync(f.appHome)).toBe(false)
   })
 
-  for (const composition of ['sqlite', 'postgresql'] as const) {
-    test(`${composition} maintenance waits for selected recovery, retries failures and preserves active attempts`, async () => {
-      const f = await fixture(),
-        entered = barrier(),
-        release = barrier()
-      const now = 10_000_000
-      for (const [id, state] of [
-        ['committed', 'committed'],
-        ['stale', 'applying'],
-        ['active', 'applying'],
-      ] as const) {
-        const { resourceBundleApplies } = tablesOf(harness.db)
-        await insertOne(harness.db, resourceBundleApplies, {
-          id,
-          scope: 'storage-test',
-          key: id,
-          actorUserId: ownerId,
-          state,
-          preparedArtifactsJson: 'opaque-adapter-journal',
-          receiptJson: state === 'committed' ? 'opaque-adapter-receipt' : null,
-          createdAt: 1,
-          updatedAt: 1,
-        })
-      }
-      let failing = true,
-        settled = false
-      const calls: string[] = []
-      const artifacts: ResourcePackageApplyArtifactRecoveryPort = {
-        async rollForward(row) {
-          expect(row.preparedArtifactsJson).toBe('opaque-adapter-journal')
-          calls.push(`publish:${row.id}`)
-          if (failing) throw new Error('storage offline')
-        },
-        async compensate(row) {
-          calls.push(`cleanup:${row.id}`)
-          expect(row.id).toBe('stale')
-          if (failing) throw new Error('storage offline')
-          entered.release()
-          await release.pending
-        },
-      }
-      const input = {
-        db: harness.db,
-        appHome: f.appHome,
-        pluginsDir: join(f.appHome, 'plugins'),
-        artifacts,
-        now: () => now,
-      }
-      const maintenance =
-        composition === 'sqlite'
-          ? composeResourcePackageApplyMaintenance({
-              ...input,
-              activitySource: { activeApplyIds: () => ['active'] },
-            })
-          : composeResourcePackageApplyMaintenance(input)
-      expect(
-        await createAtomicApplyRecovery([maintenance.scene]).converge({
-          'resource-package': ['active'],
-        }),
-      ).toEqual({
-        failed: 0,
-        rolledForward: 0,
+  test('maintenance waits for selected recovery, retries failures and preserves active attempts', async () => {
+    const f = await fixture(),
+      entered = barrier(),
+      release = barrier()
+    const now = 10_000_000
+    for (const [id, state] of [
+      ['committed', 'committed'],
+      ['stale', 'applying'],
+      ['active', 'applying'],
+    ] as const) {
+      const { resourceBundleApplies } = tablesOf(harness.db)
+      await insertOne(harness.db, resourceBundleApplies, {
+        id,
+        scope: 'storage-test',
+        key: id,
+        actorUserId: ownerId,
+        state,
+        preparedArtifactsJson: 'opaque-adapter-journal',
+        receiptJson: state === 'committed' ? 'opaque-adapter-receipt' : null,
+        createdAt: 1,
+        updatedAt: 1,
       })
-      failing = false
-      const pending = createAtomicApplyRecovery([maintenance.scene])
-        .converge({ 'resource-package': ['active'] })
-        .then((result) => {
-          settled = true
-          return result
-        })
-      try {
-        await Promise.race([
-          entered.pending,
-          pending.then(() => {
-            throw new Error('cleanup not reached')
-          }),
-        ])
-        expect(settled).toBe(false)
-        const { resourceBundleApplies } = tablesOf(harness.db)
-        expect(
-          (
-            await first(
-              harness.db
-                .select()
-                .from(resourceBundleApplies)
-                .where(eq(resourceBundleApplies.id, 'stale')),
-            )
-          )?.state,
-        ).toBe('applying')
-        release.release()
-        expect(await pending).toEqual({ failed: 1, rolledForward: 1 })
-        expect(
-          (
-            await first(
-              harness.db
-                .select()
-                .from(resourceBundleApplies)
-                .where(eq(resourceBundleApplies.id, 'active')),
-            )
-          )?.state,
-        ).toBe('applying')
-        expect([...calls].sort()).toEqual([
-          'cleanup:stale',
-          'cleanup:stale',
-          'publish:committed',
-          'publish:committed',
-        ])
-        expect(existsSync(f.appHome)).toBe(false)
-      } finally {
-        release.release()
-        await pending.catch(() => {})
-      }
+    }
+    let failing = true,
+      settled = false
+    const calls: string[] = []
+    const artifacts: ResourcePackageApplyArtifactRecoveryPort = {
+      async rollForward(row) {
+        expect(row.preparedArtifactsJson).toBe('opaque-adapter-journal')
+        calls.push(`publish:${row.id}`)
+        if (failing) throw new Error('storage offline')
+      },
+      async compensate(row) {
+        calls.push(`cleanup:${row.id}`)
+        expect(row.id).toBe('stale')
+        if (failing) throw new Error('storage offline')
+        entered.release()
+        await release.pending
+      },
+    }
+    const maintenance = composeResourcePackageApplyMaintenance({
+      db: harness.db,
+      artifacts,
+      now: () => now,
     })
-  }
+    expect(
+      await createAtomicApplyRecovery([maintenance.scene]).converge({
+        'resource-package': ['active'],
+      }),
+    ).toEqual({
+      failed: 0,
+      rolledForward: 0,
+    })
+    failing = false
+    const pending = createAtomicApplyRecovery([maintenance.scene])
+      .converge({ 'resource-package': ['active'] })
+      .then((result) => {
+        settled = true
+        return result
+      })
+    try {
+      await Promise.race([
+        entered.pending,
+        pending.then(() => {
+          throw new Error('cleanup not reached')
+        }),
+      ])
+      expect(settled).toBe(false)
+      const { resourceBundleApplies } = tablesOf(harness.db)
+      expect(
+        (
+          await first(
+            harness.db
+              .select()
+              .from(resourceBundleApplies)
+              .where(eq(resourceBundleApplies.id, 'stale')),
+          )
+        )?.state,
+      ).toBe('applying')
+      release.release()
+      expect(await pending).toEqual({ failed: 1, rolledForward: 1 })
+      expect(
+        (
+          await first(
+            harness.db
+              .select()
+              .from(resourceBundleApplies)
+              .where(eq(resourceBundleApplies.id, 'active')),
+          )
+        )?.state,
+      ).toBe('applying')
+      expect([...calls].sort()).toEqual([
+        'cleanup:stale',
+        'cleanup:stale',
+        'publish:committed',
+        'publish:committed',
+      ])
+      expect(existsSync(f.appHome)).toBe(false)
+    } finally {
+      release.release()
+      await pending.catch(() => {})
+    }
+  })
 })

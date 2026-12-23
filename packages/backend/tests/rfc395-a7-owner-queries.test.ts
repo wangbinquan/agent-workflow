@@ -219,7 +219,7 @@ describeEachProvider('RFC-395 II-a A7 owner queries', (harness) => {
       { nodeRunId: 'b', portName: 'b', content: 'second', kind: null, archiveJson: null },
     ])
   })
-  test('catalog projections preserve canonical definition bytes, host filtering and named candidate order', async () => {
+  test('catalog projections preserve canonical definition bytes and host filtering', async () => {
     const host = TASK_DEFINITION_HOSTS.agent.id
     await workflowFixture(harness.db, [
       { id: 'z', name: 'same', definition: '{broken', version: 9 },
@@ -229,7 +229,6 @@ describeEachProvider('RFC-395 II-a A7 owner queries', (harness) => {
     const queries = createWorkflowExecutionQueries(harness.db)
     expect(await queries.summaries([])).toEqual([])
     expect(await queries.documents([])).toEqual([])
-    expect(await queries.namedDocuments([])).toEqual([])
     expect(await queries.summaries(['workflow'])).toEqual([
       {
         id: 'workflow',
@@ -243,7 +242,6 @@ describeEachProvider('RFC-395 II-a A7 owner queries', (harness) => {
     expect((await queries.documents(['z']))[0]?.definition).toBe('{broken')
     expect(await queries.documents([host], true)).toEqual([])
     expect(await queries.documents([host])).toHaveLength(1)
-    expect((await queries.namedDocuments(['same'])).map((row) => row.id)).toEqual(['a', 'z'])
     const { users } = tablesOf(harness.db)
     const name = async (id: string) =>
       (

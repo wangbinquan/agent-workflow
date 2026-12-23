@@ -377,10 +377,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
         appHome,
         creationContent: {
           plan(id) {
-            return { skillId: id, rootRef: `object:${id}`, liveRef: `object:${id}/live` }
-          },
-          initialize() {
-            throw new Error('reserve recovery must never initialize')
+            return { skillId: id, rootRef: `object:${id}` }
           },
           async discard(root) {
             expect(root.rootRef).toBe(`object:${skillId}`)

@@ -287,11 +287,6 @@ export function createCodeHostConnectionsService(deps: {
       )
     },
 
-    async get(provider) {
-      const row = await rowOf(provider)
-      return row === null ? unconfigured(provider) : await toWire(row)
-    },
-
     async upsert(provider, input) {
       const normalized = normalizeCodeHostBaseUrl(input.baseUrl, provider)
       if (!normalized.ok) {

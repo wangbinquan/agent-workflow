@@ -14,10 +14,7 @@ import {
 } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { createCodeMetricsQuery } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
 import type { DeliveryRow } from '@/modules/development-automation/application/ports/code-history/deliveryChainRead'
-import type {
-  CodeHistoryInstallation,
-  CodeHistoryTable,
-} from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
+import type { CodeHistoryInstallation } from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
 import type { ContentRef } from '@/platform/content/contentRef'
 import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/contract'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -293,14 +290,6 @@ async function expectQueryOracle(reader: CodeHistoryQueryReader): Promise<void> 
             ],
     })
   }
-  for (const [table, sourceRows] of Object.entries(oracle.sourceRows)) {
-    for (const source of sourceRows) {
-      const record = await reader.find(table as CodeHistoryTable, String(source.id))
-      expect(record?.row, `${table}/${String(source.id)}`).toEqual(source)
-      expect(record?.raw, `${table}/${String(source.id)} raw`).toEqual(source)
-    }
-  }
-  expect(await reader.find('code_work_items', 'not-in-original-source')).toBeNull()
 }
 
 function indexInput(db: PersistenceDb) {

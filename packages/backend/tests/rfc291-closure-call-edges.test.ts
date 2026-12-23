@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs'
 import { ulid } from 'ulid'
 import type { Actor } from './helpers/auth/actor'
 import { buildIntentDumpForTest as buildIntentDump } from './helpers/intentResourceCatalogBinding'
-import { freezeCallClosure } from './helpers/legacyCallClosure'
+import { freezeCallClosureAs } from './helpers/participantLaunch'
 import { parseCallClosure } from '../src/modules/resource-catalog/domain/callClosure'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -244,15 +244,7 @@ registerProviderCases('call-workflow / call-workgroup 进入闭包（AC-12 / AC-
   })
 })
 
-// RFC-359 AC-6 —— 这一格**留在单引擎**，不是遗漏：对拍的 freeze 侧是
-// `services/execution/closure.ts` 的 `freezeCallClosure(db: DbClient, …)`
-// （正身 `tests/helpers/legacyCallClosure.ts`，RFC-466 自 task-execution infrastructure 迁入），形参钉死在
-// bun:sqlite 的同步客户端上——它就是 RFC-349 留下的 legacy SQLite 特征行走本身。
-// 换成中立的 `createTaskExecutionResourceBinding(...).freezeCallClosure` 等于换掉被测函数，
-// 那不是迁移而是改判据，所以这里照旧只在 SQLite 上对拍。
-// RFC-359 AC-6：这一组此前只能留在单引擎块里，被 `freezeCallClosure(db: DbClient)` 那个
-// **残留的品牌标注**钉住（全模块零 `.get()` / `.run()` / `dbTxSync`，函数体本来就是中立的）。
-// 形参放宽之后它上了双引擎——判据一条没改：freeze 侧与 dump 侧必须选出同一行。
+// freeze 侧走启动与同步预览用的那一个绑定（RFC-359 W4-D27 起两个引擎一份），与 dump 侧必须选出同一行。
 registerProviderCases('freeze / dump 同解（AC-14，同一份 DB 夹具对拍）', (useFixture) => {
   test('同名两行 + id 缓存指向较新那个 → 两侧选出同一行', async () => {
     const { db, seedWorkflow, dumpMounting } = useFixture()
@@ -264,11 +256,10 @@ registerProviderCases('freeze / dump 同解（AC-14，同一份 DB 夹具对拍�
     const parent = await seedWorkflow('parent-flow', parentDef)
 
     // freeze 侧
-    const closureJson = await freezeCallClosure(
-      db,
-      { id: parent, definition: parentDef as never },
-      actor,
-    )
+    const closureJson = await freezeCallClosureAs(db, actor, {
+      id: parent,
+      definition: parentDef as never,
+    })
     const frozen = parseCallClosure(closureJson)
     const frozenIds = Object.values(frozen?.workflows ?? {}).map((r) => r.id)
 
@@ -291,7 +282,7 @@ registerProviderCases('freeze / dump 同解（AC-14，同一份 DB 夹具对拍�
     const parent = await seedWorkflow('parent-flow', parentDef)
 
     const frozen = parseCallClosure(
-      await freezeCallClosure(db, { id: parent, definition: parentDef as never }, actor),
+      await freezeCallClosureAs(db, actor, { id: parent, definition: parentDef as never }),
     )
     const dump = await dumpMounting('workflow', parent)
 

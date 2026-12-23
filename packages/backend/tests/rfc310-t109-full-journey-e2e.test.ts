@@ -67,7 +67,7 @@ import { collectMergeRequestFacts } from '../src/modules/integration/application
 import { projectMrCells } from '../src/modules/development-automation/domain/mrFacts'
 import type { MergeRequestFactsCollectorPort } from '../src/modules/development-automation/application/ports/reconcilerPorts'
 import { sha256Hex } from '../src/platform/contracts/hash'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { buildPr3Fixture, type ProviderPr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -336,13 +336,12 @@ async function envelopeFor(prompt: string, missionId: string): Promise<string> {
       : {
           capabilityId,
           summary: 'applied the review feedback',
-          feedback: [
-            {
-              threadRef: lastSeededThreadRef,
-              revision: lastSeededRevision,
-              disposition: 'addressed' as const,
-            },
-          ],
+          // The ledger's row is what the platform itself collected.
+          feedback: (await fx.store.listFeedback(missionId)).map(({ threadRef, revision }) => ({
+            threadRef,
+            revision,
+            disposition: 'addressed' as const,
+          })),
         }
   const json = JSON.stringify({
     protocolVersion: 1,
@@ -356,9 +355,6 @@ async function envelopeFor(prompt: string, missionId: string): Promise<string> {
   })
   return `log noise\n<agent-result nonce="${nonce}">\n${json}\n</agent-result>\n`
 }
-
-let lastSeededThreadRef = ''
-let lastSeededRevision = ''
 
 /** staleness 快进：把 repositoryFactsRef cells 的 factsCollectedAt patch 回过去。 */
 async function expireMrFacts(missionId: string): Promise<void> {
@@ -385,32 +381,27 @@ async function expireMrFacts(missionId: string): Promise<void> {
   await fx.store.occUpdate(m.id, m.revision, m.epoch, { repositoryFactsRef: id })
 }
 
-interface Milestone {
-  round: number
-  kind: string
-  selected: string
-  status: string
+/** 该 Mission 已落库的决策，按先后。 */
+async function decisions(missionId: string): Promise<string[]> {
+  const { developmentDecisions } = tablesOf(fx.db)
+  return (
+    await fx.db
+      .select({ selectedJson: developmentDecisions.selectedJson })
+      .from(developmentDecisions)
+      .where(eq(developmentDecisions.missionId, missionId))
+      .orderBy(asc(developmentDecisions.missionRevision))
+  ).map((row) => (JSON.parse(row.selectedJson) as { kind: string }).kind)
 }
 
-/** 有界驱动：reconcile 直到谓词满足；记录里程碑序列供整体断言。 */
-async function reconcileUntil(
+/** 有界驱动：每轮把 Mission 推到下一个异步边界（生产的 drive），直到谓词满足。 */
+async function driveUntil(
   missionId: string,
-  trail: Milestone[],
   pred: () => boolean | Promise<boolean>,
-  { max = 12, label = '' }: { max?: number; label?: string } = {},
+  { max = 4, label = '' }: { max?: number; label?: string } = {},
 ): Promise<void> {
   for (let i = 0; i < max; i += 1) {
     if (await pred()) return
-    const outcome = (await automation.reconcile(missionId)) as {
-      kind: string
-      selected?: { kind: string }
-    }
-    trail.push({
-      round: trail.length + 1,
-      kind: outcome.kind,
-      selected: outcome.selected?.kind ?? '',
-      status: (await fx.store.getMission(missionId))!.status,
-    })
+    await automation.drive(missionId)
     // scripted Agent：发射后立即由测试落盘并结算 outcome（下一轮 collect）。
     const last = launches[launches.length - 1]
     if (last !== undefined && !outcomes.has(last.executionRef)) {
@@ -429,7 +420,7 @@ async function reconcileUntil(
         .from(developmentAgentAttempts)
     ).map((row) => `${row.s}:${row.r ?? ''}`)
     throw new Error(
-      `reconcileUntil(${label}) exhausted ${max} rounds; block=${m?.blockCode ?? ''}:${m?.blockDetail ?? ''}; rejections=${JSON.stringify(rejections)}; trail=${JSON.stringify(trail)}`,
+      `driveUntil(${label}) exhausted ${max} rounds; status=${m?.status}; block=${m?.blockCode ?? ''}:${m?.blockDetail ?? ''}; rejections=${JSON.stringify(rejections)}; decisions=${JSON.stringify(await decisions(missionId))}`,
     )
   }
 }
@@ -491,13 +482,17 @@ describeEachProvider('rfc310 T109 — full mission journey on the system mock', 
       })
     }
 
-    const trail: Milestone[] = []
-    // 第一里程碑：走到 watching + MR opened（implement→verify→commit→push→MR）。
-    await reconcileUntil(
+    // 第一里程碑：MR opened，且 watching 后第一件事——真三读 fence 采 MR facts——已完成。
+    await driveUntil(
       missionId,
-      trail,
-      async () => (await fx.store.getMission(missionId))!.status === 'watching',
-      { max: 12, label: 'to-watching' },
+      async () => {
+        const ref = (await fx.store.getMission(missionId))!.repositoryFactsRef
+        return (
+          ref !== null &&
+          (await fx.snapshots.getCells(ref))?.['__mr.factsCollectedAt'] !== undefined
+        )
+      },
+      { label: 'to-first-facts' },
     )
     const branch = `aw/mission/${missionId}`
     {
@@ -509,7 +504,7 @@ describeEachProvider('rfc310 T109 — full mission journey on the system mock', 
       expect(mr.title).toBe('Add feature')
     }
     // 里程碑序守卫：发射→verify→commit→push→MR 的顺序不可乱。
-    const kinds = trail.map((t) => t.selected).filter((s) => s !== '')
+    const kinds = await decisions(missionId)
     const firstIdx = (k: string) => kinds.findIndex((x) => x === k)
     expect(firstIdx('run-agent-action')).toBeGreaterThanOrEqual(0)
     expect(firstIdx('run-verification')).toBeGreaterThan(firstIdx('run-agent-action'))
@@ -517,20 +512,7 @@ describeEachProvider('rfc310 T109 — full mission journey on the system mock', 
     expect(firstIdx('ensure-merge-request')).toBeGreaterThan(
       firstIdx('commit-and-publish-candidate'),
     )
-
-    // watching 后第一件事：真三读 fence 采 MR facts。
-    await reconcileUntil(
-      missionId,
-      trail,
-      async () => {
-        const ref = (await fx.store.getMission(missionId))!.repositoryFactsRef
-        return (
-          ref !== null &&
-          (await fx.snapshots.getCells(ref))?.['__mr.factsCollectedAt'] !== undefined
-        )
-      },
-      { max: 4, label: 'first-facts' },
-    )
+    expect(firstIdx('collect-mr-facts')).toBeGreaterThan(firstIdx('ensure-merge-request'))
 
     // mock 侧人类 reviewer 在 mission 的 MR 上留 unresolved thread（mock 的
     // 缺省 number 指向 seed 初始 MR，必须显式锚定 mission MR）。
@@ -551,26 +533,10 @@ describeEachProvider('rfc310 T109 — full mission journey on the system mock', 
     // facts 过期 → 再采 → 台账 selectable → policy 路由 feedback.apply →
     // 「Agent」修复 → verify/commit/push 第二轮 → reply 真回帖。
     await expireMrFacts(missionId)
-    await reconcileUntil(
+    await driveUntil(
       missionId,
-      trail,
-      async () => (await fx.store.listFeedback(missionId)).length > 0,
-      {
-        max: 4,
-        label: 'ledger-populated',
-      },
-    )
-    // ledger 的 threadRef/revision 是平台侧真采集的产物——以它为准喂 envelope。
-    {
-      const row = (await fx.store.listFeedback(missionId))[0]!
-      lastSeededThreadRef = row.threadRef
-      lastSeededRevision = row.revision
-    }
-    await reconcileUntil(
-      missionId,
-      trail,
       async () => (await fx.store.listFeedback(missionId)).some((r) => r.state === 'addressed'),
-      { max: 14, label: 'feedback-applied-and-replied' },
+      { label: 'feedback-applied-and-replied' },
     )
 
     // The feedback Agent must receive the actual review material through its
@@ -600,11 +566,10 @@ describeEachProvider('rfc310 T109 — full mission journey on the system mock', 
       state: 'merged',
     })
     await expireMrFacts(missionId)
-    await reconcileUntil(
+    await driveUntil(
       missionId,
-      trail,
       async () => (await fx.store.getMission(missionId))!.status === 'merged',
-      { max: 6, label: 'to-terminal' },
+      { label: 'to-terminal' },
     )
 
     const final = (await fx.store.getMission(missionId))!
@@ -696,13 +661,11 @@ describeEachProvider('rfc310 T109 — full mission journey on the system mock', 
       number: Number(mrIid),
       state: 'merged',
     })
-    const trail: Milestone[] = []
     journeyMissionId = missionId
-    await reconcileUntil(
+    await driveUntil(
       missionId,
-      trail,
       async () => (await fx.store.getMission(missionId))!.status === 'merged',
-      { max: 6, label: 'adopt-to-terminal' },
+      { label: 'adopt-to-terminal' },
     )
     const final = (await fx.store.getMission(missionId))!
     expect(final.terminalKind).toBe('merged')

@@ -54,6 +54,7 @@ import {
   scheduledTaskRuntime,
 } from './helpers/integrationTriggerResourceBinding'
 import { createUser } from './helpers/userFixture'
+import { composeWebhookPath } from './helpers/webhookPath'
 import { createWebhookDispatcher } from '../src/modules/integration/application/webhookDispatch'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
@@ -215,7 +216,7 @@ describeEachProviderHttpApplication(
           password: 'longEnoughPassword',
         })
         const endpointId = ulid()
-        const { webhookEndpoints, webhookTriggers, webhookDeliveries } = tablesOf(db)
+        const { webhookEndpoints, webhookTriggers } = tablesOf(db)
         await insertOne(db, webhookEndpoints, {
           id: endpointId,
           name: 'cutover gate endpoint',
@@ -224,13 +225,6 @@ describeEachProviderHttpApplication(
           secretEnc: box.seal('secret'),
           enabled: true,
         })
-        const endpoint = (
-          await db
-            .select()
-            .from(webhookEndpoints)
-            .where(eq(webhookEndpoints.id, endpointId))
-            .limit(1)
-        )[0]!
         const triggerId = ulid()
         await insertOne(db, webhookTriggers, {
           id: triggerId,
@@ -257,15 +251,6 @@ describeEachProviderHttpApplication(
           author: { username: 'developer' },
           raw: {},
         }
-        const deliveryId = ulid()
-        await insertOne(db, webhookDeliveries, {
-          id: deliveryId,
-          endpointId,
-          eventUuid: event.eventUuid,
-          status: 'received',
-          eventType: event.eventType,
-          repoPath: event.repoPath,
-        })
         const dispatcher = createWebhookDispatcher({
           ...composeWebhookDispatchCore(
             db,
@@ -283,7 +268,7 @@ describeEachProviderHttpApplication(
           },
           cancel: async () => undefined,
         })
-        await dispatcher.dispatch({ deliveryId, endpoint, event })
+        await (await composeWebhookPath(db, dispatcher)).deliver(endpointId, event)
         return triggerId
       }
 

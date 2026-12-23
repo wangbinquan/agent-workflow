@@ -34,7 +34,6 @@ export interface FusionPersistence {
   }): Promise<{ readonly ok: false } | { readonly ok: true; readonly taskId: string | null }>
   apply(command: FusionApplyCommand): Promise<{ readonly versionIndex: number }>
 
-  repairProvenance(): Promise<FusionProvenanceRepairReceipt>
   recoverDecisions(now?: number): Promise<FusionDecisionRecoveryReceipt>
 }
 
@@ -88,14 +87,6 @@ export interface FusionResourceSeed {
   readonly ownerUserId: string
   readonly agent: FusionBuiltinAgentSeed
   readonly workflow: FusionBuiltinWorkflowSeed
-}
-
-export interface FusionProvenanceRepairReceipt {
-  readonly repairedFusions: number
-  readonly quarantinedFusions: number
-  readonly terminalizedFusions: number
-  readonly repairedMemories: number
-  readonly quarantinedMemories: number
 }
 
 export interface FusionDecisionRecoveryReceipt {

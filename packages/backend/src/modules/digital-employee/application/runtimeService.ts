@@ -960,10 +960,10 @@ export class DigitalEmployeeRuntimeService {
 
   async launchCase(
     input: unknown,
-    admission?: {
+    admission: {
       readonly caseId: string
       readonly now: number
-      readonly taskName?: string
+      readonly taskName: string
       readonly ownerUserId: string | null
       readonly launchOrigin: TaskLaunchOrigin
       readonly eventOrigin: {
@@ -1042,22 +1042,21 @@ export class DigitalEmployeeRuntimeService {
     )
     const policy = await this.#resolveExecutionPolicy()
 
-    const now = admission?.now ?? this.#now()
-    const caseId = admission?.caseId ?? this.#id()
+    const { now, caseId } = admission
     const contextId = this.#id()
     const caseRecord: EmployeeCaseRecord = {
       id: caseId,
-      name: boundedCaseTaskName(admission?.taskName ?? launch.workSubject.subjectRef, caseId),
+      name: boundedCaseTaskName(admission.taskName, caseId),
       employeeRef: launch.employeeRef,
       typeRef: employee.content.typeRef,
       primaryContextId: contextId,
       executionPolicyRevision: policy.revision,
-      maxDurationMs: admission?.maxDurationMs ?? null,
+      maxDurationMs: admission.maxDurationMs ?? null,
       consumedDurationMs: 0,
-      maxTotalTokens: admission?.maxTotalTokens ?? null,
+      maxTotalTokens: admission.maxTotalTokens ?? null,
       consumedTotalTokens: 0,
-      ownerUserId: admission?.ownerUserId ?? null,
-      launchOrigin: admission?.launchOrigin ?? 'api',
+      ownerUserId: admission.ownerUserId,
+      launchOrigin: admission.launchOrigin,
       state: 'active',
       terminalKind: null,
       blockReason: null,
@@ -1089,9 +1088,9 @@ export class DigitalEmployeeRuntimeService {
         artifactRefs: context.artifactRefs,
       }),
       externalSubject: launch.workSubject,
-      eventOrigin: admission?.eventOrigin ?? null,
-      uploadClaims: admission?.uploadClaims ?? [],
-      initialMembers: admission?.initialMembers ?? [],
+      eventOrigin: admission.eventOrigin,
+      uploadClaims: admission.uploadClaims,
+      initialMembers: admission.initialMembers ?? [],
     })
     return caseRecord
   }
@@ -1130,13 +1129,6 @@ export class DigitalEmployeeRuntimeService {
 
   async replaceCaseMembers(input: Parameters<RuntimeCasePersistence['replaceCaseMembers']>[0]) {
     return await this.#store.replaceCaseMembers(input)
-  }
-
-  async listCases(employeeId?: string, state?: string): Promise<EmployeeCaseRecord[]> {
-    if (state !== undefined && !['active', 'waiting', 'blocked', 'terminal'].includes(state)) {
-      throw new ValidationError('employee-case-state-invalid', `invalid case state: ${state}`)
-    }
-    return await this.#store.listCases(employeeId, state)
   }
 
   async listTerminalOutcomeGroups() {
@@ -1259,10 +1251,6 @@ export class DigitalEmployeeRuntimeService {
           : null,
       facets: page.facets,
     }
-  }
-
-  async findCaseByExternalSubject(subjectType: string, subjectRef: string) {
-    return await this.#store.findCaseByExternalSubject(subjectType, subjectRef)
   }
 
   async project(caseId: string) {

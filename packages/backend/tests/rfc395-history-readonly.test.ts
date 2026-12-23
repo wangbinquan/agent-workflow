@@ -60,14 +60,14 @@ describeEachProvider('RFC-395 read-only history packages', (h) => {
       })
       .where(eq(codeHistoryArchives.id, archiveId()))
   }
-  test('all projections and id lookups issue SELECT only and never address retired tables', async () => {
+  test('all projections issue SELECT only and never address retired tables', async () => {
     await seedCodeHistoryRows(h.db, TABLE, item)
     const reader = await preparedHistoryFixtureReader(h.db)
     const recording = h.recordStatements()
     try {
-      expect((await reader.find(TABLE, 'old-id'))?.row.id).toBe('old-id')
-      expect(await reader.find(TABLE, 'missing')).toBeNull()
-      await reader.workItems.readPage({})
+      expect((await reader.workItems.readPage({})).items.map((row) => row.workItemId)).toEqual([
+        'old-id',
+      ])
       await reader.attempts.load('missing', 200)
       await reader.deliveries.byCorrelation('missing')
       await reader.metrics.loadSince(0)

@@ -1,5 +1,5 @@
-// RFC-370 H6: await storage effects before publishing legacy adoption or boot
-// availability. Real provider state remains owned by the existing AW workflow.
+// RFC-370 H6: await storage effects before publishing boot availability. Real
+// provider state remains owned by the existing AW workflow.
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
@@ -23,6 +23,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { createFileSkillLifecycleContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillLifecycleContentStore'
 import { describeEachProvider } from './helpers/eachProvider'
+import { isVerified } from './helpers/skillBootAvailability'
 
 function barrier() {
   let release!: () => void
@@ -39,16 +40,6 @@ async function reached(gate: ReturnType<typeof barrier>, pending: Promise<unknow
     }),
   ])
 }
-function inertStore(): SkillLifecycleContentStore {
-  return {
-    hasLiveMain: () => false,
-    captureInitial: () => null,
-    isRootEmpty: () => false,
-    removeRoot() {},
-    restoreLiveIfMissing() {},
-  }
-}
-
 describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
   let directory: string
   let appHome: string
@@ -83,7 +74,6 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
       inspectReady = barrier()
     const calls: unknown[] = []
     const lifecycle: SkillLifecycleContentStore = {
-      ...inertStore(),
       async restoreLiveIfMissing(id, version) {
         calls.push({ id, version })
         restoreEntered.release()
@@ -108,7 +98,7 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     const pending = boot.reconcileLiveFiles()
     try {
       await reached(restoreEntered, pending)
-      expect(availability.isVerified(created.id)).toBe(false)
+      expect(isVerified(availability, created.id)).toBe(false)
     } finally {
       restoreReady.release()
     }
@@ -116,12 +106,12 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     const verifying = boot.reverifySnapshots()
     try {
       await reached(inspectEntered, verifying)
-      expect(availability.isVerified(created.id)).toBe(false)
+      expect(isVerified(availability, created.id)).toBe(false)
     } finally {
       inspectReady.release()
     }
     expect(await verifying).toEqual({ verified: 1, quarantined: 0 })
-    expect(availability.isVerified(created.id)).toBe(true)
+    expect(isVerified(availability, created.id)).toBe(true)
     expect(calls[0]).toEqual({ id: created.id, version: 1 })
     expect(calls[1]).toMatchObject({
       skillId: created.id,
@@ -157,7 +147,7 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     expect(await runBootSnapshotReverify(harness.db, { appHome, snapshotInspector: fail })).toEqual(
       { verified: 0, quarantined: 1 },
     )
-    expect(availability.isVerified(created.id)).toBe(false)
+    expect(isVerified(availability, created.id)).toBe(false)
     const ok: SkillSnapshotInspector = {
       async inspect() {
         return { ok: true }
@@ -182,7 +172,7 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     expect(inspected).toBe(false)
   })
 
-  test('file lifecycle keeps original snapshot bytes, existing-live edits and nonempty roots', async () => {
+  test('file lifecycle keeps original snapshot bytes and existing-live edits', async () => {
     const home = join(directory, 'real-home')
     const created = await createManagedSkill(
       harness.db,
@@ -206,9 +196,5 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     rmSync(live, { recursive: true })
     await reconcileSkillLiveFiles(harness.db, { appHome: home, lifecycleContent: content })
     expect(readFileSync(join(live, 'SKILL.md'), 'utf8')).toBe(original)
-    expect(await content.isRootEmpty(id)).toBe(false)
-    await content.removeRoot(id)
-    expect(await content.isRootEmpty(id)).toBe(true)
-    expect(await content.captureInitial(id)).toBeNull()
   })
 })

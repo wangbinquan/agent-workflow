@@ -1,5 +1,4 @@
 import type { IntentApplyArtifact } from '@/modules/resource-catalog/public/types'
-import type { IntentJournalArtifact } from '../../domain/journalArtifacts'
 
 export type IntentSkillArtifact = Extract<
   IntentApplyArtifact,
@@ -25,5 +24,4 @@ export interface IntentArtifactContentPort {
     readonly artifact: IntentSkillArtifact
     readonly version: number
   }): void | Promise<void>
-  discardLegacy(artifact: IntentJournalArtifact): void | Promise<void>
 }

@@ -13,8 +13,6 @@ export interface UserPresenceStore {
   pending(): ReadonlyArray<readonly [string, PresenceEntry]>
   /** 当前派生为 online 的用户；由调用方传入单调刻度。 */
   onlineIds(now: number): string[]
-  /** 单调递增，每次写入 +1。快照序列化缓存以它为键的一部分。 */
-  generation(): number
 }
 
 /** 可注入的一次性定时器。生产实现必须 unref()——presence 绝不能拖住进程退出。 */

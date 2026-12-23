@@ -88,31 +88,6 @@ describeEachProvider('collaboration feedback durable behavior contract', (harnes
         distillJobId: null,
       }),
     ])
-  })
-
-  test('recent feedback is a bounded newest-first database query and zero requests no rows', async () => {
-    const service = await setup()
-    for (let index = 0; index < 25; index++) {
-      await service.create(
-        { actor, taskId: 'feedback-task', bodyMd: `note ${index}` },
-        {
-          async enqueue() {
-            return null
-          },
-        },
-      )
-    }
-    const recording = harness.recordStatements()
-    try {
-      const recent = await service.listRecent(3)
-      expect(recent.map((row) => row.bodyMd)).toEqual(['note 24', 'note 23', 'note 22'])
-      expect(recording.selects()).toHaveLength(1)
-      expect(recording.selects()[0]!.rows).toBe(3)
-      expect(await service.listRecent(0)).toEqual([])
-      expect((await service.listRecent()).length).toBe(20)
-      expect(await service.list('no-feedback')).toEqual([])
-    } finally {
-      recording.stop()
-    }
+    expect(await service.list('no-feedback')).toEqual([])
   })
 })

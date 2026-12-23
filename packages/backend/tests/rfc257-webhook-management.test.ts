@@ -38,7 +38,6 @@ async function harness(scope: ProviderHttpApplicationScope) {
   const bob = await mkUser(db, 'bob', 'user')
   const dispatched: string[] = []
   const dispatcher: WebhookDispatcher = {
-    dispatch: async () => {},
     dispatchSubscription: async (input) => {
       dispatched.push(input.deliveryId)
     },

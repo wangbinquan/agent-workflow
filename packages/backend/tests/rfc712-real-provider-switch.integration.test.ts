@@ -104,7 +104,7 @@ async function realSwitch(variant: 'admission' | 'no-admission') {
       appHome: root,
       configPath: join(root, 'config.json'),
       secretBox: box,
-      webhookDispatcher: { dispatch: async () => {}, dispatchSubscription: async () => {} },
+      webhookDispatcher: { dispatchSubscription: async () => {} },
       sourceWriteWindow: { writable: () => admission.live().phase === 'open' },
       pluginInstaller: {
         async install(pluginId: string, spec: string) {

@@ -1,6 +1,6 @@
 import type { FusionResourceSeedParticipant } from '@/modules/resource-catalog/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+
 import {
   createFusionPersistence,
   type FusionMemoryMembership,
@@ -50,23 +50,13 @@ function persistenceOf(
   >,
   skillTrees: FusionSkillTrees,
 ): FusionPersistence {
-  const { memoryMembership } = input
-  const session = databaseSessionFor(input.db)
   return createFusionPersistence({
     db: input.db,
     createWorkflowExecutionQueries: input.createWorkflowExecutionQueries,
     createSkillRows: input.createSkillRows,
-    memoryMembership,
+    memoryMembership: input.memoryMembership,
     skillVersionCommit: skillTrees,
     resourceSeed: input.resourceSeed.bind(input.db),
-    // RFC-353 T6/T7：provenance 修复也走 memory 的同一个 participant。逐条各自开事务——
-    // 单条 UPDATE 与此前的裸写等价，但不再需要把 provider 的原始 client 泄漏到 public 面上。
-    fusedSkillReassignment: Object.freeze({
-      reassign: async (repair: { readonly memoryId: string; readonly skillId: string }) =>
-        await session.transaction(
-          async (tx) => await memoryMembership.inTransaction(tx).reassignFusedSkill(repair),
-        ),
-    }),
   })
 }
 
@@ -82,10 +72,10 @@ export function composeFusionOperationsFor(
   })
 }
 
-// RFC-552 (RFC-294 S9): the fusion maintenance steps bootstrap runs — built-in resource seeding, provenance repair at
-// boot, rollback of half-applied decisions, and the reconcile loop body (their order matters; see the application). They
-// are daemon-lifecycle functions, not user commands or operation descriptors, and only bootstrap calls them, so they
-// leave the public `operations` entry (RFC-294 design §3.2) and are handed over here.
+// RFC-552 (RFC-294 S9): the fusion maintenance steps bootstrap runs — built-in resource seeding, rollback of half-applied
+// decisions, and the reconcile loop body (their order matters; see the application). They are daemon-lifecycle functions,
+// not user commands or operation descriptors, and only bootstrap calls them, so they leave the public `operations` entry
+// (RFC-294 design §3.2) and are handed over here.
 export {
   recoverFusionDecisions,
   reconcileRunningFusions,

@@ -435,10 +435,6 @@ export class BufferedUserAccessTransaction implements UserAccessTransaction {
     this.operations.push({ kind: 'delete-grant', userId, permission })
   }
 
-  deleteGrant(userId: string, permission: Permission): void {
-    this.deleteGrantValue(userId, permission)
-  }
-
   insertGrant(record: {
     readonly userId: string
     readonly permission: Permission

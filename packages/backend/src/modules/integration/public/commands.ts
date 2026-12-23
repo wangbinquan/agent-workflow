@@ -5,7 +5,6 @@ import type {
 } from '../application/ports/webhookDeliveryPersistence'
 
 export interface IntegrationMaintenanceCommands {
-  recoverInterruptedWebhookDeliveries(): Promise<{ readonly recovered: number }>
   gcWebhookDeliveries(input: {
     readonly now: number
     readonly retention: WebhookDeliveryRetention

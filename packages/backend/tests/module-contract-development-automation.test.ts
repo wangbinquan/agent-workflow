@@ -121,7 +121,7 @@ describeEachProvider('module contract: composed development-automation', (harnes
       stop: 'not-found',
       last: { kind: 'not-found' },
     })
-    expect(await module.reconcile('module-contract-missing-mission')).toEqual({ kind: 'not-found' })
+
     expect(await module.sweepWakes()).toEqual({ reconciled: 0 })
   })
 })

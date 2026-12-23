@@ -46,7 +46,7 @@ export interface AgentMaterialLiveCaptureStats {
 
 export interface AgentMaterialLiveCaptureHandle {
   stop(): void
-  tickOnce(): Promise<number>
+
   stats(): AgentMaterialLiveCaptureStats
 }
 

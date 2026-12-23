@@ -46,9 +46,10 @@ export const EXPORT_READER_ROOTS = [
 ] as const
 
 /** The sources of the released upgrade paths. They change with no refactoring, so nothing in them is counted. */
-const FROZEN =
+export const FROZEN_SOURCES =
   /^(?:platform\/persistence\/migration|modules\/task-execution\/infrastructure\/migration)\//
-const TEST_SEAM = /ForTest(?:s|ing)?$/
+/** What production offers to tests alone says so in its name. */
+export const TEST_SEAM = /ForTest(?:s|ing)?$/
 
 const isExported = (node: ts.Node): boolean =>
   ts.canHaveModifiers(node) &&
@@ -278,7 +279,7 @@ export function exportReaders(
   }
   for (const file of byPath.values()) {
     const rel = file.path.slice(BACKEND_PREFIX.length)
-    if (FROZEN.test(rel)) continue
+    if (FROZEN_SOURCES.test(rel)) continue
     const forwards =
       FORWARDING_PLACES.some((place) => place.test(rel)) ||
       Object.hasOwn(NAMED_FORWARDING_FILES, rel)

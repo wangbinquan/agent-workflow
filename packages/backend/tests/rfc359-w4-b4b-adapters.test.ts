@@ -151,12 +151,9 @@ describeEachProvider('RFC-359 W4-B4b —— 事件响应目录与派发持久化
     expect(await directory.has('missing')).toBe(false)
 
     const dispatch = createWebhookDispatchPersistence(db, createTaskTriggerQueries(db))
-    expect(await dispatch.triggerEnabled(enabled)).toBe(true)
-    expect(await dispatch.triggerEnabled(paused)).toBe(false)
-    expect(await dispatch.triggerEnabled('missing')).toBeNull()
-    expect((await dispatch.getTrigger(enabled))?.id).toBe(enabled)
+    expect(await dispatch.getTrigger(enabled)).toMatchObject({ id: enabled, enabled: true })
+    expect(await dispatch.getTrigger(paused)).toMatchObject({ id: paused, enabled: false })
     expect(await dispatch.getTrigger('missing')).toBeNull()
-    expect((await dispatch.listEnabledTriggers(endpointId)).map((row) => row.id)).toEqual([enabled])
 
     // 模板迁移：v1 + 期望 payload 匹配才改；不匹配时回读当前行。
     const legacy = await seedTrigger(db, endpointId, owner, {

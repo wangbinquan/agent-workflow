@@ -119,11 +119,6 @@ export class ResourceOperationCoordinator {
     return next
   }
 
-  /** White-box diagnostics used only by deterministic tests. */
-  __state(): { locks: number; operations: number } {
-    return { locks: this.locks.size, operations: this.operations.size }
-  }
-
   private cleanupIdleResource(resourceId: string): void {
     if (this.locks.has(resourceId) || (this.activeOperationCounts.get(resourceId) ?? 0) > 0) return
     // Persisted MCP/resource timestamps carry cross-operation and cross-daemon

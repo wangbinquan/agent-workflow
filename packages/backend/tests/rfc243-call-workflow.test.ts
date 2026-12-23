@@ -43,7 +43,7 @@ import {
   runTaskWithRealTestTopology as runTask,
 } from './helpers/taskExecutionTestTopology'
 import type { TaskContinuationDependencies } from './helpers/taskContinuationDependencies'
-import { freezeCallClosure } from './helpers/legacyCallClosure'
+import { freezeCallClosureAs } from './helpers/participantLaunch'
 import { buildActor } from './helpers/auth/actor'
 
 const closureActor = buildActor({
@@ -882,7 +882,7 @@ describe('RFC-243 §3.1 — freezeCallClosure', () => {
       nodes: [],
       edges: [],
     } as WorkflowDefinition
-    expect(await freezeCallClosure(db, { id: 'W0', definition: plain }, closureActor)).toBeNull()
+    expect(await freezeCallClosureAs(db, closureActor, { id: 'W0', definition: plain })).toBeNull()
 
     const callsMissing = {
       $schema_version: 4,
@@ -891,7 +891,7 @@ describe('RFC-243 §3.1 — freezeCallClosure', () => {
       edges: [],
     } as unknown as WorkflowDefinition
     await expect(
-      freezeCallClosure(db, { id: 'W0', definition: callsMissing }, closureActor),
+      freezeCallClosureAs(db, closureActor, { id: 'W0', definition: callsMissing }),
     ).rejects.toMatchObject({ code: 'workflow-call-ref-missing' })
 
     // A(root) → B → A 环：B 在库里、其定义回指 root 的 name——环检测按冻结图。
@@ -911,11 +911,10 @@ describe('RFC-243 §3.1 — freezeCallClosure', () => {
       edges: [],
     }
     await workflowFixture(db, { id: idA, name: 'wf-a', definition: JSON.stringify(defA) })
-    const err = await freezeCallClosure(
-      db,
-      { id: idA, definition: defA as unknown as WorkflowDefinition },
-      closureActor,
-    ).then(
+    const err = await freezeCallClosureAs(db, closureActor, {
+      id: idA,
+      definition: defA as unknown as WorkflowDefinition,
+    }).then(
       () => null,
       (e: unknown) => e as { code: string; detail?: { cycle?: string[] } },
     )
@@ -934,7 +933,7 @@ describe('RFC-243 §3.1 — freezeCallClosure', () => {
       edges: [],
     } as unknown as WorkflowDefinition
     await expect(
-      freezeCallClosure(db, { id: 'W0', definition: defWithWg }, closureActor),
+      freezeCallClosureAs(db, closureActor, { id: 'W0', definition: defWithWg }),
     ).rejects.toMatchObject({
       code: 'workflow-call-ref-missing',
     })
@@ -972,7 +971,7 @@ describe('RFC-243 §3.1 — freezeCallClosure', () => {
       } as Parameters<typeof createWorkgroup>[1],
       { ownerUserId: actor.user.id, actor },
     )
-    const json = await freezeCallClosure(db, { id: 'W0', definition: defWithWg }, closureActor)
+    const json = await freezeCallClosureAs(db, closureActor, { id: 'W0', definition: defWithWg })
     expect(json).not.toBeNull()
     // ── RFC-271 T6e 显式改判（2026-08-08）──────────────────────────────
     // 冻结闭包由 `Record<name, ref>` 改为按**边**键控 `sourceWorkflowId#nodeId`

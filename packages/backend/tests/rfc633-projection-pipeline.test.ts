@@ -1269,9 +1269,14 @@ describeEachProvider(
         },
       })
       const versions = async () => Object.fromEntries(await w.store.versions())
+      const merger = projection.instanceJobs.find((job) => job.id === 'observation-hint-merger')!
+      const mergerTurn = async () => {
+        merger.start()
+        await merger.stop()
+      }
 
       projection.factChanges.changed({ taskIds: ['child'], urgency: 'usage' })
-      await projection.flushHints()
+      await mergerTurn()
       expect(await versions()).toEqual({
         all: 1,
         'type:workflow': 1,
@@ -1281,16 +1286,16 @@ describeEachProvider(
 
       w.clock.advance(USAGE_VERSION_MS)
       projection.factChanges.changed({ platform: true, urgency: 'usage' })
-      await projection.flushHints()
+      await mergerTurn()
       expect((await versions()).all).toBe(2)
       expect((await versions())['type:workflow']).toBe(1)
 
       // Within the second: held until it has passed.
       projection.factChanges.changed({ taskIds: ['host'], urgency: 'usage' })
-      await projection.flushHints()
+      await mergerTurn()
       expect((await versions())['capability:digital-employee:emp-1']).toBeUndefined()
       w.clock.advance(USAGE_VERSION_MS)
-      await projection.flushHints()
+      await mergerTurn()
       expect(await versions()).toMatchObject({
         all: 3,
         'type:digital-employee': 1,

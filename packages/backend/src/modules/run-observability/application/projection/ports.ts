@@ -173,8 +173,7 @@ export interface ProjectionStore {
     readonly now: number
     readonly limit: number
   }): Promise<number>
-  /** Delete `observation_definitions` rows no remaining projected unit references (design §7.1). */
-  purgeUnusedDefinitions(): Promise<number>
+
   /** Design §4 step 7: retry `failure_state = 'failed'` units whose failure is older than `cutoff`. */
   retryFailed(input: {
     readonly cutoff: number

@@ -6,10 +6,8 @@ import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
 import { createFileSkillContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
-import { createFileSkillCreationContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillCreationContentStore'
 import { createFileSkillVersionContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentReader'
 import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
-import { createFileSkillLifecycleContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillLifecycleContentStore'
 import { skillTextView } from '@/modules/resource-catalog/application/skills/textView'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -27,20 +25,24 @@ describeEachProvider('A4 skill bytes', (harness) => {
       try {
         const database = createDatabaseSkillContent({ db: harness.db })
         const file = {
-          creationContent: createFileSkillCreationContentStore(home),
           content: createFileSkillContentReader(home),
-          lifecycleContent: createFileSkillLifecycleContentStore(home),
           versionContent: createFileSkillVersionContentStore(home),
           versionReader: createFileSkillVersionContentReader(home),
         }
         for (const store of [database, file]) {
           const skillId = ulid()
-          await store.creationContent.initialize(store.creationContent.plan(skillId), {
-            kind: 'files',
-            mainContent: bytes,
-            files: [{ path: 'data', content: bytes }],
-          })
-          await store.lifecycleContent.captureInitial(skillId)
+          const created = store.versionContent.plan({ skillId, version: 1, publicationId: ulid() })
+          const first = await store.versionContent.stage(
+            created,
+            {
+              kind: 'replace-files',
+              mainContent: bytes,
+              files: [{ path: 'data', content: bytes }],
+            },
+            false,
+          )
+          await store.versionContent.captureVersion(created)
+          await store.versionContent.publish(created, first.contentHash)
           const ref = { id: skillId, name, contentVersion: 1 }
           expect(Buffer.from(await store.content.readMain(ref))).toEqual(bytes)
           expect(Buffer.from(await store.content.readFile(ref, 'data'))).toEqual(bytes)

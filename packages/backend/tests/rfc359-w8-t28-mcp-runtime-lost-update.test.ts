@@ -60,7 +60,9 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { createMcpRepository } from '@/modules/resource-catalog/infrastructure/mcpRepository'
 import { createMcpRuntimeTestPersistence } from '@/modules/resource-catalog/infrastructure/mcpRuntimeTestPersistence'
+import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/infrastructure/mcpTransactionLifecycle'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -101,7 +103,7 @@ async function seedSession(db: PersistenceDb, options: SeedOptions = {}): Promis
     id: mcpId,
     name: mcpId,
     type: 'local',
-    config: '{}',
+    config: JSON.stringify({ command: ['mcp-t28'] }),
     ownerUserId: userId,
     visibility: 'private',
   })
@@ -358,6 +360,11 @@ describeEachProvider('RFC-359 W8-T28 —— MCP playground 并发下的用户可
     const db = harness.db
     const seeded = await seedSession(db)
     const persistence = createMcpRuntimeTestPersistence(db)
+    const { repository, projection } = createMcpRepository({
+      db,
+      lifecycle: createMcpTransactionLifecycle(),
+    })
+    const expectedConfigHash = projection.configHashOf((await repository.get(seeded.mcpId))!)
     await Promise.all([
       persistence.cancel({
         sessionId: seeded.sessionId,
@@ -365,7 +372,12 @@ describeEachProvider('RFC-359 W8-T28 —— MCP playground 并发下的用户可
         now: 5,
         idleDeadlineAt: 500,
       }),
-      persistence.markMcpConfigChanged({ mcpId: seeded.mcpId, now: 5 }),
+      repository.update({
+        id: seeded.mcpId,
+        expectedConfigHash,
+        patch: { description: 'changed' },
+        nextUpdatedAt: async () => 5,
+      }),
     ])
 
     const session = await loadSession(db, seeded.sessionId)

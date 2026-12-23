@@ -84,10 +84,7 @@ export interface TokenCallAuditParticipant {
   record(record: TokenCallRecord, now?: number): Promise<string | null>
   listForUser(userId: string, limit?: number): Promise<ReadonlyArray<TokenAuditRecord>>
   list(limit?: number): Promise<ReadonlyArray<TokenAuditRecord>>
-  prune(
-    retentionDays: number,
-    now?: number,
-  ): Promise<{ readonly audits: number; readonly snapshots: number }>
+
   pruneSlice(
     retentionDays: number,
     cursorValue: unknown,
@@ -162,7 +159,7 @@ function asRequested(value: string | undefined): string | null {
 export function createTokenCallAuditParticipant(
   persistence: TokenCallAuditPersistence,
 ): TokenCallAuditParticipant {
-  const participant: TokenCallAuditParticipant = {
+  return Object.freeze({
     async record(record, now = Date.now()) {
       if (record.actor.source !== 'pat' || record.actor.patId === undefined) return null
       const id = ulid()
@@ -192,17 +189,7 @@ export function createTokenCallAuditParticipant(
     },
     listForUser: (userId, limit = 200) => persistence.listForUser(userId, limit),
     list: (limit = 200) => persistence.list(limit),
-    async prune(retentionDays, now = Date.now()) {
-      let cursor: TokenAuditPruneCursorV1 | null = null
-      const total = { audits: 0, snapshots: 0 }
-      for (;;) {
-        const slice = await participant.pruneSlice(retentionDays, cursor, now)
-        total.audits += slice.counters.audits
-        total.snapshots += slice.counters.snapshots
-        if (slice.done) return total
-        cursor = slice.cursor
-      }
-    },
+
     async pruneSlice(
       retentionDays,
       cursorValue,
@@ -234,6 +221,5 @@ export function createTokenCallAuditParticipant(
         counters: { audits: deleted, snapshots: 0 },
       }
     },
-  }
-  return Object.freeze(participant)
+  } satisfies TokenCallAuditParticipant)
 }

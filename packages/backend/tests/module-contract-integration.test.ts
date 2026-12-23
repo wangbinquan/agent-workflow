@@ -2,7 +2,10 @@
 // retention. Cutoffs remain fixed across slices even when the worker clock advances.
 import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import { composeWebhookDeliveryPersistenceFor } from '@/modules/integration/composition/webhookDelivery'
+import {
+  composeWebhookDeliveryPersistenceFor,
+  recoverInterruptedDeliveries,
+} from '@/modules/integration/composition/webhookDelivery'
 import { composeIntegrationMaintenanceCommands } from '@/modules/integration/composition/maintenance'
 import { createIntegrationMaintenanceJobHandlers } from '@/modules/integration/composition'
 import type { WebhookDeliveryGcCursorV1 } from '@/modules/integration/application/ports/webhookDeliveryPersistence'
@@ -73,12 +76,11 @@ describeEachProvider('module contract: integration delivery lifecycle', (harness
 
   test('recovery settles interrupted deliveries once and leaves completed deliveries unchanged', async () => {
     const deliveries = composeWebhookDeliveryPersistenceFor(harness.db)
-    const commands = composeIntegrationMaintenanceCommands(deliveries)
     for (const status of ['received', 'processing', 'matched', 'ignored', 'failed'] as const) {
       await deliveries.insert({ endpointId: 'module-contract-endpoint', eventUuid: status, status })
     }
-    expect(await commands.recoverInterruptedWebhookDeliveries()).toEqual({ recovered: 2 })
-    expect(await commands.recoverInterruptedWebhookDeliveries()).toEqual({ recovered: 0 })
+    expect(await recoverInterruptedDeliveries(deliveries)).toBe(2)
+    expect(await recoverInterruptedDeliveries(deliveries)).toBe(0)
     const { webhookDeliveries } = tablesOf(harness.db)
     const rows = new Map(
       (await harness.db.select().from(webhookDeliveries)).map((row) => [row.eventUuid, row]),
@@ -132,9 +134,6 @@ describe('module contract: integration maintenance worker entry', () => {
     let calls = 0
     const failure = new Error('webhook-maintenance-unavailable')
     const handlers = createIntegrationMaintenanceJobHandlers({
-      async recoverInterruptedWebhookDeliveries() {
-        return { recovered: 0 }
-      },
       async gcWebhookDeliveries() {
         calls += 1
         throw failure

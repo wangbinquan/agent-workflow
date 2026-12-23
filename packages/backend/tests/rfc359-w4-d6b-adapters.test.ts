@@ -132,7 +132,10 @@ describeEachProvider('RFC-359 W4-D6b —— development-automation 配置族', (
       publishedBy: 'owner-1',
     })
     expect(await templates.getRevision(template.id, 3)).toBeNull()
-    expect((await templates.listRevisions(template.id)).map((row) => row.revision)).toEqual([1, 2])
+    expect(await templates.getRevision(template.id, 2)).toMatchObject({
+      revision: 2,
+      contentDigest: 'd2',
+    })
     expect(
       await codeOf(() =>
         templates.publishRevision({
@@ -186,7 +189,10 @@ describeEachProvider('RFC-359 W4-D6b —— development-automation 配置族', (
       publishedAt: 20,
       publishedBy: null,
     })
-    expect((await profiles.listRevisions(profile.id)).map((row) => row.revision)).toEqual([1])
+    expect(await profiles.getRevision(profile.id, 1)).toMatchObject({
+      revision: 1,
+      contentDigest: 'p1',
+    })
     expect((await profiles.getById(profile.id))?.publishedRevision).toBe(1)
     expect(await codeOf(() => profiles.archive('missing', 1))).toBe(
       'verification-profile-not-found',

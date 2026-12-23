@@ -59,8 +59,7 @@ function ghHeaders(body: string, event = 'push', delivery = 'guid-1'): Record<st
 //   · `publicBaseUrl` 那条走 `open({ config })`，不再自建 config 文件（自建的会被绕开）。
 let currentDispatcher: WebhookDispatcher | undefined
 const SCOPE_DISPATCHER: WebhookDispatcher = {
-  dispatch: async (...args) => currentDispatcher?.dispatch(...args),
-  dispatchSubscription: async (...args) => currentDispatcher?.dispatchSubscription?.(...args),
+  dispatchSubscription: async (...args) => currentDispatcher?.dispatchSubscription(...args),
 }
 
 const SCOPE_OPTIONS = {
@@ -78,7 +77,6 @@ async function harness(
   const db = scope.harness.db
   const calls: string[] = []
   currentDispatcher = opts?.dispatcher ?? {
-    dispatch: async () => {},
     dispatchSubscription: async (input) => {
       calls.push(input.deliveryId)
     },

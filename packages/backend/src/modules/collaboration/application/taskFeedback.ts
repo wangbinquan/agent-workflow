@@ -64,8 +64,4 @@ export class TaskFeedbackService {
   async list(taskId: string): Promise<readonly TaskFeedback[]> {
     return await this.store.listByTask(taskId)
   }
-
-  async listRecent(limit = 20): Promise<readonly TaskFeedback[]> {
-    return await this.store.listRecent(limit)
-  }
 }

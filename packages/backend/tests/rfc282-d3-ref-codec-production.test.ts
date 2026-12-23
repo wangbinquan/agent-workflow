@@ -1,6 +1,6 @@
-// RFC-282 D3 — the RFC-271 codec's three unwired domains (call /
-// importSelector / intent) are now on production paths, and the leftover
-// second spellings are gone. 对拍 (决策 19): every key/wire the swap touched
+// RFC-282 D3 — the RFC-271 codec's unwired domains (importSelector / intent)
+// are now on production paths, and the leftover second spellings are gone.
+// 对拍 (决策 19): every key/wire the swap touched
 // is asserted byte-identical against the OLD hand-rolled spelling, hardcoded
 // here so a codec drift cannot silently rewrite persisted/mapped identities.
 

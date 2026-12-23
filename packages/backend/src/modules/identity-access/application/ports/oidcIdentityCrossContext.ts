@@ -71,5 +71,4 @@ export interface OidcIdentityOperations {
     readonly expectedEmailClaim?: string | null
     readonly now?: number
   }): Promise<SyncOidcProfileResult>
-  unlinkIdentity(identityId: string): Promise<void>
 }

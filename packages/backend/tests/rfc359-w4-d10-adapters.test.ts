@@ -26,9 +26,23 @@ import { createMissionPersistence } from '@/modules/development-automation/infra
 import { canonicalDigest } from '@/modules/development-automation/domain/canonicalJson'
 import { createFactSnapshotReader } from '@/modules/development-automation/infrastructure/reconcilerReaders'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { missionEffectState } from './helpers/developmentEffects'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const NOW = 1_700_000_000_000
+
+function snapshotOf(missionId: string, id: string) {
+  return {
+    id,
+    missionId,
+    missionRevision: 0,
+    capturedAt: '2026-01-01T00:00:00+00:00',
+    cellsJson: '{}',
+    refsJson: '{}',
+    digest: 'e'.repeat(64),
+    now: NOW,
+  }
+}
 
 function missionRow(overrides: Partial<MissionRow> = {}): MissionRow {
   return {
@@ -424,8 +438,6 @@ describeEachProvider('RFC-359 W4-D10 —— Mission 持久化', (harness) => {
       attemptOrdinal: 3,
     })
     expect((await store.listDueWakes(2_000)).map((w) => w.id)).not.toContain(wakeId)
-    await store.settleWake(wakeId, 700)
-    expect((await store.getWake(missionId, decisionId))?.state).toBe('settled')
   })
 
   test('decision input digest 去重（含快照 + 决策的原子操作）；writable action 单活；attempt ordinal 唯一且按序回读', async () => {
@@ -447,25 +459,17 @@ describeEachProvider('RFC-359 W4-D10 —— Mission 持久化', (harness) => {
       decisionInputDigest: `d-${missionId}`,
       now: NOW,
     }
-    expect(await store.insertDecision({ ...base, id: `dec-1-${missionId}` })).toEqual({
-      created: true,
-      decisionId: `dec-1-${missionId}`,
-    })
-    expect(
-      await store.commitFactSnapshotAndDecision({
-        snapshot: {
-          id: `snap-${missionId}`,
-          missionId,
-          missionRevision: 0,
-          capturedAt: '2026-01-01T00:00:00+00:00',
-          cellsJson: '{}',
-          refsJson: '{}',
-          digest: 'e'.repeat(64),
-          now: NOW,
+    const decide = (n: number) =>
+      store.commitFactSnapshotAndDecision({
+        snapshot: snapshotOf(missionId, `snap-${n}-${missionId}`),
+        decision: {
+          ...base,
+          id: `dec-${n}-${missionId}`,
+          factSnapshotId: `snap-${n}-${missionId}`,
         },
-        decision: { ...base, id: `dec-2-${missionId}`, factSnapshotId: `snap-${missionId}` },
-      }),
-    ).toEqual({ created: false, decisionId: `dec-1-${missionId}` })
+      })
+    expect(await decide(1)).toEqual({ created: true, decisionId: `dec-1-${missionId}` })
+    expect(await decide(2)).toEqual({ created: false, decisionId: `dec-1-${missionId}` })
 
     const mk = (id: string, decisionId: string, writable: boolean) =>
       store.createActionRun({
@@ -561,9 +565,11 @@ describeEachProvider('RFC-359 W4-D10 —— Mission 持久化', (harness) => {
       'development-effect-not-found',
     )
     await store.markEffectDispatched(`ef-1-${missionId}`, NOW)
-    expect((await store.listPreparedEffects()).map((e) => e.id)).not.toContain(`ef-1-${missionId}`)
+    expect(await store.listUnsettledEffects(missionId)).toMatchObject([
+      { id: `ef-1-${missionId}`, state: 'dispatched' },
+    ])
     await store.confirmEffect(`ef-1-${missionId}`, 'receipt-1', NOW)
-    expect((await store.getEffect(`ef-1-${missionId}`))?.state).toBe('confirmed')
+    expect(await missionEffectState(harness.db, missionId, `ef-1-${missionId}`)).toBe('confirmed')
     expect(await codeOf(() => store.invalidateEffect(`ef-1-${missionId}`, NOW))).toBe(
       'development-effect-illegal-transition',
     )
@@ -680,23 +686,26 @@ describeEachProvider('RFC-359 W4-D10 —— Mission 持久化', (harness) => {
     expect(await queries.effects(ids[0]!)).toEqual([
       expect.objectContaining({ id: `ef-${ids[0]!}`, state: 'prepared', epoch: 0 }),
     ])
-    await store.insertDecision({
-      id: `dec-${ids[0]!}`,
-      missionId: ids[0]!,
-      missionRevision: 0,
-      policyId: null,
-      policyRevision: null,
-      employeeId: null,
-      employeeRevision: null,
-      factSnapshotId: null,
-      factDigest: 'b'.repeat(64),
-      workSetJson: null,
-      guardTraceJson: '[{"g":1}]',
-      ruleTraceJson: '[]',
-      selectedJson: '{"kind":"collect-mr-facts"}',
-      canonicalDigest: 'c'.repeat(64),
-      decisionInputDigest: `digest-${ids[0]!}`,
-      now: NOW,
+    await store.commitFactSnapshotAndDecision({
+      snapshot: snapshotOf(ids[0]!, `snap-${ids[0]!}`),
+      decision: {
+        id: `dec-${ids[0]!}`,
+        missionId: ids[0]!,
+        missionRevision: 0,
+        policyId: null,
+        policyRevision: null,
+        employeeId: null,
+        employeeRevision: null,
+        factSnapshotId: `snap-${ids[0]!}`,
+        factDigest: 'b'.repeat(64),
+        workSetJson: null,
+        guardTraceJson: '[{"g":1}]',
+        ruleTraceJson: '[]',
+        selectedJson: '{"kind":"collect-mr-facts"}',
+        canonicalDigest: 'c'.repeat(64),
+        decisionInputDigest: `digest-${ids[0]!}`,
+        now: NOW,
+      },
     })
     expect(await queries.decisionTrace(ids[0]!)).toEqual([
       expect.objectContaining({

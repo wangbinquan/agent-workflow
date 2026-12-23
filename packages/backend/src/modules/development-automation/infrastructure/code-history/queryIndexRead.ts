@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, lt, sql, type SQL } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
+
 import type { CodeHistoryQueryReader } from '../../application/ports/code-history/historyQueryIndex'
 import type { DeliveryRow } from '../../application/ports/code-history/deliveryChainRead'
 import type {
@@ -16,12 +16,8 @@ import {
   WORK_ITEM_PAGE_LIMIT,
 } from '../../application/code-history/codeMatrixQuery'
 import { ROUND_WINDOW, roundWindow } from '../../domain/code-history/stateViewScale'
-import {
-  CodeHistoryReadError,
-  projectCodeHistoryRow,
-  type CodeHistoryInstallation,
-} from '../../domain/code-history/codeHistoryPackage'
-import { codeHistoryOriginalId, decodeStoredCodeHistoryRecord } from './codeHistoryPackageCodec'
+import type { CodeHistoryInstallation } from '../../domain/code-history/codeHistoryPackage'
+
 import {
   METRIC_COUNTERS,
   emptyHistoryMetricCounts,
@@ -124,76 +120,6 @@ export function createCodeHistoryQueryReader(input: {
   }
 
   return Object.freeze({
-    // Explicit diagnostic compatibility only. Online adapters use the narrow
-    // members below; even this diagnostic read never loads an original package.
-    async rows(table) {
-      const binding = await ready()
-      if (binding === null || installation.kind === 'fresh-install') return []
-      const records = t.codeHistoryQueryRecords
-      const rows = await db
-        .select({ payload: records.recordPayloadJson })
-        .from(records)
-        .where(and(eq(records.buildId, binding.buildId), eq(records.sourceTable, table)))
-        .orderBy(asc(records.recordOrdinal))
-      return rows.map((row) =>
-        projectCodeHistoryRow(
-          table,
-          decodeStoredCodeHistoryRecord(row.payload, table, installation.source).row,
-        ),
-      )
-    },
-    async find(table, originalId) {
-      const binding = await ready()
-      if (binding === null || installation.kind === 'fresh-install') return null
-      const records = t.codeHistoryQueryRecords
-      const [record] = await db
-        .select()
-        .from(records)
-        .where(
-          and(
-            eq(records.buildId, binding.buildId),
-            eq(records.sourceTable, table),
-            eq(records.originalId, originalId),
-          ),
-        )
-        .limit(1)
-      const entries = await db
-        .select()
-        .from(t.codeHistoryIdIndex)
-        .where(
-          and(
-            eq(t.codeHistoryIdIndex.sourceTable, table),
-            eq(t.codeHistoryIdIndex.originalId, originalId),
-            eq(t.codeHistoryIdIndex.sourceContract, installation.source.contract.digest),
-          ),
-        )
-        .limit(2)
-      if (record === undefined && entries.length === 0) return null
-      const fail = (): never => {
-        throw new CodeHistoryReadError('code-history-index-invalid', `${table}/${originalId}`)
-      }
-      if (record === undefined || entries.length !== 1) return fail()
-      const entry = entries[0]!
-      const archive = binding.manifest.archives.find((row) => row.sourceTable === table)
-      if (
-        entry.archiveId !== archive?.id ||
-        entry.archiveId !== record.archiveId ||
-        entry.recordOrdinal !== record.recordOrdinal ||
-        entry.originalKeyJson !== record.originalKeyJson
-      )
-        return fail()
-      const decoded = decodeStoredCodeHistoryRecord(
-        record.recordPayloadJson,
-        table,
-        installation.source,
-      )
-      if (
-        codeHistoryOriginalId(table, decoded.key) !== originalId ||
-        canonicalSchemaJson(decoded.key) !== record.originalKeyJson
-      )
-        return fail()
-      return decoded
-    },
     workItems: {
       async readPage(request) {
         const limit = Math.max(1, Math.min(request.limit ?? WORK_ITEM_PAGE_LIMIT, 100))

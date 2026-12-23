@@ -93,24 +93,10 @@ export type BundleResourceType = (typeof BUNDLE_RESOURCE_TYPES)[number]
 /**
  * The resource types an INTENT session can create.
  *
- * Same reasoning as `BUNDLE_RESOURCE_TYPES`, and the same six: an intent
- * conversation produces work resources, not the platform's own capability
- * templates. `intent_provenance.resource_type` is stored against this set.
+ * Narrower than `BUNDLE_RESOURCE_TYPES`: an intent conversation produces work
+ * resources, not the platform's own capability templates.
+ * `intent_provenance.resource_type` is stored against this set.
  */
-/**
- * Narrow an ACL type to a package-carryable one, or null.
- *
- * The one conversion point between the two sets. It returns null rather than
- * throwing so each caller phrases the refusal in its own terms — a CLI flag, an
- * HTTP body and an export root all need different wording for the same fact:
- * config packages do not carry capability templates yet (RFC-304 T17a).
- */
-export function asBundleResourceType(value: AclResourceType): BundleResourceType | null {
-  return (BUNDLE_RESOURCE_TYPES as readonly string[]).includes(value)
-    ? (value as BundleResourceType)
-    : null
-}
-
 export const INTENT_RESOURCE_TYPES = [
   'agent',
   'skill',
@@ -124,12 +110,10 @@ export type IntentResourceType = (typeof INTENT_RESOURCE_TYPES)[number]
 /**
  * Narrow an ACL type to one an Intent session can create, or null.
  *
- * This USED to alias `asBundleResourceType`, back when the two sets were the
- * same six — with a note saying it would become a real function the day they
- * diverged. RFC-304 T17a is that day: config packages now carry the capability
- * template layers and Intent sessions still cannot create them. Having named
- * the two questions separately is what made this a one-line change rather than
- * a hunt through every "bundle" call that meant "intent".
+ * Not the same question as "may a config package carry it": since RFC-304 T17a
+ * packages carry the capability template layers and Intent sessions still
+ * cannot create them. It returns null rather than throwing, so each caller can
+ * phrase the refusal in its own terms.
  */
 export function asIntentResourceType(value: AclResourceType): IntentResourceType | null {
   return (INTENT_RESOURCE_TYPES as readonly string[]).includes(value)

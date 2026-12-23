@@ -102,6 +102,4 @@ export interface OidcLoginFlows {
   ): StartFlowResult
   /** Idempotent one-shot consume. Returns null on miss / expired (and deletes anyway). */
   consume(state: string, now?: number): PendingFlow | null
-  /** Removes expired-but-never-consumed entries. No production caller schedules it (RFC-036's hourly GC was never wired). */
-  sweepExpired(now?: number): number
 }

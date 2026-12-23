@@ -29,7 +29,10 @@ import { createAdmissionLookup } from '../src/modules/development-automation/inf
 import { upsertAssignment } from '../src/modules/development-automation/infrastructure/assignmentStore'
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
 import { createMissionInputUploadPersistence } from '../src/modules/development-automation/infrastructure/missionInputUploadPersistence'
-import { createUploadSessionPersistence } from '../src/modules/development-automation/infrastructure/uploadSessionStore'
+import {
+  claimUploadSessions,
+  createUploadSessionPersistence,
+} from '../src/modules/development-automation/infrastructure/uploadSessionStore'
 import type { UploadSessionPersistence } from '../src/modules/development-automation/application/ports/uploadSessionStore'
 import {
   createDevelopmentAdapter,
@@ -48,6 +51,7 @@ import {
 } from '../src/modules/development-automation/application/commands/launchMission'
 
 import { describeEachProvider } from './helpers/eachProvider'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 
 interface Fixture {
   db: PersistenceDb
@@ -301,12 +305,14 @@ describeEachProvider('rfc310 pr2 admission', (harness) => {
     const f = await buildFixture(harness.db)
     const ok = await mkUpload(f.uploads, 'a.md')
     const stolen = await mkUpload(f.uploads, 'b.md')
-    await f.uploads.claimUploads({
-      missionId: 'm-thief',
-      actorUserId: 'u-1',
-      uploadRefs: [stolen],
-      now: Date.now(),
-    })
+    await databaseSessionFor(harness.db).transaction((tx) =>
+      claimUploadSessions(tx, {
+        missionId: 'm-thief',
+        actorUserId: 'u-1',
+        uploadRefs: [stolen],
+        now: Date.now(),
+      }),
+    )
     // TOCTOU 注入：预读谎报 stolen 仍 pending，让失败落在事务内的真实 claim 上。
     const lyingSessions = {
       ...f.uploads,

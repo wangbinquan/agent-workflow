@@ -1,3 +1,4 @@
+import { appendFollowup } from './helpers/clarifyFollowups'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { withO2Closure } from './helpers/o2Closure'
@@ -190,7 +191,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
     expect(await followup.start(fixture.nodeRunId, request, editor)).toEqual({ state: 'running' })
     // An identical retry joins the same generation instead of conflicting.
     expect(await followup.start(fixture.nodeRunId, request, editor)).toEqual({ state: 'running' })
-    const settled = followup.append(fixture.nodeRunId, request, editor)
+    const settled = appendFollowup(followup, fixture.nodeRunId, request, editor)
     expect(model.runs).toHaveLength(1)
     expect(followup.status(fixture.nodeRunId)).toEqual({
       requestId: request.requestId,
@@ -217,7 +218,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
     const { followup } = operations(fixture.store, model.generator)
     const request = await fixture.request()
     await followup.start(fixture.nodeRunId, request, editor)
-    const settled = followup.append(fixture.nodeRunId, request, editor)
+    const settled = appendFollowup(followup, fixture.nodeRunId, request, editor)
     model.runs[0]!.finish(generated)
     await settled
 
@@ -253,7 +254,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
       instruction: 'Quoted passage: "No baseline"\n\nCheck the evidence before deciding.',
     }
     await followup.start(fixture.nodeRunId, first, editor)
-    const failed = followup.append(fixture.nodeRunId, first, editor)
+    const failed = appendFollowup(followup, fixture.nodeRunId, first, editor)
     advance(5_000)
     model.runs[0]!.finish('no envelope')
     await expect(failed).rejects.toMatchObject({ code: 'clarify-followup-invalid' })
@@ -283,7 +284,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
       requestId: second.requestId,
       state: 'running',
     })
-    const failedAgain = followup.append(fixture.nodeRunId, second, editor)
+    const failedAgain = appendFollowup(followup, fixture.nodeRunId, second, editor)
     model.runs[1]!.finish('still no envelope')
     await expect(failedAgain).rejects.toMatchObject({ code: 'clarify-followup-invalid' })
     expect(followup.status(fixture.nodeRunId)).toMatchObject({ requestId: second.requestId })
@@ -297,7 +298,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
     const { followup, activity } = operations(fixture.store, model.generator)
     const request = await fixture.request()
     await followup.start(fixture.nodeRunId, request, editor)
-    const settled = followup.append(fixture.nodeRunId, request, editor)
+    const settled = appendFollowup(followup, fixture.nodeRunId, request, editor)
 
     await followup.cancel(fixture.nodeRunId, request.requestId)
     expect(followup.status(fixture.nodeRunId)?.state).not.toBe('running')
@@ -321,9 +322,9 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
     const { followup } = operations(fixture.store, model.generator)
     const request = await fixture.request()
     await followup.start(fixture.nodeRunId, request, editor)
-    const settled = followup.append(fixture.nodeRunId, request, editor)
+    const settled = appendFollowup(followup, fixture.nodeRunId, request, editor)
     model.runs[0]!.fail(new Error('runtime exited with code 1 at /private/path'))
-    await expect(settled).rejects.toThrow('runtime exited')
+    await expect(settled).rejects.toMatchObject({ code: 'internal-error' })
     expect(followup.status(fixture.nodeRunId)?.error).toEqual({
       code: 'internal-error',
       message: 'internal server error',
@@ -353,7 +354,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
       expect((await composed.clarify.detail(fixture.nodeRunId)).followup).toBeUndefined()
       const request = await fixture.request()
       await composed.clarify.followup!.start(fixture.nodeRunId, request, editor)
-      const settled = composed.clarify.followup!.append(fixture.nodeRunId, request, editor)
+      const settled = appendFollowup(composed.clarify.followup!, fixture.nodeRunId, request, editor)
       expect((await composed.clarify.detail(fixture.nodeRunId)).followup).toMatchObject({
         requestId: request.requestId,
         state: 'running',

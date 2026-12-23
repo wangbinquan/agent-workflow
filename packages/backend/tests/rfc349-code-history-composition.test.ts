@@ -87,14 +87,13 @@ function postgresqlHistoryFixture() {
   }
   const readOperations: string[] = []
   const now = Date.now()
+
+  // This is the query port consumed by the PostgreSQL composition. The durable
+  // archive-to-SQL projection has separate dual-provider RFC-602 behavior tests.
   const unexpected = async (): Promise<never> => {
     throw new Error('unexpected history operation')
   }
-  // This is the query port consumed by the PostgreSQL composition. The durable
-  // archive-to-SQL projection has separate dual-provider RFC-602 behavior tests.
   const reader: CodeHistoryQueryReader = {
-    rows: unexpected,
-    find: unexpected,
     workItems: {
       async readPage() {
         readOperations.push('workItems.readPage')

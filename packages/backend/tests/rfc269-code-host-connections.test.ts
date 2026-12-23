@@ -53,6 +53,10 @@ function codeHostService(db: ReturnType<typeof createInMemoryDb>) {
   })
 }
 
+async function gitlabConnection(service: ReturnType<typeof codeHostService>) {
+  return (await service.list()).find((row) => row.provider === 'gitlab')!
+}
+
 async function harness(opts?: { role?: 'admin' | 'user' | 'manager'; fetchImpl?: FetchStub }) {
   const db = createInMemoryDb()
   const role = opts?.role ?? 'admin'
@@ -294,7 +298,7 @@ describe('RFC-269 凭据面 — PUT 保留 / 清除语义', () => {
 
     const service = codeHostService(db)
     expect(await service.resolve('gitlab')).toMatchObject({ rejectUnauthorized: false })
-    expect((await service.get('gitlab')).rejectUnauthorized).toBe(false)
+    expect((await gitlabConnection(service)).rejectUnauthorized).toBe(false)
   })
 
   test('GitLab 仓库 URL 前缀会归一化、去重并在省略时保留', async () => {
@@ -402,12 +406,12 @@ describe('RFC-269 凭据面 — PUT 保留 / 清除语义', () => {
     })
     const svc = codeHostService(db)
     await svc.recordTest('gitlab', { ok: true, at: 1, login: 'bot' })
-    expect((await svc.get('gitlab')).lastTest?.ok).toBe(true)
+    expect((await gitlabConnection(svc)).lastTest?.ok).toBe(true)
     await call('PUT', '/api/code-hosts/gitlab', {
       baseUrl: 'https://gitlab.corp.example/api/v4',
       token: 'aw-fixture-rotated-0000', // gitleaks:allow
     })
-    expect((await svc.get('gitlab')).lastTest).toBeNull()
+    expect((await gitlabConnection(svc)).lastTest).toBeNull()
   })
 })
 
@@ -616,11 +620,11 @@ describe('RFC-269 探活 — 四类可区分', () => {
       rejectUnauthorized: false,
     })
     expect(((await draft.json()) as { ok: boolean }).ok).toBe(true)
-    expect((await svc.get('gitlab')).lastTest).toBeNull()
+    expect((await gitlabConnection(svc)).lastTest).toBeNull()
     // 对着已保存的那套探活才回写
     const stored = await call('POST', '/api/code-hosts/gitlab/test')
     expect(((await stored.json()) as { ok: boolean }).ok).toBe(true)
-    expect((await svc.get('gitlab')).lastTest?.ok).toBe(true)
+    expect((await gitlabConnection(svc)).lastTest?.ok).toBe(true)
   })
 
   test('未配置且不带参数的探活给出可读拒绝', async () => {
@@ -646,6 +650,6 @@ describe('RFC-269 凭据面 — 解封失败按未配置处理', () => {
     const svc = codeHostService(db)
     expect(await svc.resolve('gitlab')).toBeNull()
     // 但列表仍然显示"已配置"，这样管理员能看到它并重录，而不是面对一个空白页。
-    expect((await svc.get('gitlab')).configured).toBe(true)
+    expect((await gitlabConnection(svc)).configured).toBe(true)
   })
 })

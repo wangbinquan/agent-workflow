@@ -41,6 +41,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview, exportResourcePackage } from './helpers/resourcePackageProvider'
 import { removeTempDirSync } from './fixtures/tempDir'
+import { isVerified } from './helpers/skillBootAvailability'
 
 const OWNER = 'w14-skill-visibility-owner'
 const roots: string[] = []
@@ -136,7 +137,7 @@ describeEachProvider('RFC-359 —— 导入的技能当场可见（启动复核�
     if (importedId === undefined) throw new Error('import receipt has no root')
 
     // 这是缺陷的直接判据：发布方必须把它记成「本 boot 验过」。
-    expect(availability.isVerified(importedId)).toBe(true)
+    expect(isVerified(availability, importedId)).toBe(true)
 
     // 用户可见面：两条读路径都必须当场看得见它。
     const listed = await listSkills(f.db)

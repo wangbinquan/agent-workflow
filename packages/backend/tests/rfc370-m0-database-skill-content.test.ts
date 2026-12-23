@@ -14,10 +14,15 @@ import { dirname, join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
 import { selectSkillContentDependencies } from '@/modules/resource-catalog/composition/skillContentBinding'
-import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
+import type { SkillTreeFiles } from '@/modules/resource-catalog/application/skills/creationContentStore'
+import {
+  createDatabaseSkillContent,
+  type DatabaseSkillContent,
+} from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
 import {
   hashSkillTree,
   isInsideSkillDirectory,
+  liveTreeNames,
   normalizeSkillPath,
 } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
 import {
@@ -29,6 +34,7 @@ import { describeEachProviderHttpApplication } from './helpers/providerHttpAppli
 
 const enc = (text: string) => new TextEncoder().encode(text)
 const SKILL = '01J0SKDB000000000000000000'
+const CREATION = '01J0PB00000000000000000000'
 const PUBLICATION = '01J0PB00000000000000000001'
 const OPERATION = '01J0QP00000000000000000001'
 
@@ -73,17 +79,28 @@ test('skill paths stay relative and inside the tree', () => {
 describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
   const store = () => createDatabaseSkillContent({ db: harness.db, now: () => 1_000 })
   const reference = (contentVersion: number) => ({ id: SKILL, name: 'db-skill', contentVersion })
+  /** A new skill's content arrives as version 1 of the version store, the way skill creation writes it. */
+  async function createSkill(content: DatabaseSkillContent, files: SkillTreeFiles) {
+    const plan = content.versionContent.plan({
+      skillId: SKILL,
+      version: 1,
+      publicationId: CREATION,
+    })
+    const staged = await content.versionContent.stage(
+      plan,
+      { kind: 'replace-files', ...files },
+      false,
+    )
+    await content.versionContent.captureVersion(plan)
+    await content.versionContent.publish(plan, staged.contentHash)
+    return staged.contentHash
+  }
 
   test('creation, snapshot-preferring reads, file errors and discard', async () => {
     const content = store()
     const plan = content.creationContent.plan(SKILL)
-    expect(plan).toEqual({
-      skillId: SKILL,
-      rootRef: `skills/${SKILL}`,
-      liveRef: `skills/${SKILL}/files`,
-    })
-    await content.creationContent.initialize(plan, {
-      kind: 'files',
+    expect(plan).toEqual({ skillId: SKILL, rootRef: `skills/${SKILL}` })
+    await createSkill(content, {
       mainContent: Buffer.from('# hello'),
       files: [
         { path: 'SKILL.md', content: enc('ignored: main content wins') },
@@ -111,7 +128,7 @@ describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
       code: 'skill-file-not-found',
     })
     await content.creationContent.discard(plan)
-    expect(await content.lifecycleContent.isRootEmpty(SKILL)).toBe(true)
+    expect(await liveTreeNames(harness.db, SKILL)).toEqual([])
     await expect(content.content.readMain(reference(1))).rejects.toMatchObject({
       code: 'skill-md-missing',
     })
@@ -119,11 +136,7 @@ describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
 
   test('version funnel: stage changes, capture, publish atomically, abort and recover', async () => {
     const content = store()
-    await content.creationContent.initialize(content.creationContent.plan(SKILL), {
-      kind: 'main',
-      content: Buffer.from('# v1'),
-    })
-    expect(await content.lifecycleContent.captureInitial(SKILL)).toBe(
+    expect(await createSkill(content, { mainContent: Buffer.from('# v1'), files: [] })).toBe(
       hashSkillTree([{ path: 'SKILL.md', bytes: enc('# v1') }]),
     )
     const publication = content.versionContent.plan({
@@ -217,11 +230,7 @@ describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
 
   test('deletion moves every tree to its trash and restores or discards it', async () => {
     const content = store()
-    await content.creationContent.initialize(content.creationContent.plan(SKILL), {
-      kind: 'main',
-      content: Buffer.from('# keep'),
-    })
-    await content.lifecycleContent.captureInitial(SKILL)
+    await createSkill(content, { mainContent: Buffer.from('# keep'), files: [] })
     const plan = content.deletionContent.plan({ skillId: SKILL, operationId: OPERATION })
     expect(plan.backupJournalRef).toBe(`skills/.trash/${SKILL}-${OPERATION}`)
     expect(() =>
@@ -232,9 +241,9 @@ describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
       }),
     ).toThrow('backup path does not match')
     await content.deletionContent.stage(plan)
-    expect(await content.lifecycleContent.isRootEmpty(SKILL)).toBe(true)
+    expect(await liveTreeNames(harness.db, SKILL)).toEqual([])
     await content.deletionContent.rollback(plan, false)
-    expect(await content.lifecycleContent.hasLiveMain(SKILL)).toBe(true)
+    expect(Buffer.from(await content.content.readMain(reference(0))).toString()).toBe('# keep')
     await content.deletionContent.stage(plan)
     await content.deletionContent.discard(plan)
     const { skillContentEntries } = tablesOf(harness.db)
@@ -251,11 +260,7 @@ describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
 
   test('boot inspection proves stored versions and the live tree', async () => {
     const content = store()
-    await content.creationContent.initialize(content.creationContent.plan(SKILL), {
-      kind: 'main',
-      content: Buffer.from('# boot'),
-    })
-    const hash = (await content.lifecycleContent.captureInitial(SKILL))!
+    const hash = await createSkill(content, { mainContent: Buffer.from('# boot'), files: [] })
     const versions = [
       { version: 1, reference: `skills/${SKILL}/versions/v1/files`, contentHash: hash },
     ]
@@ -269,21 +274,6 @@ describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
         versions: [{ ...versions[0]!, contentHash: 'tampered' }],
       }),
     ).toMatchObject({ ok: false })
-    await content.identityInspector.assertCanonicalRoot(SKILL)
-    await content.identityInspector.assertCanonicalLive(SKILL)
-    await content.identityInspector.assertCanonicalVersion(SKILL, 1)
-    await content.identityInspector.assertNoResidue()
-    await content.versionContent.stage(
-      content.versionContent.plan({ skillId: SKILL, version: 2, publicationId: PUBLICATION }),
-      { kind: 'retain' },
-      false,
-    )
-    await expect(content.identityInspector.assertNoResidue()).rejects.toMatchObject({
-      code: 'skill-migration-postcondition-failed',
-    })
-    expect(
-      content.identityInspector.needsMigration({ id: SKILL, name: 'x', canonicalMetadata: true }),
-    ).toBe(false)
     const packaged = await content.packageContent.readTree(reference(1))
     expect(packaged.map((entry) => entry.path)).toEqual(['SKILL.md'])
   })

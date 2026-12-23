@@ -14,12 +14,12 @@
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { and, asc, eq, inArray, isNull, lt } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import type { AuthLoginPolicy, AuthMethodDiscovery, OidcDefaultRole } from '@agent-workflow/shared'
 
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
-import { affectedRows, databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { runUncountedWrites } from '@/platform/persistence/liveWriteHorizon'
 import type { EngineCapabilities } from '@/platform/persistence/capabilities'
 import {
@@ -405,11 +405,6 @@ export function createAuthPersistence(db: PersistenceDb): AuthPersistence {
         .update(userSessions)
         .set({ revokedAt: now })
         .where(and(eq(userSessions.userId, userId), isNull(userSessions.revokedAt)))
-    },
-
-    async sweepExpiredSessions(now) {
-      const { userSessions } = tablesOf(db)
-      return affectedRows(await db.delete(userSessions).where(lt(userSessions.expiresAt, now)))
     },
 
     async listActiveSessionsForUser(userId, now) {

@@ -8,7 +8,6 @@ import { ulid } from 'ulid'
 import type {
   CreateOidcProviderBody,
   OidcProvider,
-  OidcProviderPublic,
   PatchOidcProviderBody,
 } from '@agent-workflow/shared'
 import { OidcProviderSchema } from '@agent-workflow/shared'
@@ -24,7 +23,7 @@ type PatchOidcProviderRecord = Parameters<OidcProviderRepository['patch']>[0]['u
 
 export interface OidcProvidersService {
   list(): Promise<OidcProvider[]>
-  listPublic(): Promise<OidcProviderPublic[]>
+
   findById(id: string): Promise<OidcProvider | null>
   findBySlug(slug: string): Promise<OidcProvider | null>
   /** Returns the *raw* client_secret value — only call from token-exchange code paths. */
@@ -74,10 +73,7 @@ export function createOidcProvidersService(deps: {
       const rows = await repository.list()
       return rows.map(materialize)
     },
-    async listPublic() {
-      const rows = await repository.listEnabled()
-      return rows.map((r) => ({ slug: r.slug, displayName: r.displayName, iconUrl: r.iconUrl }))
-    },
+
     async findById(id) {
       const row = await repository.findById(id)
       return row === null ? null : materialize(row)

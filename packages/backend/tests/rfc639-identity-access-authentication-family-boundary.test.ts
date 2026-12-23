@@ -1,5 +1,6 @@
 // RFC-639 — identity-access 的认证一族（RFC-294 S14 第二步）。锁三件接线，编译看不出来：
-// ① 端点探测与 OIDC 登录路由取同一个端点模块（缓存只有一份）；② 凭据吊销回调必填，两个生产调用方都交了；
+// ① 端点探测与 OIDC 登录取同一个端点模块（缓存只有一份；RFC-735 起登录路由拿的是 bootstrap 交入的适配器）；
+// ② 凭据吊销回调必填，两个生产调用方都交了；
 // ③ bootstrap 给两组认证路由交同一个配置对象。带负对照（伪造源码）。
 // 归位本身（23 个旧位置、分层、public 面）由一般规则管：顶层名单、RFC-376 的分层与跨模块门、未消费 public 符号为零。
 import { describe, expect, test } from 'bun:test'
@@ -81,13 +82,19 @@ function optionalProperty(
 }
 
 describe('RFC-639 ④ —— 拆分与装配', () => {
-  test('探测与 OIDC 登录路由取同一个端点模块（缓存只有一份）', () => {
+  test('探测与 OIDC 登录取同一个端点模块（缓存只有一份）', () => {
     const shared = [IA + 'infrastructure/oidc/endpoints']
-    for (const path of [
-      IA + 'infrastructure/oidc/providerProbe.ts',
-      IA + 'inbound/http/oidcAuthRoutes.ts',
-    ])
+    for (const file of ['providerProbe', 'signIn', 'identity']) {
+      const path = `${IA}infrastructure/oidc/${file}.ts`
       expect([path, endpointsTargets(path, read(path))]).toEqual([path, shared])
+    }
+    // 登录路由自己不取端点，拿到的是 signIn.ts 那一份。
+    const route = IA + 'inbound/http/oidcAuthRoutes.ts'
+    expect(endpointsTargets(route, read(route))).toEqual([])
+    expect(read('bootstrap/daemonHttpComposition.ts')).toContain('signIn: createOidcSignIn(),')
+    expect(read(IA + 'composition/routes.ts')).toContain(
+      "export { createOidcSignIn } from '../infrastructure/oidc/signIn'",
+    )
   })
 
   test('凭据吊销回调必填：模块不带 WS 缺省，两个生产调用方都交了', () => {

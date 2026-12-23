@@ -60,6 +60,7 @@ import { codeHostRequests } from '@/modules/integration/composition'
 import {
   composeStandaloneDevelopmentAutomationSelections,
   unusedDevelopmentProviders,
+  stepMission,
 } from './helpers/developmentAutomation'
 
 setDefaultTimeout(240_000)
@@ -320,12 +321,12 @@ describeEachProvider('rfc310 pr5 T62 — java mission end-to-end on the system m
     }
 
     // 轮 1：materialize requirement bundle。
-    await automation.reconcile(missionId)
+    await stepMission(automation, missionId)
     // 轮 2：规则读 repository.languages 撞 indeterminate → 真 collector 跑 Java 启发式。
-    const collected = await automation.reconcile(missionId)
+    const collected = await stepMission(automation, missionId)
     expect(collected).toMatchObject({ kind: 'decided', handled: 'collected' })
     // 轮 3：implement 规则命中 → 真 workspace 物化 + scripted agent 发射。
-    const launched = await automation.reconcile(missionId)
+    const launched = await stepMission(automation, missionId)
     expect(launched).toMatchObject({ kind: 'decided', handled: 'action-launched' })
     const last = launches[launches.length - 1]!
 
@@ -347,7 +348,7 @@ describeEachProvider('rfc310 pr5 T62 — java mission end-to-end on the system m
     })
 
     // 轮 4：collect → 真 validator → 真 git candidate 派生（treeOid 身份）。
-    const collectedAction = await automation.reconcile(missionId)
+    const collectedAction = await stepMission(automation, missionId)
     expect(collectedAction).toMatchObject({ kind: 'action-collect' })
     expect((collectedAction as { result: { disposition?: string } }).result).toMatchObject({
       disposition: 'validated-changed',
@@ -355,7 +356,7 @@ describeEachProvider('rfc310 pr5 T62 — java mission end-to-end on the system m
     expect((await fx.store.getMission(missionId))!.status).toBe('working')
 
     // 轮 5：发布链接管 → run-verification（stage 重放 + 真子进程跑 verify.sh）。
-    const verified = await automation.reconcile(missionId)
+    const verified = await stepMission(automation, missionId)
     expect(verified).toMatchObject({ kind: 'decided', handled: 'collected' })
     expect((verified as { selected: { kind: string } }).selected.kind).toBe('run-verification')
     {
@@ -369,7 +370,7 @@ describeEachProvider('rfc310 pr5 T62 — java mission end-to-end on the system m
     }
 
     // 轮 6：commit（durable 内部 ref；working→publishing）。
-    const committed = await automation.reconcile(missionId)
+    const committed = await stepMission(automation, missionId)
     expect(committed).toMatchObject({ kind: 'decided', handled: 'collected' })
     expect((committed as { selected: { kind: string } }).selected.kind).toBe(
       'commit-and-publish-candidate',
@@ -377,13 +378,13 @@ describeEachProvider('rfc310 pr5 T62 — java mission end-to-end on the system m
     expect((await fx.store.getMission(missionId))!.status).toBe('publishing')
 
     // 轮 7：push（新分支 exact-head CAS：expectedRemoteSha=null）→ 真推回 mock remote。
-    const pushed = await automation.reconcile(missionId)
+    const pushed = await stepMission(automation, missionId)
     expect(pushed).toMatchObject({ kind: 'decided', handled: 'collected' })
     const missionAfterPush = (await fx.store.getMission(missionId))!
     expect(missionAfterPush.deliverySourceBranch).toBe(`aw/mission/${missionId}`)
 
     // 轮 8：ensure-MR（真 mrEnsure 先查后建，打到 mock GitLab API）→ claim → watching。
-    const ensured = await automation.reconcile(missionId)
+    const ensured = await stepMission(automation, missionId)
     expect(ensured).toMatchObject({ kind: 'decided', handled: 'collected' })
     const missionAfterMr = (await fx.store.getMission(missionId))!
     expect(missionAfterMr.status).toBe('watching')
@@ -391,7 +392,7 @@ describeEachProvider('rfc310 pr5 T62 — java mission end-to-end on the system m
 
     // 轮 9：发布链使命完成 → PR-7 care 链接管（首件事：采集 MR facts——真
     // collector 已装配，打 mock GitLab 三读 fence）。
-    const waiting = await automation.reconcile(missionId)
+    const waiting = await stepMission(automation, missionId)
     expect((waiting as { selected: { kind: string; reason?: string } }).selected).toMatchObject({
       kind: 'collect-mr-facts',
     })

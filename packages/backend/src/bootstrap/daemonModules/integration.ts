@@ -30,6 +30,7 @@ import {
   composeWebhookTriggerServiceDependenciesFor,
   createWebhookDispatchExecutionRuntime,
 } from '@/modules/integration/composition/webhookDispatch'
+import { composeWebhookDeliveryPersistenceFor } from '@/modules/integration/composition/webhookDelivery'
 import { composeWebhookEndpointServiceDependencies } from '@/modules/integration/composition/webhookEndpoints'
 import { composeWebhookDeliveryRuntimeFor } from '@/modules/integration/composition/webhookIngress'
 import { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
@@ -43,7 +44,6 @@ import { taskLifecycleEventCatalogJson } from '@/modules/task-execution/public/e
 import type { TaskWorkspaceFinalizationCommand } from '@/modules/task-execution/public/commands'
 import {
   createWebhookDispatcher,
-  supportsEventCenterCodeHostDelivery,
   type WebhookDispatchDeps,
   type WebhookDispatcher,
 } from '@/modules/integration/composition/webhookDispatch'
@@ -139,7 +139,7 @@ export function composeDaemonIntegrationModules(input: {
     input.scheduledTaskRuntime.operations,
     taskTriggers,
   )
-  const webhookDeliveryPersistence = dispatchCore.deliveryPersistence
+  const webhookDeliveryPersistence = composeWebhookDeliveryPersistenceFor(input.db)
   const webhookDispatcher =
     input.adapters.webhookDispatcher ??
     createWebhookDispatcher({
@@ -203,15 +203,13 @@ export function composeDaemonIntegrationModules(input: {
         taskWorkStart: taskAutomationWorkStart,
         employeeWorkStart: employeeAutomationWorkStart,
       },
-      deliveryConsumers: supportsEventCenterCodeHostDelivery(webhookDispatcher)
-        ? [
-            createCodeHostWebhookDeliveryConsumer(
-              input.db,
-              webhookDispatcher,
-              missionEventContinuation,
-            ),
-          ]
-        : [],
+      deliveryConsumers: [
+        createCodeHostWebhookDeliveryConsumer(
+          input.db,
+          webhookDispatcher,
+          missionEventContinuation,
+        ),
+      ],
       deliveryRetryLimits: {
         async current() {
           const current = await input.configuration.read()

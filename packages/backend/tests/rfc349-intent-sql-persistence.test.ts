@@ -11,6 +11,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
 
 import type {
+  IntentContextResourceAuthorization,
+  IntentPersistence,
   IntentSessionRecord,
   IntentTurnRecord,
 } from '@/modules/intent/application/ports/intentPersistence'
@@ -62,6 +64,16 @@ const USER_TURN: IntentTurnRecord = {
   captureIncompleteReason: null,
   scratchRetained: false,
   createdAt: 1,
+}
+
+/** A session without mounted resources, stored as a new conversation is: nothing to authorise. */
+function createSession(persistence: IntentPersistence): Promise<void> {
+  return persistence.createSessionWithAuthorizedResources({
+    session: SESSION,
+    userTurn: USER_TURN,
+    authorization: {} as IntentContextResourceAuthorization,
+    resources: [],
+  })
 }
 
 function rows(
@@ -159,7 +171,7 @@ function postgresqlFixture() {
 
 describe('RFC-349 Intent SQL persistence identifier rendering', () => {
   describeEachProvider('shared persistence records', (harness) => {
-    test('SQLite createSession writes and reads the shared persistence records', async () => {
+    test('creating a session writes and reads the shared persistence records', async () => {
       const db = harness.db
       const { users } = tablesOf(db)
       await insertOne(db, users, {
@@ -177,7 +189,7 @@ describe('RFC-349 Intent SQL persistence identifier rendering', () => {
         createRuntimeProfileRows,
       )
 
-      await persistence.createSession({ session: SESSION, userTurn: USER_TURN })
+      await createSession(persistence)
 
       await expect(persistence.findSession(SESSION.id)).resolves.toEqual(SESSION)
       await expect(persistence.listTurns(SESSION.id)).resolves.toEqual([USER_TURN])
@@ -218,7 +230,7 @@ describe('RFC-349 Intent SQL persistence identifier rendering', () => {
     })
   })
 
-  test('PostgreSQL createSession keeps table qualification out of INSERT columns', async () => {
+  test('PostgreSQL session creation keeps table qualification out of INSERT columns', async () => {
     const fixture = postgresqlFixture()
     const persistence = createIntentPersistence(
       fixture.db,
@@ -226,7 +238,7 @@ describe('RFC-349 Intent SQL persistence identifier rendering', () => {
       createRuntimeProfileRows,
     )
 
-    await persistence.createSession({ session: SESSION, userTurn: USER_TURN })
+    await createSession(persistence)
 
     const inserts = fixture.statements.filter((statement) => /^\s*insert\b/i.test(statement))
     expect(inserts).toHaveLength(2)

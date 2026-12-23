@@ -1,5 +1,5 @@
 // RFC-519 — the hosted Intent artifact content (RFC-294 S10): skill publication and discard go to the Resource Catalog's hosted
-// artifact owners after the staged reference is checked against the one the owner issued; legacy artifacts need a migration.
+// artifact owners after the staged reference is checked against the one the owner issued.
 import type { HostedIntentResourceArtifacts } from '@/modules/resource-catalog/public/participants'
 import type {
   IntentArtifactContentPort,
@@ -28,9 +28,6 @@ export function createHostedIntentArtifactContent<Transaction>(
     },
     discardSkill: async (request) => {
       await resources.discardSkill(identity(request.artifact, request.version))
-    },
-    discardLegacy: () => {
-      throw new Error('hosted-intent-legacy-artifact-requires-migration')
     },
   }
 }

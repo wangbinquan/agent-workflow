@@ -114,7 +114,6 @@ export interface ClarifyFollowupInFlight {
   generating: boolean
   /** Settles when the request is accepted, replayed, or rejected by its checks. */
   readonly accepted: Promise<ClarifyFollowupStart>
-  readonly result: Promise<{ questionIds: string[] }>
 }
 /** The application's registry (RFC-697: one per application), shared with the round seal: one generation per round. */
 export interface ClarifyFollowupActivity {
@@ -133,12 +132,7 @@ export interface ClarifyFollowupOperations {
     request: ClarifyFollowup,
     editor: SaveClarifyDraftInput['editor'],
   ): Promise<ClarifyFollowupStart>
-  /** Starts and waits for the generated questions. */
-  append(
-    nodeRunId: string,
-    request: ClarifyFollowup,
-    editor: SaveClarifyDraftInput['editor'],
-  ): Promise<{ questionIds: string[] }>
+
   /** The running generation, or the last failed one until it expires or another starts. */
   status(nodeRunId: string): ClarifyFollowupStatus | undefined
   cancel(nodeRunId: string, requestId: string): Promise<void>

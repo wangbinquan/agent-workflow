@@ -173,9 +173,6 @@ export async function graphFixture(
     },
   }
   const execution: GraphDesignExecutionPort = {
-    async committedArtifacts() {
-      return []
-    },
     async humanSources() {
       return humanSources
     },

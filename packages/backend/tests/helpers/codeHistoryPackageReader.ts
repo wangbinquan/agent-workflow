@@ -6,23 +6,32 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { contentRefColumns, type ContentStore } from '@/platform/content/contentStore'
-import type { CodeHistoryReader } from '@/modules/development-automation/application/ports/code-history/historyReader'
 import {
+  type CODE_HISTORY_TABLES,
   CodeHistoryReadError,
   projectCodeHistoryRow,
   type CodeHistoryInstallation,
-  type CodeHistoryTable,
+  type CodeHistoryQueryRow,
+  type CodeHistoryQueryTable,
+  type CodeHistoryRecord,
 } from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
 import {
   codeHistoryOriginalId,
   decodeCodeHistoryPackage,
 } from '@/modules/development-automation/infrastructure/code-history/codeHistoryPackageCodec'
 
+export type CodeHistoryTable = (typeof CODE_HISTORY_TABLES)[number]
+
+export interface CodeHistoryPackageReader {
+  rows<K extends CodeHistoryQueryTable>(table: K): Promise<readonly CodeHistoryQueryRow<K>[]>
+  find(table: CodeHistoryTable, originalId: string): Promise<CodeHistoryRecord | null>
+}
+
 export function createCodeHistoryPackageReader(input: {
   readonly db: Pick<PersistenceDb, 'select'>
   readonly content: Pick<ContentStore, 'read'>
   readonly installation: CodeHistoryInstallation
-}): CodeHistoryReader {
+}): CodeHistoryPackageReader {
   const { db, content, installation } = input
   async function load(table: CodeHistoryTable) {
     if (installation.kind === 'fresh-install') return null

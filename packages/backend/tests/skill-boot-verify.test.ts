@@ -46,6 +46,7 @@ import {
   skillVersionAbs,
   skillVersionRelPath,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
+import { isVerified } from './helpers/skillBootAvailability'
 
 async function versionStateOf(db: PersistenceDb, id: string): Promise<string> {
   const { skills } = tablesOf(db)
@@ -74,6 +75,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     fsOpts = { appHome }
     db = harness.db
     boot()
+    availability.activate()
     await createManagedSkill(db, fsOpts, {
       name: 'foo',
       description: 'd',
@@ -90,7 +92,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
   test('a freshly-created managed skill is snapshot-authoritative + boot-verified', async () => {
     const skill = await getSkill(db, 'foo')
     expect(await versionStateOf(db, skill!.id)).toBe('snapshot-authoritative') // set by commitSkillVersion
-    expect(availability.isVerified(skill!.id)).toBe(true) // marked after publish
+    expect(isVerified(availability, skill!.id)).toBe(true) // marked after publish
   })
 
   test('the gate is INACTIVE by default (returns available, no test breakage)', async () => {
@@ -123,7 +125,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
       await verifyManagedSnapshot(db, fsOpts, { id: skill!.id, name: 'foo', contentVersion: 1 }),
     ).toBe('quarantined')
     expect(await versionStateOf(db, skill!.id)).toBe('quarantined')
-    expect(availability.isVerified(skill!.id)).toBe(false)
+    expect(isVerified(availability, skill!.id)).toBe(false)
   })
 
   test('runBootSnapshotReverify verifies the good + quarantines the tampered', async () => {
@@ -141,7 +143,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     expect(r.verified).toBe(1)
     expect(r.quarantined).toBe(1)
     const foo = await getSkill(db, 'foo')
-    expect(availability.isVerified(foo!.id)).toBe(true)
+    expect(isVerified(availability, foo!.id)).toBe(true)
     // bar's row is quarantined (getSkill still returns it — it filters reservation,
     // not version_state; the gate is what hides it).
     expect(
@@ -175,7 +177,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     const skill = await getSkill(db, 'foo')
     availability.activate()
     expect(await getSkill(db, 'foo')).toBeNull()
-    expect(availability.isVerified(skill!.id)).toBe(false)
+    expect(isVerified(availability, skill!.id)).toBe(false)
 
     expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 1, quarantined: 0 })
     expect(await getSkill(db, 'foo')).not.toBeNull()
@@ -203,7 +205,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     availability.activate()
 
     expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 0, quarantined: 1 })
-    expect(availability.isVerified(skill!.id)).toBe(false)
+    expect(isVerified(availability, skill!.id)).toBe(false)
   })
 
   test('an extra symlink is quarantined even though the historical hash is unchanged', async () => {
@@ -235,8 +237,8 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     availability.activate()
 
     expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 1, quarantined: 1 })
-    expect(availability.isVerified(bad!.id)).toBe(false)
-    expect(availability.isVerified(good.id)).toBe(true)
+    expect(isVerified(availability, bad!.id)).toBe(false)
+    expect(isVerified(availability, good.id)).toBe(true)
   })
 
   test('verification retries a fresh generation instead of quarantining a concurrent commit', async () => {
@@ -270,7 +272,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
       ),
     ).toEqual({ version: 2 })
     expect(await versionStateOf(db, skill!.id)).toBe('snapshot-authoritative')
-    expect(availability.isVerified(skill!.id)).toBe(true)
+    expect(isVerified(availability, skill!.id)).toBe(true)
   })
 
   for (const anomaly of ['gap', 'future'] as const) {

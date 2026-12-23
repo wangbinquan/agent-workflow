@@ -117,9 +117,7 @@ const genericExecutionContracts: ExecutionContractParticipant = {
   },
 }
 
-function fixtureModule(retryLimits?: {
-  current(): { defaultNodeRetries: number; sessionRestartBudget: number }
-}) {
+function fixtureModule() {
   const appHome = mkdtempSync(join(tmpdir(), 'rfc310-os-authoring-'))
   roots.push(appHome)
   let ordinal = 0
@@ -129,7 +127,7 @@ function fixtureModule(retryLimits?: {
     appHome,
     typePackages: [developmentEmployeeTypePackage],
     executionContracts: developmentExecutionContracts(),
-    ...(retryLimits === undefined ? {} : { retryLimits }),
+
     id: () => `resource-${++ordinal}`,
     now: () => 1_000 + ordinal,
     connectionCatalog: {
@@ -3268,9 +3266,8 @@ describeEachProviderHttpApplication(
         ).toThrow('one ordered review reply for every selected thread revision')
       })
 
-      test('system nodes reject tools and employee retries are derived from global Limits', async () => {
-        let limits = { defaultNodeRetries: 3, sessionRestartBudget: 1 }
-        const module = fixtureModule({ current: () => limits })
+      test('system nodes reject tools', async () => {
+        const module = fixtureModule()
         const typeRef = { typeId: 'development', revision: 12 }
         await expect(
           module.commands.createTool({
@@ -3285,18 +3282,6 @@ describeEachProviderHttpApplication(
             },
           }),
         ).rejects.toMatchObject({ code: 'employee-work-item-does-not-accept-tools' })
-
-        const initial = await module.queries.getExecutionPolicy()
-        expect(initial.revision).toBe(1)
-        expect(initial.content.sameSceneAttempts).toBe(3)
-        expect(initial.content.freshSceneAttempts).toBe(1)
-
-        limits = { defaultNodeRetries: 5, sessionRestartBudget: 2 }
-        const updated = await module.queries.getExecutionPolicy()
-        expect(updated.revision).toBe(2)
-        expect(updated.content.sameSceneAttempts).toBe(5)
-        expect(updated.content.freshSceneAttempts).toBe(2)
-        expect((await module.queries.getExecutionPolicy()).revision).toBe(2)
       })
 
       test('new tools reject connectionRef because Adapter binding belongs to the lane', async () => {

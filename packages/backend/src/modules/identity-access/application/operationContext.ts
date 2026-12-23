@@ -257,25 +257,6 @@ export class DirectOperationContextFactory
     return this.command(authority, claim.principal.source, transport, at)
   }
 
-  fromAuthorityWithIdempotency(
-    authority: DirectRequestAuthority,
-    transport: DirectTransport,
-    key: ValidatedIdempotencyKey,
-  ): IdempotentCommandContext {
-    const claim = this.registry.directClaim(authority)
-    const operationId = this.deps.id()
-    return this.registry.mintContext<IdempotentCommandContext>(
-      {
-        authority,
-        operationId,
-        correlationId: operationId,
-        now: this.deps.now(),
-        idempotencyKey: key,
-      },
-      { source: claim.principal.source, transport },
-    )
-  }
-
   /** Composition-only Task subcommand: preserve the admitted authority and use
    * the already allocated launch ID as its durable source-preparation key. */
   forTaskPreparation(authority: RequestAuthority, taskId: string): IdempotentCommandContext {
@@ -383,30 +364,15 @@ export class LocalOperatorContextFactory {
   ) {}
 
   async forUser(userId: string): Promise<LocalOperatorIdentity | null> {
-    return this.forResolvedUser(userId, 'cli', 'cli')
-  }
-
-  /** Compatibility seam for legacy service callers that still carry only the
-   * HTTP actor id. Unlike CLI break-glass, this preserves session semantics so
-   * self-role and audit guards continue to see the acting account. */
-  async forLegacyHttpUser(userId: string): Promise<LocalOperatorIdentity | null> {
-    return this.forResolvedUser(userId, 'session', 'http')
-  }
-
-  private async forResolvedUser(
-    userId: string,
-    source: Extract<PrincipalSource, 'cli' | 'session'>,
-    transport: Extract<DirectTransport, 'cli' | 'http'>,
-  ): Promise<LocalOperatorIdentity | null> {
     const current = await this.currentSubjects.resolveCurrentSubject(userId)
     if (current === null) return null
     const actor = projectDelegatedLegacyActor(current)
-    const principal = Object.freeze({ userId: current.userId, source })
+    const principal = Object.freeze({ userId: current.userId, source: 'cli' as const })
     return Object.freeze({
       actor,
       commandContext: (at?: number) =>
-        this.contexts.fromAuthenticatedPrincipal(principal, transport, at),
-      queryContext: () => this.contexts.queryFromAuthenticatedPrincipal(principal, transport),
+        this.contexts.fromAuthenticatedPrincipal(principal, 'cli', at),
+      queryContext: () => this.contexts.queryFromAuthenticatedPrincipal(principal, 'cli'),
     })
   }
 }

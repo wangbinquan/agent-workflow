@@ -53,16 +53,6 @@ export function createOidcLoginFlows(): OidcLoginFlows {
       if (flow.expiresAt < now) return null
       return flow
     },
-    sweepExpired(now = Date.now()) {
-      let removed = 0
-      for (const [k, v] of pending) {
-        if (v.expiresAt < now) {
-          pending.delete(k)
-          removed++
-        }
-      }
-      return removed
-    },
   }
 }
 

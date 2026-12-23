@@ -9,11 +9,10 @@
 // 才是不变量。
 //
 // outbox：`development_effects` 表兼职 outbox——`prepared` 行就是待派发队列
-// （worker 扫 listPreparedEffects），不另建 outbox 表：effect 行本来就要求
+// （恢复扫 listUnsettledEffects），不另建 outbox 表：effect 行本来就要求
 // intent 与 decision 同事务落库、idempotency key 唯一、崩溃后可重扫，单独的
 // outbox 表只会引入两行漂移的可能。外部执行永远发生在事务之外。
 
-import type { AtomicDecision } from './atomic'
 import type { PersistUploadPlanInput } from '../uploadPlan'
 import type { TransitionFence, MissionStatus } from '../../domain/mission'
 import type { DeferredWakeRow } from '../../domain/deferredWake'
@@ -143,7 +142,7 @@ export type { FeedbackLedgerRow }
 
 /**
  * RFC-359 W4-D10 起这个同步形状**没有实现**了（两个 provider 共用 `infrastructure/missionStore.ts` 一份异步实现），
- * 它只作为下面 `MissionPersistence` 映射类型的来源保留；`inTx` 被两个具名原子操作取代。
+ * 它只作为下面 `MissionPersistence` 映射类型的来源保留。
  */
 export interface MissionStore {
   /** launchIdempotencyKey 撞唯一索引 ⇒ 返回既有行（HTTP 重试幂等）。 */
@@ -217,7 +216,7 @@ export interface MissionStore {
   getWake(missionId: string, decisionId: string): (DeferredWakeRow & { readonly id: string }) | null
   /** fire：armed→fired；early 唤醒不清零 ordinal（domain/deferredWake 语义）。 */
   fireWake(id: string, now: number): boolean
-  settleWake(id: string, now: number): void
+
   listDueWakes(now: number): (DeferredWakeRow & { readonly id: string })[]
 
   insertFactSnapshot(input: {
@@ -230,26 +229,6 @@ export interface MissionStore {
     readonly digest: string
     readonly now: number
   }): void
-
-  /** (mission, decision_input_digest) 撞唯一 ⇒ 返回既有 decision id（同 snapshot 重复 reconcile 去重）。 */
-  insertDecision(input: {
-    readonly id: string
-    readonly missionId: string
-    readonly missionRevision: number
-    readonly policyId: string | null
-    readonly policyRevision: number | null
-    readonly employeeId: string | null
-    readonly employeeRevision: number | null
-    readonly factSnapshotId: string | null
-    readonly factDigest: string
-    readonly workSetJson: string | null
-    readonly guardTraceJson: string
-    readonly ruleTraceJson: string
-    readonly selectedJson: string
-    readonly canonicalDigest: string
-    readonly decisionInputDigest: string
-    readonly now: number
-  }): { readonly created: boolean; readonly decisionId: string }
 
   createActionRun(input: {
     readonly id: string
@@ -322,9 +301,7 @@ export interface MissionStore {
   confirmEffect(id: string, receiptRef: string, now: number): void
   invalidateEffect(id: string, now: number): void
   failEffect(id: string, failureJson: string, now: number): void
-  getEffect(id: string): EffectRow | null
   listUnsettledEffects(missionId: string): EffectRow[]
-  listPreparedEffects(): EffectRow[]
 
   /** PR-7 T73：feedback 观察入账。撞 (mission,thread,revision,head) 唯一键 =
    *  已观察过（webhook 重放/重复采集不重复起 action），返回 created:false。 */
@@ -349,24 +326,31 @@ export interface MissionStore {
   /** 新 head 观察到时：旧 head 的未终结（observed/selected）行标 obsolete。
    *  thread 被外部 resolve/head 前进只更新事实，不伪造平台曾处理（§10.2）。 */
   obsoleteFeedbackForOtherHeads(missionId: string, currentHeadSha: string, now: number): number
-
-  /** decision + action/effect intents 的同事务原语；回调内禁止任何外部 IO。 */
-  /**
-   * RFC-317 T37（CC-04）—— 回调的返回类型套 `NotPromise`。
-   *
-   * 这是一个**可复用的事务端口**：不加约束时 `T = Promise<X>` 完全通得过类型检查，
-   * 而它的实现直接调 drizzle 的 `db.transaction`，于是 `dbTxSync` 那两道防线
-   * （类型层塌成 never + 运行期 thenable 抛错）一道都不生效。bun:sqlite 下 async 回调
-   * 在第一个 await 处就 COMMIT，后续语句全在 autocommit，之后再抛什么都回滚不了——
-   * RFC-052 的 approve 半提交事故就是这一类。今天的调用方都是同步的，所以这是**潜伏**
-   * 而不是活跃缺陷；加上约束后它连写都写不出来。
-   */
-  inTx<T>(fn: () => AtomicDecision<T>): T
 }
 
 export type MissionFactSnapshotWrite = Parameters<MissionStore['insertFactSnapshot']>[0]
-export type MissionDecisionWrite = Parameters<MissionStore['insertDecision']>[0]
-export type MissionDecisionWriteReceipt = ReturnType<MissionStore['insertDecision']>
+export interface MissionDecisionWrite {
+  readonly id: string
+  readonly missionId: string
+  readonly missionRevision: number
+  readonly policyId: string | null
+  readonly policyRevision: number | null
+  readonly employeeId: string | null
+  readonly employeeRevision: number | null
+  readonly factSnapshotId: string | null
+  readonly factDigest: string
+  readonly workSetJson: string | null
+  readonly guardTraceJson: string
+  readonly ruleTraceJson: string
+  readonly selectedJson: string
+  readonly canonicalDigest: string
+  readonly decisionInputDigest: string
+  readonly now: number
+}
+export interface MissionDecisionWriteReceipt {
+  readonly created: boolean
+  readonly decisionId: string
+}
 
 export interface MissionLaunchWrite {
   readonly mission: MissionRow
@@ -380,15 +364,13 @@ export interface MissionLaunchWrite {
 }
 
 /**
- * Closed asynchronous persistence used by live provider composition. The
- * generic transaction callback is deliberately replaced by one named atomic
- * operation so application code cannot perform network I/O inside a storage
- * transaction or accidentally use an unbound client.
+ * Closed asynchronous persistence used by live provider composition. It has no
+ * generic transaction callback, only named atomic operations, so application
+ * code cannot perform network I/O inside a storage transaction or accidentally
+ * use an unbound client.
  */
 export type MissionPersistence = {
-  readonly [K in Exclude<keyof MissionStore, 'inTx'>]: MissionStore[K] extends (
-    ...args: infer Args
-  ) => infer Result
+  readonly [K in keyof MissionStore]: MissionStore[K] extends (...args: infer Args) => infer Result
     ? (...args: Args) => Promise<Awaited<Result>>
     : never
 } & {
@@ -396,6 +378,7 @@ export type MissionPersistence = {
   commitMissionLaunch(
     input: MissionLaunchWrite,
   ): Promise<{ readonly created: boolean; readonly mission: MissionRow }>
+  /** (mission, decision_input_digest) 撞唯一 ⇒ 返回既有 decision id（同 snapshot 重复 reconcile 去重）。 */
   commitFactSnapshotAndDecision(input: {
     readonly snapshot: MissionFactSnapshotWrite
     readonly decision: MissionDecisionWrite

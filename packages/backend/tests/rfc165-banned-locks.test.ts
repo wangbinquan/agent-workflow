@@ -11,9 +11,9 @@
 //
 // ALLOWLIST (files that legitimately keep the symbols; deliberately NOT
 // asserted here):
-//   * services/scheduledTasks.ts healScheduledLaunchPayloads — reads legacy
-//     `repoPath`/`baseBranch`/`fetchBeforeLaunch` to migrate stored payloads
-//     (path → file:// URL) at boot; guarded by rfc165-scheduled-heal tests.
+//   * integration's conversion rule `integration/boot-scheduled-payload` — reads
+//     legacy `repoPath`/`baseBranch`/`fetchBeforeLaunch` to migrate stored payloads
+//     (path → file:// URL); guarded by rfc395-boot-schedule-conversion.
 //   * services/task.ts internal launch face (RepoSourceSpec / internalSource:
 //     kind 'local-path') — daemon-internal (fusion/tests), never on the wire.
 //   * persisted DTOs + db/schema.ts — `tasks.repo_path`/`base_branch` columns

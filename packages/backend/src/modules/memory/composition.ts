@@ -76,9 +76,8 @@ function composeMemoryOperations(input: {
   readonly catalog?: MemoryCatalogOperations
   readonly distillPolicy: MemoryDistillPolicySource
 }): MemoryOperations {
-  const distillQueries = createMemoryDistillQueries(input.readStore)
   return Object.freeze({
-    distillQueries,
+    distillQueries: createMemoryDistillQueries(input.readStore),
     injectionQueries: input.injectionQueries,
     ...(input.catalog === undefined ? {} : { catalog: input.catalog }),
     distillCommands: Object.freeze({
@@ -98,7 +97,6 @@ function composeMemoryOperations(input: {
           systemAgents: input.systemAgents,
         }),
       recoverRunning: async () => await recoverRunning(input.workStore),
-      listJobs: async (filter = {}) => await distillQueries.listJobs(filter),
     }),
   })
 }

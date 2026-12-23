@@ -15,6 +15,7 @@
 //   blocked, and its round detail reports no generation;
 // · the holder's generation then lands on a closed question: `clarify-followup-closed`, reported as its failure.
 // The guard for the wiring is `rfc697-clarify-followup-activity-instance-boundary.test.ts`.
+import { appendFollowup } from './helpers/clarifyFollowups'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { afterAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -189,7 +190,7 @@ describeEachProvider('RFC-697 two applications on one database', (h) => {
       expect(await holder.routes.clarify.followup!.start(world.origin, request, EDITOR)).toEqual({
         state: 'running',
       })
-      const landed = holder.routes.clarify.followup!.append(world.origin, request, EDITOR)
+      const landed = appendFollowup(holder.routes.clarify.followup!, world.origin, request, EDITOR)
       expect(holder.generations).toHaveLength(1)
       expect(holder.clarifyFollowups.current(world.origin)?.requestId).toBe(request.requestId)
       expect(other.clarifyFollowups.current(world.origin)).toBeUndefined()
@@ -260,7 +261,7 @@ describeEachProvider('RFC-697 two applications on one database', (h) => {
     const world = await mindmapRound(h.db)
     const request = await followupRequest(h.db, world.origin)
     await app.routes.clarify.followup!.start(world.origin, request, EDITOR)
-    const landed = app.routes.clarify.followup!.append(world.origin, request, EDITOR)
+    const landed = appendFollowup(app.routes.clarify.followup!, world.origin, request, EDITOR)
     await expect(
       controlSeal(app, world.origin, [confirmed(world.questions[0]!)]),
     ).rejects.toMatchObject(BUSY)

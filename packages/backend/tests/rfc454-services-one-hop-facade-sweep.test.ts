@@ -82,7 +82,7 @@ const REMAINING: Readonly<Record<string, readonly string[]>> = {
   // RFC-469: `services/sessionEventSink` is deleted — its four consumers take the session-event types from runtime-management
   // `public/participants` (which now also offers `SessionCaptureTerminalState`).
   // RFC-466: `services/taskLaunchGate.ts` no longer reads `services/workflow` (its full gate moved to the test helpers);
-  // `services/workgroups` is deleted — its only production consumer, `legacyCallClosure`, moved to the test helpers.
+  // `services/workgroups` is deleted — its only production consumer, the old call-closure walk, left production.
   // RFC-470: `services/workflow` / `services/workflow.validator` are deleted — the workflow-sync routes read the row and
   // validate through task-execution's agent-launch resource seam (resource-catalog implements it), the scheduled-task
   // snapshot gate moved into resource-catalog, and the tests take the resource-catalog definitions.

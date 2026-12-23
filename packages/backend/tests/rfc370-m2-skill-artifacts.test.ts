@@ -33,6 +33,7 @@ import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { isVerified } from './helpers/skillBootAvailability'
 describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
   const identity = async () => {
     const actor = buildActor({
@@ -341,9 +342,9 @@ describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
         publication.commitInTransaction(tx, 1),
       )
       await saveVersion(skillId, 1, publication)
-      expect(availability.isVerified(skillId)).toBe(false)
+      expect(isVerified(availability, skillId)).toBe(false)
       await owner.recovery.publish({ skillId, operationId, version: 1 })
-      expect(availability.isVerified(skillId)).toBe(true)
+      expect(isVerified(availability, skillId)).toBe(true)
     } finally {
       detach()
     }

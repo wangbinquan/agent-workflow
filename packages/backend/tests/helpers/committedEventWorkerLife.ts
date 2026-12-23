@@ -114,15 +114,23 @@ export function startWorkerLife(
     maxAttempts: () => input.maxAttempts,
     ...(input.now === undefined ? {} : { now: input.now }),
   })
+  let cycles = 0
   const worker = createCommittedEventDispatcherWorkerDefinition({
     persistence,
-    dispatcher,
+    dispatcher: {
+      ...dispatcher,
+      async drain(limit) {
+        const result = await dispatcher.drain(limit)
+        cycles += 1
+        return result
+      },
+    },
     reconcileMs: 20,
   })
   const running = startManagedWorkerDefinition(worker.definition, input.generation)
   return {
     closed: closed as readonly string[],
-    cycles: () => Number((worker.definition.state() as { cycles: number }).cycles),
+    cycles: () => cycles,
     health: () => worker.definition.health(),
     stop: async () => await running.stop(),
   }

@@ -14,10 +14,8 @@ import {
   decodeSkillStagingPath,
 } from '@/platform/content/locations/skill'
 
-import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { sha256Hex } from '@/platform/contracts/hash'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { SkillContentReader, SkillContentReference } from '../application/skills/contentReader'
 import type {
@@ -25,7 +23,6 @@ import type {
   SkillTreeFiles,
 } from '../application/skills/creationContentStore'
 import type { SkillDeletionContentStore } from '../application/skills/deletionContentStore'
-import type { SkillIdentityContentStore } from '../application/skills/identityContentStore'
 import type { SkillIdentityInspector } from '../application/skills/identityInspector'
 import type {
   SkillLifecycleContentStore,
@@ -171,14 +168,7 @@ export function createDatabaseSkillContent(input: {
   } satisfies SkillVersionContentReader)
 
   const creationContent = Object.freeze({
-    plan(skillId) {
-      return { skillId, rootRef: skillRootRel(skillId), liveRef: skillFilesRel(skillId) }
-    },
-    async initialize(plan, initial) {
-      const files =
-        initial.kind === 'main' ? [{ path: MAIN, bytes: initial.content }] : treeOfFiles(initial)
-      await tx((handle) => writeTree(handle, plan.skillId, LIVE_TREE, files, now()))
-    },
+    plan: (skillId) => ({ skillId, rootRef: skillRootRel(skillId) }),
     async discard(root) {
       await tx(async (handle) => {
         for (const tree of await liveTreeNames(handle, root.skillId)) {
@@ -327,25 +317,6 @@ export function createDatabaseSkillContent(input: {
   } satisfies SkillDeletionContentStore)
 
   const lifecycleContent = Object.freeze({
-    hasLiveMain: (skillId) => fileExists(db, skillId, LIVE_TREE, MAIN),
-    async captureInitial(skillId) {
-      return await tx(async (handle) => {
-        if (!(await fileExists(handle, skillId, LIVE_TREE, MAIN))) return null
-        const live = await readTree(handle, skillId, LIVE_TREE)
-        await writeTree(handle, skillId, versionTree(1), live, now())
-        return hashSkillTree(live)
-      })
-    },
-    async isRootEmpty(skillId) {
-      return (await liveTreeNames(db, skillId)).length === 0
-    },
-    async removeRoot(skillId) {
-      await tx(async (handle) => {
-        for (const tree of await liveTreeNames(handle, skillId)) {
-          await deleteTree(handle, skillId, tree)
-        }
-      })
-    },
     async restoreLiveIfMissing(skillId, version) {
       await tx(async (handle) => {
         if (await fileExists(handle, skillId, LIVE_TREE, MAIN)) return
@@ -437,65 +408,7 @@ export function createDatabaseSkillContent(input: {
     },
   } satisfies SkillVersionRecoveryContentStore)
 
-  // Name-keyed legacy layouts never exist in database storage: rows are keyed by
-  // the immutable skill id from their first write, so identity migration only
-  // canonicalizes metadata and the physical moves are no-ops.
-  const identityContent = Object.freeze({
-    plan(identity) {
-      return {
-        ...identity,
-        legacyRef: `skills/${identity.legacyName}`,
-        canonicalRef: skillRootRel(identity.skillId),
-      }
-    },
-    async captureSource(plan) {
-      const trees = [...(await liveTreeNames(db, plan.skillId))].sort()
-      const parts: string[] = []
-      for (const tree of trees) {
-        parts.push(`${tree}\u0000${hashSkillTree(await readTree(db, plan.skillId, tree))}`)
-      }
-      return sha256Hex(parts.join('\u0000'))
-    },
-    move: () => {},
-    rollback: () => {},
-    rollForward: () => {},
-  } satisfies SkillIdentityContentStore)
-
-  const postcondition = (message: string): never => {
-    throw new ValidationError('skill-migration-postcondition-failed', message)
-  }
   const identityInspector = Object.freeze({
-    prepare: () => {},
-    assertOwnership: () => {},
-    needsMigration: (row) => !row.canonicalMetadata,
-    prepareHuskSweep: () => ({ plan: () => null, discard: () => {} }),
-    async assertCanonicalRoot(skillId) {
-      if ((await liveTreeNames(db, skillId)).length === 0) {
-        postcondition(`skill ${skillId} has no stored content`)
-      }
-    },
-    async assertCanonicalLive(skillId) {
-      if (!(await fileExists(db, skillId, LIVE_TREE, MAIN))) {
-        postcondition(`skill ${skillId} has no live SKILL.md`)
-      }
-    },
-    async assertCanonicalVersion(skillId, version) {
-      if (!(await fileExists(db, skillId, versionTree(version), MAIN))) {
-        postcondition(`skill ${skillId} v${version} has no SKILL.md`)
-      }
-    },
-    async assertNoResidue() {
-      const { skillContentEntries } = tablesOf(db)
-      const residue = await db
-        .selectDistinct({ skillId: skillContentEntries.skillId, tree: skillContentEntries.tree })
-        .from(skillContentEntries)
-      const leftovers = residue.filter(
-        (row) => row.tree.startsWith('staging:') || row.tree.startsWith('trash:'),
-      )
-      if (leftovers.length > 0) {
-        postcondition(`${leftovers.length} unfinished skill content tree(s) remain after recovery`)
-      }
-    },
     async assertPublishedReserve(reserve) {
       const live = await readTree(db, reserve.skillId, LIVE_TREE)
       const first = await readTree(db, reserve.skillId, versionTree(1))
@@ -561,7 +474,6 @@ export function createDatabaseSkillContent(input: {
     versionPresence,
     snapshotInspector,
     versionRecovery,
-    identityContent,
     identityInspector,
     packageContent,
     treeContent: createDatabaseSkillTreeContent({ db, now }),

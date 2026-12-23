@@ -59,7 +59,7 @@ export interface ConfigResourcePersistence<TExtra> {
     readonly publishedBy: string | null
   }): Promise<void>
   getRevision(resourceId: string, revision: number): Promise<ConfigRevisionRecord | null>
-  listRevisions(resourceId: string): Promise<ConfigRevisionRecord[]>
+
   /** archive 只封存 identity（revision 不删——在途 pin 依赖 FK/restrict）。 */
   archive(id: string, now: number): Promise<void>
 }

@@ -9,9 +9,6 @@ export function composeIntegrationMaintenanceCommands(
   persistence: WebhookDeliveryPersistencePort,
 ): IntegrationMaintenanceCommands {
   return Object.freeze({
-    async recoverInterruptedWebhookDeliveries() {
-      return { recovered: await persistence.recoverInterrupted() }
-    },
     gcWebhookDeliveries: (input: {
       readonly now: number
       readonly retention: WebhookDeliveryRetention

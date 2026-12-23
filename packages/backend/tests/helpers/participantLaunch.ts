@@ -16,7 +16,13 @@ import { createMaterializingSpaces } from '@/platform/workspace/materializingSpa
 import type { Actor } from './auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
-import type { StartAgentTask, StartWorkgroupTask, Task } from '@agent-workflow/shared'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type {
+  StartAgentTask,
+  StartWorkgroupTask,
+  Task,
+  WorkflowDefinition,
+} from '@agent-workflow/shared'
 import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import { createIdentityAccessRuntime } from '../../src/modules/identity-access/composition'
 import { composeAgentLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/agentLaunchResources'
@@ -58,7 +64,7 @@ import { taskMembershipSubquery } from './taskMembershipFacts'
  * 句柄由 `AuthorityClaimRegistry.mintLocalAuthority` 铸——与 `integrationTriggerResourceAuthority` 同一条路。
  */
 export function testTaskExecutionResourceAuthority(
-  db: DbClient,
+  db: PersistenceDb,
   actor: Actor,
 ): TaskExecutionResourceAuthority {
   const authority = new AuthorityClaimRegistry().mintLocalAuthority({
@@ -73,6 +79,16 @@ export function testTaskExecutionResourceAuthority(
       composeTaskExecutionResourceBinding(taskExecutionResourceDependencies),
     ),
   })
+}
+
+/** The call closure a launch by `actor` freezes, through the binding every launch and workflow sync uses. */
+export async function freezeCallClosureAs(
+  db: PersistenceDb,
+  actor: Actor,
+  root: { readonly id: string; readonly definition: WorkflowDefinition },
+): Promise<string | null> {
+  const authority = testTaskExecutionResourceAuthority(db, actor)
+  return await authority.resources.freezeCallClosure(authority, root)
 }
 
 export interface TestLaunchParticipantInput {

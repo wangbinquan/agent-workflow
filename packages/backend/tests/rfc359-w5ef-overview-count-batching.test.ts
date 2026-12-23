@@ -17,8 +17,8 @@
 //
 // # 锁两件事，缺一不可
 //
-// ① **数值与逐表路径逐个相等**——批量那条 `UNION ALL` 的每个分支复用的是同一个
-//    `visibleRowsCondition` + `builtinCondition`，可见性阶梯一个字节都不该变。
+// ① **数值与单独问那一张表逐个相等**——批量那条 `UNION ALL` 的每个分支复用的是同一个
+//    `visibleRowsCondition` + `builtinCondition`，并进去的其它分支不该改动任何一个数值。
 //    只锁条数不锁数值，把谓词写错也能"优化成功"。
 // ② **条数真的降下来了**——只锁数值不锁条数，有人把它改回逐表循环、数值照样对，
 //    而这条判据存在的唯一理由（AC-11 那 1ms）就悄悄没了。
@@ -101,19 +101,17 @@ async function seed(harness: ProviderHarness): Promise<void> {
 }
 
 describeEachProvider('RFC-359 §5ef 概览计数批量化（双引擎）', (harness) => {
-  test('①批量的每个数值与逐表路径逐个相等（谓词一个字节没变）', async () => {
+  test('①批量的每个数值与单独问那一张表逐个相等（谓词一个字节没变）', async () => {
     await seed(harness)
     const port = createResourceCatalogOverviewCountPort(harness.db)
 
     const batched = await port.countVisibleMany(actor, REQUESTS)
     for (const request of REQUESTS) {
-      const single = await port.countVisible(actor, request.kind, {
-        excludeBuiltin: request.excludeBuiltin,
-      })
+      const single = await port.countVisibleMany(actor, [request])
       expect(
         batched.get(request.kind),
-        `${request.kind}：批量与逐表不一致 ⇒ UNION 分支的谓词被改坏了`,
-      ).toBe(single)
+        `${request.kind}：批量与单独问不一致 ⇒ UNION 分支互相串了`,
+      ).toBe(single.get(request.kind))
     }
     // 语料非空：全 0 的话上面那圈比较毫无预言力。
     expect(batched.get('agent'), 'built-in 必须被 excludeBuiltin 排掉，自有那条要留下').toBe(1)

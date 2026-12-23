@@ -11,8 +11,7 @@
 // ① the flow file holds no module state (the singleton census's judgement, plus no top-level `let`, collection or value)
 //    and its factory returns a plain object literal (a frozen one would hide a module-level holder from the census);
 //    none of the four removed functions is named again where the flow table lives — identity-access, the bootstrap and
-//    any file that imports the flow file (the names are generic: an unrelated module may grow its own `startFlow`) —
-//    and nothing schedules `sweepExpired` yet;
+//    any file that imports the flow file (the names are generic: an unrelated module may grow its own `startFlow`);
 // ② one construction: `createOidcLoginFlows()` is called once in production, as `const oidcLoginFlows` inside the daemon
 //    start function `startCommand` (the census skips bootstrap files, so a module-scope construction there would pass it),
 //    taken from identity-access's `composition/routes`; only that file re-exports the factory and only the route imports
@@ -329,7 +328,7 @@ export function loginFlowFindings(units: readonly SourceUnit[]): string[] {
     for (const entry of mutableSingletons([flow]))
       findings.add(`mutable singleton:${entry.symbol}#${entry.kind}`)
   }
-  // ① the removed names, the unscheduled sweep; ② construction, importers.
+  // ① the removed names; ② construction, importers.
   const constructions: string[] = []
   for (const unit of units) {
     if (!unit.path.startsWith(SRC)) continue
@@ -342,13 +341,6 @@ export function loginFlowFindings(units: readonly SourceUnit[]): string[] {
       if (ts.isCallExpression(node)) {
         const name = calleeName(node)
         if (name === FACTORY) constructions.push(unit.path)
-        // Other modules have sweeps of their own; this one is the flow table's (any receiver named for the binding).
-        if (
-          name === 'sweepExpired' &&
-          ts.isPropertyAccessExpression(node.expression) &&
-          /(?:^|\.)oidcLoginFlows$/.test(flat(node.expression.expression.getText(unit.source)))
-        )
-          findings.add(`sweepExpired() called in: ${short(unit.path)}`)
       }
       if (
         (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -468,9 +460,9 @@ describe('RFC-698 ④ tables are per instance and keep HEAD’s semantics', () =
     const a = createOidcLoginFlows()
     const b = createOidcLoginFlows()
     expect(a).not.toBe(b)
-    // A plain object (the census reads the literal's members); three methods, no state on the surface.
+    // A plain object (the census reads the literal's members); two methods, no state on the surface.
     expect(Object.isFrozen(a)).toBe(false)
-    expect(Object.keys(a).sort()).toEqual(['consume', 'start', 'sweepExpired'])
+    expect(Object.keys(a).sort()).toEqual(['consume', 'start'])
     const started = a.start('provider-a', opts())
     expect(b.consume(started.state)).toBeNull()
     // B's miss did not remove A's entry.
@@ -490,23 +482,6 @@ describe('RFC-698 ④ tables are per instance and keep HEAD’s semantics', () =
     const late = flows.start('p', opts(t0))
     expect(flows.consume(late.state, t0 + TTL_MS + 1)).toBeNull()
     expect(flows.consume(late.state, t0)).toBeNull()
-  })
-
-  test('a sweep removes only its own table’s expired entries', () => {
-    const a = createOidcLoginFlows()
-    const b = createOidcLoginFlows()
-    const t0 = 9_000_000
-    const staleA = a.start('p', opts(t0))
-    const staleB = b.start('p', opts(t0))
-    const freshA = a.start('p', opts(t0 + TTL_MS))
-    // Expires exactly at the sweep instant: kept, as consume keeps it at its edge (HEAD's `<`).
-    const edgeA = a.start('p', opts(t0 + 1))
-    expect(a.sweepExpired(t0 + TTL_MS + 1)).toBe(1)
-    expect(a.consume(staleA.state, t0)).toBeNull()
-    expect(a.consume(freshA.state, t0)?.providerId).toBe('p')
-    expect(a.consume(edgeA.state, t0)?.providerId).toBe('p')
-    // B's stale entry is still there (consumed at a time it is valid).
-    expect(b.consume(staleB.state, t0)?.providerId).toBe('p')
   })
 
   test('start sanitizes the post-login redirect and returns what the routes need', () => {
@@ -545,7 +520,7 @@ const FORGED: Readonly<Record<string, string>> = {
     '  return {',
     '    start(providerId, opts) { const state = String(Math.random()); pending.set(state, { providerId, expiresAt: Date.now() + TTL_MS }); return { state } },',
     '    consume(state) { const flow = pending.get(state); pending.delete(state); return flow ?? null },',
-    '    sweepExpired() { pending.clear(); return 0 },',
+
     '  }',
     '}',
   ].join('\n'),
@@ -782,7 +757,7 @@ describe('RFC-698 ⑤ negative controls', () => {
     ])
   })
 
-  test('a route reads another table, a layer drops the field, the route takes the file by value, a sweep is scheduled', () => {
+  test('a route reads another table, a layer drops the field, the route takes the file by value', () => {
     expect(
       loginFlowFindings(
         forged({
@@ -826,16 +801,7 @@ describe('RFC-698 ⑤ negative controls', () => {
         }),
       ),
     ).toEqual(['start → the session input (shorthand): 0 (want 1)'])
-    expect(
-      loginFlowFindings(
-        forged({
-          [SESSION]: [
-            'return composeDaemonApplication(',
-            'setInterval(() => input.oidcLoginFlows.sweepExpired(), 3_600_000)\n  return composeDaemonApplication(',
-          ],
-        }),
-      ),
-    ).toEqual(['sweepExpired() called in: bootstrap/daemonSession.ts'])
+
     expect(
       loginFlowFindings([
         ...forged(),

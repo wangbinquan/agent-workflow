@@ -60,7 +60,6 @@ const unusedOwnerCommands = (db: DbClient, appHome = '/provider-owned/applicatio
   intent: {
     scratch: { sweep: async () => ({ removed: 0 }) },
     recovery: {
-      bootTurnIds: async () => [],
       recover: async () => ({
         failed: 0,
         rolledForward: 0,

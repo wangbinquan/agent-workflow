@@ -577,63 +577,6 @@ export class McpDiagnosticsApplication {
     )
   }
 
-  async invalidateOwner(
-    ownerUserId: string,
-    reason: McpRuntimeTestEndReason = 'access-revoked',
-  ): Promise<void> {
-    await this.start()
-    const now = this.now()
-    const running = await this.deps.persistence.invalidateOwner({ ownerUserId, reason, now })
-    for (const row of running) await this.broadcastSession(row.sessionId)
-    await Promise.all(
-      running.map(async ({ sessionId, turnId }) => {
-        if (turnId !== null) {
-          this.controllers.get(turnId)?.abort()
-          await this.turnPromises.get(turnId)
-        }
-        await this.finishEndingSession(sessionId)
-      }),
-    )
-  }
-
-  /**
-   * Ordinary config/rename changes do not hot-kill a turn whose frozen plan is
-   * already running. They do, however, make continuation impossible: idle
-   * sessions end now; running sessions end as soon as that turn is reaped.
-   */
-  async markMcpConfigChanged(mcpId: string): Promise<void> {
-    await this.start()
-    const now = this.now()
-    const changed = await this.deps.persistence.markMcpConfigChanged({ mcpId, now })
-    for (const sessionId of changed.changedSessionIds) await this.broadcastSession(sessionId)
-    for (const sessionId of changed.idleSessionIds) await this.finishEndingSession(sessionId)
-  }
-
-  async markRuntimeProfileChanged(runtimeName: string): Promise<void> {
-    await this.start()
-    const now = this.now()
-    const changed = await this.deps.persistence.markRuntimeProfileChanged({ runtimeName, now })
-    for (const sessionId of changed.changedSessionIds) await this.broadcastSession(sessionId)
-    for (const sessionId of changed.idleSessionIds) await this.finishEndingSession(sessionId)
-  }
-
-  async invalidateRuntime(
-    runtimeName: string,
-    reason: 'runtime-disabled' | 'runtime-deleted',
-  ): Promise<void> {
-    await this.start()
-    const now = this.now()
-    const rows = await this.deps.persistence.invalidateRuntime({ runtimeName, reason, now })
-    for (const row of rows) await this.broadcastSession(row.sessionId)
-    for (const row of rows) {
-      if (row.turnId !== null) {
-        this.controllers.get(row.turnId)?.abort()
-        await this.turnPromises.get(row.turnId)
-      }
-      await this.finishEndingSession(row.sessionId)
-    }
-  }
-
   /**
    * MCP deletion barrier: end/reap every live test and prove cleanup. The
    * dependent DB rows remain until the canonical MCP delete transaction, so a

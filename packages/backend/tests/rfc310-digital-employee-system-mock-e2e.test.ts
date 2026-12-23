@@ -46,7 +46,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 
 import {
@@ -283,7 +283,13 @@ async function runDigitalEmployeeSystemMockJourney(
   const reviewRemoteRepo = mockRepoDiskPath(reviewProject.gitTransportUrl)
   git(root, 'clone', '-q', reviewRemoteRepo, reviewBaselineRepo)
   git(reviewBaselineRepo, 'checkout', '-q', 'main')
-  const { cachedRepos, webhookEndpoints, webhookDeliveries, employeeOsOutbox } = tablesOf(db)
+  const {
+    cachedRepos,
+    webhookEndpoints,
+    webhookDeliveries,
+    employeeOsOutbox,
+    employeeExternalContextBindings,
+  } = tablesOf(db)
   // Deliberately leave the target branch without a remote ref. Ordinary MR
   // readiness consumes the exact target SHA from code-host facts; fetching a
   // target branch is reserved for constructing a real conflict-repair scene.
@@ -1236,6 +1242,17 @@ async function runDigitalEmployeeSystemMockJourney(
     .map((item) => item.workItemRef)
   const coreBindings = bindings.filter((binding) => coreWorkItemRefs.includes(binding.workItemRef))
   const runtime = employeeOs.runtime!
+  const listedCases = async () =>
+    (
+      JSON.parse(await runtime.queries.listCasePage({ limit: 100 })) as {
+        items: Array<{
+          id: string
+          state: string
+          currentWorkItemRef: string | null
+          activeRound: { id: string } | null
+        }>
+      }
+    ).items
   workStartDelegate = async (input) => {
     const launched = await runtime.commands.launchWork({
       employeeId: input.employeeId,
@@ -1322,10 +1339,10 @@ async function runDigitalEmployeeSystemMockJourney(
         delivery.subscriber.subscriberRef === `event-response-rule:${issueRule.id}` &&
         delivery.state === 'accepted',
     )
-    if ((JSON.parse(await runtime.queries.listCases()) as unknown[]).length > 0 && accepted) break
+    if ((await listedCases()).length > 0 && accepted) break
     await Bun.sleep(1)
   }
-  const ingressCases = JSON.parse(await runtime.queries.listCases()) as Array<{ id: string }>
+  const ingressCases = await listedCases()
   expect(ingressCases).toHaveLength(1)
   const caseId = ingressCases[0]!.id
   expect(
@@ -1374,22 +1391,14 @@ async function runDigitalEmployeeSystemMockJourney(
         // The durable outbox uses a millisecond retry timestamp. A fully
         // deterministic adapter can finish inside that same millisecond, so
         // one idle probe is not proof that an active round is quiescent.
-        const liveCases = JSON.parse(await runtime.queries.listCases()) as Array<{
-          activeRoundId: string | null
-        }>
-        if (liveCases.some((candidate) => candidate.activeRoundId !== null)) {
+        if ((await listedCases()).some((candidate) => candidate.activeRound !== null)) {
           await Bun.sleep(2)
           continue
         }
         return
       }
     }
-    const cases = JSON.parse(await runtime.queries.listCases()) as Array<{
-      id: string
-      state: string
-      currentWorkItemRef: string | null
-      activeRoundId: string | null
-    }>
+    const cases = await listedCases()
     const caseDiagnostics = await Promise.all(
       cases.map(async (candidate) => {
         const candidateProjection = JSON.parse(
@@ -1412,7 +1421,9 @@ async function runDigitalEmployeeSystemMockJourney(
         const rounds = candidateProjection.rounds ?? []
         return {
           ...candidate,
-          activeRound: summarizeRound(rounds.find((round) => round.id === candidate.activeRoundId)),
+          activeRound: summarizeRound(
+            rounds.find((round) => round.id === candidate.activeRound?.id),
+          ),
           recentRounds: rounds.slice(-3).map(summarizeRound),
         }
       }),
@@ -1513,11 +1524,16 @@ async function runDigitalEmployeeSystemMockJourney(
   )
   expect(mrDescriptions.get('repo-system-mock')).toContain(`Agent-Workflow-Case: ${caseId}`)
   expect(
-    JSON.parse(
-      (await runtime.queries.findByExternalSubject('merge-request', 'repo-system-mock!42'))!
-        .projectionJson,
-    ).case.id,
-  ).toBe(caseId)
+    await db
+      .select({ caseId: employeeExternalContextBindings.caseId })
+      .from(employeeExternalContextBindings)
+      .where(
+        and(
+          eq(employeeExternalContextBindings.subjectType, 'merge-request'),
+          eq(employeeExternalContextBindings.subjectRef, 'repo-system-mock!42'),
+        ),
+      ),
+  ).toEqual([{ caseId }])
 
   const pipelineClassifierCount = () =>
     projection.rounds.filter((round) => round.workItemRef === 'classify-pipeline').length

@@ -183,11 +183,7 @@ export interface IntentSessionPersistence {
     readonly resolutions: readonly IntentDraftResolutionRecord[]
     readonly commits: readonly IntentApplyJournalRecord[]
   }>
-  createSession(input: {
-    readonly session: IntentSessionRecord
-    readonly userTurn: IntentTurnRecord
-    readonly agentTurn?: IntentTurnRecord
-  }): Promise<void>
+
   createSessionWithAuthorizedResources(input: {
     readonly session: IntentSessionRecord
     readonly userTurn: IntentTurnRecord
@@ -222,14 +218,7 @@ export interface IntentSessionPersistence {
     readonly seq: number
     readonly reservation: ReservedIntentTurnRecord
   }>
-  reserveRetryTurn(input: {
-    readonly ownerUserId: string
-    readonly sessionId: string
-    readonly turnId: string
-    readonly envelopeNonce: string
-    readonly now: number
-    readonly maxGenerateRounds: number
-  }): Promise<ReservedIntentTurnRecord>
+
   updateManifest(input: {
     readonly ownerUserId: string
     readonly sessionId: string

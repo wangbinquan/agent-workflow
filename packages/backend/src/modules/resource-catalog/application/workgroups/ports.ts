@@ -89,7 +89,6 @@ export interface WorkgroupEventsPort {
 
 export interface WorkgroupMutationClock {
   now(): number
-  nextUpdatedAt(workgroup: Workgroup): number
 }
 
 export interface WorkgroupIdFactory {

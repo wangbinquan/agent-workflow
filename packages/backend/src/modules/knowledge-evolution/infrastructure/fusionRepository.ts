@@ -32,7 +32,6 @@ import { ConflictError, staleConflictError } from '@/platform/errors/domainError
 import type {
   FusionPersistence,
   FusionDecisionRecoveryReceipt,
-  FusionProvenanceRepairReceipt,
   FusionResourceSeed,
   FusionSkillAccess,
   FusionApplyCommand,
@@ -173,11 +172,6 @@ export interface FusionSkillTrees extends SkillTreeVersionOperations {
   ): Promise<number>
 }
 
-/** RFC-223 provenance 修复：非事务，逐条改判某条记忆的 `fusedIntoSkillId`。 */
-export interface FusedSkillReassignment {
-  reassign(input: { readonly memoryId: string; readonly skillId: string }): Promise<void>
-}
-
 /**
  * RFC-568: Resource Catalog's workflow read factory as the fusion persistence takes it (the built-in fusion workflow's
  * summary). A factory reference — bootstrap hands over the owner's; the call passes this persistence's handle.
@@ -192,7 +186,7 @@ export function createFusionPersistence(input: {
   /** RFC-666: Resource Catalog's skill rows (target skill, grant, recorded versions), handed over by bootstrap. */
   readonly createSkillRows: FusionSkillRowsFactory
   readonly memoryMembership: FusionMemoryMembership
-  readonly fusedSkillReassignment: FusedSkillReassignment
+
   readonly skillVersionCommit: FusionSkillTrees
   readonly resourceSeed: FusionResourceSeedParticipant
 }): FusionPersistence {
@@ -371,10 +365,6 @@ export function createFusionPersistence(input: {
     return { versionIndex }
   }
 
-  async function repairProvenance(): Promise<FusionProvenanceRepairReceipt> {
-    throw new Error('fusion-provenance-upgrade-requires-conversion')
-  }
-
   async function recoverDecisions(now = Date.now()): Promise<FusionDecisionRecoveryReceipt> {
     let rolledForward = 0
     let rolledBack = 0
@@ -542,7 +532,7 @@ export function createFusionPersistence(input: {
       })
     },
     apply,
-    repairProvenance,
+
     recoverDecisions,
   })
 }

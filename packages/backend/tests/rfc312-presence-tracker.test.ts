@@ -107,7 +107,7 @@ describe('rfc312 presence tracker', () => {
     s.tracker.opened('u1') // 宽限内重连
     s.advance(1_000)
     expect(s.batches).toHaveLength(0)
-    expect(s.query.stateOf('u1')).toBe('online')
+    expect(s.query.snapshot()).toEqual(['u1'])
   })
 
   test('宽限到期：grace 定时器回收并广播离线', () => {

@@ -6,7 +6,7 @@
 // （uploadRef 不是 bearer capability，§12.3）。
 //
 // `claimUploadSessions(tx, …)` 是唯一的认领原语：launch 事务（missionStore.commitMissionLaunch）在自己的事务里
-// 直接调用它，`UploadSessionPersistence.claimUploads` 只是给它套一笔事务。
+// 直接调用它。
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { and, eq, gt, inArray, isNull, lt } from 'drizzle-orm'
@@ -173,9 +173,7 @@ export function createUploadSessionPersistence(db: PersistenceDb): UploadSession
         .returning({ id: missionInputUploads.id })
       if (deleted.length !== 1) throw new NotFoundError('upload-not-found', 'upload not found')
     },
-    async claimUploads(input) {
-      return await session.transaction((tx) => claimUploadSessions(tx, input))
-    },
+
     async sweepExpired(now, limit = UPLOAD_SESSION_SWEEP_LIMIT) {
       const { missionInputUploads } = tablesOf(db)
       // 「子查询取一批 id + DELETE … RETURNING」一条语句，两引擎同形；只清 pending。

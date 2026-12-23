@@ -42,7 +42,6 @@ export function selectSkillContentDependencies(
     versionPresence: binding.versionPresence,
     snapshotInspector: binding.snapshotInspector,
     versionRecovery: binding.versionRecovery,
-    identityContent: binding.identityContent,
     identityInspector: binding.identityInspector,
   })
 }

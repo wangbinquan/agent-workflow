@@ -52,12 +52,8 @@ describeEachProviderHttpApplication(
     // SQLite 根当依赖收（生产里由 `cli/start.ts:2806-2808` 注入）。不给的话
     // `mountWebhookIngressRoutes` 在 SQLite 那侧自我跳过，比出来的差异是**夹具**造成的、
     // 不是两个根真的不一样——第一次跑本守卫时正是这么假红了一次。
-    // 只需满足 `supportsEventCenterCodeHostDelivery`（即带 `dispatchSubscription`）；
     // 事件中心两个根都按缺省装，不用注入。
-    webhookDispatcher: {
-      dispatch: async () => {},
-      dispatchSubscription: async () => {},
-    } satisfies WebhookDispatcher as WebhookDispatcher,
+    webhookDispatcher: { dispatchSubscription: async () => {} } satisfies WebhookDispatcher,
   },
   (scope) => {
     // 路由注册表是**模块级**的，而 `bun test` 把多个测试文件跑在**同一个进程**里——

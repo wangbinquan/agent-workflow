@@ -9,11 +9,6 @@ export interface ResourceCatalogOverviewCountRequest {
 
 /** Provider-owned count projection; rows and query builders never cross it. */
 export interface ResourceCatalogOverviewCountPort {
-  countVisible(
-    actor: ResourceAclActorProjection,
-    kind: IntentResourceType,
-    options: Readonly<{ excludeBuiltin: boolean }>,
-  ): Promise<number>
   /**
    * RFC-359 AC-11（plan §5ef）—— 一次问完多张表的可见计数。
    *

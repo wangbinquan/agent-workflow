@@ -13,6 +13,7 @@ import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { integrationBundleFixture } from './helpers/daemonIntegrationBundles'
+import { composeWebhookPath } from './helpers/webhookPath'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 
 const SPEC = { kind: 'daily', at: '09:00', timezone: 'UTC' }
@@ -200,10 +201,8 @@ describeEachProviderHttpApplication(
           },
         ],
       })
-      const triggerId = ulid(),
-        deliveryId = ulid()
-      const { webhookTriggers, webhookDeliveries, webhookEndpoints, webhookTriggerFires } =
-        tablesOf(h.db)
+      const triggerId = ulid()
+      const { webhookTriggers, webhookTriggerFires } = tablesOf(h.db)
       await insertOne(h.db, webhookTriggers, {
         id: triggerId,
         name: 'broken response',
@@ -228,20 +227,10 @@ describeEachProviderHttpApplication(
         author: { username: h.user.username },
         raw: {},
       }
-      await insertOne(h.db, webhookDeliveries, {
-        id: deliveryId,
-        endpointId: h.endpointId,
-        eventUuid: event.eventUuid,
-        status: 'received',
-        eventType: event.eventType,
-        repoPath: event.repoPath,
-      })
-      const endpoint = (
-        await h.db.select().from(webhookEndpoints).where(eq(webhookEndpoints.id, h.endpointId))
-      )[0]!
       const graph = integrationBundleFixture(h.db, h.appHome)
       try {
-        await graph.integrationModules.webhookDispatcher.dispatch({ deliveryId, endpoint, event })
+        const webhooks = await composeWebhookPath(h.db, graph.integrationModules.webhookDispatcher)
+        await webhooks.deliver(h.endpointId, event)
         const fires = await h.db
           .select()
           .from(webhookTriggerFires)

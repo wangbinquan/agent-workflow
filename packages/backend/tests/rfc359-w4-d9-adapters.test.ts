@@ -173,7 +173,7 @@ describeEachProvider(
         daemonTokenEnabled: false,
       })
       expect((await auth.getLoginMethodDiscovery(false)).providers).toEqual([])
-      expect(await auth.setOidcDefaultRole('user', NOW + 3)).toMatchObject({
+      expect(await auth.updateLoginPolicy({ oidcDefaultRole: 'user' }, NOW + 3)).toMatchObject({
         oidcDefaultRole: 'user',
       })
     })
@@ -228,7 +228,6 @@ describeEachProvider(
 
       await auth.revokeSession(sessionId, NOW + 20)
       expect(await auth.lookupActiveSession(login.token, NOW + 21)).toBeNull()
-      expect(await auth.sweepExpiredSessions(NOW + 10 + TTL + 1)).toBe(1)
 
       const disabledLogin = await auth.createPasswordLoginSession({
         userId: admin.id,

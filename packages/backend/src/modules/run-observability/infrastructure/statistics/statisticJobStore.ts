@@ -120,10 +120,6 @@ export function createStatisticJobStore(db: PersistenceDb): StatisticJobStore {
       return rows[0] === undefined ? null : recordOf(rows[0] as Record<string, unknown>)
     },
 
-    async insert(record) {
-      await insertWith(db, record)
-    },
-
     async insertUnlessActive(record, now) {
       return await session().transaction(async (tx) => {
         // One request of a share key at a time: two that arrive together must not both find

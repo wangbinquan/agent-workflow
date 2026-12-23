@@ -44,13 +44,10 @@ function owners(
     atomicApply: { converge: unexpected },
     intent: {
       scratch: { sweep: unexpected },
-      recovery: { bootTurnIds: unexpected, recover: unexpected },
+      recovery: { recover: unexpected },
     },
     pluginGenerationGc: { command: { run: unexpected }, executionFence: unexpected },
-    integration: {
-      gcWebhookDeliveries: unexpected,
-      recoverInterruptedWebhookDeliveries: unexpected,
-    },
+    integration: { gcWebhookDeliveries: unexpected },
     taskRecovery: new Proxy({} as TaskRecoveryOperations, { get: () => unexpected }),
     taskArchive: {
       runSweep: unexpected,

@@ -13,7 +13,6 @@ export interface IntentBootRecoveryInput {
 }
 
 export interface IntentRecoveryCommand {
-  bootTurnIds(): Promise<readonly string[]>
   recover(input: IntentBootRecoveryInput): Promise<{
     readonly queuedWorkingSets: number
     readonly orphanedTurns: number

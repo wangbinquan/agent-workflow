@@ -53,10 +53,7 @@ function storage() {
   const published = new Set<string>()
   const discarded: string[] = []
   const creation: SkillCreationContentStore = {
-    plan: (skillId) => ({ skillId, rootRef: `blob:${skillId}`, liveRef: `blob:${skillId}/live` }),
-    async initialize() {
-      throw new Error('creation never initializes content directly')
-    },
+    plan: (skillId) => ({ skillId, rootRef: `blob:${skillId}` }),
     async discard(root) {
       discarded.push(root.rootRef)
     },

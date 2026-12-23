@@ -19,6 +19,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createUser } from './helpers/userFixture'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import { createCodeHostWebhookRoutingDirectory } from '../src/modules/integration/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
 import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import {
@@ -26,6 +27,7 @@ import {
   scheduledTaskRuntime,
 } from './helpers/integrationTriggerResourceBinding'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
+import { composeWebhookPath, type WebhookPath } from './helpers/webhookPath'
 import {
   createWebhookDispatcher,
   migrateTriggerRowTemplateToV2,
@@ -76,8 +78,8 @@ function ev(overrides: Partial<CodeHostEvent> = {}): CodeHostEvent {
 type Harness = {
   db: PersistenceDb
   deps: WebhookDispatchDeps
-  /** daemon 单例语义（start.ts 只创建一次）：互斥队列在实例内，跨 dispatch 共享。 */
-  dispatcher: ReturnType<typeof createWebhookDispatcher>
+  /** 生产的投递路径，全用例共用一个 dispatcher（daemon 单例语义：互斥队列在实例内）。 */
+  webhooks: WebhookPath
   endpoint: WebhookEndpointRow
   ownerId: string
   workflowId: string
@@ -139,7 +141,7 @@ async function harness(): Promise<Harness> {
     getDefaultRuntime: async () => null,
     launch: async (actor, rendered, invoker) => {
       if (launchError.current) throw launchError.current
-      if (invoker.type !== 'webhook') throw new Error('expected webhook invoker')
+      if (invoker.type !== 'event') throw new Error('expected Event Center invoker')
       const taskId = ulid()
       // supersede 查询依赖真实 tasks 行（running），fake launch 落一行。
       await taskFixture(db, {
@@ -161,18 +163,18 @@ async function harness(): Promise<Harness> {
         ownerUserId: actor.user.id,
         inputs: '{}',
         startedAt: Date.now(),
-        webhookTriggerId: invoker.webhookTriggerId,
-        webhookFireId: invoker.webhookFireId,
+        eventSubscriptionId: invoker.eventSubscriptionId,
+        eventDeliveryId: invoker.eventDeliveryId,
         triggerContextJson: JSON.stringify(invoker.triggerContext),
       })
       launched.push({
         taskId,
         kind: rendered.kind,
-        fireId: invoker.webhookFireId,
+        fireId: invoker.eventDeliveryId,
         payload: taskPayload(rendered),
         // RFC-269 regression: the context must already be part of the launch
         // request. A post-launch UPDATE races scheduler's one-time task read.
-        triggerContext: (invoker as typeof invoker & { triggerContext?: unknown }).triggerContext,
+        triggerContext: invoker.triggerContext,
       })
       return taskId
     },
@@ -184,7 +186,7 @@ async function harness(): Promise<Harness> {
   return {
     db,
     deps,
-    dispatcher: createWebhookDispatcher(deps),
+    webhooks: await composeWebhookPath(db, createWebhookDispatcher(deps)),
     endpoint,
     ownerId: owner.id,
     workflowId,
@@ -230,10 +232,12 @@ async function insertReceivedDelivery(h: Harness, event: CodeHostEvent): Promise
   return id
 }
 
-async function dispatchOnce(h: Harness, event: CodeHostEvent): Promise<string> {
-  const deliveryId = await insertReceivedDelivery(h, event)
-  await h.dispatcher.dispatch({ deliveryId, endpoint: h.endpoint, event })
-  return deliveryId
+async function dispatchOnce(
+  h: Harness,
+  event: CodeHostEvent,
+  endpointId = h.endpoint.id,
+): Promise<string> {
+  return await h.webhooks.deliver(endpointId, event)
 }
 
 async function firesOf(h: Harness, triggerId?: string) {
@@ -242,6 +246,19 @@ async function firesOf(h: Harness, triggerId?: string) {
     .select()
     .from(webhookTriggerFires)
     .where(triggerId ? eq(webhookTriggerFires.triggerId, triggerId) : undefined)
+}
+
+/** 事件订阅清单里标为 invalid 的规则：id → 原因。 */
+async function invalidRules(h: Harness): Promise<Record<string, unknown>> {
+  const listed = await createCodeHostWebhookRoutingDirectory(h.db).list()
+  return Object.fromEntries(
+    listed
+      .filter((rule) => rule.state === 'invalid')
+      .map((rule) => [
+        rule.id,
+        (rule.selector.config as { readonly invalidReason?: unknown }).invalidReason,
+      ]),
+  )
 }
 
 async function deliveryStatus(h: Harness, id: string) {
@@ -480,8 +497,8 @@ describeEachProvider('RFC-257 webhook 分流（双引擎）', (providerHarness) 
       }
       // invoker 的 fireId = fires 行 id；tasks 行 stamped（AC-18 归属链）
       for (const fire of fires) {
-        const task = (await readTaskFixtures(h.db, { webhookFireId: fire.id }, { limit: 1 }))[0]
-        expect(task?.webhookTriggerId).toBe(fire.triggerId)
+        const task = (await readTaskFixtures(h.db, { eventDeliveryId: fire.id }, { limit: 1 }))[0]
+        expect(task?.eventSubscriptionId).toContain(`route:${fire.triggerId}:`)
         expect(fire.taskId).toBe(task?.id ?? '')
       }
     })
@@ -667,24 +684,41 @@ describeEachProvider('RFC-257 webhook 分流（双引擎）', (providerHarness) 
         autoRegisterSeen.push(autoRegister)
         return { kind: 'url', repoUrl: HTTP_URL }
       }
+      // 每条投递先读一次规则行（matched snapshot），进队后再读一次复查；第三次读 = 第二条
+      // 投递拿到自己的 snapshot、随即排在第一条后面。
+      const persistence = h.deps.persistence
+      let ruleReads = 0
+      let secondMatched!: () => void
+      const secondQueued = new Promise<void>((resolve) => {
+        secondMatched = resolve
+      })
+      h.deps.persistence = {
+        ...persistence,
+        getTrigger: async (id) => {
+          const row = await persistence.getTrigger(id)
+          ruleReads += 1
+          if (ruleReads === 3) secondMatched()
+          return row
+        },
+      }
 
-      await insertTrigger(h, { id: 'tr-snapshot-a', autoRegisterRepos: true })
-      const second = await insertTrigger(h, { id: 'tr-snapshot-b', autoRegisterRepos: true })
-      const dispatch = dispatchOnce(h, ev())
+      const rule = await insertTrigger(h, { autoRegisterRepos: true })
+      const first = dispatchOnce(h, ev())
       await firstBlocked
+      const second = dispatchOnce(h, ev())
+      await secondQueued
 
       const { webhookTriggers } = tablesOf(h.db)
-      // 同一次 dispatch 已把两行 parse 成 matched snapshot；让第二行在队列中
-      // 等待时切到 scratch，证明它仍完整执行旧的 event-repo 一代。
+      // 第二条投递在队列中等待时规则切到 scratch，证明它仍完整执行旧的 event-repo 一代。
       await h.db
         .update(webhookTriggers)
         .set({
           launchPayload: JSON.stringify({ inputs: {}, scratch: true }),
           autoRegisterRepos: false,
         })
-        .where(eq(webhookTriggers.id, second))
+        .where(eq(webhookTriggers.id, rule))
       releaseFirst()
-      await dispatch
+      await Promise.all([first, second])
 
       expect(autoRegisterSeen).toEqual([true, true])
       expect(h.launched).toHaveLength(2)
@@ -753,7 +787,7 @@ describeEachProvider('RFC-257 webhook 分流（双引擎）', (providerHarness) 
       })
     })
 
-    test('matched invalid v1/v2 trigger refs produce launch-failed fires with zero launch', async () => {
+    test('v1/v2 模板引用无效的规则不启动任何任务，在事件订阅清单里标为 invalid 并带原因', async () => {
       const h = await harness()
       const v1 = await insertTrigger(h, {
         launchPayload: JSON.stringify({
@@ -767,17 +801,15 @@ describeEachProvider('RFC-257 webhook 分流（双引擎）', (providerHarness) 
         }),
         templateSyntaxVersion: 2,
       })
-      const deliveryId = await dispatchOnce(h, ev({ author: { username: 'dev-a' } }))
-      expect(await deliveryStatus(h, deliveryId)).toEqual(['matched', null])
+      await dispatchOnce(h, ev({ author: { username: 'dev-a' } }))
       expect(h.launched).toHaveLength(0)
-      for (const triggerId of [v1, v2]) {
-        const fire = (await firesOf(h, triggerId))[0]
-        expect(fire?.outcome).toBe('launch-failed')
-        expect(fire?.error).toContain('payload-invalid')
-      }
+      expect(await invalidRules(h)).toEqual({
+        [v1]: 'launch-payload-invalid',
+        [v2]: 'launch-payload-invalid',
+      })
     })
 
-    test('RFC-303 raw-invalid terminal policy records skipped-trigger-invalid instead of silently disappearing', async () => {
+    test('RFC-303：终态保护配置无效的规则不启动任何任务，在事件订阅清单里标为 invalid 并带原因', async () => {
       const h = await harness()
       const triggerId = await insertTrigger(h, {
         eventTypes: JSON.stringify(['mr_opened', 'mr_closed']),
@@ -790,15 +822,9 @@ describeEachProvider('RFC-257 webhook 分流（双引擎）', (providerHarness) 
         mrIid: '42',
         author: { username: 'human' },
       })
-      const deliveryId = await dispatchOnce(h, event)
+      await dispatchOnce(h, event)
       expect(h.launched).toHaveLength(0)
-      expect(await deliveryStatus(h, deliveryId)).toEqual(['matched', null])
-      expect(await firesOf(h, triggerId)).toEqual([
-        expect.objectContaining({
-          outcome: 'skipped-trigger-invalid',
-          error: 'terminal-policy-invalid',
-        }),
-      ])
+      expect(await invalidRules(h)).toEqual({ [triggerId]: 'terminal-policy-invalid' })
     })
 
     test('parseTriggerRow：四列逐列容错原因', async () => {
@@ -854,12 +880,33 @@ describeEachProvider('RFC-257 webhook 分流（双引擎）', (providerHarness) 
 
     test('输入校验失败 → launch-failed，并推进 consecutiveFailures（不再伪报 owner 失效）', async () => {
       const h = await harness()
+      const { webhookEndpoints } = tablesOf(h.db)
+      await insertOne(h.db, webhookEndpoints, {
+        id: 'ep-github',
+        name: 'github',
+        provider: 'github',
+        urlToken: 'aw_whk_github',
+        secretEnc: box.seal('s'),
+        enabled: true,
+      })
       const t = await insertTrigger(h, {
+        endpointId: 'ep-github',
+        eventTypes: JSON.stringify(['note']),
         launchRefId: await gitInputWorkflow(h),
         launchPayload: JSON.stringify({ inputs: { repo: { kind: 'event-branch' } } }),
       })
       // 无 branch 的事件（GitHub 普通 PR 评论即此形态）：代包渲染出空 ref。
-      await dispatchOnce(h, ev({ branch: undefined }))
+      await dispatchOnce(
+        h,
+        ev({
+          provider: 'github',
+          eventType: 'note',
+          branch: undefined,
+          commentText: '/fix',
+          author: { username: 'dev-a' },
+        }),
+        'ep-github',
+      )
       const fires = await firesOf(h, t)
       expect(fires.map((f) => f.outcome)).toEqual(['launch-failed'])
       expect(fires[0]?.error ?? '').toContain('launch inputs failed validation')

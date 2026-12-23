@@ -31,7 +31,10 @@ import { createFileRepositoryBaselineEffectsFactory } from '@/modules/developmen
 import { createPlaybookSagaPersistence } from '@/modules/development-automation/infrastructure/playbookSagaStore'
 import { readUploadPlan } from '@/modules/development-automation/infrastructure/uploadPlanStore'
 import { recordUploadPublicationReceipt } from '@/modules/development-automation/infrastructure/uploadPublicationReceipt'
-import type { DevelopmentAutomationProviders } from '@/modules/development-automation/composition'
+import type {
+  DevelopmentAutomationModule,
+  DevelopmentAutomationProviders,
+} from '@/modules/development-automation/composition'
 import type { DevelopmentEmployeeWorkspaceCompositionInput } from '@/modules/development-automation/composition/digitalEmployeeWorkspace'
 import type { DevelopmentEmployeePlatformWorkItemsCompositionInput } from '@/modules/development-automation/composition/digitalEmployeePlatformWorkItems'
 import type { DevelopmentRepositoryReads } from '@/modules/development-automation/application/ports/repositoryLocationRead'
@@ -301,4 +304,16 @@ export function composeStandalonePlatformWorkItemEvidence(input: {
         : value
     },
   })
+}
+
+/**
+ * One durable decision of a mission: the first step of the drive that production runs to its next boundary. A step that
+ * could have gone on leaves the wake hint of an exhausted drive, and a mission with a hint collects its merge request
+ * facts again: a test that watches a merge request drives the mission as production does.
+ */
+export async function stepMission(
+  automation: Pick<DevelopmentAutomationModule, 'drive'>,
+  missionId: string,
+) {
+  return (await automation.drive(missionId, { maxSteps: 1 })).last
 }

@@ -64,7 +64,6 @@ describe('RFC-353 T7 协调器：两个 provider 走同一条判据', () => {
             return Object.freeze(['m_a'])
           },
           markFused: async () => Object.freeze([]),
-          reassignFusedSkill: async () => {},
         } as never
       },
     })

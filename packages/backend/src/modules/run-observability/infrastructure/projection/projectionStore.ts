@@ -1408,10 +1408,6 @@ export function createProjectionStore(
       return ids.length
     },
 
-    async purgeUnusedDefinitions() {
-      return await session().transaction((tx) => purgeUnusedDefinitionsInTx(tx))
-    },
-
     async retryFailed(input) {
       const t = tablesOf(db)
       const u = t.observationUnits

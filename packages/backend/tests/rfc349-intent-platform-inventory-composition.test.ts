@@ -240,9 +240,6 @@ describe('RFC-349 Intent platform inventory composition', () => {
           expect(received).toBe(context)
           return { items: [], nextCursor: null }
         },
-        async getVisibleSummary() {
-          return null
-        },
       },
       contextFor(actor) {
         expect(actor).toBe(ACTOR)

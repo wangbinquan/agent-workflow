@@ -136,11 +136,7 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
     for (const item of items) {
       expect(item.ref.kind).toBe(item.kind)
       expect(item.revision.kind).toBe(item.kind)
-      expect(await query.getVisibleSummary(context, item.ref)).toEqual(item)
     }
-    expect(
-      await query.getVisibleSummary(context, { kind: 'workgroup', id: 'missing-workgroup' }),
-    ).toBeNull()
   })
 
   test('each requested kind uses one bounded read, duplicate kinds do not duplicate work, and search is a literal substring', async () => {
@@ -203,7 +199,7 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
     expect(recording.selects()).toEqual([])
   })
 
-  test('RFC-602 exact reads preserve all six non-default revisions and distinguish equal ids in different kinds', async () => {
+  test('RFC-602 listed summaries carry all six non-default revisions and distinguish equal ids in different kinds', async () => {
     for (const kind of kinds) {
       await seedKind(harness.db, kind, 'shared-resource', `Description for ${kind} · 中文`, {
         id: 'shared-exact-id',
@@ -213,13 +209,12 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
     await seedKind(harness.db, 'agent', 'agent-only')
     const { query, context } = catalog()
     const listed = await query.listVisible(context, { limit: 50 })
+    expect(listed.items).toHaveLength(kinds.length + 1)
     for (const kind of kinds) {
-      const summary = await query.getVisibleSummary(context, { kind, id: 'shared-exact-id' })
-      const expectedSummary = listed.items.find(
-        (item) => item.kind === kind && item.ref.id === 'shared-exact-id',
+      const summary = listed.items.find(
+        (item) => item.ref.kind === kind && item.ref.id === 'shared-exact-id',
       )
-      if (expectedSummary === undefined) throw new Error(`fixture list summary missing for ${kind}`)
-      expect(summary).toEqual(expectedSummary)
+      if (summary === undefined) throw new Error(`fixture list summary missing for ${kind}`)
       expect(summary).toMatchObject({
         ref: { kind, id: 'shared-exact-id' },
         kind,
@@ -227,7 +222,6 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
         description: `Description for ${kind} · 中文`,
         visibilityHint: 'public',
       })
-      if (summary === null) throw new Error('fixture summary missing')
       expect(kind).toBe(summary.revision.kind)
       switch (summary.revision.kind) {
         case 'agent':
@@ -250,63 +244,23 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
           break
       }
     }
-    expect(
-      await query.getVisibleSummary(context, { kind: 'skill', id: 'agent-agent-only' }),
-    ).toBeNull()
   })
 
-  test('RFC-602 hit and miss each read at most one row in one statement, even beyond the former 500-row window', async () => {
-    for (const kind of kinds) {
-      await seedKind(harness.db, kind, 'aa-earlier')
-      await seedKind(harness.db, kind, 'zz-target')
-    }
-    // More than one old lookup page precedes the target. Bulk insertion keeps
-    // fixture setup proportional without changing the public query under test.
-    const { skills } = tablesOf(harness.db)
-    await harness.db.insert(skills).values(
-      Array.from({ length: 503 }, (_, index) => ({
-        id: `catalog-background-${index}`,
-        name: `background-${String(index).padStart(4, '0')}`,
-        description: '',
-        ownerUserId: 'catalog-contract-owner',
-        visibility: 'public' as const,
-        createdAt: 10,
-        updatedAt: 20,
-      })),
-    )
-    const { query, context } = catalog()
-    for (const kind of kinds) {
-      for (const hit of [true, false]) {
-        const id = hit ? `${kind}-zz-target` : `${kind}-missing`
-        const recording = harness.recordStatements()
-        try {
-          const summary = await query.getVisibleSummary(context, { kind, id })
-          if (hit) expect(summary?.ref).toEqual({ kind, id })
-          else expect(summary).toBeNull()
-        } finally {
-          recording.stop()
-        }
-        const reads = recording.selects()
-        expect(reads).toHaveLength(1)
-        expect(reads[0]!.rows).toBe(hit ? 1 : 0)
-        expect(reads[0]!.params).toBeLessThanOrEqual(8)
-        expect(reads[0]!.values).toContain(id)
-        expect(reads[0]!.sql).toMatch(/\blimit\b/i)
-      }
-    }
-  })
-
-  test('RFC-602 a renamed resource is still found by id and its new revision is read immediately', async () => {
+  test('RFC-602 a renamed resource keeps its id and is listed with its new name and revision immediately', async () => {
     await seedKind(harness.db, 'skill', 'before-rename', 'Before')
     const { query, context } = catalog()
     const ref = { kind: 'skill' as const, id: 'skill-before-rename' }
-    const before = await query.getVisibleSummary(context, ref)
+    const listed = async () =>
+      (await query.listVisible(context, { kinds: ['skill'], limit: 10 })).items
+    const [before] = await listed()
     const { skills } = tablesOf(harness.db)
     await harness.db
       .update(skills)
       .set({ name: 'after-rename', description: 'After', contentVersion: 12, metaRevision: 4 })
       .where(eq(skills.id, ref.id))
-    const after = await query.getVisibleSummary(context, ref)
+    const items = await listed()
+    expect(items).toHaveLength(1)
+    const after = items[0]
     expect(after).toMatchObject({ ref, name: 'after-rename', description: 'After' })
     if (after?.revision.kind !== 'skill') throw new Error('fixture skill summary missing')
     expect(decodeSkillToken(after.revision.token)).toEqual({
@@ -314,13 +268,11 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
       contentVersion: 12,
       metaRevision: 4,
     })
+    expect(before?.ref).toEqual(ref)
     expect(after.revision).not.toEqual(before?.revision)
-    expect(await query.getVisibleSummary(context, { kind: 'skill', id: 'after-rename' })).toBeNull()
-    const page = await query.listVisible(context, { kinds: ['skill'], limit: 10 })
-    expect(page.items).toEqual([after])
   })
 
-  test('RFC-602 corrupt MCP and plugin neighbors cannot break a point read, while corrupt target errors remain unchanged', async () => {
+  test('RFC-602 a corrupt MCP or plugin row fails the page that reads it and leaves a page without it alone', async () => {
     for (const kind of ['mcp', 'plugin'] as const) {
       await seedKind(harness.db, kind, 'aa-corrupt')
       await seedKind(harness.db, kind, 'zz-healthy')
@@ -336,17 +288,19 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
       .where(eq(plugins.id, 'plugin-aa-corrupt'))
     const { query, context } = catalog()
     for (const kind of ['mcp', 'plugin'] as const) {
-      expect(
-        await query.getVisibleSummary(context, { kind, id: `${kind}-zz-healthy` }),
-      ).toMatchObject({ ref: { kind, id: `${kind}-zz-healthy` } })
-      expect(await query.getVisibleSummary(context, { kind, id: `${kind}-missing` })).toBeNull()
-      await expect(
-        query.getVisibleSummary(context, { kind, id: `${kind}-aa-corrupt` }),
-      ).rejects.toMatchObject({ code: `${kind}-row-corrupt` })
+      const healthy = await query.listVisible(context, {
+        kinds: [kind],
+        search: 'zz-healthy',
+        limit: 10,
+      })
+      expect(healthy.items.map((item) => item.ref)).toEqual([{ kind, id: `${kind}-zz-healthy` }])
+      await expect(query.listVisible(context, { kinds: [kind], limit: 10 })).rejects.toMatchObject({
+        code: `${kind}-row-corrupt`,
+      })
     }
   })
 
-  test('RFC-602 definition-host workflow rows remain outside both exact and paged catalog reads', async () => {
+  test('RFC-602 definition-host workflow rows remain outside the paged catalog read', async () => {
     for (const host of Object.values(TASK_DEFINITION_HOSTS)) {
       await workflowFixture(
         harness.db,
@@ -357,9 +311,6 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
     }
     await seedKind(harness.db, 'workflow', 'ordinary-workflow')
     const { query, context } = catalog()
-    for (const host of Object.values(TASK_DEFINITION_HOSTS)) {
-      expect(await query.getVisibleSummary(context, { kind: 'workflow', id: host.id })).toBeNull()
-    }
     const listed = await query.listVisible(context, { kinds: ['workflow'], limit: 10 })
     expect(listed.items.map((item) => item.ref.id)).toEqual(['workflow-ordinary-workflow'])
   })

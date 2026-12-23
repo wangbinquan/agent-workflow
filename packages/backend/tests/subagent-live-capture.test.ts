@@ -5,10 +5,8 @@
 // child sessions appearing mid-run, sibling sessionId skip, onInsert
 // callback semantics, and the consecutive-failure auto-disable path.
 //
-// These tests run ticks synchronously via the test-only `tickOnce()`
-// method on the LivePollerHandle — the production setInterval fire calls
-// the same closure, so any behavior we lock in here matches what the
-// timer produces.
+// These tests fire the poller's own interval by hand (`startByHand`), so each
+// tick runs the closure the timer runs, exactly when the case asks for it.
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -22,10 +20,42 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { startLiveSubagentCapture } from '../src/modules/runtime-management/infrastructure/drivers/opencode/subagentLiveCapture'
 import { createRuntimeSessionCapturePersistence } from '../src/modules/task-execution/infrastructure/runtimeSessionCapturePersistence'
 
 const capturePersistence = (db: PersistenceDb) => createRuntimeSessionCapturePersistence(db)
+
+const timers = useScopedSpy()
+
+/** The poller with its interval in the test's hand: `tick` fires it once and returns the rows that firing inserted. */
+function startByHand(options: Parameters<typeof startLiveSubagentCapture>[0]) {
+  let fire = () => {}
+  let root: string | null = null
+  const interval = timers.spy(globalThis, 'setInterval').mockImplementation(((
+    callback: () => void,
+  ) => {
+    fire = callback
+    return 0
+  }) as unknown as typeof setInterval)
+  const handle = startLiveSubagentCapture({
+    ...options,
+    getRootSessionId: () => (root = options.getRootSessionId()),
+  })
+  interval.mockRestore()
+  const counted = () => handle.stats().ticks + handle.stats().failedTicks
+  return {
+    ...handle,
+    async tick(): Promise<number> {
+      const before = { counted: counted(), insertedRows: handle.stats().insertedRows }
+      root = null
+      fire()
+      // A firing that finds a root session captures, and is over once it is counted; any other one returned at once.
+      while (root !== null && counted() === before.counted) await Bun.sleep(1)
+      return handle.stats().insertedRows - before.insertedRows
+    },
+  }
+}
 
 async function seedTaskWithNodeRun(
   db: PersistenceDb,
@@ -175,7 +205,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       data: '{"type":"text","text":"world"}',
     })
 
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -185,7 +215,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       consecutiveFailureLimit: 5,
       opencodeDbPath,
     })
-    const inserted = await handle.tickOnce()
+    const inserted = await handle.tick()
     expect(inserted).toBe(2)
     expect(handle.stats().ticks).toBe(1)
     expect(handle.stats().insertedRows).toBe(2)
@@ -208,7 +238,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       data: '{"type":"text","text":"hello"}',
     })
 
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -218,8 +248,8 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       consecutiveFailureLimit: 5,
       opencodeDbPath,
     })
-    expect(await handle.tickOnce()).toBe(1)
-    expect(await handle.tickOnce()).toBe(0)
+    expect(await handle.tick()).toBe(1)
+    expect(await handle.tick()).toBe(0)
     expect(handle.stats().ticks).toBe(2)
     expect(handle.stats().insertedRows).toBe(1)
     handle.stop()
@@ -237,7 +267,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       data: '{"type":"text","text":"hello"}',
     })
 
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -247,7 +277,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       consecutiveFailureLimit: 5,
       opencodeDbPath,
     })
-    expect(await handle.tickOnce()).toBe(1)
+    expect(await handle.tick()).toBe(1)
 
     // Append two more parts.
     insertPart(opencodeDbPath, {
@@ -265,7 +295,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       data: '{"type":"text","text":"more"}',
     })
 
-    expect(await handle.tickOnce()).toBe(2)
+    expect(await handle.tick()).toBe(2)
     expect(handle.stats().insertedRows).toBe(3)
     expect(handle.stats().insertedPartIdsBySession.get('A')?.size).toBe(3)
     handle.stop()
@@ -273,7 +303,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
 
   test('new child session appearing mid-run is picked up on the next tick', async () => {
     insertSession(opencodeDbPath, { id: 'root', parent_id: null, agent: 'rootAgent' })
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -283,7 +313,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       consecutiveFailureLimit: 5,
       opencodeDbPath,
     })
-    expect(await handle.tickOnce()).toBe(0) // no children yet
+    expect(await handle.tick()).toBe(0) // no children yet
 
     insertSession(opencodeDbPath, { id: 'NewKid', parent_id: 'root', agent: 'subagent' })
     insertMessage(opencodeDbPath, {
@@ -300,7 +330,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       data: '{"type":"text","text":"hi"}',
     })
 
-    expect(await handle.tickOnce()).toBe(1)
+    expect(await handle.tick()).toBe(1)
     expect(handle.stats().insertedPartIdsBySession.has('NewKid')).toBe(true)
     handle.stop()
   })
@@ -338,7 +368,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       data: '{"type":"text","text":"x"}',
     })
 
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -348,7 +378,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       consecutiveFailureLimit: 5,
       opencodeDbPath,
     })
-    expect(await handle.tickOnce()).toBe(0)
+    expect(await handle.tick()).toBe(0)
     expect(handle.stats().insertedPartIdsBySession.has('A')).toBe(false)
     const myRows = await db
       .select()
@@ -376,7 +406,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       }
       return Object.assign(fn, { calls })
     })()
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -387,8 +417,8 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       opencodeDbPath,
       onInsert,
     })
-    await handle.tickOnce()
-    await handle.tickOnce()
+    await handle.tick()
+    await handle.tick()
     expect(onInsert.calls).toHaveLength(1)
     expect(onInsert.calls[0]!.insertedRows).toBe(1)
     expect(onInsert.calls[0]!.sessionIds).toEqual(['A'])
@@ -396,7 +426,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
   })
 
   test('getRootSessionId returning null short-circuits ticks without IO', async () => {
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -406,7 +436,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       consecutiveFailureLimit: 5,
       opencodeDbPath,
     })
-    expect(await handle.tickOnce()).toBe(0)
+    expect(await handle.tick()).toBe(0)
     expect(handle.stats().ticks).toBe(0) // not counted because we returned before BFS
     handle.stop()
   })
@@ -414,7 +444,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
   test('consecutive failures auto-disable after the configured limit; subsequent ticks no-op', async () => {
     // Delete the opencode DB so every tick fails with "opencode-db-not-found".
     unlinkSync(opencodeDbPath)
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -424,14 +454,14 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       consecutiveFailureLimit: 3,
       opencodeDbPath,
     })
-    expect(await handle.tickOnce()).toBe(0)
+    expect(await handle.tick()).toBe(0)
     expect(handle.stats().disabled).toBe(false)
-    await handle.tickOnce()
-    await handle.tickOnce()
+    await handle.tick()
+    await handle.tick()
     expect(handle.stats().disabled).toBe(true)
     expect(handle.stats().failedTicks).toBe(3)
     const before = handle.stats().failedTicks
-    await handle.tickOnce()
+    await handle.tick()
     expect(handle.stats().failedTicks).toBe(before) // disabled → tick early returns
     handle.stop()
   })
@@ -439,7 +469,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
   test('successful tick resets the consecutive-failure counter', async () => {
     // Start with the DB missing.
     unlinkSync(opencodeDbPath)
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -449,8 +479,8 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       consecutiveFailureLimit: 10,
       opencodeDbPath,
     })
-    await handle.tickOnce()
-    await handle.tickOnce()
+    await handle.tick()
+    await handle.tick()
     expect(handle.stats().failedTicks).toBe(2)
 
     // Recreate + seed.
@@ -466,7 +496,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       data: '{"type":"text","text":"x"}',
     })
 
-    expect(await handle.tickOnce()).toBe(1)
+    expect(await handle.tick()).toBe(1)
     // After a successful tick, failure count is back at 0 so the poller
     // tolerates fresh streaks of 10 without disabling.
     expect(handle.stats().disabled).toBe(false)
@@ -486,7 +516,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
     })
 
     const ctrl = new AbortController()
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -498,7 +528,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
       signal: ctrl.signal,
     })
     ctrl.abort()
-    expect(await handle.tickOnce()).toBe(0)
+    expect(await handle.tick()).toBe(0)
     const { nodeRunEvents } = tablesOf(db)
     const rows = await db.select().from(nodeRunEvents).where(eq(nodeRunEvents.nodeRunId, nodeRunId))
     expect(rows).toHaveLength(0)
@@ -506,7 +536,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
   })
 
   test('stop() is idempotent', async () => {
-    const handle = startLiveSubagentCapture({
+    const handle = startByHand({
       nodeRunId,
       taskId,
       nodeId: 'n1',
@@ -518,7 +548,7 @@ describeEachProvider('startLiveSubagentCapture', (harness) => {
     })
     handle.stop()
     handle.stop()
-    expect(await handle.tickOnce()).toBe(0)
+    expect(await handle.tick()).toBe(0)
   })
 
   // Best-effort cleanup of the per-test temp dir. Bun's beforeEach runs

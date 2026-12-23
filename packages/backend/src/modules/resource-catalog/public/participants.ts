@@ -187,7 +187,6 @@ export interface IntentContextResourceAuthorizationSession {
 export interface McpAclIdentityParticipant {
   readonly [mcpAclIdentityParticipantBrand]: 'mcp-acl-identity-participant'
   load(id: string): Promise<McpAclIdentity | null>
-  nextUpdatedAt(id: string): Promise<number>
 }
 
 export interface TaskExecutionResourceSnapshotInTx {

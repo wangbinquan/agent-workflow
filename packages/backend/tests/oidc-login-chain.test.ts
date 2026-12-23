@@ -342,15 +342,6 @@ describe('OIDC pending-flow state', () => {
   test('an unknown state is a miss, not a crash', () => {
     expect(flows.consume('state-that-never-existed')).toBeNull()
   })
-
-  test('sweepExpired removes only what has actually expired', () => {
-    const t0 = 2_000_000
-    const stale = flows.start('p', { redirectUri: 'https://a/cb', now: t0 })
-    const fresh = flows.start('p', { redirectUri: 'https://a/cb', now: t0 + 5 * 60 * 1000 })
-    expect(flows.sweepExpired(t0 + 5 * 60 * 1000 + 1)).toBe(1)
-    expect(flows.consume(stale.state, t0 + 5 * 60 * 1000 + 1)).toBeNull()
-    expect(flows.consume(fresh.state, t0 + 5 * 60 * 1000 + 1)?.providerId).toBe('p')
-  })
 })
 
 describe('OIDC discovery', () => {

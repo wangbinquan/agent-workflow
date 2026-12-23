@@ -99,9 +99,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     const content: IntentArtifactContentPort = {
       pluginExists: () => true,
       discardPlugin() {},
-      discardLegacy() {
-        throw new Error('no runtime legacy payload')
-      },
+
       publishSkill: (value) => {
         published.push(value)
       },
@@ -515,7 +513,6 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
       content: {
         pluginExists: () => false,
         discardPlugin() {},
-        discardLegacy() {},
         discardSkill() {},
         publishSkill() {},
       },
@@ -627,9 +624,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
       content: {
         pluginExists: () => true,
         discardPlugin() {},
-        discardLegacy() {
-          throw new Error('legacy')
-        },
+
         discardSkill: ({ artifact, version }) =>
           owners.recovery.discard({
             skillId: artifact.skillId,
@@ -726,7 +721,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
           content: {
             pluginExists: () => true,
             discardPlugin() {},
-            discardLegacy() {},
+
             discardSkill() {},
             publishSkill() {
               effects += 1
@@ -791,7 +786,6 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
       content: {
         pluginExists: () => true,
         discardPlugin() {},
-        discardLegacy() {},
         discardSkill() {},
         publishSkill() {
           throw new Error('converted create uses the operation port')

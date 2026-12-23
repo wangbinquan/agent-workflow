@@ -1,5 +1,5 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { EventCenterCodeHostDeliveryDispatcher } from './application/ports/webhookDispatcher'
+import type { WebhookDispatcher } from './application/ports/webhookDispatcher'
 import {
   createCodeHostEventDeliveryAdapter,
   createCodeHostEventRoutingAdapter,
@@ -44,7 +44,7 @@ export function createCodeHostWebhookRoutingDirectoryWithPersistence(
  */
 export function createCodeHostWebhookDeliveryConsumer(
   db: PersistenceDb,
-  dispatcher: EventCenterCodeHostDeliveryDispatcher,
+  dispatcher: WebhookDispatcher,
   continuation?: CodeHostEventContinuationPort,
 ) {
   return createCodeHostWebhookDeliveryConsumerWithPersistence(
@@ -56,7 +56,7 @@ export function createCodeHostWebhookDeliveryConsumer(
 
 export function createCodeHostWebhookDeliveryConsumerWithPersistence(
   directory: CodeHostEventResponseDirectoryPort,
-  dispatcher: EventCenterCodeHostDeliveryDispatcher,
+  dispatcher: WebhookDispatcher,
   continuation?: CodeHostEventContinuationPort,
 ) {
   return createCodeHostEventDeliveryAdapter(

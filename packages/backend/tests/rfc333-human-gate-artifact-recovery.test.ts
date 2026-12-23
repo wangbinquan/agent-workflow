@@ -184,11 +184,11 @@ describe('RFC-333 T4 review artifact recovery', () => {
       const db = harness.db
       await seedTask(db)
       const appHome = tempHome()
-      const operations = new DatabaseHumanGateOperationPersistence(
-        databaseSessionFor(db),
+      const journal = new DatabaseHumanGateOperationJournal(
         composeHumanGateTaskLockPort,
-        { historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions },
+        epoch2RuntimeTestPorts(db).historyRestrictions,
       )
+      const operations = new DatabaseHumanGateOperationPersistence(databaseSessionFor(db), journal)
       const real = fileArtifacts(db, appHome)
       const stage = deferredEffect()
       const publish = deferredEffect()
@@ -251,12 +251,8 @@ describe('RFC-333 T4 review artifact recovery', () => {
       expect(prepared.kind).toBe('prepared')
       expect(prepared.operation.state).toBe('prepared')
       const id = prepared.operation.id
-      await operations.commit({
-        operationId: id,
-        expectedClaimEpoch: prepared.operation.claimEpoch,
-        receiptJson: '{}',
-        now: NOW + 1,
-      })
+      expect(prepared.operation.claimEpoch).toBe(1)
+      await commitPrepared({ db, operations: journal, operationId: id })
       const finishing = new CommittedHumanGateFinalizer(operations, artifacts).finalize({
         operationId: id,
         now: NOW + 2,

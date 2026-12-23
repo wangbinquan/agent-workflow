@@ -47,9 +47,8 @@ import {
 
 export interface OidcIdentityCompositionInput {
   readonly db: PersistenceDb
-  /** 缺席时只有读与解绑可用；需要账户参与者的路径报 `identity-access-runtime-not-composed`。 */
+  /** 缺席时只有读可用；需要账户参与者的路径报 `identity-access-runtime-not-composed`。 */
   readonly identityAccess?: OidcIdentityProfileAccess
-  readonly onIdentityDeleted?: () => void | Promise<void>
 }
 
 interface LoadedOidcState {
@@ -177,10 +176,6 @@ class OidcTransactionContext implements UserAccessTransaction {
   }
 
   deleteGrantValue(_userId: string, _permission: string): void {
-    throw new Error('OIDC cross-context scope does not support grant deletion')
-  }
-
-  deleteGrant(_userId: string, _permission: string): void {
     throw new Error('OIDC cross-context scope does not support grant deletion')
   }
 
@@ -558,25 +553,6 @@ export function composeOidcIdentityOperations(
       } catch (error) {
         throw identityAccessDomainError(error)
       }
-    },
-    async unlinkIdentity(identityId) {
-      const deleted = await session.transaction(async (tx) => {
-        const { userIdentities } = tablesOf(tx)
-        const row = (
-          await tx
-            .select({ id: userIdentities.id })
-            .from(userIdentities)
-            .where(eq(userIdentities.id, identityId))
-            .limit(1)
-        )[0]
-        if (row === undefined) return false
-        await tx.delete(userIdentities).where(eq(userIdentities.id, identityId))
-        return true
-      })
-      if (!deleted) {
-        throw new NotFoundError('identity-not-found', `identity ${identityId} not found`)
-      }
-      await input.onIdentityDeleted?.()
     },
   }
   return Object.freeze(operations)

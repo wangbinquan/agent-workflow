@@ -36,7 +36,6 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
     ['Date.now', 'clock'],
     ['Date.now', 'clock'],
     ['service.getExecutionPolicy', 'option'],
-    ['service.getExecutionPolicy', 'option'],
   ],
   'event-center/composition.ts': [['service.initialize', 'memo']],
   'integration/composition/webhookIngress.ts': [['createWebhookRateLimiters', 'process-local']],

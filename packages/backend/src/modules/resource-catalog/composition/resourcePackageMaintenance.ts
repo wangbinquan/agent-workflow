@@ -1,11 +1,7 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createLogger, type Logger } from '@/platform/logging/logger'
 import {
-  createResourcePackageApplyActivityQuery,
-  createResourcePackageApplyActivityRegistry,
-  type ResourcePackageApplyActivitySource,
   type ResourcePackageApplyArtifactRecoveryPort,
-  type ResourcePackageApplyActivityTracker,
   type ResourcePackageApplyMaintenanceLog,
   requireExclusiveRecoverySelection,
 } from '../application/resourcePackageMaintenance'
@@ -15,7 +11,6 @@ import { createResourcePackageOperationArtifactRecovery } from '../infrastructur
 import { createVersionedResourcePackageArtifactRecovery } from '../infrastructure/resourcePackageArtifactRecovery'
 import { createResourcePackageRecoveryScene } from '../infrastructure/resourcePackageRecovery'
 import type { AtomicApplyRecoveryScene } from '@/platform/contracts/atomicApply'
-import type { ResourcePackageApplyActivityQuery } from '../public/queries'
 import type { ResourcePackageRecoveryEffectsFactory } from '../application/package/recoveryContentEffects'
 import { selectedResourcePackageRecoveryEffects } from '../infrastructure/recoveryContentEffects'
 
@@ -24,12 +19,6 @@ export { requireExclusiveRecoverySelection }
 
 export interface ResourcePackageApplyMaintenance {
   readonly scene: AtomicApplyRecoveryScene<'resource-package'>
-  readonly activity: ResourcePackageApplyActivityQuery
-}
-
-export interface PostgresqlResourcePackageApplyMaintenance extends ResourcePackageApplyMaintenance {
-  /** Provider-private writer used by the PostgreSQL apply owner around a claimed journal. */
-  readonly activityTracker: ResourcePackageApplyActivityTracker
 }
 
 function maintenanceLog(log: Logger): ResourcePackageApplyMaintenanceLog {
@@ -75,13 +64,11 @@ export function composeLocalResourcePackageArtifactRecovery(input: {
 
 export function composeResourcePackageApplyMaintenance(input: {
   readonly db: PersistenceDb
-  readonly activitySource?: ResourcePackageApplyActivitySource
   /** RFC-525: the selected recovery, or the local one (`composeLocalResourcePackageArtifactRecovery`). */
   readonly artifacts: ResourcePackageApplyArtifactRecoveryPort
   readonly now?: () => number
   readonly log?: Logger
-}): PostgresqlResourcePackageApplyMaintenance {
-  const activity = createResourcePackageApplyActivityRegistry()
+}): ResourcePackageApplyMaintenance {
   const log = input.log ?? createLogger('resourcePackageMaintenance')
   const recovery = {
     journal: createResourcePackageApplyJournalPort(input.db),
@@ -89,12 +76,5 @@ export function composeResourcePackageApplyMaintenance(input: {
     ...(input.now === undefined ? {} : { now: input.now }),
     log: maintenanceLog(log),
   }
-  return Object.freeze({
-    scene: createResourcePackageRecoveryScene(recovery),
-    activity:
-      input.activitySource === undefined
-        ? activity.query
-        : createResourcePackageApplyActivityQuery(input.activitySource),
-    activityTracker: activity.tracker,
-  })
+  return Object.freeze({ scene: createResourcePackageRecoveryScene(recovery) })
 }

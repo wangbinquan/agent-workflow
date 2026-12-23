@@ -168,9 +168,6 @@ describe('P1-5 · 收敛器必须真的被生产代码调用', () => {
           },
         },
         recovery: {
-          bootTurnIds: async () => {
-            throw new Error('unused')
-          },
           recover: async (input) => {
             expect(input).toEqual({ recoverTurnIds: ['turn'] })
             calls.push('turn-start')

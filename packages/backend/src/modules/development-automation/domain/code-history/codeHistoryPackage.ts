@@ -17,7 +17,6 @@ export const CODE_HISTORY_TABLES = [
   'code_work_rounds',
   'legacy_code_work_item_links',
 ] as const
-export type CodeHistoryTable = (typeof CODE_HISTORY_TABLES)[number]
 
 /** A supplies the admitted installation's frozen contract data, never a live table schema. */
 export interface CodeHistorySource {

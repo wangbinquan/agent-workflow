@@ -290,7 +290,7 @@ describeEachProvider('RFC-395 II-a A6 scene adapters', (harness) => {
           throw new Error('deleted plugin has no current publication')
         },
         discardPlugin() {},
-        discardLegacy() {},
+
         publishSkill() {
           throw new Error('deleted skill must not be republished')
         },

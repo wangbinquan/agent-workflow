@@ -36,5 +36,4 @@ export interface WorkflowExecutionDocument extends WorkflowReferenceSummary {
 export interface WorkflowExecutionQueries {
   summaries(ids: readonly string[]): Promise<WorkflowReferenceSummary[]>
   documents(ids: readonly string[], catalogOnly?: boolean): Promise<WorkflowExecutionDocument[]>
-  namedDocuments(names: readonly string[]): Promise<WorkflowExecutionDocument[]>
 }

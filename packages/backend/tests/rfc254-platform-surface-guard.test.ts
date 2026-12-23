@@ -272,24 +272,6 @@ const ALLOWANCES: readonly Allowance[] = [
     why: 'NOT a verified-store fence — it detects case-folding collisions in skill dirs. Failing closed here would break skill management on Windows outright, so it needs a non-fail-closed identity notion (own design question)',
     closedBy: 'RFC-254-T0b',
   },
-  {
-    rule: 'posix-file-identity',
-    // RFC-370 moved the same case-folding migration check into the local port
-    // adapter. Keep its two existing allowances; no new match is permitted.
-    file: 'modules/resource-catalog/infrastructure/local/fileSkillIdentityContentStore.ts',
-    match: '.dev === ',
-    count: 1,
-    why: 'NOT a verified-store fence — same case-folding role as skill.ts; needs the same non-fail-closed identity notion before it can migrate',
-    closedBy: 'RFC-254-T0b',
-  },
-  {
-    rule: 'posix-file-identity',
-    file: 'modules/resource-catalog/infrastructure/local/fileSkillIdentityContentStore.ts',
-    match: '.ino === ',
-    count: 1,
-    why: 'NOT a verified-store fence — same case-folding role as skill.ts; needs the same non-fail-closed identity notion before it can migrate',
-    closedBy: 'RFC-254-T0b',
-  },
 ]
 
 function allProductionTypeScript(): Array<{ path: string; text: string }> {

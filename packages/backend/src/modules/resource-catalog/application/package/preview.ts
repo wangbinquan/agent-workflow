@@ -351,7 +351,6 @@ export async function buildPackagePreviewFromReadPort(
     box: SecretBox
     importId: string
     now?: number
-    configHashOf?: (type: BundleResourceType, row: Record<string, unknown>) => string
   },
 ): Promise<PackagePreview> {
   const now = opts.now ?? Date.now()

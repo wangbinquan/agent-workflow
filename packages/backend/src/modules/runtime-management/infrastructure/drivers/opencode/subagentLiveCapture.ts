@@ -49,7 +49,7 @@ export type LivePollerHandle = AgentLiveCaptureHandle
  *  falls back cleanly when a runtime (claude) doesn't implement live capture. */
 export const NOOP_HANDLE: LivePollerHandle = {
   stop: () => {},
-  tickOnce: async () => 0,
+
   stats: () => ({
     ticks: 0,
     insertedRows: 0,
@@ -92,13 +92,13 @@ export function startLiveSubagentCapture(opts: LivePollOptions): LivePollerHandl
     }
   }
 
-  async function tickOnce(): Promise<number> {
-    if (stopped || disabled) return 0
-    if (inTick) return 0 // re-entry guard — a slow SELECT must not overlap itself
+  async function tickOnce(): Promise<void> {
+    if (stopped || disabled) return
+    if (inTick) return // re-entry guard — a slow SELECT must not overlap itself
     inTick = true
     try {
       const root = opts.getRootSessionId()
-      if (root === null || root === '') return 0
+      if (root === null || root === '') return
 
       if (!existsSync(dbPath)) {
         throw new Error(`opencode-db-not-found: ${dbPath}`)
@@ -188,7 +188,6 @@ export function startLiveSubagentCapture(opts: LivePollOptions): LivePollerHandl
           })
         }
       }
-      return tickInserted
     } catch (err) {
       failedTicks += 1
       consecutiveFailures += 1
@@ -210,7 +209,6 @@ export function startLiveSubagentCapture(opts: LivePollOptions): LivePollerHandl
           err: err instanceof Error ? err.message : String(err),
         })
       }
-      return 0
     } finally {
       inTick = false
     }
@@ -267,5 +265,5 @@ export function startLiveSubagentCapture(opts: LivePollOptions): LivePollerHandl
     }
   }
 
-  return { stop, tickOnce, stats }
+  return { stop, stats }
 }

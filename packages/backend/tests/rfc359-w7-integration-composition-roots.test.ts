@@ -292,11 +292,11 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
       scheduledTaskRuntime(harness.db).operations,
       createTaskTriggerQueries(harness.db),
     )
-    expect(await dispatch.triggerEnabled(record.id)).toBe(false)
-    expect(await dispatch.triggerEnabled('wt_missing')).toBeNull()
-    expect((await dispatch.getTrigger(record.id))?.name).toBe(record.name)
-    // enabled=false 之后不再出现在端点的启用清单里。
-    expect(await dispatch.listEnabledTriggers(endpointId)).toEqual([])
+    expect(await dispatch.getTrigger(record.id)).toMatchObject({
+      name: record.name,
+      enabled: false,
+    })
+    expect(await dispatch.getTrigger('wt_missing')).toBeNull()
 
     const deliveryId = `wd_${ulid()}`
     const fireId = `wf_${ulid()}`
@@ -366,7 +366,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
     const record = triggerRecord(endpointId, owner.id)
     await deps.administration.create(record)
     expect((await deps.administration.get(record.id))?.name).toBe(record.name)
-    expect(await deps.dispatchPersistence.triggerEnabled(record.id)).toBe(true)
+    expect((await deps.dispatchPersistence.getTrigger(record.id))?.enabled).toBe(true)
     expect(await deps.dispatchPersistence.getDeliveryMrFact('wd_missing')).toBeNull()
     expect(typeof deps.validateSaveable).toBe('function')
   })

@@ -73,7 +73,6 @@ import type { EmployeeCaseProjectionDocument } from './application/ports/caseRun
 import type {
   DigitalEmployeeModule,
   DigitalEmployeeModuleWithRuntime,
-  ExecutionPolicyView,
   JobTemplateView,
   ToolRegistrationView,
 } from './application/ports/digitalEmployeeModule'
@@ -437,19 +436,6 @@ function composeDigitalEmployeeFromPersistence(
 
   const employeeView = createEmployeeDefinitionViewProjection(store)
 
-  const policyView = async (): Promise<ExecutionPolicyView> => {
-    const policy =
-      options.retryLimits === undefined
-        ? await service.getExecutionPolicy()
-        : await service.ensureExecutionPolicyFromLimits(await options.retryLimits.current())
-    return {
-      revision: policy.revision,
-      content: policy.content,
-      contentDigest: policy.contentDigest,
-      publishedAt: policy.publishedAt,
-    }
-  }
-
   const runtimeService =
     options.runtime === undefined
       ? null
@@ -600,7 +586,7 @@ function composeDigitalEmployeeFromPersistence(
           visibility: record.visibility,
         }
       },
-      getExecutionPolicy: policyView,
+
       getMigrationStatus: () => persistence.migrationStatus(),
     },
     commands: {
@@ -645,10 +631,6 @@ function composeDigitalEmployeeFromPersistence(
         ? null
         : {
             commands: {
-              launch: async (input) => {
-                const record = await runtimeService.launchCase(input)
-                return await documentForCase(runtimeService, record.id)
-              },
               launchWork: async (input) => {
                 const record = await runtimeService.launchWork(input)
                 return await documentForCase(runtimeService, record.id)
@@ -677,19 +659,11 @@ function composeDigitalEmployeeFromPersistence(
               listCaseMembers: (caseId) => runtimeService.listCaseMembers(caseId),
               getCaseMemberRole: (caseId, userId) =>
                 runtimeService.getCaseMemberRole(caseId, userId),
-              listCases: async (employeeId, state) =>
-                JSON.stringify(await runtimeService.listCases(employeeId, state)),
+
               listTerminalOutcomeGroups: async () =>
                 JSON.stringify(await runtimeService.listTerminalOutcomeGroups()),
               listCasePage: async (input) =>
                 JSON.stringify(await runtimeService.listCasePage(input)),
-              findByExternalSubject: async (subjectType, subjectRef) => {
-                const record = await runtimeService.findCaseByExternalSubject(
-                  subjectType,
-                  subjectRef,
-                )
-                return record === null ? null : await documentForCase(runtimeService, record.id)
-              },
             },
             worker: {
               runOneOutbox: () => runtimeService.runOneOutbox(),

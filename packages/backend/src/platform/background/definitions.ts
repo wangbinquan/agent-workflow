@@ -4,7 +4,6 @@
 // must not be disguised as daemon jobs.
 
 export type BackgroundPhase = 'before-ready' | 'after-ready'
-export type BackgroundReadiness = 'degraded' | 'ready' | 'starting' | 'stopped'
 
 export interface BackgroundHealth {
   readonly status: 'degraded' | 'healthy' | 'stopped' | 'unhealthy'
@@ -22,8 +21,6 @@ interface ManagedBackgroundDefinition {
   readonly owner: string
   readonly phase: BackgroundPhase
   readonly dependencies: readonly string[]
-  readonly readiness: () => BackgroundReadiness
-  readonly state: () => Readonly<Record<string, string | number | boolean | null>>
   readonly start: (context: BackgroundLifecycleContext) => Promise<void> | void
   readonly stop: (reason: string) => Promise<void> | void
   readonly health: () => Promise<BackgroundHealth> | BackgroundHealth

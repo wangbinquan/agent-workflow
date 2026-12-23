@@ -44,12 +44,10 @@ describe('RFC-735 exported names of the backend', () => {
       expect(owned.length).toBeGreaterThanOrEqual(3000)
       expect(readers.length).toBeGreaterThanOrEqual(300)
       const { unread, untaken, testSeams } = exportReaders(owned, readers)
+      expect(unread).toEqual([])
+      expect(untaken).toEqual([])
       // Exact both ways: a seam that is gone leaves the list, a new one is added here with a name that says so.
-      expect({ unread, untaken, testSeams }).toEqual({
-        unread: [],
-        untaken: [],
-        testSeams: TEST_SEAMS,
-      })
+      expect(testSeams).toEqual(TEST_SEAMS)
     },
     CORPUS_TIMEOUT,
   )

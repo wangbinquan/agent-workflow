@@ -120,7 +120,7 @@ describeEachProvider('rfc310 pr1b action template', (harness) => {
     expect(second.contentDigest).not.toBe(first.contentDigest)
     // revision 1 不因第二次 publish 改变（immutable）
     expect((await deps.store.getRevision(created.id, 1))?.contentJson).toBe(rev1?.contentJson)
-    expect((await deps.store.listRevisions(created.id)).map((r) => r.revision)).toEqual([1, 2])
+    expect((await deps.store.getRevision(created.id, 2))?.contentDigest).toBe(second.contentDigest)
 
     await archiveActionTemplate(deps, { id: created.id })
     expect((await deps.store.getById(created.id))?.archivedAt).not.toBeNull()
@@ -168,7 +168,7 @@ describeEachProvider('rfc310 pr1b action template', (harness) => {
     await expect(
       publishActionTemplate(deps, { id: created.id, actorUserId: 'user-1' }),
     ).rejects.toThrow()
-    expect(await deps.store.listRevisions(created.id)).toEqual([])
+    expect(await deps.store.getRevision(created.id, 1)).toBeNull()
     expect((await deps.store.getById(created.id))?.publishedRevision).toBeNull()
   })
 })

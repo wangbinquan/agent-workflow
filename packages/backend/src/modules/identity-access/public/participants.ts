@@ -180,11 +180,7 @@ export interface DirectCommandContextFactory {
     transport: DirectTransport,
     at?: number,
   ): CommandContext
-  fromAuthorityWithIdempotency(
-    authority: DirectRequestAuthority,
-    transport: DirectTransport,
-    key: ValidatedIdempotencyKey,
-  ): IdempotentCommandContext
+
   resolveCommandContext(context: CommandContext): AuthenticatedPrincipal
 }
 

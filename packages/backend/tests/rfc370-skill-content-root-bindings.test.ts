@@ -20,7 +20,6 @@ import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/i
 import { createFileSkillVersionPresenceQueries } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionPresenceQueries'
 import { createFileSkillSnapshotInspector } from '@/modules/resource-catalog/infrastructure/local/fileSkillSnapshotInspector'
 import { createFileSkillVersionRecoveryContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionRecoveryContentStore'
-import { createFileSkillIdentityContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillIdentityContentStore'
 import { createFileSkillIdentityInspector } from '@/modules/resource-catalog/infrastructure/local/fileSkillIdentityInspector'
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
 import { createFileSkillTreeContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillTreeContentStore'
@@ -38,7 +37,6 @@ function binding(rootReference: string): SkillContentBinding {
     versionPresence: createFileSkillVersionPresenceQueries(rootReference),
     snapshotInspector: createFileSkillSnapshotInspector(rootReference),
     versionRecovery: createFileSkillVersionRecoveryContentStore(rootReference),
-    identityContent: createFileSkillIdentityContentStore(rootReference),
     identityInspector: createFileSkillIdentityInspector(rootReference),
     // RFC-525: both are required members of a binding.
     packageContent: createFileSkillPackageContentReader(rootReference),
@@ -86,10 +84,6 @@ function inheritedBinding(store: SkillContentBinding): SkillContentBinding {
     get versionRecovery() {
       expect<SkillContentBinding>(this).toBe(receiver)
       return store.versionRecovery
-    }
-    get identityContent() {
-      expect<SkillContentBinding>(this).toBe(receiver)
-      return store.identityContent
     }
     get identityInspector() {
       expect<SkillContentBinding>(this).toBe(receiver)

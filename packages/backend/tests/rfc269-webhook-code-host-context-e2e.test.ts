@@ -49,6 +49,7 @@ import {
   scheduledTaskRuntime,
 } from './helpers/integrationTriggerResourceBinding'
 import { composeTaskExecutionTestRuntime } from './helpers/taskExecutionTestTopology'
+import { composeWebhookPath } from './helpers/webhookPath'
 import {
   createSqliteWebhookTaskExecutionParticipant,
   noDigitalEmployeeWorkStart,
@@ -204,7 +205,7 @@ test('webhook trigger vars are visible to the first code-host scheduler read', a
       { ownerUserId: owner.id, actor },
     )
 
-    const { webhookEndpoints, webhookTriggers, webhookDeliveries } = tablesOf(db)
+    const { webhookEndpoints, webhookTriggers } = tablesOf(db)
     await insertOne(db, webhookEndpoints, {
       id: 'ep-rfc269-context',
       name: 'RFC 269 context endpoint',
@@ -241,20 +242,12 @@ test('webhook trigger vars are visible to the first code-host scheduler read', a
       repoPath: 'platform/api',
       repoHttpUrl: 'https://gitlab.invalid/platform/api.git',
       repoSshUrl: 'git@gitlab.invalid:platform/api.git',
+      branch: 'feature/context',
       mrIid: '42',
       projectId: '77',
       author: { username: 'developer' },
       raw: {},
     }
-    const deliveryId = ulid()
-    await insertOne(db, webhookDeliveries, {
-      id: deliveryId,
-      endpointId: endpoint.id,
-      eventUuid: event.eventUuid,
-      status: 'received',
-      eventType: event.eventType,
-      repoPath: event.repoPath,
-    })
 
     const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
       db,
@@ -286,11 +279,9 @@ test('webhook trigger vars are visible to the first code-host scheduler read', a
       ...identityDependencies,
       getDefaultRuntime: async () => null,
     })
-    await dispatcher.dispatch({ deliveryId, endpoint, event })
+    await (await composeWebhookPath(db, dispatcher)).deliver(endpoint.id, event)
 
-    const task = (
-      await readTaskFixtures(db, { webhookTriggerId: 'tr-rfc269-context' }, { limit: 1 })
-    )[0]!
+    const task = (await readTaskFixtures(db, { ownerUserId: owner.id }, { limit: 1 }))[0]!
     const terminal = await watchExecutionTerminal(db, task.id, { pollMs: 10 })
     expect(terminal).toMatchObject({ kind: 'outcome', outcome: { status: 'done' } })
     expect(seen).toEqual([
@@ -402,7 +393,7 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
     )
     const workflowId = receipt.applied.find((entry) => entry.opId === 'op-2')?.resourceId
     expect(workflowId).toBeString()
-    const { workflows, webhookEndpoints, webhookTriggers, webhookDeliveries } = tablesOf(db)
+    const { workflows, webhookEndpoints, webhookTriggers } = tablesOf(db)
     const workflow = (
       await db
         .select()
@@ -457,19 +448,12 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
       repoPath: 'platform/intent',
       repoHttpUrl: 'https://gitlab.invalid/platform/intent.git',
       repoSshUrl: 'git@gitlab.invalid:platform/intent.git',
+      branch: 'feature/intent',
+      mrIid: '7',
       commentText: 'fix-the-trigger-regression',
       author: { username: 'developer' },
       raw: {},
     }
-    const deliveryId = ulid()
-    await insertOne(db, webhookDeliveries, {
-      id: deliveryId,
-      endpointId: endpoint.id,
-      eventUuid: event.eventUuid,
-      status: 'received',
-      eventType: event.eventType,
-      repoPath: event.repoPath,
-    })
     const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
       db,
       createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
@@ -495,11 +479,9 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
       ...identityDependencies,
       getDefaultRuntime: async () => INTENT_RUNTIME,
     })
-    await dispatcher.dispatch({ deliveryId, endpoint, event })
+    await (await composeWebhookPath(db, dispatcher)).deliver(endpoint.id, event)
 
-    const task = (
-      await readTaskFixtures(db, { webhookTriggerId: 'tr-rfc292-intent-agent' }, { limit: 1 })
-    )[0]!
+    const task = (await readTaskFixtures(db, { ownerUserId: owner.id }, { limit: 1 }))[0]!
     const terminal = await watchExecutionTerminal(db, task.id, { pollMs: 10 })
     expect(terminal).toMatchObject({ kind: 'outcome', outcome: { status: 'done' } })
     expect(JSON.parse(task.inputs)).toEqual({})

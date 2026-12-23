@@ -457,22 +457,5 @@ describeEachProvider('RFC-359 T1 —— human-gate 操作日志', (harness) => {
       'NULL 到期时间必须排在最前——两个引擎同一顺序',
     ).toEqual(['op-never'])
     expect(claimed[0]?.claimEpoch).toBe(2)
-    const renewed = await persistence.renewRecoveryClaim({
-      operationId: 'op-never',
-      expectedClaimEpoch: 2,
-      now: NOW + 61_000,
-      leaseMs: 30_000,
-    })
-    expect(renewed.claimExpiresAt).toBe(NOW + 91_000)
-    await expectOperationError(
-      () =>
-        persistence.renewRecoveryClaim({
-          operationId: 'op-never',
-          expectedClaimEpoch: 1,
-          now: NOW + 62_000,
-          leaseMs: 30_000,
-        }),
-      'human-gate-operation-stale',
-    )
   })
 })

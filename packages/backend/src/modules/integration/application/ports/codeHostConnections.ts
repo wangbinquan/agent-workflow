@@ -33,7 +33,7 @@ export interface CodeHostConnectionsService {
   resolve(provider: CodeHostProvider): Promise<ResolvedCodeHostConnection | null>
   /** 供 API 使用：两家各一行，未配置的也出现（configured:false）。 */
   list(): Promise<CodeHostConnectionWire[]>
-  get(provider: CodeHostProvider): Promise<CodeHostConnectionWire>
+
   upsert(
     provider: CodeHostProvider,
     input: CodeHostConnectionUpsertInput,

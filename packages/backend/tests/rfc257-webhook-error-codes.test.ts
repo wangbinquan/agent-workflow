@@ -5,21 +5,18 @@ import { patchWorkflowFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { rawExec } from '@/platform/persistence/queryHelpers'
-import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createUser } from './helpers/userFixture'
@@ -27,20 +24,15 @@ import { createSession } from './helpers/auth/sessionStore'
 import type { WebhookDispatcher } from '../src/modules/integration/application/ports/webhookDispatcher'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
-const openTestApplication = registerProviderHttpApplicationLifetime()
 
-const box = createSecretBoxFromKey(Buffer.alloc(32, 11))
-
-// RFC-359 AC-6 —— 迁到共用双引擎作用域。三处需要动脑的：
+// RFC-359 AC-6 —— 迁到共用双引擎作用域。两处需要动脑的：
 //   ① 加密列（`secretEnc`）必须用**作用域装配那一份** secretBox 来封，另建一个新的
 //      密钥解出来是乱码（pre-flight 的 ENCRYPTED-FIXTURE）；
 //   ② dispatcher 桩经作用域喂给两个组合根——PG 根同轮补了「覆盖 + 能力探测」
-//      （plan §5bi），所以两个引擎观察到的是同一件事；
-//   ③ dispatch-only 覆盖保留单引擎兼容路径的能力缺失分支。
+//      （plan §5bi），所以两个引擎观察到的是同一件事。
 let currentDispatcher: WebhookDispatcher | undefined
 const SCOPE_DISPATCHER: WebhookDispatcher = {
-  dispatch: async (...args) => currentDispatcher?.dispatch(...args),
-  dispatchSubscription: async (...args) => currentDispatcher?.dispatchSubscription?.(...args),
+  dispatchSubscription: async (...args) => currentDispatcher?.dispatchSubscription(...args),
 }
 
 /** 作用域版：库 / 应用 / secretBox 都取作用域现建的那一份。 */
@@ -48,7 +40,7 @@ async function scopedHarness(scope: ProviderHttpApplicationScope) {
   const db = scope.harness.db
   const opened = await scope.open()
   const box = opened.secretBox
-  currentDispatcher = { dispatch: async () => {}, dispatchSubscription: async () => {} }
+  currentDispatcher = { dispatchSubscription: async () => {} }
   const admin = await createUser(db, {
     username: `root-${ulid().toLowerCase()}`,
     displayName: 'root',
@@ -94,64 +86,6 @@ async function scopedHarness(scope: ProviderHttpApplicationScope) {
     workflowId,
     endpoints: opened.modules.integration.webhookDeliveryRuntime.endpoints,
   }
-}
-
-async function harness(opts?: { unsupportedDispatcher?: boolean }) {
-  const db = createInMemoryDb()
-  const admin = await createUser(db, {
-    username: 'root',
-    displayName: 'root',
-    role: 'admin',
-    password: 'longEnoughPassword',
-  })
-  const { token } = await createSession({ db, userId: admin.id })
-  const dispatcher: WebhookDispatcher = {
-    dispatch: async () => {},
-    dispatchSubscription: async () => {},
-  }
-  const workflowId = ulid()
-  const { webhookEndpoints } = tablesOf(db)
-  await workflowFixture(db, {
-    id: workflowId,
-    name: 'wf',
-    description: '',
-    definition: JSON.stringify({ $schema_version: 1, inputs: [], nodes: [], edges: [] }),
-    version: 1,
-    ownerUserId: admin.id,
-    visibility: 'private',
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  })
-  await insertOne(db, webhookEndpoints, {
-    id: 'ep-1',
-    name: 'gl',
-    provider: 'gitlab',
-    urlToken: 'aw_whk_codes',
-    secretEnc: box.seal('s'),
-    enabled: true,
-  })
-  const app = (
-    await openTestApplication(
-      { provider: 'sqlite', db },
-      {
-        token: 'a'.repeat(64),
-        opencodeVersion: '1.14.25',
-        dbVersion: 1,
-        secretBox: box,
-        webhookDispatcher: opts?.unsupportedDispatcher ? { dispatch: async () => {} } : dispatcher,
-      },
-    )
-  ).app
-  const call = async (method: string, path: string, body?: unknown) =>
-    app.request(path, {
-      method,
-      headers: {
-        authorization: `Bearer ${token}`,
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    })
-  return { db, app, call, workflowId }
 }
 
 async function codeOf(res: Response): Promise<string> {
@@ -482,15 +416,3 @@ describeEachProviderHttpApplication(
     })
   },
 )
-
-// RFC-390: the test lane always has a dispatcher. An injected dispatch-only
-// implementation still exercises replay's missing dispatchSubscription branch.
-describe('RFC-257 · 投递面错误码（dispatcher 缺少订阅派发能力，单引擎）', () => {
-  test('webhook-ingress-unavailable：dispatchSubscription 不受支持时 replay 拒绝', async () => {
-    const h = await harness({ unsupportedDispatcher: true })
-    const id = await seedDelivery(h.db)
-    expect(await codeOf(await h.call('POST', `/api/webhook-deliveries/${id}/replay`))).toBe(
-      'webhook-ingress-unavailable',
-    )
-  })
-})

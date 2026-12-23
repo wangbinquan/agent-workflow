@@ -12,6 +12,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { type OidcProvidersService } from '../src/modules/identity-access/application/oidcProviders'
 import { createIdentity } from './helpers/userIdentities'
 import { DomainError } from '../src/platform/errors/domainErrors'
+import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
 async function expectCode(promise: Promise<unknown>, code: string): Promise<void> {
@@ -126,12 +127,12 @@ describeEachProvider('OidcProvidersService', (harness) => {
     expect(remaining.length).toBe(0)
   })
 
-  test('listPublic returns enabled only with public fields', async () => {
+  test('the login page lists enabled providers only, with their public fields', async () => {
     const a = await h.svc.create(SAMPLE)
     await h.svc.create({ ...SAMPLE, slug: 'disabled-one', enabled: false })
-    const pub = await h.svc.listPublic()
-    expect(pub.length).toBe(1)
-    expect(pub[0]?.slug).toBe(a.slug)
-    expect(Object.keys(pub[0] ?? {}).sort()).toEqual(['displayName', 'iconUrl', 'slug'])
+    const { providers } = await createTestAuthRuntime({ db: h.db }).getLoginMethodDiscovery(true)
+    expect(providers).toEqual([
+      { slug: a.slug, displayName: SAMPLE.displayName, iconUrl: SAMPLE.iconUrl },
+    ])
   })
 })

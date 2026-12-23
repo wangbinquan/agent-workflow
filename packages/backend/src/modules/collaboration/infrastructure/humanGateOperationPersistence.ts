@@ -106,27 +106,11 @@ export class DatabaseHumanGateOperationPersistence implements HumanGateOperation
     )
   }
 
-  async renewRecoveryClaim(
-    input: Parameters<HumanGateOperationStore['renewRecoveryClaim']>[0],
-  ): Promise<HumanGateOperationSnapshot> {
-    return await this.session.transaction(
-      async (tx) => await this.journal.renewRecoveryClaimTx({ tx, ...input }),
-    )
-  }
-
   async markPrepared(
     input: Parameters<HumanGateOperationStore['markPrepared']>[0],
   ): Promise<HumanGateOperationSnapshot> {
     return await this.session.transaction(
       async (tx) => await this.journal.markPreparedTx({ tx, ...input }),
-    )
-  }
-
-  async commit(
-    input: Parameters<HumanGateOperationStore['commit']>[0],
-  ): Promise<HumanGateOperationSnapshot> {
-    return await this.session.transaction(
-      async (tx) => await this.journal.commitTx({ tx, ...input }),
     )
   }
 

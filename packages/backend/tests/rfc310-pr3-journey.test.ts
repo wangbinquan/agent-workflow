@@ -15,7 +15,7 @@
 //   5. 诚实接线边界：PR-3 无 repository facts collector/agent launcher，
 //      mission 最终 blocked `collector-not-wired:repository`——「开单 ≠ 在跑」。
 //   6. composition 的 sweepWakes（fireWake CAS 认领 + wake hint 消费）、
-//      sweepUploads（TTL 回收）、recover 冒烟。
+//      sweepExpiredUploads（TTL 回收）、recover 冒烟。
 //
 // 决定论：route 的 fire-and-forget reconcile 每次 mutation 只跑一轮 arm；
 // 测试用同参 composition 实例做显式泵（OCC/decision 去重保证并发收敛），
@@ -61,6 +61,7 @@ import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeDevelopmentAutomation,
+  composeDevelopmentAutomationMaintenanceCommands,
   type DevelopmentAutomationModule,
 } from '../src/modules/development-automation/composition'
 import { composeSelectedRequirementSourceRunnerFor } from '../src/modules/integration/composition/requirementSource'
@@ -192,7 +193,7 @@ async function pumpUntil(
     if (mission === null) throw new Error(`mission disappeared: ${missionId}`)
     if (await predicate(mission)) return mission
     try {
-      await automation.reconcile(missionId)
+      await automation.drive(missionId)
     } catch (err) {
       // 与路由 fire-and-forget reconcile 并发时允许单轮竞态输家（OCC/dedup），
       // 下一轮重试；持续失败由 rounds 耗尽兜底暴露。
@@ -761,7 +762,7 @@ describeEachProviderHttpApplication(
     })
 
     describe('rfc310 pr3 journey — composition sweeps and recovery', () => {
-      test('sweepWakes claims due wakes once and drains wake hints; sweepUploads reaps TTL; recover smokes', async () => {
+      test('sweepWakes claims due wakes once and drains wake hints; sweepExpiredUploads reaps TTL; recover smokes', async () => {
         const missionId = await fx.launchDirect('journey-sweep-1')
         const now = Date.now()
 
@@ -805,7 +806,8 @@ describeEachProviderHttpApplication(
           idempotencyKey: null,
           now: Date.now() - UPLOAD_SESSION_TTL_MS - 60_000,
         })
-        expect((await automation.sweepUploads()).swept).toBeGreaterThanOrEqual(1)
+        const maintenance = composeDevelopmentAutomationMaintenanceCommands(db)
+        expect(await maintenance.sweepExpiredUploads(Date.now(), 1_000)).toBeGreaterThanOrEqual(1)
 
         const recovered = await automation.recover()
         expect(recovered.settledFences).toBeGreaterThanOrEqual(0)

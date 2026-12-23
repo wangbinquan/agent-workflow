@@ -23,6 +23,7 @@ import {
   skillBootAvailabilityOf,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { describeEachProvider } from './helpers/eachProvider'
+import { gateIsOn, isVerified } from './helpers/skillBootAvailability'
 
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
@@ -282,9 +283,8 @@ describeEachProvider(
 
     test('没挂实例的句柄不设闸、标记忽略、启用报错', () => {
       const unattached = skillBootAvailabilityOf(harness.database(1).db)
-      expect(unattached.isActive()).toBe(false)
+      expect(gateIsOn(unattached)).toBe(false)
       unattached.markVerified('s1')
-      expect(unattached.isVerified('s1')).toBe(false)
       expect(unattached.isAvailable({ id: 's1', versionState: 'quarantined' })).toBe(true)
       expect(unattached.isInjectable({ id: 's1', sourceKind: 'managed' })).toBe(true)
       expect(() => unattached.activate()).toThrow('skill-boot-availability-unattached')
@@ -298,19 +298,20 @@ describeEachProvider(
       expect(skillBootAvailabilityOf(harness.database(0).db)).toBe(first)
       expect(skillBootAvailabilityOf(harness.database(1).db)).toBe(second)
       first.activate()
+      expect(gateIsOn(second)).toBe(false)
+      expect(second.isAvailable({ id: 's2', versionState: 'quarantined' })).toBe(true)
+      second.activate()
       first.markVerified('s1')
       expect(first.isAvailable({ id: 's1', versionState: 'snapshot-authoritative' })).toBe(true)
       expect(first.isAvailable({ id: 's2', versionState: 'snapshot-authoritative' })).toBe(false)
-      expect(second.isActive()).toBe(false)
-      expect(second.isVerified('s1')).toBe(false)
-      expect(second.isAvailable({ id: 's2', versionState: 'quarantined' })).toBe(true)
+      expect(isVerified(second, 's1')).toBe(false)
       const seen = await databaseSessionFor(harness.database(0).db).transaction(async (tx) =>
         skillBootAvailabilityOf(tx),
       )
       expect(seen).toBe(first)
       // activate() clears, as the boot step does.
       first.activate()
-      expect(first.isVerified('s1')).toBe(false)
+      expect(isVerified(first, 's1')).toBe(false)
     })
 
     test('后台复核只启用、不清空：闸门一步之后打的标记在复核后仍在（设计门阻断项的回归锁）', async () => {
@@ -322,8 +323,8 @@ describeEachProvider(
         // A skill marked after the gate step (an HTTP write, a resumed intent) that the scan will not re-mark.
         availability.markVerified('marked-after-the-gate')
         await runBootSnapshotReverify(harness.database(0).db, { appHome })
-        expect(availability.isActive()).toBe(true)
-        expect(availability.isVerified('marked-after-the-gate')).toBe(true)
+        expect(gateIsOn(availability)).toBe(true)
+        expect(isVerified(availability, 'marked-after-the-gate')).toBe(true)
       } finally {
         rmSync(appHome, { recursive: true, force: true })
       }

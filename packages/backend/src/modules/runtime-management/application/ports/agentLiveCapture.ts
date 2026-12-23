@@ -41,11 +41,5 @@ export interface AgentLiveCaptureStats {
 
 export interface AgentLiveCaptureHandle {
   stop(): void
-  /**
-   * Test-only: run a single tick synchronously. The production timer just
-   * invokes the same function on a setInterval cadence; exposing it lets
-   * unit tests seed the SQLite fixture between ticks without sleeping.
-   */
-  tickOnce(): Promise<number>
   stats(): AgentLiveCaptureStats
 }

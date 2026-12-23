@@ -1,3 +1,4 @@
+import { appendFollowup } from './helpers/clarifyFollowups'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { withO2Closure } from './helpers/o2Closure'
@@ -260,7 +261,8 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
           )
         },
       })
-      await operations.append(
+      await appendFollowup(
+        operations,
         fixture.nodeRunId,
         {
           requestId: randomUUID(),
@@ -312,19 +314,29 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
         basis: clarifyContentKey(clarifyFollowupContext(snap.questions, snap.drafts, 'b')),
       }
       const beforeRuns = await readNodeRunFixtures(h.db, { taskId: fixture.taskId })
-      const appended = await operations.append(fixture.nodeRunId, request, editor)
-      expect(await operations.append(fixture.nodeRunId, request, editor)).toEqual(appended)
+      const appended = await appendFollowup(operations, fixture.nodeRunId, request, editor)
+      expect(await appendFollowup(operations, fixture.nodeRunId, request, editor)).toEqual(appended)
       // Retry after process restart recovers from the same original questions JSON.
       expect(
-        await followups(store, {
-          generate: async () => {
-            throw new Error('must not regenerate')
-          },
-        }).append(fixture.nodeRunId, request, editor),
+        await appendFollowup(
+          followups(store, {
+            generate: async () => {
+              throw new Error('must not regenerate')
+            },
+          }),
+          fixture.nodeRunId,
+          request,
+          editor,
+        ),
       ).toEqual(appended)
       expect(calls).toBe(1)
       await expect(
-        operations.append(fixture.nodeRunId, { ...request, instruction: 'different' }, editor),
+        appendFollowup(
+          operations,
+          fixture.nodeRunId,
+          { ...request, instruction: 'different' },
+          editor,
+        ),
       ).rejects.toThrow('request ID')
       const row = await fixture.read(),
         qs = JSON.parse(row.questions) as ClarifyQuestion[]
@@ -404,7 +416,7 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
         clarifyFollowups,
       )
       const request = await makeRequest()
-      const pending = ops.append(fixture.nodeRunId, request, editor)
+      const pending = appendFollowup(ops, fixture.nodeRunId, request, editor)
       const outcome = pending.then(
         () => null,
         (error) => error as Error,
@@ -459,7 +471,7 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
       const error = await outcome
       expect(error).toBeInstanceOf(Error)
       if (effect === 'cancel-reject')
-        expect(error).toMatchObject({ code: 'clarify-followup-canceled', category: 'conflict' })
+        expect(error).toMatchObject({ code: 'clarify-followup-canceled' })
       expect(JSON.parse((await fixture.read()).questions)).toHaveLength(2)
     }
     const other = await seed(h)
@@ -477,8 +489,13 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
       instruction: '',
       basis: clarifyContentKey(clarifyFollowupContext(snap.questions, snap.drafts, 'b')),
     }
-    await expect(ops.append(other.nodeRunId, request, editor)).rejects.toThrow('unavailable')
-    expect((await ops.append(other.nodeRunId, request, editor)).questionIds).toHaveLength(1)
+    // The round shows an unexpected failure the way the HTTP layer answers it; the cause is in the log.
+    await expect(appendFollowup(ops, other.nodeRunId, request, editor)).rejects.toMatchObject({
+      code: 'internal-error',
+    })
+    expect((await appendFollowup(ops, other.nodeRunId, request, editor)).questionIds).toHaveLength(
+      1,
+    )
   })
   test('a sealed ancestor uses its final answer in follow-up context while its child stays open', async () => {
     const fixture = await seed(h)
@@ -510,7 +527,8 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
         return generated
       },
     })
-    await operations.append(
+    await appendFollowup(
+      operations,
       fixture.nodeRunId,
       {
         requestId: randomUUID(),
@@ -623,14 +641,21 @@ describeEachProvider(
             instruction: '也考虑数据库性能',
             basis: clarifyContentKey(context),
           }
-          const result = await operations.append(fixture.nodeRunId, request, editor)
-          expect(await operations.append(fixture.nodeRunId, request, editor)).toEqual(result)
+          const result = await appendFollowup(operations, fixture.nodeRunId, request, editor)
+          expect(await appendFollowup(operations, fixture.nodeRunId, request, editor)).toEqual(
+            result,
+          )
           expect(
-            await followups(store, {
-              generate: async () => {
-                throw new Error('must replay')
-              },
-            }).append(fixture.nodeRunId, request, editor),
+            await appendFollowup(
+              followups(store, {
+                generate: async () => {
+                  throw new Error('must replay')
+                },
+              }),
+              fixture.nodeRunId,
+              request,
+              editor,
+            ),
           ).toEqual(result)
           expect(calls).toBe(1)
           const row = await fixture.read()
@@ -648,14 +673,20 @@ describeEachProvider(
             answer(fixture.questions[1]!).confirmedBasis,
           )
           await expect(
-            operations.append(
+            appendFollowup(
+              operations,
               fixture.nodeRunId,
               { ...request, categoryPath: ['Scope', 'unknown'] },
               editor,
             ),
           ).rejects.toThrow('not found')
           await expect(
-            operations.append(fixture.nodeRunId, { ...request, instruction: 'other' }, editor),
+            appendFollowup(
+              operations,
+              fixture.nodeRunId,
+              { ...request, instruction: 'other' },
+              editor,
+            ),
           ).rejects.toThrow('request ID')
         })
 
@@ -694,9 +725,9 @@ describeEachProvider(
             clarifyFollowupContext(snapshot.questions, snapshot.drafts, ['Scope']),
           ),
         }
-        const outcome = ops
-          .append(fixture.nodeRunId, request, editor)
-          .catch((error: unknown) => error)
+        const outcome = appendFollowup(ops, fixture.nodeRunId, request, editor).catch(
+          (error: unknown) => error,
+        )
         await started
         if (effect === 'edit')
           await saveClarifyDraft({
@@ -725,7 +756,8 @@ describeEachProvider(
         expect((await store.read(fixture.nodeRunId, target)).canAppend).toBe(false)
       await expect(store.read(fixture.nodeRunId, ['Scope extra'])).rejects.toThrow('not found')
       await expect(
-        followups(store, { generate: async () => generated }).append(
+        appendFollowup(
+          followups(store, { generate: async () => generated }),
           fixture.nodeRunId,
           { requestId: randomUUID(), categoryPath: ['Scope'], instruction: '', basis: 'stale' },
           editor,

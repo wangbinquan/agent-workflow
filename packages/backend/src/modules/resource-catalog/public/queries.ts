@@ -34,8 +34,6 @@ import type {
   ValidateWorkflowDraftCatalogInput,
   GetWorkgroupCatalogInput,
   WorkgroupCatalogDetail,
-  ResourceSummary,
-  CatalogResourceRef,
   ResourceSummaryPage,
   ResourceSummaryQuery,
 } from './types'
@@ -43,7 +41,6 @@ import type {
 /** Provider-neutral classic-six selector shared by Intent selection and dump. */
 export interface ResourceCatalogQuery {
   listVisible(context: QueryContext, query: ResourceSummaryQuery): Promise<ResourceSummaryPage>
-  getVisibleSummary(context: QueryContext, ref: CatalogResourceRef): Promise<ResourceSummary | null>
 }
 
 export interface AgentQueries {

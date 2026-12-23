@@ -47,7 +47,7 @@ export type OidcProviderWriteResult<T> =
 
 export interface OidcProviderRepository {
   list(): Promise<ReadonlyArray<OidcProviderPersistenceRecord>>
-  listEnabled(): Promise<ReadonlyArray<OidcProviderPersistenceRecord>>
+
   findById(id: string): Promise<OidcProviderPersistenceRecord | null>
   findBySlug(slug: string): Promise<OidcProviderPersistenceRecord | null>
   insert(

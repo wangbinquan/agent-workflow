@@ -8,8 +8,6 @@ export function createUnboundCodeHistoryReader(): CodeHistoryQueryReader {
     throw new CodeHistoryReadError('code-history-reader-unbound', 'installation binding required')
   }
   return {
-    rows: unbound,
-    find: unbound,
     workItems: { readPage: unbound },
     attempts: { load: unbound },
     deliveries: { recent: unbound, byCorrelation: unbound, failures: unbound },

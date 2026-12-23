@@ -80,13 +80,6 @@ export function composeSkillMemoryFusionParticipantFactory(): SkillMemoryFusionP
             .where(inArray(memories.id, [...ids]))
           return Object.freeze(ids)
         },
-        async reassignFusedSkill(input: { readonly memoryId: string; readonly skillId: string }) {
-          const { memories } = tablesOf(transaction)
-          await transaction
-            .update(memories)
-            .set({ fusedIntoSkillId: input.skillId })
-            .where(eq(memories.id, input.memoryId))
-        },
       })
     },
   })

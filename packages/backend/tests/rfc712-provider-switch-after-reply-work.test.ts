@@ -75,7 +75,6 @@ async function openSwitchFixture(
   const release = Promise.withResolvers<void>()
   const dispatched = options.dispatched ?? []
   const dispatcher: WebhookDispatcher = {
-    dispatch: async () => {},
     dispatchSubscription: async (input: unknown) => {
       await options.holdDispatch
       dispatched.push(JSON.stringify((input as { deliveryId?: string }).deliveryId ?? 'event'))

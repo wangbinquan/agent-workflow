@@ -34,13 +34,10 @@ function owners(): MaintenanceOwnerCommands {
     atomicApply: { converge: unexpected },
     intent: {
       scratch: { sweep: unexpected },
-      recovery: { bootTurnIds: unexpected, recover: unexpected },
+      recovery: { recover: unexpected },
     },
     pluginGenerationGc: { command: { run: unexpected }, executionFence: unexpected },
-    integration: {
-      gcWebhookDeliveries: unexpected,
-      recoverInterruptedWebhookDeliveries: unexpected,
-    },
+    integration: { gcWebhookDeliveries: unexpected },
     taskRecovery: taskRecovery({}),
     taskArchive: {
       runSweep: unexpected,

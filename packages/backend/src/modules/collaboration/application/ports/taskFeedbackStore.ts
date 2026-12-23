@@ -20,5 +20,4 @@ export interface TaskFeedbackStore {
   markDistilled(id: string, distillJobId: string): Promise<void>
   getById(id: string): Promise<TaskFeedback | null>
   listByTask(taskId: string): Promise<readonly TaskFeedback[]>
-  listRecent(limit: number): Promise<readonly TaskFeedback[]>
 }

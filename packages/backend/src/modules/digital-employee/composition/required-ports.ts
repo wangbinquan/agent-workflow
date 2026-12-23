@@ -287,11 +287,6 @@ export interface ReactionRetryFeedbackReaderV1 {
   read(ref: ReactionRetryFeedbackRef): Promise<string | null>
 }
 
-/** DE 拥有、DE 自己消费：把诊断 ref 解回正文落 `round.outputJson` 与 `blockReason`。 */
-export interface ReactionDiagnosticsReaderV1 {
-  read(ref: ReactionDiagnosticsRef): Promise<string | null>
-}
-
 /**
  * DE 拥有、**TaskExecution 消费**：provider 把失败详情交给数字员工裁剪并按内容地址存档，
  * 执行 snapshot 上只回 ref（G5「port 上只传 ref」）。裁剪规则（R1–R5）在数字员工侧

@@ -21,10 +21,4 @@ export interface EventResponseRuleStorePort {
     readonly now: number
   }): Promise<EventResponseRuleRecord | null>
   remove(id: string): Promise<boolean>
-  recordResult(input: {
-    readonly id: string
-    readonly state: 'launched' | 'failed'
-    readonly error: string | null
-    readonly now: number
-  }): Promise<void>
 }

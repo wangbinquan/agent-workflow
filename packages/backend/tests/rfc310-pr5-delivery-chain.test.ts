@@ -46,6 +46,7 @@ import { buildPr3Fixture, type ProviderPr3Fixture as Pr3Fixture } from './helper
 import { reconcilerPortsFor } from './helpers/developmentAutomation'
 import { describeEachProvider } from './helpers/eachProvider'
 import { wsRef } from './helpers/workspaceRefs'
+import { missionEffectState } from './helpers/developmentEffects'
 
 const TREE = 't'.repeat(40)
 const COMMIT = 'c'.repeat(40)
@@ -752,7 +753,7 @@ describeEachProvider('rfc310 pr5 — publish chain through reconcile rounds', (h
     const r = await runMissionReconcile(deps, seeded.missionId)
     expect(r).toMatchObject({ kind: 'decided', handled: 'collected' })
     expect(commits).toHaveLength(1)
-    expect((await fx.store.getEffect(prepared.effect.id))!.state).toBe('confirmed')
+    expect(await missionEffectState(fx.db, seeded.missionId, prepared.effect.id)).toBe('confirmed')
     expect((await currentCells(fx, seeded.missionId))['__delivery.publishState']).toMatchObject({
       value: 'committed',
     })
@@ -785,7 +786,7 @@ describeEachProvider('rfc310 pr5 — publish chain through reconcile rounds', (h
     const after = (await fx.store.getMission(seeded.missionId))!
     expect(after.status).toBe('blocked')
     expect(after.blockCode).toBe('delivery-intent-drift:candidate-commit')
-    expect((await fx.store.getEffect(prepared.effect.id))!.state).toBe('failed')
+    expect(await missionEffectState(fx.db, seeded.missionId, prepared.effect.id)).toBe('failed')
   }, 120_000)
 
   test('push CAS refusal (remote-head-changed) fails the effect and blocks typed', async () => {

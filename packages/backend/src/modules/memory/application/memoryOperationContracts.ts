@@ -29,7 +29,6 @@ export interface MemoryDistillWorker {
     candidatesCreated: number
   }>
   recoverRunning(): Promise<{ recovered: number }>
-  listJobs(filter?: { readonly status?: string }): Promise<MemoryDistillJob[]>
 }
 
 export interface MemoryDistillWorkerOptions {

@@ -133,9 +133,6 @@ export function composeStandaloneResourcePackageApplyMaintenance(input: {
   readonly db: PersistenceDb
   readonly appHome: string
   readonly pluginsDir: string
-  readonly activitySource?: Parameters<
-    typeof composeResourcePackageApplyMaintenance
-  >[0]['activitySource']
   readonly artifacts?: ResourcePackageApplyArtifactRecoveryPort
   readonly recoveryEffectsFactory?: ResourcePackageRecoveryEffectsFactory
   readonly now?: () => number
@@ -145,7 +142,6 @@ export function composeStandaloneResourcePackageApplyMaintenance(input: {
   requireExclusiveRecoverySelection(input)
   return composeResourcePackageApplyMaintenance({
     db: input.db,
-    activitySource: input.activitySource,
     artifacts:
       input.artifacts ??
       composeLocalResourcePackageArtifactRecovery({

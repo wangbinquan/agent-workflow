@@ -17,11 +17,13 @@ import { createMissionPersistence } from '@/modules/development-automation/infra
 import { createPlaybookSagaPersistence } from '@/modules/development-automation/infrastructure/playbookSagaStore'
 import { insertUploadPlan } from '@/modules/development-automation/infrastructure/uploadPlanStore'
 import {
+  claimUploadSessions,
   createUploadSessionPersistence,
   UPLOAD_SESSION_TTL_MS,
 } from '@/modules/development-automation/infrastructure/uploadSessionStore'
 import type { UploadSessionPersistence } from '@/modules/development-automation/application/ports/uploadSessionStore'
 import { describeEachProvider } from './helpers/eachProvider'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 
 const T0 = 1_700_000_000_000
 
@@ -98,6 +100,11 @@ function put(
   })
 }
 
+/** The claim as the launch transaction makes it. */
+function claim(db: PersistenceDb, input: Parameters<typeof claimUploadSessions>[1]) {
+  return databaseSessionFor(db).transaction((tx) => claimUploadSessions(tx, input))
+}
+
 async function codeOf(fn: () => Promise<unknown>): Promise<string> {
   try {
     await fn()
@@ -135,7 +142,7 @@ describeEachProvider('RFC-359 W4-D11 —— 上传会话 store', (harness) => {
     const mine = await put(store)
     const foreign = await put(store, { actorUserId: 'u-2' })
     const claimed = await put(store)
-    await store.claimUploads({ missionId, actorUserId: 'u-1', uploadRefs: [claimed.id], now: T0 })
+    await claim(harness.db, { missionId, actorUserId: 'u-1', uploadRefs: [claimed.id], now: T0 })
 
     await store.deleteUpload(mine.id, 'u-1')
     expect(await store.getUpload(mine.id)).toBeNull()
@@ -153,7 +160,7 @@ describeEachProvider('RFC-359 W4-D11 —— 上传会话 store', (harness) => {
     const a = await put(store)
     const b = await put(store)
     const stolen = await put(store)
-    await store.claimUploads({
+    await claim(harness.db, {
       missionId: thief,
       actorUserId: 'u-1',
       uploadRefs: [stolen.id],
@@ -161,7 +168,7 @@ describeEachProvider('RFC-359 W4-D11 —— 上传会话 store', (harness) => {
     })
     expect(
       await codeOf(() =>
-        store.claimUploads({
+        claim(harness.db, {
           missionId: mission,
           actorUserId: 'u-1',
           uploadRefs: [a.id, b.id, stolen.id],
@@ -178,14 +185,14 @@ describeEachProvider('RFC-359 W4-D11 —— 上传会话 store', (harness) => {
     const store = createUploadSessionPersistence(harness.db)
     const mission = await newMission(harness.db)
     const row = await put(store)
-    const first = await store.claimUploads({
+    const first = await claim(harness.db, {
       missionId: mission,
       actorUserId: 'u-1',
       uploadRefs: [row.id],
       now: T0,
     })
     expect(first).toMatchObject([{ id: row.id, state: 'claimed', claimedByMissionId: mission }])
-    const replay = await store.claimUploads({
+    const replay = await claim(harness.db, {
       missionId: mission,
       actorUserId: 'u-1',
       uploadRefs: [row.id],
@@ -196,7 +203,7 @@ describeEachProvider('RFC-359 W4-D11 —— 上传会话 store', (harness) => {
     const expiring = await put(store)
     expect(
       await codeOf(() =>
-        store.claimUploads({
+        claim(harness.db, {
           missionId: mission,
           actorUserId: 'u-1',
           uploadRefs: [expiring.id],
@@ -208,7 +215,7 @@ describeEachProvider('RFC-359 W4-D11 —— 上传会话 store', (harness) => {
     for (const ref of [foreign.id, 'no-such-ref']) {
       expect(
         await codeOf(() =>
-          store.claimUploads({
+          claim(harness.db, {
             missionId: mission,
             actorUserId: 'u-1',
             uploadRefs: [ref],
@@ -226,7 +233,7 @@ describeEachProvider('RFC-359 W4-D11 —— 上传会话 store', (harness) => {
     const stale = await put(store, { now: T0 })
     const staleToo = await put(store, { now: T0 + 1 })
     const claimedStale = await put(store, { now: T0 })
-    await store.claimUploads({
+    await claim(harness.db, {
       missionId: mission,
       actorUserId: 'u-1',
       uploadRefs: [claimedStale.id],
@@ -503,7 +510,7 @@ describeEachProvider('RFC-359 W4-D11 —— Playbook saga 持久化', (harness) 
       submittedRevision: 'r1',
       now: T0 + 1,
     })
-    expect(await saga.getApprovalSagaByStepRun(step.row.id)).toMatchObject({
+    expect(await saga.getApprovalSaga(`ap-a-${missionId}`)).toMatchObject({
       latestStatus: 'pending',
       correlationRef: 'corr-1',
       externalRequestRef: 'ext-1',

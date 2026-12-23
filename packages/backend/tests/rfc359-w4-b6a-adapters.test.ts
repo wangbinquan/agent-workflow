@@ -306,8 +306,9 @@ describeEachProvider('RFC-359 W4-B6a —— 工作区维护与仓库工作区存
 })
 
 describeEachProvider('RFC-359 W4-B6a —— 事件响应规则存储', (harness) => {
-  test('建 / 读 / 列 / 匹配 / 单调修订更新 / 结果记录 / 删', async () => {
+  test('建 / 读 / 列 / 匹配 / 单调修订更新 / 读回结果 / 删', async () => {
     const db = harness.db
+    const { eventResponseRules } = tablesOf(db)
     const owner = await seedUser(db)
     const rules = createEventResponseRuleStore(db)
     const id = `rule_${ulid()}`
@@ -349,7 +350,11 @@ describeEachProvider('RFC-359 W4-B6a —— 事件响应规则存储', (harness)
     const updated = await rules.update({ ...base, now: 10, draft: { ...draft, name: 'renamed' } })
     expect(updated).toMatchObject({ name: 'renamed', updatedAt: 11 })
     expect(await rules.update({ ...base, id: 'missing', draft })).toBeNull()
-    await rules.recordResult({ id, now: 12, state: 'launched', error: null })
+    // The last result is written with the work intent that started it; the rule store only reads it.
+    await db
+      .update(eventResponseRules)
+      .set({ lastFiredAt: 12, lastStatus: 'launched', lastError: null })
+      .where(eq(eventResponseRules.id, id))
     expect(await rules.get(id)).toMatchObject({
       lastFiredAt: 12,
       lastStatus: 'launched',

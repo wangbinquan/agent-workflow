@@ -7,11 +7,10 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import {
-  createResourcePackageApplyActivityRegistry,
-  type ResourcePackageApplyArtifactRecoveryPort,
-  type ResourcePackageApplyJournalPort,
-  type ResourcePackageApplyJournalSnapshot,
+import type {
+  ResourcePackageApplyArtifactRecoveryPort,
+  ResourcePackageApplyJournalPort,
+  ResourcePackageApplyJournalSnapshot,
 } from '../src/modules/resource-catalog/application/resourcePackageMaintenance'
 import { resourcePackageSkillRecoveryDisposition } from '../src/modules/resource-catalog/domain/resourcePackageSkillRecovery'
 
@@ -113,15 +112,6 @@ describe('RFC-349 provider-neutral Resource Package maintenance', () => {
     expect(settled).toEqual([])
   })
 
-  test('pairs the PostgreSQL writer lease with one closed read-only query', () => {
-    const registry = createResourcePackageApplyActivityRegistry()
-    const lease = registry.tracker.enter('apply-1')
-    expect(registry.query.activeApplyIds()).toEqual(['apply-1'])
-    lease.leave()
-    lease.leave()
-    expect(registry.query.activeApplyIds()).toEqual([])
-  })
-
   test('cleans historical skill artifacts without reopening deleted or newer owners', () => {
     expect(
       resourcePackageSkillRecoveryDisposition({
@@ -193,7 +183,6 @@ describe('RFC-349 provider-neutral Resource Package maintenance', () => {
       composition.match(/export function composeResourcePackageApplyMaintenance\(/g),
     ).toHaveLength(1)
     expect(composition).toContain('scene: createResourcePackageRecoveryScene(recovery)')
-    expect(composition).toContain('activityTracker: activity.tracker')
     expect(composition.match(/journal: createResourcePackageApplyJournalPort\(/g)).toHaveLength(1)
     expect(journalSource).toContain('createResourcePackageAtomicJournal(db)')
     expect(

@@ -14,14 +14,13 @@ import type {
   EmployeeTypePackageDescriptor,
   EmployeeTypeRef,
   ExactResourceRef,
-  GlobalExecutionPolicy,
   LaneAdapterBinding,
   ToolRegistrationContent,
   ToolValidationReceipt,
 } from '../../domain/model'
 import type { DigitalEmployeeAuthoringService } from '../authoringService'
 import type { DigitalEmployeeRuntimeService } from '../runtimeService'
-import type { EmployeeCaseLaunchInput, EmployeeCaseProjectionDocument } from './caseRuntime'
+import type { EmployeeCaseProjectionDocument } from './caseRuntime'
 import type { EmployeeInputUploadRecord } from './inputUploadStore'
 import type { DigitalEmployeeMigrationStatus } from './writerCutoverPersistence'
 
@@ -85,13 +84,6 @@ export interface EmployeeDefinitionView {
   readonly visibility: 'private' | 'public'
   readonly createdAt: number
   readonly updatedAt: number
-}
-
-export interface ExecutionPolicyView {
-  readonly revision: number
-  readonly content: GlobalExecutionPolicy
-  readonly contentDigest: string
-  readonly publishedAt: number
 }
 
 export interface DigitalEmployeeCommands {
@@ -184,7 +176,7 @@ export interface DigitalEmployeeQueries {
     readonly ownerUserId: string | null
     readonly visibility: 'private' | 'public'
   } | null>
-  getExecutionPolicy(): Promise<ExecutionPolicyView>
+
   getMigrationStatus(): Promise<DigitalEmployeeMigrationStatus>
 }
 
@@ -209,7 +201,6 @@ export interface DigitalEmployeeModule {
   }
   readonly runtime: {
     readonly commands: {
-      launch(input: EmployeeCaseLaunchInput): Promise<EmployeeCaseProjectionDocument>
       launchWork(input: {
         readonly employeeId: string
         readonly intake: unknown
@@ -239,15 +230,11 @@ export interface DigitalEmployeeModule {
         caseId: string,
         userId: string,
       ): ReturnType<DigitalEmployeeRuntimeService['getCaseMemberRole']>
-      listCases(employeeId?: string, state?: string): Promise<string>
+
       listTerminalOutcomeGroups(): Promise<string>
       listCasePage(
         input: Parameters<DigitalEmployeeRuntimeService['listCasePage']>[0],
       ): Promise<string>
-      findByExternalSubject(
-        subjectType: string,
-        subjectRef: string,
-      ): Promise<EmployeeCaseProjectionDocument | null>
     }
     readonly worker: {
       runOneOutbox(): Promise<'completed' | 'retried' | 'idle'>

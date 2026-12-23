@@ -296,7 +296,6 @@ test('worker serialization snapshots the spawn-time fence and validates the comp
     discardPlugin: async () => {},
     publishSkill: async () => {},
     discardSkill: async () => {},
-    discardLegacy: async () => {},
   }
   let disposed = false
   const scope = openMaintenanceWorkerEffectsScope({

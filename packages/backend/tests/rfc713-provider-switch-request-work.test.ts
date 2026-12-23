@@ -81,6 +81,7 @@ import { getTask } from './helpers/taskDetailRead'
 import { createUser } from './helpers/userFixture'
 import { useScopedEnv } from './helpers/scopedEnv'
 import { graphFixture, bookingView } from './helpers/graphDesign'
+import { appendFollowup } from './helpers/clarifyFollowups'
 
 const scopedEnv = useScopedEnv()
 const dirs: string[] = []
@@ -271,7 +272,6 @@ describeEachProvider(
       const request = await fixture.request()
 
       expect(await followup.start(fixture.nodeRunId, request, editor)).toEqual({ state: 'running' })
-      const settled = followup.append(fixture.nodeRunId, request, editor)
       expect(admission.control.inFlight()).toEqual({ 'clarify-followup': 1 })
 
       const { drained, ms } = await closeAndDrain(admission.control)
@@ -280,7 +280,6 @@ describeEachProvider(
       expect(ms).toBeGreaterThanOrEqual(30)
       expect(model.runs[0]!.signal.reason).toBe(APPLICATION_WORK_CLOSED_REASON)
       expect(activity.current(fixture.nodeRunId)).toBeUndefined()
-      await expect(settled).rejects.toMatchObject({ code: 'clarify-followup-canceled' })
       expect(followup.status(fixture.nodeRunId)).toMatchObject({
         requestId: request.requestId,
         state: 'failed',
@@ -296,7 +295,7 @@ describeEachProvider(
       // The source serves again: the same request id (a freeze is not a user's cancel) generates and appends.
       admission.control.reopen()
       expect(await followup.start(fixture.nodeRunId, request, editor)).toEqual({ state: 'running' })
-      const again = followup.append(fixture.nodeRunId, request, editor)
+      const again = appendFollowup(followup, fixture.nodeRunId, request, editor)
       model.runs[1]!.finish(generated)
       expect(await again).toEqual({ questionIds: [`fq-${request.requestId}-0`] })
       // The work settles a beat after the request's answer (its change frame goes out first).
@@ -313,9 +312,7 @@ describeEachProvider(
         code: 'database-maintenance',
         category: 'unavailable',
       })
-      await expect(followup.append(fixture.nodeRunId, request, editor)).rejects.toMatchObject({
-        code: 'database-maintenance',
-      })
+
       expect(activity.current(fixture.nodeRunId)).toBeUndefined()
       expect(model.runs).toHaveLength(0)
       expect(followup.status(fixture.nodeRunId)).toBeUndefined()
@@ -328,14 +325,14 @@ describeEachProvider(
       const { followup, admission } = followupOperations(fixture.store, model.generator)
       const first = await fixture.request()
       await followup.start(fixture.nodeRunId, first, editor)
-      const appended = followup.append(fixture.nodeRunId, first, editor)
+      const appended = appendFollowup(followup, fixture.nodeRunId, first, editor)
       model.runs[0]!.finish(generated)
       expect(await appended).toEqual({ questionIds: [`fq-${first.requestId}-0`] })
       await eventually(() => Object.keys(admission.control.inFlight()).length === 0, 'settle')
 
       const second = await fixture.request()
       await followup.start(fixture.nodeRunId, second, editor)
-      const canceled = followup.append(fixture.nodeRunId, second, editor)
+      const canceled = appendFollowup(followup, fixture.nodeRunId, second, editor)
       await followup.cancel(fixture.nodeRunId, second.requestId)
       await expect(canceled).rejects.toMatchObject({ code: 'clarify-followup-canceled' })
       expect(model.runs[1]!.signal.reason).not.toBe(APPLICATION_WORK_CLOSED_REASON)

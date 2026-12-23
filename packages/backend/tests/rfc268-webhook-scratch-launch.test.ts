@@ -16,11 +16,7 @@ import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { readTaskFixtures } from './helpers/model'
 
-import {
-  isTerminalTaskStatus,
-  webhookTriggerContextOf,
-  type CodeHostEvent,
-} from '@agent-workflow/shared'
+import { isTerminalTaskStatus, type CodeHostEvent } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
@@ -37,6 +33,7 @@ import {
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
 import { composeTaskExecutionTestRuntime } from './helpers/taskExecutionTestTopology'
 import { createUser } from './helpers/userFixture'
+import { composeWebhookPath } from './helpers/webhookPath'
 import {
   createSqliteWebhookTaskExecutionParticipant,
   noDigitalEmployeeWorkStart,
@@ -124,7 +121,7 @@ test('RFC-268 · workflow / agent / workgroup webhook fires create real empty sc
       )
 
       const box = createSecretBoxFromKey(Buffer.alloc(32, 8))
-      const { webhookEndpoints, webhookTriggers, users, webhookDeliveries } = tablesOf(db)
+      const { webhookEndpoints, webhookTriggers, users, webhookTriggerFires } = tablesOf(db)
       const { tasks } = tablesOf(db)
       await insertOne(db, webhookEndpoints, {
         id: 'ep-rfc268',
@@ -204,15 +201,6 @@ test('RFC-268 · workflow / agent / workgroup webhook fires create real empty sc
         author: { username: 'developer' },
         raw: {},
       }
-      const deliveryId = ulid()
-      await insertOne(db, webhookDeliveries, {
-        id: deliveryId,
-        endpointId: endpoint.id,
-        eventUuid: event.eventUuid,
-        status: 'received',
-        eventType: event.eventType,
-        repoPath: event.repoPath,
-      })
       const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
         db,
         createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
@@ -238,19 +226,34 @@ test('RFC-268 · workflow / agent / workgroup webhook fires create real empty sc
         ...identityDependencies,
         getDefaultRuntime: async () => RUNTIME,
       })
-      await dispatcher.dispatch({ deliveryId, endpoint, event })
+      await (await composeWebhookPath(db, dispatcher)).deliver(endpoint.id, event)
 
       const launched = await readTaskFixtures(db)
       expect(launched).toHaveLength(3)
-      expect(new Set(launched.map((task) => task.webhookTriggerId))).toEqual(
+      const fires = await db.select().from(webhookTriggerFires)
+      expect(new Set(fires.map((fire) => fire.triggerId))).toEqual(
         new Set(triggerRows.map((row) => row.id)),
       )
-      const expectedTriggerContext = webhookTriggerContextOf(event)
-      for (const task of launched) {
+      expect(new Set(fires.map((fire) => fire.taskId))).toEqual(
+        new Set(launched.map((task) => task.id)),
+      )
+      const triggerContexts = launched.map((task) => JSON.parse(task.triggerContextJson!))
+      for (const [index, task] of launched.entries()) {
         // All three execution kinds receive the same complete nested context,
         // including the bounded event_json field.
-        expect(JSON.parse(task.triggerContextJson!)).toEqual(expectedTriggerContext)
-        expect(JSON.parse(task.triggerContextJson!)).toHaveProperty('trigger.webhook.event_json')
+        expect(triggerContexts[index]).toEqual(triggerContexts[0])
+        expect(triggerContexts[index]).toMatchObject({
+          trigger: {
+            webhook: {
+              event_type: 'pipeline_failed',
+              repo_path: 'platform/api',
+              repo_http_url: 'https://gitlab.invalid/platform/api.git',
+              branch: 'feature/rfc268',
+              pipeline_status: 'failed',
+            },
+          },
+        })
+        expect(triggerContexts[index]).toHaveProperty('trigger.webhook.event_json')
         expect(task.spaceKind).toBe('scratch')
         expect(task.gitUserName).toBe('RFC 268 Git Owner At Fire')
         expect(task.gitUserEmail).toBe('owner.fire@example.test')

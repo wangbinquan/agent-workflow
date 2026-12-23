@@ -90,7 +90,7 @@ export interface FetchUserinfoInput {
 
 /**
  * HTTP layer only: returns the raw userinfo JSON object. Claims extraction
- * (subjectClaim / usernameClaim semantics) lives in auth/oidc/identity.ts —
+ * (subjectClaim / usernameClaim semantics) lives in ./identity.ts —
  * keeping it there keeps the dependency direction identity → tokens acyclic.
  */
 export async function fetchUserinfo(input: FetchUserinfoInput): Promise<unknown> {

@@ -339,12 +339,6 @@ describeEachProvider('module contract: code-capability historical reads', (harne
         },
       },
       {
-        async rows() {
-          throw failure
-        },
-        async find() {
-          throw failure
-        },
         workItems: {
           async readPage() {
             throw failure

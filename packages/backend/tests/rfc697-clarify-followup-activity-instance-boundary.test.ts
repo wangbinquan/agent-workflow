@@ -392,7 +392,6 @@ const entry = (requestId: string, abort = new AbortController()): ClarifyFollowu
   abort,
   generating: true,
   accepted: Promise.resolve({ state: 'running' }),
-  result: Promise.resolve({ questionIds: [] }),
 })
 const refusal = (fn: () => unknown) => {
   try {
