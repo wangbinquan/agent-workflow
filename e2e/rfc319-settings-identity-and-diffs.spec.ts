@@ -30,7 +30,7 @@ import { liveSqlitePath } from './storage'
 //     （`webhookEndpoints.ts:87-97` 明确禁止用 `c.req.url`）。没配的时候产品必须
 //     **老实说「还给不出完整 URL」并给出路径**，而不是拿请求头拼一个看起来对、
 //     实际打不到的地址出来。这条与 `/.well-known/mcp` 的规则**故意不同**
-//     （`routes/publicOrigin.ts:17-24`），本用例把两者放在同一次请求里对照。
+//     （`platform/http/publicOrigin.ts`），本用例把两者放在同一次请求里对照。
 //   * 【UX-39】在线圆点随 `/ws/presence` 实时增删。既有 IAM-42 锁的是**权限门**
 //     （撤权后 4403 关连接、圆点消失），**没有任何用例让第二个账号真的上线 / 下线过**。
 //     它坏掉的形态是：圆点永远停在页面加载那一刻的快照，越看越像「大家都不在线」。
@@ -44,7 +44,7 @@ import { liveSqlitePath } from './storage'
 //   * 【TASK-35】变更页签的主链（真工作树 → 接口 → 面板）已由 REPO-X2 覆盖。
 //     真缺的两薄片：**作用域切换**（今天只有 `e2e/rfc250-*` 用 `page.route` 灌假
 //     数据点过那个下拉，从没走过真实的 `scope=node`）与 **1 MiB 截断提示**
-//     （`util/git.ts:2263-2273`）。后者坏掉时用户拿到的是一份**被悄悄砍掉尾巴**的
+//     （`modules/source-control/infrastructure/local/gitRepository.ts`）。后者坏掉时用户拿到的是一份**被悄悄砍掉尾巴**的
 //     diff，看起来完整。
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链——外链会被 CI 的
@@ -62,21 +62,21 @@ import { liveSqlitePath } from './storage'
 //   packages/frontend/src/components/settings/CodeHostsSection.tsx:317-359 删除的两步确认（impact → digest 重来）
 //   packages/frontend/src/components/settings/CodeHostsSection.tsx:519-552 ConfirmDialog 的描述与 removeConfirmAgain
 //   packages/backend/src/modules/integration/infrastructure/codeHost/connections.ts:446-499 remove()：撤销确认摘要 + 连带删除个人凭据
-//   packages/backend/src/services/webhookEndpoints.ts:87-97              ingressUrl 只由 publicBaseUrl 拼，缺就是 null
+//   packages/backend/src/modules/integration/application/webhookEndpoints.ts#ingressUrlOf  ingressUrl 只由 publicBaseUrl 拼，缺就是 null
 //   packages/frontend/src/components/WebhookEndpointCard.tsx:416-440     有 URL 给复制按钮，没有就给告警条 + 路径
-//   packages/backend/src/routes/publicOrigin.ts:17-24,77-94              /.well-known/mcp 与 webhook 入站 URL 的**不同**规则
+//   packages/backend/src/platform/http/publicOrigin.ts  /.well-known/mcp 与 webhook 入站 URL 的**不同**规则
 //   packages/frontend/src/hooks/usePresence.ts:52-66,105-131             presence.changed 增量 → store → 圆点
 //   packages/frontend/src/components/PresenceDot.tsx:14-28               online/offline/undefined 三态渲染
 //   packages/backend/src/modules/identity-access/domain/userPresence.ts:9,26-48  连接计数 + 60s 宽限
 //   packages/frontend/src/routes/intent.detail.tsx:624,1184-1212         draft===null 时按 journey.reason 选空态文案
-//   packages/backend/src/services/intent/journey.ts:34-70                journey.reason 的唯一产地
+//   packages/backend/src/modules/intent/domain/journey.ts#projectIntentJourney  journey.reason 的唯一产地
 //   packages/frontend/src/components/IntentMountDialog.tsx:61-82,103     未决 delta 回填 + replacesChangeId
 //   packages/backend/src/services/intent/workingSet.ts:494-521           一条未决变更；replacesChangeId 才允许顶掉
 //   packages/frontend/src/routes/tasks.detail.tsx:441-455,1248-1258      scope=node:<runId> → structural-diff 查询
 //   packages/backend/src/modules/workspace-insight/application/structuralDiff/taskStructuralDiff.ts:329-488
 //                                                                        node 作用域的 between / to-worktree 解析
 //   packages/backend/src/modules/workspace-insight/application/structuralDiff/nodeScope.ts:27-41 resolveNodeScope
-//   packages/backend/src/util/git.ts:2263-2273                           worktreeDiff 的 1 MiB 上限 + truncated
+//   packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts  worktreeDiff 的 1 MiB 上限 + truncated
 //   packages/frontend/src/components/changes/ChangeReviewPanel.tsx:615-620 截断提示条
 //
 // 与既有覆盖的分工（务必不要重复）：
@@ -1432,7 +1432,7 @@ test('RFC-319 CFG-X6：没配 publicBaseUrl 时 webhook 端点老实说「还给
       '粘进 GitLab 之后每一条投递都石沉大海',
   ).toHaveCount(0)
 
-  // —— 两条规则的差异（routes/publicOrigin.ts:17-24 明确写下的设计）：
+  // —— 两条规则的差异（platform/http/publicOrigin.ts 明确写下的设计）：
   //    同一次请求带着反代头，`/.well-known/mcp` 会**采纳**它（读者此刻正握着这条连接），
   //    而 webhook 入站 URL **仍然是 null**（那条地址要长期有效，猜出来的比诚实的空更坏）。
   const proxied = await api<Array<{ id: string; ingressUrl: string | null }>>(

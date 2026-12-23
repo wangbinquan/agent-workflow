@@ -24,9 +24,9 @@
 // 上去」。
 //
 // 判据取自源码单一事实源：
-//   services/workgroup/configActions.ts:457-461  最后一个人类成员被移除 ⇒ 触发撤销
+//   modules/task-execution/application/workgroup/taskRoomCommands.ts#createWorkgroupTaskRoomCommands  最后一个人类成员被移除 ⇒ 触发撤销
 //   services/workgroup/lifecycle.ts:355-385      round → canceled、park run → canceled + errorMessage='wg-clarify-disabled'
-//   services/clarify/rounds.ts:305-321           canceled/abandoned 轮才带 sealedCause，逐字取自 park run
+//   modules/collaboration/infrastructure/clarifyRounds.ts#getClarifyRoundDetail  canceled/abandoned 轮才带 sealedCause，逐字取自 park run
 //   services/workgroup/lifecycle.ts:471          没有人类成员 ⇒ 不再邀请提问
 //   routes/clarify.detail.tsx:886-895            按 sealedCause 选文案（wg-clarify-disabled ⇒ roundDismissedNoHuman）
 

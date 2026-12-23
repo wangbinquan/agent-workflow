@@ -86,9 +86,8 @@ describe('RFC-383 single employee and lexical work-start forwarding', () => {
 
 describe('RFC-344 —— MCP 不再拥有第二个进程级绑定入口', () => {
   test('旧 dispatch root 消失，server 只创建 direct bound operation invoker', async () => {
-    const { existsSync, readFileSync } = await import('node:fs')
+    const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
-    expect(existsSync(resolve(import.meta.dir, '..', 'src', 'mcp', 'dispatch.ts'))).toBe(false)
     const server = readFileSync(
       resolve(import.meta.dir, '..', 'src', 'bootstrap', 'httpApplication.ts'),
       'utf8',

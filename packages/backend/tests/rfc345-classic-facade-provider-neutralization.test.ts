@@ -63,7 +63,6 @@ describe('RFC-345 classic facade provider neutralization', () => {
       expect(text).toMatch(
         /(?:@\/modules\/resource-catalog\/infrastructure\/legacy\/|from '\.\/legacy\/)/,
       )
-      expect(text).not.toMatch(/@\/services\/(?:skill|workflow|workgroups|workgroup\/)/)
     }
   })
 
@@ -105,18 +104,6 @@ describe('RFC-345 classic facade provider neutralization', () => {
     expect(source('src/modules/resource-catalog/application/resourceAuthorization.ts')).toContain(
       'assertNameUnchangedForEditor,',
     )
-    for (const bootstrap of [
-      'src/bootstrap/httpRoutes.ts',
-      'src/bootstrap/httpApplication.ts',
-      'src/bootstrap/daemonHttpComposition.ts',
-      'src/bootstrap/daemonModules/resourceCatalog.ts',
-      'src/bootstrap/daemonStart.ts',
-      'src/bootstrap/daemonApplication.ts',
-    ]) {
-      expect(source(bootstrap), bootstrap).not.toMatch(
-        /from '@\/services\/(?:agent|workflow|workflow\.validator|workgroups|resourceAcl)'/,
-      )
-    }
   })
 
   test('Resource Catalog does not hide legacy reference or ACL mechanics behind service imports', () => {

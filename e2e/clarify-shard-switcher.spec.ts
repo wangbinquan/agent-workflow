@@ -15,7 +15,7 @@
 // 于是两个 worker 同时反问就正好构成这个形态。
 //
 // 判据取自源码单一事实源：
-//   services/workgroup/launch.ts:93        全组共用一个 WG_CLARIFY_NODE_ID
+//   modules/task-execution/domain/workgroupRuntimeConfig.ts#buildWorkgroupHostSnapshot  全组共用一个 WG_CLARIFY_NODE_ID
 //   services/scheduler.ts:1389             轮次带上 node_run 的 shardKey（worker park ⇒ 任务卡 id）
 //   routes/clarify.detail.tsx:448-458      同 task + 同 clarify 节点、待答 ≥2 才渲染切换器
 //   routes/clarify.detail.tsx:803-828      每项 data-shard-key + aria-current，跳转到该轮自己的详情页

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const sourceRoot = resolve(import.meta.dir, '../src')
@@ -21,18 +21,12 @@ describe('RFC-345 MCP and Plugin provider-neutral compatibility facades', () => 
     for (const relative of ['modules/resource-catalog/application/mcps/probeRecords.ts']) {
       expect(source(relative), relative).not.toMatch(DATABASE_MECHANISM)
     }
-
-    expect(existsSync(resolve(sourceRoot, 'services/mcp.ts'))).toBe(false)
-    expect(existsSync(resolve(sourceRoot, 'services/plugin.ts'))).toBe(false)
     expect(source('modules/resource-catalog/inbound/http/pluginRoutes.ts')).toContain(
       'PluginOperationDescriptors',
     )
     expect(source('modules/resource-catalog/inbound/http/pluginRoutes.ts')).toContain(
       'PluginQueries',
     )
-    // RFC-467: the MCP / plugin closure helpers (only the RFC-349 injection oracle used them) moved to the test helpers.
-    expect(existsSync(resolve(sourceRoot, 'services/mcpClosure.ts'))).toBe(false)
-    expect(existsSync(resolve(sourceRoot, 'services/pluginClosure.ts'))).toBe(false)
   })
 
   test('probe persistence has closed DTOs and real SQLite/PostgreSQL adapters', () => {
@@ -64,9 +58,6 @@ describe('RFC-345 MCP and Plugin provider-neutral compatibility facades', () => 
   })
 
   test('generation GC delegates provider reads to the module-owned command', () => {
-    // RFC-456: the `services/pluginGenerationGc.ts` compatibility wrapper is retired; its maintenance binding moved
-    // into the owner's composition (its other exports were identity forwards of the ones already there).
-    expect(existsSync(resolve(sourceRoot, 'services/pluginGenerationGc.ts'))).toBe(false)
     const binding = source('modules/resource-catalog/composition/pluginGenerationGc.ts')
 
     expect(binding).toContain('command: PluginGenerationGcCommand')

@@ -1,15 +1,14 @@
 // RFC-446 — 仓库 refs / files 读取归 source-control（RFC-294 W4 B / D 第十二步）。
 //
 // 锁四件事：
-// ① 位置：`services/repo.ts` 不存在；两个读取与已登记目录判定在 source-control 的
-//    `infrastructure/local/repositoryIntrospection.ts`。
-// ② 引用：源码里没有任何文件 import 旧路径（census 的 AST 提取；别名与相对路径都认，带负对照）；新文件只由 source-control
-//    的 mirrors 装配取用；`routes/repos.ts` 不 import `services/`，也不再收仓库存储。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
+// ② 仓库路由取 `RepositoryMirrors`，不收仓库存储。
 // ③ 判定只在一处：`isKnownRepoPath` 只在新文件声明，`repo-path-unknown` 只在新文件抛出。
 // ④ 行为：`?path=` 读取先判定再读（未登记目录在任何 git 调用前被拒，已登记目录及其子目录进入读取，已登记目录每次现取）；
 //    单机 mirrors 的 `local` 由它装配；路由把 `?path=` 原样交给 `local`，判定顺序不变。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { RepoRefsResponse } from '@agent-workflow/shared'
 import { Hono, type Context } from 'hono'
@@ -28,7 +27,6 @@ import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const OLD_PATH = 'services/repo'
 const NEW_FILE = 'modules/source-control/infrastructure/local/repositoryIntrospection'
 
 /** 不存在的目录：读取在 `requireGitRepo` 的存在性检查处就答 `repo-path-missing`，用例不会真的跑 git。 */
@@ -80,45 +78,11 @@ async function codeOf(run: () => Promise<unknown>): Promise<string> {
   return (await rejectionOf(run)).code
 }
 
-describe('RFC-446 —— 位置', () => {
-  test('services/repo.ts 不再存在，读取与判定在 source-control 的本地适配器', () => {
-    expect(existsSync(join(SRC, `${OLD_PATH}.ts`))).toBe(false)
-    expect(existsSync(join(SRC, `${NEW_FILE}.ts`))).toBe(true)
-  })
-})
-
 describe('RFC-446 —— 引用', () => {
-  test('源码里没有文件 import 旧路径；新文件只由 source-control 的 mirrors 装配取用', () => {
-    const files = walk(SRC)
-    expect(files.length).toBeGreaterThan(500)
-    const offenders: string[] = []
-    const importers: string[] = []
-    for (const path of files) {
-      for (const specifier of specifiersOf(path)) {
-        const target = targetOf(path, specifier)
-        if (target === OLD_PATH) offenders.push(`${srcRelative(path)} -> ${specifier}`)
-        if (target === NEW_FILE) importers.push(srcRelative(path))
-      }
-    }
-    expect(offenders).toEqual([])
-    // 非空对照：判据确实认得出新文件的引用方。
-    expect(importers).toEqual(['modules/source-control/composition/repositoryMirrors.ts'])
-  }, 60_000)
-
-  test('负对照：同一判据认得出别名与相对路径两种写法，且不把同前缀的兄弟文件当成旧路径', () => {
-    const probe = join(SRC, 'routes', 'probe.ts')
-    expect(targetOf(probe, '@/services/repo')).toBe(OLD_PATH)
-    expect(targetOf(probe, '../services/repo.ts')).toBe(OLD_PATH)
-    expect(targetOf(probe, '@/services/repoGroup')).not.toBe(OLD_PATH)
-    expect(targetOf(probe, '@/services/repoCredentials')).not.toBe(OLD_PATH)
-    expect(targetOf(probe, 'node:path')).toBeNull()
-  })
-
-  test('仓库路由（RFC-578 起在 source-control 的 inbound 里）不 import services/，也不再收仓库存储', () => {
+  test('仓库路由取 RepositoryMirrors，不收仓库存储', () => {
     const targets = targetsOf('modules/source-control/inbound/http/repoRoutes.ts')
     // 非空对照：路由取本模块端口里的 RepositoryMirrors（RFC-578 之前经 source-control 的 public/types）。
     expect(targets).toContain('modules/source-control/application/ports/repositoryMirrors')
-    expect(targets.filter((target) => target.startsWith('services/'))).toEqual([])
     expect(
       readFileSync(join(SRC, 'modules/source-control/inbound/http/repoRoutes.ts'), 'utf8'),
     ).not.toContain('RepositoryWorkspaceStore')

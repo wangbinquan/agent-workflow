@@ -50,7 +50,7 @@
 //   packages/backend/src/routes/intentSessions.ts:242-291 —— page/limit/cursor
 //   packages/backend/src/services/intent/session.ts:101-137 —— keyset 排序与游标
 //   packages/backend/src/services/intent/session.ts:280-296 —— title 截断 / turnSeq=2
-//   packages/backend/src/services/intent/journey.ts:34-70 —— 阶段投影
+//   packages/backend/src/modules/intent/domain/journey.ts#projectIntentJourney —— 阶段投影
 //   packages/backend/src/platform/errors/domainErrors.ts:46-51 —— ValidationError ⇒ 422
 //
 // 故障注入一律走请求层（page.route），不改 stub 文件：本仓既有手法，且

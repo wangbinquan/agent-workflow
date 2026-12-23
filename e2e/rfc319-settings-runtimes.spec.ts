@@ -33,7 +33,7 @@
 //   packages/backend/src/routes/runtimes.ts:268-334            POST /api/runtimes：保存前 smoke 预检 → createRuntime → cacheRuntimeProbe
 //   packages/backend/src/routes/runtimes.ts:372-394            POST /:name/enabled
 //   packages/backend/src/routes/runtimes.ts:395-422            DELETE /:name（默认 + 5 个 config 字段 + 代理引用一起扫）
-//   packages/backend/src/routes/runtimes.ts:424-486            POST /:name/probe + withRuntimeProbeConfigFence 的两处 runtime-probe-stale
+//   packages/backend/src/modules/runtime-management/application/runtimeManagement.ts  POST /:name/probe + withRuntimeProbeConfigFence 的两处 runtime-probe-stale
 //   packages/backend/src/routes/runtime.ts:57-72               GET /api/runtime/models 失败 → 502（脱敏）
 //   packages/backend/src/routes/config.ts:65-77                默认运行时必须指向 enabled 行
 //   packages/backend/src/services/runtimeRegistry.ts:967-1002  setRuntimeEnabled：有效默认不可停用（409）
@@ -77,7 +77,7 @@ const NO_PATH = 'e2e-nopath'
  * 用例从不真的执行它（CFG-12 只保存、CFG-13 只在探测半空中改这一行）。
  *
  * **必须逐平台成立**：写入闸 `validateBinaryPath`
- * （packages/backend/src/services/runtimeRegistry.ts:567-588）对绝对路径只收
+ * （packages/backend/src/modules/runtime-management/application/runtimeBinary.ts#validateBinaryPath）对绝对路径只收
  * **canonical** 形式——`resolve(p) === p`，否则 422 `runtime-binary-invalid`。
  * 这个判据是平台相关的：原先写死的 `/bin/echo` 在 win32 上 `isAbsolute()` 为真
  * （无盘符的根路径也算绝对），但 `path.win32.resolve('/bin/echo')` 会补上当前

@@ -63,12 +63,7 @@ export function platformWebSocketFindings(path: string, text: string): string[] 
             : null
     if (specifier !== null) {
       const target = targetOf(path, specifier)
-      if (
-        target !== null &&
-        /^(?:modules|ws|mcp|services|routes|auth|platform\/persistence\/sqlite)(?:\/|$)/.test(
-          target,
-        )
-      )
+      if (target !== null && /^(?:modules|platform\/persistence\/sqlite)(?:\/|$)/.test(target))
         findings.push(`${path}: import ${specifier}`)
     }
     // A permission literal (`'<domain>:<action>'`) in a value position: type positions (`LiteralTypeNode`) and module
@@ -223,7 +218,6 @@ describe('RFC-650 ④ 负对照', () => {
   test('判据认得出模块 import、权限字面量与按频道名分支；类型位置与普通字符串不算', () => {
     const probe = [
       "import type { X } from '@/modules/identity-access/public/participants'",
-      "import { y } from '../../ws/registry'",
       "const p = actor.permissions.has('resource-acl:bypass')",
       "if (ws.data.channel.kind === 'presence') {}",
       "switch (kind) { case 'task': break }",
@@ -233,7 +227,6 @@ describe('RFC-650 ④ 负对照', () => {
     ].join('\n')
     expect(platformWebSocketFindings(`${PLATFORM_WS}/probe.ts`, probe)).toEqual([
       `${PLATFORM_WS}/probe.ts: import @/modules/identity-access/public/participants`,
-      `${PLATFORM_WS}/probe.ts: import ../../ws/registry`,
       `${PLATFORM_WS}/probe.ts: literal 'resource-acl:bypass'`,
       `${PLATFORM_WS}/probe.ts: compares a channel name`,
       `${PLATFORM_WS}/probe.ts: case 'task'`,

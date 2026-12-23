@@ -57,15 +57,15 @@ import { liveSqlitePath } from './storage'
 //   packages/frontend/src/components/fusion/FuseDialog.tsx:100-109        POST /api/fusions → 跳详情页
 //   packages/frontend/src/components/home/CapabilityGrid.tsx:60-69,105-120 memory 磁贴 + 计数
 //   packages/backend/src/services/overview.ts:195-198                     磁贴数字 = 可见的 **approved**
-//   packages/backend/src/routes/memories.ts:120-126                       非 bypass 账号看不到 candidate
+//   packages/backend/src/modules/memory/inbound/http/memoryRoutes.ts#mountMemoryRoutes  非 bypass 账号看不到 candidate
 //   packages/frontend/src/hooks/useMemoryWs.ts:55-67                      七个 memory.* 变体的失效规则表
 //   packages/frontend/src/lib/query-client.ts:46-48                       refetchOnWindowFocus:false（无轮询兜底）
 //   packages/frontend/src/hooks/useWebSocket.ts:82-95                     auth store 一变，整个连接池强制重连
-//   packages/backend/src/ws/registry.ts:818-847                           /ws/memories 逐帧 scope 过滤
-//   packages/backend/src/ws/registry.ts:848-872                           /ws/memory-distill-jobs 升级门
-//   packages/backend/src/ws/server.ts:199-225                             升级门失败 403 / 非握手 426
+//   packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts  /ws/memories 逐帧 scope 过滤
+//   packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts#buildRealtimeWebSocketChannels  /ws/memory-distill-jobs 升级门
+//   packages/backend/src/platform/websocket/server.ts#buildWebSocketAdapter  升级门失败 403 / 非握手 426
 //   packages/backend/src/services/memory.ts:778-795                       canViewMemory：repo/global 全员，agent 随资源
-//   packages/backend/src/services/memory.ts:621                           archive 发 memory.archived
+//   packages/backend/src/modules/memory/infrastructure/memoryCatalogOperations.ts#composeMemoryCatalogOperations  archive 发 memory.archived
 //   packages/backend/src/routes/fusions.ts:115-131                        /api/fusions/pending-count
 //   packages/shared/src/schemas/permission.ts:915-923                     guest 预设没有 memory:read
 //   packages/shared/src/schemas/permission.ts:1064-1089                   manager 才有 memory-distill-jobs:manage
@@ -564,7 +564,7 @@ test('RFC-319 MEM-14: 未经人审的候选不进普通用户的读面——他�
   browser,
 }) => {
   // 服务端事实先立起来：同一时刻，管理员数得到 2 条，普通用户一条都读不到
-  // （routes/memories.ts:120-126 的 dropCandidates）。
+  // （modules/memory/inbound/http/memoryRoutes.ts#mountMemoryRoutes 的 dropCandidates）。
   expect(
     (await listMemories('candidate')).length,
     '前提：库里应当正好有 2 条候选，否则下面的对照没有基线',
@@ -916,7 +916,7 @@ test('RFC-319 MEM-46: 没有 memory-distill-jobs:manage 的人连不上蒸馏任
   browser,
 }) => {
   // ── ① 服务端那一半 ────────────────────────────────────────────────────
-  // `/ws/*` 的升级在 Bun.serve 的 fetch 里完成（ws/server.ts:104-226），升级门
+  // `/ws/*` 的升级在 Bun.serve 的 fetch 里完成（platform/websocket/server.ts），升级门
   // 不过就直接回 403 + `permission-required`，**根本不会走到** server.upgrade()。
   // 所以一个普通 GET 就能把这道门单独打出来：门不过 = 403，门过了但不是握手 = 426。
   // 这一对取值把「被权限拒了」和「压根没这条通道 / 请求形状不对」分得干干净净。
@@ -1055,7 +1055,7 @@ test('RFC-319 MEM-X5: /ws/memories 逐帧过滤——看不见那个 scope 的�
     await openRawMemoryFeed(adminPage, daemon.token)
 
     // 两条连接都真的**被服务端接受**了：hello 帧是升级门通过之后才发的
-    // （ws/registry.ts:1128）。只看 onopen 不够——一条被立刻拒掉的连接也会先 open
+    // （platform/websocket/registry.ts#gatedSubscribe）。只看 onopen 不够——一条被立刻拒掉的连接也会先 open
     // 再 close，而那种连接收不到任何后续帧，下面的「没收到」就成了空话。
     for (const [who, target] of [
       ['陌生人', strangerPage],

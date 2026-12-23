@@ -773,7 +773,7 @@ async function startDaemonWithPortAllocator(
             language: 'en-US',
             theme: 'light',
             // RFC-319 R1：只有开了 `AW_E2E_ROUTE_JOURNAL` 才提到 debug，
-            // 否则与今天逐字节相同。start.ts:375-378 的
+            // 否则与今天逐字节相同。bootstrap/daemonStart.ts#startCommand 的
             // `if (config.logLevel !== 'info')` 决定了写非 info 才会改级别。
             logLevel: harnessLogLevel(),
           },

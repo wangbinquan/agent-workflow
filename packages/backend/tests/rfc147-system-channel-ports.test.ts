@@ -197,10 +197,6 @@ describe('RFC-147 ratchet — 六处私有拷贝消亡防回潮', () => {
   })
 
   test('taskQuestionDispatch 第四变体删除，改共享谓词', () => {
-    // RFC-454: the `services/taskQuestionDispatch` re-export is deleted; consumers take the implementation.
-    expect(
-      existsSync(resolve(import.meta.dir, '..', 'src', 'services', 'taskQuestionDispatch.ts')),
-    ).toBe(false)
     // RFC-689: the upstream frontier (the channel-edge skip) moved to the question dispatch's domain rules.
     const implementation = read(
       'packages/backend/src/modules/collaboration/domain/questionDispatchPlan.ts',

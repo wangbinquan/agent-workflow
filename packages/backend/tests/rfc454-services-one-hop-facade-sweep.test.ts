@@ -1,8 +1,9 @@
 // RFC-454 — `services/` 一跳转出清仓（RFC-294 W9-D 第一步）。
 //
 // 锁四件事：
-// ① 30 个只做 `export … from` 的转出与 resource-catalog legacy 目录里随之失去消费方的 3 个文件已删除，`src/` 与用例里零 import
-//    （census AST，别名与相对路径都认，带负对照）；余下 3 个转出（RFC-466 删去 `services/workgroups`，RFC-467 删去两个技能转出）的生产消费方清单精确相等（不增）。
+// ① 余下 3 个转出（RFC-466 删去 `services/workgroups`，RFC-467 删去两个技能转出）的生产消费方清单精确相等（不增）。
+//    旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 被转出藏住的越界依赖按真实使用者下沉后的行为不变：task-execution `domain/clarifyRules` 的四个澄清判定、resource-catalog
 //    `domain/callClosure` 的闭包编解码与边键、平台 `scriptInterpreter` 的解释器登记、shared 的 workgroup 宿主节点 id 与
 //    collaboration `domain` 的澄清提问者键、shared 的 `stringifyWorkflowYaml` / `extractWorkflowAgentRefs`。
@@ -36,7 +37,6 @@ import { backendUnits, importEdges, repoTsFiles, sourceUnit } from './architectu
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const TESTS = resolve(import.meta.dir)
 const RC = 'modules/resource-catalog/'
 
 const DELETED = [
@@ -131,19 +131,11 @@ function importsMatching(
   })
 }
 
-const isDeleted = (target: string) => DELETED.includes(target)
-const DELETED_PREFILTER = /(?:services|legacy)\//
-
 describe('RFC-454 —— 转出删除', () => {
   test('30 个转出与 3 个失去消费方的 legacy 文件都不存在', () => {
     for (const file of DELETED)
       expect([file, existsSync(join(SRC, `${file}.ts`))]).toEqual([file, false])
   })
-
-  test('src/ 与用例里零 import 这些文件', () => {
-    expect(importsMatching(walk(SRC), isDeleted)).toEqual([])
-    expect(importsMatching(walk(TESTS), isDeleted, DELETED_PREFILTER)).toEqual([])
-  }, 60_000)
 
   test('余下 3 个转出的生产消费方精确相等（不增）', () => {
     const files = walk(SRC)
@@ -155,14 +147,6 @@ describe('RFC-454 —— 转出删除', () => {
       expect([facade, observed]).toEqual([facade, [...consumers].sort()])
     }
   }, 60_000)
-
-  test('负对照：判据认得出别名与相对路径，也不误伤同前缀的文件', () => {
-    const probe = join(SRC, 'modules', 'collaboration', 'infrastructure', 'probe.ts')
-    expect(isDeleted(targetOf(probe, '@/services/taskQuestions') ?? '')).toBe(true)
-    expect(isDeleted(targetOf(probe, '../../../services/clarify/service.ts') ?? '')).toBe(true)
-    expect(isDeleted(targetOf(probe, './taskQuestions') ?? '')).toBe(false)
-    expect(isDeleted(targetOf(probe, '@/services/taskQuestionsExtra') ?? '')).toBe(false)
-  })
 })
 
 describe('RFC-454 —— 澄清判定（task-execution domain）', () => {
@@ -327,16 +311,6 @@ describe('RFC-454 —— 原位置不再导出迁走的名字', () => {
         'findClarifyNode',
       ),
     ).toBe(false)
-    // RFC-466: the freeze-walk oracle now lives in the test helpers.
-    const legacyClosure = readFileSync(join(TESTS, 'helpers/legacyCallClosure.ts'), 'utf8')
-    for (const name of [
-      'parseCallClosure',
-      'callEdgeKey',
-      'FrozenCallClosure',
-      'FrozenWorkgroupGroupSchema',
-    ])
-      expect([name, exportsName(legacyClosure, name)]).toEqual([name, false])
-    expect(exportsName(legacyClosure, 'freezeCallClosure')).toBe(true)
     const scriptRun = source('modules/task-execution/infrastructure/local/scriptRun.ts')
     for (const name of ['INTERPRETER_SPEC', 'resolveScriptInterpreter', 'ResolvedInterpreter'])
       expect([name, exportsName(scriptRun, name)]).toEqual([name, false])
@@ -360,9 +334,7 @@ describe('RFC-454 —— 原位置不再导出迁走的名字', () => {
         files,
         (target) =>
           target.startsWith('modules/task-execution/') ||
-          target.startsWith('modules/resource-catalog/') ||
-          target === 'services/scriptRun' ||
-          target === 'services/workflow.yaml',
+          target.startsWith('modules/resource-catalog/'),
       ),
     ).toEqual([])
   })

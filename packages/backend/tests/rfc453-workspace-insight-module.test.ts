@@ -1,8 +1,9 @@
 // RFC-453 — workspace-insight 一族归新模块 workspace-insight（RFC-294 W4 B / D 第十八步、E5）。
 //
 // 锁五件事：
-// ① 旧文件（`services/` 下 32 + 2 个、code-capability 的产物存储 7 个）已删除，`src/` 下零引用（census AST，别名与相对路径
-//    都认，带负对照）；`routes/` 下零个文件 import `services/`（W4 B / D 的路由退出条件）；source-control 不 import workspace-insight。
+// ① source-control 不 import workspace-insight。
+//    旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 分析引擎的语法表与 shared 的扩展名表逐项相等，source-control 类索引遍历的判定 `langIdForPath(extname(name))` 与原来的
 //    `resolveLang(name) !== null` 逐例等价（点文件、多点名、大小写、无扩展名）；resolveLang 落在 domain、不用 `node:path`，
 //    取扩展名与原来的 posix `extname` 逐例相同。
@@ -13,7 +14,7 @@
 // 系统运行时快照与 task-execution 的叙述运行；路由不再读任务 DTO，触发按任务 id。
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { extname, join, posix, relative, resolve } from 'node:path'
 import {
   canonicalRepoKeys,
@@ -39,53 +40,6 @@ import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/censu
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const SD = 'services/structuralDiff/'
-const CC = 'modules/code-capability/'
-const REMOVED = [
-  ...[
-    'assemble',
-    'baseline',
-    'bodyDelta',
-    'callGraph/classIndex',
-    'callGraph/expandService',
-    'callGraph/extractCalls',
-    'callGraph/service',
-    'classGraph',
-    'deep/deepImpact',
-    'deep/indexCache',
-    'deep/indexers',
-    'deep/runner',
-    'deep/scip',
-    'deep/service',
-    'deps/diff',
-    'deps/manifests',
-    'digest',
-    'gitBackend',
-    'impact',
-    'lang/extract',
-    'lang/grammars',
-    'lang/mask',
-    'lang/parser',
-    'lang/queries',
-    'refSelect',
-    'service',
-    'store',
-  ].map((file) => SD + file),
-  'services/codeIntel/codeIntel',
-  'services/codeIntel/fileSymbols',
-  'services/codeIntel/snapshot',
-  'services/changeNarrative',
-  'services/worktreeFileContent',
-  'services/repoLabels',
-  'services/reviewRoundStart',
-  CC + 'application/ports/codeReviewArtifacts',
-  CC + 'infrastructure/local/fileCodeReviewArtifacts',
-  CC + 'infrastructure/crewstation/objectCodeReviewArtifacts',
-  CC + 'infrastructure/crewstation/codeReviewObjectSweep',
-  CC + 'composition/codeReviewArtifacts',
-  CC + 'composition/crewstationCodeReviewArtifacts',
-  CC + 'public/participants',
-]
 
 function walk(dir: string): string[] {
   return repoTsFiles(dir)
@@ -111,39 +65,13 @@ function importsMatching(files: readonly string[], matches: (target: string) => 
       .map((specifier) => `${relative(SRC, path)} -> ${specifier}`)
   })
 }
-
-const isRemoved = (target: string) => REMOVED.includes(target)
-const isLegacy = (target: string) => target.startsWith('services/')
 const isWorkspaceInsight = (target: string) => target.startsWith('modules/workspace-insight/')
 
 describe('RFC-453 —— 引用', () => {
-  test('旧文件已删除，src/ 下零引用', () => {
-    for (const file of REMOVED) expect(existsSync(join(SRC, `${file}.ts`)), file).toBe(false)
-    expect(importsMatching(walk(SRC), isRemoved)).toEqual([])
-  }, 60_000)
-
-  test('routes/ 已清空（RFC-641），没有文件能从那里 import services/（W4 B / D 路由退出条件）', () => {
-    // RFC-641 moved the last route out; git keeps no empty directory, so the directory itself is gone.
-    expect(existsSync(join(SRC, 'routes'))).toBe(false)
-  })
-
   test('source-control 不 import workspace-insight（只有 workspace-insight → source-control 是给出的边）', () => {
     expect(
       importsMatching(walk(join(SRC, 'modules', 'source-control')), isWorkspaceInsight),
     ).toEqual([])
-  })
-
-  test('负对照：判据认得出别名与相对路径，也不误伤同前缀的文件', () => {
-    const probe = join(SRC, 'routes', 'probe.ts')
-    expect(isRemoved(targetOf(probe, '@/services/structuralDiff/service') ?? '')).toBe(true)
-    expect(isRemoved(targetOf(probe, '../services/codeIntel/snapshot.ts') ?? '')).toBe(true)
-    expect(isRemoved(targetOf(probe, '@/services/structuralDiff/serviceExtra') ?? '')).toBe(false)
-    expect(isLegacy(targetOf(probe, '../services/legacyProbe') ?? '')).toBe(true)
-    expect(isLegacy(targetOf(probe, '@/modules/task-execution/public/queries') ?? '')).toBe(false)
-    const scProbe = join(SRC, 'modules', 'source-control', 'infrastructure', 'probe.ts')
-    expect(
-      isWorkspaceInsight(targetOf(scProbe, '../../workspace-insight/public/types') ?? ''),
-    ).toBe(true)
   })
 })
 
@@ -352,7 +280,6 @@ describe('RFC-453 —— 路由与新入口', () => {
       /const narrativeCfg = await deps\.configuration\.read\(\)\n\s*await changeNarrativeAccess\.requireMember\(requestPrincipalOf<Actor>\(c\), id\)\n\s*const state = await workspaceInsight\.triggerChangeNarrative\(id, \{/,
     )
     expect(route).not.toContain('operations.get(')
-    expect(route).not.toContain('@/services/')
   })
 
   test('时间线比较器经 task-execution public/queries；repo key 经 shared', () => {

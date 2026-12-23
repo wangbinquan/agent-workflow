@@ -71,7 +71,7 @@ import { liveSqlitePath } from './storage'
 //     `rfc319-task-list-and-filters.spec.ts:307-358` 的做法）。
 //  3. **DE-08 的两半分别落在 UI 与接口面**：program 的编辑器（语言、程序内容、契约夹具
 //     实跑）只有浏览器能走完；而「没有 `scripts:author` 的人被挡住」需要第二个身份，
-//     `actorForToolAuthoring`（`routes/digitalEmployees.ts:51-64`）是 transport 层的判据，
+//     `actorForToolAuthoring`（`modules/digital-employee/inbound/http/digitalEmployeeRoutes.ts`）是 transport 层的判据，
 //     接口面就是它的完整用户面。
 
 import { taskFixtureSql } from './fixtures/model'
@@ -110,7 +110,7 @@ const RUN_TAG = `${Date.now().toString(36)}${Math.random().toString(36).slice(2,
  * 材料准备工具用的确定性脚本（node 运行时）。
  *
  * 输出形状必须逐字符合 `development.prepare-materials.result.v2`——发布前平台会**真的跑
- * 一遍**这个脚本并校验它的 stdout（`taskExecutionAdapter.ts:265-281` 的
+ * 一遍**这个脚本并校验它的 stdout（`modules/execution-contract/application/validateProgramFixture.ts#validateProgramFixture` 的
  * `program-fixture-exact-output`）。同 `e2e/rfc319-de-case-and-wizard.spec.ts:66`。
  */
 const PROGRAM_FIXTURE = `process.stdout.write(JSON.stringify({ outcome: 'completed' }))`
@@ -819,7 +819,7 @@ test('RFC-319 DE-08: program 工具要 scripts:author 才能写，workflow 工�
   //    `scripts:author` 字段门（`modules/resource-catalog/domain/scriptAuthorGate.ts:46`），与本条要证的
   //    「工具类型门」无关；混在一起会让下面那句「不需要 scripts:author」失去指向。
   //    闭合判据是 text 输入 `prompt` + 输出端口 `agent-result`
-  //    （`taskExecutionAdapter.ts:39-86` 的三条）。
+  //    （`modules/resource-catalog/domain/executionContractWorkflow.ts#inspectExecutionContractWorkflowDefinition` 的三条）。
   const workflow = await api<{ id: string; version: number }>('/api/workflows', {
     method: 'POST',
     body: {

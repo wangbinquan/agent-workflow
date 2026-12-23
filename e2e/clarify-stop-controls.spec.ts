@@ -16,9 +16,9 @@
 // 全部意义；只断言接口 200 的话，这条覆盖是空的。
 //
 // 判据取自源码单一事实源：
-//   routes/taskClarifyDirective.ts:65-118   set：成员门 + 取值校验 + 提问节点校验
+//   modules/collaboration/inbound/http/taskClarifyDirectiveRoutes.ts#mountTaskClarifyDirectiveRoutes  set：成员门 + 取值校验 + 提问节点校验
 //   routes/taskClarifyDirective.ts:53-62    list：{ nodeId: directive } 映射
-//   services/scheduler.ts:6297-6301         nodeStopOverride 强制关掉追问（self 与 cross 皆然）
+//   modules/task-execution/engine/node/agent-single/runAgentSingleNode.ts#runAgentSingleNode  nodeStopOverride 强制关掉追问（self 与 cross 皆然）
 //   shared/prompt.ts:981-984                追问协议块里的 `<workflow-clarify nonce=...>` 格式示例
 //   routes/clarify.detail.tsx:1085-1120     停止澄清的二次确认弹窗与两个按钮
 
@@ -301,7 +301,7 @@ test('开关一旦置 stop：即使用户按的是「继续追问」，下一轮
   //     那两项（`contextDirective` 与 `nodeStopOverride`）按源码注释本就是**冗余**的，
   //     单打一项另一项顶上——这是纵深防御，不是覆盖空洞。
   //   * 两项一起打掉 ⇒ 仍**不红**：STOP 那句话根本不从这条 oracle 来，
-  //     而来自 `shouldInjectStopNotice` 那条独立的 trailer 路径（scheduler.ts:6354-6357）。
+  //     而来自 `shouldInjectStopNotice` 那条独立的 trailer 路径（modules/task-execution/engine/node/agent-single/runAgentSingleNode.ts#runAgentSingleNode）。
   //   * 打掉 trailer 路径 ⇒ **红在下面这条**。
   //   * 强行把追问通道打开 ⇒ **红在上面的等待里**（节点会继续提问、永远不 done），
   //     这正是用户看到的形态：开关按了，它还在问。

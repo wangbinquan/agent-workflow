@@ -57,9 +57,9 @@ import { liveSqlitePath } from './storage'
 //   * 日志级别热应用：packages/backend/src/routes/config.ts:110-113
 //   * 逐请求 debug 日志：packages/backend/src/platform/http/requestLog.ts
 //   * 日志级别与 logFile 的关系：packages/backend/src/platform/logging/logger.ts:57-65、100-110
-//   * webhook 保留期保存门：packages/backend/src/routes/config.ts:79-90
+//   * webhook 保留期保存门：packages/backend/src/modules/system-operations/application/applicationConfiguration.ts#createApplicationConfiguration
 //   * 默认运行时 → 运行时行 → 冻结进 node_run：
-//     packages/backend/src/services/runtimeRegistry.ts:429-459、
+//     packages/backend/src/modules/runtime-management/application/runtimeRegistry.ts#createRuntimeRegistryApplication、
 //     packages/backend/src/services/scheduler.ts:1221-1223
 //   * Git 分区四个旋钮：packages/frontend/src/routes/settings.tsx:841-931
 //   * 分区最小写入白名单：packages/frontend/src/lib/settings-drafts.ts:110-121
@@ -566,7 +566,7 @@ test.describe('RFC-319 settings', () => {
     ).toEqual({ enabled: false, intervalMs: 1_800_000, onlyRecentDays: 9 })
 
     // ② 三个标量各自落库。检出策略是唯一能让「不要碰子模块」这个诉求生效的旋钮
-    //    （services/gitRepoCache.ts:462-470 从磁盘上的这份配置读它）。
+    //    （modules/source-control/infrastructure/local/submoduleParams.ts#submoduleConfigFromDisk 从磁盘上的这份配置读它）。
     expect(
       after['gitRecurseSubmodules'],
       '子模块检出策略没落库 ⇒ 用户在设置里选了 never，克隆时照样递归拉子模块',
@@ -644,7 +644,7 @@ test.describe('RFC-319 settings', () => {
         `seed agent ${agentName}`,
       )
       // 这条用例的全部意义建立在「这个代理自己没有指定运行时」上
-      // （agents.runtime NULL = 继承 config.defaultRuntime，db/schema.ts:44-49）。
+      // （agents.runtime NULL = 继承 config.defaultRuntime，modules/resource-catalog/infrastructure/persistence/schema.ts）。
       const stored = querySqlite<{ runtime: string | null }>(
         dbPath(daemon),
         `SELECT runtime FROM agents WHERE id = '${agent.id}'`,

@@ -390,14 +390,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     ]) {
       expect(domain).not.toContain(forbiddenImport)
     }
-
-    expect(existsSync(resolve(sourceRoot, 'services/resourceAccessPolicy.ts'))).toBe(false)
-    // RFC-466: the services/resourceAcl compatibility facade is retired — its consumers take resource-catalog's own
-    // contracts — so no facade is left that could hold ACL implementation.
-    expect(existsSync(resolve(sourceRoot, 'services/resourceAcl.ts'))).toBe(false)
-    expect(existsSync(resolve(sourceRoot, 'services/resourceAclIdentityPersistence.ts'))).toBe(
-      false,
-    )
     const digitalEmployeeCommands = readFileSync(
       resolve(sourceRoot, 'modules/digital-employee/public/commands.ts'),
       'utf8',
@@ -416,7 +408,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/application/resourceAcl.ts'),
       'utf8',
     )
-    expect(application).not.toContain("from '@/ws/")
     expect(application).not.toContain("from '@/platform/websocket/")
 
     const applicationInfrastructureImports = sources
@@ -506,7 +497,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       ),
     ).toContain('nextCursor')
     expect(catalog).toContain('afterCondition(')
-    expect(catalog).not.toContain("from '@/services/")
   })
 
   test('T4d memory scope authorization consumes the named participant through exact pairs', () => {
@@ -842,11 +832,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       ),
       'utf8',
     )
-    const dependencies = readFileSync(
-      // RFC-492: the policy bundle is assembled by bootstrap.
-      resolve(sourceRoot, 'bootstrap/taskExecutionResourceDependencies.ts'),
-      'utf8',
-    )
     const resources = readFileSync(
       resolve(sourceRoot, 'modules/task-execution/infrastructure/taskExecutionResources.ts'),
       'utf8',
@@ -933,8 +918,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(composition).toContain('createTaskExecutionResourceSnapshotInTx(')
     expect(adapter).toContain('authority !== options.authority')
     expect(adapter).toContain("throw new Error('foreign-task-execution-authority')")
-    expect(adapter).not.toContain("from '@/services/")
-    expect(dependencies).not.toContain("from '@/services/resourceAcl'")
     expect(resources).not.toContain('modules/resource-catalog/composition')
     expect(resources).toContain('export function createTaskAgentResourceSession(')
     expect(task).not.toContain('participant.loadAuthorized')
@@ -1043,12 +1026,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/inbound/http/operationRefs.ts'),
       'utf8',
     )
-    const routeDispatcher = readFileSync(
-      resolve(import.meta.dir, 'helpers/routeOperationDispatcher.ts'),
-      'utf8',
-    )
 
-    expect(route).not.toContain("from '@/services/mcp'")
     expect(route).not.toContain('AppDeps')
     expect(route).toContain('McpOperationDescriptors')
     expect(route).toContain(
@@ -1092,7 +1070,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(repository).toContain("from './mcpPersistence'")
     expect(persistence).toContain("import { sha256Hex } from '@/platform/contracts/hash'")
     expect(repository).not.toContain("createHash('sha256')")
-    expect(repository).not.toContain("from '@/services/")
     expect(repository).not.toMatch(/PostgresqlDatabaseClient|\bDbClient\b|dbTxSync/)
     expect(composition).toContain('createMcpRepository({')
     expect(composition).toContain('createMcpApplication')
@@ -1109,16 +1086,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       expect(mcpBindings).toContain(operationId)
     }
     expect(operations).toContain('mcp-catalog.rename-mcp.v1')
-    // RFC-392: both providers pass the app and identity runtime from the single graph entry.
-    expect(routeDispatcher).toContain('const { app, identityAccess } = input')
-    expect(routeDispatcher).toMatch(
-      /input:\s*\{\s*readonly app: Hono\s+readonly identityAccess: IdentityAccessRuntime\s*\}/,
-    )
-    expect(routeDispatcher).not.toContain('AppDeps')
-    expect(routeDispatcher).not.toContain('createIdentityAccessRuntime')
-    expect(routeDispatcher).toContain('admitTestDirectAuthority(')
-    expect(routeDispatcher).toContain('createBoundOperationInvoker(app, identity.actor)')
-    expect(routeDispatcher).not.toContain('mcpTestOperationActor(actor)')
   })
 
   test('T5-P/T8 descriptor-backed HTTP binding executes the owned aggregate', () => {
@@ -1153,8 +1120,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
 
-    expect(route).not.toContain("from '@/services/plugin'")
-    expect(route).not.toContain("from '@/services/pluginInstaller'")
     expect(route).not.toContain('AppDeps')
     expect(route).toContain('PluginOperationDescriptors')
     expect(route).toContain('PluginQueries')
@@ -1190,7 +1155,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(repository).toContain("from './pluginPersistence'")
     expect(persistence).toContain("import { sha256Hex } from '@/platform/contracts/hash'")
     expect(repository).not.toContain("createHash('sha256')")
-    expect(repository).not.toContain("from '@/services/")
     expect(composition).toContain('createPluginRepository')
     expect(composition).toContain('createPluginApplication')
     expect(composition).toContain('composeProviderResourceAclOperationApplication')
@@ -1200,7 +1164,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     // RFC-525: the installer is required; the composition no longer builds the local one.
     expect(composition).toContain('installer: input.installer,')
     expect(composition).not.toContain('?? createLocalPluginInstaller()')
-    expect(composition).not.toContain("from '@/services/pluginInstaller'")
     expect(composition).toContain('application.commands')
     expect(composition).toContain('application.updateCommands')
     expect(operations).toContain('updateCommands.checkUpdate')
@@ -1264,7 +1227,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
 
-    expect(route).not.toContain("from '@/services/workgroups'")
     expect(route).toContain('WorkgroupOperationDescriptors')
     expect(route).toContain('WorkgroupQueries')
     expect(route).not.toContain('WorkgroupAclIdentityParticipant')
@@ -1312,7 +1274,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(repository).toContain("from './workgroupPersistence'")
     expect(repository).toContain('workgroupRevisionOf as revisionOf')
     expect(persistence).toContain("import { sha256Hex } from '@/platform/contracts/hash'")
-    expect(repository).not.toContain("from '@/services/")
     expect(composition).toContain('createWorkgroupRepository')
     expect(composition).toContain('createWorkgroupApplication')
     expect(composition).toContain('composeProviderResourceAclOperationApplication')
@@ -1387,7 +1348,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
 
-    expect(route).not.toContain("from '@/services/agent'")
     expect(route).toContain('AgentOperationDescriptors')
     expect(route).toContain('AgentQueries')
     expect(route).toContain('AgentReferenceQueries')
@@ -1549,9 +1509,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
 
-    expect(route).not.toContain("from '@/services/skill'")
-    expect(route).not.toContain("from '@/services/skillVersion'")
-    expect(route).not.toContain("from '@/services/skill-zip'")
     for (const contract of [
       'SkillOperationDescriptors',
       'SkillFileCommands',
@@ -1689,9 +1646,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
 
-    expect(route).not.toContain("from '@/services/workflow'")
-    expect(route).not.toContain("from '@/services/workflow.validator'")
-    expect(route).not.toContain("from '@/services/resourceRefs'")
     for (const contract of [
       'WorkflowOperationDescriptors',
       'WorkflowQueries',
@@ -1844,7 +1798,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       expect(postgresqlEngine).not.toContain(legacyWriter)
       expect(adapter).not.toContain(legacyWriter)
     }
-    expect(adapter).not.toContain("from '@/services/")
 
     for (const participant of [
       'agents',
@@ -1885,11 +1838,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     )
     // RFC-525: the package content is required (the package command gives the local reader).
     expect(providerComposition).toContain('const content = input.skillPackageContent\n')
-    for (const source of [composition, providerComposition]) {
-      expect(source).not.toMatch(
-        /@\/services\/(?:bundle\/legacyResourcePackageMutationDependencies|resourcePackage\/(?:commit|export|parse|preview))/,
-      )
-    }
     for (const operationId of [
       'resource-catalog.inspect-package.v1',
       'resource-catalog.apply-package.v1',
@@ -1913,8 +1861,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
         ),
       ).toContain(operationId)
     }
-    expect(route).not.toContain("from '@/services/resourcePackage/")
-    expect(cli).not.toContain("from '@/services/resourcePackage/")
     for (const consumer of [
       'catalog.operations.inspect',
       'catalog.operations.apply',
@@ -2232,15 +2178,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const daemonStart = readDaemonGraphSource()
-    const moduleRoot = resolve(sourceRoot, 'modules/resource-catalog')
-    const walk = (dir: string): string[] =>
-      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-        const path = resolve(dir, entry.name)
-        return entry.isDirectory() ? walk(path) : entry.name.endsWith('.ts') ? [path] : []
-      })
-    const moduleSources = walk(moduleRoot)
-      .map((path) => readFileSync(path, 'utf8'))
-      .join('\n')
     const routeConsumerContracts = new Map<string, readonly string[]>([
       [
         // RFC-589: the agent and workgroup bindings moved into resource-catalog's inbound layer.
@@ -2389,8 +2326,5 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       readFileSync(resolve(sourceRoot, 'bootstrap/daemonModules/resourceCatalog.ts'), 'utf8'),
     ).toContain('SkillCatalogBootParticipant')
     expect(daemonStart).toContain('skillCatalogBoot')
-    // RFC-376: zero-consumer public symbols are report-only; the C7 ledger is retired.
-    expect(existsSync(resolve(sourceRoot, 'services/resourceAccessPolicy.ts'))).toBe(false)
-    expect(moduleSources).not.toContain("from '@/services/resourceAcl'")
   })
 })

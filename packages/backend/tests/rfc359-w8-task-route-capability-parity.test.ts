@@ -49,7 +49,7 @@ import { withO2Closure, o2Ports, o2TaskMembership } from './helpers/o2Closure'
 //
 // 本文件里 ② / ③ / ⑤ 三组用例（以及 ① 的第三条 `snapshot-lost`）都要先给 node_run 种一个
 // `pre_snapshot`。**当前生产路径不会产出这个值**：RFC-130 删掉了写入侧，
-// `modules/task-execution/composition/nodeMechanics.ts:4106-4111` 写得很直白——
+// `modules/task-execution/engine/node/agent-single/runAgentSingleNode.ts#runAgentSingleNode` 写得很直白——
 // 「the RFC-092/098 pre-snapshot (git stash create → pre_snapshot columns) is GONE …
 // the pre_snapshot columns + rollbackNodeRunWorktrees stay in the schema as
 // defense-in-depth but are no longer written here」。全仓复核过一遍：`src` 里剩下的
@@ -863,7 +863,7 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
     // 'canceled'），所以已完成的内层轮次在 DB 里仍然是 done——此时把工作树倒回
     // wrapper **开跑之前**的快照，等于把那些轮次的产物从磁盘上抹掉，只留下 DB 里的
     // 「已完成」。同一条豁免 `selectSyncRollbackTargets` 早已写死在 sync 那一侧
-    // （services/task.ts:1380「rolling it back would undo completed inner work」）。
+    // （modules/task-execution/application/resumeRollbackTargets.ts#selectSyncRollbackTargets「rolling it back would undo completed inner work」）。
     // PG 侧的绿**不是**桩 `children.resume` 骗来的（口径见文件头）：生产里那一侧的回滚兜底
     // 是 `selectResumeRollbackTargets`，它只收 failed / interrupted
     // （childTaskLifecycleParticipant.ts），canceled 的 wrapper 行本来就不在选择器

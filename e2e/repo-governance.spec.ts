@@ -4,13 +4,13 @@
 //
 //   * 删除挡板：镜像和仓库组都可能被别的东西引用（任务、上层组、计划任务）。
 //     挡板漏掉一次，用户的编排会静默少一个仓，而他要到下次启动才发现——那时已经
-//     想不起是哪次删除造成的（`gitRepoCache.ts:1598` 原话）。
+//     想不起是哪次删除造成的（`modules/source-control/infrastructure/local/repositoryMirrorCache.ts#CachedRepoHasReferencesError` 原话）。
 //   * 凭据脱敏：带 token 的仓库 URL 一旦以明文出现在任何 wire 回执里，那个 token
 //     就等于泄露了。最容易漏的不是正常路径，是**失败路径**——克隆失败时把
 //     git 的原始 stderr 直接回显出去。
 //
 // 判据取自源码单一事实源：
-//   `deleteCachedRepo` / `CachedRepoHasReferencesError`（gitRepoCache.ts:1593）
+//   `deleteCachedRepo` / `CachedRepoHasReferencesError`（modules/source-control/infrastructure/local/repositoryMirrorCache.ts）
 //   `deleteRepoGroup` / `RepoGroupHasReferencesError`（source-control application/repositoryGroups.ts:57,597）
 //   `clipAndRedact` / `redactGitUrl`（repoBatchImport.ts:496-506）
 //

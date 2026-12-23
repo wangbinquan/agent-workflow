@@ -54,8 +54,8 @@
 //   packages/frontend/src/routes/tasks.detail.tsx:984-1000          —— 未 executing ⇒ 工作流画布只给占位空态
 //   packages/frontend/src/routes/tasks.detail.tsx:330-340           —— 房间聚合的 15s 兜底轮询（WG-X5 的对照物）
 //   packages/frontend/src/hooks/useTaskSync.ts:80-82                —— 三帧 → 失效 workgroupRoomKey
-//   packages/backend/src/services/scheduler.ts:3563-3620            —— call 节点：预算/iso/childTaskId stamp/发起子任务
-//   packages/backend/src/services/scheduler.ts:4323-4430            —— launchCallWorkgroupChild：冻结组 + 渲染 goalTemplate
+//   packages/backend/src/modules/task-execution/engine/node/shared/child-call/runChildCallNode.ts  —— call 节点：预算/iso/childTaskId stamp/发起子任务
+//   packages/backend/src/modules/task-execution/engine/node/shared/child-call/launchChildCall.ts  —— launchCallWorkgroupChild：冻结组 + 渲染 goalTemplate
 //   packages/frontend/src/routes/tasks.tsx:757-810                  —— 父子树的 TaskBranch / data-depth / 分支容器
 //   packages/frontend/src/routes/tasks.tsx:940-965                  —— 展开按钮 + 子任务计数 chip
 //

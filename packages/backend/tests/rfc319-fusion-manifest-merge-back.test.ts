@@ -19,7 +19,7 @@ import { o2Ports } from './helpers/o2Closure'
 // 这条用例锁的就是那一段：融合启动时必须把清单路径登记进任务的
 // **force-include 名册**（`tasks.platform_input_paths_json`），
 // 那是被 ignore 的路径能被 merge-back 带回来的唯一逃生门
-// （`TaskArtifactPathQueries.forcedPaths`，逐节点隔离的四处都从它取）。
+// （`modules/task-execution/application/portArtifacts.ts` `forcedPortPathsForTask`）。
 //
 // 端到端那一半由 `e2e/fusion-lifecycle.spec.ts` 用真实 agent 跑完整条链验证；
 // 这里留一条快的、不依赖运行时的判据，让「谁把这行删了」当场变红。

@@ -4,7 +4,7 @@
 // input nodes' inputKeys with user-customizable fields preserved across
 // node edits. If this goes red, check
 // packages/frontend/src/components/canvas/syncInputDefs.ts AND the scheduler's
-// port-name contract in packages/backend/src/services/scheduler.ts:319 (they
+// port-name contract in packages/backend/src/modules/task-execution/engine/node/input/runInputNode.ts#runInputNode (they
 // MUST move in lock-step — RFC-004 §13).
 
 import type { WorkflowDefinition, WorkflowInput, WorkflowNode } from '@agent-workflow/shared'

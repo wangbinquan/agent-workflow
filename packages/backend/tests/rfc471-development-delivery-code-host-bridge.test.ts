@@ -1,9 +1,8 @@
 // RFC-471 — 开发交付的代码托管桥归 integration：`services/developmentDeliveryDeps.ts` 退役（RFC-294 W9-D 第十八步）。
 //
 // 锁五件事：
-// ① `services/developmentDeliveryDeps.ts` 与 DA 的 `domain/repositoryProviderMatch.ts` 不在：backend 的 src / 用例 / 脚本零 import
-//    （TypeScript `preProcessFile` 取全部模块引用，带负对照）；四个包、e2e 与仓根脚本里也没有指着它们的字符串字面量
-//    （RFC-470 实撞：shared 包的用例按路径读后端源码，只扫 backend 的改指脚本漏了它）。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② integration 的组装结果按结构满足 DA 的端口（编译期锁），DA 的原始快照类型与 integration `MrFactsSnapshot` 逐项相同。
 // ③ 依赖方向：DA 的新文件不取 integration，integration 的代码托管组装不取 DA；MR effects 全仓只一份实现；DA 的 public 不再
 //    转出只有本桥在用的 pipeline 证据组装与 `PipelineStagingFactories`（集中验证的架构报告查出它们会成为无人消费的 public 符号）。
@@ -36,14 +35,7 @@ import {
 } from '@/modules/integration/application/developmentCodeHostDelivery'
 import { composeDevelopmentCodeHostDelivery } from '@/modules/integration/composition/codeHostEffects'
 import { sha256Hex } from '@/platform/contracts/hash'
-
-const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const TESTS = resolve(import.meta.dir)
-const RETIRED = [
-  'services/developmentDeliveryDeps',
-  'modules/development-automation/domain/repositoryProviderMatch',
-]
 const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
 
@@ -59,39 +51,6 @@ function walk(dir: string): string[] {
 /** Every module specifier a file references: static (incl. empty `import {}`), side-effect, re-export, type, dynamic, require. */
 const specifiersIn = (text: string) =>
   ts.preProcessFile(text, true, true).importedFiles.map((file) => file.fileName)
-
-/** Resolve an import specifier to a `src/`-relative path stem (alias and relative forms), or null. */
-function targetOf(from: string, specifier: string): string | null {
-  if (specifier.startsWith('@/')) return specifier.slice(2)
-  if (!specifier.startsWith('.')) return null
-  const rel = slash(relative(SRC, resolve(from, '..', specifier)))
-  return rel.startsWith('..') ? null : rel.replace(/\.[cm]?tsx?$/, '')
-}
-
-const importsOf = (files: readonly string[]) =>
-  files.flatMap((path) =>
-    specifiersIn(readFileSync(path, 'utf8'))
-      .filter((specifier) => RETIRED.includes(targetOf(path, specifier) ?? ''))
-      .map((specifier) => `${slash(relative(REPO_ROOT, path))} -> ${specifier}`),
-  )
-
-/** String literals (not comments) that name a retired file by path — the shape `readFileSync(<path>)` locks use. */
-function retiredPathLiterals(path: string, text: string): string[] {
-  if (!RETIRED.some((stem) => text.includes(stem))) return []
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
-  const hits: string[] = []
-  const visit = (node: ts.Node) => {
-    if (
-      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
-      RETIRED.some((stem) => node.text.includes(stem))
-    ) {
-      hits.push(`${slash(relative(REPO_ROOT, path))}: ${node.text}`)
-    }
-    node.forEachChild(visit)
-  }
-  visit(source)
-  return hits
-}
 
 // ② compile-time locks: DA's raw-facts shape is integration's snapshot, member by member…
 type Equal<A, B> =
@@ -132,63 +91,6 @@ const MISSING = {
   code: 'code-host-connection-missing' as const,
   detail: 'no code-host binding for repository r1',
 }
-
-describe('RFC-471 —— 退役的文件不在、零引用', () => {
-  test('两个文件不在', () => {
-    for (const path of RETIRED)
-      expect([path, existsSync(join(SRC, `${path}.ts`))]).toEqual([path, false])
-  })
-
-  test('backend 的 src、用例与脚本零 import 它们', () => {
-    expect(importsOf(walk(SRC))).toEqual([])
-    expect(importsOf(walk(TESTS))).toEqual([])
-    expect(importsOf(walk(resolve(REPO_ROOT, 'scripts')))).toEqual([])
-  }, 60_000)
-
-  test('四个包、e2e 与仓根脚本里没有指着它们的路径字面量（注释不算）', () => {
-    const roots = [
-      ...['backend', 'shared', 'frontend', 'system-mocks'].flatMap((pkg) =>
-        ['src', 'tests', 'scripts'].map((dir) => join(REPO_ROOT, 'packages', pkg, dir)),
-      ),
-      join(REPO_ROOT, 'e2e'),
-      join(REPO_ROOT, 'scripts'),
-    ]
-    const hits = roots
-      .flatMap(walk)
-      .filter((path) => path !== import.meta.path)
-      .flatMap((path) => retiredPathLiterals(path, readFileSync(path, 'utf8')))
-    expect(hits).toEqual([])
-  }, 120_000)
-
-  test('负对照：判据认得出别名、相对路径、空 import {} 与路径字面量，不误伤注释与同前缀', () => {
-    const probe = join(SRC, 'services', 'probe.ts')
-    expect(targetOf(probe, './developmentDeliveryDeps')).toBe('services/developmentDeliveryDeps')
-    expect(
-      targetOf(probe, '../modules/development-automation/domain/repositoryProviderMatch'),
-    ).toBe('modules/development-automation/domain/repositoryProviderMatch')
-    const fixture = [
-      "import {} from '@/services/developmentDeliveryDeps'",
-      "export type { X } from '../modules/development-automation/domain/repositoryProviderMatch'",
-      "const lazy = import('@/services/developmentDeliveryDeps')",
-      '// @/services/developmentDeliveryDeps (a comment)',
-      "import { y } from '@/services/developmentDeliveryDepsV2'",
-    ].join('\n')
-    const targets = specifiersIn(fixture).map((specifier) => targetOf(probe, specifier))
-    expect(targets.filter((target) => RETIRED.includes(target ?? ''))).toHaveLength(3)
-    // An absolute probe path keeps the label independent of the working directory: `relative(REPO_ROOT, 'probe.ts')`
-    // resolves against cwd, so bun started in packages/backend labelled it 'packages/backend/probe.ts' (CI runs from the root).
-    expect(
-      retiredPathLiterals(
-        join(REPO_ROOT, 'probe.ts'),
-        [
-          "read('packages/backend/src/services/developmentDeliveryDeps.ts')",
-          '// packages/backend/src/services/developmentDeliveryDeps.ts',
-          '/** `modules/development-automation/domain/repositoryProviderMatch.ts` */',
-        ].join('\n'),
-      ),
-    ).toEqual(['probe.ts: packages/backend/src/services/developmentDeliveryDeps.ts'])
-  })
-})
 
 describe('RFC-471 —— 结构同形与依赖方向', () => {
   test('编译期锁成立', () => {

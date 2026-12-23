@@ -1,11 +1,12 @@
 // RFC-376 T2/T6/T7: reproducible committed-source reporting, stable identities and corrected inventory denominators.
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { sourceUnit, importEdges, type SourceUnit } from './census'
 import {
+  COMMAND_OWNERS,
   buildArchitectureReport,
   buildNodeRunInsertSites,
   renderReportStatus,
@@ -166,11 +167,23 @@ describe('RFC-376 independent RFC-328 builders', () => {
   })
 })
 describe('RFC-376 corrected report inventories', () => {
-  test('unregistered owners are reportable, without weakening registered attribution', () => {
-    expect(targetContextFor(PREFIX + 'services/fabricated-new-service.ts')).toBe('unregistered')
-    expect(targetContextFor(PREFIX + 'services/systemAgentRun.ts')).toBe('task-execution')
-    expect(targetContextFor(PREFIX + 'platform/timer.ts')).toBe('platform')
+  test('the folder tells the owner; a new top-level folder or module is unregistered', () => {
+    expect(targetContextFor(PREFIX + 'fabricated/new-service.ts')).toBe('unregistered')
     expect(targetContextFor(PREFIX + 'modules/new-context/domain/a.ts')).toBe('unregistered')
+    expect(targetContextFor(PREFIX + 'platform/timer.ts')).toBe('platform')
+    expect(targetContextFor(PREFIX + 'cli/backup.ts')).toBe('system-operations')
+    expect(targetContextFor(PREFIX + 'cli/fabricated.ts')).toBe('bootstrap')
+  })
+  test('every file the owner table names exists, and every file of the tree has an owner', () => {
+    const missing = (paths: readonly string[]) =>
+      paths.filter((path) => !existsSync(resolve(ROOT, path)))
+    expect(missing(Object.keys(COMMAND_OWNERS))).toEqual([])
+    expect(missing([PREFIX + 'cli/fabricated.ts'])).toEqual([PREFIX + 'cli/fabricated.ts'])
+    expect(
+      SOURCE.units
+        .map((entry) => entry.path)
+        .filter((path) => path.startsWith(PREFIX) && targetContextFor(path) === 'unregistered'),
+    ).toEqual([])
   })
   test('mutable singletons count definitions and top-level let, excluding route registration and bootstrap', () => {
     const text = `let current = null; const values = new Map(); const constant = 1;
@@ -406,7 +419,7 @@ describe('RFC-376 committed report contract', () => {
     const unconsumedIds = Object.keys(first.counts).filter((id) =>
       id.startsWith('unconsumed-public-symbols-'),
     )
-    expect(Object.keys(first.counts).length - compositionIds.length - unconsumedIds.length).toBe(25)
+    expect(Object.keys(first.counts).length - compositionIds.length - unconsumedIds.length).toBe(19)
     const publicContexts = new Set(first.publicSurfaces.map((entry) => entry.context))
     // RFC-590: task-catalog is assembled through its composition only and has no public surface (18 modules, 17 with one).
     expect(publicContexts.size).toBeGreaterThanOrEqual(17)

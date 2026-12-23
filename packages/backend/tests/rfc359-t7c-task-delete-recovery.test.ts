@@ -17,7 +17,7 @@ import { o2Ports } from './helpers/o2Closure'
 
 import { expect, test } from 'bun:test'
 import { and, eq, isNull } from 'drizzle-orm'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 
@@ -317,5 +317,4 @@ test('源码锁：PG daemon 在可用性闸之后、HTTP 之前续做 delete 认
   )
   expect(service).toContain("from './taskDeleteRecovery'")
   expect(service).not.toContain('export async function recoverInterruptedTaskDeletes(')
-  expect(existsSync(resolve(src, 'services', 'taskDelete.ts'))).toBe(false)
 })

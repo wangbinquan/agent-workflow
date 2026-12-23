@@ -329,7 +329,6 @@ describe('RFC-321 repository publication architecture ratchet', () => {
     // transport after TaskContinuationDependencies. That transport had no GitHub/GitLab metadata
     // participant, so SSH publication skipped provider API discovery and went
     // straight to mapping/SaaS URL rules even though RFC-321 requires API first.
-    const startTaskDeps = read('packages/backend/tests/helpers/startTaskDeps.ts')
     const cli = read('packages/backend/src/bootstrap/daemonApplication.ts')
     const taskRoutes = read(
       'packages/backend/src/modules/task-execution/inbound/http/taskRoutes.ts',
@@ -345,19 +344,16 @@ describe('RFC-321 repository publication architecture ratchet', () => {
       'packages/backend/src/modules/integration/infrastructure/webhookDispatchRuntime.ts',
     )
 
-    expect(startTaskDeps).toContain('schedulerDriver: SchedulerDriverPort')
-    expect(startTaskDeps).not.toContain('createLegacyTaskExecutionTopology')
     expect(taskRoutes).toContain('readonly operations: TaskRouteOperations')
     expect(taskRoutes).not.toMatch(/RepositoryPublicationTransport|SchedulerDriverPort/)
     // RFC-359 AC-1（2026-09-17，plan §5hn 批次二 ①②）：`services/scheduleLaunch.ts` 已删除
     // ——它是 `startExecution` 三分支 switch 的第三份写法，定时启动改走与路由同一份编排。
-    // 这两条断言的意图（定时启动不得自己重建发布 transport）由 `startTaskDeps` 与
-    // `providerRuntime` 上的同名断言继续守着。
+    // 这两条断言的意图（定时启动不得自己重建发布 transport）由下面 `providerRuntime`
+    // 上的断言继续守着。
     expect(webhookDispatch).toContain(
       "readonly taskExecutions: WebhookExecutionRuntimeDependencies['taskExecutions']",
     )
     expect(webhookDispatch).not.toContain('TaskRepositoryPublicationTransport')
-    expect(startTaskDeps).not.toContain("from '@/modules/source-control/public/types'")
     expect(
       providerRuntime.match(
         /createTaskExecutionRuntimeParticipants\(\s*bindProviderTaskRunParticipantsInput\(/g,

@@ -11,7 +11,7 @@
 //    retired factory names nowhere; both old files are gone;
 // ② no production file takes anything from the old locations (import, type-only, `export … from`, dynamic import), and
 //    the only re-export of a moved name is the composition shim's `createTaskLifecycleAutoRepairCommand`;
-// ③ the application files import no infrastructure / inbound / composition of any module, no drizzle, no `@/db/schema`,
+// ③ the application files import no infrastructure / inbound / composition of any module, no drizzle,
 //    no session tables and no committed-event publish runtime, and the use case takes no `db`; the rules are pure;
 // ④ the order: `applyRepair` keeps context → rule checks → preflight (stale audit) → apply (failure audit) → success
 //    audit → resume → open alerts → resolve → resolved notice → invariants → stuck detector → open alerts; the store
@@ -236,8 +236,6 @@ function reexports(abs: string, text: string): string[] {
 const FORBIDDEN = (target: string) =>
   /^modules\/[^/]+\/(?:infrastructure|inbound)(?:\/|$)/.test(target) ||
   /(?:^|\/)composition(?:\/|$)|(?:^|\/)composition\.ts$/.test(target) ||
-  target === 'db/schema' ||
-  target.startsWith('db/schema/') ||
   target === 'drizzle-orm' ||
   target.startsWith('drizzle-orm/') ||
   target === 'platform/persistence/sessionTables' ||
@@ -555,7 +553,6 @@ describe('RFC-675 ③ the application takes ports only; the rules are pure', () 
       "import type { X } from '@/modules/task-execution/inbound/http/taskRoutes'",
       "import { createTaskLifecycleAutoRepairCommand } from '../composition/taskLifecycleRepair'",
       "import { eq } from 'drizzle-orm'",
-      "import { tasks } from '@/db/schema'",
       "import { tablesOf } from '@/platform/persistence/sessionTables'",
       "import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'",
       "const later = () => import('../infrastructure/taskFactChanges')",
@@ -566,7 +563,6 @@ describe('RFC-675 ③ the application takes ports only; the rules are pure', () 
       `${APPLICATION} -> ${TE}inbound/http/taskRoutes`,
       `${APPLICATION} -> ${TE}composition/taskLifecycleRepair`,
       `${APPLICATION} -> drizzle-orm`,
-      `${APPLICATION} -> db/schema`,
       `${APPLICATION} -> platform/persistence/sessionTables`,
       `${APPLICATION} -> platform/events/committed/runtime`,
       `${APPLICATION} -> ${TE}infrastructure/taskFactChanges`,

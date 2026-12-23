@@ -1,11 +1,11 @@
 // RFC-463 — 启动核验与清单观测的判定进 shared、空运行参数归 runtime-management（RFC-294 W9-D 第十步）。
 //
 // 锁四件事：
-// ① `services/execution/startupVerification.ts` 与 `inventoryObservation.ts` 已删除，shared 里的新文件都在；`src/`、用例、仓库根
-//    `tests/` 与脚本零 import 旧路径（census AST，带负对照）。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 迁出的判定在后端与 shared 的源码里只有 shared 一处定义，shared 入口导出的就是它；`EMPTY_RUNTIME_PROFILE` 只在 runtime-management
 //    `public/types` 定义，`services/execution/agentInjection` 不再导出它。
-// ③ task-execution 的 `taskAgentRun` 不再取 `services/execution/`（`R2` 少 4 条）。
+// ③ task-execution 从哪里取这些判定，由跨上下文规则盖住。
 // ④ 判定读到的驱动能力就是 runtime-management 能力声明里的那两个字段：编译期双向锁住联合类型，能力声明可赋给 shared 的结构类型。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -21,16 +21,10 @@ import * as agentInjection from '@/modules/runtime-management/infrastructure/dri
 import { EMPTY_RUNTIME_PROFILE } from '@/modules/runtime-management/public/types'
 import type { RuntimeDriverCapabilities } from '@/modules/runtime-management/public/participants'
 import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
-import { importEdges, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 const SHARED_SRC = resolve(REPO_ROOT, 'packages', 'shared', 'src')
-const TESTS = resolve(import.meta.dir)
-const DELETED = [
-  'services/execution/startupVerification',
-  'services/execution/inventoryObservation',
-]
 const STARTUP_VERIFICATION_FUNCTIONS = [
   'declaredHasContent',
   'verifyStartup',
@@ -49,71 +43,6 @@ function walk(dir: string): string[] {
 }
 
 const slash = (path: string) => path.split('\\').join('/')
-
-/** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */
-function targetOf(from: string, specifier: string): string | null {
-  let target: string
-  if (specifier.startsWith('@/')) target = specifier.slice(2)
-  else if (specifier.startsWith('.')) target = slash(relative(SRC, resolve(from, '..', specifier)))
-  else return null
-  return target.replace(/\.[cm]?tsx?$/, '')
-}
-
-function specifiersOf(path: string): string[] {
-  const unit = sourceUnit(slash(relative(REPO_ROOT, path)), readFileSync(path, 'utf8'))
-  return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
-}
-
-function mightReferenceTarget(filePath: string, text: string, target: string): boolean {
-  const parts = target.split('/')
-  const base = parts[parts.length - 1]!
-  if (!text.includes(base)) return false
-  if (parts.length >= 2) {
-    const dir = parts.slice(0, -1).join('/')
-    const parentDir = parts[parts.length - 2]!
-    if (!slash(relative(SRC, filePath)).startsWith(`${dir}/`) && !text.includes(parentDir)) {
-      return false
-    }
-  }
-  return true
-}
-
-function importsOfDeleted(files: readonly string[]): string[] {
-  return files.flatMap((path) => {
-    const text = readFileSync(path, 'utf8')
-    if (!DELETED.some((target) => mightReferenceTarget(path, text, target))) return []
-    const unit = sourceUnit(slash(relative(REPO_ROOT, path)), text)
-    return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
-      .map((specifier) => targetOf(path, specifier))
-      .filter((target): target is string => target !== null && DELETED.includes(target))
-      .map((target) => `${slash(relative(REPO_ROOT, path))} -> ${target}`)
-  })
-}
-
-describe('RFC-463 —— 两个判定文件迁出 services/', () => {
-  test('旧文件不在了，shared 里的新文件都在', () => {
-    for (const from of DELETED)
-      expect([from, existsSync(join(SRC, `${from}.ts`))]).toEqual([from, false])
-    expect(existsSync(join(SHARED_SRC, 'startupVerification.ts'))).toBe(true)
-    expect(existsSync(join(SHARED_SRC, 'inventoryObservation.ts'))).toBe(true)
-  })
-
-  test('src/、用例、仓库根 tests/ 与脚本里零 import 旧路径', () => {
-    expect(importsOfDeleted(walk(SRC))).toEqual([])
-    expect(importsOfDeleted(walk(TESTS))).toEqual([])
-    expect(importsOfDeleted(walk(join(REPO_ROOT, 'tests')))).toEqual([])
-    expect(importsOfDeleted(walk(join(REPO_ROOT, 'scripts')))).toEqual([])
-  }, 60_000)
-
-  test('负对照：判据认得出别名与相对路径', () => {
-    const probe = join(SRC, 'services', 'execution', 'probe.ts')
-    expect(
-      DELETED.includes(targetOf(probe, '@/services/execution/startupVerification') ?? ''),
-    ).toBe(true)
-    expect(DELETED.includes(targetOf(probe, './inventoryObservation') ?? '')).toBe(true)
-    expect(DELETED.includes(targetOf(probe, './inventoryObservationExtra') ?? '')).toBe(false)
-  })
-})
 
 describe('RFC-463 —— 判定只在 shared、空运行参数只在 runtime-management', () => {
   const corpus = [...walk(SRC), ...walk(SHARED_SRC)].map((path) => ({
@@ -158,24 +87,6 @@ describe('RFC-463 —— 判定只在 shared、空运行参数只在 runtime-man
       maxSteps: null,
       isSandbox: false,
     })
-  })
-})
-
-describe('RFC-463 —— 消费方改取', () => {
-  test('taskAgentRun 不再取 services/execution/', () => {
-    const run = specifiersOf(join(SRC, 'modules/task-execution/application/taskAgentRun.ts'))
-    expect(run.filter((specifier) => specifier.startsWith('@/services/execution/'))).toEqual([])
-    expect(run).toContain('@/modules/runtime-management/public/types')
-  })
-
-  test('负对照：判据认得出经 services/execution/ 取的写法', () => {
-    const probe = sourceUnit(
-      'packages/backend/src/modules/task-execution/application/probe.ts',
-      "import { verifyStartup } from '@/services/execution/startupVerification'\n",
-    )
-    expect(importEdges(probe).map((edge) => edge.specifier)).toEqual([
-      '@/services/execution/startupVerification',
-    ])
   })
 })
 

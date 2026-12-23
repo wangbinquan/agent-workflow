@@ -1,10 +1,10 @@
 // RFC-476 — 任务删除与评审变更队列归 task-execution（RFC-294 W9-D 第二十三步）。
 //
 // 锁五件事：
-// ① `services/taskDelete.ts` 与 `services/reviewMutationCoordinator.ts` 不在：backend 的 src / 用例 / 脚本零 import（`preProcessFile` 取全部
-//    模块引用，带负对照）；各包、e2e 与仓根脚本里没有指着它们的路径字面量（注释不算，带负对照）；workflow 与 `design/`、`docs/` 的 Markdown
-//    相对链接也不指着它们（带负对照）。
-// ② census 的 `R1` 里没有它们；负对照：同一规则把 `services/` 文件取两个模块内部的合成样例判为 `R1`。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过；workflow 的路径过滤由 `ci-workflow-path-filters` 查，
+//    文档的相对链接由 CI 的链接检查查。
+// ② 同 ①：`R1` 由架构报告全仓判定。
 // ③ 方向（目标 DAG：collaboration → task-execution 是 offered 边，反向只有 required-implementation）：队列在 task-execution、不取
 //    collaboration；collaboration 只经 task-execution `public/participants` 进队列（带负对照）；删除实现不取 task-execution 自己的 public。
 // ④ 合同与收口：task-execution public 交出参与方（只交值）；task-execution public 不再交出只剩删除实现在取的九个符号；bootstrap 的
@@ -15,21 +15,15 @@
 // 评审 / 取消一族（`review-cancel-concurrency`、`review-decision-full-asserts`、`review-multidoc`、`rfc326`、`rfc359-w5hm` / `w11` / `w12`、
 // `fusion-engine`、`lifecycle-repair-S1`）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import ts from 'typescript'
-import { backendUnits, inboundBoundaryEdges, sourceUnit } from './architecture/census'
-import { BACKEND_PREFIX } from './architecture/rfc294Gates'
 import { createTaskReviewMutationQueue } from '@/modules/task-execution/infrastructure/reviewMutationQueue'
 import { recoverInterruptedTaskDeletes as composedRecovery } from '@/modules/task-execution/composition/bootRecovery'
 import { recoverInterruptedTaskDeletes } from '@/modules/task-execution/infrastructure/taskDeleteRecovery'
 import * as taskExecutionParticipants from '@/modules/task-execution/public/participants'
 import * as taskExecutionQueries from '@/modules/task-execution/public/queries'
-
-const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const TESTS = resolve(import.meta.dir)
-const RETIRED = ['services/taskDelete', 'services/reviewMutationCoordinator'] as const
 const TE = 'modules/task-execution/'
 const CO = 'modules/collaboration/'
 const QUEUE = TE + 'infrastructure/reviewMutationQueue.ts'
@@ -38,78 +32,11 @@ const LOCK = CO + 'infrastructure/reviewMutationLock.ts'
 // RFC-692: the deletion is the application's use case over its store (`infrastructure/taskDelete.ts` is deleted).
 const DELETE = TE + 'infrastructure/taskDeletionStore.ts'
 const DELETE_USE_CASE = TE + 'application/taskDeletion.ts'
-const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
-
-function walk(dir: string, pattern = /\.[cm]?tsx?$/): string[] {
-  if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    if (name === 'node_modules' || name === 'dist') return []
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path, pattern) : pattern.test(name) ? [path] : []
-  })
-}
 
 /** Every module specifier a file references: static (incl. empty `import {}`), side-effect, re-export, type, dynamic, require. */
 const specifiersIn = (text: string) =>
   ts.preProcessFile(text, true, true).importedFiles.map((file) => file.fileName)
-
-/** Resolve an import specifier to a `src/`-relative path stem (alias and relative forms), or null. */
-function targetOf(from: string, specifier: string): string | null {
-  if (specifier.startsWith('@/')) return specifier.slice(2).replace(/\.[cm]?tsx?$/, '')
-  if (!specifier.startsWith('.')) return null
-  const rel = slash(relative(SRC, resolve(from, '..', specifier)))
-  return rel.startsWith('..') ? null : rel.replace(/\.[cm]?tsx?$/, '')
-}
-
-const isRetired = (stem: string | null) => (RETIRED as readonly string[]).includes(stem ?? '')
-
-const importsOf = (files: readonly string[]) =>
-  files.flatMap((path) => {
-    const text = readFileSync(path, 'utf8')
-    if (
-      !text.includes('taskDelete') &&
-      !text.includes('reviewMutationCoordinator') &&
-      !text.includes('\\u') &&
-      !text.includes('\\x')
-    )
-      return []
-    return specifiersIn(text)
-      .filter((specifier) => isRetired(targetOf(path, specifier)))
-      .map((specifier) => `${slash(relative(REPO_ROOT, path))} -> ${specifier}`)
-  })
-
-const RETIRED_PATH = /(?:^|[/'"@])services\/(?:taskDelete|reviewMutationCoordinator)(?:\.ts)?$/
-
-/** String literals (not comments) that name a retired file by path — the shape `readFileSync(<path>)` locks use. */
-function retiredPathLiterals(path: string, text: string): string[] {
-  if (!text.includes('taskDelete') && !text.includes('reviewMutationCoordinator')) return []
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
-  const hits: string[] = []
-  const visit = (node: ts.Node) => {
-    if (
-      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
-      RETIRED_PATH.test(node.text)
-    )
-      hits.push(`${slash(relative(REPO_ROOT, path))}: ${node.text}`)
-    node.forEachChild(visit)
-  }
-  visit(source)
-  return hits
-}
-
-/** Markdown relative links (`](…)`, anchors dropped) that resolve to a retired file. */
-function retiredMarkdownLinks(path: string, text: string): string[] {
-  if (!text.includes('taskDelete') && !text.includes('reviewMutationCoordinator')) return []
-  const targets = RETIRED.map((stem) => `packages/backend/src/${stem}.ts`)
-  return [...text.matchAll(/\]\(([^)\s]+)\)/g)]
-    .map((match) => match[1]!)
-    .filter((link) => !/^[a-z]+:/i.test(link))
-    .filter((link) =>
-      targets.includes(slash(relative(REPO_ROOT, resolve(path, '..', link.split('#')[0]!)))),
-    )
-    .map((link) => `${slash(relative(REPO_ROOT, path))} -> ${link}`)
-}
 
 /** The module specifier the import that binds `name` comes from (or null). */
 function sourceOfName(path: string, text: string, name: string): string | null {
@@ -187,137 +114,7 @@ function crossContextInternals(text: string, ownContext: string): string[] {
   })
 }
 
-describe('RFC-476 —— 两个 services/ 文件不在、零引用', () => {
-  test('文件不在', () => {
-    for (const stem of RETIRED)
-      expect([stem, existsSync(join(SRC, `${stem}.ts`))]).toEqual([stem, false])
-  })
-
-  test('backend 的 src、用例与脚本零 import 它们', () => {
-    expect(importsOf(walk(SRC))).toEqual([])
-    expect(importsOf(walk(TESTS))).toEqual([])
-    expect(importsOf(walk(resolve(REPO_ROOT, 'scripts')))).toEqual([])
-  }, 60_000)
-
-  test('各包、e2e、仓根脚本与 workflow 里没有指着它们的路径（注释不算）', () => {
-    const roots = [
-      ...['backend', 'shared', 'frontend', 'system-mocks'].flatMap((pkg) =>
-        ['src', 'tests', 'scripts'].map((dir) => join(REPO_ROOT, 'packages', pkg, dir)),
-      ),
-      join(REPO_ROOT, 'e2e'),
-      join(REPO_ROOT, 'scripts'),
-    ]
-    const hits = roots
-      .flatMap((root) => walk(root))
-      // This file, and RFC-317 T14's matcher self-test that fabricates a forbidden `@/services/taskDelete` import.
-      .filter(
-        (path) =>
-          path !== import.meta.path &&
-          slash(relative(REPO_ROOT, path)) !==
-            'packages/backend/tests/rfc303-architecture-lock.test.ts',
-      )
-      .flatMap((path) => retiredPathLiterals(path, readFileSync(path, 'utf8')))
-    expect(hits).toEqual([])
-    const workflows = walk(join(REPO_ROOT, '.github', 'workflows'), /\.ya?ml$/).filter((path) =>
-      /packages\/backend\/src\/services\/(?:taskDelete|reviewMutationCoordinator)\.ts/.test(
-        readFileSync(path, 'utf8'),
-      ),
-    )
-    expect(workflows.map((path) => slash(relative(REPO_ROOT, path)))).toEqual([])
-  }, 120_000)
-
-  test('design/ 与 docs/ 的 Markdown 相对链接不指着它们', () => {
-    const markdown = [join(REPO_ROOT, 'design'), join(REPO_ROOT, 'docs')].flatMap((root) =>
-      walk(root, /\.md$/),
-    )
-    // Positive control: the corpus is the whole design tree.
-    expect(markdown.length).toBeGreaterThan(500)
-    expect(
-      markdown.flatMap((path) => retiredMarkdownLinks(path, readFileSync(path, 'utf8'))),
-    ).toEqual([])
-    // Negative control: relative links to either retired file are found; a sibling and a code span are not.
-    expect(
-      retiredMarkdownLinks(
-        join(REPO_ROOT, 'design', 'RFC-000-probe', 'evidence.md'),
-        [
-          '[delete](../../packages/backend/src/services/taskDelete.ts#L91)',
-          '[queue](../../packages/backend/src/services/reviewMutationCoordinator.ts)',
-          // RFC-478 retired services/task.ts, RFC-491 moved systemAgentRun.ts and RFC-544 moved demoSeed.ts; a remaining
-          // services/ sibling is the non-retired control.
-          '[agent](../../packages/backend/src/services/gitSubmodule.ts)',
-          '`packages/backend/src/services/taskDelete.ts`',
-        ].join('\n'),
-      ),
-    ).toEqual([
-      'design/RFC-000-probe/evidence.md -> ../../packages/backend/src/services/taskDelete.ts#L91',
-      'design/RFC-000-probe/evidence.md -> ../../packages/backend/src/services/reviewMutationCoordinator.ts',
-    ])
-  })
-
-  test('负对照：判据认得出别名、相对路径、空 import {}、类型转出与动态 import，也认得出路径字面量；不误伤注释与同前缀', () => {
-    expect(targetOf(join(SRC, 'services', 'probe.ts'), './taskDelete')).toBe('services/taskDelete')
-    expect(
-      targetOf(join(TESTS, 'probe.test.ts'), '../src/services/reviewMutationCoordinator'),
-    ).toBe('services/reviewMutationCoordinator')
-    const fixture = [
-      "import {} from '@/services/taskDelete'",
-      "export type { X } from '../services/reviewMutationCoordinator'",
-      "const lazy = import('@/services/taskDelete')",
-      '// @/services/taskDelete (a comment)',
-      "import { y } from '@/services/taskDeleteSummary'",
-      "import { z } from '@/modules/task-execution/infrastructure/taskDelete'",
-    ].join('\n')
-    expect(
-      specifiersIn(fixture).filter((specifier) =>
-        isRetired(targetOf(join(SRC, 'routes', 'probe.ts'), specifier)),
-      ),
-    ).toHaveLength(3)
-    expect(
-      retiredPathLiterals(
-        // An absolute probe path: `relative(REPO_ROOT, …)` of a bare name would resolve against the process cwd.
-        join(REPO_ROOT, 'probe.ts'),
-        [
-          "read('packages/backend/src/services/taskDelete.ts')",
-          "spec('@/services/reviewMutationCoordinator')",
-          "read('src/services/taskDeletes.ts')",
-          "read('src/modules/task-execution/infrastructure/taskDelete.ts')",
-          '// packages/backend/src/services/reviewMutationCoordinator.ts',
-        ].join('\n'),
-      ),
-    ).toEqual([
-      'probe.ts: packages/backend/src/services/taskDelete.ts',
-      'probe.ts: @/services/reviewMutationCoordinator',
-    ])
-  })
-})
-
 describe('RFC-476 —— R1 销账与方向', () => {
-  test('census 的 R1 里没有它们的边', () => {
-    const offending = inboundBoundaryEdges(backendUnits(REPO_ROOT))
-      .filter((edge) => RETIRED.some((stem) => edge.from === `${BACKEND_PREFIX}${stem}.ts`))
-      .map((edge) => `${edge.from} -> ${edge.to} (${edge.edgeKind})`)
-    expect(offending).toEqual([])
-  }, 120_000)
-
-  test('负对照：同一规则把 services/ 文件取两个模块的 infrastructure 判为 R1，取 public 不判', () => {
-    const probe = (text: string) =>
-      inboundBoundaryEdges([sourceUnit(BACKEND_PREFIX + 'services/probe.ts', text)]).map(
-        (edge) => edge.to,
-      )
-    expect(
-      probe(
-        [
-          "import { recoverInterruptedTaskDeletes } from '@/modules/task-execution/infrastructure/taskDeleteRecovery'",
-          "import { DatabaseReviewMutationScopeResolver } from '@/modules/collaboration/infrastructure/reviewMutationScope'",
-          "import { taskReviewMutationQueue } from '@/modules/collaboration/public/participants'",
-        ].join('\n'),
-      ),
-    ).toEqual([
-      'modules/collaboration/infrastructure/reviewMutationScope',
-      'modules/task-execution/infrastructure/taskDeleteRecovery',
-    ])
-  })
-
   test('队列在 task-execution、不取 collaboration；collaboration 只经 task-execution public 进队列；删除实现不取自己的 public', () => {
     expect(specifiersIn(read(QUEUE)).filter((s) => s.startsWith('@/modules/'))).toEqual([])
     expect(crossContextInternals(read(LOCK), 'collaboration')).toEqual([])

@@ -1,8 +1,9 @@
 // RFC-437 — 代码平台 Webhook 家族归入 integration（RFC-294 W4 B / D 第三步）。
 //
 // 锁四件事：
-// ① 位置：16 个原文件与 `services/webhook/` 目录不再存在，19 个新文件就位；四个绑定只依赖本模块与传输工具，
-//    迁入的文件都不 import legacy `services/`。
+// ① 方向：四个绑定只依赖本模块与传输工具，迁入的 19 个文件不取其他 context 的内部。
+//    旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 入站接收用例（自 routes/webhooks.ts 抽出）：每个结果分支、判定顺序（未知适配器仍计未匹配额度、
 //    限流先于读正文、读正文先于解封密钥）与落库的投递状态；绑定把每个结果映射回原状态码与响应体。
 // ③ 投递重放用例（自 routes/webhookDeliveries.ts 抽出）：每条错误码、三种标记结论、终态唤醒、
@@ -12,7 +13,7 @@
 import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { Hono, type Context } from 'hono'
 
@@ -56,25 +57,6 @@ import { createUser } from './helpers/userFixture'
 const SRC = resolve(import.meta.dir, '..', 'src')
 const INTEGRATION = join(SRC, 'modules', 'integration')
 
-const OLD_FILES = [
-  'services/webhook/codeHostAdapter.ts',
-  'services/webhook/githubAdapter.ts',
-  'services/webhook/gitlabAdapter.ts',
-  'services/webhook/matching.ts',
-  'services/webhook/triggerValidation.ts',
-  'services/webhook/dispatcherTypes.ts',
-  'services/webhook/webhookDispatch.ts',
-  'services/webhook/deliveryStore.ts',
-  'services/webhook/rateLimiter.ts',
-  'services/webhook/terminalWorkspaceCleanup.ts',
-  'services/webhookEndpoints.ts',
-  'services/webhookTriggers.ts',
-  'routes/webhooks.ts',
-  'routes/webhookDeliveries.ts',
-  'routes/webhookEndpoints.ts',
-  'routes/webhookTriggers.ts',
-] as const
-
 const NEW_FILES = [
   'domain/codeHostAdapters.ts',
   'domain/githubWebhookAdapter.ts',
@@ -115,17 +97,7 @@ function moduleFile(path: string): string {
 }
 
 describe('RFC-437 —— Webhook 家族的位置与依赖', () => {
-  test('16 个原文件不再存在、services/webhook/ 下没有源码，19 个新文件就位', () => {
-    expect(OLD_FILES.filter((path) => existsSync(join(SRC, path)))).toEqual([])
-    // 目录本身是否残留取决于检出方式（git 不跟踪空目录）；断言的是其中不再有任何源码。
-    const legacyDir = join(SRC, 'services', 'webhook')
-    expect(
-      existsSync(legacyDir) ? readdirSync(legacyDir).filter((name) => name.endsWith('.ts')) : [],
-    ).toEqual([])
-    expect(NEW_FILES.filter((path) => !existsSync(join(INTEGRATION, path)))).toEqual([])
-  })
-
-  test('四个绑定只 import 本模块 application 与传输工具，不 import legacy services/', () => {
+  test('四个绑定只 import 本模块 application 与传输工具', () => {
     const offenders: string[] = []
     for (const path of NEW_FILES.filter((file) => file.startsWith('inbound/http/'))) {
       for (const specifier of specifiers(moduleFile(path))) {
@@ -147,11 +119,10 @@ describe('RFC-437 —— Webhook 家族的位置与依赖', () => {
     expect(offenders).toEqual([])
   })
 
-  test('迁入的 19 个文件都不 import legacy services/ 与其他 context 的内部', () => {
+  test('迁入的 19 个文件都不 import 其他 context 的内部', () => {
     const offenders: string[] = []
     for (const path of NEW_FILES) {
       for (const specifier of specifiers(moduleFile(path))) {
-        if (specifier.startsWith('@/services/')) offenders.push(`${path} -> ${specifier}`)
         const other = /^@\/modules\/([a-z-]+)\/(.+)$/.exec(specifier)
         if (other && other[1] !== 'integration' && !other[2]!.startsWith('public/')) {
           offenders.push(`${path} -> ${specifier}`)

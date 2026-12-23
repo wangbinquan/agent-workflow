@@ -54,7 +54,6 @@ describe('RFC-349 execution-peripheral provider boundary', () => {
     )
     expect(snapshots).toContain('../mcpPersistence')
     expect(snapshots).toContain('../pluginPersistence')
-    expect(snapshots).not.toMatch(/@\/services\/(?:mcp|plugin)['"]/)
     // RFC-467：legacy 行为神谕（`legacyTaskExecutionInjectionResolver`）迁入用例树，它要的三个行映射器随之离开策略束；
     // 快照适配器与可见性判据都不再经这里注入，策略束不再取 resource-catalog 的任何内部文件。
     const dependencies = readFileSync(

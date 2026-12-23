@@ -358,9 +358,6 @@ describe('RFC-339 WrapperRuntime cutover', () => {
   })
 
   test('legacy scheduler bridges and owners are extinct', () => {
-    // RFC-412: services/scheduler.ts is deleted.
-    expect(() => read('packages/backend/src/services/scheduler.ts')).toThrow()
-    const scheduler = ''
     const nodeExecution = read(
       'packages/backend/src/modules/task-execution/composition/nodeExecution.ts',
     )
@@ -370,25 +367,6 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     const wrapperComposition = read(
       'packages/backend/src/modules/task-execution/composition/wrapperRuntime.ts',
     )
-    const startDeps = read('packages/backend/tests/helpers/startTaskDeps.ts')
-    const legacySymbols = [
-      'dispatchFanoutAggregator',
-      'dispatchFanoutShard',
-      'replayConflictHumanResolutions',
-      'replayPendingMerges',
-      'runGitWrapperNode',
-      'runLoopWrapperNode',
-      'runWrapperFanoutNode',
-      'runWrapperGitNode',
-      'runWrapperLoopNode',
-      'runWrapperNode',
-    ]
-    for (const symbol of legacySymbols) expect(scheduler).not.toContain(symbol)
-    expect(scheduler).not.toContain('@/modules/task-execution/composition/nodeMechanics')
-    expect(scheduler).not.toMatch(
-      /@\/modules\/task-execution\/(?:application|domain|engine|infrastructure|composition)\//,
-    )
-    expect(nodeExecution).not.toContain('@/services/scheduler')
     expect(nodeExecution).not.toContain('composeWrapperRuntime')
     expect(nodeExecution).toContain('wrapperRuntimeFactory(state)')
     expect(wrapperComposition).toContain('new WrapperRuntime')
@@ -396,8 +374,6 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     expect(taskEngine).not.toContain('composeExecutionMergeRecovery')
     expect(taskEngine).toContain('runtimeComponents.mergeRecoveryFactory(state, log)')
     expect(taskEngine).toContain('recoverBeforeScope()')
-    expect(startDeps).not.toContain('createLegacyTaskExecutionTopology')
-    expect(startDeps).not.toContain('taskEngineApplication')
   })
 
   test('bootstrap is the only runtime composer and every continuation caller receives a public driver', () => {
@@ -418,7 +394,6 @@ describe('RFC-339 WrapperRuntime cutover', () => {
       existsSync(resolve(ROOT, 'packages/backend/src/modules/task-execution/public/topology.ts')),
     ).toBe(false)
     expect(http).toContain('@/bootstrap/daemonModules/taskExecution')
-    expect(cli).not.toContain('@/modules/task-execution/public/topology')
 
     const callers = [
       // RFC-589: the agent and workgroup bindings moved into resource-catalog, their launch endpoints into task-execution.
@@ -435,14 +410,10 @@ describe('RFC-339 WrapperRuntime cutover', () => {
       'packages/backend/src/modules/task-execution/inbound/http/workgroupTaskRoutes.ts',
       'packages/backend/src/modules/resource-catalog/inbound/http/workgroupRoutes.ts',
       'packages/backend/src/modules/task-execution/inbound/http/workgroupTaskLaunchRoutes.ts',
-      'packages/backend/tests/helpers/startTaskDeps.ts',
       'packages/backend/src/modules/integration/application/webhookDispatch.ts',
     ]
     for (const path of callers) {
       const source = read(path)
-      expect(source, path).not.toContain(
-        '@/modules/task-execution/composition/taskExecutionRuntime',
-      )
       expect(source, path).not.toContain('createLegacyTaskExecutionTopology')
     }
     expect(http).toContain('export interface ProviderAppOwnerInput<P extends DatabaseProvider>')
@@ -460,14 +431,9 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     expect(cli).toContain('taskExecution: taskExecutionModules')
 
     const mcpServer = read('packages/backend/src/platform/mcp/server.ts')
-    expect(existsSync(resolve(ROOT, 'packages/backend/src/mcp/dispatch.ts'))).toBe(false)
     expect(mcpServer).toContain('export interface McpTransportDeps')
     expect(mcpServer).not.toContain("from '@/bootstrap/")
 
-    // RFC-409: services/dispatchFrontier.ts left services/ for task-execution engine/scope and domain.
-    expect(existsSync(resolve(ROOT, 'packages/backend/src/services/dispatchFrontier.ts'))).toBe(
-      false,
-    )
     // RFC-452: services/runLiveness.ts moved into task-execution application/recovery; RFC-453: the structural diff
     // service moved into workspace-insight, which still reaches task-execution through the public entrypoints only.
     for (const path of [
@@ -660,12 +626,8 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     for (const path of paths) {
       const source = read(path)
       expect(source, path).not.toMatch(
-        /@\/services\/scheduler|@\/db\/schema|\b(?:DbClient|AppDeps|LegacyTaskMechanicsState)\b|from ['"]hono['"]|@\/ws\/|@\/platform\/websocket\//,
+        /\b(?:DbClient|AppDeps|LegacyTaskMechanicsState)\b|from ['"]hono['"]|@\/platform\/websocket\//,
       )
     }
-    expect(existsSync(resolve(ROOT, 'packages/backend/src/services/wrapperProgress.ts'))).toBe(
-      false,
-    )
-    expect(existsSync(resolve(ROOT, 'packages/backend/src/services/fanout.ts'))).toBe(false)
   })
 })

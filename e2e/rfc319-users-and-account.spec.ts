@@ -9,7 +9,7 @@
 //
 // 刻意不在本文件内的：OIDC 那一族（IAM-02/07/09/10/11/15）需要一个真的 OIDC provider。
 // 受牵连的是 IAM-X5 的「SSO 托管」那一半——绑定身份只能由 OIDC 回调写入
-// （`packages/backend/src/routes/auth.ts:508-520` 的 DELETE 永久拒绝，没有任何写入口），
+// （`packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes` 的 DELETE 永久拒绝，没有任何写入口），
 // 所以本文件只覆盖
 // 「本地账号」那一半，并把 `identity-unlink-disabled` 这条永久拒绝顺手锁住。
 //
@@ -247,7 +247,7 @@ test('RFC-319 IAM-X5: 概览面板一屏说清「我是谁、什么档、什么�
   )
   expect(identities, '本地账号的已绑定身份列表必须是空的').toEqual([])
 
-  // 解绑是**永久拒绝**的（packages/backend/src/routes/auth.ts:508-520）。
+  // 解绑是**永久拒绝**的（packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes）。
   // 这条要是哪天变成 204，
   // 用户就能把自己从企业身份体系里摘出去，而这个平台并不是那件事的权威。
   const unlink = await req('/api/auth/identities/01JZZZZZZZZZZZZZZZZZZZZZZZ', {
@@ -333,7 +333,7 @@ test('RFC-319 IAM-14: 安全页列出全部活跃会话，吊销一条只杀掉�
 
   // ④ 不存在的会话 id 与别人的会话 id 必须同答 403，而不是 404。
   //    404/403 一旦分叉，任何登录用户都能拿这个端点当「这个 session id 存在吗」的探针
-  //    （packages/backend/src/routes/auth.ts:363-372 的注释记着这个决定）。
+  //    （packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes 的注释记着这个决定）。
   const strangerSession = await login(
     (await createAccount({ slug: `rfc319-sessions-other-${++sequence}` })).username,
   )
@@ -1013,7 +1013,7 @@ test('RFC-319 IAM-X3: 权限被撤只关掉那一条通道（4403），凭据被
     )
 
   // 前提：两条都真的**被服务端接受**了（hello 帧是服务端在升级门通过之后才发的，
-  // packages/backend/src/ws/registry.ts:1128）。只看 onopen 不够——一条被立刻拒掉的连接
+  // packages/backend/src/platform/websocket/registry.ts#gatedSubscribe）。只看 onopen 不够——一条被立刻拒掉的连接
   // 也会先 open 再 close。
   await expect
     .poll(async () => Object.values(await sockets()).map((s) => s.hello), { timeout: 30_000 })
@@ -1107,7 +1107,7 @@ test('RFC-319 IAM-44: 会话在别处被吊销后，下一次真实请求的 401
 
   // ── 孤儿兜底：token 有效，但它够不着账号面 ────────────────────────────
   // PAT 打 `/api/auth/me` 是 403（`tokenAccess: 'never'`，
-  // packages/backend/src/routes/registry.ts:172-176），
+  // packages/backend/src/platform/http/routeRegistry.ts#routeMetaGate），
   // 不是 401 —— 于是凭据不会被自动清掉，`useActor` 拿不到 actor。没有兜底的话，
   // 侧栏连个可点的东西都没有：用户被**锁在一个自己无法退出的会话里**，
   // 只能手动清 localStorage 才能脱身。

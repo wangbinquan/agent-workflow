@@ -134,9 +134,6 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
     expect(postgresqlComposition).toContain('createPostgresqlResourcePackageMutationSessionFactory')
     expect(postgresqlComposition).toContain('readonly execution: ResourcePackageExecutionAdapter')
     expect(postgresqlComposition).toContain('execution: input.execution')
-    expect(`${composition}\n${postgresqlComposition}`).not.toMatch(
-      /@\/services\/(?:bundle\/legacyResourcePackageMutationDependencies|resourcePackage\/(?:commit|export|parse|preview))/,
-    )
 
     const postgresqlMutationParticipants = source(
       'src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
@@ -357,7 +354,7 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
       source('src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply.ts'),
     ).toContain('readonly mutationSessionFactory: PostgresqlResourcePackageMutationSessionFactory')
     expect(postgresqlMutations).not.toMatch(
-      /@\/services\/|PostgresqlDatabaseClient|\bDbClient\b|\bDbTxSync\b|createSqlite|legacyResourcePackage|runPostgresqlResourceCatalogTransaction|as unknown|node:fs|node:path|\.transaction\(/,
+      /PostgresqlDatabaseClient|\bDbClient\b|\bDbTxSync\b|createSqlite|legacyResourcePackage|runPostgresqlResourceCatalogTransaction|as unknown|node:fs|node:path|\.transaction\(/,
     )
 
     // RFC-359 W4-D20：owner/name 查找与预览 / 导出读模型合成一份中立实现；SQLite 命名的那个文件只剩
@@ -403,10 +400,6 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
         /from ['"](?:@\/platform\/persistence\/sqlite\/|drizzle-orm)/,
       )
     }
-
-    const testBinding = source('tests/helpers/resourcePackageProvider.ts')
-    expect(testBinding).toContain('createResourcePackageReadPort')
-    expect(testBinding).toContain('readPackageSkillTree')
 
     const route = source('src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts')
     expect(route).toContain('resourceType: z.enum(BUNDLE_RESOURCE_TYPES)')

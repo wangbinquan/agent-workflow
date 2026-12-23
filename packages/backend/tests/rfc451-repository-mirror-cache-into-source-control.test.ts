@@ -1,15 +1,14 @@
 // RFC-451 — 仓库镜像缓存家族归 source-control（RFC-294 W4 B / D 第十六步）。
 //
 // 锁四件事：
-// ① `services/gitRepoCache`、`services/repoBatchImport`、`services/submoduleRefresh` 已删除，`src/` 下零引用（census AST，别名与相对路径都认，
-//    带负对照）；`cached-repos` 路由不再 import `services/`。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 子模块参数解析归平台之后，平台仍不 import 任何模块（平台 → 模块的文件对为 0）。
 // ③ 镜像管理合同：托管登记存在时刷新走远端、不读配置；否则读配置后本地刷新。
 // ④ 合同的删除与快照沿用镜像缓存 / 批量导入的语义（未知镜像 404、未知批次为 null）。
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import { createRepoImportRealtimeTopic } from '@/modules/source-control/composition'
-import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import {
   composeCachedRepositoryOperations,
@@ -22,7 +21,6 @@ import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/censu
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const MOVED = ['services/gitRepoCache', 'services/repoBatchImport', 'services/submoduleRefresh']
 
 function walk(dir: string): string[] {
   return repoTsFiles(dir)
@@ -49,38 +47,12 @@ function importsMatching(files: readonly string[], matches: (target: string) => 
   })
 }
 
-const isMovedFile = (target: string) => MOVED.includes(target)
-
 describe('RFC-451 —— 引用', () => {
-  test('三个旧文件已删除，src/ 下零引用', () => {
-    for (const file of MOVED) expect(existsSync(join(SRC, `${file}.ts`))).toBe(false)
-    expect(importsMatching(walk(SRC), isMovedFile)).toEqual([])
-  }, 60_000)
-
-  test('cached-repos 路由不再 import services/', () => {
-    expect(
-      importsMatching(
-        [join(SRC, 'modules/source-control/inbound/http/cachedRepoRoutes.ts')],
-        (target) => target.startsWith('services/'),
-      ),
-    ).toEqual([])
-  })
-
   test('平台不 import 任何模块（子模块参数解析归平台后仍为 0）', () => {
     expect(
       importsMatching(walk(join(SRC, 'platform')), (target) => target.startsWith('modules/')),
     ).toEqual([])
   }, 60_000)
-
-  test('负对照：判据认得出别名与相对路径，也不误伤同前缀的文件', () => {
-    const probe = join(SRC, 'routes', 'probe.ts')
-    expect(isMovedFile(targetOf(probe, '@/services/gitRepoCache') ?? '')).toBe(true)
-    expect(isMovedFile(targetOf(probe, '../services/repoBatchImport.ts') ?? '')).toBe(true)
-    expect(isMovedFile(targetOf(probe, '@/services/gitRepoCacheExtra') ?? '')).toBe(false)
-    expect(targetOf(join(SRC, 'platform', 'x.ts'), '../modules/source-control/composition')).toBe(
-      'modules/source-control/composition',
-    )
-  })
 })
 
 function operations(input: {

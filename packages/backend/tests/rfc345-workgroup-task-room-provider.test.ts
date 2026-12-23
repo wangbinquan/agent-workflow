@@ -18,7 +18,6 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
     expect(route).toContain('readonly authorityFor: (actor: Actor) => WorkgroupOperationContext')
     expect(route).not.toContain('AppDeps')
     expect(route).not.toContain('DbClient')
-    expect(route).not.toContain('@/services/workgroup/')
     expect(route).not.toContain('buildWorkgroupTaskActions')
   })
 

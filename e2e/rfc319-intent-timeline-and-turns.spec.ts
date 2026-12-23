@@ -59,11 +59,11 @@
 //   packages/backend/src/routes/intentSessions.ts:500-503    retrySource = 最后一条 agent 错误轮
 //   packages/backend/src/routes/intentSessions.ts:739-789    working-set：interrupt ⇒ 取消当前轮 + 立即激活
 //   packages/backend/src/routes/intentSessions.ts:900-932    cancel-turn
-//   packages/backend/src/services/intent/iteration.ts:440-600 reserveIntentCurrentAction 的单事务语义
-//   packages/backend/src/services/intent/iteration.ts:306-359 reserveExactIntentRetry 的身份校验
-//   packages/backend/src/services/intent/turnEngine.ts:181-218 cancelIntentTurn（abort 优先，DB 兜底）
-//   packages/backend/src/services/intent/turnEngine.ts:718-730 intent-envelope-missing
-//   packages/backend/src/services/intent/turnSession.ts:20-58 捕获上限与 effectiveCaptureState
+//   packages/backend/src/modules/intent/application/iteration.ts reserveIntentCurrentAction 的单事务语义
+//   packages/backend/src/modules/intent/application/iteration.ts reserveExactIntentRetry 的身份校验
+//   packages/backend/src/modules/intent/application/turnEngine.ts cancelIntentTurn（abort 优先，DB 兜底）
+//   packages/backend/src/modules/intent/application/turnEngine.ts#runIntentTurn intent-envelope-missing
+//   packages/backend/src/modules/intent/application/turnSession.ts 捕获上限与 effectiveCaptureState
 //   packages/backend/src/services/intent/maintenance.ts:16-56 daemon 重启把 live 捕获降级为 incomplete
 //
 // 夹具：`STUB_INTENT_VARIANT=questions`（本 RFC 新增，见
@@ -347,7 +347,7 @@ test.beforeAll(async () => {
   plainDaemon = holdDaemon
   ;[suggestedAgentId, suggestedWorkflowAId, suggestedWorkflowBId] = await Promise.all([
     seedAgent(suggestDaemon, SUGGESTED_AGENT, 'existing auditor persona'),
-    // 同名两条：workflows.name 没有唯一索引（db/schema.ts:474 明写「not unique」），
+    // 同名两条：workflows.name 没有唯一索引（modules/resource-catalog/infrastructure/persistence/schema.ts 明写「not unique」），
     // 这正是「一条建议对上多个候选」在产品里成立的原因。描述不同才好在下拉里分辨。
     seedWorkflow(suggestDaemon, SUGGESTED_WORKFLOW, 'candidate A review pipeline'),
     seedWorkflow(suggestDaemon, SUGGESTED_WORKFLOW, 'candidate B review pipeline'),

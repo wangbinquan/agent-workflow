@@ -121,13 +121,6 @@ describe('RFC-349 runtime registry provider operations', () => {
     expect(source('src/modules/runtime-management/application/runtimeManagement.ts')).toContain(
       'await registry.resolveRuntimeByName(rtParam)',
     )
-    for (const path of [
-      'src/modules/runtime-management/inbound/http/runtimeRoutes.ts',
-      'src/modules/runtime-management/inbound/http/runtimesRoutes.ts',
-    ]) {
-      expect(source(path)).not.toContain("from '@/services/")
-      expect(source(path)).not.toContain("from '@/platform/runtime-registry/")
-    }
   })
 
   test('RFC-360 retires all legacy registry entries and reuses the root registry in PostgreSQL execution', () => {

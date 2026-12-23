@@ -96,8 +96,7 @@ function boundaryViolations(units: readonly SourceUnit[]): string[] {
       violations.push('deleted-reference:' + edge.from.path)
     if (
       OWNED_CONTRACTS.includes(edge.from.path) &&
-      (target.startsWith(PREFIX + 'services/') ||
-        target.startsWith(PREFIX + 'modules/collaboration/'))
+      target.startsWith(PREFIX + 'modules/collaboration/')
     )
       violations.push('contract-import:' + edge.from.path + ' -> ' + target)
     if (!isAgentLeaf(edge.from.path)) continue
@@ -251,21 +250,16 @@ test('negative fixtures: the agent leaf rejects nested bags and imports outside 
       ).toBe(true)
 })
 
-test('negative fixtures: the port and the run-history reads reject legacy services and collaboration imports', () => {
+test('negative fixtures: the port and the run-history reads reject collaboration imports', () => {
+  const target = '@/modules/collaboration/public/participants'
   for (const file of OWNED_CONTRACTS)
-    for (const target of [
-      '@/services/clarifyRounds',
-      '@/services/sessionModeFallback',
-      '@/services/execution/triggerPreflight',
-      '@/modules/collaboration/public/participants',
-    ])
-      for (const text of [`import type { X } from '${target}'`, `export * from '${target}'`])
-        expect(
-          boundaryViolations([sourceUnit(file, text)]).some((item) =>
-            item.startsWith('contract-import:' + file),
-          ),
-          `${file}: ${text}`,
-        ).toBe(true)
+    for (const text of [`import type { X } from '${target}'`, `export * from '${target}'`])
+      expect(
+        boundaryViolations([sourceUnit(file, text)]).some((item) =>
+          item.startsWith('contract-import:' + file),
+        ),
+        `${file}: ${text}`,
+      ).toBe(true)
 })
 
 test('negative fixtures: the deleted shell, references to it, the legacy adapter and every moved symbol in nodeMechanics are rejected', () => {

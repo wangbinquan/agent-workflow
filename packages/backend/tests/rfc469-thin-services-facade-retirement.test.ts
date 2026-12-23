@@ -1,27 +1,19 @@
 // RFC-469 — 退役三个薄转出：taskAuthorization、sessionEventSink、taskExecutionCallClosure（RFC-294 W9-D 第十六步）。
 //
 // 锁四件事：
-// ① 三个 `services/` 文件不在；src / 用例 / 脚本零 import 它们（TypeScript `preProcessFile` 取文件的全部模块引用：空 `import {}`、
-//    副作用 import、转出、类型、动态 import 与 require 都认，相对路径按所在文件解析；带负对照）。census 的 `importEdges` 按绑定逐条
-//    出边，`import {} from` 零条边——生产里正好有过这种写法（`services/task.ts` 的空导入），所以这里不用它。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 会话 sink 的类型由 runtime-management `public/participants` 转出（RFC-735：没人经那里取的 `SessionCaptureTerminalState` 不再转出）：`services/` 的两个消费方
 //    取那里；memory 的两个 infrastructure 文件取 memory 自己的蒸馏端口（它已经从 runtime-management 取这些类型，再转出），不新增
 //    off-DAG offered 文件对。
 // ③ 生产不可达的旧 SQLite 任务授权（原先只经那行空导入可达）迁入 `tests/helpers/`。
 // ④ `freezeTaskExecutionCallClosure` 并入它唯一的调用方 `services/task.ts`，函数体就是原来那一行；`services/task.ts` 不再有空导入。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import ts from 'typescript'
-
-const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 const TESTS = resolve(import.meta.dir)
-const RETIRED = [
-  'services/taskAuthorization',
-  'services/sessionEventSink',
-  'services/execution/taskExecutionCallClosure',
-]
 const RM_PARTICIPANTS = '@/modules/runtime-management/public/participants'
 // RFC-492: the opencode session capture moved into runtime-management's infrastructure with the driver family and
 // reads the sink type from its declaration site (`application/ports/agentSessionEvents`), not its own module's public.
@@ -40,72 +32,13 @@ const MEMORY_SINK_CONSUMERS = [
 const MEMORY_PORT = 'modules/memory/application/ports/distillWorkStore.ts'
 const LEGACY_AUTHORIZATION =
   'modules/task-execution/infrastructure/legacySqliteTaskAuthorization.ts'
-const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
-
-function walk(dir: string): string[] {
-  if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    if (name === 'node_modules') return []
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
-}
-
-/** Resolve an import specifier to a `src/`-relative path stem (alias and relative forms), or null. */
-function targetOf(from: string, specifier: string): string | null {
-  if (specifier.startsWith('@/')) return specifier.slice(2)
-  if (!specifier.startsWith('.')) return null
-  const rel = slash(relative(SRC, resolve(from, '..', specifier)))
-  return rel.startsWith('..') ? null : rel.replace(/\.[cm]?tsx?$/, '')
-}
 
 /** Every module specifier a file references: static (incl. empty `import {}`), side-effect, re-export, type, dynamic, require. */
 const specifiersIn = (text: string) =>
   ts.preProcessFile(text, true, true).importedFiles.map((file) => file.fileName)
 
-const importsOf = (files: readonly string[]) =>
-  files.flatMap((path) =>
-    specifiersIn(readFileSync(path, 'utf8'))
-      .filter((specifier) => RETIRED.includes(targetOf(path, specifier) ?? ''))
-      .map((specifier) => `${slash(relative(REPO_ROOT, path))} -> ${specifier}`),
-  )
-
 const specifiersOf = (path: string) => specifiersIn(read(path))
-
-describe('RFC-469 —— 三个薄转出不在、零引用', () => {
-  test('三个文件不在', () => {
-    for (const path of RETIRED)
-      expect([path, existsSync(join(SRC, `${path}.ts`))]).toEqual([path, false])
-  })
-
-  test('src、用例与脚本零 import 它们', () => {
-    expect(importsOf(walk(SRC))).toEqual([])
-    expect(importsOf(walk(TESTS))).toEqual([])
-    expect(importsOf(walk(resolve(REPO_ROOT, 'scripts')))).toEqual([])
-  }, 60_000)
-
-  test('负对照：判据认得出别名、相对路径、空 import {} 与动态 import，不误伤同前缀与注释', () => {
-    const probe = join(SRC, 'services', 'probe.ts')
-    expect(targetOf(probe, './taskAuthorization')).toBe('services/taskAuthorization')
-    expect(targetOf(probe, './execution/taskExecutionCallClosure')).toBe(
-      'services/execution/taskExecutionCallClosure',
-    )
-    expect(targetOf(probe, '@/services/sessionEventSink')).toBe('services/sessionEventSink')
-    expect(
-      RETIRED.includes(
-        targetOf(probe, '../modules/task-execution/application/taskExecutionCallClosure') ?? '',
-      ),
-    ).toBe(false)
-    expect(
-      specifiersIn(
-        "import {} from '@/services/taskAuthorization'\n" +
-          "const sink = await import('./sessionEventSink')\n" +
-          "// import '@/services/execution/taskExecutionCallClosure'\n",
-      ).sort(),
-    ).toEqual(['./sessionEventSink', '@/services/taskAuthorization'])
-  })
-})
 
 describe('RFC-469 —— 会话 sink 类型经 runtime-management public', () => {
   test('public/participants 转出有人取的两个会话 sink 类型', () => {

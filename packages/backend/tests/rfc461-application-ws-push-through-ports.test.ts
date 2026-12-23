@@ -9,8 +9,8 @@ import type { TaskNodeOutputReads, TaskNodeRunReads } from '@/modules/task-execu
 // ③ memory 工作存储的 `events` 把两类消息原样发到原来的两个频道（RFC-668：应用交给它的那两个主题，键不变）。
 // ④ 端口包构造仍不读任何选项（native 兼容路径的「构造不做 IO」不变）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import type { MemoryDistillJobWsMessage, MemoryWsMessage } from '@agent-workflow/shared'
 import { memoryRealtimeOf, testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
@@ -23,80 +23,10 @@ import type {
   ClarifyAnswerQueries,
   ReviewFeedbackSourceQueries,
 } from '@/modules/collaboration/public/queries'
-import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
-
-const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const slash = (path: string) => path.split('\\').join('/')
-
-function walk(dir: string): string[] {
-  if (!existsSync(dir)) return []
-  return repoTsFiles(dir)
-}
-
-const specifiersOf = (path: string) =>
-  [
-    ...new Set(
-      importEdges(sourceUnit(slash(relative(REPO_ROOT, path)), readFileSync(path, 'utf8'))).map(
-        (edge) => edge.specifier,
-      ),
-    ),
-  ].sort()
 
 const TASK_AGENT_RUN = join(SRC, 'modules/task-execution/application/taskAgentRun.ts')
-const DISTILLER = join(SRC, 'modules/memory/application/distill/memoryDistiller.ts')
-const SCHEDULE = join(SRC, 'modules/memory/application/distill/schedule.ts')
-const DISTILL_WORK_STORE = join(SRC, 'modules/memory/application/ports/distillWorkStore.ts')
-const AGENT_SESSION_EVENTS = join(
-  SRC,
-  'modules/runtime-management/application/ports/agentSessionEvents.ts',
-)
-
-describe('RFC-461 —— application 层不再直推 WS、不再经 services/ 转手类型', () => {
-  test('三个推送文件不取 @/ws/broadcaster，三个类型文件不取 services/ 的运行时类型与会话 sink', () => {
-    for (const path of [TASK_AGENT_RUN, DISTILLER, SCHEDULE])
-      expect([path, specifiersOf(path).includes('@/platform/websocket/broadcaster')]).toEqual([
-        path,
-        false,
-      ])
-    for (const path of [DISTILLER, DISTILL_WORK_STORE, AGENT_SESSION_EVENTS])
-      expect([
-        path,
-        specifiersOf(path).filter(
-          (s) =>
-            s === '@/modules/runtime-management/infrastructure/drivers/types' ||
-            s === '@/services/sessionEventSink',
-        ),
-      ]).toEqual([path, []])
-    expect(specifiersOf(AGENT_SESSION_EVENTS)).toContain('./agentObservations')
-  })
-
-  test('memory 的 application 层零取 @/services/ 与 @/ws/', () => {
-    const offenders = walk(join(SRC, 'modules/memory/application')).flatMap((path) =>
-      specifiersOf(path)
-        .filter(
-          (s) =>
-            s.startsWith('@/services/') ||
-            s.startsWith('@/ws/') ||
-            s.startsWith('@/platform/websocket/'),
-        )
-        .map((s) => `${slash(relative(SRC, path))} -> ${s}`),
-    )
-    expect(offenders).toEqual([])
-  }, 30_000)
-
-  test('负对照：判据认得出直取 broadcaster 与 services/ 的写法', () => {
-    const probe = sourceUnit(
-      'packages/backend/src/modules/memory/application/probe.ts',
-      "import { memoryBroadcaster } from '@/platform/websocket/broadcaster'\nimport type { X } from '@/services/sessionEventSink'\n",
-    )
-    expect(importEdges(probe).map((edge) => edge.specifier)).toEqual([
-      '@/platform/websocket/broadcaster',
-      '@/services/sessionEventSink',
-    ])
-  })
-})
 
 describe('RFC-461 —— agent 运行的 node.status 经端口包', () => {
   test('三处 running ping 都经 purpose.status，没有别的 taskBroadcaster', () => {

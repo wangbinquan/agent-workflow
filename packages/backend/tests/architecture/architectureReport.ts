@@ -183,181 +183,15 @@ function physicalLayer(unit: SourceUnit): string {
   return relative.split('/')[0] ?? 'legacy'
 }
 
-// Historical owner attribution; new files are reported as unregistered.
-const LEGACY_BACKEND_FILE_OWNERS: Readonly<Record<string, TargetOwner>> = {
-  'packages/backend/src/bootstrap/daemonLifecycleProgram.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/taskExecution.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/scheduledTasks.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/resourceCatalog.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/repositoryCredentials.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/providerCore.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/observation.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/memory.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/intent.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/integration.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/fusion.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/digitalEmployee.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/developmentAutomation.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonModules/adapters.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/crewstation.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/crewstationMaintenance.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/executionInitialization.ts': 'bootstrap',
-  // RFC-370 §9.2 V9: the maintenance Worker's process entry; bootstrap hands its
-  // effect-module loader to the runtime (RFC-541) so the platform layer imports no
-  // bootstrap or module code.
-  'packages/backend/src/bootstrap/maintenanceWorkerEntry.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/maintenanceWorker.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/maintenanceWorkerGraph.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/maintenanceWorkerEntries.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/workspaceTaskImage.ts': 'bootstrap',
-  'packages/backend/src/auth/application/authPersistence.ts': 'identity-access',
-  'packages/backend/src/auth/application/authRuntime.ts': 'identity-access',
-  'packages/backend/src/auth/application/patPolicy.ts': 'identity-access',
-  'packages/backend/src/auth/application/tokenCallAudit.ts': 'identity-access',
-  'packages/backend/src/auth/application/tokenSnapshotRedaction.ts': 'identity-access',
-  'packages/backend/src/auth/composition.ts': 'identity-access',
-  'packages/backend/src/auth/infrastructure/authPersistence.ts': 'identity-access',
-  'packages/backend/src/auth/infrastructure/compatibleAuthRuntime.ts': 'identity-access',
-  'packages/backend/src/auth/infrastructure/tokenCallAudit.ts': 'identity-access',
-  'packages/backend/src/auth/oidc/discovery.ts': 'identity-access',
-  'packages/backend/src/auth/oidc/endpoints.ts': 'identity-access',
-  'packages/backend/src/auth/oidc/flow.ts': 'identity-access',
-  'packages/backend/src/auth/oidc/identity.ts': 'identity-access',
-  'packages/backend/src/auth/oidc/providers.ts': 'identity-access',
-  'packages/backend/src/auth/oidc/provisioning.ts': 'identity-access',
-  'packages/backend/src/auth/oidc/tokens.ts': 'identity-access',
-  'packages/backend/src/auth/passwords.ts': 'identity-access',
+/** The module whose command each of these shell files is; the folder tells the owner of every other file. */
+export const COMMAND_OWNERS: Readonly<Record<string, TargetOwner>> = {
   'packages/backend/src/cli/auth.ts': 'identity-access',
   'packages/backend/src/cli/backup.ts': 'system-operations',
-  'packages/backend/src/cli/config-cli.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonProviderBootstrap.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonProviderMigrationAdmission.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonProviderRuntimeHandles.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonProviderRuntimeRouter.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonProviderRuntimeSession.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonProviderSession.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonRealtimePolicy.ts': 'bootstrap',
-  'packages/backend/src/cli/database.ts': 'bootstrap',
-  'packages/backend/src/cli/dbCompact.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/deployment.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/developmentReload.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/executionActivation.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/migrate.ts': 'bootstrap',
-  'packages/backend/src/cli/migrationReport.ts': 'bootstrap',
   'packages/backend/src/cli/package.ts': 'resource-catalog',
-  'packages/backend/src/bootstrap/daemonApplication.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonHttpComposition.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/developmentPurposeRoot.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/httpApplication.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/httpRoutes.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonSession.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonSessionInput.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/daemonSessionAdapters.ts': 'bootstrap',
   'packages/backend/src/cli/restore.ts': 'system-operations',
-  'packages/backend/src/bootstrap/daemonStart.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/deploymentProfile.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/deploymentSelections.ts': 'bootstrap',
-  'packages/backend/src/bootstrap/standalone.ts': 'bootstrap',
-  'packages/backend/src/cli/status.ts': 'bootstrap',
-  'packages/backend/src/cli/stop.ts': 'bootstrap',
   'packages/backend/src/cli/user.ts': 'identity-access',
   'packages/backend/src/cli/userBootstrap.ts': 'identity-access',
-  'packages/backend/src/config/index.ts': 'platform',
-
-  'packages/backend/src/main.ts': 'bootstrap',
-  'packages/backend/src/routes/accountRepositoryTransportCredentials.ts': 'source-control',
-  'packages/backend/src/routes/auth.ts': 'identity-access',
-  'packages/backend/src/routes/oidc-auth.ts': 'identity-access',
-  'packages/backend/src/routes/oidc.ts': 'identity-access',
-  'packages/backend/src/routes/oidcResponse.ts': 'identity-access',
-  'packages/backend/src/routes/operationAuthority.ts': 'identity-access',
-  'packages/backend/src/routes/operationRoute.ts': 'platform',
-  'packages/backend/src/routes/registry.ts': 'platform',
-  'packages/backend/src/routes/resourceAcl.ts': 'resource-catalog',
-  'packages/backend/src/routes/users.ts': 'identity-access',
-  'packages/backend/src/services/accountAuthPolicy.ts': 'identity-access',
-  'packages/backend/src/services/capabilityTemplates.ts': 'development-automation',
-  'packages/backend/src/services/clarify/queue.ts': 'collaboration',
-  'packages/backend/src/services/clarify/seal.ts': 'collaboration',
-  'packages/backend/src/services/clarifyAutoDispatch.ts': 'collaboration',
-  'packages/backend/src/services/clarifyDecisionComposition.ts': 'collaboration',
-  'packages/backend/src/services/clarifyQueue.ts': 'collaboration',
-  'packages/backend/src/services/clarifySeal.ts': 'collaboration',
-  'packages/backend/src/services/codeCapabilityParams.ts': 'development-automation',
-  'packages/backend/src/services/codeReviewAgentCaller.ts': 'development-automation',
-  'packages/backend/src/services/demoSeed.ts': 'bootstrap',
-  'packages/backend/src/services/digitalEmployeeAgentTemplates.ts': 'digital-employee',
-  'packages/backend/src/services/driverLease.ts': 'runtime-management',
-  'packages/backend/src/services/execution/agentInjection.ts': 'runtime-management',
-  'packages/backend/src/services/execution/agentProcess.ts': 'platform',
-  'packages/backend/src/services/execution/taskExecutionResourceDependencies.ts': 'task-execution',
-  'packages/backend/src/services/execution/workspaceBoundary.ts': 'task-execution',
-  'packages/backend/src/services/freshness.ts': 'task-execution',
-  'packages/backend/src/services/humanGateContinuationRecovery.ts': 'collaboration',
-  'packages/backend/src/services/maintenanceDisk.ts': 'platform',
-  'packages/backend/src/services/maintenanceRetention.ts': 'platform',
-  'packages/backend/src/services/maintenanceState.ts': 'platform',
-  'packages/backend/src/services/nodeRunPrompt.ts': 'task-execution',
-  'packages/backend/src/services/ownerIdentity.ts': 'identity-access',
-  'packages/backend/src/services/portArtifacts.ts': 'task-execution',
-  'packages/backend/src/services/questionDispatchComposition.ts': 'collaboration',
-  'packages/backend/src/services/repoCredentials.ts': 'source-control',
-  'packages/backend/src/services/review.ts': 'collaboration',
-  'packages/backend/src/services/reviewDecisionComposition.ts': 'collaboration',
-  'packages/backend/src/services/rfc295DowngradeAudit.ts': 'bootstrap',
-  'packages/backend/src/services/runtime/claudeCode/boundary.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/claudeCode/config.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/claudeCode/driver.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/claudeCode/events.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/claudeCode/inject.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/claudeCode/models.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/claudeCode/permissionMap.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/claudeCode/probe.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/claudeCode/sessionCapture.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/claudeCode/spawn.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/claudeCode/usage.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/head.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/index.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/injectionIdentity.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/boundary.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/driver.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/events.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/inlineConfig.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/inventory.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/models.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/plugin/index.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/plugin/transcoder.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/pluginSpec.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/sessionCapture.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/sessionWalk.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/spawn.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/subagentLiveCapture.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/util.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/usage.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/nativeUsage.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/opencode/versionRegistry.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/selfCheck.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/spawnCtx.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/stageSkills.ts': 'runtime-management',
-  'packages/backend/src/services/runtime/types.ts': 'runtime-management',
-  'packages/backend/src/services/runtimeSmoke.ts': 'runtime-management',
-  'packages/backend/src/services/systemAgentRun.ts': 'task-execution',
-  'packages/backend/src/services/taskArchive.ts': 'task-execution',
-  'packages/backend/src/services/terminalSweep.ts': 'task-execution',
-  'packages/backend/src/services/workgroup/state.ts': 'resource-catalog',
-  'packages/backend/src/platform/contracts/semaphore.ts': 'platform',
 }
-
-/** 登记表的键，供守卫核对「表里每一行都指向真实存在的文件」（没有幽灵条目）。 */
-export const LEGACY_BACKEND_FILE_OWNER_PATHS: readonly string[] = Object.keys(
-  LEGACY_BACKEND_FILE_OWNERS,
-)
-
-// RFC-716: `legacyPlatformRecoveryAdapter.ts` deleted (the backup use case replaced its backup half; RFC-715 its restore
-// half) — the W9-E compatibility entry is closed.
-const RFC346_W9_E_COMPATIBILITY_FILES = new Set([
-  'packages/backend/src/services/rfc295DowngradeAudit.ts',
-])
 
 export function targetContextFor(path: string): TargetOwner {
   const location = moduleLocation(path)
@@ -369,10 +203,9 @@ export function targetContextFor(path: string): TargetOwner {
   if (path.startsWith('packages/frontend/src/')) return 'frontend'
   if (path.startsWith('packages/shared/src/')) return 'shared-contracts'
   if (path.startsWith('packages/backend/src/platform/')) return 'platform'
-  // Historical source refs: `src/db/` moved into platform/persistence with RFC-733.
-  if (path.startsWith('packages/backend/src/db/')) return 'platform'
-  const registered = LEGACY_BACKEND_FILE_OWNERS[path]
-  if (registered !== undefined) return registered
+  const command = COMMAND_OWNERS[path]
+  if (command !== undefined) return command
+  if (/^packages\/backend\/src\/(?:bootstrap\/|cli\/|main\.ts$)/.test(path)) return 'bootstrap'
   return 'unregistered'
 }
 
@@ -418,7 +251,6 @@ function uncollectedRemoveAfterWaveFor(
   symbol: string,
   targetContext: TargetOwner,
 ): string {
-  if (RFC346_W9_E_COMPATIBILITY_FILES.has(path)) return 'W9-E'
   const waves: Readonly<Record<TargetOwner, string>> = {
     unregistered: 'unregistered',
     bootstrap: 'W9',
@@ -3606,16 +3438,6 @@ export function reportGateSets(
       (edge) => edge.kind === 'value' && edge.workerUrl !== true && corpus.byPath.has(edge.target),
     )
     .map((edge) => [edge.from.path, edge.target] as const)
-  const services = corpus.backend.filter((unit) =>
-    unit.path.startsWith(BACKEND_PREFIX + 'services/'),
-  )
-  const thin = services.filter(
-    (unit) =>
-      topLevelNamedNodes(unit).length === 0 &&
-      unit.source.statements.every(
-        (statement) => ts.isExportDeclaration(statement) || ts.isEmptyStatement(statement),
-      ),
-  )
   const names = exportReaders(
     corpus.backend.filter((unit) => !PROCESS_LOADED_ASSETS.includes(unit.path)),
     readers,
@@ -3637,24 +3459,12 @@ export function reportGateSets(
     ).map((members) => members.join('|')),
     'repo-value-scc': stronglyConnected(pairs).map((members) => members.join('|')),
     // RFC-661 (RFC-294 S19): ids kept; both count value edges into the SQLite client's folder (`src/db/` until RFC-733)
-    // and any persistence-surface edge. `route-to-db` reads the module inbound adapters that replaced `routes/` (RFC-641
-    // emptied it; that alternative is a tombstone).
+    // and any persistence-surface edge. `route-to-db` reads the module inbound adapters that replaced `routes/`.
     // RFC-644 / RFC-650 moved the MCP and WebSocket transports into platform; RFC-661 adds platform/http and the HTTP
     // application (`server.ts`, two files of `bootstrap/` since RFC-734).
     'route-to-db': persistencePairs(corpus, INBOUND_PERSISTENCE_SOURCE),
     'transport-to-db': persistencePairs(corpus, TRANSPORT_PERSISTENCE_SOURCE),
     'node-runs-insert-sites': buildNodeRunInsertSites(corpus.backend).map((entry) => entry.id),
-    'legacy-service-implementations': services
-      .filter((unit) => !thin.includes(unit))
-      .map((unit) => unit.path)
-      .sort(),
-    'legacy-thin-facades': thin.map((unit) => unit.path).sort(),
-    'legacy-horizontal-files': corpus.backend
-      .filter((unit) =>
-        /^(?:services|routes|ws|mcp|auth|util)\//.test(unit.path.slice(BACKEND_PREFIX.length)),
-      )
-      .map((unit) => unit.path)
-      .sort(),
     ...publicContractGateSets(publicContract),
     ...compositionControlFlowSets(corpus),
   }

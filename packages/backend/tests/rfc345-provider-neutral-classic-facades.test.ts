@@ -7,14 +7,12 @@ const source = (relative: string): string => readFileSync(resolve(sourceRoot, re
 
 describe('RFC-345 provider-neutral classic compatibility cutover', () => {
   test('Agent compatibility facade is retired and mechanics stay in owner infrastructure', () => {
-    expect(existsSync(resolve(sourceRoot, 'services/agent.ts'))).toBe(false)
     const implementation = source('modules/resource-catalog/infrastructure/legacy/agent.ts')
     // RFC-359 W4-D14：Agent 仓库只有一份中立实现（agentRepository.ts），不再经 legacy/agent 包装。
     const repository = source('modules/resource-catalog/infrastructure/agentRepository.ts')
 
     expect(implementation).toContain("from '@/platform/persistence/sessionTables'")
     expect(repository).not.toContain("from './legacy/agent'")
-    expect(repository).not.toContain("from '@/services/agent'")
   })
 
   test('Agent ancillary transport consumes named provider-neutral queries', () => {
@@ -33,9 +31,6 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
     expect(route).toContain('resourceIntegrityQueries.status(')
     expect(route).toContain('importQueries.resolve(')
     expect(route).toContain('module.listDigitalEmployeeTemplates()')
-    expect(route).not.toMatch(
-      /@\/services\/(?:agentDeps|agentResourceIntegrity|importRefs|resourceRefs)/,
-    )
   })
 
   test('Agent dependency traversal is application-owned and provider-neutral', () => {
@@ -78,16 +73,9 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
 
     expect(operations).not.toMatch(/from ['"]\.\.\/(?:application|composition|infrastructure)\//)
     expect(operations).not.toContain('compatibility surface')
-    // RFC-466: the services/resourceAcl compatibility facade itself is retired.
-    expect(existsSync(resolve(sourceRoot, 'services/resourceAcl.ts'))).toBe(false)
   })
 
   test('retained ancillary helpers are neutral while consumer-zero facades retire', () => {
-    // RFC-467: `agentDeps` / `pluginClosure` (only the RFC-349 injection oracle used them) moved to the test helpers.
-    for (const relative of ['services/agentDeps.ts', 'services/pluginClosure.ts']) {
-      expect(existsSync(resolve(sourceRoot, relative)), relative).toBe(false)
-    }
-    expect(existsSync(resolve(sourceRoot, 'services/agentRefs.ts'))).toBe(false)
     expect(
       source('modules/resource-catalog/application/agents/agentDependencyValidation.ts'),
     ).toContain('reader: AgentDependencyReader')
@@ -126,7 +114,6 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
     expect(route).toContain('readonly validationQueries: WorkflowValidationQueries')
     expect(route).toContain('module.validationQueries.validateStored(')
     expect(route).toContain('module.validationQueries.validateDraft(')
-    expect(route).not.toMatch(/@\/services\/(?:workflow\.validator|resourceRefs)/)
     expect(application).toContain('dependencies.admission.assertUsable(')
     expect(application).toContain("resourceType: 'workflow' as const")
     expect(application).not.toMatch(
@@ -149,7 +136,7 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
     expect(route).toContain('readonly zipImport: SkillZipImportParticipant')
     expect(route).toContain('module.zipImport.parse(')
     expect(route).toContain('module.zipImport.commit(')
-    expect(route).not.toMatch(/@\/services\/skill-zip|\bdeps\.db\b|\bDbClient\b/)
+    expect(route).not.toMatch(/\bdeps\.db\b|\bDbClient\b/)
     expect(codec).toContain('export function decodeZip')
     expect(skillZip).toContain("import { decodeZip } from '../../domain/zipArchive'")
     // RFC-345 T9: `services/skill-zip.ts` was deleted once its last production
@@ -171,7 +158,6 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
     expect(workgroup).toContain('module.taskLaunch.launch(')
     for (const route of [agent, workgroup]) {
       expect(route).not.toMatch(/\bAppDeps\b|\bdeps\.db\b|\bDbClient\b/)
-      expect(route).not.toMatch(/@\/services\/(?:taskCollab|startTaskDeps|execution\/executor)/)
     }
   })
 

@@ -25,7 +25,7 @@
 // 每条 lock 都做过变异验证（把生产侧改坏 → 本文件红）。
 
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import {
@@ -357,7 +357,7 @@ describe('RFC-317 T20 —— cruiser 规则与 KNOWN_VIOLATIONS 双向一致', (
   }
 
   test('语料非空：确实解析出了一批规则名（解析失效时本 describe 零预言力）', () => {
-    expect(ruleNames().length).toBeGreaterThanOrEqual(8)
+    expect(ruleNames().length).toBeGreaterThanOrEqual(6)
   })
 
   test('打了 @ledger 标记的规则，账本里必须真有它的条目', async () => {
@@ -464,6 +464,27 @@ describe('RFC-317 T20 自变异 —— 注释归属', () => {
   })
 })
 
+/** The path itself and, for each `(a|b)` group in it, each alternative on its own: those that no file matches. */
+function idleAlternatives(pattern: string, files: readonly string[]): string[] {
+  const candidates = [pattern]
+  for (let open = pattern.indexOf('('); open >= 0; open = pattern.indexOf('(', open + 1)) {
+    const cuts = [open]
+    let depth = 0
+    for (let at = open; at < pattern.length; at += 1) {
+      if (pattern[at] === '(') depth += 1
+      if (pattern[at] === ')') depth -= 1
+      if (depth === 0 || (depth === 1 && pattern[at] === '|')) cuts.push(at)
+      if (depth === 0) break
+    }
+    const close = cuts.at(-1)!
+    for (let index = 1; index < cuts.length; index += 1)
+      candidates.push(
+        `${pattern.slice(0, open)}(${pattern.slice(cuts[index - 1]! + 1, cuts[index])})${pattern.slice(close + 1)}`,
+      )
+  }
+  return candidates.filter((candidate) => !files.some((file) => new RegExp(candidate).test(file)))
+}
+
 // RFC-376 G1: exercise the actual path expressions, including erased type exemptions.
 describe('RFC-376 G1 dependency rule paths', () => {
   const config = read('.dependency-cruiser.cjs')
@@ -474,32 +495,12 @@ describe('RFC-376 G1 dependency rule paths', () => {
       'packages/system-mocks/src/tool.ts',
     ],
     ['no-frontend-to-backend', 'packages/frontend/src/probe.ts', 'packages/backend/src/probe.ts'],
-    [
-      'no-services-to-routes',
-      'packages/backend/src/services/probe.ts',
-      'packages/backend/src/routes/probe.ts',
-    ],
     ['no-shared-to-app', 'packages/shared/src/probe.ts', 'packages/frontend/src/probe.ts'],
     // RFC-733: the SQLite client (`src/db/` until then) is a target of both rules at its new home.
     [
       'no-routes-to-db',
-      'packages/backend/src/routes/probe.ts',
-      'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
-    ],
-    [
-      'no-routes-to-db',
       'packages/backend/src/modules/probe/inbound/http/routes.ts',
       'packages/backend/src/platform/persistence/sqlite/txSync.ts',
-    ],
-    [
-      'no-transport-to-db',
-      'packages/backend/src/ws/probe.ts',
-      'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
-    ],
-    [
-      'no-transport-to-db',
-      'packages/backend/src/mcp/probe.ts',
-      'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
     ],
     // RFC-644: the MCP transport's new home stays inside the rule.
     [
@@ -545,16 +546,6 @@ describe('RFC-376 G1 dependency rule paths', () => {
       'packages/backend/src/platform/mcp/probe.ts',
       'packages/backend/src/platform/content/composition/schema.ts',
     ],
-    [
-      'no-util-to-upper',
-      'packages/backend/src/util/probe.ts',
-      'packages/backend/src/services/probe.ts',
-    ],
-    [
-      'no-auth-to-services',
-      'packages/backend/src/auth/probe.ts',
-      'packages/backend/src/services/probe.ts',
-    ],
   ] as const
   const block = (name: string): string => {
     const start = config.indexOf(`name: '${name}'`)
@@ -575,14 +566,7 @@ describe('RFC-376 G1 dependency rule paths', () => {
       expect(new RegExp(toPattern!).test(to)).toBe(true)
       expect(new RegExp(fromPattern!).test('fabricated/not-production/probe.ts')).toBe(false)
       expect(new RegExp(toPattern!).test('fabricated/not-production/probe.ts')).toBe(false)
-      if (
-        [
-          'no-routes-to-db',
-          'no-transport-to-db',
-          'no-util-to-upper',
-          'no-auth-to-services',
-        ].includes(name)
-      )
+      if (['no-routes-to-db', 'no-transport-to-db'].includes(name))
         expect(text).toContain("dependencyTypesNot: ['type-only']")
     },
   )
@@ -605,6 +589,24 @@ describe('RFC-376 G1 dependency rule paths', () => {
     ])
       for (const name of ['no-routes-to-db', 'no-transport-to-db'])
         expect([name, source, pattern(name, 'from').test(source)]).toEqual([name, source, false])
+  })
+  // RFC-735: a rule whose folder is gone catches nothing. Three rules and three alternatives had stayed on like that.
+  test('every folder a rule names exists', () => {
+    const files = ['backend', 'frontend', 'shared', 'system-mocks'].flatMap((name) =>
+      readdirSync(resolve(REPO_ROOT, 'packages', name, 'src'), {
+        recursive: true,
+        encoding: 'utf8',
+      }).map((path) => `packages/${name}/src/${path.replaceAll('\\', '/')}`),
+    )
+    const paths = [...config.matchAll(/path:\s*'(\^[^']+)'/g)].map((match) => match[1]!)
+    expect(paths.length).toBeGreaterThanOrEqual(10)
+    expect(paths.flatMap((path) => idleAlternatives(path, files))).toEqual([])
+    expect(
+      idleAlternatives('^packages/backend/src/(routes|modules/[a-z0-9-]+/inbound)/', files),
+    ).toEqual(['^packages/backend/src/(routes)/'])
+    expect(idleAlternatives('^packages/backend/src/util/', files)).toEqual([
+      '^packages/backend/src/util/',
+    ])
   })
   test('cycle gate excludes erased type-only closure', () => {
     expect(block('no-circular')).toContain(

@@ -173,8 +173,6 @@ describe('RFC-103 T2 源码层接线断言（防再漂）', () => {
     expect(routesSrc).not.toContain('resolveUploadLimits(')
     // T25 后路由侧不再持有 launchRuntime spread（三处全随编排体走）。
     expect(routesSrc.includes('...launchRuntime')).toBe(false)
-    const depsSrc = readFileSync(join(import.meta.dir, 'helpers/startTaskDeps.ts'), 'utf8')
-    expect(depsSrc).toContain('resolveLaunchRuntimeConfig(configPath)')
     // RFC-359 AC-1（第 13 刀）改锚：`/api/tasks` 的两个 provider 绑定合成一个中立工厂。
     // RFC-682: the factory is task-execution's application (`application/taskRoutes/taskRouteOperations.ts`).
     const routeOperations = readFileSync(

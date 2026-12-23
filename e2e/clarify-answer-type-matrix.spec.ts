@@ -15,7 +15,7 @@
 //      **如实告诉 agent「这题没答」**，而不是把题吞掉让 agent 以为问过了。
 //
 // 还有一条同样静默的：`selectedOptionLabels` 是**服务端按 index 重算**的，客户端
-// 送什么标签都不算数（`services/clarify/service.ts:849-850`）。这是防提示词注入的
+// 送什么标签都不算数（`modules/collaboration/application/clarify/sealRound.ts#sealAnswersServerSide`）。这是防提示词注入的
 // 那道门——它若失守，任何调用方都能把任意字符串塞进 agent 的 `Answer:` 行，而
 // 请求返回 200、界面一切正常。越界 index 同理：被丢掉、退化成「没答」，不是报错。
 //
@@ -28,7 +28,7 @@
 //   shared/clarify.ts:448-466         renderFlatQaItem：`- Q:` / `Type:` / `Answer:` 三行
 //   shared/clarify.ts:431             FLAT_CLARIFY_QUEUE_BLOCK_TITLE = '## Clarify Q&A'
 //   shared/schemas/clarify.ts:69-71   必填 chip 已废弃、submit 接受空答
-//   services/clarify/service.ts:849-850  labels 由 index 重算（客户端标签不算数）
+//   modules/collaboration/application/clarify/sealRound.ts#sealAnswersServerSide  labels 由 index 重算（客户端标签不算数）
 //   services/clarify/service.ts:848      越界 index 被 filter 掉
 //   components/clarify/QuestionForm.tsx:164-178  多选并入并按 index 排序
 //   components/clarify/QuestionForm.tsx:155-163  单选「其他」行清空选中项
@@ -179,7 +179,7 @@ interface NodeRunRow {
  * 等任务收尾，取 designer 的**最后一次** node_run（即答完之后的那一轮重跑）
  * 的提示词正文。读的是 session 视图而不是 node-runs 列表的 `promptText` 列：
  * RFC-311 之后新行只写 `prompt_path`、列留空，只有 session 视图才走
- * `NodeRunPromptOperations.read` 的双读（task-execution `application/nodeRunPrompt.ts`）。
+ * `readNodeRunPrompt` 的双读（`modules/task-execution/composition/nodeRunPrompts.ts`）。
  */
 async function finalDesignerPrompt(taskId: string): Promise<string> {
   await expect

@@ -49,7 +49,7 @@
 //   packages/frontend/src/components/canvas/inspector/NodeTitleField.tsx:38-42     清空显示名 ⇒ 删掉 title 字段本身
 //   packages/shared/src/reviewMultiDoc.ts:81                                `__review_input__` 端口名
 //   packages/shared/src/wrapperFanout.ts:151-167                            无聚合器时派生出 `__done__`
-//   packages/backend/src/services/workflow.validator.ts:2044-2065           upload targetDir 的服务端规则
+//   packages/backend/src/modules/resource-catalog/domain/workflowValidator.ts  upload targetDir 的服务端规则
 //
 // 与既有覆盖的边界（避免重复）：
 //   * `e2e/workflow-editor.spec.ts` 锁的是编辑器的**键鼠 / 拖拽 / 相机 / 布局**，
@@ -336,7 +336,7 @@ test('WF-26 agent 检查器：选代理同时写下 id 与 name，缺失的 {{re
     nodes: [
       agentNode('source', 'rfc319-ins-source', 0, 0),
       // 起点绑的是 source；本用例要把它**改**成 writer。持久化写边界拒绝
-      // 没有 agentId 的 agent-single 节点（services/workflow.ts:664-676），
+      // 没有 agentId 的 agent-single 节点（modules/resource-catalog/infrastructure/workflowPersistence.ts#assertCanonicalWorkflowAgentIds），
       // 所以「完全未绑定」这一态造不出来——改绑是同一条判据里能造出的最强形态：
       // 只改 name 不改 id（或反之）的实现会当场露馅。
       { ...agentNode('worker', 'rfc319-ins-source', 420, 0), promptTemplate: '' },

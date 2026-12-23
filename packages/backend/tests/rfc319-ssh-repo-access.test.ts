@@ -2,7 +2,7 @@
 //
 // 为什么这条测试存在：`ssh://` 与 scp 式 URL 是 `parseGitUrl` 的一等形态
 // （packages/shared/src/git-url.ts:59-84 的 `ssh-uri`、:140 的 `ssh-scp`），
-// doctor 也把 ssh 列为「ssh:// 远端需要」的可选前置（cli/doctor.ts:307-324）。
+// doctor 也把 ssh 列为「ssh:// 远端需要」的可选前置（modules/system-operations/domain/doctorDiagnostics.ts#evaluateSshCheck）。
 // 但在这条用例之前，**全仓没有任何一处真的经由 ssh 传输取过一次仓**：
 // `ssh://` 只出现在 URL 解析、脱敏、provider 判定的单测里，全部止步于字符串。
 // 唯一的端到端占位是 e2e/git-protocols.spec.ts 里一个空的 `describe.skip`
@@ -16,7 +16,7 @@
 //
 // 它顺带锁住了本产品的**部署密钥机制**：本仓没有「按仓登记 deploy key」这个功能
 // （`deploy_key` / `deployKey` 全仓零命中），运维交付私钥的唯一途径就是给 daemon
-// 环境设 `GIT_SSH_COMMAND="ssh -i <key>"`，由 util/git.ts:43-49 层叠保留下来。
+// 环境设 `GIT_SSH_COMMAND="ssh -i <key>"`，由 platform/execution/local/gitProcess.ts#nonInteractiveGitEnv 层叠保留下来。
 // 既有的 git-noninteractive-env.test.ts 只验证了**那个 env 构造函数**本身会保留
 // `-i`；它证明不了真正 clone 的时候这份 env 有没有被用上。所以这里断言的是桩 ssh
 // **确实收到了** `-i <key>`——那是「部署密钥能不能用」的唯一机器判据。
@@ -144,7 +144,7 @@ describeEachProvider('RFC-319 REPO-42 —— ssh 传输的仓库接入', (harnes
 
   test('运维给的 `-i <私钥>` 一路活到 ssh 手里（本产品交付部署密钥的唯一途径）', async () => {
     // 本仓没有「按仓登记 deploy key」的功能（deploy_key 全仓零命中），私钥只能
-    // 从 daemon 环境的 GIT_SSH_COMMAND 进来，由 util/git.ts:43-49 层叠保留。
+    // 从 daemon 环境的 GIT_SSH_COMMAND 进来，由 platform/execution/local/gitProcess.ts#nonInteractiveGitEnv 层叠保留。
     const keyPath = join(fixture, 'deploy_key')
     writeFileSync(keyPath, 'not-a-real-key\n', 'utf-8')
     process.env.GIT_SSH_COMMAND = `${stub.path} -i ${keyPath}`
@@ -166,7 +166,7 @@ describeEachProvider('RFC-319 REPO-42 —— ssh 传输的仓库接入', (harnes
         '所有靠部署密钥接入的部署会在毫无预警的情况下全部认证失败',
     ).toContain(`-i ${keyPath}`)
     // 覆盖式替换 vs 层叠：产品追加的非交互选项必须同时还在，否则首次连未知主机
-    // 时 ssh 会去读 /dev/tty 把 daemon 挂死（util/git.ts:31-39 记的正是那次事故）。
+    // 时 ssh 会去读 /dev/tty 把 daemon 挂死（platform/execution/local/gitProcess.ts#nonInteractiveGitEnv 记的正是那次事故）。
     expect(calls).toContain('BatchMode=yes')
     expect(calls).toContain('StrictHostKeyChecking=accept-new')
   })

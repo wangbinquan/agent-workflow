@@ -972,7 +972,7 @@ test('RFC-319 MEM-11: 冲突候选能并排对比，「批准并取代」之后�
   const candidateId = await seedMemory('global', null, candidateTitle, candidateBody, false)
 
   // 冲突标注（distillAction='conflict_with' + supersedesId）**只能由蒸馏产出**：
-  // 手工建的行恒置这两个字段为 null（`services/memory.ts:170-171,191-192`），
+  // 手工建的行恒置这两个字段为 null（`modules/memory/infrastructure/memoryCatalogOperations.ts`），
   // 公开 API 上没有任何写入口。所以这里只改写审批队列那一次读的**标注字段**，
   // 让 UI 走进冲突分支；随后的 promote 走真实服务端，四条不变量也在服务端核对。
   await page.route(

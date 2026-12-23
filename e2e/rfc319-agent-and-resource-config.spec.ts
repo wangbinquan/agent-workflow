@@ -66,8 +66,8 @@
 //     ⇒ 用户在插件页点「转让」，改掉的是另一条资源的归属，两边都不会报错。
 //
 // 源码锚点（可复跑核对，纯文本引用；禁 GitHub 外链见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/backend/src/routes/agents.ts:495-590        POST /api/agents/closure-preview：200 + ok:false
-//   packages/backend/src/routes/agents.ts:524-529        acl-missing-refs（引用了看不见的代理）
+//   packages/backend/src/modules/resource-catalog/inbound/http/agentRoutes.ts  POST /api/agents/closure-preview：200 + ok:false
+//   packages/backend/src/modules/resource-catalog/inbound/http/agentRoutes.ts#mountAgentRoutes  acl-missing-refs（引用了看不见的代理）
 //   packages/backend/src/services/agentDeps.ts:158-163   agent-dependency-self
 //   packages/backend/src/services/agentDeps.ts:203-212   agent-dependency-cycle（cyclePath 是裸 id）
 //   packages/frontend/src/components/agents/DependencyTreePreview.tsx:70-131  200ms 防抖 + 三类错误分支
@@ -80,13 +80,13 @@
 //   packages/frontend/src/components/AgentImportDialog.tsx:498-503 canCheck ⇒ 「检查内容」按钮的启用条件
 //   packages/frontend/src/routes/agents.detail.tsx:243-272  启动按钮的链接态 / 禁用态二选一
 //   packages/frontend/src/components/AgentForm.tsx:688-750   三个能力 Picker + dependsOn Picker
-//   packages/backend/src/routes/agents.ts:80-87          isRuntimeOnlyAgentPatch（按**原始 body** 判）
+//   packages/backend/src/modules/resource-catalog/application/agents/agentApplication.ts  isRuntimeOnlyAgentPatch（按**原始 body** 判）
 //   packages/backend/src/routes/agents.ts:274-276        内置行：非 runtime-only ⇒ assertNotBuiltin
 //   packages/backend/src/modules/resource-catalog/domain/systemResources.ts:78-86  assertNotBuiltin ⇒ 403 builtin-readonly
 //   packages/backend/src/modules/resource-catalog/infrastructure/legacy/agent.ts#renameAgent       renameAgent：owner 域内重名 ⇒ 409 agent-name-in-use
 //   packages/backend/src/routes/mcps.ts:443-475          MCP rename：govern + expectedConfigHash
 //   packages/backend/src/routes/plugins.ts:223-245       插件 rename：同款双闸
-//   packages/backend/src/services/agentResourceIntegrity.ts:432-452  resource-status 的 references 投影
+//   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts#getAgentResourceStatus  resource-status 的 references 投影
 //   packages/backend/src/services/resourceAcl.ts:878-891  转让后前任降级为 read
 //
 // 执行模型：全文件共用一个 daemon（stub 模式，不跑任何任务），管理员会话直连；需要非管理员
@@ -877,7 +877,7 @@ test('RFC-319 AGENT-45: 内置代理只放行 runtime-only 补丁 —— 混进�
   ).toBe('claude-code')
 
   // ② 混合补丁：body 里只要多一个键，整发就被拒。判据按**原始 body** 而不是解析后的
-  //    patch（routes/agents.ts:80-87），所以「顺手带一个 description」不是灰色地带。
+  //    patch（modules/resource-catalog/application/agents/agentApplication.ts#isRuntimeOnlyAgentPatch），所以「顺手带一个 description」不是灰色地带。
   const mixed = await raw(daemon.token, `/api/agents/${BUILTIN_MERGER_AGENT_ID}`, {
     method: 'PUT',
     body: JSON.stringify({

@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
-import { backendUnits, packageSrcUnits, type SourceUnit } from './architecture/census'
+import { backendUnits, packageSrcUnits, sourceUnit, type SourceUnit } from './architecture/census'
 import {
   buildTaskExecutionAuthorityEntries,
   buildTaskExecutionControlGateways,
@@ -31,7 +31,6 @@ const WORKER_MUTATION_CALLABLES = new Map<string, ReadonlySet<string>>([
     'packages/backend/src/modules/task-execution/engine/kernel/merge.ts',
     new Set(['persistPendingSubResolves']),
   ],
-  ['packages/backend/src/services/review.ts', new Set(['dispatchReviewNodeUnlocked'])],
   [
     'packages/backend/src/modules/task-execution/application/runtimeSessionLease.ts',
     new Set([
@@ -210,16 +209,11 @@ const FACTORY_ALLOWLIST = new Map<string, ReadonlySet<string>>([
   [
     'createWorkerIdentity',
     // RFC-517: the claim moved with the task execution module from the module root to infrastructure.
-    new Set([
-      'packages/backend/src/modules/task-execution/infrastructure/sqliteTaskExecutionEffect.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/taskExecutionModule.ts',
-    ]),
+    new Set(['packages/backend/src/modules/task-execution/infrastructure/taskExecutionModule.ts']),
   ],
   [
     'createOwnershipToken',
     new Set([
-      'packages/backend/src/modules/task-execution/infrastructure/sqliteTaskExecutionEffect.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/sqliteTaskOwnership.ts',
       'packages/backend/src/modules/task-execution/infrastructure/taskOwnershipPersistence.ts',
     ]),
   ],
@@ -235,7 +229,6 @@ const FACTORY_ALLOWLIST = new Map<string, ReadonlySet<string>>([
   [
     'createVerifiedTakeoverProof',
     new Set([
-      'packages/backend/src/modules/task-execution/application/recoverTaskExecutions.ts',
       'packages/backend/src/modules/task-execution/infrastructure/taskExecutionRecovery.ts',
     ]),
   ],
@@ -247,7 +240,6 @@ const FACTORY_ALLOWLIST = new Map<string, ReadonlySet<string>>([
   [
     'createVerifiedOutcomeUnknownClosure',
     new Set([
-      'packages/backend/src/modules/task-execution/application/recoverTaskExecutions.ts',
       'packages/backend/src/modules/task-execution/infrastructure/taskDriverRelease.ts',
       'packages/backend/src/modules/task-execution/infrastructure/taskExecutionRecovery.ts',
     ]),
@@ -479,6 +471,26 @@ function deferredMutationCallbackHasOwnedConsumer(node: ts.Node): boolean {
   return ownedConsumer
 }
 
+/** Table rows that name a file which is gone, or a function the file no longer has: an allowance for nobody. */
+function idleAllowances(
+  units: readonly GuardUnit[],
+  tables: ReadonlyArray<ReadonlyMap<string, ReadonlySet<string>>>,
+): string[] {
+  const text = new Map(units.map((unit) => [unit.path, unit.text]))
+  return tables.flatMap((table) =>
+    [...table].flatMap(([path, names]) => {
+      const body = text.get(path)
+      if (body === undefined) return [`${path} is gone`]
+      return [...names]
+        .filter((name) => !new RegExp(`\\b${name}\\b`).test(body))
+        .map((name) => `${path} has no ${name}`)
+    }),
+  )
+}
+const factoryPlaces = [...FACTORY_ALLOWLIST].flatMap(([factory, paths]) =>
+  [...paths].map((path) => new Map([[path, new Set([`${factory}`])]])),
+)
+
 function rfc328GuardViolations(units: readonly GuardUnit[]): string[] {
   const violations: string[] = []
   for (const unit of units) {
@@ -605,6 +617,34 @@ describe('RFC-328 architecture guards', () => {
   }
   const bindingUnits = [...corpus, ...packageSrcUnits(REPO_ROOT, 'shared')]
   const bindings = buildCodeHostRecoveryBindingManifest(bindingUnits)
+
+  // RFC-735: `services/review.ts` and two adapters were gone while the tables still allowed them.
+  test('every place the tables allow is there and still has the function', () => {
+    const effectPlaces = [...TASK_EFFECT_BOUNDARIES].map(
+      ([path, contracts]) => new Map([[path, new Set(contracts.map((c) => c.callable))]]),
+    )
+    const files = new Map([...WORKER_MUTATION_FILES].map((path) => [path, new Set<string>()]))
+    expect(
+      idleAllowances(corpus, [
+        files,
+        WORKER_MUTATION_CALLABLES,
+        CANONICAL_MUTATION_SYMBOLS,
+        ...factoryPlaces,
+        ...effectPlaces,
+      ]),
+    ).toEqual([])
+
+    const path = 'packages/backend/src/modules/task-execution/application/kept.ts'
+    expect(
+      idleAllowances(
+        [sourceUnit(path, 'export function writeRows() { return 1 }')],
+        [
+          new Map([[path, new Set(['writeRows', 'claimRow'])]]),
+          new Map([['packages/backend/src/services/review.ts', new Set<string>()]]),
+        ],
+      ),
+    ).toEqual([`${path} has no claimRow`, 'packages/backend/src/services/review.ts is gone'])
+  })
 
   test('direct authority and effect closure retains four authorities, six controls and all binding fields', () => {
     expect(contracts.authority.entries.length).toBeGreaterThan(30)

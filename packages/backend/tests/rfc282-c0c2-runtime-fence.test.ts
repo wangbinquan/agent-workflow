@@ -14,7 +14,7 @@
 
 import { readTaskAgentSources } from './helpers/taskAgentSource'
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   getRuntimeDriver,
@@ -26,11 +26,6 @@ const SRC = resolve(import.meta.dir, '..', 'src')
 const read = (rel: string): string => readFileSync(resolve(SRC, rel), 'utf8')
 
 describe('RFC-282 C0 — laundering channel closed', () => {
-  // RFC-454: the `services/runner.ts` re-export is deleted outright — the channel is closed for good.
-  test('runner.ts no longer re-exports driver internals', () => {
-    expect(existsSync(resolve(SRC, 'services/runner.ts'))).toBe(false)
-  })
-
   test('ProbeOpts has ONE definition (runtime/types); the opencode util takes it from there', () => {
     // C3 relocated util/opencode.ts → services/runtime/opencode/util.ts; RFC-492 moved the driver family into
     // runtime-management's infrastructure (`modules/runtime-management/infrastructure/drivers/`), next to the types.
@@ -60,8 +55,6 @@ describe('RFC-282 C2 — capability-driven dispatch', () => {
   test('the readInventory proxy predicate is gone from both consumers', () => {
     for (const rel of [
       'modules/task-execution/application/taskAgentRun.ts',
-      // RFC-491: the native compatibility run (contract tests only) moved to tests/helpers.
-      '../tests/helpers/nativeTaskAgentRun.ts',
       // RFC-584: the one-hop native address is deleted; the check reads the local implementation it pointed at.
       'modules/resource-catalog/infrastructure/local/mcpDiagnosticsEffects.ts',
       // RFC-488: the MCP test bench's startup observation now lives in Task Execution's local runner.
@@ -89,8 +82,6 @@ describe('RFC-282 C2 — capability-driven dispatch', () => {
     // 两个消费方都不得再自己判——包括「换个写法判同一件事」。
     for (const rel of [
       'modules/task-execution/application/taskAgentRun.ts',
-      // RFC-491: the native compatibility run (contract tests only) moved to tests/helpers.
-      '../tests/helpers/nativeTaskAgentRun.ts',
       // RFC-584: the one-hop native address is deleted; the check reads the local implementation it pointed at.
       'modules/resource-catalog/infrastructure/local/mcpDiagnosticsEffects.ts',
       // RFC-488: the MCP test bench's startup observation now lives in Task Execution's local runner.

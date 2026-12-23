@@ -1200,7 +1200,7 @@ test('RFC-319 DE-21: 没有数字员工写权限点的账号——哪怕东西�
   // guest 预设里没有任何 `digital-employees:*`；只补两个**读侧**能力：
   //   * `digital-employees:read` —— 否则连列表端点都进不去；
   //   * `resource-acl:private`  —— guest 预设不带它，于是**私有行一律不可见，哪怕是自己的**
-  //     （`services/resourceAccessPolicy.ts:57` / `resourceAcl.ts:400`）。少了它这条用例会
+  //     （`modules/resource-catalog/domain/resourceAccess.ts#hasPrivateResourceAccess` / `resourceAcl.ts:400`）。少了它这条用例会
   //     红在「所有者看不到自己的资源」上，而那与写权限点无关。
   // 写权限点（create / update / archive）一个都不补——这才是本条要单独掐死的那条腿。
   const reader = await createUserAndLogin(`de21-reader-${RUN_TAG}`, 'guest', [

@@ -8,7 +8,7 @@
 // 零生产改动，靠三个既有事实拼起来：
 //   1. `packages/backend/src/platform/http/requestLog.ts` 的 `app.use('*')` 中间件逐请求
 //      `log.debug('req', { method, path, status, ms })`。
-//   2. `packages/backend/src/cli/start.ts:274` 启动时
+//   2. `packages/backend/src/bootstrap/daemonStart.ts#startCommand` 启动时
 //      `configureLogger({ level: …, logFile: Paths.daemonLog })` —— 每行日志都会
 //      append 到 `<AGENT_WORKFLOW_HOME>/logs/daemon.log`。
 //   3. 同文件 `:375-378` 的 `if (config.logLevel !== 'info') configureLogger(...)`

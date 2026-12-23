@@ -402,7 +402,7 @@ test('RFC-319 MEM-10 & MEM-08: rejecting a candidate is terminal — it never be
 
   // 驳回是**终态**：不能再被 approve 洗回可用。
   // （实测记录：rejected 行仍留在列表读面上——`dropCandidates` 只挡 candidate。
-  //  那是审计读面，不是注入泄露：注入侧 memoryInject.ts:143 只取 status='approved'，
+  //  那是审计读面，不是注入泄露：注入侧 modules/memory/infrastructure/memoryDistillWorkStore.ts#DrizzleMemoryDistillWorkStore 只取 status='approved'，
   //  所以真正要锁死的是「回不到 approved」这件事，而不是「看不看得见」。）
   const relaunder = await req(`/api/memories/${id}/promote`, {
     method: 'POST',

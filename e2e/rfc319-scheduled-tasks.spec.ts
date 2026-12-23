@@ -14,10 +14,10 @@ import { liveSqlitePath } from './storage'
 //   * 【EVENT-40】「立即运行」本该只是试跑一次，如果它顺手推进了 `next_run_at` /
 //     覆盖了「上次运行」/ 动了失败水位，用户每按一次就把真正的排期往后推一格，
 //     或者反过来：手动试跑失败几次就把自动排期给停了。语义边界写在
-//     `services/scheduledTasks.ts:1240-1256`（run-now 只 fireSchedule，不记账）。
+//     `modules/integration/application/scheduledTasks.ts`（run-now 只 fireSchedule，不记账）。
 //   * 【EVENT-41】开关关了但服务端还留着 `next_run_at` ⇒ 用户以为已经停了，它却在
 //     半夜自己跑起来；反过来重新打开却不重算时刻 ⇒ 开了等于没开。清空与重算见
-//     `services/scheduledTasks.ts:697-705`。
+//     `modules/integration/application/scheduledTasks.ts#updateScheduledTask`。
 //   * 【EVENT-43】目标坏掉之后每 30 秒失败一次，永远失败下去：日志被刷屏、下游被
 //     反复惊动，而没有任何人在看。自动停用是这条链的刹车，判据在
 //     `services/scheduledTaskScheduler.ts:120-156`（一条 SQL 原子 +1 并停用，
@@ -28,7 +28,7 @@ import { liveSqlitePath } from './storage'
 //     用户就得靠肉眼在几十行里找那一条。
 //   * 【EVENT-47】历史遗留 / 被写坏的行如果还摆着一个能点的「立即运行」，用户点下去
 //     只会拿到一个看不懂的 500；正确形态是**禁用它并说清要修什么**。降级三态见
-//     `services/scheduledTasks.ts:81-114` 与 `lib/schedule-view.ts:21-28`。
+//     `modules/integration/application/scheduledTasks.ts#parseJsonField` 与 `lib/schedule-view.ts:21-28`。
 //   * 【EVENT-X1】总开关是管理员的急停闸。关了却还在跑 = 急停闸失灵；关了以后再打开
 //     却不恢复 = 一次误操作把全平台的排期永久废掉。它是 per-tick 热读，不是启动期
 //     快照：`services/scheduledTaskScheduler.ts:230-233`。
@@ -38,12 +38,12 @@ import { liveSqlitePath } from './storage'
 //   * 轮询与认领（CAS 推进 next_run_at）：packages/backend/src/services/scheduledTaskScheduler.ts:40-85
 //   * 成功记账（重置连败 + firedAt 守卫）：packages/backend/src/services/scheduledTaskScheduler.ts:87-118
 //   * 失败记账与一次性自动停用：packages/backend/src/services/scheduledTaskScheduler.ts:120-156
-//   * tick 周期 30s / 默认阈值 10：packages/backend/src/services/scheduledTaskScheduler.ts:22-25
+//   * tick 周期 30s / 默认阈值 10：packages/backend/src/modules/integration/application/scheduledTaskScheduler.ts
 //   * 总开关与阈值的 per-tick 热读：packages/backend/src/services/scheduledTaskScheduler.ts:218-241
-//   * 创建时排下次触发：packages/backend/src/services/scheduledTasks.ts:500-510
-//   * 停用清空 / 重启用重算并清零连败：packages/backend/src/services/scheduledTasks.ts:693-706
+//   * 创建时排下次触发：packages/backend/src/modules/integration/application/scheduledTasks.ts
+//   * 停用清空 / 重启用重算并清零连败：packages/backend/src/modules/integration/application/scheduledTasks.ts#updateScheduledTask
 //   * run-now 的语义边界（不动节奏字段）：packages/backend/src/services/scheduledTasks.ts:1240-1256
-//   * 逐字段容错三态（degraded / legacy）：packages/backend/src/services/scheduledTasks.ts:81-114、142-181
+//   * 逐字段容错三态（degraded / legacy）：packages/backend/src/modules/integration/application/scheduledTasks.ts
 //   * 删除路由：packages/backend/src/routes/scheduledTasks.ts:236-262
 //   * 配置字段与默认值：packages/shared/src/schemas/config.ts:253-256
 //   * 时刻计算（interval 网格 / 预设按 spec 时区）：packages/shared/src/scheduleTime.ts:142-197
@@ -302,8 +302,8 @@ function readScheduleColumns(id: string): Record<string, unknown> {
 
 /**
  * 合法 JSON、但不是任何一种合法启动体。读取面据此把行判成 degraded
- * （`services/scheduledTasks.ts:89-114`），触发面据此在启动**之前**抛
- * `schedule-payload-invalid`（`services/scheduledTasks.ts:914-921`）——
+ * （`modules/integration/application/scheduledTasks.ts#parseJsonField`），触发面据此在启动**之前**抛
+ * `schedule-payload-invalid`（`modules/integration/application/scheduledTasks.ts`）——
  * 也就是 recordFailure 那条分支的一个确定性替身。
  */
 const BROKEN_PAYLOAD = JSON.stringify({ rfc319: 'launch payload shape is not valid' })

@@ -1,24 +1,17 @@
 // RFC-282 D2 — the "all grants of a type for a user" SQL exists exactly once
 // (resourceAcl.grantsOfUserWhere). importRefs / resourceRefs carried literal
-// copies; this locks the convergence two ways:
-//   1. behavior: the one query answers by user and by resource type. (It used to be compared with a
-//      sync in-transaction twin; RFC-735 deleted that twin, which nothing called.)
-//   2. source: no file outside resourceAcl.ts selects from resource_grants
-//      with the type+userId pair again (grep lock, scoped to the two files
-//      D2 converged — the global lock arrives with A2).
+// copies; both files are gone. This locks the behavior of the one query: it answers
+// by user and by resource type. (It used to be compared with a sync in-transaction
+// twin; RFC-735 deleted that twin, which nothing called.)
 
 import { agentFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
 import { listGrantedResourceIds } from '../src/modules/resource-catalog/infrastructure/resourceVisibility'
-
-const SRC = resolve(import.meta.dir, '..', 'src')
 
 function actorOf(id: string): Actor {
   return buildActor({
@@ -69,13 +62,5 @@ describeEachProvider('RFC-282 D2 — grant-set query single source', (harness) =
     ] as const) {
       expect(await listGrantedResourceIds(harness.db, actor, type)).toEqual(new Set(expected))
     }
-  })
-})
-
-describe('RFC-282 D2 — grant-set query single source (source lock)', () => {
-  // RFC-401 T6 (proposal G5): `legacy/importRefs.ts` went with the test-only YAML import writer.
-  // RFC-454: the `services/resourceRefs.ts` re-export (the file this lock read) is deleted outright.
-  test('resourceRefs no longer carries the grant-set SQL', () => {
-    expect(existsSync(resolve(SRC, 'services/resourceRefs.ts'))).toBe(false)
   })
 })

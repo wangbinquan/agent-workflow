@@ -8,20 +8,20 @@ import { liveSqlitePath } from './storage'
 //
 // 判据取自源码单一事实源（读的时候按 file:line 复核，勿凭记忆）：
 //   packages/shared/src/git-url.ts:redactGitUrl              userinfo → `***@`
-//   packages/backend/src/services/task.ts:6700               rowToTask 投影脱敏
+//   packages/backend/src/modules/task-execution/infrastructure/taskDetailQueries.ts  rowToTask 投影脱敏
 //   packages/frontend/src/routes/tasks.detail.tsx:1121       详情页再脱敏一次
 //   packages/backend/src/modules/task-execution/infrastructure/nodeRollback.ts:rollbackNodeRunWorktrees  pre_snapshot 回滚
-//   packages/backend/src/util/git.ts:2439-2461               rollbackToSnapshot
-//   packages/backend/src/services/scheduler.ts:2201-2203     `status --porcelain` 空 ⇒ 不生成 commit&push 行
+//   packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts  rollbackToSnapshot
+//   packages/backend/src/modules/task-execution/engine/node/commit-push/runCommitPush.ts#runAutoCommitPush  `status --porcelain` 空 ⇒ 不生成 commit&push 行
 //   packages/backend/src/modules/source-control/application/workspaceChangePublication.ts:253-262
 //                                                           排除后为空 ⇒ skipped-excluded（RFC-475 前在 services/commitPushRunner.ts）
 //   packages/backend/src/modules/source-control/application/repositoryCommit.ts:105-133
 //                                                           被排除的路径从 index 里 reset 掉
-//   packages/backend/src/routes/worktree-files.ts:60-160     成员 ACL / 越界 / MIME
-//   packages/backend/src/services/worktreeFiles.ts:82-216    目录列举 + 2 MiB 上限
+//   packages/backend/src/modules/task-execution/inbound/http/worktreeFilesRoutes.ts#mountWorktreeFilesRoutes  成员 ACL / 越界 / MIME
+//   packages/backend/src/modules/source-control/infrastructure/local/fileWorkspaceContentEffects.ts  目录列举 + 2 MiB 上限
 //
 // 两条与账本措辞不符、按源码实际写的地方（详见交付报告 ⑤）：
-//   * REPO-19「skipped-empty」在守护进程里**不可达**：scheduler.ts:2201 先用
+//   * REPO-19「skipped-empty」在守护进程里**不可达**：modules/task-execution/engine/node/commit-push/runCommitPush.ts#runAutoCommitPush 先用
 //     `git status --porcelain` 判空并 `continue`，根本不会生成 commit&push 行。
 //     用例锁的是这条真实可观察语义（不生成行 + 远端不多分支）。
 //   * REPO-38c 的 `pre_snapshot` 今天**没有任何生产写点**（RFC-130 把 stash
@@ -697,7 +697,7 @@ test('RFC-319 REPO-19: 任务没有产生任何净改动时，既不生成 commi
   ).toBe('')
 
   // 判据一：连合成节点行都不该出现。
-  // 账本把这条写成「skipped-empty 空跑」，但 scheduler.ts:2201 先用
+  // 账本把这条写成「skipped-empty 空跑」，但 modules/task-execution/engine/node/commit-push/runCommitPush.ts#runAutoCommitPush 先用
   // `git status --porcelain` 判空并 `continue`——守护进程这条唯一的生产调用路径上
   // 压根不会生成行，`skipped-empty` 不可达（详见交付报告 ⑤）。
   const runs = await nodeRuns(runDaemon, taskId)

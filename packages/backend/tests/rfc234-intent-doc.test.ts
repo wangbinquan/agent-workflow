@@ -471,7 +471,7 @@ describe('Codex impl-gate P1-1 / P2-2 — call selectors are late-bound names', 
     expect(doc).toContain('call-workflow-ref-missing')
   })
 
-  // `workflows.name` is explicitly NOT unique (db/schema.ts:478); freeze-time
+  // `workflows.name` is explicitly NOT unique (modules/resource-catalog/infrastructure/persistence/schema.ts); freeze-time
   // resolution is "oldest visible ULID wins". A model handed only a name cannot
   // disambiguate, so it must ask rather than guess.
   test('name ambiguity is disclosed with the actual tie-break rule', () => {

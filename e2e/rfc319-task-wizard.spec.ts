@@ -49,8 +49,8 @@ import { liveSqlitePath } from './storage'
 //   packages/frontend/src/lib/task-wizard.ts:495-556        taskToLaunchPayload：多仓 ⇒ sourceTaskId 重放
 //   packages/frontend/src/lib/write-outcome.ts:45-52        4xx = definitive，其余一律 unknown
 //   packages/backend/src/modules/task-execution/infrastructure/local/nativeWorkspaceUploads.ts:47-60   上传落点 = 工作树内 targetDir，回填成 {{port}} 值
-//   packages/backend/src/services/workflowLaunchInputs.ts:74-110  服务端复核 enum 成员与 git 形状
-//   packages/backend/src/services/task.ts:2192-2205         ref 解析不出来 ⇒ 422 repo-ref-not-found + availableRefs
+//   packages/backend/src/modules/resource-catalog/domain/workflowLaunchInputs.ts  服务端复核 enum 成员与 git 形状
+//   packages/backend/src/modules/source-control/infrastructure/workspaceMaterializer.ts  ref 解析不出来 ⇒ 422 repo-ref-not-found + availableRefs
 //   packages/backend/src/services/task.ts:2533-2542         expectedWorkflowVersion 栅栏（物化之前，不铸任务行）
 //   packages/backend/src/services/multipartTaskStart.ts:107-129   multipart 侧的同一道版本栅栏
 //   packages/backend/src/routes/tasks.ts:330-334            **只有** JSON-body 的 POST /api/tasks 延后仓库准备

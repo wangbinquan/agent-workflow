@@ -1,18 +1,19 @@
 // RFC-439 — 代码能力的两个 HTTP 绑定归入 code-capability 模块（RFC-294 W4 B / D 第五步，E8 前置）。
 //
 // 锁四件事：
-// ① 位置：`routes/code.ts`、`routes/capabilityTemplates.ts` 不存在，绑定在模块的 `inbound/http`；
-//    挂载经模块根转出（RFC-732 并入 development-automation 之前经 `composition/routes`）。
-// ② B / D 退出门：`routes/` 下没有任何文件深引模块内部（与 R1 账本同一判据，计数归零）。
+// ① 挂载经模块根转出（RFC-732 并入 development-automation 之前经 `composition/routes`）。
+//    旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
+// ② 模块内部不被别处深引：由架构报告的 `R1` 全仓判定，本文件不再单独扫 `routes/`。
 // ③ 方向：两个绑定只依赖本模块（相对路径、不碰 infrastructure）与 HTTP 传输工具，
-//    不 import legacy `services/`、`@/db` 与他域。
+//    不取表结构与他域。
 // ④ 生产应用里 `/api/code/*` 与 `/api/capability-templates*` 的路由元数据与响应不变。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { CODE_CAPABILITIES } from '@/modules/development-automation/domain/capability-templates/stageContract'
-import { importEdges, inboundBoundaryEdges, repoTsFiles, sourceUnit } from './architecture/census'
+import { importEdges, sourceUnit } from './architecture/census'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
@@ -36,10 +37,6 @@ const TRANSPORT_ALLOWLIST = new Set([
   '@/platform/http/requestParsing',
 ])
 
-function walk(dir: string): string[] {
-  return repoTsFiles(dir)
-}
-
 /**
  * 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重。
  * 走 census 的 AST 提取，与 R1 账本同一口径；注释与字符串里的「from '…'」不会被误认。
@@ -49,14 +46,6 @@ function specifiers(path: string, text: string): string[] {
 }
 
 describe('RFC-439 —— 位置', () => {
-  test('两个原路由文件不再存在，绑定与挂载入口就位', () => {
-    expect(existsSync(join(SRC, 'routes', 'code.ts'))).toBe(false)
-    expect(existsSync(join(SRC, 'routes', 'capabilityTemplates.ts'))).toBe(false)
-    for (const path of BINDINGS) {
-      expect(existsSync(join(MODULE, path)), path).toBe(true)
-    }
-  })
-
   test('模块根转出两个绑定（与本模块其余路由同处）', () => {
     const root = readFileSync(join(MODULE, 'composition.ts'), 'utf8')
     expect(specifiers('composition.ts', root)).toEqual(
@@ -81,25 +70,6 @@ describe('RFC-439 —— 位置', () => {
 })
 
 describe('RFC-439 —— B / D 退出门与方向', () => {
-  test('routes/ 已清空（RFC-641）：没有文件能从那里深引模块内部，R1 由架构报告全仓判定', () => {
-    // RFC-579: W9-D moved the routes into their modules' inbound layers by design; RFC-641 moved the last one, so the
-    // directory is gone (git keeps no empty directory). The bindings that moved are module files, which the R1 ledger
-    // and the architecture report cover.
-    const routes = join(SRC, 'routes')
-    expect(existsSync(routes) ? walk(routes) : []).toEqual([])
-  })
-
-  test('负对照：同一判据认得出路由对模块内部的深引', () => {
-    const probe = sourceUnit(
-      'packages/backend/src/routes/probe.ts',
-      "import { projectStageGraph } from '@/modules/development-automation/domain/capability-templates/stageGraph'\n" +
-        "import type { CodeMatrixQuery } from '@/modules/development-automation/public/queries'\n",
-    )
-    expect(inboundBoundaryEdges([probe]).map((edge) => edge.specifier)).toEqual([
-      '@/modules/development-automation/domain/capability-templates/stageGraph',
-    ])
-  })
-
   test('两个绑定只依赖本模块与 HTTP 传输工具', () => {
     const offenders: string[] = []
     for (const path of BINDINGS) {

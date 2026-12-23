@@ -53,7 +53,7 @@ import { liveSqlitePath } from './storage'
 //   packages/frontend/src/lib/injected-memories-card.ts:40-55    SCOPE_ORDER / groupByScope
 //   packages/frontend/src/lib/injected-memories-card.ts:63-67    previewOf 的 200 字截断
 //   packages/frontend/src/components/node-session/InjectedMemoriesCard.tsx:44-121  卡片三态与分档
-//   packages/backend/src/services/clarify/autoDispatch.ts:342-350 反问整轮封存后 enqueue（仅 self 轮）
+//   packages/backend/src/modules/collaboration/application/clarify/autoDispatch.ts 反问整轮封存后 enqueue（仅 self 轮）
 //   packages/backend/src/services/review.ts:3026-3032            评审决定提交后 enqueue
 //   packages/backend/src/modules/memory/application/distill/schedule.ts:90-125 enqueueDistillJob 与 debounceKey
 //   packages/frontend/src/components/tasks/TaskFeedbackList.tsx:75-79,175-183  失败横幅与「成功才清草稿」
@@ -551,7 +551,7 @@ test('RFC-319 MEM-X9: agent 闭包 / workflow / repo / repo_group 四档记忆�
     approve: false,
   })
 
-  // ③ 用**仓库组**启动——repo_group 档只有这条路径会查（memoryInject.ts:496-500）。
+  // ③ 用**仓库组**启动——repo_group 档只有这条路径会查（modules/memory/application/injection/injectMemory.ts#injectMemoryForRun）。
   const launched = await api<{ id: string }>(
     memDaemon,
     '/api/tasks',
@@ -642,7 +642,7 @@ test('RFC-319 MEM-40: 会话页的注入快照卡摆的是**裁剪之后**的真
   const keptTitle = `${tag}-agent-scoped-kept`
   const keptTail = `${tag}-KEPT-TAIL-MARKER`
 
-  // 两档预算不同（memoryInject.ts:42-49）：global 500 token / agent 1500 token，
+  // 两档预算不同（modules/memory/domain/injectionRendering.ts#DEFAULT_BUDGET）：global 500 token / agent 1500 token，
   // 估算是 chars/4（estimateTokens）。故意造一条 global 记忆**单条就超预算**——
   // clipByBudget 首次溢出即截断，所以它无论排第几都进不来，判据与 createdAt 的
   // 先后无关（同一毫秒内建两条会让「谁新谁旧」失去意义，那种夹具本身就是 flaky 的）。

@@ -66,7 +66,6 @@ describe('RFC-395 I-a explicit schema structural lock', () => {
     expect(
       units.flatMap((unit) => violations(unit).map((reason) => `${unit.path}: ${reason}`)),
     ).toEqual([])
-    expect(units.find((unit) => unit.path === 'packages/backend/src/db/schema.ts')).toBeUndefined()
   })
   test('every table has one explicit owner, ordered codecs, and an exported owner contribution', async () => {
     for (const contribution of persistenceSchema.contributions) {

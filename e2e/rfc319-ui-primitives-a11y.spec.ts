@@ -155,7 +155,7 @@ interface MintedEndpoint {
   secret: string
 }
 
-/** GitLab Push Hook —— 平台支持的事件（gitlabAdapter.ts:210-228）。 */
+/** GitLab Push Hook —— 平台支持的事件（modules/integration/domain/gitlabWebhookAdapter.ts）。 */
 function pushBody(repoPath: string): string {
   const n = ++sequence
   return JSON.stringify({
@@ -333,7 +333,7 @@ test.beforeAll(async () => {
   })
   const plan: string[] = []
   for (const repo of REPOS) for (let i = 0; i < REPO_COUNTS[repo]; i += 1) plan.push(repo)
-  // 端点级限流是 300/min（rateLimiter.ts:41），58 条远在闸下；分批只为控制并发。
+  // 端点级限流是 300/min（modules/integration/application/webhookRateLimiter.ts#ENDPOINT_RATE_LIMIT_PER_MIN），58 条远在闸下；分批只为控制并发。
   for (let i = 0; i < plan.length; i += 10) {
     const statuses = await Promise.all(plan.slice(i, i + 10).map((repo) => deliver(endpoint, repo)))
     for (const status of statuses) expect(status, 'seed delivery rejected').toBeLessThan(400)

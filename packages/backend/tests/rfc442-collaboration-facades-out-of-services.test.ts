@@ -1,45 +1,28 @@
 // RFC-442 — 协作的三个 services/ 兼容层收口（RFC-294 W4 B / D 第八步）。
 //
 // 锁四件事：
-// ① 位置：`services/taskFeedback`、`services/taskClarifyDirective`、`services/taskQuestionConflicts` 不存在；提问节点判定与
-//    冲突码在 collaboration domain，infrastructure 不再定义判定。
-// ② 引用：源码里没有任何文件 import 三个旧路径（census 的 AST 提取；别名与相对路径都认，带负对照）。
-// ③ 方向：三个路由不 import `services/`，对 collaboration 只经 exact public 入口；两个 domain 文件只依赖共享合同。
+// ① 提问节点判定与冲突码在 collaboration domain，infrastructure 不再定义判定。
+//    旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
+// ② 引用：同 ①。
+// ③ 方向：两个 domain 文件只依赖共享合同。
 // ④ 行为：提问节点为真，非提问节点与坏 JSON 为假；冲突码字面值逐个不变（REST 合同，客户端按字面值匹配）。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { CLARIFY_SOURCE_PORT_NAME } from '@agent-workflow/shared'
 
 // RFC-579: both left collaboration's public with the routes; they are read from their domain files.
 import { isAskingNodeInSnapshot } from '@/modules/collaboration/domain/clarifyAskingNode'
 import { TASK_QUESTION_CONFLICT } from '@/modules/collaboration/domain/taskQuestionConflicts'
-import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
+import { cachedSourceUnit, importEdges } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 const COLLABORATION = join(SRC, 'modules', 'collaboration')
 
-/** 退役的三个路径（相对 `src/`，不带扩展名）。 */
-const RETIRED = [
-  'services/taskFeedback',
-  'services/taskClarifyDirective',
-  'services/taskQuestionConflicts',
-]
-
 const DOMAIN_FILES = ['domain/clarifyAskingNode.ts', 'domain/taskQuestionConflicts.ts'] as const
-
-const EXACT_PUBLIC = new Set([
-  '@/modules/collaboration/public/commands',
-  '@/modules/collaboration/public/queries',
-  '@/modules/collaboration/public/types',
-  '@/modules/collaboration/public/participants',
-])
-
-function walk(dir: string): string[] {
-  return repoTsFiles(dir)
-}
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
@@ -47,27 +30,7 @@ function specifiersOf(path: string): string[] {
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 
-/** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */
-function targetOf(from: string, specifier: string): string | null {
-  let target: string
-  if (specifier.startsWith('@/')) target = specifier.slice(2)
-  else if (specifier.startsWith('.')) {
-    target = relative(SRC, resolve(from, '..', specifier))
-      .split('\\')
-      .join('/')
-  } else return null
-  return target.replace(/\.[cm]?tsx?$/, '')
-}
-
-const isRetired = (from: string, specifier: string): boolean =>
-  RETIRED.includes(targetOf(from, specifier) ?? '')
-
 describe('RFC-442 —— 位置', () => {
-  test('三个 services/ 文件不再存在，domain 文件就位', () => {
-    for (const gone of RETIRED) expect(existsSync(join(SRC, `${gone}.ts`)), gone).toBe(false)
-    for (const path of DOMAIN_FILES) expect(existsSync(join(COLLABORATION, path)), path).toBe(true)
-  })
-
   test('infrastructure 不再定义提问节点判定', () => {
     // RFC-482: collaboration's directive forwarders (`infrastructure/taskClarifyDirective.ts`) are gone — production
     // code reaches task-execution's directive persistence through the participant bindings — so the directive store
@@ -83,68 +46,6 @@ describe('RFC-442 —— 位置', () => {
 })
 
 describe('RFC-442 —— 引用与方向', () => {
-  test('源码里没有文件 import 三个旧路径', () => {
-    const files = walk(SRC)
-    expect(files.length).toBeGreaterThan(500)
-    const offenders = files.flatMap((path) =>
-      specifiersOf(path)
-        .filter((specifier) => isRetired(path, specifier))
-        .map((specifier) => `${relative(SRC, path)} -> ${specifier}`),
-    )
-    expect(offenders).toEqual([])
-  }, 60_000)
-
-  test('负对照：同一判据认得出别名与相对路径两种写法', () => {
-    const probe = join(SRC, 'routes', 'probe.ts')
-    expect(isRetired(probe, '@/services/taskFeedback')).toBe(true)
-    expect(isRetired(probe, '../services/taskClarifyDirective')).toBe(true)
-    expect(
-      isRetired(
-        join(COLLABORATION, 'infrastructure', 'probe.ts'),
-        '@/services/taskQuestionConflicts',
-      ),
-    ).toBe(true)
-    expect(isRetired(probe, '@/modules/collaboration/public/queries')).toBe(false)
-    expect(isRetired(probe, '@/services/taskFeedbackIndex')).toBe(false)
-  })
-
-  // RFC-579: taskClarifyDirective and taskQuestions moved into collaboration's inbound layer and take the module's own
-  // application / domain from there; RFC-587 moved taskFeedback there too (its commands and queries are collaboration's).
-  test('三个路由不 import services/；都在 collaboration 的 inbound，取本模块 application / domain', () => {
-    const offenders: string[] = []
-    const routes: ReadonlyArray<readonly [string, string, boolean]> = [
-      ['taskFeedback', join(COLLABORATION, 'inbound', 'http', 'taskFeedbackRoutes.ts'), true],
-      [
-        'taskClarifyDirective',
-        join(COLLABORATION, 'inbound', 'http', 'taskClarifyDirectiveRoutes.ts'),
-        true,
-      ],
-      ['taskQuestions', join(COLLABORATION, 'inbound', 'http', 'taskQuestionRoutes.ts'), true],
-    ]
-    for (const [name, path, insideCollaboration] of routes) {
-      const found = specifiersOf(path)
-      // 非空对照：三个路由都从 collaboration 取用，一条也提取不到就说明判据失效。
-      expect(
-        found.some((specifier) =>
-          (targetOf(path, specifier) ?? '').startsWith('modules/collaboration/'),
-        ),
-        name,
-      ).toBe(true)
-      for (const specifier of found) {
-        const target = targetOf(path, specifier) ?? ''
-        if (target.startsWith('services/')) offenders.push(`${name} -> ${specifier}`)
-        if (
-          !insideCollaboration &&
-          target.startsWith('modules/collaboration/') &&
-          !EXACT_PUBLIC.has(specifier)
-        ) {
-          offenders.push(`${name} -> ${specifier}`)
-        }
-      }
-    }
-    expect(offenders).toEqual([])
-  })
-
   test('两个 domain 文件只依赖共享合同', () => {
     for (const path of DOMAIN_FILES) {
       const found = specifiersOf(join(COLLABORATION, path))

@@ -20,7 +20,7 @@
 // 判据取自源码单一事实源：
 //   components/canvas/inspector/CodeHostCallEdit.tsx:603-608  method 选项按 allowDestructive 过滤
 //   components/canvas/inspector/CodeHostCallEdit.tsx:846-861  关开关时把 DELETE 改回 GET
-//   services/workflow.validator.ts:1646-1657                  服务端第二层（已有单测）
+//   modules/resource-catalog/domain/workflowValidator.ts      服务端第二层（已有单测）
 
 import type { Page } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'

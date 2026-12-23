@@ -15,29 +15,29 @@
 //      被枚举出来之后攻击面就只剩一个 secret。
 //
 // 还有一条贯穿全篇的产品判断，必须在用例里钉死：**凡「平台侧决定不处理」一律
-// 回 200**（routes/webhooks.ts:13-16 的注释写明了理由）。对 GitLab 回 4xx 会
+// 回 200**（modules/integration/inbound/http/webhookIngressRoutes.ts 的注释写明了理由）。对 GitLab 回 4xx 会
 // 累积 auto-disable，把几百个仓库共用的那一个 group hook 整个禁掉——受害的不是
 // 发错事件的那个仓库，是所有人。所以 EVENT-13 断言的不只是「reason 对不对」，
 // 更是「状态码绝不能是 4xx」。
 //
 // 判据全部取自源码单一事实源（纯文本引用，禁 GitHub 外链）：
-//   * 入站三段式与状态码语义：packages/backend/src/routes/webhooks.ts:1-16
+//   * 入站三段式与状态码语义：packages/backend/src/modules/integration/inbound/http/webhookIngressRoutes.ts
 //   * 404 同形三处（未知 provider / 未知 token / provider 不匹配）：
 //     packages/backend/src/routes/webhooks.ts:104-124
 //   * 两档限流的调用点与先后顺序：packages/backend/src/routes/webhooks.ts:107、122、126-128
-//   * 滑窗限流实现与两个阈值：packages/backend/src/services/webhook/rateLimiter.ts:13-55
-//   * 1MiB 流式截断（超限即 cancel，不读完）：packages/backend/src/routes/webhooks.ts:39-66、130-131
-//   * unsupported-event → 200 + ignored：packages/backend/src/routes/webhooks.ts:186-199
-//   * 端点停用 → 200 + endpoint-disabled：packages/backend/src/routes/webhooks.ts:202-213
+//   * 滑窗限流实现与两个阈值：packages/backend/src/modules/integration/application/webhookRateLimiter.ts
+//   * 1MiB 流式截断（超限即 cancel，不读完）：packages/backend/src/modules/integration/inbound/http/webhookIngressRoutes.ts
+//   * unsupported-event → 200 + ignored：packages/backend/src/modules/integration/application/receiveCodeHostWebhook.ts#createCodeHostWebhookReceiver
+//   * 端点停用 → 200 + endpoint-disabled：packages/backend/src/modules/integration/application/receiveCodeHostWebhook.ts#createCodeHostWebhookReceiver
 //   * URL 明文按 viewer 分层（session + manage 才给明文）：
-//     packages/backend/src/services/webhookEndpoints.ts:50-57、68-85、99-102
-//   * ingressUrl 只由 publicBaseUrl 拼装：packages/backend/src/services/webhookEndpoints.ts:87-97
+//     packages/backend/src/modules/integration/application/webhookEndpoints.ts
+//   * ingressUrl 只由 publicBaseUrl 拼装：packages/backend/src/modules/integration/application/webhookEndpoints.ts#ingressUrlOf
 //   * 删除的 restrict 判定：packages/backend/src/services/webhookEndpoints.ts:196-216
 //   * URL token 轮换：packages/backend/src/services/webhookEndpoints.ts:234-247
 //   * provider 不可变（PUT schema 是 .strict()）：packages/shared/src/schemas/webhook.ts:630-640
 //   * 读面开放给 PAT、写面 tokenAccess:'never'：packages/backend/src/routes/webhookEndpoints.ts:26-127
-//   * PAT 撞写面的固定错误码：packages/backend/src/routes/registry.ts:171-176
-//   * GitLab 侧「哪些事件不处理」：packages/backend/src/services/webhook/gitlabAdapter.ts:239-247（MR action）、
+//   * PAT 撞写面的固定错误码：packages/backend/src/platform/http/routeRegistry.ts#routeMetaGate
+//   * GitLab 侧「哪些事件不处理」：packages/backend/src/modules/integration/domain/gitlabWebhookAdapter.ts（MR action）、
 //     356-366（pipeline 中间态）、436-440（未知 object_kind）
 //   * 一次性 secret 弹窗与掩码渲染：packages/frontend/src/components/WebhookEndpointCard.tsx:405-440、550-610
 //
@@ -151,7 +151,7 @@ async function createEndpoint(
 
 /**
  * 事件体共用的 project 块。四个字段缺一不可，否则 normalize 直接判
- * `missing project fields`（gitlabAdapter.ts:108-116），用例会栽在它想测的语义
+ * `missing project fields`（modules/integration/domain/gitlabWebhookAdapter.ts），用例会栽在它想测的语义
  * **之前**——这是 e2e/webhook-trigger-matching.spec.ts:59-67 实测撞出来的坑。
  */
 function projectBlock(repoPath: string): Record<string, unknown> {
@@ -163,7 +163,7 @@ function projectBlock(repoPath: string): Record<string, unknown> {
   }
 }
 
-/** GitLab Push Hook —— 一条平台**支持**的事件（gitlabAdapter.ts:210-228）。 */
+/** GitLab Push Hook —— 一条平台**支持**的事件（modules/integration/domain/gitlabWebhookAdapter.ts）。 */
 function pushBody(repoPath = 'rfc319/endpoint-fixture'): string {
   const n = ++sequence
   return JSON.stringify({
@@ -344,7 +344,7 @@ test('RFC-319 EVENT-01：在事件中心新建 Webhook 端点 —— provider �
 
   // --- (b) GitHub + HTTP ---------------------------------------------------
   // provider 决定验签语义（GitLab 是明文 token 比对、GitHub 是 HMAC 签名，
-  // codeHostAdapter.ts:36-39）。选错而不自知的后果是：用户在 GitHub 上配好了
+  // modules/integration/domain/codeHostAdapters.ts#CodeHostAdapter）。选错而不自知的后果是：用户在 GitHub 上配好了
   // secret，平台却按 GitLab 的规则去比对请求头，永远对不上。
   const githubName = `rfc319-ui-github-${++sequence}`
   const githubDialog = await openCreateDialog(page)
@@ -944,7 +944,7 @@ test('RFC-319 EVENT-11：超过 1MiB 的 body 在流式读取中就被截断成 
   }
 
   // 超限的请求**必须**在验签之前就被挡掉（上限检查在 unseal/verify 之前，
-  // routes/webhooks.ts:126-156）。所以带着错 secret 的超大 body 同样是 413：
+  // modules/integration/application/receiveCodeHostWebhook.ts#createCodeHostWebhookReceiver）。所以带着错 secret 的超大 body 同样是 413：
   // 谁都不能靠「先塞一个巨大的 body」来消耗验签与入库这两段成本。
   const oversizedUnsigned = await deliver(endpoint, {
     secret: 'definitely-not-the-secret',
@@ -983,7 +983,7 @@ test('RFC-319 EVENT-11：超过 1MiB 的 body 在流式读取中就被截断成 
 // ---------------------------------------------------------------------------
 
 test('RFC-319 EVENT-12：端点 300/min 与未命中 600/min 两档限流各自在越线那一下开始 429，且互不牵连 @nightly', async () => {
-  // 限流是**进程内**滑窗（rateLimiter.ts:13-39），计数随 daemon 生命周期存在，
+  // 限流是**进程内**滑窗（modules/integration/application/webhookRateLimiter.ts#SlidingWindowLimiter），计数随 daemon 生命周期存在，
   // 而全局未命中闸只有一个桶（key 恒为 'global'）。想精确断言「第 601 条才 429」
   // 就必须在一个干净进程上跑——别的用例只要打过一次不存在的地址，这个桶就已经
   // 有账了。所以这条用例自带一个 daemon。

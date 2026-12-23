@@ -19,7 +19,7 @@ import { type PersistenceTables, tablesOf } from '@/platform/persistence/session
 import { type AgentFixtureSpec, agentFixture } from './helpers/model'
 
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '../src/platform/persistence/persistenceDb'
@@ -159,10 +159,6 @@ describe('rfc284 批C T9 §2.1 — 反查泛型四域结构锁', () => {
       expect(source).not.toContain('like(agents.')
       expect(source).toContain(`${collector}(`)
     }
-    // RFC-454: the `services/resourceRefs.ts` re-export is deleted; consumers take the implementation (or shared).
-    expect(existsSync(resolve(import.meta.dir, '..', 'src', 'services', 'resourceRefs.ts'))).toBe(
-      false,
-    )
     expect(SRC('modules/resource-catalog/infrastructure/legacy/resourceRefs.ts')).not.toContain(
       'findAgentsReferencingIdInJsonColumn',
     )
@@ -178,8 +174,6 @@ describe('rfc284 批C T9 §2.1 — 反查泛型四域结构锁', () => {
     expect(adapter).toContain('eq(index.revision, workflows.version)')
     expect(adapter).toContain('eq(index.selectorValue, value)')
     expect(adapter).toContain("kind === 'agent' ? 'id' : 'name'")
-    expect(existsSync(resolve(import.meta.dir, '..', 'src', 'services/mcp.ts'))).toBe(false)
-    expect(existsSync(resolve(import.meta.dir, '..', 'src', 'services/plugin.ts'))).toBe(false)
   })
 })
 
@@ -221,7 +215,6 @@ describe('rfc284 批C T9 §2.2 — scheduled 引用扫描单点', () => {
 
   test('结构锁：叶子模块零依赖（workflow⇄scheduledTasks 成环规避）+ 三域已委托', () => {
     const leaf = SRC('modules/resource-catalog/domain/scheduledTaskRefs.ts')
-    expect(leaf).not.toContain("from '@/services")
     expect(leaf).not.toContain("from './")
     for (const f of [
       'modules/resource-catalog/infrastructure/agentPersistenceSemantics.ts',

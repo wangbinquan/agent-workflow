@@ -66,9 +66,6 @@ describe('RFC-108 T4 源码层接线断言（floor 覆盖全部 TaskContinuation
     expect(src('modules/task-execution/application/launchConfiguration.ts')).toContain(
       'cfg.defaultPerNodeTimeoutMs',
     )
-    expect(readFileSync(join(import.meta.dir, 'helpers/launchRuntimeConfig.ts'), 'utf8')).toContain(
-      'resolveTaskLaunchRuntimeFromReader',
-    )
   })
 
   test('gate continuation and fusion share the session configuration floor', () => {

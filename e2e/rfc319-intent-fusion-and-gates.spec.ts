@@ -46,22 +46,22 @@
 //   packages/frontend/src/routes/skills.detail.tsx:1100-1106        FuseDialog 的挂载条件
 //   packages/frontend/src/routes/fusions.detail.tsx:144             approve 失败的错误横幅
 //   packages/frontend/src/routes/fusions.detail.tsx:255             reject 失败的错误横幅（在弹窗里）
-//   packages/backend/src/routes/fusions.ts:58                       POST /api/fusions 的权限点
+//   packages/backend/src/modules/knowledge-evolution/inbound/fusionRoutes.ts#mountFusionRoutes  POST /api/fusions 的权限点
 //   packages/backend/src/services/fusion.ts:560-571                 技能：存在 / 可见 / managed / 可写
-//   packages/backend/src/services/fusion.ts:588-605                 记忆：必须 approved 且本人可管
-//   packages/backend/src/services/fusion.ts:1402-1407               fusion-skill-unversioned
-//   packages/backend/src/services/fusion.ts:1264-1299               claimFusionDecision 的 token CAS
-//   packages/backend/src/services/fusion.ts:1445-1453               approve：先 requireCurrentSkillWritable 再 claim
-//   packages/backend/src/services/fusion.ts:1547-1558               reject：同一把 claim，在任何副作用之前
-//   packages/backend/src/services/intent/iteration.ts:59-70        assertBudget —— composer 在
+//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  记忆：必须 approved 且本人可管
+//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  fusion-skill-unversioned
+//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  claimFusionDecision 的 token CAS
+//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  approve：先 requireCurrentSkillWritable 再 claim
+//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  reject：同一把 claim，在任何副作用之前
+//   packages/backend/src/modules/intent/infrastructure/intentSqlPersistence.ts  assertBudget —— composer 在
 //     「当前有草稿」时走 /iterations，**这条**才是 INTENT-20 实际打到的判据（变异实证：
 //     只改 session.ts 的那份，用例照绿）。同一个谓词在仓内有四份副本：
 //     session.ts:437（/messages、/retry）、iteration.ts:64、workingSet.ts:86、turnEngine.ts:335。
-//   packages/backend/src/services/intent/turnEngine.ts:793-800      intent-question-budget-exhausted
+//   packages/backend/src/modules/intent/application/turnEngine.ts#runIntentTurn  intent-question-budget-exhausted
 //   packages/backend/src/services/intent/workingSet.ts:163-178      validateAdditionsInTx（看不见 = not found）
 //   packages/backend/src/services/intent/workingSet.ts:441-445      活化失败 → state='failed'
 //   packages/backend/src/services/intent/workingSet.ts:619-651      retry：只有 failed 能重试
-//   packages/backend/src/services/intent/journey.ts:40-41           workingSetChange.failed → 'working-set-failed'
+//   packages/backend/src/modules/intent/domain/journey.ts#projectIntentJourney  workingSetChange.failed → 'working-set-failed'
 //   packages/frontend/src/routes/intent.detail.tsx:387-407          失败徽标 + 重试按钮
 //   packages/frontend/src/components/IntentMountDialog.tsx:145-154  「丢弃待处理更新」
 //   packages/backend/src/routes/config.ts:47-53                     PUT /api/config（提高预算的那条出路）
@@ -795,7 +795,7 @@ test('RFC-319 INTENT-60: 发起融合的三条前置拒绝各说各的原因—�
   await setSkillAcl(fusionDaemon, adminDupSkill.id, { visibility: 'public' })
 
   // ── ① 记忆未批准 ─────────────────────────────────────────────────────────
-  // 未经人审的候选不该被融进技能正文（services/fusion.ts:593-595）。
+  // 未经人审的候选不该被融进技能正文（modules/knowledge-evolution/application/fusionOrchestration.ts#createFusion）。
   const notApproved = await refusal(fusionDaemon, '/api/fusions', {
     method: 'POST',
     body: JSON.stringify({
@@ -991,7 +991,7 @@ test('RFC-319 INTENT-59: 融合待审期间技能被别人改过——批准与�
   await expect(
     // 断的是**判据**不是逐字文案：必须说清「目标技能变了」并给出「重新发起」这条出路。
     // RFC-349 把「身份不合法」与「快照已过期」两条守卫并成了一条
-    // （services/fusion.ts:806-812「the target skill changed or no longer exists;
+    // （modules/knowledge-evolution/application/fusionOrchestration.ts「the target skill changed or no longer exists;
     // re-initiate the fusion」），逐字断言会在这种无害改写上误报；而原因整段丢失、
     // 或退化成只剩域级标题，仍然照红。
     approveBanner.getByText(/target skill changed[\s\S]*re-initiate/i),
@@ -1335,7 +1335,7 @@ test('RFC-319 INTENT-20: 生成轮次预算耗尽 → 409 点名 intentBuilderMa
 // 为什么必须自己写：`AW_STUB_MODE=intent` 的编译替身只会产出 changeset
 // （packages/system-mocks/src/runtime/mode-intent.ts:214-216），仓内**没有任何**
 // 模式会在意图信封里发 `<port name="questions">`，于是
-// `services/intent/turnEngine.ts:770-805` 的整条追问分支在 e2e 里不可达。
+// `modules/intent/application/turnEngine.ts#runIntentTurn` 的整条追问分支在 e2e 里不可达。
 // RFC-319 明令不改生产代码（packages 下的 src 树，含 system-mocks），所以这里在
 // 临时目录里现写一个只服务这条用例的替身。
 //

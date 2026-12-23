@@ -560,7 +560,6 @@ describe('RFC-344 bootstrap-owned development activity participant', () => {
 
 describe('RFC-344 single inbound root source locks', () => {
   test('the legacy dispatcher and private Hono root cannot return', () => {
-    expect(existsSync(join(ROOT, 'src/mcp/dispatch.ts'))).toBe(false)
     expect(existsSync(join(ROOT, 'src/platform/operations/httpOperationInvoker.ts'))).toBe(false)
 
     const server = readFileSync(join(ROOT, 'src/platform/mcp/server.ts'), 'utf8')

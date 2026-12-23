@@ -30,12 +30,12 @@ import { liveSqlitePath } from './storage'
 //   * 待审徽章算错 ⇒ 它是个数字，错了没有任何症状，只是导航上多/少一个点。
 //
 // 判据取自源码单一事实源（纯文本引用，勿改成外链）：
-//   packages/backend/src/services/fusion.ts:120-129    融合状态机转移表
-//   packages/backend/src/services/fusion.ts:733-808    reconcileFusion：任务终态 → 融合状态
+//   packages/backend/src/modules/knowledge-evolution/domain/fusionStateMachine.ts#FUSION_TRANSITIONS  融合状态机转移表
+//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  reconcileFusion：任务终态 → 融合状态
 //   packages/backend/src/services/fusion.ts:793-802    D12「每条已选记忆必须恰好被交代一次」
 //   packages/backend/src/services/fusion.ts:1575       reject 的 nextIter = row.iteration + 1
-//   packages/backend/src/services/fusion.ts:1660-1672  reject 清空上一轮提案字段
-//   packages/backend/src/services/fusion.ts:1737-1777  cancelFusion + 连带取消引擎任务
+//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  reject 清空上一轮提案字段
+//   packages/backend/src/modules/knowledge-evolution/application/fusionOrchestration.ts  cancelFusion + 连带取消引擎任务
 //   packages/backend/src/routes/fusions.ts:115-132     GET /api/fusions/pending-count
 //   packages/frontend/src/routes/fusions.detail.tsx:30,44-46   运行中 2s 轮询
 //   packages/frontend/src/routes/fusions.detail.tsx:147-160    运行中提示条 + 澄清链接
@@ -109,7 +109,7 @@ async function seedApprovedMemory(title: string, bodyMd: string): Promise<string
     body: JSON.stringify({ scopeType: 'global', scopeId: null, title, bodyMd }),
   })
   // 手工建的记忆初始是 candidate；融合只吃 approved（createFusion 的
-  // `fusion-memory-not-approved`，services/fusion.ts:592）。
+  // `fusion-memory-not-approved`，modules/knowledge-evolution/application/fusionOrchestration.ts#createFusion）。
   await api(`/api/memories/${created.memory.id}/promote`, {
     method: 'POST',
     body: JSON.stringify({ action: 'approve' }),
@@ -576,7 +576,7 @@ test('RFC-319 INTENT-57: 融合失败时把失败原因摆在页面上，且不�
 }) => {
   // 造一个**真实**的失败，不是 route 伪造的：
   // 审批期间把一条参与融合的记忆归档，再驳回重跑——重跑的 prompt 只带得动仍是
-  // approved 的那条（services/fusion.ts:1560-1568），agent 的结果清单于是漏掉一条
+  // approved 的那条（modules/knowledge-evolution/application/fusionOrchestration.ts），agent 的结果清单于是漏掉一条
   // 已选记忆，reconcile 按 D12「每条已选记忆必须被恰好交代一次」判失败
   // （services/fusion.ts:793-802）。这条路径本身就是产品里真会发生的事故。
   fusionBId = (

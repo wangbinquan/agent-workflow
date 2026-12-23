@@ -121,7 +121,7 @@ describe('RFC-345/349 provider-neutral workgroup turn ledger', () => {
     expect(persistence).toContain('returning({ taskId: workgroupTaskState.taskId })')
     expect(persistence).not.toMatch(/\btasks\b|\bnodeRuns\b|\bclarifyRounds\b/)
     expect(persistence).not.toMatch(
-      /@\/services\/|\/legacy\/|@\/modules\/task-execution\/(?:application|infrastructure)\/|createSqlite|\bDbClient\b|\bDbTxSync\b|bun:sqlite|PostgresqlDatabaseClient| as unknown/,
+      /\/legacy\/|@\/modules\/task-execution\/(?:application|infrastructure)\/|createSqlite|\bDbClient\b|\bDbTxSync\b|bun:sqlite|PostgresqlDatabaseClient| as unknown/,
     )
   })
 
@@ -131,7 +131,7 @@ describe('RFC-345/349 provider-neutral workgroup turn ledger', () => {
     expect(composition).toContain(
       'inTransaction: (transaction) => hostLedgerFactory.inTransaction(transaction)',
     )
-    expect(composition).not.toMatch(/@\/services\/|\/legacy\/| as unknown| as Postgresql/)
+    expect(composition).not.toMatch(/\/legacy\/| as unknown| as Postgresql/)
   })
 
   test('Resource Catalog does not introduce a second public workgroup-turn contract', () => {

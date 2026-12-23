@@ -15,7 +15,7 @@ import { liveSqlitePath } from './storage'
 //     不通要去修网络，镜像目录损坏要删掉重克隆，「尚未取回内容」要去重试任务的
 //     准备步骤（**不是**删镜像），URL 解不开要去恢复 secret.key，`file://` 则是
 //     这条来源已经不再受支持、要把仓推到真远端。把它们糊成同一句「操作失败」，
-//     用户就会拿错误的处方去治。源码里那两段长注释（gitRepoCache.ts:1509-1523 与
+//     用户就会拿错误的处方去治。源码里那两段长注释（modules/source-control/infrastructure/local/repositoryMirrorCache.ts 与
 //     1541-1548）记的正是三轮/四轮门实测到的两次误导。
 //   * REPO-06 无引用镜像直删（不弹确认框）是磁盘吃紧时的常规动作。它多弹一个确认
 //     框不算灾难，但**删不掉**就意味着磁盘再也收不回来。
@@ -57,7 +57,7 @@ import { liveSqlitePath } from './storage'
 //   packages/backend/src/modules/source-control/infrastructure/local/repositoryIntrospection.ts:34-40  isKnownRepoPath：resolve 后同一或以 root+sep 开头
 //   packages/backend/src/routes/tasks.ts:325-334              JSON 启动 deferRepoPreparation=true（先落任务行、后台准备）
 //   packages/backend/src/services/task.ts:2793-2800           延后准备前先 ensureCachedRepoIdentity（落 lastFetchedAt=0 的身份行）
-//   packages/backend/src/services/task.ts:5104-5140           准备失败 → 合成 `__repo_prep__` 行 failed + git 原话上行
+//   packages/backend/src/modules/task-execution/infrastructure/deferredRepositoryPreparation.ts#runDeferredRepoPreparation  准备失败 → 合成 `__repo_prep__` 行 failed + git 原话上行
 //   packages/shared/src/gitFailureClass.ts:33                  `repository not found` 判 permanent ⇒ 不占重试窗口，秒失败
 //   packages/shared/src/schemas/repoBatchImport.ts:20-28       批量导入**刻意不拒** file://（存量可见不可运行）
 //   packages/frontend/src/routes/repos.tsx:146-158            refresh / remove 两个 mutation，onSuccess 都 invalidate ['cached-repos']
@@ -269,7 +269,7 @@ interface RemoteFixture {
  *
  * 一律走 `repoRemoteUrl` 的真远端而不是 `file://`：产品对 `file://` 的处置是
  * 「导得进来但启动 / 刷新都会被拒」（schemas/repoBatchImport.ts:20-28 与
- * gitRepoCache.ts:1528-1534），拿它造夹具等于让整条用户路径跑在一个产品自己判为
+ * modules/source-control/infrastructure/local/repositoryMirrorCache.ts），拿它造夹具等于让整条用户路径跑在一个产品自己判为
  * 半残的形态上。唯一的例外是下面 REPO-05 那条**专门证明这条拒绝**的用例。
  */
 function makeRemote(label: string, build?: (workingDir: string) => void): RemoteFixture {

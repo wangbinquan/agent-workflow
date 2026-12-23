@@ -1,7 +1,8 @@
 // RFC-468 — 拆分 nodeRunMint：冻结运行时归 runtime-management、铸行入口归 task-execution（RFC-294 W9-D 第十五步）。
 //
 // 锁五件事：
-// ① `services/nodeRunMint.ts` 不在；src / 用例 / 脚本零 import 它（census AST，静态、动态 import 与相对路径都认，带负对照）。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 冻结运行时在 runtime-management：任务运行时绑定与冻结算法零取 task-execution、取 runtime-management 自己的窄端口；编译期锁
 //    task-execution 的 `NodeRunRuntimePersistence` 可交给这个窄端口（组合层的交接不会漂移），两边的行记录类型双向相等。
 // ③ 铸行入口：唯一定义在 task-execution `infrastructure/legacyNodeRunMint.ts`。RFC-478：模块外唯一的读者 `services/task.ts`（延后仓库
@@ -21,11 +22,7 @@ import type {
 } from '@/modules/runtime-management/application/ports/taskRuntimeFreezePersistence'
 import { mintNodeRun } from '@/modules/task-execution/infrastructure/legacyNodeRunMint'
 import { importEdges, sourceUnit } from './architecture/census'
-
-const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const TESTS = resolve(import.meta.dir)
-const RETIRED = 'services/nodeRunMint'
 const BINDINGS = 'modules/runtime-management/infrastructure/local/taskAgentRuntimeBindings.ts'
 const FREEZE = 'modules/runtime-management/infrastructure/local/frozenTaskRuntime.ts'
 const slash = (path: string) => path.split('\\').join('/')
@@ -47,68 +44,6 @@ function walk(dir: string): string[] {
     return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
   })
 }
-
-/** Resolve an import specifier to a `src/`-relative path stem (alias and relative forms), or null. */
-function targetOf(from: string, specifier: string): string | null {
-  if (specifier.startsWith('@/')) return specifier.slice(2)
-  if (!specifier.startsWith('.')) return null
-  const rel = slash(relative(SRC, resolve(from, '..', specifier)))
-  return rel.startsWith('..') ? null : rel.replace(/\.[cm]?tsx?$/, '')
-}
-
-function mightReferenceTarget(filePath: string, text: string, target: string): boolean {
-  const parts = target.split('/')
-  const base = parts[parts.length - 1]!
-  if (!text.includes(base)) return false
-  if (parts.length >= 2) {
-    const dir = parts.slice(0, -1).join('/')
-    const parentDir = parts[parts.length - 2]!
-    if (!slash(relative(SRC, filePath)).startsWith(`${dir}/`) && !text.includes(parentDir)) {
-      return false
-    }
-  }
-  return true
-}
-
-const importsOf = (files: readonly string[], target: string) =>
-  files.flatMap((path) => {
-    const text = readFileSync(path, 'utf8')
-    if (!mightReferenceTarget(path, text, target)) return []
-    const unit = sourceUnit(slash(relative(REPO_ROOT, path)), text)
-    return importEdges(unit)
-      .filter((edge) => targetOf(path, edge.specifier) === target)
-      .map((edge) => `${slash(relative(REPO_ROOT, path))} -> ${edge.specifier}`)
-  })
-
-describe('RFC-468 —— nodeRunMint 不在、零引用', () => {
-  test('services/nodeRunMint.ts 不在', () => {
-    expect(existsSync(join(SRC, `${RETIRED}.ts`))).toBe(false)
-  })
-
-  test('src、用例与脚本零 import 它', () => {
-    expect(importsOf(walk(SRC), RETIRED)).toEqual([])
-    expect(importsOf(walk(TESTS), RETIRED)).toEqual([])
-    expect(importsOf(walk(resolve(REPO_ROOT, 'scripts')), RETIRED)).toEqual([])
-  }, 60_000)
-
-  test('负对照：判据认得出别名、相对路径与动态 import', () => {
-    const probe = join(TESTS, 'probe.test.ts')
-    expect(targetOf(probe, '../src/services/nodeRunMint')).toBe(RETIRED)
-    expect(targetOf(join(SRC, 'services', 'probe.ts'), './nodeRunMint')).toBe(RETIRED)
-    expect(targetOf(probe, '@/services/nodeRunMint')).toBe(RETIRED)
-    expect(targetOf(probe, '@/services/nodeRunMintExtra')).not.toBe(RETIRED)
-    const unit = sourceUnit(
-      'packages/backend/tests/probe.test.ts',
-      "const { mintNodeRun } = await import('../src/services/nodeRunMint')\n" +
-        "import { isClarifyRerunCause } from '@/services/nodeRunMint'\n",
-    )
-    expect(
-      importEdges(unit)
-        .map((edge) => edge.specifier)
-        .sort(),
-    ).toEqual(['../src/services/nodeRunMint', '@/services/nodeRunMint'])
-  })
-})
 
 describe('RFC-468 —— 冻结运行时归 runtime-management', () => {
   test('绑定与冻结算法零取 task-execution，取 runtime-management 自己的窄端口', () => {

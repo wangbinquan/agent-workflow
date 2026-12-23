@@ -43,7 +43,7 @@ import { liveSqlitePath } from './storage'
 //
 // 三处与账本措辞不符、按源码实际写的地方（详见交付报告 ⑤）：
 //   * TASK-X1 的「子仓逐项结果」需要一棵真带 submodule 且 submodule 工作树被改脏的
-//     任务工作树才可达（commitPushRunner.ts:272 起）。本文件覆盖结果 chip / 排除项 /
+//     任务工作树才可达（modules/source-control/application/workspaceChangePublication.ts#publishWorkspaceChanges 起）。本文件覆盖结果 chip / 排除项 /
 //     会话入口三项，子仓那一项如实留空并在报告里点名。
 //   * TASK-X2 的「按需生成」在 e2e 里**必然以失败收场**：变更叙述走 runSystemAgent，
 //     它的提示词不带 RFC-200 信封 nonce，而所有 stub 都在 `requireOutputOpen` 上

@@ -513,9 +513,6 @@ describe('RFC-154 source guards — config-dir literals confined to the single s
     //   claudeCode/sessionCapture.ts (transcript fallback)
     //   claudeCode/config.ts (credentials bridge source)
     const files = [
-      // RFC-454: the `services/runner` re-export is gone; the runner body is task-execution's native agent run.
-      // RFC-491: that compatibility run (contract tests only) moved to tests/helpers.
-      '../tests/helpers/nativeTaskAgentRun.ts',
       'modules/runtime-management/infrastructure/drivers/opencode/driver.ts',
       'modules/runtime-management/infrastructure/drivers/opencode/spawn.ts',
       'modules/runtime-management/infrastructure/drivers/claudeCode/driver.ts',

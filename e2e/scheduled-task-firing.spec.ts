@@ -7,7 +7,7 @@
 // 只是再也不会自己跑了。而没人会盯着一个本该无人值守的东西。
 //
 // 判据取自源码单一事实源：
-//   `pollAndClaim`（services/scheduledTaskScheduler.ts:40）—— 认领是一次 CAS：
+//   `pollAndClaim`（modules/integration/application/scheduledTaskScheduler.ts）—— 认领是一次 CAS：
 //     `WHERE id=? AND next_run_at=<读到的那个值> AND enabled=1`，被别的 tick
 //     抢走就丢弃（多实例下不会重复开工）。
 //   `recordSuccess`（同文件 :93）—— lastRunAt 写在 firedAt 守卫下。

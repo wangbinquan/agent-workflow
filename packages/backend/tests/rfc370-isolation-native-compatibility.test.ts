@@ -15,8 +15,7 @@ import { runGit } from '@/platform/execution/local/gitProcess'
 import { removeTempDirSync } from './fixtures/tempDir'
 
 describe('RFC-370 isolation native compatibility', () => {
-  test('the former native facade is gone and cleanup belongs to the Task kernel', () => {
-    expect(existsSync(join(import.meta.dir, '../src/services/nodeIsolation.ts'))).toBe(false)
+  test('cleanup belongs to the Task kernel', () => {
     expect('discardNodeIso' in native).toBe(false)
     expect(typeof discardNodeIso).toBe('function')
   })

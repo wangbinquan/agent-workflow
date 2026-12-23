@@ -529,12 +529,9 @@ describe('RFC-656 — epoch-2 history 0021–0024', () => {
 })
 
 describe('RFC-656 — the old owners’ reads moved with the tables', () => {
-  test('the daemon and the observation fixtures take the joined alert facts; bootstrap binds each half to its owner', () => {
+  test('the daemon takes the joined alert facts; bootstrap binds each half to its owner', () => {
     expect(read(`${SRC}bootstrap/daemonHttpComposition.ts`)).toMatch(
       /\n {4}events: integrationModules\.processSubjectEvents,\n {4}alerts: composeProcessAlertFacts\(input\.db\),\n {4}identities: \{/,
-    )
-    expect(read('packages/backend/tests/helpers/observationSeed.ts')).toContain(
-      '    alerts: composeProcessAlertFacts(db),\n',
     )
     const binding = read(`${SRC}bootstrap/processAlertFacts.ts`)
     for (const line of [

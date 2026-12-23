@@ -1,9 +1,9 @@
 // RFC-465 — 会话捕获的持久化端口与请求合同归 runtime-management（RFC-294 W9-D 第十二步）。
 //
 // 锁四件事：
-// ① 持久化端口（`RuntimeSessionCapturePersistence` / `RuntimeSessionCaptureEvent`）只在 runtime-management 定义一次，task-execution
-//    下的旧文件不在、src / 用例 / 脚本零引用旧路径；runtime-management `public/participants` 导出的就是它。
-// ② runtime-management 的 application / domain / engine / public 零取 `@/services/` 与 task-execution（census AST，带负对照）。
+// ① 持久化端口（`RuntimeSessionCapturePersistence` / `RuntimeSessionCaptureEvent`）只在 runtime-management 定义一次，`public/participants`
+//    导出的就是它。
+// ② runtime-management 不取 task-execution，由跨上下文规则与 offered 边的 DAG 盖住。
 // ③ `services/runtime/types` 不再取 task-execution，三个驱动侧形状由 runtime-management 的合同给出（源码锚点）。
 // ④ 编译期：事件 kind 与 task-execution 落库的 kind 双向相等；`SessionCaptureContext` 去掉四个本机位置字段后与捕获请求双向相等；
 //    清扫上下文就是 runtime-management 的清扫请求，sink 是 `SystemAgentEventSinkV1`。
@@ -28,7 +28,6 @@ import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 const RM = 'modules/runtime-management/'
-const OLD_PORT = 'modules/task-execution/application/ports/runtimeSessionCapturePersistence'
 const NEW_PORT = RM + 'application/ports/runtimeSessionCapturePersistence.ts'
 const slash = (path: string) => path.split('\\').join('/')
 
@@ -43,17 +42,6 @@ const specifiersOf = (path: string) => {
 }
 
 describe('RFC-465 —— 持久化端口只在 runtime-management', () => {
-  test('task-execution 下的旧文件不在，src / 用例 / 脚本零引用旧路径', () => {
-    expect(existsSync(join(SRC, OLD_PORT + '.ts'))).toBe(false)
-    const self = slash(import.meta.path)
-    const offenders = [SRC, import.meta.dir, resolve(REPO_ROOT, 'scripts')]
-      .flatMap(walk)
-      .filter((path) => slash(path) !== self)
-      .filter((path) => readFileSync(path, 'utf8').includes(OLD_PORT))
-      .map((path) => slash(relative(REPO_ROOT, path)))
-    expect(offenders).toEqual([])
-  }, 30_000)
-
   test('两个端口类型只在 runtime-management 定义一次', () => {
     const corpus = walk(SRC).map((path) => ({
       path: slash(relative(SRC, path)),
@@ -83,31 +71,6 @@ describe('RFC-465 —— 持久化端口只在 runtime-management', () => {
       // RFC-492: the capture event's only reader outside the module was the driver family, which now lives in
       // runtime-management's infrastructure and reads the port file directly; the event is no longer offered here.
     ).toEqual(['RuntimeSessionCapturePersistence'])
-  })
-})
-
-describe('RFC-465 —— runtime-management 的业务层不再取 services/ 与 task-execution', () => {
-  test('application / domain / engine / public 零取 @/services/ 与 task-execution', () => {
-    const offenders = ['application', 'domain', 'engine', 'public']
-      .flatMap((layer) => walk(join(SRC, RM, layer)))
-      .flatMap((path) =>
-        specifiersOf(path)
-          .filter(
-            (specifier) =>
-              specifier.startsWith('@/services/') ||
-              specifier.startsWith('@/modules/task-execution/'),
-          )
-          .map((specifier) => `${slash(relative(SRC, path))} -> ${specifier}`),
-      )
-    expect(offenders).toEqual([])
-  })
-
-  test('负对照：判据认得出取 task-execution 端口的写法', () => {
-    const probe = sourceUnit(
-      'packages/backend/src/modules/runtime-management/application/ports/probe.ts',
-      `import type { RuntimeSessionCapturePersistence } from '@/${OLD_PORT}'\n`,
-    )
-    expect(importEdges(probe).map((edge) => edge.specifier)).toEqual([`@/${OLD_PORT}`])
   })
 })
 

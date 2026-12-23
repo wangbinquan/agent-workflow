@@ -1,9 +1,8 @@
 // RFC-436 —— 事件中心与数字员工的 HTTP 绑定归入各自模块（RFC-294 W4 E9）。
 //
 // 锁住四件事：
-//   1. 两个绑定在各自模块的 `inbound/http`，旧的 `routes/eventCenter.ts`、`routes/digitalEmployees.ts`
-//      与 `services/employeeCaseMembers.ts` 不再存在；
-//   2. 数字员工绑定不依赖 development-automation / identity-access / `services/` / 操作路由助手——
+//   1. 两个绑定在各自模块的 `inbound/http`（旧文件不回来由顶层名单盖住，RFC-735 起本文件不再查）；
+//   2. 数字员工绑定不依赖 development-automation / identity-access / 操作路由助手——
 //      context DAG 只允许 development-automation → digital-employee，绑定入模块后任何反向导入都是环；
 //   3. 原先托管在数字员工路由里的图设计路由与活动操作由 development-automation 自己挂载
 //      （`bootstrap/httpRoutes.ts` 路由组 `developmentCases` 紧随 `digitalEmployees`），图设计路由的案例授权
@@ -14,7 +13,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Permission } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
@@ -58,25 +57,10 @@ function importSpecifiers(text: string): string[] {
 }
 
 describe('RFC-436 —— HTTP 绑定的位置与依赖', () => {
-  test('两个绑定在各自模块的 inbound/http，旧文件不再存在', () => {
-    for (const gone of [
-      'routes/eventCenter.ts',
-      'routes/digitalEmployees.ts',
-      'services/employeeCaseMembers.ts',
-    ]) {
-      expect(existsSync(resolve(SRC, gone)), gone).toBe(false)
-    }
-    for (const present of [DE_BINDING, EC_BINDING, DA_CASE_ROUTES]) {
-      expect(existsSync(resolve(SRC, present)), present).toBe(true)
-    }
-  })
-
   test('数字员工绑定只依赖本模块与传输工具，不反向依赖 development-automation', () => {
     const specifiers = importSpecifiers(source(DE_BINDING))
     expect(specifiers.length).toBeGreaterThan(5)
     expect(specifiers.filter((specifier) => specifier.startsWith('@/modules/'))).toEqual([])
-    expect(specifiers.filter((specifier) => specifier.startsWith('@/services/'))).toEqual([])
-    expect(specifiers.filter((specifier) => specifier.startsWith('@/routes/operation'))).toEqual([])
     // 相对导入只指向本模块（`../../application/...`）。
     expect(
       specifiers.filter(
@@ -91,7 +75,6 @@ describe('RFC-436 —— HTTP 绑定的位置与依赖', () => {
   test('事件中心绑定只依赖本模块与传输工具', () => {
     const specifiers = importSpecifiers(source(EC_BINDING))
     expect(specifiers.filter((specifier) => specifier.startsWith('@/modules/'))).toEqual([])
-    expect(specifiers.filter((specifier) => specifier.startsWith('@/services/'))).toEqual([])
     expect(
       specifiers.filter(
         (specifier) => specifier.startsWith('.') && !specifier.startsWith('../../application/'),

@@ -38,7 +38,7 @@
 //     与 packages/frontend/src/lib/edit-scope.ts:659-684
 //   * 主题落到 <html data-theme>：packages/frontend/src/hooks/useTheme.ts:88-96
 //   * 语言保存后立即 setLanguage：packages/frontend/src/routes/settings.tsx:1656-1663
-//   * 服务端保存门（body ≤ row）：packages/backend/src/routes/config.ts:79-90
+//   * 服务端保存门（body ≤ row）：packages/backend/src/modules/system-operations/application/applicationConfiguration.ts#createApplicationConfiguration
 //   * 六项并发/配额的热应用线性化点：packages/backend/src/routes/config.ts:118-142
 //   * 排除规则的服务端校验（`../` 越界）：packages/shared/src/schemas/config.ts:80-114
 //
@@ -345,7 +345,7 @@ test('RFC-319 CFG-05：服务端明确拒绝时，页面说清原因、原样保
   page,
 }) => {
   // 前提：body(30) ≤ row(90)。下面故意把 body 填到 95 去越过服务端的保存门
-  // （backend/src/routes/config.ts:79-90 —— body 置空窗口不得长于整行保留窗口）。
+  // （modules/system-operations/application/applicationConfiguration.ts#createApplicationConfiguration —— body 置空窗口不得长于整行保留窗口）。
   await seedConfig({ webhookDeliveryBodyRetentionDays: 30, webhookDeliveryRowRetentionDays: 90 })
 
   await primeToken(page)

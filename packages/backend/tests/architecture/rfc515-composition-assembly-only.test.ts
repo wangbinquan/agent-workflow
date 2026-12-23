@@ -23,7 +23,6 @@ const FORBIDDEN_IMPORTS = [
   /^@\/platform\/persistence\/queryHelpers$/,
   /^(?:node:)?fs(?:\/promises)?$/,
   /^(?:node:)?child_process$/,
-  /^@\/util\/git$/,
 ]
 /** RFC-414's list, verbatim: calls a composition file may not make. */
 const FORBIDDEN_CALLS = ['tablesOf(', 'Bun.spawn(']
@@ -131,7 +130,6 @@ test('negative fixtures: each rule is caught in composition files and module roo
     ],
     ["export const f = () => import('node:fs/promises')", 'import:node:fs/promises'],
     ["import { spawn } from 'child_process'", 'import:child_process'],
-    ["import { runGit } from '@/util/git'", 'import:@/util/git'],
     ['export const f = (db: never) => tablesOf(db)', 'call:tablesOf('],
     ["export const f = () => Bun.spawn(['true'])", 'call:Bun.spawn('],
   ] as const)

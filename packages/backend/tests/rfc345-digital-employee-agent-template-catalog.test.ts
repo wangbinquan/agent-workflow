@@ -173,7 +173,7 @@ describe('RFC-345 provider-neutral Digital Employee Agent template catalog', () 
     expect(repository).toContain('eq(agents.aclRevision, input.expectedAclRevision)')
     expect(repository).toContain('engine.uniqueViolationTarget(error)')
     expect(repository).not.toMatch(
-      /@\/services\/|\.\/legacy\/|createSqlite|\bDbClient\b|PostgresqlDatabaseClient|bun:sqlite|as unknown/,
+      /\.\/legacy\/|createSqlite|\bDbClient\b|PostgresqlDatabaseClient|bun:sqlite|as unknown/,
     )
   })
 })

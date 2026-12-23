@@ -21,7 +21,7 @@ import { liveSqlitePath } from './storage'
 //     「首个管理员」的一次性语义 → `packages/backend/src/auth/loginPolicy.ts:96-98,184-205`。
 //   * `restore` 的计划打印 / `--dry-run` / `--stage` / 冷恢复与四类拒绝 →
 //     `packages/backend/src/cli/restore.ts:25-140`；入库前的降级、完整性、
-//     `db.sqlite` 缺失判据 → `packages/backend/src/services/restore.ts:196-236,352-420`；
+//     `db.sqlite` 缺失判据 → `packages/backend/src/platform/persistence/sqlite/systemProviderRestore.ts`；
 //     `--stage` 的 O_EXCL 独占与 409 → `packages/backend/src/services/pendingRestore.ts:129-160`。
 //   * `package export|import` 的强制 `--as-user` 与破窗边界声明 →
 //     `packages/backend/src/cli/package.ts:44-127`。

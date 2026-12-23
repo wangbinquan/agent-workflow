@@ -46,9 +46,9 @@
 //   packages/frontend/src/components/RuntimeList.tsx:378-388      config-dir 两格的内联错误与 Save 闸
 //   packages/backend/src/routes/runtimes.ts:230-262               POST /api/runtimes/probe —— 能力门在 smokeRuntime **之前**
 //   packages/backend/src/routes/runtimes.ts:264-300               POST /api/runtimes —— 预检 smoke 之前同一道门
-//   packages/backend/src/services/runtimeRegistry.ts:715-745      assertRuntimeSpawnCapabilities（RFC-317 T71）
-//   packages/backend/src/services/runtimeRegistry.ts:208-262      validateExtraArgs：协议门 / 平台自有 flag / 裸值 token
-//   packages/backend/src/services/runtimeRegistry.ts:597-635      validateConfigDirName / validateConfigDirEnv
+//   packages/backend/src/modules/runtime-management/application/runtimeRegistry.ts#createRuntimeRegistryApplication  assertRuntimeSpawnCapabilities（RFC-317 T71）
+//   packages/backend/src/modules/runtime-management/application/runtimeRegistry.ts#createRuntimeRegistryApplication  validateExtraArgs：协议门 / 平台自有 flag / 裸值 token
+//   packages/backend/src/modules/runtime-management/domain/runtimeProfile.ts  validateConfigDirName / validateConfigDirEnv
 //   packages/shared/src/runtimeConfigDir.ts:52-95                 RESERVED_SPAWN_ENV + 两个共享判据（env 名大小写不敏感）
 //   packages/frontend/src/routes/settings.tsx:1766-1789           System agents 的「一个 Save 两个端点」顺序
 //   packages/frontend/src/components/settings/useFusionAgentDraft.ts:437-455  融合行 PUT /api/agents/<merger>
@@ -56,15 +56,15 @@
 //   packages/frontend/src/routes/settings.tsx:709-786             RecoveryTab 的三开关 + 四阈值
 //   packages/backend/src/platform/configuration/mcpSurface.ts:1-20              一个开关关两件事的决定
 //   packages/backend/src/platform/mcp/server.ts:220-223           /api/mcp 的 mcp-surface-disabled
-//   packages/backend/src/routes/auth.ts:407-414                   POST /api/auth/pats 的 token-issuance-disabled
-//   packages/backend/src/routes/registry.ts:179-190               mcp_only 令牌的 REST 用途门（本文件用 general 令牌绕开它）
+//   packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts#mountAuthRoutes  POST /api/auth/pats 的 token-issuance-disabled
+//   packages/backend/src/platform/http/routeRegistry.ts#routeMetaGate  mcp_only 令牌的 REST 用途门（本文件用 general 令牌绕开它）
 //   packages/frontend/src/routes/settings.tsx:2050-2085           RenderingTab 的连通性测试四分支
-//   packages/backend/src/routes/plantuml.ts:36-80                 代理的五种响应 + 两道体积闸
+//   packages/backend/src/modules/system-operations/inbound/http/plantumlRoutes.ts#mountPlantumlRoutes  代理的五种响应 + 两道体积闸
 //   packages/backend/src/platform/http/plantuml.ts:140-185             三步回退链与 error-svg 早停
-//   packages/backend/src/services/launchRuntimeConfig.ts:150-172  per-node 超时 / 重试 / 会话重启预算的启动期解析
+//   packages/backend/src/modules/task-execution/application/launchConfiguration.ts#applyRuntimeConfiguration  per-node 超时 / 重试 / 会话重启预算的启动期解析
 //   packages/backend/src/services/startTaskDeps.ts:51             每次启动都重读一次 config
-//   packages/backend/src/services/runner.ts:1956-1958             `node-timeout: exceeded {N}ms`
-//   packages/backend/src/services/scheduler.ts:5773-5775          maxRetries = retryAttemptCap(F,R) - 1
+//   packages/backend/src/modules/task-execution/application/taskAgentRun.ts#runNode  `node-timeout: exceeded {N}ms`
+//   packages/backend/src/modules/task-execution/engine/node/agent-single/runAgentSingleNode.ts#runAgentSingleNode  maxRetries = retryAttemptCap(F,R) - 1
 //   packages/shared/src/prompt.ts:1275-1278                       retryAttemptCap = (1+F)×(1+R)
 //
 // 与既有覆盖的分工（务必不重复）：
@@ -1025,7 +1025,7 @@ async function mintPat(name: string): Promise<{ status: number; body: string }> 
   const res = await rawApi('/api/auth/pats', {
     method: 'POST',
     // `general` 而不是默认的 `mcp_only`：本条要同时验证「MCP 关了、REST 不受牵连」，
-    // 而 mcp_only 令牌本来就进不了 REST（routes/registry.ts:179-190），
+    // 而 mcp_only 令牌本来就进不了 REST（platform/http/routeRegistry.ts#routeMetaGate），
     // 用它会让那半条断言恒真。
     //
     // 空矩阵不等于「什么都不能做」：`resolveTokenPermissions`
@@ -1469,7 +1469,7 @@ test('RFC-319 CFG-38：PlantUML 后端代理的五种响应各自成立，鉴权
 // §账本勘误（按源码实际写，见回报④）：账本这一行把六项预算并列成「保存后被新任务
 // 采用」，但源码里只有三项真的进了启动漏斗：
 //   · `defaultPerNodeTimeoutMs` / `defaultNodeRetries` / `sessionRestartBudget`
-//     —— `services/launchRuntimeConfig.ts:154-171` 逐条读进 StartTaskDeps。
+//     —— `modules/task-execution/application/launchConfiguration.ts#applyRuntimeConfiguration` 逐条读进 StartTaskDeps。
 //   · `defaultPerTaskMaxDurationMs` / `defaultPerTaskMaxTotalTokens` —— **刻意**不接线：
 //     RFC-108 PR-B 把自动接线撤了（存量 config 持久化着旧的 1h 默认值，一旦消费会
 //     被 limits ticker 当硬上限取消任务，而 canceled 不可 resume），

@@ -81,25 +81,6 @@ function topologyBoundaryViolations(units: readonly SourceUnit[]): string[] {
     for (const edge of importEdges(unit)) {
       const target = edge.specifier
       if (
-        unit.path === 'packages/backend/src/services/task.ts' &&
-        /(?:^@\/services\/scheduler$|(?:^|\/)scheduler$)/.test(target)
-      ) {
-        violations.push(`task-to-scheduler:${edge.syntax}`)
-      }
-      if (
-        unit.path === 'packages/backend/src/services/scheduler.ts' &&
-        /(?:^@\/services\/task$|(?:^|\/)task$)/.test(target)
-      ) {
-        violations.push(`scheduler-to-task:${edge.syntax}`)
-      }
-      if (
-        unit.path ===
-          'packages/backend/src/modules/workspace-insight/application/callGraph/callTargets.ts' &&
-        /(?:^@\/services\/task$|(?:^|\/)task$)/.test(target)
-      ) {
-        violations.push(`callgraph-to-task:${edge.syntax}`)
-      }
-      if (
         RFC331_LEGACY_CONSUMERS.has(unit.path) &&
         /^@\/modules\/task-execution\/(?:application|infrastructure)(?:\/|$)/.test(target)
       ) {
@@ -197,10 +178,6 @@ describe('RFC-331 scheduler topology contract', () => {
       )
       expect(keys.has('db')).toBe(false)
     }
-    // RFC-478: the continuation dependency bag moved verbatim from services/task.ts into the test helpers.
-    const task = source('packages/backend/tests/helpers/taskContinuationDependencies.ts')
-    expect(task).toContain("schedulerDriver: Pick<SchedulerDriverPort, 'drive'>")
-    expect(task).not.toContain('schedulerDriver?:')
   })
 })
 
@@ -321,44 +298,22 @@ describe('RFC-331 architecture cuts', () => {
   test('each forbidden edge has an independent negative fixture', () => {
     const mutations = [
       sourceUnit(
-        'packages/backend/src/services/task.ts',
-        "import { runTaskWithTopology } from '@/services/scheduler'\n",
-      ),
-      sourceUnit(
-        'packages/backend/src/services/scheduler.ts',
-        "const task = await import('@/services/task')\n",
-      ),
-      sourceUnit(
-        'packages/backend/src/modules/workspace-insight/application/callGraph/callTargets.ts',
-        "import type { Task } from '@/services/task'\n",
-      ),
-      sourceUnit(
         // RFC-478: services/task.ts left the legacy consumer set; another registered consumer carries the fixture.
         // RFC-588: routes/tasks.ts left it too; the daemon application (still registered) carries the fixture.
         'packages/backend/src/bootstrap/daemonApplication.ts',
         "import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'\n",
       ),
       sourceUnit(
-        'packages/backend/src/services/task.ts',
+        'packages/backend/src/cli/task.ts',
         "import { createTaskExecutionTestTopology } from '../../tests/helpers/taskExecutionTestTopology'\n",
       ),
     ]
     expect(mutations.map((unit) => topologyBoundaryViolations([unit]))).toEqual([
-      ['task-to-scheduler:static-import'],
-      ['scheduler-to-task:dynamic-import'],
-      ['callgraph-to-task:static-import'],
       [
         'legacy-deep-import:packages/backend/src/bootstrap/daemonApplication.ts:@/modules/task-execution/infrastructure/taskExecutionReadModels',
       ],
-      ['production-test-topology:packages/backend/src/services/task.ts'],
+      ['production-test-topology:packages/backend/src/cli/task.ts'],
     ])
-  })
-
-  test('direct scheduler fixtures use the explicit test topology entry', () => {
-    const testUnits = source('packages/backend/tests/helpers/taskExecutionTestTopology.ts')
-    expect(testUnits).toContain('runTaskWithRealTestTopology')
-    // RFC-412: the scheduler file is gone altogether.
-    expect(() => source('packages/backend/src/services/scheduler.ts')).toThrow()
   })
 
   test('ephemeral status projector cannot create a second durable event path', () => {

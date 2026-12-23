@@ -180,21 +180,14 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/httpRoutes.ts',
 ] as const
 
-/** R2：模块的这几层不得反向依赖 legacy 横向层。`infrastructure` / `composition` 是适配层，另计。 */
+/** R2：模块的这几层不得反向依赖传输层。`infrastructure` / `composition` 是适配层，另计。 */
 export const FENCED_MODULE_LAYERS = ['application', 'domain', 'engine', 'public'] as const
 
 /** R2 的禁止目标前缀（值级与类型级一并禁——类型也会泄漏内部形状）。 */
 // RFC-644: the MCP transport moved from mcp/ into platform/mcp; it is still an inbound transport the module business
 // layers must not reach, so R2 keeps fencing it at its new path.
 // RFC-650: likewise the WebSocket transport (ws/ → platform/websocket/): no module business layer takes it.
-export const LEGACY_TARGET_PREFIXES = [
-  '@/services/',
-  '@/routes/',
-  '@/ws/',
-  '@/mcp/',
-  '@/platform/mcp/',
-  '@/platform/websocket/',
-] as const
+export const LEGACY_TARGET_PREFIXES = ['@/platform/mcp/', '@/platform/websocket/'] as const
 
 /** R2 的禁止裸包（transport / ORM 不得出现在业务层）。 */
 export const LEGACY_TARGET_PACKAGES = ['drizzle-orm', 'hono'] as const

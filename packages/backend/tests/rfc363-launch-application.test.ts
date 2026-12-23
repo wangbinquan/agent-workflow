@@ -128,7 +128,6 @@ test('the legacy Task service no longer exports physical workspace preparation',
     ),
     'utf8',
   )
-  expect(adapter).not.toContain("from '@/services/task'")
   expect(adapter).not.toContain("from '@/modules/source-control/composition'")
   expect(adapter).toContain('dependencies.repositoryPreparation.legacy.prepare')
 })

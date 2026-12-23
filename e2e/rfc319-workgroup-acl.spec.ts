@@ -87,13 +87,14 @@
 //   packages/backend/src/routes/resourceAcl.ts:163           PUT /acl：tokenAccess:'never'（只有会话 token 能过）
 //   packages/backend/src/services/resourceAcl.ts:621-632     requireResourceGovern → 403 resource-govern-owner-only
 //   packages/backend/src/services/resourceAcl.ts:643-659     requireResourceEdit → 先 404 后 403 resource-read-only
-//   packages/backend/src/services/resourceAcl.ts:776         updateResourceAcl 的第一道门就是 requireResourceGovern
-//   packages/backend/src/services/resourceAccessPolicy.ts:133-159 canViewAccess / canEditAccess / canGovernAccess
+//   packages/backend/src/modules/resource-catalog/composition/resourceAcl.ts  updateResourceAcl 的第一道门就是 requireResourceGovern
+//   packages/backend/src/modules/resource-catalog/domain/resourceAccess.ts canViewAccess / canEditAccess / canGovernAccess
 //   packages/backend/src/services/resourceAccessPolicy.ts:175-186 assertNameUnchangedForEditor → resource-rename-owner-only
 //   packages/backend/src/services/workgroups.ts:443          保存事务内对 write 档做改名围栏（拿 in-tx 当前名比）
-//   packages/backend/src/modules/resource-catalog/infrastructure/workgroupMutationParticipant.ts:269-284  保存事务内只围栏新增的 agent 引用，存量 agentId 全部豁免
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/workgroups.ts  保存事务内只围栏 diffNewAgentMemberIds（新增引用）
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/workgroups.ts  diffNewAgentMemberIds：存量 agentId 全部豁免
 //   packages/backend/src/services/workgroups.ts:984-990      prepareAgentMembers 的 grandfatheredIds
-//   packages/backend/src/services/resourceRefs.ts:341-349    missingRefsError → 422 acl-missing-refs，只回显输入 token
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/resourceRefs.ts  missingRefsError → 422 acl-missing-refs，只回显输入 token
 //   packages/shared/src/schemas/resourceAcl.ts:179-183       ResourceGrantSchema：{user, level}
 //   packages/shared/src/schemas/resourceAcl.ts:194-224       GET /acl 响应：grants + canManage + canEdit + aclRevision
 //   packages/shared/src/schemas/resourceAcl.ts:237-257       PUT /acl body：grants 全量替换 + 强制 OCC 围栏

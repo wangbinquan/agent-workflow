@@ -79,12 +79,12 @@
 //   packages/frontend/src/routes/code.assignments.tsx:137-145      DELETE 的 scopeRef 走 query
 //   packages/frontend/src/routes/code.assignments.tsx:242-299      SCOPE_ORDER 分组渲染
 //   packages/frontend/src/routes/code.assignments.tsx:338-366      publishedOnly + revisionOf：钉已发布修订
-//   packages/backend/src/routes/developmentConfig.ts:253-263       requireVisible：不可见与不存在同一个 404 载荷
-//   packages/backend/src/routes/developmentConfig.ts:282-303       requireEditable / requireGovernable 两档
+//   packages/backend/src/modules/development-automation/application/configOperationHandlers.ts  requireVisible：不可见与不存在同一个 404 载荷
+//   packages/backend/src/modules/development-automation/application/configOperationHandlers.ts  requireEditable / requireGovernable 两档
 //   packages/backend/src/modules/development-automation/domain/digitalEmployee.ts:349-701  发布闭包检查
 //   packages/backend/src/modules/development-automation/domain/automationPolicy.ts:219-272 策略发布检查
 //   packages/backend/src/routes/capabilityTemplates.ts:179-200     copy
-//   packages/backend/src/routes/capabilityTemplates.ts:242-277     upstream/merge + scripts-forbidden
+//   packages/backend/src/modules/development-automation/inbound/http/capabilityTemplateRoutes.ts#mountCapabilityTemplateRoutes  upstream/merge + scripts-forbidden
 //   packages/backend/src/services/capabilityTemplates.ts:376-411   copyTemplate：私有 + 记基线快照
 //   packages/backend/src/modules/development-automation/application/capability-templates/templateUpstreamStatus.ts:107-168  三方合并
 //

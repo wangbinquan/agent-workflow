@@ -3,7 +3,7 @@
 // (RFC-359 W4-D9), exercised on both engines by rfc359-w4-d9-adapters.test.ts.
 
 import { expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { buildActor } from './helpers/auth/actor'
@@ -38,10 +38,6 @@ describeEachProviderHttpApplication(
   },
   (scope) => {
     test('the legacy facade and its bridge are gone; application contract has no provider handle', () => {
-      // RFC-440: every production caller already used the provider-assembled participant, so
-      // the `services/tokenAudit` facade and the `legacyTokenCallAudit` bridge behind it were
-      // deleted; the delete snapshot it also carried moved to platform/http/deleteSnapshot.ts.
-      expect(existsSync(resolve(import.meta.dir, '..', 'src/services/tokenAudit.ts'))).toBe(false)
       // RFC-639: the auth assembly and the audit participant moved into identity-access.
       expect(source('src/modules/identity-access/composition.ts')).not.toContain(
         'legacyTokenCallAudit',
@@ -104,7 +100,6 @@ describeEachProviderHttpApplication(
         'createTokenAuditMaintenanceJobHandlers(commands.tokenAudit)',
       )
       expect(runner).toContain('tokenAudit.pruneSlice(payload.retentionDays, input.cursor)')
-      expect(runner).not.toContain("from '@/services/tokenAudit'")
       expect(runner).not.toContain('pruneTokenAuditSlice(db')
     })
   },

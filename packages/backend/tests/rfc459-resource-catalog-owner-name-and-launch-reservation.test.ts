@@ -1,8 +1,8 @@
 // RFC-459 — owner 作用域名与代理启动保留归 resource-catalog（RFC-294 W9-D 第六步）。
 //
 // 锁四件事：
-// ① 三个 `services/` 文件与 identity-access 的两份 owner 名实现都不在了，新位置都在；`src/`、用例、仓库根 `tests/` 与脚本零 import
-//    旧路径（census AST，带负对照）。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② owner 名的谓词、冲突判定与两个兼容名只在 resource-catalog 定义一份；identity-access 不再从 composition / public 再导出它们。
 // ③ 代理启动保留（RFC-706：归应用实例）：resource-catalog `public/participants` 只给 task-execution 保留表的类型，值不再从模块转出；
 //    同一个实例上 acquire 的启动，删除守卫读得到，两个实例互不相干；task-execution 只经 public 取它的合同。
@@ -18,22 +18,7 @@ import { importEdges, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const TESTS = resolve(import.meta.dir)
 const RC = 'modules/resource-catalog/'
-const IA = 'modules/identity-access/'
-const DELETED = [
-  'services/ownerScopedName',
-  'services/agentLaunchReservation',
-  'services/userIdentities',
-  IA + 'infrastructure/ownerScopedName',
-  IA + 'application/ownerScopedName',
-]
-const PRESENT = [
-  `src/${RC}infrastructure/ownerScopedName.ts`,
-  `src/${RC}application/ownerScopedName.ts`,
-  `src/${RC}application/agents/agentLaunchReservation.ts`,
-  'tests/helpers/userIdentities.ts',
-]
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
@@ -88,33 +73,6 @@ function importsMatching(
       .map((target) => `${slash(relative(REPO_ROOT, path))} -> ${target}`)
   })
 }
-
-const isDeleted = (target: string) => DELETED.includes(target)
-
-describe('RFC-459 —— 旧位置清空、新位置就位', () => {
-  test('旧文件都不在了，新位置都在', () => {
-    for (const from of DELETED)
-      expect([from, existsSync(join(SRC, `${from}.ts`))]).toEqual([from, false])
-    for (const to of PRESENT)
-      expect([to, existsSync(resolve(import.meta.dir, '..', to))]).toEqual([to, true])
-  })
-
-  test('src/、用例、仓库根 tests/ 与脚本里零 import 旧路径', () => {
-    expect(importsMatching(walk(SRC), isDeleted, DELETED)).toEqual([])
-    expect(importsMatching(walk(TESTS), isDeleted, DELETED)).toEqual([])
-    expect(importsMatching(walk(join(REPO_ROOT, 'tests')), isDeleted, DELETED)).toEqual([])
-    expect(importsMatching(walk(join(REPO_ROOT, 'scripts')), isDeleted, DELETED)).toEqual([])
-  }, 60_000)
-
-  test('负对照：判据认得出别名与相对路径', () => {
-    const probe = join(SRC, 'services', 'probe.ts')
-    expect(isDeleted(targetOf(probe, '@/services/ownerScopedName') ?? '')).toBe(true)
-    expect(
-      isDeleted(targetOf(probe, '../modules/identity-access/application/ownerScopedName') ?? ''),
-    ).toBe(true)
-    expect(isDeleted(targetOf(probe, './agentLaunchReservationExtra') ?? '')).toBe(false)
-  })
-})
 
 describe('RFC-459 —— owner 作用域名只在 resource-catalog', () => {
   test('谓词、冲突判定与两个兼容名在后端源码里只有 resource-catalog 一处定义', () => {

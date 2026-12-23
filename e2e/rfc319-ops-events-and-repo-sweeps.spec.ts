@@ -35,7 +35,7 @@ import { liveSqlitePath } from './storage'
 //   * PUT /api/config 的热应用点：packages/backend/src/routes/config.ts:108-110
 //     （持久化成功之后才 notifyConfigApplied）与
 //     packages/backend/src/platform/configuration/configAppliedListeners.ts:21-32。
-//   * GitHub 验签：packages/backend/src/services/webhook/githubAdapter.ts:109-128
+//   * GitHub 验签：packages/backend/src/modules/integration/domain/githubWebhookAdapter.ts
 //     （`sha256=` + HMAC-SHA256(secret, 原始字节)，常量时间比较）、
 //     :143-166（repository.full_name / clone_url / ssh_url 三者缺一即 parse-failed）、
 //     :271-297（push 事件 → push / tag_push）、:573-576（头白名单与事件头）。
@@ -45,10 +45,10 @@ import { liveSqlitePath } from './storage'
 //     fire outcome 闭集见 packages/backend/src/db/schema.ts:1421-1436。
 //   * 重启修复投递：packages/backend/src/services/webhook/deliveryStore.ts:120-147
 //     与调用点 packages/backend/src/cli/start.ts:770-777。
-//   * 按需观察器：packages/backend/src/modules/event-center/infrastructure/sqliteEventStore.ts:389-462
+//   * 按需观察器：packages/backend/src/modules/event-center/infrastructure/eventStore.ts
 //     （订阅把 activation 起成 active，observerTransition='started'）、:492-533（最后一个订阅撤走 ⇒ stopped）、
 //     :1053-1092（claimDueObserver 只认 active/draining 且 nextScanAt 到期）、
-//     路由 packages/backend/src/routes/eventCenter.ts:282-292。
+//     路由 packages/backend/src/modules/event-center/inbound/http/eventCenterRoutes.ts#mountEventCenterRoutes。
 //   * 定时任务实时推送：packages/backend/src/services/scheduledTasks.ts:1251-1258
 //     （run-now 广播 scheduled.fired）、订阅面
 //     packages/frontend/src/hooks/useScheduledTaskWs.ts:14-25、
@@ -250,7 +250,7 @@ async function seedEchoWorkflow(daemon: DaemonHandle, name: string): Promise<str
  * 种一条「进程已经不在了，但 run 还挂在 running」的现场。
  *
  * `spawn_binary_path` 指向一个**从来不存在**的可执行文件是刻意的：
- * `probeRunProcessAlive`（orphanReconcile.ts:78-87）先看 pid 活不活，再看那个 pid 的
+ * `probeRunProcessAlive`（modules/task-execution/infrastructure/local/deadRunReconcile.ts）先看 pid 活不活，再看那个 pid 的
  * 命令行里还有没有当初 spawn 的二进制。写一个不可能命中的路径之后，无论这个 pid 号
  * 在本机是空的还是恰好被别的进程回收了，判定都恒为「已消失」——用例因此不依赖
  * 「某个 pid 号一定是死的」这种在 CI 上不成立的假设。
@@ -426,7 +426,7 @@ async function seedGithubEndpoint(daemon: DaemonHandle, name: string): Promise<G
  * 一条完整的 GitHub Push Hook body。
  *
  * `repository` 里的 full_name / clone_url / ssh_url 三个字段缺一不可
- * （githubAdapter.ts:143-151，缺了就是 parse-failed，用例会停在一个与被测语义
+ * （modules/integration/domain/githubWebhookAdapter.ts，缺了就是 parse-failed，用例会停在一个与被测语义
  * 无关的地方）。`clone_url` 由调用方给，因为 EVENT-23 要让它指向一个**真的能
  * 克隆**的 mock 远端。
  */

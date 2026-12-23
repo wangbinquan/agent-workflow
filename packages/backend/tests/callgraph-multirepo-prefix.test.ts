@@ -14,14 +14,14 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 //      that must be re-prefixed is its ownerClass via prefixSeg(label,id,'::').
 //      If this branch regressed, a multi-repo sequence-diagram lifeline would
 //      point at an unprefixed card and the next click would route to the wrong
-//      repo. (expandService.ts:130-141, getCallTargets at :144.)
+//      repo. (prefixSeg and getCallTargets, modules/workspace-insight/application/callGraph/callTargets.ts)
 //
 //   2. splitRepoRef longest-prefix tie-break when one repo's worktreeDirName is a
 //      strict path-prefix of another (e.g. ['repo','repo/sub']). The existing
 //      tests only use disjoint names, so the `dir.length > best.length`
-//      longest-match branch (expandService.ts:119) is never actually resolved
+//      longest-match branch (modules/workspace-insight/application/callGraph/callTargets.ts#splitRepoRef) is never actually resolved
 //      against a real prefix conflict. A naive first-match impl would corrupt the
-//      inner ref. (expandService.ts:113.)
+//      inner ref. (modules/workspace-insight/application/callGraph/callTargets.ts#splitRepoRef.)
 
 import { localRevisionContent } from './helpers/workspaceInsightReads'
 import { workflowFixture } from './helpers/model'

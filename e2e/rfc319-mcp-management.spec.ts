@@ -71,7 +71,7 @@
 //   packages/frontend/src/components/mcps/McpInventoryPanel.tsx:230-267  ProbeError + 详情折叠
 //   packages/frontend/src/components/mcps/McpInventoryPanel.tsx:269-289  errorCode → i18n 键
 //   packages/frontend/src/lib/mcp-probe-query.ts:100-118         409 stale/superseded → resultStale
-//   packages/backend/src/routes/mcps.ts:544-561                  探测前的 hash 闸与 mcp-disabled 闸
+//   packages/backend/src/modules/resource-catalog/application/mcps/probeOperations.ts#createMcpProbeOperations  探测前的 hash 闸与 mcp-disabled 闸
 //   packages/backend/src/routes/mcps.ts:392-394                  PUT 的 hash 闸（assertExpectedHash）
 //   packages/backend/src/modules/resource-catalog/infrastructure/mcpProbe.ts:129-136            enabled=false 在任何 I/O 之前就拒
 //   packages/backend/src/modules/resource-catalog/infrastructure/mcpProbe.ts:196-214            partial：status 仍是 ok，只标 errorCode

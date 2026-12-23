@@ -21,8 +21,8 @@
 //
 // 判据取自源码单一事实源：
 //   shared/reviewMultiDoc.ts:281-303   inheritSelection：继承非 unselected 的选择，内容变了 ⇒ stale
-//   services/review.ts:796-819         新一轮逐项按 path→index 继承并写 selection_stale
-//   services/review.ts:1716            stale = selectionStale === true 出到 ReviewDetail.documents
+//   modules/collaboration/application/review/reviewDispatch.ts#dispatchReviewNodeUnlocked  新一轮逐项按 path→index 继承并写 selection_stale
+//   modules/collaboration/application/review/reviewQueries.ts#buildRoundMember  stale = selectionStale === true 出到 ReviewDetail.documents
 //   services/review.ts:2912            人一旦重新表态，stale 归 false
 //   routes/reviews.tsx:203-210         列表多文档徽标
 //   routes/reviews.tsx:355-415         RoundRows：多文档按轮展开，非当前轮的 Open 带 ?round=

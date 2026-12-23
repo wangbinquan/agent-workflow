@@ -234,10 +234,7 @@ describe('RFC-332 T10-T13 — single-consumer production cutover', () => {
     ).toEqual({ engine: 'dag', wgDispatch: 'dw-execute' })
   })
 
-  test('legacy scheduler has no task-level drive, scope, or frontier body', () => {
-    // RFC-412: services/scheduler.ts is deleted; none of these bodies can live there.
-    expect(() => source('packages/backend/src/services/scheduler.ts')).toThrow()
-    const scheduler = ''
+  test('task-level drive, scope and frontier each have their own file', () => {
     // RFC-408: the task-level drive (the former orchestrator body) is the task control plane in
     // engine/task/runTask.ts; the composition only binds its ports.
     const orchestrator = source(
@@ -254,11 +251,6 @@ describe('RFC-332 T10-T13 — single-consumer production cutover', () => {
     const frontier = source(
       'packages/backend/src/modules/task-execution/engine/scope/dagFrontier.ts',
     )
-    expect(scheduler).not.toMatch(/\bfunction\s+runTaskInner\b/)
-    expect(scheduler).not.toMatch(/\bfunction\s+runTaskWithTopology\b/)
-    expect(scheduler).not.toMatch(/\bfunction\s+runScope\b/)
-    expect(scheduler).not.toMatch(/\bfunction\s+deriveFrontier\b/)
-    expect(scheduler).not.toMatch(/\bfunction\s+(?:buildScopeUpstreams|findScopeCycle)\b/)
     expect(orchestrator).toContain('export async function runTask<Admission>(')
     expect(binding).not.toMatch(/\bfunction\s+runTaskEngineOrchestratorInner\b/)
     // RFC-514: the binding hands the drive (engine/task/driveTaskRun.ts) the bound ports; the drive runs

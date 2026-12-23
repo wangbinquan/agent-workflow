@@ -1,15 +1,13 @@
 // RFC-450 — 代码平台连接与调用归 integration（RFC-294 W4 B / D 第十五步）。
 //
 // 锁四件事：
-// ① `services/codeHost/` 已删除，`src/` 下没有文件 import `services/codeHost/*`（census AST，别名与相对路径都认，带负对照）；
-//    两个代码平台路由不再 import `services/`。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 「测试连接」用例（原在 routes/codeHosts.ts 的测试端点）：未传字段回落已存值、只在测的就是已存那套时回写、
 //    缺字段报 `code-host-not-configured`、GitHub 关闭 TLS 校验报 `code-host-tls-option-unsupported`。
 // ③ MR 用例只经绑定里的 `requests` 发请求。
 // ④ 装配：个人凭据路由用的探测把出站 fetch 注入点绑在 composition 上。
 import { describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
 import type { CodeHostProvider, CodeHostTestResult } from '@agent-workflow/shared'
 import { testCodeHostConnection } from '@/modules/integration/application/codeHostConnectionTest'
 import { observeMergeRequest } from '@/modules/integration/application/mrEnsure'
@@ -22,62 +20,6 @@ import type {
 import type { CodeHostConnectionCredential } from '@/modules/integration/application/ports/codeHostConnections'
 import { composeCodeHostConnectionProbe } from '@/modules/integration/composition'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
-
-const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
-const SRC = resolve(import.meta.dir, '..', 'src')
-
-function walk(dir: string): string[] {
-  return repoTsFiles(dir)
-}
-
-/** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */
-function targetOf(from: string, specifier: string): string | null {
-  let target: string
-  if (specifier.startsWith('@/')) target = specifier.slice(2)
-  else if (specifier.startsWith('.')) {
-    target = relative(SRC, resolve(from, '..', specifier))
-      .split('\\')
-      .join('/')
-  } else return null
-  return target.replace(/\.[cm]?tsx?$/, '')
-}
-
-function importsMatching(files: readonly string[], matches: (target: string) => boolean): string[] {
-  return files.flatMap((path) => {
-    const unit = cachedSourceUnit(path, REPO_ROOT)
-    return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
-      .filter((specifier) => matches(targetOf(path, specifier) ?? ''))
-      .map((specifier) => `${relative(SRC, path)} -> ${specifier}`)
-  })
-}
-
-const isCodeHostFamily = (target: string) => target.startsWith('services/codeHost/')
-
-describe('RFC-450 —— 引用', () => {
-  test('services/codeHost/ 已删除，src/ 下没有文件 import services/codeHost/*', () => {
-    expect(existsSync(join(SRC, 'services', 'codeHost'))).toBe(false)
-    expect(importsMatching(walk(SRC), isCodeHostFamily)).toEqual([])
-  }, 60_000)
-
-  test('两个代码平台路由不再 import services/', () => {
-    // RFC-577: the code-host binding moved into integration's inbound layer.
-    const routes = [
-      'modules/integration/inbound/http/codeHostRoutes.ts',
-      // RFC-638: the account push-credential binding moved into source-control's inbound layer.
-      'modules/source-control/inbound/http/accountRepositoryTransportCredentialRoutes.ts',
-    ].map((route) => join(SRC, route))
-    expect(importsMatching(routes, (target) => target.startsWith('services/'))).toEqual([])
-  })
-
-  test('负对照：判据认得出别名与相对路径，也分得清同前缀的 services/codeHostAuthorGate', () => {
-    const probe = join(SRC, 'routes', 'probe.ts')
-    expect(isCodeHostFamily(targetOf(probe, '@/services/codeHost/call') ?? '')).toBe(true)
-    expect(isCodeHostFamily(targetOf(probe, '../services/codeHost/url.ts') ?? '')).toBe(true)
-    expect(isCodeHostFamily(targetOf(probe, '@/services/codeHostAuthorGate') ?? '')).toBe(false)
-    expect(targetOf(probe, '@agent-workflow/shared')).toBeNull()
-  })
-})
 
 describe('RFC-450 —— 测试连接用例', () => {
   const STORED: ResolvedCodeHostConnection = {

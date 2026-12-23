@@ -347,9 +347,6 @@ test('源码锁：Mcp 聚合没有 provider 命名的仓库 / 生命周期孪生
   ]) {
     expect(existsSync(join(root, retired)), retired).toBe(false)
   }
-  expect(
-    existsSync(join(import.meta.dir, '..', 'src', 'services', 'mcpRuntimeTestTransitions.ts')),
-  ).toBe(false)
   for (const neutral of [
     'infrastructure/mcpRepository.ts',
     'infrastructure/mcpTransactionLifecycle.ts',

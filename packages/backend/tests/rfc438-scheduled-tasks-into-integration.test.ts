@@ -1,15 +1,16 @@
 // RFC-438 — 定时任务归入 integration，task-execution 不再依赖定时任务（RFC-294 W4 B / D 第四步）。
 //
 // 锁四件事：
-// ① 位置：服务、节拍与路由迁入 integration，原文件不存在；运行期 heal 不在生产源码里（RFC-395 II-b 起由 epoch-2
-//    转换规则取代，按 RFC-424 先例迁入用例辅助）。
+// ① 运行期 heal 不在生产源码里（RFC-395 II-b 起由 epoch-2 转换规则取代，按 RFC-424 先例迁入用例辅助）。
+//    旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 方向：task-execution 的源码不再 import 任何定时任务文件；迁入的文件不碰 legacy `services/`、WS 与 git
 //    （RFC-440 起两个 HTTP 传输助手迁入 platform/http，绑定也不再例外）。
 // ③ 端口：`composeScheduledTaskRunner` 的 `runDue` 跑一轮，限额 `SCHEDULE_MAX_IN_FLIGHT`；节拍间隔在节奏登记表里；
 //    变更通知连到 WS 广播；校验运行时补上的三条 legacy 校验与原函数同一判定。
 // ④ 生产应用里定时任务管理面的路由元数据不变。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import type { ScheduledTaskWsMessage } from '@agent-workflow/shared'
@@ -34,12 +35,6 @@ import { routeDeclaration } from './helpers/routeDeclarations'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const INTEGRATION = join(SRC, 'modules', 'integration')
-
-const OLD_FILES = [
-  'services/scheduledTasks.ts',
-  'services/scheduledTaskScheduler.ts',
-  'routes/scheduledTasks.ts',
-] as const
 const NEW_FILES = [
   'application/scheduledTasks.ts',
   'application/scheduledTaskScheduler.ts',
@@ -69,9 +64,7 @@ function specifiers(text: string): string[] {
 }
 
 describe('RFC-438 —— 位置与方向', () => {
-  test('三个原文件不再存在，新文件就位；运行期 heal 不在生产源码里', () => {
-    expect(OLD_FILES.filter((path) => existsSync(join(SRC, path)))).toEqual([])
-    expect(NEW_FILES.filter((path) => !existsSync(join(INTEGRATION, path)))).toEqual([])
+  test('运行期 heal 不在生产源码里', () => {
     const healers = walk(SRC).filter((file) =>
       readFileSync(file, 'utf8').includes('healScheduledLaunchPayloads'),
     )
@@ -92,17 +85,13 @@ describe('RFC-438 —— 位置与方向', () => {
     expect(offenders).toEqual([])
   })
 
-  test('迁入的文件（含绑定）不碰 legacy services/、WS、git 与文件系统', () => {
+  test('迁入的文件（含绑定）不碰 WS、git 与文件系统', () => {
     const offenders: string[] = []
     for (const path of NEW_FILES) {
       for (const specifier of specifiers(readFileSync(join(INTEGRATION, path), 'utf8'))) {
-        // RFC-440：删除确认与删除快照迁入 platform/http，绑定不再需要 services/ 例外。
-        if (specifier.startsWith('@/services/')) {
-          offenders.push(`${path} -> ${specifier}`)
-        }
         // RFC-650: the WebSocket broadcasters moved to platform/websocket; the integration files still take neither.
         if (
-          /^(?:@\/ws\/|@\/platform\/websocket\/|@\/util\/git|node:fs|node:child_process)/.test(
+          /^(?:@\/platform\/websocket\/|@\/platform\/workspace\/|node:fs|node:child_process)/.test(
             specifier,
           )
         ) {

@@ -397,7 +397,7 @@ describe('RFC-372 review O2: the composition only wires the generator', () => {
       'utf8',
     )
     expect(composition).toContain('createClarifyFollowupGeneration(')
-    expect(composition).not.toMatch(/from '@\/db\/schema'|from 'drizzle-orm'/)
+    expect(composition).not.toMatch(/from 'drizzle-orm'/)
     expect(composition).not.toContain('resolveRuntimeByName')
   })
 })

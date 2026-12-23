@@ -52,9 +52,9 @@ import { liveSqlitePath } from './storage'
 //   packages/frontend/src/routes/tasks.detail.tsx:2041-2047      pruning 期间 3s 轮询，界面自己收敛到 pruned
 //   packages/frontend/src/components/NodeDetailDrawer.tsx:134-135 工作区不可用 ⇒ 重试按钮直接不渲染
 //   packages/backend/src/services/taskAuthorization.ts:36-55     scope：all / mine（owner∨协作者）/ shared（协作者∧非我）
-//   packages/backend/src/services/taskOperations.ts:349-357      view：active / finished / attention 的状态集合
-//   packages/backend/src/services/taskOperations.ts:516-535      facets 在 non_view_matches 上求值（含 q / scope / 类别）
-//   packages/backend/src/services/taskOperations.ts:471-478      根层排序 (branch_started_at, id) DESC + 行值游标
+//   packages/backend/src/modules/task-execution/infrastructure/taskListPage/filters.ts  view：active / finished / attention 的状态集合
+//   packages/backend/src/modules/task-execution/infrastructure/taskListPage/query.ts  facets 在 non_view_matches 上求值（含 q / scope / 类别）
+//   packages/backend/src/modules/task-execution/infrastructure/taskListPage/query.ts#projectedRows  根层排序 (branch_started_at, id) DESC + 行值游标
 //   packages/backend/src/modules/task-execution/application/adapters/task-catalog-adapter.ts:7,80
 //                                                               类别 = 三个执行源，subject 逐个下推
 //   packages/backend/src/services/task.ts:3265-3268              POST /api/tasks 广播 task.created

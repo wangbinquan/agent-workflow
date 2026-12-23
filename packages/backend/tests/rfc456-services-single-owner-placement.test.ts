@@ -1,14 +1,15 @@
 // RFC-456 — `services/` 单一 owner 的零散实现归位（RFC-294 W9-D 第三步）。
 //
 // 锁四件事：
-// ① 14 个文件已迁出 `services/`，新位置都在；`src/` 与用例零 import 旧路径（census AST，别名与相对路径都认，带负对照）。
-// ② 装配根不直取任何模块的 `infrastructure/`：task-execution 的三个进程级钩子经它的 `composition.ts` 给装配根，且就是
-//    `infrastructure` 那一份；`platform` 的三个新文件不取 `modules/`。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
+// ② task-execution 的三个进程级钩子经它的 `composition.ts` 给装配根，且就是 `infrastructure` 那一份；`platform` 的三个新文件不取 `modules/`。
+//    装配根直取模块内部由 `R1` 盖住。
 // ③ 插件代际 GC 的兼容包装并入 resource-catalog composition 后，包装函数没有第二份定义，`runPluginGenerationGc` 的默认宽限、
 //    `now` 转发与回执映射不变。
 // ④ 守护进程代际：一个 ULID，进程内稳定。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import * as teComposition from '@/modules/task-execution/composition'
 import * as childBudget from '@/modules/task-execution/infrastructure/childBudget'
@@ -24,28 +25,7 @@ import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const TESTS = resolve(import.meta.dir)
-const TE = 'modules/task-execution/'
 const RC = 'modules/resource-catalog/'
-
-const MOVED: Readonly<Record<string, string>> = {
-  'services/sessionModeFallback': TE + 'domain/sessionModeFallback',
-  'services/humanGateContinuationEffects': TE + 'application/drive/humanGateContinuationEffects',
-  'services/execution/runtimeConfigFreeze': TE + 'composition/runtimeConfigFreeze',
-  'services/execution/childBudget': TE + 'infrastructure/childBudget',
-  'services/execution/executionWatch': TE + 'infrastructure/executionWatch',
-  'services/daemonGeneration': 'platform/execution/daemonGeneration',
-  'services/scriptAuthorGate': RC + 'domain/scriptAuthorGate',
-  'services/codeHostAuthorGate': RC + 'domain/codeHostAuthorGate',
-  'services/resourceCopyName': RC + 'domain/resourceCopyName',
-  'services/scheduledTaskRefs': RC + 'domain/scheduledTaskRefs',
-  'services/pluginGenerationGc': RC + 'composition/pluginGenerationGc',
-  'services/humanGateDecisionE2eBarrier':
-    'modules/collaboration/infrastructure/humanGateDecisionE2eBarrier',
-  'services/controlListener': 'platform/execution/local/controlListener',
-  'services/managedPeriodicJob': 'platform/background/managedPeriodicJob',
-}
-const OLD = Object.keys(MOVED)
 
 function walk(dir: string): string[] {
   return repoTsFiles(dir)
@@ -97,58 +77,9 @@ function importsMatching(
       .map((target) => `${relative(SRC, path).split('\\').join('/')} -> ${target}`)
   })
 }
-
-const isOld = (target: string) => OLD.includes(target)
-const isModuleInfrastructure = (target: string) =>
-  /^modules\/[^/]+\/infrastructure(?:\/|$)/.test(target)
 const srcFile = (rel: string) => join(SRC, rel)
 
-describe('RFC-456 —— 14 个单一 owner 文件迁出 services/', () => {
-  test('旧文件都不在了，新位置都在', () => {
-    for (const [from, to] of Object.entries(MOVED)) {
-      expect([from, existsSync(join(SRC, `${from}.ts`))]).toEqual([from, false])
-      expect([to, existsSync(join(SRC, `${to}.ts`))]).toEqual([to, true])
-    }
-  })
-
-  test('src/ 与用例里零 import 旧路径', () => {
-    expect(importsMatching(walk(SRC), isOld, OLD)).toEqual([])
-    expect(importsMatching(walk(TESTS), isOld, OLD)).toEqual([])
-  }, 60_000)
-
-  test('负对照：判据认得出别名与相对路径，也不误伤同前缀的文件', () => {
-    const probe = join(SRC, 'services', 'probe.ts')
-    expect(isOld(targetOf(probe, '@/services/controlListener') ?? '')).toBe(true)
-    expect(isOld(targetOf(probe, './execution/childBudget.ts') ?? '')).toBe(true)
-    expect(isOld(targetOf(probe, './execution/childBudgetExtra') ?? '')).toBe(false)
-    // The control is that the matcher sees a real alias import in a real file. RFC-572 moved the daemon lock into the
-    // same platform directory, so `cli/stop.ts` now has two platform imports; pinning the whole list made this control
-    // fail on an unrelated move (it reddened RFC-572's CI), so it asserts the one import it is about.
-    expect(importsMatching([srcFile('cli/stop.ts')], (t) => t.startsWith('platform/'))).toContain(
-      'cli/stop.ts -> platform/execution/local/controlListener',
-    )
-  })
-})
-
 describe('RFC-456 —— 装配根与平台的边界', () => {
-  const roots = [...walk(join(SRC, 'bootstrap')), srcFile('main.ts')]
-
-  test('装配根零 import 任何模块的 infrastructure/', () => {
-    expect(importsMatching(roots, isModuleInfrastructure)).toEqual([])
-  })
-
-  test('负对照：判据认得出装配根直取模块内部', () => {
-    const probe = srcFile('bootstrap/probe.ts')
-    expect(
-      isModuleInfrastructure(
-        targetOf(probe, '@/modules/task-execution/infrastructure/childBudget') ?? '',
-      ),
-    ).toBe(true)
-    expect(
-      isModuleInfrastructure(targetOf(probe, '@/modules/task-execution/composition') ?? ''),
-    ).toBe(false)
-  })
-
   // RFC-533: the child-task budget's two process hooks became the session runtime's factory.
   // RFC-535: the terminal watch's process-level notify became the session's watch factory.
   test('task-execution composition 给装配根的钩子与预算工厂就是 infrastructure 那一份', () => {

@@ -13,13 +13,13 @@
 //
 // 判据取自源码单一事实源：
 //   services/clarify/service.ts:634-641   ready ⟺ 每个兄弟 cross-clarify 的本轮都已结清
-//   services/clarify/service.ts:655-660    没有兄弟的 handler 立即 ready（reassign 增派的情形）
-//   services/clarify/service.ts:696-714    未结清的兄弟进 pendingCrossClarifyNodeIds
+//   modules/collaboration/application/clarify/designerReadiness.ts#evaluateDesignerRerunReadiness  没有兄弟的 handler 立即 ready（reassign 增派的情形）
+//   modules/collaboration/domain/clarifyDesignerRerunReadiness.ts#judgeDesignerRerunReadiness  未结清的兄弟进 pendingCrossClarifyNodeIds
 //   routes/clarify.detail.tsx:539-551      提交响应 outcome='designer-waiting' ⇒ 留在页面并弹横幅
 //   routes/clarify.detail.tsx:850-870      横幅逐条列出还差哪些节点（带跳链）
 //
 // 覆盖边界（如实记）：本条用 `stop` 作答，而 `stop` 按契约**只算结清、不喂反馈**
-// （`services/clarify/service.ts:623-645`）。于是服务端那道 readiness 栅栏在这个 fixture 下
+// （`modules/collaboration/domain/clarifyDesignerRerunReadiness.ts`）。于是服务端那道 readiness 栅栏在这个 fixture 下
 // **不可观测**——把它整个拆掉（`evaluateDesignerRerunReadiness` 恒 ready）实测**不红**：
 // 反正没有可喂的 source，designer 本来也不会重跑；而界面的等待横幅另有一条独立来源
 // （`crossPeers`，即仍在等人的兄弟轮），照样渲染。
@@ -325,7 +325,7 @@ test('两家都答完之后：栅栏放行，任务必须往前走而不是无�
 
   // 顺带锁住一条**容易被误读**的契约：两家都以「停止追问」作答时，designer
   // **不会**因此重跑。`stop` 只算「已结清」，不进 External Feedback
-  // （`services/clarify/service.ts:623-645` 逐字写着）。把它写成「答完就重跑」
+  // （`modules/collaboration/domain/clarifyDesignerRerunReadiness.ts` 逐字写着）。把它写成「答完就重跑」
   // 会让人以为自己的最后一句话被 agent 读到了，而实际上没有。
   expect(
     (await runsOf('designer')).length,

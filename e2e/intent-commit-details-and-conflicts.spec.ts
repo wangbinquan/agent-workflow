@@ -26,20 +26,20 @@
 //   packages/frontend/src/routes/intent.detail.tsx:425-436    评审页签红色计数徽章（badgeTone danger）
 //   packages/frontend/src/routes/intent.detail.tsx:60-67      REVIEW_FIRST_REASONS（含 draft-invalid）
 //   packages/frontend/src/routes/intent.detail.tsx:254-258    工作区页签初值：每会话只按首读的 journey.reason 定一次
-//   packages/backend/src/services/intent/journey.ts:44-52     reason 投影：inFlight ⇒ generation-running；否则草稿有错 ⇒ draft-invalid
+//   packages/backend/src/modules/intent/domain/journey.ts#projectIntentJourney  reason 投影：inFlight ⇒ generation-running；否则草稿有错 ⇒ draft-invalid
 //   packages/frontend/src/routes/intent.detail.tsx:757-762    错误未清空时 Commit 入口禁用
-//   packages/backend/src/services/intent/resolveChangeset.ts:437-449  intent-secret-required
-//   packages/backend/src/services/intent/resolveChangeset.ts:420-435  未豁免的凭据发现 ⇒ intent-secret-value-forbidden
-//   packages/backend/src/services/intent/resolveChangeset.ts:666-678  humanBinding 未绑定 ⇒ 成员被丢弃
-//   packages/backend/src/services/intent/resolveChangeset.ts:491-505  finalName 覆盖名字（并重跑命名文法）
+//   packages/backend/src/modules/intent/application/resolveChangeset.ts#resolveIntentBundle  intent-secret-required
+//   packages/backend/src/modules/intent/application/resolveChangeset.ts  未豁免的凭据发现 ⇒ intent-secret-value-forbidden
+//   packages/backend/src/modules/intent/application/resolveChangeset.ts#resolveIntentBundle  humanBinding 未绑定 ⇒ 成员被丢弃
+//   packages/backend/src/modules/intent/application/resolveChangeset.ts  finalName 覆盖名字（并重跑命名文法）
 //   RFC-401 起名称冲突由资源写入参与者报出 ⇒ agent-name-in-use（「agent 'x' already exists」，与普通 CRUD 同一错误）
-//   packages/backend/src/services/intent/resolveChangeset.ts:373-389  intent-slot-unknown（服务端只认自己签发的槽）
-//   packages/backend/src/services/intent/resolveChangeset.ts:411-415  intent-draft-invalid
-//   packages/backend/src/services/intent/resolveChangeset.ts:144-148  inventory-only 目标 ⇒ 阻断性错误
+//   packages/backend/src/modules/intent/application/resolveChangeset.ts#requireDecisionSlots  intent-slot-unknown（服务端只认自己签发的槽）
+//   packages/backend/src/modules/intent/application/resolveChangeset.ts#resolveIntentBundle  intent-draft-invalid
+//   packages/backend/src/modules/intent/application/resolveChangeset.ts#validateDraftChangeset  inventory-only 目标 ⇒ 阻断性错误
 //   packages/backend/src/services/intent/applyChangeset.ts:376        intent-session-archived
-//   packages/backend/src/services/intent/applyChangeset.ts:379        intent-turn-in-flight
-//   packages/backend/src/services/intent/applyChangeset.ts:394-399    intent-draft-hash-mismatch
-//   packages/backend/src/services/intent/applyChangeset.ts:405-413    intent-draft-superseded
+//   packages/backend/src/modules/intent/domain/applyClaim.ts#assertIntentSessionReady  intent-turn-in-flight
+//   packages/backend/src/modules/intent/domain/applyClaim.ts#requireCommittableDraft  intent-draft-hash-mismatch
+//   packages/backend/src/modules/intent/domain/applyClaim.ts          intent-draft-superseded
 //
 // 关于 secret / secretWaiver / humanBinding 三类槽：
 //   现行 intent stub（packages/system-mocks/src/runtime/mode-intent.ts）只产出

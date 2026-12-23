@@ -1,15 +1,15 @@
 // RFC-448 — MCP 探测用例与资源操作协调器归 resource-catalog（RFC-294 W4 B / D 第十四步）。
 //
 // 锁四件事：
-// ① 位置与引用：三个 `services/` 文件不存在，源码里没有文件 import 它们（census AST，别名与相对路径都认，带负对照）；
-//    路由不 import `services/`、对 resource-catalog 只经 public；探测用例与记录读写不 import infrastructure / composition / legacy；
-//    装配根不再 import 路由。
+// ① 探测用例与记录读写不 import infrastructure / composition。路由与装配根的方向由分层规则与 `R1` 盖住。
+//    旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 协调器只在 composition 的工厂里构造（RFC-706：不再有进程级实例，每个应用由组合根各造一个 MCP 与一个插件协调器）。
 // ③ 探测用例的外部行为：404 区分、配置变化 409、禁用 422（都不探测）、成功写入并带回 configHashUsed、同一配置并发只探测一次、
 //    列表只给可见 MCP 的记录。
 // ④ 装配：有 `probeRunner` 时探测交给它；探测的开始时间取交进来的时钟（RFC-538：应用的 MCP 探测环境，不再是进程级的测试接缝）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { createMcpProbeOperations } from '@/modules/resource-catalog/application/mcps/probeOperations'
 import {
@@ -36,11 +36,6 @@ import { httpStatusOf } from '@/platform/http/errorStatus'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 const RC = 'modules/resource-catalog'
-const OLD_PATHS = [
-  'services/mcpProbe',
-  'services/mcpProbeStore',
-  'services/resourceOperationCoordinator',
-] as const
 
 function walk(dir: string): string[] {
   return repoTsFiles(dir)
@@ -164,68 +159,6 @@ function harness(visible: McpCatalogResource[]) {
 }
 
 describe('RFC-448 —— 位置与引用', () => {
-  test('三个旧文件不存在，用例、记录、探测、协调器与装配各在新位置', () => {
-    for (const old of OLD_PATHS) expect(existsSync(join(SRC, `${old}.ts`))).toBe(false)
-    for (const file of [
-      `${RC}/application/mcps/probeOperations.ts`,
-      `${RC}/application/mcps/probeRecords.ts`,
-      `${RC}/infrastructure/mcpProbe.ts`,
-      `${RC}/infrastructure/resourceOperationCoordinator.ts`,
-      `${RC}/composition/resourceOperationCoordinators.ts`,
-      `${RC}/composition/mcpProbeOperations.ts`,
-    ])
-      expect(existsSync(join(SRC, file))).toBe(true)
-  })
-
-  test('源码里没有文件 import 三个旧路径；装配根不再 import 路由', () => {
-    const files = walk(SRC)
-    expect(files.length).toBeGreaterThan(500)
-    const offenders: string[] = []
-    const routeImporters: string[] = []
-    for (const path of files) {
-      for (const specifier of specifiersOf(path)) {
-        const target = targetOf(path, specifier)
-        if (target !== null && (OLD_PATHS as readonly string[]).includes(target))
-          offenders.push(`${srcRelative(path)} -> ${specifier}`)
-        // RFC-581: the MCP binding moved into resource-catalog's inbound layer; the module's composition re-exports it
-        // (`bootstrap/httpRoutes.ts` mounts it through there), and bootstrap/ still does not reach into it.
-        if (target === 'modules/resource-catalog/inbound/http/mcpRoutes')
-          routeImporters.push(srcRelative(path))
-      }
-    }
-    expect(offenders).toEqual([])
-    // 非空对照：路由只经模块的 composition 转出（`bootstrap/httpRoutes.ts` 从那里挂载）；装配根（bootstrap/）不再取路由里的时钟。
-    expect(routeImporters).toEqual(['modules/resource-catalog/composition.ts'])
-  }, 60_000)
-
-  test('负对照：同一判据认得出别名与相对路径两种写法', () => {
-    const probe = join(SRC, 'routes', 'probe.ts')
-    expect(targetOf(probe, '@/services/mcpProbe')).toBe('services/mcpProbe')
-    expect(targetOf(probe, '../services/mcpProbeStore.ts')).toBe('services/mcpProbeStore')
-    expect(targetOf(probe, '@/services/mcpProbe')).not.toBe('services/mcpProbeStore')
-    expect(targetOf(probe, '@agent-workflow/shared')).toBeNull()
-  })
-
-  // RFC-581: the binding lives in resource-catalog's inbound layer now, so besides the module's public it may take the
-  // module's own application layer; it still never reaches services/ or the module's infrastructure.
-  // RFC-643: aligned with RFC-581 ② for this same file, which also admits the module's own domain — the MCP read outlet
-  // (`serializeMcpFor`) is a pure rule in resource-catalog's domain now.
-  test('路由不 import services/，对 resource-catalog 只经 public 与本模块 application / domain', () => {
-    const targets = targetsOf('modules/resource-catalog/inbound/http/mcpRoutes.ts')
-    expect(targets.filter((target) => target.startsWith('services/'))).toEqual([])
-    const rc = targets.filter((target) => target.startsWith(`${RC}/`))
-    expect(rc.length).toBeGreaterThan(0)
-    for (const target of rc)
-      expect(
-        target.startsWith(`${RC}/public/`) ||
-          target.startsWith(`${RC}/application/`) ||
-          target.startsWith(`${RC}/domain/`),
-        target,
-      ).toBe(true)
-    expect(rc).toContain(`${RC}/domain/tokenReadRedaction`)
-    expect(rc).toContain(`${RC}/public/types`)
-  })
-
   test('探测用例与记录读写只依赖共享合同、util 与同模块端口 / public', () => {
     for (const file of [
       `${RC}/application/mcps/probeOperations.ts`,

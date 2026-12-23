@@ -11,8 +11,8 @@
 // `approval_meta`（`auto: 'empty-list'` 标明是框架判的），关掉这一跑，让下游继续。
 //
 // 判据取自源码单一事实源：
-//   services/review.ts:583-592   list<markdown> 走 splitMarkdownDocs / list<path<md>> 走 splitListItems
-//   services/review.ts:823-876   docs.length === 0 ⇒ 直接发布空 accepted + approval_meta 并结束
+//   modules/collaboration/application/review/reviewDispatch.ts#dispatchReviewNodeUnlocked  list<markdown> 走 splitMarkdownDocs / list<path<md>> 走 splitListItems
+//   modules/collaboration/application/review/reviewDispatch.ts#dispatchReviewNodeUnlocked  docs.length === 0 ⇒ 直接发布空 accepted + approval_meta 并结束
 //   services/review.ts:840-846   approval_meta 里 itemCount/acceptedCount 为 0、auto='empty-list'、无决策人身份
 //
 // fixture 说明：`workflow-matrix` stub 按**提示词里的标记**分支（不是 agent 名），且

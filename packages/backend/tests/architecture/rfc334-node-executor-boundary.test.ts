@@ -7,15 +7,12 @@ const read = (path: string): string => readFileSync(resolve(ROOT, path), 'utf8')
 
 function nodeEngineBoundaryViolations(source: string): string[] {
   return [
-    source.includes('@/services/scheduler') ? 'legacy-scheduler-import' : null,
-    /(?:from\s*|import\s*\()\s*['"][^'"]*services\//.test(source) ? 'services-import' : null,
     /(?:from\s*|import\s*\()\s*['"][^'"]*composition\//.test(source) ? 'composition-import' : null,
     /\b(?:DbClient|SchedulerState|LegacyTaskMechanicsState|TaskMechanicsState|RunTaskOptions)\b/.test(
       source,
     )
       ? 'infrastructure-bag'
       : null,
-    source.includes("from '@/db/schema'") ? 'raw-schema-import' : null,
   ].filter((value): value is string => value !== null)
 }
 
@@ -64,21 +61,13 @@ describe('RFC-334 node-executor owner boundary', () => {
     }
   })
 
-  test('negative fixture: a legacy scheduler import is rejected by the same boundary matcher', () => {
-    const fixture = "import { runOneNode } from '@/services/scheduler'"
-    expect(nodeEngineBoundaryViolations(fixture)).toContain('legacy-scheduler-import')
-  })
-
-  test('nested engine sources reject services, composition and TaskMechanicsState', () => {
-    for (const [source, violation] of [
-      ["import { helper } from '@/services/helper'", 'services-import'],
-      ["import { helper } from '../../../composition/helper'", 'composition-import'],
-      ['function execute(state: TaskMechanicsState) {}', 'infrastructure-bag'],
-    ]) {
-      expect(nodeEngineBoundaryViolations(source!), 'engine/node/script/nested.ts').toContain(
-        violation!,
-      )
-    }
+  test('negative fixture: nested engine sources reject composition and TaskMechanicsState', () => {
+    expect(
+      nodeEngineBoundaryViolations("import { helper } from '../../../composition/helper'"),
+    ).toEqual(['composition-import'])
+    expect(nodeEngineBoundaryViolations('function execute(state: TaskMechanicsState) {}')).toEqual([
+      'infrastructure-bag',
+    ])
   })
 
   test('host request contains no workgroup assignment or strategy ownership', () => {
@@ -126,9 +115,6 @@ describe('RFC-334 node-executor owner boundary', () => {
 
   test('the production DAG imports the gateway and the legacy selector symbol is extinct', () => {
     const scope = read('packages/backend/src/modules/task-execution/composition/taskDagScope.ts')
-    // RFC-412: services/scheduler.ts is deleted.
-    expect(() => read('packages/backend/src/services/scheduler.ts')).toThrow()
-    const scheduler = ''
     expect(scope).toContain("import { executeNode } from './nodeExecution'")
     expect(scope.match(/\bexecuteNode\(/g)).toHaveLength(1)
     // RFC-409: the scope loop (engine/scope/runScope.ts) dispatches only through its node-execution port.
@@ -137,16 +123,12 @@ describe('RFC-334 node-executor owner boundary', () => {
     expect(scopeLoop).not.toMatch(/\brunOneNode\s*\(/)
     expect(scope).not.toMatch(/\brunOneNode\s*\(/)
     expect(scope).not.toMatch(/import\s*\{[^}]*\brunOneNode\b/)
-    expect(scheduler).not.toMatch(/export async function runOneNode\b/)
   })
 
   test('workgroup and dynamic hosts enter the typed agent lane at all four production sites', () => {
     const application = read(
       'packages/backend/src/modules/task-execution/composition/taskEngineApplication.ts',
     )
-    // RFC-412: services/scheduler.ts is deleted.
-    expect(() => read('packages/backend/src/services/scheduler.ts')).toThrow()
-    const scheduler = ''
     // RFC-408: the registry engines and the ownerless seam share one body per engine (the control
     // plane in engine/task/runTask.ts calls `drive.bodies` on both paths), so the four construction
     // sites became the two bodies.
@@ -160,8 +142,6 @@ describe('RFC-334 node-executor owner boundary', () => {
     expect(controlPlane).toContain("await drive.bodies['dw-generate']()")
     expect(controlPlane).toContain('result = await drive.bodies[engine]()')
     expect(application).not.toContain('buildWorkgroupHooks')
-    expect(scheduler).not.toMatch(/export function buildWorkgroupHooks\b/)
-    expect(scheduler).not.toMatch(/\bfunction runHostNode\b/)
   })
 
   test('composition owns the closed W2-D runtime and has no legacy scheduler bridge', () => {

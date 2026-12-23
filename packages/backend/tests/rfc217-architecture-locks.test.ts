@@ -10,10 +10,8 @@
 //       undefined under an unlucky init order; only build:binary caught it).
 //       RFC-454: the leaf is shared's `workgroupHostIdentity.ts` (resource-catalog's
 //       legacy `workgroup/constants.ts` duplicate is deleted).
-//   (d) production code never re-grows the cycle edge by importing the
-//       sentinel constants from workgroup/launch again.
-//   (e) **the gate can actually SEE the graph** — added 2026-08-03 (架构审视
-//       A1 / WP-0). (a)-(d) were all green while `tsConfig.fileName` pointed
+//   (d) **the gate can actually SEE the graph** — added 2026-08-03 (架构审视
+//       A1 / WP-0). (a)-(c) were all green while `tsConfig.fileName` pointed
 //       at `tsconfig.base.json`, which has no `paths`: every `@/…` import
 //       resolved to nothing and 62.5% of the dependency edges were silently
 //       dropped, so `depcheck` reported 0 violations against a graph missing
@@ -31,11 +29,31 @@ import { resolve, join } from 'node:path'
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
 const read = (p: string): string => readFileSync(resolve(ROOT, p), 'utf8')
 
-// RFC-317 T14 —— 判据提到模块顶层：扫描与「matcher 自证」共用同一份实现。
-// 这条正则是「生产代码不得从 workgroup/launch 取哨兵常量」的全部判据；四种
-// 导入路径写法少认一种，重开重模块环的那条边就能悄悄回来。
-const WG_CONSTANT_IMPORT =
-  /import\s*\{([^}]*)\}\s*from\s*'(?:@\/services\/workgroup\/launch|@\/modules\/resource-catalog\/infrastructure\/legacy\/workgroup\/launch|\.\/launch|\.\.\/workgroup\/launch)'/g
+/** G3 / G8 —— 退役运行期状态的代码写法（注释里讲历史不算）。扫描与末尾的负对照共用这两张表与同一个判据。 */
+const RETIRED_SLOTS = [
+  "'$.gate'",
+  "'$.dw'",
+  "'$.wgPause'",
+  'raw.gate',
+  'rawConfig.gate',
+  'raw.dw',
+  'rawConfig.dw',
+  'raw.wgPause',
+  'json_set(${tasks.workgroupConfigJson}',
+]
+const RETIRED_CLARIFY_TABLES = [
+  "'clarify_sessions'",
+  "'cross_clarify_sessions'",
+  'clarifyMigration',
+  'insert(clarifySessions',
+  'from(clarifySessions',
+  'update(clarifySessions',
+  'insert(crossClarifySessions',
+  'from(crossClarifySessions',
+  'update(crossClarifySessions',
+]
+const shapesIn = (text: string, shapes: readonly string[]): string[] =>
+  shapes.filter((shape) => text.includes(shape))
 
 describe('rfc217 G1 — no-circular guard is real', () => {
   test('dependency-cruiser config carries an error-severity no-circular rule', () => {
@@ -53,7 +71,7 @@ describe('rfc217 G1 — no-circular guard is real', () => {
   })
 
   test('depcheck resolves per-package tsconfig (a rule that sees nothing is not a lock)', () => {
-    // (e) — 2026-08-03. `depcheck` must go through scripts/depcheck.ts, which
+    // (d) — 2026-08-03. `depcheck` must go through scripts/depcheck.ts, which
     // feeds depcruise a per-package tsconfig carrying `@/*`. Point it back at
     // a paths-less tsconfig and the whole graph collapses to unresolved edges
     // while every assertion above stays green — that is exactly what happened
@@ -74,26 +92,6 @@ describe('rfc217 G1 — no-circular guard is real', () => {
     expect(src).toContain("'__wg_member__'")
     expect(src).toContain("'__wg_clarify__'")
   })
-
-  test('production src never imports sentinel constants from workgroup/launch', () => {
-    // the launch re-export exists for legacy TEST importers only; production
-    // importing constants via launch re-opens the heavy-module cycle edge.
-    const offenders: string[] = []
-    const walk = (dir: string): void => {
-      for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
-        const rel = `${dir}/${e.name}`
-        if (e.isDirectory()) walk(rel)
-        else if (e.name.endsWith('.ts')) {
-          const src = read(rel)
-          for (const m of src.matchAll(WG_CONSTANT_IMPORT)) {
-            if (/WG_|WORKGROUP_HOST/.test(m[1] ?? '')) offenders.push(rel)
-          }
-        }
-      }
-    }
-    walk('packages/backend/src')
-    expect(offenders).toEqual([])
-  })
 })
 
 describe('rfc217 G2/G3 — retired runtime-state slots stay retired', () => {
@@ -110,29 +108,15 @@ describe('rfc217 G2/G3 — retired runtime-state slots stay retired', () => {
   test('G3: no backend code touches the retired $.gate / $.dw / $.wgPause slots', () => {
     // migration SQL lives outside src/ and is implicitly allowlisted. Comments
     // may reference history; these patterns only match CODE shapes.
-    const banned = [
-      "'$.gate'",
-      "'$.dw'",
-      "'$.wgPause'",
-      'raw.gate',
-      'rawConfig.gate',
-      'raw.dw',
-      'rawConfig.dw',
-      'raw.wgPause',
-      'json_set(${tasks.workgroupConfigJson}',
-    ]
-    const offenders: string[] = []
-    for (const f of walkTs(SRC)) {
-      const src = read(f)
-      for (const b of banned) if (src.includes(b)) offenders.push(`${f} ⇒ ${b}`)
-    }
+    const offenders = walkTs(SRC).flatMap((f) =>
+      shapesIn(read(f), RETIRED_SLOTS).map((shape) => `${f} ⇒ ${shape}`),
+    )
     expect(offenders).toEqual([])
   })
 
   test('G2: room-table writes live in Resource Catalog infrastructure (routes are transport only)', () => {
     // RFC-217 T4 终态：workgroupConfigJson 唯一 UPDATE 写点在 TaskExecution 的 definition 参与者
-    //（房间的 config PUT 通过它落盘）；routes/ 里任何房间表裸写（messages/assignments/
-    // configJson）都是回归。RFC-359 W4-D19b 合一后 legacy 那份 `configActions.ts` 已随
+    //（房间的 config PUT 通过它落盘）。RFC-359 W4-D19b 合一后 legacy 那份 `configActions.ts` 已随
     // 两份 provider 房间一起退役，写点从两处收敛成一处。
     const allow = new Set([
       'packages/backend/src/modules/task-execution/infrastructure/taskDefinitionWriteParticipant.ts',
@@ -140,18 +124,7 @@ describe('rfc217 G2/G3 — retired runtime-state slots stay retired', () => {
     const offenders: string[] = []
     for (const f of walkTs(SRC)) {
       const src = read(f)
-      if (
-        src.includes('workgroupConfigJson:') &&
-        src.includes('.update(tasks)') &&
-        f.startsWith('packages/backend/src/routes/')
-      )
-        offenders.push(`${f} ⇒ config write`)
       if (src.includes('.set({ workgroupConfigJson') && !allow.has(f)) offenders.push(f)
-      if (f.startsWith('packages/backend/src/routes/')) {
-        for (const b of ['insert(workgroupMessages)', 'insert(workgroupAssignments)']) {
-          if (src.includes(b)) offenders.push(`${f} ⇒ ${b}`)
-        }
-      }
     }
     expect(offenders).toEqual([])
     const puts =
@@ -359,26 +332,14 @@ describe('rfc217 T6 — assignment writes have ONE owning module', () => {
 
 describe('rfc217 G8 — clarify 单地层（遗留标识符归零）', () => {
   test('backend src 不再出现 clarify_sessions / cross_clarify_sessions / clarifyMigration', () => {
-    const banned = [
-      "'clarify_sessions'",
-      "'cross_clarify_sessions'",
-      'clarifyMigration',
-      'insert(clarifySessions',
-      'from(clarifySessions',
-      'update(clarifySessions',
-      'insert(crossClarifySessions',
-      'from(crossClarifySessions',
-      'update(crossClarifySessions',
-    ]
     const offenders: string[] = []
     const walk = (dir: string): void => {
       for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
         const rel = `${dir}/${e.name}`
         if (e.isDirectory()) walk(rel)
-        else if (e.name.endsWith('.ts')) {
-          const src = read(rel)
-          for (const b of banned) if (src.includes(b)) offenders.push(`${rel} ⇒ ${b}`)
-        }
+        else if (e.name.endsWith('.ts'))
+          for (const shape of shapesIn(read(rel), RETIRED_CLARIFY_TABLES))
+            offenders.push(`${rel} ⇒ ${shape}`)
       }
     }
     walk('packages/backend/src')
@@ -432,38 +393,15 @@ describe('RFC-317 T13 —— 语料非空', () => {
 })
 
 // RFC-317 T14 —— 负 fixture：把伪造的违规喂给**扫描用的同一份判据**。
-//
-// 这条锁的判据是一条带三个可选前缀的正则。少认一种导入路径写法，「生产代码从
-// workgroup/launch 取哨兵常量」这条重开重模块环的边就能悄悄回来，而扫描仍报零。
-describe('RFC-317 T14 —— matcher 自证：伪造的哨兵常量导入必须被抓到', () => {
-  const smuggled = (source: string): boolean => {
-    WG_CONSTANT_IMPORT.lastIndex = 0
-    for (const match of source.matchAll(WG_CONSTANT_IMPORT)) {
-      if (/WG_|WORKGROUP_HOST/.test(match[1] ?? '')) return true
-    }
-    return false
-  }
-
-  test('四种导入路径写法都命中', () => {
-    for (const fabricated of [
-      "import { WG_CLARIFY } from '@/modules/resource-catalog/infrastructure/legacy/workgroup/launch'",
-      "import { WG_CLARIFY } from '@/modules/resource-catalog/infrastructure/legacy/workgroup/launch'",
-      "import { WORKGROUP_HOST_ID } from './launch'",
-      "import { WG_A, WG_B } from '../workgroup/launch'",
-    ]) {
-      expect(smuggled(fabricated), `没抓到：${fabricated}`).toBe(true)
-    }
-  })
-
-  test('从 launch 取非哨兵符号放行（锁的是常量，不是整个模块）', () => {
+describe('RFC-317 T14 —— matcher 自证：退役写法必须被抓到', () => {
+  test('伪造的旧槽位读写与旧表语句都被认出，讲历史的注释不算', () => {
+    expect(shapesIn("json_set(${tasks.workgroupConfigJson}, '$.gate', 1)", RETIRED_SLOTS)).toEqual([
+      "'$.gate'",
+      'json_set(${tasks.workgroupConfigJson}',
+    ])
     expect(
-      smuggled(
-        "import { launchWorkgroup } from '@/modules/resource-catalog/infrastructure/legacy/workgroup/launch'",
-      ),
-    ).toBe(false)
-  })
-
-  test('从别的模块取同名常量不算（判据锁的是来源）', () => {
-    expect(smuggled("import { WG_CLARIFY } from '@/services/workgroup/constants'")).toBe(false)
+      shapesIn('await tx.insert(clarifySessions).values(row)', RETIRED_CLARIFY_TABLES),
+    ).toEqual(['insert(clarifySessions'])
+    expect(shapesIn('// `$.gate` moved into workgroup_task_state', RETIRED_SLOTS)).toEqual([])
   })
 })

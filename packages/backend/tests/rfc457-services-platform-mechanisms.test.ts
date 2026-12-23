@@ -1,22 +1,20 @@
 // RFC-457 — `services/` 的平台机制归 `platform`（RFC-294 W9-D 第四步）。
 //
 // 锁四件事：
-// ① 8 个文件迁入 platform、启动器兼容入口删除；`src/`、用例与脚本零 import 旧路径（census AST，别名与相对路径都认，带负对照）。
-// ② 8 个新文件只取 util / shared / node 与 platform，不取 `modules/`、`services/`；`platform/` 取 `services/` 的边恰好只剩
-//    source-control 一族的 3 条（`gitSubmodule` ×2、`mergeAgent`），不会悄悄长回来。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
+// ② 8 个新文件只取 shared / node 与 platform，不取 `modules/`。
 // ③ 备份 VACUUM Worker 是发布二进制的额外入口：构建脚本的 `WORKER_ENTRIES`、架构门的 `BINARY_ENTRIES` 与 `systemProviderBackup.ts`
 //    的编译态 / 源码态路径指向同一个存在的文件（RFC-311 实现门 P0-1：路径对不上时发布版里 Worker ModuleNotFound，备份退回主线程）。
 // ④ `main.ts` 直取平台的启动器模块，不再经 `services/`。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { BINARY_ENTRIES } from './architecture/rfc294Gates'
 import { importEdges, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const TESTS = resolve(import.meta.dir)
-const SCRIPTS = [join(REPO_ROOT, 'scripts'), resolve(import.meta.dir, '..', 'scripts')]
 
 const MOVED: Readonly<Record<string, string>> = {
   'services/daemonCadence': 'platform/background/daemonCadence',
@@ -38,20 +36,6 @@ const MOVED_ON: Readonly<Record<string, string>> = {
     'modules/system-operations/infrastructure/local/portableBackupPayload',
   'platform/persistence/worktreeBackup':
     'modules/task-execution/infrastructure/local/worktreeArchive',
-}
-const DELETED = [
-  ...Object.keys(MOVED),
-  'services/execution/managedProcessLauncher',
-  ...Object.keys(MOVED_ON),
-]
-
-function walk(dir: string): string[] {
-  if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    if (name === 'node_modules') return []
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
 }
 
 const slash = (path: string) => path.split('\\').join('/')
@@ -99,36 +83,7 @@ function importsMatching(
       .map((target) => `${slash(relative(SRC, path))} -> ${target}`)
   })
 }
-
-const isDeleted = (target: string) => DELETED.includes(target)
 const srcFile = (rel: string) => join(SRC, rel)
-
-describe('RFC-457 —— 平台机制迁出 services/', () => {
-  test('9 个旧文件都不在了，8 个新位置都在（RFC-717：其中两个再迁往 owner）', () => {
-    for (const from of DELETED)
-      expect([from, existsSync(srcFile(`${from}.ts`))]).toEqual([from, false])
-    for (const to of Object.values(MOVED)) {
-      const home = MOVED_ON[to] ?? to
-      expect([home, existsSync(srcFile(`${home}.ts`))]).toEqual([home, true])
-    }
-  })
-
-  test('src/、用例与脚本里零 import 旧路径', () => {
-    expect(importsMatching(walk(SRC), isDeleted, DELETED)).toEqual([])
-    expect(importsMatching(walk(TESTS), isDeleted, DELETED)).toEqual([])
-    expect(importsMatching(SCRIPTS.flatMap(walk), isDeleted, DELETED)).toEqual([])
-  }, 60_000)
-
-  test('负对照：判据认得出别名与相对路径，也不误伤同前缀的文件', () => {
-    const probe = srcFile('services/probe.ts')
-    expect(isDeleted(targetOf(probe, '@/services/gitVersion') ?? '')).toBe(true)
-    expect(isDeleted(targetOf(probe, './execution/managedProcessLauncher.ts') ?? '')).toBe(true)
-    expect(isDeleted(targetOf(probe, './gitVersionExtra') ?? '')).toBe(false)
-    expect(
-      importsMatching([srcFile('main.ts')], (t) => t.includes('managedProcessLauncher')),
-    ).toEqual(['main.ts -> platform/execution/local/managedProcessLauncher'])
-  })
-})
 
 describe('RFC-457 —— 平台不取 legacy 与模块', () => {
   // RFC-717: the two that moved on to their owners are module code now; the rest stay platform mechanisms.
@@ -136,26 +91,9 @@ describe('RFC-457 —— 平台不取 legacy 与模块', () => {
     .filter((to) => MOVED_ON[to] === undefined)
     .map((to) => srcFile(`${to}.ts`))
 
-  test('留在平台的新文件不取 modules/ 与 services/', () => {
+  test('留在平台的新文件不取 modules/', () => {
     expect(movedFiles).toHaveLength(6)
-    expect(
-      importsMatching(movedFiles, (t) => t.startsWith('modules/') || t.startsWith('services/')),
-    ).toEqual([])
-  })
-
-  // RFC-585: the last three (the node isolation family taking services/gitSubmodule and services/mergeAgent) left platform/
-  // with the family for source-control's infrastructure.
-  test('platform/ 不取 services/', () => {
-    expect(
-      importsMatching(walk(join(SRC, 'platform')), (t) => t.startsWith('services/')).sort(),
-    ).toEqual([])
-  }, 30_000)
-
-  test('负对照：判据认得出平台文件取 legacy', () => {
-    const probe = srcFile('platform/background/probe.ts')
-    expect(targetOf(probe, '@/services/daemonCadence')).toBe('services/daemonCadence')
-    expect(targetOf(probe, '../../services/maintenanceTicker')).toBe('services/maintenanceTicker')
-    expect(targetOf(probe, './daemonCadence')).toBe('platform/background/daemonCadence')
+    expect(importsMatching(movedFiles, (t) => t.startsWith('modules/'))).toEqual([])
   })
 })
 

@@ -9,12 +9,12 @@
 //     可以无限转下去。这不是理论问题：`ignoreUsernames` 的存在就说明它发生过。
 //
 // 判据取自源码单一事实源：
-//   `evaluateCircuit`（services/webhook/matching.ts:119）—— 计数 ≥ 上限 → open，
+//   `evaluateCircuit`（modules/integration/domain/webhookTriggerMatching.ts）—— 计数 ≥ 上限 → open，
 //     fire 记 `skipped-circuit-open`；事件作者 ∉ ignoreUsernames ⇒ 计数清零
 //     （「人已介入」）。
 //   `webhookStreamKeyOf`（modules/integration/domain/mrTerminalControl.ts:76）
 //     —— 无 MR 的事件按 `${repoPath}|branch:${branch}` 分流。
-//   `resetWebhookTriggerStream`（services/webhookTriggers.ts:397）—— 人工重置
+//   `resetWebhookTriggerStream`（modules/integration/application/webhookTriggers.ts）—— 人工重置
 //     按 streamKey 把计数清零。
 
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'
@@ -61,7 +61,7 @@ function projectBlock(repoPath: string): Record<string, unknown> {
   }
 }
 
-/** GitLab Pipeline Hook。`status` 决定事件类型（failed / success，见 gitlabAdapter.ts:358）。 */
+/** GitLab Pipeline Hook。`status` 决定事件类型（failed / success，见 modules/integration/domain/gitlabWebhookAdapter.ts）。 */
 function pipelineBody(
   options: {
     repoPath?: string
@@ -86,7 +86,7 @@ function pipelineBody(
   })
 }
 
-/** GitLab Push Hook。分支来自 `ref`（gitlabAdapter.ts:212）。 */
+/** GitLab Push Hook。分支来自 `ref`（modules/integration/domain/gitlabWebhookAdapter.ts）。 */
 function pushBody(options: { branch?: string; author?: string } = {}): string {
   const n = ++sequence
   return JSON.stringify({
@@ -101,7 +101,7 @@ function pushBody(options: { branch?: string; author?: string } = {}): string {
 
 /**
  * GitLab Note Hook（MR 评论）。note 事件的分支过滤走**目标分支**
- * （matching.ts:56-62），所以 target_branch 固定为 main，让它只可能栽在
+ * （modules/integration/domain/webhookTriggerMatching.ts#matchTrigger），所以 target_branch 固定为 main，让它只可能栽在
  * 命令前缀这一维上。
  */
 function noteBody(options: { comment: string; author?: string }): string {
@@ -306,7 +306,7 @@ test('RFC-319 EVENT-18: all five matching dimensions gate a fire independently, 
 
   // 反过来的一条，同样要锁：**流水线事实不按作者过滤**。
   // bot 推分支引发的流水线失败必须还能触发「修到绿」，否则自动化在最需要它的
-  // 那个场景里恰好失灵（matching.ts:44-48 的设计裁决）。忘掉这条不对称的人，
+  // 那个场景里恰好失灵（modules/integration/domain/webhookTriggerMatching.ts#matchTrigger 的设计裁决）。忘掉这条不对称的人，
   // 会顺手把 ignoreUsernames 加进 pipeline 分支，而症状是「自动修复再也不启动」。
   expect((await deliver(endpoint, pipelineBody({ author: 'rfc319-noisy-bot' }))).ok).toBe(true)
   await expect

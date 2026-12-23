@@ -48,14 +48,14 @@ import { liveSqlitePath } from './storage'
 //
 // 判据取自（纯文本引用，勿改成外链）：
 //   packages/backend/src/services/workgroup/taskActions.ts:196-266   —— postRoomMessage：@ 派单 + 无 @ 落黑板 + kickResumeIfResumable
-//   packages/backend/src/modules/task-execution/domain/workgroup/roomRules.ts —— isResumable（awaiting_human / interrupted）
-//   packages/backend/src/modules/task-execution/domain/workgroup/roomRules.ts —— mentions（花名册 token、去重、顺序稳定）
+//   packages/backend/src/modules/task-execution/inbound/http/workgroupTaskRoutes.ts  —— isWorkgroupKickResumable（awaiting_human / interrupted）
+//   packages/backend/src/modules/task-execution/inbound/http/workgroupTaskRoutes.ts  —— resolveMentions（花名册 token、去重、顺序稳定）
 //   packages/backend/src/services/workgroup/taskActions.ts:268-336   —— deliverAssignment：双形态归一 + dispatched→delivered CAS + 409
-//   packages/backend/src/services/workgroup/taskActions.ts:338-430   —— confirmGate：approve / reject（ConfirmSchema 的 refine 要求 reject 必带 comment）
+//   packages/backend/src/modules/task-execution/domain/workgroup/roomRules.ts  —— confirmGate：approve / reject（ConfirmSchema 的 refine 要求 reject 必带 comment）
 //   packages/backend/src/services/workgroup/taskActions.ts:432-479   —— cancelAssignment：open|dispatched → canceled，其余 409
 //   packages/backend/src/services/workgroup/wake.ts:243-266          —— leader 的 new-content 唤醒（无 @ 消息把停机任务拉回引擎）
 //   packages/backend/src/services/workgroup/room.ts:540-551          —— clarifyStops 聚合（directive='stop' 且 shardKey≠''）
-//   packages/backend/src/services/workgroup/room.ts:186-270          —— deriveWorkgroupRunHistory + open-clarify 的 awaiting_human 投影
+//   packages/backend/src/modules/task-execution/domain/workgroup/roomProjection.ts  —— deriveWorkgroupRunHistory + open-clarify 的 awaiting_human 投影
 //   packages/frontend/src/components/workgroup/room/RoomComposer.tsx:88-118,124-160 —— @ 补全弹层 / commitMention / Esc 会话式关闭
 //   packages/frontend/src/components/workgroup/room/DispatchCard.tsx:100-206        —— 卡片状态 chip / 交付入口 / 取消按钮
 //   packages/frontend/src/components/workgroup/room/DeliverFormDialog.tsx:26-70     —— 结构化交付表单

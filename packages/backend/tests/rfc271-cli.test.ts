@@ -97,7 +97,6 @@ describe('① --as-user 强制', () => {
     )
     expect(SRC).toContain('catalog.operations.inspect')
     expect(SRC).toContain('catalog.operations.apply')
-    expect(SRC).not.toContain("from '@/services/resourcePackage/")
     expect(SRC).not.toContain('buildCurrentActor(')
     expect(SRC).not.toMatch(/directAuthority\.(?:fromSession|fromPat|fromDaemon)\(/)
     expect(SRC).toContain('access revision')

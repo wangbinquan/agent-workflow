@@ -38,7 +38,6 @@ describe('RFC-349 PostgreSQL Intent resource apply binding', () => {
     expect(ports).not.toContain('runPostgresqlResourceCatalogTransaction')
     expect(source).not.toContain("from '@/platform/persistence/sqlite/databaseClient'")
     expect(source).not.toContain("from '@/platform/persistence/sqlite/txSync'")
-    expect(ports).not.toContain("from '@/services/")
     expect(ports).not.toContain("from '@/platform/persistence/sqlite/databaseClient'")
     expect(ports).not.toContain("from '@/platform/persistence/sqlite/txSync'")
     expect(source).not.toContain('SQLite')

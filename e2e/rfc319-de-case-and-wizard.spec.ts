@@ -950,7 +950,7 @@ test('RFC-319 DE-29: 案例页的事件队列按待处理 / 优先级 / 时间�
     .locator('.employee-node-panel')
     .filter({ hasText: 'What the next reaction will process' })
   // 排序是三级的，而且和后端的 SQL 排序**不一样**（后端 occurredAt 升序、前端降序，
-  // `sqliteRuntimeStore.ts:594-598` vs `employee-cases.$caseId.tsx:409-418`）。
+  // `modules/digital-employee/infrastructure/runtimeStore.ts#createRuntimePersistence` vs `employee-cases.$caseId.tsx:409-418`）。
   // 任何一级掉了，下面这个顺序就对不上；而顺序就是「下一轮先处理什么」的全部含义。
   await expect(eventQueue.locator('.node-tool-row span').first()).toBeVisible()
   expect(

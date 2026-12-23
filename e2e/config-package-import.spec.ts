@@ -20,7 +20,7 @@
 //
 // 判据取自源码单一事实源：
 //   routes/resourcePackages.ts:321-337   preview 明写 no writes
-//   routes/resourcePackages.ts:343-410   commit 逐条重算 allowedActions
+//   modules/resource-catalog/inbound/http/resourcePackageRoutes.ts  commit 逐条重算 allowedActions
 //   components/ResourcePackageImportDialog.tsx:1120-1210  逐项 Segmented + 目标选择
 
 import { expect, type Page } from '@playwright/test'

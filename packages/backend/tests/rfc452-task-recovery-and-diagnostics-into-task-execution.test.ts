@@ -1,14 +1,14 @@
 // RFC-452 — 任务恢复与诊断家族归 task-execution（RFC-294 W4 B / D 第十七步）。
 //
 // 锁四件事：
-// ① 17 个 `services/` 文件已删除，`src/` 下零引用（census AST，别名与相对路径都认，带负对照）；`tasks` 路由不再 import
-//    诊断 / 恢复的 7 个模块。
+// ① `tasks` 路由不 import 诊断 / 恢复的 7 个模块。
+//    旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② `composeTaskDiagnostics` 只接必填参数：缺依赖在类型层不可表达（RFC-359 W1-T1），装配不做运行期「未装配」检查。
 // ③ 诊断合同沿用原路由的编排：恢复审计与熔断态并发读取；诊断把实时扫描的通知转给接收者，再补上扫描没产出的未关闭行
 //    （`resolvedAt: null`，实时行在前）；告警详情解析与坏 JSON 回落沿用原语义。
 // ④ shared 的三个响应 schema 认得出合同的真实输出，也拒绝未知规则。
 import { describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import {
   TaskAlertsResponseSchema,
@@ -22,7 +22,7 @@ import type {
   TaskRuntimeInventoryContent,
 } from '@/modules/task-execution/public/types'
 import type { TaskRecoveryOperations } from '@/modules/task-execution/application/ports/taskRecoveryOperations'
-import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
+import { cachedSourceUnit, importEdges } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -45,10 +45,6 @@ const MOVED = [
   'services/execution/inventoryRead',
   'services/execution/startupVerificationRead',
 ]
-
-function walk(dir: string): string[] {
-  return repoTsFiles(dir)
-}
 
 /** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */
 function targetOf(from: string, specifier: string): string | null {
@@ -74,11 +70,6 @@ function importsMatching(files: readonly string[], matches: (target: string) => 
 const isMovedFile = (target: string) => MOVED.includes(target)
 
 describe('RFC-452 —— 引用', () => {
-  test('17 个旧文件已删除，src/ 下零引用', () => {
-    for (const file of MOVED) expect(existsSync(join(SRC, `${file}.ts`)), file).toBe(false)
-    expect(importsMatching(walk(SRC), isMovedFile)).toEqual([])
-  }, 60_000)
-
   test('tasks 路由不再 import 诊断 / 恢复的 7 个模块', () => {
     expect(
       importsMatching(
@@ -86,16 +77,6 @@ describe('RFC-452 —— 引用', () => {
         isMovedFile,
       ),
     ).toEqual([])
-  })
-
-  test('负对照：判据认得出别名与相对路径，也不误伤同前缀的文件', () => {
-    const probe = join(SRC, 'routes', 'probe.ts')
-    expect(isMovedFile(targetOf(probe, '@/services/recovery') ?? '')).toBe(true)
-    expect(isMovedFile(targetOf(probe, '../services/execution/inventoryRead.ts') ?? '')).toBe(true)
-    expect(isMovedFile(targetOf(probe, '@/services/recoveryBreakerExtra') ?? '')).toBe(false)
-    expect(isMovedFile(targetOf(probe, '@/services/execution/inventoryReadModel') ?? '')).toBe(
-      false,
-    )
   })
 })
 

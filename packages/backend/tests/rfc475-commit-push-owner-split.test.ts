@@ -1,10 +1,10 @@
 // RFC-475 — 自动提交推送按 owner 拆开：git 发布归 source-control、提交行记账归 task-execution（RFC-294 W9-D 第二十二步）。
 //
 // 锁五件事：
-// ① `services/commitPushRunner.ts` 与 `services/commitPush.ts` 不在：backend 的 src / 用例 / 脚本零 import（`preProcessFile` 取全部模块引用，
-//    带负对照）；各包、e2e、仓根脚本与 `.github/workflows` 里没有指着它们的路径字面量（注释不算，带负对照）；`design/` 与 `docs/` 的 Markdown
-//    相对链接也不指着它们（带负对照）。
-// ② census 的 `R1` 里没有它们；负对照：同一规则把 `services/` 文件取 task-execution application 端口的合成样例判为 `R1`。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过；workflow 的路径过滤由 `ci-workflow-path-filters` 查，
+//    文档的相对链接由 CI 的链接检查查。
+// ② 同 ①：`R1` 由架构报告全仓判定。
 // ③ 方向：source-control 的发布用例、binder、合同与 domain 不取 task-execution；task-execution 的提交记账只经 source-control `public/` 取发布
 //    （带负对照）。
 // ④ 合同：`public/participants` 转出 binder、`public/types` 只转出有人取的那一个合同类型（RFC-735：其余经公开面没有读者的合同类型
@@ -16,15 +16,10 @@
 // 行为由既有 commit-push 用例覆盖（都改走新位置）：`commit-push-runner`、RFC-210 子仓三个、`rfc370-repository-git-workspace`、
 // `rfc098-commitpush-nonblocking`、`rfc205-git-credential`、`scheduler-commit-push`、`commit-push-core`、`commit-push-output-lang-directive`。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import ts from 'typescript'
-import {
-  backendUnits,
-  inboundBoundaryEdges,
-  packageSrcUnits,
-  sourceUnit,
-} from './architecture/census'
+import { backendUnits, packageSrcUnits, sourceUnit } from './architecture/census'
 import { BACKEND_PREFIX, publicSurfaceViolations } from './architecture/rfc294Gates'
 import * as sourceControlComposition from '@/modules/source-control/composition'
 import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
@@ -36,8 +31,6 @@ import { bottomUp, usableSubmodules } from '@/modules/source-control/domain/gitR
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const TESTS = resolve(import.meta.dir)
-const RETIRED = ['services/commitPushRunner', 'services/commitPush'] as const
 const SC = 'modules/source-control/'
 const TE = 'modules/task-execution/'
 /** The source-control half: the publication use case, its contract, its binders and the moved pure judgements. */
@@ -50,72 +43,11 @@ const SOURCE_CONTROL_FILES = [
   SC + 'domain/stagedChangeSummary.ts',
 ] as const
 const ATTEMPT = TE + 'infrastructure/commitPushAttempt.ts'
-const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
-
-function walk(dir: string, pattern = /\.[cm]?tsx?$/): string[] {
-  if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    if (name === 'node_modules' || name === 'dist') return []
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path, pattern) : pattern.test(name) ? [path] : []
-  })
-}
 
 /** Every module specifier a file references: static (incl. empty `import {}`), side-effect, re-export, type, dynamic, require. */
 const specifiersIn = (text: string) =>
   ts.preProcessFile(text, true, true).importedFiles.map((file) => file.fileName)
-
-/** Resolve an import specifier to a `src/`-relative path stem (alias and relative forms), or null. */
-function targetOf(from: string, specifier: string): string | null {
-  if (specifier.startsWith('@/')) return specifier.slice(2).replace(/\.[cm]?tsx?$/, '')
-  if (!specifier.startsWith('.')) return null
-  const rel = slash(relative(SRC, resolve(from, '..', specifier)))
-  return rel.startsWith('..') ? null : rel.replace(/\.[cm]?tsx?$/, '')
-}
-
-const isRetired = (stem: string | null) => (RETIRED as readonly string[]).includes(stem ?? '')
-
-const importsOf = (files: readonly string[]) =>
-  files.flatMap((path) => {
-    const text = readFileSync(path, 'utf8')
-    if (!text.includes('commitPush') && !text.includes('\\u') && !text.includes('\\x')) return []
-    return specifiersIn(text)
-      .filter((specifier) => isRetired(targetOf(path, specifier)))
-      .map((specifier) => `${slash(relative(REPO_ROOT, path))} -> ${specifier}`)
-  })
-
-const RETIRED_PATH = /(?:^|[/'"@])services\/commitPush(?:Runner)?(?:\.ts)?$/
-
-/** String literals (not comments) that name a retired file by path — the shape `readFileSync(<path>)` locks use. */
-function retiredPathLiterals(path: string, text: string): string[] {
-  if (!text.includes('commitPush')) return []
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
-  const hits: string[] = []
-  const visit = (node: ts.Node) => {
-    if (
-      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
-      RETIRED_PATH.test(node.text)
-    )
-      hits.push(`${slash(relative(REPO_ROOT, path))}: ${node.text}`)
-    node.forEachChild(visit)
-  }
-  visit(source)
-  return hits
-}
-
-/** Markdown relative links (`](…)`, anchors dropped) that resolve to a retired file. */
-function retiredMarkdownLinks(path: string, text: string): string[] {
-  if (!text.includes('commitPush')) return []
-  const targets = RETIRED.map((stem) => `packages/backend/src/${stem}.ts`)
-  return [...text.matchAll(/\]\(([^)\s]+)\)/g)]
-    .map((match) => match[1]!)
-    .filter((link) => !/^[a-z]+:/i.test(link))
-    .filter((link) =>
-      targets.includes(slash(relative(REPO_ROOT, resolve(path, '..', link.split('#')[0]!)))),
-    )
-    .map((link) => `${slash(relative(REPO_ROOT, path))} -> ${link}`)
-}
 
 /** The module specifier the import that binds `name` comes from (or null). */
 function sourceOfName(path: string, text: string, name: string): string | null {
@@ -157,135 +89,7 @@ function crossContextInternals(path: string, text: string, ownContext: string): 
   })
 }
 
-describe('RFC-475 —— 两个 services/ 文件不在、零引用', () => {
-  test('文件不在', () => {
-    for (const stem of RETIRED)
-      expect([stem, existsSync(join(SRC, `${stem}.ts`))]).toEqual([stem, false])
-  })
-
-  test('backend 的 src、用例与脚本零 import 它们', () => {
-    expect(importsOf(walk(SRC))).toEqual([])
-    expect(importsOf(walk(TESTS))).toEqual([])
-    expect(importsOf(walk(resolve(REPO_ROOT, 'scripts')))).toEqual([])
-  }, 60_000)
-
-  test('各包、e2e、仓根脚本与 workflow 里没有指着它们的路径（注释不算）', () => {
-    const roots = [
-      ...['backend', 'shared', 'frontend', 'system-mocks'].flatMap((pkg) =>
-        ['src', 'tests', 'scripts'].map((dir) => join(REPO_ROOT, 'packages', pkg, dir)),
-      ),
-      join(REPO_ROOT, 'e2e'),
-      join(REPO_ROOT, 'scripts'),
-    ]
-    const hits = roots
-      .flatMap((root) => walk(root))
-      // The two locks that name the retired paths on purpose: this file and the RFC-412 deletion list.
-      .filter(
-        (path) =>
-          path !== import.meta.path &&
-          slash(relative(REPO_ROOT, path)) !==
-            'packages/backend/tests/architecture/rfc412-scheduler-residue.test.ts',
-      )
-      .flatMap((path) => retiredPathLiterals(path, readFileSync(path, 'utf8')))
-    expect(hits).toEqual([])
-    const workflows = walk(join(REPO_ROOT, '.github', 'workflows'), /\.ya?ml$/).filter((path) =>
-      /packages\/backend\/src\/services\/commitPush(?:Runner)?\.ts/.test(
-        readFileSync(path, 'utf8'),
-      ),
-    )
-    expect(workflows.map((path) => slash(relative(REPO_ROOT, path)))).toEqual([])
-  }, 120_000)
-
-  test('design/ 与 docs/ 的 Markdown 相对链接不指着它们', () => {
-    const markdown = [join(REPO_ROOT, 'design'), join(REPO_ROOT, 'docs')].flatMap((root) =>
-      walk(root, /\.md$/),
-    )
-    // Positive control: the corpus is the whole design tree.
-    expect(markdown.length).toBeGreaterThan(500)
-    expect(
-      markdown.flatMap((path) => retiredMarkdownLinks(path, readFileSync(path, 'utf8'))),
-    ).toEqual([])
-    // Negative control: relative links to either retired file are found; a sibling and a code span are not.
-    expect(
-      retiredMarkdownLinks(
-        join(REPO_ROOT, 'design', 'RFC-000-probe', 'evidence.md'),
-        [
-          '[runner](../../packages/backend/src/services/commitPushRunner.ts#L346)',
-          '[core](../../packages/backend/src/services/commitPush.ts)',
-          '[merge](../../packages/backend/src/services/mergeAgent.ts)',
-          '`packages/backend/src/services/commitPushRunner.ts`',
-        ].join('\n'),
-      ),
-    ).toEqual([
-      'design/RFC-000-probe/evidence.md -> ../../packages/backend/src/services/commitPushRunner.ts#L346',
-      'design/RFC-000-probe/evidence.md -> ../../packages/backend/src/services/commitPush.ts',
-    ])
-  })
-
-  test('负对照：判据认得出别名、相对路径、空 import {}、类型转出与动态 import，也认得出路径字面量；不误伤注释与同前缀', () => {
-    expect(targetOf(join(SRC, 'services', 'probe.ts'), './commitPush')).toBe('services/commitPush')
-    expect(targetOf(join(TESTS, 'probe.test.ts'), '../src/services/commitPushRunner')).toBe(
-      'services/commitPushRunner',
-    )
-    const fixture = [
-      "import {} from '@/services/commitPushRunner'",
-      "export type { X } from '../services/commitPush'",
-      "const lazy = import('@/services/commitPush')",
-      '// @/services/commitPush (a comment)',
-      "import { y } from '@/services/commitPushSummary'",
-      "import { z } from '@/modules/task-execution/domain/commitAgent'",
-    ].join('\n')
-    expect(
-      specifiersIn(fixture).filter((specifier) =>
-        isRetired(targetOf(join(SRC, 'routes', 'probe.ts'), specifier)),
-      ),
-    ).toHaveLength(3)
-    expect(
-      retiredPathLiterals(
-        // An absolute probe path: `relative(REPO_ROOT, …)` of a bare name would resolve against the process cwd.
-        join(REPO_ROOT, 'probe.ts'),
-        [
-          "read('packages/backend/src/services/commitPushRunner.ts')",
-          "spec('@/services/commitPush')",
-          "read('src/services/commitPushes.ts')",
-          "read('src/modules/task-execution/infrastructure/commitPushAttempt.ts')",
-          '// packages/backend/src/services/commitPush.ts',
-        ].join('\n'),
-      ),
-    ).toEqual([
-      'probe.ts: packages/backend/src/services/commitPushRunner.ts',
-      'probe.ts: @/services/commitPush',
-    ])
-  })
-})
-
 describe('RFC-475 —— R1 销账与方向', () => {
-  test('census 的 R1 里没有它们的边', () => {
-    const offending = inboundBoundaryEdges(backendUnits(REPO_ROOT))
-      .filter((edge) => RETIRED.some((stem) => edge.from === `${BACKEND_PREFIX}${stem}.ts`))
-      .map((edge) => `${edge.from} -> ${edge.to} (${edge.edgeKind})`)
-    expect(offending).toEqual([])
-  }, 120_000)
-
-  test('负对照：同一规则把 services/ 文件取 task-execution application 端口或 source-control composition 判为 R1，取 public 不判', () => {
-    const probe = (text: string) =>
-      inboundBoundaryEdges([sourceUnit(BACKEND_PREFIX + 'services/probe.ts', text)]).map(
-        (edge) => edge.to,
-      )
-    expect(
-      probe(
-        [
-          "import type { NodeExecutionPersistence } from '@/modules/task-execution/application/ports/nodeExecutionPersistence'",
-          "import { bindRepositoryCommitParticipant } from '@/modules/source-control/composition'",
-          "import { bindWorkspaceChangePublication } from '@/modules/source-control/public/participants'",
-        ].join('\n'),
-      ),
-    ).toEqual([
-      'modules/source-control/composition',
-      'modules/task-execution/application/ports/nodeExecutionPersistence',
-    ])
-  })
-
   test('source-control 一半不取 task-execution，task-execution 记账只经 source-control public 取发布', () => {
     for (const path of SOURCE_CONTROL_FILES)
       expect([

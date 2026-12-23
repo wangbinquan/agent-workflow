@@ -8,7 +8,7 @@
 //     下发到那儿的问题永远不会被回答。守卫若失守，界面上一切正常：改派成功、条目
 //     换了个承接人、任务继续等着，等到天荒地老。
 //   * **人工提问的目标必须至少跑过一次**。人工提问靠「重跑它的承接节点」来落地
-//     （`services/taskQuestions.ts:955-961`）；改派到一个从没跑过的节点，§18 的 park gate
+//     （`modules/collaboration/application/questions/taskQuestionBoard.ts`）；改派到一个从没跑过的节点，§18 的 park gate
 //     会把任务停在一个**下发永远铸不出重跑**的目标上——同样是安静的死锁。
 //
 // 两条判据都必须补一条：**被拒之后条目原样不变**。先落库再报错同样返回 4xx，
@@ -16,8 +16,8 @@
 //
 // 判据取自源码单一事实源：
 //   shared/task-questions.ts:184-186        canReassign：目标须在该任务的 agent 节点集合里
-//   services/taskQuestions.ts:937-942       非 agent 目标 ⇒ task-question-reassign-invalid
-//   services/taskQuestions.ts:955-961       manual 目标未跑过 ⇒ manual-question-target-never-run
+//   modules/collaboration/application/questions/taskQuestionBoard.ts  非 agent 目标 ⇒ task-question-reassign-invalid
+//   modules/collaboration/application/questions/taskQuestionBoard.ts  manual 目标未跑过 ⇒ manual-question-target-never-run
 //   modules/collaboration/domain/taskQuestionConflicts.ts:27-28 码名
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'

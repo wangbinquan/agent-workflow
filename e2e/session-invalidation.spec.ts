@@ -169,9 +169,9 @@ test('RFC-319 UX-08: a 4403 close means the credential is still good — the use
   // 只写「会掉线」的话，把 4403 也当成 4401 处理同样能通过——而那正是
   // RFC-312 修掉的那个 bug 的镜像。
   //
-  // 4403 的真实触发点只有一个：`ws/registry.ts:620` 里 **task 频道**声明了
+  // 4403 的真实触发点只有一个：`modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts#buildRealtimeWebSocketChannels` 里 **task 频道**声明了
   // `rerunUpgradeGate: true`。把人从任务成员里摘掉，服务端会对**已经连着的**
-  // 那条 socket 重跑上门门禁并以 4403 关闭（`ws/connections.ts:194-208`）。
+  // 那条 socket 重跑上门门禁并以 4403 关闭（`platform/websocket/connections.ts#createWebSocketConnections`）。
   // 第一版拿 presence 通道构造，那个频道**不**重跑门禁 —— 用例因此什么也没
   // 观察到、变异实证下仍然绿（一条教科书式的空洞绿，当场作废重写）。
   //

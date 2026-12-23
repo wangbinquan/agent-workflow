@@ -12,7 +12,7 @@
 // ② no production file takes anything from the old location (import, type-only, `export … from`, dynamic import; a test
 //    that did would not compile, the file being gone);
 // ③ the application file and its two new ports import no infrastructure / inbound of any module, no drizzle, no
-//    `@/db/schema`, no session tables and no committed-event publish runtime; the domain rule is pure;
+//    no session tables and no committed-event publish runtime; the domain rule is pure;
 // ④ the order: the use case takes the FIFO slot before any await of its own, then re-reads, gates, checks the accounts,
 //    calls `replaceMembers` once and reads the response inside the lock; outside it the revalidation is awaited before
 //    the announcement. The store runs the former statements once each, in the former order, in one transaction;
@@ -161,8 +161,6 @@ const takesOld = (abs: string, text: string) =>
 const FORBIDDEN = (target: string) =>
   /^modules\/[^/]+\/(?:infrastructure|inbound)(?:\/|$)/.test(target) ||
   /(?:^|\/)composition(?:\/|$)|(?:^|\/)composition\.ts$/.test(target) ||
-  target === 'db/schema' ||
-  target.startsWith('db/schema/') ||
   target === 'drizzle-orm' ||
   target.startsWith('drizzle-orm/') ||
   target === 'platform/persistence/sessionTables' ||
@@ -387,7 +385,6 @@ describe('RFC-674 ③ the application takes ports only; the rule is pure', () =>
       "import type { X } from '@/modules/task-execution/inbound/http/taskRoutes'",
       "import { composeTaskMembershipOperations } from '../composition'",
       "import { eq } from 'drizzle-orm'",
-      "import { tasks } from '@/db/schema'",
       "import { tablesOf } from '@/platform/persistence/sessionTables'",
       "import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'",
       "const later = () => import('../infrastructure/reviewMutationLock')",
@@ -398,7 +395,6 @@ describe('RFC-674 ③ the application takes ports only; the rule is pure', () =>
       `${APPLICATION} -> modules/task-execution/inbound/http/taskRoutes`,
       `${APPLICATION} -> ${CO}composition`,
       `${APPLICATION} -> drizzle-orm`,
-      `${APPLICATION} -> db/schema`,
       `${APPLICATION} -> platform/persistence/sessionTables`,
       `${APPLICATION} -> platform/events/committed/runtime`,
       `${APPLICATION} -> ${CO}infrastructure/reviewMutationLock`,

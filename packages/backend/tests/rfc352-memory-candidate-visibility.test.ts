@@ -110,6 +110,5 @@ describe('RFC-352 AC-6 — 路由不再手写收窄', () => {
     expect(source).toContain('isMemoryHiddenCandidate')
     // 同一谓词曾在仓里有两个来源（legacy `@/services/resourceAcl` 与 RC domain 直插）。
     expect(source).toContain("from '@/modules/resource-catalog/public/types'")
-    expect(source).not.toContain("from '@/services/resourceAcl'")
   })
 })

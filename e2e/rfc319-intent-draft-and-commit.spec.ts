@@ -56,15 +56,15 @@
 //   packages/frontend/src/components/IntentMountDialog.tsx:150-178  空闲 ⇒ Save and generate；运行中 ⇒ 排队/打断
 //   packages/frontend/src/components/IntentMountDialog.tsx:186-207  已挂载项的移除勾选
 //   packages/frontend/src/components/intent/IntentOpPreview.tsx:121-140 按资源类型分派预览
-//   packages/backend/src/routes/intentSessions.ts:355-387       历史草稿逐行读**存下来的** changeset / validation
+//   packages/backend/src/modules/intent/application/sessionDetail.ts#projectIntentSessionDetail  历史草稿逐行读**存下来的** changeset / validation
 //   packages/backend/src/services/intent/turnEngine.ts:420-460  新修订 = 新行 + 旧行落 superseded
 //   packages/backend/src/services/intent/iteration.ts:284-292   regenerate ⇒ 旧行落 discarded
 //   packages/backend/src/services/intent/applyChangeset.ts:362-373 clientMutationId 命中 ⇒ 重放
 //   packages/backend/src/services/intent/applyChangeset.ts:443-455 committed ⇒ 回放原 receipt
 //   packages/backend/src/services/intent/applyChangeset.ts:481-495 失败落 `code: message` 到 journal.error
 //   packages/backend/src/services/intent/applyChangeset.ts:1145-1160 commit ⇒ epoch+1、currentDraftId 清空
-//   packages/backend/src/services/intent/journey.ts:48-52       currentDraft 的 epoch 不等 ⇒ draft-stale
-//   packages/backend/src/services/intent/resolveChangeset.ts:144-148 未挂载目标 ⇒ 阻断性错误
+//   packages/backend/src/modules/intent/domain/journey.ts#projectIntentJourney  currentDraft 的 epoch 不等 ⇒ draft-stale
+//   packages/backend/src/modules/intent/application/resolveChangeset.ts#validateDraftChangeset 未挂载目标 ⇒ 阻断性错误
 //   packages/backend/src/services/intent/workingSet.ts:449-560  空闲提交 ⇒ 立即 activate + 起一轮
 //   packages/backend/src/services/intent/session.ts:818-884     POST /mounts：推进纪元、**不**起新轮次
 //

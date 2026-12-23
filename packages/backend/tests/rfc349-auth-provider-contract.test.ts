@@ -34,35 +34,7 @@ describeEachProvider(
       for (const relativePath of routes) {
         const source = readFileSync(resolve(import.meta.dir, '..', relativePath), 'utf8')
         expect(source).not.toContain('deps.db')
-        expect(source).not.toContain("from '@/auth/sessionStore'")
-        expect(source).not.toContain("from '@/auth/loginPolicy'")
       }
-    })
-
-    test('legacy auth fixtures stay in tests while middleware consumes the shared runtime', () => {
-      const facades = [
-        'tests/helpers/auth/loginPolicy.ts',
-        'tests/helpers/auth/patStore.ts',
-        'tests/helpers/auth/sessionStore.ts',
-      ]
-      for (const relativePath of facades) {
-        const source = readFileSync(resolve(import.meta.dir, '..', relativePath), 'utf8')
-        expect(source).not.toContain('DbClient')
-        expect(source).not.toContain("from '@/db/schema'")
-        expect(source).not.toContain("from '@/platform/persistence/sqlite/txSync'")
-        expect(source).not.toContain('.select(')
-        expect(source).not.toContain('.insert(')
-      }
-
-      const sqlitePolicy = readFileSync(
-        resolve(import.meta.dir, '..', 'tests/helpers/auth/legacySqliteLoginPolicy.ts'),
-        'utf8',
-      )
-      expect(sqlitePolicy).toContain('DbClient')
-      // RFC-359：这份实现仍然是 SQLite 专属的（句柄类型 `DbClient` 不变），但它的事务边界改走
-      // 中立原语——`dbTxSync` 是 bun:sqlite 独有的同步面，留着它等于把这条登录路径钉死在一个引擎上。
-      expect(sqlitePolicy).toContain('databaseSessionFor(')
-      expect(sqlitePolicy).not.toContain('dbTxSync')
     })
 
     test('bootstrap, password login and revocation share the Promise runtime', async () => {

@@ -39,10 +39,10 @@
 // 判据取自源码单一事实源（纯文本引用，勿改成外链——外链会被 CI 的 markdown
 // link check 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
 //   packages/frontend/src/routes/workflows.tsx:230-277                    快速创建弹窗 → `workflow-create-package` → 导入弹窗（expectedRootType='workflow'）
-//   packages/backend/src/services/resourcePackage/serialize.ts:42-66      local slug = `${type}-${名字归一}`
-//   packages/backend/src/services/resourcePackage/serialize.ts:437-442    导出时 `agentId` 被抬成 `agentRef`
+//   packages/backend/src/modules/resource-catalog/application/package/serialize.ts#assignSlugs  local slug = `${type}-${名字归一}`
+//   packages/backend/src/modules/resource-catalog/application/package/serialize.ts#liftWorkflowDefinition  导出时 `agentId` 被抬成 `agentRef`
 //   packages/backend/src/services/bundle/lower.ts:277-282                 导入时 `agentRef` 落回 `agentId`（这就是"重新接线"）
-//   packages/backend/src/services/resourcePackage/closure.ts:228-237      工作流闭包 = 定义里每个节点的 agentId
+//   packages/backend/src/modules/resource-catalog/application/package/closure.ts  工作流闭包 = 定义里每个节点的 agentId
 //   packages/frontend/src/hooks/useWorkflowSync.ts:66-72                  `workflow.deleted` 帧 → onRemoteDelete
 //   packages/frontend/src/lib/workflow-editor-draft.ts:364-374            REMOTE_DELETED ⇒ deleted 终态；REMOTE_INACCESSIBLE ⇒ inaccessible 终态
 //   packages/frontend/src/hooks/useWorkflowEditorDraft.ts:425-447         "重试访问"是一次**真的** GET，成败分别派发 SUCCEEDED / FAILED
@@ -803,7 +803,7 @@ test('RFC-319 WF-57: 执行合同目录逐条都能按精确 ref 读回自洽的
     '不存在的合同与拼错的 ref 给了同一种拒绝 ⇒ 调用方分不清该改哪一边',
   ).toBe('execution-contract-not-found')
 
-  // 目录端点挂的是 digital-employees:read（executionContracts.ts:36-39），
+  // 目录端点挂的是 digital-employees:read（modules/execution-contract/inbound/http/executionContractRoutes.ts#mountExecutionContractRoutes），
   // guest 预设里没有这一点。
   const guest = await createUserAndLogin({
     username: `rfc319-wf57-guest-${run}`,

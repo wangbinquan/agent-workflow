@@ -33,13 +33,10 @@ describe('RFC-349 auth caller closure（源码闭包）', () => {
 
     expect(oidcRoute).not.toContain("from '@/bootstrap/")
     expect(oidcRoute).not.toContain('deps.db')
-    expect(oidcRoute).not.toContain("from '@/auth/loginPolicy'")
     expect(oidcRoute).not.toContain('createOidcProvidersService({')
 
     for (const caller of [authCli, userBootstrap, userOperations, resetUserPassword]) {
       expect(caller).not.toContain('DbClient')
-      expect(caller).not.toContain("from '@/auth/loginPolicy'")
-      expect(caller).not.toContain("from '@/auth/sessionStore'")
     }
     for (const path of [
       'src/services/users.ts',

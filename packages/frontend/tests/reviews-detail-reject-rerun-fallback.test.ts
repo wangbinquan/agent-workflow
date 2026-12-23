@@ -1,6 +1,6 @@
 // 2026-05-26 UI bug fix: the reject decision dialog used to show
 // "提交后将回滚并重跑：(none)" when the workflow's `rerunnableOnReject`
-// config was empty. That was a lie — services/review.ts:1315 always
+// config was empty. That was a lie — modules/collaboration/application/review/reviewDecision.ts#planRerun always
 // adds `dv.sourceNodeId` ("direct upstream always rerunnable, regardless
 // of config") into the rerun set, and workflow-validator.test.ts:611
 // already locks empty as a valid, fully-functional config. The iterate

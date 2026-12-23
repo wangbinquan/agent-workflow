@@ -15,8 +15,8 @@
 // 提交作正向对照，否则"任何提交都被拒"也能全绿。
 //
 // 判据取自源码单一事实源：
-//   services/clarify/autoDispatch.ts:558-565  ifMatchIteration !== round.iteration ⇒ 409
-//   services/review.ts:2435-2440              reviewIteration !== run.reviewIteration ⇒ 409
+//   modules/collaboration/application/clarify/autoDispatch.ts  ifMatchIteration !== round.iteration ⇒ 409
+//   modules/collaboration/application/review/reviewDecision.ts  reviewIteration !== run.reviewIteration ⇒ 409
 
 import { expect, test } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'

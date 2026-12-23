@@ -26,8 +26,8 @@
 // 快判据在 `packages/backend/tests/rfc319-fusion-manifest-merge-back.test.ts`。
 //
 // 判据取自源码单一事实源：
-//   services/fusion.ts:222-232   MERGER_PROMPT_TEMPLATE / 结果清单契约
-//   services/fusion.ts:1411-1475 approveFusion：commitSkillVersion + fuseMemoriesTx
+//   modules/knowledge-evolution/domain/fusionPrompt.ts  MERGER_PROMPT_TEMPLATE / 结果清单契约
+//   modules/knowledge-evolution/application/fusionOrchestration.ts approveFusion：commitSkillVersion + fuseMemoriesTx
 //   services/memoryInject.ts:206 全局 scope 的注入只取 status='approved'
 //   routes/fusions.ts:161        POST /api/fusions/:id/approve
 

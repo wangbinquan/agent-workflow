@@ -59,17 +59,6 @@ module.exports = {
       to: { path: '^packages/backend/' },
     },
     {
-      name: 'no-services-to-routes',
-      severity: 'error',
-      comment:
-        'Tombstone: services/ (RFC-638) and routes/ (RFC-641) are gone (RFC-661). ' +
-        'Service code is the deeper layer and must not import from routes ' +
-        '(which are HTTP transport adapters). Inverting this would create ' +
-        'a cycle and tightly couple business logic to Hono.',
-      from: { path: '^packages/backend/src/services/' },
-      to: { path: '^packages/backend/src/routes/' },
-    },
-    {
       name: 'no-shared-to-app',
       severity: 'error',
       comment:
@@ -86,7 +75,7 @@ module.exports = {
       // scripts/depcheck.ts → KNOWN_VIOLATIONS（棘轮只减不增）；type-only
       // 边放行——类型引用在 emit 后消失，不构成绕过 service 的数据通路。
       // RFC-349 已把 route→DB 存量清零；规则继续以零基线阻止回归。
-      // RFC-661（RFC-294 S19）：routes/ 已于 RFC-641 清空，路由改为各模块的 inbound/——起点改认 inbound（routes/ 一支是墓碑）；
+      // RFC-661（RFC-294 S19）：routes/ 已于 RFC-641 清空，路由改为各模块的 inbound/——起点改认 inbound；
       // 终点除 SQLite 客户端目录外加上持久化面（与 tests/architecture/rfc294Gates.ts 的 PERSISTENCE_SURFACE 同一组文件）。
       // RFC-733：src/db/ 迁入 platform/persistence/sqlite/（rfc294Gates.ts 的 SQLITE_CLIENT_ROOT），终点随之改认该目录。
       name: 'no-routes-to-db',
@@ -96,7 +85,7 @@ module.exports = {
         'through the module application. An inbound file importing the SQLite client (@/platform/persistence/sqlite/*) ' +
         'or the persistence surface (session tables, table definitions) bypasses it (ACL, OCC, audit). Existing debt ' +
         'is ledgered in scripts/depcheck.ts.',
-      from: { path: '^packages/backend/src/(routes|modules/[a-z0-9-]+/inbound)/' },
+      from: { path: '^packages/backend/src/modules/[a-z0-9-]+/inbound/' },
       to: {
         path: '^packages/backend/src/(platform/persistence/sqlite/|(platform/persistence/(sessionTables|schema/(tables|drizzle|nativeTables)|migration/epoch1/tables)|bootstrap/persistenceSchema|(modules|platform)/[a-z0-9-]+/(infrastructure/persistence/[A-Za-z]*[Ss]chema|composition/schema))[.]ts$)',
         dependencyTypesNot: ['type-only'],
@@ -114,7 +103,7 @@ module.exports = {
       // public 端口；剩下的 6 张表边逐条入账，棘轮只减不增。
       // RFC-349 已把 WS/MCP→DB 存量清零；规则继续以零基线阻止回归。
       // RFC-661（RFC-294 S19）：起点加 platform/http 与 HTTP 应用（RFC-734 前是 server.ts，现在是 bootstrap/ 的
-      // httpApplication.ts 与 httpRoutes.ts；ws/、mcp/ 两支是墓碑）；终点加持久化面。类型边由架构报告的 transport-to-db
+      // httpApplication.ts 与 httpRoutes.ts）；终点加持久化面。类型边由架构报告的 transport-to-db
       // 计数（architecture/counts.json max=0）看住。
       name: 'no-transport-to-db',
       severity: 'error',
@@ -126,47 +115,12 @@ module.exports = {
         'audit) and is invisible to every import-based architecture guard once it degrades ' +
         'into a raw SQL string. Existing debt is ledgered in scripts/depcheck.ts.',
       from: {
-        path: '^packages/backend/src/((ws|mcp|platform/mcp|platform/websocket|platform/http)/|bootstrap/http(Application|Routes)[.]ts$)',
+        path: '^packages/backend/src/(platform/(mcp|websocket|http)/|bootstrap/http(Application|Routes)[.]ts$)',
       },
       to: {
         path: '^packages/backend/src/(platform/persistence/sqlite/|(platform/persistence/(sessionTables|schema/(tables|drizzle|nativeTables)|migration/epoch1/tables)|bootstrap/persistenceSchema|(modules|platform)/[a-z0-9-]+/(infrastructure/persistence/[A-Za-z]*[Ss]chema|composition/schema))[.]ts$)',
         dependencyTypesNot: ['type-only'],
       },
-    },
-    {
-      // RFC-284 T2（审计 A8-4）— util 是叶子层，不得反向依赖上层。此前唯一
-      // 防线是 no-circular（只有恰好成环才被看见）；非环形态的单向 util→上层
-      // 依赖会静默通过。RFC-377 已清除 util/git.ts 的存量反向边，策略由调用方注入。
-      name: 'no-util-to-upper',
-      severity: 'error',
-      comment:
-        'Tombstone: util/ is gone (RFC-619; RFC-661). ' +
-        'util/ is the leaf layer. A util module importing services/routes/db/' +
-        'ws/mcp/auth/cli inverts the layering. RFC-377 removed the legacy ' +
-        'util/git.ts reverse edges; callers now inject submodule policy.',
-      from: { path: '^packages/backend/src/util/' },
-      to: {
-        path: '^packages/backend/src/(services|routes|db|ws|mcp|auth|cli)/',
-        dependencyTypesNot: ['type-only'],
-      },
-    },
-    {
-      // RFC-284 T2（审计 A8-9 / 决策 D22）— auth 下沉为底层：不得依赖 services。
-      // T24 已落地（authLoginPolicy 迁入 auth/loginPolicy.ts），auth/ 现在对
-      // services/ **零值边**，KNOWN_VIOLATIONS 里也不再有本规则的条目。
-      // RFC-317 T20 勘误：此处原写「现存唯一反向值边…已入账，removeWhen = T24」，
-      // 那句话在 T24 落地后就过期了——账本里一条都没有，而注释仍宣称债是有人管的。
-      // 这类散文与账本的背离没有任何测试看得见，故新增 T20 元断言双向钉死。
-      // auth→ws 的 revalidationHook 注册边不在本规则射程（规则只封 auth→services）。
-      name: 'no-auth-to-services',
-      severity: 'error',
-      comment:
-        'auth/ sat below services (service files imported auth/actor); services/ and auth/ are both gone (RFC-642, RFC-643), ' +
-        'the rule stays as a tombstone. ' +
-        'auth importing services closes the loop one edge at a time; policy ' +
-        'logic that is authentication-domain belongs in identity-access.',
-      from: { path: '^packages/backend/src/auth/' },
-      to: { path: '^packages/backend/src/services/', dependencyTypesNot: ['type-only'] },
     },
     {
       // RFC-217 T1 (G1) — ban RUNTIME import cycles. The workgroup constants

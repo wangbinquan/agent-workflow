@@ -81,11 +81,11 @@
 //   packages/frontend/src/components/workflow-editor/ValidationPanel.tsx:225-234       两种过期原因各自的横幅文案 + 重新校验按钮
 //   packages/frontend/src/components/workflow-editor/ValidationPanel.tsx:330-368       只有 wrapper-children-outside-bounds 才挂「自动适配」
 //   packages/frontend/src/components/canvas/wrapperOps.ts:43-61                        clearWrapperSize：删 size 字段
-//   packages/backend/src/services/workflow.validator.ts:2127-2161                      wrapper-children-outside-bounds 的判定（warning 档）
+//   packages/backend/src/modules/resource-catalog/domain/workflowValidator.ts          wrapper-children-outside-bounds 的判定（warning 档）
 //   packages/shared/src/tokenReadRedaction.ts                                       `***` 与 privileged lens 的落点（RFC-643）
 //   packages/shared/src/privilegedNodeRedaction.ts:87-117                               script 节点被遮的三个字段
-//   packages/backend/src/services/resourcePackage/export.ts:246-282                     root fence 不符 ⇒ package-root-changed
-//   packages/backend/src/routes/resourcePackages.ts:121-163                              expectedVersion 只接受纯十进制整数
+//   packages/backend/src/modules/resource-catalog/application/package/export.ts         root fence 不符 ⇒ package-root-changed
+//   packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts  expectedVersion 只接受纯十进制整数
 //   packages/shared/src/scriptNode.ts:461-486                                            依赖必须精确固定版本的判据与文案
 //   packages/shared/src/scriptNode.ts:631-645                                            保留 env 键 / 前缀的判据与文案
 //

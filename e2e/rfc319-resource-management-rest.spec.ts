@@ -74,21 +74,21 @@
 //   packages/backend/src/routes/plugins.ts:200-217         插件删除的同款双闸
 //   packages/backend/src/services/plugin.ts:233-259        插件的引用闸（预检 + 事务内复核）
 //   packages/frontend/src/components/ConfirmDialog.tsx:84-108  键入名字才解锁；失败时弹窗留在原地并挂 ErrorBanner
-//   packages/backend/src/services/pluginInstaller.ts:112-118   PluginFileNotFoundError（ValidationError ⇒ 422）
-//   packages/backend/src/services/pluginInstaller.ts:347-366   file: 源装不上时抛，DB 不落行
-//   packages/backend/src/routes/plugins.ts:366-374         assertOperationSupported：file 源 check/upgrade 422
+//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts  PluginFileNotFoundError（ValidationError ⇒ 422）
+//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#installFilePlugin  file: 源装不上时抛，DB 不落行
+//   packages/backend/src/modules/resource-catalog/application/plugins/pluginApplication.ts  assertOperationSupported：file 源 check/upgrade 422
 //   packages/frontend/src/routes/plugins.detail.tsx:423-426    file 源用通知**替换**掉整个按钮区
 //   packages/frontend/src/routes/plugins.detail.tsx:278-290    validateSnapshot：setErrors + setTab('config') + 聚焦
 //   packages/frontend/src/components/PluginFields.tsx:25-31    focusFirstPluginFieldError 的字段优先序
-//   packages/backend/src/routes/resourcePackages.ts:149-161     显式空 fence ⇒ 422 package-invalid
-//   packages/backend/src/services/resourcePackage/export.ts:276-280  fence 不匹配 ⇒ 409 package-root-changed
+//   packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts#parseRootFence  显式空 fence ⇒ 422 package-invalid
+//   packages/backend/src/modules/resource-catalog/application/package/export.ts  fence 不匹配 ⇒ 409 package-root-changed
 //   packages/frontend/src/routes/mcps.detail.tsx:258-266    脏态禁用导出并给出理由
 //   packages/shared/src/bundle/secrets.ts:80-95             env / headers 整体收敛（不逐个判熵）
 //   packages/shared/src/bundle/secrets.ts:159-186           URL 脱敏：userinfo 整段剥掉并记一条 config.url
 //   packages/frontend/src/components/ResourcePackageImportDialog.tsx:108-110  只有 config.url / spec 是必填
 //   packages/frontend/src/components/ResourcePackageImportDialog.tsx:693-703  必填没填 ⇒ commit 按钮不可用
-//   packages/backend/src/services/resourcePackage/secretInputs.ts:110-121     跳过 = **删键**，不是留占位符
-//   packages/backend/src/services/resourcePackage/secretInputs.ts:145-150     残留占位符 ⇒ fail closed
+//   packages/backend/src/modules/resource-catalog/application/package/secretInputs.ts#applyPackageSecretInputs  跳过 = **删键**，不是留占位符
+//   packages/backend/src/modules/resource-catalog/application/package/secretInputs.ts  残留占位符 ⇒ fail closed
 //   packages/frontend/src/components/ResourcePackageImportDialog.tsx:887-899  根类型不符的提示
 //   packages/frontend/src/components/ResourcePackageImportDialog.tsx:757-786  提交后跳到**实际**根
 //
@@ -266,7 +266,7 @@ async function seedFilePlugin(slug: string): Promise<PluginRow> {
       method: 'POST',
       body: JSON.stringify({
         name: slug,
-        // 绝对路径 ⇒ inferSourceKind 判成 'file'（pluginInstaller.ts:120-128）。
+        // 绝对路径 ⇒ inferSourceKind 判成 'file'（modules/resource-catalog/infrastructure/local/filePluginInstallation.ts）。
         spec: daemon.stubOpencode,
         description: 'rfc319 fixture',
         enabled: true,

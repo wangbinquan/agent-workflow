@@ -134,10 +134,6 @@ jobs:
           packages/backend/tests/rfc321-repository-publication-ratchet.test.ts
           packages/backend/tests/rfc349-functional-evidence.test.ts
           packages/backend/tests/review-dispatch-cci.test.ts
-          packages/backend/tests/rfc473-execution-outcome-and-resource-sessions.test.ts
-          packages/backend/tests/rfc474-entry-adapter-bootstrap-assembly.test.ts
-          packages/backend/tests/rfc475-commit-push-owner-split.test.ts
-          packages/backend/tests/rfc476-task-delete-and-review-queue-owners.test.ts
           packages/backend/tests/rfc478-task-service-retirement.test.ts
           packages/backend/tests/architecture/rfc294-design-parity.test.ts
           packages/backend/tests/architecture/rfc317-architecture-ledgers.test.ts

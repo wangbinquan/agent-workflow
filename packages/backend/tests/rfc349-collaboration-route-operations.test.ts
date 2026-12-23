@@ -28,7 +28,7 @@ describe('RFC-349 collaboration route operations', () => {
         '@/modules/collaboration/application/ports/collaborationRouteOperations',
       )
       expect(text, path).not.toMatch(
-        /@\/platform\/persistence\/sqlite\/|@\/server|drizzle-orm|\b(?:AppDeps|DbClient|PostgresqlDatabaseClient)\b|deps\./,
+        /@\/platform\/persistence\/sqlite\/|drizzle-orm|\b(?:AppDeps|DbClient|PostgresqlDatabaseClient)\b|deps\./,
       )
       expect(text, path).toContain('collaboration-route-operations-not-composed')
     }
@@ -127,7 +127,6 @@ describe('RFC-349 collaboration route operations', () => {
       'src/modules/collaboration/infrastructure/clarifyDecisionCommand.ts',
     ]) {
       const text = source(path)
-      expect(text, path).not.toContain('@/services/humanGateComposition')
       expect(text, path).toContain('await import(')
     }
   })

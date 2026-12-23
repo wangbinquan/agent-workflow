@@ -11,10 +11,10 @@
 // 「纯函数判对了，但 callback 没把 reject 落成拒绝」。
 //
 // 判据取自源码单一事实源：
-//   auth/oidc/provisioning.ts:56-82   decideProvisioning 的六分支表
-//   routes/oidc-auth.ts:216-218           reject ⇒ c.html(friendly(reason), 403)
-//   util/oidcResponse.ts:32-37            三条拒绝各自的文案
-//   auth/oidc/identity.ts:113             email_verified 只认布尔真
+//   modules/identity-access/domain/oidcProvisioning.ts  decideProvisioning 的六分支表
+//   modules/identity-access/inbound/http/oidcAuthRoutes.ts#mountOidcAuthRoutes  reject ⇒ c.html(friendly(reason), 403)
+//   modules/identity-access/inbound/http/oidcResponse.ts#REASON_TO_TEXT  三条拒绝各自的文案
+//   modules/identity-access/infrastructure/oidc/identity.ts  email_verified 只认布尔真
 //
 // 第 4 条是**正向对照**，与第 3 条共用一份 provider 配置（同样的 allowlist 域、
 // 同样 trustEmailVerified:false），只换点哪个身份。没有它，前三条会退化成

@@ -1,14 +1,14 @@
 // RFC-455 — 资源包一族归 resource-catalog（RFC-294 W9-D、RFC-345 T6 余项）。
 //
 // 锁四件事：
-// ① `services/resourcePackage/**`、`services/bundle/provider.ts` 与两个操作修订摘要（16 个文件）已迁出，两个目录不在了，`src/` 与用例
-//    零 import 旧路径（census AST，别名与相对路径都认，带负对照）。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 落位守层次：算法层（resource-catalog `application/package`）与新 domain 文件不取任何模块的 `infrastructure/` / `composition/`、
 //    不取 `services/`；`decodeZip` 只有 domain 那一份；读端口只有 `application/package/ports.ts` 一份声明。
 // ③ intent 经 resource-catalog `public/queries` 取的修订摘要就是 domain 那一份，且与 shared 的 Web Crypto 版本逐例相等。
 // ④ 迁进 domain 的 zip 解码行为不变：编码后解回同样的条目，拒绝路径穿越。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { mcpOperationConfigHash, pluginOperationConfigHash } from '@agent-workflow/shared'
 import * as mcpRevision from '@/modules/resource-catalog/domain/mcpOperationRevision'
@@ -24,7 +24,6 @@ import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const TESTS = resolve(import.meta.dir)
 const RC = 'modules/resource-catalog/'
 const PKG = RC + 'application/package/'
 
@@ -47,7 +46,6 @@ const MOVED: Readonly<Record<string, string>> = {
   'services/resourcePackage/pluginInstallerAdapter':
     RC + 'composition/resourcePackagePluginInstaller',
 }
-const OLD = Object.keys(MOVED)
 
 function walk(dir: string): string[] {
   return repoTsFiles(dir)
@@ -99,35 +97,7 @@ function importsMatching(
       .map((target) => `${relative(SRC, path).split('\\').join('/')} -> ${target}`)
   })
 }
-
-const isOld = (target: string) => OLD.includes(target)
 const source = (rel: string) => readFileSync(join(SRC, rel), 'utf8')
-
-describe('RFC-455 —— 资源包一族迁出 services/', () => {
-  test('16 个旧文件与两个目录都不在了，新位置都在', () => {
-    for (const [from, to] of Object.entries(MOVED)) {
-      expect([from, existsSync(join(SRC, `${from}.ts`))]).toEqual([from, false])
-      expect([to, existsSync(join(SRC, `${to}.ts`))]).toEqual([to, true])
-    }
-    expect(existsSync(join(SRC, 'services', 'resourcePackage'))).toBe(false)
-    expect(existsSync(join(SRC, 'services', 'bundle'))).toBe(false)
-  })
-
-  test('src/ 与用例里零 import 旧路径', () => {
-    expect(importsMatching(walk(SRC), isOld, OLD)).toEqual([])
-    expect(importsMatching(walk(TESTS), isOld, OLD)).toEqual([])
-  }, 60_000)
-
-  test('负对照：判据认得出别名与相对路径，也不误伤同前缀的文件', () => {
-    const probe = join(SRC, 'services', 'probe.ts')
-    expect(isOld(targetOf(probe, '@/services/resourcePackage/parse') ?? '')).toBe(true)
-    expect(isOld(targetOf(probe, './bundle/provider.ts') ?? '')).toBe(true)
-    expect(isOld(targetOf(probe, './resourcePackage/parseExtra') ?? '')).toBe(false)
-    expect(
-      importsMatching([join(SRC, 'bootstrap', 'standalone.ts')], (t) => t.startsWith(RC)),
-    ).not.toEqual([])
-  })
-})
 
 describe('RFC-455 —— 落位守层次', () => {
   const movedFiles = Object.values(MOVED)
@@ -135,10 +105,10 @@ describe('RFC-455 —— 落位守层次', () => {
     .concat([RC + 'domain/zipArchive'])
     .map((to) => join(SRC, `${to}.ts`))
 
-  test('算法层与新 domain 文件不取 infrastructure / composition / services', () => {
+  test('算法层与新 domain 文件不取 infrastructure / composition', () => {
     expect(
       importsMatching(movedFiles, (t) =>
-        /^(?:modules\/[^/]+\/(?:infrastructure|composition)(?:\/|$)|services\/)/.test(t),
+        /^modules\/[^/]+\/(?:infrastructure|composition)(?:\/|$)/.test(t),
       ),
     ).toEqual([])
   })

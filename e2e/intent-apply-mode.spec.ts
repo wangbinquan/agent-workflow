@@ -21,7 +21,7 @@
 //
 // 判据取自源码单一事实源：
 //   routes/intent.detail.tsx:1444-1463          Apply mode 分段控件（仅 update op）
-//   services/intent/resolveChangeset.ts:466-474 copy ⇒ 铸新 id；modify ⇒ 沿用原 id
+//   modules/intent/application/resolveChangeset.ts#resolveIntentBundle copy ⇒ 铸新 id；modify ⇒ 沿用原 id
 
 import type { Page } from '@playwright/test'
 

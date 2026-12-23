@@ -20,6 +20,5 @@ describe('live operational performance sweep', () => {
     expect(source).toContain('makeVersionedStubOpencode')
     expect(source).toContain('awaitScheduler: true')
     expect(source).not.toContain('MIGRATIONS_DIR')
-    expect(source).not.toContain("from '@/db/schema'")
   })
 })

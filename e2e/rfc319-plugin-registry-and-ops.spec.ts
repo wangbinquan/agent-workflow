@@ -10,11 +10,11 @@ import { liveSqlitePath } from './storage'
 // 它只在 mock 套件在跑时才产出变量，其余调用方拿到的 env 逐字节不变。
 //
 // 本文件锁住的生产判据（每条都能指到行）：
-//   packages/backend/src/services/pluginInstaller.ts:122-141  inferSourceKind：裸包名 ⇒ 'npm'
-//   packages/backend/src/services/pluginInstaller.ts:274-289  真 `npm install <spec>`（含版本钉）
-//   packages/backend/src/services/pluginInstaller.ts:291-296  npm 源装完读不出版本 ⇒ 安装失败
-//   packages/backend/src/services/pluginInstaller.ts:298-317  每次安装写一份不可变 generation manifest
-//   packages/backend/src/services/pluginInstaller.ts:500-534  checkForUpdate：探针装到旁路目录后比
+//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts  inferSourceKind：裸包名 ⇒ 'npm'
+//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#installPluginGeneration  真 `npm install <spec>`（含版本钉）
+//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#installPluginGeneration  npm 源装完读不出版本 ⇒ 安装失败
+//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#installPluginGeneration  每次安装写一份不可变 generation manifest
+//   packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts  checkForUpdate：探针装到旁路目录后比
 //                                                            sourceIdentity；manifest 对不上 ⇒ 'unknown'
 //   packages/backend/src/routes/plugins.ts:331-343            upgrade：known ∧ !available ⇒ 原地不动，
 //                                                            否则真的 reinstall
@@ -330,7 +330,7 @@ function generationDirs(pluginId: string): string[] {
 /**
  * 把当前这一代的 manifest 删掉 —— 模拟「RFC-271 之前装出来的老代次」。
  * `readGenerationManifestForCachedPath` 读不到就把身份判成 unknown
- * （`pluginInstaller.ts:520-526`），这正是第三种检查结果的唯一入口。
+ * （`modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#checkForUpdate`），这正是第三种检查结果的唯一入口。
  */
 function stripGenerationManifest(pluginId: string): void {
   const dirs = generationDirs(pluginId)
@@ -376,7 +376,7 @@ test.beforeAll(async () => {
   // ⚠️ home 必须是**解析过软链**的真实路径。默认的 `mkdtemp(os.tmpdir())` 在 macOS 上
   // 落在 `/var/folders/…`，而 `/var` 是 `/private/var` 的软链：npm 把 package-lock 的
   // `packages` 键按 realpath 相对根目录算，于是键变成 `../../../../../../private/var/…`，
-  // 而 `pluginInstaller.ts:454-459` 只认 `node_modules/<name>`，安装一律以
+  // 而 `modules/resource-catalog/infrastructure/local/filePluginInstallation.ts#readInstalledIdentity` 只认 `node_modules/<name>`，安装一律以
   // `installed package is missing from package-lock` 收场。生产默认的
   // `~/.agent-workflow` 没有这层软链，所以这是**测试环境**的坑，不是产品行为——
   // 详见回报的产品观察一节。

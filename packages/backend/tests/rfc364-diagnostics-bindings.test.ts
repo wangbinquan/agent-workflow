@@ -1,7 +1,7 @@
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 // RFC-364: root bindings are explicit and retain W29's ordered lifecycle graph.
 import { describe, expect, test } from 'bun:test'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 const root = resolve(import.meta.dir, '../src')
@@ -135,8 +135,6 @@ describe('RFC-364 production bindings', () => {
       expect(call.getText(source)).not.toContain('loadVisibleMcp')
       expect(call.getText(source)).toContain('runtimeTests.')
     }
-    expect(existsSync(resolve(root, 'services/mcpRuntimeTest.ts'))).toBe(false)
-    expect(existsSync(resolve(root, 'services/mcpRuntimeTestLease.ts'))).toBe(false)
     const composition = parse('modules/resource-catalog/composition/mcpDiagnostics.ts')
     expect(composition.text).not.toMatch(/WeakMap|SERVICE_INSTANCES/)
   })

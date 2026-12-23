@@ -26,9 +26,9 @@
 //      的变异不红。与其留一条空断言冒充覆盖，不如写清为什么不锁。）
 //
 // 判据取自源码单一事实源：
-//   services/review.ts:3082-3104   renderCommentsForPrompt 的四行结构（Location / Selection / 引用 / Comment）
+//   modules/collaboration/domain/reviewDecisionRules.ts  renderCommentsForPrompt 的四行结构（Location / Selection / 引用 / Comment）
 //   services/review.ts:2484-2516   决策时渲染进 decisionReason、快照进 commentsJson、清空行侧意见
-//   services/review.ts:3121-3155   iterate ⇒ ctx.comments 进重跑提示词
+//   modules/collaboration/application/review/reviewPromptContext.ts#REVIEW_PROMPT_CTX_BUILDERS  iterate ⇒ ctx.comments 进重跑提示词
 //   schemas/review.ts:405-415      提交意见的载荷；后端按正文重算 occurrenceIndex
 
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'

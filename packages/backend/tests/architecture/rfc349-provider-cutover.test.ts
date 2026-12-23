@@ -77,20 +77,11 @@ function isBusinessOrTransport(unit: SourceUnit): boolean {
       layer === 'inbound'
     )
   }
-  // `auth` predates the bounded-context module layout. Its provider adapters
-  // and root composition are infrastructure even though the directory itself
-  // sits beside the transport folders. Keep the application and compatibility
-  // facades in the negative corpus; only the explicit provider-owning surfaces
-  // are exempt from the transport rule.
-  if (/\/src\/auth\/infrastructure\//.test(unit.path)) return false
-  if (/\/src\/auth\/composition\.ts$/.test(unit.path)) return false
-  // RFC-644: the MCP transport moved into platform/mcp; it stays a transport for this rule. RFC-661: `platform/http` and
-  // the HTTP application (`server.ts` until RFC-734) are transports too; `mcp`, `routes`, `services` and `ws` no longer exist
-  // and stay as tombstones.
+  // RFC-644 / RFC-650: the MCP and WebSocket transports moved into platform; RFC-661: `platform/http` and the HTTP
+  // application (`server.ts` until RFC-734) are transports too.
   return (
-    /\/src\/(?:auth|mcp|platform\/http|platform\/mcp|platform\/websocket|routes|services|ws)\//.test(
-      unit.path,
-    ) || /\/src\/bootstrap\/http(?:Application|Routes)\.ts$/.test(unit.path)
+    /\/src\/platform\/(?:http|mcp|websocket)\//.test(unit.path) ||
+    /\/src\/bootstrap\/http(?:Application|Routes)\.ts$/.test(unit.path)
   )
 }
 
@@ -311,7 +302,7 @@ describe('RFC-349 provider cutover', () => {
 
   test('negative fixture: every DB import syntax is rejected outside infrastructure', () => {
     const service = sourceUnit(
-      'packages/backend/src/services/orders.ts',
+      'packages/backend/src/platform/http/orders.ts',
       [
         "import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'",
         "export { nativeTransactionSync } from '@/platform/persistence/sqlite/txSync'",
@@ -320,10 +311,10 @@ describe('RFC-349 provider cutover', () => {
       ].join('\n'),
     )
     expect(databaseMechanismDependencies(service)).toEqual([
-      'packages/backend/src/services/orders.ts -> @/platform/persistence/sqlite/databaseClient :: static-import:type',
-      'packages/backend/src/services/orders.ts -> @/platform/persistence/sqlite/txSync :: export:value',
-      'packages/backend/src/services/orders.ts -> bun:sqlite :: require:value',
-      'packages/backend/src/services/orders.ts -> drizzle-orm/pg-core :: dynamic-import:value',
+      'packages/backend/src/platform/http/orders.ts -> @/platform/persistence/sqlite/databaseClient :: static-import:type',
+      'packages/backend/src/platform/http/orders.ts -> @/platform/persistence/sqlite/txSync :: export:value',
+      'packages/backend/src/platform/http/orders.ts -> bun:sqlite :: require:value',
+      'packages/backend/src/platform/http/orders.ts -> drizzle-orm/pg-core :: dynamic-import:value',
     ])
 
     const adapter = sourceUnit(
@@ -354,11 +345,11 @@ describe('RFC-349 provider cutover', () => {
 
   test('negative fixture: a business provider factory and a second selector are both rejected', () => {
     const hardcoded = sourceUnit(
-      'packages/backend/src/services/orders.ts',
+      'packages/backend/src/platform/http/orders.ts',
       "import { composePostgresqlOrders } from '@/modules/orders/composition'\n",
     )
     expect(providerSpecificDependencies(hardcoded)).toEqual([
-      'packages/backend/src/services/orders.ts -> @/modules/orders/composition :: composePostgresqlOrders',
+      'packages/backend/src/platform/http/orders.ts -> @/modules/orders/composition :: composePostgresqlOrders',
     ])
 
     const reexport = sourceUnit(
@@ -370,18 +361,20 @@ describe('RFC-349 provider cutover', () => {
     ])
 
     const dynamic = sourceUnit(
-      'packages/backend/src/services/orderArchive.ts',
+      'packages/backend/src/platform/http/orderArchive.ts',
       "const adapter = await import('@/modules/orders/infrastructure/postgresqlOrders')\n",
     )
     expect(providerSpecificDependencies(dynamic)).toEqual([
-      'packages/backend/src/services/orderArchive.ts -> @/modules/orders/infrastructure/postgresqlOrders :: dynamic-import',
+      'packages/backend/src/platform/http/orderArchive.ts -> @/modules/orders/infrastructure/postgresqlOrders :: dynamic-import',
     ])
 
     const selector = sourceUnit(
-      'packages/backend/src/routes/orders.ts',
+      'packages/backend/src/modules/orders/inbound/http/orderSelector.ts',
       "import { resolveDatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'\n",
     )
-    expect(providerSelectionSites([selector])).toEqual(['packages/backend/src/routes/orders.ts'])
+    expect(providerSelectionSites([selector])).toEqual([
+      'packages/backend/src/modules/orders/inbound/http/orderSelector.ts',
+    ])
   })
 
   test('daemon bootstrap selects the verified provider and mounts live migration admission', () => {

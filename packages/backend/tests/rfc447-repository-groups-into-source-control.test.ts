@@ -1,14 +1,14 @@
 // RFC-447 — 仓库组用例归 source-control（RFC-294 W4 B / D 第十三步）。
 //
 // 锁四件事：
-// ① 位置与引用：`services/repoGroup.ts` 不存在，源码里没有文件 import 它（census 的 AST 提取，别名与相对路径都认，带负对照）；
-//    用例在 `application/repositoryGroups.ts`，只依赖共享合同与同模块端口；路由对 source-control 只经 `public/types`、
-//    不再收系统配置 / 仓库存储 / mirrors；legacy 的 `services/task.ts` 经 `public/queries` 取展平函数。
+// ① 用例在 `application/repositoryGroups.ts`，只依赖共享合同与同模块端口；路由对 source-control 只取本模块端口里的 `RepositoryGroups`、
+//    不收系统配置 / 仓库存储 / mirrors。
+//    旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 两个只转手存储的导出不随迁。
 // ③ URL 现场登记由装配层按部署形态选择：托管走远端登记，单机每次写入取一次等待上限、走镜像缓存；不给导入函数时拒绝。
 // ④ 合同的七个操作分别落到对应用例。
 import { describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { CreateRepoGroup } from '@agent-workflow/shared'
 import * as application from '@/modules/source-control/application/repositoryGroups'
@@ -21,17 +21,12 @@ import type {
 import type { RepositoryMirrors } from '@/modules/source-control/application/ports/repositoryMirrors'
 import { mountRepoGroupRoutes } from '@/modules/source-control/inbound/http/repoGroupRoutes'
 import { DomainError } from '@/platform/errors/domainErrors'
-import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
+import { cachedSourceUnit, importEdges } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const OLD_PATH = 'services/repoGroup'
 const SC = 'modules/source-control'
 const APPLICATION = `${SC}/application/repositoryGroups`
-
-function walk(dir: string): string[] {
-  return repoTsFiles(dir)
-}
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
@@ -54,10 +49,6 @@ function targetOf(from: string, specifier: string): string | null {
 function targetsOf(rel: string): string[] {
   const path = join(SRC, rel)
   return specifiersOf(path).flatMap((specifier) => targetOf(path, specifier) ?? [])
-}
-
-function srcRelative(path: string): string {
-  return relative(SRC, path).split('\\').join('/')
 }
 
 async function codeOf(run: () => Promise<unknown>): Promise<string> {
@@ -129,54 +120,9 @@ const standaloneMirrors: RepositoryMirrors = {
 }
 
 describe('RFC-447 —— 位置与引用', () => {
-  test('旧文件不存在，用例、合同与装配各在新位置', () => {
-    expect(existsSync(join(SRC, `${OLD_PATH}.ts`))).toBe(false)
-    for (const file of [
-      `${APPLICATION}.ts`,
-      `${SC}/application/ports/repositoryGroups.ts`,
-      `${SC}/composition/repositoryGroups.ts`,
-    ])
-      expect(existsSync(join(SRC, file))).toBe(true)
-  })
-
-  test('源码里没有文件 import 旧路径；用例文件的引用方都在 source-control 内', () => {
-    const files = walk(SRC)
-    expect(files.length).toBeGreaterThan(500)
-    const offenders: string[] = []
-    const importers: string[] = []
-    for (const path of files) {
-      for (const specifier of specifiersOf(path)) {
-        const target = targetOf(path, specifier)
-        if (target === OLD_PATH) offenders.push(`${srcRelative(path)} -> ${specifier}`)
-        if (target === APPLICATION) importers.push(srcRelative(path))
-      }
-    }
-    expect(offenders).toEqual([])
-    // 非空对照：判据认得出新文件的全部引用方（装配与展平的三个模块内消费者）。RFC-478 撤掉了
-    // public/queries 的转出——它模块外唯一的读者 services/task.ts 已退役。
-    expect(importers.sort()).toEqual([
-      `${SC}/composition/repositoryGroups.ts`,
-      `${SC}/infrastructure/legacyWorkspaceRecovery.ts`,
-      // RFC-725: the stale-preparation reclaim resolves a group's mirrors itself (it moved from task-execution).
-      `${SC}/infrastructure/local/stalePreparationReclaim.ts`,
-      // RFC-499: the preparation binding moved from composition/repositoryPreparation.ts into infrastructure.
-      `${SC}/infrastructure/repositoryPreparationBridge.ts`,
-      `${SC}/infrastructure/workspaceMaterializer.ts`,
-    ])
-  }, 60_000)
-
-  test('负对照：同一判据认得出别名与相对路径两种写法，且不把路由文件当成旧路径', () => {
-    const probe = join(SRC, 'routes', 'probe.ts')
-    expect(targetOf(probe, '@/services/repoGroup')).toBe(OLD_PATH)
-    expect(targetOf(probe, '../services/repoGroup.ts')).toBe(OLD_PATH)
-    expect(targetOf(probe, './repoGroups')).not.toBe(OLD_PATH)
-    expect(targetOf(probe, '@agent-workflow/shared')).toBeNull()
-  })
-
-  test('路由不 import services/，对 source-control 只取本模块端口里的 RepositoryGroups，也不再收配置、存储与 mirrors', () => {
+  test('路由对 source-control 只取本模块端口里的 RepositoryGroups，不收配置、存储与 mirrors', () => {
     // RFC-578: the route lives in this module's inbound layer and reads the port directly (it used public/types before).
     const targets = targetsOf(`${SC}/inbound/http/repoGroupRoutes.ts`)
-    expect(targets.filter((target) => target.startsWith('services/'))).toEqual([])
     // RFC-642: the request actor type is this module's own actor port now (the legacy `@/auth/actor` retired).
     expect(targets.filter((target) => target.startsWith(`${SC}/`))).toEqual([
       `${SC}/application/ports/actor`,

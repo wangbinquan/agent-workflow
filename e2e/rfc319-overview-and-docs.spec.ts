@@ -23,7 +23,7 @@ import { liveSqlitePath } from './storage'
 //     不了」画成「有个可选组件没装」，用户会一直等任务开始。三种状态还必须各自
 //     说出人话——三条都渲染成同一句「未就绪」的话，用户就无从判断是没装、还是
 //     装了但协议对不上。**边界（如实）**：`protocol-incompatible` 在当前构建里
-//     服务端产不出来——routes/runtimes.ts:207-211 要 `ran && !compatible`，而两个
+//     服务端产不出来——modules/runtime-management/application/runtimeManagement.ts#createRuntimeManagement 要 `ran && !compatible`，而两个
 //     驱动的 probe 都写死 `compatible = ran`（opencode/util.ts:95、
 //     claudeCode/probe.ts:79）。ready / not-found 两档全链路真造；第三档只能靠
 //     改写状态接口响应把这份**契约上合法**的载荷送进页面，验它的措辞与颜色，
@@ -49,7 +49,7 @@ import { liveSqlitePath } from './storage'
 // 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
 //   packages/backend/src/services/overview.ts:44-52        gatedCount：缺粗粒度读权限 → null
 //   packages/backend/src/services/overview.ts:62-79        countAclResource：计数与列表页共用 visibleRowsCondition
-//   packages/backend/src/services/overview.ts:42           WINDOW_7D_MS = 7 天
+//   packages/backend/src/modules/system-operations/application/overview.ts  WINDOW_7D_MS = 7 天
 //   packages/backend/src/services/overview.ts:96           top-level + catalog_visibility='public' 才进卡片
 //   packages/backend/src/services/overview.ts:103-106      awaiting = review ∪ human；canceled/interrupted 不进 7d 窗口
 //   packages/backend/src/services/overview.ts:182          buildTaskStats 的 cutoff = now - 7d
@@ -70,8 +70,8 @@ import { liveSqlitePath } from './storage'
 //   packages/backend/src/platform/operations/apiDocs.ts:85-99                     端点按「账号能不能持有这些点」裁剪
 //   packages/backend/src/platform/operations/apiDocs.ts:101-107                   工具的 grantable 标记
 //   packages/backend/src/platform/operations/apiDocs.ts:240-250                   wellKnownMcp 文档体
-//   packages/backend/src/routes/publicOrigin.ts:77-94                  derivePublicOrigin 优先级
-//   packages/backend/src/routes/docs.ts:52-77                          /.well-known/mcp 挂在鉴权域外
+//   packages/backend/src/platform/http/publicOrigin.ts                 derivePublicOrigin 优先级
+//   packages/backend/src/modules/system-operations/inbound/http/docsRoutes.ts  /.well-known/mcp 挂在鉴权域外
 //   packages/frontend/src/routes/settings.tsx:1622-1650                Network 分区 + 文档链接
 //   packages/shared/src/schemas/permission.ts:915-923                  GUEST_BASELINE（只有六个 :read）
 //
@@ -885,7 +885,7 @@ test('CFG-20 protocol-incompatible 这一档：与「没装」必须是两句不
   browser,
 }) => {
   await createAgent(daemon.token, `rfc319-cfg20-incompatible-${Date.now()}`)
-  // 诚实说明：这个状态在**当前构建里服务端产不出来**。routes/runtimes.ts:207-211
+  // 诚实说明：这个状态在**当前构建里服务端产不出来**。modules/runtime-management/application/runtimeManagement.ts#createRuntimeManagement
   // 只在 `ran===true && compatible===false` 时给出它，而现存两个驱动的 probe 都
   // 写死 `compatible = ran`（opencode/util.ts:95、claudeCode/probe.ts:79），
   // 于是「二进制跑起来了、但协议对不上」没有产生者。它仍是 shared 契约的合法取值
@@ -1183,7 +1183,7 @@ test('CFG-40 /.well-known/mcp：无凭据可读，endpoint 用调用者真正到
     '发现文档没说清怎么鉴权 ⇒ 客户端只能靠猜，猜错的表现是 401，看起来像凭据错了',
   ).toBe('bearer')
   // 负向对照：同一条路径**带**一个乱七八糟的凭据也照样 200（它在鉴权域之外，
-  // docs.ts:52-57）。若这里 401，说明它被卷进了 /api/* 的鉴权，发现就失效了。
+  // modules/system-operations/inbound/http/docsRoutes.ts#mountWellKnownRoutes）。若这里 401，说明它被卷进了 /api/* 的鉴权，发现就失效了。
   const withGarbage = await fetch(`${daemon.baseUrl}/.well-known/mcp`, {
     headers: { Authorization: 'Bearer not-a-real-token' },
   })

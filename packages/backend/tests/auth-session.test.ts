@@ -245,14 +245,13 @@ describeEachProvider('HTTP auth middleware — no token / malformed header', (ha
     expect(res.status).toBe(401)
   })
 
-  // RFC-285 B4 源码文本锁：REST 面（routes/ 与各模块的 inbound/http）不得 import WS 专用的 extractUpgradeToken；
+  // RFC-285 B4 源码文本锁：REST 面（各模块的 inbound/http）不得 import WS 专用的 extractUpgradeToken；
   // 守护进程令牌文件（RFC-621 起在 platform/crypto/tokenFile.ts）里的 tokenAuth 死体不得复活。RFC-472：auth/session 兼容转出退役，REST 唯一的 Bearer 读点是
   // identity-access domain 的 parseLocalBearerHeader。RFC-639：登录路由迁入 identity-access 的 inbound/http/authRoutes.ts，
   // 直接取 domain，public 不再转出它；扫描范围随之扩到各模块的 inbound/http。
   test('B4 双入口边界文本锁：REST 只有一个 Bearer 读点、不碰 upgrade 入口，tokenAuth 不复活', () => {
     const src = (rel: string): string =>
       readFileSync(resolve(import.meta.dir, '..', 'src', rel), 'utf8')
-    expect(existsSync(resolve(import.meta.dir, '..', 'src', 'auth', 'session.ts'))).toBe(false)
     const bearer = src('modules/identity-access/domain/localBearerCredential.ts')
     expect(bearer).toContain('export function parseLocalBearerHeader')
     const publicTypes = src('modules/identity-access/public/types.ts')
@@ -264,18 +263,14 @@ describeEachProvider('HTTP auth middleware — no token / malformed header', (ha
     )
     // Every Authorization read in an HTTP route file goes through that one reader; no route parses `Bearer` itself.
     const modulesDir = resolve(import.meta.dir, '..', 'src', 'modules')
-    const routeFiles = [
-      // RFC-641: routes/ is empty and git keeps no empty directory.
-      ...(existsSync(resolve(import.meta.dir, '..', 'src', 'routes'))
-        ? readdirSync(resolve(import.meta.dir, '..', 'src', 'routes')).map((f) => join('routes', f))
-        : []),
-      ...readdirSync(modulesDir).flatMap((module) => {
+    const routeFiles = readdirSync(modulesDir)
+      .flatMap((module) => {
         const http = join('modules', module, 'inbound', 'http')
         return existsSync(resolve(import.meta.dir, '..', 'src', http))
           ? readdirSync(resolve(import.meta.dir, '..', 'src', http)).map((f) => join(http, f))
           : []
-      }),
-    ].filter((f) => f.endsWith('.ts'))
+      })
+      .filter((f) => f.endsWith('.ts'))
     expect(routeFiles).toContain(
       join('modules', 'identity-access', 'inbound', 'http', 'authRoutes.ts'),
     )

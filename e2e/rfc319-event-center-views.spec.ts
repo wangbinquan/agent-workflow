@@ -29,11 +29,11 @@ import { liveSqlitePath } from './storage'
 //   * 订阅审计：统一分页 + 消费者精确筛选：packages/frontend/src/routes/events.tsx:900-995
 //     服务端合并（exact 表 + 路由目录）：eventCenterService.ts:352-403
 //     SQL 侧只取 mode='exact' 且 subscriberRef 用 eq：
-//     packages/backend/src/modules/event-center/infrastructure/sqliteEventStore.ts:575-597
+//     packages/backend/src/modules/event-center/infrastructure/eventStore.ts#createEventStore
 //   * 事件流水：记录范围 / 状态筛选 + 紧凑表格 + 分页：packages/frontend/src/routes/events.tsx
-//     服务端过滤：sqliteEventStore.ts:829-868（state / subscriberRef 均为 eq）
+//     服务端过滤：modules/event-center/infrastructure/eventStore.ts（state / subscriberRef 均为 eq）
 //   * 全局事件记录：只出 catalogVisibility='public' 的事件类型：
-//     sqliteEventStore.ts:894-937（两处 join 都带 eq(catalogVisibility,'public')）
+//     modules/event-center/infrastructure/eventStore.ts（两处 join 都带 eq(catalogVisibility,'public')）
 //   * 事件来源下拉的选项源 = catalog.sources：packages/frontend/src/routes/events.tsx:1155-1172
 //   * Webhook 投递审计的三个过滤维度：packages/frontend/src/components/webhooks/DeliveriesPanel.tsx:98-140、166-231
 //   * 仓库下拉的选项源 = /api/webhook-deliveries/repos（投递里出现过的仓库，非平台仓库表）：
@@ -42,7 +42,7 @@ import { liveSqlitePath } from './storage'
 //   * 投递详情：原始 body + 终态控制审计 + 不可见任务计数：
 //     packages/backend/src/routes/webhookDeliveries.ts:148-238（hiddenTargetCount 的两条分支）
 //     渲染：packages/frontend/src/components/webhooks/DeliveriesPanel.tsx:395-540
-//   * canViewTask（不可见任务的判据）：packages/backend/src/services/taskCollab.ts:39-48
+//   * canViewTask（不可见任务的判据）：packages/backend/src/modules/collaboration/application/taskMembership.ts
 //   * 触发规则启停开关 / 删除：packages/frontend/src/components/webhooks/TriggersPanel.tsx:735-800
 //   * 停用后不再进入匹配（enabled=true 是 SQL 级筛选）：
 //     packages/backend/src/services/webhook/webhookDispatch.ts:1180-1185
@@ -84,7 +84,7 @@ test.setTimeout(240_000)
 
 /** 事件中心页内所有分页列表的页大小（events.tsx:161 EVENT_AUDIT_PAGE_SIZE）。 */
 const EVENT_PAGE_SIZE = 50
-/** Webhook 投递审计不传 limit ⇒ 后端默认 50（webhookDeliveries.ts:50）。 */
+/** Webhook 投递审计不传 limit ⇒ 后端默认 50（modules/integration/inbound/http/webhookDeliveryRoutes.ts#mountWebhookDeliveryRoutes）。 */
 const WEBHOOK_PAGE_SIZE = 50
 
 const ALPHA = 'rfc319-consumer-alpha'
@@ -181,7 +181,7 @@ async function api<T>(path: string, init?: RequestInit, token?: string): Promise
   return (body === '' ? null : JSON.parse(body)) as T
 }
 
-/** GitLab 事件体共用的 project 块；四个字段缺一不可（gitlabAdapter.ts:108-116）。 */
+/** GitLab 事件体共用的 project 块；四个字段缺一不可（modules/integration/domain/gitlabWebhookAdapter.ts）。 */
 function project(repoPath: string): Record<string, unknown> {
   return {
     id: 42,
@@ -679,7 +679,7 @@ test.beforeAll(async ({ daemon: sharedDaemon }) => {
   for (let i = 0; i < BRAVO_PIPELINE_DELIVERIES; i += 1) {
     await deliver(auditEndpoint, 'Pipeline Hook', pipelineFailedBody('bravo/audit'))
   }
-  // 分小批并发：端点级限流是 300/min（rateLimiter.ts:41），52 条远在闸下；
+  // 分小批并发：端点级限流是 300/min（modules/integration/application/webhookRateLimiter.ts#ENDPOINT_RATE_LIMIT_PER_MIN），52 条远在闸下；
   // 批内先后不定不影响任何断言（本文件只验两页的**集合**互不相交，不验顺序）。
   for (let i = 0; i < ALPHA_AUDIT_DELIVERIES; i += 4) {
     await Promise.all(

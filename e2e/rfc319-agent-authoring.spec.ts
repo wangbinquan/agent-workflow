@@ -81,9 +81,9 @@
 //   packages/frontend/src/components/MultiSelect.tsx:350-363   rowDisabled = 未选中 ∧ disabled ⇒ aria-disabled + 点不动
 //   packages/frontend/src/components/SkillsPicker.tsx:80-84    不可用引用的选项**无条件**并入候选（这才让置灰可达）
 //   packages/frontend/src/components/AgentForm.tsx:459-471     state==='unavailable' ⇒ disabled: true
-//   packages/backend/src/services/agentResourceIntegrity.ts:496-511 displayRef：可见但不可用 ⇒ 'unavailable'
+//   packages/backend/src/modules/resource-catalog/application/agents/agentResourceIntegrity.ts displayRef：可见但不可用 ⇒ 'unavailable'
 //   packages/backend/src/services/skillBootVerify.ts:293-301   live 树与已提交版本不一致 ⇒ 本次启动隔离
-//   packages/backend/src/services/skill.ts:75-83               隔离的技能从 /api/skills 里消失
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill.ts#listSkills  隔离的技能从 /api/skills 里消失
 //
 // ## 执行模型
 //

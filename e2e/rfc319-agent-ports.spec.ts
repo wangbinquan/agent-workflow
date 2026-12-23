@@ -16,7 +16,7 @@
 //   * required 的 true/false 存反 ⇒ 启动表单把用户没勾的端口全判成必填
 //     （agent-ports.ts:77-88 的注释记的就是这次事故）；
 //   * branchPorts 没落库 ⇒ 代理在运行期发 active="false" 会被判协议违规
-//     （packages/backend/src/services/runner.ts:2163-2178），任务直接 failed。
+//     （packages/backend/src/modules/task-execution/application/taskAgentRun.ts#runNode），任务直接 failed。
 //
 // ## 为什么现有用例挡不住
 //
@@ -44,7 +44,7 @@
 //   * branchPorts 后端拒收未声明端口：
 //     packages/backend/src/modules/resource-catalog/infrastructure/agentBranchPorts.ts#assertBranchPortsDeclared
 //   * 运行期未声明分支端口 ⇒ failureCode='branch-port-not-declared'：
-//     packages/backend/src/services/runner.ts:2163-2178
+//     packages/backend/src/modules/task-execution/application/taskAgentRun.ts#runNode
 //   * 详情页 clean-follow（AGENT-17 的前提）：
 //     packages/frontend/src/routes/agents.detail.tsx:96；
 //     packages/frontend/src/hooks/useDraftFromQuery.ts:118-129

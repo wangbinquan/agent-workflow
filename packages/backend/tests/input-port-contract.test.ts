@@ -1,7 +1,7 @@
 import { initializeTaskWorkspace } from './helpers/taskWorkspaceFixture'
 // RFC-004 regression: an input node's output port name MUST equal its
 // `inputKey`, and the value routed to that port MUST be `task.inputs[inputKey]`.
-// If this goes red, check scheduler.ts:319 and workflow.validator.ts around
+// If this goes red, check modules/task-execution/engine/node/input/runInputNode.ts#runInputNode and workflow.validator.ts around
 // the input-key-not-declared block in lock-step — they encode the same
 // contract from opposite ends (runtime vs static).
 //

@@ -39,14 +39,14 @@ const REPO_ROOT = join(import.meta.dirname, '../../..')
  * `util/paths`; the matcher names their current location.
  */
 const FORBIDDEN_INNER_LAYER_IMPORTS =
-  /from ['"](?:node:(?:fs|path)|hono|@\/(?:platform\/persistence\/sqlite\/|services|routes|bootstrap|platform\/configuration\/installationPaths))/
+  /from ['"](?:node:(?:fs|path)|hono|@\/(?:platform\/persistence\/sqlite\/|bootstrap|platform\/configuration\/installationPaths))/
 /**
  * What the backup / restore routes may not import. The migrations folder (RFC-573) and the installation paths
  * (RFC-574) left `util/`; RFC-574 points the matcher at their current locations, which the `util/` spelling had stopped
  * matching after the first move.
  */
 const FORBIDDEN_ROUTE_IMPORTS =
-  /from ['"](?:node:(?:fs|path)|@\/(?:platform\/persistence\/sqlite\/|services|server|platform\/configuration\/installationPaths|platform\/persistence\/migration\/migrationsFolder))/
+  /from ['"](?:node:(?:fs|path)|@\/(?:platform\/persistence\/sqlite\/|platform\/configuration\/installationPaths|platform\/persistence\/migration\/migrationsFolder))/
 const localContext = Object.freeze({}) as LocalSystemOperationContext
 const artifactRef = Object.freeze({}) as RestoreArtifactRef
 
@@ -323,8 +323,6 @@ describe('RFC-346 System Operations contracts', () => {
       "import { join } from 'node:path'",
       "import { Hono } from 'hono'",
       "import { openDb } from '@/platform/persistence/sqlite/databaseClient'",
-      "import { runBackup } from '@/services/backup'",
-      "import { mountRoutes } from '@/routes/registry'",
       "import { createComposedApp } from '@/bootstrap/httpApplication'",
       "import { Paths } from '@/platform/configuration/installationPaths'",
     ])

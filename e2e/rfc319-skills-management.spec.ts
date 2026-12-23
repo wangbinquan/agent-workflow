@@ -89,10 +89,10 @@
 //   packages/frontend/src/components/SkillFileTree.tsx:127-131 isPathReadonly（readonlyPaths + 词法判定）
 //   packages/frontend/src/components/SkillFileTree.tsx:213-224 只有非只读路径才渲染「Mark for deletion」
 //   packages/shared/src/skill-md.ts:35-44                      isProtectedSkillMainFile（前后端共用的词法闸）
-//   packages/backend/src/services/skill.ts:934-951             assertNotSkillMainFile → ConflictError('skill-md-protected')
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skill.ts  assertNotSkillMainFile → ConflictError('skill-md-protected')
 //   packages/frontend/src/components/skill/SkillVersionHistory.tsx:128-183  版本行 / current 标记 / Compare 按钮
 //   packages/frontend/src/components/skill/SkillVersionHistory.tsx:190-208  diff 弹窗
-//   packages/backend/src/services/skillVersion.ts:132-160      gitStyleDirDiff：真 unified diff
+//   packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillVersion.ts  gitStyleDirDiff：真 unified diff
 //   packages/frontend/src/components/split/ResourceSplitPage.tsx:362-399    split-count / split-search / split-empty
 //   packages/frontend/src/lib/resource-card-filter.ts:10-21    过滤面 = title ∪ subtitle ∪ searchText
 //   packages/frontend/src/routes/skills.tsx:51-55              技能卡片的 searchText（版本号 / private / 拥有者）
@@ -693,7 +693,7 @@ test('RFC-319 RES-12: 版本历史列出每一版并标出当前版，对比弹�
     '干净的技能也进不去 History ⇒ 用户永远看不到自己改过什么',
   ).toBeVisible()
 
-  // 版本行按 versionIndex 倒序（services/skillVersion.ts:762-764），所以第 0 行是最新的 v2。
+  // 版本行按 versionIndex 倒序（modules/resource-catalog/infrastructure/legacy/skillVersion.ts#listSkillVersions），所以第 0 行是最新的 v2。
   // 「当前版」标记要认那枚 chip 本身，不能拿整行文本找 'current'——历史行上的按钮文案
   // 「Compare to current」里也有这个词，那样断言会永远为真 / 永远为假。
   const rows = historyPanel.locator('tbody tr')

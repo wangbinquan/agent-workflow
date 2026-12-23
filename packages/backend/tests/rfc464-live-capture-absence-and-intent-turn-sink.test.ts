@@ -4,11 +4,11 @@
 // ① task-execution 的 `taskAgentRun` 不再借 opencode 驱动的 no-op 句柄去补 runtime-management 合同里的可选能力：不取驱动注册表
 //    （`@/services/runtime`；RFC-492 后是 runtime-management 的 `infrastructure/drivers`）、
 //    源码不含 `NOOP_HANDLE`，两处 stop 是可选调用，会话捕获的去重表只在有句柄时带上（census AST + 源码锚点，带负对照）。
-// ② intent 的 application 层零取 `@/services/`；系统代理运行端口不再反取 application 层的 sink 类，`eventSink` 是端口自己声明的接口。
+// ② 系统代理运行端口不再反取 application 层的 sink 类，`eventSink` 是端口自己声明的接口。
 // ③ intent 声明的 sink 合同与 runtime-management 的会话事件 sink 是同一份：联合类型双向相等，四个成员按严格函数类型可互换（方法写法是双变的，
 //    单靠赋值检查锁不住参数收窄）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type {
   IntentTurnCaptureIncompleteReason,
@@ -23,18 +23,13 @@ import type {
   SystemAgentEventSinkV1,
 } from '@/modules/runtime-management/application/ports/agentSessionEvents'
 import type { IntentTurnSessionEventSink } from '@/modules/intent/application/turnSession'
-import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
+import { importEdges, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 const TASK_AGENT_RUN = join(SRC, 'modules/task-execution/application/taskAgentRun.ts')
 const INTENT_PORT = join(SRC, 'modules/intent/application/ports/intentSystemAgent.ts')
 const slash = (path: string) => path.split('\\').join('/')
-
-function walk(dir: string): string[] {
-  if (!existsSync(dir)) return []
-  return repoTsFiles(dir)
-}
 
 const specifiersOf = (path: string) => {
   const unit = sourceUnit(slash(relative(REPO_ROOT, path)), readFileSync(path, 'utf8'))
@@ -61,28 +56,9 @@ describe('RFC-464 —— 无实时捕获按缺席处理', () => {
       '...(livePoller === undefined\n              ? {}\n              : { alreadyInsertedPartIds: livePoller.stats().insertedPartIdsBySession }),',
     )
   })
-
-  test('负对照：判据认得出经驱动注册表取的写法', () => {
-    const probe = sourceUnit(
-      'packages/backend/src/modules/task-execution/application/probe.ts',
-      "import { NOOP_HANDLE } from '@/modules/runtime-management/infrastructure/drivers'\n",
-    )
-    expect(importEdges(probe).map((edge) => edge.specifier)).toEqual([
-      '@/modules/runtime-management/infrastructure/drivers',
-    ])
-  })
 })
 
 describe('RFC-464 —— intent 自持轮次事件 sink 合同', () => {
-  test('intent 的 application 层零取 @/services/', () => {
-    const offenders = walk(join(SRC, 'modules/intent/application')).flatMap((path) =>
-      specifiersOf(path)
-        .filter((specifier) => specifier.startsWith('@/services/'))
-        .map((specifier) => `${slash(relative(SRC, path))} -> ${specifier}`),
-    )
-    expect(offenders).toEqual([])
-  })
-
   test('系统代理运行端口不再反取 application 层的 sink 类', () => {
     const specifiers = specifiersOf(INTENT_PORT)
     expect(specifiers).not.toContain('../turnSession')

@@ -27,16 +27,16 @@
 //
 // 判据源码位置（纯文本引用，禁 GitHub 外链——外链会被 CI 的 markdown link check
 // 逐条请求，见 CLAUDE.md §opencode 源码自取规则）：
-//   packages/backend/src/services/intent/session.ts:82-99       canReadIntentSession + 404 同形装载
-//   packages/backend/src/services/intent/session.ts:111         列表 all=1 只对 intent:audit 生效
+//   packages/backend/src/modules/intent/application/session.ts  canReadIntentSession + 404 同形装载
+//   packages/backend/src/modules/intent/application/session.ts#listIntentSessionsForActor  列表 all=1 只对 intent:audit 生效
 //   packages/backend/src/services/intent/session.ts:446-453     assertWritable：非 owner→404、已归档→409
 //   packages/backend/src/services/intent/session.ts:834-836     addIntentMount：不可见资源 → resource-not-found
-//   packages/backend/src/services/intent/session.ts:963-965     setIntentSessionStatus：归档/重开 owner-only
-//   packages/backend/src/services/intent/session.ts:1027-1029   provenance：非本人会话的行被过滤掉
+//   packages/backend/src/modules/intent/application/session.ts  setIntentSessionStatus：归档/重开 owner-only
+//   packages/backend/src/modules/intent/application/session.ts#listIntentProvenanceForActor  provenance：非本人会话的行被过滤掉
 //   packages/backend/src/routes/intentSessions.ts:241           includeOwner = all && canAuditIntentSessions
-//   packages/backend/src/routes/intentSessions.ts:479-486       详情：ownerUserId 仅在「不是本人」时下发
+//   packages/backend/src/modules/intent/application/sessionDetail.ts#projectIntentSessionDetail  详情：ownerUserId 仅在「不是本人」时下发
 //   packages/backend/src/routes/intentSessions.ts:910-915       cancel-turn：审计读旁路不延伸到写
-//   packages/backend/src/services/resourceAcl.ts:199-201        canAuditIntentSessions = intent:audit
+//   packages/backend/src/modules/intent/domain/sessionAudit.ts  canAuditIntentSessions = intent:audit
 //   packages/shared/src/schemas/permission.ts:1030-1058         USER_BASELINE 含 intent:read/write
 //   packages/shared/src/schemas/permission.ts:914-923           GUEST_BASELINE 不含 intent:*
 //   packages/frontend/src/routes/intent.detail.tsx:95-98        isAuditView / canManageLifecycle / canEdit
@@ -265,7 +265,7 @@ test('INTENT-45 非成员看他人会话与看不存在的会话：状态码、�
     role: 'user',
   })
 
-  // 标题就是消息原文（services/intent/session.ts:279 title = message.slice(0, 80)），
+  // 标题就是消息原文（modules/intent/application/session.ts#createIntentSessionInternal title = message.slice(0, 80)），
   // 挑一个绝不会碰巧出现在别处的串，这样「carol 的 DOM 里不含它」是个真断言。
   const aliceGoal = 'rfc319-i45-secret-goal build a private auditing pipeline'
   const session = await createSession(alice.sessionToken, aliceGoal)

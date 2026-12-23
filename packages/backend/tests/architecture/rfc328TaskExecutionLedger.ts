@@ -262,7 +262,7 @@ export function classifyTaskExecutionAuthority(input: {
   if (
     (input.file === `${MODULE_PREFIX}task-execution/infrastructure/taskDeletionParticipant.ts` &&
       ['deleteRoot', 'recomputeAncestors'].includes(input.callable)) ||
-    /sqliteTerminalMaintenance|terminalMaintenanceClaim|terminalMaintenancePersistence|taskArchive|taskDelete|services\/eventsArchive\.ts|services\/gc\.ts|services\/lifecycleRepair\//.test(
+    /sqliteTerminalMaintenance|terminalMaintenanceClaim|terminalMaintenancePersistence|taskArchive|taskDelete/.test(
       value,
     )
   ) {
@@ -308,11 +308,7 @@ export function classifyTaskExecutionAuthority(input: {
     }
   }
 
-  if (
-    /modules\/task-execution\/application\/applySourceTerminationEffect\.ts|services\/task\.ts#cancelTask|services\/terminalSweep\.ts/.test(
-      value,
-    )
-  ) {
+  if (/modules\/task-execution\/application\/applySourceTerminationEffect\.ts/.test(value)) {
     return {
       authorityKind: 'control-revision',
       controlSubtype: 'terminal-control',
@@ -321,41 +317,7 @@ export function classifyTaskExecutionAuthority(input: {
     }
   }
   if (
-    /services\/clarify\/seal\.ts|services\/review\.ts#submitReviewDecisionUnlocked|services\/taskQuestionDispatch\.ts|services\/workgroup\/(?:configActions|lifecycle)\.ts/.test(
-      value,
-    )
-  ) {
-    return {
-      authorityKind: 'control-revision',
-      controlSubtype: 'gate-control',
-      revisionPredicate: 'task-scoped-decision-transaction-and-row-cas',
-      requiredBrandedProof: 'GateDecisionTransaction',
-    }
-  }
-  if (
-    /services\/lifecycle\.ts|services\/limits\.ts|services\/recoveryBreaker\.ts|services\/repoCredentials\.ts/.test(
-      value,
-    )
-  ) {
-    return {
-      authorityKind: 'control-revision',
-      controlSubtype: 'continuation-admission',
-      revisionPredicate: 'task-lifecycle-or-metadata-cas',
-      requiredBrandedProof: 'CanonicalControlTransaction',
-    }
-  }
-  if (/services\/humanGateContinuationEffects\.ts#releaseClarifyConvergenceForRetry/.test(value)) {
-    return {
-      authorityKind: 'worker-epoch',
-      controlSubtype: null,
-      revisionPredicate: 'exact-intent-task-kind-claimed-epoch-and-state',
-      requiredBrandedProof: 'OwnershipToken+ExactClaimedIntentFence',
-    }
-  }
-  if (
-    /services\/humanGateContinuationEffects\.ts#projectWorkspaceRollbackTx|modules\/task-execution\/application\/drive\/gateContinuationEffectStep\.ts#run/.test(
-      value,
-    )
+    /modules\/task-execution\/application\/drive\/gateContinuationEffectStep\.ts#run/.test(value)
   ) {
     return {
       authorityKind: 'worker-epoch',
@@ -373,7 +335,7 @@ export function classifyTaskExecutionAuthority(input: {
       ['record', 'recordNodeRunInputsInTx'].includes(input.callable)) ||
     (input.file === `${MODULE_PREFIX}task-execution/infrastructure/taskPreparationParticipant.ts` &&
       input.callable === 'writeWorkspace') ||
-    /modules\/task-execution\/engine\/node\/(?:script\/(?:runScriptNode|runOneScriptAttempt)|code-host-call\/(?:runCodeHostCallNode|codeHostCallNodeExecutor)|input\/(?:runInputNode|inputNodeExecutor)|output\/(?:runOutputNode|outputNodeExecutor)|review\/reviewNodeExecutor|clarify\/(?:clarifyNodeExecutor|settleIdleClarify)|clarify-cross-agent\/(?:runCrossClarifyNode|crossClarifyNodeExecutor)|call-workflow\/callWorkflowNodeExecutor|call-workgroup\/callWorkgroupNodeExecutor|shared\/child-call\/(?:runChildCallNode|launchChildCall)|shared\/resolveMergeConflicts)\.ts|modules\/task-execution\/engine\/kernel\/(?:isolation|merge|isolationCleanup|nodeRunLedger)\.ts|services\/(?:runner|scheduler|nodeRunMint|runtimeSessionLease)\.ts|modules\/task-execution\/composition\/(?:wrapperMechanics|wrapperRunLifecycle|codeHostNodeExecution|virtualIoNodeExecution|humanGateNodeExecution|nodeBranchActivation|childCallNodeExecution)\.ts|modules\/task-execution\/application\/nodeBranchActivation\.ts|services\/runtime\/(?:opencode|claudeCode)\/(?:sessionCapture|subagentLiveCapture)\.ts|services\/review\.ts#dispatchReviewNodeUnlocked|modules\/collaboration\/infrastructure\/humanGateOpenParticipant\.ts#project(?:Review|Clarify)GateOpen|services\/workgroup\/rounds\.ts|services\/task\.ts#persistPreparedProjection/.test(
+    /modules\/task-execution\/engine\/node\/(?:script\/(?:runScriptNode|runOneScriptAttempt)|code-host-call\/(?:runCodeHostCallNode|codeHostCallNodeExecutor)|input\/(?:runInputNode|inputNodeExecutor)|output\/(?:runOutputNode|outputNodeExecutor)|review\/reviewNodeExecutor|clarify\/(?:clarifyNodeExecutor|settleIdleClarify)|clarify-cross-agent\/(?:runCrossClarifyNode|crossClarifyNodeExecutor)|call-workflow\/callWorkflowNodeExecutor|call-workgroup\/callWorkgroupNodeExecutor|shared\/child-call\/(?:runChildCallNode|launchChildCall)|shared\/resolveMergeConflicts)\.ts|modules\/task-execution\/engine\/kernel\/(?:isolation|merge|isolationCleanup|nodeRunLedger)\.ts|modules\/task-execution\/composition\/(?:wrapperMechanics|wrapperRunLifecycle|codeHostNodeExecution|virtualIoNodeExecution|humanGateNodeExecution|nodeBranchActivation|childCallNodeExecution)\.ts|modules\/task-execution\/application\/nodeBranchActivation\.ts|modules\/collaboration\/infrastructure\/humanGateOpenParticipant\.ts#project(?:Review|Clarify)GateOpen/.test(
       value,
     )
   ) {

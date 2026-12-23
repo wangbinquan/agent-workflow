@@ -747,7 +747,7 @@ describe('rule 4b: review node (RFC-005)', () => {
     // 2026-05-22 UI bug fix: this warning used to fire when
     // rerunnableOnReject was empty, with the misleading message
     // "reject will have nothing to re-run". But the runtime
-    // (services/review.ts:1254 — "direct upstream always rerunnable,
+    // (modules/collaboration/application/review/reviewDecision.ts#planRerun — "direct upstream always rerunnable,
     // regardless of config") always adds dv.sourceNodeId into the rerun
     // set, so empty is fully functional. The warning had no semantic
     // value (false claim + spurious noise) and was removed; this test

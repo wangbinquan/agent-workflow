@@ -342,7 +342,7 @@ async function seedFixtures(): Promise<void> {
   const base = now - 60 * 60 * 1000
   const at = (i: number): number => base + i * 60_000
   // pending 行的 next_run_at 推到一小时后：1Hz worker 的 SELECT 条件是
-  // `status='pending' AND next_run_at <= now`（memoryDistillScheduler.ts:287-292），
+  // `status='pending' AND next_run_at <= now`（modules/memory/infrastructure/memoryDistillWorkStore.ts#DrizzleMemoryDistillWorkStore），
   // 远期值让这些行在整个用例期间原地不动。
   const far = now + 60 * 60 * 1000
 

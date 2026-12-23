@@ -11,18 +11,18 @@ import { liveSqlitePath, liveSqliteGeneration } from './storage'
 //   * doctor 的检查清单与顺序 → `packages/backend/src/cli/doctor.ts:28-89`；
 //     排版 `  ✓/✗ <name>: <message>` 与收尾结论 → 同文件 `516-523`；
 //     退出码由 `packages/backend/src/main.ts:96-101` 决定（任一项 ok=false → 1）。
-//   * 各诊断项：git 地板 `doctor.ts:269-286`（`MIN_GIT_VERSION` 见
+//   * 各诊断项：git 地板 `modules/system-operations/domain/doctorDiagnostics.ts#evaluateGitCheck`（`MIN_GIT_VERSION` 见
 //     `platform/workspace/local/gitVersion.ts:60-68`）、ssh 忠告 `doctor.ts:314-326`、
-//     secret 权限 `doctor.ts:393-441`、migrations `doctor.ts:473-514`、
+//     secret 权限 `modules/system-operations/infrastructure/local/doctorDiagnostics.ts`、migrations `modules/system-operations/domain/doctorDiagnostics.ts#evaluateMigrationsStatus`、
 //     provider-aware DB 完整性 `doctor.ts:111-183` 与
 //     `platform/persistence/databaseOperationalAdapter.ts`、备份健康 `doctor.ts:170-198`、
-//     密封凭据 `doctor.ts:98-149`、lifecycle `doctor.ts:214-262`。
+//     密封凭据 `modules/system-operations/infrastructure/local/doctorDiagnostics.ts`、lifecycle `doctor.ts:214-262`。
 //   * `db compact` 的三态与停机闸门 → `packages/backend/src/cli/dbCompact.ts` 与
 //     `platform/persistence/offlineCompaction.ts`；
 //     `db` 子命令用法 / 退出码 → `main.ts:105-114`。
 //   * Epoch-2 rollback window → modules/system-operations/application/epochSwitch/rollback.ts.
 //   * 隐藏子命令 `__git-credential` 的协议 → `main.ts:55-66` 与
-//     `util/gitCredentialLease.ts:128-151`（协议 + 规范化 authority + 仓库路径
+//     `platform/execution/local/gitCredentialLease.ts`（协议 + 规范化 authority + 仓库路径
 //     三者全中才回答，其余一律空响应）。
 //
 // 一个刻意的取舍：doctor 的每一项都**单独逼红过**（造坏掉的前置条件、看它是否
@@ -212,7 +212,7 @@ let opencodeShim = ''
 test.beforeAll(async () => {
   test.setTimeout(OPS_TEST_TIMEOUT_MS)
   shimRoot = freshDir('shims')
-  // doctor 的 opencode 一项只是**可用性探针**（`doctor.ts:39-57`：`--version` 退 0
+  // doctor 的 opencode 一项只是**可用性探针**（`modules/system-operations/application/doctorDiagnostics.ts#runDoctorDiagnostics`：`--version` 退 0
   // 即可）。e2e 的编译桩不认 `--version`，所以这里给一个只回答版本的替身——否则
   // 「全绿」这一档根本造不出来，而「全绿 ⇒ 退出 0」正是 OPS-010 的核心。
   opencodeShim = writeShim(shimRoot, 'opencode', 'echo "opencode 9.9.9"\n')
@@ -392,7 +392,7 @@ test('RFC-319 OPS-011: ssh 只是可选前置——缺了要说清后果与装�
   const shims = freshDir('sshshim')
   try {
     // 在场：把 banner 也用替身固定下来，免得这条断言实际上在测跑测试的那台机器
-    //（`ssh -V` 把 banner 写 stderr 并退 0，见 `doctor.ts:336`）。
+    //（`ssh -V` 把 banner 写 stderr 并退 0，见 `modules/system-operations/infrastructure/local/doctorDiagnostics.ts#checkSsh`）。
     writeShim(shims, 'ssh', 'echo "OpenSSH_9.9p1 rfc319-probe" >&2\nexit 0\n')
     const present = runCli(home, ['doctor'], { PATH: pathWithShims(shims) })
     expect(
@@ -596,7 +596,7 @@ test('RFC-319 OPS-011: 密封的仓库凭据解不开 / secret.key 丢失，doct
       '一个还没存过任何仓库凭据的 home 上，这一项不明说 ⇒ 后面出现的任何数字都无从对照',
     ).toBe('no sealed credentials')
 
-    // 空串 / NULL 的密文不是「解不开的凭据」，是「压根没存凭据」（`doctor.ts:109`
+    // 空串 / NULL 的密文不是「解不开的凭据」，是「压根没存凭据」（`modules/source-control/infrastructure/sealedRepositoryUrls.ts#listSealedRepositoryUrls`
     // 的过滤条件）。把它们算进来会让每一台用 ssh 远端的机器凭空多出一堆告警。
     runSqlite(
       dbPathOf(home),
@@ -1367,7 +1367,7 @@ test('RFC-319 OPS-X8: __git-credential 只回答协议 / 主机 / 仓库路径�
       { mode: 0o600 },
     )
 
-    // 与生产装配同形（`util/gitCredentialLease.ts:188-203`）：先清空继承来的
+    // 与生产装配同形（`platform/execution/local/gitCredentialLease.ts#leaseTargetBoundGitCredential`）：先清空继承来的
     // helper 链，再挂上自己这一条；`useHttpPath=true` 是路径能进请求的前提。
     const helper = `!'${defaultBinaryPath()}' '__git-credential'`
     const askpass = join(scratch, 'no-askpass-here')

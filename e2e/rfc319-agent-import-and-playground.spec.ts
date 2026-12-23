@@ -75,16 +75,16 @@
 //   packages/frontend/src/lib/agent-import-merge.ts:47-69               importOrphanSidecarConflicts
 //   packages/frontend/src/components/AgentImportDialog.tsx:725-745      端口冲突横幅 + 「去修端口」
 //   packages/frontend/src/routes/agents.detail.tsx:224-238              代理导出入口的 fence 与禁用条件
-//   packages/backend/src/routes/resourcePackages.ts:117-155             parseRootFence：数值域 + 空串拒绝
-//   packages/backend/src/services/resourcePackage/export.ts:249-282     给全 / 不认识 / 不相等 三条闸
-//   packages/backend/src/services/resourcePackage/preview.ts:250-254    agent 的两段式 CAS token
+//   packages/backend/src/modules/resource-catalog/inbound/http/resourcePackageRoutes.ts  parseRootFence：数值域 + 空串拒绝
+//   packages/backend/src/modules/resource-catalog/application/package/export.ts  给全 / 不认识 / 不相等 三条闸
+//   packages/backend/src/modules/resource-catalog/application/package/preview.ts#expectTokenOf  agent 的两段式 CAS token
 //   packages/backend/src/routes/agents.ts:118-135                       内置数字员工模板端点
-//   packages/backend/src/services/digitalEmployeeAgentTemplates.ts:415-423  只回 V2 且 builtin+public
+//   packages/backend/src/modules/development-automation/application/digitalEmployeeAgentTemplates.ts#listDigitalEmployeeAgentTemplates  只回 V2 且 builtin+public
 //   packages/backend/src/modules/resource-catalog/domain/systemResources.ts:58-60              GET /api/agents 剔除 builtin
 //   packages/frontend/src/components/mcps/McpRuntimeTestDialog.tsx:341-370  取消 / 结束两颗按钮的渲染条件
-//   packages/backend/src/services/mcpRuntimeTest.ts:1201-1256           cancel：running ⇒ 记 cancelRequestedAt + abort
-//   packages/backend/src/services/mcpRuntimeTest.ts:216-222             cancelRequested && !ending ⇒ turn=canceled
-//   packages/backend/src/services/mcpRuntimeTest.ts:1281-1321           end：session ⇒ ending / endReason='user'
+//   packages/backend/src/modules/resource-catalog/infrastructure/mcpRuntimeTestPersistence.ts#createMcpRuntimeTestPersistence  cancel：running ⇒ 记 cancelRequestedAt + abort
+//   packages/backend/src/modules/resource-catalog/domain/mcps/runtimeDiagnostics.ts#resultTurnStatus  cancelRequested && !ending ⇒ turn=canceled
+//   packages/backend/src/modules/resource-catalog/infrastructure/mcpRuntimeTestPersistence.ts#createMcpRuntimeTestPersistence  end：session ⇒ ending / endReason='user'
 //   packages/frontend/src/components/fusion/FuseDialog.tsx:112-123      needSkill / needMemories 本地拦截
 //   packages/frontend/src/components/fusion/FuseDialog.tsx:160-187      from-memories 独有的目标技能字段 + 空态
 //   packages/system-mocks/src/runtime/mode-slow.ts:62-73                STUB_OPENCODE_HOLD_FILE 的两个信号

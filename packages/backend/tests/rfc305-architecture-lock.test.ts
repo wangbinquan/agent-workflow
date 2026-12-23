@@ -6,7 +6,7 @@ import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { relative, resolve, join } from 'node:path'
 import { PERMISSIONS, SYSTEM_DOMAIN_POINTS } from '@agent-workflow/shared'
 import ts from 'typescript'
@@ -525,10 +525,6 @@ describe('RFC-305 identity-access architecture', () => {
     expect(roleRevisionWriters).toEqual([
       'packages/backend/src/modules/identity-access/infrastructure/userAccessPersistence.ts',
     ])
-
-    expect(existsSync(resolve(BACKEND_SRC, 'services', 'users.ts'))).toBe(false)
-    const fixture = readFileSync(resolve(BACKEND_SRC, '..', 'tests/helpers/userFixture.ts'), 'utf8')
-    expect(fixture).not.toMatch(/ROLE_PERMISSIONS|user_permission_grants|\.update\(users\)/)
     expect(filesContainingIdentifier(BACKEND_SRC, 'ROLE_PERMISSIONS')).toEqual([])
   }, 20_000)
 

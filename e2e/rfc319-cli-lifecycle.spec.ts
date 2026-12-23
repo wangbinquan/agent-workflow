@@ -13,10 +13,10 @@ import { liveSqlitePath } from './storage'
 //   * `stop` 的四种结局与各自的话 → `packages/backend/src/cli/stop.ts:46-118`；
 //     退出码由 `packages/backend/src/main.ts:71-80` 决定（只有 timeout / forced 非零）。
 //   * `status` 的三态与 running 那一档的排版 → `packages/backend/src/cli/status.ts:22-84`。
-//   * 单实例锁的拒绝文案 → `packages/backend/src/cli/start.ts:322-329`；
+//   * 单实例锁的拒绝文案 → `packages/backend/src/modules/system-operations/infrastructure/local/nativeDaemonStartupLease.ts#createNativeDaemonStartupLease`；
 //     锁文件本身（`.daemon.lock`，首行是 PID）→ `packages/backend/src/platform/execution/local/daemonLock.ts:47-95`
 //     与 `packages/backend/src/platform/configuration/installationPaths.ts`（`Paths.lock` / `daemonInfo` / `controlFile`）。
-//   * `/health` 的载荷字段 → `packages/backend/src/routes/health.ts:36-68`。
+//   * `/health` 的载荷字段 → `packages/backend/src/modules/system-operations/inbound/http/healthRoutes.ts#mountHealthRoutes`。
 //
 // **本文件没有覆盖 OPS-007（stop 超时 / 强杀时诚实上报非优雅停机）**，原因写在
 // 文件末尾的「未覆盖」注释里——那是一个 e2e 侧的硬墙，不是忘了写。

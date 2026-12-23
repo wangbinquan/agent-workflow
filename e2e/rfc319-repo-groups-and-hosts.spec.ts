@@ -28,7 +28,7 @@
 //     整个巨仓检出来，只读掉了就意味着 agent 的改动会被真的提交推送出去。
 //   * REPO-34 代码平台连接是所有 code-host 调用与托管推送的凭据源。它有两个易错点：
 //     token 只能进不能出（读面只回尾 4 位），以及「测试连接」不能拿**草稿值**的成功
-//     给已保存的坏配置盖绿勾（codeHosts.ts:160-170）。
+//     给已保存的坏配置盖绿勾（modules/integration/application/codeHostConnectionTest.ts#testCodeHostConnection）。
 //   * REPO-36 两个 GitLab 专属选项都是安全相关：前缀集合决定「哪些 clone URL 算这套
 //     凭据的」，rejectUnauthorized 决定要不要验证书。前者放进一个带凭据 / 带 query 的
 //     串就等于把 token 写进设置读面，后者对 GitHub 放行就等于「保存成功但实际仍校验」
@@ -52,8 +52,8 @@
 //   packages/shared/src/repoGroupLayout.ts:277-291                       同一定义内节点路径大小写折叠查重
 //   packages/shared/src/repoGroupLayout.ts:513-534                       超深度 / 成环 / 遍历预算
 //   packages/shared/src/repoGroupLayout.ts:579-593                       同一挂载点被两个仓占用
-//   packages/backend/src/services/task.ts:1810-1848                      subdir → sparse checkout，且检出为空要报错
-//   packages/backend/src/services/task.ts:2455-2462                      ref/subdir/readonly 落进 task_repos
+//   packages/backend/src/modules/source-control/infrastructure/workspaceMaterializer.ts  subdir → sparse checkout，且检出为空要报错
+//   packages/backend/src/modules/task-execution/infrastructure/deferredRepositoryPreparation.ts#taskRepoRowsFor  ref/subdir/readonly 落进 task_repos
 //   packages/backend/src/services/scheduler.ts:2124-2143                 只读成员脏检查（每条终态路径都跑，干净写 0）
 //   packages/backend/src/modules/integration/application/codeHostConnectionTest.ts:14-49 测试连接回落已存值；草稿值的结果不回写
 //   packages/backend/src/modules/integration/domain/codeHostTlsPolicy.ts:11-23 rejectUnauthorized=false 仅 GitLab

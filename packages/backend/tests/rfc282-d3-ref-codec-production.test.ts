@@ -89,25 +89,6 @@ describe('RFC-282 D3 — call domain', () => {
     expect(ast.k).toBe('call')
     expect(encodeCallRef(ast)).toEqual(wire)
   })
-
-  test('freezeCallClosure walks on the call codec (source wiring)', () => {
-    const text = readFileSync(
-      // RFC-466: the freeze-walk oracle moved from task-execution infrastructure into the test helpers.
-      resolve(import.meta.dir, 'helpers/legacyCallClosure.ts'),
-      'utf8',
-    )
-    expect(text).toContain('decodeCallRef')
-    // Both walk layers (root seed + BFS descend) and the workgroup pass go
-    // through the wire→AST converters; the freeze walk reads AST fields.
-    expect(text.split('workflowCallAst(').length - 1).toBeGreaterThanOrEqual(3)
-    expect(text.split('workgroupCallAst(').length - 1).toBeGreaterThanOrEqual(3)
-    expect(text.split('.authoritativeName').length - 1).toBeGreaterThanOrEqual(4)
-    // childClosureSubset's v1 name-keyed fallback legitimately still reads the
-    // wire field (stored v1 closures have no edge keys) — freeze itself does not.
-    const freezeBody = text.slice(text.indexOf('export async function freezeCallClosure'))
-    expect(freezeBody).not.toMatch(/\.workflowName\b/)
-    expect(freezeBody).not.toMatch(/\.workgroupName\b/)
-  })
 })
 
 describe('RFC-282 D3 — leftover second spellings are gone', () => {

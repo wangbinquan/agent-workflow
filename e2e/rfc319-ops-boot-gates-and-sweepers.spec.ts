@@ -36,7 +36,7 @@ import { liveSqlitePath } from './storage'
 //     两个 stage 的判据 → `packages/backend/src/platform/persistence/schema/history/admission.ts`
 //     （历史收据比对与物理目录比对；epoch-1 的 `schemaAdmission.ts` 自 RFC-733 起只在测试支架里）。
 //   * git 地板 → `packages/backend/src/platform/workspace/local/gitVersion.ts:68-85`，
-//     闸门 → `packages/backend/src/cli/start.ts:397-410`。
+//     闸门 → `packages/backend/src/bootstrap/standalone.ts#composeStandaloneProfile`。
 //   * pre-migration 原始备份 → `packages/backend/src/services/backupScheduler.ts:313-330`
 //     与 `platform/persistence/sqlite/rawDbSnapshot.ts:95-190`（字节拷贝，不是逻辑导出）。
 //   * boot auto-resume → `packages/backend/src/cli/start.ts:1488-1526`

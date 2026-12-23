@@ -48,9 +48,9 @@ import { liveSqlitePath } from './storage'
 //   packages/backend/src/modules/system-operations/inbound/http/backupRoutes.ts:11-31  POST /api/backup —— backup:run
 //   packages/backend/src/modules/system-operations/inbound/http/restoreRoutes.ts:30-115  /api/restore 三端点 —— backup:run；无 db.sqlite 的包 400 且不 arm
 //   packages/backend/src/modules/system-operations/inbound/http/maintenanceDiskRoutes.ts:13-38  /api/maintenance/disk{,/cleanup} —— settings:write
-//   packages/backend/src/routes/taskArchive.ts:39-104     POST /api/tasks/archive —— settings:write，`dryRun !== false` 即预览
+//   packages/backend/src/modules/task-execution/inbound/http/taskArchiveRoutes.ts#mountTaskArchiveRoutes  POST /api/tasks/archive —— settings:write，`dryRun !== false` 即预览
 //   packages/backend/src/modules/system-operations/inbound/http/daemonRoutes.ts:14-31  GET /api/daemon —— 有效绑定来自 run-info 文件，不是 config
-//   packages/backend/src/services/maintenanceDisk.ts:73-113  盘点只读 / 清理不可逆
+//   packages/backend/src/modules/system-operations/infrastructure/local/systemMaintenanceDisk.ts  盘点只读 / 清理不可逆
 //   packages/backend/src/services/taskArchive.ts:288-326  可归档树的判据：整树全终态 ∧ max(finishedAt) ≤ cutoff
 //   packages/backend/src/services/taskArchive.ts:495-520  归档审计行（source/actor/tree_count/task_count）
 //   packages/backend/src/services/pendingRestore.ts:75-105 clearPendingRestore / listFailedRestores

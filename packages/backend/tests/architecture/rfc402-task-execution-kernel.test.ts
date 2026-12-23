@@ -1,7 +1,6 @@
 import { buildTaskOwnedEffectEntries } from './rfc328TaskExecutionLedger'
 // RFC-402: imports and construction sites are checked from source, without loading production.
 import { expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
@@ -12,29 +11,17 @@ const PREFIX = 'packages/backend/src/'
 const TE = PREFIX + 'modules/task-execution/'
 const KERNEL = TE + 'engine/kernel/'
 const SCRIPT = TE + 'engine/node/script/'
-const DELETED = [
-  'schedulerAssembly',
-  'taskWriteLocks',
-  'processNodeConcurrency',
-  'taskFanoutPools',
-  'isolatedAgentRun',
-  'nodeIsolation',
-  'taskExecutionParticipants',
-].map((name) => PREFIX + 'services/' + name + '.ts')
 const UNITS = backendUnits(ROOT)
 
 function boundaryViolations(units: readonly SourceUnit[]): string[] {
   const corpus = createGateCorpus(units)
   const violations: string[] = []
   for (const unit of units) {
-    if (DELETED.includes(unit.path)) violations.push('deleted-file:' + unit.path)
     if (unit.path.startsWith(SCRIPT) && /\b(?:TaskMechanicsState|legacyArgs)\b/.test(unit.text))
       violations.push('script-bag:' + unit.path)
   }
   for (const edge of corpus.edges) {
     const target = edge.target
-    if (DELETED.some((path) => target === path || target === path.replace(/\.ts$/, '')))
-      violations.push('deleted-reference:' + edge.from.path)
     if (
       edge.from.path.startsWith(KERNEL) &&
       ![TE + 'domain/', TE + 'application/ports/', KERNEL, PREFIX + 'platform/contracts/'].some(
@@ -47,7 +34,7 @@ function boundaryViolations(units: readonly SourceUnit[]): string[] {
       violations.push('kernel-import:' + edge.from.path + ' -> ' + target)
     if (
       edge.from.path.startsWith(SCRIPT) &&
-      /(?:^|\/)(?:composition|services|infrastructure)\//.test(target)
+      /(?:^|\/)(?:composition|infrastructure)\//.test(target)
     )
       violations.push('script-import:' + edge.from.path + ' -> ' + target)
   }
@@ -97,12 +84,11 @@ function permitViolations(units: readonly SourceUnit[]): string[] {
   return violations.sort()
 }
 
-test('live corpus: deleted services are absent, kernel imports stay inward, script owns its execution', () => {
+test('live corpus: kernel imports stay inward, script owns its execution', () => {
   expect(UNITS.length).toBeGreaterThanOrEqual(2000)
   // RFC-413: + mergeRecovery.ts and wrapperIsolation.ts (pre-drive merge recovery, wrapper iso create / merge-back).
   expect(UNITS.filter((unit) => unit.path.startsWith(KERNEL))).toHaveLength(9)
   expect(UNITS.filter((unit) => unit.path.startsWith(SCRIPT))).toHaveLength(4)
-  for (const path of DELETED) expect(existsSync(resolve(ROOT, path)), path).toBe(false)
   expect(boundaryViolations(UNITS)).toEqual([])
   expect(permitViolations(UNITS)).toEqual([])
 })
@@ -122,7 +108,7 @@ test('negative fixtures: every forbidden kernel target and nested script owner i
       true,
     )
   }
-  for (const target of ['@/services/x', '@/platform/workspace/local/isolation', 'some-package']) {
+  for (const target of ['@/platform/workspace/local/isolation', 'some-package']) {
     expect(
       boundaryViolations([sourceUnit(KERNEL + 'bad.ts', `export * from '${target}'`)]).length,
     ).toBe(1)
@@ -137,25 +123,11 @@ test('negative fixtures: every forbidden kernel target and nested script owner i
       ]).length,
     ).toBe(1)
   }
-  for (const source of [
-    "import { x } from '@/services/x'",
-    'const state: TaskMechanicsState = x',
-    'legacyArgs(state, request)',
-  ])
+  for (const source of ['const state: TaskMechanicsState = x', 'legacyArgs(state, request)'])
     expect(boundaryViolations([sourceUnit(SCRIPT + 'nested/bad.ts', source)]).length).toBe(1)
 })
 
-test('negative fixtures: deleted paths, re-exports, dynamic imports and aliased constructors remain visible', () => {
-  for (const path of DELETED) {
-    const specifier = '@/' + path.slice(PREFIX.length).replace(/\.ts$/, '')
-    expect(boundaryViolations([sourceUnit(path, 'export const x = 1')])).toHaveLength(1)
-    for (const text of [
-      `import { x } from '${specifier}'`,
-      `export * from '${specifier}'`,
-      `const x = import('${specifier}')`,
-    ])
-      expect(boundaryViolations([sourceUnit(TE + 'composition/bad.ts', text)])).toHaveLength(1)
-  }
+test('negative fixtures: aliased constructors and a stray lock map remain visible', () => {
   expect(
     permitViolations([
       sourceUnit(

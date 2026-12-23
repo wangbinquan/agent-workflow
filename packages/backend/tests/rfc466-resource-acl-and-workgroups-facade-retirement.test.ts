@@ -1,16 +1,16 @@
 // RFC-466 — 退役 resourceAcl 与 workgroups 兼容 facade（RFC-294 W9-D 第十三步）。
 //
 // 锁五件事：
-// ① `services/resourceAcl.ts`、`services/workgroups.ts` 不在，src / 用例 / 脚本零 import 它们（census AST，别名与相对路径都认，带负对照）。
+// ① 旧文件不回来、没有人取旧路径，不再由本文件逐条查（RFC-735）：旧的顶层目录由 `architecture/rfc317-module-boundary.test.ts` 的
+//    顶层名单盖住，没有人取的文件由「生产可达」盖住，取一个不存在的文件编译不过。
 // ② 六个原消费方改取 owner 的合同：collaboration 评审写路径用自己的 `CollaborationTaskRolePolicy`；integration 取 resource-catalog
 //    `public/queries`、knowledge-evolution 取 `public/types`；task-execution 的工作流同步两处用 `AgentLaunchResourceOperations.canViewWorkflow`
 //    （实现处转交 resource-catalog 的可见性判定）；`services/taskLaunchGate.ts` 只留生产在用的快照校验。
 // ③ resource-catalog `public/queries` 导出的 `isVisibleToAudienceSnapshot` 就是 domain 里那一个（同一个函数对象）；它的入参带受众
 //    authority 投影，不经 `public/types` 转出（RFC-294 W0-R：authority 类型不得穿过 public/types）。
-// ④ 只剩用例在用的两段代码在用例树里：调用闭包预言与完整启动门不在 src、在 `tests/helpers/`。
+// ④ 只剩用例在用的两段代码不在 src：调用闭包预言与完整启动门。
 // ⑤ facade 退役后失去模块外消费方的两个 public 符号收回（RFC-294 design §3.3）：intent 的 `canAuditIntentSessions` 落 intent
-//    `domain/sessionAudit.ts`（resource-catalog 里那份无人引用的同名副本删除），intent `public/operations.ts` 随之删除（其余四个类型
-//    转出本来就没有消费方）；`callEdgeKey` 退出 resource-catalog `public/queries`。
+//    `domain/sessionAudit.ts`，两个调用方都取它；`callEdgeKey` 退出 resource-catalog `public/queries`。
 import { describe, expect, test } from 'bun:test'
 import type { Permission } from '@agent-workflow/shared'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -19,12 +19,7 @@ import * as publicQueries from '@/modules/resource-catalog/public/queries'
 import * as publicTypes from '@/modules/resource-catalog/public/types'
 import * as resourceAccess from '@/modules/resource-catalog/domain/resourceAccess'
 import { canAuditIntentSessions } from '@/modules/intent/domain/sessionAudit'
-import { importEdges, sourceUnit } from './architecture/census'
-
-const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
-const TESTS = resolve(import.meta.dir)
-const RETIRED = ['services/resourceAcl', 'services/workgroups'] as const
 const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
 
@@ -36,67 +31,6 @@ function walk(dir: string): string[] {
     return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
   })
 }
-
-/** Resolve an import specifier to a `src/`-relative path stem (alias and relative forms), or null. */
-function targetOf(from: string, specifier: string): string | null {
-  if (specifier.startsWith('@/')) return specifier.slice(2)
-  if (!specifier.startsWith('.')) return null
-  const absolute = resolve(from, '..', specifier)
-  const rel = slash(relative(SRC, absolute))
-  return rel.startsWith('..') ? null : rel.replace(/\.[cm]?tsx?$/, '')
-}
-
-function mightReferenceTarget(filePath: string, text: string, target: string): boolean {
-  const parts = target.split('/')
-  const base = parts[parts.length - 1]!
-  if (!text.includes(base)) return false
-  if (parts.length >= 2) {
-    const dir = parts.slice(0, -1).join('/')
-    const parentDir = parts[parts.length - 2]!
-    if (!slash(relative(SRC, filePath)).startsWith(`${dir}/`) && !text.includes(parentDir)) {
-      return false
-    }
-  }
-  return true
-}
-
-const importsOf = (files: readonly string[], targets: readonly string[]) =>
-  files.flatMap((path) => {
-    const text = readFileSync(path, 'utf8')
-    if (!targets.some((target) => mightReferenceTarget(path, text, target))) return []
-    const unit = sourceUnit(slash(relative(REPO_ROOT, path)), text)
-    return importEdges(unit)
-      .map((edge) => targetOf(path, edge.specifier))
-      .filter((target): target is string => target !== null)
-      .filter((target) => targets.includes(target))
-      .map((target) => `${slash(relative(REPO_ROOT, path))} -> ${target}`)
-  })
-const importsOfRetired = (files: readonly string[]) => importsOf(files, RETIRED)
-
-describe('RFC-466 —— 两个兼容 facade 退役', () => {
-  test('两个 facade 文件不在', () => {
-    for (const facade of RETIRED)
-      expect([facade, existsSync(join(SRC, `${facade}.ts`))]).toEqual([facade, false])
-  })
-
-  test('src、用例与脚本零 import 它们', () => {
-    expect(importsOfRetired(walk(SRC))).toEqual([])
-    expect(importsOfRetired(walk(TESTS))).toEqual([])
-    expect(importsOfRetired(walk(resolve(REPO_ROOT, 'scripts')))).toEqual([])
-  }, 60_000)
-
-  test('负对照：判据认得出别名与相对路径', () => {
-    const probe = join(SRC, 'modules', 'collaboration', 'infrastructure', 'probe.ts')
-    expect(targetOf(probe, '@/services/resourceAcl')).toBe('services/resourceAcl')
-    expect(targetOf(probe, '../../../services/workgroups')).toBe('services/workgroups')
-    expect(targetOf(probe, '../../../services/workgroupsExtra')).toBe('services/workgroupsExtra')
-    const unit = sourceUnit(
-      'packages/backend/src/modules/collaboration/infrastructure/probe.ts',
-      "import { resolveTaskRole } from '@/services/resourceAcl'\n",
-    )
-    expect(importEdges(unit).map((edge) => edge.specifier)).toEqual(['@/services/resourceAcl'])
-  })
-})
 
 describe('RFC-466 —— 原消费方改取 owner 的合同', () => {
   test('collaboration 评审写路径用自己的任务角色端口', () => {
@@ -173,14 +107,7 @@ describe('RFC-466 —— 原消费方改取 owner 的合同', () => {
 })
 
 describe('RFC-466 —— 只剩用例在用的代码在用例树里', () => {
-  test('调用闭包预言与完整启动门不在 src、在 tests/helpers/', () => {
-    expect(
-      existsSync(join(SRC, 'modules/task-execution/infrastructure/legacyCallClosure.ts')),
-    ).toBe(false)
-    const oracle = readFileSync(join(TESTS, 'helpers/legacyCallClosure.ts'), 'utf8')
-    expect(oracle).toContain('export async function freezeCallClosure(')
-    const gate = readFileSync(join(TESTS, 'helpers/workflowLaunchGate.ts'), 'utf8')
-    expect(gate).toContain('export async function assertWorkflowLaunchable(')
+  test('调用闭包预言与完整启动门不在 src', () => {
     const productionDefiners = walk(SRC).filter((path) =>
       /export async function (?:freezeCallClosure|assertWorkflowLaunchable)\(/.test(
         readFileSync(path, 'utf8'),
@@ -191,11 +118,7 @@ describe('RFC-466 —— 只剩用例在用的代码在用例树里', () => {
 })
 
 describe('RFC-466 —— 失去模块外消费方的两个 public 符号收回', () => {
-  test('intent 的审计判定落在 domain、public/operations.ts 删除且零 import；intent 自己的两个调用方取 domain', () => {
-    expect(existsSync(join(SRC, 'modules/intent/public/operations.ts'))).toBe(false)
-    expect(importsOf([...walk(SRC), ...walk(TESTS)], ['modules/intent/public/operations'])).toEqual(
-      [],
-    )
+  test('intent 的审计判定只看 intent:audit，两个调用方都取 domain 的这一份', () => {
     expect(canAuditIntentSessions({ permissions: new Set<Permission>(['intent:audit']) })).toBe(
       true,
     )
