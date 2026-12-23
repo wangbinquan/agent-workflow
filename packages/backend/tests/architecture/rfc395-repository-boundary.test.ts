@@ -392,7 +392,6 @@ const TASK_RULES: Readonly<Record<string, readonly string[]>> = {
   taskCheckpoint: ['taskCheckpointRefs', 'inheritTaskPreSnapshots'],
   taskRepository: [
     'taskRepositoryCount',
-    'taskBranch',
     'taskRepositoryNodePaths',
     'projectTaskRepositorySurface',
   ],
@@ -471,14 +470,14 @@ test('the task rules RFC-734 took out of the platform have one declaration each,
   // Negative controls: a rule back in the platform (beside its home, or instead of it) is reported.
   const planted = sourceUnit(
     'packages/backend/src/platform/taskRepository.ts',
-    'export function taskBranch(taskId: string) { return taskId }',
+    'export function taskRepositoryCount() { return 1 }',
   )
   const home = 'packages/backend/src/modules/task-execution/domain/taskRepository.ts'
   expect(taskRuleHomeProblems([...units, planted])).toEqual([
-    `taskBranch: ${home}, ${planted.path}`,
+    `taskRepositoryCount: ${home}, ${planted.path}`,
   ])
   expect(taskRuleHomeProblems([...units.filter((unit) => unit.path !== home), planted])).toContain(
-    `taskBranch: ${planted.path}`,
+    `taskRepositoryCount: ${planted.path}`,
   )
   const constant = sourceUnit(
     'packages/backend/src/platform/nodeRunAttempt.ts',
@@ -494,4 +493,19 @@ test('the task rules RFC-734 took out of the platform have one declaration each,
   expect(taskRuleHomeProblems([...units, error])).toEqual([
     `ConcurrentNodeRunTransition: packages/backend/src/modules/task-execution/domain/concurrentNodeRunTransition.ts, ${error.path}`,
   ])
+})
+
+// RFC-735: task-execution and source-control both name a task's own branch, `agent-workflow/<task id>`. Both take the name from
+// `taskBranch` of `packages/shared`; spelled out in nine files, one of them could have changed alone.
+test('no backend file spells the branch of a task itself', () => {
+  const spelled = (units: readonly SourceUnit[]) =>
+    units.filter((unit) => /agent-workflow\/\$\{/.test(unit.text)).map((unit) => unit.path)
+  const units = packageSrcUnits(root, 'backend')
+  expect(units.length).toBeGreaterThanOrEqual(3000)
+  expect(spelled(units)).toEqual([])
+  const planted = sourceUnit(
+    'packages/backend/src/modules/source-control/infrastructure/a.ts',
+    'const ref = `refs/heads/agent-workflow/${task.id}-*`',
+  )
+  expect(spelled([...units, planted])).toEqual([planted.path])
 })

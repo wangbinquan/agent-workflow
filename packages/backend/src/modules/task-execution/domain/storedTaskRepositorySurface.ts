@@ -1,6 +1,6 @@
 // RFC-395 II-a: the stored columns of a task's source and mounts, projected onto the read contract. RFC-734: from
 // `platform/persistence/taskRepositorySurface.ts`; its one SQL expression is in `infrastructure/taskRepositorySql.ts`.
-import { mountDepth, redactGitUrl } from '@agent-workflow/shared'
+import { mountDepth, redactGitUrl, taskBranch } from '@agent-workflow/shared'
 import {
   decodeRequestedSourceJson,
   requestedSourcePrimary,
@@ -8,7 +8,6 @@ import {
 } from './requestedSourceCodec'
 import {
   projectTaskRepositorySurface,
-  taskBranch,
   type RequestedSource,
   type TaskRepositoryMount,
 } from './taskRepository'

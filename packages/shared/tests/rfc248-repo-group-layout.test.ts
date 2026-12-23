@@ -35,6 +35,7 @@ import {
   parentNodePath,
   parseRepoKeyWire,
   repoKeyWire,
+  taskBranch,
   splitRepoPrefix,
   type FlattenableGroup,
   type FlattenableNode,
@@ -544,7 +545,20 @@ describe('orderForMaterialize', () => {
 
 // ── §3.3 分支序号（D14） ────────────────────────────────────────────────────
 
+describe('taskBranch', () => {
+  test('用户点名的分支优先，空串也算点名；没有点名时按任务 id 命名', () => {
+    expect(taskBranch('T1')).toBe('agent-workflow/T1')
+    expect(taskBranch('T1', null)).toBe('agent-workflow/T1')
+    expect(taskBranch('T1', 'feat/x')).toBe('feat/x')
+    expect(taskBranch('T1', '')).toBe('')
+  })
+})
+
 describe('assignBranchNames', () => {
+  test('空串的 workingBranch 等于没有点名', () => {
+    expect(assignBranchNames([{ cachedRepoId: 'a' }], 'T1', '')).toEqual(['agent-workflow/T1'])
+  })
+
   test('不同源仓共用同一个分支名——它们在不同的源仓里，不会撞', () => {
     const names = assignBranchNames([{ cachedRepoId: 'a' }, { cachedRepoId: 'b' }], 'T1')
     expect(names).toEqual(['agent-workflow/T1', 'agent-workflow/T1'])

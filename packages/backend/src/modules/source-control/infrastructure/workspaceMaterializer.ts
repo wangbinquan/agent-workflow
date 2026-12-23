@@ -38,6 +38,7 @@ import {
   orderForMaterialize,
   PLATFORM_WORKSPACE_DIR,
   redactGitUrl,
+  taskBranch,
 } from '@agent-workflow/shared'
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -1148,7 +1149,7 @@ export async function materializeSpaceWithProvider(
           repoUrl: source.repoUrl,
           cachedRepoId: source.cachedRepoId,
           baseBranch: source.baseBranch ?? '',
-          branch: wt.branch !== '' ? wt.branch : `agent-workflow/${taskId}`,
+          branch: wt.branch !== '' ? wt.branch : taskBranch(taskId),
           baseCommit: wt.baseCommit,
           worktreePath: workspaceRefAt(wt.worktreePath),
           worktreeDirName: '',

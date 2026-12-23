@@ -1,5 +1,6 @@
 // Historical Tasks have no preparation journal. Keep their existing reclaim
 // algorithm at the physical owner; journaled Tasks must never enter this path.
+import { taskBranch } from '@agent-workflow/shared'
 import { resolveRepoGroupLayout } from '../application/repositoryGroups'
 import { ConflictError, diagnosticTextOf as diagnosticText } from '@/platform/errors/domainErrors'
 import { withWorktreeRegistryLock } from '@/modules/source-control/infrastructure/local/gitRepository'
@@ -69,8 +70,8 @@ export async function reclaimLegacyWorkspaceArtifacts(
         const listed = await runGit(repository.localPath, [
           'for-each-ref',
           '--format=%(refname)',
-          `refs/heads/agent-workflow/${task.id}`,
-          `refs/heads/agent-workflow/${task.id}-*`,
+          `refs/heads/${taskBranch(task.id)}`,
+          `refs/heads/${taskBranch(task.id)}-*`,
         ])
         for (const ref of listed.stdout
           .split('\n')

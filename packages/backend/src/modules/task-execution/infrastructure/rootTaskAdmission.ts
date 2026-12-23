@@ -13,6 +13,7 @@ import {
   type GitCommitIdentity,
   type Task,
   type TaskStartOptions,
+  taskBranch,
 } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import { definitionAnchorId, projectTaskSubject } from '../domain/taskSubject'
@@ -56,7 +57,7 @@ export function projectLaunchedTask(input: {
   const failed = input.workspace.earlyError !== null
   const branch =
     input.workspace.branch === ''
-      ? (input.task.workingBranch ?? `agent-workflow/${input.taskId}`)
+      ? taskBranch(input.taskId, input.task.workingBranch)
       : input.workspace.branch
   const repository = projectStoredTaskRepositorySurface(
     {
@@ -188,7 +189,7 @@ export function createRootTaskAdmission(
         : null
       const branch =
         preparedWorkspace.branch === ''
-          ? (input.task.workingBranch ?? `agent-workflow/${taskId}`)
+          ? taskBranch(taskId, input.task.workingBranch)
           : preparedWorkspace.branch
       const memberIds = [...new Set(input.task.collaboratorUserIds ?? [])]
       const eventRef = await withSerializableTaskExecution(dependencies.db, async (tx) => {

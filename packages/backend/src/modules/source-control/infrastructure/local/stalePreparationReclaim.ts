@@ -3,6 +3,7 @@
 // `{appHome}/worktrees/{slug}/{taskId}` layout it scans. The body is unchanged except that the three steps task-execution
 // reached through its preparation binding (group members, the registry-locked prune, the stale ref locks) and the mirror
 // lookup are now this module's own calls; the caller's logger is used, so every log line is the same.
+import { taskBranch } from '@agent-workflow/shared'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Logger } from '@/platform/logging/logger'
@@ -125,7 +126,7 @@ export async function reclaimStalePrepArtifacts(
       // 看不到它，必须按前缀直接扫锁文件。只删 60s 之前落的锁，不抢活着的 git。
       const locksCleared = await reclaimStaleRefLocks({
         repoPath: localPath,
-        branchRef: `agent-workflow/${task.id}*`,
+        branchRef: `${taskBranch(task.id)}*`,
         log,
       })
       if (locksCleared > 0) {
@@ -137,8 +138,8 @@ export async function reclaimStalePrepArtifacts(
       const listed = await runGit(localPath, [
         'for-each-ref',
         '--format=%(refname)',
-        `refs/heads/agent-workflow/${task.id}`,
-        `refs/heads/agent-workflow/${task.id}-*`,
+        `refs/heads/${taskBranch(task.id)}`,
+        `refs/heads/${taskBranch(task.id)}-*`,
       ])
       for (const ref of listed.stdout
         .split('\n')

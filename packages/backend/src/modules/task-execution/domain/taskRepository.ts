@@ -30,10 +30,6 @@ export function taskRepositoryCount(mounts: readonly unknown[]): number {
   return Math.max(1, mounts.length)
 }
 
-export function taskBranch(taskId: string, workingBranch: string | null | undefined): string {
-  return workingBranch ?? `agent-workflow/${taskId}`
-}
-
 /** Preserve explicit empty directories and materialize all mount ancestors once. */
 export function taskRepositoryNodePaths(
   mountPaths: readonly string[],

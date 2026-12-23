@@ -1,3 +1,4 @@
+import { taskBranch } from '@agent-workflow/shared'
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -71,7 +72,7 @@ export function createJournaledWorktreeMaterializer(input: {
     const path =
       options.overrideWorktreePath ??
       join(options.appHome, 'worktrees', repoSlug(options.repoPath), options.taskId)
-    const branch = options.branchName ?? options.workingBranch ?? `agent-workflow/${options.taskId}`
+    const branch = options.branchName ?? taskBranch(options.taskId, options.workingBranch)
     let entry = evidence.worktrees.find((value) => value.intent.worktreePath === path)
     if (
       entry !== undefined &&

@@ -10,7 +10,7 @@
 // is line-parsed; no porcelain v2 / NUL-separated yet — paths with newlines
 // will not survive lsFiles, which we accept as a v1 limitation.
 
-import { redactGitUrl, type GitRef } from '@agent-workflow/shared'
+import { redactGitUrl, taskBranch, type GitRef } from '@agent-workflow/shared'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, realpath, rm, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -752,9 +752,8 @@ export async function createWorktree(opts: CreateWorktreeOptions): Promise<Creat
   const baseCommit = baseRev.stdout.trim()
 
   // RFC-075: a user-specified working branch replaces the default isolation
-  // branch as the worktree's checked-out branch. Omitted → byte-for-byte
-  // legacy behavior (grep guard locks the `agent-workflow/{taskId}` literal).
-  const branch = opts.branchName ?? opts.workingBranch ?? `agent-workflow/${opts.taskId}`
+  // branch as the worktree's checked-out branch.
+  const branch = opts.branchName ?? taskBranch(opts.taskId, opts.workingBranch)
   let cleanup: WorktreeCleanupProvenance
   if (opts.workingBranch) {
     cleanup = await checkoutWorkingBranch({

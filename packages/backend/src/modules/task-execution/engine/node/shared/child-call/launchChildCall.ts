@@ -4,6 +4,7 @@ import {
   type StartTask,
   type TriggerContext,
   type WorkflowNode,
+  taskBranch,
 } from '@agent-workflow/shared'
 import type { IsoHandle } from '../../../../application/ports/isolationHandle'
 import type {
@@ -38,7 +39,7 @@ export function inheritedCallSpace({
     spaceKind: 'inherited' as const,
     taskId: childId,
     worktreePath: singleRoot ? (primary?.isoWorktreePath ?? parentWorktreePath) : iso.containerPath,
-    branch: branch ?? `agent-workflow/${childId}`,
+    branch: taskBranch(childId, branch),
     baseCommit: primary?.baseSnapshot ?? null,
     earlyError: null,
     resolvedSources: [],
@@ -56,7 +57,7 @@ export function inheritedCallSpace({
       repoUrl: null,
       cachedRepoId: null,
       baseBranch: r.baseBranch,
-      branch: branch ?? `agent-workflow/${childId}`,
+      branch: taskBranch(childId, branch),
       baseCommit: r.baseSnapshot ?? null,
       worktreePath: r.isoWorktreePath,
       worktreeDirName: r.mountPath,

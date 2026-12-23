@@ -487,7 +487,7 @@ function childFindings(text: string): string[] {
       "throw new NotFoundError('workflow-not-found'",
       'const members = await activeCollaborators(session, parent.ownerUserId, prepared.collaborators)',
       'const continuationSlotKey = parentRun.continuationSlotKey ?? `legacy-call:${request.parentNodeRunId}`',
-      "const branch = space.branch === '' ? `agent-workflow/${taskId}` : space.branch",
+      "const branch = space.branch === '' ? taskBranch(taskId) : space.branch",
       "await session.admitTransferredWorkspace({ kind: 'call', taskId, worktreePath: space.worktreePath, baseCommit: space.baseCommit, ownerRef: request.parentNodeRunId, })",
       'const { executionLineageId, lineageSlotPathJson } = await session.createTask({',
       'catalogVisibility: parent.catalogVisibility',

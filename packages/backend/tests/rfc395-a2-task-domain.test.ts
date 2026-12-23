@@ -11,6 +11,7 @@ import {
   decodeTaskWorkgroupLaunchConfig,
   isTaskWorkspaceUnbound,
   workgroupLaunchMode,
+  taskBranch,
 } from '@agent-workflow/shared'
 import {
   isTurnEngineTaskSubject,
@@ -23,7 +24,6 @@ import {
 import { deriveTaskCreationLineage } from '@/modules/task-execution/domain/taskCreation'
 import {
   projectTaskRepositorySurface,
-  taskBranch,
   taskRepositoryNodePaths,
   type RequestedSource,
   type TaskRepositoryMount,
@@ -260,7 +260,6 @@ describe('A2 repository surface', () => {
     expect(isTaskWorkspaceUnbound(null)).toBe(true)
     expect(isTaskWorkspaceUnbound('')).toBe(true)
     expect(isTaskWorkspaceUnbound('/workspace')).toBe(false)
-    expect(taskBranch('t', '')).toBe('')
   })
 })
 

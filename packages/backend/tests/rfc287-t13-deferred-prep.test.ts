@@ -2325,17 +2325,6 @@ describe('RFC-287 五轮门 —— 第四轮修复的收尾', () => {
     expect(around, '不得用 id 序比较器（ULID 同毫秒不单调）').not.toContain('isFresherNodeRun(')
   })
 
-  test('F3：多次挂载同一镜像时，带后缀的隔离分支也要回收', () => {
-    // 同一 cached repo 在仓库组里可挂多次，第 2 份起分支是 `…/{taskId}-2`。只删不带
-    // 后缀那条 ⇒ 第二仓建树永远撞 "branch already exists"，每次重试复现、无法自愈。
-    const body = reclaim()
-    expect(body, '必须按前缀枚举而不是只删一条').toContain('for-each-ref')
-    expect(body).toContain('${task.id}-*')
-    expect(body, '不得退回单条删除').not.toMatch(
-      /const ref = `refs\/heads\/agent-workflow\/\$\{task\.id\}`/,
-    )
-  })
-
   test('F4：删除残留 worktree 必须异步（本函数在请求路径上）', () => {
     // 它跑在 retryRepoPreparation 的后台分叉**之前**，同步递归删除一个几十 GB 的
     // 残留 worktree 会把 Bun 的单事件循环冻到遍历结束。

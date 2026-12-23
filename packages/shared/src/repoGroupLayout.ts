@@ -635,6 +635,11 @@ export function orderForMaterialize<T extends { mountPath: string }>(planned: re
 // 分支序号（D14 / design §3.3）
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** 任务自己的分支：用户点名的那条（RFC-075），否则是按任务 id 命名的隔离分支。这个名字只在这里拼一次。 */
+export function taskBranch(taskId: string, workingBranch?: string | null): string {
+  return workingBranch ?? `agent-workflow/${taskId}`
+}
+
 /**
  * 同一个源仓在展平结果里出现多次时，第 1 次用 `agent-workflow/{taskId}`，
  * 第 n 次用 `…-{n}`。不加序号会直接撞
@@ -649,11 +654,10 @@ export function assignBranchNames(
   workingBranch?: string,
 ): string[] {
   const seen = new Map<string, number>()
-  const base = workingBranch !== undefined && workingBranch !== '' ? workingBranch : null
+  const stem = taskBranch(taskId, workingBranch === '' ? null : workingBranch)
   return planned.map((p) => {
     const n = (seen.get(p.cachedRepoId) ?? 0) + 1
     seen.set(p.cachedRepoId, n)
-    const stem = base ?? `agent-workflow/${taskId}`
     return n === 1 ? stem : `${stem}-${n}`
   })
 }

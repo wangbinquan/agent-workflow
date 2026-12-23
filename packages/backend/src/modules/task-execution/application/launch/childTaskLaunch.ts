@@ -15,6 +15,7 @@ import {
   type TaskStartOptions,
   type WorkflowDefinition,
   type WorkgroupRuntimeConfig,
+  taskBranch,
 } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 import { definitionAnchorId, definitionHost, type TaskSubject } from '../../domain/taskSubject'
@@ -320,7 +321,7 @@ async function launchPreparedChild(
           }
     const continuationSlotKey =
       parentRun.continuationSlotKey ?? `legacy-call:${request.parentNodeRunId}`
-    const branch = space.branch === '' ? `agent-workflow/${taskId}` : space.branch
+    const branch = space.branch === '' ? taskBranch(taskId) : space.branch
 
     await session.admitTransferredWorkspace({
       kind: 'call',
