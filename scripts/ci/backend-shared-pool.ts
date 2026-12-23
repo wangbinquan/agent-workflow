@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (766 files). */
+/** Pure read-only core backend tests (769 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -617,9 +617,11 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc584-rfc370-closure-unreachable-production-files-boundary.test.ts',
   'packages/backend/tests/rfc588-task-routes-split-by-owner-boundary.test.ts',
   'packages/backend/tests/rfc596-event-channel-neutral-name-boundary.test.ts',
+  'packages/backend/tests/rfc600-development-automation-infrastructure-stated-effects-boundary.test.ts',
   'packages/backend/tests/rfc604-public-contract-behaviour-types-boundary.test.ts',
   'packages/backend/tests/rfc605-opaque-identity-handles-boundary.test.ts',
   'packages/backend/tests/rfc606-runtime-contract-json-and-closed-mapped-types-boundary.test.ts',
+  'packages/backend/tests/rfc607-requirement-materializer-stated-inputs-boundary.test.ts',
   'packages/backend/tests/rfc614-launch-upload-admission-required-boundary.test.ts',
   'packages/backend/tests/rfc615-history-row-bridge-scope.test.ts',
   'packages/backend/tests/rfc615-task-prefix-oracle.test.ts',
@@ -632,6 +634,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc616-process-kinds.test.ts',
   'packages/backend/tests/rfc616-workgroup-room-attribution.test.ts',
   'packages/backend/tests/rfc620-secret-box-into-platform-boundary.test.ts',
+  'packages/backend/tests/rfc621-system-identity-and-token-file-boundary.test.ts',
   'packages/backend/tests/rfc628-mr-lifecycle-revision.test.ts',
   'packages/backend/tests/rfc628-reply-after-preemption-settlement.test.ts',
   'packages/backend/tests/rfc628-review-follow-up.test.ts',
@@ -773,7 +776,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (131 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (133 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -875,10 +878,12 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc541-maintenance-worker-effect-modules-boundary.test.ts',
   'packages/backend/tests/rfc552-public-operations-exemption-lock.test.ts',
   'packages/backend/tests/rfc565-bound-owner-reads-boundary.test.ts',
+  'packages/backend/tests/rfc600-development-automation-infrastructure-stated-effects-boundary.test.ts',
   'packages/backend/tests/rfc604-public-contract-behaviour-types-boundary.test.ts',
   'packages/backend/tests/rfc605-opaque-identity-handles-boundary.test.ts',
   'packages/backend/tests/rfc606-runtime-contract-json-and-closed-mapped-types-boundary.test.ts',
   'packages/backend/tests/rfc614-launch-upload-admission-required-boundary.test.ts',
+  'packages/backend/tests/rfc621-system-identity-and-token-file-boundary.test.ts',
   'packages/backend/tests/rfc642-legacy-actor-retirement-boundary.test.ts',
   'packages/backend/tests/rfc643-token-read-redaction-boundary.test.ts',
   'packages/backend/tests/rfc673-singleton-census-boundary.test.ts',
@@ -2893,7 +2898,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/zod4-contracts.test.ts',
 ] as const)
 
-/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (46 files). */
+/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (47 files). */
 export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-guard-corpus-sharing.test.ts',
   'packages/backend/tests/architecture/rfc395-v1-frozen-source.test.ts',
@@ -2929,6 +2934,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc601-employee-compositions-required-providers-boundary.test.ts',
   'packages/backend/tests/rfc603-reconciler-ports-required-boundary.test.ts',
   'packages/backend/tests/rfc610-auto-upgrade-receipt-json-boundary.test.ts',
+  'packages/backend/tests/rfc640-http-operation-machinery-boundary.test.ts',
   'packages/backend/tests/rfc648-public-transaction-handles-provider-bound-boundary.test.ts',
   'packages/backend/tests/rfc652-skill-boot-availability-instance-boundary.test.ts',
   'packages/backend/tests/rfc656-table-owner-corrections-boundary.test.ts',

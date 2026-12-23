@@ -1,12 +1,69 @@
 // RFC-640 — HTTP 操作机制在 platform（RFC-294 S14 第三步）。锁它的行为：没有请求主体时公开路由放行、有权限点的路由 401；PAT 与仅限 MCP 的
 // PAT 各走哪条拒绝；操作记录读请求主体。归位本身由一般规则管（顶层名单、platform 不取模块）。
+//
+// 另锁一处单一来处：请求主体的上下文键只由 `REQUEST_PRINCIPAL_KEY` 写明。按字面量读写能过编译、行为也一样，别的守卫不会说（RFC-735 植入过）。
 import { beforeEach, describe, expect, test } from 'bun:test'
+import { relative, resolve } from 'node:path'
+import ts from 'typescript'
 import { Hono, type MiddlewareHandler } from 'hono'
 import type { Permission } from '@agent-workflow/shared'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { REQUEST_PRINCIPAL_KEY, type RequestPrincipal } from '@/platform/http/requestPrincipal'
 import { attachRouteOperationSink, type RouteOperationRecord } from '@/platform/http/routeRegistry'
+import { portable, repoTsFiles, repositoryText, sourceUnit } from './architecture/census'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
+
+/** Reads, writes and declarations that spell the value of the context key instead of naming the constant. */
+function literalContextKeys(path: string, text: string): string[] {
+  if (!/['"`]actor['"`]|\.var\.actor/.test(text)) return []
+  const source = sourceUnit(path, text).source
+  const isKey = (node: ts.Node | undefined): boolean =>
+    node !== undefined && ts.isStringLiteralLike(node) && node.text === 'actor'
+  const found: string[] = []
+  const visit = (node: ts.Node): void => {
+    const spelled = ts.isCallExpression(node)
+      ? /\.(?:get|set)$/.test(node.expression.getText(source)) && isKey(node.arguments[0])
+      : ts.isVariableDeclaration(node)
+        ? isKey(node.initializer)
+        : ts.isPropertyAccessExpression(node) && /\.var\.actor$/.test(node.getText(source))
+    if (spelled) found.push(node.getText(source))
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+describe('RFC-640 ② —— 请求主体的上下文键单一来处', () => {
+  const SRC = resolve(import.meta.dir, '..', 'src')
+
+  test('键的字面量只在常量的声明里', () => {
+    const production = repoTsFiles(SRC)
+    expect(production.length).toBeGreaterThanOrEqual(3000)
+    expect(
+      production.flatMap((path) =>
+        literalContextKeys(path, repositoryText(path)).map(
+          (use) => `${portable(relative(SRC, path))}: ${use}`,
+        ),
+      ),
+    ).toEqual(["platform/http/requestPrincipal.ts: REQUEST_PRINCIPAL_KEY = 'actor'"])
+  }, 60_000)
+
+  test('负对照：按字面量读写、经 var 读与另起的常量都认得出，经常量的不算', () => {
+    expect(
+      literalContextKeys(
+        'probe.ts',
+        [
+          "c.set('actor', principal)",
+          'const seen = c.get("actor")',
+          'const same = c.var.actor',
+          "const KEY = 'actor'",
+          'c.set(REQUEST_PRINCIPAL_KEY, principal)',
+          "const row = { kind: 'actor' }",
+        ].join('\n'),
+      ),
+    ).toEqual(["c.set('actor', principal)", 'c.get("actor")', 'c.var.actor', "KEY = 'actor'"])
+  })
+})
 
 describe('RFC-640 ④ —— 闸门行为（纯 platform）', () => {
   beforeEach(() => {

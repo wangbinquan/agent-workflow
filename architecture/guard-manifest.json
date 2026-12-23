@@ -3978,6 +3978,20 @@
     },
     {
       "assertsAbsence": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/rfc600-development-automation-infrastructure-stated-effects-boundary.test.ts",
+      "id": "rfc600-development-automation-infrastructure-stated-effects-boundary",
+      "keep": {
+        "invariant": "required-ports-are-stated",
+        "kind": "lasting"
+      },
+      "mechanism": "ast",
+      "minCorpusFiles": 60,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
       "corpusScanner": false,
       "file": "packages/backend/tests/rfc601-employee-compositions-required-providers-boundary.test.ts",
       "id": "rfc601-employee-compositions-required-providers-boundary",
@@ -4044,6 +4058,20 @@
       "mechanism": "ast",
       "minCorpusFiles": null,
       "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": false,
+      "corpusScanner": false,
+      "file": "packages/backend/tests/rfc607-requirement-materializer-stated-inputs-boundary.test.ts",
+      "id": "rfc607-requirement-materializer-stated-inputs-boundary",
+      "keep": {
+        "invariant": "required-ports-are-stated",
+        "kind": "lasting"
+      },
+      "mechanism": "behaviour",
+      "minCorpusFiles": null,
+      "negativeFixture": false,
       "runner": "bun"
     },
     {
@@ -4146,6 +4174,20 @@
     },
     {
       "assertsAbsence": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/rfc621-system-identity-and-token-file-boundary.test.ts",
+      "id": "rfc621-system-identity-and-token-file-boundary",
+      "keep": {
+        "invariant": "one-mechanism-per-fact",
+        "kind": "lasting"
+      },
+      "mechanism": "ast",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
       "corpusScanner": false,
       "file": "packages/backend/tests/rfc637-receipt-export-guards.test.ts",
       "id": "rfc637-receipt-export-guards",
@@ -4188,16 +4230,16 @@
     },
     {
       "assertsAbsence": false,
-      "corpusScanner": false,
+      "corpusScanner": true,
       "file": "packages/backend/tests/rfc640-http-operation-machinery-boundary.test.ts",
       "id": "rfc640-http-operation-machinery-boundary",
       "keep": {
         "invariant": "access-is-decided-in-one-place",
         "kind": "lasting"
       },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": false,
+      "mechanism": "ast",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
       "runner": "bun"
     },
     {

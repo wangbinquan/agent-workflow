@@ -2,7 +2,8 @@
 //
 // 行为：选择助手只核对、原样交出，缺了或不全就报错；镜像两支的登记方式与手动刷新按 `kind` 分支；本机候选推送打开夹具会话、步骤替身不带；
 // 没有作用域时预览要求给出索引；单机排除档案按应用根目录绑定。
-// 选项必填由编译期保证，组合层不造回落由 rfc521-composition-adapter-fallbacks 管。
+// 选项必填：composition 与 bootstrap 里的替身由 rfc521、rfc431 两条守卫管。任务差异、任务修复与上传的选择又变回可选、带一条“没接上”的分支时能过
+// 编译，也没有别的守卫或行为用例会说（RFC-735 植入过；差异会悄悄变空），所以由类型在编译期锁住。
 import { wsRef } from './helpers/workspaceRefs'
 import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
@@ -28,6 +29,28 @@ import {
   composeRemoteRepositoryMirrors,
   createLocalRepositoryCandidateEffects,
 } from '@/modules/source-control/composition'
+import type { TaskRepairDependencies } from '@/modules/task-execution/application/taskRepair'
+import type { taskDiffProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import type {
+  applyTaskWorkspaceUploads,
+  createTaskLaunchUploads,
+} from '@/modules/task-execution/infrastructure/taskWorkspaceUploads'
+
+/** A selection the caller has to give: neither optional nor `undefined`. */
+type Stated<T, K extends keyof T> = undefined extends T[K] ? never : true
+type DiffReads = Parameters<typeof taskDiffProjection>[0]
+type LaunchUploads = Parameters<typeof createTaskLaunchUploads>[0]
+type ApplyUploads = Parameters<typeof applyTaskWorkspaceUploads>[0]
+
+test('RFC-527 — 任务差异、修复与上传的选择必给，可空的输入文件也要明说（编译期）', () => {
+  const diff: Stated<DiffReads, 'workspaceReads'> = true
+  const repair: Stated<TaskRepairDependencies, 'workspaceReads'> = true
+  const launch: Stated<LaunchUploads, 'workspaceUploads' | 'inputFiles'> = true
+  const apply: Stated<ApplyUploads, 'inputFiles'> = true
+  // @ts-expect-error 负对照：可选的选择过不了编译
+  const control: Stated<{ readonly reads?: object }, 'reads'> = true
+  expect([diff, repair, launch, apply, control]).toEqual([true, true, true, true, true])
+})
 
 describe('RFC-527 — 行为', () => {
   test('选择助手只核对、原样交出；缺了或不全就报错', () => {
