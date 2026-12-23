@@ -338,7 +338,8 @@
 | W5 第三步 | [RFC-729](../RFC-729-development-automation-references/proposal.md) | 开发自动化的参与方与冲突合并的引用品牌：员工案例工作区、变更候选、候选交付与冲突合并工作区效果的 33 个成员带品牌（基线是仓库引用、`push` 的来源是仓库或冲突场景之一），删除没有生产调用方的 `discard`，交出带品牌的冲突合并参与方；开发自动化的七个端口改为参与方的 `Pick`，铸造收拢到场景布局文件（应用根是唯一的字符串入口）、存储 JSON 的解码与本地动作场景；借来的宿主工作区带品牌；推迟清单 47 → 13；只在类型上；实现 `3655e2b05`（CI run 50604258846 全绿） | `architecture/rfc726-workspace-ref-brand-boundary`（T3 七个端口与 14 个接缝、场景函数的调用算铸造并钉住参数、两种品牌并用只许 `push`，各有负对照）、RFC-495 ④ / RFC-496 ⑤ 的闭合 import 集合只许类型 import；开发自动化与托管的案例工作区 / 候选 / 交付 / 冲突用例两个引擎不变；覆盖：T1、T3 指定文件（T3 点名 21 个声明），T2 全 src；余项：推迟清单 13 项与七处托管闭包 → §4.3 |
 | W4-E5 第一步 | [RFC-730](../RFC-730-workspace-insight-snapshot-participants/proposal.md) | workspace-insight 的快照参与方与叙述运行参与方：task-execution 的洞察任务快照查询（节点运行与叙述按需取，包装作用域只读它问的那条）替代四种任务读取，runtime-management 的系统运行时快照参与方替代 bootstrap 的解析闭包（WI → RM 的边用上），source-control 的内容视图带快照标识、索引改走不透明能力，叙述的模型运行走 task-execution 交出的叙述运行参与方；无 schema、无 API 变化，有意的行为变化两处（运行中任务的调用图索引随内容快照刷新、别的任务的节点运行 id 查包装作用域答 404）；运行中任务的标识每根 5 秒内只读一次、不取可选锁，终态按 generation 作键；实现 `0d3d1c834`（CI run 51216503571 除依赖审计门报无关的新公告外全过，后继 `cdfe38c74` 的 run 51223827487 全绿） | `architecture/rfc730-workspace-insight-snapshot-participants-boundary`（WI 不 import 系统代理运行族、应用层没有宿主路径，类型 / 动态 / 相对 import 都算，路由只许 `requireOperator`，各有负对照）、`rfc730-workspace-insight-snapshot-participants`（两个引擎：快照、刷新、复用窗口、404、失败文本）、`call-graph-worktree`、RFC-709 两份守卫改锚点；任务路由金样与 MCP 面两个引擎不变；覆盖：全 src（守卫认的是退役的形状与 `indexRoot` 这个名字，边界见 2026-12-22 对账 F62）；余项：第二步 → §5；落地后第一次全量夜跑 51283027703（`ff36f6e19`）16 个分片过 15 个，唯一失败是与它无关、已登记的 `rfc398-rfc349-finalize` 的 CLI 挂起（`docs/audit-backlog.md`）；第一次 macOS 夜跑待补 |
 | — | **2026-12-22 对账**（[review-2026-12-22](./review-2026-12-22.md)） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
-| W4-E8 收口 | [RFC-732](../RFC-732-code-capability-merge/proposal.md) | 兼容岛 `code-capability` 物理并入 development-automation：57 个文件按分层落进 `capability-templates/` 与 `code-history/` 两个族目录，7 个入口合并或删除，物理模块 19 → 18，全部是目标上下文；一个模块可以有多个持久化 owner——两个旧标签保留、对新表关闭，契约摘要不变、没有新的 schema 历史版本；并入后同一模块里的重复与没有生产读者的导出收掉；登记 development-automation → resource-catalog 的必需边（110 → 111）；对外不变；实现 `0c6f5235f`、`379b46b64`、`526444634`（CI run 51285020055 的 26 个作业全过，macOS Playwright e2e 两次没分到 runner，待后继的同名作业） | `rfc732-code-capability-merge-boundary`（目录不回来、生产 import 不解析到它、不是模块的 owner 只有两个标签、标签下恰好十四张表、族的定义在每一层都认得出来，各有负对照）；`rfc308`、`rfc349`、`rfc655` 与 `rfc310-architecture-lock` 的退役棘轮改按族找文件（`architecture/capabilityFamilies.ts`）；覆盖：全 src（目录与 import）、本模块（族）；族外名字中性的新文件要手工登记；余项：无（五件产品事项等用户，见其 proposal §3） |
+| W4-E8 收口 | [RFC-732](../RFC-732-code-capability-merge/proposal.md) | 兼容岛 `code-capability` 物理并入 development-automation：57 个文件按分层落进 `capability-templates/` 与 `code-history/` 两个族目录，7 个入口合并或删除，物理模块 19 → 18，全部是目标上下文；一个模块可以有多个持久化 owner——两个旧标签保留、对新表关闭，契约摘要不变、没有新的 schema 历史版本；并入后同一模块里的重复与没有生产读者的导出收掉；登记 development-automation → resource-catalog 的必需边（110 → 111）；对外不变；实现 `0c6f5235f`、`379b46b64`、`526444634`（CI run 51285020055 的 26 个作业全过，macOS Playwright e2e 两次没分到 runner，后继 `1bea1a7f4` 的 run 51326738309 里同名作业通过） | `rfc732-code-capability-merge-boundary`（目录不回来、生产 import 不解析到它、不是模块的 owner 只有两个标签、标签下恰好十四张表、族的定义在每一层都认得出来，各有负对照）；`rfc308`、`rfc349`、`rfc655` 与 `rfc310-architecture-lock` 的退役棘轮改按族找文件（`architecture/capabilityFamilies.ts`）；覆盖：全 src（目录与 import）、本模块（族）；族外名字中性的新文件要手工登记；余项：无（五件产品事项等用户，见其 proposal §3）；落地后第一次完整夜跑与 macOS 夜跑待补 |
+| W9-D 第一步 | [RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md) | 写清终态的六条裁定（入口层、操作目录的常驻形态、转出与闲置导出、守卫的退役条件、测试边界、`*Entry.ts`），各带判据；`src/db/` 归 `platform/persistence/sqlite/`（活 schema 由装配传入，平台不再向上 import）、`src/config/` 归 `platform/configuration`，顶层 10 → 8 个名字；不可达文件 4 → 0、没有生产读者的转出 6 → 0，上限归 0；任务状态的旧写入实现删除，13 个测试文件改测生产路径；引用品牌的推迟清单 13 → 11，七个托管接收方改收 source-control 的位置参与方；实现 `dab0084df`～`e50e98a5a` 十六个提交，另有列表次序的小修 `7b4a0518c`、`1bea1a7f4`（CI run 51326738309 全绿，28 个作业；此前三次的红与原因见其 design §10） | `rfc317-module-boundary`（顶层名单）、`rfc393-cli-bootstrap-separation`（只有 `main.ts` 可以 import `bootstrap/`）、`rfc733-preparation-failure-keeps-status`、`rfc733-hosted-development-locations`、`rfc726-workspace-ref-brand-boundary`；覆盖：全 src；余项：§4.6 表里归 RFC-734、RFC-735 的两组；落地后第一次完整夜跑与 macOS 夜跑待补 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -1649,7 +1650,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 
 2026-12-22（[review-2026-12-22](./review-2026-12-22.md) F66、R56；存量与大小见其 §8 的 G1～G14）：W9-D 分两个 RFC；2026-12-23（RFC-733 设计门之后）把收口再分成结构与清理两半，共三个。
 
-- **第一步 [RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md)**（2026-12-23 实现）：先写终态设计（目标树之外的目录与入口、操作目录的 `compatibility` 声明、转出文件与闲置导出、守卫登记表的退役条件），同一个 RFC 里做机械的几处——`db/` 归 `platform/persistence`、
+- **第一步 [RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md)**（Done，2026-12-23，见 §1.2）：先写终态设计（目标树之外的目录与入口、操作目录的 `compatibility` 声明、转出文件与闲置导出、守卫登记表的退役条件），同一个 RFC 里做机械的几处——`db/` 归 `platform/persistence`、
   `config/` 归 `platform/configuration`、无引用者的转出与不可达文件、任务状态的旧写入副本（12 个测试文件改对生产路径）、`tests/architecture/census.ts` 过期的 `topology` 放行，以及 W5 的余项（§4.3）。在 RFC-732 之后做，可少改一遍导入。
   终态的六条裁定在其 design §1，已写进 design §2、§3、§4、§12、§13.6。
 - **RFC-734（结构）**：下表标它的几行，再加平台里的任务规则与余下的第二份实现（RFC-733 design §7）。
@@ -1702,8 +1703,8 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 | 1 | 只改测试的收紧（review-2026-12-22 R49、R50、R52～R55） | **已提交（2026-12-22 两次：`5810e190e`，以及守卫共用一份语料的 R50 第二步；记录见表后）**。owner：RFC-294，直接提交、不立 RFC。夜间两条红（RFC-714 的 PostgreSQL 用例、RFC-711 的守卫）、RFC-710 / 711 负对照的内存、引用品牌与 workspace-insight 两个偏窄的守卫、`rfc712` / `rfc713` 的负对照、RFC-715 的两条用例、RFC-698 的运行期断言、RFC-653 的下限 |
 | 2 | AC-16 / AC-17 的证据（R48） | **已完成（2026-12-23，`09288b54a`、`ff36f6e19`，CI 见表后）**：逐分句的对照见 [acceptance-ac16-ac17-2026-12-22.md](./acceptance-ac16-ac17-2026-12-22.md)，记录见表后。owner：RFC-294，直接提交、不立 RFC；含托管恢复按阶段的进程击杀与分组成员镜像回收的对拍 |
 | 3 | W4-E8：code-capability 并入 development-automation（[RFC-732](../RFC-732-code-capability-merge/proposal.md)） | **已完成（2026-12-23，`0c6f5235f`、`379b46b64`、`526444634`）**，见 §1.2 |
-| 4 | W9-D 第一步（[RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md)，§4.6） | 前置 RFC-732 已落地；2026-12-23 立项，设计门通过；八步与用例随一次推送上库，Done 的记录在 CI 之后补 |
-| 5 | W9-D 的结构一半（RFC-734，§4.6） | 4 落地之后；调研已开始（2026-12-23） |
+| 4 | W9-D 第一步（[RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md)，§4.6） | **已完成（2026-12-23）**，见 §1.2 |
+| 5 | W9-D 的结构一半（RFC-734，§4.6） | 4 已落地；调研进行中（2026-12-23） |
 | 6 | W9-D 的清理一半（RFC-735，§4.6） | 5 落地之后 |
 | 7 | W9-D 收口（§4.6） | 1～6 与 W4-E5 第二步全部完成之后，含 AC-18 |
 | 等用户 | W4-E5 第二步：持久、可取消的叙述作业（RFC-731） | 用户可见的产品选择；不挡 1～4。第 5 项要求它完成，或由用户裁定移出必选范围 |
@@ -1723,7 +1724,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 - **两个偏窄的守卫**：引用品牌与 workspace-insight 的改法见各自守卫的文件头与 RFC-726、730 的 design；review 的七种写法（B1～B5、N1、N2）各自被抓。R52 的写法落实时再细分一步：说位置的名字（`path`、`dir`、`root` 等）逐个成员列出相对于什么（71 个），其余按名字入词表（180 个）——
   只按名字收 `path`、`root` 会让 B1 那样的改名通过。
 - **`rfc712`、`rfc713`** 的两类判断抽成函数并喂伪造源码；**RFC-715** 见其 design §9 的补记；**RFC-698** 见 §3 S20；**RFC-653** 的下限 651 → 654。
-- **夜间核实**（2026-12-23，全量夜跑 51283027703，`ff36f6e19`）：RFC-714 的用例两个引擎都过（此前三晚连续失败的就是它），RFC-711 最慢的负对照 0.09 秒；16 个分片过 15 个，唯一失败是已登记的 `rfc398-rfc349-finalize` 的 CLI 挂起。macOS 夜跑（RFC-711 的另一半证据）待补。
+- **夜间核实**（2026-12-23，全量夜跑 51283027703，`ff36f6e19`）：RFC-714 的用例两个引擎都过（此前三晚连续失败的就是它），RFC-711 最慢的负对照 0.09 秒；16 个分片过 15 个，唯一失败是已登记的 `rfc398-rfc349-finalize` 的 CLI 挂起。macOS 夜跑（RFC-711 的另一半证据）待补：2026-12-23 的 51317964585 与 51322148384 都没分到机器。
 - **顺带修了 RFC-712 的一条负对照**（`rfc712-real-provider-switch`，迁移层）：放行时机由“源已冻结”改为“源快照已取”，并让在途工具成为唯一的写者。此前机器忙时写可能赶在快照之前、照常被复制，对照什么也没证明
   （本机 9 次里 4 次因此失败，改动前后的代码都出现）。
 

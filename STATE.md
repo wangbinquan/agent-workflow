@@ -48,13 +48,15 @@
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。
 - **本 RFC**：四线 12 项零防护降级优化全部交付——Track 1：`eachProvider` 共享 PG 批跑新鲜 `DatabaseHandleContext`、`pgIsolated` 工作窃取、16 GiB 内存重型非独占拆分、`transactionEffects`/`rfc629` 加速、`source-manifest` 进程内深冻结缓存、PG Gate 缓存与 `.github/frontend-test-timings.json`（915 份）自动闭环及 19 处前端防抖改造；Track 2：88 份 Migration V2/V3/626 共享 PG 批跑池、`release-upgrade-matrix` 负控并行与双 SQLite 模板缓存、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/26 份 `SQLITE_GIT_HTTP_BATCH_POOL_FILES` 收回 Core 隔离池；Track 3：E2E 门控节拍接线、`OS_CORE` 队首并发、4 份重型 spec 拆分与 `sharedBasicTest` 扩至 88 份（`a11y` 保持隔离）；Track 4：PG Gate 7 文件共享批跑、前端 `setup.ts` 跳首轮恢复与 25 份 `dom-isolated → dom-shared`（129→104）、`rfc630`/`rfc633` 热点瘦身。
 
-## 2026-12-23 RFC-733 W9-D 第一步：写清终态，`db/`、`config/` 归位，清掉没有生产读者的副本（RFC-294）（In Progress；`design/RFC-733-end-state-and-top-level-folders/`）
+## 2026-12-23 RFC-733 W9-D 第一步：写清终态，`db/`、`config/` 归位，清掉没有生产读者的副本（RFC-294）（Done；`design/RFC-733-end-state-and-top-level-folders/`）
 
 - **依据**（只读 subagent 的调研，八步都在 scratch 副本里实做、可在后来的提交上重放）：目标树之外还剩 `db/`、`config/`、`cli/` 与顶层几个文件，终态一直只有要求、没有定义；任务状态有两份写入实现，旧的一份只剩一个生产调用者，却有 13 个测试文件靠它。
 - **裁定**（design §0、§1）：顶层最终只有 `bootstrap/ cli/ main.ts modules/ platform/`；操作目录的 `compatibility` 改认作常驻形态；闲置导出只数真有代价的两类；守卫登记表加可核对的退役条件；测试伸进第二个模块的进报告、不设上限；`*Entry.ts` 保留、形状可查。本 RFC 只执行不需要再裁定的部分，其余分给 RFC-734（结构）与 RFC-735（清理）。
 - **设计门**通过（2026-12-23，派生只读 subagent，只审功能）：没有阻塞，八条应改全部处理（design §8）；其中一条是真缺口——准备失败时任务若已被取消，没有用例看得出它被改写，已补两个引擎的用例。
-- **实现门**通过（2026-12-23，另一个只读 subagent，只审功能）：没有必须先改的；三条应改、五条小项都已处理（design §9），其中 PostgreSQL 上其余列表的次序另立小修提交。
-- **下一步**：八步、用例、两处小修与文档（重写的 `docs/architecture.md`、新的 `docs/code-map.md`）随一次推送上库，跟 CI，再补 Done 的记录；随后是列表次序的小修与 RFC-734。
+- **实现门**通过（2026-12-23，另一个只读 subagent，只审功能）：没有必须先改的；三条应改、五条小项都已处理（design §9），其中 PostgreSQL 上其余列表的次序由小修 `7b4a0518c` 写进语句。
+- **CI**：`e50e98a5a`（run 51310292502）后端核心分片 4/4 红：文档契约测试的个数写死在两处，只改了一处，`6be7fb6d2` 改正。`7b4a0518c`（run 51322056528）三个后端分片红：三份录制语句的黄金没有跟上新的次序，`1bea1a7f4` 改正。
+  `1bea1a7f4`（run 51326738309）28 个作业全绿，含 macOS 端到端；十六个提交都在其中。macOS 夜跑两次没分到机器，证据待补。
+- **下一步**：RFC-734（W9-D 的结构一半）。
 
 ## 2026-12-22 RFC-732 code-capability 兼容岛并入 development-automation（RFC-294 W4-E8 收口）（Done；`design/RFC-732-code-capability-merge/`）
 

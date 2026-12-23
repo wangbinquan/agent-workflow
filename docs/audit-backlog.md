@@ -3281,6 +3281,9 @@ diagnostics"`；同族 v2/v3 则是正常的 `"Implement change"`。`ExecutionCo
    `file size: 20.6 MiB → 20.6 MiB (freed 0.0 MiB)`。功能是对的、回执在说谎——运维专门停一次机，
    读到「一个字节都没省」。修法：把 `after` 挪到 close 之后。
    B88 的用例**刻意没有断言那半行回执**（锁进去等于把 bug 固化），改断言磁盘上的真实收缩。
+   **2026-12-23 复核：不再出现，不需要改产品代码。** 日志满 1,000 页时 SQLite 会自己把它写回主库；当年压缩后只有
+   766 页，不到这个数，所以读到的是旧大小。今天的空库就有 1,837 页，`VACUUM` 一定会触发写回，回执里的数是真的。
+   `rfc311-maintenance-disk.test.ts` 与 B88 的用例现在都核对那一整行与磁盘上的大小。
 2. **【覆盖缺口，非缺陷】OPS-007（stop 超时 / 强杀以非零退出码诚实上报）在当前实现下无法端到端覆盖。**
    `main.ts:79` 调 `stopCommand()` 不传 options，CLI 没有 `--timeout` 旋钮，等待预算写死 30s
    （`cli/stop.ts:79`）；而 e2e 唯一允许的子进程边界 `e2e/command.ts` 硬超时 15s，到点子进程被打死、
@@ -3587,8 +3590,8 @@ packages/backend/src | wc -l` = 0）。复现：改成 65536 保存 → 配置�
    - EVENT-29 措辞暗示四张卡都是全局统计，实际「待处理投递」是当前页统计（见第 1 条）。
    - EVENT-32 的「统一分页」不是一次 SQL 查两种，而是「exact 表分页 + 路由目录**全量内存合并**」
      （`eventCenterService.ts:352-376`），不加筛选的总数会随触发规则条数浮动。
-   - EVENT-24 的级联**不在服务层**（`services/webhookTriggers.ts:373-381` 只删主行），靠 FK
-     `ON DELETE CASCADE` + 运行时 `foreign_keys=ON`（`db/client.ts:243-250`）。
+   - EVENT-24 的级联**不在服务层**（`modules/integration/infrastructure/webhookTriggerAdministration.ts` 的 `delete` 只删主行），靠 FK
+     `ON DELETE CASCADE` + 运行时 `foreign_keys=ON`（`platform/persistence/sqlite/databaseClient.ts`）。
 6. **【语料设计取舍，接手者须知】** 事件中心有个后台通知 worker 会认领并 dead-letter 所有
    `subscriberKind='automation'` 的投递（`eventCenterService.ts:668-693` + `cli/start.ts:820-822`）。
    本文件的消费者刻意用 `employee-case` / `system` 两种**没有注册消费者**的 kind——否则种下的投递
