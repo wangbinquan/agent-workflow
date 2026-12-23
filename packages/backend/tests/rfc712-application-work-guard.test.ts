@@ -60,7 +60,7 @@ describe('RFC-712 application work admission wiring', () => {
     expect(server.match(/await recordAudit\(\{/g)?.length).toBe(2)
     expect(server).not.toContain('void deps.tokenCallAudit.record')
     expect(server).toContain('outcome.admitted ? outcome.value : MAINTENANCE_TOOL_RESULT')
-    expect(read('server.ts')).toContain('work: deps.applicationWork,')
+    expect(read('bootstrap/httpApplication.ts')).toContain('work: deps.applicationWork,')
   })
 
   test('watch_task is the declared long poll', () => {

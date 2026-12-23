@@ -8,8 +8,8 @@
 // workgroup rooms and Knowledge Evolution's fusions), and supplies the wording of the platform's four generic tools
 // where it names the assembled kinds. The platform appends the generic tools (`assembleMcpToolSurface`).
 // The daemon's HTTP composition builds the surface once per application (`composeProviderAppComposition`, handed to
-// `createComposedApp` as `mcpTools`: src/server.ts takes nothing from bootstrap/), which mounts the transport with it
-// and registers its catalog projection after the routes are mounted.
+// `createComposedApp` as `mcpTools`), which mounts the transport with it and registers its catalog projection after the
+// routes are mounted.
 import { createCollaborationMcpTools } from '@/modules/collaboration/composition/mcp'
 import {
   CAPABILITY_TEMPLATE_MCP_RESOURCE_KIND,

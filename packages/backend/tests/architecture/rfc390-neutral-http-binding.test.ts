@@ -88,22 +88,24 @@ export function neutralHttpViolations(units: readonly SourceUnit[]): string[] {
         errors.push(`${path}: ${name} must call ${binding} once`)
     }
   }
-  const server = units.find((unit) => unit.path === PREFIX + 'server.ts')
+  const routes = units.find((unit) => unit.path === PREFIX + 'bootstrap/httpRoutes.ts')
+  const application = units.find((unit) => unit.path === PREFIX + 'bootstrap/httpApplication.ts')
   const http = units.find((unit) => unit.path === PREFIX + 'bootstrap/daemonHttpComposition.ts')
   const owner = http?.source.statements.find(
     (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'composeProviderAppComposition',
   )
-  if (!server || !http || !owner) return [...errors, 'neutral HTTP owner missing']
+  if (!routes || !application || !http || !owner) return [...errors, 'neutral HTTP owner missing']
   for (const name of RETIRED) {
-    walk(server.source, (node) => {
-      if (ts.isIdentifier(node) && node.text === name) errors.push(`retired: ${name}`)
-    })
+    for (const unit of [routes, application])
+      walk(unit.source, (node) => {
+        if (ts.isIdentifier(node) && node.text === name) errors.push(`retired: ${name}`)
+      })
   }
   walk(owner, (node) => {
     if (ts.isCallExpression(node) && /^composeDaemon/.test(node.expression.getText(http.source)))
       errors.push('neutral owner constructs a session bundle')
   })
-  for (const routeSource of [server, http])
+  for (const routeSource of [routes, application, http])
     walk(routeSource.source, (node) => {
       if (!ts.isCallExpression(node)) return
       const callee = node.expression.getText(routeSource.source)
@@ -185,7 +187,11 @@ describe('RFC-390 neutral HTTP binding', () => {
       'bootstrap/daemonApplication.ts: composeDaemonApplication must call composeProviderAppDeps once',
     )
     const fixture = [
-      sourceUnit(PREFIX + 'server.ts', 'const alternate = app => mountHealthRoutes(app, {})'),
+      sourceUnit(PREFIX + 'bootstrap/httpRoutes.ts', ''),
+      sourceUnit(
+        PREFIX + 'bootstrap/httpApplication.ts',
+        'const alternate = app => mountHealthRoutes(app, {})',
+      ),
       sourceUnit(
         PREFIX + 'bootstrap/daemonHttpComposition.ts',
         'function composeProviderAppComposition() { composeDaemonProviderCore({}) }',

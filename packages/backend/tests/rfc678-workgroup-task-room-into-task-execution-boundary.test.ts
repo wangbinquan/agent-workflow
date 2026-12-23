@@ -624,10 +624,10 @@ const _activeUsers = createWorkgroupTaskRoomActiveUsers satisfies (
 ) => WorkgroupTaskRoomActiveUserDirectory
 void [_visibility, _dynamic, _activeUsers]
 
-/** The `routes.<name>(app)` mount calls in `server.ts`, in source order (from the syntax tree, so comments do not count). */
+/** The `routes.<name>(app)` mount calls in `bootstrap/httpRoutes.ts`, in source order (from the syntax tree, so comments do not count). */
 const routeMountOrder = (source: string): string[] => {
   const file = ts.createSourceFile(
-    'server.ts',
+    'httpRoutes.ts',
     source,
     ts.ScriptTarget.Latest,
     true,
@@ -683,8 +683,8 @@ describe('RFC-678 ⑤ the wiring', () => {
     expect(text.slice(end)).not.toContain('workgroupTasks:Object.freeze(')
   })
 
-  test('server.ts mounts the room from task-execution in its slot; the MCP assembly takes the tools and the ref from task-execution', () => {
-    const server = compact(read('server.ts'))
+  test('bootstrap/httpRoutes.ts mounts the room from task-execution in its slot; the MCP assembly takes the tools and the ref from task-execution', () => {
+    const server = compact(read('bootstrap/httpRoutes.ts'))
     expect(server).toContain(
       'workgroupTasks:(app:Hono)=>mountWorkgroupTaskRoutes(app,input.taskExecution.workgroupTasks),',
     )
@@ -698,7 +698,7 @@ describe('RFC-678 ⑤ the wiring', () => {
     )
     // The slot HEAD mounts it in: once, right after the resource packages and before the task archive (comments do
     // not count — the mount order is read from the syntax tree).
-    expect(roomMountSlot(read('server.ts'))).toEqual(HEAD_ROOM_MOUNT_SLOT)
+    expect(roomMountSlot(read('bootstrap/httpRoutes.ts'))).toEqual(HEAD_ROOM_MOUNT_SLOT)
     const mcp = compact(read('bootstrap/mcpToolContributions.ts'))
     expect(mcp).toContain(
       "import{createTaskExecutionMcpTools,WORKGROUP_ROOM_MCP_TOOLS,WORKGROUP_TASK_OPERATION_REFS,}from'@/modules/task-execution/composition/mcp'",
@@ -729,7 +729,7 @@ describe('RFC-678 ⑤ the wiring', () => {
     )
     expect(roomCompositions('h.ts', `${http}\ncomposeWorkgroupTaskRoom({ db })\n`)).toHaveLength(2)
     // The mount slot: commented out, moved after `tasks`, or mounted twice is each told apart.
-    const server = read('server.ts')
+    const server = read('bootstrap/httpRoutes.ts')
     const mount = '\n  routes.workgroupTasks(app)\n'
     expect(server.split(mount)).toHaveLength(2)
     expect(roomMountSlot(server.replace(mount, '\n  // routes.workgroupTasks(app)\n'))).toBe(

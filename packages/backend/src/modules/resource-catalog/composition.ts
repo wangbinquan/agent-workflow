@@ -57,8 +57,8 @@ export { composeCrewStationResourceArtifacts } from './infrastructure/crewstatio
 export { createHostedNativePluginReader } from './infrastructure/crewstation/crewstationNativePlugin'
 export { executeTaskImagePlugin } from './infrastructure/crewstation/taskImagePlugin'
 
-// RFC-580: the workflow and resource-package HTTP bindings live in this module's inbound layer; server.ts mounts them
-// through here (RFC-678: the workgroup task-room binding moved to task-execution with the room).
+// RFC-580: the workflow and resource-package HTTP bindings live in this module's inbound layer; `bootstrap/httpRoutes.ts`
+// mounts them through here (RFC-678: the workgroup task-room binding moved to task-execution with the room).
 export { mountWorkflowRoutes } from './inbound/http/workflowRoutes'
 export { registerResourcePackageRoutes } from './inbound/http/resourcePackageRoutes'
 // RFC-678: the workgroup task room (task-execution's) takes this module's two parts of it — the agent visibility check

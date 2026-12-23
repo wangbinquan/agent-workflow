@@ -676,9 +676,10 @@ describe('RFC-376 G9 deployment branches', () => {
     'mcp/a.ts',
     'ws/a.ts',
     'main.ts',
-    'server.ts',
     'bootstrap/daemonStart.ts',
     'bootstrap/developmentReload.ts',
+    'bootstrap/httpApplication.ts',
+    'bootstrap/httpRoutes.ts',
   ])('business scope includes %s', (path) => {
     expect(deploymentBranchSites(fixture(path, "if (mode === 'crewstation') run()"))).toHaveLength(
       1,
@@ -719,7 +720,7 @@ describe('RFC-376 G9 deployment branches', () => {
     expect(
       deploymentBranchSites(
         fixture(
-          'server.ts',
+          'bootstrap/httpApplication.ts',
           "if (mode !== 'standalone' && mode !== 'crewstation') { return assertNever(mode) }",
         ),
       ),
@@ -727,19 +728,25 @@ describe('RFC-376 G9 deployment branches', () => {
     expect(
       deploymentBranchSites(
         fixture(
-          'server.ts',
+          'bootstrap/httpApplication.ts',
           "mode !== 'standalone' ? unreachable(mode) : 'ok'; if (mode === 'crewstation') throw new Error('unsupported')",
         ),
       ),
     ).toEqual([])
     expect(
       deploymentBranchSites(
-        fixture('server.ts', "mode === 'crewstation' ? run() : assertNever(mode)"),
+        fixture(
+          'bootstrap/httpApplication.ts',
+          "mode === 'crewstation' ? run() : assertNever(mode)",
+        ),
       ),
     ).toHaveLength(1)
     expect(
       deploymentBranchSites(
-        fixture('server.ts', "if (mode === 'crewstation') { run(); throw new Error('x') }"),
+        fixture(
+          'bootstrap/httpApplication.ts',
+          "if (mode === 'crewstation') { run(); throw new Error('x') }",
+        ),
       ),
     ).toHaveLength(1)
   })
@@ -765,8 +772,8 @@ describe('RFC-376 G9 deployment branches', () => {
   })
   test('site identities survive unrelated line movement', () => {
     const code = "export function run() { return options.host ?? 'standalone' }"
-    expect(deploymentBranchSites(fixture('server.ts', code))).toEqual(
-      deploymentBranchSites(fixture('server.ts', '\n\n// moved\n' + code)),
+    expect(deploymentBranchSites(fixture('bootstrap/httpApplication.ts', code))).toEqual(
+      deploymentBranchSites(fixture('bootstrap/httpApplication.ts', '\n\n// moved\n' + code)),
     )
   })
 })

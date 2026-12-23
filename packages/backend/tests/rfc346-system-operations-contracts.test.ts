@@ -40,7 +40,7 @@ const REPO_ROOT = join(import.meta.dirname, '../../..')
  * `util/paths`; the matcher names their current location.
  */
 const FORBIDDEN_INNER_LAYER_IMPORTS =
-  /from ['"](?:node:(?:fs|path)|hono|@\/(?:platform\/persistence\/sqlite\/|services|routes|server|platform\/configuration\/installationPaths))/
+  /from ['"](?:node:(?:fs|path)|hono|@\/(?:platform\/persistence\/sqlite\/|services|routes|bootstrap|platform\/configuration\/installationPaths))/
 /**
  * What the backup / restore routes may not import. The migrations folder (RFC-573) and the installation paths
  * (RFC-574) left `util/`; RFC-574 points the matcher at their current locations, which the `util/` spelling had stopped
@@ -345,7 +345,7 @@ describe('RFC-346 System Operations contracts', () => {
       "import { openDb } from '@/platform/persistence/sqlite/databaseClient'",
       "import { runBackup } from '@/services/backup'",
       "import { mountRoutes } from '@/routes/registry'",
-      "import { createServer } from '@/server'",
+      "import { createComposedApp } from '@/bootstrap/httpApplication'",
       "import { Paths } from '@/platform/configuration/installationPaths'",
     ])
       expect(FORBIDDEN_INNER_LAYER_IMPORTS.test(fabricated), fabricated).toBe(true)
@@ -375,7 +375,7 @@ describe('RFC-346 System Operations contracts', () => {
       join(SOURCE_ROOT, 'modules/system-operations/inbound/http/restoreRoutes.ts'),
       'utf8',
     )
-    const server = readFileSync(join(SOURCE_ROOT, 'server.ts'), 'utf8')
+    const server = readFileSync(join(SOURCE_ROOT, 'bootstrap/httpRoutes.ts'), 'utf8')
     for (const source of [backup, restore]) {
       expect(source).toContain('registerOperationRoute')
       expect(source).not.toMatch(FORBIDDEN_ROUTE_IMPORTS)

@@ -496,13 +496,13 @@ export function persistenceTableExports(
 }
 /**
  * RFC-661: sources of the report's `route-to-db` (module inbound adapters, which replaced `routes/`; the `routes/`
- * alternative is a tombstone) and `transport-to-db` (`platform/{mcp,websocket,http}` and `server.ts`; `ws/` and `mcp/`
- * are tombstones).
+ * alternative is a tombstone) and `transport-to-db` (`platform/{mcp,websocket,http}` and the two files of the HTTP
+ * application, `server.ts` until RFC-734; `ws/` and `mcp/` are tombstones).
  */
 export const INBOUND_PERSISTENCE_SOURCE =
   /^packages\/backend\/src\/(?:routes\/|modules\/[a-z0-9-]+\/inbound\/)/
 export const TRANSPORT_PERSISTENCE_SOURCE =
-  /^packages\/backend\/src\/(?:ws\/|mcp\/|platform\/(?:mcp|websocket|http)\/|server\.ts$)/
+  /^packages\/backend\/src\/(?:ws\/|mcp\/|platform\/(?:mcp|websocket|http)\/|bootstrap\/http(?:Application|Routes)\.ts$)/
 /** RFC-661: value edges into the SQLite client's folder and any edge into the persistence surface, as file pairs. */
 export function persistencePairs(corpus: GateCorpus, source: RegExp): string[] {
   return unique(
@@ -631,9 +631,8 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
       (FS_PROCESS.test(edge.specifier) ||
         /^(?:hono|drizzle-orm|bun:sqlite)(?:\/|$)/.test(edge.specifier) ||
         edge.target.startsWith(SQLITE_CLIENT_ROOT) ||
-        /^packages\/backend\/src\/(?:ws|platform\/websocket|routes|server)(?:\/|\.|$)/.test(
-          edge.target,
-        ))
+        // Not `bootstrap/`: rfc393-cli-bootstrap-separation refuses that import for every file but `main.ts` (RFC-733).
+        /^packages\/backend\/src\/(?:ws|platform\/websocket|routes)(?:\/|$)/.test(edge.target))
     )
       push('domain-adapter-import')
     // RFC-661 (RFC-294 S19): domain / engine / inbound take no persistence surface (type or value); application takes
@@ -759,7 +758,9 @@ function deploymentScope(path: string): boolean {
     /^modules\/[^/]+\/(?:domain|application|engine|inbound|public)\//.test(rel) ||
     (rel.startsWith('platform/') && !rel.startsWith('platform/crewstation/')) ||
     /^(?:routes|mcp|ws)\//.test(rel) ||
-    /^(?:main|server)\.ts$|^bootstrap\/(?:daemonStart|developmentReload)\.ts$/.test(rel)
+    /^main\.ts$|^bootstrap\/(?:daemonStart|developmentReload|httpApplication|httpRoutes)\.ts$/.test(
+      rel,
+    )
   )
 }
 function fenceOnly(node: ts.Node): boolean {
@@ -1041,7 +1042,7 @@ const FORBIDDEN_TYPE_NAME = new Set([
   'WeakSet',
 ])
 const FORBIDDEN_TYPE_IMPORT =
-  /^(?:@\/(?:auth|cli|mcp|platform|routes|server|services|util|ws)(?:\/|$)|drizzle-orm(?:\/|$)|hono(?:\/|$)|node:(?:child_process|fs|path|process)(?:\/|$)|(?:fs|path|process)$)/
+  /^(?:@\/(?:auth|bootstrap|cli|mcp|platform|routes|services|util|ws)(?:\/|$)|drizzle-orm(?:\/|$)|hono(?:\/|$)|node:(?:child_process|fs|path|process)(?:\/|$)|(?:fs|path|process)$)/
 
 /**
  * RFC-552: the operation contract types an operations entry exposes on purpose (descriptors, aliases, codecs). Inside

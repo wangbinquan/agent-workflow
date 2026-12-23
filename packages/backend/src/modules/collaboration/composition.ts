@@ -218,7 +218,7 @@ export function composeHumanGateOpenParticipantFactory() {
 }
 
 // RFC-579: the review, clarify, task-question and clarify-directive HTTP bindings live in this module's inbound layer;
-// server.ts mounts them through here.
+// `bootstrap/httpRoutes.ts` mounts them through here.
 export { mountClarifyRoutes } from './inbound/http/clarifyRoutes'
 export { mountReviewRoutes } from './inbound/http/reviewRoutes'
 export { mountTaskClarifyDirectiveRoutes } from './inbound/http/taskClarifyDirectiveRoutes'

@@ -9,10 +9,10 @@
 //    （判据带负对照）。
 // ③ platform 的两个文件只取 Hono、shared 与 platform（判据带负对照）——platform 不依赖任何模块（RFC-294 design §3）。
 // ④ `ApplicationConfigurationCommands` 不在 system-operations 的 public 面，只在 `application/applicationConfiguration.ts` 声明一次。
-// ⑤ `server.ts` 从 `composition/routes` 取四个挂载函数，不直取模块的 inbound。
+// ⑤ `bootstrap/httpRoutes.ts` 从 `composition/routes` 取四个挂载函数，不直取模块的 inbound。
 //
 // 覆盖范围（C12）：① 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；②③ 只读迁走的五个文件；④ 读
-// system-operations 的 public 目录与 backend 的 `src`；⑤ 只读 `server.ts`。路由行为由既有用例覆盖（`rfc349-config-route-provider-boundary`、
+// system-operations 的 public 目录与 backend 的 `src`；⑤ 只读 `bootstrap/httpRoutes.ts`。路由行为由既有用例覆盖（`rfc349-config-route-provider-boundary`、
 // `rfc370-route-configuration-query`、`rfc247-public-origin`、`rfc203-uniform-errors`、`rfc266-task-fanout-pools` 与 `routes-inventory`）。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -198,7 +198,7 @@ describe('RFC-583 —— 五个文件离开 routes/', () => {
   test('负对照：别名、相对路径、带扩展名、动态 import、mock.module 与 import 类型都会被认出；新路径与别的路由不算', () => {
     expect(
       resolvedSpecifiers(
-        join(SRC, 'server.ts'),
+        join(SRC, 'main.ts'),
         "import { mountConfigRoutes } from '@/routes/config'\n" +
           "export { mountDocsRoutes } from './routes/docs.ts'\n" +
           "const origin = await import('./routes/publicOrigin')\n" +
@@ -320,9 +320,9 @@ describe('RFC-583 —— 撤回的配置命令端口与装配根', () => {
     ).toEqual(['ApplicationConfigurationCommands'])
   })
 
-  test('server.ts 从 composition/routes 取四个挂载函数，不直取模块的 inbound', () => {
-    const text = readFileSync(join(SRC, 'server.ts'), 'utf8')
-    const source = ts.createSourceFile('server.ts', text, ts.ScriptTarget.Latest, true)
+  test('bootstrap/httpRoutes.ts 从 composition/routes 取四个挂载函数，不直取模块的 inbound', () => {
+    const text = readFileSync(join(SRC, 'bootstrap/httpRoutes.ts'), 'utf8')
+    const source = ts.createSourceFile('httpRoutes.ts', text, ts.ScriptTarget.Latest, true)
     const found: string[] = []
     for (const statement of source.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))

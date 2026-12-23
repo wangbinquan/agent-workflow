@@ -60,14 +60,14 @@ const COMPOSITION_CONSUMERS: string[] = [
   'bootstrap/daemonModules/repositoryCredentials.ts',
   'bootstrap/deploymentProfile.ts',
   'bootstrap/developmentPurposeRoot.ts',
+  // RFC-436: the route table mounts the case-scoped routes development-automation owns.
+  'bootstrap/httpRoutes.ts',
   // RFC-399 B1: the maintenance job table takes the owner handlers through composition.
   'bootstrap/maintenanceJobBindings.ts',
   'bootstrap/maintenanceWorkerGraph.ts',
   // RFC-431: the standalone profile states the local development-automation selections.
   'bootstrap/standalone.ts',
   'bootstrap/workspaceTaskImage.ts',
-  // RFC-436: server.ts mounts the case-scoped routes development-automation owns.
-  'server.ts',
 ]
 const REQUIRED_PORTS_CONSUMERS: string[] = []
 

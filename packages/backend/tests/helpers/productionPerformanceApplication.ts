@@ -79,7 +79,8 @@ import { mountReviewRoutes } from '@/modules/collaboration/inbound/http/reviewRo
 import { mountTaskCatalogRoutes } from '@/modules/task-catalog/inbound/http/taskCatalogRoutes'
 import { mountWebhookIngressRoutes } from '@/modules/integration/inbound/http/webhookIngressRoutes'
 import { mountWorkgroupTaskRoutes } from '@/modules/task-execution/inbound/http/workgroupTaskRoutes'
-import { createHttpRequestApp, type AppHttpProviderCore } from '@/server'
+import { createHttpRequestApp } from '@/bootstrap/httpApplication'
+import type { AppHttpProviderCore } from '@/bootstrap/httpRoutes'
 import { createProductionOverviewQuery } from './productionOverview'
 import {
   createClarifyAnswerQueries,
@@ -305,10 +306,11 @@ export async function createProductionPerformanceApplication(
             crewStationEvents: null,
           }),
         ),
+      crewStationEvents() {},
     },
     frontendMarker: null,
     mountApi(app) {
-      // This is the relative order in server.mountApiRoutes.
+      // This is the relative order of `mountApiRoutes` (`bootstrap/httpRoutes.ts`).
       mountOverviewRoutes(app, { directAuthority: identityAccess.directAuthority }, overview)
       mountCachedRepoRoutes(
         app,

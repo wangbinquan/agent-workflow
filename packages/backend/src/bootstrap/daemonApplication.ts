@@ -182,11 +182,8 @@ import {
   createRepositoryBatchImports,
   type RepositoryBatchImports,
 } from '@/modules/source-control/composition'
-import {
-  composeProviderAppDeps,
-  createComposedApp,
-  type ProviderAppCompositionInput,
-} from '@/server'
+import { composeProviderAppDeps, type ProviderAppCompositionInput } from '@/bootstrap/httpRoutes'
+import { createComposedApp } from '@/bootstrap/httpApplication'
 import { buildWebSocketAdapter } from '@/platform/websocket/server'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
 import {

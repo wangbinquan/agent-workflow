@@ -85,6 +85,9 @@ export const UNATTENDED_VOID_PROMISE_DEBT: readonly string[] = [
   // the second is awaited inside the admitted tool execution.
   // RFC-713: the Intent turns left the ledger — every route launch (`await fireTurn`, 10) and every chained launch of the
   // dispatcher (3) runs through the application's work admission (`launch`), its settled promise attended.
+  // RFC-734: moved unchanged from `server.ts` with the REST half of the token-call audit (RFC-392 removed the unused
+  // SQLite test initialization fallback from that row).
+  'modules/identity-access/inbound/http/tokenCallRecord.ts: 1',
   // RFC-451: moved unchanged from services/repoBatchImport.ts.
   'modules/source-control/infrastructure/local/repositoryBatchImport.ts: 2',
   // RFC-476: moved unchanged from services/reviewMutationCoordinator.ts (the in-flight lookup registration).
@@ -97,8 +100,6 @@ export const UNATTENDED_VOID_PROMISE_DEBT: readonly string[] = [
   // RFC-456: moved unchanged from services/controlListener.ts.
   'platform/execution/local/controlListener.ts: 1',
   'platform/execution/local/managedProcess.ts: 4',
-  // RFC-392 removes the unused SQLite test initialization fallback.
-  'server.ts: 1',
 ]
 
 function isThenable(type: ts.Type): boolean {

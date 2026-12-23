@@ -61,7 +61,7 @@ describe('RFC-383 single employee and lexical work-start forwarding', () => {
     expect(records[0]).toContain("'digital-employee-os': digitalEmployeeRuntimeFactory")
   })
   test('HTTP and work-start consume the same module and its activity worker', () => {
-    const server = source('server.ts'),
+    const server = source('bootstrap/httpRoutes.ts'),
       http = source('bootstrap/daemonHttpComposition.ts'),
       graph = source('bootstrap/daemonApplication.ts'),
       bundle = source('bootstrap/daemonModules/digitalEmployee.ts')
@@ -89,7 +89,10 @@ describe('RFC-344 —— MCP 不再拥有第二个进程级绑定入口', () => 
     const { existsSync, readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
     expect(existsSync(resolve(import.meta.dir, '..', 'src', 'mcp', 'dispatch.ts'))).toBe(false)
-    const server = readFileSync(resolve(import.meta.dir, '..', 'src', 'server.ts'), 'utf8')
+    const server = readFileSync(
+      resolve(import.meta.dir, '..', 'src', 'bootstrap', 'httpApplication.ts'),
+      'utf8',
+    )
     // RFC-640: the MCP door's operation authority is identity-access's binding method.
     expect(server).toContain(
       'deps.core.identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(',

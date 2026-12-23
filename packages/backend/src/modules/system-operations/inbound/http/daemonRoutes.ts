@@ -8,7 +8,7 @@
 // config so the operator can see the live address, not just the on-restart one.
 //
 // Returns null when the run-info file is absent/garbled (frontend hides the
-// readout). Requires token auth (mounted under /api/* in server.ts).
+// readout). Requires token auth (mounted under /api/*, behind the authentication middleware).
 
 import type { Hono } from 'hono'
 import { registerRoute } from '@/platform/http/routeRegistry'

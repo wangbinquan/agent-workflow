@@ -101,7 +101,7 @@ describe('RFC-594 —— code-round 的合同叶归 task-execution 的 domain', 
   test('负对照：别名、相对路径、带扩展名、动态 import 与 import 类型都会被认出；新位置不算', () => {
     expect(
       resolvedSpecifiers(
-        join(SRC, 'server.ts'),
+        join(SRC, 'main.ts'),
         "import { CODE_ROUND_NODE_ID } from '@/services/codeRoundContract'\n" +
           "export { synthesizeCodeRoundSnapshot } from './services/codeRoundContract.ts'\n" +
           "const contract = await import('./services/codeRoundContract')\n" +

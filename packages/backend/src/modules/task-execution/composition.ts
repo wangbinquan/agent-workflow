@@ -6,7 +6,8 @@ export { neverPruneTerminalWorkspaces } from './infrastructure/terminalWorkspace
 // RFC-553: the inbound projection of an authenticated actor's source onto the launch initiator (RFC-301: only inbound sees
 // the source). Bootstrap binds it into other contexts' launch routes (knowledge-evolution's fusions) as their own port.
 export { directTaskInitiatorFromActorSource } from './inbound/directTaskInitiator'
-// RFC-582: the port-artifact and worktree-file HTTP bindings live in this module's inbound layer; server.ts mounts them here.
+// RFC-582: the port-artifact and worktree-file HTTP bindings live in this module's inbound layer; `bootstrap/httpRoutes.ts`
+// mounts them here.
 export { mountPortArtifactRoutes } from './inbound/http/portArtifactRoutes'
 // RFC-587: the manual task archive binding.
 export { mountTaskArchiveRoutes } from './inbound/http/taskArchiveRoutes'
@@ -18,7 +19,8 @@ export { redactEventPayload } from './domain/tokenReadRedaction'
 export { mountAgentTaskLaunchRoutes } from './inbound/http/agentTaskLaunchRoutes'
 export { mountWorkgroupTaskLaunchRoutes } from './inbound/http/workgroupTaskLaunchRoutes'
 export { mountWorktreeFilesRoutes } from './inbound/http/worktreeFilesRoutes'
-// RFC-678: the workgroup task room's binding (moved from resource-catalog with the room; server.ts mounts it in its slot).
+// RFC-678: the workgroup task room's binding (moved from resource-catalog with the room; `bootstrap/httpRoutes.ts` mounts
+// it in its slot).
 export { mountWorkgroupTaskRoutes } from './inbound/http/workgroupTaskRoutes'
 // RFC-669: the task channel's topic (`task:<taskId>`); RFC-671: the task list channel's (`tasks-list`). Only
 // `bootstrap/realtimeTopics.ts` builds them, once per application.

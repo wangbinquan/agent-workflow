@@ -240,7 +240,7 @@ function statusTables(sources: ReadonlyMap<string, string>): string[] {
 /** Files that import the table / its two lookups (`errorStatus`) or the handler (`errorResponse`). */
 const TABLE_READERS: ReadonlySet<string> = new Set([
   // the inbound adapters: REST mount and the in-process MCP / operation chain take the handler
-  'server.ts -> errorResponse',
+  'bootstrap/httpApplication.ts -> errorResponse',
   'platform/operations/boundOperationInvoker.ts -> errorResponse',
   'platform/http/errorResponse.ts -> errorStatus',
   // formats that carry an HTTP status across a process or release boundary

@@ -13,7 +13,8 @@ import {
   composeProviderAppComposition,
   type ProviderAppOwnerInput,
 } from '@/bootstrap/daemonHttpComposition'
-import { composeProviderAppDeps, createComposedApp } from '@/server'
+import { composeProviderAppDeps } from '@/bootstrap/httpRoutes'
+import { createComposedApp } from '@/bootstrap/httpApplication'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import {
   composeDatabaseMigrationModule,

@@ -8,9 +8,9 @@
 // ① 两个旧路径不存在；`src` / `tests` / `scripts` 里没有任何说明符再解析到它们（判据带负对照）。
 // ② 资源目录的两个绑定只取本模块；两个启动绑定只取本模块与 resource-catalog 的 `public/participants`、`public/queries`、`public/types`（判据带负对照）。
 // ③ 两个启动端点只在启动绑定里注册，资源目录的绑定不再注册它们、也不再带 `taskLaunch`。
-// ④ `server.ts` 从两个 composition 取四个挂载函数；`agents`、`workgroups` 两步各挂两个绑定，资源目录的在前（判据带负对照）。
+// ④ `bootstrap/httpRoutes.ts` 从两个 composition 取四个挂载函数；`agents`、`workgroups` 两步各挂两个绑定，资源目录的在前（判据带负对照）。
 //
-// 覆盖范围（C12）：① 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② ③ 只读四个绑定；④ 只读 `server.ts`。
+// 覆盖范围（C12）：① 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② ③ 只读四个绑定；④ 只读 `bootstrap/httpRoutes.ts`。
 // 路由行为由既有用例覆盖（代理 / 工作组的目录、ACL、闭包与启动用例，`rfc243` 的启动调用面，`rfc247` 的启动鉴权一致性，`routes-inventory`）。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
@@ -37,7 +37,7 @@ const LAUNCH_ENTRIES = [
 ] as const
 const read = (file: string) => readFileSync(join(SRC, `${file}.ts`), 'utf8')
 
-/** One step body in `server.ts`'s mount table: from `<key>: (app: Hono) =>` to the next step. */
+/** One step body in `bootstrap/httpRoutes.ts`'s mount table: from `<key>: (app: Hono) =>` to the next step. */
 function step(text: string, key: string): string {
   const start = text.indexOf(`\n    ${key}: (app: Hono) =>`)
   if (start < 0) return ''
@@ -161,7 +161,7 @@ describe('RFC-589 —— 两个绑定离开 routes/', () => {
   test('负对照：别名、相对路径、带扩展名、动态 import 与 import 类型都会被认出；新位置与同前缀的路由不算', () => {
     expect(
       resolvedSpecifiers(
-        join(SRC, 'server.ts'),
+        join(SRC, 'main.ts'),
         "import { mountAgentRoutes } from '@/routes/agents'\n" +
           "export { mountWorkgroupRoutes } from './routes/workgroups.ts'\n" +
           "const agents = await import('./routes/agents')\n" +
@@ -238,8 +238,8 @@ describe('RFC-589 —— 启动端点与挂载', () => {
     }
   })
 
-  test('server.ts 从两个 composition 取四个挂载函数，两步里资源目录的绑定先挂', () => {
-    const text = read('server')
+  test('bootstrap/httpRoutes.ts 从两个 composition 取四个挂载函数，两步里资源目录的绑定先挂', () => {
+    const text = read('bootstrap/httpRoutes')
     const block = (entry: string) =>
       text.match(new RegExp(`import \\{([^}]*)\\} from '@/modules/${entry}/composition'`))?.[1] ??
       ''

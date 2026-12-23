@@ -106,7 +106,7 @@ describe('RFC-593 —— util/git 归 source-control', () => {
   test('负对照：别名、相对路径、带扩展名、动态 import 与 import 类型都会被认出；同前缀的 util 文件与新位置不算', () => {
     expect(
       resolvedSpecifiers(
-        join(SRC, 'server.ts'),
+        join(SRC, 'main.ts'),
         "import { runGit } from '@/util/git'\n" +
           "export { listBranches } from './util/git.ts'\n" +
           "const git = await import('./util/git')\n" +

@@ -320,6 +320,13 @@ describe('RFC-305 identity-access architecture', () => {
       // owner 身份投影在这里装配后注入任务路由——与另外两个根同形。
       // RFC-370 M0：启动参数携带部署选定的凭据适配器（类型），两个 provider 根按它装配。
       'packages/backend/src/bootstrap/deploymentProfile.ts -> @/modules/identity-access/composition/authentication',
+      // RFC-734: the two halves of `server.ts`: the steps around the routes, and the route table.
+      'packages/backend/src/bootstrap/httpApplication.ts -> @/modules/identity-access/composition/authentication',
+      'packages/backend/src/bootstrap/httpApplication.ts -> @/modules/identity-access/composition/routes',
+      'packages/backend/src/bootstrap/httpApplication.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/bootstrap/httpRoutes.ts -> @/modules/identity-access/composition',
+      'packages/backend/src/bootstrap/httpRoutes.ts -> @/modules/identity-access/composition/routes',
+      'packages/backend/src/bootstrap/httpRoutes.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/bootstrap/maintenanceJobBindings.ts -> @/modules/identity-access/composition',
       'packages/backend/src/bootstrap/maintenanceWorkerGraph.ts -> @/modules/identity-access/composition',
       // RFC-395: the schema-only composition entry is imported and re-exported at the collection root.
@@ -471,10 +478,6 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/public/commands.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/workspace-insight/application/ports/actor.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/server.ts -> @/modules/identity-access/composition',
-      'packages/backend/src/server.ts -> @/modules/identity-access/composition/authentication',
-      'packages/backend/src/server.ts -> @/modules/identity-access/composition/routes',
-      'packages/backend/src/server.ts -> @/modules/identity-access/public/participants',
     ])
     // RFC-359（plan §5hc）：给它一个显式超时，与本文件其余 6 条同 scan 面的用例一致。
     // 它扫整棵 `packages/backend/src` 并逐文件解析字符串字面量，耗时随仓库增长；
@@ -686,6 +689,8 @@ describe('RFC-305 permission catalog architecture', () => {
     // and the access editor. Adding another read requires an explicit architecture
     // review; authorization consumers should read Actor.permissions instead.
     expect(filesReadingAccountRole(BACKEND_SRC)).toEqual([
+      // RFC-734: `GET /api/whoami` states the caller's role (it was in `server.ts`).
+      'packages/backend/src/modules/identity-access/inbound/http/whoamiRoute.ts',
       // The identity-access writer copies the initial preset into its audit
       // record; it never branches authorization behavior on the role.
       'packages/backend/src/modules/identity-access/infrastructure/userAccessPersistence.ts',
@@ -696,7 +701,6 @@ describe('RFC-305 permission catalog architecture', () => {
       'packages/backend/src/modules/system-operations/inbound/http/docsRoutes.ts',
       // RFC-644: the MCP tool table (describe_capabilities shows the role) moved into platform/mcp.
       'packages/backend/src/platform/mcp/tools.ts',
-      'packages/backend/src/server.ts',
     ])
     expect(filesReadingAccountRole(FRONTEND_SRC)).toEqual([
       // RFC-324 权限面板：只用来渲染「只读档对管理员无效」那句提示（display

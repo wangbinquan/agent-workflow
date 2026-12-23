@@ -49,7 +49,7 @@ const ENDPOINTS_WITHOUT_CONTRACT: readonly string[] = [
   'GET /api/integrations/development-adapters',
   'GET /api/integrations/development-adapters/:id',
   'GET /api/integrations/development-adapters/:id/acl',
-  'GET /api/whoami',
+
   'POST /api/code/action-templates',
   'POST /api/code/action-templates/:id/archive',
   'POST /api/code/action-templates/:id/publish',

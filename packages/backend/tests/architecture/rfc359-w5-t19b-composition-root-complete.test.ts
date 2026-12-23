@@ -1,7 +1,7 @@
 // RFC-359 W5-T19b —— 组合根「全量装配」的高水位账本（只降不升）。
 //
 // **为什么组合根必须一次交全。** RFC-294 的裁决是 **bootstrap 唯一装配**：一个 provider 的
-// 组合根（`cli/**` 里的 daemon 入口 + `server.ts` 这个 HTTP 侧装配点 + 各 bounded context 的
+// 组合根（`cli/**` 里的 daemon 入口 + `bootstrap/http{Application,Routes}.ts` 这个 HTTP 侧装配点 + 各 bounded context 的
 // `composition*`）把每一个依赖**在装配那一刻**交进去，之后运行期只使用、不再补。
 // 这不是洁癖——依赖一旦允许「先留空、
 // 以后再补」，就出现了一段**装配未完成但已经可被调用**的窗口，而这个窗口的行为由「谁先跑到」
@@ -175,10 +175,11 @@ const PROSE =
   /\b(?:is|are|was|were)\s+not\s+(?:yet\s+)?(?:bound|composed)\b|未绑定|尚未绑定|未装配|尚未装配|未组装/
 
 /**
- * 扫描面：CLI 目录 `cli/**` + 迁入 `bootstrap/` 的全部 daemon 文件 + HTTP 侧装配点 `server.ts` + 任意 context 的
+ * 扫描面：CLI 目录 `cli/**` + 迁入 `bootstrap/` 的全部 daemon 文件 + HTTP 侧装配点（RFC-734 起是 `bootstrap/` 的
+ * `httpApplication.ts` 与 `httpRoutes.ts`，此前是 `server.ts`）+ 任意 context 的
  * `composition.ts` / `composition/**`。
  *
- * **`server.ts` 是按名字点进来的**，因为它事实上就是 HTTP 侧的组合根——只是不叫
+ * **`server.ts` 当初是按名字点进来的**，因为它事实上就是 HTTP 侧的组合根——只是不叫
  * `composition*`。按目录/文件名划扫描面会正好把它漏掉，而它身上曾经挂着与账本里
  * 一模一样的形态：两个晚绑定 holder（MCP 目录与代理目录，后者与 `bootstrap/daemonStart.ts` 里
  * 那个同款）+ 五句进门 throw。RFC-359 W11 把它们拆到只剩一处
@@ -188,7 +189,8 @@ const PROSE =
  * 命名不是判据，装配职责才是：谁在装配依赖并把它交给下游，谁就进扫描面。
  */
 const NAMED_ROOTS: ReadonlySet<string> = new Set([
-  'server.ts',
+  'bootstrap/httpApplication.ts',
+  'bootstrap/httpRoutes.ts',
   // RFC-400: follow both halves of the original command-context composition.
   'modules/collaboration/application/commandContext.ts',
   'modules/collaboration/infrastructure/collaborationCommandContext.ts',
@@ -436,8 +438,8 @@ describe('RFC-359 W5-T19b —— 组合根全量装配（占位与晚绑定 hold
       files.some((rel) => rel.includes('composition')),
       '扫描面丢了 composition 这一块',
     ).toBe(true)
-    // `server.ts` 是唯一按名字点进来的根：改名 / 拆分都会让它悄悄掉出扫描面，
-    // 而它身上真的挂着债——所以这里点名断言，不靠上面两条模式匹配兜底。
+    // 按名字点进来的根：改名 / 拆分都会让它悄悄掉出扫描面，
+    // 所以这里点名断言，不靠上面两条模式匹配兜底。
     for (const named of NAMED_ROOTS) {
       expect(files, `扫描面丢了按名字点入的组合根 ${named}`).toContain(named)
     }

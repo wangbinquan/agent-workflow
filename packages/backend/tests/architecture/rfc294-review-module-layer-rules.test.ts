@@ -314,7 +314,7 @@ describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
         'inbound-db-import',
       ])
   })
-  test('report counts: route-to-db reads module inbound, transport-to-db reads the transports and server.ts', () => {
+  test('report counts: route-to-db reads module inbound, transport-to-db reads the transports and the HTTP application', () => {
     const pairs = (path: string, code: string) => {
       const corpus = createGateCorpus([sourceUnit(path, code)])
       return {
@@ -334,7 +334,8 @@ describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
       'platform/http/probe.ts',
       'platform/websocket/probe.ts',
       'platform/mcp/probe.ts',
-      'server.ts',
+      'bootstrap/httpApplication.ts',
+      'bootstrap/httpRoutes.ts',
     ])
       for (const code of [value, type, handle])
         expect([file, code, pairs(`packages/backend/src/${file}`, code)]).toEqual([

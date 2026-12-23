@@ -1225,7 +1225,7 @@ RFC-454 删 30 个 `services/` 一跳转出，tsc / eslint 全过，集中验证
   算到最后模块可能整个没有 public 面（RFC-577 的 task-catalog），那会撞 `rfc317-module-boundary` R3 的“没有 public 合同的模块”账本与几处“有
   public 面的 context 至少 N 个”的下限，是结构决定，先停下另议。同类连带：W9-D 把 legacy 文件迁进模块，只数非模块文件的下限
   （`rfc317-table-ownership` 的非模块语料）随之下降；RFC-310 的 OS 架构清单（`design/RFC-310-…/os-architecture-manifest.json`）记着
-  execution-contract / digital-employee / event-center 的顶层目录与模块外依赖，给它们加 `inbound/` 或改 `server.ts` 的取法都要同步。
+  execution-contract / digital-employee / event-center 的顶层目录与模块外依赖，给它们加 `inbound/` 或改 `bootstrap/httpRoutes.ts` 的取法都要同步。
   另一处按路径认路由的是发布注册表（RFC-578 补正）：`scripts/release-upgrade/registry.ts` 按 `routes/<name>.ts` 是否存在判断一个版本有没有
   mcps / schedules / workgroups / memories 等能力，路由迁走后下一次登记会静默记成“没有”，发布门随之少验。现在旧路径不在时读 HTTP 面注册的
   端点（`lib/model.ts` 的 `httpSurfaceRegisters`）；新增一项按路由判的能力也走这个读法，改完本地跑 `registry.ts --check` 确认已登记版本无漂移。
@@ -10238,7 +10238,7 @@ SQLite 专有的东西。判据是整份源码 `not.toContain('sqlite')`，**注
 
 ## HTTP 组合根变更要同步结构锁与真实入口用例
 
-RFC-392 将 HTTP owner 绑定迁入 `bootstrap/daemonHttpComposition.ts`；守护进程与两个测试 lane 都经过 `bootstrap/daemonApplication.ts`，再进入 `server.ts` 的同一张 `composeProviderAppDeps` 路由表。旧 W29 的三段源码摘要守卫已退役，不再按旧函数名更新摘要。修改接线时同步 RFC-380 模块组单次构造守卫、RFC-390 中立绑定守卫和实际双引擎 HTTP 用例；先完成全部实现与用例，再集中验证。
+RFC-392 将 HTTP owner 绑定迁入 `bootstrap/daemonHttpComposition.ts`；守护进程与两个测试 lane 都经过 `bootstrap/daemonApplication.ts`，再进入 `bootstrap/httpRoutes.ts`（RFC-734 前是 `server.ts`）的同一张 `composeProviderAppDeps` 路由表。旧 W29 的三段源码摘要守卫已退役，不再按旧函数名更新摘要。修改接线时同步 RFC-380 模块组单次构造守卫、RFC-390 中立绑定守卫和实际双引擎 HTTP 用例；先完成全部实现与用例，再集中验证。
 
 ## 复现 CI 的 PG 失败要用仓库钉死的 Bun 版本（2026-09-23）
 

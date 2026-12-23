@@ -1,6 +1,7 @@
 // RFC-425: the execution authority answers whether this instance may execute; the deployment kind and the SPA marker
 // come from the deployment profile. This lock pins that split: the port declares no `mode`, no authority-shaped object
-// literal anywhere in src writes one, server.ts takes the deployment kind and the marker from its own required values,
+// literal anywhere in src writes one, the HTTP application takes the deployment kind (`bootstrap/httpRoutes.ts`) and the
+// marker (`bootstrap/httpApplication.ts`; one file, `server.ts`, until RFC-734) from its own required values,
 // the daemon session gives the lifecycle program the profile's kind, the embedded SPA marker is injected without
 // comparing deployment literals, and each profile states its marker.
 // Reads the production sources without importing them.
@@ -12,7 +13,8 @@ import { backendUnits, sourceUnit, type SourceUnit } from './census'
 const ROOT = resolve(import.meta.dir, '../../../..')
 const PREFIX = 'packages/backend/src/'
 const PORT = PREFIX + 'modules/system-operations/application/ports/executionAuthority.ts'
-const SERVER = PREFIX + 'server.ts'
+const HTTP_ROUTES = PREFIX + 'bootstrap/httpRoutes.ts'
+const HTTP_APPLICATION = PREFIX + 'bootstrap/httpApplication.ts'
 const EMBED = PREFIX + 'platform/embedded/embeddedFiles.ts'
 const STANDALONE = PREFIX + 'bootstrap/standalone.ts'
 const CREWSTATION = PREFIX + 'bootstrap/crewstation.ts'
@@ -45,7 +47,8 @@ export function deploymentSplitViolations(units: readonly SourceUnit[]): string[
     // detection of any authority-shaped object literal (`current`, `whenActive`, `onLost`, `mode`).
     if (
       unit.path !== PORT &&
-      unit.path !== SERVER &&
+      unit.path !== HTTP_ROUTES &&
+      unit.path !== HTTP_APPLICATION &&
       unit.path !== EMBED &&
       !unit.text.includes('\\u') &&
       !unit.text.includes('\\x') &&
@@ -70,7 +73,7 @@ export function deploymentSplitViolations(units: readonly SourceUnit[]): string[
           found.push('authority-mode:' + unit.path)
       }
       if (
-        unit.path === SERVER &&
+        (unit.path === HTTP_ROUTES || unit.path === HTTP_APPLICATION) &&
         ts.isPropertyAccessExpression(node) &&
         node.name.text === 'mode' &&
         /executionAuthority$/.test(node.expression.getText(unit.source))
@@ -88,10 +91,11 @@ export function deploymentSplitViolations(units: readonly SourceUnit[]): string[
         found.push('embed-compares-deployment')
     })
   }
-  const server = byPath.get(SERVER)?.text ?? ''
-  if (!server.includes('executionStatusOf(deps.executionAuthority, deps.deploymentKind)'))
+  const routes = byPath.get(HTTP_ROUTES)?.text ?? ''
+  if (!routes.includes('executionStatusOf(deps.executionAuthority, deps.deploymentKind)'))
     found.push('server-status-without-deployment-kind')
-  if (!server.includes('frontendMarker: deps.frontendMarker'))
+  const application = byPath.get(HTTP_APPLICATION)?.text ?? ''
+  if (!application.includes('frontendMarker: deps.frontendMarker'))
     found.push('server-marker-not-required-value')
   if (!/profile:\s*input\.deploymentKind,/.test(byPath.get(SESSION)?.text ?? ''))
     found.push('session-lifecycle-without-deployment-kind')
@@ -113,7 +117,8 @@ test('negative fixtures: each re-coupling of the deployment kind to the authorit
     sourceUnit(path, text),
   ]
   const portUnit = UNITS.find((unit) => unit.path === PORT)!
-  const serverUnit = UNITS.find((unit) => unit.path === SERVER)!
+  const routesUnit = UNITS.find((unit) => unit.path === HTTP_ROUTES)!
+  const applicationUnit = UNITS.find((unit) => unit.path === HTTP_APPLICATION)!
   const embedUnit = UNITS.find((unit) => unit.path === EMBED)!
   const sessionUnit = UNITS.find((unit) => unit.path === SESSION)!
   expect(
@@ -148,19 +153,19 @@ test('negative fixtures: each re-coupling of the deployment kind to the authorit
       ),
     ]),
   ).toContain('authority-mode:' + fabricated)
-  const rewired = serverUnit.text.replace(
+  const rewired = routesUnit.text.replace(
     'executionStatusOf(deps.executionAuthority, deps.deploymentKind)',
     'executionStatusOf(deps.executionAuthority, deps.executionAuthority.mode)',
   )
-  expect(deploymentSplitViolations(replace(SERVER, rewired))).toEqual([
+  expect(deploymentSplitViolations(replace(HTTP_ROUTES, rewired))).toEqual([
     'server-reads-authority-mode',
     'server-status-without-deployment-kind',
   ])
   expect(
     deploymentSplitViolations(
       replace(
-        SERVER,
-        serverUnit.text.replace('frontendMarker: deps.frontendMarker', 'frontendMarker: null'),
+        HTTP_APPLICATION,
+        applicationUnit.text.replace('frontendMarker: deps.frontendMarker', 'frontendMarker: null'),
       ),
     ),
   ).toEqual(['server-marker-not-required-value'])
@@ -192,9 +197,10 @@ test('negative fixtures over fabricated units alone: every matcher still bites',
       "export const a = { mode: 'standalone', current: () => s, whenActive: () => p, onLost: () => () => {} }",
     ),
   ).toContain('authority-mode:' + fabricated)
-  expect(only(SERVER, 'export const kind = deps.executionAuthority.mode')).toContain(
-    'server-reads-authority-mode',
-  )
+  for (const path of [HTTP_ROUTES, HTTP_APPLICATION])
+    expect(only(path, 'export const kind = deps.executionAuthority.mode')).toContain(
+      'server-reads-authority-mode',
+    )
   expect(only(EMBED, "export const hosted = (d: string) => d === 'crewstation'")).toContain(
     'embed-compares-deployment',
   )

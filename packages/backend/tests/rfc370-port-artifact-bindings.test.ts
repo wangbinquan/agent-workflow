@@ -591,7 +591,7 @@ test('CLI initial and replacement sessions carry raw content selection into the 
 
 test('PG and HTTP roots share one selected service between runtime, review and the real artifact route', () => {
   const pg = source('bootstrap/daemonApplication.ts'),
-    server = source('server.ts'),
+    server = source('bootstrap/httpRoutes.ts'),
     owner = source('bootstrap/daemonHttpComposition.ts')
   // RFC-431: the application binds the deployment's task-run selection and takes its artifact receiver.
   expect(calls(pg, pg, 'composePortArtifactOperations')).toHaveLength(0)

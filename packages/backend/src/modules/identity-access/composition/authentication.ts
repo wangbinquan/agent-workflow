@@ -9,6 +9,7 @@ export {
 export { createCrewStationRecoveryRequester as composeCrewStationRecoveryRequester } from '../infrastructure/crewstation/crewStationRecoveryRequester'
 export { createLocalHttpAuthentication as composeLocalHttpAuthentication } from '../infrastructure/local/httpAuthentication'
 export { createHttpAuthenticationMiddleware as composeHttpAuthenticationMiddleware } from '../inbound/http/authentication'
+export { createTokenCallRecordMiddleware as composeTokenCallRecordMiddleware } from '../inbound/http/tokenCallRecord'
 export {
   admitDaemonIdentity,
   admitDurableWorkOwner,

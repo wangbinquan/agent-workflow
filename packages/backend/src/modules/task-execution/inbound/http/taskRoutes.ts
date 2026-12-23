@@ -425,9 +425,9 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     },
   )
 
-  // RFC-222/RFC-305 — `tasks:delete` hard delete of a terminal task. Route gate
-  // tasks:delete is registered in server.ts; visibilityCheck (the /:id
-  // middleware) has already confirmed the task exists + is visible to this actor.
+  // RFC-222/RFC-305 — `tasks:delete` hard delete of a terminal task. The route
+  // declares its gate below; visibilityCheck (the /:id middleware) has already
+  // confirmed the task exists + is visible to this actor.
   registerRoute(
     app,
     {

@@ -1,5 +1,5 @@
 // RFC-257 T5 — webhook 入站接收端点（同步段）。
-// POST /webhooks/:provider/:urlToken —— 顶级路径，天然不经 multiAuth（server.ts
+// POST /webhooks/:provider/:urlToken —— 顶级路径，天然不经 multiAuth（`bootstrap/httpApplication.ts`
 // 只在 /api/* 上挂鉴权），公开性经 registerRoute publicReason 显式声明并被
 // assertRouteMetaCoverage 启动自检锁定。
 //
@@ -60,7 +60,7 @@ export function mountWebhookIngressRoutes(
 ): void {
   const receiver = deps.receiver
   if (receiver === undefined) {
-    // 对齐 OIDC 的自我跳过惯例（server.ts:330）：装配缺件时不挂载入站面，
+    // 对齐 OIDC 的自我跳过惯例：装配缺件时不挂载入站面，
     // 管理面（批次二）会以显式错误提示，而不是留一个必 500 的公开路由。
     return
   }

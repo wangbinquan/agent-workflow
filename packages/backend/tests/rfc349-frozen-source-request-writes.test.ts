@@ -22,7 +22,11 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
+import { Hono } from 'hono'
 import ts from 'typescript'
+import { composeTokenCallRecordMiddleware } from '@/modules/identity-access/composition/authentication'
+import type { DatabaseSourceWriteWindow } from '@/platform/contracts/databaseSourceWriteWindow'
+import { REQUEST_PRINCIPAL_KEY } from '@/platform/http/requestPrincipal'
 import { createPat } from './helpers/auth/patStore'
 import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -126,14 +130,39 @@ describe('RFC-349 T10 — a frozen source sees no request-path writes', () => {
     })
   })
 
-  test('the token-call audit consults the same window', () => {
-    const server = readFileSync(resolve(backendRoot, 'src/server.ts'), 'utf8')
-    const at = server.indexOf('deps.core.tokenCallAudit.record({')
-    expect(at, '审计中间件不见了（结构变了？）').toBeGreaterThan(-1)
+  // RFC-734: a match on the source text of `server.ts` until the middleware moved to identity-access; now its behaviour.
+  // The place in the pipeline: `rfc734-http-application.test.ts` ④.
+  test('the token-call audit consults the same window', async () => {
+    const recordedThrough = async (
+      sourceWriteWindow: DatabaseSourceWriteWindow,
+    ): Promise<number> => {
+      let recorded = 0
+      const app = new Hono<{ Variables: { [REQUEST_PRINCIPAL_KEY]: unknown } }>()
+      app.use('*', async (c, next) => {
+        c.set(REQUEST_PRINCIPAL_KEY, { user: { id: 'u-frozen' }, source: 'pat' })
+        await next()
+      })
+      app.use(
+        '*',
+        composeTokenCallRecordMiddleware({
+          tokenCallAudit: {
+            async record() {
+              recorded += 1
+              return null
+            },
+          },
+          sourceWriteWindow,
+        }),
+      )
+      app.get('/api/probe', (c) => c.json({}))
+      expect((await app.request('/api/probe')).status).toBe(200)
+      return recorded
+    }
     expect(
-      server.slice(Math.max(0, at - 400), at),
+      await recordedThrough(FROZEN),
       'PAT 请求的审计行照写 ⇒ 冻结窗内它就是请求路径的另一个写手',
-    ).toContain('deps.core.sourceWriteWindow.writable()')
+    ).toBe(0)
+    expect(await recordedThrough(OPEN)).toBe(1)
   })
 
   test('the daemon binds the live window, not the always-writable default', () => {

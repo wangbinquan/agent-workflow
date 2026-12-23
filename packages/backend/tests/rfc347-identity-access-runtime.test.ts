@@ -294,13 +294,15 @@ describe('RFC-347 exact production source locks', () => {
       // 组合根，列表行的 owner 身份投影在这里装配后注入任务路由——与另外两个根同形
       //（`server.ts` / `postgresqlDaemonApplication.ts` 早就在这张表上）。
       'src/bootstrap/deploymentProfile.ts',
+      // RFC-734: the two halves of `server.ts`.
+      'src/bootstrap/httpApplication.ts',
+      'src/bootstrap/httpRoutes.ts',
       'src/bootstrap/maintenanceJobBindings.ts',
       'src/bootstrap/maintenanceWorkerGraph.ts',
       'src/bootstrap/persistenceSchema.ts',
       // RFC-431: the standalone profile states the local credential adapters as its selection.
       'src/bootstrap/standalone.ts',
       'src/modules/identity-access/composition/userOperations.ts',
-      'src/server.ts',
     ])
     expect(source('src/modules/identity-access/composition.ts')).not.toContain('/ws/')
     expect(source('src/modules/identity-access/composition.ts')).not.toContain('/websocket/')

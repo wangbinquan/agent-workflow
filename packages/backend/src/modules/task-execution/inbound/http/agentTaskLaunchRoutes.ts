@@ -56,7 +56,7 @@ export function mountAgentTaskLaunchRoutes(
   // RFC-165 §4 — launch a SINGLE-AGENT task (POST /api/agents/:id/tasks).
   // Service-layer entry for an agent subject; POST /api/tasks starts catalog
   // workflows. Permission-wise this
-  // is a LAUNCH, gated by tasks:launch in server.ts (F15) — deliberately
+  // is a LAUNCH, gated by tasks:launch (declared below, F15) — deliberately
   // exempt from the agents:write method gate. The schema only ever declared
   // modern space fields, so no raw-key gate is needed (workgroup precedent).
   registerRoute(

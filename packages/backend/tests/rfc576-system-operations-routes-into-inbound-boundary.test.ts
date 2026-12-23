@@ -1,16 +1,16 @@
 // RFC-576 — system-operations 的七个路由归入模块 inbound（RFC-294 W9-D：`routes/` → 模块 `inbound/` 第一批）。
 //
 // 为什么存在：七个 system-operations 的 HTTP 绑定（备份、还原、数据库迁移、系统总览、守护进程运行信息、维护状态、磁盘回收）原样迁进
-// `modules/system-operations/inbound/http/`，`composition/routes.ts` 只转出挂载函数，`server.ts` 从那里取。锁四件事：
+// `modules/system-operations/inbound/http/`，`composition/routes.ts` 只转出挂载函数，`bootstrap/httpRoutes.ts` 从那里取。锁四件事：
 // ① 七个旧路径不存在；`src` / `tests` / `scripts` 里没有任何说明符（别名、相对路径、动态 import、`mock.module`）再解析到它们（判据带负对照）。
 // ② 七个绑定对模块的 import 全部是 `import type`：别名只取本模块 public 与 identity-access 的 `public/participants`，相对路径只取本模块的
 //    application / domain / public（绑定在模块里面，三个只被它们消费的合同随之从 public 撤回 application）；不取 `@/db`、`services/`、本模块的
 //    infrastructure / composition 与别的模块的内部（判据带负对照）。
 // ③ `composition/routes.ts` 只有转出，且只转出这七个挂载函数。
-// ④ `server.ts` 从 `composition/routes` 取这七个挂载函数，不再取 `@/routes/` 下的这七个文件。
+// ④ `bootstrap/httpRoutes.ts` 从 `composition/routes` 取这七个挂载函数，不再取 `@/routes/` 下的这七个文件。
 //
 // 覆盖范围（C12）：① 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② 只读七个绑定；③ 只读
-// `composition/routes.ts`；④ 只读 `server.ts`。路由行为由既有用例覆盖（`rfc213-restore-route`、`rfc349-database-migration-operations`、
+// `composition/routes.ts`；④ 只读 `bootstrap/httpRoutes.ts`。路由行为由既有用例覆盖（`rfc213-restore-route`、`rfc349-database-migration-operations`、
 // `rfc390-maintenance-status`、`daemon-info-route`、`rfc346-system-operations-contracts` 等）。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
@@ -129,7 +129,7 @@ describe('RFC-576 —— 七个绑定离开 routes/', () => {
   // RFC-624: this rule's full-corpus scan is registered in architecture/rfc624-migration-reference-guard.test.ts.
 
   test('负对照：别名、相对路径、带扩展名、动态 import、mock.module 都会被认出；新路径与同前缀的其他路由不算', () => {
-    const fromSrcRoot = join(SRC, 'server.ts')
+    const fromSrcRoot = join(SRC, 'main.ts')
     expect(
       resolvedSpecifiers(
         fromSrcRoot,
@@ -208,9 +208,9 @@ describe('RFC-576 —— 装配根经 composition 取挂载函数', () => {
     expect(names.sort()).toEqual([...MOVED.map(([, , mount]) => mount), ...LATER_MOUNTS].sort())
   })
 
-  test('server.ts 从 composition/routes 取七个挂载函数（加 RFC-583 的四个），不再取 @/routes/ 下的这七个文件', () => {
-    const text = readFileSync(join(SRC, 'server.ts'), 'utf8')
-    const source = ts.createSourceFile('server.ts', text, ts.ScriptTarget.Latest, true)
+  test('bootstrap/httpRoutes.ts 从 composition/routes 取七个挂载函数（加 RFC-583 的四个），不再取 @/routes/ 下的这七个文件', () => {
+    const text = readFileSync(join(SRC, 'bootstrap/httpRoutes.ts'), 'utf8')
+    const source = ts.createSourceFile('httpRoutes.ts', text, ts.ScriptTarget.Latest, true)
     const fromComposition: string[] = []
     for (const statement of source.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))

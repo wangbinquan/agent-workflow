@@ -2,10 +2,9 @@
 // portal's aggregate-counts endpoint.
 //
 // Backend computes, frontend renders. per-key null semantics mirror the
-// coarse permission gates of the corresponding LIST routes (backend
-// server.ts gate block): a key whose list route sits behind a `<res>:read`
-// gate is null when the actor lacks that permission (counts must not leak
-// existence). `tasks` is
+// coarse permission gates of the corresponding LIST routes: a key whose
+// list route sits behind a `<res>:read` gate is null when the actor lacks
+// that permission (counts must not leak existence). `tasks` is
 // null only when the actor holds neither tasks:read:all nor tasks:read:own.
 // Every number is "rows this actor would see on the list page" — the
 // backend oracle test locks that equality per actor.

@@ -113,18 +113,20 @@ module.exports = {
       // 而一条 SQL 字符串根本不是 import 边。裸 SQL 已在 T41 改走 identity-access 的
       // public 端口；剩下的 6 张表边逐条入账，棘轮只减不增。
       // RFC-349 已把 WS/MCP→DB 存量清零；规则继续以零基线阻止回归。
-      // RFC-661（RFC-294 S19）：起点加 platform/http 与 server.ts（ws/、mcp/ 两支是墓碑）；终点加持久化面。类型边由
-      // 架构报告的 transport-to-db 计数（architecture/counts.json max=0）看住。
+      // RFC-661（RFC-294 S19）：起点加 platform/http 与 HTTP 应用（RFC-734 前是 server.ts，现在是 bootstrap/ 的
+      // httpApplication.ts 与 httpRoutes.ts；ws/、mcp/ 两支是墓碑）；终点加持久化面。类型边由架构报告的 transport-to-db
+      // 计数（architecture/counts.json max=0）看住。
       name: 'no-transport-to-db',
       severity: 'error',
       comment:
         'The WebSocket transport (platform/websocket/ since RFC-650), the MCP transport (platform/mcp/ since RFC-644), ' +
-        'the HTTP platform (platform/http/) and server.ts are transports, exactly like the inbound adapters. Reaching ' +
+        'the HTTP platform (platform/http/) and the HTTP application (bootstrap/httpApplication.ts, ' +
+        'bootstrap/httpRoutes.ts) are transports, exactly like the inbound adapters. Reaching ' +
         'into the SQLite client or the persistence surface from a transport bypasses the module layer (ACL, OCC, ' +
         'audit) and is invisible to every import-based architecture guard once it degrades ' +
         'into a raw SQL string. Existing debt is ledgered in scripts/depcheck.ts.',
       from: {
-        path: '^packages/backend/src/((ws|mcp|platform/mcp|platform/websocket|platform/http)/|server[.]ts$)',
+        path: '^packages/backend/src/((ws|mcp|platform/mcp|platform/websocket|platform/http)/|bootstrap/http(Application|Routes)[.]ts$)',
       },
       to: {
         path: '^packages/backend/src/(platform/persistence/sqlite/|(platform/persistence/(sessionTables|schema/(tables|drizzle|nativeTables)|migration/epoch1/tables)|bootstrap/persistenceSchema|(modules|platform)/[a-z0-9-]+/(infrastructure/persistence/[A-Za-z]*[Ss]chema|composition/schema))[.]ts$)',

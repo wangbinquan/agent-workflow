@@ -131,7 +131,7 @@ import type {
   ProviderResourceCatalogRouteComposition,
   ProviderMemoryRouteComposition,
   ProviderAppCompositionInput,
-} from '@/server'
+} from '@/bootstrap/httpRoutes'
 
 /** Named production entry points keep provider selection explicit at bootstrap. */
 export interface ProviderAppOwnerInput<P extends DatabaseProvider> {

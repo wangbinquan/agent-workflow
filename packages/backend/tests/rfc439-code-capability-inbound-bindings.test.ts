@@ -69,8 +69,8 @@ describe('RFC-439 —— 位置', () => {
     expect(root).toContain('mountCapabilityTemplateRoutes')
   })
 
-  test('server.ts 经 composition 挂载，不再 import 旧路由', () => {
-    const server = readFileSync(join(SRC, 'server.ts'), 'utf8')
+  test('bootstrap/httpRoutes.ts 经 composition 挂载，不再 import 旧路由', () => {
+    const server = readFileSync(join(SRC, 'bootstrap/httpRoutes.ts'), 'utf8')
     expect(server).toContain("from '@/modules/development-automation/composition'")
     expect(server).not.toContain("from '@/modules/code-capability/")
     expect(server).not.toContain("from '@/routes/code'")

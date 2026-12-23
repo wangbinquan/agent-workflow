@@ -115,7 +115,8 @@ describeEachProvider('RFC-349 — PostgreSQL daemon 的系统身份', (harness) 
     const roots = [
       'src/bootstrap/daemonApplication.ts',
       'src/bootstrap/daemonStart.ts',
-      'src/server.ts',
+      'src/bootstrap/httpRoutes.ts',
+      'src/bootstrap/httpApplication.ts',
       'src/bootstrap/daemonModules/observation.ts',
       'src/bootstrap/daemonModules/providerCore.ts',
     ] as const

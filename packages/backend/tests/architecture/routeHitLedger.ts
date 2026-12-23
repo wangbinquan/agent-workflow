@@ -1,7 +1,7 @@
 // RFC-319 R1 —— 运行期端点命中账本的**聚合端**。
 //
 // 采集端在 `e2e/route-journal.ts`（harness 在删临时 home 之前，从
-// `<home>/logs/daemon.log*` 捞出 `server.ts:317` 写的逐请求 `req` 行）。
+// `<home>/logs/daemon.log*` 捞出 `platform/http/requestLog.ts` 写的逐请求 `req` 行）。
 // 这里把那些**具体**路径归一成路由模式，与 `allRouteMeta()` 的声明表求差，
 // 得到「一次都没被任何 e2e 打到的端点」。
 //

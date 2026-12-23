@@ -387,6 +387,7 @@ describe('RFC-639 ② —— 新文件按层', () => {
       'mountOidcAuthRoutes',
       'mountOidcRoutes',
       'mountUserRoutes',
+      'mountWhoamiRoute',
     ])
     const infrastructure = walk(join(SRC, 'modules', 'identity-access', 'infrastructure')).map(
       srcRelative,
@@ -512,7 +513,7 @@ describe('RFC-639 ④ —— 拆分与装配', () => {
     expect(specifiers('bootstrap/daemonHttpComposition.ts', http)).toContain(
       '@/modules/identity-access/composition/routes',
     )
-    expect(specifiers('server.ts', read('server.ts'))).toContain(
+    expect(specifiers('bootstrap/httpRoutes.ts', read('bootstrap/httpRoutes.ts'))).toContain(
       '@/modules/identity-access/composition/routes',
     )
   })

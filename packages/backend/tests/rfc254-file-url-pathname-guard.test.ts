@@ -73,9 +73,7 @@ describe('RFC-254 T32 — no file-URL .pathname', () => {
     // A guard that scans nothing passes forever. Anchor it on a floor that
     // cannot be met by an empty or mis-rooted walk.
     expect(files.length).toBeGreaterThan(500)
-    expect(files.some((f) => f.endsWith(join('packages', 'backend', 'src', 'server.ts')))).toBe(
-      true,
-    )
+    expect(files.some((f) => f.endsWith(join('packages', 'backend', 'src', 'main.ts')))).toBe(true)
   })
 
   test('no source file derives a filesystem path from URL.pathname', async () => {

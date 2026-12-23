@@ -139,7 +139,8 @@ export const PERF_SOURCE_PATHS = [
   'scripts/perf-bench.ts',
   'scripts/perf-compare.ts',
   'scripts/perf-run.ts',
-  'packages/backend/src/server.ts',
+  'packages/backend/src/bootstrap/httpApplication.ts',
+  'packages/backend/src/bootstrap/httpRoutes.ts',
   'packages/backend/tests/helpers/productionPerformanceApplication.ts',
   'packages/backend/tests/helpers/productionOverview.ts',
 ] as const

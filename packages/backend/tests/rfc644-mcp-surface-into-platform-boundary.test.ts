@@ -2,14 +2,14 @@
 //
 // 为什么存在：legacy `mcp/` 的 6 个文件（传输、工具表、操作绑定与调用句柄、资源 schema、watch）原样迁入 `platform/mcp/`。
 // 对模块的两处类型依赖换掉：请求主体换成 platform 的 `McpPrincipal`（`RequestPrincipal` 加账户角色，传输按主体类型泛型），
-// 配置查询换成本目录声明的读端口 `McpSurfaceSettings`；legacy `server.ts` 从新位置取挂载函数。
+// 配置查询换成本目录声明的读端口 `McpSurfaceSettings`；`bootstrap/httpApplication.ts`（RFC-734 前是 `server.ts`）从新位置取挂载函数。
 //
 // 锁五件事：
 // ① 旧目录不在；全仓“没有说明符再解析到它、也没有文件落进 `mcp/`”的扫描登记在
 //    `architecture/rfc624-migration-reference-guard.test.ts`（`RFC644_RULE`，旧前缀 `mcp/`）。
 // ② 归位：6 个文件在 `platform/mcp/`，不取任何模块、legacy 目录或 `@/db`；`McpPrincipal` 与 `McpSurfaceSettings` 在生产代码里
 //    各声明一次，`platform/mcp/` 里不再声明 `Actor`。
-// ③ 装配：legacy `server.ts` 从 `@/platform/mcp/server` 取 `mountMcpTransport`。
+// ③ 装配：`bootstrap/httpApplication.ts` 从 `@/platform/mcp/server` 取 `mountMcpTransport`。
 // ④ 行为（不需要数据库）：经真实的 `mountMcpTransport` 与桩依赖——
 //    面关闭时先得 403（会话也一样）；面打开时非 PAT 与无主体得 401；PAT 的 `tools/list` 按权限点过滤；
 //    `describe_capabilities` 读到主体的角色，审计端口与调用句柄工厂收到的是同一个主体对象。
@@ -174,10 +174,14 @@ describe('RFC-644 ② —— 归位', () => {
 })
 
 describe('RFC-644 ③ —— 装配', () => {
-  test('legacy server.ts 从 platform/mcp/server 取 mountMcpTransport', () => {
-    expect(importSourceOf('server.ts', read('server.ts'), 'mountMcpTransport')).toBe(
-      'platform/mcp/server',
-    )
+  test('bootstrap/httpApplication.ts 从 platform/mcp/server 取 mountMcpTransport', () => {
+    expect(
+      importSourceOf(
+        'bootstrap/httpApplication.ts',
+        read('bootstrap/httpApplication.ts'),
+        'mountMcpTransport',
+      ),
+    ).toBe('platform/mcp/server')
   })
 })
 

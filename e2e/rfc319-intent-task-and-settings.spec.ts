@@ -55,7 +55,7 @@ import { liveSqlitePath } from './storage'
 //   * 守卫对话框的「留下」语义：packages/frontend/src/components/split/UnsavedChangesGuard.tsx:1-12
 //   * 「重启才生效」的键集合与横幅：packages/frontend/src/routes/settings.tsx:3214-3232、3357-3366
 //   * 日志级别热应用：packages/backend/src/routes/config.ts:110-113
-//   * 逐请求 debug 日志：packages/backend/src/server.ts:349
+//   * 逐请求 debug 日志：packages/backend/src/platform/http/requestLog.ts
 //   * 日志级别与 logFile 的关系：packages/backend/src/platform/logging/logger.ts:57-65、100-110
 //   * webhook 保留期保存门：packages/backend/src/routes/config.ts:79-90
 //   * 默认运行时 → 运行时行 → 冻结进 node_run：
@@ -235,7 +235,7 @@ test.describe('RFC-319 settings', () => {
   }
 
   /**
-   * 打一条**路径里带唯一标记**的请求。server.ts:349 的逐请求中间件在
+   * 打一条**路径里带唯一标记**的请求。requestLog.ts 的逐请求中间件在
    * `await next()` 之后才打日志，而响应要等中间件栈返回才发出去——所以这个
    * await 一旦 resolve，该记的那行已经落盘了，不需要任何等待。
    */

@@ -5,7 +5,7 @@
 //    四个包、e2e、仓根脚本与 `.github/workflows` 里没有指着它的路径（注释不算，带负对照）；`design/` 与 `docs/` 的 Markdown 相对链接也不指着它
 //    （CI 的 lychee 逐条查仓内文件，RFC-472 实撞）。
 // ② census 的 `R1`（非模块文件取模块内部）里没有五个入口文件的边；负对照：同一规则把 `cli/` 文件取 composition 的合成样例判为 `R1`。
-// ③ 路由：knowledge-evolution `composition/routes` 恰好转出两个挂载、与 inbound 的是同一函数；`server.ts` 从它取。
+// ③ 路由：knowledge-evolution `composition/routes` 恰好转出两个挂载、与 inbound 的是同一函数；`bootstrap/httpRoutes.ts` 从它取。
 // ④ 命令装配：`main.ts` 把 bootstrap 组装的依赖交给 config / migration-report，doctor 分支取 bootstrap 的 `runDoctorCommand()`；三个 CLI
 //    文件不取任何 `@/modules/`；Doctor composition 交出的 `formatDoctor` 与 domain 的是同一函数；development-automation 的 `render` 就是
 //    `printMigrationReport`。
@@ -36,7 +36,8 @@ const SRC = resolve(import.meta.dir, '..', 'src')
 const TESTS = resolve(import.meta.dir)
 const RETIRED = 'cli/doctor'
 const ENTRIES = [
-  'server.ts',
+  'bootstrap/httpRoutes.ts',
+  'bootstrap/httpApplication.ts',
   'cli/config-cli.ts',
   'cli/doctor.ts',
   'cli/migrationReport.ts',
@@ -358,12 +359,12 @@ describe('RFC-474 —— 路由挂载经 knowledge-evolution composition', () =>
     expect(keRoutes.mountSkillProvenanceRoutes).toBe(mountSkillProvenanceRoutes)
   })
 
-  test('server.ts 从 composition/routes 取两个挂载', () => {
+  test('bootstrap/httpRoutes.ts 从 composition/routes 取两个挂载', () => {
     for (const name of ['mountFusionRoutes', 'mountSkillProvenanceRoutes'])
-      expect([name, sourceOfName('server.ts', read('server.ts'), name)]).toEqual([
+      expect([
         name,
-        '@/modules/knowledge-evolution/composition/routes',
-      ])
+        sourceOfName('bootstrap/httpRoutes.ts', read('bootstrap/httpRoutes.ts'), name),
+      ]).toEqual([name, '@/modules/knowledge-evolution/composition/routes'])
   })
 })
 

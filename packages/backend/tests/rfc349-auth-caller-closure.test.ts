@@ -31,7 +31,7 @@ describe('RFC-349 auth caller closure（源码闭包）', () => {
       'src/modules/identity-access/application/commands/resetUserPassword.ts',
     )
 
-    expect(oidcRoute).not.toContain("from '@/server'")
+    expect(oidcRoute).not.toContain("from '@/bootstrap/")
     expect(oidcRoute).not.toContain('deps.db')
     expect(oidcRoute).not.toContain("from '@/auth/loginPolicy'")
     expect(oidcRoute).not.toContain('createOidcProvidersService({')

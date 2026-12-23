@@ -58,7 +58,6 @@ export const BACKEND_TOP_LEVEL_ENTRIES = [
   'main.ts',
   'modules',
   'platform',
-  'server.ts',
 ] as const
 
 /**
@@ -176,7 +175,9 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/taskExecutionResourceDependencies.ts',
   // RFC-655: bootstrap assembles the capability matrix's code-host ports from integration's and source-control's reads.
   'packages/backend/src/bootstrap/codeHistoryCodeHost.ts',
-  'packages/backend/src/server.ts',
+  // RFC-734: the two halves of `server.ts`: the steps around the routes, and the route table.
+  'packages/backend/src/bootstrap/httpApplication.ts',
+  'packages/backend/src/bootstrap/httpRoutes.ts',
 ] as const
 
 /** R2：模块的这几层不得反向依赖 legacy 横向层。`infrastructure` / `composition` 是适配层，另计。 */
@@ -635,7 +636,7 @@ const BARE_MODULE_ROOT = /^@\/modules\/([a-z0-9-]+)$/
  * R1：`packages/backend/src` 下**非 module** 文件指向 module 内部的边。
  *
  * 允许：exact `public/{commands,queries,participants,events,operations,types}`；
- * bootstrap（`server.ts` / `bootstrap/daemonStart.ts`）可额外指向 `composition`。
+ * 装配根（`BOOTSTRAP_FILES`）可额外指向 `composition`。
  *
  * 裸模块根导入（`@/modules/foo`）单独判：`moduleLocation` 对它返回 null，若不显式
  * 兜住，它会成为**规则本身的结构性盲区**——将来谁给某个 context 加一个 `index.ts`

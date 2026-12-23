@@ -1,15 +1,15 @@
 // RFC-580 — resource-catalog 的工作流、工作组任务房间与资源包路由归入模块 inbound（RFC-294 W9-D：`routes/` → 模块 `inbound/` 第五批）。
 //
-// 为什么存在：三个路由原样迁进 `modules/resource-catalog/inbound/http/`，挂载函数经模块的 `composition.ts` 转出，`server.ts` 从那里取；只被这些
+// 为什么存在：三个路由原样迁进 `modules/resource-catalog/inbound/http/`，挂载函数经模块的 `composition.ts` 转出，`bootstrap/httpRoutes.ts` 从那里取；只被这些
 // 路由用的 22 个 public 声明（按架构报告的消费者表与 public 类型引用算到不动点）逐字移进 application / domain。锁四件事：
 // ① 三个旧路径不存在；`src` / `tests` / `scripts` 里没有任何说明符再解析到它们（判据带负对照）。
 // ② 三个绑定对模块的 import 只取本模块（别名只到本模块 public，相对路径只到本模块 application / domain / public）与登记过的别的模块 public
 //    （资源包路由：identity-access `public/participants`）；不取 `@/db` 与 `services/`（判据带负对照）。
 // ③ resource-catalog 的四个 public 文件不再导出这 22 个名字；两个新的 application 文件与 `domain/resourceKinds.ts` 声明了它们。
-// ④ `server.ts` 从 composition 取三个挂载函数，不再取 `@/routes/` 下的这三个文件。
+// ④ `bootstrap/httpRoutes.ts` 从 composition 取三个挂载函数，不再取 `@/routes/` 下的这三个文件。
 //
 // 覆盖范围（C12）：① 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② 只读三个绑定；③ 只读四个 public 文件与
-// 三个落位文件；④ 只读 `server.ts`。路由行为由既有用例覆盖（`rfc345-resource-catalog-contracts`、`rfc199`、`rfc209`、`rfc271-*`、`rfc187`、`rfc164`、
+// 三个落位文件；④ 只读 `bootstrap/httpRoutes.ts`。路由行为由既有用例覆盖（`rfc345-resource-catalog-contracts`、`rfc199`、`rfc209`、`rfc271-*`、`rfc187`、`rfc164`、
 // `wg-readonly-claim-and-pause-reason` 与 `routes-inventory`）。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
@@ -171,7 +171,7 @@ describe('RFC-580 —— 三个绑定离开 routes/', () => {
   test('负对照：别名、相对路径、带扩展名、动态 import、mock.module 与 import 类型都会被认出；新路径与别的路由不算', () => {
     expect(
       resolvedSpecifiers(
-        join(SRC, 'server.ts'),
+        join(SRC, 'main.ts'),
         "import { mountWorkflowRoutes } from '@/routes/workflows'\n" +
           "export { mountWorkgroupTaskRoutes } from './routes/workgroupTasks.ts'\n" +
           "const packages = await import('./routes/resourcePackages')\n" +
@@ -270,9 +270,9 @@ describe('RFC-580 —— public 面、落位与装配根', () => {
     ).toEqual(['PackageResourceKind', 'WorkflowOperationDescriptors', 'WorkgroupTaskRef'])
   })
 
-  test('server.ts 从 composition 取三个挂载函数，不再取 @/routes/ 下的这三个文件', () => {
-    const text = readFileSync(join(SRC, 'server.ts'), 'utf8')
-    const source = ts.createSourceFile('server.ts', text, ts.ScriptTarget.Latest, true)
+  test('bootstrap/httpRoutes.ts 从 composition 取三个挂载函数，不再取 @/routes/ 下的这三个文件', () => {
+    const text = readFileSync(join(SRC, 'bootstrap/httpRoutes.ts'), 'utf8')
+    const source = ts.createSourceFile('httpRoutes.ts', text, ts.ScriptTarget.Latest, true)
     const found: string[] = []
     for (const statement of source.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))

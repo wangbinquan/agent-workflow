@@ -35,7 +35,7 @@ const CODE_ROUTE_SOURCE = resolve(
   'http',
   'codeRoutes.ts',
 )
-const SERVER_SOURCE = resolve(import.meta.dir, '..', 'src', 'server.ts')
+const SERVER_SOURCE = resolve(import.meta.dir, '..', 'src', 'bootstrap', 'httpRoutes.ts')
 const APPLICATION_SOURCE = resolve(
   import.meta.dir,
   '..',

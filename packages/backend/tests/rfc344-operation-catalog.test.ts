@@ -736,7 +736,7 @@ describe('RFC-344 single inbound root source locks', () => {
     expect(existsSync(join(ROOT, 'src/platform/operations/httpOperationInvoker.ts'))).toBe(false)
 
     const server = readFileSync(join(ROOT, 'src/platform/mcp/server.ts'), 'utf8')
-    expect(server).not.toContain("from '@/server'")
+    expect(server).not.toContain("from '@/bootstrap/")
     expect(server).not.toContain('mountApiRoutes')
     expect(server).not.toContain('createApp(')
     expect(server).not.toContain('new Hono')
@@ -822,7 +822,7 @@ describe('RFC-344 single inbound root source locks', () => {
       'return this.legacyProjectionForAuthority(this.authorityForLegacyProjection(projection))',
     )
 
-    const server = readFileSync(join(ROOT, 'src/server.ts'), 'utf8')
+    const server = readFileSync(join(ROOT, 'src/bootstrap/httpApplication.ts'), 'utf8')
     expect(server).toContain(
       'deps.core.identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(',
     )
@@ -915,7 +915,7 @@ describe('RFC-344 single inbound root source locks', () => {
     ])
     for (const [relative, contract] of routeContracts) {
       const source = readFileSync(join(ROOT, relative), 'utf8')
-      expect(source).not.toContain("from '@/server'")
+      expect(source).not.toContain("from '@/bootstrap/")
       expect(source).not.toContain('AppDeps')
       expect(source).not.toContain('DbClient')
       expect(source).toContain(contract)

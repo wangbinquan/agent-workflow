@@ -2,13 +2,13 @@
 //
 // 为什么存在：`routes/tasks.ts` 迁入 task-execution 的 `inbound/http/taskRoutes.ts`，其中结构化 diff、变更叙述、文件内容 / 符号、代码智能与调用目标
 // 七个端点迁入 workspace-insight 的 `inbound/http/taskWorkspaceInsightRoutes.ts`（DAG 只有 workspace-insight → task-execution）。可见性中间件留在
-// 任务路由里，`server.ts` 的 `tasks` 一步先挂任务路由、再挂工作区洞察绑定（Hono 按注册顺序组链，反过来七个端点就绕过可见性检查）。锁四件事：
+// 任务路由里，`bootstrap/httpRoutes.ts` 的 `tasks` 一步先挂任务路由、再挂工作区洞察绑定（Hono 按注册顺序组链，反过来七个端点就绕过可见性检查）。锁四件事：
 // ① 旧路径不存在；`src` / `tests` / `scripts` 里没有任何说明符再解析到它（判据带负对照）。
 // ② 两个绑定对模块的 import 只取本模块与登记过的入口（工作区洞察绑定：task-execution 的 `public/commands`）（判据带负对照）。
 // ③ 七个端点只在工作区洞察绑定里注册；可见性中间件只在任务路由里注册。
-// ④ `server.ts` 从两个 composition 取挂载函数，`tasks` 一步里任务路由先于工作区洞察绑定挂载（判据带负对照）。
+// ④ `bootstrap/httpRoutes.ts` 从两个 composition 取挂载函数，`tasks` 一步里任务路由先于工作区洞察绑定挂载（判据带负对照）。
 //
-// 覆盖范围（C12）：① 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② ③ 只读两个绑定；④ 只读 `server.ts`。
+// 覆盖范围（C12）：① 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② ③ 只读两个绑定；④ 只读 `bootstrap/httpRoutes.ts`。
 // 路由行为由既有用例覆盖（`tasks.test.ts`、`change-narrative`、`structural-diff-*`、`rfc370-v16-code-review-services`、`rfc285` 的可见性用例与
 // `routes-inventory`）。
 import { describe, expect, test } from 'bun:test'
@@ -33,7 +33,7 @@ const INSIGHT_PATHS = [
   '/api/tasks/:id/call-targets',
 ] as const
 
-/** The `tasks` step body in `server.ts`: the arrow function after `tasks: (app: Hono) =>`. */
+/** The `tasks` step body in `bootstrap/httpRoutes.ts`: the arrow function after `tasks: (app: Hono) =>`. */
 function tasksStep(text: string): string {
   const start = text.indexOf('tasks: (app: Hono) =>')
   if (start < 0) return ''
@@ -143,7 +143,7 @@ describe('RFC-588 —— 任务路由离开 routes/', () => {
   test('负对照：别名、相对路径、带扩展名、动态 import 与 import 类型都会被认出；新位置与同前缀的路由不算', () => {
     expect(
       resolvedSpecifiers(
-        join(SRC, 'server.ts'),
+        join(SRC, 'main.ts'),
         "import { mountTaskRoutes } from '@/routes/tasks'\n" +
           "export { mountTaskRoutes as m } from './routes/tasks.ts'\n" +
           "const tasks = await import('./routes/tasks')\n" +
@@ -205,8 +205,8 @@ describe('RFC-588 —— 端点、中间件与挂载顺序', () => {
     expect(insight).not.toContain('app.use(')
   })
 
-  test('server.ts 从两个 composition 取挂载函数，tasks 一步里任务路由先挂', () => {
-    const text = readFileSync(join(SRC, 'server.ts'), 'utf8')
+  test('bootstrap/httpRoutes.ts 从两个 composition 取挂载函数，tasks 一步里任务路由先挂', () => {
+    const text = readFileSync(join(SRC, 'bootstrap/httpRoutes.ts'), 'utf8')
     expect(text).toMatch(
       /\bmountTaskRoutes,\n[\s\S]*?\} from '@\/modules\/task-execution\/composition'/,
     )

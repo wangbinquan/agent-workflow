@@ -352,8 +352,8 @@ describeEachProvider('PAT-bearing actor cannot escape role limits', (provider) =
   // from backup:run reaches restore with no hidden role predicate in the handler.
   // check, so ONLY the /api/restore/* middleware gate stops it. Before the fix
   // that gate was absent for the subtree and this actor could read failed-restore
-  // state + dis-arm a pending restore. (Mutation: drop the `/api/restore/*` gate
-  // in server.ts → these two go 200.)
+  // state + dis-arm a pending restore. (Mutation: drop the gate the restore routes
+  // declare → these two go 200.)
   test('admin PAT scoped without backup:run is still 403 on the restore subtree', async () => {
     const { db, app } = h
     const { createPat } = await import('./helpers/auth/patStore')

@@ -284,7 +284,7 @@ describe('RFC-349 daemon provider core', () => {
   })
 
   test('one generic provider boundary mounts the same closed application topology', () => {
-    const source = readFileSync(resolve(import.meta.dir, '../src/server.ts'), 'utf8')
+    const source = readFileSync(resolve(import.meta.dir, '../src/bootstrap/httpRoutes.ts'), 'utf8')
     const inputStart = source.indexOf('export interface ProviderAppCompositionInput<')
     const composeStart = source.indexOf('export function composeProviderAppDeps<', inputStart)
     const namedEntries = source.indexOf('export function mountApiRoutes(', composeStart)

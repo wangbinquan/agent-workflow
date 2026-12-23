@@ -188,13 +188,13 @@ describe('RFC-448 —— 位置与引用', () => {
         if (target !== null && (OLD_PATHS as readonly string[]).includes(target))
           offenders.push(`${srcRelative(path)} -> ${specifier}`)
         // RFC-581: the MCP binding moved into resource-catalog's inbound layer; the module's composition re-exports it
-        // (server.ts mounts it through there), and bootstrap/ still does not reach into it.
+        // (`bootstrap/httpRoutes.ts` mounts it through there), and bootstrap/ still does not reach into it.
         if (target === 'modules/resource-catalog/inbound/http/mcpRoutes')
           routeImporters.push(srcRelative(path))
       }
     }
     expect(offenders).toEqual([])
-    // 非空对照：路由只经模块的 composition 转出（server.ts 从那里挂载）；装配根（bootstrap/）不再取路由里的时钟。
+    // 非空对照：路由只经模块的 composition 转出（`bootstrap/httpRoutes.ts` 从那里挂载）；装配根（bootstrap/）不再取路由里的时钟。
     expect(routeImporters).toEqual(['modules/resource-catalog/composition.ts'])
   }, 60_000)
 

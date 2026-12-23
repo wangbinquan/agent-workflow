@@ -10,7 +10,7 @@
 // that actually turns an IdP redirect into a session was not.
 //
 // That is the worst possible place for a hole: `/api/auth/oidc/:slug/callback`
-// is mounted unconditionally (server.ts) and reachable WITHOUT authentication,
+// is mounted unconditionally (`bootstrap/httpRoutes.ts`) and reachable WITHOUT authentication,
 // so every check in this chain is a security boundary an anonymous caller
 // exercises directly. The properties locked below are the ones whose failure is
 // silent — a dropped `nonce` check or a dropped PKCE verifier does not break any

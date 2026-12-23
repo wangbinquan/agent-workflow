@@ -1,6 +1,6 @@
 // RFC-436: Event Center's own HTTP binding (formerly `routes/eventCenter.ts`).
 // It reaches the module through the route-facing handle in `application/ports`;
-// `server.ts` mounts it through `composition.ts`.
+// `bootstrap/httpRoutes.ts` mounts it through `composition.ts`.
 import type { Hono } from 'hono'
 import { z } from 'zod'
 

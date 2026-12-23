@@ -45,7 +45,7 @@ const compact = (node: ts.Node, file: ts.SourceFile): string =>
 
 const start = source('bootstrap/daemonStart.ts')
 const pg = source('bootstrap/daemonApplication.ts')
-const server = source('server.ts')
+const server = source('bootstrap/httpRoutes.ts')
 const owner = source('bootstrap/daemonHttpComposition.ts')
 const provider = source('modules/task-execution/composition/providerRuntime.ts')
 const bundle = source('bootstrap/daemonModules/taskExecution.ts')

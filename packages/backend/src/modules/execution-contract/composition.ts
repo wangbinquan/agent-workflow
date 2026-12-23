@@ -29,5 +29,5 @@ export function composeExecutionContract(input: {
   }
 }
 
-// RFC-577: the HTTP binding lives in this module's inbound layer; server.ts mounts it through here.
+// RFC-577: the HTTP binding lives in this module's inbound layer; `bootstrap/httpRoutes.ts` mounts it through here.
 export { mountExecutionContractRoutes } from './inbound/http/executionContractRoutes'

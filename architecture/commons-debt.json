@@ -783,7 +783,7 @@
       "anchors": [
         "packages/backend/src/platform/http/errorResponse.ts:19-60",
         "packages/backend/src/platform/http/errorResponse.ts:62-67",
-        "packages/backend/src/server.ts:410",
+        "packages/backend/src/bootstrap/httpApplication.ts:62",
         "packages/backend/src/mcp/dispatch.ts:85",
         "packages/shared/src/lifecycle.ts:62",
         "packages/backend/src/services/lifecycle.ts:205-270"

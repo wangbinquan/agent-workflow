@@ -513,7 +513,7 @@ describe('RFC-376 G1 dependency rule paths', () => {
       'packages/backend/src/platform/websocket/probe.ts',
       'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
     ],
-    // RFC-661 (RFC-294 S19): the inbound adapters that replaced routes/, platform/http and server.ts, into the
+    // RFC-661 (RFC-294 S19): the inbound adapters that replaced routes/, platform/http and the HTTP application, into the
     // persistence surface as well as the SQLite client.
     [
       'no-routes-to-db',
@@ -532,8 +532,13 @@ describe('RFC-376 G1 dependency rule paths', () => {
     ],
     [
       'no-transport-to-db',
-      'packages/backend/src/server.ts',
+      'packages/backend/src/bootstrap/httpApplication.ts',
       'packages/backend/src/bootstrap/persistenceSchema.ts',
+    ],
+    [
+      'no-transport-to-db',
+      'packages/backend/src/bootstrap/httpRoutes.ts',
+      'packages/backend/src/platform/persistence/sessionTables.ts',
     ],
     [
       'no-transport-to-db',
@@ -595,7 +600,7 @@ describe('RFC-376 G1 dependency rule paths', () => {
         expect([name, target, pattern(name, 'to').test(target)]).toEqual([name, target, false])
     for (const source of [
       'packages/backend/src/platform/events/probe.ts',
-      'packages/backend/src/serverless.ts',
+      'packages/backend/src/bootstrap/httpProbe.ts',
       'packages/backend/src/modules/probe/application/probe.ts',
     ])
       for (const name of ['no-routes-to-db', 'no-transport-to-db'])

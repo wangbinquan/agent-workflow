@@ -30,7 +30,7 @@ describe('RFC-349 Memory provider boundary', () => {
     const server = readFileSync(resolve(SRC, 'bootstrap/daemonHttpComposition.ts'), 'utf8')
 
     expect(server).toContain('const { memoryOperations, memoryCatalog } = memory')
-    expect(readFileSync(resolve(SRC, 'server.ts'), 'utf8')).toContain(
+    expect(readFileSync(resolve(SRC, 'bootstrap/httpRoutes.ts'), 'utf8')).toContain(
       'mountMemoryRoutes(app, input.memory.memories.catalog',
     )
   })

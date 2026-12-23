@@ -146,7 +146,8 @@
       "claimAudit": "RFC-294 requires bootstrap to be the only assembler. Partly false in practice: mountApiRoutes is BOTH the route table and an assembler, and mcp/dispatch.ts:82 calls it a second time per process, re-composing every module and silently rebinding the process-wide work-start participant (server.ts:524-536 + modules/integration/composition.ts:28-31, last-write-wins). AppDeps is also a god-object: 72 route-mount signatures take it whole vs 4 that take an exact module contract (server.ts:574,582,583,584).",
       "core": true,
       "files": [
-        "packages/backend/src/server.ts"
+        "packages/backend/src/bootstrap/httpApplication.ts",
+        "packages/backend/src/bootstrap/httpRoutes.ts"
       ],
       "guards": [],
       "id": "appdeps-createapp-mountapiroutes-composition-root",

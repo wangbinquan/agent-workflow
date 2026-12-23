@@ -507,7 +507,7 @@ describeEachProviderHttpApplication(
     test('the owner reads their own through /api/auth/pats/audit', async () => {
       const h = await harness(scope)
       await h.app.request('/api/agents', { headers: { Authorization: `Bearer ${h.patToken}` } })
-      // 审计写点在 `server.ts` 的 `/api/*` 中间件里是 **`void ...record(...)`**（刻意不 await：
+      // 审计写点在 identity-access 的 `/api/*` 中间件（`inbound/http/tokenCallRecord.ts`）里是 **`void ...record(...)`**（刻意不 await：
       // F13/F14「审计永不拖垮业务调用」）。SQLite 上那条 insert 是同步的，所以下一条请求必然
       // 看得到；**PostgreSQL 上它是真异步**，紧接着读会读到空列表。这是一条**生产侧的两引擎
       // 保证差异**（`docs/audit-backlog.md` 已立项），不是用例写错——所以这里按「最终一致」

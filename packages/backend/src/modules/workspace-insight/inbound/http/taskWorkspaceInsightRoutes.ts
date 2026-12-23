@@ -5,7 +5,7 @@
 //
 // Mount order is load-bearing: the task routes register the RFC-036 visibility middleware for `/api/tasks/:id/*`, and Hono
 // chains handlers in registration order, so the assembly root mounts this binding right AFTER `mountTaskRoutes` (the same
-// `tasks` step in `server.ts`). Every endpoint here assumes the task is already visible to the actor.
+// `tasks` step in `bootstrap/httpRoutes.ts`). Every endpoint here assumes the task is already visible to the actor.
 
 import type { Hono } from 'hono'
 import { structuralScopeSchema, type Config } from '@agent-workflow/shared'

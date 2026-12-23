@@ -32,7 +32,7 @@ import {
   type TaskExecutionBackgroundControl,
   type TaskExecutionBackgroundStartDependencies,
 } from '@/modules/task-execution/composition/providerRuntime'
-import type { createComposedApp } from '@/server'
+import type { createComposedApp } from '@/bootstrap/httpApplication'
 import { reconcileRunningFusions } from '@/modules/knowledge-evolution/composition/fusion'
 import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
 import { runTaskIdleTimeoutSweep } from '@/modules/task-execution/composition/taskIdleTimeout'

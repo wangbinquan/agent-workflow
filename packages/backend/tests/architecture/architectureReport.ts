@@ -245,6 +245,8 @@ const LEGACY_BACKEND_FILE_OWNERS: Readonly<Record<string, TargetOwner>> = {
   'packages/backend/src/bootstrap/daemonApplication.ts': 'bootstrap',
   'packages/backend/src/bootstrap/daemonHttpComposition.ts': 'bootstrap',
   'packages/backend/src/bootstrap/developmentPurposeRoot.ts': 'bootstrap',
+  'packages/backend/src/bootstrap/httpApplication.ts': 'bootstrap',
+  'packages/backend/src/bootstrap/httpRoutes.ts': 'bootstrap',
   'packages/backend/src/bootstrap/daemonSession.ts': 'bootstrap',
   'packages/backend/src/bootstrap/daemonSessionInput.ts': 'bootstrap',
   'packages/backend/src/bootstrap/daemonSessionAdapters.ts': 'bootstrap',
@@ -270,7 +272,6 @@ const LEGACY_BACKEND_FILE_OWNERS: Readonly<Record<string, TargetOwner>> = {
   'packages/backend/src/routes/registry.ts': 'platform',
   'packages/backend/src/routes/resourceAcl.ts': 'resource-catalog',
   'packages/backend/src/routes/users.ts': 'identity-access',
-  'packages/backend/src/server.ts': 'bootstrap',
   'packages/backend/src/services/accountAuthPolicy.ts': 'identity-access',
   'packages/backend/src/services/capabilityTemplates.ts': 'development-automation',
   'packages/backend/src/services/clarify/queue.ts': 'collaboration',
@@ -2604,9 +2605,9 @@ function bootstrapFile(path: string): boolean {
   return (
     (BOOTSTRAP_FILES as readonly string[]).includes(path) ||
     /\/bootstrap\/|\/cli\//.test(path) ||
-    // RFC-673 (implementation gate): only the process entry points. A bare `server.ts` suffix also skipped
-    // `platform/mcp/server.ts` and `platform/websocket/server.ts`, the folders the S18 exit gate covers.
-    /^packages\/backend\/src\/(?:main|server)\.ts$/.test(path)
+    // RFC-673 (implementation gate): only the process entry point, anchored. A bare suffix skipped files of the folders
+    // the S18 exit gate covers (`server.ts` was the second entry until RFC-734).
+    /^packages\/backend\/src\/main\.ts$/.test(path)
   )
 }
 /**
@@ -3621,7 +3622,8 @@ export function reportGateSets(
     // RFC-661 (RFC-294 S19): ids kept; both count value edges into the SQLite client's folder (`src/db/` until RFC-733)
     // and any persistence-surface edge. `route-to-db` reads the module inbound adapters that replaced `routes/` (RFC-641
     // emptied it; that alternative is a tombstone).
-    // RFC-644 / RFC-650 moved the MCP and WebSocket transports into platform; RFC-661 adds platform/http and server.ts.
+    // RFC-644 / RFC-650 moved the MCP and WebSocket transports into platform; RFC-661 adds platform/http and the HTTP
+    // application (`server.ts`, two files of `bootstrap/` since RFC-734).
     'route-to-db': persistencePairs(corpus, INBOUND_PERSISTENCE_SOURCE),
     'transport-to-db': persistencePairs(corpus, TRANSPORT_PERSISTENCE_SOURCE),
     'node-runs-insert-sites': buildNodeRunInsertSites(corpus.backend).map((entry) => entry.id),

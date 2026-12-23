@@ -10,7 +10,7 @@
 // ② 新文件按层：application 与 domain 的 import 逐条钉住；`unsealRepoUrl` 与易失表只在 source-control 的 infrastructure 声明。
 // ③ development-automation 与 integration 的两个文件不读 `cached_repos`、不解封、不取 source-control 的任何文件；system-operations 的
 //    组合根不取 source-control；source-control 的 public 不再声明两个备份类型。
-// ④ 装配：bootstrap 把两个读取实现交给消费方；`server.ts` 经 source-control 的组合根挂账户推送凭据路由。
+// ④ 装配：bootstrap 把两个读取实现交给消费方；`bootstrap/httpRoutes.ts` 经 source-control 的组合根挂账户推送凭据路由。
 // ⑤ 行为：integration 的认领规则（已核对 / 碰撞 / 无法核对 / 未登记 / 自动登记 / file:// 拒绝），source-control 的两个读取实现在
 //    两种 provider 上的结局与原实现一致。
 import { describe, expect, test } from 'bun:test'
@@ -333,8 +333,8 @@ describe('RFC-638 ④ —— 装配', () => {
     )
   })
 
-  test('server.ts 经 source-control 的组合根挂账户推送凭据路由', () => {
-    const server = read('server.ts')
+  test('bootstrap/httpRoutes.ts 经 source-control 的组合根挂账户推送凭据路由', () => {
+    const server = read('bootstrap/httpRoutes.ts')
     const importBlock = server.slice(
       server.lastIndexOf(
         'import {',

@@ -107,7 +107,8 @@ describe('RFC-345 classic facade provider neutralization', () => {
       'assertNameUnchangedForEditor,',
     )
     for (const bootstrap of [
-      'src/server.ts',
+      'src/bootstrap/httpRoutes.ts',
+      'src/bootstrap/httpApplication.ts',
       'src/bootstrap/daemonHttpComposition.ts',
       'src/bootstrap/daemonModules/resourceCatalog.ts',
       'src/bootstrap/daemonStart.ts',

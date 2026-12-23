@@ -40,7 +40,7 @@ import { resolveLaunchRuntimeConfig } from './launchRuntimeConfig'
 import { createTestTaskDriveCoordinator } from './legacyTaskDrive'
 
 import { cancelViaEngine } from './cancelEngine'
-import type { IntegrationTriggerIdentityAccess } from '../../src/server'
+import type { IntegrationTriggerIdentityAccess } from '../../src/bootstrap/httpRoutes'
 import { Paths } from '../../src/platform/configuration/installationPaths'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'

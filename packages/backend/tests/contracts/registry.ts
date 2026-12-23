@@ -137,6 +137,7 @@ export const ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/api/auth/bootstrap/admin' },
   { method: 'POST', path: '/api/auth/logout' },
   { method: 'GET', path: '/api/auth/me' },
+  { method: 'GET', path: '/api/whoami' },
   { method: 'PATCH', path: '/api/auth/me/profile' },
   { method: 'POST', path: '/api/auth/change-password' },
   { method: 'GET', path: '/api/auth/sessions' },

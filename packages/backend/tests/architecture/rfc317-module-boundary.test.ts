@@ -285,7 +285,7 @@ describe('RFC-317 T24 —— R3：模块目录形状', () => {
   test('负对照：只有装配根取 composition 才算被装配；装配根之外的取用、取内部都不算', () => {
     const assembled = assembledViaComposition([
       sourceUnit(
-        'packages/backend/src/server.ts',
+        'packages/backend/src/bootstrap/httpRoutes.ts',
         "import { mountProbeRoutes } from '@/modules/assembled-probe/composition'\n" +
           "import type { Probe } from '@/modules/internal-probe/application/probe'\n",
       ),

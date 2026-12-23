@@ -401,7 +401,7 @@ describe('RFC-339 WrapperRuntime cutover', () => {
   })
 
   test('bootstrap is the only runtime composer and every continuation caller receives a public driver', () => {
-    const server = read('packages/backend/src/server.ts')
+    const server = read('packages/backend/src/bootstrap/httpRoutes.ts')
     const http = read('packages/backend/src/bootstrap/daemonHttpComposition.ts')
     const cli = read('packages/backend/src/bootstrap/daemonStart.ts')
     const runtime = read(
@@ -462,7 +462,7 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     const mcpServer = read('packages/backend/src/platform/mcp/server.ts')
     expect(existsSync(resolve(ROOT, 'packages/backend/src/mcp/dispatch.ts'))).toBe(false)
     expect(mcpServer).toContain('export interface McpTransportDeps')
-    expect(mcpServer).not.toContain("from '@/server'")
+    expect(mcpServer).not.toContain("from '@/bootstrap/")
 
     // RFC-409: services/dispatchFrontier.ts left services/ for task-execution engine/scope and domain.
     expect(existsSync(resolve(ROOT, 'packages/backend/src/services/dispatchFrontier.ts'))).toBe(

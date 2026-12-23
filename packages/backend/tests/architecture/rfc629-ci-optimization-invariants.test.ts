@@ -643,7 +643,7 @@ export const src = readFileSync(resolve(REPO_ROOT, 'packages/backend/src/main.ts
       ],
       [
         'packages/frontend/tests/helpers/forgedHelper.ts',
-        `import { readFileSync } from 'node:fs'\nimport { resolve } from 'node:path'\nconst ROOT = resolve(import.meta.dirname, '../../../..')\nexport const readBackend = () => readFileSync(resolve(ROOT, 'packages/backend/src/server.ts'), 'utf8')\n`,
+        `import { readFileSync } from 'node:fs'\nimport { resolve } from 'node:path'\nconst ROOT = resolve(import.meta.dirname, '../../../..')\nexport const readBackend = () => readFileSync(resolve(ROOT, 'packages/backend/src/main.ts'), 'utf8')\n`,
       ],
     ])
     const transitive = collectTransitiveCrossPackageRefs(
@@ -654,7 +654,7 @@ export const src = readFileSync(resolve(REPO_ROOT, 'packages/backend/src/main.ts
         return text === undefined ? null : { resolvedPath: key, text }
       },
     )
-    expect(transitive.some((hit) => hit.includes('packages/backend/src/server.ts'))).toBe(true)
+    expect(transitive.some((hit) => hit.includes('packages/backend/src/main.ts'))).toBe(true)
   })
 
   test('does not false-positive on UI path strings, internal worker URLs, or packages/shared imports', () => {

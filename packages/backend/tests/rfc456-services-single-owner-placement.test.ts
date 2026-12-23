@@ -131,7 +131,7 @@ describe('RFC-456 —— 14 个单一 owner 文件迁出 services/', () => {
 })
 
 describe('RFC-456 —— 装配根与平台的边界', () => {
-  const roots = [...walk(join(SRC, 'bootstrap')), srcFile('main.ts'), srcFile('server.ts')]
+  const roots = [...walk(join(SRC, 'bootstrap')), srcFile('main.ts')]
 
   test('装配根零 import 任何模块的 infrastructure/', () => {
     expect(importsMatching(roots, isModuleInfrastructure)).toEqual([])

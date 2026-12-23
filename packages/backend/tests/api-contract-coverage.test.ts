@@ -205,10 +205,8 @@ function discoverNonLiteralMounts(): string[] {
   return out
 }
 
-// `/api/whoami` is registered directly in server.ts (not under routes/) but
-// is owned by the auth layer; we deliberately skip it in this guard. Other
-// non-route registrations (SPA fallback `*`, ws upgrade in server.ts) live
-// outside routes/ too and similarly are not in scope.
+// Registrations that are no routes (the page for `*`, the ws upgrade) are not
+// in scope.
 const NON_ROUTES_EXCEPTIONS = new Set<string>()
 
 describe('API contract registry coverage', () => {

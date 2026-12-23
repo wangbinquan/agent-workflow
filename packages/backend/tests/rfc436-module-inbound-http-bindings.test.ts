@@ -6,7 +6,7 @@
 //   2. 数字员工绑定不依赖 development-automation / identity-access / `services/` / 操作路由助手——
 //      context DAG 只允许 development-automation → digital-employee，绑定入模块后任何反向导入都是环；
 //   3. 原先托管在数字员工路由里的图设计路由与活动操作由 development-automation 自己挂载
-//      （`server.ts` 路由组 `developmentCases` 紧随 `digitalEmployees`），图设计路由的案例授权
+//      （`bootstrap/httpRoutes.ts` 路由组 `developmentCases` 紧随 `digitalEmployees`），图设计路由的案例授权
 //      仍是数字员工的案例访问判据（HTTP 断言：404 同形的 `employee-case-not-found` 只可能来自它）；
 //   4. 案例访问与平台工具只读判据整段搬迁，分支、错误码与文案不变。
 
@@ -106,7 +106,7 @@ describe('RFC-436 —— HTTP 绑定的位置与依赖', () => {
     expect(
       importSpecifiers(caseRoutes).filter((s) => s.startsWith('@/modules/digital-employee')),
     ).toEqual([])
-    expect(source('server.ts')).toMatch(
+    expect(source('bootstrap/httpRoutes.ts')).toMatch(
       /routes\.digitalEmployees\(app\)\n\s*routes\.developmentCases\(app\)/,
     )
     expect(source('bootstrap/daemonHttpComposition.ts')).toContain(

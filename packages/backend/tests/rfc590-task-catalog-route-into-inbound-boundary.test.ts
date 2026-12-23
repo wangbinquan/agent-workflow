@@ -6,9 +6,9 @@
 // ① 旧路径不存在；`src` / `tests` / `scripts` 里没有任何说明符再解析到它（判据带负对照）。
 // ② 绑定只取本模块（判据带负对照）。
 // ③ task-catalog 没有 `public/`，`src` 里没有任何说明符解析到 `modules/task-catalog/public/**`；装配根经 composition 取用它。
-// ④ `server.ts` 从 task-catalog 的 composition 取挂载函数。
+// ④ `bootstrap/httpRoutes.ts` 从 task-catalog 的 composition 取挂载函数。
 //
-// 覆盖范围（C12）：① ③ 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② 只读绑定；④ 只读 `server.ts`。
+// 覆盖范围（C12）：① ③ 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② 只读绑定；④ 只读 `bootstrap/httpRoutes.ts`。
 // 路由行为由既有用例覆盖（`rfc310-task-catalog`、`routes-inventory`）。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
@@ -115,7 +115,7 @@ describe('RFC-590 —— 绑定离开 routes/', () => {
   test('负对照：别名、相对路径、带扩展名、动态 import 与 import 类型都会被认出；新位置与同前缀的路由不算', () => {
     expect(
       resolvedSpecifiers(
-        join(SRC, 'server.ts'),
+        join(SRC, 'main.ts'),
         "import { mountTaskCatalogRoutes } from '@/routes/taskCatalog'\n" +
           "export { mountTaskCatalogRoutes as m } from './routes/taskCatalog.ts'\n" +
           "const catalog = await import('./routes/taskCatalog')\n" +
@@ -155,7 +155,10 @@ describe('RFC-590 —— 绑定与模块形状', () => {
 
   test('task-catalog 没有 public/；装配根经 composition 取用它', () => {
     expect(existsSync(join(SRC, 'modules', 'task-catalog', 'public'))).toBe(false)
-    const roots = [join(SRC, 'server.ts'), join(SRC, 'bootstrap', 'daemonHttpComposition.ts')]
+    const roots = [
+      join(SRC, 'bootstrap', 'httpRoutes.ts'),
+      join(SRC, 'bootstrap', 'daemonHttpComposition.ts'),
+    ]
     for (const root of roots)
       expect([
         slash(relative(SRC, root)),
@@ -165,11 +168,11 @@ describe('RFC-590 —— 绑定与模块形状', () => {
       ]).toEqual([slash(relative(SRC, root)), true])
   })
 
-  test('server.ts 从 task-catalog 的 composition 取挂载函数', () => {
-    expect(read('server')).toContain(
+  test('bootstrap/httpRoutes.ts 从 task-catalog 的 composition 取挂载函数', () => {
+    expect(read('bootstrap/httpRoutes')).toContain(
       "import { mountTaskCatalogRoutes } from '@/modules/task-catalog/composition'",
     )
-    expect(read('server')).toContain(
+    expect(read('bootstrap/httpRoutes')).toContain(
       'taskCatalog: (app: Hono) => mountTaskCatalogRoutes(app, input.taskExecution.catalog)',
     )
   })

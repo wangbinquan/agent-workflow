@@ -5,7 +5,7 @@ import { Hono } from 'hono'
 import { actorOf } from './helpers/auth/actor'
 import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
-import { createHttpRequestApp } from '@/server'
+import { createHttpRequestApp } from '@/bootstrap/httpApplication'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import {
   admitDurableWorkOwner,
@@ -90,7 +90,7 @@ describeEachProvider('RFC-370 HTTP authentication adapter', (harness) => {
         tokenCallAudit: createTokenCallAudit(harness.db),
         sourceWriteWindow: ALWAYS_WRITABLE_DATABASE_SOURCE,
       },
-      publicRoutes: { health() {}, wellKnown() {}, webhookIngress() {} },
+      publicRoutes: { health() {}, wellKnown() {}, webhookIngress() {}, crewStationEvents() {} },
       frontendMarker: null,
       mountApi(routes) {
         routes.get('/api/auth/login', (context) => context.json({ reached: true }))

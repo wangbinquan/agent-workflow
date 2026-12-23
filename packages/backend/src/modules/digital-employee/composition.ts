@@ -108,8 +108,8 @@ export { createEmployeeInputArtifactStore } from './infrastructure/inputArtifact
 export type { DigitalEmployeeModule, DigitalEmployeeModuleWithRuntime, DigitalEmployeeQueries }
 /**
  * RFC-436: this module's HTTP binding and the case authorization it shares
- * with development-automation's case-scoped routes; `server.ts` mounts the
- * binding and bootstrap connects the case access.
+ * with development-automation's case-scoped routes; bootstrap mounts the
+ * binding (`httpRoutes.ts`) and connects the case access.
  */
 export {
   mountDigitalEmployeeRoutes,

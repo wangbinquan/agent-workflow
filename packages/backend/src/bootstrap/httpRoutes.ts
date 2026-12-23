@@ -1,4 +1,6 @@
-// Provider-neutral route mounts and HTTP request pipeline.
+// The HTTP routes of one daemon: which owner binds which route, and the order in which they are mounted (RFC-734, from
+// `server.ts`). The steps around the routes (authentication, the token-call record, the page, the JSON 404) are in
+// `httpApplication.ts`.
 import { mountReviewCheckRoutes } from '@/modules/memory/composition/reviewChecks'
 import { mountWorkflowEvaluationRoutes } from '@/modules/task-execution/composition/workflowEvaluations'
 import { mountReviewRunRoutes } from '@/modules/task-execution/composition/reviewRuns'
@@ -8,28 +10,18 @@ import type {
   DirectAuthorityAdmission,
   DirectAuthorityBinding,
   HttpAuthenticationParticipant,
-  AuthenticatedAuthoritySnapshot as Actor,
 } from '@/modules/identity-access/public/participants'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
-import { composeHttpAuthenticationMiddleware } from '@/modules/identity-access/composition/authentication'
+
 import type { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { attachExecutionAvailability } from '@/platform/http/executionAvailability'
 import type { ExecutionAuthorityPort } from '@/modules/system-operations/public/participants'
 import type { ExecutionStatus } from '@agent-workflow/shared'
-import { Hono } from 'hono'
-import { requestPrincipalOf, tryRequestPrincipalOf } from '@/platform/http/requestPrincipal'
-import { takeDeleteSnapshot } from '@/platform/http/deleteSnapshot'
-import { assertRouteMetaCoverage, registerRoute } from '@/platform/http/routeRegistry'
+import type { Hono } from 'hono'
 import type { IntegrationTriggerResourceQueries } from '@/modules/integration/composition/scheduledTasks'
-import { getEmbeddedFrontendResponse, IS_EMBEDDED } from '@/platform/embedded/embeddedFiles'
-import { mountMcpTransport } from '@/platform/mcp/server'
-import { registerMcpToolSurface, type McpToolSurface } from '@/platform/mcp/tools'
-import { assertOperationCatalogClosed, registerOperationAlias } from '@/platform/operations/catalog'
-import {
-  createBoundOperationInvoker,
-  declaredExactPathMiddleware,
-} from '@/platform/operations/boundOperationInvoker'
+import type { McpToolSurface } from '@/platform/mcp/tools'
+import { registerOperationAlias } from '@/platform/operations/catalog'
 // RFC-576 / RFC-583: the system-operations HTTP bindings moved from routes/ into the module's inbound layer.
 import {
   mountBackupRoutes,
@@ -137,8 +129,6 @@ import {
   mountWorkgroupTaskRoutes,
   mountWorktreeFilesRoutes,
 } from '@/modules/task-execution/composition'
-import { errorHandler } from '@/platform/http/errorResponse'
-import { createLogger } from '@/platform/logging/logger'
 
 export type IntegrationTriggerIdentityAccess = IdentityAccessRuntime & {
   readonly integrationTriggerResources: IntegrationTriggerResourceQueries
@@ -156,8 +146,8 @@ export interface AppPublicRouteMounts {
   readonly health: AppRouteMount
   readonly wellKnown: AppRouteMount
   readonly webhookIngress: AppRouteMount
-  /** RFC-370 v3 V8 — hosted only: CrewStation's event delivery route. */
-  readonly crewStationEvents?: AppRouteMount
+  /** RFC-370 v3 V8 — CrewStation's event delivery route; a standalone daemon mounts nothing here. */
+  readonly crewStationEvents: AppRouteMount
 }
 
 /**
@@ -429,7 +419,7 @@ export interface ProviderSystemRouteComposition {
 /**
  * Complete provider-selected application input.  Every member is an owner
  * aggregate or closed route port; no route closure and no database handle may
- * cross this boundary.  `server.ts` alone turns these values into the fixed
+ * cross this boundary.  This file alone turns these values into the fixed
  * route topology.
  */
 export interface ProviderAppCompositionInput<
@@ -471,7 +461,7 @@ export type PostgresqlAppCompositionInput = ProviderAppCompositionInput<
   AppHttpProviderCore & { readonly provider: 'postgresql' }
 >
 
-/** Freeze one server-owned route assembly after its provider aggregates bind. */
+/** Freeze one route assembly after its provider aggregates bind. */
 function freezeComposedAppDeps<TCore extends AppHttpProviderCore>(
   input: ComposedAppDeps<TCore>,
 ): ComposedAppDeps<TCore> {
@@ -508,7 +498,10 @@ export function composeProviderAppDeps<TCore extends AppHttpProviderCore>(
       ),
     wellKnown: (app: Hono) => mountWellKnownRoutes(app, input.public.documentation),
     webhookIngress: (app: Hono) => mountWebhookIngressRoutes(app, input.public.webhookIngress),
-    crewStationEvents: (app: Hono) => input.public.webhookIngress.crewStationEvents?.mount(app),
+    crewStationEvents: (app: Hono) => {
+      const events = input.public.webhookIngress.crewStationEvents
+      if (events !== null) events.mount(app)
+    },
   } satisfies AppPublicRouteMounts)
 
   const apiRoutes = Object.freeze({
@@ -750,141 +743,4 @@ export function mountApiRoutes(app: Hono, deps: ComposedAppDeps): void {
   routes.oidc(app)
   routes.users(app)
   routes.docs(app)
-}
-
-/** Shared request transport; callers supply already-composed route bindings. */
-export interface HttpRequestAppDeps {
-  readonly authentication: HttpAuthenticationParticipant
-  readonly core: ComposedAppDeps['core']
-  readonly publicRoutes: ComposedAppDeps['publicRoutes']
-  readonly mountApi: AppRouteMount
-  /** RFC-370 M0 — states the deployment to the embedded SPA; RFC-425: null for a standalone page. */
-  readonly frontendMarker: string | null
-}
-
-export function createHttpRequestApp(deps: HttpRequestAppDeps): Hono {
-  const log = createLogger('http')
-  const app = new Hono()
-
-  app.use('*', async (c, next) => {
-    const started = performance.now()
-    await next()
-    const ms = Math.round(performance.now() - started)
-    log.debug('req', { method: c.req.method, path: c.req.path, status: c.res.status, ms })
-  })
-
-  deps.publicRoutes.health(app)
-  deps.publicRoutes.wellKnown(app)
-  deps.publicRoutes.webhookIngress(app)
-  deps.publicRoutes.crewStationEvents?.(app)
-
-  app.use('/api/*', composeHttpAuthenticationMiddleware(deps.authentication))
-  app.use('/api/*', async (c, next) => {
-    await next()
-    const actor = tryRequestPrincipalOf<Actor>(c)
-    if (actor === null || actor.source !== 'pat' || c.req.path === '/api/mcp') return
-    // RFC-349 T10: the migration-control path stays reachable while the source
-    // is frozen, so this projection would be the request path's other writer.
-    if (!deps.core.sourceWriteWindow.writable()) return
-    void deps.core.tokenCallAudit.record({
-      actor,
-      channel: 'rest',
-      method: c.req.method,
-      path: c.req.path,
-      statusCode: c.res.status,
-      deletedSnapshot: takeDeleteSnapshot(c),
-    })
-  })
-
-  registerRoute(
-    app,
-    {
-      method: 'GET',
-      path: '/api/whoami',
-      permissions: [],
-      publicReason:
-        'identity self-introspection; any authenticated actor may ask who it is, and a token needs it because RFC-247 D6 closes /api/auth/me to tokens',
-      tokenAccess: 'allow',
-      summary: 'Resolved actor identity for the current credential',
-    },
-    (c) => {
-      const actor = requestPrincipalOf<Actor>(c)
-      return c.json({
-        ok: true,
-        pid: process.pid,
-        uptime: Math.round(process.uptime()),
-        user: {
-          id: actor.user.id,
-          username: actor.user.username,
-          displayName: actor.user.displayName,
-          role: actor.user.role,
-          status: actor.user.status,
-        },
-        source: actor.source,
-      })
-    },
-  )
-
-  deps.mountApi(app)
-  app.onError(errorHandler)
-
-  if (IS_EMBEDDED) {
-    app.get('*', async (c) => {
-      if (c.req.path.startsWith('/api/') || c.req.path.startsWith('/ws/')) {
-        return c.json(
-          { ok: false, code: 'route-not-found', message: `no route for ${c.req.path}` },
-          404,
-        )
-      }
-      const response = await getEmbeddedFrontendResponse(c.req.path, undefined, deps.frontendMarker)
-      if (response !== null) return response
-      return c.json(
-        { ok: false, code: 'route-not-found', message: `no route for ${c.req.path}` },
-        404,
-      )
-    })
-  }
-
-  app.notFound((c) =>
-    c.json({ ok: false, code: 'route-not-found', message: `no route for ${c.req.path}` }, 404),
-  )
-  return app
-}
-
-/** Build the HTTP/MCP application from already-selected provider ports. */
-export function createComposedApp(deps: ComposedAppDeps): Hono {
-  return createHttpRequestApp({
-    authentication: deps.authentication,
-    core: deps.core,
-    publicRoutes: deps.publicRoutes,
-    frontendMarker: deps.frontendMarker,
-    mountApi(app) {
-      mountApiRoutes(app, deps)
-      mountMcpTransport(app, {
-        // RFC-672: the tool surface bootstrap assembled from its owners for this application.
-        tools: deps.mcpTools,
-        tokenCallAudit: deps.core.tokenCallAudit,
-        // RFC-712: tool executions outlive the response headers; the application's work admission drains them (their
-        // audit rows included).
-        work: deps.applicationWork,
-        configuration: deps.configuration,
-        operationInvokerFor: (actor) =>
-          createBoundOperationInvoker(
-            app,
-            deps.core.identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(
-              actor,
-            ),
-          ),
-      })
-      // RFC-672: its catalog projection, once the routes above have declared every operation it names.
-      registerMcpToolSurface(deps.mcpTools)
-
-      assertRouteMetaCoverage(
-        app.routes.map((route) => ({ method: route.method, path: route.path })),
-        // RFC-721: the exact-path middleware mounts their owners declared on this application.
-        declaredExactPathMiddleware(app),
-      )
-      assertOperationCatalogClosed()
-    },
-  })
 }

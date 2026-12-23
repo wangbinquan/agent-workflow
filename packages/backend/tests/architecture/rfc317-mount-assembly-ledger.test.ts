@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 
-const SERVER_TS = resolve(import.meta.dir, '..', '..', 'src', 'server.ts')
+const HTTP_ROUTES = resolve(import.meta.dir, '..', '..', 'src', 'bootstrap', 'httpRoutes.ts')
 
 /**
  * RFC-344 identity operation cutover 后 `mountApiRoutes` 体内的装配调用：12 次。
@@ -31,7 +31,7 @@ const SERVER_TS = resolve(import.meta.dir, '..', '..', 'src', 'server.ts')
 const ASSEMBLY_CALLS_IN_MOUNT: readonly string[] = []
 
 function hasMountApiRoutesFunction(source: string): boolean {
-  const sf = ts.createSourceFile('server.ts', source, ts.ScriptTarget.Latest, true)
+  const sf = ts.createSourceFile('httpRoutes.ts', source, ts.ScriptTarget.Latest, true)
   return sf.statements.some(
     (statement) =>
       ts.isFunctionDeclaration(statement) &&
@@ -42,7 +42,7 @@ function hasMountApiRoutesFunction(source: string): boolean {
 
 /** `mountApiRoutes` 体内所有 `compose*(` / `create*Store(` 形态的调用名。 */
 export function assemblyCallsInMountApiRoutes(source: string): string[] {
-  const sf = ts.createSourceFile('server.ts', source, ts.ScriptTarget.Latest, true)
+  const sf = ts.createSourceFile('httpRoutes.ts', source, ts.ScriptTarget.Latest, true)
   const found: string[] = []
   const visit = (node: ts.Node): void => {
     if (ts.isFunctionDeclaration(node) && node.name?.text === 'mountApiRoutes' && node.body) {
@@ -64,13 +64,13 @@ export function assemblyCallsInMountApiRoutes(source: string): string[] {
 describe('RFC-317 T54 —— 路由函数里的装配调用只减不增', () => {
   test('逐条相等（新增一次装配 ⇒ 红）', () => {
     expect(
-      assemblyCallsInMountApiRoutes(readFileSync(SERVER_TS, 'utf8')),
-      '又往 mountApiRoutes 里塞了一次装配——新模块的装配请落在 bootstrap，把建好的合同对象传进来',
+      assemblyCallsInMountApiRoutes(readFileSync(HTTP_ROUTES, 'utf8')),
+      '又往 mountApiRoutes 里塞了一次装配——新模块的装配请落在 bootstrap 的装配文件，把建好的合同对象传进来',
     ).toEqual([...ASSEMBLY_CALLS_IN_MOUNT].sort())
   })
 
   test('目标函数仍存在；零装配调用是目标态，不是假绿', () => {
-    expect(hasMountApiRoutesFunction(readFileSync(SERVER_TS, 'utf8'))).toBe(true)
+    expect(hasMountApiRoutesFunction(readFileSync(HTTP_ROUTES, 'utf8'))).toBe(true)
   })
 })
 

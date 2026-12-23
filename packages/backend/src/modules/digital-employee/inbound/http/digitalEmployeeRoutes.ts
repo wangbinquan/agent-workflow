@@ -144,7 +144,7 @@ export interface DigitalEmployeeRoutePersistence {
  * RFC-436: the digital-employee module's own HTTP binding (formerly
  * `routes/digitalEmployees.ts`). It mounts only this context's routes;
  * development-automation mounts its case-scoped graph design routes and the
- * activity operation itself (`server.ts` route group `developmentCases`), with
+ * activity operation itself (`bootstrap/httpRoutes.ts` route group `developmentCases`), with
  * the case authorization from `application/caseAccess`.
  */
 export function mountDigitalEmployeeRoutes(

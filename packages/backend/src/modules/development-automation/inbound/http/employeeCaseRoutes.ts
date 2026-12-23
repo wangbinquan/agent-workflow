@@ -4,7 +4,7 @@
 // （`graph.mountRoutes`）与活动操作 `POST /api/employee-cases/worker/run-one`。context DAG
 // 只允许 development-automation → digital-employee，数字员工绑定归入本 context 之后不能再
 // 反向 import 它们，于是改由本 context 挂载；案例授权是数字员工的案例访问判据，由 bootstrap
-// 连接（本文件按结构声明，不 import digital-employee 内部）。`server.ts` 的路由组
+// 连接（本文件按结构声明，不 import digital-employee 内部）。`bootstrap/httpRoutes.ts` 的路由组
 // `developmentCases` 紧随 `digitalEmployees` 调用这里。
 
 import type { Hono } from 'hono'

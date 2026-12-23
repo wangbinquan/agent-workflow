@@ -35,7 +35,7 @@
 //   packages/frontend/src/components/AclPanel.tsx:396-421      加成员一律落 read 档
 //   packages/frontend/src/components/AclPanel.tsx:604-620      acl-save 只在 canManage 时渲染
 //   packages/backend/src/routes/users.ts:112-138               /api/tokens 与 /api/tokens/audit：users:read + tokenAccess never
-//   packages/backend/src/server.ts:371-385                     PAT 调用审计中间件（fire-and-forget）
+//   packages/backend/src/modules/identity-access/inbound/http/tokenCallRecord.ts  PAT 调用审计中间件（fire-and-forget）
 //   packages/backend/src/services/memory.ts:793-813            canManageMemory：repo/repo_group/global 仅 bypass；资源 scope 随写权
 //   packages/backend/src/platform/operations/apiDocs.ts:85-107            按有效权限裁剪端点表 + 逐工具算 grantable
 //   packages/frontend/src/lib/api-docs-markdown.ts:120-133     grantable=false ⇒ 名字后面缀一个 _(not available to your account)_
@@ -643,7 +643,7 @@ test('RFC-319 IAM-22: users:read 看得见全平台的令牌与它们打过的�
   expect(mine?.userId, '清单里的令牌没有归属到它真正的主人').toBe(holder.id)
 
   // ② 调用审计记下了那一次调用的归属、路径与结果。中间件是 fire-and-forget
-  //    （server.ts:376 的 `void recordTokenCall`），所以必须轮询而不是读一次。
+  //    （tokenCallRecord.ts 的 `void deps.tokenCallAudit.record`），所以必须轮询而不是读一次。
   await expect
     .poll(
       async () => {

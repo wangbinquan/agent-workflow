@@ -1,13 +1,13 @@
 // RFC-582 — task-execution 的端口产物与工作树文件路由归入模块 inbound（RFC-294 W9-D：`routes/` → 模块 `inbound/` 第七批）。
 //
-// 为什么存在：两个路由原样迁进 `modules/task-execution/inbound/http/`，挂载函数经模块的 `composition.ts` 转出，`server.ts` 从那里取；它们取的本模块
+// 为什么存在：两个路由原样迁进 `modules/task-execution/inbound/http/`，挂载函数经模块的 `composition.ts` 转出，`bootstrap/httpRoutes.ts` 从那里取；它们取的本模块
 // public 别处也在用，撤回 0 个。锁三件事：
 // ① 两个旧路径不存在；`src` / `tests` / `scripts` 里没有任何说明符再解析到它们（判据带负对照）。
 // ② 两个绑定对模块的 import 只取本模块（别名只到本模块 public，相对路径只到本模块 application / domain / public）与登记过的别的模块 public
 //    （工作树文件路由：source-control `public/types`）；不取 `@/db` 与 `services/`（判据带负对照）。
-// ③ `server.ts` 从 composition 取两个挂载函数，不再取 `@/routes/` 下的这两个文件。
+// ③ `bootstrap/httpRoutes.ts` 从 composition 取两个挂载函数，不再取 `@/routes/` 下的这两个文件。
 //
-// 覆盖范围（C12）：① 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② 只读两个绑定；③ 只读 `server.ts`。路由
+// 覆盖范围（C12）：① 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② 只读两个绑定；③ 只读 `bootstrap/httpRoutes.ts`。路由
 // 行为由既有用例覆盖（`rfc193-port-artifacts-api`、`rfc349-port-artifact-provider`、`rfc287-t14-empty-root-containment`、`worktree-files-acl`、
 // `worktree-files-proxy`、`rfc370-v4-worktree-file-download` 与 `routes-inventory`）。
 import { describe, expect, test } from 'bun:test'
@@ -123,7 +123,7 @@ describe('RFC-582 —— 两个绑定离开 routes/', () => {
   test('负对照：别名、相对路径、带扩展名、动态 import、mock.module 与 import 类型都会被认出；新路径与别的路由不算', () => {
     expect(
       resolvedSpecifiers(
-        join(SRC, 'server.ts'),
+        join(SRC, 'main.ts'),
         "import { mountPortArtifactRoutes } from '@/routes/port-artifacts'\n" +
           "export { mountWorktreeFilesRoutes } from './routes/worktree-files.ts'\n" +
           "const files = await import('./routes/worktree-files')\n" +
@@ -188,9 +188,9 @@ describe('RFC-582 —— 绑定只取本模块与登记过的别的模块 public
 })
 
 describe('RFC-582 —— 装配根', () => {
-  test('server.ts 从 composition 取两个挂载函数，不再取 @/routes/ 下的这两个文件', () => {
-    const text = readFileSync(join(SRC, 'server.ts'), 'utf8')
-    const source = ts.createSourceFile('server.ts', text, ts.ScriptTarget.Latest, true)
+  test('bootstrap/httpRoutes.ts 从 composition 取两个挂载函数，不再取 @/routes/ 下的这两个文件', () => {
+    const text = readFileSync(join(SRC, 'bootstrap/httpRoutes.ts'), 'utf8')
+    const source = ts.createSourceFile('httpRoutes.ts', text, ts.ScriptTarget.Latest, true)
     const found: string[] = []
     for (const statement of source.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))

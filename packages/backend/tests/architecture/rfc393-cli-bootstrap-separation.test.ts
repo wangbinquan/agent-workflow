@@ -90,8 +90,7 @@ export function separationViolations(corpus: GateCorpus): string[] {
         (target.startsWith(bootstrap) &&
           !from.path.startsWith(bootstrap) &&
           from.path !== BACKEND_PREFIX + 'main.ts') ||
-        (from.path.startsWith(bootstrap) && target.startsWith(cli)) ||
-        (from.path === BACKEND_PREFIX + 'server.ts' && target.startsWith(cli)),
+        (from.path.startsWith(bootstrap) && target.startsWith(cli)),
     )
     .map(({ from, target, kind, syntax }) => `${from.path} -> ${target} (${kind}, ${syntax})`)
     .sort()
@@ -182,18 +181,25 @@ for (const [from, to] of [
   })
 }
 
-test.each(IMPORT_FIXTURES)('server rejects either directory: %s', (_name, render, kind, syntax) => {
-  for (const directory of ['cli', 'bootstrap']) {
-    const target = `${BACKEND_PREFIX}${directory}/target`
-    // Unresolved first-party targets must still count as forbidden edges.
-    const corpus = createGateCorpus([
-      sourceUnit(BACKEND_PREFIX + 'server.ts', render(`@/${directory}/target`)),
-    ])
-    expect(separationViolations(corpus)).toEqual([
-      `${BACKEND_PREFIX}server.ts -> ${target} (${kind}, ${syntax})`,
-    ])
-  }
-})
+// RFC-734: `server.ts` was the third subject here until its two halves became files of `bootstrap/`.
+test.each(IMPORT_FIXTURES)(
+  'an unresolved target still counts: %s',
+  (_name, render, kind, syntax) => {
+    for (const [from, directory] of [
+      ['bootstrap/httpApplication.ts', 'cli'],
+      ['platform/http/probe.ts', 'bootstrap'],
+    ] as const) {
+      const target = `${BACKEND_PREFIX}${directory}/target`
+      // Unresolved first-party targets must still count as forbidden edges.
+      const corpus = createGateCorpus([
+        sourceUnit(BACKEND_PREFIX + from, render(`@/${directory}/target`)),
+      ])
+      expect(separationViolations(corpus)).toEqual([
+        `${BACKEND_PREFIX}${from} -> ${target} (${kind}, ${syntax})`,
+      ])
+    }
+  },
+)
 
 test.each([
   ['started on the spot', (url: string) => `new Worker(${url})`],
@@ -215,7 +221,7 @@ test('same-directory imports and main entry wiring remain allowed', () => {
     sourceUnit(BACKEND_PREFIX + 'cli/probe.ts', "import './handler'"),
     sourceUnit(BACKEND_PREFIX + 'bootstrap/probe.ts', "import './assembly'"),
     sourceUnit(
-      BACKEND_PREFIX + 'server.ts',
+      BACKEND_PREFIX + 'bootstrap/httpRoutes.ts',
       "import type { Contract } from '@/modules/a/public/types'",
     ),
     sourceUnit(BACKEND_PREFIX + 'main.ts', "import '@/cli/handler'; import '@/bootstrap/assembly'"),

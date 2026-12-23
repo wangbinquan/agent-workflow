@@ -268,7 +268,7 @@ export function daemonBundleViolations(units: readonly SourceUnit[]): string[] {
         ts.isImportDeclaration(node) &&
         valueImport(node) &&
         ts.isStringLiteral(node.moduleSpecifier) &&
-        /(?:^|\/)(?:server|daemonStart|daemonApplication|daemonSession|daemonSessionAdapters)(?:\.ts)?$/.test(
+        /(?:^|\/)(?:httpApplication|httpRoutes|daemonStart|daemonApplication|daemonSession|daemonSessionAdapters)(?:\.ts)?$/.test(
           node.moduleSpecifier.text,
         )
       )
@@ -342,7 +342,7 @@ describe('RFC-380 daemon module bundles', () => {
       ).toContain(`packages/backend/src/old.ts: retired constructor ${name}`)
     const bad = unit(
       'bootstrap/daemonModules/sqliteBad.ts',
-      "import { x } from '@/server'; function composeSqliteBad() {}",
+      "import { x } from '@/bootstrap/httpApplication'; function composeSqliteBad() {}",
     )
     expect(daemonBundleViolations([...valid(), bad])).toHaveLength(3)
     const startup = unit(
@@ -354,7 +354,7 @@ describe('RFC-380 daemon module bundles', () => {
     ])
     const good = unit(
       'bootstrap/daemonModules/good.ts',
-      "import type { X } from '@/server'; import { type Y } from '@/bootstrap/daemonStart'; function composeGood() {}",
+      "import type { X } from '@/bootstrap/httpRoutes'; import { type Y } from '@/bootstrap/daemonStart'; function composeGood() {}",
     )
     expect(daemonBundleViolations([...valid(), good])).toEqual([])
     const identity = unit(

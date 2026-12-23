@@ -84,11 +84,12 @@ function isBusinessOrTransport(unit: SourceUnit): boolean {
   if (/\/src\/auth\/infrastructure\//.test(unit.path)) return false
   if (/\/src\/auth\/composition\.ts$/.test(unit.path)) return false
   // RFC-644: the MCP transport moved into platform/mcp; it stays a transport for this rule. RFC-661: `platform/http` and
-  // `server.ts` are transports too; `mcp`, `routes`, `services` and `ws` no longer exist and stay as tombstones.
+  // the HTTP application (`server.ts` until RFC-734) are transports too; `mcp`, `routes`, `services` and `ws` no longer exist
+  // and stay as tombstones.
   return (
     /\/src\/(?:auth|mcp|platform\/http|platform\/mcp|platform\/websocket|routes|services|ws)\//.test(
       unit.path,
-    ) || /\/src\/server\.ts$/.test(unit.path)
+    ) || /\/src\/bootstrap\/http(?:Application|Routes)\.ts$/.test(unit.path)
   )
 }
 
@@ -284,11 +285,12 @@ describe('RFC-349 provider cutover', () => {
     expect(violations).toEqual([])
   })
 
-  test("negative fixture (RFC-661): today's transports — module inbound, platform/http, server.ts — are covered", () => {
+  test("negative fixture (RFC-661): today's transports — module inbound, platform/http, the HTTP application — are covered", () => {
     for (const path of [
       'packages/backend/src/modules/orders/inbound/http/orderRoutes.ts',
       'packages/backend/src/platform/http/orders.ts',
-      'packages/backend/src/server.ts',
+      'packages/backend/src/bootstrap/httpApplication.ts',
+      'packages/backend/src/bootstrap/httpRoutes.ts',
     ]) {
       expect(
         databaseMechanismDependencies(
@@ -340,7 +342,7 @@ describe('RFC-349 provider cutover', () => {
   })
 
   test('the HTTP application boundary mounts closed ports without selecting a provider', () => {
-    const server = unit('packages/backend/src/server.ts')
+    const server = unit('packages/backend/src/bootstrap/httpRoutes.ts')
     const assembly = topLevelFunctionText(server, 'composeProviderAppDeps')
 
     expect(assembly).not.toMatch(/\b(?:compose|create)(?:Sqlite|Postgresql)/)

@@ -14,7 +14,8 @@
 //    逐一相同、各恰一次；kind 定义（`kind` + `*_OPERATION_REFS`）只在 owner 的 `resourceKinds.ts`；MCP 目录只取本模块、
 //    `@/platform/*`、`@agent-workflow/shared`、`zod`，不构造 `httpOperationRef`，不写方法 / `/api/` 路径 / 操作 id 字面量。
 // ③ 汇总：`assembleMcpToolSurface` 只在 `bootstrap/mcpToolContributions.ts`（登记于 BOOTSTRAP_FILES）调用；
-//    `composeMcpToolSurface` 只在 `bootstrap/daemonHttpComposition.ts`；`src/server.ts` 不取 bootstrap，`createComposedApp` 里
+//    `composeMcpToolSurface` 只在 `bootstrap/daemonHttpComposition.ts`；`bootstrap/httpApplication.ts`（RFC-734 前是
+//    `src/server.ts`）只从 bootstrap 取路由表，不取汇总文件——工具面由 `deps.mcpTools` 交入，`createComposedApp` 里
 //    依次 mountApiRoutes → mountMcpTransport({ tools: deps.mcpTools }) → registerMcpToolSurface(deps.mcpTools) →
 //    assertOperationCatalogClosed；汇总后的工具顺序、kind 顺序与冻结名单逐项相同，每次汇总得到新的面。
 // ④ 与 HEAD（71c91498）逐字节对拍（哈希存于 tests/fixtures/rfc672-mcp-surface.json，由 HEAD 录制的 golden 计算）：
@@ -421,17 +422,23 @@ describe('RFC-672 ③ —— bootstrap 汇总一次、按 HEAD 顺序；路由�
   const sitesOf = (name: string): string[] =>
     units.flatMap((unit) => calls(unit, name).map(() => unit.path)).sort()
 
-  test('汇总与登记各只有一处调用；汇总文件是登记的组合根，server.ts 不取 bootstrap', () => {
+  test('汇总与登记各只有一处调用；汇总文件是登记的组合根，HTTP 应用只从 bootstrap 取路由表', () => {
     expect(sitesOf('assembleMcpToolSurface')).toEqual([`${SRC}bootstrap/mcpToolContributions.ts`])
     expect(sitesOf('composeMcpToolSurface')).toEqual([`${SRC}bootstrap/daemonHttpComposition.ts`])
-    expect(sitesOf('registerMcpToolSurface')).toEqual([`${SRC}server.ts`])
+    expect(sitesOf('registerMcpToolSurface')).toEqual([`${SRC}bootstrap/httpApplication.ts`])
     expect(BOOTSTRAP_FILES as readonly string[]).toContain(
       `${SRC}bootstrap/mcpToolContributions.ts`,
     )
-    const server = units.find((unit) => unit.path === `${SRC}server.ts`)!
-    expect(
-      specifiersOf(server).filter((specifier) => specifier.startsWith('@/bootstrap/')),
-    ).toEqual([])
+    for (const [file, taken] of [
+      ['bootstrap/httpApplication.ts', ['@/bootstrap/httpRoutes']],
+      ['bootstrap/httpRoutes.ts', []],
+    ] as const)
+      expect([
+        file,
+        specifiersOf(units.find((unit) => unit.path === `${SRC}${file}`)!).filter((specifier) =>
+          /^(?:@\/bootstrap\/|\.)/.test(specifier),
+        ),
+      ]).toEqual([file, [...taken]])
   })
 
   test('各 owner 的 composition/mcp.ts 只转出本模块的 MCP 工厂、kind 与操作引用（8 个文件）', () => {
@@ -444,7 +451,9 @@ describe('RFC-672 ③ —— bootstrap 汇总一次、按 HEAD 顺序；路由�
 
   test('createComposedApp：mountApiRoutes → mountMcpTransport({ tools: deps.mcpTools }) → registerMcpToolSurface → 闭包检查', () => {
     expect(
-      serverOrderProblems(readFileSync(resolve(REPO_ROOT, `${SRC}server.ts`), 'utf8')),
+      serverOrderProblems(
+        readFileSync(resolve(REPO_ROOT, `${SRC}bootstrap/httpApplication.ts`), 'utf8'),
+      ),
     ).toEqual([])
   })
 
@@ -492,7 +501,7 @@ function compositionMcpProblems(units: ReadonlyArray<SourceUnit>): string[] {
 }
 
 function serverOrderProblems(text: string): string[] {
-  const unit = sourceUnit(`${SRC}server.ts`, text)
+  const unit = sourceUnit(`${SRC}bootstrap/httpApplication.ts`, text)
   const problems: string[] = []
   let app: ts.FunctionDeclaration | undefined
   for (const statement of unit.source.statements)
@@ -1026,7 +1035,7 @@ describe('RFC-672 ⑥ —— 判据负对照', () => {
   })
 
   test('③ 认得出调错顺序、漏给 tools、登记别的面', () => {
-    const server = readFileSync(resolve(REPO_ROOT, `${SRC}server.ts`), 'utf8')
+    const server = readFileSync(resolve(REPO_ROOT, `${SRC}bootstrap/httpApplication.ts`), 'utf8')
     const registerLine = '      registerMcpToolSurface(deps.mcpTools)\n'
     expect(server).toContain(registerLine)
     const moved = server

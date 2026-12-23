@@ -1,7 +1,7 @@
 // RFC-247 AC-20 — hold one pre-delete row until the post-response token-call audit consumes it.
 //
 // A delete handler captures the row after loading it and before removing it. The token-call audit
-// takes it once the handler has answered: the `/api/*` audit middleware in `server.ts`, or the
+// takes it once the handler has answered: identity-access's record of a REST call, or the
 // bound operation invoker when MCP drives the same handler. Both sides must reach the SAME
 // `WeakMap`, keyed by the request's Hono context, so this file is the only place the snapshot
 // lives. Only PAT calls are audited, so only PAT callers pay the allocation.

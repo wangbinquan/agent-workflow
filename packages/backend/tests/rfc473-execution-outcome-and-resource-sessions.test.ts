@@ -6,7 +6,7 @@
 //    `design/` 与 `docs/` 的 Markdown 相对链接也不指着它们（CI 的 lychee 逐条查仓内文件，RFC-472 实撞，带负对照）。
 // ② 新位置的形状：投影文件的导出名（含随迁的 `ExecutionOutcome`）；资源会话文件的导出名，且它不再转出任何东西（那 3 条 `R1` 就是转出）。
 // ③ 依赖方向：两个新文件不取本模块 public 的值（模块内取定义处，AST 判定带正负对照）；三处投影调用方、七处资源会话调用方取新位置；
-//    `server.ts` 与 `services/task.ts` 的两个类型取自 `public/commands`。
+//    `bootstrap/httpRoutes.ts` 与 `services/task.ts` 的两个类型取自 `public/commands`。
 // ④ public 收回：`public/queries` 不再转出 `workgroupLaunchMode`（生产上只有投影取它）。
 // ⑤ 清单不失明：`commons-manifest.json` 的每个内核文件都在（`rfc317-identity-dispatch` 读不到文件时静默跳过），投影内核指向新位置；
 //    `windows-platform.yml` 路径过滤里的每个具体文件都在。
@@ -370,9 +370,13 @@ describe('RFC-473 —— 依赖方向', () => {
       ],
     ] as const)
       expect([file, sourceOfName(TE + file, read(TE + file), name)]).toEqual([file, from])
-    expect(sourceOfName('server.ts', read('server.ts'), 'TaskExecutionResourceBinding')).toBe(
-      '@/modules/task-execution/public/commands',
-    )
+    expect(
+      sourceOfName(
+        'bootstrap/httpRoutes.ts',
+        read('bootstrap/httpRoutes.ts'),
+        'TaskExecutionResourceBinding',
+      ),
+    ).toBe('@/modules/task-execution/public/commands')
   })
 
   test('负对照：本模块 public 的值导入与混合导入认得出，纯类型导入不算', () => {

@@ -171,14 +171,14 @@ describe('RFC-437 —— Webhook 家族的位置与依赖', () => {
     )
   })
 
-  test('重放绑定先判可用性再读投递；server.ts 经 integration composition 挂载四个绑定', () => {
+  test('重放绑定先判可用性再读投递；bootstrap/httpRoutes.ts 经 integration composition 挂载四个绑定', () => {
     const binding = moduleFile('inbound/http/webhookDeliveryRoutes.ts')
     const unavailable = binding.indexOf("'webhook-ingress-unavailable'")
     expect(unavailable).toBeGreaterThan(-1)
     expect(unavailable).toBeLessThan(binding.indexOf('replay.replay('))
     expect(binding).not.toContain('EventCenterModule')
     expect(binding).not.toContain('WebhookDispatcher')
-    const server = readFileSync(join(SRC, 'server.ts'), 'utf8')
+    const server = readFileSync(join(SRC, 'bootstrap/httpRoutes.ts'), 'utf8')
     expect(server).toMatch(
       /import \{\n(?: {2}mount\w+Routes,\n)* {2}mountWebhookDeliveryRoutes,\n {2}mountWebhookEndpointRoutes,\n {2}mountWebhookIngressRoutes,\n {2}mountWebhookTriggerRoutes,\n\} from '@\/modules\/integration\/composition'/,
     )

@@ -4,13 +4,17 @@ import ts from 'typescript'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
+import { createGateCorpus } from './rfc294Gates'
 
 const PREFIX = 'packages/backend/src/'
 const GRAPH = PREFIX + 'bootstrap/daemonApplication.ts'
 const HTTP = PREFIX + 'bootstrap/daemonHttpComposition.ts'
 const PURPOSE = PREFIX + 'bootstrap/developmentPurposeRoot.ts'
 const SESSION = PREFIX + 'bootstrap/daemonSession.ts'
-const SERVER = PREFIX + 'server.ts'
+// RFC-734: `server.ts` became these two files. The application takes the route table from the other one and nothing else
+// from bootstrap; the route table takes nothing.
+const APPLICATION = PREFIX + 'bootstrap/httpApplication.ts'
+const ROUTES = PREFIX + 'bootstrap/httpRoutes.ts'
 const ENTRY = 'packages/backend/tests/helpers/providerHttpApplication.ts'
 const RETIRED = [
   'AppDeps',
@@ -61,10 +65,11 @@ export function unifiedTestEntryViolations(units: readonly SourceUnit[]): string
         node.expression.getText(unit.source) === 'composeDaemonApplication'
       )
         entries++
-      if (unit.path === SERVER) {
+      if (unit.path === APPLICATION || unit.path === ROUTES) {
+        // A Worker entry is named by its URL, not by an import.
         if (
-          ts.isImportDeclaration(node) &&
-          /(?:^|\/)bootstrap\//.test((node.moduleSpecifier as ts.StringLiteral).text)
+          ts.isNewExpression(node) &&
+          node.arguments?.[1]?.getText(unit.source) === 'import.meta.url'
         )
           errors.push('server imports bootstrap')
         if (
@@ -82,6 +87,14 @@ export function unifiedTestEntryViolations(units: readonly SourceUnit[]): string
       if (unit.path === SESSION && ts.isIdentifier(node) && node.text === 'testSeams')
         errors.push('session supplies test seams')
     })
+  // Every form of import (statement, re-export, `import()`, `require`), as the import graph resolves it.
+  const halves = units.filter(({ path }) => path === APPLICATION || path === ROUTES)
+  for (const { from, target } of createGateCorpus(halves).edges)
+    if (
+      target.startsWith(PREFIX + 'bootstrap/') &&
+      !(from.path === APPLICATION && target.replace(/\.ts$/, '') === ROUTES.replace(/\.ts$/, ''))
+    )
+      errors.push('server imports bootstrap')
   if (entries !== 1) errors.push('test entry must compose exactly once')
   for (const [name, expected] of [
     ['composeProviderAppComposition', HTTP],
@@ -134,13 +147,20 @@ test('the entire production corpus and the common test entry obey the unified bo
 }, 30_000)
 test('negative fixtures exercise every retired-path and owner-location rejection', () => {
   for (const name of RETIRED)
-    expect(unifiedTestEntryViolations([sourceUnit(SERVER, `interface ${name} {}`)])).toContain(
+    expect(unifiedTestEntryViolations([sourceUnit(APPLICATION, `interface ${name} {}`)])).toContain(
       'retired symbol: ' + name,
     )
   for (const [path, code, error] of [
-    [SERVER, "import type { X } from '@/bootstrap/x'", 'server imports bootstrap'],
-    [SERVER, 'composeDaemonMemoryModules({})', 'server constructs bundle'],
-    [SERVER, 'const x = deps.x ?? factory()', 'server test fallback'],
+    [APPLICATION, "import type { X } from '@/bootstrap/x'", 'server imports bootstrap'],
+    [APPLICATION, "import { x } from './daemonStart'", 'server imports bootstrap'],
+    [APPLICATION, "export * from './maintenanceWorkerEntries'", 'server imports bootstrap'],
+    [APPLICATION, "const x = import('./maintenanceWorkerEntries')", 'server imports bootstrap'],
+    [ROUTES, "const x = new URL('./worker.ts', import.meta.url)", 'server imports bootstrap'],
+    [ROUTES, "import type { X } from '@/bootstrap/httpApplication'", 'server imports bootstrap'],
+    [APPLICATION, 'composeDaemonMemoryModules({})', 'server constructs bundle'],
+    [ROUTES, 'composeDaemonMemoryModules({})', 'server constructs bundle'],
+    [APPLICATION, 'const x = deps.x ?? factory()', 'server test fallback'],
+    [ROUTES, 'const x = deps.x ?? factory()', 'server test fallback'],
     [SESSION, 'composeDaemonApplication({testSeams: {}})', 'session supplies test seams'],
     [
       ENTRY,
@@ -153,20 +173,25 @@ test('negative fixtures exercise every retired-path and owner-location rejection
       'owner location: composeProviderAppComposition',
     ],
     [
-      SERVER,
+      ROUTES,
       'function composeDevelopmentPurposeRoot() {}',
       'owner location: composeDevelopmentPurposeRoot',
     ],
   ])
     expect(unifiedTestEntryViolations([sourceUnit(path!, code!)])).toContain(error!)
+  expect(
+    unifiedTestEntryViolations([
+      sourceUnit(APPLICATION, "import { mountApiRoutes } from '@/bootstrap/httpRoutes'"),
+    ]),
+  ).not.toContain('server imports bootstrap')
 })
 
-// The selected deployment reaches server.ts as a required value; no deps fallback remains.
+// The selected deployment reaches the HTTP application as a required value; no deps fallback remains.
 test('required deployment inputs and graph contracts have positive and negative controls', () => {
-  // RFC-425: the deployment kind and the SPA marker reach server.ts as their own required values.
+  // RFC-425: the deployment kind and the SPA marker reach the HTTP application as their own required values.
   const server = (fallback: string) =>
     sourceUnit(
-      SERVER,
+      APPLICATION,
       `function createHttpRequestApp(deps) { return deps.frontendMarker }
   function createComposedApp(deps) { return deps.deploymentKind${fallback} }`,
     )
