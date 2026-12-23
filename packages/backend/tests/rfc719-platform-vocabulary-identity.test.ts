@@ -423,7 +423,7 @@ const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
   cancel_fusion: ['tasks:execute'],
 }
 
-describe('RFC-719 ③ the 13 renamed compatibility operations keep their routes and MCP tools', () => {
+describe('RFC-719 ③ the 13 renamed operations of plain routes keep their routes and MCP tools', () => {
   test('each (method, path) is bound by the same tools through one id; the tools keep their permissions', () => {
     for (const [method, path, tools] of RENAMED_ROUTES) {
       const binding = MCP_TOOL_SURFACE.tools

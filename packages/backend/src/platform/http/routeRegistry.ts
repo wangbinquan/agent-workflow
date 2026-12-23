@@ -172,11 +172,11 @@ export interface RouteMeta<P extends string = string> {
   /** RFC-616: a successful call is a human operation process metrics record. */
   readonly observe?: RouteObservation
   /**
-   * RFC-670: the compatibility operation this route terminates, named by its owner. Registration
+   * RFC-670: the operation this route terminates, named by its owner. Registration
    * declares it before projecting the route, so an id a tool binds is declared by the route that
    * serves it, whatever loads first. Its method and path must be this route's (`NoInfer`: the path
    * is inferred from `path` alone, so a ref with another path does not compile). A route no tool
-   * binds leaves it out and keeps the derived `legacy-http.*` id.
+   * binds leaves it out and keeps the derived `http.*` id.
    */
   readonly operation?: HttpOperationRef<NoInfer<P>>
 }
@@ -378,7 +378,7 @@ export function registerRoute<P extends string>(
       id: meta.operation.id,
       method: meta.method,
       path: meta.path,
-      implementation: 'compatibility',
+      implementation: 'route',
     })
   }
   REGISTRY.set(k, meta)

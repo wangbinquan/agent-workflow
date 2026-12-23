@@ -5108,7 +5108,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc670-route-declared-operation-ids-boundary.test.ts",
       "id": "rfc670-route-declared-operation-ids-boundary",
-      "lines": 877,
+      "lines": 935,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,

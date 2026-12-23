@@ -2,9 +2,9 @@
 //
 // HTTP and MCP share the exact handler instances registered on the one daemon
 // root.  MCP never asks Hono to match a URL and never mounts or dispatches
-// through a second app.  Existing route-owned operations retain their Hono
-// decode/encode projection until their W4-B vertical slice; descriptor-backed
-// routes already enter through registerOperationRoute's exact codecs.
+// through a second app.  A plain route operation keeps the decoding and encoding
+// of its Hono handler; a descriptor-backed one enters through
+// registerOperationRoute's exact codecs.
 
 import { Context, type Handler, type Hono, type MiddlewareHandler } from 'hono'
 import type { BlankEnv } from 'hono/types'

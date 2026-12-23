@@ -1,6 +1,6 @@
-// RFC-670 — MCP 绑定的 75 个兼容操作 id 由 owner 在路由处声明（RFC-294 S18 第三步之一）。
+// RFC-670 — MCP 绑定的 75 个普通路由操作的 id 由 owner 在路由处声明（RFC-294 S18 第三步之一）。
 //
-// 为什么存在：此前这 75 个 id（`implementation: 'compatibility'`）只在 `platform/mcp/operationBindings.ts` 加载时声明；路由先注册
+// 为什么存在：此前这 75 个 id（当时的形态名是 `compatibility`）只在 `platform/mcp/operationBindings.ts` 加载时声明；路由先注册
 // 就会给同一路由合成 `legacy-http.*`，绑定表随后加载即抛“already bound to operation legacy-http…”。生产不出事只因
 // `src/server.ts` 先 import MCP 服务端，用例靠共享应用池的预加载（`tests/helpers/sharedPoolReset.ts`）复现这个顺序。
 // 现在路由元数据带 owner 的纯值引用（`httpOperationRef`），`registerRoute` 在投影前声明它，谁先加载都一样；预加载已删。
@@ -11,11 +11,11 @@
 // ② 引用文件：`httpOperationRef(` 只在 8 个 owner 引用文件里调用（各在 owner 的入站目录；RFC-719 起 development-automation
 //    也在 `inbound/http`，`infrastructure/http` 不再允许），每个引用恰被一条路由用到，路由文件只从同目录的 `./operationRefs` 取引用。
 // ③ 加载顺序（真实挂载 14 个路由文件，桩依赖）：先挂路由再声明绑定表、先声明绑定表再挂路由，操作目录逐项相同，且 75 个
-//    声明为 `compatibility`、kind 随方法；构造引用不写目录。
+//    声明为 `route`、kind 随方法；构造引用不写目录。
 // ④ 负对照：引用与元数据方法 / 路径不符抛 RouteMetaError；路由已绑别的 id、id 已绑别的路由抛 OperationCatalogError；
 //    带 / 不带引用的同一路由重复声明抛 RouteMetaError；路由缺引用时先挂路由，绑定表随后声明即抛（复现 HEAD 的顺序依赖）；
 //    ①② 的判据认得出伪造的缺引用、平台内引用与跨目录引用。
-// ⑤ 绑定表的 75 个兼容声明与冻结名单逐字相同；MCP 工具引用的兼容 id 都在名单里（工具分派不变）。
+// ⑤ 绑定表的 75 个声明与冻结名单逐字相同；MCP 工具引用的普通路由操作 id 都在名单里（工具分派不变）。
 //
 // 覆盖范围（C12）：①② 扫 `packages/backend/src` 全部 `.ts`；③④ 只挂下面 14 个路由文件，不建数据库。
 //
@@ -25,9 +25,13 @@
 // RFC-672（S18 第三步之二）删了绑定表：MCP 工具与资源 kind 由 owner 在 `inbound/mcp/` 定义、取同模块的引用，bootstrap 汇总。
 // 本守卫随之改三处：② 的“只从同目录取引用”只管路由文件（`*Routes.ts`），MCP 贡献文件与 bootstrap 的取用由 RFC-672 守卫管；
 // resource-catalog 引用文件里 30 个描述符引用（MCP 资源 kind 用）不挂路由、用 0 次；③⑤ 的“绑定表”换成汇总后的 MCP 面
-// （冻结的 75 行由路由声明；工具与 kind 的兼容引用 = 冻结的 75 行，其余是 30 个描述符 id）。
+// （冻结的 75 行由路由声明；工具与 kind 的普通路由引用 = 冻结的 75 行，其余是 30 个描述符 id）。
+//
+// RFC-734（RFC-733 §1.2）：普通路由操作是常驻形态，改名 `route`，路由推导的 id 前缀 `legacy-http.` 改为 `http.`。名单从此只减不增：
+// 一个操作多出一个入站适配器（MCP 工具、CLI）时由 owner 写描述符，不再往这里加行；改成描述符的操作删掉它的行（⑥）。
 
 import { beforeEach, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { Hono } from 'hono'
@@ -83,10 +87,12 @@ const MEMORIES = 'modules/memory/inbound/http/memoryRoutes.ts'
 const GRAPH_DESIGNS = 'modules/development-automation/inbound/http/graphDesignRoutes.ts'
 
 /**
- * The 75 compatibility operations: route file, method, path, id — byte-identical to HEAD `f431a338`'s binding table
- * but for the 13 ids RFC-719 gave their owners' prefix (`collaboration.*` → `task-execution.*` / `knowledge-evolution.*`).
+ * The 75 plain route operations MCP tools bind: route file, method, path, id — byte-identical to HEAD `f431a338`'s
+ * binding table but for the 13 ids RFC-719 gave their owners' prefix (`collaboration.*` → `task-execution.*` /
+ * `knowledge-evolution.*`). RFC-734: the list only shrinks. An operation a new tool needs gets a descriptor from its
+ * owner; an operation that got one loses its row here.
  */
-const COMPATIBILITY_OPERATIONS: ReadonlyArray<readonly [string, string, string, string]> = [
+const PLAIN_OPERATIONS: ReadonlyArray<readonly [string, string, string, string]> = [
   [TASKS, 'POST', '/api/tasks', 'task-execution.launch-task.v1'],
   [TASKS, 'GET', '/api/tasks/:id', 'task-execution.get-task.v1'],
   [TASKS, 'GET', '/api/tasks', 'task-execution.list-tasks.v1'],
@@ -463,11 +469,46 @@ function merge(all: ReadonlyArray<SourceFacts>): SourceFacts {
   }
 }
 
+/**
+ * How many rows the list has and which ids they name, as RFC-734 froze it. A row leaves when its operation gets a
+ * descriptor; then lower the number and renew the digest. No row joins or takes another's place.
+ */
+const FROZEN_LIST = {
+  rows: 75,
+  ids: 'c0b200207bc75a48aa23c9dceb243fdfde38598704e4ee2d801b9d60009a3a56',
+}
+
+/** ⑥ What is wrong with the list itself: another length or other ids than the frozen ones, or an id twice. */
+function frozenListProblems(
+  rows: ReadonlyArray<readonly [string, string, string, string]>,
+): string[] {
+  const problems: string[] = []
+  const ids = createHash('sha256')
+    .update(
+      rows
+        .map(([, , , id]) => `${id}\n`)
+        .sort()
+        .join(''),
+    )
+    .digest('hex')
+  if (rows.length !== FROZEN_LIST.rows || ids !== FROZEN_LIST.ids)
+    problems.push(
+      `the plain route operations bound by MCP tools changed (${rows.length} rows, ${FROZEN_LIST.rows} frozen, ids ${ids}): ` +
+        'a row may only leave, and a new operation needs a descriptor from its owner',
+    )
+  const seen = new Set<string>()
+  for (const [, , , id] of rows) {
+    if (seen.has(id)) problems.push(`${id}: listed twice`)
+    seen.add(id)
+  }
+  return problems
+}
+
 /** Ownership problems: every frozen row declared by exactly one route of its file, nothing else, refs resolve exactly. */
 function ownershipProblems(facts: SourceFacts): string[] {
   const problems: string[] = []
   const sites = resolveRouteRefs(facts)
-  for (const [file, method, path, id] of COMPATIBILITY_OPERATIONS) {
+  for (const [file, method, path, id] of PLAIN_OPERATIONS) {
     const matching = sites.filter(
       (site) => site.file === file && site.method === method && site.path === path,
     )
@@ -485,7 +526,7 @@ function ownershipProblems(facts: SourceFacts): string[] {
         `${id}: ${matching[0]!.ref} names ${resolved.method} ${resolved.path} ${resolved.id}`,
       )
   }
-  const frozen = new Set(COMPATIBILITY_OPERATIONS.map(([file, m, p]) => `${file} ${m} ${p}`))
+  const frozen = new Set(PLAIN_OPERATIONS.map(([file, m, p]) => `${file} ${m} ${p}`))
   for (const site of sites)
     if (!frozen.has(`${site.file} ${site.method} ${site.path}`))
       problems.push(`unexpected ref on ${site.file} ${site.method} ${site.path}: ${site.ref}`)
@@ -520,7 +561,7 @@ function refFileProblems(facts: SourceFacts): string[] {
   return problems.sort()
 }
 
-describe('RFC-670 ①② —— 75 个兼容 id 由 owner 路由声明，引用在 owner 的入站目录', () => {
+describe('RFC-670 ①② —— 普通路由操作的 id 由 owner 路由声明，引用在 owner 的入站目录', () => {
   const files = walk(SRC)
   const facts = merge(
     files.map((path) => sourceFacts(srcRelative(path), readFileSync(path, 'utf8'))),
@@ -528,29 +569,44 @@ describe('RFC-670 ①② —— 75 个兼容 id 由 owner 路由声明，引用�
 
   test('语料：扫 packages/backend/src 全部源文件', () => {
     expect(files.length).toBeGreaterThanOrEqual(3000)
-    expect(COMPATIBILITY_OPERATIONS).toHaveLength(75)
-    expect(new Set(COMPATIBILITY_OPERATIONS.map((row) => row[3])).size).toBe(75)
+    expect(frozenListProblems(PLAIN_OPERATIONS)).toEqual([])
   })
 
-  test('① 每个兼容 id 恰由一条 owner 路由元数据声明，引用与元数据逐字一致；没有别的路由带引用', () => {
-    expect(facts.routeRefs).toHaveLength(75)
+  test('⑥ 名单只减不增：多一行、换掉一行、少一行却不改记录、同一 id 两行都报（RFC-734）', () => {
+    const planted = [TASKS, 'POST', '/api/tasks/:id/planted', 'task-execution.planted.v1'] as const
+    const problems = (rows: Parameters<typeof frozenListProblems>[0]): string[] =>
+      frozenListProblems(rows).map((problem) => problem.replace(/ids [0-9a-f]{64}/, 'ids …'))
+    const changed = (rows: number): string =>
+      `the plain route operations bound by MCP tools changed (${rows} rows, 75 frozen, ids …): ` +
+      'a row may only leave, and a new operation needs a descriptor from its owner'
+    expect(problems([...PLAIN_OPERATIONS, planted])).toEqual([changed(76)])
+    // One operation got its descriptor and another took the free place: as many rows as before.
+    expect(problems([...PLAIN_OPERATIONS.slice(1), planted])).toEqual([changed(75)])
+    // A row that leaves is right, and the record follows it.
+    expect(problems(PLAIN_OPERATIONS.slice(1))).toEqual([changed(74)])
+    expect(problems([...PLAIN_OPERATIONS.slice(1), PLAIN_OPERATIONS[1]!])).toEqual([
+      changed(75),
+      `${PLAIN_OPERATIONS[1]![3]}: listed twice`,
+    ])
+  })
+
+  test('① 每个普通路由操作的 id 恰由一条 owner 路由元数据声明，引用与元数据逐字一致；没有别的路由带引用', () => {
+    expect(facts.routeRefs).toHaveLength(PLAIN_OPERATIONS.length)
     expect(ownershipProblems(facts)).toEqual([])
   })
 
-  test('② httpOperationRef 只在 8 个 owner 引用文件里调用，兼容引用恰用一次（描述符引用 0 次），路由只从同目录取引用', () => {
+  test('② httpOperationRef 只在 8 个 owner 引用文件里调用，普通路由引用恰用一次（描述符引用 0 次），路由只从同目录取引用', () => {
     expect([...new Set(facts.definitions.map((definition) => definition.file))].sort()).toEqual([
       ...REF_FILES,
     ])
-    expect(facts.definitions).toHaveLength(105)
+    expect(facts.definitions).toHaveLength(PLAIN_OPERATIONS.length + 30)
     expect(
       facts.definitions.filter((definition) => DESCRIPTOR_REF.test(definition.id ?? '')),
     ).toHaveLength(30)
     expect(refFileProblems(facts)).toEqual([])
-    const owners = new Set(
-      COMPATIBILITY_OPERATIONS.map(([file]) => file.split('/').slice(0, 2).join('/')),
-    )
-    // RFC-678: resource-catalog's ref file keeps only the 30 descriptor refs (its one compatibility route file, the
-    // workgroup task room, moved to task-execution); every other ref file belongs to a compatibility route owner.
+    const owners = new Set(PLAIN_OPERATIONS.map(([file]) => file.split('/').slice(0, 2).join('/')))
+    // RFC-678: resource-catalog's ref file keeps only the 30 descriptor refs (its one file with plain route operations,
+    // the workgroup task room, moved to task-execution); every other ref file belongs to an owner of listed routes.
     const descriptorOnly = 'modules/resource-catalog/inbound/http/operationRefs.ts'
     expect(
       facts.definitions
@@ -573,7 +629,7 @@ const stub: unknown = new Proxy(function stubbed() {}, {
   apply: () => stub,
 })
 
-function mountCompatibilityRouteFiles(app: Hono): void {
+function mountListedRouteFiles(app: Hono): void {
   const any = stub as never
   mountTaskRoutes(app, any)
   mountReviewRoutes(app, any, '/nonexistent-rfc670-app-home')
@@ -601,9 +657,9 @@ function surfaceRefs(): HttpOperationRef[] {
   return [...out.values()]
 }
 
-/** The frozen 75 rows declared the way the deleted binding table did (the order-dependence negative control). */
+/** The frozen rows declared the way the deleted binding table did (the order-dependence negative control). */
 function declareFrozenRows(): void {
-  for (const [, method, path, id] of COMPATIBILITY_OPERATIONS)
+  for (const [, method, path, id] of PLAIN_OPERATIONS)
     declareHttpOperation({ id, method: method as DeclaredHttpOperation['method'], path })
 }
 
@@ -636,15 +692,15 @@ beforeEach(() => {
   restoreOperationCatalogForTests(EMPTY_CATALOG)
 })
 
-describe('RFC-670 ③ —— 路由自己声明 75 个兼容 id（RFC-672 起不再有绑定表）', () => {
-  test('挂路由即得 75 个声明：compatibility、kind 随方法；之后再按冻结行声明是空操作', () => {
-    mountCompatibilityRouteFiles(new Hono())
+describe('RFC-670 ③ —— 路由自己声明名单里的 id（RFC-672 起不再有绑定表）', () => {
+  test('挂路由即得名单里的每个声明：形态 route、kind 随方法；之后再按冻结行声明是空操作', () => {
+    mountListedRouteFiles(new Hono())
     const routesOnly = captureOperationCatalogForTests()
-    expect(routesOnly.declarationsById.length).toBeGreaterThanOrEqual(75)
+    expect(routesOnly.declarationsById.length).toBeGreaterThanOrEqual(PLAIN_OPERATIONS.length)
     const routesFirst = catalogFacts()
     declareFrozenRows()
     expect(catalogFacts()).toBe(routesFirst)
-    const declared = COMPATIBILITY_OPERATIONS.map(([, , , id]) => {
+    const declared = PLAIN_OPERATIONS.map(([, , , id]) => {
       const declaration = lookupDeclaredHttpOperationById(id as never)
       return [
         id,
@@ -655,21 +711,23 @@ describe('RFC-670 ③ —— 路由自己声明 75 个兼容 id（RFC-672 起不
       ]
     })
     expect(declared).toEqual(
-      COMPATIBILITY_OPERATIONS.map(([, method, path, id]) => [
+      PLAIN_OPERATIONS.map(([, method, path, id]) => [
         id,
         method,
         path,
         method === 'GET' ? 'query' : 'command',
-        'compatibility',
+        'route',
       ]),
     )
   })
 
-  test('路由声明的 75 个 id 不合成 legacy-http', () => {
-    mountCompatibilityRouteFiles(new Hono())
+  test('名单里的 id 是 owner 起的，不是从路由推导的 http.*；同一批文件的其余路由各得一个推导的 id', () => {
+    mountListedRouteFiles(new Hono())
     const derived = new Set(captureOperationCatalogForTests().routeDerivedDeclarationIds)
-    for (const [, , , id] of COMPATIBILITY_OPERATIONS) {
-      expect(lookupDeclaredHttpOperationById(id as never)?.implementation).toBe('compatibility')
+    expect(derived.size).toBeGreaterThan(0)
+    expect([...derived].filter((id) => !id.startsWith('http.'))).toEqual([])
+    for (const [, , , id] of PLAIN_OPERATIONS) {
+      expect(lookupDeclaredHttpOperationById(id as never)?.implementation).toBe('route')
       expect(derived.has(id as never)).toBe(false)
     }
   })
@@ -731,7 +789,7 @@ describe('RFC-670 ④ —— 负对照', () => {
       kind: 'query',
       method: 'GET',
       path: '/api/rfc670-probe/:id',
-      implementation: 'compatibility',
+      implementation: 'route',
     })
   })
 
@@ -782,13 +840,13 @@ describe('RFC-670 ④ —— 负对照', () => {
   })
 
   test('路由缺引用时先挂路由，随后按冻结行声明即抛（RFC-670 之前的顺序依赖，本守卫认得出它回来）', () => {
-    // A compatibility route registered without its ref, as before RFC-670: the route synthesizes legacy-http.*.
+    // A listed route registered without its ref, as before RFC-670: the catalog derives an http.* id from the route.
     useScopedRouteRegistry().registerRoute(
       new Hono(),
       meta({ method: 'GET', path: '/api/tasks/:id', summary: 'RFC-670 probe without ref' }),
       handler,
     )
-    expect(() => declareFrozenRows()).toThrow(/already bound to operation legacy-http\./)
+    expect(() => declareFrozenRows()).toThrow(/already bound to operation http\./)
   })
 
   test('①② 的判据认得出伪造的缺引用、多余引用、平台内引用与跨目录引用', () => {
@@ -846,21 +904,21 @@ describe('RFC-670 ④ —— 负对照', () => {
 // ---------------------------------------------------------------------------
 // ⑤ the binding table agrees with the frozen list; tools bind only listed or descriptor ids
 
-describe('RFC-670 ⑤ —— MCP 面的兼容引用与冻结名单逐字相同（RFC-672 起取自汇总后的面）', () => {
-  test('工具与 kind 的兼容引用 = 冻结的 75 行（id / 方法 / 路径）', () => {
-    const compatibility = surfaceRefs()
+describe('RFC-670 ⑤ —— MCP 面的普通路由引用与冻结名单逐字相同（RFC-672 起取自汇总后的面）', () => {
+  test('工具与 kind 的普通路由引用 = 冻结的行（id / 方法 / 路径）', () => {
+    const plain = surfaceRefs()
       .filter((ref) => !DESCRIPTOR_REF.test(ref.id))
       .map((ref) => [ref.id, ref.method, ref.path])
       .sort((left, right) => left[0]!.localeCompare(right[0]!))
-    expect(compatibility).toEqual(
-      COMPATIBILITY_OPERATIONS.map(([, method, path, id]) => [id, method, path]).sort(
-        (left, right) => left[0]!.localeCompare(right[0]!),
+    expect(plain).toEqual(
+      PLAIN_OPERATIONS.map(([, method, path, id]) => [id, method, path]).sort((left, right) =>
+        left[0]!.localeCompare(right[0]!),
       ),
     )
   })
 
   test('工具依赖的每个 HTTP id 要么在名单里，要么是 30 个描述符 id 之一', () => {
-    const listed = new Set(COMPATIBILITY_OPERATIONS.map((row) => row[3]))
+    const listed = new Set(PLAIN_OPERATIONS.map((row) => row[3]))
     const descriptors = new Set(
       surfaceRefs()
         .filter((ref) => DESCRIPTOR_REF.test(ref.id))

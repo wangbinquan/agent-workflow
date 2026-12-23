@@ -16,8 +16,8 @@
 // catalog projection registered once the routes are mounted.
 //
 // Every handler invokes operation refs its owner declared next to its routes.
-// The compatibility adapter targets the already-mounted main route table; no
-// tool chooses a method/URL or creates a second transport stack.
+// They target the already-mounted main route table; no tool chooses a method/URL
+// or creates a second transport stack.
 //
 // ## Why named task tools but converged resource tools (D11)
 //

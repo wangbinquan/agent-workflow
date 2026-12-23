@@ -803,7 +803,7 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
     ])
   })
 
-  test('④ prefixes: a cross-owner id, an unregistered compatibility prefix and a foreign minting template are caught', () => {
+  test('④ prefixes: a cross-owner id, an unregistered prefix and a foreign minting template are caught', () => {
     const parse = (path: string, text: string) => ({
       path,
       source: ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true),
@@ -818,12 +818,12 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
           'modules/memory/inbound/http/operationRefs.ts',
           "httpOperationRef({ id: 'memo.list-memories.v1', method: 'GET', path: '/x' })\n",
         ),
-        parse('modules/memory/application/x.ts', 'const id = `legacy-http.${verb}.v1`\n'),
+        parse('modules/memory/application/x.ts', 'const id = `http.${verb}.v1`\n'),
         parse('bootstrap/y.ts', "const id = 'resource-catalog.apply-package.v1'\n"),
         // RFC-734: a module names no route-derived id, not even as an alias (RFC-346 allowed that for four of them).
         parse(
           'modules/system-operations/public/operations.ts',
-          "const aliases = [{ alias: operationId('legacy-http.post-backup.v1') }]\n",
+          "const aliases = [{ alias: operationId('http.post-backup.v1') }]\n",
         ),
         parse(
           'modules/development-automation/application/configOperations.ts',
@@ -833,9 +833,9 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
     ).toEqual([
       "bootstrap/y.ts:1 spells 'resource-catalog.apply-package.v1' (prefix owned by modules/resource-catalog)",
       "modules/development-automation/application/configOperations.ts:2 mints 'identity-access.…' (prefix owned by modules/identity-access)",
-      "modules/memory/application/x.ts:1 mints 'legacy-http.…' (prefix owned by platform/operations)",
+      "modules/memory/application/x.ts:1 mints 'http.…' (prefix owned by platform/operations)",
       "modules/memory/inbound/http/operationRefs.ts:1 declares 'memo.list-memories.v1' (unregistered prefix 'memo')",
-      "modules/system-operations/public/operations.ts:1 spells 'legacy-http.post-backup.v1' (prefix owned by platform/operations)",
+      "modules/system-operations/public/operations.ts:1 spells 'http.post-backup.v1' (prefix owned by platform/operations)",
       "modules/task-execution/inbound/http/operationRefs.ts:1 spells 'collaboration.get-workgroup-room.v1' (prefix owned by modules/collaboration)",
     ])
     expect(
@@ -844,7 +844,7 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
           'modules/development-automation/application/configOperations.ts',
           'const prefix = `development-automation`\nconst id = `${prefix}.list-${noun}.v1`\n',
         ),
-        parse('platform/operations/catalog.ts', 'const id = `legacy-http.${verb}-${stem}.v1`\n'),
+        parse('platform/operations/catalog.ts', 'const id = `http.${verb}-${stem}.v1`\n'),
         parse('modules/task-execution/domain/events.ts', "const type = 'task.created.v1'\n"),
       ]),
     ).toEqual([])

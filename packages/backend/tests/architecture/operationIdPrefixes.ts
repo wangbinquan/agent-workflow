@@ -19,7 +19,7 @@ export const OPERATION_ID_PREFIXES: Readonly<Record<string, string>> = Object.fr
   'system-operations': 'modules/system-operations',
   'task-execution': 'modules/task-execution',
   // Prefixes a module owns besides its name: resource-catalog's per-kind catalogs (descriptors), integration's
-  // schedules and development-automation's templates (compatibility ids, prefixes kept from RFC-670).
+  // schedules and development-automation's templates (ids of plain route operations, prefixes kept from RFC-670).
   'agent-catalog': 'modules/resource-catalog',
   'mcp-catalog': 'modules/resource-catalog',
   'plugin-catalog': 'modules/resource-catalog',
@@ -30,7 +30,8 @@ export const OPERATION_ID_PREFIXES: Readonly<Record<string, string>> = Object.fr
   'capability-catalog': 'modules/development-automation',
   // Minted by the platform: the route-derived ids of routes no owner names (`declareHttpOperation`), and the MCP
   // transport's two local operations.
-  'legacy-http': 'platform/operations',
+  // RFC-734: `http`, until then `legacy-http` (RFC-733 §1.2: the form is lasting, not a debt).
+  http: 'platform/operations',
   mcp: 'platform/mcp',
 })
 
@@ -64,7 +65,7 @@ function literalConstants(source: ts.SourceFile): ReadonlyMap<string, string | n
 }
 
 /**
- * The prefix a template literal mints: its head's (`` `legacy-http.${…}.v1` ``), or — when the template starts with a
+ * The prefix a template literal mints: its head's (`` `http.${…}.v1` ``), or — when the template starts with a
  * substitution (`` `${prefix}.list-${…}.v1` ``) — the text of the same-file constant it names. Null when neither is
  * static (the runtime half of the rule still checks the composed catalog).
  */
@@ -102,9 +103,9 @@ export function ownerOf(srcRelativePath: string): string {
 /**
  * Static rule over source files (paths below `packages/backend/src/`):
  * ① every id-shaped string literal whose prefix is registered is spelled under that prefix's owner;
- * ② every template literal that starts an id with a registered prefix (`` `legacy-http.${…}.v1` ``, or
+ * ② every template literal that starts an id with a registered prefix (`` `http.${…}.v1` ``, or
  *    `` `${prefix}.list-${…}.v1` `` with `const prefix = 'development-automation'` in the same file) does too;
- * ③ every route-declared compatibility id (`httpOperationRef({ id })`) has a registered prefix.
+ * ③ every route-declared id (`httpOperationRef({ id })`) has a registered prefix.
  */
 export function prefixOwnerProblems(
   files: ReadonlyArray<{ readonly path: string; readonly source: ts.SourceFile }>,

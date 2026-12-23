@@ -3,6 +3,15 @@
 // Static declarations name contracts. Runtime route registration contributes
 // the HTTP projection. Callers receive frozen snapshots or typed refs only;
 // this module is not exported to business modules as a service locator.
+//
+// RFC-733 §1.2 / RFC-734: an operation is declared in one of two lasting forms.
+// - `route`: the operation is one HTTP route and its handler. Its id is derived from the route (`http.<verb>-<path>.v1`)
+//   unless the owner names it; no response, tool list or page carries an id of this form.
+// - `descriptor`: the owner writes a contract (input and output codecs with versions, the closed list of public errors,
+//   an idempotency key) and the operation can be called without HTTP.
+// What a new operation needs: one HTTP route → register the route and declare nothing; one more inbound adapter (an MCP
+// tool, the CLI) → its owner writes a descriptor. The plain route operations that MCP tools bind today are listed by name
+// in `tests/rfc670-route-declared-operation-ids-boundary.test.ts`, and that list only shrinks.
 
 import type { Permission } from '@agent-workflow/shared'
 import { PUBLIC_ERROR_DEFINITIONS } from '@/platform/errors/publicError'
@@ -25,12 +34,8 @@ export interface DeclaredHttpOperation {
   readonly kind: Extract<OperationKind, 'command' | 'idempotent-command' | 'query'>
   readonly method: HttpMethod
   readonly path: string
-  /**
-   * `compatibility` means the operation still terminates at an existing HTTP
-   * handler.  It is an explicit migration debt, never evidence that the
-   * owning application descriptor has been cut over.
-   */
-  readonly implementation: 'descriptor' | 'compatibility'
+  /** The two forms of the header above. */
+  readonly implementation: 'descriptor' | 'route'
 }
 
 export interface OperationCatalogRouteProjection extends HttpOperationBinding {
@@ -38,8 +43,6 @@ export interface OperationCatalogRouteProjection extends HttpOperationBinding {
   readonly permissions: ReadonlyArray<Permission>
   readonly publicReason?: string
   readonly summary: string
-  /** True until an owning module exports a transport-neutral descriptor. */
-  readonly legacyHttpAdapter: boolean
 }
 
 export interface OperationCatalogToolProjection {
@@ -107,7 +110,7 @@ export function operationId(id: string): OperationId {
 }
 
 /**
- * RFC-670 — a route-declared compatibility operation. Pure: it checks the id's shape and freezes
+ * RFC-670 — an operation declared by its route, as its owner names it. Pure: it checks the id's shape and freezes
  * the value, and writes nothing to the catalog. `registerRoute` declares it when the route is
  * mounted, so the declaration does not depend on which module happens to load first.
  */
@@ -179,7 +182,7 @@ export function declareHttpOperation(input: {
     kind: input.kind ?? (input.method === 'GET' ? 'query' : 'command'),
     method: input.method,
     path: input.path,
-    implementation: input.implementation ?? 'compatibility',
+    implementation: input.implementation ?? 'route',
   })
   const byId = DECLARED_BY_ID.get(id)
   if (
@@ -203,7 +206,7 @@ export function declareHttpOperation(input: {
   return next
 }
 
-function legacyOperationFor(method: HttpMethod, path: string): DeclaredHttpOperation {
+function routeOperationFor(method: HttpMethod, path: string): DeclaredHttpOperation {
   const stem = path
     .replace(/^\/+|\/+$/g, '')
     .replace(/^api\//, '')
@@ -214,7 +217,7 @@ function legacyOperationFor(method: HttpMethod, path: string): DeclaredHttpOpera
     .toLowerCase()
   const verb = method === 'GET' ? 'read' : method.toLowerCase()
   const declared = declareHttpOperation({
-    id: `legacy-http.${verb}-${stem || 'root'}.v1`,
+    id: `http.${verb}-${stem || 'root'}.v1`,
     kind: method === 'GET' ? 'query' : 'command',
     method,
     path,
@@ -232,7 +235,7 @@ export function registerHttpOperationProjection(input: {
   readonly summary: string
 }): OperationCatalogRouteProjection {
   const key = routeKey(input.method, input.path)
-  const declared = DECLARED_BY_ROUTE.get(key) ?? legacyOperationFor(input.method, input.path)
+  const declared = DECLARED_BY_ROUTE.get(key) ?? routeOperationFor(input.method, input.path)
   const next: OperationCatalogRouteProjection = Object.freeze({
     kind: 'http',
     operationId: declared.id,
@@ -243,7 +246,6 @@ export function registerHttpOperationProjection(input: {
     ...(input.publicReason === undefined ? {} : { publicReason: input.publicReason }),
     tokenAccess: input.tokenAccess,
     summary: input.summary,
-    legacyHttpAdapter: declared.implementation === 'compatibility',
   })
   const existing = ROUTES_BY_KEY.get(key)
   if (existing !== undefined && JSON.stringify(existing) !== JSON.stringify(next)) {
@@ -490,11 +492,6 @@ export function validateOperationCatalogSnapshot(snapshot: OperationCatalogSnaps
         `${routeKey(route.method, route.path)}: operation summary is empty`,
       )
     }
-    if (route.legacyHttpAdapter !== (declaration.implementation === 'compatibility')) {
-      throw new OperationCatalogError(
-        `${route.operationId}: compatibility projection does not match declaration`,
-      )
-    }
     const descriptor = descriptorsById.get(route.operationId)
     if (declaration.implementation === 'descriptor' && descriptor === undefined) {
       throw new OperationCatalogError(`${route.operationId}: descriptor binding has no descriptor`)
@@ -525,7 +522,7 @@ export function validateOperationCatalogSnapshot(snapshot: OperationCatalogSnaps
     }
     if (declaration.implementation !== 'descriptor') {
       throw new OperationCatalogError(
-        `${descriptor.id}: descriptor is bound as compatibility operation`,
+        `${descriptor.id}: descriptor is bound as a plain route operation`,
       )
     }
   }
@@ -565,12 +562,10 @@ export function validateOperationCatalogSnapshot(snapshot: OperationCatalogSnaps
         throw new OperationCatalogError(`${tool.name}: unknown operation dependency '${id}'`)
       }
     }
-    // Compatibility tools deliberately keep their existing McpToolDef admission
-    // until the owning operation is descriptor-backed. Legacy HTTP metadata may
-    // carry a different coarse read gate; the shared handler chain still applies
-    // that gate at invocation time, but it is not a second source for the MCP
-    // presentation contract. Descriptor-backed operations have no such escape
-    // hatch: their route and direct/composite tool projections must be identical.
+    // A tool bound to plain route operations states its own admission (McpToolDef). The route's metadata may carry a
+    // different coarse read gate; the shared handler chain applies that gate at invocation time, but it is not a second
+    // source for what the tool says about itself. Descriptor-backed operations have no such freedom: their route and
+    // direct/composite tool projections must be identical.
     const descriptorBacked = dependencies.every(
       (id) => declaredById.get(id)?.implementation === 'descriptor',
     )

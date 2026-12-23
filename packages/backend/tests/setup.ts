@@ -45,7 +45,7 @@ if (shardTemp !== undefined) {
 // RFC-635 Track B1: load the shared-app-pool singleton resetter at preload time ONLY inside
 // non-isolated app-pool batches so pure read-only and isolated tests pay zero import cost.
 // (RFC-670: it no longer preloads MCP operation declarations — a route a tool binds declares its
-// own id, so load order cannot create a conflicting `legacy-http.*` binding.)
+// own id, so load order cannot create a conflicting `http.*` binding.)
 let sharedPoolResetFn: (() => void) | undefined
 function getSharedPoolResetFn(): (() => void) | undefined {
   if (process.env.AW_TEST_SHARED_APP_POOL !== '1') return undefined

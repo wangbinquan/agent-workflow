@@ -90,7 +90,7 @@ const declaration = Object.freeze({
   kind: 'query',
   method: 'GET',
   path: '/api/rfc344-probe',
-  implementation: 'compatibility',
+  implementation: 'route',
 } satisfies DeclaredHttpOperation)
 
 const route = Object.freeze({
@@ -103,7 +103,6 @@ const route = Object.freeze({
   permissions: Object.freeze([]),
   publicReason: 'rfc344-test-fixture',
   summary: 'Read the RFC-344 probe',
-  legacyHttpAdapter: true,
 } satisfies OperationCatalogRouteProjection)
 
 const tool = Object.freeze({
@@ -150,11 +149,12 @@ describe('RFC-344 closed operation catalog', () => {
       ),
     ).toThrow(/unknown operation dependency/)
 
+    // RFC-734: a declaration and its descriptor agree on the form (the projection no longer repeats it as a flag).
     expect(() =>
       validateOperationCatalogSnapshot(
-        snapshot({ routes: [{ ...route, legacyHttpAdapter: false }] }),
+        snapshot({ declarations: [{ ...declaration, implementation: 'descriptor' }] }),
       ),
-    ).toThrow(/compatibility projection/)
+    ).toThrow(/descriptor binding has no descriptor/)
   })
 
   test('rejects incomplete or wildcard parameterized bindings', () => {
@@ -179,7 +179,6 @@ describe('RFC-344 closed operation catalog', () => {
       ...declaration,
       implementation: 'descriptor' as const,
     }
-    const descriptorRoute = { ...route, legacyHttpAdapter: false }
     const descriptor: OperationDescriptorProjection = {
       id: declaration.id,
       kind: 'query',
@@ -195,7 +194,6 @@ describe('RFC-344 closed operation catalog', () => {
       snapshot({
         declarations: [descriptorDeclaration],
         descriptors: [descriptor],
-        routes: [descriptorRoute],
         ...overrides,
       })
 
@@ -226,14 +224,17 @@ describe('RFC-344 closed operation catalog', () => {
       ),
     ).toThrow(/orphan operation descriptor/)
     expect(() =>
+      validateOperationCatalogSnapshot(described({ declarations: [declaration] })),
+    ).toThrow(/descriptor is bound as a plain route operation/)
+    expect(() =>
       validateOperationCatalogSnapshot(
         described({ tools: [{ ...tool, permissions: ['tasks:execute'] }] }),
       ),
     ).toThrow(/tool admission does not match/)
   })
 
-  test('keeps compatibility MCP admission presentation-owned until descriptor cutover', () => {
-    const protectedCompatibilityRoute: OperationCatalogRouteProjection = {
+  test('a tool bound to a plain route operation states its own admission', () => {
+    const protectedRoute: OperationCatalogRouteProjection = {
       kind: route.kind,
       operationId: route.operationId,
       operationKind: route.operationKind,
@@ -242,12 +243,11 @@ describe('RFC-344 closed operation catalog', () => {
       tokenAccess: route.tokenAccess,
       permissions: ['tasks:read'],
       summary: route.summary,
-      legacyHttpAdapter: route.legacyHttpAdapter,
     }
     expect(() =>
       validateOperationCatalogSnapshot(
         snapshot({
-          routes: [protectedCompatibilityRoute],
+          routes: [protectedRoute],
         }),
       ),
     ).not.toThrow()
@@ -268,26 +268,24 @@ describe('RFC-344 closed operation catalog', () => {
     }
   })
 
-  test('legacy declarations keep exact and wildcard route identities distinct', () => {
+  test('route-derived ids keep exact and wildcard route identities distinct', () => {
     const exact = registerHttpOperationProjection({
       method: 'GET',
-      path: '/api/rfc344-legacy/:id',
+      path: '/api/rfc344-plain/:id',
       permissions: [],
       tokenAccess: 'allow',
-      summary: 'Read one legacy probe',
+      summary: 'Read one plain probe',
     })
     const wildcard = registerHttpOperationProjection({
       method: 'GET',
-      path: '/api/rfc344-legacy/:id/*',
+      path: '/api/rfc344-plain/:id/*',
       permissions: [],
       tokenAccess: 'allow',
-      summary: 'Read a legacy probe path',
+      summary: 'Read a plain probe path',
     })
 
     expect(wildcard.operationId).not.toBe(exact.operationId)
-    expect(wildcard.operationId).toBe(
-      operationId('legacy-http.read-rfc344-legacy-by-id-wildcard.v1'),
-    )
+    expect(wildcard.operationId).toBe(operationId('http.read-rfc344-plain-by-id-wildcard.v1'))
   })
 })
 
