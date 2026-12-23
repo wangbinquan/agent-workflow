@@ -47,7 +47,7 @@ import { liveSqlitePath } from './storage'
 //   * 停用后不再进入匹配（enabled=true 是 SQL 级筛选）：
 //     packages/backend/src/services/webhook/webhookDispatch.ts:1180-1185
 //   * 删除的 fires / streams 级联（FK ON DELETE CASCADE + 运行时 foreign_keys=ON）：
-//     packages/backend/src/db/schema.ts:1412-1466、packages/backend/src/db/client.ts:243-250
+//     packages/backend/src/db/schema.ts:1412-1466、`openDb`（packages/backend/src/platform/persistence/sqlite/databaseClient.ts）
 //     服务层只删主行：packages/backend/src/services/webhookTriggers.ts:373-381
 //   * /webhooks 三条兼容重定向：packages/frontend/src/routes/webhooks.tsx:26-53
 //   * 触发规则草稿撤销 / 重做：packages/frontend/src/components/webhooks/webhookDraftHistory.ts:16-105

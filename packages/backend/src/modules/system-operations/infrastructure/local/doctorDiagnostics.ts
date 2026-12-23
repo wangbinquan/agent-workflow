@@ -32,7 +32,7 @@ import { statMetadataIsAuthoritative } from '@/platform/execution/local/fileTrus
 import type { Config } from '@agent-workflow/shared'
 import { composeFileDoctorConfigurationQueries } from '@/modules/system-operations/composition/doctorConfiguration'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
-import { quickCheckDbFile } from '@/db/integrity'
+import { quickCheckDbFile } from '@/platform/persistence/sqlite/integrity'
 import { countEmbeddedSqlMigrations, IS_EMBEDDED } from '@/embed'
 import {
   resolveDatabaseProviderRuntime,

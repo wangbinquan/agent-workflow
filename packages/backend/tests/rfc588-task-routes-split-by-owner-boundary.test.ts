@@ -95,7 +95,7 @@ function bindingLeaks(
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
       continue
     const specifier = statement.moduleSpecifier.text
-    if (/^@\/(?:db|services)(?:\/|$)/.test(specifier)) {
+    if (/^@\/(?:platform\/persistence\/sqlite|services)(?:\/|$)/.test(specifier)) {
       out.push(`${specifier} (legacy data or service layer)`)
       continue
     }

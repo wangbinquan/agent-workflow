@@ -3,8 +3,8 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
 import { eq, sql } from 'drizzle-orm'
-import { createInMemoryDb } from '@/db/client'
-import { dbTxSync } from '@/db/txSync'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import { dbTxSync } from '@/platform/persistence/sqlite/txSync'
 import {
   affectedRows,
   decodeRawValue,

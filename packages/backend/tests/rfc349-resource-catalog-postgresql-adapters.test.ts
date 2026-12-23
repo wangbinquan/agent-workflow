@@ -399,7 +399,9 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
     expect(packageDocument).toContain('resourcePackageDocumentOf')
     expect(packageDocument).not.toMatch(/interface ResourcePackage(?:ReadPort|ResourceSnapshot)\b/)
     for (const file of ['closure', 'preview', 'export', 'packageDocument', 'skillTree']) {
-      expect(source(`${PKG}/${file}.ts`)).not.toMatch(/from ['"](?:@\/db|drizzle-orm)/)
+      expect(source(`${PKG}/${file}.ts`)).not.toMatch(
+        /from ['"](?:@\/platform\/persistence\/sqlite\/|drizzle-orm)/,
+      )
     }
 
     const testBinding = source('tests/helpers/resourcePackageProvider.ts')

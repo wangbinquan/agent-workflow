@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { prepareDatabaseProviderForBoot } from '@/modules/system-operations/composition'
 import {
   writeGenerationPointerV2,

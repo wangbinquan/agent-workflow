@@ -13,7 +13,7 @@ import { describe, expect, test } from 'bun:test'
 import { Buffer } from 'node:buffer'
 
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { RepositoryTransportCredentials } from '@/modules/source-control/application/repositoryTransportCredentials'
 import { DrizzleRepositoryTransportCredentialRepository } from '@/modules/source-control/infrastructure/repositoryTransportCredentialRepository'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'

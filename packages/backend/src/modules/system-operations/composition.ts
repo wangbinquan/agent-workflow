@@ -81,7 +81,7 @@ import { requireSchemaPlanForContract } from './application/schemaPlanAdmission'
 import { releaseArtifactAfterStageRestore } from './application/stageRestoreArtifactRelease'
 
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import type { RepositoryBackupPreparation } from './application/ports/repositoryBackupPreparation'

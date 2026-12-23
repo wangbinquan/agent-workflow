@@ -242,7 +242,6 @@ function forbidden(rel: string, text: string): string[] {
         (/(?:^|\/)composition(?:\/|$)|(?:^|\/)composition\.ts$/.test(target) &&
           !(typeOnly && /^modules\/[^/]+\/composition\/required-ports$/.test(target))) ||
         /^modules\/task-execution\/public(?:\/|$)/.test(target) ||
-        /^db(?:\/|$)/.test(target) ||
         /^(?:drizzle-orm|hono|bun:sqlite)(?:\/|$)/.test(target) ||
         /^(?:node:)?(?:fs|fs\/promises|child_process|path|timers)$/.test(target) ||
         /^platform\/persistence(?:\/|$)/.test(target) ||

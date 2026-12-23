@@ -1,5 +1,5 @@
 // RFC-715 — what every assembly that drives a restore binds: the owners' restore normalization participants (the
-// same set the hosted restore Job runs) and the live schema a PostgreSQL verification opens its client with.
+// same set the hosted restore Job runs) and the live schema a verification opens its client with.
 // RFC-717: and the archive members (the owners' backup / restore participants).
 import type { LocalRestoreDrivers } from '@/modules/system-operations/composition'
 import type { RestoreNormalizationParticipant } from '@/modules/system-operations/composition/required-ports'

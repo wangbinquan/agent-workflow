@@ -1,8 +1,8 @@
 // RFC-633 D6 (design/RFC-633-observability-complete-live-statistics/design.md) — real statistics read
 // Workers over a temporary SQLite database file that a daemon connection keeps writing. This file
 // locks:
-//   - the Worker entry loads from source (`new URL('./statisticsReadWorker.ts', import.meta.url)`),
-//     opens the file read-only on its own connection and serves the ports `buildStatisticsReadPorts`
+//   - the Worker entry (bootstrap's root, `STATISTICS_READ_WORKER_ENTRY`) loads from source, opens
+//     the file read-only on its own connection and serves the ports `buildStatisticsReadPorts`
 //     builds: the data note, the unit count and the counts by origin (a Map) read through it equal
 //     what the rows say;
 //   - a call made while the Worker opens its connection waits for it; a row committed later is seen
@@ -15,7 +15,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openDb, type DbClient } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
+import { STATISTICS_READ_WORKER_ENTRY } from '@/bootstrap/statisticsReadWorkerPath'
 import type { StatisticsScope } from '@/modules/run-observability/application/statistics/ports'
 import {
   STATISTICS_READ_ERRORS,
@@ -140,6 +142,7 @@ describe('RFC-633 real statistics read Workers', () => {
       const reports: unknown[] = []
       const supervisor = startStatisticsReadSupervisor({
         name: 'page',
+        workerEntry: STATISTICS_READ_WORKER_ENTRY,
         database: file.database,
         report: (error) => reports.push(error),
       })
@@ -184,7 +187,10 @@ describe('RFC-633 real statistics read Workers', () => {
     const file = fileDatabase()
     try {
       await seedScope(file.db)
-      const readers = createStatisticsReaders({ db: file.db, sqliteFile: file.database })
+      const readers = createStatisticsReaders({
+        db: file.db,
+        sqliteFile: { workerEntry: STATISTICS_READ_WORKER_ENTRY, database: file.database },
+      })
       try {
         const [pageNote, jobsNote, count] = await Promise.all([
           readers.page.statistics.note(SCOPE),

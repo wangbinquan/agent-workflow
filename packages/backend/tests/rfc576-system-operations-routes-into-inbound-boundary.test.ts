@@ -86,7 +86,7 @@ function bindingLeaks(path: string, text: string): string[] {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
       continue
     const specifier = statement.moduleSpecifier.text
-    if (/^@\/(?:db|services)(?:\/|$)/.test(specifier)) {
+    if (/^@\/(?:platform\/persistence\/sqlite|services)(?:\/|$)/.test(specifier)) {
       out.push(`${specifier} (legacy data or service layer)`)
       continue
     }
@@ -168,7 +168,7 @@ describe('RFC-576 —— 绑定只取本模块与授权的 public 类型', () =>
         "import { createSystemOperations } from '@/modules/system-operations/public/commands'\n" +
           "import type { X } from '@/modules/system-operations/infrastructure/local/x'\n" +
           "import type { Task } from '@/modules/task-execution/public/types'\n" +
-          "import { openDb } from '@/db/client'\n" +
+          "import { openDb } from '@/platform/persistence/sqlite/databaseClient'\n" +
           "import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'\n" +
           "import { type SystemOverviewQuery } from '@/modules/system-operations/public/queries'\n" +
           "import type { SystemOverviewQuery as Q } from '../../application/overview'\n" +
@@ -179,7 +179,7 @@ describe('RFC-576 —— 绑定只取本模块与授权的 public 类型', () =>
       '@/modules/system-operations/public/commands (value import)',
       '@/modules/system-operations/infrastructure/local/x (outside the allowed public surfaces)',
       '@/modules/task-execution/public/types (outside the allowed public surfaces)',
-      '@/db/client (legacy data or service layer)',
+      '@/platform/persistence/sqlite/databaseClient (legacy data or service layer)',
       "../../infrastructure/store (relative import outside this module's application / domain / public)",
       "../../../task-execution/public/types (relative import outside this module's application / domain / public)",
     ])

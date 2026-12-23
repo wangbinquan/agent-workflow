@@ -2,7 +2,7 @@ import { sqliteHistoryTransaction } from '@/platform/persistence/sqlite/historyS
 // RFC-395 P3-A: canonical history projection and native Statement identity regressions.
 import { expect, test } from 'bun:test'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { compileContract, registryFromContract } from '@/platform/persistence/schema/contract'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { projectLogicalSchemaContract } from '@/platform/persistence/schema/logicalContract'

@@ -366,6 +366,7 @@ export function targetContextFor(path: string): TargetOwner {
   if (path.startsWith('packages/frontend/src/')) return 'frontend'
   if (path.startsWith('packages/shared/src/')) return 'shared-contracts'
   if (path.startsWith('packages/backend/src/platform/')) return 'platform'
+  // Historical source refs: `src/db/` moved into platform/persistence with RFC-733.
   if (path.startsWith('packages/backend/src/db/')) return 'platform'
   const registered = LEGACY_BACKEND_FILE_OWNERS[path]
   if (registered !== undefined) return registered
@@ -3618,8 +3619,9 @@ export function reportGateSets(
       ),
     ).map((members) => members.join('|')),
     'repo-value-scc': stronglyConnected(pairs).map((members) => members.join('|')),
-    // RFC-661 (RFC-294 S19): ids kept; both count `src/db/` value edges and any persistence-surface edge. `route-to-db`
-    // reads the module inbound adapters that replaced `routes/` (RFC-641 emptied it; that alternative is a tombstone).
+    // RFC-661 (RFC-294 S19): ids kept; both count value edges into the SQLite client's folder (`src/db/` until RFC-733)
+    // and any persistence-surface edge. `route-to-db` reads the module inbound adapters that replaced `routes/` (RFC-641
+    // emptied it; that alternative is a tombstone).
     // RFC-644 / RFC-650 moved the MCP and WebSocket transports into platform; RFC-661 adds platform/http and server.ts.
     'route-to-db': persistencePairs(corpus, INBOUND_PERSISTENCE_SOURCE),
     'transport-to-db': persistencePairs(corpus, TRANSPORT_PERSISTENCE_SOURCE),

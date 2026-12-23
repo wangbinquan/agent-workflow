@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { sql, SQL, StringChunk } from 'drizzle-orm'
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import {

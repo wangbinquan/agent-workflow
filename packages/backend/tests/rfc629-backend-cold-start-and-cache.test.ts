@@ -15,16 +15,14 @@ import {
   runSchemaHistoryCommand,
   schemaHistoryFiles,
 } from '@/platform/persistence/schema/history/artifacts'
-import {
-  hydrateSqliteBaseline,
-  serializeSqliteBaseline,
-} from '@/platform/persistence/sqlite/baseline'
+import { serializeSqliteBaseline } from '@/platform/persistence/sqlite/baseline'
 import {
   DUMMY_ARGON2ID_HASH,
   HASH_OPTS,
   verifyPassword,
   verifyPasswordDummy,
 } from '@/modules/identity-access/infrastructure/passwords'
+import { hydrateSqliteBaseline } from './helpers/persistenceBaseline'
 import { materializeTestFixtureBytes } from './helpers/testFixtureCache'
 import { fixturePasswordHash } from './helpers/userFixture'
 import { sourceUnit } from './architecture/census'

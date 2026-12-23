@@ -131,9 +131,9 @@ packages/backend/src/
 
 常驻规则：
 
-1. `domain/**` 禁 `hono|drizzle|@/db|node:fs|node:child_process|@/ws|@/routes|@/server`、持久化面（表对象与表行类型的来源文件，RFC-661）与路径 / 配置 / 部署平台；
+1. `domain/**` 禁 `hono|drizzle|@/platform/persistence/sqlite|node:fs|node:child_process|@/ws|@/routes|@/server`、持久化面（表对象与表行类型的来源文件，RFC-661）与路径 / 配置 / 部署平台；
 2. `application/**` 禁上述具体 adapter、禁 `infrastructure/**` 与 `composition/**`，并禁直接执行 FS / 进程 / 网络 effect；
-3. inbound adapter 禁 `@/db`、持久化面（RFC-661）与模块 internal；
+3. inbound adapter 禁 SQLite 客户端（`@/platform/persistence/sqlite`，RFC-733 前为 `@/db`）、持久化面（RFC-661）与模块 internal；
 4. 跨业务模块只 import provider 的 `public/{commands,queries,participants,events,types,operations}` 精确入口；
    consumer-owned required SPI 只能由 bootstrap 与指定 adapter import `composition/required-ports`；
 5. bootstrap 之外不得有生产态的模块级可变单例 setter（`set*` / `register*Provider` / `bind*` 侧表 / reset hook）；
@@ -144,7 +144,7 @@ packages/backend/src/
    （RFC-653 §9 的 `outerAccumulations` 覆盖已识别的累加形态，重放行为另验，见 §4.3）；
 7. `platform/**` 禁 import `modules/**`；
 8. `composition/**`（除 `composition.ts` 与 `required-ports.ts`）只允许构造与注入；
-9. 入站 / 传输 → `src/db` 与持久化面：`no-routes-to-db`（起点为模块 `inbound/`）、`no-transport-to-db`（`platform/{http,mcp,websocket}`、`server.ts`）
+9. 入站 / 传输 → SQLite 客户端目录（`platform/persistence/sqlite/`，RFC-733 前为 `src/db/`）与持久化面：`no-routes-to-db`（起点为模块 `inbound/`）、`no-transport-to-db`（`platform/{http,mcp,websocket}`、`server.ts`）
    与报告的 `route-to-db` / `transport-to-db`（RFC-661）；`no-services-to-routes`、`no-util-to-upper`、`no-auth-to-services` 的源目录已删，保留为墓碑；
    `no-circular` 保留，只能递减；
 10. `infrastructure/**` 不承载用例入口：被 composition 绑定为入站操作或 public command 的编排函数位于 application；
@@ -773,7 +773,7 @@ SQLite → PostgreSQL 的回源决定归 [迁移运行器](../../packages/backen
 每条门都必须有能证明会红的变异测试，不设增长许可；确需例外时在规则旁登记具体条目与清偿后继，例外只能减少。
 
 - 值级环：depcheck `no-circular` 与 `KNOWN_VIOLATIONS`（双向：新增违规红、过期条目红）；
-- 入站 / 传输 → 持久化面（RFC-661；含 `src/db` 的值边），services→routes、util→upper、auth→services 为墓碑；
+- 入站 / 传输 → 持久化面（RFC-661；含 SQLite 客户端目录的值边），services→routes、util→upper、auth→services 为墓碑；
 - 模块内分层（§3 常驻规则 1～3、8），其中 application 的直接 FS / 进程 / 网络 effect 也在门内；
 - 跨 context 只经 public 精确入口：一条依赖规则 + 一份只能减少的文件对 allowlist（初值由 RFC-376 阶段 B 从当时已提交 HEAD 重算；
   其他可行动债分别由 depcheck 与分层门承载）；context 级值依赖无环；
@@ -857,7 +857,7 @@ RFC-376 阶段 B 将治理切换为硬结构门、文件内双向精确例外与
 | -------------------------------------------------------------------- | ----------------------------------------------- |
 | 后端 / 全仓值级 SCC                                                  | 0 / 0                                           |
 | `KNOWN_VIOLATIONS`                                                   | 0                                               |
-| 入站 / 传输 → 持久化面（含 `src/db` 的值，RFC-661）                   | 0                                               |
+| 入站 / 传输 → 持久化面（含 SQLite 客户端目录的值，RFC-661）           | 0                                               |
 | context 级值依赖                                                     | 无环，且 ⊆ §3.1 DAG                             |
 | 跨 context 内部 import（infrastructure / application / composition） | 0                                               |
 | `platform/` → `modules/`                                             | 0                                               |

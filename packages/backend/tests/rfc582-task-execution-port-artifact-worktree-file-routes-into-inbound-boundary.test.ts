@@ -80,7 +80,7 @@ function bindingLeaks(
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
       continue
     const specifier = statement.moduleSpecifier.text
-    if (/^@\/(?:db|services)(?:\/|$)/.test(specifier)) {
+    if (/^@\/(?:platform\/persistence\/sqlite|services)(?:\/|$)/.test(specifier)) {
       out.push(`${specifier} (legacy data or service layer)`)
       continue
     }
@@ -175,14 +175,14 @@ describe('RFC-582 —— 绑定只取本模块与登记过的别的模块 public
           "import { compose } from '@/modules/task-execution/composition'\n" +
           "import type { Store } from '../../infrastructure/portArtifactStore'\n" +
           "import { readPortArtifact } from '@/services/portArtifacts'\n" +
-          "import { openDb } from '@/db/client'\n",
+          "import { openDb } from '@/platform/persistence/sqlite/databaseClient'\n",
       ),
     ).toEqual([
       '@/modules/memory/public/operations (an unlisted module entry, or this module outside public)',
       '@/modules/task-execution/composition (an unlisted module entry, or this module outside public)',
       "../../infrastructure/portArtifactStore (relative import outside this module's application / domain / public)",
       '@/services/portArtifacts (legacy data or service layer)',
-      '@/db/client (legacy data or service layer)',
+      '@/platform/persistence/sqlite/databaseClient (legacy data or service layer)',
     ])
   })
 })

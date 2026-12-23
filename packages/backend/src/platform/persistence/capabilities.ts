@@ -39,7 +39,7 @@ import { inArray, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core'
 import type { Column, Table } from 'drizzle-orm'
 
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 
 import { postgresqlSerializationFailureCode } from '@/platform/persistence/postgresqlSerializationRetry'

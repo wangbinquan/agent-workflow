@@ -41,7 +41,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { monotonicFactory } from 'ulid'
 const ulid = monotonicFactory() // 同毫秒插入仍保 id 单调（pure-id freshness）
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 // RFC-132 (PR-C): answer via the real PR-B path (autoDispatchClarifyRound = seal + auto-dispatch +
 // mint the 承接 rerun) so the unified flat injector has a DISPATCHED entry to inject; the legacy
 // immediate mint created none.

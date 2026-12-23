@@ -1,7 +1,7 @@
 // RFC-391 — all provider differences for the two neutral daemon graphs.
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import type { Config } from '@agent-workflow/shared'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import {
@@ -25,9 +25,10 @@ import { openSqliteMaintenanceAdmissionStore } from '@/platform/persistence/sqli
 import { createMaintenanceRunStore } from '@/modules/system-operations/composition/maintenanceRunStore'
 import type { createMaintenanceService } from '@/platform/background/maintenanceService'
 import type { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
-import type { StatisticsReadWorkerDatabase } from '@/modules/run-observability/composition/runObservation'
+import type { StatisticsReadWorkerSource } from '@/modules/run-observability/composition/runObservation'
 import { join } from 'node:path'
 import { composeBackupArchiveMembers } from './backupArchiveMembers'
+import { STATISTICS_READ_WORKER_ENTRY } from './statisticsReadWorkerPath'
 
 type ApplicationProviders = {
   readonly sqlite: Pick<
@@ -66,7 +67,7 @@ export interface DaemonSessionAdapter<P extends DatabaseProvider = DatabaseProvi
     ) => Parameters<typeof startMaintenanceWorkerSupervisor>[0]['databaseInit']
   }
   /** RFC-633 D6: SQLite read Worker connection settings; PostgreSQL returns null (reads over pool). */
-  statisticsDatabase(input: DaemonApplicationInput<P>): StatisticsReadWorkerDatabase | null
+  statisticsDatabase(input: DaemonApplicationInput<P>): StatisticsReadWorkerSource | null
   recoveryProofGeneration(provider: DaemonApplicationProvider<P>): string
 }
 
@@ -99,6 +100,7 @@ export const DAEMON_SESSION_ADAPTERS: {
         openSqliteMaintenanceAdmissionStore(
           {
             dbPath,
+            liveSchema: persistenceSchemaBinding,
             migrationsFolder,
             synchronous: current.sqliteSynchronous,
             pageCacheMib: current.sqlitePageCacheMib,
@@ -121,10 +123,13 @@ export const DAEMON_SESSION_ADAPTERS: {
       input.dbPath === undefined || input.dbPath === ':memory:'
         ? null
         : {
-            path: input.dbPath,
-            busyTimeoutMs: 5_000,
-            pageCacheMib: input.config.sqlitePageCacheMib,
-            mmapMib: input.config.sqliteMmapMib,
+            workerEntry: STATISTICS_READ_WORKER_ENTRY,
+            database: {
+              path: input.dbPath,
+              busyTimeoutMs: 5_000,
+              pageCacheMib: input.config.sqlitePageCacheMib,
+              mmapMib: input.config.sqliteMmapMib,
+            },
           },
     recoveryProofGeneration: () => DAEMON_GENERATION,
   },

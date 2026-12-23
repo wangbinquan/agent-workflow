@@ -87,16 +87,18 @@ module.exports = {
       // 边放行——类型引用在 emit 后消失，不构成绕过 service 的数据通路。
       // RFC-349 已把 route→DB 存量清零；规则继续以零基线阻止回归。
       // RFC-661（RFC-294 S19）：routes/ 已于 RFC-641 清空，路由改为各模块的 inbound/——起点改认 inbound（routes/ 一支是墓碑）；
-      // 终点除 src/db/ 外加上持久化面（与 tests/architecture/rfc294Gates.ts 的 PERSISTENCE_SURFACE 同一组文件）。
+      // 终点除 SQLite 客户端目录外加上持久化面（与 tests/architecture/rfc294Gates.ts 的 PERSISTENCE_SURFACE 同一组文件）。
+      // RFC-733：src/db/ 迁入 platform/persistence/sqlite/（rfc294Gates.ts 的 SQLITE_CLIENT_ROOT），终点随之改认该目录。
       name: 'no-routes-to-db',
       severity: 'error',
       comment:
         'Inbound adapters (modules/*/inbound/, which replaced routes/) are HTTP transport adapters; persistence goes ' +
-        'through the module application. An inbound file importing @/db/* or the persistence surface (session tables, ' +
-        'table definitions) bypasses it (ACL, OCC, audit). Existing debt is ledgered in scripts/depcheck.ts.',
+        'through the module application. An inbound file importing the SQLite client (@/platform/persistence/sqlite/*) ' +
+        'or the persistence surface (session tables, table definitions) bypasses it (ACL, OCC, audit). Existing debt ' +
+        'is ledgered in scripts/depcheck.ts.',
       from: { path: '^packages/backend/src/(routes|modules/[a-z0-9-]+/inbound)/' },
       to: {
-        path: '^packages/backend/src/(db/|(platform/persistence/(sessionTables|schema/(tables|drizzle|nativeTables)|migration/epoch1/tables)|bootstrap/persistenceSchema|(modules|platform)/[a-z0-9-]+/(infrastructure/persistence/[A-Za-z]*[Ss]chema|composition/schema))[.]ts$)',
+        path: '^packages/backend/src/(platform/persistence/sqlite/|(platform/persistence/(sessionTables|schema/(tables|drizzle|nativeTables)|migration/epoch1/tables)|bootstrap/persistenceSchema|(modules|platform)/[a-z0-9-]+/(infrastructure/persistence/[A-Za-z]*[Ss]chema|composition/schema))[.]ts$)',
         dependencyTypesNot: ['type-only'],
       },
     },
@@ -118,14 +120,14 @@ module.exports = {
       comment:
         'The WebSocket transport (platform/websocket/ since RFC-650), the MCP transport (platform/mcp/ since RFC-644), ' +
         'the HTTP platform (platform/http/) and server.ts are transports, exactly like the inbound adapters. Reaching ' +
-        'into @/db/ or the persistence surface from a transport bypasses the module layer (ACL, OCC, audit) and ' +
-        'is invisible to every import-based architecture guard once it degrades ' +
+        'into the SQLite client or the persistence surface from a transport bypasses the module layer (ACL, OCC, ' +
+        'audit) and is invisible to every import-based architecture guard once it degrades ' +
         'into a raw SQL string. Existing debt is ledgered in scripts/depcheck.ts.',
       from: {
         path: '^packages/backend/src/((ws|mcp|platform/mcp|platform/websocket|platform/http)/|server[.]ts$)',
       },
       to: {
-        path: '^packages/backend/src/(db/|(platform/persistence/(sessionTables|schema/(tables|drizzle|nativeTables)|migration/epoch1/tables)|bootstrap/persistenceSchema|(modules|platform)/[a-z0-9-]+/(infrastructure/persistence/[A-Za-z]*[Ss]chema|composition/schema))[.]ts$)',
+        path: '^packages/backend/src/(platform/persistence/sqlite/|(platform/persistence/(sessionTables|schema/(tables|drizzle|nativeTables)|migration/epoch1/tables)|bootstrap/persistenceSchema|(modules|platform)/[a-z0-9-]+/(infrastructure/persistence/[A-Za-z]*[Ss]chema|composition/schema))[.]ts$)',
         dependencyTypesNot: ['type-only'],
       },
     },

@@ -52,7 +52,7 @@ describeEachProviderHttpApplication(
       expect(server).toContain('core.tokenCallAudit.list()')
       expect(application).not.toContain('DbClient')
       expect(application).not.toContain('PostgresqlDatabaseClient')
-      expect(application).not.toContain("from '@/db/")
+      expect(application).not.toContain("from '@/platform/persistence/sqlite/")
       expect(application).toContain('export interface TokenCallAuditParticipant')
     })
 

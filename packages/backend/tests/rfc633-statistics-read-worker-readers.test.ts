@@ -38,10 +38,13 @@ const SCOPE: StatisticsScope = {
 }
 const NOTE = { units: 2, unitsWithoutUsage: 1, unitsWithoutRuntime: 1, runsWithoutCause: 3 }
 const SQLITE_FILE = {
-  path: '/nonexistent/rfc633-readers.sqlite',
-  busyTimeoutMs: 5_000,
-  pageCacheMib: 8,
-  mmapMib: 0,
+  workerEntry: './unused.ts',
+  database: {
+    path: '/nonexistent/rfc633-readers.sqlite',
+    busyTimeoutMs: 5_000,
+    pageCacheMib: 8,
+    mmapMib: 0,
+  },
 }
 
 async function seedUnit(

@@ -15,13 +15,7 @@ function wiring(path: string): boolean {
     /^(?:modules|platform)\/[^/]+\/(?:infrastructure\/persistence\/[A-Za-z]*[Ss]chema|composition\/schema)\.ts$/.test(
       path,
     ) ||
-    [
-      'bootstrap/persistenceSchema.ts',
-      'bootstrap/persistenceSchema.ts',
-      'db/client.ts',
-      'db/observation.ts',
-      'db/graphDevelopment.ts',
-    ].includes(path)
+    ['bootstrap/persistenceSchema.ts', 'bootstrap/persistenceSchema.ts'].includes(path)
   )
 }
 function target(path: string, specifier: string): string {
@@ -41,9 +35,7 @@ export function directNativeTableImports(path: string, text: string): readonly s
     if (!clause || clause.isTypeOnly || !clause.namedBindings) continue
     const destination = target(path, statement.moduleSpecifier.text).replace(/\.ts$/, '')
     const schemaModule =
-      /^(?:db\/(?:schema|observation|graphDevelopment)|bootstrap\/persistenceSchema)$/.test(
-        destination,
-      ) ||
+      /^bootstrap\/persistenceSchema$/.test(destination) ||
       /\/(?:composition\/schema|infrastructure\/persistence\/[A-Za-z]*[Ss]chema)$/.test(destination)
     const names = clause.namedBindings
     if (ts.isNamespaceImport(names) && schemaModule) violations.push(names.name.text)
@@ -88,10 +80,12 @@ describe('RFC-395 I-b native table import boundary', () => {
   })
   test('negative controls cover aliases, namespaces, contribution entry points and direct constructors', () => {
     const path = 'modules/example/infrastructure/store.ts'
-    expect(directNativeTableImports(path, "import { tasks as t } from '@/db/schema'")).toEqual([
-      'tasks',
-    ])
-    expect(directNativeTableImports(path, "import * as t from '../../../db/schema'")).toEqual(['t'])
+    expect(
+      directNativeTableImports(path, "import { tasks as t } from '@/bootstrap/persistenceSchema'"),
+    ).toEqual(['tasks'])
+    expect(
+      directNativeTableImports(path, "import * as t from '../../../bootstrap/persistenceSchema'"),
+    ).toEqual(['t'])
     expect(
       directNativeTableImports(
         path,
@@ -128,7 +122,7 @@ describe('RFC-395 I-b native table import boundary', () => {
     expect(
       directNativeTableImports(
         'modules/x/infrastructure/store.ts',
-        "import type { tasks } from '@/db/schema'",
+        "import type { tasks } from '@/bootstrap/persistenceSchema'",
       ),
     ).toEqual([])
     expect(

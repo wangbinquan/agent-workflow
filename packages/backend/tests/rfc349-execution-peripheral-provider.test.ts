@@ -36,7 +36,9 @@ describe('RFC-349 execution-peripheral provider boundary', () => {
 
     for (const service of [...services.map((s) => `../src/services/${s}`), ...modules]) {
       const source = readFileSync(resolve(import.meta.dir, service), 'utf8')
-      expect(source, service).not.toMatch(/from ['"](?:@\/db\/|drizzle-orm)/)
+      expect(source, service).not.toMatch(
+        /from ['"](?:@\/platform\/persistence\/sqlite\/|drizzle-orm)/,
+      )
       expect(source, service).not.toMatch(/\b(?:DbClient|PostgresqlDatabaseClient)\b/)
       expect(source, service).not.toMatch(/\bdb\.(?:select|insert|update|delete|transaction)\b/)
     }

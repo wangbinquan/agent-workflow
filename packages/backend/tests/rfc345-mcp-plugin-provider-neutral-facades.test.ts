@@ -13,7 +13,8 @@ function publicInterface(sourceText: string, name: string): string {
   return sourceText.slice(start, end + 2)
 }
 
-const DATABASE_MECHANISM = /(?:@\/db(?:\/|['"])|drizzle-orm|dbTxSync|DbClient|DbTxSync)/
+const DATABASE_MECHANISM =
+  /(?:@\/platform\/persistence\/sqlite\/|drizzle-orm|dbTxSync|DbClient|DbTxSync)/
 
 describe('RFC-345 MCP and Plugin provider-neutral compatibility facades', () => {
   test('remaining business facades consume only injected Resource Catalog contracts', () => {

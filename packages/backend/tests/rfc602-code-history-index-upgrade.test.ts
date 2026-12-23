@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { bindSqliteClient } from '@/db/client'
+import { bindSqliteClient } from './helpers/sqliteDatabase'
 import { persistenceHistory } from '@/bootstrap/persistenceHead'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'

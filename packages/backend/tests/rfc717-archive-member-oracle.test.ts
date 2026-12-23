@@ -35,7 +35,7 @@ import { PostgresqlDatabaseConfigSchema, TASK_DEFINITION_HOSTS } from '@agent-wo
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { selectDeployment } from '@/bootstrap/deployment'
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import {
   composeCrewStationWorkerFence,
   prepareCrewStationDatabase,

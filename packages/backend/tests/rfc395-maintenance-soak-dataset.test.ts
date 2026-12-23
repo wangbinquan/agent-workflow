@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import { prepareSoakDataset } from '../../../scripts/rfc338-maintenance-soak'
 import { nodeRunFixture, readNodeRunFixtures, taskFixture, workflowFixture } from './helpers/model'
 

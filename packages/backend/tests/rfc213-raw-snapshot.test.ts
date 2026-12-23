@@ -21,7 +21,8 @@ import { Database } from 'bun:sqlite'
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, copyFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { openDb, type DbClient } from '../src/db/client'
+import { openDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { extractTarGz } from '../src/platform/persistence/archive'
 import {
   readDbMigrationIdentity,
@@ -29,7 +30,7 @@ import {
 } from '../src/platform/persistence/sqlite/systemBackupManifest'
 // RFC-716: the raw copy is published through the backup publication (staging, read-back, receipt).
 import { rawCopy as rawCopyDb } from './helpers/backups'
-import { quickCheckDbFile } from '../src/db/integrity'
+import { quickCheckDbFile } from '../src/platform/persistence/sqlite/integrity'
 import { sqliteRawDbSnapshotMechanisms } from '../src/platform/persistence/sqlite/rawDbSnapshotMechanisms'
 import { useScopedLogger } from './helpers/scopedLogger'
 

@@ -221,7 +221,6 @@ function layeringFindings(rel: string, text: string): string[] {
       ({ target, typeOnly }) =>
         /^modules\/[^/]+\/(?:infrastructure|inbound)(?:\/|$)/.test(target) ||
         (/(?:^|\/)composition(?:\/|\.ts$|$)/.test(target) && !(typeOnly && target === REQUIRED)) ||
-        /^db(?:\/|$)/.test(target) ||
         /^(?:drizzle-orm|hono|bun:sqlite)(?:\/|$)/.test(target) ||
         /^(?:node:)?(?:fs|fs\/promises|child_process)$/.test(target) ||
         /^platform\/(?:persistence|http|events\/committed\/runtime|execution|background|configuration)(?:\/|$)/.test(

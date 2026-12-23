@@ -47,7 +47,8 @@ import { join, resolve } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
-import { type DbClient, createInMemoryDb } from '../src/db/client'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 // RFC-132 ②a 缺口② 回归锁: S3 + S6 drive answers through the unified autoDispatchClarifyRound.

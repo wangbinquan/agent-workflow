@@ -4,7 +4,7 @@ import { composeLocalWebSocketAuthentication } from '../../src/modules/identity-
 import type { WsCredentialWithExpiry } from '@/modules/identity-access/composition/authentication'
 import type { AuthenticatedAuthoritySnapshot } from '@/modules/identity-access/public/participants'
 import { createAuthRuntimeFor } from '../../src/modules/identity-access/composition'
-import type { DbClient } from '../../src/db/client'
+import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ProviderApplicationBinding } from './eachProvider'
 import type { IdentityAccessRuntime } from '../../src/modules/identity-access/composition'

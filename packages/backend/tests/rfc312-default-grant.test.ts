@@ -13,7 +13,8 @@ import { describe, expect, test, beforeEach } from 'bun:test'
 
 import { randomBytes } from 'node:crypto'
 
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createUserWithIdentity } from './helpers/userIdentities'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'

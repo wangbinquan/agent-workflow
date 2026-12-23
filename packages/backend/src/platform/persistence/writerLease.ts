@@ -1,12 +1,12 @@
 // RFC-359 W2 —— SQLite 的进程内单写者租约。
 //
 // 为什么需要它：统一事务原语在 SQLite 上用**显式** `BEGIN IMMEDIATE` / `COMMIT` 划边界
-// （而不是 bun:sqlite 那个「回调一返回就提交」的同步包装器，见 `db/txSync.ts` 的头注释），
+// （而不是 bun:sqlite 那个「回调一返回就提交」的同步包装器，见 `sqlite/txSync.ts` 的头注释），
 // 于是事务体里可以 `await`。代价是 `BEGIN` 与 `COMMIT` 之间出现了真实的事件循环让渡窗口：
 // 同一个连接上如果这时有第二个写者发语句，它会**落进别人的事务**。
 //
 // 这把租约把那个窗口关上：同一客户端上的写事务串行化。它不是新增的并发约束——RFC-351 之后
-// 每一笔 SQLite 写事务本来就 `BEGIN IMMEDIATE` 预占 writer（`db/txSync.ts:57`），SQLite 自己
+// 每一笔 SQLite 写事务本来就 `BEGIN IMMEDIATE` 预占 writer（`sqlite/txSync.ts` 的 `dbTxSync`），SQLite 自己
 // 在连接层也只允许一个写事务；这里只是把那份隐式串行**显式化**，好让等待发生在应用层的队列里
 // 而不是驱动层的 busy-wait。
 //

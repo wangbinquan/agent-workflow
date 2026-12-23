@@ -26,8 +26,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 
-import { createInMemoryDb, type DbClient } from '@/db/client'
-import { dbTxSync } from '@/db/txSync'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
+import { dbTxSync } from '@/platform/persistence/sqlite/txSync'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeWorkgroupTaskRoomClarifyParticipantFactory,

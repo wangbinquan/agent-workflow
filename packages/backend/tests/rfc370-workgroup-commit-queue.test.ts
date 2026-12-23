@@ -11,9 +11,9 @@ import {
 import { withNativeTransactions } from './helpers/nativeTransactions'
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core'
 
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { holdsExplicitTransaction } from '@/db/transactionScope'
+import { holdsExplicitTransaction } from '@/platform/persistence/sqlite/transactionScope'
 import {
   createWorkgroupTurnsPersistence,
   type WorkgroupHostLedgerParticipantFactory,

@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path'
 import { sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import { createInMemoryDb } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
@@ -410,7 +410,7 @@ describe('RFC-261 · 源码层文本锁（行为等价面的兜底，CLAUDE.md �
       'SELECT (SELECT min(${webhookDeliveries.repoPath}) FROM ${webhookDeliveries}',
     )
     expect(route).toContain('runtime.queries.listRepoPaths()')
-    expect(route).not.toContain('@/db/')
+    expect(route).not.toContain('@/platform/persistence/sqlite/')
   })
 })
 

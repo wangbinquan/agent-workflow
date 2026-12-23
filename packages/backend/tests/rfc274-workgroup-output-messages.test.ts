@@ -8,7 +8,7 @@ import {
   resolveWorkgroupOutputContract,
   type WorkgroupSystemTemplate,
 } from '@agent-workflow/shared'
-import { createInMemoryDb } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import {
   buildSystemMessage,
   parseStoredSystemTemplate,

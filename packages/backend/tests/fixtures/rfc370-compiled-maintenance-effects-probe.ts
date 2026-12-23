@@ -1,5 +1,7 @@
+// The test compiles this text as an entry file below `src/`, so a relative specifier would not resolve.
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
-import { openDb } from '@/db/client'
+import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { openDb } from '@/platform/persistence/sqlite/databaseClient'
 import type { MaintenanceWorkerEvent } from '@/platform/background/maintenanceProtocol'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
@@ -11,7 +13,7 @@ const input = JSON.parse(process.argv[2]!) as {
   moduleSpecifier: string
   channelName: string
 }
-const db = openDb({
+const db = openDb(persistenceSchemaBinding, {
   path: input.dbPath,
 
   skipIntegrityCheck: true,

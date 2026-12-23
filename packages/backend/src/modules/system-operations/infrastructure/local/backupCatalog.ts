@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { quickCheckDbFile } from '@/db/integrity'
+import { quickCheckDbFile } from '@/platform/persistence/sqlite/integrity'
 import { extractTarGz } from '@/platform/persistence/archive'
 import { readBackTarGz } from '@/platform/persistence/archiveReadBack'
 import { readLogicalDatabaseBackupEnvelope } from '@/platform/persistence/logicalDatabaseExport'

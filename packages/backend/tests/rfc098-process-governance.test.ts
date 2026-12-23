@@ -37,7 +37,8 @@ import { ulid } from 'ulid'
 
 import type { Agent } from '@agent-workflow/shared'
 
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { reapOrphanRuns } from '../src/modules/task-execution/infrastructure/local/orphanRunReap'
 import { runNode } from './helpers/runner'
 import { createResumeEngine } from './helpers/resumeEngine'

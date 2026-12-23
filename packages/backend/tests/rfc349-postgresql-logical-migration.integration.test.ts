@@ -1,6 +1,6 @@
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { postgresqlHistorySession } from '@/platform/persistence/postgresql/historySession'
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'

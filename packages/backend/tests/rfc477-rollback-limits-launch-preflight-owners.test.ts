@@ -481,7 +481,10 @@ describe('RFC-477 —— 落位与 public 收口', () => {
       expect([
         path,
         specifiersIn(read(path)).filter(
-          (s) => s.startsWith('node:') || s.startsWith('@/db') || s === 'drizzle-orm',
+          (s) =>
+            s.startsWith('node:') ||
+            s.startsWith('@/platform/persistence/sqlite/') ||
+            s === 'drizzle-orm',
         ),
       ]).toEqual([path, []])
   })

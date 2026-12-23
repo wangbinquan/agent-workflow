@@ -27,8 +27,8 @@ import { Database } from 'bun:sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { eq, sql } from 'drizzle-orm'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { dbTxSync, nativeTransactionSync } from '../src/db/txSync'
-import type { DbClient } from '../src/db/client'
+import { dbTxSync, nativeTransactionSync } from '../src/platform/persistence/sqlite/txSync'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 
 const docs = sqliteTable('docs', {
   id: integer('id').primaryKey(),

@@ -108,7 +108,7 @@ describe('RFC-338 maintenance architecture', () => {
     expect(service).not.toContain('@/modules/intent/infrastructure/')
     // RFC-359 AC-10：准入连接从服务体内搬走了（`createMaintenanceService` 不再按 provider
     // 自己开连接，改由装配方的 `openAdmissionStore` 交出），而**开库这件事落在
-    // `platform/persistence/`**——`cli/start.ts` 不得 import `@/db/client`，那是
+    // `platform/persistence/`**——`cli/start.ts` 不得 import 数据库客户端（`sqlite/databaseClient`），那是
     // `rfc349-provider-cutover` 的既有规则（provider factory owns SQLite）。
     // 这条锁的东西没变——**准入连接绝不改日志模式**——只是跟着连接搬到它现在所在的文件。
     expect(service).not.toContain("journalMode: 'preserve'")

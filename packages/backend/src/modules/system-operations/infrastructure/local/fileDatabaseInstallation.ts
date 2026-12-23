@@ -4,7 +4,7 @@ import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import type { DaemonStartupLease } from '../../application/ports/daemonStartupLease'
 import type { DatabaseConfigurationPort } from '../../application/ports/databaseConfiguration'
 import type { DatabaseInstallationPort } from '../../application/ports/databaseInstallation'
-import type { OpenDbOptions } from '@/db/client'
+import type { OpenDbOptions } from '@/platform/persistence/sqlite/databaseClient'
 import {
   prepareDatabaseProviderRuntime,
   type ResolveDatabaseProviderRuntimeOptions,

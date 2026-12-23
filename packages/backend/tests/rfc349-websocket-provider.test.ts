@@ -62,7 +62,7 @@ describe('RFC-349 WebSocket provider boundary', () => {
 
     for (const file of files) {
       const source = readFileSync(file, 'utf8')
-      expect(source, file).not.toMatch(/from ['"]@\/db(?:\/|['"])/)
+      expect(source, file).not.toMatch(/from ['"][^'"]*\/persistence\/sqlite\//)
       expect(source, file).not.toMatch(/from ['"]drizzle-orm/)
       expect(source, file).not.toContain('bun:sqlite')
       expect(source, file).not.toContain('PostgresqlDatabaseClient')

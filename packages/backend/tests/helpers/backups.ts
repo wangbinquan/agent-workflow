@@ -5,7 +5,7 @@
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { gzipSync } from 'node:zlib'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import {
   assembleRawDbPayload,

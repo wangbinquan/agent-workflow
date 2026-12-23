@@ -85,7 +85,7 @@ describe('① --as-user 强制', () => {
     // runtime 只由 main bootstrap 装配，package consumer 收窄 handle。
     expect(SRC).not.toContain('identity-access/composition')
     expect(SRC).toContain('identity.resolveLocalIdentityByUsername(username)')
-    expect(SRC).not.toContain("from '@/db/")
+    expect(SRC).not.toContain("from '@/platform/persistence/sqlite/")
     expect(MAIN).toContain('composePackageCommandBootstrap')
     expect(BOOTSTRAPS).toContain('identityAccess.localOperator.forUser(user.id)')
     // RFC-359 —— 两台 apply 引擎合一后，bootstrap 只剩这一条装配（此前 SQLite 走

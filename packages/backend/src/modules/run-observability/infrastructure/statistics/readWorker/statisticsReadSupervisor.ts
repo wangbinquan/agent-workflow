@@ -27,19 +27,13 @@ import {
 } from './protocol'
 import { statisticsUnavailable, type StatisticsUnavailableReason } from './unavailable'
 
-declare const AW_COMPILED_BUILD: boolean | undefined
-
-/**
- * The Worker's entry. `new Worker(...)` is not followed by the bundler, so the entry is an extra
- * entry of the single binary, registered in four places that must name the same file
- * (docs/dev-gotchas.md "四处同改"): `scripts/build-binary.ts` `WORKER_ENTRIES`, the compiled path
- * here (relative to the entries' common root `src/`), the source URL here (relative to this file),
- * and `tests/architecture/rfc294Gates.ts` `BINARY_ENTRIES`.
- */
-const STATISTICS_READ_WORKER_ENTRY =
-  typeof AW_COMPILED_BUILD === 'boolean' && AW_COMPILED_BUILD
-    ? './modules/run-observability/infrastructure/statistics/readWorker/statisticsReadWorker.ts'
-    : new URL('./statisticsReadWorker.ts', import.meta.url).href
+/** What a read Worker is started with on SQLite; bootstrap supplies both. */
+export interface StatisticsReadWorkerSource {
+  /** The Worker's entry: bootstrap's root, which binds the live schema (`bootstrap/statisticsReadWorkerPath.ts`). */
+  readonly workerEntry: string
+  /** The daemon's database file and the read connection's budgets. */
+  readonly database: StatisticsReadWorkerDatabase
+}
 
 export interface StatisticsReadWorkerLike {
   onmessage: ((event: MessageEvent<unknown>) => void) | null
@@ -52,10 +46,9 @@ export interface StatisticsReadWorkerLike {
 /** `down`: the Worker ended and the next one has not started yet. */
 export type StatisticsReaderState = 'starting' | 'ready' | 'down' | 'paused' | 'closed'
 
-export interface StatisticsReadSupervisorOptions {
+export interface StatisticsReadSupervisorOptions extends StatisticsReadWorkerSource {
   /** Which reader this is (`page`, `jobs`): named in reports. */
   readonly name: string
-  readonly database: StatisticsReadWorkerDatabase
   /**
    * Told of every Worker that failed, ended unexpectedly or had to be terminated; the supervisor
    * replaces a failed Worker either way.
@@ -133,7 +126,7 @@ export function startStatisticsReadSupervisor(
     ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>))
   const factory =
     options.workerFactory ??
-    (() => new Worker(STATISTICS_READ_WORKER_ENTRY) as unknown as StatisticsReadWorkerLike)
+    (() => new Worker(options.workerEntry) as unknown as StatisticsReadWorkerLike)
   const report = options.report ?? (() => {})
   const handshakeTimeoutMs = options.handshakeTimeoutMs ?? 30_000
   const closeTimeoutMs = options.closeTimeoutMs ?? 10_000

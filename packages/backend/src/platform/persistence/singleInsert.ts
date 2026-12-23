@@ -1,8 +1,8 @@
 // RFC-395 I-b: native single-row writes may fold the generation check into their SQL AST.
 import type { InferInsertModel, Placeholder, SQL, Table } from 'drizzle-orm'
 import type { PersistenceDb, PersistenceWriteResult } from './querySurface'
-import type { DbClient } from '@/db/client'
-import type { DbTxSync } from '@/db/txSync'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
+import type { DbTxSync } from '@/platform/persistence/sqlite/txSync'
 import { queryWrite } from './queryHelpers'
 
 export type PersistenceInsertValues<T extends Table> = {

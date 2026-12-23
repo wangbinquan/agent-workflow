@@ -1780,8 +1780,8 @@ describe('RFC-632 SQLite migration batch pool, persistenceHead purity & frontend
     const mockResolve = (_from: string, spec: string): string | null =>
       spec === '@/bootstrap/persistenceSchema'
         ? 'packages/backend/src/bootstrap/persistenceSchema.ts'
-        : spec === '@/db/client'
-          ? 'packages/backend/src/db/client.ts'
+        : spec === '@/platform/persistence/sqlite/databaseClient'
+          ? 'packages/backend/src/platform/persistence/sqlite/databaseClient.ts'
           : null
 
     const forgedMigrationCases: readonly [string, string, string][] = [

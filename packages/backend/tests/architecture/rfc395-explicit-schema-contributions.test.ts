@@ -194,8 +194,6 @@ describe('RFC-395 I-a explicit schema structural lock', () => {
       'modules/example/composition/schema.ts',
       'bootstrap/persistenceSchema.ts',
       'db/schema.ts',
-      'db/observation.ts',
-      'db/graphDevelopment.ts',
     ])
       expect(isSchemaDeclarationFile(path), path).toBe(true)
     const root = 'modules/example/composition.ts'

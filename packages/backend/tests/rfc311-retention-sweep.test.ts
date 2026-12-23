@@ -15,7 +15,7 @@ import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 import { count, eq } from 'drizzle-orm'
 
-import { createInMemoryDb } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {

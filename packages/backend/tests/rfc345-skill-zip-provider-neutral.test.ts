@@ -28,9 +28,13 @@ describe('RFC-345 Skill ZIP provider-neutral participant', () => {
 
     expect(application).toContain('createSkillZipImportParticipant')
     expect(application).toContain("Buffer.from(submission.content, 'base64')")
-    expect(application).not.toMatch(/DbClient|PostgresqlDatabaseClient|@\/db|drizzle-orm/)
+    expect(application).not.toMatch(
+      /DbClient|PostgresqlDatabaseClient|@\/platform\/persistence\/sqlite\/|drizzle-orm/,
+    )
     expect(ports).toContain('export interface SkillZipImportPort')
-    expect(ports).not.toMatch(/DbClient|PostgresqlDatabaseClient|@\/db|drizzle-orm/)
+    expect(ports).not.toMatch(
+      /DbClient|PostgresqlDatabaseClient|@\/platform\/persistence\/sqlite\/|drizzle-orm/,
+    )
   })
 
   // RFC-359 W4-D23c：ZIP 导入不再有 provider 孪生——一份适配器（`skillZipImportAdapter.ts`）

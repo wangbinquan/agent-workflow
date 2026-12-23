@@ -4,7 +4,7 @@
 //
 // 本仓有 153 对 `sqliteX.ts` / `postgresqlX.ts` 成对适配器（SQLite 侧 30,135 行 / PG 侧 49,288 行）。
 // 它们存在的**唯一**技术原因是事务：`bun:sqlite` 的 `Database.transaction` 是同步包装器——async
-// 回调在第一个 `await` 处被它当作「已返回」并当场 COMMIT（`db/txSync.ts` 头注释记录了这个行为，
+// 回调在第一个 `await` 处被它当作「已返回」并当场 COMMIT（`sqlite/txSync.ts` 头注释记录了这个行为，
 // RFC-093 因此在类型层把 Promise 回调塌成 `never`）；而 PostgreSQL 客户端是 async。于是一个事务体
 // 没法同时跑在两侧，业务逻辑只能抄两遍——RFC-350 的 `taskIdleTimeoutPersistence.ts` 之所以能
 // 「一份实现两个 provider 共用」，正是因为它**没有事务**，其头注释把这一点写得很明白。
@@ -35,7 +35,7 @@
 //     旁观者的 `dbTxSync` 撞上开着的事务。拿到租约后先 `setImmediate` 让出本任务，被唤醒的
 //     同步写者先跑完，事务在干净的任务里开始。
 //   · 事务体**只应 await 数据库操作**。await 网络 / 子进程 / 文件系统会跨出本任务，隔离随之失效：
-//     旁观者语句由 `db/client.ts` 的 `guardForeignStatements` 拦成明确错误，事务本身在 COMMIT 时
+//     旁观者语句由 `sqlite/databaseClient.ts` 的 `guardForeignStatements` 拦成明确错误，事务本身在 COMMIT 时
 //     记一条带调用栈的 error 日志（`watchEventLoopYield`）——不抛，因为跨任务的检出只能在下一轮
 //     事件循环观测，抛会把它变成时序相关的假红。
 
@@ -49,12 +49,15 @@ import {
 } from './sessionTables'
 import { AsyncLocalStorage } from 'node:async_hooks'
 
-import { observeDbTransaction, type DbClient } from '@/db/client'
+import {
+  observeDbTransaction,
+  runInExplicitTransactionScope,
+} from '@/platform/persistence/sqlite/transactionScope'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import { createLogger } from '@/platform/logging/logger'
 import type { PersistenceDb, PersistenceTx } from './persistenceDb'
 import { retryPostgresqlSerialization } from '@/platform/persistence/postgresqlSerializationRetry'
 import { retrySqliteWrite } from '@/platform/persistence/sqliteWriteRetry'
-import { runInExplicitTransactionScope } from '@/db/transactionScope'
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type { EngineCapabilities } from './capabilities'
 import { unhandledDatabaseProvider } from './databaseProviders'
@@ -239,7 +242,7 @@ function withFrame<T>(
     ...(frames.getStore() ?? []),
     { client, tx, afterCommit },
   ]
-  // 同时登记进 `db/transactionScope`：`dbTxSync` 据此判断「有事务开着且我不在它的上下文里」，
+  // 同时登记进 `sqlite/transactionScope`：`dbTxSync` 据此判断「有事务开着且我不在它的上下文里」，
   // 把过渡期最危险的那个形态（旁观者写入被静默卷入并回滚）变成一条明确的错误。
   return runInExplicitTransactionScope(client, async () => await frames.run(next, run))
 }

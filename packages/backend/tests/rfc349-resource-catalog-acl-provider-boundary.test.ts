@@ -25,7 +25,7 @@ describe('RFC-349 Resource Catalog ACL provider boundary', () => {
 
     for (const path of applicationPaths) {
       expect(source(path)).not.toMatch(
-        /@\/db|DbClient|DbTxSync|PostgresqlDatabaseClient|bun:sqlite|drizzle-orm/,
+        /@\/platform\/persistence\/sqlite\/|DbClient|DbTxSync|PostgresqlDatabaseClient|bun:sqlite|drizzle-orm/,
       )
     }
 

@@ -1,4 +1,4 @@
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { MaintenanceDiskOperations } from '@/modules/system-operations/public/operations'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { readPostgresqlStorageFootprint } from '@/platform/persistence/postgresqlStorageFootprint'

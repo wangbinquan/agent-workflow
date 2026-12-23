@@ -95,7 +95,7 @@ describe('RFC-345 Intent context resource authorization seam', () => {
     expect(application).toContain('resourceAclAudienceAuthority(actor)')
     expect(application).toContain('reads.loadGrantLevel(')
     expect(application).toContain('if (!canViewAccess(access)) return null')
-    expect(application).not.toMatch(/from ['"].*(db|infrastructure)/)
+    expect(application).not.toMatch(/from ['"].*(platform\/persistence|infrastructure)/)
     expect(application).not.toContain('as unknown')
   })
 })

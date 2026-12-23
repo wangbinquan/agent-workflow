@@ -75,7 +75,7 @@ function bindingLeaks(owner: string, path: string, text: string): string[] {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
       continue
     const specifier = statement.moduleSpecifier.text
-    if (/^@\/(?:db|services)(?:\/|$)/.test(specifier)) {
+    if (/^@\/(?:platform\/persistence\/sqlite|services)(?:\/|$)/.test(specifier)) {
       out.push(`${specifier} (legacy data or service layer)`)
       continue
     }
@@ -159,13 +159,13 @@ describe('RFC-577 —— 绑定只取本模块', () => {
           "import type { Task } from '@/modules/task-execution/public/types'\n" +
           "import { compose } from '@/modules/integration/composition'\n" +
           "import type { Store } from '../../infrastructure/store'\n" +
-          "import { openDb } from '@/db/client'\n",
+          "import { openDb } from '@/platform/persistence/sqlite/databaseClient'\n",
       ),
     ).toEqual([
       '@/modules/task-execution/public/types (another module, or this module outside public)',
       '@/modules/integration/composition (another module, or this module outside public)',
       "../../infrastructure/store (relative import outside this module's application / domain / public)",
-      '@/db/client (legacy data or service layer)',
+      '@/platform/persistence/sqlite/databaseClient (legacy data or service layer)',
     ])
   })
 })

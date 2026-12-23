@@ -350,14 +350,19 @@ describe('RFC-478 —— 按内容分层', () => {
       expect([
         path,
         specifiersIn(read(path)).filter(
-          (s) => s.startsWith('node:') || s.startsWith('@/db') || s === 'drizzle-orm',
+          (s) =>
+            s.startsWith('node:') ||
+            s.startsWith('@/platform/persistence/sqlite/') ||
+            s === 'drizzle-orm',
         ),
       ]).toEqual([path, []])
     const fencedApplication = (text: string) =>
       specifiersIn(text).filter(
         (s) =>
           /(?:^|\/)infrastructure(?:\/|$)/.test(s) ||
-          /^@\/(?:services|routes|ws|platform\/websocket|mcp|platform\/mcp|db)\//.test(s) ||
+          /^@\/(?:services|routes|ws|platform\/websocket|mcp|platform\/mcp|platform\/persistence\/sqlite)\//.test(
+            s,
+          ) ||
           s === 'drizzle-orm',
       )
     for (const path of [

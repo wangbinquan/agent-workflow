@@ -115,7 +115,7 @@ describe('RFC-371 v2 observation boundaries', () => {
       '@/platform/persistence/schema/expressions',
       '@/platform/contracts/hash',
       '@/platform/persistence/sqlite/openForRead',
-      '@/db/client',
+      '@/platform/persistence/sqlite/databaseClient',
       'node:async_hooks',
       'node:crypto',
       'drizzle-orm',
@@ -156,7 +156,9 @@ describe('RFC-371 v2 observation boundaries', () => {
         (statement) =>
           ts.isImportDeclaration(statement) &&
           ts.isStringLiteral(statement.moduleSpecifier) &&
-          /^@\/db\/(schema|observation)$/.test(statement.moduleSpecifier.text) &&
+          /^@\/(?:bootstrap\/persistenceSchema|modules\/run-observability\/(?:composition|infrastructure\/persistence)\/schema)$/.test(
+            statement.moduleSpecifier.text,
+          ) &&
           statement.importClause?.namedBindings !== undefined &&
           ts.isNamedImports(statement.importClause.namedBindings) &&
           statement.importClause.namedBindings.elements.some((element) =>

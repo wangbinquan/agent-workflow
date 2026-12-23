@@ -10,7 +10,7 @@ import { resolve } from 'node:path'
 
 import type { CodeHostEvent } from '@agent-workflow/shared'
 
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { VerifiedWebhookDeliveryPersistencePort } from '@/modules/integration/application/ports/verifiedWebhookDeliveryPersistence'
 import { createVerifiedWebhookDeliveryPersistence } from '@/modules/integration/infrastructure/verifiedWebhookDeliveryPersistence'
 

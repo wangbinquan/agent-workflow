@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 
-import { instrumentSlowStatements } from '../../src/db/client'
+import { instrumentSlowStatements } from '../../src/platform/persistence/sqlite/databaseClient'
 
 const sleepWithoutCpu = (ms: number): void => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)

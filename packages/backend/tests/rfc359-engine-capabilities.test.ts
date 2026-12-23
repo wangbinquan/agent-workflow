@@ -16,7 +16,8 @@ import { eq, sql } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core'
 
-import { createInMemoryDb, type DbClient } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import {
   createPostgresqlCapabilities,
   createSqliteCapabilities,

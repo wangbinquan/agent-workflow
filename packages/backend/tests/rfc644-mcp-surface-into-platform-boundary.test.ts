@@ -95,7 +95,9 @@ function targetOf(fromSrcRelative: string, specifier: string): string | null {
 function platformMcpOffender(path: string, specifier: string): boolean {
   const target = targetOf(path, specifier)
   if (target === null) return false
-  return /^(?:modules|ws|mcp|services|routes|auth|db)(?:\/|$)/.test(target)
+  return /^(?:modules|ws|mcp|services|routes|auth|platform\/persistence\/sqlite)(?:\/|$)/.test(
+    target,
+  )
 }
 
 /** Top-level declarations named in `names` (functions, interfaces, type aliases, classes): `<path>#<name>`. */
@@ -295,7 +297,7 @@ describe('RFC-644 ⑤ —— 负对照', () => {
       "import type { X } from '@/modules/identity-access/public/participants'",
       "import { y } from '../../modules/system-operations/public/queries'",
       "import { z } from '@/ws/broadcaster'",
-      "import { db } from '@/db/client'",
+      "import { db } from '@/platform/persistence/sqlite/databaseClient'",
       "const lazy = () => import('../../mcp/tools')",
       "import { ok } from '@/platform/http/requestPrincipal'",
       "import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'",
@@ -307,7 +309,7 @@ describe('RFC-644 ⑤ —— 负对照', () => {
       '@/modules/identity-access/public/participants',
       '../../modules/system-operations/public/queries',
       '@/ws/broadcaster',
-      '@/db/client',
+      '@/platform/persistence/sqlite/databaseClient',
       '../../mcp/tools',
     ])
   })

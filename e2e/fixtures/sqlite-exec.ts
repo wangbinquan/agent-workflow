@@ -17,7 +17,7 @@
 import { Database } from 'bun:sqlite'
 import { executeSqliteFixtureSql } from './sqlite-statements'
 
-// Matches the daemon's own connection (packages/backend/src/db/client.ts) so a
+// Matches the daemon's own connection (packages/backend/src/platform/persistence/sqlite/databaseClient.ts) so a
 // fixture write that overlaps a daemon write waits instead of failing instantly
 // with "database is locked (5)".
 const SQLITE_BUSY_TIMEOUT_MS = 10_000

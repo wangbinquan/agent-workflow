@@ -7,7 +7,7 @@
 //            active with an empty first-write marker), rename it to `databases/<gen>/`, stage config / skills;
 //   replace  config and skills move to `work/previous/` and the staged ones in (each step journaled and idempotent),
 //            the live pointer bytes are retained, the pointer v2 is written (`operationId`, `previous`, the new path);
-//   verify   the new generation opens through `openDb({ generationId })` (integrity, history, fence), its row counts
+//   verify   the new generation opens through `openDb` with its `generationId` (integrity, history, fence), its row counts
 //            equal the staged receipt, the owners normalise their rows, the restore is recorded in `recovery_events`,
 //            and the first-write marker those writes stamped is cleared (no business write yet — the rollback window);
 //   rollback the retained pointer bytes, config and skills go back; the new generation directory is removed.
@@ -28,8 +28,8 @@ import {
   rmSync,
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { openDb, type DbClient } from '@/db/client'
-import { quickCheckDbFile } from '@/db/integrity'
+import { openDb, type DbClient } from '@/platform/persistence/sqlite/databaseClient'
+import { quickCheckDbFile } from '@/platform/persistence/sqlite/integrity'
 import { bumpRecoveryCounter } from '@/platform/health/recoveryCounters'
 import { extractTarGz } from '@/platform/persistence/archive'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -42,6 +42,7 @@ import {
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import { applyHistoryVersion } from '@/platform/persistence/schema/history/apply'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
+import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 import { sqliteHistorySession } from '@/platform/persistence/sqlite/historySession'
 import { atomicScratch } from '@/platform/persistence/sqlite/atomicScratch'
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
@@ -110,6 +111,8 @@ export function createSqliteRestoreGeneration(input: {
   readonly appHome: string
   readonly contract: LogicalSchemaContract
   readonly schemaHistory: SchemaHistoryRuntime
+  /** The live schema the verification opens the restored generation with. */
+  readonly liveSchema: RuntimeSchemaBinding
   readonly normalization: readonly RestoreNormalizationParticipant[]
   /** RFC-717: the archive members a restore puts back (the skills tree, the captured worktrees). */
   readonly members: Pick<BackupArchiveMembers, 'skills' | 'worktrees'>
@@ -438,7 +441,7 @@ export function createSqliteRestoreGeneration(input: {
         throw new RestoreVerificationError('the pointer does not name the restored generation')
       let db: DbClient
       try {
-        db = openDb({
+        db = openDb(input.liveSchema, {
           path,
           generationId: p.generationId,
           skipIntegrityCheck: p.options.skipIntegrityCheck,

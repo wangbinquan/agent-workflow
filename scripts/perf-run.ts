@@ -7,7 +7,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } fro
 import { join, resolve } from 'node:path'
 import { cpus, totalmem } from 'node:os'
 import type { SQLQueryBindings } from 'bun:sqlite'
-import { openDb } from '../packages/backend/src/db/client'
+import { openDb } from '../packages/backend/tests/helpers/sqliteDatabase'
 import { databaseSessionFor } from '../packages/backend/src/platform/persistence/databaseTransaction'
 import { exportLogicalDatabaseArtifact } from '../packages/backend/src/platform/persistence/logicalDatabaseExport'
 import { restoreLogicalDatabaseArtifact } from '../packages/backend/src/platform/persistence/logicalDatabaseRestore'

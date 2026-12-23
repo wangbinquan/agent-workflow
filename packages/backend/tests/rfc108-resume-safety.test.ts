@@ -24,7 +24,8 @@ import { ulid } from 'ulid'
 
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
-import { type DbClient, createInMemoryDb } from '../src/db/client'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 
 import { getTask } from './helpers/taskDetailRead'
 import { snapshotRefName } from '../src/modules/source-control/infrastructure/local/gitRepository'

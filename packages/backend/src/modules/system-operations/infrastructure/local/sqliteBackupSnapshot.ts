@@ -7,7 +7,7 @@
 import type { Database } from 'bun:sqlite'
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import { createSha256DigestBuilder } from '@/platform/contracts/hash'
 import { exportLogicalDatabaseArtifact } from '@/platform/persistence/logicalDatabaseExport'
 import { createFileDigestInput } from '@/platform/persistence/migration/fileDigestInput'

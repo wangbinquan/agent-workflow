@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import { MAINTENANCE_CATALOG_DIGEST } from '@/platform/background/maintenanceCatalog'
 import {
   MAINTENANCE_PROTOCOL_VERSION,

@@ -22,7 +22,7 @@ interface Sources {
   txSync: string
   /**
    * RFC-359 AC-10：准入连接搬到了 `platform/persistence/`（`cli/start.ts` 不得 import
-   * `@/db/client`，见 `rfc349-provider-cutover`），`ADMISSION_BUSY_TIMEOUT_MS` 跟着搬。
+   * 数据库客户端 `sqlite/databaseClient`，见 `rfc349-provider-cutover`），`ADMISSION_BUSY_TIMEOUT_MS` 跟着搬。
    * 判据不变——准入必须保持**短**忙等——只是跟到它现在所在的文件。
    */
   admissionStore: string
@@ -43,7 +43,7 @@ const original: Sources = {
   ),
   catalog: readBackend('src/platform/background/maintenanceCatalog.ts'),
   schedule: readBackend('src/platform/background/maintenanceSchedule.ts'),
-  txSync: readBackend('src/db/txSync.ts'),
+  txSync: readBackend('src/platform/persistence/sqlite/txSync.ts'),
   admissionStore: readBackend('src/platform/persistence/sqlite/maintenanceAdmissionStore.ts'),
 }
 

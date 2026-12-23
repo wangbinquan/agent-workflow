@@ -90,7 +90,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
 import { createWorkerIdentity } from '@/modules/task-execution/domain/ownership'

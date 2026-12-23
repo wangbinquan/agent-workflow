@@ -17,7 +17,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
-import { openDb, type DbClient } from '../src/db/client'
+import { openDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 // RFC-717: the capture / reconstruction moved from platform to Task Execution's archive member (the reconstruction
 // records what it creates in the restore operation's work directory: each call here gets a fresh one).
 import {

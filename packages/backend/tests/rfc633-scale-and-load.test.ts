@@ -27,6 +27,7 @@ import {
   type ObservationSummary,
   type ObservationWsMessage,
 } from '@agent-workflow/shared'
+import { STATISTICS_READ_WORKER_ENTRY } from '@/bootstrap/statisticsReadWorkerPath'
 import { composeRunObservation } from '@/modules/run-observability/composition/runObservation'
 import { buildStatisticsReadPorts } from '@/modules/run-observability/infrastructure/statistics/readWorker/readPorts'
 import { createProjectionStore } from '@/modules/run-observability/infrastructure/projection/projectionStore'
@@ -504,10 +505,13 @@ describeEachProvider('RFC-633 T19 scale, sustained-load and calibration', (harne
           ? {}
           : {
               statisticsDatabase: {
-                path: sqlitePath,
-                busyTimeoutMs: 5_000,
-                pageCacheMib: 64,
-                mmapMib: 0,
+                workerEntry: STATISTICS_READ_WORKER_ENTRY,
+                database: {
+                  path: sqlitePath,
+                  busyTimeoutMs: 5_000,
+                  pageCacheMib: 64,
+                  mmapMib: 0,
+                },
               },
             }),
       })

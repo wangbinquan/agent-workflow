@@ -53,7 +53,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { ResolvedTaskDriveConfig } from '@/modules/task-execution/composition/taskDriveLegacy'
 import { resolveLaunchRuntimeConfig } from './helpers/launchRuntimeConfig'
 import { createTestTaskDriveCoordinator } from './helpers/legacyTaskDrive'

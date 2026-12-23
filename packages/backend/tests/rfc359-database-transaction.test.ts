@@ -13,9 +13,10 @@ import { rawExec, rawRows } from '@/platform/persistence/queryHelpers'
 import { describe, expect, test } from 'bun:test'
 import { sql } from 'drizzle-orm'
 
-import { createInMemoryDb, type DbClient } from '@/db/client'
-import { CrossContextTransactionError } from '@/db/transactionScope'
-import { dbTxSync } from '@/db/txSync'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
+import { CrossContextTransactionError } from '@/platform/persistence/sqlite/transactionScope'
+import { dbTxSync } from '@/platform/persistence/sqlite/txSync'
 import {
   createSqliteDatabaseSession,
   databaseTransactionIsActive,

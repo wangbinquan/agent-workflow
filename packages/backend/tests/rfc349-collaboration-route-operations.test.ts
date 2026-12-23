@@ -28,7 +28,7 @@ describe('RFC-349 collaboration route operations', () => {
         '@/modules/collaboration/application/ports/collaborationRouteOperations',
       )
       expect(text, path).not.toMatch(
-        /@\/db|@\/server|drizzle-orm|\b(?:AppDeps|DbClient|PostgresqlDatabaseClient)\b|deps\./,
+        /@\/platform\/persistence\/sqlite\/|@\/server|drizzle-orm|\b(?:AppDeps|DbClient|PostgresqlDatabaseClient)\b|deps\./,
       )
       expect(text, path).toContain('collaboration-route-operations-not-composed')
     }
@@ -43,7 +43,7 @@ describe('RFC-349 collaboration route operations', () => {
     expect(text).toContain('createManual(input:')
     expect(text).toContain('saveDraft(input:')
     expect(text).not.toMatch(
-      /@\/db|drizzle-orm|\b(?:DbClient|DbTxSync|PostgresqlDatabaseClient)\b|bun:sqlite/,
+      /@\/platform\/persistence\/sqlite\/|drizzle-orm|\b(?:DbClient|DbTxSync|PostgresqlDatabaseClient)\b|bun:sqlite/,
     )
     expect(text.match(/Promise</g)?.length ?? 0).toBeGreaterThanOrEqual(20)
   })

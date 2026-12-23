@@ -26,7 +26,8 @@ import { agentFixture, taskFixture, workflowFixture } from './helpers/model'
 
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 

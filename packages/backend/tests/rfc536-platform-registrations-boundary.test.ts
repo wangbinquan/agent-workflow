@@ -17,7 +17,10 @@ import {
   attachExecutionAvailability,
   readExecutionStatus,
 } from '@/platform/http/executionAvailability'
-import { attachTransactionObserver, observeDbTransaction } from '@/db/transactionScope'
+import {
+  attachTransactionObserver,
+  observeDbTransaction,
+} from '@/platform/persistence/sqlite/transactionScope'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import type { ApplicationConfigurationDependencies } from '@/modules/system-operations/application/ports/applicationConfiguration'
 import {
@@ -31,7 +34,7 @@ const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
 const LISTENERS = SRC + 'platform/configuration/configAppliedListeners.ts'
 const AVAILABILITY = SRC + 'platform/http/executionAvailability.ts'
-const TRANSACTIONS = SRC + 'db/transactionScope.ts'
+const TRANSACTIONS = SRC + 'platform/persistence/sqlite/transactionScope.ts'
 const BINDING = SRC + 'modules/system-operations/composition/applicationConfiguration.ts'
 const SESSION = SRC + 'bootstrap/daemonSession.ts'
 /** Files that must hold no module-level collection at all (the transaction scope keeps its unrelated frames). */

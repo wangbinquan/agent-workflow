@@ -18,7 +18,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { queryWrite } from '@/platform/persistence/queryHelpers'
 import { describe, expect, test } from 'bun:test'
 
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'

@@ -39,7 +39,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 
 import { materializeSpace } from './helpers/legacyTaskWorkspace'
 

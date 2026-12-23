@@ -1,5 +1,5 @@
 // RFC-387: direct SQLite fusion fixtures configure the daemon bundle's scheduler seam.
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { FusionWorkspaceEffects } from '@/modules/source-control/public/participants'
 import type { SchedulerDriverPort } from '@/modules/task-execution/public/commands'
 import { composeDaemonTaskExecutionModules } from '@/bootstrap/daemonModules/taskExecution'

@@ -13,8 +13,8 @@
 import { persistenceHead, persistenceHistory } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'
-import { createSqliteBaseline } from '@/platform/persistence/sqlite/baseline'
-import { bindSqliteClient } from '@/db/client'
+import { createSqliteBaselineFor } from './helpers/persistenceBaseline'
+import { bindSqliteClient } from './helpers/sqliteDatabase'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { materializeTableSets } from '@/platform/persistence/schema/nativeTables'
 import { registryFromContract } from '@/platform/persistence/schema/contract'
@@ -123,7 +123,7 @@ async function nativeArtifact(
   const appHome = mkdtempSync(join(tmpdir(), 'rfc359-old-logical-restore-'))
   roots.push(appHome)
   const sourcePath = join(appHome, 'db.sqlite')
-  const sqlite = createSqliteBaseline(
+  const sqlite = createSqliteBaselineFor(
     {
       head: version === 'root' ? persistenceHistory()[0]! : persistenceHead(),
       metaTables: EPOCH2_META_TABLES,

@@ -545,10 +545,10 @@ function primitiveEntry(node: ts.Node, where: Located, name: string): string | n
           ['transaction', 'serializable', 'snapshotRead'].includes(name)
           ? 'DatabaseSession'
           : null
-      case 'db/txSync.ts':
+      case 'platform/persistence/sqlite/txSync.ts':
         return ts.isFunctionDeclaration(node) &&
           ['dbTxSync', 'nativeTransactionSync'].includes(name)
-          ? 'db/txSync'
+          ? 'sqlite/txSync'
           : null
       case 'platform/persistence/nativeTransaction.ts':
         if (ts.isFunctionDeclaration(node) && name === 'withNativeTransaction')

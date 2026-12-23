@@ -15,7 +15,7 @@ const CLI_ROOT = join(SOURCE_ROOT, 'cli')
  * stopped matching after the first two moves.
  */
 const FORBIDDEN_CLI_MECHANISMS =
-  /@\/(?:db|services|platform\/execution\/local\/daemonLock|platform\/configuration\/installationPaths|platform\/persistence\/migration\/migrationsFolder)/
+  /@\/(?:platform\/persistence\/sqlite\/|services|platform\/execution\/local\/daemonLock|platform\/configuration\/installationPaths|platform\/persistence\/migration\/migrationsFolder)/
 
 describe('RFC-346 CLI typed cutover', () => {
   test('backup and restore consume only exact System Operations public contracts', () => {
@@ -38,7 +38,7 @@ describe('RFC-346 CLI typed cutover', () => {
       "import { acquireLock } from '@/platform/execution/local/daemonLock'",
       "import { Paths } from '@/platform/configuration/installationPaths'",
       "import { resolveMigrationsFolder } from '@/platform/persistence/migration/migrationsFolder'",
-      "import { openDb } from '@/db/client'",
+      "import { openDb } from '@/platform/persistence/sqlite/databaseClient'",
       "import { runBackup } from '@/services/backup'",
     ])
       expect(FORBIDDEN_CLI_MECHANISMS.test(fabricated), fabricated).toBe(true)

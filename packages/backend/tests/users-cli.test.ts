@@ -27,7 +27,7 @@ async function createUserCommandFixture() {
     import('@agent-workflow/shared'),
     import('../src/cli/userBootstrap'),
     import('../src/modules/identity-access/composition'),
-    import('../src/db/client'),
+    import('./helpers/sqliteDatabase'),
     import('../src/modules/identity-access/composition'),
     import('../src/modules/identity-access/composition/userOperations'),
     import('../src/platform/persistence/migration/migrationsFolder'),

@@ -9,12 +9,11 @@ import { sql } from 'drizzle-orm'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInMemoryDb, openDb } from './sqliteDatabase'
 import {
-  createInMemoryDb,
   instrumentSlowStatements,
-  openDb,
   type DbClient,
-} from '../../src/db/client'
+} from '../../src/platform/persistence/sqlite/databaseClient'
 import { affectedRows } from '../../src/platform/persistence/databaseTransaction'
 
 type Factory = 'snapshot' | 'file'

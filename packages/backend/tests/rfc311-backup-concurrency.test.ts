@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { openDb } from '../src/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import { vacuumIntoOffThread } from '../src/platform/persistence/sqlite/systemProviderBackup'
 import { runWalCheckpointTick } from '../src/platform/background/providerBackupScheduler'
 import { listTaskOperationsPage } from './helpers/taskListPage'

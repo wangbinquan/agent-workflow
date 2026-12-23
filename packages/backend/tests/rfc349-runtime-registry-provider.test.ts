@@ -108,7 +108,7 @@ describe('RFC-349 runtime registry provider operations', () => {
       'src/modules/runtime-management/infrastructure/http/runtimesRoutes.ts',
     ]) {
       const text = source(path)
-      expect(text).not.toContain("from '@/db/")
+      expect(text).not.toContain("from '@/platform/persistence/sqlite/")
       expect(text).not.toContain("from 'drizzle-orm'")
       expect(text).not.toContain('bun:sqlite')
     }

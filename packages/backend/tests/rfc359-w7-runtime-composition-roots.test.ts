@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { ulid } from 'ulid'
 
 import type { Actor } from './helpers/auth/actor'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { developmentEmployeeTypePackage } from '@/modules/development-automation/composition/employeeTypePackage'
 import { composeDigitalEmployee } from '@/modules/digital-employee/composition'

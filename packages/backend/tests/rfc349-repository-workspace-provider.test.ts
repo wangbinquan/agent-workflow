@@ -102,7 +102,7 @@ describe('RFC-349 repository workspace provider boundary', () => {
     ]
     for (const path of production) {
       const source = readFileSync(resolve(import.meta.dir, '..', 'src', path), 'utf8')
-      expect(source).not.toMatch(/from ['"]@\/db(?:\/|['"])/)
+      expect(source).not.toMatch(/from ['"]@\/platform\/persistence\/sqlite(?:\/|['"])/)
       expect(source).not.toMatch(/from ['"]drizzle-orm(?:\/|['"])/)
       expect(source).not.toContain('bun:sqlite')
     }

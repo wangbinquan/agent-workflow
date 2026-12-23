@@ -59,7 +59,7 @@ import {
   type TaskFixtureSpec,
 } from './helpers/model'
 
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { RuntimeCasePersistence } from '@/modules/digital-employee/application/ports/runtimeStore'
 import type { EmployeeCaseRecord } from '@/modules/digital-employee/domain/runtimeModel'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'

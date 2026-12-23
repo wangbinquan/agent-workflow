@@ -249,11 +249,13 @@ describe('RFC-616 process metrics boundaries', () => {
         .map((unit) => unit.path.slice(MODULE.length))
         .sort()
     // processMetrics.ts merged into runObservation.ts; observationRoutes.ts and processRoutes.ts replaced.
+    // RFC-733: statisticsReadWorker.ts hands the Worker's body to bootstrap's Worker entry.
     expect(files('composition/')).toEqual([
       'composition/evaluationReports.ts',
       'composition/reviewUsage.ts',
       'composition/runObservation.ts',
       'composition/schema.ts',
+      'composition/statisticsReadWorker.ts',
     ])
     expect(files('inbound/http/')).toEqual([
       'inbound/http/evaluationRoutes.ts',

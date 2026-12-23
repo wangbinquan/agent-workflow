@@ -48,7 +48,9 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
     expect(application).toContain('const dependencyQueries: AgentDependencyQueries')
     expect(application).toContain('deps.repository.get(')
     expect(application).toContain('deps.access.canView(')
-    expect(application).not.toMatch(/@\/db|drizzle-orm|dbTxSync|DbClient|DbTxSync/)
+    expect(application).not.toMatch(
+      /@\/platform\/persistence\/sqlite\/|drizzle-orm|dbTxSync|DbClient|DbTxSync/,
+    )
     expect(composition).toContain('readonly importQueries: AgentImportQueries')
     expect(composition).toContain(
       'readonly resourceIntegrityQueries: AgentResourceIntegrityQueries',
@@ -58,7 +60,9 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
     )
     expect(integrity).toContain('createAgentResourceIntegrityQueries(')
     expect(integrity).toContain('createAgentLaunchResourceIntegrityParticipant(')
-    expect(integrity).not.toMatch(/@\/db|drizzle-orm|dbTxSync|DbClient|DbTxSync/)
+    expect(integrity).not.toMatch(
+      /@\/platform\/persistence\/sqlite\/|drizzle-orm|dbTxSync|DbClient|DbTxSync/,
+    )
     const integrityComposition = source(
       'modules/resource-catalog/composition/agentResourceIntegrity.ts',
     )
@@ -125,7 +129,9 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
     expect(route).not.toMatch(/@\/services\/(?:workflow\.validator|resourceRefs)/)
     expect(application).toContain('dependencies.admission.assertUsable(')
     expect(application).toContain("resourceType: 'workflow' as const")
-    expect(application).not.toMatch(/@\/db|drizzle-orm|DbClient|DbTxSync/)
+    expect(application).not.toMatch(
+      /@\/platform\/persistence\/sqlite\/|drizzle-orm|DbClient|DbTxSync/,
+    )
     // RFC-359 W4-D15：校验端口只有一份中立实现。
     expect(composition).toContain('createWorkflowValidationPort')
     expect(composition).not.toMatch(
@@ -189,7 +195,7 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
     ]) {
       const route = source(path)
       expect(route, path).not.toMatch(/\bAppDeps\b|\bDbClient\b|\bdeps\.db\b/)
-      expect(route, path).not.toMatch(/from ['"](?:@\/db\/|drizzle-orm)/)
+      expect(route, path).not.toMatch(/from ['"](?:@\/platform\/persistence\/sqlite\/|drizzle-orm)/)
     }
   })
 })

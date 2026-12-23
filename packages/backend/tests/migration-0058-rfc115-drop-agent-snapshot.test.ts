@@ -200,7 +200,7 @@ describe('RFC-115 migration 0058 — Codex F1: review_comments survive the upgra
       'utf8',
     )
     // SQLite ignores the toggle inside a transaction. Check the frozen chain
-    // used by offlineSourceUpgrade, independently of epoch-2 db/client.ts.
+    // used by offlineSourceUpgrade, independently of the epoch-2 client (sqlite/databaseClient.ts).
     expect(src).toMatch(
       /database\.exec\('PRAGMA foreign_keys = OFF'\)[\s\S]*?database\.exec\('BEGIN'\)[\s\S]*?for \(const migration of migrations\)/,
     )

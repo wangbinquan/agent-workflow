@@ -46,7 +46,7 @@ import {
   workflowFixture,
 } from './helpers/model'
 
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import {
   createDrizzleTaskArchiveMaintenanceCommand,
   createFileTaskArchiveContent,

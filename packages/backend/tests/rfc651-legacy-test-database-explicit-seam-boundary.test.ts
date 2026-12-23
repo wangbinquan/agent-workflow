@@ -1,9 +1,9 @@
 // RFC-651 — 旧测试库的 daemon 令牌放行改为显式测试入参（RFC-294 S14 第十三步）。
 //
-// 为什么存在：`db/client.ts` 曾有一个模块级 WeakSet，`createInMemoryDb` 造的 'ready' 测试库登记进去，认证运行时按数据库句柄查它，
+// 为什么存在：`databaseClient.ts` 曾有一个模块级 WeakSet，`createInMemoryDb` 造的 'ready' 测试库登记进去，认证运行时按数据库句柄查它，
 // 决定 `allowLegacyDaemonTestAccess`。RFC-651 撤掉登记表：`createAuthRuntimeFor` 收可选的 `legacyDaemonTestAccess`（缺省为假），
 // 只有 daemon 应用的测试接缝经 provider core 转交它。锁四件事：
-// ① 生产源码里没有登记表与它的四个名字（标识符，不扫注释）；`db/client.ts` 在单例判据下为空；账本 pending 没有 `legacy-test-database`。
+// ① 生产源码里没有登记表与它的四个名字（标识符，不扫注释）；`databaseClient.ts` 在单例判据下为空；账本 pending 没有 `legacy-test-database`。
 // ② 行为：不传为假、传真为真；在 'ready' 与 'required' 两种夹具上各验一次 daemon 令牌的结局。
 // ③ 生产代码里给这两个开关赋值的只有四处（读入参、默认假、provider core 转交、测试接缝转交），CLI 不传，
 //    两个组装调用的入参对象里没有展开（展开能把开关带进去）。
@@ -22,7 +22,7 @@ import { resolveActor } from '@/modules/identity-access/composition/authenticati
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
-const CLIENT = `${SRC}db/client.ts`
+const CLIENT = `${SRC}platform/persistence/sqlite/databaseClient.ts`
 const CORPUS_TIMEOUT = 60_000
 const REMOVED = [
   'legacyDaemonTestDbs',
@@ -84,7 +84,7 @@ describe('RFC-651 ① —— 登记表不在', () => {
   const units = backendUnits(REPO)
 
   test(
-    '生产源码没有登记表的名字；db/client.ts 在单例判据下为空；账本没有这一族',
+    '生产源码没有登记表的名字；databaseClient.ts 在单例判据下为空；账本没有这一族',
     () => {
       expect(units.length).toBeGreaterThanOrEqual(3000)
       expect(units.some((unit) => unit.path === CLIENT)).toBe(true)

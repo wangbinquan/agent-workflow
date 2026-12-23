@@ -5,7 +5,7 @@ import { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
-import { nativeTransactionSync } from '@/db/txSync'
+import { nativeTransactionSync } from '@/platform/persistence/sqlite/txSync'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { quoteSchemaIdentifier as quote } from '@/platform/persistence/schema/expressions'
@@ -181,8 +181,8 @@ export function ensureSqliteBaselineTemplateFile(definition: BaselineDefinition)
 }
 
 /**
- * RFC-635 Track B1: shared metadata-stamping transaction for both in-memory deserialized
- * baselines (`hydrateSqliteBaseline`) and template-copied on-disk DBs (`openDb`).
+ * RFC-635 Track B1: shared metadata-stamping transaction for both template-copied on-disk DBs (`openDb`) and the
+ * in-memory baselines that tests deserialize (`tests/helpers/persistenceBaseline.ts`).
  */
 export function stampHydratedSqliteBaselineMetadata(
   definition: BaselineDefinition,
@@ -225,27 +225,4 @@ export function stampHydratedSqliteBaselineMetadata(
         "UPDATE auth_login_policy SET bootstrap_completed_at = coalesce(bootstrap_completed_at, 0) WHERE id = 'global'",
       )
   })
-}
-
-/** Deserialize a pre-serialized SQLite baseline template and stamp per-instance metadata. */
-export function hydrateSqliteBaseline(
-  definition: BaselineDefinition,
-  serialized: Uint8Array,
-  options: SqliteBaselineOptions = {},
-): Database {
-  const database = Database.deserialize(serialized)
-  try {
-    stampHydratedSqliteBaselineMetadata(definition, database, options)
-    return database
-  } catch (error) {
-    database.close()
-    throw error
-  }
-}
-/** Deserialize copies the template; connection-local FK enforcement is set on every copy. */
-export function createSqliteBaseline(
-  definition: BaselineDefinition,
-  options: SqliteBaselineOptions = {},
-): Database {
-  return hydrateSqliteBaseline(definition, serializeSqliteBaseline(definition), options)
 }

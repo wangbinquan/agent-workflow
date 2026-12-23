@@ -28,7 +28,8 @@ import {
 import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBox } from '@/platform/crypto/secretBox'
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createCodeHostConnectionsService } from '../src/modules/integration/infrastructure/codeHost/connections'
 import {
   composeRepositoryTransportCredentials,

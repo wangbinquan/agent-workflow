@@ -21,7 +21,7 @@ import { composeOwnerIdentityQueries } from '@/modules/identity-access/compositi
 import type { Database } from 'bun:sqlite'
 import { sql } from 'drizzle-orm'
 
-import { createInMemoryDb } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'

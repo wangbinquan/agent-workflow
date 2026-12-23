@@ -3,17 +3,18 @@
 // 这条连接原本由 `startMaintenanceService` 自己开：服务先问 `options.provider === 'postgresql'`，
 // 是就用装配方给的 store，不是就现场 `openDb(...)`。AC-10 把「准入存储从哪来」交回装配方之后，
 // 这段 `openDb` 一度被搬进 `cli/start.ts` 的 SQLite 调用点——**那是错的层**：
-// `rfc349-provider-cutover` 明写 `cli/start.ts` 不得 import `@/db/client`（「provider factory
+// `rfc349-provider-cutover` 明写 `cli/start.ts` 不得 import SQLite 客户端（「provider factory
 // owns SQLite」），daemon 入口只负责选与装，不负责开库。
 //
 // 所以它落在这里：`platform/persistence/` 本来就是 provider 感知层（也是 W5-T19 的白名单前缀），
 // 这一层开 SQLite 连接是它的本职。`cli/start.ts` 只 import 这个工厂。
 
-import { openDb } from '@/db/client'
+import { openDb } from '@/platform/persistence/sqlite/databaseClient'
 import type {
   MaintenanceRunStore,
   MaintenanceRunStoreFactory,
 } from '@/platform/background/maintenanceRunStorePort'
+import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 
 /**
  * 每日档会在同一个墙上时刻放行全部重任务。把每条 INSERT 的等待压到极小，争用的 12 任务周期
@@ -25,6 +26,8 @@ import type {
 const ADMISSION_BUSY_TIMEOUT_MS = 5
 
 export interface SqliteMaintenanceAdmissionInput {
+  /** RFC-733: the live schema bootstrap composed (this layer never imports the composition root). */
+  readonly liveSchema: RuntimeSchemaBinding
   readonly dbPath: string
   readonly migrationsFolder: string
   readonly synchronous: 'NORMAL' | 'FULL'
@@ -51,7 +54,7 @@ export function openSqliteMaintenanceAdmissionStore(
   readonly store: MaintenanceRunStore
   readonly close: () => void
 } {
-  const admissionDb = openDb({
+  const admissionDb = openDb(input.liveSchema, {
     path: input.dbPath,
     migrationsFolder: input.migrationsFolder,
     skipMigrations: true,

@@ -5,8 +5,9 @@
 // owners (in the HTTP graph), yet the owners need its "facts changed" sink and its deletion and
 // archive halves at their own composition. `daemonApplication.ts` breaks that cycle with lexical
 // closures over `http.observationProjection` (RFC-359 W11: no nullable holder / late-bind slot).
-// On SQLite, `DAEMON_SESSION_ADAPTERS` supplies the database file path and budgets so the daemon
-// spawns the two read Workers on session resume and pauses/closes them on freeze/shutdown. The
+// On SQLite, `DAEMON_SESSION_ADAPTERS` supplies the Workers' entry and the database file path and
+// budgets, so the daemon spawns the two read Workers on session resume and pauses/closes them on
+// freeze/shutdown. The
 // projection's jobs reach the lifecycle program through `createStartStopDaemonRuntimeHandleFactory`
 // (a resumable, single-use handle per session resume), and its frames reach `/ws/observation`
 // through `relayObservationFrames`, which carries a job frame's watchers beside it, never on the wire.
@@ -19,6 +20,7 @@ import { DEFAULT_CONFIG, type ObservationWsMessage } from '@agent-workflow/share
 import { DAEMON_SESSION_ADAPTERS } from '../src/bootstrap/daemonSessionAdapters'
 import { createStartStopDaemonRuntimeHandleFactory } from '../src/bootstrap/daemonProviderRuntimeHandles'
 import { observationJobById, relayObservationFrames } from '../src/bootstrap/daemonSession'
+import { STATISTICS_READ_WORKER_ENTRY } from '../src/bootstrap/statisticsReadWorkerPath'
 import { createObservationRealtimeTopic } from '../src/modules/runtime-management/composition'
 
 describe('RFC-633 D6 statistics read worker database selection', () => {
@@ -30,10 +32,13 @@ describe('RFC-633 D6 statistics read worker database selection', () => {
         config,
       } as never),
     ).toEqual({
-      path: '/tmp/daemon/db.sqlite',
-      busyTimeoutMs: 5_000,
-      pageCacheMib: 64,
-      mmapMib: 128,
+      workerEntry: STATISTICS_READ_WORKER_ENTRY,
+      database: {
+        path: '/tmp/daemon/db.sqlite',
+        busyTimeoutMs: 5_000,
+        pageCacheMib: 64,
+        mmapMib: 128,
+      },
     })
     expect(
       DAEMON_SESSION_ADAPTERS.sqlite.statisticsDatabase({

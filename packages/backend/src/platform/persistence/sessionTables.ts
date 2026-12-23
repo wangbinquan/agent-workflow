@@ -1,7 +1,7 @@
 // RFC-395 I-b: table identity is attached to the native database/transaction, never to process state.
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PostgresqlDatabaseClient } from './postgresqlDatabaseClient'
-import type { DbTxSync } from '@/db/txSync'
+import type { DbTxSync } from '@/platform/persistence/sqlite/txSync'
 import type { NativeTableSets, PersistenceTables, RuntimeSchemaBinding } from './schema/tables'
 import type { EngineCapabilities } from './capabilities'
 import type { AfterCommitEventPump } from '@/platform/events/committed/afterCommitEventPump'

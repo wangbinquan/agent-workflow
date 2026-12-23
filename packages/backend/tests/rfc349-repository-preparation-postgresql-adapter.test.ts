@@ -155,7 +155,9 @@ describeEachProvider('RFC-349 repository preparation retry', (harness) => {
     expect(provider).toContain('createTaskRouteWorkspaceParticipant(workspaceDependencies)')
     expect(provider).toContain('createRepositoryPreparationRetryCommand({')
     expect(provider).toContain('store: createRepositoryPreparationRetryStore({')
-    expect(`${workspace}\n${retry}\n${store}`).not.toContain("from '@/db/client'")
+    expect(`${workspace}\n${retry}\n${store}`).not.toContain(
+      "from '@/platform/persistence/sqlite/databaseClient'",
+    )
     expect(`${workspace}\n${retry}\n${store}`).not.toContain('createSqlite')
     expect(`${workspace}\n${retry}\n${store}`).not.toContain('as DbClient')
   })

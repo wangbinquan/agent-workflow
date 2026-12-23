@@ -4,15 +4,12 @@ import { SQL } from 'bun'
 import { randomUUID } from 'node:crypto'
 
 import { persistenceHead } from '@/bootstrap/persistenceHead'
-import { installSqliteBaseline } from '@/bootstrap/persistenceBaseline'
-import {
-  hydrateSqliteBaseline,
-  serializeSqliteBaseline,
-} from '@/platform/persistence/sqlite/baseline'
+import { hydrateSqliteBaseline, installSqliteBaseline } from './persistenceBaseline'
+import { serializeSqliteBaseline } from '@/platform/persistence/sqlite/baseline'
 import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { openDb, bindSqliteClient } from '@/db/client'
+import { openDb, bindSqliteClient } from './sqliteDatabase'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'

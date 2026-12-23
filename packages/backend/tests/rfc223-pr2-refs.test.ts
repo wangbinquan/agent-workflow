@@ -27,7 +27,8 @@ import {
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { eq } from 'drizzle-orm'
 import { getAgentById } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
 import { createRuntime } from './helpers/runtimeRegistryApplication'

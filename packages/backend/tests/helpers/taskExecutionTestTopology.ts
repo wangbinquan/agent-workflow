@@ -41,7 +41,7 @@ import {
 } from '@/modules/source-control/public/participants'
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
 import { composeNodeRunRuntimePersistence } from './nodeRunRuntime'
-import type { DbClient } from '../../src/db/client'
+import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
 import { createTaskDagCollaborationOperations } from '../../src/modules/collaboration/infrastructure/taskDagCollaborationOperations'
 import { createCollaborationRuntimeMechanics } from '../../src/modules/collaboration/infrastructure/collaborationRuntimeMechanics'
 import type { SchedulerDriverPort } from '../../src/modules/task-execution/public/commands'

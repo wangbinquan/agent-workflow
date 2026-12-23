@@ -108,7 +108,7 @@ function bindingLeaks(
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
       continue
     const specifier = statement.moduleSpecifier.text
-    if (/^@\/(?:db|services)(?:\/|$)/.test(specifier)) {
+    if (/^@\/(?:platform\/persistence\/sqlite|services)(?:\/|$)/.test(specifier)) {
       out.push(`${specifier} (legacy data or service layer)`)
       continue
     }
@@ -208,14 +208,14 @@ describe('RFC-578 —— 绑定只取本模块与登记过的别的模块 public
           "import { compose } from '@/modules/memory/composition'\n" +
           "import type { Store } from '../../infrastructure/store'\n" +
           "import { listMemories } from '@/services/memory'\n" +
-          "import { openDb } from '@/db/client'\n",
+          "import { openDb } from '@/platform/persistence/sqlite/databaseClient'\n",
       ),
     ).toEqual([
       '@/modules/task-execution/public/types (an unlisted module entry, or this module outside public)',
       '@/modules/memory/composition (an unlisted module entry, or this module outside public)',
       "../../infrastructure/store (relative import outside this module's application / domain / public)",
       '@/services/memory (legacy data or service layer)',
-      '@/db/client (legacy data or service layer)',
+      '@/platform/persistence/sqlite/databaseClient (legacy data or service layer)',
     ])
   })
 })

@@ -41,7 +41,7 @@ describe('RFC-345 classic facade provider neutralization', () => {
       expect(text).toMatch(/RFC-345 (?:narrow archive-decoder )?compatibility facade/)
       expect(text).toContain('@/modules/resource-catalog/infrastructure/legacy/')
       expect(text).not.toMatch(
-        /from ['"](?:@\/db\/|drizzle-orm)|\bDbClient\b|\bDbTxSync\b|\bdbTxSync\b|\.select\(|\.insert\(|\.update\(|\.delete\(/,
+        /from ['"](?:@\/platform\/persistence\/sqlite\/|drizzle-orm)|\bDbClient\b|\bDbTxSync\b|\bdbTxSync\b|\.select\(|\.insert\(|\.update\(|\.delete\(/,
       )
     }
   })

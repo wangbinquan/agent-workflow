@@ -30,7 +30,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import { Database } from 'bun:sqlite'
-import { instrumentSlowStatements, openDb } from '../src/db/client'
+import { instrumentSlowStatements } from '../src/platform/persistence/sqlite/databaseClient'
+import { openDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
@@ -437,7 +438,7 @@ describe('RFC-311 slow-statement telemetry', () => {
     expect(rows[0]?.n).toBe(300_000)
     expect(seen.length).toBeGreaterThanOrEqual(1)
     // 断的是「这条慢语句到没到 sink」，**不是**「它排第几」。原写法取 `seen[0]`，
-    // 而 `exec()` 同样被计时（db/client.ts:137-139）——机器一忙，上面那句
+    // 而 `exec()` 同样被计时（`instrumentSlowStatements`）——机器一忙，上面那句
     // `CREATE TABLE` 自己就超了 1ms 阈值、占住 seen[0]，断言当场红。
     // 2026-08-25 在 macOS shard 1/4 上实红一次（run 32793503221）；本机把阈值压到
     // 0.0000001 可确定性复现同一形态。顺序不是这条测试的判据，改成存在性。

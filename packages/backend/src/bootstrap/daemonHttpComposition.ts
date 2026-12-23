@@ -33,7 +33,7 @@ import { composeEvaluationReports } from '@/modules/run-observability/compositio
 import {
   composeRunObservation,
   type RunObservation,
-  type StatisticsReadWorkerDatabase,
+  type StatisticsReadWorkerSource,
 } from '@/modules/run-observability/composition/runObservation'
 import type { RuntimeProfileConfigurationCommands } from '@/modules/runtime-management/public/commands'
 import { composeProcessAlertFacts } from './processAlertFacts'
@@ -188,8 +188,8 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
    * writes (bootstrap binds it to the run observation composed below once it exists).
    */
   readonly processFactChanges?: ProcessFactChangeSink
-  /** RFC-633 D6: SQLite read Worker database file settings (null on PostgreSQL or in-memory tests). */
-  readonly statisticsDatabase?: StatisticsReadWorkerDatabase | null
+  /** RFC-633 D6: SQLite read Worker entry and database file settings (null on PostgreSQL or in-memory tests). */
+  readonly statisticsDatabase?: StatisticsReadWorkerSource | null
   /** RFC-633 D6: keep statistics readers paused until the daemon session resumes them. */
   readonly statisticsReadersPaused?: boolean
   readonly modules: Readonly<{

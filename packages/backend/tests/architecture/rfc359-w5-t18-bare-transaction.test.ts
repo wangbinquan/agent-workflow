@@ -5,7 +5,7 @@
 // RFC-359 要消灭的形态是「同一段业务逻辑抄两遍，一份给 SQLite 一份给 PostgreSQL」。它的**唯一**
 // 技术成因就是驱动自带的那个 `.transaction(`：`bun:sqlite` 的 `Database.transaction` 是**同步
 // 包装器**——async 回调在第一个 `await` 处把一个 pending promise 交回去，包装器当它「已返回」
-// 并当场 COMMIT，之后的语句全在 autocommit 里跑、再抛错什么也回滚不了（`src/db/txSync.ts` 头注释
+// 并当场 COMMIT，之后的语句全在 autocommit 里跑、再抛错什么也回滚不了（`platform/persistence/sqlite/txSync.ts` 头注释
 // 与 `tests/scheduler-audit-s10-async-transaction-decorative.test.ts` 的行为证明层记着这个事实）；
 // 而 PostgreSQL 客户端的事务天生是 async 的。于是**一个事务体没法同时跑在两个引擎上**，谁要写
 // 一笔带事务的逻辑就只能落两份实现——153 对 `sqliteX.ts` / `postgresqlX.ts` 就是这么来的。

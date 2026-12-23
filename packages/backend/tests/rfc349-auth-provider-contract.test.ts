@@ -29,7 +29,7 @@ describeEachProvider(
         const source = readFileSync(resolve(import.meta.dir, '..', relativePath), 'utf8')
         expect(source).not.toContain('DbClient')
         expect(source).not.toContain('PostgresqlDatabaseClient')
-        expect(source).not.toContain("from '@/db/")
+        expect(source).not.toContain("from '@/platform/persistence/sqlite/")
       }
       for (const relativePath of routes) {
         const source = readFileSync(resolve(import.meta.dir, '..', relativePath), 'utf8')
@@ -49,7 +49,7 @@ describeEachProvider(
         const source = readFileSync(resolve(import.meta.dir, '..', relativePath), 'utf8')
         expect(source).not.toContain('DbClient')
         expect(source).not.toContain("from '@/db/schema'")
-        expect(source).not.toContain("from '@/db/txSync'")
+        expect(source).not.toContain("from '@/platform/persistence/sqlite/txSync'")
         expect(source).not.toContain('.select(')
         expect(source).not.toContain('.insert(')
       }

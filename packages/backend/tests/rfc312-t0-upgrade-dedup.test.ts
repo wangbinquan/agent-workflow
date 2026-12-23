@@ -18,7 +18,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { randomBytes } from 'node:crypto'
 
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createSession } from './helpers/auth/sessionStore'
 import { resolveActorWithWsCredential } from '@/modules/identity-access/composition/authentication'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'

@@ -58,7 +58,9 @@ describe('RFC-349 Source Control workspace maintenance provider', () => {
       resolve(taskRoot, 'application/taskWorkspacePrune.ts'),
     ]) {
       const source = readFileSync(path, 'utf8')
-      expect(source, path).not.toMatch(/@\/db|drizzle-orm|bun:sqlite|PostgresqlDatabaseClient/)
+      expect(source, path).not.toMatch(
+        /@\/platform\/persistence\/sqlite\/|drizzle-orm|bun:sqlite|PostgresqlDatabaseClient/,
+      )
     }
     const composition = readFileSync(resolve(taskRoot, 'composition/taskWorkspacePrune.ts'), 'utf8')
     expect(composition).toContain('composeTaskWorkspacePruneCommand')

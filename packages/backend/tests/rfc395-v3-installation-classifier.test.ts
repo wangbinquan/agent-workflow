@@ -1,4 +1,4 @@
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { readEpochBootFacts } from '@/modules/system-operations/composition/epochBootAdmission'
 import { unpublishedSqliteInstallation } from '@/platform/persistence/unpublishedInstallation'
 import { expect, test } from 'bun:test'

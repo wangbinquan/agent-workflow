@@ -6,12 +6,12 @@
 // and answers with keys and numbers: names and other modules' facts are added on the main thread
 // (design §8.1).
 //
-// This entry only wires the connection opener, the message handler
-// (`statisticsReadWorkerHandler.ts`) and the Worker's own error boundary. It is an extra entry of
-// the single binary, registered in four places (`statisticsReadSupervisor.ts`); its import graph is
-// locked by rfc633-statistics-read-worker-entry.test.ts. Nothing imports it.
+// This file wires the connection opener, the message handler (`statisticsReadWorkerHandler.ts`) and
+// the Worker's own error boundary. The Worker's entry is bootstrap's `statisticsReadWorker.ts`, which
+// hands over the live schema (RFC-733); its import graph is locked by
+// rfc633-statistics-read-worker-entry.test.ts.
 
-import { bindSqliteClient } from '@/db/client'
+import { bindSqliteClient } from '@/platform/persistence/sqlite/databaseClient'
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
 import type { StatisticsReadWorkerDatabase } from './protocol'
 import { buildStatisticsReadPorts } from './readPorts'
@@ -31,10 +31,14 @@ interface StatisticsReadWorkerScope {
 }
 
 declare const self: Worker
-const scope = self as unknown as StatisticsReadWorkerScope
+
+type LiveSchema = Parameters<typeof bindSqliteClient>[0]
 
 /** A read-only connection to the daemon's database file, and the statistics ports over it. */
-function openReadConnection(database: StatisticsReadWorkerDatabase): StatisticsReadConnection {
+function openReadConnection(
+  liveSchema: LiveSchema,
+  database: StatisticsReadWorkerDatabase,
+): StatisticsReadConnection {
   // Read-only while the daemon's WAL exists; otherwise read-write without creating anything
   // (`openForRead.ts`). `query_only` keeps the connection from writing either way.
   const sqlite = openSqliteForRead(database.path)
@@ -46,7 +50,7 @@ function openReadConnection(database: StatisticsReadWorkerDatabase): StatisticsR
     // The sorts and window functions of whole-scope aggregates keep their scratch in memory.
     sqlite.exec('PRAGMA temp_store = MEMORY;')
     return {
-      ports: buildStatisticsReadPorts(bindSqliteClient(sqlite)),
+      ports: buildStatisticsReadPorts(bindSqliteClient(liveSchema, sqlite)),
       close: () => sqlite.close(),
     }
   } catch (error) {
@@ -55,22 +59,26 @@ function openReadConnection(database: StatisticsReadWorkerDatabase): StatisticsR
   }
 }
 
-const handler = createStatisticsReadWorkerHandler({
-  open: openReadConnection,
-  emit: (event) => postMessage(event),
-  exit: () => scope.close(),
-})
+/** Serve the statistics ports from this Worker thread. */
+export function runStatisticsReadWorker(liveSchema: LiveSchema): void {
+  const scope = self as unknown as StatisticsReadWorkerScope
+  const handler = createStatisticsReadWorkerHandler({
+    open: (database) => openReadConnection(liveSchema, database),
+    emit: (event) => postMessage(event),
+    exit: () => scope.close(),
+  })
 
-// An error nothing caught must not reach the daemon (Bun can carry an uncaught Worker error into
-// the owning process): cancel it here and tell the supervisor, which replaces this Worker.
-scope.addEventListener('error', (event) => {
-  event.preventDefault()
-  handler.fatal(event.error ?? event.message)
-})
-scope.addEventListener('unhandledrejection', (event) => {
-  event.preventDefault()
-  handler.fatal(event.reason)
-})
-scope.onmessage = (event) => {
-  handler.receive(event.data).catch((error: unknown) => handler.fatal(error))
+  // An error nothing caught must not reach the daemon (Bun can carry an uncaught Worker error into
+  // the owning process): cancel it here and tell the supervisor, which replaces this Worker.
+  scope.addEventListener('error', (event) => {
+    event.preventDefault()
+    handler.fatal(event.error ?? event.message)
+  })
+  scope.addEventListener('unhandledrejection', (event) => {
+    event.preventDefault()
+    handler.fatal(event.reason)
+  })
+  scope.onmessage = (event) => {
+    handler.receive(event.data).catch((error: unknown) => handler.fatal(error))
+  }
 }

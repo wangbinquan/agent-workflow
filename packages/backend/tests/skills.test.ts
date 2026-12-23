@@ -12,7 +12,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
-import type { DbClient } from '../src/db/client'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import {
   createManagedSkill,
   deleteSkill,

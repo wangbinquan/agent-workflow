@@ -9,7 +9,7 @@ import type { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from '../helpers/sqliteDatabase'
 import {
   createDatabaseMigrationControlPlane,
   type DatabaseMigrationControlPlane,

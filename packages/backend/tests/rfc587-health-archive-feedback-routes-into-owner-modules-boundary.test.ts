@@ -89,7 +89,7 @@ function bindingLeaks(
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
       continue
     const specifier = statement.moduleSpecifier.text
-    if (/^@\/(?:db|services)(?:\/|$)/.test(specifier)) {
+    if (/^@\/(?:platform\/persistence\/sqlite|services)(?:\/|$)/.test(specifier)) {
       out.push(`${specifier} (legacy data or service layer)`)
       continue
     }
@@ -171,14 +171,14 @@ describe('RFC-587 —— 绑定只取本模块', () => {
           "import type { TaskStatusCountQueries } from '@/modules/task-execution/public/types'\n" +
           "import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'\n" +
           "import type { Store } from '../../infrastructure/drizzleTaskFeedbackStore'\n" +
-          "import { openDb } from '@/db/client'\n",
+          "import { openDb } from '@/platform/persistence/sqlite/databaseClient'\n",
       ),
     ).toEqual([
       '@/modules/memory/public/operations (an unlisted module entry, or this module outside public)',
       '@/modules/task-execution/public/types (an unlisted module entry, or this module outside public)',
       '@/modules/system-operations/public/queries (an unlisted module entry, or this module outside public)',
       "../../infrastructure/drizzleTaskFeedbackStore (relative import outside this module's application / domain / public)",
-      '@/db/client (legacy data or service layer)',
+      '@/platform/persistence/sqlite/databaseClient (legacy data or service layer)',
     ])
   })
 })

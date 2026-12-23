@@ -14,7 +14,7 @@
 //
 // **四个 `*InTx` 留着，是真差异**：`listGrantedResourceIdsInTx` / `listResourceGrantsInTx` /
 // `listResourceGrantUserIdsInTx` / `loadGrantLevelInTx` 吃 `DbTxSync`，跑在 bun:sqlite 单连接的
-// 同步显式事务里（`db/txSync.ts`），PostgreSQL 上没有这个形态。`dbTxSync` 归零时随之退役。
+// 同步显式事务里（`sqlite/txSync.ts`），PostgreSQL 上没有这个形态。`dbTxSync` 归零时随之退役。
 //
 // **三个 async 留着，但不是同一个理由**（W10 逐个 import 核过，别当成「还没轮到」）：
 //   - `listWritableGrantedResourceIds` —— 没有孪生，是 `listGrantedResourceIds` 加一层 `level='write'`
@@ -30,9 +30,9 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { queryRows, first } from '@/platform/persistence/queryHelpers'
 import type { GrantResourceType, ResourceGrantLevel } from '@agent-workflow/shared'
 import { and, eq } from 'drizzle-orm'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { DbTxSync } from '@/db/txSync'
+import type { DbTxSync } from '@/platform/persistence/sqlite/txSync'
 import type { ResourceAclActorProjection } from '../domain/resourceAccess'
 import { grantsOfResourceWhere, grantsOfUserWhere } from './resourceVisibility'
 

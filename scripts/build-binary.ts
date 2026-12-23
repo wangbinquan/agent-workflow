@@ -85,15 +85,7 @@ const WORKER_ENTRIES = [
   join(backendSrc, 'bootstrap', 'maintenanceWorkerEntry.ts'),
   join(backendSrc, 'platform', 'persistence', 'sqliteLogicalSourceWorker.ts'),
   // RFC-633 D6: the SQLite statistics read Worker (page reads and statistic-job reads).
-  join(
-    backendSrc,
-    'modules',
-    'run-observability',
-    'infrastructure',
-    'statistics',
-    'readWorker',
-    'statisticsReadWorker.ts',
-  ),
+  join(backendSrc, 'bootstrap', 'statisticsReadWorker.ts'),
 ]
 // Test-only external executables are owned by the unified system mock package.
 const stubEntry = join(repoRoot, 'packages', 'system-mocks', 'src', 'runtime', 'dispatch.ts')

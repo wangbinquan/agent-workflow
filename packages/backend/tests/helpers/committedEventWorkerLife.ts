@@ -8,7 +8,7 @@
 import type { Database } from 'bun:sqlite'
 import { fileURLToPath } from 'node:url'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { openDb } from '@/db/client'
+import { openDb } from './sqliteDatabase'
 import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/composition'
 import {
   createTaskLifecycleDurableConsumerDefinitions,

@@ -126,7 +126,7 @@ function bindingLeaks(
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
       continue
     const specifier = statement.moduleSpecifier.text
-    if (/^@\/(?:db|services)(?:\/|$)/.test(specifier)) {
+    if (/^@\/(?:platform\/persistence\/sqlite|services)(?:\/|$)/.test(specifier)) {
       out.push(`${specifier} (legacy data or service layer)`)
       continue
     }
@@ -227,14 +227,14 @@ describe('RFC-580 —— 绑定只取本模块与登记过的别的模块 public
           "import { compose } from '@/modules/resource-catalog/composition'\n" +
           "import type { Store } from '../../infrastructure/workgroupRepository'\n" +
           "import { listWorkflows } from '@/services/workflow'\n" +
-          "import { openDb } from '@/db/client'\n",
+          "import { openDb } from '@/platform/persistence/sqlite/databaseClient'\n",
       ),
     ).toEqual([
       '@/modules/task-execution/public/commands (an unlisted module entry, or this module outside public)',
       '@/modules/resource-catalog/composition (an unlisted module entry, or this module outside public)',
       "../../infrastructure/workgroupRepository (relative import outside this module's application / domain / public)",
       '@/services/workflow (legacy data or service layer)',
-      '@/db/client (legacy data or service layer)',
+      '@/platform/persistence/sqlite/databaseClient (legacy data or service layer)',
     ])
   })
 })

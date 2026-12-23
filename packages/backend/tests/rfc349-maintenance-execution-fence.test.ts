@@ -4,7 +4,7 @@
 // 语句都合法）由 `rfc359-w11-dialect-ledger-conformance.test.ts` 在两个引擎上各跑一遍。
 import { describe, expect, test } from 'bun:test'
 
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { createMaintenanceExecutionFence } from '@/modules/task-execution/infrastructure/maintenanceExecutionFence'
 import { recordStatements } from './helpers/statementRecorder'
 

@@ -80,8 +80,8 @@ import {
   type StatisticJobs,
 } from '../application/statistics/statisticJobs'
 import { createProjectedLists } from '../application/statistics/lists/lists'
-import type { StatisticsReadWorkerDatabase } from '../infrastructure/statistics/readWorker/protocol'
-export type { StatisticsReadWorkerDatabase }
+import type { StatisticsReadWorkerSource } from '../infrastructure/statistics/readWorker/statisticsReadSupervisor'
+export type { StatisticsReadWorkerSource }
 import {
   listQueriesOf,
   type StatisticsReadPorts,
@@ -148,10 +148,10 @@ export interface RunObservationInput {
   /** RFC-633: errors of the projection's and the statistic jobs' background work. */
   readonly report?: (error: unknown) => void
   /**
-   * RFC-633 D6, SQLite: the daemon's database file the statistics read Workers open read-only.
-   * Absent or null: the statistics are read in process (PostgreSQL ignores it).
+   * RFC-633 D6, SQLite: the daemon's database file the statistics read Workers open read-only, and
+   * the Workers' entry. Absent or null: the statistics are read in process (PostgreSQL ignores it).
    */
-  readonly statisticsDatabase?: StatisticsReadWorkerDatabase | null
+  readonly statisticsDatabase?: StatisticsReadWorkerSource | null
   /**
    * RFC-633 D6: start the statistics readers paused until `statisticsReaders.resume()` is called
    * (used by daemon sessions so composition stays passive and respects database freeze windows).

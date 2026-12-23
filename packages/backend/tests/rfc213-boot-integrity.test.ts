@@ -9,7 +9,7 @@
 // MUTATION CHECKS (manually verified):
 //   - delete the quick_check block in openDb → the page-corrupt DB opens
 //     silently → the "should throw DbCorruptionError" case reds.
-//   - change db/integrity.ts to `{ readonly: false }` → the readonly source lock reds.
+//   - change platform/persistence/sqlite/integrity.ts to `{ readonly: false }` → the readonly source lock reds.
 
 import { workflowFixture } from './helpers/model'
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -19,8 +19,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Database } from 'bun:sqlite'
 import { ulid } from 'ulid'
-import { openDb, DbCorruptionError, type DbClient } from '../src/db/client'
-import { quickCheckDbFile } from '../src/db/integrity'
+import { openDb } from './helpers/sqliteDatabase'
+import { DbCorruptionError, type DbClient } from '../src/platform/persistence/sqlite/databaseClient'
+import { quickCheckDbFile } from '../src/platform/persistence/sqlite/integrity'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
 
@@ -153,11 +154,14 @@ describe('RFC-213 doctor DB-integrity check (AC-10, read-only)', () => {
     expect(readFileSync(dbPath)).toEqual(bytes)
   })
 
-  test('db/integrity.ts opens the DB read-only (config-invariant source lock)', () => {
+  test('sqlite/integrity.ts opens the DB read-only (config-invariant source lock)', () => {
     // byte-equality can NOT prove read-only-ness (quick_check never writes — design
     // gate blocker #5), so lock the actual invariant: the shared checker opens with
     // `{ readonly: true }`. MUTATION: flip to false → this reds.
-    const src = readFileSync(resolve(import.meta.dir, '..', 'src', 'db', 'integrity.ts'), 'utf-8')
+    const src = readFileSync(
+      resolve(import.meta.dir, '../src/platform/persistence/sqlite/integrity.ts'),
+      'utf-8',
+    )
     expect(src.includes('{ readonly: true }')).toBe(true)
     expect(src.includes('readonly: false')).toBe(false)
   })

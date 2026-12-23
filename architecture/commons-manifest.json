@@ -34,7 +34,7 @@
       "claimAudit": "Header states verbatim 'the ONLY sanctioned way to get transactional atomicity in this codebase'. DOES NOT HOLD: 37 raw `db.transaction(` sites exist in packages/backend/src outside txSync.ts, and two of them are re-exported as generic transaction-boundary PORTS (`inTx<T>(fn: () => T): T`, `transact: <T>(fn: () => T) => T`) with no NotPromise constraint. AUDITED BY NOBODY.",
       "core": false,
       "files": [
-        "packages/backend/src/db/txSync.ts"
+        "packages/backend/src/platform/persistence/sqlite/txSync.ts"
       ],
       "guards": [],
       "id": "transaction-atomicity-kernel",

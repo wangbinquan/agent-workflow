@@ -13,7 +13,11 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DbCorruptionError, openDb, type OpenDbOptions } from '../src/db/client'
+import {
+  DbCorruptionError,
+  type OpenDbOptions,
+} from '../src/platform/persistence/sqlite/databaseClient'
+import { openDb } from './helpers/sqliteDatabase'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import {
   persistenceSchemaBinding,

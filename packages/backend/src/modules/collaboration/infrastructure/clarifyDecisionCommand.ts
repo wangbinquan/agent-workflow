@@ -17,7 +17,7 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // 之前只 `await import('./clarify/autoDispatch')` 一次的写法）；只有入口本身在第一次决定时载入。
 
 import type { Actor } from '../application/ports/actor'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ClarifyDecisionCommandPort } from '@/modules/collaboration/application/ports/clarifyDecisionCommand'
 import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'

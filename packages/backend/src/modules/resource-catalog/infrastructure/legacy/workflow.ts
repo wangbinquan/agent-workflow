@@ -17,7 +17,7 @@ import type {
 } from '@agent-workflow/shared'
 import { migrateWorkflowDefinitionToLatest } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 
 import { scheduledRowsReferencing } from '../../domain/scheduledTaskRefs'
 import type { WorkflowsRealtimeTopic } from '../realtimeTopics'

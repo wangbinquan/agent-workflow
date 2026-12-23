@@ -11,8 +11,7 @@
 //（实测：内层随外层一起回滚）。所以判据不是「有没有事务开着」，而是
 // **「有事务开着，且我不在它的 async 上下文里」**——那才是旁观者被卷入。
 //
-// 本模块放在 `db/` 而不是 `platform/persistence/`：`db/` 只以类型方式引 platform，
-// 反向才是 runtime 常态；把注册表放低一层，两边都能正常 import。
+// RFC-733：本模块随 SQLite 客户端从 `db/` 迁入这里；它不 import 本仓任何模块，客户端、`txSync` 与统一原语都能取它。
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 

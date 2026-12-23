@@ -82,7 +82,6 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/epochMigrationHostedEntry.ts',
   'packages/backend/src/bootstrap/epochMigrationKeys.ts',
   'packages/backend/src/bootstrap/persistenceHead.ts',
-  'packages/backend/src/bootstrap/persistenceBaseline.ts',
   'packages/backend/src/bootstrap/contentRuntime.ts',
   'packages/backend/src/bootstrap/historyRestrictions.ts',
   // RFC-656: run observation's alert facts joined from task execution (alerts) and system operations (recovery).
@@ -138,6 +137,8 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/maintenanceJobBindings.ts',
   'packages/backend/src/bootstrap/maintenanceWorkerEffects.ts',
   'packages/backend/src/bootstrap/maintenanceWorkerEntries.ts',
+  // RFC-733: the statistics read Worker's entry root (it binds the live schema and runs run observability's Worker).
+  'packages/backend/src/bootstrap/statisticsReadWorker.ts',
   // RFC-528: the standalone profile's maintenance-worker part (the effects a standalone worker builds itself).
   'packages/backend/src/bootstrap/standaloneMaintenanceWorker.ts',
   'packages/backend/src/bootstrap/executionInitialization.ts',

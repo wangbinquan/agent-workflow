@@ -62,7 +62,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import type { Database } from 'bun:sqlite'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()

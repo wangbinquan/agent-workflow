@@ -281,7 +281,7 @@ describe('RFC-294 cross-context participant information budget', () => {
       expect(publicSurface).not.toContain(forbidden)
     }
     expect(source).not.toMatch(
-      /from ['"]@\/(?:db|services|modules\/task-execution\/(?:engine|infrastructure|ports))\b/,
+      /from ['"]@\/(?:platform\/persistence\/sqlite|services|modules\/task-execution\/(?:engine|infrastructure|ports))\b/,
     )
   })
 })

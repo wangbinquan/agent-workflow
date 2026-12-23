@@ -20,7 +20,7 @@ import { createFileReviewArtifactContent } from './local/fileReviewArtifactConte
 // 这些模块（与 HEAD 的 `review.ts`）不在启动的静态闭包里，延迟确实推迟载入。
 
 import type { Actor } from '../application/ports/actor'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TaskActorRole } from '@agent-workflow/shared'
 import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'

@@ -480,31 +480,41 @@ describe('RFC-376 G1 dependency rule paths', () => {
       'packages/backend/src/routes/probe.ts',
     ],
     ['no-shared-to-app', 'packages/shared/src/probe.ts', 'packages/frontend/src/probe.ts'],
+    // RFC-733: the SQLite client (`src/db/` until then) is a target of both rules at its new home.
     [
       'no-routes-to-db',
       'packages/backend/src/routes/probe.ts',
-      'packages/backend/src/db/schema.ts',
+      'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
     ],
-    ['no-transport-to-db', 'packages/backend/src/ws/probe.ts', 'packages/backend/src/db/schema.ts'],
+    [
+      'no-routes-to-db',
+      'packages/backend/src/modules/probe/inbound/http/routes.ts',
+      'packages/backend/src/platform/persistence/sqlite/txSync.ts',
+    ],
+    [
+      'no-transport-to-db',
+      'packages/backend/src/ws/probe.ts',
+      'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
+    ],
     [
       'no-transport-to-db',
       'packages/backend/src/mcp/probe.ts',
-      'packages/backend/src/db/schema.ts',
+      'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
     ],
     // RFC-644: the MCP transport's new home stays inside the rule.
     [
       'no-transport-to-db',
       'packages/backend/src/platform/mcp/probe.ts',
-      'packages/backend/src/db/schema.ts',
+      'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
     ],
     // RFC-650: so does the WebSocket transport's.
     [
       'no-transport-to-db',
       'packages/backend/src/platform/websocket/probe.ts',
-      'packages/backend/src/db/schema.ts',
+      'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
     ],
     // RFC-661 (RFC-294 S19): the inbound adapters that replaced routes/, platform/http and server.ts, into the
-    // persistence surface as well as src/db/.
+    // persistence surface as well as the SQLite client.
     [
       'no-routes-to-db',
       'packages/backend/src/modules/probe/inbound/http/routes.ts',

@@ -61,7 +61,7 @@ import {
   SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES,
   splitAppClusteredChunks,
 } from '../../../scripts/ci/run-backend-shard'
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import { loadSqliteSourceManifestWithOptionalTestCache } from '@/bootstrap/epochMigration'
 import {
   persistenceCatalogCache,

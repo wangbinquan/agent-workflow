@@ -2856,7 +2856,7 @@ export const SQLITE_MIGRATION_BATCH_FILENAME_RE =
 
 export const SQLITE_MIGRATION_AUDITED_SUPPORT_FILES = new Set([
   'packages/backend/tests/migration-freeze.ts',
-  'packages/backend/src/db/client.ts',
+  'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
   'packages/backend/src/platform/logging/logger.ts',
   'packages/backend/src/bootstrap/persistenceHead.ts',
   'packages/backend/src/platform/persistence/sqliteWriteRetry.ts',
@@ -3066,7 +3066,7 @@ export const SQLITE_INMEMORY_AUDITED_SUPPORT_FILES = new Set([
   'packages/backend/tests/helpers/testFixtureCache.ts',
   'packages/backend/tests/helpers/providerFixtureCleanup.ts',
   'packages/backend/tests/helpers/taskLifecycleEffectDrain.ts',
-  'packages/backend/src/db/client.ts',
+  'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
   'packages/backend/src/platform/logging/logger.ts',
   'packages/backend/src/bootstrap/persistenceHead.ts',
   'packages/backend/src/bootstrap/persistenceSchema.ts',

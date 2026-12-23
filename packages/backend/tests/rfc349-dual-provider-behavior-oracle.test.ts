@@ -14,7 +14,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { queryWrite } from '@/platform/persistence/queryHelpers'
 import { describe, expect, test } from 'bun:test'
 
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import {
   type ResourcePackageApplyArtifactRecoveryPort,
   type ResourcePackageApplyJournalPort,

@@ -30,7 +30,7 @@ import {
 } from '@agent-workflow/shared'
 
 import { buildActor } from './helpers/auth/actor'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import type { IntentApplyInput } from '@/modules/intent/application/ports/intentApplyOperations'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'

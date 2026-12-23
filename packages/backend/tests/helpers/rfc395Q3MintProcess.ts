@@ -1,6 +1,6 @@
 // Child process for Q-3: real native clients, durable mint, then an event-driven parent barrier.
 import '@/bootstrap/persistenceSchema'
-import { openDb } from '@/db/client'
+import { openDb } from './sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'

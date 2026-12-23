@@ -80,7 +80,9 @@ describe('RFC-345/349 provider-neutral workgroup turn ledger', () => {
     expect(driver).toContain('leaderClarifyParked')
     expect(driver).toContain('resolveCompletionGate(')
     expect(driver).toContain('getCanonicalFilesChanged')
-    expect(driver).not.toMatch(/@\/db\/|drizzle-orm|DbClient|DbTxSync|bun:sqlite/)
+    expect(driver).not.toMatch(
+      /@\/platform\/persistence\/sqlite\/|drizzle-orm|DbClient|DbTxSync|bun:sqlite/,
+    )
   })
 
   test('轮次持久化适配器只碰自己的快照，并共享同一笔预留事务', () => {

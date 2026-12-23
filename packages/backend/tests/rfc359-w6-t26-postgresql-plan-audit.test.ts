@@ -62,7 +62,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   listMissionSummariesPage,

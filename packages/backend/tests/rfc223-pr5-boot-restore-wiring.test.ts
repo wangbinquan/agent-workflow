@@ -9,13 +9,13 @@ import { expect, test } from 'bun:test'
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { validateBackupForStage } from '@/platform/persistence/sqlite/systemProviderRestore'
 import { coldRestoreForTest, doorPayloadCheck } from './helpers/restoreOperations'
 import { liveSqlitePath } from './helpers/restoreLiveHome'
 import { tarGz } from '@/platform/persistence/archive'
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import { bootImplementation, bootDeclaration, expectBootOrder } from './helpers/daemonProgramSource'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 const source = (path: string) => readFileSync(resolve(import.meta.dir, '../src', path), 'utf8')
@@ -117,8 +117,10 @@ test('same-epoch restore validates before it replaces and retains current recove
     "replaceSteps: ['config-swapped', 'skills-swapped', 'pointer-retained', 'pointer-written']",
   )
   const verify = restore.slice(restore.indexOf('async verify('), restore.indexOf('async cleanup('))
-  expect(verify.indexOf('openDb({')).toBeGreaterThan(-1)
-  expect(verify.indexOf('openDb({')).toBeLessThan(verify.indexOf('participant.normalize('))
+  expect(verify.indexOf('openDb(input.liveSchema, {')).toBeGreaterThan(-1)
+  expect(verify.indexOf('openDb(input.liveSchema, {')).toBeLessThan(
+    verify.indexOf('participant.normalize('),
+  )
   expect(verify).toContain('input.members.worktrees.reconstruct(')
   expect(verify.indexOf('participant.normalize(')).toBeLessThan(
     verify.indexOf('input.members.worktrees.reconstruct('),

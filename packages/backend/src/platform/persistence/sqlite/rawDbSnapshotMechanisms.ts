@@ -6,7 +6,7 @@
 // never reaches this module.
 
 import { Database } from 'bun:sqlite'
-import { quickCheckDbFile, type IntegrityResult } from '@/db/integrity'
+import { quickCheckDbFile, type IntegrityResult } from '@/platform/persistence/sqlite/integrity'
 import { readDbMigrationIdentity, type MigrationIdentity } from './systemBackupManifest'
 
 export interface SqliteRawDbSnapshotMechanisms {

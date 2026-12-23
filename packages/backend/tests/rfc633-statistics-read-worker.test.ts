@@ -214,6 +214,7 @@ function supervised(overrides: Partial<StatisticsReadSupervisorOptions> = {}) {
   const reports: string[] = []
   const supervisor = startStatisticsReadSupervisor({
     name: 'page',
+    workerEntry: './unused.ts',
     database: DATABASE,
     workerFactory: () => {
       const worker = new FakeWorker()

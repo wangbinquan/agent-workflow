@@ -7,7 +7,7 @@ import { join, relative, resolve } from 'node:path'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const BANNED_PROVIDER_MECHANISMS = [
-  /from\s+['"]@\/db(?:\/|['"])/,
+  /from\s+['"]@\/platform\/persistence\/sqlite(?:\/|['"])/,
   /from\s+['"](?:bun:sqlite|drizzle-orm)/,
   /\bDbClient\b/,
   /\bDbTxSync\b/,

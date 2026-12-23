@@ -15,7 +15,7 @@ import { createMaterializingSpaces } from '@/platform/workspace/materializingSpa
 // 装配逐格复刻 `server.ts` 的 `taskRouteLaunchDependencies`；两处刻意不同，各自写明理由。
 import type { Actor } from './auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { DbClient } from '../../src/db/client'
+import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
 import type { StartAgentTask, StartWorkgroupTask, Task } from '@agent-workflow/shared'
 import { composeIdentityAccess } from '../../src/modules/identity-access/composition'
 import { composeAgentLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/agentLaunchResources'

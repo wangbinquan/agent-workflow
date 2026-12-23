@@ -246,7 +246,7 @@ describeEachProvider('RFC-349 port-artifact provider cutover', (h) => {
       'modules/task-execution/infrastructure/sessionTreeRead.ts',
     ]) {
       const source = readFileSync(resolve(import.meta.dir, '..', 'src', relativePath), 'utf8')
-      expect(source).not.toMatch(/@\/db|bun:sqlite|drizzle-orm/)
+      expect(source).not.toMatch(/persistence\/sqlite\/|bun:sqlite|drizzle-orm/)
     }
     const route = readFileSync(
       resolve(

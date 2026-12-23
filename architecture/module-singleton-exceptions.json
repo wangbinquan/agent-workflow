@@ -2,14 +2,14 @@
   "$comment": "RFC-546 (RFC-294 S12 item 4), widened by RFC-673 (RFC-294 S18 step 4): the architecture report's module census (tests/architecture/architectureReport.ts mutableSingletons: top-level let, const-held state written after module evaluation, exported instances other files write or import, and exported declarations of any name that write module state) must equal exceptions + pending. exceptions are process-level facts kept by design (design §14 counts them out); pending are live service state of one application that moves to composition-built instances (each names its open successor in removeWhen) and only shrinks. Changes come with an RFC; tests/architecture/rfc546-module-singleton-exceptions.test.ts pins both lists.",
   "exceptions": [
     {
-      "file": "packages/backend/src/db/transactionScope.ts",
+      "file": "packages/backend/src/platform/persistence/sqlite/transactionScope.ts",
       "symbol": "openDepth",
       "kind": "module-instance",
       "category": "identity-keyed",
       "reason": "Open explicit-transaction depth per database client, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
     },
     {
-      "file": "packages/backend/src/db/transactionScope.ts",
+      "file": "packages/backend/src/platform/persistence/sqlite/transactionScope.ts",
       "symbol": "runInExplicitTransactionScope",
       "kind": "exported-state-mutator",
       "category": "identity-keyed",

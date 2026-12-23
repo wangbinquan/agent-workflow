@@ -9,7 +9,7 @@ import { isCapabilityFamilyFile } from './architecture/capabilityFamilies'
 const BACKEND = resolve(import.meta.dir, '..')
 const MODULE = join(BACKEND, 'src', 'modules', 'development-automation')
 const BANNED_PROVIDER_MECHANISMS = [
-  /from\s+['"]@\/db(?:\/|['"])/,
+  /from\s+['"]@\/platform\/persistence\/sqlite(?:\/|['"])/,
   /from\s+['"](?:bun:sqlite|drizzle-orm)/,
   /\bDbClient\b/,
   /\bdbTxSync\b/,
@@ -97,11 +97,11 @@ describe('RFC-349 code-capability provider boundary', () => {
       providerMechanismViolations([
         {
           file: 'src/modules/development-automation/application/orders.ts',
-          source: "import { openDb } from '@/db/client'",
+          source: "import { openDb } from '@/platform/persistence/sqlite/databaseClient'",
         },
       ]),
     ).toEqual([
-      'src/modules/development-automation/application/orders.ts => /from\\s+[\'"]@\\/db(?:\\/|[\'"])/',
+      'src/modules/development-automation/application/orders.ts => /from\\s+[\'"]@\\/platform\\/persistence\\/sqlite(?:\\/|[\'"])/',
     ])
   })
 

@@ -6,7 +6,7 @@ import { currentSqlitePath } from '@/platform/persistence/databaseProviderRuntim
 // status which need a real daemon, spawn one subprocess per scenario.
 
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import { taskFixture } from './helpers/model'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'

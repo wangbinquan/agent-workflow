@@ -596,7 +596,7 @@ RFC-633 第一版交付时本地与 CI 全绿、四轮实现门通过，接手�
 - **`e2e/` 在 workspace typecheck 之外**：删/改 wire 字段能过所有本地门却红 Playwright CI；推前 grep `e2e/` 找该字段（inline response 类型 + 断言都要改）。
 - **CI 根 `bun test` 只跑 backend**（bunfig `root=packages/backend/tests`）；shared 测试单独跑且含一个**已知陈旧** `memory-schema` 红（RFC-101 `fused`，在 CI 之外）——忽略它，别「修」他人代码。
 - **本机 `protocol.file.allow=always` 掩盖 submodule CI 红**：`file://` submodule 测试本机恒绿、CI 恒红；测试须自注入 `GIT_CONFIG_GLOBAL`，复现用 `GIT_CONFIG_GLOBAL=/dev/null bun test <单文件>`。
-- **`sqlite3` CLI 默认 `busy_timeout=0`，直写运行中 daemon 的 DB 必炸**：e2e 用 `sqlite3` 往活着的 daemon 的 `db.sqlite` 里种状态（`e2e/command.ts:runSqlite`，diagnose-repair / lifecycle-diagnose / rfc229 / business-workgroup 都在用）。daemon 侧有 `PRAGMA busy_timeout = 5000`（`db/client.ts`）会等写锁，**CLI 侧不等**——只要 daemon 那一刻在写，fixture 立刻 `Error: stepping, database is locked (5)`，表现为「随机某个 shard 红、重试还红」（nightly e2e-webkit run 30440683412：`diagnose-repair` 的 `afterEach` 清理撞上刚点下去的 repair 写）。**测试进程直连生产 DB 文件一律显式设 busy_timeout**，且要小于命令自身的超时，否则 wedge 时拿到的是 SIGTERM 而不是 SQLite 诊断。注意 WAL 不救这一类：WAL 只解耦读写，写-写仍然互斥。
+- **`sqlite3` CLI 默认 `busy_timeout=0`，直写运行中 daemon 的 DB 必炸**：e2e 用 `sqlite3` 往活着的 daemon 的 `db.sqlite` 里种状态（`e2e/command.ts:runSqlite`，diagnose-repair / lifecycle-diagnose / rfc229 / business-workgroup 都在用）。daemon 侧有 `PRAGMA busy_timeout = 5000`（`platform/persistence/sqlite/databaseClient.ts`）会等写锁，**CLI 侧不等**——只要 daemon 那一刻在写，fixture 立刻 `Error: stepping, database is locked (5)`，表现为「随机某个 shard 红、重试还红」（nightly e2e-webkit run 30440683412：`diagnose-repair` 的 `afterEach` 清理撞上刚点下去的 repair 写）。**测试进程直连生产 DB 文件一律显式设 busy_timeout**，且要小于命令自身的超时，否则 wedge 时拿到的是 SIGTERM 而不是 SQLite 诊断。注意 WAL 不救这一类：WAL 只解耦读写，写-写仍然互斥。
 - **`bun run e2e` 把 spec 跑在 NODE 上，不是 Bun**：Playwright 用它自己的 Node runner 加载 spec **及其全部 import**，所以 `e2e/*.ts` 里出现 `import … from 'bun:sqlite'`（或任何 `Bun.` 全局）不是「某条断言红」，是**加载期整套死**——`Error: Only URLs with a scheme in: file, data, and node are supported by the default ESM loader. Received protocol 'bun:'`，随后 Playwright 打印 **`No tests found`**，读起来像过滤器写错了而不是坏了。RFC-254 T29 就这样让四个 e2e shard 连红四个提交，因为 `bun run test` 到 `git push` 之间没有任何一环会看 e2e 还能不能加载。**要用 Bun 独有能力就放进子进程**（`e2e/fixtures/sqlite-exec.ts` ← `e2e/command.ts` 拉起，SQL 走 stdin），并加一条源码守卫（`rfc254-e2e-node-runtime-guard.test.ts`）。**通用判据**：改了 `e2e/` 下任何被 spec import 的文件，推之前至少跑一条 spec，别只跑 `bun run test`。
 - **`writefile()` 不是 SQLite 的函数，是 `sqlite3` CLI 的 fileio 扩展**：把 fixture 的 SQL 从 CLI 换成任何**库**（bun:sqlite / better-sqlite3 / node:sqlite）都会丢掉它，报 `no such function: writefile`。这类「把查询结果写进文件再读回来」的绕行，本身是因为老 helper 只能执行不能查询；换引擎时正解是**补上查询能力**（参数绑定，别拼字符串），把绕行整段删掉，而不是找替代的 writefile。
 - **删掉一份「参照实现」之前，先把它的行为录成 golden**：差分测试（新旧同时跑、逐字节比对）只在旧实现还在时才成立，删了旧实现就等于把证明一起删了。做法是先把旧实现在全部用例上的**可观测行为**（stdout / stderr / exit / 状态文件 / 日志 / 副作用）录进仓库，再删旧实现，测试改为回放录音。三条配套断言缺一不可：重录必须跑**旧实现**（所以只在还有旧实现的 checkout 里能重录，不是给回归开绿灯的口子）、缺 golden 直接报错、以及「每个实现都有 golden、每个 golden 都有实现」的双向核对。副作用往往是意外之喜：录音在旧实现跑不起来的平台上照样回放（RFC-254 里 shell stub 在 Windows 上不能执行，但它的录音能）。
@@ -2827,7 +2827,7 @@ CI 上一格 ENOENT、一格正是这条策略用例；RFC-413 落地前本地�
 - 按路径认传输层的规则（`.dependency-cruiser.cjs` 的 `no-transport-to-db`、架构报告的 `transport-to-db`、rfc349 的 `isBusinessOrTransport`、rfc420 / rfc421 的禁止目标）在目录搬走后不会红，只会静默不再覆盖它。要把新路径加进这些规则的射程。
 - 原目录清空后，按目录 walk 再断言文件数下限的用例会落到下限以下。让它改扫新目录，不要只给 walk 加容错。
 
-**改写 CI 共享批池里用例的 import 时，要保持传递纯（RFC-643 设计门查出，2026-12-05）**：`scripts/ci/backend-shared-pool.ts` 的 `SHARED_BATCH_POOL_FILES` 里的用例在同一进程批跑，`rfc629-ci-optimization-invariants` 的 RFC-631 纯度检查要求它们的 import 传递闭包不碰 `db/client`（`bun:sqlite`、`chmodSync`）。迁移时让这类用例从纯的叶子文件取函数（shared、模块的 domain），不要取模块根（composition 会把装配连同数据库一起拉进来）。动手前先查要改的用例在不在池里。
+**改写 CI 共享批池里用例的 import 时，要保持传递纯（RFC-643 设计门查出，2026-12-05）**：`scripts/ci/backend-shared-pool.ts` 的 `SHARED_BATCH_POOL_FILES` 里的用例在同一进程批跑，`rfc629-ci-optimization-invariants` 的 RFC-631 纯度检查要求它们的 import 传递闭包不碰 `platform/persistence/sqlite/databaseClient`（`bun:sqlite`、`chmodSync`）。迁移时让这类用例从纯的叶子文件取函数（shared、模块的 domain），不要取模块根（composition 会把装配连同数据库一起拉进来）。动手前先查要改的用例在不在池里。
 
 **用例里调进程级的改写函数也会让文件出批池（RFC-714 实撞，2026-12-17）**：给 `rfc714-rollback-standby.test.ts` 补了一条用 `setLoggerStdoutWriterForTest` 截日志的用例，
 `rfc629-ci-optimization-invariants` 的池同步检查随即红（`banned-call:setLoggerStdoutWriterForTest`）——这类调用改的是整个进程的状态，同进程批跑的文件会互相串。
@@ -3424,7 +3424,7 @@ bun 的 `test` / `beforeAll` / `beforeEach` 默认超时都是 **5s**，而 fixt
 ## 量「同步事务面还剩多少」时，别把 `db/txSync.ts` 自己算进去（RFC-359 实撞，2026-09-11）
 
 想知道 `DbClient` 标注里有多少是真耦合，最直接的办法是整棵 `src/` 替换成中立类型再看 typecheck。
-第一次做时把定义同步事务原语的 `src/db/txSync.ts` 也一起替换了，残留错 **234 条**、其中 175 条是
+第一次做时把定义同步事务原语的 `src/db/txSync.ts`（RFC-733 起为 `src/platform/persistence/sqlite/txSync.ts`）也一起替换了，残留错 **234 条**、其中 175 条是
 `TS2339 Property … does not exist on type 'never'`，看上去像「同步事务面污染了几十个文件」。
 
 其实是自伤：`DbTxSync = Parameters<Parameters<DbClient['transaction']>[0]>[0]`，`DbClient` 一换成
@@ -3871,7 +3871,7 @@ Bun 按路径确定性分配，每个文件仍恰好跑一次，覆盖面不变�
 整笔重来。bun:sqlite 把它抛成 `SQLiteError: database is locked`，字面上和「超时了」一模一样，
 极易误诊成「锁竞争，加大 timeout 就行」。
 
-所以本仓的写事务一律走 `dbTxSync`（`packages/backend/src/db/txSync.ts`），它用
+所以本仓的写事务一律走 `dbTxSync`（`packages/backend/src/platform/persistence/sqlite/txSync.ts`），它用
 `{ behavior: 'immediate' }` 让 `BEGIN IMMEDIATE` **在取读快照之前**就预占 writer——拿不到就
 老老实实等 `busy_timeout`，永远不会走到升级失败那条路。裸 `db.transaction(fn)` 是 deferred，
 **哪怕回调体完全同步**也照样有这个洞。
@@ -4220,7 +4220,7 @@ SQLite 会话是进程内单写者租约 + `BEGIN IMMEDIATE`，它串的是**事
   两个引擎都要测。
 - `holdAggregateRoot` 这类「占住聚合根撑开窗口」的手法在这条路径上**用不了**：SQLite 的
   `dbTxSync` 一旦检测到别人的显式事务开着就直接抛 `CrossContextTransactionError`
-  （`src/db/txSync.ts:38`）——占住中立事务不是把参与者挡住排队，是**把它打死**。
+  （`src/platform/persistence/sqlite/txSync.ts` 的 `dbTxSync` 入口）——占住中立事务不是把参与者挡住排队，是**把它打死**。
   这类路径要找两个引擎都成立的确定性交错点（例如注册的策略回调，两侧都恰好 await 它一次）。
 
 ## 守卫的 `absent` 锚点只写强侧的字面量，会把「换个名字做同一件事」误判成「没做」（2026-09-07 实撞）

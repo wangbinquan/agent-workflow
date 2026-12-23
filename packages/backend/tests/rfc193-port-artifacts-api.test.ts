@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { type DbClient } from '../src/db/client'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { archivePortArtifacts } from '@/modules/task-execution/composition/portArtifacts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -348,7 +348,7 @@ describe('RFC-193 route source lock', () => {
       'utf8',
     )
     expect(src).toContain('taskExecutionReadModels.portArtifacts.find')
-    expect(src).not.toMatch(/@\/db|drizzle-orm/)
+    expect(src).not.toMatch(/@\/platform\/persistence\/sqlite\/|drizzle-orm/)
     // RFC-285 B1：不可见分支必须与 missing 分支同形 404（旧 403 task-not-visible
     // 已退役且不得回潮）。
     expect(src).toContain("throw new NotFoundError('task-not-found'")

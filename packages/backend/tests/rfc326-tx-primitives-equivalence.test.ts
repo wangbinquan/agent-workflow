@@ -37,7 +37,8 @@ import {
   type NodeRunTransitionEvent,
 } from '@agent-workflow/shared'
 
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import {
   transitionNodeRunStatus,
   transitionNodeRunStatusTx,

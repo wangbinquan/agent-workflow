@@ -245,7 +245,9 @@ function applicationOffender(path: string, specifier: string): boolean {
   if (target === null) return specifier === 'hono' || specifier.startsWith('drizzle-orm')
   return (
     /^modules\/identity-access\/(?:infrastructure|composition|inbound)(?:\/|$)/.test(target) ||
-    /^(?:auth|db|routes|ws|platform\/websocket|mcp|platform\/mcp|services)\//.test(target)
+    /^(?:auth|platform\/persistence\/sqlite|routes|ws|platform\/websocket|mcp|platform\/mcp|services)\//.test(
+      target,
+    )
   )
 }
 
@@ -255,11 +257,11 @@ function intoOtherModule(path: string, specifier: string): boolean {
   return target !== null && /^modules\//.test(target) && !target.startsWith(IA)
 }
 
-/** What the module root must not load (②): `db/`, `ws/`, the inbound routes and the OIDC adapters. */
+/** What the module root must not load (②): `platform/persistence/sqlite/`, `ws/`, the inbound routes and the OIDC adapters. */
 function rootOffender(path: string, specifier: string): boolean {
   const target = targetOf(path, specifier) ?? ''
   return (
-    /^(?:db|ws|platform\/websocket)(?:\/|$)/.test(target) ||
+    /^(?:platform\/persistence\/sqlite|ws|platform\/websocket)(?:\/|$)/.test(target) ||
     /^modules\/identity-access\/(?:inbound|infrastructure\/oidc)(?:\/|$)/.test(target)
   )
 }
@@ -538,7 +540,7 @@ describe('RFC-639 ⑤ 负对照：本文件的判据认得出伪造的违例', (
       "import { createAuthRuntimeFor } from '../composition'",
       "import type { Config } from '@/modules/system-operations/public/queries'",
       "const lazy = () => import('../infrastructure/passwords')",
-      "mock.module('@/db/client', () => ({}))",
+      "mock.module('@/platform/persistence/sqlite/databaseClient', () => ({}))",
       "const quoted = 'from \\'@/auth/passwords\\''",
     ].join('\n')
     const found = specifiers(path, fabricated)
@@ -546,13 +548,13 @@ describe('RFC-639 ⑤ 负对照：本文件的判据认得出伪造的违例', (
       '../composition',
       '@/modules/system-operations/public/queries',
       '../infrastructure/passwords',
-      '@/db/client',
+      '@/platform/persistence/sqlite/databaseClient',
     ])
     expect(found.map((specifier) => targetOf(path, specifier))).toEqual([
       IA + 'composition',
       'modules/system-operations/public/queries',
       IA + 'infrastructure/passwords',
-      'db/client',
+      'platform/persistence/sqlite/databaseClient',
     ])
   })
 
@@ -578,7 +580,7 @@ describe('RFC-639 ⑤ 负对照：本文件的判据认得出伪造的违例', (
       '../composition',
       '../infrastructure/passwords',
       '../inbound/http/authRoutes',
-      '@/db/client',
+      '@/platform/persistence/sqlite/databaseClient',
       '@/platform/websocket/revalidation',
       '@/auth/actor',
       'hono',
@@ -610,7 +612,7 @@ describe('RFC-639 ⑤ 负对照：本文件的判据认得出伪造的违例', (
     ).toEqual([])
     const root = IA + 'composition.ts'
     const heavy = [
-      '@/db/client',
+      '@/platform/persistence/sqlite/databaseClient',
       '@/platform/websocket/revalidation',
       './inbound/http/authRoutes',
       './infrastructure/oidc/providerProbe',

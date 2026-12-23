@@ -10,7 +10,7 @@
 //
 // 三条规则（与 RFC-317 outbound census 不重叠：drizzle-orm/hono 包级导入仍由后者记账）：
 //   domain-adapter-import   domain/** 不得 import adapter / vendor / 进程全局；
-//   schema-table-import     application/engine 不得 import `@/db/schema`（表属于 infrastructure）；
+//   schema-table-import     application/engine 不得 import `@/db/schema`（表属于 infrastructure；RFC-733 随 src/db/ 退役，见文末）；
 //   infrastructure-import   domain/application/engine 不得 import 本模块或他模块的 infrastructure/**。
 // 存量逐条入 `MODULE_LAYER_RULE_DEBT`，只降不升；每条点名清偿波次；修掉后必须同批销账。
 //
@@ -18,7 +18,8 @@
 // `@/platform/persistence/sessionTables` 取，上面三条看不见。新增两条按持久化面（`PERSISTENCE_SURFACE`）判：
 //   persistence-surface-import            domain / engine / inbound 不取持久化面（类型与值）；application 不取它的值；
 //   application-persistence-type-import   application 以类型取持久化面——只许 rfc376 KNOWN 精确登记的条目。
-// `schema-table-import` 的 `src/db/schema` 已是墓碑；`inbound-db-import` 与 `domain-adapter-import` 的 `src/db` 仍是活规则。
+// RFC-733：`src/db/` 迁入 `platform/persistence/sqlite/`。`inbound-db-import` 与 `domain-adapter-import` 改认该目录；
+// `schema-table-import` 只认早已删除的 `src/db/schema`，目录不在后永远不会命中，规则删除，由上面两条接管。
 
 import { describe, expect, test } from 'bun:test'
 
@@ -71,26 +72,26 @@ describe('RFC-294 review §B2 —— 模块内分层规则（债务账本元数�
 })
 
 describe('RFC-294 review §B2 —— 负 fixture：三条规则各自咬得动', () => {
-  test('domain 导入 node:fs / @/db 会被报', () => {
+  test('domain 导入 node:fs / SQLite 客户端会被报', () => {
     expect(
       moduleLayerViolations([
         sourceUnit(
           'packages/backend/src/modules/probe/domain/probe.ts',
-          "import { readFileSync } from 'node:fs'\nimport type { DbClient } from '@/db/client'\n",
+          "import { readFileSync } from 'node:fs'\nimport type { DbClient } from '@/platform/persistence/sqlite/databaseClient'\n",
         ),
       ]).map((violation) => violation.specifier),
-    ).toEqual(['@/db/client', 'node:fs'])
+    ).toEqual(['@/platform/persistence/sqlite/databaseClient', 'node:fs'])
   })
 
-  test('application 导入 @/db/schema 会被报，导入 @/db/txSync 事务合同不报', () => {
+  test('application 导入表会被报，导入 txSync 的事务合同不报', () => {
     expect(
       moduleLayerViolations([
         sourceUnit(
           'packages/backend/src/modules/probe/application/probe.ts',
-          "import { tasks } from '@/db/schema'\nimport type { DbTxSync } from '@/db/txSync'\n",
+          "import { tasks } from '@/bootstrap/persistenceSchema'\nimport type { DbTxSync } from '@/platform/persistence/sqlite/txSync'\n",
         ),
       ]).map((violation) => violation.rule),
-    ).toEqual(['schema-table-import'])
+    ).toEqual(['persistence-surface-import'])
   })
 
   test('application / engine 导入 infrastructure 会被报（相对路径与 @/modules 两种写法）', () => {
@@ -113,7 +114,7 @@ describe('RFC-294 review §B2 —— 负 fixture：三条规则各自咬得动',
       moduleLayerViolations([
         sourceUnit(
           'packages/backend/src/modules/probe/composition/probe.ts',
-          "import { tasks } from '@/db/schema'\nimport { store } from '../infrastructure/store'\n",
+          "import { openDb } from '@/platform/persistence/sqlite/databaseClient'\nimport { store } from '../infrastructure/store'\n",
         ),
         sourceUnit(
           'packages/backend/src/modules/probe/application/clean.ts',
@@ -148,7 +149,10 @@ describe('RFC-376 G7 added layer rules', () => {
     const path = 'packages/backend/src/modules/probe/inbound/route.ts'
     expect(
       moduleLayerViolations([
-        sourceUnit(path, "import '@/db'; import '@/modules/other/inbound/handler'"),
+        sourceUnit(
+          path,
+          "import '@/platform/persistence/sqlite/databaseClient'; import '@/modules/other/inbound/handler'",
+        ),
       ]).map((item) => item.rule),
     ).toEqual(['inbound-context-internal-import', 'inbound-db-import'])
     expect(
@@ -229,28 +233,13 @@ describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
       ),
     ).toEqual(['persistence-surface-import'])
   })
-  test('the two src/db table re-exports are surface: application and engine type imports are seen', () => {
-    // RFC-661 implementation gate: `@/db/observation` and `@/db/graphDevelopment` re-export 8 tables; before they joined
-    // the surface, a type import of one from application or engine matched no rule.
-    for (const target of ['@/db/observation', '@/db/graphDevelopment']) {
-      expect(
-        rules(
-          'packages/backend/src/modules/probe/application/ports/probe.ts',
-          `import type { t } from '${target}'`,
-        ),
-      ).toEqual(['application-persistence-type-import'])
-      expect(
-        rules(
-          'packages/backend/src/modules/probe/engine/probe.ts',
-          `import type { t } from '${target}'`,
-        ),
-      ).toEqual(['persistence-surface-import'])
-    }
-    // Only those two joined: the rest of src/db (the client handle) keeps its own rules.
+  test('the SQLite client is not the surface: it has its own rules (rfc349-provider-cutover holds application and engine)', () => {
+    // RFC-733: the two table re-exports that were surface (`src/db/{observation,graphDevelopment}`) had no reader and are
+    // gone; what moved to platform/persistence/sqlite/ exports no table.
     expect(
       rules(
         'packages/backend/src/modules/probe/engine/probe.ts',
-        "import type { DbClient } from '@/db/client'",
+        "import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'",
       ),
     ).toEqual([])
   })
@@ -316,10 +305,10 @@ describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
         ),
       ).toEqual([])
   })
-  test('inbound keeps the src/db rule: the client handle fails as a value and as a type', () => {
+  test('inbound keeps the client rule: the client handle fails as a value and as a type', () => {
     for (const code of [
-      "import { openDb } from '@/db/client'",
-      "import type { DbClient } from '@/db/client'",
+      "import { openDb } from '@/platform/persistence/sqlite/databaseClient'",
+      "import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'",
     ])
       expect(rules('packages/backend/src/modules/probe/inbound/probe.ts', code)).toEqual([
         'inbound-db-import',
@@ -335,8 +324,9 @@ describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
     }
     const value = "import { tablesOf } from '@/platform/persistence/sessionTables'"
     const type = "import type { PersistenceTables } from '@/platform/persistence/sessionTables'"
-    const handle = "import { openDb } from '@/db/client'"
-    const handleType = "import type { DbClient } from '@/db/client'"
+    const handle = "import { openDb } from '@/platform/persistence/sqlite/databaseClient'"
+    const handleType =
+      "import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'"
     const inbound = 'packages/backend/src/modules/probe/inbound/http/routes.ts'
     for (const code of [value, type, handle])
       expect([code, pairs(inbound, code)]).toEqual([code, { route: 1, transport: 0 }])
@@ -352,7 +342,7 @@ describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
           code,
           { route: 0, transport: 1 },
         ])
-    // The client type is erased (only `src/db/` values count); other platform directories are not transports.
+    // The client type is erased (only its values count); other platform directories are not transports.
     expect(pairs(inbound, handleType)).toEqual({ route: 0, transport: 0 })
     expect(pairs('packages/backend/src/platform/events/probe.ts', value)).toEqual({
       route: 0,

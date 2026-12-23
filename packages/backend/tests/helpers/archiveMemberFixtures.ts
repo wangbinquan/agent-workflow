@@ -3,7 +3,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './sqliteDatabase'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { taskFixture, workflowFixture } from './model'

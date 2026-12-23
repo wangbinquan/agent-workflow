@@ -63,7 +63,7 @@ export interface LocalRestoreOperationsInput {
   readonly schemaHistory: SchemaHistoryRuntime
   /** The configured database (the PostgreSQL restore target). */
   readonly databaseConfig: DatabaseConfig
-  /** The live schema a PostgreSQL verification opens its client with (null: this assembly never verifies). */
+  /** The live schema a verification opens its client with (null: this assembly never verifies). */
   readonly liveSchema: RuntimeSchemaBinding | null
   /** Owner participants (bootstrap binds them); every driven restore runs them. */
   readonly normalization: readonly RestoreNormalizationParticipant[]
@@ -118,6 +118,18 @@ async function restoreTestCheckpoint(point: string): Promise<void> {
   if (autoUpgradeTestFailure(point)) throw new Error(`test failure injected at ${point}`)
 }
 
+/** An assembly without the live schema (a daemon) stages, lists and cancels restores; verifying one there is a fault. */
+function verificationSchema(input: LocalRestoreOperationsInput): RuntimeSchemaBinding {
+  return (
+    input.liveSchema ??
+    new Proxy({} as RuntimeSchemaBinding, {
+      get() {
+        throw new Error('restore-verification-unavailable: this assembly cannot verify a restore')
+      },
+    })
+  )
+}
+
 /** One restore mechanism per provider, selected by table (exhaustive over the providers). */
 const RESTORE_GENERATIONS = {
   sqlite: (input: LocalRestoreOperationsInput, checkpoint: (point: string) => Promise<void>) =>
@@ -125,6 +137,7 @@ const RESTORE_GENERATIONS = {
       appHome: input.appHome,
       contract: input.contract,
       schemaHistory: input.schemaHistory,
+      liveSchema: verificationSchema(input),
       normalization: input.normalization,
       members: input.members,
       checkpoint,
@@ -140,15 +153,7 @@ const RESTORE_GENERATIONS = {
       contract: input.contract,
       plan: buildPostgresqlSchemaPlan(input.contract, { schemaHistory: input.schemaHistory }),
       schemaHistory: input.schemaHistory,
-      liveSchema:
-        input.liveSchema ??
-        new Proxy({} as RuntimeSchemaBinding, {
-          get() {
-            throw new Error(
-              'restore-verification-unavailable: this assembly cannot verify a restore',
-            )
-          },
-        }),
+      liveSchema: verificationSchema(input),
       normalization: input.normalization,
       members: input.members,
       checkpoint,

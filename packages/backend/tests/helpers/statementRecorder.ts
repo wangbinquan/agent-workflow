@@ -7,7 +7,7 @@
 // 查询。录制器反过来：让被测代码正常跑，把它**实际执行**的每条语句连同绑定参数
 // 抓下来，再逐条审计。新加的查询自动进入审计面，不需要有人记得补断言。
 //
-// 实现形状照抄 `src/db/client.ts` 的 `instrumentSlowStatements`（bun:sqlite 没有
+// 实现形状照抄 `platform/persistence/sqlite/databaseClient.ts` 的 `instrumentSlowStatements`（bun:sqlite 没有
 // query hook，只能包 `prepare` / `query` / `exec` 三个入口），包括那条踩过的坑：
 // 取值时不能把 receiver 传给 native getter，否则读一次 `columnNames` 就炸。
 

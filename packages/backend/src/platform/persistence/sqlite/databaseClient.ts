@@ -1,35 +1,28 @@
 // SQLite + Drizzle client with epoch-2 head installation and admission.
-// Used by the daemon's main entry; tests use createInMemoryDb().
+// The live schema (tables, row-rule codes, history) is an argument: bootstrap composes it, and this layer never imports
+// the composition root (RFC-545, RFC-733). Tests take the bound form from `tests/helpers/sqliteDatabase.ts`.
 
 import { Database, type Changes } from 'bun:sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { createLogger } from '@/platform/logging/logger'
-import {
-  nativeTableSets,
-  persistenceSchemaBinding,
-  rowRuleCodes,
-} from '@/bootstrap/persistenceSchema'
-import {
-  createSqliteBaseline,
-  ensureSqliteBaselineTemplateFile,
-  installSqliteBaseline,
-  stampHydratedSqliteBaselineMetadata,
-} from '@/bootstrap/persistenceBaseline'
 import { bindSchemaRowRuleErrors } from '@/platform/persistence/schema/rowRules'
+import type { NativeTableSets, RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 import { bindDatabaseHandle } from '@/platform/persistence/sessionTables'
 import { createSqliteCapabilities } from '@/platform/persistence/capabilities'
 import { admitSqliteHistorySync } from '@/platform/persistence/schema/history/admission'
 import { guardSqliteGenerationWrites } from '@/platform/persistence/sqliteGenerationFence'
 import {
+  ensureSqliteBaselineTemplateFile,
+  installSqliteBaseline,
+  stampHydratedSqliteBaselineMetadata,
+} from './baseline'
+import {
   CrossContextTransactionError,
   foreignExplicitTransactionOpen,
   attachTransactionObserver,
 } from './transactionScope'
-export { observeDbTransaction } from './transactionScope'
-
-const schema = nativeTableSets.sqlite
 
 declare const AW_E2E_BUILD: boolean | undefined
 
@@ -43,7 +36,7 @@ export function resolveSqliteSynchronousPragma(
   return 'NORMAL'
 }
 
-export type DbClient = ReturnType<typeof drizzle<typeof schema>>
+export type DbClient = ReturnType<typeof drizzle<NativeTableSets['sqlite']>>
 
 /**
  * RFC-213 — the primary DB failed its integrity gate on open. The daemon fails
@@ -108,7 +101,10 @@ export interface OpenDbOptions {
   observeTransactionMs?: (ms: number) => void
 }
 
-function developmentDatabaseIdentity(opts: OpenDbOptions): string {
+function developmentDatabaseIdentity(
+  liveSchema: RuntimeSchemaBinding,
+  opts: OpenDbOptions,
+): string {
   const path = resolve(opts.path)
   const file = statSync(path)
   return JSON.stringify([
@@ -117,7 +113,7 @@ function developmentDatabaseIdentity(opts: OpenDbOptions): string {
     file.ino,
     file.birthtimeMs,
     // RFC-549: the binary's schema history travels with the live binding this client is bound with.
-    persistenceSchemaBinding.history.head().contract.digest,
+    liveSchema.history.head().contract.digest,
   ])
 }
 
@@ -273,12 +269,29 @@ export function instrumentSlowStatements(
     timed(String(args[0]), origExec)(...args)
 }
 
+/** Bind an already installed SQLite image to the live schema with the same native semantics as openDb. */
+export function bindSqliteClient(liveSchema: RuntimeSchemaBinding, sqlite: Database): DbClient {
+  const schema = liveSchema.nativeTables.sqlite
+  normalizeDirectStatementChanges(sqlite)
+  const db = bindDatabaseHandle(
+    drizzle(sqlite, { schema }),
+    schema,
+    createSqliteCapabilities(),
+    liveSchema,
+  )
+  bindSchemaRowRuleErrors(db, liveSchema.rowRuleCodes)
+  guardForeignStatements(sqlite, db as object)
+  return db
+}
+
 /**
  * Open the daemon's primary database. Creates the parent directory if missing,
  * applies WAL + busy_timeout per design.md §11, runs a fail-closed integrity
- * gate (RFC-213), and applies all pending Drizzle migrations.
+ * gate (RFC-213), installs the head into an empty database and admits any other by its schema history.
  */
-export function openDb(opts: OpenDbOptions): DbClient {
+export function openDb(liveSchema: RuntimeSchemaBinding, opts: OpenDbOptions): DbClient {
+  const history = liveSchema.history
+  const baseline = () => ({ head: history.head(), metaTables: history.metaTables })
   mkdirSync(dirname(opts.path), { recursive: true })
 
   // RFC-635 Track B1: in test runs with AW_TEST_FIXTURE_CACHE_DIR, copy the pre-migrated
@@ -294,7 +307,7 @@ export function openDb(opts: OpenDbOptions): DbClient {
     !existsSync(`${opts.path}-shm`)
   ) {
     try {
-      const templatePath = ensureSqliteBaselineTemplateFile()
+      const templatePath = ensureSqliteBaselineTemplateFile(baseline())
       if (templatePath) {
         copyFileSync(templatePath, opts.path)
         seededFromTemplate = true
@@ -348,7 +361,7 @@ export function openDb(opts: OpenDbOptions): DbClient {
   let developmentIdentity: string | undefined
   try {
     if (opts.developmentIntegrity !== undefined && !opts.skipMigrations) {
-      developmentIdentity = developmentDatabaseIdentity(opts)
+      developmentIdentity = developmentDatabaseIdentity(liveSchema, opts)
     }
   } catch (error) {
     sqlite.close()
@@ -393,19 +406,11 @@ export function openDb(opts: OpenDbOptions): DbClient {
     console.info('[dev] reusing database integrity check for source reload')
   }
 
-  normalizeDirectStatementChanges(sqlite)
-  const db = bindDatabaseHandle(
-    drizzle(sqlite, { schema }),
-    schema,
-    createSqliteCapabilities(),
-    persistenceSchemaBinding,
-  )
-  bindSchemaRowRuleErrors(db, rowRuleCodes)
-  guardForeignStatements(sqlite, db as object)
+  const db = bindSqliteClient(liveSchema, sqlite)
   try {
     if (!opts.skipMigrations) {
       if (seededFromTemplate) {
-        stampHydratedSqliteBaselineMetadata(sqlite, {
+        stampHydratedSqliteBaselineMetadata(baseline(), sqlite, {
           bootstrap: 'required',
           generationId: opts.generationId,
         })
@@ -414,9 +419,11 @@ export function openDb(opts: OpenDbOptions): DbClient {
           .query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
           .all()
         if (!objects.length)
-          installSqliteBaseline(sqlite, { bootstrap: 'required', generationId: opts.generationId })
+          installSqliteBaseline(baseline(), sqlite, {
+            bootstrap: 'required',
+            generationId: opts.generationId,
+          })
       }
-      const history = persistenceSchemaBinding.history
       admitSqliteHistorySync(sqlite, { binary: history.head(), metaTables: history.metaTables })
       sqlite.exec('PRAGMA foreign_keys = ON')
     } else {
@@ -443,33 +450,4 @@ export function openDb(opts: OpenDbOptions): DbClient {
     }
     throw err
   }
-}
-
-export interface CreateInMemoryDbOptions {
-  /**
-   * RFC-221: historical tests model an already-administered installation ('ready', the default: the first
-   * administrator is marked complete); bootstrap-specific tests opt into the fresh-install state ('required').
-   */
-  bootstrap?: 'ready' | 'required'
-}
-
-/** Hydrate an independent epoch-2 baseline with install-only seeds and one active generation. */
-export function createInMemoryDb(opts: CreateInMemoryDbOptions = {}): DbClient {
-  const sqlite = createSqliteBaseline(opts)
-  guardSqliteGenerationWrites(sqlite)
-  return bindSqliteClient(sqlite)
-}
-
-/** Bind an already installed SQLite image with the same native semantics as openDb. */
-export function bindSqliteClient(sqlite: Database): DbClient {
-  normalizeDirectStatementChanges(sqlite)
-  const db = bindDatabaseHandle(
-    drizzle(sqlite, { schema }),
-    schema,
-    createSqliteCapabilities(),
-    persistenceSchemaBinding,
-  )
-  bindSchemaRowRuleErrors(db, rowRuleCodes)
-  guardForeignStatements(sqlite, db as object)
-  return db
 }

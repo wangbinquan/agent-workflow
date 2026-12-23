@@ -4,7 +4,7 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openDb } from '../src/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import {
   createPostgresqlDatabaseRuntime,
   type PostgresqlPool,

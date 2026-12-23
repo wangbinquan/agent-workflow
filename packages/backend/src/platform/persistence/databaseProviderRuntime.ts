@@ -18,8 +18,13 @@ import { PostgresqlDatabaseConfigSchema, SqliteDatabaseConfigSchema } from '@age
 
 import { unhandledDatabaseProvider, type DatabaseProvider } from './databaseProviders'
 import type { DatabaseConfig, DatabaseRuntimeTelemetry } from '@agent-workflow/shared'
-import { DbCorruptionError, openDb, type DbClient, type OpenDbOptions } from '@/db/client'
-import { quickCheckDbFile } from '@/db/integrity'
+import {
+  DbCorruptionError,
+  openDb,
+  type DbClient,
+  type OpenDbOptions,
+} from '@/platform/persistence/sqlite/databaseClient'
+import { quickCheckDbFile } from '@/platform/persistence/sqlite/integrity'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createPostgresqlDatabaseOperationalAdapter,
@@ -195,7 +200,7 @@ export interface ResolveDatabaseProviderRuntimeOptions {
   readonly generationPointerPath: string
   readonly operationsRoot: string
   readonly contract: LogicalSchemaContract
-  /** RFC-545: the live schema bootstrap composed; the PostgreSQL client is built with it. */
+  /** RFC-545: the live schema bootstrap composed; the provider's client is built with it. */
   readonly liveSchema: RuntimeSchemaBinding
   readonly env?: Readonly<Record<string, string | undefined>>
   /** Infrastructure test seam; production uses Bun.SQL. */
@@ -305,7 +310,7 @@ export function requireDatabaseConfig(
 }
 
 function composeSqliteProviderRuntime(
-  options: { readonly sqlitePath?: string },
+  options: { readonly liveSchema: RuntimeSchemaBinding; readonly sqlitePath?: string },
   generation: ResolvedDatabaseGeneration,
   initialClient: DbClient | null,
 ): SqliteDatabaseProviderRuntime {
@@ -328,7 +333,11 @@ function composeSqliteProviderRuntime(
     }),
     telemetry: () => Object.freeze({ version: 1, provider: 'sqlite', poolWait: null }),
     openClient(input: Omit<OpenDbOptions, 'path'>) {
-      return (client ??= openDb({ ...input, path, generationId: generation.payload.generationId }))
+      return (client ??= openDb(options.liveSchema, {
+        ...input,
+        path,
+        generationId: generation.payload.generationId,
+      }))
     },
     liveWriteHorizon: closedLiveWriteHorizon(),
     writeFence: Object.freeze({
@@ -443,6 +452,7 @@ export function adoptPreparedDatabaseProviderRuntime(
   if (prepared.provider === 'sqlite') {
     return composeSqliteProviderRuntime(
       {
+        liveSchema: options.liveSchema,
         sqlitePath:
           generation.source === 'epoch2-pointer'
             ? pointerSqlitePath(options, generation.pointer)
@@ -496,8 +506,8 @@ const runtimeMechanisms: Readonly<
   >
 > = {
   sqlite: {
-    resolve: (_options, generation, sqlitePath) =>
-      composeSqliteProviderRuntime({ sqlitePath }, generation, null),
+    resolve: ({ liveSchema }, generation, sqlitePath) =>
+      composeSqliteProviderRuntime({ liveSchema, sqlitePath }, generation, null),
     location: (_config, path, appHome) => ({
       kind: 'sqlite-file',
       relativePath: relative(appHome, path),
@@ -781,7 +791,7 @@ export async function prepareEpoch2DatabaseProviderRuntime(
         }
       }
     } else await options.beforeSqliteOpen?.()
-    const client = openDb({
+    const client = openDb(options.liveSchema, {
       ...options.sqliteOptions,
       path,
       generationId,
@@ -791,7 +801,11 @@ export async function prepareEpoch2DatabaseProviderRuntime(
       if (developmentIntegrity && integrityChecked)
         developmentIntegrity.validatedDatabase = integrityIdentity()
       const generation = operationalGeneration(publish(), options.contract.digest)
-      const runtime = composeSqliteProviderRuntime({ sqlitePath: path }, generation, client)
+      const runtime = composeSqliteProviderRuntime(
+        { liveSchema: options.liveSchema, sqlitePath: path },
+        generation,
+        client,
+      )
       return {
         provider: 'sqlite',
         runtime,

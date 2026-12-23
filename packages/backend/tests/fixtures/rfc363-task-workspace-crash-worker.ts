@@ -13,7 +13,7 @@ import {
   type DatabaseConfig,
   SYSTEM_USER_ID,
 } from '@agent-workflow/shared'
-import { openDb } from '@/db/client'
+import { openDb } from '../helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'

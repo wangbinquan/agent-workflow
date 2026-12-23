@@ -12,7 +12,7 @@ import type { PostgresqlProviderBackupError } from '@/modules/system-operations/
 import { createPostgresqlBackup as createPostgresqlProviderBackup } from './helpers/backups'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
 import { readLogicalDatabaseBackupEnvelope } from '@/platform/persistence/logicalDatabaseExport'
 import { verifyEpochMetadataSnapshot } from '@/platform/persistence/schema/history/metadataSnapshot'

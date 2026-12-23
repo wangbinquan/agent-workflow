@@ -206,7 +206,12 @@ describe('RFC-349 resource-limit provider seam', () => {
     const service = source('src/modules/task-execution/application/resourceLimitEnforcement.ts')
     // RFC-359 W7：两个 provider 共用同一份实现，所以这里读的就是那一份中立文件。
     const adapter = source('src/modules/task-execution/infrastructure/taskResourceLimitFacts.ts')
-    for (const forbidden of ["from '@/db/", "from 'drizzle-orm'", '.select(', '.update(']) {
+    for (const forbidden of [
+      "from '@/platform/persistence/sqlite/",
+      "from 'drizzle-orm'",
+      '.select(',
+      '.update(',
+    ]) {
       expect(service).not.toContain(forbidden)
     }
     expect(adapter).not.toContain('as DbClient')

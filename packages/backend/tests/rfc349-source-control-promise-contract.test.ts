@@ -27,9 +27,9 @@ describe('RFC-349 source-control Promise contract', () => {
     ]
     for (const path of neutralFiles) {
       const source = read(path)
-      expect(source).not.toContain("from '@/db/client'")
+      expect(source).not.toContain("from '@/platform/persistence/sqlite/databaseClient'")
       expect(source).not.toContain("from '@/db/schema'")
-      expect(source).not.toContain("from '@/db/txSync'")
+      expect(source).not.toContain("from '@/platform/persistence/sqlite/txSync'")
       expect(source).not.toContain('PostgresqlDatabaseClient')
     }
 

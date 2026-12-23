@@ -27,7 +27,8 @@ import { tmpdir } from 'node:os'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createInMemoryDb, type DbClient } from '../../src/db/client'
+import { createInMemoryDb } from '../helpers/sqliteDatabase'
+import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
 import {
   composeDatabaseMigrationModule,
   createFileDatabaseConfiguration,

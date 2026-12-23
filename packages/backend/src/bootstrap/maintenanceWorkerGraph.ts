@@ -35,7 +35,7 @@ import {
 } from '@/modules/task-execution/composition/workspacePreparationMaintenance'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { createTokenCallAudit } from '@/modules/identity-access/composition'
-import { openDb } from '@/db/client'
+import { openDb } from '@/platform/persistence/sqlite/databaseClient'
 import { composeIntentApplyRecoveryScene } from '@/modules/intent/composition/applyMaintenance'
 import { composeIntentApplyArtifactLifecycle } from '@/modules/intent/composition/apply'
 import {
@@ -211,7 +211,7 @@ const MAINTENANCE_WORKER_ADAPTERS = {
     observe,
     registerConnectionClose,
   }: AdapterInput<Extract<Request, { dbPath: string }>>): MaintenanceWorkerAdapter {
-    const db = openDb({
+    const db = openDb(persistenceSchemaBinding, {
       path: parsed.dbPath,
       migrationsFolder: parsed.migrationsFolder,
       skipMigrations: true,

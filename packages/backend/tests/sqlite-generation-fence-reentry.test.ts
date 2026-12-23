@@ -9,8 +9,8 @@
 
 import { expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
-import { instrumentSlowStatements } from '@/db/client'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
+import { instrumentSlowStatements } from '@/platform/persistence/sqlite/databaseClient'
 import { guardSqliteGenerationWrites } from '@/platform/persistence/sqliteGenerationFence'
 
 /** The Bun 1.3.x shape: `query()` resolves `this.prepare` at call time. */

@@ -10,7 +10,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { Actor } from '../application/ports/actor'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import {
   ConflictError,

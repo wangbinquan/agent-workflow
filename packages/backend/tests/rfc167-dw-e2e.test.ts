@@ -38,7 +38,8 @@ import {
   WorkflowDefinitionSchema,
 } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { createResumeEngine } from './helpers/resumeEngine'
 import { loadWorkgroupTaskState } from './helpers/legacyWorkgroupState'

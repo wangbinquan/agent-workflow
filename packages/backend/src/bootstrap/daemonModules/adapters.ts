@@ -8,7 +8,7 @@ import {
 } from '@/modules/system-operations/composition/maintenanceDisk'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { DaemonProviderCoreAdapters } from './providerCore'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
 import {

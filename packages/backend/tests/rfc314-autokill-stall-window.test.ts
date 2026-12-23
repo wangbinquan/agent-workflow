@@ -23,7 +23,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { ulid } from 'ulid'
 
-import { createInMemoryDb } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 import { findStalledRunningChildren } from '../src/modules/task-execution/application/recovery/heartbeatKill'

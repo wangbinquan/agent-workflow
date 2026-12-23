@@ -4,7 +4,7 @@ import { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import { SchemaHistoryError } from '@/platform/persistence/schema/history/types'
 const roots: string[] = []
 const path = () => {

@@ -25,7 +25,7 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
     expect(source).toContain('TaskClarifyRepairPort')
     expect(source).toContain('TaskReviewRepairPort')
     expect(source).toContain('CollaborationRuntimeMechanics')
-    expect(source).not.toContain("from '@/db/client'")
+    expect(source).not.toContain("from '@/platform/persistence/sqlite/databaseClient'")
     expect(source).not.toContain('clarifyRounds')
     expect(source).not.toContain('docVersions')
     expect(source).not.toContain('sqlite')
@@ -148,7 +148,7 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
     expect(adapter).not.toContain('ensureHostWorkflow')
     expect(adapter).toContain("prepared.subject.subject.kind === 'workflow'")
     expect(adapter).not.toContain('StartTaskSchema.parse')
-    expect(adapter).not.toContain("from '@/db/client'")
+    expect(adapter).not.toContain("from '@/platform/persistence/sqlite/databaseClient'")
     expect(adapter).not.toContain('createSqliteChildExecutionLaunchOperations')
     expect(port).toContain('readonly frozenWorkflowVersion: number')
     expect(participants).toMatch(

@@ -9,7 +9,7 @@ import ts from 'typescript'
 // ---------------------------------------------------------------------------
 
 export const TRANSACTION_PRIMITIVES: Readonly<Record<string, string>> = {
-  'db/txSync.ts':
+  'platform/persistence/sqlite/txSync.ts':
     'RFC-093 的同步事务原语 `dbTxSync` 的定义处：它就是那个包住 bun:sqlite 同步包装器的地方' +
     '（在类型层把返回 promise 的回调塌成 never、运行期对 thenable 抛错回滚，并补 { behavior: "immediate" }）。' +
     '它自己必须调驱动的 db.transaction，否则无从实现。它的**调用点**由 rfc359-sync-transaction-highwater 单独清点。',
@@ -147,7 +147,6 @@ export function countUnattendedVoidPromises(
 export function isNeutralQueryWiringPath(path: string): boolean {
   return (
     path.startsWith('platform/persistence/') ||
-    path.startsWith('db/') ||
     path === 'bootstrap/persistenceSchema.ts' ||
     /\/infrastructure\/persistence\/schema\.ts$/.test(path)
   )
@@ -301,7 +300,7 @@ export function sqliteTransactionSource(relativePath: string, content: string): 
   if (/(^|\/)postgresql[^/]*\.ts$/i.test(relativePath)) return null
   const ownsSqlite =
     /(^|\/)sqlite[^/]*\.ts$/i.test(relativePath) ||
-    /from\s+['"](?:@\/db\/client|[^'"]*\/db\/client)['"]/.test(content) ||
+    /from\s+['"](?:[^'"]*\/sqlite|\.)\/databaseClient['"]/.test(content) ||
     /from\s+['"](?:bun:sqlite|drizzle-orm\/bun-sqlite)['"]/.test(content)
   if (!ownsSqlite) return null
 

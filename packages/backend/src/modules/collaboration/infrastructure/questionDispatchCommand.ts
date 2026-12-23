@@ -15,7 +15,7 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // `clarify/autoDispatchStore.ts` 早在启动的静态闭包里），只有入口本身在第一次派发时载入。
 
 import type { Actor } from '../application/ports/actor'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'
 import type { QuestionDispatchCommandPort } from '@/modules/collaboration/application/ports/questionDispatchCommand'

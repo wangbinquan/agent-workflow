@@ -27,8 +27,8 @@ describe('RFC-349 Resource Catalog T4 resource-scope access participant', () => 
     )
     expect(source).toContain('eq(resourceGrants.resourceType, scope.kind)')
     expect(source).toContain('await transaction')
-    expect(source).not.toContain("from '@/db/client'")
-    expect(source).not.toContain("from '@/db/txSync'")
+    expect(source).not.toContain("from '@/platform/persistence/sqlite/databaseClient'")
+    expect(source).not.toContain("from '@/platform/persistence/sqlite/txSync'")
     expect(source).not.toContain('PostgresqlDatabaseClient')
     expect(source).not.toContain(' as ')
 

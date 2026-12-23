@@ -26,6 +26,7 @@ import {
   moduleLayerViolations,
   persistenceTableExports,
   PERSISTENCE_SURFACE,
+  SQLITE_CLIENT_ROOT,
   transportRootTableImports,
   stronglyConnected,
 } from './rfc294Gates'
@@ -585,8 +586,8 @@ describe('RFC-376 G8 composition mechanisms', () => {
   test.each([
     'drizzle-orm',
     'drizzle-orm/sqlite-core',
-    '@/db/schema',
-    '@/db/txSync',
+    '@/platform/persistence/sqlite/databaseClient',
+    '@/platform/persistence/sqlite/txSync',
     'bun:sqlite',
     'node:fs',
     'fs/promises',
@@ -611,7 +612,10 @@ describe('RFC-376 G8 composition mechanisms', () => {
   test('transitive wildcard barrels expose DB mechanisms and handle cycles', () => {
     const extra = [
       unit('platform/barrel.ts', "export * from './next'"),
-      unit('platform/next.ts', "export * from './barrel'; export * from '@/db/schema'"),
+      unit(
+        'platform/next.ts',
+        "export * from './barrel'; export * from '@/platform/persistence/sqlite/databaseClient'",
+      ),
     ]
     expect(
       compositionForbiddenFiles(
@@ -628,27 +632,36 @@ describe('RFC-376 G8 composition mechanisms', () => {
   })
   test('type-only DB handles and type-only wildcard barrels are wiring', () => {
     for (const code of [
-      "import type { DbClient } from '@/db/client'",
-      "import { type DbClient } from '@/db/client'",
+      "import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'",
+      "import { type DbClient } from '@/platform/persistence/sqlite/databaseClient'",
       "import type { PersistenceTables } from '@/platform/persistence/sessionTables'",
       "import type { Table } from '@/platform/barrel'",
     ])
       expect(
         compositionForbiddenFiles(
           fixture('modules/a/composition.ts', code, [
-            unit('platform/barrel.ts', "export * from '@/db/schema'"),
+            unit(
+              'platform/barrel.ts',
+              "export * from '@/platform/persistence/sqlite/databaseClient'",
+            ),
           ]),
         ),
       ).toEqual([])
     expect(
       compositionForbiddenFiles(
-        fixture('modules/a/composition.ts', "import { table } from '@/db/schema'"),
+        fixture(
+          'modules/a/composition.ts',
+          "import { openDb } from '@/platform/persistence/sqlite/databaseClient'",
+        ),
       ),
     ).toHaveLength(1)
     expect(
       compositionForbiddenFiles(
         fixture('modules/a/composition.ts', "import { x } from '@/platform/barrel'", [
-          unit('platform/barrel.ts', "export type * from '@/db/schema'; export const x = 1"),
+          unit(
+            'platform/barrel.ts',
+            "export type * from '@/platform/persistence/sqlite/databaseClient'; export const x = 1",
+          ),
         ]),
       ),
     ).toEqual([])
@@ -813,7 +826,7 @@ describe('RFC-376 G9 deployment branches', () => {
 describe('RFC-376 C6 wildcard barrels', () => {
   test.each([
     "export * from 'drizzle-orm'",
-    "export type * from '@/db/schema'",
+    "export type * from '@/platform/persistence/sqlite/databaseClient'",
     "export * from '@/modules/a/domain/model'",
   ])('forbidden barrel %s', (code) => {
     expect(exportStarBarrels(fixture('services/barrel.ts', code))).toHaveLength(1)
@@ -1003,7 +1016,7 @@ describe('RFC-376 counts speed bump', () => {
 })
 
 // RFC-661 (RFC-294 S19; review-2026-12-06 F32): `PERSISTENCE_SURFACE` names files by path; this proves every file that
-// exports or re-exports a table object is one of them, under `src/db/` (its own rules), or a listed composition root.
+// exports or re-exports a table object is one of them or a listed composition root (RFC-733: `src/db/` is gone).
 // Composition roots also export assembly functions (server.ts mounts routes through them), so they are not the surface:
 // application cannot take them (`application-composition-import`), and no domain, engine or inbound file does.
 const TABLE_REEXPORTING_COMPOSITION_ROOTS = [
@@ -1066,7 +1079,7 @@ describe('RFC-661 persistence surface completeness', () => {
       [],
     )
   })
-  test('depcheck targets are the persistence surface plus src/db (two copies of one definition)', () => {
+  test('depcheck targets are the persistence surface plus the SQLite client (two copies of one definition)', () => {
     const config = readFileSync(resolve(ROOT, '.dependency-cruiser.cjs'), 'utf8')
     const toPattern = (name: string): RegExp => {
       const start = config.indexOf(`name: '${name}'`)
@@ -1076,8 +1089,9 @@ describe('RFC-661 persistence surface completeness', () => {
     }
     const files = CORPUS.backend.map((source) => source.path)
     const expected = files.filter(
-      (path) => PERSISTENCE_SURFACE.test(path) || path.startsWith(BACKEND_PREFIX + 'db/'),
+      (path) => PERSISTENCE_SURFACE.test(path) || path.startsWith(SQLITE_CLIENT_ROOT),
     )
+    expect(expected).toContain(SQLITE_CLIENT_ROOT + 'databaseClient.ts')
     expect(expected.length).toBeGreaterThanOrEqual(46)
     for (const name of ['no-routes-to-db', 'no-transport-to-db'])
       expect([name, files.filter((path) => toPattern(name).test(path))]).toEqual([name, expected])

@@ -64,7 +64,9 @@ test('platform archive and retention retain only neutral ports and machinery', (
   }
   const adapter = read('modules/task-execution/application/adapters/system-operations-adapter.ts')
   expect(adapter).toContain('import type { DoctorTaskLifecyclePort }')
-  expect(adapter).not.toMatch(/from ['"][^'"]*(?:infrastructure|sessionTables|drizzle-orm|db\/)/)
+  expect(adapter).not.toMatch(
+    /from ['"][^'"]*(?:infrastructure|sessionTables|drizzle-orm|persistence\/sqlite\/)/,
+  )
   expect(read('modules/integration/infrastructure/retentionPhase.ts')).toContain(
     'nonTerminalTaskExists(db, webhookTriggerFires.taskId)',
   )

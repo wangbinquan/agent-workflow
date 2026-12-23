@@ -106,7 +106,7 @@ describe('RFC-627 change classification rules', () => {
       'packages/backend/src/modules/development-automation/infrastructure/persistence/codeHistoryQuerySchema.ts',
       'packages/backend/src/platform/audit/composition/schema.ts',
       'packages/backend/src/platform/audit/infrastructure/migration/v1.ts',
-      'packages/backend/src/db/index.ts',
+      'packages/backend/src/platform/persistence/sqlite/databaseClient.ts',
       'packages/backend/db/migrations/0001.sql',
       'packages/backend/src/bootstrap/epochMigrationBootstrap.ts',
       'packages/backend/src/bootstrap/autoUpgradeOrchestrator.ts',
@@ -198,7 +198,7 @@ describe('RFC-627 change classification rules', () => {
       classifyChangedPaths([
         'STATE.md',
         'packages/frontend/src/App.tsx',
-        'packages/backend/src/db/schema.ts',
+        'packages/backend/src/bootstrap/persistenceSchema.ts',
       ]).mode,
     ).toBe('full')
 
@@ -396,7 +396,8 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
 
   test('queue coalescing: superseded migration push followed by regular code push promotes to full', () => {
     const { git } = makeGit({
-      diffStdout: 'packages/backend/src/db/schema.ts\0packages/frontend/src/App.tsx\0',
+      diffStdout:
+        'packages/backend/src/bootstrap/persistenceSchema.ts\0packages/frontend/src/App.tsx\0',
     })
     const result = resolveCiClassification({
       eventName: 'push',

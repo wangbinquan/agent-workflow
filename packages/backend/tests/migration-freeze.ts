@@ -42,7 +42,7 @@ import type {
   PostgresqlPool,
   PostgresqlTransactionConnection,
 } from '@/platform/persistence/postgresqlRuntime'
-import { guardForeignStatements } from '@/db/client'
+import { guardForeignStatements } from '@/platform/persistence/sqlite/databaseClient'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { rawRows, type RawRowCodecs } from '@/platform/persistence/queryHelpers'
 

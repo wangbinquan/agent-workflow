@@ -23,7 +23,8 @@ import { sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { TaskCatalogVisibility, TaskLaunchOrigin } from '@agent-workflow/shared'
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { launchTestTask } from './helpers/productionTaskLaunch'
 import type { MaterializedSpace } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 

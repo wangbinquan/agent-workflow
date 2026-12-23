@@ -21,8 +21,8 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { createInMemoryDb } from '../src/db/client'
-import { dbTxSync } from '../src/db/txSync'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import { dbTxSync } from '../src/platform/persistence/sqlite/txSync'
 import {
   createAgentMcpReferenceLookup,
   createAgentPluginReferenceLookup,

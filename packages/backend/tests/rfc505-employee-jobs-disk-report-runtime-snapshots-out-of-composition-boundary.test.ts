@@ -114,7 +114,7 @@ const DISK_IMPORTS = [
   'import node:fs: chmodSync, existsSync, readdirSync, rmSync, statSync',
   'import node:fs: Dirent',
   'import node:path: join',
-  'import db/client: DbClient',
+  'import platform/persistence/sqlite/databaseClient: DbClient',
   `import ${SO}/public/types: MaintenanceDiskReport, ReclaimableDiskItem`,
   'import platform/logging/logger: createLogger',
   'import platform/configuration/installationPaths: Paths',

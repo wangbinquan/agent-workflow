@@ -92,9 +92,12 @@ function isBusinessOrTransport(unit: SourceUnit): boolean {
   )
 }
 
+/** The SQLite client by any path, alias or relative. */
+const SQLITE_CLIENT_IMPORT = /from\s+['"][^'"]*\/sqlite\/databaseClient['"]/
+
 function isDatabaseMechanism(specifier: string): boolean {
   return (
-    /^@\/db(?:\/|$)/.test(specifier) ||
+    /^@\/platform\/persistence\/sqlite(?:\/|$)/.test(specifier) ||
     specifier === 'bun:sqlite' ||
     specifier === 'drizzle-orm' ||
     specifier.startsWith('drizzle-orm/')
@@ -288,14 +291,16 @@ describe('RFC-349 provider cutover', () => {
       'packages/backend/src/server.ts',
     ]) {
       expect(
-        databaseMechanismDependencies(sourceUnit(path, "import { client } from '@/db/client'")),
-      ).toEqual([`${path} -> @/db/client :: static-import:value`])
+        databaseMechanismDependencies(
+          sourceUnit(path, "import { client } from '@/platform/persistence/sqlite/databaseClient'"),
+        ),
+      ).toEqual([`${path} -> @/platform/persistence/sqlite/databaseClient :: static-import:value`])
     }
     expect(
       databaseMechanismDependencies(
         sourceUnit(
           'packages/backend/src/modules/orders/infrastructure/orderStore.ts',
-          "import { client } from '@/db/client'",
+          "import { client } from '@/platform/persistence/sqlite/databaseClient'",
         ),
       ),
     ).toEqual([])
@@ -305,22 +310,22 @@ describe('RFC-349 provider cutover', () => {
     const service = sourceUnit(
       'packages/backend/src/services/orders.ts',
       [
-        "import type { DbClient } from '@/db/client'",
-        "export { orders } from '@/db/schema'",
+        "import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'",
+        "export { dbTxSync } from '@/platform/persistence/sqlite/txSync'",
         "const dialect = await import('drizzle-orm/pg-core')",
         "const sqlite = require('bun:sqlite')",
       ].join('\n'),
     )
     expect(databaseMechanismDependencies(service)).toEqual([
-      'packages/backend/src/services/orders.ts -> @/db/client :: static-import:type',
-      'packages/backend/src/services/orders.ts -> @/db/schema :: export:value',
+      'packages/backend/src/services/orders.ts -> @/platform/persistence/sqlite/databaseClient :: static-import:type',
+      'packages/backend/src/services/orders.ts -> @/platform/persistence/sqlite/txSync :: export:value',
       'packages/backend/src/services/orders.ts -> bun:sqlite :: require:value',
       'packages/backend/src/services/orders.ts -> drizzle-orm/pg-core :: dynamic-import:value',
     ])
 
     const adapter = sourceUnit(
       'packages/backend/src/modules/orders/infrastructure/sqliteOrders.ts',
-      "import type { DbClient } from '@/db/client'\n",
+      "import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'\n",
     )
     expect(databaseMechanismDependencies(adapter)).toEqual([])
   })
@@ -379,7 +384,7 @@ describe('RFC-349 provider cutover', () => {
   test('daemon bootstrap selects the verified provider and mounts live migration admission', () => {
     const source = unit('packages/backend/src/bootstrap/daemonStart.ts').text
 
-    expect(source).not.toMatch(/from\s+['"]@\/db\/client['"]/) // provider factory owns SQLite
+    expect(source).not.toMatch(SQLITE_CLIENT_IMPORT) // provider factory owns SQLite
     expect(source).toContain('resolveDatabaseProviderRuntime')
     expect(source).toContain('createDatabaseMigrationDaemonAdmission')
     const application = unit('packages/backend/src/bootstrap/daemonApplication.ts').text
@@ -395,16 +400,16 @@ describe('RFC-349 provider cutover', () => {
   test('standalone CLI bootstraps do not silently reopen SQLite after PostgreSQL cutover', () => {
     const source = unit('packages/backend/src/main.ts').text
 
-    expect(source).not.toMatch(/from\s+['"]\.\/db\/client['"]/) // user/package/ops share provider bootstrap
+    expect(source).not.toMatch(SQLITE_CLIENT_IMPORT) // user/package/ops share provider bootstrap
     expect(source).not.toMatch(/\bopenDb\s*\(/)
     // RFC-427: the command bootstraps moved from `main.ts` to bootstrap/; the same rule follows them.
     const bootstraps = unit('packages/backend/src/bootstrap/commandBootstraps.ts').text
-    expect(bootstraps).not.toMatch(/from\s+['"](?:@|\.\.?)\/db\/client['"]/)
+    expect(bootstraps).not.toMatch(SQLITE_CLIENT_IMPORT)
     expect(bootstraps).not.toMatch(/\bopenDb\s*\(/)
     expect(bootstraps).toContain('prepareDatabaseProviderForBoot')
     // The CLI report owns provider resolution after command extraction. Keep both entry surfaces SQLite-free.
     const report = unit('packages/backend/src/cli/migrationReport.ts').text
-    expect(report).not.toMatch(/from\s+['"](?:@|\.)\/db\/client['"]/)
+    expect(report).not.toMatch(SQLITE_CLIENT_IMPORT)
     expect(report).not.toMatch(/\bopenDb\s*\(/)
     expect(report).toContain('resolveDatabaseProviderRuntime')
     expect(source).toContain('migrationReportCommand')

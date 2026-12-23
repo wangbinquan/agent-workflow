@@ -38,7 +38,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { openDb, type DbClient } from '../src/db/client'
+import { openDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createBackup } from './helpers/backups'
 import {
   RestoreDowngradeError,
@@ -47,7 +48,7 @@ import {
 } from '../src/platform/persistence/sqlite/systemProviderRestore'
 import { writeManifest } from '../src/platform/persistence/sqlite/systemBackupManifest'
 import { tarGz } from '../src/platform/persistence/archive'
-import { quickCheckDbFile } from '../src/db/integrity'
+import { quickCheckDbFile } from '../src/platform/persistence/sqlite/integrity'
 import { readFileSync } from 'node:fs'
 import { restoreCommand } from '../src/cli/restore'
 import { composeLocalSystemOperations } from '../src/modules/system-operations/composition'

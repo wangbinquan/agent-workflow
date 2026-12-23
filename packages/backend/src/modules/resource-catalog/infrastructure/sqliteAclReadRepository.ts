@@ -11,12 +11,12 @@
 // `===` 立刻红。
 //
 // 留在这里的五个 `*InTx` 是真差异：它们吃 `DbTxSync`，跑在 bun:sqlite 单连接的同步显式事务里
-// （`db/txSync.ts`），PostgreSQL 上没有这个形态。`dbTxSync` 归零时它们随之退役。
+// （`sqlite/txSync.ts`），PostgreSQL 上没有这个形态。`dbTxSync` 归零时它们随之退役。
 
 import { first, queryRows } from '@/platform/persistence/queryHelpers'
 import type { AclResourceType } from '@agent-workflow/shared'
 import { eq, inArray } from 'drizzle-orm'
-import type { DbTxSync } from '@/db/txSync'
+import type { DbTxSync } from '@/platform/persistence/sqlite/txSync'
 import type { AclRow } from '../domain/resourceAccess'
 import { ownedAclTable } from './aclReadRepository'
 import { catalogResourcePredicate } from './workflowCatalogPredicate'

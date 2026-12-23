@@ -33,7 +33,7 @@ export const BINARY_ENTRIES = [
   'platform/execution/local/managedProcessLauncherEntry.ts',
   'platform/execution/local/gitCredentialHelper.ts',
   // RFC-633 D6: the SQLite statistics read Worker.
-  'modules/run-observability/infrastructure/statistics/readWorker/statisticsReadWorker.ts',
+  'bootstrap/statisticsReadWorker.ts',
 ].map((path) => BACKEND_PREFIX + path)
 
 export interface ResolvedEdge extends ImportEdge {
@@ -398,7 +398,14 @@ export function platformModulePairs(corpus: GateCorpus): string[] {
 const EFFECT_IMPORT =
   /^(?:(?:node:)?(?:fs(?:\/promises)?|child_process|net|http|https|http2|dgram|tls|dns(?:\/promises)?|worker_threads|cluster)|bun:sqlite)$/
 const FS_PROCESS = /^(?:node:)?(?:fs(?:\/promises)?|child_process)$/
-const DB_IMPORT = /^(?:drizzle-orm(?:\/|$)|bun:sqlite$)|^packages\/backend\/src\/db(?:\/|\.|$)/
+/**
+ * RFC-733: the SQLite client, its transaction entry points and the native SQLite mechanisms beside them. Until then the
+ * client was `src/db/`; every rule that named that folder names this one.
+ */
+export const SQLITE_CLIENT_ROOT = BACKEND_PREFIX + 'platform/persistence/sqlite/'
+const DB_IMPORT = /^(?:drizzle-orm(?:\/|$)|bun:sqlite$)/
+const databaseImport = (target: string): boolean =>
+  DB_IMPORT.test(target) || target.startsWith(SQLITE_CLIENT_ROOT)
 /** RFC-661 (RFC-294 S19): `tablesOf` is the table access entry since `src/db/schema` was deleted; a composition file must not
  * take it by value. Composition still re-exports table definitions (`composition/schema`), so only this entry is added. */
 const SESSION_TABLES = /^packages\/backend\/src\/platform\/persistence\/sessionTables(?:\.ts)?$/
@@ -412,21 +419,18 @@ const SESSION_TABLES = /^packages\/backend\/src\/platform\/persistence\/sessionT
  *   · the table definition files `<context>/infrastructure/persistence/<name>Schema` and their `<context>/composition/schema`
  *     exits, modules and platform mechanisms alike.
  * `persistenceTableExports` finds every file that exports or re-exports a table object; the gate test proves each one is
- * matched here, is under `src/db/` (its own rules) or is a listed composition root. The two `src/db/` table re-exports
- * (`observation`, `graphDevelopment`) are surface too, so type imports of their tables are seen (RFC-661 implementation gate).
- * Persistence mechanisms (migration /
- * epoch vocabulary, providers, dialect, `schema/canonical`, the `PersistenceDb` / `PersistenceTx` handle types) are not
- * the surface.
+ * matched here or is a listed composition root. Persistence mechanisms (migration / epoch vocabulary, providers, dialect,
+ * the SQLite client, `schema/canonical`, the `PersistenceDb` / `PersistenceTx` handle types) are not the surface.
  */
 export const PERSISTENCE_SURFACE =
-  /^packages\/backend\/src\/(?:db\/(?:observation|graphDevelopment)|platform\/persistence\/(?:sessionTables|schema\/(?:tables|drizzle|nativeTables)|migration\/epoch1\/tables)|bootstrap\/persistenceSchema|(?:modules|platform)\/[a-z0-9-]+\/(?:infrastructure\/persistence\/[A-Za-z]*[Ss]chema|composition\/schema))(?:\.ts)?$/
+  /^packages\/backend\/src\/(?:platform\/persistence\/(?:sessionTables|schema\/(?:tables|drizzle|nativeTables)|migration\/epoch1\/tables)|bootstrap\/persistenceSchema|(?:modules|platform)\/[a-z0-9-]+\/(?:infrastructure\/persistence\/[A-Za-z]*[Ss]chema|composition\/schema))(?:\.ts)?$/
 const TABLE_FACTORY = /^(?:materializeDrizzle|materializeTableSets)$/
 function exported(statement: ts.VariableStatement): boolean {
   return (ts.getModifiers(statement) ?? []).some(
     (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
   )
 }
-/** RFC-661: backend files (outside `src/db/`) exporting table objects, with the exported table names. */
+/** RFC-661: backend files exporting table objects, with the exported table names. */
 export function persistenceTableExports(
   corpus: GateCorpus,
 ): ReadonlyMap<string, ReadonlySet<string>> {
@@ -479,9 +483,7 @@ export function persistenceTableExports(
       }
   }
   return new Map(
-    [...names]
-      .filter(([path, set]) => set.size > 0 && !path.startsWith(BACKEND_PREFIX + 'db/'))
-      .sort(([a], [b]) => a.localeCompare(b)),
+    [...names].filter(([, set]) => set.size > 0).sort(([a], [b]) => a.localeCompare(b)),
   )
 }
 /**
@@ -536,14 +538,14 @@ export function transportRootTableImports(corpus: GateCorpus, roots: readonly st
       found.push(`${edge.from.path} -> ${edge.target} :: *`)
   return unique(found)
 }
-/** RFC-661: value edges into `src/db/` (the client handle) and any edge into the persistence surface, as file pairs. */
+/** RFC-661: value edges into the SQLite client's folder and any edge into the persistence surface, as file pairs. */
 export function persistencePairs(corpus: GateCorpus, source: RegExp): string[] {
   return unique(
     corpus.edges
       .filter(
         (edge) =>
           source.test(edge.from.path) &&
-          ((edge.kind === 'value' && edge.target.startsWith(BACKEND_PREFIX + 'db/')) ||
+          ((edge.kind === 'value' && edge.target.startsWith(SQLITE_CLIENT_ROOT)) ||
             PERSISTENCE_SURFACE.test(edge.target)),
       )
       .map((edge) => `${edge.from.path} -> ${edge.target}`),
@@ -635,7 +637,6 @@ export function applicationEffectFiles(corpus: GateCorpus): string[] {
 }
 export type ModuleLayerRule =
   | 'domain-adapter-import'
-  | 'schema-table-import'
   | 'infrastructure-import'
   | 'application-composition-import'
   | 'inbound-db-import'
@@ -659,23 +660,17 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
       const item = { rule, file: edge.from.path, specifier: edge.specifier, edgeKind: edge.kind }
       found.set(`${rule}|${item.file}|${item.specifier}`, item)
     }
-    // `ws/` and `routes/` are gone (RFC-650, RFC-641): those two alternatives are tombstones; `db/` is live.
+    // `ws/` and `routes/` are gone (RFC-650, RFC-641): those two alternatives are tombstones.
     if (
       layer === 'domain' &&
       (FS_PROCESS.test(edge.specifier) ||
         /^(?:hono|drizzle-orm|bun:sqlite)(?:\/|$)/.test(edge.specifier) ||
-        /^packages\/backend\/src\/(?:db|ws|platform\/websocket|routes|server)(?:\/|\.|$)/.test(
+        edge.target.startsWith(SQLITE_CLIENT_ROOT) ||
+        /^packages\/backend\/src\/(?:ws|platform\/websocket|routes|server)(?:\/|\.|$)/.test(
           edge.target,
         ))
     )
       push('domain-adapter-import')
-    // Tombstone: `src/db/schema` was deleted by RFC-395 II-b (2026-10-26); RFC-661's persistence-surface rules below
-    // carry the table rule for application and engine.
-    if (
-      ['application', 'engine'].includes(layer ?? '') &&
-      /^packages\/backend\/src\/db\/schema(?:\/|\.|$)/.test(edge.target)
-    )
-      push('schema-table-import')
     // RFC-661 (RFC-294 S19): domain / engine / inbound take no persistence surface (type or value); application takes
     // none by value, and its type uses are a separate rule so that each one is registered exactly (rfc376 KNOWN). Edges
     // another rule of the same layer already reports are left to it: a module's `infrastructure/` (domain / application /
@@ -702,8 +697,7 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
       !(edge.kind === 'type' && REQUIRED_PORTS.test(to!.rest))
     )
       push('application-composition-import')
-    if (layer === 'inbound' && /^packages\/backend\/src\/db(?:\/|\.|$)/.test(edge.target))
-      push('inbound-db-import')
+    if (layer === 'inbound' && edge.target.startsWith(SQLITE_CLIENT_ROOT)) push('inbound-db-import')
     if (
       layer === 'inbound' &&
       to !== null &&
@@ -735,7 +729,7 @@ export function exportStarBarrels(corpus: GateCorpus): string[] {
         if (specifier === null) return false
         const target = resolveImport(unit.path, specifier, new Set(corpus.byPath.keys()))
         const location = gateModuleLocation(target)
-        return DB_IMPORT.test(target) || (location !== null && !EXACT_PUBLIC.test(location.rest))
+        return databaseImport(target) || (location !== null && !EXACT_PUBLIC.test(location.rest))
       }),
     )
     .map((unit) => unit.path)
@@ -743,7 +737,7 @@ export function exportStarBarrels(corpus: GateCorpus): string[] {
 }
 export function compositionForbiddenFiles(corpus: GateCorpus): string[] {
   const exportsDb = (path: string, seen: Set<string>): boolean => {
-    if (DB_IMPORT.test(path)) return true
+    if (databaseImport(path)) return true
     if (seen.has(path)) return false
     seen.add(path)
     const unit = corpus.byPath.get(path)
@@ -1078,7 +1072,7 @@ const FORBIDDEN_TYPE_NAME = new Set([
   'WeakSet',
 ])
 const FORBIDDEN_TYPE_IMPORT =
-  /^(?:@\/(?:auth|cli|config|db|embed|mcp|platform|routes|server|services|util|ws)(?:\/|$)|drizzle-orm(?:\/|$)|hono(?:\/|$)|node:(?:child_process|fs|path|process)(?:\/|$)|(?:fs|path|process)$)/
+  /^(?:@\/(?:auth|cli|config|embed|mcp|platform|routes|server|services|util|ws)(?:\/|$)|drizzle-orm(?:\/|$)|hono(?:\/|$)|node:(?:child_process|fs|path|process)(?:\/|$)|(?:fs|path|process)$)/
 
 /**
  * RFC-552: the operation contract types an operations entry exposes on purpose (descriptors, aliases, codecs). Inside

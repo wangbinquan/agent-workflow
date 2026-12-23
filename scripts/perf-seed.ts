@@ -18,7 +18,7 @@ import { taskReadColumns } from '../packages/backend/src/modules/task-execution/
 import type { PersistenceInsertValues } from '../packages/backend/src/platform/persistence/singleInsert'
 import { mkdirSync, existsSync, rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { openDb } from '../packages/backend/src/db/client'
+import { openDb } from '../packages/backend/tests/helpers/sqliteDatabase'
 import { createHash } from 'node:crypto'
 import { eq, getTableColumns, gt, type Table } from 'drizzle-orm'
 import type {

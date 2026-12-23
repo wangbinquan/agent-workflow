@@ -19,8 +19,8 @@ import type { AclResourceType, GrantResourceType, WorkflowDefinition } from '@ag
 import { collectWorkflowCallRefs, collectWorkgroupCallRefs } from '@agent-workflow/shared'
 import { and, eq } from 'drizzle-orm'
 import type { Actor } from '../../application/ports/actor'
-import type { DbClient } from '@/db/client'
-import type { DbTxSync } from '@/db/txSync'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
+import type { DbTxSync } from '@/platform/persistence/sqlite/txSync'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import {

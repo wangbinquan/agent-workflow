@@ -258,7 +258,7 @@ function impurities(rel: string, text: string): string[] {
     ) {
       const specifier = node.moduleSpecifier.text
       if (
-        /(?:^|\/)(?:infrastructure|application|composition|inbound)(?:\/|$)|^(?:node:)?(?:fs|fs\/promises|child_process|path|process)$|^(?:drizzle-orm|hono|bun:sqlite|ulid)(?:\/|$)|^@\/(?:db|platform)(?:\/|$)/.test(
+        /(?:^|\/)(?:infrastructure|application|composition|inbound)(?:\/|$)|^(?:node:)?(?:fs|fs\/promises|child_process|path|process)$|^(?:drizzle-orm|hono|bun:sqlite|ulid)(?:\/|$)|^@\/platform(?:\/|$)/.test(
           specifier,
         )
       )

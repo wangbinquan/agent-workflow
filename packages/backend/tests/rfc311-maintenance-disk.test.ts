@@ -31,7 +31,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from 'drizzle-orm'
 
-import { openDb } from '../src/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import {
   cleanupRetiredStores,
   reportDiskReclaimable,

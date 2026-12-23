@@ -39,7 +39,8 @@ import { ulid } from 'ulid'
 
 import { eq } from 'drizzle-orm'
 
-import { createInMemoryDb, openDb, type DbClient } from '../../src/db/client'
+import { createInMemoryDb, openDb } from '../helpers/sqliteDatabase'
+import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
 import { reapOrphanRuns } from '../../src/modules/task-execution/infrastructure/local/orphanRunReap'
 import { taskRecoveryOperations } from '../helpers/taskRecoveryOperations'
 

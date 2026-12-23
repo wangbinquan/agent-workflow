@@ -31,7 +31,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { extractTarGz, tarGz } from '@/platform/persistence/archive'
 import { createBackup, rawCopy } from './helpers/backups'
 import {
@@ -560,6 +560,7 @@ describe('RFC-717 AC-6: the two restore mechanisms judge the same archive the sa
       appHome: join(root, 'sqlite-home'),
       contract,
       schemaHistory: persistenceSchemaBinding.history,
+      liveSchema: persistenceSchemaBinding,
       normalization: [],
       members,
       checkpoint: async () => {},

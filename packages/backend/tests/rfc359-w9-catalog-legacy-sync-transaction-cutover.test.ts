@@ -53,7 +53,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { Actor } from './helpers/auth/actor'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 
 import {
   casGateStatus,

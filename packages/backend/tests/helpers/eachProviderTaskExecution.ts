@@ -90,7 +90,7 @@ import {
 import { composeStandaloneTaskDeletionEffects } from './standaloneTaskDeletionEffects'
 import { ulid } from 'ulid'
 
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { actorOfDirectAuthority } from '@/modules/identity-access/composition/authentication'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'

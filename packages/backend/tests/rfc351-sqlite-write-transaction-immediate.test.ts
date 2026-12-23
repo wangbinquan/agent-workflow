@@ -7,7 +7,7 @@
 //
 // 机制：store 层用的是**裸 deferred** 事务（`db.transaction((tx) => …)`）。它先 SELECT
 // 取读快照，再 INSERT/UPDATE 去升级；只要另一个连接在这中间完成一次短提交，升级就以
-// `SQLITE_BUSY_SNAPSHOT` **立即**失败——`db/txSync.ts:51-57`（RFC-338 AC-2）写明它会
+// `SQLITE_BUSY_SNAPSHOT` **立即**失败——`platform/persistence/sqlite/txSync.ts`（RFC-338 AC-2）写明它会
 // **绕过 busy_timeout**，实测 0ms。裸 `SQLiteError` 不是 `DomainError`，于是
 // `platform/errors/domainErrors.ts` 把它兜成 500 `internal-error`，调用方只看到「内部服务器错误」。
 //
@@ -29,8 +29,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createInMemoryDb, openDb } from '@/db/client'
-import { dbTxSync } from '@/db/txSync'
+import { createInMemoryDb, openDb } from './helpers/sqliteDatabase'
+import { dbTxSync } from '@/platform/persistence/sqlite/txSync'
 import { createDigitalEmployeeAuthoringPersistence } from '@/modules/digital-employee/infrastructure/authoringStore'
 
 const TOOL_ID = 'rfc351-contended'

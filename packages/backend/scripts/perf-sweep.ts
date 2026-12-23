@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from '../tests/helpers/sqliteDatabase'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
   agentFixture,

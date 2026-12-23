@@ -27,7 +27,7 @@ import {
   HEAVY_MAINTENANCE_JOB_KEYS,
   maintenanceJobSpec,
 } from '../packages/backend/src/platform/background/maintenanceCatalog'
-import { openDb } from '../packages/backend/src/db/client'
+import { openDb } from '../packages/backend/tests/helpers/sqliteDatabase'
 import { createMaintenanceRunStore } from '../packages/backend/src/modules/system-operations/infrastructure/maintenanceRunStore'
 import {
   MaintenanceStatusSchema,

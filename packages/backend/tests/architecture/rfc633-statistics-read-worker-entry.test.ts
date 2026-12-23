@@ -3,18 +3,20 @@
 // of the projection needs. This file locks:
 //   - the four registrations name the same existing file (docs/dev-gotchas.md "四处同改", as RFC-457
 //     locks the backup Worker's): `scripts/build-binary.ts` WORKER_ENTRIES (also as the architecture
-//     report reads it), the compiled path and the source URL in `statisticsReadSupervisor.ts`, and
-//     `tests/architecture/rfc294Gates.ts` BINARY_ENTRIES. A missed ① or ② is green in every source
+//     report reads it), the compiled path and the source URL in `bootstrap/statisticsReadWorkerPath.ts`,
+//     and `tests/architecture/rfc294Gates.ts` BINARY_ENTRIES. A missed ① or ② is green in every source
 //     test and ModuleNotFound only in the released binary;
 //   - the Worker's value-import graph, as RFC-389 locks the maintenance Worker's: from the entry it
-//     reaches only run-observability's domain, its application port declarations, its statistics,
-//     projection and persistence infrastructure, and platform persistence, logging and errors, up to
-//     `db/client.ts` (the provider binding every connection is bound through, where the graph stops).
-//     Never the in-memory engine, the composition, the routes, a fact port, another context, or the
-//     main-thread half of the reader (supervisor, proxy, readers, limiter). Type-only imports load
-//     nothing and do not count;
+//     reaches only run-observability's Worker (one composition re-export), its domain, its application
+//     port declarations, its statistics, projection and persistence infrastructure, and platform
+//     persistence, logging and errors, up to `bootstrap/persistenceSchema.ts` (the live schema, which
+//     the entry alone imports, where the graph stops). RFC-733: the connection is bound by platform's
+//     SQLite client, which takes that schema as an argument, so the graph now goes through the client
+//     too. Never the in-memory engine, the rest of the composition, the routes, a fact port, another
+//     context, or the main-thread half of the reader (supervisor, proxy, readers, limiter). Type-only
+//     imports load nothing and do not count;
 //   - the ports are built in one place, as RFC-389's FACTORIES are composed once:
-//     `buildStatisticsReadPorts` calls each port factory once, the entry calls it once, and no other
+//     `buildStatisticsReadPorts` calls each port factory once, the Worker calls it once, and no other
 //     file of the reader builds a port itself;
 //   - nothing imports the entry (its top-level code would run on the importing thread).
 // Negative fixtures prove that each lock is caught.
@@ -30,13 +32,18 @@ const REPO = resolve(import.meta.dir, '..', '..', '..', '..')
 const SRC = resolve(REPO, 'packages', 'backend', 'src')
 const PREFIX = 'packages/backend/src/'
 const READER = 'modules/run-observability/infrastructure/statistics/readWorker/'
-const ENTRY = READER + 'statisticsReadWorker.ts'
+const ENTRY = 'bootstrap/statisticsReadWorker.ts'
+/** Where the entry's compiled path and source URL are stated (safe to import from the main thread). */
+const ENTRY_PATH = 'bootstrap/statisticsReadWorkerPath.ts'
+/** What the entry runs, through its one composition re-export. */
+const WORKER = READER + 'statisticsReadWorker.ts'
+const WORKER_EXPORT = 'modules/run-observability/composition/statisticsReadWorker.ts'
 const SUPERVISOR = READER + 'statisticsReadSupervisor.ts'
 const READ_PORTS = READER + 'readPorts.ts'
 const HANDLER = READER + 'statisticsReadWorkerHandler.ts'
 const LIMITER = 'modules/run-observability/infrastructure/statistics/readLimiter.ts'
-/** The provider binding every connection is bound through: the Worker's graph stops there. */
-const PROVIDER_BINDING = 'db/client.ts'
+/** The live schema every connection is bound to: the Worker's graph stops there, and only the entry reaches it. */
+const LIVE_SCHEMA = 'bootstrap/persistenceSchema.ts'
 /** The reader's main-thread half: a Worker that reached it would start readers of its own. */
 const MAIN_THREAD_ONLY = [SUPERVISOR, READER + 'workerPorts.ts', READER + 'readers.ts', LIMITER]
 /** The port factories `buildStatisticsReadPorts` composes; a port added there adds its factory here. */
@@ -51,7 +58,7 @@ const READ_PORT_FACTORIES = [
 
 const UNITS = backendUnits(REPO)
 const BUILD = readFileSync(resolve(REPO, 'scripts', 'build-binary.ts'), 'utf8')
-const SUPERVISOR_TEXT = readFileSync(resolve(SRC, SUPERVISOR), 'utf8')
+const PATH_TEXT = readFileSync(resolve(SRC, ENTRY_PATH), 'utf8')
 
 const slash = (path: string) => path.split('\\').join('/')
 
@@ -118,7 +125,7 @@ function workerEntriesOf(build: string): string[] {
 function registrationIssues(input: {
   readonly build: string
   readonly binaries: readonly string[]
-  readonly supervisor: string
+  readonly path: string
 }): string[] {
   const issues: string[] = []
   if (!existsSync(resolve(SRC, ENTRY))) issues.push('the entry file is missing')
@@ -126,12 +133,12 @@ function registrationIssues(input: {
   if (!workerEntriesOf(input.build).includes(ENTRY)) issues.push('WORKER_ENTRIES')
   if (!binaryEntries(input.build).includes(PREFIX + ENTRY)) issues.push('report binary entries')
   // ② the compiled path: relative to the entries' common root `src/`
-  if (!input.supervisor.includes(`? './${ENTRY}'`)) issues.push('compiled path')
-  // ③ the source URL: relative to the supervisor
-  const url = /: new URL\('([^']+)', import\.meta\.url\)\.href/.exec(input.supervisor)?.[1]
+  if (!input.path.includes(`? './${ENTRY}'`)) issues.push('compiled path')
+  // ③ the source URL: relative to the file that states it
+  const url = /: new URL\('([^']+)', import\.meta\.url\)\.href/.exec(input.path)?.[1]
   if (
     url === undefined ||
-    slash(relative(SRC, resolve(dirname(resolve(SRC, SUPERVISOR)), url))) !== ENTRY
+    slash(relative(SRC, resolve(dirname(resolve(SRC, ENTRY_PATH)), url))) !== ENTRY
   )
     issues.push('source URL')
   // ④ the architecture gates' roots
@@ -144,13 +151,13 @@ describe('RFC-633 statistics read Worker entry registrations', () => {
     expect(existsSync(resolve(SRC, ENTRY))).toBe(true)
     expect(workerEntriesOf(BUILD)).toContain(ENTRY)
     expect(workerEntriesOf(BUILD).every((entry) => existsSync(resolve(SRC, entry)))).toBe(true)
-    expect(
-      registrationIssues({ build: BUILD, binaries: BINARY_ENTRIES, supervisor: SUPERVISOR_TEXT }),
-    ).toEqual([])
+    expect(registrationIssues({ build: BUILD, binaries: BINARY_ENTRIES, path: PATH_TEXT })).toEqual(
+      [],
+    )
   })
 
   test('negative fixtures: each registration that names another file is caught', () => {
-    const base = { build: BUILD, binaries: BINARY_ENTRIES, supervisor: SUPERVISOR_TEXT }
+    const base = { build: BUILD, binaries: BINARY_ENTRIES, path: PATH_TEXT }
     expect(
       registrationIssues({
         ...base,
@@ -160,7 +167,7 @@ describe('RFC-633 statistics read Worker entry registrations', () => {
     expect(
       registrationIssues({
         ...base,
-        supervisor: SUPERVISOR_TEXT.replace(
+        path: PATH_TEXT.replace(
           `? './${ENTRY}'`,
           "? './modules/run-observability/statisticsReadWorker.ts'",
         ),
@@ -169,7 +176,7 @@ describe('RFC-633 statistics read Worker entry registrations', () => {
     expect(
       registrationIssues({
         ...base,
-        supervisor: SUPERVISOR_TEXT.replace(
+        path: PATH_TEXT.replace(
           "new URL('./statisticsReadWorker.ts'",
           "new URL('../statisticsReadWorker.ts'",
         ),
@@ -192,6 +199,7 @@ function allowedInReadGraph(path: string): boolean {
   const rel = path.slice(PREFIX.length)
   if (MAIN_THREAD_ONLY.includes(rel)) return false
   return (
+    [ENTRY, WORKER_EXPORT, LIVE_SCHEMA].includes(rel) ||
     rel.startsWith('modules/run-observability/domain/') ||
     /^modules\/run-observability\/application\/(?:[A-Za-z-]+\/)*ports\.ts$/.test(rel) ||
     // A kind's query port: its declarations and the row layout its SQL and assembler share.
@@ -202,7 +210,8 @@ function allowedInReadGraph(path: string): boolean {
     rel.startsWith('platform/persistence/') ||
     rel.startsWith('platform/logging/') ||
     rel.startsWith('platform/errors/') ||
-    ['db/client.ts', 'db/transactionScope.ts', 'db/txSync.ts'].includes(rel)
+    // The digest function of the SQLite client's baseline.
+    rel === 'platform/contracts/hash.ts'
   )
 }
 
@@ -256,26 +265,34 @@ function readWorkerGraph(units: readonly SourceUnit[]): {
   if (!byPath.has(entry)) return { reached: [], violations: ['the Worker entry is missing'] }
   const violations: string[] = []
 
-  // Nothing imports the entry.
+  // Nothing imports the entry, and only the entry runs the Worker.
   for (const unit of units) {
-    if (!unit.text.includes('statisticsReadWorker')) continue
-    for (const edge of importEdges(unit))
-      if (resolveImport(unit.path, edge.specifier, paths) === entry)
-        violations.push(`imports the Worker entry: ${unit.path}`)
+    if (!unit.text.includes('tatisticsReadWorker')) continue
+    for (const edge of importEdges(unit)) {
+      const target = resolveImport(unit.path, edge.specifier, paths)
+      if (target === entry) violations.push(`imports the Worker entry: ${unit.path}`)
+      if (
+        (target === PREFIX + WORKER_EXPORT && unit.path !== entry) ||
+        (target === PREFIX + WORKER && unit.path !== PREFIX + WORKER_EXPORT)
+      )
+        violations.push(`imports the Worker: ${unit.path}`)
+    }
   }
 
-  // What the Worker loads, up to the provider binding.
+  // What the Worker loads, up to the live schema.
   const reached = new Set<string>()
   const pending = [entry]
   while (pending.length > 0) {
     const path = pending.pop()!
     if (reached.has(path)) continue
     reached.add(path)
-    if (path === PREFIX + PROVIDER_BINDING) continue
+    if (path === PREFIX + LIVE_SCHEMA) continue
     const unit = byPath.get(path)
     if (unit === undefined) continue
     for (const specifier of valueSpecifiers(unit)) {
       const target = resolveImport(path, specifier, paths)
+      if (target === PREFIX + LIVE_SCHEMA && path !== entry)
+        violations.push(`reaches the live schema past the entry: ${path}`)
       if (byPath.has(target)) pending.push(target)
     }
   }
@@ -296,8 +313,9 @@ function readWorkerGraph(units: readonly SourceUnit[]): {
       callCount(readPorts.source, factory) !== 1
     )
       violations.push(`compose once: ${factory}`)
-  if (callCount(byPath.get(entry)!.source, 'buildStatisticsReadPorts') !== 1)
-    violations.push('the entry builds the ports once')
+  const worker = byPath.get(PREFIX + WORKER)
+  if (worker === undefined || callCount(worker.source, 'buildStatisticsReadPorts') !== 1)
+    violations.push('the Worker builds the ports once')
   for (const unit of units) {
     const reader = unit.path.startsWith(PREFIX + READER) || unit.path === PREFIX + LIMITER
     if (!reader || unit.path === PREFIX + READ_PORTS) continue
@@ -321,32 +339,34 @@ describe('RFC-633 statistics read Worker import graph', () => {
     expect(violations).toEqual([])
     for (const path of [
       ENTRY,
+      WORKER_EXPORT,
+      WORKER,
       READ_PORTS,
       HANDLER,
       READER + 'protocol.ts',
       'modules/run-observability/infrastructure/statistics/statisticsQueries.ts',
       'modules/run-observability/infrastructure/statistics/jobQueries.ts',
       'modules/run-observability/infrastructure/projection/projectionStore.ts',
-      PROVIDER_BINDING,
+      'platform/persistence/sqlite/databaseClient.ts',
+      LIVE_SCHEMA,
     ])
       expect(reached).toContain(PREFIX + path)
     for (const path of [
       ...MAIN_THREAD_ONLY,
       'platform/contracts/processFacts.ts',
       'modules/run-observability/composition/runObservation.ts',
-      'bootstrap/persistenceSchema.ts',
     ])
       expect(reached).not.toContain(PREFIX + path)
     expect(
       reached.filter((path) =>
         /\/modules\/run-observability\/(?:application\/process|inbound|composition)\//.test(path),
       ),
-    ).toEqual([])
+    ).toEqual([PREFIX + WORKER_EXPORT])
   }, 30_000)
 
   test('negative fixtures: a value import of the engine, a fact port, another context or the main-thread half is caught; a type import is not', () => {
     const withImport = (statement: string) =>
-      readWorkerGraph(changed(ENTRY, (text) => `${statement}\n${text}`)).violations
+      readWorkerGraph(changed(WORKER, (text) => `${statement}\n${text}`)).violations
     expect(
       withImport(
         "import { createObservationQueries } from '@/modules/run-observability/application/process/observationQueries'",
@@ -377,6 +397,22 @@ describe('RFC-633 statistics read Worker import graph', () => {
     expect(
       withImport("import type { ProcessTaskFacts } from '@/platform/contracts/processFacts'"),
     ).toEqual([])
+    // RFC-733: the live schema comes from the entry as an argument; the Worker never reaches for it.
+    expect(
+      withImport("import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'"),
+    ).toContain(`reaches the live schema past the entry: ${PREFIX}${WORKER}`)
+    // The entry itself stays as thin.
+    expect(
+      readWorkerGraph(
+        changed(
+          ENTRY,
+          (text) =>
+            `import { composeRunObservation } from '@/modules/run-observability/composition/runObservation'\n${text}`,
+        ),
+      ).violations,
+    ).toContain(
+      `outside the read graph: ${PREFIX}modules/run-observability/composition/runObservation.ts`,
+    )
   }, 30_000)
 
   test('negative fixtures: ports built twice or outside readPorts, and an importer of the entry, are caught', () => {
@@ -398,17 +434,23 @@ describe('RFC-633 statistics read Worker import graph', () => {
       ).violations,
     ).toContain(`builds a port outside readPorts: ${PREFIX}${HANDLER} createProjectionQueries`)
     expect(
-      readWorkerGraph(changed(ENTRY, (text) => `${text}\nbuildStatisticsReadPorts({} as never)\n`))
+      readWorkerGraph(changed(WORKER, (text) => `${text}\nbuildStatisticsReadPorts({} as never)\n`))
         .violations,
-    ).toContain('the entry builds the ports once')
+    ).toContain('the Worker builds the ports once')
+    expect(
+      readWorkerGraph([
+        ...UNITS,
+        sourceUnit(PREFIX + 'bootstrap/rogueStatisticsReads.ts', "import './statisticsReadWorker'"),
+      ]).violations,
+    ).toContain(`imports the Worker entry: ${PREFIX}bootstrap/rogueStatisticsReads.ts`)
     expect(
       readWorkerGraph([
         ...UNITS,
         sourceUnit(
           PREFIX + 'bootstrap/rogueStatisticsReads.ts',
-          "import '@/modules/run-observability/infrastructure/statistics/readWorker/statisticsReadWorker'",
+          "import { runStatisticsReadWorker } from '@/modules/run-observability/composition/statisticsReadWorker'",
         ),
       ]).violations,
-    ).toContain(`imports the Worker entry: ${PREFIX}bootstrap/rogueStatisticsReads.ts`)
+    ).toContain(`imports the Worker: ${PREFIX}bootstrap/rogueStatisticsReads.ts`)
   }, 30_000)
 })

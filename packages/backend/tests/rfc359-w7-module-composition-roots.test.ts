@@ -32,7 +32,7 @@ import { initialDwState } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 
 import type { Actor } from './helpers/auth/actor'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeCapabilityTemplateOperations } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { composeDevelopmentConfigOperationsFor } from '@/modules/development-automation/composition/configOperations'

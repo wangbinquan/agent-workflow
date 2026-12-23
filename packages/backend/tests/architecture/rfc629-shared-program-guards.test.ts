@@ -324,7 +324,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
     expect(findings).toEqual([])
   }, 30_000)
 
-  test('S-10 & RFC-317 T37: zero decorative async or raw SQLite transactions outside db/txSync.ts', () => {
+  test('S-10 & RFC-317 T37: zero decorative async or raw SQLite transactions outside platform/persistence/sqlite/txSync.ts', () => {
     const { backendSharedProgram, backendChecker } = requireBackendLoaded()
     const asyncActual: Record<string, number> = {}
     const rawActual: Record<string, number> = {}
@@ -341,7 +341,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
         : sqliteSource
       const asyncCount = countNonCommentMatches(filtered, /\.transaction\s*\(\s*async\b/g)
       if (asyncCount > 0) asyncActual[rel] = asyncCount
-      if (rel !== 'db/txSync.ts') {
+      if (rel !== 'platform/persistence/sqlite/txSync.ts') {
         const rawCount = countNonCommentMatches(filtered, /\.transaction\s*\(/g)
         if (rawCount > 0) rawActual[rel] = rawCount
       }

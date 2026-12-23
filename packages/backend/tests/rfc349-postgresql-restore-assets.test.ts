@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import { createPostgresqlRestoreGeneration } from '@/modules/system-operations/infrastructure/postgresqlRestoreGeneration'
 import { newRestoreOperation } from '@/modules/system-operations/domain/restoreOperation'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'

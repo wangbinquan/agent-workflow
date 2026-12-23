@@ -40,14 +40,14 @@ const REPO_ROOT = join(import.meta.dirname, '../../..')
  * `util/paths`; the matcher names their current location.
  */
 const FORBIDDEN_INNER_LAYER_IMPORTS =
-  /from ['"](?:node:(?:fs|path)|hono|@\/(?:db|services|routes|server|platform\/configuration\/installationPaths))/
+  /from ['"](?:node:(?:fs|path)|hono|@\/(?:platform\/persistence\/sqlite\/|services|routes|server|platform\/configuration\/installationPaths))/
 /**
  * What the backup / restore routes may not import. The migrations folder (RFC-573) and the installation paths
  * (RFC-574) left `util/`; RFC-574 points the matcher at their current locations, which the `util/` spelling had stopped
  * matching after the first move.
  */
 const FORBIDDEN_ROUTE_IMPORTS =
-  /from ['"](?:node:(?:fs|path)|@\/(?:db|services|server|platform\/configuration\/installationPaths|platform\/persistence\/migration\/migrationsFolder))/
+  /from ['"](?:node:(?:fs|path)|@\/(?:platform\/persistence\/sqlite\/|services|server|platform\/configuration\/installationPaths|platform\/persistence\/migration\/migrationsFolder))/
 const localContext = Object.freeze({}) as LocalSystemOperationContext
 const artifactRef = Object.freeze({}) as RestoreArtifactRef
 
@@ -342,7 +342,7 @@ describe('RFC-346 System Operations contracts', () => {
       "import { readFileSync } from 'node:fs'",
       "import { join } from 'node:path'",
       "import { Hono } from 'hono'",
-      "import { openDb } from '@/db/client'",
+      "import { openDb } from '@/platform/persistence/sqlite/databaseClient'",
       "import { runBackup } from '@/services/backup'",
       "import { mountRoutes } from '@/routes/registry'",
       "import { createServer } from '@/server'",
@@ -352,7 +352,7 @@ describe('RFC-346 System Operations contracts', () => {
     for (const fabricated of [
       "import { Paths } from '@/platform/configuration/installationPaths'",
       'import { resolveMigrationsFolder } from "@/platform/persistence/migration/migrationsFolder"',
-      "import { openDb } from '@/db/client'",
+      "import { openDb } from '@/platform/persistence/sqlite/databaseClient'",
       "import { readFileSync } from 'node:fs'",
     ])
       expect(FORBIDDEN_ROUTE_IMPORTS.test(fabricated), fabricated).toBe(true)

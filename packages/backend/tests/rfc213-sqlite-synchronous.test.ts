@@ -10,7 +10,8 @@ import type { Database } from 'bun:sqlite'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openDb, type DbClient } from '../src/db/client'
+import { openDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 
 const tmps: string[] = []
 function tmp(): string {

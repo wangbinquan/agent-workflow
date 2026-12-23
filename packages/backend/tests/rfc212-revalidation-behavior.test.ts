@@ -21,7 +21,8 @@ import { resolve } from 'node:path'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createLogger } from '../src/platform/logging/logger'
 import { createSession, revokeSession } from './helpers/auth/sessionStore'
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createUser, disableUser, patchUser } from './helpers/userFixture'
 
 import {

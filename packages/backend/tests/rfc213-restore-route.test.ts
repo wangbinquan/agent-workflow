@@ -22,7 +22,8 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openDb, type DbClient } from '../src/db/client'
+import { openDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import type { Actor } from './helpers/auth/actor'
 import {
   AuthorityClaimRegistry,

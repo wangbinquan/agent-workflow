@@ -31,7 +31,8 @@ import {
   DEFAULT_PROTOCOL_RETRY_BUDGET,
 } from '@agent-workflow/shared'
 
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { __resetRecoveryCountersForTest } from '../src/platform/health/recoveryCounters'

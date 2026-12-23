@@ -43,7 +43,7 @@ import { createPortableBackupArchive } from './helpers/backups'
 import { restorePortableDatabaseBackup } from './helpers/portableDatabaseRestore'
 import { extractTarGz, tarGz } from '@/platform/persistence/archive'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { captureEpochMetadata } from '@/platform/persistence/schema/history/metadataSnapshot'
 import { sqliteHistoryConnection } from '@/platform/persistence/schema/history/connection'
 

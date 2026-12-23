@@ -244,7 +244,7 @@ function scan(): string[] {
         continue
       }
       if (!entry.name.endsWith('.ts')) continue
-      if (rel === 'db/txSync.ts') continue // 原语自己的家
+      if (rel === 'platform/persistence/sqlite/txSync.ts') continue // 原语自己的家
       const text = readFileSync(join(SRC, rel), 'utf8')
       // RFC-359 W9 —— 口径修正：`dbTxSync<T>(…)` 也是调用点。
       // 修之前这条正则只认 `dbTxSync(`，于是**带显式泛型参数**的调用整个隐身：全仓 5 处

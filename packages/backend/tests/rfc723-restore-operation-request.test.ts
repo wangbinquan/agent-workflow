@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import type { Database } from 'bun:sqlite'
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { restoreOperationCommand } from '@/cli/restore'
 import {

@@ -3,18 +3,6 @@
   "policy": "Exact reviewed non-runtime roles. A path or source change loses classification; runtime imports are still checked by the frozen/dormancy guards. Test use alone does not exempt production implementations.",
   "entries": [
     {
-      "path": "packages/backend/src/db/graphDevelopment.ts",
-      "role": "schema-declaration",
-      "sha256": "5f019cbcd9256dedf84b38a555155d7b9d31cdbf83eb57a05d1e12904bd91117",
-      "evidence": "Only schema exports; owner contributions are assembled by bootstrap/persistenceSchema.ts. No runtime behavior is excluded."
-    },
-    {
-      "path": "packages/backend/src/db/observation.ts",
-      "role": "schema-declaration",
-      "sha256": "ba642faffce5c10557bd78a9c1848683ea8b1edb48e66bf413793bbce5ef5095",
-      "evidence": "Only schema exports; owner contributions are assembled by bootstrap/persistenceSchema.ts. No runtime behavior is excluded."
-    },
-    {
       "path": "packages/backend/src/modules/knowledge-evolution/composition.ts",
       "role": "schema-declaration",
       "sha256": "c91398b8d44c8d3ed2697fb4c070affc1c3b3c108aea43fe6d3fd57870f694d8",

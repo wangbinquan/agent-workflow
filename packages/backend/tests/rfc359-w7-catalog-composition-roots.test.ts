@@ -401,7 +401,7 @@ describeEachProvider('RFC-359 W7 —— 技能工件原语', (harness) => {
 // SQLite 装配面上存在（前者装的是 legacy 同步 loader，后者的 recover 签名点名 `DbClient`），
 // 所以这一条不进 describeEachProvider，而是自己开一棵刚迁移完的内存库。
 test('动态工作流校验上下文 + restore 后置恢复：都在一棵真 SQLite 库上驱动', async () => {
-  const { createInMemoryDb } = await import('@/db/client')
+  const { createInMemoryDb } = await import('./helpers/sqliteDatabase')
   {
     const db = createInMemoryDb({})
     const context = composeDynamicWorkflowValidationContext(db)

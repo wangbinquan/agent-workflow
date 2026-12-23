@@ -215,10 +215,10 @@ export const MAINTENANCE_BOOT_FIRST_PASS_DELAY_MS = 30_000
  *
  * 为什么需要它：上表只回答「多久跑一次」，没有任何人回答「什么时候跑」。14 个 hourly
  * 循环全部在 boot 的同一秒内装配（`cli/start.ts:885–1376`），于是每小时的同一秒首尾
- * 相接地执行；而 daemon 只有一条 bun:sqlite **同步**连接（`db/client.ts` 自述：一条慢
+ * 相接地执行；而 daemon 只有一条 bun:sqlite **同步**连接（`databaseClient.ts` 自述：一条慢
  * 语句冻结全部 HTTP/WS）。两者叠加就是生产实测的「整点全站冻结约 30 秒、随后恢复」——
  * 现场留下的 `[db-slow] 32648ms` 是一条同库实测仅 10ms、走索引、表仅 346 行的 SELECT，
- * 它不是慢，只是恰好在停顿窗口里被计时（判别办法见 `db/client.ts` 的 cpu 字段）。
+ * 它不是慢，只是恰好在停顿窗口里被计时（判别办法见 `databaseClient.ts` 的 cpu 字段）。
  *
  * 为什么是确定性表而不是随机抖动：① 可测——注入定时器即可断言任意两拍不重合；
  * ② 可读——运维看日志就知道 GC 在第 4 分钟、归档在第 12 分钟；③ 与本文件既有风格

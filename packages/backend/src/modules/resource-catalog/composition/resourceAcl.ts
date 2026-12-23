@@ -7,7 +7,7 @@ import type {
 } from '@agent-workflow/shared'
 import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { DbTxSync } from '@/db/txSync'
+import type { DbTxSync } from '@/platform/persistence/sqlite/txSync'
 import { assertNotBuiltin } from '../domain/systemResources'
 import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import {

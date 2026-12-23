@@ -311,7 +311,6 @@ function forbidden(rel: string, text: string): string[] {
         /^modules\/[^/]+\/(?:infrastructure|inbound)(?:\/|$)/.test(target) ||
         /(?:^|\/)composition(?:\/|$)|(?:^|\/)composition\.ts$/.test(target) ||
         /^modules\/task-execution\/public(?:\/|$)/.test(target) ||
-        /^db(?:\/|$)/.test(target) ||
         /^(?:drizzle-orm|hono|bun:sqlite)(?:\/|$)/.test(target) ||
         (target === 'ulid' && !APPLICATION.includes(rel)) ||
         /^(?:node:)?(?:fs|fs\/promises|child_process|path|timers)$/.test(target) ||

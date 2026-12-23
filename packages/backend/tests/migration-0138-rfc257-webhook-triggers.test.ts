@@ -3,7 +3,7 @@
 //   不得永久占位，修正后同 UUID 重投必须能落地；received/processing 在途态
 //   占位挡重复分发——设计门 F-4）；②event_uuid NULL 不参与去重（F-18 降级
 //   模式：重放行与无 UUID 投递逐条处理）；③fires/streams 对 trigger 的
-//   ON DELETE CASCADE（运行时 foreign_keys=ON，db/client.ts:121）。
+//   ON DELETE CASCADE（运行时 foreign_keys=ON，`openDb`，platform/persistence/sqlite/databaseClient.ts）。
 import { migrateFrozenSqlite as migrate, FROZEN_MIGRATIONS } from './migration-freeze'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'

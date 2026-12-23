@@ -1,9 +1,9 @@
 // RFC-395 I-b: terminal and raw-row helpers for the native provider query objects.
 import { is, type SQL, type SQLWrapper } from 'drizzle-orm'
 import { SQLiteSelectBase } from 'drizzle-orm/sqlite-core'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
-import type { DbTxSync } from '@/db/txSync'
+import type { DbTxSync } from '@/platform/persistence/sqlite/txSync'
 import { PgSelectBase } from 'drizzle-orm/pg-core'
 import type { PersistenceDb, PersistenceWriteResult } from './querySurface'
 import type { CodecName } from './schema/codecs'

@@ -274,7 +274,7 @@ function forbidden(rel: string, text: string): string[] {
         /^modules\/[^/]+\/(?:infrastructure|inbound)(?:\/|$)/.test(target) ||
         (/(?:^|\/)composition(?:\/|$)|(?:^|\/)composition\.ts$/.test(target) &&
           !(typeOnly && /^modules\/[^/]+\/composition\/required-ports$/.test(target))) ||
-        /^db(?:\/|$)/.test(target) ||
+        /^platform\/persistence\/sqlite(?:\/|$)/.test(target) ||
         /^(?:drizzle-orm|hono|bun:sqlite)(?:\/|$)/.test(target) ||
         /^(?:node:)?(?:fs|fs\/promises|child_process)$/.test(target) ||
         target === 'platform/persistence/sessionTables' ||
@@ -336,7 +336,7 @@ function impurities(rel: string, text: string): string[] {
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier !== undefined &&
       ts.isStringLiteral(node.moduleSpecifier) &&
-      /(?:^|\/)(?:infrastructure|application|composition|inbound)(?:\/|$)|^(?:node:)?(?:fs|fs\/promises|child_process|path|process)$|^(?:drizzle-orm|hono|bun:sqlite|ulid)(?:\/|$)|^@\/(?:db|platform)(?:\/|$)/.test(
+      /(?:^|\/)(?:infrastructure|application|composition|inbound)(?:\/|$)|^(?:node:)?(?:fs|fs\/promises|child_process|path|process)$|^(?:drizzle-orm|hono|bun:sqlite|ulid)(?:\/|$)|^@\/platform(?:\/|$)/.test(
         node.moduleSpecifier.text,
       )
     )

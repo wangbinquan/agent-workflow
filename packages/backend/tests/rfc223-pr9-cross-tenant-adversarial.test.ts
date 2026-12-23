@@ -46,7 +46,8 @@ import {
   type WorkflowNode,
 } from '@agent-workflow/shared'
 import type { Actor } from './helpers/auth/actor'
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import {
   approveFusion,

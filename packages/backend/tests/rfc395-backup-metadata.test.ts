@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import {
   captureEpochMetadata,
   restoreEpochMetadata,

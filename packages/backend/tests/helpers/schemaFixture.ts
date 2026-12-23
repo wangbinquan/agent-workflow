@@ -2,7 +2,7 @@
 // (`PRAGMA query_only = ON`) with the matching table set; it never mutates or closes across files.
 import { Database } from 'bun:sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import { nativeTableSets, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import {
   afterCommitEventPumpSlotOf,

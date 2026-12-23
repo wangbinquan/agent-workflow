@@ -182,15 +182,18 @@ describe('RFC-549 负对照', () => {
         'let binding = undefined\nexport function registerSchemaHistoryRuntime(value) { binding = value }\n',
       ),
       clean[1]!,
-      sourceUnit(SRC + 'db/client.ts', `${SEAM}(() => ({}))\nschemaHistoryRuntime().head()\n`),
+      sourceUnit(
+        SRC + 'platform/persistence/sqlite/databaseClient.ts',
+        `${SEAM}(() => ({}))\nschemaHistoryRuntime().head()\n`,
+      ),
     ]
     expect(schemaHistoryRuntimeViolations(units)).toEqual([
-      `calls ${SEAM}: ${SRC}db/client.ts`,
+      `calls ${SEAM}: ${SRC}platform/persistence/sqlite/databaseClient.ts`,
       'module-level let:binding',
       'mutable singleton:binding',
       'mutable singleton:registerSchemaHistoryRuntime',
       `names registerSchemaHistoryRuntime: ${RUNTIME}`,
-      `names schemaHistoryRuntime: ${SRC}db/client.ts`,
+      `names schemaHistoryRuntime: ${SRC}platform/persistence/sqlite/databaseClient.ts`,
     ])
   })
 

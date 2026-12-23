@@ -29,8 +29,6 @@ export function isSchemaDeclarationFile(path: string, text = ''): boolean {
     new Set([
       'bootstrap/persistenceSchema.ts',
       'db/schema.ts',
-      'db/observation.ts',
-      'db/graphDevelopment.ts',
       'platform/persistence/schemaContract.ts',
       'platform/persistence/schema/contractTypes.ts',
       'platform/persistence/migration/legacy/v2Contract.ts',

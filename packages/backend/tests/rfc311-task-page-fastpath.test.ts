@@ -31,7 +31,7 @@ import { join, resolve } from 'node:path'
 import { sql } from 'drizzle-orm'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { createInMemoryDb } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   isDefaultView,

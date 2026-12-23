@@ -31,7 +31,7 @@ import { liveSqlitePath } from './storage'
 //
 // 判据全部取自源码：
 //   * 库损坏拒绝文案 → `packages/backend/src/cli/start.ts:222-251`；
-//     损坏判定 → `packages/backend/src/db/client.ts:180-199`。
+//     损坏判定 → `packages/backend/src/platform/persistence/sqlite/databaseClient.ts` 的 `openDb`。
 //   * schema 漂移拒绝文案 → `packages/backend/src/cli/start.ts:254-279`；
 //     两个 stage 的判据 → `packages/backend/src/platform/persistence/schema/history/admission.ts`
 //     （历史收据比对与物理目录比对；epoch-1 的 `schemaAdmission.ts` 自 RFC-733 起只在测试支架里）。
@@ -199,7 +199,7 @@ function attemptStart(home: string, extraEnv: Record<string, string> = {}) {
 /**
  * 把库的第 2..6 页填成 0xFF：文件头与第 1 页（schema 页）留着，所以 `new Database()`
  * 与建连时那几条 PRAGMA 都能过，损坏只有在 `PRAGMA quick_check` 那一档才现形——
- * 这正是 RFC-213 那道闸门要守的位置（`db/client.ts:180-199` 的注释写明了这两条路径
+ * 这正是 RFC-213 那道闸门要守的位置（`platform/persistence/sqlite/databaseClient.ts` 里 `openDb` 的注释写明了这两条路径
  * 的分工）。顺手删掉 -wal/-shm，否则 SQLite 打开时会用 WAL 里的旧帧把损坏页盖回去。
  */
 function corruptDatabasePages(home: string): void {

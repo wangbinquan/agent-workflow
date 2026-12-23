@@ -1,4 +1,5 @@
-import { openDb, type DbClient } from '../../src/db/client'
+import { openDb } from '../helpers/sqliteDatabase'
+import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
 import type { TokenAuditPruneCursorV1 } from '../../src/modules/identity-access/application/tokenCallAudit'
 import { createTokenCallAudit } from '../../src/modules/identity-access/composition'
 

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 
-import { openDb } from '@/db/client'
+import { openDb } from './sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   MaintenanceWorkerDatabaseInit,

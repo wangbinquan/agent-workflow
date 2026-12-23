@@ -10,7 +10,7 @@ import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import type { TaskWsMessage } from '@agent-workflow/shared'
 
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WebSocketAuthenticationParticipant } from '@/modules/identity-access/public/participants'
 import {

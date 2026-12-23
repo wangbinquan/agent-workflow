@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs'
 import type { ServerWebSocket } from 'bun'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { createInMemoryDb } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { installLease, type WsConnectionData } from '../src/platform/websocket/registry'
 import { testChannelTable, testSpecOf, WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
 import { buildWebSocketAdapter } from '../src/platform/websocket/server'

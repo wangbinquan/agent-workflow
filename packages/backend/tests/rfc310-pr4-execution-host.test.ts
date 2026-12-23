@@ -39,7 +39,8 @@ import { createTaskExecutionResourceBinding } from '@/modules/task-execution/inf
 import type { TaskExecutionResourceAuthority } from '@/modules/task-execution/application/ports/taskExecutionResourceSnapshots'
 import { taskExecutionResourceDependencies } from '@/bootstrap/taskExecutionResourceDependencies'
 import { cancelViaEngine } from './helpers/cancelEngine'
-import { createInMemoryDb, type DbClient } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createTestHostTaskLaunchKernel } from './helpers/hostTaskLaunchKernel'
 import { AGENT_RESULT_PORT } from '../src/modules/development-automation/domain/agentEnvelope'
 import {

@@ -70,7 +70,12 @@ export function platformWebSocketFindings(path: string, text: string): string[] 
             : null
     if (specifier !== null) {
       const target = targetOf(path, specifier)
-      if (target !== null && /^(?:modules|ws|mcp|services|routes|auth|db)(?:\/|$)/.test(target))
+      if (
+        target !== null &&
+        /^(?:modules|ws|mcp|services|routes|auth|platform\/persistence\/sqlite)(?:\/|$)/.test(
+          target,
+        )
+      )
         findings.push(`${path}: import ${specifier}`)
     }
     // A permission literal (`'<domain>:<action>'`) in a value position: type positions (`LiteralTypeNode`) and module

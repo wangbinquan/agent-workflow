@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { RealtimeCompositionPolicy } from '@/modules/runtime-management/composition'
 import type { LocalSystemOperationContext } from '@/modules/system-operations/public/types'
 import {

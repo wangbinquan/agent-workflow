@@ -54,7 +54,9 @@ test('source-control persistence reads only its own Task ports', () => {
     expect(existsSync(resolve(root, 'packages/backend/src', retired))).toBe(false)
   const adapter = read('modules/task-execution/application/adapters/source-control-adapter.ts')
   expect(adapter).toMatch(/import type[\s\S]*source-control\/composition\/required-ports/)
-  expect(adapter).not.toMatch(/from ['"][^'"]*(?:infrastructure|sessionTables|db\/|drizzle-orm)/)
+  expect(adapter).not.toMatch(
+    /from ['"][^'"]*(?:infrastructure|sessionTables|persistence\/sqlite\/|drizzle-orm)/,
+  )
   expect(
     read('modules/source-control/infrastructure/repositoryWorkspaceSqlStore.ts'),
   ).not.toContain('findWorktreeTask')

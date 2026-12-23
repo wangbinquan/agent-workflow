@@ -21,7 +21,8 @@ import { mkdtempSync } from 'node:fs'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openDb, type DbClient } from '../src/db/client'
+import { openDb } from './helpers/sqliteDatabase'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { ulid } from 'ulid'
 import {
   getWorkflow,

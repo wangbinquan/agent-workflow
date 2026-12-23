@@ -15,7 +15,7 @@ import {
   parentNodePath,
   type RepoGroupNodeInput,
 } from '@agent-workflow/shared'
-import type { DbClient } from '../../src/db/client'
+import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
 import { createRepoGroup } from '../../src/modules/source-control/application/repositoryGroups'
 import {
   composeSqliteRepositoryWorkspaceStore,

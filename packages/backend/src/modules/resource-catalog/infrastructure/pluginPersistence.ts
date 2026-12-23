@@ -6,7 +6,7 @@ import {
   type PluginSourceKind,
 } from '@agent-workflow/shared'
 import { and, eq, isNull } from 'drizzle-orm'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { ConflictError } from '@/platform/errors/domainErrors'
 import { ValidationError, staleConflictError } from '@/platform/errors/domainErrors'

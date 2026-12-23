@@ -22,7 +22,7 @@
 
 import { inheritDatabaseHandle } from '@/platform/persistence/sessionTables'
 import type { Database } from 'bun:sqlite'
-import type { DbClient } from './client'
+import type { DbClient } from './databaseClient'
 import {
   CrossContextTransactionError,
   foreignExplicitTransactionOpen,

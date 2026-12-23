@@ -1,5 +1,5 @@
 import { appendSqliteSuccessor } from './helpers/epoch2SqliteSuccessor'
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb, openDb } from './helpers/sqliteDatabase'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { composeRepositoryBackupPreparation } from '@/bootstrap/repositoryBackupPreparation'
@@ -49,7 +49,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { openDb, type DbClient } from '../src/db/client'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createBackup } from './helpers/backups'
 import {
   computeRestoreDirection,
@@ -825,8 +825,8 @@ describe('impl-gate P1-2 — --skip-integrity-check threads through to the post-
     )
     const verify = src.slice(src.indexOf('async verify('))
     const call = verify.slice(
-      verify.indexOf('openDb({'),
-      verify.indexOf('})', verify.indexOf('openDb({')),
+      verify.indexOf('openDb('),
+      verify.indexOf('})', verify.indexOf('openDb(')),
     )
     expect(call).toContain('skipIntegrityCheck: p.options.skipIntegrityCheck')
   })

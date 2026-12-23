@@ -10,7 +10,7 @@ describe('RFC-349 fusion route provider composition', () => {
 
     expect(source).toContain('readonly operations: FusionOperations')
     expect(source).toContain('operations: deps.operations')
-    expect(source).not.toMatch(/from ['"]@\/db(?:\/|['"])/)
+    expect(source).not.toMatch(/from ['"]@\/platform\/persistence\/sqlite(?:\/|['"])/)
     expect(source).not.toMatch(/\bdeps\.db\b/)
     expect(source).not.toMatch(/\bdb:\s*deps\.db\b/)
   })

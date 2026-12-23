@@ -42,7 +42,7 @@ import {
   type ReviewCommentAnchor,
 } from '@agent-workflow/shared'
 
-import type { DbClient } from '../src/db/client'
+import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import {
   buildReviewAnchorDocument,
   resolveReviewAnchor,

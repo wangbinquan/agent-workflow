@@ -1,4 +1,4 @@
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { FileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 
 export type SqliteMaintenanceDatabase = DbClient

@@ -149,7 +149,7 @@ describe('RFC-349 config route provider boundary', () => {
       'utf8',
     )
     expect(source).not.toContain("from '@/server'")
-    expect(source).not.toContain("from '@/db/client'")
+    expect(source).not.toContain("from '@/platform/persistence/sqlite/databaseClient'")
     expect(source).not.toContain('deps.db')
     expect(source).not.toContain('getMcpRuntimeTestService(')
     expect(source).not.toContain('resizeAllNodePools(')

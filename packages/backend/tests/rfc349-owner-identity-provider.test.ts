@@ -161,7 +161,7 @@ describeEachProvider('RFC-349 owner identity provider seam', (harness) => {
     for (const relativePath of ['src/modules/resource-catalog/application/ownerScopedName.ts']) {
       const text = source(relativePath)
       for (const forbidden of [
-        "from '@/db/",
+        "from '@/platform/persistence/sqlite/",
         "from 'drizzle-orm'",
         "from 'drizzle-orm/",
         '.select(',

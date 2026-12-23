@@ -12,7 +12,7 @@ import { listSealedRepositoryUrls } from '@/modules/source-control/composition/s
 import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
 import { applyDueRestoreForTest, stageRestoreForTest } from './helpers/restoreOperations'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { tarGz } from '@/platform/persistence/archive'
 import {

@@ -29,7 +29,7 @@ import {
   actorOfDirectAuthority,
   admitDaemonIdentity,
 } from '@/modules/identity-access/composition/authentication'
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'

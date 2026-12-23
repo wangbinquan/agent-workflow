@@ -180,14 +180,23 @@ describe('rfc310 development-automation architecture lock', () => {
         if (inside.startsWith('application/') && (touchesInfra || transport)) {
           flag('application must not touch infrastructure/transport')
         }
-        if (inside.startsWith('engine/') && (touchesInfra || transport || s.startsWith('@/db'))) {
+        if (
+          inside.startsWith('engine/') &&
+          (touchesInfra || transport || s.startsWith('@/platform/persistence/sqlite/'))
+        ) {
           flag('engine must not touch infrastructure/transport/db')
         }
-        if (inside.startsWith('public/') && (touchesInfra || transport || s.startsWith('@/db'))) {
+        if (
+          inside.startsWith('public/') &&
+          (touchesInfra || transport || s.startsWith('@/platform/persistence/sqlite/'))
+        ) {
           flag('public must not touch infrastructure/transport/db')
         }
         // RFC-294 §3 常驻规则 3：inbound 绑定只 decode → call → map，不碰 DB 与本模块 infrastructure。
-        if (inside.startsWith('inbound/') && (touchesInfra || s.startsWith('@/db'))) {
+        if (
+          inside.startsWith('inbound/') &&
+          (touchesInfra || s.startsWith('@/platform/persistence/sqlite/'))
+        ) {
           flag('inbound binding must not touch infrastructure/db')
         }
         if (inside !== 'composition.ts' && s === `${MODULE_SPEC}/composition/required-ports`) {
@@ -331,7 +340,7 @@ describe('rfc310 development-automation architecture lock', () => {
     const offenders: string[] = []
     codeLines.forEach((line) => {
       if (/^\s*(?:if|switch|for|while)\b/.test(line)) offenders.push(`branch: ${line.trim()}`)
-      if (/@\/db\b/.test(line) && !/import\s+type/.test(line)) {
+      if (/@\/platform\/persistence\/sqlite\//.test(line) && !/import\s+type/.test(line)) {
         offenders.push(`db value import: ${line.trim()}`)
       }
     })

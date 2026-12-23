@@ -15,7 +15,7 @@ import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
 import { classifyRestoreArtifact } from '@/bootstrap/epochMigrationEntry'
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
 import { openReadonlySqliteDatabase } from '@/platform/persistence/sqlite/readonlySqliteDatabase'
-import { quickCheckDbFile } from '@/db/integrity'
+import { quickCheckDbFile } from '@/platform/persistence/sqlite/integrity'
 import { installSqliteBaseline } from '@/platform/persistence/sqlite/baseline'
 import { HistoryCatalogCache } from '@/platform/persistence/schema/history/catalog'
 import { sqliteHistoryConnection } from '@/platform/persistence/schema/history/connection'
@@ -250,11 +250,11 @@ const simpleReaders: readonly [
   (f: ReturnType<typeof fixture>) => unknown | Promise<unknown>,
 ][] = [
   [
-    'db/integrity default',
+    'sqlite/integrity default',
     (f) => expect(quickCheckDbFile(f.path)).toEqual({ ok: true, errors: [] }),
   ],
   [
-    'db/integrity explicit sidecar permission',
+    'sqlite/integrity explicit sidecar permission',
     (f) => expect(quickCheckDbFile(f.path, { allowWalSidecarCreation: true }).ok).toBe(true),
   ],
   [
@@ -581,7 +581,7 @@ const readOnlyAllowList = [
     reason: 'Existing -wal must not be checkpointed by a reader.',
   },
   {
-    path: 'db/integrity.ts',
+    path: 'platform/persistence/sqlite/integrity.ts',
     expression: 'new Database(dbPath, { readonly: true })',
     reason:
       'Explicit allowWalSidecarCreation:false preserves strict reads of copied WAL; the default uses the helper.',

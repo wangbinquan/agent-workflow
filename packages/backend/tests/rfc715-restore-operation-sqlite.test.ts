@@ -20,7 +20,7 @@ import { join } from 'node:path'
 import { Database } from 'bun:sqlite'
 import { ulid } from 'ulid'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
 import {
   readGenerationPointerV2,

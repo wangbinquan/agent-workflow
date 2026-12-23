@@ -1,6 +1,6 @@
 // RFC-411: moved from resource-catalog infrastructure with the turn persistence adapter.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { holdsExplicitTransaction } from '@/db/transactionScope'
+import { holdsExplicitTransaction } from '@/platform/persistence/sqlite/transactionScope'
 import { KeyedSerialQueue } from '@/platform/contracts/keyedSerialQueue'
 
 const queues = new WeakMap<object, KeyedSerialQueue<string>>()

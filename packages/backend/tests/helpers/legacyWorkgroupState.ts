@@ -35,8 +35,8 @@ import {
   type WorkgroupRuntimeConfig,
 } from '@agent-workflow/shared'
 import { and, eq, inArray } from 'drizzle-orm'
-import type { DbClient } from '@/db/client'
-import type { DbTxSync } from '@/db/txSync'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
+import type { DbTxSync } from '@/platform/persistence/sqlite/txSync'
 import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
 import { parseStoredTemplateMetadata } from '@/modules/task-execution/domain/workgroup/roomProjection'
 

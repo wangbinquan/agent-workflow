@@ -22,7 +22,7 @@ import { randomUUID } from 'node:crypto'
 import { getTableName, type Table } from 'drizzle-orm'
 
 import { persistenceHead } from '@/bootstrap/persistenceHead'
-import type { DbClient } from '@/db/client'
+import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

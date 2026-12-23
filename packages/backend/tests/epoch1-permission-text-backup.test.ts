@@ -29,7 +29,7 @@ import { coldRestoreForTest } from './helpers/restoreOperations'
 import { liveSqlitePath } from './helpers/restoreLiveHome'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { openDb } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
 
 // Frozen backup conversion and reopen take about 18 s per CI-scaled case; allow 60 s.
 ensureMinDefaultTimeout(60_000)

@@ -13,7 +13,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { FullConfig, Suite, TestCase, TestResult } from '@playwright/test/reporter'
-import { openDb, resolveSqliteSynchronousPragma } from '@/db/client'
+import { openDb } from './helpers/sqliteDatabase'
+import { resolveSqliteSynchronousPragma } from '@/platform/persistence/sqlite/databaseClient'
 import {
   E2E_MIN_LEASE_MS,
   E2E_MIN_RETRY_BACKOFF_CAP_MS,

@@ -243,14 +243,16 @@ describe('RFC-294 W0-R target architecture scanner contract', () => {
         export type { LeakedView } from './leak'
       `,
       'packages/backend/src/modules/catalog/domain/leak.ts': `
-        import type * as Database from '@/db/client'
+        import type * as Database from '@/platform/persistence/sqlite/databaseClient'
         type Envelope<T> = Readonly<{ value: T }>
         export type LeakedView = Envelope<Database.DbClient> | Readonly<{ fallback: unknown }>
       `,
     })
     const violations = publicSurfaceViolations(mutated).join('\n')
     expect(violations).toContain('export * is forbidden')
-    expect(violations).toContain('forbidden type import @/db/client#DbClient')
+    expect(violations).toContain(
+      'forbidden type import @/platform/persistence/sqlite/databaseClient#DbClient',
+    )
     expect(violations).toContain('unsafe/open type UnknownKeyword')
   })
 

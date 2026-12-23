@@ -3,7 +3,7 @@
 // quick_check is ~an order of magnitude faster than integrity_check and still
 // catches structural corruption (btree page errors, malformed records). Used
 // by: restore (gate the INCOMING backup DB), doctor (read-only health), and the
-// boot gate in db/client.ts (fail-closed).
+// boot gate in databaseClient.ts (fail-closed).
 //
 // Design-gate note: a truncated/header-clobbered file throws at OPEN or the
 // first PRAGMA (before quick_check runs); only a header-intact, page-corrupt

@@ -18,7 +18,10 @@ import {
   readExpectedMigrationChain,
 } from './schemaAdmission'
 import { migrateSqlite } from './sqliteMigrator'
-import { CrossContextTransactionError, foreignExplicitTransactionOpen } from '@/db/transactionScope'
+import {
+  CrossContextTransactionError,
+  foreignExplicitTransactionOpen,
+} from '@/platform/persistence/sqlite/transactionScope'
 
 const schema = nativeTableSets.sqlite
 

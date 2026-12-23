@@ -369,7 +369,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     for (const forbiddenImport of [
       // RFC-642: the legacy `@/auth/actor` is gone; the context's actor port is just as internal.
       "application/ports/actor'",
-      "from '@/db/",
+      "from '@/platform/persistence/sqlite/",
       "from '@/services/",
       "from 'drizzle-orm'",
       "from 'hono'",
@@ -414,7 +414,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     )
     for (const forbiddenImport of [
       "from '@/auth/",
-      "from '@/db/",
+      "from '@/platform/persistence/sqlite/",
       "from '@/platform/errors/domainErrors'",
       "from 'drizzle-orm'",
     ]) {
@@ -1117,7 +1117,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(application).toContain('coordinator.runExclusive')
     expect(application).toContain('requireResourceEdit')
     expect(application).toContain('requireResourceGovern')
-    expect(application).not.toContain("from '@/db/")
+    expect(application).not.toContain("from '@/platform/persistence/sqlite/")
     expect(application).not.toContain('/infrastructure/')
     // RFC-359 W4-D16：MCP 仓库只有一份中立实现（统一 serializable 事务），不再有 dbTxSync 的 SQLite 兼容岛。
     expect(repository).toContain('runResourceCatalogTransaction(')
@@ -1215,7 +1215,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(application).toContain('const commands = Object.freeze')
     expect(application).toContain('const updateCommands = Object.freeze')
     expect(application).toContain('Object.freeze({ commands, updateCommands, queries })')
-    expect(application).not.toContain("from '@/db/")
+    expect(application).not.toContain("from '@/platform/persistence/sqlite/")
     expect(application).not.toContain('/infrastructure/')
     expect(repository).toContain('runResourceCatalogTransaction')
     expect(repository).toContain('fullPluginRowWhere')
@@ -1327,7 +1327,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(application).toContain('DeleteWorkgroupSchema.safeParse(body)')
     expect(application).toContain('const commands = Object.freeze')
     expect(application).toContain('const queries: WorkgroupQueries = Object.freeze')
-    expect(application).not.toContain("from '@/db/")
+    expect(application).not.toContain("from '@/platform/persistence/sqlite/")
     expect(application).not.toContain('/infrastructure/')
     expect(repository).toContain('runResourceCatalogTransaction')
     // RFC-401 A3b：成员 agent 的可用性判定随写入一起交给唯一的 workgroup 写入参与者。
@@ -1471,7 +1471,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(application).toContain('const commands = Object.freeze')
     expect(application).toContain('const queries: AgentQueries = Object.freeze')
     expect(application).toContain('const referenceQueries: AgentReferenceQueries = Object.freeze')
-    expect(application).not.toContain("from '@/db/")
+    expect(application).not.toContain("from '@/platform/persistence/sqlite/")
     expect(application).not.toContain('/infrastructure/')
     // RFC-359 W4-D14：Agent 仓库只有一份中立实现，不再有 legacy 包装的 SQLite 兼容岛。
     expect(repository).not.toContain("from './legacy/agent'")
@@ -1628,7 +1628,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(application).toContain('deps.confirmations.assertResource(body, current.name)')
     expect(application).toContain('deps.access.requireResourceEdit')
     expect(application).toContain('deps.access.requireResourceGovern')
-    expect(application).not.toContain("from '@/db/")
+    expect(application).not.toContain("from '@/platform/persistence/sqlite/")
     expect(application).not.toContain('/infrastructure/')
     expect(repository).toContain("from '@/modules/resource-catalog/infrastructure/legacy/skill'")
     expect(repository).toContain(
@@ -1753,7 +1753,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(application).toContain('CreateWorkflowSchema.safeParse')
     expect(application).toContain('UpdateWorkflowSchema.safeParse')
     expect(application).toContain('DeleteWorkflowSchema.safeParse')
-    expect(application).not.toContain("from '@/db/")
+    expect(application).not.toContain("from '@/platform/persistence/sqlite/")
     expect(application).not.toContain('/infrastructure/')
     // RFC-359 W4-D15：Workflow 仓库只有一份中立实现，不再有 legacy 包装的 SQLite 兼容岛。
     expect(repository).not.toContain(

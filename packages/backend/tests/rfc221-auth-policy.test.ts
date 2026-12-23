@@ -14,7 +14,7 @@ import { migrate } from 'drizzle-orm/bun-sqlite/migrator'
 import { eq } from 'drizzle-orm'
 import { resolve } from 'node:path'
 import { hashPassword } from '../src/modules/identity-access/infrastructure/passwords'
-import { createInMemoryDb } from '../src/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import {
   createPasswordLoginSession,
   getAuthMethodDiscovery,

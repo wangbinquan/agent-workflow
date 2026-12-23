@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'bun:test'
 
-import { createInMemoryDb } from '@/db/client'
+import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 

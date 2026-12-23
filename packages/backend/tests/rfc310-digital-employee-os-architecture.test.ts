@@ -288,7 +288,7 @@ describe('RFC-310 Digital Employee OS architecture manifest', () => {
     )
     expect(adapter).toContain('@/modules/event-center/composition/required-ports')
     for (const forbidden of [
-      "from '@/db",
+      "from '@/platform/persistence/sqlite/",
       "from '@/services",
       "from 'drizzle-orm'",
       '/infrastructure/',

@@ -15,8 +15,8 @@ import { Database } from 'bun:sqlite'
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
-import { openDb } from '@/db/client'
+import { createSqliteBaseline } from './helpers/persistenceBaseline'
+import { openDb } from './helpers/sqliteDatabase'
 import { tarGz } from '@/platform/persistence/archive'
 import {
   boot,

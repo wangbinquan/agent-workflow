@@ -18,12 +18,13 @@
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { limitStatisticsReadPorts } from '../readLimiter'
-import { statisticsReadPortShape, type StatisticsReadWorkerDatabase } from './protocol'
+import { statisticsReadPortShape } from './protocol'
 import { buildStatisticsReadPorts, type StatisticsReadPorts } from './readPorts'
 import {
   startStatisticsReadSupervisor,
   type StatisticsReaderState,
   type StatisticsReadWorkerLike,
+  type StatisticsReadWorkerSource,
 } from './statisticsReadSupervisor'
 import { createWorkerStatisticsReadPorts } from './workerPorts'
 
@@ -37,9 +38,10 @@ export interface StatisticsReadersInput {
   readonly db: PersistenceDb
   /**
    * SQLite: the daemon's database file the two read Workers open read-only, with the read
-   * connection's budgets. `null` reads in process (a database with no file). PostgreSQL ignores it.
+   * connection's budgets, and the Workers' entry. `null` reads in process (a database with no file).
+   * PostgreSQL ignores it.
    */
-  readonly sqliteFile: StatisticsReadWorkerDatabase | null
+  readonly sqliteFile: StatisticsReadWorkerSource | null
   /** Told when a read Worker failed or ended unexpectedly (it is replaced). */
   readonly report?: (error: unknown) => void
   /** Test seam: the read Workers' constructor. */
@@ -116,7 +118,7 @@ function inProcessReaders(db: PersistenceDb, startPaused?: boolean): StatisticsR
 
 function workerReaders(
   input: StatisticsReadersInput,
-  database: StatisticsReadWorkerDatabase,
+  source: StatisticsReadWorkerSource,
 ): StatisticsReaders {
   // The methods the Workers serve, from the builder they use (building runs nothing).
   const shape = statisticsReadPortShape(buildStatisticsReadPorts(input.db))
@@ -124,7 +126,8 @@ function workerReaders(
   const start = (name: StatisticsReaderName) =>
     startStatisticsReadSupervisor({
       name,
-      database,
+      workerEntry: source.workerEntry,
+      database: source.database,
       report: input.report,
       startPaused: input.startPaused,
       workerFactory: factory === undefined ? undefined : () => factory(name),
