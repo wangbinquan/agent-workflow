@@ -16,6 +16,7 @@ import type {
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import { bindingModeOfEventChannel, eventChannelOfBindingMode } from './eventChannel'
+import { CrewStationEventError } from '../../application/crewStationEventError'
 import type { NormalizeResult } from '../../domain/codeHostNormalization'
 import type {
   CrewStationAdmittedTarget,
@@ -26,7 +27,6 @@ import { acceptVerifiedWebhookDeliveryInTransaction } from '../verifiedWebhookDe
 import {
   CREWSTATION_CODE_HOST_EVENTS,
   CREWSTATION_TARGET_RECEIPT_PREFIX,
-  CrewStationEventError,
   canonicalDigest,
   normalizeCrewStationEvent,
   type CrewStationEventDelivery,

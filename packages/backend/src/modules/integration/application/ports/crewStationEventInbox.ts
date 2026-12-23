@@ -43,6 +43,13 @@ export type CrewStationEventRoute =
       readonly code: string
     }
 
+/** CrewStation's delivery headers; each must agree with the envelope. */
+export interface CrewStationDeliveryHeaders {
+  readonly deliveryId: string | undefined
+  readonly eventType: string | undefined
+  readonly attempt: string | undefined
+}
+
 /** One verified platform delivery, as the ingress records it. */
 export interface CrewStationInboundDelivery {
   readonly deliveryId: string

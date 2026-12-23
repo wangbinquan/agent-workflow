@@ -5,50 +5,11 @@
 
 import { jwtVerify, type createRemoteJWKSet, type JWTPayload } from 'jose'
 import { timeoutSignal } from '@/platform/contracts/timeoutSignal'
+import type { OidcCodeExchange, TokenResponse } from '../../application/ports/oidcSignIn'
+import { OidcTokenError } from '../../domain/oidcTokenError'
 
-export interface TokenResponse {
-  access_token: string
-  /** RFC-220 — optional: pure OAuth 2.0 servers issue no id_token; identity
-   * then comes from the userinfo endpoint (auth/oidc/identity.ts). */
-  id_token?: string
-  refresh_token?: string
-  token_type?: string
-  expires_in?: number
-  scope?: string
-}
-
-export interface ExchangeInput {
-  tokenEndpoint: string
-  clientId: string
-  clientSecret: string
-  code: string
-  codeVerifier: string
-  redirectUri: string
+export interface ExchangeInput extends OidcCodeExchange {
   fetcher?: typeof fetch
-}
-
-export class OidcTokenError extends Error {
-  constructor(
-    message: string,
-    public readonly code:
-      | 'token-exchange-failed'
-      | 'id-token-verify-failed'
-      // RFC-220 — userinfo identity source + the acquire fallbacks
-      // (auth/oidc/identity.ts throws the last two).
-      | 'userinfo-fetch-failed'
-      | 'userinfo-shape-invalid'
-      | 'userinfo-unavailable'
-      | 'jwks-unavailable'
-      // RFC-320 — configured profile selectors are strict and a userinfo
-      // profile must bind to the verified id-token subject.
-      | 'oidc-email-claim-invalid'
-      | 'oidc-display-name-claim-invalid'
-      | 'oidc-git-name-claim-invalid'
-      | 'userinfo-subject-mismatch',
-  ) {
-    super(message)
-    this.name = 'OidcTokenError'
-  }
 }
 
 export async function exchangeCodeForTokens(input: ExchangeInput): Promise<TokenResponse> {

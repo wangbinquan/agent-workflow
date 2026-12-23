@@ -76,7 +76,11 @@ import { composeOidcIdentityOperations } from '@/modules/identity-access/composi
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeIdentityUserOperations } from '@/modules/identity-access/composition/userOperations'
 import { createOidcProvidersFor } from '@/modules/identity-access/composition'
-import { createOidcProviderProbe } from '@/modules/identity-access/composition/routes'
+import {
+  createOidcProviderProbe,
+  createOidcSignIn,
+  passwordHashing,
+} from '@/modules/identity-access/composition/routes'
 import {
   composeTaskDiagnostics,
   type composeTaskWorkspaceQueries,
@@ -871,6 +875,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         identityAccess,
         bindings: Object.freeze({
           auth: core.authRuntime,
+          passwords: passwordHashing,
           listIdentitiesForUser: (userId: string) => oidcIdentities.listIdentitiesForUser(userId),
           listTokenAuditForUser: (userId: string) => core.tokenCallAudit.listForUser(userId),
         }),
@@ -881,6 +886,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
           auth: core.authRuntime,
           providers: oidcProviders,
           identities: oidcIdentities,
+          signIn: createOidcSignIn(),
           oidcLoginFlows: input.oidcLoginFlows,
         }),
       }),

@@ -16,18 +16,16 @@
 
 import { describe, expect, test } from 'bun:test'
 import { SignJWT, generateKeyPair, type CryptoKey } from 'jose'
+import type { EffectiveEndpoints } from '../src/modules/identity-access/application/ports/oidcSignIn'
+import { resolveOidcProfileNames } from '../src/modules/identity-access/domain/oidcProvisioning'
+import { OidcTokenError } from '../src/modules/identity-access/domain/oidcTokenError'
 import {
   acquireIdentityClaims,
   composePreferred,
   extractUserinfoClaims,
   readClaimField,
-  resolveOidcProfileNames,
 } from '../src/modules/identity-access/infrastructure/oidc/identity'
-import {
-  OidcTokenError,
-  type VerifyIdTokenInput,
-} from '../src/modules/identity-access/infrastructure/oidc/tokens'
-import type { EffectiveEndpoints } from '../src/modules/identity-access/infrastructure/oidc/endpoints'
+import type { VerifyIdTokenInput } from '../src/modules/identity-access/infrastructure/oidc/tokens'
 
 const ISSUER = 'https://idp.example.com'
 const AUDIENCE = 'client-abc'

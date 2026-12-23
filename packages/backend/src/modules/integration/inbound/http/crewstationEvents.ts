@@ -8,12 +8,12 @@
 // retries it and eventually dead-letters it.
 import type { Hono } from 'hono'
 import { registerRoute } from '@/platform/http/routeRegistry'
+import { CrewStationEventError } from '../../application/crewStationEventError'
 import type { CrewStationEventIngressCommands } from '../../application/crewStationEventIngress'
-import {
-  CrewStationEventError,
-  inboundCrewStationDelivery,
-  type CrewStationEventSource,
-} from '../../infrastructure/crewstation/eventContract'
+import type {
+  CrewStationDeliveryHeaders,
+  CrewStationInboundDelivery,
+} from '../../application/ports/crewStationEventInbox'
 
 const MAX_BODY_BYTES = 1024 * 1024
 
@@ -39,7 +39,11 @@ export function mountCrewStationEventRoutes(
   app: Hono,
   deps: {
     readonly ingress: Pick<CrewStationEventIngressCommands, 'receive'>
-    readonly sources: readonly CrewStationEventSource[]
+    /** Reads the envelope against the deployment's event sources, or refuses it. */
+    readonly decode: (
+      value: unknown,
+      headers: CrewStationDeliveryHeaders,
+    ) => CrewStationInboundDelivery
     readonly verifySource: (token: string) => Promise<boolean>
   },
 ): void {
@@ -66,15 +70,11 @@ export function mountCrewStationEventRoutes(
         throw new CrewStationEventError('invalid-request', 'invalid-event-json')
       }
       await deps.ingress.receive(
-        inboundCrewStationDelivery(
-          value,
-          {
-            deliveryId: c.req.header('x-cs-delivery-id'),
-            eventType: c.req.header('x-cs-event-type'),
-            attempt: c.req.header('x-cs-delivery-attempt'),
-          },
-          deps.sources,
-        ),
+        deps.decode(value, {
+          deliveryId: c.req.header('x-cs-delivery-id'),
+          eventType: c.req.header('x-cs-event-type'),
+          attempt: c.req.header('x-cs-delivery-attempt'),
+        }),
       )
       return c.body(null, 204)
     },

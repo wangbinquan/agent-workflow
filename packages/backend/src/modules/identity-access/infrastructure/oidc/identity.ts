@@ -17,16 +17,11 @@
 //     yields the subject or the login fails loud.
 
 import type { JWTPayload } from 'jose'
+import type { OidcIdentityRequest } from '../../application/ports/oidcSignIn'
 import type { IdTokenClaims } from '../../domain/oidcProvisioning'
-import type { EffectiveEndpoints } from './endpoints'
+import { OidcTokenError } from '../../domain/oidcTokenError'
 import { getJwksInstance } from './endpoints'
-import {
-  OidcTokenError,
-  fetchUserinfo,
-  verifyIdToken,
-  type TokenResponse,
-  type VerifyIdTokenInput,
-} from './tokens'
+import { fetchUserinfo, verifyIdToken, type VerifyIdTokenInput } from './tokens'
 
 /**
  * Single-field reader shared by both selectors and the userinfo defaults:
@@ -72,45 +67,6 @@ function readConfiguredName(
     throw new OidcTokenError('configured userinfo name claim is invalid', code)
   }
   return composed
-}
-
-/** RFC-335 — resolve the two durable profile names after claims acquisition.
- * Explicit selectors have already been read from bound userinfo, but this
- * function reasserts their contract and owns the legacy standard-claim
- * fallback in one pure, unit-tested place. */
-export function resolveOidcProfileNames(
-  provider: { usernameClaim: string | null; gitNameClaim: string | null },
-  claims: IdTokenClaims,
-): { displayName: string; gitName: string } {
-  const displayName =
-    provider.usernameClaim !== null
-      ? requireResolvedName(claims.preferred_username, 'oidc-display-name-claim-invalid')
-      : firstValidResolvedName([claims.preferred_username, claims.name, claims.email, 'OIDC User'])
-  const gitName =
-    provider.gitNameClaim !== null
-      ? requireResolvedName(claims.git_name, 'oidc-git-name-claim-invalid')
-      : displayName
-  return { displayName, gitName }
-}
-
-function firstValidResolvedName(values: ReadonlyArray<string | null | undefined>): string {
-  for (const value of values) {
-    if (typeof value !== 'string') continue
-    const normalized = value.trim()
-    if (normalized.length > 0 && normalized.length <= 128) return normalized
-  }
-  return 'OIDC User'
-}
-
-function requireResolvedName(
-  value: string | null | undefined,
-  code: 'oidc-display-name-claim-invalid' | 'oidc-git-name-claim-invalid',
-): string {
-  const normalized = value?.trim() ?? ''
-  if (normalized.length === 0 || normalized.length > 128) {
-    throw new OidcTokenError('configured OIDC profile name is invalid', code)
-  }
-  return normalized
 }
 
 /**
@@ -240,19 +196,7 @@ function assertUserinfoSubjectBinding(json: unknown, verifiedSubject: string): v
   }
 }
 
-export interface AcquireIdentityInput {
-  tokens: TokenResponse
-  effective: EffectiveEndpoints
-  clientId: string
-  nonce: string
-  usernameClaim?: string | null
-  gitNameClaim?: string | null
-  emailClaim?: string | null
-  subjectClaim?: string | null
-  /** RFC-220 D8 — userinfo invocation style + the scope string the post_json
-   * body carries (provider.scopes verbatim). */
-  userinfoRequestStyle?: 'get_bearer' | 'post_json'
-  scopes?: string
+export interface AcquireIdentityInput extends OidcIdentityRequest {
   fetcher?: typeof fetch
   /** Test injection; production default = getJwksInstance(effective.jwksUri). */
   jwks?: VerifyIdTokenInput['jwks']

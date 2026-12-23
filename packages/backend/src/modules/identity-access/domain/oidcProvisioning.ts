@@ -1,9 +1,10 @@
 // RFC-036 — pure provisioning policy decision tree. Lifted out of the
 // callback handler so the 6-path table is unit-testable without any HTTP /
-// DB plumbing. `decideProvisioning` is the only export; callers translate
-// the returned action into actual DB writes.
+// DB plumbing; callers translate the returned action into actual DB writes.
+// The names a profile gets from its claims (RFC-335) stand below it.
 
 import type { OidcProvider } from '@agent-workflow/shared'
+import { OidcTokenError } from './oidcTokenError'
 
 export interface IdTokenClaims {
   sub: string
@@ -81,4 +82,43 @@ export function decideProvisioning(
     return { action: 'bindInvited', userId: existingInvitedUser.id }
   }
   return { action: 'reject', reason: 'not-invited' }
+}
+
+/** RFC-335 — resolve the two durable profile names after claims acquisition.
+ * Explicit selectors have already been read from bound userinfo, but this
+ * function reasserts their contract and owns the legacy standard-claim
+ * fallback in one pure, unit-tested place. */
+export function resolveOidcProfileNames(
+  provider: { usernameClaim: string | null; gitNameClaim: string | null },
+  claims: IdTokenClaims,
+): { displayName: string; gitName: string } {
+  const displayName =
+    provider.usernameClaim !== null
+      ? requireResolvedName(claims.preferred_username, 'oidc-display-name-claim-invalid')
+      : firstValidResolvedName([claims.preferred_username, claims.name, claims.email, 'OIDC User'])
+  const gitName =
+    provider.gitNameClaim !== null
+      ? requireResolvedName(claims.git_name, 'oidc-git-name-claim-invalid')
+      : displayName
+  return { displayName, gitName }
+}
+
+function firstValidResolvedName(values: ReadonlyArray<string | null | undefined>): string {
+  for (const value of values) {
+    if (typeof value !== 'string') continue
+    const normalized = value.trim()
+    if (normalized.length > 0 && normalized.length <= 128) return normalized
+  }
+  return 'OIDC User'
+}
+
+function requireResolvedName(
+  value: string | null | undefined,
+  code: 'oidc-display-name-claim-invalid' | 'oidc-git-name-claim-invalid',
+): string {
+  const normalized = value?.trim() ?? ''
+  if (normalized.length === 0 || normalized.length > 128) {
+    throw new OidcTokenError('configured OIDC profile name is invalid', code)
+  }
+  return normalized
 }

@@ -14,8 +14,8 @@ import {
   type UserIdentity,
 } from '@agent-workflow/shared'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
-import { hashPassword, verifyPassword, verifyPasswordDummy } from '../../infrastructure/passwords'
 import type { AuthRuntime } from '../../application/authRuntime'
+import type { PasswordHashing } from '../../application/ports/passwordHashing'
 import { hashAuthToken } from '../../domain/authToken'
 import { assertMatrixGrantable, PatMatrixError } from '../../domain/patPolicy'
 import { isMcpSurfaceEnabled } from '@/platform/configuration/mcpSurface'
@@ -56,6 +56,7 @@ interface AuthRouteIdentityAccess {
 
 export interface AuthRouteBindings {
   readonly auth: AuthRuntime
+  readonly passwords: PasswordHashing
   readonly listIdentitiesForUser: (userId: string) => Promise<ReadonlyArray<UserIdentity>>
   readonly listTokenAuditForUser: (userId: string) => Promise<ReadonlyArray<TokenAuditView>>
 }
@@ -81,7 +82,7 @@ export function mountAuthRoutes(
   identityAccess: AuthRouteIdentityAccess,
   bindings: AuthRouteBindings,
 ): void {
-  const { auth } = bindings
+  const { auth, passwords } = bindings
   // Public — uses username + password, no session required.
   registerRoute(
     app,
@@ -112,10 +113,10 @@ export function mountAuthRoutes(
         // RFC-103 T9: run a real argon2 verify against a dummy hash so timing does
         // not distinguish "no user / inactive / no passwordHash" from a wrong
         // password (the comment used to claim constant-time but skipped argon2).
-        await verifyPasswordDummy(password)
+        await passwords.verifyDummy(password)
         throw new UnauthorizedError('invalid username or password')
       }
-      const ok = await verifyPassword(password, row.passwordHash)
+      const ok = await passwords.verify(password, row.passwordHash)
       if (!ok) throw new UnauthorizedError('invalid username or password')
       const { token, user } = await auth.createPasswordLoginSession({
         userId: row.id,
@@ -174,7 +175,7 @@ export function mountAuthRoutes(
           issues: parsed.error.issues,
         })
       }
-      const passwordHash = await hashPassword(parsed.data.password)
+      const passwordHash = await passwords.hash(parsed.data.password)
       const created = await auth.completeBootstrap({
         username: parsed.data.username,
         displayName: parsed.data.displayName,
@@ -304,12 +305,12 @@ export function mountAuthRoutes(
         }
         if (
           !row.passwordHash ||
-          !(await verifyPassword(parsed.data.oldPassword, row.passwordHash))
+          !(await passwords.verify(parsed.data.oldPassword, row.passwordHash))
         ) {
           throw new ForbiddenError('old-password-mismatch', 'incorrect old password')
         }
       }
-      const newHash = await hashPassword(parsed.data.newPassword)
+      const newHash = await passwords.hash(parsed.data.newPassword)
       await auth.writeLocalPasswordIfUnmanaged({
         userId: actor.user.id,
         passwordHash: newHash,

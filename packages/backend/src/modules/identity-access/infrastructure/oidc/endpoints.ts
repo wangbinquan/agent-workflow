@@ -17,31 +17,9 @@
 import { createRemoteJWKSet } from 'jose'
 import type { OidcProvider } from '@agent-workflow/shared'
 import { fetchDiscoveryDocument, type OidcMetadata } from './discovery'
-// RFC-639: declared beside the probe port, whose ProbeResult names it (application cannot import infrastructure).
+// Declared beside the ports that name them (application cannot import infrastructure).
 import type { EndpointSource } from '../../application/ports/oidcProviderProbe'
-
-export interface EffectiveEndpoints {
-  authorizationEndpoint: string | null
-  tokenEndpoint: string | null
-  userinfoEndpoint: string | null
-  jwksUri: string | null
-  /**
-   * Expected `iss` for id_token verification: the discovery document's issuer
-   * when present, otherwise provider.issuerUrl VERBATIM. No trailing-slash
-   * trimming — OIDC issuer comparison is exact, and trimming would reject
-   * every token of a provider configured as `https://x/` (the trim only ever
-   * applies to the discovery request URL, in discovery.ts).
-   */
-  issuer: string
-  sources: Record<
-    'authorizationEndpoint' | 'tokenEndpoint' | 'userinfoEndpoint' | 'jwksUri',
-    EndpointSource | 'none'
-  >
-  /** Discovery `scopes_supported` passthrough (runtime-validated), else []. */
-  scopesSupported: string[]
-  discoveryOk: boolean
-  discoveryError?: string
-}
+import type { EffectiveEndpoints } from '../../application/ports/oidcSignIn'
 
 export type ResolveEndpointsInput = Pick<
   OidcProvider,

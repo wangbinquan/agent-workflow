@@ -10,11 +10,12 @@
 // operator's, so it stays strict and a typo fails at startup.
 import { z } from 'zod'
 import type { CodeHostEventType } from '@agent-workflow/shared'
-import { DomainError } from '@/platform/errors/domainErrors'
+import { CrewStationEventError } from '../../application/crewStationEventError'
 import type { NormalizeResult } from '../../domain/codeHostNormalization'
 import { githubNormalize } from '../../domain/githubNormalization'
 import { gitlabNormalize } from '../../domain/gitlabNormalization'
 import type {
+  CrewStationDeliveryHeaders,
   CrewStationEventRoute,
   CrewStationInboundDelivery,
 } from '../../application/ports/crewStationEventInbox'
@@ -23,17 +24,6 @@ import { eventChannelOfBindingMode } from './eventChannel'
 
 /** The transport receipt of a delivery fact admitted from a frozen CrewStation target. */
 export const CREWSTATION_TARGET_RECEIPT_PREFIX = 'cs-event-target:'
-
-/** A delivery the transport refuses; CrewStation retries it, then dead-letters it. */
-export class CrewStationEventError extends DomainError {
-  constructor(
-    category: 'invalid-request' | 'unauthenticated' | 'payload-too-large' | 'validation',
-    code: string,
-  ) {
-    super(code, code, category)
-    this.name = 'CrewStationEventError'
-  }
-}
 
 const ResourceId = z
   .string()
@@ -457,11 +447,7 @@ export function routeCrewStationEvent(
  */
 export function inboundCrewStationDelivery(
   value: unknown,
-  headers: {
-    readonly deliveryId: string | undefined
-    readonly eventType: string | undefined
-    readonly attempt: string | undefined
-  },
+  headers: CrewStationDeliveryHeaders,
   sources: readonly CrewStationEventSource[],
 ): CrewStationInboundDelivery {
   const parsed = CrewStationEventDeliverySchema.safeParse(value)

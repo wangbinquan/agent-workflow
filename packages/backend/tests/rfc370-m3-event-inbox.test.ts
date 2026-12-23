@@ -34,10 +34,10 @@ import {
   composeWebhookIngressPersistenceFor,
   composeWebhookIngressTransport,
 } from '@/modules/integration/composition/webhookIngress'
+import { CrewStationEventError } from '@/modules/integration/application/crewStationEventError'
 import { createCrewStationEventInbox } from '@/modules/integration/infrastructure/crewstation/eventInbox'
 import {
   CREWSTATION_CODE_HOST_EVENTS,
-  CrewStationEventError,
   crewStationRepository,
   inboundCrewStationDelivery,
   normalizeCrewStationEvent,

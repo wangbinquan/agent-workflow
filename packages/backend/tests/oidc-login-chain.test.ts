@@ -26,13 +26,11 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { SignJWT, generateKeyPair, type CryptoKey } from 'jose'
+import type { OidcLoginFlows } from '../src/modules/identity-access/application/ports/oidcSignIn'
+import { OidcTokenError } from '../src/modules/identity-access/domain/oidcTokenError'
 import { fetchDiscoveryDocument } from '../src/modules/identity-access/infrastructure/oidc/discovery'
+import { createOidcLoginFlows } from '../src/modules/identity-access/infrastructure/oidc/flow'
 import {
-  createOidcLoginFlows,
-  type OidcLoginFlows,
-} from '../src/modules/identity-access/infrastructure/oidc/flow'
-import {
-  OidcTokenError,
   exchangeCodeForTokens,
   verifyIdToken,
   type VerifyIdTokenInput,

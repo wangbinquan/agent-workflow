@@ -5,6 +5,8 @@
 // Parameters track OWASP 2024 guidance for argon2id (memory ≈ 19 MiB,
 // timeCost = 2, parallelism = 1).
 
+import type { PasswordHashing } from '../application/ports/passwordHashing'
+
 declare const AW_E2E_BUILD: boolean | undefined
 
 export const HASH_OPTS = {
@@ -74,3 +76,9 @@ export async function verifyPasswordDummy(plaintext: string): Promise<false> {
   }
   return false
 }
+
+export const passwordHashing: PasswordHashing = Object.freeze({
+  hash: hashPassword,
+  verify: verifyPassword,
+  verifyDummy: verifyPasswordDummy,
+})

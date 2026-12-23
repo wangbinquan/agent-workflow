@@ -6,16 +6,15 @@
 import type { Context, Hono } from 'hono'
 import type { OidcProvider } from '@agent-workflow/shared'
 import { publicOriginOf } from '@/platform/http/publicOrigin'
-import { resolveEndpoints } from '../../infrastructure/oidc/endpoints'
-import { acquireIdentityClaims, resolveOidcProfileNames } from '../../infrastructure/oidc/identity'
-import type { OidcLoginFlows } from '../../infrastructure/oidc/flow'
-import { OidcTokenError, exchangeCodeForTokens } from '../../infrastructure/oidc/tokens'
 import type { AuthRuntime } from '../../application/authRuntime'
+import type { OidcLoginFlows, OidcSignIn } from '../../application/ports/oidcSignIn'
 import {
   applyEmailTrust,
   decideProvisioning,
+  resolveOidcProfileNames,
   type IdTokenClaims,
 } from '../../domain/oidcProvisioning'
+import { OidcTokenError } from '../../domain/oidcTokenError'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { BadRequestErrorOrFriendlyHtml, friendly } from './oidcResponse'
@@ -86,6 +85,7 @@ export interface OidcAuthRouteBindings {
     readonly resolveClientSecret: (id: string) => Promise<string | null>
   }
   readonly identities: OidcAuthIdentityBindings
+  readonly signIn: OidcSignIn
   /**
    * RFC-698 (RFC-294 S20): the daemon's OIDC login flow table — built once per daemon start and shared by both routes
    * below (and by both provider applications of one daemon, so a login in flight across a provider switch completes).
@@ -98,7 +98,7 @@ export function mountOidcAuthRoutes(
   deps: { readonly configuration: AuthenticationConfigurationReads },
   bindings: OidcAuthRouteBindings,
 ): void {
-  const { auth, identities, providers, oidcLoginFlows } = bindings
+  const { auth, identities, providers, signIn, oidcLoginFlows } = bindings
   registerRoute(
     app,
     {
@@ -139,7 +139,7 @@ export function mountOidcAuthRoutes(
       const redirectUri = await resolveRedirectUri(c, provider.slug, deps)
       // RFC-220 — discovery merged over manual fallbacks; a failure used to
       // escape as an unhandled 500 here (behavior change #1).
-      const eff = await resolveEndpoints(provider)
+      const eff = await signIn.resolveEndpoints(provider)
       if (!eff.authorizationEndpoint) {
         return c.json(
           {
@@ -198,14 +198,14 @@ export function mountOidcAuthRoutes(
       if (!clientSecret) return c.html(friendly('client-secret-missing'), 500)
 
       // RFC-220 — effective endpoints: discovery merged over manual fallbacks.
-      const eff = await resolveEndpoints(provider)
+      const eff = await signIn.resolveEndpoints(provider)
       if (!eff.tokenEndpoint) return c.html(friendly('endpoints-unresolved'), 503)
 
       let claims: IdTokenClaims
       let displayName: string
       let gitName: string
       try {
-        const tokens = await exchangeCodeForTokens({
+        const tokens = await signIn.exchangeCode({
           tokenEndpoint: eff.tokenEndpoint,
           clientId: provider.clientId,
           clientSecret,
@@ -214,7 +214,7 @@ export function mountOidcAuthRoutes(
           redirectUri: flow.redirectUri,
         })
         claims = applyEmailTrust(
-          await acquireIdentityClaims({
+          await signIn.acquireIdentity({
             tokens,
             effective: eff,
             clientId: provider.clientId,

@@ -12,7 +12,10 @@ import {
 } from '../application/crewStationEventIngress'
 import { mountCrewStationEventRoutes } from '../inbound/http/crewstationEvents'
 import { createCrewStationEventInbox } from '../infrastructure/crewstation/eventInbox'
-import { validateCrewStationEventSources } from '../infrastructure/crewstation/eventContract'
+import {
+  inboundCrewStationDelivery,
+  validateCrewStationEventSources,
+} from '../infrastructure/crewstation/eventContract'
 
 /** What the hosted assembly wires: the public delivery route and the background worker. */
 export interface CrewStationEventIngress {
@@ -41,7 +44,11 @@ export function composeCrewStationEventIngress(input: {
   })
   return Object.freeze({
     mount: (app: Hono) =>
-      mountCrewStationEventRoutes(app, { ingress, sources, verifySource: input.verifySource }),
+      mountCrewStationEventRoutes(app, {
+        ingress,
+        decode: (value, headers) => inboundCrewStationDelivery(value, headers, sources),
+        verifySource: input.verifySource,
+      }),
     runPending: (publisher: CrewStationEventPublisher) => ingress.runPending(publisher),
   })
 }

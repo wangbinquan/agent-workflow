@@ -139,13 +139,8 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
     // split typed its rows by `PersistenceTables[...]['$inferInsert']`. RFC-681: the rows are structural domain types
     // (`domain/taskCreationRows.ts`) and `application/ports/taskSplit.ts` is deleted — the last one is settled.
     // RFC-735: a binding does not take its own module's adapters or assembly. The route guards of RFC-576…590 said so for
-    // the files each of them moved; the general rule finds three files none of them had looked at.
-    'inbound-own-adapter-import|packages/backend/src/modules/identity-access/inbound/http/authRoutes.ts|../../infrastructure/passwords',
-    'inbound-own-adapter-import|packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts|../../infrastructure/oidc/endpoints',
-    'inbound-own-adapter-import|packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts|../../infrastructure/oidc/flow',
-    'inbound-own-adapter-import|packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts|../../infrastructure/oidc/identity',
-    'inbound-own-adapter-import|packages/backend/src/modules/identity-access/inbound/http/oidcAuthRoutes.ts|../../infrastructure/oidc/tokens',
-    'inbound-own-adapter-import|packages/backend/src/modules/integration/inbound/http/crewstationEvents.ts|../../infrastructure/crewstation/eventContract',
+    // the files each of them moved; the general rule found six such imports in three files none of them had looked at. The
+    // sign-in steps, the password hash and the reading of a CrewStation delivery are handed to those routes now.
   ],
   'composition-forbidden-import-files': [
     // RFC-518: the last twelve (RFC-370 task-image and hosted adapters) moved to infrastructure/crewstation.
@@ -209,7 +204,7 @@ const SUCCESSORS: Readonly<Record<string, { successor: string; reason: string }>
   'module-layer-violations': {
     successor: 'RFC-735',
     reason:
-      'Three bindings take their own adapters: hand them the sign-in steps and the event contract as parameters.',
+      'Zero since RFC-735: name the port in application/ports and let the composition hand the adapter in.',
   },
   'composition-forbidden-import-files': {
     successor: 'RFC-370 closure / RFC-294 S6',
@@ -1024,11 +1019,9 @@ describe('RFC-661 persistence surface completeness', () => {
   test('every table exporter is persistence surface', () => {
     const exporters = [...persistenceTableExports(CORPUS).keys()]
     // RFC-735: the definition files and their composition exits stopped exporting a table object each (nobody took one there;
-    // code reads tables through `tablesOf`). The two table sets are what is left, so the list is exact instead of a floor.
-    expect(exporters).toEqual([
-      BACKEND_PREFIX + 'bootstrap/persistenceSchema.ts',
-      BACKEND_PREFIX + 'platform/persistence/migration/epoch1/tables.ts',
-    ])
+    // code reads tables through `tablesOf`), and the tables of the old database moved to the tests, their only reader. One
+    // table set is left, so the list is exact instead of a floor.
+    expect(exporters).toEqual([BACKEND_PREFIX + 'bootstrap/persistenceSchema.ts'])
     expect(exporters.filter((path) => !PERSISTENCE_SURFACE.test(path))).toEqual([])
   })
   test('depcheck targets are the persistence surface plus the SQLite client (two copies of one definition)', () => {

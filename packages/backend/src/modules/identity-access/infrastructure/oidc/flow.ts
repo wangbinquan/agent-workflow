@@ -6,26 +6,9 @@
 // lives at module level.
 
 import { createHash, randomBytes } from 'node:crypto'
-
-export interface PendingFlow {
-  providerId: string
-  /** Caller-facing redirect_uri sent to the IdP — verified again at callback. */
-  redirectUri: string
-  codeVerifier: string
-  nonce: string
-  expiresAt: number
-  /** Set when the flow is "link an additional identity to an already-signed-in user". */
-  linkUserId?: string
-  /** Optional post-login redirect for the SPA (defaults to '/' if unset). */
-  postLoginRedirect?: string
-}
+import type { OidcLoginFlows, PendingFlow } from '../../application/ports/oidcSignIn'
 
 const TTL_MS = 5 * 60 * 1000
-
-export interface StartFlowResult extends PendingFlow {
-  state: string
-  codeChallenge: string
-}
 
 /**
  * Reduce a caller-supplied post-login redirect to a safe same-origin relative
@@ -39,23 +22,6 @@ export interface StartFlowResult extends PendingFlow {
 export function sanitizePostLoginRedirect(raw: string | undefined): string | undefined {
   if (raw === undefined || !/^\/(?![/\\])/.test(raw)) return undefined
   return raw
-}
-
-/** The login flows a daemon has started and not yet consumed, keyed by the state parameter (RFC-698). */
-export interface OidcLoginFlows {
-  start(
-    providerId: string,
-    opts: {
-      redirectUri: string
-      linkUserId?: string
-      postLoginRedirect?: string
-      now?: number
-    },
-  ): StartFlowResult
-  /** Idempotent one-shot consume. Returns null on miss / expired (and deletes anyway). */
-  consume(state: string, now?: number): PendingFlow | null
-  /** Removes expired-but-never-consumed entries. No production caller schedules it (RFC-036's hourly GC was never wired). */
-  sweepExpired(now?: number): number
 }
 
 /** A fresh, empty flow table. A plain object literal, so the singleton census sees its mutators. */
