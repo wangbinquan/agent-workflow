@@ -39,8 +39,6 @@ import {
   readClarifyRoundFixtures,
 } from './helpers/model'
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
@@ -416,21 +414,5 @@ describeEachProvider('RFC-128 full-seal behavior providers', (harness) => {
       expect(result.roundFullySealed).toBe(true)
       expect((await roundOf(db, taskId))[0]?.status).toBe('answered')
     })
-  })
-})
-
-describe('RFC-128 P5-0 尾声 — 原始原语黄金锁 + 死旗标删除锁', () => {
-  test('W0（flag-audit §3-2）：rejectSelfQuestionerFullSeal 死旗标已删除，不得复活', () => {
-    // RFC-132 拆除守卫后该 arg 是纯 no-op（0 读取、2 调用点传 true、docstring 描述已不存在的行为）。
-    // 本断言锁定源码层删除——若有人重新引入同名旗标，必须带真实读取逻辑并更新本测试。
-    // RFC-375：源码锁指向 collaboration 中仍在使用的实现。
-    // RFC-683：落定的事务体迁入 application，会话实现在 infrastructure；两处都不得复活。
-    for (const path of [
-      '../src/modules/collaboration/application/clarify/sealRound.ts',
-      '../src/modules/collaboration/infrastructure/clarify/sealStore.ts',
-    ]) {
-      const src = readFileSync(resolve(import.meta.dir, path), 'utf8')
-      expect(src).not.toContain('rejectSelfQuestionerFullSeal')
-    }
   })
 })

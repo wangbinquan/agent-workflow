@@ -2,15 +2,16 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 
-/** Source locks follow the actual split implementation, never a generated or
- * historical snapshot. Business and native binding assertions still inspect
- * their real statements; the legacy Runner file is now only the public facade. */
+/**
+ * The agent run of production: its driver, its options and results, and the plugin-load judgment. RFC-735: until now the list
+ * also named two test helpers (the native compatibility run and its options), so seven text locks were satisfied by the text of
+ * a test helper alone and said nothing about production.
+ */
 export function readTaskAgentSources(): string {
   return [
     'modules/task-execution/application/taskAgentRun.ts',
-    // RFC-491: the native compatibility run moved to tests/helpers; the plugin-load judgment to runtime-management.
-    '../tests/helpers/nativeTaskAgentRun.ts',
-    '../tests/helpers/nativeTaskAgentRunOptions.ts',
+    'modules/task-execution/application/ports/taskAgentRun.ts',
+    // RFC-491: the plugin-load judgment belongs to runtime-management.
     'modules/runtime-management/infrastructure/local/pluginLoadDiagnostics.ts',
   ]
     .map((file) => readFileSync(resolve(import.meta.dir, '../../src', file), 'utf8'))

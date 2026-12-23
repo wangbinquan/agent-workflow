@@ -1015,7 +1015,7 @@
         "packages/frontend/src/components/TabBar.tsx:27",
         "packages/frontend/src/components/TabBar.tsx:69-86",
         "packages/frontend/src/components/TabBar.tsx:141-420",
-        "packages/frontend/tests/task-output-panel-source-guards.test.ts:33-42"
+        "packages/frontend/tests/task-output-panel.test.tsx"
       ],
       "findingId": "FE-09",
       "kind": "duplicate-implementation",

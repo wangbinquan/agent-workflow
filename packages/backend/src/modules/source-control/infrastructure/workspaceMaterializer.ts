@@ -1057,10 +1057,8 @@ export async function materializeSpaceWithProvider(
     }
   }
 
-  // RFC-066: single-path byte-baseline branch — pre-RFC-066 behavior
-  // preserved bit-for-bit (RFC-165 moved it verbatim into materializeSpace).
-  // The G1/G3 source guards in tests/source-text-rfc066-guards.test.ts pin
-  // this comment so a future refactor cannot silently delete the branch.
+  // RFC-066: one repository keeps the `{repoSlug}/{taskId}` place; only the
+  // members of a group are placed by their mount paths.
   if (repoSpecs.length === 1) {
     const source = resolvedSources[0]!
     const selectedRef = source.resolvedCommit ?? source.baseBranch ?? 'HEAD'

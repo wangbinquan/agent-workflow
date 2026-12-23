@@ -111,7 +111,7 @@ const EMBEDDED_TABLE_ALLOWLIST = new Map([
 //
 // 改造前前端的设计系统约束是**逐文件迁移白名单**，不是棘轮：
 //   · `dialog-grep.test.ts` 只断言三个点名文件用了 `<Dialog>`；
-//   · `data-table-callsite.test.ts` 点名四个；`empty-loading-callsite.test.ts` 点名三个路由。
+//   · `data-table-callsite.test.ts` 点名四个（已随 RFC-735 删除）；`empty-loading-callsite.test.ts` 点名三个路由。
 // 于是**新写一个自造的 overlay / 空状态 / 下拉框，一条都不会红**。
 // 全前端扫描只有本文件这五条，而它们一条都没管：原生 `<select>`（CLAUDE.md
 // §Frontend UI consistency 明令禁止，实测全仓零命中——因为压根没人拦）、

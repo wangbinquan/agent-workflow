@@ -343,28 +343,6 @@ describe('RFC-143 (D) PR-4 业务/smoke spawn 收口 + 旁路清零终锁', () =
     }
   })
 
-  it('runner 业务 spawn 走 driver.buildSpawn（RFC-282 B1b 统一装配；不再直调两个 spawn 自由函数）', () => {
-    const src = readTaskAgentSources()
-    expect(src).toContain('driver.buildSpawn(')
-    expect(src).toContain('cwd: opts.worktreePath')
-    expect(src).toContain('runRoot,')
-    expect(src).not.toContain('buildOpencodeSpawn(')
-    expect(src).not.toContain('buildClaudeSpawn(')
-    expect(src).not.toContain('toClaudeMcpConfig')
-    // 诊断日志读 plan.diagnostics（inline config 构建已在 driver 内部）。
-    expect(src).toContain('plan.diagnostics')
-    // inventory 注入随 buildBusinessSpawn 搬进 opencode driver。
-    expect(src).not.toContain('materializeInventoryPlugin')
-  })
-
-  it('smoke 复用 driver.buildSpawn（RFC-282 B1b；buildSmokePlan 无 protocol 分支、无手搭 spawn）', () => {
-    // RFC-491: the native smoke (fixture seam only) moved to tests/helpers.
-    const src = SRC('../tests/helpers/nativeRuntimeSmoke.ts')
-    expect(src).toContain('.buildSpawn(')
-    expect(src).not.toContain('buildOpencodeSpawn')
-    expect(src).not.toContain('buildClaudeSpawn')
-  })
-
   it('memoryDistiller 无 protocol 判别（spawn 与 transcript 记录均不再由它自己分流）', () => {
     const src = SRC('modules/memory/application/distill/memoryDistiller.ts')
     // RFC-367：事后按 protocol 分流的 `captureDistillSession` 整条退役了 —— 记录改由

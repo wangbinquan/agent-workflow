@@ -11,7 +11,7 @@ import { o2Ports } from './helpers/o2Closure'
 //
 // 本文件按 D19b/D23a 的方法论取证：**按端口数覆盖、不是按实现数**——同一批场景经同一个
 // `TaskExecutionRecoveryPersistence` 端口在两个引擎上各跑一遍。合一（W8）之前它照出三条真差异，
-// 全部记在 `tests/architecture/rfc359-w5-dual-engine-predicate-gaps.test.ts`：
+// 当时记在 RFC-359 的判据缺口账本里（账本清零后随 RFC-735 退役）：
 //
 //   · 04-pg-code-host-recovery-lock-proof —— PG 的 code-host 清算不校验接管者代际 / 静默证据；
 //   · 05-pg-code-host-evidence-digest-payload —— 两侧 takeover 证明摘要的载荷不同；

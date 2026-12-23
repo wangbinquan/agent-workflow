@@ -1,4 +1,3 @@
-import { readTaskAgentSources } from './helpers/taskAgentSource'
 // Regression: every Bun.spawn that launches opencode must set `PWD = cwd` in
 // the child env. opencode 1.14.51+ (upstream commit 7f2b5ee8c, the Effect-TS
 // rewrite of `packages/opencode/src/cli/cmd/run.ts`) resolves its root via
@@ -19,10 +18,13 @@ import { readTaskAgentSources } from './helpers/taskAgentSource'
 // PWD = cwd restored the expected 3-event stream byte-identically.
 //
 // This test source-greps every opencode spawn site to lock the contract.
+//
+// RFC-735: the check of the task agent run read the text of a test helper; it reads the production family now.
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 
 // RFC-111 PR-A: the opencode spawn ENV literal (the `const env = {...}` block
 // carrying `PWD = cwd`) moved out of runner.ts into the runtime driver
@@ -43,10 +45,55 @@ const SPAWN_CWD_SITES = [
   // RFC-280 T7: the runner no longer Bun.spawns — every agent child (business /
   // system / smoke / distiller / playground) goes through the unified
   // executor, whose managedProcess core is the ONE spawn site keeping cwd/env
-  // in lock-step. The runner's own PWD contract is verified below (it passes
-  // opts.worktreePath + the driver env into the selected native participant).
+  // in lock-step (HANDOVER below follows the directory up to it).
   ['src/platform/execution/local/managedProcess.ts', 'req.cwd', 'req.env'],
 ] as const
+
+const TE_LOCAL = 'task-execution/infrastructure/local'
+const HANDOVER = {
+  // Task agents (RFC-370): every binding of the family runs in the scope's workspace, and the material is compiled for it.
+  family: {
+    at: `${TE_LOCAL}/taskAgentRunFamily.ts`,
+    times: { 'workingDirectory: () => scope.workspaceRef,': 3 },
+  },
+  material: {
+    at: 'runtime-management/infrastructure/local/agentMaterialCompiler.ts',
+    says: ['cwd: input.contents.workspace(intent.workspace),'],
+  },
+  // System agents (RFC-224): the isolated worktree under the caller's scratch.
+  scratch: {
+    at: 'runtime-management/infrastructure/local/agentMaterialWorkspace.ts',
+    says: ["join(root, 'worktree')"],
+  },
+  system: {
+    at: `${TE_LOCAL}/nativeSystemAgentRun.ts`,
+    says: [
+      'const worktreeDir = materialWorkspace.locations.workingDirectory',
+      'parent: () => opts.scratchParent,',
+      'cwd: worktreeDir,',
+      'workingDirectory: () => worktreeDir,',
+      'environment: () => prepared.env,',
+    ],
+  },
+  // Both end in the one native spawn.
+  invocation: {
+    at: `${TE_LOCAL}/agentInvocation.ts`,
+    says: [
+      'const environment = () => input.taskSnapshot?.environment ?? input.plan.env',
+      'workingDirectory: input.workingDirectory,',
+      'environment,',
+    ],
+  },
+  spawn: {
+    at: `${TE_LOCAL}/agentExecutionEffect.ts`,
+    order: [
+      'const runNative = input.runNative ?? runAgentProcess',
+      'const result = await runNative({',
+      'cwd: input.workingDirectory(),',
+      'env: input.environment(),',
+    ],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('opencode spawn sites set PWD = cwd in env', () => {
   for (const [rel, cwdExpr] of ENV_PWD_SITES) {
@@ -70,47 +117,12 @@ describe('opencode spawn sites set PWD = cwd in env', () => {
     })
   }
 
-  // RFC-117/RFC-224: the distiller routes through the runtime plan instead of an
-  // inline env block. Its isolated worktreeDir is the single cwd handed to both
-  // plan construction and Bun.spawn, so buildOpencodeEnv sets the same PWD.
-  test('runner.ts hands opts.worktreePath + the driver env straight to the executor', () => {
-    const src = readTaskAgentSources()
-    // RFC-370: the selected native binding keeps cwd = the task worktree and
-    // env = the original early snapshot of the driver-assembled plan env; M1
-    // reaches local and hosted execution through one agent invocation.
-    expect(src).toContain('await invocation.execute(')
-    expect(src).toContain('workingDirectory: () => opts.worktreePath,')
-    expect(src).toContain('taskSnapshot: { command: cmd, environment: env },')
-    expect(src).toContain('cwd: opts.worktreePath,')
-    expect(src).toContain('env,')
-    expect(src).not.toContain('Bun.spawn(')
-    expect(src).toContain('const { cmd, env } = plan')
-    expect(src).toContain('const invocation = bindNativeAgentInvocation({')
-    const binding = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src/modules/task-execution/infrastructure/local/agentInvocation.ts',
-      ),
-      'utf-8',
-    )
-    expect(binding).toContain(
-      'const environment = () => input.taskSnapshot?.environment ?? input.plan.env',
-    )
-    expect(binding).toContain('workingDirectory: input.workingDirectory,')
-    expect(binding).toContain('environment,')
-    const native = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src/modules/task-execution/infrastructure/local/agentExecutionEffect.ts',
-      ),
-      'utf-8',
-    )
-    expect(native).toContain('const runNative = input.runNative ?? runAgentProcess')
-    expect(native).toContain('const result = await runNative({')
-    expect(native).toContain('cwd: input.workingDirectory(),')
-    expect(native).toContain('env: input.environment(),')
+  // The one directory of a run reaches both the material (which writes PWD) and the executor (which spawns there).
+  test('a task agent run and a system agent run keep the directory and the environment in lock-step', () => {
+    const read = (path: string) =>
+      readFileSync(resolve(import.meta.dir, '..', 'src/modules', path), 'utf-8')
+    expect(brokenPlaces(read, HANDOVER)).toEqual([])
+    expect(blindClauses(HANDOVER)).toEqual([])
   })
 
   // RFC-367: the distiller stopped assembling its own spawn. It hands a scratch
@@ -148,66 +160,6 @@ describe('opencode spawn sites set PWD = cwd in env', () => {
     expect(src).not.toContain('buildSpawn(')
     expect(src).not.toContain('runAgentProcess(')
     expect(src).not.toContain('Bun.spawn(')
-  })
-
-  test('runSystemAgent keeps the system-agent cwd and the plan env in lock-step', () => {
-    const src = readFileSync(
-      // RFC-491: the native system-agent run moved into task-execution.
-      resolve(
-        import.meta.dir,
-        '..',
-        'src/modules/task-execution/infrastructure/local/nativeSystemAgentRun.ts',
-      ),
-      'utf-8',
-    )
-    // The isolated worktree under the caller's scratch is the ONE cwd handed to
-    // both plan construction and the executor, so buildOpencodeEnv pins the same
-    // PWD (ENV_PWD_SITES above) and managedProcess spawns with it (SPAWN_CWD_SITES).
-    const workspace = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src/modules/runtime-management/infrastructure/local/agentMaterialWorkspace.ts',
-      ),
-      'utf-8',
-    )
-    expect(workspace).toContain("join(root, 'worktree')")
-    expect(src).toContain('const worktreeDir = materialWorkspace.locations.workingDirectory')
-    expect(src).toContain("kind: 'system'")
-    expect(src).toContain('parent: () => opts.scratchParent,')
-    expect(src).toContain('cwd: worktreeDir,')
-    const core = readFileSync(
-      resolve(import.meta.dir, '..', 'src/modules/task-execution/application/systemAgentRun.ts'),
-      'utf-8',
-    )
-    expect(src).toContain('runSystemAgentCore(opts, {')
-    expect(core).toContain('const run = await invocation.execute(')
-    expect(src).toContain('workingDirectory: () => worktreeDir,')
-    expect(src).toContain('return bindNativeAgentInvocation({\n              plan: prepared,')
-    expect(src).toContain('environment: () => prepared.env,')
-    const binding = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src/modules/task-execution/infrastructure/local/agentInvocation.ts',
-      ),
-      'utf-8',
-    )
-    expect(binding).toContain(
-      'const environment = () => input.taskSnapshot?.environment ?? input.plan.env',
-    )
-    expect(binding).toContain('workingDirectory: input.workingDirectory,')
-    expect(binding).toContain('environment,')
-    const native = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src/modules/task-execution/infrastructure/local/agentExecutionEffect.ts',
-      ),
-      'utf-8',
-    )
-    expect(native).toContain('cwd: input.workingDirectory(),')
-    expect(native).toContain('env: input.environment(),')
   })
 
   for (const [rel, cwdExpr, envExpr] of SPAWN_CWD_SITES) {

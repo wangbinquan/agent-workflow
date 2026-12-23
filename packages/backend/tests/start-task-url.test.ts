@@ -24,6 +24,7 @@ import { makeVersionedStubOpencode } from './fixtures/versionedStubOpencode'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { launchTestTask as launchTestTaskBase } from './helpers/productionTaskLaunch'
 import { nonInteractiveGitEnv } from '../src/platform/execution/local/gitProcess'
+import { repoSlug } from '../src/modules/source-control/infrastructure/local/gitRepository'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createAgent, createWorkflow } from './helpers/model/resourceWrites'
 
@@ -179,8 +180,9 @@ describe('launchTestTask URL mode (RFC-024)', () => {
       )
       expect(task.repoUrl).toBe(remoteUrl)
       expect(task.repoPath.startsWith(join(appHome, 'repos'))).toBe(true)
-      // Worktree is under appHome/worktrees and was created from the cache.
-      expect(task.worktreePath.startsWith(join(appHome, 'worktrees'))).toBe(true)
+      // The worktree was created from the cache. One repository keeps the `{repoSlug}/{taskId}` place (RFC-066); only the
+      // members of a repository group are placed by their mount paths.
+      expect(task.worktreePath).toBe(join(appHome, 'worktrees', repoSlug(task.repoPath), task.id))
       const { cachedRepos } = tablesOf(db)
       // cached_repos got exactly one row (recent_repos retired by RFC-165).
       expect(queryRows(db.select().from(cachedRepos)).length).toBe(1)

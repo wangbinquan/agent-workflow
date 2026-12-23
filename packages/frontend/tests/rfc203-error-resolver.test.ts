@@ -65,6 +65,17 @@ describe('domainOf', () => {
 })
 
 describe('resolveApiError', () => {
+  // RFC-202 — the refusals a user meets after a task or a round has ended have their own sentence in both languages.
+  test.each(['task-terminal', 'clarify-round-terminal', 'workflow-scheduled-referenced'])(
+    '%s is translated, not shown raw',
+    (code) => {
+      for (const language of ['zh-CN', 'en-US'] as const) {
+        setLanguage(language)
+        expect(resolveApiError(new ApiError(409, code, 'raw english')).matched).toBe('exact')
+      }
+    },
+  )
+
   test('exact match: localized title, no raw appended in title', () => {
     const r = resolveApiError(new ApiError(409, 'task-not-cancelable', 'raw english'))
     expect(r.matched).toBe('exact')

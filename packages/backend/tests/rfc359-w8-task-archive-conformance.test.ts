@@ -468,7 +468,7 @@ describeEachProvider(
       expect(await rowCount(harness.db, tasks)).toBe(1)
     })
 
-    // 判据缺口 10（`rfc359-w5-dual-engine-predicate-gaps`）：认领里冻结的 cleanupPlan 记着这次
+    // 判据缺口 10（RFC-359 的缺口账本，已退役）：认领里冻结的 cleanupPlan 记着这次
     // 归档用的归档根。恢复被指到**另一个**根上时，那条认领不归本次恢复管——它盘上的产物在旧根
     // 下，按新根去判「盘上有没有」得到的结论必然是错的。SQLite 侧读 plan 并按 archiveRoot 围栏
     // 跳过；合一前 PostgreSQL 侧从不读 cleanupPlanJson，于是把它判成「盘上什么都没有」并把认领

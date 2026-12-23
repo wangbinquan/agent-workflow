@@ -1,79 +1,67 @@
-// RFC-395 II-pre：改接生产启动 / 读取路径，保留原断言意图。
-// RFC-303 / RFC-294 architecture ratchet: provider integration may invoke the
-// task-execution participant, but may not reach task selectors, lifecycle
-// services, GC, or workspace paths. Internal termination identity/fences also
-// stay out of public task request/response wire schemas.
+// RFC-303 / RFC-294 architecture ratchet: provider integration invokes the task-execution participant with an effect it cannot
+// aim at a task of its choice, and stays away from the workspace paths. Internal termination identity and fences also stay out
+// of the public task request/response wire schemas. (That integration reaches task-execution only through its public contract
+// holds for every context: rfc376-structural-guards.)
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { backendUnits, moduleLocation } from './architecture/census'
 
-const SRC = resolve(import.meta.dir, '..', 'src')
-const SHARED_TASK = resolve(import.meta.dir, '..', '..', 'shared', 'src', 'schemas', 'task.ts')
+const REPO = resolve(import.meta.dir, '..', '..', '..')
+const read = (path: string) => readFileSync(resolve(REPO, 'packages', path), 'utf8')
 
-function tsFiles(root: string): string[] {
-  const out: string[] = []
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    const path = join(root, entry.name)
-    if (entry.isDirectory()) out.push(...tsFiles(path))
-    else if (entry.isFile() && entry.name.endsWith('.ts')) out.push(path)
-  }
-  return out
+const INSTALLATION_PATHS = /from ['"]@\/platform\/configuration\/installationPaths['"]/
+
+/** The member names of one exported type, in order. */
+function membersOf(source: string, name: string): string[] {
+  const body = source.match(
+    new RegExp(`export (?:type|interface) ${name}\\b[^{]*\\{\\n([\\s\\S]*?)\\n\\}`),
+  )?.[1]
+  return [...(body ?? '').matchAll(/^ {2}(\w+)[?(:]/gm)].map((member) => member[1]!)
 }
 
-// RFC-317 T14 —— 判据提到模块顶层：扫描与「matcher 自证」共用同一份实现。
-const FORBIDDEN_TASK_INTERNALS =
-  // RFC-574: the installation paths moved from util/paths into platform's configuration directory.
-  /from ['"]@\/(?:services\/(?:task|gc|scheduler|execution)|platform\/configuration\/installationPaths)/
-
 describe('RFC-303 architecture locks', () => {
-  test('integration domain/application/infrastructure import only the task public contract', () => {
-    const root = join(SRC, 'modules', 'integration')
-    const violations = tsFiles(root)
-      .filter((file) => !file.includes(`${join('integration', 'composition')}/`))
-      .flatMap((file) => {
-        const source = readFileSync(file, 'utf8')
-        return FORBIDDEN_TASK_INTERNALS.test(source) ? [relative(SRC, file)] : []
-      })
-    expect(violations).toEqual([])
+  test('integration does not reach for the installation paths outside its composition', () => {
+    const units = backendUnits(REPO).filter(
+      (unit) => moduleLocation(unit.path)?.context === 'integration',
+    )
+    expect(units.length).toBeGreaterThanOrEqual(150)
+    expect(
+      units
+        .filter((unit) => !moduleLocation(unit.path)!.rest.startsWith('composition/'))
+        .filter((unit) => INSTALLATION_PATHS.test(unit.text))
+        .map((unit) => unit.path),
+    ).toEqual([])
   })
 
-  test('the cross-context command cannot select arbitrary task ids', () => {
-    const publicSource = readFileSync(
-      join(SRC, 'modules', 'task-execution', 'public', 'participants.ts'),
-      'utf8',
+  test('the cross-context command cannot select a task; the receipt says what happened, nothing of the run', () => {
+    const source = read(
+      'backend/src/modules/task-execution/application/applySourceTerminationEffect.ts',
     )
-    const definitionSource = readFileSync(
-      join(SRC, 'modules', 'task-execution', 'application', 'applySourceTerminationEffect.ts'),
-      'utf8',
-    )
-    const input = definitionSource.match(
-      /export type TaskSourceTerminationEffectInput = Readonly<\{[\s\S]*?\n\}>/,
-    )?.[0]
-    expect(input).toBeDefined()
-    expect(input).not.toContain('taskId')
-    expect(publicSource).toContain('TaskSourceTerminationEffectInput,')
-    expect(input).not.toMatch(/\b(?:retry|resume|delete)Task\b/)
+    expect(membersOf(source, 'TaskSourceTerminationEffectInput')).toEqual([
+      'effectId',
+      'binding',
+      'streamRevision',
+      'kind',
+      'deliveryId',
+    ])
+    expect(membersOf(source, 'TaskSourceTerminationReceipt')).toEqual([
+      'taskId',
+      'priorStatus',
+      'fenceOutcome',
+      'cancelOutcome',
+      'releaseOutcome',
+      'errorCode',
+    ])
+    expect(membersOf(source, 'TaskSourceTerminationParticipant')).toEqual(['apply'])
   })
 
   test('task HTTP wire schemas expose no internal binding, fence, capability, or effect revision', () => {
     const sources = [
-      readFileSync(SHARED_TASK, 'utf8'),
-      readFileSync(
-        join(SRC, 'modules', 'task-execution', 'inbound', 'http', 'taskRoutes.ts'),
-        'utf8',
-      ),
+      read('shared/src/schemas/task.ts'),
+      read('backend/src/modules/task-execution/inbound/http/taskRoutes.ts'),
       // RFC-588: the task workspace-insight endpoints (split out of the task routes) are task HTTP too.
-      readFileSync(
-        join(
-          SRC,
-          'modules',
-          'workspace-insight',
-          'inbound',
-          'http',
-          'taskWorkspaceInsightRoutes.ts',
-        ),
-        'utf8',
-      ),
+      read('backend/src/modules/workspace-insight/inbound/http/taskWorkspaceInsightRoutes.ts'),
     ].join('\n')
     for (const internalName of [
       'sourceTerminationBinding',
@@ -84,44 +72,19 @@ describe('RFC-303 architecture locks', () => {
       expect(sources).not.toContain(internalName)
     }
   })
-})
 
-// RFC-317 T13 —— 语料非空（守卫的守卫：architecture/rfc317-guard-corpus-floor.test.ts）。
-//
-// 上面每条断言的绿都可能来自两处：真的没有违规，或者**扫描根失效、语料被筛成空**。
-// 两者在断言层面同形，后者是永久静默的假绿。这一条把「扫描器还活着」变成可断言事实；
-// 下限同时两向钉进 architecture/guard-manifest.json，静默调低会红。
-describe('RFC-317 T13 —— 语料非空', () => {
-  test('扫描确实覆盖到源码语料（扫空即假绿）', () => {
-    expect(tsFiles(SRC).length).toBeGreaterThanOrEqual(300)
-  })
-})
-
-// RFC-317 T14 —— 负 fixture：把伪造的源码喂给**扫描用的同一份判据**。
-//
-// 这条规则要抓的是「integration 模块绕过 task public 合同、直接 import 任务内部」。
-// 正则一旦被收窄（少一个 service 名、`@/` 前缀写法变化），越界 import 不再命中，
-// 规则永远零违规——与「模块干净」同形。
-describe('RFC-317 T14 —— matcher 自证：伪造的越界 import 必须被抓到', () => {
-  test('四个被禁的内部模块逐个命中，单引号双引号都认', () => {
-    for (const fabricated of [
-      "import { getTask } from '@/services/task'",
-      'import { collect } from "@/services/taskDelete"',
-      "import { dispatch } from '@/services/scheduler'",
-      "import { run } from '@/services/execution/kernel'",
-      "import { worktreePath } from '@/platform/configuration/installationPaths'",
-    ]) {
-      expect(FORBIDDEN_TASK_INTERNALS.test(fabricated), `没抓到：${fabricated}`).toBe(true)
-    }
-  })
-
-  test('走 public 合同的 import 放行（规则不能宽到把正解也报了）', () => {
-    for (const legitimate of [
-      "import { terminateTaskSource } from '@/modules/task-execution/public/commands'",
-      "import type { TaskView } from '@/modules/task-execution/public/types'",
-      "import { logger } from '@/util/logger'",
-    ]) {
-      expect(FORBIDDEN_TASK_INTERNALS.test(legitimate), `误伤：${legitimate}`).toBe(false)
-    }
+  test('negative control: a made-up import and a made-up member are seen', () => {
+    expect(
+      INSTALLATION_PATHS.test(
+        "import { worktreePath } from '@/platform/configuration/installationPaths'",
+      ),
+    ).toBe(true)
+    expect(INSTALLATION_PATHS.test("import { log } from '@/platform/logging/logger'")).toBe(false)
+    expect(
+      membersOf(
+        'export type SampleInput = Readonly<{\n  effectId: string\n  taskId?: string\n  stop(): void\n}>\n',
+        'SampleInput',
+      ),
+    ).toEqual(['effectId', 'taskId', 'stop'])
   })
 })

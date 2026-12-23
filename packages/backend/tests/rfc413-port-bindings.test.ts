@@ -348,6 +348,8 @@ test('pinned rows replay before interrupted ones; each is restored by its physic
 function workspacePorts(git: {
   changedFiles: (path: string, baseline: string) => string[]
   blobHashes: (path: string, paths: string[]) => Record<string, string>
+  /** A third, writable repository, mounted here. */
+  thirdMount?: string
 }) {
   const handle = handleFor('wrapper-1', [
     {
@@ -376,6 +378,23 @@ function workspacePorts(git: {
       poolDirs: {},
       pendingSubResolves: [],
     },
+    ...(git.thirdMount === undefined
+      ? []
+      : [
+          {
+            repoPath: repoRef('/repo-third'),
+            canonWorktreePath: wsRef('/wt-third'),
+            isoWorktreePath: wsRef('/iso/third'),
+            mountPath: git.thirdMount,
+            baseBranch: 'main',
+            baseSnapshot: 'base-third',
+            taskBaseHead: 'head-third',
+            forcedRepoRelPaths: [],
+            subBases: {},
+            poolDirs: {},
+            pendingSubResolves: [],
+          },
+        ]),
   ])
   const events: string[] = []
   const binding = {
@@ -418,6 +437,18 @@ function workspacePorts(git: {
         baseBranch: 'main',
         readonly: true,
       },
+      ...(git.thirdMount === undefined
+        ? []
+        : [
+            {
+              ordinal: 2,
+              repoPath: '/repo-third',
+              worktreePath: '/wt-third',
+              mountPath: git.thirdMount,
+              baseBranch: 'main',
+              readonly: false,
+            },
+          ]),
     ],
     execution: undefined,
     writeSem: new Semaphore(1),
@@ -493,6 +524,40 @@ test('the git entry snapshot diffs only writable members and degrades an over-ca
   expect(() => workspace.resolve({ ...scene, key: Symbol('other') })).toThrow(
     'wrapper-workspace-scene-missing:wrapper-git',
   )
+})
+
+// RFC-248 D9 — the diff of a git wrapper is a list of paths over every writable repository: each against its own baseline,
+// each path below the repository's mount, so that files of the same name do not become one shard. RFC-735: until now a copy
+// of this rule in `rfc248-wrapper-git-multi-repo.test.ts` was tested; reading only the first repository turned nothing red.
+test.each([
+  ['a nested member', 'vendor/sdk', ['app/src/index.ts', 'vendor/sdk/src/index.ts']],
+  ['a member mounted at the root', '', ['app/src/index.ts', 'src/index.ts']],
+])('every writable repository is diffed: %s', async (_name, thirdMount, expected) => {
+  const asked: [string, string][] = []
+  const { ports } = workspacePorts({
+    thirdMount,
+    changedFiles: (path, baseline) => {
+      asked.push([path, baseline])
+      return ['src/index.ts']
+    },
+    blobHashes: () => ({}),
+  })
+  const workspace = createWrapperWorkspace(ports, logger())
+  const scene = await workspace.port.open(generation)
+  const entry = await workspace.port.captureGitEntry(scene, false)
+  expect(entry).toEqual({
+    baselines: { app: 'base-of-/iso/app', [thirdMount]: 'base-of-/iso/third' },
+    preDirtyByRepo: { app: {}, [thirdMount]: {} },
+    primaryMount: thirdMount === '' ? '' : 'app',
+  })
+  expect(await workspace.port.changedFiles(scene, entry.baselines, entry.preDirtyByRepo)).toEqual(
+    expected,
+  )
+  // The readonly member is never asked.
+  expect(asked).toEqual([
+    ['/iso/app', 'base-of-/iso/app'],
+    ['/iso/third', 'base-of-/iso/third'],
+  ])
 })
 
 test('changed files subtract only the pre-dirty paths whose blob is unchanged, prefixed by the member mount', async () => {

@@ -11,70 +11,11 @@
 //   - 分片天然带仓归属（两个仓的同名文件不再撞成一个 shard_key）；
 //   - agent 拿到 `vendor/sdk/lib/x.rs`，`cd` 过去就到位。
 //
-// 本文件锁纯函数级的前缀合并语义与只读过滤；整条包裹器链路的端到端行为由
-// scheduler 的既有 wrapper 测试覆盖（它们跑单仓，保 baseline）。
+// 逐仓比较、只读过滤与前缀合并由 `rfc413-port-bindings.test.ts` 对生产实现断言（RFC-735 前本文件测的是写在测试里的一份
+// 复刻）；这里只留进度载荷的逐仓字段与向后兼容。
 
 import { describe, expect, test } from 'bun:test'
 import { WrapperProgressSchema } from '@/modules/task-execution/domain/wrapperProgress'
-
-/** 复刻 GitStrategy/WrapperWorkspace adapter 的合并规则，锁语义。 */
-function mergePrefixed(
-  perRepo: Array<{ mountPath: string; readonly?: boolean; paths: string[] }>,
-): string[] {
-  const out: string[] = []
-  for (const r of perRepo) {
-    if (r.readonly === true) continue
-    for (const p of r.paths) out.push(r.mountPath === '' ? p : `${r.mountPath}/${p}`)
-  }
-  return out
-}
-
-describe('T28 —— git_diff 是挂载路径前缀化的 list<path>', () => {
-  test('挂根的成员不加前缀；嵌套成员加自己的挂载路径', () => {
-    expect(
-      mergePrefixed([
-        { mountPath: '', paths: ['src/a.ts', 'src/b.ts'] },
-        { mountPath: 'vendor/sdk', paths: ['lib/x.rs'] },
-      ]),
-    ).toEqual(['src/a.ts', 'src/b.ts', 'vendor/sdk/lib/x.rs'])
-  })
-
-  test('两个仓里的同名文件产出**不同**的路径（否则分片会撞成一个）', () => {
-    const merged = mergePrefixed([
-      { mountPath: 'frontend', paths: ['src/index.ts'] },
-      { mountPath: 'backend', paths: ['src/index.ts'] },
-    ])
-    expect(merged).toEqual(['frontend/src/index.ts', 'backend/src/index.ts'])
-    expect(new Set(merged).size).toBe(2)
-  })
-
-  test('只读成员的改动不进 git_diff（D11）', () => {
-    expect(
-      mergePrefixed([
-        { mountPath: '', paths: ['app.ts'] },
-        { mountPath: 'vendor/sdk', readonly: true, paths: ['leaked.ts'] },
-      ]),
-    ).toEqual(['app.ts'])
-  })
-
-  test('单个可写仓且挂根 ⇒ 输出与今天字节级一致（无任何前缀）', () => {
-    // 这条保 baseline：现存的单仓 wrapper-git 工作流不能因为本 RFC 变样。
-    expect(mergePrefixed([{ mountPath: '', paths: ['a.ts', 'b/c.ts'] }])).toEqual([
-      'a.ts',
-      'b/c.ts',
-    ])
-  })
-
-  test('三层嵌套各自带完整挂载路径', () => {
-    expect(
-      mergePrefixed([
-        { mountPath: '', paths: ['x'] },
-        { mountPath: 'vendor/sdk', paths: ['y'] },
-        { mountPath: 'vendor/sdk/ext', paths: ['z'] },
-      ]),
-    ).toEqual(['x', 'vendor/sdk/y', 'vendor/sdk/ext/z'])
-  })
-})
 
 describe('T28 —— WrapperProgress 的逐仓字段与向后兼容', () => {
   test('新增的 baselines / preDirtyByRepo 被 schema 接受', () => {

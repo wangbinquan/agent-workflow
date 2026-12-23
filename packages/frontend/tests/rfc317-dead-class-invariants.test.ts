@@ -24,7 +24,7 @@
 
 import { describe, expect, test } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 
 const SRC = resolve(import.meta.dirname, '..', 'src')
 
@@ -236,6 +236,21 @@ export function staticClassTokens(source: string): string[] {
   return out
 }
 
+/**
+ * 规则只写在某个祖先之下的 class（`.script-env-table__row .form-error`）：在别的文件里用它，渲染出来仍是无样式裸文本，而按名字查它是
+ * “有定义”的。右边是那个祖先所在的文件。RFC-735：RFC-286 F1 那份三名单守卫的最后一条，另外两个名字由下面的快照规则管。
+ */
+const SCOPED_CLASS_FILES: ReadonlyMap<string, string> = new Map([
+  ['form-error', 'components/canvas/inspector/ScriptEdit.tsx'],
+])
+
+/** 一份源码里用到、而它的祖先不在这份文件里的限定 class。 */
+export function scopedClassesOutside(rel: string, source: string): string[] {
+  return staticClassTokens(source).filter(
+    (token) => SCOPED_CLASS_FILES.has(token) && SCOPED_CLASS_FILES.get(token) !== rel,
+  )
+}
+
 describe('RFC-317 T61 —— 每个静态 className 都必须在 CSS 里有定义', () => {
   const cssFiles = walk(SRC, [], ['.css'])
   const defined = definedClassNames(cssFiles.map((f) => readFileSync(f, 'utf8')))
@@ -261,6 +276,17 @@ describe('RFC-317 T61 —— 每个静态 className 都必须在 CSS 里有定�
         '要么改用公共 class / 公共组件，要么把规则写进 styles.css；' +
         '反过来，修掉一个却没把快照一起改小也会红',
     ).toEqual([...UNDEFINED_CLASS_SNAPSHOT].sort())
+  })
+
+  test('只在祖先之下有规则的 class 不用在别的文件里', () => {
+    expect(
+      tsxFiles.flatMap((file) =>
+        scopedClassesOutside(
+          relative(SRC, file).replaceAll('\\', '/'),
+          readFileSync(file, 'utf8'),
+        ).map((token) => `${file}: ${token}`),
+      ),
+    ).toEqual([])
   })
 
   test('T61 修掉的五族确实不在快照里了（防回潮）', () => {
@@ -293,6 +319,12 @@ describe('RFC-317 T61 负向 fixture —— 扫描判据的两个边界', () => 
   test('注释里的 className 不算（行注释与块注释都剥）', () => {
     expect(staticClassTokens('// <p className="ghost" />\nconst x = 1')).toEqual([])
     expect(staticClassTokens('/* <p className="ghost" /> */\nconst x = 1')).toEqual([])
+  })
+
+  test('限定 class 只在祖先所在的文件里放行', () => {
+    const markup = '<p className="form-error">{issue}</p>'
+    expect(scopedClassesOutside('routes/repos.tsx', markup)).toEqual(['form-error'])
+    expect(scopedClassesOutside('components/canvas/inspector/ScriptEdit.tsx', markup)).toEqual([])
   })
 
   test('CSS 侧只认 class 选择器（元素 / 变量不算定义）', () => {

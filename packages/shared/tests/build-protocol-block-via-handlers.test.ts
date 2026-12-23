@@ -12,8 +12,19 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { buildProtocolBlock } from '@agent-workflow/shared'
+import { blindClauses, brokenClauses, type SourceLock } from './helpers/sourceLock'
 
-const PROMPT_SRC = readFileSync(join(import.meta.dir, '../src/prompt.ts'), 'utf8')
+const LOCKS = {
+  // The guidance of a kind is its handler's; prompt.ts groups the ports by parsed kind and holds no kind's words.
+  prompt: {
+    says: ["from './outputKinds'", 'groupPortsByParsedKind', 'buildPromptGuidance'],
+    never: [
+      'USE A FILE-WRITING TOOL',
+      'write the file first, then place ONLY',
+      'groupPortsByKind(',
+    ],
+  },
+} satisfies Record<string, SourceLock>
 
 describe('RFC-049 buildProtocolBlock — handler dispatch', () => {
   test('declares only string/markdown → no markdown_file guidance appears', () => {
@@ -44,25 +55,13 @@ describe('RFC-049 buildProtocolBlock — handler dispatch', () => {
   })
 })
 
-describe('RFC-049 shared/prompt.ts source-level migration anchors', () => {
-  test('legacy private helper buildMarkdownFilePortGuidance has been removed from shared/prompt.ts', () => {
-    // Old text helper moved into outputKinds/markdownFile.ts; nothing in
-    // shared/prompt.ts should still hold the markdown_file-specific prompt
-    // strings as literals. (Brief mentions in comments referencing the
-    // handler dispatch are fine — what we lock here is that the emitted
-    // prompt text no longer originates from shared/prompt.ts.)
-    expect(PROMPT_SRC).not.toContain('function buildMarkdownFilePortGuidance')
-    expect(PROMPT_SRC).not.toContain('USE A FILE-WRITING TOOL')
-    expect(PROMPT_SRC).not.toContain('write the file first, then place ONLY')
+describe('RFC-049 — prompt.ts holds no guidance of a kind', () => {
+  test('it groups the ports by parsed kind and asks their handlers', () => {
+    const source = readFileSync(join(import.meta.dir, '../src/prompt.ts'), 'utf8')
+    expect(brokenClauses(source, LOCKS.prompt)).toEqual([])
   })
 
-  test('shared/prompt.ts now imports from the parametric handler registry', () => {
-    // RFC-080: migrated from the legacy `groupPortsByKind` (3-key Record) to
-    // the parametric `groupPortsByParsedKind` (parseKind → matches dispatch).
-    expect(PROMPT_SRC).toContain("from './outputKinds'")
-    expect(PROMPT_SRC).toContain('groupPortsByParsedKind')
-    expect(PROMPT_SRC).toContain('buildPromptGuidance')
-    // The legacy 3-key grouping helper must no longer be referenced here.
-    expect(PROMPT_SRC).not.toContain('groupPortsByKind(')
+  test('negative control: a source that breaks a clause is seen', () => {
+    expect(blindClauses(LOCKS)).toEqual([])
   })
 })

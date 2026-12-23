@@ -12,7 +12,6 @@ import { readTaskAgentSources } from './helpers/taskAgentSource'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { readTaskServiceSuccessors } from './helpers/taskServiceSuccessors'
 
 const REPO = resolve(import.meta.dir, '..', '..', '..')
 
@@ -98,13 +97,7 @@ describe('RFC-048 subagentLiveCapture passthrough', () => {
     expect(factory).toContain('...context.runtime.runtime,')
   })
 
-  test('TaskContinuationDependencies declares the field and the coordinator freezes it once for every drive path', () => {
-    // RFC-478: the continuation dependency bag moved verbatim from services/task.ts into the test helpers, and the
-    // rest of the file into task-execution; both stand in for it.
-    const src = `${read('packages/backend/tests/helpers/taskContinuationDependencies.ts')}\n${readTaskServiceSuccessors()}`
-    expect(src).toContain(
-      'subagentLiveCapture?: { pollMs: number; consecutiveFailureLimit: number }',
-    )
+  test('the bootstrap bundle hands the field over once, for every drive path', () => {
     // RFC-332 folds the former three hand-written runTask spreads into one
     // coordinator construction. The resolved immutable runtime profile is the
     // sole hand-off, so start/resume/retry cannot drift independently.
@@ -114,25 +107,15 @@ describe('RFC-048 subagentLiveCapture passthrough', () => {
     const bundle = read('packages/backend/src/bootstrap/daemonModules/taskExecution.ts')
     expect(bundle.match(/subagentLiveCapture: fresh\.subagentLiveCapture/g)).toHaveLength(1)
     expect(bundle).toContain('async function runConfiguration()')
-    expect(src).not.toContain('async runConfiguration()')
     const factory = read(
       'packages/backend/src/modules/task-execution/application/drive/taskDriveCoordinatorFactory.ts',
     )
     // The shared factory reads the run configuration on every drive.
     expect(factory).toContain('const live = await options.runConfiguration()')
     expect(factory).toContain('...context.runtime.runtime,')
-    // 构造时解析一次的旧形状不许回来。
-    expect(src).not.toContain('const runtime = resolveTaskDriveConfig({')
   })
 
   test('bootstrap assembles subagentLiveCapture while the route stays provider-neutral', () => {
-    // RFC-159 T2: resolveSubagentLiveCapture + buildStartTaskDeps moved to
-    // @/services/startTaskDeps (shared with the scheduled-task scheduler). The wire
-    // is unchanged — buildStartTaskDeps resolves the value and conditionally spreads
-    // it into TaskContinuationDependencies.
-    const deps = read('packages/backend/tests/helpers/startTaskDeps.ts')
-    expect(deps).toContain('function resolveSubagentLiveCapture(')
-    expect(deps).toContain('...(subagentLiveCapture !== undefined ? { subagentLiveCapture } : {})')
     // RFC-382: each session gets capture from the bundle's live configuration.
     for (const path of ['packages/backend/src/bootstrap/daemonApplication.ts'])
       expect(read(path)).toContain('composeDaemonTaskExecutionModules({')
@@ -140,23 +123,13 @@ describe('RFC-048 subagentLiveCapture passthrough', () => {
     expect(assembly).toContain('const fresh = await taskLaunchConfiguration.start()')
     expect(assembly).toContain('{ subagentLiveCapture: fresh.subagentLiveCapture }')
 
-    // RFC-359 AC-1（plan §5hn 批次二 ⑥⑦）改锚：multipart 那条路原本自己
-    // `resolveSubagentLiveCapture(deps.configPath)` 一次、喂给两条交接
-    //（`services/multipartTaskStart.ts`，已整份删除）。它现在与 PostgreSQL 共用启动参与者，
-    // 这个旋钮随协调器的依赖束走（`buildStartTaskDeps` / `resolveLaunchRuntimeConfig`），
-    // 装配方解析一次交给协调器——路由仍然一个字都不自解析（下面那条负锁不变）。
-    const startTaskDeps = read('packages/backend/tests/helpers/startTaskDeps.ts')
-    expect(startTaskDeps).toContain('resolveSubagentLiveCapture(configPath)')
     const route = read('packages/backend/src/modules/task-execution/inbound/http/taskRoutes.ts')
     expect(route).not.toContain('DbClient')
     expect(route).not.toContain('buildStartTaskDeps(')
   })
 
-  test('runner declares the option and falls back to compile-time defaults when omitted', () => {
+  test('the agent run falls back to compile-time defaults when the option is omitted', () => {
     const src = readTaskAgentSources()
-    expect(src).toContain(
-      'subagentLiveCapture?: { pollMs: number; consecutiveFailureLimit: number }',
-    )
     // The fallback chain — both literal defaults must be present so omitted
     // callers degrade to the same numbers the shared DEFAULT_SUBAGENT_LIVE_CAPTURE
     // const locks in.

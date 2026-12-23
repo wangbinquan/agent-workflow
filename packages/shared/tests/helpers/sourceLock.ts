@@ -9,10 +9,19 @@ export interface SourceLock {
   readonly never?: readonly (string | readonly [pattern: RegExp, caught: string])[]
   /** Has to be there exactly this many times. */
   readonly times?: Readonly<Record<string, number>>
+  /** Have to be there one after the other: each is found first after the one before it is. */
+  readonly order?: readonly string[]
 }
 
 const finds = (text: string, clause: string | RegExp): boolean =>
   typeof clause === 'string' ? text.includes(clause) : text.search(clause) !== -1
+
+/** The clauses of `order` that are missing, or found before the one they have to follow. */
+const outOfOrder = (text: string, order: readonly string[]): string[] =>
+  order.filter((clause, i) => {
+    const at = text.indexOf(clause)
+    return at === -1 || (i > 0 && at <= text.indexOf(order[i - 1]!))
+  })
 
 /** The clauses of `lock` that `text` breaks; empty when the lock holds. */
 export function brokenClauses(text: string, lock: SourceLock): string[] {
@@ -26,27 +35,35 @@ export function brokenClauses(text: string, lock: SourceLock): string[] {
       const found = text.split(clause).length - 1
       return found === times ? [] : [`${found} of ${times}: ${clause}`]
     }),
+    ...outOfOrder(text, lock.order ?? []).map((clause) => `out of order: ${clause}`),
   ]
 }
 
 /** The clauses that stay silent on a text that breaks them, and the locks without a clause. */
 export function blindClauses(locks: Readonly<Record<string, SourceLock>>): string[] {
-  return Object.entries(locks).flatMap(([name, { says = [], never = [], times = {} }]) => {
-    const probes: (readonly [clause: string, text: string, lock: SourceLock])[] = [
-      ...says.map((clause) => [String(clause), '', { says: [clause] }] as const),
-      ...never.map((clause) => {
-        const [pattern, caught] = typeof clause === 'string' ? [clause, clause] : clause
-        return [String(pattern), caught, { never: [clause] }] as const
-      }),
-      ...Object.entries(times).map(
-        ([clause, n]) => [clause, '', { times: { [clause]: n } }] as const,
-      ),
-    ]
-    if (probes.length === 0) return [`${name}: no clause`]
-    return probes
-      .filter(([, text, lock]) => brokenClauses(text, lock).length === 0)
-      .map(([clause]) => `${name}: ${clause}`)
-  })
+  return Object.entries(locks).flatMap(
+    ([name, { says = [], never = [], times = {}, order = [] }]) => {
+      const probes: (readonly [clause: string, text: string, lock: SourceLock])[] = [
+        ...says.map((clause) => [String(clause), '', { says: [clause] }] as const),
+        ...never.map((clause) => {
+          const [pattern, caught] = typeof clause === 'string' ? [clause, clause] : clause
+          return [String(pattern), caught, { never: [clause] }] as const
+        }),
+        ...Object.entries(times).map(
+          ([clause, n]) => [clause, '', { times: { [clause]: n } }] as const,
+        ),
+        // Each clause with its neighbour, the other way round. A clause on its own has nothing to follow, so it is blind.
+        ...order.map((clause, i) => {
+          const pair = i === 0 ? order.slice(0, 2) : order.slice(i - 1, i + 1)
+          return [`order: ${clause}`, [...pair].reverse().join('\n'), { order: pair }] as const
+        }),
+      ]
+      if (probes.length === 0) return [`${name}: no clause`]
+      return probes
+        .filter(([, text, lock]) => brokenClauses(text, lock).length === 0)
+        .map(([clause]) => `${name}: ${clause}`)
+    },
+  )
 }
 
 /** From the first `from` to the next `to` after it (or that many characters); empty when either is missing. */

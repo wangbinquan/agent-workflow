@@ -39,7 +39,7 @@ import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 // 一起，形状对齐 `taskRuntimeLifecyclePersistence`），并把认领塞进 committed event。
 // 下面每条断言在抬齐前后都成立。
 //
-// # RFC-359 W9 追加的两条（清 `rfc359-w5-dual-engine-predicate-gaps.test.ts` 的存量缺口）
+// # RFC-359 W9 追加的两条（清 RFC-359 判据缺口账本的存量，账本已退役）
 //
 //   **⑮** 把上面那条「看起来像差异、实际不是」从**议论**变成**判据**：拿本次落下的
 //   lifecycle 事件去喂 `createTaskLifecycleDurableConsumerDefinitions` 真造出来的

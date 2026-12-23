@@ -4,15 +4,13 @@
 // These are daemon-lifetime user journeys rather than timer implementation
 // tests: a durable webhook effect survives process replacement, a stopped
 // worker cannot be revived by a late wakeup, and a schedule slot claimed just
-// before a crash is not launched twice by the next daemon.  The final block
-// protects the narrow task participant consumed by the integration worker.
+// before a crash is not launched twice by the next daemon. (The narrow task
+// participant the integration worker consumes: rfc303-architecture-lock.)
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first as firstRow } from '@/platform/persistence/queryHelpers'
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { StartTask } from '@agent-workflow/shared'
@@ -219,69 +217,5 @@ describeEachProvider('RFC-294 托管后台兼容（双引擎）', (harness) => {
       expect(claimedByB).toEqual([])
       expect(launches).toEqual([])
     })
-  })
-})
-
-describe('RFC-294 cross-context participant information budget', () => {
-  test('integration sees only the exact task termination capability/input/receipt surface', () => {
-    const file = resolve(
-      import.meta.dir,
-      '..',
-      'src',
-      'modules',
-      'task-execution',
-      'public',
-      'participants.ts',
-    )
-    const publicEntrypoint = readFileSync(file, 'utf8')
-    const source = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src',
-        'modules',
-        'task-execution',
-        'application',
-        'applySourceTerminationEffect.ts',
-      ),
-      'utf8',
-    )
-    const input = source.match(
-      /export type TaskSourceTerminationEffectInput = Readonly<\{[\s\S]*?\n\}>/,
-    )?.[0]
-    const receipt = source.match(
-      /export type TaskSourceTerminationReceipt = Readonly<\{[\s\S]*?\n\}>/,
-    )?.[0]
-    const participant = source.match(
-      /export interface TaskSourceTerminationParticipant \{[\s\S]*?\n\}/,
-    )?.[0]
-
-    expect(input).toBeDefined()
-    expect(receipt).toBeDefined()
-    expect(participant).toBeDefined()
-    expect(input).not.toMatch(/\btaskId\b/)
-    expect(publicEntrypoint).toContain('TaskSourceTerminationParticipant,')
-    expect(publicEntrypoint).toContain("from '../application/applySourceTerminationEffect'")
-
-    const publicSurface = [input, receipt, participant].join('\n')
-    for (const forbidden of [
-      'DbClient',
-      'nodeRuns',
-      'workerId',
-      'ownerId',
-      'epoch',
-      'leaseUntil',
-      'AbortSignal',
-      'AbortController',
-      'TaskDriverStopTicket',
-      'ActiveTaskHandle',
-      'worktreePath',
-      'repoPath',
-    ]) {
-      expect(publicSurface).not.toContain(forbidden)
-    }
-    expect(source).not.toMatch(
-      /from ['"]@\/(?:platform\/persistence\/sqlite|services|modules\/task-execution\/(?:engine|infrastructure|ports))\b/,
-    )
   })
 })

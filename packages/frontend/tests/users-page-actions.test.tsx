@@ -393,6 +393,29 @@ describe('/users responsive directory actions', () => {
     expect(within(dialog).queryByRole('button', { name: 'Disable' })).toBeNull()
   })
 
+  // An administrator's boxes are all fixed by the role; only an account whose role leaves a grant open shows this lock.
+  test('self-management locks a grant that the role leaves open', async () => {
+    const own = row('me-admin', { username: 'root', displayName: 'Root', role: 'user' })
+    installFetch((call) =>
+      call.method === 'GET' && /\/api\/users(\?.*)?$/.test(call.url)
+        ? jsonResponse([own, ...ROWS.slice(2)])
+        : route(call),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByTestId('user-manage-me-admin'))
+    const grant = await screen.findByTestId('user-permission-scripts:author')
+    expect((grant as HTMLInputElement).disabled).toBe(true)
+  })
+
+  test('the directory marks the signed-in user, and nobody else', async () => {
+    installFetch(route)
+    renderPage()
+    await screen.findByTestId('user-manage-me-admin')
+    expect(
+      screen.getAllByText('You', { exact: true, selector: '.account-meta-chip' }),
+    ).toHaveLength(1)
+  })
+
   test('updates an exact permission set with the observed access revision', async () => {
     const calls = installFetch(route)
     renderPage()

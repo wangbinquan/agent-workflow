@@ -58,8 +58,13 @@ describe('运维 runbook 的命令引用', () => {
     // 负 fixture：判据的两端各喂一个合成样本，证明它现在还咬得动。
     // 没有这条，`toEqual([])` 在正则失配 / 命令表解析断掉时会安静地全绿。
     const fakeCommands = new Set(['start', 'stop'])
+    const runbook = `# 回滚
+
+1. 停掉新版：agent-workflow rollback
+2. 起旧版：agent-workflow start
+`
     expect(
-      unknownCommands('先 `agent-workflow rollback` 再 `agent-workflow start`', fakeCommands),
+      unknownCommands(runbook, fakeCommands),
       '判据认不出「文档引用了不存在的命令」了',
     ).toEqual(['rollback'])
     expect(

@@ -1,52 +1,40 @@
-// RFC-395 II-pre：生产启动 / 延续依赖及工作区租约改接线，保留既有断言。
 // RFC-257 — 源码文本锁（design §10）。
 // ① `/webhooks` handler 不得用 `c.req.url` 推导/拼接对外 URL：反代/TLS 终止下
 //    它是内网 origin（docs/audit-backlog.md:81 已登记的既有缺陷类），给 GitLab
 //    的完整 URL 只能由 config.publicBaseUrl 拼装（批次二管理面实现）。
-// ② dispatch 只经 injected TaskExecution participant 启动（细锁在
-//    rfc243-executor-facade.test.ts 的 CALL_FACES；此处冗余断言 import 面，双保险）。
-// ③ 2026-08-10 回归：dispatcher 的仓库解析阶段能用 secretBox 命中密封
-//    cache，但真启动曾向 buildStartTaskDeps 传 undefined，导致 materializeSpace
-//    再次解封同一行时恒报 cached-repo-credential-unavailable。
+// ② 投递只经注入的 TaskExecution participant 启动任务，数字员工的派工经同一个入参（RFC-349：凭据与发布拓扑归那一侧，
+//    integration 不自己拼续跑依赖，也不碰 SecretBox 与数据库句柄——层次由结构门管，这里锁接线）。
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 
-const SRC = resolve(import.meta.dir, '..', 'src')
+const read = (path: string): string =>
+  readFileSync(resolve(import.meta.dir, '..', 'src/modules/integration', path), 'utf8')
+
+const LOCKS = {
+  // RFC-437: the ingress binding is integration/inbound/http.
+  ingress: { at: 'inbound/http/webhookIngressRoutes.ts', never: ['c.req.url'] },
+  dispatch: {
+    at: 'infrastructure/webhookDispatchRuntime.ts',
+    says: [
+      'createWebhookExecutionRuntime',
+      'taskExecutions: input.taskExecutions',
+      'digitalEmployeeWorkStart: input.digitalEmployeeWorkStart',
+    ],
+    never: [
+      'buildStartTaskDeps(',
+      [/\b(?:DbClient|SecretBox)\b/, 'constructor(private readonly box: SecretBox) {}'],
+    ],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('RFC-257 · source locks', () => {
-  // RFC-437: the ingress binding moved to integration/inbound/http.
-  test('the webhook ingress binding never touches c.req.url', () => {
-    const text = readFileSync(
-      resolve(SRC, 'modules/integration/inbound/http/webhookIngressRoutes.ts'),
-      'utf8',
-    )
-    expect(text.includes('c.req.url')).toBe(false)
+  test('the webhook ingress never reads c.req.url, and a dispatch launches through its injected ports', () => {
+    expect(brokenPlaces(read, LOCKS)).toEqual([])
   })
 
-  test('webhookDispatch launches only via the injected TaskExecution participant', () => {
-    const text = readFileSync(
-      resolve(SRC, 'modules/integration/infrastructure/webhookDispatchRuntime.ts'),
-      'utf8',
-    )
-    expect(text).toContain('createWebhookExecutionRuntime')
-    expect(text).toContain('taskExecutions: input.taskExecutions')
-    // RFC-477: `services/agentLaunch.ts` is gone (task-execution `domain/agentHostWorkflow.ts`); RFC-478: so is
-    // `services/task.ts` — importing either cannot compile, so no banned legacy import is left to check here.
-    expect(text).not.toContain("from '@/services/execution/executor'")
-  })
-
-  test('webhookDispatch forwards selected-provider execution and Digital Employee ports', () => {
-    // RFC-349: repository credentials and publication topology are owned by
-    // the injected TaskExecution participant. Integration must not rebuild a
-    // SQLite TaskContinuationDependencies graph or receive SecretBox/DbClient directly.
-    const text = readFileSync(
-      resolve(SRC, 'modules/integration/infrastructure/webhookDispatchRuntime.ts'),
-      'utf8',
-    )
-    expect(text).toContain('taskExecutions: input.taskExecutions')
-    expect(text).toContain('digitalEmployeeWorkStart: input.digitalEmployeeWorkStart')
-    expect(text).not.toContain('buildStartTaskDeps(')
-    expect(text).not.toMatch(/\b(?:DbClient|SecretBox)\b/)
+  test('negative control: a source that breaks a clause is seen', () => {
+    expect(blindClauses(LOCKS)).toEqual([])
   })
 })

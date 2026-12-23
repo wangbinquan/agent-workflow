@@ -1,279 +1,220 @@
-import { readDaemonGraphSource } from './helpers/daemonGraphSource'
+// RFC-341 — who announces and who continues a decision of a human gate: the durable outbox and the one continuation worker.
+// A decision commits, then the restart barrier, then the wake; a replay takes the same finish.
+//
+// RFC-735: the checks are tables of clauses with a control. Gone are the bans on names and files that no longer exist (an
+// import of either does not compile).
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { readTaskServiceSuccessors } from './helpers/taskServiceSuccessors'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 
-function source(path: string): string {
-  return path === 'bootstrap/daemonStart.ts'
-    ? readDaemonGraphSource()
-    : readFileSync(resolve(import.meta.dir, '..', 'src', path), 'utf8')
-}
+const read = (path: string): string =>
+  readFileSync(resolve(import.meta.dir, '..', 'src', path), 'utf8')
 
-describe('RFC-341 collaboration owner source locks', () => {
-  test('review, clarify and question request surfaces own neither broadcaster nor continuation drive', () => {
-    for (const path of [
-      // RFC-579: the three routes moved into collaboration's inbound layer.
-      'modules/collaboration/inbound/http/reviewRoutes.ts',
-      'modules/collaboration/inbound/http/clarifyRoutes.ts',
-      'modules/collaboration/inbound/http/taskQuestionRoutes.ts',
-      'modules/collaboration/infrastructure/reviewDecisionCommand.ts',
-      'modules/collaboration/infrastructure/clarifyDecisionCommand.ts',
-      'modules/collaboration/infrastructure/questionDispatchCommand.ts',
-    ]) {
-      const value = source(path)
-      expect(value).not.toContain('@/platform/websocket/broadcaster')
-      expect(value).not.toContain('wakeHumanGateContinuation')
-      expect(value).not.toContain('composeHumanGateContinuationDriver')
-    }
-  })
+const APP = 'modules/collaboration/application'
+const INFRA = 'modules/collaboration/infrastructure'
+const TE = 'modules/task-execution'
+const AUTO_DISPATCH = `${APP}/clarify/autoDispatch.ts`
+const SEAL = `${APP}/clarify/sealRound.ts`
+const BARRIER = 'await dependencies.waitAtHumanGateDecisionCommitBarrier({'
 
-  test('compiled restart barriers stop after commit and before every immediate event wake', () => {
-    const cases = [
-      {
-        // RFC-685: the review decision use case is application's; it publishes through its after-commit port.
-        path: 'modules/collaboration/application/review/reviewDecision.ts',
-        publish: 'dependencies.publishAfterCommit(committed.eventRefs)',
-      },
-      {
-        // RFC-683: the clarify decision use case is application's; it publishes through its after-commit port.
-        path: 'modules/collaboration/application/clarify/autoDispatch.ts',
-        publish: 'dependencies.publishAfterCommit(prepared.capture.eventRefs)',
-      },
-      {
-        // RFC-689: the question dispatch use case is application's; it publishes through its after-commit port.
-        path: 'modules/collaboration/application/questions/questionDispatch.ts',
-        publish: 'dependencies.publishAfterCommit(committedEventRefs)',
-      },
-    ] as const
-    for (const entry of cases) {
-      const value = source(entry.path)
-      const publishAt = value.indexOf(entry.publish)
-      const barrierAt = value.lastIndexOf('waitAtHumanGateDecisionCommitBarrier', publishAt)
-      expect(barrierAt, entry.path).toBeGreaterThan(-1)
-      expect(publishAt, entry.path).toBeGreaterThan(barrierAt)
-    }
-    for (const path of [
-      'modules/collaboration/infrastructure/reviewDecisionCommand.ts',
-      'modules/collaboration/infrastructure/clarifyDecisionCommand.ts',
-      'modules/collaboration/infrastructure/questionDispatchCommand.ts',
-    ]) {
-      expect(source(path)).not.toContain('waitAtHumanGateDecisionCommitBarrier')
-    }
-  })
+/** What these files change is announced by the committed events, never by a frame of their own. */
+const SILENT = Object.fromEntries(
+  [
+    'modules/collaboration/inbound/http/reviewRoutes.ts',
+    'modules/collaboration/inbound/http/clarifyRoutes.ts',
+    'modules/collaboration/inbound/http/taskQuestionRoutes.ts',
+    `${INFRA}/reviewDecisionCommand.ts`,
+    `${INFRA}/clarifyDecisionCommand.ts`,
+    `${INFRA}/questionDispatchCommand.ts`,
+    `${APP}/review/reviewDispatch.ts`,
+    `${INFRA}/review/reviewDispatchStore.ts`,
+    `${INFRA}/review/reviewDispatchEntry.ts`,
+    `${APP}/clarify/openRound.ts`,
+    `${APP}/clarify/designerReadiness.ts`,
+    `${APP}/clarify/crossClarifyShortCircuit.ts`,
+    `${APP}/clarify/workgroupClarify.ts`,
+    SEAL,
+    `${INFRA}/clarify/sealStore.ts`,
+    AUTO_DISPATCH,
+    `${INFRA}/clarify/autoDispatchStore.ts`,
+    `${APP}/clarify/clarifyDecision.ts`,
+    `${INFRA}/clarify/clarifyDecisionStore.ts`,
+    `${APP}/questions/questionDispatch.ts`,
+    `${INFRA}/questions/questionDispatchStore.ts`,
+    `${INFRA}/questions/questionDispatchEntry.ts`,
+    `${INFRA}/questions/questionBorrowEntry.ts`,
+  ].map((at) => [at, { at, never: ["from '@/platform/websocket/broadcaster'"] }] as const),
+)
 
-  test('clarify commit barrier precedes nested dispatch and replay never enters the seam', () => {
-    // RFC-683: the automatic dispatch and the seal's transaction body moved into collaboration's application.
-    const autoDispatch = source('modules/collaboration/application/clarify/autoDispatch.ts')
-    const seal = source('modules/collaboration/application/clarify/sealRound.ts')
-    const wrapperAt = autoDispatch.indexOf(
-      'export async function autoDispatchClarifyRoundWithDecision',
-    )
-    const replayAt = autoDispatch.indexOf('if (replay !== null)', wrapperAt)
-    const replayReturnAt = autoDispatch.indexOf('return {', replayAt)
-    const barrierBindingAt = autoDispatch.indexOf('afterSealCommit: async () =>', replayReturnAt)
-    const barrierWaitAt = autoDispatch.indexOf(
-      'waitAtHumanGateDecisionCommitBarrier',
-      barrierBindingAt,
-    )
-    const wrapperFinallyAt = autoDispatch.indexOf('} finally {', barrierWaitAt)
-    const roundAt = autoDispatch.indexOf(
-      'export async function autoDispatchClarifyRound(',
-      wrapperFinallyAt,
-    )
-    const sealCallAt = autoDispatch.indexOf(
-      'const sealResult = await sealRoundQuestions(dependencies.seal, {',
-    )
-    const forwardedBarrierAt = autoDispatch.indexOf('afterCommit: args.afterSealCommit', sealCallAt)
-    const distillAt = autoDispatch.indexOf(
+const BARRIERS = {
+  // The compiled restart barrier stands after the commit and before every immediate wake; the commands know nothing of it.
+  review: {
+    at: `${APP}/review/reviewDecision.ts`,
+    order: [BARRIER, 'await dependencies.publishAfterCommit(committed.eventRefs)'],
+  },
+  question: {
+    at: `${APP}/questions/questionDispatch.ts`,
+    order: [BARRIER, 'await dependencies.publishAfterCommit(committedEventRefs)'],
+  },
+  reviewCommand: { at: `${INFRA}/reviewDecisionCommand.ts`, never: ['CommitBarrier'] },
+  clarifyCommand: { at: `${INFRA}/clarifyDecisionCommand.ts`, never: ['CommitBarrier'] },
+  questionCommand: { at: `${INFRA}/questionDispatchCommand.ts`, never: ['CommitBarrier'] },
+  // Clarify: a replay finishes the committed operation and never reaches the barrier…
+  clarifyReplay: {
+    at: AUTO_DISPATCH,
+    within: ['  if (replay !== null) {', '\n  }\n'],
+    says: ['await finishCommittedClarifyAutoDispatch(dependencies, {', 'return {'],
+    never: ['CommitBarrier'],
+  },
+  // …a fresh one hands it to the seal, which waits there as soon as its transaction has committed.
+  clarifyFresh: {
+    at: AUTO_DISPATCH,
+    within: ['export async function autoDispatchClarifyRoundWithDecision(', '\n}\n'],
+    order: [
+      'if (replay !== null)',
+      'committedOperationId: prepared.operationId',
+      'afterSealCommit: async () =>',
+      BARRIER,
+      '} finally {',
+      'await dependencies.publishAfterCommit(prepared.capture.eventRefs)',
+    ],
+    times: { [BARRIER]: 1 },
+  },
+  clarifySeal: {
+    at: AUTO_DISPATCH,
+    within: ['async function sealRoundAsWholeFinalize(', '\n}\n'],
+    order: [
+      'await sealRoundQuestions(dependencies.seal, {',
+      '{ afterCommit: args.afterSealCommit }',
       'await dependencies.memoryDistillEnqueuer',
-      forwardedBarrierAt,
-    )
-    const askerReadAt = autoDispatch.indexOf('const askerRows =', roundAt)
-    const nestedDispatchAt = autoDispatch.indexOf('dispatchTaskQuestions(', askerReadAt)
-    const txAt = seal.indexOf('const committed = await store.transaction(async (session) => {')
-    const postCommitAt = seal.indexOf('await args.afterCommit?.()', txAt)
-    // RFC-359：事务体本身是 async（两个引擎一份实现），「提交后第一件事是 afterCommit」的锁改量
-    // 事务回调收尾（`    })`）到 afterCommit 之间不得再有 await/yield。
-    const txCloseAt = seal.lastIndexOf('\n    })\n', postCommitAt)
-    const returnAt = seal.indexOf('return committed', postCommitAt)
-    const firstPostCommitAwait = seal.slice(txCloseAt, postCommitAt).match(/\b(?:await|yield)\b/)
+    ],
+  },
+  sealTransaction: {
+    at: SEAL,
+    order: [
+      'const committed = await store.transaction(async (session) => {',
+      'await session.writeSeal(round.id, transition)',
+      'await session.setDirective(',
+      'await args.afterCommit?.()',
+      'return committed',
+    ],
+    // Nothing else is awaited between the end of the transaction and the barrier.
+    says: [/\n {4}\}\)\n(?:(?!await|yield)[\s\S])*await args\.afterCommit\?\.\(\)/],
+  },
+} satisfies Record<string, PlacedLock>
 
-    expect(sealCallAt).toBeGreaterThan(-1)
-    expect(wrapperAt).toBeGreaterThan(-1)
-    expect(replayReturnAt).toBeGreaterThan(replayAt)
-    expect(barrierBindingAt).toBeGreaterThan(replayReturnAt)
-    expect(barrierWaitAt).toBeGreaterThan(barrierBindingAt)
-    expect(wrapperFinallyAt).toBeGreaterThan(barrierWaitAt)
-    expect(autoDispatch.slice(wrapperFinallyAt, roundAt)).not.toContain(
-      'waitAtHumanGateDecisionCommitBarrier',
-    )
-    expect(forwardedBarrierAt).toBeGreaterThan(sealCallAt)
-    expect(distillAt).toBeGreaterThan(forwardedBarrierAt)
-    expect(askerReadAt).toBeGreaterThan(roundAt)
-    expect(nestedDispatchAt).toBeGreaterThan(askerReadAt)
-    expect(autoDispatch).not.toContain('await args.afterSealCommit?.()')
-    expect(postCommitAt).toBeGreaterThan(txAt)
-    expect(txCloseAt).toBeGreaterThan(txAt)
-    expect(firstPostCommitAwait).toBeNull()
-    expect(returnAt).toBeGreaterThan(postCommitAt)
-  })
+const CONVERGENCE = {
+  // Fresh, replayed and claimed-before-the-drive decisions share one durable finish.
+  dispatched: {
+    at: AUTO_DISPATCH,
+    within: ['export async function autoDispatchClarifyRound(', '\n}\n'],
+    order: [
+      'args.committedOperationId !== undefined',
+      'return await finishCommittedClarifyAutoDispatch(dependencies, {',
+      'const askerRows = await dependencies.reads.askerEntries(originNodeRunId)',
+      'return await dependencies.dispatchTaskQuestions(',
+    ],
+  },
+  preDrive: {
+    at: `${TE}/application/drive/humanGateContinuationEffects.ts`,
+    says: ['await input.clarifyConvergence.finish({'],
+  },
+  convergence: {
+    at: `${INFRA}/clarifyContinuationConvergence.ts`,
+    says: ['await finishCommittedClarifyAutoDispatch(', 'createClarifyAutoDispatchDependencies({'],
+  },
+  claim: {
+    at: `${TE}/infrastructure/gateContinuationPreDrivePersistence.ts`,
+    says: ["state: 'pending'", 'eq(taskExecutionIntents.claimedEpoch, input.token.epoch)'],
+  },
+} satisfies Record<string, PlacedLock>
 
-  test('fresh, replay and claimed pre-drive share durable clarify convergence', () => {
-    // RFC-683: the use cases are application's; the convergence port builds their dependencies on its handle.
-    const autoDispatch = source('modules/collaboration/application/clarify/autoDispatch.ts')
-    const preDrive = source(
-      'modules/task-execution/application/drive/humanGateContinuationEffects.ts',
-    )
-    const convergence = source(
-      'modules/collaboration/infrastructure/clarifyContinuationConvergence.ts',
-    )
-    const preDrivePersistence = source(
-      'modules/task-execution/infrastructure/gateContinuationPreDrivePersistence.ts',
-    )
-    const seal = source('modules/collaboration/application/clarify/sealRound.ts')
-    const sealStore = source('modules/collaboration/infrastructure/clarify/sealStore.ts')
-    const replayAt = autoDispatch.indexOf('if (replay !== null)')
-    const freshAt = autoDispatch.indexOf('committedOperationId: prepared.operationId')
-    const finishAt = autoDispatch.indexOf(
-      'export async function finishCommittedClarifyAutoDispatch',
-    )
-
-    expect(finishAt).toBeGreaterThan(-1)
-    expect(
-      autoDispatch.indexOf('await finishCommittedClarifyAutoDispatch(dependencies, {', replayAt),
-    ).toBeGreaterThan(replayAt)
-    expect(freshAt).toBeGreaterThan(replayAt)
-    expect(
-      autoDispatch.indexOf('await finishCommittedClarifyAutoDispatch(dependencies, {', freshAt),
-    ).toBeGreaterThan(freshAt)
-    expect(autoDispatch).not.toContain('dispatch: EMPTY_DISPATCH,')
-    expect(preDrive).toContain('await input.clarifyConvergence.finish({')
-    expect(convergence).toContain('await finishCommittedClarifyAutoDispatch(')
-    expect(convergence).toContain('createClarifyAutoDispatchDependencies({')
-    expect(preDrivePersistence).toContain("state: 'pending'")
-    expect(preDrivePersistence).toContain(
-      'eq(taskExecutionIntents.claimedEpoch, input.token.epoch)',
-    )
-    const answers = source('modules/collaboration/domain/clarifyAnswers.ts')
-    const writer = source('modules/collaboration/infrastructure/clarifyAnswerWrite.ts')
-    expect(answers).toContain('freezeAnswerAttributions({')
-    expect(writer).toContain('projectClarifyAnswers(transition.state)')
-    // RFC-395 keeps attribution freeze in the same seal transaction, now as
-    // independent rows. Answer/draft revisions retain the lost-update guard.
-    expect(writer).toContain('tx.insert(clarifyAnswerAttributions)')
-    expect(writer).toContain('eq(clarifyAnswers.revision, previous.revision)')
-    expect(writer).toContain('eq(clarifyAnswerDrafts.revision, draft.revision)')
-    expect(writer).not.toContain('answerAttributionsJson:')
-    expect(seal).toContain('await session.writeSeal(round.id, transition)')
-    expect(sealStore).toContain(
+const ANSWERS = {
+  // RFC-395: the attributions are frozen in the seal's transaction as rows of their own; both revisions guard a lost update.
+  freeze: {
+    at: 'modules/collaboration/domain/clarifyAnswers.ts',
+    says: ['freezeAnswerAttributions({'],
+  },
+  writer: {
+    at: `${INFRA}/clarifyAnswerWrite.ts`,
+    says: [
+      'projectClarifyAnswers(transition.state)',
+      'tx.insert(clarifyAnswerAttributions)',
+      'eq(clarifyAnswers.revision, previous.revision)',
+      'eq(clarifyAnswerDrafts.revision, draft.revision)',
+    ],
+  },
+  store: {
+    at: `${INFRA}/clarify/sealStore.ts`,
+    says: [
       'return createClarifyAnswerWritePort(db).seal(tx, roundId, transition)',
-    )
-    // RFC-482: the stop-directive write builds task-execution's directive persistence from the
-    // same transaction handle through the composition-time bindings; still before afterCommit.
-    // RFC-683: the write is the seal session's `setDirective` member (built on the seal transaction).
-    const directiveWrite = 'await session.setDirective('
-    expect(sealStore).toContain('.createTaskClarifyDirectivePersistence(tx)')
-    expect(seal.indexOf('await session.writeSeal(')).toBeLessThan(
-      seal.indexOf('await args.afterCommit?.()'),
-    )
-    expect(seal.indexOf(directiveWrite)).toBeGreaterThan(-1)
-    expect(seal.indexOf(directiveWrite)).toBeLessThan(seal.indexOf('await args.afterCommit?.()'))
+      '.createTaskClarifyDirectivePersistence(tx)',
+    ],
+  },
+} satisfies Record<string, PlacedLock>
+
+const WORKERS = {
+  continuationWorker: {
+    at: 'bootstrap/daemonSession.ts',
+    says: [
+      'createHumanGateContinuationWorkerDefinition',
+      'drive: runtime.driveHumanGateContinuation',
+    ],
+  },
+  continuationDriver: {
+    at: 'bootstrap/daemonModules/taskExecution.ts',
+    says: ['const gateContinuation = createGateContinuationDriver({'],
+  },
+  // Maintenance does not schedule a second recovery.
+  maintenance: {
+    at: 'platform/background/maintenanceCatalog.ts',
+    never: ["key: 'humanGateRecovery'"],
+  },
+  // An idle reconciliation only reads: the queue is looked at before a transaction is opened.
+  idleQueue: {
+    at: 'platform/events/committed/deliveryPersistence.ts',
+    within: ['async claimNext(input) {', '\n    },\n'],
+    order: [
+      'if (!(await hasDueDelivery(db, at))) return null',
+      'return await session.transaction(async (tx) => {',
+    ],
+  },
+  nudgeAndPeriod: {
+    at: 'platform/events/committed/workerDefinitions.ts',
+    says: [
+      'const reconcileMs = input.reconcileMs ?? 1_000',
+      'await latch.wait(reconcileMs, context.signal)',
+      'nudge: () => latch.wake()',
+    ],
+  },
+  nudgeAfterCommit: {
+    at: 'platform/events/committed/afterCommitEventPump.ts',
+    says: ['input.nudgeDispatcher()'],
+  },
+} satisfies Record<string, PlacedLock>
+
+describe('RFC-341 — announcing and continuing a decision', () => {
+  test('the request surfaces and the durable writers publish no frame of their own', () => {
+    expect(brokenPlaces(read, SILENT)).toEqual([])
   })
 
-  test('covered collaboration writers have no legacy direct broadcaster', () => {
-    for (const path of [
-      // RFC-687: the review dispatch moved into application; its store and entry stay here (`review.ts` is deleted).
-      'modules/collaboration/application/review/reviewDispatch.ts',
-      'modules/collaboration/infrastructure/review/reviewDispatchStore.ts',
-      'modules/collaboration/infrastructure/review/reviewDispatchEntry.ts',
-      // RFC-684: the round open, the readiness, the short circuit and the workgroup clarify use cases left
-      // `clarify/service.ts` / `collaborationWorkgroupClarify.ts` for application.
-      'modules/collaboration/application/clarify/openRound.ts',
-      'modules/collaboration/application/clarify/designerReadiness.ts',
-      'modules/collaboration/application/clarify/crossClarifyShortCircuit.ts',
-      'modules/collaboration/application/clarify/workgroupClarify.ts',
-      // RFC-683: the seal and the automatic dispatch moved into application, their adapters stay here.
-      'modules/collaboration/application/clarify/sealRound.ts',
-      'modules/collaboration/infrastructure/clarify/sealStore.ts',
-      'modules/collaboration/application/clarify/autoDispatch.ts',
-      'modules/collaboration/infrastructure/clarify/autoDispatchStore.ts',
-      // RFC-693: the quick decision's replay and preparation left `clarifyDecision.ts` for application; its reads and
-      // session stay here.
-      'modules/collaboration/application/clarify/clarifyDecision.ts',
-      'modules/collaboration/infrastructure/clarify/clarifyDecisionStore.ts',
-      // RFC-689: the question dispatch moved into application; its adapters and entries stay here.
-      'modules/collaboration/application/questions/questionDispatch.ts',
-      'modules/collaboration/infrastructure/questions/questionDispatchStore.ts',
-      'modules/collaboration/infrastructure/questions/questionDispatchEntry.ts',
-      'modules/collaboration/infrastructure/questions/questionBorrowEntry.ts',
-    ]) {
-      const value = source(path)
-      expect(value).not.toContain("from '@/platform/websocket/broadcaster'")
-      expect(value).not.toContain('taskBroadcaster.broadcast')
-    }
+  test('the restart barrier stands after the commit and before every wake; a replay never enters it', () => {
+    expect(brokenPlaces(read, BARRIERS)).toEqual([])
   })
 
-  test('daemon composes one continuous owner and maintenance no longer schedules boot recovery', () => {
-    const start = source('bootstrap/daemonStart.ts')
-    const catalog = source('platform/background/maintenanceCatalog.ts')
-    const service = source('platform/background/maintenanceService.ts')
-    expect(start).toContain('createHumanGateContinuationWorkerDefinition')
-    expect(start).toContain('drive: runtime.driveHumanGateContinuation')
-    expect(start).not.toContain('wakeHumanGateContinuation')
-    expect(start).not.toContain('onHumanGateContinuations')
-    expect(catalog).not.toContain("key: 'humanGateRecovery'")
-    expect(service).not.toContain('onHumanGateContinuations')
+  test('fresh, replayed and claimed decisions share one durable finish', () => {
+    expect(brokenPlaces(read, CONVERGENCE)).toEqual([])
+    expect(brokenPlaces(read, ANSWERS)).toEqual([])
   })
 
-  test('idle committed-event reconciliation stays read-only while nudge and periodic convergence remain wired', () => {
-    // RFC-359 W7：出站存储合一后，这段形状住在唯一那份实现里（旧址 `sqliteStore.ts` 只剩
-    // append 半区）。判据不变——预检必须在开事务**之前**，否则空队列的每秒对账都要占写者。
-    const store = source('platform/events/committed/deliveryPersistence.ts')
-    const worker = source('platform/events/committed/workerDefinitions.ts')
-    const pump = source('platform/events/committed/afterCommitEventPump.ts')
-    const claimAt = store.indexOf('async claimNext(input) {')
-    const preflightAt = store.indexOf('if (!(await hasDueDelivery(db, at))) return null', claimAt)
-    const transactionAt = store.indexOf('return await session.transaction(async (tx) => {', claimAt)
-
-    expect(claimAt).toBeGreaterThan(-1)
-    expect(preflightAt).toBeGreaterThan(claimAt)
-    expect(transactionAt).toBeGreaterThan(preflightAt)
-    expect(worker).toContain('const reconcileMs = input.reconcileMs ?? 1_000')
-    expect(worker).toContain('await latch.wait(reconcileMs, context.signal)')
-    expect(worker).toContain('nudge: () => latch.wake()')
-    expect(pump).toContain('input.nudgeDispatcher()')
+  test('one continuous worker drives the continuations, and an idle reconciliation only reads', () => {
+    expect(brokenPlaces(read, WORKERS)).toEqual([])
   })
 
-  test('continuation drive composition does not create a task service initialization cycle', () => {
-    // RFC-478: services/task.ts is gone; the files that inherited its content stand in for it.
-    const taskService = readTaskServiceSuccessors()
-    const taskExecutionComposition = source('modules/task-execution/composition/humanGate.ts')
-    expect(taskService).not.toContain('export function composeHumanGateContinuationDriver')
-    expect(source('bootstrap/daemonModules/taskExecution.ts')).toContain(
-      'const gateContinuation = createGateContinuationDriver({',
-    )
-    expect(taskExecutionComposition).not.toContain("from '@/services/task'")
-    expect(taskExecutionComposition).not.toContain('wakeHumanGateContinuation')
-  })
-
-  test('task lifecycle legacy outbox publisher and duplicate WS publisher remain extinct', () => {
-    expect(
-      existsSync(
-        resolve(
-          import.meta.dir,
-          '../src/modules/task-execution/infrastructure/sqliteTaskLifecycleEventPublisher.ts',
-        ),
-      ),
-    ).toBe(false)
-    expect(
-      existsSync(
-        resolve(
-          import.meta.dir,
-          '../src/modules/task-execution/infrastructure/webSocketTaskStatusPublisher.ts',
-        ),
-      ),
-    ).toBe(false)
-    expect(source('bootstrap/daemonStart.ts')).not.toContain('registerTerminalTaskHook')
+  test('negative control: a source that breaks a clause is seen', () => {
+    const tables = [SILENT, BARRIERS, CONVERGENCE, ANSWERS, WORKERS]
+    expect(tables.flatMap((table) => blindClauses(table))).toEqual([])
+    expect(blindClauses(BARRIERS)).toEqual([])
   })
 })

@@ -286,6 +286,9 @@ describe('RFC-317 T14 —— matcher 自证：守卫文件名判据的边界', (
       'rfc310-digital-employee-authoring.test.ts',
       'task-archive.test.ts',
       'clarify-dispatch.test.ts',
+      // RFC-735：名字里的 block / deadlock 带着 lock，曾让十个行为用例混进清单。
+      'rfc098-commitpush-nonblocking.test.ts',
+      'rfc108-s6-member-deadlock.test.ts',
     ]) {
       expect(GUARD_FILE_NAME_PATTERN.test(name), `误认成守卫：${name}`).toBe(false)
     }

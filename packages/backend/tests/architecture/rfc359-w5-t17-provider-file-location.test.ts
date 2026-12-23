@@ -200,31 +200,17 @@ function providerNamedAtHome(): string[] {
     .sort()
 }
 
-/** 判据本体：provider 命名、且不在 `platform/persistence/` 底下的文件。 */
-function scan(): string[] {
-  return walkSrc()
-    .filter(
-      (entry) =>
-        !entry.isDirectory &&
-        !entry.rel.startsWith(PERSISTENCE_HOME) &&
-        PROVIDER_NAMED.test(basename(entry.rel)),
-    )
-    .map((entry) => entry.rel)
+/** 判据本体：provider 命名、且不在 `platform/persistence/` 底下的路径（文件与目录同一条）。 */
+const misplaced = (paths: readonly string[]): string[] =>
+  paths
+    .filter((rel) => !rel.startsWith(PERSISTENCE_HOME) && PROVIDER_NAMED.test(basename(rel)))
     .sort()
-}
 
 /** 同一判据的目录形态（绕过口）。 */
-function scanDirectories(): string[] {
-  return walkSrc()
-    .filter(
-      (entry) =>
-        entry.isDirectory &&
-        !entry.rel.startsWith(PERSISTENCE_HOME) &&
-        PROVIDER_NAMED.test(basename(entry.rel)),
-    )
+const directories = (): string[] =>
+  walkSrc()
+    .filter((entry) => entry.isDirectory)
     .map((entry) => entry.rel)
-    .sort()
-}
 
 describe('RFC-359 W5-T17 —— provider 命名文件只允许在 platform/persistence/', () => {
   test('语料非空：确实扫到了整棵 backend 源码树，且命名匹配器仍能咬到东西（扫空 = 假绿）', () => {
@@ -241,7 +227,7 @@ describe('RFC-359 W5-T17 —— provider 命名文件只允许在 platform/persi
 
   test('落在 platform/persistence/ 之外的 provider 命名文件与账本逐字相等（增了是新分叉，减了是收敛，都要改账本）', () => {
     expect(
-      scan(),
+      misplaced(sourceFiles()),
       'provider 命名文件的落位与账本不符。' +
         '**增**了说明有人又新开了一条只有单引擎能走的分叉——把它写成中立端口 + ' +
         '`platform/persistence/` 里的方言实现；确有理由留在原地就把新增写进 ' +
@@ -253,11 +239,30 @@ describe('RFC-359 W5-T17 —— provider 命名文件只允许在 platform/persi
 
   test('落在 platform/persistence/ 之外的 provider 命名目录与账本逐字相等（堵住「改叫 sqlite/foo.ts」的绕过口）', () => {
     expect(
-      scanDirectories(),
+      misplaced(directories()),
       'provider 命名目录与账本不符。新建这样的目录等于把分叉藏进路径里躲开文件名判据；' +
         '**增**了要么改走中立端口，要么写进 `PROVIDER_NAMED_DIRECTORY_DEBT` 并说明；' +
         '**减**了把账本一起改小。',
     ).toEqual([...PROVIDER_NAMED_DIRECTORY_DEBT])
+  })
+
+  test('负对照：放错地方的文件与目录都认得出，家里的与中立命名的放过', () => {
+    expect(
+      misplaced([
+        'modules/sample/infrastructure/postgresqlSampleStore.ts',
+        'modules/sample/infrastructure/legacySqliteSampleStore.ts',
+        'modules/sample/infrastructure/sqlite',
+        'platform/background/sqliteSampleQueue.ts',
+        'platform/persistence/sqlite/databaseClient.ts',
+        'platform/persistence/postgresqlSample.ts',
+        'modules/sample/infrastructure/sampleStore.ts',
+      ]),
+    ).toEqual([
+      'modules/sample/infrastructure/legacySqliteSampleStore.ts',
+      'modules/sample/infrastructure/postgresqlSampleStore.ts',
+      'modules/sample/infrastructure/sqlite',
+      'platform/background/sqliteSampleQueue.ts',
+    ])
   })
 
   test('两份账本都按路径字典序、无重复（清点稳定的前提）', () => {

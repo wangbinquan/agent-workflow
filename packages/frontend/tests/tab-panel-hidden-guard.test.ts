@@ -15,19 +15,27 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { blindClauses, brokenClauses, type SourceLock } from '../../shared/tests/helpers/sourceLock'
 
 const CSS = readFileSync(resolve(import.meta.dirname, '..', 'src', 'styles.css'), 'utf8')
 
+const LOCKS = {
+  panel: {
+    says: [/\.agent-form__panel--prompt:not\(\[hidden\]\)\s*\{/],
+    // Without `:not([hidden])` the class beats the attribute again.
+    never: [[/\.agent-form__panel--prompt\s*\{/, '.agent-form__panel--prompt { display: flex; }']],
+  },
+} satisfies Record<string, SourceLock>
+
 describe('agent-form__panel--prompt hidden guard', () => {
-  test('the prompt/content panel display rule is scoped to :not([hidden])', () => {
-    // The selector that carries `display: flex` must be guarded so it does not
-    // override the keep-mounted `hidden` attribute.
-    expect(CSS).toMatch(/\.agent-form__panel--prompt:not\(\[hidden\]\)\s*\{/)
+  test('the display rule of the prompt/content panel is scoped to :not([hidden])', () => {
+    expect(brokenClauses(CSS, LOCKS.panel)).toEqual([])
   })
 
-  test('there is no un-guarded `.agent-form__panel--prompt {` display rule', () => {
-    // A bare `.agent-form__panel--prompt {` block (no :not([hidden])) would
-    // re-introduce the override. Only the guarded selector may exist.
-    expect(CSS).not.toMatch(/\.agent-form__panel--prompt\s*\{/)
+  test('negative control: a sheet that breaks a clause is seen', () => {
+    expect(blindClauses(LOCKS)).toEqual([])
+    expect(
+      brokenClauses('.agent-form__panel--prompt { display: flex; }', LOCKS.panel),
+    ).toHaveLength(2)
   })
 })

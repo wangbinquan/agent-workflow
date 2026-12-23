@@ -706,8 +706,7 @@ export async function createWorktree(opts: CreateWorktreeOptions): Promise<Creat
   await requireGitRepo(opts.repoPath)
   // RFC-066: caller can override the auto-composed path (multi-repo branches
   // place worktrees under `multi/{taskId}/<basename>/`). Single-repo callers
-  // omit this and inherit the legacy `{repoSlug}/{taskId}` layout — locked
-  // by the G3 grep guard in tests/source/start-task-single-path-baseline.test.ts.
+  // omit this and inherit the legacy `{repoSlug}/{taskId}` layout.
   const slug = repoSlug(opts.repoPath)
   const worktreePath =
     opts.overrideWorktreePath ?? join(opts.appHome, 'worktrees', slug, opts.taskId)

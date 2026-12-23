@@ -1,4 +1,3 @@
-import { readTaskAgentSources } from './helpers/taskAgentSource'
 // RFC-281 T1 — locks the opencode workspace-boundary permission synthesis.
 //
 // Why this file exists (do not delete on refactor): RFC-281 confines an agent's
@@ -18,6 +17,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { resolve } from 'node:path'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 // RFC-282 C4 — import paths follow the per-runtime split; every assertion
 // below is byte-unchanged (golden table: 断言内容一字不改).
 import {
@@ -313,12 +313,6 @@ describe('§0 guard — the agent’s own cwd is always inside the boundary', ()
 
   test('multi-repo metadata is preserved in order', () => {
     expect(resolveBoundaryMounts('/w', ['/w', '/w2', '/w3'])).toEqual(['/w', '/w2', '/w3'])
-  })
-
-  test('the runner wires this function (source lock, not a re-implementation)', () => {
-    const src = readTaskAgentSources()
-    expect(src).toContain('resolveBoundaryMounts(')
-    expect(src).toContain('opts.worktreePath,')
   })
 })
 
@@ -618,24 +612,8 @@ describe('author whitelist path forms (2nd impl-gate P3)', () => {
 })
 
 describe('gitMetaDirs 已接线（业务误伤检视 P2-1）', () => {
-  // 这个字段从 T1 起就预留着、注释还写明「接线前不要假定兜底已生效」，而两个
-  // driver 一直不填 —— 检视实测 claude 多仓的非主 mount `git add/commit` 会
-  // EPERM（sandbox 只对会话 cwd 自动解析共享 gitdir）。源码锁防它再退化成死参数。
-  test('both drivers derive gitMetaDirs from every mount', () => {
-    for (const rel of [
-      '../src/modules/runtime-management/infrastructure/local/claudeAgentMaterial.ts',
-      '../src/modules/runtime-management/infrastructure/local/opencodeAgentMaterial.ts',
-    ]) {
-      const src = readFileSync(resolve(import.meta.dir, rel), 'utf-8')
-      expect({ rel, wired: src.includes('gitMetaDirsFor') }).toEqual({ rel, wired: true })
-      expect({
-        rel,
-        // 逐 mount 求值；`?? []` 是 §0 防御（缺 taskMounts 少一条放行、但不崩）
-        perMount: src.includes('(ctx.taskMounts ?? []).map((m) => gitMetaDirsFor(m))'),
-      }).toEqual({ rel, perMount: true })
-    }
-  })
-
+  // 这个字段从 T1 起就预留着，两个 driver 一度一直不填 —— claude 多仓的非主 mount `git add/commit` 会 EPERM
+  // （sandbox 只对会话 cwd 自动解析共享 gitdir）。接线由下面的 WIRING 锁住。
   test('the boundary re-allows each git meta dir as a subtree', () => {
     const ext = composeOpencodeBoundary(undefined, {
       ...CTX,
@@ -679,15 +657,34 @@ describe('toolchainCacheDirs — 构建型节点不再撞死（检视 P2-2，用
       else scopedEnv.set('XDG_CACHE_HOME', prev)
     }
   })
+})
 
-  test('claude driver 把它们接进 allowWrite（否则 dontAsk 节点无自救路径）', () => {
-    const src = readFileSync(
-      resolve(
-        import.meta.dir,
-        '../src/modules/runtime-management/infrastructure/local/claudeAgentMaterial.ts',
-      ),
-      'utf-8',
-    )
-    expect(src).toContain('toolchainCacheDirs()')
+// The three hand-overs no behaviour test notices (RFC-735 broke each of them and every test stayed green).
+const LOCAL_MATERIAL = 'runtime-management/infrastructure/local'
+const PER_MOUNT = '(ctx.taskMounts ?? []).map((m) => gitMetaDirsFor(m))'
+const WIRING = {
+  // The run's own directory is always a mount, whatever the repository metadata lists.
+  mounts: {
+    at: 'source-control/infrastructure/local/taskAgentWorkspaceContents.ts',
+    says: ['resolveBoundaryMounts(input.workspaceRef(), input.taskMountRefs())'],
+  },
+  // Git needs the shared directory of every mount, and a building node its package caches (claude has no other way out).
+  claude: {
+    at: `${LOCAL_MATERIAL}/claudeAgentMaterial.ts`,
+    says: [PER_MOUNT, '...toolchainCacheDirs(),'],
+  },
+  opencode: { at: `${LOCAL_MATERIAL}/opencodeAgentMaterial.ts`, says: [PER_MOUNT] },
+} satisfies Record<string, PlacedLock>
+
+describe('the boundary gets what it is built from', () => {
+  const read = (path: string) =>
+    readFileSync(resolve(import.meta.dir, '../src/modules', path), 'utf-8')
+
+  test('the mounts, their git directories and the package caches reach both drivers', () => {
+    expect(brokenPlaces(read, WIRING)).toEqual([])
+  })
+
+  test('negative control: a source that breaks a clause is seen', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 })

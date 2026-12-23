@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
+import { blindClauses, brokenClauses, type SourceLock } from '../../shared/tests/helpers/sourceLock'
 
 const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src')
 
@@ -13,20 +14,29 @@ function read(relative: string): string {
   return readFileSync(path.join(src, relative), 'utf8')
 }
 
+const LOCKS = {
+  surfaces: {
+    says: [/<(?:ErrorBanner|NoticeBanner)(?:\s|>)/, /<FeedbackStack(?:\s|>)/],
+    never: [
+      [/className=["'{`]error-banner(?:\s|["'}])/, '<p className="error-banner">{message}</p>'],
+    ],
+  },
+  readiness: { says: [/<NoticeBanner\s+tone="warning"/, /<NoticeBanner\s+tone="error"/] },
+} satisfies Record<string, SourceLock>
+
 describe('RFC-250 shared feedback source ratchet', () => {
   test.each(['components/AgentForm.tsx', 'routes/workgroups.detail.tsx'])(
     '%s has no bare error-banner and uses shared feedback surfaces',
     (relative) => {
-      const source = read(relative)
-      expect(source).not.toMatch(/className=["'{`]error-banner(?:\s|["'}])/)
-      expect(source).toMatch(/<(?:ErrorBanner|NoticeBanner)(?:\s|>)/)
-      expect(source).toMatch(/<FeedbackStack(?:\s|>)/)
+      expect(brokenClauses(read(relative), LOCKS.surfaces)).toEqual([])
     },
   )
 
   test('workgroup advisory readiness uses NoticeBanner warning semantics', () => {
-    const source = read('routes/workgroups.detail.tsx')
-    expect(source).toMatch(/<NoticeBanner\s+tone="warning"/)
-    expect(source).toMatch(/<NoticeBanner\s+tone="error"/)
+    expect(brokenClauses(read('routes/workgroups.detail.tsx'), LOCKS.readiness)).toEqual([])
+  })
+
+  test('negative control: a source that breaks a clause is seen', () => {
+    expect(blindClauses(LOCKS)).toEqual([])
   })
 })

@@ -1,46 +1,18 @@
-// RFC-400: collaboration writes through TE-owned participants; public signatures have no legacy Actor.
+// RFC-400: no public signature carries the full actor, and the factories task-execution hands to assembly stay internal.
 // The signature walk covers every public filename, aliases, re-exports and inferred callable results.
 import { expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import ts from 'typescript'
 import { backendUnits, packageSrcUnits, sourceUnit, type SourceUnit } from './census'
-import { createGateCorpus, crossContextInternalPairs, resolveImport } from './rfc294Gates'
+import { resolveImport } from './rfc294Gates'
 
 const ROOT = resolve(import.meta.dir, '../../../..')
 const PREFIX = 'packages/backend/src/'
-const COL = PREFIX + 'modules/collaboration/'
 const TE = PREFIX + 'modules/task-execution/'
-const BRIDGE = PREFIX + 'services/humanGateComposition.ts'
 // RFC-642: the legacy `auth/actor.ts` retired; each context declares the actor once in its own actor port. A public
 // surface that reaches that declaration leaks the full actor exactly as reaching the old file did.
 const ACTOR_PORT = /^packages\/backend\/src\/modules\/[^/]+\/application\/ports\/actor\.ts$/
 const UNITS = backendUnits(ROOT)
-
-function boundaryViolations(units: readonly SourceUnit[]) {
-  const corpus = createGateCorpus(units)
-  const internalPairs = crossContextInternalPairs(corpus).filter(
-    (pair) => pair.startsWith(COL) && pair.includes(' -> ' + TE),
-  )
-  const bridgeReferences = corpus.edges
-    .filter((edge) => edge.target === BRIDGE || edge.target === BRIDGE.replace(/\.ts$/, ''))
-    .map((edge) => `${edge.from.path} -> ${BRIDGE}`)
-  const compositionBackEdges = corpus.edges
-    .filter(
-      (edge) =>
-        edge.from.path.startsWith(COL) &&
-        edge.from.path !== COL + 'composition.ts' &&
-        !edge.from.path.startsWith(COL + 'composition/') &&
-        (edge.target === COL + 'composition.ts' || edge.target === COL + 'composition'),
-    )
-    .map((edge) => `${edge.from.path} -> ${COL}composition.ts`)
-  return {
-    internalPairs,
-    bridgePresent: units.some((unit) => unit.path === BRIDGE),
-    bridgeReferences: [...new Set(bridgeReferences)].sort(),
-    compositionBackEdges: [...new Set(compositionBackEdges)].sort(),
-  }
-}
 
 // RFC-400's owner factories are assembly inputs, including L (which opens its own transaction).
 // Existing unrelated TE public transaction APIs remain governed by the RFC-294 debt ledger.
@@ -77,7 +49,6 @@ const SHARED_LIBRARY_DIR = dirname(ts.getDefaultLibFilePath(SHARED_TS_OPTIONS))
 const SHARED_DEFAULT_LIB_FILE = ts.getDefaultLibFilePath(SHARED_TS_OPTIONS)
 const SHARED_LIB_SOURCE_FILES = new Map<string, ts.SourceFile | undefined>()
 const SHARED_LIB_EXISTS = new Map<string, boolean>()
-const SHARED_LIB_TEXT = new Map<string, string | undefined>()
 
 function isSharedLibraryPath(path: string): boolean {
   return path.startsWith(SHARED_LIBRARY_DIR + '/lib.') && path.endsWith('.d.ts')
@@ -100,13 +71,6 @@ function cachedLibraryExists(path: string): boolean {
   return SHARED_LIB_EXISTS.get(path)!
 }
 
-function cachedLibraryRead(path: string): string | undefined {
-  if (!SHARED_LIB_TEXT.has(path)) {
-    SHARED_LIB_TEXT.set(path, SHARED_LIBRARY_HOST.readFile(path))
-  }
-  return SHARED_LIB_TEXT.get(path)
-}
-
 /** A source-only TypeScript program resolves aliases/namespaces without loading any application.
  * Standard library declarations preserve inferred Promise/container results. Explicit type
  * arguments are also walked syntactically, including Pick<Actor, ...> and import('...').Actor. */
@@ -127,7 +91,8 @@ function publicSignatureViolations(units: readonly SourceUnit[]) {
     fileExists: (path) =>
       files.has(localPath(path)) || (isLibrary(path) && cachedLibraryExists(path)),
     readFile: (path) =>
-      files.get(localPath(path))?.text ?? (isLibrary(path) ? cachedLibraryRead(path) : undefined),
+      files.get(localPath(path))?.text ??
+      (isLibrary(path) ? cachedLibrarySourceFile(path, ts.ScriptTarget.Latest)?.text : undefined),
     getCanonicalFileName: (path) => localPath(path),
     useCaseSensitiveFileNames: () => true,
     getNewLine: () => '\n',
@@ -318,50 +283,13 @@ function publicSignatureViolations(units: readonly SourceUnit[]) {
 
 const fixture = (path: string, text: string) => sourceUnit(PREFIX + path, text)
 
-test('collaboration has no TE internal imports, retired bridge or composition back-edge', () => {
-  expect(UNITS.length).toBeGreaterThanOrEqual(2000)
-  expect(boundaryViolations(UNITS)).toEqual({
-    internalPairs: [],
-    bridgePresent: false,
-    bridgeReferences: [],
-    compositionBackEdges: [],
-  })
-  expect(existsSync(resolve(ROOT, BRIDGE))).toBe(false)
-  // The exact R1 / R2 ledger (architecture/commons-debt.json) is owned by rfc317-module-boundary;
-  // repeating it here would turn this lock red for unrelated edges elsewhere in the tree.
-})
-
 test('every public export signature is free of legacy Actor and RFC-400 constructors stay internal', () => {
-  const result = publicSignatureViolations([...UNITS, ...packageSrcUnits(ROOT, 'shared')])
-  expect(result.publicExports).toBeGreaterThanOrEqual(500)
-  expect(result.actorLeaks).toEqual([])
-  expect(result.constructorLeaks).toEqual([])
+  expect(UNITS.length).toBeGreaterThanOrEqual(2000)
+  const live = publicSignatureViolations([...UNITS, ...packageSrcUnits(ROOT, 'shared')])
+  expect(live.publicExports).toBeGreaterThanOrEqual(500)
+  expect(live.actorLeaks).toEqual([])
+  expect(live.constructorLeaks).toEqual([])
 }, 30_000)
-
-test('internal imports, a restored bridge and composition back-edges turn the boundary checks red', () => {
-  const units = [
-    fixture(
-      'modules/collaboration/infrastructure/probe.ts',
-      `
-      import type { Hidden } from '@/modules/task-execution/application/hidden'
-      import { context } from '../composition'
-      export { bridge } from '@/services/humanGateComposition'
-    `,
-    ),
-    fixture('modules/task-execution/application/hidden.ts', 'export interface Hidden {}'),
-    fixture('modules/collaboration/composition.ts', 'export const context = 1'),
-    fixture('services/humanGateComposition.ts', 'export const bridge = 1'),
-  ]
-  expect(boundaryViolations(units)).toEqual({
-    internalPairs: [COL + 'infrastructure/probe.ts -> ' + TE + 'application/hidden.ts'],
-    bridgePresent: true,
-    bridgeReferences: [COL + 'infrastructure/probe.ts -> ' + BRIDGE],
-    compositionBackEdges: [COL + 'infrastructure/probe.ts -> ' + COL + 'composition.ts'],
-  })
-  expect(
-    boundaryViolations(units.filter((unit) => unit.path !== BRIDGE)).bridgeReferences,
-  ).toHaveLength(1)
-})
 
 test('Actor hidden by aliases, namespace imports and named/star re-exports is detected from every public filename', () => {
   for (const publicFile of [

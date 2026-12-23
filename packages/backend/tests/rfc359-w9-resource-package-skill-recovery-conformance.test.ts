@@ -340,6 +340,21 @@ describeEachProvider(
       ).toEqual(LIVE_TREE)
     })
 
+    // RFC-735：回执对不上这一行时不得收敛。此前只有一条源码锁守着这道门（拿掉调用，行为用例全绿），现在由这里证明。
+    test.each([
+      ['没有回执', null, 'missing'],
+      ['回执属于另一次导入', JSON.stringify({ journalId: 'another-journal' }), 'mismatch'],
+    ])('%s：拒绝收敛，live 目录一个字节都不动', async (_name, receipt, issue) => {
+      const { liveDirectory } = await crashScene({ contentVersion: ARTIFACT_VERSION })
+      const { resourceBundleApplies } = tablesOf(harness.db)
+      await harness.db
+        .update(resourceBundleApplies)
+        .set({ receiptJson: receipt })
+        .where(eq(resourceBundleApplies.id, JOURNAL_ID))
+      expect(await rollForward()).toBe(`resource-package-committed-receipt-${issue}:${JOURNAL_ID}`)
+      expect(snapshotTree(liveDirectory)).toEqual(LIVE_TREE)
+    })
+
     test('技能已被删除：已删技能的目录不得复活成一棵没有数据库行的孤儿树', async () => {
       const { liveDirectory } = await crashScene({ contentVersion: null, liveTree: null })
       expect(await rollForward()).toBe('<resolved>')

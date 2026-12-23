@@ -342,13 +342,8 @@ interface PlaceholderCounts {
   holder: number
 }
 
-function countPlaceholders(rel: string): PlaceholderCounts {
-  const source = ts.createSourceFile(
-    rel,
-    readFileSync(join(SRC, rel), 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  )
+function countPlaceholders(text: string): PlaceholderCounts {
+  const source = ts.createSourceFile('composition.ts', text, ts.ScriptTarget.Latest, true)
   const counts: PlaceholderCounts = { marker: 0, prose: 0, holder: 0 }
 
   const visit = (node: ts.Node): void => {
@@ -378,7 +373,7 @@ function countPlaceholders(rel: string): PlaceholderCounts {
 
         let assignedLater = false
         let failsClosedInClosure = false
-        const scan = (inner: ts.Node, depth: number): void => {
+        const look = (inner: ts.Node, depth: number): void => {
           if (
             ts.isBinaryExpression(inner) &&
             inner.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
@@ -399,10 +394,10 @@ function countPlaceholders(rel: string): PlaceholderCounts {
               }
             }
           }
-          ts.forEachChild(inner, (child) => scan(child, isFunctionLike(inner) ? depth + 1 : depth))
+          ts.forEachChild(inner, (child) => look(child, isFunctionLike(inner) ? depth + 1 : depth))
         }
         // 作用域根自己若是函数，它的直系语句仍算 depth 0（直线代码，不是逃逸闭包）。
-        scan(scopeRoot, isFunctionLike(scopeRoot) ? -1 : 0)
+        look(scopeRoot, isFunctionLike(scopeRoot) ? -1 : 0)
 
         if (assignedLater && failsClosedInClosure) counts.holder += 1
       }
@@ -417,7 +412,7 @@ function countPlaceholders(rel: string): PlaceholderCounts {
 function scan(): string[] {
   const rows: string[] = []
   for (const rel of compositionRootFiles()) {
-    const { marker, prose, holder } = countPlaceholders(rel)
+    const { marker, prose, holder } = countPlaceholders(readFileSync(join(SRC, rel), 'utf8'))
     if (marker + prose + holder === 0) continue
     rows.push(`${rel}: marker=${marker}, prose=${prose}, holder=${holder}`)
   }
@@ -456,6 +451,40 @@ describe('RFC-359 W5-T19b —— 组合根全量装配（占位与晚绑定 hold
         '确有理由保留就把新增写进账本并说明为什么这个槽必须晚绑。\n' +
         '**减**了：拆除发生了——把账本一起改小，让这次收敛留下一次有署名的提交记录。',
     ).toEqual([...COMPOSITION_ROOT_PLACEHOLDER_DEBT])
+  })
+
+  test('负对照：三种占位各认得出一处，正当的写法一处不算', () => {
+    const slot = (type: string, guard: string) => `
+      export function composeSample() {
+        let service: ${type} = null
+        const read = () => { ${guard} return service.read() }
+        service = createService()
+        return { read }
+      }`
+    expect(countPlaceholders(`throw new Error('sample-catalog-not-bound')`)).toEqual({
+      marker: 1,
+      prose: 0,
+      holder: 0,
+    })
+    expect(countPlaceholders(`throw new Error('sample runtime is not composed')`)).toEqual({
+      marker: 0,
+      prose: 1,
+      holder: 0,
+    })
+    expect(
+      countPlaceholders(slot('Service | null', `if (service === null) throw new Error('later')`)),
+    ).toEqual({ marker: 0, prose: 0, holder: 1 })
+    // 重复绑定的守卫、注释、直线代码里兜的一句，都不是占位。
+    expect(
+      countPlaceholders(`
+        // the catalog is not bound yet
+        export function resolve(id: string) {
+          let found: Row | null = null
+          for (const row of rows) if (row.id === id) found = row
+          if (found === null) throw new Error('sample is already bound')
+          return found
+        }`),
+    ).toEqual({ marker: 0, prose: 0, holder: 0 })
   })
 
   test('账本按路径字典序、无重复（清点稳定的前提）', () => {

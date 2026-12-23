@@ -35,7 +35,7 @@ import { api, ApiError } from '../src/api/client'
 import * as clarifyDraftStore from '../src/lib/clarify/draftStore'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { ClarifyDetailPage } from '../src/routes/clarify.detail'
-import '../src/i18n'
+import i18n from '../src/i18n'
 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')
@@ -204,6 +204,26 @@ describe('/clarify/$nodeRunId detail (RFC-023 T23)', () => {
     const card = screen.getByTestId('clarify-context-card')
     await waitFor(() => expect(card.textContent ?? '').toContain('设计师'))
     expect(card.textContent ?? '').not.toContain('node-a3')
+  })
+
+  // RFC-202 — a closed round says why it closed, by the cause recorded when it closed; its footer says the round is
+  // read-only. (RFC-735: only the i18n keys were looked for in the route's text before.)
+  test.each([
+    ['task-canceled', 'clarify.roundSealedByTaskTerminal'],
+    ['wg-clarify-disabled', 'clarify.roundDismissedNoHuman'],
+    [undefined, 'clarify.detail.roundSealedFooter'],
+  ] as const)('a round closed by %s says so', async (sealedCause, key) => {
+    mockApi(
+      mkSession({
+        status: 'canceled',
+        terminatedAs: 'canceled',
+        ...(sealedCause === undefined ? {} : { sealedCause }),
+      }),
+    )
+    renderRoute()
+    await waitFor(() => screen.getByTestId('clarify-context-card'))
+    expect(document.querySelector('.clarify-round-sealed')?.textContent).toBe(i18n.t(key))
+    expect(document.body.textContent).toContain(i18n.t('clarify.detail.roundSealedFooter'))
   })
 
   test('truncation warning renders only when session.truncationWarnings is populated', async () => {

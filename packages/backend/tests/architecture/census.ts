@@ -726,7 +726,8 @@ export function outboundBoundaryEdges(units: readonly SourceUnit[]): BoundaryEdg
  * 否则两边各写一份正则、迟早出现「manifest 里有、扫描扫不到」的无法归因差。
  */
 export const GUARD_FILE_NAME_PATTERN =
-  /architecture|boundary|ratchet|lock|guard|invariants|preflight|callsite|extinction|interlock/
+  // `lock` as a word of its own: RFC-735 found ten behaviour tests in the register for a "block" or a "deadlock" in their name.
+  /architecture|boundary|ratchet|(?<![bc]|dead)lock|guard|invariants|preflight|callsite|extinction/
 
 export const GUARD_TEST_DIRECTORIES = [
   'packages/backend/tests',

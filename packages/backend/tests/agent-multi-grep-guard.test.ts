@@ -4,8 +4,7 @@
 // source code:
 //
 //   1. NODE_KIND enum does NOT contain 'agent-multi'.
-//   2. shared/sharding.ts (the RFC-055 agent-multi sharding helpers) is gone.
-//   3. No production .ts / .tsx file under packages/*/src/ contains the
+//   2. No production .ts / .tsx file under packages/*/src/ contains the
 //      literal token `agent-multi` outside RFC-060 comments.
 //
 // The string `agent-multi` is still allowed in:
@@ -77,27 +76,6 @@ describe("RFC-060 PR-E — 'agent-multi' grep guard", () => {
     expect(NODE_KIND).not.toContain('agent-multi' as never)
   })
 
-  test('shared/sharding.ts (RFC-055 helpers) is removed', () => {
-    expect(() =>
-      readFileSync(resolve(REPO_ROOT, 'packages/shared/src/sharding.ts'), 'utf8'),
-    ).toThrow()
-  })
-
-  test('shared/tests/sharding.test.ts is removed', () => {
-    expect(() =>
-      readFileSync(resolve(REPO_ROOT, 'packages/shared/tests/sharding.test.ts'), 'utf8'),
-    ).toThrow()
-  })
-
-  test('frontend ShardingStrategyField is removed', () => {
-    expect(() =>
-      readFileSync(
-        resolve(REPO_ROOT, 'packages/frontend/src/components/canvas/ShardingStrategyField.tsx'),
-        'utf8',
-      ),
-    ).toThrow()
-  })
-
   // RFC-254 T32: this guard READS every source file in three packages, so its
   // cost is real I/O rather than computation. Measured: 107ms for the whole
   // file on macOS, and over 5000ms for this one test on Windows — roughly a
@@ -149,7 +127,7 @@ describe('RFC-317 T13 —— 语料非空', () => {
 // 与真的清干净了同形。这里把每条豁免的**边界**钉住：豁免被悄悄放宽（比如从
 // 「nodePalette.ts 里的 kind 比较」放宽成「nodePalette.ts 全文件」）会当场红。
 describe('RFC-317 T14 —— matcher 自证：活代码里的残留必须被抓到', () => {
-  const SRC = 'packages/backend/src/services/nodeExecutor.ts'
+  const SRC = 'packages/backend/src/modules/task-execution/probe.ts'
 
   test('活代码里的残留命中', () => {
     for (const line of [

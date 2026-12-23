@@ -1,41 +1,34 @@
-// RFC-182 —— 源级回归锁（design §6.6）。为什么存在：这些接线藏在运行时组件里，
-// 行为级断言难以稳定覆盖（jsdom 无真实滚动高度、drawer 内部历史归并跨 tab），
-// 按仓规以源级文本断言兜底：
-//   1. render②（跑完即消失的合成活跃行）已被持久回合卡取代——不得回潮；
-//   2. drawer runs 必须按成员作用域过滤（跨成员串台修复，D7）且恒含选中 run；
-//   3. 滚动锚定接线（onScroll + 回到最新浮标）不得退回无条件贴底。
-// RFC-217 T10 拆分后落点：drawer 作用域在壳（room/WorkgroupRoom.tsx），滚动
-// 锚定在 room/RoomTimeline.tsx；两文件并读，锁的语义不变。
+// RFC-182 —— 工作组房间里行为用例看不见的三处接线（design §6.6）。jsdom 没有真实滚动高度，抽屉内部的历史归并又跨 tab：
+//   1. 跑完即消失的合成活跃行已被持久回合卡取代，不得回来；
+//   2. 抽屉的 runs 按成员过滤（否则串进别的成员的回合，D7），且总含选中的那一次；
+//   3. 日志滚动时更新「在不在底部」，并给出回到最新的浮标。
+// 有条件贴底那一半由 `workgroup-room.test.tsx` 的 RFC-229 用例看住（RFC-735 拆掉条件即红）。
 import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 
-const shell = readFileSync(
-  resolve(__dirname, '../src/components/workgroup/room/WorkgroupRoom.tsx'),
-  'utf8',
-)
-const timeline = readFileSync(
-  resolve(__dirname, '../src/components/workgroup/room/RoomTimeline.tsx'),
-  'utf8',
-)
-const room = shell + timeline
+const LOCKS = {
+  drawer: {
+    at: 'WorkgroupRoom.tsx',
+    never: ['streamActiveExecutions', 'wg-active-executions'],
+    order: ['ids.add(drawerRunId)', 'runs={drawerRuns}'],
+  },
+  log: {
+    at: 'RoomTimeline.tsx',
+    never: ['streamActiveExecutions', 'wg-active-executions'],
+    says: ['onScroll={onLogScroll}', 'workgroup-room__jump', 'el.scrollTop = el.scrollHeight'],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('RFC-182 源级锁', () => {
-  test('合成活跃行已删除（回合卡取代 render②）', () => {
-    expect(room.includes('streamActiveExecutions')).toBe(false)
-    expect(room.includes('wg-active-executions')).toBe(false)
+  test('活跃行、抽屉作用域与滚动锚定', () => {
+    const read = (file: string) =>
+      readFileSync(resolve(__dirname, '../src/components/workgroup/room', file), 'utf8')
+    expect(brokenPlaces(read, LOCKS)).toEqual([])
   })
 
-  test('drawer runs 成员作用域（含选中 run 兜底）', () => {
-    expect(shell).toContain('ids.add(drawerRunId)')
-    expect(shell).toContain('runs={drawerRuns}')
-  })
-
-  test('滚动锚定接线：onScroll + atBottom 条件贴底 + 回到最新浮标', () => {
-    expect(timeline).toContain('onScroll={onLogScroll}')
-    expect(timeline).toContain('workgroup-room__jump')
-    expect(timeline).toContain('if (el === null || !atBottom) return')
-    expect(timeline).toContain('window.requestAnimationFrame')
-    expect(timeline).toContain('el.scrollTop = el.scrollHeight')
+  test('negative control: a source that breaks a clause is seen', () => {
+    expect(blindClauses(LOCKS)).toEqual([])
   })
 })

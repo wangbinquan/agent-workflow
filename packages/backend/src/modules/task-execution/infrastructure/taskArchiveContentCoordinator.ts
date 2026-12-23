@@ -36,7 +36,7 @@ import type {
 //
 // 合一按**强侧**抬齐的两处
 // ------------------------
-//  1. **恢复的归档根围栏（判据缺口 10，`rfc359-w5-dual-engine-predicate-gaps`）**。认领里冻结的
+//  1. **恢复的归档根围栏（RFC-359 判据缺口 10）**。认领里冻结的
 //     `cleanupPlanJson` 记着这次归档用的 archive / runs / logs 根。恢复被指到**另一个**根上时，
 //     那条认领不归本次恢复管——它盘上的产物在旧根下，按新根判「盘上有没有」得到的结论必然是错的。
 //     SQLite 侧读 plan 并按 archiveRoot 围栏跳过；PostgreSQL 侧从不读 `cleanupPlanJson`，于是把它

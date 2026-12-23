@@ -5,61 +5,64 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 
-const SRC = resolve(import.meta.dir, '..', 'src')
-const route = readFileSync(
-  resolve(SRC, 'modules/resource-catalog/inbound/http/mcpRoutes.ts'),
-  'utf8',
-)
-const aggregate = readFileSync(
-  resolve(SRC, 'modules/resource-catalog/application/mcps/mcpApplication.ts'),
-  'utf8',
-)
-const diagnostics = readFileSync(
-  resolve(SRC, 'modules/resource-catalog/application/mcps/diagnosticsOperations.ts'),
-  'utf8',
-)
-// RFC-448: the three probe endpoints' orchestration moved from the route into the
-// resource-catalog probe use cases, and the raw probe into resource-catalog infrastructure;
-// the ratchet follows the code.
-const probeOperations = readFileSync(
-  resolve(SRC, 'modules/resource-catalog/application/mcps/probeOperations.ts'),
-  'utf8',
-)
-const rawProbe = readFileSync(
-  resolve(SRC, 'modules/resource-catalog/infrastructure/mcpProbe.ts'),
-  'utf8',
-)
+const read = (path: string): string =>
+  readFileSync(resolve(import.meta.dir, '..', 'src/modules/resource-catalog', path), 'utf8')
+
+const LOCKS = {
+  // The route holds no coordinator; it delegates to the use cases.
+  route: {
+    at: 'inbound/http/mcpRoutes.ts',
+    says: ['module.probes.probe('],
+    never: ['mcpOperationCoordinator'],
+  },
+  // RFC-448: the three probe endpoints' orchestration is the resource-catalog probe use cases.
+  probes: {
+    at: 'application/mcps/probeOperations.ts',
+    times: { 'coordinator.runExclusive': 3 },
+    says: [
+      'runDeduplicatedOperation',
+      // RFC-349: the stable-id recheck reads through closed query/identity ports.
+      'const current = await queries.get(authority, { id: resolved.id })',
+      'const identity = await aclIdentity.load(resolved.id)',
+      // RFC-285 B5: one helper makes the stale conflict (code + resource field).
+      "staleConflictError('mcp'",
+      "'resource-operation-superseded'",
+    ],
+    never: ['loadById: (_db'],
+  },
+  // RFC-364: seven diagnostic operations belong to the application owner.
+  diagnostics: {
+    at: 'application/mcps/diagnosticsOperations.ts',
+    times: {
+      'coordinator.runExclusive': 7,
+      'const fresh = await visible(request, resolved.id)': 2,
+    },
+  },
+  aggregate: {
+    at: 'application/mcps/mcpApplication.ts',
+    times: { 'coordinator.runExclusive': 3 },
+  },
+  // The raw transport has no mutable-name Promise map.
+  rawProbe: {
+    at: 'infrastructure/mcpProbe.ts',
+    never: [
+      [
+        /new Map<[^>]*Promise<ProbeResult>/,
+        'const inflight = new Map<string, Promise<ProbeResult>>()',
+      ],
+      'inflight.get(mcp.name)',
+    ],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('RFC-201 MCP production callsite ratchet', () => {
-  test('PUT/delete/rename/probe and generic ACL all use the stable-id coordinator', () => {
-    // RFC-364: seven diagnostic operations moved to the real application owner;
-    // the three remaining probe route locks and all aggregate locks remain.
-    expect(probeOperations.match(/coordinator\.runExclusive/g)?.length).toBe(3)
-    // The route itself no longer holds the coordinator; it delegates to the use cases.
-    expect(route).not.toContain('mcpOperationCoordinator')
-    expect(route).toContain('module.probes.probe(')
-    expect(diagnostics.match(/coordinator\.runExclusive/g)?.length).toBe(7)
-    expect(diagnostics.match(/const fresh = await visible\(request, resolved.id\)/g)?.length).toBe(
-      2,
-    )
-    expect(aggregate.match(/coordinator\.runExclusive/g)?.length).toBe(3)
-    expect(probeOperations).toContain('runDeduplicatedOperation')
-    // RFC-349: the transport now consumes closed query/identity ports. Keep
-    // the stable-id recheck without reintroducing the retired DbClient-shaped
-    // ACL callback.
-    expect(probeOperations).toContain(
-      'const current = await queries.get(authority, { id: resolved.id })',
-    )
-    expect(probeOperations).toContain('const identity = await aclIdentity.load(resolved.id)')
-    expect(probeOperations).not.toContain('loadById: (_db')
-    // RFC-285 B5：路由的 stale 产出收编 staleConflictError helper——锁 helper 在场（比旧字面量锁更强：码+resource 字段单源）。
-    expect(probeOperations).toContain("staleConflictError('mcp'")
-    expect(probeOperations).toContain("'resource-operation-superseded'")
+  test('PUT/delete/rename/probe and generic ACL all use the stable-id coordinator; the raw transport stays without one', () => {
+    expect(brokenPlaces(read, LOCKS)).toEqual([])
   })
 
-  test('raw transport layer has no mutable-name Promise map', () => {
-    expect(rawProbe).not.toMatch(/new Map<[^>]*Promise<ProbeResult>/)
-    expect(rawProbe).not.toContain('inflight.get(mcp.name)')
+  test('negative control: a source that breaks a clause is seen', () => {
+    expect(blindClauses(LOCKS)).toEqual([])
   })
 })

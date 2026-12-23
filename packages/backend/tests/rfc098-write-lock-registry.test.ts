@@ -54,8 +54,34 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
 import { runGit } from '../src/platform/execution/local/gitProcess'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 
-const SRC = (f: string) => resolve(import.meta.dir, '..', 'src', 'services', f)
+// An HTTP-side gc would race the drive's cached `writeSem` reference: delete + recreate ⇒ two instances ⇒ two mutexes.
+// RFC-683 / RFC-399 A8: the two rollbacks of a gate — the automatic clarify dispatch and the review rollback executor.
+const REGISTRY_USERS = {
+  selfRollback: {
+    at: 'collaboration/application/clarify/autoDispatch.ts',
+    says: ['.getTaskWriteSem(round.taskId).run('],
+    never: ['gcTaskWriteSem'],
+  },
+  reviewRollback: {
+    at: 'collaboration/infrastructure/gateWorkspaceRollbackExecutor.ts',
+    says: ['.getTaskWriteSem(plan.taskId).run('],
+    never: ['gcTaskWriteSem'],
+  },
+  // RFC-514: the drive's try/finally shell is the one-and-only delete point.
+  drive: {
+    at: 'task-execution/engine/task/driveTaskRun.ts',
+    compact: true,
+    says: ['finally{input.executionPermits.gcTaskWriteSem(input.taskId)'],
+    times: { 'gcTaskWriteSem(': 1 },
+  },
+  engine: {
+    at: 'task-execution/composition/taskEngineApplication.ts',
+    says: ['writeSem: opts.executionPermits.getTaskWriteSem(taskId)'],
+    never: ['gcTaskWriteSem'],
+  },
+} satisfies Record<string, PlacedLock>
 const actor = { userId: 'u1', role: 'owner' as const }
 
 // ---------------------------------------------------------------------------
@@ -118,44 +144,12 @@ describe('RFC-098 B1 — taskWriteLocks registry identity & gc', () => {
     gcTaskWriteSem(taskId) // leave the registry clean
   })
 
-  test('revision #1 source guard: gc is called ONLY from task-engine drive finally — HTTP rollback services never gc', () => {
-    // An HTTP-side gc would race the scheduler's cached SchedulerState.writeSem
-    // reference (delete + recreate ⇒ two instances ⇒ mutex silently split).
-    // crossClarify.ts dropped from this list per RFC-056 patch 2026-06-22: its
-    // cross-clarify designer rerun no longer rolls back the worktree, so it no
-    // longer takes the task write lock at all. RFC-132: the live self-clarify
-    // rollback critical section moved to clarifyAutoDispatch.ts (A OUTER ≻ B
-    // INNER). RFC-333 moved review rollback execution behind the canonical
-    // gate-continuation effect in humanGateContinuationEffects.ts. Both
-    // current rollback executors use the same registry and must never gc.
-    // RFC-284 T27 改锚：clarify 正体迁 services/clarify/（旧路径为 facade）。
-    // RFC-399 A8 改锚：评审回滚执行器从 services/humanGateContinuationEffects.ts 迁入
-    // collaboration infrastructure（gateWorkspaceRollbackExecutor.ts），由 bootstrap 注入 TE 端口。
-    // RFC-683: the self rollback critical section moved with the automatic dispatch into collaboration's application.
-    for (const f of [
-      '../modules/collaboration/application/clarify/autoDispatch.ts',
-      '../modules/collaboration/infrastructure/gateWorkspaceRollbackExecutor.ts',
-    ]) {
-      const src = readFileSync(SRC(f), 'utf-8')
-      expect(src).toContain('getTaskWriteSem')
-      expect(src.includes('gcTaskWriteSem')).toBe(false)
-    }
-    // RFC-514: the drive's try/finally shell moved from composition/taskEngineApplication.ts to engine/task/driveTaskRun.ts;
-    // the composition hands the drive its permits and never gc-s itself.
-    const read = (...segments: string[]) =>
-      readFileSync(
-        resolve(import.meta.dir, '..', 'src', 'modules', 'task-execution', ...segments),
-        'utf-8',
-      )
-    const drive = read('engine', 'task', 'driveTaskRun.ts')
-    // The one-and-only delete point: the drive's try/finally shell.
-    expect(drive).toMatch(/finally\s*\{\s*input\.executionPermits\.gcTaskWriteSem\(input\.taskId\)/)
-    // No second call site sneaks in.
-    expect((drive.match(/gcTaskWriteSem\(/g) ?? []).length).toBe(1)
-    const application = read('composition', 'taskEngineApplication.ts')
-    expect(application.includes('gcTaskWriteSem')).toBe(false)
-    // The task engine's mechanics state writer lock comes from the registry (S-9 wiring).
-    expect(application).toContain('writeSem: opts.executionPermits.getTaskWriteSem(taskId)')
+  test('revision #1: only the finally of the drive lets a lock go, everyone else asks the registry', () => {
+    const read = (path: string) =>
+      readFileSync(resolve(import.meta.dir, '..', 'src', 'modules', path), 'utf-8')
+    expect(brokenPlaces(read, REGISTRY_USERS)).toEqual([])
+    // Negative control: a source that breaks a clause is seen.
+    expect(blindClauses(REGISTRY_USERS)).toEqual([])
   })
 })
 

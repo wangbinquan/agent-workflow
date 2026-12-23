@@ -18,7 +18,7 @@ import { o2Ports } from './helpers/o2Closure'
 //     CAS lost` / 回滚投影逐行 `lost source`），SQLite 侧一律 `.run()` 不看结果 —— 合一取 PG。
 //   · code-host 结算的 node_run 迁移：SQLite 走 `setNodeRunStatusTx`（终态闸 + MR/PR
 //     source-termination 围栏 + `node-run-not-found`），PG 手写 `update … where status='running'`
-//     —— 合一取 SQLite，这正是 `rfc359-w5-dual-engine-predicate-gaps` 的
+//     —— 合一取 SQLite，这正是 RFC-359 判据缺口账本（已退役）里的
 //     `03-pg-code-host-projection-node-run-cas`。
 //   · receipt 边界：SQLite `boundedReceipt` 会 `JSON.parse` 校验并抛裸 `Error`，PG `bounded` 只查
 //     字节数、抛 `TaskExecutionError('task-continuation-conflict')` —— 合一取「两条校验都做、

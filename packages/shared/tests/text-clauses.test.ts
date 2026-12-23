@@ -49,6 +49,22 @@ describe('source locks', () => {
     ).toEqual(['always: /x*/', 'dead: /\\blegacySave\\(/', 'zero: gone(', 'empty: no clause'])
   })
 
+  test('clauses in order: each is found first after the one before it is', () => {
+    const lock = { order: ['await prepare(', 'await park(', 'publish('] }
+    expect(brokenClauses('await prepare(a); await park(b); publish(c); publish(d)', lock)).toEqual(
+      [],
+    )
+    expect(brokenClauses('await prepare(a); publish(c); await park(b); publish(c)', lock)).toEqual([
+      'out of order: publish(',
+    ])
+    expect(brokenClauses('await park(b); publish(c)', lock)).toEqual([
+      'out of order: await prepare(',
+    ])
+    expect(blindClauses({ lock, alone: { order: ['publish('] } })).toEqual([
+      'alone: order: publish(',
+    ])
+  })
+
   test('a region runs from its first marker to the next end marker, and is empty when one is missing', () => {
     const text = 'a = 1; function f() { return 1 } function g() { return 2 }'
     expect(regionOf(text, 'function f', 'function g')).toBe('function f() { return 1 } ')

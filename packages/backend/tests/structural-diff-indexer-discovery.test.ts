@@ -39,6 +39,11 @@ describe('resolveIndexerBin', () => {
     expect(resolveIndexerBin(spec, { scipTypescript: '/opt/bin/scip-ts' })).toBe('/opt/bin/scip-ts')
     expect(resolveIndexerBin(spec, { scipTypescript: '' })).toBe('scip-typescript') // empty = ignore
   })
+
+  test('without a setting every indexer is a bare name that PATH answers; the product ships none', () => {
+    for (const spec of Object.values(INDEXER_SPECS))
+      expect(resolveIndexerBin(spec)).toMatch(/^[a-z][a-z-]*$/)
+  })
 })
 
 describe('probeIndexer', () => {

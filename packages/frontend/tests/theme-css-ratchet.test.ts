@@ -55,53 +55,63 @@ function topLevelSelectors(body: string): string[] {
   return selectors.filter(Boolean)
 }
 
+/** System-dark rules that also apply below a root with an explicit theme. */
+function unscopedDarkSelectors(css: string): string[] {
+  return mediaBodies(css)
+    .flatMap(topLevelSelectors)
+    .flatMap((selectorList) => selectorList.split(','))
+    .map((selector) => selector.trim())
+    .filter((selector) => !/^:root:not\(\[data-theme\]\)/.test(selector))
+}
+
+/** Tokens read without a fallback that no sheet declares. */
+function undeclaredTokens(css: string, sheets: readonly string[]): string[] {
+  const declared = new Set(
+    sheets.flatMap((sheet) => [...sheet.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]!)),
+  )
+  return [...css.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)]
+    .map((match) => match[1]!)
+    .filter((name) => !declared.has(name) && !RUNTIME_INJECTED_TOKENS.has(name))
+}
+
+/** Foreground aliases used as a solid background. */
+const solidForegrounds = (css: string): string[] =>
+  css.match(
+    /background(?:-color)?:\s*var\(--(?:accent|success|warn|info|danger)\)\s*(?:!important)?;/g,
+  ) ?? []
+
+const inEverySheet = (find: (css: string) => string[]): string[] =>
+  sources.flatMap((source) => find(source.css).map((hit) => `${source.path}: ${hit}`))
+
 describe('RFC-198 theme source ratchets', () => {
   test('every system-dark fallback is scoped to roots without an explicit theme', () => {
-    for (const source of sources) {
-      const bodies = mediaBodies(source.css)
-      expect(bodies.length, source.path).toBeGreaterThan(0)
-      for (const body of bodies) {
-        for (const selectorList of topLevelSelectors(body)) {
-          for (const selector of selectorList.split(',')) {
-            expect(selector.trim(), `${source.path}: ${selectorList}`).toMatch(
-              /^:root:not\(\[data-theme\]\)/,
-            )
-          }
-        }
-      }
-    }
+    for (const source of sources)
+      expect(mediaBodies(source.css).length, source.path).toBeGreaterThan(0)
+    expect(inEverySheet(unscopedDarkSelectors)).toEqual([])
   })
 
   test('no production CSS references an undefined token without a fallback', () => {
-    const declared = new Set<string>()
-    for (const source of sources) {
-      for (const match of source.css.matchAll(/(--[\w-]+)\s*:/g)) {
-        const name = match[1]
-        if (name !== undefined) declared.add(name)
-      }
-    }
-
-    const missing: string[] = []
-    for (const source of sources) {
-      for (const match of source.css.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) {
-        const name = match[1]
-        if (name !== undefined && !declared.has(name) && !RUNTIME_INJECTED_TOKENS.has(name)) {
-          missing.push(`${source.path}: ${name}`)
-        }
-      }
-    }
-    expect(missing).toEqual([])
+    const sheets = sources.map((source) => source.css)
+    expect(inEverySheet((css) => undeclaredTokens(css, sheets))).toEqual([])
   })
 
   test('foreground compatibility aliases are never used as a solid background', () => {
-    const violations: string[] = []
-    const solidForeground =
-      /background(?:-color)?:\s*var\(--(?:accent|success|warn|info|danger)\)\s*(?:!important)?;/g
-    for (const source of sources) {
-      for (const match of source.css.matchAll(solidForeground)) {
-        violations.push(`${source.path}: ${match[0]}`)
-      }
-    }
-    expect(violations).toEqual([])
+    expect(inEverySheet(solidForegrounds)).toEqual([])
+  })
+
+  test('negative control: each rule sees a made-up sheet that breaks it', () => {
+    const dark =
+      '@media (prefers-color-scheme: dark) { :root { --bg: #000; } .card { color: red; } }'
+    expect(unscopedDarkSelectors(dark)).toEqual([':root', '.card'])
+    const fine =
+      '@media (prefers-color-scheme: dark) { :root:not([data-theme]) .card { color: red; } }'
+    expect(unscopedDarkSelectors(fine)).toEqual([])
+    const reads =
+      '.card { color: var(--fg); background: var(--gone); border: 1px var(--gone, red); }'
+    expect(undeclaredTokens(reads, [':root { --fg: #111; }', reads])).toEqual(['--gone'])
+    expect(solidForegrounds('.chip { background: var(--accent); }')).toEqual([
+      'background: var(--accent);',
+    ])
+    expect(solidForegrounds('.chip { background: var(--accent-soft); }')).toEqual([])
   })
 })

@@ -18,8 +18,8 @@ import { AGENT_MECHANICS_SOURCE } from './helpers/executionMechanismSources'
 //     （plain-mkdir，task.ts 多仓布局）绝不挨任何 git 命令，每个子仓独立
 //     reset --hard + clean -fd + stash apply。
 //   - 旧的单轨 `readSnapshotForLatestRun`（只读 `preSnapshot` 单列 +
-//     desc(retryIndex) 排序）已整个删除——源码面守卫见
-//     scheduler-audit-s13-freshest-fork-source-guards.test.ts。
+//     desc(retryIndex) 排序）已整个删除——按尝试号或开始时间给运行排序由
+//     architecture/rfc374-node-run-order-guard.test.ts 的 R5 / R6 管。
 //   - 共享函数本体的逐 case 单测见 rfc092-node-rollback.test.ts；单仓 followup
 //     链的基线选择（S-2b）见 rfc092-followup-chain-rollback.test.ts。
 //
@@ -353,8 +353,8 @@ function registerNativeCases2() {
   test('contrast oracle: retry path and resume path now share ONE rollback authority (task-execution infrastructure/nodeRollback.ts)', () => {
     // Source-text companion tying the rollback call sites together (the
     // behavioral nets are this file + resume-multi-repo-rollback.test.ts +
-    // rfc092-node-rollback.test.ts; the fork-deletion source guards live in
-    // scheduler-audit-s13-freshest-fork-source-guards.test.ts).
+    // rfc092-node-rollback.test.ts; the order rule for runs is
+    // architecture/rfc374-node-run-order-guard.test.ts).
     // RFC-424: the resume path is the production resume participant — the legacy
     // services/task.ts shell went with the test-only resume entry.
     // RFC-694: the resume is task-execution's application use case; its worktree reset is the continuation store's

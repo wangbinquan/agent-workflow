@@ -12,7 +12,7 @@
 //      single-doc review keeps its leading task name, the multi-doc review
 //      gains a leading task name, and clarify's old standalone muted "Task:
 //      name" row was REMOVED (its data-testid folded onto the H1 link, still
-//      pinned by clarify-baseline-source-locks.test.ts).
+//      pinned by clarify-rfc056-detail-route.test.tsx).
 //
 // Source-level scans (the routed components are awkward to mount in happy-dom);
 // CSS rule presence is asserted on the stylesheet text the same way.

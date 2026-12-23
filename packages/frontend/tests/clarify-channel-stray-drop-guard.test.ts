@@ -12,7 +12,8 @@
 //
 // Guard 1: isStrayClarifyChannelDrop covers EVERY clarify-channel handle name
 //          (symmetric — both answer-injection ports + both ask source ports).
-// Guard 2: WorkflowCanvas.isValidConnection actually calls it (source-text).
+// Guard 2: the canvas asks the connection planner and the planner asks the guard (source text: RFC-735 took the call
+//          out and every other test stayed green).
 
 import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -24,8 +25,16 @@ import {
   CROSS_CLARIFY_EXTERNAL_FEEDBACK_PORT,
 } from '@agent-workflow/shared'
 import { isStrayClarifyChannelDrop } from '../src/components/canvas/crossClarifyDragHelper'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+const WIRING = {
+  planner: { at: 'lib/workflow-connection-plan.ts', says: ['isStrayClarifyChannelDrop({'] },
+  canvas: {
+    at: 'components/canvas/WorkflowCanvas.tsx',
+    says: ['planWorkflowConnection(definition, request, semanticContext)'],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('isStrayClarifyChannelDrop — clarify-channel stray-drop guard', () => {
   // Every channel handle a generic edge must never land on.
@@ -93,15 +102,8 @@ describe('isStrayClarifyChannelDrop — clarify-channel stray-drop guard', () =>
   })
 
   test('the shared planner wires the guard used by isValidConnection', () => {
-    const planner = readFileSync(
-      path.resolve(here, '../src/lib/workflow-connection-plan.ts'),
-      'utf-8',
-    )
-    expect(planner).toContain('isStrayClarifyChannelDrop({')
-    const canvas = readFileSync(
-      path.resolve(here, '../src/components/canvas/WorkflowCanvas.tsx'),
-      'utf-8',
-    )
-    expect(canvas).toContain('planWorkflowConnection(definition, request, semanticContext)')
+    const read = (file: string) => readFileSync(path.resolve(here, '../src', file), 'utf-8')
+    expect(brokenPlaces(read, WIRING)).toEqual([])
+    expect(blindClauses(WIRING)).toEqual([])
   })
 })

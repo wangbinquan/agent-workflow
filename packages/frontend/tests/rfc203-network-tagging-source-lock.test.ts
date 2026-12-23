@@ -1,45 +1,71 @@
-// RFC-203（Codex 实现门 P2）—— 网络错误标签接线的源级锁。为什么存在：
-// 'network-unreachable' 的判定从 resolver 的 `instanceof TypeError` 猜测移到了
-// fetch 边界打标（api/client.ts fetchOrNetworkError），否则任意应用层 TypeError
-// 都会被伪装成「服务不可达」。三条接线都是行为级断言难稳定覆盖的巨文件/路由，
-// 按仓规以源级文本断言兜底：
-//   1. api/client.ts 所有请求入口必须走 fetchOrNetworkError（裸 await fetch(
-//      只允许出现在该 helper 自身实现里，恰好 1 处）；
-//   2. resolver 不得回潮 TypeError 猜测分支；
-//   3. tasks.preview 的 port-artifact 预览 queryFn 的失败会进 ErrorBanner→
-//      resolveApiError，必须用打标 fetch，否则离线显示原文 "Failed to fetch"；
-//   4. PlantUmlBlock（PR-3 T5a 已迁）：直连回退链 3 处 fetch 全部打标、最终
-//      展示走 describeApiError——回潮成裸 fetch 会让离线显示原文。
-import { describe, expect, test } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+// RFC-203（Codex 实现门 P2）—— 网络错误在发请求的那一处打标。
+//
+// 'network-unreachable' 的判定从 resolver 的 `instanceof TypeError` 猜测移到了 fetch 边界（api/client.ts 的
+// `fetchOrNetworkError`），否则任意应用层 TypeError 都会被伪装成「服务不可达」；反过来，谁直接调裸 `fetch`，离线时
+// 用户看到的就是原文 "Failed to fetch"。
+//
+// RFC-735：原来逐个文件数 `await fetch(`（client、预览页、PlantUML 三处）；现在是对整个前台的一条规则，新文件也在内。
 
-function read(rel: string): string {
-  return readFileSync(resolve(__dirname, '..', rel), 'utf8')
+import ts from 'typescript'
+import { describe, expect, test } from 'vitest'
+import {
+  frontendParsedTsFiles,
+  frontendSrcFiles,
+  readFrontendSrcFile,
+} from './helpers/frontendSourceCorpus'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
+
+const TAGGED = 'api/client.ts#fetchOrNetworkError'
+
+/** Every call of the browser's own `fetch`, as `file#top-level name`. A method that happens to be called fetch is not one. */
+function rawFetches(file: string, source: ts.SourceFile): string[] {
+  const out: string[] = []
+  const visit = (node: ts.Node, owner: string): void => {
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression.getText(source)
+      if (/^(?:(?:window|globalThis|self)\.)?fetch$/.test(callee)) out.push(`${file}#${owner}`)
+    }
+    ts.forEachChild(node, (child) => visit(child, owner))
+  }
+  for (const statement of source.statements) {
+    const name = ts.isFunctionDeclaration(statement) ? statement.name?.text : undefined
+    visit(statement, name ?? '')
+  }
+  return out
 }
 
-describe('RFC-203 网络打标源级锁', () => {
-  test('api/client.ts：裸 await fetch( 恰好 1 处（fetchOrNetworkError 自身）', () => {
-    const client = read('src/api/client.ts')
-    expect(client.match(/await fetch\(/g)?.length).toBe(1)
-    expect(client).toContain('export async function fetchOrNetworkError')
+const SHOWN = {
+  // The resolver does not guess, and the last error of the diagram chain is shown through the common wording.
+  resolver: {
+    at: 'i18n/errors.ts',
+    never: [[/instanceof TypeError/, 'if (error instanceof TypeError) return network']],
+  },
+  diagram: {
+    at: 'components/review/PlantUmlBlock.tsx',
+    says: ['buildErrorWithSource(source, describeApiError('],
+  },
+} satisfies Record<string, PlacedLock>
+
+describe('RFC-203 —— 网络错误只在一处打标', () => {
+  test('整个前台只有 fetchOrNetworkError 直接调 fetch', () => {
+    expect(frontendSrcFiles().length).toBeGreaterThanOrEqual(500)
+    expect(frontendParsedTsFiles().flatMap(({ file, ast }) => rawFetches(file, ast))).toEqual([
+      TAGGED,
+    ])
   })
 
-  test('resolver 不再按 instanceof TypeError 猜网络错误', () => {
-    const errors = read('src/i18n/errors.ts')
-    expect(errors.includes('instanceof TypeError')).toBe(false)
+  test('展示一侧不猜，也不直接印原文', () => {
+    expect(brokenPlaces(readFrontendSrcFile, SHOWN)).toEqual([])
   })
 
-  test('tasks.preview 预览 queryFn 走打标 fetch', () => {
-    const preview = read('src/routes/tasks.preview.tsx')
-    expect(preview).toContain('fetchOrNetworkError(')
-    expect(preview.match(/await fetch\(/g)).toBeNull()
-  })
-
-  test('PlantUmlBlock：回退链全部打标 + 展示走 describeApiError', () => {
-    const block = read('src/components/review/PlantUmlBlock.tsx')
-    expect(block.match(/await fetch\(/g)).toBeNull()
-    expect(block.match(/fetchOrNetworkError\(/g)?.length).toBeGreaterThanOrEqual(3)
-    expect(block).toContain('describeApiError(')
+  test('negative control: a raw call is seen in every spelling, a method of that name is not one', () => {
+    const made = (text: string) =>
+      rawFetches('routes/x.tsx', ts.createSourceFile('x.tsx', text, ts.ScriptTarget.Latest, true))
+    expect(made('export async function load() { return await fetch("/api/x") }')).toEqual([
+      'routes/x.tsx#load',
+    ])
+    expect(made('const load = () => window.fetch("/api/x").then((r) => r.json())')).toHaveLength(1)
+    expect(made('void transport.fetch(id); const port = { fetch(id: string) {} }')).toEqual([])
+    expect(blindClauses(SHOWN)).toEqual([])
   })
 })

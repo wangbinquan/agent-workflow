@@ -6,9 +6,9 @@
 //      - RFC-359 W5 unattended `void <promise>`
 //      - RFC-395 I-b neutral query boundary
 //      - Scheduler audit S-10 & RFC-317 T37 decorative async / raw SQLite transactions
-//      - RFC-374 NodeRun mint order guard (backend + shared, full R1-R4 with real TypeChecker)
+//      - RFC-374 NodeRun mint order guard (backend + shared, full R1-R6 with real TypeChecker)
 //   2. One dedicated `frontend` ts.Program (packages/frontend/tsconfig.json) serving:
-//      - RFC-374 NodeRun mint order guard (frontend, full R1-R4 with real TypeChecker)
+//      - RFC-374 NodeRun mint order guard (frontend, full R1-R6 with real TypeChecker)
 //   3. RFC-395 D4 mint order boundary reuses the already-parsed SourceFiles from both programs.
 //   4. RFC-653 (RFC-294 S16) transaction-callback effects reuse the backend + shared program and
 //      its checker (`transactionEffects.ts`; fixtures in `rfc653-transaction-effects.test.ts`).
@@ -364,7 +364,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
     )
   }, 30_000)
 
-  test('RFC-374: NodeRun mint order R1-R4 across backend, shared and frontend matches exact exception ledger', () => {
+  test('RFC-374: NodeRun mint order R1-R6 across backend, shared and frontend matches exact exception ledger', () => {
     const { backendSharedProgram, backendChecker } = requireBackendLoaded()
     const { frontendProgram, frontendChecker } = requireFrontendLoaded()
     try {

@@ -547,6 +547,21 @@ describe('/tasks/$id rendered URL-backed panels', () => {
     })
   })
 
+  // RFC-202 T3 — a user who does not want to answer needs an exit besides answering.
+  test.each([
+    ['pending', true],
+    ['running', true],
+    ['awaiting_review', true],
+    ['awaiting_human', true],
+    ['done', false],
+    ['failed', false],
+  ] as const)('a %s task offers Cancel: %s', async (status, offered) => {
+    installFetch(() => undefined)
+    renderTaskRoute(`/tasks/cancel-${status}`, [task(`cancel-${status}`, { status })])
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('button', { name: 'Cancel task' }) !== null).toBe(offered)
+  })
+
   test('no-worktree task filters artifact leaves and replaces an old diff deep link', async () => {
     installFetch(() => undefined)
     const { router } = renderTaskRoute('/tasks/no-worktree?tab=changes&focus=keep', [

@@ -312,13 +312,13 @@ export function sqliteTransactionSource(relativePath: string, content: string): 
 }
 
 // ---------------------------------------------------------------------------
-// 5. RFC-374: NodeRun mint order guard (full R1-R4)
+// 5. RFC-374: NodeRun mint order guard (R1-R4: by id; R5-R6: by start time or attempt number)
 // ---------------------------------------------------------------------------
 
 export interface NodeRunOrderViolation {
   readonly file: string
   readonly line: number
-  readonly rule: 'R1' | 'R2' | 'R3' | 'R4'
+  readonly rule: 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6'
   readonly text: string
   readonly allowance: string | null
 }
@@ -345,12 +345,22 @@ const RELATIONS = new Set([
   ts.SyntaxKind.GreaterThanEqualsToken,
 ])
 
+/**
+ * RFC-096 / RFC-735: neither says which run is the newest. A rerun's row is born without a start time, a resumed row gets a
+ * new one, and an attempt number starts again in every round.
+ */
+const RUN_MOMENTS = ['startedAt', 'attemptIndex', 'retryIndex']
+
 export function detectNodeRunIdOrder(
   source: ts.SourceFile,
   checker: ts.TypeChecker,
 ): NodeRunOrderViolation[] {
   const text = source.text
-  if (!text.includes('runId') && !text.includes('RunId') && !/\.\s*id\b/.test(text)) {
+  if (
+    !text.includes('runId') &&
+    !text.includes('RunId') &&
+    !/\.\s*(?:id|startedAt|attemptIndex|retryIndex)\b/.test(text)
+  ) {
     return []
   }
   if (
@@ -380,6 +390,16 @@ export function detectNodeRunIdOrder(
         if (
           ts.isImportSpecifier(node) &&
           node.propertyName?.text === 'nodeRuns' &&
+          !tables.has(node.name.text)
+        ) {
+          tables.add(node.name.text)
+          grew = true
+        }
+        if (
+          ts.isBindingElement(node) &&
+          node.propertyName !== undefined &&
+          node.propertyName.getText(source) === 'nodeRuns' &&
+          ts.isIdentifier(node.name) &&
           !tables.has(node.name.text)
         ) {
           tables.add(node.name.text)
@@ -460,6 +480,24 @@ export function detectNodeRunIdOrder(
       return operand(node.left) || operand(node.right)
     return false
   }
+  const runMoment = (node: ts.Expression): boolean => {
+    if (
+      ts.isParenthesizedExpression(node) ||
+      ts.isNonNullExpression(node) ||
+      ts.isAsExpression(node)
+    )
+      return runMoment(node.expression)
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+    )
+      return runMoment(node.left)
+    return (
+      ts.isPropertyAccessExpression(node) &&
+      RUN_MOMENTS.includes(node.name.text) &&
+      runShape(node.expression)
+    )
+  }
   const report = (node: ts.Node, rule: NodeRunOrderViolation['rule']): void => {
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line
     const allowance =
@@ -485,6 +523,7 @@ export function detectNodeRunIdOrder(
         const seen = new Set<string>()
         for (const arg of node.arguments) {
           if ([...tableRefs(arg, 'id')].some((table) => !seen.has(table))) report(arg, 'R1')
+          if (RUN_MOMENTS.some((column) => tableRefs(arg, column).size > 0)) report(arg, 'R5')
           for (const table of tableRefs(arg, 'seq')) seen.add(table)
         }
       }
@@ -507,6 +546,13 @@ export function detectNodeRunIdOrder(
       (operand(node.left) || operand(node.right))
     )
       report(node, 'R3')
+    if (
+      ts.isBinaryExpression(node) &&
+      RELATIONS.has(node.operatorToken.kind) &&
+      runMoment(node.left) &&
+      runMoment(node.right)
+    )
+      report(node, 'R6')
   })
   return hits
 }
@@ -568,6 +614,29 @@ export const NODE_RUN_ORDER_EXCEPTIONS: Readonly<Record<string, NodeRunOrderExce
     count: 2,
     reason:
       'RFC-395 D4: epoch-1 NULL/NULL order and theoretical seq ties, kept for the conversion oracle only.',
+  },
+  // RFC-287: the attempts of one task to prepare its repositories have no rounds, shards or parents: their number is their order.
+  'packages/backend/src/modules/task-execution/infrastructure/nodeRunQueries.ts': {
+    count: 2,
+    reason:
+      'The `retry-desc` order of repository preparation attempts, in the full and the narrow read.',
+  },
+  'packages/backend/src/modules/task-execution/infrastructure/runSelection/selectionWrite.ts': {
+    count: 1,
+    reason: 'A later repository preparation attempt keeps the selection of its slot.',
+  },
+  // The task page shows the run of a node that started last; a rerun is not shown before it starts (RFC-245: call nodes are).
+  'packages/frontend/src/components/TaskOutputPanel.tsx': {
+    count: 1,
+    reason: 'The output panel reads the ports of the run that started last.',
+  },
+  'packages/frontend/src/lib/task-detail-tabs.ts': {
+    count: 1,
+    reason: 'The jump to the failed node opens the run that started last.',
+  },
+  'packages/frontend/src/routes/tasks.detail.tsx': {
+    count: 2,
+    reason: 'The canvas colours a node, and a click opens it, by the run that started last.',
   },
 }
 

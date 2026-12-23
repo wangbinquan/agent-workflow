@@ -15396,8 +15396,6 @@ mark.prior-comment-anchor[data-active='true'] {
   flex-direction: column;
   gap: var(--space-2);
   width: min(100%, 560px);
-  /* 260px, not 240px — the 240px form of this declaration is table-banned by
-     task-output-panel-source-guards.test.ts (RFC-072 card-grid tombstone). */
   max-height: 260px;
   margin: 0;
   padding: 0;

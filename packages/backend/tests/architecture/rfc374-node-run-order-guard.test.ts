@@ -1,4 +1,6 @@
 // RFC-374: NodeRun mint order is seq-first; typed structural detection closes the site catalog.
+// RFC-735: a start time or an attempt number is no order either (R5, R6). That was the text rule of the RFC-096 picker audit
+// (scheduler-audit-s13), which counted `desc(nodeRuns.startedAt)` and `retryIndex > ` file by file.
 // RFC-629: the live multi-package `ts.Program` scan runs in `architecture/rfc629-shared-program-guards.test.ts`;
 // this file retains the isolated virtual-program fixtures, ledger mutation checks and manifest registration check.
 import { describe, expect, test } from 'bun:test'
@@ -35,6 +37,9 @@ function detectSample(source: string): NodeRunOrderViolation[] {
 const RUN_SAMPLE =
   'type Run = { id: string; seq: number | null; nodeId: string; iteration: number }; declare const a: Run, b: Run; '
 
+const TIMED_RUN_SAMPLE =
+  'type Run = { id: string; nodeId: string; iteration: number; startedAt: number; retryIndex: number }; declare const a: Run, b: Run; interface Rows { reduce(pick: (best: Run, row: Run) => Run): Run }; declare const rows: Rows; '
+
 describe('RFC-374 NodeRun order hard guard', () => {
   test('each detection branch bites on virtual violations', () => {
     expect(detectSample('db.orderBy(asc(nodeRuns.id))')).toHaveLength(1)
@@ -57,6 +62,13 @@ describe('RFC-374 NodeRun order hard guard', () => {
       RUN_SAMPLE + '"id".localeCompare(a.id)',
       'function isFresherNodeRun(candidate: {id: string}, incumbent: {id: string}) { return candidate.id > incumbent.id }',
       'declare const a: { nodeRunId: string | null }; (a.nodeRunId ?? "") < "message"',
+      'db.orderBy(desc(nodeRuns.startedAt))',
+      'db.orderBy(desc(nodeRuns.seq), asc(nodeRuns.attemptIndex))',
+      'const { nodeRuns: run } = tablesOf(db); db.orderBy(descNullsLast(run.startedAt))',
+      TIMED_RUN_SAMPLE + 'a.startedAt > b.startedAt',
+      TIMED_RUN_SAMPLE + '(a.startedAt ?? 0) >= (b.startedAt ?? 0)',
+      TIMED_RUN_SAMPLE +
+        'rows.reduce((best, row) => (row.retryIndex > best.retryIndex ? row : best))',
     ])
       expect(detectSample(sample).length).toBeGreaterThan(0)
   })
@@ -88,6 +100,9 @@ describe('RFC-374 NodeRun order hard guard', () => {
       'declare const a: {id: string; round: number}, b: {id: string; round: number}; a.id > b.id',
       RUN_SAMPLE + 'a.id === b.id',
       RUN_SAMPLE + 'a.iteration > b.iteration',
+      TIMED_RUN_SAMPLE + 'a.retryIndex > 0',
+      'db.orderBy(desc(tasks.startedAt))',
+      'declare const a: {id: string; startedAt: number}, b: {id: string; startedAt: number}; a.startedAt > b.startedAt',
       'eq(nodeRuns.id, "id")',
       'declare const a: {id: string; nodeId:string}; a.id > "id"',
       'declare const a: {id: number; nodeId:string; iteration:number}; a.id > 1',
