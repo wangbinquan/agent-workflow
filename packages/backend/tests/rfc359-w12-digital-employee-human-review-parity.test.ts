@@ -32,7 +32,6 @@ import {
 } from '@/modules/task-execution/domain/digitalEmployeeHost'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileProgramToolSource } from '@/modules/task-execution/infrastructure/local/fileProgramToolSource'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 
 async function seedExecution(
@@ -131,7 +130,6 @@ describeEachProvider('RFC-359 —— 计划人审闸门状态两个引擎一致'
         db,
         epoch2RuntimeTestPorts(db).historyRestrictions,
         composeHumanGateOpenParticipantFactory(),
-        createFileWorkspacePresenceQueries(),
       ),
     }
     const execution = composeDigitalEmployeeExecutionCore({

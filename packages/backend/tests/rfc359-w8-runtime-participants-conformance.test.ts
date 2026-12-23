@@ -219,7 +219,6 @@ function sharedInput(
     workspaceGitOperations: localWorkspaceGitOperations,
     workspacePresence: createFileWorkspacePresenceQueries(),
     persistence: createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

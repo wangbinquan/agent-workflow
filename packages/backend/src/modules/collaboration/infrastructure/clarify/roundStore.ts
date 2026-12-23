@@ -321,7 +321,6 @@ export function createHumanGateParkPort(
         humanGateOpen: createHumanGateOpenParticipantScope,
         db: input.db,
         historyRestrictions: input.historyRestrictions,
-        workspacePresence: input.taskExecutionParticipants.workspacePresence,
         terminalWorkspacePrune: input.taskExecutionParticipants.terminalWorkspacePrune,
         content: input.content,
         prepared: request.prepared,

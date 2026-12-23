@@ -144,7 +144,6 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
     // RFC-671: the case frames' tasks-list topic (the application's role; nothing reads it here).
     tasksList: testRealtimeTopics().tasksList,
     // RFC-526: the task cancellation's presence is the deployment's (standalone: the local file presence).
-    workspacePresence: standalone.workspacePresence,
     content: epoch2RuntimeTestPorts(db).content,
     writerInstallation: { activeGeneration: 2, updatedAt: 0 },
     graphAssist: {

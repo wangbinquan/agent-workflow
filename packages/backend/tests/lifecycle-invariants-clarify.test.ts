@@ -23,7 +23,6 @@ import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 interface Harness {
@@ -124,7 +123,6 @@ describeEachProvider(
       await insertClarifySession(h.db, h.taskId, { clarifyNodeRunId: run, status: 'answered' })
       const result = await runLifecycleInvariants({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -143,7 +141,6 @@ describeEachProvider(
       await insertClarifySession(h.db, h.taskId, { clarifyNodeRunId: run, status: 'answered' })
       const result = await runLifecycleInvariants({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -165,7 +162,6 @@ describeEachProvider(
       })
       const result = await runLifecycleInvariants({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -188,7 +184,6 @@ describeEachProvider(
       })
       const result = await runLifecycleInvariants({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -217,7 +212,6 @@ describeEachProvider(
       })
       const result = await runLifecycleInvariants({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -236,7 +230,6 @@ describeEachProvider(
       await insertClarifySession(h.db, h.taskId, { clarifyNodeRunId: run, status: 'answered' })
       const r1 = await runLifecycleInvariants({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -250,7 +243,6 @@ describeEachProvider(
       await patchNodeRunFixture(h.db, { id: run }, { status: 'done', finishedAt: Date.now() })
       const r2 = await runLifecycleInvariants({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,

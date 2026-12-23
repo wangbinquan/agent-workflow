@@ -29,7 +29,6 @@ import {
   taskExecutionResourceBinding,
 } from './helpers/integrationTriggerResourceBinding'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 
@@ -55,7 +54,6 @@ function fixture(
   const module = new TaskExecutionModule('rfc370-background')
   const scheduled = scheduledTaskRuntime(db)
   const recovery = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

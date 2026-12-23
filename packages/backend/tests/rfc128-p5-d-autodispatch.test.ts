@@ -76,7 +76,6 @@ import { ConflictError } from '../src/platform/errors/domainErrors'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
@@ -319,7 +318,6 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
       taskId,
       intentKind: claimed.intentKind,
       execution: createTaskExecutionContext({
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -335,7 +333,6 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
     }
     const step = createGateContinuationPreDriveStep({
       persistence: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
@@ -413,7 +410,6 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
     module.claimGate.leave(claimed.permit)
     const step = createGateContinuationPreDriveStep({
       persistence: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
@@ -435,7 +431,6 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
         taskId,
         intentKind: claimed.intentKind,
         execution: createTaskExecutionContext({
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

@@ -39,10 +39,10 @@ import { Paths } from '@/platform/configuration/installationPaths'
 import { composeTestTaskDriveFactory } from './legacyTaskDrive'
 import { runTaskWithRealTestTopology } from './taskExecutionTestTopology'
 import type { Task } from '@agent-workflow/shared'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { testTaskExecutionModule as taskExecutionModule } from './taskExecutionModule'
 import { awaitTaskDriverReleasedSettled, isTaskDriverActive } from './taskDriverLifecycle'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { readmitTask } from './resumeAdmission'
 import { taskStatusWriter } from './taskStatusWriter'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
@@ -122,23 +122,10 @@ async function driveInBackground(
   deps: NonNullable<RetryEngineOptions['resumeWith']>,
   now?: () => number,
 ): Promise<void> {
-  const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
-    terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-    humanGateOpen: composeHumanGateOpenParticipantFactory(),
-    historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-    collaborationReads: o2Ports(db).collaborationReads,
-    activeUsers: o2Ports(db).memberAdmission.activeUsers,
-    recoveryEvents: o2Ports(db).recoveryEvents,
-  })
-  const moved = await persistence.runtimeLifecycle.trySet({
+  const moved = await readmitTask(db, {
     taskId,
-    to: 'pending',
-    allowedFrom: ['interrupted'],
-    allowTerminal: true,
+    from: ['interrupted'],
     now: now?.() ?? Date.now(),
-    extra: { finishedAt: null, errorSummary: null, errorMessage: null, failedNodeId: null },
-    reason: 'test-retry-engine:resume',
   })
   if (!moved) throw new Error(`test retry engine: could not resume task '${taskId}'`)
   void runTaskWithRealTestTopology({
@@ -170,7 +157,6 @@ export function createRetryEngine(
 ): RetryEngine {
   const appHome = options.appHome ?? mkdtempSync(join(tmpdir(), 'aw-retry-engine-'))
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -238,22 +224,11 @@ export function createRetryEngine(
               await driveInBackground(db, taskId, options.resumeWith, options.now)
               return
             }
-            // `interrupted` 是终态，要显式 `allowTerminal`——退役那份实现的准入 CAS
-            // 原注写的就是这句「All four terminal sources are deliberate — allowTerminal」。
-            // 不带它 `trySet` 会**静默返回 false**（它不抛），任务停在 interrupted。
-            const resumed = await persistence.runtimeLifecycle.trySet({
+            // `interrupted` 是终态，活写点一律不把它带回来（RFC-734）；这里走续跑的准入。
+            const resumed = await readmitTask(db, {
               taskId,
-              to: 'pending',
-              allowedFrom: ['interrupted'],
-              allowTerminal: true,
+              from: ['interrupted'],
               now: options.now?.() ?? Date.now(),
-              extra: {
-                finishedAt: null,
-                errorSummary: null,
-                errorMessage: null,
-                failedNodeId: null,
-              },
-              reason: 'test-retry-engine:resume',
             })
             if (!resumed) {
               throw new Error(

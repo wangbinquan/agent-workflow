@@ -391,7 +391,6 @@ export async function composeDaemonSession(
   // RFC-482 / RFC-485: one set of task-execution factory references for the collaboration projection and terminal sweep.
   const taskExecutionParticipants = composeTaskExecutionParticipantBindings(
     runtime.taskExecutionModules.executionPermits,
-    input.workspacePresence,
     runtime.taskExecutionModules.terminalWorkspacePrune,
     runtime.taskExecutionModules.reviewMutationQueue,
     input.workspaceGitOperations,

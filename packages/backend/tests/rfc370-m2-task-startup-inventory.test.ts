@@ -28,7 +28,6 @@ import { emptyDeclaredManifest } from '@agent-workflow/shared'
 import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
 import { createLogger } from '@/platform/logging/logger'
 import { createNodeStatusEvents } from '../src/modules/task-execution/infrastructure/nodeStatusEvents'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
@@ -232,7 +231,6 @@ describeEachProvider('RFC-370 Task startup inventory stream', (harness) => {
             templateMeta: { taskId, repoPath: 'repo:declared', baseBranch: 'main' },
             runtime,
             persistence: createTaskExecutionPersistence(db, {
-              workspacePresence: createFileWorkspacePresenceQueries(),
               terminalWorkspacePrune: neverPruneTerminalWorkspaces,
               humanGateOpen: composeHumanGateOpenParticipantFactory(),
               historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

@@ -1,27 +1,26 @@
 import { resolveTaskExecutionGenerationInTx } from './taskExecutionGeneration'
 import { taskAggregateWrite } from './taskDefinitionWriteParticipant'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { taskReadColumns, taskWorkspaceRootMatchesSql } from './taskRepositorySql'
+import { taskReadColumns } from './taskRepositorySql'
 // RFC-359 W4-B1 批 2g —— 任务运行时状态迁移（tasks.status 的 CAS + lifecycle committed event）：一份实现，两个 provider 共用。
 // 端口两侧都走统一写事务 + owner 围栏（PG READ COMMITTED：CAS 与围栏都是行级条件 UPDATE）。RFC-733 删掉了只剩一个生产
 // 调用方的旧写点（`setTaskStatus` / `trySetTaskStatus`），没有自己事务的写手都走这里。
+//
+// RFC-734：这里不把终态任务带回来。带回来的有三处，都不经过这里：续跑（`application/taskResume.ts`）和仓库准备的重试
+// （`application/repositoryPreparationRetry.ts`）自己问工作区有没有被回收、来源是不是已经关了（续跑还问目录在不在）；工作组房间
+// 里的一条消息、一次交付或一次配置改动也会带回 `interrupted` 的任务（`continueWorkgroupTask`），它只核对状态与修订号，那几件事
+// 一直都不问。这个写点里原来另有一份这样的门，生产里没有一个调用方走到它，已删。
 
 import { first } from '@/platform/persistence/queryHelpers'
 
-import {
-  isTaskWorkspaceUnbound,
-  isTerminalTaskStatus,
-  type TaskStatus,
-} from '@agent-workflow/shared'
+import { isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
 
-import { and, eq, isNull } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 
-import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
-import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { driveAsyncProgram } from '@/platform/persistence/transactionProgram'
-import { ConflictError, DomainError, NotFoundError } from '@/platform/errors/domainErrors'
+import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import type {
   TaskRuntimeLifecycleMutation,
   TaskRuntimeLifecyclePersistence,
@@ -45,15 +44,11 @@ import {
 
 type LifecycleRow = Readonly<{
   status: TaskStatus
-  /** RFC-726: the task read's branded root (stored spelling: `''` is unbound). */
-  worktreePath: WorkspaceRef | ''
   spaceKind: 'local' | 'scratch' | 'remote' | 'internal' | 'inherited'
   workspacePruningAt: number | null
   workspacePruneCause: TerminalWorkspacePruneCandidate['workspacePruneCause']
   workspacePrunedAt: number | null
-  sourceTerminationFence: 'closed' | 'merged' | null
   errorSummary: string | null
-  lifecycleEventRevision: number
 }>
 
 type TaskRuntimeLifecycleWriteInput = Omit<
@@ -92,7 +87,6 @@ export async function writeTaskRuntimeLifecycleInTx(
 export class DrizzleTaskRuntimeLifecyclePersistence implements TaskRuntimeLifecyclePersistence {
   constructor(
     private readonly db: PersistenceDb,
-    private readonly workspacePresence: WorkspacePresenceQueries,
     /** RFC-534: the session's terminal workspace prune policy. */
     private readonly terminalWorkspacePrune: TerminalWorkspacePrunePolicy,
   ) {}
@@ -134,71 +128,18 @@ export class DrizzleTaskRuntimeLifecyclePersistence implements TaskRuntimeLifecy
         `task ${input.taskId} is terminal ('${from}'); refuse to overwrite (${input.reason})`,
       )
     }
+    if (isTerminalTaskStatus(from) && !isTerminalTaskStatus(input.to)) {
+      throw new ConflictError(
+        'illegal-task-transition',
+        `task ${input.taskId} is terminal ('${from}'); only a continuation admits it again, not a write to '${input.to}' (${input.reason})`,
+      )
+    }
     if (!input.allowedFrom.includes(from)) {
       throw new ConflictError(
         'illegal-task-transition',
         `task ${input.taskId} status='${from}' not in allowedFrom=[${input.allowedFrom.join(',')}] (${input.reason})`,
       )
     }
-    const isRevival =
-      input.allowTerminal === true && isTerminalTaskStatus(from) && !isTerminalTaskStatus(input.to)
-    if (isRevival) {
-      if (snapshot.sourceTerminationFence !== null) {
-        throw new ConflictError(
-          snapshot.sourceTerminationFence === 'closed'
-            ? 'task-source-terminal-closed'
-            : 'task-source-terminal-merged',
-          `task ${input.taskId} is fenced by an MR/PR ${snapshot.sourceTerminationFence} event; cannot ${input.reason}`,
-        )
-      }
-      if (snapshot.workspacePrunedAt !== null) {
-        throw new DomainError(
-          'workspace-pruned',
-          `task ${input.taskId} workspace was reclaimed by GC; cannot ${input.reason}`,
-          'gone',
-        )
-      }
-      if (snapshot.workspacePruningAt !== null) {
-        throw new ConflictError(
-          'workspace-pruning',
-          `task ${input.taskId} workspace is being reclaimed by GC right now; retry after it finishes (${input.reason})`,
-        )
-      }
-      if (
-        !isTaskWorkspaceUnbound(snapshot.worktreePath) &&
-        !(await this.workspacePresence.exists(snapshot.worktreePath))
-      ) {
-        const changed = await withTaskExecutionWrite(this.db, async (tx) => {
-          await this.fence(tx, input)
-          const { tasks } = tablesOf(tx)
-          return await tx
-            .update(tasks)
-            .set({ workspacePrunedAt: input.now })
-            .where(
-              and(
-                eq(tasks.id, input.taskId),
-                eq(tasks.status, snapshot.status),
-                taskWorkspaceRootMatchesSql(tasks.workspaceRootRef, snapshot.worktreePath),
-                eq(tasks.lifecycleEventRevision, snapshot.lifecycleEventRevision),
-                isNull(tasks.deletedAt),
-                isNull(tasks.sourceTerminationFence),
-                isNull(tasks.workspacePruningAt),
-                isNull(tasks.workspacePrunedAt),
-              ),
-            )
-            .returning({ id: tasks.id })
-        })
-        if (changed.length === 0) {
-          throw new ConcurrentTaskTransition(input.taskId, input.allowedFrom, input.reason)
-        }
-        throw new DomainError(
-          'workspace-pruned',
-          `task ${input.taskId} workspace '${snapshot.worktreePath}' no longer exists (reclaimed before tombstones existed); cannot ${input.reason}`,
-          'gone',
-        )
-      }
-    }
-
     const prune = await resolveTerminalWorkspacePruneDecision(
       this.terminalWorkspacePrune,
       {
@@ -219,13 +160,6 @@ export class DrizzleTaskRuntimeLifecyclePersistence implements TaskRuntimeLifecy
       const changed = await writeTaskRuntimeLifecycleInTx(tx, {
         ...input,
         from,
-        isRevival,
-        ...(isRevival
-          ? {
-              expectedLifecycleRevision: snapshot.lifecycleEventRevision,
-              expectedWorktreePath: snapshot.worktreePath,
-            }
-          : {}),
         workspacePruneDecision: prune,
         previousErrorSummary: snapshot.errorSummary,
       })
@@ -243,14 +177,11 @@ export class DrizzleTaskRuntimeLifecyclePersistence implements TaskRuntimeLifecy
       this.db
         .select({
           status: tasks.status,
-          worktreePath: taskReadColumns(this.db).worktreePath,
           spaceKind: taskReadColumns(this.db).spaceKind,
           workspacePruningAt: tasks.workspacePruningAt,
           workspacePruneCause: tasks.workspacePruneCause,
           workspacePrunedAt: tasks.workspacePrunedAt,
-          sourceTerminationFence: tasks.sourceTerminationFence,
           errorSummary: tasks.errorSummary,
-          lifecycleEventRevision: tasks.lifecycleEventRevision,
         })
         .from(tasks)
         .where(eq(tasks.id, taskId))

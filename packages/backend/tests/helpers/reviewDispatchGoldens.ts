@@ -4,7 +4,8 @@
 // node executor over the scheduler's binding (`createReviewNodeExecutionPorts`, the explicit execution context included)
 // and the lifecycle repair's `S1.recreate-doc-version` (`createTaskRepairOperations`). Recorded at HEAD 2dbd602 (before
 // the dispatch moved to application; the same entry points existed there) into
-// `tests/fixtures/rfc687-review-dispatch-goldens.json` and replayed on the moved code, never re-recorded.
+// `tests/fixtures/rfc687-review-dispatch-goldens.json` and replayed on the moved code (the test's header names
+// what RFC-734 re-recorded).
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the task-keyed review mutation lock (request, enter, exit), task-execution's participant factory
@@ -43,7 +44,6 @@ import { createLocalReviewArtifacts } from '@/modules/collaboration/infrastructu
 import * as fileContentModule from '@/modules/collaboration/infrastructure/local/fileReviewArtifactContent'
 import type { TaskExecutionParticipantBindings } from '@/modules/collaboration/infrastructure/taskExecutionParticipantBindings'
 import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import {
   createProviderTaskExecutionModule,
   neverPruneTerminalWorkspaces,
@@ -1044,7 +1044,6 @@ async function alert(w: World, id: string, taskId: string, detail: Record<string
 /** A running task whose durable owner is claimed: the scheduler's explicit execution context. */
 async function claimedContext(w: World, taskId: string): Promise<TaskExecutionContextRef> {
   const persistence = createTaskExecutionPersistence(w.db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(w.db).historyRestrictions,

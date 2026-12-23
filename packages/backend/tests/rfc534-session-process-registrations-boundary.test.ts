@@ -15,7 +15,6 @@ import { DEFAULT_DISTILL_POLICY, type DistillPolicy } from '@agent-workflow/shar
 import { enqueueDistillJob } from '@/modules/memory/application/distill/schedule'
 import type { MemoryDistillWorkStore } from '@/modules/memory/application/ports/distillWorkStore'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import {
   neverPruneTerminalWorkspaces,
@@ -157,7 +156,7 @@ export function registrationViolations(units: readonly SourceUnit[]): string[] {
     )
       errors.add('worker:persistence policy')
     const closure = calls(worker, 'composeCrossContextClosure')
-    if (closure.length !== 1 || closure[0]!.arguments[3]?.getText(worker.source) !== NEVER)
+    if (closure.length !== 1 || closure[0]!.arguments[2]?.getText(worker.source) !== NEVER)
       errors.add('worker:closure policy')
   }
   return [...errors].sort()
@@ -231,7 +230,6 @@ describeEachProvider('RFC-534 ② 持久化聚合带的是装配时交入的那�
   test('两份持久化各带各的', () => {
     const build = (policy: TerminalWorkspacePrunePolicy) =>
       createTaskExecutionPersistence(harness.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: policy,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
@@ -266,7 +264,7 @@ describe('RFC-534 负对照', () => {
       WORKER,
       [
         'createTaskExecutionPersistence(client, { terminalWorkspacePrune: neverPruneTerminalWorkspaces })',
-        'composeCrossContextClosure(client, permits, presence, neverPruneTerminalWorkspaces)',
+        'composeCrossContextClosure(client, permits, neverPruneTerminalWorkspaces)',
       ].join('\n'),
     ),
   ]
@@ -328,7 +326,7 @@ describe('RFC-534 负对照', () => {
       registrationViolations(
         replace(
           WORKER,
-          'createTaskExecutionPersistence(client, { workspacePresence })\ncomposeCrossContextClosure(client, permits, presence)',
+          'createTaskExecutionPersistence(client, { humanGateOpen })\ncomposeCrossContextClosure(client, permits)',
         ),
       ),
     ).toEqual(['worker:closure policy', 'worker:persistence policy'])

@@ -4,7 +4,7 @@
 // (`dispatchTaskQuestions`, whose designer gate runs the readiness) — plus the readiness entry the suites call directly
 // (its `sources` have no production reader: the dispatch only reads `ready` and the pending ids). Recorded at HEAD
 // 752ef5deb (before the use cases moved to application) into `tests/fixtures/rfc684-clarify-round-open-goldens.json` and
-// replayed on the moved code, never re-recorded. (At HEAD the readiness entry is `clarify/service.ts`'s export; the
+// replayed on the moved code (the test's header names what RFC-734 re-recorded). (At HEAD the readiness entry is `clarify/service.ts`'s export; the
 // recording run reached it through `./clarifyUseCases`, which then re-exported it.)
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
@@ -214,7 +214,6 @@ mock.module('@/modules/task-execution/public/commands', () => ({
       humanGateOpen: (input.humanGateOpen as { name?: string }).name,
       historyRestrictions: input.historyRestrictions === state.ports?.historyRestrictions,
       content: input.content === state.ports?.content,
-      workspacePresence: input.workspacePresence === state.ports?.participants?.workspacePresence,
       terminalWorkspacePrune:
         input.terminalWorkspacePrune === state.ports?.participants?.terminalWorkspacePrune,
       prepared: input.prepared,

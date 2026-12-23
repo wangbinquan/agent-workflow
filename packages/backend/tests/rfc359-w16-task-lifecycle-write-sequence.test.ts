@@ -315,8 +315,6 @@ describeEachProvider('RFC-359 lifecycle physical write sequence', (harness) => {
   test.each([
     { name: 'status changed', row: { status: 'pending' }, input: {} },
     { name: 'revision changed', row: {}, input: { expectedLifecycleRevision: 3 } },
-    { name: 'revival during prune', row: { workspacePruningAt: 1 }, input: { isRevival: true } },
-    { name: 'revival after prune', row: { workspacePrunedAt: 1 }, input: { isRevival: true } },
     {
       name: 'duplicate prune claim',
       row: { workspacePruningAt: 1, workspacePruneCause: 'webhook-terminal' },

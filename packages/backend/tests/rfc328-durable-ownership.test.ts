@@ -74,7 +74,6 @@ import { DrizzleTaskExecutionEffectPersistence } from '@/modules/task-execution/
 import { buildCodeHostRecoveryDescriptor } from '@/modules/task-execution/domain/codeHostRecovery'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
@@ -406,7 +405,6 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
       const claim = await module.claim({ db: database, intentId: intent.intentId })
       module.claimGate.leave(claim.permit)
       const context = createTaskExecutionContext({
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(database).historyRestrictions,

@@ -28,7 +28,6 @@ import { WrapperRuntime } from '../src/modules/task-execution/engine/wrapper/wra
 import type { TaskMechanicsState } from '../src/modules/task-execution/composition/taskMechanicsState'
 import { createLogger } from '../src/platform/logging/logger'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 function unexpected(operation: string): never {
@@ -568,7 +567,6 @@ describeEachProvider('RFC-370 wrapper handoff durable generation', (harness) => 
       taskId,
       opts: {
         persistence: createTaskExecutionPersistence(harness.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,

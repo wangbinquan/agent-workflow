@@ -610,7 +610,6 @@ export const BRANDED_RECORDS = [
   'DeleteCleanupPlanV2',
   'DeleteWorktreeTarget',
   'FusionLaunchTaskRow',
-  'LifecycleRow',
   'ResumeTask',
   'ReviewTaskSource',
   'TaskDeletionWorkspaces',

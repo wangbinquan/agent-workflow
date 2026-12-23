@@ -435,7 +435,9 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // 404 56 → 55, task-source-terminal-closed / -merged 6 → 5, workspace-pruned 5 → 3, workspace-pruning 4 → 3). Every
       // status and the code count are unchanged.
       // RFC-734: so did the second copy of the node-run status writes (node-run-not-found 404 21 → 19,
-      // task-source-terminal-closed / -merged 5 → 4); statuses and code count again unchanged.
+      // task-source-terminal-closed / -merged 5 → 4), and the task-status writer refuses to bring a terminal task back instead
+      // of admitting it (concurrent-task-transition 6 → 5, illegal-task-transition 4 → 5, task-source-terminal-closed / -merged
+      // 4 → 3, workspace-pruned 3 → 1, workspace-pruning 3 → 2); statuses and code count again unchanged.
       expect(Object.keys(frozen.codes).length).toBe(1138)
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,

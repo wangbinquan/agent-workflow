@@ -12,10 +12,7 @@ import { cancelTaskProjection } from '@/modules/task-execution/application/taskC
 import { createTaskCancelDependencies } from '@/modules/task-execution/infrastructure/taskCancelStore'
 import { getTask } from './taskDetailRead'
 import { cancelAndReadTask } from '@/modules/task-execution/application/digitalEmployeeExecution'
-import {
-  createTaskExecutionPersistence,
-  type TaskExecutionPersistenceDependencies,
-} from '@/modules/task-execution/composition/taskExecutionPersistence'
+import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import type { InMemoryTaskRuntimeRegistry } from '@/modules/task-execution/infrastructure/inMemoryTaskRuntimeRegistry'
 import { testTaskExecutionModule } from './taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
@@ -32,8 +29,6 @@ export function composeTaskCancellation(
   db: PersistenceDb,
   historyRestrictions: HistoryRestrictionPort,
   humanGateOpen: HumanGateOpenParticipantFactory,
-  /** RFC-526: the deployment's presence (cancelling never revives a task, so it is not consulted here). */
-  workspacePresence: TaskExecutionPersistenceDependencies['workspacePresence'],
   /** The driver registry to stop on — a composed session's own, or (default) the tests' shared module's. */
   stop: InMemoryTaskRuntimeRegistry = testTaskExecutionModule.runtimeRegistry,
   /** RFC-711: the review mutation queue — a composed application's own, or (default) the legacy fixtures' shared one. */
@@ -49,7 +44,6 @@ export function composeTaskCancellation(
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
       recoveryEvents: o2Ports(db).recoveryEvents,
       humanGateOpen,
-      workspacePresence,
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     }),
     stop,
@@ -67,7 +61,6 @@ export function composeDigitalEmployeeTestTasks(
   db: PersistenceDb,
   historyRestrictions: HistoryRestrictionPort,
   humanGateOpen: HumanGateOpenParticipantFactory,
-  workspacePresence: TaskExecutionPersistenceDependencies['workspacePresence'],
 ) {
   return Object.freeze({
     tasks: {
@@ -77,12 +70,7 @@ export function composeDigitalEmployeeTestTasks(
         cancelAndReadTask(
           {
             cancel: (id) =>
-              composeTaskCancellation(
-                db,
-                historyRestrictions,
-                humanGateOpen,
-                workspacePresence,
-              ).cancel(id),
+              composeTaskCancellation(db, historyRestrictions, humanGateOpen).cancel(id),
             read: (id) => getTask(db, id),
           },
           taskId,

@@ -28,7 +28,6 @@ import {
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { repoTsFiles, sourceUnit } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -362,7 +361,6 @@ describeEachProvider('RFC-482 —— 持久化包的指令读取', (harness) => 
     const taskId = freshTaskId()
     await seedTask(db, taskId)
     const bundle = createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

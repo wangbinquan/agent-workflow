@@ -43,7 +43,6 @@ import { createTaskRepairStore } from '@/modules/task-execution/infrastructure/t
 import { canonicalJson } from '@/modules/task-execution/domain/executionIntent'
 import { listOpenLifecycleAlertsForTask } from '@/modules/task-execution/application/lifecycleAlerts/openLifecycleAlerts'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createFileRepositoryWorkspaceReadQueries } from '@/modules/source-control/composition'
 import { testTaskCommandContext } from './helpers/taskCommandContext'
 
@@ -105,7 +104,6 @@ function repairEngineFor(
   } = {},
 ) {
   const persistence = createTaskExecutionPersistence(harness.db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,

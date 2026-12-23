@@ -69,7 +69,6 @@ const NON_STATUS_UPDATE_TASKS_SNAPSHOT: Record<string, number> = {
   // 第 5 刀删掉 PG 内联的 `deleteTask`，它那处沿父链重算 `branch_started_at`
   //（RFC-311 P1-6）随之并入共用的 `services/taskDelete.ts`——那一份本来就有逐字同形的同一段。
   // 这个文件现在一处非状态 `update(tasks)` 都没有了。
-  'modules/task-execution/infrastructure/taskRuntimeLifecyclePersistence.ts': 1,
   // RFC-359 W12：来源终止的伴随列写从两个宿主收敛到同一任务执行 atom（SQLite 4 + PG 2 → 1）。
   // writeFence 只写 sourceTerminationFence / sourceTerminationEffectRev，并按任务 id 与
   // lifecycleEventRevision 做 CAS；翻状态仍委托已有的 writeTaskRuntimeLifecycleInTx。

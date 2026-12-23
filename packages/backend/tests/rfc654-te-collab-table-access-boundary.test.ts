@@ -28,7 +28,6 @@ import { createTaskExecutionPersistence } from '@/modules/task-execution/composi
 import { createActiveUserReads } from '@/modules/identity-access/composition/activeUserReads'
 import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { createClarifyContinuationConvergence } from '@/modules/collaboration/infrastructure/clarifyContinuationConvergence'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
@@ -579,7 +578,6 @@ describeEachProvider(
       expect(byUser(drive?.collaborators ?? [])).toEqual(byUser(await rowsOracle(taskA)))
       // The composed persistence hands the same port to its drive and read models (no stand-in at the composition site).
       const composed = createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),

@@ -34,7 +34,6 @@ import { createTestTaskDriveCoordinator } from './helpers/legacyTaskDrive'
 
 import { describeEachProvider } from './helpers/eachProvider'
 import { createNoopSchedulerDriver } from './helpers/taskExecutionTestTopology'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 const directories: string[] = []
@@ -421,7 +420,6 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
               attachment: {
                 intentKind: 'launch',
                 execution: createTaskExecutionContext({
-                  workspacePresence: createFileWorkspacePresenceQueries(),
                   terminalWorkspacePrune: neverPruneTerminalWorkspaces,
                   humanGateOpen: composeHumanGateOpenParticipantFactory(),
                   historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
@@ -531,7 +529,6 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
             attachment: {
               intentKind: 'launch',
               execution: createTaskExecutionContext({
-                workspacePresence: createFileWorkspacePresenceQueries(),
                 terminalWorkspacePrune: neverPruneTerminalWorkspaces,
                 humanGateOpen: composeHumanGateOpenParticipantFactory(),
                 historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,

@@ -8,7 +8,6 @@ import type {
   TaskDefinitionWritePort,
   TaskLifecycleWriteExtra,
 } from '../application/ports/taskDefinitionWrite'
-import { taskWorkspaceRootMatchesSql } from './taskRepositorySql'
 
 export const taskAggregateWrite: TaskAggregateWritePort = {
   async lockTaskAggregateRoot(tx, taskId) {
@@ -170,17 +169,6 @@ export function createTaskDefinitionWriteParticipantInTx(
         ...(input.expectedLifecycleRevision === undefined
           ? []
           : [eq(tasks.lifecycleEventRevision, input.expectedLifecycleRevision)]),
-        ...(input.expectedWorktreePath === undefined
-          ? []
-          : [taskWorkspaceRootMatchesSql(tasks.workspaceRootRef, input.expectedWorktreePath)]),
-        ...(input.isRevival
-          ? [
-              isNull(tasks.deletedAt),
-              isNull(tasks.sourceTerminationFence),
-              isNull(tasks.workspacePruningAt),
-              isNull(tasks.workspacePrunedAt),
-            ]
-          : []),
         ...(prune.prune
           ? [
               isNull(tasks.workspacePruningAt),

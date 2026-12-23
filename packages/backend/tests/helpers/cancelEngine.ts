@@ -23,7 +23,6 @@ import { createTaskCancelDependencies } from '@/modules/task-execution/infrastru
 import { getTask } from './taskDetailRead'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import type { Task } from '@agent-workflow/shared'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { testTaskExecutionModule as taskExecutionModule } from './taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import type { TerminalWorkspacePrunePolicy } from '@/modules/task-execution/public/types'
@@ -49,7 +48,6 @@ export async function cancelViaEngine(
     createTaskCancelDependencies({
       db,
       persistence: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: opts.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

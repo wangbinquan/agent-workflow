@@ -103,7 +103,7 @@ const ALLOW_TERMINAL_LEDGER: readonly AllowTerminalLedgerEntry[] = [
     // `escalateLiveChildSurvived`）不需要这个开关，是因为它的升级发生在准入 CAS **之后**、
     // 任务已在 `pending`；PG 侧刻意把判据提到 CAS **之前**（这样被拒的重试一条占位行都不铸），
     // 于是来源必然还是终态，必须显式越过终态保护。目标态 `failed` 本身是终态，
-    // 所以 `isRevival` 为 false —— 这条不会绕过任何 revival 门（栅栏 / 工作区回收）。
+    // 所以这条不会把任务带回活动态（RFC-734 起写点对「终态 → 活动态」一律返回 false，带不带这个开关都一样）。
     //
     // RFC-359 AC-1（第 9 刀）再增一处（1 → 2，全仓总数不变：`services/task.ts` 同时 3 → 2）。
     // 为什么这条终态改写值得：`retry` 合并后中转态是 `interrupted`（它在
@@ -112,7 +112,7 @@ const ALLOW_TERMINAL_LEDGER: readonly AllowTerminalLedgerEntry[] = [
     // **静默返回 false**（它不抛），任务卡在 `interrupted`、错误字段空着，前端据此当
     // 「daemon 重启，可恢复」渲染——而调用方拿到的却是一个 409。退役那份实现同一处
     // 是从 `pending` 收场的（它的中转态就是 `pending`），所以不需要这个开关；
-    // 中转态换成 `interrupted` 就必须补上。目标态 `failed` 本身是终态，`isRevival` 为 false。
+    // 中转态换成 `interrupted` 就必须补上。目标态 `failed` 本身是终态。
     // RFC-681：两处随 retry / sync 的命令用例迁入 task-execution 的 application（同一个文件，计数不变）。
     file: 'packages/backend/src/modules/task-execution/application/taskRoutes/retryNode.ts',
     count: 2,

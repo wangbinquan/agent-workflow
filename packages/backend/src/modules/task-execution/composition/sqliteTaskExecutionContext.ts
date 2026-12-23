@@ -30,7 +30,6 @@ export function createTaskExecutionContext(input: {
   readonly db: PersistenceDb
   readonly humanGateOpen: HumanGateOpenParticipantFactory
   readonly historyRestrictions: HistoryRestrictionPort
-  readonly workspacePresence: TaskExecutionPersistenceDependencies['workspacePresence']
   readonly terminalWorkspacePrune: TaskExecutionPersistenceDependencies['terminalWorkspacePrune']
   readonly collaborationReads: TaskExecutionPersistenceDependencies['collaborationReads']
   readonly activeUsers: TaskExecutionPersistenceDependencies['activeUsers']

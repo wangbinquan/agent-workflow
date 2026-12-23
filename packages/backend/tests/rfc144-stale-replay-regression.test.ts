@@ -78,7 +78,6 @@ import {
   createTaskExecutionTestTopology,
   runTaskWithRealTestTopology as runTask,
 } from './helpers/taskExecutionTestTopology'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createLocalIsolationWorkspaceFactory } from '@/modules/source-control/composition'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
@@ -480,7 +479,6 @@ describe('RFC-144 wrapper 同行复活的 iso 基（实现门 P2 第二半）', 
           createLocalIsolationWorkspaceFactory({ appHome: h.appHome }),
         ),
         persistence: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -536,7 +534,6 @@ describe('RFC-144 wrapper 同行复活的 iso 基（实现门 P2 第二半）', 
     const gen1Base = (gen1.checkpoints.find((checkpoint) => checkpoint.mountPath === '')
       ?.isolationBase ?? null)!
     const mergeStates = createTaskExecutionPersistence(h.db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -639,7 +636,6 @@ describe('RFC-144 wrapper 同行复活的 iso 基（实现门 P2 第二半）', 
     const gen1Base = (gen1.checkpoints.find((checkpoint) => checkpoint.mountPath === '')
       ?.isolationBase ?? null)!
     const mergeStates = createTaskExecutionPersistence(h.db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,

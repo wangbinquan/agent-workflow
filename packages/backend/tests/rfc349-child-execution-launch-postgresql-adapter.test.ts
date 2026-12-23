@@ -43,7 +43,6 @@ import {
 import { createTaskDriverLifecyclePort } from '@/modules/task-execution/infrastructure/taskDriverLifecycle'
 import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import type { MaterializedSpace } from '@/modules/source-control/infrastructure/workspaceMaterializer'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
@@ -203,7 +202,6 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
         nudge() {},
       })
       const persistence = createTaskExecutionPersistence(fixture.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(fixture.db).historyRestrictions,
@@ -439,7 +437,6 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
       operationGeneration: 2,
     })
     const persistence = createTaskExecutionPersistence(fixture.db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(fixture.db).historyRestrictions,

@@ -30,7 +30,6 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
@@ -196,7 +195,6 @@ describeEachProvider('RFC-369 workgroup mint receipts under sibling writes', (ha
         ownerRevision: 1,
       }),
       persistence: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

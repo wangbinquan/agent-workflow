@@ -295,7 +295,6 @@ export async function createEachProviderTaskExecution(
     collaborationReads: o2Ports(db).collaborationReads,
     activeUsers: o2Ports(db).memberAdmission.activeUsers,
     recoveryEvents: o2Ports(db).recoveryEvents,
-    ...{ workspacePresence },
   })
   const dynamicWorkflow = createTestDynamicWorkflowOperations(db)
   const appHome = runConfig.appHome

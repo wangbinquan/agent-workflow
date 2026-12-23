@@ -40,11 +40,9 @@ export interface TaskExecutionParticipantBindings {
    */
   readonly reviewMutationQueue: TaskReviewMutationQueue
   /**
-   * RFC-526: the deployment's workspace presence, for the human-gate parks collaboration runs (a park never revives a
-   * task, so it is not consulted there; the lifecycle persistence still takes the deployment's own).
+   * RFC-534: the session's terminal workspace prune policy, for the human-gate parks collaboration runs (a park never
+   * reaches done / canceled).
    */
-  readonly workspacePresence: Parameters<typeof parkPreparedHumanGate>[0]['workspacePresence']
-  /** RFC-534: the session's terminal workspace prune policy, for the same parks (a park never reaches done / canceled). */
   readonly terminalWorkspacePrune: Parameters<
     typeof parkPreparedHumanGate
   >[0]['terminalWorkspacePrune']

@@ -51,7 +51,6 @@ import {
 } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -223,12 +222,12 @@ describe('RFC-658 — the owners are bound into every consumer', () => {
     )
     const daemon = read(`${SRC}bootstrap/daemonModules/taskExecution.ts`)
     expect(daemon).toMatch(
-      /collaborationReads: closure\.collaborationReads,\n\s*activeUsers: closure\.memberAdmission\.activeUsers,\n\s*workspacePresence: observation\.workspacePresence,/,
+      /collaborationReads: closure\.collaborationReads,\n\s*activeUsers: closure\.memberAdmission\.activeUsers,\n\s*terminalWorkspacePrune: input\.terminalWorkspacePrune,/,
     )
     expect(daemon).toMatch(/\n\s*memberAdmission: closure\.memberAdmission,\n\s*db,\n/)
     const worker = read(`${SRC}bootstrap/maintenanceWorkerGraph.ts`)
     expect(worker).toMatch(
-      /collaborationReads: closure\.collaborationReads,\n\s*activeUsers: closure\.memberAdmission\.activeUsers,\n\s*workspacePresence,/,
+      /collaborationReads: closure\.collaborationReads,\n\s*activeUsers: closure\.memberAdmission\.activeUsers,\n/,
     )
   })
 
@@ -584,7 +583,6 @@ describeEachProvider('RFC-658 — the owner ports do what the removed statements
     await add('no owner, disabled collaborator', null, [['u-disabled', 'collaborator']], true)
     const ports = o2Ports(db)
     const persistence = createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

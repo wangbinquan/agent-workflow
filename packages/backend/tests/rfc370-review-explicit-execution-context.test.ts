@@ -59,7 +59,6 @@ import {
   composePortArtifactOperations,
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const APP_HOME = mkdtempSync(join(tmpdir(), 'aw-rfc370-review-context-'))
@@ -151,7 +150,6 @@ async function seedClaimedReviewTask(db: PersistenceDb) {
     kind: 'markdown',
   })
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

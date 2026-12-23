@@ -5,6 +5,7 @@ import { createFileWorkspaceUploadContentFactory } from '@/modules/source-contro
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
 import { taskStatusWriter } from './helpers/taskStatusWriter'
+import { workspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
 // RFC-395 II-pre：GC 改接生产 workspaceMaintenance，断言其回执及实际目录 / 行状态。
 
 import {
@@ -1609,14 +1610,14 @@ describe('RFC-287 AC-14 —— 准备窗口内的取消', () => {
 //
 // 为什么这条要独立锁：墓碑（`workspacePrunedAt`）一旦落下，重试准备与任务修复都会以 410
 // `workspace-pruned` 拒绝，AC-11 的「重试准备仓库」当场作废——而准备失败的任务恰恰是最需要重试的那一类。
-// 真正危险的是状态写点的**惰性补写**：复活一个终态任务时发现 worktreePath 指向的目录不存在，就补墓碑。
-// 准备失败的任务 worktreePath 是空串——工作区还没建过，不是被回收了——所以写点必须先认出「未绑定」，
-// 不去查目录。谁把判据改成「路径为空也算工作区没了」，看起来更严谨，实际会把 AC-11 整条打死。
+// 真正危险的是**补写**：启动对账与周期回收发现终态任务的工作区目录不存在，就给它补墓碑。
+// 准备失败的任务 worktreePath 是空串——工作区还没建过，不是被回收了——所以补写的两处必须先认出「未绑定」。
+// 谁把判据改成「路径为空也算工作区没了」，看起来更严谨，实际会把 AC-11 整条打死。
 //
-// RFC-733：这里此前是一条源码文本锁加一次对旧写点的直调（生产已不再调用它，已删除）；现在驱动生产写点并断言行为。
+// RFC-734：这里此前驱动的是活写点复活终态任务的那条分支（它也会惰性补墓碑）；那条分支生产里没有人走，已删，活写点不再写墓碑。
 // 重试准备自己的准入（`admitRepositoryPreparationRetry`）由上面 AC-11 那组端到端覆盖。
 describe('RFC-287 AC-15 —— 准备失败不打墓碑（AC-11 的地基）', () => {
-  test('端到端：准备失败的任务上没有墓碑，复活时不查目录、不补墓碑', async () => {
+  test('端到端：准备失败的任务上没有墓碑，启动对账与周期回收都不给它补', async () => {
     const db = createInMemoryDb()
     const s = await seed(db)
     const id = await launchFailingPrep2(db, s, 'ac15-no-tombstone')
@@ -1625,27 +1626,19 @@ describe('RFC-287 AC-15 —— 准备失败不打墓碑（AC-11 的地基）', (
     expect(before?.worktreePath ?? '').toBe('')
     expect(before?.workspacePrunedAt ?? null, '准备失败不得打墓碑').toBeNull()
 
-    const probed: unknown[] = []
-    const won = await taskStatusWriter(db, {
-      workspacePresence: {
-        async exists(reference) {
-          probed.push(reference)
-          return false
-        },
-      },
-    }).trySet({
-      taskId: id,
-      to: 'pending',
-      allowedFrom: ['failed'],
-      allowTerminal: true,
-      now: Date.now(),
-      reason: 'ac15-probe',
+    const maintenance = workspaceMaintenanceForTest(db)
+    const boot = await maintenance.recover({ activeTaskIds: [], webhookClaims: 'all' })
+    expect(await boot.healed, '启动对账：空路径不是「工作区没了」').toBe(0)
+    expect((await readTaskFixtures(db, { id }))[0]).toEqual(before)
+    const sweep = await maintenance.runGcPhase({
+      phase: 'worktree',
+      activeTaskIds: [],
+      gitCloneTimeoutMs: 1_000,
+      now: Date.now() + 365 * 24 * 60 * 60 * 1_000,
+      worktreeAutoGc: { enabled: true, olderThanDays: 1 },
     })
-    expect(won, '空路径不是「工作区没了」，复活必须放行').toBe(true)
-    expect(probed, '空路径不查目录').toEqual([])
-    const after = (await readTaskFixtures(db, { id }))[0]
-    expect(after?.status).toBe('pending')
-    expect(after?.workspacePrunedAt ?? null).toBeNull()
+    expect(sweep, '周期回收看见了它、没有动它').toEqual({ scanned: 1, removed: 0, skipped: 1 })
+    expect((await readTaskFixtures(db, { id }))[0]).toEqual(before)
   }, 120_000)
 })
 

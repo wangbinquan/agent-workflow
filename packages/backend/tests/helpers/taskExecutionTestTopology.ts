@@ -175,7 +175,6 @@ export function singleProcessDeploymentPorts(
     coordinatorFactory: testDriveFactory(
       db,
       createDatabaseTaskDriverLifecyclePort({
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -217,7 +216,6 @@ export function composeTaskExecutionTestRuntime(
   // RFC-711: this runtime's host in-flight dependency builds (production: the standalone profile's).
   const scriptDepsBuilds = createScriptDepsBuilds()
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -399,7 +397,6 @@ export function runTaskWithRealTestTopology(
   const persistence =
     options.persistence ??
     createTaskExecutionPersistence(options.db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(options.db).historyRestrictions,
@@ -578,7 +575,6 @@ export function runTaskWithRealTestTopology(
           coordinatorFactory: testDriveFactory(
             options.db,
             createDatabaseTaskDriverLifecyclePort({
-              workspacePresence: createFileWorkspacePresenceQueries(),
               humanGateOpen: composeHumanGateOpenParticipantFactory(),
               historyRestrictions: epoch2RuntimeTestPorts(options.db).historyRestrictions,
               db: options.db,

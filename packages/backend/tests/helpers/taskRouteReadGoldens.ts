@@ -46,7 +46,6 @@ import {
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import {
   composeNodeRunPromptOperations,
   createFileNodeRunPromptContent,
@@ -505,7 +504,6 @@ function operations(
   const history = epoch2RuntimeTestPorts(db).historyRestrictions
   const ports = o2Ports(db)
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: history,

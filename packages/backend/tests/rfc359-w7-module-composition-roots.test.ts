@@ -46,7 +46,6 @@ import { createTaskExecutionPersistence } from '@/modules/task-execution/composi
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
@@ -329,7 +328,6 @@ describeEachProvider('RFC-359 W7 —— development-automation / source-control 
           db: harness.db,
           appHome,
           terminalMaintenance: createTaskExecutionPersistence(asSqlite(harness.db), {
-            workspacePresence: createFileWorkspacePresenceQueries(),
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(asSqlite(harness.db)).historyRestrictions,

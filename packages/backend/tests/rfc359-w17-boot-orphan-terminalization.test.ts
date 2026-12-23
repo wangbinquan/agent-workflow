@@ -30,7 +30,6 @@ import {
 } from '@/modules/task-execution/infrastructure/taskExecutionIntentTerminalPersistence'
 import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 const scopedSpies = useScopedSpy()
@@ -248,7 +247,6 @@ describeEachProvider(
         const clock = scopedSpies.spy(Date, 'now').mockReturnValue(WALL_NOW)
         try {
           const won = await createTaskExecutionPersistence(harness.db, {
-            workspacePresence: createFileWorkspacePresenceQueries(),
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
@@ -307,7 +305,6 @@ describeEachProvider(
       })
       expect(
         await createTaskExecutionPersistence(harness.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
@@ -330,7 +327,6 @@ describeEachProvider(
         await withWriteTrigger(harness, mode, async () => {
           await expect(
             createTaskExecutionPersistence(harness.db, {
-              workspacePresence: createFileWorkspacePresenceQueries(),
               terminalWorkspacePrune: neverPruneTerminalWorkspaces,
               humanGateOpen: composeHumanGateOpenParticipantFactory(),
               historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,

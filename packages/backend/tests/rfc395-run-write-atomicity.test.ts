@@ -66,7 +66,6 @@ import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { taskAggregateWrite } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture } from './helpers/model'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 /** PostgreSQL qualifies tables with the application schema; order checks compare table names. */
@@ -152,7 +151,6 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
         ownerRevision: 1,
       }),
       persistence: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,

@@ -190,7 +190,7 @@ const COUNTED_CALLS: ReadonlyMap<string, readonly string[]> = new Map([
     QUEUE_FACTORY,
     [
       `${short(BUNDLE)}:composeDaemonTaskExecutionModules:const reviewMutationQueue`,
-      `${short(WORKER_GRAPH)}:composeMaintenanceWorkerGraph:arg composeCrossContextClosure#4`,
+      `${short(WORKER_GRAPH)}:composeMaintenanceWorkerGraph:arg composeCrossContextClosure#3`,
     ],
   ],
   [
@@ -521,7 +521,7 @@ const HANDOFFS: ReadonlyArray<readonly [string, string, number]> = [
   // The bundle: the closure, the provider runtime, the bundle's own return.
   [
     BUNDLE,
-    'constclosure=composeCrossContextClosure(db,executionPermits,observation.workspacePresence,input.terminalWorkspacePrune,reviewMutationQueue,selection.workspaceGitOperations,)',
+    'constclosure=composeCrossContextClosure(db,executionPermits,input.terminalWorkspacePrune,reviewMutationQueue,selection.workspaceGitOperations,)',
     1,
   ],
   [BUNDLE, 'runtime:{executionPermits,reviewMutationQueue,childTaskBudget,', 1],
@@ -533,29 +533,25 @@ const HANDOFFS: ReadonlyArray<readonly [string, string, number]> = [
   // The closure → the participant bindings (collaboration's queue).
   [
     CLOSURE,
-    'composeTaskExecutionParticipantBindings(executionPermits,workspacePresence,terminalWorkspacePrune,reviewMutationQueue,workspaceGitOperations,)',
+    'composeTaskExecutionParticipantBindings(executionPermits,terminalWorkspacePrune,reviewMutationQueue,workspaceGitOperations,)',
     1,
   ],
-  [
-    CLOSURE,
-    'returnObject.freeze({executionPermits,reviewMutationQueue,workspacePresence,terminalWorkspacePrune,',
-    1,
-  ],
+  [CLOSURE, 'returnObject.freeze({executionPermits,reviewMutationQueue,terminalWorkspacePrune,', 1],
   // The worker graph's own queue (its own realm).
   [
     WORKER_GRAPH,
-    "constclosure=composeCrossContextClosure(client,createExecutionPermitRegistry(),workspacePresence,neverPruneTerminalWorkspaces,createTaskReviewMutationQueue(),createUnavailableWorkspaceGitOperations('maintenance-worker'),)",
+    "constclosure=composeCrossContextClosure(client,createExecutionPermitRegistry(),neverPruneTerminalWorkspaces,createTaskReviewMutationQueue(),createUnavailableWorkspaceGitOperations('maintenance-worker'),)",
     1,
   ],
   // The session's and the HTTP composition's bindings take the bundle's queue.
   [
     SESSION,
-    'composeTaskExecutionParticipantBindings(runtime.taskExecutionModules.executionPermits,input.workspacePresence,runtime.taskExecutionModules.terminalWorkspacePrune,runtime.taskExecutionModules.reviewMutationQueue,input.workspaceGitOperations,)',
+    'composeTaskExecutionParticipantBindings(runtime.taskExecutionModules.executionPermits,runtime.taskExecutionModules.terminalWorkspacePrune,runtime.taskExecutionModules.reviewMutationQueue,input.workspaceGitOperations,)',
     1,
   ],
   [
     HTTP,
-    'composeTaskExecutionParticipantBindings(taskExecutionProvider.executionPermits,input.selections.workspacePresence,taskExecutionProvider.terminalWorkspacePrune,taskExecutionProvider.reviewMutationQueue,input.selections.workspaceGitOperations,)',
+    'composeTaskExecutionParticipantBindings(taskExecutionProvider.executionPermits,taskExecutionProvider.terminalWorkspacePrune,taskExecutionProvider.reviewMutationQueue,input.selections.workspaceGitOperations,)',
     1,
   ],
   // The application → integration → the source termination.

@@ -4,7 +4,6 @@ import { o2Ports } from './o2Closure'
 // (`testTaskExecutionModule`). Bodies as they were in infrastructure/taskDriverLifecycle.ts.
 import type { HumanGateOpenParticipantFactory } from '@/modules/task-execution/application/ports/humanGateOpenFactory'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
-import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TaskDriverLifecyclePort } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
 import type { TaskExecutionPersistence } from '@/modules/task-execution/application/ports/taskExecutionPersistence'
@@ -65,8 +64,6 @@ export function createDatabaseTaskDriverLifecyclePort(options: {
   readonly historyRestrictions: HistoryRestrictionPort
   readonly db: PersistenceDb
   readonly persistence?: TaskExecutionPersistence
-  /** RFC-526: required (the persistence built here, and the per-claim execution context, need the presence). */
-  readonly workspacePresence: WorkspacePresenceQueries
   /** RFC-534: the persistence built here prunes with this policy (never, unless a case exercises reclamation). */
   readonly terminalWorkspacePrune?: TerminalWorkspacePrunePolicy
   readonly log: TaskExecutionTopologyLogger

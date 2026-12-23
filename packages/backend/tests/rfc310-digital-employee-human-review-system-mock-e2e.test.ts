@@ -68,7 +68,6 @@ import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createTestHostTaskLaunchKernel } from './helpers/hostTaskLaunchKernel'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
@@ -331,7 +330,6 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
           gitCommitIdentity: identityAccess.getUserGitCommitIdentity,
           coordinatorDeps: startDeps,
           persistence: createTaskExecutionPersistence(db, {
-            workspacePresence: createFileWorkspacePresenceQueries(),
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -352,7 +350,6 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
           db,
           epoch2RuntimeTestPorts(db).historyRestrictions,
           composeHumanGateOpenParticipantFactory(),
-          createFileWorkspacePresenceQueries(),
         ),
         executionContracts,
       })

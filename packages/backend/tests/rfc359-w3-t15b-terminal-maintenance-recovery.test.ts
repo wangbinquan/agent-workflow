@@ -31,7 +31,6 @@ import { composeWorkspaceMaintenanceForTest } from './helpers/workspaceMaintenan
 import { createTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/providerRuntime'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createFileTaskArchiveContent } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
@@ -131,7 +130,6 @@ describeEachProvider('RFC-359 W3-T15-B —— 归档恢复（archive.recover）'
       const taskId = `t15b_${ulid()}`
       await seedTask(db, taskId)
       const maintenance = createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -189,7 +187,6 @@ describeEachProvider(
           db,
           appHome,
           terminalMaintenance: createTaskExecutionPersistence(db, {
-            workspacePresence: createFileWorkspacePresenceQueries(),
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

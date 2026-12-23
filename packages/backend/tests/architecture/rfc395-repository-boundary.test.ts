@@ -375,9 +375,10 @@ test('detail, launch, lists and WS keep the repository projection boundary', () 
   expect(source('modules/task-execution/infrastructure/taskContinuationStore.ts')).toContain(
     'taskWorkspaceUnboundSql(tasks.workspaceRootRef)',
   )
+  // RFC-734: the reclamation is the only write left that is conditioned on the stored root.
   expect(
-    source('modules/task-execution/infrastructure/taskDefinitionWriteParticipant.ts'),
-  ).toContain('taskWorkspaceRootMatchesSql(tasks.workspaceRootRef, input.expectedWorktreePath)')
+    source('modules/task-execution/infrastructure/taskWorkspaceMaintenanceStore.ts'),
+  ).toContain('taskWorkspaceRootMatchesSql(tasks.workspaceRootRef, expected.workspaceRootRef)')
 })
 
 /**

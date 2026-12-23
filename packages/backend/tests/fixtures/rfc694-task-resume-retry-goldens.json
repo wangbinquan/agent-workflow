@@ -1418,7 +1418,7 @@
         ],
         "stepDetails": "f7a51feba54f7da8b2a94096",
         "statementCount": 56,
-        "statements": "6e8eb4cc2255cc37c9f40ce2",
+        "statements": "72b532ed89f908205d590b1e",
         "rows": "5d98556ed48e432ff81924ad",
         "logs": []
       },
@@ -1472,7 +1472,7 @@
         ],
         "stepDetails": "8b5ee2dbfaf1c6f62f796dc0",
         "statementCount": 59,
-        "statements": "04ed12ac670dc59f8b44e4e6",
+        "statements": "406e8b2eafed19073f5bf14b",
         "rows": "9740b1eea22cf75262e67d59",
         "logs": []
       },
@@ -1524,7 +1524,7 @@
         ],
         "stepDetails": "fcaef87871e9d56406fac637",
         "statementCount": 59,
-        "statements": "9bf1e7555df909378e56b2df",
+        "statements": "40384189745160aed41ebbfe",
         "rows": "dd8e66a78ff3671d754fc7cb",
         "logs": []
       },
@@ -1576,7 +1576,7 @@
         ],
         "stepDetails": "88c2b55e8744d28451124e4b",
         "statementCount": 59,
-        "statements": "06bda04d57cac4c21326e1e8",
+        "statements": "3c6a354de0a063ee13b60e9e",
         "rows": "3da30acec7932fb0204b58c0",
         "logs": [
           "45 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l4-a checkOnly=true"
@@ -1631,7 +1631,7 @@
         ],
         "stepDetails": "3b6e48b60521e7a701a336ea",
         "statementCount": 59,
-        "statements": "b691544e8ef81af990aaf7ae",
+        "statements": "9fde4cac726f32abd6306110",
         "rows": "05e80f148a83d0b75955e028",
         "logs": [
           "45 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l5-a checkOnly=true"
@@ -1770,7 +1770,7 @@
         ],
         "stepDetails": "89e77a36b53eff20f4097a73",
         "statementCount": 60,
-        "statements": "fbad7eea1758e45065c5dc61",
+        "statements": "87783e3f4f0bfebd1cff1a1b",
         "rows": "f16eb3576142b6b401680e4e",
         "logs": [
           "46 WARN  [rfc694-golden.resume-dependencies] stale runtime child reaped before task resume taskId=l6 nodeRunId=l6-a pid=96",
@@ -2723,7 +2723,7 @@
         ],
         "stepDetails": "847d80ade59f548cd8a73922",
         "statementCount": 74,
-        "statements": "0b9457850d4ee241efecc6d7",
+        "statements": "e7392908559e5c9db507b045",
         "rows": "009c92c76857cd0ebb3208f6",
         "logs": []
       },
@@ -2777,7 +2777,7 @@
         ],
         "stepDetails": "2c9072a2e69d9d3ab7c2e20d",
         "statementCount": 77,
-        "statements": "7868da3640842f5c9cbaa722",
+        "statements": "9b5233665028035da6183ff0",
         "rows": "6bcd00f8f52164cefb3c3a1f",
         "logs": []
       },
@@ -2829,7 +2829,7 @@
         ],
         "stepDetails": "5924a254bbf5a54225eb5a43",
         "statementCount": 77,
-        "statements": "a6c0ef3901a6bd0926ce351c",
+        "statements": "daf4ac087ed76baee23e8337",
         "rows": "3b4212b492f8d4225c972477",
         "logs": []
       },
@@ -2881,7 +2881,7 @@
         ],
         "stepDetails": "7ef122cdcede24dec7945fd3",
         "statementCount": 77,
-        "statements": "ce298d67ef9b3905cb0c1b21",
+        "statements": "975295bf6d7676deabcd8adb",
         "rows": "ac557781fcbabcfa258da68a",
         "logs": [
           "56 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l4-a checkOnly=true"
@@ -2936,7 +2936,7 @@
         ],
         "stepDetails": "1a69af8312613a62d041a20b",
         "statementCount": 77,
-        "statements": "8e98cb40271191f891375f0c",
+        "statements": "bf2990fa2f6858458396b2fd",
         "rows": "fc9dd3117314e0b467e57106",
         "logs": [
           "56 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l5-a checkOnly=true"
@@ -3075,7 +3075,7 @@
         ],
         "stepDetails": "618b1cc2e389bd21e5b6275e",
         "statementCount": 78,
-        "statements": "39bd8c5b311618adcb1ba274",
+        "statements": "1338427f44129b96426996b9",
         "rows": "d67ab692a993489eb8b02bd7",
         "logs": [
           "57 WARN  [rfc694-golden.resume-dependencies] stale runtime child reaped before task resume taskId=l6 nodeRunId=l6-a pid=96",

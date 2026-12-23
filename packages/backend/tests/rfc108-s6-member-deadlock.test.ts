@@ -18,7 +18,6 @@ import { ulid } from 'ulid'
 
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import { runStuckTaskDetector } from '../src/modules/task-execution/application/lifecycleAlerts/stuckTaskDetector'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 async function seedUser(
@@ -75,7 +74,6 @@ describeEachProvider('RFC-108 T14 — S6 member-deadlock', (harness) => {
     const taskId = await seedAwaitingTask(db, owner)
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -94,7 +92,6 @@ describeEachProvider('RFC-108 T14 — S6 member-deadlock', (harness) => {
     const taskId = await seedAwaitingTask(db, owner)
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -112,7 +109,6 @@ describeEachProvider('RFC-108 T14 — S6 member-deadlock', (harness) => {
     const taskId = await seedAwaitingTask(db, '__system__')
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -140,7 +136,6 @@ describeEachProvider('RFC-108 T14 — S6 member-deadlock', (harness) => {
     })
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

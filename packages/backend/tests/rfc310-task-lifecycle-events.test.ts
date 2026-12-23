@@ -1,7 +1,6 @@
 import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 
@@ -28,11 +27,9 @@ async function setTaskStatus({
   readonly db: PersistenceDb
 }): Promise<void> {
   if (
-    !(await new DrizzleTaskRuntimeLifecyclePersistence(
-      db,
-      createFileWorkspacePresenceQueries(),
-      neverPruneTerminalWorkspaces,
-    ).trySet(input))
+    !(await new DrizzleTaskRuntimeLifecyclePersistence(db, neverPruneTerminalWorkspaces).trySet(
+      input,
+    ))
   ) {
     throw new Error('task-lifecycle-fixture-transition-lost-cas')
   }

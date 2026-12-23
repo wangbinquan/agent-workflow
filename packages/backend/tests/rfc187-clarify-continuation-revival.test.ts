@@ -37,7 +37,6 @@ import { autoResumeInterruptedTasks } from '../src/modules/task-execution/applic
 import { isKilledClarifyContinuation } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'
 import { CLARIFY_RERUN_CAUSES, isClarifyRerunCause } from '@agent-workflow/shared'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 // RFC-187: this suite drives REAL auto-resume, which bumps the process-global
@@ -128,7 +127,6 @@ describeEachProvider('RFC-187 T13 — auto-resume sweeps the answer-handoff wedg
     const resumed: string[] = []
     const res = await autoResumeInterruptedTasks({
       operations: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

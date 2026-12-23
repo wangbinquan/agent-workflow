@@ -42,7 +42,6 @@ import { createTestTaskDriveCoordinator } from './legacyTaskDrive'
 import { cancelViaEngine } from './cancelEngine'
 import type { IntegrationTriggerIdentityAccess } from '../../src/bootstrap/httpRoutes'
 import { Paths } from '../../src/platform/configuration/installationPaths'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import type { TerminalWorkspacePrunePolicy } from '@/modules/task-execution/public/types'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
@@ -76,7 +75,6 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
     authorization: resourceCatalog.authorization,
   }).launch
   const persistence = createTaskExecutionPersistence(input.db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(input.db).historyRestrictions,

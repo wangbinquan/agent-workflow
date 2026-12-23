@@ -57,7 +57,6 @@ import { isTargetNodeConsumed } from '@/modules/collaboration/application/clarif
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { buildHarness, insertAlert, readNodeRunStatus } from './lifecycle-repair-harness'
 import { seedSequenceTask, mintSequenceRun } from './helpers/rfc374Fixtures'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createFileProgramToolSource } from '@/modules/task-execution/infrastructure/local/fileProgramToolSource'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
@@ -422,7 +421,6 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
         db,
         epoch2RuntimeTestPorts(db).historyRestrictions,
         composeHumanGateOpenParticipantFactory(),
-        createFileWorkspacePresenceQueries(),
       ),
       resolveActor: null as never,
       resourceAuthorityFor: null as never,
@@ -487,7 +485,6 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
     })
     const rows = await readNodeRunFixtures(db, { taskId }),
       persistence = createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -531,7 +528,6 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
     await mintSequenceRun(db, taskId, { id: 'a', nodeId: 'out', status: 'failed' })
     const result = await runLifecycleInvariants({
       operations: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

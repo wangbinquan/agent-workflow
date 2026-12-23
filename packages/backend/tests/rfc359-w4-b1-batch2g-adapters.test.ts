@@ -18,7 +18,6 @@ import {
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition'
 import { expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -130,7 +129,6 @@ async function seedClaimedOwner(
     intentId: `intent_${ulid()}`,
     token,
     persistence: createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -175,11 +173,7 @@ describeEachProvider('RFC-359 W4-B1 批 2g —— 任务运行时状态迁移', 
   test('guard stays before CAS; successful publication reads committed rows and a failed guard rolls back', async () => {
     const db = harness.db
     const taskId = await seedTask(db, { status: 'pending' })
-    const lifecycle = new DrizzleTaskRuntimeLifecyclePersistence(
-      db,
-      createFileWorkspacePresenceQueries(),
-      neverPruneTerminalWorkspaces,
-    )
+    const lifecycle = new DrizzleTaskRuntimeLifecyclePersistence(db, neverPruneTerminalWorkspaces)
     const order: string[] = []
     const published: { status: string | undefined; eventIds: string[] }[] = []
     attachTestPump(db, {
@@ -233,14 +227,10 @@ describeEachProvider('RFC-359 W4-B1 批 2g —— 任务运行时状态迁移', 
     }
   })
 
-  test('CAS 推进 revision；非法来源 / 终态覆盖 ⇒ false；复活门与 owner 围栏', async () => {
+  test('CAS 推进 revision；非法来源 / 终态覆盖 / 终态复活 ⇒ false；owner 围栏', async () => {
     const db = harness.db
     const taskId = await seedTask(db, { status: 'pending' })
-    const lifecycle = new DrizzleTaskRuntimeLifecyclePersistence(
-      db,
-      createFileWorkspacePresenceQueries(),
-      neverPruneTerminalWorkspaces,
-    )
+    const lifecycle = new DrizzleTaskRuntimeLifecyclePersistence(db, neverPruneTerminalWorkspaces)
     const before = (await taskRow(db, taskId))!.revision
     expect(
       await lifecycle.trySet({
@@ -278,7 +268,7 @@ describeEachProvider('RFC-359 W4-B1 批 2g —— 任务运行时状态迁移', 
     row = (await taskRow(db, taskId))!
     expect(row.status).toBe('failed')
     expect(row.errorSummary).toBe('boom')
-    // 终态不带 allowTerminal 不可覆盖；带上就是复活，且不存在的任务 ⇒ false。
+    // 终态不带 allowTerminal 不可覆盖；不存在的任务 ⇒ false。
     expect(
       await lifecycle.trySet({
         taskId,
@@ -297,6 +287,8 @@ describeEachProvider('RFC-359 W4-B1 批 2g —— 任务运行时状态迁移', 
         reason: 'x',
       }),
     ).toBe(false)
+    // 带上只改写成另一个终态（修复路径）；带回来是续跑准入的事（RFC-734），这里一律 false、行不动。
+    const settled = await taskRow(db, taskId)
     expect(
       await lifecycle.trySet({
         taskId,
@@ -306,26 +298,22 @@ describeEachProvider('RFC-359 W4-B1 批 2g —— 任务运行时状态迁移', 
         now: 14,
         reason: 'resume',
       }),
-    ).toBe(true)
-    // 工作区已被 GC 回收 ⇒ 复活 410（DomainError，不折成 false）。
-    await lifecycle.trySet({
-      taskId,
-      to: 'failed',
-      allowedFrom: ['running'],
-      now: 15,
-      reason: 'fail-again',
-    })
-    await patchTaskFixture(db, { id: taskId }, { workspacePrunedAt: 15 })
-    await expect(
-      lifecycle.trySet({
+    ).toBe(false)
+    expect(await taskRow(db, taskId)).toEqual(settled)
+    expect(
+      await lifecycle.trySet({
         taskId,
-        to: 'running',
+        to: 'interrupted',
         allowedFrom: ['failed'],
         allowTerminal: true,
-        now: 16,
-        reason: 'resume',
+        now: 15,
+        reason: 'repair',
       }),
-    ).rejects.toMatchObject({ code: 'workspace-pruned' })
+    ).toBe(true)
+    expect(await taskRow(db, taskId)).toMatchObject({
+      status: 'interrupted',
+      revision: settled!.revision + 1,
+    })
 
     const live = await seedTask(db)
     const { context } = await seedClaimedOwner(db, live)

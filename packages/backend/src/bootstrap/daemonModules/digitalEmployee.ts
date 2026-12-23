@@ -103,8 +103,6 @@ export interface DaemonDigitalEmployeeInput {
    * case's audience beside them (RFC-720: digital-employee's case membership computes it; the frames are bound here).
    */
   readonly tasksList: TasksListRealtimeTopic
-  /** RFC-526: the deployment's workspace presence, for the task cancellation the reaction execution runs. */
-  readonly workspacePresence: DeploymentSelections['workspacePresence']
   readonly graphAssist: Parameters<typeof composeDesignAssistGeneration>[0]
   /** RFC-713: the application's work admission (design-assist generations run as its abortable work). */
   readonly applicationWork: ApplicationWork

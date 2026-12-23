@@ -60,7 +60,6 @@ import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createClarifyRound } from './helpers/clarifyUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 
 const NOW = 1_788_969_900_000
@@ -185,7 +184,6 @@ async function seedOwnedSiblingAskers(db: PersistenceDb, taskId: string) {
     token: claimed.token,
     // The scheduler hands gate opens the driver's registered execution context.
     executionContext: createTaskExecutionContext({
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -240,7 +238,6 @@ function parker(db: PersistenceDb): DatabaseHumanGateTaskLifecyclePersistence {
   return new DatabaseHumanGateTaskLifecyclePersistence(
     db,
     createTaskRuntimeLifecyclePersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     }),
     {

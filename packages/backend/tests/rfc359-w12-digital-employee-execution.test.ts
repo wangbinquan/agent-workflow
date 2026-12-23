@@ -51,7 +51,6 @@ import { runGit } from '@/platform/execution/local/gitProcess'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createEachProviderTaskExecution } from './helpers/eachProviderTaskExecution'
 import { createTestHostTaskLaunchKernel } from './helpers/hostTaskLaunchKernel'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createFileProgramToolSource } from '@/modules/task-execution/infrastructure/local/fileProgramToolSource'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 import { wsRef } from './helpers/workspaceRefs'
@@ -245,7 +244,6 @@ describeEachProvider('RFC-359 W12 Digital Employee real execution', (harness) =>
               harness.db,
               epoch2RuntimeTestPorts(harness.db).historyRestrictions,
               composeHumanGateOpenParticipantFactory(),
-              createFileWorkspacePresenceQueries(),
             ),
             tasks: provider.routes.tasks,
             readModels: provider.readModels,

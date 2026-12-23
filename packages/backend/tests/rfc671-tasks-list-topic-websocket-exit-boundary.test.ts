@@ -1582,8 +1582,8 @@ describe('RFC-671 ④ negative controls', () => {
     )
     const freshEmployee = swap(
       ROOT,
-      'tasksList: realtimeTopics.tasksList,\n    workspacePresence',
-      'tasksList: createRealtimeTopics().tasksList,\n    workspacePresence',
+      'tasksList: realtimeTopics.tasksList,\n    graphAssist',
+      'tasksList: createRealtimeTopics().tasksList,\n    graphAssist',
     )
     expect(wiringFindings(freshEmployee)).toEqual(
       expect.arrayContaining([

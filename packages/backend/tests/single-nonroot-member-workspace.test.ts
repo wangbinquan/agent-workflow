@@ -101,7 +101,6 @@ import {
 } from './helpers/singleMemberWorkspaceFixture'
 import { useScopedEnv } from './helpers/scopedEnv'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import {
   createLocalIsolationWorkspaceFactory,
   createFileRepositoryWorkspaceReadQueries,
@@ -336,7 +335,6 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         const binding = createTestIsolationBinding({
           appHome,
           persistence: createTaskExecutionPersistence(harness.db, {
-            workspacePresence: createFileWorkspacePresenceQueries(),
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
@@ -740,7 +738,6 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
           db: harness.db,
           persistence: createTaskExecutionPersistence(harness.db, {
-            workspacePresence: createFileWorkspacePresenceQueries(),
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,

@@ -10,7 +10,6 @@ import { createRuntimeSessionLeaseOperations } from '../../src/modules/task-exec
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createTaskExecutionPersistence } from '../../src/modules/task-execution/composition/taskExecutionPersistence'
 import { composeRuntimeRegistryOperations } from './runtimeRegistryComposition'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
 import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
@@ -54,7 +53,6 @@ export async function runNode(options: RunNodeOptions) {
       persistence:
         options.persistence ??
         createTaskExecutionPersistence(db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

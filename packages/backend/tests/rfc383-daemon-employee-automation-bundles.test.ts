@@ -24,7 +24,6 @@ import {
 import { describeEachProvider } from './helpers/eachProvider'
 import { employeeAutomationFixture } from './helpers/daemonEmployeeAutomationBundle'
 import { seedBundleTask } from './helpers/daemonTaskExecutionBundle'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { composeTaskCancellation } from './helpers/taskCancellation'
 
 const scopedSpies = useScopedSpy()
@@ -298,7 +297,6 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
             harness.db,
             epoch2RuntimeTestPorts(harness.db).historyRestrictions,
             composeHumanGateOpenParticipantFactory(),
-            createFileWorkspacePresenceQueries(),
             registry,
           ).cancel(seeded.taskId)
         else if (former)

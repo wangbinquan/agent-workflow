@@ -30,11 +30,7 @@ import type { TaskExecutionPersistenceDependencies } from './taskExecutionPersis
  */
 type HumanGateParkDependencies = Pick<
   TaskExecutionPersistenceDependencies,
-  | 'humanGateOpen'
-  | 'historyRestrictions'
-  | 'workspacePresence'
-  | 'terminalWorkspacePrune'
-  | 'content'
+  'humanGateOpen' | 'historyRestrictions' | 'terminalWorkspacePrune' | 'content'
 >
 
 // RFC-359：同步的决定接受参与者（`bindTaskDecisionParticipantInTx` →

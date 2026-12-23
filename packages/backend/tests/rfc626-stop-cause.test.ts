@@ -16,7 +16,6 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import {
   composeDatabaseDigitalEmployeeExecutionPorts,
   composeDigitalEmployeeExecutionCore,
@@ -120,7 +119,6 @@ describeEachProvider(
           harness.db,
           epoch2RuntimeTestPorts(harness.db).historyRestrictions,
           composeHumanGateOpenParticipantFactory(),
-          createFileWorkspacePresenceQueries(),
         ),
       } as unknown as DigitalEmployeeExecutionDependencies)
     }

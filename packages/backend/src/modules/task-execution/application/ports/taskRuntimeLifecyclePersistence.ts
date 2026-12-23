@@ -27,6 +27,11 @@ export interface TaskRuntimeLifecyclePersistence {
     readonly taskId: string
     readonly to: TaskStatus
     readonly allowedFrom: readonly TaskStatus[]
+    /**
+     * Rewrites one terminal status to another (a repair that corrects a settled task). It never brings a task back: that
+     * is for a resume, a retried repository preparation or the workgroup room, which write the status themselves. A write
+     * from a terminal status to a live one is refused with or without this flag.
+     */
     readonly allowTerminal?: boolean
     readonly extra?: TaskRuntimeLifecycleMutation
     readonly executionGeneration?: NodeRunMintGeneration

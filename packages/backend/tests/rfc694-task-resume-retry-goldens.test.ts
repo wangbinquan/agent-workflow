@@ -13,6 +13,9 @@
 // a statement added, dropped, reordered, re-bound or moved to another connection, a port or effect call moved across a
 // statement, a clock or id draw moved or repeated on a replay, a different response, error, row or log line.
 // `AW_RFC694_RECORD_GOLDENS=1` re-records (only ever on HEAD).
+//
+// RFC-734 step 7 re-recorded: the live status writer's read (R09) has three columns less, because it no longer brings a terminal
+// task back itself. Checked on the unhashed recordings of both engines: that statement's text is all that moved.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

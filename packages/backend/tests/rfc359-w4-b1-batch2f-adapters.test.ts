@@ -41,7 +41,6 @@ import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastruct
 import { taskListViewerOf } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
@@ -136,7 +135,6 @@ async function seedClaimedOwner(
     intentId: `intent_${ulid()}`,
     token,
     persistence: createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

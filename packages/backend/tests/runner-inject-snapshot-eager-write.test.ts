@@ -44,7 +44,7 @@ import { runNode } from './helpers/runner'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import type { TaskExecutionPersistence } from '../src/modules/task-execution/application/ports/taskExecutionPersistence'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence' // RFC-074 PR-C: monotonic ids for synchronous test seeding (pure-id freshness)
+// RFC-074 PR-C: monotonic ids for synchronous test seeding (pure-id freshness)
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
@@ -347,7 +347,6 @@ describeEachProvider(
       // 改成包一层 `TaskExecutionPersistence`：只让「载荷恰好只有
       // injectedMemoriesJson」的第一次 patch 抛，其余原样转发。两个引擎同一形状。
       const realPersistence = createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,

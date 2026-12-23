@@ -217,7 +217,6 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
       | 'codeReviewArtifacts'
       | 'hostState'
       | 'repositoryMirrors'
-      | 'workspacePresence'
       | 'workspaceGitOperations'
     > & {
       /** RFC-432: the deployment's package skill artifact owner, built for this session. */
@@ -321,7 +320,6 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
   // RFC-482 / RFC-485: one set of task-execution factory references for collaboration's task access and route operations.
   const taskExecutionParticipants = composeTaskExecutionParticipantBindings(
     taskExecutionProvider.executionPermits,
-    input.selections.workspacePresence,
     taskExecutionProvider.terminalWorkspacePrune,
     taskExecutionProvider.reviewMutationQueue,
     input.selections.workspaceGitOperations,

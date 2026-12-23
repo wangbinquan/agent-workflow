@@ -44,7 +44,6 @@ import {
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
 import type { IsoHandle } from '@/modules/task-execution/application/ports/isolationHandle'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 
 const ROOT = mkdtempSync(join(tmpdir(), 'aw-rfc370-iso-cleanup-'))
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }))
@@ -107,7 +106,6 @@ async function seedClaimedTask(db: PersistenceDb) {
     iteration: 0,
   })
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -173,7 +171,6 @@ describeEachProvider(
     test('the SQLite daemon context still records the cleanup receipt', async () => {
       const seeded = await seedClaimedTask(harness.db)
       const context = createSqliteDaemonContext({
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,

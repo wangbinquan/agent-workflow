@@ -5,8 +5,8 @@
 //    住；只为回落存在的选项与缺省参数不在；启动配置按调用方选的 `kind` 分支，不再按“没有选定查询”分支。
 // ② 删去的 `select*` 在生产代码里不再出现、task-execution infrastructure 不再回头导入组合层的选择；bootstrap 不取 task-execution 的
 //    infrastructure；本机操作配置只由 daemon 构造（语料下限 3,000）。
-// ③ 装配处的显式构造逐处钉住：daemon 交给驱动入口的操作配置与会话的工作区存在性、单机部署的节点提示与端口工件、维护 worker 的归档内容与
-//    工作区存在性、数字员工执行的任务取消与人审停靠的存在性。
+// ③ 装配处的显式构造逐处钉住：daemon 交给驱动入口的操作配置与会话的工作区存在性、单机部署的节点提示与端口工件、维护 worker 的归档内容。
+//    RFC-734：工作区存在性只有续跑与工作组房间的预检问；状态写点、人审停靠、数字员工执行与维护 worker 都不再收它。
 // ④ 行为：启动配置两支各自只读调用方给的读取；本机操作配置每次读取时才读配置文件；没给操作配置就是没有配置。
 // 均带负对照。
 import { describe, expect, test } from 'bun:test'
@@ -58,6 +58,7 @@ const PROVIDER = C('providerRuntime.ts')
 const RUN_SELECTION = C('localTaskRunSelection.ts')
 const ARCHIVE = C('taskArchiveMaintenance.ts')
 const PERSISTENCE = C('taskExecutionPersistence.ts')
+const CHILDREN = TE('infrastructure', 'childTaskLifecycleParticipant.ts')
 const CANCELLATION = C('taskCancellation.ts')
 // RFC-682: the route operations' dependencies are the composition's; the node-runs projection is the application's.
 const ROUTES = C('taskRouteOperations.ts')
@@ -246,7 +247,7 @@ describe('RFC-526 ① 选项的形状', () => {
     expect(squash(text(DELETE))).not.toContain('effects?:TaskDeletionEffects')
   })
 
-  test('provider 运行期、归档与运行生命周期：排除档案、归档与工作区存在性必填，缺省参数不在', () => {
+  test('provider 运行期、归档与运行生命周期：排除档案与归档必填，缺省参数不在；工作区存在性只有续跑收、且必填', () => {
     const provider = members(PROVIDER, text(PROVIDER), 'TaskExecutionProviderRuntimeDependencies')
     expect(provider.get('archive')).toBe(false)
     expect(squash(text(PROVIDER))).not.toContain(
@@ -264,9 +265,12 @@ describe('RFC-526 ① 选项的形状', () => {
       "{readonlycontent:TaskArchiveContentPortreadonlylocations?:TaskArchiveContentBinding['locations']}",
     ])
     expect(
-      members(PERSISTENCE, text(PERSISTENCE), 'TaskExecutionPersistenceDependencies').get(
+      members(PERSISTENCE, text(PERSISTENCE), 'TaskExecutionPersistenceDependencies').has(
         'workspacePresence',
       ),
+    ).toBe(false)
+    expect(
+      members(CHILDREN, text(CHILDREN), 'ChildTaskLifecycleDependencies').get('workspacePresence'),
     ).toBe(false)
     expect(
       signatures(PERSISTENCE, text(PERSISTENCE), 'createTaskRuntimeLifecyclePersistence'),
@@ -275,9 +279,9 @@ describe('RFC-526 ① 选项的形状', () => {
     expect(existsSync(CANCELLATION)).toBe(false)
   })
 
-  test('collaboration 与路由：参与者绑定带工作区存在性，端口工件读取必填', () => {
+  test('collaboration 与路由：参与者绑定不带工作区存在性，端口工件读取必填', () => {
     expect(
-      members(BINDINGS, text(BINDINGS), 'TaskExecutionParticipantBindings').get(
+      members(BINDINGS, text(BINDINGS), 'TaskExecutionParticipantBindings').has(
         'workspacePresence',
       ),
     ).toBe(false)
@@ -365,7 +369,7 @@ describe('RFC-526 ② 删去的名字与 bootstrap 的依赖', () => {
 })
 
 describe('RFC-526 ③ 装配处的显式构造', () => {
-  test('daemon：驱动入口带本机配置文件的操作配置；跨上下文闭包与数字员工执行取部署的工作区存在性', () => {
+  test('daemon：驱动入口带本机配置文件的操作配置与部署的工作区存在性；跨上下文闭包的入参逐个钉住', () => {
     const provider = callArguments(
       DAEMON_TE,
       text(DAEMON_TE),
@@ -375,13 +379,13 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
     expect(provider[0]![0]).toContain(
       'operationConfiguration:createFileTaskOperationConfiguration(configPath)',
     )
-    // RFC-534: the session's terminal workspace prune policy is the closure's fourth argument; RFC-711: the application's
-    // review mutation queue its fifth; RFC-725: the deployment's workspace git operations its sixth.
+    expect(provider[0]![0]).toContain('workspacePresence:observation.workspacePresence')
+    // RFC-534: the session's terminal workspace prune policy is the closure's third argument; RFC-711: the application's
+    // review mutation queue its fourth; RFC-725: the deployment's workspace git operations its fifth.
     expect(callArguments(DAEMON_TE, text(DAEMON_TE), 'composeCrossContextClosure')).toEqual([
       [
         'db',
         'executionPermits',
-        'observation.workspacePresence',
         'input.terminalWorkspacePrune',
         'reviewMutationQueue',
         'selection.workspaceGitOperations',
@@ -394,7 +398,6 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
     expect(callArguments(HTTP, text(HTTP), 'composeTaskExecutionParticipantBindings')).toEqual([
       [
         'taskExecutionProvider.executionPermits',
-        'input.selections.workspacePresence',
         'taskExecutionProvider.terminalWorkspacePrune',
         'taskExecutionProvider.reviewMutationQueue',
         'input.selections.workspaceGitOperations',
@@ -405,7 +408,6 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
     ).toEqual([
       [
         'runtime.taskExecutionModules.executionPermits',
-        'input.workspacePresence',
         'runtime.taskExecutionModules.terminalWorkspacePrune',
         'runtime.taskExecutionModules.reviewMutationQueue',
         'input.workspaceGitOperations',
@@ -415,8 +417,9 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
       const parks = callArguments(path, text(path), 'parkPreparedHumanGate')
       expect(parks).toHaveLength(1)
       expect(parks[0]![0]).toContain(
-        `workspacePresence:${holder}.taskExecutionParticipants.workspacePresence`,
+        `terminalWorkspacePrune:${holder}.taskExecutionParticipants.terminalWorkspacePrune`,
       )
+      expect(parks[0]![0]).not.toContain('workspacePresence')
     }
     // RFC-687: the review dispatch parks through the clarify round store's port (no second park call).
     expect(callArguments(REVIEW, text(REVIEW), 'parkPreparedHumanGate')).toHaveLength(0)
@@ -433,7 +436,7 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
     )
   })
 
-  test('维护 worker：归档内容与工作区存在性显式给出本机实现（部署效果为 null 时；RFC-528：归档内容在单机 profile 的 worker 部分）', () => {
+  test('维护 worker：归档内容显式给出本机实现（部署效果为 null 时；RFC-528：归档内容在单机 profile 的 worker 部分）', () => {
     expect(
       callArguments(WORKER, text(WORKER), 'createDrizzleTaskArchiveMaintenanceCommand'),
     ).toEqual([
@@ -451,15 +454,13 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
     expect(squash(text(at('bootstrap', 'standaloneMaintenanceWorker.ts')))).toContain(
       'taskArchive:()=>({content:createFileTaskArchiveContent()})',
     )
-    expect(squash(text(WORKER))).toContain(
-      'constworkspacePresence=createFileWorkspacePresenceQueries()',
-    )
+    // RFC-734: the worker brings no task back, so it asks for no workspace.
+    expect(squash(text(WORKER))).not.toContain('createFileWorkspacePresenceQueries')
     // RFC-534: the worker never prunes a terminal workspace (named policy, as its empty registration was).
     expect(callArguments(WORKER, text(WORKER), 'composeCrossContextClosure')).toEqual([
       [
         'client',
         'createExecutionPermitRegistry()',
-        'workspacePresence',
         'neverPruneTerminalWorkspaces',
         'createTaskReviewMutationQueue()',
         // RFC-725: the worker rolls back no workspace — Source Control's explicit refusal.
@@ -468,7 +469,7 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
     ])
     const persistence = callArguments(WORKER, text(WORKER), 'createTaskExecutionPersistence')
     expect(persistence).toHaveLength(1)
-    expect(persistence[0]![1]).toContain('workspacePresence')
+    expect(persistence[0]![1]).not.toContain('workspacePresence')
   })
 })
 

@@ -19,7 +19,6 @@ import { createExecutionPermitRegistry } from '@/modules/task-execution/engine/k
 import { createTaskReviewMutationQueue } from '@/modules/task-execution/infrastructure/reviewMutationQueue'
 import {
   createFileRepositoryWorkspaceReadQueries,
-  createFileWorkspacePresenceQueries,
   createLocalIsolationWorkspaceFactory,
   createUnavailableWorkspaceGitOperations,
 } from '@/modules/source-control/composition'
@@ -85,7 +84,6 @@ export function rfc725ReviewRollback(
 ): (worktreePath: string, snapshot: string) => Promise<void> {
   return composeTaskExecutionParticipantBindings(
     createExecutionPermitRegistry(),
-    createFileWorkspacePresenceQueries(),
     neverPruneTerminalWorkspaces,
     createTaskReviewMutationQueue(),
     gitOperations(deployment),

@@ -36,7 +36,6 @@ import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collab
 import { Paths } from '@/platform/configuration/installationPaths'
 import { snapshotRefPrefix } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
@@ -330,7 +329,6 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
     })
     await entered.promise
     const claims = await createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -383,7 +381,6 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
     await seed(db, taskId)
     await seed(db, childId, taskId)
     const persistence = createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -451,7 +448,6 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
       }),
     ).toEqual({ taskId, cleanup: 'pending' })
     const persistence = createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

@@ -60,7 +60,6 @@ import { snapshotFullState } from '../src/modules/source-control/infrastructure/
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import type { IsolatedAgentRunBinding } from '@/modules/task-execution/application/ports/executionKernel'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 async function initRepo(seed: Record<string, string>): Promise<string> {
@@ -143,7 +142,6 @@ function isolatedRunBinding(
     createTestIsolationBinding({
       appHome,
       persistence: createTaskExecutionPersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

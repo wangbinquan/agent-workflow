@@ -13,6 +13,11 @@
 // child-cancel scenarios (R11, R16, S03–S05 and S13's escalating case) now write their `failed` event with the command's
 // two ids (RFC-663's convention extended to the failure paths), so those ids and the row / statement digests covering
 // them are all that moved — checked field by field against the HEAD recording (rfc722 design §6).
+//
+// RFC-734 step 7 removed the live status writer's own way of bringing a terminal task back, and re-recorded: the writer's read
+// has three columns less, and the resume behind this command — a stand-in, here — now runs the continuation admission's
+// compare-and-set instead of that writer. Checked on the unhashed recordings of both engines: those two things and the statement
+// numbers after them are all that moved; every outcome, row and committed event is as recorded at HEAD.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

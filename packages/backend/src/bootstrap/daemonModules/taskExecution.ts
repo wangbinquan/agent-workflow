@@ -239,7 +239,6 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
   const closure = composeCrossContextClosure(
     db,
     executionPermits,
-    observation.workspacePresence,
     input.terminalWorkspacePrune,
     reviewMutationQueue,
     selection.workspaceGitOperations,
@@ -253,7 +252,6 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     humanGateOpen: closure.humanGateOpen,
     collaborationReads: closure.collaborationReads,
     activeUsers: closure.memberAdmission.activeUsers,
-    workspacePresence: observation.workspacePresence,
     terminalWorkspacePrune: input.terminalWorkspacePrune,
     // RFC-665: system operations' recovery event rows (the recovery audit and its history).
     recoveryEvents: closure.recoveryEvents,

@@ -32,7 +32,6 @@ import type { TaskExecutionTopologyLogger } from '@/modules/task-execution/appli
 import { createTaskDriverLifecyclePort } from '@/modules/task-execution/infrastructure/taskDriverLifecycle'
 import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createDatabaseTaskDriverLifecyclePort } from './helpers/taskDriverLifecycle'
 
 const silentLog: TaskExecutionTopologyLogger = {
@@ -74,7 +73,6 @@ describeEachProvider('RFC-359 AC-1 —— attach 与评审变更共用一个临�
     const db = harness.db
     const taskId = await seedTerminalTask(db)
     const persistence = createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -103,7 +101,6 @@ describeEachProvider('RFC-359 AC-1 —— attach 与评审变更共用一个临�
             })
           })()
         : createDatabaseTaskDriverLifecyclePort({
-            workspacePresence: createFileWorkspacePresenceQueries(),
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
             db,

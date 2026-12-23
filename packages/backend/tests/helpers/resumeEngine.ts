@@ -75,7 +75,6 @@ export function createResumeEngine(db: PersistenceDb, options: ResumeEngineOptio
           workspaceGitOperations: localWorkspaceGitOperations,
           workspacePresence: options.workspacePresence ?? createFileWorkspacePresenceQueries(),
           persistence: createTaskExecutionPersistence(db, {
-            workspacePresence: createFileWorkspacePresenceQueries(),
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -96,7 +95,6 @@ export function createResumeEngine(db: PersistenceDb, options: ResumeEngineOptio
           coordinatorFactory: testDriveFactory(
             db,
             createDatabaseTaskDriverLifecyclePort({
-              workspacePresence: createFileWorkspacePresenceQueries(),
               humanGateOpen: composeHumanGateOpenParticipantFactory(),
               historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
               db,

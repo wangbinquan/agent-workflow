@@ -58,7 +58,6 @@ import {
 import { inspectDigitalEmployeeHumanReviewSnapshot } from '@/modules/task-execution/infrastructure/digitalEmployeeExecutionReads'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAgent, updateAgent } from './helpers/model/resourceWrites'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createFileProgramToolSource } from '@/modules/task-execution/infrastructure/local/fileProgramToolSource'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 
@@ -1099,7 +1098,6 @@ describeEachProvider('platform execution contracts — 数字员工执行端口'
         db,
         epoch2RuntimeTestPorts(db).historyRestrictions,
         composeHumanGateOpenParticipantFactory(),
-        createFileWorkspacePresenceQueries(),
       ),
       executionContracts: null as never,
     })
@@ -1154,7 +1152,6 @@ describeEachProvider('platform execution contracts — 数字员工执行端口'
         db,
         epoch2RuntimeTestPorts(db).historyRestrictions,
         composeHumanGateOpenParticipantFactory(),
-        createFileWorkspacePresenceQueries(),
       ),
       executionContracts: null as never,
     })

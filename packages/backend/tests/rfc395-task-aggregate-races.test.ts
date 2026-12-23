@@ -284,7 +284,6 @@ describeEachProvider('RFC-395 W1 owner fence and aggregate lock order', (harness
       intentId: 'race-intent',
       token,
       persistence: createTaskExecutionPersistence(harness.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
@@ -296,11 +295,6 @@ describeEachProvider('RFC-395 W1 owner fence and aggregate lock order', (harness
     const merge = new DrizzleMergeStateLifecyclePersistence(harness.db)
     const lifecycle = new DrizzleTaskRuntimeLifecyclePersistence(
       harness.db,
-      {
-        async exists() {
-          return true
-        },
-      },
       neverPruneTerminalWorkspaces,
     )
     const outcomes = await Promise.all([
@@ -331,7 +325,6 @@ describeEachProvider('RFC-395 W1 owner fence and aggregate lock order', (harness
 import { DatabaseHumanGateTaskLifecyclePersistence } from '@/modules/task-execution/infrastructure/humanGateTaskLifecyclePersistence'
 import { sha256Hex } from '@/platform/contracts/hash'
 import type { HistoryRestrictionRequest } from '@/platform/contracts/historyRestriction'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 describeEachProvider('RFC-395 W1 Task gate restriction injection', (harness) => {
@@ -364,11 +357,6 @@ describeEachProvider('RFC-395 W1 Task gate restriction injection', (harness) => 
     })
     const runtime = new DrizzleTaskRuntimeLifecyclePersistence(
       harness.db,
-      {
-        async exists() {
-          return true
-        },
-      },
       neverPruneTerminalWorkspaces,
     )
     const requests: { instance: string; request: HistoryRestrictionRequest }[] = []

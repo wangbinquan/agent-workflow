@@ -4,7 +4,6 @@ import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeResourceLimitOperations } from '@/bootstrap/resourceLimits'
 import { enforceLimits as enforceLimitsWithPorts } from '@/modules/task-execution/application/resourceLimitEnforcement'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { composeTaskCancellation } from './taskCancellation'
 
 export function enforceLimits(
@@ -22,7 +21,6 @@ export function enforceLimits(
           db,
           epoch2RuntimeTestPorts(db).historyRestrictions,
           composeHumanGateOpenParticipantFactory(),
-          createFileWorkspacePresenceQueries(),
         ).cancel(taskId, {
           kind: 'resource-reaped',
           ...reason,

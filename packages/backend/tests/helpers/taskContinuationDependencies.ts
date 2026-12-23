@@ -7,7 +7,6 @@ import type {
   RepositoryWorkspaceStore,
   WorkspaceCleanupHookEvent,
 } from '@/modules/source-control/composition'
-import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
 import type { RuntimeSessionLeaseOperations } from '@/modules/task-execution/application/ports/runtimeSessionLeaseOperations'
 import type { TaskExecutionResourceAuthority } from '@/modules/task-execution/application/ports/taskExecutionResourceSnapshots'
 import type { SchedulerDriverPort } from '@/modules/task-execution/application/ports/taskExecutionTopology'
@@ -55,8 +54,6 @@ export interface TaskContinuationDependencies {
   /** Provider-selected recovery reads used by resume/retry preflight. The
    * worktree admission path fails closed when bootstrap omitted it. */
   taskRecoveryOperations?: TaskRecoveryOperations
-  /** Physical references are interpreted by the selected workspace adapter. */
-  workspacePresence?: WorkspacePresenceQueries
   /** Provider-selected cached repository/group persistence. Legacy direct
    * fixtures may omit it and receive the explicit SQLite adapter below. */
   repositoryWorkspace?: RepositoryWorkspaceStore

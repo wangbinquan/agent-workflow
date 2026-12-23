@@ -7,7 +7,7 @@
 // / no-op / wrapper blockers, the admission CAS miss; the preview's branches; the manual-execution gate's branches),
 // driven through the public factory `createTaskRouteOperations` (whose signature RFC-681 keeps), recorded at HEAD
 // 68a8a1b0 (before the commands moved to application) into `tests/fixtures/rfc681-task-route-command-goldens.json` and
-// replayed on the moved commands, never re-recorded.
+// replayed on the moved commands (the test's header names the RFCs that re-recorded, and what moved).
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — history restriction checks and decisions, activity, trigger preflight, the rollback target load,
@@ -63,7 +63,6 @@ import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persis
 import type { HistoryRestrictionRequest } from '@/platform/contracts/historyRestriction'
 import type { TaskRouteOperations } from '@/modules/task-execution/public/commands'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import {
   composeNodeRunPromptOperations,
   createFileNodeRunPromptContent,
@@ -77,6 +76,7 @@ import {
   createWorkflowExecutionQueries,
 } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { testTasksListRealtimeTopic } from './realtimeTopics'
+import { readmitTask } from './resumeAdmission'
 import { taskMembershipSubquery } from './taskMembershipFacts'
 import { TASK_DEFINITION_HOSTS } from '@/modules/task-execution/domain/taskSubject'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
@@ -388,7 +388,6 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
   const db = harness.db
   const realHistory = epoch2RuntimeTestPorts(db).historyRestrictions
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: realHistory,
@@ -545,14 +544,10 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
           })
           if (state.script.resumeThrows === true)
             throw new ConflictError('task-not-resumable', 'gate resume refused')
-          const moved = await persistence.runtimeLifecycle.trySet({
+          const moved = await readmitTask(db, {
             taskId: input.taskId,
-            to: 'pending',
-            allowedFrom: ['interrupted'],
-            allowTerminal: true,
+            from: ['interrupted'],
             now: 7,
-            extra: { finishedAt: null, errorSummary: null, errorMessage: null, failedNodeId: null },
-            reason: 'gate-resume',
           })
           ev('children.resume.moved', moved)
         },

@@ -56,7 +56,6 @@ import {
   encodeLineageSlotPath,
   type LineageSlot,
 } from '@/modules/task-execution/domain/executionIntent'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 
 const NOW = 1_788_969_900_000
@@ -265,7 +264,6 @@ describeEachProvider('RFC-333 T5 TaskParkTx', (harness) => {
     const parked = await new DatabaseHumanGateTaskLifecyclePersistence(
       db,
       createTaskRuntimeLifecyclePersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       }),
       {
@@ -361,7 +359,6 @@ describeEachProvider('RFC-333 T5 TaskParkTx', (harness) => {
         new DatabaseHumanGateTaskLifecyclePersistence(
           db,
           createTaskRuntimeLifecyclePersistence(db, {
-            workspacePresence: createFileWorkspacePresenceQueries(),
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           }),
           {
@@ -511,7 +508,6 @@ describeEachProvider('RFC-333 T7 manual-question durable park obligation', (harn
     const settled = await new DatabaseHumanGateTaskLifecyclePersistence(
       db,
       createTaskRuntimeLifecyclePersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       }),
       {
@@ -550,7 +546,6 @@ describeEachProvider('RFC-333 T7 manual-question durable park obligation', (harn
     const settled = await new DatabaseHumanGateTaskLifecyclePersistence(
       db,
       createTaskRuntimeLifecyclePersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       }),
       {
@@ -590,7 +585,6 @@ describeEachProvider('RFC-333 T7 manual-question durable park obligation', (harn
     const settled = await new DatabaseHumanGateTaskLifecyclePersistence(
       db,
       createTaskRuntimeLifecyclePersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       }),
       {
@@ -629,7 +623,6 @@ describeEachProvider('RFC-333 T7 manual-question durable park obligation', (harn
     const settled = await new DatabaseHumanGateTaskLifecyclePersistence(
       db,
       createTaskRuntimeLifecyclePersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       }),
       {
@@ -662,7 +655,6 @@ describeEachProvider('RFC-333 T7 manual-question durable park obligation', (harn
     const outcome = await new DatabaseHumanGateTaskLifecyclePersistence(
       db,
       createTaskRuntimeLifecyclePersistence(db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       }),
       {
@@ -945,7 +937,6 @@ describeEachProvider('RFC-333 T5 TaskDecisionParticipantInTx', (harness) => {
       executor,
     )
     const execution = createTaskExecutionContext({
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -1023,7 +1014,6 @@ describeEachProvider('RFC-333 T5 TaskDecisionParticipantInTx', (harness) => {
       taskId,
       intentKind: claimed.intentKind,
       execution: createTaskExecutionContext({
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

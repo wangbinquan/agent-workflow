@@ -75,7 +75,6 @@ import {
   MemoryIsolationStore,
   unprintableErrors,
 } from './helpers/isolationWorkspace'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
 
@@ -122,7 +121,6 @@ async function fixture(db: PersistenceDb, mounts = ['']) {
     })),
   })
   const original = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

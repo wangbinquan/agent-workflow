@@ -40,7 +40,7 @@ import {
   workflowNameExpression,
   createWorkflowExecutionQueries,
 } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
+import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition'
 import {
   composeNodeRunPromptOperations,
   createFileNodeRunPromptContent,
@@ -460,7 +460,6 @@ function prunePolicy(decision: TerminalWorkspacePruneDecision | 'throws') {
 function persistenceFor(db: PersistenceDb, prune: TerminalWorkspacePruneDecision | 'throws') {
   const ports = o2Ports(db)
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: prunePolicy(prune),
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

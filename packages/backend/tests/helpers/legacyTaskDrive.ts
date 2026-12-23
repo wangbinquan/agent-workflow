@@ -134,7 +134,6 @@ export type TaskDriveCoordinatorDependencies = Parameters<typeof runtimeConfigOp
     | 'configPath'
     | 'subagentLiveCapture'
     | 'memoryDistillEnqueuer'
-    | 'workspacePresence'
     | 'launchConfiguration'
     | 'launchConfigurationOverrides'
   > & {
@@ -175,7 +174,6 @@ export function composeTestTaskDriveFactory(input: {
       collaborationReads: o2Ports(input.deps.db).collaborationReads,
       activeUsers: o2Ports(input.deps.db).memberAdmission.activeUsers,
       recoveryEvents: o2Ports(input.deps.db).recoveryEvents,
-      workspacePresence: input.deps.workspacePresence ?? createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     })
   // RFC-527: the filesystem is required; the local one is what the command built from these arguments.
@@ -224,7 +222,6 @@ export function composeTestTaskDriveFactory(input: {
       historyRestrictions: input.historyRestrictions,
       db: input.deps.db,
       persistence,
-      workspacePresence: input.deps.workspacePresence ?? createFileWorkspacePresenceQueries(),
       log,
       finalizeWorkspace: (taskId) => maintenance.finalizeClaimedWorkspace(taskId),
     }),

@@ -2,7 +2,6 @@
 // `setTaskStatus` / `trySetTaskStatus` (`infrastructure/taskLifecycle.ts`), a second copy production no longer called; it is
 // deleted. A case that says what a status write does calls `taskStatusWriter(db).trySet`; a case that only needs the row in
 // another status before its real subject starts calls `moveTaskStatus`, which fails when the write is refused.
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createTaskRuntimeLifecyclePersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import type { TaskRuntimeLifecyclePersistence } from '@/modules/task-execution/application/ports/taskRuntimeLifecyclePersistence'
@@ -12,16 +11,14 @@ type WriterDependencies = Parameters<typeof createTaskRuntimeLifecyclePersistenc
 export type TaskStatusWrite = Parameters<TaskRuntimeLifecyclePersistence['trySet']>[0]
 
 /**
- * Defaults: the real folder check and a policy that never prunes. To lose the race between the writer's read and its
- * compare-and-set, inject the competing write through one of these two dependencies: `trySet` awaits the prune policy
- * (asked only for `done` / `canceled`) and the folder check (asked only when a terminal task goes live again) in that window.
+ * Default: a policy that never prunes. To lose the race between the writer's read and its compare-and-set, inject the
+ * competing write through that policy: `trySet` awaits it in that window (it is asked only for `done` / `canceled`).
  */
 export function taskStatusWriter(
   db: PersistenceDb,
   dependencies: Partial<WriterDependencies> = {},
 ): TaskRuntimeLifecyclePersistence {
   return createTaskRuntimeLifecyclePersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     ...dependencies,
   })

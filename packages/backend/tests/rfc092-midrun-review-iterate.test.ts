@@ -53,7 +53,7 @@ import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence' // 同毫秒插入仍保 id 单调（pure-id freshness）
+// 同毫秒插入仍保 id 单调（pure-id freshness）
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 // gate 慢 mock —— 同 rfc092-midrun-clarify-dispatch.test.ts（路径烘焙、零 env）。
@@ -313,7 +313,6 @@ describe('RFC-092 S-1 端到端 — mid-run review iterate 由活调度循环自
 
     const launchIntentId = ulid()
     await createTaskExecutionPersistence(h.db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,

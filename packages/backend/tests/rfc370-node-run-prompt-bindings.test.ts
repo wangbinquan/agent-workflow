@@ -60,7 +60,6 @@ import { DESIGNER, CL, freshTaskId, seedTask } from './helpers/questionDispatchF
 import { runNode } from './helpers/runner'
 import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
 import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
@@ -467,7 +466,6 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
       reviewIteration: 0,
     })
     const original = createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

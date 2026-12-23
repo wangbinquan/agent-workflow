@@ -2,7 +2,6 @@ import type {
   TaskExecutionPermits,
   TaskReviewMutationQueue,
 } from '@/modules/task-execution/public/participants'
-import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
 import type { TerminalWorkspacePrunePolicy } from '@/modules/task-execution/public/types'
 import {
   createTaskNodeStatusEventsParticipantInTx,
@@ -50,8 +49,6 @@ import { boundWorkspaceRef } from '@/modules/source-control/public/types'
 export function composeCrossContextClosure(
   db: PersistenceDb,
   executionPermits: TaskExecutionPermits,
-  /** RFC-526: the session's workspace presence (the daemon: its deployment's; the maintenance worker: the local one). */
-  workspacePresence: WorkspacePresenceQueries,
   /** RFC-534: the session's terminal workspace prune policy (the maintenance worker: the never-prune one). */
   terminalWorkspacePrune: TerminalWorkspacePrunePolicy,
   /** RFC-711: the session's review mutation queue (the daemon: its task-execution package's; the maintenance worker: its own). */
@@ -62,7 +59,6 @@ export function composeCrossContextClosure(
   const taskRolePolicy = composeCollaborationTaskRolePolicy()
   const taskExecutionParticipants = composeTaskExecutionParticipantBindings(
     executionPermits,
-    workspacePresence,
     terminalWorkspacePrune,
     reviewMutationQueue,
     workspaceGitOperations,
@@ -94,7 +90,6 @@ export function composeCrossContextClosure(
  */
 export function composeTaskExecutionParticipantBindings(
   executionPermits: TaskExecutionPermits,
-  workspacePresence: WorkspacePresenceQueries,
   terminalWorkspacePrune: TerminalWorkspacePrunePolicy,
   /** RFC-711: the application's review mutation queue (collaboration's review writes and collaborator changes). */
   reviewMutationQueue: TaskReviewMutationQueue,
@@ -105,7 +100,6 @@ export function composeTaskExecutionParticipantBindings(
     executionPermits,
     // RFC-711: collaboration's review writes and collaborator changes take their task's turn in this queue.
     reviewMutationQueue,
-    workspacePresence,
     terminalWorkspacePrune,
     createTaskNodeStatusEventsParticipantInTx,
     createHumanGateNodeRunStateParticipantInTx,

@@ -37,7 +37,6 @@ import { createTaskExecutionPersistence } from '../src/modules/task-execution/co
 import { runStuckTaskDetector } from '../src/modules/task-execution/application/lifecycleAlerts/stuckTaskDetector'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 const MIN_MS = 60_000
@@ -132,7 +131,6 @@ describeEachProvider('RFC-053 PR-E — S4 (pending too long)', (harness) => {
     h = await buildHarness(harness.db, 'pending', T0 - 10 * MIN_MS)
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -154,7 +152,6 @@ describeEachProvider('RFC-053 PR-E — S4 (pending too long)', (harness) => {
     h = await buildHarness(harness.db, 'pending', T0 - 2 * MIN_MS)
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -196,7 +193,6 @@ describeEachProvider('RFC-053 PR-E — S4 (pending too long)', (harness) => {
     await markAsChild(h)
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -214,7 +210,6 @@ describeEachProvider('RFC-053 PR-E — S4 (pending too long)', (harness) => {
     await markAsChild(h)
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -243,7 +238,6 @@ describeEachProvider('RFC-053 PR-E — S1 (awaiting_review without pending dv)',
     // No pending doc_version, no events.
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -274,7 +268,6 @@ describeEachProvider('RFC-053 PR-E — S1 (awaiting_review without pending dv)',
     })
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -293,7 +286,6 @@ describeEachProvider('RFC-053 PR-E — S1 (awaiting_review without pending dv)',
     await insertEvent(h.db, run, T0 - 5 * MIN_MS)
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -317,7 +309,6 @@ describeEachProvider(
       h = await buildHarness(harness.db, 'awaiting_human', T0 - 45 * MIN_MS)
       const r = await runStuckTaskDetector({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -361,7 +352,6 @@ describeEachProvider(
       })
       const r = await runStuckTaskDetector({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -406,7 +396,6 @@ describeEachProvider(
       })
       const r = await runStuckTaskDetector({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -454,7 +443,6 @@ describeEachProvider(
       })
       const r = await runStuckTaskDetector({
         operations: createTaskExecutionPersistence(h.db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -479,7 +467,6 @@ describeEachProvider('RFC-053 PR-E — S3 (running but all node_runs terminal)',
     await insertRun(h.db, h.taskId, { nodeId: 'b', status: 'done', finishedAt: T0 - 32 * MIN_MS })
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -500,7 +487,6 @@ describeEachProvider('RFC-053 PR-E — S3 (running but all node_runs terminal)',
     await insertRun(h.db, h.taskId, { nodeId: 'b', status: 'running' })
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -522,7 +508,6 @@ describeEachProvider('RFC-053 PR-E — S3 (running but all node_runs terminal)',
     // Deliberately no node_runs → bootstrap state; S3 conservatively skips.
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -548,7 +533,6 @@ describeEachProvider('RFC-098 WP-8 — S5 (running, active runs, events stalled)
     await patchNodeRunFixture(h.db, { id: runId }, { pid: 4242 })
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -574,7 +558,6 @@ describeEachProvider('RFC-098 WP-8 — S5 (running, active runs, events stalled)
     await insertEvent(h.db, runId, T0 - 40 * MIN_MS)
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -599,7 +582,6 @@ describeEachProvider('RFC-098 WP-8 — S5 (running, active runs, events stalled)
     await insertEvent(h.db, runId, T0 - 10 * MIN_MS)
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -620,7 +602,6 @@ describeEachProvider('RFC-098 WP-8 — S5 (running, active runs, events stalled)
     await insertRun(h.db, h.taskId, { nodeId: 'b', status: 'awaiting_review' })
     const r = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -649,7 +630,6 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
     h = await buildHarness(harness.db, 'pending', T0 - 10 * MIN_MS)
     const r1 = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -662,7 +642,6 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
     expect(r1.newAlerts).toBe(1)
     const r2 = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -685,7 +664,6 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
     h = await buildHarness(harness.db, 'pending', T0 - 10 * MIN_MS)
     await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -701,7 +679,6 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
     await insertRun(h.db, h.taskId, { nodeId: 'a', status: 'running' })
     const r2 = await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -720,7 +697,6 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
     const calls: Array<{ rule: string; transition: 'new' | 'promoted' }> = []
     await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
@@ -750,7 +726,6 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
     // Stuck detector runs — should add S4, NOT touch the R1 row.
     await runStuckTaskDetector({
       operations: createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,

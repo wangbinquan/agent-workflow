@@ -26,10 +26,8 @@ export interface TaskDefinitionLifecycleInput {
   readonly to: TaskStatus
   readonly extra?: TaskLifecycleWriteExtra
   readonly now: number
-  readonly isRevival?: boolean
   readonly workspacePruneDecision: TerminalWorkspacePruneDecision
   readonly expectedLifecycleRevision?: number
-  readonly expectedWorktreePath?: string
 }
 
 /** All operations participate in the caller's existing transaction. */

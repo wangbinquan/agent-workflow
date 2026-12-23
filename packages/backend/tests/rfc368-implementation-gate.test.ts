@@ -44,7 +44,6 @@ import {
 } from '@/modules/task-execution/composition/digitalEmployeeExecution'
 import { taskStopProjection } from '@/modules/task-execution/domain/sourceTermination'
 import { createReactionAdmissionStore } from '@/modules/task-execution/infrastructure/reactionExecutionAdmissions'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { composeTaskCancellation } from './helpers/taskCancellation'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 
@@ -293,7 +292,6 @@ describe('RFC-368 实现门 findings', () => {
         harness.db,
         epoch2RuntimeTestPorts(harness.db).historyRestrictions,
         composeHumanGateOpenParticipantFactory(),
-        createFileWorkspacePresenceQueries(),
       ).cancel('task-reaped', {
         kind: 'resource-reaped',
         summary: 'task-time-limit-exceeded',
@@ -317,7 +315,6 @@ describe('RFC-368 实现门 findings', () => {
           harness.db,
           epoch2RuntimeTestPorts(harness.db).historyRestrictions,
           composeHumanGateOpenParticipantFactory(),
-          createFileWorkspacePresenceQueries(),
         ),
       } as unknown as DigitalEmployeeExecutionDependencies)
       expect((await core.inspect('task-reaped')).kind).toBe('failed')

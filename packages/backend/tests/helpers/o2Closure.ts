@@ -6,7 +6,6 @@ import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 // RFC-395 II-b package O2: tests explicitly inject the same owner adapters as bootstrap.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeCrossContextClosure } from '@/bootstrap/crossContextClosure'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import {
   composePortArtifactOperations,
   createFilePortArtifactContent,
@@ -21,7 +20,6 @@ export const o2Ports = (db: PersistenceDb) =>
   composeCrossContextClosure(
     db,
     testExecutionPermits,
-    createFileWorkspacePresenceQueries(),
     neverPruneTerminalWorkspaces,
     // RFC-711: the legacy fixtures' shared review mutation queue (production: the application's).
     testReviewMutationQueue,

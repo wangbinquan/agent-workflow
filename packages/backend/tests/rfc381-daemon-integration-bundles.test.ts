@@ -23,7 +23,6 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { integrationBundleFixture } from './helpers/daemonIntegrationBundles'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { testTaskExecutionModule as taskExecutionModule } from './helpers/taskExecutionModule'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 
@@ -247,7 +246,6 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
     const taskId = await seed(harness.db)
     const persistence = createTaskExecutionPersistence(harness.db, {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      workspacePresence: createFileWorkspacePresenceQueries(),
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
       collaborationReads: o2Ports(harness.db).collaborationReads,
@@ -326,7 +324,6 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
     const taskId = await seed(harness.db)
     const persistence = createTaskExecutionPersistence(harness.db, {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      workspacePresence: createFileWorkspacePresenceQueries(),
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
       collaborationReads: o2Ports(harness.db).collaborationReads,

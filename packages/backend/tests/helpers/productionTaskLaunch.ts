@@ -61,7 +61,6 @@ import { Paths } from '@/platform/configuration/installationPaths'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import type { WorktreeCleanupProvenance } from '@/modules/source-control/domain/gitRepositoryModel'
 import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
@@ -275,7 +274,6 @@ export async function launchTestTask(
   // build their options with `as never` get the same production factory here instead of `undefined`.
   const humanGateOpen = options.humanGateOpen ?? composeHumanGateOpenParticipantFactory()
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen,
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

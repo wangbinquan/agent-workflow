@@ -91,7 +91,6 @@ import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresql
 import type { MaterializedSpace } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createDatabaseTaskDriverLifecyclePort } from './helpers/taskDriverLifecycle'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
@@ -400,7 +399,6 @@ function operationsFor(
 ): LaunchTarget {
   const db = harness.db as unknown as PostgresqlDatabaseClient
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -419,7 +417,6 @@ function operationsFor(
         coordinatorFactory: testDriveFactory(
           db,
           createDatabaseTaskDriverLifecyclePort({
-            workspacePresence: createFileWorkspacePresenceQueries(),
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
             db,

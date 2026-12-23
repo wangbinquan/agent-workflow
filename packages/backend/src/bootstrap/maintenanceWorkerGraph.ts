@@ -62,7 +62,6 @@ import { composeSkillApplyRecoveryScene } from '@/modules/resource-catalog/compo
 import { composeWebhookDeliveryPersistenceFor } from '@/modules/integration/composition/webhookDelivery'
 import { composeIntegrationMaintenanceCommands } from '@/modules/integration/composition/maintenance'
 import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createUnavailableWorkspaceGitOperations } from '@/modules/source-control/composition'
 import { createMaintenanceRunStore } from '@/modules/system-operations/composition/maintenanceRunStore'
 import { createMaintenanceExecutionFence } from '@/modules/task-execution/composition/maintenanceExecutionFence'
@@ -274,13 +273,9 @@ export const composeMaintenanceWorkerGraph = async (
   const adapter = selectMaintenanceWorkerAdapter(input)
   // RFC-528: the effects the adapter selected once — the descriptor's families, or the standalone profile's.
   const { db: client, resourcePackageRecoveryScene, effects } = adapter
-  // RFC-526: the worker has no deployment presence selection — the local file presence its task persistence and human-gate
-  // closure used to build when none was given, in both deployments as before.
-  const workspacePresence = createFileWorkspacePresenceQueries()
   const closure = composeCrossContextClosure(
     client,
     createExecutionPermitRegistry(),
-    workspacePresence,
     neverPruneTerminalWorkspaces,
     // RFC-711: the worker realm's own queue (it never shared the daemon's; the worker drives no task).
     createTaskReviewMutationQueue(),
@@ -299,7 +294,6 @@ export const composeMaintenanceWorkerGraph = async (
     historyRestrictions: createActiveHistoryRestrictionProvider(),
     collaborationReads: closure.collaborationReads,
     activeUsers: closure.memberAdmission.activeUsers,
-    workspacePresence,
     // RFC-534: the worker is a separate realm the daemon's prune policy never reached, and its recovery only writes
     // `interrupted` — the named never-prune policy, as before.
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,

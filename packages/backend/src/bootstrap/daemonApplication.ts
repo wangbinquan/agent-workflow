@@ -861,7 +861,6 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const digitalEmployeeModules = composeDaemonDigitalEmployeeModules({
     historyRestrictions: nodeRunHistoryRestrictions,
     tasksList: realtimeTopics.tasksList,
-    workspacePresence: input.workspacePresence,
     graphAssist: {
       registry: core.runtimeRegistry,
       getDefaultRuntime: async () => (await configuration.read()).defaultRuntime,
@@ -1026,7 +1025,6 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       codeReviewArtifacts: input.codeReviewArtifacts,
       hostState: input.hostState,
       repositoryMirrors: input.repositoryMirrors,
-      workspacePresence: input.workspacePresence,
       // RFC-725: collaboration's review gate rolls back through the deployment's workspace git operations.
       workspaceGitOperations: input.workspaceGitOperations,
     },

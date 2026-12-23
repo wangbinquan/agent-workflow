@@ -9,6 +9,9 @@
 // difference: a statement added, dropped, reordered, re-bound or moved to another connection, a port call or frame moved
 // across a statement, a clock or id draw moved, a different response, error or row. `AW_RFC684_RECORD_GOLDENS=1`
 // re-records (only ever on HEAD).
+//
+// RFC-734 step 7 re-recorded: a park is no longer handed the workspace presence, which it never asked (only a resume brings a
+// task back). Checked on the unhashed recordings of both engines: that member of the park's arguments is all that moved.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

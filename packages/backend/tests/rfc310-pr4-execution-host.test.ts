@@ -56,7 +56,6 @@ import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { createAgent } from './helpers/model/resourceWrites'
 import { wsRef } from './helpers/workspaceRefs'
 import type { WorkspaceRef } from '@/modules/source-control/public/types'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import {
   neverPruneTerminalWorkspaces,
   createTaskTerminalWatch,
@@ -178,7 +177,6 @@ async function buildHarness(): Promise<Harness> {
     identityAccess,
     launchResources,
     persistence: createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

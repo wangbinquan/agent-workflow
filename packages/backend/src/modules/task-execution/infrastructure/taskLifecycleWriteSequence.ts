@@ -25,11 +25,9 @@ export interface TaskLifecycleWriteInput<Tx extends PersistenceDb> {
   readonly to: TaskStatus
   readonly extra?: TaskLifecycleWriteExtra
   readonly now: number
-  readonly isRevival?: boolean
   readonly workspacePruneDecision: TerminalWorkspacePruneDecision
   readonly previousErrorSummary: string | null
   readonly expectedLifecycleRevision?: number
-  readonly expectedWorktreePath?: string
   readonly nodeChanges?: readonly TaskNodeChangeV1[]
   readonly sourceTerminationEffectRef?: string | null
   readonly committedEventIdentity?: Partial<TaskCommittedEventIdentity>

@@ -6,7 +6,6 @@ import type { TaskActiveUserReadsFactory } from '../application/ports/taskMember
 import type { TaskRecoveryEventRowsFactory } from '../application/ports/taskRecoveryEvents'
 import { createRunSelectionReader } from '../infrastructure/runSelection/table/reader'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
 import type { TerminalWorkspacePrunePolicy } from '../domain/terminalWorkspacePrune'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { DatabaseTaskDecisionPersistence } from '../infrastructure/taskDecisionParticipant'
@@ -57,24 +56,15 @@ export interface TaskExecutionPersistenceDependencies {
   readonly activeUsers: TaskActiveUserReadsFactory
   /** RFC-665: system operations' recovery event rows (the recovery audit and its history), required. */
   readonly recoveryEvents: TaskRecoveryEventRowsFactory
-  /** RFC-526: the deployment's workspace presence (required; only a revival of a terminal task consults it). */
-  readonly workspacePresence: WorkspacePresenceQueries
   /** RFC-534: the session's terminal workspace prune policy (required; the maintenance worker hands the never-prune one). */
   readonly terminalWorkspacePrune: TerminalWorkspacePrunePolicy
 }
 
 export function createTaskRuntimeLifecyclePersistence(
   db: PersistenceDb,
-  dependencies: Pick<
-    TaskExecutionPersistenceDependencies,
-    'workspacePresence' | 'terminalWorkspacePrune'
-  >,
+  dependencies: Pick<TaskExecutionPersistenceDependencies, 'terminalWorkspacePrune'>,
 ): DrizzleTaskRuntimeLifecyclePersistence {
-  return new DrizzleTaskRuntimeLifecyclePersistence(
-    db,
-    dependencies.workspacePresence,
-    dependencies.terminalWorkspacePrune,
-  )
+  return new DrizzleTaskRuntimeLifecyclePersistence(db, dependencies.terminalWorkspacePrune)
 }
 
 export function createTaskExecutionPersistence(

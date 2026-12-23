@@ -38,7 +38,6 @@ import { emptyDeclaredManifest } from '@agent-workflow/shared'
 import { getRuntimeDriver } from '../src/modules/runtime-management/infrastructure/drivers'
 import { createLogger } from '../src/platform/logging/logger'
 import { createNodeStatusEvents } from '../src/modules/task-execution/infrastructure/nodeStatusEvents'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
@@ -165,7 +164,6 @@ describeEachProvider('RFC-370 selected complete Task core', (harness) => {
         templateMeta: { taskId, repoPath: 'repo:declaration', baseBranch: 'main' },
         runtime: 'opencode',
         persistence: createTaskExecutionPersistence(db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -434,7 +432,6 @@ describeEachProvider('RFC-370 selected complete Task core', (harness) => {
         templateMeta: { taskId, repoPath: 'repo:declaration', baseBranch: 'main' },
         runtime,
         persistence: createTaskExecutionPersistence(db, {
-          workspacePresence: createFileWorkspacePresenceQueries(),
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

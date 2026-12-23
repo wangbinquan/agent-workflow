@@ -7,7 +7,8 @@
 // (`tests/helpers/resumeRetryEngine.ts`: the resume's prepare and drive, the repository preparation retry command and the
 // frozen trigger preflight, with HEAD c5d064a's input shapes; `tests/helpers/resumeEngine.ts`). Recorded at HEAD c5d064a
 // (before the resume, the retry and the two guards moved to application; the same entry points existed there) into
-// `tests/fixtures/rfc694-task-resume-retry-goldens.json` and replayed on the moved code, never re-recorded.
+// `tests/fixtures/rfc694-task-resume-retry-goldens.json` and replayed on the moved code (the test's header names
+// what RFC-734 re-recorded).
 //
 // Per call it keeps the outcome (the response's hash, or the error's class, code, category, message and details), every
 // side event in order — the activity port (settle wait, activity), the workspace presence probes, the history
@@ -426,7 +427,6 @@ function historyRestrictions(db: PersistenceDb) {
 function persistenceFor(db: PersistenceDb) {
   const ports = o2Ports(db)
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: workspacePresence(),
     terminalWorkspacePrune: { decide: async () => ({ prune: false }) },
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

@@ -21,16 +21,17 @@ import {
 // Cases:
 //   G1  scratch prune is two-phase: claim (pruning_at) → rm → finalize
 //       (pruned_at); plain recursive rm, no `git worktree remove`.
-//   G2  a held claim blocks the status writer's revival (RFC-733: the production
-//       writer, `trySet` → false; the 409 workspace-pruning a user sees comes from the
-//       resume admission, rfc359-w10-resume-admission-parity).
-//   G3  a finalized tombstone blocks revive with 410 workspace-pruned.
+//   G2  a held claim blocks a resume with 409 workspace-pruning until it is released.
+//   G3  a finalized tombstone blocks a resume with 410 task-worktree-missing.
+//       (RFC-734: G2 / G3 / G4 / G6 revive through production's resume admission, `admitTaskResume`.
+//       They used to go through the live status writer, which held a second copy of the gate.)
 //   G4  revive wins the race: once the task left the terminal set, GC's claim
 //       (conditional UPDATE requires terminal) loses and the dir survives.
 //   G5  delete failure keeps the claim; re-claim only past WORKSPACE_PRUNING_LEASE_MS
 //       (crashed delete retries, no permanent limbo — R3-1).
-//   G6  revive against a missing dir (legacy pre-tombstone GC) heals forward:
-//       pruned_at stamped atomically + 410 (R3-2-r4).
+//   G6  a resume against a missing dir (legacy pre-tombstone GC) refuses with 410 and
+//       writes nothing; the tombstone is stamped by the boot reconcile, and the answer
+//       stays the same afterwards.
 //   G7  boot reconcile backfills pruned_at for terminal rows whose dir is
 //       gone, leaves live dirs alone.
 //   G8  scratch orphan scan: anchored / leased / young dirs survive; only an
@@ -51,7 +52,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { DrizzleTerminalMaintenancePersistence } from '../src/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { WORKSPACE_PRUNING_LEASE_MS } from '@/modules/task-execution/domain/taskWorkspacePrunePlan'
-import { taskStatusWriter } from './helpers/taskStatusWriter'
+import { admitTaskResume } from './helpers/resumeAdmission'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 
 const ulid = monotonicFactory()
@@ -124,18 +125,6 @@ function seedFixture(harness: ProviderHarness): void {
   h = buildHarness(harness)
 }
 
-/** Bring a failed task back to life through the production status writer (real folder check). */
-function revive(taskId: string, now = Date.now()): Promise<boolean> {
-  return taskStatusWriter(h.db).trySet({
-    taskId,
-    to: 'pending',
-    allowedFrom: ['failed'],
-    allowTerminal: true,
-    now,
-    reason: 'test-revive',
-  })
-}
-
 describeEachProvider('RFC-165 工作区墓碑 + 复活闸（双引擎）', (harness) => {
   beforeEach(() => {
     seedFixture(harness)
@@ -185,31 +174,36 @@ describeEachProvider('RFC-165 工作区墓碑 + 复活闸（双引擎）', (harn
       const before = await taskRow(h, id)
       await patchTaskFixture(h.db, { id }, { workspacePruningAt: Date.now() })
 
-      expect(await revive(id)).toBe(false)
-      expect((await taskRow(h, id)).status).toBe('failed')
-      // The claim is the only reason: the same write goes through once it is gone.
+      await expect(admitTaskResume(h.db, id)).rejects.toMatchObject({
+        code: 'workspace-pruning',
+        category: 'conflict',
+      })
+      // The claim is the only reason: the same resume goes through once it is gone.
       await patchTaskFixture(h.db, { id }, { workspacePruningAt: null })
       expect(await taskRow(h, id)).toEqual(before)
-      expect(await revive(id)).toBe(true)
+      await admitTaskResume(h.db, id)
+      expect((await taskRow(h, id)).status).toBe('pending')
     })
 
-    test('G3 finalized tombstone blocks revive with 410 workspace-pruned', async () => {
-      const id = await seedTask(h, { status: 'failed', worktreePath: '' })
+    test('G3 finalized tombstone blocks a resume with 410 task-worktree-missing', async () => {
+      const dir = mkDir(h, 'ws-tombstoned')
+      const id = await seedTask(h, { status: 'failed', worktreePath: dir })
       await patchTaskFixture(h.db, { id }, { workspacePrunedAt: Date.now() })
+      const before = await taskRow(h, id)
 
-      await expect(revive(id)).rejects.toMatchObject({
-        code: 'workspace-pruned',
+      // The directory still exists: it is the tombstone that refuses.
+      await expect(admitTaskResume(h.db, id)).rejects.toMatchObject({
+        code: 'task-worktree-missing',
         category: 'gone',
-        message: expect.stringMatching(/workspace was reclaimed/),
       })
-      expect((await taskRow(h, id)).status).toBe('failed')
+      expect(await taskRow(h, id)).toEqual(before)
     })
 
     test('G4 revive first ⇒ GC claim loses and the dir survives', async () => {
       const dir = mkDir(h, 'ws-revive-wins')
       const id = await seedTask(h, { status: 'failed', worktreePath: dir })
 
-      expect(await revive(id)).toBe(true)
+      await admitTaskResume(h.db, id)
       expect((await taskRow(h, id)).status).toBe('pending')
 
       const r = await workspaceMaintenanceForTest(h.db).runGcPhase({
@@ -329,18 +323,25 @@ describeEachProvider('RFC-165 工作区墓碑 + 复活闸（双引擎）', (harn
       expect(row.workspacePrunedAt).toBe(null)
     })
 
-    test('G6 revive against a missing dir heals forward: tombstone + 410', async () => {
+    test('G6 a resume against a missing dir refuses and writes nothing; the boot reconcile stamps it', async () => {
       const id = await seedTask(h, {
         status: 'failed',
         worktreePath: join(h.appHome, 'vanished'),
       })
+      const before = await taskRow(h, id)
+      const refused = { code: 'task-worktree-missing', category: 'gone' }
 
-      await expect(revive(id, 700)).rejects.toMatchObject({
-        code: 'workspace-pruned',
-        category: 'gone',
-        message: expect.stringMatching(/no longer exists/),
-      })
-      expect(await taskRow(h, id)).toMatchObject({ status: 'failed', workspacePrunedAt: 700 })
+      await expect(admitTaskResume(h.db, id)).rejects.toMatchObject(refused)
+      expect(await taskRow(h, id)).toEqual(before)
+
+      const healed = await (
+        await workspaceMaintenanceForTest(h.db).recover({ activeTaskIds: [], webhookClaims: 'all' })
+      ).healed
+      expect(healed).toBe(1)
+      const stamped = await taskRow(h, id)
+      expect(stamped).toEqual({ ...before, workspacePrunedAt: expect.any(Number) })
+      await expect(admitTaskResume(h.db, id)).rejects.toMatchObject(refused)
+      expect(await taskRow(h, id)).toEqual(stamped)
     })
 
     test('G7 boot reconcile backfills tombstones for vanished dirs only', async () => {

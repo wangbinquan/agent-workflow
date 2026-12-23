@@ -9,6 +9,9 @@
 // dropped, reordered, re-bound or moved to another connection, a port or participant call moved across a statement, a
 // clock or id draw moved, a command context built more or less often, a park given a clock HEAD did not give, a hint
 // added or dropped, a different response, error or row. `AW_RFC687_RECORD_GOLDENS=1` re-records (only ever on HEAD).
+//
+// RFC-734 step 7 re-recorded: a park is no longer handed the workspace presence, which it never asked (only a resume brings a
+// task back). Checked on the unhashed recordings of both engines: that name in the park's argument list is all that moved.
 import { afterAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

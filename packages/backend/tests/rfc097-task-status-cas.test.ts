@@ -5,7 +5,8 @@
 //   - CAS 赢 → true，行翻转，extra 伴随列原子落库；
 //   - 输 → false，赢家的写不被覆盖：来源不在 allowedFrom、来源是终态（即使列在 allowedFrom 里）、
 //     任务不存在、以及真并发（在写点的 SELECT 与 UPDATE 之间插入竞争写者）；
-//   - allowTerminal=true 的逃生口放行；extra 显式 null 写入生效（resume 清错误四元组、T3 清 finishedAt）；
+//   - allowTerminal=true 只放行「终态改写成终态」（修复路径）；终态 → 活动态一律不写，带它也不写（RFC-734）；
+//   - extra 显式 null 写入生效（T3 清 finishedAt、修复清错误四元组）；
 //   - 其他错误原样重抛，不折成 false；
 //   - 转移矩阵表驱动：design §1 矩阵按各调用方的 allowedFrom 形态抽样合法 / 非法组合。
 //
@@ -27,9 +28,6 @@ import {
   type TaskStatus,
 } from '@agent-workflow/shared'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { monotonicFactory } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -50,12 +48,6 @@ async function buildHarness(db: PersistenceDb): Promise<Harness> {
     name: 'wf',
     definition: JSON.stringify({ $schema_version: 3, inputs: [], nodes: [], edges: [] }),
   })
-  // RFC-165: terminal→non-terminal transitions (retry/resume revivals) now
-  // pass a workspace-liveness gate — a missing worktree dir tombstones the
-  // row and 410s. These tests exercise the CAS matrix itself, so the fixture
-  // workspace must EXIST (the gate's own behavior is locked in
-  // rfc165-workspace-gc.test.ts).
-  const worktreePath = mkdtempSync(join(tmpdir(), 'aw-rfc097-wt-'))
   return {
     db,
     seedTask: async (status, extra = {}) => {
@@ -66,7 +58,7 @@ async function buildHarness(db: PersistenceDb): Promise<Harness> {
         workflowId,
         workflowSnapshot: '{}',
         repoPath: '/nonexistent/rfc097/repo',
-        worktreePath,
+        worktreePath: '/nonexistent/rfc097/worktree',
         baseBranch: 'main',
         branch: `agent-workflow/${taskId}`,
         status,
@@ -155,7 +147,7 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
       expect(row.failedNodeId).toBe('n1')
     })
 
-    test('extra explicit null is written through (resume clears the error quadruple + finishedAt)', async () => {
+    test('extra explicit null is written through (clears the error quadruple + finishedAt)', async () => {
       const taskId = await h.seedTask('failed', {
         finishedAt: 123,
         errorSummary: 's',
@@ -164,14 +156,14 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
       })
       await write(h.db, {
         taskId,
-        to: 'pending',
-        allowedFrom: ['failed', 'interrupted', 'awaiting_review', 'awaiting_human'],
+        to: 'interrupted',
+        allowedFrom: ['failed'],
         allowTerminal: true,
         extra: { finishedAt: null, errorSummary: null, errorMessage: null, failedNodeId: null },
-        reason: 'unit-resume-clears',
+        reason: 'unit-explicit-null',
       })
       const row = (await readTaskFixtures(h.db, { id: taskId }))[0]!
-      expect(row.status).toBe('pending')
+      expect(row.status).toBe('interrupted')
       expect(row.finishedAt).toBeNull()
       expect(row.errorSummary).toBeNull()
       expect(row.errorMessage).toBeNull()
@@ -212,7 +204,7 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
       expect(
         await write(h.db, {
           taskId,
-          to: 'pending',
+          to: 'failed', // 终态之间的改写；改成活动态带不带 allowTerminal 都不写，见下一条
           allowedFrom: ['done'], // 列了也没用：终态闸先于 allowedFrom 检查
           reason: 'unit-terminal-gate',
         }),
@@ -220,26 +212,27 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
       expect(await statusOf(h.db, taskId)).toBe('done')
     })
 
-    test('allowTerminal=true escape hatch lets retry revive a canceled task (RFC-095 shape)', async () => {
-      const taskId = await h.seedTask('canceled')
-      expect(
-        await write(h.db, {
-          taskId,
-          to: 'pending',
-          allowedFrom: [
-            'done',
-            'failed',
-            'canceled',
-            'interrupted',
-            'awaiting_review',
-            'awaiting_human',
-          ],
-          allowTerminal: true,
-          reason: 'unit-retry-revival',
-        }),
-      ).toBe(true)
-      expect(await statusOf(h.db, taskId)).toBe('pending')
-    })
+    // 把终态任务带回来的是续跑、仓库准备的重试和工作组房间，都自己写状态；这个写点原来也能写，生产里没有人那样用它。
+    // 续跑那条路上的门在 rfc359-w10-resume-admission-parity 与 rfc370-terminal-revival-presence。
+    for (const from of TERMINAL_TASK_STATUSES) {
+      test(`a terminal '${from}' task never goes live through this writer, allowTerminal or not`, async () => {
+        const taskId = await h.seedTask(from, { finishedAt: 1, errorSummary: 'kept' })
+        const before = await readTaskFixtures(h.db, { id: taskId })
+        for (const to of ['pending', 'running', 'awaiting_review', 'awaiting_human'] as const)
+          for (const allowTerminal of [true, false])
+            expect(
+              await write(h.db, {
+                taskId,
+                to,
+                allowedFrom: [from],
+                allowTerminal,
+                extra: { finishedAt: null, errorSummary: null },
+                reason: 'unit-no-revival',
+              }),
+            ).toBe(false)
+        expect(await readTaskFixtures(h.db, { id: taskId })).toEqual(before)
+      })
+    }
 
     test('missing task → false ("respect the winner" also covers a deleted row)', async () => {
       expect(
@@ -310,14 +303,6 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
   }
 
   const RESUME_FROM = ['failed', 'interrupted', 'awaiting_review', 'awaiting_human'] as const
-  const RETRY_FROM = [
-    'done',
-    'failed',
-    'canceled',
-    'interrupted',
-    'awaiting_review',
-    'awaiting_human',
-  ] as const
 
   const MATRIX: MatrixCase[] = [
     // —— 合法转移 ——
@@ -392,34 +377,10 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
       expectOk: true,
     },
     {
-      name: 'resume failed → pending (allowTerminal)',
-      from: 'failed',
-      to: 'pending',
-      allowedFrom: RESUME_FROM,
-      allowTerminal: true,
-      expectOk: true,
-    },
-    {
       name: 'resume awaiting_human → pending',
       from: 'awaiting_human',
       to: 'pending',
       allowedFrom: RESUME_FROM,
-      allowTerminal: true,
-      expectOk: true,
-    },
-    {
-      name: 'retry revives canceled → pending (RFC-095)',
-      from: 'canceled',
-      to: 'pending',
-      allowedFrom: RETRY_FROM,
-      allowTerminal: true,
-      expectOk: true,
-    },
-    {
-      name: 'retry re-opens done → pending',
-      from: 'done',
-      to: 'pending',
-      allowedFrom: RETRY_FROM,
       allowTerminal: true,
       expectOk: true,
     },
@@ -431,7 +392,23 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
       allowTerminal: true,
       expectOk: true,
     },
+    {
+      name: 'repair T3 done → failed (allowTerminal)',
+      from: 'done',
+      to: 'failed',
+      allowedFrom: ['done'],
+      allowTerminal: true,
+      expectOk: true,
+    },
     // —— 非法转移 ——
+    {
+      name: 'resume must NOT go through this writer: failed → pending',
+      from: 'failed',
+      to: 'pending',
+      allowedFrom: RESUME_FROM,
+      allowTerminal: true,
+      expectOk: false,
+    },
     {
       name: 'runTask must NOT revive canceled (terminal gate)',
       from: 'canceled',

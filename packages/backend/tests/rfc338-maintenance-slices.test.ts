@@ -37,7 +37,6 @@ import { runRetentionSweepSlice } from '@/platform/persistence/sqlite/systemMain
 import { gcDeliveriesSlice } from '@/modules/integration/application/webhookDeliveryStore'
 import { MIGRATIONS } from './migration-freeze'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 
 const unusedOwnerCommands = (db: DbClient, appHome = '/provider-owned/application-home') => ({
   workspace: {
@@ -78,7 +77,6 @@ const unusedOwnerCommands = (db: DbClient, appHome = '/provider-owned/applicatio
   },
   integration: composeIntegrationMaintenanceCommands(createWebhookDeliveryPersistence(db)),
   taskRecovery: createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

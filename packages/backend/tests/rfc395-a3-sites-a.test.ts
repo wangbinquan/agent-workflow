@@ -22,7 +22,6 @@ import {
   workflowFixture,
   type NodeRunFixtureSpec,
 } from './helpers/model'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
@@ -53,7 +52,6 @@ async function run(
 }
 function wrapperPorts(db: PersistenceDb, def = definition) {
   const persistence = createTaskExecutionPersistence(db, {
-    workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -105,7 +103,6 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
     await run(db, 'other-frame', 'source', { containerRunId: 'wrapper' })
     await run(db, 'child', 'source', { parentNodeRunId: 'wrapper', containerRunId: 'wrapper' })
     const persistence = createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -135,7 +132,6 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       { id: 'b', kind: 'agent-single' },
     ] as WorkflowNode[]
     const rows = await createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -166,7 +162,6 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       retryIndex: 20,
     })
     const persistence = createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -197,7 +192,6 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       containerRunId: 'w-new',
     })
     const rows = await createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -336,7 +330,6 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
     ] as WorkflowNode[]
     const def = { ...definition, nodes }
     const persistence = createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -393,7 +386,6 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       containerRunId: 'selected-call',
     })
     const persistence = createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

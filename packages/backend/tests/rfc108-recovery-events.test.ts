@@ -23,7 +23,6 @@ import {
   recoveryCountersSnapshot,
 } from '../src/platform/health/recoveryCounters'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 async function seedRunningTask(db: PersistenceDb): Promise<string> {
@@ -61,7 +60,6 @@ describeEachProvider('RFC-108 T3 — recordRecoveryEvent + counters', (harness) 
     const db = harness.db
     const taskId = await seedRunningTask(db)
     const operations = createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
@@ -93,7 +91,6 @@ describeEachProvider('RFC-108 T3 — actors record recovery_events', (harness) =
     const db = harness.db
     const taskId = await seedRunningTask(db)
     const operations = createTaskExecutionPersistence(db, {
-      workspacePresence: createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

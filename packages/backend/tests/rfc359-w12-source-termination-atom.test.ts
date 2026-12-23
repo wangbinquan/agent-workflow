@@ -11,7 +11,6 @@ import {
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition'
 import { afterEach, expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { TERMINAL_TASK_STATUSES } from '@agent-workflow/shared'
@@ -308,11 +307,7 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
     const { taskId } = await seed(harness.db, { errorSummary: 'previous summary' })
     const { taskExecutionOwners } = tablesOf(harness.db)
     await harness.db.delete(taskExecutionOwners).where(eq(taskExecutionOwners.taskId, taskId))
-    const lifecycle = new DrizzleTaskRuntimeLifecyclePersistence(
-      harness.db,
-      createFileWorkspacePresenceQueries(),
-      livePrune,
-    )
+    const lifecycle = new DrizzleTaskRuntimeLifecyclePersistence(harness.db, livePrune)
     let observedStatus: string | undefined
     expect(
       await lifecycle.trySetWithGuard(
@@ -366,11 +361,7 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
     const { taskExecutionOwners } = tablesOf(harness.db)
     await harness.db.delete(taskExecutionOwners).where(eq(taskExecutionOwners.taskId, taskId))
     const before = await rows(harness.db, taskId)
-    const lifecycle = new DrizzleTaskRuntimeLifecyclePersistence(
-      harness.db,
-      createFileWorkspacePresenceQueries(),
-      livePrune,
-    )
+    const lifecycle = new DrizzleTaskRuntimeLifecyclePersistence(harness.db, livePrune)
     expect(
       await lifecycle.trySetWithGuard(
         { taskId, to: 'failed', allowedFrom: ['running'], now: 1_000, reason: 'atom-baseline' },
