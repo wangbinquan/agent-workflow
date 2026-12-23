@@ -21,7 +21,7 @@ describe('RFC-395 II-a A1 fixture read boundary', () => {
       units
         .map((unit) => {
           const path = unit.path.slice(BACKEND_TESTS_PREFIX.length)
-          return [path, directFixtureReads(path, unit.text, unit.source)] as const
+          return [path, directFixtureReads(path, unit.text, unit)] as const
         })
         .filter(([, findings]) => findings.length),
     )

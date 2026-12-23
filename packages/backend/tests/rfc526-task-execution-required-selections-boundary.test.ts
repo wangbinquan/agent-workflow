@@ -10,7 +10,7 @@
 // ④ 行为：启动配置两支各自只读调用方给的读取；本机操作配置每次读取时才读配置文件；没给操作配置就是没有配置。
 // 均带负对照。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
@@ -19,12 +19,12 @@ import { createFileTaskOperationConfiguration } from '@/modules/task-execution/c
 import { readCommitExcludePatterns } from '@/modules/task-execution/composition/commitPushBinding'
 import { composeTaskLaunchConfiguration } from '@/modules/task-execution/composition/launchConfiguration'
 import { freezeBinaryConfig } from '@/modules/task-execution/composition/runtimeConfigFreeze'
+import { repositoryText, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, source: string) =>
-  ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
+const parse = (path: string, source: string) => sourceUnit(path, source).source
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
   return readdirSync(dir, { withFileTypes: true })
@@ -36,12 +36,7 @@ function walk(dir: string): string[] {
     })
 }
 const PRODUCTION = walk(SRC)
-const TEXTS = new Map<string, string>()
-const text = (path: string) => {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = readFileSync(path, 'utf8')))
-  return content
-}
+const text = repositoryText
 const srcPath = (path: string) => slash(relative(SRC, path)).replace(/\.tsx?$/, '')
 /** The corpus tests read every production file; the first read is cold. */
 const CORPUS_TIMEOUT = 30_000

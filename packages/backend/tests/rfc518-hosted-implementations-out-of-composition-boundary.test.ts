@@ -8,10 +8,10 @@
 // 覆盖范围（C12）：② 读全部生产文件（语料下限 3,000）与 bootstrap；① ③ 读 23 个新位置与全部模块的组合层。迁移代码的行为由既有的
 // RFC-370 用例覆盖（它们改从新路径 import）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { sourceUnit } from './architecture/census'
+import { repositoryText, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -224,12 +224,7 @@ function walk(dir: string): string[] {
   })
 }
 const PRODUCTION = walk(SRC)
-const TEXTS = new Map<string, string>()
-const text = (path: string) => {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = readFileSync(path, 'utf8')))
-  return content
-}
+const text = repositoryText
 const srcPath = (abs: string) => slash(relative(SRC, abs)).replace(/\.tsx?$/, '')
 const sourceOf = (location: string) => join(SRC, `${location}.ts`)
 /** `@/…` and relative specifiers as a path under `src` without extension; packages yield null. */

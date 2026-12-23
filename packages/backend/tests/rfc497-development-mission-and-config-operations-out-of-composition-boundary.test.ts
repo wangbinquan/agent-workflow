@@ -17,10 +17,10 @@
 // 覆盖范围（C12）：① ④ 读全部生产文件（语料下限 3,000）、全部用例（语料下限 2,500）与仓库根的 e2e，先按名字或路径文本筛、再逐个解析
 // AST；② ③ ⑤ 读两个 composition 文件、`composition.ts` 与三个新文件。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { sourceUnit } from './architecture/census'
+import { repositoryText, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
@@ -148,12 +148,7 @@ function walk(dir: string): string[] {
 const PRODUCTION = walk(SRC)
 const TEST_FILES = walk(join(BACKEND, 'tests'))
 const E2E_FILES = walk(join(REPO, 'e2e'))
-const TEXTS = new Map<string, string>()
-const text = (path: string) => {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = readFileSync(path, 'utf8')))
-  return content
-}
+const text = repositoryText
 const srcPath = (abs: string) => slash(relative(SRC, abs)).replace(/\.tsx?$/, '')
 const sourceOf = (location: string) => join(SRC, `${location}.ts`)
 /** `@/…` and relative specifiers as a path under `src` without extension; packages yield null. */

@@ -463,6 +463,8 @@ const SINGLE_ENGINE_CONSTRUCTION = /\bcreateInMemoryDb\(|\bnew Database\(/g
  * 单引擎构造，只是推迟到子进程。不数它等于给「把单引擎测试搬进字符串」开一个后门。
  */
 function countCallSites(rel: string, text: string): number {
+  // 三种命中都要求文本里有这两个名字之一（转义写法照常解析）；其余文件不必解析。
+  if (!/\bcreateInMemoryDb\b|\bDatabase\b|\\[ux]/.test(text)) return 0
   const source = sourceUnit(rel, text).source
   let hits = 0
   const visit = (node: ts.Node): void => {

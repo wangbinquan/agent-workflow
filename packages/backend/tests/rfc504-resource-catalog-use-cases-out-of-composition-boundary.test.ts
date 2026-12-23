@@ -21,10 +21,10 @@
 // 再逐个解析 AST；② ④ 另读四个组合文件、resource-catalog 的 `composition.ts`、bootstrap 的两个文件与新位置。前端（`packages/frontend`）
 // 不在语料内：它那份同名的 `ResourcePackageExportFence` 是 HTTP 客户端自己的类型。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { sourceUnit } from './architecture/census'
+import { repositoryText, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
@@ -169,12 +169,7 @@ function walk(dir: string): string[] {
 const PRODUCTION = walk(SRC)
 const TEST_FILES = walk(join(BACKEND, 'tests'))
 const E2E_FILES = walk(join(REPO, 'e2e'))
-const TEXTS = new Map<string, string>()
-const text = (path: string) => {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = readFileSync(path, 'utf8')))
-  return content
-}
+const text = repositoryText
 const srcPath = (abs: string) => slash(relative(SRC, abs)).replace(/\.tsx?$/, '')
 const corpusPath = (abs: string) => slash(relative(REPO, abs))
 const sourceOf = (location: string) => join(SRC, `${location}.ts`)

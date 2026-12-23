@@ -39,7 +39,7 @@ import {
   localNativeSystemAgentRunProviders,
   localTaskAgentRunProviders,
 } from '@/bootstrap/runFamilyProviders'
-import { repoTsFiles, sourceUnit } from './architecture/census'
+import { repositoryText, repoTsFiles, sourceUnit } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const SHARED_SRC = resolve(SRC, '..', '..', 'shared', 'src')
@@ -53,12 +53,7 @@ function walk(dir: string): string[] {
 }
 const filesOf = (dir: string) => walk(join(SRC, dir)).map((path) => slash(relative(SRC, path)))
 
-const TEXTS = new Map<string, string>()
-function sourceText(path: string): string {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = read(path)))
-  return content
-}
+const sourceText = (path: string) => repositoryText(join(SRC, path))
 
 /** Static and dynamic module specifiers of a file (type-only included), resolved to `src`-relative paths. */
 function specifiers(path: string, text: string): string[] {

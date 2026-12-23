@@ -9,7 +9,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
-import { cachedSourceUnit } from './architecture/census'
+import { repositoryText } from './architecture/census'
 import { sourcePathReads } from './architecture/sourcePathReads'
 import ts from 'typescript'
 import { toPortableRelativePath } from '@/platform/execution/local/platformExec'
@@ -39,6 +39,23 @@ const TRACKED_MODIFIERS = new Set([
 const FORBIDDEN_MODIFIERS = new Set(['only', 'todo', 'fixme', 'fail'])
 const CONDITIONAL_SKIP_MODIFIERS = new Set(['skip', 'skipIf', 'runIf', 'if'])
 const FORBIDDEN_ALIASES = new Set(['fit', 'fdescribe', 'ftest', 'xit', 'xdescribe', 'xtest'])
+/**
+ * A text without a match cannot hold a modifier, an alias or a gate, so its file is not parsed: about 430 of 5,400 files
+ * are. White space and comments may stand before a name; a name written with an escape always means parsing.
+ */
+const MODIFIER_HINT = (() => {
+  const trivia = String.raw`(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*\n)*`
+  const names = [...TRACKED_MODIFIERS].join('|')
+  return new RegExp(
+    [
+      String.raw`\.${trivia}(?:${names})\b`,
+      String.raw`\[${trivia}['"](?:(?:${names})['"]|[^'"\n]*\\)`,
+      String.raw`\b(?:${[...FORBIDDEN_ALIASES].join('|')})\b`,
+      'RUN_',
+      String.raw`\\u`,
+    ].join('|'),
+  )
+})()
 
 // These suites require an explicit external fixture, live runtime, network,
 // or opt-in visual/chaos environment. Any addition/removal changes this exact
@@ -292,20 +309,18 @@ function rootTestApi(expr: ts.Expression): string | null {
 function parseTestModifiers(
   file: string,
   sourceText: string,
-  preParsed?: ts.SourceFile,
 ): { modifiers: TestModifierUse[]; aliases: TestModifierUse[]; gates: OptInGateUse[] } {
   const modifiers: TestModifierUse[] = []
   const aliases: TestModifierUse[] = []
   const gates: OptInGateUse[] = []
-  const source =
-    preParsed ??
-    ts.createSourceFile(
-      file,
-      sourceText,
-      ts.ScriptTarget.Latest,
-      true,
-      file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-    )
+  if (!MODIFIER_HINT.test(sourceText)) return { modifiers, aliases, gates }
+  const source = ts.createSourceFile(
+    file,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
 
   const visit = (node: ts.Node): void => {
     const gate = optInGateName(node)
@@ -347,7 +362,6 @@ interface CachedTestFileEntry {
   readonly absolute: string
   readonly portableRel: string
   readonly text: string
-  readonly preParsed?: ts.SourceFile
 }
 
 let cachedTestFileInventory: readonly CachedTestFileEntry[] | null = null
@@ -357,12 +371,7 @@ function getTestFileInventory(): readonly CachedTestFileEntry[] {
   const entries: CachedTestFileEntry[] = []
   for (const absolute of TEST_ROOTS.filter((root) => existsSync(root)).flatMap(listTestFiles)) {
     const portableRel = toPortableRelativePath(relative(REPO_ROOT, absolute))
-    if (/\.[cm]?tsx?$/.test(absolute)) {
-      const unit = cachedSourceUnit(absolute, REPO_ROOT)
-      entries.push({ absolute, portableRel, text: unit.text, preParsed: unit.source })
-    } else {
-      entries.push({ absolute, portableRel, text: readFileSync(absolute, 'utf8') })
-    }
+    entries.push({ absolute, portableRel, text: repositoryText(absolute) })
   }
   cachedTestFileInventory = entries
   return entries
@@ -385,7 +394,7 @@ function collectTestModifiers(): {
     // as both missing and unexpected, which reads like a mass regression rather
     // than a separator. The counts were right all along; only the spelling was
     // not, so the path is normalized once, here, where it becomes a key.
-    const parsed = parseTestModifiers(entry.portableRel, entry.text, entry.preParsed)
+    const parsed = parseTestModifiers(entry.portableRel, entry.text)
     modifiers.push(...parsed.modifiers)
     aliases.push(...parsed.aliases)
     gates.push(...parsed.gates)
@@ -422,6 +431,31 @@ describe('repository test-suite policy', () => {
     )
     expect(probe.aliases.map(({ modifier }) => modifier)).toEqual(['fit'])
     expect(probe.gates.map(({ gate }) => gate)).toEqual(['RUN_DIRECT_PROBE', 'RUN_BRACKET_PROBE'])
+  })
+
+  // RFC-294 R50: files whose text has no hint of a modifier, alias or gate are not parsed. Each text below holds exactly
+  // one of them, so a hint that is too narrow loses it.
+  test('the text check before parsing misses no spelling of a modifier, an alias or a gate', () => {
+    const found = (text: string) => {
+      const { modifiers, aliases, gates } = parseTestModifiers('policy-probe.test.ts', text)
+      return [
+        ...modifiers.map(({ modifier }) => modifier),
+        ...aliases.map(({ modifier }) => modifier),
+        ...gates.map(({ gate }) => gate),
+      ]
+    }
+    expect(found("test.skip('a', () => {})")).toEqual(['skip'])
+    expect(found("test\n  // the reason\n  .only('a', () => {})")).toEqual(['only'])
+    expect(found("describe./* a * b */todo('a')")).toEqual(['todo'])
+    expect(found("test. // the reason\n  fixme('a')")).toEqual(['fixme'])
+    expect(found("test['fail']('a', () => {})")).toEqual(['fail'])
+    expect(found(`test[ /* a */ "runIf"](true)('a', () => {})`)).toEqual(['runIf'])
+    expect(found("test['sk\\ip']('a', () => {})")).toEqual(['skip'])
+    expect(found("test.\\u0073kip('a', () => {})")).toEqual(['skip'])
+    expect(found("xit ('a', () => {})")).toEqual(['xit'])
+    expect(found('const on = process.env.RUN_PROBE')).toEqual(['RUN_PROBE'])
+    expect(found("const on = process.env['RUN\\x5fPROBE']")).toEqual(['RUN_PROBE'])
+    expect(found("test('skip only', () => { if (todo) fail() })")).toEqual([])
   })
 
   test('focused and unresolved test declarations are forbidden', () => {

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import ts from 'typescript'
-import { backendTestUnits, backendUnits } from './architecture/census'
+import { backendTestUnits, backendUnits, type SourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const BACKEND = resolve(import.meta.dir, '..')
@@ -29,14 +29,26 @@ const RETIRED_MODULES = [
   '@/modules/identity-access/infrastructure/legacyUserService',
 ]
 
+/** A text without a match cannot refer to a retired name, so its file is not parsed; an escaped name always means parsing. */
+const RETIRED_HINT = new RegExp(
+  [
+    ...RETIRED_IDENTIFIERS,
+    ...RETIRED_MODULES.map((path) => path.slice('@/'.length)),
+    String.raw`\\u`,
+    String.raw`\b(?:from|import)\s*\(?\s*['"][^'"\n]*\\`,
+  ].join('|'),
+)
+
 function isRetiredModule(specifier: string): boolean {
   const normalized = specifier.replace(/^(?:\.\.\/)+src\//, '@/').replace(/\.ts$/, '')
   return RETIRED_MODULES.includes(normalized)
 }
 
-function retiredReferences(text: string, preParsed?: ts.SourceFile): string[] {
-  const source = preParsed ?? ts.createSourceFile('fixture.ts', text, ts.ScriptTarget.Latest, true)
+function retiredReferences(text: string, unit?: SourceUnit): string[] {
   const found: string[] = []
+  if (!RETIRED_HINT.test(text)) return found
+  const source =
+    unit?.source ?? ts.createSourceFile('fixture.ts', text, ts.ScriptTarget.Latest, true)
   function visit(node: ts.Node): void {
     if (ts.isIdentifier(node) && RETIRED_IDENTIFIERS.has(node.text)) found.push(node.text)
     if (
@@ -73,7 +85,7 @@ describe('RFC-395 II-pre deletion locks', () => {
         const rel = unit.path.startsWith(BACKEND_PREFIX)
           ? unit.path.slice(BACKEND_PREFIX.length)
           : unit.path
-        return retiredReferences(unit.text, unit.source).map((name) => `${rel}: ${name}`)
+        return retiredReferences(unit.text, unit).map((name) => `${rel}: ${name}`)
       }),
     ).toEqual([])
   }, 60_000)
@@ -94,6 +106,12 @@ describe('RFC-395 II-pre deletion locks', () => {
       '@/modules/identity-access/infrastructure/legacyUserService',
     ])
     expect(retiredReferences("// startTask()\nconst historical = 'getTaskNodeRuns';")).toEqual([])
+    // RFC-294 R50: a file is parsed only when its text can hold a retired name; an escaped spelling still counts.
+    expect(retiredReferences('\\u0073tartTask()')).toEqual(['startTask'])
+    expect(retiredReferences("import '@/services/\\x67c'")).toEqual(['@/services/gc'])
+    expect(retiredReferences("await import('../src/services/us\\ers.ts')")).toEqual([
+      '../src/services/users.ts',
+    ])
   })
 
   test('the GC and user compatibility modules stay deleted; the process lease is a platform leaf', () => {

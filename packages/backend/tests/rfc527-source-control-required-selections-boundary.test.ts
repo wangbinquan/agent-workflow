@@ -13,9 +13,10 @@
 import { wsRef } from './helpers/workspaceRefs'
 import { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
 import { openApplicationWork } from './helpers/applicationWorkFixture'
+import { repositoryText, sourceUnit } from './architecture/census'
 import { describe, expect, test } from 'bun:test'
 import { createRepoImportRealtimeTopic } from '@/modules/source-control/composition'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
@@ -40,8 +41,7 @@ import {
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, source: string) =>
-  ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
+const parse = (path: string, source: string) => sourceUnit(path, source).source
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
   return readdirSync(dir, { withFileTypes: true })
@@ -53,12 +53,7 @@ function walk(dir: string): string[] {
     })
 }
 const PRODUCTION = walk(SRC)
-const TEXTS = new Map<string, string>()
-const text = (path: string) => {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = readFileSync(path, 'utf8')))
-  return content
-}
+const text = repositoryText
 const srcPath = (path: string) => slash(relative(SRC, path)).replace(/\.tsx?$/, '')
 /** The corpus tests read every production file; the first read is cold. */
 const CORPUS_TIMEOUT = 30_000

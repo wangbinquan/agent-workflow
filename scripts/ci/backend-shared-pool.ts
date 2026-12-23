@@ -849,7 +849,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (186 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (187 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -983,6 +983,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc513-code-history-and-package-recovery-throws-out-of-composition-boundary.test.ts',
   'packages/backend/tests/rfc514-task-execution-composition-try-throw-out-boundary.test.ts',
   'packages/backend/tests/rfc516-module-root-runtime-logic-out-boundary.test.ts',
+  'packages/backend/tests/rfc523-intent-code-history-memory-required-selections-boundary.test.ts',
   'packages/backend/tests/rfc541-maintenance-worker-effect-modules-boundary.test.ts',
   'packages/backend/tests/rfc542-persistence-handle-side-tables-boundary.test.ts',
   'packages/backend/tests/rfc544-demo-seed-and-agent-templates-out-of-services-boundary.test.ts',
@@ -1549,7 +1550,7 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/transition-cas-route-409.test.ts',
 ] as const)
 
-/** RFC-704 T2a: Subset of SQLITE_INMEMORY_BATCH_POOL_FILES reading the shared TS/file corpus (20 files). */
+/** RFC-704 T2a: Subset of SQLITE_INMEMORY_BATCH_POOL_FILES reading the shared TS/file corpus (21 files). */
 export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
   'packages/backend/tests/architecture/rfc379-daemon-lifecycle-guard.test.ts',
@@ -1558,6 +1559,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc476-task-delete-and-review-queue-owners.test.ts',
   'packages/backend/tests/rfc480-te-collaboration-public-lock.test.ts',
   'packages/backend/tests/rfc507-graph-development-evidence-acceptance-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc525-resource-catalog-required-selections-boundary.test.ts',
   'packages/backend/tests/rfc529-module-interval-timers-boundary.test.ts',
   'packages/backend/tests/rfc533-session-child-task-budget-boundary.test.ts',
   'packages/backend/tests/rfc537-database-after-commit-pump-boundary.test.ts',
@@ -1573,7 +1575,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1456 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1457 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1597,6 +1599,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/api-tasks-alerts.test.ts',
   'packages/backend/tests/api-tasks-diagnose.test.ts',
   'packages/backend/tests/api-tasks-repair.test.ts',
+  'packages/backend/tests/architecture/rfc294-guard-corpus-sharing.test.ts',
   'packages/backend/tests/architecture/rfc317-permission-domain-ownership.test.ts',
   'packages/backend/tests/architecture/rfc317-route-contract-oracle.test.ts',
   'packages/backend/tests/architecture/rfc317-route-gate-exemptions.test.ts',
@@ -3033,8 +3036,9 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/zod4-contracts.test.ts',
 ] as const)
 
-/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (82 files). */
+/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (87 files). */
 export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
+  'packages/backend/tests/architecture/rfc294-guard-corpus-sharing.test.ts',
   'packages/backend/tests/architecture/rfc395-v1-frozen-source.test.ts',
   'packages/backend/tests/architecture/rfc721-single-error-family-boundary.test.ts',
   'packages/backend/tests/architecture/rfc725-source-control-public-operations-boundary.test.ts',
@@ -3074,6 +3078,10 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc518-hosted-implementations-out-of-composition-boundary.test.ts',
   'packages/backend/tests/rfc519-hosted-implementations-out-of-composition-boundary.test.ts',
   'packages/backend/tests/rfc520-shared-resource-package-runtime-boundary.test.ts',
+  'packages/backend/tests/rfc522-employee-and-event-center-required-selections-boundary.test.ts',
+  'packages/backend/tests/rfc524-system-operations-development-automation-required-selections-boundary.test.ts',
+  'packages/backend/tests/rfc526-task-execution-required-selections-boundary.test.ts',
+  'packages/backend/tests/rfc527-source-control-required-selections-boundary.test.ts',
   'packages/backend/tests/rfc528-standalone-maintenance-worker-effects-boundary.test.ts',
   'packages/backend/tests/rfc530-task-execution-module-construction-boundary.test.ts',
   'packages/backend/tests/rfc531-deployment-selection-semantic-slots-boundary.test.ts',
@@ -3119,10 +3127,11 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (649 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (650 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
+  'packages/backend/tests/architecture/rfc294-guard-corpus-sharing.test.ts',
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-permission-domain-ownership.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',

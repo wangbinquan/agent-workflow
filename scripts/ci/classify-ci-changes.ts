@@ -203,6 +203,7 @@ export const IMPORTED_FRONTEND_TEST_FILES: readonly string[] = Object.freeze([] 
  * all changed test files were deleted), locked by AST guard in `rfc629-ci-optimization-invariants.test.ts`.
  */
 export const BACKEND_TEST_META_GUARD_FILES = Object.freeze([
+  'packages/backend/tests/architecture/rfc294-guard-corpus-sharing.test.ts',
   'packages/backend/tests/architecture/rfc349-postgresql-surface-guard.test.ts',
   'packages/backend/tests/architecture/rfc359-w5-postgresql-fake-runtime.test.ts',
   'packages/backend/tests/architecture/rfc359-w5-provider-pair-conformance.test.ts',

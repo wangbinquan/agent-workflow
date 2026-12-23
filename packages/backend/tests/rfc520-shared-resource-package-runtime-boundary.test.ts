@@ -9,13 +9,13 @@
 //
 // 覆盖范围（C12）：① 读全部生产文件（语料下限 3,000）。资源包 apply 的端到端行为由既有的 RFC-349 / RFC-359 用例覆盖。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
 import { createResourceAuthorityRegistry } from '@/modules/resource-catalog/application/participants/resourceAuthorityRegistry'
 import { composeResourcePackageRuntime } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
-import { sourceUnit } from './architecture/census'
+import { repositoryText, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -48,12 +48,7 @@ function walk(dir: string): string[] {
   })
 }
 const PRODUCTION = walk(SRC)
-const TEXTS = new Map<string, string>()
-const text = (path: string) => {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = readFileSync(path, 'utf8')))
-  return content
-}
+const text = repositoryText
 const srcPath = (abs: string) => slash(relative(SRC, abs)).replace(/\.tsx?$/, '')
 /** The argument texts (whitespace and trailing commas removed) of every call of `name` in the file. */
 function callArguments(path: string, source: string, name: string): string[][] {

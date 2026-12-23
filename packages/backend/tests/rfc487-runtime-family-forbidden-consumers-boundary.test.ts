@@ -32,7 +32,7 @@ import { distillRuntimeProfile } from '@/modules/memory/application/distill/dist
 import { describeEachProvider } from './helpers/eachProvider'
 import { runtimeManagementDistillRuntimes } from './helpers/memoryDistill'
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
-import { repoTsFiles, sourceUnit } from './architecture/census'
+import { repositoryText, repoTsFiles, sourceUnit } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const slash = (path: string) => path.split('\\').join('/')
@@ -119,13 +119,8 @@ function runtimesTableReads(path: string, text: string): string[] {
   return out
 }
 
-const TEXTS = new Map<string, string>()
 /** A production file's text, read once for all the whole-corpus declaration scans below. */
-function sourceText(path: string): string {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = read(path)))
-  return content
-}
+const sourceText = (path: string) => repositoryText(join(SRC, path))
 
 /**
  * Every production declaration of `name` (function, interface or type alias), as `src`-relative paths. Only a file whose

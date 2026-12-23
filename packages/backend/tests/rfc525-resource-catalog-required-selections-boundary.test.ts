@@ -8,7 +8,7 @@
 // ④ 测试助手与此前回落相同：给了原样交出；缺安装器又缺插件属主时照旧拒绝；维护场景两项都给仍报冲突。
 // 均带负对照。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -17,12 +17,12 @@ import {
   composeStandaloneSkillVersionCommitParticipantFactory,
   standaloneResourcePackageProviderSelections,
 } from './helpers/resourceCatalog'
+import { repositoryText, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, source: string) =>
-  ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
+const parse = (path: string, source: string) => sourceUnit(path, source).source
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
   return readdirSync(dir, { withFileTypes: true })
@@ -34,12 +34,7 @@ function walk(dir: string): string[] {
     })
 }
 const PRODUCTION = walk(SRC)
-const TEXTS = new Map<string, string>()
-const text = (path: string) => {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = readFileSync(path, 'utf8')))
-  return content
-}
+const text = repositoryText
 const srcPath = (path: string) => slash(relative(SRC, path)).replace(/\.tsx?$/, '')
 /** The corpus test reads every production file; the first read is cold. */
 const CORPUS_TIMEOUT = 30_000

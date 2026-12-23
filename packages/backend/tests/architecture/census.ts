@@ -11,8 +11,8 @@
 //
 // 本模块**不含断言**，纯函数 + 文件系统读取，root 由调用方传入（不读 env，
 // 避免再造一个 env 型 test seam）。
-import { readdirSync, readFileSync, statSync, type Dirent } from 'node:fs'
-import { posix, relative, resolve } from 'node:path'
+import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from 'node:fs'
+import { isAbsolute, posix, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { referencedPersistenceTables, tableOwnerContext } from './tableOwnership'
 
@@ -205,23 +205,68 @@ export function portable(path: string): string {
 
 const sourceUnitTextCache = new Map<string, SourceUnit>()
 
+function parseTree(portablePath: string, text: string): ts.SourceFile {
+  return ts.createSourceFile(
+    portablePath,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    portablePath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+}
+
+/**
+ * A file of the repository. The trees of `packages/<name>/src` stay in memory, because dozens of guards walk them. A
+ * test or e2e file is walked by a scanner or two, and keeping all of those trees took 1.1 GB: its tree is parsed when a
+ * guard asks for it and may be collected afterwards.
+ */
+function repositoryUnit(portablePath: string, text: string): SourceUnit {
+  if (/^packages\/[^/]+\/src\//.test(portablePath)) {
+    return { path: portablePath, text, source: parseTree(portablePath, text) }
+  }
+  let tree: WeakRef<ts.SourceFile> | undefined
+  return {
+    path: portablePath,
+    text,
+    get source() {
+      const kept = tree?.deref()
+      if (kept !== undefined) return kept
+      const parsed = parseTree(portablePath, text)
+      tree = new WeakRef(parsed)
+      return parsed
+    },
+  }
+}
+
+/**
+ * `text` parsed as the file at `path`.
+ *
+ * Guards spell one repository file in several ways (`repositoryUnitFor` lists them). As long as `text` is the file's own
+ * text, every spelling shares the tree of the repository file, whose own name stays repo-relative. Only an edited copy
+ * (a negative control) or a made-up file gets a tree of its own, and an edited copy never takes the repository file's
+ * place in the cache. One tree per spelling added up to 1 GB to a CI process that runs 90 guards (RFC-294 review
+ * 2026-12-22, R50).
+ */
 export function sourceUnit(path: string, text: string): SourceUnit {
   const portablePath = portable(path)
   const cached = sourceUnitTextCache.get(portablePath)
   if (cached !== undefined && cached.text === text) return cached
-  const unit: SourceUnit = {
-    path: portablePath,
-    text,
-    source: ts.createSourceFile(
-      portablePath,
-      text,
-      ts.ScriptTarget.Latest,
-      true,
-      portablePath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-    ),
+  const file = repositoryUnitFor(portablePath)
+  if (file?.text === text) {
+    if (file.path === portablePath) return file
+    const respelled: SourceUnit = {
+      path: portablePath,
+      text: file.text,
+      get source() {
+        return file.source
+      },
+    }
+    sourceUnitTextCache.set(portablePath, respelled)
+    return respelled
   }
-  // Cache canonical-looking relative/repo paths without growing unbounded on synthetic fixtures.
-  if (sourceUnitTextCache.size < 12_000) {
+  const unit: SourceUnit = { path: portablePath, text, source: parseTree(portablePath, text) }
+  // Cache made-up paths without growing unbounded on synthetic fixtures.
+  if (file === undefined && sourceUnitTextCache.size < 12_000) {
     sourceUnitTextCache.set(portablePath, unit)
   }
   return unit
@@ -230,8 +275,8 @@ export function sourceUnit(path: string, text: string): SourceUnit {
 /**
  * A per-file scan, computed once per parsed file. A guard's negative controls hand the corpus back with one or two files
  * edited and every other `SourceUnit` unchanged, so only the edited files are walked again. Walking all ~3,000 files for
- * every control is what took RFC-711's guard past its limit on macOS and added up to 3.7 GB to the peak of the CI process
- * RFC-710's guard shares with 90 others (RFC-294 review 2026-12-22, F59 / F60). The scan may read its own file only.
+ * every control is what took RFC-711's guard past its limit on macOS (RFC-294 review 2026-12-22, F59 / F60). The scan may
+ * read its own file only.
  */
 export function scanOncePerUnit<T>(scan: (unit: SourceUnit) => T): (unit: SourceUnit) => T {
   const results = new WeakMap<SourceUnit, { readonly value: T }>()
@@ -271,6 +316,7 @@ const canonicalPackageUnitsCache = new Map<
 >()
 const canonicalDirTsFilesCache = new Map<string, readonly string[]>()
 const canonicalUnitByAbsPathCache = new Map<string, SourceUnit>()
+const canonicalTextCache = new Map<string, string>()
 const canonicalSubdirUnitsCache = new Map<string, readonly SourceUnit[]>()
 let canonicalBackendTestUnitsCache: readonly SourceUnit[] | undefined
 const importEdgesCache = new WeakMap<SourceUnit, readonly ImportEdge[]>()
@@ -297,6 +343,51 @@ export function repoTsFiles(dir: string, repoRoot: string = CANONICAL_REPO_ROOT)
 }
 
 /**
+ * The text of a repository file, read once per process; paths outside the repository are always read fresh.
+ *
+ * A guard that scans every production, test and e2e file must read through this instead of keeping a map of its own: the
+ * guards share one process in CI, and each private copy of those texts held 145 MB until the process ended (RFC-294
+ * review 2026-12-22, R50). `rfc294-guard-corpus-sharing.test.ts` rejects a new private copy.
+ */
+export function repositoryText(absPath: string): string {
+  const resolvedPath = resolve(absPath)
+  if (!isInsideCanonicalRepo(resolvedPath)) return readFileSync(resolvedPath, 'utf8')
+  let text = canonicalTextCache.get(resolvedPath)
+  if (text === undefined) {
+    text = readFileSync(resolvedPath, 'utf8')
+    canonicalTextCache.set(resolvedPath, text)
+  }
+  return text
+}
+
+const CANONICAL_PORTABLE_PREFIX = portable(CANONICAL_REPO_PREFIX)
+
+/** What a guard may leave out of the path of a backend file; the extension may be left out as well. */
+const REPOSITORY_BASES = [
+  '',
+  'packages/backend/src/',
+  'packages/backend/tests/',
+  'packages/backend/',
+] as const
+
+/** The repository file a guard means by `path` (repo-relative, absolute, or without a base above), if there is one. */
+function repositoryUnitFor(path: string): SourceUnit | undefined {
+  const inside = path.startsWith(CANONICAL_PORTABLE_PREFIX)
+  const name = inside ? path.slice(CANONICAL_PORTABLE_PREFIX.length) : path
+  if (!inside && isAbsolute(name)) return undefined
+  const extensions = /\.[cm]?tsx?$/.test(name) ? [''] : ['.ts', '.tsx']
+  for (const base of inside ? [''] : REPOSITORY_BASES) {
+    for (const extension of extensions) {
+      const file = resolve(CANONICAL_REPO_ROOT, `${base}${name}${extension}`)
+      const known = canonicalUnitByAbsPathCache.get(file)
+      if (known !== undefined) return known
+      if (isInsideCanonicalRepo(file) && existsSync(file)) return cachedSourceUnit(file)
+    }
+  }
+  return undefined
+}
+
+/**
  * RFC-690 P0-3: Process-cached single-file `SourceUnit` reader for canonical repository files.
  * Intentionally NOT listed in `CORPUS_ENUMERATION_CALLEES` (single-file reader, not a corpus walk).
  * Non-canonical paths always read and parse fresh.
@@ -310,9 +401,9 @@ export function cachedSourceUnit(
   if (resolvedRoot === CANONICAL_REPO_ROOT && isInsideCanonicalRepo(resolvedPath)) {
     const cached = canonicalUnitByAbsPathCache.get(resolvedPath)
     if (cached !== undefined) return cached
-    const built = sourceUnit(
+    const built = repositoryUnit(
       portable(relative(resolvedRoot, resolvedPath)),
-      readFileSync(resolvedPath, 'utf8'),
+      repositoryText(resolvedPath),
     )
     canonicalUnitByAbsPathCache.set(resolvedPath, built)
     return built

@@ -7,17 +7,17 @@
 // ③ 两个测试助手给出与此前缺省相同的选择：数字员工的三个工厂与实参逐个相同（语法树），事件中心的观察者以原文错误拒绝、自定义观察者工厂是
 //    本机实现。带负对照。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
 import { standaloneEventCenterSelections } from './helpers/eventCenter'
+import { repositoryText, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, source: string) =>
-  ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
+const parse = (path: string, source: string) => sourceUnit(path, source).source
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
@@ -30,12 +30,7 @@ function walk(dir: string): string[] {
     })
 }
 const PRODUCTION = walk(SRC)
-const TEXTS = new Map<string, string>()
-const text = (path: string) => {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = readFileSync(path, 'utf8')))
-  return content
-}
+const text = repositoryText
 /** The corpus test reads every production file; the first read is cold (CI shards measured 6.3 s against the default 5 s). */
 const CORPUS_TIMEOUT = 30_000
 const srcPath = (path: string) => slash(relative(SRC, path)).replace(/\.tsx?$/, '')

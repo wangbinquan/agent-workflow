@@ -36,14 +36,13 @@ import {
   opencodeDriverPath,
   opencodeProbePath,
 } from '../../../scripts/release-upgrade/lib/model'
-import { sourceUnit } from './architecture/census'
+import { repositoryText, sourceUnit } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const REPO_ROOT = resolve(SRC, '..', '..', '..')
 const RM = 'modules/runtime-management'
 const DRIVERS = `${RM}/infrastructure/drivers`
 const slash = (path: string) => path.split('\\').join('/')
-const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
 const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 function walk(dir: string, pattern = /\.[cm]?tsx?$/): string[] {
@@ -56,12 +55,7 @@ function walk(dir: string, pattern = /\.[cm]?tsx?$/): string[] {
 const filesOf = (dir: string, pattern?: RegExp) =>
   walk(join(SRC, dir), pattern).map((path) => slash(relative(SRC, path)))
 
-const TEXTS = new Map<string, string>()
-function sourceText(path: string): string {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = read(path)))
-  return content
-}
+const sourceText = (path: string) => repositoryText(join(SRC, path))
 
 /** Static and dynamic module specifiers of a file (type-only included), resolved to `src`-relative paths. */
 function specifiers(path: string, text: string): string[] {

@@ -13,10 +13,10 @@
 // 覆盖范围（C12）：① ③ 读全部生产文件（语料下限 3,000）与全部用例（语料下限 2,500），先按名字或路径文本筛、再逐个解析 AST；② ④ 读
 // 两个旧文件与四个新文件。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { sourceUnit } from './architecture/census'
+import { repositoryText, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -100,12 +100,7 @@ function walk(dir: string): string[] {
 }
 const PRODUCTION = walk(SRC)
 const TEST_FILES = walk(TESTS)
-const TEXTS = new Map<string, string>()
-const text = (path: string) => {
-  let content = TEXTS.get(path)
-  if (content === undefined) TEXTS.set(path, (content = readFileSync(path, 'utf8')))
-  return content
-}
+const text = repositoryText
 const srcPath = (abs: string) => slash(relative(SRC, abs)).replace(/\.tsx?$/, '')
 
 /** Declared top-level names of a source text (function, class, interface, type alias, enum, const / let). */

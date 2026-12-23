@@ -163,13 +163,14 @@ export function movedSqlReads(text: string): { table: string; column?: string }[
   return findings
 }
 
+/** `unit` gives the tree of a repository file; it is asked for only when the text can hold a finding. */
 export function directFixtureReads(
   path: string,
   text: string,
-  preParsed?: ts.SourceFile,
+  unit?: { readonly source: ts.SourceFile },
 ): FixtureReadFinding[] {
   if (!DIRECT_READ_PREFILTER_RE.test(text)) return []
-  const source = preParsed ?? ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+  const source = unit?.source ?? ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
   const aliases = new Map<string, string>(fixtureTableSymbols.map((name) => [name, name]))
   const variables = new Map<string, ts.Expression>()
   const columnAliases = new Map<string, { table: string; property: string }>()
