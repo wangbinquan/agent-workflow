@@ -1,35 +1,16 @@
-// RFC-664 (RFC-294 S17 batch 8) — locks eleven table crossings closed.
+// RFC-664 (RFC-294 S17 batch 8) — repository locations, sealed URLs and the employee rows are read and written by their owners.
 //
-// Development automation read source control's `cached_repos` in four files (the employee workspace's and the platform work
-// items' repository local path, the baseline / repository-facts location read, the mission MR view's redacted URL) and
-// read and wrote four digital employee tables in its two employee persistence files; system operations' doctor read
-// `cached_repos.url_enc` with raw SQL on its native handle (system-operations → source-control is not an offered edge).
-// RFC-664 moves every statement to its owner — digital employee `employeeCaseWorkspaceRows` / `employeePlatformWorkItemRows`,
-// source control's repository read (`localPath` beside RFC-655's `redactedUrl`) and `listSealedRepositoryUrls`; each
-// consumer declares its own port and bootstrap binds the owner (`bootstrap/developmentEmployeeStores.ts`, the development
-// automation bundle, `bootstrap/doctorDiagnostics.ts`). This guard:
-//   · keeps the eleven (table, file) keys out of the module ledger — the rfc317 gate equates the live crossings with the
-//     ledger and its opening snapshot with the ledger (RFC-661), so they are not live anywhere — and runs the negative
-//     control on the changed files alone (the references put back, an owner file copied into a consumer, the repository
-//     location put into digital employee, the sealed-URL statement put back into system operations);
-//   · locks the wiring: every new dependency is required, bootstrap hands the owner reads, the session's "facts changed"
-//     sink reaches the approval writes (RFC-633 §2.3 / D7);
-//   · proves on both providers that the owners run the removed statements (inlined below as the oracle): same SQL and
-//     values, same rows and order, the same two-statement current workspace, the approval saga's read-back in its own
-//     transaction, the publication's two updates rolled back with an enclosing transaction, and the doctor's sealed URLs.
+// Behaviour on both providers: the owners run the removed statements (inlined below as the oracle) — same SQL and values, same
+// rows and order, the same two-statement current workspace, the approval saga's read-back in its own transaction, the
+// publication's two updates rolled back with an enclosing transaction, and the doctor's sealed URLs. Source: every new dependency
+// is required, and bootstrap binds the owners — the session's "facts changed" sink reaches the approval writes
+// (RFC-633 §2.3 / D7; `WIRING`, with a control).
+// That no other module references the five tables is rfc317-table-ownership's rule.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { and, desc, eq } from 'drizzle-orm'
-import { sourceUnit } from './architecture/census'
-import {
-  crossingKey as key,
-  crossingsIn as crossings,
-  moduleUnit,
-  MODULE_LEDGER_KEYS as ledgerKeys,
-  referencedTables,
-} from './helpers/closedTableCrossings'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 import type { DevelopmentAutomationCompositionOptions } from '@/modules/development-automation/composition'
 import type { DevelopmentMissionOperationCompositionOptions } from '@/modules/development-automation/composition/missionOperations'
@@ -60,6 +41,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { Paths } from '@/platform/configuration/installationPaths'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { openDb } from './helpers/sqliteDatabase'
 import type { Database } from 'bun:sqlite'
@@ -68,52 +50,8 @@ const scopedEnv = useScopedEnv()
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
-const MODULES = `${SRC}modules/`
 const T0 = 1_700_000_000_000
-
-const DA_PLATFORM = 'development-automation/infrastructure/employeePlatformWorkItemPersistence.ts'
-const DA_WORKSPACE = 'development-automation/infrastructure/employeeWorkspacePersistence.ts'
-const BATCH = [
-  ['cachedRepos', DA_PLATFORM],
-  ['cachedRepos', DA_WORKSPACE],
-  ['cachedRepos', 'development-automation/infrastructure/gitBaselineReader.ts'],
-  ['cachedRepos', 'development-automation/infrastructure/missionReadModels.ts'],
-  ['cachedRepos', 'system-operations/infrastructure/local/doctorDiagnostics.ts'],
-  ['employeeApprovalSagas', DA_PLATFORM],
-  ['employeeCaseWorkspaces', DA_PLATFORM],
-  ['employeeCaseWorkspaces', DA_WORKSPACE],
-  ['employeeChangeCandidates', DA_PLATFORM],
-  ['employeeRoundWorkspaceStates', DA_PLATFORM],
-  ['employeeRoundWorkspaceStates', DA_WORKSPACE],
-] as const
-const OWNER_FILES = [
-  [
-    'digital-employee/infrastructure/employeeCaseWorkspaceRows.ts',
-    ['employeeCaseWorkspaces', 'employeeRoundWorkspaceStates'],
-  ],
-  [
-    'digital-employee/infrastructure/employeePlatformWorkItemRows.ts',
-    [
-      'employeeApprovalSagas',
-      'employeeCaseWorkspaces',
-      'employeeChangeCandidates',
-      'employeeRoundWorkspaceStates',
-    ],
-  ],
-  ['source-control/infrastructure/repositoryIdentityQueries.ts', ['cachedRepos']],
-  ['source-control/infrastructure/sealedRepositoryUrls.ts', ['cachedRepos']],
-] as const
-/** The consumers that now read no table at all (the two employee adapters, the baseline reader, the doctor). */
-const TABLELESS = [
-  DA_PLATFORM,
-  DA_WORKSPACE,
-  'development-automation/infrastructure/gitBaselineReader.ts',
-  'development-automation/infrastructure/repositoryFactsCollector.ts',
-  'system-operations/infrastructure/local/doctorDiagnostics.ts',
-] as const
-const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
-const compact = (text: string) => text.replace(/\s+/g, '')
 
 // Compile-time: every new dependency is required (an optional one would compile at a construction site that forgot it
 // and fail only when a workspace, a work item, a baseline, an MR link or the doctor first reaches for it). Effective under
@@ -169,139 +107,94 @@ const REQUIRED: readonly 'required'[] = [
   >,
 ]
 
-describe('RFC-664 — the eleven crossings stay closed', () => {
-  // RFC-661: not a live crossing anywhere follows from the rfc317 gate (live crossings = ledger = opening snapshot).
-  test('none of the eleven pairs is in the ledger; the consumers reference none of the five tables', () => {
-    expect(BATCH_KEYS.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-    for (const [table, file] of BATCH)
-      expect([file, referencedTables(moduleUnit(file)).includes(table)]).toEqual([file, false])
-    for (const file of TABLELESS)
-      expect([file, referencedTables(moduleUnit(file))]).toEqual([file, []])
-    // Positive control: each owner file references exactly its own tables and crosses nothing.
-    for (const [file, tables] of OWNER_FILES) {
-      const unit = moduleUnit(file)
-      expect([file, [...referencedTables(unit)].sort()]).toEqual([file, [...tables]])
-      expect([file, crossings([unit])]).toEqual([file, []])
-    }
-  })
-
-  test('negative control on the changed files: the references put back, owners copied, the location in digital employee', () => {
-    const probes = new Map<string, string>()
-    for (const [table, file] of BATCH)
-      probes.set(
-        file,
-        `${probes.get(file) ?? ''}\nimport { ${table} as rfc664${table} } from '@/db/schema'\nexport const rfc664Probe${table} = rfc664${table}`,
-      )
-    const corpus = [...probes].map(([file, probe]) => {
-      const unit = moduleUnit(file)
-      return sourceUnit(unit.path, unit.text + probe)
-    })
-    corpus.push(
-      sourceUnit(
-        `${MODULES}development-automation/infrastructure/rfc664Copy.ts`,
-        moduleUnit('digital-employee/infrastructure/employeePlatformWorkItemRows.ts').text,
-      ),
-      sourceUnit(
-        `${MODULES}system-operations/infrastructure/local/rfc664Copy.ts`,
-        moduleUnit('source-control/infrastructure/sealedRepositoryUrls.ts').text,
-      ),
-      // The repository's local path read inside digital employee (digital-employee → source-control is not offered).
-      sourceUnit(
-        `${MODULES}digital-employee/infrastructure/rfc664Location.ts`,
-        `import { tablesOf } from '@/platform/persistence/sessionTables'
-         export const location = (db: object) => tablesOf(db).cachedRepos.localPath`,
-      ),
-    )
-    const reported = new Set(crossings(corpus))
-    const expected = [
-      ...BATCH_KEYS,
-      'employeeApprovalSagas|development-automation/infrastructure/rfc664Copy.ts',
-      'employeeCaseWorkspaces|development-automation/infrastructure/rfc664Copy.ts',
-      'employeeChangeCandidates|development-automation/infrastructure/rfc664Copy.ts',
-      'employeeRoundWorkspaceStates|development-automation/infrastructure/rfc664Copy.ts',
-      'cachedRepos|system-operations/infrastructure/local/rfc664Copy.ts',
-      'cachedRepos|digital-employee/infrastructure/rfc664Location.ts',
-    ]
-    expect(expected.filter((pair) => !reported.has(pair))).toEqual([])
-    expect(expected.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-  })
-})
+const WIRING = {
+  // bootstrap hands the owners to each consumer, on the root handle
+  developmentEmployeeStores: {
+    at: 'bootstrap/developmentEmployeeStores.ts',
+    compact: true,
+    says: [
+      'caseWorkspaces:createEmployeeCaseWorkspaceRows(db),',
+      'platformWorkItems:createEmployeePlatformWorkItemRows(db,processFactChanges),',
+      'repositories:createRepositoryIdentityQueries(db),',
+    ],
+  },
+  digitalEmployee: {
+    at: 'bootstrap/daemonModules/digitalEmployee.ts',
+    compact: true,
+    says: [
+      'constemployeeStores=composeDevelopmentEmployeeStores(db,input.processFactChanges)',
+      'createDevelopmentEmployeeCaseWorkspaceDetailReader(employeeStores)',
+    ],
+    times: {
+      'stores:employeeStores,': 3,
+    },
+  },
+  // Implementation gate: the daemon hands the bundle the statistics session's sink (the chain's first link).
+  daemonApplication: {
+    at: 'bootstrap/daemonApplication.ts',
+    compact: true,
+    says: ['processFactChanges:statistics.factChanges,'],
+  },
+  developmentAutomation: {
+    at: 'bootstrap/daemonModules/developmentAutomation.ts',
+    compact: true,
+    says: ['constrepositories=createRepositoryIdentityQueries(db)'],
+  },
+  doctorDiagnostics: {
+    at: 'bootstrap/doctorDiagnostics.ts',
+    compact: true,
+    says: ['composeDefaultRuntimeBinaryProbe(),{listSealedUrls:listSealedRepositoryUrls},'],
+  },
+  // the compositions bind what bootstrap handed them and build no owner read of their own
+  developmentAutomationComposition: {
+    at: 'modules/development-automation/composition.ts',
+    compact: true,
+    says: [
+      'constrepositories=deps.repositories',
+      'repositoryLocations:repositories,',
+      'createRepositoryFactsCollectorFromLocations(repositories,',
+    ],
+  },
+  missionOperations: {
+    at: 'modules/development-automation/composition/missionOperations.ts',
+    compact: true,
+    says: [
+      'repositories:deps.repositories,',
+      'createMissionReadModelQueries(deps.db,deps.repositories)',
+    ],
+  },
+  graphDevelopment: {
+    at: 'modules/development-automation/composition/graphDevelopment.ts',
+    compact: true,
+    says: [
+      'createEmployeeWorkspacePersistence(input.stores.caseWorkspaces,input.stores.repositories,)',
+      'createEmployeePlatformWorkItemPersistence(input.stores)',
+      'createDevelopmentEmployeeCaseWorkspaceDetailReader(input.stores,)',
+    ],
+  },
+  developmentAutomationQueries: {
+    at: 'bootstrap/daemonModules/developmentAutomation.ts',
+    within: ['composeDevelopmentAutomation({', '\n  })'],
+    says: [/\n\s+repositories,\n/],
+  },
+  developmentMissionOperations: {
+    at: 'bootstrap/daemonModules/developmentAutomation.ts',
+    within: ['composeDevelopmentMissionOperations({', '\n  })'],
+    says: [/\n\s+repositories,\n/],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('RFC-664 — wiring', () => {
   test('every new dependency is required', () => {
     expect(REQUIRED).toHaveLength(15)
   })
 
-  test('bootstrap hands the owners to each consumer, on the root handle', () => {
-    const stores = compact(read('bootstrap/developmentEmployeeStores.ts'))
-    for (const member of [
-      'caseWorkspaces:createEmployeeCaseWorkspaceRows(db),',
-      'platformWorkItems:createEmployeePlatformWorkItemRows(db,processFactChanges),',
-      'repositories:createRepositoryIdentityQueries(db),',
-    ])
-      expect(stores).toContain(member)
-    const employee = compact(read('bootstrap/daemonModules/digitalEmployee.ts'))
-    expect(employee).toContain(
-      'constemployeeStores=composeDevelopmentEmployeeStores(db,input.processFactChanges)',
-    )
-    // Implementation gate: the daemon hands the bundle the statistics session's sink (the chain's first link).
-    expect(compact(read('bootstrap/daemonApplication.ts'))).toContain(
-      'processFactChanges:statistics.factChanges,',
-    )
-    expect(employee.match(/stores:employeeStores,/g)).toHaveLength(3)
-    expect(employee).toContain('createDevelopmentEmployeeCaseWorkspaceDetailReader(employeeStores)')
-    const automation = read('bootstrap/daemonModules/developmentAutomation.ts')
-    expect(compact(automation)).toContain('constrepositories=createRepositoryIdentityQueries(db)')
-    for (const call of [
-      'composeDevelopmentAutomation({',
-      'composeDevelopmentMissionOperations({',
-    ]) {
-      const at = automation.indexOf(call)
-      expect(at).toBeGreaterThan(-1)
-      const body = automation.slice(at, automation.indexOf('\n  })', at))
-      expect([call, /\n\s+repositories,\n/.test(body)]).toEqual([call, true])
-    }
-    expect(compact(read('bootstrap/doctorDiagnostics.ts'))).toContain(
-      'composeDefaultRuntimeBinaryProbe(),{listSealedUrls:listSealedRepositoryUrls},',
-    )
+  test('the owners are bound on the root handle, and the compositions build no owner read of their own', () => {
+    expect(brokenPlaces(read, WIRING)).toEqual([])
   })
 
-  test('the compositions bind what bootstrap handed them and build no owner read of their own', () => {
-    const automation = compact(read('modules/development-automation/composition.ts'))
-    expect(automation).toContain('constrepositories=deps.repositories')
-    expect(automation).toContain('repositoryLocations:repositories,')
-    expect(automation).toContain('createRepositoryFactsCollectorFromLocations(repositories,')
-    const missions = compact(
-      read('modules/development-automation/composition/missionOperations.ts'),
-    )
-    expect(missions).toContain('repositories:deps.repositories,')
-    expect(missions).toContain('createMissionReadModelQueries(deps.db,deps.repositories)')
-    const graph = compact(read('modules/development-automation/composition/graphDevelopment.ts'))
-    expect(graph).toContain(
-      'createEmployeeWorkspacePersistence(input.stores.caseWorkspaces,input.stores.repositories,)',
-    )
-    expect(graph).toContain('createEmployeePlatformWorkItemPersistence(input.stores)')
-    expect(graph).toContain('createDevelopmentEmployeeCaseWorkspaceDetailReader(input.stores,)')
-    // The removed handle-taking reads stay gone.
-    for (const [file, name] of [
-      [
-        'modules/development-automation/infrastructure/gitBaselineReader.ts',
-        'createRepositoryLocationRead',
-      ],
-      [
-        'modules/development-automation/infrastructure/gitBaselineReader.ts',
-        'resolveActionBaseline',
-      ],
-      [
-        'modules/development-automation/infrastructure/gitBaselineReader.ts',
-        'createRepositoryBaselineResolver(',
-      ],
-      [
-        'modules/development-automation/infrastructure/repositoryFactsCollector.ts',
-        'createRepositoryFactsCollector(',
-      ],
-    ] as const)
-      expect([file, read(file).includes(name)]).toEqual([file, false])
+  test('negative control: every clause of the table reports a text that breaks it', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 })
 

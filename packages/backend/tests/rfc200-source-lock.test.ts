@@ -135,11 +135,10 @@ const FILES = {
       "parseEnvelope(envelope, ['candidates'], envelopeNonce)",
     ],
   },
-  // The preview uses a deterministic non-empty nonce.
-  'packages/frontend/src/components/canvas/PromptPreview.tsx': {
-    says: ["envelopeNonce: 'PREVIEW'"],
-  },
 } satisfies Record<string, SourceLock>
+
+/** The preview uses a deterministic non-empty nonce. */
+const PREVIEW = { says: ["envelopeNonce: 'PREVIEW'"] } satisfies SourceLock
 
 describe('RFC-200 source wiring locks', () => {
   test('the runner, the wrapper mechanics and the agent node thread the current run nonce', () => {
@@ -154,8 +153,14 @@ describe('RFC-200 source wiring locks', () => {
     })
   }
 
+  test('the prompt preview of the editor uses a fixed nonce', () => {
+    // Read by its literal path: that is how CI knows to run this file when only the frontend changed.
+    const preview = resolve(ROOT, 'packages/frontend/src/components/canvas/PromptPreview.tsx')
+    expect(brokenClauses(readFileSync(preview, 'utf8'), PREVIEW)).toEqual([])
+  })
+
   test('each clause catches the text that breaks it', () => {
-    expect(blindClauses({ ...RUNNER, ...FILES })).toEqual([])
+    expect(blindClauses({ ...RUNNER, ...FILES, PREVIEW })).toEqual([])
     expect(
       brokenClauses(
         "const msg = parseEnvelope(envelope, ['candidates'])",

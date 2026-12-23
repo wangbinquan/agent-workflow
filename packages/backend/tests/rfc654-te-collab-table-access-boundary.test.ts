@@ -1,21 +1,13 @@
-// RFC-654 (RFC-294 S17 batch 1) — locks the twelve task-execution ↔ collaboration table crossings closed.
+// RFC-654 (RFC-294 S17 batch 1) — task execution and collaboration read and write each other's rows through the owner's ports.
 //
-// Each of the twelve (table, file) pairs below used to read or write the other context's table directly; RFC-654
-// routes them through the owner's ports (design §0). This guard:
-//   · keeps them out of the table-ownership crossing set and out of the module ledger (key by key; since RFC-661 the
-//     rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
-//   · keeps the gate's single module ledger (the in-test T41 entries were folded into the JSON);
-//   · locks the wiring that replaced them (order of the deletion steps, the boot step's participant, the port record
-//     being required at construction);
-//   · proves on both providers that each owner port returns what the removed query returned (the removed query is
-//     inlined below as the oracle), and that the deletion participant writes inside the caller's transaction.
+// Behaviour on both providers: each owner port returns what the removed query returned (the removed query is inlined below as
+// the oracle), and the deletion participant writes inside the caller's transaction. Source: the order of the deletion steps, the
+// boot step's participant and the port record being required at construction (`WIRING`, with a control).
+// That neither module references the other's tables is rfc317-table-ownership's rule.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
-import moduleDebt from './fixtures/rfc395-module-table-ownership-debt.json'
-import { packageSrcUnits, sourceUnit, tableOwnershipCrossings } from './architecture/census'
-import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -28,6 +20,7 @@ import { createTaskExecutionPersistence } from '@/modules/task-execution/composi
 import { createActiveUserReads } from '@/modules/identity-access/composition/activeUserReads'
 import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { createClarifyContinuationConvergence } from '@/modules/collaboration/infrastructure/clarifyContinuationConvergence'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
@@ -52,40 +45,6 @@ import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastru
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/modules/'
-
-const BATCH = [
-  ['nodeRunEvents', 'collaboration/infrastructure/humanGateOpenParticipant.ts'],
-  ['taskExecutionIntents', 'collaboration/infrastructure/humanGateContinuationRecovery.ts'],
-  ['taskCollaborators', 'task-execution/infrastructure/taskDeleteRecovery.ts'],
-  ['taskFeedback', 'task-execution/infrastructure/taskDeleteRecovery.ts'],
-  ['taskFeedback', 'task-execution/infrastructure/taskArchiveContentCoordinator.ts'],
-  ['docVersions', 'task-execution/infrastructure/taskRecoveryOperations.ts'],
-  ['taskQuestions', 'task-execution/infrastructure/taskRecoveryOperations.ts'],
-  ['docVersions', 'task-execution/infrastructure/taskExecutionReadModels.ts'],
-  ['taskCollaborators', 'task-execution/infrastructure/taskExecutionReadModels.ts'],
-  ['taskQuestions', 'task-execution/infrastructure/gateContinuationPreDrivePersistence.ts'],
-  ['taskCollaborators', 'task-execution/infrastructure/taskEngineApplicationPersistence.ts'],
-  ['collaborationGateOperations', 'task-execution/infrastructure/taskIdleTimeoutPersistence.ts'],
-] as const
-const key = (entry: { readonly table: string; readonly file: string }) =>
-  `${entry.table}|${entry.file}`
-const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
-
-const TABLES = persistenceSchema.tables.map((table) => table.schemaSymbol)
-const OWNERS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.owner]),
-)
-const TABLE_IDS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.id]),
-)
-const units = packageSrcUnits(REPO_ROOT, 'backend')
-const crossings = (corpus: typeof units) =>
-  tableOwnershipCrossings({
-    units: corpus,
-    tables: TABLES,
-    owners: OWNERS,
-    tableIds: TABLE_IDS,
-  }).map(key)
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, rel), 'utf8')
 
 // Compile-time: each of these is a required argument (no optional fallback, so a missing binding cannot surface at
@@ -105,98 +64,61 @@ type DriveArgs = ConstructorParameters<typeof DrizzleTaskEngineApplicationPersis
 type ReadModelArgs = Parameters<typeof createTaskExecutionReadModels>
 type IdleArgs = Parameters<typeof createTaskIdleTimeoutPersistence>
 
-describe('RFC-654 — the twelve task-execution ↔ collaboration crossings stay closed', () => {
-  test('corpus floor: the scan really reads the backend sources', () => {
-    expect(units.length).toBeGreaterThanOrEqual(701)
-  })
-
-  test('none of the twelve pairs is a live crossing, and the module ledger holds none of them', () => {
-    const live = new Set(crossings(units))
-    expect(BATCH_KEYS.filter((pair) => live.has(pair))).toEqual([])
-    const ledger = new Set(moduleDebt.entries.map(key))
-    expect(BATCH_KEYS.filter((pair) => ledger.has(pair))).toEqual([])
-  })
-
-  test('the gate keeps one module ledger: no in-test entries remain', () => {
-    const gate = read('packages/backend/tests/architecture/rfc317-table-ownership.test.ts')
-    expect(gate).not.toContain('LEGACY_OWNERSHIP_DEBT')
-    expect(gate).toMatch(/const OWNERSHIP_DEBT: readonly OwnershipDebt\[\] = moduleDebt\.entries\n/)
-  })
-
-  test('negative control: one foreign table reference re-added to any of the files is reported again', () => {
-    // One scan for all twelve (a scan reads the whole corpus; twelve of them overran the budget on a loaded CI runner):
-    // each file gets its batch tables back, one probe per table.
-    const byFile = new Map<string, string[]>()
-    for (const [table, file] of BATCH) byFile.set(file, [...(byFile.get(file) ?? []), table])
-    const mutated = [...byFile].map(([file, tables]) => {
-      const path = `${SRC}${file}`
-      const original = units.find((unit) => unit.path === path)
-      return sourceUnit(
-        path,
-        (original?.text ?? '') +
-          `\nimport { tablesOf as rfc654Tables } from '@/platform/persistence/sessionTables'\n` +
-          tables
-            .map(
-              (table) => `export const rfc654${table} = (db: never) => rfc654Tables(db).${table}\n`,
-            )
-            .join(''),
-      )
-    })
-    const replaced = new Set(mutated.map((unit) => unit.path))
-    const live = new Set(
-      crossings([...units.filter((unit) => !replaced.has(unit.path)), ...mutated]),
-    )
-    expect(BATCH_KEYS.filter((pair) => !live.has(pair))).toEqual([])
-  })
-
-  test('negative control: a verbatim move into a sibling file is a new crossing the ledger does not hold', () => {
-    const moved = sourceUnit(
-      `${SRC}task-execution/infrastructure/rfc654MovedFeedbackDelete.ts`,
-      "import { tablesOf } from '@/platform/persistence/sessionTables'\n" +
-        'export const drop = (tx: never) => tablesOf(tx).taskFeedback\n',
-    )
-    const movedKey = 'taskFeedback|task-execution/infrastructure/rfc654MovedFeedbackDelete.ts'
-    expect(crossings([...units, moved])).toContain(movedKey)
-    expect(moduleDebt.entries.map(key)).not.toContain(movedKey)
-  })
-
-  test('the replaced sites go through the owner ports, in the original order', () => {
-    const open = read(`${SRC}collaboration/infrastructure/humanGateOpenParticipant.ts`)
-    expect(open.match(/textEvents\.appendTextEvent\(\{/g)?.length).toBe(2)
-    const recovery = read(`${SRC}task-execution/infrastructure/taskDeleteRecovery.ts`)
-    const members = recovery.indexOf('collaboration.members(cascadeIds)')
-    const feedback = recovery.indexOf('collaboration.deleteFeedback(cascadeIds)')
-    const statistics = recovery.indexOf('input.observation.deletedInTx(tx')
-    const rows = recovery.indexOf('tx.delete(tasks).where(eq(tasks.id, input.rootTaskId))')
-    expect(members).toBeGreaterThan(0)
-    expect(members).toBeLessThan(feedback)
-    expect(feedback).toBeLessThan(statistics)
-    expect(statistics).toBeLessThan(rows)
-    const archive = read(`${SRC}task-execution/infrastructure/taskArchiveContentCoordinator.ts`)
-    expect(archive.indexOf('await collaboration.deleteFeedback(tx, chunk)')).toBeGreaterThan(0)
-    expect(archive.indexOf('await collaboration.deleteFeedback(tx, chunk)')).toBeLessThan(
-      archive.indexOf('await tx.delete(tasks).where(inArray(tasks.id, chunk))'),
-    )
-    expect(read('packages/backend/src/bootstrap/daemonSession.ts')).toContain(
-      'taskExecutionIntents.listPendingGateContinuations()',
-    )
-    expect(read('packages/backend/src/bootstrap/daemonApplication.ts')).toMatch(
+const WIRING = {
+  // the replaced sites go through the owner ports, in the original order
+  daemonSession: {
+    at: 'packages/backend/src/bootstrap/daemonSession.ts',
+    says: ['taskExecutionIntents.listPendingGateContinuations()'],
+  },
+  daemonApplication: {
+    at: 'packages/backend/src/bootstrap/daemonApplication.ts',
+    says: [
       /input\.taskDeletionEffects,(?:\s*\/\/[^\n]*\n)*\s*createTaskDeletionCollaborationParticipantInTx,/,
-    )
-    // #1: the projection's text events are task-execution's in-transaction participant on the same tx.
-    expect(read(`${SRC}collaboration/infrastructure/humanGateOpenFactory.ts`)).toMatch(
-      /input\.historyRestrictions,\s*input\.taskPersistenceInTransaction\(tx\),\s*\)/,
-    )
-    // #12: the daemon's idle-timeout reaper reads committed decisions through collaboration's facts.
-    expect(read('packages/backend/src/bootstrap/daemonApplication.ts')).toMatch(
+      // #12: the daemon's idle-timeout reaper reads committed decisions through collaboration's facts.
       // RFC-665: system operations' recovery event rows (the reap audit) follow as the third argument.
       /createTaskIdleTimeoutPersistence\(\s*input\.db,\s*composeTaskRecoveryHumanGateFacts\(input\.db\),\s*createRecoveryEventRows,\s*\)/,
-    )
-    // #8: collaboration finds the review gate in its own documents and asks task-execution only for the owner.
-    const review = read(`${SRC}collaboration/application/reviewNodeReviewers.ts`)
-    expect(review).toContain('deps.reviewerStore.reviewGateOf(nodeRunId)')
-    expect(review).toContain('deps.taskExecutionReadModels.taskOwners.find(gate.taskId)')
-    expect(review).not.toContain('reviewGateSubjects')
+    ],
+  },
+  // #1: the projection's text events are task-execution's in-transaction participant on the same tx.
+  humanGateOpenFactory: {
+    at: `${SRC}collaboration/infrastructure/humanGateOpenFactory.ts`,
+    says: [/input\.historyRestrictions,\s*input\.taskPersistenceInTransaction\(tx\),\s*\)/],
+  },
+  // #8: collaboration finds the review gate in its own documents and asks task-execution only for the owner.
+  reviewNodeReviewers: {
+    at: `${SRC}collaboration/application/reviewNodeReviewers.ts`,
+    says: [
+      'deps.reviewerStore.reviewGateOf(nodeRunId)',
+      'deps.taskExecutionReadModels.taskOwners.find(gate.taskId)',
+    ],
+    never: ['reviewGateSubjects'],
+  },
+  humanGateOpenParticipant: {
+    at: `${SRC}collaboration/infrastructure/humanGateOpenParticipant.ts`,
+    times: { 'textEvents.appendTextEvent({': 2 },
+  },
+  // The members and the feedback go first, then the statistics and the task rows, in one transaction.
+  taskDeleteRecovery: {
+    at: `${SRC}task-execution/infrastructure/taskDeleteRecovery.ts`,
+    says: [
+      /collaboration\.members\(cascadeIds\)[\s\S]*collaboration\.deleteFeedback\(cascadeIds\)[\s\S]*input\.observation\.deletedInTx\(tx[\s\S]*tx\.delete\(tasks\)\.where\(eq\(tasks\.id, input\.rootTaskId\)\)/,
+    ],
+  },
+  taskArchiveContentCoordinator: {
+    at: `${SRC}task-execution/infrastructure/taskArchiveContentCoordinator.ts`,
+    says: [
+      /await collaboration\.deleteFeedback\(tx, chunk\)[\s\S]*await tx\.delete\(tasks\)\.where\(inArray\(tasks\.id, chunk\)\)/,
+    ],
+  },
+} satisfies Record<string, PlacedLock>
+
+describe('RFC-654 — the twelve task-execution ↔ collaboration crossings stay closed', () => {
+  test('the replaced sites go through the owner ports, in the original order', () => {
+    expect(brokenPlaces(read, WIRING)).toEqual([])
+  })
+
+  test('negative control: every clause of the table reports a text that breaks it', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 
   test('the collaboration read ports are required wherever they are consumed', () => {

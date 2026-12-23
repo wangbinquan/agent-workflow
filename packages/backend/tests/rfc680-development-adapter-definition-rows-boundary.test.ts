@@ -1,43 +1,21 @@
-// RFC-680 (RFC-294 S17 batch 13) — locks the storage of development adapter definitions in development automation.
+// RFC-680 (RFC-294 S17 batch 13) — the rows of development adapter definitions are development automation's
+// (`infrastructure/developmentAdapterDefinitionRows.ts`, a structural implementation of integration's `DevelopmentAdapterStore`).
 //
-// Integration's `infrastructure/developmentAdapterStore.ts` and `developmentToolConnectionStore.ts` read and wrote
-// development automation's `development_adapter_definitions` and `development_adapter_definition_revisions` (four
-// ledger entries under RFC-294 W4-E8). RFC-680 moves every statement verbatim into development automation's
-// `infrastructure/developmentAdapterDefinitionRows.ts`, a structural implementation of integration's
-// `DevelopmentAdapterStore`; integration declares the factory port (`application/ports/developmentAdapterDefinitions.ts`),
-// its compositions take the factory as a required input, bootstrap binds the owner's factory at the production sites, the
-// tool connection reads map onto the port and the integration store file is gone. This guard:
-//   · keeps the four (table, file) keys out of the module ledger (the rfc317 gate equates it with the live crossings and
-//     the opening snapshot, RFC-661) and W4-E8 out of the open successors; reads only the files the change touched (no
-//     corpus scan of its own): no changed integration file references either table or imports development automation, the
-//     owner file references exactly the two tables and imports no module; the negative controls run on those files alone
-//     (the owner text back at integration's old path, a table read in the tool connection store, a cross import);
-//   · locks the wiring: the factory is a required input of every composition (compile time, effective under
-//     `bun run typecheck`), bootstrap's five production sites hand the owner's factory itself, the owner composition file
-//     only re-exports, the old file stays deleted, and this guard stays in the push PostgreSQL gate (its handle and
-//     classification probes bite only there; the rfc627 count alone would not notice the entry being swapped out);
-//   · proves on both providers that the owner and the tool connection reads run the removed statements (inlined below as
-//     the oracle, on a second database with the same rows): SQL, bound values and order (BEGIN / COMMIT / ROLLBACK and
-//     failure codes included), return values, errors (class, code, message) and rows — create and its two 409s, the
-//     constraint classification on both engines, every read, the draft revision, the publish transaction and its
-//     rollback, the archive, and the ACL identity on the handles it was bound to (revision on the root handle, the load,
-//     the collision probe and the CAS on the caller's transaction).
-import { existsSync, readFileSync } from 'node:fs'
+// Behaviour on both providers: the owner and the tool connection reads run the removed statements (inlined below as the oracle, on a
+// second database with the same rows): SQL, bound values and order (BEGIN / COMMIT / ROLLBACK and failure codes included),
+// return values, errors (class, code, message) and rows — create and its two 409s, the constraint classification on both
+// engines, every read, the draft revision, the publish transaction and its rollback, the archive, and the ACL identity on the
+// handles it was bound to (revision on the root handle, the load, the collision probe and the CAS on the caller's transaction).
+// Source: the factory is a required input of every composition, bootstrap's five production sites hand the owner's factory itself
+// (with a control), and this file stays in the push PostgreSQL gate — its handle and classification probes bite only there.
+// That integration references neither table is rfc317-table-ownership's rule.
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
 import { and, asc, eq, ne } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import moduleDebt from './fixtures/rfc395-module-table-ownership-debt.json'
 import { sourceUnit, type SourceUnit } from './architecture/census'
-import {
-  crossingKey as key,
-  crossingsIn as crossings,
-  moduleUnit,
-  MODULE_LEDGER_KEYS as ledgerKeys,
-  MODULES,
-  referencedTables,
-} from './helpers/closedTableCrossings'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { createDevelopmentToolConnectionStore } from '@/modules/integration/infrastructure/developmentToolConnectionStore'
@@ -72,132 +50,8 @@ const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
 const unitOf = (rel: string): SourceUnit => sourceUnit(SRC + rel, read(rel))
-
-const TABLES = ['developmentAdapterDefinitionRevisions', 'developmentAdapterDefinitions'] as const
-/** The two integration files whose crossings closed: the store (deleted) and the tool connection reads (now an adapter). */
-const CROSSING_FILES = [
-  'integration/infrastructure/developmentAdapterStore.ts',
-  'integration/infrastructure/developmentToolConnectionStore.ts',
-] as const
-const BATCH_KEYS = CROSSING_FILES.flatMap((file) => TABLES.map((table) => key({ table, file })))
-const OWNER_FILE = 'development-automation/infrastructure/developmentAdapterDefinitionRows.ts'
-const OWNER_COMPOSITION = 'development-automation/composition/developmentAdapterDefinitionRows.ts'
 const OWNER_SPECIFIER =
   '@/modules/development-automation/composition/developmentAdapterDefinitionRows'
-/** Every integration file the change touched (the deleted store aside). */
-const CHANGED_INTEGRATION = [
-  'integration/application/ports/developmentAdapterDefinitions.ts',
-  'integration/infrastructure/developmentToolConnectionStore.ts',
-  'integration/composition/requirementSource.ts',
-  'integration/composition/pipelineEvidence.ts',
-  'integration/composition/approvalGateway.ts',
-  'integration/composition/developmentAdapterConfigOperations.ts',
-  'integration/composition/digitalEmployeeToolConnections.ts',
-] as const
-
-/** Module specifiers of every static, type-only, re-export and dynamic import of a unit. */
-function specifiers(unit: SourceUnit): string[] {
-  const out: string[] = []
-  const visit = (node: ts.Node) => {
-    if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(node.moduleSpecifier)
-    )
-      out.push(node.moduleSpecifier.text)
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments[0] !== undefined &&
-      ts.isStringLiteral(node.arguments[0])
-    )
-      out.push(node.arguments[0].text)
-    if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument) &&
-      ts.isStringLiteral(node.argument.literal)
-    )
-      out.push(node.argument.literal.text)
-    ts.forEachChild(node, visit)
-  }
-  visit(unit.source)
-  return out
-}
-
-/** Imports of another module (`@/modules/…` or a relative path leaving the unit's own module). */
-function foreignModuleImports(unit: SourceUnit): string[] {
-  const own = unit.path.slice(MODULES.length).split('/')[0]!
-  return specifiers(unit).filter((specifier) => {
-    if (specifier.startsWith('@/modules/')) return !specifier.startsWith(`@/modules/${own}/`)
-    if (!specifier.startsWith('.')) return false
-    const target = resolve('/', unit.path, '..', specifier).slice(1)
-    return !target.startsWith(`${MODULES}${own}/`)
-  })
-}
-
-/** The literal values of the rfc317 gate's `OPEN_SUCCESSORS` declaration (null when it is missing). */
-function openSuccessorsIn(text: string): string[] | null {
-  const source = ts.createSourceFile('gate.ts', text, ts.ScriptTarget.Latest, true)
-  for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) continue
-    for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== 'OPEN_SUCCESSORS')
-        continue
-      let value = declaration.initializer
-      while (
-        value !== undefined &&
-        (ts.isAsExpression(value) || ts.isParenthesizedExpression(value))
-      )
-        value = value.expression
-      if (value === undefined || !ts.isArrayLiteralExpression(value)) return ['<not a list>']
-      return value.elements.map((element) =>
-        ts.isStringLiteralLike(element) ? element.text : '<not a literal>',
-      )
-    }
-  }
-  return null
-}
-
-/** The top-level statements of the owner composition file, as `kind` / `kind from: names`. */
-function topLevel(unit: SourceUnit): string[] {
-  return unit.source.statements.map((statement) => {
-    if (
-      ts.isExportDeclaration(statement) &&
-      statement.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.exportClause !== undefined &&
-      ts.isNamedExports(statement.exportClause) &&
-      !statement.isTypeOnly
-    )
-      return `export from ${statement.moduleSpecifier.text}: ${statement.exportClause.elements
-        .map((element) => (element.propertyName ?? element.name).text)
-        .join(', ')}`
-    return 'other'
-  })
-}
-
-/** The names a unit exports (declarations and export lists). */
-function exportedNames(unit: SourceUnit): string[] {
-  const names: string[] = []
-  for (const statement of unit.source.statements) {
-    const exported =
-      ts.canHaveModifiers(statement) &&
-      ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
-    if (exported && (ts.isFunctionDeclaration(statement) || ts.isTypeAliasDeclaration(statement)))
-      names.push(statement.name?.text ?? '<default>')
-    if (exported && ts.isVariableStatement(statement))
-      for (const declaration of statement.declarationList.declarations)
-        names.push(declaration.name.getText(unit.source))
-    if (exported && ts.isInterfaceDeclaration(statement)) names.push(statement.name.text)
-    if (
-      ts.isExportDeclaration(statement) &&
-      statement.exportClause !== undefined &&
-      ts.isNamedExports(statement.exportClause)
-    )
-      for (const element of statement.exportClause.elements) names.push(element.name.text)
-  }
-  return names
-}
 
 const ENTRY_POINTS = [
   'composeSelectedRequirementSourceRunnerFor',
@@ -303,115 +157,6 @@ const REQUIRED: readonly 'required'[] = [
 const PORT_TYPED: readonly DevelopmentAdapterDefinitionsFactory[] = [
   createDevelopmentAdapterDefinitionRows,
 ]
-
-describe('RFC-680 — the four crossings stay closed', () => {
-  test('none of the four keys is in the ledger, and W4-E8 is not an open successor any more', () => {
-    expect(BATCH_KEYS).toHaveLength(4)
-    expect(BATCH_KEYS.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-    const namesW4E8 = (entries: readonly { readonly removeWhen: string }[]) =>
-      entries.filter((entry) => entry.removeWhen.startsWith('RFC-294 W4-E8')).length
-    expect(namesW4E8(moduleDebt.entries)).toBe(0)
-    expect(namesW4E8([{ removeWhen: 'RFC-294 W4-E8 将定义存储收回 Development Automation' }])).toBe(
-      1,
-    )
-    const gate = readFileSync(
-      resolve(REPO_ROOT, 'packages/backend/tests/architecture/rfc317-table-ownership.test.ts'),
-      'utf8',
-    )
-    // RFC-683 closed S15's last ledger entry: no successor is open any more.
-    expect(openSuccessorsIn(gate)).toEqual([])
-    // Negative control: the extractor reads the declaration however it is laid out, and a missing one is null.
-    expect(
-      openSuccessorsIn(
-        "const OPEN_SUCCESSORS = [\n  'RFC-294 W4-E8',\n  'RFC-294 S15',\n] as const",
-      ),
-    ).toEqual(['RFC-294 W4-E8', 'RFC-294 S15'])
-    expect(openSuccessorsIn("const OPEN = ['RFC-294 S15'] as const")).toBeNull()
-  })
-
-  test('the integration store is gone; the changed integration files reference neither table nor import development automation', () => {
-    expect(existsSync(resolve(REPO_ROOT, MODULES, CROSSING_FILES[0]))).toBe(false)
-    for (const file of CHANGED_INTEGRATION) {
-      const unit = moduleUnit(file)
-      expect([file, referencedTables(unit)]).toEqual([file, []])
-      expect([file, crossings([unit])]).toEqual([file, []])
-      expect([
-        file,
-        foreignModuleImports(unit).filter((s) => s.includes('development-automation')),
-      ]).toEqual([file, []])
-    }
-  })
-
-  test('the owner file references exactly the two tables, crosses nothing, imports no module and offers only the factory', () => {
-    const owner = moduleUnit(OWNER_FILE)
-    expect([...referencedTables(owner)].sort()).toEqual([...TABLES])
-    expect(crossings([owner])).toEqual([])
-    expect(foreignModuleImports(owner)).toEqual([])
-    expect(specifiers(owner).filter((specifier) => specifier.startsWith('@/modules/'))).toEqual([])
-    expect(exportedNames(owner)).toEqual(['createDevelopmentAdapterDefinitionRows'])
-    expect(topLevel(moduleUnit(OWNER_COMPOSITION))).toEqual([
-      'export from ../infrastructure/developmentAdapterDefinitionRows: createDevelopmentAdapterDefinitionRows',
-    ])
-  })
-
-  test('negative controls on the changed files: the owner back in integration, a table read in the tool store, cross imports', () => {
-    const owner = moduleUnit(OWNER_FILE)
-    const tool = moduleUnit(CROSSING_FILES[1])
-    const corpus = [
-      sourceUnit(MODULES + CROSSING_FILES[0], owner.text),
-      sourceUnit(
-        tool.path,
-        `${tool.text}\nimport { tablesOf as rfc680Tables } from '@/platform/persistence/sessionTables'\nexport const rfc680Probe = (db: object) => [rfc680Tables(db).developmentAdapterDefinitions, rfc680Tables(db).developmentAdapterDefinitionRevisions]`,
-      ),
-    ]
-    const reported = new Set(crossings(corpus))
-    expect(BATCH_KEYS.filter((pair) => !reported.has(pair))).toEqual([])
-    expect(BATCH_KEYS.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-    // The port importing the owner, the owner importing integration (static, type-only, dynamic and relative).
-    const port = moduleUnit(CHANGED_INTEGRATION[0])
-    expect(
-      foreignModuleImports(
-        sourceUnit(
-          port.path,
-          `${port.text}\nimport { createDevelopmentAdapterDefinitionRows as rfc680Owner } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'\nexport const rfc680Probe = rfc680Owner`,
-        ),
-      ),
-    ).toEqual(['@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'])
-    expect(
-      foreignModuleImports(
-        sourceUnit(
-          owner.path,
-          [
-            owner.text,
-            `import type { DevelopmentAdapterStore as RFC680Probe } from '@/modules/integration/application/developmentAdapterCommands'`,
-            `export type RFC680Probe2 = import('../../integration/application/developmentAdapterCommands').DevelopmentAdapterStore`,
-            `export const rfc680Probe = () => import('../../integration/domain/developmentAdapterDefinition')`,
-            `import { ulid as rfc680Ulid } from './configAclIdentity'`,
-          ].join('\n'),
-        ),
-      ),
-    ).toEqual([
-      '@/modules/integration/application/developmentAdapterCommands',
-      '../../integration/application/developmentAdapterCommands',
-      '../../integration/domain/developmentAdapterDefinition',
-    ])
-    // A composition file that does more than re-export, and an extra exported name in the owner.
-    expect(
-      topLevel(
-        sourceUnit(
-          SRC + 'modules/' + OWNER_COMPOSITION,
-          `export { createDevelopmentAdapterDefinitionRows } from '../infrastructure/developmentAdapterDefinitionRows'\nexport const rfc680 = 1`,
-        ),
-      ),
-    ).toEqual([
-      'export from ../infrastructure/developmentAdapterDefinitionRows: createDevelopmentAdapterDefinitionRows',
-      'other',
-    ])
-    expect(
-      exportedNames(sourceUnit(owner.path, `${owner.text}\nexport function rfc680Probe() {}`)),
-    ).toEqual(['createDevelopmentAdapterDefinitionRows', 'rfc680Probe'])
-  })
-})
 
 describe('RFC-680 — wiring', () => {
   test('the factory is a required input of every composition and the owner satisfies the port', () => {

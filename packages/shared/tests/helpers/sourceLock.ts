@@ -57,3 +57,27 @@ export function regionOf(text: string, from: string, to: string | number): strin
   const end = text.indexOf(to, start + from.length)
   return end === -1 ? '' : text.slice(start, end)
 }
+
+/** A lock together with the place it is read from. */
+export interface PlacedLock extends SourceLock {
+  /** The file, as the test's own reader takes it. */
+  readonly at: string
+  /** Only this region of the file (see `regionOf`); without it the whole file. */
+  readonly within?: readonly [from: string, to: string | number]
+  /** Compare without white space, so that the formatter may fold the line. */
+  readonly compact?: true
+}
+
+/** What a table of placed locks finds broken, each clause under the name of its place. */
+export function brokenPlaces(
+  read: (path: string) => string,
+  locks: Readonly<Record<string, PlacedLock>>,
+): string[] {
+  return Object.entries(locks).flatMap(([name, lock]) => {
+    const file = read(lock.at)
+    const region = lock.within === undefined ? file : regionOf(file, ...lock.within)
+    return brokenClauses(lock.compact ? region.replace(/\s+/g, '') : region, lock).map(
+      (clause) => `${name}: ${clause}`,
+    )
+  })
+}

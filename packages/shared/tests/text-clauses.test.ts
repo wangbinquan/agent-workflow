@@ -1,7 +1,14 @@
 // The helper the source locks of all three packages share: what it reports, and what it calls blind.
 
 import { describe, expect, test } from 'bun:test'
-import { blindClauses, brokenClauses, regionOf, type SourceLock } from './helpers/sourceLock'
+import {
+  blindClauses,
+  brokenClauses,
+  brokenPlaces,
+  regionOf,
+  type PlacedLock,
+  type SourceLock,
+} from './helpers/sourceLock'
 
 const LOCK: SourceLock = {
   says: ['await store.write(row)', /export (?:async )?function save\(/],
@@ -48,5 +55,29 @@ describe('source locks', () => {
     expect(regionOf(text, 'function f', 10)).toBe('function f')
     expect(regionOf(text, 'function h', 'function g')).toBe('')
     expect(regionOf(text, 'function g', 'function h')).toBe('')
+  })
+
+  test('a placed lock reads its file, its region, and without white space when it says so', () => {
+    const files: Record<string, string> = {
+      'a.ts':
+        'function save(tx) {\n  return rows(\n    tx,\n  )\n}\nfunction load(db) {\n  return rows(db)\n}\n',
+    }
+    const read = (path: string) => files[path] ?? ''
+    const locks = {
+      save: { at: 'a.ts', within: ['function save', '\n}\n'], compact: true, says: ['rows(tx,)'] },
+      load: { at: 'a.ts', within: ['function load', '\n}\n'], says: ['rows(db)'], never: ['tx'] },
+    } satisfies Record<string, PlacedLock>
+    expect(brokenPlaces(read, locks)).toEqual([])
+    files['a.ts'] = files['a.ts']!.replace('    tx,', '    db,').replace('rows(db)\n', 'rows(tx)\n')
+    expect(brokenPlaces(read, locks)).toEqual([
+      'save: missing: rows(tx,)',
+      'load: missing: rows(db)',
+      'load: forbidden: tx',
+    ])
+    // A place whose file or region is gone says nothing the lock asks for.
+    expect(brokenPlaces(() => '', locks)).toEqual([
+      'save: missing: rows(tx,)',
+      'load: missing: rows(db)',
+    ])
   })
 })

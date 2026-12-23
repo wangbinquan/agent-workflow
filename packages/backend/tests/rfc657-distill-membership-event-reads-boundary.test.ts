@@ -1,38 +1,17 @@
-// RFC-657 (RFC-294 S17 batch 4) — locks seven cross-context table reads closed.
+// RFC-657 (RFC-294 S17 batch 4) — the memory distill's sources, a delivery's visible tasks and the committed events come from their owners.
 //
-// Memory's two distill stores read collaboration's `docVersions`, `reviewComments` and `taskFeedback`; integration's
-// webhook delivery detail read collaboration's `taskCollaborators`; collaboration's committed-event WebSocket projection
-// read the platform's `committedEvents`. RFC-657 moves the five distill reads into collaboration
-// (`createReviewFeedbackSourceQueries`, typed by the public `ReviewFeedbackSourceQueries`), the membership probe into a
-// dependency-free collaboration read (`createTaskMembershipProbe`, bound by bootstrap into integration's
-// `WebhookDeliveryTaskMembership`) and the event read into the platform (`listCommittedEventPayloadsSince`). This guard:
-//   · keeps the seven (table, file) keys out of the crossing set and out of the module ledger, and the consumer files
-//     free of the tables (since RFC-661 the rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
-//   · locks the wiring: the new dependencies are required, bootstrap hands the owners' implementations, the stores and
-//     the delivery detail delegate, the projection passes the same filter, and integration and collaboration import none
-//     of each other;
-//   · proves on both providers that each owner read returns what the removed statement returned (inlined below as the
-//     oracle), with the same SQL and the same statement count, on rows each filter excludes.
+// Behaviour on both providers: each owner read returns what the removed statement returned (inlined below as the oracle), with
+// the same SQL and the same statement count, on rows each filter excludes. Source: the new dependencies are required, the
+// stores and the delivery detail delegate, and the projection passes the same filter (`WIRING`, with a control).
+// That no other module references the tables is rfc317-table-ownership's rule.
 import { readFileSync } from 'node:fs'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { and, asc, eq, gte, inArray } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import moduleDebt from './fixtures/rfc395-module-table-ownership-debt.json'
-import {
-  importEdges,
-  packageSrcUnits,
-  sourceUnit,
-  tableOwnershipCrossings,
-  targetModule,
-} from './architecture/census'
-import {
-  horizontalTableReferences,
-  referencedPersistenceTables,
-} from './architecture/tableOwnership'
-import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import {
   createReviewFeedbackSourceQueries,
   createTaskMembershipProbe,
@@ -68,41 +47,7 @@ import { seedUsers } from './helpers/observationSeed'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
-
-const BATCH = [
-  ['docVersions', 'memory/infrastructure/memoryDistillReadStore.ts'],
-  ['taskFeedback', 'memory/infrastructure/memoryDistillReadStore.ts'],
-  ['docVersions', 'memory/infrastructure/memoryDistillWorkStore.ts'],
-  ['reviewComments', 'memory/infrastructure/memoryDistillWorkStore.ts'],
-  ['taskFeedback', 'memory/infrastructure/memoryDistillWorkStore.ts'],
-  ['taskCollaborators', 'integration/infrastructure/webhookDeliveryQueries.ts'],
-  ['committedEvents', 'collaboration/infrastructure/collaborationCommittedEventWsProjector.ts'],
-] as const
-const key = (entry: { readonly table: string; readonly file: string }) =>
-  `${entry.table}|${entry.file}`
-const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
-
-const TABLES = persistenceSchema.tables.map((table) => table.schemaSymbol)
-const OWNERS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.owner]),
-)
-const TABLE_IDS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.id]),
-)
-const units = packageSrcUnits(REPO_ROOT, 'backend')
-const crossings = (corpus: typeof units) =>
-  tableOwnershipCrossings({
-    units: corpus,
-    tables: TABLES,
-    owners: OWNERS,
-    tableIds: TABLE_IDS,
-  }).map(key)
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, rel), 'utf8')
-const unitAt = (path: string) => {
-  const unit = units.find((candidate) => candidate.path === path)
-  expect([path, unit === undefined]).toEqual([path, false])
-  return unit!
-}
 
 // Compile-time: every new dependency is required (no optional fallback that would quietly read "no sources" or
 // "no membership").
@@ -117,79 +62,65 @@ type RuntimeArgs = Parameters<typeof composeWebhookDeliveryRuntimeFor>
 type ReadStoreArgs = ConstructorParameters<typeof DrizzleMemoryDistillReadStore>
 type WorkStoreArgs = ConstructorParameters<typeof DrizzleMemoryDistillWorkStore>
 
-describe('RFC-657 — the seven crossings stay closed', () => {
-  test('corpus floor: the scan really reads the backend sources', () => {
-    expect(units.length).toBeGreaterThanOrEqual(701)
-  })
-
-  test('none of the seven pairs is a live crossing or in the ledger, and the consumers read none of the tables', () => {
-    const live = new Set(crossings(units))
-    expect(BATCH_KEYS.filter((pair) => live.has(pair))).toEqual([])
-    const ledger = new Set(moduleDebt.entries.map(key))
-    expect(BATCH_KEYS.filter((pair) => ledger.has(pair))).toEqual([])
-    for (const [table, file] of BATCH)
-      expect([
-        file,
-        referencedPersistenceTables(unitAt(`${MODULES}${file}`), persistenceSchema.tables).includes(
-          table,
-        ),
-      ]).toEqual([file, false])
-  })
-
-  test('positive control: the owners read their own tables, which the scan sees and does not count', () => {
-    const sources = unitAt(`${MODULES}collaboration/infrastructure/reviewFeedbackSourceQueries.ts`)
-    expect([...referencedPersistenceTables(sources, persistenceSchema.tables)].sort()).toEqual([
-      'docVersions',
-      'reviewComments',
-      'taskFeedback',
-    ])
-    const members = unitAt(`${MODULES}collaboration/infrastructure/taskMembershipProbe.ts`)
-    expect(referencedPersistenceTables(members, persistenceSchema.tables)).toEqual([
-      'taskCollaborators',
-    ])
-    expect(crossings([sources, members])).toEqual([])
-    // The platform read is a horizontal (non-module) reference the rfc317 gate allows file by file.
-    const events = unitAt(`${SRC}platform/events/committed/committedEventReads.ts`)
-    expect(horizontalTableReferences([events], persistenceSchema.tables)).toEqual([
-      {
-        table: 'committedEvents',
-        owner: 'platform/committed-events',
-        file: 'platform/events/committed/committedEventReads.ts',
-      },
-    ])
-  })
-
-  test('negative control: a table re-added to a consumer, or moved verbatim into a sibling, is reported', () => {
-    // One scan for the seven and the move (each scan reads the whole corpus; eight of them overran the 15 s budget on a
-    // loaded CI runner, run 47626654509): each consumer file gets its batch tables back, one probe per table.
-    const byFile = new Map<string, string[]>()
-    for (const [table, file] of BATCH) byFile.set(file, [...(byFile.get(file) ?? []), table])
-    const mutated = [...byFile].map(([file, tables]) =>
-      sourceUnit(
-        `${MODULES}${file}`,
-        unitAt(`${MODULES}${file}`).text +
-          `\nimport { tablesOf as rfc657Tables } from '@/platform/persistence/sessionTables'\n` +
-          tables
-            .map(
-              (table) => `export const rfc657${table} = (db: never) => rfc657Tables(db).${table}\n`,
-            )
-            .join(''),
-      ),
-    )
-    const replaced = new Set(mutated.map((unit) => unit.path))
-    const moved = sourceUnit(
-      `${MODULES}memory/infrastructure/memoryDistillSourceStore.ts`,
-      "import { tablesOf } from '@/platform/persistence/sessionTables'\n" +
-        'export const feedback = (db: never) => tablesOf(db).taskFeedback\n',
-    )
-    const movedKey = 'taskFeedback|memory/infrastructure/memoryDistillSourceStore.ts'
-    const live = new Set(
-      crossings([...units.filter((unit) => !replaced.has(unit.path)), ...mutated, moved]),
-    )
-    expect([...BATCH_KEYS, movedKey].filter((pair) => !live.has(pair))).toEqual([])
-    expect(moduleDebt.entries.map(key)).not.toContain(movedKey)
-  })
-})
+const WIRING = {
+  // bootstrap hands the owners’ implementations, built on the root db
+  memory: {
+    at: `${SRC}bootstrap/daemonModules/memory.ts`,
+    says: [
+      // Anchored between its neighbours, so the record cannot be swapped for a stand-in behind the real call text.
+      /createTaskGateQueries: bindTaskGateQueries\(taskMembershipSubquery\),\s*\}\),\s*\/\/ RFC-657: [^\n]*\n\s*reviewFeedbackSources: createReviewFeedbackSourceQueries\(input\.db\),\n\s*taskNodeRuns,\n/,
+      /\| 'clarifyAnswers'\n\s*\| 'reviewFeedbackSources'\n/,
+    ],
+  },
+  integration: {
+    at: `${SRC}bootstrap/daemonModules/integration.ts`,
+    says: [
+      /const webhookDeliveryRuntime = composeWebhookDeliveryRuntimeFor\(\s*input\.db,\s*taskTriggers,\s*createTaskMembershipProbe\(input\.db\),\s*\)\n\s*return Object\.freeze\(\{/,
+    ],
+  },
+  // memory’s composition and stores delegate to the record they are given
+  memoryComposition: {
+    at: `${MODULES}memory/composition.ts`,
+    says: [
+      /readStore: new DrizzleMemoryDistillReadStore\(\s*input\.db,\s*input\.clarifyAnswers,\s*input\.reviewFeedbackSources,\s*\)/,
+      /workStore: new DrizzleMemoryDistillWorkStore\(\s*input\.db,\s*input\.clarifyAnswers,\s*input\.reviewFeedbackSources,/,
+    ],
+  },
+  memoryDistillReadStore: {
+    at: `${MODULES}memory/infrastructure/memoryDistillReadStore.ts`,
+    says: [
+      'private readonly reviewFeedbackSources: ReviewFeedbackSourceQueries,',
+      'return this.reviewFeedbackSources.listReviewDocuments(ids)',
+      'return this.reviewFeedbackSources.listFeedback(ids)',
+    ],
+  },
+  memoryDistillWorkStore: {
+    at: `${MODULES}memory/infrastructure/memoryDistillWorkStore.ts`,
+    says: [
+      'private readonly reviewFeedbackSources: ReviewFeedbackSourceQueries,',
+      'return this.reviewFeedbackSources.listReviewSources(ids)',
+      'return this.reviewFeedbackSources.listReviewComments(ids)',
+      'return this.reviewFeedbackSources.listFeedbackSources(ids)',
+    ],
+  },
+  // the delivery detail and the projection read through the owner
+  webhookIngress: {
+    at: `${MODULES}integration/composition/webhookIngress.ts`,
+    says: ['queries: createWebhookDeliveryQueries(db, taskTriggers, members),'],
+  },
+  webhookDeliveryQueries: {
+    at: `${MODULES}integration/infrastructure/webhookDeliveryQueries.ts`,
+    says: [
+      /actor\.permissions\.has\('tasks:read:all'\) \|\| actor\.user\.id === SYSTEM_USER_ID\s*\?\s*new Set\(taskIds\)\s*:\s*new Set\(\s*taskIds\.length === 0 \? \[\] : await members\.memberTaskIds\(actor\.user\.id, taskIds\),?\s*\)/,
+    ],
+  },
+  collaborationCommittedEventWsProjector: {
+    at: `${MODULES}collaboration/infrastructure/collaborationCommittedEventWsProjector.ts`,
+    says: [
+      /const dispatchEvents = await listCommittedEventPayloadsSince\(db, \{\s*producer: 'collaboration',\s*family: 'questions',\s*eventType: 'collaboration\.question-dispatch-committed\.v1',\s*occurredAtFrom: Date\.parse\(event\.occurredAt\),\s*limit: 256,\s*\}\)\n\s*for \(const stored of dispatchEvents\) \{/,
+    ],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('RFC-657 — the owners are bound into the consumers', () => {
   test('every new dependency is required', () => {
@@ -206,94 +137,12 @@ describe('RFC-657 — the owners are bound into the consumers', () => {
     expect(third).toBe('sources')
   })
 
-  test('bootstrap hands the owners’ implementations, built on the root db', () => {
-    const memory = read(`${SRC}bootstrap/daemonModules/memory.ts`)
-    expect(memory).toMatch(
-      // RFC-676: memory's assembly also binds the task-gate reads with Collaboration's member task ids subquery.
-      /import \{\s*createClarifyAnswerQueries,\s*createReviewFeedbackSourceQueries,\s*taskMembershipSubquery,\s*\} from '@\/modules\/collaboration\/composition'/,
-    )
-    // Anchored between its neighbours, so the record cannot be swapped for a stand-in behind the real call text.
-    expect(memory).toMatch(
-      /createTaskGateQueries: bindTaskGateQueries\(taskMembershipSubquery\),\s*\}\),\s*\/\/ RFC-657: [^\n]*\n\s*reviewFeedbackSources: createReviewFeedbackSourceQueries\(input\.db\),\n\s*taskNodeRuns,\n/,
-    )
-    expect(memory).toMatch(/\| 'clarifyAnswers'\n\s*\| 'reviewFeedbackSources'\n/)
-    const integration = read(`${SRC}bootstrap/daemonModules/integration.ts`)
-    expect(integration).toContain(
-      "import { createTaskMembershipProbe } from '@/modules/collaboration/composition'",
-    )
-    expect(integration).toMatch(
-      /const webhookDeliveryRuntime = composeWebhookDeliveryRuntimeFor\(\s*input\.db,\s*taskTriggers,\s*createTaskMembershipProbe\(input\.db\),\s*\)\n\s*return Object\.freeze\(\{/,
-    )
+  test('the owners are bound on the root handle, and the stores delegate to them', () => {
+    expect(brokenPlaces(read, WIRING)).toEqual([])
   })
 
-  test('memory’s composition and stores delegate to the record they are given', () => {
-    const composition = read(`${MODULES}memory/composition.ts`)
-    expect(composition).toMatch(
-      /readStore: new DrizzleMemoryDistillReadStore\(\s*input\.db,\s*input\.clarifyAnswers,\s*input\.reviewFeedbackSources,\s*\)/,
-    )
-    expect(composition).toMatch(
-      /workStore: new DrizzleMemoryDistillWorkStore\(\s*input\.db,\s*input\.clarifyAnswers,\s*input\.reviewFeedbackSources,/,
-    )
-    const readStore = read(`${MODULES}memory/infrastructure/memoryDistillReadStore.ts`)
-    for (const line of [
-      'private readonly reviewFeedbackSources: ReviewFeedbackSourceQueries,',
-      'return this.reviewFeedbackSources.listReviewDocuments(ids)',
-      'return this.reviewFeedbackSources.listFeedback(ids)',
-    ])
-      expect([line, readStore.includes(line)]).toEqual([line, true])
-    const workStore = read(`${MODULES}memory/infrastructure/memoryDistillWorkStore.ts`)
-    for (const line of [
-      'private readonly reviewFeedbackSources: ReviewFeedbackSourceQueries,',
-      'return this.reviewFeedbackSources.listReviewSources(ids)',
-      'return this.reviewFeedbackSources.listReviewComments(ids)',
-      'return this.reviewFeedbackSources.listFeedbackSources(ids)',
-    ])
-      expect([line, workStore.includes(line)]).toEqual([line, true])
-  })
-
-  test('the delivery detail and the projection read through the owner', () => {
-    const ingress = read(`${MODULES}integration/composition/webhookIngress.ts`)
-    expect(ingress).toContain('queries: createWebhookDeliveryQueries(db, taskTriggers, members),')
-    const delivery = read(`${MODULES}integration/infrastructure/webhookDeliveryQueries.ts`)
-    expect(delivery).toMatch(
-      /actor\.permissions\.has\('tasks:read:all'\) \|\| actor\.user\.id === SYSTEM_USER_ID\s*\?\s*new Set\(taskIds\)\s*:\s*new Set\(\s*taskIds\.length === 0 \? \[\] : await members\.memberTaskIds\(actor\.user\.id, taskIds\),?\s*\)/,
-    )
-    const projector = read(
-      `${MODULES}collaboration/infrastructure/collaborationCommittedEventWsProjector.ts`,
-    )
-    expect(projector).toMatch(
-      /const dispatchEvents = await listCommittedEventPayloadsSince\(db, \{\s*producer: 'collaboration',\s*family: 'questions',\s*eventType: 'collaboration\.question-dispatch-committed\.v1',\s*occurredAtFrom: Date\.parse\(event\.occurredAt\),\s*limit: 256,\s*\}\)\n\s*for \(const stored of dispatchEvents\) \{/,
-    )
-  })
-
-  test('integration and collaboration import none of each other; memory takes collaboration’s public only', () => {
-    const contextOf = (path: string) =>
-      /^packages\/backend\/src\/modules\/([^/]+)\//.exec(path)?.[1]
-    const forbidden: Readonly<Record<string, ReadonlySet<string>>> = {
-      integration: new Set(['collaboration']),
-      collaboration: new Set(['integration', 'memory']),
-    }
-    const scanned = units.filter((unit) => forbidden[contextOf(unit.path) ?? ''] !== undefined)
-    expect(scanned.length).toBeGreaterThanOrEqual(300)
-    expect(
-      scanned.flatMap((unit) =>
-        importEdges(unit)
-          .filter((edge) => {
-            const target = targetModule(edge)
-            return target !== null && forbidden[contextOf(unit.path)!]!.has(target.context)
-          })
-          .map((edge) => `${unit.path} -> ${edge.specifier}`),
-      ),
-    ).toEqual([])
-    const memory = units.filter((unit) => contextOf(unit.path) === 'memory')
-    expect(
-      memory.flatMap((unit) =>
-        importEdges(unit)
-          .filter((edge) => targetModule(edge)?.context === 'collaboration')
-          .filter((edge) => !edge.specifier.startsWith('@/modules/collaboration/public/'))
-          .map((edge) => `${unit.path} -> ${edge.specifier}`),
-      ),
-    ).toEqual([])
+  test('negative control: every clause of the table reports a text that breaks it', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 })
 

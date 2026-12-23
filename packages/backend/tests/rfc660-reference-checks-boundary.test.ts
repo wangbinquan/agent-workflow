@@ -1,32 +1,15 @@
-// RFC-660 (RFC-294 S17 batch 7) — locks ten table crossings closed.
+// RFC-660 (RFC-294 S17 batch 7) — schedules, group memories, grants and code-host connections are read and written by their owners.
 //
-// resource-catalog's delete checks and source-control's repository workspace read integration's `scheduled_tasks`;
-// source-control reads and writes memory's `memories` and integration's `code_host_connections`; integration reads and
-// writes resource-catalog's `resource_grants`. RFC-660 moves every statement to its owner (integration
-// `scheduledTaskReferenceFacts` / `configuredCodeHostConnectionRows`, memory `repositoryGroupMemoryFacts`, resource-catalog
-// `foreignResourceGrantRows`); each consumer declares its own port and bootstrap binds the factory. This guard:
-//   · keeps the ten (table, file) keys out of the module ledger — the rfc317 gate equates the live crossings with the
-//     ledger and its opening snapshot with the ledger (RFC-661), so they are not live anywhere — and runs the negative
-//     control on the changed files alone (the ten references put back, an owner file copied into a consumer, the removed
-//     group subquery in memory; RFC-661: no corpus scan of its own);
-//   · locks the wiring: every new dependency is required, bootstrap hands the owner factory, each consumer binds the handle
-//     it held before (the catalog / store / ACL / repository transactions for the in-transaction statements);
-//   · proves on both providers that the owners do what the removed statements did (inlined below as the oracle): same
-//     rows, same SQL and values, filtered rows still filtered, writes rolled back with the caller's transaction; and pins
-//     the two declared differences (the overview count's grant subquery is now its own statement; the group list's
-//     memory count no longer filters scope ids by `repo_groups`).
+// Behaviour on both providers: the owners do what the removed statements did (inlined below as the oracle) — same rows, same SQL
+// and values, filtered rows still filtered, writes rolled back with the caller's transaction; and the two declared differences
+// (the overview count's grant subquery is its own statement; the group list's memory count no longer filters scope ids by
+// `repo_groups`). Source: every new dependency is required, and each consumer binds the handle it held (the catalog / store /
+// ACL / repository transactions for the in-transaction statements — `WIRING`, with a control).
+// That no other module references the four tables is rfc317-table-ownership's rule.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { and, count, eq, inArray, or, sql } from 'drizzle-orm'
-import { sourceUnit } from './architecture/census'
-import {
-  crossingKey as key,
-  crossingsIn as crossings,
-  moduleUnit,
-  MODULE_LEDGER_KEYS as ledgerKeys,
-  referencedTables,
-} from './helpers/closedTableCrossings'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createScheduledTaskReferenceFacts } from '@/modules/integration/infrastructure/scheduledTaskReferenceFacts'
 import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/infrastructure/configuredCodeHostConnectionRows'
@@ -59,37 +42,14 @@ import { rawRows } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { buildActor } from './helpers/auth/actor'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
-const MODULES = `${SRC}modules/`
 const NOW = 1_700_000_000_000
-
-const BATCH = [
-  ['scheduledTasks', 'resource-catalog/infrastructure/agentPersistenceSemantics.ts'],
-  ['scheduledTasks', 'resource-catalog/infrastructure/workflowPersistenceSemantics.ts'],
-  ['scheduledTasks', 'resource-catalog/infrastructure/workgroupRepository.ts'],
-  ['scheduledTasks', 'source-control/infrastructure/repositoryWorkspaceSqlStore.ts'],
-  ['scheduledTasks', 'source-control/infrastructure/repositoryWorkspaceStore.ts'],
-  ['memories', 'source-control/infrastructure/repositoryWorkspaceSqlStore.ts'],
-  ['memories', 'source-control/infrastructure/repositoryWorkspaceStore.ts'],
-  [
-    'codeHostConnections',
-    'source-control/infrastructure/repositoryTransportCredentialRepository.ts',
-  ],
-  ['resourceGrants', 'integration/infrastructure/developmentToolConnectionStore.ts'],
-  ['resourceGrants', 'integration/infrastructure/scheduledTaskPersistence.ts'],
-] as const
-const OWNER_FILES = [
-  ['scheduledTasks', 'integration/infrastructure/scheduledTaskReferenceFacts.ts'],
-  ['codeHostConnections', 'integration/infrastructure/configuredCodeHostConnectionRows.ts'],
-  ['memories', 'memory/infrastructure/repositoryGroupMemoryFacts.ts'],
-  ['resourceGrants', 'resource-catalog/infrastructure/foreignResourceGrantRows.ts'],
-] as const
-const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
 
 // Compile-time: every new dependency is required (an optional one would compile at a construction site that forgot it
@@ -129,135 +89,119 @@ const REQUIRED: readonly 'required'[] = [
   >,
 ]
 
-describe('RFC-660 — the ten crossings stay closed', () => {
-  // RFC-661: not a live crossing anywhere follows from the rfc317 gate (live crossings = ledger = opening snapshot).
-  test('none of the ten pairs is in the ledger; the consumers reference none of the four tables', () => {
-    expect(BATCH_KEYS.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-    for (const [table, file] of BATCH)
-      expect([file, referencedTables(moduleUnit(file)).includes(table)]).toEqual([file, false])
-    // Positive control: each owner file references its own table and crosses nothing; the memory owner does not read
-    // source-control's group table (the removed `IN (SELECT id FROM repo_groups)` stayed behind as a declared difference).
-    for (const [table, file] of OWNER_FILES) {
-      const unit = moduleUnit(file)
-      expect([file, referencedTables(unit)]).toEqual([file, [table]])
-      expect([file, crossings([unit])]).toEqual([file, []])
-    }
-  })
-
-  test('negative control on the changed files: the ten references put back, an owner copied, the group subquery in memory', () => {
-    const probes = new Map<string, string>()
-    for (const [table, file] of BATCH)
-      probes.set(
-        file,
-        `${probes.get(file) ?? ''}\nimport { ${table} as rfc660${table} } from '@/db/schema'\nexport const rfc660Probe${table} = rfc660${table}`,
-      )
-    const corpus = [...probes].map(([file, probe]) => {
-      const unit = moduleUnit(file)
-      return sourceUnit(unit.path, unit.text + probe)
-    })
-    const copy = moduleUnit('memory/infrastructure/repositoryGroupMemoryFacts.ts')
-    corpus.push(
-      sourceUnit(`${MODULES}source-control/infrastructure/rfc660Copy.ts`, copy.text),
-      sourceUnit(
-        `${MODULES}memory/infrastructure/rfc660Subquery.ts`,
-        `import { tablesOf } from '@/platform/persistence/sessionTables'
-         import { sql } from 'drizzle-orm'
-         export const all = (db: object) => {
-           const { memories, repoGroups } = tablesOf(db)
-           return sql\`\${memories.scopeId} IN (SELECT \${repoGroups.id} FROM \${repoGroups})\`
-         }`,
-      ),
-    )
-    const reported = new Set(crossings(corpus))
-    const expected = [
-      ...BATCH_KEYS,
-      'memories|source-control/infrastructure/rfc660Copy.ts',
-      'repoGroups|memory/infrastructure/rfc660Subquery.ts',
-    ]
-    expect(expected.filter((pair) => !reported.has(pair))).toEqual([])
-    expect(expected.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-  })
-})
-
-describe('RFC-660 — wiring', () => {
-  test('every new dependency is required', () => {
-    expect(REQUIRED).toHaveLength(11)
-  })
-
-  test('bootstrap hands each owner factory to its consumer', () => {
-    const resourceCatalog = read('bootstrap/daemonModules/resourceCatalog.ts')
-    expect(
-      resourceCatalog.match(/scheduleReferences: createScheduledTaskReferenceFacts,/g),
-    ).toHaveLength(2)
-    expect(read('bootstrap/daemonModules/scheduledTasks.ts')).toMatch(
-      /grantRows: createForeignResourceGrantRows,/,
-    )
-    expect(read('bootstrap/daemonModules/integration.ts')).toMatch(
+const WIRING = {
+  // bootstrap hands each owner factory to its consumer
+  resourceCatalog: {
+    at: 'bootstrap/daemonModules/resourceCatalog.ts',
+    times: {
+      'scheduleReferences: createScheduledTaskReferenceFacts,': 2,
+    },
+  },
+  scheduledTasks: {
+    at: 'bootstrap/daemonModules/scheduledTasks.ts',
+    says: [/grantRows: createForeignResourceGrantRows,/],
+  },
+  integration: {
+    at: 'bootstrap/daemonModules/integration.ts',
+    says: [
       /composeDevelopmentToolConnectionCatalog\(\s*input\.db,\s*createForeignResourceGrantRows\(input\.db\),\s*createDevelopmentAdapterDefinitionRows,\s*\)/,
-    )
-    const core = read('bootstrap/daemonModules/providerCore.ts')
-    expect(core).toMatch(
+    ],
+  },
+  providerCore: {
+    at: 'bootstrap/daemonModules/providerCore.ts',
+    says: [
       /composeRepositoryWorkspaceStore\(\s*input\.db,\s*composeRepositoryWorkspacePorts\(input\.db\),\s*\)/,
-    )
-    expect(core).toMatch(
       /new DrizzleRepositoryTransportCredentialRepository\(\s*input\.db,\s*createConfiguredCodeHostConnectionRows,\s*\)/,
-    )
-    const ports = read('bootstrap/repositoryWorkspacePorts.ts')
-    expect(ports).toMatch(/\.\.\.composeSourceControlTaskPorts\(db\),/)
-    expect(ports).toMatch(/schedules: createScheduledTaskReferenceFacts,/)
-    expect(ports).toMatch(/groupMemories: createRepositoryGroupMemoryFacts,/)
-    // Every root that builds the repository workspace store passes the full record (none the task ports alone).
-    for (const root of [
+    ],
+  },
+  repositoryWorkspacePorts: {
+    at: 'bootstrap/repositoryWorkspacePorts.ts',
+    says: [
+      /\.\.\.composeSourceControlTaskPorts\(db\),/,
+      /schedules: createScheduledTaskReferenceFacts,/,
+      /groupMemories: createRepositoryGroupMemoryFacts,/,
+    ],
+  },
+  // each consumer binds the handle it held: the transactions for the in-transaction statements
+  agentPersistenceSemantics: {
+    at: 'modules/resource-catalog/infrastructure/agentPersistenceSemantics.ts',
+    says: ['await scheduleReferences(transaction).launchTargets()'],
+  },
+  workflowPersistenceSemantics: {
+    at: 'modules/resource-catalog/infrastructure/workflowPersistenceSemantics.ts',
+    says: ['await scheduleReferences(transaction).launchTargets()'],
+  },
+  workgroupRepository: {
+    at: 'modules/resource-catalog/infrastructure/workgroupRepository.ts',
+    says: ['await deps.scheduleReferences(transaction).launchTargets()'],
+  },
+  repositoryWorkspaceStore: {
+    at: 'modules/source-control/infrastructure/repositoryWorkspaceStore.ts',
+    says: [
+      'this.taskPorts.schedules(tx),',
+      'this.taskPorts.groupMemories(tx).archiveGroupScope(input.id)',
+      /this\.taskPorts\s*\.schedules\(tx\)\s*\.disable\(/,
+    ],
+  },
+  repositoryWorkspaceSqlStore: {
+    at: 'modules/source-control/infrastructure/repositoryWorkspaceSqlStore.ts',
+    says: [
+      'this.taskPorts.schedules(this.database).launchPayloads()',
+      'this.taskPorts.schedules(persistenceDb).schedules()',
+      'this.taskPorts.schedules(this.database).enabledSchedulesContaining(',
+      'this.taskPorts.groupMemories(this.database).scopeCounts(groupIds)',
+    ],
+  },
+  repositoryTransportCredentialRepository: {
+    at: 'modules/source-control/infrastructure/repositoryTransportCredentialRepository.ts',
+    says: [
+      'await this.configured(tx).upsert(connection)',
+      'const removed = await this.configured(tx).remove(provider)',
+    ],
+  },
+  // The ACL write passes its transaction through a helper (a factory called in the callback itself would make the
+  // persistence an RFC-653 forwarder and its bootstrap argument an unresolved callback).
+  scheduledTaskPersistence: {
+    at: 'modules/integration/infrastructure/scheduledTaskPersistence.ts',
+    says: [
+      'await replaceScheduleGrants(tx, grantRows, {',
+      /async function replaceScheduleGrants\([^)]*\)[^{]*\{\s*await grantRows\(tx\)\.replace\(/,
+    ],
+    times: {
+      'grantRows(tx)': 1,
+    },
+  },
+  // Every root that builds the repository workspace store passes the full record (none the task ports alone).
+  ...Object.fromEntries(
+    [
       'bootstrap/daemonModules/taskExecution.ts',
       'bootstrap/maintenanceWorkerGraph.ts',
       'bootstrap/standaloneMaintenanceWorker.ts',
       'bootstrap/crewstation.ts',
       'bootstrap/crewstationMaintenance.ts',
       'bootstrap/repositoryBackupPreparation.ts',
-    ]) {
-      const text = read(root)
-      expect([root, /composeRepositoryWorkspacePorts\((db|client)\)/.test(text)]).toEqual([
-        root,
-        true,
-      ])
-      expect([root, /taskPorts: composeSourceControlTaskPorts\(/.test(text)]).toEqual([root, false])
-    }
+    ].map((at) => [
+      at,
+      {
+        at,
+        says: [/composeRepositoryWorkspacePorts\((db|client)\)/],
+        never: ['taskPorts: composeSourceControlTaskPorts('],
+      },
+    ]),
+  ),
+} satisfies Record<string, PlacedLock>
+
+describe('RFC-660 — wiring', () => {
+  test('every new dependency is required', () => {
+    expect(REQUIRED).toHaveLength(11)
   })
 
   test('each consumer binds the handle it held: the transactions for the in-transaction statements', () => {
-    expect(read('modules/resource-catalog/infrastructure/agentPersistenceSemantics.ts')).toContain(
-      'await scheduleReferences(transaction).launchTargets()',
-    )
-    expect(
-      read('modules/resource-catalog/infrastructure/workflowPersistenceSemantics.ts'),
-    ).toContain('await scheduleReferences(transaction).launchTargets()')
-    expect(read('modules/resource-catalog/infrastructure/workgroupRepository.ts')).toContain(
-      'await deps.scheduleReferences(transaction).launchTargets()',
-    )
-    const store = read('modules/source-control/infrastructure/repositoryWorkspaceStore.ts')
-    expect(store).toContain('this.taskPorts.schedules(tx),')
-    expect(store).toContain('this.taskPorts.groupMemories(tx).archiveGroupScope(input.id)')
-    expect(store).toMatch(/this\.taskPorts\s*\.schedules\(tx\)\s*\.disable\(/)
-    const sqlStore = read('modules/source-control/infrastructure/repositoryWorkspaceSqlStore.ts')
-    expect(sqlStore).toContain('this.taskPorts.schedules(this.database).launchPayloads()')
-    expect(sqlStore).toContain('this.taskPorts.schedules(persistenceDb).schedules()')
-    expect(sqlStore).toContain(
-      'this.taskPorts.schedules(this.database).enabledSchedulesContaining(',
-    )
-    expect(sqlStore).toContain('this.taskPorts.groupMemories(this.database).scopeCounts(groupIds)')
-    const transport = read(
-      'modules/source-control/infrastructure/repositoryTransportCredentialRepository.ts',
-    )
-    expect(transport).toContain('await this.configured(tx).upsert(connection)')
-    expect(transport).toContain('const removed = await this.configured(tx).remove(provider)')
-    const schedules = read('modules/integration/infrastructure/scheduledTaskPersistence.ts')
-    // The ACL write passes its transaction through a helper (a factory called in the callback itself would make the
-    // persistence an RFC-653 forwarder and its bootstrap argument an unresolved callback).
-    expect(schedules).toContain('await replaceScheduleGrants(tx, grantRows, {')
-    expect(schedules.match(/grantRows\(tx\)/g)).toHaveLength(1)
-    expect(schedules).toMatch(
-      /async function replaceScheduleGrants\([^)]*\)[^{]*\{\s*await grantRows\(tx\)\.replace\(/,
-    )
+    expect(brokenPlaces(read, WIRING)).toEqual([])
+  })
+
+  test('negative control: every clause of the table reports a text that breaks it', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 })
 

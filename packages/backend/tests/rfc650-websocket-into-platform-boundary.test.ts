@@ -1,12 +1,6 @@
-// RFC-650 — WebSocket 协议机制迁入 platform，频道表归 runtime-management（RFC-294 S14 第十四步）。
-//
-// 锁四件事（design §4）：
-// ① `src/ws/` 不在（全仓说明符扫描在 `architecture/rfc624-migration-reference-guard.test.ts` 的 `RFC650_RULE`）；
-//    `platform/websocket/` 不取任何模块、legacy 目录或 `@/db`；没有权限字面量与按频道名的分支；
-// ② 频道表在 runtime-management 的 infrastructure，每个频道都声明 `tokenAccess`，被排除的恰是四个；
-// ③ 账户围栏的三种结果与读失败（经真实 identity-access 判定）：当前 → 发；关闭 / 读失败 → 4401 auth-expired；
-//    修订过期 → 冻结并请求按账户重扫；
-// ④ 负对照：① 的判据认得出伪造的模块 import、权限字面量与按频道名分支。
+// RFC-650 — WebSocket 传输在 platform（RFC-294 S14 第九步）。锁三件事：
+// ① `platform/websocket` 不认得业务：不取模块，没有权限字面量，也没有按频道名的分支；② 每个频道声明 `tokenAccess`，被排除的恰是四个；
+// ③ 行为：帧前复核的三种结局。带负对照。旧目录由顶层名单管。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
@@ -20,7 +14,6 @@ import { buildActor, type Actor } from './helpers/auth/actor'
 import { TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
 import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
 import { testSpecOf, WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
-import { RFC650_OLD, RFC650_RULE } from './helpers/rfc624MigrationReferenceRules'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const PLATFORM_WS = 'platform/websocket'
@@ -116,20 +109,6 @@ export function platformWebSocketFindings(path: string, text: string): string[] 
 }
 
 describe('RFC-650 ① 旧目录不在，platform/websocket 只是机制', () => {
-  test('src/ws/ 不在；迁移规则登记了它的五个旧路径与旧前缀', () => {
-    expect(existsSync(join(SRC, 'ws'))).toBe(false)
-    expect([...RFC650_OLD].sort() as string[]).toEqual(
-      [
-        'ws/broadcaster',
-        'ws/connections',
-        'ws/registry',
-        'ws/revalidationHook',
-        'ws/server',
-      ].sort(),
-    )
-    expect(RFC650_RULE.oldPrefixes).toEqual(['ws/'])
-  })
-
   test('platform/websocket 的全部文件不取模块、legacy 目录或数据库；没有权限字面量与按频道名的分支', () => {
     const files = walk(join(SRC, PLATFORM_WS))
     // Corpus floor: an empty walk would make the findings below vacuously empty.

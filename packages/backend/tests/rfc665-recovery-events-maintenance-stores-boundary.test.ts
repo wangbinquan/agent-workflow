@@ -1,38 +1,15 @@
-// RFC-665 (RFC-294 S17 batch 9) — locks seven table crossings closed.
+// RFC-665 (RFC-294 S17 batch 9) — recovery events, maintenance state and maintenance runs are read and written by system operations.
 //
-// System operations owns `recovery_events`, `maintenance_state` and `maintenance_runs`. Task execution appended and read
-// recovery events in three files (the recovery audit and its history, the idle-timeout reap audit, the task archive's
-// section), development automation kept its cutover phase and migration report in the maintenance state, and two platform
-// stores (`platform/persistence/maintenanceState.ts`, `platform/persistence/maintenanceRunStore.ts`) ran the maintenance
-// state and run statements outside any module. RFC-665 moves every statement to the owner — system operations'
-// `recoveryEventRows.ts`, `maintenanceState.ts` and `maintenanceRunStore.ts` (the two platform files moved verbatim) —
-// and each consumer takes a port bootstrap binds: task execution's `TaskRecoveryEventRowsFactory` (bound to the handle it
-// holds), development automation's `DevelopmentMaintenanceState`, the platform's own `EventsArchiveStore` (joined in
-// `bootstrap/eventsArchiveStore.ts`) and `MaintenanceRunStoreFactory` (the SQLite admission connection). This guard:
-//   · keeps the five module keys out of the module ledger and the two horizontal keys out of the horizontal ledger (the
-//     rfc317 gate equates both with the live references and their snapshots, RFC-661), checks the changed files one by one
-//     and runs the negative control on them alone (references put back, an owner file copied into a consumer, the stores
-//     put back into the platform, a platform → module import);
-//   · locks the wiring: every new dependency is required, bootstrap hands the owner on each production root;
-//   · proves on both providers that the owners run the removed statements (inlined below as the oracle): same SQL and
-//     values, same rows and order, the archive's read on its snapshot transaction, writes on the handle they are given
-//     (visible inside an enclosing transaction, gone with its rollback), and the best-effort audit still swallowing errors.
-import { existsSync, readFileSync } from 'node:fs'
+// Behaviour on both providers: the owners run the removed statements (inlined below as the oracle) — same SQL and values, same
+// rows and order, the archive's read on its snapshot transaction, writes on the handle they are given (visible inside an
+// enclosing transaction, gone with its rollback), and the best-effort audit still swallowing errors. Source: every new
+// dependency is required, and each consumer binds the port to the handle it holds (`WIRING`, with a control).
+// That no other module references the three tables is rfc317-table-ownership's rule.
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { desc, eq, inArray } from 'drizzle-orm'
-import { sourceUnit } from './architecture/census'
-import { horizontalTableReferences } from './architecture/tableOwnership'
-import horizontalDebt from './fixtures/rfc395-horizontal-table-ownership-debt.json'
-import {
-  crossingKey as key,
-  crossingsIn as crossings,
-  moduleUnit,
-  MODULE_LEDGER_KEYS as ledgerKeys,
-  referencedTables,
-} from './helpers/closedTableCrossings'
 import { composeEventsArchiveStore } from '@/bootstrap/eventsArchiveStore'
-import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import type { DevelopmentMissionOperationCompositionOptions } from '@/modules/development-automation/composition/missionOperations'
@@ -64,54 +41,13 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { queryRows } from '@/platform/persistence/queryHelpers'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
-const MODULES = `${SRC}modules/`
 const T0 = 1_788_000_000_000
-
-const BATCH = [
-  ['maintenanceState', 'development-automation/infrastructure/cutoverStore.ts'],
-  ['maintenanceState', 'development-automation/infrastructure/migrationAssets.ts'],
-  ['recoveryEvents', 'task-execution/infrastructure/taskArchiveContentCoordinator.ts'],
-  ['recoveryEvents', 'task-execution/infrastructure/taskIdleTimeoutPersistence.ts'],
-  ['recoveryEvents', 'task-execution/infrastructure/taskRecoveryOperations.ts'],
-] as const
-const HORIZONTAL = [
-  ['maintenanceRuns', 'platform/persistence/maintenanceRunStore.ts'],
-  ['maintenanceState', 'platform/persistence/maintenanceState.ts'],
-] as const
-const OWNER_FILES = [
-  ['system-operations/infrastructure/maintenanceRunStore.ts', ['maintenanceRuns']],
-  ['system-operations/infrastructure/maintenanceState.ts', ['maintenanceState']],
-  ['system-operations/infrastructure/recoveryEventRows.ts', ['recoveryEvents']],
-] as const
-/** Consumers that now reference no table at all. */
-const TABLELESS = ['development-automation/infrastructure/cutoverStore.ts'] as const
-/** The platform files that take the moved stores through platform ports: no table, no module. */
-const PLATFORM_PORTS = [
-  'platform/persistence/sqlite/maintenanceAdmissionStore.ts',
-  'platform/background/maintenanceRunStorePort.ts',
-  'platform/background/eventsArchiveStorePort.ts',
-] as const
-const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
-const HORIZONTAL_KEYS = HORIZONTAL.map(([table, file]) => key({ table, file }))
-const HORIZONTAL_LEDGER: readonly { readonly table: string; readonly file: string }[] =
-  horizontalDebt.entries
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
-const compact = (text: string) => text.replace(/\s+/g, '')
-const srcUnit = (rel: string, text = read(rel)) => sourceUnit(SRC + rel, text)
-const horizontalKeys = (units: Parameters<typeof horizontalTableReferences>[0]) =>
-  horizontalTableReferences(units, persistenceSchema.tables).map(key)
-const moduleImports = (text: string) => text.match(/from ['"]@\/modules\/[^'"]+['"]/g) ?? []
-/** The compacted text of the first call starting with `opening`, up to its closing `})` line. */
-function callBody(rel: string, opening: string): string {
-  const text = read(rel)
-  const at = text.indexOf(opening)
-  expect([rel, opening, at >= 0]).toEqual([rel, opening, true])
-  return compact(text.slice(at, text.indexOf('\n  })', at)))
-}
 
 // Compile-time: every new dependency is required (an optional one would compile at a construction site that forgot it
 // and fail only when a recovery audit, a history read, an archive, a reap, a cutover or an admission first needs it).
@@ -178,94 +114,124 @@ const PORT_POSITIONS: readonly 'port'[] = [
   'port' satisfies IsMaintenanceState<Parameters<typeof createCutoverStore>[0]>,
 ]
 
-describe('RFC-665 — the seven crossings stay closed', () => {
-  // RFC-661: not a live crossing anywhere follows from the rfc317 gate (live references = ledgers = snapshots).
-  test('no batch key is in either ledger; the consumers reference none of the three tables', () => {
-    expect(BATCH_KEYS.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-    expect(HORIZONTAL_LEDGER.map(key).filter((pair) => HORIZONTAL_KEYS.includes(pair))).toEqual([])
-    expect(HORIZONTAL_LEDGER).toEqual([])
-    for (const [table, file] of BATCH)
-      expect([file, referencedTables(moduleUnit(file)).includes(table)]).toEqual([file, false])
-    for (const file of TABLELESS)
-      expect([file, referencedTables(moduleUnit(file))]).toEqual([file, []])
-    // The archive's watermarks left task execution's half of the events archive store too.
-    expect(
-      referencedTables(
-        moduleUnit('task-execution/infrastructure/taskNodeEventArchiveStore.ts'),
-      ).includes('maintenanceState'),
-    ).toBe(false)
-    // The two platform stores are gone; the platform files that take them reference no table and import no module.
-    for (const [, file] of HORIZONTAL)
-      expect([file, existsSync(resolve(REPO_ROOT, SRC, file))]).toEqual([file, false])
-    for (const file of PLATFORM_PORTS) {
-      expect([file, horizontalKeys([srcUnit(file)])]).toEqual([file, []])
-      expect([file, moduleImports(read(file))]).toEqual([file, []])
-    }
-    // Positive control: each owner file references exactly its own table and crosses nothing.
-    for (const [file, tables] of OWNER_FILES) {
-      const unit = moduleUnit(file)
-      expect([file, [...referencedTables(unit)].sort()]).toEqual([file, [...tables]])
-      expect([file, crossings([unit])]).toEqual([file, []])
-    }
-  })
-
-  test('negative control on the changed files: references put back, owners copied, stores back in the platform', () => {
-    const probes = new Map<string, string>()
-    for (const [table, file] of BATCH)
-      probes.set(
-        file,
-        `${probes.get(file) ?? ''}\nimport { ${table} as rfc665${table} } from '@/db/schema'\nexport const rfc665Probe${table} = rfc665${table}`,
-      )
-    const corpus = [...probes].map(([file, probe]) => {
-      const unit = moduleUnit(file)
-      return sourceUnit(unit.path, unit.text + probe)
-    })
-    corpus.push(
-      sourceUnit(
-        `${MODULES}task-execution/infrastructure/rfc665Copy.ts`,
-        moduleUnit('system-operations/infrastructure/recoveryEventRows.ts').text,
-      ),
-      sourceUnit(
-        `${MODULES}development-automation/infrastructure/rfc665Copy.ts`,
-        moduleUnit('system-operations/infrastructure/maintenanceState.ts').text,
-      ),
-      // The watermark statements put back into task execution's half of the archive store.
-      sourceUnit(
-        `${MODULES}task-execution/infrastructure/taskNodeEventArchiveStore.ts`,
-        `${moduleUnit('task-execution/infrastructure/taskNodeEventArchiveStore.ts').text}
-         export const rfc665State = (db: object) => tablesOf(db).maintenanceState`,
-      ),
-    )
-    const reported = new Set(crossings(corpus))
-    const expected = [
-      ...BATCH_KEYS,
-      'recoveryEvents|task-execution/infrastructure/rfc665Copy.ts',
-      'maintenanceState|development-automation/infrastructure/rfc665Copy.ts',
-      'maintenanceState|task-execution/infrastructure/taskNodeEventArchiveStore.ts',
-    ]
-    expect(expected.filter((pair) => !reported.has(pair))).toEqual([])
-    expect(expected.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-    // The stores moved back into the platform are horizontal references again (nothing in the ledger lets them in).
-    const back = horizontalKeys([
-      srcUnit(
-        'platform/persistence/maintenanceRunStore.ts',
-        moduleUnit('system-operations/infrastructure/maintenanceRunStore.ts').text,
-      ),
-      srcUnit(
-        'platform/persistence/maintenanceState.ts',
-        moduleUnit('system-operations/infrastructure/maintenanceState.ts').text,
-      ),
-    ])
-    expect(back.sort()).toEqual([...HORIZONTAL_KEYS].sort())
-    // A platform port that reached into the owner instead of taking the factory.
-    expect(
-      moduleImports(
-        `${read('platform/persistence/sqlite/maintenanceAdmissionStore.ts')}
-         import { createMaintenanceRunStore } from '@/modules/system-operations/composition/maintenanceRunStore'`,
-      ),
-    ).toHaveLength(1)
-  })
-})
+const WIRING = {
+  // bootstrap hands the owners to every production root
+  crossContextClosure: {
+    at: 'bootstrap/crossContextClosure.ts',
+    compact: true,
+    says: ['recoveryEvents:createRecoveryEventRows,'],
+  },
+  // The daemon's task-execution bundle: its persistence and its archive.
+  taskExecutionDb: {
+    at: 'bootstrap/daemonModules/taskExecution.ts',
+    within: ['createTaskExecutionPersistence(db, {', '\n  })'],
+    compact: true,
+    says: ['recoveryEvents:closure.recoveryEvents,'],
+  },
+  taskExecution: {
+    at: 'bootstrap/daemonModules/taskExecution.ts',
+    compact: true,
+    says: [
+      'archiveCollaboration:closure.collaborationReads.archive,archiveRecoveryEvents:closure.recoveryEvents,',
+    ],
+  },
+  // The maintenance Worker (standalone and CrewStation share this graph): persistence, archive, events archive, run store.
+  maintenanceWorkerGraphClient: {
+    at: 'bootstrap/maintenanceWorkerGraph.ts',
+    within: ['createTaskExecutionPersistence(client, {', '\n  })'],
+    compact: true,
+    says: ['recoveryEvents:closure.recoveryEvents,'],
+  },
+  maintenanceWorkerGraph: {
+    at: 'bootstrap/maintenanceWorkerGraph.ts',
+    compact: true,
+    says: [
+      'createDrizzleTaskArchiveMaintenanceCommand(client,closure.collaborationReads.archive,closure.recoveryEvents,effects.taskArchive,',
+      'conststore=createMaintenanceRunStore(client)',
+    ],
+    times: {
+      'eventsArchiveStore:composeEventsArchiveStore(db),': 2,
+    },
+  },
+  // The daemon's admission store on both providers.
+  daemonSessionAdapters: {
+    at: 'bootstrap/daemonSessionAdapters.ts',
+    compact: true,
+    says: [
+      'mmapMib:current.sqliteMmapMib,},createMaintenanceRunStore,)',
+      'openAdmissionStore:()=>({store:createMaintenanceRunStore(db)}),',
+    ],
+  },
+  // The daemon root's idle-timeout reaper.
+  daemonApplication: {
+    at: 'bootstrap/daemonApplication.ts',
+    compact: true,
+    says: [
+      'createTaskIdleTimeoutPersistence(input.db,composeTaskRecoveryHumanGateFacts(input.db),createRecoveryEventRows,)',
+    ],
+  },
+  // Development automation's mission operations.
+  developmentAutomationComposeDevelopmentMissionOperations: {
+    at: 'bootstrap/daemonModules/developmentAutomation.ts',
+    within: ['composeDevelopmentMissionOperations({', '\n  })'],
+    compact: true,
+    says: ['maintenanceState:createMaintenanceStateStore(db),'],
+  },
+  // The events archive store is the join of the two owners' halves on one handle.
+  eventsArchiveStore: {
+    at: 'bootstrap/eventsArchiveStore.ts',
+    compact: true,
+    says: ['...createTaskNodeEventArchiveStore(db),...createMaintenanceStateStore(db),'],
+  },
+  // the consumers bind the port to the handle they hold
+  // The owner's append is the fenced single-row insert, as the removed statements were.
+  recoveryEventRows: {
+    at: 'modules/system-operations/infrastructure/recoveryEventRows.ts',
+    compact: true,
+    says: ['awaitinsertOne(db,recoveryEvents,row)'],
+  },
+  taskRecoveryOperations: {
+    at: 'modules/task-execution/infrastructure/taskRecoveryOperations.ts',
+    compact: true,
+    says: [
+      'awaitrecoveryEvents(db).append(input)',
+      'returnawaitrecoveryEvents(db).listForTask(taskId,limit)',
+    ],
+  },
+  taskRecoveryAdministration: {
+    at: 'modules/task-execution/infrastructure/taskRecoveryAdministration.ts',
+    compact: true,
+    says: ['},recoveryEvents,reads,)'],
+  },
+  taskExecutionPersistence: {
+    at: 'modules/task-execution/composition/taskExecutionPersistence.ts',
+    compact: true,
+    says: ['dependencies.recoveryEvents,)'],
+  },
+  taskIdleTimeoutPersistence: {
+    at: 'modules/task-execution/infrastructure/taskIdleTimeoutPersistence.ts',
+    compact: true,
+    says: ['awaitrecoveryEvents(db).append({'],
+  },
+  // The archive's read runs on the handle `load` is given — the snapshot transaction.
+  taskArchiveContentCoordinator: {
+    at: 'modules/task-execution/infrastructure/taskArchiveContentCoordinator.ts',
+    compact: true,
+    says: [
+      '...(awaitrecoveryEvents(db).listForTasks(ids)),',
+      'task:createTaskArchiveTaskSectionReader(recoveryEvents),',
+      'constrows=awaitloadArchiveRows(tx,readers,taskIds)',
+    ],
+  },
+  missionOperations: {
+    at: 'modules/development-automation/composition/missionOperations.ts',
+    compact: true,
+    says: [
+      'cutover:createCutoverStore(deps.maintenanceState),',
+      'migration:createDevelopmentMigrationPersistence(deps.db,deps.maintenanceState),',
+    ],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('RFC-665 — wiring', () => {
   test('every new dependency is required', () => {
@@ -273,88 +239,12 @@ describe('RFC-665 — wiring', () => {
     expect(PORT_POSITIONS).toHaveLength(3)
   })
 
-  test('bootstrap hands the owners to every production root', () => {
-    expect(compact(read('bootstrap/crossContextClosure.ts'))).toContain(
-      'recoveryEvents:createRecoveryEventRows,',
-    )
-    // The daemon's task-execution bundle: its persistence and its archive.
-    expect(
-      callBody('bootstrap/daemonModules/taskExecution.ts', 'createTaskExecutionPersistence(db, {'),
-    ).toContain('recoveryEvents:closure.recoveryEvents,')
-    const daemon = compact(read('bootstrap/daemonModules/taskExecution.ts'))
-    expect(daemon).toContain(
-      'archiveCollaboration:closure.collaborationReads.archive,archiveRecoveryEvents:closure.recoveryEvents,',
-    )
-    // The maintenance Worker (standalone and CrewStation share this graph): persistence, archive, events archive, run store.
-    expect(
-      callBody('bootstrap/maintenanceWorkerGraph.ts', 'createTaskExecutionPersistence(client, {'),
-    ).toContain('recoveryEvents:closure.recoveryEvents,')
-    const worker = compact(read('bootstrap/maintenanceWorkerGraph.ts'))
-    expect(worker).toContain(
-      'createDrizzleTaskArchiveMaintenanceCommand(client,closure.collaborationReads.archive,closure.recoveryEvents,effects.taskArchive,',
-    )
-    expect(worker.match(/eventsArchiveStore:composeEventsArchiveStore\(db\),/g)).toHaveLength(2)
-    expect(worker).toContain('conststore=createMaintenanceRunStore(client)')
-    expect(worker).toContain(
-      "import{createMaintenanceRunStore}from'@/modules/system-operations/composition/maintenanceRunStore'",
-    )
-    // The daemon's admission store on both providers.
-    const adapters = compact(read('bootstrap/daemonSessionAdapters.ts'))
-    expect(adapters).toContain(
-      "import{createMaintenanceRunStore}from'@/modules/system-operations/composition/maintenanceRunStore'",
-    )
-    expect(adapters).toContain('mmapMib:current.sqliteMmapMib,},createMaintenanceRunStore,)')
-    expect(adapters).toContain('openAdmissionStore:()=>({store:createMaintenanceRunStore(db)}),')
-    // The daemon root's idle-timeout reaper.
-    expect(compact(read('bootstrap/daemonApplication.ts'))).toContain(
-      'createTaskIdleTimeoutPersistence(input.db,composeTaskRecoveryHumanGateFacts(input.db),createRecoveryEventRows,)',
-    )
-    // Development automation's mission operations.
-    expect(
-      callBody(
-        'bootstrap/daemonModules/developmentAutomation.ts',
-        'composeDevelopmentMissionOperations({',
-      ),
-    ).toContain('maintenanceState:createMaintenanceStateStore(db),')
-    // The events archive store is the join of the two owners' halves on one handle.
-    expect(compact(read('bootstrap/eventsArchiveStore.ts'))).toContain(
-      '...createTaskNodeEventArchiveStore(db),...createMaintenanceStateStore(db),',
-    )
+  test('the consumers bind the port to the handle they hold', () => {
+    expect(brokenPlaces(read, WIRING)).toEqual([])
   })
 
-  test('the consumers bind the port to the handle they hold', () => {
-    // The owner's append is the fenced single-row insert, as the removed statements were.
-    expect(
-      compact(read('modules/system-operations/infrastructure/recoveryEventRows.ts')),
-    ).toContain('awaitinsertOne(db,recoveryEvents,row)')
-    const recovery = compact(
-      read('modules/task-execution/infrastructure/taskRecoveryOperations.ts'),
-    )
-    expect(recovery).toContain('awaitrecoveryEvents(db).append(input)')
-    expect(recovery).toContain('returnawaitrecoveryEvents(db).listForTask(taskId,limit)')
-    expect(
-      compact(read('modules/task-execution/infrastructure/taskRecoveryAdministration.ts')),
-    ).toContain('},recoveryEvents,reads,)')
-    expect(
-      compact(read('modules/task-execution/composition/taskExecutionPersistence.ts')),
-    ).toContain('dependencies.recoveryEvents,)')
-    expect(
-      compact(read('modules/task-execution/infrastructure/taskIdleTimeoutPersistence.ts')),
-    ).toContain('awaitrecoveryEvents(db).append({')
-    const archive = compact(
-      read('modules/task-execution/infrastructure/taskArchiveContentCoordinator.ts'),
-    )
-    // The archive's read runs on the handle `load` is given — the snapshot transaction.
-    expect(archive).toContain('...(awaitrecoveryEvents(db).listForTasks(ids)),')
-    expect(archive).toContain('task:createTaskArchiveTaskSectionReader(recoveryEvents),')
-    expect(archive).toContain('constrows=awaitloadArchiveRows(tx,readers,taskIds)')
-    const missions = compact(
-      read('modules/development-automation/composition/missionOperations.ts'),
-    )
-    expect(missions).toContain('cutover:createCutoverStore(deps.maintenanceState),')
-    expect(missions).toContain(
-      'migration:createDevelopmentMigrationPersistence(deps.db,deps.maintenanceState),',
-    )
+  test('negative control: every clause of the table reports a text that breaks it', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 })
 

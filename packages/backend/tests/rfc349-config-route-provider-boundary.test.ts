@@ -3,9 +3,9 @@ import { createRuntimeProfileConfigurationCommands } from '@/modules/runtime-man
 import { composeRuntimeProbeConfigFence } from '@/modules/runtime-management/composition/runtimeManagement'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 
 import { buildActor } from './helpers/auth/actor'
 import { loadConfig } from '@/platform/configuration/fileConfiguration'
@@ -132,45 +132,5 @@ describe('RFC-349 config route provider boundary', () => {
       maxActiveChildTasks: 11,
       maxInvocationDepth: 4,
     })
-  })
-
-  test('route source owns no provider client or service construction', () => {
-    const source = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src',
-        'modules',
-        'system-operations',
-        'inbound',
-        'http',
-        'configRoutes.ts',
-      ),
-      'utf8',
-    )
-    expect(source).not.toContain("from '@/bootstrap/")
-    expect(source).not.toContain("from '@/platform/persistence/sqlite/databaseClient'")
-    expect(source).not.toContain('deps.db')
-    expect(source).not.toContain('getMcpRuntimeTestService(')
-    expect(source).not.toContain('resizeAllNodePools(')
-    expect(source).not.toContain('configPath')
-    expect(source).toContain('deps.configuration.update(body)')
-    const application = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src',
-        'modules',
-        'system-operations',
-        'application',
-        'applicationConfiguration.ts',
-      ),
-      'utf8',
-    )
-    expect(application).toContain('runtimeRegistry.validateDefaultChange(')
-    expect(application).not.toContain('runtimeRegistry.getRuntime(')
-    expect(application).toContain('runtimeRegistry.invalidateInheritedRuntimeProbeReceipts(')
-    expect(application).toContain('runtimeTests.reconcileDurableIntents()')
-    expect(application).toContain('concurrencyHotApply.apply({')
   })
 })

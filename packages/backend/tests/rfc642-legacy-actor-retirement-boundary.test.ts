@@ -1,25 +1,6 @@
-// RFC-642 — 退役 legacy `auth/actor.ts`（RFC-294 S14 第五步）。
-//
-// 为什么存在：仓里被取用最多的 legacy 文件 `auth/actor.ts` 带三样东西：`Actor` 类型、从 Hono 上下文取主体的 `actorOf` /
-// `tryActorOf`、按角色与 PAT 授权矩阵铸主体的 `buildActor`（另有零调用的 `restoreActorSnapshot`）。它退役后：
-//   - 每个使用方 context 在自己的 `application/ports/actor.ts` 声明一次 `Actor = AuthenticatedAuthoritySnapshot`（identity-access
-//     public，以类型取），本 context 其余文件从这里取；identity-access 用原名；
-//   - 取用函数是 platform/http 的泛型 `requestPrincipalOf` / `tryRequestPrincipalOf`，读法、强转、401 与旧函数相同；
-//   - 生产代码不再共享铸造函数：memory 的组合是它 application 层的纯函数 `actorFromAccount`，用例夹具在
-//     `tests/helpers/auth/actor.ts`。
-//
-// 锁五件事：
-// ① 旧文件不在；全仓“没有说明符再解析到它”的扫描登记在 `architecture/rfc624-migration-reference-guard.test.ts`（`RFC642_RULE`）。
-// ② 类型：生产代码里声明 `Actor` / `ActorSource` / `ActorUser` 的，除各 context 的 ports 文件（每个只有这一个别名与可选的
-//    来源类型）外，只有 development-automation application 里四个早已存在的私有别名（`type Actor = DirectAuthenticatedAuthority`，
-//    RFC-497 起，指受信授权而不是请求主体），逐个钉死；模块文件取 `Actor` 只取本模块的 ports 文件；resource-catalog 的两个作者门
-//    不取 application。
-// ③ 取用：两个泛型函数返回放进上下文的同一个对象；缺主体时 401、消息不变；生产代码里没有 `actorOf` / `tryActorOf` 的声明。
-// ④ 铸造：生产代码里没有 `buildActor` / `restoreActorSnapshot`；memory 的 `currentActor` 经 `actorFromAccount` 组合，且这是
-//    唯一一处调用；它与用例助手的 `buildActor` 对 session、PAT、daemon 三种输入给出相同的结果。
-// ⑤ 负对照：②④ 的判据认得出伪造的违例。
-//
-// 覆盖范围（C12）：②③④ 的扫描覆盖 `packages/backend/src` 的全部源文件。
+// RFC-642 — 每个 context 用自己的 actor 类型（RFC-294 S14 第五步）。锁三件事：
+// ① 声明 actor 类型名的只有各 context 的 ports 文件，每个只有这一个别名；② 模块文件取 actor 类型只取本模块的 ports 文件；
+// ③ 行为：请求主体的两个读取，以及 `actorFromAccount` 与用例助手造出的 actor 相同。带负对照（伪造源码）。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
@@ -34,7 +15,6 @@ import {
   tryRequestPrincipalOf,
 } from '@/platform/http/requestPrincipal'
 import { actorFromAccount } from '@/modules/memory/application/actorFromAccount'
-import { RFC642_OLD, RFC642_RULE } from './helpers/rfc624MigrationReferenceRules'
 import { httpStatusOf } from '@/platform/http/errorStatus'
 import { repoTsFiles, sourceUnit } from './architecture/census'
 
@@ -119,47 +99,6 @@ const PORT_SHAPE = [
 ]
 const PORT_SOURCE = "export type ActorSource = Actor['source']"
 
-/** Functions or variables that declare one of `names` (③④). */
-function declaresAny(path: string, text: string, names: ReadonlySet<string>): string[] {
-  const out: string[] = []
-  const visit = (node: ts.Node): void => {
-    if (
-      (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)) &&
-      node.name !== undefined &&
-      ts.isIdentifier(node.name) &&
-      names.has(node.name.text)
-    )
-      out.push(`${path}#${node.name.text}`)
-    node.forEachChild(visit)
-  }
-  visit(parse(path, text))
-  return out
-}
-
-/** Whether a file calls the bare identifier `name(...)` (④); comments, strings and `x.name()` do not count. */
-function callsIn(path: string, text: string, name: string): boolean {
-  if (!text.includes(name)) return false
-  let found = false
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === name
-    )
-      found = true
-    if (!found) node.forEachChild(visit)
-  }
-  visit(parse(path, text))
-  return found
-}
-
-/** Production files that call `name(...)` (④). */
-function callers(name: string): string[] {
-  return PRODUCTION.filter(({ path, text }) => callsIn(path, text, name))
-    .map(({ path }) => path)
-    .sort()
-}
-
 /**
  * Development-automation's application kept four private aliases named `Actor` for the trusted authority its pilots
  * receive (RFC-497): `type Actor = DirectAuthenticatedAuthority`, not exported. They predate RFC-642 and mean something
@@ -171,16 +110,6 @@ const PRIVATE_AUTHORITY_ALIASES = [
   'modules/development-automation/application/configOperations.ts#Actor',
   'modules/development-automation/application/missionOperations.ts#Actor',
 ]
-
-describe('RFC-642 ① —— 旧文件不在', () => {
-  test('auth/actor.ts 不在；共用扫描的规则按路径覆盖它', () => {
-    expect([...RFC642_OLD]).toEqual(['auth/actor'])
-    expect(RFC642_RULE.oldPaths).toEqual(['auth/actor'])
-    expect(existsSync(join(SRC, 'auth/actor.ts'))).toBe(false)
-  })
-
-  // RFC-629: this rule's full-corpus scan is registered in architecture/rfc624-migration-reference-guard.test.ts.
-})
 
 describe('RFC-642 ② —— 类型：每个 context 一处声明', () => {
   test('生产代码里声明 actor 类型名的只有各 context 的 ports 文件（每个只有这一个别名）与四个钉死的私有授权别名', () => {
@@ -232,24 +161,6 @@ describe('RFC-642 ② —— 类型：每个 context 一处声明', () => {
       .sort()
     expect([...consumers].sort()).toEqual(ports)
   })
-
-  test('identity-access 用自己的 public 快照，不取任何 actor 别名；resource-catalog 的两个作者门不取 application', () => {
-    const ia = PRODUCTION.filter(({ path }) => path.startsWith('modules/identity-access/'))
-    expect(ia.length).toBeGreaterThan(50)
-    expect(ia.flatMap(({ path, text }) => actorImports(path, text))).toEqual([])
-    for (const gate of ['scriptAuthorGate', 'codeHostAuthorGate']) {
-      const path = `modules/resource-catalog/domain/${gate}.ts`
-      const text = readFileSync(join(SRC, path), 'utf8')
-      const reached = parse(path, text)
-        .statements.filter(ts.isImportDeclaration)
-        .map((statement) => targetOf(path, (statement.moduleSpecifier as ts.StringLiteral).text))
-      expect([gate, reached.filter((target) => target?.includes('/application/'))]).toEqual([
-        gate,
-        [],
-      ])
-      expect(text).toContain('actor: ResourceAclActorProjection }')
-    }
-  })
 })
 
 describe('RFC-642 ③ —— 取用', () => {
@@ -282,33 +193,9 @@ describe('RFC-642 ③ —— 取用', () => {
     expect(seen[1]).toBe(actor)
     expect(seen.slice(2)).toEqual([null, [true, 401, 'no actor on context']])
   })
-
-  test('生产代码里没有 actorOf / tryActorOf 的声明', () => {
-    const names = new Set(['actorOf', 'tryActorOf'])
-    expect(PRODUCTION.flatMap(({ path, text }) => declaresAny(path, text, names))).toEqual([])
-  })
 })
 
 describe('RFC-642 ④ —— 铸造', () => {
-  test('生产代码里没有 buildActor / restoreActorSnapshot；actorFromAccount 只有 memory 的 currentActor 一处调用', () => {
-    const names = new Set(['buildActor', 'restoreActorSnapshot'])
-    expect(PRODUCTION.flatMap(({ path, text }) => declaresAny(path, text, names))).toEqual([])
-    expect(callers('buildActor')).toEqual([])
-    expect(callers('actorFromAccount')).toEqual([
-      'modules/memory/infrastructure/memoryCatalogOperations.ts',
-    ])
-    const operations = readFileSync(
-      join(SRC, 'modules/memory/infrastructure/memoryCatalogOperations.ts'),
-      'utf8',
-    )
-    const start = operations.indexOf('async function currentActor(')
-    const end = operations.indexOf('\n}\n', start)
-    expect(start).toBeGreaterThan(0)
-    expect(operations.slice(start, end).replace(/\s+/g, ' ')).toMatch(
-      /return actorFromAccount\(\{ user: account, source: actorSourceOf\(principal\.source\), additionalPermissions,? \}\)/,
-    )
-  })
-
   test('actorFromAccount 与用例助手的 buildActor 对 session、PAT、daemon 给出相同结果', () => {
     const account = {
       id: 'u-642',
@@ -382,31 +269,5 @@ describe('RFC-642 ⑤ —— 负对照', () => {
         `import type { AuthenticatedAuthoritySnapshot } from '${IA_PARTICIPANTS}'\nexport type Actor = AuthenticatedAuthoritySnapshot & { extra: true }`,
       ),
     ).not.toEqual(PORT_SHAPE)
-  })
-
-  test('调用判据只认裸标识符的调用，注释、字符串与成员调用不算', () => {
-    expect(callsIn('x.ts', 'const a = buildActor({ user })', 'buildActor')).toBe(true)
-    expect(callsIn('x.ts', 'export const f = () => [buildActor({})]', 'buildActor')).toBe(true)
-    expect(
-      callsIn(
-        'x.ts',
-        "// buildActor(\nconst s = 'buildActor('\nconst t = helpers.buildActor({})",
-        'buildActor',
-      ),
-    ).toBe(false)
-  })
-
-  test('铸造与取用判据认得出伪造的声明与调用', () => {
-    expect(
-      declaresAny(
-        'modules/probe/application/x.ts',
-        'export function buildActor() {}\nconst restoreActorSnapshot = () => 1\nconst actorOf = (c: unknown) => c',
-        new Set(['buildActor', 'restoreActorSnapshot', 'actorOf']),
-      ),
-    ).toEqual([
-      'modules/probe/application/x.ts#buildActor',
-      'modules/probe/application/x.ts#restoreActorSnapshot',
-      'modules/probe/application/x.ts#actorOf',
-    ])
   })
 })

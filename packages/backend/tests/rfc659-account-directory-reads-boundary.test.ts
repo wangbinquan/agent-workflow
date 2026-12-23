@@ -1,18 +1,11 @@
-// RFC-659 (RFC-294 S17 batch 6) — locks twelve identity-access table crossings closed.
+// RFC-659 (RFC-294 S17 batch 6) — account rows are read by identity-access (`createAccountDirectoryReads`), bound by bootstrap.
 //
-// collaboration (review-node reviewers), integration (scheduled tasks), memory (the move's actor re-read) and
-// resource-catalog (ACL snapshot and write, agent import, package reads and apply, workgroup writes, MCP runtime tests)
-// read identity-access's `users` / `userPermissionGrants` directly. RFC-659 moves the seventeen statements to
-// identity-access (`createAccountDirectoryReads`); each consumer declares its own port and bootstrap binds the factory
-// (the provider core offers it to the daemon bundles, the package command binds it itself). This guard:
-//   · keeps the twelve (table, file) keys out of the crossing set and the module ledger, and the consumers free of both
-//     tables (since RFC-661 the rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
-//   · locks the wiring: every new dependency is required, bootstrap hands the factory, each consumer binds it to the
-//     handle it held before (the catalog / ACL / apply / move transactions, the root handle elsewhere);
-//   · proves on both providers that the owner reads do what the removed statements did (inlined below as the oracle):
-//     same rows, same SQL, same statement count, the system user included, disabled / invited / missing users and other
-//     users' grants excluded where the statement excluded them, reads inside the caller's transaction; and that the one
-//     join that became two statements (the reviewer configuration) gives the same reviewers.
+// Behaviour on both providers: the owner reads do what the removed statements did (inlined below as the oracle) — same rows, same
+// SQL, same statement count, the system user included, disabled / invited / missing users and other users' grants excluded
+// where the statement excluded them, reads inside the caller's transaction; the one join that became two statements (the
+// reviewer configuration) gives the same reviewers. Source: every new dependency is required, and each consumer binds the
+// factory to the handle it held (the catalog / ACL / apply / move transactions, the root handle elsewhere — `WIRING`, with a
+// control). That no other module references the two tables is rfc317-table-ownership's rule.
 import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { readFileSync } from 'node:fs'
@@ -20,10 +13,6 @@ import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { and, eq, inArray } from 'drizzle-orm'
 import { OwnerIdentitySchema, SYSTEM_USER_ID, type UserPublic } from '@agent-workflow/shared'
-import moduleDebt from './fixtures/rfc395-module-table-ownership-debt.json'
-import { packageSrcUnits, sourceUnit, tableOwnershipCrossings } from './architecture/census'
-import { referencedPersistenceTables } from './architecture/tableOwnership'
-import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createResourcePackageReadPort } from '@/modules/resource-catalog/infrastructure/packageResourceRows'
@@ -50,6 +39,7 @@ import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import type { CommandContext } from '@/modules/identity-access/public/participants'
 import { admittedCommandContext } from './helpers/identityAccessAuthority'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
@@ -72,46 +62,7 @@ const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
 const RC = 'resource-catalog/infrastructure/'
-
-const BATCH = [
-  ['users', 'collaboration/infrastructure/reviewNodeReviewerStore.ts'],
-  ['users', 'integration/infrastructure/scheduledTaskPersistence.ts'],
-  ['users', 'memory/infrastructure/memoryCatalogOperations.ts'],
-  ['userPermissionGrants', 'memory/infrastructure/memoryCatalogOperations.ts'],
-  ['users', `${RC}aclReadRepository.ts`],
-  ['users', `${RC}agentImportQueries.ts`],
-  ['users', `${RC}aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts`],
-  ['users', `${RC}mcpRuntimeTestTransitions.ts`],
-  ['userPermissionGrants', `${RC}mcpRuntimeTestTransitions.ts`],
-  ['users', `${RC}packageResourceRows.ts`],
-  ['users', `${RC}resourceAclRepository.ts`],
-  ['users', `${RC}workgroupMutationParticipant.ts`],
-] as const
-const key = (entry: { readonly table: string; readonly file: string }) =>
-  `${entry.table}|${entry.file}`
-const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
-
-const TABLES = persistenceSchema.tables.map((table) => table.schemaSymbol)
-const OWNERS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.owner]),
-)
-const TABLE_IDS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.id]),
-)
-const units = packageSrcUnits(REPO_ROOT, 'backend')
-const crossings = (corpus: typeof units) =>
-  tableOwnershipCrossings({
-    units: corpus,
-    tables: TABLES,
-    owners: OWNERS,
-    tableIds: TABLE_IDS,
-  }).map(key)
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, rel), 'utf8')
-const unitAt = (path: string) => {
-  const unit = units.find((candidate) => candidate.path === path)
-  expect([path, unit === undefined]).toEqual([path, false])
-  return unit!
-}
 
 // Compile-time: every new dependency is required (an optional one would let a construction site compile without it and
 // fail only at run time, when the first statement reaches for the account reads).
@@ -126,70 +77,175 @@ type ForeignAclInput = Parameters<typeof composeForeignResourceAclFor>[0]
 type PackageProviderInput = Parameters<typeof composeResourcePackageProvider>[0]
 type McpTransitionInput = Parameters<typeof transitionMcpAclRuntimeTests>[1]
 
-describe('RFC-659 — the twelve crossings stay closed', () => {
-  test('corpus floor: the scan really reads the backend sources', () => {
-    expect(units.length).toBeGreaterThanOrEqual(701)
-  })
-
-  test('none of the twelve pairs is a live crossing or in the ledger, and the consumers reference neither table', () => {
-    const live = new Set(crossings(units))
-    expect(BATCH_KEYS.filter((pair) => live.has(pair))).toEqual([])
-    const ledger = new Set(moduleDebt.entries.map(key))
-    expect(BATCH_KEYS.filter((pair) => ledger.has(pair))).toEqual([])
-    for (const [, file] of BATCH)
-      expect([
-        file,
-        referencedPersistenceTables(unitAt(`${MODULES}${file}`), persistenceSchema.tables).filter(
-          (table) => table === 'users' || table === 'userPermissionGrants',
-        ),
-      ]).toEqual([file, []])
-    // The gate's successor map named the workgroup write participant's key (RFC-401 A3b); settled keys leave it too.
-    expect(
-      read('packages/backend/tests/architecture/rfc317-table-ownership.test.ts'),
-    ).not.toContain(`|${RC}workgroupMutationParticipant.ts'`)
-  })
-
-  test('positive control: the owner touches its own tables only, which the scan sees and does not count', () => {
-    const accounts = unitAt(`${MODULES}identity-access/infrastructure/accountDirectoryReads.ts`)
-    expect([...referencedPersistenceTables(accounts, persistenceSchema.tables)].sort()).toEqual([
-      'userPermissionGrants',
-      'users',
-    ])
-    expect(crossings([accounts])).toEqual([])
-  })
-
-  test('negative control: a table re-added to a consumer, or the owner read moved into a consumer, is reported', () => {
-    // One scan for all twelve (a scan reads the whole corpus; several of them overran the 15 s budget, commit a3bb78bde):
-    // each consumer file gets its batch tables back, and the owner file is copied into resource-catalog.
-    const byFile = new Map<string, string[]>()
-    for (const [table, file] of BATCH) byFile.set(file, [...(byFile.get(file) ?? []), table])
-    const mutated = [...byFile].map(([file, tables]) =>
-      sourceUnit(
-        `${MODULES}${file}`,
-        unitAt(`${MODULES}${file}`).text +
-          `\nimport { tablesOf as rfc659Tables } from '@/platform/persistence/sessionTables'\n` +
-          tables
-            .map(
-              (table) => `export const rfc659${table} = (db: never) => rfc659Tables(db).${table}\n`,
-            )
-            .join(''),
-      ),
-    )
-    const replaced = new Set(mutated.map((unit) => unit.path))
-    const moved = sourceUnit(
-      `${MODULES}${RC}accountDirectoryReads.ts`,
-      unitAt(`${MODULES}identity-access/infrastructure/accountDirectoryReads.ts`).text,
-    )
-    const movedKeys = ['users', 'userPermissionGrants'].map((table) =>
-      key({ table, file: `${RC}accountDirectoryReads.ts` }),
-    )
-    const live = new Set(
-      crossings([...units.filter((unit) => !replaced.has(unit.path)), ...mutated, moved]),
-    )
-    expect([...BATCH_KEYS, ...movedKeys].filter((pair) => !live.has(pair))).toEqual([])
-    for (const movedKey of movedKeys) expect(moduleDebt.entries.map(key)).not.toContain(movedKey)
-  })
-})
+const RESOURCE_CATALOG_COMPOSITION = `${MODULES}resource-catalog/composition/`
+const WIRING = {
+  // bootstrap binds the factory: the provider core offers it, the roots hand it on
+  providerCore: {
+    at: `${SRC}bootstrap/daemonModules/providerCore.ts`,
+    says: ['accountReads: createAccountDirectoryReads,'],
+  },
+  daemonApplication: {
+    at: `${SRC}bootstrap/daemonApplication.ts`,
+    says: [
+      /ownerAdmission: composeDurableWorkOwnerAdmission\(identityAccess\),\n\s*accounts: core\.accountReads,\n/,
+    ],
+  },
+  taskExecution: {
+    at: `${SRC}bootstrap/daemonModules/taskExecution.ts`,
+    says: ['reviewers: composeTaskReviewersPort(collaboration, core.accountReads(db)),'],
+  },
+  daemonHttpComposition: {
+    at: `${SRC}bootstrap/daemonHttpComposition.ts`,
+    says: [
+      /composeResourcePackageRuntime\(\{\n\s*db: input\.db,\n\s*accounts: input\.modules\.core\.accountReads,\n/,
+    ],
+  },
+  commandBootstraps: {
+    at: `${SRC}bootstrap/commandBootstraps.ts`,
+    says: [
+      /composeResourcePackageRuntime\(\{\n\s*db: provider\.db,\n[^\n]*\n\s*accounts: createAccountDirectoryReads,\n/,
+    ],
+  },
+  // the bundles and compositions hand the factory to every construction site
+  resourceCatalog: {
+    at: `${SRC}bootstrap/daemonModules/resourceCatalog.ts`,
+    says: [
+      /composeResourceCatalogFor\(\{\n\s*db,\n\s*accounts,\n\s*lifecycle: mcpAclRuntimeTestLifecycle\(accounts\),\n/,
+      /composeClassicCatalogs\(\{\n[^\n]*\n\s*db,\n\s*accounts,\n/,
+      /composeWorkgroupCatalog\(\{\n\s*db,\n\s*accounts,\n/,
+    ],
+  },
+  memory: {
+    at: `${SRC}bootstrap/daemonModules/memory.ts`,
+    says: [/catalogBinding: \{\n\s*contexts: input\.contexts,\n\s*accounts: input\.accounts,\n/],
+  },
+  scheduledTasks: {
+    at: `${SRC}bootstrap/daemonModules/scheduledTasks.ts`,
+    says: [
+      /composeScheduledTaskRuntimeFor\(\{\n\s*db: input\.db,\n\s*accounts: input\.accounts,\n/,
+    ],
+  },
+  intent: {
+    at: `${SRC}bootstrap/daemonModules/intent.ts`,
+    says: [/composeIntentApplyResourceBinding\(\{\n\s*db,\n\s*accounts: input\.accounts,\n/],
+  },
+  // RFC-667 added the contributed types' owners between the account reads and the lifecycle; prettier folds the call.
+  providerResourceCatalog: {
+    at: `${RESOURCE_CATALOG_COMPOSITION}providerResourceCatalog.ts`,
+    says: [
+      /mutations: createResourceAclMutationPort\(\s*input\.db,\s*input\.accounts,\s*input\.aclContributions,\s*input\.lifecycle,\s*\),/,
+    ],
+  },
+  classicCatalogs: {
+    at: `${RESOURCE_CATALOG_COMPOSITION}classicCatalogs.ts`,
+    says: ['importQueries: composeAgentImportQueries(input.db, input.accounts),'],
+  },
+  resourcePackageProvider: {
+    at: `${RESOURCE_CATALOG_COMPOSITION}resourcePackageProvider.ts`,
+    says: [
+      'reads: createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates),',
+    ],
+  },
+  postgresqlResourcePackageCatalog: {
+    at: `${RESOURCE_CATALOG_COMPOSITION}postgresqlResourcePackageCatalog.ts`,
+    says: [/capabilityTemplates: input\.capabilityTemplates,\n\s*accounts: input\.accounts,\n/],
+  },
+  // RFC-660 added the grant rows after the account reads; prettier folds the call, so the lock tolerates line breaks.
+  scheduledTasks2: {
+    at: `${MODULES}integration/composition/scheduledTasks.ts`,
+    says: [
+      /persistence: createScheduledTaskPersistence\(\s*input\.db,\s*resources,\s*input\.accounts,/,
+    ],
+  },
+  // each consumer binds the reads to the handle it held before
+  // Inside the catalog / ACL / apply transactions.
+  aclReadRepository: {
+    at: `${MODULES}${RC}aclReadRepository.ts`,
+    says: [
+      'await accounts(transaction).publicUsers(userIds)',
+      'const userRows = await snapshotUsers(transaction, accounts, userIds)',
+    ],
+  },
+  // The three reads inside a transaction callback go through a helper that takes the factory and the handle (RFC-658's
+  // shape): invoking the factory in the callback itself would make the port constructors transaction forwarders and
+  // their `input.accounts` arguments unresolved callbacks (RFC-653's ceiling in rfc629-shared-program-guards).
+  resourceAclRepository: {
+    at: `${MODULES}${RC}resourceAclRepository.ts`,
+    says: [
+      /const activeIds = await activeReferencedUserIds\(\n\s*transaction,\n\s*accounts,\n\s*request\.referencedUserIds,\n\s*\)/,
+      ': await accounts(transaction).activeUserIds(referencedUserIds)',
+    ],
+  },
+  agentImportQueries: {
+    at: `${MODULES}${RC}agentImportQueries.ts`,
+    says: ['await accounts(transaction).usernames(ownerIds)'],
+  },
+  workgroupMutationParticipant: {
+    at: `${MODULES}${RC}workgroupMutationParticipant.ts`,
+    says: ['const rows = await accounts(transaction).statuses(ids)'],
+  },
+  mcpRuntimeTestTransitions: {
+    at: `${MODULES}${RC}mcpRuntimeTestTransitions.ts`,
+    says: ['const accounts = input.accounts(transaction)'],
+  },
+  // The by-username active read had no production caller and was deleted (design §6, N1).
+  postgresqlResourcePackageMutationParticipants: {
+    at: `${MODULES}${RC}aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts`,
+    says: [
+      'await accounts(transaction).activeUserIds(requested)',
+      /bindPostgresqlResourcePackageTransactionReader\(\n\s*transaction,\n\s*context\.actor,\n\s*input\.accounts,\n/,
+    ],
+    never: ['findActiveUsers('],
+  },
+  postgresqlResourcePackageMutationArms: {
+    at: `${MODULES}${RC}aggregateAdapters/postgresqlResourcePackageMutationArms.ts`,
+    says: [
+      /createWorkgroupMutationParticipant\(input\.transaction, \{\n\s*now: input\.now,\n\s*memberId: input\.id,\n\s*accounts: input\.accounts,\n/,
+    ],
+  },
+  packageResourceRows: {
+    at: `${MODULES}${RC}packageResourceRows.ts`,
+    says: [
+      'for (const user of await accounts(db).usernames(userIds))',
+      'const rows = await accounts(db).byUsernames(usernames)',
+    ],
+  },
+  scheduledTaskPersistence: {
+    at: `${MODULES}integration/infrastructure/scheduledTaskPersistence.ts`,
+    says: [
+      'const rows = await referencedStatuses(tx, accounts, referenced)',
+      'return await accounts(tx).statuses(referenced)',
+      'const rows = await accounts(db).identities(batch)',
+      'await accounts(db).publicUsers(wanted)',
+    ],
+  },
+  memoryCatalogOperations: {
+    at: `${MODULES}memory/infrastructure/memoryCatalogOperations.ts`,
+    says: ['const accounts = accountReads(tx)'],
+    times: {
+      'await currentActor(tx, input.accounts, principal)': 2,
+    },
+  },
+  reviewNodeReviewers: {
+    at: `${MODULES}collaboration/application/reviewNodeReviewers.ts`,
+    says: [
+      'const activeIds = new Set(await deps.accounts.activeUserIds([...allUserIds]))',
+      'await deps.accounts.publicUsers(',
+    ],
+  },
+  daemonBundles: {
+    at: `${SRC}bootstrap/daemonApplication.ts`,
+    says: [
+      /composeDaemonResourceCatalogModules\(\{\n\s*db: input\.db,\n\s*accounts: core\.accountReads,\n/,
+      /composeDaemonMemoryModules\(\{\n\s*db: input\.db,\n\s*accounts: core\.accountReads,\n/,
+      /composeDaemonScheduledTaskModules\(\{\n\s*db: input\.db,\n\s*accounts: core\.accountReads,\n/,
+    ],
+  },
+  foreignResourceAcls: {
+    at: `${SRC}bootstrap/daemonModules/resourceCatalog.ts`,
+    says: [/(?:composeForeignResourceAclFor\(\{\n\s*db,\n\s*accounts,\n[\s\S]*?){4}/],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('RFC-659 — the owner factory is bound into every consumer', () => {
   // These conditional types bite under the type check (CI's typecheck job); at run time the list is always 'required'.
@@ -220,130 +276,12 @@ describe('RFC-659 — the owner factory is bound into every consumer', () => {
     ]).toEqual(Array.from({ length: 17 }, () => 'required'))
   })
 
-  test('bootstrap binds the factory: the provider core offers it, the roots hand it on', () => {
-    const core = read(`${SRC}bootstrap/daemonModules/providerCore.ts`)
-    expect(core).toContain(
-      "import { createAccountDirectoryReads } from '@/modules/identity-access/composition/accountDirectoryReads'",
-    )
-    expect(core).toContain('accountReads: createAccountDirectoryReads,')
-    expect(read(`${MODULES}identity-access/composition/accountDirectoryReads.ts`)).toContain(
-      "export { createAccountDirectoryReads } from '../infrastructure/accountDirectoryReads'",
-    )
-    const application = read(`${SRC}bootstrap/daemonApplication.ts`)
-    for (const bundle of [
-      'composeDaemonResourceCatalogModules',
-      'composeDaemonMemoryModules',
-      'composeDaemonScheduledTaskModules',
-    ])
-      expect(application).toMatch(
-        new RegExp(`${bundle}\\(\\{\\n\\s*db: input\\.db,\\n\\s*accounts: core\\.accountReads,\\n`),
-      )
-    expect(application).toMatch(
-      /ownerAdmission: composeDurableWorkOwnerAdmission\(identityAccess\),\n\s*accounts: core\.accountReads,\n/,
-    )
-    expect(read(`${SRC}bootstrap/daemonModules/taskExecution.ts`)).toContain(
-      'reviewers: composeTaskReviewersPort(collaboration, core.accountReads(db)),',
-    )
-    expect(read(`${SRC}bootstrap/daemonHttpComposition.ts`)).toMatch(
-      /composeResourcePackageRuntime\(\{\n\s*db: input\.db,\n\s*accounts: input\.modules\.core\.accountReads,\n/,
-    )
-    expect(read(`${SRC}bootstrap/commandBootstraps.ts`)).toMatch(
-      /composeResourcePackageRuntime\(\{\n\s*db: provider\.db,\n[^\n]*\n\s*accounts: createAccountDirectoryReads,\n/,
-    )
-  })
-
-  test('the bundles and compositions hand the factory to every construction site', () => {
-    const catalog = read(`${SRC}bootstrap/daemonModules/resourceCatalog.ts`)
-    expect(catalog).toMatch(
-      /composeResourceCatalogFor\(\{\n\s*db,\n\s*accounts,\n\s*lifecycle: mcpAclRuntimeTestLifecycle\(accounts\),\n/,
-    )
-    expect(catalog).toMatch(/composeClassicCatalogs\(\{\n[^\n]*\n\s*db,\n\s*accounts,\n/)
-    expect(catalog).toMatch(/composeWorkgroupCatalog\(\{\n\s*db,\n\s*accounts,\n/)
-    expect(catalog.match(/composeForeignResourceAclFor\(\{\n\s*db,\n\s*accounts,\n/g)).toHaveLength(
-      4,
-    )
-    expect(read(`${SRC}bootstrap/daemonModules/memory.ts`)).toMatch(
-      /catalogBinding: \{\n\s*contexts: input\.contexts,\n\s*accounts: input\.accounts,\n/,
-    )
-    expect(read(`${SRC}bootstrap/daemonModules/scheduledTasks.ts`)).toMatch(
-      /composeScheduledTaskRuntimeFor\(\{\n\s*db: input\.db,\n\s*accounts: input\.accounts,\n/,
-    )
-    expect(read(`${SRC}bootstrap/daemonModules/intent.ts`)).toMatch(
-      /composeIntentApplyResourceBinding\(\{\n\s*db,\n\s*accounts: input\.accounts,\n/,
-    )
-    const rcComposition = `${MODULES}resource-catalog/composition/`
-    // RFC-667 added the contributed types' owners between the account reads and the lifecycle; prettier folds the call.
-    expect(read(`${rcComposition}providerResourceCatalog.ts`)).toMatch(
-      /mutations: createResourceAclMutationPort\(\s*input\.db,\s*input\.accounts,\s*input\.aclContributions,\s*input\.lifecycle,\s*\),/,
-    )
-    expect(read(`${rcComposition}classicCatalogs.ts`)).toContain(
-      'importQueries: composeAgentImportQueries(input.db, input.accounts),',
-    )
-    expect(read(`${rcComposition}resourcePackageProvider.ts`)).toContain(
-      'reads: createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates),',
-    )
-    expect(read(`${rcComposition}postgresqlResourcePackageCatalog.ts`)).toMatch(
-      /capabilityTemplates: input\.capabilityTemplates,\n\s*accounts: input\.accounts,\n/,
-    )
-    // RFC-660 added the grant rows after the account reads; prettier folds the call, so the lock tolerates line breaks.
-    expect(read(`${MODULES}integration/composition/scheduledTasks.ts`)).toMatch(
-      /persistence: createScheduledTaskPersistence\(\s*input\.db,\s*resources,\s*input\.accounts,/,
-    )
-  })
-
   test('each consumer binds the reads to the handle it held before', () => {
-    const at = (file: string) => read(`${MODULES}${file}`)
-    // Inside the catalog / ACL / apply transactions.
-    expect(at(`${RC}aclReadRepository.ts`)).toContain(
-      'await accounts(transaction).publicUsers(userIds)',
-    )
-    // The three reads inside a transaction callback go through a helper that takes the factory and the handle (RFC-658's
-    // shape): invoking the factory in the callback itself would make the port constructors transaction forwarders and
-    // their `input.accounts` arguments unresolved callbacks (RFC-653's ceiling in rfc629-shared-program-guards).
-    expect(at(`${RC}resourceAclRepository.ts`)).toMatch(
-      /const activeIds = await activeReferencedUserIds\(\n\s*transaction,\n\s*accounts,\n\s*request\.referencedUserIds,\n\s*\)/,
-    )
-    expect(at(`${RC}resourceAclRepository.ts`)).toContain(
-      ': await accounts(transaction).activeUserIds(referencedUserIds)',
-    )
-    expect(at(`${RC}aclReadRepository.ts`)).toContain(
-      'const userRows = await snapshotUsers(transaction, accounts, userIds)',
-    )
-    expect(at(`${RC}agentImportQueries.ts`)).toContain(
-      'await accounts(transaction).usernames(ownerIds)',
-    )
-    expect(at(`${RC}workgroupMutationParticipant.ts`)).toContain(
-      'const rows = await accounts(transaction).statuses(ids)',
-    )
-    expect(at(`${RC}mcpRuntimeTestTransitions.ts`)).toContain(
-      'const accounts = input.accounts(transaction)',
-    )
-    const reader = at(`${RC}aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts`)
-    // The by-username active read had no production caller and was deleted (design §6, N1).
-    expect(reader).not.toContain('findActiveUsers(')
-    expect(reader).toContain('await accounts(transaction).activeUserIds(requested)')
-    expect(reader).toMatch(
-      /bindPostgresqlResourcePackageTransactionReader\(\n\s*transaction,\n\s*context\.actor,\n\s*input\.accounts,\n/,
-    )
-    expect(at(`${RC}aggregateAdapters/postgresqlResourcePackageMutationArms.ts`)).toMatch(
-      /createWorkgroupMutationParticipant\(input\.transaction, \{\n\s*now: input\.now,\n\s*memberId: input\.id,\n\s*accounts: input\.accounts,\n/,
-    )
-    const packages = at(`${RC}packageResourceRows.ts`)
-    expect(packages).toContain('for (const user of await accounts(db).usernames(userIds))')
-    expect(packages).toContain('const rows = await accounts(db).byUsernames(usernames)')
-    const scheduled = at('integration/infrastructure/scheduledTaskPersistence.ts')
-    expect(scheduled).toContain('const rows = await referencedStatuses(tx, accounts, referenced)')
-    expect(scheduled).toContain('return await accounts(tx).statuses(referenced)')
-    expect(scheduled).toContain('const rows = await accounts(db).identities(batch)')
-    expect(scheduled).toContain('await accounts(db).publicUsers(wanted)')
-    const memory = at('memory/infrastructure/memoryCatalogOperations.ts')
-    expect(memory).toContain('const accounts = accountReads(tx)')
-    expect(memory.match(/await currentActor\(tx, input\.accounts, principal\)/g)).toHaveLength(2)
-    const reviewers = at('collaboration/application/reviewNodeReviewers.ts')
-    expect(reviewers).toContain(
-      'const activeIds = new Set(await deps.accounts.activeUserIds([...allUserIds]))',
-    )
-    expect(reviewers).toContain('await deps.accounts.publicUsers(')
+    expect(brokenPlaces(read, WIRING)).toEqual([])
+  })
+
+  test('negative control: every clause of the table reports a text that breaks it', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 })
 

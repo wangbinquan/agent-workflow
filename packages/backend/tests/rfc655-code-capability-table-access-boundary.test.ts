@@ -1,32 +1,14 @@
-// RFC-655 (RFC-294 S17 batch 2) — locks code-capability's four foreign-table reads closed.
+// RFC-655 (RFC-294 S17 batch 2) — the capability matrix reads endpoints, connections, triggers and the repository URL from their owners.
 //
-// The capability matrix used to read integration's `webhookEndpoints`, `codeHostConnections` and `webhookTriggers` and
-// source-control's `cachedRepos` itself. RFC-655 moves the three integration statements into integration
-// (`createCodeHostFactQueries`), adds `redactedUrl` to source-control's repository identity read, and has bootstrap
-// (`composeCodeHistoryCodeHostPorts`) bind both into code-capability's ports. This guard:
-//   · keeps the four (table, file) keys out of the crossing set and out of the module ledger, and code-capability's
-//     sources free of the four tables (since RFC-661 the rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
-//   · locks the wiring: the port record is a required argument, the daemon hands the bootstrap record, the bootstrap
-//     record binds each port to the right owner method, and the three import none of each other (RFC-732 merged
-//     code-capability into development-automation as two families; the rule is about those files, not the module);
-//   · proves on both providers that the owner reads return what the removed statements returned (inlined below as the
-//     oracle) and that the matrix facts still follow every filter — enabled endpoints only, triggers by endpoint and
-//     `code-round` (enabled or not), the repository URL breaking a two-provider tie, a missing repository reading null.
-import { existsSync, readFileSync } from 'node:fs'
+// Behaviour on both providers: the owner reads return what the removed statements returned (inlined below as the oracle), and
+// the matrix facts still follow every filter — enabled endpoints only, triggers by endpoint and `code-round` (enabled or not),
+// the repository URL breaking a two-provider tie, a missing repository reading null. Source: the port record is a required
+// argument and binds each port to the right owner method (`WIRING`, with a control).
+// That no other module references the four tables is rfc317-table-ownership's rule.
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { and, asc, eq } from 'drizzle-orm'
-import moduleDebt from './fixtures/rfc395-module-table-ownership-debt.json'
-import {
-  importEdges,
-  packageSrcUnits,
-  sourceUnit,
-  tableOwnershipCrossings,
-  targetModule,
-} from './architecture/census'
-import { isCapabilityFamilyFile } from './architecture/capabilityFamilies'
-import { referencedPersistenceTables } from './architecture/tableOwnership'
-import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { createCapabilityMatrixRead } from '@/modules/development-automation/infrastructure/code-history/capabilityMatrixRead'
@@ -34,45 +16,14 @@ import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastr
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
-
-const BATCH = [
-  ['cachedRepos', 'development-automation/infrastructure/code-history/repoEndpointRead.ts'],
-  ['codeHostConnections', 'development-automation/infrastructure/code-history/repoEndpointRead.ts'],
-  ['webhookEndpoints', 'development-automation/infrastructure/code-history/repoEndpointRead.ts'],
-  ['webhookTriggers', 'development-automation/infrastructure/code-history/capabilityMatrixRead.ts'],
-] as const
-const FOREIGN_TABLES = new Set<string>(BATCH.map(([table]) => table))
-const key = (entry: { readonly table: string; readonly file: string }) =>
-  `${entry.table}|${entry.file}`
-const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
-
-const TABLES = persistenceSchema.tables.map((table) => table.schemaSymbol)
-const OWNERS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.owner]),
-)
-const TABLE_IDS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.id]),
-)
-const units = packageSrcUnits(REPO_ROOT, 'backend')
-const crossings = (corpus: typeof units) =>
-  tableOwnershipCrossings({
-    units: corpus,
-    tables: TABLES,
-    owners: OWNERS,
-    tableIds: TABLE_IDS,
-  }).map(key)
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, rel), 'utf8')
-const unitAt = (path: string) => {
-  const unit = units.find((candidate) => candidate.path === path)
-  expect([path, unit === undefined]).toEqual([path, false])
-  return unit!
-}
 
 // Compile-time: the port record is required where the matrix is built (no optional fallback that would quietly read
 // "no endpoint" and turn every cell into `code-host-unconfigured`).
@@ -83,88 +34,36 @@ type RequiredArgument<
 type HistoryArgs = Parameters<typeof composeCodeHistoryQueries>
 type MatrixArgs = Parameters<typeof createCapabilityMatrixRead>
 
-const FACT_OWNERS: ReadonlySet<string> = new Set(['integration', 'source-control'])
-const moduleOf = (path: string) => /^packages\/backend\/src\/modules\/([^/]+)\//.exec(path)?.[1]
-
-describe('RFC-655 — the four code-capability crossings stay closed', () => {
-  test('corpus floor: the scan really reads the backend sources', () => {
-    expect(units.length).toBeGreaterThanOrEqual(701)
-  })
-
-  test('none of the four pairs is a live crossing, the ledger holds none, and code-capability reads none of the tables', () => {
-    const live = new Set(crossings(units))
-    expect(BATCH_KEYS.filter((pair) => live.has(pair))).toEqual([])
-    const ledger = new Set(moduleDebt.entries.map(key))
-    expect(BATCH_KEYS.filter((pair) => ledger.has(pair))).toEqual([])
-    const codeCapability = units.filter((unit) =>
-      unit.path.startsWith(`${MODULES}development-automation/`),
-    )
-    expect(codeCapability.length).toBeGreaterThanOrEqual(50)
-    expect(
-      codeCapability.flatMap((unit) =>
-        referencedPersistenceTables(unit, persistenceSchema.tables)
-          .filter((table) => FOREIGN_TABLES.has(table))
-          .map((table) => `${table}|${unit.path}`),
-      ),
-    ).toEqual([])
-    expect(
-      existsSync(
-        resolve(
-          REPO_ROOT,
-          `${MODULES}development-automation/infrastructure/code-history/repoEndpointRead.ts`,
-        ),
-      ),
-    ).toBe(false)
-  })
-
-  test('positive control: the owners read their own tables, which the scan sees and does not count', () => {
-    const facts = unitAt(`${MODULES}integration/infrastructure/codeHostFactQueries.ts`)
-    expect([...referencedPersistenceTables(facts, persistenceSchema.tables)].sort()).toEqual([
-      'codeHostConnections',
-      'webhookEndpoints',
-      'webhookTriggers',
-    ])
-    const identity = unitAt(`${MODULES}source-control/infrastructure/repositoryIdentityQueries.ts`)
-    expect(referencedPersistenceTables(identity, persistenceSchema.tables)).toEqual(['cachedRepos'])
-    expect(crossings([facts, identity])).toEqual([])
-  })
-
-  test('negative control: a foreign table re-added to the matrix read, or moved verbatim into a sibling, is reported', () => {
-    // One scan for the four probes and the move (each scan reads the whole corpus).
-    const path = `${MODULES}development-automation/infrastructure/code-history/capabilityMatrixRead.ts`
-    const original = unitAt(path)
-    const mutated = sourceUnit(
-      path,
-      original.text +
-        `\nimport { tablesOf as rfc655Tables } from '@/platform/persistence/sessionTables'\n` +
-        [...FOREIGN_TABLES]
-          .map(
-            (table) => `export const rfc655${table} = (db: never) => rfc655Tables(db).${table}\n`,
-          )
-          .join(''),
-    )
-    const moved = sourceUnit(
-      `${MODULES}development-automation/infrastructure/code-history/repoEndpointRead.ts`,
-      "import { tablesOf } from '@/platform/persistence/sessionTables'\n" +
-        'export const endpoints = (db: never) => tablesOf(db).webhookEndpoints\n',
-    )
-    const movedKey =
-      'webhookEndpoints|development-automation/infrastructure/code-history/repoEndpointRead.ts'
-    const live = new Set(crossings([...units.filter((unit) => unit.path !== path), mutated, moved]))
-    expect(
-      [
-        ...[...FOREIGN_TABLES].map((table) =>
-          key({
-            table,
-            file: 'development-automation/infrastructure/code-history/capabilityMatrixRead.ts',
-          }),
-        ),
-        movedKey,
-      ].filter((pair) => !live.has(pair)),
-    ).toEqual([])
-    expect(moduleDebt.entries.map(key)).not.toContain(movedKey)
-  })
-})
+const WIRING = {
+  // the matrix resolves the endpoint and reads triggers through the ports, triggers only for a resolved endpoint
+  capabilityMatrixRead: {
+    at: `${MODULES}development-automation/infrastructure/code-history/capabilityMatrixRead.ts`,
+    says: [
+      'const endpoint = await resolveRepoEndpoint(codeHost.endpoints, repoId)',
+      /const triggers = endpoint\.ok\s*\?\s*await codeHost\.triggers\.listCodeRoundTriggers\(endpoint\.endpointId\)\s*:\s*\[\]/,
+    ],
+  },
+  // the daemon hands the bootstrap record, and the record binds each port to its owner method
+  // Anchored to the whole initializer (the statement that follows included), so the record cannot be swapped for a
+  // stand-in behind the real call text (implementation gate, RFC-655 §9). RFC-730: the code-workspace reads that
+  // followed it left (the task insight snapshot is bound where workspace-insight is composed), so the next statement is
+  // the task-execution participant bindings.
+  daemonHttpComposition: {
+    at: `${SRC}bootstrap/daemonHttpComposition.ts`,
+    says: [
+      /const codeHistoryQueries = composeCodeHistoryQueries\(\s*input\.db,\s*createAgentExecutionQueries\(input\.db\),\s*input\.codeHistory,\s*composeCodeHistoryCodeHostPorts\(input\.db\),\s*\)\n {2}\/\/ RFC-482 \/ RFC-485: [^\n]*\n {2}const taskExecutionParticipants = composeTaskExecutionParticipantBindings\(/,
+    ],
+  },
+  codeHistoryCodeHost: {
+    at: `${SRC}bootstrap/codeHistoryCodeHost.ts`,
+    says: [
+      'listEnabledEndpoints: () => codeHostFacts.listEnabledEndpoints(),',
+      'readRepoUrl: (repoId: string) => repositories.redactedUrl(repoId),',
+      'listConnections: () => codeHostFacts.listConnections(),',
+      /listCodeRoundTriggers: \(endpointId: string\) =>\s*codeHostFacts\.listCodeRoundTriggers\(endpointId\),/,
+    ],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('RFC-655 — bootstrap binds the owners into code-capability’s ports', () => {
   test('the port record is a required argument of both constructors', () => {
@@ -177,59 +76,12 @@ describe('RFC-655 — bootstrap binds the owners into code-capability’s ports'
     )
   })
 
-  test('the matrix resolves the endpoint and reads triggers through the ports, triggers only for a resolved endpoint', () => {
-    const matrix = read(
-      `${MODULES}development-automation/infrastructure/code-history/capabilityMatrixRead.ts`,
-    )
-    expect(matrix).toContain(
-      'const endpoint = await resolveRepoEndpoint(codeHost.endpoints, repoId)',
-    )
-    expect(matrix).toMatch(
-      /const triggers = endpoint\.ok\s*\?\s*await codeHost\.triggers\.listCodeRoundTriggers\(endpoint\.endpointId\)\s*:\s*\[\]/,
-    )
+  test('the matrix resolves the endpoint and reads triggers through the ports bootstrap binds', () => {
+    expect(brokenPlaces(read, WIRING)).toEqual([])
   })
 
-  test('the daemon hands the bootstrap record, and the record binds each port to its owner method', () => {
-    // Anchored to the whole initializer (the statement that follows included), so the record cannot be swapped for a
-    // stand-in behind the real call text (implementation gate, RFC-655 §9). RFC-730: the code-workspace reads that
-    // followed it left (the task insight snapshot is bound where workspace-insight is composed), so the next statement is
-    // the task-execution participant bindings.
-    expect(read(`${SRC}bootstrap/daemonHttpComposition.ts`)).toMatch(
-      /const codeHistoryQueries = composeCodeHistoryQueries\(\s*input\.db,\s*createAgentExecutionQueries\(input\.db\),\s*input\.codeHistory,\s*composeCodeHistoryCodeHostPorts\(input\.db\),\s*\)\n {2}\/\/ RFC-482 \/ RFC-485: [^\n]*\n {2}const taskExecutionParticipants = composeTaskExecutionParticipantBindings\(/,
-    )
-    const binding = read(`${SRC}bootstrap/codeHistoryCodeHost.ts`)
-    for (const line of [
-      "import { createCodeHostFactQueries } from '@/modules/integration/composition'",
-      "import { createRepositoryIdentityQueries } from '@/modules/source-control/composition'",
-      'listEnabledEndpoints: () => codeHostFacts.listEnabledEndpoints(),',
-      'readRepoUrl: (repoId: string) => repositories.redactedUrl(repoId),',
-      'listConnections: () => codeHostFacts.listConnections(),',
-    ])
-      expect([line, binding.includes(line)]).toEqual([line, true])
-    expect(binding).toMatch(
-      /listCodeRoundTriggers: \(endpointId: string\) =>\s*codeHostFacts\.listCodeRoundTriggers\(endpointId\),/,
-    )
-  })
-
-  test('the capability-template and code-history files, integration and source-control import none of each other', () => {
-    const family = units.filter((unit) => isCapabilityFamilyFile(unit.path))
-    expect(family.length).toBeGreaterThanOrEqual(50)
-    const owners = units.filter((unit) => FACT_OWNERS.has(moduleOf(unit.path) ?? ''))
-    expect(owners.length).toBeGreaterThanOrEqual(230)
-    const edgesTo = (from: typeof units, forbidden: (context: string, rest: string) => boolean) =>
-      from.flatMap((unit) =>
-        importEdges(unit)
-          .filter((edge) => {
-            const target = targetModule(edge)
-            return target !== null && forbidden(target.context, target.rest)
-          })
-          .map((edge) => `${unit.path} -> ${edge.specifier}`),
-      )
-    expect(edgesTo(family, (context) => FACT_OWNERS.has(context))).toEqual([])
-    // An import names the target without its extension; the family test takes a file.
-    expect(
-      edgesTo(owners, (context, rest) => isCapabilityFamilyFile(`${MODULES}${context}/${rest}.ts`)),
-    ).toEqual([])
+  test('negative control: every clause of the table reports a text that breaks it', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 })
 

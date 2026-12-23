@@ -1150,13 +1150,13 @@
     },
     {
       "anchors": [
-        "packages/backend/tests/rfc395-ii-pre-architecture-lock.test.ts"
+        "packages/backend/tests/architecture/rfc376-structural-guards.test.ts"
       ],
       "findingId": "CC-12",
       "kind": "duplicate-implementation",
-      "removeWhen": "Resolved by RFC-395 II-pre; retain the audited finding ID and its deletion guard.",
+      "removeWhen": "Resolved by RFC-395 II-pre; retain the audited finding ID.",
       "title": "The 'which space kind owns disk' predicate is hand-written four times across the workspace-GC commons with no SpaceKind-exhaustive table",
-      "why": "RFC-395 II-pre deletes the test-only GC library and its compatibility facade. The duplicated eligibility implementation is retired; the existing production workspace maintenance remains unchanged and the deletion is locked.",
+      "why": "RFC-395 II-pre deletes the test-only GC library and its compatibility facade. The duplicated eligibility implementation is retired; the existing production workspace maintenance remains unchanged. A library that only tests use would be an unreachable production file, which the counted gate holds at zero.",
       "resolvedIn": "RFC-395 II-pre"
     },
     {

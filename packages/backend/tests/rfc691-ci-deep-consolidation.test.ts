@@ -355,7 +355,8 @@ describe('RFC-691 Track 1 — P0 caches, pool isolation recovery & top-3 hotspot
 
   test('T1b & T1c: backend shared pools recovered, architectureReport split, turnEngine finally cleanup, and top-3 hotspot optimizations intact', () => {
     // Pool recovery floors (RFC-691: massive recovery across unit + inmemory + app + pure-sqlite pools)
-    expect(SHARED_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(800)
+    // RFC-735: the pool lost the guards of finished moves, which were most of its read-only files.
+    expect(SHARED_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(700)
     expect(SQLITE_INMEMORY_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(380)
     expect(SQLITE_APP_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(1_300)
     expect(PURE_SQLITE_UNIT_BATCH_FILES.length).toBeGreaterThanOrEqual(580)

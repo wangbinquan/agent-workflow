@@ -3481,7 +3481,8 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
   }, 60_000)
 
   test('BACKEND_TEST_META_GUARD_FILES and FRONTEND_TEST_META_GUARD_FILES are complete, valid, and design prototype/metrics have zero code reads', () => {
-    expect(BACKEND_TEST_META_GUARD_FILES.length).toBeGreaterThanOrEqual(70)
+    // RFC-735 took the finished-move guards away: 72 → about 55. The floor only rules out a list that was emptied.
+    expect(BACKEND_TEST_META_GUARD_FILES.length).toBeGreaterThanOrEqual(50)
     expect(new Set(BACKEND_TEST_META_GUARD_FILES).size).toBe(BACKEND_TEST_META_GUARD_FILES.length)
     expect(FRONTEND_TEST_META_GUARD_FILES.length).toBeGreaterThanOrEqual(2)
     expect(new Set(FRONTEND_TEST_META_GUARD_FILES).size).toBe(FRONTEND_TEST_META_GUARD_FILES.length)

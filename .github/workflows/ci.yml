@@ -138,7 +138,6 @@ jobs:
           packages/backend/tests/rfc474-entry-adapter-bootstrap-assembly.test.ts
           packages/backend/tests/rfc475-commit-push-owner-split.test.ts
           packages/backend/tests/rfc476-task-delete-and-review-queue-owners.test.ts
-          packages/backend/tests/rfc477-rollback-limits-launch-preflight-owners.test.ts
           packages/backend/tests/rfc478-task-service-retirement.test.ts
           packages/backend/tests/architecture/rfc294-design-parity.test.ts
           packages/backend/tests/architecture/rfc317-architecture-ledgers.test.ts

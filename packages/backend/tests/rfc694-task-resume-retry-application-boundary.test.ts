@@ -1080,8 +1080,8 @@ describe('RFC-694 ① the placement', () => {
     () => {
       expect(existsSync(join(SRC, `${OLD_RETRY}.ts`))).toBe(false)
       expect(existsSync(join(SRC, `${OLD_PREFLIGHT}.ts`))).toBe(false)
-      // The production tree only: test files are the RFC-624 rule's (`RFC694_RULE`, every path form across the
-      // repository), and a guard walking `packages/backend/tests` would have to be a registered meta guard.
+      // The production tree only: a test that imports a deleted file does not compile, one that mocks it is named by
+      // test-suite-policy, and a guard walking `packages/backend/tests` would have to be a registered meta guard.
       const files = walk(SRC)
       expect(files.length).toBeGreaterThanOrEqual(3000)
       const takers = files.flatMap((abs) =>
@@ -1135,7 +1135,7 @@ describe('RFC-694 ① the placement', () => {
   test(
     'the dead durable command and the unreferenced business admission are gone from the tree',
     () => {
-      // Production files (tests cannot take the deleted names: tsgo and the RFC-624 rule's named imports stop them).
+      // Production files (a test that takes a deleted name does not compile).
       const hits = PRODUCTION.flatMap((f) =>
         DEAD.filter((name) => printed(f).includes(name)).map((name) => `${f.rel}: ${name}`),
       )

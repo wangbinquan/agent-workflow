@@ -79,9 +79,10 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 const REPO_ROOT = resolve(import.meta.dir, '../../..')
 
 describe('RFC-690 Wave 1 — T1/T2/T3 tier narrowing, quick fixes & macOS merge', () => {
-  test('T1 (P0-1): CORE_RFC395_RUNTIME_FILES is exact 73-file runtime whitelist with zero PG-only early returns or migration imports', () => {
-    expect(CORE_RFC395_RUNTIME_FILES).toHaveLength(73)
-    expect(new Set(CORE_RFC395_RUNTIME_FILES).size).toBe(73)
+  test('T1 (P0-1): CORE_RFC395_RUNTIME_FILES is exact 72-file runtime whitelist with zero PG-only early returns or migration imports', () => {
+    // RFC-735: rfc395-ii-pre-architecture-lock left with the guards of the moves (73 → 72).
+    expect(CORE_RFC395_RUNTIME_FILES).toHaveLength(72)
+    expect(new Set(CORE_RFC395_RUNTIME_FILES).size).toBe(72)
     expect(CORE_MIGRATION_SMOKE).toHaveLength(3)
 
     const forbiddenRuntimePatterns = [

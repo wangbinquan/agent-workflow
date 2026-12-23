@@ -1,43 +1,17 @@
-// RFC-666 (RFC-294 S17 batch 10) — locks eight single table crossings closed.
+// RFC-666 (RFC-294 S17 batch 10) — six context pairs read or wrote one table of another; each statement is its owner's now.
 //
-// Six context pairs each read or wrote one table they do not own. RFC-666 moves every statement to its owner and each
-// consumer takes a port bootstrap binds (no new module edge):
-//   · identity-access ended a disabled account's active MCP runtime tests (`mcp_runtime_test_sessions`) inside the account
-//     write transaction → Resource Catalog's `endDisabledOwnerRuntimeTests`, identity-access's `DisabledOwnerRuntimeTests`
-//     (the account write runner calls it on its own transaction at the transition's place in the replayed order; OIDC
-//     sign-in and first-sighting provisioning replay account operations only);
-//   · runtime-management's realtime store read a memory's scope (`memories`) → memory's `createMemoryScopeRows`,
-//     `RealtimeMemoryScopeRowsFactory`;
-//   · intent's apply journal roll-forward read a plugin's cached path (`plugins`) → Resource Catalog's
-//     `createPluginCachedPathReads` (over the existing `pluginCachedPathQuery`), `IntentPluginCachedPaths`;
-//   · intent's persistence resolved its turn runtime and inventory (`runtimes`) → Runtime Management's
-//     `createRuntimeProfileRows`, `IntentRuntimeRowsFactory`;
-//   · resource-catalog's agent write participant checked a referenced runtime inside its transaction (`runtimes`) → Runtime
-//     Management's `createRuntimeAvailabilityLookup`, `AgentRuntimeLookupFactory` (now required — no in-module default);
-//   · knowledge-evolution's fusion persistence read the target skill, the actor's grant and a fusion's recorded versions
-//     (`skills`, `resource_grants`, `skill_versions`) → Resource Catalog's `createFusionSkillRows`, `FusionSkillRowsFactory`.
-// This guard:
-//   · keeps the eight keys out of the module ledger (the rfc317 gate equates it with the live crossings and its snapshot,
-//     RFC-661), checks the changed files one by one and runs the negative control on them alone;
-//   · locks the wiring: every new dependency is required and bootstrap hands the owner on each production root;
-//   · proves on both providers that the owners run the removed statements (inlined below as the oracle): same SQL and
-//     values, same rows and order, reads and writes on the handle they are given (visible inside an enclosing
-//     transaction, gone with its rollback), and the account write's replay order.
+// Behaviour on both providers: the owners run the removed statements (inlined below as the oracle) — same SQL and values, same
+// rows and order, reads and writes on the handle they are given (visible inside an enclosing transaction, gone with its
+// rollback), and the account write's replay order (the disabled owner's runtime tests end on the account write's transaction,
+// at the transition's place). Source: every new dependency is required, and each consumer binds the port to the handle it
+// holds — a closure over the root handle would compile too (`WIRING`, with a control).
+// That no other module references the tables is rfc317-table-ownership's rule.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
-import { sourceUnit } from './architecture/census'
-import {
-  crossingKey as key,
-  crossingsIn as crossings,
-  moduleUnit,
-  MODULE_LEDGER_KEYS as ledgerKeys,
-  MODULES,
-  referencedTables,
-} from './helpers/closedTableCrossings'
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createPluginCachedPathReads } from '@/modules/resource-catalog/composition/intentApply'
 import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
@@ -85,55 +59,13 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { first, rawFirst, rawRows } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const T0 = 1_788_100_000_000
-
-const BATCH = [
-  ['mcpRuntimeTestSessions', 'identity-access/infrastructure/userAccessPersistence.ts'],
-  ['memories', 'runtime-management/infrastructure/realtimeStore.ts'],
-  ['plugins', 'intent/infrastructure/intentApplyArtifactLifecycle.ts'],
-  ['resourceGrants', 'knowledge-evolution/infrastructure/fusionRepository.ts'],
-  ['runtimes', 'intent/infrastructure/intentSqlPersistence.ts'],
-  ['runtimes', 'resource-catalog/infrastructure/agentBranchPorts.ts'],
-  ['skillVersions', 'knowledge-evolution/infrastructure/fusionRepository.ts'],
-  ['skills', 'knowledge-evolution/infrastructure/fusionRepository.ts'],
-] as const
-/** The owner files that now run the moved statements (each references only its own context's tables). */
-const OWNER_FILES = [
-  ['memory/infrastructure/memoryScopeRows.ts', ['memories']],
-  ['resource-catalog/infrastructure/fusionSkillRows.ts', ['skillVersions', 'skills']],
-  ['resource-catalog/infrastructure/pluginCachedPathQuery.ts', ['plugins']],
-  ['runtime-management/infrastructure/runtimeProfileRows.ts', ['runtimes']],
-] as const
-const TRANSITIONS = 'resource-catalog/infrastructure/mcpRuntimeTestTransitions.ts'
-/** Consumers that now reference no table at all. */
-const TABLELESS = [
-  'runtime-management/infrastructure/realtimeStore.ts',
-  'intent/infrastructure/intentApplyArtifactLifecycle.ts',
-  'resource-catalog/infrastructure/agentBranchPorts.ts',
-] as const
-/** The consumer-owned ports: no table, no other module. */
-const PORTS = [
-  'identity-access/application/ports/disabledOwnerRuntimeTests.ts',
-  'intent/application/ports/intentPluginCachedPaths.ts',
-  'intent/application/ports/intentRuntimeRows.ts',
-  'knowledge-evolution/application/ports/fusionSkillRows.ts',
-  'runtime-management/application/ports/realtimeStore.ts',
-] as const
-const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
-const compact = (text: string) => text.replace(/\s+/g, '')
-const moduleImports = (text: string) => text.match(/from ['"]@\/modules\/[^'"]+['"]/g) ?? []
-/** The compacted text of the first call starting with `opening`, up to its closing `})` line. */
-function callBody(rel: string, opening: string, close = '\n  })'): string {
-  const text = read(rel)
-  const at = text.indexOf(opening)
-  expect([rel, opening, at >= 0]).toEqual([rel, opening, true])
-  return compact(text.slice(at, text.indexOf(close, at)))
-}
 
 // Compile-time: every new dependency is required (an optional one would compile at a construction site that forgot it
 // and fail — or silently skip the owner's statement — only when an account is disabled, a memory channel subscribes, a
@@ -213,229 +145,171 @@ const REQUIRED: readonly 'required'[] = [
   'required' satisfies RequiredKey<FusionParticipants, 'createSkillRows'>,
 ]
 
-describe('RFC-666 — the eight crossings stay closed', () => {
-  // RFC-661: not a live crossing anywhere follows from the rfc317 gate (live references = ledger = snapshot).
-  test('no batch key is in the ledger; the consumers reference none of their tables', () => {
-    expect(BATCH_KEYS.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-    for (const [table, file] of BATCH)
-      expect([file, referencedTables(moduleUnit(file)).includes(table)]).toEqual([file, false])
-    for (const file of TABLELESS)
-      expect([file, referencedTables(moduleUnit(file))]).toEqual([file, []])
-    for (const file of PORTS) {
-      expect([file, referencedTables(moduleUnit(file))]).toEqual([file, []])
-      expect([file, moduleImports(read(`modules/${file}`))]).toEqual([file, []])
-    }
-    // Positive control: each owner file references exactly its own tables and crosses nothing.
-    for (const [file, tables] of OWNER_FILES) {
-      const unit = moduleUnit(file)
-      expect([file, [...referencedTables(unit)].sort()]).toEqual([file, [...tables]])
-      expect([file, crossings([unit])]).toEqual([file, []])
-    }
-    const transitions = moduleUnit(TRANSITIONS)
-    expect(referencedTables(transitions)).toContain('mcpRuntimeTestSessions')
-    expect(crossings([transitions])).toEqual([])
-    // The fusion's grant read is Resource Catalog's existing grant statement (RFC-660), not a second copy.
-    expect(compact(read('modules/resource-catalog/infrastructure/fusionSkillRows.ts'))).toContain(
-      "returnawaitcreateForeignResourceGrantRows(db).grantLevel('skill',skillId,userId)",
-    )
-  })
-
-  test('negative control on the changed files: references put back, owner files copied into the consumers', () => {
-    const probes = new Map<string, string>()
-    for (const [table, file] of BATCH)
-      probes.set(
-        file,
-        `${probes.get(file) ?? ''}\nimport { ${table} as rfc666${table} } from '@/db/schema'\nexport const rfc666Probe${table} = rfc666${table}`,
-      )
-    const corpus = [...probes].map(([file, probe]) => {
-      const unit = moduleUnit(file)
-      return sourceUnit(unit.path, unit.text + probe)
-    })
-    const copies = [
-      ['identity-access/infrastructure/rfc666Copy.ts', TRANSITIONS],
-      [
-        'runtime-management/infrastructure/rfc666Copy.ts',
-        'memory/infrastructure/memoryScopeRows.ts',
-      ],
-      [
-        'intent/infrastructure/rfc666Copy.ts',
-        'runtime-management/infrastructure/runtimeProfileRows.ts',
-      ],
-      [
-        'intent/infrastructure/rfc666PluginCopy.ts',
-        'resource-catalog/infrastructure/pluginCachedPathQuery.ts',
-      ],
-      [
-        'resource-catalog/infrastructure/rfc666Copy.ts',
-        'runtime-management/infrastructure/runtimeProfileRows.ts',
-      ],
-      [
-        'knowledge-evolution/infrastructure/rfc666Copy.ts',
-        'resource-catalog/infrastructure/fusionSkillRows.ts',
-      ],
-      [
-        'knowledge-evolution/infrastructure/rfc666GrantCopy.ts',
-        'resource-catalog/infrastructure/foreignResourceGrantRows.ts',
-      ],
-    ] as const
-    for (const [target, owner] of copies)
-      corpus.push(sourceUnit(`${MODULES}${target}`, moduleUnit(owner).text))
-    const reported = new Set(crossings(corpus))
-    const expected = [
-      ...BATCH_KEYS,
-      'mcpRuntimeTestSessions|identity-access/infrastructure/rfc666Copy.ts',
-      'memories|runtime-management/infrastructure/rfc666Copy.ts',
-      'runtimes|intent/infrastructure/rfc666Copy.ts',
-      'plugins|intent/infrastructure/rfc666PluginCopy.ts',
-      'runtimes|resource-catalog/infrastructure/rfc666Copy.ts',
-      'skills|knowledge-evolution/infrastructure/rfc666Copy.ts',
-      'skillVersions|knowledge-evolution/infrastructure/rfc666Copy.ts',
-      'resourceGrants|knowledge-evolution/infrastructure/rfc666GrantCopy.ts',
-    ]
-    expect(expected.filter((pair) => !reported.has(pair))).toEqual([])
-    expect(expected.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-    // A consumer port that reached into its owner instead of taking the factory.
-    expect(
-      moduleImports(
-        `${read('modules/intent/application/ports/intentRuntimeRows.ts')}
-         import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'`,
-      ),
-    ).toHaveLength(1)
-  })
-})
+const WIRING = {
+  // bootstrap hands the owners to every production root
+  // The daemon's provider core: identity-access (account writes) and the realtime store (memory channel).
+  providerCoreCreateIdentityAccessRuntime: {
+    at: 'bootstrap/daemonModules/providerCore.ts',
+    within: ['createIdentityAccessRuntime({', '\n  })'],
+    compact: true,
+    says: ['runtimeTests:composeDisabledOwnerRuntimeTests(),'],
+  },
+  providerCoreComposeRealtimeRuntimeFor: {
+    at: 'bootstrap/daemonModules/providerCore.ts',
+    within: ['composeRealtimeRuntimeFor({', '\n    })'],
+    compact: true,
+    says: ['memoryScopes:createMemoryScopeRows,'],
+  },
+  commandBootstrapsComposeResourcePackageRuntime: {
+    at: 'bootstrap/commandBootstraps.ts',
+    within: ['composeResourcePackageRuntime({', '\n  })'],
+    compact: true,
+    says: ['runtimeLookup:createRuntimeAvailabilityLookup,'],
+  },
+  // The daemon's intent bundle: persistence, maintenance snapshot, artifact lifecycle, apply resources.
+  intentComposeIntentPersistence: {
+    at: 'bootstrap/daemonModules/intent.ts',
+    within: ['composeIntentPersistence({', '\n  })'],
+    compact: true,
+    says: ['createRuntimeRows:createRuntimeProfileRows,'],
+  },
+  intentComposeIntentMaintenanceSnapshotQueriesFor: {
+    at: 'bootstrap/daemonModules/intent.ts',
+    within: ['composeIntentMaintenanceSnapshotQueriesFor({', '\n  })'],
+    compact: true,
+    says: ['createRuntimeRows:createRuntimeProfileRows,'],
+  },
+  intentComposeIntentApplyArtifactLifecycle: {
+    at: 'bootstrap/daemonModules/intent.ts',
+    within: ['composeIntentApplyArtifactLifecycle({', '\n  })'],
+    compact: true,
+    says: ['pluginCachedPaths:createPluginCachedPathReads(db),'],
+  },
+  intentComposeIntentApplyResourceBinding: {
+    at: 'bootstrap/daemonModules/intent.ts',
+    within: ['composeIntentApplyResourceBinding({', '\n    })'],
+    compact: true,
+    says: ['runtimeLookup:createRuntimeAvailabilityLookup,'],
+  },
+  // The maintenance Worker (standalone and CrewStation share this graph).
+  maintenanceWorkerGraphComposeIntentMaintenanceCommandsForDatabase: {
+    at: 'bootstrap/maintenanceWorkerGraph.ts',
+    within: ['composeIntentMaintenanceCommandsForDatabase({', '\n  })'],
+    compact: true,
+    says: ['createRuntimeRows:createRuntimeProfileRows,'],
+  },
+  maintenanceWorkerGraphComposeIntentApplyArtifactLifecycle: {
+    at: 'bootstrap/maintenanceWorkerGraph.ts',
+    within: ['composeIntentApplyArtifactLifecycle({', '\n      })'],
+    compact: true,
+    says: ['pluginCachedPaths:createPluginCachedPathReads(client),'],
+  },
+  // The daemon's resource catalog bundle (digital employee agent templates) and HTTP packages.
+  resourceCatalogComposeDigitalEmployeeAgentTemplateCatalogFor: {
+    at: 'bootstrap/daemonModules/resourceCatalog.ts',
+    within: ['composeDigitalEmployeeAgentTemplateCatalogFor(', '\n  )'],
+    compact: true,
+    says: [
+      'composeDigitalEmployeeAgentTemplateCatalogParticipant,',
+      'createRuntimeAvailabilityLookup,',
+    ],
+  },
+  daemonHttpCompositionComposeResourcePackageRuntime: {
+    at: 'bootstrap/daemonHttpComposition.ts',
+    within: ['composeResourcePackageRuntime({', '\n  })'],
+    compact: true,
+    says: ['runtimeLookup:createRuntimeAvailabilityLookup,'],
+  },
+  // The daemon's fusion bundle.
+  fusionComposeFusionOperationsFor: {
+    at: 'bootstrap/daemonModules/fusion.ts',
+    within: ['composeFusionOperationsFor({', '\n  })'],
+    compact: true,
+    says: ['createSkillRows:createFusionSkillRows,'],
+  },
+  // the consumers bind the port to the handle they hold
+  // The account write runner's transaction, at the transition's place in the replayed order.
+  userAccessPersistence: {
+    at: 'modules/identity-access/infrastructure/userAccessPersistence.ts',
+    compact: true,
+    says: [
+      "if(operation.kind==='transition-disabled-owner'){awaitruntimeTests.end(tx,{userId:operation.userId,now:operation.now})continue}awaitpersistAccountOperation(tx,operation)",
+      'awaitpersistUserAccessOperations(tx,buffered.operations,runtimeTests)',
+    ],
+  },
+  realtimeStore: {
+    at: 'modules/runtime-management/infrastructure/realtimeStore.ts',
+    compact: true,
+    says: ['returnawaitthis.memoryScopes(this.db).scope(memoryId)'],
+  },
+  // A row with an empty cached path is still checked; only a missing row skips the check.
+  intentApplyArtifactLifecycle: {
+    at: 'modules/intent/infrastructure/intentApplyArtifactLifecycle.ts',
+    compact: true,
+    says: [
+      'constcachedPath=awaitinput.pluginCachedPaths.cachedPath(artifact.pluginId)if(cachedPath!==null&&!(awaitcontent.pluginExists(cachedPath)))',
+    ],
+  },
+  intentSqlPersistence: {
+    at: 'modules/intent/infrastructure/intentSqlPersistence.ts',
+    compact: true,
+    says: [
+      'constrow=awaitthis.createRuntimeRows(this.database).byName(selected)',
+      'constrows=awaitthis.createRuntimeRows(this.database).listByName()',
+    ],
+  },
+  agentMutationParticipant: {
+    at: 'modules/resource-catalog/infrastructure/agentMutationParticipant.ts',
+    compact: true,
+    says: ['construntimes=dependencies.runtimeLookup(transaction)'],
+  },
+  // The decision claim and the apply re-check read on their transactions, the identity on the root handle.
+  fusionRepository: {
+    at: 'modules/knowledge-evolution/infrastructure/fusionRepository.ts',
+    compact: true,
+    says: [
+      'constlive=awaitreadySkillOn(tx,skillRows,target.skillId)',
+      'constrow=awaitreadySkillOn(tx,skillRows,skillId)',
+      'constrow=awaitreadySkillOn(db,skillRows,skillId)',
+      'returnawaitskillRows(tx).grantLevel(skillId,actor.user.id)',
+      // The access view's grant read stays on the view's transaction (implementation gate: `db` would compile too).
+      'awaitgrantInTx(tx,skillRows,actor,skill.id)',
+      '(awaitskillRows(db).fusionVersions(fusion.id)).filter(',
+      'awaitassertClaimSkill(tx,skillRows,row,command.actor)',
+      'awaitassertClaimSkill(tx,skillRows,currentFusion,command.actor)',
+    ],
+  },
+  // The standalone CLI roots (users and packages) each build identity-access with the owner.
+  standaloneIdentityAccess: {
+    at: 'bootstrap/commandBootstraps.ts',
+    says: [
+      /(?:createIdentityAccessRuntime\(\{[^}]*runtimeTests: composeDisabledOwnerRuntimeTests\(\),[\s\S]*?){2}/,
+    ],
+    times: { 'createIdentityAccessRuntime({': 2 },
+  },
+  oidcIdentityCrossContext: {
+    at: 'modules/identity-access/infrastructure/oidcIdentityCrossContext.ts',
+    says: ['await persistAccountOperations(tx,'],
+    never: ['persistUserAccessOperations('],
+  },
+  externalIdentityProvisioning: {
+    at: 'modules/identity-access/infrastructure/externalIdentityProvisioning.ts',
+    says: ['await persistAccountOperations(tx,'],
+    never: ['persistUserAccessOperations('],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('RFC-666 — wiring', () => {
   test('every new dependency is required', () => {
     expect(REQUIRED).toHaveLength(23)
   })
 
-  test('bootstrap hands the owners to every production root', () => {
-    // The daemon's provider core: identity-access (account writes) and the realtime store (memory channel).
-    expect(
-      callBody('bootstrap/daemonModules/providerCore.ts', 'createIdentityAccessRuntime({'),
-    ).toContain('runtimeTests:composeDisabledOwnerRuntimeTests(),')
-    expect(
-      callBody(
-        'bootstrap/daemonModules/providerCore.ts',
-        'composeRealtimeRuntimeFor({',
-        '\n    })',
-      ),
-    ).toContain('memoryScopes:createMemoryScopeRows,')
-    // The standalone CLI roots (users and packages) each build identity-access with the owner.
-    const commands = read('bootstrap/commandBootstraps.ts').split('createIdentityAccessRuntime({')
-    expect(commands).toHaveLength(3)
-    for (const call of commands.slice(1))
-      expect(compact(call.slice(0, call.indexOf('\n  })')))).toContain(
-        'runtimeTests:composeDisabledOwnerRuntimeTests(),',
-      )
-    expect(callBody('bootstrap/commandBootstraps.ts', 'composeResourcePackageRuntime({')).toContain(
-      'runtimeLookup:createRuntimeAvailabilityLookup,',
-    )
-    // The daemon's intent bundle: persistence, maintenance snapshot, artifact lifecycle, apply resources.
-    expect(callBody('bootstrap/daemonModules/intent.ts', 'composeIntentPersistence({')).toContain(
-      'createRuntimeRows:createRuntimeProfileRows,',
-    )
-    expect(
-      callBody('bootstrap/daemonModules/intent.ts', 'composeIntentMaintenanceSnapshotQueriesFor({'),
-    ).toContain('createRuntimeRows:createRuntimeProfileRows,')
-    expect(
-      callBody('bootstrap/daemonModules/intent.ts', 'composeIntentApplyArtifactLifecycle({'),
-    ).toContain('pluginCachedPaths:createPluginCachedPathReads(db),')
-    expect(
-      callBody(
-        'bootstrap/daemonModules/intent.ts',
-        'composeIntentApplyResourceBinding({',
-        '\n    })',
-      ),
-    ).toContain('runtimeLookup:createRuntimeAvailabilityLookup,')
-    // The maintenance Worker (standalone and CrewStation share this graph).
-    expect(
-      callBody(
-        'bootstrap/maintenanceWorkerGraph.ts',
-        'composeIntentMaintenanceCommandsForDatabase({',
-      ),
-    ).toContain('createRuntimeRows:createRuntimeProfileRows,')
-    expect(
-      callBody(
-        'bootstrap/maintenanceWorkerGraph.ts',
-        'composeIntentApplyArtifactLifecycle({',
-        '\n      })',
-      ),
-    ).toContain('pluginCachedPaths:createPluginCachedPathReads(client),')
-    // The daemon's resource catalog bundle (digital employee agent templates) and HTTP packages.
-    expect(
-      callBody(
-        'bootstrap/daemonModules/resourceCatalog.ts',
-        'composeDigitalEmployeeAgentTemplateCatalogFor(',
-        '\n  )',
-      ),
-    ).toContain('composeDigitalEmployeeAgentTemplateCatalogParticipant,')
-    expect(
-      callBody(
-        'bootstrap/daemonModules/resourceCatalog.ts',
-        'composeDigitalEmployeeAgentTemplateCatalogFor(',
-        '\n  )',
-      ),
-      // The bare factory, so the participant binds it to its own write transaction (implementation gate: a closure
-      // over the root handle would compile and still read).
-    ).toContain('createRuntimeAvailabilityLookup,')
-    expect(
-      callBody('bootstrap/daemonHttpComposition.ts', 'composeResourcePackageRuntime({'),
-    ).toContain('runtimeLookup:createRuntimeAvailabilityLookup,')
-    // The daemon's fusion bundle.
-    expect(callBody('bootstrap/daemonModules/fusion.ts', 'composeFusionOperationsFor({')).toContain(
-      'createSkillRows:createFusionSkillRows,',
-    )
+  test('the consumers bind the port to the handle they hold', () => {
+    expect(brokenPlaces(read, WIRING)).toEqual([])
   })
 
-  test('the consumers bind the port to the handle they hold', () => {
-    const access = compact(read('modules/identity-access/infrastructure/userAccessPersistence.ts'))
-    // The account write runner's transaction, at the transition's place in the replayed order.
-    expect(access).toContain(
-      "if(operation.kind==='transition-disabled-owner'){awaitruntimeTests.end(tx,{userId:operation.userId,now:operation.now})continue}awaitpersistAccountOperation(tx,operation)",
-    )
-    expect(access).toContain(
-      'awaitpersistUserAccessOperations(tx,buffered.operations,runtimeTests)',
-    )
-    for (const file of [
-      'modules/identity-access/infrastructure/oidcIdentityCrossContext.ts',
-      'modules/identity-access/infrastructure/externalIdentityProvisioning.ts',
-    ]) {
-      expect([file, compact(read(file)).includes('persistUserAccessOperations(')]).toEqual([
-        file,
-        false,
-      ])
-      expect([file, compact(read(file)).includes('awaitpersistAccountOperations(tx,')]).toEqual([
-        file,
-        true,
-      ])
-    }
-    expect(compact(read('modules/runtime-management/infrastructure/realtimeStore.ts'))).toContain(
-      'returnawaitthis.memoryScopes(this.db).scope(memoryId)',
-    )
-    // A row with an empty cached path is still checked; only a missing row skips the check.
-    expect(
-      compact(read('modules/intent/infrastructure/intentApplyArtifactLifecycle.ts')),
-    ).toContain(
-      'constcachedPath=awaitinput.pluginCachedPaths.cachedPath(artifact.pluginId)if(cachedPath!==null&&!(awaitcontent.pluginExists(cachedPath)))',
-    )
-    const intent = compact(read('modules/intent/infrastructure/intentSqlPersistence.ts'))
-    expect(intent).toContain('constrow=awaitthis.createRuntimeRows(this.database).byName(selected)')
-    expect(intent).toContain('constrows=awaitthis.createRuntimeRows(this.database).listByName()')
-    expect(
-      compact(read('modules/resource-catalog/infrastructure/agentMutationParticipant.ts')),
-    ).toContain('construntimes=dependencies.runtimeLookup(transaction)')
-    const fusion = compact(read('modules/knowledge-evolution/infrastructure/fusionRepository.ts'))
-    // The decision claim and the apply re-check read on their transactions, the identity on the root handle.
-    expect(fusion).toContain('constlive=awaitreadySkillOn(tx,skillRows,target.skillId)')
-    expect(fusion).toContain('constrow=awaitreadySkillOn(tx,skillRows,skillId)')
-    expect(fusion).toContain('constrow=awaitreadySkillOn(db,skillRows,skillId)')
-    expect(fusion).toContain('returnawaitskillRows(tx).grantLevel(skillId,actor.user.id)')
-    // The access view's grant read stays on the view's transaction (implementation gate: `db` would compile too).
-    expect(fusion).toContain('awaitgrantInTx(tx,skillRows,actor,skill.id)')
-    expect(fusion).toContain('(awaitskillRows(db).fusionVersions(fusion.id)).filter(')
-    expect(fusion).toContain('awaitassertClaimSkill(tx,skillRows,row,command.actor)')
-    expect(fusion).toContain('awaitassertClaimSkill(tx,skillRows,currentFusion,command.actor)')
+  test('negative control: every clause of the table reports a text that breaks it', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 })
 

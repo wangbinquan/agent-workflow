@@ -164,17 +164,14 @@ on:
       - 'packages/backend/src/modules/task-execution/infrastructure/local/canonicalDelta.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/taskImageExecution.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/taskImageArchive.ts'
-      - 'packages/backend/tests/architecture/rfc414-composition-io-out.test.ts'
       - 'packages/backend/tests/rfc414-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/application/digitalEmployeeExecution.ts'
       - 'packages/backend/src/modules/task-execution/application/actionExecutionRunners.ts'
       - 'packages/backend/src/modules/task-execution/application/ports/digitalEmployeeExecution.ts'
       - 'packages/backend/src/modules/task-execution/application/ports/actionExecution.ts'
-      - 'packages/backend/tests/architecture/rfc415-digital-employee-action-application.test.ts'
       - 'packages/backend/tests/rfc415-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/agentInvocationPreparation.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/mcpDiagnosticSessions.ts'
-      - 'packages/backend/tests/architecture/rfc416-hosted-agent-invocation-infrastructure.test.ts'
       - 'packages/backend/tests/rfc416-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/taskAgentRunScope.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/taskMaterialReferences.ts'
@@ -182,24 +179,19 @@ on:
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/hostedCapabilities.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/workspaceCommandReconciliation.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/intentScratchRelease.ts'
-      - 'packages/backend/tests/architecture/rfc417-hosted-run-execution-infrastructure.test.ts'
       - 'packages/backend/tests/rfc417-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/application/providerBackground.ts'
       - 'packages/backend/src/modules/task-execution/application/ports/providerBackground.ts'
-      - 'packages/backend/tests/architecture/rfc418-provider-background-application.test.ts'
       - 'packages/backend/tests/rfc418-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/hostTaskLaunch.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/taskRecoveryAdministration.ts'
-      - 'packages/backend/tests/architecture/rfc419-host-launch-recovery-infrastructure.test.ts'
       - 'packages/backend/tests/rfc419-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/application/fanoutAgentResolution.ts'
       - 'packages/backend/src/modules/task-execution/application/childCallInheritance.ts'
       - 'packages/backend/src/modules/task-execution/engine/wrapper/wrapperBodyScope.ts'
       - 'packages/backend/src/modules/task-execution/domain/taskCollaborators.ts'
-      - 'packages/backend/tests/architecture/rfc420-execution-state-residue.test.ts'
       - 'packages/backend/tests/rfc420-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/application/agentInvocationPreparation.ts'
-      - 'packages/backend/tests/architecture/rfc421-agent-invocation-stack.test.ts'
       - 'packages/backend/tests/rfc421-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/local/nativeRunFamilyProviders.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/local/systemAgentRunFamily.ts'
@@ -208,12 +200,10 @@ on:
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/hostedRunFamilyProviders.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/systemAgentRunFamily.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/runtimeSmokeRunFamily.ts'
-      - 'packages/backend/tests/architecture/rfc422-run-family-openers.test.ts'
       - 'packages/backend/tests/rfc422-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/taskExecutionTrigger.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/taskRecoverySelection.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/hostedRecoverySelection.ts'
-      - 'packages/backend/tests/architecture/rfc423-composition-assembly-only.test.ts'
       - 'packages/backend/tests/rfc423-port-bindings.test.ts'
       - 'packages/backend/tests/rfc370-review-explicit-execution-context.test.ts'
       - 'packages/backend/tests/rfc359-w10-effect-observer-conformance.test.ts'
@@ -636,17 +626,14 @@ on:
       - 'packages/backend/src/modules/task-execution/infrastructure/local/canonicalDelta.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/taskImageExecution.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/taskImageArchive.ts'
-      - 'packages/backend/tests/architecture/rfc414-composition-io-out.test.ts'
       - 'packages/backend/tests/rfc414-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/application/digitalEmployeeExecution.ts'
       - 'packages/backend/src/modules/task-execution/application/actionExecutionRunners.ts'
       - 'packages/backend/src/modules/task-execution/application/ports/digitalEmployeeExecution.ts'
       - 'packages/backend/src/modules/task-execution/application/ports/actionExecution.ts'
-      - 'packages/backend/tests/architecture/rfc415-digital-employee-action-application.test.ts'
       - 'packages/backend/tests/rfc415-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/agentInvocationPreparation.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/mcpDiagnosticSessions.ts'
-      - 'packages/backend/tests/architecture/rfc416-hosted-agent-invocation-infrastructure.test.ts'
       - 'packages/backend/tests/rfc416-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/taskAgentRunScope.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/taskMaterialReferences.ts'
@@ -654,24 +641,19 @@ on:
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/hostedCapabilities.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/workspaceCommandReconciliation.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/intentScratchRelease.ts'
-      - 'packages/backend/tests/architecture/rfc417-hosted-run-execution-infrastructure.test.ts'
       - 'packages/backend/tests/rfc417-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/application/providerBackground.ts'
       - 'packages/backend/src/modules/task-execution/application/ports/providerBackground.ts'
-      - 'packages/backend/tests/architecture/rfc418-provider-background-application.test.ts'
       - 'packages/backend/tests/rfc418-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/hostTaskLaunch.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/taskRecoveryAdministration.ts'
-      - 'packages/backend/tests/architecture/rfc419-host-launch-recovery-infrastructure.test.ts'
       - 'packages/backend/tests/rfc419-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/application/fanoutAgentResolution.ts'
       - 'packages/backend/src/modules/task-execution/application/childCallInheritance.ts'
       - 'packages/backend/src/modules/task-execution/engine/wrapper/wrapperBodyScope.ts'
       - 'packages/backend/src/modules/task-execution/domain/taskCollaborators.ts'
-      - 'packages/backend/tests/architecture/rfc420-execution-state-residue.test.ts'
       - 'packages/backend/tests/rfc420-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/application/agentInvocationPreparation.ts'
-      - 'packages/backend/tests/architecture/rfc421-agent-invocation-stack.test.ts'
       - 'packages/backend/tests/rfc421-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/local/nativeRunFamilyProviders.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/local/systemAgentRunFamily.ts'
@@ -680,12 +662,10 @@ on:
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/hostedRunFamilyProviders.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/systemAgentRunFamily.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/runtimeSmokeRunFamily.ts'
-      - 'packages/backend/tests/architecture/rfc422-run-family-openers.test.ts'
       - 'packages/backend/tests/rfc422-port-bindings.test.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/taskExecutionTrigger.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/taskRecoverySelection.ts'
       - 'packages/backend/src/modules/task-execution/infrastructure/crewstation/hostedRecoverySelection.ts'
-      - 'packages/backend/tests/architecture/rfc423-composition-assembly-only.test.ts'
       - 'packages/backend/tests/rfc423-port-bindings.test.ts'
       - 'packages/backend/tests/rfc370-review-explicit-execution-context.test.ts'
       - 'packages/backend/tests/rfc359-w10-effect-observer-conformance.test.ts'
@@ -1089,25 +1069,15 @@ jobs:
           packages/backend/tests/rfc413-port-bindings.test.ts
           packages/backend/tests/architecture/rfc413-wrapper-workspace-merge-recovery.test.ts
           packages/backend/tests/rfc414-port-bindings.test.ts
-          packages/backend/tests/architecture/rfc414-composition-io-out.test.ts
           packages/backend/tests/rfc415-port-bindings.test.ts
-          packages/backend/tests/architecture/rfc415-digital-employee-action-application.test.ts
           packages/backend/tests/rfc416-port-bindings.test.ts
-          packages/backend/tests/architecture/rfc416-hosted-agent-invocation-infrastructure.test.ts
           packages/backend/tests/rfc417-port-bindings.test.ts
-          packages/backend/tests/architecture/rfc417-hosted-run-execution-infrastructure.test.ts
           packages/backend/tests/rfc418-port-bindings.test.ts
-          packages/backend/tests/architecture/rfc418-provider-background-application.test.ts
           packages/backend/tests/rfc419-port-bindings.test.ts
-          packages/backend/tests/architecture/rfc419-host-launch-recovery-infrastructure.test.ts
           packages/backend/tests/rfc420-port-bindings.test.ts
-          packages/backend/tests/architecture/rfc420-execution-state-residue.test.ts
           packages/backend/tests/rfc421-port-bindings.test.ts
-          packages/backend/tests/architecture/rfc421-agent-invocation-stack.test.ts
           packages/backend/tests/rfc422-port-bindings.test.ts
-          packages/backend/tests/architecture/rfc422-run-family-openers.test.ts
           packages/backend/tests/rfc423-port-bindings.test.ts
-          packages/backend/tests/architecture/rfc423-composition-assembly-only.test.ts
           packages/backend/tests/rfc370-review-explicit-execution-context.test.ts
           packages/backend/tests/rfc333-human-gate-source-locks.test.ts
           packages/backend/tests/rfc359-w4-d25-adapters.test.ts

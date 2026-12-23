@@ -58,8 +58,8 @@
 //     `describeEachProvider` 的轴是**数据库连接**，而能力对拍未必落在那条轴上（灾难恢复那一对
 //     整段状态在文件系统上，套进去会变成两种生产里不存在的组合）。所以这里的见证判据是
 //     「一个测试文件对两侧各有至少一条**值 import**」——`import type` 与字符串 / 正则里的
-//     提名都不算（源码文本守卫因此被正确排除：`rfc349-code-capability-provider-boundary.test.ts`
-//     把两侧名字写在 roster 数组里，它不构造任何一份实现，不是见证）。
+//     提名都不算（源码文本守卫因此被正确排除：把两侧名字写在 roster 数组里的守卫不构造任何一份
+//     实现，不是见证）。
 //     残余假阳性（把两侧都 import 进来却只断言一侧）与 W5 同档，今天两条见证都是真行为矩阵。
 
 import { describe, expect, test } from 'bun:test'

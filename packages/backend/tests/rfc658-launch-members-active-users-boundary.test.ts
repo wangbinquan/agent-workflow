@@ -1,20 +1,13 @@
-// RFC-658 (RFC-294 S17 batch 5) — locks nine task-execution table crossings closed.
+// RFC-658 (RFC-294 S17 batch 5) — the launches check their members with identity-access and write the member rows through collaboration.
 //
-// The root, child and fusion launches checked their members against identity-access's `users` and wrote collaboration's
-// `taskCollaborators`; the workgroup task room wrote `taskCollaborators`; the stuck-task snapshot read both. RFC-658
-// moves the account status read to identity-access (`createActiveUserReads`), the member rows to collaboration
-// (`createTaskMembershipSeedParticipantInTx`) and the recovery's member rows to RFC-654's `TaskMembershipFactsPort`;
-// task-execution declares the ports (`application/ports/taskMemberAdmission.ts`) and bootstrap binds them. This guard:
-//   · keeps the nine (table, file) keys out of the crossing set and the module ledger, and the consumers free of both
-//     tables (since RFC-661 the rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
-//   · locks the wiring: every new dependency is required, bootstrap hands the owners' factories, each consumer binds
-//     them to the handle it held before (the launches' transaction; fusion and recovery the root handle);
-//   · proves on both providers that the owner implementations do what the removed statements did (inlined below as the
-//     oracle): same rows, same SQL, same statement count, the system user active, disabled / invited / missing users
-//     excluded, member rows inside the caller's transaction, the room's insert skipping rows already present; that the
-//     stuck-task snapshot's member check gives the same verdicts through the bound ports; and, end to end through the
-//     fusion launch, that a system-owned launch passes, inactive members are refused before the transaction and the
-//     member rows land with the task.
+// Behaviour on both providers: the owner implementations do what the removed statements did (inlined below as the oracle) — same
+// rows, same SQL, same statement count, the system user active, disabled / invited / missing users excluded, member rows inside
+// the caller's transaction, the room's insert skipping rows already present; the stuck-task snapshot's member check gives the
+// same verdicts; and, end to end through the fusion launch, a system-owned launch passes, inactive members are refused before
+// the transaction and the member rows land with the task. Source: every new dependency is required, and each consumer binds the
+// ports to the handle it held (the launches' transaction; fusion and recovery the root handle — `WIRING`, with a control).
+// That task execution references neither table is rfc317-table-ownership's rule.
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import { wsRef } from './helpers/workspaceRefs'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,10 +16,6 @@ import { describe, expect, test } from 'bun:test'
 import { and, eq, inArray } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import moduleDebt from './fixtures/rfc395-module-table-ownership-debt.json'
-import { packageSrcUnits, sourceUnit, tableOwnershipCrossings } from './architecture/census'
-import { referencedPersistenceTables } from './architecture/tableOwnership'
-import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { createActiveUserReads } from '@/modules/identity-access/infrastructure/activeUserReads'
 import { createTaskMembershipSeedParticipantInTx } from '@/modules/collaboration/infrastructure/taskMembershipSeedParticipant'
 import type { createRootTaskAdmission } from '@/modules/task-execution/infrastructure/rootTaskAdmission'
@@ -65,43 +54,7 @@ const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
 const TE = 'task-execution/infrastructure/'
-
-// RFC-695: the child and fusion launches' statements moved into one store (`taskLaunchStore.ts`), so their four pairs
-// are two now (the use cases are application files, which reference no table).
-const BATCH = [
-  ['users', `${TE}rootTaskAdmission.ts`],
-  ['users', `${TE}taskLaunchStore.ts`],
-  ['users', `${TE}taskRecoveryOperations.ts`],
-  ['taskCollaborators', `${TE}rootTaskAdmission.ts`],
-  ['taskCollaborators', `${TE}taskLaunchStore.ts`],
-  ['taskCollaborators', `${TE}workgroupTaskRoomTaskParticipant.ts`],
-  ['taskCollaborators', `${TE}taskRecoveryOperations.ts`],
-] as const
-const key = (entry: { readonly table: string; readonly file: string }) =>
-  `${entry.table}|${entry.file}`
-const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
-
-const TABLES = persistenceSchema.tables.map((table) => table.schemaSymbol)
-const OWNERS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.owner]),
-)
-const TABLE_IDS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.id]),
-)
-const units = packageSrcUnits(REPO_ROOT, 'backend')
-const crossings = (corpus: typeof units) =>
-  tableOwnershipCrossings({
-    units: corpus,
-    tables: TABLES,
-    owners: OWNERS,
-    tableIds: TABLE_IDS,
-  }).map(key)
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, rel), 'utf8')
-const unitAt = (path: string) => {
-  const unit = units.find((candidate) => candidate.path === path)
-  expect([path, unit === undefined]).toEqual([path, false])
-  return unit!
-}
 
 // Compile-time: every new dependency is required (an optional one would let a construction site compile without it and
 // fail — or, for the room, silently skip its members — only at run time).
@@ -118,70 +71,133 @@ type RoomFactoryInput = Parameters<typeof composeWorkgroupTaskRoomTaskParticipan
 type RoomArgs = Parameters<typeof createWorkgroupTaskRoomTaskParticipantInTx>
 type AdministrationArgs = Parameters<typeof createTaskRecoveryAdministration>
 
-describe('RFC-658 — the nine crossings stay closed', () => {
-  test('corpus floor: the scan really reads the backend sources', () => {
-    expect(units.length).toBeGreaterThanOrEqual(701)
-  })
-
-  test('none of the nine pairs is a live crossing or in the ledger, and the consumers reference neither table', () => {
-    const live = new Set(crossings(units))
-    expect(BATCH_KEYS.filter((pair) => live.has(pair))).toEqual([])
-    const ledger = new Set(moduleDebt.entries.map(key))
-    expect(BATCH_KEYS.filter((pair) => ledger.has(pair))).toEqual([])
-    for (const [table, file] of BATCH)
-      expect([
-        file,
-        referencedPersistenceTables(unitAt(`${MODULES}${file}`), persistenceSchema.tables).includes(
-          table,
-        ),
-      ]).toEqual([file, false])
-    // The gate's successor map named the two root-admission keys; settled keys leave it too.
-    expect(
-      read('packages/backend/tests/architecture/rfc317-table-ownership.test.ts'),
-    ).not.toContain(`|${TE}rootTaskAdmission.ts'`)
-  })
-
-  test('positive control: the owners touch their own tables only, which the scan sees and does not count', () => {
-    const accounts = unitAt(`${MODULES}identity-access/infrastructure/activeUserReads.ts`)
-    expect(referencedPersistenceTables(accounts, persistenceSchema.tables)).toEqual(['users'])
-    const members = unitAt(
-      `${MODULES}collaboration/infrastructure/taskMembershipSeedParticipant.ts`,
-    )
-    expect(referencedPersistenceTables(members, persistenceSchema.tables)).toEqual([
-      'taskCollaborators',
-    ])
-    expect(crossings([accounts, members])).toEqual([])
-  })
-
-  test('negative control: a table re-added to a consumer, or the owner read moved into task-execution, is reported', () => {
-    // One scan for all nine (a scan reads the whole corpus): each consumer file gets its batch tables back.
-    const byFile = new Map<string, string[]>()
-    for (const [table, file] of BATCH) byFile.set(file, [...(byFile.get(file) ?? []), table])
-    const mutated = [...byFile].map(([file, tables]) =>
-      sourceUnit(
-        `${MODULES}${file}`,
-        unitAt(`${MODULES}${file}`).text +
-          `\nimport { tablesOf as rfc658Tables } from '@/platform/persistence/sessionTables'\n` +
-          tables
-            .map(
-              (table) => `export const rfc658${table} = (db: never) => rfc658Tables(db).${table}\n`,
-            )
-            .join(''),
-      ),
-    )
-    const replaced = new Set(mutated.map((unit) => unit.path))
-    const moved = sourceUnit(
-      `${MODULES}${TE}activeUserReads.ts`,
-      unitAt(`${MODULES}identity-access/infrastructure/activeUserReads.ts`).text,
-    )
-    const movedKey = key({ table: 'users', file: `${TE}activeUserReads.ts` })
-    const live = new Set(
-      crossings([...units.filter((unit) => !replaced.has(unit.path)), ...mutated, moved]),
-    )
-    expect([...BATCH_KEYS, movedKey].filter((pair) => !live.has(pair))).toEqual([])
-    expect(moduleDebt.entries.map(key)).not.toContain(movedKey)
-  })
-})
+const WIRING = {
+  // bootstrap binds the owners’ factories once and hands them to both roots
+  crossContextClosure: {
+    at: `${SRC}bootstrap/crossContextClosure.ts`,
+    says: [
+      /memberAdmission: Object\.freeze\(\{\n\s*activeUsers: createActiveUserReads,\n\s*seedMembers: createTaskMembershipSeedParticipantInTx,\n\s*\}\),\n/,
+    ],
+  },
+  taskExecution: {
+    at: `${SRC}bootstrap/daemonModules/taskExecution.ts`,
+    says: [
+      /collaborationReads: closure\.collaborationReads,\n\s*activeUsers: closure\.memberAdmission\.activeUsers,\n\s*terminalWorkspacePrune: input\.terminalWorkspacePrune,/,
+      /\n\s*memberAdmission: closure\.memberAdmission,\n\s*db,\n/,
+    ],
+  },
+  maintenanceWorkerGraph: {
+    at: `${SRC}bootstrap/maintenanceWorkerGraph.ts`,
+    says: [
+      /collaborationReads: closure\.collaborationReads,\n\s*activeUsers: closure\.memberAdmission\.activeUsers,\n/,
+    ],
+  },
+  // the provider runtime hands the record to the four launch-side consumers
+  providerRuntime: {
+    at: `${MODULES}task-execution/composition/providerRuntime.ts`,
+    says: [
+      /childLaunchWorkgroup: dependencies\.routeLaunch\.workgroup,\n\s*memberAdmission: dependencies\.memberAdmission,\n/,
+      // RFC-676: the replay visibility also takes Collaboration's member task ids subquery.
+      /createRootTaskLaunchPorts\(\{\n\s*db,\n\s*configPath,\n\s*workspaceUploads,\n\s*inputFiles,\n\s*memberAdmission: dependencies\.memberAdmission,\n\s*memberTaskIds: dependencies\.memberTaskIds,\n\s*\}\)/,
+      /\.\.\.dependencies\.fusion,\n\s*memberAdmission: dependencies\.memberAdmission,\n\s*coordinator: dependencies\.coordinatorFactory\.session,/,
+      // RFC-676: the room's visibility checks also take Collaboration's member task ids subquery.
+      /composeWorkgroupTaskRoomTaskParticipantFactory\(\{\n\s*collaboration: dependencies\.workgroupTaskRoom\.collaboration,\n\s*seedMembers: dependencies\.memberAdmission\.seedMembers,\n\s*memberTaskIds: dependencies\.memberTaskIds,\n\s*\}\)/,
+    ],
+  },
+  taskExecutionRuntimeParticipants: {
+    at: `${MODULES}${TE}taskExecutionRuntimeParticipants.ts`,
+    says: [
+      /workgroup: input\.childLaunchWorkgroup,\n\s*memberAdmission: input\.memberAdmission,\n\s*\}\)/,
+    ],
+  },
+  taskRouteLaunch: {
+    at: `${MODULES}task-execution/composition/taskRouteLaunch.ts`,
+    says: [
+      'admission: createRootTaskAdmission({ db: input.db, memberAdmission: input.memberAdmission }),',
+    ],
+  },
+  workgroupTaskRoomTask: {
+    at: `${MODULES}task-execution/composition/workgroupTaskRoomTask.ts`,
+    says: [
+      /input\.collaboration\.inTransaction\(transaction\),\n\s*input\.seedMembers\(transaction\),\n/,
+    ],
+  },
+  // RFC-665: system operations' recovery event rows follow the record as the fourth argument.
+  taskExecutionPersistence: {
+    at: `${MODULES}task-execution/composition/taskExecutionPersistence.ts`,
+    says: [
+      /createTaskRecoveryAdministration\(\s*db,\s*runtimeLifecycle,\s*\{\n\s*recovery: dependencies\.collaborationReads\.recovery,\n\s*members: dependencies\.collaborationReads\.members,\n\s*activeUsers: dependencies\.activeUsers,\n\s*\},\s*dependencies\.recoveryEvents,\s*\)/,
+    ],
+  },
+  // each consumer binds the ports to the handle it held before
+  // Root admission and child mint: the check and the rows inside the serializable launch transaction.
+  rootTaskAdmission: {
+    at: `${MODULES}${TE}rootTaskAdmission.ts`,
+    says: [
+      'const activeIds = new Set(await activeUsers(db).activeUserIds(userIds))',
+      /withSerializableTaskExecution\(dependencies\.db, async \(tx\) => \{[\s\S]*?activeTaskMembers\(\s*tx,\s*dependencies\.memberAdmission\.activeUsers,\s*\{[\s\S]*?await dependencies\.memberAdmission\.seedMembers\(tx\)\.seed\(\n\s*activeMembers\.map\([\s\S]*?\n\s*await insertOne\(tx, taskExecutionIntents, \{/,
+    ],
+  },
+  // RFC-695: the child and fusion launches are application use cases; the store binds the ports to the handles —
+  // the launch session on the mint transaction, the fusion's reads on the root handle.
+  taskLaunchStoreCreateTaskLaunchSession: {
+    at: `${MODULES}${TE}taskLaunchStore.ts`,
+    within: [
+      'export function createTaskLaunchSession(',
+      'export function createTaskLaunchTransactions(',
+    ],
+    says: [
+      'return bindings.memberAdmission.activeUsers(tx).activeUserIds(userIds)',
+      'return bindings.memberAdmission.seedMembers(tx).seed(rows)',
+    ],
+  },
+  taskLaunchStore: {
+    at: `${MODULES}${TE}taskLaunchStore.ts`,
+    says: [
+      'withSerializableTaskExecution(db, async (tx) => body(createTaskLaunchSession(tx, bindings)))',
+    ],
+  },
+  taskLaunchStoreCreateFusionLaunchReads: {
+    at: `${MODULES}${TE}taskLaunchStore.ts`,
+    within: [
+      'export function createFusionLaunchReads(',
+      'export interface ChildExecutionLaunchBinding',
+    ],
+    says: ['return bindings.memberAdmission.activeUsers(db).activeUserIds(userIds)'],
+    never: ['seedMembers'],
+  },
+  childTaskLaunch: {
+    at: `${MODULES}task-execution/application/launch/childTaskLaunch.ts`,
+    says: [
+      'const active = new Set(await session.activeUserIds(requested))',
+      /const members = await activeCollaborators\(session, parent\.ownerUserId, prepared\.collaborators\)/,
+      /const ownerUserId = parent\.ownerUserId\n\s*await session\.seedMembers\(\n\s*members\.map\(/,
+    ],
+  },
+  // Fusion: the check on the root handle before the transaction, the rows inside it.
+  fusionEngineTasks: {
+    at: `${MODULES}task-execution/application/launch/fusionEngineTasks.ts`,
+    says: [
+      'const activeIds = new Set(await reads.activeUserIds(userIds))',
+      /const memberIds = await validateCollaborators\(dependencies\.reads, command\)\n[\s\S]*?dependencies\.transactions\.serializable\(async \(session\) => \{[\s\S]*?await session\.seedMembers\(\n\s*memberIds\.map/,
+    ],
+  },
+  // The room: the insert that skips rows already present, in the room's transaction.
+  workgroupTaskRoomTaskParticipant: {
+    at: `${MODULES}${TE}workgroupTaskRoomTaskParticipant.ts`,
+    says: [
+      /if \(input\.newCollaborators\.length > 0\) \{\n\s*await membership\.addCollaborators\(/,
+    ],
+  },
+  // Recovery: member rows from collaboration, then the status read on the recovery's handle.
+  taskRecoveryOperations: {
+    at: `${MODULES}${TE}taskRecoveryOperations.ts`,
+    says: [
+      'const collaborators = await reads.members.taskMembers(taskId)',
+      'return !(await reads.activeUsers(db).hasActiveUser(memberIds))',
+    ],
+  },
+} satisfies Record<string, PlacedLock>
 
 describe('RFC-658 — the owners are bound into every consumer', () => {
   test('every new dependency is required', () => {
@@ -202,120 +218,12 @@ describe('RFC-658 — the owners are bound into every consumer', () => {
     ]).toEqual(Array.from({ length: 11 }, () => 'required'))
   })
 
-  test('bootstrap binds the owners’ factories once and hands them to both roots', () => {
-    const closure = read(`${SRC}bootstrap/crossContextClosure.ts`)
-    expect(closure).toContain(
-      "import { createActiveUserReads } from '@/modules/identity-access/composition/activeUserReads'",
-    )
-    expect(closure).toMatch(
-      // RFC-676: the closure also takes Collaboration's member task ids subquery from the same entry.
-      /import \{\s*composeTaskCollaborationReads,\s*composeHumanGateOpenParticipantFactory,\s*createTaskMembershipSeedParticipantInTx,\s*taskMembershipSubquery,\s*\} from '@\/modules\/collaboration\/composition'/,
-    )
-    expect(closure).toMatch(
-      /memberAdmission: Object\.freeze\(\{\n\s*activeUsers: createActiveUserReads,\n\s*seedMembers: createTaskMembershipSeedParticipantInTx,\n\s*\}\),\n/,
-    )
-    expect(read(`${MODULES}identity-access/composition/activeUserReads.ts`)).toContain(
-      "export { createActiveUserReads } from '../infrastructure/activeUserReads'",
-    )
-    expect(read(`${MODULES}collaboration/composition.ts`)).toContain(
-      "export { createTaskMembershipSeedParticipantInTx } from './infrastructure/taskMembershipSeedParticipant'",
-    )
-    const daemon = read(`${SRC}bootstrap/daemonModules/taskExecution.ts`)
-    expect(daemon).toMatch(
-      /collaborationReads: closure\.collaborationReads,\n\s*activeUsers: closure\.memberAdmission\.activeUsers,\n\s*terminalWorkspacePrune: input\.terminalWorkspacePrune,/,
-    )
-    expect(daemon).toMatch(/\n\s*memberAdmission: closure\.memberAdmission,\n\s*db,\n/)
-    const worker = read(`${SRC}bootstrap/maintenanceWorkerGraph.ts`)
-    expect(worker).toMatch(
-      /collaborationReads: closure\.collaborationReads,\n\s*activeUsers: closure\.memberAdmission\.activeUsers,\n/,
-    )
-  })
-
-  test('the provider runtime hands the record to the four launch-side consumers', () => {
-    const runtime = read(`${MODULES}task-execution/composition/providerRuntime.ts`)
-    expect(runtime).toMatch(
-      /childLaunchWorkgroup: dependencies\.routeLaunch\.workgroup,\n\s*memberAdmission: dependencies\.memberAdmission,\n/,
-    )
-    expect(runtime).toMatch(
-      // RFC-676: the replay visibility also takes Collaboration's member task ids subquery.
-      /createRootTaskLaunchPorts\(\{\n\s*db,\n\s*configPath,\n\s*workspaceUploads,\n\s*inputFiles,\n\s*memberAdmission: dependencies\.memberAdmission,\n\s*memberTaskIds: dependencies\.memberTaskIds,\n\s*\}\)/,
-    )
-    expect(runtime).toMatch(
-      /\.\.\.dependencies\.fusion,\n\s*memberAdmission: dependencies\.memberAdmission,\n\s*coordinator: dependencies\.coordinatorFactory\.session,/,
-    )
-    expect(runtime).toMatch(
-      // RFC-676: the room's visibility checks also take Collaboration's member task ids subquery.
-      /composeWorkgroupTaskRoomTaskParticipantFactory\(\{\n\s*collaboration: dependencies\.workgroupTaskRoom\.collaboration,\n\s*seedMembers: dependencies\.memberAdmission\.seedMembers,\n\s*memberTaskIds: dependencies\.memberTaskIds,\n\s*\}\)/,
-    )
-    expect(read(`${MODULES}${TE}taskExecutionRuntimeParticipants.ts`)).toMatch(
-      /workgroup: input\.childLaunchWorkgroup,\n\s*memberAdmission: input\.memberAdmission,\n\s*\}\)/,
-    )
-    expect(read(`${MODULES}task-execution/composition/taskRouteLaunch.ts`)).toContain(
-      'admission: createRootTaskAdmission({ db: input.db, memberAdmission: input.memberAdmission }),',
-    )
-    expect(read(`${MODULES}task-execution/composition/workgroupTaskRoomTask.ts`)).toMatch(
-      /input\.collaboration\.inTransaction\(transaction\),\n\s*input\.seedMembers\(transaction\),\n/,
-    )
-    const persistence = read(`${MODULES}task-execution/composition/taskExecutionPersistence.ts`)
-    // RFC-665: system operations' recovery event rows follow the record as the fourth argument.
-    expect(persistence).toMatch(
-      /createTaskRecoveryAdministration\(\s*db,\s*runtimeLifecycle,\s*\{\n\s*recovery: dependencies\.collaborationReads\.recovery,\n\s*members: dependencies\.collaborationReads\.members,\n\s*activeUsers: dependencies\.activeUsers,\n\s*\},\s*dependencies\.recoveryEvents,\s*\)/,
-    )
-  })
-
   test('each consumer binds the ports to the handle it held before', () => {
-    // Root admission and child mint: the check and the rows inside the serializable launch transaction.
-    const root = read(`${MODULES}${TE}rootTaskAdmission.ts`)
-    expect(root).toContain(
-      'const activeIds = new Set(await activeUsers(db).activeUserIds(userIds))',
-    )
-    expect(root).toMatch(
-      /withSerializableTaskExecution\(dependencies\.db, async \(tx\) => \{[\s\S]*?activeTaskMembers\(\s*tx,\s*dependencies\.memberAdmission\.activeUsers,\s*\{[\s\S]*?await dependencies\.memberAdmission\.seedMembers\(tx\)\.seed\(\n\s*activeMembers\.map\([\s\S]*?\n\s*await insertOne\(tx, taskExecutionIntents, \{/,
-    )
-    // RFC-695: the child and fusion launches are application use cases; the store binds the ports to the handles —
-    // the launch session on the mint transaction, the fusion's reads on the root handle.
-    const store = read(`${MODULES}${TE}taskLaunchStore.ts`)
-    const session = store.slice(
-      store.indexOf('export function createTaskLaunchSession('),
-      store.indexOf('export function createTaskLaunchTransactions('),
-    )
-    expect(session).toContain(
-      'return bindings.memberAdmission.activeUsers(tx).activeUserIds(userIds)',
-    )
-    expect(session).toContain('return bindings.memberAdmission.seedMembers(tx).seed(rows)')
-    expect(store).toContain(
-      'withSerializableTaskExecution(db, async (tx) => body(createTaskLaunchSession(tx, bindings)))',
-    )
-    const fusionReads = store.slice(
-      store.indexOf('export function createFusionLaunchReads('),
-      store.indexOf('export interface ChildExecutionLaunchBinding'),
-    )
-    expect(fusionReads).toContain(
-      'return bindings.memberAdmission.activeUsers(db).activeUserIds(userIds)',
-    )
-    expect(fusionReads).not.toContain('seedMembers')
-    const child = read(`${MODULES}task-execution/application/launch/childTaskLaunch.ts`)
-    expect(child).toContain('const active = new Set(await session.activeUserIds(requested))')
-    expect(child).toMatch(
-      /const members = await activeCollaborators\(session, parent\.ownerUserId, prepared\.collaborators\)/,
-    )
-    expect(child).toMatch(
-      /const ownerUserId = parent\.ownerUserId\n\s*await session\.seedMembers\(\n\s*members\.map\(/,
-    )
-    // Fusion: the check on the root handle before the transaction, the rows inside it.
-    const fusion = read(`${MODULES}task-execution/application/launch/fusionEngineTasks.ts`)
-    expect(fusion).toContain('const activeIds = new Set(await reads.activeUserIds(userIds))')
-    expect(fusion).toMatch(
-      /const memberIds = await validateCollaborators\(dependencies\.reads, command\)\n[\s\S]*?dependencies\.transactions\.serializable\(async \(session\) => \{[\s\S]*?await session\.seedMembers\(\n\s*memberIds\.map/,
-    )
-    // The room: the insert that skips rows already present, in the room's transaction.
-    expect(read(`${MODULES}${TE}workgroupTaskRoomTaskParticipant.ts`)).toMatch(
-      /if \(input\.newCollaborators\.length > 0\) \{\n\s*await membership\.addCollaborators\(/,
-    )
-    // Recovery: member rows from collaboration, then the status read on the recovery's handle.
-    const recovery = read(`${MODULES}${TE}taskRecoveryOperations.ts`)
-    expect(recovery).toContain('const collaborators = await reads.members.taskMembers(taskId)')
-    expect(recovery).toContain('return !(await reads.activeUsers(db).hasActiveUser(memberIds))')
+    expect(brokenPlaces(read, WIRING)).toEqual([])
+  })
+
+  test('negative control: every clause of the table reports a text that breaks it', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 })
 

@@ -107,7 +107,6 @@ export const CORE_RFC395_RUNTIME_FILES = Object.freeze([
   'packages/backend/tests/rfc395-database-defaults.test.ts',
   'packages/backend/tests/rfc395-demo-template-only.test.ts',
   'packages/backend/tests/rfc395-fin-owner-queries.test.ts',
-  'packages/backend/tests/rfc395-ii-pre-architecture-lock.test.ts',
   'packages/backend/tests/rfc395-instr-capability.test.ts',
   'packages/backend/tests/rfc395-maintenance-soak-dataset.test.ts',
   'packages/backend/tests/rfc395-n-legacy-identity.test.ts',

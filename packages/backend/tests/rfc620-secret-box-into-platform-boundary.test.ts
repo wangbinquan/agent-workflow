@@ -1,12 +1,4 @@
-// RFC-620 — 静态加密盒归 platform：合同进 `platform/contracts`，实现进 `platform/crypto`（RFC-294 W9-D 余项）。
-//
-// 为什么存在：`auth/secretBox.ts` 是四个模块与 bootstrap 共用的 AES-256-GCM 静态加密盒，只取 node 内置。它拆成两份——`SecretBox` 接口进
-// `platform/contracts/secretBox.ts`（中性合同，application 只许取 `platform/contracts`），密钥文件与加解密实现原样进 `platform/crypto/secretBox.ts`
-// （取合同里的类型，不转出它）。读者一次改指：只取类型的取合同，取实现的取 `platform/crypto`，混合 import 拆成两条；旧位置不留转出。锁四件事：
-// ① 旧位置不在，两个新文件在；合同只声明接口、不 import 任何东西；实现只取 node 内置与合同。
-// ② backend 的 `src`、`tests`、`scripts` 与仓库根的 `scripts`、`tests` 里没有文件再经任何写法取旧位置（语料下限 3,000）。
-// ③ 模块的 application 层不取 `platform/crypto/secretBox`；没有文件从 `platform/crypto/secretBox` 取 `SecretBox` 类型（类型一律取合同）。
-// ④ 负对照（伪造源码）：别名、相对路径与 `mock.module` 都认得出，字符串里的路径不算；application 取实现、从实现取类型都认得出。
+// RFC-620 — 静态加密盒：application 取合同，不取实现（RFC-294 W9-D）。带负对照。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
@@ -14,8 +6,6 @@ import ts from 'typescript'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
-const OLD = 'auth/secretBox'
-const CONTRACT = 'platform/contracts/secretBox'
 const IMPL = 'platform/crypto/secretBox'
 
 function walk(dir: string): string[] {
@@ -90,13 +80,6 @@ function targetOf(path: string, specifier: string): string | null {
         .replace(/\.(?:ts|js|mjs)$/, '')
 }
 
-/** Specifiers of a file that reach the old location. */
-function oldImports(path: string, text: string): string[] {
-  return importSites(path, text)
-    .filter((site) => targetOf(path, site.specifier) === OLD)
-    .map((site) => site.specifier)
-}
-
 /** Findings for a production file: application files taking the implementation, and any file taking the type from it. */
 function layerFindings(path: string, text: string): string[] {
   if (!text.includes('secretBox') && !text.includes('\\u') && !text.includes('\\x')) return []
@@ -113,33 +96,6 @@ function layerFindings(path: string, text: string): string[] {
 }
 
 describe('RFC-620 —— 静态加密盒归 platform', () => {
-  test('旧位置不在，合同只声明接口，实现只取 node 内置与合同', () => {
-    expect(existsSync(join(SRC, `${OLD}.ts`))).toBe(false)
-    const contractPath = join(SRC, `${CONTRACT}.ts`)
-    const implPath = join(SRC, `${IMPL}.ts`)
-    const contract = readFileSync(contractPath, 'utf8')
-    expect(importSites(contractPath, contract)).toEqual([])
-    expect(contract).toContain('export interface SecretBox {')
-    const impl = readFileSync(implPath, 'utf8')
-    expect(
-      importSites(implPath, impl)
-        .map((site) => site.specifier)
-        .filter(
-          (specifier) =>
-            !specifier.startsWith('node:') && targetOf(implPath, specifier) !== CONTRACT,
-        ),
-    ).toEqual([])
-    expect(impl).not.toContain('export interface SecretBox')
-    for (const name of [
-      'export function ensureSecretKey(',
-      'export function createSecretBox(',
-      'export function createSecretBoxFromKey(',
-    ])
-      expect([name, impl.includes(name)]).toEqual([name, true])
-  })
-
-  // RFC-629: this rule's full-corpus scan is registered in architecture/rfc624-migration-reference-guard.test.ts.
-
   test('application 不取实现，类型一律取合同', () => {
     const production = walk(SRC)
     expect(production.length).toBeGreaterThanOrEqual(1500)
@@ -150,21 +106,6 @@ describe('RFC-620 —— 静态加密盒归 platform', () => {
 })
 
 describe('RFC-620 —— 负对照（伪造源码）', () => {
-  test('判据认得出别名、相对路径与 mock.module，字符串里的路径不算', () => {
-    expect(
-      oldImports(
-        join(BACKEND, 'tests', 'probe.test.ts'),
-        [
-          "import { createSecretBoxFromKey } from '@/auth/secretBox'",
-          "import type { SecretBox } from '../src/auth/secretBox'",
-          "mock.module('@/auth/secretBox', () => ({}))",
-          'const quoted = "import x from \'@/auth/secretBox\'"',
-          "import { token } from '@/auth/token'",
-        ].join('\n'),
-      ),
-    ).toEqual(['@/auth/secretBox', '../src/auth/secretBox', '@/auth/secretBox'])
-  })
-
   test('判据认得出 application 取实现、从实现取类型', () => {
     expect(
       layerFindings(

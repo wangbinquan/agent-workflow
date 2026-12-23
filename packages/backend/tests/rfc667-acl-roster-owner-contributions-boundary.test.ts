@@ -1,43 +1,19 @@
-// RFC-667 (RFC-294 S17 batch 11) — locks Resource Catalog's ACL roster to its own tables.
+// RFC-667 (RFC-294 S17 batch 11) — Resource Catalog's ACL roster holds its own six tables; five types are contributed by their owners.
 //
-// The generic ACL machinery took a resource type's table from the roster `ACL_TABLES(handle)[type]`, and the roster held
-// five tables of another context: Development Automation's `capability_templates` (code-capability's until RFC-732),
-// `action_templates`, `verification_profiles`, `digital_employees`, `automation_policies`. The table-ownership gate saw
-// only the declaration (five ledger entries) and two direct `capabilityTemplates` references; the roster's users
-// (ACL snapshot and write, the package reads, the PostgreSQL apply reader) reached the tables unseen (review-2026-12-06
-// F31 / R22). RFC-667:
-//   · the roster holds Resource Catalog's six tables; the five types are "contributed": their owners answer the ACL
-//     identity row on the catalog's transaction (`ResourceAclContributions`, which bootstrap takes from
-//     `createDevelopmentConfigAclIdentities`; `composeResourceCatalogFor` requires it);
-//   · the package reads and the apply reader take capability template rows from the RFC-609 owner arm
-//     (`CapabilityTemplatePackageRows`, carried by `createPostgresqlCapabilityTemplatePackageMutationOwner`);
-//   · the per-call ACL helpers (`getResourceAcl` / `updateResourceAcl`) serve the catalog's own tables only.
-// This guard:
-//   · keeps the seven keys out of the module ledger (the rfc317 gate equates it with the live crossings, RFC-661),
-//     checks the roster's contents, the changed files one by one, and runs its negative control on them alone;
-//   · locks the wiring: every new dependency is required and bootstrap hands the owners to every production root;
-//   · proves on both providers that the owners run the removed statements (inlined below as the oracle): same SQL and
-//     values, same rows and order, on the handle they are given (visible inside the catalog's transaction, gone with
-//     its rollback), and the ACL read / write results end to end.
+// A contributed type's owner answers the ACL identity row on the catalog's transaction (`ResourceAclContributions`, which
+// bootstrap takes from `createDevelopmentConfigAclIdentities`); the package reads and the apply reader take capability template
+// rows from the owner arm; the per-call ACL helpers serve the catalog's own tables only.
+// Behaviour on both providers: the owners run the removed statements (inlined below as the oracle) — same SQL and values, same rows
+// and order, on the handle they are given (visible inside the catalog's transaction, gone with its rollback), and the ACL read /
+// write results end to end; the roster holds exactly its six tables. Source: every new dependency is required, and the catalog
+// binds the owners to the transaction it holds (`WIRING`, with a control).
+// That the catalog references no contributed table is rfc317-table-ownership's rule.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { and, asc, eq, inArray, ne } from 'drizzle-orm'
-import type {
-  AclResourceType,
-  ImportRefType,
-  IntentResourceType,
-  BundleResourceType,
-} from '@agent-workflow/shared'
-import { sourceUnit, BOOTSTRAP_FILES } from './architecture/census'
-import {
-  crossingKey as key,
-  crossingsIn as crossings,
-  moduleUnit,
-  MODULE_LEDGER_KEYS as ledgerKeys,
-  MODULES,
-  referencedTables,
-} from './helpers/closedTableCrossings'
+import type { AclResourceType } from '@agent-workflow/shared'
+import { blindClauses, brokenPlaces, type PlacedLock } from '../../shared/tests/helpers/sourceLock'
 import { buildActor } from './helpers/auth/actor'
 import { schemaFixtureDb } from './helpers/schemaFixture'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
@@ -47,19 +23,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import type { composeResourcePackageProvider } from '@/modules/resource-catalog/composition/resourcePackageProvider'
-import type {
-  getResourceAcl,
-  ResourceAclOperationCompositionDependencies,
-  updateResourceAcl,
-} from '@/modules/resource-catalog/composition/resourceAcl'
-import type {
-  ContributedAclResourceType,
-  ResourceAclContributions,
-} from '@/modules/resource-catalog/application/ports/resourceAclContributions'
-import type {
-  ResourceCatalogOwnedAclType,
-  ResourceCatalogTableAclType,
-} from '@/modules/resource-catalog/application/ports/providerResourceCatalogPersistence'
+import type { ContributedAclResourceType } from '@/modules/resource-catalog/application/ports/resourceAclContributions'
 import { ACL_TABLES } from '@/modules/resource-catalog/infrastructure/aclRegistry'
 import { createResourceAclReadPort } from '@/modules/resource-catalog/infrastructure/aclReadRepository'
 import { createResourceAclMutationPort } from '@/modules/resource-catalog/infrastructure/resourceAclRepository'
@@ -78,56 +42,6 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const T0 = 1_788_200_000_000
-
-const BATCH = [
-  ['actionTemplates', 'resource-catalog/infrastructure/resourceVisibility.ts'],
-  ['automationPolicies', 'resource-catalog/infrastructure/resourceVisibility.ts'],
-  [
-    'capabilityTemplates',
-    'resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
-  ],
-  ['capabilityTemplates', 'resource-catalog/infrastructure/packageResourceRows.ts'],
-  ['capabilityTemplates', 'resource-catalog/infrastructure/resourceVisibility.ts'],
-  ['digitalEmployees', 'resource-catalog/infrastructure/resourceVisibility.ts'],
-  ['verificationProfiles', 'resource-catalog/infrastructure/resourceVisibility.ts'],
-] as const
-const CONTRIBUTED_TABLES = [
-  'actionTemplates',
-  'automationPolicies',
-  'capabilityTemplates',
-  'digitalEmployees',
-  'verificationProfiles',
-] as const
-/** The roster and its users in Resource Catalog: none references a contributed table any more. */
-const ROSTER_USERS = [
-  'resource-catalog/infrastructure/resourceVisibility.ts',
-  'resource-catalog/infrastructure/aclRegistry.ts',
-  'resource-catalog/infrastructure/aclReadRepository.ts',
-  'resource-catalog/infrastructure/resourceAclRepository.ts',
-  'resource-catalog/infrastructure/intentContextResourceAuthorization.ts',
-  'resource-catalog/infrastructure/agentImportQueries.ts',
-  'resource-catalog/infrastructure/packageResourceRows.ts',
-  'resource-catalog/infrastructure/resourceCatalogOverview.ts',
-  'resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
-] as const
-/** The owner files that now run the moved statements (each references only its own context's tables). */
-const OWNER_FILES = [
-  [
-    'development-automation/infrastructure/capability-templates/capabilityTemplateCatalogRows.ts',
-    ['capabilityTemplates'],
-  ],
-  [
-    'development-automation/infrastructure/configAclIdentity.ts',
-    [
-      'actionTemplates',
-      'automationPolicies',
-      'capabilityTemplates',
-      'digitalEmployees',
-      'verificationProfiles',
-    ],
-  ],
-] as const
-const PORT = 'resource-catalog/application/ports/resourceAclContributions.ts'
 const CATALOG_TABLE_TYPES = ['agent', 'mcp', 'plugin', 'skill', 'workflow', 'workgroup'] as const
 const CONTRIBUTED_TYPES = [
   'action_template',
@@ -136,56 +50,7 @@ const CONTRIBUTED_TYPES = [
   'digital_employee',
   'verification_profile',
 ] as const satisfies readonly ContributedAclResourceType[]
-const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
-const copyName = (file: string) => file.split('/').at(-1)!.replace(/\.ts$/, '')
-const compact = (text: string) => text.replace(/\s+/g, '')
-const moduleImports = (text: string) => text.match(/from ['"]@\/modules\/[^'"]+['"]/g) ?? []
-/** The compacted text of the first call starting with `opening`, up to its closing line. */
-function callBody(rel: string, opening: string, close = '\n  })'): string {
-  const text = read(rel)
-  const at = text.indexOf(opening)
-  expect([rel, opening, at >= 0]).toEqual([rel, opening, true])
-  return compact(text.slice(at, text.indexOf(close, at)))
-}
-
-// Compile-time (effective under `bun run typecheck`): the roster, the contributed set and the catalog's own types
-// partition the owned ACL types; every consumer of the static roster is keyed by the catalog's own types only.
-type Assert<T extends true> = T
-type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
-export type RosterIsTheCatalogsTables = Assert<
-  Same<keyof ReturnType<typeof ACL_TABLES>, ResourceCatalogTableAclType>
->
-export type OwnedTypesArePartitioned = Assert<
-  Same<ResourceCatalogTableAclType | ContributedAclResourceType, ResourceCatalogOwnedAclType>
->
-export type NoTypeIsBoth = Assert<
-  Same<Extract<ResourceCatalogTableAclType, ContributedAclResourceType>, never>
->
-export type ContributionsAreExhaustive = Assert<
-  Same<keyof ResourceAclContributions, ContributedAclResourceType>
->
-// Intent context authorization and the overview take `CatalogSelectorKind`, agent import `ImportRefType`; the package
-// reads take `BundleResourceType`, whose only non-catalog member is the contributed capability template.
-export type SelectorKindsAreCatalogTables = Assert<
-  IntentResourceType extends ResourceCatalogTableAclType ? true : false
->
-export type ImportRefTypesAreCatalogTables = Assert<
-  ImportRefType extends ResourceCatalogTableAclType ? true : false
->
-export type PackageKindsAreCatalogTablesOrTemplates = Assert<
-  Same<Exclude<BundleResourceType, ResourceCatalogTableAclType>, 'capability_template'>
->
-// The per-call helpers refuse a contributed type at compile time (they hold no owner).
-export type PerCallReadIsCatalogTablesOnly = Assert<
-  Same<Parameters<typeof getResourceAcl>[3], ResourceCatalogTableAclType>
->
-export type PerCallWriteIsCatalogTablesOnly = Assert<
-  Same<Parameters<typeof updateResourceAcl>[3], ResourceCatalogTableAclType>
->
-export type PerCallOperationIsCatalogTablesOnly = Assert<
-  Same<ResourceAclOperationCompositionDependencies<never>['type'], ResourceCatalogTableAclType>
->
 
 // Compile-time: every new dependency is required (an optional one would compile at a construction site that forgot it
 // and fail — "ACL identity persistence is required for …" — only when such a resource's ACL is read or written, or a
@@ -232,36 +97,6 @@ const REQUIRED: readonly 'required'[] = [
 ]
 
 describe('RFC-667 — the roster holds the catalog’s own tables', () => {
-  // RFC-661: not a live crossing anywhere follows from the rfc317 gate (live references = ledger = snapshot).
-  test('no batch key is in the ledger; the roster and its users reference no contributed table', () => {
-    expect(BATCH_KEYS.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-    for (const file of ROSTER_USERS) {
-      const unit = moduleUnit(file)
-      expect([
-        file,
-        referencedTables(unit).filter((t) => CONTRIBUTED_TABLES.includes(t as never)),
-      ]).toEqual([file, []])
-      expect([file, crossings([unit])]).toEqual([file, []])
-    }
-    // The port: no table, no other module.
-    expect(referencedTables(moduleUnit(PORT))).toEqual([])
-    expect(moduleImports(read(`modules/${PORT}`))).toEqual([])
-    // Positive control: each owner file references exactly its own tables and crosses nothing; the owners implement the
-    // ACL identity structurally (no Resource Catalog import), the package rows through the RFC-609 adapter.
-    for (const [file, tables] of OWNER_FILES) {
-      const unit = moduleUnit(file)
-      expect([file, [...referencedTables(unit)].sort()]).toEqual([file, [...tables]])
-      expect([file, crossings([unit])]).toEqual([file, []])
-      expect([file, moduleImports(unit.text)]).toEqual([file, []])
-    }
-    expect(
-      read(
-        'modules/development-automation/infrastructure/capability-templates/capabilityTemplateCatalogRows.ts',
-      ),
-    ).toContain("from '../../application/adapters/resource-catalog-adapter'")
-    expect(BOOTSTRAP_FILES).toContain(`${SRC}bootstrap/resourceAclContributions.ts`)
-  })
-
   test('the live roster is exactly the six tables Resource Catalog owns', () => {
     // A schema-only handle for the roster's table objects (no statement runs on it).
     const fixture = schemaFixtureDb()
@@ -294,166 +129,137 @@ describe('RFC-667 — the roster holds the catalog’s own tables', () => {
     ])
       expect([table, owners.get(table)]).toEqual([table, 'development-automation'])
   })
-
-  test('negative control on the changed files: references put back, owner files copied into the catalog', () => {
-    const probes = new Map<string, string>()
-    for (const [table, file] of BATCH)
-      probes.set(
-        file,
-        `${probes.get(file) ?? ''}\nimport { ${table} as rfc667${table} } from '@/db/schema'\nexport const rfc667Probe${table} = rfc667${table}`,
-      )
-    const corpus = [...probes].map(([file, probe]) => {
-      const unit = moduleUnit(file)
-      return sourceUnit(unit.path, unit.text + probe)
-    })
-    // The roster growing back through the persistence surface, as it was declared at HEAD `1b90d456`.
-    corpus.push(
-      sourceUnit(
-        `${MODULES}resource-catalog/infrastructure/rfc667Roster.ts`,
-        "import { tablesOf } from '@/platform/persistence/sessionTables'\nexport const roster = (db: object) => { const { actionTemplates } = tablesOf(db); return { action_template: actionTemplates } }",
-      ),
-    )
-    for (const [file] of OWNER_FILES)
-      corpus.push(
-        sourceUnit(
-          `${MODULES}resource-catalog/infrastructure/rfc667${copyName(file)}Copy.ts`,
-          moduleUnit(file).text,
-        ),
-      )
-    const reported = new Set(crossings(corpus))
-    const expected = [
-      ...BATCH_KEYS,
-      'actionTemplates|resource-catalog/infrastructure/rfc667Roster.ts',
-      'capabilityTemplates|resource-catalog/infrastructure/rfc667capabilityTemplateCatalogRowsCopy.ts',
-      ...CONTRIBUTED_TABLES.map(
-        (table) => `${table}|resource-catalog/infrastructure/rfc667configAclIdentityCopy.ts`,
-      ),
-    ]
-    expect(expected.filter((pair) => !reported.has(pair))).toEqual([])
-    expect(expected.filter((pair) => ledgerKeys.has(pair))).toEqual([])
-    // A port that reached into an owner instead of being handed one.
-    expect(
-      moduleImports(
-        `${read(`modules/${PORT}`)}
-         import { createDevelopmentConfigAclIdentities } from '@/modules/development-automation/composition/configAclIdentity'`,
-      ),
-    ).toHaveLength(1)
-  })
 })
 
+const WIRING = {
+  // bootstrap hands the owners to every production root
+  // The daemon's resource catalog bundle (the only production `composeResourceCatalogFor`).
+  resourceCatalogComposeResourceCatalogFor: {
+    at: 'bootstrap/daemonModules/resourceCatalog.ts',
+    within: ['composeResourceCatalogFor({', '\n  })'],
+    compact: true,
+    says: ['aclContributions:composeResourceAclContributions(),'],
+  },
+  // The contributions: the owner's record as it is (one identity per type, `configAclIdentity`).
+  postgresqlCapabilityTemplatePackageMutationOwner: {
+    at: 'modules/development-automation/infrastructure/capability-templates/postgresqlCapabilityTemplatePackageMutationOwner.ts',
+    compact: true,
+    says: ['returnObject.freeze({...createCapabilityTemplatePackageRows(),'],
+  },
+  resourcePackageProvider: {
+    at: 'modules/resource-catalog/composition/resourcePackageProvider.ts',
+    compact: true,
+    says: [
+      'resources:createResourcePackageOwnedResourceLookup(input.db,input.capabilityTemplates),',
+      'reads:createResourcePackageReadPort(input.db,input.accounts,input.capabilityTemplates),',
+    ],
+  },
+  providerResourceCatalog: {
+    at: 'modules/resource-catalog/composition/providerResourceCatalog.ts',
+    compact: true,
+    says: [
+      'reads:createResourceAclReadPort(input.db,input.accounts,input.aclContributions),mutations:createResourceAclMutationPort(input.db,input.accounts,input.aclContributions,input.lifecycle,),',
+    ],
+  },
+  // The per-call helpers and the foreign path serve no contributed type.
+  resourceAcl: {
+    at: 'modules/resource-catalog/composition/resourceAcl.ts',
+    compact: true,
+    says: [
+      'mutation:createResourceAclMutationPort(db,accounts,null),read:createResourceAclReadPort(db,accounts,null),',
+      'mutation:createResourceAclMutationPort(input.db,input.accounts,null,{},input.identity),read:createResourceAclReadPort(input.db,input.accounts,null,input.identity),',
+    ],
+  },
+  // the consumers bind the owners to the handle they hold
+  // The snapshot: the owner's row on the snapshot's own transaction, before the grants and users.
+  aclReadRepository: {
+    at: 'modules/resource-catalog/infrastructure/aclReadRepository.ts',
+    compact: true,
+    says: [
+      'returnrunResourceCatalogTransaction(db,async(transaction)=>{constidentity=contribution!==undefined?awaitcontribution.readSnapshotRow(transaction,resourceId)',
+    ],
+  },
+  resourceAclRepository: {
+    at: 'modules/resource-catalog/infrastructure/resourceAclRepository.ts',
+    compact: true,
+    says: [
+      ':awaitcontribution.loadForMutation(transaction,resourceId)',
+      '?awaitcatalogIdentityForMutation(transaction,contributions,request.type,request.resourceId,)',
+    ],
+  },
+  packageResourceRows: {
+    at: 'modules/resource-catalog/infrastructure/packageResourceRows.ts',
+    compact: true,
+    says: [
+      'returnawaitcapabilityTemplates.findOwnedIdsByName(db,input.ownerUserId,input.name)',
+      "if(type==='capability_template')returnawaitcapabilityTemplates.listByIds(db,ids,orderById)",
+      'returnawaitcapabilityTemplates.listByNames(db,names,orderById)',
+    ],
+  },
+  postgresqlResourcePackageMutationParticipants: {
+    at: 'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
+    compact: true,
+    says: [
+      'constrow=awaitcapabilityTemplates.getById(transaction,id)',
+      'id=awaitcapabilityTemplates.findBuiltinId(transaction,name)',
+      'constreader=bindPostgresqlResourcePackageTransactionReader(transaction,context.actor,input.accounts,input.capabilityTemplates,)',
+    ],
+  },
+  // The contributed types go to the owned ACL path, never the foreign one.
+  aclDispatch: {
+    at: 'bootstrap/daemonModules/resourceCatalog.ts',
+    within: ['read: (actor, row) => {', 'notFoundCode: request.notFoundCode'],
+    says: [
+      'return ownedAcl.getResourceAcl(actor, type, row)',
+      'return ownedAcl.updateResourceAcl(actor, type, row, body, options)',
+    ],
+    never: [...CONTRIBUTED_TYPES.map((type) => `'${type}'`), [/foreign/i, 'foreignAcl.read']],
+  },
+  // The owner's CAS runs in the catalog's ACL write, and the catalog turns a PostgreSQL unique violation into
+  // `resource-name-conflict` by constraint name — the contributed tables' names must stay listed.
+  aclRegistry: {
+    at: 'modules/resource-catalog/infrastructure/aclRegistry.ts',
+    says: [
+      "'capability_templates_owner_name_unique'",
+      "'action_templates_owner_name_unique'",
+      "'verification_profiles_owner_name_unique'",
+      "'digital_employees_owner_name_unique'",
+      "'automation_policies_owner_name_unique'",
+    ],
+  },
+  // The owner's record as it is (one identity per type).
+  aclContributions: {
+    at: 'bootstrap/resourceAclContributions.ts',
+    within: ['export function composeResourceAclContributions', '\n}'],
+    compact: true,
+    says: [
+      /^exportfunctioncomposeResourceAclContributions\(\):ResourceAclContributions\{returncreateDevelopmentConfigAclIdentities\(\)$/,
+    ],
+  },
+  // The package runtime's two roots carry the owner arm, which carries the rows.
+  daemonPackages: {
+    at: 'bootstrap/daemonHttpComposition.ts',
+    within: ['composeResourcePackageRuntime({', '\n  })'],
+    says: ['capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({'],
+  },
+  commandPackages: {
+    at: 'bootstrap/commandBootstraps.ts',
+    within: ['composeResourcePackageRuntime({', '\n  })'],
+    says: ['capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({'],
+  },
+} satisfies Record<string, PlacedLock>
+
 describe('RFC-667 — wiring', () => {
-  // Implementation gate: the daemon's ACL route dispatch sends the five contributed types to the owned-ACL path (the
-  // foreign path reads a fallback row and the revision on the root handle, and has no lifecycle hook).
-  test('the daemon dispatch sends the contributed types to the owned ACL path, never the foreign one', () => {
-    const daemon = read('bootstrap/daemonModules/resourceCatalog.ts')
-    const start = daemon.indexOf('read: (actor, row) => {')
-    const end = daemon.indexOf('notFoundCode: request.notFoundCode', start)
-    expect(start).toBeGreaterThan(-1)
-    expect(end).toBeGreaterThan(start)
-    const dispatch = daemon.slice(start, end)
-    expect(dispatch).toContain('return ownedAcl.getResourceAcl(actor, type, row)')
-    expect(dispatch).toContain('return ownedAcl.updateResourceAcl(actor, type, row, body, options)')
-    for (const type of CONTRIBUTED_TYPES) expect(dispatch).not.toContain(`'${type}'`)
-    expect(dispatch).not.toMatch(/foreign/i)
+  test('the consumers bind the owners to the handle they hold', () => {
+    expect(brokenPlaces(read, WIRING)).toEqual([])
   })
 
-  // Implementation gate: the owner's CAS runs in the catalog's ACL write, and the catalog turns a PostgreSQL unique
-  // violation into `resource-name-conflict` by constraint name — the contributed tables' names must stay listed.
-  test('the contributed tables keep their owner × name constraint names in the catalog classifier', () => {
-    const registry = read('modules/resource-catalog/infrastructure/aclRegistry.ts')
-    for (const name of [
-      'capability_templates_owner_name_unique',
-      'action_templates_owner_name_unique',
-      'verification_profiles_owner_name_unique',
-      'digital_employees_owner_name_unique',
-      'automation_policies_owner_name_unique',
-    ])
-      expect(registry).toContain(`'${name}'`)
+  test('negative control: every clause of the table reports a text that breaks it', () => {
+    expect(blindClauses(WIRING)).toEqual([])
   })
 
   test('every new dependency is required', () => {
     expect(REQUIRED).toHaveLength(8)
-  })
-
-  test('bootstrap hands the owners to every production root', () => {
-    // The daemon's resource catalog bundle (the only production `composeResourceCatalogFor`).
-    expect(
-      callBody('bootstrap/daemonModules/resourceCatalog.ts', 'composeResourceCatalogFor({'),
-    ).toContain('aclContributions:composeResourceAclContributions(),')
-    // The contributions: the owner's record as it is (one identity per type, `configAclIdentity`).
-    const contributions = callBody(
-      'bootstrap/resourceAclContributions.ts',
-      'export function composeResourceAclContributions',
-      '\n}',
-    )
-    expect(contributions).toBe(
-      'exportfunctioncomposeResourceAclContributions():ResourceAclContributions{returncreateDevelopmentConfigAclIdentities()',
-    )
-    // The package runtime's two roots (daemon HTTP and the package command) carry the owner arm, which carries the rows.
-    for (const root of ['bootstrap/daemonHttpComposition.ts', 'bootstrap/commandBootstraps.ts'])
-      expect(callBody(root, 'composeResourcePackageRuntime({')).toContain(
-        'capabilityTemplates:createPostgresqlCapabilityTemplatePackageMutationOwner({',
-      )
-    expect(
-      compact(
-        read(
-          'modules/development-automation/infrastructure/capability-templates/postgresqlCapabilityTemplatePackageMutationOwner.ts',
-        ),
-      ),
-    ).toContain('returnObject.freeze({...createCapabilityTemplatePackageRows(),')
-    const provider = compact(
-      read('modules/resource-catalog/composition/resourcePackageProvider.ts'),
-    )
-    expect(provider).toContain(
-      'resources:createResourcePackageOwnedResourceLookup(input.db,input.capabilityTemplates),',
-    )
-    expect(provider).toContain(
-      'reads:createResourcePackageReadPort(input.db,input.accounts,input.capabilityTemplates),',
-    )
-    expect(
-      compact(read('modules/resource-catalog/composition/providerResourceCatalog.ts')),
-    ).toContain(
-      'reads:createResourceAclReadPort(input.db,input.accounts,input.aclContributions),mutations:createResourceAclMutationPort(input.db,input.accounts,input.aclContributions,input.lifecycle,),',
-    )
-    // The per-call helpers and the foreign path serve no contributed type.
-    const acl = compact(read('modules/resource-catalog/composition/resourceAcl.ts'))
-    expect(acl).toContain(
-      'mutation:createResourceAclMutationPort(db,accounts,null),read:createResourceAclReadPort(db,accounts,null),',
-    )
-    expect(acl).toContain(
-      'mutation:createResourceAclMutationPort(input.db,input.accounts,null,{},input.identity),read:createResourceAclReadPort(input.db,input.accounts,null,input.identity),',
-    )
-  })
-
-  test('the consumers bind the owners to the handle they hold', () => {
-    const reads = compact(read('modules/resource-catalog/infrastructure/aclReadRepository.ts'))
-    // The snapshot: the owner's row on the snapshot's own transaction, before the grants and users.
-    expect(reads).toContain(
-      'returnrunResourceCatalogTransaction(db,async(transaction)=>{constidentity=contribution!==undefined?awaitcontribution.readSnapshotRow(transaction,resourceId)',
-    )
-    const writes = compact(read('modules/resource-catalog/infrastructure/resourceAclRepository.ts'))
-    expect(writes).toContain(':awaitcontribution.loadForMutation(transaction,resourceId)')
-    expect(writes).toContain(
-      '?awaitcatalogIdentityForMutation(transaction,contributions,request.type,request.resourceId,)',
-    )
-    const packages = compact(read('modules/resource-catalog/infrastructure/packageResourceRows.ts'))
-    expect(packages).toContain(
-      'returnawaitcapabilityTemplates.findOwnedIdsByName(db,input.ownerUserId,input.name)',
-    )
-    expect(packages).toContain(
-      "if(type==='capability_template')returnawaitcapabilityTemplates.listByIds(db,ids,orderById)",
-    )
-    expect(packages).toContain('returnawaitcapabilityTemplates.listByNames(db,names,orderById)')
-    const apply = compact(
-      read(
-        'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
-      ),
-    )
-    expect(apply).toContain('constrow=awaitcapabilityTemplates.getById(transaction,id)')
-    expect(apply).toContain('id=awaitcapabilityTemplates.findBuiltinId(transaction,name)')
-    expect(apply).toContain(
-      'constreader=bindPostgresqlResourcePackageTransactionReader(transaction,context.actor,input.accounts,input.capabilityTemplates,)',
-    )
   })
 })
 
