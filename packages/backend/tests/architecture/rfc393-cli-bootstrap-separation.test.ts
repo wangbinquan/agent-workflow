@@ -1,4 +1,6 @@
 // RFC-393: keep CLI handlers, bootstrap assembly and the HTTP contract separated after all 26 moves.
+// RFC-733: assembly is the outermost layer. Outside `bootstrap/` only the process entry (`main.ts`) names it: a module or
+// a platform file that needs something bootstrap composes takes it as an argument (`src/db/` was the last that did not).
 import { expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -46,10 +48,11 @@ export function separationViolations(corpus: GateCorpus): string[] {
   return corpus.edges
     .filter(
       ({ from, target }) =>
-        (from.path.startsWith(cli) && target.startsWith(bootstrap)) ||
+        (target.startsWith(bootstrap) &&
+          !from.path.startsWith(bootstrap) &&
+          from.path !== BACKEND_PREFIX + 'main.ts') ||
         (from.path.startsWith(bootstrap) && target.startsWith(cli)) ||
-        (from.path === BACKEND_PREFIX + 'server.ts' &&
-          (target.startsWith(cli) || target.startsWith(bootstrap))),
+        (from.path === BACKEND_PREFIX + 'server.ts' && target.startsWith(cli)),
     )
     .map(({ from, target, kind, syntax }) => `${from.path} -> ${target} (${kind}, ${syntax})`)
     .sort()
@@ -120,9 +123,12 @@ const IMPORT_FIXTURES = [
 for (const [from, to] of [
   ['cli', 'bootstrap'],
   ['bootstrap', 'cli'],
+  ['modules/a/infrastructure', 'bootstrap'],
+  ['modules/a/composition', 'bootstrap'],
+  ['platform/a', 'bootstrap'],
 ] as const) {
   test.each(IMPORT_FIXTURES)(`rejects ${from} -> ${to}: %s`, (_name, render, kind, syntax) => {
-    for (const target of [`@/${to}/target`, `../${to}/target`]) {
+    for (const target of [`@/${to}/target`, `${from.replace(/[^/]+/g, '..')}/${to}/target`]) {
       const corpus = createGateCorpus([
         sourceUnit(BACKEND_PREFIX + `${from}/probe.ts`, render(target)),
         sourceUnit(

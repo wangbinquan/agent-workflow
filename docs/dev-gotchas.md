@@ -5097,7 +5097,7 @@ git show HEAD:architecture/ledger-baselines.json | grep -c '"allowGrowth"'   # �
 
 - **`ConfigSchema` 是全必填**。新增一个 required-with-default 的键时，**存量
   `~/.agent-workflow/config.json` 里没有它**——之所以升级后 daemon 仍能启动，靠的是
-  `config/index.ts` 的 `mergeDefaults(raw)` 在 `safeParse` **之前**回填 `DEFAULT_CONFIG`。
+  `platform/configuration/fileConfiguration.ts` 的 `mergeDefaults(raw)` 在 `safeParse` **之前**回填 `DEFAULT_CONFIG`。
   这条顺序是所有升级用户的启动前提，改动它等于让全体升级者的 daemon 拒启动。加键时
   一并补两样：①`packages/shared/tests/fixtures/config-versions/*.json` 两个 fixture
   （否则 `compat-config-versions` 立刻红）；②一条**直接构造缺该键的存量文件**、断言

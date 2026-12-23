@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 
 import { join, resolve } from 'node:path'
 
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   describeEachProviderHttpApplication,

@@ -1,4 +1,4 @@
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import { resolveTaskUploadLimitsFromReader } from '../../application/launchConfiguration'
 import type { TaskLaunchConfigurationSnapshot } from '../../application/ports/taskLaunchConfiguration'
 import { DEFAULT_UPLOAD_LIMITS, type UploadLimits } from '../../domain/uploads'

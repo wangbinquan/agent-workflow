@@ -84,7 +84,7 @@ describe('RFC-364 MCP diagnostics policy', () => {
       .createPrinter({ removeComments: true })
       .printFile(ts.createSourceFile('application.ts', source, ts.ScriptTarget.Latest, true))
     expect(code).not.toMatch(
-      /from ['"](?:node:(?:fs|path|child_process)|@\/config|@\/platform\/persistence\/sqlite\/)/,
+      /from ['"](?:node:(?:fs|path|child_process)|@\/platform\/configuration\/|@\/platform\/persistence\/sqlite\/)/,
     )
     expect(code).not.toMatch(/\b(?:Bun|appHome|configPath|runSystemAgent|SERVICE_INSTANCES)\b/)
     const native = readFileSync(

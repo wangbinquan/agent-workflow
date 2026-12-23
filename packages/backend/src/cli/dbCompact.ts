@@ -14,7 +14,7 @@ import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { Database } from 'bun:sqlite'
 import { existsSync, statSync } from 'node:fs'
 
-import { readConfig } from '@/config'
+import { readConfig } from '@/platform/configuration/fileConfiguration'
 import {
   resolveDatabaseProviderSelection,
   currentSqlitePath,

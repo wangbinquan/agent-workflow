@@ -12,7 +12,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { loadConfig } from '../src/config'
+import { loadConfig } from '../src/platform/configuration/fileConfiguration'
 import { describeEachProvider } from './helpers/eachProvider'
 import { buildStartTaskDeps } from './helpers/startTaskDeps'
 import { createNoopSchedulerDriver } from './helpers/taskExecutionTestTopology'

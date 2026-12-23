@@ -12,7 +12,7 @@ import {
   checkConfig,
   checkConfiguredDatabase,
 } from '@/modules/system-operations/infrastructure/local/doctorDiagnostics'
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { useScopedEnv } from './helpers/scopedEnv'

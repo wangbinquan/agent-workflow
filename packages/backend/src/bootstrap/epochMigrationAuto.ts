@@ -4,7 +4,7 @@ import { startMaintenanceTicker } from '@/platform/background/maintenanceTicker'
 // CLI-only automatic migration composition. daemonStart invokes this through the child CLI.
 import { join } from 'node:path'
 import { writeSync } from 'node:fs'
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { appVersion } from '@/platform/execution/version'
 import { createMigrationProgressReporter } from '@/platform/persistence/migration/run/progress'

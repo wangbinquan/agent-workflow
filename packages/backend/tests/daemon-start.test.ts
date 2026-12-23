@@ -16,7 +16,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { applyConfigPatch, loadConfig } from '../src/config'
+import { applyConfigPatch, loadConfig } from '../src/platform/configuration/fileConfiguration'
 import { statMetadataIsAuthoritative } from '@/platform/execution/local/fileTrust'
 import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 

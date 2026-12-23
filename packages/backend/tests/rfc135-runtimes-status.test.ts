@@ -23,7 +23,7 @@ import { RuntimesStatusResponseSchema } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import type { ProviderHttpApplicationScope } from './helpers/providerHttpApplicationScope'
-import { applyConfigPatch } from '../src/config'
+import { applyConfigPatch } from '../src/platform/configuration/fileConfiguration'
 import {
   createRuntime,
   seedBuiltinRuntimes,

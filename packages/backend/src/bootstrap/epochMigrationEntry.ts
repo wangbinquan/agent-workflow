@@ -7,7 +7,7 @@ import { RestoreDowngradeError } from '@/platform/persistence/sqlite/systemProvi
 // CLI/converter entry only. Daemon roots must never import this module.
 import { mkdirSync, rmSync, readFileSync, existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { extractTarGz } from '@/platform/persistence/archive'
 import { readManifest } from '@/platform/persistence/sqlite/systemBackupManifest'

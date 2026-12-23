@@ -6,7 +6,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseConfigSchema } from '@agent-workflow/shared'
-import { applyConfigPatch, invalidateReadConfigCache, loadConfig } from '@/config'
+import {
+  applyConfigPatch,
+  invalidateReadConfigCache,
+  loadConfig,
+} from '@/platform/configuration/fileConfiguration'
 import { createFileDatabaseConfiguration } from '@/modules/system-operations/infrastructure/local/fileDatabaseConfiguration'
 
 const roots: string[] = []

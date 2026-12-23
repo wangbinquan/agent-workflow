@@ -100,7 +100,7 @@ export const EventsArchiveThresholdsSchema = z.object({
  *
  * Shaped like `WorktreeGcSchema` on purpose — `enabled` required, the rest
  * optional with defaults resolved at the call site. That combination is what
- * makes the deep-merge in `config/index.ts` apply, which in turn is what keeps
+ * makes the deep-merge in the backend's `platform/configuration/fileConfiguration.ts` apply, which in turn is what keeps
  * adding a field here from breaking older `config.json` files.
  */
 export const SubmoduleAutoRefreshSchema = z.object({

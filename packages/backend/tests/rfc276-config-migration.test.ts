@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { loadConfig, readConfig } from '../src/config'
+import { loadConfig, readConfig } from '../src/platform/configuration/fileConfiguration'
 
 const roots: string[] = []
 

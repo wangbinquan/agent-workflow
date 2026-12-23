@@ -12,7 +12,7 @@ import { resolveDatabaseProviderRuntime } from '@/platform/persistence/databaseP
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import { existsSync } from 'node:fs'
 import { Paths } from '@/platform/configuration/installationPaths'
 

@@ -55,6 +55,21 @@ export const TEMPORARY_PUBLIC_COMPATIBILITY_ENTRYPOINTS: ReadonlyMap<
 > = new Map([['task-execution', new Set(['topology'])]] as const)
 
 /**
+ * RFC-733 (RFC-294 design §2): everything directly under `packages/backend/src/`. A folder or file added here is a new
+ * layer of the target tree, which needs an RFC; the horizontal folders (`services/`, `routes/`, `db/`, `config/`…) are gone.
+ */
+export const BACKEND_TOP_LEVEL_ENTRIES = [
+  'bootstrap',
+  'cli',
+  'embed.generated.ts',
+  'embed.ts',
+  'main.ts',
+  'modules',
+  'platform',
+  'server.ts',
+] as const
+
+/**
  * RFC-294 §2 的模块内层集合。`inbound` 是 RFC-317 D3 裁决新承认的入站适配层
  * （目标架构本就有 inbound adapter 概念，只是此前没给它目录名）。
  */

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import { buildActor } from './helpers/auth/actor'
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import {
   mountConfigRoutes,
   type ConfigRouteDependencies,

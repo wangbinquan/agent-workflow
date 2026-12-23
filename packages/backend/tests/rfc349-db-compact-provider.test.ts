@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dbCompactCommand } from '@/cli/dbCompact'
-import { applyConfigPatch, loadConfig } from '@/config'
+import { applyConfigPatch, loadConfig } from '@/platform/configuration/fileConfiguration'
 import { digestDatabaseArtifact } from '@/platform/persistence/generationStore'
 import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { useScopedEnv } from './helpers/scopedEnv'

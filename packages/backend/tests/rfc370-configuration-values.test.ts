@@ -4,7 +4,11 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
-import { applyConfigPatch, loadConfig, previewConfigPatch } from '@/config'
+import {
+  applyConfigPatch,
+  loadConfig,
+  previewConfigPatch,
+} from '@/platform/configuration/fileConfiguration'
 import {
   mergeValidatedConfigurationPatch,
   resolveConfigurationValue,

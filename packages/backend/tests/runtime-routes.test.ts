@@ -10,7 +10,7 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { applyConfigPatch } from '../src/config'
+import { applyConfigPatch } from '../src/platform/configuration/fileConfiguration'
 import { clearOpencodeModelsCache } from '../src/modules/runtime-management/infrastructure/drivers/opencode/models'
 import { createRuntime, seedBuiltinRuntimes } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'

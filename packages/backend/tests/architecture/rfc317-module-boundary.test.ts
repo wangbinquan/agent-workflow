@@ -32,6 +32,7 @@ import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
 
 import {
+  BACKEND_TOP_LEVEL_ENTRIES,
   backendUnits,
   BOOTSTRAP_FILES,
   importEdges,
@@ -188,6 +189,25 @@ function assembledViaComposition(units: readonly SourceUnit[]): Set<string> {
 /** 非 exact public 入口。与 rfc294-architecture-preflight 的 PUBLIC_SURFACE_PILOT_DEBT 同源。 */
 // RFC-434: the last three non-exact entrypoints were folded into the exact ones; none may come back.
 const NON_EXACT_PUBLIC: Readonly<Record<string, readonly string[]>> = {}
+
+/** What lies directly under the backend's `src/`, taken from its files (an untracked empty folder is no entry). */
+const topLevelEntries = (units: readonly SourceUnit[]) =>
+  [
+    ...new Set(units.map((unit) => unit.path.slice('packages/backend/src/'.length).split('/')[0]!)),
+  ].sort()
+
+describe('RFC-733 — the backend source tree has only the layers of RFC-294 design §2', () => {
+  test('the top level is exactly the registered set, and a horizontal folder that comes back is reported', () => {
+    const registered = [...BACKEND_TOP_LEVEL_ENTRIES].sort()
+    expect(topLevelEntries(UNITS)).toEqual(registered)
+    for (const path of ['db/client.ts', 'config/index.ts', 'services/probe.ts', 'probe.ts'])
+      expect(
+        topLevelEntries([...UNITS, sourceUnit(`packages/backend/src/${path}`, '')]).filter(
+          (entry) => !registered.includes(entry as (typeof registered)[number]),
+        ),
+      ).toEqual([path.split('/')[0]!])
+  })
+})
 
 describe('RFC-317 T24 —— R3：模块目录形状', () => {
   test('subject 由目录派生且**目录缺失必须抛错**（返回空 = 规则静默失效）', () => {

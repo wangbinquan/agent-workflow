@@ -15,7 +15,7 @@ import type { Hono } from 'hono'
 import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
-import { applyConfigPatch } from '../src/config'
+import { applyConfigPatch } from '../src/platform/configuration/fileConfiguration'
 import { createUser } from './helpers/userFixture'
 import {
   createRuntime,

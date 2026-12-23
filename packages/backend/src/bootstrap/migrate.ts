@@ -4,7 +4,7 @@
 // a failed migration that needs inspection.
 
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import { Paths } from '@/platform/configuration/installationPaths'
 import {
   readEpochBootFactsForConfig,

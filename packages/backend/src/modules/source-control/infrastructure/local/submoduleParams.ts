@@ -3,7 +3,7 @@
 // submodule policy here; git primitives stay in util/git and receive it as an injected resolver.
 
 import { existsSync } from 'node:fs'
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import { getCachedGitCapabilities } from '@/platform/workspace/local/gitVersion'
 import type { SubmoduleMode } from '@/modules/source-control/infrastructure/local/gitSubmodule'
 import { Paths } from '@/platform/configuration/installationPaths'

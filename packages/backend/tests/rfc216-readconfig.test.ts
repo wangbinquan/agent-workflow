@@ -1,5 +1,5 @@
 // RFC-216 T1 — readConfig is the NO-WRITE variant of loadConfig. loadConfig
-// writes DEFAULT_CONFIG to disk on a missing file (config/index.ts), which on a
+// writes DEFAULT_CONFIG to disk on a missing file (platform/configuration/fileConfiguration.ts), which on a
 // fresh box would create ~/.agent-workflow/config.json out of a pure diagnostic.
 //
 // Locks: readConfig must (a) return null on missing WITHOUT creating the dir,
@@ -11,7 +11,7 @@ import { describe, expect, it, afterEach } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { loadConfig, readConfig } from '@/config'
+import { loadConfig, readConfig } from '@/platform/configuration/fileConfiguration'
 
 const dirs: string[] = []
 afterEach(() => {

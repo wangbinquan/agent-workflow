@@ -6,7 +6,7 @@ import type { DatabaseSourceWriteWindow } from '@/platform/contracts/databaseSou
 import type { composeTaskLaunchConfiguration } from '@/modules/task-execution/composition/launchConfiguration'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { loadConfig } from '@/config'
+import type { loadConfig } from '@/platform/configuration/fileConfiguration'
 import type { DaemonStartupLease } from '@/modules/system-operations/composition'
 import type { createLogger } from '@/platform/logging/logger'
 import type { ResolvedDatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'

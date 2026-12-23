@@ -11,7 +11,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
-import { applyConfigPatch, loadConfig, readConfig } from '../src/config'
+import {
+  applyConfigPatch,
+  loadConfig,
+  readConfig,
+} from '../src/platform/configuration/fileConfiguration'
 
 describe('RFC-311 — readConfig cache', () => {
   test('repeat reads hit the cache but stay value-identical and un-aliased', () => {

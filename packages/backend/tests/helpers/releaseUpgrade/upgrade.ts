@@ -7,7 +7,7 @@ import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
 import { createSourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import {
   autoUpgrade,
   createAutoUpgradeRecords,

@@ -14,7 +14,7 @@ import { unhandledDatabaseProvider } from '@/platform/persistence/databaseProvid
 import { resolveDatabaseProviderRuntimeForRestore } from '@/platform/persistence/databaseProviderRuntime'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { createSecretBox } from '@/platform/crypto/secretBox'
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import {
   composeDoctorApplication,
   formatDoctor,

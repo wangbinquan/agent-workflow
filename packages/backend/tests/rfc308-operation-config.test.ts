@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
-import { applyConfigPatch, saveConfigRaw } from '../src/config'
+import { applyConfigPatch, saveConfigRaw } from '../src/platform/configuration/fileConfiguration'
 import { readCommitExcludePatterns } from '../src/modules/task-execution/composition/commitPushBinding'
 import { createFileTaskOperationConfiguration } from '../src/modules/task-execution/composition'
 

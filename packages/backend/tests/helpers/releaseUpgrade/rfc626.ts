@@ -25,7 +25,7 @@ import { composeAutomaticUpgradeProvisioning } from '@/bootstrap/epochMigrationA
 import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
 import { createSourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
-import { loadConfig } from '@/config'
+import { loadConfig } from '@/platform/configuration/fileConfiguration'
 import {
   autoUpgrade,
   createAutoUpgradeRecords,

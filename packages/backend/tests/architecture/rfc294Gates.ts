@@ -1072,7 +1072,7 @@ const FORBIDDEN_TYPE_NAME = new Set([
   'WeakSet',
 ])
 const FORBIDDEN_TYPE_IMPORT =
-  /^(?:@\/(?:auth|cli|config|embed|mcp|platform|routes|server|services|util|ws)(?:\/|$)|drizzle-orm(?:\/|$)|hono(?:\/|$)|node:(?:child_process|fs|path|process)(?:\/|$)|(?:fs|path|process)$)/
+  /^(?:@\/(?:auth|cli|embed|mcp|platform|routes|server|services|util|ws)(?:\/|$)|drizzle-orm(?:\/|$)|hono(?:\/|$)|node:(?:child_process|fs|path|process)(?:\/|$)|(?:fs|path|process)$)/
 
 /**
  * RFC-552: the operation contract types an operations entry exposes on purpose (descriptors, aliases, codecs). Inside

@@ -10,7 +10,11 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { applyConfigPatch, loadConfig, saveConfigRaw } from '../src/config'
+import {
+  applyConfigPatch,
+  loadConfig,
+  saveConfigRaw,
+} from '../src/platform/configuration/fileConfiguration'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { ValidationError } from '../src/platform/errors/domainErrors'
 

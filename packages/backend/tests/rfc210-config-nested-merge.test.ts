@@ -25,7 +25,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ConfigSchema, DEFAULT_CONFIG } from '@agent-workflow/shared'
-import { applyConfigPatch, loadConfig } from '@/config'
+import { applyConfigPatch, loadConfig } from '@/platform/configuration/fileConfiguration'
 
 function withTempConfig<T>(raw: unknown, fn: (path: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), 'aw-rfc210-cfg-'))

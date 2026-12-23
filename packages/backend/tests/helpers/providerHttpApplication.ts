@@ -23,7 +23,11 @@ import {
   type DaemonApplicationTestSeams,
   type UnstartedApplicationScope,
 } from '@/bootstrap/daemonApplication'
-import { invalidateReadConfigCache, loadConfig, saveConfigRaw } from '@/config'
+import {
+  invalidateReadConfigCache,
+  loadConfig,
+  saveConfigRaw,
+} from '@/platform/configuration/fileConfiguration'
 import {
   composeDatabaseMigrationModule,
   createFileDatabaseConfiguration,
