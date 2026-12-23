@@ -159,8 +159,8 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
   的闭合检查）；自拼的 413 个文件的池清单（同种子）里换成 `tests/rfc305-architecture-lock.test.ts`（“route and MCP authorization expose a single permission axis”）或 `tests/rfc359-w5-*` 组合根路由面的一个用例。
 - **证据**：未改动的 `712a0a6d7`（RFC-711 之前的 HEAD）上同一单元、同一种子同样失败，RFC-711 的候选与修补后相同——与 RFC-711 无关、看顺序。CI 的种子是 `run_number × 10 + 分片`（`.github/workflows/ci-work.yml:376`），
   推送 CI 偶尔会排出这个顺序。**机制（读码确认；留下声明的是哪个文件未二分）**：描述符路由经 `declareHttpOperation` 把声明放进模块级的 `DECLARED_BY_ID`，只有旧式路由派生的声明记进 `ROUTE_DERIVED_DECLARATION_IDS`
-  （`catalog.ts:259`、`:280`）；`useScopedRouteRegistry` 的 `reset()` → `resetRouteMetaRegistry()` → `resetOperationRouteProjections()`（`packages/backend/tests/helpers/scopedRouteRegistry.ts:57`、
-  `packages/backend/src/platform/http/routeRegistry.ts:470-473`、`catalog.ts:753-763`）清掉路由与路由派生的声明，留下描述符声明。同一 worker 里先前不在作用域里组合的托管部署应用（有备份目录，例如
+  （`catalog.ts:259`、`:280`）；`useScopedRouteRegistry` 的 `reset()`（`packages/backend/tests/helpers/scopedRouteRegistry.ts` 的 `forgetRoutes`）
+  清掉路由与路由派生的声明，留下描述符声明。同一 worker 里先前不在作用域里组合的托管部署应用（有备份目录，例如
   `tests/rfc370-m3-backup-http.test.ts:47` 组合的那种，不用作用域快照）留下 `hosted-backup-catalog` 的声明；其后在作用域里复位再组合不带备份目录的应用（rfc247 的 `:51`、`:70`）时，这条声明没有路由，闭合检查失败。
 - **待办**（owner 待定：操作目录的作用域恢复〔RFC-696 T2c〕或托管备份 HTTP 测试的维护方；按 RFC-294 12-09 R31，调度性红格的 owner 由用户指定）：先按上面的单元与种子二分出留下声明的文件，再让它在作用域快照里组合
   （或让作用域的 `reset()` 回到不含先前文件描述符声明的目录）；修好之前，推送 CI 出现同一形态的红按本条归因，不以重跑转绿作为通过依据。
@@ -821,6 +821,8 @@ Seatbelt 的 appHome deny 不影响 allow 子树内的目录枚举 / `realpath` 
   `tests/rfc359-w8-t29-admission-serialization-conflict.test.ts`（含两个入口都收口的源码锁；
   两处变异各验过）。**本机复现不出「必然耗尽」**（PG-only 连跑 8 次、并发提到 8 路都只见领域错误），
   所以那条并发判据本身仍留在两个引擎上守着竞争，不用它来验翻译。
+  - 2026-12-23（RFC-735）更正：这段翻译写在一个生产从不构造的类里，它与只测它的用例随 RFC-735 删除。生产开轮的入口（`modules/task-execution/infrastructure/taskContinuationStore.ts`）
+    没有这层翻译，重试用尽时仍是文首写的样子：SQLite 回 409，PostgreSQL 回 500。
 
 - ⏳ **`resetRouteMetaRegistry()` 会毒化同进程里后续每一个建 app 的测试（2026-09-11 实撞，CI 看不见）**：
   **复现**：`bun test tests/rfc305-architecture-lock.test.ts tests/rfc104-builtin-readonly.test.ts`
@@ -836,6 +838,7 @@ Seatbelt 的 appHome deny 不影响 allow 子树内的目录枚举 / `realpath` 
   **建议处置**：让 `resetRouteMetaRegistry()` 恢复到 **import 期快照**而不是清空（模块加载时存一份
   baseline），需要它「真的空」的少数用例改用显式的 `resetRouteMetaRegistryToEmpty()`；同批把上面那条
   复现命令加成一条守卫。**不在本轮做**：它跨 15 个测试文件的既有假设，应当自己一刀。
+  - 2026-12-23（RFC-735）：这个函数已删除。清空登记只剩 `tests/helpers/scopedRouteRegistry.ts` 一处（RFC-696 T2c），它在每个用例之后把两份登记恢复成用例之前的样子。
 
 - ⏳ **CI 上「跑满取消预算」的那条用例耗时随分片内排位放大 60 倍，根因未归因（RFC-359 实测，2026-09-11）**：
   `tests/retry-cascade-kind-matrix.test.ts` 的
@@ -2674,7 +2677,11 @@ dir (mode=auto)` 间歇失败，报的却是 `afterEach` 的 `TypeError: path mu
 
 ---
 
-## RFC-165 boot healer 与 RFC-287 G5 的方向冲突（RFC-287 三轮实现门 AC 对账挖出，未做）
+## ~~RFC-165 boot healer 与 RFC-287 G5 的方向冲突~~（RFC-287 三轮实现门 AC 对账挖出，RFC-735 处置）
+
+**处置（2026-12-23，RFC-735）**：启动时的改写早已不在——RFC-395 把它移进版本升级的数据搬迁（规则 `integration/boot-scheduled-payload`，
+`packages/backend/src/modules/integration/infrastructure/migration/scheduledPayloadRule.ts`），启动不再动任何定时任务。服务里留下的那份副本只有测试在调，
+RFC-735 删掉它、它的端口操作与只为它存在的用例。以下是当时的记录。
 
 `healScheduledLaunchPayloads`（`packages/backend/src/services/scheduledTasks.ts:780` 起，
 RFC-165 §9 的一次性 boot healer）每次 boot 都把遗留的 path-mode 定时任务 payload
@@ -4778,13 +4785,11 @@ CI 把 backend 分成四片、跑在干净 checkout 上，所以这个顺序在 
 `DUAL_ENGINE_PREDICATE_GAPS` …）同样一个都不命中。
 
 **判据 B 只作用于 `tests/architecture/`**，所以守卫目录**之外**的账本目前仍只被判据 A 覆盖，
-而它们的名字恰好也不命中词汇表。实测 13 处（判据：被等值断言 + 文件本身会扫仓）：
+而它们的名字恰好也不命中词汇表。实测 11 处（判据：被等值断言 + 文件本身会扫仓）：
 
 - `tests/scheduler-audit-s10-async-transaction-decorative.test.ts` — `EXPECTED_ASYNC_TX_SITES`、`RAW_TRANSACTION_SITES`
 - `tests/scheduler-audit-s14-tasks-status-blind-write-inventory.test.ts` — `NON_STATUS_UPDATE_TASKS_SNAPSHOT`
-- `tests/rfc310-architecture-lock.test.ts` — `COMPOSITION_CONSUMERS`、`REQUIRED_PORTS_CONSUMERS`
 - `tests/rfc321-repository-publication-ratchet.test.ts` — `CALL_SITE_SUBJECTS`（文件名里就写着 ratchet，本身却没被棘轮盯住）
-- `tests/rfc287-t1-scheduler-source-lock-inventory.test.ts` — `SCHEDULER_SOURCE_LOCK_FILES`
 - `tests/rfc199-workflow-writer-inventory.test.ts` — `EXPECTED_WRITERS`
 - `tests/test-suite-policy.test.ts` — `REQUIRED_GATE_ACTIVATIONS`
 - `packages/frontend/tests/rfc317-dead-class-invariants.test.ts` — `UNDEFINED_CLASS_SNAPSHOT`
@@ -5889,6 +5894,26 @@ PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统�
 - **已修的一处**：令牌调用记录（地址里的 `%00`、MCP 工具的 `id`）今后记成 `%00`；修之前写下的行还在，随保留期清掉之前照样挡住搬迁。
 
 可选处置（未立项）：入口统一拒收并写明是哪个字段，或统一去掉；搬迁遇到时报出表与主键。前者改变用户看得见的回答，先定产品行为。
+
+## 清理没有人调用的操作时看见的产品缺口（2026-12-23，RFC-735，未处置，各自单独决定）
+
+都是更早就有的；RFC-735 只删掉从来没有接上的那一半，没有改它们。前三条用户会遇到：
+
+1. **一个代码平台事件命中几条规则时，启动的先后没有定义。** `modules/integration/infrastructure/codeHostEventResponseDirectory.ts` 与
+   `modules/event-center/infrastructure/eventResponseRuleStore.ts` 的 `matching` 都没有次序，同一事件的各条投递时间又完全相同，认领（`eventStore.ts` 按
+   `nextAttemptAt, createdAt`）分不出先后。`7b4a0518c` 的说明写着“按建立先后启动”，那是说多了：它改到的是旧的整端点扫描，生产从 2026-08-21 的事件中心起就不走那里，
+   RFC-735 已把旧扫描删掉。要定次序，得给同一事件的投递一个序号。
+2. **规则的内容失效之后，来了事件也不留触发记录**，只有事件订阅清单把它标成“无效”。看触发历史的人会以为没有来过事件。
+3. **一行损坏的 MCP 或插件记录让整页目录报错**（`mcp-row-corrupt`、`plugin-row-corrupt`），别的条目也看不到了。
+4. **过期的登录会话从不删除**，`user_sessions` 只增不减；发起了却没有走完的 OIDC 登录留在内存里，直到守护进程重启。
+5. **升级一个员工案例的策略要先知道目标版本号**（`POST /api/employee-cases/:id/policy-upgrade-preview` 的 `targetPolicyRevision`），没有接口直接给出它，只能从新开的案例上看到。
+   前端还没有用到这个功能。
+6. **后台作业一直失败时，没有页面说得出来。** RFC-379 的 AC-5 要“作业的健康可从 `state()` 读出”，却从来没有人读过它，RFC-735 去掉了那份收集；失败仍各写一行日志，
+   `/health` 只报两个消费者的死信。要做给运维看，得先定哪些作业、放在哪一页。
+7. 只写不读的数据：`code_history_query_records.record_payload_json`；`employee_external_context_bindings` 里合并请求那一类行；开发任务的等待记录从不落到 `settled`
+   （提前唤醒的等待到点会再看一次任务，没有害处）。
+
+另有五样本该有人调用、却没有接上的能力，见 `design/RFC-735-unread-names-and-guard-register/design.md` §7。
 
 ## Windows e2e：SIGKILL 后立刻重启，偶发「another daemon is already running」（2026-10-28，CI 偶发，未处置）
 

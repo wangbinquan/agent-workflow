@@ -1641,4 +1641,4 @@ backup-{ISO date}.tar.gz
 7. **agent.permission UI 高级 raw JSON**：v1 仅普通常见项；如果实际场景需要更细粒度（per-pattern allow/ask/deny），后期补 schema-driven 表单
 8. **Skill 文件 binary 编辑**：v1 文件树仅展示 + 替换上传；不做内置二进制编辑
 9. **Github token 在 settings 的存储**：v1 明文存 config.json；如需安全升级走 keychain
-10. **Workflow 跨版本 schema 迁移**：`$schema_version=1` 时 noop；**v2（RFC-005）已落地**：`migrateDefinitionToLatest()` 在加载 v1 时把 `$schema_version` 升到 2 不破坏现有节点，新增的 review 节点写入时强制 v2。
+10. **Workflow 跨版本 schema 迁移**：`$schema_version=1` 时 noop；**v2（RFC-005）已落地**：`migrateWorkflowDefinitionToLatest()` 在加载 v1 时把 `$schema_version` 升到 2 不破坏现有节点，新增的 review 节点写入时强制 v2。

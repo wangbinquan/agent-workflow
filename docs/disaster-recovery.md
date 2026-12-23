@@ -180,7 +180,7 @@ daemon 每次启动都会对 pointer 选中的 SQLite 文件跑 `PRAGMA quick_ch
   ——跳过完整性门强行启动。只用于「quick_check 误报但库其实还能读」的抢救场景，
   正常情况请走 restore。
 
-`agent-workflow doctor` 里的 `db integrity` 项跑的是同一检查（只读，不动库文件）。
+`agent-workflow doctor` 里的 `database provider` 项跑的是同一检查（只读，不动库文件）。
 
 ### 2.1 冷恢复：`agent-workflow restore`
 
@@ -506,11 +506,11 @@ agent-workflow doctor
 
 与灾难恢复相关的检查项：
 
-| 项                 | 语义                                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------------------------------ |
-| `db integrity`     | 对 pointer 所选 SQLite 库只读 `quick_check`；损坏则 doctor 失败并给出 restore 指引                     |
-| `backups`          | 信息项：已验证 / 无回执 / 损坏的数量、总占用、最新的已验证备份、最近一次失败或被打断的尝试、过期临时项 |
-| `repo credentials` | 封存凭据是否可用本机 `secret.key` 解开；异机恢复 / 丢 key 会在这里响亮报错                             |
-| `lifecycle`        | 信息项：interrupted / awaiting-\* / 被挂起（quarantined）任务数与未关告警数                            |
+| 项                  | 语义                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `database provider` | pointer 所选的数据库；SQLite 库只读 `quick_check`，损坏则 doctor 失败并给出 restore 指引               |
+| `backups`           | 信息项：已验证 / 无回执 / 损坏的数量、总占用、最新的已验证备份、最近一次失败或被打断的尝试、过期临时项 |
+| `repo credentials`  | 封存凭据是否可用本机 `secret.key` 解开；异机恢复 / 丢 key 会在这里响亮报错                             |
+| `lifecycle`         | 信息项：interrupted / awaiting-\* / 被挂起（quarantined）任务数与未关告警数                            |
 
 建议在每次恢复完成后、以及例行巡检时各跑一次。

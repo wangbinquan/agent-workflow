@@ -51,9 +51,9 @@ CS RFC-042 数据库恢复 Job 另注入 `CS_DATABASE_RESTORE_REFERENCE`（托�
 | `OPENCODE_AW_INVENTORY_OUT`                                        | `packages/shared/src/inventory.ts`（协议常量）                                                          | opencode dump 插件把启动 inventory JSON 写到该路径，框架运行后读回                                                                                                                      |
 | `AW_GIT_CRED_HOST` / `AW_GIT_CRED_FILE`                            | `backend/src/main.ts`（credential-helper 子命令模式读取）                                               | 内部 git credential helper 通道（路径/host 而非明文密钥，RFC-205）                                                                                                                      |
 | `AW_MANAGED_PROCESS_LAUNCH_NONCE`                                  | `backend/src/platform/execution/local/managedProcessLauncher.ts` 写入与核对，`backend/src/main.ts` 读取 | Windows 编译单二进制递归启动 launcher 的内部入口标记；完整请求仍走回执后的 activation frame，启动真实 target 前删除                                                                     |
-| `AW_ADAPTER_SINK` / `AW_EXTERNAL_ID` / `AW_ADAPTER_CONNECTION_REF` | `backend/src/modules/integration/infrastructure/developmentAdapterRunner.ts`                            | RFC-310 adapter 子进程契约：one-shot staged sink 目录、requirement 外部需求 ID，以及已发布 Adapter 定义冻结的连接引用（无连接时不注入；env 从空对象构造，只含 PATH/HOME/TMPDIR + 本族） |
+| `AW_ADAPTER_SINK` / `AW_EXTERNAL_ID` / `AW_ADAPTER_CONNECTION_REF` | `backend/src/modules/integration/infrastructure/local/developmentAdapterProgram.ts`                     | RFC-310 adapter 子进程契约：one-shot staged sink 目录、requirement 外部需求 ID，以及已发布 Adapter 定义冻结的连接引用（无连接时不注入；env 从空对象构造，只含 PATH/HOME/TMPDIR + 本族） |
 | `AW_ADAPTER_QUESTIONS`                                             | 同上（questions.writeback 操作时）                                                                      | 问题集 JSON 随 env 传给 adapter（小 payload；大字节仍走 sink 文件）                                                                                                                     |
-| `AW_REQUIREMENT_MOCK_URL`                                          | `backend/src/modules/integration/composition/requirementSource.ts`（透传）；mock CLI 读取               | system-mocks E2E 座席：平台进程 env 存在该名时透传给 adapter 子进程，供 requirement-adapter-cli 找到 mock 上游；真实 adapter 走 connectionRef，不依赖此透传                             |
+| `AW_REQUIREMENT_MOCK_URL`                                          | `backend/src/bootstrap/developmentPurposeRoot.ts`（透传）；mock CLI 读取                                | system-mocks E2E 座席：平台进程 env 存在该名时透传给 adapter 子进程，供 requirement-adapter-cli 找到 mock 上游；真实 adapter 走 connectionRef，不依赖此透传                             |
 | `AW_EVENT_INPUT_FILE`                                              | `backend/src/modules/event-center/infrastructure/local/customObserverProgram.ts`                        | 自定义事件观察程序的只读 input envelope 文件；大结果不经 env 传递                                                                                                                       |
 | `AW_EVENT_OBSERVER_PROTOCOL`                                       | 同上                                                                                                    | 自定义事件观察程序必须遵守的版本化 stdout envelope 协议标识                                                                                                                             |
 
@@ -72,7 +72,7 @@ script host 快照只有 `prompt` 一个输入端口，程序从这里拿平台�
 `backend/src/modules/execution-contract/domain/model.ts`）。语义契约见 script 节点相关 RFC / 源码；
 此处只登记名字防漂移。
 
-### development pipeline adapter 上下文族（`backend/src/modules/integration/infrastructure/developmentAdapterRunner.ts` 组装，RFC-310 PR-6）
+### development pipeline adapter 上下文族（`backend/src/modules/integration/infrastructure/local/developmentAdapterProgram.ts` 组装，RFC-310 PR-6）
 
 pipeline-gate adapter 子进程的最小 env 面（空环境构造 + 固定基础变量之外的叠加）：
 
@@ -84,7 +84,7 @@ target 引用）、`AW_PIPELINE_GATES`（collect/trigger 的 gate key CSV）、`
 `AW_PIPELINE_FIXTURE_JSON` 喂本地 fixture 防「子进程→回环 HTTP」坑）。`AW_ADAPTER_SINK`/
 `AW_EXTERNAL_ID` 等 requirement 族沿用既有登记。
 
-### development approval adapter 上下文族（同 `developmentAdapterRunner.ts` 组装，RFC-310 PR-12）
+### development approval adapter 上下文族（同 `developmentAdapterProgram.ts` 组装，RFC-310 PR-12）
 
 外部审批 gateway adapter 子进程的最小 env 面（与 pipeline 族同一个空环境构造，按 op 叠加）：
 
@@ -95,7 +95,7 @@ target 引用）、`AW_PIPELINE_GATES`（collect/trigger 的 gate key CSV）、`
 `AW_IDEMPOTENCY_KEY`（submit/lookup 共用的平台幂等键——response-lost 后按它 lookup 认领，
 绝不重复提交）、`AW_APPROVAL_CORRELATION_REF`（observe：provider 回执的关联引用）、
 `AW_APPROVAL_MOCK_URL`（system-mocks 上游座席，仅测试/装配注入；由
-`backend/src/modules/integration/composition/approvalGateway.ts` 从平台进程 env 透传给子进程，
+`backend/src/bootstrap/developmentPurposeRoot.ts` 从平台进程 env 透传给子进程，
 `packages/system-mocks/src/development/approval-adapter-cli.ts` 消费。真实 adapter 走
 connectionRef，不依赖此透传）。
 

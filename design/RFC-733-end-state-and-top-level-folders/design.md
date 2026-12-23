@@ -191,6 +191,7 @@ W9-D 余下的再分两个 RFC（plan §4.6）：**RFC-734** 做结构的一半�
 - `domain/ownership.ts` 里 T4 之后没有读者的一段；`TaskExecutionIntentPersistence.submitContinuation` 与 `composition/portArtifacts.ts` 的两个导出只剩测试在用；第二份 `isTerminalTaskStatus`（workspace-insight）。
 - 被角色夹具 `rfc395-nonruntime-source-roles.json` 藏住的 12 个不可达文件（测试预言与转换的旁支）。
 - 自 `src/db/schema.ts` 删除（2026-10-26）起就什么也查不到的断言：6 处整条、6 处一条规则里的一支；三条来源目录已不存在的依赖规则。它们是 §1.4 退役条件的第一批使用者。
+  （RFC-735 用脚本逐个字面路径核对，实际是断言约 70 处、规则的分支 25 处、对着空字符串的断言 11 处、只说“文件不在”的 26 处，都已删去。）
 - `architectureReport.ts` 的 owner 表里一百多个已删除的路径。
 - §5 第 6 条的缺陷是 T4 让竞争用例真的发生竞争之后才看见的（`application/resourceLimitEnforcement.ts`）；修复单独成一个提交，随本 RFC 推送。
 - 端到端用例的注释里还有大量旧目录的 `file:line`（`src/routes/`、`src/services/`、`src/db/schema.ts`），随 code map 与文档一起处理。

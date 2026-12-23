@@ -118,7 +118,9 @@ packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（R
   打进二进制的文件在 `platform/embedded/`；构建时生成的那份会点名模块的文件（取路径，不取代码），是“platform 不点名模块”的具名例外。
 - **整文件转出**（2026-12-23，RFC-733 §1.3）只许出现在合同与装配的位置：`public/`、`composition.ts`、`composition/**`、`application/{ports,adapters}` 里给外来合同起的本模块名字，以及两个具名例外
   （`platform/persistence/persistenceDb.ts`、冻结的 `platform/persistence/migration/legacy/schemaContract.ts`）。位置之外的 21 个已由 RFC-734 解散，由 `rfc734-file-shapes` 钉住；
-  原先点名的第三个例外（`application/workgroup/turnIds.ts`）如今自己声明东西，不再是转出。位置之外零散转出的名字另计（RFC-735），只减不增。
+  原先点名的第三个例外（`application/workgroup/turnIds.ts`）如今自己声明东西，不再是转出。位置之外零散转出的名字另计，只减不增（RFC-735 收到 119 个）。
+- **每个名字都有读者**（2026-12-23，RFC-735）：后台交出的名字有生产读者，第二个名字有人取，端口、服务与仓储声明的操作有生产调用；三个数都是 0，由 `rfc735-export-readers` 与 `rfc735-operation-callers` 判。
+  只有测试需要的东西放 `tests/helpers/`；搬不走的接缝名字里写明 `ForTests`，在守卫里逐个列名。冻结的升级路径源码（`platform/persistence/migration/`、`modules/task-execution/infrastructure/migration/`）不计。
 - **不建垃圾桶**：不建 `common/`、`misc/`、`helpers/`；共享物必须有 owner 与 consumer。
 - 兼容岛 `modules/code-capability/` 已由 RFC-732 并入 development-automation（§8）。
 
@@ -132,7 +134,7 @@ packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（R
 | module `infrastructure`       | 本模块 ports、platform 机制与 vendor 库（含 `platform/<vendor>/` 的厂商协议客户端） | route、业务 command 调度、他模块 schema / internal、composition                                                                               |
 | module `application/adapters` | 本模块 domain / internal ports + 一个指定的 consumer required SPI                   | 其他 SPI、外域 command / query、DB / schema                                                                                                   |
 | module `composition.ts`       | 本模块各层、他模块 public 与 required-ports                                         | DB 查询、业务 if / switch、DTO 翻译、实现代码                                                                                                 |
-| inbound adapter               | 模块 public command / query / operations、transport codec                           | DB / schema、模块 internal、领域算法、手写授权 / OCC / saga                                                                                   |
+| inbound adapter               | 模块 public command / query / operations、transport codec                           | DB / schema、模块 internal（含本模块的 infrastructure 与装配）、领域算法、手写授权 / OCC / saga                                                |
 | platform                      | 中性 contract、vendor 库                                                            | **任何 `modules/`**、任何资源 / 任务 / 协作策略                                                                                               |
 | bootstrap                     | 所有 public 合同与模块 `composition.ts`、platform 实现                              | 模块 infrastructure 深引用、业务 if / switch、DB 查询、状态迁移                                                                               |
 
@@ -144,7 +146,8 @@ packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（R
 
 1. `domain/**` 禁 `hono|drizzle|@/platform/persistence/sqlite|node:fs|node:child_process|@/ws|@/routes|@/server`、持久化面（表对象与表行类型的来源文件，RFC-661）与路径 / 配置 / 部署平台；
 2. `application/**` 禁上述具体 adapter、禁 `infrastructure/**` 与 `composition/**`，并禁直接执行 FS / 进程 / 网络 effect；
-3. inbound adapter 禁 SQLite 客户端（`@/platform/persistence/sqlite`，RFC-733 前为 `@/db`）、持久化面（RFC-661）与模块 internal；
+3. inbound adapter 禁 SQLite 客户端（`@/platform/persistence/sqlite`，RFC-733 前为 `@/db`）、持久化面（RFC-661）与模块 internal；本模块的适配器与装配也不自己取，
+   由装配交入；反过来，本模块的 `inbound/` 只有装配与它自己可以取（2026-12-23，RFC-735；`rfc376-structural-guards` 的分层规则）；
 4. 跨业务模块只 import provider 的 `public/{commands,queries,participants,events,types,operations}` 精确入口；
    consumer-owned required SPI 只能由 bootstrap 与指定 adapter import `composition/required-ports`；
 5. bootstrap 之外不得有生产态的模块级可变单例 setter（`set*` / `register*Provider` / `bind*` 侧表 / reset hook）；
@@ -156,7 +159,7 @@ packages/backend/src/           # 顶层恰好五个名字，由守卫钉住（R
 7. `platform/**` 禁 import `modules/**`；`bootstrap/` 之外只有 `main.ts` 可以 import `bootstrap/`（2026-12-23，RFC-733；门 `rfc393-cli-bootstrap-separation`）；
 8. `composition/**`（除 `composition.ts` 与 `required-ports.ts`）只允许构造与注入；
 9. 入站 / 传输 → SQLite 客户端目录（`platform/persistence/sqlite/`，RFC-733 前为 `src/db/`）与持久化面：`no-routes-to-db`（起点为模块 `inbound/`）、`no-transport-to-db`（`platform/{http,mcp,websocket}` 与 `bootstrap/http{Application,Routes}.ts`）
-   与报告的 `route-to-db` / `transport-to-db`（RFC-661）；`no-services-to-routes`、`no-util-to-upper`、`no-auth-to-services` 的源目录已删，保留为墓碑；
+   与报告的 `route-to-db` / `transport-to-db`（RFC-661）；`no-services-to-routes`、`no-util-to-upper`、`no-auth-to-services` 的源目录早已删除，三条规则随 RFC-735 删去；
    `no-circular` 保留，只能递减；
 10. `infrastructure/**` 不承载用例入口：被 composition 绑定为入站操作或 public command 的编排函数位于 application；
     infrastructure 导出的是端口实现及其工厂，读侧的查询 projection 与持久化写入协议属于此列（2026-11-09 增补；新代码与搬迁
@@ -788,7 +791,7 @@ SQLite → PostgreSQL 的回源决定归 [迁移运行器](../../packages/backen
 每条门都必须有能证明会红的变异测试，不设增长许可；确需例外时在规则旁登记具体条目与清偿后继，例外只能减少。
 
 - 值级环：depcheck `no-circular` 与 `KNOWN_VIOLATIONS`（双向：新增违规红、过期条目红）；
-- 入站 / 传输 → 持久化面（RFC-661；含 SQLite 客户端目录的值边），services→routes、util→upper、auth→services 为墓碑；
+- 入站 / 传输 → 持久化面（RFC-661；含 SQLite 客户端目录的值边）；依赖规则点名的目录必须存在（RFC-735，`depcheck-gate`）；
 - 模块内分层（§3 常驻规则 1～3、8），其中 application 的直接 FS / 进程 / 网络 effect 也在门内；
 - 跨 context 只经 public 精确入口：一条依赖规则 + 一份只能减少的文件对 allowlist（初值由 RFC-376 阶段 B 从当时已提交 HEAD 重算；
   其他可行动债分别由 depcheck 与分层门承载）；context 级值依赖无环；
@@ -864,10 +867,10 @@ RFC-376 阶段 B 将治理切换为硬结构门、文件内双向精确例外与
 例如，改一项评审规则应能单独验证决定与回执，无需修改 SQL 方言或 Git 机制。新增节点应主要触及执行器及注册合同。
 若真实改动跨越多层，记录必须共同变化的业务原因。对重复守卫先比对覆盖范围与负对照，不能仅凭运行慢或迁移结束删除回归保护。
 
-登记的形状（2026-12-23，RFC-733 §1.4；由 RFC-735 填入）：`architecture/guard-manifest.json` 每行一个 `keep`。长期的写 `{ kind: 'lasting', invariant }`，指向同一文件里一份封闭名单中的不变量，结构守卫还要有负对照；
+登记的形状（2026-12-23，RFC-733 §1.4；RFC-735 已逐行填好）：`architecture/guard-manifest.json` 每行一个 `keep`。长期的写 `{ kind: 'lasting', invariant }`，指向同一文件里一份封闭名单中的不变量，结构守卫还要有负对照；
 临时的写 `{ kind: 'temporary', protects, retireWhen, replacedBy }`，`retireWhen` 是 `{ pathGone }`、`{ countZero }`、`{ rfcDone }` 三者之一。登记表自己的守卫核对名单与各行两向相符，并在退役条件已满足而该行还在时失败；新守卫必须填。只说“旧东西不得回来”的守卫不能拿 `pathGone` 当退役条件（它从第一天起就成立）：有更一般的规则盖住就删，没有就是长期的。
 风险信号不是守卫，不拦提交，没有 `keep`。
-没有读者的 `lines` 与恒为真的 `classified` 两列随之删去。
+没有读者的 `lines` 与恒为真的 `classified` 两列已删去。填好时没有一行是临时的：迁移类守卫禁止的东西，要么已有一般规则认得出来（守卫删去），要么本来就是长期规则。
 
 ## 14. 架构不变量与终局判据
 
@@ -896,10 +899,11 @@ RFC-376 阶段 B 将治理切换为硬结构门、文件内双向精确例外与
 | public 类型污染清单（2026-11-09 增）                                 | 空                                              |
 | `public/operations` 的导出（2026-11-09 增）                          | 只含操作描述及其句柄合同                        |
 | 未消费 public 符号（2026-11-09 增）                                  | 0                                               |
+| 没有生产读者的名字、没人取的第二个名字、没有生产调用的操作（2026-12-23 增，RFC-735；冻结的升级路径源码不计） | 0 / 0 / 0 |
 | 模块 composition 的适配器回退（2026-11-09 增）                       | 0（单机默认值只在 standalone profile）          |
 | 减速带上限（2026-11-09 增）                                          | 每项等于实测值                                  |
 
-2026-12-13（R35～R38）保留上表 23 行，修订装配行的唯一性范围。历史对账按当时口径保留。新口径须同时核对工厂图和实际实例行为。
+2026-12-13（R35～R38）保留上表当时的 23 行，修订装配行的唯一性范围；2026-12-23 RFC-735 增一行。历史对账按当时口径保留。新口径须同时核对工厂图和实际实例行为。
 表外按 [plan §7](./plan.md#7-验证栈) 分别验 AC-15～AC-17，AC-18 按 plan §8 核销。报告中的零违规不能证明重试、切换与恢复正确。
 
 “用例入口与规则判定在 application / domain”（§3 常驻规则 10）是目标而不是本表的清零判据：存量按 proposal D14 分路归位，

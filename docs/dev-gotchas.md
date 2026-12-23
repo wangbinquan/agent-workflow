@@ -69,7 +69,7 @@ MR 源终止必须使用该 provider 会话的 `taskExecutionProvider.executionM
 
 ## 跨 context 依赖走 consumer 自有端口；别拿 `services/` 消门（RFC-399）
 
-context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`rfc376-structural-guards`、`rfc399-context-dag-platform`）。
+context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`rfc376-structural-guards`）。
 需要另一个 context 不在 RFC-294 design §3.1 DAG 上的能力时，形状固定：
 
 - 合同放 consumer 的 `application/ports/`，由 consumer 的 `composition/required-ports.ts` `export type` 转出；provider 在
@@ -162,10 +162,9 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
   用「HEAD 的内容 + 自己的改动行」另备一份提交（同样经私有 index），工作树里那份照常就地改，别人的行不进提交也不丢。
   **源码文件同理**（RFC-617 实撞，2026-11-26）：验证之后，并行 RFC 往本次路径里的 `employeeTypePackage.ts` 加了引用它尚未提交文件的导出；
   照工作树提交就会把半截改动带上 main。比对发现不同时，按「`origin/main` 上的该文件 + 本次改动行」提交（在发布锁里现取，避免基于旧头覆盖别人刚提交的内容）。
-- **同步 `guard-manifest.json` 的行数时，只认本次提交里的守卫文件**（RFC-619 实撞，2026-11-26）：同步脚本按工作树重算全部守卫的行数，别人正在改的
-  `rfc371-v2-observation-boundaries` 也被同步出新值；带进提交，清单就和已提交的那份文件对不上。同步只重算本次路径清单里的守卫；工作树里别的条目
-  （别人改了自己的守卫、或者新登记了守卫）**原样不动**——改回原值等于改了别人的在制品（RFC-621 实撞后更正）。提交时若工作树的清单里有别人的条目，
-  按「`origin/main` 上的清单 + 本次的条目」经私有 index 提交，与验证用的导出逐字比对；`counts.json` 等共享账本同理。
+- **守卫登记表没有行数这一列了**（RFC-735）：`lines` 与 `classified` 没有读者，已删。每行只剩普查算得出的四格（`corpusScanner` / `minCorpusFiles` /
+  `assertsAbsence` / `negativeFixture`）、`mechanism`、`runner` 与 `keep`。工作树的清单里有别人的条目时，仍按「`origin/main` 上的清单 + 本次的条目」
+  经私有 index 提交，别人的条目原样不动；`counts.json` 等共享账本同理。
 - **导出目录与自写脚本放在 `/tmp`（含 `/private/tmp` 下的会话 scratchpad）里，3 天没改就会被系统删掉**（2026-11-14、11-15 两次实撞，RFC-496）：
   `/usr/libexec/tmp_cleaner`（launchd `com.apple.tmp_cleaner`，`StartCalendarInterval` 每天 0 点）对 `/tmp` 执行
   `find … -type f -atime +3 -mtime +3 -ctime +3 -delete`，再删 3 天未改的空目录；本机读文件不更新 atime，实际只看修改与状态变更时间。
@@ -194,7 +193,7 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
 - **枚举列别再手写一份 CHECK。** `c.enum(...)` 已经生成取值约束；旁边再写同义的 `checks: [...]`，表上就有两条一样的约束。同模块旧表上的
   显式 CHECK 是历史转换留下的，不是范式。
 - **模块根的 `composition.ts` 不转出表结构**（RFC-733；`rfc395-explicit-schema-contributions` 拒绝）：新表从 `composition/schema.ts` 导出，由
-  `bootstrap/persistenceSchema.ts` 登记。`rfc395-nonruntime-source-roles` 列的文件按 sha256 锁住，改一个字节守卫就红，改回 HEAD 的字节即可。
+  `bootstrap/persistenceSchema.ts` 登记。
 - **读 `node_runs` 不能在 SQL 里按排位列排序**（`rfc395-run-selection-boundary`，账本只减不增）：取 `seq` 出来在内存里按（任务、`seq`）排。
   工作组配置只能经 `task-execution/infrastructure/taskWorkgroupConfig.ts` 的读取器取（`rfc395-task-definition-boundary`）。
 - **task-execution 源码里不能出现文本 `.nodeIds`**（`rfc339-wrapper-runtime-cutover` 是文本判据）：过滤条件里要用它时解构成别的名字。
@@ -343,7 +342,7 @@ RFC-633 第一版交付时本地与 CI 全绿、四轮实现门通过，接手�
 
 - **事务测试的故障注入用 SQLite 触发器，不用模块 mock**（2026-08-25 实测，RFC-326 PR-A）：本仓测试零 `mock.module`（bun 的模块 mock 是**全进程**生效，会污染同进程后跑的其它文件），而「事务中途失败 ⇒ 六表整体回滚」这种断言又必须在**事务内的某个指定写点**引爆。做法：`db.$client.exec("CREATE TRIGGER inject BEFORE UPDATE OF status ON node_runs FOR EACH ROW WHEN NEW.status = 'done' BEGIN SELECT RAISE(ABORT, 'injected'); END")`——触发器只对那张表那个写点生效，抛在同一个 `dbTxSync` 里，正好落在「归档之后、提交之前」；`DROP TRIGGER` 后重放同一请求，还能顺手证明「失败可修复」。同一手法能把**提交后的 best-effort 写入**（蒸馏入队 `memory_distill_jobs`）打断而一行生产代码不碰。数「到底开了几个事务」用 `tests/helpers/statementRecorder.ts`：drizzle bun-sqlite 的事务走 `exec`，录到的就是裸 `BEGIN DEFERRED` / `COMMIT` / `ROLLBACK`，按位置还能断言「某条 insert 在 COMMIT 之后」。
   - 判据：想验证的是「哪个写点之后失败」就在**那个写点的下一条语句**上挂触发器；触发器挂在读语句上无效（`SELECT` 不触发）。
-- **`rfc247-route-registry` 与 `rfc317-route-contract-oracle` 不能放进同一个 `bun test` 进程**（2026-08-25 实撞）：registry 用例向全局 route-meta registry 挂了一条 `GET /api/__registry_fixture_public__`，它每个 case 前 `resetRouteMetaRegistry()`，但**最后一个 case 留下的挂载活到进程结束**；oracle 扫的是同一个全局 registry，于是多出一条「无契约端点」假红（`+ "GET /api/__registry_fixture_public__"`）。CI 分片碰巧把两者分开，本地按关键词批量跑（`bun test rfc247 rfc317`）就会撞。判定同族假红的定式同上一条「单跑绿 + 改动面无关」：oracle 单独跑即绿。
+- **`rfc247-route-registry` 与 `rfc317-route-contract-oracle` 不能放进同一个 `bun test` 进程**（2026-08-25 实撞）：registry 用例向全局 route-meta registry 挂了一条 `GET /api/__registry_fixture_public__`，它每个 case 前清空登记，但**最后一个 case 留下的挂载活到进程结束**；oracle 扫的是同一个全局 registry，于是多出一条「无契约端点」假红（`+ "GET /api/__registry_fixture_public__"`）。CI 分片碰巧把两者分开，本地按关键词批量跑（`bun test rfc247 rfc317`）就会撞。判定同族假红的定式同上一条「单跑绿 + 改动面无关」：oracle 单独跑即绿。
 - **计划里打了勾却没有一条测试 / e2e 引用它的能力，就当它不存在**（RFC-326 实测，2026-08-25）：RFC-247 plan T18「人工门工具完整面（… `submit_review` 逐文档评论+通过打回）」自 2026-08 起一直是 `[x]`，而 `mcp/tools.ts` 里只有三个门工具、`submit_review` 只送决策，三个门工具在 tests / e2e 里零引用——评论那一半从未落地，还带着一个把 `iterate` 当决策值的枚举（REST 只认 `iterated`，iterate 经 MCP 根本打不通）。这不是某个人的疏忽，是「勾」这个动作本身没有机器判据。定式：**声明「某个面完整」的地方必须有一条从代码两边各自派生、两向相等的守卫**（本仓例：`tests/architecture/rfc326-review-tool-route-guard.test.ts` 用 `mountReviewRoutes` 填的注册表 ⟷ 每个工具真实分发到的路径），豁免名单显式入账；打勾的 plan 条目要么指向那条守卫，要么指向一条会红的测试。
 - **单条语句的 CAS 不要为「统一形状」套一层事务**（RFC-326 PR-A 推红实撞，2026-08-25）：把 `transitionNodeRunStatus` 改成 `dbTxSync(...)` 包装同步版，看起来只是形状统一，实际给每次状态转移多了一对 BEGIN/COMMIT；`runner.test.ts` 用「下一个事务失败一次」的代理模拟 SQLITE_BUSY 时，先咬到的是这层多余事务而不是租约事务——本地限定套件全绿、CI 分片红。判据：一条 `UPDATE … WHERE … RETURNING` 本身原子，包装层只该复用同一段代码（把连接当作同步面传进去），不该开事务；测试里凡是「计数 / 拦截事务」的桩都在提醒你这层语义。
 - **stub 的 `<port>` 内容会被信封解析器去掉尾部换行**（RFC-326 e2e 实测）：e2e 把 stub 常量与 `get_review` 的 `currentBody` 逐字比较时红了一行——只差最后一个 `\n`。比较正文用 `trimEnd()`；偏移断言不受影响（只有尾部被裁）。顺带：`review-doc` stub 模式（`packages/system-mocks/src/runtime/mode-review-doc.ts`）会把提示词协议块里**声明的每个端口**都填成同一份文档，新 e2e 要评审一份「有标题 / 行内代码 / 重复词 / 代码块 / HTML 注释」的真文档时直接用它，别再造夹具。
@@ -568,7 +567,7 @@ RFC-633 第一版交付时本地与 CI 全绿、四轮实现门通过，接手�
 - **Windows 的 Bun 上，事件循环空了之后 unref 掉的定时器永远不触发**——两张脸都会咬人：①`Promise.race` 里 unref 的 deadline（`new Promise(r => { t = setTimeout(() => r(false), ms); t.unref() })`）在被 race 的 promise 永不 settle 时，整个 await 冻死，`bun test` 表现为**整个 runner 卡住不换文件**（RFC-254 期间「后端全量卡死在 181/1033」悬案即此，15 行探针可复现，macOS 同用例 22ms 过）；②`AbortSignal.timeout` 内部同为 unref 语义且不给句柄，只 await 它的 abort 一样冻死。**规则：await 依赖的 deadline / sleep 不许 unref，settle 路径上 clear**；fetch 超时用 `platform/contracts/timeoutSignal.ts`（ref + 显式 cancel），不用 `AbortSignal.timeout`。守卫 `rfc254-no-unref-deadline-guard.test.ts` 双禁两种形态。注意区分：**周期性 GC/interval 的 unref 是对的**（不该把 daemon 钉着不退）、`child.unref` 是另一类（不让僵尸钉住进程）——判据是「有没有 await 依赖它触发」。
 - **bun 报表里的每条耗时**含* beforeEach/afterEach*，**而默认 5s 超时只管 test body**——所以别拿报表数字给「哪些测试贴着上限」排序。直接探针实测：3s `beforeEach` + 3s body，报表打印 **6.02s，测试照样 pass**。真实后果两个方向都有：把重活放 `beforeEach` 的文件报表数字很大而风险低（`git-repo-cache` / `clarify-inline-isolated-parity` 在 CPU 打满的 Windows 上报表 5.5–6.0s，两轮都没红）；反过来在 body 里做真 I/O 的文件报表值≈body 值，4947ms 那条就是真的会红（`rfc130-node-isolation`，同负载 3 条超时）。**判据是「body 里做了多少真 I/O」，报表数字只配当粗筛。**
 - **上一条的严重版：超时的测试如果「持有一块工作区」，它会把还在跑的东西一起带走，而报错点名的是错的子系统**。bun 判超时后会**回收该测试的子进程**，于是 RFC-254 T32 里出现这条链：在飞的 `git rev-list` 收 SIGTERM（`exited 143`）→ `seedWorktree` 认为基线解析失败并抛错 → `createFusion` 的 `finally` 删掉它仍持有的 fusion work dir → 而**该测试此前已经启动的任务还在被调度**，于是 iso 从一个已被删除的目录上建，报出 `git worktree add (iso): fatal: cannot change to '…'` / `workspace-missing: canonical worktree does not exist` / `TypeError: … 'task.worktreePath'`。**这四行点名的全是 git，真正的主语却是「这个测试文件没声明预算」**——它一度被立成一条「Windows 上 git worktree 坏了」的 P1。**判据**：看到 git 报「路径不存在 / 对象解析不了」，先查同一批日志里有没有 `exited 143` 或 `this test timed out`；有就先修预算再谈缺陷。**预防**：凡是「真的起任务 / 真的建仓 / 真的拉子进程」的用例，文件顶上写 `setDefaultTimeout(60_000)`（先例：`task-start-pre-worktree` / `clarify-review-combination-scenarios` / `fusion-engine`），别让它贴着默认 5s 跑——安静机器上 1.5–3.4s 看着安全，那已经是预算的 30–70%。**又一例（2026-08-25）**：`rfc321-cached-repo-refresh-credential`（Codex 提交时没写预算）body 里 init / commit / bare clone / 经 smart-HTTP 冷 clone / 再 fetch，**绿的时候** Ubuntu 3.4s、macOS 4.0–4.6s，macOS 分片 3 以 5019ms 翻红，随后 `killed 1 dangling process` + afterEach 删夹具 + 被判超时的 body 跑到 `expect` 抛成「Unhandled error between tests」——三行都点名 git。接手 Codex 提交的「真跑 git」测试文件时先看顶上有没有预算。
-- **`architecture/guard-manifest.json` 里有一批「手工维护格」，重跑 census 不会带上它们**（2026-09-18 实撞，推红一次）：`corpusScanner` / `minCorpusFiles` / `assertsAbsence` 这几格是**种子**，`scripts/architecture-census.ts` 读它、原样写回，**不重算**。于是「改完代码跑一次 census」这条定式在它们上面**不成立**：本地跑的那几个账本守卫全绿（它们读的是别的账本），推上去 CI 才在`rfc317-guard-corpus-floor` / `rfc317-guard-negative-fixture` 上翻红。触发条件很平常——守卫的扫描形状变了（本次：从「扫一个目录」变成「读一个文件」⇒ `corpusScanner` 该翻 false），或者给守卫补了一条空集断言（⇒ `assertsAbsence` 该翻 true）。**定式**：动了任何 `GUARD_FILE_NAME_PATTERN` 命中的测试文件（名字里带 architecture / boundary / ratchet / lock / guard / invariants / preflight / callsite / extinction / interlock）之后，**把 `tests/architecture/` 整目录跑一遍**（69 个文件、分片 8 个一批约两分钟），别只跑你以为相关的那几个；真值可以用 census 导出的 `isCorpusScanner` / `assertsAbsence` / `corpusFloor` 三个纯函数直接算出来对账。
+- **`architecture/guard-manifest.json` 里有一批「手工维护格」，重跑 census 不会带上它们**（2026-09-18 实撞，推红一次）：`corpusScanner` / `minCorpusFiles` / `assertsAbsence` 这几格是**种子**，`scripts/architecture-census.ts` 读它、原样写回，**不重算**。于是「改完代码跑一次 census」这条定式在它们上面**不成立**：本地跑的那几个账本守卫全绿（它们读的是别的账本），推上去 CI 才在`rfc317-guard-corpus-floor` / `rfc317-guard-negative-fixture` 上翻红。触发条件很平常——守卫的扫描形状变了（本次：从「扫一个目录」变成「读一个文件」⇒ `corpusScanner` 该翻 false），或者给守卫补了一条空集断言（⇒ `assertsAbsence` 该翻 true）。**定式**：动了任何 `GUARD_FILE_NAME_PATTERN` 命中的测试文件（名字里带 architecture / boundary / ratchet / lock / guard / invariants / preflight / callsite / extinction；`block`、`clock`、`deadlock` 里的 lock 不算）之后，**把 `tests/architecture/` 整目录跑一遍**（69 个文件、分片 8 个一批约两分钟），别只跑你以为相关的那几个；真值可以用 census 导出的 `isCorpusScanner` / `assertsAbsence` / `corpusFloor` 三个纯函数直接算出来对账。
 - **退役一份实现时，守卫的「语料」会静默缩小——抽取器只认一种写法的那些尤其危险**（2026-09-18 RFC-359 第 8 刀实撞）：`rfc317-transition-table-oracle` 靠 AST 抽 `trySet({ to, allowedFrom })`（当时写作 `setTaskStatus`，RFC-733 删除了那份旧写点）这种**调用参数对象**来数「CAS 站点」。合并两份修复实现、退役其中一份之后，语料从 **35 掉到 15**——而掉走的那 20 个正是这条预言头注释里逐条点名的**反例来源**。留下的那份把同样的 `(from, to)` 放在 `kind: 'task-transition' 的动作描述符里，一样静态可知，抽取器却看不见。**症状是「守卫还绿着，射程却少了一半」**，比红更难发现：只有「语料非空」那条下限断言偶然挡了一下（`>= 35`变成量到 15）。**定式**：①这类守卫必须有「语料下限」断言，且下限要够高、能在射程塌一半时报出来（只写`> 0` 等于没有）；②被测实现换写法（哪怕只是把参数对象挪进一个描述符）时，要回头问一句「原来那个抽取器还认得它吗」；③给抽取器补第二种形态时，把两种形态各写一条自证 fixture，别让「只认一种」再次静默发生。本次补上第二种形态后语料回到 28，三条越界边按新锚点重新入账。
 - **源码锁的锚点文件被删掉时，要跟着实现走、不是删条目**（同一刀，8 处）：`lifecycle-repair-grep-guard`（不许裸写 node_run 状态 / 不许 delete）、`rfc165 A7c`（会复活执行的修复选项必须盖章）、`rfc193 case 8d`（S1 的 scopeRoot 要按 wrapper 血缘推导）、`s13 G5`（fork 排序不得回来）这些锁**锁的是行为约束，不是那个文件**。实现搬家 / 合并时把锚点换到留下的那一份，约束就继续生效；顺手删掉条目则等于把约束一起退役——而这次重挂锚点**当场照出一处真缺陷**：留下的那份 S1 直接传 `task.worktreePath`，正是 case 8d 明令禁止的写法（wrapper 内的评审修复会落在任务根而不是 iso 工作树上）。
 - **搬迁把调用从标识符改成经 binding / 端口的属性调用时，AST 抽取器同样会漏站点，转发层还会被记成新站点**（2026-10-31 RFC-402 集中验证实撞）：上两条讲退役实现时语料缩小，搬迁还会改变调用形状。`runAssembly` 迁入 `engine/kernel/` 后，kernel 经 `args.binding.createLocalEffectAttemptObserver(...)` 调用观察者，RFC-328 effect 账本只认标识符调用，原站点「消失」，infrastructure 里那层一行转发反倒成了未分类的新站点；按文件路径取语料的源码锁（RFC-188 / 292 / 345）在主体搬到新文件后直接扫不到；RFC-317 的 `casSites` 按 `file:line` 字符串排序，新用例按数字行号写期望也会红。**定式**：①搬迁前对 tests / `.github/workflows` / scripts 全量 grep 被搬文件的路径与被调函数名，列出要改指的守卫；②AST 账本把新的属性调用形状显式识别为原站点，转发层只接受「原样转发」并补负例（改写参数、删观察者调用、附加字段），不靠放宽匹配；③CI `paths:` 过滤与 JSON 账本按原格式改，不要整文件重排。
@@ -821,7 +820,7 @@ HEAD 的评审决定适配 `await import('./review')` 一次就调用例，用�
   移入待下发在锁 B 里，无功能差异，记录在案）。
 - **两批候选叠起来时，共有计数会被 3-way 合并“吞掉”一次**（RFC-686 + RFC-689）：两批各自把 RFC-624 守卫的 `forty-seven` / `toBe(47)` 改成 `forty-eight` / `toBe(48)`，
   同一行的相同改动无冲突合并，结果仍是 48，实际已有 49 条规则；RFC-653 下限因两批的注释不同才冲突、被看见。叠加之后对每个共有计数（RFC-624 规则数、RFC-653 下限、
-  guard-manifest 行数、池文件）按叠加结果重新实测，不信合并结果。
+  池文件）按叠加结果重新实测，不信合并结果。
 - 守卫的“已迁名字”清单要与入口的导出逐个对照（RFC-686 实现门细项 1）：入口 9 个函数漏列 `addComment`，“只声明一次 / 旧文件不提供”的判据对它整个失效，
   在旧文件末尾补一个同名导出原守卫照绿。
 - **自称锁平局裁决的用例，先核对两条记录真的同时刻**（RFC-689 实现门）：`rfc128-p5-bc` 说“自身先派（优先级 0）”，但两个条目的 `createdAt` 各取一次 `Date.now()`、中间还播了一轮，
@@ -1293,7 +1292,7 @@ RFC-454 删 30 个 `services/` 一跳转出，tsc / eslint 全过，集中验证
   codec 接口、登记成对方的 registration 类型），就落 application。写 design 前先列出被迁文件的全部 import，逐条对矩阵与该模块自己的锁。
 - **新守卫用例放在 `tests/` 根下时，文件名要带守卫普查认的词**（RFC-494 实撞，2026-11-13）：`tests/architecture/` 以外，
   `architecture/census.ts` 只按 `GUARD_FILE_NAME_PATTERN`（architecture / boundary / ratchet / lock / guard / invariants / preflight / callsite /
-  extinction / interlock）认守卫。名字里没有这些词、却在 `guard-manifest.json` 登了，RFC-317 的三本守卫账本（`rfc317-architecture-ledgers`、
+  extinction；`block`、`clock`、`deadlock` 里的 lock 不算）认守卫。名字里没有这些词、却在 `guard-manifest.json` 登了，RFC-317 的三本守卫账本（`rfc317-architecture-ledgers`、
   `rfc317-guard-corpus-floor`、`rfc317-guard-negative-fixture`）一起报“账本比磁盘多一条”。RFC 改名时连带改用例文件名最容易丢掉后缀；
   按 RFC-488～493 的写法以 `-boundary.test.ts` 结尾。
 - **迁移文件后，账本里的 `路径:起-止` 锚点要按内容逐行重定位，不能只改路径**（RFC-494 实撞，2026-11-13）：`architecture/commons-debt.json`
@@ -1916,6 +1915,9 @@ Playwright e2e 六个分片同时红。此前没暴露，只是因为走那台�
 3. 同一条也适用于类型注解：`const x: T = Object.freeze({…})` 的注解不是装饰。
    本轮实撞——去掉注解之后，一个**放错位置的键**（把协调器的入参写成了依赖束的兄弟键）
    从编译错误降级成了运行时行为差异（那一格于是仍是缺省值）。
+
+（RFC-387 起全仓只有一台协调器，配置漏斗叫 `taskLaunchConfiguration.start()`，由 `bootstrap/daemonModules/taskExecution.ts`
+整份展开；上面第 2 条的判据守的就是这一处。旧名 `resolveLaunchRuntimeConfig`、`createTaskDriveCoordinator` 已不存在，教训不变。）
 
 ## `rfc359-w5-t19d` 的引用数**连注释里的提及也算**（2026-09-16 实测）
 
@@ -2915,7 +2917,7 @@ CI 的 `format:check` 只覆盖 `packages/**/*.{ts,tsx,json,md}` 加 `format:che
 - **PostgreSQL（Bun.SQL）**：错误对象是 `PostgresError{ code:'ERR_POSTGRES_SERVER_ERROR', errno:'23505',
 constraint:'…', detail, table, … }`——**SQLSTATE 在 `errno`，`code` 恒为那个 ERR\_ 常量**（真库实测
   逐字如此，经 drizzle 的 `db.run` 不再多包一层）。本仓在 `db/postgresqlSerializationRetry.ts` 早已按
-  errno 修好 40001，而 `resource-catalog/infrastructure/postgresql/repositorySupport.ts` 的
+  errno 修好 40001，而当时的 `resource-catalog/infrastructure/postgresql/repositorySupport.ts`（已删）的
   `isPostgresqlUniqueViolation` 仍只看 `code === '23505'` ⇒ **在真 PostgreSQL 上恒 false**，11 个 PG
   资源目录适配器经它判 409 的路径全部退化成 500 `internal-error`（对账 F-I-13，`b11723e42` 修）。
   **同一类陷阱修过一次仍漏一处**——因为判据散在两个文件里，没有收成一份。
@@ -2998,12 +3000,12 @@ push 之前想一句：「上一个 commit 有没有留 allowGrowth？」——�
 | #   | 改了什么                                                                                 | 必须同步                                                                          | 不同步的表现                                                                                                                                                                                                                                                                                                                                                                                      |
 | --- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | 新 RFC 同时有 AC 列表和证据表                                                            | `tests/rfc-index-status-drift.test.ts` 的 `AC_EVIDENCE_GAP`                       | 「AC 证据索引的缺口逐字相等」红。**缺口为 0 也必须登记**——它按「measured 与台账逐字相等」判定，漏登记 = 台账少一个键                                                                                                                                                                                                                                                                              |
-| 2   | 新增守卫测试文件                                                                         | `architecture/guard-manifest.json` 的 `guards[]`                                  | 「清单与磁盘逐条相等」红。字段值不是随便填：`assertsAbsence` / `negativeFixture` / `corpusScanner` 都由 `census.ts` 从源码**检测**出来，账本要与检测结果相等                                                                                                                                                                                                                                      |
+| 2   | 新增守卫测试文件                                                                         | `architecture/guard-manifest.json` 的 `guards[]`                                  | 「清单与磁盘逐条相等」红。字段值不是随便填：`assertsAbsence` / `negativeFixture` / `corpusScanner` 都由 `census.ts` 从源码**检测**出来，账本要与检测结果相等；`keep` 由写守卫的人填（RFC-735）                                                                                                                                                                                                                                      |
 | 3   | 新增/修改任何 `.ts` 源码                                                                 | 全部 12 份 `architecture/*.json` 的 `sourceDigest`                                | RFC-294 N1b「seven canonical manifests are exact generated projections」红。这是**全局**digest（`allUnits` 路径+内容），12 处共用一个值                                                                                                                                                                                                                                                           |
 | 4   | 改了 `architecture/{commons-manifest,commons-debt,guard-manifest,ledger-baselines}.json` | 这四份的 `provenance`                                                             | RFC-294 N1a「carries content-addressed provenance reachable from HEAD」红。**一笔提交即可**（2026-08-30 review §A3 起）：`contentDigest` 必须等于当前 payload 的 digest，`currentSnapshotSha` 必须是 HEAD 历史上可达的 40 位 SHA（语义是「生成器对照的已提交祖先」，直接用 `--snapshot-sha HEAD`）；此前「`git show <sha>:<path>` 与当前文件 byte-equal、内容先落一笔再回填 sha」的两笔协议已作废 |
 | 5   | 往 `ledger-baselines.json` 加条目                                                        | 条目**位置**                                                                      | N1b 红。`projectGovernanceArtifacts` 投影成「非-N1-spec（原序）+ `n1LedgerSpecs`（末尾）」，而 `toEqual` 对数组顺序敏感。append 到最末尾会落在四条 `rfc294-*` spec 之后                                                                                                                                                                                                                           |
 | 6   | 改了任何生产 `.ts` 文件                                                                  | `architecture/module-symbol-owners.json` 里**该文件每个符号**的 `signatureDigest` | N1b 红。改一个函数体就会让 `$file` 与它所在的那几个 top-level 符号的签名全变                                                                                                                                                                                                                                                                                                                      |
-| 7   | **新增一条路由**（`registerRoute`）                                                      | `packages/backend/tests/contracts/registry.ts` 的 `ENDPOINTS`                     | RFC-317 T52「运行期预言」+ `api-contract-coverage` 双红。RFC-329 PR-B 实撞：加了 `GET /api/workgroup-tasks/pending` 忘了登记，backend shard 2/4 双 OS 红                                                                                                                                                                                                                                          |
+| 7   | **新增一条路由**（`registerRoute`）                                                      | `packages/backend/tests/contracts/registry.ts` 的 `ENDPOINTS`                     | RFC-317 T52「运行期预言」红。RFC-329 PR-B 实撞：加了 `GET /api/workgroup-tasks/pending` 忘了登记，backend shard 2/4 双 OS 红                                                                                                                                                                                                                                          |
 | 8   | **任何让文件行数变化的改动**（含**纯加注释**）                                           | `architecture/background-jobs.json` 的 `ambientWiringEntries`                     | N1b 红。ambient wiring 把每个 `registerRoute` 记成 `...#registerRoute:<line>`，行号进 id。RFC-329 PR-B 实撞：给一条路由加 7 行注释，后面每条的行号全挪                                                                                                                                                                                                                                            |
 
 ### `bun run architecture:write` 在多人共享工作树上**不能跑**
@@ -3034,7 +3036,7 @@ push 之前想一句：「上一个 commit 有没有留 allowGrowth？」——�
 `packages/{backend,shared,frontend}/src/**/*.{c,m}ts{,x}`（`census.ts` 的 `walkTsFiles` /
 `packageSrcUnits`）、`sourceDigest` 额外吃的 `.dependency-cruiser.cjs` 与 `scripts/depcheck.ts`，
 外加 `packages/backend/tests/architecture/rfc294-canonical-manifests.test.ts`——只有它被
-`upsertCanonicalGuard` 从磁盘现采（连行数一起写进 `guard-manifest.json`）。四份 governance
+`upsertCanonicalGuard` 从磁盘现采。四份 governance
 artifact 的其余部分是**已提交种子 + 投影**（`readSeedJson`）。也就是说别人的在制品若全落在
 `tests/`（除上面那一个）/ `docs/` / `design/` / `e2e/` / 未追踪的新测试里，**直接在真实仓库跑
 生成器是安全的**，不必绕。判据一行：
@@ -3878,8 +3880,8 @@ Bun 按路径确定性分配，每个文件仍恰好跑一次，覆盖面不变�
 整笔重来。bun:sqlite 把它抛成 `SQLiteError: database is locked`，字面上和「超时了」一模一样，
 极易误诊成「锁竞争，加大 timeout 就行」。
 
-所以本仓的写事务一律走 `dbTxSync`（`packages/backend/src/platform/persistence/sqlite/txSync.ts`），它用
-`{ behavior: 'immediate' }` 让 `BEGIN IMMEDIATE` **在取读快照之前**就预占 writer——拿不到就
+所以本仓的写事务一律走 `databaseSessionFor(db).transaction`（`packages/backend/src/platform/persistence/databaseTransaction.ts`），
+它在 SQLite 上发 `BEGIN IMMEDIATE`，**在取读快照之前**就预占 writer——拿不到就
 老老实实等 `busy_timeout`，永远不会走到升级失败那条路。裸 `db.transaction(fn)` 是 deferred，
 **哪怕回调体完全同步**也照样有这个洞。
 
@@ -4225,9 +4227,9 @@ SQLite 会话是进程内单写者租约 + `BEGIN IMMEDIATE`，它串的是**事
 
 - 判定某处「SQLite 表达不出、只能 PG 测」之前，先看**读是不是在事务外**；是的话这个判断错了，
   两个引擎都要测。
-- `holdAggregateRoot` 这类「占住聚合根撑开窗口」的手法在这条路径上**用不了**：SQLite 的
-  `dbTxSync` 一旦检测到别人的显式事务开着就直接抛 `CrossContextTransactionError`
-  （`src/platform/persistence/sqlite/txSync.ts` 的 `dbTxSync` 入口）——占住中立事务不是把参与者挡住排队，是**把它打死**。
+- `holdAggregateRoot` 这类「占住聚合根撑开窗口」的手法在这条路径上**用不了**：SQLite 上事务外的
+  任何一条语句一旦撞见别人的显式事务开着就直接抛 `CrossContextTransactionError`
+  （`src/platform/persistence/sqlite/databaseClient.ts` 的 `guardForeignStatements`）——占住中立事务不是把参与者挡住排队，是**把它打死**。
   这类路径要找两个引擎都成立的确定性交错点（例如注册的策略回调，两侧都恰好 await 它一次）。
 
 ## 守卫的 `absent` 锚点只写强侧的字面量，会把「换个名字做同一件事」误判成「没做」（2026-09-07 实撞）
@@ -4311,7 +4313,7 @@ bun test --isolate --randomize --seed="$BUN_TEST_SEED" --shard=N/M …
 执行，于是本仓所有**进程级全局态**都会互相踩：
 
 - `routes/registry.ts`（RFC-640 起 `platform/http/routeRegistry.ts`）的路由元注册表——`rfc305-architecture-lock` 在 `beforeEach`/`afterEach`
-  里 `resetRouteMetaRegistry()`，会把并发跑着的 `rfc190-overview-route` 刚 `createApp` 建好的
+  里清空它，会把并发跑着的 `rfc190-overview-route` 刚 `createApp` 建好的
   注册表清空，后者当场 `declared operation has no mounted binding`；
 - `db/providerSchema.ts` 的 `activeProvider`——`createPostgresqlDatabaseClient()`
   （**生产代码**，`postgresqlDatabaseClient.ts:307`）会把它翻成 `postgresql`，并发跑的 SQLite
@@ -4448,6 +4450,9 @@ owner 一个没动。同理：改注释、调整 import 顺序、prettier 重排
 发现不符时，**把原句留着、在后面追加更正**，别直接删——删掉会连同「这里曾经骗过人」这个信息一起丢掉。
 
 ## `dbTxSync` 在 PostgreSQL 上是**静默 no-op**：写既不落库也不报错（2026-09-08 实测）
+
+> **2026-12-23 更正（RFC-735）**：`dbTxSync` 没有生产读者，已删除；业务写事务一律走
+> `databaseSessionFor(db).transaction`，两个引擎同一条路。下面记的是它还在时的事，教训对任何同步写法仍成立。
 
 `dbTxSync` 是 bun:sqlite 的同步事务面。把它跑在 PostgreSQL 客户端上时——PG 客户端是
 drizzle 的 **sqlite-proxy**，它的 `transaction` 是**异步**的——`dbTxSync` 拿到一个
@@ -5225,7 +5230,7 @@ epoch-2 给已有表加列时，在 owner contribution 中追加可空列或字�
 - **后台清扫 loop 写 node_run / task 前必须过「活跃驱动门」`isTaskActive`**（先例 `lifecycleRepair/helpers.ts` `schedulerLivenessGate`）。RFC-230 事故：周期孤儿回收器是唯一绕过这道门的后台写者，且判活口径是 `pid === null ⇒ 进程已消失`——而 wrapper（git/loop/fanout）记账行**永不写 pid**（`pid` 全仓唯一写点在 `runner.ts` spawn 之后），于是内层跑超 60s 宽限期的 wrapper 被误判成孤儿翻 `interrupted`，收尾撞终态守卫→整任务 `scheduler error` 失败，还顺带伪造出 S3「任务在跑但节点全终态」卡死现场。**通用规律：新增一类 run / 行时先问「它的活性证据从哪来」**——没有进程 ≠ 已经死了，容器类行的活性委派给内层行，最终才落到真实进程或真实驱动；证据缺席一律判活（误收=打断活任务，漏收=残骸多活到开机清扫，代价不对称）。
 - **注入式判据 = 真实判据零覆盖**：`isGone`/`probe` 这类注入 seam 让生产口径永远走不到测试里（`design/test-guard-audit-2026-07-21/01-gaps.md` 的 `B2-lifecycle-1`/`M1-lcov-4` 记过、RFC-230 兑现）。注入的是**探针**（pid 是否活）而非**判据**（这行是否该被判死）——判据必须有直测。
 - **settings 里的一个数字要真正生效，得穿过三段漏斗，少一段就是「保存了但没用」的假门**：①`resolveLaunchRuntimeConfig`（config.json → `StartTaskDeps`）、②`runtimeConfigOpts`（deps → `RunTaskOptions`，start/resume/retry 三处 kick 共用）、③RFC-243 的 `buildChildDeps`（父调度器 opts → 子任务 deps）。**同一形状的漏接线已经犯过三次**：RFC-108 的 `defaultPerNodeTimeoutMs`（节点根本没有超时上限）、RFC-103 的 `maxConcurrentNodes`（生产恒走默认 4）、RFC-266 的 `multiProcessSubprocessConcurrency`（扇出并发恒为 4，且**前端有输入框、schema 有字段、调度器有消费点**，三头都在、中间全断，所以从任何单点看都像接好了）。判据：加 config 键时**先写「三段都出现」的源码锚点断言**再写实现（`rfc103-launch-config-passthrough.test.ts` 是现成的落点）；review 别只看「调度器读没读」。
-- **同一漏斗的第四次事故，形态变了：漏的不是数字，是「服务对象」**（RFC-269，2026-08-10 实机验收挖出）。`CodeHostConnectionsService` 只在 `mountCodeHostRoutes` 里就地构造，**全仓没有任何生产路径把它注进调度器**：`buildStartTaskDeps` 没有、`StartTaskDeps` 连字段都没声明、`buildChildDeps` 也没有。于是 `code-host-call` 节点在**任何**真实任务里恒定 `code-host-not-configured`，与「管理员根本没配」完全同形——实测连接已配好、设置页「测试连接」返回 ok，节点照样失败。**两个放大因素**：①兄弟参数（`maxConcurrentCodeHostCalls` / `codeHostRequestTimeoutMs`）都老老实实穿过了三段漏斗，从代码上看这一族「显然接好了」；②整套 RFC-269 单测全绿，因为它们都直接调 `executeCodeHostCall` 并**自己注入** connection，没有一条断言走「从磁盘取凭据」那一段。**判据升级**：漏斗断言不能只覆盖标量配置键——凡是节点执行要用的**依赖对象**（凭据服务、探针、外呼客户端）同样要有「不注入时也能拿到」的直测；`opts.x?.foo() ?? null` 这种写法一旦 `x` 恒为 undefined，读起来像「自跳过」，实际是「功能整条没接」。本次修法是收成**一个**懒解析点（`resolveCodeHostConnectionsFromKeyFile`，注入优先、只读密钥文件不创建），而不是去补第十五处展开点。
+- **同一漏斗的第四次事故，形态变了：漏的不是数字，是「服务对象」**（RFC-269，2026-08-10 实机验收挖出）。`CodeHostConnectionsService` 只在 `mountCodeHostRoutes` 里就地构造，**全仓没有任何生产路径把它注进调度器**：`buildStartTaskDeps` 没有、`StartTaskDeps` 连字段都没声明、`buildChildDeps` 也没有。于是 `code-host-call` 节点在**任何**真实任务里恒定 `code-host-not-configured`，与「管理员根本没配」完全同形——实测连接已配好、设置页「测试连接」返回 ok，节点照样失败。**两个放大因素**：①兄弟参数（`maxConcurrentCodeHostCalls` / `codeHostRequestTimeoutMs`）都老老实实穿过了三段漏斗，从代码上看这一族「显然接好了」；②整套 RFC-269 单测全绿，因为它们都直接调 `executeCodeHostCall` 并**自己注入** connection，没有一条断言走「从磁盘取凭据」那一段。**判据升级**：漏斗断言不能只覆盖标量配置键——凡是节点执行要用的**依赖对象**（凭据服务、探针、外呼客户端）同样要有「不注入时也能拿到」的直测；`opts.x?.foo() ?? null` 这种写法一旦 `x` 恒为 undefined，读起来像「自跳过」，实际是「功能整条没接」。本次修法是收成**一个**懒解析点（`resolveCodeHostConnectionsFromKeyFile`，注入优先、只读密钥文件不创建；后来凭据服务改由 bootstrap 装配一份交给任务运行时，这个函数已随 RFC-735 删除），而不是去补第十五处展开点。
 - **daemon 级单例 + resize-on-read 的限流器，漏传参数不是「保持原值」而是「倒灌默认值」**：`getNodePoolSemaphore(db, kind, opts.x ?? 4)` 在每次 `runTask` 都会把共享实例 resize 成传进来的值，于是**任何**没带上该键的 runTask 调用方（RFC-266 差点漏掉的 `buildChildDeps`）都会把管理员配置的上限静默改回默认——影响的是**整个 daemon**，不只是那一个任务。凡是「读的时候顺便 resize 共享对象」的设计，都要把「所有调用方都必须带值」写成测试，而不是靠 `?? 默认值` 兜底。
 - **deps 链字段改名必须枚举全部承载类型——spread 透传会把留旧名的键静默丢在边界外**（RFC-282 C1 实测，2026-08-12）：把 `RunTaskOptions.opencodeCmd` 改名 `binaryOverride` 时漏了上游 `StartTaskDeps`/`FusionDeps`/daemon auto-resume deps 三个载体，而 task.ts 的透传写法是 `...(deps.opencodeCmd ? { opencodeCmd: deps.opencodeCmd } : {})`——**spread 进目标类型不触发 excess property check**，tsc 全绿、键在 RunTaskOptions 门口静默蒸发，表现为 mock 二进制失联、测试任务走真 opencode 超时 failed。三段漏斗族的第五形态：前四次是「键没接」，这次是「键改名后旧名残段照跑」。判据：改名 deps 字段时 `grep -rn "旧名"` 必须清零到只剩围栏内合法使用，**顶层载体类型改名后让 tsc 把全部断链显形**（错误驱动清零），且靠真子进程 e2e（mock 头必须真被 spawn）兜底——纯 mock 单测抓不到这层。
 - **「改了设置不生效」多半不是没接线，而是只在启动时读**：共享限流器支持热 resize（`util/semaphore.ts` 增容会 drain 排队者、缩容不抢占），但 RFC-266 之前唯一的 resize 调用方是 `runTask` ⇒ 新值要等下一个任务启动才套上，没有新任务就永远不生效。定式：daemon 级可变配置在 `PUT /api/config` 里就地生效（`routes/config.ts` 已有 RFC-233 `setMode` 的线性化点先例，写在 `applyConfigPatch` **之后**，写盘失败不得留下"已按新值放行"的既成事实）；per-task 的实例要热生效则必须先有 daemon 级注册表（`taskFanoutPools.ts`，生命周期照抄 `taskWriteLocks.ts` 的「gc 只许 runTask finally 调 + idle 守卫」，否则删了再建会把一个池裂成两个、任务以双倍并发跑）。
@@ -5712,7 +5717,7 @@ mediaType、`a.b` 形态的任何 ref）取文案时，在数据侧显式带一�
 
 - **框架自己管理的 worktree 不是「开发者的 checkout」——宿主的 git 偏好会改写它写进去的字节**：Git for Windows 默认 `core.autocrlf=true`，checkout 时把 LF 换成 CRLF。对开发者那是便利，对本平台是**数据被改写**：agent 往 worktree 里写字节、框架提交并重新物化、那些字节再作为端口值 / 喂给下一个节点的 diff / 模型读到的文件内容离开。实测形态是一条 e2e 断言看着莫名其妙——写进 `...\n`、读回 `...\r\n`。凡框架代管的仓库操作，`core.autocrlf=false` + `core.eol=lf` 要和 `core.longpaths` / `core.hooksPath` 一样用 `-c` 钉在**唯一那处** leading args 里（第二个注入点就是两份同规则漂移的由来）。**通用判据**：任何「平台写进去、平台再读出来、读出来的东西会流向别处」的存储，都要问一句「中间那层会不会替我改写字节」。
 - **注释里讨论某个字面量，会把「数一数它出现几次」的守卫弄假**：本轮撞了两次——`process.kill(pid,'SIGTERM')` 与 `core.autocrlf` 都在注释里被大段解释，于是 `source.match(/…/g).toHaveLength(1)` 数到 2。守卫要先剥注释再计数；而这类计数式断言本身是有价值的（它锁的是「只有一处注入点」），不该因此改成宽松的 `toContain`。
-- **`GIT_CONFIG_GLOBAL` 指向宿主 null 设备（win32 `NUL`）会打死 git-for-Windows 的每一条命令**：为隔离全局配置把 `GIT_CONFIG_GLOBAL` 设成「null 设备」是标准手法，但 git-for-Windows 是 MSYS2 构建——它认 POSIX `/dev/null`，**不认 Windows `NUL` 设备当配置路径**（把 `NUL` 当普通文件名去 `access()`，报 `fatal: unable to access 'NUL': Invalid argument`）。于是密封环境里每条 git 都失败，最毒的下游是 opencode 用 git 探测 worktree 失败 → 落 `global` 项目 / worktree=`/` → verified session 的 `path` 不再是 `""` → 身份校验在 `/path` 拒（RFC-254 续三十五，是 Windows verified 路径彻底不可用的元凶，且被上层 `mismatch` 兜底码掩盖）。**判据**：喂给 git 的「空配置路径」一律用 host 无关的 `/dev/null`（`platformExec.ts:GIT_NULL_CONFIG_PATH`，POSIX/win32 通吃），**别**复用宿主 null 设备常量（`nullDevice()`＝win32 `NUL`）——后者只适合 `git diff --no-index -- NUL`（git 对 diff 空侧特判 NUL）与真正的 stdout/stderr 重定向。真机对照实证：`GIT_CONFIG_GLOBAL=NUL` 失败、`/dev/null` 与空文件均成功。
+- **`GIT_CONFIG_GLOBAL` 指向宿主 null 设备（win32 `NUL`）会打死 git-for-Windows 的每一条命令**：为隔离全局配置把 `GIT_CONFIG_GLOBAL` 设成「null 设备」是标准手法，但 git-for-Windows 是 MSYS2 构建——它认 POSIX `/dev/null`，**不认 Windows `NUL` 设备当配置路径**（把 `NUL` 当普通文件名去 `access()`，报 `fatal: unable to access 'NUL': Invalid argument`）。于是密封环境里每条 git 都失败，最毒的下游是 opencode 用 git 探测 worktree 失败 → 落 `global` 项目 / worktree=`/` → verified session 的 `path` 不再是 `""` → 身份校验在 `/path` 拒（RFC-254 续三十五，是 Windows verified 路径彻底不可用的元凶，且被上层 `mismatch` 兜底码掩盖）。**判据**：喂给 git 的「空配置路径」一律用 host 无关的 `/dev/null`（POSIX/win32 通吃），**别**复用宿主 null 设备常量（`nullDevice()`＝win32 `NUL`）——后者只适合 `git diff --no-index -- NUL`（git 对 diff 空侧特判 NUL）与真正的 stdout/stderr 重定向。真机对照实证：`GIT_CONFIG_GLOBAL=NUL` 失败、`/dev/null` 与空文件均成功。
 - **win32 上「每次运行新拷一个大 `.exe` 再执行」会与 Defender 实时扫描竞争 → 服务端间歇瞬退，且 exec 层修不干净**：RFC-224/227 每次运行把 175MB 的 opencode 二进制新拷进私有密封目录再 exec；Defender（真机默认 ON）在拷贝落盘瞬间开始扫描并持锁，撞进扫描窗口就死——`Bun.spawn` 有 pid、是**进程瞬退**（exit code **5=ACCESS_DENIED**/段错误、零输出），launcher 见服务端 stdout 流关闭无 listen 行 → `bootstrap-failed`（易误判慢启动/超时）；死在 bootstrap 后半段时其半成品 store 还会连累 post-run scrub 报 `store-unsafe`。**关键教训：这不是单纯的「image-map 那一刻」竞争，exec 层挡不住**——真机实证两条 exec 层手段都不够：①`--version` 预热（先 exec 同一文件把扫描喂饱再跑 serve）②「瞬退即有界重生 spawn」——**组合起来 12 次只到 6 done（~50%）**，因为 Defender 也会在 serve **运行期**（bind socket / 落 store / JIT 新代码路径，都是 `--version` 覆盖不到的访问）把进程杀在**已过 image-map、尚未 listen** 的中段。孤立的 fresh-copy exec 重试探针会 12/12 收敛，但那只证明了 image-map 一层、不代表整条 serve 启动。**判据 + 正解**：Windows 上「写完可执行文件立刻 spawn」间歇 exit 5/段错误＝ AV 扫描窗口，但**别在 launcher 里堆 exec 层重试/预热**（治标、加延迟、脏敏感核心、真机只到 ~50%）；可靠解只有一条——**ops：对密封根目录 / 密封二进制加 Windows Defender 排除**（零代码、彻底，AV-vs-构建产物的标准做法）。曾并列的「②架构：密封二进制按内容摘要缓存复用、让 Defender 只扫一次」**已被真机证伪（RFC-254 T41，见下条）**：Defender 是每次进程加载期拦杀，不因「同一文件扫过一次」放行后续 exec。注：上述 ~50% 是**连发 10+ 次紧循环**的压测值（磁盘持续被 10×175MB 拷/删 + 持续 AV 压力），生产任务间隔拉开（模型调用本身数十秒）后实际失败率应低得多。（RFC-254 续三十五/续三十六记为唯一已知 win32 可靠性缺陷，见 `audit-backlog.md`。）
 - **RFC-254 T41 真机证伪「内容寻址缓存能免扫」（ARM64 + opencode 1.18.13 + glm-5.2）**：上一条设想的「②架构：按源 digest 内容寻址、跨 run 复用同一份密封 `.exe`（每次 exec 前 + launcher spawn 前均重哈希＝安全等价）」已完整实现并四门全绿（POSIX 逐字零影响、win32-gated），但**对本缺陷无效**——把**同一份已落盘的缓存 `.exe` 反复 exec**，`serve` 仍 ~⅕–⅓ **零输出秒退**（30s 窗口 8 次探针：5 listen / 3 `EXITED-NO-LISTEN lines=0`；**密封目录 vs 未密封目录 4/5 vs 4/5 完全同率** ⇒ DACL/位置/文件名皆非因，先前「reuse 版 bootstrap-failed ×2 / disable 版 done ×1」实为同一 ~⅓ flaky 的抽样噪声）。即 Defender 在**每次进程加载期**拦杀镜像、**不因「扫过一次」放行后续 exec**，「只扫一次」前提不成立。有界 respawn 重试（4 次/launch）实测 10 launch 9 成，但仍有「连杀一簇」漏网（印证上面 exec 层 ~50% 老结论：retry 不是可靠解）。**结论**：内容寻址缓存**已连同其测试一并撤销**（不解本缺陷、且给 RFC-227 信任核心平添复杂度）；win32 verified 冷启动可靠性的**唯一确定解＝部署侧 Defender 排除**，operator 执行（需管理员）：`Add-MpPreference -ExclusionPath '<appHome / 密封根>'`（可加 `-ExclusionProcess 'opencode.exe'` 作补充）。此项应写进 Windows 部署文档作「装机必备」。
 
@@ -5881,7 +5886,7 @@ mediaType、`a.b` 形态的任何 ref）取文案时，在数据侧显式带一�
 - **视觉基线的 darwin 侧对「palette 滚动容器底部的新条目」不稳定**：RFC-243 给 node picker 新增 CALLS 分区后，本地 `bun run test:visual` 对 `workflow-editor-1536-three-rail-light` / `1179-palette-light` 时绿时红，diff 图显示**只有 CALLS 两条目**有文字位移重影（约 3.3k~3.8k 像素、ratio 0.01），页面其余部分逐像素一致——底部条目受滚动位置/字体加载时序影响。**ubuntu（CI 权威门）稳定绿**，故未改 spec；再有人在 palette 末尾加分区且撞到同一抖动，正解是截图前显式把 palette 容器 `scrollTop=0` 或对该区域加 mask，而不是抬阈值。
 
 - **只挂 `setInterval` 的后台清理循环 = 在「重启比周期还频繁」的部署上一次都不会执行**（2026-08-21 生产实测，RFC-311 余项）：某生产跑 v0.18.11（**已含**事件归档的字节水位 `765910a3`），`node_run_events` 仍长到 78.6 万行 / 1.72GB。水位算法本身没问题——把开发库按同形放大到 78.6 万行 / 2.6GB 实测，归档器一拍削 20 万行、4 拍收敛到 20 万行 / 389MiB，单拍 1151 条语句里只有 2 条 >50ms。**问题全在装配**：`startEventsArchiver` / `startTaskArchiveSweeper` 都只挂了 `setInterval(1h)`、没有 boot 首拍，而那台 daemon 发版/重启比一小时更勤，于是两个「给库体积封顶」的执行者形同虚设，表只涨不缩。三条定式：
-  ① 凡是**给某个无界资源封顶**的周期任务，boot 也要跑一拍（延迟 30s 让迁移/备份/恢复/巡检的开机风暴先过去，见 `platform/background/daemonCadence.ts` 的 `MAINTENANCE_BOOT_FIRST_PASS_DELAY_MS`；纯扫描类如 lifecycle 巡检 5s 即可），并且 `stop()` 要连未触发的首拍一起撤——否则 DB 关掉之后定时器还会去碰它。
+  ① 凡是**给某个无界资源封顶**的周期任务，boot 也要跑一拍（延迟 30s 让迁移/备份/恢复/巡检的开机风暴先过去，见 `platform/background/maintenanceSchedule.ts` 的 `catchUpDelayMs`；纯扫描类如 lifecycle 巡检 5s 即可），并且 `stop()` 要连未触发的首拍一起撤——否则 DB 关掉之后定时器还会去碰它。
   ② 周期循环的配置一律**每拍热读**（`() => loadConfig(Paths.config)`），别读 boot 快照。`startWalCheckpointLoop` 曾经是快照，且 `intervalMs<=0` 时直接返回空 handle、**进程里连 timer 都不存在**：把 `walCheckpointIntervalMs` 从 0 改成 600000 之后不重启 daemon 永远不生效，而现象只是「-wal 照涨」，没有任何日志指向真凶。
   ③ 这类洞**单元测试天然抓不到**——既有用例都直接调 `archiveEvents()` / `runTaskArchiveSweep()`，跳过了装配层。判据必须写在 ticker 上（「boot 后 N ms 内跑了第一拍」「stop() 撤得掉未触发的首拍」「0→N 不重启即生效」），见 `tests/rfc311-maintenance-boot-tick.test.ts`。
   排查同类现象（「某个清理器为什么没生效」）的第一顺位不是算法，是**这个循环有没有机会跑过**：查 daemon 连续在线时长（`grep 'lock acquired' logs/daemon.log`）与该循环自己的 INFO 行是否出现过。
@@ -6606,10 +6611,6 @@ dev-auth 7460。**`--filter` 不做联动**——某个包因 EADDRINUSE `Exited
 - **写样本时避开其它守卫的 needle**：文件路径、退役标识符、错误码字面量这类高辨识度
   字符串最容易撞。拿不准就用一个明显与本守卫无关的名字。
 - 反过来看这也是钉死清单的价值实证：**一个纯属巧合的字符串**都能让它发现有东西变了。
-
-**另一条同批教训**：脚本按行拼接进去的代码不过 prettier。`bun run format` 修完之后
-**必须重算机器账本**——`architecture/guard-manifest.json` 记了每个守卫的 `lines`，重排
-会让它漂移。顺序固定为：改代码 → format → 重算账本 → 再跑门禁。
 
 ## 棘轮用 `<=` 会留下「免费槽位」（RFC-317 T18 实测，2026-08-23）
 
@@ -7473,10 +7474,32 @@ mirror: git fetch --all --prune          # 不带 --tags
    再配一半反向断言（「组件接得住时必须闭嘴」），否则判据退化成恒报也照绿。
 3. **`corpusScanner` 是按 AST 自动判定的**，不是自己填的：只要调了 `readdirSync` / `globSync` /
    `guardTestFiles` 等枚举语料的函数（`census.ts:482` 的 `CORPUS_ENUMERATION_CALLEES`）就算，
-   躲不掉。清单里 `runner` 按所在包填（前端 36 条全是 `vitest`，后端是 `bun`）。
+   躲不掉。清单里 `runner` 按所在包填（前端的全是 `vitest`，后端是 `bun`）。
+4. **`keep` 要写明这条守卫为什么留着**（RFC-735，RFC-733 design §1.4）。长期的写 `{ kind: 'lasting', invariant }`，`invariant` 从同一个
+   JSON 的 `invariants` 里挑；名单是封闭的，真是新的不变量才加一条（一句话加出处）。过渡期的写 `{ kind: 'temporary', protects, retireWhen,
+   replacedBy }`，`retireWhen` 三选一：`pathGone`、`countZero`（`counts.json` 的 `max`）、`rfcDone`（`design/plan.md` 的状态）。
+   `rfc317-architecture-ledgers` 核对：名单与守卫两个方向都对得上；长期的结构守卫（`ast` / `source-text` / `regex`）必须有负对照；退役条件
+   已满足而该行还在就红。只说“旧东西不得回来”的守卫先找更一般的规则：有就不写这条守卫，没有才是长期的，别拿 `pathGone` 当退役条件。
 
 **动手顺序**：先写守卫 + 语料下限 + 负 fixture → `bun test ./tests/architecture/` 全绿 →
-再 append 清单条目（`lines` 按实际行数填）→ 再提交。反过来先提交必然红一轮。
+再加清单条目（按文件路径排序，`keep` 写明留着的理由）→ 再提交。反过来先提交必然红一轮。
+
+## 后台的名字与操作都要有生产读者，红了先问“今天由谁做这件事”（RFC-735，2026-12-23）
+
+`architecture/counts.json` 里三个数是 0：没有生产读者的导出（`exported-names-nobody-reads`）、没人取的第二个名字（`second-names-nobody-takes`）、
+端口 / 服务 / 类上没有生产调用的操作（`operations-nobody-calls`）。测试不算读者；`scripts/` 与 `e2e/` 算。`rfc735-export-readers`、`rfc735-operation-callers` 会点名。按这个次序判：
+
+1. **没有人用**：连同实现、以及只证明它的用例一起删。
+2. **只有测试在用，而生产里另有一份在做同一件事**：让测试改测生产的那一份，再把生产改坏一处，看它是否变红。测试写得再全，测的是产品从不运行的副本就不是保护。
+3. **测试需要它来布置数据**：放 `tests/helpers/`，用生产自己也在用的东西拼。
+4. **进程级的状态，只有测试要清或要设**：名字以 `ForTests` 结尾，写进 `rfc735-export-readers` 的名单。
+
+删名字时容易漏的几处：
+
+- **按被删的名字 grep 找不全要改的测试**：守卫的名单、`counts.json` 的实测、“这个文件还有没有人 import”都会因此变。改完把 `guard-manifest.json` 列出的守卫全部跑一遍。
+- **比较“两个名字是同一个对象”的断言**，第二个名字去掉之后变成自己比自己，永远是绿的，要一起删。
+- **文字锁的主语要是产品文件**：函数搬进 `tests/helpers/` 之后，原来读源码文本的断言会跟着去读夹具，看起来还在，实际什么也没有保护。
+- **计数只看语法**：同名的成员会互相遮住（`list`、`close`），所以操作的那个数只抓名字唯一的；端口上新加一个常见名字的方法时，自己确认有生产调用。
 
 ## 共享工作树上「改完账本再去跑测试」有一个窗口，别人会在窗口里覆写你的文件
 
@@ -7766,7 +7789,7 @@ refresh/pin，是 review §A3 改协议的直接理由。
 接一类新 ACL 资源要同步的登记点（RFC-330 逐条实撞）：shared `ACL_RESOURCE_TYPES`、schema
 `resource_grants.resource_type` 枚举、`ACL_TABLES`、`OWNER_NAME_UNIQUE_PARTITIONS`（有 owner×name
 唯一索引的才登记；分区列写在描述符里）、`routes/resourceAcl.ts` 的 `ACL_PERMISSION_PREFIX`、
-`rfc099-acl-endpoints-matrix` CASES、`api-contract-coverage` 的精确 `/acl` 清单、`contracts/registry.ts`、
+`rfc099-acl-endpoints-matrix` CASES、`contracts/registry.ts`、
 `rfc329McpSurfaceLedger.ts` 叶子（GET `not-in-scope` / PUT `never`）+ `ledger-baselines.json` 的
 `allowGrowth`。路由上的成员 / 协作面**别挂类型专属权限点**（`development-missions:*`）——
 `rfc317-permission-domain-ownership` 的泄漏账本只减不增，用 `tasks:update` 这类通用点。
@@ -8572,7 +8595,7 @@ SQL 路径（`db.all(sql…)` 取代类型化 builder）、为 `numericFromRawRo
 `packages/backend/tests/architecture/census.ts` 的 `GUARD_FILE_NAME_PATTERN` 按**文件名**匹配
 
 ```
-architecture|boundary|ratchet|lock|guard|invariants|preflight|callsite|extinction|interlock
+architecture|boundary|ratchet|(?<![bc]|dead)lock|guard|invariants|preflight|callsite|extinction
 ```
 
 （`tests/architecture/` 目录下的所有测试无条件算守卫，目录本身就是声明）。命中即必须登记进
@@ -8597,9 +8620,6 @@ import {
 const u = sourceUnit(relPath, readFileSync(abs, 'utf8'))
 // corpusScanner / minCorpusFiles / assertsAbsence / negativeFixture 全从这四个函数取
 ```
-
-`lines` 是 `text.split('\n').length - 1`，且必须**在 prettier 跑完之后**取——先登记再排版，
-排版改了行数就又红一次（本轮为此多推了一轮）。
 
 ## 守卫按「文本里提到谁」计数时，你的**注释**就是它的输入（第三次实撞，2026-09-10）
 
@@ -8643,7 +8663,7 @@ architecture-correct 的落位要 +6 边 / +5 例外 / +2 符号主，外加一�
 
 已有一条老教训写着「落盘前只跑 `tests/architecture/` 不够，源码锁守卫散在 `tests/` 根下」。本轮
 照做了——按 `GUARD_FILE_NAME_PATTERN` 的关键词
-（`architecture|boundary|ratchet|lock|guard|invariants|preflight|callsite|extinction|interlock`）
+（`architecture|boundary|ratchet|(?<![bc]|dead)lock|guard|invariants|preflight|callsite|extinction`）
 从 `tests/` 根下挑出 99 个文件跑，全绿，推上去仍然红了一格：
 `tests/rfc331-task-execution-topology.test.ts` 的 `REGISTERED_PREEXISTING_DEEP_IMPORTS` 账本。
 
@@ -8987,7 +9007,7 @@ RFC-359 把 `rfc164-workgroup-room` 迁到双引擎之后，PG 侧稳定红一�
 它说明那个 describe **根本没吃 provider 作用域**：双跑了一遍，两遍测的还是原来那一个引擎。
 两种成因都实撞过：
 
-- **纯函数 describe**（`resolveMentions` 那种，一行 DB 都不碰）被整文件包进去了——白开一个
+- **纯函数 describe**（`mentions` 那种，一行 DB 都不碰）被整文件包进去了——白开一个
   PostgreSQL 库跑字符串断言。处置：这类保持普通 `describe`，只包真的要库的那几块。
 - **模块级夹具**：`let h: Harness` + 模块级 `beforeEach` 里 `h = await harness(scope)`——
   钩子在 describe 外面，看不到 `scope`，当场 ReferenceError。处置：夹具先上提进 describe。

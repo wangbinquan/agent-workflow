@@ -982,7 +982,8 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
      归 W5。确属合同的，修订 design §3.1 的目标 DAG 并写明理由。
   8. 其余待迁单例 3 条（技能启动复核 2、旧测试库夹具 1）改为组合根构造。
 - **退出门**：全部可由架构报告判定，覆盖全仓。
-  - `legacy-horizontal-files`、`legacy-service-implementations`、`public-surface-deviations`、`cross-context-internal-file-pairs` 都为 0；
+  - `legacy-horizontal-files`、`legacy-service-implementations`、`public-surface-deviations`、`cross-context-internal-file-pairs` 都为 0
+    （前两个计数的对象已不存在，计数随 RFC-735 删去；旧目录不得回来由 `rfc317-module-boundary` 的顶层名单管）；
   - `off-dag-offered-file-context-pairs` 只剩归 W5 的一条，或与修订后的 DAG 一致；
   - `architecture/module-singleton-exceptions.json` 的 `pending` 为空；
   - RFC-552 的 `public/operations` 入口清单里没有“带后继的旧债”；
@@ -1647,7 +1648,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 
 
 2026-12-06 补充（[review-2026-12-06](./review-2026-12-06.md) F38、R26）：W9-D 收口还要写明目标树之外剩余目录的终态——`db/`（归 `platform/persistence` 或显式保留）、
-`config/`（归 `platform/configuration`）、`cli/` 与顶层入口（`server.ts` 的挂载表、`main.ts`、`embed.ts`）——并纳入一个计数（扩 `legacy-horizontal-files` 或另立一项）。
+`config/`（归 `platform/configuration`）、`cli/` 与顶层入口（`server.ts` 的挂载表、`main.ts`、`embed.ts`）——并纳入一个计数（扩 `legacy-horizontal-files` 或另立一项）。（结果：没有另立计数，由顶层恰好五个名字的名单代替，RFC-733、RFC-734；`legacy-horizontal-files` 随 RFC-735 删去。）
 
 2026-12-22（[review-2026-12-22](./review-2026-12-22.md) F66、R56；存量与大小见其 §8 的 G1～G14）：W9-D 分两个 RFC；2026-12-23（RFC-733 设计门之后）把收口再分成结构与清理两半，共三个。
 
@@ -1706,7 +1707,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 | 3 | W4-E8：code-capability 并入 development-automation（[RFC-732](../RFC-732-code-capability-merge/proposal.md)） | **已完成（2026-12-23，`0c6f5235f`、`379b46b64`、`526444634`）**，见 §1.2 |
 | 4 | W9-D 第一步（[RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md)，§4.6） | **已完成（2026-12-23）**，见 §1.2 |
 | 5 | W9-D 的结构一半（[RFC-734](../RFC-734-entry-layer-and-task-rules/proposal.md)，§4.6） | **已完成（2026-12-23）**，见 §1.2 |
-| 6 | W9-D 的清理一半（RFC-735，§4.6） | 进行中：实现已在 scratch 副本里写了大半，三件套随后落档、过设计门再上库 |
+| 6 | W9-D 的清理一半（RFC-735，§4.6） | 进行中：实现与两道门完成，随本次推送上库，等 CI |
 | 7 | W9-D 收口（§4.6） | 1～6 与 W4-E5 第二步全部完成之后，含 AC-18 |
 | 等用户 | W4-E5 第二步：持久、可取消的叙述记录（[RFC-731](../RFC-731-change-narrative-record/proposal.md)） | 2026-12-23 草案已写好，等用户确认它的 proposal §4；不挡 1～6。第 7 项要求它完成，或由用户裁定移出必选范围 |
 | 不归本线 | 发布升级夜跑在 Windows 上恒为浅克隆（RFC-705 的 `69b8b871a`） | 待用户指定谁来修。分片 2/4 的估算与并发上限不必再动：R50 第二步之后，两个语料单元合计峰值由 14～16 GB 降到 7～8 GB（见表后） |

@@ -79,7 +79,7 @@ Task 启动和恢复还核对了 `rfc294-task-execution-compat-oracles.test.ts` 
 | identity-access：本轮审视的用户资料与目录功能                        | `rfc349-identity-access-promise-contract.test.ts` 验证 Promise 与资料写入；`users-service.test.ts` 验证用户名冲突和目录；`auth-routes.test.ts` 验证用户编辑自身 profile/Git identity；`rfc359-w7-catalog-composition-roots.test.ts` 验证双库装配                                                                                                                                                                                                                                    | [资料合同](../packages/backend/tests/module-contract-identity-access.test.ts)：Unicode 名称和 Git identity 投影一致；同值保存零写入；40 用户的重复/缺失 ID 查找一次批读、按首次出现排序；空查找零查询；email 冲突保留原资料                           |
 | system-operations：配置、备份/恢复、资产、迁移、daemon 状态          | `rfc370-application-configuration-binding.test.ts` 验证持久化 receiver、listener ACK 与错误；`rfc359-w8-system-operations-recovery-conformance.test.ts` 验证恢复暂存/取消/失败重试；`rfc359-w9-system-operations-application-assets-conformance.test.ts` 验证规范导出与字节上限；`rfc370-backup-scheduler-drain.test.ts` 验证停止等待；`rfc349-migration-long-transaction-faults.test.ts` 验证迁移中断、数量不符和超时；`rfc370-daemon-runtime-query-bindings.test.ts` 验证状态读取 | [配置装配合同](../packages/backend/tests/module-contract-system-operations.test.ts)：listener 失败隔离；相同描述 key 的实例不串通知；load/preview/apply 各一次；已提交后 reconcile 失败保留配置、停止后续热应用；retention 相等可保存，大于在写前拒绝 |
 
-首次补测时，资源目录的 `getVisibleSummary` 仍逐页寻找目标；RFC-602 已改为一次精确查询，并补命中/缺失时最多一行的真实 SQL 预算。
+首次补测时，资源目录的 `getVisibleSummary` 仍逐页寻找目标；RFC-602 改为一次精确查询，RFC-735 查明它没有调用方，连同它的用例一起删除。
 资源包、融合、蒸馏、备份与迁移已有独立完整流程套件；新增的摘要/参与者/配置测试不能替代这些流程的执行结果。
 
 ### task-catalog
