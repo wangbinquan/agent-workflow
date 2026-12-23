@@ -113,10 +113,11 @@ packages/backend/src/           # 终态：顶层恰好五个名字（2026-12-23
   顶层名单由 `rfc317-module-boundary` 钉住，旧目录不得回来只靠这一条，不再逐个目录写守卫。）
 - **入口层**（2026-12-23，RFC-733 §1.1）：`main.ts` 解析参数并分派；`cli/` 的处理函数是命令行一侧的入站适配器，只取模块的公开合同与平台机制，不 import `bootstrap/`，也不自己开数据库
   （今天还有 `cli/dbCompact.ts`、`cli/migrationReport.ts` 两个，由 RFC-734 改成 bootstrap 交一个做好的函数）。`server.ts` 只有 `bootstrap/` import 它，不是入口：装配的部分归 `bootstrap/`，
-  按请求内容做的三处决定（请求日志与 404 / 页面回落、哪些请求记一条令牌调用、`/api/whoami`）归 `platform/http/` 与 identity-access；`bootstrap/` 里没有代码读请求。
+  按请求内容做的三处决定（请求日志与 404 / 页面回落、哪些请求记一条令牌调用、`/api/whoami`）归 `platform/http/` 与 identity-access。
+  `bootstrap/` 可以把请求往下传，不看它的内容，也不造响应；今天有两处不合（换数据库期间哪些请求照常应答、会话没开时的 503），由 RFC-734 移到 system-operations，之后由守卫钉住。
   `embed*` 归 `platform/embedded/`；构建时生成的那份会点名模块的文件（取路径，不取代码），是“platform 不点名模块”的具名例外。
 - **整文件转出**（2026-12-23，RFC-733 §1.3）只许出现在合同与装配的位置：`public/`、`composition.ts`、`composition/**`、`application/{ports,adapters}` 里给外来合同起的本模块名字，以及三个具名例外
-  （`platform/persistence/persistenceDb.ts`、冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`）。其余 21 个由 RFC-734 解散；位置之外零散转出的名字另计（今天连那 21 个在内 496 个），只减不增。
+  （`platform/persistence/persistenceDb.ts`、冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`）。其余 21 个由 RFC-734 解散；位置之外零散转出的名字另计（今天连那 21 个在内 489 个），只减不增。
 - **不建垃圾桶**：不建 `common/`、`misc/`、`helpers/`；共享物必须有 owner 与 consumer。
 - 兼容岛 `modules/code-capability/` 已由 RFC-732 并入 development-automation（§8）。
 

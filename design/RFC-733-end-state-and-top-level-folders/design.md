@@ -1,6 +1,6 @@
 # RFC-733 设计：W9-D 第一步——终态与顶层目录归位
 
-路径相对 `packages/backend/src/`，用例相对 `packages/backend/tests/`。数字量自 `5810e190e`（调研的基线；§1 的量自八步做完之后的树），重放时以当时的源码为准。调研全文、重放脚本与补丁在本会话的 scratch 里，结论与依据摘入本文。设计门的记录见 §8。
+路径相对 `packages/backend/src/`，用例相对 `packages/backend/tests/`。数字量自 `5810e190e`（调研的基线；§1 的量自八步做完之后的树），重放时以当时的源码为准。调研全文、重放脚本与补丁在本会话的 scratch 里，结论与依据摘入本文。设计门的记录见 §8，实现门见 §9。
 
 ## 0. 本次裁定（按用户 2026-12-04 授权，可推翻）
 
@@ -15,15 +15,15 @@
 7. **引用的品牌只借不造**：collaboration 的两个成员取 task-execution 合同里的品牌类型（它与 source-control 之间没有边）；development-automation 直接收 source-control 的位置参与方；resource-catalog 没有那条边，声明自己需要的一个方法，由参与方满足。
    例外：development-automation 自己的端口把引用存成字符串，因此多三处解码（`infrastructure/crewstation/` 的 `crewstationEvidence.ts`、`crewstationVerification.ts`、`crewstationWorkspace.ts`），逐处登记在品牌守卫里。
 8. **顶层名单进守卫**：`src/` 顶层恰好是八个名字，RFC-734 缩到五个；`bootstrap/` 之外只有 `main.ts` 可以 import 它。以后“旧目录不得回来”只靠这一条，不再逐个目录写守卫。
-9. **八个提交、一次验证、一起推送**（plan §1）。
+9. **八步各一个提交，一次验证、一起推送**（plan §1）。文档、两道门落下的改动与顺带的两处小修（§5 第 5、6 条）各自再成提交。
 
 ## 1. 终态（六条裁定，RFC-734、RFC-735 执行其余）
 
 | 问题                   | 今天（实测）                                                            | 裁定                                                                                    | 判据                                                                                                                                |
 | ---------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| 1.1 入口层             | `cli/` 14 个文件 2,507 行、`main.ts` 553、`server.ts` 890、`embed*` 303 | 目标树多一层**入口**：顶层恰好是 `bootstrap/ cli/ main.ts modules/ platform/`           | 顶层名单 8 → 5（守卫）；`cli/` 里自己开数据库的文件 2 → 0；`bootstrap/` 里读请求的代码 0（守卫）                                    |
-| 1.2 操作目录           | 586 个声明：159 个描述符、423 个 `compatibility`、4 个别名              | `compatibility` 是**常驻形态**，改名 `route`；描述符只在值得的地方要求                  | MCP 工具绑定的非描述符操作：冻结名单 75 条，只减不增；“债”的字样与 `legacy-http.` 前缀为 0                                          |
-| 1.3 转出与闲置导出     | 184 个整份是转出的文件；没有生产读者的导出 6,131 个                     | 转出只许出现在合同与装配的位置；闲置导出只数两类真有代价的                              | 位置之外整份是转出的文件 21 → 0；`counts.json` 三项只减不增：位置之外转出的名字 496、已死的导出 783 → 0、没人用的第二个名字 863 → 0 |
+| 1.1 入口层             | `cli/` 14 个文件 2,507 行、`main.ts` 553、`server.ts` 890、`embed*` 303 | 目标树多一层**入口**：顶层恰好是 `bootstrap/ cli/ main.ts modules/ platform/`           | 顶层名单 8 → 5（守卫）；`cli/` 里自己开数据库的文件 2 → 0；`bootstrap/` 里看请求内容的地方 2 → 0（守卫）                            |
+| 1.2 操作目录           | 586 个声明：159 个描述符、423 个 `compatibility`、4 个别名              | `compatibility` 是**常驻形态**，改名 `route`；描述符只在值得的地方要求                  | MCP 工具绑定的非描述符操作：冻结名单 75 条，只减不增；“债”的字样与 `legacy-http.` 前缀为 0（四个别名也在内）                        |
+| 1.3 转出与闲置导出     | 181 个整份是转出的文件；没有生产读者的导出 6,145 个                     | 转出只许出现在合同与装配的位置；闲置导出只数两类真有代价的                              | 位置之外整份是转出的文件 21 → 0；`counts.json` 三项只减不增：位置之外转出的名字 489、已死的导出 799 → 0、没人用的第二个名字 949 → 0 |
 | 1.4 守卫退役           | 513 行登记，没有退役条件                                                | 每行一个结构化的 `keep`：长期的指向登记过的不变量，临时的写保护对象、退役条件与替代证据 | 没有 `keep` 的行 → 0；退役条件已满足而还在的行 = 0；长期的结构守卫都有负对照。由登记表自己的守卫判                                  |
 | 1.5 测试边界（D20）    | 3,439 个测试文件里 2,019 个 import 模块内部，569 个伸进两个以上模块     | 测试可以 import 它所测模块的内部；第二个模块经公开合同、装配或 `tests/helpers/` 取      | 报告里的一个数，每次对账核对，**不设上限**                                                                                          |
 | 1.6 `*Entry.ts`（R44） | 模块的 `infrastructure/` 里 11 个，全在 collaboration                   | 保留这种形态，形状可查                                                                  | 守卫：只有 import、类型、构造依赖，每个导出的函数转交一次                                                                           |
@@ -32,7 +32,13 @@
 
 - **装配**归 `bootstrap/`：约 55 组路由的绑定与挂载次序 → `httpRoutes.ts`，中间件的次序与两条收尾自检 → `httpApplication.ts`。
 - **按请求内容做的决定**各归其主，因为 `bootstrap/` 只装配（RFC-294 design §3）：请求日志、“`/api`、`/ws` 之外交页面，其余回 JSON 404” → `platform/http/`；哪些请求记一条令牌调用 → identity-access 的中间件（这份审计归它）；`/api/whoami` → identity-access 的路由。
-  今天 `bootstrap/` 里没有一处读请求，拆完也不许有，由守卫钉住。
+
+**`bootstrap/` 可以把请求往下传，不看它的方法、地址、头与正文，也不造响应。** 今天有两处不合，都属于“换数据库期间谁还能进来”，这件事归 system-operations：
+
+- `bootstrap/daemonProviderRuntimeRouter.ts:119` 的 `servesDuringProviderHandover`：交接时哪些只读请求照常应答，读方法与路径 → 与已有的分类 `isDatabaseMaintenanceControlRequest`（`domain/maintenanceControlRequest.ts`）放在一起。
+- `bootstrap/daemonSession.ts:121` 的 `createDaemonProviderHttpAdmission`：会话没开时分类请求并自己写出 503 → 与 `databaseMigrationDaemonAdmission.ts` 里同样的那道门放在一起，`bootstrap/` 只接它的开与关。
+
+RFC-734 移走这两处之后由守卫钉住。
 
 `embed*` 是打进二进制的文件，平台与四个模块都在读 → `platform/embedded/`。入库的 `embed.generated.ts` 是空壳；构建脚本写出的那份会点名各 owner 的文件，其中有 runtime-management 的 OpenCode 插件脚本。
 它以 `with { type: 'file' }` 取路径，不取代码，是“平台不点名模块”的一处具名例外——依赖规则只看得见空壳，所以写在这里。两个自己开数据库的处理函数（`cli/dbCompact.ts`、`cli/migrationReport.ts`）改由 bootstrap 交一个做好的函数。
@@ -40,19 +46,21 @@
 
 **1.2 操作目录**。描述符多给的是：输入输出各有带版本的编解码（多余的键拒收，输出先校验再发）、封闭的公开错误表、幂等键、不经 HTTP 的调用入口。MCP 今天对两种声明走同一条处理链，所以 423 个声明并不缺共享实现、准入或错误映射；
 全部换成描述符要动 72 个路由文件，每一处都可能开始拒收今天能过的请求，逐个要做兼容裁定，而换来的东西没有使用者。`compatibility` 声明的 id 不出进程，改名对外不可见；**描述符的 id 会出去**——输入不合格式时，422 的报文与 CLI 的报错都写着它（`platform/operations/invoke.ts:98`、`platform/http/operationRoute.ts:27`），所以描述符的 id 不随意改名。
+四个别名（`modules/system-operations/public/operations.ts:24-39`）的 id 也带 `legacy-http.` 前缀，没有人按名字用它们，同由 RFC-734 处理。
 新操作的规则：只有一个 HTTP 路由 → 普通路由，什么都不必声明；还要给 MCP 工具用 → owner 写描述符（冻结名单查）；带着授权上下文执行的 CLI 命令（今天是 `user` 与 `package`）→ 描述符，它们经 `invokeOperation`，而它只收描述符。
 离线的维护命令（备份、恢复、迁移、压缩）没有授权上下文，直接调 owner 的公开命令，不在此列。
 
 **1.3 转出与闲置导出**。允许整文件转出的位置：`public/`、`composition.ts`、`composition/**`（含平台机制的）、`application/{ports,adapters}` 里给外来合同起的本模块名字；三个具名例外：`platform/persistence/persistenceDb.ts`、
-冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`。位置之外整份都是转出的 21 个解散。只数整份会漏：写一句自己的代码就不算了；所以另数位置之外转出的**名字**（496 个，在 146 个文件里，那 21 个也在内），只减不增。
+冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`。位置之外整份都是转出的 21 个解散；“整份”指每条语句都是 import、转出，或一行 `export type X = 引入的名字`（只认转出语句是 20 个）。
+只数整份会漏：写一句自己的代码就不算了；所以另数位置之外转出的**名字**（489 个，在 145 个文件里，那 21 个也在内），只减不增。
 
 闲置导出只数两类，都按八步做完之后的树：
 
-- **已死的 783 个**：没有生产文件、`scripts/` 或 `e2e/` 读它，本文件自己也不用。其中 235 个是 `schema.ts` 里声明了、谁也不取的表对象（读表一律经 `tablesOf`）；297 个只有测试在读。名字里写明只供测试的 13 个（`…ForTests`）列名保留，其余归零。
-  不数 `platform/persistence/migration/epoch1/tables.ts` 的 223 个：那是一条解构，把冻结的整套表按名字交出去，历史迁移的用例各取所需。
-- **没人用的第二个名字 863 个**：转出了一次，没有人从转出的地方取。
+- **已死的 799 个**：没有生产文件、`scripts/` 或 `e2e/` 读它，本文件自己也不用（只当属性名出现不算用）。其中 235 个是 `schema.ts` 里声明了、谁也不取的表对象（读表一律经 `tablesOf`）；300 个只有测试在读。名字里写明只供测试的 13 个（`…ForTests`）列名保留，其余归零。
+  不数 `platform/persistence/migration/epoch1/tables.ts` 的 225 个：那是一条解构，把冻结的整套表按名字交出去，历史迁移的用例各取所需。
+- **没人用的第二个名字 949 个**：转出了一次（`export … from`，或先 `import` 再 `export { … }`），没有人从转出的地方取。
 
-只在本文件内使用、多写了 `export` 的 4,259 个不动（1,659 个文件，保护不了什么）。计数按语法树解析 import、跟随转出链，算上解构的 `import()`、类型 import 与模块扩充；把没有生产读者的 `export` 全部去掉，编译 0 错误（调研与设计门各做一次），证明没有漏数读者。
+只在本文件内使用、多写了 `export` 的 4,172 个不动（1,646 个文件，保护不了什么）。计数按语法树解析 import、跟随转出链，算上解构的 `import()`、类型 import 与模块扩充，`import * as` 只算真正取用的成员；把没有生产读者的 `export` 全部去掉，编译 0 错误（调研与设计门各做一次），证明没有漏数读者。
 只剩测试在读的名字逐个问“今天由哪个生产函数做这件事”：§2.4 的第二份写入实现就藏在这一类里。
 
 **1.4 守卫退役**。登记表的 `lines` 与 `classified` 两列没有读者、`classified` 恒为真 → 换成
@@ -117,7 +125,7 @@
 | `rfc287-t13-deferred-prep`                            | 准备失败让任务失败一次                                                                  | `deferredRepositoryPreparation.ts`，经端口                                                       |
 | `rfc733-preparation-failure-keeps-status`（新增）     | 准备失败时任务已不是 `pending`：无论变成什么都不动                                      | 同上                                                                                             |
 | `rfc202-lifecycle-exits`                              | 终态钩子在 `done` / `canceled` 触发、`failed` 不触发；钩子出错不挡转换                  | `trySet` → 提交后发布                                                                            |
-| `rfc300-webhook-workspace-cleanup-e2e`                | 清理在 `interrupted` 之后运行                                                           | `abortAllActiveTasks`                                                                            |
+| `rfc300-webhook-workspace-cleanup-e2e`                | `done`、`canceled` 之后清理工作区；`failed` 与关停留下的 `interrupted` 之后留着         | `abortAllActiveTasks`                                                                            |
 | `rfc097-cancel-wins`                                  | 限额扫描之后、取消之前任务自己做完：保持 `done`，不写限额文字（它只写在 `canceled` 上） | `enforceLimits`                                                                                  |
 | `review-multidoc-inherit`、`lifecycle-wrapper-nested` | 它们需要的状态真的写进去了                                                              | `trySet`                                                                                         |
 | `review-cancel-concurrency`                           | 评审决定与取消不会都成立                                                                | `taskCancel.ts`、`trySet`                                                                        |
@@ -153,7 +161,7 @@
 
 ## 4. 测试策略
 
-- **规则等价**：11 处植入（路由开客户端、路由只取类型、`platform/http|mcp|websocket`、`server.ts`、domain、composition、application、engine、公开合同）在改动前后报出同样的错误；205 个改过的路径写法与 3,844 个 import 写法逐个比对，说得更多的 70 个只多出本来就在 `platform/persistence/sqlite/` 的 17 个文件。
+- **规则等价**：11 处植入（路由开客户端、路由只取类型、`platform/http|mcp|websocket`、`server.ts`、domain、composition、application、engine、公开合同）在改动前后报出同样的错误；203 个改过的路径写法与 3,838 个 import 写法逐个比对，说得更多的 71 个只多出本来就在 `platform/persistence/sqlite/` 的 17 个文件，其余对不上的 27 个逐个看过。
 - **生产变异**：§2.4 每行至少一处；六处托管位置的变异。
 - **托管对拍**：七个接收方 × 19 种引用 × 每个操作，改动前后 592 行。
 - **读源码文本的用例**：守卫登记表不全，705 个读源码文本的用例文件全跑一遍；`test-suite-policy` 每次搬迁都跑。
@@ -165,6 +173,11 @@
 2. 托管运行时诊断：会话行里若记着**另一次会话**的引用，过去当作“工作区还在”，清理时会放掉那次会话的工作区；现在当作不在，该行隔离。生产从不写这样的行（唯一的写者写的是自己那次会话的引用）。
 3. 仓库准备失败而状态写入落空时，日志里 `error` 字段的文字改由生产的写者给出；存进库的行不变。
 4. 没有活 schema 的装配（守护进程）若去**校验** SQLite 恢复，现在报 `restore-verification-unavailable`，与 PostgreSQL 一侧早已如此相同。守护进程的恢复路由只暂存、列出与取消，走不到校验。
+
+下面两条来自随同推送的两处小修，用户看得见：
+
+5. 能力模板列表（`GET /api/capability-templates` 与对应的 MCP 列表）按名字、再按 id 排序。过去没有写次序：SQLite 按插入先后，PostgreSQL 上改过的一行会挪到最后。仓库的能力矩阵也写明按能力名，次序与今天相同。
+6. 限额扫描要取消的任务已经自己结束，或取消没有成功时，不再记成“因限额取消”：不计数、不打日志、不留恢复记录。
 
 ## 6. RFC-294 演进
 
@@ -179,7 +192,7 @@ W9-D 余下的再分两个 RFC（plan §4.6）：**RFC-734** 做结构的一半�
 - 被角色夹具 `rfc395-nonruntime-source-roles.json` 藏住的 12 个不可达文件（测试预言与转换的旁支）。
 - 自 `src/db/schema.ts` 删除（2026-10-26）起就什么也查不到的断言：6 处整条、6 处一条规则里的一支；三条来源目录已不存在的依赖规则。它们是 §1.4 退役条件的第一批使用者。
 - `architectureReport.ts` 的 owner 表里一百多个已删除的路径。
-- 一处小缺陷，随本 RFC 一起推送、单独成一个提交：限额扫描的取消输给了任务自己的结束时，仍记一次“因限额取消”（`application/resourceLimitEnforcement.ts`；它的竞争用例在 T4 才真的发生竞争）。
+- §5 第 6 条的缺陷是 T4 让竞争用例真的发生竞争之后才看见的（`application/resourceLimitEnforcement.ts`）；修复单独成一个提交，随本 RFC 推送。
 - 端到端用例的注释里还有大量旧目录的 `file:line`（`src/routes/`、`src/services/`、`src/db/schema.ts`），随 code map 与文档一起处理。
 - `CLAUDE.md` 说任务状态经 `public/operations` 的 `setTaskStatus` / `trySetTaskStatus` 写——RFC-480 起已不成立。规则文件由用户决定，收口时一起呈。
 
@@ -202,3 +215,22 @@ W9-D 余下的再分两个 RFC（plan §4.6）：**RFC-734** 做结构的一半�
 
 它另外实跑过：两个版本各自首次启动得到相同的 1,002 个 schema 对象；同一个数据目录旧→新→旧→新→新（二进制与源码各一遍）没有警告；39 条离线命令的退出码与文字相同；两个引擎跨版本恢复归档；SQLite 六个、PostgreSQL 两个旧版本升级到改动后的树；
 34 种引用经七个托管接收方的每个操作共 1,731 个结果，只有 §5 第 2 条的 10 个不同；19 个守卫与依赖规则在改动前后的植入对照。
+
+## 9. 实现门
+
+2026-12-23，另一个只读 subagent（只审功能），被审 `4bfc692a7..7c3a5bbf4`（十二个提交、679 个文件，提交号是推送前的）。结论：**通过，没有必须先改的**；三条应改、五条小项，逐条按源码核对后处理。
+
+| 意见                                                                                                                                               | 处理                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 1.1 写着“`bootstrap/` 里没有一处读请求”，其实有两处，RFC-734 的守卫一加上就会红                                                                    | §1.1 写明两处、去向与规则，判据改成 2 → 0；RFC-294 design §2 与 plan §4.6 随改                                          |
+| §5 第 5 条的缺陷在定时任务、Webhook 端点、运行时、登录方式、开发适配器与几个不分页的资源列表上也有（PostgreSQL，经真实 HTTP 应用量得）；早于本 RFC | 另立一个小修提交，随后推送                                                                                              |
+| 文本漏了随同推送的两处小修：proposal 说用户看不到差别，§5 标题写着“全部”，提交数写成八个                                                           | 改正                                                                                                                    |
+| 两条守卫各有一个缺口：顶层名单只看 `.ts` 文件；先取文件地址、另一处才启动的 Worker 不算 import `bootstrap/`                                        | 名单改读目录；`new URL('…', import.meta.url)` 一律算数。各带负对照，并在真实的树上各植入一次确认变红                    |
+| §2.4 有一行把保护的行为写反了；几处旧路径、旧注释与中间版本的数字                                                                                  | 改正。`docs/audit-backlog.md` 是带日期的记录，只改还会被照着走的一条（EVENT-24）                                        |
+| §1.3 的口径不够细：只按这段话另写一份计数，三个数对不上                                                                                            | 逐个名字比对，差在三处口径（属性名算不算用、先 import 再 export、`import * as`），写细后采用更严的一份：799 / 949 / 489 |
+
+它自己实跑过：任务状态写者与准备失败路径上的变异，只有与原行为等价的几处没被抓到，三处在 PostgreSQL 上重复；自己植入的违规除上表两个缺口外都抓到；36 条离线命令用新旧两个二进制各跑一遍，文字与退出码相同；`db migrate --to postgresql` 两个二进制各一遍，
+之后的体检、备份、校验相同；两个守护进程在 PostgreSQL 上对 14 个读取路由回答相同，没有警告；32 种引用经七个托管接收方共 1,449 个结果，只有 §5 第 2 条不同。
+
+集中验证（推送前的提交上）：SQLite 核心层 26,814 条通过、0 失败、62 跳过；PostgreSQL 209 个文件 1,931 条通过，要两个引擎一起跑的与要真实库的另跑，全绿；新旧二进制在同一个数据目录上旧 → 新 → 旧各启动一次，统计与维护两种 Worker 都运行过，没有警告；
+植入 11 处违规，前后都是同样的五个守卫变红。

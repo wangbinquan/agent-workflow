@@ -3,8 +3,9 @@
 // a platform file that needs something bootstrap composes takes it as an argument (`src/db/` was the last that did not).
 import { expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { backendUnits, sourceUnit } from './census'
+import { posix, resolve } from 'node:path'
+import ts from 'typescript'
+import { backendUnits, sourceUnit, type SourceUnit } from './census'
 import { BACKEND_PREFIX, createGateCorpus, type GateCorpus } from './rfc294Gates'
 
 const MOVES = [
@@ -42,10 +43,48 @@ const MOVES = [
   ['cli/migrate.ts', 'bootstrap/migrate.ts'],
 ] as const
 
+interface Reference {
+  readonly from: SourceUnit
+  readonly target: string
+  readonly kind: string
+  readonly syntax: string
+}
+
+/** Files named by `new URL('./x.ts', import.meta.url)`. Most Worker entries are named this way, with the Worker started
+ * somewhere else, so the import graph (which counts only `new Worker(new URL(…))`) does not have them. */
+function fileUrlReferences(units: readonly SourceUnit[]): Reference[] {
+  const found: Reference[] = []
+  for (const unit of units) {
+    if (!unit.text.includes('import.meta.url')) continue
+    const visit = (node: ts.Node): void => {
+      const [path, base] = ts.isNewExpression(node) ? (node.arguments ?? []) : []
+      if (
+        ts.isNewExpression(node) &&
+        node.expression.getText(unit.source) === 'URL' &&
+        path !== undefined &&
+        ts.isStringLiteralLike(path) &&
+        base?.getText(unit.source) === 'import.meta.url'
+      )
+        found.push({
+          from: unit,
+          target: posix.join(posix.dirname(unit.path), path.text),
+          kind: 'value',
+          syntax: 'file-url',
+        })
+      node.forEachChild(visit)
+    }
+    visit(unit.source)
+  }
+  return found
+}
+
 export function separationViolations(corpus: GateCorpus): string[] {
   const cli = BACKEND_PREFIX + 'cli/'
   const bootstrap = BACKEND_PREFIX + 'bootstrap/'
-  return corpus.edges
+  return [
+    ...corpus.edges.filter((edge) => edge.workerUrl !== true),
+    ...fileUrlReferences(corpus.backend),
+  ]
     .filter(
       ({ from, target }) =>
         (target.startsWith(bootstrap) &&
@@ -154,6 +193,21 @@ test.each(IMPORT_FIXTURES)('server rejects either directory: %s', (_name, render
       `${BACKEND_PREFIX}server.ts -> ${target} (${kind}, ${syntax})`,
     ])
   }
+})
+
+test.each([
+  ['started on the spot', (url: string) => `new Worker(${url})`],
+  ['kept for later', (url: string) => `export const entry = ${url}.href`],
+])('rejects a file URL into bootstrap: a Worker %s', (_name, render) => {
+  const corpus = (from: string, path: string) =>
+    createGateCorpus([
+      sourceUnit(BACKEND_PREFIX + from, render(`new URL('${path}', import.meta.url)`)),
+      sourceUnit(BACKEND_PREFIX + 'bootstrap/worker.ts', 'export {}'),
+    ])
+  expect(separationViolations(corpus('platform/a/probe.ts', '../../bootstrap/worker.ts'))).toEqual([
+    `${BACKEND_PREFIX}platform/a/probe.ts -> ${BACKEND_PREFIX}bootstrap/worker.ts (value, file-url)`,
+  ])
+  expect(separationViolations(corpus('bootstrap/probe.ts', './worker.ts'))).toEqual([])
 })
 
 test('same-directory imports and main entry wiring remain allowed', () => {

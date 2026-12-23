@@ -25,8 +25,9 @@
 // 采数走 `census.ts` 的单一实现，与生成 `commons-debt.json` 的是同一份代码。
 
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 
 import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
@@ -190,22 +191,48 @@ function assembledViaComposition(units: readonly SourceUnit[]): Set<string> {
 // RFC-434: the last three non-exact entrypoints were folded into the exact ones; none may come back.
 const NON_EXACT_PUBLIC: Readonly<Record<string, readonly string[]>> = {}
 
-/** What lies directly under the backend's `src/`, taken from its files (an untracked empty folder is no entry). */
-const topLevelEntries = (units: readonly SourceUnit[]) =>
-  [
-    ...new Set(units.map((unit) => unit.path.slice('packages/backend/src/'.length).split('/')[0]!)),
-  ].sort()
+/** What lies directly under a source folder. Files of every kind count; a folder without a file in it (left behind by a
+ * move, never part of a checkout) and hidden files do not. */
+const topLevelEntries = (src: string) =>
+  readdirSync(src, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        !entry.name.startsWith('.') &&
+        (!entry.isDirectory() ||
+          readdirSync(join(src, entry.name), { recursive: true, withFileTypes: true }).some(
+            (inner) => !inner.isDirectory(),
+          )),
+    )
+    .map((entry) => entry.name)
+    .sort()
 
 describe('RFC-733 — the backend source tree has only the layers of RFC-294 design §2', () => {
   test('the top level is exactly the registered set, and a horizontal folder that comes back is reported', () => {
-    const registered = [...BACKEND_TOP_LEVEL_ENTRIES].sort()
-    expect(topLevelEntries(UNITS)).toEqual(registered)
-    for (const path of ['db/client.ts', 'config/index.ts', 'services/probe.ts', 'probe.ts'])
-      expect(
-        topLevelEntries([...UNITS, sourceUnit(`packages/backend/src/${path}`, '')]).filter(
-          (entry) => !registered.includes(entry as (typeof registered)[number]),
-        ),
-      ).toEqual([path.split('/')[0]!])
+    const registered: string[] = [...BACKEND_TOP_LEVEL_ENTRIES].sort()
+    expect(topLevelEntries(resolve(REPO_ROOT, 'packages/backend/src'))).toEqual(registered)
+    const planted = mkdtempSync(join(tmpdir(), 'top-level-'))
+    try {
+      for (const path of [
+        'modules/a/domain/x.ts',
+        'db/client.ts',
+        'assets/icons/readme.txt',
+        'probe.ts',
+        'notes.md',
+      ]) {
+        mkdirSync(join(planted, path, '..'), { recursive: true })
+        writeFileSync(join(planted, path), '')
+      }
+      mkdirSync(join(planted, 'services', 'left-behind'), { recursive: true })
+      writeFileSync(join(planted, '.DS_Store'), '')
+      expect(topLevelEntries(planted).filter((entry) => !registered.includes(entry))).toEqual([
+        'assets',
+        'db',
+        'notes.md',
+        'probe.ts',
+      ])
+    } finally {
+      rmSync(planted, { recursive: true, force: true })
+    }
   })
 })
 

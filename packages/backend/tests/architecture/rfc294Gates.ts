@@ -427,7 +427,7 @@ const SESSION_TABLES = /^packages\/backend\/src\/platform\/persistence\/sessionT
  *   · the table definition files `<context>/infrastructure/persistence/<name>Schema` and their `<context>/composition/schema`
  *     exits, modules and platform mechanisms alike.
  * `persistenceTableExports` finds every file that exports or re-exports a table object; the gate test proves each one is
- * matched here or is a listed composition root. Persistence mechanisms (migration / epoch vocabulary, providers, dialect,
+ * matched here. Persistence mechanisms (migration / epoch vocabulary, providers, dialect,
  * the SQLite client, `schema/canonical`, the `PersistenceDb` / `PersistenceTx` handle types) are not the surface.
  */
 export const PERSISTENCE_SURFACE =
