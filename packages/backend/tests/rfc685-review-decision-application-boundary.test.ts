@@ -347,8 +347,7 @@ function forbidden(rel: string, text: string): string[] {
           !(typeOnly && /^modules\/[^/]+\/composition\/required-ports$/.test(target))) ||
         /^(?:drizzle-orm|hono|bun:sqlite)(?:\/|$)/.test(target) ||
         /^(?:node:)?(?:fs|fs\/promises|child_process|path)$/.test(target) ||
-        (/^platform\/persistence(?:\/|$)/.test(target) &&
-          target !== 'platform/persistence/nodeRunLifecycleCore') ||
+        /^platform\/persistence(?:\/|$)/.test(target) ||
         /^platform\/websocket(?:\/|$)/.test(target) ||
         /^platform\/content(?:\/|$)/.test(target) ||
         /^platform\/events\/committed\/(?:runtime|committedEventReads)$/.test(target) ||
@@ -882,9 +881,6 @@ describe('RFC-685 ② the layering', () => {
     expect(forbidden(USE_CASE, "import { x } from '../../infrastructure/review'")).toEqual([
       `${USE_CASE} -> ${CO}infrastructure/review`,
     ])
-    expect(
-      forbidden(USE_CASE, "import { y } from '@/platform/persistence/nodeRunLifecycleCore'"),
-    ).toEqual([])
     expect(statementMarkers(USE_CASE, "type R = PersistenceTables['docVersions']")).toEqual([
       `${USE_CASE}: PersistenceTables`,
     ])

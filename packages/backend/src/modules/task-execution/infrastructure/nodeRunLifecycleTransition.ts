@@ -21,12 +21,10 @@ import {
 import { eq } from 'drizzle-orm'
 
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
-import {
-  ConcurrentNodeRunTransition,
-  assertNodeRunSourceTerminationAdmission,
-} from '@/platform/persistence/nodeRunLifecycleCore'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import type { NodeRunLifecycleWrite as NodeRunStatusUpdateExtra } from '../application/ports/nodeRunWrites'
+import { ConcurrentNodeRunTransition } from '../domain/concurrentNodeRunTransition'
+import { assertNodeRunSourceTerminationAdmission } from '../domain/nodeRunSourceTermination'
 import { nodeRunTransitionTarget } from '../domain/nodeRunTransitionRefusal'
 import { compareAndWriteNodeRunInTx, nodeRunTableWrite } from './nodeRunWriteProtocol'
 

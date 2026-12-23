@@ -5,7 +5,6 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { databaseContentColumnsInTx } from '@/platform/content/infrastructure/contentStore'
-import { assertNodeRunSourceTerminationAdmission } from '@/platform/persistence/nodeRunLifecycleCore'
 import type { NodeRunStatus } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import { createRunSelectionParticipantInTx } from './runSelection/table/selectionWrite'
@@ -17,6 +16,7 @@ import type {
   NodeRunLifecyclePersistence,
   NodeRunMintInput,
 } from '../application/ports/nodeRunLifecyclePersistence'
+import { assertNodeRunSourceTerminationAdmission } from '../domain/nodeRunSourceTermination'
 import { nodeRunTransitionTarget } from '../domain/nodeRunTransitionRefusal'
 import { setNodeRunStatusTx } from './nodeRunLifecycleTransition'
 import { createNodeRunMintParticipantInTx } from './nodeRunMintParticipant'

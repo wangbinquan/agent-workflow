@@ -51,6 +51,8 @@ export {
 export { isTurnEngineTaskSubject, taskSubjectFromDefinition } from '../domain/taskSubject'
 
 export { hasTaskRollbackCheckpoint } from '../domain/taskCheckpointRollback'
+/** RFC-326: collaboration's review decision asks this before it rolls a worktree back; the status writers ask it in their transaction. */
+export { assertNodeRunSourceTerminationAdmission } from '../domain/nodeRunSourceTermination'
 /** RFC-477: single-agent launch payload validation (integration's scheduled tasks validate the same shape). */
 export { validateAgentLaunchShape } from '../domain/agentHostWorkflow'
 // RFC-395 II-a 的节点回滚计划（`taskRollbackPlan`）此前从这里出去，只因 legacy 的 `services/nodeRollback.ts` 不得

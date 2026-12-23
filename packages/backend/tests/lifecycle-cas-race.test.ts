@@ -15,7 +15,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
-import { ConcurrentNodeRunTransition } from '@/platform/persistence/nodeRunLifecycleCore'
+import { ConcurrentNodeRunTransition } from '@/modules/task-execution/domain/concurrentNodeRunTransition'
 // RFC-721: the shared state machine's `IllegalNodeRunTransition` is translated by task-execution's domain into
 // `ValidationError('illegal-node-run-transition', <same message>)` at both call sites, so a refusal read through the
 // writer is that validation error (the HTTP answer, 422 with the same body, is unchanged).

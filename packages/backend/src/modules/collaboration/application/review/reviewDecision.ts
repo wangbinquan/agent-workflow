@@ -30,6 +30,7 @@ import {
 } from '@agent-workflow/shared'
 import { humanGateNodeProjectionFence } from '@/modules/task-execution/public/participants'
 import {
+  assertNodeRunSourceTerminationAdmission,
   hasTaskRollbackCheckpoint,
   nextRetryIndex,
   parseConsumedJson,
@@ -47,7 +48,6 @@ import {
   NotFoundError,
   ValidationError,
 } from '@/platform/errors/domainErrors'
-import { assertNodeRunSourceTerminationAdmission } from '@/platform/persistence/nodeRunLifecycleCore'
 import {
   canonicalHumanGateRequestHash,
   canonicalHumanGateValueJson,

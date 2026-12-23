@@ -382,8 +382,10 @@ test('detail, launch, lists and WS keep the repository projection boundary', () 
 })
 
 /**
- * RFC-734 (RFC-294 design §3: the platform holds no task policy): RFC-395 kept these rules in `platform/` while several
- * modules read them; task-execution was the last reader, so they are its domain now. One declaration each.
+ * RFC-734 (RFC-294 design §3: the platform holds no task policy): these rules stood in `platform/` while several modules
+ * read them, and are task-execution's domain now (`concurrentTaskTransition` came from a second status writer that is gone).
+ * One declaration each. One of them has a reader outside the module: collaboration's review decision takes the admission
+ * under a source termination fence from `public/queries`.
  */
 const TASK_RULES: Readonly<Record<string, readonly string[]>> = {
   nodeRunAttempt: ['nodeRunAttemptIndex'],
@@ -407,6 +409,9 @@ const TASK_RULES: Readonly<Record<string, readonly string[]>> = {
     'projectStoredTaskRepositorySummary',
     'projectStoredTaskRepositoryMounts',
   ],
+  nodeRunSourceTermination: ['assertNodeRunSourceTerminationAdmission'],
+  concurrentNodeRunTransition: ['ConcurrentNodeRunTransition'],
+  concurrentTaskTransition: ['ConcurrentTaskTransition'],
 }
 const TASK_RULE_HOMES = new Map(
   Object.entries(TASK_RULES).flatMap(([file, names]) =>
@@ -458,5 +463,12 @@ test('the task rules RFC-734 took out of the platform have one declaration each,
   )
   expect(taskRuleHomeProblems([...units, constant])).toEqual([
     `nodeRunAttemptIndex: packages/backend/src/modules/task-execution/domain/nodeRunAttempt.ts, ${constant.path}`,
+  ])
+  const error = sourceUnit(
+    'packages/backend/src/platform/persistence/nodeRunLifecycleCore.ts',
+    'export class ConcurrentNodeRunTransition extends Error {}',
+  )
+  expect(taskRuleHomeProblems([...units, error])).toEqual([
+    `ConcurrentNodeRunTransition: packages/backend/src/modules/task-execution/domain/concurrentNodeRunTransition.ts, ${error.path}`,
   ])
 })

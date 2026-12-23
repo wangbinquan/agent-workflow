@@ -17,7 +17,7 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
-import { ConcurrentNodeRunTransition } from '@/platform/persistence/nodeRunLifecycleCore'
+import { ConcurrentNodeRunTransition } from '@/modules/task-execution/domain/concurrentNodeRunTransition'
 import { errorHandler } from '../src/platform/http/errorResponse'
 
 async function seedNodeRun(
