@@ -41,6 +41,7 @@ import { rollbackNodeRunWorktrees } from '../src/modules/task-execution/infrastr
 import type { RollbackTarget } from '../src/modules/task-execution/infrastructure/nodeRollback'
 import {
   createWorktree,
+  isoRefName,
   snapshotRefName,
   snapshotRefPrefix,
 } from '../src/modules/source-control/infrastructure/local/gitRepository'
@@ -72,12 +73,10 @@ async function gcPruneNow(repoPath: string): Promise<void> {
 }
 
 /** List refnames under the task's snapshot prefix in `repoPath`. */
-async function taskSnapshotRefs(repoPath: string, taskId: string): Promise<string[]> {
-  const r = await runGit(repoPath, [
-    'for-each-ref',
-    '--format=%(refname)',
-    snapshotRefPrefix(taskId),
-  ])
+const taskSnapshotRefs = (repoPath: string, taskId: string): Promise<string[]> =>
+  refsUnder(repoPath, snapshotRefPrefix(taskId))
+async function refsUnder(repoPath: string, prefix: string): Promise<string[]> {
+  const r = await runGit(repoPath, ['for-each-ref', '--format=%(refname)', prefix])
   expect(r.exitCode).toBe(0)
   return r.stdout
     .split('\n')
@@ -159,6 +158,46 @@ describeEachProvider(
       // finally collects the snapshot object (no permanent odb growth).
       await gcPruneNow(repoPath)
       expect(await objectExists(repoPath, sha)).toBe(false)
+    })
+
+    // 2026-12-23: a run deletes the two pins of its isolated worktree when it is cleaned up. One whose merge failed, or
+    // that was cut off by a daemon stop, never is, and nothing else deleted them: the repository kept them for good.
+    test('the pins of an isolated run that was never cleaned up go with the worktree; another task keeps its own', async () => {
+      const [workflowId, taskId, otherTaskId, nodeRunId] = [ulid(), ulid(), ulid(), ulid()]
+      const wt = await createWorktree({ resolveSubmoduleParams, repoPath, taskId, appHome })
+      const pins = [taskId, otherTaskId].flatMap((task) =>
+        (['base', 'node'] as const).map((kind) => isoRefName(task, nodeRunId, kind)),
+      )
+      for (const pin of pins)
+        expect((await runGit(repoPath, ['update-ref', pin, 'HEAD'])).exitCode).toBe(0)
+      expect(await refsUnder(repoPath, 'refs/agent-workflow/iso')).toEqual([...pins].sort())
+      await workflowFixture(db, { id: workflowId, name: 'wf', definition: '{}' })
+      await taskFixture(db, {
+        name: 'fixture-task',
+        id: taskId,
+        workflowId,
+        workflowSnapshot: '{}',
+        repoPath,
+        worktreePath: wt.worktreePath,
+        baseBranch: 'main',
+        branch: wt.branch,
+        status: 'failed',
+        inputs: '{}',
+        startedAt: Date.now() - 10 * 24 * 60 * 60 * 1000,
+        finishedAt: Date.now() - 10 * 24 * 60 * 60 * 1000,
+      })
+
+      const r = await workspaceMaintenanceForTest(db).runGcPhase({
+        phase: 'worktree',
+        activeTaskIds: [],
+        gitCloneTimeoutMs: 30 * 60 * 1000,
+        now: Date.now(),
+        ...{ worktreeAutoGc: { enabled: true, olderThanDays: 1 } },
+      })
+      expect(r.removed).toBe(1)
+      expect(await refsUnder(repoPath, 'refs/agent-workflow/iso')).toEqual(
+        pins.filter((pin) => pin.includes(otherTaskId)).sort(),
+      )
     })
   },
 )

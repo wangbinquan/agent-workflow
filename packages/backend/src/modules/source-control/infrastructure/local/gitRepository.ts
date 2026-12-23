@@ -2131,8 +2131,11 @@ export function snapshotRefPrefix(taskId: string): string {
 
 /**
  * RFC-098 WP-9: batch-delete every snapshot ref a task pinned in `repoPath`
- * (`refs/agent-workflow/snapshots/{taskId}/*`). Best-effort — `runGit` never
- * throws and a failed delete is simply not counted. Returns the number of
+ * (`refs/agent-workflow/snapshots/{taskId}/*`), and the pins of its isolated
+ * runs (`refs/agent-workflow/iso/{taskId}/*`): a run deletes its own two when
+ * it is cleaned up, one whose merge failed or that was cut off by a daemon
+ * stop keeps them for a resume, which needs the worktree. Best-effort — `runGit`
+ * never throws and a failed delete is simply not counted. Returns the number of
  * refs actually deleted. Single-repo only: multi-repo container tasks are
  * the gc.ts multi-repo blindspot (audit ⑥ gap-3 family) and are handled
  * with that fix, not here.
@@ -2142,6 +2145,7 @@ export async function deleteSnapshotRefs(repoPath: string, taskId: string): Prom
     'for-each-ref',
     '--format=%(refname)',
     snapshotRefPrefix(taskId),
+    isoRefGlob(taskId),
   ])
   if (list.exitCode !== 0) return 0
   const refs = list.stdout
