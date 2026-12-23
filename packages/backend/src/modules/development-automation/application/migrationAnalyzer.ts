@@ -6,11 +6,8 @@
 // **draft**（validate 不 publish），任何无法机械映射的项显式列出——绝不让
 // AI 猜等价规则（arbitrate/select/hook 一律 blocked）。
 //
-// legacy 能力名与 agent slot 名在这里以本地常量收束：架构锁禁止本模块
-// import `@/modules/code-capability`，而这组字符串是被 PR-10 删除的**封闭
-// 历史集合**——迁移器必须在 legacy 模块删除后仍能解释历史报告，钉死副本
-// 正是正确形态（对拍锚：code-capability/domain/stageContract.ts CODE_CAPABILITIES、
-// requirementEnvelope.ts COMPREHEND/IMPLEMENT_AGENT_SLOT 等）。
+// legacy 能力名取自阶段合同的 `CODE_CAPABILITIES`（RFC-732：同在本模块，不再各留一份）；agent slot 名是被 PR-10 删除的
+// **封闭历史集合**，在这里以本地常量收束（同名常量在 `capabilityRegistry.ts` 的 `*_AGENT_SLOT`）。
 //
 // 判定原则（呈报为契约判断点）：
 //   - mr-review 永远 'partial' + 'mr-review-purpose-choice'：change.review 与
@@ -25,6 +22,11 @@
 import { canonicalDigest } from '../domain/canonicalJson'
 import { defaultAutomationPolicyContent } from '../domain/automationPolicy'
 import type { AgentCapabilityId } from '../domain/capabilityDefinition'
+import {
+  CODE_CAPABILITIES,
+  parseCodeCapabilityId,
+  type CodeCapabilityId,
+} from '../domain/capability-templates/stageContract'
 
 // ---------------------------------------------------------------------------
 // legacy 行 DTO（读侧填充；JSON 列以原文传入，解析在本文件内做且必须宽容——
@@ -115,21 +117,8 @@ export interface MigrationReport {
 }
 
 // ---------------------------------------------------------------------------
-// legacy 封闭集合（钉死的历史副本，见文件头）。
+// legacy 封闭集合（见文件头）。
 // ---------------------------------------------------------------------------
-
-const LEGACY_CAPABILITIES = [
-  'mr-review',
-  'mr-comment-fix',
-  'requirement',
-  'ci-fix',
-  'mr-monitor',
-] as const
-type LegacyCapability = (typeof LEGACY_CAPABILITIES)[number]
-
-function isLegacyCapability(value: string): value is LegacyCapability {
-  return (LEGACY_CAPABILITIES as readonly string[]).includes(value)
-}
 
 /** legacy stage contract 的 agent slot 名（requirement 是双 slot，其余单 slot）。 */
 const LEGACY_SLOTS = {
@@ -351,9 +340,9 @@ function analyzeTemplate(row: LegacyTemplateRow): MigrationItem {
     })
   }
 
-  const capability = row.capability
-  if (!isLegacyCapability(capability)) {
-    blockedReasons.push(`unknown-capability:${capability}`)
+  const capability = parseCodeCapabilityId(row.capability)
+  if (capability === undefined) {
+    blockedReasons.push(`unknown-capability:${row.capability}`)
   } else if (capability === 'requirement') {
     // requirement → requirement.analyze / change.implement 双 draft（slot 拆分）。
     const pairs = [
@@ -463,7 +452,7 @@ function analyzeTemplate(row: LegacyTemplateRow): MigrationItem {
     legacyKind: 'capability-template',
     legacyId: row.id,
     legacyName: row.name,
-    legacyCapability: capability,
+    legacyCapability: row.capability,
     sourceDigest: legacyTemplateSourceDigest(row),
     disposition,
     targets,
@@ -494,8 +483,8 @@ function analyzeMatrixRepo(
   for (const row of rows) byCapability.set(row.capability, row)
 
   // 引用的模板 item（能力 → 该格模板的分析结果）。
-  const cellItems = new Map<LegacyCapability, MigrationItem>()
-  for (const capability of LEGACY_CAPABILITIES) {
+  const cellItems = new Map<CodeCapabilityId, MigrationItem>()
+  for (const capability of CODE_CAPABILITIES) {
     const cell = byCapability.get(capability)
     if (cell === undefined || !cell.enabled || cell.templateId === null) {
       blockedReasons.push(`matrix-incomplete:${capability}`)

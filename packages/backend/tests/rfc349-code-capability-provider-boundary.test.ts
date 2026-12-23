@@ -105,15 +105,13 @@ describe('RFC-349 code-capability provider boundary', () => {
     ])
   })
 
-  // RFC-359 W12 / RFC-375：十一个存活读面家族均已合一，两个 provider 共用一份实现。
+  // RFC-359 W12 / RFC-375：存活读面家族均已合一，两个 provider 共用一份实现。RFC-732：工作项、轮次、交付与指标的四个一行选择器并入装配，
+  // 四者都由 RFC-602 的索引读者回答。
   test('SQLite and PostgreSQL own the same closed live adapter families', () => {
     const infrastructure = new Set(familyFiles('infrastructure').map((file) => basename(file)))
     const families = [
       ['capabilityMatrixRead.ts'],
-      ['codeMetricsRead.ts'],
-      ['deliveryChainRead.ts'],
-      ['roundAttemptsRead.ts'],
-      ['workItemProjectionRead.ts'],
+      ['queryIndexRead.ts'],
       ['templateUpstreamPersistence.ts'],
       ['capabilityTemplatePersistence.ts'],
       // RFC-730: the cell parameter read had no production reader and left with the code-workspace queries.
@@ -168,7 +166,7 @@ describe('RFC-349 code-capability provider boundary', () => {
       join(MODULE, 'inbound', 'http', 'capabilityTemplateRoutes.ts'),
       'utf8',
     )
-    expect(source).toContain('deps.codeHistoryQueries.templateUpstream')
+    expect(source).toContain('const templateUpstream = deps.templateUpstream')
     expect(source).toContain('templateUpstream.read(id)')
     expect(source).toContain('templateUpstream.merge(id, actor)')
     expect(source).not.toContain('readUpstreamReport(deps.db')
@@ -180,9 +178,8 @@ describe('RFC-349 code-capability provider boundary', () => {
       join(MODULE, 'composition', 'capabilityTemplateDemoSeed.ts'),
       'utf8',
     )
-    expect(source).toContain('composeCodeCapabilityDemoSeedParticipant')
-    expect(source).toContain('composeCodeCapabilityDemoSeedParticipant')
-    expect(source).toContain('createCodeCapabilityDemoSeedParticipant')
+    expect(source).toContain('composeCapabilityTemplateDemoSeedParticipant')
+    expect(source).toContain('createCapabilityTemplateDemoSeedParticipant')
     expect(source).not.toContain('as unknown as')
   })
 })

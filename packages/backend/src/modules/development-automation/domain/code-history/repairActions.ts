@@ -11,7 +11,7 @@
 // common reason a platform like this gets abandoned: configured, silent, and no
 // way to tell why. A red label with no next step is only marginally better.
 
-import type { ReadinessIssue } from '@/modules/development-automation/domain/capability-templates/templateLayers'
+import type { ReadinessIssue } from '@/modules/development-automation/domain/code-history/cellReadiness'
 
 /**
  * A fix a person can act on.

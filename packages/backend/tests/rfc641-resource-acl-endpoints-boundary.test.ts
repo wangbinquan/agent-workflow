@@ -222,7 +222,7 @@ describe('RFC-641 ④ —— 经能力模版路由的注入函数挂出的端点
       mountAclEndpoints(mounted, config)
     }
     mountCapabilityTemplateRoutes(target, {
-      codeHistoryQueries: { templateUpstream: {} as never },
+      templateUpstream: {} as never,
       capabilityTemplates: {} as never,
       capabilityTemplateAcl: acl,
       mountAclEndpoints: spy,

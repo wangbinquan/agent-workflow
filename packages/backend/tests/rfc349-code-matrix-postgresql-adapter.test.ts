@@ -9,7 +9,7 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { buildActor } from './helpers/auth/actor'
 import { createCodeMatrixQuery } from '@/modules/development-automation/application/code-history/codeMatrixQuery'
 import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
+import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { createCapabilityMatrixRead } from '@/modules/development-automation/infrastructure/code-history/capabilityMatrixRead'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
@@ -119,7 +119,7 @@ describe('RFC-349 PostgreSQL code capability matrix adapter', () => {
         fake.db,
         createAgentExecutionQueries(fake.db),
         createUnboundCodeHistoryReader(),
-        composeCodeCapabilityCodeHostPorts(fake.db),
+        composeCodeHistoryCodeHostPorts(fake.db),
       ),
     )
 
@@ -158,7 +158,7 @@ describe('RFC-349 PostgreSQL code capability matrix adapter', () => {
       createCapabilityMatrixRead(
         fake.db,
         createAgentExecutionQueries(fake.db),
-        composeCodeCapabilityCodeHostPorts(fake.db),
+        composeCodeHistoryCodeHostPorts(fake.db),
       ),
     )
 

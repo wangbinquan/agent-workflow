@@ -1,80 +1,21 @@
-// RFC-304 §2.5 / §3.1 — the two template layers.
+// RFC-304 §2.5 / §3.1 — who may write a template's scripts and hooks, and what a matrix cell still needs.
 //
-// The layer split is a permission model, so the tests are written as permission
-// tests: what a group lead can reach, what they cannot, and what happens when
-// they try. The department layer carries scripts and hooks, which run as the
-// daemon with its full credential surface; the group layer exists so a team can
-// own their own configuration WITHOUT that surface.
+// The separate group layer (the "binding") is gone (RFC-309 kept one template), and the check that refused a binding write
+// carrying scripts or hooks went with RFC-732: nothing called it.
 //
-// Two design choices get explicit tests because the alternative looks kinder
-// and is worse:
-//
-//   - a binding write carrying a hook is REJECTED, not stripped. Silently
-//     dropping a hook someone wrote is how a team spends a month believing
-//     their gate runs;
-//   - an unknown param key is REPORTED, not applied. A typo that silently does
-//     nothing leaves "why is my threshold ignored?" with no answer anywhere.
-//
-// The readiness tests are about the same failure in a different place:
 // "configured, silent, and no way to tell why" is the most common reason a
 // platform like this gets abandoned, so every non-ready state must name what is
 // missing specifically enough to fix.
 
 import { describe, expect, test } from 'bun:test'
+import { canWriteFramework } from '../src/modules/development-automation/domain/capability-templates/templateLayers'
 import {
-  canWriteFramework,
   deriveReadiness,
-  FRAMEWORK_ONLY_FIELDS,
-  rejectFrameworkOnlyFields,
-  type ReadinessInput,
+  type CellReadinessInput,
   type ReadinessIssue,
-} from '../src/modules/development-automation/domain/capability-templates/templateLayers'
+} from '../src/modules/development-automation/domain/code-history/cellReadiness'
 
-describe('RFC-304 §2.5 — the group layer cannot reach the daemon surface', () => {
-  test('a binding write carrying scripts or hooks is rejected, not stripped', () => {
-    const rejections = rejectFrameworkOnlyFields({
-      name: 'my binding',
-      agentBySlot: { reviewer: 'agent-1' },
-      hooks: [{ stage: 'publish', phase: 'pre', script: 'curl $SECRET_URL' }],
-    })
-    expect(rejections).toHaveLength(1)
-    expect(rejections[0]?.field).toBe('hooks')
-    // The message has to say WHY, or the author's next move is to try a
-    // different field name rather than to ask for framework access.
-    expect(rejections[0]?.message).toContain('scripts:author')
-  })
-
-  test('every framework-only field is covered, enumerated from the list itself', () => {
-    // Enumerated rather than hand-listed so a field added to the department
-    // layer later is covered the day it is added.
-    for (const field of FRAMEWORK_ONLY_FIELDS) {
-      const rejections = rejectFrameworkOnlyFields({ [field]: 'anything' })
-      expect(rejections.map((r) => r.field)).toEqual([field])
-    }
-  })
-
-  test('an ordinary binding write passes untouched', () => {
-    // Reverse assertion: a check that rejected everything would satisfy the
-    // tests above while making bindings unwritable.
-    expect(
-      rejectFrameworkOnlyFields({
-        name: 'my binding',
-        frameworkId: 'fw-1',
-        agentBySlot: { reviewer: 'agent-1' },
-        promptBySlot: { reviewer: 'focus on error handling' },
-        params: { severityThreshold: 'major' },
-      }),
-    ).toEqual([])
-  })
-
-  test('non-object payloads do not crash the check', () => {
-    // It runs on the RAW body, before schema parsing, so it meets whatever
-    // arrives on the wire.
-    for (const payload of [null, undefined, 'string', 42, []]) {
-      expect(rejectFrameworkOnlyFields(payload)).toEqual([])
-    }
-  })
-
+describe('RFC-304 §2.5 — writing a template with scripts and hooks', () => {
   test('writing a framework needs resource write AND scripts:author', () => {
     // Both, not either: resource write alone would let a granted binding owner
     // reach the daemon's surface; scripts:author alone would bypass the ACL.
@@ -92,7 +33,7 @@ describe('RFC-304 §2.5 — the group layer cannot reach the daemon surface', ()
 // that never run together can disagree forever without a test noticing.
 
 describe('RFC-304 §3.1 — readiness names what is missing', () => {
-  const ready = (over: Partial<ReadinessInput> = {}): ReadinessInput => ({
+  const ready = (over: Partial<CellReadinessInput> = {}): CellReadinessInput => ({
     enabled: true,
     hasBinding: true,
     frameworkExists: true,
@@ -117,7 +58,7 @@ describe('RFC-304 §3.1 — readiness names what is missing', () => {
   test('each missing prerequisite is reported with an actionable code', () => {
     // Typed as the code union, not `string`: a typo in an expected code is
     // then a compile error rather than a test that quietly asserts nothing.
-    const cases: Array<[Partial<ReadinessInput>, ReadinessIssue['code']]> = [
+    const cases: Array<[Partial<CellReadinessInput>, ReadinessIssue['code']]> = [
       [{ hasBinding: false }, 'no-binding'],
       [{ hasTrigger: false }, 'no-trigger'],
       [{ codeHostConfigured: false }, 'code-host-unconfigured'],

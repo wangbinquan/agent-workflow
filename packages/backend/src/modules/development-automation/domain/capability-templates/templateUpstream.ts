@@ -171,22 +171,6 @@ export function mergeUnoverridden(resolutions: readonly FieldResolution[]): {
   }
 }
 
-/**
- * What a config package carries about a copy's origin.
- *
- * `detached` is the honest answer on an instance that has never seen the
- * upstream: the package records where the template came from, and a different
- * instance cannot resolve that id. Reporting `current` there would claim a
- * relationship the destination cannot check.
- */
-export function packagedUpstreamState(input: {
-  link: UpstreamLink | null
-  upstreamResolvableHere: boolean
-}): 'detached' | 'linked' | 'none' {
-  if (input.link === null) return 'none'
-  return input.upstreamResolvableHere ? 'linked' : 'detached'
-}
-
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (typeof a !== typeof b) return false

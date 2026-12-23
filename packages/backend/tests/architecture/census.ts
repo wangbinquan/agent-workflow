@@ -102,7 +102,7 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/developmentEmployeeStores.ts',
   // RFC-665: the node-event archive's store, joined from task execution's events and system operations' maintenance state.
   'packages/backend/src/bootstrap/eventsArchiveStore.ts',
-  // RFC-667: resource catalog's ACL contributions (code capability's and development automation's identity rows).
+  // RFC-667: resource catalog's ACL contributions (development automation's identity rows).
   'packages/backend/src/bootstrap/resourceAclContributions.ts',
   'packages/backend/src/bootstrap/resourceLimits.ts',
   'packages/backend/src/bootstrap/retentionSweepPhases.ts',
@@ -167,7 +167,7 @@ export const BOOTSTRAP_FILES = [
   // entry (the managed-injection name-conflict judgment) and shared's call-target choice.
   'packages/backend/src/bootstrap/taskExecutionResourceDependencies.ts',
   // RFC-655: bootstrap assembles the capability matrix's code-host ports from integration's and source-control's reads.
-  'packages/backend/src/bootstrap/codeCapabilityCodeHost.ts',
+  'packages/backend/src/bootstrap/codeHistoryCodeHost.ts',
   'packages/backend/src/server.ts',
 ] as const
 

@@ -2,8 +2,8 @@
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
-import { createCodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/application/capability-templates/demoSeed'
+import { composeCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
+import { createCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/application/capability-templates/demoSeed'
 import { seedDemoContent, DEMO_TEMPLATE_ID } from '@/bootstrap/demoSeed'
 import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -17,7 +17,7 @@ const expected = {
 }
 describeEachProvider('RFC-395 demo template only', (h) => {
   test('retries write only one template, keep its content/slot and return no history ids', async () => {
-    const participant = composeCodeCapabilityDemoSeedParticipant(h.db)
+    const participant = composeCapabilityTemplateDemoSeedParticipant(h.db)
     const recording = h.recordStatements()
     try {
       expect(await participant.ensure({ agentId: 'reviewer' })).toEqual(expected)
@@ -44,7 +44,7 @@ describeEachProvider('RFC-395 demo template only', (h) => {
     expect(await h.db.select().from(codeHistoryIdIndex)).toEqual([])
   })
   test('an occupied template id is preserved, and the offer marker prevents recreation after deletion', async () => {
-    const participant = composeCodeCapabilityDemoSeedParticipant(h.db)
+    const participant = composeCapabilityTemplateDemoSeedParticipant(h.db)
     await participant.ensure({ agentId: 'reviewer' })
     const { capabilityTemplates } = tablesOf(h.db)
     await h.db
@@ -57,7 +57,7 @@ describeEachProvider('RFC-395 demo template only', (h) => {
     let resources = 0
     const catalog = composeDemoResourceCatalogSeedParticipant(h.db)
     const participants = {
-      codeCapability: participant,
+      capabilityTemplates: participant,
       resourceCatalog: {
         ...catalog,
         async seed(input: Parameters<typeof catalog.seed>[0]) {
@@ -99,13 +99,13 @@ describeEachProvider('RFC-395 demo template only', (h) => {
     const reader = historyFixtureReader(h.db)
     const before = await reader.find('code_work_items', 'aw-demo-work-item')
     expect(before).not.toBeNull()
-    await composeCodeCapabilityDemoSeedParticipant(h.db).ensure({ agentId: 'reviewer' })
+    await composeCapabilityTemplateDemoSeedParticipant(h.db).ensure({ agentId: 'reviewer' })
     expect(await reader.find('code_work_items', 'aw-demo-work-item')).toEqual(before)
   })
 })
 test('the seed aggregate contains only the template; no hidden retired write DTO survives', async () => {
   const aggregates: unknown[] = []
-  const participant = createCodeCapabilityDemoSeedParticipant({
+  const participant = createCapabilityTemplateDemoSeedParticipant({
     async ensure(aggregate) {
       aggregates.push(aggregate)
     },

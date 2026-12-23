@@ -2,32 +2,32 @@ import { DEMO_RESOURCE_ID_PREFIX, SYSTEM_USER_ID } from '@agent-workflow/shared'
 
 import { lookupStageContract } from '../../domain/capability-templates/capabilityRegistry'
 import type {
-  CodeCapabilityDemoSeedAggregate,
-  CodeCapabilityDemoSeedPersistence,
+  CapabilityTemplateDemoSeedAggregate,
+  CapabilityTemplateDemoSeedPersistence,
 } from '../ports/capability-templates/demoSeedPersistence'
 
 const DEMO_TEMPLATE_ID = `${DEMO_RESOURCE_ID_PREFIX}template-mr-review`
 const DEMO_NOTE = '示例数据，可以安全删除；删除后不会再次生成。 / Sample data — safe to delete.'
 const DEMO_AT = 1_700_000_000_000
 
-export interface CodeCapabilityDemoSeedReceipt {
+export interface CapabilityTemplateDemoSeedReceipt {
   readonly capabilityTemplateId: string
   readonly workItemId: string | null
   readonly roundId: string | null
   readonly stageIds: readonly string[]
 }
 
-export interface CodeCapabilityDemoSeedParticipant {
+export interface CapabilityTemplateDemoSeedParticipant {
   /**
-   * Ensure the Code Capability sample template.
+   * Ensure the sample capability template.
    *
    * Stable ids plus provider-side conflict-ignore semantics make retries safe;
    * rows occupying those ids are never overwritten.
    */
-  ensure(input: { readonly agentId: string }): Promise<CodeCapabilityDemoSeedReceipt>
+  ensure(input: { readonly agentId: string }): Promise<CapabilityTemplateDemoSeedReceipt>
 }
 
-function aggregateFor(agentId: string): CodeCapabilityDemoSeedAggregate {
+function aggregateFor(agentId: string): CapabilityTemplateDemoSeedAggregate {
   const contract = lookupStageContract('mr-review')
   const template = {
     id: DEMO_TEMPLATE_ID,
@@ -89,9 +89,9 @@ function aggregateFor(agentId: string): CodeCapabilityDemoSeedAggregate {
   return { template }
 }
 
-export function createCodeCapabilityDemoSeedParticipant(
-  persistence: CodeCapabilityDemoSeedPersistence,
-): CodeCapabilityDemoSeedParticipant {
+export function createCapabilityTemplateDemoSeedParticipant(
+  persistence: CapabilityTemplateDemoSeedPersistence,
+): CapabilityTemplateDemoSeedParticipant {
   return Object.freeze({
     async ensure(input: { readonly agentId: string }) {
       const aggregate = aggregateFor(input.agentId)

@@ -25,7 +25,6 @@
 
 import type { Hono } from 'hono'
 import type { CodeDeliveryChainQuery } from '../../application/code-history/codeMatrixQuery'
-import type { TemplateUpstreamOperations } from '../../application/capability-templates/templateUpstreamStatus'
 import {
   CODE_CAPABILITIES,
   parseCodeCapabilityId,
@@ -54,7 +53,6 @@ export interface CodeHistoryRouteQueries {
   readonly attempts: CodeRoundAttemptsQuery
   readonly deliveries: CodeDeliveryChainQuery
   readonly metrics: CodeMetricsQuery
-  readonly templateUpstream: TemplateUpstreamOperations
 }
 
 export function mountCodeRoutes(app: Hono, history: CodeHistoryRouteQueries): void {

@@ -12,7 +12,7 @@ import {
   composeCodeHistoryQueries,
   type CodeHistoryQueries,
 } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
+import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
@@ -47,7 +47,7 @@ import { historyRule } from '@/platform/persistence/migration/archives/codeHisto
 import { HISTORY_ADOPTIONS } from '@/platform/persistence/migration/archives/adoptions'
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
-import { createCodeHistoryPackageReader } from '@/modules/development-automation/infrastructure/code-history/packageReader'
+import { createCodeHistoryPackageReader } from './helpers/codeHistoryPackageReader'
 import type { CodeHistoryQueryTable } from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
 import type { DecodedSourceRow } from '@/platform/persistence/migration/sourceTypes'
 import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
@@ -102,7 +102,7 @@ describeEachProvider('RFC-395 history response parity', (h) => {
       h.db,
       createAgentExecutionQueries(h.db),
       await preparedHistoryFixtureReader(h.db),
-      composeCodeCapabilityCodeHostPorts(h.db),
+      composeCodeHistoryCodeHostPorts(h.db),
     )
   beforeEach(async () => {
     useScopedRouteRegistry({ reset: true })
@@ -609,7 +609,7 @@ describeEachProvider('RFC-395 history response parity', (h) => {
       h.db,
       createAgentExecutionQueries(h.db),
       createUnboundCodeHistoryReader(),
-      composeCodeCapabilityCodeHostPorts(h.db),
+      composeCodeHistoryCodeHostPorts(h.db),
     )
     const server = historyApp(unbound)
     expect((await server.request('/api/code/matrix/unknown')).status).toBe(200)
@@ -753,7 +753,7 @@ describeEachProvider('RFC-395 converter to HTTP epoch-1 parity', (target) => {
           target.db,
           createAgentExecutionQueries(target.db),
           createUnboundCodeHistoryReader(),
-          composeCodeCapabilityCodeHostPorts(target.db),
+          composeCodeHistoryCodeHostPorts(target.db),
         )
         const oracleQueries = createEpoch1HistoryQueries(epoch1Db)
         const oracle = historyApp({ ...current, ...oracleQueries })
@@ -886,7 +886,7 @@ describeEachProvider('RFC-395 converter to HTTP epoch-1 parity', (target) => {
               target.db,
               createAgentExecutionQueries(target.db),
               queryReader,
-              composeCodeCapabilityCodeHostPorts(target.db),
+              composeCodeHistoryCodeHostPorts(target.db),
             ),
           )
           for (const [i, path] of paths.entries()) {

@@ -25,11 +25,11 @@ import {
  * RFC-359 W4-D20 —— 资源包传输边界的 owner/name 查找与预览 / 导出读模型：一份实现，两个 provider 共用。
  * 此前 `sqlitePackageResourceRows.ts` 与 `postgresqlPackageResourceRows.ts` 各一份（前者另有两个零消费导出
  * 与四个只服务 legacy 提交路径的同步助手，那四个仍留在 SQLite 命名的文件里，随 legacy 提交路径退役）。
- * RFC-667：能力模板的行由它的 owner（code capability）在同一个句柄上回答，语句原样迁过去。
+ * RFC-667：能力模板的行由它的 owner（development-automation）在同一个句柄上回答，语句原样迁过去。
  */
 export function createResourcePackageOwnedResourceLookup(
   db: PersistenceDb,
-  /** RFC-667: Code Capability's capability template rows (the package runtime's owner arm carries them). */
+  /** RFC-667: the owner's capability template rows (the package runtime's owner arm carries them). */
   capabilityTemplates: CapabilityTemplatePackageRows,
 ): ResourcePackageOwnedResourceLookupPort {
   const port: ResourcePackageOwnedResourceLookupPort = {
@@ -203,7 +203,7 @@ export function createResourcePackageReadPort(
   db: PersistenceDb,
   /** RFC-659: identity-access's account reads (bootstrap binds them). */
   accounts: ResourceCatalogAccountReadsFactory,
-  /** RFC-667: Code Capability's capability template rows, read on this port's transaction. */
+  /** RFC-667: the owner's capability template rows, read on this port's transaction. */
   capabilityTemplates: CapabilityTemplatePackageRows,
 ): ResourcePackageReadPort {
   const grants = createResourceGrantReadPort(db)

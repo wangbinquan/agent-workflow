@@ -28,7 +28,6 @@ import { composeResourceAclContributions } from '@/bootstrap/resourceAclContribu
 import {
   judgeUpstream,
   mergeUnoverridden,
-  packagedUpstreamState,
   resolveThreeWay,
   type UpstreamLink,
 } from '../src/modules/development-automation/domain/capability-templates/templateUpstream'
@@ -177,23 +176,6 @@ describe('RFC-304 T64 — “merge only what I have not overridden”', () => {
   })
 })
 
-describe('RFC-304 T64 — what a package says about origin', () => {
-  test('an instance that cannot resolve the upstream reports DETACHED', () => {
-    // The honest answer. Reporting `linked` would claim a relationship the
-    // destination cannot check, and the first "update from upstream" there
-    // would fail on a link the page said was fine.
-    expect(packagedUpstreamState({ link, upstreamResolvableHere: false })).toBe('detached')
-  })
-
-  test('an instance that has the upstream reports linked', () => {
-    expect(packagedUpstreamState({ link, upstreamResolvableHere: true })).toBe('linked')
-  })
-
-  test('a template nobody copied has no origin at all', () => {
-    expect(packagedUpstreamState({ link: null, upstreamResolvableHere: false })).toBe('none')
-  })
-})
-
 // The join: the link is written at COPY time. A rule with no writer would leave
 // every copy `orphaned`-looking forever, and the three facts it needs cannot be
 // reconstructed later — after the copy, the source moves on and its `updatedAt`
@@ -269,7 +251,7 @@ describeEachProvider('RFC-304 T64 — copying records the origin', (harness) => 
     }
     const source = await createTemplate(db, FRAMEWORK, owner, 1000)
     const copy = await copyTemplate(db, source, owner, 'mine', 2000)
-    // RFC-667: capability templates' ACL write goes through the provider catalog (Code Capability answers the row).
+    // RFC-667: capability templates' ACL write goes through the provider catalog (development-automation answers the row).
     await composeResourceCatalogFor({
       db,
       accounts: createAccountDirectoryReads,

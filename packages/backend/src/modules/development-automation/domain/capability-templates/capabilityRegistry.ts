@@ -5,8 +5,9 @@
 // whole of what a capability does, in order, and see at a glance which steps
 // involve a model (`kind: 'ai'`) and which are plain program code.
 //
-// `assertRegistryIsSelfConsistent` runs in tests, not on the hot path. A fixed
-// sequence cannot become invalid at runtime — what it catches is a person
+// The self-check of the shipped sequences (`checkBuiltinContracts` in
+// `tests/helpers/stageContractChecks.ts`) runs in tests, not on the hot path. A
+// fixed sequence cannot become invalid at runtime — what it catches is a person
 // adding or reordering a stage whose inputs nothing upstream produces, or an
 // `invoke` range that does not exist in its target. Catching that at author
 // time is the point; catching it on someone's MR is the failure.
@@ -20,7 +21,7 @@ import { z } from 'zod'
 // RFC-310 PR-10 T104：执行器与 envelope 校验已随 writer 删除；本目录只剩读面
 // （GET capabilities / stage graph 投影 / 历史 round 渲染）。schema 字段以
 // permissive 占位满足类型（无任何执行者消费），slot 名保留为历史事实常量
-// （与 development-automation/migrationAnalyzer 的对拍锚一致）。
+// （`application/migrationAnalyzer.ts` 的 `LEGACY_SLOTS` 按同样的名字读旧行）。
 const RetiredEnvelopeSchema = z.unknown()
 const ReviewEnvelopeSchema = RetiredEnvelopeSchema
 const CommentFixEnvelopeSchema = RetiredEnvelopeSchema
@@ -32,11 +33,9 @@ const COMMENT_FIX_AGENT_SLOT = 'fixer'
 const CI_FIX_AGENT_SLOT = 'ci-fixer'
 const COMPREHEND_AGENT_SLOT = 'analyst'
 const IMPLEMENT_AGENT_SLOT = 'implementer'
-import {
-  validateStageContract,
-  type CodeCapabilityId,
-  type StageContract,
-  type StageContractIssue,
+import type {
+  CodeCapabilityId,
+  StageContract,
 } from '@/modules/development-automation/domain/capability-templates/stageContract'
 
 /**
@@ -54,7 +53,7 @@ import {
  * which commit, which findings survive the gate, where each one is placed, what
  * gets published — is program code.
  */
-export const MR_REVIEW_CONTRACT: StageContract = {
+const MR_REVIEW_CONTRACT: StageContract = {
   capability: 'mr-review',
   // 3: PR-4b added `reconcile` and `settle-stale`. PR-4a published every finding
   //    every round, so a second round reposted the whole review.
@@ -187,7 +186,7 @@ export const MR_REVIEW_CONTRACT: StageContract = {
  * Reading the thread, judging the edit, choosing the form, checking the base and
  * pushing are all decisions a program can make.
  */
-export const MR_COMMENT_FIX_CONTRACT: StageContract = {
+const MR_COMMENT_FIX_CONTRACT: StageContract = {
   capability: 'mr-comment-fix',
   version: 1,
   stages: [
@@ -296,7 +295,7 @@ export const MR_COMMENT_FIX_CONTRACT: StageContract = {
  * is to catch the problem before a human is asked to look. Reusing the review's
  * own stages rather than re-describing them is what keeps the two from drifting.
  */
-export const REQUIREMENT_CONTRACT: StageContract = {
+const REQUIREMENT_CONTRACT: StageContract = {
   capability: 'requirement',
   version: 1,
   stages: [
@@ -414,7 +413,7 @@ export const REQUIREMENT_CONTRACT: StageContract = {
  * diff — a deleted assertion is a conspicuous finding to a reader that is not
  * the author. It is not a guarantee, but it is not self-assessment either.
  */
-export const CI_FIX_CONTRACT: StageContract = {
+const CI_FIX_CONTRACT: StageContract = {
   capability: 'ci-fix',
   version: 1,
   stages: [
@@ -520,24 +519,4 @@ const BY_CAPABILITY = new Map<CodeCapabilityId, StageContract>(
 
 export function lookupStageContract(capability: CodeCapabilityId): StageContract | undefined {
   return BY_CAPABILITY.get(capability)
-}
-
-export function registeredCapabilities(): readonly CodeCapabilityId[] {
-  return [...BY_CAPABILITY.keys()]
-}
-
-export type RegistryIssue = StageContractIssue & { capability: CodeCapabilityId }
-
-/**
- * Validate every registered contract against the registry itself, so `invoke`
- * ranges resolve against the real targets rather than a test fixture.
- */
-export function checkBuiltinContracts(): RegistryIssue[] {
-  const issues: RegistryIssue[] = []
-  for (const contract of BUILTIN_CONTRACTS) {
-    for (const issue of validateStageContract(contract, lookupStageContract)) {
-      issues.push({ ...issue, capability: contract.capability })
-    }
-  }
-  return issues
 }

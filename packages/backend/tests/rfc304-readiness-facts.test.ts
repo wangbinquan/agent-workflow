@@ -2,10 +2,10 @@
 import { describe, expect, test } from 'bun:test'
 import {
   deriveReadiness,
-  type ReadinessInput,
-} from '../src/modules/development-automation/domain/capability-templates/templateLayers'
+  type CellReadinessInput,
+} from '../src/modules/development-automation/domain/code-history/cellReadiness'
 
-const unconfigured: ReadinessInput = {
+const unconfigured: CellReadinessInput = {
   enabled: true,
   hasBinding: false,
   frameworkExists: false,

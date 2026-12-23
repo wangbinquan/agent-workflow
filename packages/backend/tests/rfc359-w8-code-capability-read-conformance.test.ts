@@ -18,7 +18,7 @@ import { beforeEach, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { DEFAULT_METRICS_WINDOW_MS } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
 import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
+import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import type {
   CodeMatrixRow,
@@ -42,7 +42,7 @@ async function renderMatrix(
     harness.db,
     createAgentExecutionQueries(harness.db),
     createUnboundCodeHistoryReader(),
-    composeCodeCapabilityCodeHostPorts(harness.db),
+    composeCodeHistoryCodeHostPorts(harness.db),
   ).matrix.forRepo(repoId)
 }
 
@@ -51,7 +51,7 @@ async function renderMetrics(harness: ProviderHarness): Promise<CodeMetricsSumma
     harness.db,
     createAgentExecutionQueries(harness.db),
     await preparedHistoryFixtureReader(harness.db),
-    composeCodeCapabilityCodeHostPorts(harness.db),
+    composeCodeHistoryCodeHostPorts(harness.db),
   ).metrics.summary({ now: NOW })
 }
 

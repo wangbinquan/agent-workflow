@@ -36,7 +36,7 @@ export interface CodeRoundTriggerReadPort {
  * RFC-655: the code-host facts the capability matrix reads from other contexts — integration's endpoints, connections
  * and triggers and source-control's repository URL. Bootstrap composes the record; this family imports neither owner.
  */
-export interface CodeCapabilityCodeHostPorts {
+export interface CodeHistoryCodeHostPorts {
   readonly endpoints: RepoEndpointReadPort
   readonly triggers: CodeRoundTriggerReadPort
 }

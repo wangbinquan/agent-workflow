@@ -21,9 +21,8 @@ import type { CapabilityTemplateRecord } from '@/modules/development-automation/
 import { createCapabilityTemplatePersistence } from '@/modules/development-automation/infrastructure/capability-templates/capabilityTemplatePersistence'
 // RFC-730: the task insight snapshot replaced the code-workspace queries (the same task / mount / node-run reads).
 import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
-import { createCodeCapabilityDemoSeedPersistence } from '@/modules/development-automation/infrastructure/capability-templates/demoSeedPersistence'
-import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
-import { createRoundAttemptsRead } from '@/modules/development-automation/infrastructure/code-history/roundAttemptsRead'
+import { createCapabilityTemplateDemoSeedPersistence } from '@/modules/development-automation/infrastructure/capability-templates/demoSeedPersistence'
+import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { INITIAL_CUTOVER_STATE } from '@/modules/development-automation/domain/cutover'
 import { createCutoverStore } from '@/modules/development-automation/infrastructure/cutoverStore'
 import { createEmployeeWorkspacePersistence } from '@/modules/development-automation/infrastructure/employeeWorkspacePersistence'
@@ -162,7 +161,7 @@ describeEachProvider(
       // row stays seeded for the endpoint reads below.
 
       // 端点 / 连接事实读取（RFC-655：由 integration 与 source-control 实现、bootstrap 拼成 code-capability 的端口）。
-      const endpoints = composeCodeCapabilityCodeHostPorts(db).endpoints
+      const endpoints = composeCodeHistoryCodeHostPorts(db).endpoints
       await insertOne(db, cachedRepos, {
         id: 'repo-b5a',
         urlHash: 'b5a00001',
@@ -190,7 +189,7 @@ describeEachProvider(
       ])
 
       // RFC-395：实际写语句只能落模板，重复 ensure 不覆盖既有行或历史包。
-      const seed = createCodeCapabilityDemoSeedPersistence(db)
+      const seed = createCapabilityTemplateDemoSeedPersistence(db)
       const aggregate = {
         template: template('tpl-demo', { ownerUserId: owner }),
       }
@@ -313,7 +312,7 @@ describeEachProvider(
         attempt('mm-second', { rerunSeq: 1, startedAt: NOW + 10, status: 'failed' }),
         attempt('aa-third', { attemptSeq: 1, startedAt: NOW + 20, endedAt: NOW + 30 }),
       ])
-      const attempts = createRoundAttemptsRead(await preparedHistoryFixtureReader(db))
+      const attempts = (await preparedHistoryFixtureReader(db)).attempts
       expect((await attempts.load('round-b5a', 10)).map((row) => row.attemptId)).toEqual([
         'zz-first',
         'mm-second',

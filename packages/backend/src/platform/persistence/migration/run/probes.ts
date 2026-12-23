@@ -1,6 +1,8 @@
 // RFC-395 II-b W0: each owner implements probes; A collects them. Dormant, read-only.
 import type { ReadOnlyProbe } from './types'
 
+// An owner is a label, not a module path: `code-capability` is what development-automation's archived tables are recorded
+// under (RFC-732).
 export const READ_ONLY_PROBE_OWNERS = [
   'code-capability',
   'collaboration',

@@ -14,11 +14,11 @@
 import { describe, expect, test } from 'bun:test'
 import {
   CODE_CAPABILITIES,
-  validateStageContract,
   type CodeCapabilityId,
   type StageContract,
   type StageDef,
 } from '../src/modules/development-automation/domain/capability-templates/stageContract'
+import { validateStageContract } from './helpers/stageContractChecks'
 
 const program = (name: string, requires: string[] = [], produces: string[] = []): StageDef => ({
   kind: 'program',

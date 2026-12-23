@@ -9,8 +9,8 @@
 // ④ 命令装配：`main.ts` 把 bootstrap 组装的依赖交给 config / migration-report，doctor 分支取 bootstrap 的 `runDoctorCommand()`；三个 CLI
 //    文件不取任何 `@/modules/`；Doctor composition 交出的 `formatDoctor` 与 domain 的是同一函数；development-automation 的 `render` 就是
 //    `printMigrationReport`。
-// ⑤ 首启示例：`bootstrap/demoSeed.ts`（RFC-544 从 services/ 迁来）不取任何 composition；code-capability `public/types` 恰好转出两个类型（RFC-453 退役的
-//    `public/participants.ts` 不复活）；`daemonApplication` 的
+// ⑤ 首启示例：`bootstrap/demoSeed.ts`（RFC-544 从 services/ 迁来）不取任何 composition；development-automation `public/types` 转出示例参与方与代码
+//    历史重建回执的类型（RFC-453 退役的 `public/participants.ts` 随目录一起不在）；`daemonApplication` 的
 //    `demo-seed` 启动步骤体内组装完成标记并作为 `completion` 传入（每次启动调用时选，不在模块加载时选）。
 // 另：`windows-platform.yml` 路径过滤里的每个具体文件都在。
 // 行为由既有用例覆盖（都改为走注入）：`cli`、`rfc370-cli-configuration-bindings`、doctor 族、`rfc395-af1-cli-selection`、`rfc307-demo-seed`、
@@ -430,8 +430,7 @@ describe('RFC-474 —— 首启示例：参与方类型经 public、完成标记
     const path = 'modules/development-automation/public/types.ts'
     expect(reExportedNames(path, read(path))).toEqual(
       expect.arrayContaining([
-        'CodeCapabilityDemoSeedParticipant',
-        'CodeCapabilityDemoSeedReceipt',
+        'CapabilityTemplateDemoSeedParticipant',
         'CodeHistoryIndexBuildReceipt',
       ]),
     )

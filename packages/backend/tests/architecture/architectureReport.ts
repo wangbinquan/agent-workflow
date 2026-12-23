@@ -395,6 +395,8 @@ const CLOSED_WAVES: ReadonlySet<string> = new Set([
   'W4-E4a',
   'W4-E4b',
   'W4-E7',
+  // RFC-732 closed W4-E8.
+  'W4-E8',
 ])
 const CLOSED_WAVE_SUCCESSOR = 'W9-D'
 
@@ -813,7 +815,7 @@ function offDagOfferedRemoveAfterWave(fromContext: string, toContext: string): s
   const pair = new Set([fromContext, toContext])
   if (pair.has('collaboration') && pair.has('task-execution')) return 'W4'
   if (pair.has('digital-employee') && pair.has('task-execution')) return 'W4-E9'
-  if (pair.has('development-automation')) return 'W4-E8'
+  if (pair.has('development-automation')) return CLOSED_WAVE_SUCCESSOR
   return targetRemoveAfterWaveFor(
     `packages/backend/src/modules/${toContext}/public/types.ts`,
     '$file',
@@ -2220,7 +2222,7 @@ function buildRequiredPorts(
         removeAfterWave: active
           ? null
           : location.context === 'development-automation'
-            ? 'W4-E8/W5'
+            ? CLOSED_WAVE_SUCCESSOR
             : location.context === 'system-operations'
               ? 'W4-E7'
               : location.context === 'task-execution'
@@ -2251,7 +2253,7 @@ function buildRequiredPorts(
           ),
         ],
         status: 'declared-debt',
-        removeAfterWave: 'W4-E8/W5',
+        removeAfterWave: CLOSED_WAVE_SUCCESSOR,
       })
     }
   }

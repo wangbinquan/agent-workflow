@@ -15,12 +15,7 @@ import type {
 import type { RoundAttemptsReadPort } from '@/modules/development-automation/application/ports/code-history/roundAttemptsRead'
 import type { WorkItemProjectionReadPort } from '@/modules/development-automation/application/ports/code-history/workItemProjectionRead'
 import { repairActionsFor } from '@/modules/development-automation/domain/code-history/repairActions'
-export {
-  ROUND_WINDOW,
-  ATTEMPT_PAGE,
-  VIRTUALISE_THRESHOLD,
-} from '@/modules/development-automation/domain/code-history/stateViewScale'
-import { deriveReadiness } from '@/modules/development-automation/domain/capability-templates/templateLayers'
+import { deriveReadiness } from '@/modules/development-automation/domain/code-history/cellReadiness'
 import type {
   CodeMatrixQuery,
   CodeRoundAttemptsQuery,
@@ -48,7 +43,7 @@ export const ROUNDS_PER_ITEM = 3
  * each one took — this bounds the pathological case rather than the ordinary
  * one, which is a handful of rows.
  */
-export const ATTEMPTS_PER_ROUND = 200
+const ATTEMPTS_PER_ROUND = 200
 
 export function createCodeRoundAttemptsQuery(
   reader: RoundAttemptsReadPort,

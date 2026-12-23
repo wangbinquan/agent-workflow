@@ -16,10 +16,6 @@ import {
   createCodeDeliveryChainQuery,
 } from '@/modules/development-automation/application/code-history/codeMatrixQuery'
 import { createCodeMetricsQuery } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
-import { createWorkItemProjectionRead } from '@/modules/development-automation/infrastructure/code-history/workItemProjectionRead'
-import { createRoundAttemptsRead } from '@/modules/development-automation/infrastructure/code-history/roundAttemptsRead'
-import { createDeliveryChainRead } from '@/modules/development-automation/infrastructure/code-history/deliveryChainRead'
-import { createCodeMetricsRead } from '@/modules/development-automation/infrastructure/code-history/codeMetricsRead'
 export function historyProjectionParity<T extends object>(
   kind: 'workItems' | 'attempts' | 'deliveries' | 'metrics',
   source: readonly (readonly (readonly unknown[])[])[],
@@ -169,12 +165,12 @@ export function historyProjectionParity<T extends object>(
         const reader = await preparedHistoryFixtureReader(harness.db, fixtureSource)
         const query =
           kind === 'workItems'
-            ? createCodeWorkItemProjectionQuery(createWorkItemProjectionRead(reader))
+            ? createCodeWorkItemProjectionQuery(reader.workItems)
             : kind === 'attempts'
-              ? createCodeRoundAttemptsQuery(createRoundAttemptsRead(reader))
+              ? createCodeRoundAttemptsQuery(reader.attempts)
               : kind === 'deliveries'
-                ? createCodeDeliveryChainQuery(createDeliveryChainRead(reader))
-                : createCodeMetricsQuery(createCodeMetricsRead(reader))
+                ? createCodeDeliveryChainQuery(reader.deliveries)
+                : createCodeMetricsQuery(reader.metrics)
         const method = Reflect.get(query, property) as (...values: unknown[]) => Promise<unknown>
         const expected = await Reflect.apply(original, target, args)
         const recording = harness.recordStatements()

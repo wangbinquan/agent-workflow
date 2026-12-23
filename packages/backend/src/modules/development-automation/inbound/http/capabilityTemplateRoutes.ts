@@ -41,9 +41,7 @@ import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import { CAPABILITY_TEMPLATE_OPERATION_REFS } from './operationRefs'
 
 export interface CapabilityTemplateRouteDeps {
-  readonly codeHistoryQueries: {
-    readonly templateUpstream: TemplateUpstreamOperations
-  }
+  readonly templateUpstream: TemplateUpstreamOperations
   readonly capabilityTemplates: CapabilityTemplateOperations
   readonly capabilityTemplateAcl: {
     readonly load: (key: string) => Promise<{
@@ -101,8 +99,8 @@ export type CapabilityTemplateAclMount = (
 ) => void
 
 export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplateRouteDeps): void {
-  const templateUpstream = deps.codeHistoryQueries.templateUpstream
   const templates = deps.capabilityTemplates
+  const templateUpstream = deps.templateUpstream
   const acl = deps.capabilityTemplateAcl
   const { mountAclEndpoints } = deps
 

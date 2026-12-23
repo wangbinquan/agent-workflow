@@ -14,7 +14,7 @@ import type {
 } from './ports/platformInventorySources'
 import type { PlatformOnlyResourceType } from '../domain/teaching/platformMap'
 
-/** Code Capability contributes only its already-authorized public list view. */
+/** Capability templates contribute only their already-authorized public list view. */
 export interface IntentCapabilityTemplateInventoryQueries {
   list(authority: DirectAuthenticatedAuthority): Promise<
     readonly Readonly<{

@@ -31,6 +31,11 @@ export interface CodeHistorySource {
     }[]
   }
 }
+/** What code history an installation has: none (a fresh install) or the archive of its converted database. */
+export type CodeHistoryInstallation =
+  | { readonly kind: 'fresh-install' }
+  | { readonly kind: 'converted'; readonly source: CodeHistorySource }
+
 export interface CodeHistoryArchiveIdentity {
   readonly formatVersion: number
   readonly sourceGeneration: string

@@ -35,7 +35,7 @@ import {
   seedDemoContent,
 } from '../src/bootstrap/demoSeed'
 import { lookupStageContract } from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
-import { composeCodeCapabilityDemoSeedParticipant } from '../src/modules/development-automation/composition/capabilityTemplateDemoSeed'
+import { composeCapabilityTemplateDemoSeedParticipant } from '../src/modules/development-automation/composition/capabilityTemplateDemoSeed'
 import { composeDemoResourceCatalogSeedParticipant } from '../src/modules/resource-catalog/composition/demoResourceCatalogSeed'
 import { composeLocalInstallationSeedCompletion } from '../src/modules/system-operations/composition/installationSeedCompletion'
 
@@ -47,7 +47,7 @@ const scopedEnv = useScopedEnv()
 const seed = () =>
   seedDemoContent({
     resourceCatalog: composeDemoResourceCatalogSeedParticipant(db),
-    codeCapability: composeCodeCapabilityDemoSeedParticipant(db),
+    capabilityTemplates: composeCapabilityTemplateDemoSeedParticipant(db),
     completion: composeLocalInstallationSeedCompletion(),
   })
 
@@ -256,7 +256,7 @@ describeEachProvider('RFC-307 示例内容（双引擎）', (harness) => {
     })
 
     test('the participant reports no fabricated work item, round or stage ids', async () => {
-      const receipt = await composeCodeCapabilityDemoSeedParticipant(db).ensure({
+      const receipt = await composeCapabilityTemplateDemoSeedParticipant(db).ensure({
         agentId: DEMO_AGENT_ID,
       })
       expect(receipt).toEqual({

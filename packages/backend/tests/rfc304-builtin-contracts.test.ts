@@ -17,19 +17,18 @@
 // matches nothing would keep this file green forever.
 
 import { describe, expect, test } from 'bun:test'
+import { lookupStageContract } from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
+import type { StageContract } from '../src/modules/development-automation/domain/capability-templates/stageContract'
 import {
-  CI_FIX_CONTRACT,
-  MR_COMMENT_FIX_CONTRACT,
-  MR_REVIEW_CONTRACT,
-  REQUIREMENT_CONTRACT,
   checkBuiltinContracts,
-  lookupStageContract,
   registeredCapabilities,
-} from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
-import {
   validateStageContract,
-  type StageContract,
-} from '../src/modules/development-automation/domain/capability-templates/stageContract'
+} from './helpers/stageContractChecks'
+
+const MR_REVIEW_CONTRACT = lookupStageContract('mr-review')!
+const MR_COMMENT_FIX_CONTRACT = lookupStageContract('mr-comment-fix')!
+const REQUIREMENT_CONTRACT = lookupStageContract('requirement')!
+const CI_FIX_CONTRACT = lookupStageContract('ci-fix')!
 
 describe('RFC-304 — every shipped contract is self-consistent', () => {
   test('the registry has no issues', () => {

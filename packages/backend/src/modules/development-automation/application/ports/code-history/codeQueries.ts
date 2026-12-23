@@ -19,7 +19,7 @@
 import type {
   ReadinessIssue,
   ReadinessState,
-} from '@/modules/development-automation/domain/capability-templates/templateLayers'
+} from '@/modules/development-automation/domain/code-history/cellReadiness'
 import type { CodeRepairAction } from '../../../domain/code-history/repairActions'
 
 export interface CodeMatrixQuery {

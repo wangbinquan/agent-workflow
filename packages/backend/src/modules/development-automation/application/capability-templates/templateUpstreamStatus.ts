@@ -13,27 +13,18 @@ import type {
   TemplateUpstreamSnapshot,
 } from '@/modules/development-automation/application/ports/capability-templates/templateUpstreamPersistence'
 import {
+  MERGEABLE_FIELDS,
+  mergeableSnapshot,
+  templateDigest,
+  type MergeableField,
+} from '../../domain/capability-templates/templateBody'
+import {
   judgeUpstream,
   mergeUnoverridden,
   resolveThreeWay,
   type FieldResolution,
   type UpstreamStatus,
 } from '@/modules/development-automation/domain/capability-templates/templateUpstream'
-import { sha256Hex } from '@/platform/contracts/hash'
-
-const MERGEABLE_FIELDS = [
-  'description',
-  'scripts',
-  'hooks',
-  'paramSchema',
-  'paramDefaults',
-  'agentBySlot',
-  'promptBySlot',
-  'params',
-  'stageContractVer',
-] as const
-
-type MergeableField = (typeof MERGEABLE_FIELDS)[number]
 
 export interface UpstreamReport {
   /** Absent when this template was authored here rather than copied. */
@@ -230,45 +221,6 @@ function projectUpstreamReport(
 }
 
 const NO_BASE = Symbol('no-base-recorded')
-
-function parseJson(raw: string, fallback: unknown): unknown {
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return parsed === null ? fallback : parsed
-  } catch {
-    return fallback
-  }
-}
-
-function mergeableSnapshot(row: TemplateUpstreamRecord): Record<MergeableField, unknown> {
-  return {
-    description: row.description,
-    scripts: parseJson(row.scriptsJson, {}),
-    hooks: parseJson(row.hooksJson, []),
-    paramSchema: parseJson(row.paramSchemaJson, []),
-    paramDefaults: parseJson(row.paramDefaultsJson, {}),
-    agentBySlot: parseJson(row.agentBySlotJson, {}),
-    promptBySlot: parseJson(row.promptBySlotJson, {}),
-    params: parseJson(row.paramsJson, {}),
-    stageContractVer: row.stageContractVer,
-  }
-}
-
-function templateDigest(row: TemplateUpstreamRecord): string {
-  return sha256Hex(
-    JSON.stringify([
-      row.capability,
-      row.scriptsJson,
-      row.hooksJson,
-      row.paramSchemaJson,
-      row.paramDefaultsJson,
-      row.agentBySlotJson,
-      row.promptBySlotJson,
-      row.paramsJson,
-      row.stageContractVer,
-    ]),
-  )
-}
 
 function readBase(row: TemplateUpstreamRecord): Record<MergeableField, unknown> | null {
   if (row.baseSnapshotJson === null) return null

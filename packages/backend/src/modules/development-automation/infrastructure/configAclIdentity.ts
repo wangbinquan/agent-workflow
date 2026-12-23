@@ -1,10 +1,11 @@
-// RFC-667 (RFC-294 S17 batch 11): development automation's four ACL types' identity rows, answered on the transaction
-// Resource Catalog's ACL snapshot and write pass.
+// RFC-667 (RFC-294 S17 batch 11): development automation's ACL types' identity rows, answered on the transaction Resource
+// Catalog's ACL snapshot and write pass.
 //
-// Resource Catalog serves the ACL of action templates, verification profiles, digital employees and automation policies
-// (owner, visibility, grants), but the four tables are this module's. The statements below moved here verbatim from
-// Resource Catalog (`aclReadRepository.ts`, `resourceAclRepository.ts`; the catalog predicate is the identity for these
-// types). Structural: Resource Catalog's `ResourceAclContribution` is not imported — bootstrap assembles and checks it.
+// Resource Catalog serves the ACL of action templates, verification profiles, digital employees, automation policies and
+// (RFC-732) capability templates — owner, visibility, grants — but the five tables are this module's. The statements below
+// moved here verbatim from Resource Catalog (`aclReadRepository.ts`, `resourceAclRepository.ts`; the catalog predicate is
+// the identity for these types). Structural: Resource Catalog's `ResourceAclContribution` is not imported — bootstrap
+// assembles and checks it.
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq, ne } from 'drizzle-orm'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
@@ -12,12 +13,13 @@ import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 /** This module's ACL types and their identity tables (the owner's own roster). */
 function configAclTables(handle: PersistenceTx) {
   const { actionTemplates, verificationProfiles } = tablesOf(handle)
-  const { digitalEmployees, automationPolicies } = tablesOf(handle)
+  const { digitalEmployees, automationPolicies, capabilityTemplates } = tablesOf(handle)
   return {
     action_template: actionTemplates,
     verification_profile: verificationProfiles,
     digital_employee: digitalEmployees,
     automation_policy: automationPolicies,
+    capability_template: capabilityTemplates,
   } as const
 }
 
@@ -85,7 +87,7 @@ function configAclIdentity<Type extends DevelopmentConfigAclType>(type: Type) {
       if (current === undefined) return undefined
       return {
         current,
-        // Each of the four tables has an `(owner_user_id, name)` unique index (`<table>_owner_name_unique`).
+        // Each of the five tables has an `(owner_user_id, name)` unique index (`<table>_owner_name_unique`).
         ownerNameIsUnique: true,
         async hasOwnerNameCollision(nextOwnerUserId) {
           const rows = await transaction
@@ -115,12 +117,13 @@ function configAclIdentity<Type extends DevelopmentConfigAclType>(type: Type) {
   })
 }
 
-/** The four types' identity rows, each under its own type (bootstrap hands them to Resource Catalog). */
+/** The five types' identity rows, each under its own type (bootstrap hands them to Resource Catalog). */
 export function createDevelopmentConfigAclIdentities() {
   return Object.freeze({
     action_template: configAclIdentity('action_template'),
     verification_profile: configAclIdentity('verification_profile'),
     digital_employee: configAclIdentity('digital_employee'),
     automation_policy: configAclIdentity('automation_policy'),
+    capability_template: configAclIdentity('capability_template'),
   })
 }

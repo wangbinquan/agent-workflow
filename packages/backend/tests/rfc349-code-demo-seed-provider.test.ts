@@ -3,9 +3,9 @@ import { withNativeTransactions } from './helpers/nativeTransactions'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
 
-import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
-import { createCodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/application/capability-templates/demoSeed'
-import { createCodeCapabilityDemoSeedPersistence } from '@/modules/development-automation/infrastructure/capability-templates/demoSeedPersistence'
+import { composeCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
+import { createCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/application/capability-templates/demoSeed'
+import { createCapabilityTemplateDemoSeedPersistence } from '@/modules/development-automation/infrastructure/capability-templates/demoSeedPersistence'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
   PostgresqlDatabaseRuntime,
@@ -81,8 +81,8 @@ describe('RFC-349 Code Capability demo-seed participant', () => {
   describeEachProvider('complete aggregate retry counts', (harness) => {
     test('SQLite creates the complete aggregate once and preserves stable retry counts', async () => {
       const db = harness.db
-      const seed = createCodeCapabilityDemoSeedParticipant(
-        createCodeCapabilityDemoSeedPersistence(db),
+      const seed = createCapabilityTemplateDemoSeedParticipant(
+        createCapabilityTemplateDemoSeedPersistence(db),
       )
 
       const first = await seed.ensure({ agentId: 'demo-agent' })
@@ -100,7 +100,7 @@ describe('RFC-349 Code Capability demo-seed participant', () => {
 
   test('PostgreSQL commits only the template in one fenced transaction', async () => {
     const fake = postgresqlFixture()
-    const receipt = await composeCodeCapabilityDemoSeedParticipant(fake.db).ensure({
+    const receipt = await composeCapabilityTemplateDemoSeedParticipant(fake.db).ensure({
       agentId: 'demo-agent',
     })
 

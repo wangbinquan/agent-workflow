@@ -243,7 +243,7 @@ function resourceBase(row: {
 
 async function getResourceById(
   transaction: PostgresqlResourceCatalogTransaction,
-  /** RFC-667: Code Capability's capability template rows, read on this transaction. */
+  /** RFC-667: the owner's capability template rows, read on this transaction. */
   capabilityTemplates: CapabilityTemplatePackageRows,
   type: PackageResourceKind,
   id: string,
@@ -354,7 +354,7 @@ async function getResourceById(
 
 async function findBuiltinResource(
   transaction: PostgresqlResourceCatalogTransaction,
-  /** RFC-667: Code Capability's capability template rows, read on this transaction. */
+  /** RFC-667: the owner's capability template rows, read on this transaction. */
   capabilityTemplates: CapabilityTemplatePackageRows,
   type: PackageResourceKind,
   name: string,
@@ -441,7 +441,7 @@ export function bindPostgresqlResourcePackageTransactionReader(
   actor: Actor,
   /** RFC-659: identity-access's account reads (bootstrap binds them), bound to the apply's transaction. */
   accounts: ResourceCatalogAccountReadsFactory,
-  /** RFC-667: Code Capability's capability template rows (the session's owner arm carries them), on this transaction. */
+  /** RFC-667: the owner's capability template rows (the session's owner arm carries them), on this transaction. */
   capabilityTemplates: CapabilityTemplatePackageRows,
 ): PostgresqlResourcePackageTransactionReader {
   async function visibleResource(

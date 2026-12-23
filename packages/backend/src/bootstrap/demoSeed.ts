@@ -5,7 +5,7 @@
 
 import { DEMO_RESOURCE_ID_PREFIX, SYSTEM_USER_ID } from '@agent-workflow/shared'
 
-import type { CodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/public/types'
+import type { CapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/public/types'
 import type { DemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/public/participants'
 import type { InstallationSeedCompletionPort } from '@/modules/system-operations/public/participants'
 import { createLogger } from '@/platform/logging/logger'
@@ -30,7 +30,7 @@ export interface DemoSeedResult {
 
 export interface DemoSeedParticipants {
   readonly resourceCatalog: DemoResourceCatalogSeedParticipant
-  readonly codeCapability: CodeCapabilityDemoSeedParticipant
+  readonly capabilityTemplates: CapabilityTemplateDemoSeedParticipant
   /** RFC-474: bootstrap selects the installation's completion marker at each boot call and hands it in. */
   readonly completion: InstallationSeedCompletionPort
 }
@@ -160,7 +160,7 @@ async function offerDemoContent(
     for (const warning of resourceReceipt.occupiedIdWarnings) {
       log.warn('demo resource id already occupied; sample skipped', { ...warning })
     }
-    await participants.codeCapability.ensure({ agentId: DEMO_AGENT_ID })
+    await participants.capabilityTemplates.ensure({ agentId: DEMO_AGENT_ID })
   } catch (error: unknown) {
     log.warn('demo content seed failed', {
       error: error instanceof Error ? error.message : String(error),

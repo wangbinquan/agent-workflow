@@ -9,11 +9,7 @@ import { contentRefColumns } from '@/platform/content/contentStore'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { decodeCodeHistoryPackage } from '@/modules/development-automation/infrastructure/code-history/codeHistoryPackageCodec'
-import { createCodeHistoryPackageReader } from '@/modules/development-automation/infrastructure/code-history/packageReader'
-import { createWorkItemProjectionRead } from '@/modules/development-automation/infrastructure/code-history/workItemProjectionRead'
-import { createRoundAttemptsRead } from '@/modules/development-automation/infrastructure/code-history/roundAttemptsRead'
-import { createDeliveryChainRead } from '@/modules/development-automation/infrastructure/code-history/deliveryChainRead'
-import { createCodeMetricsRead } from '@/modules/development-automation/infrastructure/code-history/codeMetricsRead'
+import { createCodeHistoryPackageReader } from './helpers/codeHistoryPackageReader'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   seedEmptyCodeHistory,
@@ -71,10 +67,10 @@ describeEachProvider('RFC-395 read-only history packages', (h) => {
     try {
       expect((await reader.find(TABLE, 'old-id'))?.row.id).toBe('old-id')
       expect(await reader.find(TABLE, 'missing')).toBeNull()
-      await createWorkItemProjectionRead(reader).readPage({})
-      await createRoundAttemptsRead(reader).load('missing', 200)
-      await createDeliveryChainRead(reader).byCorrelation('missing')
-      await createCodeMetricsRead(reader).loadSince(0)
+      await reader.workItems.readPage({})
+      await reader.attempts.load('missing', 200)
+      await reader.deliveries.byCorrelation('missing')
+      await reader.metrics.loadSince(0)
     } finally {
       recording.stop()
     }
@@ -484,11 +480,9 @@ test('the normal history import closure never loads converter, source-reader or 
   const root = resolve(import.meta.dir, '../src')
   const entries = [
     'composition/codeHistoryQueries',
-    'infrastructure/code-history/packageReader',
-    'infrastructure/code-history/workItemProjectionRead',
-    'infrastructure/code-history/roundAttemptsRead',
-    'infrastructure/code-history/deliveryChainRead',
-    'infrastructure/code-history/codeMetricsRead',
+    'infrastructure/code-history/queryIndexRead',
+    'infrastructure/code-history/queryIndexBuilder',
+    'infrastructure/code-history/capabilityMatrixRead',
   ].map((file) => resolve(root, `modules/development-automation/${file}.ts`))
   const seen = runtimeImportClosure(root, entries, (file) => {
     try {

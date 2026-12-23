@@ -11,6 +11,11 @@ import {
 import { ulid } from 'ulid'
 
 import type { Actor } from '../ports/actor'
+import {
+  mergeableSnapshot,
+  parseTemplateJson,
+  templateDigest,
+} from '../../domain/capability-templates/templateBody'
 import { canWriteFramework } from '../../domain/capability-templates/templateLayers'
 import {
   ConflictError,
@@ -18,7 +23,6 @@ import {
   NotFoundError,
   ValidationError,
 } from '@/platform/errors/domainErrors'
-import { sha256Hex } from '@/platform/contracts/hash'
 import type {
   CapabilityTemplatePersistence,
   CapabilityTemplateRecord,
@@ -51,15 +55,6 @@ export interface CapabilityTemplateOperations {
   requireEditable(actor: Actor, id: string): Promise<void>
 }
 
-function parseJson<T>(raw: string, fallback: T): T {
-  try {
-    const value: unknown = JSON.parse(raw)
-    return value === null ? fallback : (value as T)
-  } catch {
-    return fallback
-  }
-}
-
 function mayReadScripts(actor: Actor): boolean {
   return actor.permissions.has('scripts:author')
 }
@@ -70,11 +65,11 @@ function serialize(row: CapabilityTemplateRecord, actor: Actor): CapabilityTempl
     name: row.name,
     description: row.description,
     capability: row.capability,
-    paramSchema: parseJson<CapabilityTemplateWire['paramSchema']>(row.paramSchemaJson, []),
-    paramDefaults: parseJson<Record<string, unknown>>(row.paramDefaultsJson, {}),
-    agentBySlot: parseJson<Record<string, string>>(row.agentBySlotJson, {}),
-    promptBySlot: parseJson<Record<string, string>>(row.promptBySlotJson, {}),
-    params: parseJson<Record<string, unknown>>(row.paramsJson, {}),
+    paramSchema: parseTemplateJson<CapabilityTemplateWire['paramSchema']>(row.paramSchemaJson, []),
+    paramDefaults: parseTemplateJson<Record<string, unknown>>(row.paramDefaultsJson, {}),
+    agentBySlot: parseTemplateJson<Record<string, string>>(row.agentBySlotJson, {}),
+    promptBySlot: parseTemplateJson<Record<string, string>>(row.promptBySlotJson, {}),
+    params: parseTemplateJson<Record<string, unknown>>(row.paramsJson, {}),
     stageContractVer: row.stageContractVer,
     ownerUserId: row.ownerUserId,
     visibility: row.visibility,
@@ -94,40 +89,10 @@ function serialize(row: CapabilityTemplateRecord, actor: Actor): CapabilityTempl
   if (!mayReadScripts(actor)) return { ...base, scriptsRedacted: true }
   return {
     ...base,
-    scripts: parseJson<NonNullable<CapabilityTemplateWire['scripts']>>(row.scriptsJson, {}),
-    hooks: parseJson<NonNullable<CapabilityTemplateWire['hooks']>>(row.hooksJson, []),
+    scripts: parseTemplateJson<NonNullable<CapabilityTemplateWire['scripts']>>(row.scriptsJson, {}),
+    hooks: parseTemplateJson<NonNullable<CapabilityTemplateWire['hooks']>>(row.hooksJson, []),
     scriptsRedacted: false,
   }
-}
-
-function mergeableSnapshot(row: CapabilityTemplateRecord): Record<string, unknown> {
-  return {
-    description: row.description,
-    scripts: parseJson<unknown>(row.scriptsJson, {}),
-    hooks: parseJson<unknown>(row.hooksJson, []),
-    paramSchema: parseJson<unknown>(row.paramSchemaJson, []),
-    paramDefaults: parseJson<unknown>(row.paramDefaultsJson, {}),
-    agentBySlot: parseJson<unknown>(row.agentBySlotJson, {}),
-    promptBySlot: parseJson<unknown>(row.promptBySlotJson, {}),
-    params: parseJson<unknown>(row.paramsJson, {}),
-    stageContractVer: row.stageContractVer,
-  }
-}
-
-function digest(row: CapabilityTemplateRecord): string {
-  return sha256Hex(
-    JSON.stringify([
-      row.capability,
-      row.scriptsJson,
-      row.hooksJson,
-      row.paramSchemaJson,
-      row.paramDefaultsJson,
-      row.agentBySlotJson,
-      row.promptBySlotJson,
-      row.paramsJson,
-      row.stageContractVer,
-    ]),
-  )
 }
 
 function assertBuiltinMutable(row: CapabilityTemplateRecord): void {
@@ -203,8 +168,9 @@ function parseWrite(
       ? { ...(raw as Record<string, unknown>) }
       : {}
   if (!mayReadScripts(actor) && existing !== null) {
-    if (loose.scripts === undefined) loose.scripts = parseJson<unknown>(existing.scriptsJson, {})
-    if (loose.hooks === undefined) loose.hooks = parseJson<unknown>(existing.hooksJson, [])
+    if (loose.scripts === undefined)
+      loose.scripts = parseTemplateJson<unknown>(existing.scriptsJson, {})
+    if (loose.hooks === undefined) loose.hooks = parseTemplateJson<unknown>(existing.hooksJson, [])
   }
   const parsed = CapabilityTemplateWriteSchema.safeParse(loose)
   if (!parsed.success) {
@@ -367,7 +333,7 @@ export function createCapabilityTemplateOperations(input: {
         builtin: false,
         upstreamId: source.id,
         upstreamVersion: source.updatedAt,
-        baseDigest: digest(source),
+        baseDigest: templateDigest(source),
         baseSnapshotJson: JSON.stringify(mergeableSnapshot(source)),
         createdAt: timestamp,
         updatedAt: timestamp,

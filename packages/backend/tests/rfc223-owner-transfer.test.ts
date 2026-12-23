@@ -126,7 +126,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
       await seedResource(db, type, `${type}-target`, 'shared-name', 'owner-b')
 
       // RFC-667: through the provider catalog bootstrap builds — capability templates' identity row (and its owner × name
-      // probe) now comes from Code Capability on the catalog's write transaction.
+      // probe) now comes from development-automation on the catalog's write transaction.
       await expect(
         composeResourceCatalogFor({
           db,

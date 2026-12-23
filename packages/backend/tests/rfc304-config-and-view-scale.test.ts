@@ -16,11 +16,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   ROUND_WINDOW,
-  describeHidden,
   roundWindow,
-  shouldVirtualise,
-  stageMayHaveAttempts,
-  VIRTUALISE_THRESHOLD,
 } from '../src/modules/development-automation/domain/code-history/stateViewScale'
 
 describe('RFC-304 T66 — the state view is bounded', () => {
@@ -35,7 +31,6 @@ describe('RFC-304 T66 — the state view is bounded', () => {
     const w = roundWindow({ total: 80 })
     expect(w.hasMore).toBe(true)
     expect(w.hidden).toBe(80 - ROUND_WINDOW)
-    expect(describeHidden(w.hidden)).toContain(String(80 - ROUND_WINDOW))
   })
 
   test('a caller cannot ask for more than the window', () => {
@@ -47,24 +42,6 @@ describe('RFC-304 T66 — the state view is bounded', () => {
   test('paging to the end reports nothing further hidden', () => {
     const w = roundWindow({ total: 25, offset: 20 })
     expect(w.hasMore).toBe(false)
-    expect(describeHidden(w.hidden)).toBeNull()
-  })
-
-  test('one hidden round is not written as “1 rounds”', () => {
-    expect(describeHidden(1)).toContain('1 earlier round is')
-  })
-
-  test('a long list virtualises, a short one does not', () => {
-    expect(shouldVirtualise(VIRTUALISE_THRESHOLD + 1)).toBe(true)
-    expect(shouldVirtualise(VIRTUALISE_THRESHOLD)).toBe(false)
-  })
-
-  test('a program stage is never asked for attempts', () => {
-    // It has none by construction; asking is a round trip whose answer is
-    // always empty.
-    expect(stageMayHaveAttempts('ai')).toBe(true)
-    expect(stageMayHaveAttempts('program')).toBe(false)
-    expect(stageMayHaveAttempts('script')).toBe(false)
-    expect(stageMayHaveAttempts('invoke')).toBe(false)
+    expect(w.hidden).toBe(0)
   })
 })

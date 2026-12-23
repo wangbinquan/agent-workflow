@@ -2,10 +2,9 @@
 //
 // The ACL snapshot and write (`infrastructure/aclReadRepository.ts`, `infrastructure/resourceAclRepository.ts`) read and
 // CAS-write the identity row inside the catalog's own SERIALIZABLE transaction. For Resource Catalog's own tables (its
-// static table roster) the statements are there; for these five the owner answers on the transaction the catalog
-// passes — Code Capability for capability templates, Development Automation for action templates, verification profiles,
-// digital employees and automation policies. Bootstrap assembles the record from the owners' compositions; the owners
-// implement it structurally and do not import this file (no context edge is added).
+// static table roster) the statements are there; for these five the owner, development-automation, answers on the
+// transaction the catalog passes. Bootstrap takes the record from the owner's composition; the owner implements it
+// structurally and does not import this file.
 import type { AclResourceType, ResourceVisibility } from '@agent-workflow/shared'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { ResourceAclIdentityMutation } from './resourceAclPersistence'

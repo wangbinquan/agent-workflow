@@ -94,7 +94,7 @@ import { composeSystemOverviewQuery } from '@/modules/system-operations/composit
 import { composeRuntimeProbeConfigFence } from '@/modules/runtime-management/composition/runtimeManagement'
 import { ForbiddenError, NotFoundError } from '@/platform/errors/domainErrors'
 import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeCapabilityCodeHostPorts } from './codeCapabilityCodeHost'
+import { composeCodeHistoryCodeHostPorts } from './codeHistoryCodeHost'
 import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/composition'
 import { composeChangeNarrativeRunner } from '@/modules/task-execution/composition/changeNarrativeRunner'
 import { composeSystemRuntimeSnapshotParticipant } from '@/modules/runtime-management/composition/systemRuntimeSnapshot'
@@ -118,7 +118,10 @@ import {
   createWorkgroupTaskRoomDynamicWorkflow,
   mountAclEndpoints,
 } from '@/modules/resource-catalog/composition'
-import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
+import {
+  composeTemplateUpstreamOperations,
+  createPostgresqlCapabilityTemplatePackageMutationOwner,
+} from '@/modules/development-automation/composition/capabilityTemplateOperations'
 import type { ChildTaskBudgetRuntime } from '@/modules/task-execution/composition'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { listDigitalEmployeeAgentTemplates } from '@/modules/development-automation/public/participants'
@@ -313,7 +316,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     input.db,
     createAgentExecutionQueries(input.db),
     input.codeHistory,
-    composeCodeCapabilityCodeHostPorts(input.db),
+    composeCodeHistoryCodeHostPorts(input.db),
   )
   // RFC-482 / RFC-485: one set of task-execution factory references for collaboration's task access and route operations.
   const taskExecutionParticipants = composeTaskExecutionParticipantBindings(
@@ -805,7 +808,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     Object.freeze({
       history: codeHistoryQueries,
       capabilityTemplates: Object.freeze({
-        codeHistoryQueries,
+        templateUpstream: composeTemplateUpstreamOperations(input.db),
         capabilityTemplates: capabilityTemplateOperations,
         capabilityTemplateAcl,
         // RFC-641: resource-catalog's generic ACL endpoint mount, handed to the capability templates' binding.

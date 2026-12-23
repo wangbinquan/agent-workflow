@@ -25,17 +25,15 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   ROUNDS_PER_ITEM,
-  ROUND_WINDOW,
   createCodeMatrixQuery as createCodeMatrixQueryFromPort,
   createCodeRoundAttemptsQuery as createCodeRoundAttemptsQueryFromPort,
   createCodeWorkItemProjectionQuery as createCodeWorkItemProjectionQueryFromPort,
   deriveRoundStatus,
 } from '../src/modules/development-automation/application/code-history/codeMatrixQuery'
 import { repairActionsFor } from '../src/modules/development-automation/domain/code-history/repairActions'
+import { ROUND_WINDOW } from '../src/modules/development-automation/domain/code-history/stateViewScale'
 import { createCapabilityMatrixRead } from '../src/modules/development-automation/infrastructure/code-history/capabilityMatrixRead'
-import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
-import { createRoundAttemptsRead } from '../src/modules/development-automation/infrastructure/code-history/roundAttemptsRead'
-import { createWorkItemProjectionRead } from '../src/modules/development-automation/infrastructure/code-history/workItemProjectionRead'
+import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { seedCapabilityCell } from './helpers/legacyCapabilitySeed'
 
 const NOW = 1_700_000_000_000
@@ -47,17 +45,13 @@ const createCodeMatrixQuery = (db: PersistenceDb) =>
     createCapabilityMatrixRead(
       db,
       createAgentExecutionQueries(db),
-      composeCodeCapabilityCodeHostPorts(db),
+      composeCodeHistoryCodeHostPorts(db),
     ),
   )
 const createCodeWorkItemProjectionQuery = async (db: PersistenceDb) =>
-  createCodeWorkItemProjectionQueryFromPort(
-    createWorkItemProjectionRead(await preparedHistoryFixtureReader(db)),
-  )
+  createCodeWorkItemProjectionQueryFromPort((await preparedHistoryFixtureReader(db)).workItems)
 const createCodeRoundAttemptsQuery = async (db: PersistenceDb) =>
-  createCodeRoundAttemptsQueryFromPort(
-    createRoundAttemptsRead(await preparedHistoryFixtureReader(db)),
-  )
+  createCodeRoundAttemptsQueryFromPort((await preparedHistoryFixtureReader(db)).attempts)
 
 describeEachProvider('RFC-304 — the capability matrix a page renders', (harness) => {
   beforeEach(async () => {

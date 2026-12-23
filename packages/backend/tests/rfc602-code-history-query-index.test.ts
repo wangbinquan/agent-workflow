@@ -8,7 +8,7 @@ import {
   createCodeHistoryIndexCommands,
   createCodeHistoryQueryReader,
 } from '@/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
+import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { CODE_HISTORY_TABLES } from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
 import {
   decodeStoredCodeHistoryRecord,
@@ -104,7 +104,7 @@ describeEachProvider('RFC-602 durable code history index', (h) => {
         },
       },
       cold(),
-      composeCodeCapabilityCodeHostPorts(h.db),
+      composeCodeHistoryCodeHostPorts(h.db),
     )
 
   test('fresh installations do not read or construct historical data', async () => {

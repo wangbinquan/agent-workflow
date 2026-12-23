@@ -6,29 +6,15 @@
 // the merge requests people care most about, because the long-lived ones are
 // the ones with a history worth reading.
 //
-// Three bounds, and the reason each is where it is:
-//
-//   rounds       — the current one plus a window. Somebody looking at a work
-//                  item wants what just happened; older rounds are reached
-//                  deliberately, through the switcher.
-//   attempts     — per stage, on demand. They are the widest rows and most
-//                  stages are never expanded.
-//   virtualise   — past a threshold, render a window rather than every row.
-//
-// The bounds are stated as constants rather than inlined so a page and a query
-// cannot disagree about them — a view that renders 20 while the query returns
-// 3 shows a truncated list with no indication it was truncated.
+// So a page carries the current round plus a window: somebody looking at a work
+// item wants what just happened, and older rounds are reached deliberately,
+// through the switcher. The bound is a constant rather than inlined so every
+// query that applies it agrees on it.
 
 /** Rounds fetched with a work item. */
 export const ROUND_WINDOW = 20
 
-/** Attempts fetched for one expanded stage. */
-export const ATTEMPT_PAGE = 100
-
-/** Rows past which a list is virtualised instead of fully rendered. */
-export const VIRTUALISE_THRESHOLD = 50
-
-export interface WindowRequest {
+interface WindowRequest {
   /** Total rounds the work item has. */
   total: number
   /** Zero-based index of the first round to return, newest-first. */
@@ -36,7 +22,7 @@ export interface WindowRequest {
   limit?: number
 }
 
-export interface WindowResult {
+interface WindowResult {
   offset: number
   limit: number
   /** True when rounds exist beyond this window. */
@@ -59,33 +45,4 @@ export function roundWindow(request: WindowRequest): WindowResult {
   const shown = Math.max(0, Math.min(limit, request.total - offset))
   const hidden = Math.max(0, request.total - offset - shown)
   return { offset, limit, hasMore: hidden > 0, hidden }
-}
-
-/** Whether a list of this size should be virtualised. */
-export function shouldVirtualise(rowCount: number): boolean {
-  return rowCount > VIRTUALISE_THRESHOLD
-}
-
-/**
- * The sentence shown when rounds are hidden.
- *
- * Names the number. "Showing recent rounds" is the phrasing that lets a reader
- * believe they are seeing everything; a count cannot be misread that way.
- */
-export function describeHidden(hidden: number): string | null {
-  if (hidden <= 0) return null
-  return hidden === 1
-    ? '1 earlier round is not shown.'
-    : `${String(hidden)} earlier rounds are not shown.`
-}
-
-/**
- * Whether a stage's attempts are worth loading at all.
- *
- * A program stage has none by construction, and asking for them is a round trip
- * whose answer is always empty. Deciding here rather than at the call site
- * keeps the page from having to know which stage kinds can have attempts.
- */
-export function stageMayHaveAttempts(stageKind: string): boolean {
-  return stageKind === 'ai'
 }

@@ -72,7 +72,7 @@ export function composeResourceCatalogFor(input: {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (bootstrap binds the factory) for the ACL snapshot and write. */
   readonly accounts: ResourceCatalogAccountReadsFactory
-  /** RFC-667: Code Capability's and Development Automation's identity rows for their ACL types (bootstrap assembles them). */
+  /** RFC-667: development-automation's identity rows for its ACL types (bootstrap hands them over). */
   readonly aclContributions: ResourceAclContributions
   readonly lifecycle?: ResourceAclMutationLifecycle
 }): ProviderResourceCatalogComposition {

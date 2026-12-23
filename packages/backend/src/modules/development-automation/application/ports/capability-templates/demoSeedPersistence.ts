@@ -1,8 +1,8 @@
 import type { CapabilityTemplateRecord } from './capabilityTemplatePersistence'
 
-export interface CodeCapabilityDemoSeedAggregate {
+export interface CapabilityTemplateDemoSeedAggregate {
   readonly template: CapabilityTemplateRecord
 }
-export interface CodeCapabilityDemoSeedPersistence {
-  ensure(aggregate: CodeCapabilityDemoSeedAggregate): Promise<void>
+export interface CapabilityTemplateDemoSeedPersistence {
+  ensure(aggregate: CapabilityTemplateDemoSeedAggregate): Promise<void>
 }

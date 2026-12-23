@@ -4,14 +4,14 @@
 // provider adapter only returns the persisted cell together with the facts it
 // observed, so PostgreSQL cannot grow a second interpretation of "ready".
 
-import type { ReadinessInput } from '@/modules/development-automation/domain/capability-templates/templateLayers'
+import type { CellReadinessInput } from '@/modules/development-automation/domain/code-history/cellReadiness'
 
 export interface CapabilityMatrixReadRow {
   readonly repoId: string
   readonly capability: string
   readonly templateId: string | null
   readonly enabled: boolean
-  readonly facts: ReadinessInput
+  readonly facts: CellReadinessInput
 }
 
 export interface CapabilityMatrixReadPort {

@@ -10,12 +10,14 @@ import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/sche
 import {
   createCodeHistoryIndexCommands,
   createCodeHistoryQueryReader,
-  type CodeHistoryInstallation,
   type CodeHistoryQueryReader,
 } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { createCodeMetricsQuery } from '@/modules/development-automation/application/code-history/codeMetricsQuery'
 import type { DeliveryRow } from '@/modules/development-automation/application/ports/code-history/deliveryChainRead'
-import type { CodeHistoryTable } from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
+import type {
+  CodeHistoryInstallation,
+  CodeHistoryTable,
+} from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
 import type { ContentRef } from '@/platform/content/contentRef'
 import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/contract'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

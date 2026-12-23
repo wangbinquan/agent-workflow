@@ -22,15 +22,10 @@
 // declaration still catches a consumer dropped in a refactor.
 
 import { describe, expect, test } from 'bun:test'
-import {
-  lookupStageContract,
-  registeredCapabilities,
-} from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
-import {
-  checkStageGraphSoundness,
-  projectStageGraph,
-} from '../src/modules/development-automation/domain/capability-templates/stageGraph'
+import { lookupStageContract } from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
+import { projectStageGraph } from '../src/modules/development-automation/domain/capability-templates/stageGraph'
 import type { StageContract } from '../src/modules/development-automation/domain/capability-templates/stageContract'
+import { checkStageGraphSoundness, registeredCapabilities } from './helpers/stageContractChecks'
 // RFC-550 (RFC-294 S9): the public copy of the stage graph shape had no consumer outside code-capability and was
 // withdrawn; the domain projection is the only shape.
 

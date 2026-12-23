@@ -1,4 +1,4 @@
-// RFC-672 (RFC-294 S18 step 3, part two) — Code Capability's MCP resource kind, moved from `platform/mcp/tools.ts`.
+// RFC-672 (RFC-294 S18 step 3, part two) — the capability templates' MCP resource kind, moved from `platform/mcp/tools.ts`.
 // The refs are the ones this module declares next to its capability-template routes (`../http/operationRefs`).
 // RFC-304 — the GROUP layer only. `capability-frameworks` is deliberately absent: authoring one is host code
 // execution, and an agent editing the templates that configure agents is a loop nobody asked for.

@@ -31,8 +31,7 @@ import {
   DEFAULT_METRICS_WINDOW_MS,
 } from '../src/modules/development-automation/application/code-history/codeMetricsQuery'
 import { composeCodeHistoryQueries } from '../src/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
-import { createCodeMetricsRead } from '../src/modules/development-automation/infrastructure/code-history/codeMetricsRead'
+import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { mountCodeRoutes } from '../src/modules/development-automation/composition'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { errorHandler } from '../src/platform/http/errorResponse'
@@ -40,7 +39,7 @@ import { errorHandler } from '../src/platform/http/errorResponse'
 const NOW = 1_700_000_000_000
 
 const createCodeMetricsQuery = async (db: PersistenceDb) =>
-  createCodeMetricsQueryFromPort(createCodeMetricsRead(await preparedHistoryFixtureReader(db)))
+  createCodeMetricsQueryFromPort((await preparedHistoryFixtureReader(db)).metrics)
 
 describeEachProvider('RFC-304 T58 — adoption buckets', (harness) => {
   beforeEach(async () => {
@@ -265,7 +264,7 @@ describeEachProvider('RFC-304 T58 — the metrics route', (harness) => {
         db,
         createAgentExecutionQueries(db),
         await preparedHistoryFixtureReader(db),
-        composeCodeCapabilityCodeHostPorts(db),
+        composeCodeHistoryCodeHostPorts(db),
       ),
     )
     return app

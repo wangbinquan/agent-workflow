@@ -29,7 +29,7 @@ export function composeResourcePackageProvider(input: {
   readonly appHome: string
   /** RFC-525: the deployment's package content (the package command gives the local reader). */
   readonly skillPackageContent: SkillPackageContentReader
-  /** RFC-667: Code Capability's capability template rows (the package runtime's owner arm carries them). */
+  /** RFC-667: the capability template rows of their owner (the package runtime's owner arm carries them). */
   readonly capabilityTemplates: CapabilityTemplatePackageRows
 }): ResourcePackageProviderComposition {
   const content = input.skillPackageContent

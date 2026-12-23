@@ -97,7 +97,7 @@ import type { ContentRef } from '@/platform/content/contentRef'
 import type { SourceRow, TargetRow } from '@/platform/persistence/migration/conversion/types'
 import { contentRefColumns } from '@/platform/content/contentStore'
 import { sha256Hex } from '@/platform/contracts/hash'
-import { createCodeHistoryPackageReader } from '@/modules/development-automation/infrastructure/code-history/packageReader'
+import { createCodeHistoryPackageReader } from './codeHistoryPackageReader'
 import { createCodeHistoryIndexCommands } from '@/modules/development-automation/infrastructure/code-history/queryIndexBuilder'
 import { createCodeHistoryQueryReader } from '@/modules/development-automation/infrastructure/code-history/queryIndexRead'
 import {

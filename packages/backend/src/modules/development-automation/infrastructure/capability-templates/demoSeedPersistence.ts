@@ -3,11 +3,11 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import type { CodeCapabilityDemoSeedPersistence } from '../../application/ports/capability-templates/demoSeedPersistence'
+import type { CapabilityTemplateDemoSeedPersistence } from '../../application/ports/capability-templates/demoSeedPersistence'
 
-export function createCodeCapabilityDemoSeedPersistence(
+export function createCapabilityTemplateDemoSeedPersistence(
   db: PersistenceDb,
-): CodeCapabilityDemoSeedPersistence {
+): CapabilityTemplateDemoSeedPersistence {
   return {
     async ensure(aggregate) {
       await databaseSessionFor(db).transaction(async (tx) => {

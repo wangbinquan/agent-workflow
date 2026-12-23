@@ -20,7 +20,8 @@ import type { ZodType } from 'zod'
 // 2. `requires` / `produces` are DEVELOPMENT-time assertions, not runtime
 //    validation. The sequence is fixed, so nothing can mis-wire it at runtime;
 //    what they catch is a human adding or reordering a stage whose inputs no
-//    upstream stage produces. They replace "remember the stage order".
+//    upstream stage produces. They replace "remember the stage order". The
+//    checks live with the tests that run them (`tests/helpers/stageContractChecks.ts`).
 
 /** The five capabilities the platform ships (proposal §2). */
 export const CODE_CAPABILITIES = [
@@ -197,136 +198,5 @@ export interface StageContract {
   stages: readonly StageDef[]
 }
 
-export type StageContractIssue = {
-  code:
-    | 'stage-name-duplicate'
-    | 'stage-requires-unsatisfied'
-    | 'invoke-target-unknown'
-    | 'invoke-range-unknown'
-    | 'invoke-range-inverted'
-    | 'invoke-cycle'
-  stageName: string
-  message: string
-}
-
 /** Look up a capability's contract; used to resolve `invoke` targets. */
 export type StageContractRegistry = (capability: CodeCapabilityId) => StageContract | undefined
-
-/**
- * Self-check a contract. Runs in tests and at registry build time — never on
- * the hot path, because a fixed sequence cannot become invalid at runtime.
- *
- * Returns every issue rather than throwing on the first: when someone reorders
- * a sequence, they usually break several `requires` at once, and reporting them
- * one per run turns a five-minute fix into five edit/run cycles.
- */
-export function validateStageContract(
-  contract: StageContract,
-  registry: StageContractRegistry = () => undefined,
-): StageContractIssue[] {
-  const issues: StageContractIssue[] = []
-  const seen = new Set<string>()
-  const produced = new Set<string>()
-
-  for (const stage of contract.stages) {
-    if (seen.has(stage.name)) {
-      issues.push({
-        code: 'stage-name-duplicate',
-        stageName: stage.name,
-        // Hooks mount by name, so two stages sharing one would silently run a
-        // hook twice — or against the wrong stage.
-        message: `duplicate stage name '${stage.name}' (hooks mount by name)`,
-      })
-    }
-    seen.add(stage.name)
-
-    for (const need of stage.requires) {
-      if (!produced.has(need)) {
-        issues.push({
-          code: 'stage-requires-unsatisfied',
-          stageName: stage.name,
-          message: `stage '${stage.name}' requires '${need}', which no upstream stage produces`,
-        })
-      }
-    }
-
-    if (stage.kind === 'invoke') {
-      issues.push(...checkInvoke(contract, stage, registry))
-    }
-
-    for (const out of stage.produces) produced.add(out)
-  }
-
-  return issues
-}
-
-function checkInvoke(
-  parent: StageContract,
-  stage: StageDef & { kind: 'invoke' },
-  registry: StageContractRegistry,
-): StageContractIssue[] {
-  const issues: StageContractIssue[] = []
-  const target = registry(stage.invokes.capability)
-  if (target === undefined) {
-    issues.push({
-      code: 'invoke-target-unknown',
-      stageName: stage.name,
-      message: `stage '${stage.name}' invokes unknown capability '${stage.invokes.capability}'`,
-    })
-    return issues
-  }
-
-  const names = target.stages.map((s) => s.name)
-  const fromIdx = names.indexOf(stage.invokes.from)
-  const toIdx = names.indexOf(stage.invokes.to)
-  for (const [label, idx, value] of [
-    ['from', fromIdx, stage.invokes.from],
-    ['to', toIdx, stage.invokes.to],
-  ] as const) {
-    if (idx === -1) {
-      issues.push({
-        code: 'invoke-range-unknown',
-        stageName: stage.name,
-        message: `stage '${stage.name}' invokes ${label} stage '${value}', absent from '${target.capability}'`,
-      })
-    }
-  }
-  if (fromIdx !== -1 && toIdx !== -1 && fromIdx > toIdx) {
-    issues.push({
-      code: 'invoke-range-inverted',
-      stageName: stage.name,
-      message: `stage '${stage.name}' invokes an inverted range [${stage.invokes.from}, ${stage.invokes.to}]`,
-    })
-  }
-
-  // Recursion: an invoke chain that reaches its own capability again would
-  // never terminate. Walk the reachable set rather than testing only the direct
-  // target — `a → b → a` is the shape a two-capability pair falls into.
-  if (reachesCapability(target, parent.capability, registry, new Set([target.capability]))) {
-    issues.push({
-      code: 'invoke-cycle',
-      stageName: stage.name,
-      message: `stage '${stage.name}' invokes '${target.capability}', which reaches back to '${parent.capability}'`,
-    })
-  }
-  return issues
-}
-
-function reachesCapability(
-  from: StageContract,
-  goal: CodeCapabilityId,
-  registry: StageContractRegistry,
-  visited: Set<CodeCapabilityId>,
-): boolean {
-  if (from.capability === goal) return true
-  for (const stage of from.stages) {
-    if (stage.kind !== 'invoke') continue
-    const next = stage.invokes.capability
-    if (next === goal) return true
-    if (visited.has(next)) continue
-    visited.add(next)
-    const contract = registry(next)
-    if (contract !== undefined && reachesCapability(contract, goal, registry, visited)) return true
-  }
-  return false
-}

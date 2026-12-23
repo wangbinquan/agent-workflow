@@ -1,7 +1,7 @@
 import { readAgentFixtures, readWorkflowFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
-import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
+import { composeCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
 import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
 import type { InstallationSeedCompletionPort } from '@/modules/system-operations/public/participants'
 import { DEMO_AGENT_ID, seedDemoContent } from '@/bootstrap/demoSeed'
@@ -10,7 +10,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 describeEachProvider('RFC-370 selected installation seed completion', (harness) => {
   const participants = () => ({
     resourceCatalog: composeDemoResourceCatalogSeedParticipant(harness.db),
-    codeCapability: composeCodeCapabilityDemoSeedParticipant(harness.db),
+    capabilityTemplates: composeCapabilityTemplateDemoSeedParticipant(harness.db),
   })
   const snapshot = async () => {
     const { capabilityTemplates } = tablesOf(harness.db)
@@ -114,7 +114,7 @@ describeEachProvider('RFC-370 selected installation seed completion', (harness) 
       await seedDemoContent({
         ...actual,
         completion,
-        codeCapability: {
+        capabilityTemplates: {
           ensure: async () => {
             throw new Error('second owner unavailable')
           },

@@ -19,6 +19,7 @@ import { ROUND_WINDOW, roundWindow } from '../../domain/code-history/stateViewSc
 import {
   CodeHistoryReadError,
   projectCodeHistoryRow,
+  type CodeHistoryInstallation,
 } from '../../domain/code-history/codeHistoryPackage'
 import { codeHistoryOriginalId, decodeStoredCodeHistoryRecord } from './codeHistoryPackageCodec'
 import {
@@ -26,7 +27,6 @@ import {
   emptyHistoryMetricCounts,
   historyIdOrderKey,
 } from '../../domain/code-history/historyQueryProjection'
-import type { CodeHistoryInstallation } from './packageReader'
 import { requireCodeHistoryBuild } from './queryIndexManifest'
 
 const QUERY_BATCH = 200

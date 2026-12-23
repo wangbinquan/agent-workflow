@@ -1,20 +1,22 @@
+// Reads code history straight from the `code-history@1` archive packages — the oracle the durable query index is compared with.
+// Production answers from the index (`createCodeHistoryQueryReader`) and never opens a package to serve a query; until RFC-732
+// this reader sat next to it with no production caller.
 import { and, eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { contentRefColumns, type ContentStore } from '@/platform/content/contentStore'
-import type { CodeHistoryReader } from '../../application/ports/code-history/historyReader'
+import type { CodeHistoryReader } from '@/modules/development-automation/application/ports/code-history/historyReader'
 import {
   CodeHistoryReadError,
   projectCodeHistoryRow,
-  type CodeHistorySource,
+  type CodeHistoryInstallation,
   type CodeHistoryTable,
-} from '../../domain/code-history/codeHistoryPackage'
-import { codeHistoryOriginalId, decodeCodeHistoryPackage } from './codeHistoryPackageCodec'
-
-export type CodeHistoryInstallation =
-  | { readonly kind: 'fresh-install' }
-  | { readonly kind: 'converted'; readonly source: CodeHistorySource }
+} from '@/modules/development-automation/domain/code-history/codeHistoryPackage'
+import {
+  codeHistoryOriginalId,
+  decodeCodeHistoryPackage,
+} from '@/modules/development-automation/infrastructure/code-history/codeHistoryPackageCodec'
 
 export function createCodeHistoryPackageReader(input: {
   readonly db: Pick<PersistenceDb, 'select'>

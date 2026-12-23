@@ -2,7 +2,7 @@
 //
 // 锁四件事（design §3 的清单即退出门）：
 // ① 清单里的名字在全部生产文件、用例与 e2e 里只在各自的位置声明；新文件恰好声明、交出清单列的名字。
-// ② code-capability 组合层的每个文件没有控制流、不构造错误；resource-catalog 的 `resourcePackageMaintenance.ts` 同样；两个名字在生产代码里只被
+// ② development-automation 组合层的每个文件没有控制流、不构造错误；resource-catalog 的 `resourcePackageMaintenance.ts` 同样；两个名字在生产代码里只被
 //    各自的组合文件调用一次，实参钉住（带负对照）。
 // ③ 新文件的依赖面是闭集（import 逐条钉住），不用进程全局；增名字的 application 文件不取 infrastructure 与 composition（带负对照）。
 // ④ 行为：未绑定读取器的两个操作以原文错误拒绝；互斥核对在两项都给时抛原文错误，其余情形放行。
@@ -338,7 +338,7 @@ describe('RFC-513 ③ 新位置的依赖面是闭集、不用进程全局', () =
   })
 
   test('负对照：别的模块、基础设施、组合层与进程全局都会被认出', () => {
-    // RFC-523: an application path in code-capability (the reader that used to live here moved to tests/helpers).
+    // RFC-523: an application path of the module (the reader that used to live here moved to tests/helpers).
     const file = sourceOf(`${CC}/application/probe`)
     const source = [
       `import type { CodeHistoryReader } from './ports/historyReader'`,

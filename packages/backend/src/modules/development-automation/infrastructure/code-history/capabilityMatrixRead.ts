@@ -8,7 +8,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq, inArray } from 'drizzle-orm'
 
 import type { CapabilityAgentExistence } from '../../application/ports/code-history/existingResources'
-import type { CodeCapabilityCodeHostPorts } from '../../application/ports/code-history/repoEndpointRead'
+import type { CodeHistoryCodeHostPorts } from '../../application/ports/code-history/repoEndpointRead'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   CapabilityMatrixReadPort,
@@ -36,7 +36,7 @@ export function createCapabilityMatrixRead(
   db: PersistenceDb,
   agents: CapabilityAgentExistence,
   /** RFC-655: integration's endpoint / connection / trigger facts and source-control's repository URL. */
-  codeHost: CodeCapabilityCodeHostPorts,
+  codeHost: CodeHistoryCodeHostPorts,
 ): CapabilityMatrixReadPort {
   return {
     async loadForRepo(repoId) {

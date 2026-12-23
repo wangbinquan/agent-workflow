@@ -161,7 +161,7 @@ import { cleanupOrphanedGitCredentialLeases } from '@/platform/execution/local/g
 import { recoverInterruptedDeliveries } from '@/modules/integration/composition/webhookDelivery'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
-import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
+import { composeCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
 import { composeLocalInstallationSeedCompletion } from '@/modules/system-operations/composition/installationSeedCompletion'
 import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import type { createLogger } from '@/platform/logging/logger'
@@ -1145,7 +1145,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       const { seedDemoContent } = await import('./demoSeed')
       const result = await seedDemoContent({
         resourceCatalog: composeDemoResourceCatalogSeedParticipant(input.db),
-        codeCapability: composeCodeCapabilityDemoSeedParticipant(input.db),
+        capabilityTemplates: composeCapabilityTemplateDemoSeedParticipant(input.db),
         // RFC-474: the standalone marker is selected here, at each boot call (it was the seed's own default).
         completion: composeLocalInstallationSeedCompletion(),
       })

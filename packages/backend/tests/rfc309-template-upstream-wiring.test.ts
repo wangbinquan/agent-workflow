@@ -1,4 +1,3 @@
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 // RFC-309 T16 — the T64 upstream link, connected to a caller at last.
 //
 // `domain/templateUpstream.ts` shipped with RFC-304, was unit-tested, and had
@@ -27,10 +26,9 @@ import {
   mergeFromUpstream as mergeFromUpstreamWithPort,
   readUpstreamReport as readUpstreamReportWithPort,
 } from '../src/modules/development-automation/application/capability-templates/templateUpstreamStatus'
-import { composeCodeHistoryQueries } from '../src/modules/development-automation/composition/codeHistoryQueries'
-import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import {
   composeCapabilityTemplateOperations,
+  composeTemplateUpstreamOperations,
   createCapabilityTemplatePersistence,
 } from '../src/modules/development-automation/composition/capabilityTemplateOperations'
 import { createTemplateUpstreamPersistence } from '../src/modules/development-automation/infrastructure/capability-templates/templateUpstreamPersistence'
@@ -51,7 +49,6 @@ import { composeResourceAclContributions } from '@/bootstrap/resourceAclContribu
 import { assertNameUnchangedForEditor } from '../src/modules/resource-catalog/application/resourceAccess'
 import type { Permission } from '@agent-workflow/shared'
 import { errorHandler } from '../src/platform/http/errorResponse'
-import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
 import { mountAclEndpoints } from '@/modules/resource-catalog/composition'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
@@ -517,7 +514,7 @@ describeEachProvider('RFC-309 T16 — the merge endpoint says which thing went w
     app.use('*', injectActor)
     app.onError(errorHandler)
     const persistence = createCapabilityTemplatePersistence(db)
-    // RFC-667: the daemon's owned-ACL endpoints over the provider catalog (Code Capability answers the template's row).
+    // RFC-667: the daemon's owned-ACL endpoints over the provider catalog (development-automation answers the template's row).
     const ownedAcl = composeOwnedResourceAclEndpoints(
       composeResourceCatalogFor({
         db,
@@ -538,12 +535,7 @@ describeEachProvider('RFC-309 T16 — the merge endpoint says which thing went w
         }),
     }
     mountCapabilityTemplateRoutes(app, {
-      codeHistoryQueries: composeCodeHistoryQueries(
-        db,
-        createAgentExecutionQueries(db),
-        createUnboundCodeHistoryReader(),
-        composeCodeCapabilityCodeHostPorts(db),
-      ),
+      templateUpstream: composeTemplateUpstreamOperations(db),
       capabilityTemplates: composeCapabilityTemplateOperations({
         db,
         access: {

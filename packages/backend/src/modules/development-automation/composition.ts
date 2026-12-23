@@ -523,7 +523,7 @@ export {
   mountCapabilityTemplateRoutes,
   type CapabilityTemplateRouteDeps,
 } from './inbound/http/capabilityTemplateRoutes'
-export { mountCodeRoutes, type CodeHistoryRouteQueries } from './inbound/http/codeRoutes'
+export { mountCodeRoutes } from './inbound/http/codeRoutes'
 
 // RFC-518: the CrewStation / task-image adapters live in infrastructure/crewstation; bootstrap takes them here.
 export { composeCrewStationDevelopmentEvidence } from './infrastructure/crewstation/crewstationEvidence'

@@ -25,6 +25,8 @@ const HTTP_OWNERS = [
   'createOidcProviderProbe',
   'composeIdentityUserOperations',
   'composeCodeHistoryQueries',
+  // RFC-732: the capability templates' upstream report and merge, apart from the read-only code-history queries.
+  'composeTemplateUpstreamOperations',
   // RFC-730: the task insight snapshot replaced the code-workspace queries in the HTTP owner graph.
   'createTaskInsightSnapshotQuery',
   'composeClarifyFollowupGenerator',

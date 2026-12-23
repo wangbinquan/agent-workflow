@@ -11,6 +11,7 @@ import {
   projectCodeHistoryRow,
   type CodeHistoryRecord,
   type CodeHistoryQueryTable,
+  type CodeHistoryInstallation,
 } from '../../domain/code-history/codeHistoryPackage'
 import {
   codeHistoryOriginalId,
@@ -22,7 +23,6 @@ import {
   historyIdOrderKey,
   historyMetricPrefixes,
 } from '../../domain/code-history/historyQueryProjection'
-import type { CodeHistoryInstallation } from './packageReader'
 import { historyQueryStateWhere, readCodeHistoryManifest } from './queryIndexManifest'
 
 const BATCH_ROWS = 200

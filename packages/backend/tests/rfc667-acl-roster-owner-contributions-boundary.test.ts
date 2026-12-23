@@ -1,15 +1,14 @@
 // RFC-667 (RFC-294 S17 batch 11) — locks Resource Catalog's ACL roster to its own tables.
 //
 // The generic ACL machinery took a resource type's table from the roster `ACL_TABLES(handle)[type]`, and the roster held
-// five tables of other contexts: Code Capability's `capability_templates` and Development Automation's
+// five tables of another context: Development Automation's `capability_templates` (code-capability's until RFC-732),
 // `action_templates`, `verification_profiles`, `digital_employees`, `automation_policies`. The table-ownership gate saw
 // only the declaration (five ledger entries) and two direct `capabilityTemplates` references; the roster's users
 // (ACL snapshot and write, the package reads, the PostgreSQL apply reader) reached the tables unseen (review-2026-12-06
 // F31 / R22). RFC-667:
 //   · the roster holds Resource Catalog's six tables; the five types are "contributed": their owners answer the ACL
-//     identity row on the catalog's transaction (`ResourceAclContributions`, bootstrap assembles it from
-//     `createCapabilityTemplateAclIdentity` and `createDevelopmentConfigAclIdentities`; `composeResourceCatalogFor`
-//     requires it);
+//     identity row on the catalog's transaction (`ResourceAclContributions`, which bootstrap takes from
+//     `createDevelopmentConfigAclIdentities`; `composeResourceCatalogFor` requires it);
 //   · the package reads and the apply reader take capability template rows from the RFC-609 owner arm
 //     (`CapabilityTemplatePackageRows`, carried by `createPostgresqlCapabilityTemplatePackageMutationOwner`);
 //   · the per-call ACL helpers (`getResourceAcl` / `updateResourceAcl`) serve the catalog's own tables only.
@@ -117,7 +116,13 @@ const OWNER_FILES = [
   ],
   [
     'development-automation/infrastructure/configAclIdentity.ts',
-    ['actionTemplates', 'automationPolicies', 'digitalEmployees', 'verificationProfiles'],
+    [
+      'actionTemplates',
+      'automationPolicies',
+      'capabilityTemplates',
+      'digitalEmployees',
+      'verificationProfiles',
+    ],
   ],
 ] as const
 const PORT = 'resource-catalog/application/ports/resourceAclContributions.ts'
@@ -240,7 +245,7 @@ describe('RFC-667 — the roster holds the catalog’s own tables', () => {
     expect(referencedTables(moduleUnit(PORT))).toEqual([])
     expect(moduleImports(read(`modules/${PORT}`))).toEqual([])
     // Positive control: each owner file references exactly its own tables and crosses nothing; the owners implement the
-    // ACL identity structurally (no Resource Catalog import), the package rows through code capability's RFC-609 adapter.
+    // ACL identity structurally (no Resource Catalog import), the package rows through the RFC-609 adapter.
     for (const [file, tables] of OWNER_FILES) {
       const unit = moduleUnit(file)
       expect([file, [...referencedTables(unit)].sort()]).toEqual([file, [...tables]])
@@ -318,7 +323,7 @@ describe('RFC-667 — the roster holds the catalog’s own tables', () => {
       ...BATCH_KEYS,
       'actionTemplates|resource-catalog/infrastructure/rfc667Roster.ts',
       'capabilityTemplates|resource-catalog/infrastructure/rfc667capabilityTemplateCatalogRowsCopy.ts',
-      ...['actionTemplates', 'automationPolicies', 'digitalEmployees', 'verificationProfiles'].map(
+      ...CONTRIBUTED_TABLES.map(
         (table) => `${table}|resource-catalog/infrastructure/rfc667configAclIdentityCopy.ts`,
       ),
     ]
@@ -373,21 +378,15 @@ describe('RFC-667 — wiring', () => {
     expect(
       callBody('bootstrap/daemonModules/resourceCatalog.ts', 'composeResourceCatalogFor({'),
     ).toContain('aclContributions:composeResourceAclContributions(),')
-    // The contributions: each type from its owner, under its own key.
+    // The contributions: the owner's record as it is (one identity per type, `configAclIdentity`).
     const contributions = callBody(
       'bootstrap/resourceAclContributions.ts',
       'export function composeResourceAclContributions',
       '\n}',
     )
-    expect(contributions).toContain('constdevelopmentConfig=createDevelopmentConfigAclIdentities()')
-    expect(contributions).toContain('capability_template:createCapabilityTemplateAclIdentity(),')
-    for (const type of [
-      'action_template',
-      'verification_profile',
-      'digital_employee',
-      'automation_policy',
-    ])
-      expect(contributions).toContain(`${type}:developmentConfig.${type},`)
+    expect(contributions).toBe(
+      'exportfunctioncomposeResourceAclContributions():ResourceAclContributions{returncreateDevelopmentConfigAclIdentities()',
+    )
     // The package runtime's two roots (daemon HTTP and the package command) carry the owner arm, which carries the rows.
     for (const root of ['bootstrap/daemonHttpComposition.ts', 'bootstrap/commandBootstraps.ts'])
       expect(callBody(root, 'composeResourcePackageRuntime({')).toContain(

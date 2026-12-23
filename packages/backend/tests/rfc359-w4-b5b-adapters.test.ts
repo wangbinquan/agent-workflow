@@ -14,9 +14,7 @@ import { beforeEach, expect, test } from 'bun:test'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TemplateUpstreamMergePatch } from '@/modules/development-automation/application/ports/capability-templates/templateUpstreamPersistence'
-import { createDeliveryChainRead } from '@/modules/development-automation/infrastructure/code-history/deliveryChainRead'
 import { createTemplateUpstreamPersistence } from '@/modules/development-automation/infrastructure/capability-templates/templateUpstreamPersistence'
-import { createWorkItemProjectionRead } from '@/modules/development-automation/infrastructure/code-history/workItemProjectionRead'
 import { createReactionRoundQueries } from '@/modules/digital-employee/infrastructure/reactionRoundQueries'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -175,7 +173,7 @@ describeEachProvider(
         delivery('d4', { createdAt: NOW + 3, outcome: 'failed', stableProjectId: 'proj-other' }),
         delivery('d5', { createdAt: NOW + 4, outcome: 'dropped', stableProjectId: 'proj-other' }),
       ])
-      const deliveries = createDeliveryChainRead(await preparedHistoryFixtureReader(db))
+      const deliveries = (await preparedHistoryFixtureReader(db)).deliveries
       expect(
         (await deliveries.recent({ stableProjectId: 'proj-b5b' })).map((row) => row.id),
       ).toEqual(['d3', 'd2', 'd1'])
@@ -203,7 +201,7 @@ describeEachProvider(
         updatedAt: NOW,
       })
 
-      const projection = createWorkItemProjectionRead(await preparedHistoryFixtureReader(db))
+      const projection = (await preparedHistoryFixtureReader(db)).workItems
       expect(await projection.readPage({})).toEqual({ items: [], nextCursor: null })
       await seedWorkItem(db, 'wi-old', NOW, 3)
       await seedWorkItem(db, 'wi-new', NOW + 100, 0)

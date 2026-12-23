@@ -3,7 +3,7 @@
 // The capability matrix used to read integration's `webhookEndpoints`, `codeHostConnections` and `webhookTriggers` and
 // source-control's `cachedRepos` itself. RFC-655 moves the three integration statements into integration
 // (`createCodeHostFactQueries`), adds `redactedUrl` to source-control's repository identity read, and has bootstrap
-// (`composeCodeCapabilityCodeHostPorts`) bind both into code-capability's ports. This guard:
+// (`composeCodeHistoryCodeHostPorts`) bind both into code-capability's ports. This guard:
 //   · keeps the four (table, file) keys out of the crossing set and out of the module ledger, and code-capability's
 //     sources free of the four tables (since RFC-661 the rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
 //   · locks the wiring: the port record is a required argument, the daemon hands the bootstrap record, the bootstrap
@@ -27,7 +27,7 @@ import {
 import { isCapabilityFamilyFile } from './architecture/capabilityFamilies'
 import { referencedPersistenceTables } from './architecture/tableOwnership'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
-import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
+import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
 import { composeCodeHistoryQueries } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { createCapabilityMatrixRead } from '@/modules/development-automation/infrastructure/code-history/capabilityMatrixRead'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
@@ -195,9 +195,9 @@ describe('RFC-655 — bootstrap binds the owners into code-capability’s ports'
     // followed it left (the task insight snapshot is bound where workspace-insight is composed), so the next statement is
     // the task-execution participant bindings.
     expect(read(`${SRC}bootstrap/daemonHttpComposition.ts`)).toMatch(
-      /const codeHistoryQueries = composeCodeHistoryQueries\(\s*input\.db,\s*createAgentExecutionQueries\(input\.db\),\s*input\.codeHistory,\s*composeCodeCapabilityCodeHostPorts\(input\.db\),\s*\)\n {2}\/\/ RFC-482 \/ RFC-485: [^\n]*\n {2}const taskExecutionParticipants = composeTaskExecutionParticipantBindings\(/,
+      /const codeHistoryQueries = composeCodeHistoryQueries\(\s*input\.db,\s*createAgentExecutionQueries\(input\.db\),\s*input\.codeHistory,\s*composeCodeHistoryCodeHostPorts\(input\.db\),\s*\)\n {2}\/\/ RFC-482 \/ RFC-485: [^\n]*\n {2}const taskExecutionParticipants = composeTaskExecutionParticipantBindings\(/,
     )
-    const binding = read(`${SRC}bootstrap/codeCapabilityCodeHost.ts`)
+    const binding = read(`${SRC}bootstrap/codeHistoryCodeHost.ts`)
     for (const line of [
       "import { createCodeHostFactQueries } from '@/modules/integration/composition'",
       "import { createRepositoryIdentityQueries } from '@/modules/source-control/composition'",
@@ -397,7 +397,7 @@ describeEachProvider(
         return repo?.urlRedacted ?? null
       }
 
-      const ports = composeCodeCapabilityCodeHostPorts(db)
+      const ports = composeCodeHistoryCodeHostPorts(db)
       const recording = harness.recordStatements()
       try {
         const endpoints = await ports.endpoints.listEnabledEndpoints()
@@ -469,7 +469,7 @@ describeEachProvider(
       const read = createCapabilityMatrixRead(
         db,
         createAgentExecutionQueries(db),
-        composeCodeCapabilityCodeHostPorts(db),
+        composeCodeHistoryCodeHostPorts(db),
       )
       const recording = harness.recordStatements()
       let rows: Awaited<ReturnType<typeof read.loadForRepo>>
@@ -501,7 +501,7 @@ describeEachProvider(
         db,
         createAgentExecutionQueries(db),
         createUnboundCodeHistoryReader(),
-        composeCodeCapabilityCodeHostPorts(db),
+        composeCodeHistoryCodeHostPorts(db),
       ).matrix.forRepo(REPO)
       expect(
         matrix
@@ -526,7 +526,7 @@ describeEachProvider(
       const read = createCapabilityMatrixRead(
         db,
         createAgentExecutionQueries(db),
-        composeCodeCapabilityCodeHostPorts(db),
+        composeCodeHistoryCodeHostPorts(db),
       )
       const recording = harness.recordStatements()
       try {

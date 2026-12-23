@@ -40,8 +40,6 @@ import type {
  */
 export const DEFAULT_METRICS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 
-export type { CodeMetricFindingRow, CodeMetricRoundRow }
-
 /**
  * Provider-neutral metrics projection. SQLite and PostgreSQL own their query
  * mechanics, while the four adoption buckets and run outcome vocabulary stay

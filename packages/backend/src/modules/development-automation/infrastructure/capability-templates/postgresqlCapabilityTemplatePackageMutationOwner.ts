@@ -40,7 +40,7 @@ async function ownerNameExists(
 }
 
 /**
- * Code Capability's owner-native arm for the PostgreSQL ResourcePackage
+ * The capability templates' owner-native arm for the PostgreSQL ResourcePackage
  * transaction. Preparation freezes the existing owner row; final payload
  * normalization, privilege checks, uniqueness and the write all execute
  * against the aggregate's reserved transaction. RFC-667: the arm also carries
