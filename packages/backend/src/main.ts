@@ -242,11 +242,11 @@ async function main(): Promise<void> {
         break
       }
       if (Bun.argv[3] === 'compact') {
-        const [{ dbCompactCommand }, { getLogicalSchemaContract }] = await Promise.all([
+        const [{ dbCompactCommand }, { compactDatabase }] = await Promise.all([
           import('./cli/dbCompact'),
-          import('./bootstrap/persistenceSchema'),
+          import('./bootstrap/databaseCompaction'),
         ])
-        const result = dbCompactCommand(getLogicalSchemaContract())
+        const result = dbCompactCommand(compactDatabase)
         process.stdout.write(result.output)
         if (result.status !== 'ok') process.exit(1)
         break
@@ -297,11 +297,10 @@ async function main(): Promise<void> {
 
     case 'migration-report': {
       const { migrationReportCommand } = await import('./cli/migrationReport')
-      const { composeMigrationReportCommandDependencies } =
-        await import('./bootstrap/commandBootstraps')
+      const { readLegacyAssetMigrationReport } = await import('./bootstrap/commandBootstraps')
       const { output } = await migrationReportCommand(
         Bun.argv.slice(3),
-        composeMigrationReportCommandDependencies(),
+        readLegacyAssetMigrationReport,
       )
       process.stdout.write(output)
       break

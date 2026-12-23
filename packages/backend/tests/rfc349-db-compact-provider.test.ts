@@ -5,13 +5,27 @@ import { persistenceHead } from '@/bootstrap/persistenceHead'
 // activation; the CLI must not open, validate or rewrite it as live state.
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { compactDatabase } from '@/bootstrap/databaseCompaction'
 import { dbCompactCommand } from '@/cli/dbCompact'
 import { applyConfigPatch, loadConfig } from '@/platform/configuration/fileConfiguration'
 import { digestDatabaseArtifact } from '@/platform/persistence/generationStore'
-import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import {
+  currentSqlitePath,
+  prepareEpoch2DatabaseProviderRuntime,
+} from '@/platform/persistence/databaseProviderRuntime'
+import { compactInstalledDatabase } from '@/platform/persistence/offlineCompaction'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
 
@@ -30,11 +44,56 @@ describe('RFC-349 db compact provider dispatch', () => {
     roots.push(appHome)
     scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 
-    expect(dbCompactCommand(getLogicalSchemaContract())).toEqual({
+    expect(dbCompactCommand(compactDatabase)).toEqual({
       status: 'no-db',
       output: `no database at ${join(appHome, 'db.sqlite')}\n`,
     })
     expect(readdirSync(appHome)).toEqual([])
+  })
+
+  // RFC-734: the decision moved from the handler to platform/persistence/offlineCompaction.ts.
+  test('without a database the configuration is not even read', () => {
+    const appHome = mkdtempSync(join(tmpdir(), 'rfc349-db-compact-unread-config-'))
+    roots.push(appHome)
+    expect(
+      compactInstalledDatabase({
+        config: () => {
+          throw new Error('the configuration was read')
+        },
+        sqlitePath: join(appHome, 'db.sqlite'),
+        generationPointerPath: join(appHome, 'database-generation.json'),
+        operationsRoot: join(appHome, 'database-migrations'),
+        contract: getLogicalSchemaContract(),
+      }),
+    ).toEqual({ kind: 'no-database', path: join(appHome, 'db.sqlite') })
+  })
+
+  test('a published generation whose file is gone is named by its own path, and nothing is created', async () => {
+    const appHome = mkdtempSync(join(tmpdir(), 'rfc349-db-compact-lost-file-'))
+    roots.push(appHome)
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
+    const installed = await prepareEpoch2DatabaseProviderRuntime({
+      liveSchema: persistenceSchemaBinding,
+      config: { provider: 'sqlite' },
+      contract: getLogicalSchemaContract(),
+      sqlitePath: join(appHome, 'db.sqlite'),
+      generationPointerPath: join(appHome, 'database-generation.json'),
+      operationsRoot: join(appHome, 'database-migrations'),
+      sqliteOptions: {},
+    })
+    await installed.runtime.close()
+    const live = currentSqlitePath(
+      join(appHome, 'database-generation.json'),
+      join(appHome, 'db.sqlite'),
+    )
+    expect(live).not.toBe(join(appHome, 'db.sqlite'))
+    rmSync(live)
+
+    expect(dbCompactCommand(compactDatabase)).toEqual({
+      status: 'no-db',
+      output: `no database at ${live}\n`,
+    })
+    expect(existsSync(live)).toBe(false)
   })
 
   test('leaves the retained SQLite file untouched when PostgreSQL is live', () => {
@@ -83,7 +142,7 @@ describe('RFC-349 db compact provider dispatch', () => {
     const retainedBytes = 'not even a SQLite database; compact must not open it\n'
     writeFileSync(retainedSqlite, retainedBytes)
 
-    const result = dbCompactCommand(getLogicalSchemaContract())
+    const result = dbCompactCommand(compactDatabase)
 
     expect(result).toEqual({
       status: 'ok',

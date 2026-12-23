@@ -19,6 +19,7 @@ import {
 //      500（2026-09-02 用户实撞：2866MB 的 store 一字节没删）。这条锁的就是它。
 
 import { rawExec } from '@/platform/persistence/queryHelpers'
+import { compactDatabase } from '@/bootstrap/databaseCompaction'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { describe, expect, test } from 'bun:test'
 import {
@@ -26,6 +27,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -41,6 +43,9 @@ import {
 } from '@/modules/system-operations/infrastructure/local/systemMaintenanceDisk'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
+
+/** The number of free pages of a closed (checkpointed) SQLite file, from its header (bytes 36-39, big-endian). */
+const freelistOf = (path: string): number => readFileSync(path).readUInt32BE(36)
 
 function seedRetiredStores(home: string): void {
   const dir = join(home, 'opencode-stores', 'abcdef', 'storage')
@@ -170,18 +175,9 @@ describe('RFC-311 T20 — reclaimable disk report and cleanup', () => {
         sqliteOptions: {},
       })
       await installed.runtime.close()
-      // 伪造一个「daemon 在跑」的锁:写进本进程自己的 pid,它显然活着。
-      writeFileSync(join(home, '.daemon.lock'), String(process.pid))
-
-      const { dbCompactCommand } = await import('../src/cli/dbCompact')
-      const blocked = dbCompactCommand(getLogicalSchemaContract())
-      expect(blocked.status).toBe('daemon-running')
-      expect(blocked.output).toContain('agent-workflow stop')
-
-      // 锁清掉之后才允许执行。先造出一批空洞页：回执里的「压缩后大小」必须是磁盘上的真实大小。
+      // 先造出一批空洞页：回执里的「压缩后大小」必须是磁盘上的真实大小。
       // WAL 下 VACUUM 的结果先进日志，满 1,000 页由 SQLite 自动写回主文件；压缩后不到 1,000 页的库读到的是
       // 「freed 0.0 MiB」（RFC-319 B88 实撞）。今天的空库就有 1,837 页，所以这一行是对的，由这里守住。
-      rmSync(join(home, '.daemon.lock'))
       const live = currentSqlitePath(
         join(home, 'database-generation.json'),
         join(home, 'db.sqlite'),
@@ -198,15 +194,45 @@ describe('RFC-311 T20 — reclaimable disk report and cleanup', () => {
       rawExec(db, sql.raw('DROP TABLE t20_scratch'))
       db.$client.exec('PRAGMA wal_checkpoint(TRUNCATE)') // 空洞要在主文件里，不是还躺在日志里
       db.$client.close()
-      const size = () => `${(statSync(live).size / 1024 / 1024).toFixed(1)} MiB`
-      const before = size()
-      const ok = dbCompactCommand(getLogicalSchemaContract())
-      expect(ok.status).toBe('ok')
-      expect(ok.output).toContain('compacted')
-      const after = size()
-      expect(Number.parseFloat(before) - Number.parseFloat(after)).toBeGreaterThan(5)
-      expect(ok.output).toContain(`file size: ${before} → ${after} (freed `)
-      expect(ok.output).not.toContain('(freed 0.0 MiB)')
+      const mib = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MiB`
+      const before = statSync(live).size
+      const freePages = freelistOf(live)
+      expect(freePages).toBeGreaterThan(100)
+
+      // 伪造一个「daemon 在跑」的锁:写进本进程自己的 pid,它显然活着。
+      writeFileSync(join(home, '.daemon.lock'), String(process.pid))
+      const { dbCompactCommand } = await import('../src/cli/dbCompact')
+      // RFC-734: the compaction is handed in; a refused command never asks for it.
+      let asked = 0
+      const compact = () => {
+        asked += 1
+        return compactDatabase()
+      }
+      expect(dbCompactCommand(compact)).toEqual({
+        status: 'daemon-running',
+        output:
+          `daemon is running (pid ${process.pid}) — VACUUM rewrites the whole database while holding\n` +
+          `the write lock, which would freeze every request for the duration.\n` +
+          `Stop it first:  agent-workflow stop\n`,
+      })
+      expect([asked, freelistOf(live)]).toEqual([0, freePages])
+
+      // 锁清掉之后才允许执行。
+      rmSync(join(home, '.daemon.lock'))
+      const ok = dbCompactCommand(compact)
+      expect([ok.status, asked]).toEqual(['ok', 1])
+      const after = statSync(live).size
+      expect(before - after).toBeGreaterThan(5 * 1024 * 1024)
+      expect(freelistOf(live)).toBe(0)
+      const [compacted, reclaimable, size, took] = ok.output.split('\n')
+      expect(compacted).toBe(`compacted ${live}`)
+      expect(reclaimable).toBe(
+        `  reported reclaimable: ${mib(freePages * 4096)} (${freePages} free pages × 4096B)`,
+      )
+      expect(size).toBe(
+        `  file size: ${mib(before)} → ${mib(after)} (freed ${mib(before - after)})`,
+      )
+      expect(took).toMatch(/^ {2}took \d+\.\ds$/)
     } finally {
       if (prevHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
       else scopedEnv.set('AGENT_WORKFLOW_HOME', prevHome)

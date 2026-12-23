@@ -1,6 +1,6 @@
-// RFC-474: the `migration-report` command's analysis over the client the command opened, handed to the CLI by bootstrap.
-// The CLI keeps resolving the provider and closing the runtime (RFC-349 / RFC-395 AF-D10). Read-only, as before: the legacy
-// rows are collected and analyzed on every call; nothing is persisted and no candidate is created.
+// RFC-474: the `migration-report` command's analysis over the client bootstrap opened for it (RFC-734: bootstrap resolves
+// the provider and closes the runtime, `readLegacyAssetMigrationReport`). Read-only, as before: the legacy rows are
+// collected and analyzed on every call; nothing is persisted and no candidate is created.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   analyzeLegacyAssets,

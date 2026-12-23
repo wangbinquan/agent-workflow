@@ -50,8 +50,10 @@ describe('单二进制上的迁移目录解析', () => {
     expect(cli.length).toBeGreaterThan(0)
     expect(cli.filter((f) => /\bopenDb\(/.test(f.text)).map((f) => rel(f.path))).toEqual([])
     expect(cli.filter((f) => /migrationsFolder:/.test(f.text)).map((f) => rel(f.path))).toEqual([])
-    const report = cli.find((f) => rel(f.path) === 'cli/migrationReport.ts')!
-    expect(report.text).toContain('resolveDatabaseProviderRuntime')
+    // RFC-734: no command handler opens a database itself (rfc393-cli-bootstrap-separation); bootstrap does it for them.
+    const assembly = FILES.find((f) => rel(f.path) === 'bootstrap/commandBootstraps.ts')!
+    expect(assembly.text).toContain('resolveDatabaseProviderRuntime')
+    expect(assembly.text).not.toMatch(/\bopenDb\(|migrationsFolder:/)
     const entry = FILES.find((f) => rel(f.path) === 'bootstrap/migrate.ts')!
     expect(entry.text).toContain('prepareManualDatabaseMigration')
     const preparation = FILES.find(

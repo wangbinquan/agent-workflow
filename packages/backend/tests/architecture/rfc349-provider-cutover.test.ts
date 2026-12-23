@@ -57,10 +57,11 @@ const PROVIDER_SPECIFIC_BUSINESS_DEPENDENCY_DEBT = [
 
 /** Only these roots may resolve the durable provider generation. */
 const PROVIDER_SELECTION_SITES = [
+  // RFC-734: `migration-report` and `db compact` selected in `cli/` until bootstrap handed them a ready function.
+  'packages/backend/src/bootstrap/commandBootstraps.ts',
   'packages/backend/src/bootstrap/daemonStart.ts',
-  'packages/backend/src/cli/dbCompact.ts',
-  'packages/backend/src/cli/migrationReport.ts',
   'packages/backend/src/modules/system-operations/infrastructure/local/doctorDiagnostics.ts',
+  'packages/backend/src/platform/persistence/offlineCompaction.ts',
 ] as const
 
 function isBusinessOrTransport(unit: SourceUnit): boolean {
@@ -409,11 +410,8 @@ describe('RFC-349 provider cutover', () => {
     expect(bootstraps).not.toMatch(SQLITE_CLIENT_IMPORT)
     expect(bootstraps).not.toMatch(/\bopenDb\s*\(/)
     expect(bootstraps).toContain('prepareDatabaseProviderForBoot')
-    // The CLI report owns provider resolution after command extraction. Keep both entry surfaces SQLite-free.
-    const report = unit('packages/backend/src/cli/migrationReport.ts').text
-    expect(report).not.toMatch(SQLITE_CLIENT_IMPORT)
-    expect(report).not.toMatch(/\bopenDb\s*\(/)
-    expect(report).toContain('resolveDatabaseProviderRuntime')
+    // RFC-734: the report's database is resolved here too; its handler (`cli/migrationReport.ts`) only prints.
+    expect(bootstraps).toContain('resolveDatabaseProviderRuntime({')
     expect(source).toContain('migrationReportCommand')
   })
 

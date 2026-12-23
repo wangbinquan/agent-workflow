@@ -17,7 +17,8 @@ import { liveSqlitePath, liveSqliteGeneration } from './storage'
 //     provider-aware DB 完整性 `doctor.ts:111-183` 与
 //     `platform/persistence/databaseOperationalAdapter.ts`、备份健康 `doctor.ts:170-198`、
 //     密封凭据 `doctor.ts:98-149`、lifecycle `doctor.ts:214-262`。
-//   * `db compact` 的三态与停机闸门 → `packages/backend/src/cli/dbCompact.ts:28-69`；
+//   * `db compact` 的三态与停机闸门 → `packages/backend/src/cli/dbCompact.ts` 与
+//     `platform/persistence/offlineCompaction.ts`；
 //     `db` 子命令用法 / 退出码 → `main.ts:105-114`。
 //   * Epoch-2 rollback window → modules/system-operations/application/epochSwitch/rollback.ts.
 //   * 隐藏子命令 `__git-credential` 的协议 → `main.ts:55-66` 与

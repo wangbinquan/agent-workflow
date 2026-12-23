@@ -375,11 +375,11 @@ describe('RFC-474 —— 命令依赖由 bootstrap 组装、main.ts 注入', () 
     expect(config).toContain('awaitconfigSetCommand(rest,composeConfigCommandPersistence())')
     expect(mainCase('doctor')).toContain('const{ok,output}=awaitrunDoctorCommand()')
     expect(mainCase('migration-report')).toContain(
-      'migrationReportCommand(Bun.argv.slice(3),composeMigrationReportCommandDependencies())',
+      'migrationReportCommand(Bun.argv.slice(3),readLegacyAssetMigrationReport)',
     )
     for (const name of [
       'composeConfigCommandPersistence',
-      'composeMigrationReportCommandDependencies',
+      'readLegacyAssetMigrationReport',
       'runDoctorCommand',
     ])
       expect([name, sourceOfName('main.ts', read('main.ts'), name)]).toEqual([
@@ -406,9 +406,9 @@ describe('RFC-474 —— 命令依赖由 bootstrap 组装、main.ts 注入', () 
     const text = compact(bootstraps)
     expect(text).toContain('return{ok:result.ok,output:formatDoctor(result)}')
     expect(text).toContain('returncomposeFileCliConfiguration(Paths.config)')
-    // RFC-545: the live schema rides next to the contract.
+    // RFC-734: bootstrap runs the analysis over the database it opened as it is (no migration, nothing prepared).
     expect(text).toContain(
-      'Object.freeze({contract:getLogicalSchemaContract(),liveSchema:persistenceSchemaBinding,analysis:composeLegacyAssetMigrationReport})',
+      'composeLegacyAssetMigrationReport(runtime.openClient({skipMigrations:true}))',
     )
   })
 
@@ -422,7 +422,9 @@ describe('RFC-474 —— 命令依赖由 bootstrap 组装、main.ts 注入', () 
     expect(
       compact(read('modules/development-automation/composition/migrationReport.ts')),
     ).toContain('analyzeLegacyAssets(awaitcollectLegacyAssets(db),now())')
-    expect(compact(read('cli/migrationReport.ts'))).toContain('analysis.analyze(()=>Date.now())')
+    expect(compact(read('bootstrap/commandBootstraps.ts'))).toContain(
+      'analysis.analyze(()=>Date.now())',
+    )
   })
 })
 

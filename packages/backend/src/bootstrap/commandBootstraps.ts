@@ -2,6 +2,7 @@
 // selects the deployment and dispatches. `bootstrap/` never imports `cli/` (RFC-393), so the CLI handler types
 // (`UserCommandIdentityHandle`, `PackageCommandBootstrap`) are checked structurally where `main.ts` hands these results
 // to the handlers.
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { composeRestoreDrivers } from './restoreDrivers'
 import { composeRepositoryBackupPreparation } from './repositoryBackupPreparation'
@@ -11,7 +12,10 @@ import { readActiveEpochInstallation } from '@/modules/system-operations/composi
 import { createCodeHistoryIndexCommands } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
 import { unhandledDatabaseProvider } from '@/platform/persistence/databaseProviders'
-import { resolveDatabaseProviderRuntimeForRestore } from '@/platform/persistence/databaseProviderRuntime'
+import {
+  resolveDatabaseProviderRuntime,
+  resolveDatabaseProviderRuntimeForRestore,
+} from '@/platform/persistence/databaseProviderRuntime'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { createSecretBox } from '@/platform/crypto/secretBox'
 import { loadConfig } from '@/platform/configuration/fileConfiguration'
@@ -310,11 +314,30 @@ export function composeStatusCommandDaemonRuntime() {
   return createFileDaemonRuntimeQueries()
 }
 
-/** `migration-report` (RFC-474): the schema contract and the legacy asset analysis over the client the command opens. */
-export function composeMigrationReportCommandDependencies() {
-  return Object.freeze({
+/**
+ * `migration-report` (RFC-474): the legacy asset analysis over the installed database. The database is opened as it is
+ * (nothing is created, prepared or migrated; RFC-395 AF-D10) and closed before the command prints.
+ */
+export async function readLegacyAssetMigrationReport() {
+  if (!existsSync(Paths.databaseGenerationPointer))
+    throw new Error('migration-report requires an installed database generation')
+  const runtime = resolveDatabaseProviderRuntime({
+    config: loadConfig(Paths.config).database,
+    sqlitePath: Paths.db,
+    generationPointerPath: Paths.databaseGenerationPointer,
+    operationsRoot: Paths.databaseMigrationsDir,
     contract: getLogicalSchemaContract(),
     liveSchema: persistenceSchemaBinding,
-    analysis: composeLegacyAssetMigrationReport,
   })
+  try {
+    if ('sqlitePath' in runtime && !existsSync(runtime.sqlitePath))
+      throw new Error('migration-report requires an installed database generation')
+    const analysis = composeLegacyAssetMigrationReport(runtime.openClient({ skipMigrations: true }))
+    // `now` is read after the rows are collected.
+    const report = await analysis.analyze(() => Date.now())
+    return Object.freeze({ report, render: () => analysis.render(report) })
+  } finally {
+    // 与 migrate.ts 相同的收尾纪律：Windows 上泄漏的 bun:sqlite 句柄会锁目录。
+    await runtime.close()
+  }
 }

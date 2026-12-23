@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { posix, resolve } from 'node:path'
 import ts from 'typescript'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
-import { BACKEND_PREFIX, createGateCorpus, type GateCorpus } from './rfc294Gates'
+import { BACKEND_PREFIX, createGateCorpus, walk, type GateCorpus } from './rfc294Gates'
 
 const MOVES = [
   ['cli/daemonModules/adapters.ts', 'bootstrap/daemonModules/adapters.ts'],
@@ -227,6 +227,105 @@ test('same-directory imports and main entry wiring remain allowed', () => {
     sourceUnit(BACKEND_PREFIX + 'main.ts', "import '@/cli/handler'; import '@/bootstrap/assembly'"),
   ])
   expect(separationViolations(corpus)).toEqual([])
+})
+
+/** The files below `platform/persistence/` a command handler takes values from: they declare something, or read a file. */
+const CLI_PERSISTENCE_FILES = [
+  'databaseProviders', // the names of the engines
+  'migration/generationPointerSource', // reads the pointer file of an installation
+  'migration/legacy/logicalDatabaseArtifact', // the shape of an exported value
+  'migrationSupport', // between which engines a migration exists
+  'nativeDialect', // how an engine's profile references are spelled
+  'providerTraits', // what an engine declares about itself
+]
+const persistenceFile = (target: string): string | undefined =>
+  target.startsWith(BACKEND_PREFIX + 'platform/persistence/')
+    ? target.slice(`${BACKEND_PREFIX}platform/persistence/`.length).replace(/\.ts$/, '')
+    : undefined
+const cliValueEdges = (corpus: GateCorpus) =>
+  corpus.edges.filter(
+    ({ from, kind }) => from.path.startsWith(BACKEND_PREFIX + 'cli/') && kind === 'value',
+  )
+
+/**
+ * RFC-734: what a command handler must not do itself: open a database, or resolve which one is installed. `db compact`
+ * and `migration-report` did until bootstrap handed them a ready function; the other handlers always took one.
+ *
+ * What a handler may take is named above; a value of any other persistence file, a database driver or Bun's own client is an
+ * opening. (The first version named the opening files; the design gate walked past it with three others.)
+ */
+export function cliDatabaseOpenings(corpus: GateCorpus): string[] {
+  const found = cliValueEdges(corpus)
+    .filter(({ target, specifier }) => {
+      const file = persistenceFile(target)
+      return (
+        /^(?:(?:bun|node):sqlite|drizzle-orm(?:\/.*)?)$/.test(specifier) ||
+        (file !== undefined && !CLI_PERSISTENCE_FILES.includes(file))
+      )
+    })
+    .map(({ from, specifier }) => `${from.path} takes ${specifier}`)
+  for (const [path, unit] of corpus.byPath) {
+    if (!path.startsWith(BACKEND_PREFIX + 'cli/')) continue
+    walk(unit.source, (node) => {
+      // `import { SQL } from 'bun'`, `new Bun.SQL(…)`, `const { sql } = Bun`
+      if (ts.isIdentifier(node) && ['SQL', 'sql'].includes(node.text))
+        found.push(`${path} names ${node.text}`)
+    })
+    if (/\b(?:openDb|openClient|resolveDatabaseProvider\w+)\s*\(/.test(unit.text))
+      found.push(`${path} opens a database`)
+  }
+  return [...new Set(found)].sort()
+}
+
+test('no command handler opens a database; the forms the two of them used are reported', () => {
+  const root = resolve(import.meta.dir, '../../../..')
+  const units = backendUnits(root)
+  expect(units.filter(({ path }) => path.startsWith(BACKEND_PREFIX + 'cli/')).length).toBe(14)
+  const corpus = createGateCorpus(units)
+  expect(cliDatabaseOpenings(corpus)).toEqual([])
+  // Exact both ways: a file no handler takes any more leaves the list.
+  expect(
+    [...new Set(cliValueEdges(corpus).map(({ target }) => persistenceFile(target)))]
+      .filter((file) => file !== undefined)
+      .sort(),
+  ).toEqual(CLI_PERSISTENCE_FILES)
+
+  const probe = (code: string) =>
+    cliDatabaseOpenings(createGateCorpus([sourceUnit(BACKEND_PREFIX + 'cli/probe.ts', code)])).map(
+      (entry) => entry.slice(`${BACKEND_PREFIX}cli/probe.ts `.length),
+    )
+  expect(probe("import { Database } from 'bun:sqlite'\nnew Database('x')")).toEqual([
+    'takes bun:sqlite',
+  ])
+  expect(
+    probe(
+      "import { resolveDatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'\n" +
+        'const db = resolveDatabaseProviderRuntime(input).openClient({ skipMigrations: true })',
+    ),
+  ).toEqual(['opens a database', 'takes @/platform/persistence/databaseProviderRuntime'])
+  expect(
+    probe("import { compactInstalledDatabase } from '../platform/persistence/offlineCompaction'"),
+  ).toEqual(['takes ../platform/persistence/offlineCompaction'])
+  // The design gate's three, and the drivers the first version did not know.
+  expect(
+    probe(
+      "import { sqliteTargetIsEmpty } from '@/platform/persistence/migration/target/connection'",
+    ),
+  ).toEqual(['takes @/platform/persistence/migration/target/connection'])
+  expect(probe("import { SQL } from 'bun'\nnew SQL({ url })")).toEqual(['names SQL'])
+  expect(probe('const client = new Bun.SQL(url)')).toEqual(['names SQL'])
+  expect(probe("const { DatabaseSync } = await import('node:sqlite')")).toEqual([
+    'takes node:sqlite',
+  ])
+  expect(probe("import { drizzle } from 'drizzle-orm/bun-sqlite'")).toEqual([
+    'takes drizzle-orm/bun-sqlite',
+  ])
+  expect(
+    probe(
+      "import type { OfflineCompaction } from '@/platform/persistence/offlineCompaction'\n" +
+        "import { databaseProviderTraits } from '@/platform/persistence/providerTraits'",
+    ),
+  ).toEqual([])
 })
 
 test('negative fixtures reject each old path revival and each missing migration target', () => {

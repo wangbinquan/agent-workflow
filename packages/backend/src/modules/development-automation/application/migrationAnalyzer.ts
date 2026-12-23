@@ -614,7 +614,7 @@ export function analyzeLegacyAssets(
 }
 
 // ---------------------------------------------------------------------------
-// T96（报告半）：人读渲染。纯函数，CLI 入口在 src/cli/migrationReport.ts。
+// T96（报告半）：人读渲染。纯函数（库已关闭时照样能渲染），CLI 入口在 src/cli/migrationReport.ts。
 // ---------------------------------------------------------------------------
 
 export function printMigrationReport(report: MigrationReport): string {

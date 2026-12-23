@@ -105,6 +105,7 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'packages/backend/src/cli/database.ts',
   'packages/backend/src/cli/dbCompact.ts',
   'packages/backend/src/cli/migrationReport.ts',
+  'packages/backend/src/bootstrap/databaseCompaction.ts',
   'packages/backend/src/cli/backup.ts',
   'packages/backend/src/cli/restore.ts',
   'packages/backend/tests/migration-freeze.ts',

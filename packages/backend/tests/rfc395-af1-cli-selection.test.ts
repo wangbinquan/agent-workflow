@@ -5,8 +5,8 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, mkdirSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { migrationReportCommand } from '@/cli/migrationReport'
-// RFC-474: the report's analysis is injected; take the dependencies `main.ts` hands the command.
-import { composeMigrationReportCommandDependencies } from '@/bootstrap/commandBootstraps'
+// RFC-474 / RFC-734: the finished analysis is injected; take the function `main.ts` hands the command.
+import { readLegacyAssetMigrationReport } from '@/bootstrap/commandBootstraps'
 import { checkConfiguredDatabase } from '@/modules/system-operations/infrastructure/local/doctorDiagnostics'
 import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
 import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
@@ -44,9 +44,9 @@ const tasks = {
 const repositories = { listSealedUrls: listSealedRepositoryUrls }
 test('AF-D10 report refuses and doctor accepts an uninstalled home without creating db.sqlite', () =>
   withHome(async (root) => {
-    await expect(
-      migrationReportCommand([], composeMigrationReportCommandDependencies()),
-    ).rejects.toThrow('requires an installed database generation')
+    await expect(migrationReportCommand([], readLegacyAssetMigrationReport)).rejects.toThrow(
+      'requires an installed database generation',
+    )
     expect(
       (
         await checkConfiguredDatabase(
@@ -62,6 +62,23 @@ test('AF-D10 report refuses and doctor accepts an uninstalled home without creat
     })
     expect(existsSync(join(root, 'db.sqlite'))).toBeFalse()
   }))
+// RFC-734: the handler only chooses the form; the reading is finished (and its database closed) when it prints.
+test('migration-report prints the table by default and the report itself with --json', async () => {
+  const report = { summary: { total: 1 }, items: [{ legacyName: 'fixture' }] }
+  let rendered = 0
+  const read = async () => ({
+    report,
+    render: () => {
+      rendered += 1
+      return 'TABLE'
+    },
+  })
+  expect(await migrationReportCommand([], read)).toEqual({ output: 'TABLE\n' })
+  expect(await migrationReportCommand(['--json'], read)).toEqual({
+    output: `${JSON.stringify(report, null, 2)}\n`,
+  })
+  expect(rendered).toBe(1)
+})
 test('AF-D10 report and doctor follow the SQLite pointer even when configuration selects PostgreSQL', () =>
   withHome(async (root) => {
     const prepared = await prepareEpoch2DatabaseProviderRuntime({
@@ -79,10 +96,7 @@ test('AF-D10 report and doctor follow the SQLite pointer even when configuration
       JSON.stringify({ database: { provider: 'postgresql', urlEnv: 'AF1_UNUSED_PG_PROFILE' } }),
     )
     expect(
-      JSON.parse(
-        (await migrationReportCommand(['--json'], composeMigrationReportCommandDependencies()))
-          .output,
-      ),
+      JSON.parse((await migrationReportCommand(['--json'], readLegacyAssetMigrationReport)).output),
     ).toBeObject()
     const report = await checkConfiguredDatabase(
       getLogicalSchemaContract(),
