@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { ulid } from 'ulid'
-import { decodeTaskWorkgroupConfig } from '@/modules/task-execution/domain/taskWorkgroupConfig'
+import { decodeTaskWorkgroupConfig } from '@agent-workflow/shared'
 import { taskDriveSubmission } from '@/modules/task-execution/application/drive/taskDriveTypes'
 import { resolveTaskDriveConfig } from '../src/modules/task-execution/application/drive/taskDriveTypes'
 import {

@@ -13,11 +13,9 @@ import { sql, SQL, StringChunk } from 'drizzle-orm'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
-import {
-  createDatabaseTaskListPage,
-  type TaskListViewer,
-  type TaskOperationsRawQuery,
-} from '@/modules/task-execution/infrastructure/taskListPage'
+import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
+import type { TaskListViewer } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
+import type { TaskOperationsRawQuery } from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import {
   encodeCursor,
   parseTaskOperationsQuery,
@@ -390,12 +388,14 @@ describeEachProvider('RFC359 W25 bounded root prefix', (harness) => {
 // binding and row proofs in this file stay exact); reversing those hunks restores the previous pin e3db2ed7….
 // RFC-676: and Collaboration's member task ids subquery (`memberTaskIds`) the same way — the type import, four signatures
 // and the calls that pass it along; the rendered SQL is unchanged, reversing those hunks restores the previous pin 4ac284b1….
+// RFC-734: the forwarding file `./db` is gone, so the page names `PersistenceDb` itself (the type import and seven
+// signatures); the rendered SQL is unchanged, reversing those eight lines restores the previous pin 16d6ec07….
 test('the inverse retains the exact complete W23 source', () => {
   expect(
     createHash('sha256')
       .update(restoreText(restorePre615TaskPrefixSource(readFileSync(SOURCE_PATH, 'utf8'))))
       .digest('hex'),
-  ).toBe('16d6ec0796d5905de53df0202539bd87d2a534689bdebe4c9f84768e1bd00c6b')
+  ).toBe('3ab92ac7c94628535fd8f49dcb4daa4c76a7e93096cf2571866253d0ae4d0b0b')
 })
 test('the real PG compiler retains the original SQL and explains every additional binding', async () => {
   const statements: { sql: string; values: readonly unknown[] }[] = []

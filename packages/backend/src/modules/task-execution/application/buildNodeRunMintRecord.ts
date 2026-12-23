@@ -7,7 +7,7 @@ import {
 } from '../domain/runSelection/mintIdentity'
 import { nodeRunAttemptIndex } from '../domain/nodeRunAttempt'
 import { inheritTaskPreSnapshots } from '../domain/taskCheckpoint'
-import { sha256Hex } from '../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { decodeLineageSlotPath, encodeLineageSlotPath } from '../domain/executionIntent'
 import type { NodeRunMintInput, NodeRunMintRecord } from './ports/nodeRunLifecyclePersistence'
 

@@ -20,7 +20,7 @@ import { openDb } from './helpers/sqliteDatabase'
 import { createPostgresqlRestoreGeneration } from '@/modules/system-operations/infrastructure/postgresqlRestoreGeneration'
 import { newRestoreOperation } from '@/modules/system-operations/domain/restoreOperation'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
-import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import { createBackup } from './helpers/backups'
 import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 

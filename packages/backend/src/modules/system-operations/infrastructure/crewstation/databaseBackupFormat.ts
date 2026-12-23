@@ -4,10 +4,7 @@
 // archive is a single CS object; nothing else is listed or pinned by a backup.
 import { z } from 'zod'
 import type { HostedStoredObject } from '@/platform/crewstation/objectStorage'
-import {
-  hostedObjectReference,
-  parseHostedObjectReference,
-} from '@/platform/crewstation/objectReference'
+import { hostedObjectReference, parseHostedObject } from '@/platform/content/locations/hostedObject'
 
 /** Publication owner of backup archives and the owner segment of their reference. */
 export const HOSTED_BACKUP_OWNER = 'database-backup'
@@ -60,7 +57,7 @@ export function hostedBackupReference(object: HostedStoredObject): string {
 export function parseHostedBackupReference(reference: string): HostedStoredObject {
   if (reference.length > 2048 || /[\r\n\0]/.test(reference))
     throw new Error('hosted-object-reference-invalid')
-  return parseHostedObjectReference(HOSTED_BACKUP_OWNER, reference)
+  return parseHostedObject(HOSTED_BACKUP_OWNER, reference)
 }
 
 /** The generation source marker that proves a database was restored from a backup. */

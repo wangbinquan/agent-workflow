@@ -13,7 +13,7 @@ import type {
 } from '@/modules/source-control/public/participants'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 import { layoutBuiltinWorkflowSnapshotJson } from '../../domain/builtinWorkflowLayout'
-import { sha256Hex } from '../../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 // RFC-387: fusion uses the session's drive and cancellation commands on both engines.
 import type {
   FusionEngineTaskLaunch,

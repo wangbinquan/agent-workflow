@@ -1,7 +1,7 @@
 // RFC-357 —— 列表页的查询参数解析与过滤谓词。
 //
 // 平移自 `services/taskOperations.ts`（RFC-244 / RFC-311），逐条判据不变；改动只有两处：
-//   · 数据库参数类型放宽到 provider 中立的 `TaskListPageDb`（见 `db.ts` 的调查记录）；
+//   · 数据库参数类型放宽到 provider 中立的 `PersistenceDb`（见 `database.ts` 的调查记录）；
 //   · 启动来源不再在这里手写 `IN ('event','webhook')`，改走 shared 的
 //     `taskListOriginMatches`——`origin` 的映射在 PostgreSQL 目录源上曾另写一份并猜错
 //     （「事件」/「API」筛选直接 400），2026-09-04 收成一份判据后这里跟着用同一份。
@@ -37,7 +37,7 @@ import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { taskListOwnershipScopeCondition, type TaskListViewer } from './authorization'
-import type { TaskListPageDb } from './db'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 const DEFAULT_LIMIT = 50
 const MAX_LIMIT = 100
@@ -202,7 +202,7 @@ export function catalogVisibilityCondition(
   return sql`${col('catalog_visibility')} = ${catalogVisibility}`
 }
 export function nonViewCondition(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   /** RFC-567: Resource Catalog's workflow name fragment (the fast path matches the search term against it). */
   workflowName: WorkflowNameExpression,
   /** RFC-676: collaboration's member task ids subquery (the ownership scope composes it). */
@@ -294,7 +294,7 @@ export function nonViewCondition(
  *
  * 外层 `NULLIF(…, '')` 是产品判据（空名字视同没有），不进矩阵。
  */
-export function workgroupNameExpression(db: TaskListPageDb, alias: string): SQL {
+export function workgroupNameExpression(db: PersistenceDb, alias: string): SQL {
   return taskWorkgroupNameExpression(db, alias)
 }
 

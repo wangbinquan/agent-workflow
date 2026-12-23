@@ -1,6 +1,6 @@
 import { registryFromContract } from '../contract'
 import type { LogicalSchemaContract } from '../../schemaContract'
-import type { PostgresqlSchemaPlan } from '../../postgresqlSchema'
+import type { PostgresqlSchemaPlan } from '../postgresqlPlan'
 import type {
   PostgresqlMigrationHistory,
   PostgresqlMigrationVersion,

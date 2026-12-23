@@ -1,4 +1,4 @@
-import { EvidenceStore } from '../src/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { createLocalEvidenceStagingNamespace } from '../src/modules/development-automation/composition/evidenceStaging'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import {

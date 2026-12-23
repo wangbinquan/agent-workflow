@@ -5,7 +5,7 @@ import {
 } from '@/modules/task-execution/composition'
 import { expect, test } from 'bun:test'
 import { prepareConsumedInputs } from '@/modules/task-execution/public/participants'
-import { encodeConsumedEdges } from '@/modules/task-execution/infrastructure/runSelection/consumedCodec'
+import { encodeConsumedEdges } from '@/modules/task-execution/domain/consumedInputs'
 import { withTaskExecutionWrite } from '@/modules/task-execution/infrastructure/ownedTaskExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { nodeRunFixture, readNodeRunFixtures, taskFixture, workflowFixture } from './helpers/model'

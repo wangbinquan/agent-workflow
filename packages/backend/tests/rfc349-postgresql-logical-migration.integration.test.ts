@@ -28,7 +28,7 @@ import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresq
 import { openPostgresqlLogicalSource } from '@/platform/persistence/postgresqlLogicalSource'
 import { openPostgresqlLogicalTarget } from '@/platform/persistence/postgresqlLogicalTarget'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
 

@@ -3,10 +3,9 @@
 // decides; `infrastructure/taskRepairStore.ts` holds the statements (moved verbatim from
 // `infrastructure/taskRouteRepairOperations.ts`). Status writes do not come through here: the task and node-run CAS
 // stay on `TaskExecutionPersistence` (`runtimeLifecycle.trySet`, `nodeRuns.set / transition`).
-import type { NodeRunStatus, TaskStatus } from '@agent-workflow/shared'
+import type { NodeRunStatus, TaskStatus, TaskWorkgroupConfig } from '@agent-workflow/shared'
 import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskDefinitionSubject } from '../../domain/taskSubject'
-import type { TaskWorkgroupConfig } from '../../domain/taskWorkgroupConfig'
 
 /** A `lifecycle_alerts` row as stored (`detail` is the raw JSON text; rule and severity are not narrowed yet). */
 export interface RepairAlertRow {

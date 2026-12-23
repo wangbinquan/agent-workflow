@@ -2,7 +2,7 @@
 import { isolationCleanupRequest } from './isolationEffectRequest'
 import type { IsoHandle, DiscardLock } from '../../application/ports/isolationHandle'
 import type { IsolationCleanupBinding, Logger } from '../../application/ports/executionKernel'
-import { sha256Hex } from '../../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 
 export async function discardNodeIso(
   binding: IsolationCleanupBinding,

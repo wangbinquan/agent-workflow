@@ -21,7 +21,7 @@ import {
   bindLocalAgentExecutionParticipants,
 } from '../src/modules/task-execution/infrastructure/local/agentExecutionEffect'
 import { requestHash } from '../src/modules/task-execution/domain/executionEffect'
-import { sha256Hex } from '../src/modules/task-execution/domain/digest'
+import { sha256Hex } from '../src/platform/contracts/hash'
 import type { AgentProcessRequest } from '../src/platform/execution/local/agentProcess'
 import type {
   AgentSpawnPlan,

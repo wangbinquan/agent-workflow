@@ -4,7 +4,7 @@
 // code, so it must stay byte-stable; no live table carries these projections and
 // no new caller may use it.
 // RFC-371: a closed, derived-output projection. No usage or price values live here.
-import type { PostgresqlSchemaStatement } from './postgresqlSchema'
+import type { PostgresqlSchemaStatement } from './schema/postgresqlPlan'
 import type { LogicalSchemaContract } from './schemaContract'
 
 export const OBSERVATION_RETAINED_OUTPUT_REVISION = {

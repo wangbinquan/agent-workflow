@@ -50,7 +50,7 @@ import { createDevelopmentMrEffects } from '@/modules/integration/application/de
 import { collectMergeRequestFacts } from '@/modules/integration/application/mrFacts'
 import { codeHostRequests } from '@/modules/integration/composition'
 import type { ReactionExecutionPlan } from '@/modules/digital-employee/domain/runtimeModel'
-import { createEmployeeInputArtifactStore } from '@/modules/digital-employee/infrastructure/inputArtifactStore'
+import { createFileEmployeeInputArtifactStore } from '@/modules/digital-employee/infrastructure/local/fileEmployeeInputArtifactStore'
 import { digitalEmployeeLifecycleEventCatalogJson } from '@/modules/digital-employee/public/events'
 import {
   bindCandidateDeliveryParticipant,
@@ -147,7 +147,7 @@ describeEachProvider(
         createdAt: 1,
       })
 
-      const inputArtifacts = createEmployeeInputArtifactStore(
+      const inputArtifacts = createFileEmployeeInputArtifactStore(
         join(appHome, 'artifacts', 'employee-inputs'),
       )
       const workspace = composeDevelopmentEmployeeWorkspace({

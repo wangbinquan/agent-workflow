@@ -39,7 +39,7 @@ import type {
   LogicalSchemaContract,
   LogicalTableContract,
 } from '@/platform/persistence/schemaContract'
-import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { digestSchemaContract } from '@/platform/persistence/schemaContract'
 import { classifyDatabaseMigrationFailure } from '@/modules/system-operations/application/databaseMigrationRunner'

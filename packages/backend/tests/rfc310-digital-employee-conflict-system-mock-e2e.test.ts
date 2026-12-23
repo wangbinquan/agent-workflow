@@ -38,7 +38,7 @@ import {
 } from '@/modules/development-automation/application/employeeTypePackage'
 import { composeDigitalEmployee } from '@/modules/digital-employee/composition'
 import type { ReactionExecutionPlan } from '@/modules/digital-employee/domain/runtimeModel'
-import { createEmployeeInputArtifactStore } from '@/modules/digital-employee/infrastructure/inputArtifactStore'
+import { createFileEmployeeInputArtifactStore } from '@/modules/digital-employee/infrastructure/local/fileEmployeeInputArtifactStore'
 import { digitalEmployeeLifecycleEventCatalogJson } from '@/modules/digital-employee/public/events'
 import { composeEventCenter, standaloneEventCenterSelections } from './helpers/eventCenter'
 import { ExecutionContractService } from '@/modules/execution-contract/application/executionContractService'
@@ -155,7 +155,7 @@ describeEachProvider('RFC-310 Digital Employee 冲突收口 System Mock E2E（�
           createdAt: 1,
         })
 
-        const inputArtifacts = createEmployeeInputArtifactStore(
+        const inputArtifacts = createFileEmployeeInputArtifactStore(
           join(appHome, 'artifacts', 'employee-inputs'),
         )
         const workspace = composeDevelopmentEmployeeWorkspace({

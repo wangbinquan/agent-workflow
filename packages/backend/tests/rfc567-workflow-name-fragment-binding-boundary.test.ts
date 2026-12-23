@@ -21,7 +21,7 @@ import type { TaskExecutionProviderRuntimeDependencies } from '../src/modules/ta
 import type { composeTaskExecutionCatalogSources } from '../src/modules/task-execution/infrastructure/taskCatalogSources'
 import type { bindTaskGateOpenCondition } from '../src/modules/task-execution/infrastructure/taskGateQueries'
 import type { createDatabaseTaskLifecycleWsProjection } from '../src/modules/task-execution/infrastructure/taskLifecycleWsProjection'
-import type { createDatabaseTaskListPage } from '../src/modules/task-execution/infrastructure/taskListPage'
+import type { createDatabaseTaskListPage } from '../src/modules/task-execution/infrastructure/taskListPage/database'
 import type { WorkflowNameExpression } from '../src/modules/task-execution/infrastructure/taskRepositorySql'
 import type { TaskRouteOperationsDependencies } from '../src/modules/task-execution/composition/taskRouteOperations'
 import { repoTsFiles } from './architecture/census'

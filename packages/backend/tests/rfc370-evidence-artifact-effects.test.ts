@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { adoptActionWorkspace } from './helpers/developmentActionWorkspace'
 import { placeUploadSeed } from '@/modules/development-automation/infrastructure/uploadPlacement'
 import type { UploadPlacementPersistence } from '@/modules/development-automation/application/ports/uploadPlacementStore'

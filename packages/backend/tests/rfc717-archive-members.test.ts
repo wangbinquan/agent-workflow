@@ -54,7 +54,7 @@ import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eac
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { createSqliteRestoreGeneration } from '@/modules/system-operations/infrastructure/local/sqliteRestoreGeneration'
 import { createPostgresqlRestoreGeneration } from '@/modules/system-operations/infrastructure/postgresqlRestoreGeneration'
-import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 
 const roots: string[] = []
 const temp = (prefix: string) => {

@@ -31,7 +31,7 @@ on:
       - 'packages/backend/tests/rfc310-evidence-soak.test.ts'
       - 'packages/backend/tests/fixtures/rfc310-stream-probe.ts'
       - 'packages/backend/tests/helpers/rfc310EvidenceSink.ts'
-      - 'packages/backend/src/modules/development-automation/infrastructure/evidenceStore.ts'
+      - 'packages/backend/src/modules/development-automation/infrastructure/local/fileEvidenceStore.ts'
       - 'packages/system-mocks/src/development/pipeline-provider.ts'
       - '.github/workflows/evidence-soak-nightly.yml'
   pull_request:
@@ -39,7 +39,7 @@ on:
       - 'packages/backend/tests/rfc310-evidence-soak.test.ts'
       - 'packages/backend/tests/fixtures/rfc310-stream-probe.ts'
       - 'packages/backend/tests/helpers/rfc310EvidenceSink.ts'
-      - 'packages/backend/src/modules/development-automation/infrastructure/evidenceStore.ts'
+      - 'packages/backend/src/modules/development-automation/infrastructure/local/fileEvidenceStore.ts'
       - 'packages/system-mocks/src/development/pipeline-provider.ts'
       - '.github/workflows/evidence-soak-nightly.yml'
 

@@ -5,7 +5,7 @@
 //   - **SQLite** 的表 / 索引 / CHECK / 触发器来自 `db/migrations/*.sql`——一批手写迁移 DDL；
 //   - **PostgreSQL** 的表 / 索引 / CHECK 来自 **显式 schema contribution**（`modules/*/infrastructure/persistence/schema.ts`），经
 //     `buildLogicalSchemaContract()` 归一成 provider-中立契约，再由
-//     `platform/persistence/postgresqlSchema.ts` 的 `tableStatements` / `indexStatements`
+//     `platform/persistence/migration/legacy/postgresqlSchema.ts` 的 `tableStatements` / `indexStatements`
 //     逐条生成 DDL。
 // 于是有一条**默认成立的漏洞**：写在迁移 SQL 里、却没有同步进 drizzle 声明的那条约束，
 // **PostgreSQL 上根本不存在**。而且它不声不响——两个引擎各自的测试都能全绿，差异要等到

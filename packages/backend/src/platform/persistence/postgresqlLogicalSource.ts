@@ -17,7 +17,7 @@ import {
   type CanonicalLogicalValue,
 } from './logicalDatabaseArtifact'
 import type { PostgresqlDatabaseRuntime, PostgresqlReservedConnection } from './postgresqlRuntime'
-import { POSTGRESQL_APPLICATION_SCHEMA, POSTGRESQL_METADATA_SCHEMA } from './postgresqlSchema'
+import { POSTGRESQL_APPLICATION_SCHEMA, POSTGRESQL_METADATA_SCHEMA } from './schema/postgresqlPlan'
 import type { LogicalSchemaContract, LogicalTableContract } from './schemaContract'
 
 export interface PostgresqlLogicalSourceSnapshot {

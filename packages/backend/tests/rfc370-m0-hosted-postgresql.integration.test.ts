@@ -24,7 +24,7 @@ import { prepareCrewStationDatabase } from '@/modules/system-operations/composit
 import { createDatabaseApplicationConfiguration } from '@/modules/system-operations/infrastructure/databaseApplicationConfiguration'
 import { readHostedDatabaseBackupProvenance } from '@/modules/system-operations/infrastructure/crewstation/databaseBackupProvenance'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import { POSTGRESQL_METADATA_SCHEMA } from '@/platform/persistence/postgresqlSchema'
+import { POSTGRESQL_METADATA_SCHEMA } from '@/platform/persistence/schema/postgresqlPlan'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 

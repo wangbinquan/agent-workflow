@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { EvidenceStore } from '../src/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import {
   importPipelineEvidence,
   type PipelineCollectEnvelopeLike,

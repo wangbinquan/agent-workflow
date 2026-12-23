@@ -10,10 +10,10 @@ import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
-import { parseTaskOperationsQuery } from '../src/modules/task-execution/infrastructure/taskListPage'
+import { parseTaskOperationsQuery } from '../src/modules/task-execution/infrastructure/taskListPage/filters'
 import { listTaskOperationsPage } from './helpers/taskListPage'
 import { createUser } from './helpers/userFixture'
-import { taskListViewerOf } from '../src/modules/task-execution/infrastructure/taskListPage'
+import { taskListViewerOf } from '../src/modules/task-execution/infrastructure/taskListPage/authorization'
 
 type Db = PersistenceDb
 

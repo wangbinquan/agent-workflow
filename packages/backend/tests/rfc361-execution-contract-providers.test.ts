@@ -12,7 +12,7 @@ import {
 } from '@/modules/execution-contract/domain/model'
 import { developmentExecutionContractRegistrations } from '@/modules/development-automation/application/employeeTypePackage'
 import { createExecutionContractProgramFixtureAdapter } from '@/modules/task-execution/composition/executionContractFixture'
-import { createProgramArtifactStore } from '@/modules/digital-employee/infrastructure/programArtifactStore'
+import { createFileProgramArtifactStore } from '@/modules/digital-employee/infrastructure/local/fileProgramArtifactStore'
 import { sha256Hex } from '@/platform/contracts/hash'
 
 const registration = developmentExecutionContractRegistrations.find(
@@ -178,7 +178,7 @@ async function fixture(
 ) {
   const appHome = mkdtempSync(join(tmpdir(), 'rfc361-fixture-'))
   roots.push(appHome)
-  const artifact = await createProgramArtifactStore(appHome).put({
+  const artifact = await createFileProgramArtifactStore(appHome).put({
     runtimeKind: 'node',
     source,
     parameterValues: parameters,

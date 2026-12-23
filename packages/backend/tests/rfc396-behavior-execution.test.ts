@@ -8,7 +8,7 @@ import { createLocalVerificationCommandEffectsFactory } from '@/modules/developm
 import { createCrewStationVerificationCommandEffectsFactory } from '@/modules/development-automation/infrastructure/crewstation/crewstationVerification'
 import { executeTaskImageVerification } from '@/modules/development-automation/infrastructure/crewstation/taskImageVerification'
 import { verifyGraphBehavior } from '@/modules/development-automation/application/graph-development/behaviorVerification'
-import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import type { GraphBehaviorCheck, GraphDesignDocument } from '@agent-workflow/shared'
 import { bookingDesign } from './helpers/graphDesign'
 import { hostDirectoryVolume } from './helpers/workspaceRefs'

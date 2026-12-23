@@ -12,7 +12,7 @@ import {
   canonicalSchemaJson,
   type LogicalSchemaContract,
 } from '@/platform/persistence/schemaContract'
-import { POSTGRESQL_APPLICATION_SCHEMA } from '@/platform/persistence/postgresqlSchema'
+import { POSTGRESQL_APPLICATION_SCHEMA } from '@/platform/persistence/schema/postgresqlPlan'
 import { hostedRestoreCopyOperationId, parseHostedBackupReference } from './databaseBackupFormat'
 import { createSha256DigestBuilder, sha256Hex } from '@/platform/contracts/hash'
 

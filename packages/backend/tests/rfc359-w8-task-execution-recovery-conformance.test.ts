@@ -48,7 +48,7 @@ import {
   buildCodeHostRecoveryDescriptor,
   decodeCodeHostRecoveryDescriptor,
 } from '@/modules/task-execution/domain/codeHostRecovery'
-import { sha256Hex } from '@/modules/task-execution/domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { operationFamilyKey, requestHash } from '@/modules/task-execution/domain/executionEffect'
 import {
   canonicalJson,

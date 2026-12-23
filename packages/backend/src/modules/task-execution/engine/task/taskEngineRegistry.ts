@@ -1,4 +1,10 @@
-import { workgroupLaunchMode, type TaskWorkgroupConfig } from '../../domain/taskWorkgroupConfig'
+import {
+  workgroupLaunchMode,
+  type TaskWorkgroupConfig,
+  deriveWorkgroupDispatch,
+  type DynamicWorkflowPhase,
+  type WorkgroupDispatch,
+} from '@agent-workflow/shared'
 import type { TaskSubject } from '../../domain/taskSubject'
 import {
   TASK_ENGINE_KINDS,
@@ -50,8 +56,3 @@ export function resolveTaskEngineSelection(
         : 'dag'
   return { engine, wgDispatch }
 }
-import {
-  deriveWorkgroupDispatch,
-  type DynamicWorkflowPhase,
-  type WorkgroupDispatch,
-} from '@agent-workflow/shared'

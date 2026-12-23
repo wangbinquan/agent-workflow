@@ -1,4 +1,4 @@
-import { sha256Hex } from '../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import type { TaskStopCause } from '../domain/sourceTermination'
 import {
   assertClaimAttachPermit,

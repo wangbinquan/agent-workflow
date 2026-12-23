@@ -15,7 +15,7 @@ export interface ConsumedEdgeFixture {
   producerRunId: string
   producerShardKey?: string | null
 }
-export { encodeConsumedEdges } from '@/modules/task-execution/infrastructure/runSelection/consumedCodec'
+export { encodeConsumedEdges } from '@/modules/task-execution/domain/consumedInputs'
 
 /** Compare the recorded component per mount without exposing epoch-1 JSON columns. */
 export function checkpointValues<K extends Exclude<keyof RunCheckpointFixture, 'mountPath'>>(

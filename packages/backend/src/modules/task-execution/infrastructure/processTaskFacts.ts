@@ -62,7 +62,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { chunkedAll, SQL_IN_CHUNK } from '@/platform/persistence/sqlChunk'
 import { callHumanWaitMs, decodeCallHumanWait } from '../domain/resourceLimitUsage'
-import type { TaskWorkgroupLaunchConfig } from '../domain/taskWorkgroupConfig'
+import type { TaskWorkgroupLaunchConfig } from '@agent-workflow/shared'
 import { createNodeRunQueries } from './nodeRunQueries'
 import {
   readTaskAudiences,

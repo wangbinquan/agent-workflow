@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { EvidenceStore } from '../src/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { insertUploadPlan } from '../src/modules/development-automation/infrastructure/uploadPlanStore'
 import { createUploadPlacementPersistence } from '../src/modules/development-automation/infrastructure/uploadPlacementPersistence'
 import {

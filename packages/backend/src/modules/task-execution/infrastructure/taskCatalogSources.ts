@@ -9,7 +9,7 @@ import {
   type TaskExecutionCatalogSourceFactory,
 } from '../application/adapters/task-catalog-adapter'
 import { createTaskExecutionCatalogSourceFactory } from './taskExecutionCatalogSources'
-import { createDatabaseTaskListPage } from './taskListPage'
+import { createDatabaseTaskListPage } from './taskListPage/database'
 import type { WorkflowNameExpression } from './taskRepositorySql'
 import type { TaskMembershipSubquery } from './taskAuthorization'
 import type { OwnerIdentityQueries } from '@/modules/identity-access/public/queries'

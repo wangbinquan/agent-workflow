@@ -389,13 +389,13 @@ describe('RFC-524 ② 删去的入口与 bootstrap 的依赖', () => {
         probe,
         [
           "import { a } from '@/modules/system-operations/infrastructure/local/fileDatabaseConfiguration'",
-          "import { b } from '@/modules/development-automation/infrastructure/evidenceStore'",
+          "import { b } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'",
           "import { c } from '@/modules/system-operations/composition/databaseMigration'",
         ].join('\n'),
       ),
     ).toEqual([
       '@/modules/system-operations/infrastructure/local/fileDatabaseConfiguration',
-      '@/modules/development-automation/infrastructure/evidenceStore',
+      '@/modules/development-automation/infrastructure/local/fileEvidenceStore',
     ])
   })
 })

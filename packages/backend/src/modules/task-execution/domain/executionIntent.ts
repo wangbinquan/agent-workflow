@@ -1,6 +1,6 @@
 // RFC-328 — canonical continuation intent and replay-authorization rules.
 
-import { sha256Hex } from './digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 
 export const TASK_EXECUTION_INTENT_KINDS = [
   'launch',

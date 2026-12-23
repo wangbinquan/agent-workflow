@@ -28,7 +28,7 @@ import type {
   WriteSemLike,
   Logger,
 } from '../../application/ports/executionKernel'
-import { sha256Hex } from '../../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 
 function contextInput(binding: IsolatedAgentRunBinding) {
   return binding.executionContext === undefined

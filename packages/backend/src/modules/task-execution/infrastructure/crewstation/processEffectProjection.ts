@@ -8,7 +8,7 @@ import type {
 } from '../../application/ports/processEffectProjection'
 import { lockNodeRunTaskRootInTx, writeNodeRunTablesInTx } from '../nodeRunWriteProtocol'
 import { requestHash } from '../../domain/executionEffect'
-import { sha256Hex } from '../../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { assertTaskOwnerTx, withTaskExecutionAggregateWrite } from '../ownedTaskExecution'
 
 export interface HostedProcessReceipt {

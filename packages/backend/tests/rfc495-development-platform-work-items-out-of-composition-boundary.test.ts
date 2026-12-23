@@ -439,7 +439,7 @@ describe('RFC-495 ④ 新文件的依赖面是闭集、不用进程全局', () =
       `import { withSelectedAutomationWorkspaceEffects } from './automationWorkspaceEffectLifetime'`,
       `import { readFileSync } from 'node:fs'
 `,
-      `import { EvidenceStore } from '../infrastructure/evidenceStore'`,
+      `import { EvidenceStore } from '../infrastructure/local/fileEvidenceStore'`,
       `import { composeDevelopmentEmployeePlatformWorkItems } from '../composition/digitalEmployeePlatformWorkItems'`,
       `import type { EmployeeCase } from '@/modules/digital-employee/domain/model'`,
       `import { isLexicallyInsideForHost } from '@/platform/execution/local/platformExec'`,
@@ -450,7 +450,7 @@ describe('RFC-495 ④ 新文件的依赖面是闭集、不用进程全局', () =
       'value import @/modules/source-control/public/types',
       'value import @/modules/source-control/public/types',
       'import node:fs',
-      'import ../infrastructure/evidenceStore',
+      'import ../infrastructure/local/fileEvidenceStore',
       'import ../composition/digitalEmployeePlatformWorkItems',
       'import @/modules/digital-employee/domain/model',
       'import @/platform/execution/local/platformExec',

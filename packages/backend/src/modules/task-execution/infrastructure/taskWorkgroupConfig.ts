@@ -6,7 +6,7 @@ import {
   decodeTaskWorkgroupLaunchConfig,
   type TaskWorkgroupConfig,
   type TaskWorkgroupLaunchConfig,
-} from '../domain/taskWorkgroupConfig'
+} from '@agent-workflow/shared'
 import { taskReadColumns } from './taskRepositorySql'
 export function taskWorkgroupConfigFromRow(row: {
   readonly workgroupConfigJson?: string | null

@@ -6,7 +6,7 @@
 import { expect, test } from 'bun:test'
 
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
-import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage'
+import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
 
 import { seedRfc357Page } from './helpers/rfc357PageSeed'
 import { expectRfc357PageScenario, RFC357_ADMIN } from './helpers/rfc357PageScenario'

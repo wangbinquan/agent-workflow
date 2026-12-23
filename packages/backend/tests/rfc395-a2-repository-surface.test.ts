@@ -18,7 +18,7 @@ import {
   taskListSummariesProjection,
 } from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { createDatabaseTaskLifecycleWsProjection } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
-import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage'
+import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
 import {
   mapRows,
   type OperationsSqlRow,

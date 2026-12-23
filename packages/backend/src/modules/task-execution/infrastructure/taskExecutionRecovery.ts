@@ -30,7 +30,7 @@ import {
   type CodeHostProbeOutcome,
   type CodeHostRecoveryDescriptor,
 } from '../domain/codeHostRecovery'
-import { sha256Hex } from '../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { canonicalJson } from '../domain/executionIntent'
 import {
   assertExclusiveDaemonLockProof,

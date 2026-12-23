@@ -20,7 +20,7 @@ import {
   type VerificationProfileContent,
 } from '@/modules/development-automation/domain/verificationProfile'
 import { createVerificationProfilePersistence } from '@/modules/development-automation/infrastructure/configResourceStore'
-import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { createGraphDesignArtifacts } from '@/modules/development-automation/infrastructure/graph-development/designArtifacts'
 import {
   bindCandidateDeliveryParticipant,

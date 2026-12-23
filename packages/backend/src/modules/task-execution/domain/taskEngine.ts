@@ -1,5 +1,4 @@
-import type { TaskWorkgroupConfig } from './taskWorkgroupConfig'
-import type { DynamicWorkflowPhase } from '@agent-workflow/shared'
+import type { TaskWorkgroupConfig, DynamicWorkflowPhase } from '@agent-workflow/shared'
 import type { TaskExecutionContextRef } from '../application/ports/taskExecutionTopology'
 import type { ResolvedTaskDriveConfig } from '../application/drive/taskDriveTypes'
 

@@ -7,10 +7,7 @@ import type {
   HostedObjectStream,
   HostedStoredObject,
 } from '@/platform/crewstation/objectStorage'
-import {
-  hostedObjectReference,
-  parseHostedObjectReference,
-} from '@/platform/crewstation/objectReference'
+import { hostedObjectReference, parseHostedObject } from '@/platform/content/locations/hostedObject'
 import { CrewStationApiError } from '@/platform/crewstation/platformApi'
 import type {
   EmployeeInputArtifactPort,
@@ -56,7 +53,7 @@ export function composeCrewStationEmployeeContent(input: {
     return hostedObjectReference(owner, object)
   }
   const readText = async (owner: string, reference: string) => {
-    const object = parseHostedObjectReference(owner, reference)
+    const object = parseHostedObject(owner, reference)
     return new Response(await input.objects.open(object)).text()
   }
   const programs: ProgramArtifactPort = {
@@ -116,7 +113,7 @@ export function composeCrewStationEmployeeContent(input: {
     async hasBlob(reference) {
       let object
       try {
-        object = parseHostedObjectReference('employee-input', reference)
+        object = parseHostedObject('employee-input', reference)
       } catch {
         return false
       }
@@ -129,7 +126,7 @@ export function composeCrewStationEmployeeContent(input: {
       }
     },
     async copyBlobTo(reference, target) {
-      const object = parseHostedObjectReference('employee-input', reference)
+      const object = parseHostedObject('employee-input', reference)
       const stream = await input.objects.open(object)
       try {
         await input.writeWorkspace(target, stream, object)

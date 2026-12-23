@@ -19,7 +19,7 @@
 
 import type { TaskExecutionTopologyLogger } from '../application/ports/taskExecutionTopology'
 import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
-import { sha256Hex } from '../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { canonicalJson } from '../domain/executionIntent'
 import {
   createVerifiedOutcomeUnknownClosure,

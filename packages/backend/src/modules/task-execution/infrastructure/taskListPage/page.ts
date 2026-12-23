@@ -16,7 +16,7 @@ import { and, eq, sql } from 'drizzle-orm'
 
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { taskListVisibilityCondition, type TaskListViewer } from './authorization'
-import type { TaskListPageDb } from './db'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WorkflowNameExpression } from '../taskRepositorySql'
 import type { TaskMembershipSubquery } from '../taskAuthorization'
 import {
@@ -42,7 +42,7 @@ import {
 } from './query'
 
 async function assertVisibleParent(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   memberTaskIds: TaskMembershipSubquery,
   viewer: TaskListViewer,
   parentId: string,
@@ -75,7 +75,7 @@ async function assertVisibleParent(
  * 不可错。谓词与 `idx_tasks_root_missing` 的部分索引逐字一致，正常库上这是
  * 一次命中空集的索引探查。
  */
-export async function hasUnrootedTasks(db: TaskListPageDb): Promise<boolean> {
+export async function hasUnrootedTasks(db: PersistenceDb): Promise<boolean> {
   const { tasks } = tablesOf(db)
   const row = await db
     .select({ id: tasks.id })
@@ -86,7 +86,7 @@ export async function hasUnrootedTasks(db: TaskListPageDb): Promise<boolean> {
 }
 /** 页查询的完整装配：一个数据库客户端加两条页内富化查询。 */
 export interface TaskListPageDeps extends TaskListPageEnrichment {
-  readonly db: TaskListPageDb
+  readonly db: PersistenceDb
   /** RFC-567: Resource Catalog's same-statement workflow name fragment, handed over by the assembly root. */
   readonly workflowName: WorkflowNameExpression
   /** RFC-676: Collaboration's same-statement member task ids subquery, handed over by the assembly root. */

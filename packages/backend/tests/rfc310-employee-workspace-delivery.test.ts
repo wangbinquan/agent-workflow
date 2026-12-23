@@ -26,7 +26,7 @@ import {
   createFileEmployeeCaseWorkspaceEffectsFactory,
   createLocalRepositoryCandidateEffects,
 } from '@/modules/source-control/composition'
-import { createEmployeeInputArtifactStore } from '@/modules/digital-employee/infrastructure/inputArtifactStore'
+import { createFileEmployeeInputArtifactStore } from '@/modules/digital-employee/infrastructure/local/fileEmployeeInputArtifactStore'
 import type { EmployeeInputArtifactPort } from '@/modules/digital-employee/composition/required-ports'
 import type { ReactionExecutionPlan as EmployeeReactionExecutionPlan } from '@/modules/digital-employee/domain/runtimeModel'
 import { canonicalDigest } from '@/modules/development-automation/domain/canonicalJson'
@@ -545,7 +545,7 @@ describeEachProvider('RFC-310 数字员工共享工作区与平台交付（双�
       terminalAt: null,
     })
 
-    const contentAddressed = createEmployeeInputArtifactStore(
+    const contentAddressed = createFileEmployeeInputArtifactStore(
       join(appHome, 'artifacts', 'employee-inputs'),
     )
     const artifactStore =

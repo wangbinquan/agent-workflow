@@ -1,6 +1,5 @@
-import type { TaskWorkgroupConfig } from '../../domain/taskWorkgroupConfig'
+import type { TaskWorkgroupConfig, TaskStatus } from '@agent-workflow/shared'
 import type { TaskSubject } from '../../domain/taskSubject'
-import type { TaskStatus } from '@agent-workflow/shared'
 
 import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskEngineMount } from './taskEngineMount'

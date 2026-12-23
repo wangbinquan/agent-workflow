@@ -5,7 +5,7 @@
 // no new caller may use it.
 // RFC-371: exact application source revisions; derived report/cache writes are excluded.
 import { isDeepStrictEqual } from 'node:util'
-import type { PostgresqlSchemaStatement } from './postgresqlSchema'
+import type { PostgresqlSchemaStatement } from './schema/postgresqlPlan'
 import type { LogicalSchemaContract } from './schemaContract'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { unhandledDatabaseProvider, type DatabaseProvider } from './databaseProviders'

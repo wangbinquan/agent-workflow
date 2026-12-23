@@ -40,7 +40,7 @@ import {
   taskReadSubjectFromDefinition,
   taskSubjectWorkflowVersion,
 } from '../domain/taskSubject'
-import type { TaskWorkgroupLaunchConfig } from '../domain/taskWorkgroupConfig'
+import type { TaskWorkgroupLaunchConfig } from '@agent-workflow/shared'
 import type { TaskArchivedEventsReader, TaskRouteListFilters } from '../public/types'
 import { decodeTaskRepositoryMount } from '../domain/taskRepositoryCodec'
 import {

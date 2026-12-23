@@ -19,7 +19,7 @@ import {
   createActionTemplatePersistence,
   createVerificationProfilePersistence,
 } from '@/modules/development-automation/infrastructure/configResourceStore'
-import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import {
   createLocalEvidenceStagingFactory,
   createLocalEvidenceStagingNamespace,

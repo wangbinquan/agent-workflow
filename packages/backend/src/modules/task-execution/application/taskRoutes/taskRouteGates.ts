@@ -9,12 +9,12 @@ import {
   migrateWorkflowDefinitionToLatest,
   parseTriggerContextJson,
   type WorkflowDefinition,
+  decodeTaskWorkgroupLaunchConfig,
 } from '@agent-workflow/shared'
 import { assertTriggerPreflight } from '@/modules/resource-catalog/public/queries'
 import type { FrozenTaskExecutionResourceSnapshot } from '@/modules/resource-catalog/public/types'
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import { decodeTaskWorkgroupLaunchConfig } from '../../domain/taskWorkgroupConfig'
 import { isTurnEngineTaskSubject, taskSubjectFromDefinition } from '../../domain/taskSubject'
 import type { Actor } from '../ports/actor'
 import type { TaskExecutionResourceAuthority } from '../ports/taskExecutionResourceSnapshots'

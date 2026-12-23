@@ -3,7 +3,7 @@ import type {
   ProcessEffectOutcome,
 } from '../../application/ports/processEffectProjection'
 import type { TaskExecutionEffectPersistence } from '../../application/ports/taskExecutionEffectStore'
-import { sha256Hex } from '../../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { requestHash } from '../../domain/executionEffect'
 
 export interface LocalProcessSpawnReceipt {

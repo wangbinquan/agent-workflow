@@ -1,4 +1,4 @@
-import type { EvidenceStore } from '../src/modules/development-automation/infrastructure/evidenceStore'
+import type { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { createLocalEvidenceStagingNamespace } from '../src/modules/development-automation/composition/evidenceStaging'
 // RFC-310 PR-6 T68 —— pipeline evidence 编排链（redispatch + collect/trigger/rerun）。
 //

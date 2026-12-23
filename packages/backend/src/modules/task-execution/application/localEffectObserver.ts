@@ -1,7 +1,7 @@
 // RFC-349 — provider-neutral local filesystem/Git effect coordinator.
 
 import { describeEffectError } from '../domain/effectErrorDescription'
-import { sha256Hex } from '../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { operationFamilyKey, requestHash } from '../domain/executionEffect'
 import {
   decodeLineageSlotPath,

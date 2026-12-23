@@ -7,7 +7,7 @@ import {
   consumedEdgesFromRecord,
   decodeConsumedEdges,
   encodeConsumedEdges,
-} from './runSelection/consumedCodec'
+} from '../domain/consumedInputs'
 import { writeNodeRunTablesInTx, type RecordedNodeRunInput } from './nodeRunWriteProtocol'
 
 /** Stable caller DTO; only the table participant persists it. */

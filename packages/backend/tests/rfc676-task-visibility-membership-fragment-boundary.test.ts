@@ -65,7 +65,7 @@ import {
   bindTaskGateQueries,
   bindTaskGateVisibleCondition,
 } from '@/modules/task-execution/infrastructure/taskGateQueries'
-import type { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage'
+import type { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
 import type { composeTaskExecutionCatalogSources } from '@/modules/task-execution/infrastructure/taskCatalogSources'
 import { createDatabaseTaskExecutionCatalogSourceFactory } from '@/modules/task-execution/infrastructure/taskCatalogSources'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'

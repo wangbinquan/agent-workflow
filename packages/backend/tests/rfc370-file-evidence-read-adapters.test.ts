@@ -4,7 +4,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { createFileEvidenceDocumentQueries } from '@/modules/development-automation/infrastructure/local/fileEvidenceDocumentQueries'
 import { createFileEvidenceDownloadQueries } from '@/modules/development-automation/infrastructure/local/fileEvidenceDownloadQueries'
 

@@ -21,7 +21,7 @@ import {
   taskListVisibilityCondition,
   type TaskListViewer,
 } from './authorization'
-import type { TaskListPageDb } from './db'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TaskMembershipSubquery } from '../taskAuthorization'
 import type { OwnerIdentityQueries } from '@/modules/identity-access/public/queries'
 
@@ -123,7 +123,7 @@ export type CompleteOperationsSqlRow = OperationsSqlRow & {
   matching_descendant_count: number
 }
 async function loadAuthorizedChildCounts(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   memberTaskIds: TaskMembershipSubquery,
   viewer: TaskListViewer,
   parentIds: readonly string[],
@@ -172,7 +172,7 @@ function requiredRow(row: OperationsSqlRow): asserts row is CompleteOperationsSq
   }
 }
 export async function mapRows(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   /** RFC-676: the authorized child counts compose collaboration's member task ids subquery. */
   enrichment: TaskListPageEnrichment & { readonly memberTaskIds: TaskMembershipSubquery },
   viewer: TaskListViewer,

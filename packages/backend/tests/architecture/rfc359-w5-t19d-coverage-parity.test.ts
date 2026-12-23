@@ -316,7 +316,10 @@ export const COVERAGE_PARITY_LEDGER: readonly string[] = [
   // RFC-626 (+1 PostgreSQL ref, no drive): `rfc626-postgresql-scratch-copy` imports the plan type
   // to hand the scripted target an empty plan; no new plan criterion.
   // RFC-717: + the restore door's cross-provider parity (it builds the PostgreSQL restore mechanism with its plan).
-  'platform/persistence/schema/Plan: sqlite 9/8, postgresql 33/7',
+  // RFC-734 (33/7 -> 34/19): the forwarding file `platform/persistence/postgresqlSchema.ts` is gone, so the test files
+  // that took the plan through it import this file and count as what they always were, its drivers. No test was added or
+  // dropped: bookkeeping, not attention.
+  'platform/persistence/schema/Plan: sqlite 9/8, postgresql 34/19',
 ]
 
 /** plan §5 T19d 的「阈值」：两侧 ref 差到这个数就算倒挂，要么补测试、要么进下面的观察名单。 */
@@ -372,7 +375,8 @@ export const INVERTED_PAIRS: readonly string[] = [
   // RFC-615: direct SQLite plan/row-bridge coverage compensates the new PG fixture reference; gap stays 25.
   // RFC-626: one type-only PostgreSQL reference more (see above).
   // RFC-717: + the restore door's cross-provider parity (see the ledger above).
-  'platform/persistence/schema/Plan: 9 vs 33',
+  // RFC-734: its readers no longer go through a forwarding file (see the ledger above).
+  'platform/persistence/schema/Plan: 9 vs 34',
 ]
 
 interface Side {

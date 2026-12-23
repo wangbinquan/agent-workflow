@@ -13,8 +13,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createPipelineEvidenceAdapter,
   type PipelineEvidenceExecution,
-} from '../infrastructure/developmentPipelineAdapter'
-import { createAsyncDbAdapterBindingResolver } from '../infrastructure/developmentRequirementSourceAdapter'
+} from '../infrastructure/local/legacyPipelineAdapter'
+import { createAsyncDbAdapterBindingResolver } from '../infrastructure/local/legacyRequirementSourceAdapter'
 import type { DevelopmentAdapterDefinitionsFactory } from '../application/ports/developmentAdapterDefinitions'
 
 function runner(input: {

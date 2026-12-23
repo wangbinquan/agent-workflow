@@ -53,7 +53,7 @@ import {
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
 import type { TaskExecutionEffectPersistence } from '@/modules/task-execution/application/ports/taskExecutionEffectStore'
-import { sha256Hex } from '@/modules/task-execution/domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { operationFamilyKey, requestHash } from '@/modules/task-execution/domain/executionEffect'
 import {
   canonicalJson,

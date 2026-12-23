@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { objectFixture } from './helpers/rfc370Objects'
-import { parseHostedObjectReference } from '@/platform/crewstation/objectReference'
+import { parseHostedObject } from '@/platform/content/locations/hostedObject'
 import { composeCrewStationEmployeeContent } from '@/modules/digital-employee/infrastructure/crewstation/crewstationContent'
 import { executeWorkspaceTaskImageOperation } from '@/bootstrap/workspaceTaskImage'
 import {
@@ -78,7 +78,7 @@ describeEachProvider('RFC-370 hosted employee object content', (harness) => {
         'cs-workspace:case/inputs/input.bin',
       )
       expect(Buffer.from(writes[0]!.bytes).equals(bytes)).toBe(true)
-      const object = parseHostedObjectReference('employee-input', receipt.blobRef)
+      const object = parseHostedObject('employee-input', receipt.blobRef)
       const range = new Uint8Array(
         await new Response(await f.objects.open(object, { start: 17, end: 1025 })).arrayBuffer(),
       )

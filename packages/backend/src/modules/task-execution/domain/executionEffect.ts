@@ -1,6 +1,6 @@
 // RFC-328 — logical effects, per-send attempts and multi-resource fences.
 
-import { sha256Hex } from './digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { canonicalJson, type LineageSlot } from './executionIntent'
 
 export const TASK_EXECUTION_EFFECT_KINDS = [

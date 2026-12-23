@@ -20,7 +20,11 @@ import {
   decodeTaskWorkgroupConfig,
   decodeTaskWorkgroupLaunchConfig,
   workgroupLaunchMode,
-} from '@/modules/task-execution/domain/taskWorkgroupConfig'
+  WorkgroupLaunchConfigSchema,
+  WorkgroupRuntimeConfigSchema,
+  type WorkflowDefinition,
+  type WorkgroupRuntimeConfig,
+} from '@agent-workflow/shared'
 import { resolveTaskEngineSelection } from '@/modules/task-execution/engine/task/taskEngineRegistry'
 import { DrizzleDynamicWorkflowPersistence } from '@/modules/task-execution/infrastructure/dynamicWorkflowPersistence'
 import { createTaskDefinitionWriteParticipantInTx } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
@@ -40,12 +44,6 @@ import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import { insertOne } from '@/platform/persistence/singleInsert'
-import {
-  WorkgroupLaunchConfigSchema,
-  WorkgroupRuntimeConfigSchema,
-  type WorkflowDefinition,
-  type WorkgroupRuntimeConfig,
-} from '@agent-workflow/shared'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'

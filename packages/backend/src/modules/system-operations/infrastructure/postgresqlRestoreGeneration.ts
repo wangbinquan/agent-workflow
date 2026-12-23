@@ -40,7 +40,7 @@ import {
   createPostgresqlDatabaseRuntime,
   type InstrumentedPostgresqlDatabaseRuntime,
 } from '@/platform/persistence/postgresqlRuntime'
-import type { PostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import type { PostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'

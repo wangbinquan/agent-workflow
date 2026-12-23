@@ -1,7 +1,7 @@
 // RFC-357 —— 列表页的可见性与 scope 谓词，provider 中立。
 //
 // 平移自 `infrastructure/legacySqliteTaskAuthorization.ts` 的同名判据，**逐字不变**，
-// 只把参数类型从 `DbClient` 放宽到两个 provider 的公共基类型（`TaskListPageDb`）——
+// 只把参数类型从 `DbClient` 放宽到两个 provider 的公共基类型（`PersistenceDb`）——
 // 子查询由 drizzle query builder 构造，两侧渲染出的 SQL 相同。
 //
 // `shared` 那一支的写法值得留一句：判据是「我是协作者，且我不是属主」，而
@@ -17,7 +17,7 @@ import {
   taskVisibilityCondition,
   type TaskMembershipSubquery,
 } from '../taskAuthorization'
-import type { TaskListPageDb } from './db'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 /** 谓词作用的那一行：可以是 `tasks` 本身，也可以是查询里的别名列。 */
 export interface TaskListRowRef {
@@ -55,7 +55,7 @@ export function defaultTaskListRowRef(db: object): TaskListRowRef {
  * 恒真条件，不是可选值），以及保留本模块的 `ref` / `viewer` 命名。
  */
 export function taskListVisibilityCondition(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   /** RFC-676: collaboration's member task ids subquery (bootstrap hands it over). */
   memberTaskIds: TaskMembershipSubquery,
   ref: TaskListRowRef,
@@ -66,7 +66,7 @@ export function taskListVisibilityCondition(
 
 /** 用户显式选择的归属范围（全部 / 我的 / 共享给我的），与可见性正交。 */
 export function taskListOwnershipScopeCondition(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   /** RFC-676: collaboration's member task ids subquery (bootstrap hands it over). */
   memberTaskIds: TaskMembershipSubquery,
   ref: TaskListRowRef,

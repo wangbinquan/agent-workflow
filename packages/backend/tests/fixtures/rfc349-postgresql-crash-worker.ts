@@ -19,7 +19,7 @@ import { createFileDatabaseMigrationArtifactStore } from '@/modules/system-opera
 import { createFileDatabaseMigrationStore } from '@/modules/system-operations/infrastructure/fileDatabaseMigrationStore'
 import { createSqliteMigrationSafetyBackup } from '@/modules/system-operations/infrastructure/sqliteMigrationSafetyBackup'
 import type { DatabaseMigrationPhase } from '@/modules/system-operations/domain/databaseMigration'
-import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import {
   openPostgresqlLogicalTarget,
   type PostgresqlLogicalTarget,

@@ -20,7 +20,7 @@ import {
   type PostgresqlDatabaseRuntime,
   type PostgresqlReservedConnection,
 } from '@/platform/persistence/postgresqlRuntime'
-import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import type {
   LogicalSchemaContract,
   LogicalTableContract,

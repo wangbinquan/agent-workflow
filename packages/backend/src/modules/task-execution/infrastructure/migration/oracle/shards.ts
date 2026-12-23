@@ -7,7 +7,7 @@ import type {
   ShardSetView,
   WrapperSlotRef,
 } from '../../../application/ports/runSelection'
-import { decodeConsumedEdges } from './consumed'
+import { decodeConsumedEdges } from '../../../domain/consumedInputs'
 import { oracleSlotRows } from './pickers'
 import { oracleRunRef, oracleSelectedRun, type OracleRunRow } from './rows'
 

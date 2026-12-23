@@ -99,7 +99,7 @@ import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history
 import {
   buildPostgresqlSchemaPlan,
   type PostgresqlSchemaPlan,
-} from '@/platform/persistence/postgresqlSchema'
+} from '@/platform/persistence/schema/postgresqlPlan'
 import { Paths } from '@/platform/configuration/installationPaths'
 import {
   createSystemOperationsApplication,

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { AttemptContextStorePort } from '../../application/ports/attemptContextStore'
-import type { EvidenceStore } from '../evidenceStore'
+import type { EvidenceStore } from './fileEvidenceStore'
 
 export function createAttemptContextStore(evidence: EvidenceStore) {
   return {

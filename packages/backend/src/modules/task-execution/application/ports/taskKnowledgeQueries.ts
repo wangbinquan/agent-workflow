@@ -1,5 +1,4 @@
-import type { TaskStatus } from '@agent-workflow/shared'
-import type { TaskWorkgroupConfig } from '../../domain/taskWorkgroupConfig'
+import type { TaskStatus, TaskWorkgroupConfig } from '@agent-workflow/shared'
 
 export interface TaskKnowledgeContext {
   readonly workflowId: string | null

@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 import type { EvidenceDocumentCommands } from '../../application/evidenceDocumentCommands'
-import type { EvidenceStore } from '../evidenceStore'
+import type { EvidenceStore } from './fileEvidenceStore'
 
 /** Standalone one-shot staging, import and cleanup retain their original order. */
 export function createFileEvidenceDocumentCommands(deps: {

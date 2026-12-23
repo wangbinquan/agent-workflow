@@ -52,18 +52,9 @@ export function composeIntentApplyResourceBinding(
   })
 }
 
-// RFC-355 T6 —— PostgreSQL 路径的技能 / 插件工件 owner。
-//
-// 这两个工厂此前住在 `modules/intent/infrastructure/intentApplyArtifactOwners.ts`，
-// 但它们实现的是 RC 的端口、用的是 RC 自己的技能文件机制——对照 SQLite 路径就清楚：
-// 同一件事在那边由 RC 的 `legacyIntentApplyResourceParticipants` 提供。
-// 迁进 RC 之后从 composition 出（**不从 `public/` 出 provider 适配器**——RFC-349 的
-// provider-cutover 账本「只能缩不能涨」，形态同 RFC-353 立下的口径）。
-export {
-  createPostgresqlIntentPluginArtifactLifecycle,
-  createPostgresqlIntentSkillArtifactLifecycle,
-} from '../infrastructure/aggregateAdapters/intentApplyArtifactOwners'
-
+// RFC-355 T6 —— 技能 / 插件工件 owner：实现的是 RC 的端口、用的是 RC 自己的技能文件机制，所以从意图模块迁进
+// RC，从 composition 出（**不从 `public/` 出 provider 适配器**——RFC-349 的 provider-cutover 账本「只能缩不能涨」，
+// 形态同 RFC-353 立下的口径）。RFC-734：两个 PostgreSQL 时代的第二名字随转手文件一并删去，两个引擎用同一对工厂。
 export {
   createFileIntentPluginArtifactOwner,
   createFileIntentSkillArtifactOwner,

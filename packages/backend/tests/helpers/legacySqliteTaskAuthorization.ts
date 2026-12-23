@@ -26,7 +26,7 @@ import {
   type TaskListOwnershipScope,
   type TaskListRowRef,
 } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
-import type { TaskListPageDb } from '@/modules/task-execution/infrastructure/taskListPage/db'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { taskMembershipSubquery } from './taskMembershipFacts'
 
 /** SQLite-only predicate compatibility while callers move to closed ports. */
@@ -38,7 +38,7 @@ export interface LegacySqliteTaskAuthorizationRef extends TaskListRowRef {
 export type LegacyTaskOwnershipScope = TaskListOwnershipScope
 
 export function legacySqliteTaskAuthorizationCondition(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   ref: LegacySqliteTaskAuthorizationRef,
   actor: Actor,
 ): SQL<unknown> {
@@ -46,7 +46,7 @@ export function legacySqliteTaskAuthorizationCondition(
 }
 
 export function legacySqliteTaskOwnershipScopeCondition(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   ref: LegacySqliteTaskAuthorizationRef,
   actorUserId: string,
   scope: LegacyTaskOwnershipScope,
@@ -61,7 +61,7 @@ export function legacySqliteDefaultTaskAuthorizationRef(
 }
 
 export async function legacySqliteVisibleTaskIdsOf(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   actor: Actor,
   taskIds: readonly string[],
 ): Promise<Set<string>> {

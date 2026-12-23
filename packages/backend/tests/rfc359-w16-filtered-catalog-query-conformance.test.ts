@@ -10,12 +10,12 @@ import type { TaskOperationsPage } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
-import {
-  createDatabaseTaskListPage,
-  taskListViewerOf,
-  type TaskOperationsPageOptions,
-  type TaskOperationsRawQuery,
-} from '@/modules/task-execution/infrastructure/taskListPage'
+import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
+import { taskListViewerOf } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
+import type {
+  TaskOperationsPageOptions,
+  TaskOperationsRawQuery,
+} from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import { describeEachProvider } from './helpers/eachProvider'
 import { computeForestBackfill } from './helpers/taskForestBackfill'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'

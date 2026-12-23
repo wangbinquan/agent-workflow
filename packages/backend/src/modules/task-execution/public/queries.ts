@@ -56,7 +56,7 @@ export { validateAgentLaunchShape } from '../domain/agentHostWorkflow'
 // RFC-395 II-a 的节点回滚计划（`taskRollbackPlan`）此前从这里出去，只因 legacy 的 `services/nodeRollback.ts` 不得
 // import 模块内部；RFC-477 把回滚迁进 task-execution（`infrastructure/nodeRollback.ts`），它改取定义处，这一项撤出 public。
 
-export { parseConsumedJson } from '../infrastructure/runSelection/consumedCodec'
+export { parseConsumedJson } from '../domain/consumedInputs'
 
 // RFC-483: the SQL conditions `nodeRunStatusCondition`, `taskGateOpenCondition` and `taskGateVisibleCondition` left the public:
 // collaboration's badge read model (their only use outside this module) takes them through its participant bindings, which

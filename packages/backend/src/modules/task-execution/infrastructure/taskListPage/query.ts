@@ -26,7 +26,7 @@ import {
   taskListVisibilityCondition,
   type TaskListViewer,
 } from './authorization'
-import type { TaskListPageDb } from './db'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   catalogVisibilityCondition,
   list,
@@ -38,7 +38,7 @@ import {
 } from './filters'
 
 /** The list carries scalar display facts, never frozen definitions or runtime documents. */
-function taskCatalogReadSql(db: TaskListPageDb, alias: string): SQL {
+function taskCatalogReadSql(db: PersistenceDb, alias: string): SQL {
   const columns = taskReadColumns(db)
   return taskReadSql(db, alias, {
     id: columns.id,
@@ -74,7 +74,7 @@ function taskCatalogReadSql(db: TaskListPageDb, alias: string): SQL {
 }
 const MAX_TREE_DEPTH = 64
 export function baseCtes(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   /** RFC-567: Resource Catalog's workflow name fragment, composed into the catalog row projection. */
   workflowName: WorkflowNameExpression,
   authorizedIds: SQL,
@@ -154,7 +154,7 @@ export function baseCtes(
     )
   `
 }
-export function branchCtes(db: TaskListPageDb, rootIds: SQL): SQL {
+export function branchCtes(db: PersistenceDb, rootIds: SQL): SQL {
   return sql`
     root_ids AS MATERIALIZED (${rootIds}),
     branch_walk(root_id, id, path, depth) AS (
@@ -213,7 +213,7 @@ export function projectedRows(limit: number, cursor: TaskPageCursorV1 | undefine
   `
 }
 export function rootQuery(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   workflowName: WorkflowNameExpression,
   /** RFC-676: collaboration's member task ids subquery (the visibility rule and the ownership scope compose it). */
   memberTaskIds: TaskMembershipSubquery,
@@ -277,7 +277,7 @@ export function rootQuery(
   `
 }
 export function childQuery(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   workflowName: WorkflowNameExpression,
   /** RFC-676: collaboration's member task ids subquery (the visibility rule and the ownership scope compose it). */
   memberTaskIds: TaskMembershipSubquery,
@@ -381,7 +381,7 @@ function openAlertTasksJoin(): SQL {
 }
 
 export function fastDefaultRootQuery(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   workflowName: WorkflowNameExpression,
   /** RFC-676: collaboration's member task ids subquery (the visibility rule and the ownership scope compose it). */
   memberTaskIds: TaskMembershipSubquery,
@@ -566,7 +566,7 @@ export function canUseFilteredFastPath(viewer: TaskListViewer): boolean {
  * 既不贡献 recency 也不计数），共享列答不了——与默认视图快路径同一条边界。
  */
 export function fastFilteredRootQuery(
-  db: TaskListPageDb,
+  db: PersistenceDb,
   workflowName: WorkflowNameExpression,
   /** RFC-676: collaboration's member task ids subquery (the visibility rule and the ownership scope compose it). */
   memberTaskIds: TaskMembershipSubquery,

@@ -19,7 +19,7 @@ import {
   verificationProfileContentDigest,
   type VerificationProfileContent,
 } from '@/modules/development-automation/domain/verificationProfile'
-import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { graphFixture } from './helpers/graphDesign'
 import { repoRef, wsRef } from './helpers/workspaceRefs'

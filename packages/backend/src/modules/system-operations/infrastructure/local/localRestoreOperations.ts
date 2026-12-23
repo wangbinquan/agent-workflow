@@ -12,7 +12,7 @@ import {
   requireDatabaseConfig,
 } from '@/platform/persistence/databaseProviderRuntime'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
-import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'

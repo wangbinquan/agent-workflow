@@ -20,7 +20,7 @@ import type {
   ReactionRetryFeedbackReaderV1,
   ToolConnectionCatalogPort,
 } from './composition/required-ports'
-export { createProgramArtifactStore } from './infrastructure/programArtifactStore'
+export { createFileProgramArtifactStore as createProgramArtifactStore } from './infrastructure/local/fileProgramArtifactStore'
 // RFC-616: case, round and type facts offered to process metrics through the platform contract.
 export { createProcessEmployeeFacts } from './composition/processFacts'
 // RFC-664 (RFC-294 S17 batch 8): the case workspace, round workspace state, approval saga and change candidate rows on this
@@ -100,7 +100,7 @@ export type {
   DigitalEmployeeWriterState,
   DigitalEmployeeWriterInstallation,
 } from './composition/writerCutover'
-export { createEmployeeInputArtifactStore } from './infrastructure/inputArtifactStore'
+export { createFileEmployeeInputArtifactStore as createEmployeeInputArtifactStore } from './infrastructure/local/fileEmployeeInputArtifactStore'
 /**
  * RFC-436: the route-facing handle lives in `application/ports`; bootstrap
  * keeps reaching it through this composition entry.

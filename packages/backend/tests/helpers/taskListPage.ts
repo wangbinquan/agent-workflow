@@ -8,12 +8,12 @@
 import type { Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
-import {
-  createDatabaseTaskListPage,
-  taskListViewerOf,
-  type TaskOperationsPageOptions,
-  type TaskOperationsRawQuery,
-} from '@/modules/task-execution/infrastructure/taskListPage'
+import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
+import { taskListViewerOf } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
+import type {
+  TaskOperationsPageOptions,
+  TaskOperationsRawQuery,
+} from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import type { TaskOperationsPage } from '@agent-workflow/shared'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { taskMembershipSubquery } from './taskMembershipFacts'

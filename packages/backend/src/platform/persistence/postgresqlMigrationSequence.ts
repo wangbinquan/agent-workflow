@@ -16,7 +16,7 @@ import {
   POSTGRESQL_APPLICATION_SCHEMA,
   type PostgresqlSchemaPlan,
   type PostgresqlSchemaStatement,
-} from './postgresqlSchema'
+} from './schema/postgresqlPlan'
 import {
   canonicalSchemaJson,
   createCanonicalFragmentCache,

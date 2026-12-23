@@ -38,8 +38,8 @@ import { composeIntentMaintenanceSnapshotQueriesFor } from '@/modules/intent/com
 import { composeIntentMaintenanceCommandsForDatabase } from './helpers/atomicApplyMaintenance'
 import {
   composeIntentApplyResourceBinding,
-  createPostgresqlIntentPluginArtifactLifecycle,
-  createPostgresqlIntentSkillArtifactLifecycle,
+  createFileIntentPluginArtifactOwner,
+  createFileIntentSkillArtifactOwner,
 } from '@/modules/resource-catalog/composition/intentApply'
 import { createResourcePackageApplyActivityRegistry } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
@@ -92,8 +92,8 @@ function composeFor(harness: ProviderHarness, appHome: string, prepared?: () => 
     accounts: createAccountDirectoryReads,
     db: harness.db,
     mcpLifecycle: createMcpTransactionLifecycle(),
-    pluginArtifacts: createPostgresqlIntentPluginArtifactLifecycle({ pluginsDir }),
-    skillArtifacts: createPostgresqlIntentSkillArtifactLifecycle({ db: harness.db, appHome }),
+    pluginArtifacts: createFileIntentPluginArtifactOwner({ pluginsDir }),
+    skillArtifacts: createFileIntentSkillArtifactOwner({ db: harness.db, appHome }),
     aclIdentities: composeResourceCatalogFor({
       aclContributions: composeResourceAclContributions(),
       accounts: createAccountDirectoryReads,

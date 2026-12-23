@@ -1,7 +1,7 @@
 import type { EvidenceArtifactPort } from '@/modules/development-automation/composition'
 import type { EvidenceDocumentQueries } from '@/modules/development-automation/application/evidenceDocuments'
 import type { EvidenceBudget } from '@/modules/development-automation/domain/evidence'
-import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 
 export type EvidenceEffect =
   | 'put-file'

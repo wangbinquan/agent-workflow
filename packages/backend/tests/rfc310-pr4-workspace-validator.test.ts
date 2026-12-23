@@ -20,7 +20,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { EvidenceStore } from '../src/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { materializeActionWorkspace } from './helpers/developmentActionWorkspace'
 import { repoRef } from './helpers/workspaceRefs'
 import { snapshotProtectedRoots } from '../src/modules/development-automation/infrastructure/protectedSnapshot'

@@ -19,10 +19,8 @@ import { resolve } from 'node:path'
 import { eq, sql } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
-import {
-  createDatabaseTaskListPage,
-  type TaskOperationsRawQuery,
-} from '@/modules/task-execution/infrastructure/taskListPage'
+import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
+import type { TaskOperationsRawQuery } from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import { parseTaskOperationsQuery } from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import type { OperationsSqlRow } from '@/modules/task-execution/infrastructure/taskListPage/projection'
 import { fastFilteredRootQuery } from '@/modules/task-execution/infrastructure/taskListPage/query'

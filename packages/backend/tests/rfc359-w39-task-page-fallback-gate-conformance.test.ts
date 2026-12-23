@@ -480,11 +480,13 @@ describeEachProvider('RFC-359 W39 fallback gate preserves the complete task quer
 // binding and row proofs in this file stay exact); reversing those hunks restores the previous pin c5141b57….
 // RFC-676: and Collaboration's member task ids subquery (`memberTaskIds`) the same way; the rendered SQL is unchanged,
 // reversing those hunks restores the previous pin f4c038f4….
+// RFC-734: the forwarding file `./db` is gone, so the page names `PersistenceDb` itself — the type import and seven
+// signatures. The rendered SQL is unchanged; reversing those eight lines restores the previous pin 16726331….
 test('the gate inverse retains the complete published W38 query source', () => {
   const source = restorePre615TaskPrefixSource(readFileSync(SOURCE_PATH, 'utf8'))
   expect(source.split(GATE)).toHaveLength(2)
   expect(source.split(GATED_FROM)).toHaveLength(2)
   expect(createHash('sha256').update(restoreText(source)).digest('hex')).toBe(
-    '16726331e85907e0bcb741c3d05aed20dcf7f47f88df0eeb974ea04ed12204cf',
+    'c0365bd8307fbc31ae279e570a645629e25f0fc3ab3da1521a07bc159e93cc8d',
   )
 })

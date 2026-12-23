@@ -6,7 +6,7 @@
 import { sha256Hex } from '@/platform/contracts/hash'
 import { OBSERVATION_SOURCE_REVISION } from './observationSourceRevisionSchema'
 import type { LogicalSchemaContract, LogicalTableContract } from './schemaContract'
-import type { PostgresqlSchemaStatement } from './postgresqlSchema'
+import type { PostgresqlSchemaStatement } from './schema/postgresqlPlan'
 import { observationDocumentRouteSQL } from './observationProjectionRoutes'
 import { unhandledDatabaseProvider, type DatabaseProvider } from './databaseProviders'
 

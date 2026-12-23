@@ -37,10 +37,8 @@ import {
   composeTaskExecutionCatalogSources,
   createDatabaseTaskExecutionCatalogSourceFactory,
 } from '@/modules/task-execution/infrastructure/taskCatalogSources'
-import {
-  createDatabaseTaskListPage,
-  taskListViewerOf,
-} from '@/modules/task-execution/infrastructure/taskListPage'
+import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
+import { taskListViewerOf } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'

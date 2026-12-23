@@ -21,7 +21,7 @@ import type { TaskExecutionContext } from '../src/modules/task-execution/applica
 import type { ProcessEffectProjection } from '../src/modules/task-execution/application/ports/processEffectProjection'
 import { bindLocalAgentExecutionEffect } from '../src/modules/task-execution/infrastructure/local/agentExecutionEffect'
 import { requestHash } from '../src/modules/task-execution/domain/executionEffect'
-import { sha256Hex } from '../src/modules/task-execution/domain/digest'
+import { sha256Hex } from '../src/platform/contracts/hash'
 import type {
   AgentProcessRequest,
   AgentProcessResult,

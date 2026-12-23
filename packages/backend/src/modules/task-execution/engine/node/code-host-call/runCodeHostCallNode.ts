@@ -2,7 +2,7 @@ import type { CodeHostNodeExecutionPorts } from '../../../application/ports/code
 import type { NodeStepRequest, NodeStepOutcome } from '../../../domain/nodeExecution'
 import { isCodeHostAction, type CodeHostCustomRequest } from '@agent-workflow/shared'
 import { pickString } from '../../../domain/nodeFields'
-import { sha256Hex } from '../../../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import {
   decodeLineageSlotPath,
   encodeLineageSlotPath,

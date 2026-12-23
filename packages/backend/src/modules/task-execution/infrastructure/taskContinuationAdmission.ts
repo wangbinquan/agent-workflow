@@ -22,7 +22,7 @@ import type {
   SubmittedTaskExecutionIntent,
 } from '../application/ports/taskExecutionIntentPersistence'
 import { TaskExecutionError } from '../application/taskExecutionError'
-import { sha256Hex } from '../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import {
   canonicalJson,
   canonicalTaskLineageScope,

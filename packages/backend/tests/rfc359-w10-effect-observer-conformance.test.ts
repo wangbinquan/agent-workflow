@@ -46,7 +46,7 @@ import { createLocalEffectAttemptObserver } from '@/modules/task-execution/appli
 import { createProcessEffectAttemptObserver } from './helpers/localProcessEffectObserver'
 import { createCodeHostEffectAttemptObserver } from '@/modules/task-execution/application/codeHostEffectObserver'
 import type { TaskExecutionEffectPersistence } from '@/modules/task-execution/application/ports/taskExecutionEffectStore'
-import { sha256Hex } from '@/modules/task-execution/domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { operationFamilyKey, requestHash } from '@/modules/task-execution/domain/executionEffect'
 import { buildCodeHostRecoveryDescriptor } from '@/modules/task-execution/domain/codeHostRecovery'
 import {

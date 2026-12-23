@@ -480,15 +480,12 @@ test(
       resolve(root, 'modules/task-execution/infrastructure/taskWorkgroupConfig.ts'),
       'utf8',
     )
-    const decoder = readFileSync(
-      resolve(root, 'modules/task-execution/domain/taskWorkgroupConfig.ts'),
-      'utf8',
-    )
-    expect(decoder).toMatch(
-      /export\s*\{[^}]*decodeTaskWorkgroupConfig[^}]*\}\s*from '@agent-workflow\/shared'/,
+    // RFC-734: the domain file that only forwarded the shared decoder is gone; the adapter names the original.
+    expect(existsSync(resolve(root, 'modules/task-execution/domain/taskWorkgroupConfig.ts'))).toBe(
+      false,
     )
     expect(adapter).toMatch(
-      /import\s*\{[^}]*decodeTaskWorkgroupConfig[^}]*\}\s*from '\.\.\/domain\/taskWorkgroupConfig'/,
+      /import\s*\{[^}]*decodeTaskWorkgroupConfig[^}]*\}\s*from '@agent-workflow\/shared'/,
     )
     expect(adapter).toContain('taskWorkgroupConfigFromRow({')
     expect(adapter).toContain('columns.workgroupLaunchConfigJson')

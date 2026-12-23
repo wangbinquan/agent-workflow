@@ -1,4 +1,4 @@
-import { sha256Hex } from './digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import {
   CODE_HOST_ACTIONS,
   codeHostActionDef,

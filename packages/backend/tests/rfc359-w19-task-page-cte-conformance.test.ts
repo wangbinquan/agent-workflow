@@ -17,11 +17,9 @@ import { expect, test } from 'bun:test'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
-import {
-  createDatabaseTaskListPage,
-  type TaskListViewer,
-  type TaskOperationsRawQuery,
-} from '@/modules/task-execution/infrastructure/taskListPage'
+import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
+import type { TaskListViewer } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
+import type { TaskOperationsRawQuery } from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import { parseTaskOperationsQuery } from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import {
   fastFilteredRootQuery,

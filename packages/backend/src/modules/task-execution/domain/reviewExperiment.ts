@@ -6,7 +6,7 @@ import {
   type ReviewRunReceipt,
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
-import { sha256Hex } from './digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { canonicalJson } from './executionIntent'
 
 export const reviewDigest = (value: unknown) => sha256Hex(canonicalJson(value))

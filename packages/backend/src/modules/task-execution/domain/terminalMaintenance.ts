@@ -1,6 +1,6 @@
 // RFC-328 — pure terminal-maintenance membership and state rules.
 
-import { sha256Hex } from './digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { canonicalJson } from './executionIntent'
 import type { TerminalMaintenanceOperation } from './ownership'
 

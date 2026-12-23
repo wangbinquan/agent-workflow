@@ -10,7 +10,7 @@ import { runMissionReconcile } from '../src/modules/development-automation/appli
 import type { PipelineEvidenceManifestV1 } from '../src/modules/development-automation/domain/pipelineManifest'
 import type { RepositoryFactsCollectorPort } from '../src/modules/development-automation/application/ports/reconcilerPorts'
 import { createAttemptContextStore } from '../src/modules/development-automation/infrastructure/local/fileAttemptContextStore'
-import { EvidenceStore } from '../src/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { buildPr3Fixture, PR3_JAVA_CELLS } from './helpers/rfc310Pr3Fixture'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'

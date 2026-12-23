@@ -25,7 +25,7 @@ import type {
   HumanGateDecisionPersistence,
 } from '../application/acceptHumanGateDecision'
 import { TaskExecutionError } from '../application/taskExecutionError'
-import { sha256Hex } from '../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { operationFamilyKey } from '../domain/executionEffect'
 import { decodeLineageSlotPath } from '../domain/executionIntent'
 import {

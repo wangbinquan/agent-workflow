@@ -33,10 +33,8 @@ import { sql } from 'drizzle-orm'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  isDefaultView,
-  taskListViewerOf,
-} from '../src/modules/task-execution/infrastructure/taskListPage'
+import { isDefaultView } from '../src/modules/task-execution/infrastructure/taskListPage/query'
+import { taskListViewerOf } from '../src/modules/task-execution/infrastructure/taskListPage/authorization'
 import { describeEachProvider } from './helpers/eachProvider'
 import { computeForestBackfill } from './helpers/taskForestBackfill'
 import { listTaskOperationsPage } from './helpers/taskListPage'

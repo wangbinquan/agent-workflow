@@ -71,9 +71,9 @@ import {
 } from '@/modules/integration/application/developmentAdapterCommands'
 import { composeApprovalGatewayRunnerFor } from '@/modules/integration/composition/approvalGateway'
 import { createDevelopmentMrEffects } from '@/modules/integration/application/developmentCodeHostDelivery'
-import { createPipelineEvidenceAdapter } from '@/modules/integration/infrastructure/developmentPipelineAdapter'
+import { createPipelineEvidenceAdapter } from '@/modules/integration/infrastructure/local/legacyPipelineAdapter'
 import type { AdapterFailureReceipt } from '@/modules/integration/infrastructure/developmentAdapterRunner'
-import { createAsyncDbAdapterBindingResolver } from '@/modules/integration/infrastructure/developmentRequirementSourceAdapter'
+import { createAsyncDbAdapterBindingResolver } from '@/modules/integration/infrastructure/local/legacyRequirementSourceAdapter'
 import { collectMergeRequestFacts } from '@/modules/integration/application/mrFacts'
 import { staticCachedRepositoryPreparation } from './helpers/staticCachedRepositoryPreparation'
 import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
@@ -88,7 +88,7 @@ import {
   createEmployeeAutomationWorkStartProvider,
 } from '@/modules/digital-employee/composition'
 import type { ReactionExecutionPlan } from '@/modules/digital-employee/domain/runtimeModel'
-import { createEmployeeInputArtifactStore } from '@/modules/digital-employee/infrastructure/inputArtifactStore'
+import { createFileEmployeeInputArtifactStore } from '@/modules/digital-employee/infrastructure/local/fileEmployeeInputArtifactStore'
 import { digitalEmployeeLifecycleEventCatalogJson } from '@/modules/digital-employee/public/events'
 import { createEventAutomationWorkIntentStore } from '@/modules/event-center/composition'
 import { composeEventCenter, standaloneEventCenterSelections } from './helpers/eventCenter'
@@ -107,7 +107,7 @@ import {
 } from '@/modules/source-control/composition'
 import { mountWebhookIngressRoutes } from '@/modules/integration/inbound/http/webhookIngressRoutes'
 import { createUser } from './helpers/userFixture'
-import { EvidenceStore } from '../src/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { createLocalEvidenceStagingNamespace } from '../src/modules/development-automation/composition/evidenceStaging'
 import { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
 import { exampleProgramFixture } from './helpers/executionContractFixture'
@@ -315,7 +315,7 @@ async function runDigitalEmployeeSystemMockJourney(
     createdAt: 1,
   })
 
-  const inputArtifacts = createEmployeeInputArtifactStore(
+  const inputArtifacts = createFileEmployeeInputArtifactStore(
     join(appHome, 'artifacts', 'employee-inputs'),
   )
   const workspace = composeDevelopmentEmployeeWorkspace({

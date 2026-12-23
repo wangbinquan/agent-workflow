@@ -8,7 +8,11 @@ import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-ex
 // merge, exp-backoff retry math, max-attempts flip to `failed`, recovery
 // of leftover `running` rows.
 
-import { decodeTaskWorkgroupConfig } from '@/modules/task-execution/domain/taskWorkgroupConfig'
+import {
+  decodeTaskWorkgroupConfig,
+  DEFAULT_SOURCE_CONTEXT_BUDGET,
+  QUARANTINED_SNAPSHOT_AGENT_ID,
+} from '@agent-workflow/shared'
 import {
   agentFixture,
   clarifyRoundFixture,
@@ -37,10 +41,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { eq } from 'drizzle-orm'
-import {
-  DEFAULT_SOURCE_CONTEXT_BUDGET,
-  QUARANTINED_SNAPSHOT_AGENT_ID,
-} from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {

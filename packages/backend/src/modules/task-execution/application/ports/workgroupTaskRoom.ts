@@ -20,11 +20,11 @@ import type {
   WorkgroupAssignmentStatus,
   WorkgroupMessageAuthorKind,
   WorkgroupMessageKind,
+  TaskWorkgroupConfig,
 } from '@agent-workflow/shared'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
-import type { TaskWorkgroupConfig } from '../../domain/taskWorkgroupConfig'
 import type { TaskSubject } from '../../domain/taskSubject'
 import type { WorkgroupRunSelectionProjection } from '../../domain/runSelection/workgroupProjection'
 import type { WorkgroupTurnGateStatus } from '../../domain/workgroup/turnTransitions'

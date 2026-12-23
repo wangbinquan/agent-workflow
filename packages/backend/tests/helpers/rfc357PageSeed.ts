@@ -4,7 +4,7 @@
 import { taskFixture, workflowFixture } from './model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import type { TaskListPageDb } from '@/modules/task-execution/infrastructure/taskListPage'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import {
   RFC357_SEED,
@@ -13,7 +13,7 @@ import {
   rfc357StartedAt,
 } from './rfc357PageScenario'
 
-export async function seedRfc357Page(db: TaskListPageDb): Promise<void> {
+export async function seedRfc357Page(db: PersistenceDb): Promise<void> {
   const { users, taskCollaborators, lifecycleAlerts } = tablesOf(db)
   await db.insert(users).values(
     ['admin', 'alice', 'bob'].map((id) => ({

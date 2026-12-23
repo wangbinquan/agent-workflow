@@ -16,7 +16,8 @@ import type {
   TaskExecutionCatalogSourceFactory,
   TaskExecutionCatalogSourceId,
 } from '../application/adapters/task-catalog-adapter'
-import { taskListViewerOf, type TaskListPage } from './taskListPage'
+import { taskListViewerOf } from './taskListPage/authorization'
+import type { TaskListPage } from './taskListPage/page'
 
 function text(value: string) {
   const label = value === '' ? '—' : value

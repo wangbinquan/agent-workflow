@@ -32,7 +32,7 @@ import {
 } from '../src/modules/development-automation/domain/canonicalJson'
 import type { FactCell } from '../src/modules/development-automation/domain/factCell'
 import type { FactCellValue } from '../src/modules/development-automation/domain/facts'
-import { EvidenceStore } from '../src/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { createFileEvidenceContentQueries } from '../src/modules/development-automation/infrastructure/local/fileEvidenceContentQueries'
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
 import { buildPr3Fixture, type ProviderPr3Fixture } from './helpers/rfc310Pr3Fixture'

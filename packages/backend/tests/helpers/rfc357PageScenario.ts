@@ -14,10 +14,8 @@
 
 import { expect } from 'bun:test'
 
-import type {
-  TaskListPage,
-  TaskListViewer,
-} from '@/modules/task-execution/infrastructure/taskListPage'
+import type { TaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/page'
+import type { TaskListViewer } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
 
 export const RFC357_ADMIN: TaskListViewer = { userId: 'admin', canReadAllTasks: true }
 export const RFC357_ALICE: TaskListViewer = { userId: 'alice', canReadAllTasks: false }

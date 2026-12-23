@@ -45,7 +45,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
 import { createWorkflowMutationParticipant } from '@/modules/resource-catalog/infrastructure/workflowMutationParticipant'
 import { createTaskExecutionCatalogSourceFactory } from '@/modules/task-execution/infrastructure/taskExecutionCatalogSources'
-import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage'
+import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 // RFC-717: the backup's workflow export is Resource Catalog's archive member.
 import { createWorkflowArchiveExport } from '@/modules/resource-catalog/infrastructure/local/archiveMembers'

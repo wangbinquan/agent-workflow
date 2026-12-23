@@ -30,7 +30,7 @@ import { resolveAdmissionAssignment } from '../../src/modules/development-automa
 import { createMissionPersistence } from '../../src/modules/development-automation/infrastructure/missionStore'
 import { createFactSnapshotReader } from '../../src/modules/development-automation/infrastructure/reconcilerReaders'
 import { createRequirementBundleRefPersistence } from '../../src/modules/development-automation/infrastructure/requirementBundleRefPersistence'
-import { EvidenceStore } from '../../src/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '../../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import type { RequirementMaterializer } from '../../src/modules/development-automation/application/requirementMaterializer'
 import { createRequirementMaterializer } from './legacyRequirementMaterializer'
 import { defaultAutomationPolicyContent } from '../../src/modules/development-automation/domain/automationPolicy'
@@ -51,7 +51,7 @@ import { createDevelopmentAdapterDefinitionRows } from '../../src/modules/develo
 import {
   createAsyncDbAdapterBindingResolver,
   createRequirementSourceAdapter,
-} from '../../src/modules/integration/infrastructure/developmentRequirementSourceAdapter'
+} from '../../src/modules/integration/infrastructure/local/legacyRequirementSourceAdapter'
 
 export const ADAPTER_CLI = Bun.resolveSync(
   '@agent-workflow/system-mocks/development/requirement-adapter-cli',

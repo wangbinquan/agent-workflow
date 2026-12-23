@@ -41,7 +41,7 @@
 // **同一串 canonical 行**（否则同一个库在两种部署上备份出的清单摘要不同，迁移的逐行核对也
 // 对不上），排序必须是同一套**字节序**，越界 / 游标错形必须同样被拒。
 //
-// 字节序这条不是形式主义。PostgreSQL 侧靠 `postgresqlSchema.ts:79` 给每个 text 列钉的
+// 字节序这条不是形式主义。PostgreSQL 侧靠 `schema/postgresqlPlan.ts` 给每个 text 列钉的
 // `COLLATE "C"` 才与 SQLite 的 BINARY 对齐；实测把 `readChunk` 的 `ORDER BY` 换成一个 locale
 // 排序规则（DDL 里的列排序规则不变，于是 `WHERE (key) > (cursor)` 仍按 C 比较），keyset 分页
 // **当场漏一行、重一行**——`w8src-punct` 再也没出现过，`w8srcalower` 出现两次。对备份 / 迁移
@@ -185,7 +185,7 @@ async function openSource(harness: ProviderHarness): Promise<OpenedSource> {
 /**
  * id 刻意跨 ASCII 的标点 / 数字 / 大小写分界：`-`(0x2D) < `0`(0x30) < `A`(0x41) < `_`(0x5F)
  * < `a`(0x61)。字节序下顺序唯一，而 PostgreSQL 的库级默认排序规则（en_US 一类）会把标点当
- * 次级权重、把大小写并列——`postgresqlSchema.ts:79` 给 text 列钉的 `COLLATE "C"` 掉了，
+ * 次级权重、把大小写并列——`schema/postgresqlPlan.ts` 给 text 列钉的 `COLLATE "C"` 掉了，
  * 这一串就会重排，keyset 分页与清单里的 firstKey/lastKey 随之在两个引擎上分家。
  */
 const ORDERED_IDS = ['w8src-punct', 'w8src0digit', 'w8srcAupper', 'w8src_under', 'w8srcalower']

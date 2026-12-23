@@ -194,7 +194,7 @@ const DIALECT_CONSTRUCTS: readonly DialectConstruct[] = [
     pattern: /\bglob\b/iu,
     dialect: 'sqlite-only',
     capability: [],
-    why: 'SQLite 专属匹配算子；PG 无对应物（postgresqlSchema.ts 的表达式投影对它直接抛错）。',
+    why: 'SQLite 专属匹配算子；PG 无对应物（postgresqlPlan.ts 的表达式投影对它直接抛错）。',
   },
   {
     id: 'collate-nocase',
@@ -265,7 +265,7 @@ const PORTABLE_SQL_FUNCTIONS: Readonly<Record<string, string>> = {
 }
 
 /**
- * PG 侧为 SQLite 标量函数装的**同名同参 shim**。键必须与 `postgresqlSchema.ts` 派生出来的
+ * PG 侧为 SQLite 标量函数装的**同名同参 shim**。键必须与 `postgresqlPlan.ts` 派生出来的
  * 集合逐字相等（J3）；值写清它在 PG 上**实际转发到什么**——`docs/dev-gotchas.md` 记过一次
  * 「同名同参、返回词汇表完全不同」的坑，光记名字挡不住它。
  */
@@ -543,7 +543,7 @@ export function scalarMaxCalls(path: string, text: string): number {
   return count
 }
 
-/** J3：从 `postgresqlSchema.ts` 的 bootstrap 语句派生出来的 PG shim 函数名。 */
+/** J3：从 `postgresqlPlan.ts` 的 bootstrap 语句派生出来的 PG shim 函数名。 */
 export function postgresqlFunctionShims(projectorText: string): string[] {
   const names = new Set<string>()
   for (const match of projectorText.matchAll(
@@ -769,7 +769,7 @@ describe('RFC-359 W5-T20 —— J3 / J4 方言表自证', () => {
     )
     expect(
       derived,
-      'postgresqlSchema.ts 的 bootstrap 函数集合变了。**删**一个 shim 而业务还在用，' +
+      'postgresqlPlan.ts 的 bootstrap 函数集合变了。**删**一个 shim 而业务还在用，' +
         '就是把一条 SQL 变成 PG 上的 42883；**加**一个 shim 要连带写清它转发到什么' +
         '（dev-gotchas：同名同参、返回词汇表可以完全不同）。两种都必须留下一次有署名的提交。',
     ).toEqual(Object.keys(POSTGRESQL_FUNCTION_SHIMS).sort())

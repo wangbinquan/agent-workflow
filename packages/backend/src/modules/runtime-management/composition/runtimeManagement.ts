@@ -8,7 +8,7 @@ import { createRuntimeObservationQueries } from '../application/runtimeObservati
 export type {
   RuntimeDiagnosticDependencies,
   RuntimeSmokeFixtureOptions,
-} from '../infrastructure/runtimeManagementEffects'
+} from '../infrastructure/local/runtimeManagementEffects'
 
 /** Pure binding exposes the actual application context only to explicit
  * bootstrap compatibility projections; ordinary effects keep their receiver. */

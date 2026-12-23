@@ -1,5 +1,5 @@
 import type { LegacyRunSeq, RunSelectionReader } from '../../../application/ports/runSelection'
-import { decodeConsumedEdges } from './consumed'
+import { decodeConsumedEdges } from '../../../domain/consumedInputs'
 import {
   oracleCurrent,
   oracleCurrentInFrame,

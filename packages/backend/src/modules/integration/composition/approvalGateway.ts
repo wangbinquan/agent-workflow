@@ -5,8 +5,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createSelectedApprovalExecutionAdapter } from '../application/developmentApprovalAdapter'
 import { createDevelopmentApprovalGateway } from '../application/developmentApprovalGateway'
 import type { ApprovalAdapterBinding } from '../application/ports/developmentPurposeBinding'
-import { createApprovalExecutionAdapter } from '../infrastructure/developmentApprovalAdapter'
-import { createAsyncDbAdapterBindingResolver } from '../infrastructure/developmentRequirementSourceAdapter'
+import { createApprovalExecutionAdapter } from '../infrastructure/local/legacyApprovalAdapter'
+import { createAsyncDbAdapterBindingResolver } from '../infrastructure/local/legacyRequirementSourceAdapter'
 import type { DevelopmentAdapterDefinitionsFactory } from '../application/ports/developmentAdapterDefinitions'
 
 /**

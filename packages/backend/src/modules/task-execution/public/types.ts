@@ -3,10 +3,10 @@ import type {
   TaskCatalogVisibility,
   TaskListOrigin,
   TaskStatus,
+  TaskWorkgroupConfig,
 } from '@agent-workflow/shared'
 import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskReadSubject } from '../domain/taskSubject'
-import type { TaskWorkgroupConfig } from '../domain/taskWorkgroupConfig'
 // RFC-553: the closed manual/api launch initiator other contexts launching tasks record (knowledge-evolution's fusions).
 export type { DirectTaskInitiator } from '../domain/taskLaunchOrigin'
 // RFC-480: the terminal workspace prune policy is a consumer-owned contract that integration implements; it moved here
@@ -283,7 +283,7 @@ export type {
   TaskWorkgroupConfig,
   TaskWorkgroupLaunchConfig,
   TaskWorkgroupRuntimeConfig,
-} from '../domain/taskWorkgroupConfig'
+} from '@agent-workflow/shared'
 
 export type { DerivedNodeRunRole, NodeRunRole, NodeRunSyntheticKind } from '../domain/nodeRunRole'
 export type {

@@ -20,7 +20,7 @@ import {
   type FrozenReviewMethod,
   type ReviewWorkflow,
 } from '../domain/reviewExperiment'
-import { sha256Hex } from '../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength
 function assertPath(path: string) {

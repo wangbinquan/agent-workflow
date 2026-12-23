@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { frozenTablesOf } from '@/platform/persistence/migration/epoch1/tables'
 import type { LegacyRunSeq, RunSelectionReader } from '../../../application/ports/runSelection'
-import { decodeConsumedEdges } from './consumed'
+import { decodeConsumedEdges } from '../../../domain/consumedInputs'
 import { createRunSelectionOracleSnapshot } from './snapshot'
 
 /** 两 provider 共用现有 node_runs；正常读没有缓存，事务快照由绑定句柄拥有。 */

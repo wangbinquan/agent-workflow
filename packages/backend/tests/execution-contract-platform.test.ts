@@ -33,7 +33,7 @@ import {
   validateExactContractOutput,
   executionContractRefKey,
 } from '@/modules/execution-contract/domain/model'
-import { createProgramArtifactStore } from '@/modules/digital-employee/infrastructure/programArtifactStore'
+import { createFileProgramArtifactStore } from '@/modules/digital-employee/infrastructure/local/fileProgramArtifactStore'
 import { composeDigitalEmployeeAgentTemplateCatalogParticipant } from '@/modules/digital-employee/composition/agentTemplateCatalog'
 import { composeDigitalEmployeeAgentTemplateCatalogFor } from '@/modules/resource-catalog/composition/digitalEmployeeAgentTemplateCatalog'
 import {
@@ -960,7 +960,7 @@ process.stdout.write(JSON.stringify({
   effectSuggestions: [],
   artifactRefs: [],
 }))`
-      const artifact = await createProgramArtifactStore(appHome).put({
+      const artifact = await createFileProgramArtifactStore(appHome).put({
         runtimeKind: 'node',
         source,
         parameterValues: null,
@@ -991,7 +991,7 @@ process.stdout.write(JSON.stringify({
         'development.prepare-materials@1',
       )
 
-      const invalidDirectArtifact = await createProgramArtifactStore(appHome).put({
+      const invalidDirectArtifact = await createFileProgramArtifactStore(appHome).put({
         runtimeKind: 'node',
         source: `process.stdout.write(JSON.stringify({ outcome: 'completed' }))`,
         parameterValues: null,

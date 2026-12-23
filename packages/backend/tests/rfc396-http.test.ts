@@ -14,7 +14,7 @@ import { graphDigest } from '@/modules/development-automation/domain/graph-devel
 import { createUser } from './helpers/userFixture'
 import { createGraphDesignStore } from '@/modules/development-automation/infrastructure/graph-development/designStore'
 import { createGraphDesignArtifacts } from '@/modules/development-automation/infrastructure/graph-development/designArtifacts'
-import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
+import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { bookingDesign } from './helpers/graphDesign'

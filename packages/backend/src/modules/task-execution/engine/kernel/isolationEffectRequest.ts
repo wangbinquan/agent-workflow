@@ -1,4 +1,4 @@
-import { sha256Hex } from '../../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 
 /** Epoch-1 effect requests keep their wire keys and insertion order across mount projection. */
 export function isolationCreateRequest(

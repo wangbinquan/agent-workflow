@@ -3,7 +3,7 @@
 // leaves no schema object behind and never exposes the connection URL.
 
 import type { PostgresqlDatabaseRuntime, PostgresqlReservedConnection } from './postgresqlRuntime'
-import { POSTGRESQL_APPLICATION_SCHEMA, POSTGRESQL_METADATA_SCHEMA } from './postgresqlSchema'
+import { POSTGRESQL_APPLICATION_SCHEMA, POSTGRESQL_METADATA_SCHEMA } from './schema/postgresqlPlan'
 
 export interface PostgresqlPreflightReceipt {
   readonly ok: true

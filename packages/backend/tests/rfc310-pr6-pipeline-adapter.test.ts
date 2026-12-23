@@ -36,8 +36,8 @@ import {
   createDevelopmentAdapter,
   publishDevelopmentAdapter,
 } from '../src/modules/integration/application/developmentAdapterCommands'
-import { createPipelineEvidenceAdapter } from '../src/modules/integration/infrastructure/developmentPipelineAdapter'
-import { createAsyncDbAdapterBindingResolver } from '../src/modules/integration/infrastructure/developmentRequirementSourceAdapter'
+import { createPipelineEvidenceAdapter } from '../src/modules/integration/infrastructure/local/legacyPipelineAdapter'
+import { createAsyncDbAdapterBindingResolver } from '../src/modules/integration/infrastructure/local/legacyRequirementSourceAdapter'
 import { createDevelopmentAdapterDefinitionRows } from '../src/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import type { DevelopmentAdapterOperation } from '../src/modules/integration/domain/developmentAdapterDefinition'
 

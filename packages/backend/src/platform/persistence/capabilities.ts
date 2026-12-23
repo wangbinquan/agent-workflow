@@ -298,7 +298,7 @@ function validateOrderedRank(input: {
  * `jsonMemberText` 的成员名闭集。两个引擎的 JSON 取值都要把成员名嵌进 SQL 文本
  * （SQLite 是路径 `'$.name'`、PostgreSQL 是键 `'name'`），所以先把它收进一个**不需要转义**
  * 的字符集里再嵌，越界直接抛。判据与两个 shim 自己的路径正则同形
- * （`postgresqlSchema.ts` 的 `'^\\$\\.[A-Za-z_][A-Za-z0-9_]*$'`）。
+ * （`schema/postgresqlPlan.ts` 的 `'^\\$\\.[A-Za-z_][A-Za-z0-9_]*$'`）。
  */
 export function jsonMemberSqlLiterals(member: string): {
   readonly path: string

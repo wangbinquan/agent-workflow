@@ -1,4 +1,4 @@
-import { EvidenceStore } from '../evidenceStore'
+import { EvidenceStore } from './fileEvidenceStore'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

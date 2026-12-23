@@ -37,10 +37,10 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   canUseFilteredFastPath,
-  hasUnrootedTasks,
   isDefaultView,
-  taskListViewerOf,
-} from '../src/modules/task-execution/infrastructure/taskListPage'
+} from '../src/modules/task-execution/infrastructure/taskListPage/query'
+import { hasUnrootedTasks } from '../src/modules/task-execution/infrastructure/taskListPage/page'
+import { taskListViewerOf } from '../src/modules/task-execution/infrastructure/taskListPage/authorization'
 import { describeEachProvider } from './helpers/eachProvider'
 import { computeForestBackfill } from './helpers/taskForestBackfill'
 import { listTaskOperationsPage } from './helpers/taskListPage'

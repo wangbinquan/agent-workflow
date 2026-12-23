@@ -18,7 +18,7 @@ import {
   createPostgresqlDatabaseRuntime,
   type PostgresqlPool,
 } from '@/platform/persistence/postgresqlRuntime'
-import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import type { LogicalTableContract } from '@/platform/persistence/schemaContract'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 

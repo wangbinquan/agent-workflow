@@ -1,6 +1,6 @@
 // RFC-333 — canonical task-execution projection for a released human gate.
 
-import { sha256Hex } from './digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { canonicalJson } from './executionIntent'
 
 export type TaskExecutionHumanGateKind = 'review' | 'clarify' | 'questions'

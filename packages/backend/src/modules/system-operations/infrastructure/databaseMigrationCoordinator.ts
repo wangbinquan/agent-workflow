@@ -60,7 +60,7 @@ import {
 } from '@/platform/persistence/postgresqlRuntime'
 import { preflightPostgresqlTarget } from '@/platform/persistence/postgresqlPreflight'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import { type LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type {
   SqliteLogicalSource,

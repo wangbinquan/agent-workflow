@@ -38,7 +38,7 @@ import type {
   TaskLaunchSession,
 } from '../ports/taskLaunchSession'
 import { childLaunchAdmissionIssue } from '../../domain/childLaunchAdmission'
-import { sha256Hex } from '../../domain/digest'
+import { sha256Hex } from '@/platform/contracts/hash'
 import {
   buildWorkgroupHostSnapshot,
   buildWorkgroupRuntimeConfig,

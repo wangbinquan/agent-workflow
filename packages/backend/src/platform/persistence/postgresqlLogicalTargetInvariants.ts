@@ -8,7 +8,7 @@
 
 import type { LogicalSchemaContract, LogicalTableContract } from './schemaContract'
 import type { PostgresqlReservedConnection } from './postgresqlRuntime'
-import { POSTGRESQL_APPLICATION_SCHEMA } from './postgresqlSchema'
+import { POSTGRESQL_APPLICATION_SCHEMA } from './schema/postgresqlPlan'
 
 const quote = (identifier: string): string => `"${identifier.replaceAll('"', '""')}"`
 const applicationTable = (table: string): string =>

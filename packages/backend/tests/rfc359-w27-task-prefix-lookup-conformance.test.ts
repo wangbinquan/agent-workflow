@@ -4,10 +4,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // and A7 catalog-query forwarding changed. Prefix/gate inverses and binding assertions remain exact.
 // RFC359 W27: actual W25 PG root_prefix still scanned 100,000 tasks after a 204-row
 // physical prefix. Compare exact original SQL and real rows; no latency assertion.
-import type {
-  TaskListViewer,
-  TaskOperationsRawQuery,
-} from '@/modules/task-execution/infrastructure/taskListPage'
+import type { TaskListViewer } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
+import type { TaskOperationsRawQuery } from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import {
   encodeCursor,
   parseTaskOperationsQuery,
@@ -451,12 +449,14 @@ describeEachProvider('RFC359 W27 bounded task prefix lookup', (harness) => {
 // RFC-676: the page queries also take Collaboration's member task ids subquery as an input (`memberTaskIds`) — the type
 // import, four signatures and the calls that pass it along. The rendered SQL is unchanged; reversing those hunks restores
 // the previous pin 330218a9….
+// RFC-734: the forwarding file `./db` is gone, so the page names `PersistenceDb` itself — the type import and seven
+// signatures. The rendered SQL is unchanged; reversing those eight lines restores the previous pin 294f0a59….
 test('the inverse retains the complete W26 source and all original interpolation sites', () => {
   expect(
     createHash('sha256')
       .update(restoreText(restorePre615TaskPrefixSource(readFileSync(SOURCE_PATH, 'utf8'))))
       .digest('hex'),
-  ).toBe('294f0a59f44960fc6572915e43c5b713f801112b203b576af97db51be02db77f')
+  ).toBe('ee2959f733fb848a35bff1ba865144b2a6998ea3b5150bb3ab26fbcfc4212a97')
 })
 test('the actual PG compiler preserves original SQL and bindings without executing PG', async () => {
   const statements: { sql: string; values: readonly unknown[] }[] = []

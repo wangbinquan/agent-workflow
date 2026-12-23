@@ -15,7 +15,7 @@ import {
   createAsyncDbAdapterBindingResolver,
   createRequirementSourceAdapter,
   type RequirementSourceExecution,
-} from '../infrastructure/developmentRequirementSourceAdapter'
+} from '../infrastructure/local/legacyRequirementSourceAdapter'
 import type { DevelopmentAdapterDefinitionsFactory } from '../application/ports/developmentAdapterDefinitions'
 
 function runner(input: {

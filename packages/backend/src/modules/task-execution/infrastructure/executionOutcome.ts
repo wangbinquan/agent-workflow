@@ -25,14 +25,18 @@ import { createRunHistorySnapshot } from '../application/runHistory'
 // RFC-473: moved here from `services/execution/outcome.ts` (bodies unchanged); the `ExecutionOutcome` shape it
 // returns moved with it from the retired `services/execution/types.ts`.
 import { copyPortArchive } from '@/platform/content/locations/portArchive'
-import { type TaskWorkgroupConfig, workgroupLaunchMode } from '../domain/taskWorkgroupConfig'
+import {
+  type TaskWorkgroupConfig,
+  workgroupLaunchMode,
+  isTerminalTaskStatus,
+  type TaskStatus,
+} from '@agent-workflow/shared'
 import type { TaskReadSubject } from '../domain/taskSubject'
 import type { TaskExecutionOutcomeReadModel } from '../public/types'
 import { createTaskExecutionOwnReadModels } from './taskExecutionReadModels'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { AGENT_HOST_AGENT_NODE_ID } from '../domain/agentHostWorkflow'
 import { CODE_ROUND_NODE_ID } from '../domain/codeRoundHistory'
-import { isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
 
 /**
  * The unified result projection (design §1.3). `outputs` is {} for any

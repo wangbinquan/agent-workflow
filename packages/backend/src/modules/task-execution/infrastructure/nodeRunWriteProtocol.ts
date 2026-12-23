@@ -18,7 +18,7 @@ import { nodeRunRowPresence } from '../domain/nodeRunRowPresence'
 import { producerShardSlot } from '../domain/runInputShard'
 import { taskAggregateWrite } from './taskDefinitionWriteParticipant'
 import { taskMountKeysReader } from './taskCheckpointPersistence'
-import { decodeConsumedEdges } from './runSelection/consumedCodec'
+import { decodeConsumedEdges } from '../domain/consumedInputs'
 import { taskFactsChangedAfterCommit } from './taskFactChanges'
 
 type Run = PersistenceTables['nodeRuns']['$inferSelect']

@@ -1,4 +1,4 @@
-import type { TaskWorkgroupConfig } from '../../domain/taskWorkgroupConfig'
+import type { TaskWorkgroupConfig } from '@agent-workflow/shared'
 import { type RunLineageView, type TaskStatus } from '@agent-workflow/shared'
 import type { TaskSubject } from '../../domain/taskSubject'
 

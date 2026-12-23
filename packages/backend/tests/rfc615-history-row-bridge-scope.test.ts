@@ -14,7 +14,7 @@ import { createPostgresqlAdditiveUpgrade as createFrozenAdditiveUpgrade } from '
 import {
   buildPostgresqlSchemaPlan,
   POSTGRESQL_BASELINE_ID,
-} from '@/platform/persistence/postgresqlSchema'
+} from '@/platform/persistence/schema/postgresqlPlan'
 import {
   canonicalSchemaJson,
   createCanonicalFragmentCache,

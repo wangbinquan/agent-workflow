@@ -14,7 +14,7 @@ import { restoreLogicalDatabaseArtifact } from '../packages/backend/src/platform
 import { createPostgresqlDatabaseClient } from '../packages/backend/src/platform/persistence/postgresqlDatabaseClient'
 import { openPostgresqlLogicalTarget } from '../packages/backend/src/platform/persistence/postgresqlLogicalTarget'
 import { createPostgresqlDatabaseRuntime } from '../packages/backend/src/platform/persistence/postgresqlRuntime'
-import { buildPostgresqlSchemaPlan } from '../packages/backend/src/platform/persistence/postgresqlSchema'
+import { buildPostgresqlSchemaPlan } from '../packages/backend/src/platform/persistence/schema/postgresqlPlan'
 import {
   getLogicalSchemaContract,
   persistenceSchemaBinding,

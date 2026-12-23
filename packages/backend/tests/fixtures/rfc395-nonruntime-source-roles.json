@@ -23,7 +23,7 @@
     {
       "path": "packages/backend/src/modules/task-execution/infrastructure/migration/oracle/reader.ts",
       "role": "frozen-epoch1",
-      "sha256": "a2473c54cf7ec9073f4dc5c0308c1b88fa16efb877f36f73e5552598a475327d",
+      "sha256": "54733f5e8caa4aa21a781180c604ab245cfc28683ab01b7085be77f64a83a86b",
       "evidence": "Reads frozenTablesOf(db), not the live registry; tests/rfc395-run-selection-oracle.test.ts:22 imports this independent epoch-1 SQL oracle."
     },
     {

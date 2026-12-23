@@ -17,7 +17,7 @@ import {
 } from './logicalDatabaseArtifact'
 import { createPostgresqlCapabilities } from './capabilities'
 import type { PostgresqlDatabaseRuntime } from './postgresqlRuntime'
-import type { PostgresqlSchemaPlan } from './postgresqlSchema'
+import type { PostgresqlSchemaPlan } from './schema/postgresqlPlan'
 import type { LogicalTargetTableVerification } from './logicalDatabaseRestore'
 import { runtimeHistoryAdmission, type SchemaHistoryRuntime } from './schema/history/runtime'
 import { installConversionHistoryHead } from './schema/history/apply'
