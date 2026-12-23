@@ -208,3 +208,18 @@ task-execution 自己的同名文件原来只是转手，现在规则就写在�
 
 集中验证（推送前的提交上）：SQLite 核心层完整跑过一次，26,952 条通过，红的五条里两条是机器负载下的时限、三条是本 RFC 漏改的用例（任务列表语句的指纹、一处写死的源码路径、状态直写的点数），改好后重跑通过；PostgreSQL 279 个文件 2,820 条通过，十四个黄金文件两个引擎各 355 条通过；
 新旧二进制各 24 条命令、每个引擎 706 个请求，除去掉的四个别名外逐份相同；实现门的改动之后，全部 473 个守卫重跑，4,428 条通过、0 失败。
+
+## 10. 上库
+
+2026-12-23，十九个提交一次推送：`cdbcc0192`（T1）、`0e5f7e46b`（T2）、`911f3f9d5`（T2b）、`d09c100bd`（T3）、`a8552bf5e`（T4a）、`af4205bdc`（T4b）、`7a53c4d68`（T5）、`a4b5f5c9e`（T6）、`0a152d3e6`（T7a）、`4c89b3550`（T7b）、`b7a1e2aad`（T7c）、`ccae106e2`（T7d）、`88e628bc4`（T8）、
+`04cde9fd0`（T9，第 9a 步）、`d80fb22ed`（T10，第 9b 步）、`5d0c92829`（T9，第 9c 步）、`b9753f7be`（文档契约测试不把空目录当目录）、实现门 `93518312f`、文档 `e88da7c1d`；同一次推送还带上未决项账本的 `3b2a6af84`。
+
+CI：
+
+- `3b2a6af84`（run 51371635328）：25 个作业通过、3 个按档跳过。迁移分片 5/8 红，原因在本 RFC：实现门补的“`migration-report` 不改动安装目录”比的是目录里的文件名，而 SQLite 的 `-wal`／`-shm` 在 macOS 上关库之后一直留着、在 Linux 上随最后一个连接走，这条用例在 macOS 上只会绿。
+  命令本身没有错。`042083c96` 改比别的文件与数据库的内容，在 Linux 容器里核对过新旧两种写法；经验写进 `docs/dev-gotchas.md`。macOS 端到端没有分到机器。
+- 同一提交的 windows-platform、git-protocols-e2e、evidence-soak、integration-opencode、maintenance-soak 通过；visual-regression 红在设置页，原因是 RFC-733 之后的列表次序小修 `7b4a0518c`，它把预置的两个运行时倒了过来，`aa1fab7b9` 改正。
+- `042083c96`（run 51378708554）：26 个 job 通过、3 个按档位跳过；macOS 的端到端两次都没有分到机器（GitHub 报“not acquired by Runner of type hosted”，macOS arm64 容量不足，一步也没有跑），`CI required` 因此记为失败。同一批端到端用例在 Linux 上通过；macOS 的结果由后继提交的同名 job 与 macOS 夜跑补。同一提交的 visual-regression（run 51378782854）、windows-platform、git-protocols-e2e、maintenance-soak 通过。
+
+紧跟着上库的八个提交，都不改本 RFC 的结论。§7、§9 列出的更早就有的缺陷各成一个：技能版本的来源接口真的挂上（`b15ebc92d`）、被打断的仓库准备可以重试（`69d2373fe`）、工作组房间的改动只叫醒能续跑的任务（`4f0e881d1`）、令牌调用记录里的 NUL（`1a9d9e1fc`）、守护进程刚放行就被杀时启动器不先走（`cb7528165`）；
+调研顺带看到的隔离快照引用随工作区清掉（`6f6d970ca`）；上面说的两处 CI 红（`aa1fab7b9`、`042083c96`）。

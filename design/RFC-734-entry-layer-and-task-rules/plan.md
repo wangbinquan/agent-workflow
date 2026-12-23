@@ -38,13 +38,13 @@
 
 ## 3. 验收清单
 
-- [ ] AC-1：顶层恰好五个名字，守卫钉死。
-- [ ] AC-2：`bootstrap/` 不看请求、不造响应，`cli/` 不开数据库；每种写法各有负对照。
-- [ ] AC-3：两个引擎上的完整对照逐字节一致。
-- [ ] AC-4：没有 `compatibility`、别名与 `legacy-http.`；MCP 绑定的普通操作有一份冻结的名单，只能少，不能换。
-- [ ] AC-5：平台里的任务规则 5 → 0，每条规则声明一次。
-- [ ] AC-6：位置之外整份转出 21 → 0。
-- [ ] AC-7：`taskLifecycle.ts` 不存在；改测生产写者的用例各有变异证明。
-- [ ] AC-8：路由与操作引用只在 `inbound/http/`、MCP 工具只在 `inbound/mcp/` 声明，不经声明挂上去的端点逐个列名；`*Entry.ts` 的形状有守卫。
-- [ ] AC-9：行为用例的期望不变；四份黄金重录前逐调用比对；单二进制与两种 Worker。
-- [ ] AC-10：`docs/code-map.md`、`docs/architecture.md`、RFC-294 写的是搬完之后的位置。
+- [x] AC-1：顶层恰好五个名字，守卫钉死。
+- [x] AC-2：`bootstrap/` 不看请求、不造响应，`cli/` 不开数据库；每种写法各有负对照。
+- [x] AC-3：两个引擎上的完整对照逐字节一致。
+- [x] AC-4：没有 `compatibility`、别名与 `legacy-http.`；MCP 绑定的普通操作有一份冻结的名单，只能少，不能换。
+- [x] AC-5：平台里的任务规则 5 → 0，每条规则声明一次。
+- [x] AC-6：位置之外整份转出 21 → 0。
+- [x] AC-7：`taskLifecycle.ts` 不存在；改测生产写者的用例各有变异证明。
+- [x] AC-8：路由与操作引用只在 `inbound/http/`、MCP 工具只在 `inbound/mcp/` 声明，不经声明挂上去的端点逐个列名；`*Entry.ts` 的形状有守卫。
+- [x] AC-9：行为用例的期望不变；四份黄金重录前逐调用比对；单二进制与两种 Worker。
+- [x] AC-10：`docs/code-map.md`、`docs/architecture.md`、RFC-294 写的是搬完之后的位置。
