@@ -283,6 +283,12 @@ describe('RFC-097 — cancel 赢家语义 + limits 不污染', () => {
     expect(t.errorSummary).toBeNull() // 不是 'task-time-limit-exceeded'
     expect(t.errorMessage).toBeNull()
     expect(t.finishedAt).toBe(finishedAt)
+    // 没有取消成，就不算一次“因限额取消”：不进返回的名单，也不留恢复记录。
+    expect(r.canceled).toEqual([])
+    const { recoveryEvents } = tablesOf(h.db)
+    expect(
+      await h.db.select().from(recoveryEvents).where(eq(recoveryEvents.taskId, taskId)),
+    ).toEqual([])
   })
 
   test('stale/duplicate driver finally checks ownership before reading DB', () => {

@@ -57,20 +57,24 @@ export async function enforceLimits(
 
     try {
       await operations.cancelTask(t.id, reason)
-    } catch {
-      // Already terminal between read and cancel; ignore.
+    } catch (error) {
+      // Usually the task ended between the scan and this cancel. Whatever happened, the write below tells whether the
+      // task is canceled; one that still runs is scanned again on the next tick.
+      log.debug('limit cancel refused', { taskId: t.id, error: String(error) })
     }
     // The cancel above already lands the limit-specific reason in the same write
     // (RFC-368 implementation gate P2-1). This rewrite stays for the race where a
     // concurrent user cancel landed first: RFC-097 (audit S-14): only
     // on rows where the cancel actually landed — a task that reached
     // done/failed between the scan and the cancel keeps its real terminal
-    // message instead of being painted over with limit copy.
-    await operations.persistence.writeLimitReason({
+    // message instead of being painted over with limit copy, and no limit cancel
+    // is counted or audited for it.
+    const landed = await operations.persistence.writeLimitReason({
       taskId: t.id,
       summary: reason.summary,
       message: reason.message,
     })
+    if (!landed) continue
     canceled.push(t.id)
     log.warn('limit exceeded', { taskId: t.id, summary: reason.summary })
     // RFC-108 T3 (AR-11): durable audit of the resource-limit cancel.

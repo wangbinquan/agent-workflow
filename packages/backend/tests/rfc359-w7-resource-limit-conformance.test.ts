@@ -249,7 +249,7 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
     expect(await persistence.readTaskClock(`task-missing-${ulid()}`)).toBeNull()
   })
 
-  test('⑥ writeLimitReason 只覆盖已 canceled 的行，不翻状态；running 行完全不动', async () => {
+  test('⑥ writeLimitReason 只覆盖已 canceled 的行，不翻状态，并如实返回写没写；running 行完全不动', async () => {
     const persistence = {
       ...createTaskResourceLimitFacts(harness.db),
       ...createResourceLimitAudit(harness.db),
@@ -280,11 +280,13 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
       )[0]
     }
 
-    await persistence.writeLimitReason({
-      taskId: canceled,
-      summary: 'task-time-limit-exceeded',
-      message: 'exceeded 5000ms',
-    })
+    expect(
+      await persistence.writeLimitReason({
+        taskId: canceled,
+        summary: 'task-time-limit-exceeded',
+        message: 'exceeded 5000ms',
+      }),
+    ).toBe(true)
     expect(await read(canceled)).toEqual({
       status: 'canceled',
       errorSummary: 'task-time-limit-exceeded',
@@ -292,11 +294,13 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
     })
 
     // 还没取消的行抢不到写入门 —— 空操作，不是错误，也绝不翻状态。
-    await persistence.writeLimitReason({
-      taskId: running,
-      summary: 'task-token-limit-exceeded',
-      message: 'exceeded 900 tokens',
-    })
+    expect(
+      await persistence.writeLimitReason({
+        taskId: running,
+        summary: 'task-token-limit-exceeded',
+        message: 'exceeded 900 tokens',
+      }),
+    ).toBe(false)
     expect(await read(running)).toEqual({
       status: 'running',
       errorSummary: null,
@@ -304,11 +308,13 @@ describeEachProvider('RFC-359 W7 —— 资源上限持久化端口在两个引�
     })
 
     // 任务根本不存在同样是空操作。
-    await persistence.writeLimitReason({
-      taskId: `task-missing-${ulid()}`,
-      summary: 's',
-      message: 'm',
-    })
+    expect(
+      await persistence.writeLimitReason({
+        taskId: `task-missing-${ulid()}`,
+        summary: 's',
+        message: 'm',
+      }),
+    ).toBe(false)
   })
 
   test('⑦ recordLimitCancellation 追加一条 limit-cancel 审计行，并计数', async () => {

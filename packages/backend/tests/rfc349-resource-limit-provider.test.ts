@@ -66,6 +66,8 @@ function postgresqlFixture() {
       return rows()
     }
     if (compact.startsWith('select') && compact.includes('sum(')) return rows([['7']])
+    // The limit's reason lands on the canceled task.
+    if (compact.startsWith('update "agent_workflow"."tasks"')) return rows([['task-pg']])
     return rows()
   }
   const connection: PostgresqlReservedConnection = withNativeTransactions({
@@ -137,7 +139,9 @@ describe('RFC-349 resource-limit provider seam', () => {
         async readTaskClock() {
           return { runningMs: 10_000, runningSince: null }
         },
-        async writeLimitReason() {},
+        async writeLimitReason() {
+          return true
+        },
         async recordLimitCancellation(input) {
           audits.push(input.reason)
         },

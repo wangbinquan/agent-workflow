@@ -25,9 +25,10 @@ export interface TaskResourceLimitFacts {
   listTaskStatuses(taskIds: readonly string[]): Promise<ReadonlyArray<string>>
   sumTaskTokens(taskId: string): Promise<number>
   readTaskClock(taskId: string): Promise<ResourceLimitTaskClock | null>
+  /** Writes the limit's reason on a canceled task. False: the task is not canceled, and nothing was written. */
   writeLimitReason(input: {
     readonly taskId: string
     readonly summary: string
     readonly message: string
-  }): Promise<void>
+  }): Promise<boolean>
 }

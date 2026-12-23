@@ -82,12 +82,14 @@ export function createTaskResourceLimitFacts(db: PersistenceDb): TaskResourceLim
       readonly taskId: string
       readonly summary: string
       readonly message: string
-    }): Promise<void> {
+    }): Promise<boolean> {
       const { tasks } = tablesOf(db)
-      await db
+      const written = await db
         .update(tasks)
         .set({ errorSummary: input.summary, errorMessage: input.message })
         .where(and(eq(tasks.id, input.taskId), eq(tasks.status, 'canceled')))
+        .returning({ id: tasks.id })
+      return written.length > 0
     },
   }
 }
