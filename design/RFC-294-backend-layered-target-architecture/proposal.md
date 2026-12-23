@@ -330,7 +330,7 @@ freshness、resume、retry、fanout replay 与 aggregator 消费同一合同。
 | R23 | 2026-12-04 的顺序 S14 → W9-C → … | S14 之后跳过 W9-C 直接做 S17，没有写理由；W9-C 在 S15、S18、W9-D 的关键路径上 | plan §5：RFC-660 之后先做 W9-C |
 | R24 | 对账按“关闭 20 个后继”计数 | §1.2 只追加行，计数不显眼，第 20 个后继收口后又开了三个 | plan §1.2 每次对账加分隔行，§0 第 10 条按分隔后计数 |
 | R25 | 环境性红格“等责任 session 自修” | 作者会话已不活跃，同几条用例反复贴线超时或抢 git 维护锁 | 登记 `docs/audit-backlog.md`，归属请用户指定 |
-| R26 | W9-D 退出条件只写 facade 与 `services/` | `db/`、`config/`、`cli/` 与顶层入口的终态没有定义 | plan §4.6 补终态与计数 |
+| R26 | W9-D 退出条件只写 facade 与 `services/` | `db/`、`config/`、`cli/` 与顶层入口的终态没有定义 | plan §4.6 补终态与计数；2026-12-23 由 RFC-733 定下（design §2） |
 
 ### 5.4 修订记录（2026-12-09）
 
@@ -482,6 +482,7 @@ freshness、resume、retry、fanout replay 与 aggregator 消费同一合同。
   - 跟踪：dated review 继续记录 review-2026-12-04 F23 的四个数字（测试文件与行数、import 模块内部的文件数、同时深引两个及以上模块
     内部的文件数、import 模块 `public/` 的文件数）。
   - W9-D 最终收口时再决定是否引入模块 `testing/` 工厂并收紧跨模块的测试 import。
+  - 2026-12-23 裁定（RFC-733 §1.5）：不引入。测试可以 import 所测模块的内部，伸进第二个模块的计数只减不增（design §12）。
 
 - **D21 事务重放**。命令身份跨尝试稳定。每次尝试重新读取依赖的业务状态，在同一事务内复核决定所需的版本与所有权。
   同一事务的参与者服从最外层提交边界。两种 provider 以相同业务结果验收（design §4.3）。

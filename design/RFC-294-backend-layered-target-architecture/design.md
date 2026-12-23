@@ -74,7 +74,9 @@ bootstrap 的选择。业务算法、状态机与校验规则只写一份。
 ## 2. 目标物理结构
 
 ```text
-packages/backend/src/
+packages/backend/src/           # 终态：顶层恰好五个名字（2026-12-23，RFC-733）；今天多出的 server.ts、embed.ts、embed.generated.ts 由守卫钉住，RFC-734 迁走
+├── main.ts                     # 进程入口：解析参数、分派；bootstrap/ 之外只有这个文件可以 import bootstrap/
+├── cli/                        # 命令行入站适配器：只取模块的公开合同与平台机制，不 import bootstrap
 ├── modules/<context>/
 │   ├── domain/                 # 纯值对象、规则、状态机；无 IO
 │   ├── application/            # 用例（commands / queries）、本域 ports（application/ports/*）
@@ -89,7 +91,7 @@ packages/backend/src/
 │   ├── composition/required-ports.ts   # consumer-owned required SPI（仅 bootstrap 与指定 provider adapter 可见）
 │   └── composition.ts          # 唯一装配入口：create<Context>Module(deps) → { commands, queries, offered, jobs }
 ├── platform/                   # 领域中性机制：contracts、persistence、events、background、errors、
-│                               # configuration、http、workspace/process 机制、<vendor>/ 厂商协议客户端
+│                               # configuration、http、workspace/process 机制、打进二进制的文件、<vendor>/ 厂商协议客户端
 └── bootstrap/                  # 唯一模块工厂图、provider 与部署 profile 选择、生命周期程序、各薄入口根
 ```
 
@@ -107,7 +109,12 @@ packages/backend/src/
   并恢复为叶子；`auth/` 归 identity-access；`server.ts`、`cli/start.ts`、`cli/postgresqlDaemonApplication.ts` 中的装配收进
   `bootstrap/` 的工厂图，入口文件只剩参数解析与 profile 选择；`db/schema.ts` 目标上按 context 拆分 schema contribution，
   迁移编号与 schema admission 仍由 `platform/persistence` 统一。（2026-12-22 补注：`services/`、`routes/`、`util/`、`auth/`、`ws/`、`mcp/` 与点名的两个 `cli/` 装配文件、`db/schema.ts` 都已删除；
-  `db/`、`config/`、`cli/` 与顶层入口的终态由 W9-D 第一步定，见 plan §4.6。）
+  2026-12-23 RFC-733：`db/` 归 `platform/persistence/sqlite/`，活 schema 由装配传入，平台不向上 import；`config/` 归 `platform/configuration`；
+  顶层名单由 `rfc317-module-boundary` 钉住，旧目录不得回来只靠这一条，不再逐个目录写守卫。）
+- **入口层**（2026-12-23，RFC-733 §1.1）：`main.ts` 解析参数并分派；`cli/` 的处理函数是命令行一侧的入站适配器，只取模块的公开合同与平台机制，不 import `bootstrap/`，也不自己开数据库
+  （今天还有 `cli/dbCompact.ts`、`cli/migrationReport.ts` 两个，由 RFC-734 改成 bootstrap 交一个做好的函数）。`server.ts` 只有 `bootstrap/` import 它，是装配而不是入口，拆进 `bootstrap/`；`embed*` 归 `platform/embedded/`。
+- **整文件转出**（2026-12-23，RFC-733 §1.3）只许出现在合同与装配的位置：`public/`、`composition.ts`、`composition/**`、`application/{ports,adapters}` 里给外来合同起的本模块名字，以及三个具名例外
+  （`platform/persistence/persistenceDb.ts`、冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`）。其余 21 个由 RFC-734 解散。
 - **不建垃圾桶**：不建 `common/`、`misc/`、`helpers/`；共享物必须有 owner 与 consumer。
 - 兼容岛 `modules/code-capability/` 已由 RFC-732 并入 development-automation（§8）。
 
@@ -127,7 +134,7 @@ packages/backend/src/
 
 （2026-12-16 补注，review-2026-12-16 F53、R44：infrastructure 一行另允许一种具名形态——为保持一次延迟载入而静态绑定本模块用例与其依赖的入口模块（`*Entry.ts`），只有 import、
 构造依赖与转交，不含语句与判定；今天 collaboration 有 11 个，是 S15 把用例迁进 application 时留下的，RFC-685 实现门测得两次延迟载入会把节点锁晚发九个微任务。数目进 dated review
-的跟踪表，W9-D 收口时裁定是否迁到 composition。）
+的跟踪表。2026-12-23（RFC-733 §1.6）裁定保留这种形态：迁到 composition 不成立——infrastructure 不得 import composition，而延迟载入它们的正是 infrastructure；RFC-734 加一条查形状的守卫。）
 
 常驻规则：
 
@@ -142,7 +149,7 @@ packages/backend/src/
 6. 事务回调内不广播 WebSocket、不发布已提交事件、不发事实信号、不起进程、不访问网络、不写文件、不跑 git（门：RFC-653 的
    `tests/architecture/transactionEffects.ts`，全仓扫描在 `rfc629-shared-program-guards`，例外清单为空）。回调不得向外层累加未提交结果
    （RFC-653 §9 的 `outerAccumulations` 覆盖已识别的累加形态，重放行为另验，见 §4.3）；
-7. `platform/**` 禁 import `modules/**`；
+7. `platform/**` 禁 import `modules/**`；`bootstrap/` 之外只有 `main.ts` 可以 import `bootstrap/`（2026-12-23，RFC-733；门 `rfc393-cli-bootstrap-separation`）；
 8. `composition/**`（除 `composition.ts` 与 `required-ports.ts`）只允许构造与注入；
 9. 入站 / 传输 → SQLite 客户端目录（`platform/persistence/sqlite/`，RFC-733 前为 `src/db/`）与持久化面：`no-routes-to-db`（起点为模块 `inbound/`）、`no-transport-to-db`（`platform/{http,mcp,websocket}`、`server.ts`）
    与报告的 `route-to-db` / `transport-to-db`（RFC-661）；`no-services-to-routes`、`no-util-to-upper`、`no-auth-to-services` 的源目录已删，保留为墓碑；
@@ -386,6 +393,8 @@ symbol / field 不公开；“无 commands / events”是合法且更好的 publ
 ### 4.2 Command / Query / Operation
 
 - 每个 operation 只有一个 `execute`；HTTP 与 MCP 表达同一用例时调用同一 handler（RFC-344 OperationCatalog 已落）。
+  目录里有两种声明（2026-12-23，RFC-733 §1.2）：**描述符**带版本化的输入输出编解码、封闭的公开错误表、幂等键与不经 HTTP 的调用入口；**`route`**（今天的名字是 `compatibility`，RFC-734 改名）是一条普通 HTTP 路由在目录里的样子，
+  是常驻形态，不是待迁移的债。只有一个 HTTP 路由的操作什么都不必声明；多一个入站适配器（MCP 工具、CLI）的，owner 写描述符。已经由 MCP 工具绑在 `route` 上的 75 个操作是冻结名单，只减不增。
 - RouteMeta 做 transport 粗粒度 admission；OCC、状态机、事务与 audit / event 在 command 内完成。访问控制按 CLAUDE.md
   2026-08-26 硬规则处理（路由层单门、复用既有 ACL kernel，不在命令内叠加二次重验；2026-11-09 修订，review R12）。
 - query 返回 actor-filtered projection，分页、过滤与排序下推到查询端口。
@@ -754,8 +763,9 @@ SQLite → PostgreSQL 的回源决定归 [迁移运行器](../../packages/backen
 - **后台**：见 §10.3。
 - **观测与审计**：`operationId / correlationId / causationId / taskId / nodeRunId` 关联结构化日志与审计，指标按低基数维度聚合。HTTP requestId 只在
   入站适配器映射；机器恢复不读日志文案。已提交事件的三个引用按 §4.1 的约定填（RFC-663 起任务入站命令遵守）。
-- **测试边界**：模块可有 `testing/` 工厂与 fake，但不从 public 导出、不进入生产装配；跨模块集成测试只走双方 public 合同或
-  工厂图的测试装配。
+- **测试边界**（2026-12-23 改写，RFC-733 §1.5，答 proposal D20）：测试可以 import 它所测模块的内部；伸进第二个模块内部的测试文件要计数，只减不增（今天 569 个，RFC-734 起进 `architecture/counts.json`）。
+  工厂与夹具留在 `tests/helpers/`，不从 public 导出、不进入生产装配。
+  （原文“模块可有 `testing/` 工厂与 fake……跨模块集成测试只走双方 public 合同或工厂图的测试装配” → 本条。理由：每个模块一个工厂要改 569 个文件、造约 15 个工厂，保护的是同一件事。）
 - **持久化 schema**：每个模块的 infrastructure 拥有自己的 table / mapper；跨 context 不 import 对方 table 做 join。需要联合投影时，消费方读模型拥有这条语句，
   owner 经 composition 交出无状态的同语句片段（SQL 表达式或子查询，类型由消费方声明）、由 bootstrap 作为入参交入，读模型文件不点名他域的表（不设登记，RFC-676）；
   迁移编号、schema admission 与连接 / 事务由 `platform/persistence` 统一。
@@ -848,6 +858,10 @@ RFC-376 阶段 B 将治理切换为硬结构门、文件内双向精确例外与
 
 例如，改一项评审规则应能单独验证决定与回执，无需修改 SQL 方言或 Git 机制。新增节点应主要触及执行器及注册合同。
 若真实改动跨越多层，记录必须共同变化的业务原因。对重复守卫先比对覆盖范围与负对照，不能仅凭运行慢或迁移结束删除回归保护。
+
+登记的形状（2026-12-23，RFC-733 §1.4；由 RFC-734 填入）：`architecture/guard-manifest.json` 每行一个 `keep`。长期的写 `{ kind: 'lasting', invariant }`，指向它保护的不变量；
+临时的写 `{ kind: 'temporary', protects, retireWhen, replacedBy }`，`retireWhen` 是 `{ pathGone }`、`{ countZero }`、`{ rfcDone }` 三者之一。登记表自己的守卫核对不变量存在，并在退役条件已满足而该行还在时失败；新守卫必须填。
+没有读者的 `lines` 与恒为真的 `classified` 两列随之删去。
 
 ## 14. 架构不变量与终局判据
 

@@ -117,8 +117,9 @@ we don't lose them; create issues in the v2 milestone when ready.
 1. ~~**No index on `node_run_events.node_run_id`.**~~ **RESOLVED — this
    entry was stale.** The index exists and covers exactly the composite
    predicate this entry worried about: `idx_events_node` on
-   `(node_run_id, id)` (`packages/backend/src/db/schema.ts`, the
-   `nodeRunEvents` table), plus `idx_events_session` on
+   `(node_run_id, id)`
+   (`packages/backend/src/modules/task-execution/infrastructure/persistence/schema.ts`,
+   the `nodeRunEvents` table), plus `idx_events_session` on
    `(node_run_id, session_id, id)` for the RFC-027 session tree. Corrected
    2026-07-21 — the entry had survived long enough that a fresh audit
    re-reported it as a live performance gap, which is the exact cost of a

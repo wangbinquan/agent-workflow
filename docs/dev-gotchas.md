@@ -4142,7 +4142,7 @@ GIT_DIR=<repo>/.git AW_TEST_PROVIDERS=sqlite bun test --isolate \
 
 ## 从 `drizzle-orm/sqlite-core` 取的表工具在 PostgreSQL 投影上会**抛**（RFC-359 T25 实撞，2026-09-07）
 
-`db/schema.ts` 的导出在 PostgreSQL 侧是**投影出来的 PgTable**（`db/providerSchema.ts` 把同一份声明
+表声明（当时在 `db/schema.ts`，今天在各模块的 `infrastructure/persistence/`）在 PostgreSQL 侧是**投影出来的 PgTable**（当时由 `db/providerSchema.ts` 把同一份声明
 机械投影成 pgTable）。于是任何从 `drizzle-orm/sqlite-core` 取来、又去碰表对象的工具，
 在 PG 上都会炸——实撞的是 `getTableConfig`：PgTable 上 `SQLiteTable.Symbol.InlineForeignKeys`
 是 `undefined`，当场 `TypeError`。
@@ -5438,8 +5438,7 @@ schema」写的，而喂给它的单测 fixture 是**同一个人手写的 fake 
   往返**。RFC-271 里 `skills` 表根本没有 `bodyMd` / `frontmatterExtra` 列（内容在
   `managedPath` 的文件系统里），`workgroups` 也没有 `switchesJson` / `membersJson`（开关是
   各自独立的 boolean 列、成员在 `workgroup_members` 表）。两处导出恒为空，**零报错**。
-  判别定式：给一个资源写序列化/快照前，先 `rg -n "export const <table> = sqliteTable" -A 40
-packages/backend/src/db/schema.ts` 把真实列读一遍，别信自己对形状的记忆；然后写一条
+  判别定式：给一个资源写序列化/快照前，先在该模块的 `packages/backend/src/modules/<context>/infrastructure/persistence/` 里找到这张表的声明，把真实列读一遍，别信自己对形状的记忆；然后写一条
   `建资源 → 导出 → 导入到另一个 DB+appHome → 断言真实行与文件` 的往返（模板见
   `packages/backend/tests/rfc271-roundtrip.test.ts`）。喂 fake row 的单测**不能**替代它。
 - **fixture 断言里出现「非默认值」才有意义**。工作组那条用默认开关会让「根本没导出」与
@@ -8280,6 +8279,8 @@ replace 掉、不会再出现，只能挂满 30s 超时。满载 runner 更容�
   一个 helper，规范化形态只写一遍，下次再加 tab 也只有一处要改。
 
 ## 改 `db/schema.ts` 不同步重生成 PG 基线 ⇒ **全仓**双引擎用例的 PostgreSQL 分支一起死（2026-09-07 实撞）
+
+（本条写于 epoch-2 之前。RFC-395 起表由各模块自己声明，两个引擎的 DDL 都由 schema 历史生成；`src/db/schema.ts` 已于 2026-10-26 删除，下文的基线文件只剩升级转换与发布升级的用例在读。）
 
 `src/db/schema.ts` 的 drizzle 声明是 **PostgreSQL DDL 的唯一来源**（经
 `buildLogicalSchemaContract()` → `postgresqlSchema.ts` 投影）。盘上的

@@ -39,7 +39,9 @@ version.
 
 ## Data model
 
-Eight SQLite tables (see `packages/backend/src/db/schema.ts`):
+The core tables (every module declares its own in
+`packages/backend/src/modules/<context>/infrastructure/persistence/`, and
+`packages/backend/src/bootstrap/persistenceSchema.ts` composes them):
 
 | Table              | Purpose                                                    |
 | ------------------ | ---------------------------------------------------------- |

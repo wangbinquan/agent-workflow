@@ -1418,9 +1418,9 @@ development-automation 的 candidate / delivery / conflict adapter 改用 opaque
 仍为裸字符串的成员逐条列在守卫的推迟清单并写明理由；消费方仍可把引用当字符串读”。理由：品牌只在类型上，运行时的值不变，先让“谁能造引用”可查；要收紧到“当路径用就编译不过”是另一个设计，出现第二处消费方拼接路径的缺陷时再开。
 余项与 owner：
 - 推迟清单 13 项：6 项不是引用（共享 DTO、本机路径、执行绑定的令牌、三处 `{{__repo_path__}}`），永久例外；5 项是内容接收方的方言，接收方改收引用类型时重开；2 项真引用（`BoundGate(input).scopeRoot`、
-  `PortArtifactReadRequest.fallbackWorkspaceRef`，由 collaboration 产出）归 W9-D 第一步（RFC-733）；
-- 托管部署交给 development-automation 与 resource-catalog 的七处 `locate` / `reference` 闭包（`bootstrap/crewstation.ts`、`bootstrap/crewstationMaintenance.ts`，RFC-725 留下）换成 source-control 的位置参与方：归 RFC-733；
-- 消费侧两处直接当路径用：`taskLifecycle.ts:457` 随旧写入副本在 RFC-733 删除，`worktreeFilesRoutes.ts:129` 只按词法比较，允许；
+  `PortArtifactReadRequest.fallbackWorkspaceRef`，由 collaboration 产出）已由 RFC-733 带上品牌（2026-12-23），清单余 11 项，都不是引用；
+- 托管部署交给 development-automation 与 resource-catalog 的七处 `locate` / `reference` 闭包（`bootstrap/crewstation.ts`、`bootstrap/crewstationMaintenance.ts`，RFC-725 留下）换成 source-control 的位置参与方：RFC-733 已换（2026-12-23），只留 `execution.hostedAgents.reference` 一个，由 RFC-725 的守卫钉着；
+- 消费侧两处直接当路径用：`taskLifecycle.ts:457` 已随旧写入副本删除（RFC-733），`worktreeFilesRoutes.ts:129` 只按词法比较，允许；
 - 分组成员的镜像回收缺一个对拍场景（RFC-725 design §5）：已补（2026-12-22，`rfc725-source-control-operations-parity`；见 [证据](./acceptance-ac16-ac17-2026-12-22.md) §11）。
 
 ### 4.4 W8（可选）
@@ -1649,9 +1649,20 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 
 2026-12-22（[review-2026-12-22](./review-2026-12-22.md) F66、R56；存量与大小见其 §8 的 G1～G14）：W9-D 分两个 RFC。
 
-- **第一步 RFC-733**：先写终态设计（目标树之外的目录与入口、操作目录的 `compatibility` 声明、转出文件与闲置导出、守卫登记表的退役条件），同一个 RFC 里做机械的几处——`db/` 归 `platform/persistence`、
+- **第一步 [RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md)**（2026-12-23 实现）：先写终态设计（目标树之外的目录与入口、操作目录的 `compatibility` 声明、转出文件与闲置导出、守卫登记表的退役条件），同一个 RFC 里做机械的几处——`db/` 归 `platform/persistence`、
   `config/` 归 `platform/configuration`、无引用者的转出与不可达文件、任务状态的旧写入副本（12 个测试文件改对生产路径）、`tests/architecture/census.ts` 过期的 `topology` 放行，以及 W5 的余项（§4.3）。在 RFC-732 之后做，可少改一遍导入。
-- **收口 RFC-734**：入口层（`cli/`、`main.ts`、`server.ts`、`embed*`）、闲置导出过一遍并进减速带、code map 与文档、守卫的退役条件、测试边界（D20）与 `*Entry.ts`（R44）的裁定、AC-18 核对。前置：§5 其余各行全部完成。
+  终态的六条裁定在其 design §1，已写进 design §2、§3、§4、§12、§13.6。
+- **收口 RFC-734**：按下表把其余的裁定做完，再加 code map 与文档、RFC-733 design §7 的余项、AC-18 核对。前置：§5 其余各行全部完成。
+
+  | 裁定（RFC-733 design §1） | 今天（实测，2026-12-23） | RFC-734 的判据 |
+  | --- | --- | --- |
+  | 1.1 入口层：`server.ts` 拆进 `bootstrap/`，`embed*` 归 `platform/embedded/` | 顶层 8 个名字；`cli/` 里自己开数据库的文件 2 个 | 顶层名单 5；自己开数据库的 0 |
+  | 1.2 操作目录：`compatibility` 改名 `route`，常驻 | 423 个；MCP 工具绑在其上的 75 个 | 冻结名单只减不增；“债”的字样与 `legacy-http.` 前缀 0 |
+  | 1.3 转出与闲置导出 | 位置之外的转出文件 21；生产里已死的导出 513；没人用的第二个名字 890 | 三项进 `architecture/counts.json`，归 0 |
+  | 1.4 守卫的 `keep` | 513 行都没有 | 没有 `keep` 的行 0；退役条件已满足而还在的行 0 |
+  | 1.5 测试边界 | 伸进两个以上模块内部的测试文件 569 | 进 `counts.json`，只减不增 |
+  | 1.6 `*Entry.ts` | 11 个；其外还在调用本模块用例的 infrastructure 文件 59 | 形状守卫；59 只减不增 |
+
 - `composition/` 的口径已就地合成一句：只允许构造与注入，由门计数（design §2，2026-12-22）。
 
 ### 4.7 W9-D 余项的成批方式（2026-11-09）
@@ -1856,7 +1867,7 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 | integration 的开发适配器存储与 development-automation 的定义表（2026-12-09） | S17 第十三批（RFC-680 Done） | 改账本与快照时与同批改账本的 S15 批次避让 |
 | `platform/operations/*`、`platform/websocket/*` 与兼容操作 id（2026-12-09） | S21 | 与 W9-C2 的入站请求 id 逐文件避让。2026-12-18：S21 完成（RFC-719、RFC-720），本行解除 |
 | `modules/code-capability/**` 与它在 development-automation 的去处（2026-12-22） | RFC-732 独占 | 57 个文件改名；development-automation 的在制功能改动逐文件避让 |
-| `db/client.ts`、`config/index.ts` 的导入（生产 50 个、测试 323 个引用者；2026-12-22） | RFC-733 独占 | 在 RFC-732 之后，可少改一遍导入 |
+| `db/client.ts`、`config/index.ts` 的导入（生产 50 个、测试 323 个引用者；2026-12-22） | RFC-733 独占 | 在 RFC-732 之后，可少改一遍导入。2026-12-23：RFC-733 已落地，本行解除 |
 | `tests/architecture/rfc726-workspace-ref-brand-boundary.test.ts`（2026-12-22） | 改它的后继逐个串行 | RFC-726～729 连续改过；§5 第 1 项与 RFC-733 还要改 |
 
 发现同文件并发在制改动时停止该切片，在当前会话说明，不 stash / reset / checkout 他人改动，也不向其他 session 发消息。
