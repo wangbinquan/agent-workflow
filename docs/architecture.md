@@ -1,109 +1,138 @@
 # Architecture
 
-A 1-minute overview of how the daemon turns a workflow into a tree of
-`opencode` subprocesses. Full detail (with diagrams) lives in
-[`design/design.md`](../design/design.md); this file is the operator's
-version.
+How a launch becomes a tree of agent processes and a reviewable result. This is
+the operator's version; the technical design is in
+[`design/design.md`](../design/design.md), and contributors looking for the code
+behind a sentence start at the [code map](./code-map.md).
 
 ## Processes
 
 ```
-┌────────────────────────────────────────────────────────────────────┐
-│  agent-workflow daemon (one Bun process)                           │
-│                                                                    │
-│   Hono HTTP/WS  ──┐                       ┌── per-task scheduler   │
-│                   │                       │     (level-parallel    │
-│  React SPA       Drizzle ──── SQLite      │      Kahn over DAG)    │
-│  (embedded in    (WAL + busy_timeout)     │                        │
-│   the binary)                              ▼                        │
-│                              spawn opencode subprocess per node    │
-│                                  (cwd = task worktree)             │
-└────────────────────────────────────────────────────────────────────┘
-                                  │
-                                  ▼
-                ┌────────────────────────────────────┐
-                │ opencode CLI                       │
-                │   OPENCODE_CONFIG_CONTENT=<agent>  │
-                │   OPENCODE_CONFIG_DIR=<runs/…>     │
-                │   cwd=<worktrees/repo/task/>       │
-                └────────────────────────────────────┘
+browser / CLI / MCP client / webhook
+              │ HTTP · WebSocket
+              ▼
+┌──────────────────────────────────────────────────────────────┐
+│ agent-workflow daemon (one Bun process, one binary)          │
+│                                                              │
+│   web UI (embedded) · HTTP API · MCP · WebSocket             │
+│   task engine ── one run per task                            │
+│   in-process Workers for slow background work                │
+└───────┬───────────────────────────────┬──────────────────────┘
+        │                               │ child processes
+        ▼                               ▼
+  database: SQLite file        one agent runtime per node run
+  (default) or PostgreSQL      (OpenCode or Claude Code),
+                               scripts, git
 ```
 
-- **One daemon per machine.** A PID-file lock at `~/.agent-workflow/.daemon.lock`
-  enforces single-instance; `agent-workflow stop` SIGTERMs it.
-- **One `opencode` subprocess per node run.** The platform never reuses a
-  process across nodes. Audit-style fan-out launches N parallel subprocesses,
-  each with its own narrow context.
-- **No subagent inside opencode.** All inter-agent message passing happens at
-  the framework layer — that is the whole point of this project.
+- **One daemon per data folder.** A PID file, `~/.agent-workflow/.daemon.lock`,
+  keeps a second daemon out; `agent-workflow stop` asks the running one to shut
+  down.
+- **One runtime process per node run.** A process is never shared between nodes,
+  so every agent works in its own small context. Messages between agents travel
+  through the framework, as port values stored in the database.
+- **In-process Workers** keep the main thread free for requests: one runs
+  background maintenance (archiving events, retention, cleanup, health checks);
+  on SQLite two more answer the statistics queries.
 
-## Data model
+## From launch to result
 
-The core tables (every module declares its own in
-`packages/backend/src/modules/<context>/infrastructure/persistence/`, and
-`packages/backend/src/bootstrap/persistenceSchema.ts` composes them):
+1. **Launch.** The daemon checks the inputs, stores a copy of the workflow with
+   the task, including the workflows and workgroups it calls, and gives the task
+   its own Git worktree under `~/.agent-workflow/worktrees/`. Later edits to the
+   workflow don't change the task. An agent, with its skills, MCP servers and
+   plugins, is read when the task first uses it, and again when the task
+   continues after a pause. A task can use several repositories, or none.
+2. **Schedule.** Nodes whose inputs are ready run in parallel, up to the limits
+   below.
+3. **Run a node.** An agent node gets a separate worktree branched from the
+   task's current state, starts its runtime there, and streams output into the
+   database. The last `<workflow-output>` block the agent prints becomes its port
+   values.
+4. **Merge back.** A successful node's changes are three-way merged into the
+   task's worktree under a short lock, so parallel nodes can write without
+   sharing a folder. A failed attempt is never merged. If the merge conflicts, a
+   dedicated agent resolves it; what it can't resolve waits for a person.
+5. **Retry.** When an agent forgets its output block or returns something
+   invalid, the daemon first asks again in the same conversation, then starts
+   over with a fresh conversation and a fresh worktree. The retry budget is a
+   setting (`defaultNodeRetries`, `sessionRestartBudget`). Every attempt keeps its
+   own row and its own output.
 
-| Table              | Purpose                                                    |
-| ------------------ | ---------------------------------------------------------- |
-| `agents`           | Frontmatter fields + body markdown. DB is the source.      |
-| `skills`           | Name + path index. **Files on disk are the source.**       |
-| `workflows`        | `definition` JSON blob + auto-incrementing `version`       |
-| `tasks`            | One per launch: workflow snapshot, status, worktree path   |
-| `node_runs`        | One row per node attempt (retries get distinct rows)       |
-| `node_run_outputs` | Parsed `<port>` values from the agent's envelope           |
-| `node_run_events`  | Streamed opencode stdout/stderr/text events                |
-| `recent_repos`     | Picker history for the launcher                            |
+## Limits on parallel work
 
-The events table is the only one that grows linearly with run length. A
-background ticker archives rows beyond
-`config.eventsArchiveThresholds` into JSONL files under `~/.agent-workflow/logs/`
-so the DB stays fast; the events API stitches archive + DB transparently.
+All of these are settings and apply as soon as they are saved, also to tasks that
+are already running. Lowering one never stops a process that has started.
 
-## Per-task lifecycle
+| Setting                             | What it limits                                             | Default |
+| ----------------------------------- | ---------------------------------------------------------- | ------: |
+| `maxConcurrentNodes`                | agent processes in the whole daemon                        |       4 |
+| `maxConcurrentScriptNodes`          | script processes, counted separately                       |       4 |
+| `maxConcurrentCodeHostCalls`        | calls to GitHub / GitLab, counted separately               |       8 |
+| `multiProcessSubprocessConcurrency` | parallel fan-out runs in one task, within the daemon limit |       4 |
 
-1. **`startTask` HTTP call** — validates the launcher payload, snapshots the
-   workflow definition into `tasks.workflow_snapshot`, and `git worktree add`s
-   a fresh worktree under `~/.agent-workflow/worktrees/<repo-slug>/<task-id>`
-   on the chosen base branch.
-2. **Scheduler** — Kahn's algorithm over the snapshot's DAG. Ready nodes run in
-   parallel under four semaphores (all hot-applied on a settings save, RFC-266):
-   - daemon-wide **agent pool** (`config.maxConcurrentNodes`) — agent nodes,
-     workgroup host nodes, fan-out shards and aggregators
-   - daemon-wide **script pool** (`config.maxConcurrentScriptNodes`) — RFC-253
-     script nodes, fully independent of the agent pool
-   - per-task **write semaphore** (capacity 1; held only across
-     snapshot-at-dispatch and merge-back, not across a node's whole run —
-     RFC-130 gave every node its own isolated worktree)
-   - per-task fan-out sub-pool (`config.multiProcessSubprocessConcurrency`),
-     applied *inside* an agent-pool slot
-3. **Per node** — record a `pre_snapshot` (cheap `git stash create` SHA),
-   spawn `opencode` with the agent injected via `OPENCODE_CONFIG_CONTENT` and
-   the per-process skills directory via `OPENCODE_CONFIG_DIR`. Stream stdout
-   into `node_run_events`; the last `<workflow-output>…</workflow-output>`
-   envelope is parsed into `node_run_outputs`. On failure, retry up to the
-   node's `retries` budget — each attempt is rolled back to its pre_snapshot
-   first.
-4. **Fan-out (`agent-multi`)** — wait for `sourcePort`'s upstream run, split
-   the diff by the node's sharding strategy (per-file / per-N-files /
-   per-directory), then spawn one child node_run per shard with `shard_key`
-   set. Each declared output port concatenates child values in shard_key
-   lexicographic order; an automatic `errors` port lists failed shards.
-5. **Wrappers** — `wrapper-git` runs inner nodes in their own scope, captures
-   `HEAD-before` vs `HEAD-after + dirty worktree` as `git_diff`. `wrapper-loop`
-   iterates inner scope up to `maxIterations`, exiting when an exit-condition
-   evaluator returns true; v1 has no cross-iteration feedback port — share
-   state via worktree files only. Wrappers nest arbitrarily.
+A task can also have a time limit and a token limit. Time spent waiting for a
+person doesn't count towards the time limit.
 
-## Process isolation
+## Nodes that contain or start other nodes
 
-Each opencode subprocess gets a private `OPENCODE_CONFIG_DIR` (so two
-parallel agents never write to the same `~/.opencode/agents`) and its own
-`OPENCODE_CONFIG_CONTENT` inline JSON. `cwd` is the task's worktree, so
-`git diff` inside the agent sees only that task's changes.
+- **Git wrapper** records the repository before its first inner node and after
+  its last one. Its output `git_diff` is the list of changed paths, including
+  uncommitted and new files.
+- **Loop wrapper** repeats its inner nodes until its exit condition holds or
+  `maxIterations` is reached; reaching the maximum fails the task. Rounds share
+  state through files in the worktree.
+- **Fan-out wrapper** takes a list and runs its inner nodes once per item in
+  parallel; an aggregator agent can combine the results. If one item fails, the
+  whole wrapper fails after the others have finished. An empty list ends the
+  wrapper successfully with empty outputs.
+- **Calls** start another workflow or a workgroup as an independent child task
+  and wait for its result.
 
-## Token + auth
+Wrappers can be nested in any combination. The complete list of node kinds and
+their fields is in [the workflow reference](./workflow-yaml.md).
 
-`/api/*` and `/ws/*` require the daemon token. The first start auto-generates
-a 64-char hex token in `~/.agent-workflow/token` (mode 0600); subsequent
-starts reuse it. The browser receives it as a query-string parameter in the
-ready URL; the SPA persists it in `localStorage`.
+## Waiting for people
+
+Review and clarify nodes put the task into `awaiting_review` or
+`awaiting_human` and release every process and limit slot they held, so a task
+can wait for days. The decision is stored together with the run that asked for
+it, and the task continues from there. A rejected review runs the producing node
+again with the reviewer's comments.
+
+## Stopping, crashes and restarts
+
+Task and node states are in the database, not in memory.
+
+- **Cancel** ends the child processes and keeps the worktree.
+- After a **restart**, tasks that were running are marked `interrupted`; resuming
+  one continues at the nodes that hadn't finished. The setting `autoResumeOnBoot`
+  (off by default) resumes them automatically.
+- Retrying a single node also runs the nodes behind it again, unless you turn that
+  off.
+- Backups, restore and version upgrades are described in
+  [disaster recovery](./disaster-recovery.md) and
+  [upgrade and rollback](./release-upgrade-rollback.md).
+
+## Data
+
+The database is a SQLite file under `~/.agent-workflow/` by default. An external
+PostgreSQL database can be used instead; `agent-workflow db migrate` moves an
+installation. Skills are folders on disk, agents and workflows are rows. Raw
+runtime events take the most space as runs get longer: beyond a threshold
+(`eventsArchiveThresholds`) they move from the database into files under
+`~/.agent-workflow/logs/`, and the UI reads both places as one.
+
+## Isolation
+
+Separate worktrees protect task state and make merging possible. They are not a
+security boundary: runtime processes are ordinary child processes with the file
+and network access of the account that runs the daemon. Run only agents, skills,
+plugins and MCP servers you trust.
+
+## Signing in
+
+On the first start the daemon prints a URL that contains a setup token.
+Creating the first administrator retires that token; from then on people sign in
+with their account (password or OIDC), and scripts and MCP clients use personal
+access tokens. Resources are private to their owner until shared.

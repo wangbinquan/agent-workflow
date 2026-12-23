@@ -287,6 +287,7 @@ bun run gate:local
 | 可移植资源          | [配置包](./docs/resource-packages.md) · [Resource Bundle](./docs/resource-bundles.md)       |
 | Runtime 行为        | [OpenCode 配置](./docs/OPENCODE_CONFIG.md) · [灾难恢复](./docs/disaster-recovery.md)        |
 | 集成                | [Webhook trigger](./docs/webhook-triggers.md) · [Code-host call](./docs/code-host-calls.md) |
+| 内部结构            | [运行方式（英文）](./docs/architecture.md) · [后端代码地图](./docs/code-map.md)             |
 | 设计演进            | [RFC 索引与实施计划](./design/plan.md)                                                      |
 
 ## 设计文章

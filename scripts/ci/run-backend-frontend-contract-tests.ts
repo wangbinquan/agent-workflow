@@ -99,6 +99,7 @@ export const BACKEND_DOC_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/architecture/rfc326-review-tool-route-guard.test.ts',
   'packages/backend/tests/architecture/rfc546-module-singleton-exceptions.test.ts',
   'packages/backend/tests/docs-implementation-parity.test.ts',
+  'packages/backend/tests/docs-code-map.test.ts',
   'packages/backend/tests/docs-node-kind-coverage.test.ts',
   'packages/backend/tests/docs-runbook-command-guard.test.ts',
   'packages/backend/tests/review-dispatch-cci.test.ts',

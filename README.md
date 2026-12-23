@@ -337,6 +337,7 @@ repository's current working agreements.
 | Portable resources  | [Configuration packages](./docs/resource-packages.md) · [Resource bundles](./docs/resource-bundles.md)                                                       |
 | Runtime behavior    | [OpenCode configuration](./docs/OPENCODE_CONFIG.md) · [Disaster recovery](./docs/disaster-recovery.md)                                                       |
 | Integrations        | [Webhook triggers](./docs/webhook-triggers.md) · [Code-host calls](./docs/code-host-calls.md) · [Git push credentials](./docs/code-host-push-credentials.md) |
+| How it works        | [Architecture](./docs/architecture.md) · [Backend code map (Chinese)](./docs/code-map.md)                                                                    |
 | Design evolution    | [RFC index and implementation plans](./design/plan.md)                                                                                                       |
 
 ## Design essays

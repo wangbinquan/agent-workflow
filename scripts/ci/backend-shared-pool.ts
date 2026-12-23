@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (844 files). */
+/** Pure read-only core backend tests (845 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -178,6 +178,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/digital-employee-conflict-instructions.test.ts',
   'packages/backend/tests/dispatch-frontier-fanout-fresh.test.ts',
   'packages/backend/tests/dispatch-frontier.test.ts',
+  'packages/backend/tests/docs-code-map.test.ts',
   'packages/backend/tests/docs-node-kind-coverage.test.ts',
   'packages/backend/tests/docs-runbook-command-guard.test.ts',
   'packages/backend/tests/e2e-development-type-ref.test.ts',
