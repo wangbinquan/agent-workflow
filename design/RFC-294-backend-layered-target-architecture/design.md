@@ -112,9 +112,11 @@ packages/backend/src/           # 终态：顶层恰好五个名字（2026-12-23
   2026-12-23 RFC-733：`db/` 归 `platform/persistence/sqlite/`，活 schema 由装配传入，平台不向上 import；`config/` 归 `platform/configuration`；
   顶层名单由 `rfc317-module-boundary` 钉住，旧目录不得回来只靠这一条，不再逐个目录写守卫。）
 - **入口层**（2026-12-23，RFC-733 §1.1）：`main.ts` 解析参数并分派；`cli/` 的处理函数是命令行一侧的入站适配器，只取模块的公开合同与平台机制，不 import `bootstrap/`，也不自己开数据库
-  （今天还有 `cli/dbCompact.ts`、`cli/migrationReport.ts` 两个，由 RFC-734 改成 bootstrap 交一个做好的函数）。`server.ts` 只有 `bootstrap/` import 它，是装配而不是入口，拆进 `bootstrap/`；`embed*` 归 `platform/embedded/`。
+  （今天还有 `cli/dbCompact.ts`、`cli/migrationReport.ts` 两个，由 RFC-734 改成 bootstrap 交一个做好的函数）。`server.ts` 只有 `bootstrap/` import 它，不是入口：装配的部分归 `bootstrap/`，
+  按请求内容做的三处决定（请求日志与 404 / 页面回落、哪些请求记一条令牌调用、`/api/whoami`）归 `platform/http/` 与 identity-access；`bootstrap/` 里没有代码读请求。
+  `embed*` 归 `platform/embedded/`；构建时生成的那份会点名模块的文件（取路径，不取代码），是“platform 不点名模块”的具名例外。
 - **整文件转出**（2026-12-23，RFC-733 §1.3）只许出现在合同与装配的位置：`public/`、`composition.ts`、`composition/**`、`application/{ports,adapters}` 里给外来合同起的本模块名字，以及三个具名例外
-  （`platform/persistence/persistenceDb.ts`、冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`）。其余 21 个由 RFC-734 解散。
+  （`platform/persistence/persistenceDb.ts`、冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`）。其余 21 个由 RFC-734 解散；位置之外零散转出的名字另计（今天连那 21 个在内 496 个），只减不增。
 - **不建垃圾桶**：不建 `common/`、`misc/`、`helpers/`；共享物必须有 owner 与 consumer。
 - 兼容岛 `modules/code-capability/` 已由 RFC-732 并入 development-automation（§8）。
 
@@ -134,7 +136,7 @@ packages/backend/src/           # 终态：顶层恰好五个名字（2026-12-23
 
 （2026-12-16 补注，review-2026-12-16 F53、R44：infrastructure 一行另允许一种具名形态——为保持一次延迟载入而静态绑定本模块用例与其依赖的入口模块（`*Entry.ts`），只有 import、
 构造依赖与转交，不含语句与判定；今天 collaboration 有 11 个，是 S15 把用例迁进 application 时留下的，RFC-685 实现门测得两次延迟载入会把节点锁晚发九个微任务。数目进 dated review
-的跟踪表。2026-12-23（RFC-733 §1.6）裁定保留这种形态：迁到 composition 不成立——infrastructure 不得 import composition，而延迟载入它们的正是 infrastructure；RFC-734 加一条查形状的守卫。）
+的跟踪表。2026-12-23（RFC-733 §1.6）裁定保留这种形态：迁到 composition 不成立——infrastructure 不得 import composition，而延迟载入它们的正是 infrastructure；RFC-734 加一条查形状的守卫，只看 `modules/*/infrastructure/`；`bootstrap/` 与 `platform/` 里同样后缀的四个是 Worker 或子进程的主文件。）
 
 常驻规则：
 
@@ -394,7 +396,8 @@ symbol / field 不公开；“无 commands / events”是合法且更好的 publ
 
 - 每个 operation 只有一个 `execute`；HTTP 与 MCP 表达同一用例时调用同一 handler（RFC-344 OperationCatalog 已落）。
   目录里有两种声明（2026-12-23，RFC-733 §1.2）：**描述符**带版本化的输入输出编解码、封闭的公开错误表、幂等键与不经 HTTP 的调用入口；**`route`**（今天的名字是 `compatibility`，RFC-734 改名）是一条普通 HTTP 路由在目录里的样子，
-  是常驻形态，不是待迁移的债。只有一个 HTTP 路由的操作什么都不必声明；多一个入站适配器（MCP 工具、CLI）的，owner 写描述符。已经由 MCP 工具绑在 `route` 上的 75 个操作是冻结名单，只减不增。
+  是常驻形态，不是待迁移的债。只有一个 HTTP 路由的操作什么都不必声明；还要给 MCP 工具用、或由带授权上下文的 CLI 命令执行的，owner 写描述符。已经由 MCP 工具绑在 `route` 上的 75 个操作是冻结名单，只减不增。
+  描述符的 id 会出现在 422 的报文与 CLI 的报错里，不随意改名；`route` 的 id 不出进程。
 - RouteMeta 做 transport 粗粒度 admission；OCC、状态机、事务与 audit / event 在 command 内完成。访问控制按 CLAUDE.md
   2026-08-26 硬规则处理（路由层单门、复用既有 ACL kernel，不在命令内叠加二次重验；2026-11-09 修订，review R12）。
 - query 返回 actor-filtered projection，分页、过滤与排序下推到查询端口。
@@ -763,8 +766,8 @@ SQLite → PostgreSQL 的回源决定归 [迁移运行器](../../packages/backen
 - **后台**：见 §10.3。
 - **观测与审计**：`operationId / correlationId / causationId / taskId / nodeRunId` 关联结构化日志与审计，指标按低基数维度聚合。HTTP requestId 只在
   入站适配器映射；机器恢复不读日志文案。已提交事件的三个引用按 §4.1 的约定填（RFC-663 起任务入站命令遵守）。
-- **测试边界**（2026-12-23 改写，RFC-733 §1.5，答 proposal D20）：测试可以 import 它所测模块的内部；伸进第二个模块内部的测试文件要计数，只减不增（今天 569 个，RFC-734 起进 `architecture/counts.json`）。
-  工厂与夹具留在 `tests/helpers/`，不从 public 导出、不进入生产装配。
+- **测试边界**（2026-12-23 改写，RFC-733 §1.5，答 proposal D20）：测试可以 import 它所测模块的内部；第二个模块经它的公开合同、`composition` 或 `tests/helpers/` 的工厂与夹具取。后者不从 public 导出、不进入生产装配。
+  直接伸进两个以上模块内部的测试文件（今天 569 个）是风险信号（§13.6）：进报告、对账时核对，不设上限——每周有十几个正常的新用例属于这一类，挡住它们换不来什么。
   （原文“模块可有 `testing/` 工厂与 fake……跨模块集成测试只走双方 public 合同或工厂图的测试装配” → 本条。理由：每个模块一个工厂要改 569 个文件、造约 15 个工厂，保护的是同一件事。）
 - **持久化 schema**：每个模块的 infrastructure 拥有自己的 table / mapper；跨 context 不 import 对方 table 做 join。需要联合投影时，消费方读模型拥有这条语句，
   owner 经 composition 交出无状态的同语句片段（SQL 表达式或子查询，类型由消费方声明）、由 bootstrap 作为入参交入，读模型文件不点名他域的表（不设登记，RFC-676）；
@@ -859,8 +862,9 @@ RFC-376 阶段 B 将治理切换为硬结构门、文件内双向精确例外与
 例如，改一项评审规则应能单独验证决定与回执，无需修改 SQL 方言或 Git 机制。新增节点应主要触及执行器及注册合同。
 若真实改动跨越多层，记录必须共同变化的业务原因。对重复守卫先比对覆盖范围与负对照，不能仅凭运行慢或迁移结束删除回归保护。
 
-登记的形状（2026-12-23，RFC-733 §1.4；由 RFC-734 填入）：`architecture/guard-manifest.json` 每行一个 `keep`。长期的写 `{ kind: 'lasting', invariant }`，指向它保护的不变量；
-临时的写 `{ kind: 'temporary', protects, retireWhen, replacedBy }`，`retireWhen` 是 `{ pathGone }`、`{ countZero }`、`{ rfcDone }` 三者之一。登记表自己的守卫核对不变量存在，并在退役条件已满足而该行还在时失败；新守卫必须填。
+登记的形状（2026-12-23，RFC-733 §1.4；由 RFC-735 填入）：`architecture/guard-manifest.json` 每行一个 `keep`。长期的写 `{ kind: 'lasting', invariant }`，指向同一文件里一份封闭名单中的不变量，结构守卫还要有负对照；
+临时的写 `{ kind: 'temporary', protects, retireWhen, replacedBy }`，`retireWhen` 是 `{ pathGone }`、`{ countZero }`、`{ rfcDone }` 三者之一。登记表自己的守卫核对名单与各行两向相符，并在退役条件已满足而该行还在时失败；新守卫必须填。只说“旧东西不得回来”的守卫不能拿 `pathGone` 当退役条件（它从第一天起就成立）：有更一般的规则盖住就删，没有就是长期的。
+风险信号不是守卫，不拦提交，没有 `keep`。
 没有读者的 `lines` 与恒为真的 `classified` 两列随之删去。
 
 ## 14. 架构不变量与终局判据

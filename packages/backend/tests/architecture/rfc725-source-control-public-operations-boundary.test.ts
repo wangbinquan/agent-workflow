@@ -175,7 +175,27 @@ export function locationReaders(units: readonly Unit[]): string[] {
   return hits
 }
 
-/** G6 — members the hosted workspace owner's returned object states besides its participants: the retired closures. */
+/**
+ * G6 — everything the hosted workspace owner hands out. A location closure came back under another name would be one more
+ * member, so the list is exact: whoever adds a member states here what it is for.
+ */
+const OWNER_MEMBERS = new Set([
+  'commands',
+  'retainWorkspace',
+  'workspaces',
+  'lifecycleOwner',
+  'migrationDrain',
+  'deletionRepositories',
+  'writeStream',
+  'writeFile',
+  'readFile',
+  'openFile',
+  'locations',
+  'gitOperations',
+  'bind',
+])
+
+/** G6 — members of the hosted workspace owner's returned object outside that list (a spread is reported as written). */
 export function ownerClosures(unit: Unit): string[] {
   const hits: string[] = []
   const visit = (node: ts.Node): void => {
@@ -187,8 +207,8 @@ export function ownerClosures(unit: Unit): string[] {
           ts.isObjectLiteralExpression(statement.expression)
         )
           for (const property of statement.expression.properties) {
-            const name = property.name?.getText(unit.source)
-            if (name === 'locate' || name === 'reference') hits.push(name)
+            const name = property.name?.getText(unit.source) ?? property.getText(unit.source)
+            if (!OWNER_MEMBERS.has(name)) hits.push(name)
           }
       return
     }
@@ -198,7 +218,7 @@ export function ownerClosures(unit: Unit): string[] {
   return hits
 }
 
-/** G6 — production string literals (any quote, template parts included) outside source-control that spell the scheme. */
+/** G6 — production string and regular expression literals (template parts included) outside source-control that spell the scheme. */
 export function schemeSpellings(units: readonly Unit[]): string[] {
   const hits: string[] = []
   for (const unit of units) {
@@ -206,6 +226,7 @@ export function schemeSpellings(units: readonly Unit[]): string[] {
     const visit = (node: ts.Node): void => {
       if (
         (ts.isStringLiteralLike(node) ||
+          ts.isRegularExpressionLiteral(node) ||
           ts.isTemplateHead(node) ||
           ts.isTemplateMiddleOrTemplateTail(node)) &&
         node.text.includes('cs-workspace')
@@ -471,24 +492,28 @@ describe('RFC-733 G6 — a hosted reference is asked about, never taken apart', 
             '  return {',
             '    reference: hostedWorkspaceReference,',
             '    locate(reference: string) { return parseHostedWorkspaceReference(reference) },',
+            '    whereIs: (reference: string) => parseHostedWorkspaceReference(reference),',
+            '    ...closures,',
             '    locations: createHostedWorkspaceLocations(),',
             '  }',
             '}',
           ].join('\n'),
         ),
       ),
-    ).toEqual(['reference', 'locate'])
+    ).toEqual(['reference', 'locate', 'whereIs', '...closures'])
     const probe = parseUnit(
       resolve(MODULES, 'development-automation', 'infrastructure', 'crewstation', 'probe.ts'),
       [
         '// a comment may say cs-workspace:',
         "export const remote = (reference: string) => reference.startsWith('cs-workspace:')",
         'export const mint = (owner: string) => `cs-workspace:${owner}/x`',
+        'export const matched = (reference: string) => /^cs-workspace:/.test(reference)',
       ].join('\n'),
     )
     expect(schemeSpellings([probe])).toEqual([
       'modules/development-automation/infrastructure/crewstation/probe.ts: cs-workspace:',
       'modules/development-automation/infrastructure/crewstation/probe.ts: cs-workspace:',
+      'modules/development-automation/infrastructure/crewstation/probe.ts: /^cs-workspace:/',
     ])
   })
 })

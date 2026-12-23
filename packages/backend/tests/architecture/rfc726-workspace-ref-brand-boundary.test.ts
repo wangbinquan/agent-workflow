@@ -2002,7 +2002,7 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
     expect(units.length).toBeGreaterThanOrEqual(3000)
   })
 
-  test('outside source-control, only the 31 listed files mint, with what they use', () => {
+  test('outside source-control, only the 34 listed files mint, with what they use', () => {
     expect(Object.keys(MINT_SITES)).toHaveLength(34)
     expect(mintViolations(units, MINT_SITES, index)).toEqual([])
   })

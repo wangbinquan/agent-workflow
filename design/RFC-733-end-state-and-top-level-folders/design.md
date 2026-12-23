@@ -4,7 +4,7 @@
 
 ## 0. 本次裁定（按用户 2026-12-04 授权，可推翻）
 
-1. **先写终态，再动代码**：六个问题的裁定与判据在 §1，写进 RFC-294 的 design §2、§13.6 与 plan §4.6；本 RFC 只执行其中已经不需要再裁定的部分，其余由 RFC-734 照做。
+1. **先写终态，再动代码**：六个问题的裁定与判据在 §1，写进 RFC-294 的 design §2、§13.6 与 plan §4.6；本 RFC 只执行其中已经不需要再裁定的部分，其余由 RFC-734 与 RFC-735 照做（§6）。
 2. **`src/db/` 归 `platform/persistence/sqlite/`，活 schema 由装配传入**：客户端要 schema 对象才能开库，而它今天自己向上 import `bootstrap/persistenceSchema`。原样搬过去会让平台依赖装配根（RFC-545 明写平台不得这样做；调研先试了原样搬，两条结构门红）。
    所以 `openDb` 与 `bindSqliteClient` 的第一个参数是活 schema，由 bootstrap 交。不把整个客户端放进 `bootstrap/`：16 个模块文件与 8 个平台文件要用它。
 3. **epoch-1 的准入协议离开生产**：`schemaAdmission.ts` 与 `platform/persistence/sqliteMigrator.ts` 自 RFC-395 起没有生产调用者，生产只借用其中三个小东西（一个类型、一个走不到的分支里的错误类、一个读迁移链的函数）。两个文件进 `tests/helpers/epoch1Protocol/`，三个小东西各归使用者。
@@ -17,37 +17,62 @@
 8. **顶层名单进守卫**：`src/` 顶层恰好是八个名字，RFC-734 缩到五个；`bootstrap/` 之外只有 `main.ts` 可以 import 它。以后“旧目录不得回来”只靠这一条，不再逐个目录写守卫。
 9. **八个提交、一次验证、一起推送**（plan §1）。
 
-## 1. 终态（六条裁定，RFC-734 执行其余）
+## 1. 终态（六条裁定，RFC-734、RFC-735 执行其余）
 
-| 问题                   | 今天（实测）                                                            | 裁定                                                                            | 判据                                                                                                                           |
-| ---------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 1.1 入口层             | `cli/` 14 个文件 2,507 行、`main.ts` 553、`server.ts` 892、`embed*` 303 | 目标树多一层**入口**：顶层恰好是 `bootstrap/ cli/ main.ts modules/ platform/`   | 顶层名单 8 → 5（守卫）；`cli/` 里自己开数据库的文件 2 → 0                                                                      |
-| 1.2 操作目录           | 586 个声明：159 个描述符、423 个 `compatibility`、4 个别名              | `compatibility` 是**常驻形态**，改名 `route`；描述符只在值得的地方要求          | MCP 工具绑定的非描述符操作：冻结名单 75 条，只减不增；“债”的字样与 `legacy-http.` 前缀为 0                                     |
-| 1.3 转出与闲置导出     | 189 个纯转出文件；没有生产读者的导出 6,190 个                           | 转出只许出现在合同与装配的位置；闲置导出只数两类真有代价的                      | `counts.json` 三项只减不增：位置之外的转出文件 21 → 0、生产里已死的导出 513 → 0、没人用的第二个名字 890 → 0                    |
-| 1.4 守卫退役           | 513 行登记，没有退役条件                                                | 每行一个结构化的 `keep`：长期的指向不变量，临时的写保护对象、退役条件与替代证据 | 没有 `keep` 的行 → 0；退役条件已满足而还在的行 = 0，由登记表自己的守卫判                                                       |
-| 1.5 测试边界（D20）    | 3,429 个测试文件里 2,015 个 import 模块内部，569 个伸进两个以上模块     | 测试可以 import 它所测模块的内部；伸进第二个模块的要计数                        | `tests-reaching-into-two-modules` 从 569 起只减不增                                                                            |
-| 1.6 `*Entry.ts`（R44） | 11 个，全在 collaboration 的 `infrastructure/`                          | 保留这种形态，形状可查                                                          | 守卫：只有 import、构造依赖与一次转交；`*Entry.ts` 之外调用本模块用例的 infrastructure 文件不超过今天的数（调研数得 59），只减 |
+| 问题                   | 今天（实测）                                                            | 裁定                                                                                    | 判据                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 1.1 入口层             | `cli/` 14 个文件 2,507 行、`main.ts` 553、`server.ts` 890、`embed*` 303 | 目标树多一层**入口**：顶层恰好是 `bootstrap/ cli/ main.ts modules/ platform/`           | 顶层名单 8 → 5（守卫）；`cli/` 里自己开数据库的文件 2 → 0；`bootstrap/` 里读请求的代码 0（守卫）                                    |
+| 1.2 操作目录           | 586 个声明：159 个描述符、423 个 `compatibility`、4 个别名              | `compatibility` 是**常驻形态**，改名 `route`；描述符只在值得的地方要求                  | MCP 工具绑定的非描述符操作：冻结名单 75 条，只减不增；“债”的字样与 `legacy-http.` 前缀为 0                                          |
+| 1.3 转出与闲置导出     | 184 个整份是转出的文件；没有生产读者的导出 6,131 个                     | 转出只许出现在合同与装配的位置；闲置导出只数两类真有代价的                              | 位置之外整份是转出的文件 21 → 0；`counts.json` 三项只减不增：位置之外转出的名字 496、已死的导出 783 → 0、没人用的第二个名字 863 → 0 |
+| 1.4 守卫退役           | 513 行登记，没有退役条件                                                | 每行一个结构化的 `keep`：长期的指向登记过的不变量，临时的写保护对象、退役条件与替代证据 | 没有 `keep` 的行 → 0；退役条件已满足而还在的行 = 0；长期的结构守卫都有负对照。由登记表自己的守卫判                                  |
+| 1.5 测试边界（D20）    | 3,439 个测试文件里 2,019 个 import 模块内部，569 个伸进两个以上模块     | 测试可以 import 它所测模块的内部；第二个模块经公开合同、装配或 `tests/helpers/` 取      | 报告里的一个数，每次对账核对，**不设上限**                                                                                          |
+| 1.6 `*Entry.ts`（R44） | 模块的 `infrastructure/` 里 11 个，全在 collaboration                   | 保留这种形态，形状可查                                                                  | 守卫：只有 import、类型、构造依赖，每个导出的函数转交一次                                                                           |
 
-**1.1 入口层**。`main.ts` 解析参数并分派，`cli/` 的处理函数只取模块的公开合同与平台机制、不 import `bootstrap/`。`server.ts` 其实不是入口：只有 `bootstrap/` import 它，里面是路由装配的类型、约 55 组路由的绑定、挂载次序与请求管线 → `bootstrap/httpRoutes.ts`
-与 `bootstrap/httpApplication.ts`，`/api/whoami` 归 identity-access 的路由。`embed*` 是打进二进制的文件，平台与四个模块都在读 → `platform/embedded/`。两个自己开数据库的处理函数（`cli/dbCompact.ts`、`cli/migrationReport.ts`）改由 bootstrap 交一个做好的函数。
+**1.1 入口层**。`main.ts` 解析参数并分派，`cli/` 的处理函数只取模块的公开合同与平台机制、不 import `bootstrap/`。`server.ts` 其实不是入口：只有 `bootstrap/` import 它，拆成两部分：
+
+- **装配**归 `bootstrap/`：约 55 组路由的绑定与挂载次序 → `httpRoutes.ts`，中间件的次序与两条收尾自检 → `httpApplication.ts`。
+- **按请求内容做的决定**各归其主，因为 `bootstrap/` 只装配（RFC-294 design §3）：请求日志、“`/api`、`/ws` 之外交页面，其余回 JSON 404” → `platform/http/`；哪些请求记一条令牌调用 → identity-access 的中间件（这份审计归它）；`/api/whoami` → identity-access 的路由。
+  今天 `bootstrap/` 里没有一处读请求，拆完也不许有，由守卫钉住。
+
+`embed*` 是打进二进制的文件，平台与四个模块都在读 → `platform/embedded/`。入库的 `embed.generated.ts` 是空壳；构建脚本写出的那份会点名各 owner 的文件，其中有 runtime-management 的 OpenCode 插件脚本。
+它以 `with { type: 'file' }` 取路径，不取代码，是“平台不点名模块”的一处具名例外——依赖规则只看得见空壳，所以写在这里。两个自己开数据库的处理函数（`cli/dbCompact.ts`、`cli/migrationReport.ts`）改由 bootstrap 交一个做好的函数。
 没有选“全部并进 `bootstrap/`”：多动约 110 个文件，还丢掉“处理函数不得 import 装配”这条规则。没有选“原样写进文档”：`server.ts` 会永远是装配根之外的装配。
 
 **1.2 操作目录**。描述符多给的是：输入输出各有带版本的编解码（多余的键拒收，输出先校验再发）、封闭的公开错误表、幂等键、不经 HTTP 的调用入口。MCP 今天对两种声明走同一条处理链，所以 423 个声明并不缺共享实现、准入或错误映射；
-全部换成描述符要动 72 个路由文件，每一处都可能开始拒收今天能过的请求，逐个要做兼容裁定，而换来的东西没有使用者。操作 id 不出进程（HTTP、MCP 与页面都不带），改名对外不可见。
-新操作的规则：只有一个 HTTP 路由 → 普通路由，什么都不必声明；多一个入站适配器（MCP 工具、CLI）→ owner 写描述符。
+全部换成描述符要动 72 个路由文件，每一处都可能开始拒收今天能过的请求，逐个要做兼容裁定，而换来的东西没有使用者。`compatibility` 声明的 id 不出进程，改名对外不可见；**描述符的 id 会出去**——输入不合格式时，422 的报文与 CLI 的报错都写着它（`platform/operations/invoke.ts:98`、`platform/http/operationRoute.ts:27`），所以描述符的 id 不随意改名。
+新操作的规则：只有一个 HTTP 路由 → 普通路由，什么都不必声明；还要给 MCP 工具用 → owner 写描述符（冻结名单查）；带着授权上下文执行的 CLI 命令（今天是 `user` 与 `package`）→ 描述符，它们经 `invokeOperation`，而它只收描述符。
+离线的维护命令（备份、恢复、迁移、压缩）没有授权上下文，直接调 owner 的公开命令，不在此列。
 
 **1.3 转出与闲置导出**。允许整文件转出的位置：`public/`、`composition.ts`、`composition/**`（含平台机制的）、`application/{ports,adapters}` 里给外来合同起的本模块名字；三个具名例外：`platform/persistence/persistenceDb.ts`、
-冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`。其余 21 个解散。闲置导出只数两类：生产里已死的（没有任何生产使用，513 个）与第二个名字没人用的（890 个）；
-只在本文件内使用、多写了 `export` 的 4,787 个不动（1,690 个文件，保护不了什么）。计数按语法树解析 import、跟随转出链，算上解构的 `import()`、类型 import、模块扩充与 `scripts/`、`e2e/` 的读者；调研把 6,190 个 `export` 全部去掉，编译 0 错误，证明没有漏数读者。
+冻结的 `platform/persistence/migration/legacy/schemaContract.ts`、RFC-408 锁住的 `application/workgroup/turnIds.ts`。位置之外整份都是转出的 21 个解散。只数整份会漏：写一句自己的代码就不算了；所以另数位置之外转出的**名字**（496 个，在 146 个文件里，那 21 个也在内），只减不增。
+
+闲置导出只数两类，都按八步做完之后的树：
+
+- **已死的 783 个**：没有生产文件、`scripts/` 或 `e2e/` 读它，本文件自己也不用。其中 235 个是 `schema.ts` 里声明了、谁也不取的表对象（读表一律经 `tablesOf`）；297 个只有测试在读。名字里写明只供测试的 13 个（`…ForTests`）列名保留，其余归零。
+  不数 `platform/persistence/migration/epoch1/tables.ts` 的 223 个：那是一条解构，把冻结的整套表按名字交出去，历史迁移的用例各取所需。
+- **没人用的第二个名字 863 个**：转出了一次，没有人从转出的地方取。
+
+只在本文件内使用、多写了 `export` 的 4,259 个不动（1,659 个文件，保护不了什么）。计数按语法树解析 import、跟随转出链，算上解构的 `import()`、类型 import 与模块扩充；把没有生产读者的 `export` 全部去掉，编译 0 错误（调研与设计门各做一次），证明没有漏数读者。
 只剩测试在读的名字逐个问“今天由哪个生产函数做这件事”：§2.4 的第二份写入实现就藏在这一类里。
 
 **1.4 守卫退役**。登记表的 `lines` 与 `classified` 两列没有读者、`classified` 恒为真 → 换成
-`keep: { kind: 'lasting', invariant }` 或 `keep: { kind: 'temporary', protects, retireWhen: { pathGone } | { countZero } | { rfcDone }, replacedBy }`。登记表的守卫核对不变量存在，并在退役条件已满足而该行还在时失败；新守卫必须填。
-先填点名旧目录或不存在路径的 147 行，再按 owner 填其余。自由文本的一列不选：没有东西核对它，会烂掉。
+`keep: { kind: 'lasting', invariant }` 或 `keep: { kind: 'temporary', protects, retireWhen: { pathGone } | { countZero } | { rfcDone }, replacedBy }`。新守卫必须填。登记表的守卫核对：
 
-**1.5 测试边界**。不加新层：工厂留在 `tests/helpers/`。三个文件占了五分之一的越界（执行期资源查询、账号目录读取、操作上下文），改由夹具给出即可由 569 降到 454。没有选“每个模块一个 `testing/` 工厂、只许走公开合同”：569 个文件与约 15 个工厂，保护的是同一件事。
+- **不变量是一份封闭的名单**，写在同一个 JSON 的 `invariants` 里：id、一句话、出处（RFC-294 design §14 的一行、§3 的一条，或产品合同）。两个方向都查：`lasting` 的行指向其中一条，其中每一条至少有一行守卫。
+- **`lasting` 要拿得出负对照**（design §13.6）：结构守卫（`ast`、`source-text`、`regex`）必须 `negativeFixture: true`——今天 444 行里有 52 行没有，补上或改成 `temporary`；行为用例靠变异与故障注入证明，不要求这一列。
+- **退役条件已满足而该行还在就失败**。只说“旧东西不得回来”的守卫，`pathGone` 从第一天起就成立，不能拿它当退役条件：有更一般的规则盖住它（顶层名单盖住旧顶层目录）就删掉，没有就是 `lasting`。
+- 判定写在 `rfc317-architecture-ledgers.test.ts`：它在只改文档的 CI 档里也跑，而 `rfcDone` 正是在只改文档的提交里翻转的；放在别处，红会落到下一个无关的代码提交上。
+
+§13.6 的第二类“风险信号”不是守卫：它不拦提交，是报告里的数（§1.5 就是一例），所以 `keep` 没有这一类。先填点名旧目录或不存在路径的 169 行，再按 owner 填其余。自由文本的一列不选：没有东西核对它，会烂掉。
+
+**1.5 测试边界**。不加新层：工厂留在 `tests/helpers/`。数的口径：测试文件自己写的 import 里，出现两个以上模块的 domain / application / engine / infrastructure / inbound；`public/` 与 `composition` 不算，夹具另计（76 个）。
+不算它们，是因为搬一次内部文件时，经装配或夹具取用的测试不用改，改一处就够——这正是这条规则要的。三个文件占了五分之一的越界（执行期资源查询、账号目录读取、操作上下文），改由夹具给出即可由 569 降到约 454。
+**不设上限**：最近五周每周新增 11～21 个这样的文件，设了上限，每加一个就得在同一个提交里清掉一个，或者去抬 `counts.json`；而坏处只是搬文件时多改几处 import。数进 `architecture-report.ts`，对账时看它往哪走、为什么。
+没有选“每个模块一个 `testing/` 工厂、只许走公开合同”（RFC-294 design §12 的原文，由本条改写）：569 个文件与约 15 个工厂，保护的是同一件事。
 
 **1.6 `*Entry.ts`**。迁到 `composition/` 不成立：infrastructure 不得 import composition，而延迟载入它们的正是 infrastructure；要迁就得连载入者一起迁，约 30 个文件，还要重新量一次延迟载入的边界（RFC-685 量得两次载入会把节点锁晚发九个微任务）。
+守卫只看 `modules/*/infrastructure/` 下的 `*Entry.ts`：函数体里只有 `const` 与一个返回的调用，每个导出的函数转交一次（`reviewRouteEntry.ts` 有九个）；可选依赖用条件表达式往下传可以，`if`、循环、`try`、`throw`、表与 SQL 不可以。
+`bootstrap/` 的三个与 `platform/` 的一个同名后缀文件是 Worker 或子进程的主文件，不在此列。原来还想数“这 11 个之外调用本模块用例的 infrastructure 文件”（59 个），不作判据：语法分不清用例与普通函数，这 59 个里 13 个只取一个错误类，而经普通函数取用的用例又看不见；那是 RFC-294 design §3 第 10 条的事，照旧由对账跟踪。
 
 ## 2. 本 RFC 执行的部分
 
@@ -81,20 +106,23 @@
 
 ### 2.4 任务状态的旧写入实现（T4）
 
-| 测试文件                                              | 保护的行为                                             | 今天承担它的生产代码                             |
-| ----------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------ |
-| `rfc097-task-status-cas`                              | 状态的比较并交换与各道门                               | `taskRuntimeLifecyclePersistence.ts` 的 `trySet` |
-| `rfc207-runtime-accounting`                           | 离开 `running` 时把这一段计入运行时长                  | 同上                                             |
-| `rfc300-terminal-workspace-policy`                    | 回收认领与终态同写                                     | 同上，带 `terminalWorkspacePrune`                |
-| `rfc165-workspace-gc`                                 | 已回收或已认领的工作区挡住复活                         | 同上的复活门                                     |
-| `rfc359-w16-task-lifecycle-write-sequence`            | 次序：门、比较并交换、事件、发布                       | `writeTaskRuntimeLifecycleInTx`                  |
-| `rfc243-executor-facade`                              | 等待靠发布的事件结束，不靠 60 秒轮询                   | `trySet` → 提交后发布                            |
-| `rfc287-t13-deferred-prep`                            | 准备失败让任务失败一次，已结束的不动                   | `deferredRepositoryPreparation.ts`，经端口       |
-| `rfc202-lifecycle-exits`                              | 守护进程停止 → `interrupted`；限额文字只在 `failed` 上 | `abortAllActiveTasks`、`enforceLimits`           |
-| `rfc300-webhook-workspace-cleanup-e2e`                | 清理在 `interrupted` 之后运行                          | `abortAllActiveTasks`                            |
-| `rfc097-cancel-wins`                                  | 先到的取消胜过限额扫描                                 | `enforceLimits`                                  |
-| `review-multidoc-inherit`、`lifecycle-wrapper-nested` | 它们需要的状态真的写进去了                             | `trySet`                                         |
-| `review-cancel-concurrency`                           | 评审决定与取消不会都成立                               | `taskCancel.ts`、`trySet`                        |
+| 测试文件                                              | 保护的行为                                                                              | 今天承担它的生产代码                                                                             |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `rfc097-task-status-cas`                              | 状态的比较并交换与各道门                                                                | `taskRuntimeLifecyclePersistence.ts` 的 `trySet`                                                 |
+| `rfc207-runtime-accounting`                           | 离开 `running` 时把这一段计入运行时长                                                   | 同上                                                                                             |
+| `rfc300-terminal-workspace-policy`                    | 回收认领与终态同写                                                                      | 同上，带 `terminalWorkspacePrune`                                                                |
+| `rfc165-workspace-gc`                                 | 已回收或已认领的工作区挡住复活                                                          | 同上的复活门（用户遇到的拒绝在恢复与准备重试各自的准入里，`rfc359-w10-resume-admission-parity`） |
+| `rfc359-w16-task-lifecycle-write-sequence`            | 次序：门、比较并交换、事件、发布                                                        | `writeTaskRuntimeLifecycleInTx`                                                                  |
+| `rfc243-executor-facade`                              | 等待靠发布的事件结束，不靠 60 秒轮询                                                    | `trySet` → 提交后发布                                                                            |
+| `rfc287-t13-deferred-prep`                            | 准备失败让任务失败一次                                                                  | `deferredRepositoryPreparation.ts`，经端口                                                       |
+| `rfc733-preparation-failure-keeps-status`（新增）     | 准备失败时任务已不是 `pending`：无论变成什么都不动                                      | 同上                                                                                             |
+| `rfc202-lifecycle-exits`                              | 终态钩子在 `done` / `canceled` 触发、`failed` 不触发；钩子出错不挡转换                  | `trySet` → 提交后发布                                                                            |
+| `rfc300-webhook-workspace-cleanup-e2e`                | 清理在 `interrupted` 之后运行                                                           | `abortAllActiveTasks`                                                                            |
+| `rfc097-cancel-wins`                                  | 限额扫描之后、取消之前任务自己做完：保持 `done`，不写限额文字（它只写在 `canceled` 上） | `enforceLimits`                                                                                  |
+| `review-multidoc-inherit`、`lifecycle-wrapper-nested` | 它们需要的状态真的写进去了                                                              | `trySet`                                                                                         |
+| `review-cancel-concurrency`                           | 评审决定与取消不会都成立                                                                | `taskCancel.ts`、`trySet`                                                                        |
+
+新增的一个补上设计门找到的缺口：把那处写入放宽到 `canceled` 或任何一个进行中的状态，13 个文件 206 条用例全绿——准备期间的取消会先打断准备，走不到这里。它在真正写入之前把任务改成其余七个状态中的每一个，两个引擎都跑；四处变异各自抓到。
 
 两条原来已经什么都没测：`rfc097-cancel-wins` 的夹具自 RFC-207 起缺 `runningSince`，限额扫描没有可取消的对象，竞争从未发生；`review-cancel-concurrency` 里模拟的调度写入早就被拒绝而没有人断言。都修好。
 看着旧实现的守卫（`rfc317-transition-table-oracle` 等五份）改看生产的写者；RFC-662 冻结的错误普查少了旧写者的九处构造，八个码与各自的状态不变。
@@ -121,6 +149,8 @@
 | 引用品牌的推迟清单                     | 13  | 11  |
 | 转移表守卫看到的写入点                 | 49  | 54  |
 
+§1 表里“今天”的数是八步做完之后的（2026-12-23）；守卫登记表点名旧目录或不存在路径的行随搬迁从 147 变成 169。
+
 ## 4. 测试策略
 
 - **规则等价**：11 处植入（路由开客户端、路由只取类型、`platform/http|mcp|websocket`、`server.ts`、domain、composition、application、engine、公开合同）在改动前后报出同样的错误；205 个改过的路径写法与 3,844 个 import 写法逐个比对，说得更多的 70 个只多出本来就在 `platform/persistence/sqlite/` 的 17 个文件。
@@ -134,12 +164,14 @@
 1. 替换了 schema 历史的空库（只有测试这么做）拿到后继的版本头，不再报 `database-older-than-binary`。
 2. 托管运行时诊断：会话行里若记着**另一次会话**的引用，过去当作“工作区还在”，清理时会放掉那次会话的工作区；现在当作不在，该行隔离。生产从不写这样的行（唯一的写者写的是自己那次会话的引用）。
 3. 仓库准备失败而状态写入落空时，日志里 `error` 字段的文字改由生产的写者给出；存进库的行不变。
+4. 没有活 schema 的装配（守护进程）若去**校验** SQLite 恢复，现在报 `restore-verification-unavailable`，与 PostgreSQL 一侧早已如此相同。守护进程的恢复路由只暂存、列出与取消，走不到校验。
 
 ## 6. RFC-294 演进
 
-终态写进 design §2（目标树的入口层）与 §13.6（`keep` 的形状），判据写进 plan §4.6；design §2 关于 `db/`、`config/` 的补注改为已归位；plan §4.3 的推迟清单与托管闭包两条销账。W9-D 收口（RFC-734）剩下：§1 其余部分、code map 与文档、AC-18 核对。
+终态写进 design §2（目标树的入口层）、§3（`*Entry.ts`）、§12（测试边界，改写原文的 `testing/` 工厂）与 §13.6（`keep` 的形状），判据写进 plan §4.6；design §2 关于 `db/`、`config/` 的补注改为已归位；plan §4.3 的推迟清单与托管闭包两条销账。
+W9-D 余下的再分两个 RFC（plan §4.6）：**RFC-734** 做结构的一半——1.1、1.2、1.6、整份转出的文件、平台里的任务规则与余下的第二份实现；**RFC-735** 做清理的一半——闲置导出、`keep`、什么也查不到的断言、测试夹具。最后是 AC-18 核对、code map 与文档。
 
-## 7. 余项（交 RFC-734，除非另注）
+## 7. 余项（交 RFC-734 / 735，除非另注）
 
 - 生产写者自己的复活分支也没有生产调用者（恢复、重试与准备重试各有自己的准入）；`taskLifecycle.ts` 的节点一半是同样的第二份（177 行，9 个测试文件）。
 - `platform/` 里只有 task-execution 在读的任务规则：`nodeRunAttempt.ts`、`taskCheckpoint.ts`、`taskRepository.ts`、`persistence/taskRepositorySurface.ts`——design §3 禁止平台持有任务策略。
@@ -147,9 +179,26 @@
 - 被角色夹具 `rfc395-nonruntime-source-roles.json` 藏住的 12 个不可达文件（测试预言与转换的旁支）。
 - 自 `src/db/schema.ts` 删除（2026-10-26）起就什么也查不到的断言：6 处整条、6 处一条规则里的一支；三条来源目录已不存在的依赖规则。它们是 §1.4 退役条件的第一批使用者。
 - `architectureReport.ts` 的 owner 表里一百多个已删除的路径。
-- 一处小缺陷，本 RFC 落地后直接修、不立 RFC：限额扫描的取消输给了任务自己的结束时，仍记一次“因限额取消”（`application/resourceLimitEnforcement.ts:59-81`；它的竞争用例在 T4 才真的发生竞争）。
+- 一处小缺陷，随本 RFC 一起推送、单独成一个提交：限额扫描的取消输给了任务自己的结束时，仍记一次“因限额取消”（`application/resourceLimitEnforcement.ts`；它的竞争用例在 T4 才真的发生竞争）。
+- 端到端用例的注释里还有大量旧目录的 `file:line`（`src/routes/`、`src/services/`、`src/db/schema.ts`），随 code map 与文档一起处理。
 - `CLAUDE.md` 说任务状态经 `public/operations` 的 `setTaskStatus` / `trySetTaskStatus` 写——RFC-480 起已不成立。规则文件由用户决定，收口时一起呈。
 
 ## 8. 设计门
 
-（待补）
+2026-12-23，只读 subagent（只审功能），被审 `2c26bbf4d`；八步由它在自己的副本里重放。结论：**通过，没有阻塞项**；八条应改、九条小项，逐条按源码核对后全部处理。
+
+| 意见                                                                                              | 处理                                                                                                   |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| AC-4 有一行只保护了一半：准备失败时若任务已被取消，没有用例发现它被改写成 `failed`                | 新增 `rfc733-preparation-failure-keeps-status`：其余七个状态各一条，两个引擎，四处变异各自抓到（§2.4） |
+| 1.3 的 513 不是那句话定义的数，漏说了排除 `migration/` 与 `schema.ts` 的 509 个；只数整份转出会漏 | 口径写清、按最终的树重量；表对象计入；另数位置之外转出的名字                                           |
+| 1.4 可以什么都不退役也达标；判定放错测试会让红落到别人的提交                                      | 封闭的不变量名单、`lasting` 要有负对照、判定进只改文档的那一档                                         |
+| 1.5 与 RFC-294 design §12 原文矛盾，设上限会挡住每周十几个正常的新用例                            | 不设上限，进报告；§12 的改写列入 §6                                                                    |
+| 1.6 的第二条判据语法上查不了；形状说得太窄，也没说范围                                            | 去掉第二条；形状与范围写实                                                                             |
+| §2.4 三行写错了保护的行为                                                                         | 改正，保护本身没有少                                                                                   |
+| 1.2 说操作 id 不出进程，描述符的会出去；CLI 一半没有判据                                          | 理由改正；CLI 按有没有授权上下文分                                                                     |
+| 1.1 会把按请求做的决定一起搬进只许装配的 `bootstrap/`；打进二进制的那份文件会点名模块             | 三处决定各归其主，加守卫；后者写成具名例外                                                             |
+
+小项：新守卫 G6 放过换了名字的闭包与正则写法（成员改成精确名单，正则也查）；`rfc726` 一条标题的数字；大库响应工作流没有盯住它的脚本新 import 的夹具；§5 漏列第 4 条；几处旧数字与旧路径。`perf:sweep` 的缺陷已由 `480c359b7` 修好。
+
+它另外实跑过：两个版本各自首次启动得到相同的 1,002 个 schema 对象；同一个数据目录旧→新→旧→新→新（二进制与源码各一遍）没有警告；39 条离线命令的退出码与文字相同；两个引擎跨版本恢复归档；SQLite 六个、PostgreSQL 两个旧版本升级到改动后的树；
+34 种引用经七个托管接收方的每个操作共 1,731 个结果，只有 §5 第 2 条的 10 个不同；19 个守卫与依赖规则在改动前后的植入对照。

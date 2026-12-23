@@ -11,7 +11,7 @@ import {
 // (diagnose-repair, lifecycle-diagnose,
 // rfc229-workgroup-message-quotes, business-workgroup-scenarios all plant
 // state that way). The daemon opens the same file in WAL with
-// `PRAGMA busy_timeout = 5000` (packages/backend/src/db/client.ts) so it
+// `PRAGMA busy_timeout = 5000` (`openDb`, platform/persistence/sqlite/databaseClient.ts) so it
 // waits for the write lock — but the fixture side did NOT. Any daemon write
 // overlapping a fixture write failed instantly with
 // `Error: stepping, database is locked (5)`, and the shard went red:

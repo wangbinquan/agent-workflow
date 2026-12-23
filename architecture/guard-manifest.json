@@ -1915,7 +1915,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc725-source-control-public-operations-boundary.test.ts",
       "id": "rfc725-source-control-public-operations-boundary",
-      "lines": 595,
+      "lines": 620,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,
