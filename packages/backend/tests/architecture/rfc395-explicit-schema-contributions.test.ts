@@ -194,14 +194,11 @@ describe('RFC-395 I-a explicit schema structural lock', () => {
       'bootstrap/persistenceSchema.ts',
     ])
       expect(isSchemaDeclarationFile(path), path).toBe(true)
-    const reexport = "export { schemaContribution } from './composition/schema'"
-    expect(isSchemaDeclarationFile('modules/example/composition.ts', reexport)).toBe(false)
-    expect(isSchemaDeclarationFile('modules/example/infrastructure/store.ts', reexport)).toBe(false)
-    expect(
-      isSchemaDeclarationFile(
-        'platform/persistence/migration/reader.ts',
-        "readTable('legacy_rows')",
-      ),
-    ).toBe(false)
+    for (const path of [
+      'modules/example/composition.ts',
+      'modules/example/infrastructure/store.ts',
+      'platform/persistence/migration/reader.ts',
+    ])
+      expect(isSchemaDeclarationFile(path), path).toBe(false)
   })
 })

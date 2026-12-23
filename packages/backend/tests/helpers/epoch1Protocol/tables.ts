@@ -1,9 +1,9 @@
-// One immutable epoch-1 native table set, confined to migration code and historical fixtures.
-import { materializeTableSets } from '../../schema/nativeTables'
-import type { NeutralTableSet } from '../../schema/neutral'
-import { bindDatabaseHandle, databaseHandleContext } from '../../sessionTables'
-import type { EngineCapabilities } from '../../capabilities'
-import { frozenEpoch1Registry } from './definitions'
+// One immutable epoch-1 native table set for fixtures and oracles of the frozen schema (RFC-735 moved it here: no production file read it).
+import { materializeTableSets } from '@/platform/persistence/schema/nativeTables'
+import type { NeutralTableSet } from '@/platform/persistence/schema/neutral'
+import { bindDatabaseHandle, databaseHandleContext } from '@/platform/persistence/sessionTables'
+import type { EngineCapabilities } from '@/platform/persistence/capabilities'
+import { frozenEpoch1Registry } from '@/platform/persistence/migration/epoch1/definitions'
 
 export const frozenNativeTableSets = materializeTableSets(frozenEpoch1Registry)
 export type FrozenPersistenceTables = NeutralTableSet<typeof frozenEpoch1Registry.tables>

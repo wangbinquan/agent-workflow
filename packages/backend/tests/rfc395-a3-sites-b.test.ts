@@ -9,7 +9,7 @@ import { withO2Closure } from './helpers/o2Closure'
 // RFC-395 II-a A3：双 provider 固定 G3–G7/G9/G12 的旧决定，尤其是 frame-less 与 framed 不同的历史。
 import { expect, test } from 'bun:test'
 import type { ResolveHandlerInput } from '@agent-workflow/shared'
-import { resolveHandlerRun as legacyHandler } from '@/modules/task-execution/infrastructure/migration/oracle/handlerHistory'
+import { resolveHandlerRun as legacyHandler } from './helpers/model/frozenSelection/epoch1HandlerHistory'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { resolveHandlerRun } from '@/modules/task-execution/public/queries'
 import { projectWorkgroupRunSelections } from '@/modules/task-execution/infrastructure/runSelection/workgroupProjection'

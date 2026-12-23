@@ -113,7 +113,6 @@
     "packages/backend/tests/architecture/rfc395-fixture-direct-reads.test.ts": 20451,
     "packages/backend/tests/architecture/rfc395-fixture-direct-writes.test.ts": 9405,
     "packages/backend/tests/architecture/rfc395-neutral-query-boundary.test.ts": 90,
-    "packages/backend/tests/architecture/rfc395-nonruntime-source-roles.test.ts": 228,
     "packages/backend/tests/architecture/rfc395-port-role-classification.test.ts": 41,
     "packages/backend/tests/architecture/rfc395-r1-target-dormancy.test.ts": 10644,
     "packages/backend/tests/architecture/rfc395-r2-history.test.ts": 20,

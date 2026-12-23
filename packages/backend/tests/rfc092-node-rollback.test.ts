@@ -28,7 +28,7 @@
 // Real Git fixtures cover scalar fallback, partial maps, malformed maps and repeated resume.
 
 import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
-import { decodeTaskRollbackCheckpoints } from '@/modules/task-execution/infrastructure/migration/run/legacyCheckpointCodec'
+import { decodeTaskRollbackCheckpoints } from './helpers/epoch1Protocol/legacyCheckpointCodec'
 import { legacyStashSnapshotFixture } from './helpers/legacyStashSnapshot'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

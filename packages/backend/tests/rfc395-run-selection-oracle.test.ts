@@ -16,19 +16,16 @@ import { isStructurallySuperseded } from './helpers/model/frozenSelection/supers
 import { frozenS6, frozenS7 } from './helpers/model/frozenSelection/epoch1RepositoryPreparation'
 import type {
   RunSlot,
-  SelectionChange,
   WrapperSlotRef,
 } from '@/modules/task-execution/application/ports/runSelection'
-import { createRunSelectionReader } from '@/modules/task-execution/infrastructure/migration/oracle/reader'
+import { createRunSelectionReader } from './helpers/model/frozenSelection/epoch1Reader'
 import { createRunSelectionOracleSnapshot } from '@/modules/task-execution/infrastructure/migration/oracle/snapshot'
-import { createRunSelectionParticipantInTx } from '@/modules/task-execution/infrastructure/migration/oracle/participant'
 import { FROZEN_MIGRATIONS } from './migration-freeze'
 import type { OracleRunRow } from '@/modules/task-execution/infrastructure/migration/oracle/rows'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   nodeRunFixture,
   patchNodeRunFixture,
-  readNodeRunFixtures,
   taskFixture,
   workflowFixture,
   type NodeRunFixtureSpec,
@@ -691,39 +688,6 @@ describeEachProvider(
           ).aggregatorInputs,
         ).toEqual(old)
       }
-    })
-
-    test('II-a apply adds no SQL in an owner transaction and leaves persisted bytes unchanged', async () => {
-      const { taskId, id } = await seedHistory(harness.db, 3)
-      const reader = createRunSelectionReader(harness.db)
-      const run = (await reader.current(taskId, {
-        kind: 'node',
-        nodeId: 'ordinary',
-        frame: { containerRunId: null, iteration: 0 },
-      }))!
-      const change: SelectionChange = {
-        kind: 'select',
-        taskId,
-        slot: run.slot,
-        run,
-        expectedRevision: 0,
-        generationSeq: 0,
-        cause: 'initial',
-      }
-      const before = await readNodeRunFixtures(harness.db, { taskId })
-      await harness.session.transaction(async (tx) => {
-        const recording = harness.recordStatements()
-        try {
-          expect(
-            (await createRunSelectionParticipantInTx<typeof tx>().apply(tx, [change]))[0]
-              ?.selectedRunId,
-          ).toBe(id('ordinary-new'))
-          expect(recording.statements).toEqual([])
-        } finally {
-          recording.stop()
-        }
-      })
-      expect(await readNodeRunFixtures(harness.db, { taskId })).toEqual(before)
     })
   },
   { sqliteMigrationsFolder: FROZEN_MIGRATIONS },

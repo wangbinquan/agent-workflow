@@ -30,10 +30,6 @@ import {
 } from '@/platform/persistence/migration/supportedSources'
 import { openEpoch1SqliteSource } from '@/platform/persistence/migration/sqliteSourceReader'
 import {
-  captureEpoch1SqliteEvidence,
-  verifyEpoch1SqliteEvidence,
-} from '@/platform/persistence/migration/auditSourceEvidence'
-import {
   openFrozenSource,
   frozenSourceDetails,
 } from '@/platform/persistence/migration/freeze/sourceAccess'
@@ -309,18 +305,6 @@ const simpleReaders: readonly [
     async (f) => expect(await classifyRestoreArtifact(f.home)).toBe('epoch1'),
   ],
   [
-    'migration/auditSourceEvidence allow-listed snapshot',
-    (f) => {
-      const evidence = captureEpoch1SqliteEvidence({
-        sourcePath: f.path,
-        operationRoot: join(f.home, 'audit'),
-      })
-      verifyEpoch1SqliteEvidence(evidence)
-      expect(evidence.tableRows.maintenance_state).toBeGreaterThan(0)
-      expect(evidence.pragmas.journal_mode).toEqual([{ journal_mode: 'delete' }])
-    },
-  ],
-  [
     'sqliteMigrationSafetyBackup',
     async (f) => {
       const backup = await createSqliteMigrationSafetyBackup(createFileSnapshotTracker()).create({
@@ -589,11 +573,6 @@ const readOnlyAllowList = [
     path: 'platform/persistence/migration/sqliteSourceReader.ts',
     expression: 'new Database(copyPath, { readonly: true })',
     reason: 'copyPath was just produced by VACUUM INTO in this preflight.',
-  },
-  {
-    path: 'platform/persistence/migration/auditSourceEvidence.ts',
-    expression: 'new Database(path, { readonly: true })',
-    reason: 'evidence.sqlite was just produced by VACUUM INTO in this call.',
   },
   {
     path: 'platform/persistence/migration/freeze/backup.ts',

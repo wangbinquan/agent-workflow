@@ -31,8 +31,8 @@ import {
   bindFrozenDatabaseHandle,
   frozenNativeTableSets,
   frozenTablesOf as frozenTables,
-} from '@/platform/persistence/migration/epoch1/tables'
-export type { FrozenPersistenceTables } from '@/platform/persistence/migration/epoch1/tables'
+} from './helpers/epoch1Protocol/tables'
+export type { FrozenPersistenceTables } from './helpers/epoch1Protocol/tables'
 import {
   createPostgresqlCapabilities,
   createSqliteCapabilities,

@@ -5,7 +5,7 @@ import {
   createRunSelectionOracleSnapshot,
   type OracleSnapshotRow,
 } from '@/modules/task-execution/infrastructure/migration/oracle/snapshot'
-import { createRunHistorySnapshot } from '@/modules/task-execution/infrastructure/migration/oracle/historySnapshot'
+import { createRunHistorySnapshot } from './helpers/model/frozenSelection/epoch1HistorySnapshot'
 import type { OracleRunRow } from '@/modules/task-execution/infrastructure/migration/oracle/rows'
 
 const row = (id: string, changes: Partial<OracleRunRow> = {}): OracleRunRow => ({

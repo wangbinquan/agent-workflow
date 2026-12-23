@@ -1,7 +1,7 @@
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
-import type { TaskRollbackCheckpointRun } from '../../../domain/taskCheckpointRollback'
-import { planTaskCheckpointRollback } from '../../../domain/taskCheckpointRollback'
-import { taskCheckpointRefs } from '../../../domain/taskCheckpoint'
+import type { TaskRollbackCheckpointRun } from '@/modules/task-execution/domain/taskCheckpointRollback'
+import { planTaskCheckpointRollback } from '@/modules/task-execution/domain/taskCheckpointRollback'
+import { taskCheckpointRefs } from '@/modules/task-execution/domain/taskCheckpoint'
 import { decodeTaskRollbackCheckpoints, taskCheckpointLayout } from './legacyCheckpointCodec'
 
 /** Only the frozen epoch-1 planner accepts the legacy scalar/map payload. */

@@ -1,9 +1,12 @@
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { frozenTablesOf } from '@/platform/persistence/migration/epoch1/tables'
-import type { LegacyRunSeq, RunSelectionReader } from '../../../application/ports/runSelection'
-import { decodeConsumedEdges } from '../../../domain/consumedInputs'
-import { createRunSelectionOracleSnapshot } from './snapshot'
+import { frozenTablesOf } from '../../epoch1Protocol/tables'
+import type {
+  LegacyRunSeq,
+  RunSelectionReader,
+} from '@/modules/task-execution/application/ports/runSelection'
+import { decodeConsumedEdges } from '@/modules/task-execution/domain/consumedInputs'
+import { createRunSelectionOracleSnapshot } from '@/modules/task-execution/infrastructure/migration/oracle/snapshot'
 
 /** 两 provider 共用现有 node_runs；正常读没有缓存，事务快照由绑定句柄拥有。 */
 export function createRunSelectionReader(db: PersistenceDb): RunSelectionReader<LegacyRunSeq> {

@@ -16,9 +16,9 @@ import { sha256Hex } from '@/platform/contracts/hash'
 import {
   decodeTaskCheckpoints,
   decodeTaskCheckpointInheritance,
-} from '@/modules/task-execution/infrastructure/migration/run/legacyCheckpointCodec'
-import { decodeTaskRollbackPlan } from '@/modules/task-execution/infrastructure/migration/run/legacyRollback'
-import { wrapperRunSnapshot } from '@/modules/task-execution/infrastructure/migration/run/legacyWrapperSnapshot'
+} from './helpers/epoch1Protocol/legacyCheckpointCodec'
+import { decodeTaskRollbackPlan } from './helpers/epoch1Protocol/legacyRollback'
+import { wrapperRunSnapshot } from './helpers/epoch1Protocol/legacyWrapperSnapshot'
 import { GitStrategy } from '@/modules/task-execution/engine/wrapper/gitStrategy'
 import type { WrapperExecutionRequest } from '@/modules/task-execution/domain/wrapperExecution'
 import { hostedAgentNodeContext } from '@/modules/task-execution/infrastructure/crewstation/agentContext'

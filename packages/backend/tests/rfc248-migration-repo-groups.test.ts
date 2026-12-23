@@ -14,7 +14,7 @@ import { createFrozenEpoch1Db, type FrozenDbClient as DbClient } from './migrati
 // 而 daemon 迁移期跑在 foreign_keys=OFF、直连 migrator 与测试跑在 ON。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { frozenTablesOf as tablesOf } from '@/platform/persistence/migration/epoch1/tables'
+import { frozenTablesOf as tablesOf } from './helpers/epoch1Protocol/tables'
 import { rawExec, queryWrite, queryRows, rawRows } from '@/platform/persistence/queryHelpers'
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

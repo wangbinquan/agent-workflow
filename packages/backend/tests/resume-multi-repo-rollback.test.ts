@@ -1,5 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
-import { decodeTaskRollbackCheckpoints } from '@/modules/task-execution/infrastructure/migration/run/legacyCheckpointCodec'
+import { decodeTaskRollbackCheckpoints } from './helpers/epoch1Protocol/legacyCheckpointCodec'
 // RFC-395 II-pre：改接生产启动 / 读取路径，保留原断言意图。
 // LOCKS: RFC-066 PR-B T13 — resume per-repo rollback. The single-repo path
 // RFC-165: multi-repo/pre-created PATH bodies are the framework-internal face

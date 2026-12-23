@@ -188,10 +188,7 @@ describe('RFC-349 canonical schema contract', () => {
 
   test('the six archive-only tables still have zero production consumer', () => {
     const units = packageSrcUnits(REPO_ROOT, 'backend').filter(
-      (unit) =>
-        !isSchemaDeclarationFile(unit.path, unit.text) &&
-        !ARCHIVAL_CONVERTER.test(unit.path) &&
-        unit.path !== 'packages/backend/src/platform/persistence/migration/epoch1/tables.ts',
+      (unit) => !isSchemaDeclarationFile(unit.path) && !ARCHIVAL_CONVERTER.test(unit.path),
     )
     expect(units.length).toBeGreaterThanOrEqual(1000)
     const byId = new Map(contract.tables.map((table) => [table.id, table]))
@@ -210,12 +207,8 @@ describe('RFC-349 canonical schema contract', () => {
   test('frozen declarations are exempt but an adjacent converter consumer is rejected', () => {
     const code = "readTable('code_artifacts')"
     for (const name of ['definitions', 'roster'])
-      expect(
-        isSchemaDeclarationFile(`platform/persistence/migration/epoch1/${name}.ts`, code),
-      ).toBe(true)
-    expect(isSchemaDeclarationFile('platform/persistence/migration/epoch1/reader.ts', code)).toBe(
-      false,
-    )
+      expect(isSchemaDeclarationFile(`platform/persistence/migration/epoch1/${name}.ts`)).toBe(true)
+    expect(isSchemaDeclarationFile('platform/persistence/migration/epoch1/reader.ts')).toBe(false)
     expect(sourceMentionsArchiveTable(code, 'codeArtifacts', 'code_artifacts')).toBe(true)
     expect(
       ARCHIVAL_CONVERTER.test(

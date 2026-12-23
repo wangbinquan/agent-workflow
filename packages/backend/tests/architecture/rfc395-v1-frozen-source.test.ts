@@ -54,7 +54,7 @@ function violations(unit: SourceUnit): string[] {
       target.startsWith(`${migration}epoch1/`) ||
       (target.startsWith(`${migration}legacy/`) && !target.endsWith('/v2Contract')) ||
       new RegExp(
-        `^${migration}(?:sourceTypes|sourceCatalog|supportedSources|sourceDispositions|sourceReader|sqliteSourceReader|artifactSourceReader|offlineSourceUpgrade|rawSourceReader|postgresqlSourceReader|postgresqlSourceExport|auditSourceEvidence|sourceDispositionEvidence)(?:\\.ts)?$`,
+        `^${migration}(?:sourceTypes|sourceCatalog|supportedSources|sourceDispositions|sourceReader|sqliteSourceReader|artifactSourceReader|offlineSourceUpgrade|rawSourceReader|postgresqlSourceReader|postgresqlSourceExport|sourceDispositionEvidence)(?:\\.ts)?$`,
       ).test(target)
     )
       result.push(`${path} -> ${target}`)

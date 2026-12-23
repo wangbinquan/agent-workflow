@@ -33,9 +33,9 @@ import {
   decodeTaskCheckpoints,
   encodeTaskCheckpoints,
   encodeTaskCheckpointPatch,
-} from '@/modules/task-execution/infrastructure/migration/run/legacyCheckpointCodec'
+} from './helpers/epoch1Protocol/legacyCheckpointCodec'
 import { planTaskCheckpointRollback } from '@/modules/task-execution/domain/taskCheckpointRollback'
-import { decodeTaskRollbackPlan } from '@/modules/task-execution/infrastructure/migration/run/legacyRollback'
+import { decodeTaskRollbackPlan } from './helpers/epoch1Protocol/legacyRollback'
 import type { TaskRepositoryCheckpoint } from '@/modules/task-execution/domain/taskCheckpoint'
 
 const hosts = TASK_DEFINITION_HOSTS

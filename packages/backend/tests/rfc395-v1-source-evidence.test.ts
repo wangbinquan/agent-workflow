@@ -17,10 +17,6 @@ import {
 } from '@/platform/persistence/migration/sqliteSourceReader'
 import { exportEpoch1PostgresqlSource } from '@/platform/persistence/migration/postgresqlSourceExport'
 import { openEpoch1LogicalArtifactSource } from '@/platform/persistence/migration/artifactSourceReader'
-import {
-  captureEpoch1SqliteEvidence,
-  verifyEpoch1SqliteEvidence,
-} from '@/platform/persistence/migration/auditSourceEvidence'
 import { sourceContentPresence } from '@/platform/persistence/migration/sourceReader'
 import { tableCatalogDigest } from '@/platform/persistence/migration/sourceDispositions'
 import { SourceBlockedError, type SourceKind } from '@/platform/persistence/migration/sourceTypes'
@@ -427,50 +423,6 @@ describeV1Providers('RFC-395 V1 source evidence', (h) => {
       } finally {
         await second.close()
       }
-    })
-    test('audit capture preserves full native evidence but never authorizes the unknown sample', async () => {
-      await h.install()
-      h.sqlite.exec('CREATE TABLE draft_audit (id INTEGER PRIMARY KEY AUTOINCREMENT,payload BLOB)')
-      h.sqlite.exec("INSERT INTO draft_audit(payload) VALUES (X'00FF')")
-      const evidence = captureEpoch1SqliteEvidence({
-        sourcePath: h.sqlitePath,
-        operationRoot: h.operationRoot,
-        appliedBy: {
-          revision: 'fixture',
-          unknownMigrationSql: { draft: 'CREATE TABLE draft_audit' },
-        },
-      })
-      expect(() => verifyEpoch1SqliteEvidence(evidence)).not.toThrow()
-      expect(evidence.schema).toHaveLength(
-        h.sqlite.query('SELECT * FROM sqlite_schema').all().length,
-      )
-      expect(
-        evidence.catalog.some(
-          (entry) => entry.relation === 'draft_audit' && entry.kind === 'column',
-        ),
-      ).toBe(true)
-      expect(evidence.journal).toHaveLength((await h.fingerprint()).journalEntryCount)
-      expect(evidence.tableRows.draft_audit).toBe(1)
-      expect(evidence.sqliteSequence.find((entry) => entry.table === 'draft_audit')?.value).toBe(
-        '1',
-      )
-      expect(Object.keys(evidence.pragmas)).toEqual(
-        expect.arrayContaining([
-          'page_size',
-          'user_version',
-          'journal_mode',
-          'encoding',
-          'quick_check',
-          'foreign_key_check',
-          'integrity_check',
-        ]),
-      )
-      expect(() => verifyEpoch1SqliteEvidence({ ...evidence, digest: 'changed' })).toThrow(
-        SourceBlockedError,
-      )
-      const manifest = await h.manifest()
-      const fingerprint = await h.fingerprint()
-      expect(() => identifySource({ fingerprint, manifest })).toThrow(SourceBlockedError)
     })
   }
   if (h.provider === 'postgresql') {

@@ -1,6 +1,6 @@
 // Historical selection evidence only. Live fixtures remain in ../index.ts.
 import { and, asc, eq, not } from 'drizzle-orm'
-import { frozenTablesOf } from '@/platform/persistence/migration/epoch1/tables'
+import { frozenTablesOf } from '../../epoch1Protocol/tables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { insertOne } from '@/platform/persistence/singleInsert'

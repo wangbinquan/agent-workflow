@@ -1,7 +1,7 @@
 import type { NodeRunStatus } from '@agent-workflow/shared'
 
 import { decodeTaskCheckpoints } from './legacyCheckpointCodec'
-import type { WrapperRunSnapshot } from '../../../domain/wrapperExecution'
+import type { WrapperRunSnapshot } from '@/modules/task-execution/domain/wrapperExecution'
 
 export interface WrapperRunStorageRow {
   readonly id: string

@@ -4,7 +4,7 @@ import type {
   TaskPendingSubResolves,
   TaskRepositoryCheckpoint,
   TaskCheckpointJsonValue,
-} from '../../../domain/taskCheckpoint'
+} from '@/modules/task-execution/domain/taskCheckpoint'
 
 /** Epoch-1 mapping shared by the live adapter, fixtures and the II-b converter. */
 export const taskCheckpointColumns = [

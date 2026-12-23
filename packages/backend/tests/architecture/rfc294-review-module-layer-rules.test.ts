@@ -223,7 +223,6 @@ describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
     "import type { NativeTableSets } from '@/platform/persistence/schema/tables'",
     "import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'",
     "import { materializeTableSets } from '@/platform/persistence/schema/nativeTables'",
-    "import { frozenNativeTableSets } from '@/platform/persistence/migration/epoch1/tables'",
     "import { nativeTableSets } from '@/bootstrap/persistenceSchema'",
     "import { contentObjects } from '@/platform/content/infrastructure/persistence/schema'",
     "import { probes } from '@/modules/probe/composition/schema'",

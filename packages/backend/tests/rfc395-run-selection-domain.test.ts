@@ -20,7 +20,6 @@ import {
   validateSelectionChange,
   type SelectionChange,
 } from '@/modules/task-execution/domain/runSelection/changes'
-import { createRunSelectionParticipantInTx } from '@/modules/task-execution/infrastructure/migration/oracle/participant'
 import { compareLegacyNodeRunMintOrder } from '@/modules/task-execution/infrastructure/migration/oracle/legacyOrder'
 
 const slots: readonly RunSlot[] = [
@@ -239,24 +238,6 @@ describe('RFC-395 II-a A3 selection changes', () => {
     )
     expect(() => validateSelectionChange({ ...change, expectedRevision: -1 })).toThrow(
       'invalid-selection-revision',
-    )
-  })
-  test('II-a apply reads/writes nothing and does not pretend to persist a revision', async () => {
-    const tx = new Proxy(
-      {},
-      {
-        get() {
-          throw new Error('unexpected-db-access')
-        },
-      },
-    )
-    const participant = createRunSelectionParticipantInTx<object>()
-    const change = selection(slots[0]!, 'r')
-    const receipt = await participant.apply(tx, [change])
-    expect(receipt[0]?.revision).toBe(1)
-    expect(await participant.apply(tx, [change])).toEqual(receipt)
-    await expect(participant.apply(tx, [{ ...change, slot: slots[1]! }])).rejects.toThrow(
-      'selection-run-slot-mismatch',
     )
   })
 })

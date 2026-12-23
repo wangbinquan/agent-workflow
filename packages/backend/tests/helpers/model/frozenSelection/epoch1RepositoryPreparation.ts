@@ -3,7 +3,7 @@
 // S6: services/task.ts; S7: infrastructure/repositoryPreparationRetryCommand.ts.
 import { and, desc, eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { frozenTablesOf as tablesOf } from '@/platform/persistence/migration/epoch1/tables'
+import { frozenTablesOf as tablesOf } from '../../epoch1Protocol/tables'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 const REPO_PREP_NODE_ID = '__repo_prep__'
 

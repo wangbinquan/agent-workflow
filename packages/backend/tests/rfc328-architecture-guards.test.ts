@@ -3,6 +3,7 @@
 // empty glob or inert regex cannot make the architecture gate green.
 
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { backendUnits, packageSrcUnits, sourceUnit, type SourceUnit } from './architecture/census'
@@ -14,6 +15,7 @@ import {
   validateCodeHostRecoveryBindingManifest,
   validateTaskExecutionContracts,
 } from './architecture/rfc328TaskExecutionLedger'
+import { idleAlternatives } from './helpers/idleAlternatives'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 
@@ -487,6 +489,28 @@ function idleAllowances(
     }),
   )
 }
+/** The path patterns `classifyTaskExecutionAuthority` asks a write's `file#callable`, each alternative that names nothing. */
+function idleClassifications(ledger: string, places: readonly string[]): string[] {
+  const source = ts.createSourceFile('ledger.ts', ledger, ts.ScriptTarget.Latest, true)
+  const patterns: string[] = []
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isRegularExpressionLiteral(node.expression.expression) &&
+      node.arguments[0]?.getText(source) === 'value'
+    )
+      patterns.push(node.expression.expression.text.slice(1, -1))
+    ts.forEachChild(node, visit)
+  }
+  for (const statement of source.statements)
+    if (
+      ts.isFunctionDeclaration(statement) &&
+      statement.name?.text === 'classifyTaskExecutionAuthority'
+    )
+      visit(statement)
+  return patterns.flatMap((pattern) => idleAlternatives(pattern, places))
+}
 const factoryPlaces = [...FACTORY_ALLOWLIST].flatMap(([factory, paths]) =>
   [...paths].map((path) => new Map([[path, new Set([`${factory}`])]])),
 )
@@ -645,6 +669,32 @@ describe('RFC-328 architecture guards', () => {
       ),
     ).toEqual([`${path} has no claimRow`, 'packages/backend/src/services/review.ts is gone'])
   })
+
+  // RFC-735: three of its branches and seventeen alternatives named files that RFC-359 and later moves had deleted; a new
+  // file of such a name would have been classified without anyone deciding it.
+  test('every place the classification of a write names is there', () => {
+    const places = corpus.flatMap((unit) => {
+      const names = new Set(
+        [...unit.text.matchAll(/\b([A-Za-z_]\w+)\s*[(<=:]/g)].map(([, name]) => name!),
+      )
+      return [`${unit.path}#`, ...[...names].map((name) => `${unit.path}#${name}`)]
+    })
+    const ledger = readFileSync(
+      resolve(import.meta.dir, 'architecture/rfc328TaskExecutionLedger.ts'),
+      'utf8',
+    )
+    expect(idleClassifications(ledger, places)).toEqual([])
+    // Negative control: a branch and two alternatives whose place is gone, beside one that is there.
+    expect(
+      idleClassifications(
+        String.raw`export function classifyTaskExecutionAuthority(value: string) {
+          if (/infrastructure\/legacy\//.test(value)) return 1
+          return /infrastructure\/(?:(?:postgresql|sqlite)TaskStore|taskStore|oldStore)\.ts#write/.test(value)
+        }`,
+        ['packages/backend/src/modules/task-execution/infrastructure/taskStore.ts#writeRows'],
+      ),
+    ).toEqual([String.raw`infrastructure\/legacy\/`, '(?:postgresql|sqlite)TaskStore', 'oldStore'])
+  }, 60_000)
 
   test('direct authority and effect closure retains four authorities, six controls and all binding fields', () => {
     expect(contracts.authority.entries.length).toBeGreaterThan(30)

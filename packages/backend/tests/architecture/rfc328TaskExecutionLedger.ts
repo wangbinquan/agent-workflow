@@ -262,9 +262,7 @@ export function classifyTaskExecutionAuthority(input: {
   if (
     (input.file === `${MODULE_PREFIX}task-execution/infrastructure/taskDeletionParticipant.ts` &&
       ['deleteRoot', 'recomputeAncestors'].includes(input.callable)) ||
-    /sqliteTerminalMaintenance|terminalMaintenanceClaim|terminalMaintenancePersistence|taskArchive|taskDelete/.test(
-      value,
-    )
+    /terminalMaintenanceClaim|terminalMaintenancePersistence|taskArchive|taskDelete/.test(value)
   ) {
     return {
       authorityKind: 'terminal-maintenance',
@@ -292,19 +290,6 @@ export function classifyTaskExecutionAuthority(input: {
       controlSubtype: null,
       revisionPredicate: 'exact-old-owner-revision-and-daemon-generation',
       requiredBrandedProof: 'ExclusiveDaemonLockProof+VerifiedTakeoverOrOutcomeProof',
-    }
-  }
-  // RFC-374: the resumable sequence catch-up is boot recovery, before any execution.
-  if (
-    /modules\/task-execution\/infrastructure\/legacyMigration\/nodeRunSeqBackfillStore\.ts#backfillTask$/.test(
-      value,
-    )
-  ) {
-    return {
-      authorityKind: 'recovery-proof',
-      controlSubtype: null,
-      revisionPredicate: 'boot-before-recovery-and-null-seq-only-per-task-transaction',
-      requiredBrandedProof: 'ExclusiveDaemonLockProof(boot-before-scheduler)',
     }
   }
 
@@ -335,7 +320,7 @@ export function classifyTaskExecutionAuthority(input: {
       ['record', 'recordNodeRunInputsInTx'].includes(input.callable)) ||
     (input.file === `${MODULE_PREFIX}task-execution/infrastructure/taskPreparationParticipant.ts` &&
       input.callable === 'writeWorkspace') ||
-    /modules\/task-execution\/engine\/node\/(?:script\/(?:runScriptNode|runOneScriptAttempt)|code-host-call\/(?:runCodeHostCallNode|codeHostCallNodeExecutor)|input\/(?:runInputNode|inputNodeExecutor)|output\/(?:runOutputNode|outputNodeExecutor)|review\/reviewNodeExecutor|clarify\/(?:clarifyNodeExecutor|settleIdleClarify)|clarify-cross-agent\/(?:runCrossClarifyNode|crossClarifyNodeExecutor)|call-workflow\/callWorkflowNodeExecutor|call-workgroup\/callWorkgroupNodeExecutor|shared\/child-call\/(?:runChildCallNode|launchChildCall)|shared\/resolveMergeConflicts)\.ts|modules\/task-execution\/engine\/kernel\/(?:isolation|merge|isolationCleanup|nodeRunLedger)\.ts|modules\/task-execution\/composition\/(?:wrapperMechanics|wrapperRunLifecycle|codeHostNodeExecution|virtualIoNodeExecution|humanGateNodeExecution|nodeBranchActivation|childCallNodeExecution)\.ts|modules\/task-execution\/application\/nodeBranchActivation\.ts|modules\/collaboration\/infrastructure\/humanGateOpenParticipant\.ts#project(?:Review|Clarify)GateOpen/.test(
+    /modules\/task-execution\/engine\/node\/(?:script\/(?:runScriptNode|runOneScriptAttempt)|code-host-call\/(?:runCodeHostCallNode|codeHostCallNodeExecutor)|input\/(?:runInputNode|inputNodeExecutor)|output\/(?:runOutputNode|outputNodeExecutor)|review\/reviewNodeExecutor|clarify\/(?:clarifyNodeExecutor|settleIdleClarify)|clarify-cross-agent\/(?:runCrossClarifyNode|crossClarifyNodeExecutor)|call-workflow\/callWorkflowNodeExecutor|call-workgroup\/callWorkgroupNodeExecutor|shared\/child-call\/(?:runChildCallNode|launchChildCall)|shared\/resolveMergeConflicts)\.ts|modules\/task-execution\/engine\/kernel\/(?:isolation|merge|isolationCleanup|nodeRunLedger)\.ts|modules\/task-execution\/composition\/(?:wrapperMechanics|codeHostNodeExecution|virtualIoNodeExecution|humanGateNodeExecution|nodeBranchActivation|childCallNodeExecution)\.ts|modules\/task-execution\/application\/nodeBranchActivation\.ts|modules\/collaboration\/infrastructure\/humanGateOpenParticipant\.ts#project(?:Review|Clarify)GateOpen/.test(
       value,
     )
   ) {
@@ -349,7 +334,7 @@ export function classifyTaskExecutionAuthority(input: {
   // RFC-694: the repository preparation retry's admission CAS moved from `repositoryPreparationRetryCommand.ts#admitRetry`
   // (deleted) to the continuation store's session member; it keeps HEAD's classification here.
   if (
-    /sqliteTaskExecutionIntent|taskContinuationAdmission|submitTaskContinuation|submitContinuationIntentTx|modules\/task-execution\/infrastructure\/taskContinuationStore\.ts#admitRepositoryPreparationRetry$/.test(
+    /taskContinuationAdmission|submitTaskContinuation|modules\/task-execution\/infrastructure\/taskContinuationStore\.ts#admitRepositoryPreparationRetry$/.test(
       value,
     )
   ) {
@@ -404,11 +389,7 @@ export function classifyTaskExecutionAuthority(input: {
   // RFC-359 W8：归属端口合一成 `taskOwnershipPersistence.ts`（两引擎共用），认领 / 心跳这两个
   // worker-epoch 写点跟着搬家；同文件的 revoke / markRecoveryRequired / releaseAfterStop /
   // releaseRecovered 仍由上面的终止控制 / 恢复证明两条规则先行认领。
-  if (
-    /sqliteTaskOwnership|taskOwnershipPersistence|sqliteTaskExecutionEffect|processEffectObserver/.test(
-      value,
-    )
-  ) {
+  if (/taskOwnershipPersistence|processEffectObserver/.test(value)) {
     return {
       authorityKind: 'worker-epoch',
       controlSubtype: null,
@@ -441,14 +422,6 @@ export function classifyTaskExecutionAuthority(input: {
       controlSubtype: null,
       revisionPredicate: 'terminal-human-gate-state-and-node-status-cas',
       requiredBrandedProof: 'TerminalMaintenanceExecutionFence',
-    }
-  }
-  if (/modules\/resource-catalog\/infrastructure\/legacy\/workgroup\//.test(value)) {
-    return {
-      authorityKind: 'control-revision',
-      controlSubtype: 'membership-control',
-      revisionPredicate: 'workgroup-config-revision-and-task-node-cas',
-      requiredBrandedProof: 'AuthorizedWorkgroupTaskRoomCommand',
     }
   }
   if (/modules\/task-execution\/infrastructure\/taskRepositoryUsage/.test(value)) {
@@ -485,7 +458,7 @@ export function classifyTaskExecutionAuthority(input: {
     }
   }
   if (
-    /(?:modules\/task-execution\/infrastructure\/taskNodeEventArchiveStore|platform\/persistence\/sqlite\/(?:systemEventsArchive|taskLifecycleRepair\/))/.test(
+    /(?:modules\/task-execution\/infrastructure\/taskNodeEventArchiveStore|platform\/persistence\/sqlite\/systemEventsArchive)/.test(
       value,
     )
   ) {
@@ -499,7 +472,7 @@ export function classifyTaskExecutionAuthority(input: {
   // RFC-359 W16 moves both physical task-status CAS bodies into this exact
   // shared program; the original native/async entries still own their transaction.
   if (
-    /modules\/task-execution\/infrastructure\/(?:taskLifecycleWriteSequence\.ts#taskLifecycleWriteSequence|taskDefinitionWriteParticipant\.ts#transitionLifecycle)$/.test(
+    /modules\/task-execution\/infrastructure\/taskDefinitionWriteParticipant\.ts#transitionLifecycle$/.test(
       value,
     )
   ) {
@@ -510,11 +483,7 @@ export function classifyTaskExecutionAuthority(input: {
       requiredBrandedProof: 'CanonicalControlTransaction',
     }
   }
-  if (
-    /modules\/task-execution\/infrastructure\/(?:(?:postgresql|sqlite)TaskExecutionRecovery|effectQuiescence)/.test(
-      value,
-    )
-  ) {
+  if (/modules\/task-execution\/infrastructure\/effectQuiescence/.test(value)) {
     return {
       authorityKind: 'recovery-proof',
       controlSubtype: null,
@@ -522,11 +491,7 @@ export function classifyTaskExecutionAuthority(input: {
       requiredBrandedProof: 'VerifiedTakeoverOrOutcomeProof',
     }
   }
-  if (
-    /modules\/task-execution\/infrastructure\/(?:(?:postgresql|sqlite)(?:TaskRecoveryOperations|RepositoryPreparationRetryCommand)|taskRecoveryOperations)/.test(
-      value,
-    )
-  ) {
+  if (/modules\/task-execution\/infrastructure\/taskRecoveryOperations/.test(value)) {
     return {
       authorityKind: 'recovery-proof',
       controlSubtype: null,
@@ -535,19 +500,7 @@ export function classifyTaskExecutionAuthority(input: {
     }
   }
   if (
-    /modules\/task-execution\/infrastructure\/(?:postgresql|sqlite)(?:TaskArchiveMaintenanceCommand|TerminalMaintenancePersistence)/.test(
-      value,
-    )
-  ) {
-    return {
-      authorityKind: 'terminal-maintenance',
-      controlSubtype: null,
-      revisionPredicate: 'exact-claim-revision-and-member-set-digest',
-      requiredBrandedProof: 'TerminalMaintenanceClaim',
-    }
-  }
-  if (
-    /modules\/task-execution\/infrastructure\/(?:(?:postgresql|sqlite)(?:TaskExecutionIntentPersistence|TaskExecutionIntentTerminalPersistence|TaskRouteLaunchOperations|ChildExecutionLaunchOperations|ChildTaskLifecycleParticipant|FusionEngineTaskOperations|SourceTerminationParticipant|TaskExecutionShutdownOperations|TaskRouteOperations|TaskRuntimeLifecyclePersistence|WorkgroupTaskRoomTaskParticipant)|fusionEngineTaskOperations|taskExecutionIntentPersistence|taskExecutionIntentTerminalPersistence|taskExecutionShutdownOperations|taskRuntimeLifecyclePersistence|workgroupTaskRoomTaskParticipant|sourceTerminationTarget|rootTaskAdmission|childExecutionLaunchOperations|childTaskLifecycleParticipant|taskRouteWorkspaceParticipant|taskRouteRepairOperations|taskRouteOperations|taskRouteCommandSession|taskContinuationStore|taskDefinitionWriteParticipant)/.test(
+    /modules\/task-execution\/infrastructure\/(?:taskExecutionIntentPersistence|taskExecutionIntentTerminalPersistence|taskExecutionShutdownOperations|taskRuntimeLifecyclePersistence|workgroupTaskRoomTaskParticipant|sourceTerminationTarget|rootTaskAdmission|childTaskLifecycleParticipant|taskRouteWorkspaceParticipant|taskRouteCommandSession|taskContinuationStore|taskDefinitionWriteParticipant)/.test(
       value,
     )
   ) {
@@ -572,7 +525,6 @@ export function classifyTaskExecutionAuthority(input: {
   // RFC-359 W17 retains the original terminal companion classification when
   // its physical writes move from the two wrappers to this exact shared body.
   if (
-    /modules\/task-execution\/infrastructure\/sqliteTerminalizeExecutionIntent/.test(value) ||
     /modules\/task-execution\/infrastructure\/taskExecutionIntentTerminalSequence\.ts#taskExecutionIntentTerminalSequence$/.test(
       value,
     )
@@ -585,7 +537,7 @@ export function classifyTaskExecutionAuthority(input: {
     }
   }
   if (
-    /modules\/task-execution\/infrastructure\/(?:(?:postgresql|sqlite)(?:GateContinuationPreDrivePersistence|GateContinuationEffectStep|MergeStateLifecyclePersistence|NodeExecutionPersistence|NodeRunLifecyclePersistence|NodeRunMintParticipant|NodeRunRuntimePersistence|ProcessEffectObserver|RuntimeSessionCapturePersistence|RuntimeSessionLeaseOperations|TaskLifecycleTransaction|TaskOwnershipPersistence|WorkgroupHostLedgerParticipant|WrapperRunPersistence)|nodeRunMintParticipant|humanGateTaskTransition|workspaceRollbackEffect|nodeRunLifecycleTransition|ownedTaskExecution|wrapperRunPersistence|nodeRunRuntimePersistence|schedulerCompletionPersistence|runtimeSessionCapturePersistence|gateContinuationPreDrivePersistence|mergeStateLifecyclePersistence|taskEngineApplicationPersistence|taskExecutionEffectPersistence|nodeExecutionPersistence|nodeRunLifecyclePersistence|workgroupHostLedgerParticipant|runtimeSessionLeaseOperations|humanGateTaskLifecyclePersistence|taskLifecycleTransaction)/.test(
+    /modules\/task-execution\/infrastructure\/(?:nodeRunMintParticipant|humanGateTaskTransition|workspaceRollbackEffect|nodeRunLifecycleTransition|ownedTaskExecution|wrapperRunPersistence|nodeRunRuntimePersistence|schedulerCompletionPersistence|runtimeSessionCapturePersistence|gateContinuationPreDrivePersistence|mergeStateLifecyclePersistence|taskEngineApplicationPersistence|taskExecutionEffectPersistence|nodeExecutionPersistence|nodeRunLifecyclePersistence|workgroupHostLedgerParticipant|runtimeSessionLeaseOperations|humanGateTaskLifecyclePersistence|taskLifecycleTransaction)/.test(
       value,
     )
   ) {

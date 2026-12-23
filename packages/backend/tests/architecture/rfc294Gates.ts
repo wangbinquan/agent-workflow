@@ -3,7 +3,6 @@ import { posix } from 'node:path'
 import ts from 'typescript'
 import { importEdges, moduleLocation, sourceUnit, type ImportEdge, type SourceUnit } from './census'
 import { OFFERED_CONTEXT_PAIRS } from './rfc294Target'
-import { nonruntimeSourceRole } from './nonruntimeSourceRoles'
 
 function gateModuleLocation(path: string): { context: string; rest: string } | null {
   const resolved = moduleLocation(path)
@@ -42,6 +41,12 @@ export const BINARY_ENTRIES = [
  */
 export const PROCESS_LOADED_ASSETS = [
   'modules/runtime-management/infrastructure/drivers/opencode/plugin/aw-inventory-dump.mjs',
+].map((path) => BACKEND_PREFIX + path)
+
+/** RFC-735: files a person starts through a script of packages/backend/package.json; rfc376-structural-guards compares both. */
+export const COMMAND_ENTRIES = [
+  'platform/persistence/migration/legacy/scripts/rfc349-schema-contract.ts',
+  'platform/persistence/migration/legacy/scripts/rfc349-postgresql-schema.ts',
 ].map((path) => BACKEND_PREFIX + path)
 
 export interface ResolvedEdge extends ImportEdge {
@@ -398,8 +403,8 @@ const SESSION_TABLES = /^packages\/backend\/src\/platform\/persistence\/sessionT
  * objects or their row types, after `src/db/schema` was deleted (RFC-395 II-b, 2026-10-26):
  *   · `platform/persistence/sessionTables` (`tablesOf`, `liveSchemaOf`, the `PersistenceTables` type) and
  *     `platform/persistence/schema/tables` (`PersistenceTables`, `NativeTableSets`, `RuntimeSchemaBinding`);
- *   · the table materializers `platform/persistence/schema/{drizzle,nativeTables}`, the frozen epoch-1 table set
- *     `platform/persistence/migration/epoch1/tables` and `bootstrap/persistenceSchema` (every table object by name);
+ *   · the table materializers `platform/persistence/schema/{drizzle,nativeTables}` and `bootstrap/persistenceSchema` (every
+ *     table object by name);
  *   · the table definition files `<context>/infrastructure/persistence/<name>Schema` and their `<context>/composition/schema`
  *     exits, modules and platform mechanisms alike.
  * `persistenceTableExports` finds every file that exports or re-exports a table object; the gate test proves each one is
@@ -407,7 +412,7 @@ const SESSION_TABLES = /^packages\/backend\/src\/platform\/persistence\/sessionT
  * the SQLite client, `schema/canonical`, the `PersistenceDb` / `PersistenceTx` handle types) are not the surface.
  */
 export const PERSISTENCE_SURFACE =
-  /^packages\/backend\/src\/(?:platform\/persistence\/(?:sessionTables|schema\/(?:tables|drizzle|nativeTables)|migration\/epoch1\/tables)|bootstrap\/persistenceSchema|(?:modules|platform)\/[a-z0-9-]+\/(?:infrastructure\/persistence\/[A-Za-z]*[Ss]chema|composition\/schema))(?:\.ts)?$/
+  /^packages\/backend\/src\/(?:platform\/persistence\/(?:sessionTables|schema\/(?:tables|drizzle|nativeTables))|bootstrap\/persistenceSchema|(?:modules|platform)\/[a-z0-9-]+\/(?:infrastructure\/persistence\/[A-Za-z]*[Ss]chema|composition\/schema))(?:\.ts)?$/
 const TABLE_FACTORY = /^(?:materializeDrizzle|materializeTableSets)$/
 function exported(statement: ts.VariableStatement): boolean {
   return (ts.getModifiers(statement) ?? []).some(
@@ -873,12 +878,7 @@ export function unreachableProductionFiles(
       if (corpus.byPath.has(edge.target)) pending.push(edge.target)
   }
   return corpus.backend
-    .filter(
-      (unit) =>
-        !reachable.has(unit.path) &&
-        !unit.path.endsWith('.d.ts') &&
-        nonruntimeSourceRole(unit) === undefined,
-    )
+    .filter((unit) => !reachable.has(unit.path) && !unit.path.endsWith('.d.ts'))
     .map((unit) => unit.path)
     .sort()
 }
@@ -996,7 +996,7 @@ export function gateViolationSets(
     'unreachable-production-files': unreachableProductionFiles(corpus, [
       ...entries,
       // A synthetic corpus, or an older commit in the report, does not hold them.
-      ...PROCESS_LOADED_ASSETS.filter((path) => corpus.byPath.has(path)),
+      ...[...PROCESS_LOADED_ASSETS, ...COMMAND_ENTRIES].filter((path) => corpus.byPath.has(path)),
     ]),
   }
 }

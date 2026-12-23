@@ -4,8 +4,11 @@ import {
   type ResolveHandlerInput,
   type RunLineageView,
 } from '@agent-workflow/shared'
-import type { LegacyRunSeq, RunSelectionReader } from '../../../application/ports/runSelection'
-import { legacyNodeRunOrderAnchor } from './legacyOrder'
+import type {
+  LegacyRunSeq,
+  RunSelectionReader,
+} from '@/modules/task-execution/application/ports/runSelection'
+import { legacyNodeRunOrderAnchor } from '@/modules/task-execution/infrastructure/migration/oracle/legacyOrder'
 
 /** Epoch-1 lineage rows: rows minted before RFC-374 have no seq. */
 export interface LegacyResolveHandlerInput extends Omit<ResolveHandlerInput, 'runs'> {
@@ -42,7 +45,7 @@ export async function resolveHandlerRunHistory(
     : { status: freshest.status, startedAt: freshest.startedAt, hasOutput: freshest.hasOutput }
 }
 
-import { createRunHistorySnapshot } from './historySnapshot'
+import { createRunHistorySnapshot } from './epoch1HistorySnapshot'
 export function resolveHandlerRun(input: LegacyResolveHandlerInput) {
   return resolveHandlerRunHistory(createRunHistorySnapshot('', input.runs), '', input)
 }

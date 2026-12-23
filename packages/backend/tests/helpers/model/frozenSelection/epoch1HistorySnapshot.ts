@@ -1,6 +1,9 @@
-import type { OracleRunRow } from './rows'
-import { createRunSelectionOracleSnapshot, type OracleSnapshotRow } from './snapshot'
-import type { OracleSnapshotScope } from './scope'
+import type { OracleRunRow } from '@/modules/task-execution/infrastructure/migration/oracle/rows'
+import {
+  createRunSelectionOracleSnapshot,
+  type OracleSnapshotRow,
+} from '@/modules/task-execution/infrastructure/migration/oracle/snapshot'
+import type { OracleSnapshotScope } from '@/modules/task-execution/infrastructure/migration/oracle/scope'
 
 type RunHistoryProjection = Omit<OracleSnapshotRow, 'status'> & Pick<OracleRunRow, 'status'>
 

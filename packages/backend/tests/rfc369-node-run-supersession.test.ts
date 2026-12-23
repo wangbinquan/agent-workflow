@@ -1,5 +1,5 @@
 import { createRunSelectionReader } from '@/modules/task-execution/composition'
-import { frozenTablesOf } from '@/platform/persistence/migration/epoch1/tables'
+import { frozenTablesOf } from './helpers/epoch1Protocol/tables'
 import { FROZEN_MIGRATIONS } from './migration-freeze'
 import { taskAggregateWrite } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
 import { withTargetMintIdentity } from './helpers/rfc395Mint'
@@ -53,7 +53,7 @@ import { DrizzleMergeStateLifecyclePersistence } from '@/modules/task-execution/
 import { DrizzleNodeExecutionPersistence } from '@/modules/task-execution/infrastructure/nodeExecutionPersistence'
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { createNodeRunMintParticipantInTx } from '@/modules/task-execution/infrastructure/nodeRunMintParticipant'
-import { structurallySupersededCondition } from '@/modules/task-execution/infrastructure/migration/oracle/supersessionSql'
+import { structurallySupersededCondition } from './helpers/model/frozenSelection/epoch1SupersessionSql'
 import {
   withTaskExecutionAggregateWrite,
   withTaskExecutionWrite,

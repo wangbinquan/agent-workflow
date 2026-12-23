@@ -1,5 +1,5 @@
 // RFC-374 T3/T10: frozen SQLite and PostgreSQL histories upgrade legacy rows before catch-up; fresh schemas preserve nullable uniqueness.
-import { frozenTablesOf } from '@/platform/persistence/migration/epoch1/tables'
+import { frozenTablesOf } from './helpers/epoch1Protocol/tables'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { buildFrozenEpoch1LogicalSchemaContract as buildLogicalSchemaContract } from '@/platform/persistence/migration/epoch1/contract'
 import { afterAll, expect, test } from 'bun:test'

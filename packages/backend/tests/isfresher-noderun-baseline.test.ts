@@ -26,7 +26,7 @@
 //   If this file goes RED again, that is a SIGNAL to re-audit §6.1, not a
 //   licence to edit the expectations.
 
-import type { FrozenPersistenceTables as PersistenceTables } from '@/platform/persistence/migration/epoch1/tables'
+import type { FrozenPersistenceTables as PersistenceTables } from './helpers/epoch1Protocol/tables'
 import { describe, expect, test } from 'bun:test'
 import { isFresherNodeRun } from '@/modules/task-execution/infrastructure/migration/oracle/legacyPickers'
 // `isFresherNodeRun` now reads only `id` (the clarifyIteration column was

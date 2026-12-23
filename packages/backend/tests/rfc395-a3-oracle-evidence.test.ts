@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { createRunSelectionOracleSnapshot } from '@/modules/task-execution/infrastructure/migration/oracle/snapshot'
-import { createRunSelectionReader } from '@/modules/task-execution/infrastructure/migration/oracle/reader'
+import { createRunSelectionReader } from './helpers/model/frozenSelection/epoch1Reader'
 import { createNodeRunQueries } from '@/modules/task-execution/infrastructure/nodeRunQueries'
 import { FROZEN_MIGRATIONS } from './migration-freeze'
 import { seedSelectionFamilies as seedLiveSelectionFamilies } from './helpers/model/runSelectionSeed'

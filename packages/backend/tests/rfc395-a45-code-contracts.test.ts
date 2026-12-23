@@ -19,7 +19,7 @@ import {
 } from '@agent-workflow/shared'
 import { prepareAgentReferenceUpdate } from '@/modules/resource-catalog/infrastructure/agentReferenceWrite'
 import { extractWorkflowAgentRefs } from '@agent-workflow/shared'
-import type { RunHistoryFacts } from '@/modules/task-execution/infrastructure/migration/oracle/historySnapshot'
+import type { RunHistoryFacts } from './helpers/model/frozenSelection/epoch1HistorySnapshot'
 
 const answer = {
   questionId: 'q',

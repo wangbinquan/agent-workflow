@@ -6,7 +6,7 @@
 // **只用在 SELECT 的 WHERE 里**：drizzle 在 UPDATE 里渲染外层列可能不带表名限定，相关子查询里的
 // 外层列会误绑到内层 alias（设计门 r2 P3-2）。
 
-import { frozenTablesOf as tablesOf } from '@/platform/persistence/migration/epoch1/tables'
+import { frozenTablesOf as tablesOf } from '../../epoch1Protocol/tables'
 import {
   and,
   eq,

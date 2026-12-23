@@ -1,4 +1,4 @@
-import { frozenTablesOf as frozenProviderTablesOf } from '@/platform/persistence/migration/epoch1/tables'
+import { frozenTablesOf as frozenProviderTablesOf } from './helpers/epoch1Protocol/tables'
 // RFC-395 II-b M-a: target fixtures and frozen migration inputs keep separate schema identities.
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Database } from 'bun:sqlite'

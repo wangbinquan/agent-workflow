@@ -27,6 +27,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { idleAlternatives } from './helpers/idleAlternatives'
 
 import {
   evaluateCruises,
@@ -464,27 +465,6 @@ describe('RFC-317 T20 自变异 —— 注释归属', () => {
   })
 })
 
-/** The path itself and, for each `(a|b)` group in it, each alternative on its own: those that no file matches. */
-function idleAlternatives(pattern: string, files: readonly string[]): string[] {
-  const candidates = [pattern]
-  for (let open = pattern.indexOf('('); open >= 0; open = pattern.indexOf('(', open + 1)) {
-    const cuts = [open]
-    let depth = 0
-    for (let at = open; at < pattern.length; at += 1) {
-      if (pattern[at] === '(') depth += 1
-      if (pattern[at] === ')') depth -= 1
-      if (depth === 0 || (depth === 1 && pattern[at] === '|')) cuts.push(at)
-      if (depth === 0) break
-    }
-    const close = cuts.at(-1)!
-    for (let index = 1; index < cuts.length; index += 1)
-      candidates.push(
-        `${pattern.slice(0, open)}(${pattern.slice(cuts[index - 1]! + 1, cuts[index])})${pattern.slice(close + 1)}`,
-      )
-  }
-  return candidates.filter((candidate) => !files.some((file) => new RegExp(candidate).test(file)))
-}
-
 // RFC-376 G1: exercise the actual path expressions, including erased type exemptions.
 describe('RFC-376 G1 dependency rule paths', () => {
   const config = read('.dependency-cruiser.cjs')
@@ -603,7 +583,7 @@ describe('RFC-376 G1 dependency rule paths', () => {
     expect(paths.flatMap((path) => idleAlternatives(path, files))).toEqual([])
     expect(
       idleAlternatives('^packages/backend/src/(routes|modules/[a-z0-9-]+/inbound)/', files),
-    ).toEqual(['^packages/backend/src/(routes)/'])
+    ).toEqual(['routes'])
     expect(idleAlternatives('^packages/backend/src/util/', files)).toEqual([
       '^packages/backend/src/util/',
     ])

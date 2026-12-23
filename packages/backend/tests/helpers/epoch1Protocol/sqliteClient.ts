@@ -7,10 +7,7 @@ import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createLogger } from '@/platform/logging/logger'
-import {
-  frozenNativeTableSets as nativeTableSets,
-  bindFrozenDatabaseHandle,
-} from '@/platform/persistence/migration/epoch1/tables'
+import { frozenNativeTableSets as nativeTableSets, bindFrozenDatabaseHandle } from './tables'
 import { createSqliteCapabilities } from '@/platform/persistence/capabilities'
 import {
   assertMigrationHistory,

@@ -43,7 +43,7 @@ export async function backfillNodeRunSequences(
 }
 
 // RFC-374: one transaction per task, conditional NULL updates, resumable allocation cleanup.
-import { frozenTablesOf as tablesOf } from '@/platform/persistence/migration/epoch1/tables'
+import { frozenTablesOf as tablesOf } from './epoch1Protocol/tables'
 import { first, rawExec, rawRows } from '@/platform/persistence/queryHelpers'
 import { and, asc, eq, isNotNull, isNull, max, min, sql } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

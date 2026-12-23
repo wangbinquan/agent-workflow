@@ -27,6 +27,8 @@ import {
   persistenceTableExports,
   PERSISTENCE_SURFACE,
   PROCESS_LOADED_ASSETS,
+  BINARY_ENTRIES,
+  COMMAND_ENTRIES,
   SQLITE_CLIENT_ROOT,
   stronglyConnected,
 } from './rfc294Gates'
@@ -883,6 +885,24 @@ describe('RFC-376 G14 entry reachability', () => {
         [asset],
       ),
     ).toEqual([beside])
+  })
+  test('a script of package.json starts every command entry, and every source file it names is an entry', () => {
+    const named = (scripts: Readonly<Record<string, string>>): string[] =>
+      Object.values(scripts)
+        .flatMap((script) => script.match(/\bsrc\/[\w./-]+\.ts\b/g) ?? [])
+        .map((path) => `packages/backend/${path}`)
+        .filter((path) => !(BINARY_ENTRIES as readonly string[]).includes(path))
+        .sort()
+    const { scripts } = JSON.parse(
+      readFileSync(resolve(ROOT, 'packages/backend/package.json'), 'utf8'),
+    ) as {
+      scripts: Record<string, string>
+    }
+    expect(named(scripts)).toEqual([...COMMAND_ENTRIES].sort())
+    // Negative control: a script that starts another file, and one that only runs a tool.
+    expect(named({ sweep: 'bun run src/tools/sweep.ts --all', lint: 'eslint src tests' })).toEqual([
+      'packages/backend/src/tools/sweep.ts',
+    ])
   })
   test.each(SYNTAX)('all import forms are reachability edges: %s', (syntax) => {
     const corpus = fixture('main.ts', syntax.replace('TARGET', './reachable'), [
