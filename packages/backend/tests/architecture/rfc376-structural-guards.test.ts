@@ -142,6 +142,34 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
     // the files each of them moved; the general rule found six such imports in three files none of them had looked at. The
     // sign-in steps, the password hash and the reading of a CrewStation delivery are handed to those routes now.
   ],
+  'outward-layer-imports': [
+    // RFC-735: `domain/` and `public/` take nothing from the layers around them (RFC-294 design §3, §3.2). Only the lock of
+    // development-automation said so; the rule asks it of every module. What it found is listed, lower only: a type moves
+    // to the domain that uses it, an implementation is bound by the composition instead of offered by `public/`.
+    'packages/backend/src/modules/collaboration/public/participants.ts|../infrastructure/workgroupClarifyAskGate',
+    'packages/backend/src/modules/resource-catalog/domain/tokenReadRedaction.ts|@/platform/logging/redact',
+    'packages/backend/src/modules/resource-catalog/domain/workflowValidator.ts|../public/types',
+    'packages/backend/src/modules/runtime-management/domain/runtimeProfile.ts|../public/types',
+    'packages/backend/src/modules/runtime-management/public/queries.ts|../infrastructure/mcpTestEligibility',
+    'packages/backend/src/modules/runtime-management/public/queries.ts|../infrastructure/runtimeProtocolFacts',
+    'packages/backend/src/modules/source-control/domain/repositoryLaunchRef.ts|../public/types',
+    'packages/backend/src/modules/source-control/domain/repositoryPreparationFacts.ts|../ports/repositoryWorkspaceStore',
+    'packages/backend/src/modules/task-execution/domain/ownership.ts|../public/participants',
+    'packages/backend/src/modules/task-execution/domain/portArtifacts.ts|../application/ports/portArtifactContent',
+    'packages/backend/src/modules/task-execution/domain/taskCreation.ts|../application/ports/taskCreation',
+    'packages/backend/src/modules/task-execution/domain/taskCreation.ts|../application/ports/taskExecutionGenerations',
+    'packages/backend/src/modules/task-execution/domain/taskCreationRows.ts|../application/ports/taskCreation',
+    'packages/backend/src/modules/task-execution/domain/taskCreationRows.ts|../application/ports/taskExecutionGenerations',
+    'packages/backend/src/modules/task-execution/domain/taskEngine.ts|../application/drive/taskDriveTypes',
+    'packages/backend/src/modules/task-execution/domain/taskEngine.ts|../application/ports/taskExecutionTopology',
+    'packages/backend/src/modules/task-execution/domain/tokenReadRedaction.ts|@/platform/logging/redact',
+    'packages/backend/src/modules/task-execution/domain/workflowSyncPreview.ts|../application/ports/nodeRunQueries',
+    'packages/backend/src/modules/task-execution/public/commands.ts|../composition/humanGate',
+    'packages/backend/src/modules/task-execution/public/participants.ts|../composition/ownedTaskMutation',
+    'packages/backend/src/modules/task-execution/public/participants.ts|../composition/portArtifacts',
+    'packages/backend/src/modules/task-execution/public/participants.ts|../infrastructure/consumedInputsParticipant',
+    'packages/backend/src/modules/task-execution/public/types.ts|../composition/taskArchiveMaintenance',
+  ],
   'composition-forbidden-import-files': [
     // RFC-518: the last twelve (RFC-370 task-image and hosted adapters) moved to infrastructure/crewstation.
   ],
@@ -205,6 +233,11 @@ const SUCCESSORS: Readonly<Record<string, { successor: string; reason: string }>
     successor: 'RFC-735',
     reason:
       'Zero since RFC-735: name the port in application/ports and let the composition hand the adapter in.',
+  },
+  'outward-layer-imports': {
+    successor: 'RFC-294 W9-D',
+    reason:
+      'Declare the type in the domain, or bind the implementation in the composition; lower only.',
   },
   'composition-forbidden-import-files': {
     successor: 'RFC-370 closure / RFC-294 S6',

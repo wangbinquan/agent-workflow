@@ -20,6 +20,8 @@
 //   application-persistence-type-import   application 以类型取持久化面——只许 rfc376 KNOWN 精确登记的条目。
 // RFC-733：`src/db/` 迁入 `platform/persistence/sqlite/`。`inbound-db-import` 与 `domain-adapter-import` 改认该目录；
 // `schema-table-import` 只认早已删除的 `src/db/schema`，目录不在后永远不会命中，规则删除，由上面两条接管。
+//
+// RFC-735：里面两层另有一条（`outwardLayerImports`）——domain 与 public 不向外取；存量逐条列在 rfc376 的登记里，只减不增。
 
 import { describe, expect, test } from 'bun:test'
 
@@ -28,6 +30,7 @@ import { sourceUnit, type SourceUnit } from './census'
 import {
   createGateCorpus,
   moduleLayerViolations as detectModuleLayers,
+  outwardLayerImports,
   exactAllowlist,
   persistencePairs,
   INBOUND_PERSISTENCE_SOURCE,
@@ -184,6 +187,60 @@ describe('RFC-376 G7 added layer rules', () => {
         ),
       ]),
     ).toEqual([])
+  })
+  // RFC-735: the lock of development-automation was the only one that asked this; the rule asks every module.
+  test('domain and public take nothing from the layers around them', () => {
+    const outward = (layer: string, code: string) =>
+      outwardLayerImports(
+        createGateCorpus([
+          sourceUnit(`packages/backend/src/modules/probe/${layer}/probe.ts`, code),
+        ]),
+      ).map((entry) => entry.split('|')[1])
+    const OUTWARD = {
+      domain: [
+        ['import type { X } from', '../application/ports/x'],
+        ['import { x } from', '../engine/x'],
+        ['import { x } from', '@/modules/probe/composition'],
+        ['import type { X } from', '../ports/x'],
+        ['export type { X } from', '../public/types'],
+        ['import { x } from', '@/modules/other/public/queries'],
+        ['import type { X } from', '@/modules/other/domain/x'],
+        ['import { x } from', '@/platform/logging/logger'],
+      ],
+      public: [
+        ['export { x } from', '../infrastructure/x'],
+        ['import { x } from', '../composition/x'],
+        ['import type { X } from', '@/modules/probe/composition'],
+        ['export { x } from', '../engine/x'],
+      ],
+    } as const
+    for (const [layer, imports] of Object.entries(OUTWARD))
+      for (const [words, target] of imports)
+        expect([layer, target, outward(layer, `${words} '${target}'`)]).toEqual([
+          layer,
+          target,
+          [target],
+        ])
+    const inward = {
+      domain: [
+        "import { x } from './x'",
+        "import type { X } from '@agent-workflow/shared'",
+        "import { z } from 'zod'",
+        "import { sha256Hex } from '@/platform/contracts/hash'",
+        "import { ConflictError } from '@/platform/errors/domainErrors'",
+        "import type { WorkspaceRef } from '@/modules/other/public/types'",
+      ],
+      public: [
+        "export { x } from '../domain/x'",
+        "export type { X } from '../application/ports/x'",
+        "import type { Y } from '@/modules/other/public/types'",
+      ],
+    }
+    for (const [layer, imports] of Object.entries(inward))
+      expect([layer, outward(layer, imports.join('\n'))]).toEqual([layer, []])
+    // Reported by `infrastructure-import` already; and no other layer is asked.
+    expect(outward('domain', "import { x } from '../infrastructure/x'")).toEqual([])
+    expect(outward('application', "import type { X } from '../public/types'")).toEqual([])
   })
   test('domain fs and process variants, including type/import/export/require syntax, fail', () => {
     const path = 'packages/backend/src/modules/probe/domain/model.ts'

@@ -194,6 +194,9 @@ describeEachProvider('提交并推送执行器（双引擎）', (harness) => {
       expect(await remoteHasBranch(f.remote, 'feature/x')).toBe(true)
       const { status } = await readMeta(f, nodeRunId)
       expect(status).toBe('done')
+      // RFC-735: the commit is the task's, not the machine's; the cases below only saw the platform's fallback.
+      const people = await runGit(f.repo, ['log', '-1', '--format=%an <%ae> %cn <%ce>'])
+      expect(people.stdout.trim()).toBe('AW Bot <bot@aw.local> AW Bot <bot@aw.local>')
     })
 
     test('a sibling merge-back during message generation cannot empty the commit', async () => {

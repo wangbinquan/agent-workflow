@@ -1,21 +1,10 @@
 // RFC-395 I-b: native Drizzle aliasing with semantic, dialect-neutral column types.
 import { aliasedTable } from 'drizzle-orm/alias'
-import type { Column, ColumnsSelection, MakeColumnConfig, SQL, Table } from 'drizzle-orm'
+import type { MakeColumnConfig, Table } from 'drizzle-orm'
 import type { DialectNeutralColumn } from './schema/neutral'
 
 // Drizzle's ChangeColumnTableName has no implementation for its 'common' dialect.
-// Preserve the same configuration transform using the root Column type instead.
-export type PersistenceSelectionAlias<F extends ColumnsSelection, A extends string> = {
-  [K in keyof F]: F[K] extends Column
-    ? DialectNeutralColumn<MakeColumnConfig<F[K]['_'], A>>
-    : F[K] extends Table
-      ? PersistenceSelectionAlias<F[K]['_']['columns'], A>
-      : F[K] extends SQL | SQL.Aliased
-        ? F[K]
-        : F[K] extends ColumnsSelection
-          ? PersistenceSelectionAlias<F[K], A>
-          : never
-}
+// The alias keeps the same column configuration under the new table name, on the root Column type.
 type AliasedColumns<T extends Table, A extends string> = {
   [K in keyof T['_']['columns']]: DialectNeutralColumn<
     MakeColumnConfig<T['_']['columns'][K]['_'], A>

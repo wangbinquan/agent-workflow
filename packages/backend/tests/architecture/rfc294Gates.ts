@@ -662,6 +662,38 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
 export function moduleLayerKey(item: ModuleLayerViolation): string {
   return `${item.rule}|${item.file}|${item.specifier}`
 }
+/** What `domain/` may take from the platform: values and rules without an effect. Table files have rules of their own. */
+const NEUTRAL_PLATFORM =
+  /^packages\/backend\/src\/platform\/(?:content|contracts|errors|events|persistence)\//
+/**
+ * RFC-735 (RFC-294 design §3, §3.2): the two layers in the middle take nothing from the layers around them.
+ *   - `domain/` takes its own files, shared values and the neutral platform folders; from another module only a public type.
+ *   - `public/` offers what `domain/` and `application/` declare, not an implementation and not a piece of the assembly.
+ * Until RFC-735 only the lock of one module said so. What `moduleLayerViolations` already reports stays with it.
+ */
+export function outwardLayerImports(corpus: GateCorpus): string[] {
+  const found = new Set<string>()
+  for (const edge of corpus.edges) {
+    const from = gateModuleLocation(edge.from.path)
+    if (from === null) continue
+    const layer = from.rest.split('/')[0]
+    const to = gateModuleLocation(edge.target)
+    const own = to?.context === from.context
+    const outward =
+      layer === 'domain'
+        ? to === null
+          ? edge.target.startsWith(BACKEND_PREFIX + 'platform/') &&
+            !NEUTRAL_PLATFORM.test(edge.target)
+          : own
+            ? !/^(?:domain|infrastructure)\//.test(to.rest)
+            : edge.kind === 'value' || !to.rest.startsWith('public/')
+        : layer === 'public' &&
+          own &&
+          /^(?:composition|engine|inbound|infrastructure)(?:\/|$)/.test(to.rest)
+    if (outward) found.add(`${edge.from.path}|${edge.specifier}`)
+  }
+  return [...found].sort()
+}
 function compositionFile(path: string): boolean {
   const rest = gateModuleLocation(path)?.rest ?? ''
   return /^(?:composition$|composition\/)/.test(rest) && rest !== 'composition/required-ports'
@@ -988,6 +1020,7 @@ export function gateViolationSets(
     'platform-to-modules-file-pairs': platformModulePairs(corpus),
     'application-direct-effect-files': applicationEffectFiles(corpus),
     'module-layer-violations': moduleLayerViolations(corpus).map(moduleLayerKey),
+    'outward-layer-imports': outwardLayerImports(corpus),
     'composition-forbidden-import-files': compositionForbiddenFiles(corpus),
     'deployment-mode-branch-sites': deploymentBranchSites(corpus),
     'export-star-barrels': exportStarBarrels(corpus),

@@ -178,19 +178,4 @@ describe('TaskExecution ↔ runner clarify prompt wire-up (RFC-023 T12)', () => 
     expect(src).toContain('const nodeDirective = nodeDirectiveRow')
     expect(src).toContain('const nodeStopOverride = nodeDirective === ')
   })
-
-  // RFC-058 T13 + T17 was a grep guard on the single `computeHistoryCutoff`
-  // call site. RFC-070 deletes `computeHistoryCutoff` entirely (aging is now
-  // per-row state, see `rfc070-aging-stamp-grep-guards.test.ts`). The
-  // single-source-of-truth invariant is preserved by the C-guard suite that
-  // asserts `computeHistoryCutoff` is gone from src/ entirely.
-  test('scheduler.ts has no inline aging cutoff lookup (RFC-058 缺口 1 stays closed under RFC-070)', () => {
-    const src = readFileSync(
-      join(BACKEND_SRC, '../modules/task-execution/engine/node/commit-push/runCommitPush.ts'),
-      'utf8',
-    )
-    expect(src).not.toContain('computeHistoryCutoff')
-    expect(src).not.toMatch(/eligible\.push\(r\)/)
-    expect(src).not.toMatch(/haveOutputs\.has\(r\.id\)/)
-  })
 })

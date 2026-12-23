@@ -179,12 +179,20 @@ function invariantProblems(
   ]
 }
 
-/** ② 长期的结构守卫要有负对照；行为用例靠变异与故障注入证明，不要求这一列。 */
+/**
+ * ② 长期的结构守卫要有负对照；行为用例靠变异与故障注入证明，不要求这一列。`mechanism` 是人写的，`corpusScanner` 由文件算出
+ * （rfc317-guard-corpus-floor）：扫语料的守卫写成 `behaviour`，就躲过了负对照，所以也报。
+ */
 function negativeControlProblems(rows: readonly GuardEntry[]): string[] {
   return rows
     .filter((row) => row.keep.kind === 'lasting')
-    .filter((row) => row.mechanism !== 'behaviour' && !row.negativeFixture)
-    .map((row) => `${row.id}: lasting ${row.mechanism} guard without a negative control`)
+    .flatMap((row): string[] => {
+      if (row.mechanism === 'behaviour')
+        return row.corpusScanner ? [`${row.id}: scans the corpus, so it is no behaviour test`] : []
+      return row.negativeFixture
+        ? []
+        : [`${row.id}: lasting ${row.mechanism} guard without a negative control`]
+    })
 }
 
 /** 检出里能回答的三件事：路径在不在、`counts.json` 的上限、RFC 索引里的状态。 */
@@ -528,7 +536,7 @@ describe('RFC-735 —— 判据自证：伪造的登记表逐条被认出', () =
     expect(invariantProblems(invariants.slice(0, 1), rows.slice(0, 1), known)).toEqual([])
   })
 
-  test('② 三种结构守卫缺负对照都被点名；行为用例与临时守卫不要求', () => {
+  test('② 三种结构守卫缺负对照、扫语料却写成行为用例的都被点名；行为用例与临时守卫不要求', () => {
     const bare = { negativeFixture: false }
     expect(
       negativeControlProblems([
@@ -536,10 +544,15 @@ describe('RFC-735 —— 判据自证：伪造的登记表逐条被认出', () =
         lasting('text-guard', 'one-writer', { ...bare, mechanism: 'source-text' }),
         lasting('regex-guard', 'one-writer', { ...bare, mechanism: 'regex' }),
         lasting('proved-guard', 'one-writer'),
-        lasting('behaviour-guard', 'one-writer', { ...bare, mechanism: 'behaviour' }),
+        lasting('behaviour-guard', 'one-writer', {
+          ...bare,
+          mechanism: 'behaviour',
+          corpusScanner: false,
+        }),
+        lasting('mislabelled-guard', 'one-writer', { ...bare, mechanism: 'behaviour' }),
         { ...temporary('temporary-guard', { rfcDone: 'RFC-1' }), ...bare },
       ]).map((problem) => problem.split(':')[0]),
-    ).toEqual(['ast-guard', 'text-guard', 'regex-guard'])
+    ).toEqual(['ast-guard', 'text-guard', 'regex-guard', 'mislabelled-guard'])
   })
 
   test('③ 三种条件满足时各报一次；没满足不报；点名不存在的计数或 RFC、已作废的 RFC 也报', () => {

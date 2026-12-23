@@ -77,10 +77,9 @@ describe('RFC-064 C3 — cross-clarify counter absent from live source code', ()
 
 // RFC-064 C6 — `isFresherForCutoff` is gone under RFC-070 along with the rest
 // of the iteration-cutoff code path (see RFC-070 §3 / migration 0036). The
-// freshness-comparator role is no longer needed because aging is now per-row
-// state (`consumed_by_..._run_id IS NULL`), not a numeric cutoff. The grep
-// guard that locked the 3-layer sort key would now fail vacuously; the
-// `rfc070-aging-stamp-grep-guards.test.ts` C-group locks the new contract.
+// freshness-comparator role is no longer needed because aging is derived from
+// the runs of the target node (`isTargetNodeConsumed`), not a numeric cutoff;
+// rfc131-target-consumed and rfc132-select-agent-queue hold that rule.
 
 const LOCKS = {
   // RFC-132 (PR-C §7): the round-grouped injectors + their per-round directive plumbing are gone. The standing

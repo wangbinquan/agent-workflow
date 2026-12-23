@@ -10,8 +10,7 @@
 // `buildInlineMcpEntry`) and the enabled/duplicate partition now live in the
 // unified injection layer (`../agentInjection.ts`) — single
 // implementation for every spawn path. This module keeps the opencode
-// inline-config COMPOSITION (agent map + mcp record + plugin array) and
-// re-exports the old names so existing import sites keep resolving.
+// inline-config COMPOSITION (agent map + mcp record + plugin array).
 // NOTE: the returned object is `JSON.stringify`-ed straight into
 // OPENCODE_CONFIG_CONTENT — never add platform-side fields (e.g. the declared
 // manifest) to it; callers that need the manifest call

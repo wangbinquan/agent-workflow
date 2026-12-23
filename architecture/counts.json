@@ -138,6 +138,10 @@
       "max": 0,
       "reason": "max=0: RFC-735 — operations that a port, a service or a class of the backend declares and no production file, script, end-to-end test or system mock calls (`<path>#<type or class>.<operation>`; tests/architecture/operationCallers.ts, syntax only: an operation whose name another type has too is not found). Test seams say so in their name (`…ForTests`) and are listed in rfc735-operation-callers.test.ts; the frozen sources of the released upgrade paths are not counted. 80 -> 0, measured. Delete the operation with its implementation, or move what only a test needs to tests/helpers; no growth authorized."
     },
+    "outward-layer-imports": {
+      "max": 23,
+      "reason": "max=23: RFC-735 — imports of `domain/` from its own module's outer layers, from another module by value or from a platform folder with effects (15), and of `public/` from its own module's implementations or assembly (8); RFC-294 design §3 and §3.2. Only the retired lock of development-automation asked this, for one module. Listed one by one in rfc376-structural-guards.test.ts; lower only."
+    },
     "platform-to-modules-file-pairs": {
       "max": 0,
       "reason": "max=0: RFC-399 removes context value cycles, off-DAG values and platform reverse edges; exact working-tree census 19 -> 0."

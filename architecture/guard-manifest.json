@@ -2284,20 +2284,6 @@
     },
     {
       "assertsAbsence": true,
-      "corpusScanner": true,
-      "file": "packages/backend/tests/rfc070-aging-stamp-grep-guards.test.ts",
-      "id": "rfc070-aging-stamp-grep-guards",
-      "keep": {
-        "invariant": "one-mechanism-per-fact",
-        "kind": "lasting"
-      },
-      "mechanism": "source-text",
-      "minCorpusFiles": 350,
-      "negativeFixture": true,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
       "corpusScanner": false,
       "file": "packages/backend/tests/rfc080-runtime-migration-source-guard.test.ts",
       "id": "rfc080-runtime-migration-source-guard",
@@ -2405,20 +2391,6 @@
       },
       "mechanism": "source-text",
       "minCorpusFiles": 700,
-      "negativeFixture": true,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
-      "corpusScanner": true,
-      "file": "packages/backend/tests/rfc148-dead-producer-guard.test.ts",
-      "id": "rfc148-dead-producer-guard",
-      "keep": {
-        "invariant": "one-mechanism-per-fact",
-        "kind": "lasting"
-      },
-      "mechanism": "source-text",
-      "minCorpusFiles": 350,
       "negativeFixture": true,
       "runner": "bun"
     },
@@ -3123,20 +3095,6 @@
       "runner": "bun"
     },
     {
-      "assertsAbsence": false,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/rfc367-distill-evidence-invariants.test.ts",
-      "id": "rfc367-distill-evidence-invariants",
-      "keep": {
-        "invariant": "port-content-is-decided-by-its-kind",
-        "kind": "lasting"
-      },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": true,
-      "runner": "bun"
-    },
-    {
       "assertsAbsence": true,
       "corpusScanner": false,
       "file": "packages/backend/tests/rfc370-committed-architecture-source.test.ts",
@@ -3319,48 +3277,6 @@
       "runner": "bun"
     },
     {
-      "assertsAbsence": true,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/rfc507-graph-development-evidence-acceptance-out-of-composition-boundary.test.ts",
-      "id": "rfc507-graph-development-evidence-acceptance-out-of-composition-boundary",
-      "keep": {
-        "invariant": "port-content-is-decided-by-its-kind",
-        "kind": "lasting"
-      },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": true,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/rfc508-delivery-pipeline-evidence-mr-facts-out-of-composition-boundary.test.ts",
-      "id": "rfc508-delivery-pipeline-evidence-mr-facts-out-of-composition-boundary",
-      "keep": {
-        "invariant": "port-content-is-decided-by-its-kind",
-        "kind": "lasting"
-      },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": false,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/rfc509-development-automation-composition-remainder-boundary.test.ts",
-      "id": "rfc509-development-automation-composition-remainder-boundary",
-      "keep": {
-        "invariant": "an-operation-is-declared-once-by-its-owner",
-        "kind": "lasting"
-      },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": true,
-      "runner": "bun"
-    },
-    {
       "assertsAbsence": false,
       "corpusScanner": false,
       "file": "packages/backend/tests/rfc510-task-execution-port-completeness-checks-out-of-composition-boundary.test.ts",
@@ -3381,20 +3297,6 @@
       "id": "rfc511-source-control-port-completeness-checks-out-of-composition-boundary",
       "keep": {
         "invariant": "required-ports-are-stated",
-        "kind": "lasting"
-      },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": false,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/rfc512-source-control-repository-mirror-use-cases-out-of-composition-boundary.test.ts",
-      "id": "rfc512-source-control-repository-mirror-use-cases-out-of-composition-boundary",
-      "keep": {
-        "invariant": "a-task-works-in-its-own-worktree",
         "kind": "lasting"
       },
       "mechanism": "behaviour",
@@ -3442,20 +3344,6 @@
       "mechanism": "behaviour",
       "minCorpusFiles": null,
       "negativeFixture": false,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/rfc517-module-root-runtime-logic-out-boundary.test.ts",
-      "id": "rfc517-module-root-runtime-logic-out-boundary",
-      "keep": {
-        "invariant": "one-daemon-one-start-sequence",
-        "kind": "lasting"
-      },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": true,
       "runner": "bun"
     },
     {
@@ -3727,20 +3615,6 @@
     {
       "assertsAbsence": false,
       "corpusScanner": false,
-      "file": "packages/backend/tests/rfc544-demo-seed-and-agent-templates-out-of-services-boundary.test.ts",
-      "id": "rfc544-demo-seed-and-agent-templates-out-of-services-boundary",
-      "keep": {
-        "invariant": "an-operation-is-declared-once-by-its-owner",
-        "kind": "lasting"
-      },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": false,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": false,
-      "corpusScanner": false,
       "file": "packages/backend/tests/rfc545-live-persistence-schema-explicit-boundary.test.ts",
       "id": "rfc545-live-persistence-schema-explicit-boundary",
       "keep": {
@@ -3811,20 +3685,6 @@
     {
       "assertsAbsence": false,
       "corpusScanner": false,
-      "file": "packages/backend/tests/rfc553-knowledge-evolution-task-initiator-port-boundary.test.ts",
-      "id": "rfc553-knowledge-evolution-task-initiator-port-boundary",
-      "keep": {
-        "invariant": "an-operation-is-declared-once-by-its-owner",
-        "kind": "lasting"
-      },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": false,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": false,
-      "corpusScanner": false,
       "file": "packages/backend/tests/rfc555-mission-continuation-required-port-boundary.test.ts",
       "id": "rfc555-mission-continuation-required-port-boundary",
       "keep": {
@@ -3848,20 +3708,6 @@
       "mechanism": "ast",
       "minCorpusFiles": 2500,
       "negativeFixture": true,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/rfc568-execution-resource-query-bindings-boundary.test.ts",
-      "id": "rfc568-execution-resource-query-bindings-boundary",
-      "keep": {
-        "invariant": "an-operation-is-declared-once-by-its-owner",
-        "kind": "lasting"
-      },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": false,
       "runner": "bun"
     },
     {
@@ -4100,20 +3946,6 @@
       "mechanism": "ast",
       "minCorpusFiles": null,
       "negativeFixture": true,
-      "runner": "bun"
-    },
-    {
-      "assertsAbsence": true,
-      "corpusScanner": false,
-      "file": "packages/backend/tests/rfc612-source-control-composition-implementations-boundary.test.ts",
-      "id": "rfc612-source-control-composition-implementations-boundary",
-      "keep": {
-        "invariant": "a-task-works-in-its-own-worktree",
-        "kind": "lasting"
-      },
-      "mechanism": "behaviour",
-      "minCorpusFiles": null,
-      "negativeFixture": false,
       "runner": "bun"
     },
     {
@@ -4503,7 +4335,7 @@
         "invariant": "one-operation-context",
         "kind": "lasting"
       },
-      "mechanism": "behaviour",
+      "mechanism": "ast",
       "minCorpusFiles": 41,
       "negativeFixture": true,
       "runner": "bun"
@@ -5749,8 +5581,8 @@
     },
     {
       "id": "module-layers-depend-inward",
-      "source": "RFC-294 design §3 常驻规则 1、2、3、9；§14「入站 / 传输 → 持久化面」",
-      "statement": "domain 是纯的；application 与 engine 不取实现层、装配层与直接副作用；inbound 不碰持久化面，也不取别的模块的内部。"
+      "source": "RFC-294 design §3 层次表与常驻规则 1、2、3、9；§3.2；§14「入站 / 传输 → 持久化面」",
+      "statement": "domain 是纯的，不向外层取；application 与 engine 不取实现层、装配层与直接副作用；inbound 不碰持久化面，不取别的模块的内部，也不取本模块的适配器与装配；public 只交出 domain 与 application 声明的东西。"
     },
     {
       "id": "modules-meet-at-public-contracts",
@@ -5759,7 +5591,7 @@
     },
     {
       "id": "context-dependencies-follow-the-dag",
-      "source": "RFC-294 design §3.1；§14「context 级值依赖」「后端 / 全仓值级 SCC」",
+      "source": "RFC-294 design §3.1；§14「`KNOWN_VIOLATIONS`」「context 级值依赖」「后端 / 全仓值级 SCC」",
       "statement": "context 之间的值依赖没有环，只走登记过的方向。"
     },
     {
@@ -5879,7 +5711,7 @@
     },
     {
       "id": "every-name-has-a-reader",
-      "source": "RFC-294 design §2「整文件转出」；RFC-733 design §1.3",
+      "source": "RFC-294 design §2「每个名字都有读者」、§14「没有生产读者的名字、没人取的第二个名字、没有生产调用的操作」；RFC-733 design §1.3",
       "statement": "后台交出的名字有生产里的读者，一样东西只有一个名字；端口上的操作有人调用。"
     },
     {
@@ -6009,12 +5841,12 @@
     },
     {
       "id": "prose-follows-the-source",
-      "source": "RFC-317 design T66",
+      "source": "RFC-317 plan T66",
       "statement": "文档、注释与账本里能从源码派生的说法与源码一致。"
     },
     {
       "id": "one-daemon-one-start-sequence",
-      "source": "design/design.md §11.2；RFC-294 design §10.1",
+      "source": "design/design.md §1「单实例锁」；RFC-294 design §10.3",
       "statement": "一个安装目录只有一个 daemon，启动只走一条序列。"
     },
     {
