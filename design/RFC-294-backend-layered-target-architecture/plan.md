@@ -48,7 +48,7 @@
 - 迁移状态：In Progress（长期推进）。已关闭的波次见 §1.1，已关闭的后继见 §1.2，余下的见 §5。
 - 规划单位：已关闭波次（保留结论）+ 立即整改后继 S1～S8（已全部关闭）+ 实质阶段后继 S9～S13（2026-11-09 新增，已全部关闭）
   + S14～S17（2026-12-04 新增；S14、S16 已于 2026-12-05 完成）+ S18、S19（2026-12-06 新增，已完成）+ S20（2026-12-09，RFC-673 新立）、S21 与 W9-C2（2026-12-09 对账新增）
-  + 余下波次（W4-E5 第二步、W4-E8、W9-D，W8 可选）。
+  + 余下波次（W4-E5 第二步、W9-D，W8 可选）。
 
 ## 0. 批准边界与实施纪律
 
@@ -103,7 +103,7 @@
 | W1      | 行为基线保持                                                    | RFC-287 的 assembly 与 G4～G7 行为；assembly 物理归位随 S6 完成（RFC-402，2026-11-02 S6 Done）                                                                                                                                                                                                                          |
 | W2      | Done（协调器、三路引擎注册、14 类节点注册、WrapperRuntime）     | 引擎与执行器层已由 S6 成为真实层，composition 只剩装配（RFC-402～424，2026-11-02 S6 Done）                                                                                                                                                                                                                              |
 | W3      | Done（RFC-341）                                                 | 无                                                                                                                                                                                                                                                                                                                      |
-| W4      | A/B/C/D/E0/E1/E2/E3/E4a/E4b/E6/E7 Done；E9/E10 Done（2026-12-04 核销）；E5 第一步 Done（RFC-730）；E8 的兼容岛物理并入由 RFC-732 完成 | 见 §4.1；B/D 的原计数已归零，退出门改为入站适配器不再深引 legacy 与模块内部。2026-10-30：`routes/` 仍有 29 个文件 import `services/`、11 个深引模块内部（与 10-16 相同）；E9 的 Event observer 已进生命周期程序。2026-11-03（RFC-434～438 后）：23 个 import `services/`、2 个深引模块内部；2026-11-04（RFC-439 后）：23 个 import `services/`、0 个深引模块内部；2026-11-04（RFC-440 后）：18 个 import `services/`；RFC-441 后 15 个，`mcp/` 清零；RFC-442～444 后 9 个；RFC-445、RFC-446 后 6 个；RFC-447 后 5 个；RFC-448 后 4 个；RFC-450 后 2 个；RFC-451 后 1 个；RFC-452 后仍 1 个（`tasks` 余 workspace-insight 7 处）；RFC-453 后 0 个——B / D 退出门达成（`routes/`、`mcp/`、`ws/` 都不 import `services/`、不深引模块内部）；2026-11-12 RFC-486（`b69dfabe8`）：W4-E1 余下的 `infrastructure/taskRouteLaunchOperations.ts` 按内容分层归 application，E1 关闭（`services/task.ts` 已由 RFC-478 退役）；2026-11-25～26 E8 的端口必填收完（RFC-597～614 中的 W4-E8 各步），兼容岛的物理并入开放；**2026-12-04 对账**：E9、E10 按源码核销（[review-2026-12-04](./review-2026-12-04.md) §4），当时余 E5 与 E8 的物理并入；此后见 §1.2、§5 |
+| W4      | A/B/C/D/E0/E1/E2/E3/E4a/E4b/E6/E7 Done；E9/E10 Done（2026-12-04 核销）；E5 第一步 Done（RFC-730）；E8 Done（兼容岛的物理并入，RFC-732，2026-12-23）；余 E5 第二步（RFC-731） | 见 §4.1；B/D 的原计数已归零，退出门改为入站适配器不再深引 legacy 与模块内部。2026-10-30：`routes/` 仍有 29 个文件 import `services/`、11 个深引模块内部（与 10-16 相同）；E9 的 Event observer 已进生命周期程序。2026-11-03（RFC-434～438 后）：23 个 import `services/`、2 个深引模块内部；2026-11-04（RFC-439 后）：23 个 import `services/`、0 个深引模块内部；2026-11-04（RFC-440 后）：18 个 import `services/`；RFC-441 后 15 个，`mcp/` 清零；RFC-442～444 后 9 个；RFC-445、RFC-446 后 6 个；RFC-447 后 5 个；RFC-448 后 4 个；RFC-450 后 2 个；RFC-451 后 1 个；RFC-452 后仍 1 个（`tasks` 余 workspace-insight 7 处）；RFC-453 后 0 个——B / D 退出门达成（`routes/`、`mcp/`、`ws/` 都不 import `services/`、不深引模块内部）；2026-11-12 RFC-486（`b69dfabe8`）：W4-E1 余下的 `infrastructure/taskRouteLaunchOperations.ts` 按内容分层归 application，E1 关闭（`services/task.ts` 已由 RFC-478 退役）；2026-11-25～26 E8 的端口必填收完（RFC-597～614 中的 W4-E8 各步），兼容岛的物理并入开放；**2026-12-04 对账**：E9、E10 按源码核销（[review-2026-12-04](./review-2026-12-04.md) §4），当时余 E5 与 E8 的物理并入；此后见 §1.2、§5 |
 | W5      | Done（2026-12-20，RFC-724～729；余项见 §4.3）                     | RFC-308/310/321/363 已落 source-control 纵切；`util/git` 环族与 7 条 KNOWN（RFC-370 `166e918bd` 改变环形状时已删一条）由 S8（[RFC-377](../RFC-377-util-git-leaf/proposal.md)）处理；repo / cache / worktree owner 余项见 §4.3。2026-10-30：指向 source-control 的跨 context 内部文件对 5 个，`util/git.ts` 仍在 `util/`；2026-11-25 RFC-585、586、591～593：节点隔离一族、合并冲突解决与 `util/git` 整份归 source-control，`util/git` 收口；**2026-12-04 对账**：`services/repoCredentials.ts` 转 S14，余下“绝对路径不穿 public 合同”与 opaque 引用（§4.3）；**2026-12-09 对账**：越 DAG offered 边仍是 W5 的一条（`source-control/application/ports/workspaceMaintenance.ts -> task-execution`），public 合同里的绝对路径不变，当时未开工；2026-12-18～20 由 RFC-724～729 完成（§1.2、§4.3） |
 | W6      | Done（2026-11-02，S7）                                         | RFC-395 T10 合成唯一状态机 `platform/atomic-apply`；RFC-401 合一资源写入栈（六类资源各一个写入参与者）、三入口错误收敛、持久 claim / lease，技能 / fusion / restore 接入，旧技能 operation 生命周期删除 |
 | W7      | Done（2026-10-31 核销）                                         | S1：每任务单调 `seq`（RFC-374，S1b 并入 RFC-395 D4）；身份轴由 RFC-395 交付，逐条核对见 [w7-closure-2026-10-31](./w7-closure-2026-10-31.md)                                                                                                                                                                             |
@@ -336,8 +336,9 @@
 | W5 第二步下·二 | [RFC-727](../RFC-727-isolation-family-references/proposal.md) | 隔离一族与引擎状态的引用品牌：删除 platform 的隔离合同，引擎句柄族（带品牌）归 task-execution 的端口层、原生句柄族（`Native` 前缀）归 source-control 内部；隔离端口 19 个、物化空间 7 个（两份副本一起）与 source-control 内部三个成员改用品牌；引擎挂载与任务根在 drive 加载处铸造一次（准备门为依据），`repositoryIdentity` 必填，回滚只铸造计划条目；RFC-726 点名的八条边去掉五条；只在类型上，运行时的值、存储与对外输出不变；实现 `2bcc37dc8` + CI 修复 `6a271258b`（分片 2/4 两次被 runner 关机信号打断，后继 `92bf8e269` 的 CI 全绿补证） | `architecture/rfc726-workspace-ref-brand-boundary`（推迟清单 35 项、普查含两个 TE 端口文件、只有空值的成员报裸、点名铸造 21 个文件、带品牌记录按源码精确，各有负对照）、`rfc727-isolation-family-references`（两个引擎，进 PostgreSQL 通道）、`commit-push-runner` / `scheduler-commit-push` 的仓库围栏键；RFC-724 / 725 对拍、REST 金样与 MCP 面两个引擎不变；覆盖：T1 指定文件（另加两个 TE 端口文件），T2 全 src |
 | W5 第二步下·三 | [RFC-728](../RFC-728-run-family-references/proposal.md) | 运行族的引用与托管最后一跳：运行族端口、引擎的 scopeRoot、事实端口、延迟准备结算投影与节点运行写视图带品牌、不新增铸造；托管最后一跳只收带品牌的值、三个托管接收端各自解码方言值（点名铸造 23 个文件）；名为 workspaceRef 的不打品牌字段分三类记进普查；删除没有读者的 `resolveWorkspaceRef`（一处不可达的边角）；只在类型上；实现 `0fb3eff77` + CI 修复 `92bf8e269`（品牌守卫改用 census.ts 的语料缓存，分片 2/4 跑完；CI run 50580939153 全绿） | `architecture/rfc726-workspace-ref-brand-boundary`（普查 19 个入口、推迟 47 项、点名铸造 23、记录按声明与字段认、品牌作类型实参与行内 import 类型算铸造，T2 的盲点写在文件头，各有负对照）、托管 run-script 请求的冻结路径；RFC-724 / 725 对拍、REST 金样与 MCP 面两个引擎不变；覆盖：T1 指定文件（另加 15 个 TE 文件），T2 全 src |
 | W5 第三步 | [RFC-729](../RFC-729-development-automation-references/proposal.md) | 开发自动化的参与方与冲突合并的引用品牌：员工案例工作区、变更候选、候选交付与冲突合并工作区效果的 33 个成员带品牌（基线是仓库引用、`push` 的来源是仓库或冲突场景之一），删除没有生产调用方的 `discard`，交出带品牌的冲突合并参与方；开发自动化的七个端口改为参与方的 `Pick`，铸造收拢到场景布局文件（应用根是唯一的字符串入口）、存储 JSON 的解码与本地动作场景；借来的宿主工作区带品牌；推迟清单 47 → 13；只在类型上；实现 `3655e2b05`（CI run 50604258846 全绿） | `architecture/rfc726-workspace-ref-brand-boundary`（T3 七个端口与 14 个接缝、场景函数的调用算铸造并钉住参数、两种品牌并用只许 `push`，各有负对照）、RFC-495 ④ / RFC-496 ⑤ 的闭合 import 集合只许类型 import；开发自动化与托管的案例工作区 / 候选 / 交付 / 冲突用例两个引擎不变；覆盖：T1、T3 指定文件（T3 点名 21 个声明），T2 全 src；余项：推迟清单 13 项与七处托管闭包 → §4.3 |
-| W4-E5 第一步 | [RFC-730](../RFC-730-workspace-insight-snapshot-participants/proposal.md) | workspace-insight 的快照参与方与叙述运行参与方：task-execution 的洞察任务快照查询（节点运行与叙述按需取，包装作用域只读它问的那条）替代四种任务读取，runtime-management 的系统运行时快照参与方替代 bootstrap 的解析闭包（WI → RM 的边用上），source-control 的内容视图带快照标识、索引改走不透明能力，叙述的模型运行走 task-execution 交出的叙述运行参与方；无 schema、无 API 变化，有意的行为变化两处（运行中任务的调用图索引随内容快照刷新、别的任务的节点运行 id 查包装作用域答 404）；运行中任务的标识每根 5 秒内只读一次、不取可选锁，终态按 generation 作键；实现 `0d3d1c834`（CI run 51216503571 除依赖审计门报无关的新公告外全过，后继 `cdfe38c74` 的 run 51223827487 全绿） | `architecture/rfc730-workspace-insight-snapshot-participants-boundary`（WI 不 import 系统代理运行族、应用层没有宿主路径，类型 / 动态 / 相对 import 都算，路由只许 `requireOperator`，各有负对照）、`rfc730-workspace-insight-snapshot-participants`（两个引擎：快照、刷新、复用窗口、404、失败文本）、`call-graph-worktree`、RFC-709 两份守卫改锚点；任务路由金样与 MCP 面两个引擎不变；覆盖：全 src（守卫认的是退役的形状与 `indexRoot` 这个名字，边界见 2026-12-22 对账 F62）；余项：第二步 → §5 |
+| W4-E5 第一步 | [RFC-730](../RFC-730-workspace-insight-snapshot-participants/proposal.md) | workspace-insight 的快照参与方与叙述运行参与方：task-execution 的洞察任务快照查询（节点运行与叙述按需取，包装作用域只读它问的那条）替代四种任务读取，runtime-management 的系统运行时快照参与方替代 bootstrap 的解析闭包（WI → RM 的边用上），source-control 的内容视图带快照标识、索引改走不透明能力，叙述的模型运行走 task-execution 交出的叙述运行参与方；无 schema、无 API 变化，有意的行为变化两处（运行中任务的调用图索引随内容快照刷新、别的任务的节点运行 id 查包装作用域答 404）；运行中任务的标识每根 5 秒内只读一次、不取可选锁，终态按 generation 作键；实现 `0d3d1c834`（CI run 51216503571 除依赖审计门报无关的新公告外全过，后继 `cdfe38c74` 的 run 51223827487 全绿） | `architecture/rfc730-workspace-insight-snapshot-participants-boundary`（WI 不 import 系统代理运行族、应用层没有宿主路径，类型 / 动态 / 相对 import 都算，路由只许 `requireOperator`，各有负对照）、`rfc730-workspace-insight-snapshot-participants`（两个引擎：快照、刷新、复用窗口、404、失败文本）、`call-graph-worktree`、RFC-709 两份守卫改锚点；任务路由金样与 MCP 面两个引擎不变；覆盖：全 src（守卫认的是退役的形状与 `indexRoot` 这个名字，边界见 2026-12-22 对账 F62）；余项：第二步 → §5；落地后第一次全量夜跑 51283027703（`ff36f6e19`）16 个分片过 15 个，唯一失败是与它无关、已登记的 `rfc398-rfc349-finalize` 的 CLI 挂起（`docs/audit-backlog.md`）；第一次 macOS 夜跑待补 |
 | — | **2026-12-22 对账**（[review-2026-12-22](./review-2026-12-22.md)） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
+| W4-E8 收口 | [RFC-732](../RFC-732-code-capability-merge/proposal.md) | 兼容岛 `code-capability` 物理并入 development-automation：57 个文件按分层落进 `capability-templates/` 与 `code-history/` 两个族目录，7 个入口合并或删除，物理模块 19 → 18，全部是目标上下文；一个模块可以有多个持久化 owner——两个旧标签保留、对新表关闭，契约摘要不变、没有新的 schema 历史版本；并入后同一模块里的重复与没有生产读者的导出收掉；登记 development-automation → resource-catalog 的必需边（110 → 111）；对外不变；实现 `0c6f5235f`、`379b46b64`、`526444634`（CI run 51285020055 的 26 个作业全过，macOS Playwright e2e 两次没分到 runner，待后继的同名作业） | `rfc732-code-capability-merge-boundary`（目录不回来、生产 import 不解析到它、不是模块的 owner 只有两个标签、标签下恰好十四张表、族的定义在每一层都认得出来，各有负对照）；`rfc308`、`rfc349`、`rfc655` 与 `rfc310-architecture-lock` 的退役棘轮改按族找文件（`architecture/capabilityFamilies.ts`）；覆盖：全 src（目录与 import）、本模块（族）；族外名字中性的新文件要手工登记；余项：无（五件产品事项等用户，见其 proposal §3） |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -1358,6 +1359,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   RFC-680（S17 第十三批，2026-12-09）清偿这 4 条（模块账本 6 → 2），`RFC-294 W4-E8` 出表归属门的开放后继词表。
   兼容岛在 RFC-660～679 期间多了 4 个文件（RFC-667、670、672 的 owner 贡献，63 → 67 个文件）：此后能放进 development-automation 的 owner 贡献不再放进 code-capability。
   2026-12-22：物理并入的调研完成（今天 64 个文件、7,281 行），由 [RFC-732](../RFC-732-code-capability-merge/proposal.md) 承担：两个家族目录进 development-automation 的各层，两个持久化 owner 的名字保留、不再收新表，因此不动 schema 历史版本；模块目录 19 → 18，全部是目标上下文。
+  2026-12-23：Done（`0c6f5235f`、`379b46b64`、`526444634`），E8 关闭。
 - **E9 digital-employee / event-center / execution-contract**（2026-11-03 路由部分由 [RFC-436](../RFC-436-module-inbound-http-bindings/proposal.md)
   Done，`3cb987341`：两个 HTTP 绑定归入各自模块 `inbound/http`，句柄合同留在 `application/ports`；XC 兼容 seam 仍开放）：在 RFC-361/365/368 已落切片之上，完成路由到 public command / query、
   Event observer 进入生命周期程序、XC 对 legacy agent / workflow / scriptRun 的兼容 seam 退役。
@@ -1685,8 +1687,8 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 | --- | --- | --- |
 | 1 | 只改测试的收紧（review-2026-12-22 R49、R50、R52～R55） | **已提交（2026-12-22 两次：`5810e190e`，以及守卫共用一份语料的 R50 第二步；记录见表后）**。owner：RFC-294，直接提交、不立 RFC。夜间两条红（RFC-714 的 PostgreSQL 用例、RFC-711 的守卫）、RFC-710 / 711 负对照的内存、引用品牌与 workspace-insight 两个偏窄的守卫、`rfc712` / `rfc713` 的负对照、RFC-715 的两条用例、RFC-698 的运行期断言、RFC-653 的下限 |
 | 2 | AC-16 / AC-17 的证据（R48） | **已完成（2026-12-23，`09288b54a`、`ff36f6e19`，CI 见表后）**：逐分句的对照见 [acceptance-ac16-ac17-2026-12-22.md](./acceptance-ac16-ac17-2026-12-22.md)，记录见表后。owner：RFC-294，直接提交、不立 RFC；含托管恢复按阶段的进程击杀与分组成员镜像回收的对拍 |
-| 3 | W4-E8：code-capability 并入 development-automation（RFC-732） | 在 RFC-730 之后（已满足）；与 development-automation 的在制改动逐文件避让 |
-| 4 | W9-D 第一步（[RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md)，§4.6） | 在 RFC-732 之后；2026-12-23 立项，设计门待做 |
+| 3 | W4-E8：code-capability 并入 development-automation（[RFC-732](../RFC-732-code-capability-merge/proposal.md)） | **已完成（2026-12-23，`0c6f5235f`、`379b46b64`、`526444634`）**，见 §1.2 |
+| 4 | W9-D 第一步（[RFC-733](../RFC-733-end-state-and-top-level-folders/proposal.md)，§4.6） | 前置 RFC-732 已落地；2026-12-23 立项，设计门进行中，八步在含 RFC-732 的 `main` 上重放过 |
 | 5 | W9-D 收口（RFC-734，§4.6） | 1～4 与 W4-E5 第二步全部完成之后，含 AC-18 |
 | 等用户 | W4-E5 第二步：持久、可取消的叙述作业（RFC-731） | 用户可见的产品选择；不挡 1～4。第 5 项要求它完成，或由用户裁定移出必选范围 |
 | 不归本线 | 发布升级夜跑在 Windows 上恒为浅克隆（RFC-705 的 `69b8b871a`） | 待用户指定谁来修。分片 2/4 的估算与并发上限不必再动：R50 第二步之后，两个语料单元合计峰值由 14～16 GB 降到 7～8 GB（见表后） |
@@ -1705,6 +1707,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 - **两个偏窄的守卫**：引用品牌与 workspace-insight 的改法见各自守卫的文件头与 RFC-726、730 的 design；review 的七种写法（B1～B5、N1、N2）各自被抓。R52 的写法落实时再细分一步：说位置的名字（`path`、`dir`、`root` 等）逐个成员列出相对于什么（71 个），其余按名字入词表（180 个）——
   只按名字收 `path`、`root` 会让 B1 那样的改名通过。
 - **`rfc712`、`rfc713`** 的两类判断抽成函数并喂伪造源码；**RFC-715** 见其 design §9 的补记；**RFC-698** 见 §3 S20；**RFC-653** 的下限 651 → 654。
+- **夜间核实**（2026-12-23，全量夜跑 51283027703，`ff36f6e19`）：RFC-714 的用例两个引擎都过（此前三晚连续失败的就是它），RFC-711 最慢的负对照 0.09 秒；16 个分片过 15 个，唯一失败是已登记的 `rfc398-rfc349-finalize` 的 CLI 挂起。macOS 夜跑（RFC-711 的另一半证据）待补。
 - **顺带修了 RFC-712 的一条负对照**（`rfc712-real-provider-switch`，迁移层）：放行时机由“源已冻结”改为“源快照已取”，并让在途工具成为唯一的写者。此前机器忙时写可能赶在快照之前、照常被复制，对照什么也没证明
   （本机 9 次里 4 次因此失败，改动前后的代码都出现）。
 
@@ -1716,8 +1719,8 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
   SQLite 自己回滚了事务之后（例如库写满）再发 `ROLLBACK`，原因被换成“no transaction is active”——业务事务与升级的几处手写事务都是。业务事务那一处还收掉没提交成的 `COMMIT` 留下的事务。
 - **仍弱的地方**列在该文 §9，不当作已覆盖。
 - **CI**：run 51273324941（`ff36f6e19`，`mode=full`）里后端各作业全绿，新用例在两个引擎上都跑过（核心四个分片、PostgreSQL 作业、迁移分档含托管恢复的击杀矩阵）；分片 2/4 单个单元的峰值 3.1 GB。唯一没跑成的是 macOS 端到端：两次都没有分到机器
-  （0 步，注记写明 GitHub 的 macOS arm64 容量不足），与提交无关，由下一次推送的同名作业补上。AC-16、AC-17 据此在 §8 核销。
-- **核销之后又查出并修掉的一处**（2026-12-23，RFC-733 的调研顺带发现）：节点重试与工作流同步都以一次恢复收尾，而恢复才问工作区还在不在。于是对已完成、工作区已回收 / 正在回收 / 目录已消失的任务，用户拿到 410 / 409 时任务已经变了——
+  （0 步，注记写明 GitHub 的 macOS arm64 容量不足），与提交无关；后继 `480c359b7`（run 51285020055）的同名作业两次也没分到 runner，仍待后继补上。AC-16、AC-17 据此在 §8 核销。
+- **核销之后又查出并修掉的一处**（2026-12-23，`97d2f48ed`，RFC-733 的调研顺带发现）：节点重试与工作流同步都以一次恢复收尾，而恢复才问工作区还在不在。于是对已完成、工作区已回收 / 正在回收 / 目录已消失的任务，用户拿到 410 / 409 时任务已经变了——
   重试留下 `interrupted` 与一条假尝试（被点的行带存量基线时是 `failed`），同步还把新定义写了进去。改为先问同一道门（`assertResumableWorkspace`，错误码不变），拒绝时任务原样不动；用例在 `rfc359-w10-resume-admission-parity` 与 `rfc109-sync-task-workflow`，两个引擎。
 
 <details>
@@ -1935,7 +1938,8 @@ AC-15 的用例见各后继的 design（S20 七族 §8、RFC-711～714），AC-1
 - [x] S20 七族分别满足 §3 退出门（2026-12-16：RFC-697、698、699、706、709、710、711 Done；账本 `pending` 为空，R40 的普查口径 `43616370` 下普查与账本逐条相等）；
 - [x] S21 业务规则归位（2026-12-18：RFC-719、RFC-720 Done；余项按 §3 S21 的“余项与 owner”交 W9-C2 与 run-observability）；
 - [x] W9-E（2026-12-18，RFC-715～718）、W9-C2（2026-12-18，RFC-721～723）、W5（2026-12-20，RFC-724～729）按退出门完成（2026-12-22 对账复核成立；W5 的余项见 §4.3）；
-- [ ] W4-E5 第二步（RFC-731，等用户的产品回答）与 W4-E8（RFC-732）完成，再完成 W9-D 最终收口（RFC-733、RFC-734）。W8 仍为另行批准的可选能力；
+- [x] W4-E8（2026-12-23，RFC-732）；
+- [ ] W4-E5 第二步（RFC-731，等用户的产品回答）完成，再完成 W9-D 最终收口（RFC-733、RFC-734）。W8 仍为另行批准的可选能力；
 - [ ] design §14 的终局判据全部成立（含 2026-11-09 新增的 5 条）；
 - [x] AC-15～AC-17 的 §7.1 场景逐项有证据，未覆盖的失败分支明确留作缺口（2026-12-23：AC-15 见各后继的 design，AC-16、AC-17 见 [acceptance-ac16-ac17-2026-12-22.md](./acceptance-ac16-ac17-2026-12-22.md)，仍弱的地方在该文 §9）；
 - [ ] 在途 task、历史行、API / MCP / WS 兼容与完整 E2E 有证据；

@@ -9,9 +9,11 @@
    所以 `openDb` 与 `bindSqliteClient` 的第一个参数是活 schema，由 bootstrap 交。不把整个客户端放进 `bootstrap/`：16 个模块文件与 8 个平台文件要用它。
 3. **epoch-1 的准入协议离开生产**：`schemaAdmission.ts` 与 `platform/persistence/sqliteMigrator.ts` 自 RFC-395 起没有生产调用者，生产只借用其中三个小东西（一个类型、一个走不到的分支里的错误类、一个读迁移链的函数）。两个文件进 `tests/helpers/epoch1Protocol/`，三个小东西各归使用者。
 4. **统计 Worker 的入口归 `bootstrap/`**：它要绑定活 schema，而绑定只能由装配做。构建脚本与二进制入口清单随之改名。
-5. **任务状态只留一个写者**：删掉的不只是没有调用者的三个函数，而是 `infrastructure/taskLifecycle.ts` 的整个任务一半——测试改走生产路径之后，它最后一个生产调用者（仓库准备失败时的 `failed`）也能用生产的端口。
+5. **任务状态的通用写者只留一个**：删掉的不只是没有调用者的两个函数与一个分支，而是 `infrastructure/taskLifecycle.ts` 的整个任务一半——测试改走生产路径之后，它最后一个生产调用者（仓库准备失败时的 `failed`）也能用生产的端口。
+   取消、恢复、准备重试、节点重试、工作流替换、关停、人工门与工作组房间在各自事务里的直写（七个文件十处）不动，仍由 `scheduler-audit-s14-tasks-status-blind-write-inventory` 逐处登记。
 6. **测试跟着生产路径走**：13 个测试文件逐个说明保护什么、今天由哪个生产函数承担，改为驱动那个函数，并各用一处生产变异证明抓得到（§2.4）。
 7. **引用的品牌只借不造**：collaboration 的两个成员取 task-execution 合同里的品牌类型（它与 source-control 之间没有边）；development-automation 直接收 source-control 的位置参与方；resource-catalog 没有那条边，声明自己需要的一个方法，由参与方满足。
+   例外：development-automation 自己的端口把引用存成字符串，因此多三处解码（`infrastructure/crewstation/` 的 `crewstationEvidence.ts`、`crewstationVerification.ts`、`crewstationWorkspace.ts`），逐处登记在品牌守卫里。
 8. **顶层名单进守卫**：`src/` 顶层恰好是八个名字，RFC-734 缩到五个；`bootstrap/` 之外只有 `main.ts` 可以 import 它。以后“旧目录不得回来”只靠这一条，不再逐个目录写守卫。
 9. **八个提交、一次验证、一起推送**（plan §1）。
 
@@ -22,7 +24,7 @@
 | 1.1 入口层             | `cli/` 14 个文件 2,507 行、`main.ts` 553、`server.ts` 892、`embed*` 303 | 目标树多一层**入口**：顶层恰好是 `bootstrap/ cli/ main.ts modules/ platform/`   | 顶层名单 8 → 5（守卫）；`cli/` 里自己开数据库的文件 2 → 0                                                                      |
 | 1.2 操作目录           | 586 个声明：159 个描述符、423 个 `compatibility`、4 个别名              | `compatibility` 是**常驻形态**，改名 `route`；描述符只在值得的地方要求          | MCP 工具绑定的非描述符操作：冻结名单 75 条，只减不增；“债”的字样与 `legacy-http.` 前缀为 0                                     |
 | 1.3 转出与闲置导出     | 189 个纯转出文件；没有生产读者的导出 6,190 个                           | 转出只许出现在合同与装配的位置；闲置导出只数两类真有代价的                      | `counts.json` 三项只减不增：位置之外的转出文件 21 → 0、生产里已死的导出 513 → 0、没人用的第二个名字 890 → 0                    |
-| 1.4 守卫退役           | 512 行登记，没有退役条件                                                | 每行一个结构化的 `keep`：长期的指向不变量，临时的写保护对象、退役条件与替代证据 | 没有 `keep` 的行 → 0；退役条件已满足而还在的行 = 0，由登记表自己的守卫判                                                       |
+| 1.4 守卫退役           | 513 行登记，没有退役条件                                                | 每行一个结构化的 `keep`：长期的指向不变量，临时的写保护对象、退役条件与替代证据 | 没有 `keep` 的行 → 0；退役条件已满足而还在的行 = 0，由登记表自己的守卫判                                                       |
 | 1.5 测试边界（D20）    | 3,429 个测试文件里 2,015 个 import 模块内部，569 个伸进两个以上模块     | 测试可以 import 它所测模块的内部；伸进第二个模块的要计数                        | `tests-reaching-into-two-modules` 从 569 起只减不增                                                                            |
 | 1.6 `*Entry.ts`（R44） | 11 个，全在 collaboration 的 `infrastructure/`                          | 保留这种形态，形状可查                                                          | 守卫：只有 import、构造依赖与一次转交；`*Entry.ts` 之外调用本模块用例的 infrastructure 文件不超过今天的数（调研数得 59），只减 |
 
@@ -72,7 +74,7 @@
 
 ### 2.3 没有生产读者的转出与不可达文件（T3）
 
-- **转出**：7 个里 2 个已在 T1 删除；其余 5 个（`modules/{knowledge-evolution,run-observability}/composition.ts` 等）之所以存在，是因为一条测试要求每个 owner 的 `composition.ts` 里都有 `schemaContribution` 这个词，而装配读的是 `composition/schema.ts`。
+- **转出**：基线的 7 个里 1 个随兼容岛并入（RFC-732）消失、2 个已在 T1 删除；其余 4 个（`modules/{knowledge-evolution,run-observability}/composition.ts` 等）之所以存在，是因为一条测试要求每个 owner 的 `composition.ts` 里都有 `schemaContribution` 这个词，而装配读的是 `composition/schema.ts`。
   删除它们，并去掉另外 14 个 `composition.ts` 里同样没有读者的一行；那条测试改为断言相反的事：谁也不再转出第二次。
 - **不可达**：`aw-inventory-dump.mjs` 其实可达——它由子进程载入，不是 import；门认识“进程载入的资产”，由载入它的代码钉住，带两条负对照。`standbyExecutionAuthority.ts`、`postgresqlTaskLifecycleTransaction.ts` 只有测试在用 → `tests/helpers/`；
   `submitTaskContinuation.ts` 是一行转交 → 删除。上限 4 → 0，名单与维持名单的机关一并删去。
@@ -107,7 +109,7 @@
 
 - **两个裸引用成员**：`BoundGate(input).scopeRoot` 与 `PortArtifactReadRequest.fallbackWorkspaceRef` 带上品牌（存的空串 `''` 仍是合法值，行为不变），`rfc726-workspace-ref-brand-boundary` 的推迟清单 13 → 11，余下的都不是引用。任务里代理的一次运行只归档、不读，它的 `read` 包装没有读者，删去。
 - **托管的位置闭包**：十个 `locate` / `reference` 闭包与一处直接调用，七个接收方。development-automation 的四个直接收 `WorkspaceLocations`；resource-catalog 的三个里，插件代次声明一个 `reference(owner, path)`，MCP 诊断根本不需要位置——它问的是一次会话，与运行器给那次会话的引用比较。
-  `cs-workspace:` 这种写法只留在 source-control，新守卫钉住。没有行为用例的 `composeCrewStationDevelopmentEvidence` 补上（`rfc733-hosted-development-locations`，两个引擎，六处变异全抓到）。
+  只留一个闭包：`execution.hostedAgents.reference`，RFC-725 的守卫钉着它。`cs-workspace:` 这种写法只留在 source-control，新守卫钉住。没有行为用例的 `composeCrewStationDevelopmentEvidence` 补上（`rfc733-hosted-development-locations`，两个引擎，六处变异全抓到）。
 
 ## 3. 计数
 
@@ -115,7 +117,7 @@
 | -------------------------------------- | --- | --- |
 | `src/` 顶层                            | 10  | 8   |
 | `unreachable-production-files`（上限） | 4   | 0   |
-| 没有生产读者的转出文件                 | 7   | 0   |
+| 没有生产读者的转出文件（RFC-732 之后） | 6   | 0   |
 | 引用品牌的推迟清单                     | 13  | 11  |
 | 转移表守卫看到的写入点                 | 49  | 54  |
 
@@ -124,7 +126,7 @@
 - **规则等价**：11 处植入（路由开客户端、路由只取类型、`platform/http|mcp|websocket`、`server.ts`、domain、composition、application、engine、公开合同）在改动前后报出同样的错误；205 个改过的路径写法与 3,844 个 import 写法逐个比对，说得更多的 70 个只多出本来就在 `platform/persistence/sqlite/` 的 17 个文件。
 - **生产变异**：§2.4 每行至少一处；六处托管位置的变异。
 - **托管对拍**：七个接收方 × 19 种引用 × 每个操作，改动前后 592 行。
-- **读源码文本的用例**：守卫登记表不全，705 个读源码文本的用例全跑一遍；`test-suite-policy` 每次搬迁都跑。
+- **读源码文本的用例**：守卫登记表不全，705 个读源码文本的用例文件全跑一遍；`test-suite-policy` 每次搬迁都跑。
 - **二进制**：构建一次、用自己的数据目录启动，统计与维护两种 Worker 都在其中运行。
 
 ## 5. 行为差异（全部）

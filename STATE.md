@@ -52,21 +52,22 @@
 
 - **依据**（只读 subagent 的调研，八步都在 scratch 副本里实做、可在后来的提交上重放）：目标树之外还剩 `db/`、`config/`、`cli/` 与顶层几个文件，终态一直只有要求、没有定义；任务状态有两份写入实现，旧的一份只剩一个生产调用者，却有 13 个测试文件靠它。
 - **裁定**（design §0、§1）：顶层最终只有 `bootstrap/ cli/ main.ts modules/ platform/`；操作目录的 `compatibility` 改认作常驻形态；闲置导出只数真有代价的两类；守卫登记表加可核对的退役条件；测试伸进第二个模块的只减不增；`*Entry.ts` 保留、形状可查。本 RFC 只执行不需要再裁定的部分。
-- **下一步**：设计门（派生只读 subagent，只审功能）；实现在 RFC-732 落地后的 `main` 上重放。
+- **下一步**：设计门进行中（派生只读 subagent，只审功能）；八步已在 `480c359b7`（含 RFC-732）的副本上重放过，没有一处要手工改。
 
-## 2026-12-22 RFC-732 code-capability 兼容岛并入 development-automation（RFC-294 W4-E8 收口）（In Progress；`design/RFC-732-code-capability-merge/`）
+## 2026-12-22 RFC-732 code-capability 兼容岛并入 development-automation（RFC-294 W4-E8 收口）（Done；`design/RFC-732-code-capability-merge/`）
 
 - **依据**（只读 subagent 的调研，HEAD `8b9c918c7`，整批搬迁在 scratch 副本里实做、两个引擎跑过用例）：代码能力模板与归档的代码历史仍在用，报告、表归属与操作 id 早已算在 development-automation 名下，余下的是物理目录与一处测试约定。
 - **裁定**（design §0）：两个族目录；两个持久化 owner 的标签保留、对新表关闭（改名要 14 个历史版本、每个库多约 35 MB，且旧二进制打不开）；编解码从 domain 拆到 infrastructure；登记 development-automation → resource-catalog 的必需边；守卫改为找两个族并新增一条；两个提交（先搬迁、后清理）、一次验证。
 - **设计门**（派生只读 subagent，只审功能，两个提交在 scratch 副本里整批实现）：通过，没有阻断项。四条应修已折入：两处守卫认不出改了名的 schema 文件、兼容岛的文件集只能有一处定义、`DE-12` 不能删行、摘要与快照要有用例钉住。
-- **实现**：两个提交一起推送；清理里另加两处——会写的模板上游从只读的历史查询里搬出、矩阵格的就绪判断归 `code-history`。下一步：主 CI。
+- **实现**：`0c6f5235f`（搬迁）、`379b46b64`（清理）、`526444634`（折入实现门的发现），一起推送；清理里另加两处——会写的模板上游从只读的历史查询里搬出、矩阵格的就绪判断归 `code-history`。
+- **实现门**（派生只读 subagent，只审功能）：通过，两个引擎各 381 个请求、之后的表、契约摘要与新旧互开都没有差别；两个守卫比并入前窄（退役写者的棘轮按旧目录点名、族的定义只列四种层），已补齐并带负对照。主 CI run 51285020055（`480c359b7`，完整档）有机器可跑的 26 个作业全过，macOS Playwright e2e 两次都没分到 runner（GitHub 的 arm64 容量注记），待后继的同名作业；windows-platform 与维护 soak 全绿。
 
 ## 2026-12-22 RFC-294 独立对账（`design/RFC-294-backend-layered-target-architecture/review-2026-12-22.md`）
 
 - **到期与范围**：2026-12-16 对账分隔行之后的第 20 个后继 RFC-730 收口时到期，随即执行；源码基线 `0d3d1c834`。由一个没有实施被抽查后继的只读 subagent 起草（只给源码与问题），本会话抽核关键结论后落档；本文只改文档。范围：RFC-711～730（S20 收尾、提供方切换三批、W9-E、S21、W9-C2、W5、W4-E5 第一步）。
 - **结论**：20 个后继的退出门按源码与实测都成立，没有提交抬高门计数，越 DAG 的 offered 边到 0；design §14 的 23 行 22 行达标，未达的是减速带上限（RFC-653 的下限落后 3 个）。发现 F58～F68：AC-16 / AC-17 五行没有对照也没有 owner；两个后继的夜跑从落地起就红、没有登记；分片 2/4 的内存峰值由 RFC-710 的守卫稳定抬高 1.4～3.7 GB；W5 退出门的改写没有登记；两个守卫比标题窄；RFC-715 的修复只钉住一半；W9-D 的终态没有定义。
 - **裁定**（R48～R58，见该文 §0）：采纳，三处不同——AC-16 / AC-17 的证据不另立 RFC，直接以只加用例的提交补；RFC-653 的下限收紧到 654，但不改成“落后即红”；发布升级夜跑的 Windows 浅克隆来自 RFC-705，本会话不代改。进度从此只写在 RFC-294 plan 的 §1.2 与 §5。
-- **下一步**（plan §5）：只改测试的收紧（夜间两条红、两个守卫的负对照内存、两个偏窄的守卫、RFC-715 的两条用例、RFC-698 的断言、下限；已提交，记录见 plan §5；其后按 runner 的内存复量，查清分片 2/4 的主因是守卫各留一份语料，已改为共用）→ RFC-732（W4-E8，code-capability 并入 development-automation；设计门可同时进行）→ AC-16 / AC-17 的证据（已完成，逐分句的对照见 [acceptance-ac16-ac17-2026-12-22.md](design/RFC-294-backend-layered-target-architecture/acceptance-ac16-ac17-2026-12-22.md)；顺带修了四处失败不留真正原因的诊断缺口，以及重试 / 同步在工作区已不在时先改任务再拒绝的缺陷）→ W9-D 第一步 RFC-733 → 收口 RFC-734。下一次对账不晚于 2027-01-05。
+- **下一步**（plan §5）：只改测试的收紧（夜间两条红、两个守卫的负对照内存、两个偏窄的守卫、RFC-715 的两条用例、RFC-698 的断言、下限；已提交，记录见 plan §5；其后按 runner 的内存复量，查清分片 2/4 的主因是守卫各留一份语料，已改为共用）→ RFC-732（W4-E8，code-capability 并入 development-automation；已完成）→ AC-16 / AC-17 的证据（已完成，逐分句的对照见 [acceptance-ac16-ac17-2026-12-22.md](design/RFC-294-backend-layered-target-architecture/acceptance-ac16-ac17-2026-12-22.md)；顺带修了四处失败不留真正原因的诊断缺口，以及重试 / 同步在工作区已不在时先改任务再拒绝的缺陷）→ W9-D 第一步 RFC-733 → 收口 RFC-734。下一次对账不晚于 2027-01-05。
 - **待用户**：RFC-731（W4-E5 第二步：可取消、可续的叙述作业）的七个产品默认值；发布升级夜跑的 Windows 浅克隆由谁修；R31——CI 环境性红格的 owner。
 
 ## 2026-12-16 RFC-294 独立对账（`design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md`）

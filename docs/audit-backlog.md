@@ -55,6 +55,8 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
 2026-12-17：RFC-714 提交 `6a193de4` 的主 CI run 50025379397 与其记账提交 `7aa06a03` 的 run 50029463542（都是完整档）的 macOS Playwright e2e 都排队整 15 分钟、无 runner、0 步被取消（09:54:04 → 10:09:06、10:16:17 → 10:31:18），`full-ci` 记为 abandoned、`CI required` 随之红；两个 run 其余 26 个作业全过，期间 main 没有新提交（不是并发取消）。未重跑。同日其后 RFC-715 的 CI 修复 `84e80c53` 的 run 50108149387 同样（17:00:47 → 17:15:49，0 步、空 runner 名），其余 26 个作业全过；未重跑。
 
+2026-12-23：`ff36f6e19` 的主 CI run 51273324941（完整档）的 macOS Playwright e2e 两次尝试都没分到 runner（0 步、空 runner 名；注记 `The job was not acquired by Runner of type hosted even after multiple attempts`，附 macOS arm64 容量提示），其余作业全过；未再重跑，以后继提交的同名作业作后继证据。后继 `480c359b7` 的 run 51285020055 同样：两次都没分到 runner（08:19:04→08:34:06、08:35:24→08:50:25），其余 26 个作业全过。
+
 ## e2e `rfc396-graph-care-repair.spec.ts:411` 焦点断言间歇失败（2026-12-18，RFC-716 的 CI 顺带发现，归属 RFC-701 那段用例的作者会话，未修）
 
 - **现象**：主 CI run 50221215645（提交 `c4135b15`）的 Playwright e2e（Ubuntu 3/4）里这条用例连同重试两次失败：`:964` 等焦点回到“补充 MR 观察”按钮超时（15 秒）。
@@ -102,6 +104,8 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - **现象**：`c3c5dc0d`（只改文档）的主 CI run 50246538105（完整档）里 Backend migration tests（ubuntu-latest 分片 4/8）唯一的失败：`packages/backend/tests/rfc398-rfc349-finalize.test.ts` 的“v0.19.2-unwritten: CLI status/finalize route to epoch-1 adapter and never emit v2”超时（180,000 ms）；同一文件其余 32 条都过，最长 11.9 秒。
 - **证据**：这条用例依次起 `db migration status|finalize <id> --json` 两个 CLI 子进程，等子进程退出之后才读它们的输出，所以超时时日志里没有子进程的任何输出，挂在子进程还是夹具上从日志分不出。同一份代码（`f33cb027`，与 `c3c5dc0d` 只差文档）的 run 50232155000 里这条 16.5 秒通过，之后 `70348108` 的 run 50266849423 里 25.6 秒通过；此前 7 个完整档的 run（`d3b5397a`、`7b233fff`、`84e80c53`、`e099449f`、`72e668f6`、`c4135b15`、`b53bb698`）里四个版本的这条用例都在 2.9～23.4 秒内通过。
 - **归因**：不归 `c3c5dc0d`（只有文档）；间歇性挂起，根因未查明，owner 待定（RFC-398 / RFC-349 发布等价用例的维护方）。不算通过、未重跑。
+- **再现（2026-12-23，全量夜跑 run 51283027703，`ff36f6e19`，分片 3/16 唯一的失败）**：同一文件的“v0.19.2: CLI status/finalize route to epoch-1 adapter and never emit v2”挂满 180 秒，其余 32 条都过，最长 11.3 秒。这次多两条线索：bun 没有报它回收过子进程（日志里没有 `killed … dangling process`）；
+  别的单元 08:13:04 都已结束，此后到 08:15:07 用例超时，数据库服务端日志一行也没有，不像在等锁。挂在子进程退出、它的输出还是夹具收尾，仍分不出。与 12-18 那次同形，早于 `09288b54a` 对失败查询的改动，不归它。不算通过、未重跑。
 - **待办**（owner 待定）：让用例在超时之前杀掉子进程并打印它已有的输出（下一次能看到挂在哪一步），再查挂起。
 
 ## 发布升级夜间：Windows 校验的检出永远是浅克隆（表达式里的 `0` 为假），标签构建缓存不命中时旧版本用例全红（2026-12-18，RFC-719 的夜间顺带查清，归属待定，未修）
@@ -3179,7 +3183,7 @@ diagnostics"`；同族 v2/v3 则是正常的 `"Implement change"`。`ExecutionCo
 ## RFC-319 B85 起草期撞到的产品缺陷（2026-08-25）
 
 1. **【已修，记录在案】发行单二进制上 `backup` / `migrate` / `migration-report` / `package` 四条命令全部当场失败。**
-   见 `packages/backend/src/db/migrationsFolder.ts` 的文件头与
+   见 `packages/backend/src/platform/persistence/migration/migrationsFolder.ts` 的文件头与
    `packages/backend/tests/cli-embedded-migrations.test.ts`。留在这里是为了记住**它是怎么躲过所有门禁的**：
    源码树上跑的单测里 `Paths.migrationsDir` 是个真目录、`IS_EMBEDDED` 是 false，四条命令全绿；
    而二进制 smoke 只跑 `version`。与 RFC-311 P0-1（backup worker 在发行版 ModuleNotFound）同形。
@@ -3241,7 +3245,8 @@ diagnostics"`；同族 v2/v3 则是正常的 `"Implement change"`。`ExecutionCo
    **运维照着做，恢复回来的还是那个坏库**，而真正可用的旧备份被挤到后面。
    两个可选修法（未做）：①`rawCopyDb` 在 manifest 读不出代次时不产出「pre-migration」名义的备份；
    ②`formatDbCorruptionGuidance` 排序时跳过本次启动刚写出的那一份。
-2. **【低】`rawCopyDb` 对副本做的 `quick_check` 校验恒定失败、形同虚设。**
+2. **【低，已修 2026-10-12 `0f0b10bcc`】`rawCopyDb` 对副本做的 `quick_check` 校验恒定失败、形同虚设。**
+   （现在先拷完 `-wal`／`-shm` 再校验，没有 WAL 的光副本允许自建辅助文件；`rfc213-raw-snapshot.test.ts` 两条用例锁住。以下是当时的记录。）
    `rawDbSnapshot.ts:140-147` 校验时 staging 目录里只有 `db.sqlite`（`-wal`/`-shm` 在其后几行才拷），
    而 `quickCheckDbFile` 用只读连接打开（`db/integrity.ts:43`）；WAL 库缺 `-shm` 时只读打开必然
    `unable to open database file`。实测每次 pre-migration 备份都打一行

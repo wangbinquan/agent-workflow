@@ -1,6 +1,6 @@
 # RFC-732 code-capability 兼容岛并入 development-automation（RFC-294 W4-E8 收口）
 
-- **状态**：In Progress（2026-12-22 立项，同日设计门通过，记录见 design §7）。依据：只读 subagent 的调研（Q1～Q9，`file:line` 逐条，整批搬迁在 scratch 副本里实做并两个引擎跑过用例）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
+- **状态**：Done（2026-12-22 立项，同日设计门通过；2026-12-23 实现门通过、落地。实现 `0c6f5235f`（搬迁）、`379b46b64`（清理）、`526444634`（折入实现门的发现）；门的记录见 design §7、§8，验证与 CI 见 §9）。依据：只读 subagent 的调研（Q1～Q9，`file:line` 逐条，整批搬迁在 scratch 副本里实做并两个引擎跑过用例）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   本 RFC 只动架构（目录、owner 约定、守卫与内部重复），按授权记为已批准，取舍由本会话裁定（design §0），可推翻；不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan 的 W4-E8（“capability template 写入与历史查询并入 development-automation 后删除该兼容岛”，2026-12-09 对账 F39 / R27：E8 只剩物理并入）；承接
   [RFC-609](../RFC-609-capability-template-owner-designated-adapter/proposal.md) design §5 记下的两条路。
