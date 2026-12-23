@@ -104,26 +104,26 @@ describe('RFC-349 runtime registry provider operations', () => {
       'src/modules/runtime-management/application/runtimeRegistry.ts',
       'src/modules/runtime-management/application/runtimeManagement.ts',
       'src/modules/runtime-management/domain/runtimeProfile.ts',
-      'src/modules/runtime-management/infrastructure/http/runtimeRoutes.ts',
-      'src/modules/runtime-management/infrastructure/http/runtimesRoutes.ts',
+      'src/modules/runtime-management/inbound/http/runtimeRoutes.ts',
+      'src/modules/runtime-management/inbound/http/runtimesRoutes.ts',
     ]) {
       const text = source(path)
       expect(text).not.toContain("from '@/platform/persistence/sqlite/")
       expect(text).not.toContain("from 'drizzle-orm'")
       expect(text).not.toContain('bun:sqlite')
     }
-    expect(source('src/modules/runtime-management/infrastructure/http/runtimeRoutes.ts')).toContain(
+    expect(source('src/modules/runtime-management/inbound/http/runtimeRoutes.ts')).toContain(
       'await deps.list({',
     )
-    expect(
-      source('src/modules/runtime-management/infrastructure/http/runtimesRoutes.ts'),
-    ).toContain('readonly profiles: RuntimeProfileCommands')
+    expect(source('src/modules/runtime-management/inbound/http/runtimesRoutes.ts')).toContain(
+      'readonly profiles: RuntimeProfileCommands',
+    )
     expect(source('src/modules/runtime-management/application/runtimeManagement.ts')).toContain(
       'await registry.resolveRuntimeByName(rtParam)',
     )
     for (const path of [
-      'src/modules/runtime-management/infrastructure/http/runtimeRoutes.ts',
-      'src/modules/runtime-management/infrastructure/http/runtimesRoutes.ts',
+      'src/modules/runtime-management/inbound/http/runtimeRoutes.ts',
+      'src/modules/runtime-management/inbound/http/runtimesRoutes.ts',
     ]) {
       expect(source(path)).not.toContain("from '@/services/")
       expect(source(path)).not.toContain("from '@/platform/runtime-registry/")

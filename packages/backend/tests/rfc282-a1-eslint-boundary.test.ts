@@ -48,7 +48,11 @@ describe('RFC-282 A1 — runtime fence (new patterns)', () => {
   for (const [probe, specifier] of [
     [`${RM}/infrastructure/rfc282-a1-mutation-probe.ts`, './drivers/opencode/inlineConfig'],
     [`${RM}/infrastructure/local/rfc282-a1-mutation-probe.ts`, '../drivers/opencode/inlineConfig'],
-    [`${RM}/infrastructure/http/rfc282-a1-mutation-probe.ts`, '../drivers/claudeCode/spawn'],
+    [`${RM}/infrastructure/local/rfc282-a1-mutation-probe.ts`, '../drivers/claudeCode/spawn'],
+    [
+      `${RM}/inbound/http/rfc282-a1-mutation-probe.ts`,
+      '../../infrastructure/drivers/claudeCode/spawn',
+    ],
     [`${RM}/composition/rfc282-a1-mutation-probe.ts`, '../infrastructure/drivers/opencode/spawn'],
     [
       `${RM}/application/ports/rfc282-a1-mutation-probe.ts`,

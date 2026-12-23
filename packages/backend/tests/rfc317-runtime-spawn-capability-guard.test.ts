@@ -15,8 +15,8 @@
 // 开始读这两个字段，任何 `settings:write` 调用方就立刻拿到一条未经校验的 argv / env 通道。
 //
 // 本文件两层：①行为——两条请求体通道各自 400 且**没有 spawn 发生**（用 spy smoke 证明，
-// 光看状态码分不出「拒绝了」与「跑完才拒绝」）；②源码棘轮——HTTP 绑定（RFC-641 起是各模块的 inbound/ 与
-// infrastructure/http，`src/routes` 已清空）与运行时管理的应用文件里，每一处
+// 光看状态码分不出「拒绝了」与「跑完才拒绝」）；②源码棘轮——HTTP 绑定（RFC-641 起在各模块里，RFC-734 起全在 `inbound/`）与
+// 运行时管理的应用文件里，每一处
 // `smokeRuntime(` 调用都必须在同一个函数体内先出现 `assertRuntimeSpawnCapabilities(`，
 // 否则将来新加的第四个 spawn 站点会重演同一个洞。
 
@@ -154,14 +154,12 @@ describeEachProviderHttpApplication(
 // 只会把同一份 AST 扫描跑两遍，双引擎对它毫无信息量（pre-flight 的 PURE-DESCRIBE）。
 describe('RFC-317 T71 —— spawn 能力门的源码棘轮与 matcher 自证', () => {
   test('源码棘轮：route/application 下每一处 smokeRuntime( 的同一函数体内必须先有能力门', () => {
-    // RFC-641: routes/ is empty; the HTTP bindings live in each module's inbound layer (and, for a few owners,
-    // infrastructure/http). Enumerate those instead, so the ratchet keeps covering every route handler.
-    const routeFiles = readdirSync(MODULES_DIR).flatMap((name) =>
-      ['inbound', join('infrastructure', 'http')].flatMap((layer) => {
-        const dir = join(MODULES_DIR, name, layer)
-        return existsSync(dir) ? readdirRecursive(dir).filter((p) => p.endsWith('.ts')) : []
-      }),
-    )
+    // RFC-641: the HTTP bindings live in each module's inbound layer (RFC-734: runtime-management's too, whose routes are
+    // the ones that spawn). Enumerate those, so the ratchet keeps covering every route handler.
+    const routeFiles = readdirSync(MODULES_DIR).flatMap((name) => {
+      const dir = join(MODULES_DIR, name, 'inbound')
+      return existsSync(dir) ? readdirRecursive(dir).filter((p) => p.endsWith('.ts')) : []
+    })
     expect(routeFiles.length, '入站绑定的枚举断了，本条棘轮失去意义').toBeGreaterThan(30)
     const files = [
       ...routeFiles,

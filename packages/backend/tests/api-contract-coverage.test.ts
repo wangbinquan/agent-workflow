@@ -82,11 +82,8 @@ function listRouteFiles(): string[] {
   const files = existsSync(ROUTES_DIR) ? listTsFilesRecursive(ROUTES_DIR) : []
   for (const entry of readdirSync(MODULES_DIR, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
-    // RFC-360: owner HTTP adapters also live in infrastructure/http.
-    for (const relative of ['inbound', 'infrastructure/http']) {
-      const directory = join(MODULES_DIR, entry.name, relative)
-      if (existsSync(directory)) files.push(...listTsFilesRecursive(directory))
-    }
+    const directory = join(MODULES_DIR, entry.name, 'inbound')
+    if (existsSync(directory)) files.push(...listTsFilesRecursive(directory))
   }
   return files
 }

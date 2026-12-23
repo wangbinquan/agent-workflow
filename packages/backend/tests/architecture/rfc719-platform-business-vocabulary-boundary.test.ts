@@ -17,9 +17,11 @@
 // ③ moved, no forwarding: `revalidation.ts` declares no reason union and exports only the four mechanism types;
 //    `connections.ts` forwards no reason type; `RevocationReason` is declared nowhere; each owner's trigger label is
 //    spelled once, in its owner's composition, and every revocation call passes a trigger (bootstrap's exact calls);
-//    development-automation's routes, ref and tool are in `inbound/`, no `infrastructure/` file of any module
-//    declares a route ref or an MCP tool, and no inbound file imports a composition (the routes' handle is an
-//    application port now — RFC-436's prerequisite — and must stay one).
+//    development-automation's routes, ref and tool and (since RFC-734) runtime-management's routes are in `inbound/`. A
+//    route, a route ref and an MCP tool are declared in a module's `inbound/` and nowhere else (RFC-734; until then the
+//    rule only looked below `infrastructure/`); what is registered without a declaration is the three places named below.
+//    No inbound file imports a composition (the graph-design routes' handle is an application port now — RFC-436's
+//    prerequisite — and must stay one).
 // ④ operation id prefixes: every registered prefix is spelled only under its owner (`operationIdPrefixes.ts`); the
 //    identity oracle checks the composed catalog against the same registry at runtime.
 // ⑤ negative and neutral fixtures for ①–④.
@@ -453,19 +455,31 @@ function revocationCalls(units: readonly SourceUnit[]): string[] {
   return calls.sort()
 }
 
-/** Files below a module's `infrastructure/` that declare a route ref, an MCP tool, or (development-automation) a route. */
-function infrastructureInbound(units: readonly SourceUnit[]): string[] {
+const BINDING_CALLS = [
+  'registerRoute',
+  'registerOperationRoute',
+  'httpOperationRef',
+  'defineMcpTool',
+  'mcpToolsByName',
+]
+/** The platform's files that define those functions, on top of one another. */
+const BINDING_MECHANISMS = new Set(
+  ['http/operationRoute', 'http/routeRegistry', 'mcp/tools', 'operations/catalog'].map(
+    (name) => `${SRC}platform/${name}.ts`,
+  ),
+)
+
+/** Files outside a module's `inbound/` that declare a route, a route ref or an MCP tool. */
+function bindingsOutsideInbound(units: readonly SourceUnit[]): string[] {
   const found: string[] = []
   for (const unit of units) {
-    const match = /^packages\/backend\/src\/modules\/([a-z0-9-]+)\/infrastructure\//.exec(unit.path)
-    if (match === null) continue
-    const banned = ['httpOperationRef', 'defineMcpTool', 'mcpToolsByName']
-    if (match[1] === 'development-automation') banned.push('registerRoute')
+    if (/^packages\/backend\/src\/modules\/[a-z0-9-]+\/inbound\//.test(unit.path)) continue
+    if (BINDING_MECHANISMS.has(unit.path)) continue
     const visit = (node: ts.Node): void => {
       if (
         ts.isCallExpression(node) &&
         ts.isIdentifier(node.expression) &&
-        banned.includes(node.expression.text)
+        BINDING_CALLS.includes(node.expression.text)
       )
         found.push(`${unit.path}: ${node.expression.text}`)
       node.forEachChild(visit)
@@ -473,6 +487,56 @@ function infrastructureInbound(units: readonly SourceUnit[]): string[] {
     visit(unit.source)
   }
   return [...new Set(found)].sort()
+}
+
+const REGISTERING = [
+  'all',
+  'delete',
+  'get',
+  'mount',
+  'on',
+  'options',
+  'patch',
+  'post',
+  'put',
+  'route',
+]
+
+/**
+ * What is registered on a Hono application itself, without a declaration: `<path>: <method>(<first argument>)`. The
+ * application is known by its declaration in the file: a name typed `Hono`, or one that holds a `new Hono()`.
+ */
+function rawRegistrations(units: readonly SourceUnit[]): string[] {
+  const found: string[] = []
+  for (const unit of units) {
+    const applications = new Set<string>()
+    const collect = (node: ts.Node): void => {
+      if (
+        (ts.isParameter(node) || ts.isVariableDeclaration(node)) &&
+        ts.isIdentifier(node.name) &&
+        (/^Hono\b/.test(node.type?.getText(unit.source) ?? '') ||
+          /^new Hono\b/.test(node.initializer?.getText(unit.source) ?? ''))
+      )
+        applications.add(node.name.text)
+      node.forEachChild(collect)
+    }
+    collect(unit.source)
+    if (applications.size === 0) continue
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        REGISTERING.includes(node.expression.name.text) &&
+        applications.has(node.expression.expression.getText(unit.source))
+      )
+        found.push(
+          `${unit.path}: ${node.expression.name.text}(${node.arguments[0]?.getText(unit.source)})`,
+        )
+      node.forEachChild(visit)
+    }
+    visit(unit.source)
+  }
+  return found.sort()
 }
 
 /**
@@ -524,19 +588,22 @@ function inboundCompositionImports(units: readonly SourceUnit[]): string[] {
   return found.sort()
 }
 
-/** Source files still under development-automation's old `infrastructure/{http,mcp}` (files, not folders: a working tree
- * can keep an empty folder after a move, a checkout never has one). */
+/** The two modules whose bindings stood below `infrastructure/`. */
+const MOVED_BINDINGS = ['development-automation', 'runtime-management']
+
+/** Source files still under their old `infrastructure/{http,mcp}` (files, not folders: a working tree can keep an empty
+ * folder after a move, a checkout never has one). */
 export function oldInboundDirectoryFiles(paths: Iterable<string>): string[] {
   return [...paths]
     .filter((path) =>
-      ['infrastructure/http/', 'infrastructure/mcp/'].some((dir) =>
-        path.startsWith(`${SRC}modules/development-automation/${dir}`),
+      MOVED_BINDINGS.some((module) =>
+        ['infrastructure/http/', 'infrastructure/mcp/'].some((dir) =>
+          path.startsWith(`${SRC}modules/${module}/${dir}`),
+        ),
       ),
     )
     .sort()
 }
-
-const DA = `${SRC}modules/development-automation/`
 
 describe('RFC-719 ③ moved, no forwarding', () => {
   test('revalidation.ts exports the four mechanism types and declares no reason union; nothing names RevocationReason', () => {
@@ -573,16 +640,24 @@ describe('RFC-719 ③ moved, no forwarding', () => {
     ])
   })
 
-  test('development-automation: routes, ref and tool in inbound/; no infrastructure/ file declares a ref or a tool', () => {
+  test('the two moved modules bind in inbound/; a route, a ref or a tool is declared in inbound/ and nowhere else', () => {
     for (const file of [
-      'inbound/http/graphDesignRoutes.ts',
-      'inbound/http/operationRefs.ts',
-      'inbound/mcp/graphLimitationTools.ts',
-      'application/ports/graphDesignRoutes.ts',
+      'development-automation/inbound/http/graphDesignRoutes.ts',
+      'development-automation/inbound/http/operationRefs.ts',
+      'development-automation/inbound/mcp/graphLimitationTools.ts',
+      'development-automation/application/ports/graphDesignRoutes.ts',
+      'runtime-management/inbound/http/runtimeRoutes.ts',
+      'runtime-management/inbound/http/runtimesRoutes.ts',
     ])
-      expect([file, byPath.has(`${DA}${file}`)]).toEqual([file, true])
+      expect([file, byPath.has(`${SRC}modules/${file}`)]).toEqual([file, true])
     expect(oldInboundDirectoryFiles(byPath.keys())).toEqual([])
-    expect(infrastructureInbound(units)).toEqual([])
+    expect(bindingsOutsideInbound(units)).toEqual([])
+    // The route registry itself, the MCP transport's endpoint and the embedded page.
+    expect(rawRegistrations(units)).toEqual([
+      `${SRC}bootstrap/httpApplication.ts: get('*')`,
+      `${SRC}platform/http/routeRegistry.ts: on(meta.method)`,
+      `${SRC}platform/mcp/server.ts: all('/api/mcp')`,
+    ])
     expect(inboundCompositionImports(units)).toEqual([])
   })
 })
@@ -737,7 +812,7 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
       `${SRC}bootstrap/x.ts: revokedAndWait(T)`,
     ])
     expect(
-      infrastructureInbound([
+      bindingsOutsideInbound([
         fabricated(
           'modules/development-automation/infrastructure/http/graphDesignRoutes.ts',
           'registerRoute(app, meta, handler)\n',
@@ -747,11 +822,34 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
           'modules/runtime-management/infrastructure/http/runtimeRoutes.ts',
           'registerRoute(a, b, c)\n',
         ),
+        // RFC-734 design gate: a composition file registered a route and nothing was red.
+        fabricated(
+          'modules/runtime-management/composition/runtimeRoutes.ts',
+          'registerRoute(a, b, c)\n',
+        ),
+        fabricated('platform/http/health.ts', 'registerOperationRoute(a, b, c)\n'),
         fabricated('modules/memory/inbound/http/operationRefs.ts', 'httpOperationRef({})\n'),
+        fabricated('platform/http/routeRegistry.ts', 'registerRoute(a, b, c)\n'),
       ]),
     ).toEqual([
       `${SRC}modules/development-automation/infrastructure/http/graphDesignRoutes.ts: registerRoute`,
       `${SRC}modules/memory/infrastructure/mcp/tools.ts: defineMcpTool`,
+      `${SRC}modules/runtime-management/composition/runtimeRoutes.ts: registerRoute`,
+      `${SRC}modules/runtime-management/infrastructure/http/runtimeRoutes.ts: registerRoute`,
+      `${SRC}platform/http/health.ts: registerOperationRoute`,
+    ])
+    expect(
+      rawRegistrations([
+        fabricated(
+          'modules/memory/composition.ts',
+          "export function mount(web: Hono<Env>) { web.get('/api/memories', handler) }\n",
+        ),
+        fabricated('bootstrap/x.ts', "const app = new Hono()\napp.post('/debug', handler)\n"),
+        fabricated('platform/x.ts', "api.post('/uploads', body)\nnew Map().get('/api/x')\n"),
+      ]),
+    ).toEqual([
+      `${SRC}bootstrap/x.ts: post('/debug')`,
+      `${SRC}modules/memory/composition.ts: get('/api/memories')`,
     ])
     expect(
       inboundCompositionImports([
@@ -796,10 +894,12 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
         `${SRC}modules/development-automation/infrastructure/mcp/tools.ts`,
         `${SRC}modules/development-automation/infrastructure/persistence/rows.ts`,
         `${SRC}modules/runtime-management/infrastructure/http/runtimeRoutes.ts`,
+        `${SRC}modules/memory/infrastructure/http/client.ts`,
       ]),
     ).toEqual([
       `${SRC}modules/development-automation/infrastructure/http/graphDesignRoutes.ts`,
       `${SRC}modules/development-automation/infrastructure/mcp/tools.ts`,
+      `${SRC}modules/runtime-management/infrastructure/http/runtimeRoutes.ts`,
     ])
   })
 
