@@ -21,7 +21,7 @@ import {
   extractPostgresqlMigrationsTo,
   IS_EMBEDDED,
   SQLITE_MIGRATION_BUNDLE_DIGEST,
-} from '@/embed'
+} from '@/platform/embedded/embeddedFiles'
 import { Paths } from '@/platform/configuration/installationPaths'
 
 const SHA256_PREFIX = 'sha256:'

@@ -258,8 +258,7 @@ const LEGACY_BACKEND_FILE_OWNERS: Readonly<Record<string, TargetOwner>> = {
   'packages/backend/src/cli/user.ts': 'identity-access',
   'packages/backend/src/cli/userBootstrap.ts': 'identity-access',
   'packages/backend/src/config/index.ts': 'platform',
-  'packages/backend/src/embed.generated.ts': 'platform',
-  'packages/backend/src/embed.ts': 'platform',
+
   'packages/backend/src/main.ts': 'bootstrap',
   'packages/backend/src/routes/accountRepositoryTransportCredentials.ts': 'source-control',
   'packages/backend/src/routes/auth.ts': 'identity-access',
@@ -2607,7 +2606,7 @@ function bootstrapFile(path: string): boolean {
     /\/bootstrap\/|\/cli\//.test(path) ||
     // RFC-673 (implementation gate): only the process entry points. A bare `server.ts` suffix also skipped
     // `platform/mcp/server.ts` and `platform/websocket/server.ts`, the folders the S18 exit gate covers.
-    /^packages\/backend\/src\/(?:main|server|embed)\.ts$/.test(path)
+    /^packages\/backend\/src\/(?:main|server)\.ts$/.test(path)
   )
 }
 /**

@@ -1,7 +1,7 @@
 // P-5-05: embed runtime helpers — in dev mode the tables are empty stubs so
 // the asset lookup returns null and the migrations extractor is a no-op. In
 // the compiled binary (IS_EMBEDDED=true) `scripts/build-binary.ts` regenerates
-// `embed.generated.ts` with real imports; that integration is covered by the
+// `embeddedFiles.generated.ts` with real imports; that integration is covered by the
 // build-binary CI job, not bun:test.
 
 import { describe, expect, test } from 'bun:test'
@@ -18,7 +18,7 @@ import {
   getEmbeddedFrontendResponse,
   IS_EMBEDDED,
   listEmbeddedFrontendPaths,
-} from '../src/embed'
+} from '../src/platform/embedded/embeddedFiles'
 
 describe('embed (dev stub)', () => {
   test('IS_EMBEDDED is false in dev', () => {

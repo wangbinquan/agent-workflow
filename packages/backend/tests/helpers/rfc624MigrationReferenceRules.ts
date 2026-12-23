@@ -202,7 +202,12 @@ export const RFC573_MOVED: ReadonlyArray<
       // RFC-705 T2a: NTFS-safe digest normalization helper for embedded migration extraction cache.
       'safeMigrationBundleCacheSegment',
     ],
-    ['@/embed', '@/platform/configuration/installationPaths', 'node:fs', 'node:path'],
+    [
+      '@/platform/configuration/installationPaths',
+      '@/platform/embedded/embeddedFiles',
+      'node:fs',
+      'node:path',
+    ],
   ],
 ]
 

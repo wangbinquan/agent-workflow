@@ -33,7 +33,7 @@ import type { Config } from '@agent-workflow/shared'
 import { composeFileDoctorConfigurationQueries } from '@/modules/system-operations/composition/doctorConfiguration'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { quickCheckDbFile } from '@/platform/persistence/sqlite/integrity'
-import { countEmbeddedSqlMigrations, IS_EMBEDDED } from '@/embed'
+import { countEmbeddedSqlMigrations, IS_EMBEDDED } from '@/platform/embedded/embeddedFiles'
 import {
   resolveDatabaseProviderRuntime,
   requireDatabaseProviderRuntime,

@@ -14,7 +14,7 @@
 // embedded table), since the on-disk path is meaningless in that mode.
 //
 // We test the pure decision function directly because IS_EMBEDDED cannot be
-// flipped at runtime in dev (`bun --compile` rewrites `embed.generated.ts`).
+// flipped at runtime in dev (the binary build replaces `embeddedFiles.generated.ts`).
 
 import { describe, expect, test } from 'bun:test'
 import { evaluateMigrationsStatus } from '../src/modules/system-operations/domain/doctorDiagnostics'
@@ -133,7 +133,7 @@ describe('doctor: evaluateMigrationsStatus', () => {
     })
 
     test('dev mode ignores embedded count — IS_EMBEDDED=false stays on fs check', () => {
-      // A stale generated embed.generated.ts (e.g. forgotten reset after a
+      // A stale generated embeddedFiles.generated.ts (e.g. forgotten reset after a
       // build-binary attempt) should not silently pass dev when fs is empty.
       const r = evaluateMigrationsStatus({
         embedded: false,

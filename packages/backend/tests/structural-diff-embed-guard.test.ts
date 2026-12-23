@@ -19,15 +19,17 @@ describe('grammar embed wiring (T13)', () => {
     expect(src).toMatch(/web-tree-sitter/)
   })
 
-  test('embed.generated.ts stub exports GRAMMAR_FILES', () => {
-    expect(read('packages/backend/src/embed.generated.ts')).toMatch(
+  test('the committed stub of the generated module exports GRAMMAR_FILES', () => {
+    expect(read('packages/backend/src/platform/embedded/embeddedFiles.generated.ts')).toMatch(
       /export const GRAMMAR_FILES: Record<string, string> = \{\}/,
     )
   })
 
   test('grammars.ts honors IS_EMBEDDED / GRAMMAR_FILES (binary uses bunfs paths)', () => {
     const src = read('packages/backend/src/modules/workspace-insight/engine/lang/grammars.ts')
-    expect(src).toMatch(/import \{ GRAMMAR_FILES, IS_EMBEDDED \} from '@\/embed.generated'/)
+    expect(src).toMatch(
+      /import \{ GRAMMAR_FILES, IS_EMBEDDED \} from '@\/platform\/embedded\/embeddedFiles\.generated'/,
+    )
     expect(src).toMatch(/if \(IS_EMBEDDED\)/)
   })
 })

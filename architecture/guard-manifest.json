@@ -875,7 +875,7 @@
       "minCorpusFiles": 1500,
       "assertsAbsence": true,
       "negativeFixture": true,
-      "lines": 1038
+      "lines": 1037
     },
     {
       "assertsAbsence": true,
@@ -5648,7 +5648,7 @@
       "corpusScanner": false,
       "file": "packages/backend/tests/structural-diff-embed-guard.test.ts",
       "id": "structural-diff-embed-guard",
-      "lines": 51,
+      "lines": 53,
       "mechanism": "source-text",
       "minCorpusFiles": null,
       "negativeFixture": false,

@@ -22,7 +22,7 @@ import { requestPrincipalOf, tryRequestPrincipalOf } from '@/platform/http/reque
 import { takeDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertRouteMetaCoverage, registerRoute } from '@/platform/http/routeRegistry'
 import type { IntegrationTriggerResourceQueries } from '@/modules/integration/composition/scheduledTasks'
-import { getEmbeddedFrontendResponse, IS_EMBEDDED } from '@/embed'
+import { getEmbeddedFrontendResponse, IS_EMBEDDED } from '@/platform/embedded/embeddedFiles'
 import { mountMcpTransport } from '@/platform/mcp/server'
 import { registerMcpToolSurface, type McpToolSurface } from '@/platform/mcp/tools'
 import { assertOperationCatalogClosed, registerOperationAlias } from '@/platform/operations/catalog'

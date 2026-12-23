@@ -5,7 +5,7 @@
 // If the daemon dies or closes the control pipe first, EOF makes the launcher
 // exit without ever spawning the target command.
 
-import { MANAGED_PROCESS_LAUNCHER_SOURCE } from '@/embed.generated'
+import { MANAGED_PROCESS_LAUNCHER_SOURCE } from '@/platform/embedded/embeddedFiles.generated'
 import { platformSpawnOptionsForHost } from '@/platform/execution/local/platformExec'
 import {
   appendFileSync,

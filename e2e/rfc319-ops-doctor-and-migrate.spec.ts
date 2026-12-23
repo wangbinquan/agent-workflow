@@ -1059,7 +1059,7 @@ test('RFC-398 OPS-015: epoch-1 data survives plain start in automatic mode @nigh
 // 这两条**曾经在发行二进制上一跑就挂**（`Can't find meta/_journal.json file`，
 // 退出码 1）：`cli/migrate.ts` / `cli/migrationReport.ts` 把源码树里的
 // `Paths.migrationsDir` 直接交给 `openDb`，而 `bun build --compile` 会把
-// `import.meta.dirname` 烤成 `/`（`embed.ts` 自己写着这句），那是一个不存在的
+// `import.meta.dirname` 烤成 `/`（`platform/embedded/embeddedFiles.ts` 自己写着这句），那是一个不存在的
 // 路径。主干 f565b1cb7 把九个调用点收敛到 `util/migrationsFolder.ts` 的
 // `resolveMigrationsFolder()` 之后才成立——下面两条正是那条修复的回归网，
 // 源码侧另有 `packages/backend/tests/cli-embedded-migrations.test.ts` 守着不复辟。
@@ -1524,7 +1524,7 @@ test('RFC-319 OPS-X8: __git-credential 不出现在用法里，且对 get 以外
 //    留下原始判据以免复辟：`cli/migrate.ts` / `cli/migrationReport.ts` / `cli/backup.ts`
 //    曾把 `Paths.migrationsDir` 直接交给 `openDb`，而 `util/paths.ts` 的它是
 //    `resolve(import.meta.dirname, '..', '..', 'db', 'migrations')`——`bun build --compile`
-//    把 `import.meta.dirname` 烤成 `/`（`embed.ts:22-27` 自己写着这句），于是那是一个
+//    把 `import.meta.dirname` 烤成 `/`（`platform/embedded/embeddedFiles.ts` 自己写着这句），于是那是一个
 //    不存在的路径，三条命令一律 `Can't find meta/_journal.json file` + 退出码 1，
 //    并且在失败前已经把一个 4096 字节的空 `db.sqlite` 留在盘上。同一个二进制的
 //    `user` / `auth` 当时是对的——差的就是 `IS_EMBEDDED` → `extractMigrationsTo` 那一步。

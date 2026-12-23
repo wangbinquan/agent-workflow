@@ -858,8 +858,8 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
       'packages/backend/src/bootstrap/daemonProviderSession.ts',
       'packages/backend/src/bootstrap/daemonProviderRuntimeSession.ts',
       'packages/backend/src/bootstrap/daemonProviderRuntimeHandles.ts',
-      'packages/backend/src/embed.ts',
-      'packages/backend/src/embed.generated.ts',
+      'packages/backend/src/platform/embedded/embeddedFiles.ts',
+      'packages/backend/src/platform/embedded/embeddedFiles.generated.ts',
       'packages/backend/tests/helpers/testFixtureCache.ts',
       '.github/scripts/release-upgrade.test.ts',
     ]) {

@@ -9,8 +9,8 @@
 import { chmodSync, lstatSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { IS_EMBEDDED } from '@/embed'
-import { GIT_CREDENTIAL_HELPER_SOURCE } from '@/embed.generated'
+import { IS_EMBEDDED } from '@/platform/embedded/embeddedFiles'
+import { GIT_CREDENTIAL_HELPER_SOURCE } from '@/platform/embedded/embeddedFiles.generated'
 import { Paths } from '@/platform/configuration/installationPaths'
 
 export const GIT_CREDENTIAL_SUBCOMMAND = '__git-credential'

@@ -102,8 +102,6 @@ const SCANNED = scanSameFileProviderPairs(
  * 裁决只能是 ① / ② / ③ / 漂移待合 四者之一（见文件头注）。
  */
 export const SAME_FILE_PROVIDER_PAIRS: readonly string[] = [
-  'embed.ts::countEmbeddedSqlMigrations = countEmbeddedPostgresqlSqlMigrations + countEmbeddedSqlMigrations — ②：两条迁移链是**两套各自落盘的工件**（`MIGRATION_FILES` / `POSTGRESQL_MIGRATION_FILES`），不是同一份 SQL 的两种渲染——与 `util/migrationsFolder.ts` 同一条理由',
-  'embed.ts::extractMigrationsTo = extractMigrationsTo + extractPostgresqlMigrationsTo — ②：两条迁移链是**两套各自落盘的工件**（`MIGRATION_FILES` / `POSTGRESQL_MIGRATION_FILES`），不是同一份 SQL 的两种渲染——与 `util/migrationsFolder.ts` 同一条理由',
   // RFC-395 II-a A6：统一工厂与同一版本注册表取代该对；两个旧导出名只做 export alias。
   'modules/system-operations/composition.ts::composeSystemOperations = composePostgresqlSystemOperations + composeSystemOperations — ②：备份 / 恢复：SQLite 是 copy 一个文件，PostgreSQL 是 pg_dump / pg_restore 一台服务器',
   'modules/system-operations/composition/maintenanceDisk.ts::composeMaintenanceDiskOperations = composePostgresqlMaintenanceDiskOperations + composeSqliteMaintenanceDiskOperations — ②：SQLite 量的是一个**文件**的磁盘占用，PostgreSQL 要问**服务器**要；资源形态不同',
@@ -113,6 +111,8 @@ export const SAME_FILE_PROVIDER_PAIRS: readonly string[] = [
   // RFC-359 AC-1（2026-09-17，plan §5hn 批次二 ①②）：`triggerExecution.ts` 那一对**已销账**。
   // 它此前的理由是「挡在下层」——SQLite 那半自己调 `startExecution`（启动参与者的第二份写法）。
   // 下层的启动参与者一合，这一层果然自然塌成一份（PG 那半本来就只是八行转发）。
+  'platform/embedded/embeddedFiles.ts::countEmbeddedSqlMigrations = countEmbeddedPostgresqlSqlMigrations + countEmbeddedSqlMigrations — ②：两条迁移链是**两套各自落盘的工件**（`MIGRATION_FILES` / `POSTGRESQL_MIGRATION_FILES`），不是同一份 SQL 的两种渲染——与 `util/migrationsFolder.ts` 同一条理由',
+  'platform/embedded/embeddedFiles.ts::extractMigrationsTo = extractMigrationsTo + extractPostgresqlMigrationsTo — ②：两条迁移链是**两套各自落盘的工件**（`MIGRATION_FILES` / `POSTGRESQL_MIGRATION_FILES`），不是同一份 SQL 的两种渲染——与 `util/migrationsFolder.ts` 同一条理由',
   'platform/persistence/capabilities.ts::createCapabilities = createPostgresqlCapabilities + createSqliteCapabilities — ①：能力矩阵本身——「这个引擎有没有同步读」这类问题按定义每个引擎一个答案',
   'platform/persistence/databaseOperationalAdapter.ts::createDatabaseOperationalAdapter = createPostgresqlDatabaseOperationalAdapter + createSqliteDatabaseOperationalAdapter — ①：运维体检本来就只能问引擎自己。SQLite 那份 `new Database(<文件>, {readonly:true})` 再跑 `PRAGMA quick_check` / `page_count` / `page_size`——三个都是 SQLite 独有原语；PostgreSQL 那份问的是**一台服务器**的 `runtime.health()` 加逻辑 schema 合同。连入参都不是一回事（`{path, generationId}` vs `{runtime, contract, openLogicalSource}`），这不是同一件事的两种写法。',
   'platform/persistence/databaseTransaction.ts::createDatabaseSession = createPostgresqlDatabaseSession + createSqliteDatabaseSession — ①：事务原语：SQLite 走 bun:sqlite 的同步事务，PostgreSQL 走 SERIALIZABLE + 40001 退避',

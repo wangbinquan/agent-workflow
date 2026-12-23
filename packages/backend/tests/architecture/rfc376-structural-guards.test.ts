@@ -677,7 +677,6 @@ describe('RFC-376 G9 deployment branches', () => {
     'ws/a.ts',
     'main.ts',
     'server.ts',
-    'embed.ts',
     'bootstrap/daemonStart.ts',
     'bootstrap/developmentReload.ts',
   ])('business scope includes %s', (path) => {

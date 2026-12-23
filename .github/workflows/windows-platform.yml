@@ -51,7 +51,7 @@ on:
       # RFC-454: services/scriptRun.ts (a re-export) is deleted; the script runner body is here and the interpreter
       # resolution is under platform/execution/local/** below.
       - 'packages/backend/src/modules/task-execution/infrastructure/local/scriptRun.ts'
-      - 'packages/backend/src/embed.generated.ts'
+      - 'packages/backend/src/platform/embedded/embeddedFiles.generated.ts'
       # RFC-617 / RFC-619: fileTrust.ts, win32Acl.ts, gitHardening.ts and the git credential lease / helper entry moved here from util/.
       - 'packages/backend/src/platform/execution/local/**'
       - 'packages/backend/tests/rfc254-*.test.ts'
@@ -517,7 +517,7 @@ on:
       # RFC-454: services/scriptRun.ts (a re-export) is deleted; the script runner body is here and the interpreter
       # resolution is under platform/execution/local/** below.
       - 'packages/backend/src/modules/task-execution/infrastructure/local/scriptRun.ts'
-      - 'packages/backend/src/embed.generated.ts'
+      - 'packages/backend/src/platform/embedded/embeddedFiles.generated.ts'
       # RFC-617 / RFC-619: fileTrust.ts, win32Acl.ts, gitHardening.ts and the git credential lease / helper entry moved here from util/.
       - 'packages/backend/src/platform/execution/local/**'
       - 'packages/backend/tests/rfc254-*.test.ts'

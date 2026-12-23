@@ -21,7 +21,7 @@ import { join, posix, relative, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { generatePostgresqlMigrationHistory } from '../src/platform/persistence/migration/legacy/scripts/rfc349-postgresql-schema'
-import { extractFilesTo } from '@/embed'
+import { extractFilesTo } from '@/platform/embedded/embeddedFiles'
 import {
   loadPostgresqlMigrationHistory,
   POSTGRESQL_MIGRATION_ROOT_FILE,

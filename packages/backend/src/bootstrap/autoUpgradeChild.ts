@@ -1,6 +1,6 @@
 // Runtime-safe process boundary: no converter or migration application imports.
 import { resolve } from 'node:path'
-import { IS_EMBEDDED } from '@/embed'
+import { IS_EMBEDDED } from '@/platform/embedded/embeddedFiles'
 import { startInterval } from '@/platform/background/intervalTimer'
 import { createLogger } from '@/platform/logging/logger'
 import { platformSpawnOptionsForHost } from '@/platform/execution/local/platformExec'

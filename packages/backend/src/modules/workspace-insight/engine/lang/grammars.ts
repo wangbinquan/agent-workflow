@@ -2,7 +2,7 @@
 //
 // Baseline engine = web-tree-sitter (WASM). Grammar capabilities live in the
 // grammar `.wasm` (architecture-independent), so the single-binary distribution
-// is preserved (PR-C embeds these via the `embed.generated.ts` table). This
+// is preserved (the build embeds these via the `embeddedFiles.generated.ts` table). This
 // module is the ONLY place that knows where the wasm assets live; in dev it
 // resolves them out of node_modules, PR-C swaps in the embedded `/$bunfs` path.
 //
@@ -17,7 +17,7 @@
 
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { GRAMMAR_FILES, IS_EMBEDDED } from '@/embed.generated'
+import { GRAMMAR_FILES, IS_EMBEDDED } from '@/platform/embedded/embeddedFiles.generated'
 
 const require = createRequire(import.meta.url)
 

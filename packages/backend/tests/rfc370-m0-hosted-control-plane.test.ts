@@ -18,7 +18,10 @@ import {
   startOnExecutionActive,
 } from '@/bootstrap/executionActivation'
 import type { DaemonProviderRuntimeHandleFactory } from '@/bootstrap/daemonProviderRuntimeSession'
-import { getEmbeddedFrontendResponse, withDeploymentMarker } from '@/embed'
+import {
+  getEmbeddedFrontendResponse,
+  withDeploymentMarker,
+} from '@/platform/embedded/embeddedFiles'
 import {
   createPluginOperationDescriptors,
   createResourcePackageOperationDescriptors,

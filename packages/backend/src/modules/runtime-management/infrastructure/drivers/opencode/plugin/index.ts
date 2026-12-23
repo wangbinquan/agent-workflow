@@ -9,7 +9,7 @@
 // `OPENCODE_CONFIG_CONTENT.plugin` `file://` URL. Two routes:
 //   - dev mode: read from the source tree adjacent to this file,
 //   - binary mode (built by scripts/build-binary.ts): fall back to the
-//     embedded `/$bunfs/...` path looked up in `embed.generated.PLUGIN_FILES`.
+//     embedded `/$bunfs/...` path looked up in the generated `PLUGIN_FILES`.
 // The CI failure that motivated this fallback: the e2e Playwright suite
 // runs against the compiled binary which previously had no .mjs on disk →
 // copyFileSync ENOENT → no OPENCODE_AW_INVENTORY_OUT set → stub couldn't
@@ -18,7 +18,7 @@
 import { copyFileSync, existsSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PLUGIN_FILES } from '@/embed.generated'
+import { PLUGIN_FILES } from '@/platform/embedded/embeddedFiles.generated'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PLUGIN_BASENAME = 'aw-inventory-dump.mjs'
@@ -51,7 +51,7 @@ export function awInventoryDumpSourcePath(): string {
  * from a `with { type: 'file' }` import. `copyFileSync` on those bunfs paths
  * is unreliable (CI run 25993404058 / e2e RFC-029 surfaced this — copy
  * silently dropped the file so the plugin never wrote inventory.json). The
- * working pattern (also used by `extractMigrationsTo` in `embed.ts`) is to
+ * working pattern (also used by `extractMigrationsTo` in `embeddedFiles.ts`) is to
  * read the bytes via `Bun.file(...).arrayBuffer()` and `writeFileSync` them
  * out — hence the async signature. Synchronously checking `existsSync` on
  * the bunfs path also returns false in 1.3.x, so we use the embed table

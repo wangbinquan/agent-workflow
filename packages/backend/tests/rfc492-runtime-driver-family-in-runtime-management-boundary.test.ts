@@ -9,7 +9,7 @@
 // ④ 只供一族的 14 个出口不再从 `public/participants` 交出，各在声明处只声明一次。
 // ⑤ bootstrap：`composition/runtimeDrivers.ts` 只做转出；启动自检取它；资源策略束 3 个字段，与 runtime-management 和 shared 的函数
 //    引用相等，`daemonModules/taskExecution.ts` 取 bootstrap 的策略束。
-// ⑥ 构建与配置：单二进制的插件目录指向新位置且目录里有库存插件，插件入口取 `@/embed.generated`；eslint 围栏与三份 workflow 的路径
+// ⑥ 构建与配置：单二进制的插件目录指向新位置且目录里有库存插件，插件入口取平台的内嵌清单；eslint 围栏与三份 workflow 的路径
 //    过滤登记新位置、不再出现旧位置；发布登记（`scripts/release-upgrade/registry.ts`）的布局表在这棵树上找到新位置的 OpenCode
 //    探测与驱动，已登记 tag 的位置照旧认得。
 //
@@ -405,7 +405,7 @@ describe('RFC-492 ⑥ 构建与配置跟随新位置', () => {
   /** Code only: history comments may still name the old location. */
   const code = (text: string) => text.replace(/^\s*(?:\/\/|#).*$/gm, '')
 
-  test('单二进制从新位置嵌入库存插件，插件入口取 @/embed.generated', () => {
+  test('单二进制从新位置嵌入库存插件，插件入口取平台的内嵌清单', () => {
     const build = readFileSync(join(REPO_ROOT, 'scripts', 'build-binary.ts'), 'utf8')
     const source = parse('scripts/build-binary.ts', build)
     let parts: string[] | undefined
@@ -438,7 +438,7 @@ describe('RFC-492 ⑥ 构建与配置跟随新位置', () => {
         `${DRIVERS}/opencode/plugin/index.ts`,
         sourceText(`${DRIVERS}/opencode/plugin/index.ts`),
       ),
-    ).toContain('embed.generated')
+    ).toContain('platform/embedded/embeddedFiles.generated')
   })
 
   test('eslint 围栏指向新位置、不再出现旧位置', () => {

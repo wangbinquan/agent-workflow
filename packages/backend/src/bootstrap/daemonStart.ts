@@ -11,7 +11,7 @@ import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { createExecutionExitRequests } from './executionActivation'
 import { ensureTokenFile } from '@/platform/crypto/tokenFile'
 import { schemaDriftGuidance } from '@/modules/system-operations/composition/schemaDriftGuidance'
-import { IS_EMBEDDED } from '@/embed'
+import { IS_EMBEDDED } from '@/platform/embedded/embeddedFiles'
 import {
   composeDaemonHostApplication,
   composeDaemonStartupLease,

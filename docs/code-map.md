@@ -75,6 +75,7 @@
 | `platform/contracts`        | 各处共用的小机制：信号量、哈希、任务归档格式等                  |
 | `platform/logging`          | 日志与脱敏                                                      |
 | `platform/crypto`           | 密文存取                                                        |
+| `platform/embedded`         | 打进单文件程序的内容：页面、迁移、Worker 入口、插件脚本         |
 | `platform/health`           | 健康页上的计数                                                  |
 
 ## 常见的改动

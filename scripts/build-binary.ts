@@ -5,8 +5,8 @@
 //   1. `bun --filter @agent-workflow/frontend build` → packages/frontend/dist/
 //   2. Walk that dist + the independent SQLite/PostgreSQL migration histories
 //      and render an in-memory
-//      embed.generated.ts with `import … with { type: 'file' }` declarations
-//      for every file. The runtime helpers in packages/backend/src/embed.ts
+//      platform/embedded/embeddedFiles.generated.ts with `import … with { type: 'file' }`
+//      declarations for every file. The runtime helpers beside it (embeddedFiles.ts)
 //      read from those imports.
 //   3. Compile through Bun.build({ files }) so the generated module overrides
 //      the on-disk stub only inside the build. The watched source tree is never
@@ -57,7 +57,7 @@ const pluginsDir = join(
   'opencode',
   'plugin',
 )
-const generatedPath = join(backendSrc, 'embed.generated.ts')
+const generatedPath = join(backendSrc, 'platform', 'embedded', 'embeddedFiles.generated.ts')
 const mainEntry = join(backendSrc, 'main.ts')
 const managedProcessLauncherEntry = join(
   backendSrc,
@@ -176,9 +176,9 @@ async function run(cmd: string[], cwd: string, env?: Record<string, string>): Pr
 }
 
 function relImport(absPath: string): string {
-  // Imports in embed.generated.ts are resolved relative to backendSrc; if a staging dir sits on
+  // Imports in the generated module are resolved relative to its own folder; if a staging dir sits on
   // another drive on Windows, `relative()` returns an absolute path, which Bun accepts directly.
-  const rel = relative(backendSrc, absPath)
+  const rel = relative(dirname(generatedPath), absPath)
   const posixRel = rel.split(/[\\/]/).join(posix.sep)
   if (isAbsolute(rel)) return posixRel
   return posixRel.startsWith('.') ? posixRel : './' + posixRel
@@ -711,7 +711,7 @@ async function main(): Promise<void> {
   }
 
   // RFC-705 T1a: Stage gzip-compressed epoch-2 schema history inside `dist/` (same drive as
-  // `packages/backend/src/embed.generated.ts` on Windows) and clean it up in one outer `finally`
+  // the generated module in `packages/backend/src/` on Windows) and clean it up in one outer `finally`
   // covering both `--cli-only` and production/e2e (including `--daemon-worker`) builds.
   const compressedSchemaHistoryDir = join(outDir, `.schema-history-gz-${process.pid}-${Date.now()}`)
   try {
@@ -821,7 +821,7 @@ async function main(): Promise<void> {
           // `agent-workflow-e2e` in a dedicated `--daemon-worker` child process whose cwd is an
           // isolated temp directory so Bun's `.bun-build` scratch artifacts never collide.
           const e2eDaemonCwd = join(compileWorkRoot, 'e2e-daemon')
-          const generatedContentsPath = join(compileWorkRoot, 'embed.generated.ts')
+          const generatedContentsPath = join(compileWorkRoot, 'embeddedFiles.generated.ts')
           const manifestPath = join(compileWorkRoot, 'e2e-daemon-manifest.json')
           await mkdir(e2eDaemonCwd, { recursive: true })
           writeFileSync(generatedContentsPath, generated.contents, 'utf8')

@@ -55,8 +55,6 @@ export const PUBLIC_ENTRYPOINTS = [
 export const BACKEND_TOP_LEVEL_ENTRIES = [
   'bootstrap',
   'cli',
-  'embed.generated.ts',
-  'embed.ts',
   'main.ts',
   'modules',
   'platform',

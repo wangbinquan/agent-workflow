@@ -76,8 +76,8 @@ export const DOCS_ONLY_EXCLUDED_PATHS = Object.freeze([
 /** Exact repository files whose modification always promotes CI to `mode=full`. */
 export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'packages/backend/src/main.ts',
-  'packages/backend/src/embed.ts',
-  'packages/backend/src/embed.generated.ts',
+  'packages/backend/src/platform/embedded/embeddedFiles.ts',
+  'packages/backend/src/platform/embedded/embeddedFiles.generated.ts',
   'packages/backend/src/platform/contracts/migrationDecision.ts',
   'packages/backend/src/platform/contracts/historyRestriction.ts',
   'packages/backend/src/bootstrap/standalone.ts',

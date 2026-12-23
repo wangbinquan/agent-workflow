@@ -1,6 +1,6 @@
 // P-5-05 single-binary runtime helpers.
 //
-// `embed.generated.ts` lists every file the build script chose to embed; this
+// `embeddedFiles.generated.ts` lists every file the build script chose to embed; this
 // module hides the storage detail behind two operations the daemon uses:
 //   - `getEmbeddedAsset(urlPath)` — synchronous-ish lookup for static GETs
 //     when the daemon serves the SPA from the binary instead of a vite dev
@@ -18,7 +18,7 @@ import {
   POSTGRESQL_MIGRATION_BUNDLE_DIGEST,
   POSTGRESQL_MIGRATION_FILES,
   SQLITE_MIGRATION_BUNDLE_DIGEST,
-} from './embed.generated'
+} from './embeddedFiles.generated'
 
 export { IS_EMBEDDED, SQLITE_MIGRATION_BUNDLE_DIGEST }
 

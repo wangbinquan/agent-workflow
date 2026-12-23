@@ -1,7 +1,7 @@
 // RFC-395 AD-3: one synchronous head source for runtime, installers and test factories.
 import { resolve } from 'node:path'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'
-import { IS_EMBEDDED, SCHEMA_HISTORY_FILES } from '@/embed.generated'
+import { IS_EMBEDDED, SCHEMA_HISTORY_FILES } from '@/platform/embedded/embeddedFiles.generated'
 import {
   readSchemaHeadFile,
   readSchemaHistoryFiles,

@@ -759,7 +759,7 @@ function deploymentScope(path: string): boolean {
     /^modules\/[^/]+\/(?:domain|application|engine|inbound|public)\//.test(rel) ||
     (rel.startsWith('platform/') && !rel.startsWith('platform/crewstation/')) ||
     /^(?:routes|mcp|ws)\//.test(rel) ||
-    /^(?:main|server|embed)\.ts$|^bootstrap\/(?:daemonStart|developmentReload)\.ts$/.test(rel)
+    /^(?:main|server)\.ts$|^bootstrap\/(?:daemonStart|developmentReload)\.ts$/.test(rel)
   )
 }
 function fenceOnly(node: ts.Node): boolean {
@@ -1041,7 +1041,7 @@ const FORBIDDEN_TYPE_NAME = new Set([
   'WeakSet',
 ])
 const FORBIDDEN_TYPE_IMPORT =
-  /^(?:@\/(?:auth|cli|embed|mcp|platform|routes|server|services|util|ws)(?:\/|$)|drizzle-orm(?:\/|$)|hono(?:\/|$)|node:(?:child_process|fs|path|process)(?:\/|$)|(?:fs|path|process)$)/
+  /^(?:@\/(?:auth|cli|mcp|platform|routes|server|services|util|ws)(?:\/|$)|drizzle-orm(?:\/|$)|hono(?:\/|$)|node:(?:child_process|fs|path|process)(?:\/|$)|(?:fs|path|process)$)/
 
 /**
  * RFC-552: the operation contract types an operations entry exposes on purpose (descriptors, aliases, codecs). Inside

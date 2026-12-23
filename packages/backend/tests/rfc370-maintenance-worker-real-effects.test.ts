@@ -435,7 +435,8 @@ test('a compiled standalone entry loads an external assembly module through the 
       define: { AW_COMPILED_BUILD: 'true' },
       compile: { outfile },
       files: {
-        [join(backendSrc, 'embed.generated.ts')]: renderGenerated('', '').contents,
+        [join(backendSrc, 'platform/embedded/embeddedFiles.generated.ts')]: renderGenerated('', '')
+          .contents,
         [virtualMain]: readFileSync(
           new URL('./fixtures/rfc370-compiled-maintenance-effects-probe.ts', import.meta.url),
           'utf8',

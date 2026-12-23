@@ -367,7 +367,7 @@ describe('runner.ts source: dump plugin wiring lock', () => {
     )
     // materializeInventoryPlugin replaced the older awInventoryDumpSourcePath
     // + copyFileSync pair so binary-mode runs (which have no plugin .mjs on
-    // disk) still get the file written via the embed.generated PLUGIN_FILES
+    // disk) still get the file written via the embeddedFiles.generated PLUGIN_FILES
     // fallback.
     expect(driverSrc).toContain('materializeInventoryPlugin')
     expect(driverSrc).toContain('inventoryOutPath')
@@ -419,7 +419,7 @@ describe('runner.ts source: dump plugin wiring lock', () => {
     expect(src).toContain('PLUGIN_FILES')
   })
 
-  test('build-binary.ts walks opencode-plugin dir + writes PLUGIN_FILES into embed.generated', () => {
+  test('build-binary.ts walks opencode-plugin dir + writes PLUGIN_FILES into the generated module', () => {
     const src = readFileSync(
       resolve(import.meta.dir, '..', '..', '..', 'scripts', 'build-binary.ts'),
       'utf-8',
