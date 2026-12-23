@@ -5,6 +5,7 @@
 // wrapper progress) already decoded. The parts only some views need are asked for: the node runs (node and wrapper
 // scopes) and the narrative's subject (name and node intents) are read only when the include names them.
 
+import type { TaskStatus } from '@agent-workflow/shared'
 import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskRepositoryCheckpoint } from '../../domain/taskCheckpoint'
 import type { TaskInsightNodeIntent } from '../../domain/taskNodeIntents'
@@ -35,7 +36,7 @@ export interface TaskInsightNarrativeSubject {
 
 export interface TaskInsightSnapshot {
   readonly taskId: string
-  readonly status: string
+  readonly status: TaskStatus
   readonly spaceKind: string
   /**
    * The terminal generation a stored code-review artifact belongs to (the task's `finishedAt`, set on each terminal

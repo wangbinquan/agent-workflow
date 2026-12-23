@@ -200,8 +200,9 @@ export function allowedFromStatusesForEvent(ev: NodeRunTransitionEvent): readonl
 // until you fill it in.
 // ===========================================================================
 
-/** Terminal task statuses — once reached, only resume/retry may move out (and
- *  only via the `allowTerminal` escape hatch held by resume/retry/repair). */
+/** Terminal task statuses — once reached, only a continuation (resume, repository
+ *  preparation retry, workgroup continuation) moves out. A repair may rewrite one
+ *  to another (`allowTerminal`). */
 export const TERMINAL_TASK_STATUSES = [
   'done',
   'failed',

@@ -14,7 +14,14 @@ import { wsRef } from './helpers/workspaceRefs'
 import { describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { mountTaskWorkspaceInsightRoutes } from '@/modules/workspace-insight/inbound/http/taskWorkspaceInsightRoutes'
-import { computeSummary, type ChangeNarrative, type StructuralDiff } from '@agent-workflow/shared'
+import {
+  computeSummary,
+  TASK_STATUS,
+  TERMINAL_TASK_STATUSES,
+  type ChangeNarrative,
+  type StructuralDiff,
+  type TaskStatus,
+} from '@agent-workflow/shared'
 import type {
   TaskInsightSnapshot,
   TaskInsightSnapshotQuery,
@@ -49,7 +56,11 @@ const REF = wsRef(`cs-workspace:${TASK}/worktrees/${TASK}`)
 
 /** RFC-730: the task insight snapshot of a task in the given lifecycle state (a terminal one carries its generation). */
 function workspace(
-  task: { readonly status?: string; readonly finishedAt?: number | null } = {},
+  task: {
+    readonly status?: TaskStatus
+    readonly finishedAt?: number | null
+    readonly repos?: TaskInsightSnapshot['repos']
+  } = {},
 ): TaskInsightSnapshotQuery {
   const status = task.status ?? 'running'
   const finishedAt = task.finishedAt ?? null
@@ -60,7 +71,7 @@ function workspace(
     generation: status !== 'running' && finishedAt !== null ? String(finishedAt) : null,
     worktreePath: REF,
     baseCommit: 'base',
-    repos: [{ mountPath: '', worktreePath: REF, baseCommit: 'base' }],
+    repos: task.repos ?? [{ mountPath: '', worktreePath: REF, baseCommit: 'base' }],
   }
   return { find: async (id) => (id === TASK ? { ...row, nodeRuns: [] } : null) }
 }
@@ -211,6 +222,46 @@ describe('RFC-370 §10 V16 structural diff through the selected content', () => 
       { taskId: TASK, scope: 'task', generation: '1800' },
     ])
   })
+
+  // RFC-734: this used to be a unit test of the module's own copy of shared's `isTerminalTaskStatus`. What it is for is
+  // which task's diff is stored: a finished task's folder may be reclaimed, a live task's diff is still changing.
+  for (const status of TASK_STATUS) {
+    const stored = (TERMINAL_TASK_STATUSES as readonly TaskStatus[]).includes(status)
+    for (const mounts of ['one repository', 'two repositories'] as const) {
+      test(`${status}, ${mounts}: the diff is ${stored ? 'stored' : 'not stored'}`, async () => {
+        const content = hostedContent({
+          revision: { 'src/a.ts': { kind: 'text', content: OLD, size: OLD.length } },
+          worktree: { 'src/a.ts': { kind: 'text', content: NEW, size: NEW.length } },
+        })
+        const artifacts = artifactStore()
+        const diff = await getTaskStructuralDiff(
+          {
+            tasks: workspace({
+              status,
+              finishedAt: 1800,
+              ...(mounts === 'one repository'
+                ? {}
+                : {
+                    repos: ['left', 'right'].map((mountPath) => ({
+                      mountPath,
+                      worktreePath: REF,
+                      baseCommit: 'base',
+                    })),
+                  }),
+            }),
+            content: content.factory,
+            artifacts: artifacts.store,
+            deep,
+          },
+          TASK,
+        )
+        expect(diff.files.map((file) => file.filePath)).toEqual(
+          mounts === 'one repository' ? ['src/a.ts'] : ['left/src/a.ts', 'right/src/a.ts'],
+        )
+        expect(artifacts.writes.map((write) => write.diff)).toEqual(stored ? [diff] : [])
+      })
+    }
+  }
 
   test('deep mode on content without an indexer degrades to the baseline', async () => {
     const content = hostedContent({

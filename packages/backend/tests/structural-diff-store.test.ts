@@ -2,13 +2,14 @@
 // view survives worktree-GC). File-based (no DB migration), best-effort.
 // RFC-453: the two standalone-file helpers (`writeStoredDiff` / `readStoredDiff`, only used here) were deleted;
 // the same round trip runs through the standalone artifact store they wrapped (generation `null`).
+// RFC-734: which task's diff is stored — a terminal one, and no other — is asserted on the service that stores it
+// (`rfc370-v16-code-review-services.test.ts`); it used to be a unit test of the module's own copy of shared's predicate.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { composeLocalCodeReviewArtifacts } from '../src/modules/workspace-insight/composition/codeReviewArtifacts'
-import { isTerminalTaskStatus } from '../src/modules/workspace-insight/domain/structuralDiff/terminalStatus'
 import { computeSummary, type StructuralDiff } from '@agent-workflow/shared'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
@@ -58,16 +59,5 @@ describe('structural-diff store', () => {
         generation: null,
       }),
     ).toBeNull()
-  })
-
-  test('isTerminalTaskStatus', () => {
-    expect(isTerminalTaskStatus('done')).toBe(true)
-    expect(isTerminalTaskStatus('failed')).toBe(true)
-    expect(isTerminalTaskStatus('canceled')).toBe(true)
-    expect(isTerminalTaskStatus('interrupted')).toBe(true)
-    expect(isTerminalTaskStatus('running')).toBe(false)
-    expect(isTerminalTaskStatus('pending')).toBe(false)
-    expect(isTerminalTaskStatus('awaiting_review')).toBe(false)
-    expect(isTerminalTaskStatus('awaiting_human')).toBe(false)
   })
 })

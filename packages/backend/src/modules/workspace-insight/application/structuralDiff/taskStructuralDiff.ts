@@ -28,6 +28,7 @@ import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/d
 import {
   canonicalRepoKeys,
   isSingleRootRepository,
+  isTerminalTaskStatus,
   computeSummary,
   type StructuralDiff,
   type StructuralScope,
@@ -52,7 +53,6 @@ import { computeFromWorktree, computeBetweenRefs } from './revisionAnalysis'
 import { computeContentDigest } from '../../domain/structuralDiff/digest'
 import { mergeStructuralDiffs } from '../../engine/structuralDiff/assemble'
 import { resolveNodeScope, perRepoNodeRuns } from './nodeScope'
-import { isTerminalTaskStatus } from '../../domain/structuralDiff/terminalStatus'
 import { DEEP_INDEXING_UNAVAILABLE, DeepUnavailableError } from '../../domain/deep/deepIndexing'
 
 /** Deep-mode request: try the external SCIP indexer, fall back to baseline. */
