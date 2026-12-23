@@ -306,11 +306,12 @@ describe('RFC-715 PostgreSQL staged restore: applied before the database is prep
 // its events). On PostgreSQL a replaced operation can neither be canceled nor rolled back, so a restore interrupted
 // after a normalization committed wedged the installation: the resume failed the recount, `cancel` did not clear it and
 // every other restore was refused. The passed count and each owner's counters are recorded; the resume completes.
+// RFC-294 review 2026-12-22 (F63): the window before the owner's counters are recorded (its transaction committed — the
+// defect itself) and the one after the recovery event are stopped at too; a whole restore leaves one recovery event.
 describe('RFC-715 PostgreSQL: a restore interrupted after the owners normalized resumes (RFC-717 research D1)', () => {
-  realTest('the resume verifies, keeps the counters and frees the installation', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'rfc715-pg-verify-resume-'))
-    roots.push(root)
-    // A portable backup holding one running task (made from a SQLite source; a PostgreSQL restore takes either).
+  const D1_TASK = '01J00000000000000000000D11'
+  /** A portable backup holding one running task (made from a SQLite source; a PostgreSQL restore takes either). */
+  const portableBackup = async (root: string): Promise<string> => {
     const source = join(root, 'source')
     mkdirSync(source, { recursive: true })
     const db = createInMemoryDb()
@@ -340,7 +341,7 @@ describe('RFC-715 PostgreSQL: a restore interrupted after the owners normalized 
       definition: JSON.stringify({ $schema_version: 7, inputs: [], nodes: [], edges: [] }),
     })
     await taskFixture(db, {
-      id: '01J00000000000000000000D11',
+      id: D1_TASK,
       name: 't',
       workflowId: 'rfc715-d1-workflow',
       workflowSnapshot: '{}',
@@ -352,43 +353,68 @@ describe('RFC-715 PostgreSQL: a restore interrupted after the owners normalized 
       inputs: '{}',
       startedAt: 0,
     })
-    const backup = await createBackup({ contract: getLogicalSchemaContract(), db, appHome: source })
-    const appHome = join(root, 'target-home')
-    mkdirSync(appHome, { recursive: true })
-    await emptyTarget()
-    const options = {
-      appHome,
-      databaseConfig: {
-        provider: 'postgresql' as const,
-        urlEnv: urlEnv(),
-        poolMax: 4,
-        connectTimeoutMs: 5_000,
-        statementTimeoutMs: 30_000,
-        idleTimeoutMs: 30_000,
-      },
-      env: process.env,
-      noSafetyBackup: true,
-    }
-    await expect(
-      restoreOperationsForTest({
-        ...options,
-        checkpoint: failAt(new Set(['restore-verify-normalized-task-execution'])),
-      }).request({
-        artifactPath: backup.path,
-        mode: 'cold',
-        options: { noSafetyBackup: true, noMigrate: false, skipIntegrityCheck: false },
-      }),
-    ).rejects.toThrow('test failure injected at restore-verify-normalized-task-execution')
-    const failed = (await restoreOperationsForTest(options).status()).operation!
-    expect(failed.payload).toMatchObject({ status: 'open', phase: 'replaced' })
-    const resumed = await restoreOperationsForTest(options).resume(failed.payload.operationId)
-    expect(resumed.payload.status).toBe('verified')
-    expect(resumed.payload.result?.normalized['task-execution.interruptedTasks']).toBe(1)
-    // Nothing is left open: the installation takes another restore again.
-    expect((await restoreOperationsForTest(options).status()).operation?.payload.status).toBe(
-      'verified',
-    )
-  })
+    return (await createBackup({ contract: getLogicalSchemaContract(), db, appHome: source })).path
+  }
+
+  for (const [point, counted] of [
+    // Nothing recorded the first attempt's counters: the resume normalizes again and finds the task interrupted already.
+    ['restore-verify-committed-task-execution', 0],
+    ['restore-verify-normalized-task-execution', 1],
+    ['restore-verify-recorded', 1],
+  ] as const)
+    realTest(`stopped at ${point}: the resume verifies and frees the installation`, async () => {
+      const root = mkdtempSync(join(tmpdir(), 'rfc715-pg-verify-resume-'))
+      roots.push(root)
+      const artifactPath = await portableBackup(root)
+      const appHome = join(root, 'target-home')
+      mkdirSync(appHome, { recursive: true })
+      await emptyTarget()
+      const options = {
+        appHome,
+        databaseConfig: {
+          provider: 'postgresql' as const,
+          urlEnv: urlEnv(),
+          poolMax: 4,
+          connectTimeoutMs: 5_000,
+          statementTimeoutMs: 30_000,
+          idleTimeoutMs: 30_000,
+        },
+        env: process.env,
+        noSafetyBackup: true,
+      }
+      await expect(
+        restoreOperationsForTest({ ...options, checkpoint: failAt(new Set([point])) }).request({
+          artifactPath,
+          mode: 'cold',
+          options: { noSafetyBackup: true, noMigrate: false, skipIntegrityCheck: false },
+        }),
+      ).rejects.toThrow(`test failure injected at ${point}`)
+      const failed = (await restoreOperationsForTest(options).status()).operation!
+      expect(failed.payload).toMatchObject({ status: 'open', phase: 'replaced' })
+      const operationId = failed.payload.operationId
+      const resumed = await restoreOperationsForTest(options).resume(operationId)
+      expect(resumed.payload.status).toBe('verified')
+      expect(resumed.payload.result?.normalized['task-execution.interruptedTasks']).toBe(counted)
+      await withPool(async (pool) => {
+        const tasks = await pool.unsafe('SELECT status FROM agent_workflow.tasks WHERE id = $1', [
+          D1_TASK,
+        ])
+        expect(tasks.map((row) => row.status)).toEqual(['interrupted'])
+        const events = await pool.unsafe(
+          'SELECT kind, after_json FROM agent_workflow.recovery_events ORDER BY id',
+        )
+        expect(
+          events.map((row) => [
+            row.kind,
+            (JSON.parse(String(row.after_json)) as { operationId: string }).operationId,
+          ]),
+        ).toEqual([['restore', operationId]])
+      })
+      // Nothing is left open: the installation takes another restore again.
+      expect((await restoreOperationsForTest(options).status()).operation?.payload.status).toBe(
+        'verified',
+      )
+    })
 })
 
 describe('RFC-717 AC-6: the PostgreSQL restore door refuses skill rows without a skills tree (CLI)', () => {

@@ -145,7 +145,10 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // +8 entry declarations, +5 forwarders; their later fixes with RFC-704 / 705 +2 / +1 / 0; RFC-707 / 708 `82e3b5f13` +1
 // scope; per the review's per-commit scan), so a scanner that lost 30 callbacks would still have passed. Measured
 // 2026-12-16 on `712a0a6d7` and again with RFC-711 applied: 621 -> 651, 228 -> 237, 89 -> 94; unresolved callbacks 25.
-const SCOPES_FLOOR = 651
+// RFC-294 dated review 2026-12-22 (F65 / R55): behind again by RFC-715 (+2 scopes) and RFC-718 (+1). Measured on
+// `df820f1c1`: 651 -> 654; the other three unchanged. A floor only catches a scanner that stopped seeing callbacks, so each
+// dated review tightens it (plan §0 item 9); a feature that adds a transaction does not have to.
+const SCOPES_FLOOR = 654
 const ENTRY_DECLARATIONS_FLOOR = 237
 const FORWARDERS_FLOOR = 94
 const UNRESOLVED_CALLBACKS_CEILING = 25

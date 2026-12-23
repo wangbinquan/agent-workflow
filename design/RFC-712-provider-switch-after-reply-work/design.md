@@ -148,7 +148,8 @@ export interface ApplicationWorkControl {
 - **设计门补的用例**：S1 的有序（实时 MR 打开 → 冻结 → 关闭进暂存 → 重开 → 再打开的实时投递排在暂存之后 → 流的终态是打开）；连续记不了账的条目移进 `failed/`、其后的照常重放；暂存写的原子性
   （写到一半失败时 `list` 与“有条目”都看不见它，设计门 M07 原本无人抓）；MCP 审计在应答之前落库（行为用例，M03 原本只有守卫抓）；审计写失败不改变工具应答。
 - **真实两库切换**（设计门已写，`tests/rfc712-real-provider-switch.integration.test.ts`，约 5 秒；RFC-627 的不变量要求纯 PostgreSQL 的门控套件属迁移层或 `test-backend-postgresql`，与它所仿的协调器集成用例同放迁移层——完整档的每次推送都跑）：真实协调器路径、真实 SQLite 源应用、真实迁移准入，到达 `accepting-writes`、排空的插件与审计行在目标库、
-  冻结窗口的 webhook 进暂存、冻结期间源库 0 写；负对照（准入不关不排）以 `source-integrity / sqlite-source-mutated.data-version` 失败。候选侧重放由同库两个应用的用例覆盖。
+  冻结窗口的 webhook 进暂存、冻结期间源库 0 写；负对照（准入不关不排）以 `source-integrity / sqlite-source-mutated.data-version` 失败
+  （2026-12-22 起，在途工具在源快照取得之后才放行，并且是这一例唯一的写者：此前源一冻结就放行，机器忙时写可能赶在快照之前、照常被复制，对照什么也没证明）。候选侧重放由同库两个应用的用例覆盖。
 - **守卫**：MCP 传输与 webhook 入站的 `work` 必填；两份请求分类不得复活；本批的分离写（MCP 审计、通知、`nudge`、端点最近投递、收尾）只经准入。
 
 ## 4. RFC-294 演进

@@ -4,7 +4,8 @@
 // from quietly coming back: the MCP transport and the webhook ingress take the admission as a required dependency, the
 // detached writes of this batch (the MCP token audit, the ingress notifications, the workspace finalisation) run only
 // through it, the runtime session holds it as a required third admission pair, the freeze closes and drains it before
-// the pause, the admission primitive holds no module state, and the two request classifications do not come back.
+// the pause, the admission primitive holds no module state, and the two request classifications do not come back. The two
+// judgements that could go quiet (the freeze's order, the module state) are fed forged sources at the end.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,6 +19,35 @@ function interfaceBody(source: string, name: string): string {
   if (start < 0) throw new Error(`interface ${name} not found`)
   return source.slice(start, source.indexOf('\n}', start))
 }
+
+/** The freeze's steps, in the order they must run. */
+const FREEZE_STEPS = [
+  'await options.closeApplicationWork(lifecycle)',
+  'waitForBusinessDrain(deadline)',
+  'options.drainApplicationWork({ ...lifecycle, deadline })',
+  // RFC-713: the pause runs within its own budget (`pauseWithinBudget` calls `pauseBackgroundWriters`).
+  'await pauseWithinBudget(lifecycle, deadline)',
+  "phase = 'frozen'",
+]
+/** The steps the freeze lacks, and those that run before the step they must follow. */
+function freezeOrderFindings(admission: string): string[] {
+  const freeze = admission.slice(admission.indexOf('const perform = (async'))
+  const at = FREEZE_STEPS.map((step) => freeze.indexOf(step))
+  return FREEZE_STEPS.flatMap((step, index) =>
+    at[index]! < 0
+      ? [`missing: ${step}`]
+      : index > 0 && at[index]! < at[index - 1]!
+        ? [`too early: ${step}`]
+        : [],
+  )
+}
+
+/** The top-level bindings that are not RFC-713's frozen refusal outcomes (`run`'s and `launch`'s: constants, not state). */
+const moduleState = (primitive: string): string[] =>
+  primitive
+    .split('\n')
+    .filter((line) => /^(?:export )?(?:let|var|const)\s/.test(line))
+    .filter((line) => !/^const NOT_(?:ADMITTED|LAUNCHED)\b/.test(line))
 
 describe('RFC-712 application work admission wiring', () => {
   test('the MCP transport requires the admission and runs every tool execution, audit included, through it', () => {
@@ -73,20 +103,11 @@ describe('RFC-712 application work admission wiring', () => {
       /readonly applicationWork: ApplicationWorkControl$/m,
     )
     expect(read('bootstrap/daemonSession.ts')).toContain('applicationWork: input.applicationWork,')
-    const admission = read(
-      'modules/system-operations/infrastructure/databaseMigrationDaemonAdmission.ts',
-    )
-    const freeze = admission.slice(admission.indexOf('const perform = (async'))
-    const order = [
-      'await options.closeApplicationWork(lifecycle)',
-      'waitForBusinessDrain(deadline)',
-      'options.drainApplicationWork({ ...lifecycle, deadline })',
-      // RFC-713: the pause runs within its own budget (`pauseWithinBudget` calls `pauseBackgroundWriters`).
-      'await pauseWithinBudget(lifecycle, deadline)',
-      "phase = 'frozen'",
-    ].map((needle) => freeze.indexOf(needle))
-    expect(order.every((index) => index >= 0)).toBe(true)
-    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(
+      freezeOrderFindings(
+        read('modules/system-operations/infrastructure/databaseMigrationDaemonAdmission.ts'),
+      ),
+    ).toEqual([])
   })
 
   // RFC-712 implementation gate: the behaviour suites build the application and drive its admission directly, so they
@@ -105,13 +126,32 @@ describe('RFC-712 application work admission wiring', () => {
   })
 
   test('the admission primitive keeps no module state', () => {
-    const primitive = read('platform/background/applicationWork.ts')
-    const topLevel = primitive
-      .split('\n')
-      .filter((line) => /^(let|var|const)\s/.test(line))
-      // RFC-713: the frozen refusal outcomes (`run`'s and `launch`'s) are constants, not state.
-      .filter((line) => !line.startsWith('const NOT_ADMITTED'))
-      .filter((line) => !line.startsWith('const NOT_LAUNCHED'))
-    expect(topLevel).toEqual([])
+    expect(moduleState(read('platform/background/applicationWork.ts'))).toEqual([])
+  })
+
+  test('negative control: a pause before the drain, a step gone, and a table at module level are named', () => {
+    expect(
+      freezeOrderFindings(
+        [
+          'await options.closeApplicationWork(lifecycle)',
+          'const perform = (async () => {',
+          '  await options.closeApplicationWork(lifecycle)',
+          '  await pauseWithinBudget(lifecycle, deadline)',
+          '  await options.drainApplicationWork({ ...lifecycle, deadline })',
+          "  phase = 'frozen'",
+          '})',
+        ].join('\n'),
+      ),
+    ).toEqual([
+      'missing: waitForBusinessDrain(deadline)',
+      'too early: await pauseWithinBudget(lifecycle, deadline)',
+    ])
+    expect(
+      moduleState(
+        'const NOT_ADMITTED = Object.freeze({ admitted: false })\n' +
+          'const inFlight = new Map<string, number>()\nexport let closed = false\n' +
+          'export function run(): void {\n  const local = 1\n}\n',
+      ),
+    ).toEqual(['const inFlight = new Map<string, number>()', 'export let closed = false'])
   })
 })

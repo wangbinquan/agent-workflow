@@ -33,7 +33,7 @@ import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { mutableSingletons } from './architecture/architectureReport'
-import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
+import { backendUnits, scanOncePerUnit, sourceUnit, type SourceUnit } from './architecture/census'
 
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
@@ -518,6 +518,121 @@ const REQUIRED: readonly (readonly [string, string, string])[] = [
   [PROFILE, 'DeploymentHostState', TYPE],
 ]
 
+/** What one production file says about the table: ② constructions and importers, ④ uses, ③ fallbacks, ⑥ aliases. */
+const tableSites = scanOncePerUnit((unit) => {
+  const source = unit.source
+  const findings: string[] = []
+  const constructions: string[] = []
+  const uses: string[] = []
+  const handoffs: string[] = []
+  const passed: string[] = []
+  walk(source, (node) => {
+    if (ts.isCallExpression(node) && calleeText(node, source) === FACTORY) {
+      constructions.push(short(unit.path))
+      if (!insideFunction(node)) findings.push(`module-scope construction:${short(unit.path)}`)
+    }
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteralLike(node.moduleSpecifier) &&
+      LEASES_SPECIFIER.test(node.moduleSpecifier.text)
+    ) {
+      const named = node.importClause?.namedBindings
+      const values =
+        node.importClause?.isTypeOnly === true || named === undefined || !ts.isNamedImports(named)
+          ? []
+          : named.elements.filter((element) => !element.isTypeOnly).map((e) => e.name.text)
+      for (const value of values)
+        if (value !== FACTORY || !CONSTRUCTION_FILES.includes(unit.path))
+          findings.push(`lease value import:${value}@${short(unit.path)}`)
+    }
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.expression.getText(source).split('.').at(-1) === BINDING &&
+      ts.isCallExpression(node.parent) &&
+      node.parent.expression === node
+    )
+      uses.push(
+        `${short(unit.path)}|${node.name.text}@${enclosingName(node) ?? '-'}${clauseOf(node)}`,
+      )
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.questionDotToken !== undefined &&
+      [GROUP, BINDING].includes(node.name.text)
+    )
+      findings.push(`optional read:${flat(node.getText(source))}@${short(unit.path)}`)
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.questionDotToken !== undefined &&
+      node.expression.getText(source).split('.').at(-1) === BINDING
+    )
+      findings.push(`optional read:${flat(node.getText(source))}@${short(unit.path)}`)
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
+      node.left.getText(source).split('.').at(-1) === BINDING
+    )
+      findings.push(`fallback:${flat(node.getText(source))}@${short(unit.path)}`)
+    if (
+      (ts.isPropertySignature(node) || ts.isParameter(node)) &&
+      node.name.getText(source) === BINDING &&
+      (node.questionToken !== undefined || (ts.isParameter(node) && node.initializer !== undefined))
+    )
+      findings.push(`optional field:${short(unit.path)}`)
+    if (
+      ts.isBindingElement(node) &&
+      node.name.getText(source) === BINDING &&
+      node.initializer !== undefined
+    )
+      findings.push(`defaulted binding:${short(unit.path)}`)
+    // ⑥ the table travels under its own name only (otherwise ④ cannot see a use), through the anchored hand-offs.
+    if (
+      (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) &&
+      node.name.getText(source) === BINDING
+    )
+      handoffs.push(short(unit.path))
+    if (ts.isCallExpression(node))
+      for (const argument of node.arguments) {
+        const text = flat(argument.getText(source))
+        if (text === BINDING || text.endsWith(`.${BINDING}`))
+          passed.push(`${short(unit.path)}|${calleeText(node, source)}`)
+      }
+    if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+      const text = flat(node.initializer.getText(source))
+      if (
+        (text === BINDING || text.endsWith(`.${BINDING}`)) &&
+        node.name.getText(source) !== BINDING
+      )
+        findings.push(`alias:${node.name.getText(source)}@${short(unit.path)}`)
+    }
+    if (
+      ts.isBindingElement(node) &&
+      node.propertyName !== undefined &&
+      node.propertyName.getText(source) === BINDING &&
+      node.name.getText(source) !== BINDING
+    )
+      findings.push(`alias:${node.name.getText(source)}@${short(unit.path)}`)
+    if (
+      ts.isParameter(node) &&
+      node.type !== undefined &&
+      flat(node.type.getText(source)) === TYPE &&
+      node.name.getText(source) !== BINDING
+    )
+      findings.push(`alias:${node.name.getText(source)}@${short(unit.path)}`)
+  })
+  return { findings, constructions, uses, handoffs, passed }
+})
+/** How often each anchor of the file matches in it. */
+const anchorCounts = scanOncePerUnit((unit) => {
+  const counts = new Map(
+    ANCHORS.filter((anchor) => anchor.file === unit.path).map((anchor) => [anchor, 0]),
+  )
+  walk(unit.source, (node) => {
+    for (const [anchor, count] of counts)
+      if (anchor.match(node, unit.source)) counts.set(anchor, count + 1)
+  })
+  return counts
+})
+
 export function materializingSpacesFindings(units: readonly SourceUnit[]): string[] {
   const findings = new Set<string>()
   const unitOf = (path: string) => {
@@ -574,101 +689,12 @@ export function materializingSpacesFindings(units: readonly SourceUnit[]): strin
   const passed: string[] = []
   for (const unit of units) {
     if (!unit.path.startsWith(SRC)) continue
-    const source = unit.source
-    walk(source, (node) => {
-      if (ts.isCallExpression(node) && calleeText(node, source) === FACTORY) {
-        constructions.push(short(unit.path))
-        if (!insideFunction(node)) findings.add(`module-scope construction:${short(unit.path)}`)
-      }
-      if (
-        ts.isImportDeclaration(node) &&
-        ts.isStringLiteralLike(node.moduleSpecifier) &&
-        LEASES_SPECIFIER.test(node.moduleSpecifier.text)
-      ) {
-        const named = node.importClause?.namedBindings
-        const values =
-          node.importClause?.isTypeOnly === true || named === undefined || !ts.isNamedImports(named)
-            ? []
-            : named.elements.filter((element) => !element.isTypeOnly).map((e) => e.name.text)
-        for (const value of values)
-          if (value !== FACTORY || !CONSTRUCTION_FILES.includes(unit.path))
-            findings.add(`lease value import:${value}@${short(unit.path)}`)
-      }
-      if (
-        ts.isPropertyAccessExpression(node) &&
-        node.expression.getText(source).split('.').at(-1) === BINDING &&
-        ts.isCallExpression(node.parent) &&
-        node.parent.expression === node
-      )
-        uses.push(
-          `${short(unit.path)}|${node.name.text}@${enclosingName(node) ?? '-'}${clauseOf(node)}`,
-        )
-      if (
-        ts.isPropertyAccessExpression(node) &&
-        node.questionDotToken !== undefined &&
-        [GROUP, BINDING].includes(node.name.text)
-      )
-        findings.add(`optional read:${flat(node.getText(source))}@${short(unit.path)}`)
-      if (
-        ts.isPropertyAccessExpression(node) &&
-        node.questionDotToken !== undefined &&
-        node.expression.getText(source).split('.').at(-1) === BINDING
-      )
-        findings.add(`optional read:${flat(node.getText(source))}@${short(unit.path)}`)
-      if (
-        ts.isBinaryExpression(node) &&
-        node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
-        node.left.getText(source).split('.').at(-1) === BINDING
-      )
-        findings.add(`fallback:${flat(node.getText(source))}@${short(unit.path)}`)
-      if (
-        (ts.isPropertySignature(node) || ts.isParameter(node)) &&
-        node.name.getText(source) === BINDING &&
-        (node.questionToken !== undefined ||
-          (ts.isParameter(node) && node.initializer !== undefined))
-      )
-        findings.add(`optional field:${short(unit.path)}`)
-      if (
-        ts.isBindingElement(node) &&
-        node.name.getText(source) === BINDING &&
-        node.initializer !== undefined
-      )
-        findings.add(`defaulted binding:${short(unit.path)}`)
-      // ⑥ the table travels under its own name only (otherwise ④ cannot see a use), through the anchored hand-offs.
-      if (
-        (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) &&
-        node.name.getText(source) === BINDING
-      )
-        handoffs.push(short(unit.path))
-      if (ts.isCallExpression(node))
-        for (const argument of node.arguments) {
-          const text = flat(argument.getText(source))
-          if (text === BINDING || text.endsWith(`.${BINDING}`))
-            passed.push(`${short(unit.path)}|${calleeText(node, source)}`)
-        }
-      if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
-        const text = flat(node.initializer.getText(source))
-        if (
-          (text === BINDING || text.endsWith(`.${BINDING}`)) &&
-          node.name.getText(source) !== BINDING
-        )
-          findings.add(`alias:${node.name.getText(source)}@${short(unit.path)}`)
-      }
-      if (
-        ts.isBindingElement(node) &&
-        node.propertyName !== undefined &&
-        node.propertyName.getText(source) === BINDING &&
-        node.name.getText(source) !== BINDING
-      )
-        findings.add(`alias:${node.name.getText(source)}@${short(unit.path)}`)
-      if (
-        ts.isParameter(node) &&
-        node.type !== undefined &&
-        flat(node.type.getText(source)) === TYPE &&
-        node.name.getText(source) !== BINDING
-      )
-        findings.add(`alias:${node.name.getText(source)}@${short(unit.path)}`)
-    })
+    const sites = tableSites(unit)
+    for (const finding of sites.findings) findings.add(finding)
+    constructions.push(...sites.constructions)
+    uses.push(...sites.uses)
+    handoffs.push(...sites.handoffs)
+    passed.push(...sites.passed)
   }
   const wantConstructions = CONSTRUCTION_FILES.map(short).sort()
   if (constructions.sort().join() !== wantConstructions.join())
@@ -686,10 +712,7 @@ export function materializingSpacesFindings(units: readonly SourceUnit[]): strin
       findings.add(`${anchor.id}: missing ${short(anchor.file)}`)
       continue
     }
-    let count = 0
-    walk(target.source, (node) => {
-      if (anchor.match(node, target.source)) count += 1
-    })
+    const count = anchorCounts(target).get(anchor) ?? 0
     if (count !== anchor.count) findings.add(`${anchor.id}: ${count} (want ${anchor.count})`)
   }
   // ③ every layer's field is required and typed.

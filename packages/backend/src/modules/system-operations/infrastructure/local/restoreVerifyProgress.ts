@@ -83,6 +83,9 @@ export async function verifyRestoredCountsAndNormalize(input: {
   for (const participant of input.participants) {
     if (progress.normalized[participant.name] === undefined) {
       const counters = await input.normalize(participant)
+      // The owner's transaction committed and its counters are not recorded: a resume from here normalizes it again,
+      // and must not count again (review 2026-12-22, F63).
+      await input.checkpoint(`restore-verify-committed-${participant.name}`)
       progress = {
         ...progress,
         normalized: { ...progress.normalized, [participant.name]: counters },

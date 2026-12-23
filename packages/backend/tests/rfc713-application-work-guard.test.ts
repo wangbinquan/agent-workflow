@@ -7,7 +7,8 @@
 // hands the admission's signal to its run, the batch import hands it to every clone, the detached writes of this batch
 // (the workgroup late kick, the observation bumps) run only through it, the statistic jobs fence their marks, the
 // runtime-test pause has no cap of its own on a provider switch, the session's pause is a provider switch's stop with
-// its ownership recorded first, the migration admission bounds it, and the failure detail never enters the manifest.
+// its ownership recorded first, the migration admission bounds it, and the failure detail never enters the manifest. The
+// required field and the detached turns are fed forged sources at the end.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,6 +30,14 @@ function between(source: string, start: string, end: string): string {
   const to = source.indexOf(end, from + start.length)
   return source.slice(from, to < 0 ? undefined : to)
 }
+
+/** The Intent turns a file fires without waiting for them (outside the admission). */
+const detachedIntentTurns = (source: string): string[] =>
+  source.match(/void (?:fireTurn|dispatchIntentTurn)\(/g) ?? []
+
+/** Whether the interface states the field as written: required, of exactly that type. */
+const requires = (source: string, name: string, field: RegExp): boolean =>
+  field.test(interfaceBody(source, name))
 
 describe('RFC-713 the long work runs inside the application work admission', () => {
   test('every module that launches long work requires the admission', () => {
@@ -80,7 +89,7 @@ describe('RFC-713 the long work runs inside the application work admission', () 
       ],
     ]
     for (const [path, name, field] of required) {
-      expect(interfaceBody(read(path), name), `${path} ${name}`).toMatch(field)
+      expect(requires(read(path), name, field), `${path} ${name}`).toBe(true)
     }
     // Inline dependency shapes (no named interface).
     const clarify = read('modules/collaboration/application/clarifyFollowup.ts')
@@ -150,9 +159,7 @@ describe('RFC-713 the long work runs inside the application work admission', () 
       'modules/intent/inbound/intentSessionRoutes.ts',
       'modules/intent/application/dispatcher.ts',
     ]) {
-      const source = read(path)
-      expect(source, path).not.toMatch(/void fireTurn\(/)
-      expect(source, path).not.toMatch(/void dispatchIntentTurn\(/)
+      expect(detachedIntentTurns(read(path)), path).toEqual([])
     }
     const routes = read('modules/intent/inbound/intentSessionRoutes.ts')
     expect(routes.match(/await fireTurn\(/g)?.length).toBe(10)
@@ -279,5 +286,22 @@ describe('RFC-713 the long work runs inside the application work admission', () 
       read('modules/system-operations/infrastructure/fileDatabaseMigrationArtifactStore.ts'),
     ).toContain("export const DATABASE_MIGRATION_FAILURE_DETAIL_FILE = 'failure-detail.json'")
     // The Settings page's display is locked by the frontend suite (`rfc713-provider-switch-failures.test.tsx`).
+  })
+
+  test('negative control: an optional or missing admission and a detached turn are named', () => {
+    const work = /readonly work: ApplicationWork$/m
+    const deps = (member: string): string =>
+      `export interface ForgedDeps {\n${member}\n}\nexport interface Other {\n  readonly work: ApplicationWork\n}\n`
+    expect(requires(deps('  readonly work: ApplicationWork'), 'ForgedDeps', work)).toBe(true)
+    expect(requires(deps('  readonly work?: ApplicationWork'), 'ForgedDeps', work)).toBe(false)
+    expect(requires(deps('  readonly work: ApplicationWork | null'), 'ForgedDeps', work)).toBe(
+      false,
+    )
+    expect(requires(deps('  readonly log: Logger'), 'ForgedDeps', work)).toBe(false)
+    expect(
+      detachedIntentTurns(
+        'await fireTurn(deps, id)\nvoid fireTurn(deps, id)\nvoid dispatchIntentTurn(deps, id)\n',
+      ),
+    ).toEqual(['void fireTurn(', 'void dispatchIntentTurn('])
   })
 })

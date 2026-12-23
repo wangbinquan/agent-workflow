@@ -500,6 +500,7 @@ export function createSqliteRestoreGeneration(input: {
             createdAt: at,
           })
         }
+        await input.checkpoint('restore-verify-recorded')
         return {
           normalized,
           worktreesReconstructed: worktrees?.reconstructed.length ?? 0,

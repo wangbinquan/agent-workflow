@@ -13,7 +13,8 @@
 //   2. after 32 s of idling with the Settings page polling (past the maintenance service's 30 s first pass, which RFC-714
 //      defers while the window is open; the projections and the session touches are uncounted) the rollback answers 200;
 //   3. after a business write (a sign-in creates a session row) the rollback answers 409 `not-eligible`
-//      (`reverse-migration-required`) and PostgreSQL keeps serving;
+//      (`reverse-migration-required`) and PostgreSQL keeps serving; an OIDC login started before the switch is consumed
+//      after it (RFC-698: both applications use the daemon's one login-flow table — RFC-294 review 2026-12-22, F64);
 //   4. after a daemon restart (no standby source session in the new process; the session token from before the restart
 //      is reused so nothing counts) the rollback answers 409 `restart-required`, before any irreversible step: the pointer
 //      file is byte-identical, the target generation is still active and its marker empty.
@@ -205,6 +206,46 @@ async function switchToPostgresql(daemon: Daemon, session: string): Promise<stri
   }
 }
 
+const OIDC_SLUG = 'rfc714-corp'
+/** The callback page once the state was found (the token endpoint is a closed port), and when it was not. */
+const OIDC_EXCHANGE_FAILED = 'Failed to exchange the authorization code.'
+const OIDC_EXPIRED = 'Your login session expired. Please try again.'
+
+/** Configures an identity provider nothing answers for, and starts a login with it: returns the login's state. */
+async function startOidcLogin(daemon: Daemon, session: string): Promise<string> {
+  const closed = 'http://127.0.0.1:1'
+  const created = await call(daemon, 'POST', '/api/oidc/providers', session, {
+    slug: OIDC_SLUG,
+    displayName: 'Corporate SSO',
+    issuerUrl: closed,
+    clientId: 'client-1',
+    clientSecret: 'secret-1',
+    scopes: 'openid',
+    provisioning: 'auto',
+    allowedEmailDomains: [],
+    iconUrl: null,
+    enabled: true,
+    authorizationEndpoint: `${closed}/oauth/authorize`,
+    tokenEndpoint: `${closed}/oauth/token`,
+    userinfoEndpoint: `${closed}/api/user`,
+  })
+  expect(created.status).toBe(201)
+  const started = await call(daemon, 'POST', `/api/auth/oidc/${OIDC_SLUG}/login/start`, null, {})
+  expect(started.status).toBe(200)
+  return String(started.json?.state)
+}
+
+async function finishOidcLogin(daemon: Daemon, state: string): Promise<string> {
+  const reply = await call(
+    daemon,
+    'GET',
+    `/api/auth/oidc/${OIDC_SLUG}/callback?code=c&state=${state}`,
+    null,
+  )
+  expect(reply.status).toBe(400)
+  return String(reply.json?.text)
+}
+
 async function rollback(daemon: Daemon, session: string, operationId: string): Promise<Reply> {
   return await call(daemon, 'POST', `/api/database/migrations/${operationId}/rollback`, session)
 }
@@ -300,6 +341,7 @@ describe('RFC-714 — instant rollback after a real switch, on a real daemon', (
         const daemon = await startDaemon(home)
         try {
           const session = await signIn(daemon)
+          const loginState = await startOidcLogin(daemon, session)
           const operationId = await switchToPostgresql(daemon, session)
           // A sign-in on the candidate creates a session row: a business write.
           let signedIn = await call(daemon, 'POST', '/api/auth/login', null, ADMIN)
@@ -309,6 +351,9 @@ describe('RFC-714 — instant rollback after a real switch, on a real daemon', (
             signedIn = await call(daemon, 'POST', '/api/auth/login', null, ADMIN)
           }
           expect(signedIn.status).toBe(200)
+          // PostgreSQL's application knows the login the SQLite one started: its callback gets as far as the exchange.
+          expect(await finishOidcLogin(daemon, loginState)).toContain(OIDC_EXCHANGE_FAILED)
+          expect(await finishOidcLogin(daemon, loginState)).toContain(OIDC_EXPIRED)
           const refused = await rollback(daemon, session, operationId)
           expect(refused.status).toBe(409)
           expect(refused.json).toMatchObject({

@@ -35,7 +35,7 @@ import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { mutableSingletons } from './architecture/architectureReport'
-import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
+import { backendUnits, scanOncePerUnit, sourceUnit, type SourceUnit } from './architecture/census'
 
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
@@ -138,15 +138,9 @@ function codeOf(node: ts.Node, source: ts.SourceFile): string {
   visit(node)
   return flat(out.join(''))
 }
-const codes = new WeakMap<SourceUnit, string>()
-const codeOfUnit = (unit: SourceUnit | undefined): string => {
-  if (unit === undefined) return ''
-  const cached = codes.get(unit)
-  if (cached !== undefined) return cached
-  const code = codeOf(unit.source, unit.source)
-  codes.set(unit, code)
-  return code
-}
+const codeOfFile = scanOncePerUnit((unit) => codeOf(unit.source, unit.source))
+const codeOfUnit = (unit: SourceUnit | undefined): string =>
+  unit === undefined ? '' : codeOfFile(unit)
 /**
  * The nearest named function-like node: a function declaration or expression, a method, or an arrow / function
  * expression bound to a `const` or to a property. Anonymous callbacks in between are skipped.
@@ -190,22 +184,87 @@ const usageOf = (call: ts.CallExpression, source: ts.SourceFile): string => {
 }
 const unitMap = (units: readonly SourceUnit[]) => new Map(units.map((unit) => [unit.path, unit]))
 const production = (units: readonly SourceUnit[]) => units.filter((u) => u.path.startsWith(SRC))
-/** Every call `name(...)` (a bare identifier callee) in production: `<file>:<enclosing>:<usage>`. */
-function callSites(units: readonly SourceUnit[], name: string): string[] {
-  const found: string[] = []
-  for (const unit of production(units))
-    walk(unit.source, (node) => {
-      if (
-        ts.isCallExpression(node) &&
-        ((ts.isIdentifier(node.expression) && node.expression.text === name) ||
-          (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === name))
-      )
-        found.push(
-          `${short(unit.path)}:${insideFunction(node) ? enclosingName(node) : '<module>'}:${usageOf(node, unit.source)}`,
-        )
-    })
-  return found.sort()
-}
+/** ② The counted calls and where production makes each: `<file>:<enclosing>:<usage>`. */
+const COUNTED_CALLS: ReadonlyMap<string, readonly string[]> = new Map([
+  [
+    QUEUE_FACTORY,
+    [
+      `${short(BUNDLE)}:composeDaemonTaskExecutionModules:const reviewMutationQueue`,
+      `${short(WORKER_GRAPH)}:composeMaintenanceWorkerGraph:arg composeCrossContextClosure#4`,
+    ],
+  ],
+  [
+    BUILDS_FACTORY,
+    [
+      `${short(STANDALONE)}:standaloneSelections:const scriptDepsBuilds`,
+      `${short(TASK_IMAGE)}:executeTaskImageExecutionOperation:arg ensureScriptDepsEnv#0`,
+    ],
+  ],
+  [
+    PORT_FACTORY,
+    [`${short(PROVIDER_RUNTIME)}:composeTaskExecutionProviderRuntime:const driverLifecycle`],
+  ],
+  [
+    'ensureScriptDepsEnv',
+    [
+      `${short(SCRIPT_FAMILY)}:ensureDependencies:other`,
+      `${short(TASK_IMAGE)}:executeTaskImageExecutionOperation:other`,
+    ],
+  ],
+  [
+    'createLocalTaskScriptRunFamily',
+    [`${short(SCRIPT_FAMILY_COMPOSITION)}:composeLocalTaskScriptRunFamily:other`],
+  ],
+  // One local run selection in production: the profile's (an application building its own would not share the table).
+  ['composeLocalTaskRunSelection', [`${short(STANDALONE)}:standaloneSelections:other`]],
+])
+/** A file's calls of the counted names (a bare or a member callee). */
+const countedCalls = scanOncePerUnit((unit) => {
+  const found: { readonly name: string; readonly site: string }[] = []
+  walk(unit.source, (node) => {
+    if (!ts.isCallExpression(node)) return
+    const callee = node.expression
+    const name = ts.isIdentifier(callee)
+      ? callee.text
+      : ts.isPropertyAccessExpression(callee)
+        ? callee.name.text
+        : ''
+    if (COUNTED_CALLS.has(name))
+      found.push({
+        name,
+        site: `${short(unit.path)}:${insideFunction(node) ? enclosingName(node) : '<module>'}:${usageOf(node, unit.source)}`,
+      })
+  })
+  return found
+})
+/** A file's named imports of the two factories: `<file><-<specifier>`. */
+const factoryImports = scanOncePerUnit((unit) => {
+  const found: { readonly name: string; readonly site: string }[] = []
+  for (const statement of unit.source.statements)
+    if (
+      ts.isImportDeclaration(statement) &&
+      statement.importClause?.namedBindings !== undefined &&
+      ts.isNamedImports(statement.importClause.namedBindings)
+    )
+      for (const element of statement.importClause.namedBindings.elements)
+        if (element.name.text === QUEUE_FACTORY || element.name.text === BUILDS_FACTORY)
+          found.push({
+            name: element.name.text,
+            site: `${short(unit.path)}<-${(statement.moduleSpecifier as ts.StringLiteral).text}`,
+          })
+  return found
+})
+/** The corpus's sites of one name, sorted. */
+const sitesOf = (
+  units: readonly SourceUnit[],
+  scan: (unit: SourceUnit) => readonly { readonly name: string; readonly site: string }[],
+  name: string,
+): string =>
+  production(units)
+    .flatMap((unit) => scan(unit).filter((entry) => entry.name === name))
+    .map((entry) => entry.site)
+    .sort()
+    .join('|')
 /** The function named `name` in the unit (a declaration, or an arrow / function bound to a const). */
 function functionNode(
   unit: SourceUnit | undefined,
@@ -260,13 +319,20 @@ function exportedNames(unit: SourceUnit): string[] {
   return names.sort()
 }
 
+/**
+ * ① The census's judgement of the three files. It follows writes across imports, so it reads the whole corpus: once for
+ * the live sources, and over a small forged corpus for its control. The mutated corpora are judged by `stateFindings`.
+ */
+const censusFindings = (units: readonly SourceUnit[]): string[] =>
+  mutableSingletons(units)
+    .filter((site) => (STATE_FILES as readonly string[]).includes(site.file))
+    .map((site) => `census:${short(site.file)}#${site.symbol}#${site.kind}`)
+    .sort()
+
 /** ① No module state in the three files; the old exports gone; the factories return plain values. */
 function stateFindings(units: readonly SourceUnit[]): string[] {
   const found: string[] = []
   const byPath = unitMap(units)
-  for (const site of mutableSingletons(units))
-    if ((STATE_FILES as readonly string[]).includes(site.file))
-      found.push(`census:${short(site.file)}#${site.symbol}#${site.kind}`)
   for (const path of STATE_FILES) {
     const unit = byPath.get(path)
     if (unit === undefined) {
@@ -360,31 +426,10 @@ function stateFindings(units: readonly SourceUnit[]): string[] {
 function constructionFindings(units: readonly SourceUnit[]): string[] {
   const found: string[] = []
   const byPath = unitMap(units)
-  const expect = (name: string, sites: string[]) => {
-    const actual = callSites(units, name)
-    if (actual.join('|') !== [...sites].sort().join('|'))
-      found.push(`calls:${name}:${actual.join('|')}`)
+  for (const [name, sites] of COUNTED_CALLS) {
+    const actual = sitesOf(units, countedCalls, name)
+    if (actual !== [...sites].sort().join('|')) found.push(`calls:${name}:${actual}`)
   }
-  expect(QUEUE_FACTORY, [
-    `${short(BUNDLE)}:composeDaemonTaskExecutionModules:const reviewMutationQueue`,
-    `${short(WORKER_GRAPH)}:composeMaintenanceWorkerGraph:arg composeCrossContextClosure#4`,
-  ])
-  expect(BUILDS_FACTORY, [
-    `${short(STANDALONE)}:standaloneSelections:const scriptDepsBuilds`,
-    `${short(TASK_IMAGE)}:executeTaskImageExecutionOperation:arg ensureScriptDepsEnv#0`,
-  ])
-  expect(PORT_FACTORY, [
-    `${short(PROVIDER_RUNTIME)}:composeTaskExecutionProviderRuntime:const driverLifecycle`,
-  ])
-  expect('ensureScriptDepsEnv', [
-    `${short(SCRIPT_FAMILY)}:ensureDependencies:other`,
-    `${short(TASK_IMAGE)}:executeTaskImageExecutionOperation:other`,
-  ])
-  expect('createLocalTaskScriptRunFamily', [
-    `${short(SCRIPT_FAMILY_COMPOSITION)}:composeLocalTaskScriptRunFamily:other`,
-  ])
-  // One local run selection in production: the profile's (an application building its own would not share the table).
-  expect('composeLocalTaskRunSelection', [`${short(STANDALONE)}:standaloneSelections:other`])
   // The bundle builds the queue right after the permit registry (both per application, per task write locks).
   const bundleUnit = byPath.get(BUNDLE)
   const bundle = functionNode(bundleUnit, 'composeDaemonTaskExecutionModules')
@@ -435,19 +480,7 @@ function constructionFindings(units: readonly SourceUnit[]): string[] {
     })
   if (handed !== 1) found.push(`standalone:handed:${handed}`)
   // Importers: the bootstrap roots take the factories from the owner's composition; the owner re-exports in one line.
-  const importers = (name: string) => {
-    const at: string[] = []
-    for (const unit of production(units))
-      for (const statement of unit.source.statements)
-        if (
-          ts.isImportDeclaration(statement) &&
-          statement.importClause?.namedBindings !== undefined &&
-          ts.isNamedImports(statement.importClause.namedBindings) &&
-          statement.importClause.namedBindings.elements.some((e) => e.name.text === name)
-        )
-          at.push(`${short(unit.path)}<-${(statement.moduleSpecifier as ts.StringLiteral).text}`)
-    return at.sort().join('|')
-  }
+  const importers = (name: string) => sitesOf(units, factoryImports, name)
   if (
     importers(QUEUE_FACTORY) !==
     [
@@ -610,6 +643,20 @@ function handoffFindings(units: readonly SourceUnit[]): string[] {
   return found.sort()
 }
 
+/** A file's calls of the driver lifecycle port's `stop`: `<file>:<enclosing>`. */
+const portStops = scanOncePerUnit((unit) => {
+  const found: string[] = []
+  walk(unit.source, (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'stop' &&
+      /driverLifecycle$/.test(flat(node.expression.expression.getText(unit.source)))
+    )
+      found.push(`${short(unit.path)}:${enclosingName(node)}`)
+  })
+  return found
+})
 /** ④ The heartbeat table: started, stopped and cleared where HEAD did, plus the port's stop after the background's drain. */
 function heartbeatFindings(units: readonly SourceUnit[]): string[] {
   const found: string[] = []
@@ -700,17 +747,7 @@ function heartbeatFindings(units: readonly SourceUnit[]): string[] {
   )
     found.push('stop:after-drain')
   // The port's stop has exactly those two production callers (the provider runtime exposes the port to bootstrap).
-  const stopCalls: string[] = []
-  for (const unit of production(units))
-    walk(unit.source, (node) => {
-      if (
-        ts.isCallExpression(node) &&
-        ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.name.text === 'stop' &&
-        /driverLifecycle$/.test(flat(node.expression.expression.getText(unit.source)))
-      )
-        stopCalls.push(`${short(unit.path)}:${enclosingName(node)}`)
-    })
+  const stopCalls = production(units).flatMap((unit) => portStops(unit))
   if (
     stopCalls.sort().join('|') !==
     [`${short(PROVIDER_BACKGROUND)}:close`, `${short(PROVIDER_BACKGROUND)}:stop`].join('|')
@@ -734,6 +771,56 @@ const REQUIRED: ReadonlyArray<readonly [string, string, string]> = [
   [COLLAB_BINDINGS, 'TaskExecutionParticipantBindings', 'reviewMutationQueue'],
   [PROVIDER_BACKGROUND, 'ProviderBackgroundRuntime', 'driverLifecycle'],
 ]
+/** What one file says about the instances' contracts: fallbacks, `hasTask`, HEAD's exports, the queue file's importers. */
+const contractSites = scanOncePerUnit((unit) => {
+  const found: string[] = []
+  walk(unit.source, (node) => {
+    const text = (n: ts.Node) => flat(n.getText(unit.source))
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.questionDotToken !== undefined &&
+      /(?:reviewMutationQueue|scriptDepsBuilds|driverLifecycle)$/.test(text(node.expression))
+    )
+      found.push(`fallback:${short(unit.path)}:${text(node)}`)
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
+      /(?:reviewMutationQueue|scriptDepsBuilds|driverLifecycle)$/.test(text(node.left))
+    )
+      found.push(`fallback:${short(unit.path)}:${text(node)}`)
+    // `hasTask` is the queue's test-only observation: production asks only the runtime registry.
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.name.text === 'hasTask' &&
+      !/runtimeRegistry$/.test(text(node.expression))
+    )
+      found.push(`hasTask:${short(unit.path)}:${text(node)}`)
+    // HEAD's exports are not named again (imports, re-exports or exports).
+    if (
+      (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) &&
+      REMOVED_EXPORTS.includes(node.name.text)
+    )
+      found.push(`removed:${short(unit.path)}:${node.name.text}`)
+    // The queue file is imported for its factory and its instance type only.
+    if (
+      ts.isImportDeclaration(node) &&
+      /(?:^|\/)reviewMutationQueue$/.test((node.moduleSpecifier as ts.StringLiteral).text) &&
+      unit.path.startsWith(TE)
+    ) {
+      const names =
+        node.importClause?.namedBindings !== undefined &&
+        ts.isNamedImports(node.importClause.namedBindings)
+          ? node.importClause.namedBindings.elements.map((e) => e.name.text)
+          : ['<default-or-namespace>']
+      for (const name of names)
+        if (name !== 'TaskReviewMutationQueueInstance')
+          found.push(`queue-import:${short(unit.path)}:${name}`)
+    }
+    if (ts.isIdentifier(node) && REMOVED_EXPORTS.includes(node.text) && unit.path !== QUEUE)
+      found.push(`removed-name:${short(unit.path)}:${node.text}`)
+  })
+  return found
+})
 function contractFindings(units: readonly SourceUnit[]): string[] {
   const found: string[] = []
   const byPath = unitMap(units)
@@ -762,53 +849,8 @@ function contractFindings(units: readonly SourceUnit[]): string[] {
   for (const [path, snippet] of inline)
     if (!codeOfUnit(byPath.get(path)).includes(snippet))
       found.push(`field:${short(path)}:${snippet}`)
-  // Nobody falls back on the bindings.
-  for (const unit of production(units))
-    walk(unit.source, (node) => {
-      const text = (n: ts.Node) => flat(n.getText(unit.source))
-      if (
-        ts.isPropertyAccessExpression(node) &&
-        node.questionDotToken !== undefined &&
-        /(?:reviewMutationQueue|scriptDepsBuilds|driverLifecycle)$/.test(text(node.expression))
-      )
-        found.push(`fallback:${short(unit.path)}:${text(node)}`)
-      if (
-        ts.isBinaryExpression(node) &&
-        node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
-        /(?:reviewMutationQueue|scriptDepsBuilds|driverLifecycle)$/.test(text(node.left))
-      )
-        found.push(`fallback:${short(unit.path)}:${text(node)}`)
-      // `hasTask` is the queue's test-only observation: production asks only the runtime registry.
-      if (
-        ts.isPropertyAccessExpression(node) &&
-        node.name.text === 'hasTask' &&
-        !/runtimeRegistry$/.test(text(node.expression))
-      )
-        found.push(`hasTask:${short(unit.path)}:${text(node)}`)
-      // HEAD's exports are not named again (imports, re-exports or exports).
-      if (
-        (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) &&
-        REMOVED_EXPORTS.includes(node.name.text)
-      )
-        found.push(`removed:${short(unit.path)}:${node.name.text}`)
-      // The queue file is imported for its factory and its instance type only.
-      if (
-        ts.isImportDeclaration(node) &&
-        /(?:^|\/)reviewMutationQueue$/.test((node.moduleSpecifier as ts.StringLiteral).text) &&
-        unit.path.startsWith(TE)
-      ) {
-        const names =
-          node.importClause?.namedBindings !== undefined &&
-          ts.isNamedImports(node.importClause.namedBindings)
-            ? node.importClause.namedBindings.elements.map((e) => e.name.text)
-            : ['<default-or-namespace>']
-        for (const name of names)
-          if (name !== 'TaskReviewMutationQueueInstance')
-            found.push(`queue-import:${short(unit.path)}:${name}`)
-      }
-      if (ts.isIdentifier(node) && REMOVED_EXPORTS.includes(node.text) && unit.path !== QUEUE)
-        found.push(`removed-name:${short(unit.path)}:${node.text}`)
-    })
+  // Nobody falls back on the bindings; `hasTask`, the old exports and the queue file's importers.
+  for (const unit of production(units)) found.push(...contractSites(unit))
   // The public surface hands collaboration the contract type, never an instance.
   const participants = (byPath.get(PARTICIPANTS)?.text ?? '').split('\n')
   const queueLines = participants.filter(
@@ -869,65 +911,73 @@ const TABLE_TAKERS: readonly string[] = [
  * table handed under another name is read or cleared without being an access. (RFC-710's implementation gate found the
  * same gap in its guard.)
  */
+const aliasSites = scanOncePerUnit((unit) => {
+  const found: string[] = []
+  const declarations: string[] = []
+  const at = (node: ts.Node) => `${short(unit.path)}:${enclosingName(node) ?? '<module>'}`
+  walk(unit.source, (node) => {
+    if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) {
+      const original = (node.propertyName ?? node.name).text
+      if (FACTORIES.includes(original) && node.propertyName !== undefined)
+        found.push(`renamed:${short(unit.path)}:${original}`)
+      if (
+        ts.isExportSpecifier(node) &&
+        FACTORIES.includes(original) &&
+        FACTORY_RE_EXPORTS.get(original) !== unit.path
+      )
+        found.push(`re-export:${short(unit.path)}:${original}`)
+    }
+    if (ts.isIdentifier(node) && FACTORIES.includes(node.text)) {
+      const parent = node.parent
+      const called =
+        (ts.isCallExpression(parent) && parent.expression === node) ||
+        (ts.isPropertyAccessExpression(parent) &&
+          parent.name === node &&
+          ts.isCallExpression(parent.parent) &&
+          parent.parent.expression === parent)
+      const declared = ts.isFunctionDeclaration(parent) && parent.name === node
+      const specifier = ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)
+      if (!called && !declared && !specifier) found.push(`value:${at(node)}:${node.text}`)
+    }
+    if (ts.isBindingElement(node)) {
+      const property =
+        node.propertyName !== undefined
+          ? flat(node.propertyName.getText(unit.source))
+          : ts.isIdentifier(node.name)
+            ? node.name.text
+            : ''
+      const local = ts.isIdentifier(node.name) ? node.name.text : ''
+      if (property === 'hasTask' || (INSTANCE_NAMES.includes(property) && local !== property))
+        found.push(`binding:${at(node)}:${property}->${local}`)
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const initializer = flat(node.initializer.getText(unit.source))
+      for (const name of INSTANCE_NAMES)
+        if ((initializer === name || initializer.endsWith('.' + name)) && node.name.text !== name)
+          found.push(`alias:${at(node)}:${node.name.text}=${name}`)
+    }
+    if (
+      ts.isElementAccessExpression(node) &&
+      ts.isStringLiteralLike(node.argumentExpression) &&
+      ['hasTask', 'stop', ...INSTANCE_NAMES].includes(node.argumentExpression.text)
+    )
+      found.push(`element:${at(node)}:${node.argumentExpression.text}`)
+    if (
+      (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) &&
+      ts.isIdentifier(node.name) &&
+      INSTANCE_NAMES.includes(node.name.text)
+    )
+      declarations.push(`${at(node)}:${node.name.text}`)
+  })
+  return { found, declarations }
+})
 function aliasFindings(units: readonly SourceUnit[]): string[] {
   const found: string[] = []
   const declarations: string[] = []
   for (const unit of production(units)) {
-    const at = (node: ts.Node) => `${short(unit.path)}:${enclosingName(node) ?? '<module>'}`
-    walk(unit.source, (node) => {
-      if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) {
-        const original = (node.propertyName ?? node.name).text
-        if (FACTORIES.includes(original) && node.propertyName !== undefined)
-          found.push(`renamed:${short(unit.path)}:${original}`)
-        if (
-          ts.isExportSpecifier(node) &&
-          FACTORIES.includes(original) &&
-          FACTORY_RE_EXPORTS.get(original) !== unit.path
-        )
-          found.push(`re-export:${short(unit.path)}:${original}`)
-      }
-      if (ts.isIdentifier(node) && FACTORIES.includes(node.text)) {
-        const parent = node.parent
-        const called =
-          (ts.isCallExpression(parent) && parent.expression === node) ||
-          (ts.isPropertyAccessExpression(parent) &&
-            parent.name === node &&
-            ts.isCallExpression(parent.parent) &&
-            parent.parent.expression === parent)
-        const declared = ts.isFunctionDeclaration(parent) && parent.name === node
-        const specifier = ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)
-        if (!called && !declared && !specifier) found.push(`value:${at(node)}:${node.text}`)
-      }
-      if (ts.isBindingElement(node)) {
-        const property =
-          node.propertyName !== undefined
-            ? flat(node.propertyName.getText(unit.source))
-            : ts.isIdentifier(node.name)
-              ? node.name.text
-              : ''
-        const local = ts.isIdentifier(node.name) ? node.name.text : ''
-        if (property === 'hasTask' || (INSTANCE_NAMES.includes(property) && local !== property))
-          found.push(`binding:${at(node)}:${property}->${local}`)
-      }
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-        const initializer = flat(node.initializer.getText(unit.source))
-        for (const name of INSTANCE_NAMES)
-          if ((initializer === name || initializer.endsWith('.' + name)) && node.name.text !== name)
-            found.push(`alias:${at(node)}:${node.name.text}=${name}`)
-      }
-      if (
-        ts.isElementAccessExpression(node) &&
-        ts.isStringLiteralLike(node.argumentExpression) &&
-        ['hasTask', 'stop', ...INSTANCE_NAMES].includes(node.argumentExpression.text)
-      )
-        found.push(`element:${at(node)}:${node.argumentExpression.text}`)
-      if (
-        (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) &&
-        ts.isIdentifier(node.name) &&
-        INSTANCE_NAMES.includes(node.name.text)
-      )
-        declarations.push(`${at(node)}:${node.name.text}`)
-    })
+    const sites = aliasSites(unit)
+    found.push(...sites.found)
+    declarations.push(...sites.declarations)
   }
   if (declarations.sort().join('|') !== INSTANCE_DECLARATIONS.join('|'))
     found.push('declarations:' + declarations.join('|'))
@@ -961,6 +1011,7 @@ describe('RFC-711 — task-execution runtime state lives in its instances (live 
           UNITS.some((unit) => unit.path === path),
           path,
         ).toBe(true)
+      expect(censusFindings(UNITS)).toEqual([])
       expect(stateFindings(UNITS)).toEqual([])
       expect(constructionFindings(UNITS)).toEqual([])
       expect(handoffFindings(UNITS)).toEqual([])
@@ -1029,7 +1080,7 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
         ),
       ),
     ).toContain(`owned:${short(QUEUE)}:taskTails@<module>`)
-    // The in-flight builds at module level (the census's judgement too).
+    // The in-flight builds at module level.
     const moduleBuilds = edited(
       BUILDS,
       'export interface EnsureDepsInput {',
@@ -1370,6 +1421,29 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
       ),
     ).toContain('lock:resolver-arm')
   }, 60_000)
+
+  test('① forged sources: the census names a table another file writes and one its own functions write', () => {
+    expect(
+      censusFindings([
+        sourceUnit(
+          LIFECYCLE,
+          'export const heartbeats = new Map<string, unknown>()\nexport const statuses: ReadonlySet<string> = new Set([])\n',
+        ),
+        sourceUnit(
+          TE + 'composition/heartbeats.ts',
+          "import { heartbeats } from '../infrastructure/taskDriverLifecycle'\nexport function forget(): void {\n  heartbeats.clear()\n}\n",
+        ),
+        sourceUnit(
+          BUILDS,
+          'const inFlight = new Map<string, Promise<unknown>>()\nexport function begin(hash: string, build: Promise<unknown>): void {\n  inFlight.set(hash, build)\n}\n',
+        ),
+      ]),
+    ).toEqual([
+      `census:${short(BUILDS)}#begin#exported-state-mutator`,
+      `census:${short(BUILDS)}#inFlight#module-instance`,
+      `census:${short(LIFECYCLE)}#heartbeats#exported-mutable-instance`,
+    ])
+  })
 
   test('⑥ forged sources: module state, old exports and a construction at module scope are judged', () => {
     expect(

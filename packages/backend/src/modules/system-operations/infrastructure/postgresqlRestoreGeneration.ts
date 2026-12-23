@@ -467,6 +467,7 @@ export function createPostgresqlRestoreGeneration(input: {
             createdAt: at,
           })
         }
+        await input.checkpoint('restore-verify-recorded')
         await pool.unsafe(
           `UPDATE "agent_workflow_meta"."first_write" SET first_live_write_at = NULL WHERE generation_id = $1`,
           [p.generationId],

@@ -227,6 +227,23 @@ export function sourceUnit(path: string, text: string): SourceUnit {
   return unit
 }
 
+/**
+ * A per-file scan, computed once per parsed file. A guard's negative controls hand the corpus back with one or two files
+ * edited and every other `SourceUnit` unchanged, so only the edited files are walked again. Walking all ~3,000 files for
+ * every control is what took RFC-711's guard past its limit on macOS and added up to 3.7 GB to the peak of the CI process
+ * RFC-710's guard shares with 90 others (RFC-294 review 2026-12-22, F59 / F60). The scan may read its own file only.
+ */
+export function scanOncePerUnit<T>(scan: (unit: SourceUnit) => T): (unit: SourceUnit) => T {
+  const results = new WeakMap<SourceUnit, { readonly value: T }>()
+  return (unit) => {
+    const known = results.get(unit)
+    if (known !== undefined) return known.value
+    const value = scan(unit)
+    results.set(unit, { value })
+    return value
+  }
+}
+
 function walkTsFiles(dir: string, out: string[]): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = resolve(dir, entry.name)

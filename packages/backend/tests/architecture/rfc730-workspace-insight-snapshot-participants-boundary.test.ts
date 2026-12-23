@@ -15,7 +15,10 @@
 // ③ no backend file names `indexRoot`; source-control's content capabilities offer the opaque `WorkspaceIndexTarget`
 //    beside `indexing` and nothing else, and workspace-insight's deep port takes that target and the content's snapshot
 //    identity, both branded;
-// ④ negative controls feed forged sources.
+// ④ workspace-insight's own ports (`application/ports/`) declare exactly the listed names, and their bare strings go by
+//    listed names: a host path or a process handle comes back as a new member (`workingDirectory?: string`), a new port
+//    or a copied participant shape, and none of those imports anything ①–③ look at (RFC-294 review 2026-12-22, F62);
+// ⑤ negative controls feed forged sources.
 // The guard reads sources only; the behaviour (the snapshot, the runtime freeze, the run and the call-graph refresh) is in
 // `rfc730-workspace-insight-snapshot-participants.test.ts`.
 import { describe, expect, test } from 'bun:test'
@@ -68,6 +71,48 @@ const RETIRED = [
   'readWrapperGitBaseline',
   'workspaceRefFromStored',
 ] as const
+
+const PORTS = WI + 'application/ports/'
+/** What each port file exports. A new port is listed here, with a purpose that is not a task row, a path or a process. */
+const PORT_EXPORTS: Readonly<Record<string, readonly string[]>> = {
+  'actor.ts': ['Actor'],
+  'codeReviewArtifacts.ts': ['CodeReviewArtifactStore', 'StructuralDiffArtifactKey'],
+  'codeReviewTaskExistence.ts': ['CodeReviewTaskExistence'],
+  'structuralDeepIndexing.ts': [
+    'DeepDeps',
+    'IndexAnswer',
+    'ScipIndexAnswers',
+    'StructuralDeepIndexing',
+  ],
+  'taskWorkspaceInsight.ts': [
+    'ChangeNarrativeGenerating',
+    'ChangeNarrativeRuntimeSelection',
+    'CodeIntelQuery',
+    'FileContentResult',
+    'FileSymbolsQuery',
+    'StructuralDiffOptions',
+    'TaskFileContentQuery',
+    'TaskWorkspaceInsight',
+  ],
+}
+/** The names the ports' bare strings go by (`name=>`: what a method of that name returns), and what each is. */
+const PORT_STRINGS: Readonly<Record<string, string>> = {
+  taskId: 'an id',
+  nodeRunId: 'an id',
+  ids: 'task ids',
+  'existingTaskIds=>': 'task ids',
+  generation: "the task's terminal generation",
+  path: 'a file, relative to its repository',
+  basePath: 'a file, relative to its repository (its name before a rename)',
+  repo: "a repository's wire key within the task ('.' is the root)",
+  repoKey: "a repository's wire key within the task ('.' is the root)",
+  content: "a file's text",
+  name: 'the clicked identifier',
+  methodRef: "a call-graph method's reference",
+  reason: 'why the indexer did not answer',
+  runtimeName: 'a runtime profile name',
+  defaultRuntime: 'a runtime profile name',
+}
 
 const flat = (text: string) => text.replace(/\s+/g, '')
 const short = (path: string) => path.slice(SRC.length)
@@ -251,16 +296,81 @@ export function snapshotParticipantFindings(units: readonly SourceUnit[]): strin
   return [...findings].sort()
 }
 
-describe('RFC-730 ①–③ workspace-insight reads its purpose participants only', () => {
+/** The names a file exports: its own declarations and what it re-exports (`*`: a whole module). */
+function exportedNames(source: ts.SourceFile): string[] {
+  const names: string[] = []
+  for (const statement of source.statements) {
+    if (ts.isExportDeclaration(statement)) {
+      if (statement.exportClause !== undefined && ts.isNamedExports(statement.exportClause))
+        names.push(...statement.exportClause.elements.map((element) => element.name.text))
+      else names.push('*')
+      continue
+    }
+    const exported = ts.canHaveModifiers(statement)
+      ? ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+      : false
+    if (exported !== true) continue
+    if (ts.isVariableStatement(statement))
+      names.push(...statement.declarationList.declarations.map((d) => d.name.getText(source)))
+    else names.push((statement as ts.DeclarationStatement).name?.getText(source) ?? 'default')
+  }
+  return names
+}
+
+/** The member a `string` in a type belongs to: a property, a parameter, a method's result (`name=>`) or an alias. */
+function stringMember(keyword: ts.Node, source: ts.SourceFile): string {
+  for (let at: ts.Node | undefined = keyword.parent; at !== undefined; at = at.parent) {
+    if (ts.isPropertySignature(at) || ts.isParameter(at) || ts.isTypeAliasDeclaration(at))
+      return at.name.getText(source)
+    if (ts.isMethodSignature(at) || ts.isFunctionDeclaration(at) || ts.isVariableDeclaration(at))
+      return `${at.name?.getText(source) ?? 'default'}=>`
+  }
+  return '?'
+}
+
+/** ④ workspace-insight's ports: the listed exports only, bare strings under the listed names only. */
+export function portSurfaceFindings(
+  units: readonly SourceUnit[],
+  expected: Readonly<Record<string, readonly string[]>> = PORT_EXPORTS,
+  strings: Readonly<Record<string, string>> = PORT_STRINGS,
+): string[] {
+  const findings = new Set<string>()
+  const files = new Map<string, SourceUnit>()
+  for (const unit of units)
+    if (unit.path.startsWith(PORTS)) files.set(unit.path.slice(PORTS.length), unit)
+  const used = new Set<string>()
+  for (const [file, unit] of files) {
+    for (const name of exportedNames(unit.source))
+      if (!(expected[file] ?? []).includes(name)) findings.add(`unlisted port: ${file}: ${name}`)
+    walk(unit.source, (node) => {
+      if (node.kind !== ts.SyntaxKind.StringKeyword) return
+      const name = stringMember(node, unit.source)
+      used.add(name)
+      if (!(name in strings)) findings.add(`bare string under a new name: ${file}: ${name}`)
+    })
+  }
+  for (const [file, names] of Object.entries(expected)) {
+    const unit = files.get(file)
+    const exported = unit === undefined ? [] : exportedNames(unit.source)
+    for (const name of names)
+      if (!exported.includes(name)) findings.add(`stale port: ${file}: ${name}`)
+  }
+  for (const name of Object.keys(strings))
+    if (!used.has(name)) findings.add(`stale string name: ${name}`)
+  return [...findings].sort()
+}
+
+describe('RFC-730 ①–④ workspace-insight reads its purpose participants only', () => {
   test('real corpus: no retired shape, participants only, the RM edge used, no host path, branded target and identity', () => {
     const units = backendUnits(REPO)
     expect(units.length).toBeGreaterThanOrEqual(3000)
     expect(snapshotParticipantFindings(units)).toEqual([])
+    expect(portSurfaceFindings(units)).toEqual([])
   }, 60_000)
 })
 
 // ---------------------------------------------------------------------------------------------------------------------
-// ④ negative controls
+// ⑤ negative controls
 // ---------------------------------------------------------------------------------------------------------------------
 
 const FORGED: Readonly<Record<string, string>> = {
@@ -303,7 +413,47 @@ const forged = (
   ...extra,
 ]
 
-describe('RFC-730 ④ negative controls', () => {
+describe('RFC-730 ⑤ negative controls', () => {
+  test('a host path member, a process port, a copied participant or a stale entry in the ports', () => {
+    expect(
+      portSurfaceFindings(
+        [
+          sourceUnit(
+            PORTS + 'deep.ts',
+            [
+              'export interface Deep {',
+              '  /** the checkout the indexer runs in */',
+              '  index(taskId: string, workingDirectory?: string): Promise<string | null>',
+              "  readonly mode: 'deep' | 'baseline'",
+              '}',
+              'interface Local { readonly host: ReadonlyMap<string, number> }',
+            ].join('\n'),
+          ),
+          sourceUnit(
+            PORTS + 'narrativeProcess.ts',
+            [
+              'export interface NarrativeProcess { readonly pid: number; kill(): void }',
+              "export type { ChangeNarrativeRunParticipant } from '@/modules/task-execution/public/participants'",
+              "export * from './deep'",
+            ].join('\n'),
+          ),
+        ],
+        { 'deep.ts': ['Deep', 'Retired'], 'gone.ts': ['Gone'] },
+        { taskId: 'an id', repo: 'a wire key' },
+      ),
+    ).toEqual([
+      'bare string under a new name: deep.ts: host',
+      'bare string under a new name: deep.ts: index=>',
+      'bare string under a new name: deep.ts: workingDirectory',
+      'stale port: deep.ts: Retired',
+      'stale port: gone.ts: Gone',
+      'stale string name: repo',
+      'unlisted port: narrativeProcess.ts: *',
+      'unlisted port: narrativeProcess.ts: ChangeNarrativeRunParticipant',
+      'unlisted port: narrativeProcess.ts: NarrativeProcess',
+    ])
+  })
+
   test('the forged corpus with the participants only has no finding', () => {
     expect(snapshotParticipantFindings(forged())).toEqual([])
   })

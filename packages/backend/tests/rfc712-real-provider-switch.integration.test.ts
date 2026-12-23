@@ -6,8 +6,9 @@
 // Positive case: the switch reaches `accepting-writes` (no `sqlite-source-mutated`), the drained tool's plugin and audit
 // rows are in the target, the frozen-window webhook is spooled (not written to the frozen source) for the serving
 // application to replay. Negative control (the pre-RFC-712 freeze: nothing closes or drains the work): the same tool,
-// released once the source is frozen, writes the source after its snapshot — the switch fails `source-integrity`
-// (`sqlite-source-mutated.*`) or the target misses the row.
+// released once the source snapshot exists, writes the source after it — the switch fails `source-integrity`
+// (`sqlite-source-mutated.*`) or the target misses the row. The tool is that run's only writer (no webhook arrives), so
+// the failure is the tool's.
 //
 // The target is the database named in the PostgreSQL URL, which the run drops and recreates (`agent_workflow`): CI gives
 // each worker its own database; never run this file concurrently against one database (implementation gate N-6).
@@ -44,6 +45,9 @@ const cleanups: Array<() => Promise<void> | void> = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
+
+/** The operation's phases before its source snapshot exists (the runner takes it on the way to `source-frozen`). */
+const BEFORE_SNAPSHOT: ReadonlySet<string> = new Set(['planned', 'preflighted'])
 
 async function realSwitch(variant: 'admission' | 'no-admission') {
   const root = mkdtempSync(join(tmpdir(), `rfc712-real-switch-${variant}-`))
@@ -216,7 +220,9 @@ async function realSwitch(variant: 'admission' | 'no-admission') {
   await entered.promise
   const started = Date.now()
   const operation = await coordinator.start({ idempotencyKey: `rfc712-${variant}`, target })
-  // Release the tool while the freeze drains it (admission) or once the source is frozen (no admission).
+  // Release the tool while the freeze drains it (admission) or once the source snapshot exists (no admission). Released
+  // as soon as the source froze, the write could land before the snapshot on a loaded machine and was copied like any
+  // other row: the control then proved nothing (4 of 9 local runs, RFC-294's 2026-12-22 verification).
   let releasedAt = 0
   const deadline = Date.now() + 90_000
   let webhook: { status: number; body: string } | null = null
@@ -225,16 +231,19 @@ async function realSwitch(variant: 'admission' | 'no-admission') {
   while (current.phase !== 'accepting-writes' && current.failure === null) {
     if (Date.now() > deadline) throw new Error(`real switch timed out at ${current.phase}`)
     const phase = admission.live().phase
-    if (releasedAt === 0 && (phase === 'draining' || phase === 'frozen')) {
-      if (variant === 'admission' || phase === 'frozen') {
-        releasedAt = Date.now()
-        setTimeout(() => release.resolve(), variant === 'admission' ? 150 : 0)
-      }
-    }
-    if (phase === 'frozen' && webhook === null) {
-      sourceRecording = recordStatements(
+    if (phase === 'frozen')
+      sourceRecording ??= recordStatements(
         (sqlite as unknown as { $client: Parameters<typeof recordStatements>[0] }).$client,
       )
+    const due =
+      variant === 'admission'
+        ? phase === 'draining' || phase === 'frozen'
+        : !BEFORE_SNAPSHOT.has(current.phase)
+    if (releasedAt === 0 && due) {
+      releasedAt = Date.now()
+      setTimeout(() => release.resolve(), variant === 'admission' ? 150 : 0)
+    }
+    if (variant === 'admission' && phase === 'frozen' && webhook === null) {
       const webhookRequest = new Request('http://localhost/webhooks/gitlab/aw_whk_real', {
         method: 'POST',
         headers: {
@@ -349,6 +358,9 @@ describe('RFC-712 a real SQLite → PostgreSQL switch with a real source applica
     async () => {
       const result = await realSwitch('no-admission')
       expect(result.sourcePlugins).toBe(1)
+      expect(result.sourceWritesWhileFrozen).toContainEqual(
+        expect.stringMatching(/^insert into "plugins"/),
+      )
       const failedOnIntegrity =
         result.failure !== null &&
         result.failure.category === 'source-integrity' &&

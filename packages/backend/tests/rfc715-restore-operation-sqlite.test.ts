@@ -485,6 +485,43 @@ describe('RFC-715 SQLite failures (fail closed after replacement, serve before i
     expect(workflows(appHome)).toEqual(['wf-backup'])
   })
 
+  // RFC-294 review 2026-12-22 (F63): the case above stops after the owner's counters are recorded. The defect it locks
+  // lives one step earlier — the owner's transaction committed, nothing recorded yet — and a resume between the recovery
+  // event and `verified` must find that event instead of adding another. (The counters of the first attempt are lost in
+  // the first window: its task stays interrupted, which the data shows.)
+  for (const point of [
+    'restore-verify-committed-task-execution',
+    'restore-verify-normalized-task-execution',
+    'restore-verify-recorded',
+  ])
+    test(`a restore interrupted at ${point} resumes to verified with one recovery event`, async () => {
+      const appHome = home()
+      const checkpoint = failAt(new Set([point]))
+      await expect(
+        coldRestoreForTest(templateBackup, { appHome, checkpoint }),
+      ).rejects.toMatchObject({ code: 'restore-operation-incomplete' })
+      const failed = (await restoreOperationsForTest({ appHome }).status()).operation!
+      expect(failed.payload).toMatchObject({ status: 'open', phase: 'replaced' })
+      expect(failed.payload.failure?.step).toBe('verify')
+      const operationId = failed.payload.operationId
+      const resumed = await restoreOperationsForTest({ appHome }).resume(operationId)
+      expect(resumed.payload.status).toBe('verified')
+      expect(workflows(appHome)).toEqual(['wf-backup'])
+      expect(
+        query(
+          livePath(appHome),
+          'SELECT status, error_message FROM tasks WHERE id = ?',
+          templateTask,
+        ),
+      ).toEqual([{ status: 'interrupted', error_message: RESTORE_INTERRUPTION_MESSAGE }])
+      expect(
+        query<{ kind: string; after: string }>(
+          livePath(appHome),
+          'SELECT kind, after_json AS after FROM recovery_events ORDER BY id',
+        ).map((row) => [row.kind, (JSON.parse(row.after) as { operationId: string }).operationId]),
+      ).toEqual([['restore', operationId]])
+    })
+
   test('a failure before replacement leaves the live state served; the operation stays open until canceled', async () => {
     const appHome = home()
     await stageRestoreForTest(templateBackup, { appHome })

@@ -56,6 +56,7 @@ import {
   type DispatchedStatement,
   statementFailureCode,
   tagDispatchedConnection,
+  type StatementFilter,
   type StatementRecording,
 } from './statementRecorder'
 
@@ -241,7 +242,7 @@ export interface ProviderDatabaseHarness {
    * 性能守卫靠它做「语句条数不随行数增长」「取回行数有界」这类**确定性**判据——
    * 那是比墙钟毫秒稳得多的性能形状信号（`docs/audit-backlog.md` §O(k²) 守卫那条）。
    */
-  recordStatements(): StatementRecording
+  recordStatements(keeps?: StatementFilter): StatementRecording
   /**
    * 取一条已录到的语句在**当前引擎**上的执行计划文本。
    * SQLite 渲染 `EXPLAIN QUERY PLAN`，PostgreSQL 渲染 `EXPLAIN`；两侧都带**真实绑定参数**
@@ -475,7 +476,7 @@ interface HarnessState {
   db?: PersistenceDb
   applicationBinding?: ProviderApplicationBinding
   session?: DatabaseSession
-  record?: () => StatementRecording
+  record?: (keeps?: StatementFilter) => StatementRecording
   explain?: (statement: RecordedStatement) => Promise<string>
   fixtureDdl?: (statement: string) => Promise<void>
   restoreFixture?: () => Promise<void>
@@ -502,7 +503,7 @@ function databaseView(state: HarnessState): ProviderDatabaseHarness {
     get applicationBinding() {
       return current('applicationBinding')
     },
-    recordStatements: () => current('record')(),
+    recordStatements: (keeps?: StatementFilter) => current('record')(keeps),
     explain: async (statement: RecordedStatement) => await current('explain')(statement),
     executeFixtureDdl: async (statement: string) => await current('fixtureDdl')(statement),
     restoreFixture: async () => await current('restoreFixture')(),
@@ -525,7 +526,7 @@ function harnessView(states: readonly HarnessState[]): ProviderHarness {
     get applicationBinding() {
       return primary.applicationBinding
     },
-    recordStatements: () => primary.recordStatements(),
+    recordStatements: (keeps?: StatementFilter) => primary.recordStatements(keeps),
     explain: async (statement: RecordedStatement) => await primary.explain(statement),
     executeFixtureDdl: async (statement: string) => await primary.executeFixtureDdl(statement),
     restoreFixture: async () => await primary.restoreFixture(),
@@ -623,7 +624,7 @@ function registerSqlite(
       legacyDaemonTestAccess: options.bootstrap !== 'required',
     })
     state.session = fixture?.session ?? databaseSessionFor(db)
-    state.record = () => recordSqliteStatements(db.$client)
+    state.record = (keeps) => recordSqliteStatements(db.$client, keeps)
     state.explain = async (statement) => sqliteExplain(db, statement)
     state.fixtureDdl = async (statement) => {
       db.$client.exec(statement)
@@ -1268,13 +1269,17 @@ async function postgresqlExplain(raw: RawQuery, statement: RecordedStatement): P
   }
 }
 
-type StatementSink = Pick<StatementRecording, 'statements' | 'dispatched'>
+interface StatementSink extends Pick<StatementRecording, 'statements' | 'dispatched'> {
+  readonly keeps?: StatementFilter
+}
+const keptBy = (sink: StatementSink): boolean => sink.keeps === undefined || sink.keeps()
 
-function startRecording(sinks: Set<StatementSink>): StatementRecording {
-  const sink: StatementSink = { statements: [], dispatched: [] }
+function startRecording(sinks: Set<StatementSink>, keeps?: StatementFilter): StatementRecording {
+  const sink: StatementSink = { statements: [], dispatched: [], keeps }
   sinks.add(sink)
   return {
-    ...sink,
+    statements: sink.statements,
+    dispatched: sink.dispatched,
     selects: () => sink.statements.filter((statement) => /^[\s(]*select/i.test(statement.sql)),
     stop: () => {
       sinks.delete(sink)
@@ -1306,7 +1311,7 @@ function recordingRuntime(
   ) => {
     const entry: DispatchedStatement = { sql, values }
     tagDispatchedConnection(entry, connection)
-    for (const sink of sinks) sink.dispatched.push(entry)
+    for (const sink of sinks) if (keptBy(sink)) sink.dispatched.push(entry)
     return entry
   }
   const failed = (entry: DispatchedStatement, error: unknown): void => {
@@ -1318,6 +1323,9 @@ function recordingRuntime(
       onQuery?.(query)
       if (sinks.size === 0) return original(query, parameters)
       const entry = dispatch(query, parameters, connection)
+      // A filter is judged where the statement is issued: its rows arrive later, and a filtered recording that started
+      // meanwhile must not take a statement it never judged.
+      const kept = new Set([...sinks].filter(keptBy))
       let pending: PromiseLike<unknown> & { values(): Promise<readonly unknown[]> }
       try {
         pending = original(query, parameters)
@@ -1327,6 +1335,7 @@ function recordingRuntime(
       }
       const push = (rows: number): void => {
         for (const sink of sinks) {
+          if (sink.keeps !== undefined && !kept.has(sink)) continue
           sink.statements.push({
             sql: query,
             params: parameters?.length ?? 0,
@@ -1362,7 +1371,7 @@ function recordingRuntime(
     }
   const boundary = (statement: string): void => {
     for (const sink of sinks)
-      sink.statements.push({ sql: statement, params: 0, rows: 0, values: [] })
+      if (keptBy(sink)) sink.statements.push({ sql: statement, params: 0, rows: 0, values: [] })
   }
   const wrapTransaction = (
     connection: PostgresqlTransactionConnection,
@@ -2403,7 +2412,7 @@ function registerPostgresql(
     state.db = client
     state.applicationBinding = applicationBinding
     state.session = databaseSessionFor(client)
-    state.record = () => startRecording(sinks)
+    state.record = (keeps) => startRecording(sinks, keeps)
     state.explain = async (statement) => await postgresqlExplain(query, statement)
     state.fixtureDdl = async (statement) => {
       if (sharedBatchHandle !== undefined && !/^\s*ANALYZE\b/i.test(statement)) {

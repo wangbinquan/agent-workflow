@@ -19,6 +19,10 @@
 //      the other application's sweep re-derives the collect from the attempt row once the task has ended;
 //   4. a sweep over a still-running SCRIPT action writes nothing either: the read-only probe asks the launcher collect
 //      would ask (both launchers read the same task status today; the probe follows collect so they cannot disagree).
+//
+// "Writes nothing" is judged over the sweep's own statements (`helpers/ownStatements.ts`): the task it watches runs on the
+// same database and keeps writing (its engine renews the owner lease). The sweep that resumes a mission is recorded the
+// same way and must write, so an attribution that lost the sweep's statements fails there.
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -60,6 +64,7 @@ import {
   composeStandaloneDevelopmentAutomationSelections,
   unusedDevelopmentProviders,
 } from './helpers/developmentAutomation'
+import { recordOwnStatements } from './helpers/ownStatements'
 import { publishLegacyMissionConfiguration } from './helpers/rfc714MissionConfiguration'
 
 const CHILD = resolve(import.meta.dir, 'fixtures', 'mock-opencode-legacy-mission.ts')
@@ -355,7 +360,9 @@ describeEachProvider('RFC-714 A — mission drives under a provider switch freez
 
       // The next application's sweep resumes it: the hint is consumed and the mission reaches its action launch once.
       const next = world.application()
-      expect((await next.automation.sweepWakes()).reconciled).toBe(1)
+      const resuming = await recordOwnStatements(harness, () => next.automation.sweepWakes())
+      expect(resuming.result.reconciled).toBe(1)
+      expect(writesOf(resuming.statements).length).toBeGreaterThan(0)
       expect((await hintsOf(world.db, missionId)).every((hint) => hint.consumedAt !== null)).toBe(
         true,
       )
@@ -364,9 +371,9 @@ describeEachProvider('RFC-714 A — mission drives under a provider switch freez
       // A sweep over the still-running attempt reads its execution and writes nothing at all.
       // (Driving it would not be read-only: each reconcile records a new wait decision, a fact snapshot and a revision.)
       for (let pass = 0; pass < 3; pass += 1) {
-        const quiet = harness.recordStatements()
-        expect((await next.automation.sweepWakes()).reconciled).toBe(0)
-        quiet.stop()
+        const quiet = await recordOwnStatements(harness, () => next.automation.sweepWakes())
+        expect(quiet.result.reconciled).toBe(0)
+        expect(quiet.statements.length).toBeGreaterThan(0)
         expect(writesOf(quiet.statements)).toEqual([])
       }
       expect(await readTaskFixtures(world.db)).toHaveLength(1)
@@ -543,20 +550,13 @@ describeEachProvider('RFC-714 A — mission drives under a provider switch freez
           Object.keys(app.work.control.inFlight()).length === 0
         )
       }, 'terminal observation')
+      // Task execution may still close its launch intent meanwhile (seen once on PostgreSQL in RFC-715's centralized
+      // verification): that write is not the sweep's own.
       for (let pass = 0; pass < 2; pass += 1) {
-        const quiet = harness.recordStatements()
-        expect((await app.automation.sweepWakes()).reconciled).toBe(0)
-        quiet.stop()
-        // The recorder sees the whole database: task execution may still close its launch intent in this window. The
-        // sweep's own effect is on the development-automation tables (driving the canceled mission would consume its
-        // hints there), so the oracle is those writes (seen once on PostgreSQL in RFC-715's centralized verification).
-        expect(
-          quiet.statements.filter(
-            (statement) =>
-              /^(insert|update|delete)\b/i.test(statement.sql.trim()) &&
-              /"development_/.test(statement.sql),
-          ),
-        ).toEqual([])
+        const quiet = await recordOwnStatements(harness, () => app.automation.sweepWakes())
+        expect(quiet.result.reconciled).toBe(0)
+        expect(quiet.statements.length).toBeGreaterThan(0)
+        expect(writesOf(quiet.statements)).toEqual([])
       }
     } finally {
       await world.cleanup()
@@ -574,9 +574,9 @@ describeEachProvider('RFC-714 A — mission drives under a provider switch freez
       // The script runs (blocked on its release file): each pass reads its execution read-only and writes nothing;
       // driving the mission instead would record a wait decision, a fact snapshot and a revision on every pass.
       for (let pass = 0; pass < 3; pass += 1) {
-        const quiet = harness.recordStatements()
-        expect((await source.automation.sweepWakes()).reconciled).toBe(0)
-        quiet.stop()
+        const quiet = await recordOwnStatements(harness, () => source.automation.sweepWakes())
+        expect(quiet.result.reconciled).toBe(0)
+        expect(quiet.statements.length).toBeGreaterThan(0)
         expect(writesOf(quiet.statements)).toEqual([])
       }
       writeFileSync(world.releasePath, 'release\n')

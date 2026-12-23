@@ -17,6 +17,10 @@
 //     each member of its printed union is a brand, `""` or `null` (so `WorkspaceRef | string` is bare). The exact deferred
 //     list below is the exception (each entry names its destination). A deferred entry that is gone or branded fails too,
 //     so the list only shrinks; a named member the census no longer reaches fails as well.
+//     The other half (RFC-294 review 2026-12-22, F62): a bare string under any other name. A member that lost its brand
+//     together with its name (`filesChanged(root: string)`) is no longer called a reference, so every bare string of the
+//     public surface goes by a listed name — a word that spells a location (`path`, `dir`, `root`…) member by member, with
+//     what it is relative to; any other word once, in a closed vocabulary.
 // T2 (minting): outside source-control, production code mints a reference only in the files listed below, each with what
 //     it uses: a type assertion whose type names a brand anywhere in it (`as WorkspaceRef | ''`) or a record whose fields
 //     carry one (`as DeleteWorktreeTarget[]`), a `sql<…>` projection typed with one, a brand as another call's type
@@ -24,7 +28,9 @@
 //     reference to one (`.map(boundWorkspaceRef)`, a re-export) — under whatever name the file imports it as. The branded
 //     records are an explicit list, kept equal to the records the corpus declares; RFC-728: a record counts by declaration
 //     (a name resolves through the file's imports) and by field (`as Row['status']` mints nothing when `status` carries
-//     no brand); an inline `import('…').WorkspaceRef` names what it imports.
+//     no brand); an inline `import('…').WorkspaceRef` names what it imports. A type predicate or an assertion signature
+//     (`value is WorkspaceRef`) and an overload whose declared result names a brand mint too: the checker takes their word
+//     (review 2026-12-22, F62).
 //     T2 is syntactic. It does not see (RFC-728 implementation gate S2, recorded as residuals): a value typed `any` or cast
 //     `as never` flowing into a branded position, a type argument inferred from an annotation (`const r: WorkspaceRef =
 //     cast(…)`), a branded record as a call's type argument (legitimate instantiations such as `runAssembly<…, IsoHandle>`
@@ -226,17 +232,14 @@ const CONTAINERS = new Set([
 ])
 
 /**
- * Walks the reference-carrying members reachable from a program's given entry files' exports: those whose names say so
- * and the `unnamed` keys (a returned one is recorded with its awaited type).
+ * One member of a surface: a property (`Owner.name`), a parameter (`Owner(name)`), a returned value (`Owner=>`, with its
+ * awaited type; its name is the function's with `=>`) or an export itself.
  */
-export function referenceCensus(
-  program: ts.Program,
-  entries: readonly string[],
-  unnamed: readonly string[] = UNNAMED_REFERENCES,
-): CensusEntry[] {
+type SurfaceVisitor = (key: string, name: string, type: ts.Type, checker: ts.TypeChecker) => void
+
+/** Walks every member reachable from a program's given entry files' exports. */
+function walkSurface(program: ts.Program, entries: readonly string[], visit: SurfaceVisitor): void {
   const checker = program.getTypeChecker()
-  const listed = new Set(unnamed)
-  const found = new Map<string, CensusEntry>()
   const visited = new Set<ts.Type>()
   // Only declared interfaces, classes and type aliases name a path segment (a method's function type does not). RFC-728:
   // a TypeScript library alias (`Readonly`, `Partial`, `Omit`, `Pick`) names none — the key keeps its owner's path, so
@@ -252,14 +255,6 @@ export function referenceCensus(
     if (symbol === undefined || !(symbol.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.Class)))
       return null
     return symbol.getName()
-  }
-  const carries = (key: string, name: string) => REFERENCE_NAME.test(name) || listed.has(key)
-  const record = (key: string, type: ts.Type) => {
-    if (!found.has(key))
-      found.set(key, {
-        key,
-        type: checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation),
-      })
   }
   const walk = (type: ts.Type, path: string, depth: number): void => {
     if (depth > 8) return
@@ -282,12 +277,13 @@ export function referenceCensus(
       for (const parameter of signature.getParameters()) {
         const parameterType = checker.getTypeOfSymbol(parameter)
         const key = `${base}(${parameter.getName()})`
-        if (carries(key, parameter.getName())) record(key, parameterType)
+        visit(key, parameter.getName(), parameterType, checker)
         walk(parameterType, key, depth + 1)
       }
       const returnKey = `${base}=>`
       const returnType = signature.getReturnType()
-      if (listed.has(returnKey)) record(returnKey, checker.getAwaitedType(returnType) ?? returnType)
+      const returnName = `${/(\w+)\W*$/.exec(base)?.[1] ?? base}=>`
+      visit(returnKey, returnName, checker.getAwaitedType(returnType) ?? returnType, checker)
       walk(returnType, returnKey, depth + 1)
     }
     for (const property of type.getProperties()) {
@@ -296,7 +292,7 @@ export function referenceCensus(
       if (declaration.getSourceFile().fileName.includes('node_modules')) continue
       const propertyType = checker.getTypeOfSymbolAtLocation(property, declaration)
       const key = `${base}.${property.getName()}`
-      if (carries(key, property.getName())) record(key, propertyType)
+      visit(key, property.getName(), propertyType, checker)
       walk(propertyType, key, depth + 1)
     }
     visited.delete(type)
@@ -314,10 +310,202 @@ export function referenceCensus(
         target.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias | ts.SymbolFlags.Class)
           ? checker.getDeclaredTypeOfSymbol(target)
           : checker.getTypeOfSymbolAtLocation(target, declaration)
+      visit(exported.getName(), exported.getName(), type, checker)
       walk(type, exported.getName(), 0)
     }
   }
+}
+
+/**
+ * The reference-carrying members of a surface: those whose names say so and the `unnamed` keys (a returned one is recorded
+ * with its awaited type).
+ */
+export function referenceCensus(
+  program: ts.Program,
+  entries: readonly string[],
+  unnamed: readonly string[] = UNNAMED_REFERENCES,
+): CensusEntry[] {
+  const listed = new Set(unnamed)
+  const found = new Map<string, CensusEntry>()
+  walkSurface(program, entries, (key, name, type, checker) => {
+    if (found.has(key) || !(REFERENCE_NAME.test(name) || listed.has(key))) return
+    found.set(key, {
+      key,
+      type: checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation),
+    })
+  })
   return [...found.values()].sort((left, right) => left.key.localeCompare(right.key))
+}
+
+/** Words that spell a location: a bare string under one is listed member by member below. */
+export const LOCATION_WORD =
+  /path|dir|file|root|folder|mount|location|relative|cwd|worktree|workspace|home/i
+
+/**
+ * The public surface's bare strings whose names spell a location, by what they are: none is a workspace or repository
+ * reference. A new one is listed here with what it is relative to, or it is a reference and takes the brand.
+ */
+export const LISTED_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
+  'relative to the workspace, the repository or the container': [
+    'CandidateUploadEntries.entries.targetPath',
+    'ChangeCandidateParticipant.derive(input).protectedRoots',
+    'ChangeCandidateReceipt.uploadLineage.finalDigests.targetPath',
+    'CommitExclusionReceipt.excludedPaths',
+    'ConflictMergeParticipant.finish(input).conflictPaths',
+    'ConflictMergeParticipant.finish(input).validatedChangedPaths',
+    'ConflictMergeParticipant.inspect(input).conflictPaths',
+    'ConflictMergeParticipant.inspect(input).validatedChangedPaths',
+    'ConflictMergeParticipant.prepare=>.conflictPaths',
+    'ConflictMergeWorkspaceEffects.readConflictFile(relativePath)',
+    'FusionWorkspaceFile.path',
+    'IsolationConflict.forcedRelativePaths',
+    'IsolationConflict.paths',
+    'IsolationConflict.salvagedPaths',
+    'IsolationCreateInput.forcedContainerPaths',
+    'IsolationRepository.forcedRelativePaths',
+    'IsolationRestoreInput.forcedContainerPaths',
+    'IsolationWorkspaceScope.blobHashes(paths)',
+    'IsolationWorkspaceScope.changedFiles=>',
+    'IsolationWorkspaceScope.snapshot(extraForcedContainerPaths)',
+    'IsolationWorkspaceScope.undoShard(input).forcedRelativePaths',
+    'MaterializedRepo.subdir',
+    'MergeConflictEntry.path',
+    'RepositoryGitWorkspaceScope.subrepository(relativePath)',
+    'RepositoryPreparationEffects.resolveCommits(facts).layout.repos.subdir',
+    'RepositoryPublicationLogFields.subPath',
+    'RepositoryPublicationLogger.warn(fields).subPath',
+    'RevisionChangeEntry.oldPath',
+    'RevisionChangeEntry.path',
+    'RevisionReadRequest.paths',
+    'SubmoduleEntry.path',
+    'UploadLineageEntry.targetPath',
+    'WorkspaceChangePublicationResult.meta.exclusions.paths',
+    'WorkspaceChangePublicationResult.meta.subrepos.path',
+    'WorkspaceListRequest.relativeDirectory',
+    'WorkspaceReadRequest.relativeFile',
+    'WorkspaceUploadContent.prepareTarget(relativeDirectory)',
+    'WorktreeReadRequest.path',
+  ],
+  "a repository's mount or a directory node, relative to the task's root": [
+    'IsolationCanonicalRepository.mount',
+    'IsolationConflict.mount',
+    'IsolationRepository.mount',
+    'MaterializedRepo.mountPath',
+    'MaterializedSpace.nodePaths',
+    'MergeConflictEntry.mountPath',
+    'RepositoryPreparationEffects.resolveCommits(facts).layout.nodes.path',
+    'RepositoryPreparationEffects.resolveCommits(facts).layout.repos.mountPath',
+    'TaskWorkspaceReclamationMount.mountPath',
+    'WorkspaceExcludeParticipant.ensure(input).directChildMounts',
+    'WorkspaceExcludeProfileReceipt.directChildMounts',
+  ],
+  "the upload content's own handle or file name": [
+    'WorkspaceUploadContent.entry(fileRef)',
+    'WorkspaceUploadContent.file(directoryRef)',
+    'WorkspaceUploadContent.file(filename)',
+    'WorkspaceUploadContent.file=>',
+    'WorkspaceUploadContent.prepareTarget=>.directoryRef',
+    'WorkspaceUploadContent.prepareTarget=>.packedDirectory',
+    'WorkspaceUploadContent.read(fileRef)',
+    'WorkspaceUploadContent.remove(fileRef)',
+    'WorkspaceUploadContent.write(fileRef)',
+  ],
+  'the location adapter: a native path and its relative part, on the other side of the reference': [
+    'WorkspaceLocation.path',
+    'WorkspaceLocation.relative',
+    'WorkspaceLocations.reference(path)',
+    'WorkspaceLocations.resolve(relative)',
+    'WorkspaceLocations.resolve=>.path',
+    'WorkspaceLocations.resolve=>.relative',
+  ],
+  'reported text (what could not be removed or fetched), a name, a digest or file content': [
+    'AgentWorkspaceGitControlSnapshot.worktreeConfig',
+    'ConflictMergeWorkspaceEffects.readConflictFile=>',
+    'IsoWorkspaceBlockedError.detail.residualPath',
+    'MaterializedRepo.workspaceProfileDigest',
+    'MaterializedRepo.worktreeDirName',
+    'ResolvedRepoSource.pathFetchError',
+    'WorkspaceCleanupFailure.path',
+  ],
+}
+
+/** The names the public surface's other bare strings go by (`name=>`: what a function of that name returns). */
+export const BARE_STRING_NAMES: ReadonlySet<string> = new Set(
+  `
+RepositoryClassIndex activeTaskIds activeVolumeOwners=> actualHeadSha added agentName agentOutcomeRef args
+authorEmail authorName base baseBranch baseCommit baseKey baseRef baseSnapshot baseSnapshots baseline baselineSha
+baselineSnapshotRef blobHashes=> bodyMd branch branchAfter branchBefore branchPorts branchRef
+buildMergeResolvePrompt=> businessTaskId cachedRepoId candidateRef causationId checkpointDigest classIndex=>
+commitSha configuredPatterns conflictNodeId content correlationId credentialSource currentMessage dbNodeRunId
+defaultBranch deleted dependsOn description detail diagnosticsJson diff diffTruncated digest earlyError email
+employeeCaseRef emptyTreeOid endpointBindingDigest endpointUrl env envelopeNonce error evidenceJson excludePatterns
+excludePolicyDigest executionId expectedCheckpointDigest expectedHeadSha expectedRemoteSha expectedTreeOid from
+fromCommit fromSha fusionId generation gitDiffSnapshot=> grep=> groupName head headSha id index issueContextRef key
+kind lastError lineStats listIsoTaskIds=> localConfig localRef materializationCommitSha mcp mergeCommitSha
+mergeResolveNodeId=> mergedTree message missionId modified msg name newSha nodeRunId oldSha operation operationId
+outputKinds outputWrapperPortNames outputs owner ownerUserId patterns pendingSubResolutions planDigest planJson
+plugins policyDigest poolRefs preferredBranch preparedTree priorBaseCommit priorNodeCommit prompt pushError
+pushStderr pushTarget rawConflictOutput readRevision=> receiptJson recoverKey=> ref refs remote remoteHeadSha
+remoteRef remoteUrl repoBranch repoLabels repoName repoUrl repoUrlRedacted requestedRef resolvedCommit rev revision
+rowId runtime sha sha256 skillId snapshot sourceBranch sourceSha spaceKind stat stderr stdin stdout submoduleBases
+submoduleInitError subtaskId summarySource symbolicHead targetBranch targetSha taskBaseHead taskBaseHeads taskId
+text to toSha treeOid trees unresolvedRepos uploadSha256 url urlHash userId value version warning workItemRef
+workingBranch
+`
+    .trim()
+    .split(/\s+/),
+)
+
+/** Whether a type is a plain string or collects them (a brand is an intersection, a literal type is not plain). */
+function holdsBareString(type: ts.Type, checker: ts.TypeChecker, depth = 0): boolean {
+  if (depth > 6) return false
+  if (type.isUnion())
+    return type.types.some((member) => holdsBareString(member, checker, depth + 1))
+  if (type.flags & ts.TypeFlags.String) return true
+  if (!(type.flags & ts.TypeFlags.Object)) return false
+  if (CONTAINERS.has(type.getSymbol()?.getName() ?? '') || checker.isTupleType(type))
+    return checker
+      .getTypeArguments(type as ts.TypeReference)
+      .some((argument) => holdsBareString(argument, checker, depth + 1))
+  const index = type.getStringIndexType()
+  return (
+    index !== undefined &&
+    type.getProperties().length === 0 &&
+    holdsBareString(index, checker, depth + 1)
+  )
+}
+
+/** The surface's bare-string members the reference census does not judge: census key → name. */
+export function bareStringMembers(
+  program: ts.Program,
+  entries: readonly string[],
+  unnamed: readonly string[] = UNNAMED_REFERENCES,
+): Map<string, string> {
+  const found = new Map<string, string>()
+  walkSurface(program, entries, (key, name, type, checker) => {
+    if (found.has(key) || REFERENCE_NAME.test(name) || unnamed.includes(key)) return
+    if (holdsBareString(type, checker)) found.set(key, name)
+  })
+  return found
+}
+
+/** T1 — bare strings under an unlisted name or an unlisted location, and listed ones the surface no longer has. */
+export function bareNameViolations(
+  members: ReadonlyMap<string, string>,
+  names: ReadonlySet<string> = BARE_STRING_NAMES,
+  locations: Readonly<Record<string, readonly string[]>> = LISTED_LOCATIONS,
+): string[] {
+  const listed = new Set(Object.values(locations).flat())
+  const used = new Set<string>()
+  const violations: string[] = []
+  for (const [key, name] of members)
+    if (LOCATION_WORD.test(name)) {
+      if (!listed.has(key)) violations.push(`bare location: ${key}`)
+    } else if (names.has(name)) used.add(name)
+    else violations.push(`bare string under a new name: ${key}`)
+  for (const name of names) if (!used.has(name)) violations.push(`unused name: ${name}`)
+  for (const key of listed) if (!members.has(key)) violations.push(`stale location: ${key}`)
+  return violations.sort()
 }
 
 /**
@@ -566,6 +754,8 @@ type Mint =
   | MintFunction
   | `${MintFunction} (reference)`
   | `as ${Brand | BrandedRecord}`
+  | `is ${Brand | BrandedRecord}`
+  | `overload ${Brand | BrandedRecord}`
   | `${string}<${Brand | BrandedRecord}>`
 
 /**
@@ -619,9 +809,12 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
   // readers of the task detail DTO (shared type) and the legacy mount-less surface (platform projection)
   'modules/task-execution/application/taskRoutes/taskRouteQueries.ts': ['workspaceRefFromStored'],
   'modules/task-execution/application/worktreeResumePreflight.ts': ['workspaceRefFromStored'],
+  // the cleanup plan's targets: decoded from the deleted tree's rows, then those with both locations set kept (the
+  // predicate narrows the stored spelling to the bound target)
   'modules/task-execution/application/taskDeletion.ts': [
     'storedWorkspaceRef',
     'storedRepositoryRef',
+    'is DeleteWorktreeTarget',
   ],
   // RFC-730: workspace-insight's narrative no longer decodes the task DTO's stored references (it reads the task insight
   // snapshot, branded where task execution reads the rows).
@@ -1238,15 +1431,36 @@ function isCalled(node: ts.Identifier): boolean {
   return ts.isCallExpression(callee.parent) && callee.parent.expression === callee
 }
 
+/** An overload signature: a function or method declaration without a body that is neither abstract nor ambient. */
+const isOverload = (node: ts.Node): node is ts.FunctionDeclaration | ts.MethodDeclaration =>
+  (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) &&
+  node.body === undefined &&
+  !node.modifiers?.some(
+    (modifier) =>
+      modifier.kind === ts.SyntaxKind.AbstractKeyword ||
+      modifier.kind === ts.SyntaxKind.DeclareKeyword,
+  )
+
 /**
- * T2 — every mint in a unit (`<file>: <mint>`): an assertion, a typed projection, a brand as a type argument, a codec call
- * or other reference. Names resolve through the index (its records by declaration; RFC-728).
+ * T2 — every mint in a unit (`<file>: <mint>`): an assertion, a predicate, an overload's declared result, a typed
+ * projection, a brand as a type argument, a codec call or other reference. Names resolve through the index (its records by
+ * declaration; RFC-728).
  */
 export function mintsIn(unit: Unit, index: RecordIndex = recordIndex([unit])): string[] {
   const hits: string[] = []
   const file = srcPath(unit.path)
   const bindings = bindingsOf(unit.source)
+  /** In a type, only a predicate mints (`value is WorkspaceRef`, `asserts value is …`, also inside a function type). */
+  const visitType = (node: ts.Node): void => {
+    if (ts.isTypePredicateNode(node) && node.type !== undefined)
+      for (const name of brandsNamed(node.type, unit.path, index)) hits.push(`${file}: is ${name}`)
+    ts.forEachChild(node, visitType)
+  }
   const visit = (node: ts.Node): void => {
+    // An overload's declared result is taken on its word: the implementation behind it may return a plain string.
+    if (isOverload(node) && node.type !== undefined)
+      for (const name of brandsNamed(node.type, unit.path, index))
+        hits.push(`${file}: overload ${name}`)
     // An assertion whose type names a brand or a branded record (where it carries one) brands what it asserts.
     if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node))
       for (const name of brandsNamed(node.type, unit.path, index)) hits.push(`${file}: as ${name}`)
@@ -1274,7 +1488,7 @@ export function mintsIn(unit: Unit, index: RecordIndex = recordIndex([unit])): s
     }
     // Types name a codec function only through `typeof` (read above). A value reference mints when it is called and hands
     // the codec on otherwise (`.map(boundWorkspaceRef)`, a re-export, an assignment).
-    if (ts.isTypeNode(node)) return
+    if (ts.isTypeNode(node)) return visitType(node)
     if (ts.isIdentifier(node)) {
       const codec = codecReferenced(node, bindings)
       if (codec !== null)
@@ -1486,11 +1700,35 @@ export function participantPortViolations(
 
 // ------------------------------------------------------------------------------------------------------------- tests
 
-describe('RFC-726 T1 — source-control public references are branded', () => {
-  const census = referenceCensus(programFor([...PUBLIC, ...ENGINE_STATE]), [
-    ...PUBLIC,
-    ...ENGINE_STATE,
+/** A program over one forged public file (the brand declared in it). */
+function probeProgram(name: string, text: string): { program: ts.Program; entries: string[] } {
+  const files = new Map([
+    [
+      name,
+      "declare const b: unique symbol\nexport type WorkspaceRef = string & { readonly [b]: 'WorkspaceRef' }\n" +
+        text,
+    ],
   ])
+  const options: ts.CompilerOptions = {
+    strict: true,
+    noEmit: true,
+    target: ts.ScriptTarget.ES2022,
+  }
+  const host = ts.createCompilerHost(options)
+  const read = host.getSourceFile.bind(host)
+  host.getSourceFile = (path, language) =>
+    files.has(path) ? ts.createSourceFile(path, files.get(path)!, language) : read(path, language)
+  host.fileExists = (path) => files.has(path) || ts.sys.fileExists(path)
+  return {
+    program: ts.createProgram({ rootNames: [...files.keys()], options, host }),
+    entries: [...files.keys()],
+  }
+}
+
+describe('RFC-726 T1 — source-control public references are branded', () => {
+  const program = programFor([...PUBLIC, ...ENGINE_STATE])
+  const census = referenceCensus(program, [...PUBLIC, ...ENGINE_STATE])
+  const bareStrings = bareStringMembers(program, PUBLIC)
 
   test('the census reaches the public surface (corpus floor)', () => {
     expect(census.length).toBeGreaterThanOrEqual(140)
@@ -1569,6 +1807,38 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
     })
   })
 
+  test('every other bare string of the public surface goes by a listed name, a location by member', () => {
+    expect(bareStrings.size).toBeGreaterThanOrEqual(400)
+    expect(bareNameViolations(bareStrings)).toEqual([])
+  })
+
+  test('negative control: a brand lost together with its name, a new word and stale entries are reported', () => {
+    const probe = probeProgram(
+      '/rfc726-names/public.ts',
+      'export interface Probe {\n  open(root: string): void\n' +
+        '  run(input: { readonly workingDirectory?: string }): Promise<readonly string[]>\n' +
+        '  readonly targets: ReadonlyMap<string, WorkspaceRef>\n  readonly storedAt: string | null\n' +
+        "  readonly commitSha: string\n  readonly scene: WorkspaceRef\n  readonly kind: 'a' | 'b'\n" +
+        '  readonly paths: readonly string[]\n  readonly workspaceRef: string\n}\n' +
+        'export type ProbeLocation = string\n',
+    )
+    const members = bareStringMembers(probe.program, probe.entries, [])
+    expect(
+      bareNameViolations(members, new Set(['commitSha', 'retired']), {
+        'relative to the workspace': ['Probe.paths', 'Probe.gonePath'],
+      }),
+    ).toEqual([
+      'bare location: Probe.open(root)',
+      'bare location: Probe.run(input).workingDirectory',
+      'bare location: ProbeLocation',
+      'bare string under a new name: Probe.run=>',
+      'bare string under a new name: Probe.storedAt',
+      'bare string under a new name: Probe.targets',
+      'stale location: Probe.gonePath',
+      'unused name: retired',
+    ])
+  })
+
   test('negative control: a printed union splits at its top level only', () => {
     expect(
       printedUnionMembers(
@@ -1578,31 +1848,17 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
   })
 
   test('negative control: bare, half-branded and unnamed reference members, a stale deferral and an unreached name are reported', () => {
-    const files = new Map([
-      [
-        '/rfc726-probe/public.ts',
-        "declare const b: unique symbol\nexport type WorkspaceRef = string & { readonly [b]: 'WorkspaceRef' }\n" +
-          'export interface Probe {\n  open(workspaceRef: string): void\n  readonly worktreePath: WorkspaceRef\n' +
-          '  readonly repoPath: string | null\n  readonly workspacePath: WorkspaceRef | string\n' +
-          "  readonly caseRoot: '' | WorkspaceRef | null\n  exists(path: string): boolean\n" +
-          '  readonly overlayRoot?: string\n  readonly checkpointRoot?: WorkspaceRef | null\n' +
-          "  readonly baselineRepoPath: '' | null\n  readonly sourceRepoPath?: null\n" +
-          '  locate(): Promise<WorkspaceRef>\n  root(): Promise<string>\n}\n',
-      ],
-    ])
-    const options: ts.CompilerOptions = {
-      strict: true,
-      noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-    }
-    const host = ts.createCompilerHost(options)
-    const read = host.getSourceFile.bind(host)
-    host.getSourceFile = (name, language) =>
-      files.has(name) ? ts.createSourceFile(name, files.get(name)!, language) : read(name, language)
-    host.fileExists = (name) => files.has(name) || ts.sys.fileExists(name)
-    const probe = ts.createProgram({ rootNames: [...files.keys()], options, host })
+    const probe = probeProgram(
+      '/rfc726-probe/public.ts',
+      'export interface Probe {\n  open(workspaceRef: string): void\n  readonly worktreePath: WorkspaceRef\n' +
+        '  readonly repoPath: string | null\n  readonly workspacePath: WorkspaceRef | string\n' +
+        "  readonly caseRoot: '' | WorkspaceRef | null\n  exists(path: string): boolean\n" +
+        '  readonly overlayRoot?: string\n  readonly checkpointRoot?: WorkspaceRef | null\n' +
+        "  readonly baselineRepoPath: '' | null\n  readonly sourceRepoPath?: null\n" +
+        '  locate(): Promise<WorkspaceRef>\n  root(): Promise<string>\n}\n',
+    )
     const unnamed = ['Probe.exists(path)', 'Probe.locate=>', 'Probe.root=>', 'Probe.renamed(path)']
-    const entries = referenceCensus(probe, [...files.keys()], unnamed)
+    const entries = referenceCensus(probe.program, probe.entries, unnamed)
     expect(censusViolations(entries, { 'Probe.retired': 'x' }, unnamed, new Set())).toEqual([
       'bare: Probe.baselineRepoPath: "" | null',
       'bare: Probe.exists(path): string',
@@ -1647,29 +1903,15 @@ describe('RFC-726 T1 — source-control public references are branded', () => {
   })
 
   test('negative control (RFC-728): a library alias names no key segment, and a returned array is judged by its element', () => {
-    const files = new Map([
-      [
-        '/rfc728-probe/public.ts',
-        "declare const b: unique symbol\nexport type WorkspaceRef = string & { readonly [b]: 'WorkspaceRef' }\n" +
-          'export interface Aliased {\n  readonly a: Readonly<{ worktreePath: string }>\n' +
-          '  readonly b: Partial<{ worktreePath: WorkspaceRef }>\n' +
-          "  readonly c: Omit<{ scopeRoot: string; other: number }, 'other'>\n" +
-          '  mounts(): readonly WorkspaceRef[]\n  roots(): readonly string[]\n}\n',
-      ],
-    ])
-    const options: ts.CompilerOptions = {
-      strict: true,
-      noEmit: true,
-      target: ts.ScriptTarget.ES2022,
-    }
-    const host = ts.createCompilerHost(options)
-    const read = host.getSourceFile.bind(host)
-    host.getSourceFile = (name, language) =>
-      files.has(name) ? ts.createSourceFile(name, files.get(name)!, language) : read(name, language)
-    host.fileExists = (name) => files.has(name) || ts.sys.fileExists(name)
-    const program = ts.createProgram({ rootNames: [...files.keys()], options, host })
+    const probe = probeProgram(
+      '/rfc728-probe/public.ts',
+      'export interface Aliased {\n  readonly a: Readonly<{ worktreePath: string }>\n' +
+        '  readonly b: Partial<{ worktreePath: WorkspaceRef }>\n' +
+        "  readonly c: Omit<{ scopeRoot: string; other: number }, 'other'>\n" +
+        '  mounts(): readonly WorkspaceRef[]\n  roots(): readonly string[]\n}\n',
+    )
     const unnamed = ['Aliased.mounts=>', 'Aliased.roots=>']
-    const entries = referenceCensus(program, [...files.keys()], unnamed)
+    const entries = referenceCensus(probe.program, probe.entries, unnamed)
     expect(entries.map((entry) => entry.key)).toEqual([
       'Aliased.a.worktreePath',
       'Aliased.b.worktreePath',
@@ -1867,6 +2109,32 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
           "export const w = cast<import('@/modules/source-control/public/types').RepositoryRef>('/y')\n" +
           "export const x = sql<import('@/modules/source-control/public/types').WorkspaceRef>`x`\n",
       ),
+      // Review 2026-12-22 (F62): what the checker takes on its word — a predicate, an assertion signature, one inside a
+      // function type or an interface, and an overload's declared result
+      probe(
+        'reviewPredicate',
+        `import type { WorkspaceRef } from ${types}\nimport type { DeleteWorktreeTarget } from ${plan}\n` +
+          'export const isRef = (value: string): value is WorkspaceRef => value.length > 0\n' +
+          'export const isTarget = (value: unknown): value is DeleteWorktreeTarget => value !== null\n',
+      ),
+      probe(
+        'reviewAssertion',
+        `import type { RepositoryRef as Ref } from ${types}\n` +
+          'export function assertRef(value: string): asserts value is Ref {}\n',
+      ),
+      probe(
+        'reviewPredicateType',
+        `import type { WorkspaceRef } from ${types}\n` +
+          'export interface Probe {\n  readonly check: (value: string) => value is WorkspaceRef\n}\n',
+      ),
+      probe(
+        'reviewOverload',
+        `import type { WorkspaceRef } from ${types}\n` +
+          'export function refOf(value: string): WorkspaceRef\n' +
+          'export function refOf(value: string): string {\n  return value\n}\n' +
+          'export class Probe {\n  at(value: string): WorkspaceRef | null\n' +
+          '  at(value: string): string | null {\n    return value\n  }\n}\n',
+      ),
     ]
     expect(
       mintViolations(
@@ -1879,6 +2147,11 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
       ),
     ).toEqual([
       'stale mint site: modules/task-execution/infrastructure/gone.ts: storedWorkspaceRef',
+      'unlisted mint: modules/task-execution/application/reviewAssertion.ts: is RepositoryRef',
+      'unlisted mint: modules/task-execution/application/reviewOverload.ts: overload WorkspaceRef',
+      'unlisted mint: modules/task-execution/application/reviewPredicate.ts: is DeleteWorktreeTarget',
+      'unlisted mint: modules/task-execution/application/reviewPredicate.ts: is WorkspaceRef',
+      'unlisted mint: modules/task-execution/application/reviewPredicateType.ts: is WorkspaceRef',
       'unlisted mint: modules/task-execution/application/rfc726AliasCall.ts: boundWorkspaceRef',
       'unlisted mint: modules/task-execution/application/rfc726AliasType.ts: as WorkspaceRef',
       'unlisted mint: modules/task-execution/application/rfc726Call.ts: boundWorkspaceRef',
@@ -1919,7 +2192,11 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
         // RFC-728: a constructor's type argument, a field that carries none, a `Pick` of such fields
         'export const e = new Map<string, WorkspaceRef>()\n' +
         "export const f = 'done' as D['storedRepositoryRef']\n" +
-        "export const g = row as Pick<D, 'storedRepositoryRef'>\n",
+        "export const g = row as Pick<D, 'storedRepositoryRef'>\n" +
+        // a predicate about something else, an overload and an abstract method whose results are not taken on their word
+        'export const h = (value: unknown): value is string => typeof value === "string"\n' +
+        'export function i(value: string): number\nexport function i(value: string): unknown {\n  return value\n}\n' +
+        'export abstract class J {\n  abstract at(value: string): WorkspaceRef\n}\n',
     )
     expect(mintsIn(clean)).toEqual([])
   })

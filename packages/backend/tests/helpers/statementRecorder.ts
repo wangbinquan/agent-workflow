@@ -73,6 +73,14 @@ export function statementFailureCode(error: unknown): string | undefined {
   return fallback
 }
 
+/**
+ * Which statements a recording keeps, judged when a statement is issued. The recorder sees the whole connection; a filter
+ * over an `AsyncLocalStorage` frame keeps what one piece of work sends — and what it starts — apart from everything else
+ * that runs on the same database meanwhile (a task engine renews its lease on its own clock). Added for RFC-714's quiet
+ * sweeps, whose PostgreSQL half failed every nightly on the launched task's own writes.
+ */
+export type StatementFilter = () => boolean
+
 export interface StatementRecording {
   readonly dispatched: DispatchedStatement[]
   readonly statements: RecordedStatement[]
@@ -101,12 +109,17 @@ function countParams(args: unknown[]): number {
 /**
  * 包住一个 bun:sqlite 连接，录制其后执行的每条语句。`stop()` 还原。
  * 注意它包的是**连接**而不是 drizzle，所以 drizzle 与裸 SQL 两条路都抓得到。
+ * `keeps`（缺省全留）逐条在派发时判定，见 `StatementFilter`。
  */
-export function recordStatements(sqlite: Database): StatementRecording {
+export function recordStatements(
+  sqlite: Database,
+  keeps: StatementFilter = () => true,
+): StatementRecording {
   const statements: RecordedStatement[] = []
   const dispatched: DispatchedStatement[] = []
   const nativeBegins: DispatchedStatement[] = []
   const issue = <T>(sql: string, values: readonly unknown[], run: () => T): T => {
+    if (!keeps()) return run()
     const nativeBegin = nativeBegins.at(-1)
     const entry = nativeBegin && /^\s*begin\b/i.test(sql) ? nativeBegin : { sql, values }
     if (entry !== nativeBegin) dispatched.push(entry)
@@ -120,6 +133,7 @@ export function recordStatements(sqlite: Database): StatementRecording {
   const originals = new Map<string, unknown>()
 
   const recordTransaction = <T>(behavior: string, run: () => T): T => {
+    if (!keeps()) return run()
     const start = statements.length
     const begin = {
       sql: behavior === 'deferred' ? 'BEGIN' : `BEGIN ${behavior.toUpperCase()}`,
@@ -168,7 +182,7 @@ export function recordStatements(sqlite: Database): StatementRecording {
           return (...args: unknown[]) => {
             const out = issue(sql, args, () => bound(...args))
             const rows = Array.isArray(out) ? out.length : out === undefined || out === null ? 0 : 1
-            statements.push({ sql, params: countParams(args), rows, values: args })
+            if (keeps()) statements.push({ sql, params: countParams(args), rows, values: args })
             return out
           }
         }
@@ -184,11 +198,12 @@ export function recordStatements(sqlite: Database): StatementRecording {
         return wrapStatement(orig(...args), String(args[0]))
       } catch (error) {
         // 编译失败没有 statement 可执行，但这次派发仍必须可见。
-        dispatched.push({
-          sql: String(args[0]),
-          values: [],
-          failedWith: statementFailureCode(error) ?? 'unknown',
-        })
+        if (keeps())
+          dispatched.push({
+            sql: String(args[0]),
+            values: [],
+            failedWith: statementFailureCode(error) ?? 'unknown',
+          })
         throw error
       }
     }
@@ -196,12 +211,13 @@ export function recordStatements(sqlite: Database): StatementRecording {
   const origExec = (sqlite.exec as (...a: unknown[]) => unknown).bind(sqlite)
   originals.set('exec', sqlite.exec)
   ;(sqlite as unknown as Record<string, unknown>).exec = (...args: unknown[]) => {
-    statements.push({
-      sql: String(args[0]),
-      params: Math.max(0, args.length - 1),
-      rows: 0,
-      values: args.slice(1),
-    })
+    if (keeps())
+      statements.push({
+        sql: String(args[0]),
+        params: Math.max(0, args.length - 1),
+        rows: 0,
+        values: args.slice(1),
+      })
     return issue(String(args[0]), args.slice(1), () => origExec(...args))
   }
 

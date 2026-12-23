@@ -25,6 +25,7 @@
 6. **结构 diff 与代码智能对运行中的任务仍是活查询**（消费任务快照值，终态的照旧先读存储产物），记为偏离。
 7. **守卫**（新 `tests/architecture/rfc730-…-boundary.test.ts`）：WI 不 import 退役的形状（系统代理运行族、四种任务读取、存储写法的解码）、WI 对 TE 的 import 限于白名单、WI 对 RM 只经 `public/participants` 且至少一处、
    后端源码不再出现 `indexRoot`、SC 的能力恰好是 `{ indexing, indexTarget }`、深索引端口带品牌、路由不读任务 DTO；各有负对照，语料下限 3,000 个文件。
+   2026-12-22 补（RFC-294 对账 F62 / R52）：`application/ports/` 导出的声明与裸字符串成员的名字都是点名的——换个名字回来的宿主路径、新声明的进程端口、抄来的参与方形状都会报。
 8. **行为**：叙述（受理、轮询、失败的 60 秒记忆、存储、模型运行请求）、结构 diff、代码智能、文件内容与调用目标的对外输出逐字节相同，两个引擎、两种部署；**两处有意的行为变化**：运行中任务的调用图索引随内容快照刷新
    （最多晚 5 秒，托管最多 10 秒）；拿别的任务的节点运行 id 查包装作用域由 200 变 404（设计门 S4：旧的按 id 全局查，快照里的节点运行属于本任务；节点作用域本来就答 404）。
 9. **随之删除**：bootstrap 不再组 `codeReads`，code-capability 的 `composition/legacyCodeReads.ts` 与 `capabilityParamRead`（端口与实现）不可达，一并删除（连同 `rfc304-cell-params` 与三个适配器用例里的参数部分），

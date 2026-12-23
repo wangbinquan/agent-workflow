@@ -59,7 +59,8 @@
    没有指针的家目录绑定 `none`；根目录有 `db.sqlite` 而没有 v2 指针的纪元 1 家目录上的 SQLite 标记改名隔离（先自动升级，实现门 S2：接管之后它开着、会拒绝自动升级）；读不出的标记丢弃；没接管的标记都在启动日志里说明去向与原因。较早的二进制看不见 `restore-operations/`：在途操作期间降级，较早的二进制按指针服务（文档写明）。备份包格式与 `manifestVersion` 不变。
 10. **测试检查点**：复用 RFC-398 的 `autoUpgradeTestCheckpoint` / `autoUpgradeTestFailure`（只在测试专用的环境变量存在时做 I/O），由 bootstrap 作为端口注入（模块不读 `AGENT_WORKFLOW_TEST_*`）；
     点名：`restore-accept-temporary`、`restore-accepted`、`restore-stage-checked`、`restore-stage-copied`、`restore-stage-published`、`restore-staged`、`restore-after-<step>`、`restore-replaced`、
-    `restore-verify-counted`、`restore-verify-normalized-<participant>`、`restore-verified`。
+    `restore-verify-counted`、`restore-verify-committed-<participant>`（归一的事务已提交、计数还没记下）、`restore-verify-normalized-<participant>`、`restore-verify-recorded`（恢复事件已写）、`restore-verified`
+    （第二、四个为 2026-12-22 加，见 §9 的补记）。
 
 ## 1. 盘点（调研，读码 / 实测；本会话核对的标“核”）
 
@@ -196,6 +197,8 @@
 - **Done 之后发现的缺陷**（RFC-717 调研发现，其 D1；归属本 RFC，由本会话修）：验证每次都拿库里的行数比暂存回执，而 owner 归一各自的事务先提交了写入（中断备份里运行中的任务会写它的事件）。在归一提交之后、`verified` 之前被打断的恢复，续做时重数到归一改过的行（`row count of committed_event_aggregate_heads is 1, staged 0`），永远验证不过；PostgreSQL 上替换之后既不能取消也不能退回，于是安装卡死（续做失败、`cancel` 清不掉、别的恢复一律被拒）。修法：比数通过与每个 owner 的计数在事务提交后记进操作的工作目录（`work/verify-progress.json`，落盘 + 改名 + 目录 fsync，`infrastructure/local/restoreVerifyProgress.ts`），续做跳过已完成的、计数跨尝试累计，清理时删去。两个引擎上的回归用例（注入失败在 `restore-verify-normalized-task-execution`，SQLite 在 `rfc715-restore-operation-sqlite`、PostgreSQL 在 `rfc715-restore-kill-matrix-postgresql`）修前都以上面的报错失败、修后续做到 `verified` 并保留首次的 `interruptedTasks: 1`。
   `f33cb0279` 的主 CI run 50232155000（完整档）：PostgreSQL 的回归用例在迁移层通过；后端核心分片 2/4 两次尝试都在测试步骤开跑 2～3 分钟时收到 runner 关机信号（exit 143），日志中断、没有失败用例，都落在该分片两个内存重的语料单元还在跑的窗口里，SQLite 的回归用例所在的轻量隔离单元没跑到——归入已登记的容量边一类（`docs/audit-backlog.md`「后端核心分片 2/4」，证据在那一条），不算通过；SQLite 的回归用例待下一个完整档的 run 取 CI 证据（本机：修前失败、修后通过）。
   补记（2026-12-18）：SQLite 的回归用例（`rfc715-restore-operation-sqlite` 的“a restore interrupted after the owners normalized resumes to verified with the first attempt's counters”）在 `c3c5dc0d` 的 run 50246538105（分片 2/4）与 `70348108` 的 run 50266849423（分片 3/4）里都通过。
+  补记（2026-12-22，RFC-294 对账 F63 / R53）：上面的用例停在计数记下之后，缺陷所在的窗口（事务已提交、计数还没记下）与恢复事件写下之后都没有用例走到，把“比数通过”的落盘去掉、或续做时再记一条恢复事件，全部恢复用例照样全绿。
+  加两个检查点（`restore-verify-committed-<participant>`、`restore-verify-recorded`，与既有的同形），两个引擎都在三处停下再续做：到 `verified`、备份里运行中的任务是中断的、恢复事件恰有一条且属于这次操作；上面两种改动各自在两个引擎上被抓住。
 - **AC-17**（RFC-294 plan §7.1“物理恢复与诊断”）——本批收**恢复**：checkpoint（恢复前安全备份与保留的原代次）、stage（新代次）、replace（一次指针切换）、verify 分别被杀，两个引擎上都续完到 `verified`（`rfc715-restore-kill-matrix`、
   `rfc715-restore-kill-matrix-postgresql`，迁移层），重启与接管同样（下一次启动的恢复步骤，持守护进程锁）；未验证完成不报成功、不服务（拒绝启动并给出命令），失败回退：SQLite 退回原代次（恢复原指针字节、配置与技能），PostgreSQL 续完；
   由命令或作业追到失败的阶段与步骤、实例（持有者 pid 与主机）、新旧代次与操作（`restore status`、`GET /api/restore/pending`、启动日志）；重试与重复分开（同一操作续上，已验证且未写的重复返回记下的结果）。
