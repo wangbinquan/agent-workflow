@@ -36,7 +36,7 @@ import type { IntentPersistence } from '../src/modules/intent/application/ports/
 import { composeIntentContextResourceAuthorizationFactory } from '../src/modules/resource-catalog/composition/intentContextAuthorization'
 import { getMcpFixtureById } from './helpers/mcpServiceBinding'
 import { applyIntentChangeset, type ApplyIntentDeps } from './helpers/intentApply'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'user_owner_oauth_0000000000'

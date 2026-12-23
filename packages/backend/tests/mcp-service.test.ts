@@ -11,7 +11,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { CreateAgent } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
-import { AuthorityClaimRegistry } from '../src/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { composeMcpCatalog } from '../src/modules/resource-catalog/composition/mcpOperations'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { createMcpRepository } from '../src/modules/resource-catalog/infrastructure/mcpRepository'
@@ -28,7 +28,7 @@ import {
 import { ResourceOperationCoordinator } from '../src/modules/resource-catalog/infrastructure/resourceOperationCoordinator'
 import { ConflictError, NotFoundError, ValidationError } from '../src/platform/errors/domainErrors'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 // RFC-203 T6: reference-disclosure needs a principal — an admin actor keeps

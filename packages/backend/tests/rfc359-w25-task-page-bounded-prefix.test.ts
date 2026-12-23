@@ -29,7 +29,7 @@ import {
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { recordStatements } from './helpers/statementRecorder'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import {
   restorePre615TaskPrefixSource,
   renumberSqlParameters,

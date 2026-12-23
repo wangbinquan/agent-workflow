@@ -22,7 +22,7 @@ import {
   createResourcePackageReadPort,
 } from '@/modules/resource-catalog/infrastructure/packageResourceRows'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
 
 const T0 = 1_700_000_000_000

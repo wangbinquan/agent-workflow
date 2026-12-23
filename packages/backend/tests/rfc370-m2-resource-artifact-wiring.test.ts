@@ -1,4 +1,4 @@
-import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { resourcePackageArtifactCodecs } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactCodec'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-395 II-pre：hosted 工件恢复改接生产 journal convergence，保留远端内容断言。

@@ -70,7 +70,7 @@ import { testTaskExecutionModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createTaskMembershipProbe } from '@/modules/collaboration/infrastructure/taskMembershipProbe'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 const T0 = 1_700_000_000_000
 

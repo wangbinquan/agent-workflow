@@ -1,5 +1,5 @@
 import type { CodeHistoryQueryReader } from '@/modules/development-automation/application/ports/code-history/historyQueryIndex'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 // RFC-349 — the code-history HTTP surface consumes one provider-neutral
 // aggregate. A PostgreSQL composition must reach all four history endpoints
 // without the route selecting or reopening SQLite.

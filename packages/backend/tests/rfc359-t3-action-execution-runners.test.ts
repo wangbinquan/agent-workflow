@@ -53,7 +53,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { wsRef } from './helpers/workspaceRefs'
 import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const BASELINE = 'a'.repeat(40)

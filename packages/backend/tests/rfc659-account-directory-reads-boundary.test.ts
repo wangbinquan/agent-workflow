@@ -13,7 +13,7 @@ import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { and, eq, inArray } from 'drizzle-orm'
 import { OwnerIdentitySchema, SYSTEM_USER_ID, type UserPublic } from '@agent-workflow/shared'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createResourcePackageReadPort } from '@/modules/resource-catalog/infrastructure/packageResourceRows'
 import type {

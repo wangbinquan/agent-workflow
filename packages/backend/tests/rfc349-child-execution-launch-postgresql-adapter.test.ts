@@ -43,7 +43,7 @@ import {
 import { createTaskDriverLifecyclePort } from '@/modules/task-execution/infrastructure/taskDriverLifecycle'
 import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import type { MaterializedSpace } from '@/modules/source-control/infrastructure/workspaceMaterializer'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
 

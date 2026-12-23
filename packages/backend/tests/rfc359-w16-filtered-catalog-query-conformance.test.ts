@@ -18,7 +18,7 @@ import type {
 } from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import { describeEachProvider } from './helpers/eachProvider'
 import { computeForestBackfill } from './helpers/taskForestBackfill'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 interface SeedTask {

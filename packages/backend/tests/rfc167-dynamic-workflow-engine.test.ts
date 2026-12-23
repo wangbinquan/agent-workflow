@@ -103,7 +103,7 @@ import {
   runTaskWithRealTestTopology as runTask,
 } from './helpers/taskExecutionTestTopology'
 import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 

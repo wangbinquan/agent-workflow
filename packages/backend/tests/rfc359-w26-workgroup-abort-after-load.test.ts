@@ -22,7 +22,7 @@ import type { WorkgroupTurnsPersistencePort } from '@/modules/task-execution/app
 import { createWorkgroupTurnsPersistence } from '@/modules/task-execution/infrastructure/workgroupTurnsPersistence'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { createAgent } from './helpers/model/resourceWrites'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 function deferred() {
   let resolve = () => {}

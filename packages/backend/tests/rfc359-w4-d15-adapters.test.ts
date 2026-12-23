@@ -32,7 +32,7 @@ import {
 import { staleConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { standaloneSkillVersionPresence } from './helpers/resourceCatalog'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const T0 = 1_700_000_000_000

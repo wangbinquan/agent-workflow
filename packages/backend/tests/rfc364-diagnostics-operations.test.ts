@@ -2,10 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Mcp } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
-import {
-  AuthorityClaimRegistry,
-  DirectOperationContextFactory,
-} from '@/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry, DirectOperationContextFactory } from './helpers/operationContext'
 import { createMcpDiagnosticsContexts } from '@/modules/resource-catalog/infrastructure/mcpDiagnosticsContexts'
 import { createMcpDiagnosticsOperations } from '@/modules/resource-catalog/application/mcps/diagnosticsOperations'
 import { ResourceOperationCoordinator } from '@/modules/resource-catalog/infrastructure/resourceOperationCoordinator'

@@ -44,7 +44,7 @@ import {
   readTaskFixtures,
 } from './helpers/model'
 import { mkQ, seedTask } from './helpers/questionDispatchFixture'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 const LEADER = '__wg_leader__'
 const CLARIFY = '__wg_clarify__'

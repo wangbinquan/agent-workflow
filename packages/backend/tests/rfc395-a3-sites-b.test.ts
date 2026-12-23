@@ -44,7 +44,7 @@ import {
 } from './helpers/model'
 import { patchLegacyRunSelectionFixture } from './helpers/model/runSelectionOracle'
 import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 
 async function seed(db: PersistenceDb, suffix: string) {
   const taskId = `sites-b-${suffix}`

@@ -17,7 +17,7 @@ import { PackagePreviewSchema } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/development-automation/composition/capabilityTemplateOperations'
-import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
 import type {
   ResourcePackageMutationArtifact,
   ResourcePackagePluginArtifactOwner,
@@ -36,7 +36,7 @@ import {
   composeStandaloneResourcePackageApplyMaintenance,
   standaloneResourcePackageProviderSelections,
 } from './helpers/resourceCatalog'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 function barrier() {

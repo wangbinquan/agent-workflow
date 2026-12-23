@@ -26,7 +26,7 @@ import {
   rootQuery,
 } from '@/modules/task-execution/infrastructure/taskListPage/query'
 import { describeEachProvider } from './helpers/eachProvider'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const VIEWER: TaskListViewer = { userId: 'fixture-owner', canReadAllTasks: true }

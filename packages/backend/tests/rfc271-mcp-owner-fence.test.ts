@@ -21,7 +21,7 @@ import { resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { AuthorityClaimRegistry } from '../src/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { composeMcpCatalog } from '../src/modules/resource-catalog/composition/mcpOperations'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import type { McpCatalogModule } from '../src/modules/resource-catalog/public/operations'
@@ -32,7 +32,7 @@ import {
   type McpCatalogTestBinding as McpServiceBinding,
 } from './helpers/mcpServiceBinding'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const VICTIM = 'u-victim'

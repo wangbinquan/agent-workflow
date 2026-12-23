@@ -43,7 +43,7 @@ import { assertNotBuiltin } from '../src/modules/resource-catalog/domain/systemR
 import { createUser } from './helpers/userFixture'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { resourceScopeAuthority } from './helpers/resourceScopeAuthority'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const DAEMON_TOKEN = 'a'.repeat(64)

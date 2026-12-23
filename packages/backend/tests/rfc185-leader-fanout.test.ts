@@ -72,7 +72,7 @@ import type { WorkgroupTurnsPersistencePort } from '@/modules/task-execution/app
 import { createWorkgroupTurnsPersistence } from '@/modules/task-execution/infrastructure/workgroupTurnsPersistence'
 import { createAgent, createWorkgroup, saveWorkgroup } from './helpers/model/resourceWrites'
 import { workgroupByName } from './helpers/workgroupByName'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 /** 旧夹具形状 → 中立驱动的两参调用（RFC-359 W4-D19c-tail）。 */
 async function deriveWake(input: WakeInput) {

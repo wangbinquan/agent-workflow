@@ -78,8 +78,8 @@ import {
   createFileWorkspaceUploadContentFactory,
 } from '@/modules/source-control/composition'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'

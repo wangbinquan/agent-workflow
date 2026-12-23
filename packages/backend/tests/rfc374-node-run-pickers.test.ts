@@ -58,7 +58,7 @@ import { seedSequenceTask, mintSequenceRun } from './helpers/rfc374Fixtures'
 import { createFileProgramToolSource } from '@/modules/task-execution/infrastructure/local/fileProgramToolSource'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 
 const frame = { containerRunId: null, iteration: 0 }
 function row(

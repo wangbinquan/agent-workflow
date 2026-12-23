@@ -14,7 +14,7 @@ import { join } from 'node:path'
 
 import { CreateAgentSchema } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
-import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { composeSkillMemoryFusionParticipantFactory } from '@/modules/memory/composition'
 import { createAsyncSkillRestoreMembership } from '@/modules/knowledge-evolution/public/participants'
 import { composeClassicCatalogs } from '@/modules/resource-catalog/composition/classicCatalogs'
@@ -28,7 +28,7 @@ import {
   standaloneSkillVersionPresence,
 } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const homes: string[] = []

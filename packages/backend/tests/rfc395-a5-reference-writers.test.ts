@@ -34,7 +34,7 @@ import type { ResourcePackageArtifactContext } from '@/modules/resource-catalog/
 import { agentFixture, patchAgentFixture, readAgentFixtures } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { AgentPackageMutation } from '@/modules/resource-catalog/application/package/preparedMutations'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'

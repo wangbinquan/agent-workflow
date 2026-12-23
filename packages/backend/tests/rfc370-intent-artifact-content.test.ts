@@ -1,4 +1,4 @@
-import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { reencodeIntentApplyArtifacts } from '@/modules/intent/infrastructure/migration/applyJournalRule'
 import { intentApplyArtifactCodecs } from '@/modules/intent/infrastructure/intentApplyArtifactCodec'
 import { contentRefColumns } from '@/platform/content/contentStore'

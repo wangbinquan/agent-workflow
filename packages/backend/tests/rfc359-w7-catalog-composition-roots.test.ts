@@ -43,7 +43,7 @@ import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresql
 import { assertNotBuiltin } from '@/modules/resource-catalog/domain/systemResources'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'

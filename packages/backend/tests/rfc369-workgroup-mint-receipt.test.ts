@@ -32,7 +32,7 @@ import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 async function seedTask(db: PersistenceDb): Promise<string> {
   const taskId = ulid(),

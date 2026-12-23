@@ -30,8 +30,8 @@ import {
   composeNodeRunPromptOperations,
   createFileNodeRunPromptContent,
 } from '@/modules/task-execution/composition/nodeRunPrompts'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 async function seedFailedTask(

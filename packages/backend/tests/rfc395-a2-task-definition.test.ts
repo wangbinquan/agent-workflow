@@ -61,7 +61,7 @@ import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import {
   createAgentExecutionQueries,
   createWorkflowExecutionQueries,
-} from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+} from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 async function readConfig(db: PersistenceDb, taskId: string) {

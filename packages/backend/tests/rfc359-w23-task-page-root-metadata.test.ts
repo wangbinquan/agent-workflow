@@ -22,7 +22,7 @@ import {
 } from '@/platform/persistence/postgresqlRuntime'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { renumberSqlParameters, sqlParameterCount } from './helpers/rfc615TaskPrefixOracle'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 

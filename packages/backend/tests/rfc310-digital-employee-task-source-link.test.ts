@@ -12,7 +12,7 @@ import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 
 import { getTask } from './helpers/taskDetailRead'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 describe('RFC-310 digital employee task source link', () => {

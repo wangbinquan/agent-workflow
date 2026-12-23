@@ -17,7 +17,7 @@ import {
 } from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import { fastFilteredRootQuery } from '@/modules/task-execution/infrastructure/taskListPage/query'
 import { describeEachProvider } from './helpers/eachProvider'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import {
   restorePre615TaskPrefixBindings,
   restorePre615TaskPrefixQuery,

@@ -22,7 +22,7 @@ import { transitionMcpAclRuntimeTests } from '@/modules/resource-catalog/infrast
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/infrastructure/mcpTransactionLifecycle'
 import { staleConflictError } from '@/platform/errors/domainErrors'
 import { bindDescribeEachProviderLifecycle } from './helpers/eachProvider'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 const describeEachProvider = bindDescribeEachProviderLifecycle({ sourceFile: import.meta.url })
 

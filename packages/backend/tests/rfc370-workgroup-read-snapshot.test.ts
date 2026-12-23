@@ -18,7 +18,7 @@ import {
 } from '@/modules/task-execution/infrastructure/workgroupTurnsPersistence'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 type HostLedger = ReturnType<WorkgroupHostLedgerParticipantFactory['inTransaction']>
 type HostSnapshot = Awaited<ReturnType<HostLedger['load']>>

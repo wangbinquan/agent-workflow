@@ -28,7 +28,7 @@ import { resolve } from 'node:path'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { patchTaskFixture, readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import {
   restorePre615TaskPrefixBindings,
   restorePre615TaskPrefixQuery,

@@ -32,7 +32,7 @@ import {
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 import { composeResourceScopeAccessParticipant } from '@/modules/resource-catalog/composition/resourceScopeAuthorization'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 const NOW = 1_700_000_000_000
 

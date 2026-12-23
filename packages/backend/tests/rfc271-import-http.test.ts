@@ -17,7 +17,7 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { eq } from 'drizzle-orm'
 import { PACKAGE_SECRET_PLACEHOLDER } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
-import { AuthorityClaimRegistry } from '../src/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {

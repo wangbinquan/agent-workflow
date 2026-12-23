@@ -24,7 +24,7 @@ import type {
 } from '@/platform/persistence/postgresqlRuntime'
 import { describeEachProvider } from './helpers/eachProvider'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const SESSION: IntentSessionRecord = {

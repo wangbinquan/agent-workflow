@@ -78,7 +78,7 @@ import type { TaskRouteOperationsDependencies } from '@/modules/task-execution/c
 import type { TaskExecutionProviderRuntimeDependencies } from '@/modules/task-execution/composition/providerRuntime'
 import type { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
 import type { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MODULES = join(SRC, 'modules')

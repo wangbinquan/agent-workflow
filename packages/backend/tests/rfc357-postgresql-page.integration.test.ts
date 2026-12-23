@@ -21,7 +21,7 @@ import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgres
 import { expectRfc357PageScenario } from './helpers/rfc357PageScenario'
 import { seedRfc357Page } from './helpers/rfc357PageSeed'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const URL_ENV = 'RFC357_DATABASE_URL'

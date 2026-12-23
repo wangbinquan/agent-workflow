@@ -18,7 +18,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createDatabaseTaskLifecycleWsProjector } from '../src/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import { describeEachProviderWebSocketApplication } from './helpers/providerWebSocketScope'
 import { createWorkflow, updateWorkflow } from './helpers/model/resourceWrites'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 
 const TOKEN = 'a'.repeat(64)
 

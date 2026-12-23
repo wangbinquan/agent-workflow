@@ -9,7 +9,7 @@ import ts from 'typescript'
 import { createIntentPersistence } from '@/modules/intent/infrastructure/intentPersistence'
 import { composeIntentQueuedResumption } from '@/modules/intent/composition/queuedResumption'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 function deferred<T>() {

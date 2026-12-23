@@ -22,7 +22,7 @@ import {
   AuthorityClaimRegistry,
   DirectAuthorityRuntime,
   DirectOperationContextFactory,
-} from '@/modules/identity-access/application/operationContext'
+} from './helpers/operationContext'
 import { operationRequestContextOf } from '@/modules/system-operations/application/operationRequest'
 import { createRestoreOperationsApplication } from '@/modules/system-operations/application/restoreOperations'
 import { createSystemOperationsApplication } from '@/modules/system-operations/application/systemOperations'

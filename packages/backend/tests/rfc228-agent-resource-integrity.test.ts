@@ -35,7 +35,7 @@ import { createIdentityAccessRuntime } from '../src/modules/identity-access/comp
 import { createUser } from './helpers/userFixture'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'

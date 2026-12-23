@@ -19,7 +19,7 @@ import { ulid } from 'ulid'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { AuthorityClaimRegistry } from '../src/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { composeMcpCatalog } from '../src/modules/resource-catalog/composition/mcpOperations'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { ResourceOperationCoordinator } from '../src/modules/resource-catalog/infrastructure/resourceOperationCoordinator'
@@ -32,7 +32,7 @@ import {
 } from './helpers/mcpServiceBinding'
 import { createAgent } from './helpers/model/resourceWrites'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 function actorOfUser(id: string, role: 'admin' | 'user'): Actor {

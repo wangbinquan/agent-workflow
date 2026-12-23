@@ -60,8 +60,8 @@ import {
 } from './helpers/intentResourceCatalogBinding'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import { createAgent } from './helpers/model/resourceWrites'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'

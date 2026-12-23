@@ -92,7 +92,7 @@ import type { MaterializedSpace } from '@/modules/source-control/infrastructure/
 
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { createDatabaseTaskDriverLifecyclePort } from './helpers/taskDriverLifecycle'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
 

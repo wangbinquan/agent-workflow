@@ -39,7 +39,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/workgroupRepository'
 import { rowToWorkgroup } from '@/modules/resource-catalog/infrastructure/legacy/workgroups'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 type Row = PersistenceTables['workgroups']['$inferSelect']
 type MemberRow = PersistenceTables['workgroupMembers']['$inferSelect']

@@ -54,7 +54,7 @@ import {
   deriveWakeSet,
 } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'
 import { wakeSnapshotOf, type LegacyWakeInput as WakeInput } from './helpers/workgroupWake'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 /** 生产账本的持久化面（与两个 bootstrap 装的是同一条）。 */
 function turnsLedger(client: PersistenceDb) {

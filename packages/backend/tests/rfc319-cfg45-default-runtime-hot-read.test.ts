@@ -58,7 +58,7 @@ import type { ResolvedTaskDriveConfig } from '@/modules/task-execution/applicati
 import { resolveLaunchRuntimeConfig } from './helpers/launchRuntimeConfig'
 import { createTestTaskDriveCoordinator } from './helpers/legacyTaskDrive'
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const ROOT = resolve(import.meta.dir, '..', '..', '..')

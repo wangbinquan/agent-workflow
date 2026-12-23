@@ -27,7 +27,7 @@ import {
 } from './helpers/resourceScopeAuthority'
 import { createMemoriesRealtimeTopic } from '../src/modules/memory/composition'
 import type { MemoryPatchRequest, MemoryWsMessage } from '@agent-workflow/shared'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 // RFC-668: the catalog publishes on the topic it is handed; each case starts with a fresh one.

@@ -24,7 +24,7 @@ import type {
   FusionEngineTaskBinding,
 } from '@/modules/task-execution/infrastructure/taskLaunchStore'
 import { createFusionEngineTaskOperations } from './helpers/childFusionLaunch'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import type { TaskExecutionRuntimeParticipantsInput } from '@/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants'
 import type { createTaskRecoveryAdministration } from '@/modules/task-execution/infrastructure/taskRecoveryAdministration'
 import type { createWorkgroupTaskRoomTaskParticipantInTx } from '@/modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant'

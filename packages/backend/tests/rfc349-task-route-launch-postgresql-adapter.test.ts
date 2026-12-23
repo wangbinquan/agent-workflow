@@ -30,7 +30,7 @@ import { composeRepositoryPreparation } from '@/modules/source-control/compositi
 import { createWorkspacePreparationJournal } from '@/modules/task-execution/infrastructure/workspacePreparationJournal'
 import { describeEachProvider } from './helpers/eachProvider'
 import { agentLaunchResourceIntegrityParticipantBrand } from '@/modules/resource-catalog/domain/participantBrands'
-import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
 import type { AgentLaunchResourceIntegrityParticipant } from '@/modules/resource-catalog/public/participants'
 import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import type { TaskExecutionResourceAuthority } from '@/modules/task-execution/application/ports/taskExecutionResourceSnapshots'

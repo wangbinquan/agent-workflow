@@ -25,7 +25,7 @@ import { runResourceCatalogTransaction } from '@/modules/resource-catalog/infras
 import { createWorkgroupRepository } from '@/modules/resource-catalog/infrastructure/workgroupRepository'
 import { staleConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 const T0 = 1_700_000_000_000
 

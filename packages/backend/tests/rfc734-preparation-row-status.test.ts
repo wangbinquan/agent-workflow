@@ -16,7 +16,7 @@ import {
 } from '@agent-workflow/shared'
 import { expect, test } from 'bun:test'
 
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import type { NodeRunLifecyclePersistence } from '@/modules/task-execution/application/ports/nodeRunLifecyclePersistence'
 import type { MaterializedSpace } from '@/modules/task-execution/application/ports/preparedWorkspace'

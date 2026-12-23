@@ -66,8 +66,8 @@ import {
 } from './helpers/resourceScopeAuthority'
 import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'

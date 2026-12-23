@@ -104,7 +104,7 @@ import { createAgent, renameAgent } from './helpers/model/resourceWrites'
 import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 

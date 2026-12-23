@@ -5,10 +5,7 @@ import { TASK_DEFINITION_HOSTS } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { buildActor } from './helpers/auth/actor'
-import {
-  AuthorityClaimRegistry,
-  DirectOperationContextFactory,
-} from '@/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry, DirectOperationContextFactory } from './helpers/operationContext'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { decodeSkillToken } from '@/modules/resource-catalog/infrastructure/legacy/skillToken'
 import type {
@@ -21,7 +18,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import { agentFixture, readWorkflowFixtures, workflowFixture } from './helpers/model'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const kinds = ['agent', 'skill', 'mcp', 'plugin', 'workflow', 'workgroup'] as const

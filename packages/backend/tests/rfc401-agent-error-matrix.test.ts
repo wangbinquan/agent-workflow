@@ -24,7 +24,7 @@ import { CreateAgentSchema, type ResourceBundle } from '@agent-workflow/shared'
 
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
@@ -44,7 +44,7 @@ import { agentFixture, patchAgentFixture, readAgentFixtures } from './helpers/mo
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
 import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 

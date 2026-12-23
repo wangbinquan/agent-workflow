@@ -311,7 +311,7 @@ import { DrizzleSchedulerCompletionPersistence } from '@/modules/task-execution/
 import { encodeCanonicalRunSlot } from '@/modules/task-execution/domain/runSelection/slotKey'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { createTaskDetailQueries } from '@/modules/task-execution/infrastructure/taskDetailQueries'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 
 // Slowest case took 3.23 s on CI run 40433510287 including hooks; allow 20 s.
 ensureMinDefaultTimeout(20_000)

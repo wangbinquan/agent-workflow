@@ -50,7 +50,7 @@ import { layoutBuiltinWorkflowSnapshotJson } from '@/modules/task-execution/doma
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 import { seedBundleTask, taskBundleInput } from './helpers/daemonTaskExecutionBundle'
 import { mintSequenceRun } from './helpers/rfc374Fixtures'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 type Bundle = ReturnType<ReturnType<typeof taskBundleInput>['compose']>

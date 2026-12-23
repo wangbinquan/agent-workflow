@@ -106,7 +106,7 @@ import { listSourceTerminationTargets } from '@/modules/task-execution/infrastru
 import { findTaskAutomationReceipt } from '@/modules/task-execution/infrastructure/taskAutomationReceipts'
 import { taskListSummariesProjection } from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { taskWorkgroupConfigSelection } from '@/modules/task-execution/infrastructure/taskWorkgroupConfig'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 
 describeEachProvider('RFC-395 W1 indexed launch lookups and nullable config', (harness) => {
   test('keyed lookups predicate directly on launch context columns', async () => {

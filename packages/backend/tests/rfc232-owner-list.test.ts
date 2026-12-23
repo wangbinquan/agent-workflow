@@ -16,7 +16,7 @@ import {
   listScheduledTasks,
 } from './helpers/integrationTriggerResourceBinding'
 import { OWNER_IDENTITY_SQL_BATCH_SIZE } from '@/modules/identity-access/application/ports/ownerIdentityQueries'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const SCHEDULE_SPEC = JSON.stringify({ kind: 'daily', at: '09:00', timezone: 'UTC' })

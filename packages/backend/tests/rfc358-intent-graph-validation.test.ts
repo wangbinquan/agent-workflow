@@ -55,7 +55,7 @@ import { ulid } from 'ulid'
 import type { Actor } from './helpers/auth/actor'
 import { createAgent } from './helpers/model/resourceWrites'
 import { applyIntentChangeset } from './helpers/intentApply'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'user_owner_rfc358_00000000'

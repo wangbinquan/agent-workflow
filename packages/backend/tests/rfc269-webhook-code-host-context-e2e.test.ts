@@ -60,7 +60,7 @@ import { intentApplyResourceBinding } from './helpers/intentApplyResourceBinding
 import { createWorkflow } from './helpers/model/resourceWrites'
 import { applyIntentChangeset } from './helpers/intentApply'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'

@@ -17,8 +17,8 @@ import {
   TaskSummarySchema,
   TaskListItemSchema,
 } from '@agent-workflow/shared'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const definition = { $schema_version: 6, inputs: [], nodes: [], edges: [] }

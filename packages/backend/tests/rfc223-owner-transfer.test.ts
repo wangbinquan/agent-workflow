@@ -19,7 +19,7 @@ import { composeResourceAclContributions } from '@/bootstrap/resourceAclContribu
 import type { AclRow } from '../src/modules/resource-catalog/domain/resourceAccess'
 import { ConflictError, ForbiddenError, NotFoundError } from '../src/platform/errors/domainErrors'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 // RFC-304 — the two capability template layers carry owner+name unique indexes
 // exactly like the five above, so a transfer into an occupied name bucket must

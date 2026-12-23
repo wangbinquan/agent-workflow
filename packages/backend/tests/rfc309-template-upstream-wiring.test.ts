@@ -49,7 +49,7 @@ import type { Permission } from '@agent-workflow/shared'
 import { errorHandler } from '../src/platform/http/errorResponse'
 import { mountAclEndpoints } from '@/modules/resource-catalog/composition'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 const NOW = 1_700_000_000_000
 

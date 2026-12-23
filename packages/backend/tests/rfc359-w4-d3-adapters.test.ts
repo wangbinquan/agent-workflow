@@ -20,7 +20,7 @@ import {
   isOwnerNameConstraintError,
 } from '@/modules/resource-catalog/infrastructure/resourceAclRepository'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const NOW = 1_700_000_000_000

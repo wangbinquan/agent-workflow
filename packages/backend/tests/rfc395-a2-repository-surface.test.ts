@@ -48,8 +48,8 @@ import {
   readTaskFixtures,
   type TaskFixtureSpec,
 } from './helpers/model'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 import { storedWorkspaceRef } from '@/modules/source-control/public/types'
 

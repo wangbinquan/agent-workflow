@@ -19,7 +19,7 @@ import { taskFixture, workflowFixture } from './helpers/model'
 import { buildActor } from './helpers/auth/actor'
 import { composeTaskExecutionCatalogSources } from '../src/modules/task-execution/composition/taskCatalogSources'
 import { describeEachProvider } from './helpers/eachProvider'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 function task(

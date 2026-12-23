@@ -65,7 +65,7 @@ import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/ea
 import { taskBundleInput, seedBundleTask, emptyWorkflow } from './helpers/daemonTaskExecutionBundle'
 import { composeTestChildLaunchWorkgroup } from './helpers/taskExecutionTestTopology'
 import { mintSequenceRun } from './helpers/rfc374Fixtures'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 

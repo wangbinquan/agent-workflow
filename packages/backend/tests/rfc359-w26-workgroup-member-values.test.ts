@@ -36,8 +36,8 @@ import { createAgentPersistenceValues } from '@/modules/resource-catalog/infrast
 import { workgroupMemberPersistenceValues } from '@/modules/resource-catalog/infrastructure/workgroupPersistence'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
-import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 type MemberRow = PersistenceTables['workgroupMembers']['$inferInsert']

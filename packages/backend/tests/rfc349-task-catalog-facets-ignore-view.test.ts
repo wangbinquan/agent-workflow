@@ -34,7 +34,7 @@ import type { TaskCatalogSource } from '@/modules/task-catalog/composition/requi
 import { createTaskExecutionCatalogSourceFactory } from '@/modules/task-execution/infrastructure/taskExecutionCatalogSources'
 import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 type Db = PersistenceDb

@@ -105,7 +105,7 @@ import {
   createLocalIsolationWorkspaceFactory,
   createFileRepositoryWorkspaceReadQueries,
 } from '@/modules/source-control/composition'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 
 const TIMEOUT = 60_000
 const log = createLogger('single-nonroot-workspace-test')

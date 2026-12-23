@@ -12,7 +12,7 @@ import { seedRfc357Page } from './helpers/rfc357PageSeed'
 import { expectRfc357PageScenario, RFC357_ADMIN } from './helpers/rfc357PageScenario'
 
 import { describeEachProvider } from './helpers/eachProvider'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 describeEachProvider('RFC-357 shared page scenario', (harness) => {

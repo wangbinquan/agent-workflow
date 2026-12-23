@@ -34,7 +34,7 @@ import type {
 import { createWebhookTerminalWorkspacePrunePolicy } from '@/modules/integration/application/terminalWorkspaceCleanup'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 interface Response {
   readonly objects?: readonly Record<string, unknown>[]

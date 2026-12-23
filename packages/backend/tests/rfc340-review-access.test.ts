@@ -28,7 +28,7 @@ import {
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
 import { countPendingReviews } from '@/modules/collaboration/infrastructure/review/pendingReviewCount'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 function actor(id: string) {
   return buildActor({

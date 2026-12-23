@@ -35,7 +35,7 @@ import { createDatabaseTaskLifecycleWsProjector } from '../src/modules/task-exec
 import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 import type { TaskStatus, TaskWsMessage, TasksListWsMessage } from '@agent-workflow/shared'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 
 /**
  * A "type | type" tag is enough to lock the sequence — payload details

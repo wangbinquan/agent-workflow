@@ -21,7 +21,7 @@ import {
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { POSTGRESQL_SERIALIZATION_ATTEMPTS } from '@/platform/persistence/postgresqlSerializationRetry'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 type HostLedger = ReturnType<WorkgroupHostLedgerParticipantFactory['inTransaction']>
 type Apply = HostLedger['apply']

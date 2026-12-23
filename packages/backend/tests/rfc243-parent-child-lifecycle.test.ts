@@ -62,7 +62,7 @@ import type { MaterializedSpace } from '@/modules/source-control/infrastructure/
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 import { repoRef, wsRef } from './helpers/workspaceRefs'

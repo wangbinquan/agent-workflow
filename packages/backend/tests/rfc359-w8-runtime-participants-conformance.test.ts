@@ -131,7 +131,7 @@ import {
   loadTestDynamicWorkflowInventory,
 } from './helpers/eachProviderTaskExecution'
 import { DW_ORCHESTRATOR_NODE_ID } from '@/modules/task-execution/domain/dynamicWorkflowOrchestrator'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 

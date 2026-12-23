@@ -28,7 +28,7 @@ import { loadPostgresqlMigrationHistory } from '@/platform/persistence/migration
 import { renderPostgresqlUpgradeSql } from '@/platform/persistence/migration/legacy/postgresqlMigrationSequence'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import type { RecordedStatement } from './helpers/statementRecorder'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const INDEX = 'idx_tasks_list_facets_cover'

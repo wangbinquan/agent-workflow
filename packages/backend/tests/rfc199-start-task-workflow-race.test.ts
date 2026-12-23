@@ -60,7 +60,7 @@ import {
   updateWorkflow,
   type WorkflowWritePrincipal,
 } from './helpers/model/resourceWrites'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 interface Harness {

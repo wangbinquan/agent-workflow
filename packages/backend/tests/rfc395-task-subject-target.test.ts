@@ -179,8 +179,8 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { describeV2Providers, fixtureLookup } from './helpers/rfc395V2Harness'
 import { convertTaskFixtures, taskRow, writeTaskFixture } from './helpers/rfc395V2/taskFixtures'
 import { createTestDb } from './helpers/testDatabase'
-import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { workflowNameExpression } from './helpers/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 
 describeV2Providers(
   'RFC-395 W1 unknown historical task stays readable',

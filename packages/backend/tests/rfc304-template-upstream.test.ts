@@ -31,7 +31,7 @@ import {
   resolveThreeWay,
   type UpstreamLink,
 } from '../src/modules/development-automation/domain/capability-templates/templateUpstream'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 const link: UpstreamLink = { upstreamId: 'fw-1', upstreamVersion: 100, baseDigest: 'd0' }
 

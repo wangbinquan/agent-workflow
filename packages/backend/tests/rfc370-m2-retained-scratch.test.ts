@@ -8,7 +8,7 @@ import { createHostedExecutionStore } from '@/modules/task-execution/infrastruct
 import { createHostedExecution } from '@/modules/task-execution/infrastructure/crewstation/execution'
 import type { CrewStationBusinessExecution } from '@/platform/crewstation/businessExecution'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 describeEachProvider('RFC-370 retained scratch and remote writers', (harness) => {

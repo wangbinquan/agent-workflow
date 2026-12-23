@@ -29,7 +29,7 @@ import {
   AuthorityClaimRegistry,
   DirectAuthorityRuntime,
   DirectOperationContextFactory,
-} from '../src/modules/identity-access/application/operationContext'
+} from './helpers/operationContext'
 import {
   composePostgresqlSystemOperations,
   composeSystemOperations,

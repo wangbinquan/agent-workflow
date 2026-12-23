@@ -58,7 +58,7 @@ import {
   neverPruneTerminalWorkspaces,
   createTaskTerminalWatch,
 } from '@/modules/task-execution/composition'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 ensureMinDefaultTimeout(120_000)

@@ -13,7 +13,7 @@ import {
   type CodeHistoryQueries,
 } from '@/modules/development-automation/composition/codeHistoryQueries'
 import { composeCodeHistoryCodeHostPorts } from '@/bootstrap/codeHistoryCodeHost'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   seedEmptyCodeHistory,

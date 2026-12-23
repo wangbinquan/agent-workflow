@@ -27,7 +27,7 @@ import {
   workgroupFromRows,
 } from '@/modules/resource-catalog/infrastructure/workgroupRepository'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 type WorkgroupRow = PersistenceTables['workgroups']['$inferSelect']
 type MemberRow = PersistenceTables['workgroupMembers']['$inferSelect']

@@ -20,7 +20,7 @@ import type { ResourceRequestContext } from '@/modules/resource-catalog/public/p
 import { assertNotBuiltin } from '@/modules/resource-catalog/domain/systemResources'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 const NOW = 1_700_000_000_000
 

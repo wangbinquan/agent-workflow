@@ -42,7 +42,7 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 import { seedRepoGroup } from './helpers/repoGroupFixture'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createFileRepositoryWorkspaceReadQueries } from '@/modules/source-control/composition'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 
 const TASK_DIFF_MAX_BYTES = 1024 * 1024 // mirror of the cap in task.ts:1640.
 

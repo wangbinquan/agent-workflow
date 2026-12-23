@@ -31,7 +31,7 @@ import {
   workflowFixture,
   readWorkflowFixtures,
 } from './helpers/model'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 
 import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 function unusedPort<T extends object>(): T {

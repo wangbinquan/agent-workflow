@@ -26,7 +26,7 @@ import {
 import { composeForeignResourceAclFor } from '@/modules/resource-catalog/composition/resourceAcl'
 import { describeEachProvider } from './helpers/eachProvider'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 const NOW = 1_700_000_000_000
 

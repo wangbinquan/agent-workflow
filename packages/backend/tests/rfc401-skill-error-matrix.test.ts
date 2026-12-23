@@ -46,8 +46,8 @@ import {
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
-import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const OWNER = 'rfc401-t5-owner'

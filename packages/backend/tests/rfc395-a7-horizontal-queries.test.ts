@@ -22,7 +22,7 @@ import {
   patchTaskFixture,
   type TaskFixtureSpec,
 } from './helpers/model'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 
 const definition = ' { "inputs": [], "nodes": [], "edges": [] } '
 

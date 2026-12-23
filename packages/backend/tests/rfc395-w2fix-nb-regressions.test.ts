@@ -56,7 +56,7 @@ import {
   createFileNodeRunPromptContent,
 } from '@/modules/task-execution/composition/nodeRunPrompts'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { createReviewFeedbackSourceQueries } from '@/modules/collaboration/composition'
 import { processTaskMembership } from './helpers/taskMembershipFacts'
 

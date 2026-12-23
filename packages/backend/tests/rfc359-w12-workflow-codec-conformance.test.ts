@@ -35,7 +35,7 @@ import { createWorkflowPersistenceSemantics } from '@/modules/resource-catalog/i
 import { createWorkflowRepository } from '@/modules/resource-catalog/infrastructure/workflowRepository'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { httpStatusOf } from '@/platform/http/errorStatus'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 

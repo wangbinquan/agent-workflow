@@ -9,7 +9,7 @@
 import { TASK_STATUS, REPO_PREP_NODE_ID, type TaskStatus } from '@agent-workflow/shared'
 import { expect, test } from 'bun:test'
 
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import type { TaskRuntimeLifecyclePersistence } from '@/modules/task-execution/application/ports/taskRuntimeLifecyclePersistence'
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { describeEachProvider } from './helpers/eachProvider'

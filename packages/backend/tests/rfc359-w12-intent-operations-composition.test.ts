@@ -47,9 +47,9 @@ import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresql
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { composeStandaloneResourcePackageApplyMaintenance } from './helpers/resourceCatalog'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
-import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
+import { AuthorityClaimRegistry } from './helpers/operationContext'
+import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import {
   createRuntimeAvailabilityLookup,

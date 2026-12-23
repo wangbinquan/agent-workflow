@@ -43,7 +43,7 @@ import {
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
 import { createFileRepositoryWorkspaceReadQueries } from '@/modules/source-control/composition'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const TOKEN = 'w'.repeat(64)

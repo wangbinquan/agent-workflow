@@ -22,7 +22,7 @@ import type {
   IntentContextResourceAuthorizationSession,
   ResourceRequestContext,
 } from '@/modules/resource-catalog/public/participants'
-import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAgentExecutionQueries } from './helpers/executionResourceQueries'
 
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const INTENT_ROOT = resolve(import.meta.dir, '../src/modules/intent')
