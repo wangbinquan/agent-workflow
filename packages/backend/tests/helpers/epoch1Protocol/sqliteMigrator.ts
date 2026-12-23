@@ -1,3 +1,4 @@
+// Frozen epoch-1 migration executor; tests only (RFC-733: its last production reader was the epoch-1 admission).
 // SQLite migration execution with a narrow compatibility shim for historical
 // RFC-223 JSON rewrites. SQLite only added ORDER BY inside aggregate argument
 // lists in 3.44. Some supported macOS runtimes still expose an older system
@@ -9,7 +10,7 @@
 
 import type { Database } from 'bun:sqlite'
 import { readMigrationFiles, type MigrationConfig, type MigrationMeta } from 'drizzle-orm/migrator'
-import { rollbackOpenTransaction } from './nativeTransaction'
+import { rollbackOpenTransaction } from '../../../src/platform/persistence/nativeTransaction'
 
 const ORDERED_JSON_AGGREGATE_PATTERN =
   /SELECT json_group_array\(\n(?<value>[\s\S]*?)\n[ \t]+ORDER BY (?<order>[^\n]+)\n[ \t]*\)\n[ \t]*FROM (?<source>json_each\([^\n]+\) AS [^\s;\n]+)/gu

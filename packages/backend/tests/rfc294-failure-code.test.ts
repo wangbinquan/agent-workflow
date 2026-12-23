@@ -21,7 +21,7 @@ import {
 } from '@/platform/persistence/migration/epoch1/sqliteChain'
 import { recordedFailure } from '@/platform/persistence/queryErrorCause'
 import { sqliteHistoryTransaction } from '@/platform/persistence/sqlite/historySession'
-import { migrateSqlite } from '@/platform/persistence/sqliteMigrator'
+import { migrateSqlite } from './helpers/epoch1Protocol/sqliteMigrator'
 import { failedPostgresqlQuery } from './helpers/failedQuery'
 
 const failing = (fields: object, message = 'boom') => Object.assign(new Error(message), fields)

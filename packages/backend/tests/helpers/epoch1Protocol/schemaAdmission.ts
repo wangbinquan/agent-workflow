@@ -1,3 +1,6 @@
+// Frozen epoch-1 admission; tests only. Production admits databases through
+// `platform/persistence/schema/history/admission.ts` (RFC-395); RFC-733 moved this file out of `src/db/`.
+//
 // RFC-275 — fail-fast admission for databases whose migration receipts and
 // physical SQLite schema no longer describe the same database. Drizzle's
 // SQLite migrator only consults the latest timestamp; this layer validates the
@@ -8,7 +11,8 @@ import { Database } from 'bun:sqlite'
 import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { migrateSqlite } from '@/platform/persistence/sqliteMigrator'
+import { LEGACY_MIGRATION_HASHES } from '@/platform/persistence/migration/epoch1/journalAliases'
+import { migrateSqlite } from './sqliteMigrator'
 
 export type SchemaDriftStage =
   | 'migration-history-preflight'
@@ -41,58 +45,6 @@ export type SchemaDifference =
 
 const MAX_REPORTED_DIFFERENCES = 50
 const MAX_EXPECTED_PHYSICAL_SCHEMA_CACHE_ENTRIES = 8
-
-// RFC-278 — exact receipts observed in the long-lived production database.
-// These are closed, full SHA-256 aliases for historical SQL bytes that were
-// applied before shared-main migration files reached their canonical form.
-// The expected tag and timestamp are still checked at the same chain index;
-// all other history edits continue to fail admission.
-/**
- * RFC-317 T46（CC-03）—— 导出，并让唯一的消费者与唯一的守卫共用它。
- *
- * 这张表此前在 `tests/rfc278-legacy-schema-reconciliation.test.ts` 里被**手抄了一份**
- * （8 条哈希逐字重写）。手抄的账本必然与生产走散，且走散时**不会红**：生产这边加一条
- * 别名，测试那边照旧只认它自己那 8 条，于是新加的别名从来没有被任何断言看过。
- *
- * 每条别名的存活性有一条**可复核**的判据（见守卫）：别名哈希必须与该 tag 当前规范
- * 文件的哈希**不同**。相同就说明规范文件已经回到了当年被应用的字节，这条别名是死的，
- * 应当删除——比一句散文 `why` 强，因为它会自己过期。
- */
-export const LEGACY_MIGRATION_HASHES: Readonly<Record<string, readonly string[]>> = {
-  '0052_rfc108_recovery_events': [
-    '3b5f02214e1c06a1b05ab2eaef4d1209815d60198850eba9ad4a899fa14c96f0',
-  ],
-  '0069_rfc129_review_selection_stale': [
-    '547c53f30c3a8a8fd4df278ce0310e4a2a89f3683b6336559c31093b669f4e24',
-  ],
-  '0084_rfc164_workgroup_tasks': [
-    '8c9f8244e564b54951c284a5ed7f20f0c9077d621ff7d49465420490182024b7',
-  ],
-  '0085_rfc165_task_space': ['033da7e58069bce3c90c3f2688f018417fceb5bc0995577ce828a351590800a3'],
-  '0095_rfc189_wg_round': ['ae58ca1a757cc36c41af5b1a8a077a3bda436924ae074acf5a408babb5ccdfca'],
-  '0107_rfc217_clarify_unify_t17': [
-    '7d9cc403ede0aea34d7a6557ff0f10de73a8adb04fad09430e973c94aee2b1b4',
-  ],
-  // 2026-09-02 — unlike the entries around it, this alias does not predate the
-  // canonical form: 0111 was amended (`json_group_array(x ORDER BY y)` →
-  // ordered subquery, so the statement parses on SQLite < 3.44) AFTER it had
-  // shipped and been applied everywhere, and the repin was omitted. Every
-  // existing database then stopped at migration-history-preflight and the
-  // daemon refused to start. The receipt below is the sha256 of the shipped
-  // bytes, kept verbatim at
-  // tests/fixtures/shipped-migrations/0111_rfc223_agent_refs_to_id.sql, and
-  // migration-0111-rfc223.test.ts holds the two forms to the same end state —
-  // which is what makes accepting the older receipt sound.
-  '0111_rfc223_agent_refs_to_id': [
-    '8f7584ecb9229bf9bfad82040d9fab68a11ed4885748e7f034eee0b0f8510d97',
-  ],
-  '0125_rfc238_mcp_runtime_playground': [
-    '475944d58ef1c8341ed86e3c88ce080aebcef8dbc23548ea43345be3a8eee450',
-  ],
-  '0139_rfc261_webhook_delivery_scale': [
-    '1c14427b8a7f740617841f759c302f9efbe0ab611e3dd23b553c4a6a1ded794e',
-  ],
-}
 
 export class DbSchemaDriftError extends Error {
   public readonly differences: readonly SchemaDifference[]

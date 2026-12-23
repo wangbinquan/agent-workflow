@@ -10,7 +10,7 @@ import { resolve } from 'node:path'
 import {
   migrateSqlite,
   rewriteLegacyOrderedJsonAggregates,
-} from '../src/platform/persistence/sqliteMigrator'
+} from './helpers/epoch1Protocol/sqliteMigrator'
 
 const MIGRATIONS = resolve(import.meta.dir, '..', 'db', 'migrations')
 

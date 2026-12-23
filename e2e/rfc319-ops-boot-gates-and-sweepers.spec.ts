@@ -33,8 +33,8 @@ import { liveSqlitePath } from './storage'
 //   * 库损坏拒绝文案 → `packages/backend/src/cli/start.ts:222-251`；
 //     损坏判定 → `packages/backend/src/db/client.ts:180-199`。
 //   * schema 漂移拒绝文案 → `packages/backend/src/cli/start.ts:254-279`；
-//     两个 stage 的判据 → `packages/backend/src/db/schemaAdmission.ts:169-227`
-//     （迁移收据链）与 `:314-360`（物理 schema 重放比对）。
+//     两个 stage 的判据 → `packages/backend/src/platform/persistence/schema/history/admission.ts`
+//     （历史收据比对与物理目录比对；epoch-1 的 `schemaAdmission.ts` 自 RFC-733 起只在测试支架里）。
 //   * git 地板 → `packages/backend/src/platform/workspace/local/gitVersion.ts:68-85`，
 //     闸门 → `packages/backend/src/cli/start.ts:397-410`。
 //   * pre-migration 原始备份 → `packages/backend/src/services/backupScheduler.ts:313-330`

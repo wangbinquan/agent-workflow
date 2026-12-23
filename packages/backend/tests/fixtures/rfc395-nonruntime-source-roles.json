@@ -101,7 +101,7 @@
     {
       "path": "packages/backend/src/platform/persistence/migration/legacy/scripts/rfc349-postgresql-schema.ts",
       "role": "maintenance-command",
-      "sha256": "1ae38eb33ca884965a62d65f51aa5a5861407ea24ab19b831bf1102db71d8f74",
+      "sha256": "861309275673063acf3164c2a1f1a0eb3eeb0f7d68f784b48fe243568e4f2093",
       "evidence": "Explicit db:epoch1-* package.json command, relocated from scripts; maintains frozen epoch-1 artifacts, not a daemon service."
     },
     {

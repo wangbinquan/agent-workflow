@@ -56,8 +56,8 @@
 //   - function references other than a name or `this.method` (`p.then(deps.notify)`,
 //     `{ notify: other.member }`), and references through an alias (`const f = g; { f }`);
 //   - `open` / `openSync` with write flags: only the write-class file APIs are targets;
-//   - an inline BEGIN … COMMIT with no callback (`platform/persistence/sqliteMigrator.ts:120`,
-//     `platform/persistence/migration/postgresqlBridge.ts:112`): the statements between are no scope;
+//   - an inline BEGIN … COMMIT with no callback (`platform/persistence/migration/postgresqlBridge.ts:112`):
+//     the statements between are no scope;
 //   - effects inside the MCP SDK client (`@modelcontextprotocol/sdk` has no target row);
 //   - effects in class field initializers (they run on `new`, outside the constructor body).
 import ts from 'typescript'

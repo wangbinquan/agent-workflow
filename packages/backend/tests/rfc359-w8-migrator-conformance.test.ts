@@ -35,7 +35,7 @@ import { SQL } from 'bun'
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { migrateSqlite } from '../src/platform/persistence/sqliteMigrator'
+import { migrateSqlite } from './helpers/epoch1Protocol/sqliteMigrator'
 import { migratePostgresqlSchema } from '../src/platform/persistence/migration/legacy/postgresqlMigrator'
 import {
   createPostgresqlDatabaseRuntime,

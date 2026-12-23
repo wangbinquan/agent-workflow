@@ -89,6 +89,8 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   // RFC-717: the archive member fixtures' SQLite source home (a pointer and an in-memory database whose portable backup
   // either provider restores; the restore judgements run on both engines).
   'helpers/archiveMemberFixtures.ts: 1', // sqlite-only-primitive
+  // RFC-733: moved from src/db/schemaAdmission.ts, which no production path called; it replays the frozen chain in memory.
+  'helpers/epoch1Protocol/schemaAdmission.ts: 1', // frozen-migration-revision
   'helpers/epoch1Protocol/sqliteClient.ts: 2', // frozen-migration-revision
   'helpers/nativeQueryFixture.ts: 1', // real-file-database
   // RFC-398 design §7.2 / §7.4 + RFC-635 B4: real released SQLite files, SQLite baseline sentinel cache rewrite, and the SQLite bridge used to build PG sources; both provider matrix lanes consume this helper.

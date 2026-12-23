@@ -17,17 +17,17 @@
     },
     {
       "auditedBy": "critic",
-      "claimAudit": "Claims (header :1-6) to be the single admission point that proves receipts and physical schema describe the same database. Mostly holds — but it carries a per-migration hash-alias escape hatch (LEGACY_MIGRATION_HASHES :51-70, consumed at :218-222) whose only test hand-copies the table rather than importing it, so the hatch can grow silently. AUDITED BY NOBODY in the eight-family sweep.",
+      "claimAudit": "RFC-733 re-pointed this entry: it named the epoch-1 admission (`db/schemaAdmission.ts`: Drizzle receipts plus a replayed chain), which no production path had called since RFC-395 and which is test support now (`tests/helpers/epoch1Protocol/schemaAdmission.ts`). The receipt aliases of the epoch-1 converter have one source, `platform/persistence/migration/epoch1/journalAliases.ts`.",
       "core": false,
       "files": [
-        "packages/backend/src/db/schemaAdmission.ts"
+        "packages/backend/src/platform/persistence/schema/history/admission.ts"
       ],
       "guards": [],
       "id": "migration-physical-schema-admission-kernel",
       "layer": "infrastructure",
       "owner": "platform",
-      "singleSourceOf": "Fail-fast gate run on every openDb(): validates the complete migration-receipt prefix, then replays the chain and compares the resulting physical SQLite schema against the live one before the daemon exposes any service.",
-      "title": "Migration / physical-schema admission kernel"
+      "singleSourceOf": "Fail-fast admission of a database to this binary on both engines: every opening compares the schema-history receipts with the embedded history and the physical catalogue with the compiled head before the daemon exposes any service.",
+      "title": "Schema-history admission kernel"
     },
     {
       "auditedBy": "critic",

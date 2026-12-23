@@ -16,8 +16,8 @@ import {
   assertMigrationHistory,
   assertPhysicalSchema,
   readExpectedMigrationChain,
-} from '@/db/schemaAdmission'
-import { migrateSqlite } from '@/platform/persistence/sqliteMigrator'
+} from './schemaAdmission'
+import { migrateSqlite } from './sqliteMigrator'
 import { CrossContextTransactionError, foreignExplicitTransactionOpen } from '@/db/transactionScope'
 
 const schema = nativeTableSets.sqlite

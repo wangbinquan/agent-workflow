@@ -26,8 +26,6 @@ import {
   verifyFrozenEpoch1Files,
   epoch1MaintenanceInstruction as maintenance,
 } from '@/platform/persistence/migration/epoch1/bundle'
-import { LEGACY_MIGRATION_HASHES as frozenAliases } from '@/platform/persistence/migration/epoch1/journalAliases'
-import { LEGACY_MIGRATION_HASHES as liveAliases } from '@/db/schemaAdmission'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { packageSrcUnits, sourceUnit, type SourceUnit } from './census'
 
@@ -116,7 +114,6 @@ describe('RFC-395 V1 frozen source guard', () => {
       expect(() => assertFrozenEpoch1Contract(projectLegacyV2(changed)), maintenance).toThrow(
         'supported-source manifest together',
       )
-      expect(frozenAliases, maintenance).toEqual(liveAliases)
       for (const [path, digest] of Object.entries(frozenProvenance.frozenDeclarations))
         expect(
           sha256Hex(readFileSync(resolve(root, 'packages/backend/src', path))),
@@ -235,7 +232,7 @@ describe('RFC-395 V1 frozen source guard', () => {
         const target = specifier.startsWith('@/')
           ? 'packages/backend/src/' + specifier.slice(2)
           : posix.normalize(posix.join(posix.dirname(unit.path), specifier))
-        return /^packages\/backend\/src\/platform\/persistence\/(?:logicalDatabase(?:Artifact|Export|Restore)|sqliteLogicalSource|postgresql(?:Migrator|MigrationHistory|MigrationSequence|LogicalTarget)|sqliteMigrator|sqlite\/systemBackupManifest)(?:\.ts)?$/.test(
+        return /^packages\/backend\/src\/platform\/persistence\/(?:logicalDatabase(?:Artifact|Export|Restore)|sqliteLogicalSource|postgresql(?:Migrator|MigrationHistory|MigrationSequence|LogicalTarget)|sqlite\/systemBackupManifest)(?:\.ts)?$/.test(
           target,
         )
       })

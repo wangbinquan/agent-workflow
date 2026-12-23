@@ -1,7 +1,10 @@
 // RFC-395 II-b R2: real epoch-1 refusal seams and equal first-committed-write markers on both engines.
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
-import { assertMigrationHistory, readExpectedMigrationChain } from '@/db/schemaAdmission'
+import {
+  assertMigrationHistory,
+  readExpectedMigrationChain,
+} from './helpers/epoch1Protocol/schemaAdmission'
 import { openDb } from './helpers/epoch1Protocol/sqliteClient'
 import { migratePostgresqlSchema } from '@/platform/persistence/migration/legacy/postgresqlMigrator'
 import type { LogicalSchemaContract } from '@/platform/persistence/schema/contractTypes'

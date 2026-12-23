@@ -69,7 +69,7 @@ import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 
-import { migrateSqlite } from '@/platform/persistence/sqliteMigrator'
+import { migrateSqlite } from '../helpers/epoch1Protocol/sqliteMigrator'
 import { buildFrozenEpoch1LogicalSchemaContract as buildLogicalSchemaContract } from '@/platform/persistence/migration/epoch1/contract'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/migration/legacy/postgresqlSchema'
 

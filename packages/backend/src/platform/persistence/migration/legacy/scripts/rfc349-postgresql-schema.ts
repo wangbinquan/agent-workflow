@@ -1,14 +1,11 @@
 #!/usr/bin/env bun
 // Frozen epoch-1 artifact maintenance only; live schema changes use scripts/schema-history.ts.
 
-import { existsSync } from 'node:fs'
+import { readMigrationFiles } from 'drizzle-orm/migrator'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { format, resolveConfig } from 'prettier'
-import {
-  readExpectedMigrationChain,
-  type ExpectedMigration,
-} from '../../../../../db/schemaAdmission'
 import { buildPostgresqlSchemaPlan } from '../postgresqlSchema'
 import { canonicalSchemaJson, type LogicalSchemaContract } from '../schemaContract'
 import { buildFrozenEpoch1LogicalSchemaContract } from '../../epoch1/contract'
@@ -39,6 +36,24 @@ import {
   renderPostgresqlUpgradeSql,
   type PostgresqlMigrationHistory,
 } from '../postgresqlMigrationSequence'
+
+type ExpectedMigration = PostgresqlMigrationHistory['head']['sqliteMigrations'][number]
+
+/** The frozen SQLite chain in SQL-file order, cross-checked with its journal. */
+function readExpectedMigrationChain(migrationsFolder: string): ExpectedMigration[] {
+  const migrations = readMigrationFiles({ migrationsFolder })
+  const journal = JSON.parse(
+    readFileSync(resolve(migrationsFolder, 'meta', '_journal.json'), 'utf8'),
+  ) as { entries: { idx: number; when: number; tag: string }[] }
+  if (!Array.isArray(journal.entries) || journal.entries.length !== migrations.length)
+    throw new Error('migration journal does not match the migration file chain')
+  return migrations.map(({ folderMillis, hash }, index) => {
+    const entry = journal.entries[index]
+    if (entry === undefined || entry.idx !== index || entry.when !== folderMillis || !entry.tag)
+      throw new Error(`migration journal entry ${index} does not match its SQL file`)
+    return { index, folderMillis, hash, tag: entry.tag }
+  })
+}
 
 async function writeImmutable(path: string, bytes: string): Promise<boolean> {
   await mkdir(dirname(path), { recursive: true })

@@ -25,7 +25,10 @@ import {
 } from '@/modules/system-operations/infrastructure/epochSwitch/receiptExport'
 import { epochConversionInput, composeEpochTrace } from '@/bootstrap/epochMigration'
 import { canonicalValue } from '@/platform/persistence/migration/conversion/migrationKey'
-import { assertMigrationHistory, readExpectedMigrationChain } from '@/db/schemaAdmission'
+import {
+  assertMigrationHistory,
+  readExpectedMigrationChain,
+} from './epoch1Protocol/schemaAdmission'
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
 import { planConversion } from '@/platform/persistence/migration/conversion/plan'
 import { installConversionTarget } from '@/platform/persistence/migration/target/install'

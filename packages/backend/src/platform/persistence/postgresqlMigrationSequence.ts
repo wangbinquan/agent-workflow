@@ -2,7 +2,6 @@
 // This module never opens a database. Runtime admission and the artifact writer
 // share this program; PostgreSQL executes only the verified statement sequence.
 
-import type { ExpectedMigration } from '@/db/schemaAdmission'
 import type { SchemaEdge } from './schema/history/types'
 import { sha256Hex } from '@/platform/contracts/hash'
 import {
@@ -30,6 +29,14 @@ import {
   type LogicalTableContract,
   type OwnerContext,
 } from './schemaContract'
+
+/** One migration of the frozen epoch-1 SQLite chain, as an immutable PostgreSQL history version records it. */
+interface ExpectedMigration {
+  readonly index: number
+  readonly folderMillis: number
+  readonly hash: string
+  readonly tag: string
+}
 
 export interface PostgresqlSchemaIdentity {
   readonly baselineId: string
