@@ -25,6 +25,7 @@ import { gracefulShutdown } from '@/modules/task-execution/application/recovery/
 import { describeEachProvider } from './helpers/eachProvider'
 import { seedBundleTask, taskBundleInput } from './helpers/daemonTaskExecutionBundle'
 import { createLocalBootExecutionRecoveryFactory } from '@/modules/task-execution/composition/localBootExecutionRecovery'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const scopedSpies = useScopedSpy()
 
@@ -104,7 +105,7 @@ describeEachProvider('RFC-385 process execution generation', (harness) => {
       async submitResume() {
         const task = await seeded.row()
         const intentId = ulid()
-        await persistence.intents.submit({
+        await submitIntent(harness.db, {
           intentId,
           request: {
             taskId: seeded.taskId,

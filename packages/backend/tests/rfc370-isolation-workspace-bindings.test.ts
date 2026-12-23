@@ -74,6 +74,8 @@ import {
 } from './helpers/isolationWorkspace'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
+import { submitIntent } from './helpers/continuationAdmission'
+import { forgetAttachedDrivers } from './helpers/taskExecutionModule'
 
 const EMPTY = { $schema_version: 6 as const, inputs: [], nodes: [], edges: [] }
 const TIMEOUT = 30_000
@@ -129,7 +131,7 @@ async function fixture(db: PersistenceDb, mounts = ['']) {
     daemonGeneration: 'scope-' + ulid(),
     persistence: original,
   })
-  await original.intents.submit({
+  await submitIntent(db, {
     intentId,
     request: {
       taskId,
@@ -307,7 +309,7 @@ async function fixture(db: PersistenceDb, mounts = ['']) {
     afterSettle(fn: typeof afterSettle) {
       afterSettle = fn
     },
-    reset: () => module.resetForTesting(),
+    reset: () => forgetAttachedDrivers(module),
   }
 }
 

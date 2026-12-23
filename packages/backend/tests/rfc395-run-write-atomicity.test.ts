@@ -160,32 +160,33 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
       }),
     })
   }
-  // T18 P3-B / T29: replacing a run's ports holds the owner, task and run locks
-  // across read/release/delete/insert, so competing whole sets cannot interleave.
-  test('concurrent output replacements retain exactly one complete port set', async () => {
+  // T18 P3-B / T29: writing a run's ports holds the owner, task and run locks from the read of the
+  // old rows to the upsert, so two competing sets cannot interleave (nor block each other: they
+  // name the same ports in opposite order).
+  test('concurrent output writes leave exactly one complete port set', async () => {
     await seed()
     const context = await seedOwner()
     const writer = new DrizzleNodeExecutionPersistence(h.db)
     const sets = [
       [
-        { portName: 'shared', content: 'left' },
-        { portName: 'left-only', content: 'left extra' },
+        { portName: 'a', content: 'left' },
+        { portName: 'b', content: 'left extra' },
       ],
       [
-        { portName: 'shared', content: 'right' },
-        { portName: 'right-only', content: 'right extra' },
+        { portName: 'b', content: 'right extra' },
+        { portName: 'a', content: 'right' },
       ],
     ]
     await Promise.all(
       sets.map((outputs) =>
-        writer.replaceOutputs({ nodeRunId: 'r', outputs, executionContext: context, now: 10 }),
+        writer.upsertOutputs({ nodeRunId: 'r', outputs, executionContext: context, now: 10 }),
       ),
     )
     const outputs = (await writer.listOutputs('r')).map(({ portName, content }) => ({
       portName,
       content,
     }))
-    const winner = outputs.find((row) => row.portName === 'shared')?.content
+    const winner = outputs.find((row) => row.portName === 'a')?.content
     expect(winner === 'left' || winner === 'right').toBe(true)
     expect(outputs).toEqual(
       sets[winner === 'left' ? 0 : 1]!.slice().sort((a, b) => a.portName.localeCompare(b.portName)),
@@ -565,8 +566,9 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
       })
     })
     await serializable((tx) => compareAndWriteRunSessionInTx(tx, 'r', null, 'native'))
-    expect(await adapter.findBySessionId('native')).toEqual(await adapter.load('r'))
-    expect(await adapter.load('r')).toMatchObject({
+    const frozen = await adapter.withSelection('r', (session) => session.load())
+    expect(await adapter.findBySessionId('native')).toEqual(frozen)
+    expect(frozen).toMatchObject({
       runtimeBinary: '/frozen/bin',
       runtimeParamsJson: JSON.stringify(params),
     })
@@ -671,7 +673,7 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
     ).toBe(true)
     expect((await readNodeRunSnapshotRows(h.db, 'lineage'))?.runtime?.sessionId).toBeNull()
   })
-  test.each(['merge', 'freeze', 'selection-freeze', 'wrapper', 'lease', 'capture'] as const)(
+  test.each(['merge', 'selection-freeze', 'wrapper', 'lease', 'capture'] as const)(
     '%s adapter takes the owned fence before the task root and never reacquires the root',
     async (adapter) => {
       await seed()
@@ -698,9 +700,6 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
                 nodeRunId: 'r',
                 event: { kind: 'begin-isolation' },
               })
-              break
-            case 'freeze':
-              await runtime.freeze(input)
               break
             case 'selection-freeze':
               await runtime.withSelection('r', (session) => session.freeze(input))

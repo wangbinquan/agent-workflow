@@ -6,8 +6,8 @@
 //   reconciler) → resumed (next ensure / open) → … → closed (owner deleted).
 // Every use goes through `ensure` (may allocate) or `open` (never allocates);
 // both resume a paused parent and wait until the platform reports it running
-// with a ready volume. `find` / `list` are registration reads without platform
-// I/O and must never wake a volume.
+// with a ready volume. `find` is a registration read without platform I/O and
+// must never wake a volume.
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { and, eq, inArray, ne } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -44,8 +44,6 @@ export interface HostedTaskWorkspaces {
   find(taskId: string): Promise<HostedTaskWorkspace | null>
   /** Read-only platform observation of a registered parent. */
   probe(taskId: string): Promise<HostedWorkspaceProbe>
-  /** Registered parents whose volume may still exist. */
-  list(): Promise<readonly HostedTaskWorkspace[]>
   /** Registered parents the platform currently runs. Read-only: a paused
    * parent is left paused (maintenance sweeps must not wake volumes). */
   listRunning(): Promise<readonly HostedTaskWorkspace[]>
@@ -409,6 +407,7 @@ export function createHostedTaskWorkspaces(input: {
     row.state === 'closed'
       ? null
       : { taskId: row.taskId, businessTaskId: row.businessTaskId }
+  /** Registered parents whose volume may still exist. */
   const list = async (): Promise<readonly HostedTaskWorkspace[]> => {
     const { hostedTaskWorkspaces } = tablesOf(input.db)
     const rows = await input.db
@@ -657,7 +656,6 @@ export function createHostedTaskWorkspaces(input: {
     async probe(taskId) {
       return probe(registered(await read(input.db, taskId)))
     },
-    list,
     async listRunning() {
       const running: HostedTaskWorkspace[] = []
       for (const workspace of await list()) {

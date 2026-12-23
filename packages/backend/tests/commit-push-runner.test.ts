@@ -44,6 +44,7 @@ import {
   completionBarrier,
   enteredBeforeOutcome,
 } from './helpers/repositoryCandidatePublication'
+import { submitIntent } from './helpers/continuationAdmission'
 
 interface Fixture {
   repo: string
@@ -735,7 +736,7 @@ describeEachProvider('RFC-370 publication close precedes Task and effect success
         })
         let pending: ReturnType<typeof runCommitPush> | undefined
         try {
-          await persistence.intents.submit({
+          await submitIntent(f.db, {
             intentId,
             request: {
               taskId: f.taskId,
@@ -857,7 +858,6 @@ describeEachProvider('RFC-370 publication close precedes Task and effect success
         } finally {
           barrier.release()
           await pending?.catch(() => undefined)
-          module.resetForTesting()
           f.cleanup()
         }
       },

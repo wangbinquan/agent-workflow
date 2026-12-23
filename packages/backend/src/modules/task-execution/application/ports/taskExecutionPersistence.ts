@@ -8,7 +8,6 @@ import type { TerminalMaintenanceStore } from './terminalMaintenanceStore'
 import type { GateContinuationEffectPersistence } from '../drive/gateContinuationEffectStep'
 import type { TaskExecutionIntentTerminalPersistence } from '../terminalizeExecutionIntent'
 import type { TaskExecutionRecoveryPersistence } from '../recoverTaskExecutions'
-import type { HumanGateDecisionPersistence } from '../acceptHumanGateDecision'
 import type { HumanGateTaskLifecycle } from './humanGateTaskLifecycle'
 import type { TaskEngineApplicationPersistence } from './taskEngineApplicationPersistence'
 import type { GateContinuationPreDrivePersistence } from './gateContinuationPreDrivePersistence'
@@ -51,7 +50,6 @@ export interface TaskExecutionPersistence {
   readonly runtimeLifecycle: TaskRuntimeLifecyclePersistence
   readonly intentTerminalization: TaskExecutionIntentTerminalPersistence
   readonly recovery: TaskExecutionRecoveryPersistence
-  readonly humanGateDecisions: HumanGateDecisionPersistence
   readonly humanGateLifecycle: HumanGateTaskLifecycle
   readonly reads: TaskExecutionReadModels
   readonly recoveryAdministration: TaskRecoveryOperations

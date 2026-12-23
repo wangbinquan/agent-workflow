@@ -61,6 +61,7 @@ import {
   type OwnershipToken,
 } from '@/modules/task-execution/domain/ownership'
 import { describeEachProvider } from './helpers/eachProvider'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
@@ -133,7 +134,7 @@ async function crashPreviousDaemon(
     startedAt: 100,
   })
   const intentId = `${taskId}-intent`
-  await persistence.intents.submit({ request: continuation(taskId), intentId })
+  await submitIntent(db, { request: continuation(taskId), intentId })
   const previous = createProviderTaskExecutionModule({
     daemonGeneration: `gen-old-${taskId}`,
     persistence,

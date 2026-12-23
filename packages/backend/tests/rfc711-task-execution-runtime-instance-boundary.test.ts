@@ -22,13 +22,13 @@
 //    engine's terminal cancel, the cancel slot, the source termination);
 // ④ the heartbeat table is started, stopped and cleared where HEAD did, plus the port's `stop`, registered after the
 //    background's terminal stop and close have drained the drivers (its only production callers);
-// ⑤ every layer's field is required, nobody falls back (`?.` / `??`), `hasTask` has no production caller, the public
-//    surface re-exports the queue contract as a type only, and collaboration's node lock has one source shape;
+// ⑤ every layer's field is required, nobody falls back (`?.` / `??`), the public surface re-exports the queue contract
+//    as a type only, and collaboration's node lock has one source shape;
 // ⑥ negative controls mutate the real sources;
 // ⑦ (implementation gate) the names the counts and anchors rely on are the only names: no factory is imported or
 //    re-exported under another name or used as a value, no instance is bound under another name (an alias or a renamed
-//    destructuring, `hasTask` included), the instance names are declared only at the known sites (no shadowing table)
-//    and the heartbeat table is passed only to its three functions.
+//    destructuring), the instance names are declared only at the known sites (no shadowing table) and the heartbeat
+//    table is passed only to its three functions.
 // The guard reads sources only (it imports no production module, so it runs in the read-only pool); composed
 // applications on two databases (both engines) are in `rfc711-task-execution-runtime-two-applications.test.ts`.
 import { describe, expect, test } from 'bun:test'
@@ -390,12 +390,10 @@ function stateFindings(units: readonly SourceUnit[]): string[] {
       found.push('frozen:' + short(path))
   }
   const queue = functionText(byPath.get(QUEUE), QUEUE_FACTORY)
-  if (queue === null || !queue.includes('hasTask:(taskId:string):boolean=>taskTails.has(taskId)'))
-    found.push('queue:hasTask')
   if (
     queue === null ||
     !queue.endsWith(
-      'return{serialize:<T>(taskId:string,mutation:TaskReviewMutation<T>):Promise<T>=>withTaskReviewMutationLock(taskId,()=>mutation.run()),serializeAfterLookup:<T>(lookup:Promise<string|null>,mutation:TaskReviewScopedMutation<T>,):Promise<T>=>serializeAfterTaskLookup(lookup,mutation),reserve:reserveTaskReviewMutationSlot,run:withTaskReviewMutationLock,hasTask:(taskId:string):boolean=>taskTails.has(taskId),}}',
+      'return{serialize:<T>(taskId:string,mutation:TaskReviewMutation<T>):Promise<T>=>withTaskReviewMutationLock(taskId,()=>mutation.run()),serializeAfterLookup:<T>(lookup:Promise<string|null>,mutation:TaskReviewScopedMutation<T>,):Promise<T>=>serializeAfterTaskLookup(lookup,mutation),reserve:reserveTaskReviewMutationSlot,run:withTaskReviewMutationLock,}}',
     )
   )
     found.push('queue:shape')
@@ -756,7 +754,7 @@ function heartbeatFindings(units: readonly SourceUnit[]): string[] {
   return found.sort()
 }
 
-/** ⑤ Required fields, no fallback, `hasTask` test-only, a type-only public surface, one lock source shape. */
+/** ⑤ Required fields, no fallback, a type-only public surface, one lock source shape. */
 const REQUIRED: ReadonlyArray<readonly [string, string, string]> = [
   [LIFECYCLE, 'TaskDriverLifecycleDependencies', 'reviewMutationQueue'],
   [CHILD_LIFECYCLE, 'ChildTaskLifecycleDependencies', 'reviewMutationQueue'],
@@ -765,7 +763,7 @@ const REQUIRED: ReadonlyArray<readonly [string, string, string]> = [
   [COLLAB_BINDINGS, 'TaskExecutionParticipantBindings', 'reviewMutationQueue'],
   [PROVIDER_BACKGROUND, 'ProviderBackgroundRuntime', 'driverLifecycle'],
 ]
-/** What one file says about the instances' contracts: fallbacks, `hasTask`, HEAD's exports, the queue file's importers. */
+/** What one file says about the instances' contracts: fallbacks, HEAD's exports, the queue file's importers. */
 const contractSites = scanOncePerUnit((unit) => {
   const found: string[] = []
   walk(unit.source, (node) => {
@@ -782,13 +780,6 @@ const contractSites = scanOncePerUnit((unit) => {
       /(?:reviewMutationQueue|scriptDepsBuilds|driverLifecycle)$/.test(text(node.left))
     )
       found.push(`fallback:${short(unit.path)}:${text(node)}`)
-    // `hasTask` is the queue's test-only observation: production asks only the runtime registry.
-    if (
-      ts.isPropertyAccessExpression(node) &&
-      node.name.text === 'hasTask' &&
-      !/runtimeRegistry$/.test(text(node.expression))
-    )
-      found.push(`hasTask:${short(unit.path)}:${text(node)}`)
     // HEAD's exports are not named again (imports, re-exports or exports).
     if (
       (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) &&
@@ -843,7 +834,7 @@ function contractFindings(units: readonly SourceUnit[]): string[] {
   for (const [path, snippet] of inline)
     if (!codeOfUnit(byPath.get(path)).includes(snippet))
       found.push(`field:${short(path)}:${snippet}`)
-  // Nobody falls back on the bindings; `hasTask`, the old exports and the queue file's importers.
+  // Nobody falls back on the bindings; the old exports and the queue file's importers.
   for (const unit of production(units)) found.push(...contractSites(unit))
   // The public surface hands collaboration the contract type, never an instance.
   const participants = (byPath.get(PARTICIPANTS)?.text ?? '').split('\n')
@@ -898,12 +889,11 @@ const TABLE_TAKERS: readonly string[] = [
 ]
 
 /**
- * ⑦ The counts (②), the anchors (③) and the scans (④ stop callers, ⑤ fallbacks and `hasTask` receivers) match names. A
- * factory imported or re-exported under another name, or kept in a variable, constructs without being counted; an
- * instance bound to another name (or destructured into one) is stopped, fallen back on or asked `hasTask` without being
- * seen; a variable with an instance's name declared elsewhere shadows the instance behind an unchanged anchor; the heartbeat
- * table handed under another name is read or cleared without being an access. (RFC-710's implementation gate found the
- * same gap in its guard.)
+ * ⑦ The counts (②), the anchors (③) and the scans (④ stop callers, ⑤ fallbacks) match names. A factory imported or
+ * re-exported under another name, or kept in a variable, constructs without being counted; an instance bound to another
+ * name (or destructured into one) is stopped or fallen back on without being seen; a variable with an instance's name
+ * declared elsewhere shadows the instance behind an unchanged anchor; the heartbeat table handed under another name is
+ * read or cleared without being an access. (RFC-710's implementation gate found the same gap in its guard.)
  */
 const aliasSites = scanOncePerUnit((unit) => {
   const found: string[] = []
@@ -941,7 +931,7 @@ const aliasSites = scanOncePerUnit((unit) => {
             ? node.name.text
             : ''
       const local = ts.isIdentifier(node.name) ? node.name.text : ''
-      if (property === 'hasTask' || (INSTANCE_NAMES.includes(property) && local !== property))
+      if (INSTANCE_NAMES.includes(property) && local !== property)
         found.push(`binding:${at(node)}:${property}->${local}`)
     }
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
@@ -953,7 +943,7 @@ const aliasSites = scanOncePerUnit((unit) => {
     if (
       ts.isElementAccessExpression(node) &&
       ts.isStringLiteralLike(node.argumentExpression) &&
-      ['hasTask', 'stop', ...INSTANCE_NAMES].includes(node.argumentExpression.text)
+      ['stop', ...INSTANCE_NAMES].includes(node.argumentExpression.text)
     )
       found.push(`element:${at(node)}:${node.argumentExpression.text}`)
     if (
@@ -1344,7 +1334,7 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
     ).toBe(true)
   }, 60_000)
 
-  test('⑤ an optional field, a fallback, a production `hasTask`, an instance export or the resolver arm is caught', () => {
+  test('⑤ an optional field, a fallback, an instance export or the resolver arm is caught', () => {
     expect(
       contractFindings(
         edited(
@@ -1372,15 +1362,6 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
         ),
       ).some((f) => f.startsWith(`fallback:${short(RUN_SELECTION)}:`)),
     ).toBe(true)
-    expect(
-      contractFindings(
-        edited(
-          BUNDLE,
-          '    isTaskActive: (taskId: string) => provider.executionModule.runtimeRegistry.hasTask(taskId),',
-          '    isTaskActive: (taskId: string) => reviewMutationQueue.hasTask(taskId),',
-        ),
-      ),
-    ).toContain(`hasTask:${short(BUNDLE)}:reviewMutationQueue.hasTask`)
     expect(
       contractFindings(
         edited(
@@ -1444,7 +1425,7 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
       stateFindings([
         sourceUnit(
           QUEUE,
-          'const taskTails = new Map<string, Promise<void>>()\nexport function createTaskReviewMutationQueue() {\n  return Object.freeze({ hasTask: (taskId: string) => taskTails.has(taskId) })\n}\n',
+          'const taskTails = new Map<string, Promise<void>>()\nexport function createTaskReviewMutationQueue() {\n  return Object.freeze({ size: () => taskTails.size })\n}\n',
         ),
         sourceUnit(
           LIFECYCLE,
@@ -1525,16 +1506,16 @@ describe('RFC-711 — negative controls (the real sources, mutated)', () => {
     expect(aliasFindings(aliasedStop)).toEqual([
       `alias:${short(PROVIDER_BACKGROUND)}:pause:heartbeats=driverLifecycle`,
     ])
-    // `hasTask` from production through a destructured rename, and an element access.
+    // The queue handed on through a destructured rename, and an element access.
     const destructured = edited(
       BUNDLE,
       '    isTaskActive: (taskId: string) => provider.executionModule.runtimeRegistry.hasTask(taskId),',
-      "    isTaskActive: (taskId: string) => {\n      const { hasTask: queued } = reviewMutationQueue\n      return provider.executionModule.runtimeRegistry.hasTask(taskId) || queued(taskId) || reviewMutationQueue['hasTask'](taskId)\n    },",
+      "    isTaskActive: (taskId: string) => {\n      const { reviewMutationQueue: queued } = provider\n      return queued !== provider['reviewMutationQueue']\n    },",
     )
     expect(contractFindings(destructured)).toEqual([])
     expect(aliasFindings(destructured)).toEqual([
-      `binding:${short(BUNDLE)}:isTaskActive:hasTask->queued`,
-      `element:${short(BUNDLE)}:isTaskActive:hasTask`,
+      `binding:${short(BUNDLE)}:isTaskActive:reviewMutationQueue->queued`,
+      `element:${short(BUNDLE)}:isTaskActive:reviewMutationQueue`,
     ])
     // The family shadows the profile's builds with a table of its own behind the unchanged anchor.
     const shadowed = edited(

@@ -1,6 +1,5 @@
 import { testExecutionPermits } from './helpers/executionPermits'
-const { getTaskFanoutSem, gcTaskFanoutSem, resizeAllTaskFanoutSems, taskFanoutPoolCount } =
-  testExecutionPermits
+const { getTaskFanoutSem, gcTaskFanoutSem, resizeAllTaskFanoutSems } = testExecutionPermits
 // RFC-266 —— 每任务扇出子池注册表。
 //
 // 为什么这些测试存在：
@@ -18,7 +17,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const tid = (s: string): string => `rfc266-${s}-${taskFanoutPoolCount()}`
+const tid = (s: string): string => `rfc266-${s}`
 
 describe('RFC-266 task fan-out pool registry', () => {
   test('get-or-create returns the same instance for one task', () => {
@@ -97,10 +96,10 @@ describe('RFC-266 task fan-out pool registry', () => {
 
   test('gc drops an idle entry', () => {
     const id = tid('gc-idle')
-    getTaskFanoutSem(id, 4)
-    const before = taskFanoutPoolCount()
+    const sem = getTaskFanoutSem(id, 4)
     gcTaskFanoutSem(id)
-    expect(taskFanoutPoolCount()).toBe(before - 1)
+    expect(getTaskFanoutSem(id, 4)).not.toBe(sem)
+    gcTaskFanoutSem(id)
   })
 
   test('gc KEEPS an entry that is still held — a split pool would double the shard cap', async () => {

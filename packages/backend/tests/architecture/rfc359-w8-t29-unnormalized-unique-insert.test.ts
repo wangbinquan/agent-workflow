@@ -617,7 +617,7 @@ function detail(scanned: readonly ScannedFile[]): string {
 const SCAN_TIMEOUT_MS = 60_000
 
 describe('RFC-359 W8-T29 —— 「先查存在、再插入唯一键表、且不归一」只降不升', () => {
-  test('four T18 sites retain the exact reviewed READ COMMITTED serialization and caller proofs', () => {
+  test('three T18 sites retain the exact reviewed READ COMMITTED serialization and caller proofs', () => {
     let count = 0
     const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
     for (const proof of proofs.entries) {
@@ -629,7 +629,6 @@ describe('RFC-359 W8-T29 —— 「先查存在、再插入唯一键表、且不
       for (const mutation of [
         text.replace('advisoryLock', 'removedLock'),
         text.replace('lockAggregateRoot', 'removedLock'),
-        text.replace('withTaskExecutionWrite', 'withTaskExecutionSerializable'),
         text + '\nawait tx.insert(unreviewed).values(input)',
       ].filter((mutation) => mutation !== text))
         expect(reviewedSerializedInsertSites(proof.path, mutation, raw, read)).toEqual([])
@@ -643,7 +642,7 @@ describe('RFC-359 W8-T29 —— 「先查存在、再插入唯一键表、且不
       ).toEqual([])
       expect(reviewedSerializedInsertSites('copied/' + proof.path, text, raw, read)).toEqual([])
     }
-    expect(count).toBe(4)
+    expect(count).toBe(3)
   })
   test(
     '语料非空：确实扫到了整棵 backend 源码树（扫成 0 说明扫描根失效，此刻零预言力）',

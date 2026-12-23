@@ -274,7 +274,6 @@ async function claimedTask(h: ProviderHarness, taskId: string) {
       await observer.beforeAct()
       await observer.succeed({ run: nodeRunId })
     },
-    close: () => module.resetForTesting(),
   }
 }
 
@@ -440,21 +439,17 @@ describeEachProvider('RFC-398 §11 review reject of a converted v0.18.x run', (h
     expect(rerun.continuationSlotKey).toBe(docSlot)
     expect(rerun.lineageSlotPathJson).toBe(legacyPath(taskId))
     const task = await claimedTask(h, taskId)
-    try {
-      // The converted run's v0.18.x effect (task-level family, generation 0), then the rerun's.
-      await task.isolate(upstreamId)
-      await task.isolate(rerun.id)
-      // (The reject also records its own workspace-rollback effect; only the isolation key matters.)
-      const isolationKey = `${docSlot}:isolation-create:isolation-create`
-      const rows = (await effects(h, taskId)).filter((row) => row.operationKey === isolationKey)
-      expect(rows.map((row) => [row.generation, row.slotPathJson])).toEqual([
-        [0, legacyPath(taskId)],
-        [1, legacyPath(taskId)],
-      ])
-      expect(rows[1]!.family).toBe(rows[0]!.family)
-    } finally {
-      task.close()
-    }
+    // The converted run's v0.18.x effect (task-level family, generation 0), then the rerun's.
+    await task.isolate(upstreamId)
+    await task.isolate(rerun.id)
+    // (The reject also records its own workspace-rollback effect; only the isolation key matters.)
+    const isolationKey = `${docSlot}:isolation-create:isolation-create`
+    const rows = (await effects(h, taskId)).filter((row) => row.operationKey === isolationKey)
+    expect(rows.map((row) => [row.generation, row.slotPathJson])).toEqual([
+      [0, legacyPath(taskId)],
+      [1, legacyPath(taskId)],
+    ])
+    expect(rows[1]!.family).toBe(rows[0]!.family)
   })
 
   test('an ordinary rerun keeps the lineage the replaced run recorded', async () => {

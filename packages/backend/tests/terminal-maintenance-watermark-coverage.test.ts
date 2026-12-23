@@ -21,7 +21,6 @@
 import { patchTaskFixture, taskFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { DrizzleTaskExecutionEffectPersistence } from '@/modules/task-execution/infrastructure/taskExecutionEffectPersistence'
-import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -44,6 +43,7 @@ import { retainedWatermarkCoversSettledEffect } from '@/modules/task-execution/d
 import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const rootPath = (taskId: string): readonly LineageSlot[] => [
   { stableNodeKey: 'task-root', frozenOccurrenceKey: taskId, workflowRevision: 1 },
@@ -182,23 +182,6 @@ async function claimWorkspaceGc(database: PersistenceDb, taskId: string): Promis
     cleanupPlanJson: JSON.stringify({ v: 1, kind: 'workspace-prune', taskId }),
     now: 67,
   })
-}
-
-/**
- * RFC-359 —— intent 提交走**中立**持久化。
- *
- * 原来这里调的是 `<module>.intents.submit(...)`，那是 `SqliteTaskExecutionIntentStore` 上一层
- * `dbTxSync` 包装（账本 `rfc359-sync-transaction-highwater` 的一条）。它的生产调用方是零
- * ——`sqliteTaskExecutionIntentAdmission.ts` 用的是同类里的 `submitTx`，走别人的事务句柄。
- * 也就是说那条同步事务面只为这几份测试而活。中立孪生
- * `DrizzleTaskExecutionIntentPersistence.submit` 的入参与它**逐字相同**（只少一个 `db`），
- * 语义也相同（准入的跨行不变量走 SERIALIZABLE），所以直接换过来，同步那层随之删除。
- */
-function submitIntent(
-  db: PersistenceDb,
-  input: Parameters<DrizzleTaskExecutionIntentPersistence['submit']>[0],
-): ReturnType<DrizzleTaskExecutionIntentPersistence['submit']> {
-  return new DrizzleTaskExecutionIntentPersistence(db).submit(input)
 }
 
 /**

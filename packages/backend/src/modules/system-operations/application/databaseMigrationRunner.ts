@@ -348,8 +348,6 @@ export function createDatabaseMigrationRunner(deps: {
   readonly safetyBackup: DatabaseMigrationSafetyBackupPort
   readonly artifacts: DatabaseMigrationArtifactStorePort
   readonly generationPointerPath: string
-  /** A resumed historical copy may now be serving a newer, verified target schema. */
-  readonly targetSchemaDigest?: () => string
   readonly chunkRows?: number
   readonly drainTimeoutMs?: number
   readonly ownerLeaseMs?: number

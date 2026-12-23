@@ -91,6 +91,7 @@ import type { ProviderHarness } from './eachProvider'
 import { dumpGoldenDb } from './goldenDbSnapshot'
 import { productionTaskSnapshot } from './productionTaskGolden'
 import { wsRef } from './workspaceRefs'
+import { submitIntent } from './continuationAdmission'
 
 // ---------------------------------------------------------------- instrumentation
 type Ev = { at: number; kind: string; detail?: unknown }
@@ -1074,7 +1075,7 @@ async function claimedContext(w: World, taskId: string): Promise<TaskExecutionCo
   } as unknown as CanonicalContinuationRequest
   const intentId = `intent_${taskId}`
   void canonicalJson
-  await persistence.intents.submit({ request: launch, intentId })
+  await submitIntent(w.db, { request: launch, intentId })
   const claimed = await module.claimPersisted({ intentId })
   module.claimGate.leave(claimed.permit)
   return createTaskExecutionContext({ intentId, token: claimed.token, persistence })

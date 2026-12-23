@@ -192,9 +192,4 @@ export class ScipIndexCache implements ScipIndexAnswers {
       this.totalWeight -= oldest.weight
     }
   }
-
-  /** Test-only introspection. */
-  stats(): { entries: number; totalWeight: number } {
-    return { entries: this.entries.size, totalWeight: this.totalWeight }
-  }
 }

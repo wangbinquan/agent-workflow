@@ -73,6 +73,8 @@ describeEachProvider('RFC-370 Task operation configuration', (harness) => {
         }),
       )
       const persistence = composeNodeRunRuntimePersistence(harness.db)
+      const frozen = (nodeRunId: string) =>
+        persistence.withSelection(nodeRunId, (session) => session.load())
       let binary = '/selected/first',
         reads = 0,
         settled = false
@@ -116,10 +118,10 @@ describeEachProvider('RFC-370 Task operation configuration', (harness) => {
           }),
         ])
         expect(settled).toBe(false)
-        expect(await persistence.load(first)).toMatchObject({ runtime: null, runtimeBinary: null })
+        expect(await frozen(first)).toMatchObject({ runtime: null, runtimeBinary: null })
         release.release()
         expect(await pending).toMatchObject({ protocol, binary: '/selected/first' })
-        expect(await persistence.load(first)).toMatchObject({
+        expect(await frozen(first)).toMatchObject({
           runtime: protocol,
           runtimeBinary: '/selected/first',
         })

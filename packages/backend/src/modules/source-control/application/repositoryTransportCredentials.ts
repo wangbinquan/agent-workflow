@@ -8,10 +8,6 @@ import type {
   TestOwnCodeHostPushCredentialRequest,
 } from '@agent-workflow/shared'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import {
-  selectRepositoryTransportCredential,
-  type RepositoryTransportCredentialSelection,
-} from '../domain/repositoryTransportCredential'
 import type {
   RepositoryTransportConnectionProjectionInput,
   RepositoryTransportConnectionMutationFence,
@@ -21,14 +17,10 @@ import type {
 } from '../ports/repositoryTransportCredentialRepository'
 import {
   RepositoryTransportCredentialError,
+  selectRepositoryTransportCredential,
   type OwnRepositoryCredentialSubject,
 } from '../domain/repositoryTransportCredential'
 import { buildRepositoryTransportConnectionProjection } from './repositoryTransportConnectionProjection'
-import type {
-  OwnRepositoryTransportCredentialCommands,
-  OwnRepositoryTransportCredentialQueries,
-  RepositoryTransportCredentialSelectionParticipant,
-} from './ports/repositoryTransportCredentials'
 
 export interface ManagedCodeHostCredential {
   readonly provider: CodeHostProvider
@@ -62,12 +54,7 @@ function hintOf(token: string): string {
   return token.slice(-4)
 }
 
-export class RepositoryTransportCredentials
-  implements
-    OwnRepositoryTransportCredentialCommands,
-    OwnRepositoryTransportCredentialQueries,
-    RepositoryTransportCredentialSelectionParticipant
-{
+export class RepositoryTransportCredentials {
   constructor(
     private readonly repository: RepositoryTransportCredentialRepository,
     private readonly secretBox: SecretBox,
@@ -86,13 +73,6 @@ export class RepositoryTransportCredentials
           this.ownSummary(connection, personal.get(connection.provider) ?? null),
         ),
     }
-  }
-
-  /** Secret-free matching view used before a provider is known. */
-  async listExecutionConnections(): Promise<readonly ManagedCodeHostConnection[]> {
-    return (await this.repository.listConnections()).map((connection) =>
-      this.executionConnection(connection),
-    )
   }
 
   async put(
@@ -355,32 +335,5 @@ export class RepositoryTransportCredentials
 
   async removeConnection(provider: CodeHostProvider): Promise<boolean> {
     return await this.repository.removeConnection(provider)
-  }
-
-  async select(input: {
-    readonly subject:
-      | { readonly kind: 'user'; readonly userId: string }
-      | { readonly kind: 'system' }
-    readonly provider: CodeHostProvider
-  }): Promise<RepositoryTransportCredentialSelection> {
-    const connection = await this.repository.findConnection(input.provider)
-    const personal =
-      input.subject.kind === 'user'
-        ? await this.repository.findPersonal(input.subject.userId, input.provider)
-        : null
-    return selectRepositoryTransportCredential({
-      subjectKind: input.subject.kind,
-      binding: connection,
-      personal,
-      global:
-        connection === null
-          ? null
-          : {
-              credentialRef: `global:${connection.provider}:${connection.credentialRevision}`,
-              connectionGeneration: connection.connectionGeneration,
-              endpointBindingDigest: connection.endpointBindingDigest,
-              credentialRevision: connection.credentialRevision,
-            },
-    })
   }
 }

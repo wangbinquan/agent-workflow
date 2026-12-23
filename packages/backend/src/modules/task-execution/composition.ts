@@ -46,7 +46,7 @@ import type {
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { TaskExecutionPersistence } from './application/ports/taskExecutionPersistence'
-import type { NodeRunQueries } from './application/ports/nodeRunQueries'
+import type { TaskNodeRunReads } from './application/ports/nodeRunQueries'
 import { createNodeRunQueries as createNodeRunQueriesWithContent } from './infrastructure/nodeRunQueries'
 import {
   ProviderTaskExecutionModule,
@@ -198,7 +198,7 @@ export { createRunSelectionReader } from './infrastructure/runSelection/table/re
 // RFC-485: the node-run, node-output and task-gate query factories reach collaboration through the same bindings and
 // memory through its assembly input (task-execution's public keeps only the closed read interfaces). The node-run factory
 // keeps the owner's database content reader, as the public wrapper did.
-export function createNodeRunQueries(db: PersistenceDb): NodeRunQueries {
+export function createNodeRunQueries(db: PersistenceDb): TaskNodeRunReads {
   return createNodeRunQueriesWithContent(db)
 }
 export { createNodeOutputQueries } from './infrastructure/nodeOutputQueries'

@@ -20,8 +20,10 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { TaskOwnershipPersistence } from '@/modules/task-execution/application/ports/taskOwnershipPersistence'
-import { DrizzleTaskOwnershipPersistence } from '@/modules/task-execution/infrastructure/taskOwnershipPersistence'
+import {
+  DrizzleTaskOwnershipPersistence,
+  revokeExactOwnerInTx,
+} from '@/modules/task-execution/infrastructure/taskOwnershipPersistence'
 import {
   createExclusiveDaemonLockProof,
   createWorkerIdentity,
@@ -31,7 +33,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 
 const LEASE_MS = 60_000
 
-function ownershipFor(db: PersistenceDb): TaskOwnershipPersistence {
+function ownershipFor(db: PersistenceDb): DrizzleTaskOwnershipPersistence {
   return new DrizzleTaskOwnershipPersistence(db)
 }
 
@@ -181,7 +183,7 @@ describeEachProvider('RFC-359 W4-D28a —— 任务归属端口在两个引擎�
     if (current === null) throw new Error('owner row missing')
 
     await expect(
-      ownership.revokeExact({
+      revokeExactOwnerInTx(harness.db, {
         owner: ownershipTuple(token),
         expectedRevision: current.revision + 99,
         now: 3_000,
@@ -189,7 +191,7 @@ describeEachProvider('RFC-359 W4-D28a —— 任务归属端口在两个引擎�
     ).rejects.toBeDefined()
     expect((await ownership.read(taskId))?.state).toBe('claimed')
 
-    const revoked = await ownership.revokeExact({
+    const revoked = await revokeExactOwnerInTx(harness.db, {
       owner: ownershipTuple(token),
       expectedRevision: current.revision,
       now: 3_100,
@@ -209,7 +211,7 @@ describeEachProvider('RFC-359 W4-D28a —— 任务归属端口在两个引擎�
     })
     const current = await ownership.read(taskId)
     if (current === null) throw new Error('owner row missing')
-    await ownership.revokeExact({
+    await revokeExactOwnerInTx(harness.db, {
       owner: ownershipTuple(token),
       expectedRevision: current.revision,
       now: 2_000,

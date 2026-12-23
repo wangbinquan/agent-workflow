@@ -67,7 +67,6 @@ function fixture(
     find: async () => existing,
     run: unavailable,
     adopt: unavailable,
-    cancel: unavailable,
     observing: () => false,
   }
   const api: CrewStationBusinessExecution = {

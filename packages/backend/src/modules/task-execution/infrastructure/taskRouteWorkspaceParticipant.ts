@@ -71,11 +71,6 @@ export interface TaskWorkspacePreparation {
 /** Provider-bound filesystem materializer shared by initial launch and durable
  * repository-preparation retry. Authorization remains at the calling use case. */
 export interface TaskWorkspaceMaterializer {
-  reclaimLegacyArtifacts(
-    task: { id: string; cachedRepoId: string | null; repoGroupId: string | null },
-    log: { warn(message: string, context: Readonly<Record<string, string>>): void },
-  ): Promise<void>
-
   prepare(input: TaskWorkspacePreparation): Promise<TaskRoutePreparedWorkspace>
 }
 
@@ -200,7 +195,6 @@ export function createTaskWorkspaceMaterializer(
   dependencies: TaskRouteWorkspaceDependencies,
 ): TaskWorkspaceMaterializer {
   return Object.freeze({
-    reclaimLegacyArtifacts: dependencies.repositoryPreparation.legacy.reclaim,
     async prepare(input: TaskWorkspacePreparation) {
       if (deferralApplies(input)) {
         const authority = input.authority

@@ -42,6 +42,7 @@ import { awaitTaskDriverIdle } from './helpers/taskDriverLifecycle'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { submitContinuation } from './helpers/continuationAdmission'
 
 const homes: string[] = []
 afterEach(() => {
@@ -455,7 +456,7 @@ describeEachProvider('RFC-370 selected task caller and repository budget closure
       activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
       recoveryEvents: o2Ports(harness.db).recoveryEvents,
     })
-    await persistence.intents.submitContinuation({
+    await submitContinuation(harness.db, {
       taskId,
       intentId,
       kind: 'gate-continuation',

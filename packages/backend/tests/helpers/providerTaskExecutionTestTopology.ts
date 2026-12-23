@@ -10,6 +10,7 @@ import { resolveTaskDriveConfig } from '../../src/modules/task-execution/applica
 import type { ProviderDatabaseHarness } from './eachProvider'
 import { createProviderHttpApplication } from './providerHttpApplication'
 import { runTaskWithRealTestTopology } from './taskExecutionTestTopology'
+import { submitContinuation } from './continuationAdmission'
 
 /** Runtime participants are supplied by the selected fixture composition. */
 export type ProviderTaskExecutionTestRunOptions = Omit<
@@ -89,7 +90,7 @@ export async function createProviderTaskExecutionTestTopology(
         const intent =
           pending[0] !== undefined
             ? { intentId: pending[0].id }
-            : await provider.persistence.intents.submitContinuation({
+            : await submitContinuation(binding.db, {
                 taskId,
                 intentId: ulid(),
                 kind: previousOwner === null ? 'launch' : 'resume',

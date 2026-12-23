@@ -330,43 +330,6 @@ export class DrizzleNodeExecutionPersistence implements NodeExecutionPersistence
     })
   }
 
-  async replaceOutputs(
-    input: Parameters<NodeExecutionPersistence['replaceOutputs']>[0],
-  ): Promise<void> {
-    await withTaskExecutionWrite(this.db, async (tx) => {
-      const taskId = await fencedTaskId(
-        tx,
-        input.nodeRunId,
-        input.executionContext,
-        input.now ?? Date.now(),
-      )
-      if (taskId === null) return
-      const { nodeRunOutputs } = tablesOf(tx)
-      const previous = await tx
-        .select()
-        .from(nodeRunOutputs)
-        .where(eq(nodeRunOutputs.nodeRunId, input.nodeRunId))
-      await releaseContentRowsInTx(tx, 'node-run-output', previous, input.now ?? Date.now())
-      await tx.delete(nodeRunOutputs).where(eq(nodeRunOutputs.nodeRunId, input.nodeRunId))
-      for (const output of input.outputs) {
-        await tx.insert(nodeRunOutputs).values({
-          nodeRunId: input.nodeRunId,
-          portName: output.portName,
-          ...(await databaseContentColumnsInTx(
-            tx,
-            'node-run-output',
-            JSON.stringify([input.nodeRunId, output.portName, ulid()]),
-            new TextEncoder().encode(output.content),
-            taskId,
-          )),
-          kind: output.kind ?? null,
-          archiveJson: output.archiveJson ?? null,
-          active: output.active ?? true,
-        })
-      }
-    })
-  }
-
   async appendEvent(input: Parameters<NodeExecutionPersistence['appendEvent']>[0]): Promise<void> {
     await this.appendEvents({
       nodeRunId: input.nodeRunId,

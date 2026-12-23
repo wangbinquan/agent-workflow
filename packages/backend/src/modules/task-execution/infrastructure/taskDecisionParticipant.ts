@@ -6,10 +6,6 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // 挂接，四步在调用方的一笔事务里提交或一起回滚。此前 SQLite 侧是 `sqliteTaskDecisionParticipant.ts`
 // （同步，过渡期保留给同步调用方），PostgreSQL 侧是 `postgresqlTaskDecisionPersistence.ts`
 // （每次自开 SERIALIZABLE 事务）；两份逻辑逐字相同，这里是唯一的 async 版本。
-//
-// `DatabaseTaskDecisionPersistence` 是两个 provider 共用的 db-owning 端口实现：每次调用自开
-// 一笔 `session.transaction`，先锁任务聚合根（PostgreSQL：`FOR UPDATE`，同任务的决定串行；
-// SQLite：独占事务，no-op），再走上面的原子。
 
 import { first } from '@/platform/persistence/queryHelpers'
 
@@ -17,12 +13,10 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import { committedEventGroupId } from '@/platform/events/committed/types'
-import { engineOf, type DatabaseSession } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type {
   AcceptHumanGateDecisionInput,
   AcceptedHumanGateDecision,
-  HumanGateDecisionPersistence,
 } from '../application/acceptHumanGateDecision'
 import { TaskExecutionError } from '../application/taskExecutionError'
 import { sha256Hex } from '@/platform/contracts/hash'
@@ -201,18 +195,5 @@ export async function acceptHumanGateDecisionTx(
     taskRevision: transition.taskRevision,
     continuationRef: submitted.intentId,
     eventRefs: transition.eventRefs,
-  }
-}
-
-export class DatabaseTaskDecisionPersistence implements HumanGateDecisionPersistence {
-  constructor(private readonly session: DatabaseSession) {}
-
-  async accept(input: AcceptHumanGateDecisionInput): Promise<AcceptedHumanGateDecision> {
-    assertInput(input)
-    return await this.session.transaction(async (tx) => {
-      const { tasks } = tablesOf(tx)
-      await engineOf(tx).lockAggregateRoot(tx, tasks, tasks.id, input.taskId)
-      return await acceptHumanGateDecisionTx(tx, input)
-    })
   }
 }

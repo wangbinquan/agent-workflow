@@ -1,6 +1,6 @@
 // RFC-530 — the tests' execution module. Production builds one per session binding (`composeProcessTaskExecutionBinding`
-// in task-execution's composition); tests that drive tasks without a composed daemon share this one and reset it per
-// file, as they did with the process-level instance the composition root used to build at import time.
+// in task-execution's composition); tests that drive tasks without a composed daemon share this one, as they did with the
+// process-level instance the composition root used to build at import time.
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -19,6 +19,15 @@ export function createTaskExecutionTestModule(
   daemonGeneration: string = `test-${ulid()}`,
 ): TaskExecutionModule {
   return createProcessTaskExecutionModule(daemonGeneration)
+}
+
+/** Makes the module's registry let go of every attached driver, with the two calls a driver's own release ends with. */
+export function forgetAttachedDrivers({ runtimeRegistry }: TaskExecutionModule): void {
+  for (const token of runtimeRegistry.activeTokens()) {
+    const controller = runtimeRegistry.controllerFor(token)
+    if (controller !== null) runtimeRegistry.release({ token, controller })
+    runtimeRegistry.settle(token)
+  }
 }
 
 /**

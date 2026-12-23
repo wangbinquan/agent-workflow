@@ -190,7 +190,6 @@ export interface RepositoryWorkspaceStore {
     patch: CachedRepositoryPatch,
     expectedUrlHash?: string,
   ): Promise<boolean>
-  upsertCachedRepo(record: CachedRepositoryRecord): Promise<void>
   countCachedRepos(): Promise<number>
   listCachedRepos(): Promise<readonly CachedRepositoryRecord[]>
   cachedRepoReferenceCount(id: string): Promise<number>
@@ -205,7 +204,6 @@ export interface RepositoryWorkspaceStore {
   stampAutoRefreshed(ids: readonly string[], at: number): Promise<void>
   listKnownRepositoryPaths(): Promise<readonly string[]>
   groupsReferencingRepo(id: string): Promise<readonly { id: string; name: string }[]>
-  detachRepoFromAllGroups(id: string): Promise<number>
   deleteCachedRepoAndDetachGroups(id: string): Promise<void>
 
   readCredentialSealingSnapshot(): Promise<RepositoryCredentialSealingSnapshot>

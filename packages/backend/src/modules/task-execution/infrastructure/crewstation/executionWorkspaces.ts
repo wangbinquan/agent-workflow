@@ -41,19 +41,16 @@ export function createHostedExecutionWorkspaces(input: {
   }
 }
 
-/** The workspace helper the hosted families share; logical children borrow their parent's volume. */
-export type OwnerRoutedWorkspaceHelper = WorkspaceHelper & {
-  recover<T>(taskId: string, operationId: string): Promise<{ value: T } | null>
-}
-
-/** Source Control owns the command journal; commands always address the physical owner. */
+/**
+ * The workspace helper the hosted families share; logical children borrow their parent's volume. Source Control owns the
+ * command journal; commands always address the physical owner.
+ */
 export function createOwnerRoutedWorkspaceHelper(
-  commands: Pick<HostedWorkspaceCommands, 'call' | 'recover'>,
+  commands: Pick<HostedWorkspaceCommands, 'call'>,
   owner: (taskId: string) => Promise<string>,
-): OwnerRoutedWorkspaceHelper {
+): WorkspaceHelper {
   return {
     call: async (taskId, operation, value, options) =>
       commands.call(await owner(taskId), operation, value, options),
-    recover: async (taskId, operationId) => commands.recover(await owner(taskId), operationId),
   }
 }

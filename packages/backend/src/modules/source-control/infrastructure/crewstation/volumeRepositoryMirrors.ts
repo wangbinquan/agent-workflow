@@ -65,7 +65,6 @@ export function createVolumeRepositoryMirrorStore(volumeRoot: string): Repositor
     // The directory is the record: writes have nothing further to persist.
     insertCachedRepo: async () => true,
     updateCachedRepo: async () => true,
-    upsertCachedRepo: async () => undefined,
     cachedRepoReferenceCount: async () => 0,
     cachedRepoReferenceCounts: async () => new Map(),
     invalidateCachedRepoFacets: () => undefined,
@@ -77,7 +76,6 @@ export function createVolumeRepositoryMirrorStore(volumeRoot: string): Repositor
     stampAutoRefreshed: unsupported('stampAutoRefreshed'),
     listKnownRepositoryPaths: unsupported('listKnownRepositoryPaths'),
     groupsReferencingRepo: unsupported('groupsReferencingRepo'),
-    detachRepoFromAllGroups: unsupported('detachRepoFromAllGroups'),
     deleteCachedRepoAndDetachGroups: unsupported('deleteCachedRepoAndDetachGroups'),
     readCredentialSealingSnapshot: unsupported('readCredentialSealingSnapshot'),
     applyCredentialSealingMutation: unsupported('applyCredentialSealingMutation'),

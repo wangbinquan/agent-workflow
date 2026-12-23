@@ -26,14 +26,7 @@ export interface NodeRunRuntimePersistence {
     nodeRunId: string,
     body: (session: NodeRunRuntimeSelectionSession) => Promise<T>,
   ): Promise<T>
-  load(nodeRunId: string): Promise<FrozenNodeRunRuntimeRecord | null>
   findBySessionId(sessionId: string): Promise<FrozenNodeRunRuntimeRecord | null>
-  freeze(input: {
-    readonly nodeRunId: string
-    readonly runtime: RuntimeKind
-    readonly runtimeBinary: string | null
-    readonly runtimeParamsJson: string
-  }): Promise<void>
 }
 
 /** Task required port. The implementation owns the transaction, NodeRun and ownership fence. */
@@ -43,5 +36,10 @@ export interface NodeRunRuntimeSelectionSession {
     agentRuntime: string | null | undefined,
     defaultRuntime: string | null | undefined,
   ): Promise<FrozenNodeRunRuntime>
-  freeze(input: Parameters<NodeRunRuntimePersistence['freeze']>[0]): Promise<void>
+  freeze(input: {
+    readonly nodeRunId: string
+    readonly runtime: RuntimeKind
+    readonly runtimeBinary: string | null
+    readonly runtimeParamsJson: string
+  }): Promise<void>
 }

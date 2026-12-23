@@ -110,7 +110,6 @@ function fixture(options: {
       calls.push('adopt')
       return (options.run ?? defaultRun)(options.existing ?? bindingOf({} as never), sink, signal)
     },
-    cancel: unavailable,
     observing: () => false,
   }
   const helperCalls: { operation: string; value: unknown }[] = []

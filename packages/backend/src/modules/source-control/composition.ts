@@ -105,8 +105,6 @@ export function composeRepositoryWorkspaceOperations(
 export interface RepositoryTransportCredentialModule {
   readonly ownCredentials: RepositoryTransportCredentials
   readonly adminConnections: RepositoryTransportCredentials
-  readonly credentialSelection: RepositoryTransportCredentials
-  readonly credentialSupply: RepositoryTransportCredentials
 }
 
 const repositoryTransportModules = new WeakMap<
@@ -130,8 +128,6 @@ export function composeRepositoryTransportCredentials(
   const module = Object.freeze({
     ownCredentials: service,
     adminConnections: service,
-    credentialSelection: service,
-    credentialSupply: service,
   })
   bySecretBox.set(secretBox, module)
   return module

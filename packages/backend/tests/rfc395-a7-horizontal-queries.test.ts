@@ -7,6 +7,11 @@ import { beforeEach, expect, test } from 'bun:test'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createTaskDetailQueries } from '@/modules/task-execution/infrastructure/taskDetailQueries'
+import { loadFrozenSpaceLayout } from '@/modules/task-execution/infrastructure/frozenWorkspaceLayout'
+import {
+  createTaskResumeReads,
+  createTaskResumeSnapshotSession,
+} from '@/modules/task-execution/infrastructure/taskContinuationStore'
 import { createTaskPreparationQueries } from '@/modules/task-execution/infrastructure/taskPreparationQueries'
 // RFC-476: task deletion's queries left task-execution public with their only outside consumer.
 import { createTaskDeletionQueries } from '@/modules/task-execution/infrastructure/taskDeletionQueries'
@@ -158,11 +163,10 @@ describeEachProvider('RFC-395 II-a A7 horizontal owner queries', (h) => {
   })
 
   test('frozen replay retains both error cases, ordinal order and explicit node versus ancestor fallback', async () => {
-    const query = createTaskPreparationQueries(h.db)
     await task('replay')
     const { taskRepositoryMounts } = tablesOf(h.db)
     await h.db.delete(taskRepositoryMounts).where(eq(taskRepositoryMounts.taskId, 'replay'))
-    await expect(query.frozenLayout('replay')).rejects.toThrow('no frozen repo snapshot')
+    await expect(loadFrozenSpaceLayout(h.db, 'replay')).rejects.toThrow('no frozen repo snapshot')
     await taskRepoFixture(h.db, {
       taskId: 'replay',
       repoIndex: 0,
@@ -171,7 +175,7 @@ describeEachProvider('RFC-395 II-a A7 horizontal owner queries', (h) => {
       worktreePath: '/work/a',
       mountPath: 'dir/a',
     })
-    await expect(query.frozenLayout('replay')).rejects.toThrow('no cached mirror id')
+    await expect(loadFrozenSpaceLayout(h.db, 'replay')).rejects.toThrow('no cached mirror id')
     await task('valid')
     await taskRepoFixture(h.db, [
       {
@@ -196,7 +200,7 @@ describeEachProvider('RFC-395 II-a A7 horizontal owner queries', (h) => {
         subdir: 'src',
       },
     ])
-    const layout = await query.frozenLayout('valid')
+    const layout = await loadFrozenSpaceLayout(h.db, 'valid')
     expect(layout.repos.map((r) => r.cachedRepoId)).toEqual(['mirror-a', 'mirror-b'])
     expect(layout.repos[0]).toMatchObject({ ref: 'feature', subdir: 'src', viaGroups: [] })
     expect(layout.nodes.map((n) => n.path)).toEqual(['', 'b', 'dir', 'dir/a'])
@@ -205,7 +209,7 @@ describeEachProvider('RFC-395 II-a A7 horizontal owner queries', (h) => {
       { taskId: 'valid', nodePath: 'z/deep', schemaVersion: 1 },
       { taskId: 'valid', nodePath: 'empty', schemaVersion: 1 },
     ])
-    expect((await query.frozenLayout('valid')).nodes).toEqual([
+    expect((await loadFrozenSpaceLayout(h.db, 'valid')).nodes).toEqual([
       { path: '', origins: [] },
       { path: 'b', origins: [] },
       { path: 'dir', origins: [] },
@@ -256,7 +260,7 @@ describeEachProvider('RFC-395 II-a A7 horizontal owner queries', (h) => {
     expect(await query.nonTerminalDescendant('parent')).toBeNull()
   })
 
-  test('resume projection keeps caller mounts, all attempts and the same unsorted identity order', async () => {
+  test('the resume reads every attempt with its checkpoints, in the same unsorted identity order', async () => {
     await task('runs')
     await taskRepoFixture(h.db, {
       taskId: 'runs',
@@ -277,22 +281,23 @@ describeEachProvider('RFC-395 II-a A7 horizontal owner queries', (h) => {
       },
       { id: 'a-second', taskId: 'runs', nodeId: 'node', status: 'done', retryIndex: 0 },
     ])
-    const query = createNodeRunQueries(h.db)
-    expect(await query.listResumeRuns('missing', [''])).toEqual([])
-    const runs = await query.listResumeRuns('runs', ['nested'])
-    expect(runs.map((r) => r.id)).toEqual((await query.list({ taskId: 'runs' })).map((r) => r.id))
+    const resumeRuns = (taskId: string) =>
+      h.session.snapshotRead((tx) =>
+        createTaskResumeSnapshotSession(tx).listRunsWithCheckpoints(taskId),
+      )
+    expect(await resumeRuns('missing')).toEqual([])
+    const runs = await resumeRuns('runs')
+    expect(runs.map((r) => r.id)).toEqual(
+      (await createNodeRunQueries(h.db).list({ taskId: 'runs' })).map((r) => r.id),
+    )
     expect(runs.find((r) => r.id === 'z-first')?.rollback).toMatchObject({
       id: 'z-first',
       checkpoints: [{ mountPath: 'nested', preSnapshot: 'snapshot' }],
     })
-    expect(
-      (await query.listResumeRuns('runs', [''])).find((r) => r.id === 'z-first')?.rollback
-        .checkpoints,
-    ).toEqual([{ mountPath: 'nested', preSnapshot: 'snapshot' }])
     expect(runs.every((r) => !('preSnapshotReposJson' in r))).toBe(true)
   })
 
-  test('lease projection includes terminal holders, deduplicates owners and ignores released/foreign leases', async () => {
+  test('the resume reads the run of every lease its task holds and ignores released/foreign leases', async () => {
     await task('leases')
     await task('other')
     const { runtimeSessionLeases } = tablesOf(h.db)
@@ -325,13 +330,13 @@ describeEachProvider('RFC-395 II-a A7 horizontal owner queries', (h) => {
         leasedAt: 1,
       },
     ])
-    const query = createNodeRunQueries(h.db)
-    expect(await query.heldSession('missing')).toBeUndefined()
-    const held = await query.heldSession('run')
-    expect(held).toBeDefined()
-    expect(['one', 'two']).toContain(held!.sessionId)
-    expect(await query.heldSessionRunIds('leases')).toEqual(['run'])
-    expect(await query.heldSessionRunIds('missing')).toEqual([])
+    const reads = createTaskResumeReads(h.db)
+    // One row for each lease; the resume itself drops the repeated run (`application/taskResume.ts`).
+    expect(await reads.listHeldLeaseRuns('leases')).toEqual([
+      { nodeRunId: 'run' },
+      { nodeRunId: 'run' },
+    ])
+    expect(await reads.listHeldLeaseRuns('missing')).toEqual([])
   })
 
   test('produced-port query includes inactive outputs and frozen trigger context preserves bytes', async () => {

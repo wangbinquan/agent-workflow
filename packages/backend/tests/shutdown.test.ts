@@ -30,10 +30,7 @@ import {
   createProviderTaskExecutionModule,
 } from '../src/modules/task-execution/composition'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
-import {
-  testTaskExecutionModule as taskExecutionModule,
-  createTaskExecutionTestModule,
-} from './helpers/taskExecutionModule'
+import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 interface Harness {
@@ -89,7 +86,6 @@ describeEachProvider('gracefulShutdown', (harness) => {
     h = buildHarness(harness.db)
   })
   afterEach(() => {
-    taskExecutionModule.resetForTesting()
     h.cleanup()
   })
 

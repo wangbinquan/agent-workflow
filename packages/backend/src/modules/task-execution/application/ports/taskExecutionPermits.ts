@@ -27,7 +27,6 @@ export interface TaskExecutionPermitRegistry extends TaskExecutionPermits {
   getTaskQuestionWriteSem(taskId: string): Semaphore
   /** Only the task driver's finally may reclaim idle task locks. */
   gcTaskWriteSem(taskId: string): void
-  taskWriteLockCount(): number
   getNodePoolSemaphore(
     daemonScope: object,
     kind: NodePoolKind,
@@ -39,5 +38,4 @@ export interface TaskExecutionPermitRegistry extends TaskExecutionPermits {
   resizeAllTaskFanoutSems(capacity: number): void
   /** Only the task driver's finally may reclaim an idle fanout pool. */
   gcTaskFanoutSem(taskId: string): void
-  taskFanoutPoolCount(): number
 }

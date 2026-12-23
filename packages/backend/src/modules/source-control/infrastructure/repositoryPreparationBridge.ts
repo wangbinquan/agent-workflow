@@ -14,10 +14,6 @@ import type { ScratchWorkspaceEffects } from '../application/ports/scratchWorksp
 import { cleanupRepositoryWorkspace } from '../application/repositoryPreparationCleanup'
 import { decodeRepositoryLaunchRef } from '../domain/repositoryLaunchRef'
 import { SealedRepositorySourceFactsSchema } from '../domain/repositoryPreparationFacts'
-import {
-  reclaimLegacyWorkspaceArtifacts,
-  type LegacyWorkspaceRecoveryLog,
-} from './legacyWorkspaceRecovery'
 import type { RepositoryPreparationInput } from './local/repositoryPreparation'
 import { createPublicRepositorySourceSeal } from './publicRepositorySourceSeal'
 import { createRepositoryLaunchSnapshotInTx } from './repositoryLaunchSnapshot'
@@ -74,19 +70,6 @@ export function createRepositoryPreparationBridge(
       return reclaimStalePrepArtifacts(input, task, log)
     },
     legacy: {
-      reclaim(
-        task: { id: string; cachedRepoId: string | null; repoGroupId: string | null },
-        log: LegacyWorkspaceRecoveryLog,
-      ) {
-        return reclaimLegacyWorkspaceArtifacts(
-          {
-            appHome: input.appHome,
-            store: composeRepositoryWorkspaceStore(input.db, input.taskPorts),
-            log,
-          },
-          task,
-        )
-      },
       async prepare(request: {
         task: TaskStartOptions
         taskId: string

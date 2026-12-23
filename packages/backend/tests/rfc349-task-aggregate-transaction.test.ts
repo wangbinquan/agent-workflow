@@ -198,8 +198,8 @@ describe('RFC-349 single-aggregate node run transaction', () => {
       source,
       'node run 的写手回到 SERIALIZABLE ⇒ 小部署上 agent 输出会边写边丢',
     ).not.toContain('serializable(')
-    // patch / upsertOutputs / replaceOutputs / appendEvents / retagSessionEpochs
-    expect(source.split('withTaskExecutionWrite(this.db').length - 1).toBe(5)
+    // patch / upsertOutputs / appendEvents / retagSessionEpochs
+    expect(source.split('withTaskExecutionWrite(this.db').length - 1).toBe(4)
 
     const fence = source.slice(
       source.indexOf('async function fencedTaskId'),

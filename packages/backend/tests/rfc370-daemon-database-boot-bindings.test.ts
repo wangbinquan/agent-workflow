@@ -94,9 +94,6 @@ function fixture() {
     async readMigration() {
       throw new Error('unexpected migration read')
     },
-    async writeGeneration() {
-      throw new Error('unexpected generation write')
-    },
     async requireUpgradeLock() {
       calls.push('lock')
     },
@@ -109,7 +106,6 @@ function fixture() {
     async prepareProvider(input) {
       calls.push('prepare')
       expect(input.candidate).toBe(candidate)
-      await input.advancePointer()
       return 'selected-prepared'
     },
   }

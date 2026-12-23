@@ -286,11 +286,9 @@ export async function submitTaskContinuation(
     tx,
     {
       request,
-      intentId: input.intentId,
       replayAuthorizationId,
       authorizationScopeJson,
       admissionMode: input.admissionMode ?? 'exclusive',
-      now: input.now,
     },
     input.intentId,
     input.now,

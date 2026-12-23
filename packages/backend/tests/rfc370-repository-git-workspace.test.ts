@@ -177,13 +177,6 @@ describe('RFC-370 complete selected repository Git workspace', () => {
         fallbackRef: 'main',
       }),
     ).toBe(f.baseSha)
-    expect(
-      await participant.updateRef({ ref: 'refs/aw-test/selected', commitSha: commit.commitSha }),
-    ).toEqual({ ok: true })
-    expect((await runGit(f.repo, ['rev-parse', 'refs/aw-test/selected'])).stdout.trim()).toBe(
-      commit.commitSha,
-    )
-    expect(await participant.updateRef({ ref: 'refs/aw-test/selected' })).toEqual({ ok: true })
     try {
       expect(
         await participant.publish({
@@ -293,7 +286,7 @@ describe('RFC-370 complete selected repository Git workspace', () => {
     }
   }, 30_000)
 
-  test('native resolve/update retain call-time hooks while prepare retains its captured hook', async () => {
+  test('native resolve retains the call-time hook while prepare retains its captured hook', async () => {
     const oldFailure = new Error('captured native preparation')
     const oldCalls: string[][] = [],
       newCalls: string[][] = []
@@ -316,15 +309,9 @@ describe('RFC-370 complete selected repository Git workspace', () => {
         fallbackRef: 'main',
       }),
     ).toBe('new-head')
-    expect(await participant.updateRef({ ref: 'refs/aw-test/hot', commitSha: 'new-head' })).toEqual(
-      { ok: true },
-    )
     await expect<unknown>(participant.prepare()).rejects.toBe(oldFailure)
     expect(oldCalls).toEqual([['add', '-A']])
-    expect(newCalls).toEqual([
-      ['rev-parse', '--verify', 'refs/remotes/origin/feature^{commit}'],
-      ['update-ref', 'refs/aw-test/hot', 'new-head'],
-    ])
+    expect(newCalls).toEqual([['rev-parse', '--verify', 'refs/remotes/origin/feature^{commit}']])
   })
 
   test('invalid explicit factories and scopes fail in actual commit/SC consumers before physical IO', async () => {

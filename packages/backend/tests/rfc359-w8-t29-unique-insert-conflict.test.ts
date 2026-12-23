@@ -22,7 +22,8 @@
 //   ② `taskContinuationAdmission` 的 pending-intent 插入 —— **不可达**。生产入口把它塞进
 //      SERIALIZABLE（`.serializable()` / `withSerializableTaskExecution`），PG 的 SSI 先给
 //      输家 40001，而 `serializable()` 的重试单位是**整笔事务**：重跑取新快照，活跃 intent 这才读得到
-//      ⇒ `task-continuation-conflict`。（生产路径上还有一道更早的 task 行 CAS，见 test 注释。）
+//      ⇒ `task-continuation-conflict`。（生产路径上还有一道更早的 task 行 CAS，见 test 注释。）重试有上限：
+//      用尽之后冒出来的是 40001 本身，仍然不是唯一冲突。
 //   ③ `humanGateOpenParticipant.projectClarifyGateOpen` 的 taskQuestions 插入 —— **不可达**，
 //      而且不是被唯一索引兜住的。三条依据叠在一起：(a) 事务由
 //      `humanGateTaskLifecyclePersistence.parkPrepared` 的 `withTaskExecutionSerializable` 打开，
@@ -54,7 +55,7 @@
 // | # | 变异 | 结果 |
 // |---|------|------|
 // | ① | 删掉 `createRepositoryGroup` 读之前那行 `engineOf(tx).advisoryLock` | **PG 红**（裸 23505，12/12 轮）、SQLite 绿 |
-// | ② | `DrizzleTaskExecutionIntentPersistence.submit` 的 opener 从 `.serializable()` 降成 `.transaction()` | **PG 红**（裸 23505，120/120 轮）、SQLite 绿 |
+// | ② | 续跑的 opener（`createTaskContinuationTransactions` 的 `withSerializableTaskExecution`）从 `.serializable()` 降成 `.transaction()` | **PG 红**（裸 23505，120/120 轮）、SQLite 绿 |
 // | ④ | `acquireOpLocks` 的 `isUniqueViolation(...)` 判据永远为假（归一失效） | **两个引擎都红**（SQLite `SQLITE_CONSTRAINT_PRIMARYKEY` / PG 裸 23505，6/6 轮） |
 // | ⑤ | 删掉 `reserveAggregateSequence` 的 `advisoryLock` | READ COMMITTED 下 **PG 红**（裸 23505，25/25 轮）、SQLite 绿；SERIALIZABLE 下仍绿（SSI 兜住） |
 // | ⑥ | 把微实验的前置读换成读**另一张**表 | **两个引擎都红**（SQLite 唯一约束 / PG 裸 23505，20/20 轮） |
@@ -75,14 +76,16 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { type LineageSlot, canonicalJson } from '@/modules/task-execution/domain/executionIntent'
 
-import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
+import { createTaskContinuationTransactions } from '@/modules/task-execution/infrastructure/taskContinuationStore'
 import type { SkillOperationContext } from '@/modules/resource-catalog/public/participants'
 import { DrizzleRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import type { RepositoryGroupNodeRecord } from '@/modules/source-control/ports/repositoryWorkspaceStore'
 import { appendCommittedEvent } from '@/platform/events/committed/append'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { isPostgresqlSerializationFailure } from '@/platform/persistence/postgresqlSerializationRetry'
 import { postgresqlUniqueViolationConstraint } from '../src/platform/persistence/capabilities'
 import { describeEachProvider } from './helpers/eachProvider'
+import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { composeTestSkillCatalog, disposeTestSkillCatalogRoots } from './helpers/skillCatalog'
 
 afterAll(disposeTestSkillCatalogRoots)
@@ -248,42 +251,39 @@ describeEachProvider('RFC-359 W8-T29 —— 两个用户同时建同名仓库组
 // ---------------------------------------------------------------------------
 
 describeEachProvider('RFC-359 W8-T29 —— 同一个任务上两次并发续跑', (harness) => {
-  test('输的一方拿到 task-continuation-conflict，不是驱动层的唯一键错误', async () => {
+  test('输的一方拿到 task-continuation-conflict（PostgreSQL 上也可能是用尽重试的序列化冲突），不是驱动层的唯一键错误', async () => {
     const db = harness.db
+    const { historyRestrictions } = epoch2RuntimeTestPorts(db)
     // 40 轮：PG 上这条的收场靠 SSI，而 SSI 什么时候先冒 40001、什么时候让唯一索引先抛是有随机性的
     // （`rfc359-w8-t28-mcp-runtime-lost-update` 的 `create` 那条实测 3 轮全绿、40 轮才稳定复现）。
     // 变异（opener 降成 `.transaction()`）后本条 120/120 轮全红，取 40 是够用且仍在秒级的刻度。
     for (let round = 0; round < 40; round += 1) {
       const taskId = await seedTaskRow(db)
-      const intents = new DrizzleTaskExecutionIntentPersistence(db)
       // 两个不同 kind ⇒ requestHash 不同 ⇒ 不是幂等重放，是两次真正的「续跑」。
       const submit = (kind: 'resume' | 'retry-node') =>
-        intents.submit({
-          request: {
+        createTaskContinuationTransactions({ db, historyRestrictions }).serializable((session) =>
+          session.submitContinuation({
             taskId,
+            intentId: `intent_${ulid()}`,
             kind,
             source: 'rest',
             actorUserId: 'actor-1',
-            expectedTaskRevision: 1,
-            scope: {
-              executionLineageId: taskId,
-              continuationSlotKey: `${taskId}:root`,
-              slotPath: rootPath(taskId),
-              operationGeneration: 0,
-            },
             payload: { v: 1 },
-          },
-          intentId: `intent_${ulid()}`,
-        })
+            now: Date.now(),
+            advanceOperationGeneration: false,
+          }),
+        )
       const settled = await Promise.allSettled([submit('resume'), submit('retry-node')])
-      // 生产路径（`childTaskLifecycleParticipant.admitResume` / `services/task.ts` 的
-      // `resumeKick`）在同一笔事务里更早还有一次 task 行 CAS（status + lifecycleEventRevision），
-      // 输家在那儿就被判 `task-not-resumable`。这里直接打端口，测的是**最里面那道**判据：
-      // 活跃 intent 检查 + 部分唯一索引 `idx_task_execution_intents_pending_task`。
-      expect(settledShapes(settled, (value) => `ok:${value.state}`).sort()).toEqual([
-        'TaskExecutionError:task-continuation-conflict',
-        'ok:pending',
-      ])
+      // 生产的续跑（`application/taskResume.ts`、`taskRoutes/retryNode.ts`）在同一笔事务里更早还有一次
+      // task 行 CAS（status + lifecycleEventRevision），输家在那儿就被判 `task-not-resumable`。这里只走
+      // 它们共用的 opener 与准入，测的是**最里面那道**判据：活跃 intent 检查 + 部分唯一索引
+      // `idx_task_execution_intents_pending_task`。
+      const shapes = settledShapes(settled, (value) => `ok:${value.state}`)
+      expect(shapes.filter((shape) => shape === 'ok:pending')).toHaveLength(1)
+      const refused = settled.find((entry) => entry.status === 'rejected')?.reason as unknown
+      // 用尽重试的 40001 / 40P01 由生产原样抛出；那不是这条用例守的唯一冲突。
+      if (!isPostgresqlSerializationFailure(refused))
+        expect(shapes).toContain('TaskExecutionError:task-continuation-conflict')
     }
   }, 120_000)
 })

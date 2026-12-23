@@ -142,9 +142,9 @@ describeEachProvider('RFC-395 N-b checkpoint and content target adapters', (h) =
     expect(before.some((row) => row.state === 'releasing')).toBe(true)
     await expect(
       h.session.transaction(async () => {
-        await persistence.replaceOutputs({
+        await persistence.upsertOutputs({
           nodeRunId: 'r1',
-          outputs: [{ portName: 'new', content: 'rollback'.repeat(12_000) }],
+          outputs: [{ portName: 'out', content: 'rollback'.repeat(12_000) }],
         })
         throw new Error('rollback-output')
       }),

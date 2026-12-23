@@ -59,11 +59,11 @@ import {
   type LineageSlot,
 } from '@/modules/task-execution/domain/executionIntent'
 import { DatabaseHumanGateTaskLifecyclePersistence } from '@/modules/task-execution/infrastructure/humanGateTaskLifecyclePersistence'
-import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createClarifyRound } from './helpers/clarifyUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const NOW = 1_788_969_900_000
 
@@ -162,7 +162,7 @@ async function seedOwnedSiblingAskers(db: PersistenceDb, taskId: string) {
       finishedAt: NOW - 100,
     })),
   )
-  const intent = await new DrizzleTaskExecutionIntentPersistence(db).submit({
+  const intent = await submitIntent(db, {
     intentId: `intent-${taskId}`,
     request: {
       taskId,

@@ -45,6 +45,7 @@ import {
 } from '@/modules/task-execution/domain/executionIntent'
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { describeEachProvider } from './helpers/eachProvider'
+import { submitIntent } from './helpers/continuationAdmission'
 
 /** 断言拒绝的是**错误码**而不是消息文本：消息在合一中改过措辞，码没变。 */
 async function expectRejectionCode(run: Promise<unknown>, code: string): Promise<void> {
@@ -128,7 +129,7 @@ async function seedClaimedTask(db: PersistenceDb, runStatus: 'pending' | 'done')
     persistence,
   })
   const intentId = `intent_${ulid()}`
-  await persistence.intents.submit({ request: continuation(taskId), intentId })
+  await submitIntent(db, { request: continuation(taskId), intentId })
   const claimed = await module.claimPersisted({ intentId })
   module.claimGate.leave(claimed.permit)
   const context = createTaskExecutionContext({ intentId, token: claimed.token, persistence })

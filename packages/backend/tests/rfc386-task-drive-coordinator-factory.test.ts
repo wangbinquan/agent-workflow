@@ -68,6 +68,7 @@ import { mintSequenceRun } from './helpers/rfc374Fixtures'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
+import { submitContinuation } from './helpers/continuationAdmission'
 
 type Bundle = ReturnType<ReturnType<typeof taskBundleInput>['compose']>
 const homes: string[] = []
@@ -456,7 +457,7 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
         const seeded = await seedBundleTask(harness, appHome),
           successorId = ulid()
         fixture.schedulerDriver.drive = async () => {
-          await bundle.persistence.intents.submitContinuation({
+          await submitContinuation(harness.db, {
             taskId: seeded.taskId,
             intentId: successorId,
             kind: 'gate-continuation',

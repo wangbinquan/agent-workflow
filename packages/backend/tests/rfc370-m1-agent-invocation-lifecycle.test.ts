@@ -128,7 +128,6 @@ async function execute(
     find: async () => null,
     run,
     adopt: unavailable,
-    cancel: unavailable,
     observing: () => false,
   }
   const api = {

@@ -218,7 +218,6 @@ export interface TaskWorkflowSyncDependencies {
     context?: TaskCommandContext | null,
   ) => Promise<void>
   readonly now?: () => number
-  readonly id?: () => string
 }
 
 /** The retry's dependency surface (RFC-359 AC-1 cut 9: the resume and the child cancel are two ports). */

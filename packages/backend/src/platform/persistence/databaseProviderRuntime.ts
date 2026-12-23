@@ -487,7 +487,6 @@ interface PrepareDatabaseProviderRuntimeOptions extends ResolveDatabaseProviderR
   readonly sqliteOptions: Omit<OpenDbOptions, 'path'>
   readonly beforeSqliteOpen?: () => void | Promise<void>
   readonly requireUpgradeLock: () => void | Promise<void>
-  readonly advancePointer: () => void | Promise<void>
   /** RFC-716: the injected pre-migration copy (see `PreMigrationCopyRequest`). */
   readonly preMigrationCopy?: PreMigrationCopyPort
 }

@@ -283,11 +283,11 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     expect([...index.rootNodeIds]).toEqual(['outer', 'root'])
     expect(index.wrapper('outer', 'wrapper-loop').directNodeIds).toEqual(['inner', 'leaf-a'])
     expect(index.wrapper('inner', 'wrapper-git').directNodeIds).toEqual(['leaf-b'])
-    expect(index.pathOf('leaf-b')).toEqual([
+    expect(index.wrapper('inner', 'wrapper-git').path).toEqual([
       { wrapperId: 'outer', kind: 'wrapper-loop' },
       { wrapperId: 'inner', kind: 'wrapper-git' },
     ])
-    expect(index.scopeOf('leaf-b')).toBe('inner')
+    expect(index.parentOf.get('leaf-b')).toBe('inner')
     expect(Object.isFrozen(index)).toBe(true)
     expect(Object.isFrozen(index.wrapper('outer', 'wrapper-loop'))).toBe(true)
     expect(Object.isFrozen(index.wrapper('outer', 'wrapper-loop').directNodeIds)).toBe(true)

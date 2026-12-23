@@ -296,13 +296,14 @@ describe('ScipIndexCache (F-02/F-15)', () => {
         return { ok: true, scipBytes: FIXTURE }
       },
     })
-    await cache.get({
+    const root = {
       taskId: 't1',
       repoKey: '',
       snapshot: 'd1',
-      indexerId: 'scip-typescript',
+      indexerId: 'scip-typescript' as const,
       indexTarget: '/root',
-    })
+    }
+    await cache.get(root)
     await cache.get({
       taskId: 't1',
       repoKey: 'vendor/lib',
@@ -310,8 +311,8 @@ describe('ScipIndexCache (F-02/F-15)', () => {
       indexerId: 'scip-typescript',
       indexTarget: '/sub',
     })
-    expect(seen).toEqual(['/root', '/sub']) // second repo built its own graph
-    expect(cache.stats().entries).toBe(2)
+    await cache.get(root)
+    expect(seen).toEqual(['/root', '/sub']) // second repo built its own graph, the first one kept its own
   })
 })
 
@@ -351,8 +352,10 @@ describe('ScipIndexCache — weight eviction and oversize refusal (P1-9⑥)', ()
     const b = await cache.get({ ...base, snapshot: 'd2' })
     expect(b.ok).toBe(true)
     // total 1200 > 1000 budget → the older d1 entry was evicted, d2 kept
-    expect(cache.stats().entries).toBe(1)
-    expect(cache.stats().totalWeight).toBeLessThanOrEqual(1000)
+    await cache.get({ ...base, snapshot: 'd2' })
+    expect(which).toBe(2)
+    await cache.get({ ...base, snapshot: 'd1' })
+    expect(which).toBe(3)
   })
 
   test('a single index above the byte cap is refused, not cached', async () => {
@@ -360,16 +363,15 @@ describe('ScipIndexCache — weight eviction and oversize refusal (P1-9⑥)', ()
       probeIndexer: availableProbe,
       runIndexer: async () => ({ ok: true, scipBytes: new Uint8Array(65 * 1024 * 1024) }),
     })
-    const res = await cache.get({
+    const q = {
       taskId: 't1',
       repoKey: '',
       snapshot: 'd1',
-      indexerId: 'scip-typescript',
+      indexerId: 'scip-typescript' as const,
       indexTarget: '/wt',
-    })
-    expect(res.ok).toBe(false)
-    if (!res.ok) expect(res.reason).toBe('index-oversized')
-    expect(cache.stats().entries).toBe(0)
+    }
+    expect(await cache.get(q)).toEqual({ ok: false, reason: 'index-oversized' })
+    expect(await cache.get(q)).toEqual({ ok: false, reason: 'indexer-cooldown' })
   })
 })
 

@@ -23,6 +23,7 @@ import { createDrizzleTaskArchiveMaintenanceCommand } from '@/modules/task-execu
 import { executeTaskImageArchive } from '@/modules/task-execution/composition/taskImageArchive'
 import { retainWorkVolumeWriter } from '@/platform/crewstation/workVolumeWriters'
 import { objectFixture } from './helpers/rfc370Objects'
+import { readHostedArchiveText } from './helpers/hostedArchiveText'
 import { describeEachProvider } from './helpers/eachProvider'
 
 describeEachProvider('RFC-370 durable task archive', (harness) => {
@@ -65,7 +66,6 @@ describeEachProvider('RFC-370 durable task archive', (harness) => {
     const reopen = () =>
       createHostedTaskArchiveContent({
         db,
-        objects: f.objects,
         fence,
         sources,
         publications: journal.publications,
@@ -105,6 +105,7 @@ describeEachProvider('RFC-370 durable task archive', (harness) => {
       db,
       f,
       reopen,
+      readText: (path: string) => readHostedArchiveText(db, f.objects, path),
       journal,
       abandoned,
       /** Makes a task's source an existing immutable object (a task artifact). */
@@ -153,20 +154,17 @@ describeEachProvider('RFC-370 durable task archive', (harness) => {
     expect(result.archived).toHaveLength(1)
     expect([...result.archived[0]!.taskIds].sort()).toEqual(['child', 'parent'])
     expect(await readTaskFixtures(f.db)).toHaveLength(0)
-    const second = f.reopen()
     const root = 'cs-archive:tasks/parent'
-    expect(JSON.parse(await second.readText(`${root}/manifest.json`)).rows.node_run_events).toBe(
-      2001,
-    )
-    const events = (await second.readText(`${root}/db/node_run_events.jsonl`))
+    expect(JSON.parse(await f.readText(`${root}/manifest.json`)).rows.node_run_events).toBe(2001)
+    const events = (await f.readText(`${root}/db/node_run_events.jsonl`))
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line))
     expect(events).toHaveLength(2001)
     expect(new Set(events.map((event) => event.payload)).size).toBe(2001)
-    expect(await second.readText(`${root}/runs/parent/node/prompt.md`)).toBe('task file parent')
-    expect(await second.readText(`${root}/runs/child/node/prompt.md`)).toBe('task file child')
-    expect(await second.readText(`${root}/db/node_execution_event_sources.jsonl`)).toContain(
+    expect(await f.readText(`${root}/runs/parent/node/prompt.md`)).toBe('task file parent')
+    expect(await f.readText(`${root}/runs/child/node/prompt.md`)).toBe('task file child')
+    expect(await f.readText(`${root}/db/node_execution_event_sources.jsonl`)).toContain(
       'cs:event:1',
     )
     // 2026-10-19 hosted acceptance (user decision): archiving releases each
@@ -174,7 +172,7 @@ describeEachProvider('RFC-370 durable task archive', (harness) => {
     // project's PVC quota with no task left to close it.
     expect(f.abandoned).toEqual(['parent'])
     f.f.tamper('body')
-    await expect(second.readText(`${root}/manifest.json`)).rejects.toThrow('content-mismatch')
+    await expect(f.readText(`${root}/manifest.json`)).rejects.toThrow('content-mismatch')
   })
 
   test('lost publication reply keeps online rows until cold recovery sees the complete archive', async () => {
@@ -214,7 +212,7 @@ describeEachProvider('RFC-370 durable task archive', (harness) => {
     )
     await recovery.recover({ ...second.locations!, now: 101 * 86400_000 })
     expect(await readTaskFixtures(f.db)).toHaveLength(0)
-    expect(await second.readText('cs-archive:tasks/parent/runs/child/node/prompt.md')).toBe(
+    expect(await f.readText('cs-archive:tasks/parent/runs/child/node/prompt.md')).toBe(
       'task file child',
     )
   })
@@ -227,7 +225,7 @@ describeEachProvider('RFC-370 durable task archive', (harness) => {
     await binding.content.move('cs-archive:runs/parent', 'cs-archive:tasks/.tmp-parent/runs/parent')
     expect(f.f.stored.size).toBe(stored)
     expect(f.f.activeReferences(object.id)).toBe(2)
-    expect(await binding.readText('cs-archive:tasks/.tmp-parent/runs/parent/node/prompt.md')).toBe(
+    expect(await f.readText('cs-archive:tasks/.tmp-parent/runs/parent/node/prompt.md')).toBe(
       'task file parent',
     )
     expect(await binding.content.list('cs-archive:tasks/.tmp-parent/runs')).toEqual(['parent'])

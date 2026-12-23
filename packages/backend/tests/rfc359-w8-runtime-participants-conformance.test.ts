@@ -134,6 +134,7 @@ import { DW_ORCHESTRATOR_NODE_ID } from '@/modules/task-execution/domain/dynamic
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { submitContinuation } from './helpers/continuationAdmission'
 
 const INFRASTRUCTURE = resolve(
   import.meta.dir,
@@ -501,7 +502,7 @@ describeEachProvider('RFC-359 W8 —— runtime 参与者双引擎对拍', (harn
       execution = await createEachProviderTaskExecution(harness, { appHome }, userId)
       const intentId = ulid()
       const now = Date.now()
-      await execution.persistence.intents.submitContinuation({
+      await submitContinuation(db, {
         taskId,
         intentId,
         kind: 'launch',

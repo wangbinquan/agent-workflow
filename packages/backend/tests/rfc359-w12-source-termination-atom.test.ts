@@ -40,7 +40,10 @@ import {
 import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { testTaskExecutionModule as taskExecutionModule } from './helpers/taskExecutionModule'
+import {
+  forgetAttachedDrivers,
+  testTaskExecutionModule as taskExecutionModule,
+} from './helpers/taskExecutionModule'
 import { prunePolicyOf } from './helpers/terminalWorkspacePrune'
 
 const scopedSpies = useScopedSpy()
@@ -180,7 +183,7 @@ afterEach(() => {
   for (const restore of restores.splice(0).reverse()) restore()
   releaseTestPumps()
   usePrunePolicy(neverPruneTerminalWorkspaces)
-  taskExecutionModule.resetForTesting()
+  forgetAttachedDrivers(taskExecutionModule)
 })
 
 function effect(kind: TaskSourceTerminationEffectInput['kind'] = 'fence-closed') {

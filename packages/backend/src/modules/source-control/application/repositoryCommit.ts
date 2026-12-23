@@ -307,34 +307,6 @@ export async function commitPreparedRepository(input: {
       }
 }
 
-export async function updateRepositoryRef(input: {
-  repoPath: string
-  ref: string
-  commitSha?: string
-  runGit?: RepositoryGit
-  gitOptions?: Parameters<RepositoryGit>[2]
-}): Promise<{ ok: true } | { ok: false; error: string }> {
-  const runGit = input.runGit ?? defaultRunGit
-  const result = await runGit(
-    input.repoPath,
-    input.commitSha === undefined
-      ? ['update-ref', '-d', input.ref]
-      : ['update-ref', input.ref, input.commitSha],
-    input.gitOptions,
-  )
-  return result.exitCode === 0
-    ? { ok: true }
-    : {
-        ok: false,
-        error: describeFailure(
-          'git ref update failed',
-          result.stderr,
-          result.stdout,
-          result.exitCode,
-        ),
-      }
-}
-
 /** Preview the exact candidate tree with a disposable index; the live index is untouched. */
 type CommitPreviewResult =
   | { ok: true; diff: string; receipt: CommitExclusionReceipt }

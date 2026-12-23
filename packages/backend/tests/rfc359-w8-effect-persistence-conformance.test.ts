@@ -67,6 +67,7 @@ import {
   type OwnershipToken,
 } from '@/modules/task-execution/domain/ownership'
 import { describeEachProvider } from './helpers/eachProvider'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
@@ -100,7 +101,6 @@ interface Fixture {
   readonly effects: TaskExecutionEffectPersistence
   readonly familyKey: string
   readonly slotPathJson: string
-  reset(): void
 }
 
 async function seed(db: PersistenceDb, unprepared = false): Promise<Fixture> {
@@ -170,7 +170,7 @@ async function seed(db: PersistenceDb, unprepared = false): Promise<Fixture> {
     persistence,
   })
   const intentId = `intent_${ulid()}`
-  await persistence.intents.submit({ request: continuation(taskId), intentId })
+  await submitIntent(db, { request: continuation(taskId), intentId })
   const claimed = await module.claimPersisted({ intentId })
   module.claimGate.leave(claimed.permit)
   // 上下文只是为了与生产同形；本文件所有调用都显式传 token。
@@ -189,7 +189,6 @@ async function seed(db: PersistenceDb, unprepared = false): Promise<Fixture> {
       stableActionOrdinal: 'w8-conformance',
     }),
     slotPathJson,
-    reset: () => module.resetForTesting(),
   }
 }
 
@@ -278,7 +277,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     expect(
       await fixture.effects.readLineage({ taskId: fixture.taskId, intentId: `missing_${ulid()}` }),
     ).toBeNull()
-    fixture.reset()
   })
 
   test('nextOperationGeneration / planCodeHostAttempt：空账本 0，结算后按 watermark 前进', async () => {
@@ -310,7 +308,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
       operationGeneration: 1,
       retryAuthority: 'none',
     })
-    fixture.reset()
   })
 
   test('planCodeHostAttempt：retry-authorized 的在飞代重用同一代与同一授权', async () => {
@@ -337,7 +334,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     )
     expect(second.effectId).toBe(prepared.effectId)
     expect(second.attemptNo).toBe(2)
-    fixture.reset()
   })
 
   test('prepareAndAcquire：陈旧 token / 错代 / 身份复用 / 资源占用各自的错误码', async () => {
@@ -377,8 +373,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
       ),
     )
     expect(codeOf(conflict)).toBe('task-execution-resource-conflict')
-    fixture.reset()
-    other.reset()
   })
 
   test('settle：succeeded 释放围栏、落 watermark，outcome-unknown 入参被拒', async () => {
@@ -459,7 +453,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
       }),
     )
     expect(again).toBeInstanceOf(Error)
-    fixture.reset()
   })
 
   test('settle：recovery-required 保留围栏并留在未结算集合里', async () => {
@@ -493,7 +486,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     expect(fences[0]!.releasedAt).toBeNull()
     expect(await fixture.effects.unresolvedEffectIds(fixture.taskId)).toEqual([prepared.effectId])
     expect(await fixture.effects.unreapedProcessCode(fixture.taskId)).toBeNull()
-    fixture.reset()
   })
 
   test('settle：陈旧 token 被 owner 围栏拒绝', async () => {
@@ -510,7 +502,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
       }),
     )
     expect(codeOf(fenced)).toBe('task-execution-stale-owner')
-    fixture.reset()
   })
 
   test('settle：receipt 超过 64 KiB 被拒且整笔回滚', async () => {
@@ -538,7 +529,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
         .where(eq(taskExecutionEffectAttempts.id, prepared.attemptId))
     )[0]!
     expect(attempt.state).toBe('acting')
-    fixture.reset()
   })
 
   test('settleCodeHostNode：投影输出并按事务内 CAS 迁移 node_run', async () => {
@@ -572,7 +562,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     expect(outputs.map((row) => [row.portName, row.content])).toEqual([
       ['pr_url', 'https://example.invalid/pr/12'],
     ])
-    fixture.reset()
   })
 
   test('settleCodeHostNode：已终态的 node_run 拒绝被覆写，整笔回滚（gap 03）', async () => {
@@ -621,7 +610,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
         .where(eq(taskExecutionEffects.id, prepared.effectId))
     )[0]!
     expect(effect.state).toBe('open')
-    fixture.reset()
   })
 
   test('settleCodeHostNode：不存在的 node_run 让整笔失败（gap 03）', async () => {
@@ -655,7 +643,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
         .where(eq(taskExecutionEffects.id, prepared.effectId))
     )[0]!
     expect(effect.state).toBe('open')
-    fixture.reset()
   })
 
   test('settleWorkspacePreparation：任务列 / 仓库行 / 空间目录 / prep node_run 同笔落库', async () => {
@@ -741,7 +728,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     const prep = (await db.select().from(nodeRuns).where(eq(nodeRuns.id, fixture.prepRunId)))[0]!
     expect(prep.status).toBe('done')
     expect(prep.finishedAt).toBe(finishedAt)
-    fixture.reset()
   })
 
   test('settleWorkspacePreparation：prep node_run 已终态时整笔回滚', async () => {
@@ -789,7 +775,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     expect(
       await db.select().from(taskSpaceNodes).where(eq(taskSpaceNodes.taskId, fixture.taskId)),
     ).toEqual(beforeSpaces)
-    fixture.reset()
   })
 
   test('recordProcessSpawn：写 spawn 回执并投影到 node_run', async () => {
@@ -825,7 +810,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     expect(run.spawnBinaryPath).toBe('/usr/local/bin/opencode')
     expect(run.spawnLaunchNonce).toBe('nonce-w8')
     expect(run.runtimeParamsJson).toBe(JSON.stringify({ model: 'w8' }))
-    fixture.reset()
   })
 
   test('recordProcessSpawn：attempt 非 acting / node_run 不存在都被拒且不留痕', async () => {
@@ -874,7 +858,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
       }),
     )
     expect(codeOf(settledAttempt)).toBe('task-execution-stale-owner')
-    fixture.reset()
   })
 
   test('settleGateRollback：completed 结算并按成功集合改写来源 node_run', async () => {
@@ -914,7 +897,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
         .where(eq(taskExecutionEffects.id, prepared.effectId))
     )[0]!
     expect(effect.state).toBe('succeeded')
-    fixture.reset()
   })
 
   test('settleGateRollback：threw 走 recovery-required，来源行不动', async () => {
@@ -943,7 +925,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     expect(attempt.failureCode).toBe('human-gate-workspace-rollback-threw')
     const run = (await readNodeRunFixtures(db, { id: fixture.runId }))[0]!
     expect(run.rolledBack ?? false).toBe(false)
-    fixture.reset()
   })
 
   test('settleGateRollback：来源行缺失时整笔回滚', async () => {
@@ -980,7 +961,6 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
     expect(effect.state).toBe('open')
     const run = (await readNodeRunFixtures(db, { id: fixture.runId }))[0]!
     expect(run.rolledBack ?? false).toBe(false)
-    fixture.reset()
   })
 
   test('owner 围栏：effect 写入按统一原语推进 owner revision', async () => {
@@ -1016,6 +996,5 @@ describeEachProvider('RFC-359 W8 —— effect 账本端口双引擎对拍', (ha
         .where(eq(taskExecutionOwners.taskId, fixture.taskId))
     )[0]!
     expect(afterSettle.revision).toBe(before.revision + 2)
-    fixture.reset()
   })
 })

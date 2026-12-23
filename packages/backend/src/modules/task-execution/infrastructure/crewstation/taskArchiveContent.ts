@@ -2,7 +2,6 @@ import { contentRefColumns } from '@/platform/content/contentStore'
 import {
   createContentPublicationLedger,
   readContentObject,
-  readDatabaseContent,
 } from '@/platform/content/infrastructure/contentStore'
 // RFC-370 v3 V6 — hosted task archive content over the neutral object journal.
 // The archive index is `hosted_task_archive_entries` (path -> ordered object
@@ -23,10 +22,7 @@ import {
   hostedArchiveSource as sourceOf,
 } from '@/platform/content/locations/hostedArchive'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
-import type {
-  CrewStationStreamObjectStorage,
-  HostedStoredObject,
-} from '@/platform/crewstation/objectStorage'
+import type { HostedStoredObject } from '@/platform/crewstation/objectStorage'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
@@ -64,7 +60,6 @@ const partKey = () => `part:${crypto.randomUUID()}`
 export function createHostedTaskArchiveContent(input: {
   readonly db: PersistenceDb
   readonly fence: CrewStationMutationFence
-  readonly objects: Pick<CrewStationStreamObjectStorage, 'open'>
   readonly publications: HostedObjectPublications
   readonly sources: HostedArchiveSources
   /** Each archived task's own volume (Source Control's hosted workspaces). */
@@ -73,7 +68,7 @@ export function createHostedTaskArchiveContent(input: {
     abandon(taskId: string): Promise<void>
   }
   readonly now?: () => number
-}): TaskArchiveContentBinding & { readText(reference: string): Promise<string> } {
+}): TaskArchiveContentBinding {
   const session = databaseSessionFor(input.db)
   const now = input.now ?? Date.now
   const write = <T>(operation: (tx: PersistenceDb) => Promise<T>): Promise<T> => {
@@ -338,35 +333,6 @@ export function createHostedTaskArchiveContent(input: {
         for (const taskId of taskIds)
           if ((await input.workspaces.find(taskId)) !== null) await input.workspaces.abandon(taskId)
       },
-    },
-    async readText(reference) {
-      const row = await find(normalized(reference))
-      if (!row) throw new Error('hosted-archive-file-missing')
-      if (row.kind !== 'file') throw new Error('hosted-archive-not-file')
-      const chunks = []
-      for (const part of await partsOf(input.db, row.path)) {
-        const ref = contentRefColumns.decode(part.contentRefJson, part.contentInlineBytes)
-        if (ref === null) throw new Error('hosted-archive-content-missing')
-        if (ref.kind === 'object') {
-          if (
-            ref.location.codec !== 'hosted-object-id' ||
-            typeof ref.location.value !== 'string' ||
-            ref.sha256 === null ||
-            ref.size === null
-          )
-            throw new Error('hosted-archive-object-reference-invalid')
-          chunks.push(
-            await new Response(
-              await input.objects.open({
-                id: ref.location.value,
-                sha256: ref.sha256,
-                size: ref.size,
-              }),
-            ).text(),
-          )
-        } else chunks.push(new TextDecoder().decode(await readDatabaseContent(input.db, ref)))
-      }
-      return chunks.join('')
     },
   }
 }

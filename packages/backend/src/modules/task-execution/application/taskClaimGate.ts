@@ -120,15 +120,6 @@ export class TaskClaimGate {
     this.paused = false
   }
 
-  /** Test isolation only; a production daemon never reopens after shutdown. */
-  resetForTesting(): void {
-    if (this.permits.size !== 0) throw new Error('cannot reset a non-idle claim gate')
-    this.sealed = false
-    this.paused = false
-    this.idleWaiters.clear()
-    this.tokenWaiters.clear()
-  }
-
   async awaitIdle(): Promise<void> {
     if (this.permits.size === 0) return
     await new Promise<void>((resolve) => this.idleWaiters.add(resolve))

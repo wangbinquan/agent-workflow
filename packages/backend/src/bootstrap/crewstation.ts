@@ -307,7 +307,7 @@ export async function composeCrewStationProfile(
     selections: {
       // RFC-432: session-scoped selections — closures over the objects this profile built.
       contentStore: () => contentStore,
-      taskInputFiles: composeCrewStationTaskInputFiles({ db, objects, publications }),
+      taskInputFiles: composeCrewStationTaskInputFiles({ db, publications }),
       databaseBackup: () => databaseBackup,
       archivedNodeEvents,
       runtimeInventoryContent: composeStreamTaskRuntimeInventoryContent(),

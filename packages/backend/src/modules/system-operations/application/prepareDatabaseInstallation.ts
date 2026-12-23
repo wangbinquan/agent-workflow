@@ -3,10 +3,9 @@
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import type { DatabaseConfigurationPort } from './ports/databaseConfiguration'
 import type { DatabaseInstallationPort } from './ports/databaseInstallation'
-import {
-  digestGenerationPayload,
-  type DatabaseGenerationBootstrapCandidate,
-  type DatabaseGenerationPayload,
+import type {
+  DatabaseGenerationBootstrapCandidate,
+  DatabaseGenerationPayload,
 } from '@/platform/persistence/generationValidation'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 
@@ -61,30 +60,6 @@ export async function prepareDatabaseInstallation<TPrepared>(options: {
     await effects.requireUpgradeLock()
   }
 
-  const advancePointer = async (original: DatabaseGenerationBootstrapCandidate) => {
-    if (original.kind === 'current') return
-    const current = await readCandidate()
-    const payload = candidatePayload(current)
-    const next = {
-      ...original.payload,
-      schemaDigest: options.contract.digest,
-      ...(original.kind === 'operation-recovery'
-        ? { manifestDigest: original.recoveryManifestDigest }
-        : {}),
-    }
-    if (digestGenerationPayload(payload) === digestGenerationPayload(next)) return
-    if (
-      current.kind === 'current' ||
-      current.pointerDigest !== original.pointerDigest ||
-      (original.kind === 'operation-recovery' &&
-        (current.kind !== 'operation-recovery' ||
-          current.recoveryManifestDigest !== original.recoveryManifestDigest))
-    ) {
-      throw new Error('database generation changed during schema preparation')
-    }
-    await effects.writeGeneration(next)
-  }
-
   try {
     if (candidate.kind !== 'current' || needsCopyRecovery) await requireUpgradeLock()
     if (
@@ -133,7 +108,6 @@ export async function prepareDatabaseInstallation<TPrepared>(options: {
       config,
       candidate,
       requireUpgradeLock,
-      advancePointer: () => advancePointer(candidate),
     })
   } finally {
     await effects.releaseUpgradeLock()

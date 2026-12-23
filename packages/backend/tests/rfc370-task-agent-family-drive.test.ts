@@ -32,6 +32,7 @@ import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence
 import { MemoryIsolationFactory, MemoryIsolationStore } from './helpers/isolationWorkspace'
 import { createNodeStatusEvents } from '../src/modules/task-execution/infrastructure/nodeStatusEvents'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { submitContinuation } from './helpers/continuationAdmission'
 
 function unselected(): never {
   throw new Error('selected compile rejection must precede physical execution')
@@ -174,7 +175,7 @@ describeEachProvider('RFC-370 complete Task family in real provider drives', (ha
         )
         const intentId = ulid(),
           now = Date.now()
-        await execution.persistence.intents.submitContinuation({
+        await submitContinuation(db, {
           taskId,
           intentId,
           kind: 'launch',

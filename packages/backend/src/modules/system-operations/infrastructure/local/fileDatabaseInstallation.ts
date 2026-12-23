@@ -9,7 +9,6 @@ import {
   prepareDatabaseProviderRuntime,
   type ResolveDatabaseProviderRuntimeOptions,
 } from '@/platform/persistence/databaseProviderRuntime'
-import { writeDatabaseGenerationAtomic } from '@/platform/persistence/generationStore'
 import {
   resolvePostgresqlAdditiveRowBridge,
   type PostgresqlMigrationHistory,
@@ -34,9 +33,6 @@ export interface DatabaseSchemaUpgradeOptions extends ResolveDatabaseProviderRun
   readonly readConfig: DatabaseConfigurationPort['read']
   readonly writeConfig: DatabaseConfigurationPort['write']
   readonly history?: PostgresqlMigrationHistory
-  /** File-commit fault seams; production keeps the durable writer defaults. */
-  readonly beforePointerReplaceForTest?: () => void
-  readonly afterPointerReplaceForTest?: () => void
 }
 
 export function createFileDatabaseInstallation(
@@ -52,13 +48,6 @@ export function createFileDatabaseInstallation(
       resolvePostgresqlAdditiveRowBridge(options.history, input).source,
     listMigrations: () => controlPlane.list(),
     readMigration: (operationId) => controlPlane.readManifest(operationId),
-    writeGeneration: (payload) =>
-      writeDatabaseGenerationAtomic({
-        pointerPath: options.generationPointerPath,
-        payload,
-        beforeReplaceForTest: options.beforePointerReplaceForTest,
-        afterReplaceForTest: options.afterPointerReplaceForTest,
-      }),
     requireUpgradeLock() {
       if (options.lock === undefined && heldLock === undefined)
         heldLock = acquireLock(options.lockPath)

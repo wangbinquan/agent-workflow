@@ -11,9 +11,12 @@
 //     `terminalizeTaskExecutionIntentsInTx`，缺口关闭。
 //
 // 同步事务面已经清零（账本 `rfc359-sync-transaction-highwater.test.ts`）：`releaseAfterStop` / `releaseRecovered` /
-// `revokeOldDaemon` 在 W8 离开同步 store，`revokeExact` 的事务包装在 W10 去掉（单语句 CAS 本就原子），`sqliteTaskOwnership.ts`
+// `revokeOldDaemon` 在 W8 离开同步 store，撤销 owner 的事务包装在 W10 去掉（单语句 CAS 本就原子），`sqliteTaskOwnership.ts`
 // 随后删除。写手用的 owner 围栏是 `ownedTaskExecution.ts` 的 `fenceTaskWrite`；带回调的 `withOwnedTaskWrite` 随它唯一的
 // 调用方（旧的任务状态写点）在 RFC-733 删除。
+//
+// `revokeOldDaemon` / `releaseRecovered` 只有守护进程启动时的接管（`taskExecutionRecovery.ts`）用，所以只在这个类上，
+// 不在端口上（RFC-735）。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
@@ -32,7 +35,10 @@ import {
   createOwnershipToken,
   decideOwnerTransition,
   refreshOwnershipToken,
+  type ExclusiveDaemonLockProof,
   type OwnerSnapshot,
+  type OwnershipTuple,
+  type VerifiedTakeoverProof,
 } from '../domain/ownership'
 import { terminalizeTaskExecutionIntentsInTx } from './taskExecutionIntentTerminalPersistence'
 
@@ -94,13 +100,21 @@ export async function hasUnresolvedTaskEffectsInTx(
   return holds[0] !== undefined
 }
 
+/** The release of an owner whose daemon is gone, after its writers are proven stopped. */
+export interface RecoveredOwnerRelease {
+  readonly owner: OwnershipTuple
+  readonly expectedRevision: number
+  readonly proof: VerifiedTakeoverProof
+  readonly now: number
+}
+
 /** A durable continuation may survive its daemon. Requeue only the exact
  * claimed intent, after the caller has verified its business checkpoint and
  * every old writer. The successor still acquires a new ordinary owner epoch;
  * neither a recovery receipt nor a stale worker can revive the old token. */
 export async function releaseRecoveredOwnerInTx(
   tx: PersistenceTx,
-  input: Parameters<TaskOwnershipPersistence['releaseRecovered']>[0] & {
+  input: RecoveredOwnerRelease & {
     readonly preserveIntentId?: string
   },
 ): Promise<OwnerSnapshot> {
@@ -174,7 +188,7 @@ export async function releaseRecoveredOwnerInTx(
  * RFC-359 W10 —— 撤销**精确** owner 元组的事务内参与者。
  *
  * 判据是一条 `UPDATE … WHERE (taskId + ownerId + 世代 + epoch + 期望 revision + state='claimed')
- * RETURNING *`：单语句自带原子性，赢/输由 CAS 自己裁决，所以它既能独立跑（`revokeExact` 直接把
+ * RETURNING *`：单语句自带原子性，赢/输由 CAS 自己裁决，所以它既能独立跑（`revokeOldDaemon` 直接把
  * 客户端当句柄传进来），也能被更大的原子在自己的事务里调用（源终止把「围栏 + 撤销 owner +
  * intent 终态化 + node_run 取消」并成一笔）。合一前后者只有 bun:sqlite 专属的同步孪生
  * `sqliteTaskOwnership.ts#revokeExactTx` 一条路，PostgreSQL 侧只能在
@@ -183,12 +197,7 @@ export async function releaseRecoveredOwnerInTx(
 export async function revokeExactOwnerInTx(
   tx: PersistenceTx,
   input: {
-    readonly owner: Readonly<{
-      taskId: string
-      ownerId: string
-      daemonGeneration: string
-      epoch: number
-    }>
+    readonly owner: OwnershipTuple
     readonly expectedRevision: number
     readonly now: number
     readonly recoveryCode?: string | undefined
@@ -391,17 +400,18 @@ export class DrizzleTaskOwnershipPersistence implements TaskOwnershipPersistence
     })
   }
 
-  async revokeExact(input: Parameters<TaskOwnershipPersistence['revokeExact']>[0]) {
-    // 单语句 CAS：没有事务包装，客户端本身就是句柄（见 `revokeExactOwnerInTx` 头注释）。
-    return await revokeExactOwnerInTx(this.db, input)
-  }
-
-  async revokeOldDaemon(input: Parameters<TaskOwnershipPersistence['revokeOldDaemon']>[0]) {
+  async revokeOldDaemon(input: {
+    readonly owner: OwnershipTuple
+    readonly expectedRevision: number
+    readonly lockProof: ExclusiveDaemonLockProof
+    readonly now: number
+  }) {
     assertExclusiveDaemonLockProof(input.lockProof)
     if (input.lockProof.daemonGeneration === input.owner.daemonGeneration) {
       throw new Error('new-daemon revoke requires a successor daemon generation')
     }
-    return await this.revokeExact({
+    // 单语句 CAS：没有事务包装，客户端本身就是句柄（见 `revokeExactOwnerInTx` 头注释）。
+    return await revokeExactOwnerInTx(this.db, {
       owner: input.owner,
       expectedRevision: input.expectedRevision,
       now: input.now,
@@ -496,7 +506,7 @@ export class DrizzleTaskOwnershipPersistence implements TaskOwnershipPersistence
     })
   }
 
-  async releaseRecovered(input: Parameters<TaskOwnershipPersistence['releaseRecovered']>[0]) {
+  async releaseRecovered(input: RecoveredOwnerRelease) {
     return databaseSessionFor(this.db).serializable((tx) => releaseRecoveredOwnerInTx(tx, input))
   }
 

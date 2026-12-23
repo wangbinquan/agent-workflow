@@ -231,10 +231,9 @@ test('one shared registry hot-applies in place without stale task seeds undoing 
   const releaseQueued = await queued
   expect(engine.getTaskFanoutSem('task', 2)).toBe(fanout)
   engine.gcTaskFanoutSem('task')
-  expect(engine.taskFanoutPoolCount()).toBe(1)
+  expect(engine.getTaskFanoutSem('task', 2)).toBe(fanout)
   releaseQueued()
   release()
   engine.gcTaskFanoutSem('task')
-  expect(engine.taskFanoutPoolCount()).toBe(0)
   expect(engine.getTaskFanoutSem('task', 2)).not.toBe(fanout)
 })

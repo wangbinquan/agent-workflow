@@ -27,8 +27,6 @@ export interface TaskReviewMutationQueueInstance extends TaskReviewMutationQueue
   reserve(taskId: string): <T>(fn: () => Promise<T>) => Promise<T>
   /** Join `taskId`'s queue now and run `fn` when its turn comes. */
   run<T>(taskId: string, fn: () => Promise<T>): Promise<T>
-  /** Whether `taskId` has a queue entry (tests observe a held queue). */
-  hasTask(taskId: string): boolean
 }
 
 /** RFC-711: one per application (the task-execution package); tests build their own. */
@@ -141,6 +139,5 @@ export function createTaskReviewMutationQueue(): TaskReviewMutationQueueInstance
     ): Promise<T> => serializeAfterTaskLookup(lookup, mutation),
     reserve: reserveTaskReviewMutationSlot,
     run: withTaskReviewMutationLock,
-    hasTask: (taskId: string): boolean => taskTails.has(taskId),
   }
 }

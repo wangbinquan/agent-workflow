@@ -207,15 +207,4 @@ export class InMemoryTaskRuntimeRegistry {
     if (cause.length === 0) throw new Error('abortAll requires an explicit shutdown reason')
     return this.activeTokens().map((token) => this.requestStop(token, cause))
   }
-
-  clearForTesting(): void {
-    for (const entry of [...this.entries.values()]) {
-      this.release({ token: entry.token, controller: entry.controller })
-      this.settle(entry.token)
-    }
-    this.entries.clear()
-    this.taskIndex.clear()
-    this.completed.clear()
-    this.stopTombstones.clear()
-  }
 }

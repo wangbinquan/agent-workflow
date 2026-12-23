@@ -30,12 +30,3 @@ export interface AcceptedHumanGateDecision {
   readonly continuationRef: string
   readonly eventRefs: readonly TaskExecutionPostCommitEventRef[]
 }
-
-/**
- * Named cross-context atom. Implementations commit the task transition,
- * continuation admission, optional rollback effect and committed-event rows in
- * one provider-private transaction.
- */
-export interface HumanGateDecisionPersistence {
-  accept(input: AcceptHumanGateDecisionInput): Promise<AcceptedHumanGateDecision>
-}

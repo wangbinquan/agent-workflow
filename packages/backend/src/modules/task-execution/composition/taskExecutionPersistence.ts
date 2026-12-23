@@ -7,8 +7,6 @@ import type { TaskRecoveryEventRowsFactory } from '../application/ports/taskReco
 import { createRunSelectionReader } from '../infrastructure/runSelection/table/reader'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TerminalWorkspacePrunePolicy } from '../domain/terminalWorkspacePrune'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { DatabaseTaskDecisionPersistence } from '../infrastructure/taskDecisionParticipant'
 import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
 import { createRoomWakePersistence } from '../infrastructure/roomWake'
 import { DrizzleTaskExecutionIntentPersistence } from '../infrastructure/taskExecutionIntentPersistence'
@@ -98,7 +96,6 @@ export function createTaskExecutionPersistence(
     runtimeLifecycle,
     intentTerminalization: new DrizzleTaskExecutionIntentTerminalPersistence(db),
     recovery: new DrizzleTaskExecutionRecoveryPersistence(db),
-    humanGateDecisions: new DatabaseTaskDecisionPersistence(databaseSessionFor(db)),
     humanGateLifecycle,
     reads: createTaskExecutionReadModels(
       db,

@@ -130,12 +130,6 @@ export interface NodeExecutionPersistence {
     readonly executionContext?: TaskExecutionContextRef
     readonly now?: number
   }): Promise<void>
-  replaceOutputs(input: {
-    readonly nodeRunId: string
-    readonly outputs: readonly NodeExecutionOutputWrite[]
-    readonly executionContext?: TaskExecutionContextRef
-    readonly now?: number
-  }): Promise<void>
   appendEvent(input: {
     readonly nodeRunId: string
     readonly ts: number

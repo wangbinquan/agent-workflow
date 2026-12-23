@@ -94,11 +94,6 @@ export function createExecutionPermitRegistry(): TaskExecutionPermitRegistry {
     }
   }
 
-  /** Test-only visibility. */
-  function taskWriteLockCount(): number {
-    return locks.size
-  }
-
   // Daemon-wide process-node concurrency budgets (RFC-266 起两池，RFC-269 起**三池**).
   //
   // A "process node" is any node kind that spawns a real child process and so
@@ -258,21 +253,14 @@ export function createExecutionPermitRegistry(): TaskExecutionPermitRegistry {
     }
   }
 
-  /** Test-only visibility. */
-  function taskFanoutPoolCount(): number {
-    return pools.size
-  }
-
   return {
     getTaskWriteSem,
     getTaskQuestionWriteSem,
     gcTaskWriteSem,
-    taskWriteLockCount,
     getNodePoolSemaphore,
     resizeAllNodePools,
     getTaskFanoutSem,
     resizeAllTaskFanoutSems,
     gcTaskFanoutSem,
-    taskFanoutPoolCount,
   }
 }

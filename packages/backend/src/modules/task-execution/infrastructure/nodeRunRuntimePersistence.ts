@@ -112,17 +112,6 @@ export class DrizzleNodeRunRuntimePersistence implements NodeRunRuntimePersisten
     })
   }
 
-  async load(nodeRunId: string) {
-    const { nodeRuns, nodeRunConfigs } = tablesOf(this.db)
-    const rows = await this.db
-      .select(projection(this.db))
-      .from(nodeRuns)
-      .leftJoin(nodeRunConfigs, eq(nodeRunConfigs.nodeRunId, nodeRuns.id))
-      .where(eq(nodeRuns.id, nodeRunId))
-      .limit(1)
-    return rows[0] ?? null
-  }
-
   async findBySessionId(sessionId: string) {
     const { nodeRuns, nodeRunConfigs, nodeRunRuntimeStates } = tablesOf(this.db)
     const rows = await this.db
@@ -133,27 +122,5 @@ export class DrizzleNodeRunRuntimePersistence implements NodeRunRuntimePersisten
       .where(eq(nodeRunRuntimeStates.sessionId, sessionId))
       .limit(1)
     return rows[0] ?? null
-  }
-
-  async freeze(input: Parameters<NodeRunRuntimePersistence['freeze']>[0]): Promise<void> {
-    await withTaskExecutionWrite(this.db, async (tx) => {
-      const { nodeRuns } = tablesOf(tx)
-      const rows = await tx
-        .select({ taskId: nodeRuns.taskId })
-        .from(nodeRuns)
-        .where(eq(nodeRuns.id, input.nodeRunId))
-        .limit(1)
-      const row = rows[0]
-      if (row === undefined) return
-      await fenceTaskWrite(tx, { taskId: row.taskId })
-      await lockNodeRunTaskRootInTx(tx, input.nodeRunId)
-      await writeNodeRunTablesInTx(tx, input.nodeRunId, {
-        config: {
-          runtime: input.runtime,
-          runtimeBinary: input.runtimeBinary,
-          runtimeParamsJson: input.runtimeParamsJson,
-        },
-      })
-    })
   }
 }

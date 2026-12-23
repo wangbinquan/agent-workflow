@@ -635,7 +635,7 @@ describeEachProvider('RFC-248 repo group service', (harness) => {
   })
   const deps = () => ({ store })
 
-  test('D13 删仓守卫：groupsReferencingRepo 去重，detach 摘干净', async () => {
+  test('D13 删仓守卫：groupsReferencingRepo 去重，删仓把它从每个组里摘干净', async () => {
     const g1 = await createRepoGroup(
       deps(),
       {
@@ -663,7 +663,7 @@ describeEachProvider('RFC-248 repo group service', (harness) => {
       },
       null,
     )
-    await createRepoGroup(
+    const g2 = await createRepoGroup(
       deps(),
       {
         name: 'g2',
@@ -681,17 +681,15 @@ describeEachProvider('RFC-248 repo group service', (harness) => {
       },
       null,
     )
-    // RFC-447：服务层的两个转手已删，删仓守卫直接用存储端口的同名方法。
     const refs = await store.groupsReferencingRepo(appRepo)
     expect(refs.map((r) => r.name).sort()).toEqual(['g1', 'g2'])
-    expect(await store.detachRepoFromAllGroups(appRepo)).toBe(3) // g1 两行 + g2 一行
+    await store.deleteCachedRepoAndDetachGroups(appRepo)
     expect([...(await store.groupsReferencingRepo(appRepo))]).toEqual([])
-    const detached = await getRepoGroup(store, g1.id)
-    expect(detached.nodes.every((node) => node.attachment === null)).toBe(true)
-    expect(detached.nodes).toEqual([
+    expect((await getRepoGroup(store, g1.id)).nodes).toEqual([
       { path: '', attachment: null },
       { path: 'compare', attachment: null },
     ])
+    expect((await getRepoGroup(store, g2.id)).nodes).toEqual([{ path: '', attachment: null }])
   })
 })
 

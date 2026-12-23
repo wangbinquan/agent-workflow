@@ -60,6 +60,7 @@ import {
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const APP_HOME = mkdtempSync(join(tmpdir(), 'aw-rfc370-review-context-'))
 afterAll(() => rmSync(APP_HOME, { recursive: true, force: true }))
@@ -162,7 +163,7 @@ async function seedClaimedReviewTask(db: PersistenceDb) {
     persistence,
   })
   const intentId = `intent_${ulid()}`
-  await persistence.intents.submit({ request: launch(taskId), intentId })
+  await submitIntent(db, { request: launch(taskId), intentId })
   const claimed = await module.claimPersisted({ intentId })
   module.claimGate.leave(claimed.permit)
   const context = createTaskExecutionContext({ intentId, token: claimed.token, persistence })

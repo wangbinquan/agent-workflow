@@ -35,10 +35,6 @@ export interface RepositoryCommitPublicationParticipant {
     branch: string
     fallbackRef: string
   }): Promise<string | null>
-  updateRef(input: {
-    ref: string
-    commitSha?: string
-  }): Promise<{ ok: true } | { ok: false; error: string }>
 }
 
 export type RepositoryPublishMode =

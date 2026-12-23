@@ -26,11 +26,11 @@ import {
   decodeLineageSlotPath,
   encodeLineageSlotPath,
 } from '@/modules/task-execution/domain/executionIntent'
-import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { eq } from 'drizzle-orm'
 
 import { describeEachProvider } from './helpers/eachProvider'
+import { submitContinuation } from './helpers/continuationAdmission'
 
 const SNAPSHOT = JSON.stringify({ $schema_version: 2, nodes: [], edges: [] })
 
@@ -142,9 +142,8 @@ describeEachProvider('RFC-359 W58 —— lineage 列为空的任务仍可被 con
   test('submitContinuation 落一行 pending intent，而不是 task-continuation-stale', async () => {
     const db = harness.db
     const taskId = await seedTaskWithoutLineage(db)
-    const intents = new DrizzleTaskExecutionIntentPersistence(db)
 
-    const submitted = await intents.submitContinuation({
+    const submitted = await submitContinuation(db, {
       taskId,
       intentId: `intent_${ulid()}`,
       kind: 'sync-workflow',

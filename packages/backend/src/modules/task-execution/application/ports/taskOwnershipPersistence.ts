@@ -1,11 +1,8 @@
 import type { TaskExecutionIntentKind } from '../../domain/executionIntent'
 import type {
-  ExclusiveDaemonLockProof,
   OwnerSnapshot,
   OwnershipToken,
-  OwnershipTuple,
   VerifiedStopProof,
-  VerifiedTakeoverProof,
   WorkerIdentity,
 } from '../../domain/ownership'
 
@@ -23,18 +20,6 @@ export interface TaskOwnershipPersistence {
     readonly now: number
     readonly leaseMs: number
   }): Promise<OwnershipToken>
-  revokeExact(input: {
-    readonly owner: OwnershipTuple
-    readonly expectedRevision: number
-    readonly now: number
-    readonly recoveryCode?: string
-  }): Promise<OwnerSnapshot>
-  revokeOldDaemon(input: {
-    readonly owner: OwnershipTuple
-    readonly expectedRevision: number
-    readonly lockProof: ExclusiveDaemonLockProof
-    readonly now: number
-  }): Promise<OwnerSnapshot>
   markRecoveryRequired(input: {
     readonly token: OwnershipToken
     readonly expectedRevision: number
@@ -46,12 +31,6 @@ export interface TaskOwnershipPersistence {
     readonly token: OwnershipToken
     readonly intentId: string
     readonly proof: VerifiedStopProof
-    readonly now: number
-  }): Promise<OwnerSnapshot>
-  releaseRecovered(input: {
-    readonly owner: OwnershipTuple
-    readonly expectedRevision: number
-    readonly proof: VerifiedTakeoverProof
     readonly now: number
   }): Promise<OwnerSnapshot>
   read(taskId: string): Promise<OwnerSnapshot | null>

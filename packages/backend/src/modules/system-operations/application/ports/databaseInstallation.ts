@@ -1,10 +1,7 @@
 // RFC-370 A-T2: installation preparation owns the decisions, while the host
 // supplies metadata, locking, copy recovery and provider preparation effects.
 import type { DatabaseConfig } from '@agent-workflow/shared'
-import type {
-  DatabaseGenerationBootstrapCandidate,
-  DatabaseGenerationPayload,
-} from '@/platform/persistence/generationValidation'
+import type { DatabaseGenerationBootstrapCandidate } from '@/platform/persistence/generationValidation'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { DatabaseMigrationManifest } from '../../domain/databaseMigration'
 import type { DatabaseMigrationStatusView } from '../databaseMigrationControlPlane'
@@ -30,7 +27,6 @@ export interface DatabaseInstallationPort<TPrepared> {
   readMigration(
     operationId: string,
   ): DatabaseMigrationManifest | null | Promise<DatabaseMigrationManifest | null>
-  writeGeneration(payload: DatabaseGenerationPayload): void | Promise<void>
   /** Idempotent within one preparation. Reuse a caller-owned lock when present. */
   requireUpgradeLock(): void | Promise<void>
   /** Release only the lock owned by this preparation, including on failure. */
@@ -45,6 +41,5 @@ export interface DatabaseInstallationPort<TPrepared> {
     readonly contract: LogicalSchemaContract
     readonly candidate: DatabaseGenerationBootstrapCandidate
     readonly requireUpgradeLock: () => Promise<void>
-    readonly advancePointer: () => Promise<void>
   }): Promise<TPrepared>
 }

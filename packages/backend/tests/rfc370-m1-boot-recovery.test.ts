@@ -36,6 +36,7 @@ import { createExclusiveDaemonLockProof } from '@/modules/task-execution/domain/
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import { createLogger } from '@/platform/logging/logger'
 import { describeEachProvider } from './helpers/eachProvider'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const snapshot = JSON.stringify({ $schema_version: 2, inputs: [], nodes: [], edges: [] })
 const lease = { epoch: 2, leaseId: 'lease-new', instanceId: 'daemon-new' }
@@ -113,7 +114,7 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
       recoveryEvents: o2Ports(db).recoveryEvents,
     })
-    await persistence.intents.submit({
+    await submitIntent(db, {
       intentId: 'intent',
       request: {
         taskId: 'task',

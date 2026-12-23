@@ -7,8 +7,6 @@ import type { NodeRunLifecycleWrite, NodeRunMintWrite } from './nodeRunWrites'
 import type { TaskRepositoryCheckpoint } from '../../domain/taskCheckpoint'
 import type { NodeRunStatus, NodeRunTransitionEvent, RerunCause } from '@agent-workflow/shared'
 
-import type { CommittedEventRef } from '@/platform/events/committed/types'
-
 import type { NodeExecutionOutputWrite } from './nodeExecutionPersistence'
 import type { TaskExecutionContextRef } from './taskExecutionTopology'
 
@@ -181,20 +179,4 @@ export interface NodeRunLifecycleParticipantInTx {
     readonly allowTerminal?: boolean
     readonly reason?: string
   }): Promise<{ readonly from: NodeRunStatus; readonly to: NodeRunStatus }>
-  completeClarifyNode(input: {
-    readonly taskId: string
-    readonly nodeRunId: string
-    readonly nodeId: string
-    readonly expectedStatus: 'awaiting_human'
-    readonly status: 'done'
-    readonly cause: 'clarify-deferred-answer'
-    readonly finishedAt: number
-    readonly occurredAt: number
-    readonly identity: Readonly<{
-      operationRef: string
-      eventGroupId: string
-      eventGroupOrdinal: number
-      correlationRef: string
-    }>
-  }): Promise<CommittedEventRef | null>
 }

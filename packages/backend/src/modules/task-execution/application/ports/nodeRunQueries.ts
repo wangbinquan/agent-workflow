@@ -78,7 +78,7 @@ export type NodeRunDispatchFacts = Omit<
 
 /**
  * RFC-485: the node-run reads other contexts use — collaboration through the participant bindings, memory through its
- * assembly input. Offered from `public/types`; {@link NodeRunQueries} adds the reads only task-execution itself uses.
+ * assembly input. Offered from `public/types`.
  */
 export interface TaskNodeRunReads {
   listHistory(input: NodeRunFactsQuery): Promise<readonly NodeRunHistoryFactSnapshot[]>
@@ -109,21 +109,4 @@ export interface TaskNodeRunReads {
   ): Promise<readonly Pick<NodeRunFactSnapshot, K>[]>
   read(runId: string): Promise<NodeRunFactSnapshot | null>
   list(input: NodeRunFactsQuery): Promise<readonly NodeRunFactSnapshot[]>
-}
-
-export interface NodeRunQueries extends TaskNodeRunReads {
-  heldSession(runId: string): Promise<{ readonly sessionId: string } | undefined>
-  heldSessionRunIds(taskId: string): Promise<readonly string[]>
-  listResumeRuns(
-    taskId: string,
-    mountPaths: readonly string[],
-  ): Promise<readonly NodeRunCheckpointSnapshot[]>
-  latestPerNode(
-    taskIds: readonly string[],
-  ): Promise<
-    readonly Pick<
-      NodeRunFactSnapshot,
-      'id' | 'taskId' | 'nodeId' | 'status' | 'retryIndex' | 'finishedAt'
-    >[]
-  >
 }

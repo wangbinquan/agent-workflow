@@ -40,16 +40,19 @@ import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { submitCanonicalTaskExecutionIntent } from '@/modules/task-execution/infrastructure/taskContinuationAdmission'
-import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import {
   createExclusiveDaemonLockProof,
   createVerifiedOutcomeUnknownClosure,
   createVerifiedStopProof,
   decideOwnerTransition,
+  ownershipTuple,
 } from '@/modules/task-execution/domain/ownership'
 import { DrizzleTaskExecutionRecoveryPersistence } from '@/modules/task-execution/infrastructure/taskExecutionRecovery'
-import { DrizzleTaskOwnershipPersistence } from '@/modules/task-execution/infrastructure/taskOwnershipPersistence'
+import {
+  DrizzleTaskOwnershipPersistence,
+  revokeExactOwnerInTx,
+} from '@/modules/task-execution/infrastructure/taskOwnershipPersistence'
 import {
   assertTaskOwnerTx,
   withTaskExecutionWrite,
@@ -78,6 +81,7 @@ import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDe
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const rootPath = (taskId: string): readonly LineageSlot[] => [
   { stableNodeKey: 'task-root', frozenOccurrenceKey: taskId, workflowRevision: 1 },
@@ -126,23 +130,6 @@ function continuation(
     },
     payload: { v: 1 },
   }
-}
-
-/**
- * RFC-359 —— intent 提交走**中立**持久化。
- *
- * 原来这里调的是 `module.intents.submit(...)`，那是 `SqliteTaskExecutionIntentStore` 上一层
- * `dbTxSync` 包装（账本 `rfc359-sync-transaction-highwater` 的一条）。它的生产调用方是零
- * ——`sqliteTaskExecutionIntentAdmission.ts` 用的是同类里的 `submitTx`，走别人的事务句柄。
- * 也就是说那条同步事务面只为这份测试而活。中立孪生 `DrizzleTaskExecutionIntentPersistence.submit`
- * 的入参与它**逐字相同**（只少一个 `db`），语义也相同（准入的跨行不变量走 SERIALIZABLE），
- * 所以这里直接换过来，同步那层随之删除。
- */
-function submitIntent(
-  db: PersistenceDb,
-  input: Parameters<DrizzleTaskExecutionIntentPersistence['submit']>[0],
-): ReturnType<DrizzleTaskExecutionIntentPersistence['submit']> {
-  return new DrizzleTaskExecutionIntentPersistence(db).submit(input)
 }
 
 /**
@@ -221,13 +208,8 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
         module.claim({ db: database, intentId: submitted.intentId, now: 12 }),
       ).rejects.toEqual(expect.objectContaining({ code: 'task-execution-owner-conflict' }))
       const before = (await module.ownershipFor(database).read('task-owner'))!
-      await module.ownershipFor(database).revokeExact({
-        owner: {
-          taskId: before.taskId,
-          ownerId: before.ownerId,
-          daemonGeneration: before.daemonGeneration,
-          epoch: before.epoch,
-        },
+      await revokeExactOwnerInTx(database, {
+        owner: ownershipTuple(claimed.token),
         expectedRevision: before.revision,
         now: 13,
       })

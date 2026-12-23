@@ -178,7 +178,7 @@ describeEachProvider('RFC-359 W4-B1 批 2f —— node run 执行投影', (harne
     expect(await persistence.listOutputs(runId)).toEqual([])
   })
 
-  test('写：patch / upsert / replace / append / retag 全走围栏，claimed owner 下无上下文被拒', async () => {
+  test('写：patch / upsert / append / retag 全走围栏，claimed owner 下无上下文被拒', async () => {
     const db = harness.db
     const taskId = await seedTask(db)
     const runId = await seedRun(db, taskId)
@@ -221,11 +221,6 @@ describeEachProvider('RFC-359 W4-B1 批 2f —— node run 执行投影', (harne
       ['a', 'A2'],
       ['b', 'B'],
     ])
-    await persistence.replaceOutputs({
-      nodeRunId: runId,
-      outputs: [{ portName: 'c', content: 'C' }],
-    })
-    expect((await persistence.listOutputs(runId)).map((row) => row.portName)).toEqual(['c'])
     await persistence.appendEvents({
       nodeRunId: runId,
       events: [
@@ -281,10 +276,8 @@ describeEachProvider('RFC-359 W4-B1 批 2f —— node run 执行投影', (harne
     )
     expect((await persistence.read(runId))?.errorMessage).toBe('e1')
     expect(await persistence.countAgentTextEvents(runId, '[rfc-audit]')).toBe(3)
-    const outputs = await readNodeRunOutputFixtures(db, { nodeRunId: runId }).then((rows) =>
-      rows.map((row) => ({ portName: row.portName })),
-    )
-    expect(outputs).toEqual([{ portName: 'c' }])
+    const outputs = await readNodeRunOutputFixtures(db, { nodeRunId: runId })
+    expect(outputs.map((row) => row.portName).sort()).toEqual(['a', 'b'])
   })
 })
 

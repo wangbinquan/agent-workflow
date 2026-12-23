@@ -17,7 +17,6 @@ import {
   eq,
   exists,
   inArray,
-  isNotNull,
   isNull,
   sql,
   type AnyColumn,
@@ -33,7 +32,7 @@ import type {
   NodeRunFactSnapshot,
   NodeRunHistoryFactSnapshot,
   NodeRunFactsQuery,
-  NodeRunQueries,
+  TaskNodeRunReads,
 } from '../application/ports/nodeRunQueries'
 import {
   type NodeRunSnapshotRows,
@@ -257,7 +256,7 @@ export async function projectNodeRunFacts(
 export function createNodeRunQueries(
   db: PersistenceDb,
   content: Pick<ContentStore, 'read'> = { read: (ref) => readDatabaseContent(db, ref) },
-): NodeRunQueries {
+): TaskNodeRunReads {
   async function listWithCheckpoints(input: NodeRunFactsQuery) {
     const rows = await readNodeRunRows(db, { ...input, executableOnly: true })
     return Promise.all(
@@ -405,33 +404,7 @@ export function createNodeRunQueries(
     )
   }
 
-  const queries: NodeRunQueries = {
-    async heldSession(runId) {
-      const { runtimeSessionLeases } = tablesOf(db)
-      return (
-        await db
-          .select({ sessionId: runtimeSessionLeases.sessionId })
-          .from(runtimeSessionLeases)
-          .where(eq(runtimeSessionLeases.leaseNodeRunId, runId))
-          .limit(1)
-      )[0]
-    },
-    async heldSessionRunIds(taskId) {
-      const { runtimeSessionLeases } = tablesOf(db)
-      const rows = await db
-        .select({ nodeRunId: runtimeSessionLeases.leaseNodeRunId })
-        .from(runtimeSessionLeases)
-        .where(
-          and(
-            eq(runtimeSessionLeases.taskId, taskId),
-            isNotNull(runtimeSessionLeases.leaseNodeRunId),
-          ),
-        )
-      return [...new Set(rows.flatMap((row) => (row.nodeRunId === null ? [] : [row.nodeRunId])))]
-    },
-    async listResumeRuns(taskId) {
-      return listWithCheckpoints({ taskId })
-    },
+  const queries: TaskNodeRunReads = {
     async humanGateProjection(runIds) {
       const rows = await listWithCheckpoints({ runIds })
       const { taskRepositoryMounts } = tablesOf(db)
@@ -503,25 +476,6 @@ export function createNodeRunQueries(
         'supersededByReview',
         'rolledBack',
       ])
-    },
-    async latestPerNode(taskIds) {
-      const rows = await queries.listFields({ taskIds, order: 'seq-desc' }, [
-        'taskId',
-        'nodeId',
-        'status',
-        'retryIndex',
-        'finishedAt',
-        'id',
-      ])
-      const seen = new Set<string>()
-      return rows
-        .filter((row) => {
-          const key = JSON.stringify([row.taskId, row.nodeId])
-          if (seen.has(key)) return false
-          seen.add(key)
-          return true
-        })
-        .reverse()
     },
     async latestHistoryPerNode(taskIds) {
       const rows = await queries.listHistoryFields({ taskIds, order: 'seq-desc' }, [

@@ -43,6 +43,7 @@ import {
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
 import type { IsoHandle } from '@/modules/task-execution/application/ports/isolationHandle'
 import { describeEachProvider } from './helpers/eachProvider'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const ROOT = mkdtempSync(join(tmpdir(), 'aw-rfc370-iso-cleanup-'))
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }))
@@ -117,7 +118,7 @@ async function seedClaimedTask(db: PersistenceDb) {
     persistence,
   })
   const intentId = `intent_${ulid()}`
-  await persistence.intents.submit({ request: launch(taskId), intentId })
+  await submitIntent(db, { request: launch(taskId), intentId })
   const claimed = await module.claimPersisted({ intentId })
   module.claimGate.leave(claimed.permit)
   const containerPath = join(ROOT, taskId, runId)

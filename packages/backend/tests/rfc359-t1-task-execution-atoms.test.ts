@@ -26,10 +26,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { humanGateNodeProjectionFence } from '@/modules/task-execution/domain/humanGateContinuation'
 import { encodeLineageSlotPath } from '@/modules/task-execution/domain/executionIntent'
 import { createNodeRunMintParticipantInTx } from '@/modules/task-execution/infrastructure/nodeRunMintParticipant'
-import {
-  DatabaseTaskDecisionPersistence,
-  acceptHumanGateDecisionTx,
-} from '@/modules/task-execution/infrastructure/taskDecisionParticipant'
+import { acceptHumanGateDecisionTx } from '@/modules/task-execution/infrastructure/taskDecisionParticipant'
 import { appendCommittedEvent } from '@/platform/events/committed/append'
 import { committedEventGroupId } from '@/platform/events/committed/types'
 import { ConcurrentTaskTransition } from '@/modules/task-execution/domain/concurrentTaskTransition'
@@ -215,8 +212,8 @@ describeEachProvider('RFC-359 T1 —— human-gate 决定的接受原子', (harn
 
   test('释放 awaiting_human → pending、准入一条 gate-continuation、产出一条 committed event', async () => {
     const revision = await seedTask(harness.db)
-    const accepted = await new DatabaseTaskDecisionPersistence(harness.session).accept(
-      decision(revision),
+    const accepted = await harness.session.transaction((tx) =>
+      acceptHumanGateDecisionTx(tx, decision(revision)),
     )
     expect(accepted.taskRevision).toBe(revision + 1)
     expect(accepted.eventRefs.map((ref) => ref.eventGroupId)).toEqual([
@@ -241,8 +238,8 @@ describeEachProvider('RFC-359 T1 —— human-gate 决定的接受原子', (harn
 
   test('修订号过期 ⇒ ConcurrentTaskTransition（ConflictError），任务纹丝不动', async () => {
     const revision = await seedTask(harness.db)
-    const error = await new DatabaseTaskDecisionPersistence(harness.session)
-      .accept(decision(revision + 5))
+    const error = await harness.session
+      .transaction((tx) => acceptHumanGateDecisionTx(tx, decision(revision + 5)))
       .then(
         () => undefined,
         (caught: unknown) => caught,

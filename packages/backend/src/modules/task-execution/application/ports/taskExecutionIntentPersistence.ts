@@ -14,11 +14,9 @@ export interface SubmittedTaskExecutionIntent {
 
 export interface SubmitTaskExecutionIntentInput {
   readonly request: CanonicalContinuationRequest
-  readonly intentId?: string
   readonly replayAuthorizationId?: string | null
   readonly authorizationScopeJson?: string | null
   readonly admissionMode?: 'exclusive' | 'successor-after-claimed'
-  readonly now?: number
 }
 
 /** Business command shape. The adapter derives the canonical lineage scope,
@@ -35,7 +33,7 @@ export interface SubmitTaskContinuationInput {
   readonly admissionMode?: 'exclusive' | 'successor-after-claimed'
 }
 
-/** Named, atomic continuation admission. */
+/** The reads of pending intents. Admission runs in the caller's transaction (`taskContinuationAdmission.ts`). */
 export interface TaskExecutionIntentPersistence {
   hasPendingGateSuccessor(taskId: string): Promise<boolean>
   /**
@@ -45,8 +43,4 @@ export interface TaskExecutionIntentPersistence {
   listPendingGateContinuations(): Promise<
     readonly Readonly<{ taskId: string; continuationRef: string }>[]
   >
-  submitContinuation(input: SubmitTaskContinuationInput): Promise<SubmittedTaskExecutionIntent>
-  /** Canonical admission is kept for provider-private participants that have
-   * already derived and fenced the task lineage in the same atomic use case. */
-  submit(input: SubmitTaskExecutionIntentInput): Promise<SubmittedTaskExecutionIntent>
 }

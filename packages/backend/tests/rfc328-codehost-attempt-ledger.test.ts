@@ -7,7 +7,6 @@ import { o2Ports } from './helpers/o2Closure'
 
 import { nodeRunFixture, taskFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { expect, test } from 'bun:test'
@@ -42,6 +41,7 @@ import { submitTaskContinuation as submitTaskContinuationInTransaction } from '@
 import { closeOutcomeUnknownAndRelease } from '@/modules/task-execution/infrastructure/effectQuiescence'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { submitIntent } from './helpers/continuationAdmission'
 
 async function fixture(
   db: PersistenceDb,
@@ -282,23 +282,6 @@ async function approveResponseLossDriftFixture(input: {
   ).toBe('requires-actor')
   expect(sends).toBe(1) // actorless closure/recovery performs no second approval send.
   return { state, sends }
-}
-
-/**
- * RFC-359 —— intent 提交走**中立**持久化。
- *
- * 原来这里调的是 `<module>.intents.submit(...)`，那是 `SqliteTaskExecutionIntentStore` 上一层
- * `dbTxSync` 包装（账本 `rfc359-sync-transaction-highwater` 的一条）。它的生产调用方是零
- * ——`sqliteTaskExecutionIntentAdmission.ts` 用的是同类里的 `submitTx`，走别人的事务句柄。
- * 也就是说那条同步事务面只为这几份测试而活。中立孪生
- * `DrizzleTaskExecutionIntentPersistence.submit` 的入参与它**逐字相同**（只少一个 `db`），
- * 语义也相同（准入的跨行不变量走 SERIALIZABLE），所以直接换过来，同步那层随之删除。
- */
-function submitIntent(
-  db: PersistenceDb,
-  input: Parameters<DrizzleTaskExecutionIntentPersistence['submit']>[0],
-): ReturnType<DrizzleTaskExecutionIntentPersistence['submit']> {
-  return new DrizzleTaskExecutionIntentPersistence(db).submit(input)
 }
 
 describeEachProvider('RFC-328 code-host per-send attempt ledger', (harness) => {

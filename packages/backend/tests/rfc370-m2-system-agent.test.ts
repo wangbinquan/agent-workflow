@@ -117,7 +117,6 @@ function fixture() {
       adoptions++
       return observe(bindings.get(id)!, sink)
     },
-    cancel: async () => undefined,
     observing: () => false,
   }
   const helper: WorkspaceHelper = {

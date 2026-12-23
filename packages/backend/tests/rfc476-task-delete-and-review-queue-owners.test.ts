@@ -214,7 +214,6 @@ describe('RFC-476 —— 合同与 public 收口', () => {
       ),
     ).toEqual(['TaskReviewMutationQueue'])
     expect(Object.keys(createTaskReviewMutationQueue()).sort()).toEqual([
-      'hasTask',
       'reserve',
       'run',
       'serialize',
@@ -267,7 +266,6 @@ describe('RFC-476 —— 评审变更队列的行为', () => {
   // RFC-711: one queue per application; this suite drives one.
   const taskReviewMutationQueue = createTaskReviewMutationQueue()
   const reserveTaskReviewMutationSlot = taskReviewMutationQueue.reserve
-  const __hasTaskReviewMutationQueueForTesting = taskReviewMutationQueue.hasTask
   const taskId = () => `rfc476-task-${process.pid}-${++n}`
   const gate = () => {
     let open: () => void = () => {}
@@ -302,7 +300,6 @@ describe('RFC-476 —— 评审变更队列的行为', () => {
     first.open()
     expect(await Promise.all([a, b])).toEqual(['a', 'b'])
     expect(order).toEqual(['a:start', 'a:end', 'b'])
-    expect(__hasTaskReviewMutationQueueForTesting(id)).toBe(false)
   })
 
   test('不同任务并行', async () => {
@@ -330,7 +327,6 @@ describe('RFC-476 —— 评审变更队列的行为', () => {
     const id = taskId()
     const order: string[] = []
     const enter = reserveTaskReviewMutationSlot(id)
-    expect(__hasTaskReviewMutationQueueForTesting(id)).toBe(true)
     const later = taskReviewMutationQueue.serialize(id, {
       run: async () => {
         order.push('serialize')
@@ -377,7 +373,6 @@ describe('RFC-476 —— 评审变更队列的行为', () => {
     resolveLookup(id)
     expect(await Promise.all([scoped, keyed])).toEqual(['scoped', 'keyed'])
     expect(order).toEqual(['scoped', 'keyed'])
-    expect(__hasTaskReviewMutationQueueForTesting(id)).toBe(false)
   })
 
   test('解析不到任务时走 missing、不入队；同步抛出的 missing 以拒绝交回', async () => {
@@ -395,7 +390,7 @@ describe('RFC-476 —— 评审变更队列的行为', () => {
     expect(ran).toBe(false)
   })
 
-  test('失败的工作不毒化后来者，队列用完即清', async () => {
+  test('失败的工作不毒化后来者', async () => {
     const id = taskId()
     const failing = taskReviewMutationQueue.serialize(id, {
       run: async () => {
@@ -405,6 +400,5 @@ describe('RFC-476 —— 评审变更队列的行为', () => {
     const next = taskReviewMutationQueue.serialize(id, { run: async () => 'ok' })
     await expect(failing).rejects.toThrow('rfc476 probe failure')
     expect(await next).toBe('ok')
-    expect(__hasTaskReviewMutationQueueForTesting(id)).toBe(false)
   })
 })

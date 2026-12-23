@@ -43,6 +43,7 @@ import {
 } from '@/modules/task-execution/infrastructure/effectQuiescence'
 import { releaseTaskDriverAndFinalize } from '@/modules/task-execution/infrastructure/taskDriverRelease'
 import { describeEachProvider } from './helpers/eachProvider'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const rootPath = (taskId: string): readonly LineageSlot[] => [
   { stableNodeKey: 'task-root', frozenOccurrenceKey: taskId, workflowRevision: 1 },
@@ -120,7 +121,7 @@ async function seedOwnedProcessEffect(
     persistence,
   })
   const intentId = `intent_${ulid()}`
-  await persistence.intents.submit({ request: continuation(taskId), intentId })
+  await submitIntent(db, { request: continuation(taskId), intentId })
   const claimed = await module.claimPersisted({ intentId })
   const controller = new AbortController()
   const attached = module.runtimeRegistry.tryAttach({
@@ -414,7 +415,7 @@ describeEachProvider('RFC-359 T7b —— 驱动释放清算 process effect（P0-
     expect(finalizeStarted).toBe(true)
     // successor：同一任务的新 intent 立刻能认领到新 epoch。
     const nextIntentId = `intent_${ulid()}`
-    await seeded.persistence.intents.submit({
+    await submitIntent(db, {
       request: { ...continuation(seeded.taskId), kind: 'resume' },
       intentId: nextIntentId,
     })
@@ -483,7 +484,6 @@ describeEachProvider('RFC-359 T7b —— 驱动释放清算 process effect（P0-
     expect(resolution.resolvedEffectIds).toEqual([seeded.effect.effectId])
     expect(resolution.unresolvedEffectIds).toEqual([])
     expect((await readEffect(db, seeded.effect.effectId)).effect.state).toBe('succeeded')
-    seeded.module.resetForTesting()
   })
 
   test('exact-stop 权威：停机证明必须对上 token 与 owner revision', async () => {
@@ -522,7 +522,6 @@ describeEachProvider('RFC-359 T7b —— 驱动释放清算 process effect（P0-
       }),
     ).rejects.toThrow('managed-process recovery requires quiescence evidence')
     expect((await readEffect(db, seeded.effect.effectId)).effect.state).toBe('open')
-    seeded.module.resetForTesting()
   })
 })
 

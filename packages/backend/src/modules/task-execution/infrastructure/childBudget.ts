@@ -41,7 +41,6 @@ export type ChildSlotHold = {
 type Waiter = {
   ancestors: ReadonlySet<string>
   resolve: (hold: ChildSlotHold) => void
-  reject: (err: Error) => void
   enqueuedAt: number
   warned: boolean
   signal?: AbortSignal
@@ -122,7 +121,6 @@ export class ChildTaskBudget {
       const waiter: Waiter = {
         ancestors: ancestorSet,
         resolve,
-        reject,
         enqueuedAt: Date.now(),
         warned: false,
         ...(opts.signal !== undefined ? { signal: opts.signal } : {}),

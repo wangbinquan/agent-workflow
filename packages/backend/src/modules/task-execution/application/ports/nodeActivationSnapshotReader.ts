@@ -12,7 +12,6 @@ export interface NodeActivationRunSnapshot {
 
 export interface NodeActivationSnapshotReader {
   readonly selection: RunSelectionReader
-  findRuns(taskId: string, nodeId: string): Promise<readonly NodeActivationRunSnapshot[]>
   /** RFC-354 — one generation row by id, for the frame-chain walk. */
   findRun(nodeRunId: string): Promise<NodeActivationRunSnapshot | null>
   findOutputActivation(nodeRunId: string): Promise<ReadonlyMap<string, boolean>>

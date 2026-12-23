@@ -48,6 +48,7 @@ import { DrizzleWrapperRunPersistence } from '@/modules/task-execution/infrastru
 import { describeEachProvider } from './helpers/eachProvider'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
+import type { NodeRunRuntimeSelectionSession } from '@/modules/task-execution/application/ports/nodeRunRuntimePersistence'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
@@ -251,12 +252,16 @@ describeEachProvider('RFC-359 W4-B1 批 2c —— node run 冻结运行时', (ha
     const taskId = await seedTask(db)
     const runId = await seedRun(db, taskId, { opencodeSessionId: `ses_${taskId}` })
     const persistence = composeNodeRunRuntimePersistence(db)
-    expect(await persistence.load(runId)).toEqual({
+    const load = (nodeRunId: string) =>
+      persistence.withSelection(nodeRunId, (session) => session.load())
+    const freeze = (input: Parameters<NodeRunRuntimeSelectionSession['freeze']>[0]) =>
+      persistence.withSelection(input.nodeRunId, (session) => session.freeze(input))
+    expect(await load(runId)).toEqual({
       runtime: null,
       runtimeBinary: null,
       runtimeParamsJson: null,
     })
-    await persistence.freeze({
+    await freeze({
       nodeRunId: runId,
       runtime: 'opencode',
       runtimeBinary: '/usr/local/bin/opencode',
@@ -267,13 +272,13 @@ describeEachProvider('RFC-359 W4-B1 批 2c —— node run 冻结运行时', (ha
       runtimeBinary: '/usr/local/bin/opencode',
       runtimeParamsJson: '{"model":"m"}',
     }
-    expect(await persistence.load(runId)).toEqual(frozen)
+    expect(await load(runId)).toEqual(frozen)
     expect(await persistence.findBySessionId(`ses_${taskId}`)).toEqual(frozen)
-    expect(await persistence.load('missing')).toBeNull()
+    expect(await load('missing')).toBeNull()
     expect(await persistence.findBySessionId('missing')).toBeNull()
     const { context } = await seedClaimedOwner(db, taskId)
     await expect(
-      persistence.freeze({
+      freeze({
         nodeRunId: runId,
         runtime: 'claude-code',
         runtimeBinary: null,
@@ -281,21 +286,14 @@ describeEachProvider('RFC-359 W4-B1 批 2c —— node run 冻结运行时', (ha
       }),
     ).rejects.toMatchObject({ code: 'task-execution-stale-owner' })
     await runWithTaskExecutionContext(context, () =>
-      persistence.freeze({
+      freeze({
         nodeRunId: runId,
         runtime: 'claude-code',
         runtimeBinary: null,
         runtimeParamsJson: '{}',
       }),
     )
-    expect((await persistence.load(runId))?.runtime).toBe('claude-code')
-    // 不存在的 run：静默无事。
-    await persistence.freeze({
-      nodeRunId: 'missing',
-      runtime: 'claude-code',
-      runtimeBinary: null,
-      runtimeParamsJson: '{}',
-    })
+    expect((await load(runId))?.runtime).toBe('claude-code')
   })
 })
 

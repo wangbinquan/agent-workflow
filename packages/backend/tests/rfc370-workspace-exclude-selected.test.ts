@@ -42,6 +42,7 @@ import {
   composeNodeRunPromptOperations,
   createFileNodeRunPromptContent,
 } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { submitContinuation } from './helpers/continuationAdmission'
 
 async function fixture(
   harness: ProviderHarness,
@@ -122,7 +123,7 @@ async function fixture(
     })
     const intentId = ulid(),
       now = Date.now()
-    await execution.persistence.intents.submitContinuation({
+    await submitContinuation(db, {
       taskId,
       intentId,
       kind: 'launch',
@@ -173,7 +174,7 @@ async function fixture(
         })
         const childIntent = ulid(),
           childNow = Date.now()
-        await execution!.persistence.intents.submitContinuation({
+        await submitContinuation(db, {
           taskId: childId,
           intentId: childIntent,
           kind: 'launch',

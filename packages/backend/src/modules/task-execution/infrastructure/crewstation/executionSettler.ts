@@ -30,8 +30,6 @@ const ADOPTABLE_RUN_STATES = new Set(['pending', 'running'])
 const SETTLEMENT_CONCURRENCY = 8
 
 export interface HostedExecutionSettler {
-  /** One reconciliation pass; resolves when every settlement it started ended. */
-  pass(signal: AbortSignal): Promise<void>
   /** Passes until the signal stops; failures of a pass are logged. */
   run(signal: AbortSignal): Promise<void>
 }
@@ -135,7 +133,6 @@ export function createHostedExecutionSettler(input: {
     await Promise.all(started)
   }
   return {
-    pass,
     async run(signal) {
       const interval = input.intervalMs ?? 60_000
       while (!signal.aborted) {

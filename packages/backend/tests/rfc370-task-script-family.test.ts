@@ -40,6 +40,7 @@ import { createEachProviderTaskExecution } from './helpers/eachProviderTaskExecu
 import { MemoryIsolationFactory, MemoryIsolationStore } from './helpers/isolationWorkspace'
 import { seedBuiltinRuntimes } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
+import { submitContinuation } from './helpers/continuationAdmission'
 
 type Scenario =
   | 'success'
@@ -400,7 +401,7 @@ describeEachProvider(
             now = Date.now()
           let executionContext: ReturnType<typeof createTaskExecutionContext> | undefined
           if (scenario !== 'ownerless') {
-            await execution.persistence.intents.submitContinuation({
+            await submitContinuation(db, {
               taskId,
               intentId,
               kind: 'launch',

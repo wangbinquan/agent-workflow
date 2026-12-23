@@ -36,7 +36,7 @@ function fixture(current = false, entry: 'application' | 'boot-composition' = 'a
     manifestDigest: null,
     activatedAt: 1,
   }
-  let candidate: DatabaseGenerationBootstrapCandidate = current
+  const candidate: DatabaseGenerationBootstrapCandidate = current
     ? { kind: 'current', generation: { source: 'verified-pointer', payload } }
     : { kind: 'schema-upgrade', payload, pointerDigest: digestGenerationPayload(payload) }
   const effects: DatabaseInstallationPort<string> = {
@@ -53,10 +53,6 @@ function fixture(current = false, entry: 'application' | 'boot-composition' = 'a
     async readMigration() {
       throw new Error('no migration expected')
     },
-    async writeGeneration(next) {
-      calls.push('write')
-      candidate = { kind: 'current', generation: { source: 'verified-pointer', payload: next } }
-    },
     async requireUpgradeLock() {
       calls.push('lock')
     },
@@ -66,10 +62,8 @@ function fixture(current = false, entry: 'application' | 'boot-composition' = 'a
     async resumeMigration() {
       throw new Error('no recovery expected')
     },
-    async prepareProvider(input) {
+    async prepareProvider() {
       calls.push('prepare')
-      await input.advancePointer()
-      calls.push('admit')
       return 'prepared'
     },
   }
@@ -90,67 +84,50 @@ function fixture(current = false, entry: 'application' | 'boot-composition' = 'a
       ? prepareDatabaseProviderForBoot({ ...input, installation: effects })
       : prepareDatabaseInstallation({ ...input, effects })
   }
-  return {
-    calls,
-    effects,
-    payload,
-    run,
-    setCandidate: (next: DatabaseGenerationBootstrapCandidate) => {
-      candidate = next
-    },
-  }
+  return { calls, effects, run }
 }
 
 describe.each(['application', 'boot-composition'] as const)(
   'RFC-370 installation host effects through %s',
   (entry) => {
-    test('a current generation does not rewrite metadata or take an upgrade lock', async () => {
+    test('a current generation does not take an upgrade lock', async () => {
       const f = fixture(true, entry)
       expect(await f.run()).toBe('prepared')
-      expect(f.calls).toEqual(['read', 'prepare', 'admit', 'release'])
+      expect(f.calls).toEqual(['read', 'prepare', 'release'])
     })
 
-    test('awaits the lock before preparing and metadata commit before admission and release', async () => {
+    test('awaits the lock before preparing and the preparation before release', async () => {
       const f = fixture(false, entry)
       const locked = deferred()
       const lockEntered = deferred()
-      const written = deferred()
-      const writeEntered = deferred()
+      const prepared = deferred()
+      const prepareEntered = deferred()
       f.effects.requireUpgradeLock = async () => {
         f.calls.push('lock-start')
         lockEntered.resolve()
         await locked.promise
         f.calls.push('locked')
       }
-      const write = f.effects.writeGeneration
-      f.effects.writeGeneration = async (payload) => {
-        writeEntered.resolve()
-        await written.promise
-        await write(payload)
+      f.effects.prepareProvider = async () => {
+        f.calls.push('prepare')
+        prepareEntered.resolve()
+        await prepared.promise
+        f.calls.push('admit')
+        return 'prepared'
       }
       const result = f.run()
       await lockEntered.promise
       expect(f.calls).not.toContain('prepare')
       locked.resolve()
-      await writeEntered.promise
-      expect(f.calls).not.toContain('admit')
+      await prepareEntered.promise
       expect(f.calls).not.toContain('release')
-      written.resolve()
+      prepared.resolve()
       expect(await result).toBe('prepared')
-      expect(f.calls).toEqual([
-        'read',
-        'lock-start',
-        'locked',
-        'prepare',
-        'read',
-        'write',
-        'admit',
-        'release',
-      ])
+      expect(f.calls).toEqual(['read', 'lock-start', 'locked', 'prepare', 'admit', 'release'])
     })
 
-    test.each(['lock', 'prepare', 'write'] as const)(
-      '%s failure releases the owned preparation boundary without admission',
+    test.each(['lock', 'prepare'] as const)(
+      '%s failure releases the owned preparation boundary',
       async (stage) => {
         const f = fixture(false, entry)
         const failure = new Error(`${stage} failed`)
@@ -162,48 +139,9 @@ describe.each(['application', 'boot-composition'] as const)(
           f.effects.prepareProvider = async () => {
             throw failure
           }
-        if (stage === 'write')
-          f.effects.writeGeneration = async () => {
-            throw failure
-          }
         await expect(f.run()).rejects.toBe(failure)
         expect(f.calls.at(-1)).toBe('release')
-        expect(f.calls).not.toContain('admit')
       },
     )
-
-    test('a changed generation still rejects the pending write', async () => {
-      const f = fixture(false, entry)
-      f.effects.prepareProvider = async (input) => {
-        const changed = { ...f.payload, generationId: 'dbg_replaced_installation' }
-        f.setCandidate({
-          kind: 'schema-upgrade',
-          payload: changed,
-          pointerDigest: digestGenerationPayload(changed),
-        })
-        await input.advancePointer()
-        return 'unexpected admission'
-      }
-      await expect(f.run()).rejects.toThrow('database generation changed during schema preparation')
-      expect(f.calls).not.toContain('write')
-      expect(f.calls.at(-1)).toBe('release')
-    })
-
-    test('an already advanced pointer is retained without a second write', async () => {
-      const f = fixture(false, entry)
-      f.effects.prepareProvider = async (input) => {
-        f.setCandidate({
-          kind: 'current',
-          generation: {
-            source: 'verified-pointer',
-            payload: { ...f.payload, schemaDigest: history.head.contract.digest },
-          },
-        })
-        await input.advancePointer()
-        return 'prepared'
-      }
-      expect(await f.run()).toBe('prepared')
-      expect(f.calls).not.toContain('write')
-    })
   },
 )

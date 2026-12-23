@@ -55,6 +55,7 @@ import { DrizzleTaskRuntimeLifecyclePersistence } from '@/modules/task-execution
 import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import { describeEachProvider } from './helpers/eachProvider'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { submitIntent } from './helpers/continuationAdmission'
 
 // RFC-537: a test's pump rides on the database it publishes on; every attached pump is released after the test.
 const pumpReleases: Array<() => void> = []
@@ -477,7 +478,7 @@ describeEachProvider('RFC-359 W4-B1 批 2g —— 执行 intent 准入与终态�
     const db = harness.db
     const taskId = await seedTask(db)
     const intents = new DrizzleTaskExecutionIntentPersistence(db)
-    const submitted = await intents.submit({
+    const submitted = await submitIntent(db, {
       request: continuation(taskId),
       intentId: `intent_${ulid()}`,
     })

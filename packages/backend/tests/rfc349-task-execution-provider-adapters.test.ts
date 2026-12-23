@@ -43,6 +43,7 @@ import type {
 } from '@/platform/persistence/postgresqlRuntime'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { submitContinuation } from './helpers/continuationAdmission'
 
 interface Response {
   readonly objects?: readonly Record<string, unknown>[]
@@ -164,7 +165,7 @@ describe('RFC-349 task-execution provider adapters', () => {
         now: 9,
       }),
     ).resolves.toBe(true)
-    const submitted = await persistence.intents.submitContinuation({
+    const submitted = await submitContinuation(db, {
       taskId: 'task-1',
       intentId: 'intent-1',
       kind: 'launch',

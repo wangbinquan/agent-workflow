@@ -1,5 +1,5 @@
 import { testExecutionPermits } from './helpers/executionPermits'
-const { gcTaskWriteSem, getTaskWriteSem, taskWriteLockCount } = testExecutionPermits
+const { gcTaskWriteSem, getTaskWriteSem } = testExecutionPermits
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { withO2Closure } from './helpers/o2Closure'
 // RFC-098 B1 REGRESSION LOCK — per-task write-lock registry (audit S-9 / ⑥-10,
@@ -91,11 +91,9 @@ const actor = { userId: 'u1', role: 'owner' as const }
 describe('RFC-098 B1 — taskWriteLocks registry identity & gc', () => {
   test('getTaskWriteSem is getOrCreate: same instance across calls AND across HTTP-style acquire/release use', async () => {
     const taskId = `t-identity-${Math.random().toString(36).slice(2, 8)}`
-    const before = taskWriteLockCount()
     const s1 = getTaskWriteSem(taskId)
     const s2 = getTaskWriteSem(taskId)
     expect(Object.is(s1, s2)).toBe(true)
-    expect(taskWriteLockCount()).toBe(before + 1)
 
     // HTTP-style use (mid-run rollback): acquire + release, then come back.
     // Revision #1 oracle — two successive HTTP rollbacks must observe the
@@ -103,11 +101,11 @@ describe('RFC-098 B1 — taskWriteLocks registry identity & gc', () => {
     const release = await s1.acquire()
     release()
     expect(Object.is(getTaskWriteSem(taskId), s1)).toBe(true)
-    expect(taskWriteLockCount()).toBe(before + 1)
 
     // Cleanup (idle → entry dropped).
     gcTaskWriteSem(taskId)
-    expect(taskWriteLockCount()).toBe(before)
+    expect(Object.is(getTaskWriteSem(taskId), s1)).toBe(false)
+    gcTaskWriteSem(taskId)
   })
 
   test('gcTaskWriteSem: held entry survives, queued entry survives, idle entry is dropped (next get mints a fresh instance)', async () => {

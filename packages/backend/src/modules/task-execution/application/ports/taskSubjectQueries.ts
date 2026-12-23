@@ -8,9 +8,6 @@ export interface TaskDefinitionProjection extends TaskSubjectProjection {
 }
 
 export interface TaskSubjectQueries {
-  taskDefinitionProjection(
-    taskIds: readonly string[],
-  ): Promise<ReadonlyMap<string, TaskDefinitionProjection>>
   taskSubjectProjection(
     taskIds: readonly string[],
   ): Promise<ReadonlyMap<string, TaskSubjectProjection>>

@@ -51,7 +51,6 @@ export function createHostedDatabaseInstallation(input: {
     resolveRecoverySource: () => unsupported('migration recovery source'),
     listMigrations: () => [],
     readMigration: () => null,
-    writeGeneration: () => unsupported('generation pointer'),
     // The PostgreSQL schema advisory lock inside the migrator is the only
     // upgrade lock a hosted installation needs.
     requireUpgradeLock: () => {},

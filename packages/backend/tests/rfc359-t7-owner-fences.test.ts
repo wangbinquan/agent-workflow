@@ -42,6 +42,7 @@ import {
   type LineageSlot,
 } from '@/modules/task-execution/domain/executionIntent'
 import { describeEachProvider } from './helpers/eachProvider'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const rootPath = (taskId: string): readonly LineageSlot[] => [
   { stableNodeKey: 'task-root', frozenOccurrenceKey: taskId, workflowRevision: 1 },
@@ -113,7 +114,7 @@ async function seedClaimedTask(db: PersistenceDb) {
     persistence,
   })
   const intentId = `intent_${ulid()}`
-  await persistence.intents.submit({ request: continuation(taskId), intentId })
+  await submitIntent(db, { request: continuation(taskId), intentId })
   const claimed = await module.claimPersisted({ intentId })
   module.claimGate.leave(claimed.permit)
   const context = createTaskExecutionContext({ intentId, token: claimed.token, persistence })
@@ -229,7 +230,6 @@ describeEachProvider('RFC-359 T7 —— owner 围栏同一规则（P0-1 / P0-2�
     expect(run.promptText).toBe('prompt-under-ambient-context')
     const outputs = await readNodeRunOutputFixtures(db, { nodeRunId: seeded.runId })
     expect(outputs.map((row) => row.content)).toEqual(['written under the ambient owner context'])
-    seeded.module.resetForTesting()
   })
 
   test('P0-1：显式 executionContext 仍然优先于环境上下文', async () => {
@@ -244,7 +244,6 @@ describeEachProvider('RFC-359 T7 —— owner 围栏同一规则（P0-1 / P0-2�
       rows.map((row) => ({ portName: row.portName })),
     )
     expect(outputs.map((row) => row.portName)).toEqual(['explicit'])
-    seeded.module.resetForTesting()
   })
 
   test('P0-2：心跳推进 revision / lease 之后，attach 时冻结的 token 仍能开 effect 并结算', async () => {
@@ -290,7 +289,6 @@ describeEachProvider('RFC-359 T7 —— owner 围栏同一规则（P0-1 / P0-2�
       failureCode: 'test-settled-after-heartbeat',
     })
     await expectSettledEffect(db, seeded, prepared, 'test-settled-after-heartbeat')
-    seeded.module.resetForTesting()
   })
 
   test('P0-2：没有心跳时，同一真实工厂仍创建并结算非空 effect 和资源围栏', async () => {
@@ -330,7 +328,6 @@ describeEachProvider('RFC-359 T7 —— owner 围栏同一规则（P0-1 / P0-2�
       failureCode: 'test-settled-without-heartbeat',
     })
     await expectSettledEffect(db, seeded, prepared, 'test-settled-without-heartbeat')
-    seeded.module.resetForTesting()
   })
 })
 

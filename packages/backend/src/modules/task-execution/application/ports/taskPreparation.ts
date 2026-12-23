@@ -1,10 +1,4 @@
-import type {
-  Task,
-  TaskRepo,
-  TaskStatus,
-  PlannedRepo,
-  PlannedDirectoryNode,
-} from '@agent-workflow/shared'
+import type { Task, TaskRepo, TaskStatus } from '@agent-workflow/shared'
 
 export interface TaskPreparationContext {
   readonly id: string
@@ -25,15 +19,9 @@ export interface TaskPreparationContext {
   }
 }
 
-export interface TaskFrozenLayout {
-  repos: PlannedRepo[]
-  nodes: PlannedDirectoryNode[]
-}
-
 export interface TaskPreparationQueries {
   context(taskId: string): Promise<TaskPreparationContext | undefined>
   status(taskId: string): Promise<{ readonly status: TaskStatus } | undefined>
-  frozenLayout(taskId: string): Promise<TaskFrozenLayout>
 }
 
 export interface TaskPreparedRepositoryMount extends Omit<

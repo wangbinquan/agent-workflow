@@ -37,7 +37,7 @@ export class TaskExecutionModule {
    * RFC-359 —— 归属写面**只有一份**：`DrizzleTaskOwnershipPersistence`，两个引擎共用。
    * 此前这里还挂着一个 bun:sqlite 专属的同步 `SqliteTaskOwnershipStore` 进程级单例（签名吃
    * `DbClient`、方法同步返回），`services/task.ts` 与 `taskDriverLifecycle.ts` 各自从它取
-   * `read` / `revokeExact` / `markRecoveryRequired` / `heartbeat`。同一件事两份实现，正是本 RFC
+   * `read` / `markRecoveryRequired` / `heartbeat` 等。同一件事两份实现，正是本 RFC
    * 要消灭的形态；现在统一从这里按库取中立那份（PG 侧的驱动生命周期本来就是这个形状）。
    */
   ownershipFor(db: PersistenceDb): TaskOwnershipPersistence {
@@ -112,12 +112,6 @@ export class TaskExecutionModule {
     this.seal()
     await this.awaitIdle()
     return this.runtimeRegistry.abortAll(reason)
-  }
-
-  /** Test isolation only; production disposal remains one-way. */
-  resetForTesting(): void {
-    this.runtimeRegistry.clearForTesting()
-    this.claimGate.resetForTesting()
   }
 }
 

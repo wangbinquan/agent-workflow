@@ -10,6 +10,8 @@
 // from the deleted recovery-input test (its recovery machinery was removed).
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
+import { contentRefOf, hostedObjectOf } from '@/platform/content/infrastructure/contentStore'
 import { createHostedObjectPublications } from '@/platform/content/infrastructure/hostedObjectPublications'
 import { createHostedTaskInputFiles } from '@/modules/task-execution/infrastructure/crewstation/taskInputFiles'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -30,7 +32,6 @@ describeEachProvider('RFC-370 hosted task input files', (harness) => {
       f,
       inputs: createHostedTaskInputFiles({
         db: harness.db,
-        objects: f.objects,
         publications: journal.publications,
       }),
     }
@@ -55,17 +56,36 @@ describeEachProvider('RFC-370 hosted task input files', (harness) => {
     ],
   })
 
-  test('retained inputs read back byte for byte and every object has its task reference', async () => {
+  test('inputs are retained byte for byte and every object has its task reference', async () => {
     const { f, inputs } = setup()
     await inputs.retain(request())
-    const read = await inputs.read('task-1')
-    expect(read).toMatchObject({ requestDigest: 'a'.repeat(64), limits: request().limits })
-    expect(read!.files.map((file) => Buffer.from(file.bytes).toString('hex'))).toEqual([
-      Buffer.from('# spec').toString('hex'),
-      '000102',
-    ])
     const { contentPublications } = tablesOf(harness.db),
       { hostedTaskArtifacts } = tablesOf(harness.db)
+    const objectOf = async (name: string) => {
+      const [row] = await harness.db
+        .select()
+        .from(hostedTaskArtifacts)
+        .where(eq(hostedTaskArtifacts.reference, `runs/task-1/inputs/${name}`))
+      return hostedObjectOf(contentRefOf(row!))
+    }
+    const bytesOf = async (name: string) =>
+      Buffer.from(await new Response(await f.objects.open(await objectOf(name))).arrayBuffer())
+    const manifest = JSON.parse((await bytesOf('manifest.json')).toString('utf8'))
+    expect(manifest).toMatchObject({
+      taskId: 'task-1',
+      requestDigest: 'a'.repeat(64),
+      limits: request().limits,
+      files: [
+        { inputKey: 'doc', filename: 'spec.md', declaredMime: 'text/markdown' },
+        { inputKey: 'data', filename: 'data.bin', declaredMime: '' },
+      ],
+    })
+    expect(manifest.files.map((file: { object: unknown }) => file.object)).toEqual([
+      await objectOf('files/0'),
+      await objectOf('files/1'),
+    ])
+    expect((await bytesOf('files/0')).toString('utf8')).toBe('# spec')
+    expect((await bytesOf('files/1')).toString('hex')).toBe('000102')
     expect(
       (await harness.db.select().from(hostedTaskArtifacts)).map((row) => row.reference).sort(),
     ).toEqual([
@@ -77,7 +97,6 @@ describeEachProvider('RFC-370 hosted task input files', (harness) => {
     expect(publications).toHaveLength(3)
     expect(publications.every((row) => row.state === 'ready' && row.scope === 'task-1')).toBe(true)
     expect(f.pins).toHaveLength(3)
-    expect(await inputs.read('other-task')).toBeNull()
   })
 
   test('a retried request reuses its objects; a different request for the same task is refused', async () => {

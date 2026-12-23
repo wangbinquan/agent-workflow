@@ -5,7 +5,7 @@ import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { readReviewFixture } from './helpers/model/content'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { o2Ports, withO2Closure } from './helpers/o2Closure'
+import { withO2Closure } from './helpers/o2Closure'
 // RFC-092 §5-8 — S-1 端到端验收（review iterate 形态，修复后正确语义锁定）。
 //
 // 锁定 design/RFC-092-scheduler-p0-stopgap/design.md §1.2 的 pending 锚点行
@@ -49,12 +49,10 @@ import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { addReviewComment } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
+import { submitContinuation } from './helpers/continuationAdmission'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
-import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-// 同毫秒插入仍保 id 单调（pure-id freshness）
-import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 // gate 慢 mock —— 同 rfc092-midrun-clarify-dispatch.test.ts（路径烘焙、零 env）。
 function gateMockSource(paths: {
@@ -312,14 +310,7 @@ describe('RFC-092 S-1 端到端 — mid-run review iterate 由活调度循环自
     })
 
     const launchIntentId = ulid()
-    await createTaskExecutionPersistence(h.db, {
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      humanGateOpen: composeHumanGateOpenParticipantFactory(),
-      historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-      collaborationReads: o2Ports(h.db).collaborationReads,
-      activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
-      recoveryEvents: o2Ports(h.db).recoveryEvents,
-    }).intents.submitContinuation({
+    await submitContinuation(h.db, {
       taskId,
       intentId: launchIntentId,
       kind: 'launch',

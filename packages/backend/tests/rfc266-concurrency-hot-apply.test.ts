@@ -200,11 +200,7 @@ describeEachProviderHttpApplication(
       expect(sem.capacity).toBe(7)
       expect(h.executionPermits.getTaskFanoutSem(taskId, 7)).toBe(sem)
 
-      // 注册表是模块级 Map，同进程内跨测试文件共享 —— 断言「本条目已回收」而不是
-      // 「全局计数归零」，否则别的测试文件留下的条目会让这条假红。
-      const before = h.executionPermits.taskFanoutPoolCount()
       h.executionPermits.gcTaskFanoutSem(taskId)
-      expect(h.executionPermits.taskFanoutPoolCount()).toBe(before - 1)
       expect(h.executionPermits.getTaskFanoutSem(taskId, 7)).not.toBe(sem)
       h.executionPermits.gcTaskFanoutSem(taskId)
     })

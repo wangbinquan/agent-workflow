@@ -78,7 +78,6 @@ test('the hosted installation port has no SQLite migration capabilities', async 
   expect(await installation.listMigrations()).toEqual([])
   expect(await installation.readMigration('dbm_x')).toBeNull()
   for (const call of [
-    () => installation.writeGeneration({} as never),
     () => installation.resolveRecoverySource({ fromContractDigest: 'a', toContractDigest: 'b' }),
     () => installation.resumeMigration({} as never),
   ]) {
@@ -91,7 +90,6 @@ test('the hosted installation port has no SQLite migration capabilities', async 
       contract,
       candidate,
       requireUpgradeLock: async () => {},
-      advancePointer: async () => {},
     }),
   ).toBe(prepared)
   expect(requests).toEqual([
@@ -103,7 +101,6 @@ test('the hosted installation port has no SQLite migration capabilities', async 
       contract,
       candidate: { kind: 'schema-upgrade', payload: {} as never, pointerDigest: 'x' },
       requireUpgradeLock: async () => {},
-      advancePointer: async () => {},
     }),
   ).rejects.toThrow(HostedDatabaseInstallationError)
 })

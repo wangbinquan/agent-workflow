@@ -396,8 +396,8 @@ export function createDatabaseMigrationCoordinator(
   ): Promise<T> => {
     const manifest = controlPlane.readManifest(operationId)
     const version = await operationVersion(operationId)
-    const targetSchemaDigest = await (async () => {
-      if (version.contract.digest === contract.digest) return version.contract.digest
+    // A copy made with an older contract: its live target must be a checkpoint this binary can take over.
+    if (version.contract.digest !== contract.digest) {
       const pointer = readDatabaseSchemaUpgradeGeneration({
         generationPointerPath: options.generationPointerPath,
         operationsRoot: options.operationsRoot,
@@ -407,17 +407,15 @@ export function createDatabaseMigrationCoordinator(
       })
       const live = pointer.kind === 'current' ? pointer.generation.payload : pointer.payload
       if (
-        !supportsProviderMove(manifest.payload.source.provider, live.provider) ||
-        live.operationId !== operationId ||
-        live.generationId !== `dbg_pg_${operationId.slice(4)}`
+        supportsProviderMove(manifest.payload.source.provider, live.provider) &&
+        live.operationId === operationId &&
+        live.generationId === `dbg_pg_${operationId.slice(4)}`
       )
-        return version.contract.digest
-      resolvePostgresqlAdditiveRowBridge(await history(), {
-        fromContractDigest: version.contract.digest,
-        toContractDigest: live.schemaDigest,
-      })
-      return live.schemaDigest
-    })()
+        resolvePostgresqlAdditiveRowBridge(await history(), {
+          fromContractDigest: version.contract.digest,
+          toContractDigest: live.schemaDigest,
+        })
+    }
     const target = manifest.payload.target
     const runtime = migrationPostgresqlRuntime(
       createPostgresqlDatabaseRuntime({
@@ -562,7 +560,6 @@ export function createDatabaseMigrationCoordinator(
       targetRuntime: runtime,
       contract: version.contract,
       schemaHistory: options.schemaHistory,
-      targetSchemaDigest: () => targetSchemaDigest,
       admission,
       safetyBackup,
       artifacts,

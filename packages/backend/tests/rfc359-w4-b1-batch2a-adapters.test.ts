@@ -64,7 +64,7 @@ async function seedTask(db: PersistenceDb, over: Partial<TaskFixtureSpec> = {}):
 }
 
 describeEachProvider('RFC-359 W4-B1 批 2a —— 节点激活快照读取', (harness) => {
-  test('按节点列 run、按 id 取单个 run、输出端口的激活位图', async () => {
+  test('按 id 取单个 run、输出端口的激活位图', async () => {
     const db = harness.db
     const taskId = await seedTask(db)
     const runA = ulid()
@@ -80,15 +80,12 @@ describeEachProvider('RFC-359 W4-B1 批 2a —— 节点激活快照读取', (ha
         iteration: 0,
         parentNodeRunId: runA,
       },
-      { id: ulid(), taskId, nodeId: 'other', status: 'done', retryIndex: 0, iteration: 0 },
     ])
     await nodeRunOutputFixture(db, [
       { nodeRunId: runA, portName: 'out', content: 'x', active: true },
       { nodeRunId: runA, portName: 'aux', content: 'y', active: false },
     ])
     const reader = new DrizzleNodeActivationSnapshotReader(db)
-    const runs = await reader.findRuns(taskId, 'n')
-    expect(runs.map((run) => run.id).sort()).toEqual([runA, runB].sort())
     expect(await reader.findRun(runB)).toMatchObject({ id: runB, parentNodeRunId: runA })
     expect(await reader.findRun('missing')).toBeNull()
     expect([...(await reader.findOutputActivation(runA)).entries()].sort()).toEqual([

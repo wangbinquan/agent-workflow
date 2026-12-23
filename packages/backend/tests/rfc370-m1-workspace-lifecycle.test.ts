@@ -175,7 +175,7 @@ describeEachProvider('RFC-370 persistent workspace lifecycle', (harness) => {
       { taskId: 'task', businessTaskId: 'parent' },
     ])
     expect(new Set(f.calls.map((call) => call.requestKey)).size).toBe(1)
-    expect(await f.workspace.list()).toHaveLength(1)
+    expect(await f.workspace.listRunning()).toHaveLength(1)
   })
 
   test('ensure resumes a paused parent with a per-generation key and waits until it is ready', async () => {
@@ -349,7 +349,6 @@ describeEachProvider('RFC-370 persistent workspace lifecycle', (harness) => {
     await f.workspace.ensure('task')
     f.setTask({ id: 'parent', state: 'paused', resourceState: 'released', generation: 7 })
     expect(await f.workspace.find('task')).toEqual({ taskId: 'task', businessTaskId: 'parent' })
-    expect(await f.workspace.list()).toEqual([{ taskId: 'task', businessTaskId: 'parent' }])
     expect(await f.workspace.probe('task')).toBe('dormant')
     expect(await f.workspace.listRunning()).toEqual([])
     expect(f.resumes).toEqual([])
@@ -383,7 +382,7 @@ describeEachProvider('RFC-370 persistent workspace lifecycle', (harness) => {
     ])
     expect(await f.workspace.find('task')).toBeNull()
     expect(await f.workspace.open('task')).toBeNull()
-    expect(await f.workspace.list()).toEqual([])
+    expect(await f.workspace.listRunning()).toEqual([])
     await expect(f.workspace.ensure('task')).rejects.toThrow('hosted-workspace-closed')
     f.setTask({ id: 'parent', state: 'closed', resourceState: 'releasing', generation: 2 })
     expect(await f.workspace.close('task')).toBe(false)

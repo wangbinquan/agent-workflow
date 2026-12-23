@@ -152,9 +152,6 @@ function fixture(protocol: 'opencode' | 'claude-code' = 'opencode') {
       calls.push('adopt')
       return observe(bindings.get(id)!, sink)
     },
-    async cancel() {
-      calls.push('cancel')
-    },
     observing: () => false,
   }
   const unused = async (): Promise<never> => {

@@ -374,23 +374,23 @@ describeEachProvider('RFC-370 hosted execution binding, journal and lifecycle', 
     expect(f.transport.submits).toHaveLength(1)
   })
 
-  test('cancel is durable and targets the acknowledged attempt even without a live observer', async () => {
+  test('a cancel recorded without a live observer is durable; the adopting observer sends it to the acknowledged attempt', async () => {
     const f = await setup()
     await f.store.prepare(intent)
     await f.store.accepted(intent.executionId, receipt)
-    await f.execute().cancel(intent.executionId)
+    await f.store.requestCancel(intent.executionId, 'user')
     expect((await f.store.get(intent.executionId))?.cancelRequested).toBe(true)
-    const cancel = {
-      taskId: 'parent-1',
-      subtaskId: 'subtask-1',
-      request: { requestKey: 'request-1:cancel', expectedAttempt: 1, fence: lease },
-    }
-    expect(f.transport.cancels).toEqual([cancel])
+    expect(f.transport.cancels).toEqual([])
     f.transport.pages([result('c2', 'cancelled')])
     const completed = await f.execute().adopt(intent.executionId, sink().consumer)
     expect(completed).toMatchObject({ cancelled: true, result: { reason: 'cancelled' } })
-    // The adopting observer repeats the same idempotent platform cancel.
-    expect(f.transport.cancels).toEqual([cancel, cancel])
+    expect(f.transport.cancels).toEqual([
+      {
+        taskId: 'parent-1',
+        subtaskId: 'subtask-1',
+        request: { requestKey: 'request-1:cancel', expectedAttempt: 1, fence: lease },
+      },
+    ])
     await completed.settle()
   })
 
@@ -537,14 +537,15 @@ describeEachProvider('RFC-370 hosted execution binding, journal and lifecycle', 
       submitted = Promise.withResolvers<void>(),
       ack = Promise.withResolvers<BusinessSubtask>()
     const execution = f.execute()
+    const user = new AbortController()
     f.transport.api.submitSubtask = async () => {
       submitted.resolve()
       return ack.promise
     }
-    const running = execution.run(intent, sink().consumer)
+    const running = execution.run(intent, sink().consumer, user.signal)
     await submitted.promise
     expect(execution.observing(intent.executionId)).toBe(true)
-    await execution.cancel(intent.executionId)
+    user.abort()
     expect(f.transport.cancels).toHaveLength(0)
     f.transport.pages([result('c1', 'cancelled')])
     ack.resolve(receipt)
@@ -585,8 +586,7 @@ describeEachProvider('RFC-370 hosted execution binding, journal and lifecycle', 
   test('a restored binding without a receipt is looked up by its request key, cancelled and settled', async () => {
     const f = await setup()
     await f.store.prepare(intent)
-    await f.execute().cancel(intent.executionId, 'restored')
-    expect(f.transport.cancels).toEqual([])
+    await f.store.requestCancel(intent.executionId, 'restored')
     f.transport.pages([result('c1', 'cancelled')])
     const stopped = await f.execute().adopt(intent.executionId, sink().consumer)
     expect(stopped).toMatchObject({ cancelled: true, result: { reason: 'cancelled' } })
@@ -876,10 +876,30 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     }
     const history = (executionId: string, events: BusinessEvent[] | 'gone') =>
       histories.set(`sub-${executionId}`, events)
-    return { store, transport, settler, logs, bind, history }
+    return { store, transport, executions, settler, logs, bind, history }
   }
-  const pass = (settler: { pass(signal: AbortSignal): Promise<void> }) =>
-    settler.pass(new AbortController().signal)
+  const unsettled = async (f: Awaited<ReturnType<typeof setup>>) =>
+    (await f.store.unsettled()).map((binding) => binding.executionId)
+  /**
+   * One pass of the background owner: `run` starts a pass at once and is stopped before the next. The pass settles every
+   * binding but `left`, and observes none of those.
+   */
+  const settlesAllBut = async (
+    left: readonly string[],
+    f: Awaited<ReturnType<typeof setup>>,
+  ): Promise<void> => {
+    const stop = new AbortController()
+    const running = f.settler.run(stop.signal)
+    const limit = Date.now() + 5_000
+    while ((await unsettled(f)).length > left.length && Date.now() < limit) await Bun.sleep(1)
+    const observed = left.filter((id) => f.executions.observing(id))
+    stop.abort(DAEMON_SHUTDOWN_ABORT_REASON)
+    await running
+    // A settlement reports what it met right after its binding is settled.
+    await Bun.sleep(1)
+    expect(await unsettled(f)).toEqual([...left])
+    expect(observed).toEqual([])
+  }
 
   test('a pending run keeps its execution for the scheduler; ended runs are cancelled or settled', async () => {
     const f = await setup()
@@ -888,7 +908,7 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     await f.bind('done', { nodeRunId: 'done-run' })
     await f.store.record('done', resultOf('done', 'c5'))
     f.history('canceled', [resultOf('canceled', 'c7', 'cancelled')])
-    await pass(f.settler)
+    await settlesAllBut(['pending'], f)
     expect(f.logs).toEqual([])
     // Only the canceled run's unconsumed execution is cancelled on the platform.
     expect(f.transport.cancels).toEqual([
@@ -898,7 +918,6 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
         request: { requestKey: 'canceled:cancel', expectedAttempt: 1, fence: current },
       },
     ])
-    expect((await f.store.unsettled()).map((binding) => binding.executionId)).toEqual(['pending'])
     expect((await f.store.get('canceled'))?.result?.reason).toBe('cancelled')
     expect((await f.store.get('done'))?.result?.reason).toBe('completed')
   })
@@ -908,9 +927,8 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     await f.bind('restored', { nodeRunId: 'pending-run' })
     await f.store.requestCancel('restored', 'restored')
     f.history('restored', [resultOf('restored', 'c1', 'cancelled')])
-    await pass(f.settler)
+    await settlesAllBut([], f)
     expect(f.transport.cancels).toHaveLength(1)
-    expect(await f.store.unsettled()).toEqual([])
   })
 
   test('ownerless executions from an earlier epoch are observed to their result, never cancelled', async () => {
@@ -918,9 +936,8 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     await f.bind('earlier', {}, 1)
     await f.bind('current', {})
     f.history('earlier', [resultOf('earlier', 'c1')])
-    await pass(f.settler)
+    await settlesAllBut(['current'], f)
     expect(f.transport.cancels).toEqual([])
-    expect((await f.store.unsettled()).map((binding) => binding.executionId)).toEqual(['current'])
     expect((await f.store.get('earlier'))?.result?.reason).toBe('completed')
   })
 
@@ -934,8 +951,7 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     await f.store.requestCancel('cancelled', 'user')
     await f.bind('current', {})
     f.history('cancelled', [resultOf('cancelled', 'c1', 'cancelled')])
-    await pass(f.settler)
-    expect((await f.store.unsettled()).map((binding) => binding.executionId)).toEqual(['current'])
+    await settlesAllBut(['current'], f)
     expect((await f.store.get('cancelled'))?.result?.reason).toBe('cancelled')
     expect(f.transport.cancels).toHaveLength(1)
   })
@@ -949,9 +965,8 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
       submits += 1
       throw apiError(429, '项目并发额度已满，子任务未启动；请稍后重试')
     }
-    await pass(f.settler)
+    await settlesAllBut([], f)
     expect(submits).toBe(1)
-    expect(await f.store.unsettled()).toEqual([])
     expect((await f.store.get('unadmitted'))?.result?.reason).toStartWith(
       'abandoned: cancelled before admission',
     )
@@ -967,12 +982,11 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
     await f.bind('done', { nodeRunId: 'done-run' })
     await f.store.record('done', resultOf('done', 'c5'))
     f.history('gone', 'gone')
-    await pass(f.settler)
+    await settlesAllBut([], f)
     // The refused cancel is left to the observation, which reports the 404.
     expect(f.logs).toEqual([
       { level: 'info', message: 'hosted execution settled with an unknown outcome' },
     ])
-    expect(await f.store.unsettled()).toEqual([])
     expect((await f.store.get('gone'))?.result?.reason).toStartWith('abandoned: rejected')
     expect((await f.store.get('done'))?.state).toBe('settled')
   })
@@ -985,9 +999,11 @@ describeEachProvider('RFC-370 hosted execution settlement in the background', (h
       shutdown.abort(DAEMON_SHUTDOWN_ABORT_REASON)
       yield* idleUntilAbort(signal)
     }
-    await f.settler.pass(shutdown.signal)
+    await f.settler.run(shutdown.signal)
+    while (f.executions.observing('earlier')) await Bun.sleep(1)
+    await Bun.sleep(1)
     expect(f.transport.cancels).toEqual([])
-    expect((await f.store.unsettled()).map((binding) => binding.executionId)).toEqual(['earlier'])
+    expect(await unsettled(f)).toEqual(['earlier'])
     expect(f.logs).toEqual([])
   })
 })

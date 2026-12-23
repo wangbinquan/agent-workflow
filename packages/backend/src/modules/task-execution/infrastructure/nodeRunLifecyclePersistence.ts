@@ -27,7 +27,6 @@ import {
   withTaskExecutionAggregateWrite,
   withTaskExecutionWrite,
 } from './ownedTaskExecution'
-import { appendTaskNodeStatusesCommittedEvent } from './taskLifecycleCommittedEvents'
 
 async function fence(
   tx: TaskExecutionTransaction,
@@ -81,56 +80,6 @@ export function createNodeRunLifecycleParticipantInTx(
     async set(input: Parameters<NodeRunLifecycleParticipantInTx['set']>[0]) {
       // RFC-359 W1-T2c：事务内 CAS 与 SQLite 同一份实现（nodeRunLifecycleTransition.ts）。
       return await setNodeRunStatusTx({ tx, ...input })
-    },
-    async completeClarifyNode(
-      input: Parameters<NodeRunLifecycleParticipantInTx['completeClarifyNode']>[0],
-    ) {
-      const row = await rowForUpdate(tx, input.nodeRunId)
-      if (row.taskId !== input.taskId) {
-        throw new ConflictError(
-          'node-run-task-mismatch',
-          `node_run ${input.nodeRunId} does not belong to task ${input.taskId}`,
-        )
-      }
-      const { nodeRuns } = tablesOf(tx)
-      const identity = (
-        await tx
-          .select({ nodeId: nodeRuns.nodeId })
-          .from(nodeRuns)
-          .where(eq(nodeRuns.id, input.nodeRunId))
-          .limit(1)
-      )[0]
-      if (identity?.nodeId !== input.nodeId) {
-        throw new ConflictError(
-          'node-run-node-mismatch',
-          `node_run ${input.nodeRunId} does not belong to node ${input.nodeId}`,
-        )
-      }
-      await createNodeRunLifecycleParticipantInTx(tx).set({
-        nodeRunId: input.nodeRunId,
-        to: input.status,
-        allowedFrom: [input.expectedStatus],
-        extra: {
-          identity: {
-            finishedAt: input.finishedAt,
-          },
-        },
-        reason: input.cause,
-      })
-      return await appendTaskNodeStatusesCommittedEvent(tx, {
-        taskId: input.taskId,
-        reason: 'human-gate',
-        nodeChanges: [
-          {
-            nodeRunId: input.nodeRunId,
-            nodeId: input.nodeId,
-            status: input.status,
-            cause: input.cause,
-          },
-        ],
-        occurredAt: input.occurredAt,
-        identity: input.identity,
-      })
     },
   })
 }

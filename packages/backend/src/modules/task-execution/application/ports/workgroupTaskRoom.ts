@@ -104,7 +104,6 @@ export interface WorkgroupTaskRoomTaskParticipantInTx {
     authority: WorkgroupOperationContext,
     taskId: string,
   ): Promise<WorkgroupTaskRoomTaskSnapshot | null>
-  listActive(): Promise<readonly WorkgroupTaskRoomTaskSnapshot[]>
   listVisibleActive(
     authority: WorkgroupOperationContext,
   ): Promise<readonly WorkgroupTaskRoomTaskSnapshot[]>

@@ -303,8 +303,9 @@ describeEachProvider('RFC-395 II-a A3 sites-b legacy decisions', (harness) => {
         .sort(),
     ).toEqual([id('old-done'), id('done-child')].sort())
     expect(
-      (await createNodeRunQueries(db).latestPerNode([taskId])).find((run) => run.nodeId === 'agent')
-        ?.id,
+      (await createNodeRunQueries(db).latestHistoryPerNode([taskId])).find(
+        (run) => run.nodeId === 'agent',
+      )?.id,
     ).toBe(id('done-child'))
     expect(
       (

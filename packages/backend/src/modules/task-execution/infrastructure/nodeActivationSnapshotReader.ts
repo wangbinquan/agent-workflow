@@ -2,7 +2,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-359 W4-B1 —— 节点激活快照读取：一份实现，两个 provider 共用（此前 sqlite / postgresql 两份只差客户端类型与同步 / 异步形态）。
 
 import { createRunSelectionReader } from './runSelection/table/reader'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { NodeActivationSnapshotReader } from '../application/ports/nodeActivationSnapshotReader'
@@ -12,22 +12,6 @@ export class DrizzleNodeActivationSnapshotReader implements NodeActivationSnapsh
 
   get selection() {
     return createRunSelectionReader(this.db)
-  }
-
-  async findRuns(taskId: string, nodeId: string) {
-    const { nodeRuns } = tablesOf(this.db)
-    return await this.db
-      .select({
-        id: nodeRuns.id,
-        seq: nodeRuns.seq,
-        nodeId: nodeRuns.nodeId,
-        status: nodeRuns.status,
-        iteration: nodeRuns.iteration,
-        parentNodeRunId: nodeRuns.historicalParentId,
-        containerRunId: nodeRuns.containerRunId,
-      })
-      .from(nodeRuns)
-      .where(and(eq(nodeRuns.taskId, taskId), eq(nodeRuns.nodeId, nodeId)))
   }
 
   async findRun(nodeRunId: string) {

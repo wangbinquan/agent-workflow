@@ -167,9 +167,6 @@ function fixture(provider: DatabaseProvider) {
       calls.push('read-migration')
       return migration
     },
-    async writeGeneration() {
-      throw new Error('current generation must not be rewritten')
-    },
     async requireUpgradeLock() {
       throw new Error('current generation needs no upgrade lock')
     },
@@ -190,7 +187,6 @@ function fixture(provider: DatabaseProvider) {
       calls.push('prepare-start')
       prepare.entered.resolve()
       await prepare.release.promise
-      await input.advancePointer()
       calls.push('prepared')
       return prepared
     },

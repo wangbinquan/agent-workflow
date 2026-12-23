@@ -184,7 +184,6 @@ export function createWorkgroupTaskRoomTaskParticipantInTx(
       )[0]
       return row === undefined ? null : taskSnapshot(row)
     },
-    listActive,
     async listVisibleActive(
       authority: Parameters<WorkgroupTaskRoomTaskParticipantInTx['listVisibleActive']>[0],
     ) {

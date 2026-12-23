@@ -109,7 +109,6 @@ function fixture() {
     open: async () => ({ taskId: 'task', businessTaskId: 'business-task' }),
     ensure: async () => ({ taskId: 'task', businessTaskId: 'business-task' }),
     probe: async () => 'running',
-    list: async () => [],
     listRunning: async () => [],
     close: async () => true,
     abandon: async () => undefined,

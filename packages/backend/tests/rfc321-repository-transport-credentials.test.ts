@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
+import { RepositoryTransportCredentials } from '../src/modules/source-control/application/repositoryTransportCredentials'
 import { composeRepositoryTransportCredentials } from '../src/modules/source-control/composition'
 import { selectRepositoryTransportCredential } from '../src/modules/source-control/domain/repositoryTransportCredential'
 import { DrizzleRepositoryTransportCredentialRepository } from '../src/modules/source-control/infrastructure/repositoryTransportCredentialRepository'
@@ -97,6 +98,7 @@ describeEachProvider('RFC-321 personal credential repository', (harness) => {
     const db = harness.db
     const box = createSecretBoxFromKey(Buffer.alloc(32, 20))
     const module = composeRepositoryTransportCredentials(repositoryOf(db), box)
+    const supply = new RepositoryTransportCredentials(repositoryOf(db), box) // as the publication transport builds it
     const alice = await createUser(db, {
       username: 'rfc321-runtime-alice',
       displayName: 'Alice',
@@ -118,7 +120,7 @@ describeEachProvider('RFC-321 personal credential repository', (harness) => {
     })
 
     expect(
-      await module.credentialSupply.resolveExecution({ kind: 'user', userId: alice.id }, 'gitlab'),
+      await supply.resolveExecution({ kind: 'user', userId: alice.id }, 'gitlab'),
     ).toMatchObject({
       ok: true,
       credential: { credentialSource: 'global', token: GLOBAL_TOKEN },
@@ -129,14 +131,12 @@ describeEachProvider('RFC-321 personal credential repository', (harness) => {
       endpointBindingDigest: DIGEST,
     })
     expect(
-      await module.credentialSupply.resolveExecution({ kind: 'user', userId: alice.id }, 'gitlab'),
+      await supply.resolveExecution({ kind: 'user', userId: alice.id }, 'gitlab'),
     ).toMatchObject({
       ok: true,
       credential: { credentialSource: 'personal', token: PERSONAL_TOKEN },
     })
-    expect(
-      await module.credentialSupply.resolveExecution({ kind: 'system' }, 'gitlab'),
-    ).toMatchObject({
+    expect(await supply.resolveExecution({ kind: 'system' }, 'gitlab')).toMatchObject({
       ok: true,
       credential: { credentialSource: 'global', token: GLOBAL_TOKEN },
     })
@@ -156,18 +156,20 @@ describeEachProvider('RFC-321 personal credential repository', (harness) => {
       .set({ endpointBindingDigest: 'b'.repeat(64) })
       .where(eq(userRepositoryTransportCredentials.userId, alice.id))
 
-    expect(
-      await module.credentialSupply.resolveExecution({ kind: 'user', userId: alice.id }, 'gitlab'),
-    ).toEqual({ ok: false, code: 'code-host-push-credential-stale' })
+    expect(await supply.resolveExecution({ kind: 'user', userId: alice.id }, 'gitlab')).toEqual({
+      ok: false,
+      code: 'code-host-push-credential-stale',
+    })
 
     await db
       .update(userRepositoryTransportCredentials)
       .set({ endpointBindingDigest: DIGEST, tokenEnc: 'corrupt-ciphertext' })
       .where(eq(userRepositoryTransportCredentials.userId, alice.id))
 
-    expect(
-      await module.credentialSupply.resolveExecution({ kind: 'user', userId: alice.id }, 'gitlab'),
-    ).toEqual({ ok: false, code: 'code-host-push-credential-unavailable' })
+    expect(await supply.resolveExecution({ kind: 'user', userId: alice.id }, 'gitlab')).toEqual({
+      ok: false,
+      code: 'code-host-push-credential-unavailable',
+    })
     expect(
       await module.ownCredentials.resolvePersonalForTest(subject(alice), 'gitlab', {
         connectionGeneration: 'generation',

@@ -76,7 +76,7 @@ export function selectRepositoryTransportCredential(input: {
   return { ok: true, source: 'legacy', credentialRevision: null }
 }
 
-// RFC-551 (RFC-294 S9): moved from `public/types` (no other module read it); the credential selection port returns it.
+// RFC-551 (RFC-294 S9): moved from `public/types` (no other module read it).
 /**
  * Secret-free result of selecting the credential identity for one managed
  * publication. The opaque ref can only be redeemed inside source-control's

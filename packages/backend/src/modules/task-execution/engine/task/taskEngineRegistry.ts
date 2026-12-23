@@ -6,12 +6,7 @@ import {
   type WorkgroupDispatch,
 } from '@agent-workflow/shared'
 import type { TaskSubject } from '../../domain/taskSubject'
-import {
-  TASK_ENGINE_KINDS,
-  type TaskEngine,
-  type TaskEngineKind,
-  type TaskEngineRegistry,
-} from '../../domain/taskEngine'
+import { TASK_ENGINE_KINDS, type TaskEngine, type TaskEngineKind } from '../../domain/taskEngine'
 
 function assertClosedRegistry(engines: Readonly<Record<TaskEngineKind, TaskEngine>>): void {
   const actual = Object.keys(engines).sort()
@@ -24,7 +19,7 @@ function assertClosedRegistry(engines: Readonly<Record<TaskEngineKind, TaskEngin
   }
 }
 
-export class ClosedTaskEngineRegistry implements TaskEngineRegistry {
+export class ClosedTaskEngineRegistry {
   constructor(private readonly engines: Readonly<Record<TaskEngineKind, TaskEngine>>) {
     assertClosedRegistry(engines)
   }

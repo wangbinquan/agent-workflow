@@ -45,16 +45,13 @@ describe('RFC-349 source-control Promise contract', () => {
     expect(neutral).not.toContain('bun:sqlite')
   })
 
-  test('public credential commands, queries, and selection return Promises', () => {
-    // RFC-551: the own-credential command and query ports and the selection participant left source-control's public
-    // (no other module read them); they are the module's own ports now and stay asynchronous.
-    const ports = read(
-      'packages/backend/src/modules/source-control/application/ports/repositoryTransportCredentials.ts',
+  test('the credential commands and queries of the account route return Promises', () => {
+    const account = read(
+      'packages/backend/src/modules/source-control/inbound/http/accountRepositoryTransportCredentialRoutes.ts',
     )
-    expect(ports).toContain('Promise<OwnCodeHostPushCredentialSummary>')
-    expect(ports).toContain('Promise<{ readonly removed: boolean }>')
-    expect(ports).toContain('Promise<OwnCodeHostPushCredentialList>')
-    expect(ports).toContain('Promise<RepositoryTransportCredentialSelection>')
+    expect(account).toContain('Promise<OwnCodeHostPushCredentialSummary>')
+    expect(account).toContain('Promise<{ readonly removed: boolean }>')
+    expect(account).toContain('Promise<OwnCodeHostPushCredentialList>')
   })
 
   test('repository transport HTTP consumers await the provider-neutral contracts', () => {

@@ -24,8 +24,6 @@ export interface ExecutionScopeIndex {
   readonly rootNodeIds: ReadonlySet<string>
   readonly parentOf: ReadonlyMap<string, string>
   readonly wrappers: ReadonlyMap<string, WrapperScopeDescriptor>
-  scopeOf(nodeId: string): string | null
-  pathOf(nodeId: string): readonly ExecutionScopeSegment[]
   wrapper<K extends WrapperNodeKind>(wrapperId: string, kind: K): WrapperScopeDescriptor<K>
 }
 
@@ -124,20 +122,10 @@ export function createExecutionScopeIndex(definition: WorkflowDefinition): Execu
   const parentOf = readonlyMap(new Map(analysis.parents))
   const wrapperView = readonlyMap(wrappers)
   const rootView = readonlySet(rootNodeIds)
-  const EMPTY_PATH = Object.freeze([]) as readonly ExecutionScopeSegment[]
   return Object.freeze({
     rootNodeIds: rootView,
     parentOf,
     wrappers: wrapperView,
-    scopeOf(nodeId: string): string | null {
-      return parentOf.get(nodeId) ?? null
-    },
-    pathOf(nodeId: string): readonly ExecutionScopeSegment[] {
-      const containingWrapper = parentOf.get(nodeId)
-      return containingWrapper === undefined
-        ? EMPTY_PATH
-        : (wrapperView.get(containingWrapper)?.path ?? EMPTY_PATH)
-    },
     wrapper<K extends WrapperNodeKind>(wrapperId: string, kind: K): WrapperScopeDescriptor<K> {
       const descriptor = wrapperView.get(wrapperId)
       if (descriptor === undefined) throw new Error(`execution-scope-wrapper-missing:${wrapperId}`)

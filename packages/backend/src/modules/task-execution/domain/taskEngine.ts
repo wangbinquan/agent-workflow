@@ -77,7 +77,3 @@ export interface TaskEngine {
   readonly kind: TaskEngineKind
   drive(context: TaskEngineContext): Promise<TaskEngineOutcome>
 }
-
-export interface TaskEngineRegistry {
-  resolve(kind: TaskEngineKind): TaskEngine
-}

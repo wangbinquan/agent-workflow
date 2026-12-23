@@ -45,11 +45,6 @@ export interface TaskRepositoryPreparationBinding {
   reclaimStalePreparation(task: StalePreparationTask, log: Logger): Promise<void>
   /** Explicit compatibility for persisted Tasks created before RFC-363. */
   legacy: {
-    reclaim(
-      task: { id: string; cachedRepoId: string | null; repoGroupId: string | null },
-      log: { warn(message: string, context: Readonly<Record<string, string>>): void },
-    ): Promise<void>
-
     prepare(input: {
       task: TaskStartOptions
       taskId: string

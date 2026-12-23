@@ -28,7 +28,6 @@ import {
   SubtaskObservationError,
 } from '@/platform/crewstation/subtaskStream'
 import type {
-  HostedCancelReason,
   HostedExecutionBinding,
   HostedExecutionIntent,
   HostedExecutionStore,
@@ -87,8 +86,6 @@ export interface HostedExecution {
     sink: HostedExecutionSink,
     signal?: AbortSignal,
   ): Promise<HostedExecutionResult>
-  /** Cancel an execution that may have no live observer in this process. */
-  cancel(executionId: string, reason?: HostedCancelReason): Promise<void>
   /** Whether this process currently observes the execution. */
   observing(executionId: string): boolean
 }
@@ -155,7 +152,6 @@ export function createHostedExecution(input: {
 }): HostedExecution {
   const now = input.now ?? Date.now
   const observers = new Set<string>()
-  const wakeups = new Map<string, AbortController>()
 
   const sleep = input.sleep ?? ((ms: number) => Bun.sleep(ms))
   const sendCancel = async (binding: HostedExecutionBinding): Promise<void> => {
@@ -257,7 +253,6 @@ export function createHostedExecution(input: {
     const stop = new AbortController()
     const wake = () => stop.abort()
     signal?.addEventListener('abort', wake)
-    wakeups.set(executionId, stop)
     try {
       let binding = initial
       if (binding.subtaskId === null) binding = await submit(binding, signal)
@@ -331,7 +326,6 @@ export function createHostedExecution(input: {
         const observation = cancelSent ? new AbortController() : stop
         if (cancelSent) {
           // Further cancel requests are no-ops; only a shutdown stops waiting.
-          wakeups.delete(executionId)
           if (signal?.reason === DAEMON_SHUTDOWN_ABORT_REASON) observation.abort()
           else
             signal?.addEventListener(
@@ -399,7 +393,6 @@ export function createHostedExecution(input: {
     } finally {
       if (deadlineTimer !== undefined) clearTimeout(deadlineTimer)
       signal?.removeEventListener('abort', wake)
-      wakeups.delete(executionId)
       observers.delete(executionId)
     }
   }
@@ -425,16 +418,6 @@ export function createHostedExecution(input: {
       const binding = await input.store.get(executionId)
       if (binding === null) throw new Error('hosted-execution-binding-missing')
       return observe(binding, sink ?? NULL_SINK, signal)
-    },
-    async cancel(executionId, reason = 'user') {
-      await input.store.requestCancel(executionId, reason)
-      const binding = await input.store.get(executionId)
-      // A live observer sends the cancel itself and keeps observing.
-      if (observers.has(executionId)) {
-        wakeups.get(executionId)?.abort()
-        return
-      }
-      if (binding !== null) await sendCancel(binding)
     },
   }
 }

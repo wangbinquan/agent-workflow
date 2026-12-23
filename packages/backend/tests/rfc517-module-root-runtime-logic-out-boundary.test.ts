@@ -264,7 +264,8 @@ describe('RFC-517 ④ 行为', () => {
     await expect(failing.claimPersisted({ intentId: 'intent-1' })).rejects.toThrow(
       'rfc517-claim-failed',
     )
-    expect(() => failing.resetForTesting()).not.toThrow()
+    const idle = failing.awaitIdle().then(() => true)
+    expect(await Promise.race([idle, Bun.sleep(100).then(() => false)])).toBe(true)
     const module = new TaskExecutionModule('rfc517-module')
     await expect(module.pause('')).rejects.toThrow('task execution module pause requires a reason')
     await expect(module.dispose('')).rejects.toThrow(

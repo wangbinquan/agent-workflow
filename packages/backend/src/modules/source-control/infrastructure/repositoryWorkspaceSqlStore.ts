@@ -406,39 +406,6 @@ export class RepositoryWorkspaceSqlStore {
     return changes === 1
   }
 
-  async upsertCachedRepo(record: CachedRepositoryRecord): Promise<void> {
-    const persistenceDb = this.database
-
-    const { cachedRepos } = tablesOf(persistenceDb)
-    await this.executor.run(sql`
-      INSERT INTO ${cachedRepos} (
-        ${columnName(cachedRepos.id)}, ${columnName(cachedRepos.urlHash)},
-        ${columnName(cachedRepos.urlEnc)}, ${columnName(cachedRepos.urlRedacted)},
-        ${columnName(cachedRepos.localPath)}, ${columnName(cachedRepos.defaultBranch)},
-        ${columnName(cachedRepos.lastFetchedAt)}, ${columnName(cachedRepos.createdAt)},
-        ${columnName(cachedRepos.hasSubmodules)},
-        ${columnName(cachedRepos.lastSubmoduleSyncOk)},
-        ${columnName(cachedRepos.lastSubmoduleSyncError)},
-        ${columnName(cachedRepos.lastAutoRefreshAt)}
-      ) VALUES (
-        ${record.id}, ${record.urlHash}, ${record.urlEnc}, ${record.urlRedacted},
-        ${record.localPath}, ${record.defaultBranch}, ${record.lastFetchedAt},
-        ${record.createdAt}, ${record.hasSubmodules}, ${record.lastSubmoduleSyncOk},
-        ${record.lastSubmoduleSyncError}, ${record.lastAutoRefreshAt}
-      ) ON CONFLICT (${columnName(cachedRepos.urlHash)}) DO UPDATE SET
-        ${columnName(cachedRepos.urlEnc)} = excluded.url_enc,
-        ${columnName(cachedRepos.urlRedacted)} = excluded.url_redacted,
-        ${columnName(cachedRepos.localPath)} = excluded.local_path,
-        ${columnName(cachedRepos.defaultBranch)} = excluded.default_branch,
-        ${columnName(cachedRepos.lastFetchedAt)} = excluded.last_fetched_at,
-        ${columnName(cachedRepos.hasSubmodules)} = excluded.has_submodules,
-        ${columnName(cachedRepos.lastSubmoduleSyncOk)} = excluded.last_submodule_sync_ok,
-        ${columnName(cachedRepos.lastSubmoduleSyncError)} = excluded.last_submodule_sync_error,
-        ${columnName(cachedRepos.lastAutoRefreshAt)} = excluded.last_auto_refresh_at
-    `)
-    this.invalidateCachedRepoFacets()
-  }
-
   async countCachedRepos(): Promise<number> {
     const persistenceDb = this.database
 
@@ -683,22 +650,6 @@ export class RepositoryWorkspaceSqlStore {
       GROUP BY ${repoGroups.id}, ${repoGroups.name}
     `)
     return rows
-  }
-
-  async detachRepoFromAllGroups(id: string): Promise<number> {
-    const persistenceDb = this.database
-
-    const { repoGroupNodes } = tablesOf(persistenceDb)
-    return await this.executor.run(sql`
-      UPDATE ${repoGroupNodes}
-      SET ${columnName(repoGroupNodes.attachmentKind)} = null,
-        ${columnName(repoGroupNodes.cachedRepoId)} = null,
-        ${columnName(repoGroupNodes.childGroupId)} = null,
-        ${columnName(repoGroupNodes.ref)} = '',
-        ${columnName(repoGroupNodes.subdir)} = '',
-        ${columnName(repoGroupNodes.readonly)} = ${false}
-      WHERE ${repoGroupNodes.cachedRepoId} = ${id}
-    `)
   }
 
   async readCredentialSealingSnapshot(): Promise<RepositoryCredentialSealingSnapshot> {

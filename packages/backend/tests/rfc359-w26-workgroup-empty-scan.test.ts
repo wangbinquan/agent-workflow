@@ -9,6 +9,7 @@ import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/col
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
 import type { TaskExecutionTransaction } from '@/modules/task-execution/infrastructure/ownedTaskExecution'
 import type { WorkgroupTaskRoomTaskSnapshot } from '@/modules/task-execution/application/ports/workgroupTaskRoom'
+import type { WorkgroupOperationContext } from '@/modules/resource-catalog/public/participants'
 import { taskSubjectFromDefinition } from '@/modules/task-execution/public/queries'
 import { taskWorkgroupConfigSelection } from '@/modules/task-execution/infrastructure/taskWorkgroupConfig'
 import {
@@ -62,7 +63,9 @@ import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 // room as task-execution's (outside the probe; no statement changed). Reversing that hunk restores 90b744fa….
 // RFC-708: only the comment naming the owner of a committed gate-continuation changed.
 // Reversing that comment restores 8c885108… with the same probe inverse and identical statements.
-const ORIGINAL_SOURCE_HASH = '4b694b76d32c595dad955ccfe44c6e4f9444e8d0f523df22d2a2dbd2eb70a96d'
+// RFC-735: the returned object no longer offers `listActive` itself; `listVisibleActive`, its only caller, runs the same
+// statement and then checks which of the rows the reader may see. Reversing that line restores 4b694b76….
+const ORIGINAL_SOURCE_HASH = '212ad5b41a8d69d5697c55f50b0ac133a0b893eb590575ba78ed38fa7ad50097'
 const SOURCE_PATH = resolve(
   import.meta.dir,
   '../src/modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts',
@@ -246,10 +249,16 @@ const factory = composeWorkgroupTaskRoomTaskParticipantFactory({
   seedMembers: TEST_MEMBER_ADMISSION.seedMembers,
   collaboration: composeWorkgroupTaskRoomClarifyParticipantFactory(taskExecutionParticipants),
 })
+/** A reader who may see every task, so the visible list is the scan's own result. */
+const READS_EVERY_TASK = {
+  userId: 'wg-index-user',
+  permissions: new Set(['tasks:read:all']),
+} as unknown as WorkgroupOperationContext
 
 async function recorded(
   harness: ProviderHarness,
   run: () => Promise<readonly WorkgroupTaskRoomTaskSnapshot[]>,
+  checksVisibility = false,
 ): Promise<{
   readonly rows: readonly WorkgroupTaskRoomTaskSnapshot[]
   readonly statement: RecordedStatement
@@ -257,7 +266,8 @@ async function recorded(
   const recording = harness.recordStatements()
   try {
     const rows = await run()
-    expect(recording.statements).toHaveLength(1)
+    // An empty scan ends the read; found rows are followed by the one visibility check.
+    expect(recording.statements).toHaveLength(checksVisibility && rows.length > 0 ? 2 : 1)
     const statement = recording.statements[0]
     if (statement === undefined) throw new Error('expected the real listActive statement')
     expect(statement.params).toBe(statement.values.length)
@@ -271,7 +281,11 @@ async function recorded(
 async function compareInTransaction(harness: ProviderHarness, tx: TaskExecutionTransaction) {
   const before = await readTaskFixtures(tx)
   const original = await recorded(harness, () => originalListActive(tx))
-  const actual = await recorded(harness, () => factory.inTransaction(tx).listActive())
+  const actual = await recorded(
+    harness,
+    () => factory.inTransaction(tx).listVisibleActive(READS_EVERY_TASK),
+    true,
+  )
   expect(actual.rows).toEqual(original.rows)
   expect(JSON.stringify(actual.rows)).toBe(JSON.stringify(original.rows))
   expect(Object.isFrozen(actual.rows)).toBe(true)
@@ -507,7 +521,7 @@ test('the actual PostgreSQL client preserves original SQL and every original bin
   }
   try {
     await rejectsAtClient(() => originalListActive(db))
-    await rejectsAtClient(() => factory.inTransaction(db).listActive())
+    await rejectsAtClient(() => factory.inTransaction(db).listVisibleActive(READS_EVERY_TASK))
     expect(statements).toHaveLength(2)
     const original = statements[0]
     const actual = statements[1]

@@ -17,7 +17,7 @@ import {
 import { ownershipTokenKey } from '@/modules/task-execution/domain/ownership'
 import { createTaskDriverLifecyclePort } from '@/modules/task-execution/infrastructure/taskDriverLifecycle'
 import { stopTestDriverHeartbeats, trackTestDriverLifecycle } from './driverHeartbeatPorts'
-import { testTaskExecutionModule } from './taskExecutionModule'
+import { forgetAttachedDrivers, testTaskExecutionModule } from './taskExecutionModule'
 import { testReviewMutationQueue } from './reviewMutationQueue'
 
 export function activeTaskDriverController(taskId: string): AbortController | undefined {
@@ -51,11 +51,11 @@ export async function awaitTaskDriverIdle(taskId: string): Promise<void> {
 
 /**
  * Test isolation: the owner heartbeats of the ports these helpers built (RFC-711: each port holds its own; a test that
- * clears the registry below without releasing its drivers would leave them running) and the tests' module registry.
+ * makes the registry below forget its drivers would leave them running) and the tests' module registry.
  */
 export function clearTaskDriverLifecycleForTesting(): void {
   stopTestDriverHeartbeats()
-  testTaskExecutionModule.runtimeRegistry.clearForTesting()
+  forgetAttachedDrivers(testTaskExecutionModule)
 }
 
 /** A SQLite driver lifecycle port over the tests' module, persistence built from `db` and the legacy connection. */

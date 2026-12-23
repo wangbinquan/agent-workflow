@@ -45,6 +45,7 @@ import { listOpenLifecycleAlertsForTask } from '@/modules/task-execution/applica
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { createFileRepositoryWorkspaceReadQueries } from '@/modules/source-control/composition'
 import { testTaskCommandContext } from './helpers/taskCommandContext'
+import { submitIntent } from './helpers/continuationAdmission'
 
 /** RFC-569: notices that drop every report (cases that do not look at the broadcasts). */
 const SILENT_NOTICES: TaskLifecycleAlertNotices = Object.freeze({ alert() {}, resolved() {} })
@@ -436,7 +437,7 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
       persistence,
     })
     const intentId = `intent-${ulid()}`
-    await persistence.intents.submit({
+    await submitIntent(db, {
       intentId,
       now: NOW - 1_000,
       request: {

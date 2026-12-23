@@ -12,7 +12,6 @@ import {
   readRepositoryCommitPreview,
   requireRepositoryPreviewIndex,
   resolvePushBase,
-  updateRepositoryRef,
   type RepositoryGit,
 } from './repositoryCommit'
 import type { RepositoryPreviewIndexPort } from './ports/repositoryPreviewIndex'
@@ -104,16 +103,5 @@ export function bindRepositoryCommitParticipant(input: {
       }),
     classifyPath: (request: { path: string; directory?: boolean }) =>
       classifyRepositoryCommitPath({ ...common, ...request }),
-    updateRef: (request: { ref: string; commitSha?: string }) =>
-      updateRepositoryRef({
-        repoPath: input.repoPath,
-        ...request,
-        ...(workspace === undefined
-          ? input.runGit !== undefined
-            ? { runGit: input.runGit }
-            : {}
-          : { runGit }),
-        ...(input.gitOptions !== undefined ? { gitOptions: input.gitOptions } : {}),
-      }),
   }
 }

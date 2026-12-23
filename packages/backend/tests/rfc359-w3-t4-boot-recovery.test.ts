@@ -47,6 +47,7 @@ import { reconcileDeadRunningRuns } from '@/modules/task-execution/infrastructur
 import { listRecoveryEventsForTask } from '@/modules/task-execution/application/recovery/recoveryEvents'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createLocalBootExecutionRecoveryFactory } from '@/modules/task-execution/composition/localBootExecutionRecovery'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const rootPath = (taskId: string): readonly LineageSlot[] => [
   { stableNodeKey: 'task-root', frozenOccurrenceKey: taskId, workflowRevision: 1 },
@@ -124,7 +125,7 @@ async function crashPreviousDaemon(db: PersistenceDb, taskId: string) {
     persistence,
   })
   const intentId = `intent_${ulid()}`
-  await persistence.intents.submit({ request: continuation(taskId), intentId })
+  await submitIntent(db, { request: continuation(taskId), intentId })
   const claimed = await previous.claimPersisted({ intentId })
   previous.claimGate.leave(claimed.permit)
   return { persistence, intentId, previousGeneration: previous.daemonGeneration }
@@ -170,7 +171,7 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
 
     const successor = createProviderTaskExecutionModule({ daemonGeneration, persistence })
     const nextIntentId = `intent_${ulid()}`
-    await persistence.intents.submit({
+    await submitIntent(db, {
       request: {
         ...continuation(taskId),
         kind: 'resume',

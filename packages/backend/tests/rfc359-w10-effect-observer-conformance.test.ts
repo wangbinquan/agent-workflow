@@ -57,6 +57,7 @@ import {
 } from '@/modules/task-execution/domain/executionIntent'
 import type { OwnershipToken } from '@/modules/task-execution/domain/ownership'
 import { describeEachProvider } from './helpers/eachProvider'
+import { submitIntent } from './helpers/continuationAdmission'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
@@ -94,7 +95,6 @@ interface Fixture {
   readonly persistence: TaskExecutionEffectPersistence
   readonly context: TaskExecutionContext
   readonly slotPathJson: string
-  reset(): void
 }
 
 async function seed(db: PersistenceDb): Promise<Fixture> {
@@ -150,7 +150,7 @@ async function seed(db: PersistenceDb): Promise<Fixture> {
     persistence,
   })
   const intentId = `intent_${ulid()}`
-  await persistence.intents.submit({ request: continuation(taskId), intentId })
+  await submitIntent(db, { request: continuation(taskId), intentId })
   const claimed = await module.claimPersisted({ intentId })
   module.claimGate.leave(claimed.permit)
   const context = createTaskExecutionContext({ intentId, token: claimed.token, persistence })
@@ -163,7 +163,6 @@ async function seed(db: PersistenceDb): Promise<Fixture> {
     persistence: persistence.effects,
     context,
     slotPathJson,
-    reset: () => module.resetForTesting(),
   }
 }
 
@@ -274,7 +273,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
       await second.beforeAct()
       expect((await ledger(fixture)).map((row) => row.generation)).toEqual([0, 1])
       await second.succeed({ snapshot: 'snapshot-b' })
-      fixture.reset()
     },
     CASE_TIMEOUT_MS,
   )
@@ -325,7 +323,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
 
       await observer.succeed({ retriedOnce: true })
       expect((await ledger(fixture))[1]?.attempts[0]?.state).toBe('succeeded')
-      fixture.reset()
     },
     CASE_TIMEOUT_MS,
   )
@@ -365,7 +362,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
       const twice = await errorOf(async () => await observer.fail(new Error('again')))
       expect(twice.message).toContain('settled twice')
       expect((await ledger(fixture))[0]?.attempts).toHaveLength(1)
-      fixture.reset()
     },
     CASE_TIMEOUT_MS,
   )
@@ -387,7 +383,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
       const stale = await errorOf(async () => await observer.beforeAct())
       expect(codeOf(stale)).toBe('task-continuation-stale')
       expect(await ledger(fixture)).toEqual([])
-      fixture.reset()
     },
     CASE_TIMEOUT_MS,
   )
@@ -407,7 +402,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
       })
       expect(observer).toBeUndefined()
       expect(await ledger(fixture)).toEqual([])
-      fixture.reset()
     },
     CASE_TIMEOUT_MS,
   )
@@ -455,7 +449,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
         rows.map((row) => ({ pid: row.pid })),
       )
       expect(Number(runRows[0]?.pid)).toBe(4242)
-      fixture.reset()
     },
     CASE_TIMEOUT_MS,
   )
@@ -483,7 +476,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
           outcome,
           { attemptNo: 1, state, evidence, retryAuthority: 'none', failureCode },
         ])
-        fixture.reset()
       }
     },
     CASE_TIMEOUT_MS,
@@ -520,7 +512,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
       expect(noNonce.message).toContain('launch nonce')
       // 正向对照：记账那一行确实在（所以上面两条拒绝不是「什么都没发生」）。
       expect((await ledger(fixture))[0]?.attempts[0]?.state).toBe('acting')
-      fixture.reset()
     },
     CASE_TIMEOUT_MS,
   )
@@ -567,7 +558,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
         retryAuthority: 'none',
         failureCode: null,
       })
-      fixture.reset()
     },
     CASE_TIMEOUT_MS,
   )
@@ -611,7 +601,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
         retryKind: 'none',
       })
       expect(observer.outcomeUnknown()).toBe(true)
-      fixture.reset()
     },
     CASE_TIMEOUT_MS,
   )
@@ -658,7 +647,6 @@ describeEachProvider('RFC-359 W10 —— 效应观察者双引擎对拍', (harne
         }),
       ).toBe(false)
       expect((await ledger(fixture))[0]?.attempts).toHaveLength(1)
-      fixture.reset()
     },
     CASE_TIMEOUT_MS,
   )

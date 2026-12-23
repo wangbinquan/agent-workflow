@@ -69,6 +69,7 @@ import {
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
 import { useScopedSpy } from './helpers/scopedSpy'
+import { forgetAttachedDrivers } from './helpers/taskExecutionModule'
 
 const TOKEN = 'rfc711-two-applications-token'
 const BODY = '# Design v1\n\norder_status is needed\n'
@@ -386,8 +387,7 @@ describeEachProvider(
       expect(queueA).not.toBe(queueB)
       const held = Promise.withResolvers<void>()
       const holding = queueA.run(ids.taskId, () => held.promise)
-      expect(queueA.hasTask(ids.taskId)).toBe(true)
-      expect(queueB.hasTask(ids.taskId)).toBe(false)
+      await queueB.run(ids.taskId, async () => {})
       // A's entries (the bundle's decision command, the HTTP composition's comment route, the cancel and the provider
       // runtime's attach), issued in this order, all wait behind the holder.
       const aComment = outcome(comment(a.app, ids.reviewRunId))
@@ -429,7 +429,7 @@ describeEachProvider(
       } finally {
         held.resolve()
       }
-      expect(queueA.hasTask(ids.taskId)).toBe(false)
+      await queueA.run(ids.taskId, async () => {})
       const statusOf = async (db: PersistenceDb) => {
         const { tasks } = tablesOf(db)
         return (
@@ -588,7 +588,7 @@ describeEachProvider(
       expect(beatA2.stopped).toBe(false)
       // B's driver never releases (its registry forgets it, as a release that failed before stopping the timer would):
       // B's terminal stop still stops the heartbeat its port holds, and only that one — A's live heartbeat runs on.
-      b.runtime.taskExecution.executionModule.runtimeRegistry.clearForTesting()
+      forgetAttachedDrivers(b.runtime.taskExecution.executionModule)
       await b.runtime.taskExecution.background.stop()
       expect(beatB.stopped).toBe(true)
       expect(beatA2.stopped).toBe(false)
@@ -670,7 +670,6 @@ describe('RFC-711 — the instances themselves (no database)', () => {
     held.resolve()
     await Promise.all([holding, scoped, reserved, serialized])
     expect(order).toEqual(['holder', 'other-queue', 'scoped', 'reserved', 'serialized'])
-    expect(one.hasTask('t')).toBe(false)
     // A missing scope never enters the queue; a rejected mutation does not poison the next one.
     await one.serializeAfterLookup(Promise.resolve(null), {
       run: async () => void order.push('never'),

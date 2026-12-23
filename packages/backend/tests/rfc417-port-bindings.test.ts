@@ -79,20 +79,14 @@ test('helper commands address the physical owner of the logical task', async () 
         calls.push(['call', ...args])
         return 'called' as never
       },
-      recover: async (...args: unknown[]) => {
-        calls.push(['recover', ...args])
-        return null
-      },
     } as never,
     async (taskId) => (taskId === 'child' ? 'parent' : taskId),
   )
   expect(await helper.call('child', 'git-control', { path: '/w' }, { operationId: 'op-1' })).toBe(
     'called',
   )
-  expect(await helper.recover('child', 'op-1')).toBeNull()
   expect(calls).toEqual([
     ['call', 'parent', 'git-control', { path: '/w' }, { operationId: 'op-1' }],
-    ['recover', 'parent', 'op-1'],
   ])
 })
 
