@@ -926,7 +926,11 @@ describe('RFC-616 unit numbers', () => {
     const source = (path: string) => readFileSync(join(import.meta.dir, '../src', path), 'utf8')
     const recorded = [
       ['modules/memory/application/distill/memoryDistiller.ts', "kind: 'memory-distill',"],
-      ['modules/workspace-insight/application/changeNarrative.ts', "kind: 'change-narrative',"],
+      // RFC-730: the narrative's system agent run (and its observation demand) moved into task execution.
+      [
+        'modules/task-execution/infrastructure/changeNarrativeGeneration.ts',
+        "kind: 'change-narrative',",
+      ],
       [
         'modules/task-execution/infrastructure/clarifyFollowupGeneration.ts',
         "kind: 'clarify-followup',",

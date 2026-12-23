@@ -1,6 +1,6 @@
 // RFC-258 §2.3 — daemon-level SCIP index cache for the code-intel click path.
 // Gate findings baked in:
-//  - F-01/F-02: key = (taskId, repoKey, worktreeSnapshotDigest, indexerId) —
+//  - F-01/F-02: key = (taskId, repoKey, the content's snapshot identity, indexerId) —
 //    per-repo (SCIP paths are repo-relative; a task-level key would cross
 //    repos) and per-indexer (a TS index must never answer a Go query).
 //  - F-15: per-key singleflight (concurrent first clicks share ONE indexer
@@ -75,15 +75,16 @@ export class ScipIndexCache implements ScipIndexAnswers {
 
   constructor(private deps: IndexCacheDeps = {}) {}
 
-  /** Get (or build) the SCIP graph for one repo worktree under one indexer. */
+  /** Get (or build) the SCIP graph for one repo worktree under one indexer. RFC-730: `snapshot` is the content's snapshot
+   *  identity and `indexTarget` the opaque target the indexer runs in (the port brands both; tests pass plain strings). */
   async get(q: {
     taskId: string
     repoKey: string
-    snapshotDigest: string
+    snapshot: string
     indexerId: IndexerId
-    worktreePath: string
+    indexTarget: string
   }): Promise<IndexAnswer> {
-    const key = [q.taskId, q.repoKey, q.snapshotDigest, q.indexerId].join('\u0000')
+    const key = [q.taskId, q.repoKey, q.snapshot, q.indexerId].join('\u0000')
     const hit = this.entries.get(key)
     if (hit !== undefined) {
       // Version re-check is deliberately NOT a per-hit probe (that would spawn
@@ -131,7 +132,7 @@ export class ScipIndexCache implements ScipIndexAnswers {
   }
 
   private async build(
-    q: { taskId: string; repoKey: string; indexerId: IndexerId; worktreePath: string },
+    q: { taskId: string; repoKey: string; indexerId: IndexerId; indexTarget: string },
     key: string,
     negKey: string,
   ): Promise<IndexAnswer> {
@@ -148,7 +149,8 @@ export class ScipIndexCache implements ScipIndexAnswers {
     const result = await runIx({
       spec,
       bin: p.bin,
-      worktreePath: q.worktreePath,
+      // The one place the opaque target is interpreted: the indexer process runs in it.
+      worktreePath: q.indexTarget,
       timeoutMs: this.deps.timeoutMs ?? spec.timeoutMs,
     })
     if (!result.ok || result.scipBytes === undefined) {

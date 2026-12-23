@@ -36,7 +36,8 @@ import {
   getCallTargets,
   splitRepoRef,
 } from '../src/modules/workspace-insight/application/callGraph/callTargets'
-import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
+// RFC-730: the call targets read task execution's insight snapshot (it replaced the call-graph read model).
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { launchTestTask } from './helpers/productionTaskLaunch'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { seedRepoGroup } from './helpers/repoGroupFixture'
@@ -158,7 +159,7 @@ describe('getCallTargets — multi-repo external ownerClass re-prefix (RFC-089 P
     )
     const out = await getCallTargets(
       createCallGraphIndexCache(),
-      createTaskExecutionOwnReadModels(h.db).callGraphWorkspace,
+      createTaskInsightSnapshotQuery(h.db),
       task.id,
       `${dirA}/src/A.java#A.run`,
       localRevisionContent,

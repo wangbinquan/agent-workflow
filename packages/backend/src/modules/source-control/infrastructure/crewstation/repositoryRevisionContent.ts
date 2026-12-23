@@ -5,6 +5,7 @@
 // parent only (`open`). A volume created by a release that predates this
 // operation answers a typed 410 instead of falling back to per-file commands.
 import type { WorkspaceRef } from '../../domain/workspaceRef'
+import type { WorkspaceContentSnapshotRef } from '../../domain/workspaceContentSnapshot'
 import { DomainError } from '@/platform/errors/domainErrors'
 import type { CrewStationBusinessExecution } from '@/platform/crewstation/businessExecution'
 import { isCrewStationApiError } from '@/platform/crewstation/platformApi'
@@ -262,7 +263,9 @@ export function createHostedRepositoryRevisionContent(input: {
       async classIndex(): Promise<RepositoryClassIndex> {
         return new Map(await volumeAnswer({ method: 'class-index', path }))
       },
-      snapshotDigest: () => volumeAnswer({ method: 'snapshot-digest', path }),
+      // RFC-730: the task image's `snapshot-digest` answer is the snapshot identity (the wire method keeps its name).
+      snapshot: async () =>
+        (await volumeAnswer({ method: 'snapshot-digest', path })) as WorkspaceContentSnapshotRef,
     })
   }
   return Object.freeze({ bind })

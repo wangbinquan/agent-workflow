@@ -6,7 +6,7 @@
 ## 1. 任务
 
 - **RFC-730-T1 任务快照**：TE 的 `TaskInsightSnapshotQuery`（端口、实现、`public/types`），WI 的读取改用它。
-- **RFC-730-T2 系统运行时快照**：RM 的 `SystemRuntimeSnapshotParticipant`，WI 受理时冻结，bootstrap 的闭包退场。
+- **RFC-730-T2 系统运行时快照**：RM 的 `SystemRuntimeSnapshotParticipant`，WI 在生成开始时冻结，bootstrap 的闭包退场。
 - **RFC-730-T3 内容快照标识与索引能力**：SC 的 `WorkspaceContentSnapshotRef` 与不透明的索引能力（本地 / 托管两个适配器），WI 的缓存键改用快照标识。
 - **RFC-730-T4 叙述运行参与方**：TE `public/participants` 的 `ChangeNarrativeRunParticipant`、WI 消费、bootstrap 绑定；code-capability 不可达的旧读取三件删除。
 - **RFC-730-T5 守卫与用例**：design §0 第 7 条与 §2 的用例。

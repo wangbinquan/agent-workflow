@@ -3,6 +3,10 @@
 // before the port existed; the task image runs this same adapter against its
 // volume (`../crewstation/codeReviewVolumeOperation.ts`).
 import type { WorkspaceRef } from '../../domain/workspaceRef'
+import type {
+  WorkspaceContentSnapshotRef,
+  WorkspaceIndexTarget,
+} from '../../domain/workspaceContentSnapshot'
 import { existsSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { extname, join, relative } from 'node:path'
@@ -102,7 +106,8 @@ export function bindLocalRepositoryRevisionContent(
   options: { readonly hooks?: ContainedFileHooks } = {},
 ): RepositoryRevisionContent {
   return Object.freeze<RepositoryRevisionContent>({
-    capabilities: Object.freeze({ indexing: true, indexRoot: root }),
+    // RFC-730: the checkout on this host is where an indexer runs; its consumer holds it as an opaque target.
+    capabilities: Object.freeze({ indexing: true, indexTarget: root as WorkspaceIndexTarget }),
     async presence() {
       if (root === '' || !existsSync(root)) return 'absent'
       return (await isGitWorkTree(root)) ? 'git' : 'directory'
@@ -139,7 +144,7 @@ export function bindLocalRepositoryRevisionContent(
     },
     grep: (patterns) => gitGrepFiles(root, [...patterns]),
     classIndex: () => buildRepositoryClassIndex(root),
-    snapshotDigest: () => worktreeSnapshotDigest(root),
+    snapshot: async () => (await worktreeSnapshotDigest(root)) as WorkspaceContentSnapshotRef,
   })
 }
 

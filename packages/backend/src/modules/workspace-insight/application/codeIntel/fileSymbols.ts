@@ -16,14 +16,15 @@ import {
   type SymbolNode,
 } from '@agent-workflow/shared'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import type { CodeWorkspaceTask } from '@/modules/task-execution/public/types'
+import type { TaskInsightSnapshot } from '@/modules/task-execution/public/types'
 import { FILE_CONTENT_MAX_BYTES } from '../fileContent'
 import { codeReviewReads, type CodeReviewReads } from '../structuralDiff/taskStructuralDiff'
 import type { FileSymbolsQuery } from '../ports/taskWorkspaceInsight'
 import { resolveLang } from '../../domain/lang/languages'
 import { extractSymbols } from '../../engine/lang/extract'
 
-type LoadedTask = CodeWorkspaceTask
+// RFC-730: the task is task execution's insight snapshot.
+type LoadedTask = TaskInsightSnapshot
 
 /** Resolve the (worktreePath, baseCommit) pair the query targets. Mirrors
  *  getTaskFileContent's repo selection but keyed by the RFC-248 canonical
@@ -47,7 +48,7 @@ export function resolveRepoTarget(
     if (isTaskWorkspaceUnbound(task.worktreePath)) {
       throw new NotFoundError(
         'task-worktree-not-ready',
-        `task '${task.id}' has no worktree yet (repository preparation has not completed)`,
+        `task '${task.taskId}' has no worktree yet (repository preparation has not completed)`,
       )
     }
     return { worktreePath: task.worktreePath, baseCommit: task.baseCommit }
@@ -68,7 +69,7 @@ export function resolveRepoTarget(
   if (isTaskWorkspaceUnbound(repo.worktreePath)) {
     throw new NotFoundError(
       'task-worktree-not-ready',
-      `task '${task.id}' repo '${repoWire}' has no worktree yet (preparation has not completed)`,
+      `task '${task.taskId}' repo '${repoWire}' has no worktree yet (preparation has not completed)`,
     )
   }
   return { worktreePath: repo.worktreePath, baseCommit: repo.baseCommit }
@@ -107,7 +108,7 @@ export async function getTaskFileSymbols(
     throw new ValidationError('file-symbols-missing-path', 'path query param required')
   }
   const reads = codeReviewReads(input)
-  const task = await reads.workspace.findTask(taskId)
+  const task = await reads.tasks.find(taskId)
   if (task === null) {
     throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
   }

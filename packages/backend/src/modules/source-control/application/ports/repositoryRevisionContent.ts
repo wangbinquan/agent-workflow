@@ -8,6 +8,10 @@
 // selected adapter decides where they run (the daemon host, or the task volume).
 
 import type { WorkspaceRef } from '../../domain/workspaceRef'
+import type {
+  WorkspaceContentSnapshotRef,
+  WorkspaceIndexTarget,
+} from '../../domain/workspaceContentSnapshot'
 
 /** What a workspace reference names right now. */
 export type RepositoryPresence = 'git' | 'directory' | 'absent'
@@ -71,8 +75,8 @@ export type RevisionContentCapabilities =
   | { readonly indexing: false }
   | {
       readonly indexing: true
-      /** The checkout an indexer process runs in (a path on this host). */
-      readonly indexRoot: string
+      /** RFC-730: where the indexer process runs — opaque to its consumer, interpreted only by the indexer launch. */
+      readonly indexTarget: WorkspaceIndexTarget
     }
 
 export interface RepositoryRevisionContent {
@@ -86,8 +90,8 @@ export interface RepositoryRevisionContent {
   /** Worktree files (tracked and untracked) containing any fixed-string pattern. */
   grep(patterns: readonly string[]): Promise<readonly string[]>
   classIndex(): Promise<RepositoryClassIndex>
-  /** Changes with any byte of the worktree (HEAD, status and dirty file content). */
-  snapshotDigest(): Promise<string>
+  /** RFC-730: the content's snapshot identity — changes with any byte of the worktree (HEAD, status and dirty file content). */
+  snapshot(): Promise<WorkspaceContentSnapshotRef>
 }
 
 /** The selected owner interprets the reference; a binding never changes receiver. RFC-726: `null` binds an unbound

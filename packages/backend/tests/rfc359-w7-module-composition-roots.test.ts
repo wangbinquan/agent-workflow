@@ -1,7 +1,7 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import {
-  createTaskCodeWorkspaceQueries,
+  createTaskInsightSnapshotQuery,
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
 import { o2Ports } from './helpers/o2Closure'
@@ -35,7 +35,6 @@ import type { Actor } from './helpers/auth/actor'
 import type { DbClient } from '@/db/client'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeCapabilityTemplateOperations } from '@/modules/code-capability/composition/capabilityTemplateOperations'
-import { composeLegacyCodeReadProviders } from '@/modules/code-capability/composition/legacyCodeReads'
 import { composeDevelopmentConfigOperationsFor } from '@/modules/development-automation/composition/configOperations'
 import { composeDevelopmentAdapterConfigOperationsFor } from '@/modules/integration/composition/developmentAdapterConfigOperations'
 import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
@@ -143,33 +142,23 @@ describeEachProvider('RFC-359 W7 —— code-capability 组合根', (harness) =>
       checkpoints: [{ mountPath: 'main', preSnapshot: 'stash-hash' }],
     })
 
-    const sqlite = {
-      ...composeLegacyCodeReadProviders(asSqlite(harness.db)),
-      workspace: createTaskCodeWorkspaceQueries(harness.db),
-    }
-    const postgresql = {
-      ...composeLegacyCodeReadProviders(asPostgresql(harness.db)),
-      workspace: createTaskCodeWorkspaceQueries(harness.db),
-    }
+    // RFC-730: the task insight snapshot replaced the code-workspace queries.
+    // RFC-730: the cell parameter read had no production reader and left with the code-workspace queries.
+    const sqlite = { tasks: createTaskInsightSnapshotQuery(harness.db) }
+    const postgresql = { tasks: createTaskInsightSnapshotQuery(harness.db) }
 
-    const task = await sqlite.workspace.findTask(taskId)
-    expect(task).toMatchObject({ id: taskId, status: 'running' })
+    const task = await sqlite.tasks.find(taskId)
+    expect(task).toMatchObject({ taskId, status: 'running' })
     expect(task?.repos).toHaveLength(1)
     expect(task?.repos.map((repo) => repo.mountPath)).toEqual(['main'])
-    expect(await postgresql.workspace.findTask(`t_${ulid()}`)).toBeNull()
-    expect((await postgresql.workspace.listNodeRuns(taskId)).map((run) => run.id)).toEqual([
-      nodeRunId,
-    ])
-    expect(await sqlite.workspace.findNodeRun(nodeRunId)).toMatchObject({
+    expect(await postgresql.tasks.find(`t_${ulid()}`)).toBeNull()
+    const runs = (await postgresql.tasks.find(taskId, { nodeRuns: true }))?.nodeRuns ?? []
+    expect(runs.map((run) => run.id)).toEqual([nodeRunId])
+    expect(runs[0]).toMatchObject({
       id: nodeRunId,
       // RFC-395 II-a: the read port exposes per-mount checkpoints.
       checkpoints: [{ mountPath: 'main', preSnapshot: 'stash-hash' }],
     })
-    expect(await sqlite.workspace.findNodeRun(`nr_${ulid()}`)).toBeNull()
-    // 能力参数：没有 repo_capability_config 行时是 null（一跳 join 真的跑过）。
-    expect(
-      await postgresql.capabilityParams.find({ repoId: `r_${ulid()}`, capability: 'code-review' }),
-    ).toBeNull()
   })
 
   test('能力模板操作：列表 / 创建 / 读取 / 删除经 Resource Catalog 的授权面落真库', async () => {

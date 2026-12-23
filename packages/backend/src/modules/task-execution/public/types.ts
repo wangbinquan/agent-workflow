@@ -4,7 +4,6 @@ import type {
   TaskListOrigin,
   TaskStatus,
 } from '@agent-workflow/shared'
-import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskReadSubject } from '../domain/taskSubject'
 import type { TaskWorkgroupConfig } from '../domain/taskWorkgroupConfig'
 // RFC-553: the closed manual/api launch initiator other contexts launching tasks record (knowledge-evolution's fusions).
@@ -70,19 +69,8 @@ export interface TaskStatusProjectionReadModel {
   find(taskId: string): Promise<TaskStatusProjectionSnapshot | null>
 }
 
-/** RFC-726: references branded where the rows are read, in their stored spelling (`''` is unbound). */
-export interface TaskCallGraphWorkspace {
-  readonly taskId: string
-  readonly worktreePath: WorkspaceRef | ''
-  readonly repos: readonly {
-    readonly mountPath: string
-    readonly worktreePath: WorkspaceRef | ''
-  }[]
-}
-
-export interface TaskCallGraphWorkspaceReadModel {
-  find(taskId: string): Promise<TaskCallGraphWorkspace | null>
-}
+// RFC-730: `TaskCallGraphWorkspace` / `TaskCallGraphWorkspaceReadModel` (and the read models' `callGraphWorkspace`) left
+// with their only reader — workspace-insight's call targets read the task insight snapshot.
 
 /** RFC-340: the frozen review-node catalog exposed to collaboration. */
 export interface TaskReviewNodeDescriptor {
@@ -263,7 +251,6 @@ export interface TaskSessionReadModel {
 
 export interface TaskExecutionReadModels {
   readonly statusProjection: TaskStatusProjectionReadModel
-  readonly callGraphWorkspace: TaskCallGraphWorkspaceReadModel
   readonly taskReviewNodes: TaskReviewNodeCatalogReadModel
   readonly taskOwners: TaskOwnerReadModel
   readonly startupVerification: TaskStartupVerificationReadModel
@@ -306,11 +293,17 @@ export type {
   NodeRunRuntimeStateView,
 } from '../domain/nodeRunSnapshot'
 
+// RFC-730 (RFC-294 W4-E5 step one): workspace-insight's one read of a task — the purpose snapshot that replaced the
+// code-workspace queries (`TaskCodeWorkspaceQueries`, retired), the worktree locator and the call-graph read model.
 export type {
-  CodeNodeRunSnapshot,
-  CodeWorkspaceTask,
-  TaskCodeWorkspaceQueries,
-} from '../application/ports/taskCodeWorkspaceQueries'
+  TaskInsightNarrativeSubject,
+  TaskInsightNodeIntent,
+  TaskInsightNodeRun,
+  TaskInsightRepository,
+  TaskInsightSnapshot,
+  TaskInsightSnapshotInclude,
+  TaskInsightSnapshotQuery,
+} from '../application/ports/taskInsightSnapshot'
 // RFC-477: `TaskResourceLimitFacts` left public with the resource-limit policy it served (now task-execution application).
 export type { TaskStatusCountQueries } from '../application/ports/taskStatusCounts'
 

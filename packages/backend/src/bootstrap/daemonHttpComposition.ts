@@ -95,8 +95,9 @@ import { composeRuntimeProbeConfigFence } from '@/modules/runtime-management/com
 import { ForbiddenError, NotFoundError } from '@/platform/errors/domainErrors'
 import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
 import { composeCodeCapabilityCodeHostPorts } from './codeCapabilityCodeHost'
-import { composeLegacyCodeReadProviders } from '@/modules/code-capability/composition/legacyCodeReads'
-import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/composition'
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/composition'
+import { composeChangeNarrativeRunner } from '@/modules/task-execution/composition/changeNarrativeRunner'
+import { composeSystemRuntimeSnapshotParticipant } from '@/modules/runtime-management/composition/systemRuntimeSnapshot'
 import { composeTaskWorkspaceInsight } from '@/modules/workspace-insight/composition'
 import {
   createCollaborationTaskAccessPort,
@@ -314,11 +315,6 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     input.codeHistory,
     composeCodeCapabilityCodeHostPorts(input.db),
   )
-  const codeReads = {
-    ...composeLegacyCodeReadProviders(input.db),
-    workspace: createTaskCodeWorkspaceQueries(input.db),
-  }
-  const codeWorkspace = codeReads.workspace
   // RFC-482 / RFC-485: one set of task-execution factory references for collaboration's task access and route operations.
   const taskExecutionParticipants = composeTaskExecutionParticipantBindings(
     taskExecutionProvider.executionPermits,
@@ -362,29 +358,23 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       archivedEvents: taskExecutionProvider.routes.tasks.archivedEvents,
       runtimeInventoryContent: input.selections.runtimeInventoryContent,
     }),
-    // RFC-453: the same code workspace, revision content, artifact store, task worktrees, call-graph read model and
-    // narrative runtime / system agents the route used to take one by one. RFC-370 §10 V16: hosted reads answer from
-    // the task volume and persist as object publications; standalone PostgreSQL keeps native worktrees and files.
+    // RFC-453: the same revision content and artifact store the route used to take one by one. RFC-370 §10 V16: hosted
+    // reads answer from the task volume and persist as object publications; standalone PostgreSQL keeps native worktrees
+    // and files. RFC-730: the task insight snapshot (task execution), the system runtime snapshot (runtime management)
+    // and the narrative run (task execution, on the narrative's system agent family) replace the code workspace, task
+    // worktree and call-graph reads and the bootstrap runtime closure.
     workspaceInsight: composeTaskWorkspaceInsight({
-      workspace: codeWorkspace,
+      tasks: createTaskInsightSnapshotQuery(input.db),
       content: input.selections.repositoryRevisionContent,
       artifacts: input.selections.codeReviewArtifacts,
-      worktrees: createTaskWorktreeLocator(input.db),
-      callGraphWorkspace: taskExecutionProvider.readModels.callGraphWorkspace,
       // RFC-709: the profile's host-scoped index cache (the source and candidate applications of one daemon share it).
       callGraphIndex: input.selections.hostState.callGraphIndex,
       narrative: {
-        resolveRuntime: ({
-          runtimeName,
-          defaultRuntime,
-        }: {
-          readonly runtimeName: string | null
-          readonly defaultRuntime: string | null
-        }) =>
-          core.runtimeRegistry
-            .resolveRuntimeByName(runtimeName ?? defaultRuntime)
-            .then(narrativeSystemAgentBinding.bindRuntime),
-        systemAgents: narrativeSystemAgentBinding.family,
+        runtimes: composeSystemRuntimeSnapshotParticipant(core.runtimeRegistry),
+        runner: composeChangeNarrativeRunner({
+          registry: core.runtimeRegistry,
+          binding: narrativeSystemAgentBinding,
+        }),
         // RFC-713: every narrative generation runs as the application's abortable work.
         work: input.applicationWork,
       },

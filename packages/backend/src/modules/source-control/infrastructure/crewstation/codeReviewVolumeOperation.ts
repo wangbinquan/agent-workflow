@@ -72,7 +72,7 @@ async function answer(
     case 'class-index':
       return [...(await content.classIndex())] satisfies CodeReviewVolumeResults['class-index']
     case 'snapshot-digest':
-      return (await content.snapshotDigest()) satisfies CodeReviewVolumeResults['snapshot-digest']
+      return (await content.snapshot()) satisfies CodeReviewVolumeResults['snapshot-digest']
     default:
       throw new Error('hosted-code-review-method-unknown')
   }

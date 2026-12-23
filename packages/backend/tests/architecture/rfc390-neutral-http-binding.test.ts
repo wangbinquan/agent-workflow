@@ -25,8 +25,8 @@ const HTTP_OWNERS = [
   'createOidcProviderProbe',
   'composeIdentityUserOperations',
   'composeCodeHistoryQueries',
-  'composeLegacyCodeReadProviders',
-  'createTaskCodeWorkspaceQueries',
+  // RFC-730: the task insight snapshot replaced the code-workspace queries in the HTTP owner graph.
+  'createTaskInsightSnapshotQuery',
   'composeClarifyFollowupGenerator',
   'composeRuntimeProbeConfigFence',
   // RFC-630 / RFC-656: run observation's alert facts (task execution's alerts, system operations' recovery events)

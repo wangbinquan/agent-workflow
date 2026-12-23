@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { NativeDatabaseReadSource } from '@/platform/persistence/nativeReadSource'
 import {
-  createTaskCodeWorkspaceQueries,
+  createTaskInsightSnapshotQuery,
   createTaskResourceLimitFacts,
   createTaskStatusCounts,
   composeSystemOperationsTaskPorts,
@@ -49,21 +49,30 @@ describeEachProvider('RFC-395 II-b O3 owner facts', (harness) => {
         wrapperProgressJson: ' { "x": 1 } ',
       },
       { id: 'pending', taskId: 'workspace', nodeId: 'pending', status: 'pending', startedAt: null },
+      {
+        id: 'wrapper',
+        taskId: 'workspace',
+        nodeId: 'w',
+        status: 'done',
+        startedAt: 20,
+        wrapperProgressJson: JSON.stringify({ kind: 'git', baseline: 'wb', phase: 'awaiting' }),
+      },
     ])
-    const queries = createTaskCodeWorkspaceQueries(db)
-    expect(await queries.findTask('missing')).toBeNull()
-    expect(await queries.findNodeRun('missing')).toBeNull()
-    expect(await queries.listNodeRuns('missing')).toEqual([])
-    expect<unknown>((await queries.findTask('workspace'))?.repos).toEqual([
+    // RFC-730: the task insight snapshot replaced the code-workspace queries (same task / mount / node-run reads).
+    const queries = createTaskInsightSnapshotQuery(db)
+    expect(await queries.find('missing')).toBeNull()
+    expect(await queries.find('missing', { nodeRuns: true })).toBeNull()
+    expect<unknown>((await queries.find('workspace'))?.repos).toEqual([
       { mountPath: '', worktreePath: '/work/workspace', baseCommit: 'base' },
     ])
+    expect((await queries.find('workspace'))?.nodeRuns).toBeUndefined()
     expect(await taskCheckpointMountPaths(db, 'workspace')).toEqual([''])
-    const runs = await queries.listNodeRuns('workspace')
-    expect(runs.map((run) => run.id)).toEqual(['pending', 'started'])
+    const runs = (await queries.find('workspace', { nodeRuns: true }))?.nodeRuns ?? []
+    expect(runs.map((run) => run.id)).toEqual(['pending', 'started', 'wrapper'])
     expect(runs[1]?.checkpoints).toEqual([{ mountPath: '', preSnapshot: 'saved' }])
-    expect(runs[1]?.wrapperProgressJson).toBe(' { "x": 1 } ')
-    expect(runs).toHaveLength(2)
-    expect(await queries.findNodeRun('started')).toEqual(runs[1]!)
+    // The wrapper progress arrives decoded: only a git wrapper's recorded baseline.
+    expect(runs.map((run) => run.wrapperBaseline)).toEqual([null, null, 'wb'])
+    expect(runs).toHaveLength(3)
   })
 
   test('explicit mounts keep ordinal order and per-mount checkpoint values', async () => {
@@ -99,13 +108,14 @@ describeEachProvider('RFC-395 II-b O3 owner facts', (harness) => {
         { mountPath: 'z', preSnapshot: 'z-saved' },
       ],
     })
-    const queries = createTaskCodeWorkspaceQueries(db)
+    const queries = createTaskInsightSnapshotQuery(db)
     expect(await taskCheckpointMountPaths(db, 'mounts')).toEqual(['a', 'z'])
-    expect<unknown>((await queries.findTask('mounts'))?.repos).toEqual([
+    expect<unknown>((await queries.find('mounts'))?.repos).toEqual([
       { mountPath: 'a', worktreePath: '/work/mounts/a', baseCommit: null },
       { mountPath: 'z', worktreePath: '/work/mounts/z', baseCommit: 'z-base' },
     ])
-    expect((await queries.findNodeRun('mount-run'))?.checkpoints).toEqual([
+    const runs = (await queries.find('mounts', { nodeRuns: true }))?.nodeRuns ?? []
+    expect(runs.find((run) => run.id === 'mount-run')?.checkpoints).toEqual([
       { mountPath: 'a', preSnapshot: '' },
       { mountPath: 'z', preSnapshot: 'z-saved' },
     ])

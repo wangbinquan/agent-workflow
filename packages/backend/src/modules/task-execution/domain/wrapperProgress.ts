@@ -157,3 +157,14 @@ export function decodeWrapperProgress(
 export function readWrapperRevivalIteration(progressJson: string | null | undefined): number {
   return decodeWrapperProgress(progressJson, () => {})?.iteration ?? 0
 }
+
+/**
+ * The baseline commit a persisted git-wrapper row carries (the HEAD captured before its inner scope); null when the run
+ * is not a git wrapper or recorded none. RFC-730: moved from public/queries.ts — workspace-insight, its only outside
+ * reader, now takes it decoded in the task insight snapshot.
+ */
+export function readWrapperGitBaseline(progressJson: string | null | undefined): string | null {
+  const progress = decodeWrapperProgress(progressJson, () => {})
+  if (progress?.kind !== 'git') return null
+  return progress.baseline !== undefined && progress.baseline !== '' ? progress.baseline : null
+}

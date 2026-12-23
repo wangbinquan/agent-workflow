@@ -16,8 +16,8 @@ import { Hono } from 'hono'
 import { mountTaskWorkspaceInsightRoutes } from '@/modules/workspace-insight/inbound/http/taskWorkspaceInsightRoutes'
 import { computeSummary, type ChangeNarrative, type StructuralDiff } from '@agent-workflow/shared'
 import type {
-  TaskCodeWorkspaceQueries,
-  CodeWorkspaceTask,
+  TaskInsightSnapshot,
+  TaskInsightSnapshotQuery,
 } from '@/modules/task-execution/public/types'
 import type {
   CodeReviewArtifactStore,
@@ -29,6 +29,7 @@ import type {
   RevisionFileRead,
   WorktreeFileRead,
 } from '@/modules/source-control/public/participants'
+import type { WorkspaceContentSnapshotRef } from '@/modules/source-control/public/types'
 import { getTaskStructuralDiff } from '@/modules/workspace-insight/application/structuralDiff/taskStructuralDiff'
 import { getTaskFileContent } from '@/modules/workspace-insight/application/fileContent'
 import {
@@ -46,22 +47,22 @@ const TASK = '01V16CODEREVIEWSERVICES000'
 const deep = composeStructuralDeepIndexing()
 const REF = wsRef(`cs-workspace:${TASK}/worktrees/${TASK}`)
 
-function workspace(task: Partial<CodeWorkspaceTask> = {}): TaskCodeWorkspaceQueries {
-  const row: CodeWorkspaceTask = {
-    id: TASK,
-    status: 'running',
+/** RFC-730: the task insight snapshot of a task in the given lifecycle state (a terminal one carries its generation). */
+function workspace(
+  task: { readonly status?: string; readonly finishedAt?: number | null } = {},
+): TaskInsightSnapshotQuery {
+  const status = task.status ?? 'running'
+  const finishedAt = task.finishedAt ?? null
+  const row: TaskInsightSnapshot = {
+    taskId: TASK,
+    status,
     spaceKind: 'repo',
+    generation: status !== 'running' && finishedAt !== null ? String(finishedAt) : null,
     worktreePath: REF,
     baseCommit: 'base',
     repos: [{ mountPath: '', worktreePath: REF, baseCommit: 'base' }],
-    finishedAt: null,
-    ...task,
   }
-  return {
-    findTask: async (id) => (id === TASK ? row : null),
-    listNodeRuns: async () => [],
-    findNodeRun: async () => null,
-  }
+  return { find: async (id) => (id === TASK ? { ...row, nodeRuns: [] } : null) }
 }
 
 function hostedContent(options: {
@@ -101,9 +102,9 @@ function hostedContent(options: {
           calls.push('class-index')
           return new Map([['Greeter', ['src/a.ts']]])
         },
-        async snapshotDigest() {
+        async snapshot() {
           calls.push('snapshot')
-          return 'digest'
+          return 'digest' as WorkspaceContentSnapshotRef
         },
       }
     },
@@ -155,7 +156,7 @@ describe('RFC-370 §10 V16 structural diff through the selected content', () => 
     const artifacts = artifactStore(storedDiff())
     const diff = await getTaskStructuralDiff(
       {
-        workspace: workspace({ status: 'done', finishedAt: 1700 }),
+        tasks: workspace({ status: 'done', finishedAt: 1700 }),
         content: content.factory,
         artifacts: artifacts.store,
         deep,
@@ -175,7 +176,7 @@ describe('RFC-370 §10 V16 structural diff through the selected content', () => 
     })
     const artifacts = artifactStore()
     const diff = await getTaskStructuralDiff(
-      { workspace: workspace(), content: content.factory, artifacts: artifacts.store, deep },
+      { tasks: workspace(), content: content.factory, artifacts: artifacts.store, deep },
       TASK,
     )
     expect(diff.files.map((file) => file.filePath)).toEqual(['src/a.ts'])
@@ -196,7 +197,7 @@ describe('RFC-370 §10 V16 structural diff through the selected content', () => 
     const artifacts = artifactStore()
     const diff = await getTaskStructuralDiff(
       {
-        workspace: workspace({ status: 'failed', finishedAt: 1800 }),
+        tasks: workspace({ status: 'failed', finishedAt: 1800 }),
         content: content.factory,
         artifacts: artifacts.store,
         deep,
@@ -217,7 +218,7 @@ describe('RFC-370 §10 V16 structural diff through the selected content', () => 
       worktree: { 'src/a.ts': { kind: 'text', content: NEW, size: NEW.length } },
     })
     const reads = {
-      workspace: workspace(),
+      tasks: workspace(),
       content: content.factory,
       artifacts: artifactStore().store,
       deep,
@@ -226,7 +227,7 @@ describe('RFC-370 §10 V16 structural diff through the selected content', () => 
     expect(live).toMatchObject({ engine: 'baseline', degradedReason: 'indexing-unavailable' })
     const stored = await getTaskStructuralDiff(
       {
-        workspace: workspace({ status: 'done', finishedAt: 1700 }),
+        tasks: workspace({ status: 'done', finishedAt: 1700 }),
         content: hostedContent({}).factory,
         artifacts: artifactStore(storedDiff()).store,
         deep,
@@ -244,7 +245,7 @@ describe('RFC-370 §10 V16 structural diff through the selected content', () => 
     await expect(
       getTaskStructuralDiff(
         {
-          workspace: workspace(),
+          tasks: workspace(),
           content: content.factory,
           artifacts: artifactStore().store,
           deep,
@@ -288,9 +289,8 @@ describe('RFC-370 §10 V16 file content, call targets and narrative through the 
   })
 
   test('call targets need a Git work tree and build the class index once', async () => {
-    const readModel = {
-      find: async () => ({ taskId: TASK, worktreePath: REF, repos: [] }),
-    }
+    // RFC-730: the call targets read the task insight snapshot (a mount-less read is the one root repository).
+    const readModel = workspace()
     const callGraphIndex = createCallGraphIndexCache()
     const absent = hostedContent({ presence: 'absent' })
     await expect(
@@ -302,6 +302,8 @@ describe('RFC-370 §10 V16 file content, call targets and narrative through the 
     await getCallTargets(callGraphIndex, readModel, TASK, 'src/a.ts#betaValue', content.factory)
     await getCallTargets(callGraphIndex, readModel, TASK, 'src/a.ts#betaValue', content.factory)
     expect(content.calls.filter((call) => call === 'class-index')).toHaveLength(1)
+    // RFC-730: a running task's expansion reads the content's snapshot identity first; one read serves the burst.
+    expect(content.calls.filter((call) => call === 'snapshot')).toHaveLength(1)
     expect(content.calls).toContain('worktree:src/a.ts')
   })
 

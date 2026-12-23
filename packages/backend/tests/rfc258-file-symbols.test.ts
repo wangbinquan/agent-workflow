@@ -19,13 +19,13 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 import { getTaskFileSymbols as getTaskFileSymbolsWithPort } from '../src/modules/workspace-insight/application/codeIntel/fileSymbols'
 import type { FileSymbolsQuery } from '../src/modules/workspace-insight/application/ports/taskWorkspaceInsight'
 import { localCodeReviewReads } from './helpers/workspaceInsightReads'
-import { createTaskCodeWorkspaceQueries } from '../src/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const getTaskFileSymbols = (db: PersistenceDb, taskId: string, query: FileSymbolsQuery) =>
   getTaskFileSymbolsWithPort(
-    localCodeReviewReads(createTaskCodeWorkspaceQueries(db)),
+    localCodeReviewReads(createTaskInsightSnapshotQuery(db)),
     taskId,
     query,
   )

@@ -52,6 +52,17 @@ export interface RealtimeRuntime {
   readonly channels: RealtimeChannelAccess
 }
 
+/**
+ * RFC-730 (RFC-294 W4-E5 step one): a system purpose's runtime frozen for its consumer — secret-free values, no binary
+ * path or process handle; workspace-insight's change narrative freezes its runtime through it.
+ */
+export type {
+  FrozenSystemRuntime,
+  SystemRuntimePurpose,
+  SystemRuntimeSelection,
+  SystemRuntimeSnapshotParticipant,
+} from '../application/ports/systemRuntimeSnapshot'
+
 /** Task owns minting and lifetime; composition binds it to one live NodeRun transaction. */
 declare const nodeRunRuntimeSelectionBrand: unique symbol
 export interface NodeRunRuntimeSelectionCapabilityInTx {

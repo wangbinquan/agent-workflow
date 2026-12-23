@@ -41,7 +41,9 @@ import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { computeSummary, repoKeyWire, type StructuralDiff } from '@agent-workflow/shared'
 
-import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
+// RFC-730: workspace-insight reads task execution's insight snapshot (it replaced the code-workspace queries, the worktree
+// locator and the call-graph read model); the locator itself stays task execution's (the worktree files route).
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { composeLocalCodeReviewArtifacts } from '@/modules/workspace-insight/composition/codeReviewArtifacts'
 import { localCodeReviewReads } from './helpers/workspaceInsightReads'
 import { composeWorkspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
@@ -61,10 +63,7 @@ import { createIsolationMechanicsPorts } from '@/modules/task-execution/composit
 // the throwing getters below prove the admission never reads the runtime session leases or the coordinator factory.
 import { prepareResumeTaskProjection } from '@/modules/task-execution/application/taskResume'
 import { createTaskResumeDependencies } from '@/modules/task-execution/infrastructure/taskContinuationStore'
-import {
-  createTaskExecutionOwnReadModels,
-  createTaskExecutionReadModels,
-} from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { taskDiffProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
 import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/infrastructure/terminalMaintenancePersistence'
@@ -211,8 +210,10 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
       await harness.db.delete(taskRepositoryMounts).where(eq(taskRepositoryMounts.taskId, legacyId))
       expect((await readTaskFixtures(harness.db, { id: legacyId }))[0]!.repos).toEqual([])
       change(task)
-      const store = createTaskWorktreeLocator(harness.db)
-      expect((await store.find(legacyId))!.repos).toEqual([])
+      expect((await createTaskWorktreeLocator(harness.db).find(legacyId))!.repos).toEqual([])
+      // RFC-730: the snapshot reads a mount-less task as its one root repository (the locator's empty list did the same).
+      const store = createTaskInsightSnapshotQuery(harness.db)
+      expect((await store.find(legacyId))!.repos.map((repo) => repo.mountPath)).toEqual([''])
       for (const side of ['base', 'worktree'] as const) {
         for (const repo of [undefined, 'ignored-for-root']) {
           expect(
@@ -239,7 +240,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         })
       }
       writeCallChain(task.worktreePath)
-      const readModel = createTaskExecutionOwnReadModels(harness.db).callGraphWorkspace
+      const readModel = createTaskInsightSnapshotQuery(harness.db)
       const workspace = (await readModel.find(legacyId))!
       expect(workspace.repos.map((repo) => repo.mountPath)).toEqual([''])
       // The port also allows repos: []; retain the same fallback for such callers.
@@ -292,8 +293,8 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         inputs: '{}',
         startedAt: 1,
       })
-      const store = createTaskWorktreeLocator(harness.db)
-      expect((await store.find(deferredId))!.repos).toEqual([])
+      expect((await createTaskWorktreeLocator(harness.db).find(deferredId))!.repos).toEqual([])
+      const store = createTaskInsightSnapshotQuery(harness.db)
       const path = `not-materialized-${deferredId}.ts`
       expect(
         await getTaskFileContent(
@@ -478,8 +479,8 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
       `${shape.name}: file content, symbols, code intel, and call-chain expansion resolve members`,
       async () => {
         const { task } = await fixture(shape)
-        const store = createTaskWorktreeLocator(harness.db)
-        const codeReads = localCodeReviewReads(createTaskCodeWorkspaceQueries(harness.db))
+        const store = createTaskInsightSnapshotQuery(harness.db)
+        const codeReads = localCodeReviewReads(store)
 
         // Symbols & baseline code intel on untouched base/worktree.
         for (const operation of ['symbols', 'intel'] as const) {
@@ -568,7 +569,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
 
         // Call-chain expansion + non-scalar mount-prefix enforcement.
         for (const repo of task.repos) writeCallChain(repo.worktreePath)
-        const readModel = createTaskExecutionOwnReadModels(harness.db).callGraphWorkspace
+        const readModel = store
         for (const mount of shape.mounts) {
           const prefix = shape.scalar ? '' : `${mount}/`
           const targets = await getCallTargets(
@@ -644,7 +645,8 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         if (!shape.scalar)
           for (const mount of shape.mounts) expect(diff.diff).toContain(`# === Repo: ${mount} ===`)
 
-        const codeReads = localCodeReviewReads(createTaskCodeWorkspaceQueries(harness.db))
+        const store = createTaskInsightSnapshotQuery(harness.db)
+        const codeReads = localCodeReviewReads(store)
         for (const scope of ['task', 'node'] as const) {
           const sdiff = await getTaskStructuralDiff(codeReads, task.id, scope, nodeRunId)
           expect(sdiff.status).toBe('ok')
@@ -705,7 +707,9 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           { taskId: task.id, scope: 'task', generation: '1' },
           storedDiff(task.id),
         )
-        const narrative = await buildNarrativeInput(codeReads, task)
+        const snapshot = await store.find(task.id, { narrative: true })
+        if (snapshot === null) throw new Error('missing task snapshot')
+        const narrative = await buildNarrativeInput(codeReads, snapshot)
         const files = narrative.groups.flatMap((g) => g.files)
         expect(files.filter((f) => f.filePath === 'notes.md')).toHaveLength(shape.mounts.length)
         expect(

@@ -130,6 +130,26 @@ describe('RFC-370 §10 V16 hosted revision content', () => {
     expect(calls.filter((call) => call.value.method === 'presence')).toHaveLength(2)
   })
 
+  // RFC-730: the content's snapshot identity is the volume's `snapshot-digest` answer (the wire method keeps its name); the
+  // call-graph index is keyed by it, so a burst shares one answer and a later read asks the volume again.
+  test('the snapshot identity is one code-review command on the owning volume, briefly remembered', async () => {
+    let at = 1_000
+    let digest = 'aaaaaaaaaaaaaaaa'
+    const { content, calls } = hosted({
+      now: () => at,
+      answer: (call) => (call.value.method === 'snapshot-digest' ? { value: digest } : null),
+    })
+    expect(String(await content.snapshot())).toBe('aaaaaaaaaaaaaaaa')
+    digest = 'bbbbbbbbbbbbbbbb'
+    expect(String(await content.snapshot())).toBe('aaaaaaaaaaaaaaaa')
+    at += 60_000
+    expect(String(await content.snapshot())).toBe('bbbbbbbbbbbbbbbb')
+    expect(calls.map((call) => call.value)).toEqual([
+      { method: 'snapshot-digest', path: `/work/worktrees/${TASK}` },
+      { method: 'snapshot-digest', path: `/work/worktrees/${TASK}` },
+    ])
+  })
+
   test('worktree files page through the platform file API with the standalone tags', async () => {
     const files = new Map([
       [`worktrees/${TASK}/src/a.ts`, Buffer.from('export const a = 1\n')],

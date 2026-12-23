@@ -20,6 +20,10 @@
 // · the cache itself (no database): two instances share nothing, and each keeps HEAD's semantics — one build per root,
 //   concurrent first requests share it, a failed build is evicted (a late failure never evicts a newer entry), an
 //   invalidation drops one root.
+// RFC-730: a running task's index is keyed by the content's snapshot identity — a root whose content changed is indexed
+// afresh (one entry per root, the newer identity replaces the older; research F5). A finished task's index is keyed by its
+// generation and reads no identity (design §0 item 4), so for the finished task below the separately composed profile
+// keeps its own index after the other profile's cleanup, as before RFC-730 — the per-instance isolation this file locks.
 // The wiring guard is `rfc709-call-graph-index-host-instance-boundary.test.ts` (sources only, in the read-only pool).
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -35,6 +39,7 @@ import type {
   RepositoryRevisionContent,
   RepositoryRevisionContentFactory,
 } from '@/modules/source-control/public/participants'
+import type { WorkspaceContentSnapshotRef } from '@/modules/source-control/public/types'
 import { createCallGraphIndexCache } from '@/modules/workspace-insight/composition'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -227,7 +232,8 @@ describeEachProvider('RFC-709 call-graph index cache across applications on one 
       status: 200,
       refs: at('src/billing/OrderService.java'),
     })
-    // B's index never heard of it: it still maps the class to the old file, which is gone — the call is unresolved.
+    // B's index never heard of it: the task is finished, so its index is keyed by the task's generation (RFC-730) and it
+    // still maps the class to the old file, which is gone — the call is unresolved.
     expect(await targets(b.app, taskId)).toEqual({ status: 200, refs: [undefined] })
     expect(counting.builds).toEqual([worktree, worktree, worktree])
   })
@@ -271,18 +277,21 @@ function controlledContent() {
 }
 const indexOf = (entries: Record<string, string[]>): RepositoryClassIndex =>
   new Map(Object.entries(entries))
+/** RFC-730: two content snapshot identities of one root. */
+const S1 = 'snapshot-1' as WorkspaceContentSnapshotRef
+const S2 = 'snapshot-2' as WorkspaceContentSnapshotRef
 
 describe('RFC-709 the cache is per instance and keeps HEAD’s semantics', () => {
-  test('a plain object with two methods; two caches share nothing', async () => {
+  test('a plain object with three methods; two caches share nothing', async () => {
     const a = createCallGraphIndexCache()
     const b = createCallGraphIndexCache()
     expect(a).not.toBe(b)
     // A plain object (the census reads the literal's members); no state on the surface.
     expect(Object.isFrozen(a)).toBe(false)
-    expect(Object.keys(a).sort()).toEqual(['classIndexFor', 'invalidate'])
+    expect(Object.keys(a).sort()).toEqual(['classIndexFor', 'identityFor', 'invalidate'])
     const { content, builds } = controlledContent()
-    const first = a.classIndexFor('/w', content)
-    const other = b.classIndexFor('/w', content)
+    const first = a.classIndexFor('/w', S1, content)
+    const other = b.classIndexFor('/w', S1, content)
     expect(builds).toHaveLength(2)
     builds[0]!.resolve(indexOf({ A: ['a.ts'] }))
     builds[1]!.resolve(indexOf({ B: ['b.ts'] }))
@@ -290,58 +299,85 @@ describe('RFC-709 the cache is per instance and keeps HEAD’s semantics', () =>
     expect([...(await other).keys()]).toEqual(['B'])
     // B's invalidation does not reach A.
     b.invalidate('/w')
-    expect(await a.classIndexFor('/w', content)).toBe(await first)
+    expect(await a.classIndexFor('/w', S1, content)).toBe(await first)
     expect(builds).toHaveLength(2)
   })
 
   test('one build per root; concurrent first requests share it; another root builds its own', async () => {
     const cache = createCallGraphIndexCache()
     const { content, builds } = controlledContent()
-    const first = cache.classIndexFor('/w', content)
-    const second = cache.classIndexFor('/w', content)
+    const first = cache.classIndexFor('/w', S1, content)
+    const second = cache.classIndexFor('/w', S1, content)
     expect(second).toBe(first)
     expect(builds).toHaveLength(1)
-    const elsewhere = cache.classIndexFor('/v', content)
+    const elsewhere = cache.classIndexFor('/v', S1, content)
     expect(builds).toHaveLength(2)
     builds[0]!.resolve(indexOf({ A: ['a.ts'] }))
     builds[1]!.resolve(indexOf({}))
     await Promise.all([first, elsewhere])
-    expect(cache.classIndexFor('/w', content)).toBe(first)
+    expect(cache.classIndexFor('/w', S1, content)).toBe(first)
     expect(builds).toHaveLength(2)
   })
 
   test('a failed build is evicted; a late failure never evicts a newer entry', async () => {
     const cache = createCallGraphIndexCache()
     const { content, builds } = controlledContent()
-    const failed = cache.classIndexFor('/w', content)
+    const failed = cache.classIndexFor('/w', S1, content)
     builds[0]!.reject(new Error('scan failed'))
     await expect(failed).rejects.toThrow('scan failed')
-    const retried = cache.classIndexFor('/w', content)
+    const retried = cache.classIndexFor('/w', S1, content)
     expect(retried).not.toBe(failed)
     expect(builds).toHaveLength(2)
     // An invalidation while a build is in flight, then that build fails: the newer entry stays.
     cache.invalidate('/w')
-    const newer = cache.classIndexFor('/w', content)
+    const newer = cache.classIndexFor('/w', S1, content)
     expect(builds).toHaveLength(3)
     builds[1]!.reject(new Error('late failure'))
     await expect(retried).rejects.toThrow('late failure')
     builds[2]!.resolve(indexOf({ C: ['c.ts'] }))
     await newer
-    expect(cache.classIndexFor('/w', content)).toBe(newer)
+    expect(cache.classIndexFor('/w', S1, content)).toBe(newer)
     expect(builds).toHaveLength(3)
+  })
+
+  test('RFC-730: another snapshot identity rebuilds and replaces the root’s entry; the older one’s late failure keeps it', async () => {
+    const cache = createCallGraphIndexCache()
+    const { content, builds } = controlledContent()
+    const first = cache.classIndexFor('/w', S1, content)
+    builds[0]!.resolve(indexOf({ A: ['a.ts'] }))
+    await first
+    expect(cache.classIndexFor('/w', S1, content)).toBe(first)
+    // The content changed: a fresh build, filed under the new identity — one entry per root.
+    const changed = cache.classIndexFor('/w', S2, content)
+    expect(changed).not.toBe(first)
+    expect(builds).toHaveLength(2)
+    expect(cache.classIndexFor('/w', S2, content)).toBe(changed)
+    // Asking with the old identity again builds again (it replaced the entry; nothing older is kept).
+    const back = cache.classIndexFor('/w', S1, content)
+    expect(builds).toHaveLength(3)
+    // A build that fails after a newer identity replaced it does not evict the newer entry.
+    const newest = cache.classIndexFor('/w', S2, content)
+    expect(builds).toHaveLength(4)
+    builds[2]!.reject(new Error('late failure'))
+    await expect(back).rejects.toThrow('late failure')
+    builds[1]!.resolve(indexOf({ B: ['b.ts'] }))
+    builds[3]!.resolve(indexOf({ C: ['c.ts'] }))
+    await Promise.all([changed, newest])
+    expect(cache.classIndexFor('/w', S2, content)).toBe(newest)
+    expect(builds).toHaveLength(4)
   })
 
   test('invalidation drops one root and the next request rebuilds it', async () => {
     const cache = createCallGraphIndexCache()
     const { content, builds } = controlledContent()
-    const w = cache.classIndexFor('/w', content)
-    const v = cache.classIndexFor('/v', content)
+    const w = cache.classIndexFor('/w', S1, content)
+    const v = cache.classIndexFor('/v', S1, content)
     for (const build of builds) build.resolve(indexOf({}))
     await Promise.all([w, v])
     cache.invalidate('/w')
     cache.invalidate('/never-built')
-    expect(cache.classIndexFor('/v', content)).toBe(v)
-    expect(cache.classIndexFor('/w', content)).not.toBe(w)
+    expect(cache.classIndexFor('/v', S1, content)).toBe(v)
+    expect(cache.classIndexFor('/w', S1, content)).not.toBe(w)
     expect(builds).toHaveLength(3)
   })
 })

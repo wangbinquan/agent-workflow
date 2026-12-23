@@ -13,6 +13,9 @@
 // RFC-370 §10 V16 — reads go through the selected revision content; deep needs
 // content on this host (`capabilities.indexing`), a hosted task degrades to
 // baseline with `indexing-unavailable`.
+// RFC-730 — the task is task execution's insight snapshot; the index cache is
+// keyed by the content's snapshot identity and the indexer runs in the content's
+// opaque target (no host path in this layer).
 
 import { extname } from 'node:path'
 import {
@@ -23,12 +26,11 @@ import {
   type SymbolResolution,
 } from '@agent-workflow/shared'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import type { CodeWorkspaceTask } from '@/modules/task-execution/public/types'
+import type { TaskInsightSnapshot } from '@/modules/task-execution/public/types'
 import { getTaskFileSymbols, resolveRepoTarget } from './fileSymbols'
 import {
   codeReviewReads,
   readStoredTaskDiff,
-  terminalGeneration,
   type CodeReviewReads,
   type ResolvedCodeReviewReads,
 } from '../structuralDiff/taskStructuralDiff'
@@ -106,7 +108,7 @@ export async function getCodeIntel(
     )
   }
   const reads = codeReviewReads(input)
-  const task = await reads.workspace.findTask(taskId)
+  const task = await reads.tasks.find(taskId)
   if (task === null) {
     throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
   }
@@ -125,13 +127,13 @@ export async function getCodeIntel(
       return baseline(reads, task, repoKey, q, 'deep', 'no-indexer-for-language')
     }
     const cache = deps.cache ?? reads.deep.indexCache()
-    const snapshotDigest = await content.snapshotDigest()
+    const snapshot = await content.snapshot()
     const answer = await cache.get({
-      taskId: task.id,
+      taskId: task.taskId,
       repoKey,
-      snapshotDigest,
+      snapshot,
       indexerId,
-      worktreePath: content.capabilities.indexRoot,
+      indexTarget: content.capabilities.indexTarget,
     })
     if (!answer.ok) {
       return baseline(reads, task, repoKey, q, 'deep', answer.reason)
@@ -202,7 +204,7 @@ function deepResolve(
 
 async function baseline(
   reads: ResolvedCodeReviewReads,
-  task: CodeWorkspaceTask,
+  task: TaskInsightSnapshot,
   repoKey: string,
   q: CodeIntelQuery,
   requestedEngine: 'deep' | 'baseline',
@@ -215,7 +217,7 @@ async function baseline(
 
   // Source 1 — the clicked file's own symbol table (both sides supported).
   try {
-    const fileSyms = await getTaskFileSymbols(reads, task.id, {
+    const fileSyms = await getTaskFileSymbols(reads, task.taskId, {
       path: q.path,
       side: q.side,
       ...(q.repo !== undefined ? { repo: q.repo } : {}),
@@ -243,9 +245,9 @@ async function baseline(
   let multiRepoLimited = false
   if (isSingleRootRepository(task.repos.map((repo) => repo.mountPath))) {
     const stored = await readStoredTaskDiff(reads.artifacts, {
-      taskId: task.id,
+      taskId: task.taskId,
       scope: 'task',
-      generation: terminalGeneration(task),
+      generation: task.generation,
     })
     if (stored !== null) {
       for (const f of stored.files) {

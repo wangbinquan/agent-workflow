@@ -31,7 +31,8 @@ import {
 
 const openContainedFile = (root: string, relPath: string, hooks?: ContainedFileHooks) =>
   openContainedFileWithin(root, relPath, FILE_CONTENT_MAX_BYTES, hooks)
-import { createTaskWorktreeLocator } from '@/modules/task-execution/composition'
+// RFC-730: the file content reads task execution's insight snapshot (it replaced the worktree locator).
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -173,7 +174,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     // worktree side: live edit visible
     writeFileSync(join(dir, 'doc.md'), 'edited text\n')
     const wt = await getTaskFileContent(
-      createTaskWorktreeLocator(db),
+      createTaskInsightSnapshotQuery(db),
       taskId,
       {
         path: 'doc.md',
@@ -185,7 +186,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
 
     // base side: original content
     const base = await getTaskFileContent(
-      createTaskWorktreeLocator(db),
+      createTaskInsightSnapshotQuery(db),
       taskId,
       {
         path: 'doc.md',
@@ -199,7 +200,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     writeFileSync(join(dir, 'new.md'), 'brand new\n')
     expect(
       await getTaskFileContent(
-        createTaskWorktreeLocator(db),
+        createTaskInsightSnapshotQuery(db),
         taskId,
         {
           path: 'new.md',
@@ -213,7 +214,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     rmSync(join(dir, 'README.md'))
     expect(
       await getTaskFileContent(
-        createTaskWorktreeLocator(db),
+        createTaskInsightSnapshotQuery(db),
         taskId,
         {
           path: 'README.md',
@@ -235,7 +236,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     // without basePath the base side is a miss (file never existed there) …
     expect(
       await getTaskFileContent(
-        createTaskWorktreeLocator(db),
+        createTaskInsightSnapshotQuery(db),
         taskId,
         {
           path: 'renamed.md',
@@ -248,7 +249,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     })
     // … with basePath (the structural renamedFrom) it reads the old blob.
     const base = await getTaskFileContent(
-      createTaskWorktreeLocator(db),
+      createTaskInsightSnapshotQuery(db),
       taskId,
       {
         path: 'renamed.md',
@@ -302,7 +303,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     // repo param required for multi-repo
     await expect(
       getTaskFileContent(
-        createTaskWorktreeLocator(db),
+        createTaskInsightSnapshotQuery(db),
         taskId,
         {
           path: 'doc.md',
@@ -313,7 +314,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     ).rejects.toThrow(/repo query param required/)
     // the SECONDARY repo's own base commit serves its content (v2, not v1)
     const base = await getTaskFileContent(
-      createTaskWorktreeLocator(db),
+      createTaskInsightSnapshotQuery(db),
       taskId,
       {
         path: 'doc.md',
@@ -325,7 +326,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     expect(base.content).toBe('secondary v2\n')
     await expect(
       getTaskFileContent(
-        createTaskWorktreeLocator(db),
+        createTaskInsightSnapshotQuery(db),
         taskId,
         {
           path: 'doc.md',
@@ -343,7 +344,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     const noBase = await seedTask(db, { worktreePath: dir, baseCommit: null })
     await expect(
       getTaskFileContent(
-        createTaskWorktreeLocator(db),
+        createTaskInsightSnapshotQuery(db),
         noBase,
         {
           path: 'doc.md',
@@ -357,7 +358,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     const taskId = await seedTask(db, { worktreePath: dir2, baseCommit: commit })
     await expect(
       getTaskFileContent(
-        createTaskWorktreeLocator(db),
+        createTaskInsightSnapshotQuery(db),
         taskId,
         {
           path: '../etc/hosts',
@@ -369,7 +370,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     writeFileSync(join(dir2, 'big.md'), 'x'.repeat(FILE_CONTENT_MAX_BYTES + 1))
     await expect(
       getTaskFileContent(
-        createTaskWorktreeLocator(db),
+        createTaskInsightSnapshotQuery(db),
         taskId,
         {
           path: 'big.md',
@@ -381,7 +382,7 @@ describeEachProvider('getTaskFileContent（双引擎）', (harness) => {
     writeFileSync(join(dir2, 'bin.md'), Buffer.from([0x00, 0x01]))
     await expect(
       getTaskFileContent(
-        createTaskWorktreeLocator(db),
+        createTaskInsightSnapshotQuery(db),
         taskId,
         {
           path: 'bin.md',

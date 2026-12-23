@@ -103,7 +103,8 @@ describe('RFC-726 standalone members: null answers as the empty reference did', 
     const factory = createLocalRepositoryRevisionContentFactory()
     for (const ref of [null, EMPTY]) {
       const content = factory.bind(ref)
-      expect(content.capabilities).toEqual({ indexing: true, indexRoot: '' })
+      // RFC-730: the indexer target is opaque; an unbound one is the empty reference (never the working directory).
+      expect<unknown>(content.capabilities).toEqual({ indexing: true, indexTarget: '' })
       expect(await content.presence()).toBe('absent')
     }
   })
@@ -112,7 +113,17 @@ describe('RFC-726 standalone members: null answers as the empty reference did', 
     const refused = await outcome(() =>
       getCallTargets(
         createCallGraphIndexCache(),
-        { find: async () => ({ taskId: 't', worktreePath: '', repos: [] }) },
+        {
+          find: async () => ({
+            taskId: 't',
+            status: 'running',
+            spaceKind: 'repo',
+            generation: null,
+            worktreePath: '',
+            baseCommit: null,
+            repos: [],
+          }),
+        },
         't',
         'src/A.ts#A.run',
         createLocalRepositoryRevisionContentFactory(),

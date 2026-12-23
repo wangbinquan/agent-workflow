@@ -24,7 +24,8 @@ import {
   getCallTargets,
   splitRepoRef,
 } from '../src/modules/workspace-insight/application/callGraph/callTargets'
-import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
+// RFC-730: the call targets read task execution's insight snapshot (it replaced the call-graph read model).
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { launchTestTask } from './helpers/productionTaskLaunch'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { seedRepoGroup } from './helpers/repoGroupFixture'
@@ -131,7 +132,7 @@ describe('getCallTargets — multi-repo (RFC-089 P4)', () => {
       join(wtA, 'src', 'OrderService.java'),
       'class OrderService {\n  void charge() {}\n}\n',
     )
-    const readModel = createTaskExecutionOwnReadModels(h.db).callGraphWorkspace
+    const readModel = createTaskInsightSnapshotQuery(h.db)
     const out = await getCallTargets(
       createCallGraphIndexCache(),
       readModel,
@@ -152,7 +153,7 @@ describe('getCallTargets — multi-repo (RFC-089 P4)', () => {
   test('a ref with no matching repo prefix → call-target-repo-unresolved', async () => {
     h = await buildHarness()
     const task = await twoRepoTask(h)
-    const readModel = createTaskExecutionOwnReadModels(h.db).callGraphWorkspace
+    const readModel = createTaskInsightSnapshotQuery(h.db)
     await expect(
       getCallTargets(
         createCallGraphIndexCache(),

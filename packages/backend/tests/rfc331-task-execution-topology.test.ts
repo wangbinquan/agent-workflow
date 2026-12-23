@@ -12,6 +12,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskInsightSnapshotQuery } from '../src/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
+import type { TaskInsightSnapshot } from '../src/modules/task-execution/public/types'
 import type { SchedulerDriverPort } from '../src/modules/task-execution/public/commands'
 import {
   createCallGraphIndexCache,
@@ -237,15 +239,38 @@ describeEachProvider('RFC-331 purpose-specific read models', (harness) => {
       status: 'failed',
       errorSummary: 'fixture-error',
     })
-    expect(await reads.callGraphWorkspace.find('task-rfc331')).toEqual({
+    // RFC-730: the call graph's workspace read moved to the task insight snapshot (same single-repo fallback).
+    const snapshots = createTaskInsightSnapshotQuery(db)
+    expect(await snapshots.find('task-rfc331')).toMatchObject({
       taskId: 'task-rfc331',
       worktreePath: wsRef('/tmp/rfc331/worktree'),
       repos: [{ mountPath: '', worktreePath: wsRef('/tmp/rfc331/worktree') }],
     })
     expect(await reads.statusProjection.find('missing')).toBeNull()
-    expect(await reads.callGraphWorkspace.find('missing')).toBeNull()
+    expect(await snapshots.find('missing')).toBeNull()
   })
 })
+
+/** RFC-730: a task insight snapshot over the given mounts (the call targets read only the references). */
+function snapshotOf(
+  taskId: string,
+  worktreePath: string,
+  repos: readonly { mountPath: string; worktreePath: string }[],
+): TaskInsightSnapshot {
+  return {
+    taskId,
+    status: 'running',
+    spaceKind: 'repo-group',
+    generation: null,
+    worktreePath: wsRef(worktreePath),
+    baseCommit: null,
+    repos: repos.map((repo) => ({
+      mountPath: repo.mountPath,
+      worktreePath: wsRef(repo.worktreePath),
+      baseCommit: null,
+    })),
+  }
+}
 
 describe('RFC-331 purpose-specific read models', () => {
   test('call-graph keeps task-missing first and multi-repo unresolved behavior', async () => {
@@ -263,14 +288,11 @@ describe('RFC-331 purpose-specific read models', () => {
       getCallTargets(
         createCallGraphIndexCache(),
         {
-          find: async () => ({
-            taskId: 'multi',
-            worktreePath: wsRef('/unused'),
-            repos: [
-              { mountPath: 'a', worktreePath: wsRef('/unused/a') },
-              { mountPath: 'b', worktreePath: wsRef('/unused/b') },
-            ],
-          }),
+          find: async () =>
+            snapshotOf('multi', '/unused', [
+              { mountPath: 'a', worktreePath: '/unused/a' },
+              { mountPath: 'b', worktreePath: '/unused/b' },
+            ]),
         },
         'multi',
         'c/src/A.ts#A.run',

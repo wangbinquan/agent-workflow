@@ -1,4 +1,3 @@
-import type { Task } from '@agent-workflow/shared'
 import type { Actor } from './auth/actor'
 import { appHome } from '@/platform/configuration/installationPaths'
 import {
@@ -10,28 +9,29 @@ import type {
   SystemAgentRunResult,
 } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import { composeLocalSystemAgentRunFamilySelection } from '@/bootstrap/runFamilyProviders'
+import { composeChangeNarrativeRunner } from '@/modules/task-execution/composition/changeNarrativeRunner'
+import { composeSystemRuntimeSnapshotParticipant } from '@/modules/runtime-management/composition/systemRuntimeSnapshot'
+import type { RuntimeRegistryOperations } from '@/modules/runtime-management/application/ports/runtimeRegistry'
 
-export type NativeChangeNarrativeDeps = Omit<
-  SelectedChangeNarrativeDeps,
-  'systemAgents' | 'resolveRuntime'
-> & {
+export type NativeChangeNarrativeDeps = Omit<SelectedChangeNarrativeDeps, 'runtimes' | 'runner'> & {
   /** RFC-453: the tasks route's member gate, which the route runs right before the trigger. */
   requireMember(actor: Actor, taskId: string): Promise<void>
-  resolveRuntime(input: Parameters<SelectedChangeNarrativeDeps['resolveRuntime']>[0]): Promise<
-    Omit<Awaited<ReturnType<SelectedChangeNarrativeDeps['resolveRuntime']>>, 'runtimeBinding'> & {
-      readonly binaryPath: string | null
-    }
-  >
+  /**
+   * RFC-730: the runtime registry the daemon binds — the system runtime snapshot participant freezes the narrative's
+   * runtime from it and the narrative run re-binds a registered runtime's binary from it.
+   */
+  readonly registry: Pick<RuntimeRegistryOperations, 'resolveRuntimeByName'>
   readonly runFn?: (options: SystemAgentRunOptions) => Promise<SystemAgentRunResult>
 }
 
-/** Existing native fixtures explicitly project into the complete selected family.
- * Business fields and profile accessors retain their actual receiver and read point.
- * RFC-453: the member gate moved from the trigger's first statement into the tasks route, right before the call;
- * this helper keeps that order (gate, then trigger) so the gate cases still read as the route runs them. */
+/** Existing native fixtures project into the narrative as the daemon binds it (RFC-730: runtime-management's system
+ * runtime snapshot and task execution's narrative run over the native family, or its fixture). Business fields keep their
+ * actual receiver and read point. RFC-453: the member gate moved from the trigger's first statement into the tasks route,
+ * right before the call; this helper keeps that order (gate, then trigger) so the gate cases still read as the route runs
+ * them. */
 export async function triggerChangeNarrative(
   deps: NativeChangeNarrativeDeps,
-  task: Task,
+  taskId: string,
   actor: Actor,
 ): ReturnType<typeof triggerSelectedNarrative> {
   const binding = composeLocalSystemAgentRunFamilySelection({ appHome })
@@ -50,16 +50,17 @@ export async function triggerChangeNarrative(
   }
   const selected = Object.defineProperties<object>(
     {
-      async resolveRuntime(input: Parameters<SelectedChangeNarrativeDeps['resolveRuntime']>[0]) {
-        return binding.bindRuntime(await deps.resolveRuntime(input))
-      },
-      get systemAgents() {
+      runtimes: composeSystemRuntimeSnapshotParticipant(deps.registry),
+      get runner() {
         const runFn = deps.runFn
-        return runFn === undefined ? binding.family : binding.withFixture(runFn).family
+        return composeChangeNarrativeRunner({
+          registry: deps.registry,
+          binding: runFn === undefined ? binding : binding.withFixture(runFn),
+        })
       },
     },
     descriptors,
   ) as SelectedChangeNarrativeDeps
-  await deps.requireMember(actor, task.id)
-  return triggerSelectedNarrative(selected, task)
+  await deps.requireMember(actor, taskId)
+  return triggerSelectedNarrative(selected, taskId)
 }

@@ -1,14 +1,12 @@
 // RFC-453 — assembles the workspace-insight surface the tasks route reaches. The structural diff, symbols, code
-// intel and narrative read through one set of code-review reads (the task workspace, the selected revision content
-// and artifact store, this module's deep indexing); file content reads the task worktrees and call targets the
-// call-graph read model and the host's index cache (RFC-709). Every dependency is a required parameter (RFC-359 W1-T1),
-// so this file only binds.
+// intel and narrative read through one set of code-review reads (the task insight snapshot, the selected revision content
+// and artifact store, this module's deep indexing); file content and call targets read the same snapshot, call targets
+// with the host's index cache (RFC-709). Every dependency is a required parameter (RFC-359 W1-T1), so this file only
+// binds. RFC-730: the module consumes participants given for its purpose — task execution's insight snapshot (it replaced
+// the code-workspace queries, the worktree locator and the call-graph read model), runtime-management's system runtime
+// snapshot and task execution's narrative run (it replaced the bootstrap runtime closure and the system agent run family).
 
-import type {
-  TaskCallGraphWorkspaceReadModel,
-  TaskCodeWorkspaceQueries,
-} from '@/modules/task-execution/public/types'
-import type { TaskWorktreeLocator } from '@/modules/task-execution/public/queries'
+import type { TaskInsightSnapshotQuery } from '@/modules/task-execution/public/types'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
 import { getCallTargets, type CallGraphIndexCache } from '../application/callGraph/callTargets'
 import {
@@ -29,18 +27,20 @@ import {
 import { composeStructuralDeepIndexing } from './structuralDeepIndexing'
 
 export function composeTaskWorkspaceInsight(input: {
-  readonly workspace: TaskCodeWorkspaceQueries
+  /** RFC-730: task execution's insight snapshot — every view's one read of the task. */
+  readonly tasks: TaskInsightSnapshotQuery
   readonly content: RepositoryRevisionContentFactory
   readonly artifacts: CodeReviewArtifactStore
-  readonly worktrees: TaskWorktreeLocator
-  readonly callGraphWorkspace: TaskCallGraphWorkspaceReadModel
   /** RFC-709: the host's call-graph index cache (its deployment profile builds it). */
   readonly callGraphIndex: CallGraphIndexCache
-  /** RFC-713: `work` — the application's work admission every narrative generation runs as abortable work of. */
-  readonly narrative: Pick<ChangeNarrativeDeps, 'resolveRuntime' | 'systemAgents' | 'work'>
+  /**
+   * RFC-713: `work` — the application's work admission every narrative generation runs as abortable work of. RFC-730:
+   * `runtimes` — runtime-management's system runtime snapshot; `runner` — task execution's narrative run.
+   */
+  readonly narrative: Pick<ChangeNarrativeDeps, 'runtimes' | 'runner' | 'work'>
 }): TaskWorkspaceInsight {
   const reads: CodeReviewReads = {
-    workspace: input.workspace,
+    tasks: input.tasks,
     content: input.content,
     artifacts: input.artifacts,
     deep: composeStructuralDeepIndexing(),
@@ -52,31 +52,25 @@ export function composeTaskWorkspaceInsight(input: {
       getTaskStructuralDiff(reads, taskId, scope, nodeRunId, options),
     changeNarrativeStatus: (taskId) =>
       getChangeNarrativeStatus(narrativeState, taskId, input.artifacts),
-    triggerChangeNarrative: (task, runtime) =>
+    triggerChangeNarrative: (taskId, runtime) =>
       triggerChangeNarrative(
         {
           state: narrativeState,
           workspace: reads,
-          resolveRuntime: input.narrative.resolveRuntime,
-          systemAgents: input.narrative.systemAgents,
+          runtimes: input.narrative.runtimes,
+          runner: input.narrative.runner,
           work: input.narrative.work,
           runtimeName: runtime.runtimeName,
           defaultRuntime: runtime.defaultRuntime,
         },
-        task,
+        taskId,
       ),
     fileContent: (taskId, query) =>
-      getTaskFileContent(input.worktrees, taskId, query, { content: input.content }),
+      getTaskFileContent(input.tasks, taskId, query, { content: input.content }),
     fileSymbols: (taskId, query) => getTaskFileSymbols(reads, taskId, query),
     codeIntel: (taskId, query) => getCodeIntel(reads, taskId, query),
     callTargets: (taskId, methodRef) =>
-      getCallTargets(
-        input.callGraphIndex,
-        input.callGraphWorkspace,
-        taskId,
-        methodRef,
-        input.content,
-      ),
+      getCallTargets(input.callGraphIndex, input.tasks, taskId, methodRef, input.content),
   }
   return Object.freeze(insight)
 }

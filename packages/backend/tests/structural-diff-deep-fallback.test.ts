@@ -10,6 +10,10 @@ import { computeDeepStructuralDiff } from '../src/modules/workspace-insight/infr
 import { DeepUnavailableError } from '../src/modules/workspace-insight/domain/deep/deepIndexing'
 import { encodeScipFixture } from '../src/modules/workspace-insight/domain/deep/scip'
 import { computeSummary, type StructuralDiff, type SymbolNode } from '@agent-workflow/shared'
+import type { WorkspaceIndexTarget } from '@/modules/source-control/public/types'
+
+/** RFC-730: the opaque indexer target a content hands the deep indexing (a checkout path on this host). */
+const WT = '/wt' as WorkspaceIndexTarget
 
 const chargeNode: SymbolNode = {
   id: 'svc.ts#Svc.charge:method:2',
@@ -77,7 +81,7 @@ describe('computeDeepStructuralDiff', () => {
     const out = await computeDeepStructuralDiff(
       {
         baseline: baselineDiff(),
-        worktreePath: '/wt',
+        indexTarget: WT,
         deps: { probeIndexer: available, runIndexer: async () => ({ ok: true, scipBytes }) },
       },
       new ScipIndexCache(),
@@ -144,7 +148,7 @@ describe('computeDeepStructuralDiff', () => {
     const out = await computeDeepStructuralDiff(
       {
         baseline,
-        worktreePath: '/wt',
+        indexTarget: WT,
         deps: {
           probeIndexer: available,
           runIndexer: async ({ spec }) => ({
@@ -165,7 +169,7 @@ describe('computeDeepStructuralDiff', () => {
       computeDeepStructuralDiff(
         {
           baseline: baselineDiff(),
-          worktreePath: '/wt',
+          indexTarget: WT,
           deps: { probeIndexer: async () => ({ available: false, bin: 'x', version: null }) },
         },
         new ScipIndexCache(),
@@ -179,7 +183,7 @@ describe('computeDeepStructuralDiff', () => {
     noLang.files[0]!.filePath = 'data.bin' // no indexer ext
     await expectReason(
       computeDeepStructuralDiff(
-        { baseline: noLang, worktreePath: '/wt', deps: {} },
+        { baseline: noLang, indexTarget: WT, deps: {} },
         new ScipIndexCache(),
       ),
       'indexer-missing',
@@ -191,7 +195,7 @@ describe('computeDeepStructuralDiff', () => {
       computeDeepStructuralDiff(
         {
           baseline: baselineDiff(),
-          worktreePath: '/wt',
+          indexTarget: WT,
           deps: {
             probeIndexer: available,
             runIndexer: async () => ({ ok: false, reason: 'build-failed' }),
@@ -208,7 +212,7 @@ describe('computeDeepStructuralDiff', () => {
       computeDeepStructuralDiff(
         {
           baseline: baselineDiff(),
-          worktreePath: '/wt',
+          indexTarget: WT,
           deps: {
             probeIndexer: available,
             runIndexer: async () => ({ ok: false, reason: 'timeout' }),
@@ -225,7 +229,7 @@ describe('computeDeepStructuralDiff', () => {
       computeDeepStructuralDiff(
         {
           baseline: baselineDiff(),
-          worktreePath: '/wt',
+          indexTarget: WT,
           deps: {
             probeIndexer: available,
             runIndexer: async () => ({

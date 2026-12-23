@@ -18,6 +18,7 @@
 // 这些**形状**判据一起锁住，两个引擎同一套。
 
 import { wsRef } from './helpers/workspaceRefs'
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -117,7 +118,8 @@ describeEachProvider('RFC-359 任务执行读模型（双引擎，单一实现�
         status: 'running',
         errorSummary: null,
       })
-      await expect(readModels.callGraphWorkspace.find('task-1')).resolves.toEqual({
+      // RFC-730: the call graph's workspace read moved to the task insight snapshot (the same two SELECTs).
+      await expect(createTaskInsightSnapshotQuery(h.db).find('task-1')).resolves.toMatchObject({
         taskId: 'task-1',
         worktreePath: wsRef('/worktrees/task-1'),
         repos: [
@@ -151,7 +153,7 @@ describeEachProvider('RFC-359 任务执行读模型（双引擎，单一实现�
     await seedTask({ taskId: 'task-2', ownerUserId: null, workflowSnapshot: '{not-json' })
 
     const readModels = createTaskExecutionOwnReadModels(h.db)
-    await expect(readModels.callGraphWorkspace.find('task-2')).resolves.toEqual({
+    await expect(createTaskInsightSnapshotQuery(h.db).find('task-2')).resolves.toMatchObject({
       taskId: 'task-2',
       worktreePath: wsRef('/worktrees/task-2'),
       repos: [{ mountPath: '', worktreePath: wsRef('/worktrees/task-2') }],
@@ -166,7 +168,7 @@ describeEachProvider('RFC-359 任务执行读模型（双引擎，单一实现�
   test('未知 id 一律 null，不抛', async () => {
     const readModels = createTaskExecutionOwnReadModels(h.db)
     await expect(readModels.statusProjection.find('nope')).resolves.toBeNull()
-    await expect(readModels.callGraphWorkspace.find('nope')).resolves.toBeNull()
+    await expect(createTaskInsightSnapshotQuery(h.db).find('nope')).resolves.toBeNull()
     await expect(readModels.taskReviewNodes.find('nope')).resolves.toBeNull()
     await expect(readModels.taskOwners.find('nope')).resolves.toBeNull()
   })

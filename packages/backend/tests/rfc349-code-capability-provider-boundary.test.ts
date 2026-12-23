@@ -112,7 +112,7 @@ describe('RFC-349 code-capability provider boundary', () => {
       ['workItemProjectionRead.ts'],
       ['templateUpstreamPersistence.ts'],
       ['capabilityTemplatePersistence.ts'],
-      ['capabilityParamRead.ts'],
+      // RFC-730: the cell parameter read had no production reader and left with the code-workspace queries.
       ['demoSeedPersistence.ts'],
     ]
     const missing = families.flatMap((family) => family.filter((file) => !infrastructure.has(file)))
@@ -120,11 +120,13 @@ describe('RFC-349 code-capability provider boundary', () => {
     expect(infrastructure.has('codeWorkspaceRead.ts')).toBe(false)
     // RFC-655: the endpoint / connection / repository-URL read left for its owners (integration, source-control).
     expect(infrastructure.has('repoEndpointRead.ts')).toBe(false)
+    // RFC-730: the code workspace read stays task execution's — as the task insight snapshot that replaced the queries.
     expect(
       files(join(MODULE, '..', 'task-execution', 'infrastructure')).some((file) =>
-        file.endsWith('/taskCodeWorkspaceQueries.ts'),
+        file.endsWith('/taskInsightSnapshotQuery.ts'),
       ),
     ).toBe(true)
+    expect(infrastructure.has('capabilityParamRead.ts')).toBe(false)
   })
 
   test('PostgreSQL adapters do not cast to SQLite, shadow data, or deasync', () => {

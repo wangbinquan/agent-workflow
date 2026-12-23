@@ -12,7 +12,7 @@
 // The source and candidate provider applications of one daemon spread the same profile selections and share it (as they
 // shared the module table); profiles composed separately (tests) each have their own. Locks:
 // ① the call-target file holds no module state (the singleton census's judgement, plus no top-level `let`, collection or
-//    value besides the byte cap), exports only the factory and the three functions, and the factory returns a plain
+//    value besides number constants), exports only the factory and the three functions, and the factory returns a plain
 //    object literal (a frozen one would hide a module-level holder from the census); the removed names appear nowhere
 //    in production;
 // ② two constructions: `createCallGraphIndexCache()` is called exactly twice in production, as `const callGraphIndex`
@@ -25,6 +25,10 @@
 //    composition hands its member to the workspace insight, the insight passes it to `getCallTargets`, which passes it
 //    to `worktreeExpandCtx`, which reads it; every layer's field is required and nothing else binds the two names;
 // ④ negative controls feed forged sources (and mutations of the real sources).
+// RFC-730: the insight passes the task insight snapshot query (not the call-graph read model) and the cache read takes
+// a version — a finished task's generation, else the content's snapshot identity (`classIndexFor(root, version,
+// content)`; the expansion gets the task's `generation`) — the anchors follow both. The cache also keeps a running task's
+// identity for a few seconds (`identityFor`), per instance like the index.
 // The guard reads sources only — it imports no production module, so it runs in the read-only pool; the cache's own
 // semantics (two caches share nothing; HEAD's one build per root, shared concurrent first build, failed build evicted,
 // one-root invalidation) and composed applications on one database (both engines) are in
@@ -297,7 +301,7 @@ export const ANCHORS: readonly Anchor[] = [
     count: 1,
     match: callWith('getCallTargets', 'composeTaskWorkspaceInsight', [
       `input.${BINDING}`,
-      'input.callGraphWorkspace',
+      'input.tasks',
       'taskId',
       'methodRef',
       'input.content',
@@ -307,13 +311,22 @@ export const ANCHORS: readonly Anchor[] = [
     id: 'getCallTargets → worktreeExpandCtx',
     file: TARGETS,
     count: 1,
-    match: callWith('worktreeExpandCtx', 'getCallTargets', [BINDING, 'worktreePath', 'content']),
+    match: callWith('worktreeExpandCtx', 'getCallTargets', [
+      BINDING,
+      'worktreePath',
+      'content',
+      'workspace.generation',
+    ]),
   },
   {
     id: 'worktreeExpandCtx reads the instance it is given',
     file: TARGETS,
     count: 1,
-    match: callWith(`${BINDING}.classIndexFor`, 'worktreeExpandCtx', ['root', 'content']),
+    match: callWith(`${BINDING}.classIndexFor`, 'worktreeExpandCtx', [
+      'root',
+      'version',
+      'content',
+    ]),
   },
 ]
 
@@ -352,7 +365,11 @@ export function callGraphIndexFindings(units: readonly SourceUnit[]): string[] {
           else if (
             init !== undefined &&
             !ts.isArrowFunction(init) &&
-            !(name === 'MAX_FILE_BYTES' && flat(init.getText(targets.source)) === '2_000_000')
+            // A number constant (the byte cap, the identity's reuse window) is no state.
+            !(
+              (statement.declarationList.flags & ts.NodeFlags.Const) !== 0 &&
+              ts.isNumericLiteral(init)
+            )
           )
             findings.add(`module-level value:${name}`)
         }
@@ -520,22 +537,23 @@ describe('RFC-709 ①–③ one cache per deployment profile, the same instance 
 const FORGED: Readonly<Record<string, string>> = {
   [TARGETS]: [
     'const MAX_FILE_BYTES = 2_000_000',
-    'export interface CallGraphIndexCache { classIndexFor(root: string, content: object): Promise<object>; invalidate(root: string): void }',
+    'export interface CallGraphIndexCache { classIndexFor(root: string, version: string, content: object): Promise<object>; invalidate(root: string): void }',
     'export function createCallGraphIndexCache(): CallGraphIndexCache {',
     '  const indexes = new Map()',
     '  return {',
-    '    classIndexFor(root, content) { const cached = indexes.get(root); if (cached !== undefined) return cached; const built = content.classIndex(); indexes.set(root, built); return built },',
+    '    classIndexFor(root, snapshot, content) { const cached = indexes.get(root); if (cached !== undefined && cached.snapshot === snapshot) return cached.index; const built = content.classIndex(); indexes.set(root, { snapshot, index: built }); return built },',
     '    invalidate(root) { indexes.delete(root) },',
     '  }',
     '}',
     'export async function worktreeExpandCtx(callGraphIndex: CallGraphIndexCache, root: string, content = bind(root)) {',
-    '  return { classIndex: await callGraphIndex.classIndexFor(root, content), maxBytes: MAX_FILE_BYTES }',
+    '  const version = await content.snapshot()',
+    '  return { classIndex: await callGraphIndex.classIndexFor(root, version, content), maxBytes: MAX_FILE_BYTES }',
     '}',
     'export function splitRepoRef(dirs, ref) { return { dir: null, innerRef: ref } }',
     'export async function getCallTargets(callGraphIndex: CallGraphIndexCache, workspaceReadModel, taskId, methodRef, revisionContent = local()) {',
     '  const worktreePath = taskId',
     '  const content = revisionContent.bind(worktreePath)',
-    '  const ctx = await worktreeExpandCtx(callGraphIndex, worktreePath, content)',
+    '  const ctx = await worktreeExpandCtx(callGraphIndex, worktreePath, content, workspace.generation)',
     '  return expandMethod(methodRef, ctx)',
     '}',
   ].join('\n'),
@@ -547,11 +565,11 @@ const FORGED: Readonly<Record<string, string>> = {
   [INSIGHT]: [
     "import { getCallTargets, type CallGraphIndexCache } from '../application/callGraph/callTargets'",
     'export function composeTaskWorkspaceInsight(input: {',
-    '  readonly callGraphWorkspace: object',
+    '  readonly tasks: object',
     '  readonly callGraphIndex: CallGraphIndexCache',
     '}) {',
     '  return Object.freeze({',
-    '    callTargets: (taskId, methodRef) => getCallTargets(input.callGraphIndex, input.callGraphWorkspace, taskId, methodRef, input.content),',
+    '    callTargets: (taskId, methodRef) => getCallTargets(input.callGraphIndex, input.tasks, taskId, methodRef, input.content),',
     '  })',
     '}',
   ].join('\n'),
@@ -603,7 +621,7 @@ const FORGED: Readonly<Record<string, string>> = {
     "  readonly selections: Readonly<Pick<DeploymentSelections, | 'codeReviewArtifacts' | 'hostState' | 'repositoryMirrors'>>",
     '}',
     'export function composeProviderAppComposition(input) {',
-    '  return { workspaceInsight: composeTaskWorkspaceInsight({ callGraphWorkspace, callGraphIndex: input.selections.hostState.callGraphIndex }) }',
+    '  return { workspaceInsight: composeTaskWorkspaceInsight({ tasks, callGraphIndex: input.selections.hostState.callGraphIndex }) }',
     '}',
   ].join('\n'),
 }
@@ -696,6 +714,22 @@ describe('RFC-709 ④ negative controls', () => {
         }),
       ),
     ).toEqual(['module-level let:last', 'mutable singleton:last#top-level-let'])
+    // Only a `const` number is a constant: a counter or a list at module scope is state.
+    expect(
+      callGraphIndexFindings(
+        forged({
+          [TARGETS]: [
+            'export function splitRepoRef(',
+            "let reads = 0\nconst roots = ['/w']\nexport function splitRepoRef(",
+          ],
+        }),
+      ),
+    ).toEqual([
+      'module-level let:reads',
+      'module-level value:reads',
+      'module-level value:roots',
+      'mutable singleton:reads#top-level-let',
+    ])
     // A frozen literal would hide a module-level holder from the census (RFC-697 design gate M01).
     expect(
       callGraphIndexFindings(
@@ -905,8 +939,8 @@ describe('RFC-709 ④ negative controls', () => {
       callGraphIndexFindings(
         forged({
           [TARGETS]: [
-            'await worktreeExpandCtx(callGraphIndex, worktreePath, content)',
-            'await worktreeExpandCtx(createCallGraphIndexCache(), worktreePath, content)',
+            'await worktreeExpandCtx(callGraphIndex, worktreePath, content, workspace.generation)',
+            'await worktreeExpandCtx(createCallGraphIndexCache(), worktreePath, content, workspace.generation)',
           ],
         }),
       ),
@@ -1037,8 +1071,8 @@ describe('RFC-709 ④ negative controls', () => {
       expect(
         findings(
           TARGETS,
-          '  return {\n    classIndexFor(',
-          '  return Object.freeze({\n    classIndexFor(',
+          '  return {\n    identityFor(',
+          '  return Object.freeze({\n    identityFor(',
         ),
       ).toContain('the factory does not return a plain object literal')
       expect(
@@ -1051,10 +1085,18 @@ describe('RFC-709 ④ negative controls', () => {
       expect(
         findings(
           INSIGHT,
-          `input.${BINDING},\n        input.callGraphWorkspace,`,
-          `${FACTORY}(),\n        input.callGraphWorkspace,`,
+          `getCallTargets(input.${BINDING}, input.tasks,`,
+          `getCallTargets(${FACTORY}(), input.tasks,`,
         ),
       ).toContain('the workspace insight → getCallTargets: 0 (want 1)')
+      // RFC-730: the cache read takes the version the expansion settled first.
+      expect(
+        findings(
+          TARGETS,
+          'classIndex: await callGraphIndex.classIndexFor(root, version, content),',
+          'classIndex: await callGraphIndex.classIndexFor(root, root as never, content),',
+        ),
+      ).toContain('worktreeExpandCtx reads the instance it is given: 0 (want 1)')
     },
     CORPUS_TIMEOUT,
   )

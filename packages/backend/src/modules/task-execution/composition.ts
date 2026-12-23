@@ -143,7 +143,8 @@ export function composeHumanGateTaskLockPort(tx: PersistenceTx) {
   return composeHumanGateTaskLockParticipant(createHumanGatePersistenceParticipantInTx(tx))
 }
 
-export { createTaskCodeWorkspaceQueries } from './infrastructure/taskCodeWorkspaceQueries'
+// RFC-730: the task insight snapshot workspace-insight reads (it replaced the code-workspace queries).
+export { createTaskInsightSnapshotQuery } from './infrastructure/taskInsightSnapshotQuery'
 export { createTaskNodeEventArchiveStore } from './infrastructure/taskNodeEventArchiveStore'
 export { createTaskResourceLimitFacts } from './infrastructure/taskResourceLimitFacts'
 

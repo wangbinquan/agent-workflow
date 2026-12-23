@@ -28,7 +28,6 @@ export { createRunHistorySnapshot } from '../application/runHistory'
 export type { RunHistoryFacts } from '../application/runHistory'
 // RFC-482: the run selection reader reaches collaboration through its participant bindings (`TaskRunSelectionReads`
 // in public/types is the contract); the table reader factory stays inside Task Execution.
-import { decodeWrapperProgress } from '../domain/wrapperProgress'
 
 // RFC-354 — frame primitives offered to the legacy `services/` pickers and
 // predicates (dispatchFrontier / freshness / runLiveness) until they move in.
@@ -42,12 +41,8 @@ export {
   type SourceFrameResolution,
 } from '../domain/environmentChain'
 
-/** Public projection of the baseline carried by a persisted git-wrapper row. */
-export function readWrapperGitBaseline(progressJson: string | null | undefined): string | null {
-  const progress = decodeWrapperProgress(progressJson, () => {})
-  if (progress?.kind !== 'git') return null
-  return progress.baseline !== undefined && progress.baseline !== '' ? progress.baseline : null
-}
+// RFC-730: `readWrapperGitBaseline` left with its only outside reader (workspace-insight takes the baseline decoded in
+// the task insight snapshot); it lives in `domain/wrapperProgress.ts`.
 
 // RFC-478：`createRunHistoryBatchSnapshot`、`resolveTaskLaunchRuntimeConfiguration`、`TaskLaunchConfigurationQueries`、
 // `createTaskDetailQueries` 与 `createTaskPreparationQueries` 模块外唯一的生产读者是 `services/task.ts`，它退役后撤出（本模块改取定义处）。
@@ -92,10 +87,8 @@ export type {
 
 // RFC-478：两个查询工厂撤出后，它们的返回类型 `TaskDetailQueries` / `TaskPreparationQueries` 也没有模块外读者，一并撤出。
 
-export type {
-  TaskWorktreeLocation,
-  TaskWorktreeLocator,
-} from '../application/ports/taskWorktreeLocator'
+// RFC-730: `TaskWorktreeLocator` / `TaskWorktreeLocation` left with their only outside reader (workspace-insight's file
+// content reads the task insight snapshot); the worktree files route reads the port from `application/ports`.
 
 // RFC-477: `callRowHumanWait` / `readTaskResourceUsage` / `parseCallHumanWait` left public with their only outside
 // consumer — the resource-limit policy, now task-execution's `application/resourceLimitEnforcement.ts`.

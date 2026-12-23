@@ -9,24 +9,49 @@
 // merging is a follow-up.
 
 import type { StructuralDiff } from '@agent-workflow/shared'
+import type { WorkspaceIndexTarget } from '@/modules/source-control/public/types'
 import type { DeepDeps, ScipIndexAnswers } from '../../application/ports/structuralDeepIndexing'
 import { preciseImpactFromBaseline } from '../../domain/deep/deepImpact'
-import { DeepUnavailableError, type DeepDegradedReason } from '../../domain/deep/deepIndexing'
-import { INDEXER_SPECS, indexersForFiles } from '../../domain/deep/indexers'
+import {
+  DeepUnavailableError,
+  type DeepDegradedReason,
+  type IndexerRunResult,
+} from '../../domain/deep/deepIndexing'
+import {
+  INDEXER_SPECS,
+  indexersForFiles,
+  type DeepIndexerOverrides,
+  type IndexerProbe,
+  type IndexerSpec,
+} from '../../domain/deep/indexers'
 import { mergeScipGraphs, parseScip, ScipParseError, type ScipGraph } from '../../domain/deep/scip'
 import { probeIndexer as defaultProbe } from './indexerProbe'
 import { runIndexer as defaultRun } from './indexerRunner'
+
+/** Injection seams for tests (stub probe / run, no real indexer); production passes none. RFC-730: they moved here from
+ *  the application port with the host path the run is handed (the opaque target, interpreted by the launch). */
+export interface DeepIndexerSeams {
+  probeIndexer?: (spec: IndexerSpec, overrides?: DeepIndexerOverrides) => Promise<IndexerProbe>
+  runIndexer?: (opts: {
+    spec: IndexerSpec
+    bin: string
+    worktreePath: string
+    timeoutMs: number
+  }) => Promise<IndexerRunResult>
+}
 
 /** RFC-547: `daemonCache` is the composed module's index cache (shared with code intel); a caller's own cache wins. */
 export async function computeDeepStructuralDiff(
   args: {
     baseline: StructuralDiff
-    worktreePath: string
-    deps: DeepDeps
+    indexTarget: WorkspaceIndexTarget
+    deps: DeepDeps & DeepIndexerSeams
   },
   daemonCache: ScipIndexAnswers,
 ): Promise<StructuralDiff> {
-  const { baseline, worktreePath, deps } = args
+  const { baseline, indexTarget, deps } = args
+  // The one place the opaque target is interpreted: the indexer process runs in it.
+  const worktreePath: string = indexTarget
   const probe = deps.probeIndexer ?? defaultProbe
   const run = deps.runIndexer ?? defaultRun
   const cfg = deps.deepCfg
@@ -45,14 +70,14 @@ export async function computeDeepStructuralDiff(
     deps.runIndexer === undefined
   ) {
     const cache = deps.cacheScope.cache ?? daemonCache
-    // RFC-725: the cache key is the selected content's snapshot digest; no local default (every caller that names a
+    // RFC-725: the cache key is the selected content's snapshot identity; no local default (every caller that names a
     // cache scope passes it with the content it read).
-    if (deps.snapshotDigest === undefined)
+    if (deps.snapshot === undefined)
       throw new DeepUnavailableError(
         'build-failed',
         'the cache scope needs the content snapshot digest',
       )
-    const snapshotDigest = await deps.snapshotDigest()
+    const snapshot = await deps.snapshot()
     const graphs: ScipGraph[] = []
     let lastReason: DeepDegradedReason = 'indexer-missing'
     let anyAvailable = false
@@ -60,9 +85,9 @@ export async function computeDeepStructuralDiff(
       const answer = await cache.get({
         taskId: deps.cacheScope.taskId,
         repoKey: deps.cacheScope.repoKey,
-        snapshotDigest,
+        snapshot,
         indexerId: id,
-        worktreePath,
+        indexTarget,
       })
       if (answer.ok) {
         anyAvailable = true

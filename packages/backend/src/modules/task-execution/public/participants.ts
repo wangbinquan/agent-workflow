@@ -201,6 +201,15 @@ export type {
   SystemAgentRunFamily,
   SystemAgentRunRequest,
 } from '../application/ports/systemAgentRunFamily'
+/**
+ * RFC-730 (RFC-294 W4-E5 step one): the change narrative's model run offered to workspace-insight in the place of the
+ * system agent run family it consumed (no process / model handle, retained content or workspace scope crosses).
+ */
+export type {
+  ChangeNarrativeRunParticipant,
+  ChangeNarrativeRunRequest,
+  ChangeNarrativeRunResult,
+} from '../application/ports/changeNarrativeRun'
 export { classifyMissingEnvelope } from '../application/systemAgentRun'
 
 export type {

@@ -10,6 +10,7 @@ import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { DrizzleChildTaskBudgetQueries } from '@/modules/task-execution/infrastructure/childTaskBudgetQueries'
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { createDatabaseTaskLifecycleWsProjection } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -81,16 +82,17 @@ describeEachProvider('RFC-359 W4-B1 批 2b —— 任务执行读模型', (harne
     expect(await reads.executionOutcome.find(`t_${ulid()}`)).toBeNull()
   })
 
+  // RFC-730: the call graph's workspace read moved to task execution's insight snapshot (the same fallback).
   test('调用图工作区：无 task_repos 行时回退为单仓（任务 worktree 本身）；未命中 null', async () => {
     const db = harness.db
     const { id } = await seedTask(db)
-    const reads = createTaskExecutionOwnReadModels(db)
-    expect<unknown>(await reads.callGraphWorkspace.find(id)).toEqual({
+    const reads = createTaskInsightSnapshotQuery(db)
+    expect<unknown>(await reads.find(id)).toMatchObject({
       taskId: id,
       worktreePath: `/tmp/worktree/${id}`,
       repos: [{ mountPath: '', worktreePath: `/tmp/worktree/${id}` }],
     })
-    expect(await reads.callGraphWorkspace.find(`t_${ulid()}`)).toBeNull()
+    expect(await reads.find(`t_${ulid()}`)).toBeNull()
   })
 })
 

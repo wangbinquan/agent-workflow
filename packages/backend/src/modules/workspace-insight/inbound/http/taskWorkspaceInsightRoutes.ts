@@ -60,8 +60,9 @@ export interface TaskWorkspaceInsightRouteDependencies {
   readonly changeNarrativeAccess: {
     requireMember(actor: Actor, taskId: string): Promise<void>
   }
-  /** The two task operations the change narrative trigger uses (operator gate and the task read). */
-  readonly operations: Pick<TaskRouteOperations, 'requireOperator' | 'get'>
+  /** The task operation the change narrative trigger uses (the operator gate). RFC-730: the trigger reads the task as
+   *  its insight snapshot, not the task DTO. */
+  readonly operations: Pick<TaskRouteOperations, 'requireOperator'>
 }
 
 export function mountTaskWorkspaceInsightRoutes(
@@ -145,13 +146,9 @@ export function mountTaskWorkspaceInsightRoutes(
         throw new ValidationError('narrative-scope-invalid', `only scope=task is supported`)
       }
       const id = c.req.param('id')
-      const task = await operations.get(id)
-      if (task === null) {
-        throw new NotFoundError('task-not-found', `task '${id}' not found`)
-      }
       const narrativeCfg = await deps.configuration.read()
-      await changeNarrativeAccess.requireMember(requestPrincipalOf<Actor>(c), task.id)
-      const state = await workspaceInsight.triggerChangeNarrative(task, {
+      await changeNarrativeAccess.requireMember(requestPrincipalOf<Actor>(c), id)
+      const state = await workspaceInsight.triggerChangeNarrative(id, {
         runtimeName: narrativeCfg.changeNarrativeRuntime ?? null,
         defaultRuntime: narrativeCfg.defaultRuntime ?? null,
       })

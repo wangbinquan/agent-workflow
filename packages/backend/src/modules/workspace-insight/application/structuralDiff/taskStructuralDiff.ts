@@ -16,6 +16,12 @@
 // every persisted artifact through the selected artifact store, so a hosted
 // task (a `cs-workspace:` volume) is analyzed in its volume. A terminal
 // generation is served from the store first: no worktree read, no volume wake.
+//
+// RFC-730 (RFC-294 W4-E5 step one) — the task is read through task execution's
+// insight snapshot (one purpose value: status, generation, references, mounts,
+// and the node runs when a node / wrapper scope asks for them); a running task's
+// views stay live queries over the bound content, path-free (the indexer target
+// is opaque, the index cache keyed by the content's snapshot identity).
 
 import { workspaceRefOrNull } from '@/modules/source-control/public/types'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -27,8 +33,10 @@ import {
   type StructuralScope,
 } from '@agent-workflow/shared'
 import type {
-  TaskCodeWorkspaceQueries,
-  CodeWorkspaceTask,
+  TaskInsightNodeRun,
+  TaskInsightSnapshot,
+  TaskInsightSnapshotInclude,
+  TaskInsightSnapshotQuery,
 } from '@/modules/task-execution/public/types'
 import type {
   CodeReviewArtifactStore,
@@ -40,7 +48,6 @@ import {
   type RepositoryRevisionContent,
   type RepositoryRevisionContentFactory,
 } from '@/modules/source-control/public/participants'
-import { readWrapperGitBaseline } from '@/modules/task-execution/public/queries'
 import { computeFromWorktree, computeBetweenRefs } from './revisionAnalysis'
 import { computeContentDigest } from '../../domain/structuralDiff/digest'
 import { mergeStructuralDiffs } from '../../engine/structuralDiff/assemble'
@@ -54,10 +61,11 @@ type DeepOpts = StructuralDiffOptions
 /**
  * RFC-370 §10 V16 — what the code-review reads run against. RFC-453: the artifact store and the deep indexing are
  * required (the composition always gave them; the application layer no longer builds the standalone file store or
- * the indexer itself).
+ * the indexer itself). RFC-730: the task is read through task execution's insight snapshot.
  */
 export interface CodeReviewReads {
-  readonly workspace: TaskCodeWorkspaceQueries
+  /** RFC-730 — the task insight snapshot (it replaced the code-workspace queries). */
+  readonly tasks: TaskInsightSnapshotQuery
   /** The selected revision content (RFC-725: required; the assembly always gave it). */
   readonly content: RepositoryRevisionContentFactory
   /** The selected artifact store. */
@@ -67,7 +75,7 @@ export interface CodeReviewReads {
 }
 
 export interface ResolvedCodeReviewReads {
-  readonly workspace: TaskCodeWorkspaceQueries
+  readonly tasks: TaskInsightSnapshotQuery
   readonly content: RepositoryRevisionContentFactory
   readonly artifacts: CodeReviewArtifactStore
   readonly deep: StructuralDeepIndexing
@@ -75,17 +83,11 @@ export interface ResolvedCodeReviewReads {
 
 export function codeReviewReads(input: CodeReviewReads): ResolvedCodeReviewReads {
   return {
-    workspace: input.workspace,
+    tasks: input.tasks,
     content: input.content,
     artifacts: input.artifacts,
     deep: input.deep,
   }
-}
-
-/** The terminal generation of a task (its `finishedAt`); null while it runs. */
-export function terminalGeneration(task: CodeWorkspaceTask): string | null {
-  if (!isTerminalTaskStatus(task.status)) return null
-  return task.finishedAt === undefined || task.finishedAt === null ? null : String(task.finishedAt)
 }
 
 /** The stored artifact of the task's generation, else whatever the store still
@@ -123,10 +125,10 @@ async function withDeep(
   try {
     return await deep.computeDeepStructuralDiff({
       baseline,
-      worktreePath: content.capabilities.indexRoot,
+      indexTarget: content.capabilities.indexTarget,
       deps: {
         deepCfg: deepOpts.deepCfg,
-        snapshotDigest: () => content.snapshotDigest(),
+        snapshot: () => content.snapshot(),
         ...(cacheScope !== undefined ? { cacheScope } : {}),
       },
     })
@@ -160,7 +162,7 @@ export async function getTaskStructuralDiff(
   deepOpts?: DeepOpts,
 ): Promise<StructuralDiff> {
   const reads = codeReviewReads(input)
-  const task = await reads.workspace.findTask(taskId)
+  const task = await reads.tasks.find(taskId, nodeRunsRead(scope, nodeRunId))
   if (task === null) {
     throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
   }
@@ -171,11 +173,24 @@ export async function getTaskStructuralDiff(
   if (scope === 'wrapper') {
     return getWrapperStructuralDiff(reads, task, nodeRunId, deepOpts)
   }
+  return taskScopeStructuralDiff(reads, task, deepOpts)
+}
 
+/**
+ * The task scope of one snapshot (RFC-730: the change narrative computes its input from the snapshot it read, so the
+ * diff and the narrative's prompt describe one read of the task).
+ */
+export async function taskScopeStructuralDiff(
+  reads: ResolvedCodeReviewReads,
+  task: TaskInsightSnapshot,
+  deepOpts?: DeepOpts,
+): Promise<StructuralDiff> {
+  const taskId = task.taskId
+  const scope: StructuralScope = 'task'
   const storeKey: StructuralDiffArtifactKey = {
     taskId,
     scope,
-    generation: terminalGeneration(task),
+    generation: task.generation,
   }
   const content = reads.content.bind(workspaceRefOrNull(task.worktreePath))
   const stored = await storedFirst(reads, storeKey, content, deepOpts)
@@ -310,7 +325,22 @@ function withContentDigest(diff: StructuralDiff): StructuralDiff {
   return { ...diff, contentDigest: computeContentDigest(diff) }
 }
 
-type ResolvedTask = CodeWorkspaceTask
+type ResolvedTask = TaskInsightSnapshot
+
+/** RFC-730: the node runs a scope reads: the node scope compares the task's runs, the wrapper scope reads the one it
+ *  names, the task scope none. */
+function nodeRunsRead(
+  scope: StructuralScope,
+  nodeRunId: string | undefined,
+): TaskInsightSnapshotInclude {
+  if (scope === 'node') return { nodeRuns: true }
+  return scope === 'wrapper' && nodeRunId !== undefined ? { nodeRuns: { id: nodeRunId } } : {}
+}
+
+/** RFC-730: the node runs a node / wrapper scope read (the snapshot carries them when asked). */
+function nodeRunsOf(task: ResolvedTask): readonly TaskInsightNodeRun[] {
+  return task.nodeRuns ?? []
+}
 
 /** RFC-370 §10 V16 — a per-node / per-wrapper diff of a terminal generation is
  *  stored too, so browsing nodes of a finished task never wakes its volume. */
@@ -338,12 +368,12 @@ async function getNodeStructuralDiff(
       `structural-diff scope 'node' requires a 'nodeRunId' query param`,
     )
   }
-  const rows = await reads.workspace.listNodeRuns(task.id)
+  const rows = nodeRunsOf(task)
   const storeKey: StructuralDiffArtifactKey = {
-    taskId: task.id,
+    taskId: task.taskId,
     scope: 'node',
     nodeRunId,
-    generation: terminalGeneration(task),
+    generation: task.generation,
   }
 
   // RFC-089 P3 — multi-repo node scope: resolve + compute per repo (reusing the
@@ -354,7 +384,7 @@ async function getNodeStructuralDiff(
     if (!rows.some((r) => r.id === nodeRunId)) {
       throw new NotFoundError(
         'node-run-not-found',
-        `node run '${nodeRunId}' not found in task '${task.id}'`,
+        `node run '${nodeRunId}' not found in task '${task.taskId}'`,
       )
     }
     const stored = await storedFirst(
@@ -382,7 +412,7 @@ async function getNodeStructuralDiff(
         const diff = await withDeep(reads.deep, deepOpts, content, () =>
           res.kind === 'between'
             ? computeBetweenRefs({
-                taskId: task.id,
+                taskId: task.taskId,
                 scope: 'node',
                 nodeRunId,
                 worktreePath: repo.worktreePath,
@@ -391,7 +421,7 @@ async function getNodeStructuralDiff(
                 content,
               })
             : computeFromWorktree({
-                taskId: task.id,
+                taskId: task.taskId,
                 scope: 'node',
                 nodeRunId,
                 worktreePath: repo.worktreePath,
@@ -408,13 +438,13 @@ async function getNodeStructuralDiff(
       // A snapshot existed somewhere but nothing computed → pruned; otherwise the
       // node simply wrote no repo → readonly. Mirrors the single-repo codes.
       return hadSnapshot
-        ? emptyNodeDiff(task.id, nodeRunId, 'snapshot-pruned', 'pruned')
-        : emptyNodeDiff(task.id, nodeRunId, 'readonly-node-no-snapshot')
+        ? emptyNodeDiff(task.taskId, nodeRunId, 'snapshot-pruned', 'pruned')
+        : emptyNodeDiff(task.taskId, nodeRunId, 'readonly-node-no-snapshot')
     }
     const merged = mergeStructuralDiffs(
       {
         scope: 'node',
-        taskId: task.id,
+        taskId: task.taskId,
         nodeRunId,
         fromRef: 'multi',
         toRef: 'WORKTREE',
@@ -430,7 +460,7 @@ async function getNodeStructuralDiff(
   // A git-wrapper node selected in the per-node picker → use its recorded
   // baseline (the wrapper's diff is baseline → worktree, not a snapshot pair).
   const target = rows.find((r) => r.id === nodeRunId)
-  if (target !== undefined && parseWrapperGitBaseline(target.wrapperProgressJson) !== null) {
+  if (target !== undefined && target.wrapperBaseline !== null) {
     return getWrapperStructuralDiff(reads, task, nodeRunId, deepOpts)
   }
 
@@ -438,12 +468,12 @@ async function getNodeStructuralDiff(
   if (res.kind === 'not-found') {
     throw new NotFoundError(
       'node-run-not-found',
-      `node run '${nodeRunId}' not found in task '${task.id}'`,
+      `node run '${nodeRunId}' not found in task '${task.taskId}'`,
     )
   }
   if (res.kind === 'readonly') {
     // Readonly / non-write node correctly contributes nothing.
-    return emptyNodeDiff(task.id, nodeRunId, 'readonly-node-no-snapshot')
+    return emptyNodeDiff(task.taskId, nodeRunId, 'readonly-node-no-snapshot')
   }
   const worktreePath = task.worktreePath
   const content = reads.content.bind(workspaceRefOrNull(worktreePath))
@@ -461,7 +491,7 @@ async function getNodeStructuralDiff(
     const diff = await withDeep(reads.deep, deepOpts, content, () =>
       resolution.kind === 'between'
         ? computeBetweenRefs({
-            taskId: task.id,
+            taskId: task.taskId,
             scope: 'node',
             nodeRunId,
             worktreePath,
@@ -470,7 +500,7 @@ async function getNodeStructuralDiff(
             content,
           })
         : computeFromWorktree({
-            taskId: task.id,
+            taskId: task.taskId,
             scope: 'node',
             nodeRunId,
             worktreePath,
@@ -483,7 +513,7 @@ async function getNodeStructuralDiff(
     // An older task image cannot answer at all: that is not a pruned snapshot.
     if (error instanceof DomainError && error.category === 'gone') throw error
     // Snapshot objects pruned by a post-GC `git gc` — surface gracefully.
-    return emptyNodeDiff(task.id, nodeRunId, 'snapshot-pruned', 'pruned')
+    return emptyNodeDiff(task.taskId, nodeRunId, 'snapshot-pruned', 'pruned')
   }
 }
 
@@ -511,11 +541,8 @@ function emptyNodeDiff(
   }
 }
 
-/** wrapper-git baseline commit (the HEAD captured before the inner scope), or
- *  null when the node isn't a git wrapper / has no recorded baseline. */
-export function parseWrapperGitBaseline(json: string | null): string | null {
-  return readWrapperGitBaseline(json)
-}
+// RFC-730: the git wrapper's recorded baseline arrives decoded in the snapshot's node runs (`wrapperBaseline`); the
+// decode (`parseWrapperGitBaseline` here, `readWrapperGitBaseline` in task execution's public queries) left with it.
 
 /** Per-wrapper structural diff: what did a git-wrapper's inner scope change?
  *  fromRef = the wrapper's recorded baseline commit; toRef = the worktree. */
@@ -537,14 +564,14 @@ async function getWrapperStructuralDiff(
       `per-wrapper structural diff is single-repo only in v1`,
     )
   }
-  const row = await reads.workspace.findNodeRun(nodeRunId)
-  if (row === null) {
+  const row = nodeRunsOf(task).find((run) => run.id === nodeRunId)
+  if (row === undefined) {
     throw new NotFoundError(
       'node-run-not-found',
-      `node run '${nodeRunId}' not found in task '${task.id}'`,
+      `node run '${nodeRunId}' not found in task '${task.taskId}'`,
     )
   }
-  const baseline = parseWrapperGitBaseline(row.wrapperProgressJson)
+  const baseline = row.wrapperBaseline
   if (baseline === null) {
     throw new ValidationError(
       'structural-wrapper-not-git',
@@ -554,10 +581,10 @@ async function getWrapperStructuralDiff(
   const worktreePath = task.worktreePath
   const content = reads.content.bind(workspaceRefOrNull(worktreePath))
   const storeKey: StructuralDiffArtifactKey = {
-    taskId: task.id,
+    taskId: task.taskId,
     scope: 'wrapper',
     nodeRunId,
-    generation: terminalGeneration(task),
+    generation: task.generation,
   }
   const stored = await storedFirst(reads, storeKey, content, deepOpts)
   if (stored !== null) return stored
@@ -571,7 +598,7 @@ async function getWrapperStructuralDiff(
   try {
     const diff = await withDeep(reads.deep, deepOpts, content, () =>
       computeFromWorktree({
-        taskId: task.id,
+        taskId: task.taskId,
         scope: 'wrapper',
         nodeRunId,
         worktreePath,
@@ -582,6 +609,6 @@ async function getWrapperStructuralDiff(
     return persistScoped(reads, storeKey, diff, deepOpts)
   } catch (error) {
     if (error instanceof DomainError && error.category === 'gone') throw error
-    return emptyNodeDiff(task.id, nodeRunId, 'snapshot-pruned', 'pruned', 'wrapper')
+    return emptyNodeDiff(task.taskId, nodeRunId, 'snapshot-pruned', 'pruned', 'wrapper')
   }
 }

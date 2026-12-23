@@ -24,7 +24,7 @@ import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { getTaskStructuralDiff as getTaskStructuralDiffWithPort } from '../src/modules/workspace-insight/application/structuralDiff/taskStructuralDiff'
 import { localCodeReviewReads } from './helpers/workspaceInsightReads'
-import { createTaskCodeWorkspaceQueries } from '../src/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { launchTestTask } from './helpers/productionTaskLaunch'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { seedRepoGroup } from './helpers/repoGroupFixture'
@@ -36,7 +36,7 @@ const getTaskStructuralDiff = (
     ? Rest
     : never
 ) =>
-  getTaskStructuralDiffWithPort(localCodeReviewReads(createTaskCodeWorkspaceQueries(db)), ...args)
+  getTaskStructuralDiffWithPort(localCodeReviewReads(createTaskInsightSnapshotQuery(db)), ...args)
 
 interface Harness {
   db: DbClient

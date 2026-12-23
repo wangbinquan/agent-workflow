@@ -21,7 +21,7 @@ import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type {
   TaskWorktreeLocator,
   TaskWorktreeLocation,
-} from '@/modules/task-execution/public/queries'
+} from '../../application/ports/taskWorktreeLocator'
 import type {
   BoundedWorkspaceContent,
   WorkspaceReadRequest,

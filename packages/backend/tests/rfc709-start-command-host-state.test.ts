@@ -24,6 +24,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { startCommand } from '@/bootstrap/daemonStart'
 import { standaloneSelections } from '@/bootstrap/standalone'
 import { deploymentSelectionsOf } from '@/bootstrap/deploymentSelections'
+import type { WorkspaceContentSnapshotRef } from '@/modules/source-control/public/types'
 import type { DeploymentProfile, DeploymentSelections } from '@/bootstrap/deploymentProfile'
 import * as sessionGraph from '@/bootstrap/daemonSession'
 import type { ComposedDaemonProviderSession } from '@/bootstrap/daemonSessionInput'
@@ -155,6 +156,9 @@ async function runOnce(profile: DeploymentProfile): Promise<any[]> {
   return received
 }
 
+/** RFC-730: one content snapshot identity (the worktree does not change between the reads below). */
+const SNAPSHOT = 'rfc709-start-snapshot' as WorkspaceContentSnapshotRef
+
 function countingContent() {
   let builds = 0
   const content = {
@@ -200,8 +204,9 @@ test('both provider sessions receive the profile host state and the daemon start
   const worktree = join(dir, 'worktrees', 'w1')
   mkdirSync(worktree, { recursive: true })
   const counting = countingContent()
-  await forwarded[0]!.hostState.callGraphIndex.classIndexFor(worktree, counting.content)
-  await forwarded[1]!.hostState.callGraphIndex.classIndexFor(worktree, counting.content)
+  // RFC-730: the cache is keyed by the content's snapshot identity as well (one unchanged identity here).
+  await forwarded[0]!.hostState.callGraphIndex.classIndexFor(worktree, SNAPSHOT, counting.content)
+  await forwarded[1]!.hostState.callGraphIndex.classIndexFor(worktree, SNAPSHOT, counting.content)
   expect(counting.builds()).toBe(1)
   const removed = await forwarded[1]!.workspaceMaintenanceFilesystem.removeWorkspace(
     {
@@ -223,7 +228,7 @@ test('both provider sessions receive the profile host state and the daemon start
   )
   expect(removed).toBe(true)
   expect(existsSync(worktree)).toBe(false)
-  await forwarded[0]!.hostState.callGraphIndex.classIndexFor(worktree, counting.content)
+  await forwarded[0]!.hostState.callGraphIndex.classIndexFor(worktree, SNAPSHOT, counting.content)
   expect(counting.builds()).toBe(2)
 })
 

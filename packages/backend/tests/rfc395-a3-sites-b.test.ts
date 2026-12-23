@@ -17,7 +17,8 @@ import { withTaskExecutionWrite } from '@/modules/task-execution/infrastructure/
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { DrizzleNodeExecutionPersistence } from '@/modules/task-execution/infrastructure/nodeExecutionPersistence'
 import { DrizzleSchedulerCompletionPersistence } from '@/modules/task-execution/infrastructure/schedulerCompletionPersistence'
-import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
+// RFC-730: the task insight snapshot replaced the code-workspace queries (the same node-run list).
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
 import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { freshestPriorRunWithOutput } from '@/modules/task-execution/application/agentRunHistory'
@@ -451,7 +452,9 @@ describeEachProvider('RFC-395 II-a A3 sites-b legacy decisions', (harness) => {
       taskId,
     )
     expect(
-      (await createTaskCodeWorkspaceQueries(db).listNodeRuns(taskId)).map((run) => run.id),
+      (
+        (await createTaskInsightSnapshotQuery(db).find(taskId, { nodeRuns: true }))?.nodeRuns ?? []
+      ).map((run) => run.id),
     ).toEqual([id('legacy-null-seq'), id('null-start'), id('body'), id('wrapper')])
     expect(payload.runs.map((run) => run.id)).toEqual([
       id('body'),

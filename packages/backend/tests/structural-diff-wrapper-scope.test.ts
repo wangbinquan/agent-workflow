@@ -2,9 +2,11 @@
 // against its recorded baseline commit (the HEAD captured before its inner
 // scope, stored in node_runs.wrapper_progress_json). This locks the baseline
 // extraction; the compute itself reuses computeFromWorktree (tested elsewhere).
+// RFC-730: the extraction moved into task execution — the insight snapshot hands workspace-insight the decoded baseline
+// (`wrapperBaseline`) — so the matrix locks task execution's decoder.
 
 import { describe, expect, test } from 'bun:test'
-import { parseWrapperGitBaseline } from '../src/modules/workspace-insight/application/structuralDiff/taskStructuralDiff'
+import { readWrapperGitBaseline as parseWrapperGitBaseline } from '../src/modules/task-execution/domain/wrapperProgress'
 
 describe('parseWrapperGitBaseline', () => {
   test('git wrapper with a baseline commit → the commit', () => {

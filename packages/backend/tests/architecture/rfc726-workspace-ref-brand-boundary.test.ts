@@ -418,17 +418,18 @@ export const BRANDED_RECORDS = [
   'TaskWorkspaceReclamationTarget',
   'WorkspaceChangePublicationDeps',
   'WorkspaceUploadBinding',
-  // task-execution's records: the stored deletion plan, the rows the row mappers brand and the ports' records
-  'CodeWorkspaceRepository',
-  'CodeWorkspaceTask',
+  // task-execution's records: the stored deletion plan, the rows the row mappers brand and the ports' records (RFC-730: the
+  // task insight snapshot and its repositories replaced the code-workspace task, its repositories and the call-graph
+  // workspace)
   'DeleteCleanupPlanV2',
   'DeleteWorktreeTarget',
   'FusionLaunchTaskRow',
   'LifecycleRow',
   'ResumeTask',
   'ReviewTaskSource',
-  'TaskCallGraphWorkspace',
   'TaskDeletionWorkspaces',
+  'TaskInsightRepository',
+  'TaskInsightSnapshot',
   'TaskMountReadRow',
   'TaskResumeTaskRow',
   'TaskRollbackRepositorySnapshot',
@@ -590,8 +591,8 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
   // RFC-727: a rollback plan's entries are bound — an entry exists only for a mount with a recorded nonempty pre-snapshot,
   // which only a run in the bound workspace wrote (the loaded target keeps the stored spelling)
   'modules/task-execution/infrastructure/taskRollbackCodec.ts': ['boundWorkspaceRef'],
-  'modules/task-execution/infrastructure/taskCodeWorkspaceQueries.ts': ['storedWorkspaceRef'],
-  'modules/task-execution/infrastructure/taskExecutionReadModels.ts': ['storedWorkspaceRef'],
+  // RFC-730: the task insight snapshot (it replaced the code-workspace queries and the call-graph workspace read model)
+  'modules/task-execution/infrastructure/taskInsightSnapshotQuery.ts': ['storedWorkspaceRef'],
   'modules/task-execution/infrastructure/reviewRuns.ts': ['storedWorkspaceRef'],
   // the one task-execution derivation of a mount's reference
   'modules/task-execution/domain/taskMountPath.ts': ['as WorkspaceRef'],
@@ -622,7 +623,8 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
     'storedWorkspaceRef',
     'storedRepositoryRef',
   ],
-  'modules/workspace-insight/application/changeNarrative.ts': ['workspaceRefFromStored'],
+  // RFC-730: workspace-insight's narrative no longer decodes the task DTO's stored references (it reads the task insight
+  // snapshot, branded where task execution reads the rows).
   // RFC-728: the hosted content receivers decode their dialect (a workspace reference in a hosted deployment: the hosted
   // purpose hands `scope.workspaceRef` out as its content reference); a hosted deletion reference that is not a retention
   // reference is a cleanup plan's worktree. The last hop itself takes branded references only.
@@ -1738,8 +1740,8 @@ describe('RFC-726 T2 — references are minted only in source-control and the li
     expect(units.length).toBeGreaterThanOrEqual(3000)
   })
 
-  test('outside source-control, only the 33 listed files mint, with what they use', () => {
-    expect(Object.keys(MINT_SITES)).toHaveLength(33)
+  test('outside source-control, only the 31 listed files mint, with what they use', () => {
+    expect(Object.keys(MINT_SITES)).toHaveLength(31)
     expect(mintViolations(units, MINT_SITES, index)).toEqual([])
   })
 

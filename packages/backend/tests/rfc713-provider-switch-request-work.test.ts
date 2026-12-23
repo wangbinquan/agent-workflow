@@ -51,7 +51,8 @@ import {
   triggerChangeNarrative,
 } from '@/modules/workspace-insight/application/changeNarrative'
 import { composeLocalCodeReviewArtifacts } from '@/modules/workspace-insight/composition/codeReviewArtifacts'
-import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
+import { createChangeNarrativeGeneration } from '@/modules/task-execution/infrastructure/changeNarrativeGeneration'
 import type {
   SystemAgentRunFamily,
   SystemAgentRunRequest,
@@ -467,21 +468,39 @@ describeEachProvider('RFC-713 I-6: a change narrative is abortable application w
   ) => ({
     work: admission.work,
     state,
-    workspace: localCodeReviewReads(createTaskCodeWorkspaceQueries(h.db)),
-    async resolveRuntime() {
-      return {
-        protocol: 'opencode' as const,
-        runtimeBinding: Object.freeze({
-          owner: 'runtime-management' as const,
-          reference: 'rfc713-narrative-runtime:1',
-          version: '1',
-        }),
-        configDir: { env: 'OPENCODE_CONFIG_DIR', name: 'opencode' },
-        model: null,
-        isSandbox: false,
-      }
+    workspace: localCodeReviewReads(createTaskInsightSnapshotQuery(h.db)),
+    // RFC-730: the runtime frozen through the system runtime snapshot, the run is task execution's narrative run.
+    runtimes: {
+      async freeze() {
+        return {
+          purpose: 'change-narrative' as const,
+          name: 'opencode',
+          protocol: 'opencode' as const,
+          configDir: { env: 'OPENCODE_CONFIG_DIR', name: 'opencode' },
+          model: null,
+          isSandbox: false,
+        }
+      },
     },
-    systemAgents: family,
+    runner: createChangeNarrativeGeneration({
+      registry: {
+        async resolveRuntimeByName(): Promise<never> {
+          throw new Error('an unregistered runtime has no binary to re-bind')
+        },
+      },
+      family,
+      bindRuntime: <T extends { readonly binaryPath: string | null }>(profile: T) => {
+        const { binaryPath: _binary, ...rest } = profile
+        return {
+          ...rest,
+          runtimeBinding: Object.freeze({
+            owner: 'runtime-management' as const,
+            reference: 'rfc713-narrative-runtime:1',
+            version: '1',
+          }),
+        }
+      },
+    }),
   })
 
   test('the freeze aborts the run through `abortSignal`; it ends `failed` before the drain completes, then 0 writes', async () => {
@@ -500,7 +519,7 @@ describeEachProvider('RFC-713 I-6: a change narrative is abortable application w
     const admission = createApplicationWork()
     const state = createChangeNarrativeState()
     expect(
-      (await triggerChangeNarrative(narrativeDeps(admission, model.family, state), task)).status,
+      (await triggerChangeNarrative(narrativeDeps(admission, model.family, state), task.id)).status,
     ).toBe('generating')
     await model.entered
     expect(model.requests[0]!.abortSignal).toBeDefined()
@@ -533,7 +552,7 @@ describeEachProvider('RFC-713 I-6: a change narrative is abortable application w
     const state = createChangeNarrativeState()
     admission.control.close()
     await expect(
-      triggerChangeNarrative(narrativeDeps(admission, model.family, state), task),
+      triggerChangeNarrative(narrativeDeps(admission, model.family, state), task.id),
     ).rejects.toMatchObject({ code: 'database-maintenance', category: 'unavailable' })
     expect(model.requests).toHaveLength(0)
     expect(state.generating.size).toBe(0)
@@ -547,7 +566,7 @@ describeEachProvider('RFC-713 I-6: a change narrative is abortable application w
     const model = holdingNarrativeFamily(async () => {})
     const admission = createApplicationWork()
     const state = createChangeNarrativeState()
-    await triggerChangeNarrative(narrativeDeps(admission, model.family, state), task)
+    await triggerChangeNarrative(narrativeDeps(admission, model.family, state), task.id)
     await model.entered
     expect(admission.control.inFlight()).toEqual({ 'change-narrative': 1 })
     model.release()

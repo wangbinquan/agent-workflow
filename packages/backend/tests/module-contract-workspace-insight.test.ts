@@ -10,26 +10,33 @@ import type {
   RepositoryRevisionContent,
   RevisionFileRead,
 } from '@/modules/source-control/public/participants'
-import type { TaskWorktreeLocation } from '@/modules/task-execution/public/queries'
+import type { TaskInsightSnapshot } from '@/modules/task-execution/public/types'
 
 type RevisionReadRequest = Parameters<RepositoryRevisionContent['readRevision']>[0]
 type WorktreeReadRequest = Parameters<RepositoryRevisionContent['readWorktree']>[0]
 
-function setup() {
-  let location: TaskWorktreeLocation | null = {
+/** RFC-730: the task insight snapshot the file content reads (it replaced the worktree locator's location). */
+function snapshotOf(
+  worktreePath: string,
+  baseCommit: string,
+  repos: readonly { mountPath: string; worktreePath: string; baseCommit: string }[],
+): TaskInsightSnapshot {
+  return {
     taskId: 'task',
-    worktreePath: wsRef('task-workspace'),
-    baseCommit: 'outer-base',
-    repos: [
-      { ordinal: 0, mountPath: '', worktreePath: wsRef('root-workspace'), baseCommit: 'root-base' },
-      {
-        ordinal: 1,
-        mountPath: 'app',
-        worktreePath: wsRef('app-workspace'),
-        baseCommit: 'app-base',
-      },
-    ],
+    status: 'running',
+    spaceKind: 'repo-group',
+    generation: null,
+    worktreePath: wsRef(worktreePath),
+    baseCommit,
+    repos: repos.map((repo) => ({ ...repo, worktreePath: wsRef(repo.worktreePath) })),
   }
+}
+
+function setup() {
+  let location: TaskInsightSnapshot | null = snapshotOf('task-workspace', 'outer-base', [
+    { mountPath: '', worktreePath: 'root-workspace', baseCommit: 'root-base' },
+    { mountPath: 'app', worktreePath: 'app-workspace', baseCommit: 'app-base' },
+  ])
   let file: RevisionFileRead | undefined = { kind: 'text', content: 'hello', size: 5 }
   const requests: {
     workspace: string | null
@@ -42,7 +49,12 @@ function setup() {
     throw new Error('file content must not invoke another insight capability')
   }
   const insight = composeTaskWorkspaceInsight({
-    workspace: { findTask: unused, listNodeRuns: unused, findNodeRun: unused },
+    tasks: {
+      async find() {
+        lookups++
+        return location
+      },
+    },
     artifacts: {
       readStructuralDiff: unused,
       writeStructuralDiff: unused,
@@ -50,22 +62,11 @@ function setup() {
       writeNarrative: unused,
       removeTask: unused,
     },
-    worktrees: {
-      async find() {
-        lookups++
-        return location
-      },
-    },
-    callGraphWorkspace: { find: unused },
     callGraphIndex: createCallGraphIndexCache(),
     narrative: {
       work: openApplicationWork(),
-      resolveRuntime: unused,
-      systemAgents: {
-        workspaces: { capture: unused, withName: unused },
-        run: unused,
-        retainedContents: { forget: unused, release: unused },
-      },
+      runtimes: { freeze: unused },
+      runner: { run: unused },
     },
     content: {
       bind(workspace): RepositoryRevisionContent {
@@ -76,7 +77,7 @@ function setup() {
           changes: unused,
           grep: unused,
           classIndex: unused,
-          snapshotDigest: unused,
+          snapshot: unused,
           async readRevision(revision) {
             requests.push({ workspace, revision })
             return new Map(file === undefined ? [] : [[revision.paths[0]!, file]])
@@ -94,7 +95,7 @@ function setup() {
     requests,
     bound,
     lookups: () => lookups,
-    setLocation(next: TaskWorktreeLocation | null) {
+    setLocation(next: TaskInsightSnapshot | null) {
       location = next
     },
     setFile(next: RevisionFileRead | undefined) {
@@ -120,15 +121,12 @@ describe('workspace-insight composed file query contract', () => {
         revision: { rev: 'app-base', paths: ['old.md'], maxBytes: FILE_CONTENT_MAX_BYTES },
       },
     ])
-    h.setLocation({
-      taskId: 'task',
-      worktreePath: wsRef('moved-task'),
-      baseCommit: 'new-base',
-      repos: [
-        { ordinal: 0, mountPath: '', worktreePath: wsRef('moved-root'), baseCommit: 'root-v2' },
-        { ordinal: 1, mountPath: 'app', worktreePath: wsRef('moved-app'), baseCommit: 'app-v2' },
-      ],
-    })
+    h.setLocation(
+      snapshotOf('moved-task', 'new-base', [
+        { mountPath: '', worktreePath: 'moved-root', baseCommit: 'root-v2' },
+        { mountPath: 'app', worktreePath: 'moved-app', baseCommit: 'app-v2' },
+      ]),
+    )
     await h.insight.fileContent('task', { path: 'root.md', side: 'worktree', repo: '.' })
     expect(h.requests[1]).toEqual({
       workspace: 'moved-root',

@@ -12,7 +12,8 @@
 
 import { taskFixture, workflowFixture } from './helpers/model'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -31,7 +32,7 @@ import {
 } from '../src/modules/workspace-insight/application/codeIntel/codeIntel'
 import type { CodeIntelQuery } from '../src/modules/workspace-insight/application/ports/taskWorkspaceInsight'
 import { localCodeReviewReads } from './helpers/workspaceInsightReads'
-import { createTaskCodeWorkspaceQueries } from '../src/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import type { IndexerProbe } from '../src/modules/workspace-insight/domain/deep/indexers'
 
 const getCodeIntel = (
@@ -41,7 +42,7 @@ const getCodeIntel = (
   deps?: CodeIntelDeps,
 ) =>
   getCodeIntelWithPort(
-    localCodeReviewReads(createTaskCodeWorkspaceQueries(db)),
+    localCodeReviewReads(createTaskInsightSnapshotQuery(db)),
     taskId,
     query,
     deps,
@@ -163,6 +164,42 @@ describe('worktreeSnapshotDigest (F-01)', () => {
     const d2 = await worktreeSnapshotDigest(repo.dir)
     expect(d2).not.toBe(d1)
   })
+
+  // RFC-730 (implementation gate S1): a running task's call-graph clicks read the digest while the agent works in the same
+  // worktree. A status that writes its refreshed index back holds `index.lock`, and the agent's `git add` fails on it.
+  test('reading it never writes git’s index', async () => {
+    const repo = await makeRepo({ 'a.ts': 'export const x = 1\n' })
+    const index = () => readFileSync(join(repo.dir, '.git', 'index'))
+    // stat-dirty, same bytes: git refreshes the entry, and a plain status writes the refreshed index back
+    const touched = new Date('2020-01-01T00:00:00Z')
+    utimesSync(join(repo.dir, 'a.ts'), touched, touched)
+    const before = index()
+    await worktreeSnapshotDigest(repo.dir)
+    expect(index().equals(before)).toBe(true)
+    await runGit(repo.dir, ['status', '--porcelain'])
+    expect(index().equals(before)).toBe(false)
+  })
+
+  test('a large file hashed as a stream contributes the hash of its bytes, like a small one', async () => {
+    const repo = await makeRepo({ 'a.ts': 'export const x = 1\n' })
+    const sha = (...parts: (string | Buffer)[]) => {
+      const hash = createHash('sha256')
+      for (const part of parts) hash.update(part)
+      return hash
+    }
+    const expected = (name: string, bytes: Buffer) =>
+      sha(repo.commit, '\u0000', `?? ${name}\u0000`, name, '\u0000', sha(bytes).digest())
+        .digest('hex')
+        .slice(0, 16)
+    for (const size of [10, 1024 * 1024, 1024 * 1024 + 1, 3 * 1024 * 1024 + 7]) {
+      const bytes = Buffer.alloc(size, 'x')
+      writeFileSync(join(repo.dir, 'data.bin'), bytes)
+      expect(await worktreeSnapshotDigest(repo.dir)).toBe(expected('data.bin', bytes))
+      bytes[size - 1] = 0
+      writeFileSync(join(repo.dir, 'data.bin'), bytes)
+      expect(await worktreeSnapshotDigest(repo.dir)).toBe(expected('data.bin', bytes))
+    }
+  })
 })
 
 describe('ScipIndexCache (F-02/F-15)', () => {
@@ -186,13 +223,13 @@ describe('ScipIndexCache (F-02/F-15)', () => {
       taskId: 't1',
       repoKey: '',
       indexerId: 'scip-typescript' as const,
-      worktreePath: '/wt',
+      indexTarget: '/wt',
     }
-    const a = await cache.get({ ...base, snapshotDigest: 'd1' })
-    const b = await cache.get({ ...base, snapshotDigest: 'd1' })
+    const a = await cache.get({ ...base, snapshot: 'd1' })
+    const b = await cache.get({ ...base, snapshot: 'd1' })
     expect(a.ok && b.ok).toBe(true)
     expect(runs).toBe(1)
-    await cache.get({ ...base, snapshotDigest: 'd2' })
+    await cache.get({ ...base, snapshot: 'd2' })
     expect(runs).toBe(2)
   })
 
@@ -213,9 +250,9 @@ describe('ScipIndexCache (F-02/F-15)', () => {
     const base = {
       taskId: 't1',
       repoKey: '',
-      snapshotDigest: 'd1',
+      snapshot: 'd1',
       indexerId: 'scip-typescript' as const,
-      worktreePath: '/wt',
+      indexTarget: '/wt',
     }
     const p1 = cache.get(base)
     const p2 = cache.get(base)
@@ -241,9 +278,9 @@ describe('ScipIndexCache (F-02/F-15)', () => {
     const base = {
       taskId: 't1',
       repoKey: '',
-      snapshotDigest: 'd1',
+      snapshot: 'd1',
       indexerId: 'scip-typescript' as const,
-      worktreePath: '/wt',
+      indexTarget: '/wt',
     }
     expect((await cache.get(base)).ok).toBe(false)
     expect((await cache.get(base)).ok).toBe(false)
@@ -265,16 +302,16 @@ describe('ScipIndexCache (F-02/F-15)', () => {
     await cache.get({
       taskId: 't1',
       repoKey: '',
-      snapshotDigest: 'd1',
+      snapshot: 'd1',
       indexerId: 'scip-typescript',
-      worktreePath: '/root',
+      indexTarget: '/root',
     })
     await cache.get({
       taskId: 't1',
       repoKey: 'vendor/lib',
-      snapshotDigest: 'd1',
+      snapshot: 'd1',
       indexerId: 'scip-typescript',
-      worktreePath: '/sub',
+      indexTarget: '/sub',
     })
     expect(seen).toEqual(['/root', '/sub']) // second repo built its own graph
     expect(cache.stats().entries).toBe(2)
@@ -310,11 +347,11 @@ describe('ScipIndexCache — weight eviction and oversize refusal (P1-9⑥)', ()
       taskId: 't1',
       repoKey: '',
       indexerId: 'scip-typescript' as const,
-      worktreePath: '/wt',
+      indexTarget: '/wt',
     }
-    const a = await cache.get({ ...base, snapshotDigest: 'd1' })
+    const a = await cache.get({ ...base, snapshot: 'd1' })
     expect(a.ok).toBe(true)
-    const b = await cache.get({ ...base, snapshotDigest: 'd2' })
+    const b = await cache.get({ ...base, snapshot: 'd2' })
     expect(b.ok).toBe(true)
     // total 1200 > 1000 budget → the older d1 entry was evicted, d2 kept
     expect(cache.stats().entries).toBe(1)
@@ -329,9 +366,9 @@ describe('ScipIndexCache — weight eviction and oversize refusal (P1-9⑥)', ()
     const res = await cache.get({
       taskId: 't1',
       repoKey: '',
-      snapshotDigest: 'd1',
+      snapshot: 'd1',
       indexerId: 'scip-typescript',
-      worktreePath: '/wt',
+      indexTarget: '/wt',
     })
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.reason).toBe('index-oversized')

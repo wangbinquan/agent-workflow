@@ -18,7 +18,7 @@ import { workspaceRefOrNull } from '@/modules/source-control/public/types'
 import { basename } from 'node:path'
 import { canonicalRepoKeys, isSingleRootRepository, parseRepoKeyWire } from '@agent-workflow/shared'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import type { TaskWorktreeLocator } from '@/modules/task-execution/public/queries'
+import type { TaskInsightSnapshotQuery } from '@/modules/task-execution/public/types'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
 import { MAX_ANALYZE_BYTES } from '../engine/structuralDiff/baseline'
 import type { FileContentResult } from './ports/taskWorkspaceInsight'
@@ -39,10 +39,12 @@ export interface FileContentDeps {
 /**
  * One side of a task file for the rendered diff. Non-single-root layouts select the
  * repo by canonical label (same labels the diff markers / structural prefixes
- * carry); single-root tasks may omit `repo`.
+ * carry); single-root tasks may omit `repo`. RFC-730: the task is task execution's
+ * insight snapshot (a mount-less task reads as its one root repository, as the
+ * worktree locator's empty mount list did).
  */
 export async function getTaskFileContent(
-  locator: TaskWorktreeLocator,
+  tasks: TaskInsightSnapshotQuery,
   taskId: string,
   q: { path: string; side: 'base' | 'worktree'; basePath?: string; repo?: string },
   deps: FileContentDeps,
@@ -50,7 +52,7 @@ export async function getTaskFileContent(
   if (q.path === '') {
     throw new ValidationError('file-content-missing-path', 'path query param required')
   }
-  const task = await locator.find(taskId)
+  const task = await tasks.find(taskId)
   if (task === null) {
     throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
   }

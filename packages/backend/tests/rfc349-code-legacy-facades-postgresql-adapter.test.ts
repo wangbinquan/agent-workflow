@@ -9,9 +9,9 @@ import { withNativeTransactions } from './helpers/nativeTransactions'
 import { describe, expect, test } from 'bun:test'
 
 import type { CapabilityTemplateRecord } from '@/modules/code-capability/application/ports/capabilityTemplatePersistence'
-import { createCapabilityParamRead } from '@/modules/code-capability/infrastructure/capabilityParamRead'
 import { createCapabilityTemplatePersistence } from '@/modules/code-capability/infrastructure/capabilityTemplatePersistence'
-import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
+// RFC-730: the task insight snapshot replaced the code-workspace queries (the same task / mount / node-run reads).
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
   PostgresqlDatabaseRuntime,
@@ -105,9 +105,10 @@ function joinedRun(wrapperProgressJson: string | null): readonly unknown[] {
 }
 
 describe('RFC-349 PostgreSQL code legacy-facade adapters', () => {
-  test('cell parameters and workspace/node snapshots read PostgreSQL projections', async () => {
+  // RFC-730: the cell parameter read had no production reader (the bootstrap built it beside the code workspace and read
+  // only the workspace); it left with the code-workspace queries the task insight snapshot replaced.
+  test('workspace/node snapshots read PostgreSQL projections', async () => {
     const fake = fixture([
-      [['[{"name":"limit","kind":"number"}]', '{"limit":2}', '{"limit":3}']],
       [['task-1', 'running', 'local', '/workspace', 'base-sha', null]],
       [
         ['', '/workspace', 'base-sha'],
@@ -145,44 +146,30 @@ describe('RFC-349 PostgreSQL code legacy-facade adapters', () => {
       [joinedRun(null)],
       [['run-1', '', 'pre-sha', null, null, null]],
       [],
-      [joinedRun('{"baselineCommit":"wrapper-sha"}')],
-      [['run-1', '', 'pre-sha', null, null, null]],
-      [],
     ])
-    const params = createCapabilityParamRead(fake.db)
-    const workspace = createTaskCodeWorkspaceQueries(fake.db)
+    const workspace = createTaskInsightSnapshotQuery(fake.db)
 
-    await expect(params.find({ repoId: 'repo-1', capability: 'mr-review' })).resolves.toEqual({
-      paramSchemaJson: '[{"name":"limit","kind":"number"}]',
-      paramDefaultsJson: '{"limit":2}',
-      paramsJson: '{"limit":3}',
-    })
-    await expect(workspace.findTask('task-1')).resolves.toMatchObject({
-      id: 'task-1',
+    const snapshot = await workspace.find('task-1', { nodeRuns: true })
+    expect(snapshot).toMatchObject({
+      taskId: 'task-1',
       repos: [
         { mountPath: '', worktreePath: '/workspace' },
         { mountPath: 'packages/api', worktreePath: '/workspace/packages/api' },
       ],
     })
-    expect(await workspace.listNodeRuns('task-1')).toEqual([
+    expect(snapshot?.nodeRuns).toEqual([
       {
         seq: 1,
         id: 'run-1',
         checkpoints: [{ mountPath: '', preSnapshot: 'pre-sha' }],
         startedAt: 100,
-        wrapperProgressJson: null,
+        wrapperBaseline: null,
       },
     ])
-    await expect(workspace.findNodeRun('run-1')).resolves.toMatchObject({
-      id: 'run-1',
-      checkpoints: [{ mountPath: '', preSnapshot: 'pre-sha' }],
-    })
 
     expect(fake.remaining()).toBe(0)
     const sql = fake.executions.map((execution) => execution.sql).join('\n')
     for (const table of [
-      'repo_capability_config',
-      'capability_templates',
       'tasks',
       'task_repository_mounts',
       'node_run_runtime_states',

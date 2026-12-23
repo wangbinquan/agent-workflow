@@ -177,9 +177,11 @@ describe('RFC-655 — bootstrap binds the owners into code-capability’s ports'
 
   test('the daemon hands the bootstrap record, and the record binds each port to its owner method', () => {
     // Anchored to the whole initializer (the statement that follows included), so the record cannot be swapped for a
-    // stand-in behind the real call text (implementation gate, RFC-655 §9).
+    // stand-in behind the real call text (implementation gate, RFC-655 §9). RFC-730: the code-workspace reads that
+    // followed it left (the task insight snapshot is bound where workspace-insight is composed), so the next statement is
+    // the task-execution participant bindings.
     expect(read(`${SRC}bootstrap/daemonHttpComposition.ts`)).toMatch(
-      /const codeHistoryQueries = composeCodeHistoryQueries\(\s*input\.db,\s*createAgentExecutionQueries\(input\.db\),\s*input\.codeHistory,\s*composeCodeCapabilityCodeHostPorts\(input\.db\),\s*\)\n {2}const codeReads = \{/,
+      /const codeHistoryQueries = composeCodeHistoryQueries\(\s*input\.db,\s*createAgentExecutionQueries\(input\.db\),\s*input\.codeHistory,\s*composeCodeCapabilityCodeHostPorts\(input\.db\),\s*\)\n {2}\/\/ RFC-482 \/ RFC-485: [^\n]*\n {2}const taskExecutionParticipants = composeTaskExecutionParticipantBindings\(/,
     )
     const binding = read(`${SRC}bootstrap/codeCapabilityCodeHost.ts`)
     for (const line of [

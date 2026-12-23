@@ -12,6 +12,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 //  - unknown group keys in model output are pruned (lenient schema + key drift)
 //  - prompt is pure: carries node intents, never user ids (rfc099 isolation)
 //  - extractJsonObject / parseNumstatZ / computeContentDigest unit matrices
+//  - RFC-730: the narrative runs on task execution's narrative run (over the selected family) with the runtime frozen
+//    through runtime-management's system runtime snapshot; the task is read as its insight snapshot
 
 import type { AgentMaterialContentReference } from '@/modules/runtime-management/public/participants'
 import { composeLocalSystemAgentRunFamilySelection } from '@/bootstrap/runFamilyProviders'
@@ -19,6 +21,12 @@ import type {
   SystemAgentRunFamily,
   SystemAgentRunRequest,
 } from '@/modules/task-execution/public/participants'
+import type {
+  FrozenSystemRuntime,
+  SystemRuntimeSnapshotParticipant,
+} from '@/modules/runtime-management/public/participants'
+import { createChangeNarrativeGeneration } from '@/modules/task-execution/infrastructure/changeNarrativeGeneration'
+import { composeSystemRuntimeSnapshotParticipant } from '@/modules/runtime-management/composition/systemRuntimeSnapshot'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -39,7 +47,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { createTaskCodeWorkspaceQueries } from '../src/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import {
   buildNarrativeInput as buildNarrativeInputWithPort,
   buildNarrativePrompt,
@@ -63,14 +71,31 @@ import {
 } from './helpers/changeNarrativeSystemAgents'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture } from './helpers/model'
-import { resolveInternalAgentRuntime } from './helpers/runtimeRegistryApplication'
+import { resolveRuntimeByName } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import { createUser } from './helpers/userFixture'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
 
-const buildNarrativeInput = (db: PersistenceDb, task: Task) =>
-  buildNarrativeInputWithPort(localCodeReviewReads(createTaskCodeWorkspaceQueries(db)), task)
+/** RFC-730: the task's insight snapshot as the trigger reads it (with the narrative's subject). */
+async function narrativeSnapshot(db: PersistenceDb, task: Task) {
+  const snapshot = await createTaskInsightSnapshotQuery(db).find(task.id, { narrative: true })
+  if (snapshot === null) throw new Error(`no snapshot for ${task.id}`)
+  return snapshot
+}
+const buildNarrativeInput = async (db: PersistenceDb, task: Task) =>
+  buildNarrativeInputWithPort(
+    localCodeReviewReads(createTaskInsightSnapshotQuery(db)),
+    await narrativeSnapshot(db, task),
+  )
+
+/** RFC-730: a binder for a selected family whose runtime material is the given opaque reference. */
+function bindTo(runtimeBinding: AgentMaterialContentReference) {
+  return <T extends { readonly binaryPath: string | null }>(profile: T) => {
+    const { binaryPath: _binary, ...rest } = profile
+    return { ...rest, runtimeBinding }
+  }
+}
 // RFC-453: the artifact store is a required parameter; these tests read the standalone appHome files.
 // RFC-547: the generation state belongs to the composed module; each test gets a fresh one (afterEach).
 let narrativeState = createChangeNarrativeState()
@@ -299,7 +324,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     const base: ChangeNarrativeDeps = {
       work: openApplicationWork(),
       state: narrativeState,
-      workspace: localCodeReviewReads(createTaskCodeWorkspaceQueries(db)),
+      workspace: localCodeReviewReads(createTaskInsightSnapshotQuery(db)),
       // RFC-674: as the daemon binds it (`bootstrap/daemonHttpComposition.ts`): no answer-rights role → 403.
       async requireMember(actor, taskId) {
         if ((await taskActorRole(db, actor, taskId)) === null)
@@ -308,7 +333,8 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
             'only task members or an actor with the required global task authority can do this',
           )
       },
-      resolveRuntime: (input) => resolveInternalAgentRuntime(runtimes, input),
+      // RFC-730: the registry the daemon binds (the runtime snapshot and the narrative run both read it).
+      registry: { resolveRuntimeByName: (name) => resolveRuntimeByName(runtimes, name) },
     }
     return runFn === undefined ? base : { ...base, runFn }
   }
@@ -366,25 +392,34 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
         },
       },
     })
+    const frozen = await composeSystemRuntimeSnapshotParticipant(original.registry).freeze({
+      purpose: 'change-narrative',
+      runtimeName: null,
+      defaultRuntime: null,
+    })
+    const runtimes: SystemRuntimeSnapshotParticipant = {
+      async freeze(selection) {
+        expect(selection).toEqual({
+          purpose: 'change-narrative',
+          runtimeName: null,
+          defaultRuntime: null,
+        })
+        return { ...frozen, observationIdentity } satisfies FrozenSystemRuntime
+      },
+    }
     await triggerSelectedNarrative(
       {
         work: openApplicationWork(),
         state: original.state,
         workspace: original.workspace,
-        async resolveRuntime(input) {
-          const profile = await original.resolveRuntime(input)
-          return {
-            protocol: profile.protocol,
-            runtimeBinding,
-            observationIdentity,
-            configDir: profile.configDir,
-            model: profile.model,
-            isSandbox: profile.isSandbox,
-          }
-        },
-        systemAgents: selected,
+        runtimes,
+        runner: createChangeNarrativeGeneration({
+          registry: original.registry,
+          family: selected,
+          bindRuntime: bindTo(runtimeBinding),
+        }),
       },
-      world.task,
+      world.task.id,
     )
     await settleNarrative(world.task.id)
     const ready = await getChangeNarrativeStatus(world.task.id)
@@ -442,23 +477,20 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
           work: openApplicationWork(),
           state: original.state,
           workspace: original.workspace,
-          async resolveRuntime(input) {
-            const profile = await original.resolveRuntime(input)
-            return {
-              protocol: profile.protocol,
-              runtimeBinding: Object.freeze({
+          runtimes: composeSystemRuntimeSnapshotParticipant(original.registry),
+          runner: createChangeNarrativeGeneration({
+            registry: original.registry,
+            family: selected,
+            bindRuntime: bindTo(
+              Object.freeze({
                 owner: 'runtime-management',
                 reference: 'narrative-runtime:1',
                 version: '1',
               }),
-              configDir: profile.configDir,
-              model: profile.model,
-              isSandbox: profile.isSandbox,
-            }
-          },
-          systemAgents: selected,
+            ),
+          }),
         },
-        world.task,
+        world.task.id,
       )
     await trigger()
     await settleNarrative(world.task.id)
@@ -472,6 +504,41 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     for (const attempt of attempts) expect(attempt.startsWith(`${digest}:`)).toBe(true)
   })
 
+  // RFC-730: the runtime is frozen where the bootstrap closure resolved it — when the generation starts — so a freeze
+  // failure fails the generation (the POST still answers `generating`, GET then `failed`), and nothing runs.
+  test('a runtime freeze failure fails the generation, not the trigger', async () => {
+    const db = harness.db
+    const world = await seedWorld(db)
+    const original = deps(db, undefined)
+    let runs = 0
+    const state = await triggerSelectedNarrative(
+      {
+        work: openApplicationWork(),
+        state: original.state,
+        workspace: original.workspace,
+        runtimes: {
+          async freeze() {
+            throw new Error('runtime registry unavailable')
+          },
+        },
+        runner: {
+          async run() {
+            runs += 1
+            return { ok: true, text: '{}' }
+          },
+        },
+      },
+      world.task.id,
+    )
+    expect(state.status).toBe('generating')
+    await settleNarrative(world.task.id)
+    expect(await getChangeNarrativeStatus(world.task.id)).toEqual({
+      status: 'failed',
+      message: 'runtime registry unavailable',
+    })
+    expect(runs).toBe(0)
+  })
+
   test('member gate: owner/collaborator/non-member admin pass, outsider 403', async () => {
     const db = harness.db
     const w = await seedWorld(db)
@@ -480,17 +547,17 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
       calls.push(opts)
       return okRun(GOOD_OUTPUT)
     }
-    await expect(triggerChangeNarrative(deps(db, runFn), w.task, w.outsider)).rejects.toThrow(
+    await expect(triggerChangeNarrative(deps(db, runFn), w.task.id, w.outsider)).rejects.toThrow(
       /only task members/,
     )
     expect(calls.length).toBe(0)
-    const state = await triggerChangeNarrative(deps(db, runFn), w.task, w.collaborator)
+    const state = await triggerChangeNarrative(deps(db, runFn), w.task.id, w.collaborator)
     expect(state.status).toBe('generating')
     // wait for the async generation to settle, then admin can re-trigger
     await settleNarrative(w.task.id)
     const ready = await getChangeNarrativeStatus(w.task.id)
     expect(ready?.status).toBe('ready')
-    const again = await triggerChangeNarrative(deps(db, runFn), w.task, w.admin)
+    const again = await triggerChangeNarrative(deps(db, runFn), w.task.id, w.admin)
     expect(again.status).toBe('generating')
   })
 
@@ -504,8 +571,8 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
       return okRun(GOOD_OUTPUT)
     }
     const [a, b] = await Promise.all([
-      triggerChangeNarrative(deps(db, runFn), w.task, w.owner),
-      triggerChangeNarrative(deps(db, runFn), w.task, w.owner),
+      triggerChangeNarrative(deps(db, runFn), w.task.id, w.owner),
+      triggerChangeNarrative(deps(db, runFn), w.task.id, w.owner),
     ])
     expect(a.status).toBe('generating')
     expect(b.startedAt).toBe(a.startedAt)
@@ -521,7 +588,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
       seenPrompt = `${opts.systemPrompt}\n${opts.prompt}`
       return okRun(GOOD_OUTPUT)
     }
-    await triggerChangeNarrative(deps(db, runFn), w.task, w.owner)
+    await triggerChangeNarrative(deps(db, runFn), w.task.id, w.owner)
     await settleNarrative(w.task.id)
     const status = await getChangeNarrativeStatus(w.task.id)
     if (status?.status !== 'ready') throw new Error(`expected ready, got ${JSON.stringify(status)}`)
@@ -544,11 +611,31 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     const runFn: ChangeNarrativeDeps['runFn'] = async () => {
       throw new Error('boom')
     }
-    await triggerChangeNarrative(deps(db, runFn), w.task, w.owner)
+    await triggerChangeNarrative(deps(db, runFn), w.task.id, w.owner)
     await settleNarrative(w.task.id)
     const status = await getChangeNarrativeStatus(w.task.id)
     expect(status?.status).toBe('failed')
     expect(existsSync(join(home, 'structural-diffs', w.task.id, 'narrative-task.json'))).toBe(false)
+  })
+
+  test('RFC-730: a run that did not finish ok shows its status and the runtime’s error text', async () => {
+    const db = harness.db
+    for (const [outcome, message] of [
+      [
+        { status: 'result-error', resultError: 'model refused' },
+        'narrative agent run failed: result-error (model refused)',
+      ],
+      [{ status: 'timeout' }, 'narrative agent run failed: timeout'],
+    ] as const) {
+      const w = await seedWorld(db)
+      await triggerChangeNarrative(
+        deps(db, async () => ({ ...okRun(GOOD_OUTPUT), ...outcome })),
+        w.task.id,
+        w.owner,
+      )
+      await settleNarrative(w.task.id)
+      expect(await getChangeNarrativeStatus(w.task.id)).toEqual({ status: 'failed', message })
+    }
   })
 
   test('deletion race: task deleted mid-run leaves no husk directory', async () => {
@@ -561,7 +648,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
       await db.delete(tasks).where(eq(tasks.id, w.task.id))
       return okRun(GOOD_OUTPUT)
     }
-    await triggerChangeNarrative(deps(db, runFn), w.task, w.owner)
+    await triggerChangeNarrative(deps(db, runFn), w.task.id, w.owner)
     await settleNarrative(w.task.id)
     expect(existsSync(join(home, 'structural-diffs', w.task.id))).toBe(false)
   })
@@ -584,7 +671,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     }
     await triggerChangeNarrative(
       { ...deps(db, runFn), runtimeName: 'narr-claude', defaultRuntime: null },
-      w.task,
+      w.task.id,
       w.owner,
     )
     await settleNarrative(w.task.id)
@@ -602,7 +689,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     await expect(
       triggerChangeNarrative(
         deps(db, async () => okRun(GOOD_OUTPUT)),
-        w.task,
+        w.task.id,
         w.owner,
       ),
     ).rejects.toThrow(/changed no files/)
@@ -674,13 +761,15 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
           work: openApplicationWork(),
           state: original.state,
           workspace: original.workspace,
-          async resolveRuntime(input) {
-            return binding.bindRuntime(await original.resolveRuntime(input))
-          },
-          systemAgents: selected,
+          runtimes: composeSystemRuntimeSnapshotParticipant(original.registry),
+          runner: createChangeNarrativeGeneration({
+            registry: original.registry,
+            family: selected,
+            bindRuntime: binding.bindRuntime,
+          }),
           log,
         },
-        world.task,
+        world.task.id,
       )
       await settleNarrative(world.task.id)
       const state = await getChangeNarrativeStatus(world.task.id)
@@ -715,7 +804,9 @@ describeEachProvider('buildNarrativePrompt', (harness) => {
     const db = harness.db
     const w = await seedWorld(db)
     const input = await buildNarrativeInput(db, w.task)
-    const prompt = buildNarrativePrompt(w.task, input)
+    const subject = (await narrativeSnapshot(db, w.task)).narrative
+    if (subject === undefined) throw new Error('the narrative snapshot carries its subject')
+    const prompt = buildNarrativePrompt(subject, input)
     expect(prompt.length).toBeLessThanOrEqual(30_000)
     expect(prompt).toContain('# Change groups')
     expect(prompt).toContain('## code')

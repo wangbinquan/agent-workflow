@@ -10,7 +10,6 @@ import type {
   StructuralDiff,
   StructuralScope,
   SymbolResolution,
-  Task,
 } from '@agent-workflow/shared'
 import type { ResolvedDeepConfig } from '../../domain/deep/deepIndexing'
 
@@ -74,9 +73,10 @@ export interface TaskWorkspaceInsight {
   ): Promise<StructuralDiff>
   /** null: nothing generated yet (the route answers 404). */
   changeNarrativeStatus(taskId: string): Promise<ChangeNarrativeStatus | null>
-  /** Single-flighted per task; the caller has already passed the member gate. */
+  /** Single-flighted per task; the caller has already passed the member gate. RFC-730: the task is read inside, as its
+   *  insight snapshot (the route no longer reads the task DTO). */
   triggerChangeNarrative(
-    task: Task,
+    taskId: string,
     runtime: ChangeNarrativeRuntimeSelection,
   ): Promise<ChangeNarrativeGenerating>
   fileContent(taskId: string, query: TaskFileContentQuery): Promise<FileContentResult>

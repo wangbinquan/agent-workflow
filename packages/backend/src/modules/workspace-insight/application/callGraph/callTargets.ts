@@ -7,10 +7,20 @@
 //
 // RFC-370 §10 V16 — the index and the file reads come from the selected
 // revision content (the native worktree, or a hosted task volume).
+//
+// RFC-730 — a running task's index is keyed by the content's snapshot identity: a
+// worktree whose content changed (the task's agent edits it) is indexed afresh when
+// the identity is next read (at most `CONTENT_IDENTITY_REUSE_MS` later) instead of
+// serving the stale index for good. A finished task's index is keyed by its
+// generation and reads no identity (its content no longer changes, and the identity
+// costs a `git status` plus hashing). The task is task execution's insight snapshot.
 
-import { workspaceRefOrNull } from '@/modules/source-control/public/types'
+import {
+  workspaceRefOrNull,
+  type WorkspaceContentSnapshotRef,
+} from '@/modules/source-control/public/types'
 import { isSingleRootRepository, type CallTarget } from '@agent-workflow/shared'
-import type { TaskCallGraphWorkspaceReadModel } from '@/modules/task-execution/public/types'
+import type { TaskInsightSnapshotQuery } from '@/modules/task-execution/public/types'
 import {
   type RepositoryClassIndex,
   type RepositoryRevisionContent,
@@ -21,6 +31,19 @@ import { resolveLang } from '../../domain/lang/languages'
 import { expandMethod, type ExpandCtx } from '../../engine/callGraph/expandMethod'
 
 const MAX_FILE_BYTES = 2_000_000
+/**
+ * RFC-730: how long a running task's content identity is reused. Reading it costs a `git status` and a hash of every
+ * dirty file, and the sequence view expands up to 80 callees one request after another: within this window they share
+ * one read. An index is therefore at most this much older than the content (hosted content answers reads from a memo of
+ * the same length, so there up to twice as much).
+ */
+const CONTENT_IDENTITY_REUSE_MS = 5_000
+
+/**
+ * RFC-730: what a root's cached index is filed under — a finished task's generation, else the content's snapshot
+ * identity.
+ */
+export type CallGraphIndexVersion = WorkspaceContentSnapshotRef | `generation:${string}`
 
 /**
  * RFC-709 (RFC-294 S20, workspace-insight): the class→file index per worktree root. Its data source is the worktree
@@ -28,29 +51,69 @@ const MAX_FILE_BYTES = 2_000_000
  * states it in its host state (`DeploymentSelections.hostState`): the source and candidate provider applications of one
  * daemon read the same worktrees and share it, and the profile's own workspace maintenance filesystem invalidates it
  * when it removes a worktree. Profiles composed separately (tests) each have their own.
+ *
+ * RFC-730: each root keeps one index, the one built for the version it was asked with; another version (the content
+ * changed, or the task finished again) builds afresh and replaces it — one entry per root, as before.
  */
 export interface CallGraphIndexCache {
-  /** Build (and cache per worktree) the class→file index by shallow-scanning every
-   *  source file's declaration lines. A failed build is not cached. */
-  classIndexFor(root: string, content: RepositoryRevisionContent): Promise<RepositoryClassIndex>
-  /** Drop a worktree's cached index (e.g. after it changes/GCs). */
+  /** RFC-730: a running task's content identity, read at most once per root within `CONTENT_IDENTITY_REUSE_MS`
+   *  (concurrent and following requests share the read). A failed read is not kept. */
+  identityFor(
+    root: string,
+    content: Pick<RepositoryRevisionContent, 'snapshot'>,
+  ): Promise<WorkspaceContentSnapshotRef>
+  /** Build (and cache per worktree, for its version) the class→file index by shallow-scanning every source file's
+   *  declaration lines. A failed build is not cached. */
+  classIndexFor(
+    root: string,
+    version: CallGraphIndexVersion,
+    content: RepositoryRevisionContent,
+  ): Promise<RepositoryClassIndex>
+  /** Drop a worktree's cached index and identity (e.g. after it changes/GCs). */
   invalidate(root: string): void
 }
 
-export function createCallGraphIndexCache(): CallGraphIndexCache {
-  const indexes = new Map<string, Promise<RepositoryClassIndex>>()
+export function createCallGraphIndexCache(
+  options: { readonly now?: () => number } = {},
+): CallGraphIndexCache {
+  // Monotonic: a wall clock set back would stretch the reuse window.
+  const now = options.now ?? (() => performance.now())
+  const identities = new Map<
+    string,
+    { readonly at: number; readonly identity: Promise<WorkspaceContentSnapshotRef> }
+  >()
+  const indexes = new Map<
+    string,
+    {
+      readonly version: CallGraphIndexVersion
+      readonly index: Promise<RepositoryClassIndex>
+    }
+  >()
   return {
-    classIndexFor(root, content) {
+    identityFor(root, content) {
+      const at = now()
+      const known = identities.get(root)
+      if (known !== undefined && at - known.at < CONTENT_IDENTITY_REUSE_MS) return known.identity
+      const entry = { at, identity: content.snapshot() }
+      identities.set(root, entry)
+      entry.identity.catch(() => {
+        if (identities.get(root) === entry) identities.delete(root)
+      })
+      return entry.identity
+    },
+    classIndexFor(root, version, content) {
       const cached = indexes.get(root)
-      if (cached !== undefined) return cached
+      if (cached !== undefined && cached.version === version) return cached.index
       const built = content.classIndex()
-      indexes.set(root, built)
+      const entry = { version, index: built }
+      indexes.set(root, entry)
       built.catch(() => {
-        if (indexes.get(root) === built) indexes.delete(root)
+        if (indexes.get(root) === entry) indexes.delete(root)
       })
       return built
     },
     invalidate(root) {
+      identities.delete(root)
       indexes.delete(root)
     },
   }
@@ -64,15 +127,22 @@ function makeReader(content: RepositoryRevisionContent): (p: string) => Promise<
   }
 }
 
-/** Build an ExpandCtx over a worktree directory (testable seam). */
+/** Build an ExpandCtx over a worktree directory (testable seam). RFC-730: a finished task's index is filed under its
+ *  generation; a running task's under the content's snapshot identity, read before the build: an index of earlier bytes
+ *  is never filed under a later identity (one of later bytes under an earlier identity is rebuilt at the next read). */
 export async function worktreeExpandCtx(
   callGraphIndex: CallGraphIndexCache,
   root: string,
   content: RepositoryRevisionContent,
+  generation: string | null = null,
 ): Promise<ExpandCtx> {
+  const version: CallGraphIndexVersion =
+    generation !== null
+      ? `generation:${generation}`
+      : await callGraphIndex.identityFor(root, content)
   return {
     readFile: makeReader(content),
-    classIndex: await callGraphIndex.classIndexFor(root, content),
+    classIndex: await callGraphIndex.classIndexFor(root, version, content),
     grammarFor: resolveLang,
     maxBytes: MAX_FILE_BYTES,
   }
@@ -119,13 +189,14 @@ function reprefixTarget(label: string, t: CallTarget): CallTarget {
 /** Resolve the task's worktree + expand one method's direct callees. */
 export async function getCallTargets(
   callGraphIndex: CallGraphIndexCache,
-  workspaceReadModel: TaskCallGraphWorkspaceReadModel,
+  tasks: TaskInsightSnapshotQuery,
   taskId: string,
   methodRef: string,
   /** RFC-370 §10 V16 — the selected revision content (RFC-725: required; the assembly always gave it). */
   revisionContent: RepositoryRevisionContentFactory,
 ): Promise<CallTarget[]> {
-  const workspace = await workspaceReadModel.find(taskId)
+  // RFC-730: the task insight snapshot (a mount-less task reads as its one root repository, as the read model did).
+  const workspace = await tasks.find(taskId)
   if (workspace === null) {
     throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
   }
@@ -161,7 +232,7 @@ export async function getCallTargets(
       'gone',
     )
   }
-  const ctx = await worktreeExpandCtx(callGraphIndex, worktreePath, content)
+  const ctx = await worktreeExpandCtx(callGraphIndex, worktreePath, content, workspace.generation)
   const targets = await expandMethod(innerRef, ctx)
   return label === null ? targets : targets.map((t) => reprefixTarget(label, t))
 }

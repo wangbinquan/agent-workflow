@@ -5,11 +5,28 @@
 // stale definitions/references. This digest covers HEAD + the porcelain status
 // text + the CONTENT of every dirty/untracked file, so any byte-level worktree
 // change invalidates.
+//
+// RFC-730 — it is also the snapshot identity a running task's call-graph index is
+// keyed by, read while the task's agent works in the same worktree: the status
+// takes no optional lock (git would briefly hold `index.lock` to write a refreshed
+// index back, and the agent's own `git add` / `git commit` would fail on it), and a
+// large file is hashed as a stream (the daemon's event loop keeps turning).
 
 import { createHash } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
+import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { runGit } from '@/platform/execution/local/gitProcess'
+
+/** A larger file is hashed as a stream (chunks of the same size). */
+const STREAMED_ABOVE_BYTES = 1024 * 1024
+
+async function contentHash(path: string, size: number): Promise<Buffer> {
+  const hash = createHash('sha256')
+  if (size <= STREAMED_ABOVE_BYTES) return hash.update(readFileSync(path)).digest()
+  for await (const chunk of createReadStream(path, { highWaterMark: STREAMED_ABOVE_BYTES }))
+    hash.update(chunk as Buffer)
+  return hash.digest()
+}
 
 /** Files reported dirty/untracked by `status --porcelain -z`. */
 function dirtyPaths(porcelainZ: string): string[] {
@@ -32,7 +49,11 @@ export async function worktreeSnapshotDigest(worktreePath: string): Promise<stri
   // -uall: an untracked DIRECTORY otherwise reports one `?? dir/` row and the
   // files inside it would never contribute content prints — a stale-graph
   // hole (impl-gate P0-3, the F-01 failure mode through a different door).
-  const porcelain = (await runGit(worktreePath, ['status', '--porcelain', '-uall', '-z'])).stdout
+  const porcelain = (
+    await runGit(worktreePath, ['status', '--porcelain', '-uall', '-z'], {
+      env: { GIT_OPTIONAL_LOCKS: '0' },
+    })
+  ).stdout
   const h = createHash('sha256')
   h.update(head)
   h.update('\u0000')
@@ -46,7 +67,7 @@ export async function worktreeSnapshotDigest(worktreePath: string): Promise<stri
       h.update('\u0000')
       // Content hash, not mtime: an editor rewriting identical bytes must not
       // churn the key, and a content change with a preserved mtime must.
-      h.update(createHash('sha256').update(readFileSync(abs)).digest())
+      h.update(await contentHash(abs, st.size))
     } catch {
       // vanished mid-scan — the porcelain text (already hashed) captured it
     }

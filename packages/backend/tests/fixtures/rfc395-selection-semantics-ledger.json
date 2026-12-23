@@ -424,13 +424,13 @@
       "whyFrameless": "旧批量失败代码读取没有 frame 条件。"
     },
     {
-      "site": "src/modules/task-execution/infrastructure/taskCodeWorkspaceQueries.ts#listNodeRuns:1",
-      "path": "src/modules/task-execution/infrastructure/taskCodeWorkspaceQueries.ts",
-      "symbol": "listNodeRuns",
+      "site": "src/modules/task-execution/infrastructure/taskInsightSnapshotQuery.ts#nodeRunsOf:1",
+      "path": "src/modules/task-execution/infrastructure/taskInsightSnapshotQuery.ts",
+      "symbol": "nodeRunsOf",
       "ordinal": 1,
       "source": "createRunSelectionReader(db).familyHistory( taskId, {}, { order: 'api-timeline' }, )",
-      "reference": "RFC-395 II-b T18 TE / api-timeline",
-      "today": "代码工作区按 api-timeline 排列整个任务的历史；随后按 run id 合并完整目标行。",
+      "reference": "RFC-395 II-b T18 TE / api-timeline; RFC-730 task insight snapshot",
+      "today": "洞察快照（RFC-730，取代代码工作区查询）按 api-timeline 排列整个任务的历史；随后按 run id 合并完整目标行。",
       "whyFrameless": "展示用途覆盖任务全部历史，不是执行候选选择，不能缩成单一 frame。"
     }
   ]

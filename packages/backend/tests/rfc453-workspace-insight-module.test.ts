@@ -9,6 +9,8 @@
 // ③ `composeTaskWorkspaceInsight` 只接必填参数（缺依赖在类型层不可表达），结果冻结；合同的方法落到装配时给的那批对象上。
 // ④ 深度索引端口每次现取索引缓存单例（清空后拿到新实例，与用例原来自己取单例同语义）。
 // ⑤ 叙述的成员门在路由里、配置读取之后紧挨触发调用；时间线比较器经 task-execution `public/queries`、repo key 经 shared 可用。
+// RFC-730：合同装配改接 task-execution 的洞察快照（它取代了代码工作区查询、工作树定位与调用图读模型）、runtime-management 的
+// 系统运行时快照与 task-execution 的叙述运行；路由不再读任务 DTO，触发按任务 id。
 import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
@@ -31,11 +33,7 @@ import { ScipIndexCache } from '@/modules/workspace-insight/infrastructure/deep/
 import type { CodeReviewArtifactStore } from '@/modules/workspace-insight/public/types'
 import { compareNodeRunsForTimeline } from '@/modules/task-execution/public/queries'
 import { compareNodeRunsForTimeline as declared } from '@/modules/task-execution/application/reviewRoundTiming'
-import type {
-  TaskCallGraphWorkspaceReadModel,
-  TaskCodeWorkspaceQueries,
-} from '@/modules/task-execution/public/types'
-import type { TaskWorktreeLocator } from '@/modules/task-execution/public/queries'
+import type { TaskInsightSnapshotQuery } from '@/modules/task-execution/public/types'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
 import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 
@@ -223,15 +221,9 @@ describe('RFC-453 —— 语言判定', () => {
 function fakeInputs() {
   const calls: string[] = []
   const narrative = { inputDigest: 'd1' } as unknown as ChangeNarrative
-  const workspace: TaskCodeWorkspaceQueries = {
-    async findTask(taskId) {
-      calls.push(`workspace.findTask:${taskId}`)
-      return null
-    },
-    async listNodeRuns() {
-      return []
-    },
-    async findNodeRun() {
+  const tasks: TaskInsightSnapshotQuery = {
+    async find(taskId) {
+      calls.push(`tasks.find:${taskId}`)
       return null
     },
   }
@@ -247,39 +239,31 @@ function fakeInputs() {
     async writeNarrative() {},
     async removeTask() {},
   }
-  const worktrees: TaskWorktreeLocator = {
-    async find(taskId) {
-      calls.push(`worktrees.find:${taskId}`)
-      return null
-    },
-  }
-  const callGraphWorkspace: TaskCallGraphWorkspaceReadModel = {
-    async find(taskId) {
-      calls.push(`callGraph.find:${taskId}`)
-      return null
-    },
-  }
   const content = {
     bind() {
       throw new Error('content is not reached for an unknown task')
     },
   } as unknown as RepositoryRevisionContentFactory
   const narrativeDeps = {
-    async resolveRuntime(): Promise<never> {
-      throw new Error('runtime is not reached for an unknown task')
+    runtimes: {
+      async freeze(): Promise<never> {
+        throw new Error('runtime is not reached for an unknown task')
+      },
     },
-    systemAgents: {} as never,
+    runner: {
+      async run(): Promise<never> {
+        throw new Error('the run is not reached for an unknown task')
+      },
+    },
     work: openApplicationWork(),
   }
   return {
     calls,
     narrative,
     input: {
-      workspace,
+      tasks,
       content,
       artifacts,
-      worktrees,
-      callGraphWorkspace,
       callGraphIndex: createCallGraphIndexCache(),
       narrative: narrativeDeps,
     },
@@ -291,17 +275,18 @@ describe('RFC-453 —— 合同装配', () => {
     const { input } = fakeInputs()
     const complete: Parameters<typeof composeTaskWorkspaceInsight>[0] = input
     const { artifacts: _artifacts, ...withoutArtifacts } = complete
-    const { callGraphWorkspace: _callGraph, ...withoutCallGraph } = complete
+    const { tasks: _tasks, ...withoutTasks } = complete
     const { callGraphIndex: _callGraphIndex, ...withoutCallGraphIndex } = complete
     // @ts-expect-error the artifact store is required
     const missingArtifacts: Parameters<typeof composeTaskWorkspaceInsight>[0] = withoutArtifacts
-    // @ts-expect-error the call-graph read model is required
-    const missingCallGraph: Parameters<typeof composeTaskWorkspaceInsight>[0] = withoutCallGraph
+    // RFC-730: the task insight snapshot (every view's one task read) is required.
+    // @ts-expect-error the task insight snapshot is required
+    const missingTasks: Parameters<typeof composeTaskWorkspaceInsight>[0] = withoutTasks
     // RFC-709: so is the host's call-graph index cache — the route never falls back to a cache of its own.
     // @ts-expect-error the call-graph index cache is required
     const missingIndex: Parameters<typeof composeTaskWorkspaceInsight>[0] = withoutCallGraphIndex
     expect(
-      [missingArtifacts, missingCallGraph, missingIndex].map((value) => 'workspace' in value),
+      [missingArtifacts, missingTasks, missingIndex].map((value) => 'content' in value),
     ).toEqual([true, true, true])
     expect(Object.isFrozen(composeTaskWorkspaceInsight(complete))).toBe(true)
   })
@@ -332,13 +317,14 @@ describe('RFC-453 —— 合同装配', () => {
     await expect(insight.callTargets('t-calls', 'a.ts#A.run')).rejects.toMatchObject({
       code: 'task-not-found',
     })
+    // RFC-730: every view reads the one task insight snapshot.
     expect(calls).toEqual([
       'artifacts.readNarrative:t-status',
-      'workspace.findTask:t-diff',
-      'worktrees.find:t-content',
-      'workspace.findTask:t-symbols',
-      'workspace.findTask:t-intel',
-      'callGraph.find:t-calls',
+      'tasks.find:t-diff',
+      'tasks.find:t-content',
+      'tasks.find:t-symbols',
+      'tasks.find:t-intel',
+      'tasks.find:t-calls',
     ])
   })
 })
@@ -361,9 +347,11 @@ describe('RFC-453 —— 路由与新入口', () => {
       join(SRC, 'modules', 'workspace-insight', 'inbound', 'http', 'taskWorkspaceInsightRoutes.ts'),
       'utf8',
     )
+    // RFC-730: the trigger takes the task id (the use case reads the task as its insight snapshot); no task DTO read.
     expect(route).toMatch(
-      /const narrativeCfg = await deps\.configuration\.read\(\)\n\s*await changeNarrativeAccess\.requireMember\(requestPrincipalOf<Actor>\(c\), task\.id\)\n\s*const state = await workspaceInsight\.triggerChangeNarrative\(task, \{/,
+      /const narrativeCfg = await deps\.configuration\.read\(\)\n\s*await changeNarrativeAccess\.requireMember\(requestPrincipalOf<Actor>\(c\), id\)\n\s*const state = await workspaceInsight\.triggerChangeNarrative\(id, \{/,
     )
+    expect(route).not.toContain('operations.get(')
     expect(route).not.toContain('@/services/')
   })
 

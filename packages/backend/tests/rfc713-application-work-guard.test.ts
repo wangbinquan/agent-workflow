@@ -125,7 +125,7 @@ describe('RFC-713 the long work runs inside the application work admission', () 
         'export function composeTaskWorkspaceInsight(input: {',
         '}): TaskWorkspaceInsight',
       ),
-    ).toContain("Pick<ChangeNarrativeDeps, 'resolveRuntime' | 'systemAgents' | 'work'>")
+    ).toContain("Pick<ChangeNarrativeDeps, 'runtimes' | 'runner' | 'work'>")
   })
 
   test('the application hands its own admission to each of them', () => {
@@ -138,7 +138,8 @@ describe('RFC-713 the long work runs inside the application work admission', () 
     expect(http.match(/work: input\.applicationWork,/g)?.length).toBeGreaterThanOrEqual(7)
     for (const anchor of [
       'work: input.applicationWork,\n  })\n  const workgroupTaskRoom',
-      'systemAgents: narrativeSystemAgentBinding.family,\n        // RFC-713',
+      // RFC-730: the narrative's run is task execution's participant over the narrative family.
+      'binding: narrativeSystemAgentBinding,\n        }),\n        // RFC-713',
     ]) {
       expect(http).toContain(anchor)
     }
@@ -174,8 +175,12 @@ describe('RFC-713 the long work runs inside the application work admission', () 
   })
 
   test('the long work hands the admission signal to what it runs', () => {
+    // RFC-730: the narrative hands the signal to task execution's narrative run, which hands it to the system agent.
     expect(read('modules/workspace-insight/application/changeNarrative.ts')).toContain(
-      'abortSignal: signal,',
+      '    runtime,\n    signal,\n',
+    )
+    expect(read('modules/task-execution/infrastructure/changeNarrativeGeneration.ts')).toContain(
+      'abortSignal: request.signal,',
     )
     const batch = read('modules/source-control/infrastructure/local/repositoryBatchImport.ts')
     expect(batch).toContain('REPOSITORY_IMPORT_WORK_KIND,')

@@ -9,6 +9,14 @@
 //
 // RFC-370 §10 V16 — the narrative is stored in the selected code-review
 // artifact store and its input is read through the selected revision content.
+//
+// RFC-730 (RFC-294 W4-E5 step one) — the narrative consumes participants given
+// for its purpose: the task insight snapshot (one read for the input, the prompt's
+// name and node intents, and the deletion race), runtime-management's system
+// runtime snapshot (frozen when the generation starts, where the bootstrap closure
+// resolved it), and task execution's narrative run (the system agent run family —
+// process / model handles, retained contents — stays in task execution). Its
+// state stays in process (the durable job is RFC-731).
 
 import {
   canonicalRepoKeys,
@@ -22,18 +30,22 @@ import {
   type ChangeNarrative,
   type ChangeNarrativeStatus,
   type StructuralDiff,
-  type Task,
 } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
-import { DomainError } from '@/platform/errors/domainErrors'
+import { DomainError, NotFoundError } from '@/platform/errors/domainErrors'
 import { databaseMaintenanceError } from '@/platform/errors/databaseMaintenance'
 import type { Logger } from '@/platform/logging/logger'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
-import type { SystemAgentRunFamily } from '@/modules/task-execution/public/participants'
-import { workspaceRefFromStored } from '@/modules/source-control/public/types'
+import type { ChangeNarrativeRunParticipant } from '@/modules/task-execution/public/participants'
+import type {
+  TaskInsightNarrativeSubject,
+  TaskInsightSnapshot,
+} from '@/modules/task-execution/public/types'
+import type { SystemRuntimeSnapshotParticipant } from '@/modules/runtime-management/public/participants'
+import { workspaceRefOrNull } from '@/modules/source-control/public/types'
 import {
   codeReviewReads,
-  getTaskStructuralDiff,
+  taskScopeStructuralDiff,
   type CodeReviewReads,
 } from './structuralDiff/taskStructuralDiff'
 import { ecosystemForManifest } from '../domain/structuralDiff/deps/manifests'
@@ -44,8 +56,6 @@ import type { CodeReviewArtifactStore } from './ports/codeReviewArtifacts'
 const FAILURE_TTL_MS = 60_000
 const PROMPT_MAX_CHARS = 30_000
 const TOP_SYMBOLS_PER_GROUP = 12
-
-export const NARRATIVE_AGENT_NAME = 'change-narrative'
 
 // ---------------------------------------------------------------------------
 // in-memory generation state (single-flight per task; daemon-local by design —
@@ -80,12 +90,13 @@ export interface NarrativeInput {
   diff: StructuralDiff
 }
 
+/** RFC-730: the input of one task snapshot — the task-scope diff and the git enumeration of the same read. */
 export async function buildNarrativeInput(
   input: CodeReviewReads,
-  task: Task,
+  task: TaskInsightSnapshot,
 ): Promise<NarrativeInput> {
   const reads = codeReviewReads(input)
-  const diff = await getTaskStructuralDiff(reads, task.id, 'task')
+  const diff = await taskScopeStructuralDiff(reads, task)
   const multiRepo = !isSingleRootRepository(task.repos.map((repo) => repo.mountPath))
 
   // The FILE universe is the git enumeration, NOT diff.files — the structural
@@ -97,13 +108,13 @@ export async function buildNarrativeInput(
     diff.dependencyChanges.flatMap((d) => (d.manifestPath === undefined ? [] : [d.manifestPath])),
   )
 
-  // RFC-726: the route's task detail carries the stored references as strings; decoded once here (`null` is unbound).
+  // RFC-730: the snapshot's references are branded in their stored spelling; the public signature spells unbound `null`.
   const repos = multiRepo
     ? task.repos.map((r) => ({
-        workspace: workspaceRefFromStored(r.worktreePath),
+        workspace: workspaceRefOrNull(r.worktreePath),
         base: r.baseCommit,
       }))
-    : [{ workspace: workspaceRefFromStored(task.worktreePath), base: task.baseCommit }]
+    : [{ workspace: workspaceRefOrNull(task.worktreePath), base: task.baseCommit }]
   // Same canonical labels the structural service prefixed files with — ONE
   // function on both sides, so `label/rel` keys line up by construction.
   const labels = multiRepo ? canonicalRepoKeys(task.repos) : [undefined]
@@ -161,47 +172,21 @@ export async function buildNarrativeInput(
 // prompt
 // ---------------------------------------------------------------------------
 
-interface WorkflowNodeIntent {
-  nodeId: string
-  agentName?: string
-  promptHead?: string
-}
-
-function nodeIntents(task: Task): WorkflowNodeIntent[] {
-  try {
-    // `workflowSnapshot` is already-parsed unknown JSON on the Task shape.
-    const snap = (
-      typeof task.workflowSnapshot === 'string'
-        ? JSON.parse(task.workflowSnapshot)
-        : task.workflowSnapshot
-    ) as {
-      nodes?: Array<{ id?: string; agentName?: string; prompt?: string; title?: string }>
-    }
-    return (snap?.nodes ?? []).flatMap((n) => {
-      if (typeof n.id !== 'string') return []
-      const head = typeof n.prompt === 'string' ? (n.prompt.split('\n')[0] ?? '') : undefined
-      return [
-        {
-          nodeId: n.id,
-          ...(typeof n.agentName === 'string' ? { agentName: n.agentName } : {}),
-          ...(head !== undefined && head !== '' ? { promptHead: head.slice(0, 200) } : {}),
-        },
-      ]
-    })
-  } catch {
-    return []
-  }
-}
+// RFC-730: the node intents (node id, agent, first prompt line ≤ 200 chars) arrive decoded in the task snapshot's
+// narrative subject — task execution decodes its stored workflow snapshot (`domain/taskNodeIntents.ts`).
 
 /** Pure prompt builder (unit-tested): task title + node intents + the group
  *  stats and top symbol names. NO code bodies, NO user identities — the
  *  disclosure surface equals the structural diff's (rfc099 prompt isolation). */
-export function buildNarrativePrompt(task: Task, input: NarrativeInput): string {
+export function buildNarrativePrompt(
+  subject: TaskInsightNarrativeSubject,
+  input: NarrativeInput,
+): string {
   const lines: string[] = []
   // Display name only — never fall back to the id (RFC-223 identity guard:
   // ids are not prose, and the prompt gains nothing from a ULID).
-  lines.push(`# Task`, `name: ${task.name ?? '(unnamed)'}`, '')
-  const intents = nodeIntents(task)
+  lines.push(`# Task`, `name: ${subject.name ?? '(unnamed)'}`, '')
+  const intents = subject.nodeIntents
   if (intents.length > 0) {
     lines.push(`# Workflow nodes (agent intents)`)
     for (const it of intents) {
@@ -233,7 +218,7 @@ export function buildNarrativePrompt(task: Task, input: NarrativeInput): string 
   return text.length > PROMPT_MAX_CHARS ? text.slice(0, PROMPT_MAX_CHARS) : text
 }
 
-const NARRATIVE_SYSTEM_PROMPT = `You are a senior code-review guide. You receive statistics about a code change (grouped files, symbol counts, risk counts, agent intents) and produce a short narrative that helps a human reviewer understand the change quickly. You never see or need the code itself. Output STRICT JSON only — one object, no surrounding text.`
+export const NARRATIVE_SYSTEM_PROMPT = `You are a senior code-review guide. You receive statistics about a code change (grouped files, symbol counts, risk counts, agent intents) and produce a short narrative that helps a human reviewer understand the change quickly. You never see or need the code itself. Output STRICT JSON only — one object, no surrounding text.`
 
 // ---------------------------------------------------------------------------
 // output parsing
@@ -295,27 +280,18 @@ export function extractJsonObject(text: string): unknown | null {
 export interface ChangeNarrativeDeps {
   /** RFC-547: the composed module's generation state (single-flight and failure memory). */
   state: ChangeNarrativeState
-  /** The code-review reads the narrative input and its artifact are computed / stored with. */
+  /** The code-review reads (the task insight snapshot among them) the narrative input and its artifact are computed /
+   *  stored with. */
   workspace: CodeReviewReads
-  /** Provider-neutral runtime profile resolved by the runtime-registry owner. */
-  resolveRuntime(input: {
-    readonly runtimeName: string | null
-    readonly defaultRuntime: string | null
-  }): Promise<{
-    readonly protocol: Parameters<SystemAgentRunFamily['run']>[0]['protocol']
-    readonly runtimeBinding: Parameters<SystemAgentRunFamily['run']>[0]['runtimeBinding']
-    readonly observationIdentity?: Parameters<
-      SystemAgentRunFamily['run']
-    >[0]['runtimeObservationIdentity']
-    readonly configDir: { readonly env: string; readonly name: string }
-    readonly model: string | null
-    readonly isSandbox: boolean
-  }>
+  /** RFC-730 — runtime-management's system runtime snapshot participant: the runtime is frozen when the generation
+   *  starts (where the bootstrap closure resolved it) and handed to the run. */
+  readonly runtimes: SystemRuntimeSnapshotParticipant
   /** RFC-239 — per-feature runtime selection (config.changeNarrativeRuntime);
    *  unset falls through defaultRuntime → opencode (RFC-117 chain). */
   runtimeName?: string | null
   defaultRuntime?: string | null
-  readonly systemAgents: SystemAgentRunFamily
+  /** RFC-730 — task execution's narrative run (it took over the system agent run family this module held). */
+  readonly runner: ChangeNarrativeRunParticipant
   /**
    * RFC-713: the application's work admission. A generation runs as its abortable work: a provider switch's freeze
    * aborts the run (it fails, the user generates again) and waits for it; a closed admission refuses a new one (503).
@@ -350,17 +326,21 @@ export async function getChangeNarrativeStatus(
  * call, where this function's first statement used to). Validation is synchronous
  * (409 when there is nothing to narrate), generation is async and single-flighted
  * per task; a re-trigger while running returns the SAME generating state.
+ * RFC-730: the task is read here, once, as its insight snapshot (the route no longer
+ * reads the task DTO).
  */
 export async function triggerChangeNarrative(
   deps: ChangeNarrativeDeps,
-  task: Task,
+  taskId: string,
 ): Promise<{ status: 'generating'; startedAt: number }> {
-  const existing = deps.state.generating.get(task.id)
+  const existing = deps.state.generating.get(taskId)
   if (existing !== undefined) return { status: 'generating', startedAt: existing.startedAt }
-  const inflight = deps.state.inflightTrigger.get(task.id)
+  const inflight = deps.state.inflightTrigger.get(taskId)
   if (inflight !== undefined) return inflight
 
   const trigger = (async () => {
+    const task = await codeReviewReads(deps.workspace).tasks.find(taskId, { narrative: true })
+    if (task === null) throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
     // Synchronous-to-the-caller validation: base-commit / emptiness produce a
     // 4xx on the POST itself, not a background failure the user has to poll
     // for. Reuses the structural-diff computation (409/410 pass through).
@@ -386,121 +366,85 @@ export async function triggerChangeNarrative(
     const promise = launched.settled
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err)
-        deps.state.failures.set(task.id, { message, at: Date.now() })
-        deps.log?.warn('change-narrative generation failed', { taskId: task.id, message })
+        deps.state.failures.set(taskId, { message, at: Date.now() })
+        deps.log?.warn('change-narrative generation failed', { taskId, message })
       })
       .finally(() => {
-        deps.state.generating.delete(task.id)
+        deps.state.generating.delete(taskId)
       })
-    deps.state.generating.set(task.id, { startedAt, promise })
-    deps.state.failures.delete(task.id)
+    deps.state.generating.set(taskId, { startedAt, promise })
+    deps.state.failures.delete(taskId)
     return { status: 'generating' as const, startedAt }
   })()
-  deps.state.inflightTrigger.set(task.id, trigger)
-  trigger.finally(() => deps.state.inflightTrigger.delete(task.id)).catch(() => {})
+  deps.state.inflightTrigger.set(taskId, trigger)
+  trigger.finally(() => deps.state.inflightTrigger.delete(taskId)).catch(() => {})
   return trigger
 }
 
 async function runGeneration(
   deps: ChangeNarrativeDeps,
-  task: Task,
+  task: TaskInsightSnapshot,
   input: NarrativeInput,
   attempt: string,
   /** RFC-713: the admission's signal — aborted by a provider switch's freeze. */
   signal: AbortSignal,
 ): Promise<void> {
-  const runtime = await deps.resolveRuntime({
+  const taskId = task.taskId
+  // RFC-730: frozen where the bootstrap closure resolved it (a failure here fails the generation, as before).
+  const runtime = await deps.runtimes.freeze({
+    purpose: 'change-narrative',
     runtimeName: deps.runtimeName ?? null,
     defaultRuntime: deps.defaultRuntime ?? null,
   })
-  const systemAgents = deps.systemAgents
-  let forgetRetainedContents: (() => void) | undefined
-  try {
-    const retainedContents = systemAgents.retainedContents
-    const forget = retainedContents.forget
-    const result = await systemAgents.run({
-      feature: 'change-narrative',
-      observationDemand: {
-        kind: 'change-narrative',
-        originalId: task.id,
-        originalAttempt: attempt,
-        name: '变更叙述',
-        parentTaskId: task.id,
-        purpose: 'system',
-      },
-      ...(runtime.observationIdentity
-        ? { runtimeObservationIdentity: runtime.observationIdentity }
-        : {}),
-      agentName: NARRATIVE_AGENT_NAME,
-      systemPrompt: NARRATIVE_SYSTEM_PROMPT,
-      prompt: buildNarrativePrompt(task, input),
-      protocol: runtime.protocol,
-      runtimeBinding: runtime.runtimeBinding,
-      configDirEnv: runtime.configDir.env,
-      configDirName: runtime.configDir.name,
-      model: runtime.model,
-      isSandbox: runtime.isSandbox,
-      workspaceScope: systemAgents.workspaces.capture({ namespace: 'shared' }),
-      // No budget of its own: generation runs in the background, so it takes
-      // the system agents' default like intent turns and clarify follow-ups.
-      // A 120 s budget cancelled every hosted narrative, whose Agent container
-      // takes about three minutes per turn on a busy cluster (RFC-370).
-      abortSignal: signal,
-      log: deps.log,
-    })
-    const retainedRef = result.retainedRef
-    forgetRetainedContents = () => forget.call(retainedContents, { retainedRef })
-    if (result.status !== 'ok') {
-      throw new Error(
-        `narrative agent run failed: ${result.status}${result.resultError === undefined ? '' : ` (${result.resultError})`}`,
-      )
-    }
-    const raw = extractJsonObject(result.eventText)
-    if (raw === null || typeof raw !== 'object') {
-      throw new Error('narrative agent produced no parsable JSON object')
-    }
-    const candidate = raw as Record<string, unknown>
-    const narrative = changeNarrativeSchema.parse({
-      version: 1,
-      overview: candidate.overview,
-      groups: candidate.groups ?? [],
-      readingOrder: candidate.readingOrder ?? [],
-      generatedAt: (deps.now ?? Date.now)(),
-      inputDigest: input.digest === '' ? 'unknown' : input.digest,
-    })
-    // Drop group sentences whose key no longer exists (schema is lenient; key
-    // drift between generation and render is expected across regenerations).
-    const validKeys = new Set(input.groups.map((g) => g.key))
-    const pruned: ChangeNarrative = {
-      ...narrative,
-      groups: narrative.groups.filter((g) => validKeys.has(g.key)),
-    }
+  // No budget of its own: generation runs in the background, so it takes the
+  // system agents' default like intent turns and clarify follow-ups (the run
+  // passes none; RFC-370: a 120 s budget cancelled every hosted narrative).
+  const result = await deps.runner.run({
+    taskId,
+    attempt,
+    systemPrompt: NARRATIVE_SYSTEM_PROMPT,
+    prompt: buildNarrativePrompt(task.narrative ?? { name: null, nodeIntents: [] }, input),
+    runtime,
+    signal,
+    ...(deps.log === undefined ? {} : { log: deps.log }),
+  })
+  if (!result.ok) {
+    throw new Error(
+      `narrative agent run failed: ${result.status}${result.resultError === undefined ? '' : ` (${result.resultError})`}`,
+    )
+  }
+  const raw = extractJsonObject(result.text)
+  if (raw === null || typeof raw !== 'object') {
+    throw new Error('narrative agent produced no parsable JSON object')
+  }
+  const candidate = raw as Record<string, unknown>
+  const narrative = changeNarrativeSchema.parse({
+    version: 1,
+    overview: candidate.overview,
+    groups: candidate.groups ?? [],
+    readingOrder: candidate.readingOrder ?? [],
+    generatedAt: (deps.now ?? Date.now)(),
+    inputDigest: input.digest === '' ? 'unknown' : input.digest,
+  })
+  // Drop group sentences whose key no longer exists (schema is lenient; key
+  // drift between generation and render is expected across regenerations).
+  const validKeys = new Set(input.groups.map((g) => g.key))
+  const pruned: ChangeNarrative = {
+    ...narrative,
+    groups: narrative.groups.filter((g) => validKeys.has(g.key)),
+  }
 
-    // Deletion race (design §3.2-5): the task may be deleted while the agent
-    // runs. Check before writing (skip entirely) and after (remove what we just
-    // wrote so the deletion chain's removal stays final).
-    const reads = codeReviewReads(deps.workspace)
-    if ((await reads.workspace.findTask(task.id)) === null) return
-    try {
-      await reads.artifacts.writeNarrative(task.id, pruned)
-    } catch {
-      return // best-effort persistence; the trigger's browser still got 'generating'
-    }
-    if ((await reads.workspace.findTask(task.id)) === null) {
-      await reads.artifacts.removeTask(task.id).catch(() => {})
-    }
-  } finally {
-    try {
-      forgetRetainedContents?.()
-    } catch (error) {
-      try {
-        deps.log?.warn('narrative-retained-reference-forget-failed', {
-          taskId: task.id,
-          err: error instanceof Error ? error.message : String(error),
-        })
-      } catch {
-        // Reference retirement diagnostics must not replace the generation outcome.
-      }
-    }
+  // Deletion race (design §3.2-5): the task may be deleted while the agent
+  // runs. Check before writing (skip entirely) and after (remove what we just
+  // wrote so the deletion chain's removal stays final).
+  const reads = codeReviewReads(deps.workspace)
+  if ((await reads.tasks.find(taskId)) === null) return
+  try {
+    await reads.artifacts.writeNarrative(taskId, pruned)
+  } catch {
+    return // best-effort persistence; the trigger's browser still got 'generating'
+  }
+  if ((await reads.tasks.find(taskId)) === null) {
+    await reads.artifacts.removeTask(taskId).catch(() => {})
   }
 }

@@ -18,9 +18,9 @@ import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CapabilityTemplateRecord } from '@/modules/code-capability/application/ports/capabilityTemplatePersistence'
-import { createCapabilityParamRead } from '@/modules/code-capability/infrastructure/capabilityParamRead'
 import { createCapabilityTemplatePersistence } from '@/modules/code-capability/infrastructure/capabilityTemplatePersistence'
-import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
+// RFC-730: the task insight snapshot replaced the code-workspace queries (the same task / mount / node-run reads).
+import { createTaskInsightSnapshotQuery } from '@/modules/task-execution/infrastructure/taskInsightSnapshotQuery'
 import { createCodeCapabilityDemoSeedPersistence } from '@/modules/code-capability/infrastructure/demoSeedPersistence'
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { createRoundAttemptsRead } from '@/modules/code-capability/infrastructure/roundAttemptsRead'
@@ -158,13 +158,8 @@ describeEachProvider(
         createdAt: NOW,
         updatedAt: NOW,
       })
-      const params = createCapabilityParamRead(db)
-      expect(await params.find({ repoId: 'repo-b5a', capability: 'mr-review' })).toEqual({
-        paramSchemaJson: '[{"name":"x","kind":"number","required":false}]',
-        paramDefaultsJson: '{"x":1}',
-        paramsJson: '{"x":2}',
-      })
-      expect(await params.find({ repoId: 'repo-b5a', capability: 'requirement' })).toBeNull()
+      // RFC-730: the cell parameter read (no production reader) left with the code-workspace queries; the capability cell
+      // row stays seeded for the endpoint reads below.
 
       // 端点 / 连接事实读取（RFC-655：由 integration 与 source-control 实现、bootstrap 拼成 code-capability 的端口）。
       const endpoints = composeCodeCapabilityCodeHostPorts(db).endpoints
@@ -237,13 +232,13 @@ describeEachProvider(
 
     test('代码工作区读取 / 轮次尝试投影', async () => {
       const db = harness.db
-      const read = createTaskCodeWorkspaceQueries(db)
-      expect(await read.findTask('missing')).toBeNull()
+      const read = createTaskInsightSnapshotQuery(db)
+      expect(await read.find('missing')).toBeNull()
 
       await seedTask(db, 'task-b5a')
       // 无 task_repos 行：退回任务级工作树。
-      expect(await read.findTask('task-b5a')).toMatchObject({
-        id: 'task-b5a',
+      expect(await read.find('task-b5a')).toMatchObject({
+        taskId: 'task-b5a',
         status: 'running',
         repos: [
           {
@@ -271,7 +266,7 @@ describeEachProvider(
           mountPath: 'first',
         },
       ])
-      expect((await read.findTask('task-b5a'))?.repos.map((repo) => repo.mountPath)).toEqual([
+      expect((await read.find('task-b5a'))?.repos.map((repo) => repo.mountPath)).toEqual([
         'first',
         'second',
       ])
@@ -291,17 +286,15 @@ describeEachProvider(
         run('nr-b5a-unstarted', { status: 'pending' }),
       ])
       // 未启动的 run（started_at NULL）两个引擎都排最前。
-      expect((await read.listNodeRuns('task-b5a')).map((row) => row.id)).toEqual([
-        'nr-b5a-unstarted',
-        'nr-b5a-early',
-        'nr-b5a-late',
-      ])
-      expect(await read.findNodeRun('nr-b5a-late')).toMatchObject({
+      const runs = (await read.find('task-b5a', { nodeRuns: true }))?.nodeRuns ?? []
+      expect(runs.map((row) => row.id)).toEqual(['nr-b5a-unstarted', 'nr-b5a-early', 'nr-b5a-late'])
+      expect(runs.find((row) => row.id === 'nr-b5a-late')).toMatchObject({
         id: 'nr-b5a-late',
         startedAt: NOW + 5,
         checkpoints: [],
+        wrapperBaseline: null,
       })
-      expect(await read.findNodeRun('missing')).toBeNull()
+      expect(runs.find((row) => row.id === 'missing')).toBeUndefined()
 
       const attempt = (id: string, over: HistoryFixtureInsert<'code_ai_attempts'>) => ({
         id,
