@@ -106,14 +106,3 @@ export interface MaterializedSpaceCleanup {
   state: 'owned' | 'committed' | 'cleaned'
   report: WorkspaceCleanupReport | null
 }
-
-/** Validate the existing persisted scratch envelope before choosing physical restoration. */
-export function decodeScratchWorkspaceArtifact(
-  taskId: string,
-  artifactJson: string,
-): MaterializedSpace {
-  const saved = JSON.parse(artifactJson) as { version: number; space: MaterializedSpace }
-  if (saved.version !== 1 || saved.space.taskId !== taskId || saved.space.kind !== 'scratch')
-    throw new Error('scratch-preparation-artifact-mismatch')
-  return saved.space
-}

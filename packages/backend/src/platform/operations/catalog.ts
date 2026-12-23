@@ -163,12 +163,6 @@ export function registerOperationDescriptor<I, O, C>(
   return next
 }
 
-export function lookupOperationDescriptor(
-  id: OperationId,
-): OperationDescriptorProjection | undefined {
-  return DESCRIPTORS_BY_ID.get(id)
-}
-
 export function declareHttpOperation(input: {
   readonly id: string
   readonly kind?: DeclaredHttpOperation['kind']

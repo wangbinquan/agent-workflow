@@ -38,12 +38,6 @@ export interface UpstreamReport {
   baseRecorded: boolean
 }
 
-export interface MergeOutcome {
-  applied: readonly string[]
-  keptLocal: readonly string[]
-  stillConflicted: readonly string[]
-}
-
 export type TemplateUpstreamMergeResult =
   | TemplateUpstreamPersistenceResult
   | { ok: false; code: 'scripts-forbidden' }

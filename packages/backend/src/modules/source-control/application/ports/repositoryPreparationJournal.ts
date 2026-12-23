@@ -1,6 +1,5 @@
 /** RFC-363 private persistence contract. Serialized facts stay inside Source Control. */
 import type { RepositoryPreparationState } from '../../domain/repositoryPreparationState'
-export type { RepositoryPreparationState } from '../../domain/repositoryPreparationState'
 
 export interface RepositorySourceRecord {
   readonly id: string

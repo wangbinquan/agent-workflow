@@ -32,9 +32,7 @@ export {
   digestDatabaseArtifact,
   digestGenerationPayload,
   type DatabaseGenerationPayload,
-  type DatabaseGenerationFile,
   type DatabaseGenerationBootstrapCandidate,
-  type ResolvedDatabaseGeneration,
 } from './generationValidation'
 
 export interface ReadDatabaseGenerationOptions {

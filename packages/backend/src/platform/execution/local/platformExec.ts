@@ -22,7 +22,7 @@
 // branch (RFC-254 design gate P2-1). Production call sites use the
 // `*ForHost` wrappers at the bottom, which freeze the current platform once.
 
-import { dirname, posix, win32 } from 'node:path'
+import { posix, win32 } from 'node:path'
 
 /** The null sink: `NUL` is a reserved device name on Windows, not a path. */
 export function nullDevice(platform: NodeJS.Platform): string {
@@ -119,14 +119,6 @@ export function isLexicallyInside(
 /** The host's null sink. */
 export const NULL_DEVICE_FOR_HOST = nullDevice(process.platform)
 
-export function pathListJoinForHost(dirs: readonly string[]): string {
-  return pathListJoin(dirs, process.platform)
-}
-
-export function pathListSplitForHost(list: string): string[] {
-  return pathListSplit(list, process.platform)
-}
-
 export function platformSpawnOptionsForHost(): { windowsHide?: true } {
   return platformSpawnOptions(process.platform)
 }
@@ -164,75 +156,6 @@ export function controlledSystemPathEntries(
 }
 
 /**
- * Assemble an explicit PATH: caller-provided directories first, then platform
- * system entries.
- *
- * Order matters: caller-selected tools must win over system directories.
- *
- * WHY GIT HAS TO BE PASSED IN HERE (design gate P0-A):
- * on POSIX the agent's git is free — `/usr/bin` already contains it, so nobody
- * ever had to think about it. Windows installs git under
- * `C:\Program Files\Git\cmd`, which is in NO system directory, so a controlled
- * PATH built from system entries alone leaves the agent with no `git` at all —
- * every `git status`/`diff`/`commit` fails and the platform's core
- * Code → Audit → Fix workflow cannot run. It also breaks OpenCode's own Git
- * Bash discovery, which resolves through `which("git")`.
- */
-export function buildControlledPath(
-  extraLeading: readonly string[],
-  platform: NodeJS.Platform,
-  systemRoot: string | undefined,
-): string {
-  const seen = new Set<string>()
-  const entries: string[] = []
-  for (const entry of [...extraLeading, ...controlledSystemPathEntries(platform, systemRoot)]) {
-    if (entry.length === 0) continue
-    const key = platform === 'win32' ? entry.toLowerCase() : entry
-    if (seen.has(key)) continue
-    seen.add(key)
-    entries.push(entry)
-  }
-  return pathListJoin(entries, platform)
-}
-
-export function buildControlledPathForHost(extraLeading: readonly string[] = []): string {
-  // Parse with the TARGET platform's rules, not the host's. `node:path`'s
-  // default `dirname` is the host flavour, so on a POSIX box it finds no
-  // separator in `C:\Program Files\Git\cmd\git.exe` and answers '.' — which
-  // would put a bogus entry on the controlled PATH. (Caught by a T22 test that
-  // exercised the same mistake in the script-node resolver.)
-  const dirnameFor = process.platform === 'win32' ? win32.dirname : dirname
-  const git = resolveGitToolDirectory(process.platform, (cmd) => Bun.which(cmd), dirnameFor)
-  return buildControlledPath(
-    git === null ? extraLeading : [...extraLeading, git],
-    process.platform,
-    process.env.SystemRoot,
-  )
-}
-
-/**
- * The directory holding the host's `git` for an explicitly assembled PATH.
- *
- * Returns null on POSIX: `/usr/bin` is already on the controlled PATH there, so
- * adding anything would widen the whitelist for no gain. On Windows it resolves
- * the real `git` executable and returns its directory.
- *
- * Trust note: git is a binary this platform ALREADY executes under the daemon's
- * own identity for every worktree operation (`util/git.ts`). Resolve only that
- * directory instead of copying an unrelated search list.
- */
-export function resolveGitToolDirectory(
-  platform: NodeJS.Platform,
-  which: (cmd: string) => string | null,
-  dirnameOf: (p: string) => string,
-): string | null {
-  if (platform !== 'win32') return null
-  const resolved = which('git')
-  if (resolved === null || resolved.length === 0) return null
-  return dirnameOf(resolved)
-}
-
-/**
  * RFC-254 T23 — the PATH a script node's interpreter runs with.
  *
  * The interpreter's own directory comes first, followed by platform base
@@ -255,46 +178,6 @@ export function buildScriptPath(
 }
 
 /**
- * RFC-254 T11b — executable suffix for a copied executable artifact.
- *
- * Windows decides "is this runnable" from the extension, so a copied executable
- * written without `.exe` cannot be executed at all — and the failure surfaces
- * as "file not found", not "not executable", which sends the diagnosis in
- * entirely the wrong direction.
- */
-export function executableSuffix(platform: NodeJS.Platform): string {
-  return platform === 'win32' ? '.exe' : ''
-}
-
-export const EXECUTABLE_SUFFIX_FOR_HOST = executableSuffix(process.platform)
-
-/**
- * A command that exists, starts, does nothing and fails — the "shell" handed to
- * plans that must not have one.
- *
- * POSIX uses `/bin/false`. Windows has no such binary; the closest reliable
- * equivalent is cmd's built-in `exit 1`, which requires no file of our own and
- * cannot be shadowed by anything on PATH because it is addressed absolutely.
- *
- * Why not simply a nonexistent path: the plan's own validation requires an
- * ABSOLUTE, existing command, and a missing file would be indistinguishable
- * from a mis-assembled plan. "Present but immediately failing" keeps the
- * disabled-shell state legible.
- */
-export function disabledShellCommand(
-  platform: NodeJS.Platform,
-  systemRoot: string | undefined,
-): string {
-  if (platform !== 'win32') return '/bin/false'
-  const root = systemRoot !== undefined && systemRoot.length > 0 ? systemRoot : 'C:\\Windows'
-  return `${root}\\System32\\cmd.exe`
-}
-
-export function disabledShellCommandForHost(): string {
-  return disabledShellCommand(process.platform, process.env.SystemRoot)
-}
-
-/**
  * The user's home directory, from whichever variable this platform uses.
  *
  * Windows populates `USERPROFILE`; `HOME` is only present when some POSIX-ish
@@ -307,23 +190,6 @@ export function platformHomeEnv(
   if (platform !== 'win32') return env.HOME
   return env.USERPROFILE ?? env.HOME
 }
-
-/**
- * Host-specific home lookup.
- */
-export function platformHomeEnvForHost(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): string | undefined {
-  return platformHomeEnv(env, process.platform)
-}
-
-/**
- * Can this host execute a shebang-based `sh` wrapper directly?
- *
- * Windows cannot: there is no shebang, and the substitute (`.cmd`) re-tokenizes
- * arguments. Callers must use a native executable instead.
- */
-export const SEALED_SHELL_SUPPORTED = process.platform !== 'win32'
 
 /**
  * Normalize a repository- or worktree-RELATIVE path into its portable form.

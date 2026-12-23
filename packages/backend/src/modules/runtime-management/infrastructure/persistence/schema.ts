@@ -1,6 +1,5 @@
 // RFC-395 activation: this context declares the live epoch-2 schema directly.
 import { column as c, defineContribution, retention, raw } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('runtime-management')
 
@@ -40,8 +39,6 @@ const runtimesDefinition = owner.table({
   },
   retention: retention.business,
 })
-
-export const runtimes = materializeDrizzle(runtimesDefinition).table
 
 export const schemaContribution = {
   owner: 'runtime-management',

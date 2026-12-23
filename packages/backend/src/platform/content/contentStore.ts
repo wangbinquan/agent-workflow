@@ -8,7 +8,6 @@ export const contentRefColumns = Object.freeze({
   encode: encodeContentRefColumns,
   decode: decodeContentRefColumns,
 })
-export type ContentRefColumns = ReturnType<typeof encodeContentRefColumns>
 export type ExternalContentKind = Exclude<ContentRef['kind'], 'inline'>
 export interface ContentStoragePolicy {
   /** Byte count, inclusive. X supplies the profile's limit; W0 does not invent one. */

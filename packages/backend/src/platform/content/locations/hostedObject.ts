@@ -45,5 +45,3 @@ export function decodeHostedObject(owner: string, reference: string): ContentRef
     size: object.size,
   })
 }
-
-export { encodeLegacyContent as encodeLegacyHostedObject } from '../contentRef'

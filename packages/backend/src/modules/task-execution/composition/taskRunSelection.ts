@@ -13,7 +13,6 @@ import {
 } from '../application/taskRunSelection'
 export type {
   TaskRunDriveBinding,
-  TaskRunRootBinding,
   TaskRunRootSelection,
 } from '../application/ports/taskRunSelection'
 

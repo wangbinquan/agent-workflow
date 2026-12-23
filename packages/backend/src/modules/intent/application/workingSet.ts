@@ -16,7 +16,6 @@ import type {
 
 export { applyIntentWorkingSetDelta }
 export type { AppliedIntentWorkingSetDelta }
-export type IntentWorkingSetChangeRow = IntentWorkingSetChangeRecord
 
 export interface SubmittedIntentWorkingSetChange {
   change: IntentWorkingSetChangeDto

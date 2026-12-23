@@ -149,8 +149,6 @@ export const customObserverInputEnvelopeSchema = z
   })
   .strict()
 
-export type CustomObserverInputEnvelope = z.infer<typeof customObserverInputEnvelopeSchema>
-
 export const customObserverOutputEnvelopeSchema = z
   .object({
     protocol: z.literal(CUSTOM_EVENT_OBSERVER_PROTOCOL),
@@ -178,8 +176,6 @@ export const customObserverOutputEnvelopeSchema = z
       .max(1_000),
   })
   .strict()
-
-export type CustomObserverOutputEnvelope = z.infer<typeof customObserverOutputEnvelopeSchema>
 
 export interface CustomEventSourceValidationReceipt {
   readonly schemaVersion: 1

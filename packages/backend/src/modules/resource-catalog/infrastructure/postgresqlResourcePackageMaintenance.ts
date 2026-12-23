@@ -26,10 +26,7 @@ import type {
   ResourcePackageCurrentArtifact,
   ResourcePackageCurrentReceipt,
 } from './resourcePackageCurrentCodec'
-import {
-  resourcePackageSkillRecoveryDisposition,
-  type ResourcePackageSkillRecoveryDisposition,
-} from '../domain/resourcePackageSkillRecovery'
+import { resourcePackageSkillRecoveryDisposition } from '../domain/resourcePackageSkillRecovery'
 
 type PostgresqlArtifact = ResourcePackageCurrentArtifact
 type PostgresqlSkillArtifact = Exclude<PostgresqlArtifact, { kind: 'plugin-install' }>
@@ -67,11 +64,6 @@ function skillArtifactVersion(artifact: PostgresqlSkillArtifact): number {
   return artifact.kind === 'skill-stage' ? 1 : artifact.version
 }
 
-// RFC-359 W9：代际判定搬进中立的 `domain/resourcePackageSkillRecovery.ts`，SQLite 侧的
-// `publishStagedVersion` 现在调同一份（此前它一格都没有，见判据缺口 13b）。旧名保留为别名，
-// 只为 `tests/rfc349-resource-package-maintenance.test.ts` 那组四分支单测不必跟着改。
-export type PostgresqlResourcePackageSkillRecoveryDisposition =
-  ResourcePackageSkillRecoveryDisposition
 export const postgresqlResourcePackageSkillRecoveryDisposition =
   resourcePackageSkillRecoveryDisposition
 

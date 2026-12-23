@@ -1,4 +1,3 @@
-import type { RepositoryPublicationTransport } from '@/modules/source-control/public/types'
 import type { TaskExecutionRuntimeParticipants } from '../application/ports/taskExecutionRuntimeParticipants'
 import type { SchedulerDriverPort } from '../application/ports/taskExecutionTopology'
 import type { SchedulerRuntimeTopology } from '../application/ports/taskExecutionTopology'
@@ -6,8 +5,6 @@ import type { TaskExecutionReadModels } from '../public/types'
 import { composeExecutionMergeRecovery } from './isolationMechanicsBinding'
 import type { TaskExecutionRuntimeComponents } from './taskExecutionComponents'
 import { composeWrapperRuntime } from './wrapperRuntime'
-
-export type TaskRepositoryPublicationTransport = NonNullable<RepositoryPublicationTransport>
 
 export interface TaskExecutionRuntime extends TaskExecutionRuntimeComponents {
   readonly schedulerDriver: SchedulerDriverPort

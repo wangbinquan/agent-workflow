@@ -1,6 +1,5 @@
 import type { RetainedOutputRevisionContract } from '../retainedOutputRevisionSchema'
 import type { ObservationSourceRevisionContract } from '../observationSourceRevisionSchema'
-export const RFC349_SCHEMA_CONTRACT_VERSION = 2
 
 export const RFC349_SOURCE_TABLES = [
   'action_template_revisions',
@@ -235,20 +234,6 @@ export const RFC349_ARCHIVE_THEN_OMIT_TABLES = [
   'code_publish_intents',
   'code_work_observations',
 ] as const
-
-export const RFC349_DEFER_TABLES = new Set<string>([
-  'code_ai_attempts',
-  'code_findings',
-  'code_round_stages',
-  'code_trigger_deliveries',
-  'code_work_items',
-  'code_work_rounds',
-  'committed_event_family_cutovers',
-  'employee_os_writer_state',
-  'legacy_code_work_item_links',
-])
-
-export const RFC349_ARCHIVE_TABLE_SET = new Set<string>(RFC349_ARCHIVE_THEN_OMIT_TABLES)
 
 // The canonical list lives in `databaseProviders.ts` (a leaf, to keep the traits
 // table out of an import cycle); re-exported here because this module has long

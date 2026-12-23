@@ -336,30 +336,6 @@ export function buildWorkgroupFence(workgroup: Pick<Workgroup, 'version'>): Inte
   return { kind: 'workgroup', version: workgroup.version }
 }
 
-export function fenceEquals(a: IntentFence, b: IntentFence): boolean {
-  if (a.kind !== b.kind) return false
-  switch (a.kind) {
-    case 'agent': {
-      const other = b as Extract<IntentFence, { kind: 'agent' }>
-      return a.updatedAt === other.updatedAt && a.aclRevision === other.aclRevision
-    }
-    case 'skill': {
-      const other = b as Extract<IntentFence, { kind: 'skill' }>
-      return a.token === other.token
-    }
-    case 'mcp':
-    case 'plugin': {
-      const other = b as Extract<IntentFence, { kind: 'mcp' | 'plugin' }>
-      return a.configHash === other.configHash
-    }
-    case 'workflow':
-    case 'workgroup': {
-      const other = b as Extract<IntentFence, { kind: 'workflow' | 'workgroup' }>
-      return a.version === other.version
-    }
-  }
-}
-
 export function manifestByHandle(
   manifest: IntentContextManifest,
 ): Map<string, IntentManifestEntry> {

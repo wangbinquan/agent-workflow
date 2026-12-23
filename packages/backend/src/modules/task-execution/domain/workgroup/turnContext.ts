@@ -42,10 +42,6 @@ export function memberDisplayName(config: WorkgroupRuntimeConfig, memberId: stri
   return memberById(config, memberId)?.displayName ?? 'unknown'
 }
 
-export function rosterDisplayNames(config: WorkgroupRuntimeConfig): Set<string> {
-  return new Set(config.members.map((m) => m.displayName))
-}
-
 // ---------------------------------------------------------------------------
 // Message ordering / cursor slicing (design §1.6) — ULID ids order lexically.
 // ---------------------------------------------------------------------------
@@ -55,14 +51,6 @@ export function sliceMessagesAfter(
   cursorMessageId: string,
 ): WorkgroupMessage[] {
   return messages.filter((m) => m.id > cursorMessageId)
-}
-
-export function maxMessageId(messages: readonly WorkgroupMessage[], floor = ''): string {
-  let max = floor
-  for (const m of messages) {
-    if (m.id > max) max = m.id
-  }
-  return max
 }
 
 /** Keep the newest items that fit the char budget (render-measured). */

@@ -3,11 +3,6 @@
 import { redactGitUrl } from '@agent-workflow/shared'
 import type { TaskRepositoryMount } from './taskRepository'
 
-/** New epoch-1 writes encode directory names from mounts; historical reads may differ. */
-export function taskRepositoryMountIdentity(mountPath: string) {
-  return { mountPath, worktreeDirName: mountPath }
-}
-
 export type StoredTaskRepositoryMount = TaskRepositoryMount & { readonly worktreeDirName?: string }
 
 export function decodeTaskRepositoryMount(

@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('digital-employee')
 
@@ -71,8 +70,6 @@ const employeeApprovalSagasDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeApprovalSagas = materializeDrizzle(employeeApprovalSagasDefinition).table
-
 const employeeAttentionBindingsDefinition = owner.table({
   id: 'employee_attention_bindings',
   schemaSymbol: 'employeeAttentionBindings',
@@ -114,10 +111,6 @@ const employeeAttentionBindingsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeAttentionBindings = materializeDrizzle(
-  employeeAttentionBindingsDefinition,
-).table
-
 const employeeCaseEventOriginsDefinition = owner.table({
   id: 'employee_case_event_origins',
   schemaSymbol: 'employeeCaseEventOrigins',
@@ -141,8 +134,6 @@ const employeeCaseEventOriginsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const employeeCaseEventOrigins = materializeDrizzle(employeeCaseEventOriginsDefinition).table
 
 const employeeCaseInboxDefinition = owner.table({
   id: 'employee_case_inbox',
@@ -188,8 +179,6 @@ const employeeCaseInboxDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeCaseInbox = materializeDrizzle(employeeCaseInboxDefinition).table
-
 const employeeCaseMembersDefinition = owner.table({
   id: 'employee_case_members',
   schemaSymbol: 'employeeCaseMembers',
@@ -226,8 +215,6 @@ const employeeCaseMembersDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeCaseMembers = materializeDrizzle(employeeCaseMembersDefinition).table
-
 const employeeCaseMeteringReceiptsDefinition = owner.table({
   id: 'employee_case_metering_receipts',
   schemaSymbol: 'employeeCaseMeteringReceipts',
@@ -251,10 +238,6 @@ const employeeCaseMeteringReceiptsDefinition = owner.table({
   indexes: [index('idx_employee_case_metering_case', ['case_id', 'created_at'])],
   retention: retention.business,
 })
-
-export const employeeCaseMeteringReceipts = materializeDrizzle(
-  employeeCaseMeteringReceiptsDefinition,
-).table
 
 const employeeCaseWorkspacesDefinition = owner.table({
   id: 'employee_case_workspaces',
@@ -284,8 +267,6 @@ const employeeCaseWorkspacesDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const employeeCaseWorkspaces = materializeDrizzle(employeeCaseWorkspacesDefinition).table
 
 const employeeCasesDefinition = owner.table({
   id: 'employee_cases',
@@ -336,8 +317,6 @@ const employeeCasesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeCases = materializeDrizzle(employeeCasesDefinition).table
-
 const employeeChangeCandidatesDefinition = owner.table({
   id: 'employee_change_candidates',
   schemaSymbol: 'employeeChangeCandidates',
@@ -378,8 +357,6 @@ const employeeChangeCandidatesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeChangeCandidates = materializeDrizzle(employeeChangeCandidatesDefinition).table
-
 const employeeChannelResultsDefinition = owner.table({
   id: 'employee_channel_results',
   schemaSymbol: 'employeeChannelResults',
@@ -409,8 +386,6 @@ const employeeChannelResultsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const employeeChannelResults = materializeDrizzle(employeeChannelResultsDefinition).table
 
 const employeeChannelsDefinition = owner.table({
   id: 'employee_channels',
@@ -450,8 +425,6 @@ const employeeChannelsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeChannels = materializeDrizzle(employeeChannelsDefinition).table
-
 const employeeContextLinksDefinition = owner.table({
   id: 'employee_context_links',
   schemaSymbol: 'employeeContextLinks',
@@ -488,8 +461,6 @@ const employeeContextLinksDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeContextLinks = materializeDrizzle(employeeContextLinksDefinition).table
-
 const employeeContextRecordsDefinition = owner.table({
   id: 'employee_context_records',
   schemaSymbol: 'employeeContextRecords',
@@ -517,8 +488,6 @@ const employeeContextRecordsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeContextRecords = materializeDrizzle(employeeContextRecordsDefinition).table
-
 const employeeContextRevisionsDefinition = owner.table({
   id: 'employee_context_revisions',
   schemaSymbol: 'employeeContextRevisions',
@@ -542,8 +511,6 @@ const employeeContextRevisionsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeContextRevisions = materializeDrizzle(employeeContextRevisionsDefinition).table
-
 const employeeDefinitionRevisionsDefinition = owner.table({
   id: 'employee_definition_revisions',
   schemaSymbol: 'employeeDefinitionRevisions',
@@ -566,10 +533,6 @@ const employeeDefinitionRevisionsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const employeeDefinitionRevisions = materializeDrizzle(
-  employeeDefinitionRevisionsDefinition,
-).table
 
 const employeeDefinitionsDefinition = owner.table({
   id: 'employee_definitions',
@@ -605,8 +568,6 @@ const employeeDefinitionsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeDefinitions = materializeDrizzle(employeeDefinitionsDefinition).table
-
 const employeeExecutionPolicyRevisionsDefinition = owner.table({
   id: 'employee_execution_policy_revisions',
   schemaSymbol: 'employeeExecutionPolicyRevisions',
@@ -619,10 +580,6 @@ const employeeExecutionPolicyRevisionsDefinition = owner.table({
   },
   retention: retention.business,
 })
-
-export const employeeExecutionPolicyRevisions = materializeDrizzle(
-  employeeExecutionPolicyRevisionsDefinition,
-).table
 
 const employeeExternalContextBindingsDefinition = owner.table({
   id: 'employee_external_context_bindings',
@@ -652,10 +609,6 @@ const employeeExternalContextBindingsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const employeeExternalContextBindings = materializeDrizzle(
-  employeeExternalContextBindingsDefinition,
-).table
 
 const employeeInputUploadsDefinition = owner.table({
   id: 'employee_input_uploads',
@@ -696,8 +649,6 @@ const employeeInputUploadsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const employeeInputUploads = materializeDrizzle(employeeInputUploadsDefinition).table
 
 const employeeInvocationsDefinition = owner.table({
   id: 'employee_invocations',
@@ -744,8 +695,6 @@ const employeeInvocationsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeInvocations = materializeDrizzle(employeeInvocationsDefinition).table
-
 const employeeJobTemplateRevisionsDefinition = owner.table({
   id: 'employee_job_template_revisions',
   schemaSymbol: 'employeeJobTemplateRevisions',
@@ -768,10 +717,6 @@ const employeeJobTemplateRevisionsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const employeeJobTemplateRevisions = materializeDrizzle(
-  employeeJobTemplateRevisionsDefinition,
-).table
 
 const employeeJobTemplatesDefinition = owner.table({
   id: 'employee_job_templates',
@@ -807,8 +752,6 @@ const employeeJobTemplatesDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const employeeJobTemplates = materializeDrizzle(employeeJobTemplatesDefinition).table
 
 const employeeOsOutboxDefinition = owner.table({
   id: 'employee_os_outbox',
@@ -847,8 +790,6 @@ const employeeOsOutboxDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const employeeOsOutbox = materializeDrizzle(employeeOsOutboxDefinition).table
-
 const employeeOsSettingsDefinition = owner.table({
   id: 'employee_os_settings',
   schemaSymbol: 'employeeOsSettings',
@@ -867,8 +808,6 @@ const employeeOsSettingsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const employeeOsSettings = materializeDrizzle(employeeOsSettingsDefinition).table
 
 const employeeReactionDispatchDefinition = owner.table({
   id: 'employee_reaction_dispatch',
@@ -893,8 +832,6 @@ const employeeReactionDispatchDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const employeeReactionDispatch = materializeDrizzle(employeeReactionDispatchDefinition).table
 
 const employeeReactionRoundsDefinition = owner.table({
   id: 'employee_reaction_rounds',
@@ -953,8 +890,6 @@ const employeeReactionRoundsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeReactionRounds = materializeDrizzle(employeeReactionRoundsDefinition).table
-
 const employeeRoundWorkspaceStatesDefinition = owner.table({
   id: 'employee_round_workspace_states',
   schemaSymbol: 'employeeRoundWorkspaceStates',
@@ -988,10 +923,6 @@ const employeeRoundWorkspaceStatesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeRoundWorkspaceStates = materializeDrizzle(
-  employeeRoundWorkspaceStatesDefinition,
-).table
-
 const employeeToolRegistrationRevisionsDefinition = owner.table({
   id: 'employee_tool_registration_revisions',
   schemaSymbol: 'employeeToolRegistrationRevisions',
@@ -1018,10 +949,6 @@ const employeeToolRegistrationRevisionsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeToolRegistrationRevisions = materializeDrizzle(
-  employeeToolRegistrationRevisionsDefinition,
-).table
-
 const employeeToolRegistrationsDefinition = owner.table({
   id: 'employee_tool_registrations',
   schemaSymbol: 'employeeToolRegistrations',
@@ -1046,10 +973,6 @@ const employeeToolRegistrationsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const employeeToolRegistrations = materializeDrizzle(
-  employeeToolRegistrationsDefinition,
-).table
-
 const employeeTypePackagesDefinition = owner.table({
   id: 'employee_type_packages',
   schemaSymbol: 'employeeTypePackages',
@@ -1065,8 +988,6 @@ const employeeTypePackagesDefinition = owner.table({
   indexes: [index('idx_employee_type_packages_state', ['state', 'type_id', 'revision'])],
   retention: retention.business,
 })
-
-export const employeeTypePackages = materializeDrizzle(employeeTypePackagesDefinition).table
 
 const employeeWorkScopeRevisionsDefinition = owner.table({
   id: 'employee_work_scope_revisions',
@@ -1085,10 +1006,6 @@ const employeeWorkScopeRevisionsDefinition = owner.table({
   primaryKey: ['scope_id', 'revision'],
   retention: retention.business,
 })
-
-export const employeeWorkScopeRevisions = materializeDrizzle(
-  employeeWorkScopeRevisionsDefinition,
-).table
 
 const employeeReactionArtifactsDefinition = owner.table({
   version: 2,
@@ -1127,10 +1044,6 @@ const employeeReactionArtifactsDefinition = owner.table({
   primaryKey: ['digest'],
   migrationKey: ['digest'],
 })
-
-export const employeeReactionArtifacts = materializeDrizzle(
-  employeeReactionArtifactsDefinition,
-).table
 
 export const schemaContribution = {
   owner: 'digital-employee',

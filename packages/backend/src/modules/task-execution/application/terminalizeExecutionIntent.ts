@@ -11,10 +11,3 @@ export interface TerminalizeTaskExecutionIntentsInput {
 export interface TaskExecutionIntentTerminalPersistence {
   terminalize(input: TerminalizeTaskExecutionIntentsInput): Promise<void>
 }
-
-export async function terminalizeTaskExecutionIntents(
-  persistence: TaskExecutionIntentTerminalPersistence,
-  input: TerminalizeTaskExecutionIntentsInput,
-): Promise<void> {
-  await persistence.terminalize(input)
-}

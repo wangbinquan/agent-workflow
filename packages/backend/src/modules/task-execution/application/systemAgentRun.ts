@@ -50,7 +50,6 @@ const CHILD_TERM_GRACE_MS = 2_000
 // RFC-370: the same pure classifier is shared with consumer-owned demand ports;
 // retain the original compatibility exports without a cross-owner dependency.
 export { classifyMissingEnvelope } from '@agent-workflow/shared'
-export type { MissingEnvelopeReason } from '@agent-workflow/shared'
 
 export function emptySystemAgentOutputEvidence(): SystemAgentOutputEvidence {
   return {

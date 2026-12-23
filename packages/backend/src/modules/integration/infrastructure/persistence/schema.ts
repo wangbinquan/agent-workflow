@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('integration')
 
@@ -77,8 +76,6 @@ const codeHostConnectionsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const codeHostConnections = materializeDrizzle(codeHostConnectionsDefinition).table
-
 const csEventInboxDefinition = owner.table({
   id: 'cs_event_inbox',
   schemaSymbol: 'csEventInbox',
@@ -98,8 +95,6 @@ const csEventInboxDefinition = owner.table({
   primaryKey: ['installation_id', 'delivery_id'],
   retention: retention.operational,
 })
-
-export const csEventInbox = materializeDrizzle(csEventInboxDefinition).table
 
 const csEventRoutesDefinition = owner.table({
   id: 'cs_event_routes',
@@ -124,8 +119,6 @@ const csEventRoutesDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const csEventRoutes = materializeDrizzle(csEventRoutesDefinition).table
 
 const csEventTargetsDefinition = owner.table({
   id: 'cs_event_targets',
@@ -162,8 +155,6 @@ const csEventTargetsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const csEventTargets = materializeDrizzle(csEventTargetsDefinition).table
-
 const csWebhookVerificationsDefinition = owner.table({
   id: 'cs_webhook_verifications',
   schemaSymbol: 'csWebhookVerifications',
@@ -173,8 +164,6 @@ const csWebhookVerificationsDefinition = owner.table({
   },
   retention: retention.business,
 })
-
-export const csWebhookVerifications = materializeDrizzle(csWebhookVerificationsDefinition).table
 
 const scheduledTasksDefinition = owner.table({
   id: 'scheduled_tasks',
@@ -215,8 +204,6 @@ const scheduledTasksDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const scheduledTasks = materializeDrizzle(scheduledTasksDefinition).table
 
 const webhookDeliveriesDefinition = owner.table({
   id: 'webhook_deliveries',
@@ -296,8 +283,6 @@ const webhookDeliveriesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const webhookDeliveries = materializeDrizzle(webhookDeliveriesDefinition).table
-
 const webhookEndpointsDefinition = owner.table({
   id: 'webhook_endpoints',
   schemaSymbol: 'webhookEndpoints',
@@ -328,8 +313,6 @@ const webhookEndpointsDefinition = owner.table({
   indexes: [index('idx_webhook_endpoints_url_token', ['url_token'], { unique: true })],
   retention: retention.business,
 })
-
-export const webhookEndpoints = materializeDrizzle(webhookEndpointsDefinition).table
 
 const webhookMrControlEffectsDefinition = owner.table({
   id: 'webhook_mr_control_effects',
@@ -393,8 +376,6 @@ const webhookMrControlEffectsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const webhookMrControlEffects = materializeDrizzle(webhookMrControlEffectsDefinition).table
-
 const webhookMrControlTargetsDefinition = owner.table({
   id: 'webhook_mr_control_targets',
   schemaSymbol: 'webhookMrControlTargets',
@@ -445,8 +426,6 @@ const webhookMrControlTargetsDefinition = owner.table({
   indexes: [index('idx_webhook_mr_target_task', ['task_id'])],
   retention: retention.business,
 })
-
-export const webhookMrControlTargets = materializeDrizzle(webhookMrControlTargetsDefinition).table
 
 const webhookMrLaunchGuardsDefinition = owner.table({
   id: 'webhook_mr_launch_guards',
@@ -500,8 +479,6 @@ const webhookMrLaunchGuardsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const webhookMrLaunchGuards = materializeDrizzle(webhookMrLaunchGuardsDefinition).table
-
 const webhookMrStreamStatesDefinition = owner.table({
   id: 'webhook_mr_stream_states',
   schemaSymbol: 'webhookMrStreamStates',
@@ -540,8 +517,6 @@ const webhookMrStreamStatesDefinition = owner.table({
   indexes: [index('idx_webhook_mr_stream_endpoint_state', ['endpoint_id', 'state'])],
   retention: retention.business,
 })
-
-export const webhookMrStreamStates = materializeDrizzle(webhookMrStreamStatesDefinition).table
 
 const webhookTriggerFiresDefinition = owner.table({
   id: 'webhook_trigger_fires',
@@ -593,8 +568,6 @@ const webhookTriggerFiresDefinition = owner.table({
   retention: retention.business,
 })
 
-export const webhookTriggerFires = materializeDrizzle(webhookTriggerFiresDefinition).table
-
 const webhookTriggerStreamsDefinition = owner.table({
   id: 'webhook_trigger_streams',
   schemaSymbol: 'webhookTriggerStreams',
@@ -618,8 +591,6 @@ const webhookTriggerStreamsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const webhookTriggerStreams = materializeDrizzle(webhookTriggerStreamsDefinition).table
 
 const webhookTriggersDefinition = owner.table({
   id: 'webhook_triggers',
@@ -689,8 +660,6 @@ const webhookTriggersDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const webhookTriggers = materializeDrizzle(webhookTriggersDefinition).table
 
 export const schemaContribution = {
   owner: 'integration',

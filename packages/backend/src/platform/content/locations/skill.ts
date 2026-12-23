@@ -120,16 +120,4 @@ export function skillOperationDirectory(
   return `${filesDir}.op-${operationId}.${kind}`
 }
 
-// Historical name-keyed identities intentionally did not validate the old name/version.
-export function namedSkillFiles(name: string | undefined): string {
-  return `skills/${name}/files`
-}
-export function namedSkillVersion(name: string | undefined, version: number): string {
-  return `skills/${name}/versions/v${version}/files`
-}
-export function skillIdentitySpelling(path: string): string {
-  return path.replace(/\/+$/, '')
-}
 export const DATABASE_SKILL_ROOT = 'database:skill_content_entries'
-
-export { encodeLegacyContent as encodeLegacySkillPath } from '../contentRef'

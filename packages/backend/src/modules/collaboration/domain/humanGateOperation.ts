@@ -48,7 +48,6 @@ export const HUMAN_GATE_MANIFEST_KINDS = [
   'question-dispatch',
   'legacy-seed',
 ] as const
-export type HumanGateManifestKind = (typeof HUMAN_GATE_MANIFEST_KINDS)[number]
 
 export type HumanGateOperationErrorCode =
   | 'history-only'
@@ -99,17 +98,6 @@ export function assertHumanGateOperationTransition(
       { from, to },
     )
   }
-}
-
-export function nextHumanGateClaimEpoch(current: number): number {
-  if (!Number.isSafeInteger(current) || current < 0) {
-    throw new HumanGateOperationError(
-      'human-gate-operation-stale',
-      'human-gate claim epoch must be a non-negative safe integer',
-      { current },
-    )
-  }
-  return current + 1
 }
 
 export interface HumanGateOperationIdentity {

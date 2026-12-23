@@ -6,7 +6,6 @@ import {
   raw,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('knowledge-evolution')
 
@@ -53,8 +52,6 @@ const fusionsDefinition = owner.table({
   indexes: [index('idx_fusions_skill', ['skill_id']), index('idx_fusions_status', ['status'])],
   retention: retention.business,
 })
-
-export const fusions = materializeDrizzle(fusionsDefinition).table
 
 export const schemaContribution = {
   owner: 'knowledge-evolution',

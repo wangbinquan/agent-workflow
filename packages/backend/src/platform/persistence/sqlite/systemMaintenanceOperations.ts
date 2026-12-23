@@ -1,8 +1,6 @@
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { FileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 
-export type SqliteMaintenanceDatabase = DbClient
-
 /** SQLite physical checkpoint. Kept in infrastructure so the scheduler and
  * worker dispatch a capability instead of importing DbClient/PRAGMA. */
 export function checkpointSqliteWal(db: DbClient): void {

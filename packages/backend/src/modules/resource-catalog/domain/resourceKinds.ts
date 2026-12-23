@@ -3,7 +3,6 @@ import {
   BUNDLE_RESOURCE_TYPES,
   GRANT_RESOURCE_TYPES,
   INTENT_RESOURCE_TYPES,
-  asBundleResourceType,
   asIntentResourceType,
   type AclResourceType,
   type BundleResourceType,
@@ -22,9 +21,6 @@ export type AclCatalogKind = AclResourceType
 export type GrantTargetKind = GrantResourceType
 export type PackageResourceKind = BundleResourceType
 export type CatalogSelectorKind = IntentResourceType
-
-/** The named ACL -> package narrowing point; null means “not packageable”. */
-export const asPackageResourceKind = asBundleResourceType
 
 /** The named ACL -> selector narrowing point; null means “not selectable”. */
 export const asCatalogSelectorKind = asIntentResourceType

@@ -283,5 +283,3 @@ export function createGraphViewPlanning(deps: {
     },
   }
 }
-
-export type GraphViewPlanning = ReturnType<typeof createGraphViewPlanning>

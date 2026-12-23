@@ -93,28 +93,6 @@ export function readDbMigrationIdentity(dbPath: string): MigrationIdentity | nul
   }
 }
 
-export interface MigrationAxis {
-  /** max `when` across `_journal.json` entries (== newest folderMillis). */
-  maxWhen: number
-  /** number of journal entries (informational; NOT the version gate). */
-  count: number
-}
-
-/**
- * The running binary's migration axis, read from `meta/_journal.json` in the
- * resolved migrations folder (dev: db/migrations; embedded: the runtime dir the
- * caller extracted to). The version gate compares a backup's lastCreatedAt to
- * this maxWhen.
- */
-export function readMigrationAxisFromJournal(migrationsFolder: string): MigrationAxis {
-  const journalPath = join(migrationsFolder, 'meta', '_journal.json')
-  const journal = JSON.parse(readFileSync(journalPath, 'utf-8')) as {
-    entries?: { idx: number; when: number; tag: string }[]
-  }
-  const whens = (journal.entries ?? []).map((e) => e.when)
-  return { maxWhen: whens.length > 0 ? Math.max(...whens) : 0, count: whens.length }
-}
-
 export function writeManifest(dir: string, manifest: BackupManifest): void {
   writeFileSync(join(dir, MANIFEST_FILENAME), JSON.stringify(manifest, null, 2), 'utf-8')
 }

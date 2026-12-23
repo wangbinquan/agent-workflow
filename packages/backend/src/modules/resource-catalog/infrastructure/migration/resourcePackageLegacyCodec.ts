@@ -46,7 +46,6 @@ const LegacyArtifactSchema = z.discriminatedUnion('kind', [
 ])
 
 export type LegacyArtifact = z.infer<typeof LegacyArtifactSchema>
-export type LegacySkillVersionArtifact = z.infer<typeof LegacySkillVersionStageArtifactSchema>
 
 export function decodeLegacyResourcePackageArtifactArray(
   value: unknown,

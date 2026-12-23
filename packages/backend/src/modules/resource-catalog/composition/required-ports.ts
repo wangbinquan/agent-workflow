@@ -31,10 +31,6 @@ export type SubjectScheduleReferencePort = (
   tx: PersistenceTx,
 ) => SubjectScheduleReferenceParticipant
 
-export type {
-  McpDiagnosticExecution,
-  McpDiagnosticExecutionFactory,
-} from '../application/ports/mcpDiagnosticExecution'
 export type { LocalMcpDiagnosticExecution } from '../application/ports/localMcpDiagnosticExecution'
 /** RFC-609: implemented by the capability templates' PostgreSQL owner-native arm, taken through its designated adapter. */
 export type { CapabilityTemplatePackageMutationOwner } from '../application/ports/capabilityTemplatePackageOwner'
@@ -42,8 +38,4 @@ export type { CapabilityTemplatePackageMutationOwner } from '../application/port
  * RFC-667 (RFC-294 S17 batch 11): the ACL types whose identity table another context owns. development-automation implements
  * them structurally; bootstrap hands the record to `composeResourceCatalogFor`.
  */
-export type {
-  ContributedAclResourceType,
-  ResourceAclContribution,
-  ResourceAclContributions,
-} from '../application/ports/resourceAclContributions'
+export type { ResourceAclContributions } from '../application/ports/resourceAclContributions'

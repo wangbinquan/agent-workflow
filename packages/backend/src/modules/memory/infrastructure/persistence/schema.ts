@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('memory')
 
@@ -39,8 +38,6 @@ const memoryDistillEventsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const memoryDistillEvents = materializeDrizzle(memoryDistillEventsDefinition).table
 
 const memoryDistillJobsDefinition = owner.table({
   id: 'memory_distill_jobs',
@@ -89,8 +86,6 @@ const memoryDistillJobsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const memoryDistillJobs = materializeDrizzle(memoryDistillJobsDefinition).table
 
 const memoryScopeMoveEventsDefinition = owner.table({
   id: 'memory_scope_move_events',
@@ -159,8 +154,6 @@ const memoryScopeMoveEventsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const memoryScopeMoveEvents = materializeDrizzle(memoryScopeMoveEventsDefinition).table
 
 const memoriesDefinition = owner.table({
   version: 2,
@@ -371,8 +364,6 @@ const memoriesDefinition = owner.table({
   migrationKey: ['id'],
 })
 
-export const memories = materializeDrizzle(memoriesDefinition).table
-
 // A versioned aggregate. Each command atomically appends its immutable
 // revisions/receipts and advances the current pointers with a compare-and-swap.
 const reviewChecksDefinition = owner.table({
@@ -400,7 +391,6 @@ const reviewChecksDefinition = owner.table({
   ],
   retention: retention.business,
 })
-export const reviewChecks = materializeDrizzle(reviewChecksDefinition).table
 
 export const schemaContribution = {
   owner: 'memory',

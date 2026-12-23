@@ -72,9 +72,6 @@ export class WorkspaceCommandUnknownError extends Error {
   }
 }
 
-// RFC-725: the client's contract is declared in `application/ports/hostedWorkspaceCommands.ts`.
-export type { HostedWorkspaceCommands } from '../../application/ports/hostedWorkspaceCommands'
-
 interface CommandOutcome {
   readonly exitCode: number | null
   readonly reason: string

@@ -19,5 +19,3 @@ export function archiveEntry(
 ): string {
   return resolve(decodeContentDirectory(root).location.value, ...parts)
 }
-
-export { encodeLegacyContent as encodeLegacyContentDirectory } from '../contentRef'

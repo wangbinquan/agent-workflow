@@ -80,10 +80,7 @@ export function composeMemoryDistillQueries(
     new DrizzleMemoryDistillReadStore(db, clarifyAnswers, reviewFeedbackSources),
   )
 }
-export {
-  composeMemoryDistillQueries as composePostgresqlMemoryDistillQueries,
-  composeMemoryDistillQueries as composeSqliteMemoryDistillQueries,
-}
+export { composeMemoryDistillQueries as composePostgresqlMemoryDistillQueries }
 
 function composeMemoryOperations(input: {
   readonly readStore: MemoryDistillReadStore
@@ -254,7 +251,6 @@ export {
   createMemoriesRealtimeTopic,
   createMemoryDistillJobsRealtimeTopic,
   type MemoriesRealtimeTopic,
-  type MemoryDistillJobsRealtimeTopic,
   type MemoryRealtimeTopics,
 } from './infrastructure/realtimeTopics'
 

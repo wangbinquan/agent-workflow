@@ -18,7 +18,6 @@
 
 import { DAEMON_RESTART_ERROR_SUMMARY } from '@agent-workflow/shared'
 import type { ReapResult } from '../../application/ports/bootExecutionRecovery'
-export type { ReapResult } from '../../application/ports/bootExecutionRecovery'
 import type { TaskBootOrphanOperations } from '../../application/ports/taskRecoveryOperations'
 import { recordRecoveryEvent } from '../../application/recovery/recoveryEvents'
 import {

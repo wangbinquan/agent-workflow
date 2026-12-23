@@ -32,7 +32,6 @@ import type {
 // Erase that brand at the input boundary; inferred selections retain their concrete column types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type PersistenceColumn = Column<any, any, any>
-export type PersistenceTable = Table
 export type PersistenceFields = SelectedFields<PersistenceColumn, Table>
 type OrderColumn = PersistenceColumn | SQL | SQL.Aliased
 type Nullability = Record<string, JoinNullability>

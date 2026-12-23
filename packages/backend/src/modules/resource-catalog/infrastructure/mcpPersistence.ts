@@ -1,28 +1,15 @@
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import {
-  McpLocalConfigSchema,
-  McpRemoteConfigSchema,
   McpSchema,
   mcpOperationConfigHashWith,
   type CreateMcp,
   type Mcp,
 } from '@agent-workflow/shared'
 import { and, eq, isNull } from 'drizzle-orm'
-import { ulid } from 'ulid'
-import type { Actor } from '../application/ports/actor'
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
-import {
-  ConflictError,
-  NotFoundError,
-  ValidationError,
-  staleConflictError,
-} from '@/platform/errors/domainErrors'
+import { NotFoundError, ValidationError, staleConflictError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
-import {
-  assertInitialResourceOwner,
-  initialPrivateResourceAcl,
-} from '../application/resourceDefaults'
+import type { initialPrivateResourceAcl } from '../application/resourceDefaults'
 import type { McpCreateRecord, McpProjection } from '../application/mcps/ports'
 import type { McpCatalogResource } from '../public/types'
 import { transitionMcpRuntimeTests } from './mcpRuntimeTestTransitions'
@@ -90,53 +77,6 @@ export interface LegacyPreparedMcpUpdate {
   readonly set: Partial<PersistenceTables['mcps']['$inferInsert']>
   readonly expectedConfigHash?: string
   readonly expectedOwnerUserId?: string | null
-}
-
-function validateConfigForType(type: 'local' | 'remote', config: unknown): void {
-  const schema = type === 'local' ? McpLocalConfigSchema : McpRemoteConfigSchema
-  const result = schema.safeParse(config)
-  if (!result.success) {
-    throw new ValidationError('mcp-config-invalid', `mcp ${type} config is invalid`, {
-      issues: result.error.issues,
-    })
-  }
-}
-
-/** Owner-native SQLite prepare used by Intent/ResourcePackage legacy sessions. */
-export async function prepareLegacyMcpCreate(
-  db: DbClient,
-  input: CreateMcp,
-  options: { readonly ownerUserId?: string; readonly actor?: Actor | null } = {},
-): Promise<LegacyPreparedMcpCreate> {
-  const ownerUserId = options.ownerUserId ?? null
-  assertInitialResourceOwner(options.actor, ownerUserId)
-  const { mcps } = tablesOf(db)
-  const occupied = await db
-    .select({ id: mcps.id })
-    .from(mcps)
-    .where(
-      and(
-        ownerUserId === null ? isNull(mcps.ownerUserId) : eq(mcps.ownerUserId, ownerUserId),
-        eq(mcps.name, input.name),
-      ),
-    )
-    .limit(1)
-  if (occupied.length > 0) {
-    throw new ConflictError('mcp-name-in-use', `mcp '${input.name}' already exists`)
-  }
-  validateConfigForType(input.type, input.config)
-  return {
-    id: ulid(),
-    input,
-    initialAcl: initialPrivateResourceAcl(ownerUserId),
-    now: Date.now(),
-  }
-}
-
-export async function loadLegacyMcpById(db: DbClient, id: string): Promise<Mcp | null> {
-  const { mcps } = tablesOf(db)
-  const row = (await db.select().from(mcps).where(eq(mcps.id, id)).limit(1))[0]
-  return row === undefined ? null : mcpFromPersistenceRow(row)
 }
 
 export type McpInsertRecord = Omit<McpCreateRecord, 'ownerUserId'> & {

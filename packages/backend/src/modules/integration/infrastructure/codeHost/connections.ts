@@ -8,7 +8,6 @@ import { ulid } from 'ulid'
 import type {
   CodeHostConnectionWire,
   CodeHostProvider,
-  CodeHostTestCode,
   CodeHostTestResult,
   RepositoryTransportMappingV1,
 } from '@agent-workflow/shared'
@@ -593,9 +592,4 @@ export async function probeCodeHostConnection(
     }
   }
   return { ok: true, at, login }
-}
-
-/** 探活结果里的 code → 面向 UI 的 i18n key 后缀（前端渲染用）。 */
-export function testCodeOf(result: CodeHostTestResult): CodeHostTestCode | 'ok' {
-  return result.ok ? 'ok' : (result.code ?? 'bad-response')
 }

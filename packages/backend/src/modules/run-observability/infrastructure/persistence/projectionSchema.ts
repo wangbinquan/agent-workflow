@@ -14,7 +14,6 @@ import {
   retention,
 } from '@/platform/persistence/schema/dsl'
 import type { SchemaExpression } from '@/platform/persistence/schema/expressions'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 import {
   PROJECTION_DEFINITION_KINDS,
   PROJECTION_FACT_KINDS,
@@ -173,8 +172,6 @@ const observationUnitsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const observationUnits = materializeDrizzle(observationUnitsDefinition).table
-
 // --- observation_unit_facts: each fact set of a unit, one row per member ---------------------
 
 /** RFC-616's gate measures (`ProcessGateMeasure`), one column each so SQL can add them up. */
@@ -316,8 +313,6 @@ const observationUnitFactsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const observationUnitFacts = materializeDrizzle(observationUnitFactsDefinition).table
-
 // --- observation_unit_viewers: who may see each unit ------------------------------------------
 
 const observationUnitViewersDefinition = owner.table({
@@ -332,8 +327,6 @@ const observationUnitViewersDefinition = owner.table({
   indexes: [index('observation_unit_viewers_user_idx', ['user_id', 'unit_id'])],
   retention: retention.operational,
 })
-
-export const observationUnitViewers = materializeDrizzle(observationUnitViewersDefinition).table
 
 // --- observation_definitions: frozen catalogues, readable after their units are archived -------
 
@@ -351,8 +344,6 @@ const observationDefinitionsDefinition = owner.table({
   primaryKey: ['subject_kind', 'subject_id', 'revision'],
   retention: retention.operational,
 })
-
-export const observationDefinitions = materializeDrizzle(observationDefinitionsDefinition).table
 
 // --- observation_statistic_jobs: summaries of custom periods, computed in the background --------
 
@@ -390,8 +381,6 @@ const observationStatisticJobsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const observationStatisticJobs = materializeDrizzle(observationStatisticJobsDefinition).table
-
 // --- observation_projection_state: cursors, coverage, versions, lag ---------------------------
 
 const observationProjectionStateDefinition = owner.table({
@@ -404,10 +393,6 @@ const observationProjectionStateDefinition = owner.table({
   },
   retention: retention.operational,
 })
-
-export const observationProjectionState = materializeDrizzle(
-  observationProjectionStateDefinition,
-).table
 
 /** The projection's six tables, in the order the schema history adds them (0015–0020). */
 export const projectionTableDefinitions = [

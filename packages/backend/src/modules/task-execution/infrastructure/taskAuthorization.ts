@@ -92,17 +92,6 @@ export interface TaskVisibilitySubject {
 }
 
 /**
- * `Actor` → 判据认识的闭合投影。**结构化取值**，不 import identity-access 的 `Actor`：
- * 这条查询不需要知道谁是「演员」，只需要「哪个用户」「能不能看全部」。
- */
-export function taskVisibilitySubjectOf(actor: {
-  readonly user: { readonly id: string }
-  readonly permissions: ReadonlySet<string>
-}): TaskVisibilitySubject {
-  return { userId: actor.user.id, canReadAllTasks: actor.permissions.has('tasks:read:all') }
-}
-
-/**
  * 判据作用的那一行。缺省是 `tasks` 本身；列表页的联表查询要对**别名列**求值，
  * 所以留成参数（RFC-357 `taskListPage/authorization.ts` 就是这个用法）。
  */

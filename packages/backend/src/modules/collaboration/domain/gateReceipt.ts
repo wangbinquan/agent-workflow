@@ -25,13 +25,3 @@ export function gateDecisionReceipt(input: GateDecisionReceipt): GateDecisionRec
     gate: Object.freeze({ ...input.gate }),
   })
 }
-
-export function encodeGateDecisionReceipt(receipt: GateDecisionReceipt): string {
-  return JSON.stringify({
-    operationId: receipt.operationId,
-    gate: receipt.gate,
-    gateRevision: receipt.gateRevision,
-    taskRevision: receipt.taskRevision,
-    acceptedAt: receipt.acceptedAt,
-  })
-}

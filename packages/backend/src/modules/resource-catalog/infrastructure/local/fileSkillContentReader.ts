@@ -5,23 +5,11 @@ import {
   readFileSkillReference,
   readFileSkillReferenceFile,
 } from './fileSkillReferences'
-import { existsSync } from 'node:fs'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type {
   SkillContentReader,
   SkillContentReference,
 } from '../../application/skills/contentReader'
-import { skillFilesAbs, skillVersionAbs } from '../legacy/skillIdentityPaths'
-
-/** Original RFC-170 snapshot preference, including the legacy live fallback. */
-export function resolveFileSkillReadRoot(
-  appHome: string,
-  reference: SkillContentReference,
-): string {
-  const live = skillFilesAbs(appHome, reference.id)
-  const snapshot = skillVersionAbs(appHome, reference.id, reference.contentVersion)
-  return existsSync(snapshot) ? snapshot : live
-}
 
 /** Reads the explicit location for each live or immutable tree. */
 export function createFileSkillContentReader(

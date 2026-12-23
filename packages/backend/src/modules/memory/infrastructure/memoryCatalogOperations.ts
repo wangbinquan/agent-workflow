@@ -75,8 +75,6 @@ import type {
 
 /** RFC-359 W4-D4：一份实现，两个 provider 共用——事务句柄是统一事务原语的句柄。 */
 export type MemoryTransaction = PersistenceTx
-/** 旧名保留为别名，PG 装配收敛后删除。 */
-export type PostgresqlMemoryTransaction = MemoryTransaction
 type MemoryRow = PersistenceTables['memories']['$inferSelect']
 
 /** 测试专用故障注入缝：SQL 写入之后、事务提交之前；以及 Move 授权判定之后、写入之前。 */

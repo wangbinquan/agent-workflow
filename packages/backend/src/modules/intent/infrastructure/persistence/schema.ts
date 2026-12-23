@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('intent')
 
@@ -49,8 +48,6 @@ const intentDraftResolutionsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const intentDraftResolutions = materializeDrizzle(intentDraftResolutionsDefinition).table
-
 const intentDraftsDefinition = owner.table({
   id: 'intent_drafts',
   schemaSymbol: 'intentDrafts',
@@ -81,8 +78,6 @@ const intentDraftsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const intentDrafts = materializeDrizzle(intentDraftsDefinition).table
-
 const intentProvenanceDefinition = owner.table({
   id: 'intent_provenance',
   schemaSymbol: 'intentProvenance',
@@ -107,8 +102,6 @@ const intentProvenanceDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const intentProvenance = materializeDrizzle(intentProvenanceDefinition).table
 
 const intentSessionsDefinition = owner.table({
   id: 'intent_sessions',
@@ -135,8 +128,6 @@ const intentSessionsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const intentSessions = materializeDrizzle(intentSessionsDefinition).table
 
 const intentTurnsDefinition = owner.table({
   id: 'intent_turns',
@@ -202,8 +193,6 @@ const intentTurnsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const intentTurns = materializeDrizzle(intentTurnsDefinition).table
-
 const intentWorkingSetChangesDefinition = owner.table({
   id: 'intent_working_set_changes',
   schemaSymbol: 'intentWorkingSetChanges',
@@ -264,8 +253,6 @@ const intentWorkingSetChangesDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const intentWorkingSetChanges = materializeDrizzle(intentWorkingSetChangesDefinition).table
 
 const intentApplyJournalDefinition = owner.table({
   version: 2,
@@ -336,8 +323,6 @@ const intentApplyJournalDefinition = owner.table({
   primaryKey: ['id'],
   migrationKey: ['id'],
 })
-
-export const intentApplyJournal = materializeDrizzle(intentApplyJournalDefinition).table
 
 const intentTurnEventsDefinition = owner.table({
   version: 2,
@@ -414,8 +399,6 @@ const intentTurnEventsDefinition = owner.table({
   primaryKey: ['id'],
   migrationKey: ['id'],
 })
-
-export const intentTurnEvents = materializeDrizzle(intentTurnEventsDefinition).table
 
 export const schemaContribution = {
   owner: 'intent',

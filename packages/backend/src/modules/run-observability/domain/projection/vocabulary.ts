@@ -101,15 +101,9 @@ export type ProjectionViewerRole = (typeof PROJECTION_VIEWER_ROLES)[number]
 
 /** Key spaces of `observation_definitions`. */
 export const PROJECTION_DEFINITION_KINDS = ['workflow', 'employee-type'] as const
-export type ProjectionDefinitionKind = (typeof PROJECTION_DEFINITION_KINDS)[number]
-
-/** How a member key is stored for the two kinds of viewers (design §2.2 #7). */
-export const PROJECTION_MEMBER_VARIANTS = ['raw', 'folded'] as const
-export type ProjectionMemberVariant = (typeof PROJECTION_MEMBER_VARIANTS)[number]
 
 /** States of a statistic job (design §9). */
 export const STATISTIC_JOB_STATES = ['pending', 'running', 'done', 'failed', 'canceled'] as const
-export type StatisticJobState = (typeof STATISTIC_JOB_STATES)[number]
 
 /** A `host-ref` row's task: still there, archived (its rows are kept), or deleted (dropped). */
 export const PROJECTION_HOST_STATES = ['present', 'archived', 'deleted'] as const

@@ -3,7 +3,7 @@ import type { DerivedNodeRunRole } from '../../domain/nodeRunRole'
 import type { Frame, RunSlot } from '../../domain/runSelection/slots'
 import type { SelectionChange, SelectionRevision } from '../../domain/runSelection/changes'
 export type { Frame, RunSlot } from '../../domain/runSelection/slots'
-export type { SelectionChange, SelectionRevision } from '../../domain/runSelection/changes'
+export type { SelectionChange } from '../../domain/runSelection/changes'
 
 /**
  * RFC-395 D4: epoch-2 rows always carry their allocated seq. Only the epoch-1 migration
@@ -171,13 +171,6 @@ export interface TaskRunSelectionReads {
     filter?: HistoryFilter,
   ): Promise<readonly RunHistoryRef[]>
   consumed(runId: string): Promise<readonly ConsumedEdge[]>
-}
-
-export interface TableShardSetView extends ShardSetView {
-  readonly history: readonly RunHistoryRef[]
-}
-export interface TableRunSelectionReader extends RunSelectionReader {
-  shardSet(taskId: string, wrapper: WrapperSlotRef): Promise<TableShardSetView>
 }
 
 export interface RunSelectionParticipantInTx<Tx> {

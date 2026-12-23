@@ -13,7 +13,6 @@ export const TASK_AGGREGATE_LOCK_ORDER = [
   'node_runs',
   'node_run_selections',
 ] as const
-export type TaskAggregateLockStage = (typeof TASK_AGGREGATE_LOCK_ORDER)[number]
 export type TaskAggregateLockCapabilities = Pick<EngineCapabilities, 'lockAggregateRoot'>
 
 export interface TaskAggregateWritePort {

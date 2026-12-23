@@ -199,18 +199,6 @@ export const DAEMON_CADENCE = {
 } as const satisfies Record<string, number>
 
 /**
- * RFC-311 余项 —— 体积封顶类维护循环（事件归档器 / 终态任务 sweeper）**boot 首拍**
- * 的统一延迟。它不是周期，所以不进上表。
- *
- * 为什么需要首拍：只有 `setInterval(1h)` 的循环，在平均重启间隔短于一个周期的部署
- * 上一次都不会执行——生产实测（2026-08-21）跑着含字节水位的 v0.18.11，事件表照样
- * 长到 78.6 万行 / 1.72GB。为什么要延迟：一轮归档在 2.6GB 库上实测 4-6s，没必要撞
- * 在迁移 / 备份 / 恢复 / boot 巡检的开机风暴上（同款形状见
- * `lifecycleInvariants.ts` 的 `bootDelayMs`，那边是纯扫描所以只等 5s）。
- */
-export const MAINTENANCE_BOOT_FIRST_PASS_DELAY_MS = 30_000
-
-/**
  * RFC-322 —— 同周期维护任务的**相位偏移**。
  *
  * 为什么需要它：上表只回答「多久跑一次」，没有任何人回答「什么时候跑」。14 个 hourly
@@ -260,8 +248,6 @@ export const MAINTENANCE_PHASE = {
   /** modules/task-execution/application/lifecycleAlerts/lifecycleInvariants.ts —— 纯扫描，排最后。 */
   lifecycleInvariants: 56 * MINUTE_MS,
 } as const satisfies Record<string, number>
-
-export type MaintenanceJob = keyof typeof MAINTENANCE_PHASE
 
 /** 相邻相位的最小间距。它不是「一拍最多跑多久」的保证，只是让重叠面从 14 降到 2。 */
 export const MIN_PHASE_GAP_MS = 3 * MINUTE_MS

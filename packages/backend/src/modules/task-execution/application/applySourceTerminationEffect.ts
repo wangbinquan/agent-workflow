@@ -33,11 +33,3 @@ export interface TaskSourceTerminationParticipant {
     input: TaskSourceTerminationEffectInput,
   ): Promise<readonly TaskSourceTerminationReceipt[]>
 }
-
-export async function applySourceTerminationEffect(
-  participant: TaskSourceTerminationParticipant,
-  capability: SourceTerminationEffectCapability,
-  input: TaskSourceTerminationEffectInput,
-): Promise<readonly TaskSourceTerminationReceipt[]> {
-  return await participant.apply(capability, input)
-}

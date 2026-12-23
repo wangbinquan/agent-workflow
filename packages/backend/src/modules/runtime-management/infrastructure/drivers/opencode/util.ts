@@ -14,7 +14,6 @@ import {
 // contract surface; this module re-exports it so existing `util/opencode`
 // import sites keep resolving until C3 relocates the whole module.
 import type { ProbeOpts } from '../types'
-export type { ProbeOpts } from '../types'
 
 // RFC-143 PR-5: extractVersion/compareSemver live in ./semver (single copy,
 // shared with the claude probe); re-exported so existing import sites

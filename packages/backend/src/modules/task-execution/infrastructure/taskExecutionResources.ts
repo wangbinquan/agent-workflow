@@ -7,7 +7,6 @@
 // binding factory in `infrastructure/taskExecutionResourceSnapshots`.
 
 import { WorkflowDefinitionSchema } from '@agent-workflow/shared'
-import { join } from 'node:path'
 
 import type {
   FrozenTaskExecutionResourceSnapshot,
@@ -90,71 +89,6 @@ export function resolveSyntheticTaskExecutionInjection(
     notices: [],
   }
 }
-
-/** Preserve the historical node-level typed failure boundary. */
-export async function resolveTaskExecutionInjection(
-  resourceAuthority: TaskExecutionResourceAuthority,
-  agentId: string,
-  appHome: string,
-): Promise<TaskExecutionInjectionResolution> {
-  try {
-    const snapshot = await loadTaskExecutionResourceSnapshot(resourceAuthority, {
-      kind: 'agent-injection',
-      agentId,
-    })
-    const skills: NativeSkillContent[] = snapshot.skills.map((skill) =>
-      skill.kind === 'project'
-        ? { name: skill.name, sourceKind: 'project' }
-        : {
-            name: skill.name,
-            sourceKind: 'managed',
-            sourcePath: join(appHome, 'skills', skill.skillId, 'files'),
-            skillId: skill.skillId,
-            contentVersion: skill.contentVersion,
-          },
-    )
-    return {
-      kind: 'ok',
-      spec: Object.freeze({
-        agent: snapshot.root,
-        dependents: snapshot.dependents,
-        skills: Object.freeze(skills),
-        mcps: snapshot.mcps,
-        plugins: snapshot.plugins,
-      }),
-      notices: [],
-    }
-  } catch (error) {
-    if (!(error instanceof DomainError)) throw error
-    const details = error.details as { readonly runtimeMessage?: unknown } | undefined
-    return {
-      kind: 'failed',
-      summary: error.message,
-      message: typeof details?.runtimeMessage === 'string' ? details.runtimeMessage : error.code,
-    }
-  }
-}
-
-/** One per-task cache: the first authorized snapshot is immutable for this run. */
-export function createTaskExecutionResourceSession(
-  resourceAuthority: TaskExecutionResourceAuthorityPair & {
-    readonly resources: TaskExecutionResourceBinding
-  },
-  appHome: string,
-) {
-  const injections = new Map<string, Promise<TaskExecutionInjectionResolution>>()
-  const injection = (agentId: string): Promise<TaskExecutionInjectionResolution> => {
-    let found = injections.get(agentId)
-    if (found === undefined) {
-      found = resolveTaskExecutionInjection(resourceAuthority, agentId, appHome)
-      injections.set(agentId, found)
-    }
-    return found
-  }
-  return Object.freeze({ injection })
-}
-
-export type TaskExecutionResourceSession = ReturnType<typeof createTaskExecutionResourceSession>
 
 /** Normal Task consumers retain declarations plus owner-bound content references. */
 export interface TaskAgentResolvedInjectionSpec {

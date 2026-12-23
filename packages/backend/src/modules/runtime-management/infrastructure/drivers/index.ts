@@ -1,4 +1,3 @@
-export type { RuntimeUsageMeter, RuntimeUsageSnapshot } from '../../domain/usageMeter'
 // RFC-111 PR-A — runtime driver registry + resolution.
 //
 // `getRuntimeDriver` is the factory (multica's Backend-factory pattern) that
@@ -67,12 +66,6 @@ export function isKnownRuntimeKind(v: string | null | undefined): v is RuntimeKi
 // imports are fenced by the A1 ESLint rule.
 // ---------------------------------------------------------------------------
 
-// probeOpencode: version probe used by registry/status faces.
-// (resolveOpencodeCmd 已于 RFC-284 T19 删除——生产消费方自 RFC-282 C1 起为零，
-// config.opencodePath 的头解析只活在 mint 冻结链 scheduler.freezeBinaryConfig。)
-export { probeOpencode } from './opencode/util'
-// The original native artifact path under a supplied child/daemon environment.
-export { opencodeUsageDatabasePath } from './opencode/nativeUsage'
 // Platform-owned claude flags (registry extraArgs validation).
 export { CLAUDE_PLATFORM_OWNED_FLAGS } from './claudeCode/spawn'
 // Startup-inventory run-root projection (the provider-neutral task read model
@@ -102,8 +95,4 @@ export function bindNativeAgentMaterialEvidence(
 }
 
 // Native compatibility views of the neutral material content lifecycle.
-export {
-  bindNativeAgentMaterialWorkspace,
-  releaseSystemAgentScratch,
-  assertSafeSeedPath,
-} from '../local/agentMaterialWorkspace'
+export { bindNativeAgentMaterialWorkspace } from '../local/agentMaterialWorkspace'

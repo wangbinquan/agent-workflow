@@ -12,7 +12,6 @@ import {
 import {
   buildPostgresqlSchemaPlan,
   renderPostgresqlColumnSql,
-  renderPostgresqlBaselineSql,
   POSTGRESQL_APPLICATION_SCHEMA,
   type PostgresqlSchemaPlan,
   type PostgresqlSchemaStatement,
@@ -191,28 +190,6 @@ export interface LogicalCodecReplacement {
   readonly column: string
   readonly before: LogicalCodec
   readonly after: LogicalCodec
-}
-
-export function logicalCodecReplacements(
-  from: LogicalSchemaContract,
-  to: LogicalSchemaContract,
-): LogicalCodecReplacement[] {
-  return from.tables.flatMap((table) => {
-    const next = to.tables.find((candidate) => candidate.id === table.id)
-    return table.columns.flatMap((column) => {
-      const after = next?.columns.find((candidate) => candidate.name === column.name)
-      return after && column.logicalCodec !== after.logicalCodec
-        ? [
-            {
-              tableId: table.id,
-              column: column.name,
-              before: column.logicalCodec,
-              after: after.logicalCodec,
-            },
-          ]
-        : []
-    })
-  })
 }
 
 function codecStorage(codec: LogicalCodec): string {
@@ -430,38 +407,6 @@ export interface PostgresqlMigrationHistory {
   readonly head: PostgresqlMigrationVersion
 }
 
-/** V4 retirement artifacts retain logical FK names. Resolve their physical
- * identifiers from the verified preceding CREATE plan (which bounds names to
- * PostgreSQL's 63-byte limit), without rewriting immutable migration artifacts. */
-export function postgresqlUpgradeStatementSql(
-  previous: PostgresqlMigrationVersion,
-  statement: PostgresqlSchemaStatement,
-): string {
-  if (statement.kind !== 'constraint' || !statement.logicalId.startsWith('retire:'))
-    return statement.sql
-  const logical = statement.logicalId.slice('retire:'.length)
-  const separator = logical.indexOf(':')
-  const id = `${logical.slice(0, separator)}:fk:${logical.slice(separator + 1)}`
-  const original = previous.plan.statements.find(
-    (item) => item.kind === 'constraint' && item.logicalId === id,
-  )
-  const physical = original?.sql.match(
-    /^(ALTER TABLE .+) ADD CONSTRAINT ("(?:[^"]|"")+") FOREIGN KEY /,
-  )
-  requireSequence(
-    physical !== undefined && physical !== null,
-    'retired foreign key is absent from the preceding plan',
-  )
-  return `${physical[1]} DROP CONSTRAINT ${physical[2]}`
-}
-
-/** The existing schema_migrations row shape; its original baseline stays intact. */
-export interface PostgresqlCompletedUpgrade {
-  readonly baselineId: string
-  readonly contractDigest: string
-  readonly planDigest: string
-}
-
 export class PostgresqlMigrationSequenceError extends Error {
   constructor(message: string) {
     super(message)
@@ -516,22 +461,6 @@ export function postgresqlSqliteMigrationIdentity(
     count: chain.length,
     last: chain[chain.length - 1]!,
     chainDigest: postgresqlMigrationDigest(chain),
-  }
-}
-
-export function postgresqlMigrationJournal(plan: PostgresqlSchemaPlan) {
-  return {
-    version: 1,
-    baselineId: plan.baselineId,
-    contractDigest: plan.contractDigest,
-    planDigest: plan.digest,
-    activeTableCount: plan.activeTableCount,
-    archiveOnlyTableCount: plan.archiveOnlyTableCount,
-    statements: plan.statements.map((statement) => ({
-      kind: statement.kind,
-      logicalId: statement.logicalId,
-      digest: postgresqlMigrationSqlDigest(statement.sql),
-    })),
   }
 }
 
@@ -607,49 +536,6 @@ function validateVersion(version: PostgresqlMigrationVersion): void {
     version.sqliteMigration,
     postgresqlSqliteMigrationIdentity(version.sqliteMigrations),
     'SQLite migration prefix digest differs',
-  )
-}
-
-export function createPostgresqlMigrationRoot(input: {
-  readonly contract: LogicalSchemaContract
-  readonly plan: PostgresqlSchemaPlan
-  readonly sqliteMigrations: readonly Readonly<ExpectedMigration>[]
-  readonly baselineSql: string
-  readonly legacyJournal: string
-}): PostgresqlMigrationRoot {
-  const root: PostgresqlMigrationRoot = {
-    version: 1,
-    contract: input.contract,
-    plan: input.plan,
-    sqliteMigrations: input.sqliteMigrations,
-    sqliteMigration: postgresqlSqliteMigrationIdentity(input.sqliteMigrations),
-    baselineSqlDigest: postgresqlMigrationSqlDigest(input.baselineSql),
-    legacyJournalDigest: postgresqlMigrationSqlDigest(input.legacyJournal),
-  }
-  validatePostgresqlMigrationRoot(root, input.baselineSql, input.legacyJournal)
-  return root
-}
-
-export function validatePostgresqlMigrationRoot(
-  root: PostgresqlMigrationRoot,
-  baselineSql: string,
-  legacyJournal: string,
-): void {
-  validateVersion(root)
-  requireSequence(root.version === 1, 'unsupported schema root version')
-  requireSequence(
-    root.baselineSqlDigest === postgresqlMigrationSqlDigest(baselineSql) &&
-      baselineSql === renderPostgresqlBaselineSql(root.plan),
-    'baseline SQL drifted from frozen root',
-  )
-  requireSequence(
-    root.legacyJournalDigest === postgresqlMigrationSqlDigest(legacyJournal),
-    'journal drifted from frozen root',
-  )
-  exact(
-    JSON.parse(legacyJournal),
-    postgresqlMigrationJournal(root.plan),
-    'journal drifted from frozen plan',
   )
 }
 
@@ -1301,87 +1187,6 @@ export function createPostgresqlIndexUpgrade(
   return createPostgresqlUpgrade(input, false, false)
 }
 
-/** Contract-only correction: preserve physical rows, columns, indexes and old artifacts. */
-export function createPostgresqlCodecUpgrade(
-  input: PostgresqlUpgradeInput,
-): PostgresqlIndexUpgrade {
-  const { from, to } = input
-  validateVersion(from)
-  validateVersion(to)
-  const logicalCodecs = logicalCodecReplacements(from.contract, to.contract)
-  requireSequence(logicalCodecs.length > 0, 'codec upgrade has no correction')
-  exact(
-    applyLogicalCodecs(from.contract, logicalCodecs),
-    to.contract,
-    'codec-only upgrade changed another contract field',
-  )
-  exact(
-    to.sqliteMigrations.slice(0, from.sqliteMigrations.length),
-    from.sqliteMigrations,
-    'SQLite migration prefix changed',
-  )
-  requireSequence(
-    to.sqliteMigrations.length > from.sqliteMigrations.length,
-    'codec upgrade requires an appended SQLite migration',
-  )
-  const before = from.plan.statements.find(
-    (statement) => statementKey(statement) === 'metadata:contract-row',
-  )
-  const after = to.plan.statements.find(
-    (statement) => statementKey(statement) === 'metadata:contract-row',
-  )
-  requireSequence(before !== undefined && after !== undefined, 'schema contract row is missing')
-  const executableStatements = [contractUpdate(from.plan, to.plan)]
-  const payload = {
-    version: 9 as const,
-    logicalCodecs,
-    id: input.id,
-    sequence: input.sequence,
-    previousEntryDigest: input.previousEntryDigest,
-    from: postgresqlSchemaIdentity(from.plan),
-    to: postgresqlSchemaIdentity(to.plan),
-    logicalIndexes: [],
-    indexAdditions: [],
-    contractRow: { beforeDigest: postgresqlMigrationSqlDigest(before.sql), after },
-    sqliteMigration: {
-      from: from.sqliteMigration,
-      to: to.sqliteMigration,
-      appended: to.sqliteMigrations.slice(from.sqliteMigrations.length),
-    },
-    executableStatements,
-    sqlFile: `${input.id}.sql`,
-    sqlDigest: postgresqlMigrationSqlDigest(renderPostgresqlUpgradeSql({ executableStatements })),
-  }
-  const step = { ...payload, digest: postgresqlMigrationDigest(payload) }
-  exact(
-    applyPostgresqlIndexUpgrade(from, step, input.previousEntryDigest, input.sequence),
-    to,
-    'codec upgrade replay differs from target',
-  )
-  return step
-}
-
-/** Append a reviewed subset predicate; old rows, keys and history are retained. */
-export function createPostgresqlIndexPredicateUpgrade(
-  input: PostgresqlUpgradeInput,
-): PostgresqlIndexUpgrade {
-  return createPostgresqlUpgrade(input, false, false, [], false, false, true)
-}
-
-/** Append a reviewed ownership correction while preserving all historic bytes. */
-export function createPostgresqlOwnershipUpgrade(
-  input: PostgresqlUpgradeInput,
-): PostgresqlIndexUpgrade {
-  return createPostgresqlUpgrade(input, false, false, [], false, true)
-}
-
-/** Only the named clock protocol changes; every historical version is retained. */
-export function createPostgresqlSourceRevisionUpgrade(
-  input: PostgresqlUpgradeInput,
-): PostgresqlIndexUpgrade {
-  return createPostgresqlUpgrade(input, false, false, [], true)
-}
-
 /** RFC-363 expand-only migration: new tables plus ordinary indexes on existing tables. */
 export function createPostgresqlAdditiveUpgrade(
   input: PostgresqlUpgradeInput,
@@ -1398,23 +1203,6 @@ export function createPostgresqlCheckUpgrade(
   input: PostgresqlUpgradeInput,
 ): PostgresqlIndexUpgrade {
   return createPostgresqlUpgrade(input, true, true)
-}
-
-/** User-approved retirement, with any independent additive delta preserved. */
-export function createPostgresqlRetirementUpgrade(
-  input: PostgresqlUpgradeInput,
-): PostgresqlIndexUpgrade {
-  const remaining = new Set(input.to.contract.tables.map((t) => t.id))
-  const retired = input.from.contract.tables.filter((t) => !remaining.has(t.id)).map((t) => t.id)
-  requireSequence(retired.length > 0, 'retirement has no removed tables')
-  return createPostgresqlUpgrade(input, true, false, retired)
-}
-
-/** RFC-374 V8: new tables plus appended columns and indexes using those columns. */
-export function createPostgresqlColumnUpgrade(
-  input: PostgresqlUpgradeInput,
-): PostgresqlIndexUpgrade {
-  return createPostgresqlUpgrade(input, true, false, [], false, false, false, true)
 }
 
 function createPostgresqlUpgrade(
@@ -1974,94 +1762,6 @@ export function replayPostgresqlMigrationHistory(
   let next = replay.next()
   while (next.done !== true) next = replay.next()
   return next.value
-}
-
-const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
-
-/**
- * The same replay for a running daemon. Each version costs tens of milliseconds of
- * canonical JSON and digests, and the whole history about two seconds, so the event
- * loop gets a turn between versions instead of one block (RFC-349 evidence
- * 38613687770: 2.2 s event-loop gaps during a migration).
- */
-export async function replayPostgresqlMigrationHistoryYielding(
-  root: PostgresqlMigrationRoot,
-  steps: readonly PostgresqlIndexUpgrade[],
-  yieldTurn: () => Promise<void> = nextTurn,
-): Promise<PostgresqlMigrationHistory> {
-  const replay = replayVersions(root, steps)
-  let next = replay.next()
-  while (next.done !== true) {
-    await yieldTurn()
-    next = replay.next()
-  }
-  return next.value
-}
-
-export function assertPostgresqlMigrationHead(
-  history: PostgresqlMigrationHistory,
-  contract: LogicalSchemaContract,
-  plan: PostgresqlSchemaPlan,
-): void {
-  exact(
-    history.head.contract,
-    contract,
-    'schema history head differs from current logical contract',
-  )
-  exact(history.head.plan, plan, 'schema history head differs from current PostgreSQL plan')
-}
-
-export function postgresqlUpgradeReceipt(step: PostgresqlIndexUpgrade): PostgresqlCompletedUpgrade {
-  return {
-    baselineId: `upgrade:${step.id}:${step.digest}`,
-    contractDigest: step.to.contractDigest,
-    planDigest: step.to.planDigest,
-  }
-}
-
-export function planPostgresqlUpgrade(
-  history: PostgresqlMigrationHistory,
-  input: {
-    readonly baseline: PostgresqlSchemaIdentity
-    readonly current: PostgresqlSchemaIdentity
-    readonly completed: readonly PostgresqlCompletedUpgrade[]
-  },
-): readonly PostgresqlIndexUpgrade[] {
-  const baselineAt = history.versions.findIndex(
-    (version) =>
-      canonicalSchemaJson(postgresqlSchemaIdentity(version.plan)) ===
-      canonicalSchemaJson(input.baseline),
-  )
-  requireSequence(baselineAt >= 0, 'unsupported PostgreSQL baseline contract/plan pair')
-  requireSequence(
-    baselineAt + input.completed.length < history.versions.length,
-    'too many completed PostgreSQL upgrade receipts',
-  )
-  const receipts = new Map(input.completed.map((row) => [row.baselineId, row]))
-  requireSequence(receipts.size === input.completed.length, 'duplicate PostgreSQL upgrade receipt')
-  for (let index = 0; index < input.completed.length; index += 1) {
-    const expected = postgresqlUpgradeReceipt(history.steps[baselineAt + index]!)
-    exact(
-      receipts.get(expected.baselineId),
-      expected,
-      'PostgreSQL upgrade receipt has a gap or different ID/digest',
-    )
-  }
-  exact(
-    input.current,
-    postgresqlSchemaIdentity(history.versions[baselineAt + input.completed.length]!.plan),
-    'PostgreSQL metadata and completed upgrade receipts disagree',
-  )
-  return history.steps.slice(baselineAt + input.completed.length)
-}
-
-export function resolvePostgresqlHistoricalContract(
-  history: PostgresqlMigrationHistory,
-  digest: string,
-): LogicalSchemaContract {
-  const version = history.versions.find((candidate) => candidate.contract.digest === digest)
-  requireSequence(version !== undefined, 'unsupported historical logical schema contract')
-  return version.contract
 }
 
 function resolvePostgresqlRowBridge(

@@ -108,8 +108,6 @@ export { composeFusionPersistenceFor as composeSqliteFusionPersistence }
 // leave the public `operations` entry (RFC-294 design §3.2) and are handed over here.
 export {
   recoverFusionDecisions,
-  reconcileFusion,
   reconcileRunningFusions,
-  repairFusionProvenance,
   seedFusionResources,
 } from '../application/fusionOrchestration'

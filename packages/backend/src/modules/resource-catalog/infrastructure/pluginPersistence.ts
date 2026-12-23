@@ -6,7 +6,6 @@ import {
   type PluginSourceKind,
 } from '@agent-workflow/shared'
 import { and, eq, isNull } from 'drizzle-orm'
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { ConflictError } from '@/platform/errors/domainErrors'
 import { ValidationError, staleConflictError } from '@/platform/errors/domainErrors'
@@ -116,14 +115,6 @@ export interface LegacyPluginPublishSet {
   readonly resolvedVersion: string | null
   readonly installedAt: number
   readonly updatedAt: number
-}
-
-export async function loadLegacyPluginRow(
-  db: DbClient,
-  id: string,
-): Promise<PluginPersistenceRow | null> {
-  const { plugins } = tablesOf(db)
-  return (await db.select().from(plugins).where(eq(plugins.id, id)).limit(1))[0] ?? null
 }
 
 export function fullPluginRowWhere(db: object, row: PluginPersistenceRow) {

@@ -103,8 +103,6 @@ export const attemptFeedbackSchema = z
   })
   .strict()
 
-export type AttemptFeedback = z.infer<typeof attemptFeedbackSchema>
-
 export type AttemptFailureKind =
   /** missing/multiple envelope、schema、semantic mismatch（§7.7 表第 1 行）。 */
   | 'protocol'

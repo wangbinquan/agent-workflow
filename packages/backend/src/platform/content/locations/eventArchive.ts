@@ -21,5 +21,3 @@ export function hostedEventArchiveReference(id: string): string {
 export function eventAppendJournal(path: string): string {
   return `${path}.append-journal.json`
 }
-
-export { encodeLegacyContent as encodeLegacyEventArchive } from '../contentRef'

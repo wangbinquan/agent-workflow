@@ -29,7 +29,7 @@ import { ValidationError } from '@/platform/errors/domainErrors'
 import { opSlug, resourceTypeOfOp } from '../../domain/bundlePlan'
 import { missingImportPermissions } from './importPermissions'
 import type { ParsedPackage } from './parse'
-import type { PackageSecretInput, PackageSecretProjection } from './secretInputs'
+import type { PackageSecretProjection } from './secretInputs'
 import type { ImportAction } from './preview'
 
 export interface ImportDecision {
@@ -57,18 +57,6 @@ export interface HumanMemberMapping {
 export function humanMemberKey(workgroupSlug: string, username: string): string {
   return `${workgroupSlug}#${username}`
 }
-
-export interface CommitPackageInput {
-  pkg: ParsedPackage
-  previewToken: string
-  decisions: ImportDecision[]
-  /** 只为 new / overwrite 的工作组给出；同一 `(workgroupSlug, username)` 一条。 */
-  humanMemberMappings?: HumanMemberMapping[]
-  /** Manifest-fenced credential values. Empty means intentionally omit. */
-  secretInputs?: PackageSecretInput[]
-}
-
-export const PACKAGE_IDEMPOTENCY_SCOPE = 'package'
 
 /**
  * 翻译：decisions + 包内 op → 引擎吃的 `ResourceBundle`。

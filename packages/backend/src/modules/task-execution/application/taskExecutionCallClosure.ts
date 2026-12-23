@@ -209,37 +209,9 @@ export class TaskExecutionCallClosureBuilder {
   }
 }
 
-export type SyncTaskExecutionResourceReader = (
-  requests: readonly TaskExecutionResourceRequest[],
-) => readonly FrozenTaskExecutionResourceSnapshot[]
-
 export type AsyncTaskExecutionResourceReader = (
   requests: readonly TaskExecutionResourceRequest[],
 ) => Promise<readonly FrozenTaskExecutionResourceSnapshot[]>
-
-export function freezeTaskExecutionCallClosureSync(
-  root: TaskExecutionCallClosureRoot,
-  load: SyncTaskExecutionResourceReader,
-): string | null {
-  const builder = new TaskExecutionCallClosureBuilder(root)
-  if (builder.isEmpty()) return null
-  for (
-    let request = builder.nextWorkflowRequest();
-    request !== null;
-    request = builder.nextWorkflowRequest()
-  ) {
-    builder.acceptWorkflow(request, load([request]))
-  }
-  builder.beginWorkgroups()
-  for (
-    let request = builder.nextWorkgroupRequest();
-    request !== null;
-    request = builder.nextWorkgroupRequest()
-  ) {
-    builder.acceptWorkgroup(request, load([request]))
-  }
-  return builder.serialize()
-}
 
 export async function freezeTaskExecutionCallClosureAsync(
   root: TaskExecutionCallClosureRoot,

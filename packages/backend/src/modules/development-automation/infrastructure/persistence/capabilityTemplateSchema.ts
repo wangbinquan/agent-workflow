@@ -8,7 +8,6 @@ import {
   raw,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('code-capability')
 
@@ -56,8 +55,6 @@ const capabilityTemplatesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const capabilityTemplates = materializeDrizzle(capabilityTemplatesDefinition).table
-
 const repoCapabilityConfigDefinition = owner.table({
   id: 'repo_capability_config',
   schemaSymbol: 'repoCapabilityConfig',
@@ -95,8 +92,6 @@ const repoCapabilityConfigDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const repoCapabilityConfig = materializeDrizzle(repoCapabilityConfigDefinition).table
 
 export const capabilityTemplateSchemaContribution = {
   owner: 'code-capability',

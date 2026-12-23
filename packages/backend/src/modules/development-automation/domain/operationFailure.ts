@@ -17,10 +17,7 @@ export const OPERATION_FAILURE_CATEGORIES = [
   'contract-violation',
 ] as const
 
-export type OperationFailureCategory = (typeof OPERATION_FAILURE_CATEGORIES)[number]
-
 export const RETRYABILITY = ['same-input', 'after-refresh', 'after-configuration', 'never'] as const
-export type Retryability = (typeof RETRYABILITY)[number]
 
 export const operationFailureReceiptSchema = z
   .object({
@@ -34,17 +31,6 @@ export const operationFailureReceiptSchema = z
   .strict()
 
 export type OperationFailureReceipt = z.infer<typeof operationFailureReceiptSchema>
-
-/** category → 默认 retryability（policy 只能在此语义内收紧，不能把 never 变可重试）。 */
-export const DEFAULT_RETRYABILITY: Readonly<Record<OperationFailureCategory, Retryability>> = {
-  transient: 'same-input',
-  'stale-input': 'after-refresh',
-  configuration: 'after-configuration',
-  permission: 'after-configuration',
-  'invalid-user-input': 'never',
-  'business-failure': 'never',
-  'contract-violation': 'never',
-}
 
 export interface BackoffPolicy {
   readonly baseMs: number

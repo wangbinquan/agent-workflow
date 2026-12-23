@@ -17,7 +17,6 @@
 
 import {
   serializeWorkgroupEditableSnapshotV1,
-  type Workgroup,
   type WorkgroupDraftMember,
   type WorkgroupDraftSnapshot,
 } from '@agent-workflow/shared'
@@ -372,9 +371,4 @@ export function createWorkgroupMutationParticipant(
       }
     },
   })
-}
-
-/** 只读的当前快照（Intent 与资源包按它判 no-op、补缺省字段）。 */
-export function workgroupSnapshotOf(group: Workgroup): WorkgroupDraftSnapshot {
-  return workgroupDraftSnapshotOf(group)
 }

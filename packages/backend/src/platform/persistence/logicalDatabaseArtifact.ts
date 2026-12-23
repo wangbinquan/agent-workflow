@@ -129,8 +129,6 @@ const LogicalDatabaseArtifactPayloadSchema = z
   })
   .strict()
 
-export type LogicalDatabaseArtifactPayload = z.infer<typeof LogicalDatabaseArtifactPayloadSchema>
-
 const LogicalDatabaseArtifactManifestSchema = z
   .object({ payload: LogicalDatabaseArtifactPayloadSchema, digest: DigestSchema })
   .strict()
@@ -623,18 +621,6 @@ export function verifyLegacyArchiveManifest(value: unknown): LegacyArchiveManife
     )
   }
   return parsed.data
-}
-
-export function readLegacyArchiveManifest(path: string): LegacyArchiveManifest {
-  try {
-    return verifyLegacyArchiveManifest(JSON.parse(readFileSync(path, 'utf8')))
-  } catch (error) {
-    if (error instanceof LogicalDatabaseCodecError) throw error
-    throw new LogicalDatabaseCodecError(
-      'logical-artifact-corrupt',
-      `legacy archive manifest is unreadable: ${path}`,
-    )
-  }
 }
 
 /**

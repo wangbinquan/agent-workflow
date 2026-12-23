@@ -231,12 +231,6 @@ export async function previewUploadDispositions(input: {
   return out
 }
 
-export interface BuiltUploadPlan {
-  readonly planId: string
-  readonly planDigest: string
-  readonly entries: readonly ResolvedPlanEntry[]
-}
-
 /** launch 事务内落库的 immutable plan（infrastructure/uploadPlanStore 消费）。 */
 export interface PersistUploadPlanInput {
   readonly planId: string

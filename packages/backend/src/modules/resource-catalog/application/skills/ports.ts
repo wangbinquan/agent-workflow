@@ -72,10 +72,6 @@ export interface SkillDeleteConfirmationPort {
   assertFile(body: unknown, expectedPath: string, source: ActorSource): void
 }
 
-export interface SkillMutationClock {
-  nextUpdatedAt(skill: Skill): number
-}
-
 /** Provider-owned ZIP mechanics behind the closed base64 public participant. */
 export interface SkillZipImportPort {
   parse(authority: SkillOperationContext, archive: Uint8Array): Promise<ParseSkillZipCatalogReceipt>

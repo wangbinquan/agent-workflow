@@ -54,9 +54,6 @@ export function composeIntegrationTriggerResourceSnapshotFactory(
   })
 }
 
-export type PostgresqlIntegrationTriggerResourceSnapshotFactory =
-  IntegrationTriggerResourceSnapshotFactory
-
 import { composeIntegrationTriggerSnapshotFactory } from '../application/adapters/integration-adapter'
 
 export function composeIntegrationTriggerSnapshots(

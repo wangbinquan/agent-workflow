@@ -6,7 +6,6 @@ import {
   raw,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('system-operations')
 
@@ -27,8 +26,6 @@ const applicationConfigurationDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const applicationConfiguration = materializeDrizzle(applicationConfigurationDefinition).table
 
 const hostedDatabaseBackupsDefinition = owner.table({
   id: 'hosted_database_backups',
@@ -86,8 +83,6 @@ const hostedDatabaseBackupsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const hostedDatabaseBackups = materializeDrizzle(hostedDatabaseBackupsDefinition).table
-
 const hostedExecutionControlDefinition = owner.table({
   id: 'hosted_execution_control',
   schemaSymbol: 'hostedExecutionControl',
@@ -123,8 +118,6 @@ const hostedExecutionControlDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const hostedExecutionControl = materializeDrizzle(hostedExecutionControlDefinition).table
 
 const maintenanceRunsDefinition = owner.table({
   id: 'maintenance_runs',
@@ -229,8 +222,6 @@ const maintenanceRunsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const maintenanceRuns = materializeDrizzle(maintenanceRunsDefinition).table
-
 const maintenanceStateDefinition = owner.table({
   id: 'maintenance_state',
   schemaSymbol: 'maintenanceState',
@@ -241,8 +232,6 @@ const maintenanceStateDefinition = owner.table({
   },
   retention: retention.operational,
 })
-
-export const maintenanceState = materializeDrizzle(maintenanceStateDefinition).table
 
 const recoveryEventsDefinition = owner.table({
   id: 'recovery_events',
@@ -264,8 +253,6 @@ const recoveryEventsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const recoveryEvents = materializeDrizzle(recoveryEventsDefinition).table
 
 export const schemaContribution = {
   owner: 'system-operations',

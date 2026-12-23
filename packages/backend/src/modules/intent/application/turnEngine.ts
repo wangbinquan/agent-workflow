@@ -81,7 +81,6 @@ export function intentTurnAdmissionStopCode(
       return null
   }
 }
-export { INTENT_SCRATCH_DIRNAME } from '../domain/scratchDirectory'
 
 /** Frozen in source (distiller precedent — memoryDistiller.ts DISTILLER_SYSTEM_PROMPT).
  *  Deliberately English-only and short: INTENT.md carries the full contract. */

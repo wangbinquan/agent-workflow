@@ -4,4 +4,3 @@
 // 事务体与围栏都在 `infrastructure/ownedTaskExecution.ts`，两个引擎走同一条：写事务由
 // `databaseSessionFor(db).transaction` 划边界，围栏按「显式上下文 > 环境上下文 > 无主围栏」选。
 export { fenceTaskWrite, withTaskExecutionWrite } from '../infrastructure/ownedTaskExecution'
-export type { TaskExecutionTransaction } from '../infrastructure/ownedTaskExecution'

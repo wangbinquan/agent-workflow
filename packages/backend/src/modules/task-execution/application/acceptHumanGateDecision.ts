@@ -39,10 +39,3 @@ export interface AcceptedHumanGateDecision {
 export interface HumanGateDecisionPersistence {
   accept(input: AcceptHumanGateDecisionInput): Promise<AcceptedHumanGateDecision>
 }
-
-export async function acceptHumanGateDecision(
-  persistence: HumanGateDecisionPersistence,
-  input: AcceptHumanGateDecisionInput,
-): Promise<AcceptedHumanGateDecision> {
-  return await persistence.accept(input)
-}

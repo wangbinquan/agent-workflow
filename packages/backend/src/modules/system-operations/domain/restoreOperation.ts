@@ -18,7 +18,6 @@ import { OperationRequestContextSchema, type OperationRequestContext } from './o
 
 export const RESTORE_OPERATION_PHASES = ['accepted', 'staged', 'replaced', 'verified'] as const
 export type RestoreOperationPhase = (typeof RESTORE_OPERATION_PHASES)[number]
-export type RestoreOperationStatus = 'open' | 'verified' | 'canceled' | 'rolled-back'
 export type RestoreOperationMode = 'cold' | 'staged'
 export type RestoreProvider = DatabaseProvider
 

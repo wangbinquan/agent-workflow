@@ -1,7 +1,5 @@
 import type { RunSlot } from './ports/runSelection'
 import { randomBytes } from 'node:crypto'
-import type { NodeRunMintSlotFacts } from '../domain/runSelection/mintIdentity'
-import { nodeRunSlotKeyForMint } from '../domain/runSelection/mintIdentity'
 import type { TaskExecutionGenerationCause } from './ports/taskExecutionGenerations'
 
 /** The writer names the slot and whether this command starts a task execution generation. */
@@ -13,14 +11,6 @@ export type NodeRunMintGeneration =
       readonly operationRef: string
     }
   | { readonly kind: 'existing'; readonly generationSeq: number }
-
-export function nodeRunMintIdentity<T extends NodeRunMintSlotFacts>(
-  facts: T,
-  executionGeneration: NodeRunMintGeneration,
-) {
-  nodeRunSlotKeyForMint(facts)
-  return { ...facts, envelopeNonce: randomBytes(8).toString('hex'), executionGeneration }
-}
 
 /** Persisted/caller-authored canonical slots determine the role without legacy heuristics. */
 export function nodeRunMintIdentityForSlot(

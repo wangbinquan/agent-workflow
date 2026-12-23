@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 import { projectionTableDefinitions } from './projectionSchema'
 
 const owner = defineContribution('run-observability')
@@ -48,8 +47,6 @@ const observationCallModelsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const observationCallModels = materializeDrizzle(observationCallModelsDefinition).table
 
 const observationCallsDefinition = owner.table({
   id: 'observation_calls',
@@ -118,8 +115,6 @@ const observationCallsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const observationCalls = materializeDrizzle(observationCallsDefinition).table
-
 const observationPricesDefinition = owner.table({
   id: 'observation_prices',
   schemaSymbol: 'observationPrices',
@@ -139,8 +134,6 @@ const observationPricesDefinition = owner.table({
   indexes: [index('observation_prices_line_idx', ['runtime_id', 'model', 'created_at'])],
   retention: retention.business,
 })
-
-export const observationPrices = materializeDrizzle(observationPricesDefinition).table
 
 // RFC-616 §10.1 — what a person did, recorded by the route registry for routes that
 // declare `observe`. A repeated `session` operation within 30 minutes moves
@@ -177,8 +170,6 @@ const observationOperationsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const observationOperations = materializeDrizzle(observationOperationsDefinition).table
 
 // RFC-616 §10.2 — text-theme analyses: a small job queue and its results. An empty
 // `subject_id` stands for units without a source id, so lookups never compare NULLs.
@@ -218,10 +209,6 @@ const observationInsightAnalysesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const observationInsightAnalyses = materializeDrizzle(
-  observationInsightAnalysesDefinition,
-).table
-
 // A versioned aggregate. Each command atomically appends its immutable
 // revisions/receipts and advances the current pointers with a compare-and-swap.
 const capabilityGroupsDefinition = owner.table({
@@ -241,7 +228,6 @@ const capabilityGroupsDefinition = owner.table({
   indexes: [index('capability_groups_owner', ['owner_user_id', 'scope_key', 'updated_at'])],
   retention: retention.business,
 })
-export const capabilityGroups = materializeDrizzle(capabilityGroupsDefinition).table
 
 export const schemaContribution = {
   owner: 'run-observability',

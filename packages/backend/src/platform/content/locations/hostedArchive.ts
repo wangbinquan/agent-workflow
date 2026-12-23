@@ -25,5 +25,3 @@ export function decodeHostedArchive(reference: string): ContentRef<string> {
 export function hostedArchiveRoot(kind: 'tasks' | 'runs' | 'logs'): string {
   return `cs-archive:${kind}`
 }
-
-export { encodeLegacyContent as encodeLegacyHostedArchive } from '../contentRef'

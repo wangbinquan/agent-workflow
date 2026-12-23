@@ -36,22 +36,6 @@ export type RowRule =
     }
   | { readonly kind: 'appendOnly'; readonly table: string; readonly errorCode: string }
 
-export function immutableOnceSet(
-  columns: readonly string[],
-  when: RowCondition,
-  errorCode: string,
-): RowRule {
-  return {
-    kind: 'immutableOnceSet',
-    columns,
-    when,
-    errorCode,
-  }
-}
-export function appendOnly(table: string, errorCode: string): RowRule {
-  return { kind: 'appendOnly', table, errorCode }
-}
-
 /** Row predicates may only refer to declared columns, never raw SQL or another row. */
 export function validateRowCondition(expression: SchemaExpression, names: readonly string[]): void {
   switch (expression.kind) {

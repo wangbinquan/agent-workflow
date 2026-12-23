@@ -24,20 +24,6 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const PLUGIN_BASENAME = 'aw-inventory-dump.mjs'
 
 /**
- * Absolute path to the dump plugin's ESM source as seen by the *current*
- * runtime. In dev this is the source tree; in single-binary mode it's a
- * `/$bunfs/...` path. Falls back to the dev path even when neither exists
- * so callers that only care about logging get a stable string.
- */
-export function awInventoryDumpSourcePath(): string {
-  const devPath = resolve(HERE, PLUGIN_BASENAME)
-  if (existsSync(devPath)) return devPath
-  const embedded = PLUGIN_FILES[PLUGIN_BASENAME]
-  if (embedded !== undefined && existsSync(embedded)) return embedded
-  return devPath
-}
-
-/**
  * Copy `aw-inventory-dump.mjs` into `runRoot` so opencode's plugin loader
  * can `import()` it via the inline `file://` URL the runner adds to
  * OPENCODE_CONFIG_CONTENT.plugin. Returns the absolute path the runner
@@ -74,6 +60,3 @@ export async function materializeInventoryPlugin(runRoot: string): Promise<strin
     `aw-inventory-dump.mjs not found in dev tree (${devPath}) or embed table (PLUGIN_FILES['${PLUGIN_BASENAME}'])`,
   )
 }
-
-// RFC-492: named, not `export *` — inside runtime-management a star re-export is an export-star barrel (RFC-376).
-export { transcodeAgent, transcodeMcp, transcodePluginOrigin, transcodeSkill } from './transcoder'

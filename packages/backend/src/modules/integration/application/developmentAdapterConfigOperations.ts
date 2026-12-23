@@ -208,7 +208,3 @@ export function createDevelopmentAdapterConfigOperations(
   }
   return Object.freeze(operations)
 }
-
-export type DevelopmentAdapterConfigOperations = ReturnType<
-  typeof createDevelopmentAdapterConfigOperations
->

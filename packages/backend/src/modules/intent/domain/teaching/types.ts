@@ -36,7 +36,6 @@ import type {
   IntentAgentPayloadSchema,
   IntentMcpPayloadSchema,
   IntentPluginPayloadSchema,
-  IntentResourceType,
   IntentSkillPayloadSchema,
   IntentWorkflowPayloadSchema,
   IntentWorkgroupPayloadSchema,
@@ -245,7 +244,6 @@ export type NodeTeachingOf<K extends NodeKind> = K extends 'code-round'
         { readonly [P in PassthroughKeysOf<K>]: ScalarTeaching },
         { readonly [P in PassthroughKeysOf<K>]: IntentPassthroughFieldSource }
       >
-export type IntentNodeTeachingRegistry = { readonly [K in NodeKind]: NodeTeachingOf<K> }
 
 // ───────────────────────── resource registry target ─────────────────────────
 
@@ -261,9 +259,4 @@ export interface IntentResourceTeaching<Fields> {
   readonly fields: Fields
   readonly notes: readonly string[]
   readonly mistakes: readonly string[]
-}
-export type IntentResourceTeachingRegistry = {
-  readonly [K in IntentResourceType]: IntentResourceTeaching<
-    ResourceFieldsOf<IntentPayloadSchemaOf[K]>
-  >
 }

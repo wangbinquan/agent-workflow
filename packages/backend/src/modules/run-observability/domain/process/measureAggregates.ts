@@ -56,16 +56,6 @@ export function statOfQuantile(quantile: QuantileAggregate): ProcessStat {
   }
 }
 
-/**
- * 1-based nearest rank of a fraction of n values, in integers: ⌈p·n⌉ for p = 1/2 and 9/10.
- * `Math.ceil(0.9 * n)` and `(9n + 9) div 10` agree for every n: the floating-point product is
- * within a fraction of an ulp of 9n/10, never across an integer (design §8.2).
- */
-export function nearestRankIndex(n: number, fraction: 0.5 | 0.9): number {
-  if (n <= 0) return 0
-  return fraction === 0.5 ? Math.floor((n + 1) / 2) : Math.floor((9 * n + 9) / 10)
-}
-
 export interface CauseAggregate {
   readonly tokens: number
   readonly costNano: number

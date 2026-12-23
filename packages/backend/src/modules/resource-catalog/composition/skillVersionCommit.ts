@@ -12,8 +12,6 @@ import {
 } from '../infrastructure/skillTreeVersionParticipant'
 import type { SkillContentBinding } from './skillContentBinding'
 
-export type { SkillTreeVersionParticipant } from '../infrastructure/skillTreeVersionParticipant'
-
 export interface SkillVersionCommitParticipantFactory {
   bind(input: { readonly db: PersistenceDb; readonly appHome: string }): SkillTreeVersionParticipant
 }

@@ -56,10 +56,7 @@ import type {
   SkillContentReader,
   SkillContentReference,
 } from '../../application/skills/contentReader'
-import {
-  createFileSkillContentReader,
-  resolveFileSkillReadRoot,
-} from '../local/fileSkillContentReader'
+import { createFileSkillContentReader } from '../local/fileSkillContentReader'
 
 import type {
   SkillCreationContentStore,
@@ -136,19 +133,6 @@ export async function getSkillById(db: PersistenceDb, skillId: string): Promise<
  */
 export function skillRoot(skill: Skill, opts: SkillFsOptions): string {
   return skillFilesAbs(opts.appHome, skill.id)
-}
-
-/**
- * RFC-170 (G1-1) — the AUTHORITATIVE dir to READ a skill's content from: the
- * current version's IMMUTABLE snapshot (`versions/v<contentVersion>/files`), not
- * live `files/`. After every commit the two are identical (swapInStaged), but the
- * snapshot is the source of truth — a torn/half-published live dir (crash
- * mid-swap) can't corrupt a read, and the content always matches the signed
- * precondition token's `contentVersion`. Falls back to live for a legacy skill
- * with no snapshot yet.
- */
-export function skillReadRoot(skill: Skill, opts: SkillFsOptions): string {
-  return resolveFileSkillReadRoot(opts.appHome, skill)
 }
 
 /**

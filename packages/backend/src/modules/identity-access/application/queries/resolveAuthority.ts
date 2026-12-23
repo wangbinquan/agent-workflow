@@ -4,12 +4,6 @@ import type { CurrentSubjectAccessResolver } from '../../public/participants'
 import type { IdentityAccessObserver } from '../ports/identityAccessObserver'
 import type { UserAccessReadRepository } from '../ports/userAccessRepository'
 
-export interface InvalidStoredGrantObservation {
-  readonly userId: string
-  readonly code: string
-  readonly permission: unknown
-}
-
 export interface ResolveAuthorityDeps {
   readonly repository: UserAccessReadRepository
   readonly observer?: IdentityAccessObserver

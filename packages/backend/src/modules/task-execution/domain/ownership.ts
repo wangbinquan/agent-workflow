@@ -11,12 +11,11 @@ import type { OwnershipToken } from '../public/participants'
 export type { OwnershipToken } from '../public/participants'
 
 declare const workerIdentityBrand: unique symbol
-declare const ownedTaskTxBrand: unique symbol
 declare const maintenanceClaimBrand: unique symbol
 
 // RFC-724: the terminal-maintenance claim and its operation left `public/participants` with their last outside consumer
 // (source-control's workspace maintenance port); they live with the constructor and runtime brand check, as RFC-480 did
-// for the two below.
+// for the one below.
 export type TerminalMaintenanceOperation =
   | 'archive'
   | 'delete'
@@ -32,19 +31,12 @@ export interface TerminalMaintenanceClaim {
   readonly [maintenanceClaimBrand]: true
 }
 
-// RFC-480: the worker identity and owned-transaction capabilities have no consumer outside task-execution, so they left
-// `public/participants` for the file that already owned their constructors and runtime brand checks.
+// RFC-480: the worker identity capability has no consumer outside task-execution, so it left `public/participants` for the
+// file that already owned its constructor and runtime brand check.
 export interface WorkerIdentity {
   readonly ownerId: string
   readonly daemonGeneration: string
   readonly [workerIdentityBrand]: true
-}
-
-export interface OwnedTaskTx {
-  readonly taskId: string
-  readonly epoch: number
-  readonly revision: number
-  readonly [ownedTaskTxBrand]: true
 }
 
 const daemonLockProofBrand: unique symbol = Symbol('rfc328.daemon-lock-proof')
@@ -102,61 +94,6 @@ export interface VerifiedOutcomeUnknownClosure {
   readonly [outcomeClosureBrand]: true
 }
 
-export type ControlRevisionAuthority =
-  | {
-      readonly subtype: 'continuation-admission'
-      readonly expectedTaskRevision: number
-      readonly command:
-        | 'launch'
-        | 'resume'
-        | 'retry-repository-preparation'
-        | 'retry-node'
-        | 'sync-workflow'
-    }
-  | {
-      readonly subtype: 'terminal-control'
-      readonly expectedTaskRevision: number
-      readonly control: 'cancel' | 'source-terminal'
-    }
-  | {
-      readonly subtype: 'gate-control'
-      readonly expectedTaskRevision: number
-      readonly expectedGateRevision: number
-    }
-  | {
-      readonly subtype: 'membership-control'
-      readonly expectedTaskRevision: number
-      readonly expectedMembershipRevision: number
-    }
-  | {
-      readonly subtype: 'daemon-shutdown'
-      readonly expectedTaskRevision: number
-      readonly expectedOwnerRevision: number
-      readonly exactDaemonGeneration: string
-    }
-  | {
-      readonly subtype: 'recovery-candidate-revoke'
-      readonly expectedOwnerRevision: number
-      readonly exactOldOwner: OwnershipTuple
-      readonly lockProof: ExclusiveDaemonLockProof
-    }
-
-export type TaskMutationAuthority =
-  | Readonly<{ kind: 'worker-epoch'; ownedTx: OwnedTaskTx }>
-  | Readonly<{ kind: 'control-revision'; control: ControlRevisionAuthority }>
-  | Readonly<{
-      kind: 'recovery-proof'
-      proof: VerifiedTakeoverProof | VerifiedStopProof | VerifiedOutcomeUnknownClosure
-      expectedOwnerRevision: number
-      exactOldEpoch: number
-    }>
-  | Readonly<{
-      kind: 'terminal-maintenance'
-      claim: TerminalMaintenanceClaim
-      expectedClaimRevision: number
-      operation: TerminalMaintenanceOperation
-    }>
-
 export interface OwnershipTuple {
   readonly taskId: string
   readonly ownerId: string
@@ -172,7 +109,6 @@ export interface OwnerSnapshot extends OwnershipTuple {
 
 const workerIdentities = new WeakSet<object>()
 const ownershipTokens = new WeakSet<object>()
-const ownedTaskTransactions = new WeakSet<object>()
 const daemonLockProofs = new WeakSet<object>()
 const claimAttachPermits = new WeakSet<object>()
 const takeoverProofs = new WeakSet<object>()
@@ -263,25 +199,6 @@ export function ownershipTuple(token: OwnershipToken): OwnershipTuple {
     daemonGeneration: token.daemonGeneration,
     epoch: token.epoch,
   }
-}
-
-/** Internal mutation-gateway factory; valid only for the transaction callback. */
-export function createOwnedTaskTx(input: { token: OwnershipToken; revision: number }): OwnedTaskTx {
-  assertOwnershipToken(input.token)
-  if (input.revision <= input.token.ownerRevision) {
-    throw new Error('owned transaction revision must advance the owner row')
-  }
-  const ownedTx = Object.freeze({
-    taskId: input.token.taskId,
-    epoch: input.token.epoch,
-    revision: input.revision,
-  }) as OwnedTaskTx
-  ownedTaskTransactions.add(ownedTx)
-  return ownedTx
-}
-
-export function assertOwnedTaskTx(value: OwnedTaskTx): void {
-  if (!ownedTaskTransactions.has(value)) throw new Error('untrusted-owned-task-tx')
 }
 
 export function createExclusiveDaemonLockProof(input: {

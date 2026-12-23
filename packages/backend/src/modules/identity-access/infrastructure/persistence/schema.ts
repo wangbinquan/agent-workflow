@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('identity-access')
 
@@ -37,8 +36,6 @@ const authLoginPolicyDefinition = owner.table({
   retention: retention.business,
 })
 
-export const authLoginPolicy = materializeDrizzle(authLoginPolicyDefinition).table
-
 const externalIdentitiesDefinition = owner.table({
   id: 'external_identities',
   schemaSymbol: 'externalIdentities',
@@ -60,8 +57,6 @@ const externalIdentitiesDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const externalIdentities = materializeDrizzle(externalIdentitiesDefinition).table
 
 const oidcProvidersDefinition = owner.table({
   id: 'oidc_providers',
@@ -98,8 +93,6 @@ const oidcProvidersDefinition = owner.table({
   retention: retention.business,
 })
 
-export const oidcProviders = materializeDrizzle(oidcProvidersDefinition).table
-
 const tokenAuditDefinition = owner.table({
   id: 'token_audit',
   schemaSymbol: 'tokenAudit',
@@ -125,8 +118,6 @@ const tokenAuditDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const tokenAudit = materializeDrizzle(tokenAuditDefinition).table
-
 const tokenDeleteSnapshotDefinition = owner.table({
   id: 'token_delete_snapshot',
   schemaSymbol: 'tokenDeleteSnapshot',
@@ -144,8 +135,6 @@ const tokenDeleteSnapshotDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const tokenDeleteSnapshot = materializeDrizzle(tokenDeleteSnapshotDefinition).table
 
 const userIdentitiesDefinition = owner.table({
   id: 'user_identities',
@@ -180,8 +169,6 @@ const userIdentitiesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const userIdentities = materializeDrizzle(userIdentitiesDefinition).table
-
 const userPatsDefinition = owner.table({
   id: 'user_pats',
   schemaSymbol: 'userPats',
@@ -206,8 +193,6 @@ const userPatsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const userPats = materializeDrizzle(userPatsDefinition).table
-
 const userPermissionGrantsDefinition = owner.table({
   id: 'user_permission_grants',
   schemaSymbol: 'userPermissionGrants',
@@ -226,8 +211,6 @@ const userPermissionGrantsDefinition = owner.table({
   indexes: [index('idx_user_permission_grants_permission', ['permission'])],
   retention: retention.business,
 })
-
-export const userPermissionGrants = materializeDrizzle(userPermissionGrantsDefinition).table
 
 const userSessionsDefinition = owner.table({
   id: 'user_sessions',
@@ -250,8 +233,6 @@ const userSessionsDefinition = owner.table({
   indexes: [index('idx_user_sessions_user', ['user_id', 'expires_at'])],
   retention: retention.business,
 })
-
-export const userSessions = materializeDrizzle(userSessionsDefinition).table
 
 const usersDefinition = owner.table({
   version: 2,
@@ -308,8 +289,6 @@ const usersDefinition = owner.table({
   primaryKey: ['id'],
   migrationKey: ['id'],
 })
-
-export const users = materializeDrizzle(usersDefinition).table
 
 const userAccessAuditDefinition = owner.table({
   version: 2,
@@ -369,8 +348,6 @@ const userAccessAuditDefinition = owner.table({
     { kind: 'appendOnly', table: 'user_access_audit', errorCode: 'user_access_audit_append_only' },
   ],
 })
-
-export const userAccessAudit = materializeDrizzle(userAccessAuditDefinition).table
 
 export const schemaContribution = {
   owner: 'identity-access',

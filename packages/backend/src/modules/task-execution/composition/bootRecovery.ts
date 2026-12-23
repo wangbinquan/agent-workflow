@@ -18,12 +18,7 @@ import type {
   TaskExecutionBootRecoveryReport,
 } from '../application/ports/bootExecutionRecovery'
 
-export type {
-  BootExecutionRecoveryFactory,
-  BootRecoveryLogger,
-  TaskExecutionBootRecoveryInput,
-  TaskExecutionBootRecoveryReport,
-} from '../application/ports/bootExecutionRecovery'
+export type { BootExecutionRecoveryFactory } from '../application/ports/bootExecutionRecovery'
 import { createExclusiveDaemonLockProof, type ExclusiveDaemonLockProof } from '../domain/ownership'
 // RFC-476: the terminal task deletes' crash recovery (one provider-neutral implementation) reaches the
 // `task-delete-recovery` boot step from here, next to the execution recovery it follows.

@@ -8,8 +8,6 @@ import type {
 } from '../application/skills/contentAvailability'
 import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
 
-export type { SkillContentAvailability } from '../application/skills/contentAvailability'
-
 export function createSkillContentAvailability(input: {
   /** RFC-652: the session database whose attached instance decides "verified this boot". */
   readonly db: object

@@ -94,26 +94,8 @@ import type {
 } from '../../domain/epochSwitch/documents'
 
 export type {
-  ContentRootSpec,
-  ConversionRunRequest,
-  DryRunResult,
   FrozenSourceHandle,
-  MigrationRunInit,
-  ReadOnlyProbe,
   SwitchBackupReceipt,
-  TargetPreflight,
-  TargetFinalizeReport,
-  ValidationReport,
-  HealthReport,
-  QuiesceReceipt,
-  VerifiableContentInventory,
-  FreezeContentManifest,
-  TraceInput,
-  MigrationTraceResult,
-  MigrationApproval,
-  EpochSwitchArtifactPort,
-  EpochSwitchArtifactReference,
-  SourceArchiveInput,
 } from '@/platform/persistence/migration/run/types'
 
 export interface EpochSwitchJournalPort {

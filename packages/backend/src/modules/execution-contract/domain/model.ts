@@ -434,13 +434,6 @@ export const executionContractValidationReceiptSchema = z
   })
   .strict()
 
-export const executionContractAgentCandidateReceiptSchema = z
-  .object({
-    agentRef: exactResourceRefSchema,
-    validationReceipt: executionContractValidationReceiptSchema,
-  })
-  .strict()
-
 export function executionContractRefKey(ref: ExecutionContractRef): string {
   return `${ref.contractId}@${ref.version}`
 }

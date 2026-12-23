@@ -52,7 +52,6 @@ export const restoreOperationViewSchema = z
     request: OperationRequestContextSchema.optional(),
   })
   .strict()
-export type RestoreOperationView = z.infer<typeof restoreOperationViewSchema>
 
 const failedRestoreViewSchema = z
   .object({

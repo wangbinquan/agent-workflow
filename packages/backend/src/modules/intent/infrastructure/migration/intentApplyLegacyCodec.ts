@@ -170,8 +170,4 @@ export function decodeLegacyIntentApplyArtifacts(
   })
 }
 
-export type {
-  IntentJournalArtifact,
-  IntentJournalArtifactV1,
-  StagedSkillVersionRecord,
-} from '../../domain/journalArtifacts'
+export type { IntentJournalArtifact, IntentJournalArtifactV1 } from '../../domain/journalArtifacts'

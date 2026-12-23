@@ -363,15 +363,6 @@ export function buildPostgresqlSchemaPlan(
   }
 }
 
-export function renderPostgresqlBaselineSql(plan: PostgresqlSchemaPlan): string {
-  return `${plan.statements
-    .map(
-      (statement) =>
-        `-- ${statement.kind}: ${statement.logicalId}\n${statement.sql.replaceAll(/;\s*$/g, '')};`,
-    )
-    .join('\n\n')}\n`
-}
-
 // The compatibility digest and statement order stay in epoch 1; current SQL
 // expressions come directly from the explicit provider declarations.
 export function compilePostgresqlPlan(registry: SchemaRegistry): PostgresqlSchemaPlan {

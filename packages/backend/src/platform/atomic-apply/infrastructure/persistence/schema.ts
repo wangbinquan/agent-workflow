@@ -5,7 +5,6 @@
 // 续租，0 行即已被接管；恢复只接管租约已过期（或旧版本留下、没有 claim 行）的记录，接管时 `lease_epoch + 1`。committed 之后
 // `tail_state = 'pending'`，提交后的尾部完成置 `complete`。
 import { column as c, defineContribution, raw, retention } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('platform/atomic-apply')
 
@@ -31,8 +30,6 @@ const atomicApplyClaimsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const atomicApplyClaims = materializeDrizzle(atomicApplyClaimsDefinition).table
 
 export const schemaContribution = {
   owner: 'platform/atomic-apply',

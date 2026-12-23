@@ -339,14 +339,6 @@ export function decodeCollaborationCommittedEvent(value: unknown): Collaboration
   return collaborationCommittedEventSchema.parse(value) as CollaborationCommittedV1
 }
 
-export function decodeQuestionDispatchCommittedPayload(
-  value: unknown,
-): QuestionDispatchCommittedPayloadV1 {
-  return questionDispatchCommittedSchema.shape.payload.parse(
-    value,
-  ) as QuestionDispatchCommittedPayloadV1
-}
-
 export const COLLABORATION_DURABLE_CONSUMER_MANIFEST = [
   {
     id: 'event-center.collaboration',

@@ -40,10 +40,7 @@ import type { TaskArchiveCollaborationSectionsPort } from '../application/ports/
 
 export type { TaskArchiveCollaborationSectionsPort }
 /** RFC-665: system operations' recovery event rows — bootstrap binds `createRecoveryEventRows`. */
-export type {
-  TaskRecoveryEventRows,
-  TaskRecoveryEventRowsFactory,
-} from '../application/ports/taskRecoveryEvents'
+export type { TaskRecoveryEventRowsFactory } from '../application/ports/taskRecoveryEvents'
 
 /**
  * Human-gate facts (clarify rounds, questions, review documents, gate operations) that task-execution's recovery and
@@ -157,20 +154,12 @@ export type { TaskMembershipOperationsPort } from '../application/ports/taskMemb
 
 export type { TaskMemorySnapshotPort } from '../application/ports/taskMemorySnapshots'
 
-export type {
-  CollaborationRepairPorts,
-  TaskClarifyRepairPort,
-  TaskReviewRepairPort,
-} from '../application/ports/collaborationRepair'
+export type { CollaborationRepairPorts } from '../application/ports/collaborationRepair'
 export type { TaskClarifyContinuationPort } from '../application/ports/gateContinuationSupport'
 export type { GateWorkspaceRollbackExecutor } from '../application/ports/gateWorkspaceRollback'
 export type { TaskReviewersPort } from '../application/ports/taskReviewers'
 export type { TaskClarifyDirectiveRouteOperations } from '../application/ports/taskClarifyDirectiveRoutes'
-export type {
-  HumanGateOpenParticipantFactory,
-  HumanGateOpenParticipantScope,
-  HumanGateOpenParticipantInTx,
-} from '../application/ports/humanGateOpenFactory'
+export type { HumanGateOpenParticipantFactory } from '../application/ports/humanGateOpenFactory'
 
 // RFC-725: `RepositoryPreparationLookup` (the mirror path the stale-preparation reclaim read) left with the reclaim for
 // source-control's preparation binding.

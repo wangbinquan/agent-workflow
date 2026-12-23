@@ -358,5 +358,3 @@ export const INTENT_NODE_TEACHING = {
     mistakes: [],
   },
 } as const satisfies { readonly [K in NodeKind]: NodeTeachingOf<K> }
-
-export type IntentNodeTeaching = typeof INTENT_NODE_TEACHING

@@ -5,21 +5,7 @@ import type {
   ResolvedRuntime,
   RuntimeRefConfig,
 } from '../../domain/runtimeProfile'
-export type {
-  RuntimeProtocol,
-  RuntimeProfile,
-  RuntimeView,
-  CreateRuntimeInput,
-  UpdateRuntimeInput,
-  RuntimeProfileInput,
-} from '../../public/types'
-export type {
-  RuntimeRow,
-  RuntimeProbeTarget,
-  ResolvedRuntime,
-  RuntimeRefConfig,
-  RuntimeExecutionProfileFingerprint,
-} from '../../domain/runtimeProfile'
+export type { RuntimeRow, RuntimeRefConfig } from '../../domain/runtimeProfile'
 
 export interface RuntimeRegistrySeedConfiguration {
   readonly opencodePath?: string
@@ -97,16 +83,6 @@ export type RuntimeDeleteMutationResult =
   | { readonly status: 'last-runtime' }
   | { readonly status: 'in-use'; readonly references: readonly string[] }
   | { readonly status: 'deleted'; readonly binaryPath: string | null }
-
-export interface RuntimeBuiltinProfileRecord {
-  readonly name: string
-  readonly protocol: RuntimeProtocol
-  readonly model: string | null
-  readonly variant: string | null
-  readonly temperature: number | null
-  readonly steps: number | null
-  readonly maxSteps: number | null
-}
 
 /** Provider-owned, transaction-safe persistence primitives for the registry application. */
 export interface RuntimeRegistryPersistence {

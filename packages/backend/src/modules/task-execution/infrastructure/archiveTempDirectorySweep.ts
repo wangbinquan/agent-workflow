@@ -9,8 +9,6 @@
 
 import type { TaskArchiveContentPort } from '../application/ports/taskArchiveContent'
 
-export { restoreFileArchiveMovedDirectories as restoreLegacyMovedDirectories } from './local/fileTaskArchiveContent'
-
 export interface ArchiveTempDirectorySweepInput {
   readonly content: TaskArchiveContentPort
   readonly archiveRoot: string

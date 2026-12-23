@@ -14,19 +14,6 @@ import { createFileTaskArchiveContent } from '../infrastructure/local/fileTaskAr
 /** RFC-431: the standalone selection's archive content (local files; the caller still chooses the roots). */
 export { createFileTaskArchiveContent }
 
-export {
-  ARCHIVED_TABLES,
-  ARCHIVE_EXEMPT_TABLES,
-} from '../infrastructure/taskArchiveContentCoordinator'
-export type {
-  ArchivedTaskTreeReceipt,
-  TaskArchiveConfig,
-  TaskArchiveMaintenanceCommand,
-  TaskArchiveMaintenanceOptions,
-  TaskArchiveManualRequest,
-  TaskArchivePreviewTree,
-  TaskArchiveSweepReceipt,
-} from '../application/ports/taskArchiveMaintenanceCommand'
 /** RFC-633 §7.2 / §7.3: the ports bootstrap binds run observation's deletion and archive halves to. */
 export type {
   TaskArchiveObservationPort,

@@ -529,5 +529,3 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
     activeJournalIds: machine.activeJournalIds,
   })
 }
-
-export type SkillApplyScene = ReturnType<typeof createSkillApplyScene>

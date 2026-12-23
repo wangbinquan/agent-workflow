@@ -652,15 +652,3 @@ export function receiptBeside(archivePath: string): BackupReceipt | null {
     return null
   }
 }
-
-/** RFC-398's env-gated checkpoints of the publication, in protocol order (the kill matrix's points). */
-export const BACKUP_PUBLICATION_TEST_POINTS = [
-  'backup-staging',
-  'backup-staged',
-  'backup-archived',
-  'backup-reading',
-  'backup-read-back',
-  'backup-receipt-staged',
-  'backup-published',
-  'backup-receipt-published',
-] as const

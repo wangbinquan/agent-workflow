@@ -32,5 +32,3 @@ export function reviewAbsolutePath(appHome: string, reference: string): string {
 export function reviewTask(reference: string): string | null {
   return /^runs\/([^/]+)\//.exec(reference)?.[1] ?? null
 }
-
-export { encodeLegacyContent as encodeLegacyReviewBody } from '../contentRef'

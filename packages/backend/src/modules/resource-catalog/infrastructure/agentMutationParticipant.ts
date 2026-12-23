@@ -334,10 +334,6 @@ export interface AgentMutationParticipantDependencies {
   readonly now?: () => number
 }
 
-export type AgentMutationParticipantFactory = (
-  transaction: ResourceCatalogTransaction,
-) => AgentMutationParticipant
-
 export function createAgentMutationParticipant(
   transaction: ResourceCatalogTransaction,
   dependencies: AgentMutationParticipantDependencies,

@@ -1,11 +1,7 @@
 // RFC-400 — collaboration construction exports for bootstrap.
 
 // RFC-359 W4-B3：实现只有一份；provider 具名导出只做绑定（bootstrap 收敛后一并删）。
-export {
-  createCollaborationTaskAccessPort,
-  createCollaborationTaskAccessPort as createSqliteCollaborationTaskAccessPort,
-  createCollaborationTaskAccessPort as createPostgresqlCollaborationTaskAccessPort,
-} from './infrastructure/collaborationTaskAccess'
+export { createCollaborationTaskAccessPort } from './infrastructure/collaborationTaskAccess'
 // RFC-674: the member replacement rule tasks and employee cases share (the digital-employee bundle plans case members
 // with it).
 export { planMembersReplacement } from './domain/membersReplacement'
@@ -29,25 +25,10 @@ export { createClarifyDirectiveStore } from './infrastructure/clarifyDirectiveSt
 export { createClarifyFollowupActivity } from './infrastructure/clarifyFollowupActivity'
 // RFC-359 W7：运行期机制合一后只剩一个工厂（`infrastructure/collaborationRuntimeMechanics.ts`）。
 export { createCollaborationRuntimeMechanics } from './infrastructure/collaborationRuntimeMechanics'
-// RFC-359 W9：已提交事件的 WS 投影合一后只剩一个工厂
-// （`infrastructure/collaborationCommittedEventWsProjector.ts`）。
-export {
-  createCollaborationWsProjector,
-  createCollaborationCommittedEventProjection,
-} from './infrastructure/collaborationCommittedEventWsProjector'
 // RFC-693: the sweep's use case is application's; the binding factory stays (its two provider aliases had no user).
 export { createHumanGateTerminalSweepCommand } from './infrastructure/humanGateTerminalSweep'
-export { createCollaborationClarifyDraftEventPublisher } from './infrastructure/collaborationClarifyDraftEventPublisher'
-// RFC-359 W7：路由持久化面合一后只剩一个工厂（`infrastructure/collaborationRouteOperations.ts`）。
-export {
-  createCollaborationRouteOperations,
-  type CreateCollaborationRouteOperationsInput,
-} from './infrastructure/collaborationRouteOperations'
 export { createCollaborationCommandContext } from './infrastructure/collaborationCommandContext'
-export {
-  composeWorkgroupTaskRoomClarifyParticipantFactory,
-  type WorkgroupTaskRoomClarifyParticipantFactory,
-} from './composition/workgroupTaskRoomClarify'
+export { composeWorkgroupTaskRoomClarifyParticipantFactory } from './composition/workgroupTaskRoomClarify'
 
 // 这里只导出装配工厂；domain / application 函数由消费者直接引用定义模块。
 export { createCommittedHumanInputQueries } from './infrastructure/committedHumanInputQueries'

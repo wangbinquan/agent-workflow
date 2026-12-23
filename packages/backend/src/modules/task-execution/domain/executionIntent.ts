@@ -209,23 +209,3 @@ export function lineagePathHasPrefix(
     )
   })
 }
-
-export type IntentTerminalAction =
-  | Readonly<{ kind: 'complete' }>
-  | Readonly<{ kind: 'fail'; code: string }>
-  | Readonly<{ kind: 'cancel' }>
-  | Readonly<{ kind: 'shutdown-suspend' }>
-  | Readonly<{ kind: 'rebind-recovery'; successorIntentId: string }>
-
-export function terminalIntentState(action: IntentTerminalAction): TaskExecutionIntentState {
-  switch (action.kind) {
-    case 'complete':
-      return 'completed'
-    case 'cancel':
-      return 'canceled'
-    case 'fail':
-    case 'shutdown-suspend':
-    case 'rebind-recovery':
-      return 'failed'
-  }
-}

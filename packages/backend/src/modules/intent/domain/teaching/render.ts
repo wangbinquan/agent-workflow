@@ -18,7 +18,6 @@ import {
   INTENT_LIMITS,
   INTENT_REDACTED,
   INTENT_RESOURCE_TYPES,
-  NODE_KIND,
   WEBHOOK_TEMPLATE_VARS,
   WORKFLOW_INPUT_KIND,
   codeHostActionDef,
@@ -704,9 +703,4 @@ End your reply with ONE envelope (last one wins). Ports:
   \`${fieldList(MOUNT_REQUEST_FIELDS, MOUNT_REQUEST_FIELD_FORMS)}\` mount SUGGESTIONS (user must approve).
 
 ${langDirective}`
-}
-
-/** Every NODE_KIND the shared roster knows, for tests that cross-check the registry. */
-export function allNodeKinds(): readonly NodeKind[] {
-  return NODE_KIND
 }

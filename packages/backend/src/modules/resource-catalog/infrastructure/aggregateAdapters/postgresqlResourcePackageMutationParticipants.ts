@@ -11,16 +11,8 @@ import type {
   ResourcePackageArtifactReceipt as PostgresqlResourcePackageApplyReceipt,
 } from '../../application/package/artifactOwners'
 export type {
-  ResourcePackagePendingResourceId as PostgresqlResourcePackagePendingResourceId,
-  ResourcePackageRequestIds as PostgresqlResourcePackageRequestIds,
   ResourcePackageArtifactContext as PostgresqlResourcePackageMutationRequestContext,
   ResourcePackageMutationArtifact as PostgresqlResourcePackageMutationArtifact,
-  ResourcePackagePluginArtifact as PostgresqlResourcePackagePluginArtifact,
-  ResourcePackageSkillArtifact as PostgresqlResourcePackageSkillArtifact,
-  ResourcePackagePluginInstallPlan as PostgresqlResourcePackagePluginInstallPlan,
-  ResourcePackagePluginArtifactOwner as PostgresqlResourcePackagePluginArtifactOwner,
-  ResourcePackageSkillStagePlan as PostgresqlResourcePackageSkillStagePlan,
-  ResourcePackageSkillArtifactOwner as PostgresqlResourcePackageSkillArtifactOwner,
   ResourcePackageArtifactReceipt as PostgresqlResourcePackageApplyReceipt,
 } from '../../application/package/artifactOwners'
 import { decodeBundleIdentityRef, type ResourceVisibility } from '@agent-workflow/shared'
@@ -32,7 +24,6 @@ import type { AgentRuntimeLookupFactory } from '../agentBranchPorts'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 import type {
   ResourcePackageHumanMemberMapping,
-  ResourcePackageImportDecision,
   ResourcePackageSecretInput,
 } from '../../application/package/ports'
 import type { ResourceCurrentAuthorityResolver } from '../../application/participants/resourceAuthorization'
@@ -1260,26 +1251,4 @@ export function createPostgresqlResourcePackageMutationSessionFactory(
     },
   }
   return Object.freeze(factory)
-}
-
-export interface PostgresqlResourcePackageAtomicApplyInput<TPackage> {
-  readonly authority: ResourceRequestContext
-  readonly actor: Actor
-  readonly package: TPackage
-  readonly previewToken: string
-  readonly decisions: readonly ResourcePackageImportDecision[]
-  readonly humanMemberMappings: readonly ResourcePackageHumanMemberMapping[]
-  readonly secretInputs: readonly ResourcePackageSecretInput[]
-  readonly mutationSessionFactory: PostgresqlResourcePackageMutationSessionFactory
-}
-
-/**
- * Lane B creates exactly one mutation session per apply, supplies its package
- * file reader, then binds that session once to the reserved PostgreSQL
- * transaction. No Resource Catalog method opens a nested transaction.
- */
-export interface PostgresqlResourcePackageAtomicApplyOrchestrator<TPackage> {
-  apply(
-    input: PostgresqlResourcePackageAtomicApplyInput<TPackage>,
-  ): Promise<PostgresqlResourcePackageApplyReceipt>
 }

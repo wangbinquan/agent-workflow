@@ -1,4 +1,1 @@
-export {
-  createLocalDevelopmentAdapterEffects,
-  type NativeAdapterRunInput,
-} from '../infrastructure/local/developmentAdapterProgram'
+export { createLocalDevelopmentAdapterEffects } from '../infrastructure/local/developmentAdapterProgram'

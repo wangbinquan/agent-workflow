@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('collaboration')
 
@@ -48,8 +47,6 @@ const reviewNodeReviewersDefinition = owner.table({
   retention: retention.business,
 })
 
-export const reviewNodeReviewers = materializeDrizzle(reviewNodeReviewersDefinition).table
-
 const taskFeedbackDefinition = owner.table({
   id: 'task_feedback',
   schemaSymbol: 'taskFeedback',
@@ -65,8 +62,6 @@ const taskFeedbackDefinition = owner.table({
   indexes: [index('idx_task_feedback_task', ['task_id', 'created_at'])],
   retention: retention.business,
 })
-
-export const taskFeedback = materializeDrizzle(taskFeedbackDefinition).table
 
 const taskQuestionsDefinition = owner.table({
   id: 'task_questions',
@@ -126,8 +121,6 @@ const taskQuestionsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const taskQuestions = materializeDrizzle(taskQuestionsDefinition).table
 
 const clarifyRoundsDefinition = owner.table({
   version: 2,
@@ -309,8 +302,6 @@ const clarifyRoundsDefinition = owner.table({
   migrationKey: ['id'],
 })
 
-export const clarifyRounds = materializeDrizzle(clarifyRoundsDefinition).table
-
 const clarifyAnswersDefinition = owner.table({
   version: 1,
   unique: [{ name: 'clarify_answers_order', columns: ['round_id', 'ordinal'], nulls: 'distinct' }],
@@ -347,8 +338,6 @@ const clarifyAnswersDefinition = owner.table({
   primaryKey: ['round_id', 'question_id', 'occurrence'],
   migrationKey: ['round_id', 'question_id', 'occurrence'],
 })
-
-export const clarifyAnswers = materializeDrizzle(clarifyAnswersDefinition).table
 
 const clarifyAnswerDraftsDefinition = owner.table({
   version: 1,
@@ -389,8 +378,6 @@ const clarifyAnswerDraftsDefinition = owner.table({
   migrationKey: ['round_id', 'question_id', 'occurrence'],
 })
 
-export const clarifyAnswerDrafts = materializeDrizzle(clarifyAnswerDraftsDefinition).table
-
 const clarifyAnswerAttributionsDefinition = owner.table({
   version: 1,
   unique: [
@@ -430,10 +417,6 @@ const clarifyAnswerAttributionsDefinition = owner.table({
   primaryKey: ['round_id', 'question_id', 'occurrence'],
   migrationKey: ['round_id', 'question_id', 'occurrence'],
 })
-
-export const clarifyAnswerAttributions = materializeDrizzle(
-  clarifyAnswerAttributionsDefinition,
-).table
 
 const collaborationGateOperationsDefinition = owner.table({
   version: 2,
@@ -721,10 +704,6 @@ const collaborationGateOperationsDefinition = owner.table({
   ],
 })
 
-export const collaborationGateOperations = materializeDrizzle(
-  collaborationGateOperationsDefinition,
-).table
-
 const taskCollaboratorsDefinition = owner.table({
   version: 2,
   unique: [],
@@ -793,8 +772,6 @@ const taskCollaboratorsDefinition = owner.table({
   },
   migrationKey: ['task_id', 'user_id', 'role'],
 })
-
-export const taskCollaborators = materializeDrizzle(taskCollaboratorsDefinition).table
 
 const docVersionsDefinition = owner.table({
   version: 2,
@@ -911,8 +888,6 @@ const docVersionsDefinition = owner.table({
   migrationKey: ['id'],
 })
 
-export const docVersions = materializeDrizzle(docVersionsDefinition).table
-
 const reviewCommentsDefinition = owner.table({
   version: 2,
   unique: [],
@@ -977,8 +952,6 @@ const reviewCommentsDefinition = owner.table({
   primaryKey: ['id'],
   migrationKey: ['id'],
 })
-
-export const reviewComments = materializeDrizzle(reviewCommentsDefinition).table
 
 const collaborationGateArtifactsDefinition = owner.table({
   version: 3,
@@ -1085,10 +1058,6 @@ const collaborationGateArtifactsDefinition = owner.table({
   },
   migrationKey: ['operation_id', 'artifact_key'],
 })
-
-export const collaborationGateArtifacts = materializeDrizzle(
-  collaborationGateArtifactsDefinition,
-).table
 
 export const schemaContribution = {
   owner: 'collaboration',

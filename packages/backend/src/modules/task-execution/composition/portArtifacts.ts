@@ -19,10 +19,7 @@ import {
   runPortArtifactPolicy,
 } from '../application/portArtifacts'
 import { createFilePortArtifactContent } from '../infrastructure/local/filePortArtifactContent'
-export {
-  requirePortArtifactContentEffects,
-  requirePortArtifactOperations,
-} from '../application/portArtifacts'
+export { requirePortArtifactOperations } from '../application/portArtifacts'
 /** RFC-526: the standalone selection's port artifact content — local archive files under an app home. */
 export { createFilePortArtifactContent }
 

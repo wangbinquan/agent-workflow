@@ -46,19 +46,6 @@ export function replayHeaders(
   return eventHeaderValue === null ? {} : { [adapter.eventHeader]: eventHeaderValue }
 }
 
-/**
- * RFC-257 出站回写占位（D1/proposal 非目标）：v1 零实现、零调用。后续回写
- * RFC 在同一 provider 注册表下实装；接口先定义以冻结抽象边界。
- */
-export interface CodeHostReportSink {
-  postMrComment(ref: { repoPath: string; mrIid: string }, body: string): Promise<void>
-  setCommitStatus(
-    ref: { repoPath: string; commitSha: string },
-    state: string,
-    description: string,
-  ): Promise<void>
-}
-
 /** provider 注册表（路径段 /webhooks/:provider/:urlToken 直接选 adapter）。 */
 export const CODE_HOST_ADAPTERS: Readonly<Record<string, CodeHostAdapter>> = {
   gitlab: gitlabAdapter,

@@ -262,5 +262,3 @@ export const INTENT_RESOURCE_TEACHING = {
     ResourceFieldsOf<IntentPayloadSchemaOf[K]>
   >
 }
-
-export type IntentResourceTeachingRegistryValue = typeof INTENT_RESOURCE_TEACHING

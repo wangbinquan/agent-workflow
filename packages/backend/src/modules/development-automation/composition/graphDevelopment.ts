@@ -272,4 +272,3 @@ export function composeGraphDevelopment(input: {
   }
   return graph
 }
-export type GraphDevelopment = ReturnType<typeof composeGraphDevelopment>

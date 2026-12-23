@@ -12,7 +12,7 @@ import {
   type ScheduledTaskOperations,
 } from './scheduledTasks'
 
-export const SCHEDULE_FIRE_CONCURRENCY = 4 // actual parallel launches
+// actual parallel launches
 export const SCHEDULE_MAX_IN_FLIGHT = 32 // R2-a: dispatched-but-not-done cap = backlog bound
 export const DEFAULT_MAX_CONSECUTIVE_FAILURES = 10
 

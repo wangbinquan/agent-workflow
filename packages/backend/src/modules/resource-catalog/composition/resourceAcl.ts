@@ -7,7 +7,6 @@ import type {
 } from '@agent-workflow/shared'
 import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { DbTxSync } from '@/platform/persistence/sqlite/txSync'
 import { assertNotBuiltin } from '../domain/systemResources'
 import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import {
@@ -25,8 +24,6 @@ import { createResourceAuthorizationApplication } from '../application/resourceA
 import type { ResourceAuthorizationApplication } from '../application/resourceAuthorization'
 import {
   canGovernAccess,
-  canViewAccess,
-  resolveAccessFrom,
   resolveResourceAccess,
   resourceAclAudienceAuthority,
   type AclRow,
@@ -35,7 +32,6 @@ import {
 import { createResourceAclReadPort } from '../infrastructure/aclReadRepository'
 import { createResourceGrantReadPort } from '../infrastructure/resourceVisibility'
 import { createResourceAclMutationPort } from '../infrastructure/resourceAclRepository'
-import { loadGrantLevelInTx } from '../infrastructure/sqliteResourceGrantRepository'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 
 // RFC-383: bootstrap route persistence consumes the same audience projection through composition.
@@ -111,23 +107,6 @@ export function resolveResourceAccessFor(
   return applicationsFor(db).authorization.resolveResourceAccessFor(actor, type, row)
 }
 
-export function resolveResourceAccessForInTx(
-  tx: DbTxSync,
-  actor: Actor,
-  type: AclResourceType,
-  row: AclRow,
-): ResourceAccess {
-  const authority = resourceAclAudienceAuthority(actor)
-  return resolveAccessFrom(
-    authority,
-    actor.user.id,
-    row,
-    authority.bypass || !authority.private
-      ? null
-      : loadGrantLevelInTx(tx, type, row.id, actor.user.id),
-  )
-}
-
 export function canViewResource(
   db: PersistenceDb,
   actor: Actor,
@@ -135,15 +114,6 @@ export function canViewResource(
   row: AclRow,
 ): Promise<boolean> {
   return applicationsFor(db).authorization.canViewResource(actor, type, row)
-}
-
-export function canViewResourceInTx(
-  tx: DbTxSync,
-  actor: Actor,
-  type: AclResourceType,
-  row: AclRow,
-): boolean {
-  return canViewAccess(resolveResourceAccessForInTx(tx, actor, type, row))
 }
 
 export function canEditResource(

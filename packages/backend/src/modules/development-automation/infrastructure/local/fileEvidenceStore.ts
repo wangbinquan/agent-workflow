@@ -25,7 +25,6 @@ import {
 import { dirname, join } from 'node:path'
 import { ulid } from 'ulid'
 import type { EvidenceBudget, EvidenceBundleRecord, EvidenceEntry } from '../../domain/evidence'
-export type { EvidenceBudget, EvidenceBundleRecord, EvidenceEntry } from '../../domain/evidence'
 
 function assertSafeRelPath(relPath: string): void {
   if (relPath.length === 0 || relPath.length > 4096) throw new Error(`unsafe path: ${relPath}`)

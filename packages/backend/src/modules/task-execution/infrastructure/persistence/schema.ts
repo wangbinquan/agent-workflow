@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('task-execution')
 
@@ -57,8 +56,6 @@ const hostedExecutionBindingsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const hostedExecutionBindings = materializeDrizzle(hostedExecutionBindingsDefinition).table
-
 const hostedExecutionEventsDefinition = owner.table({
   id: 'hosted_execution_events',
   schemaSymbol: 'hostedExecutionEvents',
@@ -84,8 +81,6 @@ const hostedExecutionEventsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const hostedExecutionEvents = materializeDrizzle(hostedExecutionEventsDefinition).table
-
 const nodeExecutionEventSourcesDefinition = owner.table({
   id: 'node_execution_event_sources',
   schemaSymbol: 'nodeExecutionEventSources',
@@ -104,10 +99,6 @@ const nodeExecutionEventSourcesDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const nodeExecutionEventSources = materializeDrizzle(
-  nodeExecutionEventSourcesDefinition,
-).table
 
 const nodeRunEventsDefinition = owner.table({
   id: 'node_run_events',
@@ -147,8 +138,6 @@ const nodeRunEventsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const nodeRunEvents = materializeDrizzle(nodeRunEventsDefinition).table
-
 const nodeRunSeqAllocationsDefinition = owner.table({
   id: 'node_run_seq_allocations',
   schemaSymbol: 'nodeRunSeqAllocations',
@@ -160,8 +149,6 @@ const nodeRunSeqAllocationsDefinition = owner.table({
   },
   retention: retention.business,
 })
-
-export const nodeRunSeqAllocations = materializeDrizzle(nodeRunSeqAllocationsDefinition).table
 
 const hostedRecoveryRequestsDefinition = owner.table({
   id: 'hosted_recovery_requests',
@@ -195,8 +182,6 @@ const hostedRecoveryRequestsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const hostedRecoveryRequests = materializeDrizzle(hostedRecoveryRequestsDefinition).table
-
 const reactionExecutionAdmissionsDefinition = owner.table({
   id: 'reaction_execution_admissions',
   schemaSymbol: 'reactionExecutionAdmissions',
@@ -221,10 +206,6 @@ const reactionExecutionAdmissionsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const reactionExecutionAdmissions = materializeDrizzle(
-  reactionExecutionAdmissionsDefinition,
-).table
-
 const taskArchiveAuditDefinition = owner.table({
   id: 'task_archive_audit',
   schemaSymbol: 'taskArchiveAudit',
@@ -242,8 +223,6 @@ const taskArchiveAuditDefinition = owner.table({
   indexes: [index('idx_task_archive_audit_created', ['created_at'])],
   retention: retention.operational,
 })
-
-export const taskArchiveAudit = materializeDrizzle(taskArchiveAuditDefinition).table
 
 const taskExecutionEffectAttemptsDefinition = owner.table({
   id: 'task_execution_effect_attempts',
@@ -358,10 +337,6 @@ const taskExecutionEffectAttemptsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const taskExecutionEffectAttempts = materializeDrizzle(
-  taskExecutionEffectAttemptsDefinition,
-).table
-
 const taskExecutionEffectFencesDefinition = owner.table({
   id: 'task_execution_effect_fences',
   schemaSymbol: 'taskExecutionEffectFences',
@@ -399,10 +374,6 @@ const taskExecutionEffectFencesDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const taskExecutionEffectFences = materializeDrizzle(
-  taskExecutionEffectFencesDefinition,
-).table
 
 const taskExecutionEffectsDefinition = owner.table({
   id: 'task_execution_effects',
@@ -514,8 +485,6 @@ const taskExecutionEffectsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const taskExecutionEffects = materializeDrizzle(taskExecutionEffectsDefinition).table
-
 const taskExecutionIntentsDefinition = owner.table({
   id: 'task_execution_intents',
   schemaSymbol: 'taskExecutionIntents',
@@ -625,8 +594,6 @@ const taskExecutionIntentsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const taskExecutionIntents = materializeDrizzle(taskExecutionIntentsDefinition).table
 
 const taskExecutionLineageOperationRecordsDefinition = owner.table({
   id: 'task_execution_lineage_operation_records',
@@ -761,10 +728,6 @@ const taskExecutionLineageOperationRecordsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const taskExecutionLineageOperationRecords = materializeDrizzle(
-  taskExecutionLineageOperationRecordsDefinition,
-).table
-
 const taskExecutionMaintenanceClaimsDefinition = owner.table({
   id: 'task_execution_maintenance_claims',
   schemaSymbol: 'taskExecutionMaintenanceClaims',
@@ -825,10 +788,6 @@ const taskExecutionMaintenanceClaimsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const taskExecutionMaintenanceClaims = materializeDrizzle(
-  taskExecutionMaintenanceClaimsDefinition,
-).table
-
 const taskExecutionMaintenanceMembersDefinition = owner.table({
   id: 'task_execution_maintenance_members',
   schemaSymbol: 'taskExecutionMaintenanceMembers',
@@ -862,10 +821,6 @@ const taskExecutionMaintenanceMembersDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const taskExecutionMaintenanceMembers = materializeDrizzle(
-  taskExecutionMaintenanceMembersDefinition,
-).table
 
 const taskExecutionOwnersDefinition = owner.table({
   id: 'task_execution_owners',
@@ -909,8 +864,6 @@ const taskExecutionOwnersDefinition = owner.table({
   retention: retention.business,
 })
 
-export const taskExecutionOwners = materializeDrizzle(taskExecutionOwnersDefinition).table
-
 const taskNodeClarifyDirectivesDefinition = owner.table({
   id: 'task_node_clarify_directives',
   schemaSymbol: 'taskNodeClarifyDirectives',
@@ -936,10 +889,6 @@ const taskNodeClarifyDirectivesDefinition = owner.table({
   indexes: [index('idx_task_node_clarify_directives_task', ['task_id'])],
   retention: retention.business,
 })
-
-export const taskNodeClarifyDirectives = materializeDrizzle(
-  taskNodeClarifyDirectivesDefinition,
-).table
 
 const taskWorkspacePreparationsDefinition = owner.table({
   id: 'task_workspace_preparations',
@@ -970,10 +919,6 @@ const taskWorkspacePreparationsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const taskWorkspacePreparations = materializeDrizzle(
-  taskWorkspacePreparationsDefinition,
-).table
-
 const taskSpaceNodesDefinition = owner.table({
   id: 'task_space_nodes',
   schemaSymbol: 'taskSpaceNodes',
@@ -997,8 +942,6 @@ const taskSpaceNodesDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const taskSpaceNodes = materializeDrizzle(taskSpaceNodesDefinition).table
 
 const workgroupAssignmentsDefinition = owner.table({
   id: 'workgroup_assignments',
@@ -1049,8 +992,6 @@ const workgroupAssignmentsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const workgroupAssignments = materializeDrizzle(workgroupAssignmentsDefinition).table
-
 const workgroupMemberCursorsDefinition = owner.table({
   id: 'workgroup_member_cursors',
   schemaSymbol: 'workgroupMemberCursors',
@@ -1068,8 +1009,6 @@ const workgroupMemberCursorsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const workgroupMemberCursors = materializeDrizzle(workgroupMemberCursorsDefinition).table
 
 const workgroupMessagesDefinition = owner.table({
   id: 'workgroup_messages',
@@ -1110,8 +1049,6 @@ const workgroupMessagesDefinition = owner.table({
   indexes: [index('idx_wg_msg_task', ['task_id', 'id'])],
   retention: retention.business,
 })
-
-export const workgroupMessages = materializeDrizzle(workgroupMessagesDefinition).table
 
 const tasksDefinition = owner.table({
   version: 2,
@@ -1361,8 +1298,6 @@ const tasksDefinition = owner.table({
   migrationKey: ['id'],
 })
 
-export const tasks = materializeDrizzle(tasksDefinition).table
-
 const taskDefinitionsDefinition = owner.table({
   version: 1,
   unique: [],
@@ -1459,8 +1394,6 @@ const taskDefinitionsDefinition = owner.table({
   primaryKey: ['task_id'],
   migrationKey: ['task_id'],
 })
-
-export const taskDefinitions = materializeDrizzle(taskDefinitionsDefinition).table
 
 const taskLaunchContextsDefinition = owner.table({
   version: 1,
@@ -1593,8 +1526,6 @@ const taskLaunchContextsDefinition = owner.table({
   migrationKey: ['task_id'],
 })
 
-export const taskLaunchContexts = materializeDrizzle(taskLaunchContextsDefinition).table
-
 const taskWorkspacesDefinition = owner.table({
   version: 1,
   unique: [],
@@ -1654,8 +1585,6 @@ const taskWorkspacesDefinition = owner.table({
   primaryKey: ['task_id'],
   migrationKey: ['task_id'],
 })
-
-export const taskWorkspaces = materializeDrizzle(taskWorkspacesDefinition).table
 
 const taskRepositoryMountsDefinition = owner.table({
   version: 1,
@@ -1894,8 +1823,6 @@ const taskRepositoryMountsDefinition = owner.table({
   migrationKey: ['task_id', 'repo_key'],
 })
 
-export const taskRepositoryMounts = materializeDrizzle(taskRepositoryMountsDefinition).table
-
 const taskExecutionGenerationsDefinition = owner.table({
   version: 1,
   unique: [
@@ -1936,8 +1863,6 @@ const taskExecutionGenerationsDefinition = owner.table({
   primaryKey: ['task_id', 'generation_seq'],
   migrationKey: ['task_id', 'generation_seq'],
 })
-
-export const taskExecutionGenerations = materializeDrizzle(taskExecutionGenerationsDefinition).table
 
 const nodeRunsDefinition = owner.table({
   version: 1,
@@ -2209,8 +2134,6 @@ const nodeRunsDefinition = owner.table({
   migrationKey: ['id'],
 })
 
-export const nodeRuns = materializeDrizzle(nodeRunsDefinition).table
-
 const nodeRunSelectionsDefinition = owner.table({
   version: 1,
   unique: [],
@@ -2265,8 +2188,6 @@ const nodeRunSelectionsDefinition = owner.table({
   primaryKey: ['task_id', 'slot_key'],
   migrationKey: ['task_id', 'slot_key'],
 })
-
-export const nodeRunSelections = materializeDrizzle(nodeRunSelectionsDefinition).table
 
 const nodeRunInputsDefinition = owner.table({
   version: 1,
@@ -2396,8 +2317,6 @@ const nodeRunInputsDefinition = owner.table({
   migrationKey: ['consumer_run_id', 'ordinal'],
 })
 
-export const nodeRunInputs = materializeDrizzle(nodeRunInputsDefinition).table
-
 const nodeRunConfigsDefinition = owner.table({
   version: 1,
   unique: [],
@@ -2441,8 +2360,6 @@ const nodeRunConfigsDefinition = owner.table({
   primaryKey: ['node_run_id'],
   migrationKey: ['node_run_id'],
 })
-
-export const nodeRunConfigs = materializeDrizzle(nodeRunConfigsDefinition).table
 
 const nodeRunRuntimeStatesDefinition = owner.table({
   version: 1,
@@ -2490,8 +2407,6 @@ const nodeRunRuntimeStatesDefinition = owner.table({
   migrationKey: ['node_run_id'],
 })
 
-export const nodeRunRuntimeStates = materializeDrizzle(nodeRunRuntimeStatesDefinition).table
-
 const nodeRunResultsDefinition = owner.table({
   version: 1,
   unique: [],
@@ -2530,8 +2445,6 @@ const nodeRunResultsDefinition = owner.table({
   primaryKey: ['node_run_id'],
   migrationKey: ['node_run_id'],
 })
-
-export const nodeRunResults = materializeDrizzle(nodeRunResultsDefinition).table
 
 const nodeRunRepoCheckpointsDefinition = owner.table({
   version: 1,
@@ -2589,8 +2502,6 @@ const nodeRunRepoCheckpointsDefinition = owner.table({
   migrationKey: ['node_run_id', 'repo_key'],
 })
 
-export const nodeRunRepoCheckpoints = materializeDrizzle(nodeRunRepoCheckpointsDefinition).table
-
 const executionLegacyEvidenceDefinition = owner.table({
   version: 1,
   unique: [],
@@ -2629,8 +2540,6 @@ const executionLegacyEvidenceDefinition = owner.table({
   primaryKey: ['record_kind', 'record_id', 'source_contract'],
   migrationKey: ['record_kind', 'record_id', 'source_contract'],
 })
-
-export const executionLegacyEvidence = materializeDrizzle(executionLegacyEvidenceDefinition).table
 
 const workgroupTaskStateDefinition = owner.table({
   version: 2,
@@ -2675,8 +2584,6 @@ const workgroupTaskStateDefinition = owner.table({
   primaryKey: ['task_id'],
   migrationKey: ['task_id'],
 })
-
-export const workgroupTaskState = materializeDrizzle(workgroupTaskStateDefinition).table
 
 const runtimeSessionLeasesDefinition = owner.table({
   version: 2,
@@ -2787,8 +2694,6 @@ const runtimeSessionLeasesDefinition = owner.table({
   migrationKey: ['protocol', 'session_id'],
 })
 
-export const runtimeSessionLeases = materializeDrizzle(runtimeSessionLeasesDefinition).table
-
 const nodeRunOutputsDefinition = owner.table({
   version: 2,
   unique: [],
@@ -2828,8 +2733,6 @@ const nodeRunOutputsDefinition = owner.table({
   migrationKey: ['node_run_id', 'port_name'],
 })
 
-export const nodeRunOutputs = materializeDrizzle(nodeRunOutputsDefinition).table
-
 const hostedTaskArtifactsDefinition = owner.table({
   version: 2,
   unique: [],
@@ -2857,8 +2760,6 @@ const hostedTaskArtifactsDefinition = owner.table({
   primaryKey: ['reference'],
   migrationKey: ['reference'],
 })
-
-export const hostedTaskArtifacts = materializeDrizzle(hostedTaskArtifactsDefinition).table
 
 const hostedNodeEventArchivesDefinition = owner.table({
   version: 2,
@@ -2973,8 +2874,6 @@ const hostedNodeEventArchivesDefinition = owner.table({
   migrationKey: ['id'],
 })
 
-export const hostedNodeEventArchives = materializeDrizzle(hostedNodeEventArchivesDefinition).table
-
 const hostedTaskArchiveEntriesDefinition = owner.table({
   version: 2,
   unique: [],
@@ -3007,8 +2906,6 @@ const hostedTaskArchiveEntriesDefinition = owner.table({
   primaryKey: ['path'],
   migrationKey: ['path'],
 })
-
-export const hostedTaskArchiveEntries = materializeDrizzle(hostedTaskArchiveEntriesDefinition).table
 
 const hostedTaskArchiveEntryPartsDefinition = owner.table({
   version: 1,
@@ -3056,10 +2953,6 @@ const hostedTaskArchiveEntryPartsDefinition = owner.table({
   migrationKey: ['path', 'ordinal'],
 })
 
-export const hostedTaskArchiveEntryParts = materializeDrizzle(
-  hostedTaskArchiveEntryPartsDefinition,
-).table
-
 const lifecycleAlertsDefinition = owner.table({
   id: 'lifecycle_alerts',
   schemaSymbol: 'lifecycleAlerts',
@@ -3084,8 +2977,6 @@ const lifecycleAlertsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const lifecycleAlerts = materializeDrizzle(lifecycleAlertsDefinition).table
-
 const lifecycleRepairAuditDefinition = owner.table({
   id: 'lifecycle_repair_audit',
   schemaSymbol: 'lifecycleRepairAudit',
@@ -3109,8 +3000,6 @@ const lifecycleRepairAuditDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const lifecycleRepairAudit = materializeDrizzle(lifecycleRepairAuditDefinition).table
 
 // A versioned aggregate. Each command atomically appends its immutable
 // revisions/receipts and advances the current pointers with a compare-and-swap.
@@ -3143,7 +3032,6 @@ const workflowEvaluationsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-export const workflowEvaluations = materializeDrizzle(workflowEvaluationsDefinition).table
 
 export const schemaContribution = {
   owner: 'task-execution',

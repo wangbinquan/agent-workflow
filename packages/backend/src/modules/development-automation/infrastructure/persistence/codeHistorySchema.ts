@@ -2,7 +2,6 @@
 // The persistence owner stays `code-capability/history`: it is part of every published schema-history version (contract
 // digest), not a module path. `tests/architecture/tableOwnership.ts` maps it to development-automation.
 import { column as c, defineContribution } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 import { historyQuerySchemaContribution } from './codeHistoryQuerySchema'
 
 const historyOwner = defineContribution('code-capability/history')
@@ -43,8 +42,6 @@ const codeHistoryArchivesDefinition = historyOwner.table({
   primaryKey: ['id'],
   migrationKey: ['id'],
 })
-
-export const codeHistoryArchives = materializeDrizzle(codeHistoryArchivesDefinition).table
 
 const codeHistoryIdIndexDefinition = historyOwner.table({
   version: 1,
@@ -91,8 +88,6 @@ const codeHistoryIdIndexDefinition = historyOwner.table({
   primaryKey: ['source_table', 'original_id', 'source_contract'],
   migrationKey: ['source_table', 'original_id', 'source_contract'],
 })
-
-export const codeHistoryIdIndex = materializeDrizzle(codeHistoryIdIndexDefinition).table
 
 export const codeHistorySchemaContribution = {
   owner: 'code-capability/history',

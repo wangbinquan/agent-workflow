@@ -6,7 +6,6 @@ import {
   index,
   retention,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 import type { SchemaExpression } from '@/platform/persistence/schema/expressions'
 
 const owner = defineContribution('code-capability/history')
@@ -289,17 +288,6 @@ const metricPrefixesDefinition = owner.table({
   foreignKeys: [buildForeignKey('code_history_metric_prefixes')],
   retention: retention.operational,
 })
-
-export const codeHistoryQueryStates = materializeDrizzle(statesDefinition).table
-export const codeHistoryQueryBuilds = materializeDrizzle(buildsDefinition).table
-export const codeHistoryQueryRecords = materializeDrizzle(recordsDefinition).table
-export const codeHistoryQueryWorkItems = materializeDrizzle(workItemsDefinition).table
-export const codeHistoryQueryRounds = materializeDrizzle(roundsDefinition).table
-export const codeHistoryQueryStages = materializeDrizzle(stagesDefinition).table
-export const codeHistoryQueryAttempts = materializeDrizzle(attemptsDefinition).table
-export const codeHistoryQueryDeliveries = materializeDrizzle(deliveriesDefinition).table
-export const codeHistoryMetricTotals = materializeDrizzle(metricTotalsDefinition).table
-export const codeHistoryMetricPrefixes = materializeDrizzle(metricPrefixesDefinition).table
 
 export const historyQuerySchemaContribution = owner.contribution([
   statesDefinition,

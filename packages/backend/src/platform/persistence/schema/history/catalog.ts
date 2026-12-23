@@ -14,7 +14,7 @@ import { postgresqlHistoryConnection, type HistoryConnection } from './connectio
 import { SchemaHistoryError, type HistoryPlanArtifact } from './types'
 import type { HistoryCatalog, PostgresqlCatalogArtifact } from './catalogModel'
 export { sortHistoryCatalog } from './catalogModel'
-export type { CatalogEntry, HistoryCatalog, PostgresqlCatalogArtifact } from './catalogModel'
+export type { HistoryCatalog, PostgresqlCatalogArtifact } from './catalogModel'
 
 export function verifyPostgresqlCatalogArtifact(
   artifact: PostgresqlCatalogArtifact,

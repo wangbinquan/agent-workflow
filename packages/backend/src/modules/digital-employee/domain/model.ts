@@ -32,8 +32,6 @@ export const localizedTextSchema = z
   })
   .strict()
 
-export type LocalizedText = z.infer<typeof localizedTextSchema>
-
 export const exactResourceRefSchema = z
   .object({
     id: z.string().min(1).check(utf16MaxLength(200)),
@@ -76,8 +74,6 @@ export const laneAdapterPurposeSchema = z.enum([
   'pipeline-classifier',
   'approval-gateway',
 ])
-
-export type LaneAdapterPurpose = z.infer<typeof laneAdapterPurposeSchema>
 
 export const laneAdapterBindingSchema = z
   .object({
@@ -129,8 +125,6 @@ export const dispatchRouteDefinitionsSchema = z
       })
     }
   })
-
-export type DispatchRouteDefinition = z.infer<typeof dispatchRouteDefinitionSchema>
 
 export const orderedDispatchRouteSchema = z
   .object({
@@ -244,8 +238,6 @@ export const laneAdapterSlotSchema = z
   })
   .strict()
 
-export type LaneAdapterSlot = z.infer<typeof laneAdapterSlotSchema>
-
 const responsibilityLaneSchema = z
   .object({
     laneId: machineIdSchema,
@@ -343,7 +335,6 @@ export const employeeAuthoringManifestSchema = z
   .strict()
 
 export type EmployeeAuthoringManifest = z.infer<typeof employeeAuthoringManifestSchema>
-export type WorkIngressDefinition = EmployeeAuthoringManifest['workIngresses'][number]
 export type WorkItemDefinition = EmployeeAuthoringManifest['workItems'][number]
 
 export const workContractSchema = z
@@ -917,8 +908,6 @@ export const toolAuthoringImplementationSchema = z.discriminatedUnion('kind', [
   workflowToolImplementationSchema,
   programToolAuthoringSchema,
 ])
-
-export type ToolAuthoringImplementation = z.infer<typeof toolAuthoringImplementationSchema>
 
 const dispatchRouteRefsSchema = z
   .array(z.union([machineIdSchema, z.literal('*')]))

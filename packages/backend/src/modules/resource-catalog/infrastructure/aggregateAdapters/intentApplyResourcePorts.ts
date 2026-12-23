@@ -25,12 +25,6 @@ import type {
   IntentSkillPublication as PostgresqlIntentSkillStageResult,
   IntentSkillArtifactOwner as PostgresqlIntentSkillArtifactLifecycle,
 } from '../../application/intent/artifactOwners'
-export type {
-  IntentPluginPublication as PostgresqlIntentPluginInstallResult,
-  IntentPluginArtifactOwner as PostgresqlIntentPluginArtifactLifecycle,
-  IntentSkillPublication as PostgresqlIntentSkillStageResult,
-  IntentSkillArtifactOwner as PostgresqlIntentSkillArtifactLifecycle,
-} from '../../application/intent/artifactOwners'
 import { withAgentSidecarsFrom } from '../../domain/agentSidecarBackfill'
 
 import { eq } from 'drizzle-orm'

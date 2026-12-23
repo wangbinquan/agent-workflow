@@ -217,11 +217,6 @@ async function resolveCallTarget(
   return visible[0] ?? null
 }
 
-export interface ExportGateOptions {
-  /** 体积上限（四维）。缺省用技能 zip 的那套。 */
-  limits?: { entries: number; perFileBytes: number; totalBytes: number; depth: number }
-}
-
 /**
  * 遍历闭包并跑前两道门（可见性 / 同名重复）。特权门与体积门需要序列化后的内容，
  * 由 `assertPrivilegedNodesExportable` / 序列化段各自负责。

@@ -49,15 +49,6 @@ function sqliteCode(candidate: ErrorLike): string | undefined {
     : undefined
 }
 
-/** The first SQLite code in an Error.cause chain, when one is present. */
-export function sqliteWriteErrorCode(error: unknown): string | undefined {
-  for (const candidate of errorChain(error)) {
-    const code = sqliteCode(candidate)
-    if (code !== undefined) return code
-  }
-  return undefined
-}
-
 /** A retryable writer-concurrency code, including SQLite extended codes. */
 export function retryableSqliteWriteErrorCode(error: unknown): string | undefined {
   for (const candidate of errorChain(error)) {

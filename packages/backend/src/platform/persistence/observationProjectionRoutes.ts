@@ -31,22 +31,6 @@ const paths: Readonly<Record<string, Readonly<Record<string, readonly string[]>>
   },
 }
 export const observationDocumentRoutePaths = (source: string) => paths[source] ?? {}
-export function originalObservationRoute(
-  source: string,
-  row: Readonly<Record<string, string | null>>,
-) {
-  if (!row.document) return row
-  const document: unknown = JSON.parse(row.document),
-    route: Record<string, string | null> = { ...row }
-  delete route.document
-  for (const [name, path] of Object.entries(observationDocumentRoutePaths(source))) {
-    let value = document
-    for (const member of path)
-      value = value && typeof value === 'object' ? (value as Record<string, unknown>)[member] : null
-    route[name] = typeof value === 'string' ? value : null
-  }
-  return route
-}
 export function observationDocumentRouteSQL(
   source: string,
   row: 'OLD' | 'NEW',

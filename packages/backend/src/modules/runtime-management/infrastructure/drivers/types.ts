@@ -8,14 +8,8 @@ import type { NativeSkillContent } from '@/modules/resource-catalog/public/types
 // static capability declaration) lives in runtime-management; re-exported so the drivers' imports stay put.
 export type {
   NormalizedEventKind,
-  TerminalResultObservation,
-  SystemAgentOutputEvidence,
-  DeclaredRuntimeCapabilities,
-  StartupInventory,
   NormalizedTokenDelta,
-  PersistedEventKind,
   NormalizedEvent,
-  NormalizedEventData,
   SystemEventObservation,
 } from '../../application/ports/agentObservations'
 export type {
@@ -108,10 +102,6 @@ export interface RenderedInjectionV1 {
   declared: DeclaredManifestV1
 }
 
-// RFC-487: the native skill content record is produced by Resource Catalog and declared there (`NativeSkillContent`,
-// `SkillSource` re-exported so the drivers' imports stay put). The driver side adds the revision re-read that the local
-// material compiler fills for dispatch fencing; Resource Catalog's public contract stays data-only.
-export type { SkillSource } from '@/modules/resource-catalog/public/types'
 export interface ResolvedSkill extends NativeSkillContent {
   /** Re-read the owning row at both sides of the filesystem snapshot. */
   readContentVersion?: () => Promise<number>

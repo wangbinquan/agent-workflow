@@ -14,8 +14,6 @@ import { mountCrewStationEventRoutes } from '../inbound/http/crewstationEvents'
 import { createCrewStationEventInbox } from '../infrastructure/crewstation/eventInbox'
 import { validateCrewStationEventSources } from '../infrastructure/crewstation/eventContract'
 
-export type { CrewStationEventPublisher } from '../application/crewStationEventIngress'
-
 /** What the hosted assembly wires: the public delivery route and the background worker. */
 export interface CrewStationEventIngress {
   /** Mount `POST /integrations/crewstation/events` among the public routes (before authentication). */

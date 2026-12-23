@@ -23,7 +23,6 @@ import type {
 export type {
   TerminalWorkspacePruneCandidate,
   TerminalWorkspacePrunePolicy,
-  TerminalWorkspacePruneDecision,
 } from '../domain/terminalWorkspacePrune'
 
 const lifecycleLog = createLogger('lifecycle')

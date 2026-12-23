@@ -6,10 +6,8 @@
 // evaluator 对 unknown/stale 得 indeterminate（factCell.ts），前一条规则
 // indeterminate 时禁止落到后续 fallback。
 
-import { z } from 'zod'
-
 import { canonicalDigest } from './canonicalJson'
-import { evaluateCell, factCellSchema, type FactCell, type TriState } from './factCell'
+import { evaluateCell, type FactCell, type TriState } from './factCell'
 import type { FactPredicate } from './predicate'
 
 export type FactValueType = 'enum' | 'string-set' | 'number' | 'boolean'
@@ -195,57 +193,6 @@ export interface MissionFactSnapshot {
   readonly cells: Readonly<Record<string, FactCell<FactCellValue>>>
   readonly digest: string
 }
-
-const cellValueSchema = z.union([z.string(), z.number().finite(), z.boolean(), z.array(z.string())])
-
-export const missionFactSnapshotSchema = z
-  .object({
-    schemaVersion: z.literal(1),
-    missionRevision: z.number().int().nonnegative(),
-    capturedAt: z.string().datetime({ offset: true }),
-    cells: z.record(z.string(), factCellSchema(cellValueSchema)),
-    digest: z.string().regex(/^[0-9a-f]{64}$/),
-  })
-  .strict()
-  .superRefine((snapshot, ctx) => {
-    for (const [id, cell] of Object.entries(snapshot.cells)) {
-      // `__` 前缀是行投影的内部命名空间（如 `__mr.headSha`）：不进 closed
-      // catalog、predicate 也读不到（catalog 查无此 id ⇒ indeterminate）。
-      if (id.startsWith('__')) continue
-      const spec = CATALOG_BY_ID.get(id)
-      if (spec === undefined) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `fact '${id}' is not in the closed catalog`,
-          path: ['cells', id],
-        })
-        continue
-      }
-      if (cell.state !== 'known') continue
-      const value = cell.value
-      const typeOk =
-        (spec.type === 'enum' && typeof value === 'string') ||
-        (spec.type === 'string-set' && Array.isArray(value)) ||
-        (spec.type === 'number' && typeof value === 'number') ||
-        (spec.type === 'boolean' && typeof value === 'boolean')
-      if (!typeOk) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `fact '${id}' value does not match catalog type '${spec.type}'`,
-          path: ['cells', id],
-        })
-      }
-      if (spec.type === 'enum' && typeof value === 'string' && spec.vocabulary !== null) {
-        if (!spec.vocabulary.includes(value)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: `fact '${id}' value '${value}' outside closed vocabulary`,
-            path: ['cells', id],
-          })
-        }
-      }
-    }
-  })
 
 /**
  * snapshot 构造。digest 是**内容寻址**：只覆盖 cells——capturedAt 与

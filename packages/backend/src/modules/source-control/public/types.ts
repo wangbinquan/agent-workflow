@@ -225,24 +225,9 @@ export type {
 } from '../application/ports/repositoryGitWorkspace'
 
 /** RFC-475 — the workspace change publication's closed contract (the caller supplies the message author, write lock and logger). */
-export type {
-  RepositoryPublicationLogFields,
-  RepositoryPublicationLogger,
-  WorkspaceChangeMessage,
-  WorkspaceChangeMessageAuthor,
-  WorkspaceChangeMessageContext,
-  WorkspaceChangePublicationRequest,
-  WorkspaceChangePublicationResult,
-  WorkspaceChangeRepairContext,
-  WorkspaceWriteLease,
-  WorkspaceWriteLock,
-} from '../application/ports/workspaceChangePublication'
+export type { WorkspaceChangeMessage } from '../application/ports/workspaceChangePublication'
 
-export type {
-  MergeConflictType,
-  MergeConflictEntry,
-  MergeConflictManifest,
-} from '../domain/isolationConflict'
+export type { MergeConflictManifest } from '../domain/isolationConflict'
 
 export type { ConflictMergeWorkspaceEffects } from '../application/ports/conflictMergeWorkspaceEffects'
 
@@ -273,12 +258,6 @@ export interface ConflictMergeParticipant {
   }): Promise<FinishConflictMergeResult>
   discard(input: { readonly workspacePath: WorkspaceRef }): void | Promise<void>
 }
-
-// RFC-724 (RFC-294 W5 step one): what the reclamation participant reads of a task workspace and its mounts.
-export type {
-  TaskWorkspaceReclamationMount,
-  TaskWorkspaceReclamationTarget,
-} from '../application/ports/workspaceMaintenance'
 
 /** Complete content family for the maintenance Worker; a hosted worker must
  * not fall back to the service container's filesystem during cold recovery. RFC-724: one filesystem serves Source

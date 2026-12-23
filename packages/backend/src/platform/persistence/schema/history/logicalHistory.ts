@@ -64,22 +64,6 @@ export async function loadPostgresqlMigrationHistory(input: {
     },
   }
 }
-export async function verifyPostgresqlMigrationHistory(input: {
-  headContract: LogicalSchemaContract
-  plan: PostgresqlSchemaPlan
-  migrationsFolder?: string
-  schemaHistory: SchemaHistoryRuntime
-}): Promise<void> {
-  const history = await loadPostgresqlMigrationHistory(input)
-  if (
-    !history.versions.some(
-      (version) =>
-        version.plan.digest === input.plan.digest &&
-        version.contract.digest === input.plan.contractDigest,
-    )
-  )
-    throw new Error('epoch2-logical-copy-head-mismatch')
-}
 
 export async function recordedLiveLogicalContract(
   digest: string,

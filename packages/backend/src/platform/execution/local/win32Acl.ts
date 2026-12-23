@@ -11,8 +11,7 @@
 //
 // If the ACL tools are unavailable or their output cannot be parsed, the check
 // returns a legible failure instead of treating privacy as proven.
-import { spawn, spawnSync } from 'node:child_process'
-import { readFileSync, unlinkSync } from 'node:fs'
+import { spawn } from 'node:child_process'
 import { readFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -251,41 +250,3 @@ export async function sealDirectoryOwnerOnly(dirPath: string): Promise<FileTrust
 }
 
 // --- sync runners (for the sync control-ACK path) ---------------------------
-
-function runSync(cmd: string, args: string[]): { code: number | null; stdout: string } {
-  const r = spawnSync(cmd, args, { windowsHide: true, encoding: 'utf8', timeout: 10_000 })
-  return { code: r.status, stdout: r.stdout ?? '' }
-}
-
-export function getCurrentUserSidSync(): string | null {
-  if (cachedUserSid !== undefined) return cachedUserSid
-  const { code, stdout } = runSync(WHOAMI, ['/user', '/fo', 'csv', '/nh'])
-  cachedUserSid = code === 0 ? parseWhoamiSid(stdout) : null
-  return cachedUserSid
-}
-
-export function readFileDaclSddlSync(path: string): string | null {
-  const sink = sinkPath()
-  try {
-    const { code } = runSync(ICACLS, [path, '/save', sink])
-    if (code !== 0) return null
-    const text = readFileSync(sink, 'utf16le')
-    return daclFromSaveText(text, path)
-  } catch {
-    return null
-  } finally {
-    try {
-      unlinkSync(sink)
-    } catch {
-      /* best effort */
-    }
-  }
-}
-
-/** Sync privacy verdict for a file on win32 (see `verifyDaclPrivate`). */
-export function assertWindowsFilePrivateSync(path: string): FileTrustVerdict {
-  const userSid = getCurrentUserSidSync()
-  if (userSid === null) return deny('platform-unsupported')
-  const dacl = readFileDaclSddlSync(path)
-  return verifyDaclPrivate(userSid, dacl)
-}

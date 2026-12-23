@@ -1,7 +1,2 @@
 // Schema-only composition exit for the live registry.
-export {
-  schemaContribution,
-  contentObjects,
-  contentBytes,
-  contentPublications,
-} from '../infrastructure/persistence/schema'
+export { schemaContribution } from '../infrastructure/persistence/schema'

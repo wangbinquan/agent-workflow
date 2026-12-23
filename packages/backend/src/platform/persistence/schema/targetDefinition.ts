@@ -1,16 +1,8 @@
 // Shared schema expressions and NULL-semantics metadata; migration lookup stays explicit.
-import type { SchemaContribution, TableDefinition } from './contribution'
+import type { TableDefinition } from './contribution'
 import type { SchemaExpression } from './expressions'
 import type { SchemaRegistry } from './registry'
 
-export function definitionOf<
-  const C extends SchemaContribution,
-  const I extends C['tables'][number]['id'],
->(contribution: C, id: I): Extract<C['tables'][number], { readonly id: I }> {
-  const table = contribution.tables.find((table) => table.id === id)
-  if (!table) throw new Error(`RFC-395 missing source definition: ${id}`)
-  return table as Extract<C['tables'][number], { readonly id: I }>
-}
 /** Explicit expression constructors for new constraints and indexes. */
 export const expr = {
   column: (name: string): SchemaExpression => ({ kind: 'column', name }),

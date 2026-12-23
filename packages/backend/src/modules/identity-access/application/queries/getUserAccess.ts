@@ -1,4 +1,3 @@
-import { UserAccessError } from '../../domain/userAccessError'
 import {
   admissionSubjectOf,
   admitUserDirectoryQuery,
@@ -63,9 +62,4 @@ export class GetUserAccess {
       trustedContextMetadata(context),
     )
   }
-}
-
-export function requireUserAccess(view: AdminUserAccessView | null): AdminUserAccessView {
-  if (view === null) throw new UserAccessError('not-found', 'user-not-found', 'user not found')
-  return view
 }

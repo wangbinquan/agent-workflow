@@ -105,5 +105,3 @@ export function createScheduledTaskReferenceFacts(db: PersistenceDb) {
     },
   })
 }
-
-export type ScheduledTaskReferenceFacts = ReturnType<typeof createScheduledTaskReferenceFacts>

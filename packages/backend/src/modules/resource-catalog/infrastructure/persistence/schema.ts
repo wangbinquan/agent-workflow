@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('resource-catalog')
 
@@ -52,8 +51,6 @@ const mcpProbesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const mcpProbes = materializeDrizzle(mcpProbesDefinition).table
-
 const mcpRuntimeTestCreateReceiptsDefinition = owner.table({
   id: 'mcp_runtime_test_create_receipts',
   schemaSymbol: 'mcpRuntimeTestCreateReceipts',
@@ -92,10 +89,6 @@ const mcpRuntimeTestCreateReceiptsDefinition = owner.table({
   indexes: [index('idx_mcp_runtime_test_create_receipts_expiry', ['expires_at'])],
   retention: retention.business,
 })
-
-export const mcpRuntimeTestCreateReceipts = materializeDrizzle(
-  mcpRuntimeTestCreateReceiptsDefinition,
-).table
 
 const mcpRuntimeTestEventsDefinition = owner.table({
   id: 'mcp_runtime_test_events',
@@ -146,8 +139,6 @@ const mcpRuntimeTestEventsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const mcpRuntimeTestEvents = materializeDrizzle(mcpRuntimeTestEventsDefinition).table
 
 const mcpRuntimeTestSessionLeasesDefinition = owner.table({
   id: 'mcp_runtime_test_session_leases',
@@ -216,10 +207,6 @@ const mcpRuntimeTestSessionLeasesDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const mcpRuntimeTestSessionLeases = materializeDrizzle(
-  mcpRuntimeTestSessionLeasesDefinition,
-).table
 
 const mcpRuntimeTestSessionsDefinition = owner.table({
   id: 'mcp_runtime_test_sessions',
@@ -336,8 +323,6 @@ const mcpRuntimeTestSessionsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const mcpRuntimeTestSessions = materializeDrizzle(mcpRuntimeTestSessionsDefinition).table
-
 const mcpRuntimeTestTurnsDefinition = owner.table({
   id: 'mcp_runtime_test_turns',
   schemaSymbol: 'mcpRuntimeTestTurns',
@@ -419,8 +404,6 @@ const mcpRuntimeTestTurnsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const mcpRuntimeTestTurns = materializeDrizzle(mcpRuntimeTestTurnsDefinition).table
-
 const mcpsDefinition = owner.table({
   id: 'mcps',
   schemaSymbol: 'mcps',
@@ -458,8 +441,6 @@ const mcpsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const mcps = materializeDrizzle(mcpsDefinition).table
-
 const pluginArtifactGenerationsDefinition = owner.table({
   id: 'plugin_artifact_generations',
   schemaSymbol: 'pluginArtifactGenerations',
@@ -495,10 +476,6 @@ const pluginArtifactGenerationsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const pluginArtifactGenerations = materializeDrizzle(
-  pluginArtifactGenerationsDefinition,
-).table
 
 const pluginsDefinition = owner.table({
   id: 'plugins',
@@ -541,8 +518,6 @@ const pluginsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const plugins = materializeDrizzle(pluginsDefinition).table
-
 const skillOperationLocksDefinition = owner.table({
   id: 'skill_operation_locks',
   schemaSymbol: 'skillOperationLocks',
@@ -558,8 +533,6 @@ const skillOperationLocksDefinition = owner.table({
   },
   retention: retention.operational,
 })
-
-export const skillOperationLocks = materializeDrizzle(skillOperationLocksDefinition).table
 
 const skillOperationsDefinition = owner.table({
   id: 'skill_operations',
@@ -608,8 +581,6 @@ const skillOperationsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const skillOperations = materializeDrizzle(skillOperationsDefinition).table
-
 const workgroupMembersDefinition = owner.table({
   id: 'workgroup_members',
   schemaSymbol: 'workgroupMembers',
@@ -645,8 +616,6 @@ const workgroupMembersDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const workgroupMembers = materializeDrizzle(workgroupMembersDefinition).table
 
 const workgroupsDefinition = owner.table({
   id: 'workgroups',
@@ -708,8 +677,6 @@ const workgroupsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const workgroups = materializeDrizzle(workgroupsDefinition).table
-
 const resourceBundleAppliesDefinition = owner.table({
   version: 2,
   unique: [],
@@ -768,8 +735,6 @@ const resourceBundleAppliesDefinition = owner.table({
   migrationKey: ['id'],
 })
 
-export const resourceBundleApplies = materializeDrizzle(resourceBundleAppliesDefinition).table
-
 // RFC-401 T5（design §10.2）—— skill 写入场景的 AtomicApply journal。普通 CRUD（新建、保存、文件写删、ZIP 单项、restore、删除）
 // 与 fusion approve 每次写入一行；`id` 兼作幂等键。claim / lease 在 `atomic_apply_claims`（scene = `skill`），技能锁仍是
 // `skill_operation_locks`（op_id = 本表 id）。行与 `resource_bundle_applies` 一样保留为恢复与审计状态。
@@ -797,8 +762,6 @@ const skillApplyJournalDefinition = owner.table({
     rule: 'Retain as live business or recovery state until the owning bounded context approves a replacement contract.',
   },
 })
-
-export const skillApplyJournal = materializeDrizzle(skillApplyJournalDefinition).table
 
 const agentsDefinition = owner.table({
   version: 2,
@@ -865,8 +828,6 @@ const agentsDefinition = owner.table({
   primaryKey: ['id'],
   migrationKey: ['id'],
 })
-
-export const agents = materializeDrizzle(agentsDefinition).table
 
 const agentSkillRefsDefinition = owner.table({
   version: 1,
@@ -962,8 +923,6 @@ const agentSkillRefsDefinition = owner.table({
   migrationKey: ['agent_id', 'reference_key', 'occurrence'],
 })
 
-export const agentSkillRefs = materializeDrizzle(agentSkillRefsDefinition).table
-
 const agentMcpRefsDefinition = owner.table({
   version: 1,
   unique: [{ name: 'agent_mcp_refs_ordinal', columns: ['agent_id', 'ordinal'], nulls: 'distinct' }],
@@ -1004,8 +963,6 @@ const agentMcpRefsDefinition = owner.table({
   primaryKey: ['agent_id', 'mcp_id', 'occurrence'],
   migrationKey: ['agent_id', 'mcp_id', 'occurrence'],
 })
-
-export const agentMcpRefs = materializeDrizzle(agentMcpRefsDefinition).table
 
 const agentPluginRefsDefinition = owner.table({
   version: 1,
@@ -1050,8 +1007,6 @@ const agentPluginRefsDefinition = owner.table({
   migrationKey: ['agent_id', 'plugin_id', 'occurrence'],
 })
 
-export const agentPluginRefs = materializeDrizzle(agentPluginRefsDefinition).table
-
 const agentDependenciesDefinition = owner.table({
   version: 1,
   unique: [
@@ -1094,8 +1049,6 @@ const agentDependenciesDefinition = owner.table({
   primaryKey: ['agent_id', 'dependency_agent_id', 'occurrence'],
   migrationKey: ['agent_id', 'dependency_agent_id', 'occurrence'],
 })
-
-export const agentDependencies = materializeDrizzle(agentDependenciesDefinition).table
 
 const workflowsDefinition = owner.table({
   version: 2,
@@ -1155,8 +1108,6 @@ const workflowsDefinition = owner.table({
   migrationKey: ['id'],
 })
 
-export const workflows = materializeDrizzle(workflowsDefinition).table
-
 const workflowDependencyIndexDefinition = owner.table({
   version: 1,
   unique: [],
@@ -1205,8 +1156,6 @@ const workflowDependencyIndexDefinition = owner.table({
   primaryKey: ['workflow_id', 'revision', 'reference_path'],
   migrationKey: ['workflow_id', 'revision', 'reference_path'],
 })
-
-export const workflowDependencyIndex = materializeDrizzle(workflowDependencyIndexDefinition).table
 
 const skillsDefinition = owner.table({
   version: 2,
@@ -1278,8 +1227,6 @@ const skillsDefinition = owner.table({
   primaryKey: ['id'],
   migrationKey: ['id'],
 })
-
-export const skills = materializeDrizzle(skillsDefinition).table
 
 const skillVersionsDefinition = owner.table({
   version: 2,
@@ -1357,8 +1304,6 @@ const skillVersionsDefinition = owner.table({
   migrationKey: ['id'],
 })
 
-export const skillVersions = materializeDrizzle(skillVersionsDefinition).table
-
 const skillContentEntriesDefinition = owner.table({
   version: 2,
   unique: [],
@@ -1386,8 +1331,6 @@ const skillContentEntriesDefinition = owner.table({
   },
   migrationKey: ['skill_id', 'tree', 'path'],
 })
-
-export const skillContentEntries = materializeDrizzle(skillContentEntriesDefinition).table
 
 const resourceGrantsDefinition = owner.table({
   id: 'resource_grants',
@@ -1435,8 +1378,6 @@ const resourceGrantsDefinition = owner.table({
   indexes: [index('idx_resource_grants_user', ['user_id'])],
   retention: retention.business,
 })
-
-export const resourceGrants = materializeDrizzle(resourceGrantsDefinition).table
 
 export const schemaContribution = {
   owner: 'resource-catalog',

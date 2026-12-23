@@ -10,13 +10,9 @@ import {
   requireNodeRunPromptContentEffects,
   storeNodeRunPromptContent,
 } from '../application/nodeRunPrompt'
-export {
-  requireNodeRunPromptContentEffects,
-  requireNodeRunPromptOperations,
-} from '../application/nodeRunPrompt'
+export { requireNodeRunPromptOperations } from '../application/nodeRunPrompt'
 import { createFileNodeRunPromptContent } from '../infrastructure/local/fileNodeRunPromptContent'
 
-export type { PromptStorage } from '../application/ports/nodeRunPromptContent'
 /** RFC-526: the standalone selection's prompt content — local prompt files under a runs directory. */
 export { createFileNodeRunPromptContent }
 

@@ -1,6 +1,5 @@
 // RFC-395 activation: this context declares the live epoch-2 schema directly.
 import { column as c, defineContribution } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('platform/content')
 
@@ -49,8 +48,6 @@ const contentObjectsDefinition = owner.table({
   migrationKey: ['content_id'],
 })
 
-export const contentObjects = materializeDrizzle(contentObjectsDefinition).table
-
 const contentBytesDefinition = owner.table({
   version: 1,
   unique: [],
@@ -81,8 +78,6 @@ const contentBytesDefinition = owner.table({
   primaryKey: ['content_id'],
   migrationKey: ['content_id'],
 })
-
-export const contentBytes = materializeDrizzle(contentBytesDefinition).table
 
 const contentPublicationsDefinition = owner.table({
   version: 1,
@@ -252,8 +247,6 @@ const contentPublicationsDefinition = owner.table({
   primaryKey: ['id'],
   migrationKey: ['id'],
 })
-
-export const contentPublications = materializeDrizzle(contentPublicationsDefinition).table
 
 export const schemaContribution = {
   owner: 'platform/content',

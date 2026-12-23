@@ -1,14 +1,5 @@
 import type { ProtectedMrLaunchGuardInput } from './mrTerminalControl'
 
-export type MrLaunchGuardStatus =
-  | 'reserved'
-  | 'launching'
-  | 'revoking-terminal'
-  | 'task-committed'
-  | 'launch-settled'
-  | 'aborted-terminal'
-  | 'failed'
-
 export interface MrLaunchGuardReservation {
   readonly guardId: string
   readonly ownerKey: string

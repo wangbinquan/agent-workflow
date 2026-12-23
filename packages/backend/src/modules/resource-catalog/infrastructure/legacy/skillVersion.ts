@@ -94,11 +94,7 @@ export function memoriesToUnfuseOnRestore(
 // skillBootVerify can share them without a skillVersion↔skillBootVerify cycle (RFC-652: skillVersion marks through the
 // session instance it looks up on its database handle).
 // Re-exported here for existing importers of `hashDir` from this module.
-export {
-  hashDir,
-  collectFiles,
-  NUL,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
+export { hashDir } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
 import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 
 import { skillApplyContentFor } from '../skillApplyContent'
@@ -184,14 +180,6 @@ function rowToSkillVersion(row: SkillVersionRow, skillName: string): SkillVersio
 
 // --- backfill --------------------------------------------------------------
 
-/** Epoch-1 backfill belongs to the switch converter; this old entry is no longer a writer. */
-export async function ensureInitialSkillVersion(
-  _db: SkillVersionDb,
-  _opts: SkillVersionFsOptions,
-  _skillId: string,
-): Promise<void> {
-  throw new Error('skill-legacy-upgrade-requires-conversion')
-}
 export async function backfillLegacySkillVersions(
   _db: SkillVersionDb,
   _opts: SkillVersionFsOptions,

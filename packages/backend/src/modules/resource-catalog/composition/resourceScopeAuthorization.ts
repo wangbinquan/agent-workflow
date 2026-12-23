@@ -9,6 +9,3 @@ import { resourceScopeAccessReads } from '../infrastructure/aggregateAdapters/re
 export function composeResourceScopeAccessParticipant(): ResourceScopeAccessParticipant<PersistenceTx> {
   return createResourceScopeAccessParticipant(resourceScopeAccessReads)
 }
-
-/** 旧名保留为装配别名，PG 装配收敛后删除。 */
-export type PostgresqlResourceScopeAccessParticipant = ResourceScopeAccessParticipant<PersistenceTx>

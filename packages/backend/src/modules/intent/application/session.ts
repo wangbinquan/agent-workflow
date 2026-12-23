@@ -517,22 +517,6 @@ export async function insertUserTurnAndReserve(
   })
 }
 
-export async function reserveIntentRetryTurn(
-  persistence: IntentPersistence,
-  actor: Actor,
-  sessionId: string,
-  maxGenerateRounds: number,
-): Promise<ReservedIntentTurn> {
-  return await persistence.reserveRetryTurn({
-    ownerUserId: actor.user.id,
-    sessionId,
-    turnId: ulid(),
-    envelopeNonce: generateEnvelopeNonce(),
-    now: Date.now(),
-    maxGenerateRounds,
-  })
-}
-
 export async function addIntentMount(
   persistence: IntentPersistence,
   authorization: IntentContextResourceAuthorization,

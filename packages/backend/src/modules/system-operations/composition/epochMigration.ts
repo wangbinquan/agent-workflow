@@ -7,7 +7,6 @@ export {
   autoUpgradeTestCheckpoint,
   autoUpgradeTestFailure,
 } from '../infrastructure/local/autoUpgradeTestHooks'
-export type { SessionLockPort, AutoUpgradeRecordPort } from '../application/ports/epochSwitch'
 export { createAutoUpgradeProvisioning } from '../infrastructure/epochSwitch/autoUpgradeProvisioning'
 export { createLegacyMigrationFinalize } from '../infrastructure/epochSwitch/legacyMigrationFinalize'
 export {

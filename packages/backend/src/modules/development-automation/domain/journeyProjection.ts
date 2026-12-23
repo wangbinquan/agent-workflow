@@ -83,8 +83,6 @@ export const journeyProjectionV1Schema = z
   .strict()
 
 export type JourneyProjectionV1 = z.infer<typeof journeyProjectionV1Schema>
-export type JourneyOwner = z.infer<typeof journeyOwnerSchema>
-export type JourneyStepState = z.infer<typeof journeyStepStateSchema>
 
 type JourneyWithoutRevision = Omit<JourneyProjectionV1, 'projectionRevision'>
 

@@ -16,5 +16,4 @@
 // 把 KE 铸好的协调器交给 RC 的 composition。
 // ---------------------------------------------------------------------------
 
-export type { SkillRestoreMembershipRequest } from '../application/skillRestoreMembership'
 export { createAsyncSkillRestoreMembership } from '../application/skillRestoreMembership'

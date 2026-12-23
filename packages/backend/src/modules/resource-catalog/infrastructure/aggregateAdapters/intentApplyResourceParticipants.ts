@@ -35,8 +35,6 @@ export interface IntentApplyPrepareContext {
   readonly clientMutationId: string
 }
 
-export type { IntentApplyArtifact } from '../../application/intent/artifactOwners'
-
 export interface IntentApplyPrestageContext {
   recordArtifact(artifact: IntentApplyArtifact): Promise<void>
 }

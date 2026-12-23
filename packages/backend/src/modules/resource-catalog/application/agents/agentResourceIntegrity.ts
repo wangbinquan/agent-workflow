@@ -6,7 +6,7 @@
 // so a workgroup cannot be more permissive than a workflow (or vice versa).
 
 import { agentSkillReferences, agentReferenceIds } from '@agent-workflow/shared'
-import type { Agent, Skill } from '@agent-workflow/shared'
+import type { Agent } from '@agent-workflow/shared'
 import { PLUGIN_DISABLED_ERROR_CODE } from '../../domain/disabledResourcePolicy'
 import type {
   AgentResourceInventory,
@@ -29,8 +29,6 @@ import type {
 import { agentLaunchResourceIntegrityParticipantBrand } from '../../domain/participantBrands'
 import { ValidationError } from '@/platform/errors/domainErrors'
 
-export type { AgentResourceStatus } from './queryContracts'
-
 type AgentResourceDisplayRef = AgentResourceStatus['references'][number]
 type AgentResourceDisplayIssue = AgentResourceStatus['issues'][number]
 type AgentResourceDisplayState = AgentResourceDisplayRef['state']
@@ -44,42 +42,6 @@ export interface AgentResourceIntegrityIssue {
   refKind: AgentResourceRefKind
   refId: string
   dependencyPath: string[]
-}
-
-export type {
-  AgentResourceInventory,
-  AgentResourceInventoryMcp as InventoryMcp,
-  AgentResourceInventoryPlugin as InventoryPlugin,
-  AgentResourceInventorySkill as InventorySkill,
-  AgentResourceInventorySource,
-} from '@/modules/resource-catalog/application/agents/ports'
-
-/** Build the pure-validator view from already-loaded public inventories. */
-export function buildAgentResourceInventory(input: {
-  agents: readonly Agent[]
-  skills: readonly Skill[]
-  mcps: readonly InventoryMcp[]
-  plugins: readonly InventoryPlugin[]
-}): AgentResourceInventory {
-  return {
-    agents: new Map(input.agents.map((agent) => [agent.id, agent])),
-    skills: new Map(
-      input.skills.map((skill) => [
-        skill.id,
-        {
-          id: skill.id,
-          name: skill.name,
-          ownerUserId: skill.ownerUserId ?? null,
-          visibility: skill.visibility ?? 'public',
-          reservationState: 'ready',
-          versionState: 'snapshot-authoritative',
-          available: true,
-        },
-      ]),
-    ),
-    mcps: new Map(input.mcps.map((mcp) => [mcp.id, mcp])),
-    plugins: new Map(input.plugins.map((plugin) => [plugin.id, plugin])),
-  }
 }
 
 export interface AgentResourceIntegrityResult {

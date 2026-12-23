@@ -984,15 +984,6 @@ function stringifyForPrompt(s: string): string {
 // Envelope parsing (candidates port)
 // -----------------------------------------------------------------------------
 
-// RFC-367: `RawCandidate` 与新的判别式解析一起搬到 `distillerOutput.ts`（纯函数单独成文件，
-// 便于直接断言）。这里按既有 import 路径原样转出，调用方不动。
-export type {
-  DistillerOutputParse,
-  DistillProtocolFailureCode,
-  RawCandidate,
-} from './distillerOutput'
-export { DistillerProtocolError, parseDistillerCandidates } from './distillerOutput'
-
 // RFC-367: the candidates parser moved to `distillerOutput.ts` and now takes
 // ALREADY-normalized assistant text (`runSystemAgent`'s `eventText`). The old
 // per-line `driver.parseEvent` walk that lived here is gone — normalization has

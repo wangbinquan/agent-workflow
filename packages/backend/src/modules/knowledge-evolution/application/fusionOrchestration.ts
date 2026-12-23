@@ -64,7 +64,6 @@ import type { FusionOperations } from './ports/fusionOperations'
 import type {
   FusionPersistence,
   FusionDecisionRecoveryReceipt,
-  FusionProvenanceRepairReceipt,
   FusionPersistencePatch,
 } from './ports/fusionPersistence'
 import type { FusionPersistenceRecord } from '../domain/fusionRow'
@@ -464,28 +463,6 @@ export async function reconcileRunningFusions(deps: FusionDeps): Promise<void> {
       // best-effort per fusion
     }
   }
-}
-
-/**
- * RFC-223 PR-4 upgrade repair. The SQL migration can prove completed applies
- * from skill_versions, but SQLite has no base64url decoder for the precondition
- * token carried by an in-flight historical fusion. At boot, decode that
- * launch-time token and reconcile it with any committed version oracle:
- *
- * - valid token + no version: token skillId is trustworthy;
- * - one version identity + no valid token: the atomic apply record is
- *   independently trustworthy (including when the token is malformed);
- * - token/version disagreement, semantically-invalid token, or multi-row
- *   history: quarantine; non-terminal work is terminalized failed so no worker
- *   resumes.
- *
- * Names are never consulted. Memory provenance additionally requires the exact
- * (fusion_id, fused_into_skill_version, source='fusion') version row.
- */
-export async function repairFusionProvenance(
-  persistence: FusionPersistence,
-): Promise<FusionProvenanceRepairReceipt> {
-  return await persistence.repairProvenance()
 }
 
 /**

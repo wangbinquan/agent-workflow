@@ -38,5 +38,3 @@ export function pluginPublicationRoot(
   const match = /^(cs-plugin:([A-Za-z0-9_-]+)\/[A-Za-z0-9_-]+)(?:\/[^/]+)?$/.exec(reference)
   return match === null ? null : { root: match[1]!, pluginId: match[2]! }
 }
-
-export { encodeLegacyContent as encodeLegacyPlugin } from '../contentRef'

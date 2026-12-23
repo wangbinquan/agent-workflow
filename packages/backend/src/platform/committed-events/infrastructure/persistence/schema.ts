@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('platform/committed-events')
 
@@ -36,10 +35,6 @@ const committedEventAggregateHeadsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const committedEventAggregateHeads = materializeDrizzle(
-  committedEventAggregateHeadsDefinition,
-).table
 
 const committedEventDeliveriesDefinition = owner.table({
   id: 'committed_event_deliveries',
@@ -102,8 +97,6 @@ const committedEventDeliveriesDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const committedEventDeliveries = materializeDrizzle(committedEventDeliveriesDefinition).table
 
 const committedEventsDefinition = owner.table({
   id: 'committed_events',
@@ -190,8 +183,6 @@ const committedEventsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const committedEvents = materializeDrizzle(committedEventsDefinition).table
-
 const committedEventFamilyCutoversDefinition = owner.table({
   version: 2,
   unique: [],
@@ -225,10 +216,6 @@ const committedEventFamilyCutoversDefinition = owner.table({
   },
   migrationKey: ['producer', 'family'],
 })
-
-export const committedEventFamilyCutovers = materializeDrizzle(
-  committedEventFamilyCutoversDefinition,
-).table
 
 export const schemaContribution = {
   owner: 'platform/committed-events',

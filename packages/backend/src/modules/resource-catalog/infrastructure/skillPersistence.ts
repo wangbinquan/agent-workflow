@@ -1,4 +1,4 @@
-import type { Skill, SkillVersion, SkillVersionSource } from '@agent-workflow/shared'
+import type { Skill } from '@agent-workflow/shared'
 
 export interface SkillPersistenceRow {
   readonly id: string
@@ -19,20 +19,6 @@ export interface SkillPersistenceRow {
     | 'quarantined'
   readonly createdAt: number
   readonly updatedAt: number
-}
-
-export interface SkillVersionPersistenceRow {
-  readonly id: string
-  readonly skillId: string
-  readonly versionIndex: number
-  readonly filesPath: string
-  readonly source: SkillVersionSource
-  readonly summary: string | null
-  readonly fusionId: string | null
-  readonly restoredFromVersion: number | null
-  readonly authorUserId: string | null
-  readonly contentHash: string | null
-  readonly createdAt: number
 }
 
 export function skillFromPersistenceRow(
@@ -60,22 +46,4 @@ export function skillFromPersistenceRow(
     out.managedPath = row.managedPath
   }
   return out
-}
-
-export function skillVersionFromPersistenceRow(
-  row: SkillVersionPersistenceRow,
-  skillName: string,
-): SkillVersion {
-  return {
-    id: row.id,
-    skillName,
-    versionIndex: row.versionIndex,
-    source: row.source,
-    summary: row.summary,
-    fusionId: row.fusionId,
-    restoredFromVersion: row.restoredFromVersion,
-    authorUserId: row.authorUserId,
-    contentHash: row.contentHash,
-    createdAt: row.createdAt,
-  }
 }

@@ -239,6 +239,3 @@ export interface TaskExecutionEffectPersistence {
     readonly now?: number
   }): Promise<OwnerSnapshot>
 }
-
-/** @deprecated source-compatibility name; the shape is Promise/provider-neutral. */
-export type TaskExecutionEffectStore = TaskExecutionEffectPersistence

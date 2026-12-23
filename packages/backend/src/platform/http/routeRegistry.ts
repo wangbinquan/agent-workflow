@@ -187,10 +187,6 @@ function key(method: string, path: string): string {
   return `${method} ${path}`
 }
 
-export function routeMetaKey(method: string, path: string): string {
-  return key(method, path)
-}
-
 /** Everything registered so far. The doc generator and the self-check read this. */
 export function allRouteMeta(): ReadonlyArray<RouteMeta> {
   return [...REGISTRY.values()]

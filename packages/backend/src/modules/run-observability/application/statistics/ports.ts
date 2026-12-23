@@ -109,10 +109,6 @@ export interface SampleResult {
   readonly meta: ReadonlyMap<string, SampleGroupMeta>
 }
 
-export interface StatisticsQueries {
-  samples(query: SampleQuery): Promise<SampleResult>
-}
-
 /** Unit statuses in the order the shared schema lists them. */
 export const SAMPLE_STATUSES: readonly ObservationUnitStatus[] = [
   'succeeded',

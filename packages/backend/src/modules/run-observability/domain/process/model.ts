@@ -209,9 +209,6 @@ export interface ProcessCallSlice extends ProcessCallPlace {
   readonly costNano: number
 }
 
-/** The usage slice of RFC-616, now with its dimensions. */
-export type ProcessUsageSlice = ProcessCallSlice
-
 /**
  * RFC-630: the part of a group of calls one model produced. A call that used two models is in
  * both slices, so only tokens and cost add up across models; `model: ''` is the part no model was

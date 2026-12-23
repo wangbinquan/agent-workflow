@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('event-center')
 
@@ -26,10 +25,6 @@ const customEventSourceDefinitionsDefinition = owner.table({
   indexes: [index('idx_custom_event_sources_state', ['retired_at', 'updated_at'])],
   retention: retention.operational,
 })
-
-export const customEventSourceDefinitions = materializeDrizzle(
-  customEventSourceDefinitionsDefinition,
-).table
 
 const customEventSourceRevisionsDefinition = owner.table({
   id: 'custom_event_source_revisions',
@@ -55,10 +50,6 @@ const customEventSourceRevisionsDefinition = owner.table({
   indexes: [index('idx_custom_event_source_revisions', ['source_id', 'revision'])],
   retention: retention.operational,
 })
-
-export const customEventSourceRevisions = materializeDrizzle(
-  customEventSourceRevisionsDefinition,
-).table
 
 const eventAutomationWorkIntentsDefinition = owner.table({
   id: 'event_automation_work_intents',
@@ -106,10 +97,6 @@ const eventAutomationWorkIntentsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const eventAutomationWorkIntents = materializeDrizzle(
-  eventAutomationWorkIntentsDefinition,
-).table
 
 const eventDeliveriesDefinition = owner.table({
   id: 'event_deliveries',
@@ -165,8 +152,6 @@ const eventDeliveriesDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const eventDeliveries = materializeDrizzle(eventDeliveriesDefinition).table
-
 const eventObserverRunsDefinition = owner.table({
   id: 'event_observer_runs',
   schemaSymbol: 'eventObserverRuns',
@@ -191,8 +176,6 @@ const eventObserverRunsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const eventObserverRuns = materializeDrizzle(eventObserverRunsDefinition).table
 
 const eventRecordsDefinition = owner.table({
   id: 'event_records',
@@ -221,8 +204,6 @@ const eventRecordsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const eventRecords = materializeDrizzle(eventRecordsDefinition).table
 
 const eventResponseRulesDefinition = owner.table({
   id: 'event_response_rules',
@@ -259,8 +240,6 @@ const eventResponseRulesDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const eventResponseRules = materializeDrizzle(eventResponseRulesDefinition).table
-
 const eventSourcesDefinition = owner.table({
   id: 'event_sources',
   schemaSymbol: 'eventSources',
@@ -275,8 +254,6 @@ const eventSourcesDefinition = owner.table({
   primaryKey: ['source_id', 'revision'],
   retention: retention.operational,
 })
-
-export const eventSources = materializeDrizzle(eventSourcesDefinition).table
 
 const eventSubscriptionsDefinition = owner.table({
   id: 'event_subscriptions',
@@ -326,8 +303,6 @@ const eventSubscriptionsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const eventSubscriptions = materializeDrizzle(eventSubscriptionsDefinition).table
-
 const eventTypeCatalogDefinition = owner.table({
   id: 'event_type_catalog',
   schemaSymbol: 'eventTypeCatalog',
@@ -351,8 +326,6 @@ const eventTypeCatalogDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const eventTypeCatalog = materializeDrizzle(eventTypeCatalogDefinition).table
 
 const observerActivationsDefinition = owner.table({
   id: 'observer_activations',
@@ -378,8 +351,6 @@ const observerActivationsDefinition = owner.table({
   indexes: [index('idx_observer_activations_due', ['state', 'next_scan_at', 'lease_expires_at'])],
   retention: retention.business,
 })
-
-export const observerActivations = materializeDrizzle(observerActivationsDefinition).table
 
 export const schemaContribution = {
   owner: 'event-center',

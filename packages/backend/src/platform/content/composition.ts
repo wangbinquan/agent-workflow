@@ -1,7 +1,6 @@
 export {
   createContentStore,
   createContentMaintenance,
-  createContentPublicationLedger,
   createLocalFileContentTransport,
   createObjectContentTransport,
 } from './infrastructure/contentStore'

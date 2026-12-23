@@ -11,10 +11,7 @@ import type { ResourcePackageCatalogModule } from '../public/operations'
 
 export type { ResourcePackageProviderComposition } from './resourcePackageProvider'
 // RFC-504: the staged-execution seam moved to application with the staging; re-exported for this file's existing consumers.
-export type {
-  ResourcePackageExecutionAdapter,
-  ResourcePackageTransport,
-} from '../application/package/stagedExecution'
+export type { ResourcePackageExecutionAdapter } from '../application/package/stagedExecution'
 
 export interface ComposedResourcePackageCatalog extends ResourcePackageCatalogModule {
   readonly transport: ResourcePackageTransport

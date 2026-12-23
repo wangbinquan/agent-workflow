@@ -157,8 +157,6 @@ export const employeeWorkIntakeSchema = z
     }
   })
 
-export type EmployeeWorkIntake = z.infer<typeof employeeWorkIntakeSchema>
-
 export const employeeCaseLaunchSchema = z
   .object({
     employeeRef: exactResourceRefSchema,
@@ -178,8 +176,6 @@ export const employeeCaseLaunchSchema = z
       .strict(),
   })
   .strict()
-
-export type EmployeeCaseLaunch = z.infer<typeof employeeCaseLaunchSchema>
 
 export interface EmployeeCaseRecord {
   readonly id: string
@@ -348,8 +344,6 @@ export const attentionSubjectSchema = z
       .strict(),
   })
   .strict()
-
-export type AttentionSubject = z.infer<typeof attentionSubjectSchema>
 
 export const reactionExecutionPlanSchema = z
   .object({

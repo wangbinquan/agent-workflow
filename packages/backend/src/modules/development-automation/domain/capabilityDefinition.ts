@@ -56,7 +56,6 @@ export const CAPABILITY_IDS = [
 export type CapabilityId = (typeof CAPABILITY_IDS)[number]
 export type AgentCapabilityId = (typeof AGENT_CAPABILITY_IDS)[number]
 
-export const capabilityIdSchema = z.enum(CAPABILITY_IDS)
 export const agentCapabilityIdSchema = z.enum(AGENT_CAPABILITY_IDS)
 
 export type CapabilityExecutionKind = 'program' | 'adapter' | 'agent' | 'platform-effect'

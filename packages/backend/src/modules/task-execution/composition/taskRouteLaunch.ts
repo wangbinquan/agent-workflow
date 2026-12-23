@@ -19,36 +19,21 @@ import { createTaskLaunchUploads } from '../infrastructure/taskWorkspaceUploads'
 export {
   createRootTaskLaunchKernel,
   type RootTaskLaunchDependencies,
-  type RootTaskLaunchKernel,
   type RootTaskLaunchRequest,
 } from '../application/launch/rootTaskLaunch'
-export {
-  createTaskExecutionLaunchParticipant,
-  type TaskExecutionLaunchParticipant,
-  type TaskExecutionLaunchTarget,
-} from '../application/launch/taskExecutionLaunchParticipant'
+export { createTaskExecutionLaunchParticipant } from '../application/launch/taskExecutionLaunchParticipant'
 export {
   createTaskRouteLaunchOperations,
   type TaskRouteLaunchDependencies,
 } from '../application/launch/taskRouteLaunchOperations'
-export { type RootTaskLaunchSubject } from '../application/ports/rootTaskAdmission'
 export {
   type TaskRoutePreparedWorkspace,
   type TaskRouteWorkspaceParticipant,
-  type TaskRouteWorkspaceRepository,
-  type WorkgroupRouteLaunchResources,
 } from '../application/ports/taskRouteLaunch'
 export {
   createTaskRouteWorkspaceParticipant,
   createTaskWorkspaceMaterializer,
-  type TaskRouteWorkspaceDependencies,
-  type TaskWorkspaceMaterializer,
-  type TaskWorkspacePreparation,
 } from '../infrastructure/taskRouteWorkspaceParticipant'
-export type {
-  AgentRouteTaskLaunchOperations,
-  WorkgroupRouteTaskLaunchOperations,
-} from '../application/ports/subjectTaskLaunch'
 
 type TaskAutomationWorkStartProviderInput = Parameters<
   typeof bindTaskAutomationWorkStartProvider

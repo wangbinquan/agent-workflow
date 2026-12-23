@@ -14,15 +14,6 @@ export function initialPrivateResourceAcl(ownerUserId: string | null): {
   return { ownerUserId, visibility: DEFAULT_USER_RESOURCE_VISIBILITY, aclRevision: 0 }
 }
 
-/** Framework-owned resources are discoverable and read-only by default. */
-export function initialBuiltinResourceAcl(ownerUserId: string | null): {
-  readonly ownerUserId: string | null
-  readonly visibility: 'public'
-  readonly aclRevision: 0
-} {
-  return { ownerUserId, visibility: 'public', aclRevision: 0 }
-}
-
 export function assertInitialResourceOwner(
   actor: Actor | null | undefined,
   ownerUserId: string | null,

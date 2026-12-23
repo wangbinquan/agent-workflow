@@ -27,8 +27,3 @@ export interface DispatchTaskQuestionsCommandResult {
 export interface QuestionDispatchCommandPort {
   dispatch(input: DispatchTaskQuestionsCommandInput): Promise<DispatchTaskQuestionsCommandResult>
 }
-
-export interface QuestionDispatchActorSnapshot {
-  readonly userId: string
-  readonly role: TaskActorRole
-}

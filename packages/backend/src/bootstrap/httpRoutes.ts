@@ -451,14 +451,6 @@ export interface ProviderAppCompositionInput<
   readonly applicationWork: ApplicationWork
 }
 
-export type SqliteAppCompositionInput = ProviderAppCompositionInput<
-  AppHttpProviderCore & { readonly provider: 'sqlite' }
->
-
-export type PostgresqlAppCompositionInput = ProviderAppCompositionInput<
-  AppHttpProviderCore & { readonly provider: 'postgresql' }
->
-
 /** Freeze one route assembly after its provider aggregates bind. */
 function freezeComposedAppDeps<TCore extends AppHttpProviderCore>(
   input: ComposedAppDeps<TCore>,

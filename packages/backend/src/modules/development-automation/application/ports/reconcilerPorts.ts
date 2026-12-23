@@ -308,12 +308,6 @@ export interface ActionTemplateContentPort {
 export type ChangeCandidatePort = Pick<ChangeCandidateParticipant, 'derive'>
 
 /**
- * PR-4 —— attempt pre-state 上下文的持久面（内容寻址 JSON，evidence 池实现；
- * Agent workspace 之外，Agent 不可达——伪造 pre 快照即伪造回退基准）。
- */
-export type { AttemptContextStorePort } from './attemptContextStore'
-
-/**
  * PR-4 T47 —— workspace 对拍面（infrastructure/workspaceValidator 的结构同形；
  * pre-state 以 opaque JSON 跨 reconcile 轮传递）。
  */

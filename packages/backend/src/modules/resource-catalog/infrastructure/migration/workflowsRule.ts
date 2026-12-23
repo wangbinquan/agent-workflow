@@ -4,8 +4,6 @@ import { HOST_PLACEHOLDERS, REFERENCED_WORKFLOW_IDS, survivingWorkflowReferences
 import { buildWorkflowDependencyIndex } from './workflowDocument'
 import { resourceDecision } from './evidence'
 
-export { buildWorkflowDependencyIndex, classifyHostWorkflow } from './workflowDocument'
-
 export const workflowsRule: ConversionRule = {
   ref: { id: 'resource-catalog/workflows', version: 2 },
   owner: 'resource-catalog',

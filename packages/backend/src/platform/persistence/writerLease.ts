@@ -98,8 +98,3 @@ export async function acquireWriterLease(
   const { release } = await acquireWriterLeaseWithStatus(client, timeoutMs)
   return release
 }
-
-/** 诊断用：该客户端上当前是否有人排队（含持有者）。 */
-export function hasPendingWriterLease(client: object): boolean {
-  return (activeCounts.get(client) ?? 0) > 0
-}

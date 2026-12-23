@@ -1,6 +1,6 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { eq, sql, type SQL } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import {
   decodeTaskWorkgroupConfig,
   decodeTaskWorkgroupLaunchConfig,
@@ -37,11 +37,6 @@ export function taskWorkgroupConfigSelection(db: object): SQL<TaskWorkgroupConfi
       })
     },
   )
-}
-
-/** Preserve the runtime document revision used by the public CAS contract. */
-export function taskWorkgroupRuntimeRevisionMatches(db: object, expectedRevision: string): SQL {
-  return eq(taskReadColumns(db).workgroupConfigJson, expectedRevision)
 }
 
 export function taskWorkgroupLaunchSelection(db: object): SQL<TaskWorkgroupLaunchConfig | null> {

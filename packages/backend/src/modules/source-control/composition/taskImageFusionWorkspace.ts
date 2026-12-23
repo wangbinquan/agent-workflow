@@ -3,8 +3,6 @@
 // inside that task's own volume, with the standalone Source Control steps.
 import { runFusionWorkspaceVolumeOperation } from '../infrastructure/crewstation/fusionWorkspaceVolume'
 
-export { FUSION_WORKSPACE_OPERATION } from '../infrastructure/crewstation/fusionWorkspaceVolume'
-
 export function executeTaskImageFusionWorkspace(value: unknown, volumeRoot: string) {
   return runFusionWorkspaceVolumeOperation(value, volumeRoot)
 }

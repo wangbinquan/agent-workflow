@@ -1,9 +1,5 @@
 import { ProbeResultSchema } from './switchReceipt'
 export {
-  ProbeResultSchema,
-  HealthReportSchema,
-  SwitchReceiptPayloadSchema,
-  SwitchReceiptSchema,
   createSwitchReceipt,
   parseSwitchReceipt,
   type SwitchReceiptPayload,

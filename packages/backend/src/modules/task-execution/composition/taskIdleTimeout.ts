@@ -13,24 +13,14 @@ import type {
   TaskIdleTimeoutPersistence,
 } from '../application/ports/taskIdleTimeoutPersistence'
 
-export {
-  MAX_TREES_PER_SWEEP,
-  runTaskIdleTimeoutSweep,
-  type IdleTimeoutSweepResult,
-  type TaskIdleTimeoutConfig,
-} from '../application/taskIdleTimeoutReaper'
+export { runTaskIdleTimeoutSweep } from '../application/taskIdleTimeoutReaper'
 // RFC-359 W4-B1：实现只有一份；两个 provider 具名工厂只做绑定（bootstrap 收敛后一并删）。
 export {
   createTaskIdleTimeoutPersistence,
   createTaskIdleTimeoutPersistence as createSqliteTaskIdleTimeoutPersistence,
   createTaskIdleTimeoutPersistence as createPostgresqlTaskIdleTimeoutPersistence,
 } from '../infrastructure/taskIdleTimeoutPersistence'
-export type {
-  IdleTimeoutRunSnapshot,
-  IdleTimeoutTreeSnapshot,
-  TaskIdleTimeoutOperations,
-  TaskIdleTimeoutPersistence,
-} from '../application/ports/taskIdleTimeoutPersistence'
+export type { TaskIdleTimeoutOperations } from '../application/ports/taskIdleTimeoutPersistence'
 
 /**
  * 把 persistence + 注入的 cancelTask 组装成收割器要的 operations。

@@ -1,5 +1,4 @@
 import type { TaskDeletionEffects } from '../application/ports/taskDeletionContentEffects'
-export { requireTaskDeletionContentEffects } from '../application/taskDeletionEffects'
 import { createFileTaskDeletionContentEffects } from '../infrastructure/local/fileTaskDeletionContentEffects'
 
 /**

@@ -51,10 +51,6 @@ export interface AgentPolicyPort {
   assertMutable(row: Agent): void
 }
 
-export interface AgentMutationClock {
-  nextUpdatedAt(agent: Agent): number
-}
-
 export interface AgentResourceInventorySkill extends Pick<
   Skill,
   'id' | 'name' | 'ownerUserId' | 'visibility'

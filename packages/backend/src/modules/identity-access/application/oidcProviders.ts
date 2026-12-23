@@ -15,7 +15,7 @@ import { OidcProviderSchema } from '@agent-workflow/shared'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { OidcProviderRepository } from './ports/oidcProviderPersistence'
 import type { OidcProviderProbe, ProbeResult } from './ports/oidcProviderProbe'
-import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
+import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 
 type OidcProviderPersistenceRecord = NonNullable<
   Awaited<ReturnType<OidcProviderRepository['findById']>>
@@ -234,5 +234,3 @@ export function redactedProvider(p: OidcProvider): OidcProvider & { clientSecret
   // form can show "(hidden — enter a new value to overwrite)".
   return { ...p, clientSecret: '***' as const }
 }
-
-export { ValidationError as OidcValidationError }

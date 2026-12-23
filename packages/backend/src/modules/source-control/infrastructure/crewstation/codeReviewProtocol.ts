@@ -10,8 +10,6 @@ export const CODE_REVIEW_OPERATION = 'code-review'
 /** Results above this size travel as a volume file (the outcome file holds
  * at most 1 MiB of control data, see `WORKSPACE_RESULT_MAX_BYTES`). */
 export const CODE_REVIEW_INLINE_BYTES = 256 * 1024
-/** Volume directory of those result files (control-plane volume path). */
-export const CODE_REVIEW_SCRATCH = '/work/tmp/code-review'
 /** A result file nobody released within this long is pruned by the next command. */
 export const CODE_REVIEW_SCRATCH_TTL_MS = 15 * 60_000
 

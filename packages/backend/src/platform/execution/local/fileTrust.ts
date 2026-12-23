@@ -12,7 +12,6 @@
 // `...ForHost` wrappers below; the pure `assert*` functions and their tests never
 // touch them, so this module's testability is unchanged. Both a Promise-returning
 // and a sync twin exist because the control-ACK path is synchronous.
-import { assertWindowsFilePrivate, assertWindowsFilePrivateSync } from './win32Acl'
 
 /** The only mode a platform-private file may carry on POSIX. */
 export const PRIVATE_FILE_MODE = 0o600
@@ -262,64 +261,6 @@ export function assertUnopenedPrivateFileByPathSync(
 //
 // The privacy wrappers are async and path-aware because their win32 branch reads
 // the DACL (I/O). Identity stays sync — dev/ino need no ACL (RFC-254 T40a).
-
-export function assertPrivateRegularFileForHost(
-  path: string,
-  stats: TrustStats,
-  expectedMode?: number,
-): Promise<FileTrustVerdict> {
-  return assertPrivateRegularFileByPath(
-    path,
-    stats,
-    process.platform,
-    assertWindowsFilePrivate,
-    expectedMode,
-  )
-}
-
-export function assertUnopenedPrivateFileForHost(
-  path: string,
-  stats: TrustStats,
-  expectation?: UnopenedFileExpectation,
-): Promise<FileTrustVerdict> {
-  return assertUnopenedPrivateFileByPath(
-    path,
-    stats,
-    process.platform,
-    assertWindowsFilePrivate,
-    expectation,
-  )
-}
-
-// Sync twins for callers that use `openSync`/`fstatSync`. Same verdict as the
-// async wrappers; only the win32 DACL read is synchronous (`spawnSync icacls`).
-export function assertPrivateRegularFileForHostSync(
-  path: string,
-  stats: TrustStats,
-  expectedMode?: number,
-): FileTrustVerdict {
-  return assertPrivateRegularFileByPathSync(
-    path,
-    stats,
-    process.platform,
-    assertWindowsFilePrivateSync,
-    expectedMode,
-  )
-}
-
-export function assertUnopenedPrivateFileForHostSync(
-  path: string,
-  stats: TrustStats,
-  expectation?: UnopenedFileExpectation,
-): FileTrustVerdict {
-  return assertUnopenedPrivateFileByPathSync(
-    path,
-    stats,
-    process.platform,
-    assertWindowsFilePrivateSync,
-    expectation,
-  )
-}
 
 export function assertSameFileIdentityForHost(
   before: FileIdentity,

@@ -19,7 +19,6 @@ import {
   employeeCollaborationBindingSchema,
   employeeJobTemplateContentSchema,
   employeeTypePackageDescriptorSchema,
-  employeeTypeRefSchema,
   exactResourceRefSchema,
   findToolRole,
   findToolSlot,
@@ -127,29 +126,6 @@ interface PendingAutomaticToolRevalidation {
 
 function typeKey(ref: EmployeeTypeRef): string {
   return `${ref.typeId}@${ref.revision}`
-}
-
-export function encodeEmployeeTypeRef(ref: EmployeeTypeRef): string {
-  return typeKey(ref)
-}
-
-export function parseEmployeeTypeRef(value: string): EmployeeTypeRef {
-  const at = value.lastIndexOf('@')
-  if (at <= 0) {
-    throw new ValidationError(
-      'employee-type-ref-invalid',
-      'employee type ref must use <typeId>@<revision>',
-    )
-  }
-  const revision = Number(value.slice(at + 1))
-  const parsed = employeeTypeRefSchema.safeParse({ typeId: value.slice(0, at), revision })
-  if (!parsed.success) {
-    throw new ValidationError(
-      'employee-type-ref-invalid',
-      parsed.error.issues[0]?.message ?? 'invalid',
-    )
-  }
-  return parsed.data
 }
 
 function sameType(left: EmployeeTypeRef, right: EmployeeTypeRef): boolean {

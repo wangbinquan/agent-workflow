@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('source-control')
 
@@ -35,8 +34,6 @@ const cachedReposDefinition = owner.table({
   retention: retention.business,
 })
 
-export const cachedRepos = materializeDrizzle(cachedReposDefinition).table
-
 const hostedTaskWorkspacesDefinition = owner.table({
   id: 'hosted_task_workspaces',
   schemaSymbol: 'hostedTaskWorkspaces',
@@ -62,8 +59,6 @@ const hostedTaskWorkspacesDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const hostedTaskWorkspaces = materializeDrizzle(hostedTaskWorkspacesDefinition).table
 
 const hostedWorkspaceCommandsDefinition = owner.table({
   id: 'hosted_workspace_commands',
@@ -100,8 +95,6 @@ const hostedWorkspaceCommandsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const hostedWorkspaceCommands = materializeDrizzle(hostedWorkspaceCommandsDefinition).table
-
 const repoGroupsDefinition = owner.table({
   id: 'repo_groups',
   schemaSymbol: 'repoGroups',
@@ -122,8 +115,6 @@ const repoGroupsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const repoGroups = materializeDrizzle(repoGroupsDefinition).table
 
 const repositoryTransportConnectionsDefinition = owner.table({
   id: 'repository_transport_connections',
@@ -203,10 +194,6 @@ const repositoryTransportConnectionsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const repositoryTransportConnections = materializeDrizzle(
-  repositoryTransportConnectionsDefinition,
-).table
-
 const scPreparationOperationsDefinition = owner.table({
   id: 'sc_preparation_operations',
   schemaSymbol: 'scPreparationOperations',
@@ -241,8 +228,6 @@ const scPreparationOperationsDefinition = owner.table({
   retention: retention.operational,
 })
 
-export const scPreparationOperations = materializeDrizzle(scPreparationOperationsDefinition).table
-
 const scRepositorySnapshotsDefinition = owner.table({
   id: 'sc_repository_snapshots',
   schemaSymbol: 'scRepositorySnapshots',
@@ -264,8 +249,6 @@ const scRepositorySnapshotsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const scRepositorySnapshots = materializeDrizzle(scRepositorySnapshotsDefinition).table
-
 const scRepositorySourcesDefinition = owner.table({
   id: 'sc_repository_sources',
   schemaSymbol: 'scRepositorySources',
@@ -279,8 +262,6 @@ const scRepositorySourcesDefinition = owner.table({
   },
   retention: retention.business,
 })
-
-export const scRepositorySources = materializeDrizzle(scRepositorySourcesDefinition).table
 
 const repoGroupNodesDefinition = owner.table({
   version: 2,
@@ -391,8 +372,6 @@ const repoGroupNodesDefinition = owner.table({
   migrationKey: ['group_id', 'path'],
 })
 
-export const repoGroupNodes = materializeDrizzle(repoGroupNodesDefinition).table
-
 const userRepositoryTransportCredentialsDefinition = owner.table({
   id: 'user_repository_transport_credentials',
   schemaSymbol: 'userRepositoryTransportCredentials',
@@ -469,10 +448,6 @@ const userRepositoryTransportCredentialsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const userRepositoryTransportCredentials = materializeDrizzle(
-  userRepositoryTransportCredentialsDefinition,
-).table
 
 export const schemaContribution = {
   owner: 'source-control',

@@ -5,10 +5,7 @@ import type { RuntimeRegistryOperations } from '@/modules/runtime-management/app
 import { createRuntimeManagement } from '../application/runtimeManagement'
 import { createRuntimeObservationQueries } from '../application/runtimeObservationQueries'
 
-export type {
-  RuntimeDiagnosticDependencies,
-  RuntimeSmokeFixtureOptions,
-} from '../infrastructure/local/runtimeManagementEffects'
+export type { RuntimeDiagnosticDependencies } from '../infrastructure/local/runtimeManagementEffects'
 
 /** Pure binding exposes the actual application context only to explicit
  * bootstrap compatibility projections; ordinary effects keep their receiver. */

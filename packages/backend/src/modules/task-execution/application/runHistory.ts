@@ -1,5 +1,4 @@
 import { requireRunSequence } from '../domain/runSequence'
-export { requireRunSequence } from '../domain/runSequence'
 import type { FamilyRef, HistoryFilter } from './ports/runSelection'
 
 export interface RunHistoryFacts {

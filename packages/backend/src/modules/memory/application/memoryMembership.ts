@@ -41,10 +41,6 @@ export interface MemoryMembershipWrites {
  */
 const trustedMemoryMembershipParticipants = new WeakSet<object>()
 
-export function isTrustedMemoryMembershipParticipant(value: object): boolean {
-  return trustedMemoryMembershipParticipants.has(value)
-}
-
 export function createMemoryMembershipParticipantInTx(
   writes: MemoryMembershipWrites,
 ): MemoryMembershipParticipantInTx {

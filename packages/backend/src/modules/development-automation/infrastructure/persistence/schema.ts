@@ -7,7 +7,6 @@ import {
   foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
-import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 
 const owner = defineContribution('development-automation')
 
@@ -33,8 +32,6 @@ const actionTemplateRevisionsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const actionTemplateRevisions = materializeDrizzle(actionTemplateRevisionsDefinition).table
 
 const actionTemplatesDefinition = owner.table({
   id: 'action_templates',
@@ -67,8 +64,6 @@ const actionTemplatesDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const actionTemplates = materializeDrizzle(actionTemplatesDefinition).table
 
 const automationPoliciesDefinition = owner.table({
   id: 'automation_policies',
@@ -116,8 +111,6 @@ const automationPoliciesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const automationPolicies = materializeDrizzle(automationPoliciesDefinition).table
-
 const automationPolicyRevisionsDefinition = owner.table({
   id: 'automation_policy_revisions',
   schemaSymbol: 'automationPolicyRevisions',
@@ -140,10 +133,6 @@ const automationPolicyRevisionsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const automationPolicyRevisions = materializeDrizzle(
-  automationPolicyRevisionsDefinition,
-).table
 
 const developmentActionRunsDefinition = owner.table({
   id: 'development_action_runs',
@@ -188,8 +177,6 @@ const developmentActionRunsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentActionRuns = materializeDrizzle(developmentActionRunsDefinition).table
-
 const developmentAdapterDefinitionRevisionsDefinition = owner.table({
   id: 'development_adapter_definition_revisions',
   schemaSymbol: 'developmentAdapterDefinitionRevisions',
@@ -212,10 +199,6 @@ const developmentAdapterDefinitionRevisionsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const developmentAdapterDefinitionRevisions = materializeDrizzle(
-  developmentAdapterDefinitionRevisionsDefinition,
-).table
 
 const developmentAdapterDefinitionsDefinition = owner.table({
   id: 'development_adapter_definitions',
@@ -269,10 +252,6 @@ const developmentAdapterDefinitionsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentAdapterDefinitions = materializeDrizzle(
-  developmentAdapterDefinitionsDefinition,
-).table
-
 const developmentAgentAttemptsDefinition = owner.table({
   id: 'development_agent_attempts',
   schemaSymbol: 'developmentAgentAttempts',
@@ -308,8 +287,6 @@ const developmentAgentAttemptsDefinition = owner.table({
   ],
   retention: retention.operational,
 })
-
-export const developmentAgentAttempts = materializeDrizzle(developmentAgentAttemptsDefinition).table
 
 const developmentApprovalSagasDefinition = owner.table({
   id: 'development_approval_sagas',
@@ -358,8 +335,6 @@ const developmentApprovalSagasDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentApprovalSagas = materializeDrizzle(developmentApprovalSagasDefinition).table
-
 const developmentBundleRefsDefinition = owner.table({
   id: 'development_bundle_refs',
   schemaSymbol: 'developmentBundleRefs',
@@ -385,8 +360,6 @@ const developmentBundleRefsDefinition = owner.table({
   indexes: [index('idx_dev_bundle_refs_mission', ['mission_id'])],
   retention: retention.business,
 })
-
-export const developmentBundleRefs = materializeDrizzle(developmentBundleRefsDefinition).table
 
 const developmentDecisionsDefinition = owner.table({
   id: 'development_decisions',
@@ -423,8 +396,6 @@ const developmentDecisionsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentDecisions = materializeDrizzle(developmentDecisionsDefinition).table
-
 const developmentDeferredWakesDefinition = owner.table({
   id: 'development_deferred_wakes',
   schemaSymbol: 'developmentDeferredWakes',
@@ -457,8 +428,6 @@ const developmentDeferredWakesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentDeferredWakes = materializeDrizzle(developmentDeferredWakesDefinition).table
-
 const developmentDesignsDefinition = owner.table({
   id: 'development_designs',
   schemaSymbol: 'developmentDesigns',
@@ -484,8 +453,6 @@ const developmentDesignsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentDesigns = materializeDrizzle(developmentDesignsDefinition).table
-
 const developmentDesignRevisionsDefinition = owner.table({
   id: 'development_design_revisions',
   schemaSymbol: 'developmentDesignRevisions',
@@ -509,10 +476,6 @@ const developmentDesignRevisionsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const developmentDesignRevisions = materializeDrizzle(
-  developmentDesignRevisionsDefinition,
-).table
 
 const developmentDesignProposalsDefinition = owner.table({
   id: 'development_design_proposals',
@@ -539,10 +502,6 @@ const developmentDesignProposalsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentDesignProposals = materializeDrizzle(
-  developmentDesignProposalsDefinition,
-).table
-
 const developmentDesignBaselinesDefinition = owner.table({
   id: 'development_design_baselines',
   schemaSymbol: 'developmentDesignBaselines',
@@ -558,10 +517,6 @@ const developmentDesignBaselinesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentDesignBaselines = materializeDrizzle(
-  developmentDesignBaselinesDefinition,
-).table
-
 const developmentDesignLinksDefinition = owner.table({
   id: 'development_design_links',
   schemaSymbol: 'developmentDesignLinks',
@@ -576,8 +531,6 @@ const developmentDesignLinksDefinition = owner.table({
   indexes: [index('development_design_links_kind_idx', ['design_id', 'kind'])],
   retention: retention.business,
 })
-
-export const developmentDesignLinks = materializeDrizzle(developmentDesignLinksDefinition).table
 
 const developmentEffectsDefinition = owner.table({
   id: 'development_effects',
@@ -614,8 +567,6 @@ const developmentEffectsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentEffects = materializeDrizzle(developmentEffectsDefinition).table
-
 const developmentFactSnapshotsDefinition = owner.table({
   id: 'development_fact_snapshots',
   schemaSymbol: 'developmentFactSnapshots',
@@ -640,8 +591,6 @@ const developmentFactSnapshotsDefinition = owner.table({
   indexes: [index('idx_dev_fact_snapshots_mission', ['mission_id'])],
   retention: retention.business,
 })
-
-export const developmentFactSnapshots = materializeDrizzle(developmentFactSnapshotsDefinition).table
 
 const developmentFeedbackLedgerDefinition = owner.table({
   id: 'development_feedback_ledger',
@@ -675,10 +624,6 @@ const developmentFeedbackLedgerDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const developmentFeedbackLedger = materializeDrizzle(
-  developmentFeedbackLedgerDefinition,
-).table
 
 const developmentMissionLinksDefinition = owner.table({
   id: 'development_mission_links',
@@ -731,8 +676,6 @@ const developmentMissionLinksDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentMissionLinks = materializeDrizzle(developmentMissionLinksDefinition).table
-
 const developmentMissionSourcesDefinition = owner.table({
   id: 'development_mission_sources',
   schemaSymbol: 'developmentMissionSources',
@@ -763,10 +706,6 @@ const developmentMissionSourcesDefinition = owner.table({
   indexes: [index('idx_dev_mission_sources_mission', ['mission_id'])],
   retention: retention.business,
 })
-
-export const developmentMissionSources = materializeDrizzle(
-  developmentMissionSourcesDefinition,
-).table
 
 const developmentMrClaimsDefinition = owner.table({
   id: 'development_mr_claims',
@@ -805,8 +744,6 @@ const developmentMrClaimsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentMrClaims = materializeDrizzle(developmentMrClaimsDefinition).table
-
 const developmentRepositoryUploadPlanEntriesDefinition = owner.table({
   id: 'development_repository_upload_plan_entries',
   schemaSymbol: 'developmentRepositoryUploadPlanEntries',
@@ -838,10 +775,6 @@ const developmentRepositoryUploadPlanEntriesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentRepositoryUploadPlanEntries = materializeDrizzle(
-  developmentRepositoryUploadPlanEntriesDefinition,
-).table
-
 const developmentRepositoryUploadPlansDefinition = owner.table({
   id: 'development_repository_upload_plans',
   schemaSymbol: 'developmentRepositoryUploadPlans',
@@ -865,10 +798,6 @@ const developmentRepositoryUploadPlansDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const developmentRepositoryUploadPlans = materializeDrizzle(
-  developmentRepositoryUploadPlansDefinition,
-).table
 
 const developmentRepositoryUploadReceiptsDefinition = owner.table({
   id: 'development_repository_upload_receipts',
@@ -901,10 +830,6 @@ const developmentRepositoryUploadReceiptsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentRepositoryUploadReceipts = materializeDrizzle(
-  developmentRepositoryUploadReceiptsDefinition,
-).table
-
 const developmentStepJoinsDefinition = owner.table({
   id: 'development_step_joins',
   schemaSymbol: 'developmentStepJoins',
@@ -932,8 +857,6 @@ const developmentStepJoinsDefinition = owner.table({
   indexes: [index('idx_dev_step_joins_pending', ['mission_id', 'settled_result'])],
   retention: retention.business,
 })
-
-export const developmentStepJoins = materializeDrizzle(developmentStepJoinsDefinition).table
 
 const developmentStepRunsDefinition = owner.table({
   id: 'development_step_runs',
@@ -979,8 +902,6 @@ const developmentStepRunsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentStepRuns = materializeDrizzle(developmentStepRunsDefinition).table
-
 const developmentWakeHintsDefinition = owner.table({
   id: 'development_wake_hints',
   schemaSymbol: 'developmentWakeHints',
@@ -1009,8 +930,6 @@ const developmentWakeHintsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const developmentWakeHints = materializeDrizzle(developmentWakeHintsDefinition).table
-
 const digitalEmployeeRevisionsDefinition = owner.table({
   id: 'digital_employee_revisions',
   schemaSymbol: 'digitalEmployeeRevisions',
@@ -1033,8 +952,6 @@ const digitalEmployeeRevisionsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const digitalEmployeeRevisions = materializeDrizzle(digitalEmployeeRevisionsDefinition).table
 
 const digitalEmployeesDefinition = owner.table({
   id: 'digital_employees',
@@ -1082,8 +999,6 @@ const digitalEmployeesDefinition = owner.table({
   retention: retention.business,
 })
 
-export const digitalEmployees = materializeDrizzle(digitalEmployeesDefinition).table
-
 const missionInputUploadsDefinition = owner.table({
   id: 'mission_input_uploads',
   schemaSymbol: 'missionInputUploads',
@@ -1113,8 +1028,6 @@ const missionInputUploadsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const missionInputUploads = materializeDrizzle(missionInputUploadsDefinition).table
 
 const repositoryEmployeeAssignmentsDefinition = owner.table({
   id: 'repository_employee_assignments',
@@ -1150,10 +1063,6 @@ const repositoryEmployeeAssignmentsDefinition = owner.table({
   retention: retention.business,
 })
 
-export const repositoryEmployeeAssignments = materializeDrizzle(
-  repositoryEmployeeAssignmentsDefinition,
-).table
-
 const verificationProfileRevisionsDefinition = owner.table({
   id: 'verification_profile_revisions',
   schemaSymbol: 'verificationProfileRevisions',
@@ -1176,10 +1085,6 @@ const verificationProfileRevisionsDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const verificationProfileRevisions = materializeDrizzle(
-  verificationProfileRevisionsDefinition,
-).table
 
 const verificationProfilesDefinition = owner.table({
   id: 'verification_profiles',
@@ -1226,8 +1131,6 @@ const verificationProfilesDefinition = owner.table({
   ],
   retention: retention.business,
 })
-
-export const verificationProfiles = materializeDrizzle(verificationProfilesDefinition).table
 
 const developmentMissionsDefinition = owner.table({
   version: 2,
@@ -1380,8 +1283,6 @@ const developmentMissionsDefinition = owner.table({
   migrationKey: ['id'],
 })
 
-export const developmentMissions = materializeDrizzle(developmentMissionsDefinition).table
-
 const developmentObjectArtifactsDefinition = owner.table({
   version: 2,
   unique: [],
@@ -1408,10 +1309,6 @@ const developmentObjectArtifactsDefinition = owner.table({
   primaryKey: ['reference'],
   migrationKey: ['reference'],
 })
-
-export const developmentObjectArtifacts = materializeDrizzle(
-  developmentObjectArtifactsDefinition,
-).table
 
 export const schemaContribution = {
   owner: 'development-automation',

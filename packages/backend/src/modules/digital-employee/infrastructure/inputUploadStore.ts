@@ -18,8 +18,6 @@ import type {
 export const EMPLOYEE_INPUT_UPLOAD_TTL_MS = 2 * 60 * 60 * 1_000
 export const EMPLOYEE_INPUT_UPLOAD_SWEEP_LIMIT = 1_000
 
-export type { EmployeeInputUploadRecord } from '../application/ports/inputUploadStore'
-
 function recordOf(
   row: PersistenceTables['employeeInputUploads']['$inferSelect'],
 ): EmployeeInputUploadRecord {

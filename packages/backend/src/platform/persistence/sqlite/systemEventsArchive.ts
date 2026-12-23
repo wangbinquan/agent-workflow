@@ -31,7 +31,6 @@ import {
 import { dirname } from 'node:path'
 import type { EventsArchiveStore } from '@/platform/background/eventsArchiveStorePort'
 import type { EventsArchiveContent } from '@/platform/background/eventsArchiveContent'
-export { readArchivedEvents } from '@/platform/background/eventsArchiveReader'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { createLogger } from '@/platform/logging/logger'
 

@@ -8,7 +8,6 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 // strict validation lands in P-2-01.
 
 import type {
-  ResourceVisibility,
   Workflow,
   WorkflowDetail,
   WorkflowDefinition,
@@ -17,7 +16,6 @@ import type {
 } from '@agent-workflow/shared'
 import { migrateWorkflowDefinitionToLatest } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 
 import { scheduledRowsReferencing } from '../../domain/scheduledTaskRefs'
 import type { WorkflowsRealtimeTopic } from '../realtimeTopics'
@@ -61,45 +59,6 @@ export async function getWorkflow(db: PersistenceDb, id: string): Promise<Workfl
     .limit(1)
   const row = rows[0]
   return row ? rowToWorkflowDetail(row) : null
-}
-
-/**
- * RFC-222 — raw ACL identity of a workflow (name + owner/visibility/builtin)
- * WITHOUT parsing its definition. The delete path must work even on a workflow
- * whose stored definition is corrupt (you must be able to delete a broken
- * workflow), so it cannot go through getWorkflow's schema validation.
- */
-export async function getWorkflowAclRow(
-  db: DbClient,
-  id: string,
-): Promise<{
-  id: string
-  name: string
-  ownerUserId: string | null
-  visibility: ResourceVisibility
-  builtin: boolean
-} | null> {
-  const { workflows } = tablesOf(db)
-  const rows = await db
-    .select({
-      id: workflows.id,
-      name: workflows.name,
-      ownerUserId: workflows.ownerUserId,
-      visibility: workflows.visibility,
-      builtin: workflows.builtin,
-    })
-    .from(workflows)
-    .where(workflowCatalogPredicate(workflows.id, eq(workflows.id, id)))
-    .limit(1)
-  const row = rows[0]
-  if (row === undefined) return null
-  return {
-    id: row.id,
-    name: row.name,
-    ownerUserId: row.ownerUserId ?? null,
-    visibility: (row.visibility ?? 'public') as ResourceVisibility,
-    builtin: row.builtin === true,
-  }
 }
 
 /**

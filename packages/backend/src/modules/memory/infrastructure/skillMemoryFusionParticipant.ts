@@ -95,8 +95,6 @@ export function composeSkillMemoryFusionParticipantFactory(): SkillMemoryFusionP
   })
 }
 
-export type PostgresqlSkillMemoryFusionParticipantFactory = SkillMemoryFusionParticipantFactory
-
 /**
  * RFC-353 T9 —— 只读投影：这个技能吃进过哪些记忆。SQL 里保留 `WHERE`（索引 `idx_memories_fused_skill_id`
  * 用得上），选中与定序的裁定权归 domain 的纯函数 `fusedIntoSkill`——无 ORDER BY 的读在两个 provider 上会漂。

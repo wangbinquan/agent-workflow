@@ -24,33 +24,3 @@ export function decodeAgentSkillReferences(value: string): AgentSkillRef[] {
     return []
   }
 }
-
-/** 反查保留旧 matcher 的宽松对象匹配；不能用 DTO schema 筛掉旧行。 */
-export function matchesStoredAgentReference(
-  raw: unknown,
-  id: string,
-  kind: 'skill' | 'id',
-): boolean {
-  try {
-    const parsed: unknown = JSON.parse(String(raw))
-    if (!Array.isArray(parsed)) return false
-    return kind === 'id'
-      ? parsed.includes(id)
-      : parsed.some(
-          (ref: unknown) =>
-            typeof ref === 'object' &&
-            ref !== null &&
-            (ref as { kind?: unknown }).kind === 'managed' &&
-            (ref as { skillId?: unknown }).skillId === id,
-        )
-  } catch {
-    return false
-  }
-}
-
-export function collectStoredAgentDependents<T extends { readonly dependsOn: string }>(
-  rows: readonly T[],
-  agentId: string,
-): T[] {
-  return rows.filter((row) => matchesStoredAgentReference(row.dependsOn, agentId, 'id'))
-}

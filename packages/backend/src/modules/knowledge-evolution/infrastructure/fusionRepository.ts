@@ -178,11 +178,6 @@ export interface FusedSkillReassignment {
   reassign(input: { readonly memoryId: string; readonly skillId: string }): Promise<void>
 }
 
-/** 旧名保留为装配别名，PG 装配收敛后删除。 */
-export type PostgresqlFusionMemoryMembership = FusionMemoryMembership
-export type PostgresqlFusionSkillVersionCommit = FusionSkillVersionCommit
-export type PostgresqlFusedSkillReassignment = FusedSkillReassignment
-
 /**
  * RFC-568: Resource Catalog's workflow read factory as the fusion persistence takes it (the built-in fusion workflow's
  * summary). A factory reference — bootstrap hands over the owner's; the call passes this persistence's handle.

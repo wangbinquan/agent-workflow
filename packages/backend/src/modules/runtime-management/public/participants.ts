@@ -1,9 +1,6 @@
 // RFC-349 — provider-neutral realtime contracts owned by runtime-management.
 
-export type {
-  FrozenTaskAgentRuntime,
-  TaskAgentRuntimeBindings,
-} from '../application/ports/taskAgentRuntimeBindings'
+export type { TaskAgentRuntimeBindings } from '../application/ports/taskAgentRuntimeBindings'
 
 import type { TaskWsMessage } from '@agent-workflow/shared'
 import type {
@@ -58,8 +55,6 @@ export interface RealtimeRuntime {
  */
 export type {
   FrozenSystemRuntime,
-  SystemRuntimePurpose,
-  SystemRuntimeSelection,
   SystemRuntimeSnapshotParticipant,
 } from '../application/ports/systemRuntimeSnapshot'
 
@@ -121,7 +116,6 @@ export type {
 } from '../application/ports/agentObservations'
 export type {
   SessionCaptureIncompleteReason,
-  SessionCaptureTerminalState,
   SystemAgentEventSinkV1,
 } from '../application/ports/agentSessionEvents'
 export type {

@@ -17,7 +17,6 @@ import type {
 
 import type { TaskLifecycleWriteExtra } from '../application/ports/taskDefinitionWrite'
 import { createTaskDefinitionWriteParticipantInTx } from './taskDefinitionWriteParticipant'
-export type { TaskLifecycleWriteExtra } from '../application/ports/taskDefinitionWrite'
 
 export interface TaskLifecycleWriteInput<Tx extends PersistenceDb> {
   readonly taskId: string

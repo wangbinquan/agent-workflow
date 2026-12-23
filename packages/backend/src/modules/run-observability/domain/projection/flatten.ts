@@ -7,11 +7,7 @@
 // on the present (its lead time, how long a gate has been open) are left out: they are computed
 // when read, for the rows a page shows (design §2.2, "用到此刻的值").
 
-import {
-  PROCESS_GATE_KINDS,
-  type ProcessGateKind,
-  type ProcessOperationAction,
-} from '@agent-workflow/shared'
+import { type ProcessGateKind, type ProcessOperationAction } from '@agent-workflow/shared'
 import { firstOpenOf } from '../process/gateSummary'
 import { GATE_DECISIONS } from '../process/measures'
 import {
@@ -760,6 +756,3 @@ const EMPTY_UNIT_NUMBERS: Omit<ProjectedUnitRow, 'unitId' | 'rowState' | 'unitKi
   workgroupMode: null,
   typeJson: null,
 }
-
-/** Every gate kind's waiting time the time split carries (`PROCESS_GATE_KINDS` order). */
-export const UNIT_WAIT_KINDS: readonly ProcessGateKind[] = PROCESS_GATE_KINDS

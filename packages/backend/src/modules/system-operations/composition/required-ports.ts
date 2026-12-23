@@ -32,10 +32,6 @@ export type { RestoreNormalizationParticipant } from '../application/ports/resto
 // task-execution (worktrees) implement them structurally; bootstrap binds the bundle (`bootstrap/backupArchiveMembers.ts`).
 export type {
   BackupArchiveMembers,
-  SkillsArchiveIncoming,
-  SkillsArchiveMember,
   WorkflowArchiveExport,
-  WorktreeArchiveMember,
-  WorktreeArchiveSkip,
   WorktreeCaptureSummary,
 } from '../application/ports/backupArchiveMembers'

@@ -434,13 +434,3 @@ export function breakdownOf(
   }
   return { dimension, rows: [...drafts].sort(costOrder).map(rowOf), countsAdditive }
 }
-
-/** Every breakdown the scope offers (`observationDimensionsOf`), by dimension. */
-export function breakdownsOf(
-  context: BreakdownContext,
-  dimensions: readonly ObservationDimension[],
-): Partial<Record<ObservationDimension, ObservationBreakdown>> {
-  const result: Partial<Record<ObservationDimension, ObservationBreakdown>> = {}
-  for (const dimension of dimensions) result[dimension] = breakdownOf(context, dimension)
-  return result
-}

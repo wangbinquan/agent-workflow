@@ -281,16 +281,6 @@ export async function reresolveIdentity(
   return identityAccess.directAuthority.fromDaemon(ADMITTED_DAEMON_CREDENTIAL)
 }
 
-export async function reresolveActor(
-  auth: AuthRuntime,
-  credential: WsCredentialFingerprint,
-  identityAccess: DirectAuthorityAdmissionRuntime,
-  now: number = Date.now(),
-): Promise<AuthenticatedAuthoritySnapshot | null> {
-  const identity = await reresolveIdentity(auth, credential, identityAccess, now)
-  return identity?.actor ?? null
-}
-
 function safeEqual(a: Buffer, b: Buffer): boolean {
   if (a.length !== b.length) return false
   return timingSafeEqual(a, b)

@@ -1,34 +1,24 @@
 // RFC-395 I-a: stable epoch-1 contract API; the schema registry is supplied by callers.
 import type { LogicalSchemaContract, OwnerContext } from './schema/contractTypes'
 export {
-  RFC349_SCHEMA_CONTRACT_VERSION,
   RFC349_SOURCE_TABLES,
   RFC349_ARCHIVE_THEN_OMIT_TABLES,
-  RFC349_DEFER_TABLES,
   DATABASE_PROVIDERS,
   type DatabaseProvider,
-  type TableDisposition,
   type OwnerContext,
   type LogicalCodec,
   type LogicalColumnContract,
-  type LogicalForeignKeyContract,
   type LogicalIndexContract,
-  type LogicalConstraintContract,
-  type RetentionContract,
-  type ConsumerLedgerContract,
-  type ArchiveContract,
   type LogicalTableContract,
   type LogicalSchemaContract,
 } from './schema/contractTypes'
 export {
-  type CanonicalFragmentCache,
   createCanonicalFragmentCache,
   withCanonicalFragmentCache,
   canonicalSchemaJson,
   digestSchemaContract,
 } from './schema/canonical'
 export { assertExactSchemaRoster } from './schema/roster'
-export { projectLogicalSchemaContract } from './schema/logicalContract'
 
 export function renderLogicalSchemaReport(contract: LogicalSchemaContract): string {
   const ownerCounts = new Map<OwnerContext, number>()

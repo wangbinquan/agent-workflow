@@ -28,7 +28,6 @@ export const BACKUP_PHASES = ['staged', 'archived', 'verified', 'published'] as 
 export type BackupPhase = (typeof BACKUP_PHASES)[number]
 /** An attempt record's phase: `requested` = it failed before staging (preparation, opening the database). */
 export const BACKUP_RECORD_PHASES = ['requested', ...BACKUP_PHASES] as const
-export type BackupRecordPhase = (typeof BACKUP_RECORD_PHASES)[number]
 
 /** `bkp_` + a ULID (Crockford base32, time-ordered: lexical order is creation order). */
 export const BACKUP_ID_PATTERN = /^bkp_[0-9A-HJKMNP-TV-Z]{26}$/

@@ -1,10 +1,4 @@
-import type {
-  DigitalEmployeeAclIdentityPersistence,
-  DigitalEmployeeAuthoringAdapter,
-} from '../ports/authoringStore'
-
-/** digital-employee 交给 resource-catalog 的 employee_* identity 面（两个 provider 同一份，RFC-359 W4-D6c）。 */
-export type DigitalEmployeeResourceAclIdentityProvider = DigitalEmployeeAclIdentityPersistence
+import type { DigitalEmployeeAuthoringAdapter } from '../ports/authoringStore'
 
 export function createDigitalEmployeeResourceCatalogAclAdapters(
   store: Pick<DigitalEmployeeAuthoringAdapter, 'resourceAclIdentities'>,

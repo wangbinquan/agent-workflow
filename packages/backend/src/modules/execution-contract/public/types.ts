@@ -1,12 +1,8 @@
 export type {
-  ExecutionContractCheck,
-  ExecutionContractAgentCandidateReceipt,
   ExecutionContractField,
-  ExecutionContractImplementation,
   ExecutionContractRef,
   ExecutionContractRegistration,
   ExecutionContractRuntimeView,
-  ExecutionContractValidationReceipt,
 } from '../domain/model'
 
 export {

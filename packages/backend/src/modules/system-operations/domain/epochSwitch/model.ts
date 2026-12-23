@@ -7,13 +7,7 @@ import {
   type OperatorDecision,
 } from '@/platform/contracts/migrationDecision'
 
-export type {
-  EpochSwitchKind,
-  EpochDeployment,
-  EpochGenerationRole,
-  EpochSourceLocation,
-  EpochTargetLocation,
-} from '@/platform/persistence/migration/run/types'
+export type { EpochSwitchKind } from '@/platform/persistence/migration/run/types'
 
 export const EPOCH_SWITCH_PHASES = [
   'discovered',

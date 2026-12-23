@@ -85,8 +85,6 @@ export const answerSetV1Schema = z
   })
   .strict()
 
-export type AnswerSetV1 = z.infer<typeof answerSetV1Schema>
-
 /** 答案内容的 exact revision：只覆盖答案本体（排序稳定，重放同值）。 */
 export function answerRevisionOf(
   answers: readonly { readonly questionId: string; readonly answer: string }[],

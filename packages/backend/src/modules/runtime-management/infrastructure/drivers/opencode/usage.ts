@@ -75,8 +75,3 @@ export function createOpencodeUsageMeter(
     },
   }
 }
-
-/** The stream-only meter (no native store); used when no child environment is known. */
-export function usageMeter(input: RuntimeUsageMeterInput): RuntimeUsageMeter {
-  return createOpencodeUsageMeter(input)
-}

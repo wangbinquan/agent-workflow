@@ -50,12 +50,3 @@ export function composeDevelopmentConfigOperationsFor(input: {
     ...(input.now === undefined ? {} : { now: input.now }),
   })
 }
-
-/** 位置参数形态的装配入口（server / cli bootstrap 沿用），语义同 composeDevelopmentConfigOperationsFor。 */
-export function composeDevelopmentConfigOperations(
-  db: PersistenceDb,
-  developmentAdapter: DevelopmentConfigResourceOperations,
-  access: DevelopmentConfigResourceAccess,
-): DevelopmentConfigOperations {
-  return composeDevelopmentConfigOperationsFor({ db, developmentAdapter, access })
-}

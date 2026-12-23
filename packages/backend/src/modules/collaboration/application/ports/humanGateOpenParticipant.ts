@@ -33,10 +33,6 @@ export interface HumanGateNodeRunMintInput {
   }>
 }
 
-export interface HumanGateNodeRunMintParticipantInTx<Result extends string | Promise<string>> {
-  mint(input: HumanGateNodeRunMintInput): Result
-}
-
 /**
  * RFC-359 W4-D25 —— 同样窄的 node-run 停靠能力：把一条既有 run 从其唯一合法源状态 CAS 到
  * 停靠态。Task Execution 供给实现，collaboration 仍然拿不到任何 DB 句柄。

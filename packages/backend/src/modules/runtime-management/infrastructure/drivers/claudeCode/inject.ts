@@ -20,10 +20,7 @@ import { claudeBusinessGate } from './permissionMap'
 // This adapter binds the production permission gate (claudeBusinessGate stays
 // the single definition) and keeps the historical signature for import sites.
 
-export type {
-  ClaudeAgentEntry,
-  ClaudeAgentsOpts as ClaudeAgentsRenderOpts,
-} from '../agentInjection'
+export type { ClaudeAgentEntry } from '../agentInjection'
 
 export function toClaudeAgents(
   dependents: readonly Agent[],

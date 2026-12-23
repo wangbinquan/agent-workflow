@@ -39,6 +39,3 @@ export const TASK_QUESTION_CONFLICT = {
   /** Frontier safety veto: dispatching here would clobber unmerged work. */
   unsafeDispatchTarget: 'task-question-unsafe-dispatch-target',
 } as const
-
-export type TaskQuestionConflictCode =
-  (typeof TASK_QUESTION_CONFLICT)[keyof typeof TASK_QUESTION_CONFLICT]

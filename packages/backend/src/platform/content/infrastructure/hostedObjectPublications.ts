@@ -775,8 +775,6 @@ export function createHostedObjectPublications(input: {
   }
 }
 
-export type HostedObjectPublicationJournal = ReturnType<typeof createHostedObjectPublications>
-
 /** Restore normalization only: publications the snapshot still carried as pending or ready for owner rows that never
  * completed (RFC-562: the release System Operations used to write on this table itself). It runs in the restore
  * transaction, where no execution fence is live; physical unpin stays with maintenance. */

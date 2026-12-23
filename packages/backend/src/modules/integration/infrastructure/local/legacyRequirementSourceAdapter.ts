@@ -187,22 +187,6 @@ export function createRequirementSourceAdapter(
   }
 }
 
-/** `id@revision` binding 解析器（integration 自己的已发布 revision 面）。 */
-export function createDbAdapterBindingResolver(
-  getRevision: (id: string, revision: number) => { readonly contentJson: string } | null,
-): (adapterBindingRef: string) => DevelopmentAdapterContent | null {
-  return (adapterBindingRef) => {
-    const at = adapterBindingRef.lastIndexOf('@')
-    if (at <= 0) return null
-    const revision = Number(adapterBindingRef.slice(at + 1))
-    if (!Number.isInteger(revision) || revision <= 0) return null
-    const row = getRevision(adapterBindingRef.slice(0, at), revision)
-    if (row === null) return null
-    const parsed = developmentAdapterContentSchema.safeParse(JSON.parse(row.contentJson))
-    return parsed.success ? parsed.data : null
-  }
-}
-
 /** PostgreSQL/remote-store variant; parsing remains identical to SQLite. */
 export function createAsyncDbAdapterBindingResolver(
   getRevision: (id: string, revision: number) => Promise<{ readonly contentJson: string } | null>,

@@ -22,10 +22,6 @@ export function isPathishKindString(kind: string | null | undefined): boolean {
   )
 }
 
-export function missingArtifactPlaceholder(path: string | null): string {
-  return `> ⚠️ RFC-079: file not found in worktree: \`${path ?? '(unknown)'}\``
-}
-
 export function subsetArchiveJson(
   upstreamArchiveJson: string | null,
   wantPaths: readonly string[],

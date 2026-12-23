@@ -28,8 +28,6 @@ export const readonlyMountDescriptorSchema = z
   })
   .strict()
 
-export type ReadonlyMountDescriptor = z.infer<typeof readonlyMountDescriptorSchema>
-
 /**
  * 直接上传约束（§7.3）：只含 plan/placement digest 与按 ordinal 排序的落点
  * 语义；不含 expected baseline digest 或 host path。preserve 落点从 write
@@ -66,10 +64,6 @@ export const repositoryUploadConstraintDescriptorSchema = z
     }
   })
 
-export type RepositoryUploadConstraintDescriptor = z.infer<
-  typeof repositoryUploadConstraintDescriptorSchema
->
-
 /** feedback 输入闭集：(threadRef, revision) 即语义 validator 的双射基。 */
 export const feedbackSnapshotDescriptorSchema = z
   .object({
@@ -80,8 +74,6 @@ export const feedbackSnapshotDescriptorSchema = z
   })
   .strict()
 
-export type FeedbackSnapshotDescriptor = z.infer<typeof feedbackSnapshotDescriptorSchema>
-
 /** verification/pipeline 失败闭集：repair 类 outcome 只能引用这些 ref。 */
 export const verificationEvidenceDescriptorSchema = z
   .object({
@@ -91,14 +83,10 @@ export const verificationEvidenceDescriptorSchema = z
   })
   .strict()
 
-export type VerificationEvidenceDescriptor = z.infer<typeof verificationEvidenceDescriptorSchema>
-
 /** 受保护逻辑根：给 Agent 的「禁写区」陈述（真实强制在快照对拍侧）。 */
 export const logicalRootSchema = z
   .object({ rootId: z.string().min(1), workspacePath: repoRelativePathSchema })
   .strict()
-
-export type LogicalRoot = z.infer<typeof logicalRootSchema>
 
 export const agentInputManifestV1Schema = z
   .object({

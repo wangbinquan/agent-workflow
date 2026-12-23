@@ -2,7 +2,4 @@
 // task endpoints' surface (`TaskWorkspaceInsight`) and its query / result shapes left with the endpoints, which are this
 // module's inbound binding now.
 
-export type {
-  CodeReviewArtifactStore,
-  StructuralDiffArtifactKey,
-} from '../application/ports/codeReviewArtifacts'
+export type { CodeReviewArtifactStore } from '../application/ports/codeReviewArtifacts'

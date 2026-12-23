@@ -32,25 +32,7 @@ import {
   type DirectLegacyProjection,
 } from './legacyActorProjection'
 
-export type {
-  AdmittedDaemonCredential,
-  AdmittedPatCredential,
-  AdmittedSessionCredential,
-  AuthenticatedPrincipal,
-  CommandContext,
-  DelegatedAuthorityAdmission,
-  DelegatedRequestAuthority,
-  DirectAuthenticatedAuthority,
-  DirectAuthorityIdentity,
-  DirectRequestAuthority,
-  DirectTransport,
-  IdempotentCommandContext,
-  LegacyActorProjection,
-  PrincipalSource,
-  QueryContext,
-  RequestAuthority,
-  ValidatedIdempotencyKey,
-} from '../public/participants'
+export type { CommandContext, QueryContext } from '../public/participants'
 
 interface AuthorizationSubjectRef {
   readonly userId: string

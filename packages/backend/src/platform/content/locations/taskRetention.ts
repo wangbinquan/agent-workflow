@@ -30,5 +30,3 @@ export function decodeTaskRetention(reference: string): ContentRef<string> {
   parseTaskRetention(reference)
   return legacyContentRef('aw-hosted-task-retention', 'object', reference)
 }
-
-export { encodeLegacyContent as encodeLegacyTaskRetention } from '../contentRef'

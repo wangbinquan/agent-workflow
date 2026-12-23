@@ -551,9 +551,6 @@ export function mergeSamples(a: MeasureSamples, b: MeasureSamples): MeasureSampl
   return merged
 }
 
-/** At most this many failure codes are listed. */
-export const MEASURE_FAILURE_CODES = 10
-
 /**
  * Finish the samples. RFC-633: through the aggregates the SQL engine also fills, so both engines
  * derive every measure the same way (`measureAggregates.ts`).

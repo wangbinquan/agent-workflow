@@ -29,11 +29,6 @@ const MASK_QUERIES: Partial<Record<LangId, string>> = {
   scala: '(comment) @b (string) @b',
 }
 
-/** Languages with an exact AST mask query. */
-export function hasMaskQuery(lang: LangId): boolean {
-  return MASK_QUERIES[lang] !== undefined
-}
-
 /**
  * Blank comment + string content in `source` (spaces, newlines preserved).
  * Best-effort: returns `source` unchanged when the lang has no mask query or
