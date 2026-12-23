@@ -312,8 +312,6 @@ export { createGitTaskDeletionRepositoryEffects } from './infrastructure/local/g
 export { createLocalWorkspaceGitOperations } from './infrastructure/local/workspaceGitOperations'
 export { createUnavailableWorkspaceGitOperations } from './infrastructure/unavailableWorkspaceGitOperations'
 
-export { schemaContribution } from './composition/schema'
-
 // RFC-725: the mirror lookup Task Execution's stale-preparation reclaim took from here moved with the reclaim into the
 // preparation binding (`infrastructure/repositoryPreparationBridge.ts` reads the mirror rows itself).
 

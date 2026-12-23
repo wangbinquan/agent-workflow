@@ -249,8 +249,6 @@ export {
   composeMemoryOperationsFor as composeSqliteMemoryOperations,
 }
 
-export { schemaContribution } from './composition/schema'
-
 // RFC-668: the two realtime topics this context publishes on; bootstrap builds each once per daemon application.
 export {
   createMemoriesRealtimeTopic,

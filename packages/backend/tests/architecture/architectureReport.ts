@@ -2561,8 +2561,8 @@ export function binaryEntries(buildText: string): string[] {
       entries.push(BACKEND_PREFIX + parts.join('/'))
     })
   })
-  // RFC-375 counts embedded .mjs assets in the retention list. They are copied
-  // into the binary as data, not executable graph roots from the entry arrays.
+  // Embedded .mjs assets are data in the binary, not entries of this process; the reachability gate takes them
+  // from `PROCESS_LOADED_ASSETS` (RFC-733).
   if (!entries.includes(BACKEND_PREFIX + 'main.ts')) throw new Error('binary main entry is missing')
   return unique(entries)
 }

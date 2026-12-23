@@ -27,7 +27,6 @@ import { createTestTaskDriveCoordinator } from './helpers/legacyTaskDrive'
 import type { TaskContinuationDependencies } from './helpers/taskContinuationDependencies'
 import { eq } from 'drizzle-orm'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { submitTaskContinuation } from '@/modules/task-execution/application/submitTaskContinuation'
 import { humanGateNodeProjectionFence } from '@/modules/task-execution/domain/humanGateContinuation'
 import type { TaskDriveRequest } from '@/modules/task-execution/application/ports/taskExecutionTopology'
 import type { DefaultTaskDriveCoordinatorOptions } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
@@ -458,7 +457,7 @@ describeEachProvider('RFC-370 selected task caller and repository budget closure
       activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
       recoveryEvents: o2Ports(harness.db).recoveryEvents,
     })
-    await submitTaskContinuation(persistence.intents, {
+    await persistence.intents.submitContinuation({
       taskId,
       intentId,
       kind: 'gate-continuation',

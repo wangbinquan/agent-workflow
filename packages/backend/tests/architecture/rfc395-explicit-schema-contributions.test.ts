@@ -127,14 +127,14 @@ describe('RFC-395 I-a explicit schema structural lock', () => {
         contribution.owner,
       ).toHaveLength(1)
     }
-    for (const unit of contributions) {
-      const composition = units.find(
-        (item) =>
-          item.path ===
-          unit.path.replace('/infrastructure/persistence/schema.ts', '/composition.ts'),
-      )
-      expect(composition?.text, unit.path).toContain('schemaContribution')
-    }
+    // RFC-733: `composition/schema.ts` is the owner's one exit; the module root no longer repeats it.
+    const roots = units.filter((unit) =>
+      /^packages\/backend\/src\/(?:modules|platform)\/[^/]+\/composition\.ts$/.test(unit.path),
+    )
+    expect(roots.length).toBeGreaterThanOrEqual(12)
+    expect(
+      roots.filter((unit) => /\bschemaContribution\b/.test(unit.text)).map((unit) => unit.path),
+    ).toEqual([])
   })
   test('negative fixture: aliases cannot reintroduce physical declarations or extra registries', () => {
     expect(
@@ -193,13 +193,10 @@ describe('RFC-395 I-a explicit schema structural lock', () => {
       'modules/example/infrastructure/persistence/schema.ts',
       'modules/example/composition/schema.ts',
       'bootstrap/persistenceSchema.ts',
-      'db/schema.ts',
     ])
       expect(isSchemaDeclarationFile(path), path).toBe(true)
-    const root = 'modules/example/composition.ts'
     const reexport = "export { schemaContribution } from './composition/schema'"
-    expect(isSchemaDeclarationFile(root, reexport)).toBe(true)
-    expect(isSchemaDeclarationFile(root, `${reexport}; readTable('legacy_rows')`)).toBe(false)
+    expect(isSchemaDeclarationFile('modules/example/composition.ts', reexport)).toBe(false)
     expect(isSchemaDeclarationFile('modules/example/infrastructure/store.ts', reexport)).toBe(false)
     expect(
       isSchemaDeclarationFile(

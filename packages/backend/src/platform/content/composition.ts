@@ -1,4 +1,3 @@
-export { schemaContribution } from './infrastructure/persistence/schema'
 export {
   createContentStore,
   createContentMaintenance,

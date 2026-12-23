@@ -148,9 +148,10 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // RFC-294 dated review 2026-12-22 (F65 / R55): behind again by RFC-715 (+2 scopes) and RFC-718 (+1). Measured on
 // `df820f1c1`: 651 -> 654; the other three unchanged. A floor only catches a scanner that stopped seeing callbacks, so each
 // dated review tightens it (plan §0 item 9); a feature that adds a transaction does not have to.
-const SCOPES_FLOOR = 654
-const ENTRY_DECLARATIONS_FLOOR = 237
-const FORWARDERS_FLOOR = 94
+// RFC-733 step 3: the aggregate transaction only tests opened left production: 654 -> 653, 237 -> 236, 94 -> 93.
+const SCOPES_FLOOR = 653
+const ENTRY_DECLARATIONS_FLOOR = 236
+const FORWARDERS_FLOOR = 93
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

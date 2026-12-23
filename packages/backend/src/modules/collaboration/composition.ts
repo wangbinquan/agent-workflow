@@ -67,7 +67,6 @@ export {
   taskMembershipSubquery,
 } from './infrastructure/taskMembershipSubquery'
 export { hasMembership } from './infrastructure/taskMembershipStore'
-export { schemaContribution } from './composition/schema'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {

@@ -43,8 +43,6 @@ export function composeRealtimeRuntimeFor(input: {
   })
 }
 
-export { schemaContribution } from './composition/schema'
-
 // RFC-650: the WebSocket channel table; bootstrap builds it with the selected channel access and presence and hands it
 // to the platform adapter.
 export {

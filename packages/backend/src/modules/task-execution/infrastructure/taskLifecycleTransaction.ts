@@ -1,12 +1,9 @@
 // RFC-359 AC-1（命名债收尾 §5hj）—— 任务执行写事务的**中立**原语。
 //
-// 它从 `postgresqlTaskLifecycleTransaction.ts` 拆出来：那个文件里两样东西的归属不同，
-// 而一个文件只能有一个名字。
-//   · 这里的 `withSerializableTaskExecution` / `TaskExecutionTransaction` —— **中立**，
-//     两个引擎的写路径（含共用的取消 / 启动 / 修复实现）都在跑它；
-//   · 留在原文件的 `withPostgresqlTaskAggregateTransaction` —— **真的只服务 PostgreSQL**
-//     （聚合根 `for update` 行锁，SQLite 在 `BEGIN IMMEDIATE` 下无此概念）。
-// 拆开之后两个文件的名字都说真话：中立的不再挂 `postgresql` 前缀，PG 专属的继续挂着。
+// 它从 `postgresqlTaskLifecycleTransaction.ts` 拆出来：`withSerializableTaskExecution` /
+// `TaskExecutionTransaction` 是**中立**的，两个引擎的写路径（含共用的取消 / 启动 / 修复实现）都在跑它。
+// 留在原文件的单聚合写事务没有生产调用方，RFC-733 把它迁入用例 helper
+// （`tests/helpers/taskAggregateTransaction.ts`）；活的写路径各自在体内取聚合根行锁。
 //
 // RFC-349 — PostgreSQL task lifecycle primitives used only by named
 // task-execution atoms. They are named after the provider because their

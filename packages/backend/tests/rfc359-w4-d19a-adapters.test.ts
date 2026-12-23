@@ -16,7 +16,7 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 
@@ -265,12 +265,18 @@ test('源码锁：两个参与者没有 provider 命名的孪生，无主围栏�
       /createSqlite|createPostgresql|composeSqlite|composePostgresql/,
     )
   }
-  // 无主围栏此前在 PG 事务模块里有一份逐字重复；现在只剩中立模块这一份定义。
-  const lifecycle = readFileSync(
-    join(src, 'modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction.ts'),
-    'utf8',
+  // 无主围栏此前在 PG 事务模块里有一份逐字重复；现在只剩中立模块这一份定义（RFC-733：那个模块已出生产树，
+  // 判据改看 infrastructure 全部文件）。
+  const infrastructure = join(src, 'modules/task-execution/infrastructure')
+  const files = readdirSync(infrastructure, { recursive: true, encoding: 'utf8' }).filter((file) =>
+    file.endsWith('.ts'),
   )
-  expect(lifecycle).not.toContain('assertPostgresqlTaskOwnerlessTx')
+  expect(files.length).toBeGreaterThan(80)
+  expect(
+    files.filter((file) =>
+      readFileSync(join(infrastructure, file), 'utf8').includes('assertPostgresqlTaskOwnerlessTx'),
+    ),
+  ).toEqual([])
   const owned = readFileSync(
     join(src, 'modules/task-execution/infrastructure/ownedTaskExecution.ts'),
     'utf8',

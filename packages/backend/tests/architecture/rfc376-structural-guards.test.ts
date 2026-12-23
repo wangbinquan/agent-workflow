@@ -1,7 +1,7 @@
 // RFC-376 T3/T4: each structural gate has a live denominator and isolated negative/boundary fixtures.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { backendUnits, packageSrcUnits, sourceUnit, type SourceUnit } from './census'
 import {
   ARCHITECTURE_FILES,
@@ -26,8 +26,8 @@ import {
   moduleLayerViolations,
   persistenceTableExports,
   PERSISTENCE_SURFACE,
+  PROCESS_LOADED_ASSETS,
   SQLITE_CLIENT_ROOT,
-  transportRootTableImports,
   stronglyConnected,
 } from './rfc294Gates'
 import { OFFERED_CONTEXT_EDGES } from './rfc294Target'
@@ -167,9 +167,6 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
     'packages/backend/src/platform/background/providerBackupScheduler.ts#startBackupScheduler.handle#setInterval#1',
   ],
   'unreachable-production-files': [
-    'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/plugin/aw-inventory-dump.mjs',
-    'packages/backend/src/modules/system-operations/infrastructure/crewstation/standbyExecutionAuthority.ts',
-    'packages/backend/src/modules/task-execution/application/submitTaskContinuation.ts',
     // RFC-466：`legacyCallClosure.ts`（RFC-349 冻结行走预言）迁入 `tests/helpers/`，`services/workgroups.ts` 删除（销账）。
     // RFC-467：RFC-349 注入预言与只有它在用的 `agentDeps` / `mcpClosure` / `pluginClosure` 迁入 `tests/helpers/`，两个技能转出
     // 删除（销账，6 个）。
@@ -180,7 +177,8 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
     // 维护副本删除（销账，7 个）。
     // RFC-618：Intent 的平台 / 意图字段对账表（只供两条用例的测试数据）迁入 `tests/helpers/`；写成起就没有消费方的 portable-import
     // 引用一对、RFC-271 下线单文件 YAML 后只剩用例在用的 YAML 预览与选择子投影删除（销账，4 个）。
-    'packages/backend/src/modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction.ts',
+    // RFC-733：余下四个销账——两个只供用例的迁入 `tests/helpers/`，续跑的一跳转发删除，库存插件是可达性的根
+    // （`PROCESS_LOADED_ASSETS`：运行时按路径取它，没有 import 边）。
   ],
 }
 // END COMMITTED BASELINES
@@ -220,55 +218,10 @@ const SUCCESSORS: Readonly<Record<string, { successor: string; reason: string }>
     reason: 'Retire dead starters and move live timers into owned lifecycle definitions.',
   },
   'unreachable-production-files': {
-    successor: 'RFC-375 / RFC-370 closure',
+    successor: 'RFC-375 / RFC-733',
     reason:
-      'Retire unreachable files; preserve the RFC-375 section 4 reference oracles until their named successors.',
+      'Zero since RFC-733: delete an unreachable production file, move it to tests/helpers, or connect it.',
   },
-}
-// RFC-375 section 4: these references are deliberately retained while the rest of the HEAD list is swept.
-const RETAINED_REACHABILITY_GROUPS = [
-  // RFC-492: the RFC-108 driver-lease compatibility fixture left the production tree for `tests/helpers/` (retired).
-  // RFC-467: the RFC-349/RFC-359 injection behaviour oracles left the production tree together — moved verbatim to
-  // `tests/helpers/` (still the parity baseline, not retired; retiring them stays the RFC-375 section 3 user decision).
-  {
-    successor: 'RFC-359 section 5hn: retain, no scheduled successor',
-    reason: 'Retained provider dialect reference with a prior explicit keep decision.',
-    files: ['modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction.ts'],
-  },
-  {
-    successor: 'RFC-376 direct RFC-328 control-gateway assertion',
-    reason: 'RFC-328 continuation control gateway remains covered by the direct closure assertion.',
-    files: ['modules/task-execution/application/submitTaskContinuation.ts'],
-  },
-  // RFC-618: the RFC-348 reconciliation table (test data) moved to `tests/helpers/`; the portable-import pair (no consumer
-  // since it was written) and the test-only YAML preview / selector projection were deleted (retired, 4 files).
-  // RFC-584: RFC-370 closed — its contract-test-only compatibility entries moved to `tests/helpers/`, the one-hop MCP
-  // diagnostics address and the pre-RFC-503 intent maintenance copy were deleted (retired, 7 files).
-  {
-    successor: 'RFC-294 execution-authority family (deferred)',
-    reason:
-      'RFC-370 closed; the hosted standby execution authority its contract tests use stays with the deferred execution-authority family.',
-    files: ['modules/system-operations/infrastructure/crewstation/standbyExecutionAuthority.ts'],
-  },
-  {
-    successor: 'RFC-375 section 4 / RFC-029: retain embedded asset',
-    reason:
-      'Embedded opencode inventory plugin asset; shipped as data and therefore not dead code.',
-    // RFC-492: the driver family moved into runtime-management's infrastructure.
-    files: [
-      'modules/runtime-management/infrastructure/drivers/opencode/plugin/aw-inventory-dump.mjs',
-    ],
-  },
-] as const
-function exceptionMetadata(id: string, item: string): { successor: string; reason: string } {
-  if (id === 'unreachable-production-files') {
-    const retained = RETAINED_REACHABILITY_GROUPS.find((group) =>
-      (group.files as readonly string[]).includes(item.slice(BACKEND_PREFIX.length)),
-    )
-    if (retained === undefined) throw new Error(`missing RFC-375 retention reason: ${item}`)
-    return retained
-  }
-  return SUCCESSORS[id]!
 }
 const EXACT_GATES = Object.keys(SUCCESSORS)
 for (const id of EXACT_GATES)
@@ -279,11 +232,6 @@ for (const id of EXACT_GATES)
       expect(SUCCESSORS[id]!.successor).toMatch(/RFC-\d+/)
       expect(SUCCESSORS[id]!.reason.length).toBeGreaterThan(20)
       expect(KNOWN[id]).toBeDefined()
-      for (const item of KNOWN[id]!) {
-        expect(exceptionMetadata(id, item).successor).toMatch(/RFC-\d+/)
-        expect(exceptionMetadata(id, item).reason.length).toBeGreaterThan(20)
-      }
-
       expect(new Set(KNOWN[id]).size).toBe(KNOWN[id]!.length)
     })
     test('observed violations exactly match the committed baseline', () => {
@@ -896,12 +844,34 @@ describe('RFC-376 C9 architecture directory', () => {
   })
 })
 describe('RFC-376 G14 entry reachability', () => {
-  test('every retained file has its exact RFC-375 reason and successor', () => {
+  test('a process-loaded asset is a root only while its loader names it and copies it into the run directory', () => {
+    const loader = (asset: string) => dirname(asset) + '/index.ts'
+    const loaderIssues = (corpus: ReturnType<typeof createGateCorpus>) =>
+      PROCESS_LOADED_ASSETS.filter((asset) => {
+        const text = corpus.byPath.get(loader(asset))?.text ?? ''
+        return !(
+          text.includes(`const PLUGIN_BASENAME = '${basename(asset)}'`) &&
+          text.includes('PLUGIN_FILES[PLUGIN_BASENAME]') &&
+          text.includes('join(runRoot, PLUGIN_BASENAME)')
+        )
+      })
+    expect(PROCESS_LOADED_ASSETS.length).toBeGreaterThan(0)
+    for (const asset of PROCESS_LOADED_ASSETS) expect(CORPUS.byPath.has(asset)).toBe(true)
+    expect(loaderIssues(CORPUS)).toEqual([])
+    // Negative control: a loader that names another file leaves the asset without a reason to be a root.
+    const asset = PROCESS_LOADED_ASSETS[0]!
+    const renamed = CORPUS.byPath
+      .get(loader(asset))!
+      .text.replace(`'${basename(asset)}'`, "'another-plugin.mjs'")
+    expect(loaderIssues(createGateCorpus([sourceUnit(loader(asset), renamed)]))).toEqual([asset])
+    // And the root exempts exactly that file: a second plugin beside it is still unreachable.
+    const beside = dirname(asset) + '/second-plugin.mjs'
     expect(
-      RETAINED_REACHABILITY_GROUPS.flatMap((group) =>
-        group.files.map((file) => BACKEND_PREFIX + file),
-      ).sort(),
-    ).toEqual([...KNOWN['unreachable-production-files']!])
+      unreachableProductionFiles(
+        createGateCorpus([sourceUnit(asset, 'export default {}'), sourceUnit(beside, 'export {}')]),
+        [asset],
+      ),
+    ).toEqual([beside])
   })
   test.each(SYNTAX)('all import forms are reachability edges: %s', (syntax) => {
     const corpus = fixture('main.ts', syntax.replace('TARGET', './reachable'), [
@@ -1016,68 +986,13 @@ describe('RFC-376 counts speed bump', () => {
 })
 
 // RFC-661 (RFC-294 S19; review-2026-12-06 F32): `PERSISTENCE_SURFACE` names files by path; this proves every file that
-// exports or re-exports a table object is one of them or a listed composition root (RFC-733: `src/db/` is gone).
-// Composition roots also export assembly functions (server.ts mounts routes through them), so they are not the surface:
-// application cannot take them (`application-composition-import`), and no domain, engine or inbound file does.
-const TABLE_REEXPORTING_COMPOSITION_ROOTS = [
-  'modules/intent/composition.ts',
-  'modules/knowledge-evolution/composition.ts',
-  'modules/resource-catalog/composition.ts',
-  'modules/run-observability/composition.ts',
-].map((path) => BACKEND_PREFIX + path)
+// exports or re-exports a table object is one of them. RFC-733: the five composition roots that also re-exported tables had
+// no reader and stopped, so there is no list of excepted roots any more.
 describe('RFC-661 persistence surface completeness', () => {
-  test('every table exporter is persistence surface or a listed composition root', () => {
+  test('every table exporter is persistence surface', () => {
     const exporters = [...persistenceTableExports(CORPUS).keys()]
-    expect(exporters.length).toBeGreaterThanOrEqual(40)
-    expect(
-      exporters.filter(
-        (path) =>
-          !PERSISTENCE_SURFACE.test(path) && !TABLE_REEXPORTING_COMPOSITION_ROOTS.includes(path),
-      ),
-    ).toEqual([])
-    // The listed roots still re-export tables (a stale entry fails), and no business layer takes one.
-    expect(TABLE_REEXPORTING_COMPOSITION_ROOTS.filter((path) => !exporters.includes(path))).toEqual(
-      [],
-    )
-    expect(
-      CORPUS.edges
-        .filter(
-          (edge) =>
-            TABLE_REEXPORTING_COMPOSITION_ROOTS.includes(edge.target) &&
-            /^packages\/backend\/src\/modules\/[a-z0-9-]+\/(?:domain|engine|inbound)\//.test(
-              edge.from.path,
-            ),
-        )
-        .map((edge) => `${edge.from.path} -> ${edge.target}`),
-    ).toEqual([])
-    // Transports may take a root's assembly functions (server.ts mounts routes) but none of its table names.
-    expect(transportRootTableImports(CORPUS, TABLE_REEXPORTING_COMPOSITION_ROOTS)).toEqual([])
-  })
-  test('negative control: a transport taking a root table name, the whole root, or re-exporting a table is found', () => {
-    const root = unit(
-      'modules/a/composition.ts',
-      "import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'\nexport const things = materializeDrizzle(definition).table\nexport function mountA() {}",
-    )
-    const roots = [BACKEND_PREFIX + 'modules/a/composition.ts']
-    const run = (path: string, text: string) =>
-      transportRootTableImports(createGateCorpus([root, unit(path, text)]), roots)
-    expect(run('server.ts', "import { mountA } from '@/modules/a/composition'")).toEqual([])
-    expect(run('server.ts', "import { mountA, things } from '@/modules/a/composition'")).toEqual([
-      `${BACKEND_PREFIX}server.ts -> ${BACKEND_PREFIX}modules/a/composition.ts :: things`,
-    ])
-    expect(run('platform/http/x.ts', "import * as a from '@/modules/a/composition'")).toHaveLength(
-      1,
-    )
-    expect(
-      run('platform/mcp/x.ts', "export { things } from '@/modules/a/composition'"),
-    ).toHaveLength(1)
-    expect(
-      run('platform/websocket/x.ts', "const a = await import('@/modules/a/composition')"),
-    ).toHaveLength(1)
-    // not a transport: the same import is out of this rule's scope (the layer rules own it)
-    expect(run('platform/events/x.ts', "import { things } from '@/modules/a/composition'")).toEqual(
-      [],
-    )
+    expect(exporters.length).toBeGreaterThanOrEqual(35)
+    expect(exporters.filter((path) => !PERSISTENCE_SURFACE.test(path))).toEqual([])
   })
   test('depcheck targets are the persistence surface plus the SQLite client (two copies of one definition)', () => {
     const config = readFileSync(resolve(ROOT, '.dependency-cruiser.cjs'), 'utf8')

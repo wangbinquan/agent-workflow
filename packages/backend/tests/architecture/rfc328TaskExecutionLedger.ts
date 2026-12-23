@@ -756,7 +756,8 @@ const TASK_EXECUTION_CONTROL_GATEWAY_SPECS: readonly Omit<
 >[] = [
   {
     subtype: 'continuation-admission',
-    file: 'packages/backend/src/modules/task-execution/application/submitTaskContinuation.ts',
+    // RFC-733: the admission itself; the application-level pass-through that stood here had test callers only.
+    file: 'packages/backend/src/modules/task-execution/infrastructure/taskContinuationAdmission.ts',
     symbol: 'submitTaskContinuation',
     allowedTables: ['tasks', 'taskExecutionIntents', 'taskExecutionLineageOperationRecords'],
     allowedTransitions: [

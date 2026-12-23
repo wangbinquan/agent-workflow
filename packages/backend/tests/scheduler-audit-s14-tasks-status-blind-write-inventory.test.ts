@@ -46,8 +46,6 @@ const STATUS_WRITE_ALLOWLIST: Record<string, number> = {
   // RFC-681：retry 准入的 interrupted CAS 随命令用例的语句迁入命令会话（会话成员 `interruptForRetry`）。
   'modules/task-execution/infrastructure/taskRouteCommandSession.ts': 1,
   'modules/task-execution/infrastructure/taskExecutionShutdownOperations.ts': 1,
-  'modules/task-execution/infrastructure/postgresqlSourceTerminationParticipant.ts': 1,
-  'modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction.ts': 1,
   // RFC-359 W1-T1：human-gate 任务跃迁的一份中立实现（SQLite/PG 共用），CAS on lifecycleEventRevision。
   'modules/task-execution/infrastructure/humanGateTaskTransition.ts': 1,
   'modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts': 1,

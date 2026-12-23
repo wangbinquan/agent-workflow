@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
-import { withPostgresqlTaskAggregateTransaction } from '@/modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction'
+import { withTaskAggregateTransaction } from './helpers/taskAggregateTransaction'
 
 const backendRoot = resolve(import.meta.dir, '..')
 
@@ -82,7 +82,7 @@ describe('RFC-349 single-aggregate task transaction', () => {
   test('locks the aggregate root row before the body runs', async () => {
     const client = recordingClient()
 
-    await withPostgresqlTaskAggregateTransaction(client.db, 'task-1', async () => {
+    await withTaskAggregateTransaction(client.db, 'task-1', async () => {
       client.order.push('body')
       return 'done'
     })
@@ -97,7 +97,7 @@ describe('RFC-349 single-aggregate task transaction', () => {
   test('does not raise the isolation level: that is the whole point', async () => {
     const client = recordingClient()
 
-    await withPostgresqlTaskAggregateTransaction(client.db, 'task-1', async () => undefined)
+    await withTaskAggregateTransaction(client.db, 'task-1', async () => undefined)
 
     for (const statement of client.statements) {
       expect(
@@ -111,7 +111,7 @@ describe('RFC-349 single-aggregate task transaction', () => {
     const client = recordingClient()
 
     await expect(
-      withPostgresqlTaskAggregateTransaction(client.db, 'task-1', async () => {
+      withTaskAggregateTransaction(client.db, 'task-1', async () => {
         throw new Error('body failed')
       }),
     ).rejects.toThrow('body failed')
@@ -121,9 +121,8 @@ describe('RFC-349 single-aggregate task transaction', () => {
   // `taskCollab.ts#updateTaskMembersLocked`（PG 那份内联重写已删除）。**判据一字未变**，
   // 只是换了个断言对象：那里必须是「聚合根行锁 + 普通事务」，绝不能是 SERIALIZABLE。
   // RFC-674：事务体原样搬进 `taskMembershipStore.ts#replaceMembers`（用例在 application，一次端口调用）。
-  // 上面几条仍由 `withPostgresqlTaskAggregateTransaction` 自己作证——它的函数体与共用路径
-  // 逐字相同（同一对原语），生产调用方为零之后它是这条技术的**锁定参照**，
-  // 随 `postgresqlTaskLifecycleTransaction` 自己那一刀一起退役。
+  // RFC-733：上面几条驱动的 `withTaskAggregateTransaction` 是用例 helper（原生产文件自第 4 刀起没有
+  // 生产调用方），函数体就是共用路径用的同一对原语：中立会话的普通事务 + 能力矩阵的聚合根行锁。
   test('member replacement locks the aggregate root and never raises the isolation level', () => {
     const source = readFileSync(
       resolve(backendRoot, 'src/modules/collaboration/infrastructure/taskMembershipStore.ts'),

@@ -193,8 +193,8 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
   （13 个版本 2.8 秒，15 个版本 3.5 秒，上限 5 秒）。
 - **枚举列别再手写一份 CHECK。** `c.enum(...)` 已经生成取值约束；旁边再写同义的 `checks: [...]`，表上就有两条一样的约束。同模块旧表上的
   显式 CHECK 是历史转换留下的，不是范式。
-- **`modules/run-observability/composition.ts` 被按 sha256 锁住**（`rfc395-nonruntime-source-roles`）。新表从 `composition/schema.ts` 与
-  `bootstrap/persistenceSchema.ts` 导出，不要动那个根文件；被锁文件改一个字节守卫就红，改回 HEAD 的字节即可。
+- **模块根的 `composition.ts` 不转出表结构**（RFC-733；`rfc395-explicit-schema-contributions` 拒绝）：新表从 `composition/schema.ts` 导出，由
+  `bootstrap/persistenceSchema.ts` 登记。`rfc395-nonruntime-source-roles` 列的文件按 sha256 锁住，改一个字节守卫就红，改回 HEAD 的字节即可。
 - **读 `node_runs` 不能在 SQL 里按排位列排序**（`rfc395-run-selection-boundary`，账本只减不增）：取 `seq` 出来在内存里按（任务、`seq`）排。
   工作组配置只能经 `task-execution/infrastructure/taskWorkgroupConfig.ts` 的读取器取（`rfc395-task-definition-boundary`）。
 - **task-execution 源码里不能出现文本 `.nodeIds`**（`rfc339-wrapper-runtime-cutover` 是文本判据）：过滤条件里要用它时解构成别的名字。
@@ -4883,6 +4883,7 @@ git show HEAD:architecture/ledger-baselines.json | grep -c '"allowGrowth"'   # �
 
 `postgresqlTaskLifecycleTransaction.ts` 的两个导出**零生产调用方**，唯一引用来自
 `rfc359-w5-t18-…test.ts`。于是「零生产消费者」类守卫扫不出它——**测试自己就是那个消费者**。
+（那两个导出随 RFC-359 W11 删除；同文件的第三个随 RFC-733 迁入 `tests/helpers/`。）
 
 同族的更狠一例：效应观察者有两份实现，`application/*` 是生产路径、`infrastructure/sqlite*` 是死的
 第二份；而 RFC-328 那条 1495 行的正确性矩阵里，**唯一锁住某条不变量的用例 import 的是死的那份**。

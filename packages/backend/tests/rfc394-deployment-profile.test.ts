@@ -16,7 +16,7 @@ import * as git from '@/platform/workspace/local/gitVersion'
 import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
 import * as hosted from '@/modules/system-operations/composition/crewstationDeployment'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
-import { createStandbyExecutionAuthority } from '@/modules/system-operations/infrastructure/crewstation/standbyExecutionAuthority'
+import { createStandbyExecutionAuthority } from './helpers/standbyExecutionAuthority'
 import { createLogger } from '@/platform/logging/logger'
 import { describeEachProvider } from './helpers/eachProvider'
 import {

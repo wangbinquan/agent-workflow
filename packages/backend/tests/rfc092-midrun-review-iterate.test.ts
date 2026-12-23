@@ -50,7 +50,6 @@ import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient
 import { addReviewComment } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
-import { submitTaskContinuation } from '../src/modules/task-execution/application/submitTaskContinuation'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import { runGit } from '../src/platform/execution/local/gitProcess'
@@ -313,27 +312,24 @@ describe('RFC-092 S-1 端到端 — mid-run review iterate 由活调度循环自
     })
 
     const launchIntentId = ulid()
-    await submitTaskContinuation(
-      createTaskExecutionPersistence(h.db, {
-        workspacePresence: createFileWorkspacePresenceQueries(),
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        humanGateOpen: composeHumanGateOpenParticipantFactory(),
-        historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-        collaborationReads: o2Ports(h.db).collaborationReads,
-        activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
-        recoveryEvents: o2Ports(h.db).recoveryEvents,
-      }).intents,
-      {
-        taskId,
-        intentId: launchIntentId,
-        kind: 'launch',
-        source: 'internal',
-        actorUserId: null,
-        payload: {},
-        now: Date.now(),
-        advanceOperationGeneration: false,
-      },
-    )
+    await createTaskExecutionPersistence(h.db, {
+      workspacePresence: createFileWorkspacePresenceQueries(),
+      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      humanGateOpen: composeHumanGateOpenParticipantFactory(),
+      historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
+      collaborationReads: o2Ports(h.db).collaborationReads,
+      activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(h.db).recoveryEvents,
+    }).intents.submitContinuation({
+      taskId,
+      intentId: launchIntentId,
+      kind: 'launch',
+      source: 'internal',
+      actorUserId: null,
+      payload: {},
+      now: Date.now(),
+      advanceOperationGeneration: false,
+    })
     const schedulerDriver = createTaskExecutionTestTopology({
       db: h.db,
       driver: 'real',

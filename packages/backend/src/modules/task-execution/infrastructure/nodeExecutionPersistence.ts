@@ -79,7 +79,7 @@ async function fencedTaskId(
   // 围栏规则两引擎同一（ownedTaskExecution）：显式上下文 > 环境上下文 > 无主围栏。
   await fenceTaskWrite(tx, { taskId, context, now })
   // 聚合根行锁（能力矩阵：PG 渲染 `select … for update`，SQLite 已独占、no-op）。这几个写事务在 PG 上
-  // 跑 READ COMMITTED（实测见 `postgresqlTaskLifecycleTransaction.ts` 的 aggregate 说明），同一个
+  // 跑 READ COMMITTED（实测见 `tests/rfc349-task-aggregate-transaction.test.ts` 头注释），同一个
   // node run 的并发写手靠这把锁串起来。**必须在 owner fence 之后**：其余 owned 写手都是先 fence 再动
   // `node_runs`，反序取锁会和它们死锁。
   await lockNodeRunTaskRootInTx(tx, nodeRunId)

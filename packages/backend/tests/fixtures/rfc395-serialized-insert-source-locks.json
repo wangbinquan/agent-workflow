@@ -41,7 +41,7 @@
     },
     {
       "path": "modules/task-execution/infrastructure/nodeExecutionPersistence.ts",
-      "sha256": "1898d32d40a7bc13b702586f52c022ffd8ef9718f35fe4272359a8ad40ec4673",
+      "sha256": "24d2c2e63354666754d40cdfb5107eeae27e5dd109999e5e6333dd07840a9ed6",
       "dependencies": [
         {
           "path": "modules/task-execution/infrastructure/ownedTaskExecution.ts",

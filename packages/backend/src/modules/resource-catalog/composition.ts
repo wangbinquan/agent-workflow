@@ -1,27 +1,3 @@
-// RFC-395 I-a: schema-only composition root.
-export {
-  schemaContribution,
-  agents,
-  mcpProbes,
-  mcpRuntimeTestCreateReceipts,
-  mcpRuntimeTestEvents,
-  mcpRuntimeTestSessionLeases,
-  mcpRuntimeTestSessions,
-  mcpRuntimeTestTurns,
-  mcps,
-  pluginArtifactGenerations,
-  plugins,
-  resourceBundleApplies,
-  skillContentEntries,
-  skillOperationLocks,
-  skillOperations,
-  skillVersions,
-  skills,
-  workflows,
-  workgroupMembers,
-  workgroups,
-} from './infrastructure/persistence/schema'
-
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeRealtimeResourceAclPort } from './application/adapters/runtime-management-adapter'
 import { createRealtimeResourceAcl } from './infrastructure/realtimeResourceAcl'

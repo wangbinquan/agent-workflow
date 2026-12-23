@@ -394,7 +394,7 @@ const RAW_DIALECT_DEBT: readonly DialectDebtRow[] = [
   // ──────────────────────────────────────────────────────────────────────────
   // RFC-359 W11 销账：`modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction.ts:
   // for-update ×2` —— 两处的处置**不一样**，这正是销账前要逐处核实的理由：
-  //   · `withPostgresqlTaskAggregateTransaction` 事务头那处**有生产调用方**（成员替换），
+  //   · `withPostgresqlTaskAggregateTransaction` 事务头那处当时**有生产调用方**（成员替换；RFC-733 起它是用例 helper），
   //     改调 `engineOf(tx).lockAggregateRoot(tx, tasks, tasks.id, taskId)`；渲染权归矩阵之后
   //     这个 opener 顺带在 SQLite 上也跑得动了（裸 `for update` 在 SQLite 上是语法错误），
   //     双引擎对拍因此第一次能同时喂到它。

@@ -87,8 +87,6 @@ export function composeTaskWorkspaceQueries(input: TaskWorkspaceReadDependencies
 
 export { createEmployeeExecutionArtifactQueries } from './infrastructure/employeeExecutionArtifacts'
 
-export { schemaContribution } from './composition/schema'
-
 import { composeRealtimeTaskFactsPort } from './application/adapters/runtime-management-adapter'
 import { createRealtimeTaskFacts } from './infrastructure/realtimeTaskFacts'
 import type { TaskMembershipCheck } from './infrastructure/taskAuthorization'

@@ -701,8 +701,6 @@ export function composeFileApplicationConfigurationQueries(
   return Object.freeze({ read: () => persistence.load() })
 }
 
-export { schemaContribution } from './composition/schema'
-
 export { createResourceLimitAudit } from './infrastructure/resourceLimitAudit'
 
 /**

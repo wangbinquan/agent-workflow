@@ -117,7 +117,6 @@ const SERIALIZING_OPENERS: ReadonlySet<string> = new Set([
   'serializable',
   'withTaskExecutionSerializable',
   'withSerializableTaskExecution',
-  'withPostgresqlTaskAggregateTransaction',
   'runResourceCatalogTransaction',
 ])
 

@@ -378,8 +378,8 @@ export function createPostgresqlDatabaseSession(db: PostgresqlDatabaseClient): D
     async serializable<T>(body: (tx: PersistenceTx) => Promise<T>): Promise<T> {
       const reused = reuseFrame(client)
       if (reused !== undefined) return await body(reused)
-      // 蓝本：modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction.ts 的
-      // withSerializableTaskExecution。整笔事务作为重试单元——body 必须可重放。
+      // 蓝本：RFC-349 的 withSerializableTaskExecution（今天它只转交到这里）。
+      // 整笔事务作为重试单元——body 必须可重放。
       for (let attempt = 0; ; attempt += 1) {
         // RFC-633 D8：每次尝试一个新队列；被重放的尝试已回滚，它排的提交后回调一条都不执行。
         const afterCommit: AfterCommitRun[] = []

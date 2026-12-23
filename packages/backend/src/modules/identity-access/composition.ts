@@ -285,8 +285,6 @@ function neutralPersistence(
   }
 }
 
-export { schemaContribution } from './composition/schema'
-
 // RFC-359 W4-D9 —— 认证运行时与 PAT 审计的装配：两个 provider 同一份实现，入口收中立句柄。
 // RFC-639: moved here from the legacy `auth/composition.ts` (RFC-294 design §2: the module root is the assembly file).
 

@@ -360,9 +360,6 @@ describe('RFC-333 T2 canonical continuation authority lock', () => {
     const admission = read(
       'packages/backend/src/modules/task-execution/infrastructure/taskContinuationAdmission.ts',
     )
-    const submit = read(
-      'packages/backend/src/modules/task-execution/application/submitTaskContinuation.ts',
-    )
     // RFC-359 moved the legacy resume helper's admission onto the neutral twin
     // (`submitTaskContinuationInTransaction`); RFC-387 left dynamic resume as its sole test-only caller.
     // RFC-424 deleted that test-only resume admission: services/task.ts submits no continuation at all.
@@ -372,6 +369,14 @@ describe('RFC-333 T2 canonical continuation authority lock', () => {
     expect(task).not.toContain("intentKind: 'gate-continuation'")
     expect(participants).not.toMatch(/\bsubmitTaskContinuation(?:InTransaction)?\b/)
     expect(admission).toContain('export async function submitTaskContinuation(')
-    expect(submit).toContain('return await persistence.submitContinuation(input)')
+    // RFC-733: the application-level pass-through (`submitTaskContinuation.ts`, two test callers) is gone; every production
+    // continuation — resume, repository preparation retry, gate decision, task room — reaches this one admission.
+    const callers = [
+      'packages/backend/src/modules/task-execution/infrastructure/taskContinuationStore.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/taskDecisionParticipant.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts',
+    ]
+    for (const caller of callers)
+      expect([caller, /\bsubmitTaskContinuation\(tx, /.test(read(caller))]).toEqual([caller, true])
   })
 })

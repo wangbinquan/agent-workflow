@@ -32,7 +32,12 @@ import {
   readCrewStationDatabaseEnvironment,
   readCrewStationEnvironment,
 } from '@/modules/system-operations/composition/crewstationDeployment'
-import { createStandbyExecutionAuthority } from '@/modules/system-operations/infrastructure/crewstation/standbyExecutionAuthority'
+import {
+  createCrewStationExecutionAuthority,
+  CREWSTATION_STANDBY_REASONS,
+} from '@/modules/system-operations/infrastructure/crewstation/crewStationExecutionAuthority'
+import { CrewStationApiError } from '@/platform/crewstation/platformApi'
+import { createLogger } from '@/platform/logging/logger'
 import { mountHealthRoutes } from '@/modules/system-operations/inbound/http/healthRoutes'
 import {
   parseDeploymentProfile,
@@ -129,17 +134,48 @@ test('hosted inputs are validated at once and parsed', () => {
   )
 })
 
-test('a hosted M0 instance stays on standby with its reason', async () => {
-  const authority = createStandbyExecutionAuthority({ reason: 'remote-execution-not-available' })
-  // RFC-425: the authority answers whether this instance may execute; the deployment kind is the profile's.
-  expect(authority).not.toHaveProperty('mode')
-  expect(authority.current()).toEqual({ kind: 'standby', reason: 'remote-execution-not-available' })
-  const outcome = await Promise.race([
-    authority.whenActive().then(() => 'active'),
-    new Promise((resolve) => setTimeout(() => resolve('still-standby'), 20)),
-  ])
-  expect(outcome).toBe('still-standby')
-  expect(typeof authority.onLost(() => {})).toBe('function')
+// RFC-733: until then this case tested the M0 double (`standbyExecutionAuthority.ts`, no production caller since M1).
+test('a hosted instance whose lease another instance holds stays on standby with its reason', async () => {
+  const claimed = Promise.withResolvers<void>()
+  const refuse = (): never => {
+    claimed.resolve()
+    throw new CrewStationApiError(409, 'conflict', 'held by another instance', {
+      code: 'execution_lease_busy',
+    })
+  }
+  const authority = createCrewStationExecutionAuthority({
+    platform: {
+      get: async () => refuse(),
+      post: async () => refuse(),
+      stream: () => refuse(),
+    },
+    control: { read: async () => null, write: async () => {} },
+    acceptedTaskContractVersions: ['aw-task-v1'],
+    log: createLogger('rfc370-m0-standby'),
+    tickMs: 1,
+  })
+  try {
+    // RFC-425: the authority answers whether this instance may execute; the deployment kind is the profile's.
+    expect(authority).not.toHaveProperty('mode')
+    expect(authority.current()).toEqual({
+      kind: 'standby',
+      reason: CREWSTATION_STANDBY_REASONS.claiming,
+    })
+    authority.start()
+    await claimed.promise
+    const outcome = await Promise.race([
+      authority.whenActive().then(() => 'active'),
+      new Promise((resolve) => setTimeout(() => resolve('still-standby'), 20)),
+    ])
+    expect(outcome).toBe('still-standby')
+    expect(authority.current()).toEqual({
+      kind: 'standby',
+      reason: CREWSTATION_STANDBY_REASONS.busy,
+    })
+    expect(typeof authority.onLost(() => {})).toBe('function')
+  } finally {
+    await authority.close()
+  }
 })
 
 function controllableAuthority(kind: 'active' | 'standby') {

@@ -3,18 +3,6 @@
   "policy": "Exact reviewed non-runtime roles. A path or source change loses classification; runtime imports are still checked by the frozen/dormancy guards. Test use alone does not exempt production implementations.",
   "entries": [
     {
-      "path": "packages/backend/src/modules/knowledge-evolution/composition.ts",
-      "role": "schema-declaration",
-      "sha256": "c91398b8d44c8d3ed2697fb4c070affc1c3b3c108aea43fe6d3fd57870f694d8",
-      "evidence": "Only schema exports; owner contributions are assembled by bootstrap/persistenceSchema.ts. No runtime behavior is excluded."
-    },
-    {
-      "path": "packages/backend/src/modules/run-observability/composition.ts",
-      "role": "schema-declaration",
-      "sha256": "f7911727b092359724deb4a7fa929975d5b362cccee6fcf14ad9b28e12f8a1d0",
-      "evidence": "Only schema exports; owner contributions are assembled by bootstrap/persistenceSchema.ts. No runtime behavior is excluded."
-    },
-    {
       "path": "packages/backend/src/modules/task-execution/infrastructure/migration/oracle/handlerHistory.ts",
       "role": "frozen-epoch1",
       "sha256": "afff5ca350e4f8d7f673af2fc4c5e5fb8d8d6f1fe078deaceeaeb39cf8b97524",
@@ -61,18 +49,6 @@
       "role": "frozen-epoch1",
       "sha256": "82cc6bc8f5e526f50357aa9909c50113a009585a8681fa08791813e03e308986",
       "evidence": "Frozen wrapper storage fields decoded through legacyCheckpointCodec; tests/rfc395-a2-checkpoint-bytes.test.ts:21 preserves the epoch-1 boundary."
-    },
-    {
-      "path": "packages/backend/src/platform/atomic-apply/composition.ts",
-      "role": "schema-declaration",
-      "sha256": "3d17bc3495607ec5ef123c5184501004ab71ef73614113c5e8c6c5117fdebd4e",
-      "evidence": "Only schema exports; owner contributions are assembled by bootstrap/persistenceSchema.ts. No runtime behavior is excluded."
-    },
-    {
-      "path": "packages/backend/src/platform/committed-events/composition.ts",
-      "role": "schema-declaration",
-      "sha256": "3d17bc3495607ec5ef123c5184501004ab71ef73614113c5e8c6c5117fdebd4e",
-      "evidence": "Only schema exports; owner contributions are assembled by bootstrap/persistenceSchema.ts. No runtime behavior is excluded."
     },
     {
       "path": "packages/backend/src/platform/persistence/migration/auditSourceEvidence.ts",

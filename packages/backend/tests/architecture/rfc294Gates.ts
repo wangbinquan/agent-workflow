@@ -35,6 +35,14 @@ export const BINARY_ENTRIES = [
   // RFC-633 D6: the SQLite statistics read Worker.
   'bootstrap/statisticsReadWorker.ts',
 ].map((path) => BACKEND_PREFIX + path)
+/**
+ * RFC-733: files another process loads by path, so no import edge leads to them. The runner copies the OpenCode inventory
+ * plugin into the run directory (`drivers/opencode/plugin/index.ts`: from the source tree, or from the binary's embedded
+ * `PLUGIN_FILES`) and OpenCode imports the copy.
+ */
+export const PROCESS_LOADED_ASSETS = [
+  'modules/runtime-management/infrastructure/drivers/opencode/plugin/aw-inventory-dump.mjs',
+].map((path) => BACKEND_PREFIX + path)
 
 export interface ResolvedEdge extends ImportEdge {
   readonly target: string
@@ -495,49 +503,6 @@ export const INBOUND_PERSISTENCE_SOURCE =
   /^packages\/backend\/src\/(?:routes\/|modules\/[a-z0-9-]+\/inbound\/)/
 export const TRANSPORT_PERSISTENCE_SOURCE =
   /^packages\/backend\/src\/(?:ws\/|mcp\/|platform\/(?:mcp|websocket|http)\/|server\.ts$)/
-/**
- * RFC-661 (implementation gate): composition roots that re-export table objects are not the persistence surface — they
- * also export assembly functions, which `server.ts` mounts. A transport may take those functions but none of the root's
- * table names; a namespace import, `export *`, dynamic import or `require` of such a root counts as taking them all.
- */
-export function transportRootTableImports(corpus: GateCorpus, roots: readonly string[]): string[] {
-  const tables = persistenceTableExports(corpus)
-  const paths = new Set(corpus.byPath.keys())
-  const found: string[] = []
-  for (const unit of corpus.backend) {
-    if (!TRANSPORT_PERSISTENCE_SOURCE.test(unit.path)) continue
-    for (const statement of unit.source.statements) {
-      if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue
-      const specifier = literal(statement.moduleSpecifier)
-      if (specifier === null) continue
-      const target = resolveImport(unit.path, specifier, paths)
-      if (!roots.includes(target)) continue
-      const exported = tables.get(target) ?? new Set<string>()
-      const taken: string[] = []
-      if (ts.isImportDeclaration(statement)) {
-        const bindings = statement.importClause?.namedBindings
-        if (bindings !== undefined && ts.isNamespaceImport(bindings)) taken.push('*')
-        else if (bindings !== undefined)
-          for (const element of bindings.elements)
-            taken.push((element.propertyName ?? element.name).text)
-      } else if (statement.exportClause === undefined || !ts.isNamedExports(statement.exportClause))
-        taken.push('*')
-      else
-        for (const element of statement.exportClause.elements)
-          taken.push((element.propertyName ?? element.name).text)
-      for (const name of taken)
-        if (name === '*' || exported.has(name)) found.push(`${unit.path} -> ${target} :: ${name}`)
-    }
-  }
-  for (const edge of corpus.edges)
-    if (
-      TRANSPORT_PERSISTENCE_SOURCE.test(edge.from.path) &&
-      roots.includes(edge.target) &&
-      (edge.syntax === 'dynamic-import' || edge.syntax === 'require')
-    )
-      found.push(`${edge.from.path} -> ${edge.target} :: *`)
-  return unique(found)
-}
 /** RFC-661: value edges into the SQLite client's folder and any edge into the persistence surface, as file pairs. */
 export function persistencePairs(corpus: GateCorpus, source: RegExp): string[] {
   return unique(
@@ -1046,7 +1011,11 @@ export function gateViolationSets(
     'export-star-barrels': exportStarBarrels(corpus),
     'direct-setinterval-sites': directIntervalSites(corpus),
     'architecture-directory-files': architectureDirectoryViolations(architectureFiles),
-    'unreachable-production-files': unreachableProductionFiles(corpus, entries),
+    'unreachable-production-files': unreachableProductionFiles(corpus, [
+      ...entries,
+      // A synthetic corpus, or an older commit in the report, does not hold them.
+      ...PROCESS_LOADED_ASSETS.filter((path) => corpus.byPath.has(path)),
+    ]),
   }
 }
 

@@ -775,7 +775,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc359-w6-t28-read-modify-write.test.ts",
       "id": "rfc359-w6-t28-read-modify-write",
-      "lines": 763,
+      "lines": 760,
       "mechanism": "ast",
       "minCorpusFiles": 1500,
       "negativeFixture": true,
@@ -823,7 +823,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc359-w8-t29-unnormalized-unique-insert.test.ts",
       "id": "rfc359-w8-t29-unnormalized-unique-insert",
-      "lines": 1052,
+      "lines": 1051,
       "mechanism": "ast",
       "minCorpusFiles": 1500,
       "negativeFixture": true,
@@ -875,7 +875,7 @@
       "minCorpusFiles": 1500,
       "assertsAbsence": true,
       "negativeFixture": true,
-      "lines": 1123
+      "lines": 1038
     },
     {
       "assertsAbsence": true,
@@ -1075,7 +1075,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc395-explicit-schema-contributions.test.ts",
       "id": "rfc395-explicit-schema-contributions",
-      "lines": 211,
+      "lines": 208,
       "mechanism": "ast",
       "minCorpusFiles": 1001,
       "negativeFixture": true,
@@ -1127,7 +1127,7 @@
       "minCorpusFiles": null,
       "assertsAbsence": false,
       "negativeFixture": true,
-      "lines": 49
+      "lines": 41
     },
     {
       "assertsAbsence": true,
@@ -1783,7 +1783,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts",
       "id": "rfc629-shared-program-guards",
-      "lines": 557,
+      "lines": 558,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,
@@ -2828,7 +2828,7 @@
       "corpusScanner": false,
       "file": "packages/backend/tests/rfc333-human-gate-source-locks.test.ts",
       "id": "rfc333-human-gate-source-locks",
-      "lines": 377,
+      "lines": 382,
       "mechanism": "ast",
       "minCorpusFiles": null,
       "negativeFixture": false,

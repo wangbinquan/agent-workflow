@@ -70,8 +70,6 @@ export function createCodeHostWebhookDeliveryConsumerWithPersistence(
   )
 }
 
-export { schemaContribution } from './composition/schema'
-
 export { createWebhookFireRetentionPhase } from './infrastructure/retentionPhase'
 
 // RFC-655: the code-host facts development-automation's capability matrix reads; bootstrap builds them on the root handle.

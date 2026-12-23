@@ -21,7 +21,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 //
 //   ④ `for-update` —— 聚合根行锁裸写 `select … for update` 而不是调
 //      `capabilities.lockAggregateRoot`。清偿 = 改调矩阵；同文件里**零生产调用方**的
-//      那两个导出（它们的活路径在 W4-B1 就已经改走矩阵了）随之删除。
+//      那两个导出（它们的活路径在 W4-B1 就已经改走矩阵了）随之删除，RFC-733 把最后一个
+//      也没有生产调用方的 opener 迁入 `helpers/taskAggregateTransaction.ts`。
 //      要钉的是：这个事务 opener 从此在**两个引擎上都跑得动**——裸 `for update` 在 SQLite
 //      上是语法错误，所以「SQLite 也能跑」本身就是渲染权归位的可执行证据。
 //
@@ -49,23 +50,13 @@ import { asc, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { withPostgresqlTaskAggregateTransaction } from '@/modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction'
+import { withTaskAggregateTransaction } from './helpers/taskAggregateTransaction'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { createMaintenanceExecutionFence } from '@/modules/task-execution/infrastructure/maintenanceExecutionFence'
-import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const OWNER = 'u_rfc359_w11_owner'
-
-/**
- * ④ 的两个 opener 的形参类型仍写着 PG 客户端（RFC-349 把它们定为 task-execution 的私有
- * atom，本波只换渲染权、不改契约）。渲染权归位之后它们的语义已经不依赖任何一个引擎，
- * 于是同一份实现在 SQLite 客户端上也跑得动——**这正是本文件要证的事**，所以这里按客户端
- * 句柄的实际角色转型，而不是去放宽生产签名。
- */
-const asClient = (db: PersistenceDb): PostgresqlDatabaseClient =>
-  db as unknown as PostgresqlDatabaseClient
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 夹具
@@ -359,7 +350,7 @@ describeEachProvider('RFC-359 W11 ④ 聚合根行锁：渲染权归矩阵', (ha
     const db = harness.db
     const taskId = await seedTask(db, 100)
 
-    const seen = await withPostgresqlTaskAggregateTransaction(asClient(db), taskId, async (tx) => {
+    const seen = await withTaskAggregateTransaction(db, taskId, async (tx) => {
       const { tasks } = tablesOf(tx)
       const rows = await tx
         .select({ id: tasks.id })
@@ -379,7 +370,7 @@ describeEachProvider('RFC-359 W11 ④ 聚合根行锁：渲染权归矩阵', (ha
 
     const recording = harness.recordStatements()
     try {
-      await withPostgresqlTaskAggregateTransaction(asClient(db), taskId, async () => undefined)
+      await withTaskAggregateTransaction(db, taskId, async () => undefined)
     } finally {
       recording.stop()
     }
@@ -402,7 +393,7 @@ describeEachProvider('RFC-359 W11 ④ 聚合根行锁：渲染权归矩阵', (ha
 
     const recording = harness.recordStatements()
     try {
-      await withPostgresqlTaskAggregateTransaction(asClient(db), taskId, async () => undefined)
+      await withTaskAggregateTransaction(db, taskId, async () => undefined)
     } finally {
       recording.stop()
     }
@@ -418,7 +409,7 @@ describeEachProvider('RFC-359 W11 ④ 聚合根行锁：渲染权归矩阵', (ha
     const runId = `nr_${ulid()}`
 
     await expect(
-      withPostgresqlTaskAggregateTransaction(asClient(db), taskId, async (tx) => {
+      withTaskAggregateTransaction(db, taskId, async (tx) => {
         await nodeRunFixture(tx, {
           id: runId,
           taskId,
@@ -517,40 +508,30 @@ describe('RFC-359 W11 —— 四条清偿的源码锚点', () => {
     ).toEqual([])
   }, 30_000)
 
-  test('④ 聚合根行锁改调矩阵，且两个零生产调用方的导出已删除', () => {
-    const text = sources().get(
-      'modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction.ts',
+  test('④ task-execution 里不再有裸写的 for update：聚合根行锁一律走矩阵', () => {
+    const inTaskExecution = [...sources()].filter(([path]) =>
+      path.startsWith('modules/task-execution/'),
     )
-    const module = 'modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction.ts'
-    expect(text, '生命周期事务模块不见了 ⇒ 本条断言零预言力').toBeDefined()
-    expect(
-      literalTexts(module, text ?? '').filter((fragment) => /\bfor\s+update\b/iu.test(fragment)),
-      '裸写 `select … for update` 回来了 ⇒ 同一个聚合根锁又有了第二份渲染，矩阵改了这里不会跟着改',
-    ).toEqual([])
-    expect(text).toContain('lockAggregateRoot(')
-
-    // 判「导出面」而不是「文本里提没提到」：退役理由写在同一份文件的注释里，那是**应该**
-    // 留下的（删掉会连同「这里曾经有一对死代码」这个信息一起丢掉）。
-    const exported = [
-      ...(text ?? '').matchAll(
-        /^export\s+(?:declare\s+)?(?:async\s+)?(?:class|function|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/gm,
-      ),
-    ]
-      .map((match) => match[1])
+    const offenders = inTaskExecution
+      .filter(([path, text]) =>
+        literalTexts(path, text).some((fragment) => /\bfor\s+update\b/iu.test(fragment)),
+      )
+      .map(([path]) => path)
       .sort()
     expect(
-      exported,
-      'node run 那一对（非 SERIALIZABLE 的事务边界 + node_runs 行锁）回来了：它在 W4-B1 之后' +
-        '就零生产调用方——写路径已合成一份并改走统一写事务原语 + 矩阵的 lockAggregateRoot。' +
-        '留着只会让下一次「谁在用它」的普查再数错一次（判零消费者时要把测试排除在消费者之外）。',
-      // RFC-359 AC-1（plan §5gw）：两个纯品牌名去掉前缀后**字典序也变了**
-      // （`withPostgresql…` 现在排在 `withSerializable…` 前面）——这张表是 `.sort()` 之后比的。
-      // RFC-359 AC-1（命名债收尾 §5hj）：中立的那两样（`TaskExecutionTransaction` /
-      // `withSerializableTaskExecution`）已拆到同目录的 `taskLifecycleTransaction.ts`——
-      // 一个文件只能有一个名字，而它俩是两个引擎共用的写事务原语，不该住在 `postgresql*` 里。
-      // 本文件只剩**真的只服务 PostgreSQL** 的那一个（聚合根 `for update` 行锁）。
-      // 上面「裸写 for update 不许回来」「必须调 lockAggregateRoot」两条判据不受影响：
-      // 它们本来钉的就是这一个函数。
-    ).toEqual(['withPostgresqlTaskAggregateTransaction'])
+      offenders,
+      '裸写 `select … for update` 回来了 ⇒ 同一个聚合根锁又有了第二份渲染，矩阵改了这里不会跟着改',
+    ).toEqual([])
+    // RFC-733：只服务 PostgreSQL 的事务模块没有生产调用方，已迁入用例 helper；活的写路径都经矩阵取这把锁。
+    expect(
+      inTaskExecution
+        .filter(([, text]) => text.includes('.lockAggregateRoot('))
+        .map(([path]) => path),
+    ).toEqual(
+      expect.arrayContaining([
+        'modules/task-execution/infrastructure/humanGatePersistenceParticipant.ts',
+        'modules/task-execution/infrastructure/nodeExecutionPersistence.ts',
+      ]),
+    )
   }, 30_000)
 })

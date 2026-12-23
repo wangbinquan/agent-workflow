@@ -48,10 +48,8 @@
 //      `claimRows`，没有裸 `for update` 模板，
 //      没有 owner 行 CAS 围栏（`fenceTaskWrite` / `assertTaskOwner*Tx`——它们对同一任务的
 //      并发写手就是一把锁：都要 CAS 推进同一行 owner 的 revision，第二个必然落空），
-//      且 opener 不是 `serializable` / `withTaskExecutionSerializable` /
-//      `withPostgresqlTaskAggregateTransaction`（前两者抬到 SERIALIZABLE，后者在事务头对
-//      task 行取聚合根锁——RFC-359 W11 起它走的正是 `lockAggregateRoot`，T20 账本上那笔
-//      「裸写 for update 而不是调 capabilities」的债随之销掉）。
+//      且 opener 不是 `serializable` / `withTaskExecutionSerializable`（抬到 SERIALIZABLE）。
+//      RFC-733：在事务头取聚合根锁的那个 opener 已出生产树，活的写路径在体内调 `lockAggregateRoot`。
 //   ⑥ **没有 CAS 谓词**：`where(…)` 既不引用读变量（含派生名），写进 `.set({…})` 的列名
 //      也不出现在 `where(…)` 对同一张表的列引用里。第二半是必需的——`legacy/workflow.ts`
 //      的 `set({ version: currentRow.version + 1 }).where(and(eq(w.id, id),
@@ -168,7 +166,6 @@ const SERIALIZING_CALLEES: ReadonlySet<string> = new Set([
 const SERIALIZING_OPENERS: ReadonlySet<string> = new Set([
   'serializable',
   'withTaskExecutionSerializable',
-  'withPostgresqlTaskAggregateTransaction',
   // RFC-371: the original System owner helper locks its invocation aggregate
   // before entering the callback. Real double-provider reset serialization is
   // covered by rfc371-system-root-serialization.test.ts; debt stays unchanged.

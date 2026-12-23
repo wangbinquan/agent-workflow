@@ -1,7 +1,7 @@
 // RFC-395 I-a: consumer censuses share declaration roles, independent of DSL syntax.
 import ts from 'typescript'
 
-/** Schema declarations and schema-only re-exports do not consume persisted rows. */
+/** Schema declarations and their exits (`composition/schema.ts`) do not consume persisted rows. */
 export function isSchemaDeclarationFile(path: string, text = ''): boolean {
   const relative = path.replace(/^packages\/backend\/src\//, '')
   // This frozen module materializes table declarations and binds handles. It never
@@ -28,7 +28,6 @@ export function isSchemaDeclarationFile(path: string, text = ''): boolean {
   if (
     new Set([
       'bootstrap/persistenceSchema.ts',
-      'db/schema.ts',
       'platform/persistence/schemaContract.ts',
       'platform/persistence/schema/contractTypes.ts',
       'platform/persistence/migration/legacy/v2Contract.ts',
@@ -37,18 +36,5 @@ export function isSchemaDeclarationFile(path: string, text = ''): boolean {
     ]).has(relative)
   )
     return true
-  if (!/^(?:modules|platform)\/[^/]+\/composition\.ts$/.test(relative)) return false
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
-  return (
-    source.statements.length > 0 &&
-    source.statements.every(
-      (statement) =>
-        ts.isExportDeclaration(statement) &&
-        statement.moduleSpecifier !== undefined &&
-        ts.isStringLiteral(statement.moduleSpecifier) &&
-        /(?:infrastructure\/persistence\/schema|composition\/schema)$/.test(
-          statement.moduleSpecifier.text,
-        ),
-    )
-  )
+  return false
 }
