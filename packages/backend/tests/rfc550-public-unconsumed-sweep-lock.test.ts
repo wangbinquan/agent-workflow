@@ -357,7 +357,8 @@ describe('RFC-550 —— 未消费符号撤出十个 context 的 public', () => 
       [RC + 'public/types.ts', 'DISABLED_RESOURCE_POLICY', true],
       ['modules/runtime-management/public/participants.ts', 'objectOf', true],
       [SO + 'public/commands.ts', 'ActivateLocalRestoreCommand', false],
-      [SO + 'public/operations.ts', 'SYSTEM_OPERATION_ALIASES', true],
+      // RFC-734: the four operation aliases left with the alias mechanism; the maintenance handle contract stays.
+      [SO + 'public/operations.ts', 'MaintenanceDiskOperations', false],
       [SO + 'public/queries.ts', 'ApplicationConfigurationQueries', false],
       [SO + 'public/types.ts', 'ActivateLocalRestoreInput', false],
     ]

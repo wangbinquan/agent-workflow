@@ -611,7 +611,6 @@ const EMPTY_CATALOG: OperationCatalogTestCheckpoint = Object.freeze({
   declarationsById: [],
   declarationsByRoute: [],
   routeDerivedDeclarationIds: [],
-  aliases: [],
   descriptors: [],
   routesById: [],
   routesByKey: [],

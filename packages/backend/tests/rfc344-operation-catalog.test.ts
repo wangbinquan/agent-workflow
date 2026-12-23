@@ -15,7 +15,6 @@ import {
   operationDependencies,
   operationId,
   lookupDeclaredHttpOperation,
-  registerOperationAlias,
   registerHttpOperationProjection,
   validateOperationCatalogSnapshot,
   type DeclaredHttpOperation,
@@ -24,7 +23,6 @@ import {
   type OperationCatalogToolProjection,
   type OperationDescriptorProjection,
 } from '../src/platform/operations/catalog'
-import type { OperationAlias } from '../src/platform/operations/contracts'
 import { defineQueryOperation } from '../src/platform/operations/definitions'
 import { invokeOperation, OperationContractViolation } from '../src/platform/operations/invoke'
 import {
@@ -124,53 +122,6 @@ const snapshot = (overrides: Partial<OperationCatalogSnapshot> = {}): OperationC
   declarations: [declaration],
   routes: [route],
   tools: [tool],
-  ...overrides,
-})
-
-const aliasTargetDeclaration = Object.freeze({
-  id: operationId('rfc344.alias-primary.v1'),
-  kind: 'query',
-  method: 'GET',
-  path: '/api/rfc344-alias',
-  implementation: 'descriptor',
-} satisfies DeclaredHttpOperation)
-const aliasDeclaration = Object.freeze({
-  ...aliasTargetDeclaration,
-  id: operationId('legacy-http.read-rfc344-alias.v1'),
-  implementation: 'alias',
-} satisfies DeclaredHttpOperation)
-const aliasTargetRoute = Object.freeze({
-  ...route,
-  operationId: aliasTargetDeclaration.id,
-  operationKind: aliasTargetDeclaration.kind,
-  method: aliasTargetDeclaration.method,
-  path: aliasTargetDeclaration.path,
-  legacyHttpAdapter: false,
-} satisfies OperationCatalogRouteProjection)
-const aliasTargetDescriptor = Object.freeze({
-  id: aliasTargetDeclaration.id,
-  kind: 'query',
-  contextKind: 'authenticated-query',
-  summary: aliasTargetRoute.summary,
-  inputCodec: { name: 'rfc344.alias.input', version: 1 },
-  outputCodec: { name: 'rfc344.alias.output', version: 1 },
-  publicErrors: ['internal-error'],
-  permissions: [],
-  publicReason: aliasTargetRoute.publicReason,
-} satisfies OperationDescriptorProjection)
-const operationAlias = Object.freeze({
-  alias: aliasDeclaration.id,
-  target: aliasTargetDeclaration.id,
-  removeAfter: 'explicit-consumer-zero-decision',
-} satisfies OperationAlias)
-const aliasSnapshot = (
-  overrides: Partial<OperationCatalogSnapshot> = {},
-): OperationCatalogSnapshot => ({
-  declarations: [aliasTargetDeclaration, aliasDeclaration],
-  aliases: [operationAlias],
-  descriptors: [aliasTargetDescriptor],
-  routes: [aliasTargetRoute],
-  tools: [],
   ...overrides,
 })
 
@@ -302,124 +253,6 @@ describe('RFC-344 closed operation catalog', () => {
     ).not.toThrow()
   })
 
-  test('accepts one-hop, same-kind, same-major data-only aliases', () => {
-    expect(() => validateOperationCatalogSnapshot(aliasSnapshot())).not.toThrow()
-  })
-
-  test('rejects duplicate, one-to-many, unknown and stale aliases', () => {
-    expect(() =>
-      validateOperationCatalogSnapshot(
-        aliasSnapshot({ aliases: [operationAlias, operationAlias] }),
-      ),
-    ).toThrow(/duplicate operation alias/)
-    expect(() =>
-      validateOperationCatalogSnapshot(
-        aliasSnapshot({
-          aliases: [
-            operationAlias,
-            { ...operationAlias, target: operationId('rfc344.alias-other.v1') },
-          ],
-        }),
-      ),
-    ).toThrow(/one-to-many/)
-    expect(() =>
-      validateOperationCatalogSnapshot(
-        aliasSnapshot({
-          aliases: [{ ...operationAlias, target: operationId('rfc344.alias-unknown.v1') }],
-        }),
-      ),
-    ).toThrow(/unknown operation alias target/)
-    expect(() =>
-      validateOperationCatalogSnapshot(
-        aliasSnapshot({
-          declarations: [
-            { ...aliasTargetDeclaration, implementation: 'compatibility' },
-            aliasDeclaration,
-          ],
-          descriptors: [],
-          routes: [{ ...aliasTargetRoute, legacyHttpAdapter: true }],
-        }),
-      ),
-    ).toThrow(/stale operation alias target/)
-  })
-
-  test('rejects alias cycles, chains, wrong kinds, major drift and owned handlers', () => {
-    const chainedAliasId = operationId('legacy-http.read-rfc344-alias-chain.v1')
-    const chainedDeclaration = {
-      ...aliasDeclaration,
-      id: chainedAliasId,
-    } satisfies DeclaredHttpOperation
-    expect(() =>
-      validateOperationCatalogSnapshot(
-        aliasSnapshot({
-          declarations: [aliasDeclaration, chainedDeclaration],
-          aliases: [
-            { ...operationAlias, target: chainedAliasId },
-            {
-              alias: chainedAliasId,
-              target: operationAlias.alias,
-              removeAfter: operationAlias.removeAfter,
-            },
-          ],
-          descriptors: [],
-          routes: [],
-        }),
-      ),
-    ).toThrow(/operation alias cycle/)
-    expect(() =>
-      validateOperationCatalogSnapshot(
-        aliasSnapshot({
-          declarations: [aliasTargetDeclaration, aliasDeclaration, chainedDeclaration],
-          aliases: [
-            { ...operationAlias, target: chainedAliasId },
-            {
-              alias: chainedAliasId,
-              target: aliasTargetDeclaration.id,
-              removeAfter: operationAlias.removeAfter,
-            },
-          ],
-        }),
-      ),
-    ).toThrow(/operation alias chain/)
-    expect(() =>
-      validateOperationCatalogSnapshot(
-        aliasSnapshot({
-          declarations: [aliasTargetDeclaration, { ...aliasDeclaration, kind: 'command' }],
-        }),
-      ),
-    ).toThrow(/operation alias kind mismatch/)
-    expect(() =>
-      validateOperationCatalogSnapshot(
-        aliasSnapshot({
-          declarations: [
-            aliasTargetDeclaration,
-            { ...aliasDeclaration, path: '/api/rfc344-alias-drift' },
-          ],
-        }),
-      ),
-    ).toThrow(/operation alias binding mismatch/)
-
-    const majorTwoAlias = operationId('legacy-http.read-rfc344-alias.v2')
-    expect(() =>
-      validateOperationCatalogSnapshot(
-        aliasSnapshot({
-          declarations: [aliasTargetDeclaration, { ...aliasDeclaration, id: majorTwoAlias }],
-          aliases: [{ ...operationAlias, alias: majorTwoAlias }],
-        }),
-      ),
-    ).toThrow(/codec major mismatch/)
-    expect(() =>
-      validateOperationCatalogSnapshot(
-        aliasSnapshot({
-          descriptors: [
-            aliasTargetDescriptor,
-            { ...aliasTargetDescriptor, id: operationAlias.alias },
-          ],
-        }),
-      ),
-    ).toThrow(/cannot own codec or handler/)
-  })
-
   test('all 54 tools have one exact direct, parameterized, composite or local binding', () => {
     const toolNames = ALL_TOOLS.map((entry) => entry.name).sort()
     const bindingNames = ALL_TOOLS.map((entry) => entry.binding.toolName).sort()
@@ -537,12 +370,12 @@ describe('RFC-344 trusted direct authority', () => {
 })
 
 describe('RFC-344 direct bound handler invocation', () => {
-  test('resolves an alias to the primary bound handler without a second binding', async () => {
+  test('calls a descriptor-backed handler by the descriptor id, once per call', async () => {
     const app = new Hono()
     let calls = 0
     const descriptor = defineQueryOperation({
-      id: 'rfc344.bound-alias-target.v1',
-      summary: 'Bound alias target fixture',
+      id: 'rfc344.bound-descriptor.v1',
+      summary: 'Bound descriptor fixture',
       permissions: [],
       publicReason: 'test-only fixture',
       publicErrors: ['internal-error'],
@@ -553,17 +386,11 @@ describe('RFC-344 direct bound handler invocation', () => {
     registerOperationRoute(app, {
       descriptor,
       method: 'GET',
-      path: '/api/rfc344-bound-alias',
+      path: '/api/rfc344-bound-descriptor',
       tokenAccess: 'allow',
       decode: () => ({}),
       context: () => ({}),
       encode: (context, output) => context.json(output),
-    })
-    const alias = operationId('legacy-http.read-rfc344-bound-alias.v1')
-    registerOperationAlias({
-      alias,
-      target: descriptor.id,
-      removeAfter: 'explicit-consumer-zero-decision',
     })
     const actor = {
       user: { id: 'u-rfc344', role: 'admin', status: 'active' },
@@ -572,8 +399,12 @@ describe('RFC-344 direct bound handler invocation', () => {
     } as unknown as Actor
     const invoke = createBoundOperationInvoker(app, actor)
 
-    await expect(invoke(alias)).resolves.toMatchObject({ body: { calls: 1 } })
+    await expect(invoke(descriptor.id)).resolves.toMatchObject({ body: { calls: 1 } })
     await expect(invoke(descriptor.id)).resolves.toMatchObject({ body: { calls: 2 } })
+    // RFC-734: an id nobody registered is refused by name; there is no second name an operation answers to.
+    await expect(invoke(operationId('rfc344.bound-descriptor-old-name.v1'))).rejects.toThrow(
+      "unknown or unmounted operation 'rfc344.bound-descriptor-old-name.v1'",
+    )
   })
 
   test('calls the registered handler chain by id without entering Hono routing', async () => {

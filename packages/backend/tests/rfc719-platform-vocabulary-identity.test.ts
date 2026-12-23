@@ -155,12 +155,6 @@ describeEachProviderHttpApplication(
       expect(
         [...prefixes].filter((prefix) => prefix === null || !(prefix in OPERATION_ID_PREFIXES)),
       ).toEqual([])
-      // Aliases keep a retired route-derived id (RFC-346); route-derived ids are the platform's.
-      expect(
-        declared
-          .filter((declaration) => declaration.implementation === 'alias')
-          .filter((declaration) => !declaration.id.startsWith('legacy-http.')),
-      ).toEqual([])
       // No dead registration: every registered prefix is used (the MCP transport's local ids are tool bindings).
       expect(
         Object.keys(OPERATION_ID_PREFIXES).filter(

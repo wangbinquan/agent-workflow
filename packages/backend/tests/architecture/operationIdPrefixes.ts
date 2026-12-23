@@ -101,9 +101,7 @@ export function ownerOf(srcRelativePath: string): string {
 
 /**
  * Static rule over source files (paths below `packages/backend/src/`):
- * ① every id-shaped string literal whose prefix is registered is spelled under that prefix's owner — except an alias
- *    declaration's own id (`alias: operationId('legacy-http.…')`): RFC-346 keeps a retired route-derived id as an alias
- *    of the owner's descriptor, and the alias id is the platform's derivation by definition;
+ * ① every id-shaped string literal whose prefix is registered is spelled under that prefix's owner;
  * ② every template literal that starts an id with a registered prefix (`` `legacy-http.${…}.v1` ``, or
  *    `` `${prefix}.list-${…}.v1` `` with `const prefix = 'development-automation'` in the same file) does too;
  * ③ every route-declared compatibility id (`httpOperationRef({ id })`) has a registered prefix.
@@ -121,12 +119,7 @@ export function prefixOwnerProblems(
       if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
         const prefix = operationIdPrefix(node.text)
         const registered = prefix === null ? undefined : OPERATION_ID_PREFIXES[prefix]
-        const aliasId =
-          prefix === 'legacy-http' &&
-          ts.isCallExpression(node.parent) &&
-          ts.isPropertyAssignment(node.parent.parent) &&
-          node.parent.parent.name.getText(source) === 'alias'
-        if (registered !== undefined && registered !== owner && !aliasId)
+        if (registered !== undefined && registered !== owner)
           problems.push(
             `${path}:${line(node)} spells '${node.text}' (prefix owned by ${registered})`,
           )

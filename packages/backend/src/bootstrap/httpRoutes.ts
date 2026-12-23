@@ -21,7 +21,6 @@ import type { ExecutionStatus } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
 import type { IntegrationTriggerResourceQueries } from '@/modules/integration/composition/scheduledTasks'
 import type { McpToolSurface } from '@/platform/mcp/tools'
-import { registerOperationAlias } from '@/platform/operations/catalog'
 // RFC-576 / RFC-583: the system-operations HTTP bindings moved from routes/ into the module's inbound layer.
 import {
   mountBackupRoutes,
@@ -52,7 +51,6 @@ import type { DatabaseSourceWriteWindow } from '@/platform/contracts/databaseSou
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { TaskExecutionResourceBinding } from '@/modules/task-execution/public/commands'
 import { executionStatusOf } from '@/modules/system-operations/composition'
-import { SYSTEM_OPERATION_ALIASES } from '@/modules/system-operations/public/operations'
 import { mountMemoryDistillJobRoutes, mountMemoryRoutes } from '@/modules/memory/composition'
 import {
   mountAccountRepositoryTransportCredentialRoutes,
@@ -726,7 +724,6 @@ export function mountApiRoutes(app: Hono, deps: ComposedAppDeps): void {
   routes.backup(app)
   routes.restore(app)
   routes.databaseMigration(app)
-  for (const alias of SYSTEM_OPERATION_ALIASES) registerOperationAlias(alias)
   routes.worktreeFiles(app)
   routes.portArtifacts(app)
   routes.reviews(app)

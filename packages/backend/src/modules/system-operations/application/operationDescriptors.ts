@@ -190,7 +190,7 @@ const EFFECT_PUBLIC_ERRORS = Object.freeze([
 ] as const)
 const BACKUP_PERMISSION = Object.freeze(['backup:run'] as const)
 
-export const SYSTEM_OPERATION_IDS: Readonly<{
+const SYSTEM_OPERATION_IDS: Readonly<{
   requestBackup: OperationId
   getRecoveryStatus: OperationId
   cancelStagedRestore: OperationId

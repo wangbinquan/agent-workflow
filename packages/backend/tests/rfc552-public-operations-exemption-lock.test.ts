@@ -113,7 +113,7 @@ const LEDGER: Readonly<Record<string, ModuleLedger>> = {
   'system-operations': {
     entries: {
       // RFC-576: the two descriptor contracts moved into `application/operationDescriptors.ts` with the HTTP bindings.
-      'descriptor contract': ['SYSTEM_OPERATION_ALIASES'],
+      // RFC-734: the operation aliases are gone (nothing named one).
       'handle contract': ['MaintenanceDiskOperations'],
     },
   },

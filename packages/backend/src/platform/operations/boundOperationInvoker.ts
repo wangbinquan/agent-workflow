@@ -16,7 +16,6 @@ import type {
   OperationInvoker,
   OperationResult,
 } from '@/platform/operations/contracts'
-import { resolveOperationId } from '@/platform/operations/catalog'
 import { takeDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { errorHandler } from '@/platform/http/errorResponse'
 
@@ -221,7 +220,7 @@ export function createBoundOperationInvoker(app: Hono, actor: RequestPrincipal):
     throw new BoundOperationInvocationError('operation handler table is not mounted')
   }
   return async (operationId, input = {}) => {
-    const binding = operations.get(resolveOperationId(operationId))
+    const binding = operations.get(operationId)
     if (binding === undefined) {
       throw new BoundOperationInvocationError(`unknown or unmounted operation '${operationId}'`)
     }

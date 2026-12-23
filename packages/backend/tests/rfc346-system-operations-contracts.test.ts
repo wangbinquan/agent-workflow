@@ -17,7 +17,6 @@ import type {
   RestoreArtifactRef,
   StageRestoreInput,
 } from '../src/modules/system-operations/public/types'
-import { SYSTEM_OPERATION_ALIASES } from '../src/modules/system-operations/public/operations'
 import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
 import { createGateCorpus } from './architecture/rfc294Gates'
 import {
@@ -175,43 +174,24 @@ describe('RFC-346 System Operations contracts', () => {
     expect(queries).not.toContain('type SystemOperationQueryContext')
   }, 60_000)
 
-  test('exports exactly four primary operation ids and four one-to-one legacy aliases', () => {
-    expect(SYSTEM_OPERATION_ALIASES.map((entry) => String(entry.target))).toEqual([
+  // RFC-734: the four route-derived ids these operations had before RFC-346 were kept as aliases; nothing named one.
+  test('describes exactly four operations, each by its one id', () => {
+    const application = createSystemOperationsApplication(fakePorts([]))
+    const operations = createSystemOperationDescriptors({
+      commands: application.commands,
+      queries: application.queries,
+      stageRestoreInput: {
+        name: 'rfc346.live-stage-input',
+        version: 1,
+        parse: (value) => value as StageRestoreInput,
+      },
+    })
+    expect(Object.values(operations).map((operation) => String(operation.id))).toEqual([
       'system-operations.request-backup.v1',
       'system-operations.get-recovery-status.v1',
       'system-operations.cancel-staged-restore.v1',
       'system-operations.stage-restore.v1',
     ])
-    expect(
-      SYSTEM_OPERATION_ALIASES.map((entry) => ({
-        alias: String(entry.alias),
-        target: String(entry.target),
-        removeAfter: entry.removeAfter,
-      })),
-    ).toEqual([
-      {
-        alias: 'legacy-http.post-backup.v1',
-        target: 'system-operations.request-backup.v1',
-        removeAfter: 'explicit-consumer-zero-decision',
-      },
-      {
-        alias: 'legacy-http.read-restore-pending.v1',
-        target: 'system-operations.get-recovery-status.v1',
-        removeAfter: 'explicit-consumer-zero-decision',
-      },
-      {
-        alias: 'legacy-http.delete-restore-pending.v1',
-        target: 'system-operations.cancel-staged-restore.v1',
-        removeAfter: 'explicit-consumer-zero-decision',
-      },
-      {
-        alias: 'legacy-http.post-restore.v1',
-        target: 'system-operations.stage-restore.v1',
-        removeAfter: 'explicit-consumer-zero-decision',
-      },
-    ])
-    expect(new Set(SYSTEM_OPERATION_ALIASES.map((entry) => entry.alias)).size).toBe(4)
-    expect(new Set(SYSTEM_OPERATION_ALIASES.map((entry) => entry.target)).size).toBe(4)
   }, 60_000)
 
   test('effect descriptors preserve established conflict errors without widening reads', () => {
@@ -401,7 +381,6 @@ describe('RFC-346 System Operations contracts', () => {
     expect(server).toContain(
       'mountRestoreRoutes(app, input.system.restore.operations, input.system.restore.identityAccess)',
     )
-    expect(server).toContain('for (const alias of SYSTEM_OPERATION_ALIASES)')
   }, 60_000)
 
   test('both coordinator ports have production consumers, composition and provider adapters', () => {
