@@ -202,7 +202,8 @@ export async function scenarioTasksList(): Promise<void> {
 // -------------------------------------------------------------------------
 // Scenario 3: 10 concurrent tasks against scheduler + stub-opencode.
 // -------------------------------------------------------------------------
-async function scenarioConcurrentTasks(): Promise<void> {
+/** Returns the status each task ended with, so that a run in which no agent ever started cannot pass for a measurement. */
+export async function scenarioConcurrentTasks(N = 10): Promise<readonly string[]> {
   const appHome = mkdtempSync(join(tmpdir(), 'aw-perf-home-'))
   mkdirSync(join(appHome, 'worktrees'), { recursive: true })
 
@@ -213,6 +214,7 @@ async function scenarioConcurrentTasks(): Promise<void> {
   execSync('git config user.name perf', { cwd: repoPath })
   execSync('git add .', { cwd: repoPath })
   execSync('git commit -qm initial', { cwd: repoPath })
+  const agentId = ulid()
 
   const db = createInMemoryDb()
   const { tasks } = tablesOf(db)
@@ -229,6 +231,7 @@ async function scenarioConcurrentTasks(): Promise<void> {
         {
           id: 'agent_1',
           kind: 'agent-single',
+          agentId,
           agentName: 'perf-agent',
           promptTemplate: 'Echo {{topic}}',
         },
@@ -254,7 +257,7 @@ async function scenarioConcurrentTasks(): Promise<void> {
     version: 1,
   })
   await agentFixture(db, {
-    id: ulid(),
+    id: agentId,
     name: 'perf-agent',
     description: '',
     outputs: JSON.stringify(['answer']),
@@ -270,7 +273,6 @@ async function scenarioConcurrentTasks(): Promise<void> {
   await seedTestDefaultOpencodeRuntime(db)
   const opencodeCmd = makeVersionedStubOpencode(appHome, { v1: 'perf', port: 'answer' })
   const schedulerDriver = createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver
-  const N = 10
   const rss0 = rssKb()
   const t0 = nowMs()
 
@@ -335,6 +337,7 @@ async function scenarioConcurrentTasks(): Promise<void> {
   rmSync(appHome, { recursive: true, force: true })
   rmSync(repoPath, { recursive: true, force: true })
   db.$client.close()
+  return terminal.map((row) => row.status)
 }
 
 // -------------------------------------------------------------------------
