@@ -5516,10 +5516,10 @@ PG 上也要成立），属于产品行为决策，不夹在测试迁移里做�
 
 ## token 调用审计在 PostgreSQL 上是**最终一致**、在 SQLite 上是即时的（2026-09-13，CI 实撞）
 
-**写点**：`src/server.ts` 的 `/api/*` 中间件
+**写点**：`/api/*` 的中间件 `modules/identity-access/inbound/http/tokenCallRecord.ts`（RFC-734 前在 `src/server.ts`）
 
 ```ts
-void deps.core.tokenCallAudit.record({ actor, channel: 'rest', method, path, statusCode, … })
+void deps.tokenCallAudit.record({ actor, channel: 'rest', method, path, statusCode, … })
 ```
 
 `void` 是**刻意**的——RFC-247 F13/F14 的判据就叫「auditing never breaks the call」，
@@ -5865,6 +5865,30 @@ graph@2 的 `verify-change` 要求实现依据里的每条义务在**交付前**
 （`application/graph-development/verification.ts:130-141` 的 `hasReadableArtifact`，读失败即记「待人工验收」，同文件
 `:539-545`），遇到同样的临时失败会把整轮验证判为不通过，操作者看不出验收其实已经记录。可选处置（未立项）：读取产物时区分
 「不存在 / 摘要不符」与临时错误，临时错误有限重试；或在阻塞原因与证据页写明是读取失败、可重试。
+
+## 数字员工：规则把失败的检查交给 Agent 修复，从来修不成（2026-12-23，清理死代码时发现并复现，未处置，需要单独立 RFC）
+
+RFC-310 的 `verification.repair`（修复本地验证失败）有能力定义、规则谓词（`verification.lastOutcome` 等）、输出契约与语义校验，派出去的 Agent 却一次也成功不了：
+
+- **没有失败证据**：`modules/development-automation/application/agentActionOrchestrator.ts:507` 给每次动作写 `verificationEvidence: null`，而
+  `engine/envelope/semanticValidators.ts:375` 要求 `verification.repair` 的回答有它。照契约作答的 Agent 连续三次被拒（`validator-input-missing`），任务以
+  `agent-contract-exhausted` 停住，原因里看不出真正的问题；提示词也没有写哪几步失败。用测试复现过（SQLite，动作由用例直接发起；规则怎样排到它只读过代码）。
+- **看不到出错的改动**：修复动作的工作区从仓库基线重建（推送过才从已发布的提交重建），前一轮还没发布的改动不在里面（同文件 `:698` 的 `priorChangeSetRefs` 恒为空，
+  `missionReconciler.ts` 的 `publishedBaselineSha`）。
+- **修成了也会发布残缺的结果**：发布链只取最近一次产出改动的那个动作的工作区（`missionDeliveryChain.ts` 的 `loadCandidateContext`），修复的改动会顶掉前一轮的改动。
+
+所以只补证据会更糟：从「停住」变成「发布一份只含修复、不含功能的改动」。要三件一起做：失败步骤的收据与日志做成只读证据包，挂进工作区并写进提示词；修复的工作区带上前一轮的改动；
+候选改动按累计结果产出。这是新的产品行为，先走 RFC。在那之前，员工策略里不要写「失败就派 `verification.repair`」，让任务停在 `verification-failed:<profile>`，由人处理。
+
+## 文本里的 NUL：SQLite 照收，PostgreSQL 回 500，搬迁停在那一行（2026-12-23，RFC-734 实现门发现，处置了一处）
+
+PostgreSQL 的 `text` 不能含 NUL，SQLite 可以，应用在入口没有统一的规则：
+
+- **同一个请求两个引擎回答不同**：代理的 `bodyMd`、`description`，记忆的 `title`、`bodyMd` 里带 `\u0000`，SQLite 上 201，PostgreSQL 上 500 `internal-error`（同一组请求在两个引擎上各跑过）。
+- **存进 SQLite 之后就搬不走**：搬去 PostgreSQL 停在那一行，`22021`，判为 `copy-permanent`（不可重试），报错不说是哪张表、哪一行。
+- **已修的一处**：令牌调用记录（地址里的 `%00`、MCP 工具的 `id`）今后记成 `%00`；修之前写下的行还在，随保留期清掉之前照样挡住搬迁。
+
+可选处置（未立项）：入口统一拒收并写明是哪个字段，或统一去掉；搬迁遇到时报出表与主键。前者改变用户看得见的回答，先定产品行为。
 
 ## Windows e2e：SIGKILL 后立刻重启，偶发「another daemon is already running」（2026-10-28，CI 偶发，未处置）
 
