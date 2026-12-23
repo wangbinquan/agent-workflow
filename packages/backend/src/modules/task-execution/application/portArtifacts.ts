@@ -3,7 +3,6 @@ import {
   containerPath,
   decodePortArchiveFile,
 } from '@/platform/content/locations/portArchive'
-import type { TaskArtifactPathQueries } from './ports/taskArtifactPathQueries'
 import { extname } from 'node:path'
 import { WORKTREE_FILE_MAX_BYTES, tryParseKind, splitPortItems } from '@agent-workflow/shared'
 import { createLogger } from '@/platform/logging/logger'
@@ -14,7 +13,6 @@ import type {
   PortArchiveItem,
   PortArtifactArchiveRequest,
   PortArtifactContentEffects,
-  PortArtifactOperations,
   PortArtifactReadItem,
   PortArtifactReadRequest,
   PortArtifactReader,
@@ -27,22 +25,6 @@ type Policy<T> = Generator<ContentRequest, T, unknown>
 
 function* effect<T>(call: () => T | Promise<T>): Policy<T> {
   return (yield call) as T
-}
-
-/** One policy, interpreted synchronously only for the original native helpers. */
-export function runNativePortArtifactPolicy<T>(policy: Policy<T>): T {
-  let step = policy.next()
-  while (!step.done) {
-    let value: unknown
-    try {
-      value = step.value()
-    } catch (error) {
-      step = policy.throw(error)
-      continue
-    }
-    step = policy.next(value)
-  }
-  return step.value
 }
 
 /** Await also assimilates object/callable thenables; rejection returns to the policy. */
@@ -288,13 +270,6 @@ export function toContainerRelative(mountPath: string, repoRelPath: string): str
   return containerPath(mountPath, repoRelPath)
 }
 
-export async function forcedPortPathsForTask(
-  queries: TaskArtifactPathQueries,
-  taskId: string,
-): Promise<string[]> {
-  return [...(await queries.forcedPaths(taskId))]
-}
-
 // RFC-510 — port completeness checks: a selected content face or operation set is complete, or the assembly fails.
 export function requirePortArtifactContentEffects(
   value: unknown,
@@ -318,19 +293,6 @@ export function requirePortArtifactContentEffects(
     methods.some((name) => typeof (value as PortArtifactContentEffects)[name] !== 'function')
   ) {
     throw new TypeError('Port artifacts require a complete content effects receiver')
-  }
-}
-
-export function requirePortArtifactOperations(
-  value: unknown,
-): asserts value is PortArtifactOperations {
-  if (
-    value === null ||
-    typeof value !== 'object' ||
-    typeof (value as PortArtifactOperations).archive !== 'function' ||
-    typeof (value as PortArtifactOperations).read !== 'function'
-  ) {
-    throw new TypeError('Port artifacts require complete operations')
   }
 }
 

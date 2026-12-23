@@ -91,8 +91,7 @@
 //   packages/backend/src/services/resourceAccessPolicy.ts:133-159 canViewAccess / canEditAccess / canGovernAccess
 //   packages/backend/src/services/resourceAccessPolicy.ts:175-186 assertNameUnchangedForEditor → resource-rename-owner-only
 //   packages/backend/src/services/workgroups.ts:443          保存事务内对 write 档做改名围栏（拿 in-tx 当前名比）
-//   packages/backend/src/services/workgroups.ts:398          保存事务内只围栏 diffNewAgentMemberIds（新增引用）
-//   packages/backend/src/services/workgroups.ts:708-725      diffNewAgentMemberIds：存量 agentId 全部豁免
+//   packages/backend/src/modules/resource-catalog/infrastructure/workgroupMutationParticipant.ts:269-284  保存事务内只围栏新增的 agent 引用，存量 agentId 全部豁免
 //   packages/backend/src/services/workgroups.ts:984-990      prepareAgentMembers 的 grandfatheredIds
 //   packages/backend/src/services/resourceRefs.ts:341-349    missingRefsError → 422 acl-missing-refs，只回显输入 token
 //   packages/shared/src/schemas/resourceAcl.ts:179-183       ResourceGrantSchema：{user, level}

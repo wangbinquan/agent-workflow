@@ -3,10 +3,8 @@ import type { TaskReadRow } from '@/modules/task-execution/infrastructure/taskRe
 import { readReviewFixture } from './helpers/model/content'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { legacyContentRef } from '@/platform/content/contentRef'
-import {
-  contentRowColumns,
-  inlineContentColumns,
-} from '@/platform/content/infrastructure/contentStore'
+import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { withO2Closure } from './helpers/o2Closure'
 // RFC-074 PR-B — review awaiting-refresh (B14-B15, design §7 / decision D5).

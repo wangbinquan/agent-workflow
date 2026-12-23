@@ -1,5 +1,3 @@
-import { legacyContentRef, type ContentRef } from '../contentRef'
-
 export const TASK_RETENTION_PREFIX = 'aw-hosted-task-retention:'
 export function taskRetentionReference(owner: string, taskId: string, kind: string): string {
   return `${TASK_RETENTION_PREFIX}${encodeURIComponent(owner)}/${encodeURIComponent(taskId)}/${kind}`
@@ -25,8 +23,4 @@ export function parseTaskRetention(reference: string): {
   )
     throw new Error('hosted-task-retention-reference-invalid')
   return { owner, taskId, kind: parts[2]! }
-}
-export function decodeTaskRetention(reference: string): ContentRef<string> {
-  parseTaskRetention(reference)
-  return legacyContentRef('aw-hosted-task-retention', 'object', reference)
 }

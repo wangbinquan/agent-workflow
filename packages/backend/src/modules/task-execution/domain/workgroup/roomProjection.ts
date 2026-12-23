@@ -94,12 +94,6 @@ export interface WorkgroupRoomMember {
   readonly agentId?: string | null
 }
 
-// Compatibility aliases retained for existing callers of legacy room.ts.
-export type HostRunLite = WorkgroupRoomHostRun
-export type AssignmentLite = WorkgroupRoomAssignment
-export type MessageLite = WorkgroupRoomMessage
-export type MemberLite = WorkgroupRoomMember
-
 export interface StoredWorkgroupTemplateMetadata {
   readonly key: string
   readonly params: Readonly<Record<string, unknown>>

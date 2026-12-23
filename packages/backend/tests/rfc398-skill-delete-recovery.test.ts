@@ -9,10 +9,8 @@ import { ulid } from 'ulid'
 import { eq } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skillCatalogBootAdapter'
-import {
-  advancePhase,
-  beginOperation,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { plantSkillOperation } from './helpers/skillOperation'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const roots: string[] = []
@@ -34,7 +32,7 @@ describeEachProvider('RFC-398 released skill deletion recovery', (harness) => {
       const skillId = ulid()
       const name = 'deleted-legacy-skill'
       const opId = await harness.session.transaction(async (tx) => {
-        const id = await beginOperation(tx, {
+        const id = await plantSkillOperation(tx, {
           skillId,
           kind: 'delete',
           preconditionJson: JSON.stringify({ name }),

@@ -39,24 +39,16 @@ export {
   startBatchImportGc,
   type RepositoryBatchImports,
 } from './infrastructure/local/repositoryBatchImport'
-export { startConfiguredSubmoduleRefreshLoop } from './infrastructure/local/repositoryMirrorAutoRefresh'
-export {
-  assertDevelopmentWorkspaceRepositoryFreshness,
-  buildDevelopmentWorkspaceRepositoryPreparation,
-  createDevelopmentWorkspaceRepositoryPreparation,
-} from './infrastructure/local/developmentWorkspaceRepositoryPreparation'
-export type { DevelopmentWorkspaceRepositoryPreparation } from './application/ports/developmentWorkspaceRepositoryPreparation'
+export { createDevelopmentWorkspaceRepositoryPreparation } from './infrastructure/local/developmentWorkspaceRepositoryPreparation'
 /** RFC-531: what a deployment selects for Source Control, typed by the session's input and the returned port. */
 export type {
   DevelopmentWorkspaceRepositoryPreparationSelection,
-  RepositoryMirrorRefresh,
   RepositoryMirrorRefreshSelection,
   RepositoryMirrorsSelection,
   RepositoryPreparationEffectsSelection,
   RepositoryPublicationTransportSelection,
   ScratchWorkspaceEffectsSelection,
 } from './composition/deploymentSelections'
-export { composeWorkspaceMaintenanceCommand } from './composition/workspaceMaintenance'
 export { createFileWorkspacePresenceQueries } from './infrastructure/local/fileWorkspacePresence'
 // RFC-431: the standalone profile's local selections (the hosted profile selects its own).
 export { createFileWorkspaceUploadContentFactory } from './infrastructure/local/fileWorkspaceUploadContent'
@@ -69,45 +61,20 @@ export { createFileEmployeeCaseWorkspaceEffectsFactory } from './infrastructure/
 export { createLocalRepositoryCandidateEffects } from './composition/repositoryCandidate'
 export { createFileConflictMergeWorkspaceEffects } from './composition/conflictMerge'
 export { composeLocalWorkspaceExcludeProfiles } from './composition/workspaceExcludeProfiles'
-export { buildRepositoryTransportConnectionProjection } from './application/repositoryTransportConnectionProjection'
 // RFC-359 W4-B6：仓库工作区存储只有一份；两个 bootstrap 与存量调用方仍经各自的具名绑定装配。
-export {
-  composeRepositoryWorkspaceStore,
-  composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore,
-  composeRepositoryWorkspaceStore as composePostgresqlRepositoryWorkspaceStore,
-} from './infrastructure/repositoryWorkspaceStore'
+export { composeRepositoryWorkspaceStore } from './infrastructure/repositoryWorkspaceStore'
 // RFC-359 W4-B6：凭据仓库只有一份；两个 bootstrap 与存量调用方仍经各自的具名绑定装配。
-export {
-  DrizzleRepositoryTransportCredentialRepository,
-  DrizzleRepositoryTransportCredentialRepository as SQLiteRepositoryTransportCredentialRepository,
-  DrizzleRepositoryTransportCredentialRepository as PostgresqlRepositoryTransportCredentialRepository,
-} from './infrastructure/repositoryTransportCredentialRepository'
+export { DrizzleRepositoryTransportCredentialRepository } from './infrastructure/repositoryTransportCredentialRepository'
 
 export type { RepositoryTransportCredentialRepository } from './ports/repositoryTransportCredentialRepository'
 export type { RepositoryWorkspaceStore } from './ports/repositoryWorkspaceStore'
 /** The deployment's candidate selection (RFC-370 §9.2 V3): in-process step
  * effects, or a host running each whole use case in a remote volume. Only
  * daemon roots pass it through, so it stays off the public contract. */
-export type {
-  RepositoryCandidateEffectsFactory,
-  RepositoryCandidateOperationHost,
-} from './application/ports/repositoryCandidateOperations'
-/** RFC-370: the deployment's preparation, scratch and maintenance filesystem
- * selections (local files or a hosted volume), passed through daemon roots. */
-export type { RepositoryPreparationEffectFactory } from './application/ports/repositoryPreparationEffects'
-export type { ScratchWorkspaceEffects } from './application/ports/scratchWorkspaceEffects'
+export type { RepositoryCandidateEffectsFactory } from './application/ports/repositoryCandidateOperations'
 // RFC-370 §10 V20: the standalone fusion engine workspace (`fusions/<id>/iter<n>/work`).
 export { createFileFusionWorkspaceEffects } from './infrastructure/local/fileFusionWorkspaceEffects'
-export type {
-  WorkspaceAnchorQueries,
-  CachedRepositoryTaskUsagePort,
-  TaskRepositorySourceSealingPort,
-  RepositoryWorkspaceTaskPorts,
-} from './composition/required-ports'
-export type {
-  WorkspaceMaintenanceEffectsFilesystem,
-  WorkspaceMaintenanceFilesystem,
-} from './application/ports/workspaceMaintenance'
+export type { WorkspaceMaintenanceEffectsFilesystem } from './application/ports/workspaceMaintenance'
 
 export interface RepositoryWorkspaceOperations {
   readonly backupPreparation: RepositoryBackupPreparationParticipant
@@ -134,13 +101,6 @@ export function composeRepositoryWorkspaceOperations(
     }),
   })
 }
-
-export type {
-  OpenRepositoryPublicationSessionResult,
-  RepositoryPublicationSession,
-  RepositoryPublicationSubject,
-  RepositoryPublicationTransport,
-} from './public/types'
 
 export interface RepositoryTransportCredentialModule {
   readonly ownCredentials: RepositoryTransportCredentials
@@ -241,21 +201,12 @@ export function bindEmployeeCaseWorkspaceParticipant(input: {
   }
 }
 
-export type {
-  EmployeeCaseWorkspaceEffectsFactory,
-  EmployeeCaseWorkspaceOperationHost,
-} from './application/ports/employeeCaseWorkspaceOperations'
+export type { EmployeeCaseWorkspaceEffectsFactory } from './application/ports/employeeCaseWorkspaceOperations'
 
 export { createWorkspaceContentScope } from './infrastructure/workspaceContent'
 /** The standalone workspace content (local files); hosted roots select their own. */
-export {
-  createFileWorkspaceContentEffects,
-  createFileWorkspaceContentEffectsFactory,
-} from './infrastructure/local/fileWorkspaceContentEffects'
-export type {
-  WorkspaceContentEffects,
-  WorkspaceContentEffectsFactory,
-} from './application/ports/workspaceContentEffects'
+export { createFileWorkspaceContentEffectsFactory } from './infrastructure/local/fileWorkspaceContentEffects'
+export type { WorkspaceContentEffectsFactory } from './application/ports/workspaceContentEffects'
 /** RFC-370 §10 V17: registered repositories' reads, registration and refresh. RFC-531: the deployment profile selects them
  * (standalone: the local mirrors and refresh; hosted: remote reads and no refresh). */
 export {
@@ -268,42 +219,10 @@ export {
 } from './composition/repositoryMirrorRefresh'
 /** RFC-447: repository-group management and the standalone URL import. */
 export { composeRepositoryGroups } from './composition/repositoryGroups'
-export { localRepositoryUrlImport } from './infrastructure/repositoryUrlImport'
-export {
-  composeCachedRepositoryOperations,
-  type CachedRepositorySettings,
-} from './infrastructure/cachedRepositoryOperations'
+export { composeCachedRepositoryOperations } from './infrastructure/cachedRepositoryOperations'
 // RFC-668: the realtime topic this context publishes on; bootstrap builds it once per daemon application.
-export {
-  createRepoImportRealtimeTopic,
-  type RepoImportRealtimeTopic,
-} from './infrastructure/realtimeTopics'
-export type {
-  RepositoryMirrors,
-  RepositoryRemoteEffects,
-} from './application/ports/repositoryMirrors'
-// RFC-363 T4/T7 compatibility binding; launch adapters retire this path after durable cutover.
-export {
-  type WorkspaceMaterializationDependencies,
-  materializeWorktree,
-  type ResolvedRepoSource,
-  type RepoSourceSpec,
-  normalizeStartTaskRepos,
-  resolveRepoSourceSingleWithProvider,
-  type MaterializedRepo,
-  type MaterializedSpace,
-  type WorkspaceCleanupHookEvent,
-  type WorkspaceCleanupFailure,
-  type WorkspaceCleanupReport,
-  type MaterializedSpaceCleanup,
-  createMaterializedSpaceCleanup,
-  cleanupMaterializedSpaceLease,
-  cleanupMaterializedSpace,
-  commitMaterializedSpace,
-  withWorkspaceCleanupReport,
-  type PlannedSpaceLayout,
-  materializeSpaceWithProvider,
-} from './infrastructure/workspaceMaterializer'
+export { createRepoImportRealtimeTopic } from './infrastructure/realtimeTopics'
+export type { RepositoryMirrors } from './application/ports/repositoryMirrors'
 
 export { createGitTaskDeletionRepositoryEffects } from './infrastructure/local/gitTaskDeletionRepositoryEffects'
 

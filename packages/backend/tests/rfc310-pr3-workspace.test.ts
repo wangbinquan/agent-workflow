@@ -8,6 +8,7 @@
 // 不进业务 digest；⑥discard 是整树删除。
 
 import { describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,7 +16,7 @@ import { join } from 'node:path'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import {
-  businessTreeDigestOf,
+  actionTreeDigest,
   discardWorkspace,
   materializeActionWorkspace,
 } from './helpers/developmentActionWorkspace'
@@ -153,13 +154,18 @@ describe('rfc310 pr3 action workspace', () => {
       seedRef: null,
       bundles: [],
     })
-    const before = businessTreeDigestOf(ws.workspacePath)
+    const before = await actionTreeDigest(ws.workspacePath)
     expect(before).toBe(ws.businessTreeDigest)
+    // Computed apart from production: every business file by sorted path, then the hash of its content.
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+    expect(before).toBe(
+      sha(`README.md\n${sha('hello v2\n')}\nsrc/app.ts\n${sha('export const v = 1\n')}\n`),
+    )
     mkdirSync(join(ws.workspacePath, '.agent-workflow'), { recursive: true })
     writeFileSync(join(ws.workspacePath, '.agent-workflow/scratch.log'), 'noise')
-    expect(businessTreeDigestOf(ws.workspacePath)).toBe(before)
+    expect(await actionTreeDigest(ws.workspacePath)).toBe(before)
     writeFileSync(join(ws.workspacePath, 'src/app.ts'), 'export const v = 999\n')
-    expect(businessTreeDigestOf(ws.workspacePath)).not.toBe(before)
+    expect(await actionTreeDigest(ws.workspacePath)).not.toBe(before)
     discardWorkspace(ws.workspacePath)
   })
 

@@ -22,7 +22,7 @@ export const RFC571_MOVED: ReadonlyArray<
   [
     'util/frontmatter',
     'platform/content/frontmatter',
-    ['FrontmatterDoc', 'parseFrontmatter', 'stringifyFrontmatter'],
+    ['FrontmatterDoc', 'parseFrontmatter'],
     ['yaml'],
   ],
   ['util/zip', 'platform/content/zip', ['ZipFile', 'encodeZip'], ['fflate']],
@@ -52,29 +52,13 @@ export const RFC572_MOVED: ReadonlyArray<
     'util/platformExec',
     'platform/execution/local/platformExec',
     [
-      'EXECUTABLE_SUFFIX_FOR_HOST',
-      'GIT_NULL_CONFIG_PATH',
       'NULL_DEVICE_FOR_HOST',
-      'SEALED_SHELL_SUPPORTED',
-      'buildControlledPath',
-      'buildControlledPathForHost',
-      'buildScriptPath',
-      'controlledSystemPathEntries',
-      'disabledShellCommand',
-      'disabledShellCommandForHost',
-      'executableSuffix',
       'isLexicallyInside',
       'isLexicallyInsideForHost',
       'nullDevice',
-      'pathListJoin',
-      'pathListJoinForHost',
-      'pathListSplit',
-      'pathListSplitForHost',
       'platformHomeEnv',
-      'platformHomeEnvForHost',
       'platformSpawnOptions',
       'platformSpawnOptionsForHost',
-      'resolveGitToolDirectory',
       'toPortableRelativePath',
     ],
     ['node:path'],
@@ -84,9 +68,7 @@ export const RFC572_MOVED: ReadonlyArray<
     'platform/execution/local/windowsJobObject',
     [
       'ProcessTreeOwnership',
-      'WIN32_JOB_LAYOUT',
       'adoptProcessTree',
-      'processTreeOwnershipAvailable',
       'processTreeOwnershipDiagnosis',
       'resetKernel32CacheForTests',
     ],
@@ -776,16 +758,18 @@ export const RFC617_MOVED: readonly (readonly [string, string])[] = [
   ['util/redact', 'platform/logging/redact'],
   ['util/safePath', 'platform/workspace/local/safePath'],
   ['util/fileTrust', 'platform/execution/local/fileTrust'],
-  ['util/win32Acl', 'platform/execution/local/win32Acl'],
   ['util/gitRef', 'platform/contracts/gitRef'],
   ['util/gitHardening', 'platform/execution/local/gitHardening'],
 ]
+
+/** Moved by RFC-617 as well, deleted by RFC-735 because no production file imported it: neither place may come back. */
+export const RFC617_REMOVED = ['util/win32Acl', 'platform/execution/local/win32Acl'] as const
 
 export const RFC617_RULE: MigrationReferenceRule = {
   id: 'RFC-617',
   sourceFile: 'packages/backend/tests/rfc617-util-primitives-into-platform-boundary.test.ts',
   title: 'src / tests / scripts 没有文件再经任何写法取旧位置',
-  oldPaths: RFC617_MOVED.map(([old]) => old),
+  oldPaths: [...RFC617_MOVED.map(([old]) => old), ...RFC617_REMOVED],
 }
 
 export const RFC618_REMOVED = [
@@ -1366,7 +1350,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
 
 export const RFC575_UTIL_REMAINDER: string[] = [
   // RFC-593: git.ts moved into source-control's local infrastructure.
-  // RFC-617: fileTrust, win32Acl, gitHardening, gitRef, redact and safePath moved into platform.
+  // RFC-617: fileTrust, win32Acl (deleted by RFC-735), gitHardening, gitRef, redact and safePath moved into platform.
   // RFC-619: the git credential lease and its helper entry moved into platform/execution/local, the OIDC failure page next
   // to its route in routes/.
 ]

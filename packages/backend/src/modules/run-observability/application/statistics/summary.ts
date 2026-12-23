@@ -1980,5 +1980,4 @@ export function createCachedSummary(deps: {
   return Object.assign(fn, { clear: () => cache.clear() })
 }
 
-export { OBSERVATION_FIGURE_RULES } from '../../domain/process/figureRules'
 export { platformRowsOf, measuresWith }

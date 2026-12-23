@@ -38,10 +38,6 @@ export interface RepositoryScopeExistenceReads<Transaction> {
  */
 const trustedRepositoryScopeAuthorizations = new WeakSet<object>()
 
-export function isTrustedRepositoryScopeAuthorization(value: object): boolean {
-  return trustedRepositoryScopeAuthorizations.has(value)
-}
-
 /** 唯一判据点：两个 provider 共用，杜绝「同一段判据抄两遍然后各自演进」。 */
 function canManageRepositoryScope(subject: RepositoryScopeSubject): boolean {
   return subject.hasResourceAclBypass

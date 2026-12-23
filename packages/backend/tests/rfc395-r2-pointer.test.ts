@@ -20,11 +20,12 @@ import {
   type DatabaseGenerationPayload,
 } from '@/platform/persistence/generationValidation'
 import {
-  installSqliteGeneration,
-  resolveSqliteGenerationDatabase,
-  retainCompletedSqliteSource,
-  sqliteGenerationLayout,
-} from '@/platform/persistence/sqliteGenerationDirectory'
+  currentSqlitePath,
+  prepareEpoch2DatabaseProviderRuntime,
+} from '@/platform/persistence/databaseProviderRuntime'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { createFileEpochSwitchJournal } from '@/modules/system-operations/infrastructure/epochSwitch/fileJournal'
+import { createEpochSourceRetention } from '@/modules/system-operations/infrastructure/epochSwitch/sourceRetention'
 
 const roots: string[] = []
 function root(): string {
@@ -157,33 +158,43 @@ describe('RFC-395 R2 generation pointer', () => {
     })
   test('new install uses the generation directory and always publishes v2 after the database exists', async () => {
     const directory = root()
-    const installed = await installSqliteGeneration({
-      root: directory,
-      generationId: payload().generationId,
-      schemaEpoch: 2,
-      contractDigest: hash,
-      planDigest: hash,
-      activatedAt: 4,
-      initialize: (path) => {
-        // SQLite generation installation must create the actual on-disk database at the chosen path.
-        const db = new Database(path)
-        db.exec('CREATE TABLE example (id TEXT PRIMARY KEY)')
-        db.close()
+    const pointerPath = join(directory, 'database-generation.json')
+    const legacyPath = join(directory, 'db.sqlite')
+    const install = (beforeSqliteOpen?: () => void) =>
+      prepareEpoch2DatabaseProviderRuntime({
+        config: { provider: 'sqlite' },
+        sqlitePath: legacyPath,
+        generationPointerPath: pointerPath,
+        operationsRoot: join(directory, 'database-migrations'),
+        contract: getLogicalSchemaContract(),
+        liveSchema: persistenceSchemaBinding,
+        sqliteOptions: {},
+        ...(beforeSqliteOpen ? { beforeSqliteOpen } : {}),
+      })
+    // A file where the generation directories belong: no database can be created, so no pointer appears either.
+    const databases = join(directory, 'databases')
+    await expect(install(() => writeFileSync(databases, ''))).rejects.toThrow()
+    expect(existsSync(pointerPath)).toBe(false)
+    rmSync(databases)
+
+    const installed = await install()
+    await installed.runtime.close()
+    const pointer = readGenerationPointerV2(pointerPath).payload
+    const databasePath = join(databases, pointer.generationId, 'db.sqlite')
+    expect(existsSync(databasePath)).toBe(true)
+    expect(pointer).toMatchObject({
+      version: 2,
+      role: 'installed',
+      database: {
+        kind: 'sqlite-file',
+        relativePath: `databases/${pointer.generationId}/db.sqlite`,
       },
     })
-    expect(installed.databasePath).toBe(
-      join(directory, 'databases', payload().generationId, 'db.sqlite'),
-    )
-    expect(installed.pointer.payload.role).toBe('installed')
-    expect(readGenerationPointerV2(installed.pointerPath)).toEqual(installed.pointer)
-    expect(resolveSqliteGenerationDatabase(directory, installed.pointer.payload)).toBe(
-      installed.databasePath,
-    )
-    expect(sqliteGenerationLayout(payload().generationId, directory).relativePath).toBe(
-      payload().database.kind === 'sqlite-file' ? 'databases/dbg_rfc395_pointer/db.sqlite' : '',
-    )
+    expect(currentSqlitePath(pointerPath, legacyPath)).toBe(databasePath)
   })
-  test('source and WAL/SHM move only at completed and remain byte-identical', () => {
+  // That the source moves only when a switch completes is `completeEpochSwitch`'s rule: rfc395-v3-switch-rollback.test.ts
+  // ('verify is required for complete', and the source still in place after a rollback).
+  test('source and WAL/SHM move into the operation and remain byte-identical', async () => {
     const directory = root()
     const source = join(directory, 'old.sqlite')
     // SQLite source retention moves the database bytes together with its WAL/SHM sidecars.
@@ -193,22 +204,24 @@ describe('RFC-395 R2 generation pointer', () => {
     writeFileSync(`${source}-wal`, 'wal-fixture')
     writeFileSync(`${source}-shm`, 'shm-fixture')
     const original = ['', '-wal', '-shm'].map((suffix) => readFileSync(`${source}${suffix}`))
+    const operations = join(directory, 'database-migrations')
+    const retention = createEpochSourceRetention({
+      journal: createFileEpochSwitchJournal({ root: operations }),
+    })
+    const operationId = 'dbm_e2_rfc395_operation'
     const input = {
-      root: directory,
-      operationId: 'dbm_rfc395_operation',
-      sourceDatabasePath: source,
+      operationId,
+      source: {
+        kind: 'sqlite-file' as const,
+        path: source,
+        pointerPath: join(directory, 'database-generation.json'),
+      },
     }
-    expect(() => retainCompletedSqliteSource({ ...input, phase: 'verified' })).toThrow(
-      'requires-completed',
-    )
-    expect(readFileSync(source)).toEqual(original[0]!)
-    const targets = retainCompletedSqliteSource({ ...input, phase: 'completed' })
+    const targets = await retention.retain(input)
     expect(targets.map((path) => readFileSync(path))).toEqual(original)
-    expect(targets[0]).toBe(
-      join(directory, 'database-migrations', input.operationId, 'source', 'db.sqlite'),
-    )
-    expect(existsSync(source)).toBe(false)
-    expect(retainCompletedSqliteSource({ ...input, phase: 'completed' })).toEqual(targets)
+    expect(targets[0]).toBe(join(operations, operationId, 'source', 'db.sqlite'))
+    expect(['', '-wal', '-shm'].some((suffix) => existsSync(`${source}${suffix}`))).toBe(false)
+    expect(await retention.retain(input)).toEqual(targets)
   })
 })
 

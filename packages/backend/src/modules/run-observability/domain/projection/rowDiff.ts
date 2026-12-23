@@ -78,6 +78,3 @@ export function diffViewers(
     remove: existing.filter((row) => !after.has(viewerIdentity(row))),
   }
 }
-
-export const isEmptyDiff = (diff: FactRowDiff): boolean =>
-  diff.insert.length === 0 && diff.update.length === 0 && diff.remove.length === 0

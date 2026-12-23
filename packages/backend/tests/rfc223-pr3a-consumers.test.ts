@@ -22,7 +22,7 @@ import { buildWorkgroupRuntimeConfig } from '@/modules/task-execution/domain/wor
 import {
   deriveWorkgroupRunHistory,
   type HostRunLite,
-  type MemberLite,
+  type WorkgroupRoomMember,
 } from './helpers/workgroupSelection'
 import { extractAgentIdsFromSnapshot } from '../src/modules/memory/application/distill/schedule'
 import { buildNodeRunMintRecord } from '../src/modules/task-execution/application/buildNodeRunMintRecord'
@@ -53,7 +53,7 @@ const AGENT_INPUT = (name: string) => ({
 // (rename/ABA-safe); name-only rows fail closed.
 // ---------------------------------------------------------------------------
 describe('deriveWorkgroupRunHistory — id-first agent attribution', () => {
-  const members: MemberLite[] = [
+  const members: WorkgroupRoomMember[] = [
     { id: 'mA1', memberType: 'agent', agentId: 'ag-x', agentName: 'agent-x', displayName: 'A1' },
     { id: 'mA2', memberType: 'agent', agentId: 'ag-y', agentName: 'agent-y', displayName: 'A2' },
   ]
@@ -97,7 +97,7 @@ describe('deriveWorkgroupRunHistory — id-first agent attribution', () => {
     // "shared". The run froze A's id. Strict-by-id resolution must DROP the run
     // (fail closed) — the old `(byId ?? null) ?? (byName …)` chain fell through to
     // the name and mis-attributed A's history to B.
-    const roster: MemberLite[] = [
+    const roster: WorkgroupRoomMember[] = [
       { id: 'mB', memberType: 'agent', agentId: 'ag-b', agentName: 'shared', displayName: 'B' },
     ]
     const assignments = [{ id: 'ASG9', assigneeMemberId: null }]

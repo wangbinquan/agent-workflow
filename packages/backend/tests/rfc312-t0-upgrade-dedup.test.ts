@@ -21,7 +21,7 @@ import { randomBytes } from 'node:crypto'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createSession } from './helpers/auth/sessionStore'
-import { resolveActorWithWsCredential } from '@/modules/identity-access/composition/authentication'
+import { resolveActorWithWsCredential } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 

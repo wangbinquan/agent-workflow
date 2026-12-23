@@ -50,10 +50,8 @@ import {
   type PostgresqlMigrationVersion,
 } from '@/platform/persistence/migration/legacy/postgresqlMigrationSequence'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/migration/legacy/postgresqlSchema'
-import {
-  digestSchemaContract,
-  type LogicalIndexContract,
-} from '@/platform/persistence/schemaContract'
+import { digestSchemaContract } from '@/platform/persistence/schemaContract'
+import type { LogicalIndexContract } from '@/platform/persistence/schema/contractTypes'
 
 // 这一整个文件的成本**随已提交历史长度增长**：每条用例都要读/复制整份 committed
 // PostgreSQL 迁移目录、重导出 schema 合同、并逐条重放校验（load() 单次就要 ~300ms，

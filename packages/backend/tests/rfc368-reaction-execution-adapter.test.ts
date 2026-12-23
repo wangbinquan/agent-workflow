@@ -16,6 +16,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import { digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -29,17 +30,18 @@ import type {
 import { createReactionAdmissionStore } from '@/modules/task-execution/infrastructure/reactionExecutionAdmissions'
 import {
   composeDatabaseDigitalEmployeeExecutionPorts,
-  composeDigitalEmployeeExecutionCore,
   type DigitalEmployeeExecutionDependencies,
 } from '@/modules/task-execution/composition/digitalEmployeeExecution'
 // RFC-414: the human-review gate snapshot reads the database, so it lives in task-execution infrastructure.
 import { inspectDigitalEmployeeHumanReviewSnapshot } from '@/modules/task-execution/infrastructure/digitalEmployeeExecutionReads'
-import { prepareReactionExecution } from '@/modules/digital-employee/domain/reactionExecutionRequest'
+import {
+  prepareReactionExecution,
+  type ReactionRetryFeedbackRef,
+} from '@/modules/digital-employee/domain/reactionExecutionRequest'
 import type {
   ReactionClaimEpoch,
   ReactionDiagnosticsRef,
   ReactionExecutionAdmissionReceiptV1,
-  ReactionRetryFeedbackRef,
 } from '@/modules/digital-employee/composition/required-ports'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 
@@ -335,8 +337,8 @@ describe('RFC-368 T7 —— 核心的 stopped 判据与人审六态（真库）'
       })
     }
 
-    function core() {
-      return composeDigitalEmployeeExecutionCore({
+    function execution() {
+      return digitalEmployeeExecution(harness.db, {
         ...composeDatabaseDigitalEmployeeExecutionPorts(harness.db),
         ...composeDigitalEmployeeTestTasks(
           harness.db,
@@ -348,7 +350,7 @@ describe('RFC-368 T7 —— 核心的 stopped 判据与人审六态（真库）'
 
     test('用户取消 ⇒ stopped（不再被当成失败白烧一次重试预算）', async () => {
       await seed({ id: 'task-user-cancel', status: 'canceled', errorSummary: 'canceled by user' })
-      expect((await core().inspect('task-user-cancel')).kind).toBe('stopped')
+      expect((await execution().inspect('task-user-cancel')).kind).toBe('stopped')
     })
 
     test('资源上限取消 ⇒ 仍是 failed（超时必须继续按失败重试）', async () => {
@@ -357,13 +359,23 @@ describe('RFC-368 T7 —— 核心的 stopped 判据与人审六态（真库）'
         status: 'canceled',
         errorSummary: 'task-time-limit-exceeded',
       })
-      expect((await core().inspect('task-limit-cancel')).kind).toBe('failed')
+      expect((await execution().inspect('task-limit-cancel')).kind).toBe('failed')
     })
 
-    test('executionExists 按 id 判断', async () => {
+    test('重放按 id 判断：任务已在 ⇒ 原样返回；不在 ⇒ 走到启动', async () => {
       await seed({ id: 'task-exists', status: 'running', errorSummary: null })
-      expect(await core().executionExists('task-exists')).toBe(true)
-      expect(await core().executionExists('task-absent')).toBe(false)
+      const plan = {
+        schemaVersion: 1,
+        caseRef: { id: 'case-adapter', revision: 1 },
+        roundRef: ROUND,
+      }
+      expect(await execution().launch({ plan, taskId: 'task-exists' })).toEqual({
+        executionRef: 'task-exists',
+      })
+      // 启动的第一步就是解析 plan，这份缺字段——报错即说明走到了启动。
+      await expect(execution().launch({ plan, taskId: 'task-absent' })).rejects.toThrow(
+        'executionNonce',
+      )
     })
 
     test('人审：执行行不在 ⇒ unknown；没有闸门键 ⇒ not-applicable', async () => {

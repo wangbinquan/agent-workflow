@@ -5,7 +5,6 @@ import type {
   NodeRunPromptOperations,
   NodeRunPromptRow,
   PromptStorage,
-  SynchronousNodeRunPromptContentEffects,
 } from './ports/nodeRunPromptContent'
 
 const log = createLogger('node-run-prompt')
@@ -39,18 +38,6 @@ function messageOf(error: unknown): string {
 }
 
 export function storeNodeRunPromptContent(
-  content: SynchronousNodeRunPromptContentEffects,
-  taskId: string,
-  nodeRunId: string,
-  prompt: string,
-): PromptStorage
-export function storeNodeRunPromptContent(
-  content: NodeRunPromptContentEffects,
-  taskId: string,
-  nodeRunId: string,
-  prompt: string,
-): EffectResult<PromptStorage>
-export function storeNodeRunPromptContent(
   content: NodeRunPromptContentEffects,
   taskId: string,
   nodeRunId: string,
@@ -78,14 +65,6 @@ export function storeNodeRunPromptContent(
   }
 }
 
-export function readNodeRunPromptContent(
-  content: SynchronousNodeRunPromptContentEffects,
-  row: NodeRunPromptRow | null | undefined,
-): string | null
-export function readNodeRunPromptContent(
-  content: NodeRunPromptContentEffects,
-  row: NodeRunPromptRow | null | undefined,
-): EffectResult<string | null>
 export function readNodeRunPromptContent(
   content: NodeRunPromptContentEffects,
   row: NodeRunPromptRow | null | undefined,

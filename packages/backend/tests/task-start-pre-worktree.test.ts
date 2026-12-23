@@ -21,7 +21,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startGitHttpRemote, remoteUrlFor } from './helpers/gitHttpRemote'
-import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { readNodeRunPrompt } from './helpers/nodeRunPromptRead'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
@@ -352,8 +352,10 @@ describe('launchTestTask with preCreatedWorktree (RFC-020)', () => {
       const run = (await readNodeRunFixtures(db, { taskId: task.id })).find(
         (candidate) => candidate.nodeId === 'echoer',
       )!
-      expect(readNodeRunPrompt(run, join(appHome, 'runs'))).toContain('please-fix-from-webhook')
-      expect(readNodeRunPrompt(run, join(appHome, 'runs'))).not.toContain(
+      expect(await readNodeRunPrompt(run, join(appHome, 'runs'))).toContain(
+        'please-fix-from-webhook',
+      )
+      expect(await readNodeRunPrompt(run, join(appHome, 'runs'))).not.toContain(
         '{{trigger.webhook.comment_text}}',
       )
     },

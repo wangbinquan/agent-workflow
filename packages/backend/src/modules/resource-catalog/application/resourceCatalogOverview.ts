@@ -1,6 +1,5 @@
-import type { Permission } from '@agent-workflow/shared'
+import type { Permission, IntentResourceType } from '@agent-workflow/shared'
 import type { ResourceAclActorProjection } from '../domain/resourceAccess'
-import type { CatalogSelectorKind } from '../domain/resourceKinds'
 import type { ResourceCatalogOverviewCountPort } from './ports/resourceCatalogOverview'
 
 /**
@@ -57,7 +56,7 @@ const dimensions = Object.freeze([
   }),
 ] as const satisfies readonly Readonly<{
   property: keyof ResourceCatalogOverviewCounts
-  kind: CatalogSelectorKind
+  kind: IntentResourceType
   permission: Permission
   builtin: boolean
 }>[])

@@ -154,10 +154,6 @@ export function taskMountReadColumns(db: object) {
     workspaceRootRef: sql<string | null>`${root}`,
   }
 }
-type TaskMountStoredReadRow = SelectResultFields<ReturnType<typeof taskMountReadColumns>>
-export type TaskMountReadRow = Omit<TaskMountStoredReadRow, 'workspaceRootRef'> & {
-  readonly worktreePath: WorkspaceRef | ''
-}
 
 /** RFC-726: the mount row mapper — the mount's reference is derived from the task root's, in its stored spelling. */
 export function projectTaskMountReadRow<
@@ -222,9 +218,6 @@ export function taskSubjectSqlColumns(alias: string) {
     subjectKind: sql.raw(`${alias}.subject_kind`),
     workflowId: sql.raw(`${alias}.workflow_id`),
   }
-}
-export function taskSubjectKindSql(columns: { readonly subjectKind: SQLWrapper }) {
-  return sql<string>`${columns.subjectKind}`
 }
 /**
  * RFC-567: Resource Catalog's same-statement workflow name fragment — the name of a catalog workflow by id, or NULL — as

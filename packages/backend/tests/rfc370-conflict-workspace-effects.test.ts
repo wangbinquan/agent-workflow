@@ -24,7 +24,7 @@ import {
   adoptActionWorkspace,
   materializeActionWorkspace,
 } from '../src/modules/development-automation/application/actionWorkspace'
-import { businessTreeDigestOf } from './helpers/developmentActionWorkspace'
+import { actionTreeDigest } from './helpers/developmentActionWorkspace'
 import { repoRef, wsRef } from './helpers/workspaceRefs'
 import {
   selectActionWorkspaceEffects,
@@ -436,7 +436,7 @@ describe('DA action workspace keeps the selected reference interpreter and origi
     const materialized = await pending
     const physical = codec.physical(materialized.workspacePath)
     try {
-      expect(materialized.businessTreeDigest).toBe(businessTreeDigestOf(physical))
+      expect(materialized.businessTreeDigest).toBe(await actionTreeDigest(physical))
       expect(new Uint8Array(readFileSync(join(physical, 'nested', 'seed.bin')))).toEqual(bytes)
       expect(new Uint8Array(readFileSync(join(physical, mountPath, 'body.bin')))).toEqual(bytes)
       expect(git(physical, 'remote')).toBe('')
@@ -464,7 +464,7 @@ describe('DA action workspace keeps the selected reference interpreter and origi
       )
       expect(adopted.workspacePath).toBe(prepared.workspacePath)
       expect(adopted.businessTreeDigest).toBe(
-        businessTreeDigestOf(codec.physical(prepared.workspacePath)),
+        await actionTreeDigest(codec.physical(prepared.workspacePath)),
       )
       expect(readFileSync(join(codec.physical(prepared.workspacePath), 'X.txt'))).toEqual(before)
       expect(effects.allocations).toHaveLength(allocationCount)

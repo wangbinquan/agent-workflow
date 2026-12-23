@@ -18,12 +18,7 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import type { Permission } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { errorHandler } from '@/platform/http/errorResponse'
-import {
-  allRouteMeta,
-  lookupRouteMeta,
-  RouteMetaError,
-  type RouteMeta,
-} from '@/platform/http/routeRegistry'
+import { allRouteMeta, RouteMetaError, type RouteMeta } from '@/platform/http/routeRegistry'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 
 function appWithActor(actor: Actor): Hono {
@@ -175,8 +170,8 @@ describe('RFC-247 registry — declaration validation', () => {
   })
 })
 
-describe('RFC-247 registry — the registry is queryable', () => {
-  test('registered routes are discoverable by method+path and in bulk', () => {
+describe('RFC-247 registry — the registry is readable', () => {
+  test('a registered route is listed once, with its own method, path and points', () => {
     const app = new Hono()
     useScopedRouteRegistry().registerRoute(
       app,
@@ -189,9 +184,9 @@ describe('RFC-247 registry — the registry is queryable', () => {
       },
       OK,
     )
-    expect(lookupRouteMeta('POST', '/api/agents')?.permissions).toEqual(['agents:create'])
-    expect(lookupRouteMeta('GET', '/api/agents')).toBeUndefined()
-    expect(allRouteMeta().length).toBe(1)
+    expect(allRouteMeta().map((meta) => [meta.method, meta.path, meta.permissions])).toEqual([
+      ['POST', '/api/agents', ['agents:create']],
+    ])
   })
 })
 

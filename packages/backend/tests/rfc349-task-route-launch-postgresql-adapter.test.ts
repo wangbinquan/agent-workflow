@@ -37,18 +37,24 @@ import type { TaskExecutionResourceAuthority } from '@/modules/task-execution/ap
 import type { AgentLaunchResourceOperations } from '@/modules/task-execution/application/ports/agentLaunchResourceOperations'
 import type { TaskDriveSubmission } from '@/modules/task-execution/application/drive/taskDriveTypes'
 import {
-  createRootTaskLaunchKernel,
-  createTaskRouteWorkspaceParticipant,
-  createTaskExecutionLaunchParticipant,
   createRootTaskLaunchKernelPorts,
   createRootTaskLaunchPorts,
+} from '@/modules/task-execution/composition/taskRouteLaunch'
+import type {
+  TaskRoutePreparedWorkspace,
+  TaskRouteWorkspaceParticipant,
+} from '@/modules/task-execution/application/ports/taskRouteLaunch'
+import {
   createTaskRouteLaunchOperations,
+  type TaskRouteLaunchDependencies,
+} from '@/modules/task-execution/application/launch/taskRouteLaunchOperations'
+import { createTaskExecutionLaunchParticipant } from '@/modules/task-execution/application/launch/taskExecutionLaunchParticipant'
+import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
+import {
+  createRootTaskLaunchKernel,
   type RootTaskLaunchDependencies,
   type RootTaskLaunchRequest,
-  type TaskRouteLaunchDependencies,
-  type TaskRoutePreparedWorkspace,
-  type TaskRouteWorkspaceParticipant,
-} from '@/modules/task-execution/composition/taskRouteLaunch'
+} from '@/modules/task-execution/application/launch/rootTaskLaunch'
 import type { SourceTerminationSnapshot } from '@/modules/task-execution/public/types'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {

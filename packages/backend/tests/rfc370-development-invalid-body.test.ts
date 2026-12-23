@@ -9,7 +9,6 @@ import type { SecretBox } from '@/platform/contracts/secretBox'
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { sealRepoUrl } from '@/modules/source-control/infrastructure/repositoryUrlSealing'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { buildPr3Fixture } from './helpers/rfc310Pr3Fixture'
@@ -245,7 +244,7 @@ describeEachProviderHttpApplication(
         await insertOne(scope.harness.db, cachedRepos, {
           id: 'rfc370-cutover-repo',
           urlHash: 'rfc370-cutover-repo',
-          urlEnc: sealRepoUrl(secretBox, `http://127.0.0.1:${codeHost.port}/group/repo.git`),
+          urlEnc: secretBox.seal(`http://127.0.0.1:${codeHost.port}/group/repo.git`),
           localPath: '/unused/rfc370-cutover',
           defaultBranch: 'main',
           lastFetchedAt: Date.now(),

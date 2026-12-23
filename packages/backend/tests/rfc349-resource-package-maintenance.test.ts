@@ -13,7 +13,7 @@ import {
   type ResourcePackageApplyJournalPort,
   type ResourcePackageApplyJournalSnapshot,
 } from '../src/modules/resource-catalog/application/resourcePackageMaintenance'
-import { postgresqlResourcePackageSkillRecoveryDisposition } from '../src/modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance'
+import { resourcePackageSkillRecoveryDisposition } from '../src/modules/resource-catalog/domain/resourcePackageSkillRecovery'
 
 const root = join(import.meta.dir, '..')
 
@@ -122,27 +122,27 @@ describe('RFC-349 provider-neutral Resource Package maintenance', () => {
     expect(registry.query.activeApplyIds()).toEqual([])
   })
 
-  test('cleans historical PostgreSQL skill artifacts without reopening deleted or newer owners', () => {
+  test('cleans historical skill artifacts without reopening deleted or newer owners', () => {
     expect(
-      postgresqlResourcePackageSkillRecoveryDisposition({
+      resourcePackageSkillRecoveryDisposition({
         currentContentVersion: null,
         artifactVersion: 2,
       }),
     ).toBe('cleanup-deleted')
     expect(
-      postgresqlResourcePackageSkillRecoveryDisposition({
+      resourcePackageSkillRecoveryDisposition({
         currentContentVersion: 3,
         artifactVersion: 2,
       }),
     ).toBe('cleanup-superseded')
     expect(
-      postgresqlResourcePackageSkillRecoveryDisposition({
+      resourcePackageSkillRecoveryDisposition({
         currentContentVersion: 1,
         artifactVersion: 2,
       }),
     ).toBe('cleanup-unwritten')
     expect(
-      postgresqlResourcePackageSkillRecoveryDisposition({
+      resourcePackageSkillRecoveryDisposition({
         currentContentVersion: 2,
         artifactVersion: 2,
       }),

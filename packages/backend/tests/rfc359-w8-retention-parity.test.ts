@@ -30,10 +30,8 @@ import { composeRetentionSweepPhases } from '@/bootstrap/retentionSweepPhases'
 // body **拿不到 provider 名**；合一之后连「按能力选实现」那一步都不需要了——两侧调的是同一个
 // 函数，「两侧期望值必须逐字相同」这件事由 harness 本身强制，写不出「PG 上少删一行也算过」。
 //
-// 已知的**正当**差异：SQLite 侧另有一个 `runRetentionSweep`（把 slice 循环到 done 的
-// 每小时整趟入口），PostgreSQL 侧没有对应物——PG 的整趟循环由
-// `platform/background/maintenanceWorkerRuntime.ts` 的分片调度器驱动。整趟入口不同不影响
-// **每一片删什么**，本文件锁的是后者。
+// 整趟循环两个引擎同一条路：由 `platform/background/maintenanceWorkerRuntime.ts` 的分片调度器驱动；
+// 本文件锁的是**每一片删什么**。
 
 import { taskFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'

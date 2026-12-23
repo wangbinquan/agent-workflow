@@ -3,7 +3,7 @@
 //   pre ──freeze──▶ frozen ──flip──▶ live
 //         ◀─rollback─┘
 //
-// freeze 后旧 admission（/code/rounds 与 webhook code-round writer）拒新工作；
+// 旧 admission 的两个入口（/code/rounds 与 webhook code-round writer）已随 T104 删除，phase 不再拦任何写入；
 // flip 铸 writer generation，Mission 成为唯一 writer。rollback 只在 frozen
 // （零副作用）合法——flip 之后新 writer 已可能外发（push/MR/comment），机器
 // 不猜「能否回退」：typed 拒，人走 stop/reconcile/handoff（§4.8）。
@@ -69,11 +69,6 @@ export function decideCutoverTransition(
     }
   }
   return { ok: false, code: 'cutover-phase-invalid', detail: 'nothing to roll back' }
-}
-
-/** 旧 writer 的 admission 谓词：仅 pre 放行。 */
-export function legacyAdmissionAllowedIn(state: CutoverState): boolean {
-  return state.phase === 'pre'
 }
 
 /** 存储行反序列化（坏 JSON / 未知 phase 一律回 INITIAL——最保守放行面）。 */

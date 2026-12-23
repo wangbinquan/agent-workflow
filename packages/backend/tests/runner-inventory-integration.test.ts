@@ -393,7 +393,7 @@ describe('runner.ts source: dump plugin wiring lock', () => {
     expect(spawnSrc).toContain('OPENCODE_AW_INVENTORY_OUT')
   })
 
-  test('opencode-plugin/index exports both helpers and references PLUGIN_FILES embed table', () => {
+  test('opencode-plugin/index exports the materializer and references PLUGIN_FILES embed table', () => {
     const src = readFileSync(
       resolve(
         import.meta.dir,
@@ -409,8 +409,6 @@ describe('runner.ts source: dump plugin wiring lock', () => {
       ),
       'utf-8',
     )
-    // Source-tree path resolver (used by docs / logs).
-    expect(src).toContain('export function awInventoryDumpSourcePath')
     // Runtime materializer that handles dev + binary modes. Async because
     // binary mode reads bytes via `Bun.file().arrayBuffer()` — see
     // opencode-plugin/index.ts comment for why copyFileSync on /$bunfs fails.

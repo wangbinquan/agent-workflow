@@ -2,7 +2,7 @@
 // batch API and legacy single-mount wrappers.
 
 import { describe, expect, test } from 'bun:test'
-import { applyIntentWorkingSetDelta } from '@/modules/intent/application/workingSet'
+import { applyIntentWorkingSetDelta } from '@/modules/intent/application/intentWorkingSetDelta'
 import type { IntentContextManifest } from '@/modules/intent/application/manifest'
 
 const manifest: IntentContextManifest = [

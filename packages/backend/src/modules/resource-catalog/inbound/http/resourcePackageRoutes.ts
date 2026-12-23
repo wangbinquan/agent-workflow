@@ -15,6 +15,7 @@ import {
   PackageImportReceiptSchema,
   PackagePreviewSchema,
   SKILL_ZIP_LIMITS,
+  utf16MaxLength,
 } from '@agent-workflow/shared'
 import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
@@ -29,12 +30,11 @@ import type {
   InspectResourcePackage,
   PackageResourceRef,
 } from '@/modules/resource-catalog/public/types'
-import type { PackageResourceKind } from '../../domain/resourceKinds'
+import type { BundleResourceType } from '@agent-workflow/shared'
 import { invokeOperation } from '@/platform/operations/invoke'
 import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { z } from 'zod'
-import { utf16MaxLength } from '@agent-workflow/shared'
 
 /** 线上形状由 Zod 把关——routes 里禁止用 `as T` 绕过校验（RFC-054 W1-7）。 */
 const ImportDecisionsSchema = z.array(
@@ -225,7 +225,7 @@ function parseRootFence(c: Context): ResourcePackageExportFence {
 // capability-template routes below arrived only once T17a's ops, closure,
 // applier and — last — serializer were all in place.
 function exportInput(
-  type: PackageResourceKind,
+  type: BundleResourceType,
   deps: ResourcePackageRouteDeps,
   c: Context,
 ): ExportResourcePackage {

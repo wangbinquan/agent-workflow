@@ -29,10 +29,8 @@ import { resolveRepoSourceSingle } from './helpers/legacyTaskWorkspace'
 
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
-import {
-  composeSqliteRepositoryWorkspaceStore,
-  type RepositoryWorkspaceStore,
-} from '../src/modules/source-control/composition'
+import { type RepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 
 // RFC-254 T32: every case here clones, fetches and re-resolves against a real
 // local bare repo, so what it spends is git's time on the host, not assertion

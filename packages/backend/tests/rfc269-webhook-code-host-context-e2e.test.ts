@@ -25,33 +25,34 @@ import {
   parseIntentChangeset,
   type CodeHostEvent,
 } from '@agent-workflow/shared'
-import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { readNodeRunPrompt } from './helpers/nodeRunPromptRead'
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBox } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createCodeHostConnectionsService } from '../src/modules/integration/infrastructure/codeHost/connections'
-import {
-  composeRepositoryTransportCredentials,
-  SQLiteRepositoryTransportCredentialRepository,
-} from '../src/modules/source-control/composition'
+import { composeRepositoryTransportCredentials } from '../src/modules/source-control/composition'
+import { DrizzleRepositoryTransportCredentialRepository as SQLiteRepositoryTransportCredentialRepository } from '../src/modules/source-control/infrastructure/repositoryTransportCredentialRepository'
 import { watchExecutionTerminal } from './helpers/executionTerminal'
 import { validateDraftChangeset } from '@/modules/intent/application/resolveChangeset'
-import { createIntentSession } from '@/modules/intent/application/session'
-import { createIntentPersistence } from '../src/modules/intent/composition/persistence'
+import { createIntentSession } from './helpers/intentSession'
+import { createIntentPersistence } from '../src/modules/intent/infrastructure/intentPersistence'
 import type { DirectAuthenticatedAuthority } from '../src/modules/identity-access/public/participants'
 import type { ResourceRequestContext } from '../src/modules/resource-catalog/public/participants'
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
 import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
-import { createWebhookDispatchOrchestrationRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
+import { createWebhookDispatchExecutionRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
 import {
   integrationTriggerWebhookAuthorityDependencies,
   scheduledTaskRuntime,
 } from './helpers/integrationTriggerResourceBinding'
 import { composeTaskExecutionTestRuntime } from './helpers/taskExecutionTestTopology'
-import { createSqliteWebhookTaskExecutionParticipant } from './helpers/webhookTaskExecution'
+import {
+  createSqliteWebhookTaskExecutionParticipant,
+  noDigitalEmployeeWorkStart,
+} from './helpers/webhookTaskExecution'
 import { createUser } from './helpers/userFixture'
 import { createWebhookDispatcher } from '../src/modules/integration/application/webhookDispatch'
 import { Paths } from '../src/platform/configuration/installationPaths'
@@ -272,7 +273,8 @@ test('webhook trigger vars are visible to the first code-host scheduler read', a
         scheduledTaskRuntime(db).operations,
         createTaskTriggerQueries(db),
       ),
-      ...createWebhookDispatchOrchestrationRuntime({
+      ...createWebhookDispatchExecutionRuntime({
+        digitalEmployeeWorkStart: noDigitalEmployeeWorkStart,
         taskExecutions: createSqliteWebhookTaskExecutionParticipant({
           db,
           configPath,
@@ -390,7 +392,7 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
     }
     const draft = installIntentDraft(db, session.id, changeset)
     const receipt = await applyIntentChangeset(
-      { db, appHome, actor, ...intentApplyResourceBinding(db, actor) },
+      { db, appHome, actor, ...intentApplyResourceBinding(actor) },
       {
         sessionId: session.id,
         clientMutationId: ulid(),
@@ -480,7 +482,8 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
         scheduledTaskRuntime(db).operations,
         createTaskTriggerQueries(db),
       ),
-      ...createWebhookDispatchOrchestrationRuntime({
+      ...createWebhookDispatchExecutionRuntime({
+        digitalEmployeeWorkStart: noDigitalEmployeeWorkStart,
         taskExecutions: createSqliteWebhookTaskExecutionParticipant({
           db,
           configPath,
@@ -510,8 +513,10 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
     })
     expect(JSON.parse(task.triggerContextJson!)).not.toHaveProperty('comment_text')
     const run = (await readNodeRunFixtures(db, { taskId: task.id }, { limit: 1 }))[0]!
-    expect(readNodeRunPrompt(run, join(appHome, 'runs'))).toContain('fix-the-trigger-regression')
-    expect(readNodeRunPrompt(run, join(appHome, 'runs'))).not.toContain(
+    expect(await readNodeRunPrompt(run, join(appHome, 'runs'))).toContain(
+      'fix-the-trigger-regression',
+    )
+    expect(await readNodeRunPrompt(run, join(appHome, 'runs'))).not.toContain(
       '{{trigger.webhook.comment_text}}',
     )
   } finally {

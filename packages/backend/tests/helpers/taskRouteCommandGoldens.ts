@@ -53,7 +53,7 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { composeTaskRouteOperations } from '@/modules/task-execution/composition/taskRouteOperations'
 import type { ProviderHarness } from './eachProvider'
 import { dumpGoldenDb } from './goldenDbSnapshot'

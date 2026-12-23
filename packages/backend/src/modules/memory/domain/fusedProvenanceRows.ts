@@ -3,7 +3,7 @@
 // 归属：`memories` 的列归 memory，所以「哪几行算这个技能的来源」由 memory 裁定；
 // 「怎么按版本分组呈现」是知识演化的事，归 knowledge-evolution（`domain/skillProvenance`）。
 //
-// 与 `domain/fusionMembership` 的分工：那边管**写**（谁被标记 / 谁被退回），
+// 与 `domain/fusionMembership` 的分工：那边管**写**（谁被标记、写哪几列、按什么顺序交出去），
 // 这边管**读**（谁算数）。两边共用同一个不变式——fused ⟺ 该知识在技能的某一版里，
 // 所以这里必须同时看 `status === 'fused'` 与 `fusedIntoSkillId`：只看后者会把
 // 「曾经融入、后来被回滚退回」的行也算进来（退回时清的是 status 与 provenance，

@@ -19,7 +19,7 @@ interface Sources {
   migration: string
   catalog: string
   schedule: string
-  txSync: string
+  writeTransaction: string
   /**
    * RFC-359 AC-10：准入连接搬到了 `platform/persistence/`（`cli/start.ts` 不得 import
    * 数据库客户端 `sqlite/databaseClient`，见 `rfc349-provider-cutover`），`ADMISSION_BUSY_TIMEOUT_MS` 跟着搬。
@@ -43,7 +43,7 @@ const original: Sources = {
   ),
   catalog: readBackend('src/platform/background/maintenanceCatalog.ts'),
   schedule: readBackend('src/platform/background/maintenanceSchedule.ts'),
-  txSync: readBackend('src/platform/persistence/sqlite/txSync.ts'),
+  writeTransaction: readBackend('src/platform/persistence/databaseTransaction.ts'),
   admissionStore: readBackend('src/platform/persistence/sqlite/maintenanceAdmissionStore.ts'),
 }
 
@@ -105,7 +105,7 @@ function issues(source: Sources): string[] {
   ) {
     out.push('timezone')
   }
-  if (!source.txSync.includes("{ behavior: 'immediate' }")) {
+  if (!source.writeTransaction.includes("db.run(sql.raw('BEGIN IMMEDIATE'))")) {
     out.push('foreground-immediate')
   }
   return out
@@ -225,7 +225,10 @@ describe('RFC-338 mutation receipts', () => {
       receipt: 'foreground-immediate',
       mutate: (source) => ({
         ...source,
-        txSync: source.txSync.replace("{ behavior: 'immediate' }", "{ behavior: 'deferred' }"),
+        writeTransaction: source.writeTransaction.replace(
+          "db.run(sql.raw('BEGIN IMMEDIATE'))",
+          "db.run(sql.raw('BEGIN'))",
+        ),
       }),
     },
   ]

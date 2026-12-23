@@ -1,7 +1,6 @@
-import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
-// RFC-043 T4 — getDistillJobDetail aggregator unit tests.
+// RFC-043 T4 — the distill job detail (`distillQueries.getJobDetail`).
 
 import {
   clarifyRoundFixture,
@@ -20,19 +19,10 @@ import {
   parseDedupSnapshot,
   summarizeClarifyQuestions,
 } from '../src/modules/memory/application/distillQueries'
-import { composeMemoryDistillQueries } from '../src/modules/memory/composition'
-import {
-  createClarifyAnswerQueries,
-  createReviewFeedbackSourceQueries,
-} from '@/modules/collaboration/composition'
+import { memoryDistillQueriesFor } from './helpers/memoryDistill'
 
-function getDistillJobDetail(db: PersistenceDb, jobId: string) {
-  return composeMemoryDistillQueries(
-    db,
-    createClarifyAnswerQueries(db, taskExecutionParticipants),
-    createReviewFeedbackSourceQueries(db),
-  ).getJobDetail(jobId)
-}
+const jobDetail = (db: PersistenceDb, jobId: string) =>
+  memoryDistillQueriesFor(db).getJobDetail(jobId)
 
 async function seedTaskWithReviewRun(
   db: PersistenceDb,
@@ -96,7 +86,7 @@ async function seedJob(
   return id
 }
 
-describe('getDistillJobDetail', () => {
+describe('the distill job detail', () => {
   describeEachProvider('database behavior', (harness) => {
     let db: PersistenceDb
     beforeEach(() => {
@@ -104,7 +94,7 @@ describe('getDistillJobDetail', () => {
     })
 
     test('404 when jobId does not exist', async () => {
-      await expect(getDistillJobDetail(db, 'nope')).rejects.toThrow(/not found/)
+      await expect(jobDetail(db, 'nope')).rejects.toThrow(/not found/)
     })
 
     test('happy path: returns job + siblings + sourceEvents + candidates + dedupSnapshot', async () => {
@@ -173,7 +163,7 @@ describe('getDistillJobDetail', () => {
         version: 1,
       })
 
-      const detail = await getDistillJobDetail(db, jobId)
+      const detail = await jobDetail(db, jobId)
       expect(detail.job.id).toBe(jobId)
       expect(detail.job.opencodeSessionId).toBe('sess-1')
       expect(detail.job.userPromptMd).toBe('prompt')
@@ -192,7 +182,7 @@ describe('getDistillJobDetail', () => {
 
     test('sourceEvent row deleted between distill and detail load → deletedOrMissing=true', async () => {
       const jobId = await seedJob(db, { sourceEventId: 'never-existed', taskId: null })
-      const detail = await getDistillJobDetail(db, jobId)
+      const detail = await jobDetail(db, jobId)
       expect(detail.sourceEvents).toHaveLength(1)
       expect(detail.sourceEvents[0]?.deletedOrMissing).toBe(true)
       expect(detail.sourceEvents[0]?.summary).toBe('')
@@ -200,7 +190,7 @@ describe('getDistillJobDetail', () => {
 
     test('legacy job (NULL dedup_snapshot_ids_json) yields empty snapshot, no throw', async () => {
       const jobId = await seedJob(db, { dedupSnapshotIdsJson: null })
-      const detail = await getDistillJobDetail(db, jobId)
+      const detail = await jobDetail(db, jobId)
       expect(detail.dedupSnapshot).toHaveLength(0)
     })
 
@@ -208,7 +198,7 @@ describe('getDistillJobDetail', () => {
       const a = await seedJob(db, { debounceKey: 'shared', sourceEventId: 'a' })
       await seedJob(db, { debounceKey: 'shared', sourceEventId: 'b' })
       await seedJob(db, { debounceKey: 'shared', sourceEventId: 'c' })
-      const detail = await getDistillJobDetail(db, a)
+      const detail = await jobDetail(db, a)
       expect(detail.siblings).toHaveLength(3)
       expect(detail.sourceEvents).toHaveLength(3)
     })
@@ -237,7 +227,7 @@ describe('getDistillJobDetail', () => {
         sourceEventId: sessId,
         taskId,
       })
-      const detail = await getDistillJobDetail(db, jobId)
+      const detail = await jobDetail(db, jobId)
       expect(detail.sourceEvents[0]?.kind).toBe('clarify')
       expect(detail.sourceEvents[0]?.summary).toBe('Which framework should we use?')
       expect(detail.sourceEvents[0]?.deepLink).toBe(`/clarify/${sessId}`)
@@ -267,7 +257,7 @@ describe('getDistillJobDetail', () => {
         sourceEventId: dvId,
         taskId,
       })
-      const detail = await getDistillJobDetail(db, jobId)
+      const detail = await jobDetail(db, jobId)
       expect(detail.sourceEvents[0]?.summary).toBe('approved · v2')
       expect(detail.sourceEvents[0]?.deepLink).toBe(`/reviews/${dvId}`)
     })

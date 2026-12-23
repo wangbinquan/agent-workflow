@@ -117,21 +117,6 @@ export function* planUploadLineageVerification(
   return { ok: true, finalDigests }
 }
 
-/** Synchronous compatibility over the same pure, lazy verification plan. */
-export function verifyUploadLineage(
-  entries: readonly UploadLineageEntry[],
-  facts: {
-    readonly changed: ReadonlySet<string>
-    readonly blobSha256Of: (targetPath: string) => string | null
-    readonly alreadyPublished?: boolean
-  },
-): UploadLineageVerdict {
-  const verification = planUploadLineageVerification(entries, facts)
-  let step = verification.next()
-  while (!step.done) step = verification.next(facts.blobSha256Of(step.value))
-  return step.value
-}
-
 export interface ChangeCandidateReceipt {
   readonly repositoryBaseline?: RepositoryContentBaseline
   /** receipt 核心字段的 canonical digest——跨 context 引用只用这个 ref。 */

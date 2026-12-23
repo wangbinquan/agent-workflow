@@ -5,7 +5,7 @@
 // and YAML import). Production launch/sync paths hand-rolled `{agents,
 // skills}` objects and therefore never validated plugin references — a
 // workflow whose agent names a missing/disabled plugin passed the launch
-// gate and died at spawn time. buildWorkflowValidationContext(db) is now the
+// gate and died at spawn time. loadWorkflowValidationContext(db) is now the
 // single assembly point (agents + skills + plugins, all live); these locks
 // pin every production caller to it so a new call site can't quietly regress
 // to the partial context.
@@ -13,15 +13,15 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { buildWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/legacy/workflow.validator'
+import { loadWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/legacy/workflow.validator'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const ROOT = join(import.meta.dir, '..')
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8')
-describeEachProvider('RFC-165 T7 — buildWorkflowValidationContext', (harness) => {
+describeEachProvider('RFC-165 T7 — loadWorkflowValidationContext', (harness) => {
   test('assembles agents + skills + plugins (plugins NEVER absent)', async () => {
     const db = harness.db
-    const ctx = await buildWorkflowValidationContext(db)
+    const ctx = await loadWorkflowValidationContext(db)
     expect(Array.isArray(ctx.agents)).toBe(true)
     expect(Array.isArray(ctx.skills)).toBe(true)
     // The load-bearing bit: plugins is an ARRAY (empty is fine), not
@@ -30,10 +30,10 @@ describeEachProvider('RFC-165 T7 — buildWorkflowValidationContext', (harness) 
   })
 })
 
-describe('RFC-165 T7 — buildWorkflowValidationContext', () => {
+describe('RFC-165 T7 — loadWorkflowValidationContext', () => {
   test('consistency lock: every production workflow validator caller uses the helper', () => {
     // Files that gate launches / syncs on either validator entry point. Each
-    // must load its ctx via the canonical loader (or its legacy alias) — a hand-rolled
+    // must load its ctx via the canonical loader — a hand-rolled
     // `{ agents: …, skills: … }` literal next to validateWorkflowDef( is
     // exactly the regression this pins down.
     const productionCallers = [
@@ -49,10 +49,7 @@ describe('RFC-165 T7 — buildWorkflowValidationContext', () => {
     for (const rel of productionCallers) {
       const src = read(rel)
       if (!/\bvalidateWorkflow(?:Def|Definition)\(/.test(src)) continue
-      expect(
-        /\b(?:load|build)WorkflowValidationContext\(/.test(src),
-        `${rel} must use the helper`,
-      ).toBe(true)
+      expect(/\bloadWorkflowValidationContext\(/.test(src), `${rel} must use the helper`).toBe(true)
       // No partial hand-rolled context objects at the call sites.
       expect(
         /validateWorkflow(?:Def|Definition)\([^)]*\{\s*\n?\s*agents:/m.test(src),

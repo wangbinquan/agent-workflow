@@ -24,7 +24,7 @@ import { taskReadColumns } from '@/modules/task-execution/infrastructure/taskRep
 import { taskAggregateWrite } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRefColumns } from '@/platform/content/contentStore'
-import { inlineContentColumns } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from '../inlineContentColumns'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import {

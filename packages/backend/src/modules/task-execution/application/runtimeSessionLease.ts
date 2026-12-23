@@ -12,19 +12,11 @@ import {
   RuntimeSessionLeaseError,
   type RuntimeSessionLease,
   type RuntimeSessionLeaseClaimInput,
-  type RuntimeSessionLeaseOperations,
   type RuntimeSessionLeaseProtocol,
   type RuntimeSessionLeaseToken,
 } from './ports/runtimeSessionLeaseOperations'
 
-export {
-  RuntimeSessionLeaseError,
-  type RuntimeSessionLease,
-  type RuntimeSessionLeaseClaimInput,
-  type RuntimeSessionLeaseOperations,
-  type RuntimeSessionLeaseProtocol,
-  type RuntimeSessionLeaseToken,
-}
+export { type RuntimeSessionLeaseToken }
 
 function fail(reason: string): never {
   throw new RuntimeSessionLeaseError(reason)

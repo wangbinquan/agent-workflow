@@ -6,7 +6,7 @@ import { listSealedRepositoryUrls } from '@/modules/source-control/composition/s
 //
 // 它是 `doctor` 里唯一按数据库 provider 分叉的那段，也是 AC-10 账本上 `cli/doctor.ts` 的
 // 来源。动它之前先查覆盖面，结论是**一条都没有**：全仓没有任何测试 import
-// `checkConfiguredDatabase`，它只作为 `doctorCommand()` 的一个未被断言的副作用执行过
+// `checkConfiguredDatabase`，它只作为 `doctor` 命令的一个未被断言的副作用执行过
 // （`tests/cli.test.ts` 断的是 `opencode binary` / `git version` 两条别的检查）。
 // 也就是说，在这份文件之前，把它整段删掉都不会有任何测试变红。
 //

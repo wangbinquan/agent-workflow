@@ -33,7 +33,7 @@ import type {
 type AppendProgramDatabase = Pick<PersistenceDb, 'select' | 'insert' | 'update'>
 type AggregateLock = (key: string) => void | Promise<void>
 
-export function* readCommittedEventCutoverProgram(
+function* readCommittedEventCutoverProgram(
   tx: AppendProgramDatabase,
   producer: CommittedEventProducer,
   family: CommittedEventFamily,

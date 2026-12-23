@@ -19,7 +19,6 @@ import type { ResourcePackageApplyActivityQuery } from '../public/queries'
 import type { ResourcePackageRecoveryEffectsFactory } from '../application/package/recoveryContentEffects'
 import { selectedResourcePackageRecoveryEffects } from '../infrastructure/recoveryContentEffects'
 
-export type { ResourcePackageApplyArtifactRecoveryPort }
 /** RFC-525: the worker keeps the conflict check where it chooses between a selected recovery and the local one. */
 export { requireExclusiveRecoverySelection }
 

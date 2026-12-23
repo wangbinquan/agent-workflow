@@ -14,20 +14,18 @@ import type {
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
-import {
-  getWorkflow,
-  listWorkflows,
-} from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
-import { validateWorkflowById } from '../src/modules/resource-catalog/infrastructure/legacy/workflow.validator'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import { ConflictError, NotFoundError } from '../src/platform/errors/domainErrors'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import type { ProviderHttpApplicationScope } from './helpers/providerHttpApplicationScope'
 import { createWorkflow, updateWorkflow } from './helpers/model/resourceWrites'
+import { workflowAuthorityFor, workflowCatalogFor } from './helpers/workflowCatalog'
 
 const TOKEN = 'a'.repeat(64)
 const SYSTEM_PRINCIPAL = { kind: 'system', reason: 'workflow-service-test' } as const
+const ADMIN = workflowAuthorityFor('workflow-service-test')
 
 async function buildHarness(
   scope: ProviderHttpApplicationScope,
@@ -94,7 +92,7 @@ describe('workflow service', () => {
     })
 
     test('list empty -> []', async () => {
-      expect(await listWorkflows(db)).toEqual([])
+      expect(await workflowCatalogFor(db).queries.list(ADMIN)).toEqual([])
     })
 
     test('create stores definition + sets version=1', async () => {
@@ -222,9 +220,7 @@ describe('workflow service', () => {
     })
   })
 
-  // RFC-359 AC-6（plan §5ek）：这一块原本单引擎，卡的是 `validateWorkflowById(db: DbClient)`
-  // 那一行标注——它底下调的 `getWorkflow` / `loadWorkflowValidationContext` 早就是中立签名，
-  // 整个阻塞就是入口的参数类型。参数放宽到 `PersistenceDb` 后本块转双引擎。
+  // RFC-735：这一块走生产校验已存工作流的那条查询（`POST /api/workflows/:id/validate` 取的就是它）。
   describeEachProvider('validation 服务装配（双引擎）', (harness) => {
     let db: ProviderDatabaseHarness['db']
 
@@ -232,16 +228,18 @@ describe('workflow service', () => {
       db = harness.db
     })
 
+    const validate = (workflow: WorkflowDetail) =>
+      workflowCatalogFor(db).validationQueries.validateStored(ADMIN, { workflow })
+
     test('validate on empty workflow definition returns ok', async () => {
       // Rule coverage lives in workflow-validator.test.ts; this test pins down
-      // the service-level wiring (workflow lookup + ok-shape).
+      // the service-level wiring (stored inventory + ok-shape).
       const wf = await createWorkflow(db, {
         name: 'wf',
         description: '',
         definition: { $schema_version: 1, inputs: [], nodes: [], edges: [] },
       })
-      const result = await validateWorkflowById(db, wf.id)
-      expect(result).toEqual({ ok: true, issues: [] })
+      expect(await validate(wf)).toMatchObject({ ok: true, issues: [] })
     })
 
     test('validate surfaces concrete issues when references do not resolve', async () => {
@@ -250,7 +248,7 @@ describe('workflow service', () => {
         description: '',
         definition: sampleDefinition(),
       })
-      const result = await validateWorkflowById(db, wf.id)
+      const result = await validate(wf)
       expect(result.ok).toBe(false)
       const codes = result.issues.map((i) => i.code)
       // sampleDefinition references agent 'code-worker' (not seeded) and edges

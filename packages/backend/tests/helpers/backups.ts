@@ -24,7 +24,7 @@ import {
   assemblePortableBackupPayload,
   type AssemblePortableBackupPayloadOptions,
 } from '@/modules/system-operations/infrastructure/local/portableBackupPayload'
-import type { WorktreeCaptureSummary } from '@/modules/system-operations/composition/required-ports'
+import type { WorktreeCaptureSummary } from '@/modules/system-operations/application/ports/backupArchiveMembers'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 import {

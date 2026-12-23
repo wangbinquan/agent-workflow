@@ -5,7 +5,7 @@
 // them with `{ db, createWorkflowExecutionQueries }` build the port here with the bindings bootstrap gives the daemon:
 // Resource Catalog's workflow read factory and name fragment, Collaboration's member task ids subquery and
 // identity-access's owner identities, on the test's handle (overrides for the archive reader / directory).
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import {
   createWorkflowExecutionQueries,
   workflowNameExpression,

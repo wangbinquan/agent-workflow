@@ -12,7 +12,7 @@
       "422": 3
     },
     "acl-missing-refs": {
-      "422": 7
+      "422": 6
     },
     "acl-resource-mismatch": {
       "409": 2
@@ -909,7 +909,7 @@
       "404": 3
     },
     "employee-type-ref-invalid": {
-      "422": 3
+      "422": 1
     },
     "employee-type-revision-drift": {
       "409": 1
@@ -1466,7 +1466,7 @@
       "409": 4
     },
     "intent-session-not-found": {
-      "404": 21
+      "404": 20
     },
     "intent-slot-unknown": {
       "422": 1
@@ -1478,7 +1478,7 @@
       "422": 1
     },
     "intent-turn-in-flight": {
-      "409": 11
+      "409": 10
     },
     "intent-turn-not-found": {
       "404": 3
@@ -1592,7 +1592,7 @@
       "500": 10
     },
     "mcp-config-invalid": {
-      "422": 2
+      "422": 1
     },
     "mcp-delete-invalid": {
       "422": 1
@@ -1604,10 +1604,10 @@
       "422": 2
     },
     "mcp-name-in-use": {
-      "409": 3
+      "409": 2
     },
     "mcp-not-found": {
-      "404": 11,
+      "404": 10,
       "422": 1
     },
     "mcp-probe-invalid": {
@@ -2640,9 +2640,6 @@
     "start-task-source-required": {
       "422": 2
     },
-    "structural-diff-refs-failed": {
-      "500": 1
-    },
     "structural-node-run-required": {
       "422": 2
     },
@@ -2976,7 +2973,7 @@
       "422": 1
     },
     "user-not-found": {
-      "404": 10
+      "404": 9
     },
     "username-reserved": {
       "409": 1
@@ -3123,7 +3120,7 @@
       "422": 1
     },
     "workflow-not-found": {
-      "404": 11,
+      "404": 10,
       "422": 1
     },
     "workflow-not-visible": {

@@ -248,7 +248,7 @@ export const AgentSchema = z.object({
   branchPorts: AgentBranchPortsSchema.optional(),
   /** RFC-166 — declarative input ports. OPTIONAL on the DTO (same as
    *  outputKinds/role, RFC-060 precedent): existing fixtures/built-in agents
-   *  need not spell it. rowToAgent always populates `[]` so real responses
+   *  need not spell it. The stored row decoder always populates `[]` so real responses
    *  carry a value; consumers read `agent.inputs ?? []`. Duplicate port names
    *  are rejected (AgentInputPortsSchema — name is an identity key). */
   inputs: AgentInputPortsSchema.optional(),

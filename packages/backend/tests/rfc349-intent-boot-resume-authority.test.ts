@@ -23,17 +23,13 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import {
-  admitDurableWorkOwner,
-  composeDurableWorkOwnerAdmission,
-} from '@/modules/identity-access/composition/authentication'
+import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
+import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
-import {
-  composeIntentPersistence,
-  createIntentPersistence,
-} from '../src/modules/intent/composition/persistence'
+import { composeIntentPersistence } from '../src/modules/intent/composition/persistence'
+import { createIntentPersistence } from '../src/modules/intent/infrastructure/intentPersistence'
 import { composeIntentDumpAuxiliaryQueries } from '../src/modules/intent/composition/auxiliaryQueries'
 import { composeNativeIntentTurnRuntimeResolverForTest as composeIntentTurnRuntimeResolver } from './helpers/intentResourceCatalogBinding'
 import type {
@@ -48,7 +44,8 @@ import {
   intentResourceVisibility,
   type IntentResourceCatalogFor,
 } from '@/modules/intent/application/resourceCatalog'
-import { createIntentSession, insertUserTurnAndReserve } from '@/modules/intent/application/session'
+import { insertUserTurnAndReserve } from '@/modules/intent/application/session'
+import { createIntentSession } from './helpers/intentSession'
 import { cancelIntentTurn, createIntentTurnActivity } from '@/modules/intent/application/turnEngine'
 import { submitIntentWorkingSetChange } from '@/modules/intent/application/workingSet'
 import { seedBuiltinRuntimes } from './helpers/runtimeRegistryApplication'

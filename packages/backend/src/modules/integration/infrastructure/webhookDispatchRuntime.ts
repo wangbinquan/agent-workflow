@@ -8,28 +8,13 @@ import {
 } from './webhookExecutionRuntime'
 import type { DigitalEmployeeWorkStartPort } from '../public/participants'
 
-type WebhookDispatchRuntimeInput = Readonly<{
-  readonly taskExecutions: WebhookExecutionRuntimeDependencies['taskExecutions']
-}>
-
 /** 完整装配：选定的 TaskExecution 参与者与数字员工 work-start 端口都必填。 */
-export function createWebhookDispatchExecutionRuntime(
-  input: WebhookDispatchRuntimeInput & {
-    readonly digitalEmployeeWorkStart: DigitalEmployeeWorkStartPort
-  },
-): Pick<WebhookDispatchDeps, 'launch' | 'cancel'> {
+export function createWebhookDispatchExecutionRuntime(input: {
+  readonly taskExecutions: WebhookExecutionRuntimeDependencies['taskExecutions']
+  readonly digitalEmployeeWorkStart: DigitalEmployeeWorkStartPort
+}): Pick<WebhookDispatchDeps, 'launch' | 'cancel'> {
   return createWebhookExecutionRuntime({
     taskExecutions: input.taskExecutions,
     digitalEmployeeWorkStart: input.digitalEmployeeWorkStart,
-  })
-}
-
-/** 只做编排的嵌入面：有意排除数字员工目标。 */
-export function createWebhookDispatchOrchestrationRuntime(
-  input: WebhookDispatchRuntimeInput,
-): Pick<WebhookDispatchDeps, 'launch' | 'cancel'> {
-  return createWebhookExecutionRuntime({
-    taskExecutions: input.taskExecutions,
-    digitalEmployeeWorkStart: null,
   })
 }

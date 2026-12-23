@@ -60,7 +60,6 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
     ['repositoryBackupPreparationFactory', 'injected'],
     ['sqliteRuntime.openClient', 'memo'],
   ],
-  'task-execution/composition/bootRecovery.ts': [['Date.now', 'clock']],
   'task-execution/composition/crewstationSystemAgentRunFamily.ts': [['Object.freeze', 'option']],
   'task-execution/composition/executionWorkspaceBinding.ts': [
     ['createTaskWorkspaceSession', 'memo'],

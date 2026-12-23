@@ -19,7 +19,7 @@ async function createUserCommandFixture() {
     { runUserCommand },
     { createAuthRuntimeFor, hashPassword },
     { openDb },
-    { composeIdentityAccess },
+    { createIdentityAccessRuntime },
     { composeIdentityUserOperations },
     { resolveMigrationsFolder },
     { Paths },
@@ -37,9 +37,12 @@ async function createUserCommandFixture() {
   const db = openDb({ path: Paths.db, migrationsFolder })
   // RFC-639: the callback is required; the standalone CLI bootstrap passes a no-op (no live WS credential cache).
   const auth = createAuthRuntimeFor({ db, onCredentialRevoked: () => undefined })
-  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+  const identityAccess = createIdentityAccessRuntime({
+    db,
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+  })
   const operations = composeIdentityUserOperations({ auth, identityAccess })
-  const principal = { userId: SYSTEM_USER_ID, source: 'cli' } as const
+  const operator = (await identityAccess.localOperator.forUser(SYSTEM_USER_ID))!
 
   return (args: string[]) =>
     runUserCommand(args, {
@@ -47,9 +50,8 @@ async function createUserCommandFixture() {
       hashPassword,
       identity: {
         operations,
-        commandContext: () => identityAccess.contexts.fromAuthenticatedPrincipal(principal, 'cli'),
-        queryContext: () =>
-          identityAccess.contexts.queryFromAuthenticatedPrincipal(principal, 'cli'),
+        commandContext: () => operator.commandContext(),
+        queryContext: () => operator.queryContext(),
       },
     })
 }

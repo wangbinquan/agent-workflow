@@ -95,44 +95,10 @@ export function sourceTerminationTargetDisposition(
   return CANCELABLE_STATUSES.has(status) ? 'cancel' : 'already-terminal'
 }
 
-export function isTaskBeforeSourceEffect(
-  snapshot: Pick<SourceTerminationSnapshot, 'launchRevision'>,
-  effectRevision: number,
-): boolean {
-  return snapshot.launchRevision < effectRevision
-}
-
-export function applySourceTerminationFence(
-  snapshot: SourceTerminationSnapshot,
-  terminal: SourceTerminationFence,
-  effectRevision: number,
-): SourceTerminationSnapshot {
-  if (!isTaskBeforeSourceEffect(snapshot, effectRevision)) return snapshot
-  if ((snapshot.effectRevision ?? -1) >= effectRevision) return snapshot
-  const fence = snapshot.fence === 'merged' || terminal === 'merged' ? 'merged' : 'closed'
-  return { ...snapshot, fence, effectRevision }
-}
-
-export function clearClosedSourceTerminationFence(
-  snapshot: SourceTerminationSnapshot,
-  effectRevision: number,
-): SourceTerminationSnapshot {
-  if (!isTaskBeforeSourceEffect(snapshot, effectRevision)) return snapshot
-  if ((snapshot.effectRevision ?? -1) >= effectRevision) return snapshot
-  if (snapshot.fence !== 'closed') return { ...snapshot, effectRevision }
-  return { ...snapshot, fence: null, effectRevision }
-}
-
 export function sourceTerminationRevivalError(
   fence: SourceTerminationFence | null,
 ): 'task-source-terminal-closed' | 'task-source-terminal-merged' | null {
   if (fence === 'closed') return 'task-source-terminal-closed'
   if (fence === 'merged') return 'task-source-terminal-merged'
   return null
-}
-
-export function inheritSourceTerminationSnapshot(
-  parent: SourceTerminationSnapshot | null,
-): SourceTerminationSnapshot | null {
-  return parent === null ? null : { ...parent }
 }

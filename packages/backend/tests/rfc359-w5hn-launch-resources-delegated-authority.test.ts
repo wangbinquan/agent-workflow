@@ -25,7 +25,10 @@ import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import { composeDatabaseAgentResourceIntegrity } from '@/modules/resource-catalog/composition/agentResourceIntegrity'
+import {
+  composeAgentResourceIntegrity,
+  composeDatabaseAgentResourceInventorySource,
+} from '@/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
 import { composeWorkgroupLaunchResourceOperations } from '@/modules/resource-catalog/composition/workgroupLaunchResources'
 import { admitDaemonIdentity } from '@/modules/identity-access/composition/authentication'
@@ -147,14 +150,16 @@ describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (h
   test('工作组启动的可见性查询对四种委派 actor 都成立', async () => {
     const resources = composeWorkgroupLaunchResourceOperations({
       db,
-      integrity: composeDatabaseAgentResourceIntegrity({
-        db,
-        authorization: composeResourceCatalogFor({
-          aclContributions: composeResourceAclContributions(),
-          accounts: createAccountDirectoryReads,
+      integrity: composeAgentResourceIntegrity(
+        composeDatabaseAgentResourceInventorySource({
           db,
-        }).authorization,
-      }).launch,
+          authorization: composeResourceCatalogFor({
+            aclContributions: composeResourceAclContributions(),
+            accounts: createAccountDirectoryReads,
+            db,
+          }).authorization,
+        }),
+      ).launch,
     })
     for (const [kind, actor] of await delegatedActors()) {
       expect(

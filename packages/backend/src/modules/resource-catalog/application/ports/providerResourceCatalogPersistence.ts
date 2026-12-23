@@ -3,10 +3,10 @@ import type {
   ResourceGrantLevel,
   ResourceVisibility,
   UserPublic,
+  IntentResourceType,
 } from '@agent-workflow/shared'
 import type { Actor } from './actor'
 import type { AclRow } from '../../domain/resourceAccess'
-import type { CatalogSelectorKind } from '../../domain/resourceKinds'
 import type { CatalogResourceRef } from '../../domain/resourceRef'
 import type { ResourceSummary } from '../../public/types'
 import type { ContributedAclResourceType } from './resourceAclContributions'
@@ -140,7 +140,7 @@ export interface ResourceCatalogAclMutationPort<
 
 /** Internal owner preflight seam; it is deliberately absent from public/. */
 export interface ResourceCatalogAclIdentityReadPort {
-  getOwner(type: CatalogSelectorKind, id: string): Promise<string | null | undefined>
+  getOwner(type: IntentResourceType, id: string): Promise<string | null | undefined>
 }
 
 export interface ResourceCatalogSummaryReadQuery {
@@ -155,7 +155,7 @@ export interface ResourceCatalogSummaryReadPort {
   readOne(actor: Actor, ref: CatalogResourceRef): Promise<ResourceSummary | null>
   listKind(
     actor: Actor,
-    kind: CatalogSelectorKind,
+    kind: IntentResourceType,
     query: ResourceCatalogSummaryReadQuery,
   ): Promise<readonly ResourceSummary[]>
 }

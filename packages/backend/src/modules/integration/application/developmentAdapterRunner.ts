@@ -14,7 +14,7 @@ import type {
   RequirementAdapterEffects,
 } from './ports/developmentAdapterEffects'
 
-export type { AdapterFailureCategory, AdapterFailureReceipt, AdapterRetryability }
+export type { AdapterFailureReceipt }
 
 const STDOUT_LIMIT = 256 * 1024
 

@@ -108,9 +108,7 @@ const WITHDRAWN_PUBLIC_NAMES = [
 const ADMISSION_FUNCTIONS = [
   'resolveActorWithWsCredential',
   'resolveIdentity',
-  'resolveActor',
   'reresolveIdentity',
-  'reresolveActor',
 ] as const
 
 function read(srcRelative: string): string {
@@ -518,7 +516,7 @@ describe('RFC-639 ④ —— 拆分与装配', () => {
     )
   })
 
-  test('五个凭据准入函数的第一个参数是认证运行时', () => {
+  test('三个凭据准入函数的第一个参数是认证运行时', () => {
     const path = IA + 'infrastructure/local/localCredentialAdmission.ts'
     expect(firstParameters(path, read(path), ADMISSION_FUNCTIONS).sort()).toEqual(
       ADMISSION_FUNCTIONS.map((name) => `${name}(auth: AuthRuntime)`).sort(),
@@ -692,10 +690,10 @@ describe('RFC-639 ⑤ 负对照：本文件的判据认得出伪造的违例', (
     expect(
       firstParameters(
         'x.ts',
-        'export async function resolveActor(authOrDb: AuthRuntime | CompatibleAuthRuntimeInput, raw: string) {}',
+        'export async function resolveIdentity(authOrDb: AuthRuntime | CompatibleAuthRuntimeInput, raw: string) {}',
         ADMISSION_FUNCTIONS,
       ),
-    ).toEqual(['resolveActor(authOrDb: AuthRuntime | CompatibleAuthRuntimeInput)'])
+    ).toEqual(['resolveIdentity(authOrDb: AuthRuntime | CompatibleAuthRuntimeInput)'])
     expect(
       callArguments(
         'x.ts',

@@ -155,9 +155,12 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // RFC-733 step 4: the second task-status writer's three transactions and the owned-write wrapper only it used: 653 -> 650.
 // RFC-734: the second node-run status writer's two transactions, and the one in which the task-status writer stamped a missing
 // folder: 650 -> 648 -> 647.
-const SCOPES_FLOOR = 647
-const ENTRY_DECLARATIONS_FLOOR = 236
-const FORWARDERS_FLOOR = 93
+// RFC-735 (A1): three more transactions that only tests opened left production: the synchronous transaction, the one around
+// the installation of a conversion head and the insert of a user turn without a reservation: 647 -> 644, 236 -> 235, 93 -> 92;
+// unresolved callbacks and every other scope unchanged.
+const SCOPES_FLOOR = 644
+const ENTRY_DECLARATIONS_FLOOR = 235
+const FORWARDERS_FLOOR = 92
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

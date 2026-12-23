@@ -44,12 +44,7 @@ import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 
 import { schemaFixtureDb } from './helpers/schemaFixture'
 import { cascadeClosure, cascadeEdges, closureOverEdges } from './architecture/cascadeClosure'
-// RFC-359 W8-A：归档管线合一后，级联对账的两张清单跟着**活着的那份实现**走
-// （`services/taskArchive.ts` 的同名导出已无任何生产引用，等 services/** 那一刀一起退役）。
-import {
-  ARCHIVED_TABLES,
-  ARCHIVE_EXEMPT_TABLES,
-} from '@/modules/task-execution/infrastructure/taskArchiveContentCoordinator'
+import { taskArchiveV3Sections } from '@/modules/task-execution/infrastructure/taskArchiveWire'
 import {
   createDrizzleTaskArchiveMaintenanceCommand,
   createFileTaskArchiveContent,
@@ -673,6 +668,16 @@ describeEachProvider('ordinary sweep audit persistence', (harness) => {
 describe('RFC-311 T19 / RFC-317 R8 — 级联闭包与导出清单的对账', () => {
   const ROOTS = ['tasks', 'node_runs'] as const
 
+  /** 归档真的写出去的表：manifest 逐段列出的那一份。 */
+  const ARCHIVED_TABLES = Object.values(taskArchiveV3Sections()).flatMap(
+    (section) => section.tables,
+  )
+
+  /** 会随删库级联消失、但**故意**不归档的表。豁免是有代价的（数据真的没了），所以清单必须短且逐条有理由：
+   *  `runtime_session_leases` 是「哪个进程当前持有该原生会话」的活跃运行态租约，对一棵整树终态的
+   *  任务没有任何事后价值，归档它等于归档一把过期的锁。 */
+  const ARCHIVE_EXEMPT_TABLES = ['runtime_session_leases']
+
   test('每一张随 tasks/node_runs **传递**级联删除的表,要么被归档,要么显式豁免', () => {
     const reachable = cascadeClosure(tablesOf(schemaFixtureDb()), ROOTS)
     for (const root of ROOTS) reachable.delete(root)
@@ -704,7 +709,7 @@ describe('RFC-311 T19 / RFC-317 R8 — 级联闭包与导出清单的对账', ()
     expect(onlyInClosure, '闭包必须真的比一跳宽,否则这次修复没有任何效果').toContain(
       'review_comments',
     )
-    expect([...ARCHIVED_TABLES]).toContain('review_comments')
+    expect(ARCHIVED_TABLES).toContain('review_comments')
   })
 
   test('合成孙表 fixture:闭包会报,一跳不会（RFC-317 R8 的算法证明）', () => {
@@ -723,10 +728,5 @@ describe('RFC-311 T19 / RFC-317 R8 — 级联闭包与导出清单的对账', ()
     const oneHop = edges.filter((edge) => edge.parent === 'tasks').map((edge) => edge.child)
     expect(oneHop, '一跳看不见孙表——这正是 review_comments 当初逃掉的机制').toEqual(['child'])
     expect(closure.has('unrelated'), '闭包不能过宽:够不到的根不该被拉进来').toBe(false)
-  })
-
-  test('豁免清单只放确实不值得归档的运行态', () => {
-    // 豁免是有代价的(数据真的没了),所以清单必须短且逐条有理由。
-    expect([...ARCHIVE_EXEMPT_TABLES]).toEqual(['runtime_session_leases'])
   })
 })

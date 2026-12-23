@@ -3,7 +3,7 @@
 // 由来：RFC-401 Part B 加入 epoch-2 的头两个增量版本（0001 add-table atomic_apply_claims、0002 add-table
 // skill_apply_journal）。epoch-2 history 没有 epoch-1 的 upgrade steps，而行桥此前只折叠 steps，于是任何跨版本的桥
 // 都报 "historical row, codec, key or disposition changed"：迁移状态探测与恢复源解析在升级后失败，PostgreSQL
-// 逻辑恢复也拒收升级前的备份。现在行桥按每个版本记录的 edge 折叠：add-index 行不变；add-table（仅 additive 桥）
+// 逻辑恢复也拒收升级前的备份。现在行桥按每个版本记录的 edge 折叠：add-index 行不变；add-table
 // 新增一张空的 KEEP 表；owner-metadata（RFC-656）行不变、只取下一版本的 owner 与表序；其余 edge 都终止桥。每一步都与下一版本自身的合同比对，
 // 不凭 edge 标签放行。
 
@@ -13,7 +13,6 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { resolveLogicalDatabaseRestoreSourceContract } from '@/platform/persistence/logicalDatabaseRestore'
 import {
   resolvePostgresqlAdditiveRowBridge,
-  resolvePostgresqlIndexOnlyRowBridge,
   type PostgresqlMigrationHistory,
   type PostgresqlMigrationVersion,
 } from '@/platform/persistence/postgresqlMigrationSequence'
@@ -96,21 +95,16 @@ describe('RFC-401 epoch-2 history row bridge', () => {
       const bridge = resolvePostgresqlAdditiveRowBridge(history, between(previous, version))
       expect(bridge.source).toBe(previous.contract)
       expect(bridge.target).toBe(version.contract)
-      expect(bridge.steps).toEqual([])
     }
     const root = history.versions[0]!
     const chain = resolvePostgresqlAdditiveRowBridge(history, between(root, history.head))
     expect(chain.source).toBe(root.contract)
     expect(chain.target).toBe(history.head.contract)
-    expect(chain.steps).toEqual([])
   })
 
-  test('the index-only bridge still rejects a new table, and no bridge runs backwards', () => {
-    expect(() =>
-      resolvePostgresqlIndexOnlyRowBridge(history, between(history.versions[0]!, history.head)),
-    ).toThrow(ROW_CHANGED)
+  test('a version bridges to itself, and no bridge runs backwards', () => {
     expect(
-      resolvePostgresqlIndexOnlyRowBridge(history, between(history.head, history.head)).source,
+      resolvePostgresqlAdditiveRowBridge(history, between(history.head, history.head)).source,
     ).toBe(history.head.contract)
     expect(() =>
       resolvePostgresqlAdditiveRowBridge(history, between(history.head, history.versions[0]!)),
@@ -191,13 +185,12 @@ describe('RFC-401 epoch-2 history row bridge', () => {
       },
       schemaEdge: { kind: 'owner-metadata', tableId: 'lifecycle_alerts' },
     }
-    const synthetic = historyOf([root, corrected])
-    expect(resolvePostgresqlAdditiveRowBridge(synthetic, between(root, corrected)).source).toBe(
-      root.contract,
+    const bridge = resolvePostgresqlAdditiveRowBridge(
+      historyOf([root, corrected]),
+      between(root, corrected),
     )
-    expect(resolvePostgresqlIndexOnlyRowBridge(synthetic, between(root, corrected)).target).toBe(
-      corrected.contract,
-    )
+    expect(bridge.source).toBe(root.contract)
+    expect(bridge.target).toBe(corrected.contract)
     // The same owner, a second table's owner, or a row change under the owner label all end the bridge.
     for (const contract of [
       withTable(corrected.contract, 'lifecycle_alerts', (table) => ({
@@ -233,9 +226,6 @@ describe('RFC-401 epoch-2 history row bridge', () => {
       defaultKind: 'literal',
       providerDefault: { postgresql: "'production'", sqlite: "'production'" },
     })
-    expect(() => resolvePostgresqlIndexOnlyRowBridge(history, between(before, after))).toThrow(
-      ROW_CHANGED,
-    )
     for (const contract of [
       withTable(after.contract, 'tasks', (t) => ({ ...t, columns: t.columns.slice().reverse() })),
       withTable(after.contract, 'tasks', (t) => ({
@@ -258,7 +248,7 @@ describe('RFC-401 epoch-2 history row bridge', () => {
     }
   })
 
-  test('an index-only edge bridges in both modes while every row stays the same', () => {
+  test('an index-only edge bridges while every row stays the same', () => {
     const root = history.versions[0]!
     const indexed: PostgresqlMigrationVersion = {
       ...root,
@@ -279,13 +269,12 @@ describe('RFC-401 epoch-2 history row bridge', () => {
       },
       schemaEdge: { kind: 'add-index', tableId: 'tasks', name: 'idx_rfc401_bridge_probe' },
     }
-    const synthetic = historyOf([root, indexed])
-    expect(resolvePostgresqlIndexOnlyRowBridge(synthetic, between(root, indexed)).source).toBe(
-      root.contract,
+    const bridge = resolvePostgresqlAdditiveRowBridge(
+      historyOf([root, indexed]),
+      between(root, indexed),
     )
-    expect(resolvePostgresqlAdditiveRowBridge(synthetic, between(root, indexed)).target).toBe(
-      indexed.contract,
-    )
+    expect(bridge.source).toBe(root.contract)
+    expect(bridge.target).toBe(indexed.contract)
     const alsoRows: PostgresqlMigrationVersion = {
       ...indexed,
       contract: withTable(indexed.contract, 'tasks', (table) => ({

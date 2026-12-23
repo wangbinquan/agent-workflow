@@ -37,6 +37,8 @@ export function composeSkillMemoryFusionParticipantFactory(): SkillMemoryFusionP
       return createMemoryMembershipParticipantInTx({
         async unfuseAboveVersion(input: MemoryMembershipUnfuseSelector) {
           const { memories } = tablesOf(transaction)
+          // 不变式：fused ⟺ 该知识在技能的当前版本里。所以融入版本**严格大于**目标版本的才退——等于目标版本的知识仍在
+          // 回滚后的内容里，退了就等于把已生效的知识再注入一遍。
           // 清哪几列由 memory domain 的**同一份** stamp 决定，不在这里手写第二遍。
           const rows = await transaction
             .update(memories)
@@ -58,12 +60,7 @@ export function composeSkillMemoryFusionParticipantFactory(): SkillMemoryFusionP
           // 候选逐条判 `approved` 是**真实分支**（审批之间记忆可能被归档、被别的融合吃掉），
           // 判据与同步路径共用 `memoriesToMarkFused`。
           const candidates = await transaction
-            .select({
-              id: memories.id,
-              status: memories.status,
-              fusedIntoSkillId: memories.fusedIntoSkillId,
-              fusedIntoSkillVersion: memories.fusedIntoSkillVersion,
-            })
+            .select({ id: memories.id, status: memories.status })
             .from(memories)
             .where(inArray(memories.id, [...command.memoryIds]))
           const ids = memoriesToMarkFused(candidates, command.memoryIds)

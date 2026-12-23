@@ -20,7 +20,6 @@ import type {
 import type { MemoryRealtimeTopics } from './realtimeTopics'
 import type { SystemAgentEventSinkV1 } from '../application/ports/distillWorkStore'
 import { createMemoryDistillSessionEventSink } from './memoryDistillSessionEventSink'
-import { listMemoryDistillJobs } from './memoryDistillReadStore'
 
 /** RFC-565: the three task knowledge reads the distillation takes (Task Execution's closed read, built by bootstrap). */
 export type MemoryDistillTaskKnowledge = Pick<
@@ -181,10 +180,6 @@ export class DrizzleMemoryDistillWorkStore implements MemoryDistillWorkStore {
       .where(and(eq(memoryDistillJobs.id, jobId), eq(memoryDistillJobs.status, 'pending')))
       .returning({ id: memoryDistillJobs.id })
     return rows.length > 0
-  }
-
-  async listJobs(status?: string) {
-    return await listMemoryDistillJobs(this.db, status)
   }
 
   async listClarifySources(ids: readonly string[]) {

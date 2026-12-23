@@ -12,12 +12,12 @@
 // parser in observed git behavior, not a guessed format.
 
 import { describe, expect, test } from 'bun:test'
+import { deriveNodeRunRole } from '../src/modules/task-execution/domain/nodeRunRole'
 import {
   buildMergeAgent,
   buildMergeResolvePrompt,
   classifyConflictLine,
   evaluateResolution,
-  isMergeResolveNodeId,
   MERGE_AGENT_NAME,
   MERGE_RESOLUTION_PORT,
   mergeResolveNodeId,
@@ -61,13 +61,15 @@ describe('RFC-130 §6.1 — built-in merge agent shape', () => {
 })
 
 describe('RFC-130 §6.1 — merge-resolve node id helpers', () => {
-  test('mergeResolveNodeId round-trips through isMergeResolveNodeId', () => {
+  test('a run under mergeResolveNodeId is recognised as a merge-resolve run by its id alone', () => {
     const id = mergeResolveNodeId('nodeX', 3)
     expect(id).toBe('__merge_resolve__:nodeX:3')
-    expect(isMergeResolveNodeId(id)).toBe(true)
-    expect(isMergeResolveNodeId('__merge_resolve__')).toBe(true)
-    expect(isMergeResolveNodeId('nodeX')).toBe(false)
-    expect(isMergeResolveNodeId('__commit_push__:nodeX')).toBe(false)
+    expect(deriveNodeRunRole({ nodeId: id })).toEqual({
+      role: 'synthetic',
+      syntheticKind: 'merge-resolve',
+    })
+    expect(deriveNodeRunRole({ nodeId: 'nodeX' }).role).toBe('node-attempt')
+    expect(deriveNodeRunRole({ nodeId: '__commit_push__:nodeX' }).syntheticKind).toBe('commit-push')
   })
 })
 

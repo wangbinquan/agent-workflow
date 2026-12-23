@@ -17,16 +17,20 @@ import type { Actor } from './auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
 import type { StartAgentTask, StartWorkgroupTask, Task } from '@agent-workflow/shared'
-import { composeIdentityAccess } from '../../src/modules/identity-access/composition'
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import { createIdentityAccessRuntime } from '../../src/modules/identity-access/composition'
 import { composeAgentLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/agentLaunchResources'
 import { createAgentLaunchReservation } from '../../src/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeWorkgroupLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/workgroupLaunchResources'
-import { createTaskExecutionLaunchParticipant } from '../../src/modules/task-execution/composition/taskRouteLaunch'
+import { createTaskExecutionLaunchParticipant } from '../../src/modules/task-execution/application/launch/taskExecutionLaunchParticipant'
 import { createTaskExecutionPersistence } from '../../src/modules/task-execution/composition/taskExecutionPersistence'
 import type { TaskExecutionLaunchParticipant } from '../../src/modules/task-execution/application/launch/taskExecutionLaunchParticipant'
 import type { TaskDriveCompletionMode } from '../../src/modules/task-execution/application/drive/taskDriveTypes'
 import type { SchedulerDriverPort } from '../../src/modules/task-execution/public/commands'
-import { composeDatabaseAgentResourceIntegrity } from '../../src/modules/resource-catalog/composition/agentResourceIntegrity'
+import {
+  composeAgentResourceIntegrity,
+  composeDatabaseAgentResourceInventorySource,
+} from '../../src/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { composeTaskExecutionResourceBinding } from '../../src/modules/resource-catalog/composition/taskExecution'
 import type { TaskExecutionResourceAuthority } from '../../src/modules/task-execution/application/ports/taskExecutionResourceSnapshots'
@@ -34,10 +38,8 @@ import { createTaskExecutionResourceBinding } from '../../src/modules/task-execu
 import { taskExecutionResourceDependencies } from '../../src/bootstrap/taskExecutionResourceDependencies'
 import { createTestTaskDriveCoordinator } from './legacyTaskDrive'
 import type { TaskContinuationDependencies } from './taskContinuationDependencies'
-import {
-  createRootTaskLaunchPorts,
-  createTaskRouteWorkspaceParticipant,
-} from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
@@ -53,20 +55,19 @@ import { taskMembershipSubquery } from './taskMembershipFacts'
  * 不能走 `directAuthority.authorityForLegacyProjection(actor)`——那一条按**对象同一性**
  * 认凭据边缘铸出来的 actor（`authorityByProjection.get(projection)`），测试里 `buildActor`
  * 造的 actor 不在那张表里，会当场抛 `foreign-legacy-actor-projection`。
- * 走 `contexts.fromAuthenticatedPrincipal`——与 `integrationTriggerResourceAuthority` 同一条路。
+ * 句柄由 `AuthorityClaimRegistry.mintLocalAuthority` 铸——与 `integrationTriggerResourceAuthority` 同一条路。
  */
 export function testTaskExecutionResourceAuthority(
   db: DbClient,
   actor: Actor,
 ): TaskExecutionResourceAuthority {
-  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-  const context = identityAccess.contexts.fromAuthenticatedPrincipal(
-    { userId: actor.user.id, source: actor.source },
-    'http',
-  )
+  const authority = new AuthorityClaimRegistry().mintLocalAuthority({
+    userId: actor.user.id,
+    source: actor.source,
+  })
   return Object.freeze({
     actor,
-    authority: context.authority,
+    authority,
     resources: createTaskExecutionResourceBinding(
       db,
       composeTaskExecutionResourceBinding(taskExecutionResourceDependencies),
@@ -101,10 +102,12 @@ export function createTestTaskExecutionLaunchParticipant(
     accounts: createAccountDirectoryReads,
     db: input.db,
   })
-  const integrity = composeDatabaseAgentResourceIntegrity({
-    db: input.db,
-    authorization: resourceCatalog.authorization,
-  }).launch
+  const integrity = composeAgentResourceIntegrity(
+    composeDatabaseAgentResourceInventorySource({
+      db: input.db,
+      authorization: resourceCatalog.authorization,
+    }),
+  ).launch
   const persistence = createTaskExecutionPersistence(input.db, {
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
@@ -154,8 +157,10 @@ export function createTestTaskExecutionLaunchParticipant(
       db: input.db,
       configPath,
     }),
-    gitCommitIdentity: composeIdentityAccess(input.db, composeDisabledOwnerRuntimeTests())
-      .getUserGitCommitIdentity,
+    gitCommitIdentity: createIdentityAccessRuntime({
+      db: input.db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    }).getUserGitCommitIdentity,
     agent: {
       resources: composeAgentLaunchResourceOperations({ db: input.db }),
       integrity,
@@ -165,8 +170,10 @@ export function createTestTaskExecutionLaunchParticipant(
     workgroup: composeWorkgroupLaunchResourceOperations({ db: input.db, integrity }),
     workspace: createTaskRouteWorkspaceParticipant({
       db: input.db,
-      sourceContexts: composeIdentityAccess(input.db, composeDisabledOwnerRuntimeTests())
-        .taskPreparationContext,
+      sourceContexts: createIdentityAccessRuntime({
+        db: input.db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      }).taskPreparationContext,
       materializingSpaces,
       repositoryPreparation: composeRepositoryPreparation(
         withLocalRepositoryPreparation({

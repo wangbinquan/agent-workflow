@@ -104,11 +104,7 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
     'FusionEngineTaskBinding',
     'createFusionEngineTaskDependencies',
   ],
-  [CODEC]: [
-    'decodeTaskRepositoryMount',
-    'StoredTaskRepositoryMount',
-    'taskRepositoryMountIdentity',
-  ],
+  [CODEC]: ['decodeTaskRepositoryMount', 'StoredTaskRepositoryMount'],
   [HOST_SNAPSHOT]: ['buildWorkgroupHostSnapshot'],
 }
 const MOVED_NAMES = Object.values(MOVED).flat()

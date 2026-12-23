@@ -249,7 +249,7 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
       'PostgresqlResourcePackageMutationParticipantImplementations',
     )
     expect(postgresqlMutationParticipants).not.toContain('implementations.')
-    expect(postgresqlMutations).toContain('PostgresqlResourceCatalogTransaction')
+    expect(postgresqlMutations).toContain('PersistenceTx')
     expect(postgresqlMutationParticipants).toContain('prepareOpaque(')
     expect(postgresqlMutationParticipants).not.toMatch(/\bprepare\s*\(/)
     expect(postgresqlMutationParticipants).toContain(
@@ -280,7 +280,7 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
     expect(postgresqlMutationParticipants).toContain('PostgresqlResourcePackageSelectedResource')
     expect(postgresqlMutationParticipants).toContain("action: 'reuse' | 'overwrite'")
     expect(source('src/modules/resource-catalog/application/package/artifactOwners.ts')).toContain(
-      'resourceType: PackageResourceKind',
+      'resourceType: BundleResourceType',
     )
     for (const reader of [
       'getById:',
@@ -352,10 +352,10 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
     expect(pluginRecord).toBeLessThan(pluginInstall)
     expect(skillCreateRecord).toBeLessThan(skillCreateStage)
     expect(skillUpdateRecord).toBeLessThan(skillUpdateStage)
-    expect(postgresqlMutations).toContain('PostgresqlResourcePackageAtomicApplyOrchestrator')
-    expect(postgresqlMutations).toContain(
-      'readonly mutationSessionFactory: PostgresqlResourcePackageMutationSessionFactory',
-    )
+    // The apply that both databases run takes this factory's sessions; the participants no longer describe that apply a second time.
+    expect(
+      source('src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply.ts'),
+    ).toContain('readonly mutationSessionFactory: PostgresqlResourcePackageMutationSessionFactory')
     expect(postgresqlMutations).not.toMatch(
       /@\/services\/|PostgresqlDatabaseClient|\bDbClient\b|\bDbTxSync\b|createSqlite|legacyResourcePackage|runPostgresqlResourceCatalogTransaction|as unknown|node:fs|node:path|\.transaction\(/,
     )

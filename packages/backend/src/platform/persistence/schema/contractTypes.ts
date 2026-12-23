@@ -226,19 +226,10 @@ export const RFC349_SOURCE_TABLES = [
   'workgroups',
 ] as const
 
-export const RFC349_ARCHIVE_THEN_OMIT_TABLES = [
-  'code_artifacts',
-  'code_fix_attempts',
-  'code_mr_leases',
-  'code_produced_mrs',
-  'code_publish_intents',
-  'code_work_observations',
-] as const
-
 // The canonical list lives in `databaseProviders.ts` (a leaf, to keep the traits
 // table out of an import cycle); re-exported here because this module has long
 // been the place consumers reach for it.
-export { DATABASE_PROVIDERS, type DatabaseProvider } from '../databaseProviders'
+export { type DatabaseProvider } from '../databaseProviders'
 export type TableDisposition = 'KEEP' | 'ARCHIVE_THEN_OMIT' | 'DEFER'
 export type OwnerContext =
   | 'collaboration'

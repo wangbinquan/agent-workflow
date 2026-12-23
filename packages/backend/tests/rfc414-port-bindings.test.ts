@@ -195,7 +195,8 @@ test('composition binds the moved I/O where the original code ran it', () => {
   expect(source('taskImageArchive.ts')).toContain(
     "from '../infrastructure/crewstation/taskImageArchive'",
   )
-  expect(source('portOutputValidation.ts')).toContain(
-    "export { resolveNativePortContentDetailed } from '../infrastructure/local/filePortOutputValidation'",
+  // RFC-735: composition no longer hands this one on; the task image takes it from its file.
+  expect(source('../infrastructure/crewstation/taskImageExecution.ts')).toContain(
+    "import { resolveNativePortContentDetailed } from '../local/filePortOutputValidation'",
   )
 })

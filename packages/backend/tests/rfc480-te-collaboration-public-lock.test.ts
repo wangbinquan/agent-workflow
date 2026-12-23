@@ -171,7 +171,7 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
     'taskLifecycleObservation',
   ],
   [TE + 'application/taskExecutionError.ts']: ['TaskExecutionCommandErrorCode'],
-  [TE + 'domain/ownership.ts']: ['OwnedTaskTx', 'WorkerIdentity'],
+  [TE + 'domain/ownership.ts']: ['WorkerIdentity'],
   [TE + 'engine/node/wrapperDelegatingNodeExecutors.ts']: ['WrapperScopeReadModel'],
   [CO + 'application/commandEntries.ts']: [
     'ClarifyGateOpenReceipt',
@@ -348,8 +348,8 @@ describe('RFC-480 —— 三处模块外使用取新位置', () => {
         name,
         [specifier],
       ])
-    expect(exportedNames(TE + 'public/types.ts', read(TE + 'public/types.ts'))).toEqual(
-      expect.arrayContaining(['TerminalWorkspacePruneDecision', 'TerminalWorkspacePrunePolicy']),
+    expect(exportedNames(TE + 'public/types.ts', read(TE + 'public/types.ts'))).toContain(
+      'TerminalWorkspacePrunePolicy',
     )
     expect(exportedNames(TE + 'composition.ts', read(TE + 'composition.ts'))).toContain(
       'neverPruneTerminalWorkspaces',

@@ -34,7 +34,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { and, eq } from 'drizzle-orm'
-import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { readNodeRunPrompt } from './helpers/nodeRunPromptRead'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
@@ -312,8 +312,10 @@ describe('RFC-122 dispatch — stop override suppresses the ask-back protocol', 
     )
     expect(await taskStatus(c.db, task.id)).toBe('awaiting_human')
     const first = (await designerTop(c.db, task.id))[0]
-    expect(readNodeRunPrompt(first, join(c.appHome, 'runs')) ?? '').toContain(MANDATORY)
-    expect(readNodeRunPrompt(first, join(c.appHome, 'runs')) ?? '').not.toContain(STOP_TRAILER)
+    expect((await readNodeRunPrompt(first, join(c.appHome, 'runs'))) ?? '').toContain(MANDATORY)
+    expect((await readNodeRunPrompt(first, join(c.appHome, 'runs'))) ?? '').not.toContain(
+      STOP_TRAILER,
+    )
     // No override row was ever created.
     expect(await listNodeClarifyDirectives(c.db, task.id)).toEqual({})
   })
@@ -359,7 +361,7 @@ describe('RFC-122 dispatch — stop override suppresses the ask-back protocol', 
     await runTask({ taskId: task.id, db: c.db, appHome: c.appHome, binaryOverride: opencodeCmd() })
 
     const rerun = (await designerTop(c.db, task.id))[0]
-    const prompt = readNodeRunPrompt(rerun, join(c.appHome, 'runs')) ?? ''
+    const prompt = (await readNodeRunPrompt(rerun, join(c.appHome, 'runs'))) ?? ''
     expect(prompt).toContain(STOP_TRAILER)
     expect(prompt).toContain(OUTPUT_PROTO)
     expect(prompt).not.toContain(MANDATORY)
@@ -411,10 +413,12 @@ describe('RFC-122 H1 — process retry reads the LATEST directive per attempt', 
     // DEFAULT directive (the stub is now paused on the sentinel).
     const attempt0 = await poll(async () => {
       const r = (await designerTop(c.db, task.id)).find((x) => x.retryIndex === 0)
-      return readNodeRunPrompt(r, join(c.appHome, 'runs')) !== null ? r : undefined
+      return (await readNodeRunPrompt(r, join(c.appHome, 'runs'))) !== null ? r : undefined
     })
-    expect(readNodeRunPrompt(attempt0, join(c.appHome, 'runs')) ?? '').toContain(MANDATORY)
-    expect(readNodeRunPrompt(attempt0, join(c.appHome, 'runs')) ?? '').not.toContain(STOP_TRAILER)
+    expect((await readNodeRunPrompt(attempt0, join(c.appHome, 'runs'))) ?? '').toContain(MANDATORY)
+    expect((await readNodeRunPrompt(attempt0, join(c.appHome, 'runs'))) ?? '').not.toContain(
+      STOP_TRAILER,
+    )
 
     // Flip the toggle to STOP, THEN release attempt 0 (→ crash → process-retry).
     await setNodeClarifyDirective(c.db, task.id, 'designer', 'stop', 'u1')
@@ -423,12 +427,18 @@ describe('RFC-122 H1 — process retry reads the LATEST directive per attempt', 
     // attempt 1 (retry_index 1, cause=process-retry) must reflect the NEW value.
     const attempt1 = await poll(async () => {
       const r = (await designerTop(c.db, task.id)).find((x) => x.retryIndex === 1)
-      return readNodeRunPrompt(r, join(c.appHome, 'runs')) !== null ? r : undefined
+      return (await readNodeRunPrompt(r, join(c.appHome, 'runs'))) !== null ? r : undefined
     })
     expect(attempt1.rerunCause).toBe('process-retry')
-    expect(readNodeRunPrompt(attempt1, join(c.appHome, 'runs')) ?? '').toContain(STOP_TRAILER)
-    expect(readNodeRunPrompt(attempt1, join(c.appHome, 'runs')) ?? '').toContain(OUTPUT_PROTO)
-    expect(readNodeRunPrompt(attempt1, join(c.appHome, 'runs')) ?? '').not.toContain(MANDATORY)
+    expect((await readNodeRunPrompt(attempt1, join(c.appHome, 'runs'))) ?? '').toContain(
+      STOP_TRAILER,
+    )
+    expect((await readNodeRunPrompt(attempt1, join(c.appHome, 'runs'))) ?? '').toContain(
+      OUTPUT_PROTO,
+    )
+    expect((await readNodeRunPrompt(attempt1, join(c.appHome, 'runs'))) ?? '').not.toContain(
+      MANDATORY,
+    )
 
     // Let the background scheduler settle (attempt 1 outputs → done) before
     // afterEach removes the worktree, so its final writes don't race the rmSync.
@@ -484,25 +494,33 @@ describe('RFC-122 — STOP flip on a same-session FOLLOW-UP renders the full out
 
     const attempt0 = await poll(async () => {
       const r = (await designerTop(c.db, task.id)).find((x) => x.retryIndex === 0)
-      return readNodeRunPrompt(r, join(c.appHome, 'runs')) !== null ? r : undefined
+      return (await readNodeRunPrompt(r, join(c.appHome, 'runs'))) !== null ? r : undefined
     })
     // Precondition: attempt 0 ran clarify-only (no output protocol in its prompt).
-    expect(readNodeRunPrompt(attempt0, join(c.appHome, 'runs')) ?? '').toContain(MANDATORY)
-    expect(readNodeRunPrompt(attempt0, join(c.appHome, 'runs')) ?? '').not.toContain(OUTPUT_PROTO)
+    expect((await readNodeRunPrompt(attempt0, join(c.appHome, 'runs'))) ?? '').toContain(MANDATORY)
+    expect((await readNodeRunPrompt(attempt0, join(c.appHome, 'runs'))) ?? '').not.toContain(
+      OUTPUT_PROTO,
+    )
 
     await setNodeClarifyDirective(c.db, task.id, 'designer', 'stop', 'u1')
     writeFileSync(join(c.stateDir, 'go'), '1')
 
     const attempt1 = await poll(async () => {
       const r = (await designerTop(c.db, task.id)).find((x) => x.retryIndex === 1)
-      return readNodeRunPrompt(r, join(c.appHome, 'runs')) !== null ? r : undefined
+      return (await readNodeRunPrompt(r, join(c.appHome, 'runs'))) !== null ? r : undefined
     })
     // The bypass: the FULL output protocol + STOP CLARIFYING (not the short
     // "format previously specified in this session" follow-up re-anchor).
-    expect(readNodeRunPrompt(attempt1, join(c.appHome, 'runs')) ?? '').toContain(STOP_TRAILER)
-    expect(readNodeRunPrompt(attempt1, join(c.appHome, 'runs')) ?? '').toContain(OUTPUT_PROTO)
-    expect(readNodeRunPrompt(attempt1, join(c.appHome, 'runs')) ?? '').not.toContain(MANDATORY)
-    expect(readNodeRunPrompt(attempt1, join(c.appHome, 'runs')) ?? '').not.toContain(
+    expect((await readNodeRunPrompt(attempt1, join(c.appHome, 'runs'))) ?? '').toContain(
+      STOP_TRAILER,
+    )
+    expect((await readNodeRunPrompt(attempt1, join(c.appHome, 'runs'))) ?? '').toContain(
+      OUTPUT_PROTO,
+    )
+    expect((await readNodeRunPrompt(attempt1, join(c.appHome, 'runs'))) ?? '').not.toContain(
+      MANDATORY,
+    )
+    expect((await readNodeRunPrompt(attempt1, join(c.appHome, 'runs'))) ?? '').not.toContain(
       'previously specified in this session',
     )
 
@@ -547,10 +565,12 @@ describe('RFC-122 — STOP flip on a same-session FOLLOW-UP renders the full out
     // The follow-up path (clarify-mode) — NOT the full renderUserPrompt: it re-
     // anchors on the format "previously specified in this session" and does NOT
     // emit a STOP notice.
-    expect(readNodeRunPrompt(attempt1, join(c.appHome, 'runs')) ?? '').toContain(
+    expect((await readNodeRunPrompt(attempt1, join(c.appHome, 'runs'))) ?? '').toContain(
       'previously specified in this session',
     )
-    expect(readNodeRunPrompt(attempt1, join(c.appHome, 'runs')) ?? '').not.toContain(STOP_TRAILER)
+    expect((await readNodeRunPrompt(attempt1, join(c.appHome, 'runs'))) ?? '').not.toContain(
+      STOP_TRAILER,
+    )
     // Golden-lock: the same-session follow-up RESUMES the captured session
     // 'ses_gl' (`--session ses_gl`) — byte-for-byte today's behavior.
     const glTrace = readTrace(c.stateDir, 'designer').find((e) => e.callIndex === 1)

@@ -20,10 +20,8 @@ import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
 import { selectDeployment } from '@/bootstrap/deployment'
-import {
-  crewStationControlClient,
-  prepareCrewStationDatabase,
-} from '@/modules/system-operations/composition/crewstationDeployment'
+import { prepareCrewStationDatabase } from '@/modules/system-operations/composition/crewstationDeployment'
+import { crewStationControlClient } from '@/modules/system-operations/infrastructure/crewstation/deploymentDatabase'
 import { createHostedDatabaseWriteBarrier } from '@/modules/system-operations/infrastructure/crewstation/databaseWriteBarrier'
 import { createDatabaseHostedExecutionControl } from '@/modules/system-operations/infrastructure/hostedExecutionControl'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'

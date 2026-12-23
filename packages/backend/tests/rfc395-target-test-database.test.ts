@@ -6,16 +6,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq, sql } from 'drizzle-orm'
-import {
-  nativeTableSets,
-  persistenceSchema,
-  getSchemaContract,
-} from '@/bootstrap/persistenceSchema'
+import { nativeTableSets, persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { decodeRawValue, rawExec, rawRows } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
+import { compileContract } from '@/platform/persistence/schema/contract'
 import { compileInstallSeeds } from '@/platform/persistence/schema/seeds'
 import { SchemaRowRuleError } from '@/platform/persistence/schema/rowRules'
 import { EPOCH2_SENTINEL } from '@/platform/persistence/schema/history/markers'
@@ -84,7 +81,9 @@ for (const provider of resolveTestProviders(process.env)) {
         seeds: 'install-only',
         binding: 'epoch-2',
       })
-      expect(fixture.baseline.head.contract.contract.digest).toBe(getSchemaContract().digest)
+      expect(fixture.baseline.head.contract.contract.digest).toBe(
+        compileContract(persistenceSchema).digest,
+      )
       expect(EPOCH2_META_TABLES.map((table) => table.name)).toEqual([
         ...fixture.baseline.metaTables,
       ])
@@ -100,7 +99,9 @@ for (const provider of resolveTestProviders(process.env)) {
       expect(meta.map((row) => row.name)).toEqual([...fixture.baseline.metaTables].sort())
       const history = await tableRows(fixture.db, metaTableName(provider, 'schema_history'))
       expect(history).toHaveLength(1)
-      expect(history[0]).toMatchObject({ contract_digest: getSchemaContract().digest })
+      expect(history[0]).toMatchObject({
+        contract_digest: compileContract(persistenceSchema).digest,
+      })
       expect(JSON.parse(String(history[0]!.artifact_json))).toEqual(fixture.baseline.head)
       expect(Number(history[0]!.applied_at)).toBe(NOW)
       const sentinel = await tableRows(

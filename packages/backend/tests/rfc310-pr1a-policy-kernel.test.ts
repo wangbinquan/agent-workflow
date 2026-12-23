@@ -3,19 +3,22 @@
 // 锁的合同：①capability catalog 闭集与 agent 子集；②fact catalog 的
 // phase/vocabulary/type publish 校验；③fixed guard 十步的每个 stop 分支；
 // ④first-match 与 indeterminate 停机（不落 fallback）；⑤no-match ⇒
-// blocked(no-policy-match)；⑥三个 work-set selector 的稳定排序/上限/digest；
-// ⑦employee selection 四级与 route first-match（Java/C++/polyglot fixtures，
-// 跨模块必须命中显式 polyglot，否则 blocked）；⑧replay oracle 100 次
-// byte-identical（AC-1）。
+// blocked(no-policy-match)；⑥一次动作的工作集（评论 / 门禁 / 验证失败）只收该收的、
+// 顺序稳定、有上限；⑦employee selection 四级与 route first-match（Java/C++/polyglot
+// fixtures，跨模块必须命中显式 polyglot，否则 blocked）；⑧同一输入重放 100 次，
+// 决策 digest 逐次相同（AC-1）。
+//
+// RFC-735：⑥ 原来断言的是 `workSelection.ts` 里三个没有生产读者的 selector，⑧ 原来经
+// 测试专用的 replay oracle。两组都改为断言生产真正跑的函数：`selectableFeedback`、
+// `projectPipelineCells`、`projectVerificationCells`、`canonicalDecisionDigest`。
 
 import { describe, expect, test } from 'bun:test'
 
 import {
-  AGENT_CAPABILITY_IDS,
+  agentCapabilityIdSchema,
   CAPABILITY_DEFINITIONS,
   CAPABILITY_IDS,
   capabilityDefinition,
-  isAgentCapability,
 } from '@/modules/development-automation/domain/capabilityDefinition'
 import {
   buildFactSnapshot,
@@ -27,10 +30,13 @@ import {
 } from '@/modules/development-automation/domain/facts'
 import type { FactCell } from '@/modules/development-automation/domain/factCell'
 import {
-  canonicalDecisionBytes,
-  canonicalDecisionDigest,
-  replayOracle,
-} from '@/modules/development-automation/engine/policy/canonicalTrace'
+  selectableFeedback,
+  type FeedbackLedgerRow,
+} from '@/modules/development-automation/domain/feedbackLedger'
+import { projectPipelineCells } from '@/modules/development-automation/domain/pipelineFacts'
+import type { PipelineEvidenceManifestV1 } from '@/modules/development-automation/domain/pipelineManifest'
+import { projectVerificationCells } from '@/modules/development-automation/domain/verificationFacts'
+import { canonicalDecisionDigest } from '@/modules/development-automation/engine/policy/canonicalTrace'
 import {
   evaluatePolicy,
   type FixedGuardInput,
@@ -39,9 +45,6 @@ import {
 import {
   resolveEmployeeSelection,
   selectActionTemplate,
-  selectFeedbackWorkSet,
-  selectPipelineWorkSet,
-  selectVerificationWorkSet,
 } from '@/modules/development-automation/engine/policy/workSelection'
 
 function known(value: FactCellValue): FactCell<FactCellValue> {
@@ -86,9 +89,14 @@ describe('T9 capability catalog', () => {
     expect(capabilityDefinition('conflict.repair').workspaceMode).toBe('edit-conflicts')
     expect(capabilityDefinition('change.review').workspaceMode).toBe('read-only')
     expect(() => capabilityDefinition('mr.merge' as never)).toThrow()
-    for (const id of AGENT_CAPABILITY_IDS) {
-      expect(isAgentCapability(id)).toBe(true)
-      expect(capabilityDefinition(id).allowedEffectKinds).toEqual([])
+    // What a template, a route or a policy may name is exactly what the catalog runs as an agent.
+    for (const definition of CAPABILITY_DEFINITIONS) {
+      const agent = definition.executionKind === 'agent'
+      expect([definition.id, agentCapabilityIdSchema.safeParse(definition.id).success]).toEqual([
+        definition.id,
+        agent,
+      ])
+      if (agent) expect(definition.allowedEffectKinds).toEqual([])
     }
   })
 
@@ -303,55 +311,93 @@ describe('T11 first-match + indeterminate stop', () => {
   })
 })
 
-describe('T11 work selection receipts', () => {
-  test('feedback: author-class ranking, stable ordering, batch limit, stable digest', () => {
-    const items = [
-      { threadRef: 't-bot', revision: 'r1', authorClass: 'bot', createdOrdinal: 1 },
-      { threadRef: 't-b', revision: 'r2', authorClass: 'human', createdOrdinal: 5 },
-      { threadRef: 't-a', revision: 'r9', authorClass: 'human', createdOrdinal: 5 },
-      { threadRef: 't-early', revision: 'r1', authorClass: 'human', createdOrdinal: 2 },
-      { threadRef: 't-self', revision: 'r1', authorClass: 'self', createdOrdinal: 0 },
-    ] as const
-    const first = selectFeedbackWorkSet({
-      items,
+describe('T11 the work one action takes', () => {
+  test('feedback: allowed authors only, oldest first, ties by id, batch limit, whatever order the rows come in', () => {
+    const row = (
+      id: string,
+      authorClass: FeedbackLedgerRow['authorClass'],
+      createdAt: number,
+    ): FeedbackLedgerRow => ({
+      id,
+      missionId: 'm-1',
+      threadRef: `thread-${id}`,
+      revision: 'r1',
+      headSha: 'a'.repeat(40),
+      fingerprint: 'f'.repeat(64),
+      authorClass,
+      state: 'observed',
+      actionRunId: null,
+      replyEffectId: null,
+      createdAt,
+      updatedAt: createdAt,
+    })
+    const rows = [
+      row('t-bot', 'bot', 1),
+      row('t-b', 'human', 5),
+      row('t-a', 'human', 5),
+      row('t-early', 'human', 2),
+      row('t-self', 'self', 0),
+    ]
+    const policy = {
       allowedAuthorClasses: ['human', 'bot'],
       batchLimit: 3,
-      inputFactDigest: 'd1',
-    })
-    expect(first.itemRefs).toEqual(['t-early@r1', 't-a@r9', 't-b@r2'])
-    const second = selectFeedbackWorkSet({
-      items: [...items].reverse(),
-      allowedAuthorClasses: ['human', 'bot'],
-      batchLimit: 3,
-      inputFactDigest: 'd1',
-    })
-    expect(second.digest).toBe(first.digest)
+      requireLatestRevision: true,
+    }
+    const picked = ['t-bot', 't-early', 't-a']
+    expect(selectableFeedback(rows, policy).map((item) => item.id)).toEqual(picked)
+    expect(selectableFeedback([...rows].reverse(), policy).map((item) => item.id)).toEqual(picked)
   })
 
-  test('pipeline: only required failures, category-then-gate order', () => {
-    const receipt = selectPipelineWorkSet({
-      gates: [
-        { gateKey: 'z-unit', required: true, status: 'fail', failureCategories: ['unit-test'] },
-        { gateKey: 'a-compile', required: true, status: 'fail', failureCategories: ['compile'] },
-        { gateKey: 'optional-lint', required: false, status: 'fail', failureCategories: ['lint'] },
-        { gateKey: 'green', required: true, status: 'pass', failureCategories: [] },
-      ],
-      batchLimit: 10,
-      inputFactDigest: 'd2',
+  test('pipeline: only required failures, in a stable order', () => {
+    const gate = (
+      gateKey: string,
+      required: boolean,
+      status: 'pass' | 'fail',
+      failureCategories: string[],
+    ): PipelineEvidenceManifestV1['gates'][number] => ({
+      gateKey,
+      required,
+      status,
+      runRef: `run-${gateKey}`,
+      attempt: 1,
+      finishedAt: null,
+      retryability: 'safe',
+      failureCategories,
+      evidenceFileIds: [],
     })
-    expect(receipt.itemRefs).toEqual(['a-compile', 'z-unit'])
+    const cells = projectPipelineCells(
+      {
+        schemaVersion: 1,
+        bundleId: 'bundle-1',
+        providerKey: 'ci-mock',
+        headSha: 'a'.repeat(40),
+        targetSha: 'b'.repeat(40),
+        completeness: 'complete',
+        gates: [
+          gate('z-unit', true, 'fail', ['unit-test']),
+          gate('a-compile', true, 'fail', ['compile']),
+          gate('optional-lint', false, 'fail', ['lint']),
+          gate('green', true, 'pass', []),
+        ],
+        files: [],
+        totals: { files: 0, bytes: 0 },
+        redaction: 'complete',
+        manifestDigest: 'd'.repeat(64),
+      },
+      ['z-unit', 'a-compile', 'green'],
+      'r1',
+    )
+    expect(cells['pipeline.failingRequiredGateKeys']).toEqual(known(['a-compile', 'z-unit']))
+    expect(cells['pipeline.failureCategories']).toEqual(known(['compile', 'unit-test']))
   })
 
-  test('verification: step-then-ref stable order', () => {
-    const receipt = selectVerificationWorkSet({
-      failures: [
-        { stepId: 'test', failureRef: 'f2' },
-        { stepId: 'build', failureRef: 'f9' },
-        { stepId: 'test', failureRef: 'f1' },
-      ],
-      inputFactDigest: 'd3',
-    })
-    expect(receipt.itemRefs).toEqual(['build:f9', 'test:f1', 'test:f2'])
+  test('verification: every failed profile and nothing else, in a stable order', () => {
+    const cells = projectVerificationCells(
+      { 'test@2': 'failed', 'build@9': 'failed', 'lint@1': 'passed', 'test@1': 'failed' },
+      ['test@2'],
+      'r1',
+    )
+    expect(cells['verification.failedProfileRefs']).toEqual(known(['build@9', 'test@1', 'test@2']))
   })
 })
 
@@ -581,8 +627,8 @@ describe('T18 employee selection + template routes (Java / C++ / polyglot fixtur
   })
 })
 
-describe('T12 canonical decision bytes + replay oracle', () => {
-  test('AC-1: 100 replays of the same evaluation are byte-identical; digest is stable', () => {
+describe('T12 canonical decision digest', () => {
+  test('AC-1: 100 replays of the same evaluation give one digest', () => {
     const rules: PolicyRule[] = [
       {
         ruleId: 'r-ready',
@@ -603,11 +649,9 @@ describe('T12 canonical decision bytes + replay oracle', () => {
         selected: result.selected,
       }
     }
-    expect(replayOracle(evaluateOnce, 100)).toBeNull()
-    const digest1 = canonicalDecisionDigest(evaluateOnce())
-    const digest2 = canonicalDecisionDigest(evaluateOnce())
-    expect(digest1).toBe(digest2)
-    expect(canonicalDecisionBytes(evaluateOnce())).toContain('"selected"')
+    // The digest covers the canonical bytes of the whole core, so one digest means byte-identical replays.
+    const digests = Array.from({ length: 100 }, () => canonicalDecisionDigest(evaluateOnce()))
+    expect(new Set(digests).size).toBe(1)
   })
 
   test('any changed input changes the canonical digest', () => {

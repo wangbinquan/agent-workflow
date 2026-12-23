@@ -22,7 +22,7 @@ import { ulid } from 'ulid'
 import { rememberVolatileRepoUrl } from '@/modules/source-control/infrastructure/repositoryUrlSealing'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 const FILE_URL = 'file:///srv/private/repo'
 
 describe('RFC-287 G5 — 判据单点化', () => {

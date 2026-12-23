@@ -31,7 +31,7 @@ import {
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
 import {
-  createDaemonLockProof,
+  createDaemonRecoveryAuthorityProof,
   runTaskExecutionBootRecovery,
 } from '@/modules/task-execution/composition/bootRecovery'
 import {
@@ -148,9 +148,9 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
       recoveryEffects: createLocalBootExecutionRecoveryFactory(),
       persistence,
       runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
-      lockProof: createDaemonLockProof({
-        lockPath: '/tmp/aw.lock',
-        lockPid: process.pid,
+      lockProof: createDaemonRecoveryAuthorityProof({
+        acquiredAt: Date.now(),
+        receiptDigest: 'startup-lease-receipt',
         daemonGeneration,
       }),
       log: silentLog,
@@ -194,9 +194,9 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
     // Only prepare runs: the actual previous owner becomes revoked while the
     // old running task/run are left for the periodic recovery command itself.
     await persistence.recovery.prepare({
-      lockProof: createDaemonLockProof({
-        lockPath: '/tmp/aw.lock',
-        lockPid: process.pid,
+      lockProof: createDaemonRecoveryAuthorityProof({
+        acquiredAt: Date.now(),
+        receiptDigest: 'startup-lease-receipt',
         daemonGeneration: `gen-new-${ulid()}`,
       }),
     })
@@ -240,9 +240,9 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
       recoveryEffects: createLocalBootExecutionRecoveryFactory(),
       persistence,
       runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
-      lockProof: createDaemonLockProof({
-        lockPath: '/tmp/aw.lock',
-        lockPid: process.pid,
+      lockProof: createDaemonRecoveryAuthorityProof({
+        acquiredAt: Date.now(),
+        receiptDigest: 'startup-lease-receipt',
         daemonGeneration: `gen-new-${ulid()}`,
       }),
       log: silentLog,
@@ -282,9 +282,9 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
     // 真实 boot 里不存在「同世代却已 claimed」的 owner（世代按进程铸）；围栏本身只在撤销一步判，
     // 后续三步对同世代 owner 的行为是 P0-4 记录的 ownerless 围栏差异，不在这里断言。
     const preparation = await persistence.recovery.prepare({
-      lockProof: createDaemonLockProof({
-        lockPath: '/tmp/aw.lock',
-        lockPid: process.pid,
+      lockProof: createDaemonRecoveryAuthorityProof({
+        acquiredAt: Date.now(),
+        receiptDigest: 'startup-lease-receipt',
         daemonGeneration: previousGeneration,
       }),
     })
@@ -306,9 +306,9 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
       recoveryEffects: createLocalBootExecutionRecoveryFactory(),
       persistence,
       runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
-      lockProof: createDaemonLockProof({
-        lockPath: '/tmp/aw.lock',
-        lockPid: process.pid,
+      lockProof: createDaemonRecoveryAuthorityProof({
+        acquiredAt: Date.now(),
+        receiptDigest: 'startup-lease-receipt',
         daemonGeneration: `gen-new-${ulid()}`,
       }),
       log: silentLog,

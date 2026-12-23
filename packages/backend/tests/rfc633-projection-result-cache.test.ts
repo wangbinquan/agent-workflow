@@ -8,8 +8,8 @@
 // version newer than its data hides the change it missed until the next one. On the coverage side,
 // a window the backfill has not reached must get no numbers at all (not partial ones), and a window
 // that starts before the retention floor is cut there. This file locks:
-//   - the key of an open window: its start aligned to 30 seconds (a new key every 30 s as the start
-//     moves with now); a closed window as it is;
+//   - the key of an open window: its length, with the 30-second block of its start beside it (as the
+//     start moves with now, the same entry and its next block every 30 s); a closed window as it is;
 //   - one computation per view at a time; the last result given while the next is computed; a
 //     view whose version has not moved served as it is; the interval max(1 s, 2 × duration) and a
 //     longer minimum where asked (hints: once a minute);
@@ -39,7 +39,6 @@ import {
   WINDOW_ALIGN_MS,
   createResultCache,
   windowCachePartsOf,
-  windowKeyOf,
 } from '@/modules/run-observability/application/statistics/resultCache'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import {
@@ -52,22 +51,32 @@ import {
 } from './helpers/rfc633ProjectionFixtures'
 
 describe('RFC-633 §8.10 — the key of a window', () => {
-  test('an open window by its start aligned to 30 seconds; a closed one as it is', () => {
+  test('an open window by its length and the 30-second block of its start; a closed one as it is', () => {
     expect(WINDOW_ALIGN_MS).toBe(30 * SECOND)
     const now = T0
     const week = 7 * DAY_MS
-    const open = windowKeyOf({ from: now - week, to: now }, now)
-    // The same 30-second block of starts is one view, whatever its end up to now.
-    expect(windowKeyOf({ from: now - week + 29 * SECOND, to: now + 5 * SECOND }, now)).toBe(open)
-    expect(windowKeyOf({ from: now - week, to: now - OPEN_END_MS }, now)).toBe(open)
-    expect(windowKeyOf({ from: now - week + 30 * SECOND, to: now }, now)).not.toBe(open)
-    // A fixed period moves on with now: a new view every 30 seconds.
-    const later = now + 30 * SECOND
-    expect(windowKeyOf({ from: later - week, to: later }, later)).not.toBe(open)
-    // A window that ended before now is a closed view.
-    expect(windowKeyOf({ from: now - week, to: now - OPEN_END_MS - 1 }, now)).toBe(
-      `closed:${now - week}:${now - OPEN_END_MS - 1}`,
+    const open = windowCachePartsOf({ from: now - week, to: now }, now)
+    // The same 30-second block of starts is one view; a few seconds of length make no other one.
+    expect(
+      windowCachePartsOf({ from: now - week + 14 * SECOND, to: now + 5 * SECOND }, now),
+    ).toEqual(open)
+    expect(windowCachePartsOf({ from: now - week + 30 * SECOND, to: now }, now).bucket).toBe(
+      open.bucket + 1,
     )
+    // A fixed period moves on with now: the same entry, its next block every 30 seconds.
+    const later = now + 30 * SECOND
+    expect(windowCachePartsOf({ from: later - week, to: later }, later)).toEqual({
+      key: open.key,
+      bucket: open.bucket + 1,
+    })
+    // A window that ends within a minute of now is still open; one that ended earlier is closed.
+    expect(windowCachePartsOf({ from: now - week, to: now - OPEN_END_MS }, now).bucket).toBe(
+      open.bucket,
+    )
+    expect(windowCachePartsOf({ from: now - week, to: now - OPEN_END_MS - 1 }, now)).toEqual({
+      key: `closed:${now - week}:${now - OPEN_END_MS - 1}`,
+      bucket: 0,
+    })
   })
 })
 

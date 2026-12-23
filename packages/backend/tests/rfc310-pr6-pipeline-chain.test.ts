@@ -40,7 +40,7 @@ import type { FactCellValue } from '../src/modules/development-automation/domain
 import type { FactCell } from '../src/modules/development-automation/domain/factCell'
 import type { PipelineEvidenceManifestV1 } from '../src/modules/development-automation/domain/pipelineManifest'
 import { createAutomationPolicy, publishAutomationPolicy } from './helpers/digitalEmployeeStore'
-import { createAttemptContextStore } from '../src/modules/development-automation/infrastructure/attemptSupport'
+import { createAttemptContextStore } from '../src/modules/development-automation/infrastructure/local/fileAttemptContextStore'
 import { buildPr3Fixture, type ProviderPr3Fixture as Pr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 

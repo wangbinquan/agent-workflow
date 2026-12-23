@@ -2,7 +2,7 @@ import type { Actor } from './ports/actor'
 import type { QueryContext } from '@/modules/identity-access/public/participants'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { CatalogResourceRef } from '../domain/resourceRef'
-import { CATALOG_SELECTOR_KINDS, type CatalogSelectorKind } from '../domain/resourceKinds'
+import { INTENT_RESOURCE_TYPES, type IntentResourceType } from '@agent-workflow/shared'
 import type { ResourceCatalogQuery } from '../public/queries'
 import type {
   ResourceCatalogCursor,
@@ -13,18 +13,16 @@ import type {
 import type { ResourceCatalogSummaryReadPort } from './ports/providerResourceCatalogPersistence'
 
 const CATALOG_PAGE_MAX = 500
-const KIND_RANK = new Map(CATALOG_SELECTOR_KINDS.map((kind, rank) => [kind, rank] as const))
+const KIND_RANK = new Map(INTENT_RESOURCE_TYPES.map((kind, rank) => [kind, rank] as const))
 
 interface DecodedCatalogCursor {
-  readonly kind: CatalogSelectorKind
+  readonly kind: IntentResourceType
   readonly name: string
   readonly id: string
 }
 
-function isCatalogSelectorKind(value: unknown): value is CatalogSelectorKind {
-  return (
-    typeof value === 'string' && CATALOG_SELECTOR_KINDS.some((candidate) => candidate === value)
-  )
+function isCatalogSelectorKind(value: unknown): value is IntentResourceType {
+  return typeof value === 'string' && INTENT_RESOURCE_TYPES.some((candidate) => candidate === value)
 }
 
 function cursorOf(summary: ResourceSummary): ResourceCatalogCursor {
@@ -80,10 +78,10 @@ export async function listVisibleResourceSummaries(
   summaries: ResourceCatalogSummaryReadPort,
 ): Promise<ResourceSummaryPage> {
   assertLimit(query.limit)
-  const requested = new Set(query.kinds ?? CATALOG_SELECTOR_KINDS)
+  const requested = new Set(query.kinds ?? INTENT_RESOURCE_TYPES)
   const cursor = decodeCursor(query.cursor)
   const cursorRank = cursor === null ? -1 : KIND_RANK.get(cursor.kind)!
-  const kinds = CATALOG_SELECTOR_KINDS.filter(
+  const kinds = INTENT_RESOURCE_TYPES.filter(
     (kind) => requested.has(kind) && KIND_RANK.get(kind)! >= cursorRank,
   )
   const candidates = (

@@ -53,11 +53,11 @@ import {
   bindConflictMergeParticipant,
   bindEmployeeCaseWorkspaceParticipant,
   createRepositoryPublicationTransport,
-  SQLiteRepositoryTransportCredentialRepository,
   createFileConflictMergeWorkspaceEffects,
   createFileEmployeeCaseWorkspaceEffectsFactory,
   createLocalRepositoryCandidateEffects,
 } from '@/modules/source-control/composition'
+import { DrizzleRepositoryTransportCredentialRepository as SQLiteRepositoryTransportCredentialRepository } from '@/modules/source-control/infrastructure/repositoryTransportCredentialRepository'
 import { codeHostRequests } from '@/modules/integration/composition'
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 import {

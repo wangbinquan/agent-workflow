@@ -1,4 +1,4 @@
-// RFC-034 / RFC-210: submodule topology, shared pools, rollback and merge orchestration.
+// RFC-034 / RFC-210: submodule topology, shared pools and merge orchestration.
 // RFC-377: git primitives live in util/git; this facade preserves production imports.
 
 import { redactGitUrl } from '@agent-workflow/shared'
@@ -10,7 +10,6 @@ import {
   resolveSubmodulePool,
   submoduleGitDir,
   subSlug,
-  type SubSnapshot,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { AW_INTERNAL_GIT_IDENTITY } from '@/modules/source-control/domain/gitRepositoryModel'
 import { runGit } from '@/platform/execution/local/gitProcess'
@@ -26,14 +25,13 @@ export type { SubmoduleMode } from '@/modules/source-control/infrastructure/loca
 import type { SubmoduleEntry } from '@/modules/source-control/public/types'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// RFC-210: submodule topology, shared object pool, and per-submodule snapshots.
+// RFC-210: submodule topology and the shared object pool.
 //
 // Git primitives live in `util/git.ts`; topology and orchestration remain here.
 // Callers inject submodule settings and capability policy into the primitives,
 // so the git leaf never imports this facade or the configuration service.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type { SubmoduleEntry } from '@/modules/source-control/public/types'
 const STATUS_LINE_RE = /^(.)([0-9a-f]{40,64}) (.*)$/
 
 /**
@@ -307,61 +305,6 @@ export async function pushObjectsToPool(
     }
   }
   return { ok: true, error: null }
-}
-
-/**
- * Restore a submodule to a snapshot, undoing any platform-authored commits and
- * bringing back both tracked edits and untracked files. Drops the pin afterwards.
- *
- * NOTE: this cannot reach anything already pushed — see RFC-210 §6.3.
- */
-export async function rollbackSubmodule(subPath: string, snap: SubSnapshot): Promise<void> {
-  const reset = await runGit(subPath, ['reset', '--hard', snap.head])
-  if (reset.exitCode !== 0) {
-    throw new Error(`submodule rollback: reset --hard failed in ${subPath}: ${reset.stderr.trim()}`)
-  }
-  const read = await runGit(subPath, ['read-tree', `${snap.snapshot}^{tree}`])
-  if (read.exitCode !== 0) {
-    throw new Error(`submodule rollback: read-tree failed in ${subPath}: ${read.stderr.trim()}`)
-  }
-  const co = await runGit(subPath, ['checkout-index', '-f', '-a'])
-  if (co.exitCode !== 0) {
-    throw new Error(`submodule rollback: checkout-index failed in ${subPath}: ${co.stderr.trim()}`)
-  }
-  const mixed = await runGit(subPath, ['reset', '--mixed', snap.head])
-  if (mixed.exitCode !== 0) {
-    throw new Error(
-      `submodule rollback: reset --mixed failed in ${subPath}: ${mixed.stderr.trim()}`,
-    )
-  }
-  // Best-effort: the snapshot has served its purpose; leaving the ref behind
-  // would accumulate dangling commits in the user's submodule odb.
-  await runGit(subPath, ['update-ref', '-d', snap.pinRef])
-}
-
-/**
- * Restore a whole submodule tree.
- *
- * Two passes, because rolling a nested submodule back moves its HEAD and thereby
- * DIRTIES its parent's gitlink (measured: parent shows ' M nested'):
- *   1. bottom-up — restore each submodule's own content;
- *   2. top-down  — re-point each gitlink at the snapshotted head, clearing the
- *      dirt pass 1 just created.
- */
-export async function rollbackSubmodulesRecursive(
-  worktreePath: string,
-  snapshots: Record<string, SubSnapshot>,
-): Promise<void> {
-  const paths = Object.keys(snapshots).sort(
-    (a, b) => b.split('/').length - a.split('/').length || b.localeCompare(a),
-  )
-  for (const p of paths) {
-    await rollbackSubmodule(join(worktreePath, p), snapshots[p] as SubSnapshot)
-  }
-  for (const p of [...paths].reverse()) {
-    const snap = snapshots[p] as SubSnapshot
-    await runGit(join(worktreePath, p), ['checkout', '--detach', snap.head])
-  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

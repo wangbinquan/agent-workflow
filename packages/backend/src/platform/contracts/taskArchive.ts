@@ -2,9 +2,8 @@ import type { DispositionArchive } from '@/platform/persistence/schema/history/d
 // RFC-395: owner sections and versioned task archive I/O.
 import type { PersistenceTables } from '@/platform/persistence/schema/tables'
 
-/** New archives use epoch-2 owner sections; v2 stays a historical read format. */
+/** Archives have used the epoch-2 owner sections since version 3; nothing in the application opens an archive again. */
 export const TASK_ARCHIVE_SCHEMA_VERSION = 3 as const
-export const TASK_ARCHIVE_V2_SCHEMA_VERSION = 2 as const
 
 /** Section/table order is part of the v3 manifest contract. Each array is present,
  * even when empty. Existing archive families remain represented after the split.
@@ -69,6 +68,9 @@ export const TASK_ARCHIVE_V3_TABLES = {
 >
 
 export type TaskArchiveSectionName = keyof typeof TASK_ARCHIVE_V3_TABLES
+/** Section readers return native rows (binary columns as Uint8Array). The archive writer encodes them once, when it writes
+ * JSONL: bytes and large integers keep their value, JSON-text columns stay strings and are not parsed/reserialized.
+ */
 type SectionRows<T extends Readonly<Record<string, keyof PersistenceTables>>> = {
   readonly [Name in keyof T]: readonly Readonly<PersistenceTables[T[Name]]['$inferSelect']>[]
 }
@@ -85,64 +87,7 @@ export interface TaskArchiveCollaborationSection {
   readonly dispositionEvidence?: readonly DispositionArchive[]
   readonly rows: SectionRows<typeof TASK_ARCHIVE_V3_TABLES.collaboration>
 }
-export interface TaskArchiveV3Sections {
-  readonly task: TaskArchiveTaskSection
-  readonly nodeRuns: TaskArchiveNodeRunSection
-  readonly collaboration: TaskArchiveCollaborationSection
-}
 
-/** Q's wire encoding preserves bytes and large integers; JSON-text columns stay
- * strings and are not parsed/reserialized. Native section readers return the rows
- * above, with Uint8Array values. Q encodes them once when writing JSONL.
- */
-export type TaskArchiveWireValue<T> = T extends Uint8Array
-  ? { readonly codec: 'bytes@1'; readonly base64: string }
-  : T extends bigint
-    ? { readonly codec: 'bigint@1'; readonly decimal: string }
-    : T extends readonly (infer Item)[]
-      ? readonly TaskArchiveWireValue<Item>[]
-      : T extends object
-        ? { readonly [Key in keyof T]: TaskArchiveWireValue<T[Key]> }
-        : T
-export type TaskArchiveV3WireSections = TaskArchiveWireValue<TaskArchiveV3Sections>
-
-/** Union of historical v2 rosters, not a required set: writers added tables
- * without bumping v2. Each manifest records its own digest-covered roster. */
-export const TASK_ARCHIVE_V2_TABLES = [
-  'tasks',
-  'task_repos',
-  'task_space_nodes',
-  'task_collaborators',
-  'review_node_reviewers',
-  'task_questions',
-  'task_feedback',
-  'task_node_clarify_directives',
-  'clarify_rounds',
-  'collaboration_gate_operations',
-  'collaboration_gate_artifacts',
-  'doc_versions',
-  'review_comments',
-  'lifecycle_alerts',
-  'recovery_events',
-  'workgroup_task_state',
-  'workgroup_assignments',
-  'workgroup_messages',
-  'workgroup_member_cursors',
-  'node_runs',
-  'node_run_outputs',
-  'node_run_events',
-  'task_execution_owners',
-  'task_execution_intents',
-  'task_execution_effects',
-  'task_execution_effect_attempts',
-  'task_execution_effect_fences',
-  'task_execution_lineage_operation_records',
-  'hosted_task_artifacts',
-  'hosted_execution_bindings',
-  'hosted_execution_events',
-  'node_execution_event_sources',
-] as const
-export type TaskArchiveV2Table = (typeof TASK_ARCHIVE_V2_TABLES)[number]
 export type TaskArchiveLegacyValue =
   | null
   | boolean
@@ -151,35 +96,6 @@ export type TaskArchiveLegacyValue =
   | readonly TaskArchiveLegacyValue[]
   | { readonly [key: string]: TaskArchiveLegacyValue }
 export type TaskArchiveLegacyRow = Readonly<Record<string, TaskArchiveLegacyValue>>
-export interface TaskArchiveV2Manifest {
-  readonly schemaVersion: typeof TASK_ARCHIVE_V2_SCHEMA_VERSION
-  readonly rootTaskId: string
-  readonly taskIds: readonly string[]
-  readonly exportedAt: string
-  /** Directory counts are digest-covered metadata, not JSONL table names. */
-  readonly rows: Readonly<Partial<Record<TaskArchiveV2Table | 'runs_dirs' | 'logs_dirs', number>>>
-  readonly terminalMaintenance: {
-    readonly claim: TaskArchiveLegacyRow
-    readonly members: readonly TaskArchiveLegacyRow[]
-  }
-  readonly digest: string
-}
-export interface TaskArchiveV2Source {
-  readManifest(): Promise<Uint8Array>
-  readTable(table: TaskArchiveV2Table): AsyncIterable<Uint8Array>
-}
-export interface TaskArchiveV2ReadView {
-  readonly manifest: TaskArchiveV2Manifest
-  /** Historical JSON fields retain their original shape. Unlisted tables yield no rows. */
-  rows(table: TaskArchiveV2Table): AsyncIterable<TaskArchiveLegacyRow>
-}
-export interface TaskArchiveV2Reader {
-  /** Q verifies the v2 manifest/digest and row counts without rewriting original bytes.
-   * A v2 read is history-only; it never inserts old rows into target tables or mints
-   * executable identities. Use the supported migration path for an actual restore.
-   */
-  read(source: TaskArchiveV2Source): Promise<TaskArchiveV2ReadView>
-}
 
 export interface TaskArchiveV3Manifest {
   readonly schemaVersion: typeof TASK_ARCHIVE_SCHEMA_VERSION
@@ -199,13 +115,4 @@ export interface TaskArchiveV3Manifest {
     readonly members: readonly TaskArchiveLegacyRow[]
   }
   readonly digest: string
-}
-export interface TaskArchiveSource {
-  readManifest(): Promise<Uint8Array>
-  /** Absent files for empty v2 tables yield no chunks. */
-  readTable(table: string): AsyncIterable<Uint8Array>
-}
-export interface TaskArchiveReadView {
-  readonly manifest: TaskArchiveV2Manifest | TaskArchiveV3Manifest
-  rows(table: string): AsyncIterable<Readonly<Record<string, unknown>>>
 }

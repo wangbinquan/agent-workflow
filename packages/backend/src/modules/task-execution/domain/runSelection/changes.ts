@@ -28,10 +28,6 @@ export interface SelectionRevision {
   readonly selectedRunId: string | null
 }
 
-export interface SelectionState extends SelectionRevision {
-  readonly run: SelectionRunIdentity | null
-}
-
 /** II-a participant 只校验这份随 owner 传入的事实，不额外查库。 */
 export function validateSelectionChange(change: SelectionChange): void {
   decodeRunSlot(encodeRunSlot(change.slot))
@@ -60,25 +56,4 @@ export function selectionRevision(change: SelectionChange): SelectionRevision {
     generationSeq: change.generationSeq,
     selectedRunId: change.kind === 'select' ? change.run.id : null,
   }
-}
-
-/** 纯状态转换，供目标表实现用；II-a 不把它的结果写回旧 schema。 */
-export function applySelectionChanges(
-  state: readonly SelectionState[],
-  changes: readonly SelectionChange[],
-): readonly SelectionState[] {
-  const key = (entry: { taskId: string; slot: RunSlot }) =>
-    JSON.stringify([entry.taskId, encodeRunSlot(entry.slot)])
-  const next = new Map(state.map((entry) => [key(entry), entry]))
-  for (const change of changes) {
-    const revision = selectionRevision(change)
-    const previous = next.get(key(change))
-    if ((previous?.revision ?? 0) !== change.expectedRevision)
-      throw new Error('selection-revision-conflict')
-    // HEAD selects each slot independently. Structural supersession is a separate
-    // read predicate; replacing a wrapper does not erase reusable shard/aggregator
-    // selections or loop-body frames. Owners must propose any actual clear explicitly.
-    next.set(key(change), { ...revision, run: change.kind === 'select' ? change.run : null })
-  }
-  return [...next.values()]
 }

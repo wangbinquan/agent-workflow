@@ -7,20 +7,12 @@ export {
   crewStationPlatformSourceAudiences,
 } from '../infrastructure/crewstation/crewStationSourceToken'
 export { createCrewStationRecoveryRequester as composeCrewStationRecoveryRequester } from '../infrastructure/crewstation/crewStationRecoveryRequester'
-export { createLocalHttpAuthentication as composeLocalHttpAuthentication } from '../infrastructure/local/httpAuthentication'
 export { createHttpAuthenticationMiddleware as composeHttpAuthenticationMiddleware } from '../inbound/http/authentication'
 export { createTokenCallRecordMiddleware as composeTokenCallRecordMiddleware } from '../inbound/http/tokenCallRecord'
 export {
   admitDaemonIdentity,
-  admitDurableWorkOwner,
   actorOfDirectAuthority,
-  describeCredential,
-  resolveActor,
-  resolveActorWithWsCredential,
-  type DirectAuthorityAdmissionRuntime,
-  type WsCredentialWithExpiry,
 } from '../infrastructure/local/localCredentialAdmission'
-export { createLocalWebSocketAuthentication as composeLocalWebSocketAuthentication } from '../infrastructure/local/webSocketAuthentication'
 
 import type { AuthRuntime } from '../application/authRuntime'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

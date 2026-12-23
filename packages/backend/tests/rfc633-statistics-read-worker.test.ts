@@ -44,10 +44,7 @@ import {
   type StatisticsReadWorkerLike,
 } from '@/modules/run-observability/infrastructure/statistics/readWorker/statisticsReadSupervisor'
 import { createStatisticsReadWorkerHandler } from '@/modules/run-observability/infrastructure/statistics/readWorker/statisticsReadWorkerHandler'
-import {
-  OBSERVATION_STATISTICS_UNAVAILABLE_CODE,
-  isStatisticsUnavailable,
-} from '@/modules/run-observability/infrastructure/statistics/readWorker/unavailable'
+import { OBSERVATION_STATISTICS_UNAVAILABLE_CODE } from '@/modules/run-observability/infrastructure/statistics/readWorker/unavailable'
 import { createWorkerStatisticsReadPorts } from '@/modules/run-observability/infrastructure/statistics/readWorker/workerPorts'
 import { DomainError } from '@/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -109,7 +106,6 @@ function expectUnavailable(error: unknown): void {
     code: OBSERVATION_STATISTICS_UNAVAILABLE_CODE,
     category: 'unavailable',
   })
-  expect(isStatisticsUnavailable(error)).toBe(true)
 }
 
 // --- a fake Worker and a manual clock ----------------------------------------------------------
@@ -782,7 +778,7 @@ describe('RFC-633 statistics read supervisor', () => {
     const good = track(h.ports.statistics.note(SCOPE))
     await flush()
     expect(bad.error).toMatchObject({ name: 'DataCloneError' })
-    expect(isStatisticsUnavailable(bad.error)).toBe(false)
+    expect(bad.error).not.toMatchObject({ code: OBSERVATION_STATISTICS_UNAVAILABLE_CODE })
     w.answer(w.lastCall().id, NOTE)
     await flush()
     expect(good.value).toEqual(NOTE)

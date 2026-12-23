@@ -71,7 +71,7 @@ describeEachProvider('RFC-060 PR-B — role round-trip', (harness) => {
 
   test("createAgent with role: 'normal' is NOT persisted (byte-equal to pre-RFC-060)", async () => {
     const agent = await createAgent(db, { ...basePayload('a'), role: 'normal' })
-    expect(agent.role).toBeUndefined() // rowToAgent leaves it undefined
+    expect(agent.role).toBeUndefined() // the stored row decoder leaves it undefined
     const fm = await readFmExtraRaw(db, 'a')
     expect(fm).not.toHaveProperty('role')
   })

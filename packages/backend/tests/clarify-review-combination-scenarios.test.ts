@@ -46,7 +46,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { readNodeRunPrompt } from './helpers/nodeRunPromptRead'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 
@@ -761,10 +761,10 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
       const continueRerun = (await topLevel(c.db, task.id, 'designer')).sort((a, b) =>
         a.id < b.id ? 1 : -1,
       )[0]
-      expect(readNodeRunPrompt(continueRerun, join(c.appHome, 'runs')) ?? '').toContain(
+      expect((await readNodeRunPrompt(continueRerun, join(c.appHome, 'runs'))) ?? '').toContain(
         'OPTIONAL clarify channel',
       )
-      expect(readNodeRunPrompt(continueRerun, join(c.appHome, 'runs')) ?? '').not.toContain(
+      expect((await readNodeRunPrompt(continueRerun, join(c.appHome, 'runs'))) ?? '').not.toContain(
         'You MUST end your reply with a',
       )
 

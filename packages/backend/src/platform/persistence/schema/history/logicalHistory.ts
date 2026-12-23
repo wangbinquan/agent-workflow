@@ -7,7 +7,6 @@ import type {
 } from '../../postgresqlMigrationSequence'
 import type { SchemaHistoryRuntime } from './runtime'
 import { projectLogicalSchemaContract } from '../logicalContract'
-import { digestSchemaContract } from '../canonical'
 export async function loadPostgresqlMigrationHistory(input: {
   headContract: LogicalSchemaContract
   plan?: PostgresqlSchemaPlan
@@ -33,17 +32,9 @@ export async function loadPostgresqlMigrationHistory(input: {
         })),
         digest: version.postgresql.digest,
       }
-      const marker = {
-        index: 0,
-        tag: 'epoch2-schema-history',
-        hash: 'RFC395_SCHEMA_EPOCH_2_REQUIRES_TARGET_BINARY',
-        folderMillis: -395,
-      }
       return {
         contract,
         plan,
-        sqliteMigrations: [marker],
-        sqliteMigration: { count: 1, last: marker, chainDigest: digestSchemaContract([marker]) },
         // RFC-401: the row bridge folds these reviewed edges (`postgresqlMigrationSequence.ts`).
         schemaEdge: version.contract.edge,
       }
@@ -52,17 +43,7 @@ export async function loadPostgresqlMigrationHistory(input: {
   const head = versions.at(-1)!
   if (head.contract.digest !== input.headContract.digest)
     throw new Error('live-logical-history-contract-mismatch')
-  return {
-    head,
-    versions,
-    steps: [],
-    root: {
-      ...versions[0]!,
-      version: 1,
-      baselineSqlDigest: versions[0]!.plan.digest,
-      legacyJournalDigest: versions[0]!.sqliteMigration.chainDigest,
-    },
-  }
+  return { head, versions }
 }
 
 export async function recordedLiveLogicalContract(

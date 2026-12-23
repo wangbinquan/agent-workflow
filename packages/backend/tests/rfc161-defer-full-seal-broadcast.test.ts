@@ -23,7 +23,7 @@ import {
 import { createSession } from './helpers/auth/sessionStore'
 import { createUser } from './helpers/userFixture'
 import { createClarifyRound } from './helpers/clarifyUseCases'
-import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
+import type { TaskRealtimeTopic } from '@/modules/task-execution/infrastructure/realtimeTopics'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()

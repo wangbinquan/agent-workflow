@@ -17,7 +17,6 @@ import {
   MAX_AGENT_TEXT_CHARS,
   MAX_STDERR_TAIL_CHARS,
   MAX_STDERR_TAIL_LINE_CHARS,
-  MAX_STREAM_LINE_CHARS,
 } from '../src/modules/task-execution/application/taskAgentRun'
 // RFC-282 E1a — the runner's `pumpLines` twin was src-dead (every stream goes
 // through the unified executor since RFC-280) and had drifted on the
@@ -25,7 +24,10 @@ import {
 // Behavior deltas taken over from the live implementation (registered §7):
 // the marker text is '…[line truncated]' and a truncated line ALSO fires
 // onLineTruncated. Everything else asserts unchanged.
-import { pump } from '../src/platform/execution/local/managedProcess'
+import {
+  MANAGED_PROCESS_MAX_LINE_CHARS,
+  pump,
+} from '../src/platform/execution/local/managedProcess'
 
 const pumpLines = (
   stream: ReadableStream<Uint8Array>,
@@ -60,19 +62,19 @@ describe('managedProcess pump per-line bound (B4-runtime-6; E1a lock migration)'
   test('a monster line with no newline is truncated, not buffered without limit', async () => {
     const seen: string[] = []
     // 3x the cap of a single 'x' run, no newline anywhere.
-    const monster = 'x'.repeat(MAX_STREAM_LINE_CHARS * 3)
+    const monster = 'x'.repeat(MANAGED_PROCESS_MAX_LINE_CHARS * 3)
     await pumpLines(streamOf([monster]), (l) => {
       seen.push(l)
     }).done
     // Exactly one flushed line, capped in size, with the truncation marker.
     expect(seen.length).toBe(1)
-    expect(seen[0]!.length).toBeLessThanOrEqual(MAX_STREAM_LINE_CHARS + 64)
+    expect(seen[0]!.length).toBeLessThanOrEqual(MANAGED_PROCESS_MAX_LINE_CHARS + 64)
     expect(seen[0]!).toContain('line truncated')
   })
 
   test('parsing resumes on the next newline after a truncated monster line', async () => {
     const seen: string[] = []
-    const monster = 'x'.repeat(MAX_STREAM_LINE_CHARS * 2)
+    const monster = 'x'.repeat(MANAGED_PROCESS_MAX_LINE_CHARS * 2)
     // monster (no newline) … then a newline ends it, then a normal line.
     await pumpLines(streamOf([monster, 'STILLMONSTER\nnormal\n']), (l) => {
       seen.push(l)

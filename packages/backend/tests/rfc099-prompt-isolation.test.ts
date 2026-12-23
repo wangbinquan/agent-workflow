@@ -48,10 +48,10 @@ describe('RFC-099 prompt isolation — runtime', () => {
 })
 
 describe('RFC-099 prompt isolation — opencode injection', () => {
-  test('buildInlineAgentEntry never serializes ownerUserId / visibility into OPENCODE_CONFIG_CONTENT', async () => {
-    const { buildInlineAgentEntry } =
-      await import('../src/modules/runtime-management/infrastructure/drivers/opencode/inlineConfig')
-    const entry = buildInlineAgentEntry({
+  test('renderOpencodeAgentEntry never serializes ownerUserId / visibility into OPENCODE_CONFIG_CONTENT', async () => {
+    const { renderOpencodeAgentEntry } =
+      await import('../src/modules/runtime-management/infrastructure/drivers/agentInjection')
+    const entry = renderOpencodeAgentEntry({
       id: 'a1',
       name: 'leaky',
       description: 'd',

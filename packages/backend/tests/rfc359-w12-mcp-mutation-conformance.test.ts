@@ -1,5 +1,5 @@
-// RFC-359 AC1: one MCP insert/update atom, with the existing id-only and
-// captured-row match contracts and transactional runtime-test invalidation.
+// RFC-359 AC1: one MCP insert/update atom, matched on the row the caller read,
+// with transactional runtime-test invalidation.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { afterEach, expect, test } from 'bun:test'
@@ -27,9 +27,9 @@ import {
   composePostgresqlResourcePackageProvider,
 } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
 import type { ComposedResourcePackageCatalog } from '@/modules/resource-catalog/composition/resourcePackageOperations'
+import { createMcpMutationParticipant } from '@/modules/resource-catalog/infrastructure/mcpMutationParticipant'
 import {
-  commitLegacyMcpCreateInTx,
-  commitLegacyMcpUpdateInTx,
+  insertMcpRowInTx,
   mcpConfigHash,
   mcpFromPersistenceRow,
   updateMcpRowInTx,
@@ -516,22 +516,29 @@ describeEachProvider('RFC-359 MCP shared mutation atoms', (harness) => {
   })
 })
 
-// These assertions first passed against the synchronous SQLite helpers. Keep
-// them on the real database session after converting their callers to await.
-describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
+// RFC-735: the write participant and its row atoms inside a transaction the caller opened, which
+// is how Intent and the resource packages write MCPs.
+describeEachProvider('RFC-359 MCP writes on the caller transaction', (harness) => {
   const localInput = {
-    name: 'legacy-mcp',
+    name: 'joined-mcp',
     description: 'original',
     type: 'local' as const,
     config: { command: ['node', 'mcp.js'], env: { MODE: 'one' } },
     enabled: true,
   }
   const prepared = {
-    id: 'legacy-mcp',
+    id: 'joined-mcp',
     input: localInput,
-    initialAcl: { ownerUserId: OWNER, visibility: 'private' as const, aclRevision: 0 as const },
+    ownerUserId: OWNER,
+    visibility: 'private' as const,
+    aclRevision: 0 as const,
     now: T0,
   }
+  type Transaction = Parameters<typeof createMcpMutationParticipant>[0]
+  const participant = (tx: Transaction) =>
+    createMcpMutationParticipant(tx, { lifecycle: createMcpTransactionLifecycle(), now: () => T0 })
+  const hashOf = (row: Awaited<ReturnType<typeof stored>>) =>
+    mcpConfigHash(mcpFromPersistenceRow(row))
   async function stored() {
     const { mcps } = tablesOf(harness.db)
     return (await harness.db.select().from(mcps).limit(1))[0]!
@@ -551,23 +558,18 @@ describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
       createdAt: T0,
       updatedAt: T0,
     })
-    await harness.session.transaction((tx) =>
-      commitLegacyMcpCreateInTx(tx, {
-        ...prepared,
-        initialAcl: { ...prepared.initialAcl, ownerUserId },
-      }),
-    )
+    await harness.session.transaction((tx) => insertMcpRowInTx(tx, { ...prepared, ownerUserId }))
     if (busy !== undefined)
       await insertOne(harness.db, mcpRuntimeTestSessions, {
         ...sessionInput(prepared.id, busy),
-        id: 'legacy-session',
-        clientCreateId: 'legacy-create',
+        id: 'joined-session',
+        clientCreateId: 'joined-create',
         runtimeSessionId: 'native-mcp',
         scratchRoot: '/unused/mcp',
       })
   }
   for (const ownerUserId of [OWNER, null])
-    test(`legacy create preserves nullable metadata ${ownerUserId === null ? 'null' : 'value'} and captured timestamps`, async () => {
+    test(`insert preserves nullable metadata ${ownerUserId === null ? 'null' : 'value'} and captured timestamps`, async () => {
       await fixture(ownerUserId)
       expect(await stored()).toEqual({
         id: prepared.id,
@@ -583,18 +585,20 @@ describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
     })
   for (const busy of [false, true])
     for (const enabled of [true, false])
-      test(`legacy mutation preserves ${busy ? 'busy' : 'idle'} ${enabled ? 'config' : 'disable'} session state and version`, async () => {
+      test(`a ${enabled ? 'description-only' : 'disabling'} update moves ${busy ? 'busy' : 'idle'} sessions once with its own timestamp`, async () => {
         await fixture(OWNER, busy)
         const original = await stored()
         await harness.session.transaction((tx) =>
-          commitLegacyMcpUpdateInTx(tx, {
+          participant(tx).update({
             id: prepared.id,
-            set: { description: 'legacy changed', enabled, updatedAt: T0 + 42 },
+            expectedConfigHash: hashOf(original),
+            patch: () => ({ description: 'changed', enabled }),
+            nextUpdatedAt: () => T0 + 42,
           }),
         )
         expect(await stored()).toEqual({
           ...original,
-          description: 'legacy changed',
+          description: 'changed',
           enabled,
           updatedAt: T0 + 42,
         })
@@ -610,44 +614,40 @@ describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
           updatedAt: T0 + 42,
         })
       })
-  test('legacy stale config and missing errors retain their original messages and rows', async () => {
+  test('a stale config hash and a missing id write nothing', async () => {
     await fixture()
     const original = await stored()
-    const expectedConfigHash = mcpConfigHash(mcpFromPersistenceRow(original))
     const { mcps } = tablesOf(harness.db)
     await harness.db.update(mcps).set({ description: 'winner' }).where(eq(mcps.id, prepared.id))
     const current = await stored()
-    await expect(
+    const update = (id: string) =>
       harness.session.transaction((tx) =>
-        commitLegacyMcpUpdateInTx(tx, {
-          id: prepared.id,
-          expectedConfigHash,
-          set: { description: 'loser' },
+        participant(tx).update({
+          id,
+          expectedConfigHash: hashOf(original),
+          patch: () => ({ description: 'loser' }),
         }),
-      ),
-    ).rejects.toThrow('the MCP changed; reload before saving')
-    expect(await stored()).toEqual(current)
-    await expect(
-      harness.session.transaction((tx) =>
-        commitLegacyMcpUpdateInTx(tx, { id: 'missing', set: { updatedAt: T0 + 1 } }),
-      ),
-    ).rejects.toThrow('mcp not found')
+      )
+    await expect(update(prepared.id)).rejects.toThrow('the MCP changed; reload before modifying it')
+    await expect(update('missing')).rejects.toThrow('mcp not found')
     expect(await harness.db.select().from(mcps)).toEqual([current])
   })
-  test('legacy create, update and session invalidation share the outer rollback', async () => {
+  test('create, update and session invalidation share the outer rollback', async () => {
     await fixture(OWNER, false)
     const original = await stored()
     const beforeSession = await session()
     await expect(
       harness.session.transaction(async (tx) => {
-        await commitLegacyMcpCreateInTx(tx, {
-          ...prepared,
+        await participant(tx).create({
           id: 'uncommitted-mcp',
+          ownerUserId: OWNER,
           input: { ...localInput, name: 'uncommitted-mcp' },
         })
-        await commitLegacyMcpUpdateInTx(tx, {
+        await participant(tx).update({
           id: prepared.id,
-          set: { enabled: false, updatedAt: T0 + 9 },
+          expectedConfigHash: hashOf(original),
+          patch: () => ({ enabled: false }),
+          nextUpdatedAt: () => T0 + 9,
         })
         const { mcpRuntimeTestSessions } = tablesOf(tx)
         expect((await tx.select().from(mcpRuntimeTestSessions))[0]).toMatchObject({
@@ -655,14 +655,14 @@ describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
           sessionVersion: 8,
           updatedAt: T0 + 9,
         })
-        throw new Error('abort legacy MCP writes')
+        throw new Error('abort MCP writes')
       }),
-    ).rejects.toThrow('abort legacy MCP writes')
+    ).rejects.toThrow('abort MCP writes')
     const { mcps } = tablesOf(harness.db)
     expect(await harness.db.select().from(mcps)).toEqual([original])
     expect(await session()).toEqual(beforeSession)
   })
-  test('legacy transition failure rolls back its MCP row and session', async () => {
+  test('a session write that fails in the database rolls back its MCP row', async () => {
     await fixture(OWNER, false)
     const original = await stored()
     const beforeSession = await session()
@@ -686,9 +686,11 @@ describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
       await expect(
         harness.session
           .transaction((tx) =>
-            commitLegacyMcpUpdateInTx(tx, {
+            participant(tx).update({
               id: prepared.id,
-              set: { enabled: false, updatedAt: T0 + 2 },
+              expectedConfigHash: hashOf(original),
+              patch: () => ({ enabled: false }),
+              nextUpdatedAt: () => T0 + 2,
             }),
           )
           .catch((error: unknown) => {
@@ -704,15 +706,23 @@ describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
       for (const statement of drop) await harness.executeFixtureDdl(statement)
     }
   })
-  test('legacy omitted update clock preserves the MCP timestamp and samples lifecycle fallback now', async () => {
+  test('an update that brings no clock takes the next tick for the MCP and its sessions', async () => {
     await fixture(OWNER, false)
     const clock = scopedSpies.spy(Date, 'now').mockReturnValue(T0 + 77)
     try {
       const original = await stored()
       await harness.session.transaction((tx) =>
-        commitLegacyMcpUpdateInTx(tx, { id: prepared.id, set: { description: 'fallback clock' } }),
+        participant(tx).update({
+          id: prepared.id,
+          expectedConfigHash: hashOf(original),
+          patch: () => ({ description: 'fallback clock' }),
+        }),
       )
-      expect(await stored()).toEqual({ ...original, description: 'fallback clock' })
+      expect(await stored()).toEqual({
+        ...original,
+        description: 'fallback clock',
+        updatedAt: T0 + 77,
+      })
       expect(await session()).toMatchObject({
         status: 'ending',
         sessionVersion: 8,
@@ -728,9 +738,7 @@ describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
       await fixture(ownerUserId)
       const original = await stored()
       const set = { description: 'captured publication', enabled: false, updatedAt: T0 + 1 }
-      const changed = await harness.session.transaction((tx) =>
-        updateMcpRowInTx(tx, { kind: 'captured-row', row: original }, set),
-      )
+      const changed = await harness.session.transaction((tx) => updateMcpRowInTx(tx, original, set))
       expect(changed).toEqual([{ ...original, ...set }])
       expect(await stored()).toEqual({ ...original, ...set })
     })
@@ -759,11 +767,7 @@ describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
       const { mcps } = tablesOf(harness.db)
       await harness.db.update(mcps).set(newer).where(eq(mcps.id, original.id))
       const changed = await harness.session.transaction((tx) =>
-        updateMcpRowInTx(
-          tx,
-          { kind: 'captured-row', row: original },
-          { description: 'loser', updatedAt: T0 + 99 },
-        ),
+        updateMcpRowInTx(tx, original, { description: 'loser', updatedAt: T0 + 99 }),
       )
       expect(changed).toEqual([])
       expect(await stored()).toEqual({ ...original, ...newer })
@@ -774,25 +778,10 @@ describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
     const { mcps } = tablesOf(harness.db)
     await harness.db.update(mcps).set({ ownerUserId: OWNER }).where(eq(mcps.id, original.id))
     const changed = await harness.session.transaction((tx) =>
-      updateMcpRowInTx(tx, { kind: 'captured-row', row: original }, { description: 'loser' }),
+      updateMcpRowInTx(tx, original, { description: 'loser' }),
     )
     expect(changed).toEqual([])
     expect(await stored()).toEqual({ ...original, ownerUserId: OWNER })
-  })
-  test('id match preserves the established update of a newer row', async () => {
-    await fixture()
-    const original = await stored()
-    const { mcps } = tablesOf(harness.db)
-    await harness.db
-      .update(mcps)
-      .set({ description: 'newer description' })
-      .where(eq(mcps.id, original.id))
-    const set = { enabled: false, updatedAt: T0 + 42 }
-    const changed = await harness.session.transaction((tx) =>
-      updateMcpRowInTx(tx, { kind: 'id', id: original.id }, set),
-    )
-    expect(changed).toEqual([{ ...original, description: 'newer description', ...set }])
-    expect(await stored()).toEqual({ ...original, description: 'newer description', ...set })
   })
 })
 

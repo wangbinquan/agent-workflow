@@ -9,7 +9,6 @@ import {
 } from '@/platform/persistence/nativeTransaction'
 import { postgresqlHistoryConnection, sqliteHistoryConnection } from './schema/history/connection'
 import { Database } from 'bun:sqlite'
-import { sqliteGenerationLayout } from './sqliteGenerationDirectory'
 import { unpublishedSqliteInstallation } from './unpublishedInstallation'
 import { PostgresqlDatabaseConfigSchema, SqliteDatabaseConfigSchema } from '@agent-workflow/shared'
 // RFC-349 — bootstrap/operations resolver for the verified live database
@@ -31,11 +30,9 @@ import {
   createSqliteDatabaseOperationalAdapter,
   type DatabaseOperationalAdapter,
 } from './databaseOperationalAdapter'
-import {
-  readDatabaseGenerationFromArtifacts,
-  type DatabaseGenerationArtifactReader,
-  type ResolvedDatabaseGeneration,
-  type DatabaseGenerationBootstrapCandidate,
+import type {
+  ResolvedDatabaseGeneration,
+  DatabaseGenerationBootstrapCandidate,
 } from './generationValidation'
 import {
   createPostgresqlDatabaseRuntime,
@@ -132,18 +129,6 @@ function pointerSqlitePath(
     : options.sqlitePath
 }
 
-export class DatabaseProviderRuntimeError extends Error {
-  constructor(
-    public readonly code:
-      | 'database-provider-config-generation-mismatch'
-      | 'database-provider-local-path-missing',
-    message: string,
-  ) {
-    super(message)
-    this.name = 'DatabaseProviderRuntimeError'
-  }
-}
-
 export type ResolvedDatabaseProviderRuntime =
   | Readonly<{
       provider: 'sqlite'
@@ -207,16 +192,6 @@ export interface ResolveDatabaseProviderRuntimeOptions {
   readonly postgresqlPoolFactory?: (options: PostgresqlPoolOptions) => PostgresqlPool
 }
 
-/** The host loads generation artifacts before entering this synchronous
- * mechanism boundary. External providers need no local installation paths. */
-export interface ResolveDatabaseProviderRuntimeFromArtifactsOptions extends Omit<
-  ResolveDatabaseProviderRuntimeOptions,
-  'generationPointerPath' | 'operationsRoot' | 'sqlitePath'
-> {
-  readonly generationArtifacts: DatabaseGenerationArtifactReader
-  readonly sqlitePath?: string
-}
-
 export function resolveDatabaseProviderSelection(options: {
   readonly config: DatabaseConfig
   readonly generationPointerPath: string
@@ -226,23 +201,6 @@ export function resolveDatabaseProviderSelection(options: {
   const pointer = readGenerationPointerV2(options.generationPointerPath)
   pointerConfiguration(options.config, pointer)
   return operationalGeneration(pointer, options.contract.digest)
-}
-
-function selectDatabaseProviderGeneration(options: {
-  readonly config: DatabaseConfig
-  readonly contract: LogicalSchemaContract
-  readonly generationArtifacts: DatabaseGenerationArtifactReader
-}): ResolvedDatabaseGeneration {
-  const generation = readDatabaseGenerationFromArtifacts(options.generationArtifacts, {
-    expectedSchemaDigest: options.contract.digest,
-  })
-  if (generation.payload.provider !== options.config.provider) {
-    throw new DatabaseProviderRuntimeError(
-      'database-provider-config-generation-mismatch',
-      `database provider config is ${options.config.provider} but the verified live generation is ${generation.payload.provider}`,
-    )
-  }
-  return generation
 }
 
 export type SqliteDatabaseProviderRuntime = Extract<
@@ -310,17 +268,11 @@ export function requireDatabaseConfig(
 }
 
 function composeSqliteProviderRuntime(
-  options: { readonly liveSchema: RuntimeSchemaBinding; readonly sqlitePath?: string },
+  options: { readonly liveSchema: RuntimeSchemaBinding; readonly sqlitePath: string },
   generation: ResolvedDatabaseGeneration,
   initialClient: DbClient | null,
 ): SqliteDatabaseProviderRuntime {
   const path = options.sqlitePath
-  if (path === undefined) {
-    throw new DatabaseProviderRuntimeError(
-      'database-provider-local-path-missing',
-      'the verified SQLite generation requires a local database path',
-    )
-  }
   let client = initialClient
   let fenceEngaged = false
   return Object.freeze({
@@ -425,52 +377,6 @@ function composePostgresqlProviderRuntime(
   })
 }
 
-type PreparedDatabaseProviderMechanism =
-  | { readonly provider: 'sqlite'; readonly client: DbClient }
-  | { readonly provider: 'postgresql'; readonly runtime: InstrumentedPostgresqlDatabaseRuntime }
-
-/** Transfer an actually prepared mechanism only after the strict pointer read. */
-export function adoptPreparedDatabaseProviderRuntime(
-  options: ResolveDatabaseProviderRuntimeOptions,
-  prepared: Extract<PreparedDatabaseProviderMechanism, { readonly provider: 'sqlite' }>,
-): SqliteDatabaseProviderRuntime
-export function adoptPreparedDatabaseProviderRuntime(
-  options: ResolveDatabaseProviderRuntimeOptions,
-  prepared: Extract<PreparedDatabaseProviderMechanism, { readonly provider: 'postgresql' }>,
-): PostgresqlDatabaseProviderRuntime
-export function adoptPreparedDatabaseProviderRuntime(
-  options: ResolveDatabaseProviderRuntimeOptions,
-  prepared: PreparedDatabaseProviderMechanism,
-): ResolvedDatabaseProviderRuntime {
-  const generation = resolveDatabaseProviderSelection(options)
-  if (prepared.provider !== generation.payload.provider) {
-    throw new DatabaseProviderRuntimeError(
-      'database-provider-config-generation-mismatch',
-      'prepared database mechanism differs from the verified generation',
-    )
-  }
-  if (prepared.provider === 'sqlite') {
-    return composeSqliteProviderRuntime(
-      {
-        liveSchema: options.liveSchema,
-        sqlitePath:
-          generation.source === 'epoch2-pointer'
-            ? pointerSqlitePath(options, generation.pointer)
-            : options.sqlitePath,
-      },
-      generation,
-      prepared.client,
-    )
-  }
-  if (prepared.runtime.generationId !== generation.payload.generationId) {
-    throw new DatabaseProviderRuntimeError(
-      'database-provider-config-generation-mismatch',
-      'prepared PostgreSQL runtime differs from the verified generation',
-    )
-  }
-  return composePostgresqlProviderRuntime(options, generation, prepared.runtime)
-}
-
 export function resolveDatabaseProviderRuntime(
   options: ResolveDatabaseProviderRuntimeOptions,
 ): ResolvedDatabaseProviderRuntime {
@@ -536,6 +442,11 @@ const runtimeMechanisms: Readonly<
   },
 }
 
+/** RFC-395 II-b R2: where a SQLite generation lives under the application home. */
+function sqliteGenerationPath(generationId: string, appHome: string): string {
+  return join(appHome, 'databases', generationId, 'db.sqlite')
+}
+
 /** Restore planning in an empty home must not install an empty business database. */
 export function resolveDatabaseProviderRuntimeForRestore(
   options: ResolveDatabaseProviderRuntimeOptions,
@@ -544,7 +455,7 @@ export function resolveDatabaseProviderRuntimeForRestore(
   const head = options.liveSchema.history.head()
   const generationId = `dbg_${crypto.randomUUID()}`
   const appHome = dirname(options.generationPointerPath)
-  const path = sqliteGenerationLayout(generationId, appHome).databasePath
+  const path = sqliteGenerationPath(generationId, appHome)
   const mechanism = runtimeMechanisms[options.config.provider]
   const payload: GenerationPointerV2['payload'] = {
     version: 2,
@@ -568,33 +479,6 @@ export function resolveDatabaseProviderRuntimeForRestore(
     ),
     path,
   )
-}
-
-/** Resolve an already installed generation. Schema preparation still belongs
- * to the existing migration owner; this entry does not run migrations. */
-export function resolveDatabaseProviderRuntimeFromArtifacts(
-  options: ResolveDatabaseProviderRuntimeFromArtifactsOptions,
-): ResolvedDatabaseProviderRuntime {
-  const generation = selectDatabaseProviderGeneration(options)
-  if (generation.payload.provider === 'sqlite') {
-    return composeSqliteProviderRuntime(options, generation, null)
-  }
-  if (generation.payload.provider !== 'postgresql') {
-    return unhandledDatabaseProvider(generation.payload.provider)
-  }
-  if (options.config.provider !== 'postgresql') {
-    throw new DatabaseProviderRuntimeError(
-      'database-provider-config-generation-mismatch',
-      'verified PostgreSQL generation has no PostgreSQL runtime configuration',
-    )
-  }
-  const runtime = createPostgresqlDatabaseRuntime({
-    config: options.config,
-    generationId: generation.payload.generationId,
-    env: options.env,
-    poolFactory: options.postgresqlPoolFactory,
-  })
-  return composePostgresqlProviderRuntime(options, generation, runtime)
 }
 
 interface PrepareDatabaseProviderRuntimeOptions extends ResolveDatabaseProviderRuntimeOptions {
@@ -682,7 +566,7 @@ export async function prepareEpoch2DatabaseProviderRuntime(
     existing?.payload.generationId ?? unpublished?.generationId ?? `dbg_${crypto.randomUUID()}`
   const sqlitePath = existing
     ? pointerSqlitePath(options, existing)
-    : (unpublished?.path ?? sqliteGenerationLayout(generationId, appHome).databasePath)
+    : (unpublished?.path ?? sqliteGenerationPath(generationId, appHome))
   const now = Date.now()
   const publish = () =>
     existing ??

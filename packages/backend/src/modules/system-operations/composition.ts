@@ -5,10 +5,7 @@ import {
   type FileDatabaseBootPreparation,
   type PreparedFileDatabase,
 } from './infrastructure/local/fileDatabaseProviderBoot'
-import type {
-  DaemonStartupLease,
-  DaemonStartupLeasePort,
-} from './application/ports/daemonStartupLease'
+import type { DaemonStartupLease } from './application/ports/daemonStartupLease'
 import {
   acquireDaemonStartupLease,
   readDaemonStartupRecoveryAuthority,
@@ -19,7 +16,7 @@ import {
   type NativeDaemonStartupLeaseOptions,
 } from './infrastructure/local/nativeDaemonStartupLease'
 
-export type { DaemonStartupLease, DaemonStartupLeasePort }
+export type { DaemonStartupLease }
 export { readDaemonStartupRecoveryAuthority, runDaemonStartupWithLease }
 
 /**
@@ -58,17 +55,6 @@ export { executionStatusOf }
 export function composeLocalExecutionAuthority(): ExecutionAuthorityPort {
   return createLocalExecutionAuthority()
 }
-
-import type { ApplicationConfigurationQueries } from './public/queries'
-// RFC-370: bootstrap-only settings composition; the application has no paths.
-import { createApplicationConfiguration } from './application/applicationConfiguration'
-import type {
-  ApplicationConfigurationDependencies,
-  ApplicationConfigurationPersistencePort,
-} from './application/ports/applicationConfiguration'
-import { createFileApplicationConfiguration } from './infrastructure/local/fileApplicationConfiguration'
-import type { ConfigAppliedListeners } from '@/platform/configuration/configAppliedListeners'
-import { configureLogger } from '@/platform/logging/logger'
 
 // RFC-346 — bootstrap-only System Operations composition.
 
@@ -153,7 +139,6 @@ import { pruneLocalBackups } from './infrastructure/local/localBackupPrune'
 import { createSystemOperationDescriptors } from './application/operationDescriptors'
 import type { SystemOperationCommands } from './application/systemOperationPorts'
 
-export { readDatabaseSchemaUpgradeGeneration } from './infrastructure/databaseMigrationCoordinator'
 export {
   createDatabaseMigrationDaemonAdmission,
   type DatabaseMigrationDaemonAdmission,
@@ -315,20 +300,6 @@ export function composeSystemOperations(deps: {
       localBackups: backups,
     },
   })
-}
-
-/** Provider-aware bootstrap entrypoint. The selected provider owns physical
- * backup/restore mechanics; System Operations keeps transport/application
- * descriptors and restore-artifact ingress unchanged. */
-export function composeSystemOperationsWithRecoveryAdapter(deps: {
-  readonly adapter: SystemOperationsRecoveryAdapter
-  readonly appHome?: string
-}): SystemOperationsModule {
-  const appHome = deps.appHome ?? Paths.root
-  const artifacts = createRestoreArtifactIngress({
-    uploadRoot: join(appHome, '.restore-upload'),
-  })
-  return composeSystemOperationsWithArtifacts({ artifacts, adapter: deps.adapter })
 }
 
 /** Compose the full PostgreSQL administration surface against the already
@@ -668,38 +639,6 @@ function composeSystemOperationsWithArtifacts(deps: {
     localContext: Object.freeze({}) as LocalSystemOperationContext,
     scheduledBackup: () => deps.adapter.scheduledBackup(),
   })
-}
-
-export function composeApplicationConfiguration(deps: ApplicationConfigurationDependencies) {
-  return createApplicationConfiguration(deps)
-}
-
-export function composeFileApplicationConfiguration(
-  input: Omit<Parameters<typeof composeApplicationConfiguration>[0], 'persistence' | 'applied'> & {
-    readonly configPath: string
-    /** RFC-536: the listeners saving notifies (the caller's own set). */
-    readonly listeners: Pick<ConfigAppliedListeners, 'notify'>
-  },
-) {
-  const { configPath, listeners, ...deps } = input
-  const persistence: ApplicationConfigurationPersistencePort =
-    createFileApplicationConfiguration(configPath)
-  return composeApplicationConfiguration({
-    ...deps,
-    persistence,
-    applied: {
-      notify: (config) => listeners.notify(config),
-      setLogLevel: (level) => configureLogger({ level }),
-    },
-  })
-}
-
-/** Standalone configuration reads retain the file adapter's live-read semantics. */
-export function composeFileApplicationConfigurationQueries(
-  configPath: string,
-): ApplicationConfigurationQueries {
-  const persistence = createFileApplicationConfiguration(configPath)
-  return Object.freeze({ read: () => persistence.load() })
 }
 
 export { createResourceLimitAudit } from './infrastructure/resourceLimitAudit'

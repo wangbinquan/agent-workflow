@@ -13,7 +13,6 @@
 // (design §8.3 — resumeTask kicks the engine; leader picks it up as
 // new-content).
 
-import type { WorkgroupRuntimeConfig } from '@agent-workflow/shared'
 import type { Context, Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
 import type {
@@ -29,41 +28,6 @@ import { registerRoute } from '@/platform/http/routeRegistry'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import { jsonDocumentResponse } from '@/platform/http/jsonDocument'
 import { WORKGROUP_TASK_OPERATION_REFS } from './operationRefs'
-
-/** A room write may re-drive only a parked or interrupted task. */
-export function isWorkgroupKickResumable(status: string | undefined): boolean {
-  return status === 'awaiting_human' || status === 'interrupted'
-}
-
-/** Resolve human @mentions against the frozen task roster. */
-export function resolveMentions(
-  body: string,
-  config: WorkgroupRuntimeConfig,
-): Array<{ id: string; displayName: string }> {
-  const byName = new Map(config.members.map((member) => [member.displayName, member]))
-  const resolved = new Map<string, { id: string; displayName: string }>()
-  for (const match of body.matchAll(/@([^\s@,]+)/gu)) {
-    const member = byName.get(match[1] ?? '')
-    if (member !== undefined && !resolved.has(member.id)) {
-      resolved.set(member.id, { id: member.id, displayName: member.displayName })
-    }
-  }
-  return [...resolved.values()]
-}
-
-/**
- * 2026-07-21 —— 房间响应的 `pauseReason`：任务当前停在 awaiting_human 时读
- * workgroup_task_state.pause_reason（引擎在返回 awaiting_human 前写入，RFC-217
- * T2 出 JSON 槽），否则恒 null（读方门槛：陈值永不外泄，列无需清理）。纯函数
- * 导出供测试直锁——与 isWorkgroupKickResumable 同款先例。
- */
-export function resolveRoomPauseReason(
-  taskStatus: string,
-  pauseReason: string | null,
-): string | null {
-  if (taskStatus !== 'awaiting_human') return null
-  return pauseReason !== null && pauseReason.length > 0 ? pauseReason : null
-}
 
 export interface WorkgroupTaskRouteDependencies {
   readonly module: WorkgroupTaskRoomModule

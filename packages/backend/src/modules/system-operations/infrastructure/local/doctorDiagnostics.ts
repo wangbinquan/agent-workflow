@@ -32,7 +32,6 @@ import { statMetadataIsAuthoritative } from '@/platform/execution/local/fileTrus
 import type { Config } from '@agent-workflow/shared'
 import { composeFileDoctorConfigurationQueries } from '@/modules/system-operations/composition/doctorConfiguration'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
-import { quickCheckDbFile } from '@/platform/persistence/sqlite/integrity'
 import { countEmbeddedSqlMigrations, IS_EMBEDDED } from '@/platform/embedded/embeddedFiles'
 import {
   resolveDatabaseProviderRuntime,
@@ -310,24 +309,6 @@ export async function checkSealedCredentials(
     }
   } finally {
     db?.close()
-  }
-}
-
-/**
- * RFC-213 — read-only DB integrity check. Uses quickCheckDbFile, which opens the
- * DB using the shared WAL-sidecar rule and never issues source writes (a
- * corruption report must not mutate the diagnosed bytes). A corrupt DB FAILS doctor.
- */
-export function checkDbIntegrity(): CheckResult {
-  if (!existsSync(diagnosticSqlitePath())) {
-    return { name: 'db integrity', ok: true, message: '(no database yet)' }
-  }
-  const r = quickCheckDbFile(diagnosticSqlitePath())
-  if (r.ok) return { name: 'db integrity', ok: true, message: 'quick_check ok' }
-  return {
-    name: 'db integrity',
-    ok: false,
-    message: `CORRUPT (${r.errors.slice(0, 2).join('; ')}) — recover: agent-workflow restore <backup>`,
   }
 }
 

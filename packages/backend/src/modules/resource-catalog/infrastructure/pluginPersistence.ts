@@ -7,8 +7,7 @@ import {
 } from '@agent-workflow/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
-import type { ConflictError } from '@/platform/errors/domainErrors'
-import { ValidationError, staleConflictError } from '@/platform/errors/domainErrors'
+import { ValidationError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
 import type { PluginCreateRecord, PluginProjection } from '../application/plugins/ports'
 import type { PluginCatalogResource } from '../public/types'
@@ -81,31 +80,7 @@ export const pluginProjection: PluginProjection = Object.freeze({
   resourceOf: pluginCatalogResource,
 })
 
-export interface LegacyPluginInstallResult {
-  readonly sourceKind: PluginSourceKind
-  readonly cachedPath: string
-  readonly resolvedVersion: string | null
-}
-
-export interface LegacyPreparedPluginCreate {
-  readonly id: string
-  readonly parsed: {
-    readonly name: string
-    readonly spec: string
-    readonly options: Readonly<Record<string, unknown>>
-    readonly description: string
-    readonly enabled: boolean
-  }
-  readonly initialAcl: {
-    readonly ownerUserId: string | null
-    readonly visibility: 'private'
-    readonly aclRevision: 0
-  }
-  readonly install: LegacyPluginInstallResult
-  readonly now: number
-}
-
-export interface LegacyPluginPublishSet {
+interface PluginPublishSet {
   readonly spec: string
   readonly optionsJson: string
   readonly description: string
@@ -140,13 +115,6 @@ export function fullPluginRowWhere(db: object, row: PluginPersistenceRow) {
     eq(plugins.schemaVersion, row.schemaVersion),
     eq(plugins.createdAt, row.createdAt),
     eq(plugins.updatedAt, row.updatedAt),
-  )
-}
-
-function stalePluginError(id: string): ConflictError {
-  return staleConflictError(
-    'plugin',
-    `plugin '${id}' changed while the operation was running; reload and retry`,
   )
 }
 
@@ -195,44 +163,11 @@ export async function insertPluginRowInTx(
 export async function publishPluginRowInTx(
   tx: PersistenceTx,
   captured: PluginPersistenceRow,
-  set: LegacyPluginPublishSet,
+  set: PluginPublishSet,
 ): Promise<PluginPersistenceRow[]> {
   await assertHostedPluginPublicationInTx(tx, captured.id, set.cachedPath)
   const { plugins } = tablesOf(tx)
   return await tx.update(plugins).set(set).where(fullPluginRowWhere(tx, captured)).returning()
-}
-
-export async function commitLegacyPluginCreateInTx(
-  tx: PersistenceTx,
-  prepared: LegacyPreparedPluginCreate,
-): Promise<Plugin> {
-  const [created] = await insertPluginRowInTx(tx, {
-    id: prepared.id,
-    name: prepared.parsed.name,
-    spec: prepared.parsed.spec,
-    options: prepared.parsed.options,
-    description: prepared.parsed.description,
-    enabled: prepared.parsed.enabled,
-    ownerUserId: prepared.initialAcl.ownerUserId,
-    visibility: prepared.initialAcl.visibility,
-    aclRevision: prepared.initialAcl.aclRevision,
-    sourceKind: prepared.install.sourceKind,
-    cachedPath: prepared.install.cachedPath,
-    resolvedVersion: prepared.install.resolvedVersion,
-    now: prepared.now,
-  })
-  if (created === undefined) throw new Error('plugin disappeared during create publication')
-  return pluginFromPersistenceRow(created)
-}
-
-export async function commitLegacyPluginPublishInTx(
-  tx: PersistenceTx,
-  captured: PluginPersistenceRow,
-  set: LegacyPluginPublishSet,
-): Promise<Plugin> {
-  const [published] = await publishPluginRowInTx(tx, captured, set)
-  if (published === undefined) throw stalePluginError(captured.id)
-  return pluginFromPersistenceRow(published)
 }
 
 /**

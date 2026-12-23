@@ -11,21 +11,10 @@ import type { TaskReadSubject } from '../domain/taskSubject'
 export type { DirectTaskInitiator } from '../domain/taskLaunchOrigin'
 // RFC-480: the terminal workspace prune policy is a consumer-owned contract that integration implements; it moved here
 // from the retired `public/operations` (the registration itself is wired by bootstrap through `composition.ts`).
+export type { TerminalWorkspacePrunePolicy } from '../domain/terminalWorkspacePrune'
+export type { NodeRunPromptOperations } from '../application/ports/nodeRunPromptContent'
 export type {
-  TerminalWorkspacePruneDecision,
-  TerminalWorkspacePrunePolicy,
-} from '../domain/terminalWorkspacePrune'
-export type {
-  NodeRunPromptOperations,
-  PromptStorage,
-} from '../application/ports/nodeRunPromptContent'
-export type {
-  ArchivePortArtifactsResult,
-  PortArtifactArchiveNamespace,
-  PortArtifactArchiveRequest,
   PortArtifactOperations,
-  PortArtifactReadItem,
-  PortArtifactReadRequest,
   PortArtifactWorkspaceFile,
 } from '../application/ports/portArtifactContent'
 export type { TaskDeletionEffects } from '../application/ports/taskDeletionContentEffects'
@@ -44,10 +33,7 @@ export type { TaskArchiveContentBinding } from '../composition/taskArchiveMainte
  * 生命周期层自己那份。现在只有一份，在模块内，legacy 层按 exact public 合同消费它。
  */
 
-export type {
-  SourceTerminationFence,
-  SourceTerminationSnapshot,
-} from '@/modules/task-execution/domain/sourceTermination'
+export type { SourceTerminationSnapshot } from '@/modules/task-execution/domain/sourceTermination'
 
 /** RFC-486: the launch guard task-execution declares; integration's protected MR launch guard extends it. */
 export type { TaskLaunchGuard } from '@/modules/task-execution/application/ports/taskLaunchGuard'
@@ -274,33 +260,19 @@ export type { TaskRunSelectionReads } from '../application/ports/runSelection'
 export type { TaskNodeRunReads } from '../application/ports/nodeRunQueries'
 export type { TaskNodeOutputReads } from '../application/ports/nodeOutputQueries'
 export type { TaskGateQueries } from '../application/ports/taskGateQueries'
-export type { TaskDefinitionSubject, TaskSubject, TaskReadSubject } from '../domain/taskSubject'
 
 export type { TaskRepositoryCheckpoint } from '../domain/taskCheckpoint'
 export type { TaskRollbackCheckpointRun } from '../domain/taskCheckpointRollback'
 
-export type {
-  TaskWorkgroupConfig,
-  TaskWorkgroupLaunchConfig,
-  TaskWorkgroupRuntimeConfig,
-} from '@agent-workflow/shared'
+export type { TaskWorkgroupConfig } from '@agent-workflow/shared'
 
-export type { DerivedNodeRunRole, NodeRunRole, NodeRunSyntheticKind } from '../domain/nodeRunRole'
-export type {
-  NodeRunConfigView,
-  NodeRunIdentitySnapshot,
-  NodeRunInputView,
-  NodeRunResultView,
-  NodeRunRuntimeStateView,
-} from '../domain/nodeRunSnapshot'
+export type { NodeRunRole, NodeRunSyntheticKind } from '../domain/nodeRunRole'
 
 // RFC-730 (RFC-294 W4-E5 step one): workspace-insight's one read of a task — the purpose snapshot that replaced the
 // code-workspace queries (`TaskCodeWorkspaceQueries`, retired), the worktree locator and the call-graph read model.
 export type {
   TaskInsightNarrativeSubject,
-  TaskInsightNodeIntent,
   TaskInsightNodeRun,
-  TaskInsightRepository,
   TaskInsightSnapshot,
   TaskInsightSnapshotInclude,
   TaskInsightSnapshotQuery,
@@ -323,7 +295,6 @@ export type {
 } from '../application/ports/taskDagCollaborationOperations'
 
 export { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
-export type { NodeRunMintGeneration } from '../application/nodeRunMintIdentity'
 
 // RFC-434: the `/api/tasks` route face, folded in from the former non-exact `public/taskRoutes`.
 /** Provider-neutral filters accepted by the classic task-list HTTP surface. */

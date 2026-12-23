@@ -21,7 +21,8 @@ import {
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createSqliteCapabilities } from '@/platform/persistence/capabilities'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { runSqliteWalCheckpointTick } from '@/platform/persistence/sqlite/systemMaintenanceOperations'
+import { startCheckpointBeat } from './helpers/maintenanceCheckpointBeat'
+import { withScopedSpy } from './helpers/scopedSpy'
 import { describeEachProvider } from './helpers/eachProvider'
 import { mutableSingletons } from './architecture/architectureReport'
 import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
@@ -181,12 +182,6 @@ function deferred(): {
   })
   return { promise, resolve: resolvePromise, reject: rejectPromise }
 }
-const checkpoints: string[] = []
-function fakeDatabase(name: string): Parameters<typeof runSqliteWalCheckpointTick>[0] {
-  return {
-    $client: { exec: () => checkpoints.push(name) },
-  } as unknown as Parameters<typeof runSqliteWalCheckpointTick>[0]
-}
 
 describe('RFC-539 ② 随句柄走的行为', () => {
   test('只在 track 期间在途；抛错也撤销；并发的两次都撤完才不在途', async () => {
@@ -206,17 +201,19 @@ describe('RFC-539 ② 随句柄走的行为', () => {
   })
 
   test('checkpoint 一拍在自己的库有快照时跳过，别的库有快照时照常', async () => {
-    checkpoints.length = 0
+    // RFC-735: the look the daemon's maintenance service takes, one service per database.
     const mine = createFileSnapshotTracker()
     const other = createFileSnapshotTracker()
+    const mineBeat = await withScopedSpy((spies) => startCheckpointBeat(mine.inFlight, spies))
+    const otherBeat = await withScopedSpy((spies) => startCheckpointBeat(other.inFlight, spies))
     const running = deferred()
     const snapshot = other.track(() => running.promise)
-    expect(runSqliteWalCheckpointTick(fakeDatabase('mine'), mine)).toBe('checkpointed')
-    expect(runSqliteWalCheckpointTick(fakeDatabase('other'), other)).toBe('skipped-snapshot')
+    expect(await mineBeat.look()).toBe('queued')
+    expect(await otherBeat.look()).toBe('skipped')
     running.resolve()
     await snapshot
-    expect(runSqliteWalCheckpointTick(fakeDatabase('other'), other)).toBe('checkpointed')
-    expect(checkpoints).toEqual(['mine', 'other'])
+    expect(await otherBeat.look()).toBe('queued')
+    await Promise.all([mineBeat.stop(), otherBeat.stop()])
   })
 
   test('两个库各一份；派生句柄与客户端共用；没有句柄上下文的对象取不到', async () => {

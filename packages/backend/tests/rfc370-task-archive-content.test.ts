@@ -1,5 +1,9 @@
-import { readTaskArchive } from '@/modules/task-execution/infrastructure/taskArchiveWire'
-import { createTaskArchiveTextSource } from './helpers/taskArchiveTextSource'
+import type { TaskArchiveV3Manifest } from '@/platform/contracts/taskArchive'
+import { sha256Hex } from '@/platform/contracts/hash'
+import {
+  taskArchiveManifestDigest,
+  taskArchiveV3Sections,
+} from '@/modules/task-execution/infrastructure/taskArchiveWire'
 import { databaseTransactionIsActive } from '@/platform/persistence/databaseTransaction'
 import { o2Ports } from './helpers/o2Closure'
 // RFC-370 A2: content ACKs must precede archive finalization; recovery uses the same claim.
@@ -17,7 +21,6 @@ import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TaskArchiveContentPort } from '@/modules/task-execution/application/ports/taskArchiveContent'
 import { createDrizzleTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/taskArchiveMaintenance'
-import { createTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/providerRuntime'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { describeEachProvider } from './helpers/eachProvider'
 import { seedCompleteStatisticsCoverage } from './helpers/statisticsCoverage'
@@ -198,6 +201,24 @@ async function taskExists(db: PersistenceDb) {
   )
 }
 
+/** The archive as it lies on disk: the manifest's digest, its sections, and each listed table's rows and digest. */
+function writtenManifest(files: ReadonlyMap<string, string>): TaskArchiveV3Manifest {
+  const manifest = JSON.parse(files.get(`${FINAL}/manifest.json`)!) as TaskArchiveV3Manifest
+  const { digest, ...covered } = manifest
+  expect(digest).toBe(taskArchiveManifestDigest(covered))
+  expect(JSON.stringify(manifest.sections)).toBe(JSON.stringify(taskArchiveV3Sections()))
+  for (const table of Object.values(manifest.sections).flatMap((section) => section.tables)) {
+    const text = files.get(`${FINAL}/db/${table}.jsonl`)
+    if (text === undefined) throw new Error(`the archive has no file for ${table}`)
+    expect([table, text.split('\n').filter((line) => line !== '').length]).toEqual([
+      table,
+      manifest.rows[table]!,
+    ])
+    expect([table, sha256Hex(text)]).toEqual([table, manifest.tableDigests[table]!])
+  }
+  return manifest
+}
+
 function runSweep(db: PersistenceDb, content: TaskArchiveContentPort) {
   return createDrizzleTaskArchiveMaintenanceCommand(
     db,
@@ -210,7 +231,7 @@ function runSweep(db: PersistenceDb, content: TaskArchiveContentPort) {
 }
 
 describeEachProvider('RFC-370 selected archive content', (harness) => {
-  test('v3 reads every owner section in the same snapshot and exports all three rosters', async () => {
+  test('every owner section is read in the same snapshot and all three rosters are exported', async () => {
     await seedTask(harness.db)
     const store = memoryContent()
     const reader = o2Ports(harness.db).collaborationReads.archive
@@ -246,22 +267,13 @@ describeEachProvider('RFC-370 selected archive content', (harness) => {
     // (`databaseTransactionIsActive` is true for both inside the callback). PostgreSQL tells them apart; on SQLite the
     // transaction handle is the database object itself.
     expect(recoveryHandle).toBe(snapshotTx)
-    const view = await readTaskArchive(
-      createTaskArchiveTextSource({
-        directory: FINAL,
-        resolve: (a, b) => `${a}/${b}`,
-        exists: async (p) => store.files.has(p),
-        readText: async (p) => store.files.get(p)!,
-      }),
-    )
-    expect(view.manifest.schemaVersion).toBe(3)
-    if (view.manifest.schemaVersion === 3) {
-      expect(view.manifest.sections.task.owner).toBe('T')
-      expect(view.manifest.sections.nodeRuns.owner).toBe('N')
-      expect(view.manifest.sections.collaboration.owner).toBe('C')
-      expect(view.manifest.rows.task_definitions).toBe(1)
-      expect(view.manifest.rows.clarify_disposition_evidence).toBe(0)
-    }
+    const manifest = writtenManifest(store.files)
+    expect(manifest.schemaVersion).toBe(3)
+    expect(manifest.sections.task.owner).toBe('T')
+    expect(manifest.sections.nodeRuns.owner).toBe('N')
+    expect(manifest.sections.collaboration.owner).toBe('C')
+    expect(manifest.rows.task_definitions).toBe(1)
+    expect(manifest.rows.clarify_disposition_evidence).toBe(0)
   })
 
   for (const [operation, reference] of [
@@ -551,7 +563,7 @@ describeEachProvider('RFC-370 bound archive command roots', (harness) => {
     await seedTask(harness.db)
     const store = memoryContent()
     const locations = { ...OPTIONS }
-    const command = createTaskArchiveMaintenanceCommand(
+    const command = createDrizzleTaskArchiveMaintenanceCommand(
       harness.db,
       o2Ports(harness.db).collaborationReads.archive,
       o2Ports(harness.db).recoveryEvents,
@@ -598,7 +610,7 @@ describeEachProvider('RFC-370 bound archive command roots', (harness) => {
   test('bound manual command keeps actor, explicit retention and audit timestamp', async () => {
     await seedTask(harness.db)
     const store = memoryContent()
-    const command = createTaskArchiveMaintenanceCommand(
+    const command = createDrizzleTaskArchiveMaintenanceCommand(
       harness.db,
       o2Ports(harness.db).collaborationReads.archive,
       o2Ports(harness.db).recoveryEvents,
@@ -634,7 +646,7 @@ describeEachProvider('RFC-370 bound archive command roots', (harness) => {
       },
     })
     store.makeDirectory(`${TEMPORARY}/db`)
-    const command = createTaskArchiveMaintenanceCommand(
+    const command = createDrizzleTaskArchiveMaintenanceCommand(
       harness.db,
       o2Ports(harness.db).collaborationReads.archive,
       o2Ports(harness.db).recoveryEvents,
@@ -673,7 +685,7 @@ describeEachProvider('RFC-370 bound archive command roots', (harness) => {
         if (operation === 'exists') throw failure
       },
     })
-    const command = createTaskArchiveMaintenanceCommand(
+    const command = createDrizzleTaskArchiveMaintenanceCommand(
       harness.db,
       o2Ports(harness.db).collaborationReads.archive,
       o2Ports(harness.db).recoveryEvents,

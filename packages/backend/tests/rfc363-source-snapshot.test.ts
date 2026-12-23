@@ -16,14 +16,20 @@ import { createIdentityAccessRuntime } from '@/modules/identity-access/compositi
 import { trustedContextMetadata } from '@/modules/identity-access/application/operationContext'
 import { repositoryPreparationRevision } from '@/modules/source-control/domain/repositoryPreparationFacts'
 import { createPublicRepositorySourceSeal } from '@/modules/source-control/infrastructure/publicRepositorySourceSeal'
-import {
-  createRepositoryLaunchSnapshotInTx,
-  readRepositoryPreparationFacts,
-} from '@/modules/source-control/infrastructure/repositoryLaunchSnapshot'
+import { createRepositoryLaunchSnapshotInTx } from '@/modules/source-control/infrastructure/repositoryLaunchSnapshot'
+import { createRepositoryPreparationJournal } from '@/modules/source-control/infrastructure/repositoryPreparationJournal'
+import { readRepositoryPreparationFactsFromJournal } from '@/modules/source-control/application/repositoryLaunchSnapshot'
 import type { FrozenRepositoryPreparationRef } from '@/modules/source-control/public/types'
 import { describeEachProvider } from './helpers/eachProvider'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+
+/** What the preparation step reads after a restart (`application/repositoryPreparation.ts`). */
+const preparationFacts = (
+  db: Parameters<typeof createRepositoryPreparationJournal>[0],
+  reference: FrozenRepositoryPreparationRef,
+) => readRepositoryPreparationFactsFromJournal(createRepositoryPreparationJournal(db), reference)
+
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -126,13 +132,11 @@ describeEachProvider('RFC-363 durable source facts', (harness) => {
           repository: await owner.currentRepository(f.repository.id),
           base: 'release',
         })
-        expect((await readRepositoryPreparationFacts(tx, captured)).layout.repos[0]?.ref).toBe(
-          'release',
-        )
+        expect((await preparationFacts(tx, captured)).layout.repos[0]?.ref).toBe('release')
         throw new Error('rollback')
       }),
     ).rejects.toThrow('rollback')
-    await expect(readRepositoryPreparationFacts(harness.db, captured!)).rejects.toMatchObject({
+    await expect(preparationFacts(harness.db, captured!)).rejects.toMatchObject({
       code: 'repository-snapshot-unavailable',
     })
     await expect(escaped!.currentRepository(f.repository.id)).rejects.toThrow(
@@ -176,7 +180,7 @@ describeEachProvider('RFC-363 durable source facts', (harness) => {
         group: { id: root, version: 1 },
       }),
     )
-    const frozen = await readRepositoryPreparationFacts(harness.db, reference)
+    const frozen = await preparationFacts(harness.db, reference)
     expect(frozen.groups.map((group) => group.id).sort()).toEqual([root, child, empty].sort())
     expect(frozen.layout.repos[0]).toMatchObject({
       mountPath: 'code',
@@ -197,14 +201,14 @@ describeEachProvider('RFC-363 durable source facts', (harness) => {
       .update(cachedRepos)
       .set({ defaultBranch: 'changed-default' })
       .where(eq(cachedRepos.id, f.repository.id))
-    expect(await readRepositoryPreparationFacts(harness.db, reference)).toEqual(frozen)
+    expect(await preparationFacts(harness.db, reference)).toEqual(frozen)
     const next = await f.scope((owner) =>
       owner.participant.resolveAuthorized(f.identity.authority, {
         kind: 'repository-group',
         group: { id: root, version: 1 },
       }),
     )
-    const current = await readRepositoryPreparationFacts(harness.db, next)
+    const current = await preparationFacts(harness.db, next)
     expect(current.layout.repos[0]?.ref).toBe('other')
     expect(current.groups.find((group) => group.id === child)?.version).toBe(2)
   })
@@ -228,7 +232,7 @@ describeEachProvider('RFC-363 durable source facts', (harness) => {
         group: { id: 'root', version: 1 },
       }),
     )
-    const original = await readRepositoryPreparationFacts(harness.db, frozen)
+    const original = await preparationFacts(harness.db, frozen)
     const noise = Array.from({ length: 100 }, (_, i) => `unrelated-${i}`)
     await harness.db
       .insert(repoGroups)
@@ -290,7 +294,7 @@ describeEachProvider('RFC-363 durable source facts', (harness) => {
         recording.stop()
       }
     })
-    expect(await readRepositoryPreparationFacts(harness.db, next)).toEqual(original)
+    expect(await preparationFacts(harness.db, next)).toEqual(original)
     expect(original.groups.map((group) => group.id)).toEqual(['empty', 'root'])
     expect(original.layout.nodes.map((node) => node.path)).toContain('docs/notes')
     await expect(f.scope((owner) => owner.currentGroup('missing'))).rejects.toMatchObject({
@@ -349,9 +353,7 @@ describeEachProvider('RFC-363 durable source facts', (harness) => {
         source: reference,
       }),
     )
-    expect((await readRepositoryPreparationFacts(harness.db, frozen)).layout.repos[0]?.ref).toBe(
-      'release',
-    )
+    expect((await preparationFacts(harness.db, frozen)).layout.repos[0]?.ref).toBe('release')
     expect(existsSync(input.appHome)).toBe(false)
     expect(await readTaskFixtures(harness.db)).toEqual([])
   })

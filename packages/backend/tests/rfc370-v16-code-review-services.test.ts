@@ -31,11 +31,11 @@ import type {
   StructuralDiffArtifactKey,
 } from '@/modules/workspace-insight/application/ports/codeReviewArtifacts'
 import type {
-  RepositoryPresence,
   RepositoryRevisionContentFactory,
   RevisionFileRead,
   WorktreeFileRead,
 } from '@/modules/source-control/public/participants'
+import type { RepositoryPresence } from '@/modules/source-control/application/ports/repositoryRevisionContent'
 import type { WorkspaceContentSnapshotRef } from '@/modules/source-control/public/types'
 import { getTaskStructuralDiff } from '@/modules/workspace-insight/application/structuralDiff/taskStructuralDiff'
 import { getTaskFileContent } from '@/modules/workspace-insight/application/fileContent'
@@ -47,7 +47,7 @@ import {
   createChangeNarrativeState,
   getChangeNarrativeStatus,
 } from '@/modules/workspace-insight/application/changeNarrative'
-import { composeStructuralDeepIndexing } from '@/modules/workspace-insight/composition'
+import { composeStructuralDeepIndexing } from '@/modules/workspace-insight/composition/structuralDeepIndexing'
 
 const TASK = '01V16CODEREVIEWSERVICES000'
 // RFC-453: the deep indexing is a required code-review read; hosted content never reaches it here.

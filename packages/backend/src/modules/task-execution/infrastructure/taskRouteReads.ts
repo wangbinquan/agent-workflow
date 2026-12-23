@@ -234,13 +234,6 @@ async function taskProjection(source: WorkflowReadSource, row: TaskRow): Promise
  * RFC-359 AC-1（plan §5hn 之后的盘点，第 3 刀）—— `GET /api/tasks/:id` 的行投影，
  * 两个引擎共用一份。等价性由 `rfc359-w7-task-route-conformance` 的 A1 / A2 作证。
  */
-export async function loadTaskProjection(
-  source: WorkflowReadSource,
-  taskId: string,
-): Promise<Task | null> {
-  return await loadTask(source, taskId)
-}
-
 export async function loadTask(source: WorkflowReadSource, taskId: string): Promise<Task | null> {
   const db = source.db
   const { tasks } = tablesOf(db)
@@ -503,7 +496,6 @@ export async function taskListSummariesProjection(
   )
 }
 
-/** RFC-359 AC-1（同上）—— `GET /api/tasks?include_owner=true` 的行投影，两个引擎共用一份。 */
 /** RFC-567: the list projections also take Resource Catalog's workflow name fragment (RFC-676: and Collaboration's member
  * task ids subquery). */
 type TaskListItemsDependencies = Readonly<{
@@ -513,13 +505,7 @@ type TaskListItemsDependencies = Readonly<{
   memberTaskIds: TaskMembershipSubquery
 }>
 
-export async function taskListItemsProjection(
-  dependencies: TaskListItemsDependencies,
-  filters: TaskRouteListFilters,
-): Promise<readonly TaskListItem[]> {
-  return await listItems(dependencies, filters)
-}
-
+/** RFC-359 AC-1（同上）—— `GET /api/tasks?include_owner=true` 的行投影，两个引擎共用一份。 */
 export async function listItems(
   dependencies: TaskListItemsDependencies,
   filters: TaskRouteListFilters,

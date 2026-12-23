@@ -34,10 +34,8 @@ import {
 } from './helpers/rfc368ReactionFixture'
 import type { ReactionArtifactPersistence } from '@/modules/digital-employee/application/ports/reactionArtifacts'
 import { composeReactionArtifactPorts } from '@/modules/digital-employee/composition/reactionArtifacts'
-import type {
-  ReactionDiagnosticsRef,
-  ReactionRetryFeedbackRef,
-} from '@/modules/digital-employee/composition/required-ports'
+import type { ReactionDiagnosticsRef } from '@/modules/digital-employee/composition/required-ports'
+import type { ReactionRetryFeedbackRef } from '@/modules/digital-employee/domain/reactionExecutionRequest'
 import { sanitizeReactionText } from '@/modules/digital-employee/domain/reactionArtifacts'
 import { createReactionArtifactPersistence } from '@/modules/digital-employee/infrastructure/reactionArtifactStore'
 

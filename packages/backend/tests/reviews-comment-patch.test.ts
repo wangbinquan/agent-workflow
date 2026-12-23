@@ -2,8 +2,8 @@ import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBin
 import {
   databaseContentText,
   contentRowColumns,
-  inlineContentColumns,
 } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import { legacyContentRef } from '@/platform/content/contentRef'
 
 // Locks in RFC-009-T1: PATCH /api/reviews/:nodeRunId/comments/:commentId.

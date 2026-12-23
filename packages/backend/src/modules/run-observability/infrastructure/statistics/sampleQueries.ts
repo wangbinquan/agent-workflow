@@ -25,7 +25,6 @@ import {
 import type { MeasureSpec } from '../../domain/process/measures'
 import {
   SAMPLE_STATUSES,
-  type PartRestriction,
   type SampleGroupMeta,
   type SampleQuery,
   type SampleResult,
@@ -1570,5 +1569,3 @@ export async function querySamples(db: PersistenceDb, query: SampleQuery): Promi
 
 /** Exposed for tests and for the stage/misc queries: which rows a restriction keeps. */
 export const sampleSqlInternals = { planOf, kept, newestSlicePerGroup }
-
-export type { PartRestriction }

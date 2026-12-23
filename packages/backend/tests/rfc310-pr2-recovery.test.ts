@@ -10,11 +10,6 @@ import type { ReconcileDeps } from '../src/modules/development-automation/applic
 import { runMissionReconcile } from '../src/modules/development-automation/application/missionReconciler'
 import { cancelMission } from '../src/modules/development-automation/application/commands/launchMission'
 import {
-  evaluateWake,
-  nextAttemptOrdinal,
-  type DeferredWakeRow,
-} from '../src/modules/development-automation/domain/deferredWake'
-import {
   listFencedMissionIds,
   listPreparedEffectRows,
   missionEpochsOf,
@@ -139,17 +134,24 @@ describeEachProvider('rfc310 pr2 recovery', (harness) => {
   test('due wakes fire (ordinal preserved) and drive an ordinary reconcile', async () => {
     const f = await buildPr2Fixture(harness.db)
     const missionId = await f.launch('idem-wake-1')
-    const wakeId = ulid()
-    await f.store.armWake({
-      id: wakeId,
-      missionId,
-      decisionId: ulid(),
-      reason: 'test-backoff',
-      resumeAt: Date.now() - 1_000,
-      wakeSources: ['timer'],
-      attemptOrdinal: 4,
-      now: Date.now(),
-    })
+    const due = ulid()
+    const later = ulid()
+    const external = ulid()
+    for (const [decisionId, resumeAt] of [
+      [due, Date.now() - 1_000],
+      [later, Date.now() + 600_000],
+      [external, null],
+    ] as const)
+      await f.store.armWake({
+        id: ulid(),
+        missionId,
+        decisionId,
+        reason: 'test-backoff',
+        resumeAt,
+        wakeSources: ['timer'],
+        attemptOrdinal: 4,
+        now: Date.now(),
+      })
 
     // RFC-603: every port is wired, so the woken mission collects facts and drives on to its action launch (the fake
     // launcher's pending execution is the async boundary).
@@ -166,37 +168,19 @@ describeEachProvider('rfc310 pr2 recovery', (harness) => {
     )
     expect(report.firedWakes).toBe(1)
     expect(await f.store.listDueWakes(Date.now())).toHaveLength(0)
+    // Fired once, with the ordinal it was armed with; a wait that is not due yet and one without a time stay armed.
+    for (const [decisionId, state] of [
+      [due, 'fired'],
+      [later, 'armed'],
+      [external, 'armed'],
+    ] as const)
+      expect(await f.store.getWake(missionId, decisionId)).toMatchObject({
+        state,
+        attemptOrdinal: 4,
+      })
     // reconcile 正常跑过（decision 落库、事实已采集）。
     const mission = (await f.store.getMission(missionId))!
     expect(mission.readinessJson).not.toBeNull()
-  })
-
-  test('domain wake semantics: early external wake fires without resetting the ordinal', () => {
-    const row: DeferredWakeRow = {
-      missionId: 'm',
-      decisionId: 'd',
-      reason: 'pipeline-backoff',
-      resumeAt: Date.now() + 60_000,
-      wakeSources: ['pipeline', 'manual'],
-      attemptOrdinal: 3,
-      state: 'armed',
-    }
-    expect(evaluateWake(row, { kind: 'timer', now: Date.now() })).toEqual({
-      fire: false,
-      code: 'not-due',
-    })
-    expect(evaluateWake(row, { kind: 'external', source: 'webhook' })).toEqual({
-      fire: false,
-      code: 'source-not-subscribed',
-    })
-    expect(evaluateWake(row, { kind: 'external', source: 'pipeline' })).toEqual({
-      fire: true,
-      early: true,
-    })
-    expect(nextAttemptOrdinal(row)).toBe(4)
-    expect(
-      evaluateWake({ ...row, state: 'fired' }, { kind: 'external', source: 'manual' }),
-    ).toEqual({ fire: false, code: 'not-armed' })
   })
 
   test('reconcile on a fenced mission goes through the same settle path as recovery', async () => {

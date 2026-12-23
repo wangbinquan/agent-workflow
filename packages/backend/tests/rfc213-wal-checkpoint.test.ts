@@ -1,8 +1,9 @@
 // RFC-213 PR-4 G4c — WAL checkpoint discipline.
 //
-// checkpointWal folds the -wal into db.sqlite and truncates it, bounding -wal
-// growth. MUTATION CHECK (manually verified): change TRUNCATE to PASSIVE in
-// checkpointWal → the -wal file is not truncated → the shrink assertion reds.
+// checkpointSqliteWal (the maintenance Worker's storage job) folds the -wal into
+// db.sqlite and truncates it, bounding -wal growth. MUTATION CHECK (RFC-735):
+// change TRUNCATE to PASSIVE there → the -wal file is not truncated → the shrink
+// assertion reds.
 
 import { workflowFixture } from './helpers/model'
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -14,7 +15,7 @@ import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { openDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
-import { checkpointWal } from '../src/platform/background/providerBackupScheduler'
+import { checkpointSqliteWal } from '../src/platform/persistence/sqlite/systemMaintenanceOperations'
 
 const tmps: string[] = []
 function tmp(): string {
@@ -26,7 +27,7 @@ afterEach(() => {
   for (const d of tmps.splice(0)) removeTempDirSync(d)
 })
 
-describe('RFC-213 checkpointWal', () => {
+describe('RFC-213 WAL checkpoint', () => {
   test('truncates a grown -wal', async () => {
     const dbPath = join(tmp(), 'db.sqlite')
     const db: DbClient = openDb({ path: dbPath })
@@ -41,7 +42,7 @@ describe('RFC-213 checkpointWal', () => {
     const before = statSync(`${dbPath}-wal`).size
     expect(before).toBeGreaterThan(0)
 
-    checkpointWal(db)
+    checkpointSqliteWal(db)
 
     const after = statSync(`${dbPath}-wal`).size
     expect(after).toBeLessThan(before)

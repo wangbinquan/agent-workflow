@@ -17,8 +17,8 @@ import { join } from 'node:path'
 import type { SystemAgentSpawnContext } from '@/modules/runtime-management/infrastructure/drivers/types'
 import { emptyDeclaredManifest } from '@agent-workflow/shared'
 import { createLogger } from '@/platform/logging/logger'
-import { assembleOpencodePersonaSpawn } from '../src/modules/runtime-management/infrastructure/drivers/opencode/driver'
-import { assembleClaudePersonaSpawn } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/driver'
+import { assembleOpencodePersonaSpawn } from '../src/modules/runtime-management/infrastructure/local/opencodeAgentMaterial'
+import { assembleClaudePersonaSpawn } from '../src/modules/runtime-management/infrastructure/local/claudeAgentMaterial'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
 

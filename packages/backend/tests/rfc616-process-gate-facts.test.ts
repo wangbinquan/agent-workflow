@@ -44,10 +44,8 @@ import { dispatchReviewNode } from './helpers/reviewUseCases'
 import { addReviewComment, setDocumentSelection } from './helpers/reviewUseCases'
 import { createReviewDecisionCommand } from '@/modules/collaboration/infrastructure/reviewDecisionCommand'
 import { legacyContentRef } from '@/platform/content/contentRef'
-import {
-  contentRowColumns,
-  inlineContentColumns,
-} from '@/platform/content/infrastructure/contentStore'
+import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import {
   PROCESS_FACT_ID_BATCH,
   type ProcessTaskGateRoundRow,

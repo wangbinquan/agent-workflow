@@ -2,7 +2,6 @@
 import { describe, expect, test } from 'bun:test'
 import { encodeRunSlot, type RunSlot } from '@/modules/task-execution/domain/runSelection/slots'
 import {
-  RUN_SLOT_KEY_VERSION,
   decodeCanonicalRunSlot,
   encodeCanonicalRunSlot,
 } from '@/modules/task-execution/domain/runSelection/slotKey'
@@ -68,7 +67,6 @@ function mint(slot: RunSlot): NodeRunMintSlotFacts {
 
 describe('RFC-395 N-domain canonical slot codec', () => {
   test.each(examples)('pins rs1 bytes and mint agreement: %j', (slot, encoded) => {
-    expect(RUN_SLOT_KEY_VERSION).toBe('rs1')
     expect(encodeCanonicalRunSlot(slot)).toBe(encoded)
     expect(encodeRunSlot(slot)).toBe(encoded)
     expect(decodeCanonicalRunSlot(encoded)).toEqual(slot)

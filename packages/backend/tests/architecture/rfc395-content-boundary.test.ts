@@ -176,7 +176,6 @@ test('target content adapters never reintroduce text-encoded skill bytes or the 
   )
   expect(boot).toContain('recoverSkillOperations(input.db, selected, SKILL_OP_RECOVERY_REGISTRY)')
   expect(boot).not.toContain('runSkillIdentityMigrationBarrier')
-  expect(boot).not.toContain('backfillLegacySkillVersions')
   const versions = readFileSync(
     resolve(
       import.meta.dir,

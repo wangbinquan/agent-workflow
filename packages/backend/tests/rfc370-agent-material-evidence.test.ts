@@ -10,19 +10,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentSessionCaptureRequest } from '../src/modules/runtime-management/application/ports/agentMaterialEvidence'
 import type { RuntimeUsageMeter } from '../src/modules/runtime-management/public/participants'
-import type {
-  NativeAgentMaterialEvidenceHooks,
-  NativeAgentMaterialEvidenceScope,
+import {
+  createLocalAgentMaterialEvidence,
+  type NativeAgentMaterialEvidenceHooks,
+  type NativeAgentMaterialEvidenceScope,
 } from '../src/modules/runtime-management/infrastructure/local/agentMaterialEvidence'
 // RFC-492: the capture event is no longer offered by runtime-management's public (only the driver family read it).
 import type {
   RuntimeSessionCaptureEvent,
   RuntimeSessionCapturePersistence,
 } from '../src/modules/runtime-management/application/ports/runtimeSessionCapturePersistence'
-import {
-  getRuntimeDriver,
-  bindNativeAgentMaterialEvidence,
-} from '../src/modules/runtime-management/infrastructure/drivers'
+import { getRuntimeDriver } from '../src/modules/runtime-management/infrastructure/drivers'
 import { cwdSlug } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/sessionCapture'
 import { NOOP_HANDLE } from '../src/modules/runtime-management/infrastructure/drivers/opencode/subagentLiveCapture'
 import type {
@@ -57,11 +55,14 @@ describe('RFC-370 selected material evidence', () => {
     const unavailable = () => {
       throw new Error('unsupported capability read physical scope')
     }
-    const evidence = bindNativeAgentMaterialEvidence(hooks, {
-      environment: unavailable,
-      runContent: unavailable,
-      sessionLocation: unavailable,
-      liveLocation: unavailable,
+    const evidence = createLocalAgentMaterialEvidence({
+      hooks,
+      scope: {
+        environment: unavailable,
+        runContent: unavailable,
+        sessionLocation: unavailable,
+        liveLocation: unavailable,
+      },
     })
     expect(methodReads).toBe(0)
     expect(evidence.prepareUsageMeter).toBeUndefined()
@@ -98,7 +99,7 @@ describe('RFC-370 selected material evidence', () => {
         return meter
       },
     }
-    const evidence = bindNativeAgentMaterialEvidence(hooks, selectedScope)
+    const evidence = createLocalAgentMaterialEvidence({ hooks, scope: selectedScope })
     currentEnv = { HOME: '/after-wrap' }
     expect(evidence.prepareUsageMeter!({ resumed: true, configuredModel: 'p/m' })).toBe(meter)
     expect(seen).toEqual([{ resumed: true, configuredModel: 'p/m', env: currentEnv }])
@@ -131,9 +132,12 @@ describe('RFC-370 selected material evidence', () => {
       configDirName: '.native',
       opencodeDbPath: '/private-fixture.db',
     })
-    const evidence = bindNativeAgentMaterialEvidence(hooks, {
-      ...scope,
-      sessionLocation: () => location,
+    const evidence = createLocalAgentMaterialEvidence({
+      hooks,
+      scope: {
+        ...scope,
+        sessionLocation: () => location,
+      },
     })
     expect(evidence.captureSessions(request)).toBe(pending)
     await pending
@@ -174,7 +178,7 @@ describe('RFC-370 selected material evidence', () => {
         throw marker
       },
     }
-    const evidence = bindNativeAgentMaterialEvidence(hooks, scope)
+    const evidence = createLocalAgentMaterialEvidence({ hooks, scope })
     const returned = evidence.readInventory!({ nodeKind: 'agent-single' })
     expect(returned).toBe(pending)
     expect(await returned.catch((reason: unknown) => reason)).toBe(marker)
@@ -227,9 +231,12 @@ describe('RFC-370 selected material evidence', () => {
         return NOOP_HANDLE
       },
     }
-    const evidence = bindNativeAgentMaterialEvidence(hooks, {
-      ...scope,
-      liveLocation: () => Object.create({ opencodeDbPath: '/private-live.db' }),
+    const evidence = createLocalAgentMaterialEvidence({
+      hooks,
+      scope: {
+        ...scope,
+        liveLocation: () => Object.create({ opencodeDbPath: '/private-live.db' }),
+      },
     })
     expect(
       evidence.startLiveCapture!({
@@ -267,7 +274,7 @@ describe('RFC-370 selected material evidence', () => {
         received = input
       },
     }
-    const evidence = bindNativeAgentMaterialEvidence(hooks, scope)
+    const evidence = createLocalAgentMaterialEvidence({ hooks, scope })
     const live = evidence.startLiveCapture!({
       nodeRunId: 'n',
       taskId: 't',
@@ -322,7 +329,7 @@ describe('RFC-370 selected material evidence', () => {
         }
       },
     }
-    const evidence = bindNativeAgentMaterialEvidence(hooks, scope)
+    const evidence = createLocalAgentMaterialEvidence({ hooks, scope })
     expect(lookups).toBe(0)
     if (evidence.captureSessionsToSink !== undefined) {
       const returned = evidence.captureSessionsToSink(request)
@@ -336,7 +343,10 @@ describe('RFC-370 selected material evidence', () => {
   test('actual OpenCode rich inventory and final-event gates are unchanged; Claude absence stays absent', async () => {
     const root = mkdtempSync(join(tmpdir(), 'rfc370-evidence-inventory-'))
     const driver = getRuntimeDriver('opencode')
-    const evidence = bindNativeAgentMaterialEvidence(driver, { ...scope, runContent: () => root })
+    const evidence = createLocalAgentMaterialEvidence({
+      hooks: driver,
+      scope: { ...scope, runContent: () => root },
+    })
     try {
       scopedEnv.unset('OPENCODE_PURE')
       writeFileSync(
@@ -387,7 +397,10 @@ describe('RFC-370 selected material evidence', () => {
       expect(
         await evidence.drainFinalEvents!({ nodeKind: 'agent-single', freshRun: true }),
       ).toEqual([])
-      const claude = bindNativeAgentMaterialEvidence(getRuntimeDriver('claude-code'), scope)
+      const claude = createLocalAgentMaterialEvidence({
+        hooks: getRuntimeDriver('claude-code'),
+        scope,
+      })
       expect(claude.readInventory).toBeUndefined()
       expect(claude.drainFinalEvents).toBeUndefined()
       expect(claude.startLiveCapture).toBeUndefined()
@@ -423,13 +436,16 @@ describe('RFC-370 selected material evidence', () => {
         events.push(...input.events)
       },
     }
-    const evidence = bindNativeAgentMaterialEvidence(getRuntimeDriver('claude-code'), {
-      ...scope,
-      sessionLocation: () => ({
-        worktreePath: worktree,
-        configDirEnv: envName,
-        configDirName: '.custom-claude',
-      }),
+    const evidence = createLocalAgentMaterialEvidence({
+      hooks: getRuntimeDriver('claude-code'),
+      scope: {
+        ...scope,
+        sessionLocation: () => ({
+          worktreePath: worktree,
+          configDirEnv: envName,
+          configDirName: '.custom-claude',
+        }),
+      },
     })
     try {
       scopedEnv.set('AW_RFC370_EVIDENCE_CLAUDE_ROOT', config)
@@ -459,19 +475,19 @@ test('system evidence reads the prepared plan lazily and preserves later environ
   let plan: Pick<AgentSpawnPlan, 'env'> | null = null
   plan = { env: { SELECTED_PROFILE: 'prepared' } }
   const environments: Readonly<Record<string, string | undefined>>[] = []
-  const evidence = bindNativeAgentMaterialEvidence(
-    {
+  const evidence = createLocalAgentMaterialEvidence({
+    hooks: {
       captureSessions: async () => {},
       usageMeter(context) {
         environments.push(context.env!)
         return { observe: () => false, snapshot: () => ({ state: 'partial', models: [] }) }
       },
     },
-    {
+    scope: {
       ...scope,
       environment: () => plan!.env,
     },
-  )
+  })
   expect(environments).toEqual([])
   const finalEnvironment = { SELECTED_PROFILE: 'final' }
   plan.env = finalEnvironment

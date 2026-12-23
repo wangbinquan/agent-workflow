@@ -68,7 +68,8 @@ import {
   type LineageSlot,
 } from '@/modules/task-execution/domain/executionIntent'
 import { recoverInterruptedTaskDeletes } from '@/modules/task-execution/infrastructure/taskDeleteRecovery'
-import { createTaskExecutionContext } from '@/modules/task-execution/composition/sqliteTaskExecutionContext'
+import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
+import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createLocalEffectAttemptObserver } from '@/modules/task-execution/application/localEffectObserver'
 import { DrizzleTaskExecutionEffectPersistence } from '@/modules/task-execution/infrastructure/taskExecutionEffectPersistence'
 import { buildCodeHostRecoveryDescriptor } from '@/modules/task-execution/domain/codeHostRecovery'
@@ -405,15 +406,16 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
       const claim = await module.claim({ db: database, intentId: intent.intentId })
       module.claimGate.leave(claim.permit)
       const context = createTaskExecutionContext({
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        humanGateOpen: composeHumanGateOpenParticipantFactory(),
-        historyRestrictions: epoch2RuntimeTestPorts(database).historyRestrictions,
-        collaborationReads: o2Ports(database).collaborationReads,
-        activeUsers: o2Ports(database).memberAdmission.activeUsers,
-        recoveryEvents: o2Ports(database).recoveryEvents,
-        db: database,
         intentId: intent.intentId,
         token: claim.token,
+        persistence: createTaskExecutionPersistence(database, {
+          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+          humanGateOpen: composeHumanGateOpenParticipantFactory(),
+          historyRestrictions: epoch2RuntimeTestPorts(database).historyRestrictions,
+          collaborationReads: o2Ports(database).collaborationReads,
+          activeUsers: o2Ports(database).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(database).recoveryEvents,
+        }),
       })
       // RFC-359 W10：此前这里 import 的是 `infrastructure/sqliteLocalEffectObserver`——一份**零生产
       // 调用方**的同步孪生，于是这条判据锁的从来不是生产在跑的那份。改指中立实现（生产路径

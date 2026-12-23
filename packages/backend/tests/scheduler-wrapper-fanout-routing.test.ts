@@ -110,7 +110,7 @@ const fanoutStrategySrc = readFileSync(
   ),
   'utf8',
 )
-const nodeExecutorRegistrySrc = readFileSync(
+const wrapperDelegatingExecutorsSrc = readFileSync(
   resolve(
     import.meta.dirname,
     '..',
@@ -119,7 +119,7 @@ const nodeExecutorRegistrySrc = readFileSync(
     'task-execution',
     'engine',
     'node',
-    'nodeExecutorRegistry.ts',
+    'wrapperDelegatingNodeExecutors.ts',
   ),
   'utf8',
 )
@@ -148,7 +148,9 @@ describe('D.T2 — scheduler accepts wrapper-fanout kind', () => {
   })
 
   test("closed registry dispatches 'wrapper-fanout' through the W2-D delegation port", () => {
-    expect(nodeExecutorRegistrySrc).toContain("'wrapper-fanout': Object.freeze")
+    expect(wrapperDelegatingExecutorsSrc).toContain(
+      "'wrapper-fanout': new WrapperDelegatingNodeExecutor('wrapper-fanout', port, scopes)",
+    )
     expect(nodeExecutionCompositionSrc).toContain('wrapperRuntimeFactory(state)')
     expect(nodeExecutionCompositionSrc).not.toContain('composeWrapperRuntime')
     expect(wrapperRuntimeCompositionSrc).toContain("'wrapper-fanout': new FanoutStrategy")

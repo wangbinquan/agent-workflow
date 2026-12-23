@@ -9,8 +9,8 @@
 // 合一按**强侧抬齐**，五条差异逐条有实测来源
 // （`tests/rfc359-w8-package-skill-tree-conformance.test.ts` 在两个旧实现上先跑出来的红）：
 //
-//   ① **读权威快照、不读活动目录**（取 SQLite 侧）。`skillReadRoot` 在
-//      `versions/v{contentVersion}/files` 存在时读快照，这是 RFC-170 G1-1 定下的语义。
+//   ① **读权威快照、不读活动目录**（取 SQLite 侧）。`currentFileSkillReference` 在
+//      `versions/v{contentVersion}/files` 存在时给出快照，这是 RFC-170 G1-1 定下的语义。
 //      PostgreSQL 那份直读 `managed_path`（恒等于活动目录 `skills/{id}/files`），于是一个刚提交过
 //      新版本、活动目录里还留着半截内容的技能，两个引擎导出的包**字节不同**。
 //   ② **技能目录不是一个真目录就抛错**（取 PostgreSQL 侧）。SQLite 那份返回空文件表，导出照常

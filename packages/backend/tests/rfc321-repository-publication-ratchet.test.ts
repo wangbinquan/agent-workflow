@@ -430,10 +430,10 @@ describe('RFC-321 repository publication architecture ratchet', () => {
       'headers: headersFor(connection.provider, connection.token)',
     )
     expect(endpointDiscovery).not.toContain('RepositoryCredentialSubject')
-    expect(nodeMechanics).not.toContain('resolveCodeHostConnectionsFromKeyFile')
-    expect(developmentRest).not.toContain('resolveCodeHostConnectionsFromKeyFile')
+    expect(nodeMechanics).not.toContain('composeCodeHostConnections')
+    expect(developmentRest).not.toContain('composeCodeHostConnections')
     expect(integrationRest).not.toContain('RepositoryCredentialSubject')
-    expect(integrationRest).not.toContain('resolveCodeHostConnectionsFromKeyFile')
+    expect(integrationRest).not.toContain('composeCodeHostConnections')
     expect(reconcilerPorts).not.toContain('RepositoryCredentialSubject')
     expect(nodeMechanics).not.toContain('resolveRepositoryTransportCredentialsFromKeyFile')
     expect(developmentRest).not.toContain('resolveRepositoryTransportCredentialsFromKeyFile')

@@ -16,6 +16,8 @@
 //   - **逐字相等**：收敛了也要红——把账本一起改小，让每一次减少都留下一次提交记录。
 // 计数方式与 `docs/dev-gotchas.md` 里那条一致：按 `dbTxSync(` 与 `withOwnedTaskTx(` 的调用点数，
 // 不含它们各自的定义文件。
+// RFC-735（A1）：两个原语都没有生产读者、已删，名字仍记着，防它们回来。还在的同步原语只有
+// `nativeTransactionSync`（往新建的 SQLite 库里写基线，那时还没有 ORM 句柄），从此同样逐文件计数。
 
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -232,6 +234,7 @@ export const SYNC_TRANSACTION_DEBT: readonly string[] = [
   //     一条 await 过的 INSERT——继续传中立句柄给它会撞上最毒的那一档：PG 上 `.run()` 回一个
   //     没人 await 的 Promise，行静默不落而两边都不抛。
   // 判据在 `tests/rfc359-w10-task-execution-sync-transaction-cutover.test.ts`（两引擎各跑一遍）。
+  'platform/persistence/sqlite/baseline.ts: 2', // the baseline of a new SQLite database, and its generation metadata
 ]
 
 function scan(): string[] {
@@ -252,7 +255,7 @@ function scan(): string[] {
       // 一处都没被记进账本——`sqliteResourcePackageMaintenance.ts` 因此**从未在账本里出现过**，
       // 而账本的全部预言力就建立在「逐文件逐字相等」上。留着这个洞等于给「想加一笔 SQLite-only
       // 事务又不想惊动账本」留了一个只需多打一对尖括号的后门。
-      const sync = (text.match(/\bdbTxSync[<(]/g) ?? []).length
+      const sync = (text.match(/\b(?:dbTxSync|nativeTransactionSync)[<(]/g) ?? []).length
       const owned =
         rel === 'modules/task-execution/infrastructure/sqliteTaskOwnership.ts'
           ? 0 // 同上：`withOwnedTaskTx` 的定义处
@@ -286,7 +289,7 @@ describe('RFC-359 —— 同步 SQLite 事务面只降不升', () => {
   test('逐文件调用点数与账本逐字相等（增了是新的单引擎分支，减了是收敛，都要改账本）', () => {
     expect(
       scan(),
-      '同步事务面（`dbTxSync` / `withOwnedTaskTx`）的逐文件调用点数与账本不符。' +
+      '同步事务面（`nativeTransactionSync` / `dbTxSync` / `withOwnedTaskTx`）的逐文件调用点数与账本不符。' +
         '**增**了说明有人在 SQLite 侧新开了一条 PostgreSQL 走不了的路——改用 ' +
         '`databaseSessionFor(db).transaction(...)` 等中立原语；确有理由就把新增写进账本并说明。' +
         '**减**了说明收敛发生了——把账本一起改小，让这次减少留下一次有署名的提交记录。',

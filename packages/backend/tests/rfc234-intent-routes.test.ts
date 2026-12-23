@@ -18,7 +18,7 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createUser } from './helpers/userFixture'
 import { seedBuiltinRuntimes, updateRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
@@ -466,12 +466,12 @@ describeEachProviderHttpApplication('intent session routes', SCOPE_OPTIONS, (sco
     const asManager = await req(managerToken, `/api/intent-sessions/${session.id}`)
     expect(asManager.status).toBe(404)
 
-    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-    const context = identityAccess.contexts.fromAuthenticatedPrincipal(
-      { userId: SYSTEM_USER_ID, source: 'cli' },
-      'cli',
-      Date.now(),
-    )
+    const identityAccess = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
+    const operator = (await identityAccess.localOperator.forUser(SYSTEM_USER_ID))!
+    const context = operator.commandContext()
     await identityAccess.updateUserAccess.execute(context, {
       targetUserId: strangerUserId,
       access: {

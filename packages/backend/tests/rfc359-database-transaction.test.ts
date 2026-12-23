@@ -16,14 +16,16 @@ import { sql } from 'drizzle-orm'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import { CrossContextTransactionError } from '@/platform/persistence/sqlite/transactionScope'
-import { dbTxSync } from '@/platform/persistence/sqlite/txSync'
 import {
   createSqliteDatabaseSession,
   databaseTransactionIsActive,
   queueAfterCommit,
 } from '@/platform/persistence/databaseTransaction'
 import { recordedFailure } from '@/platform/persistence/queryErrorCause'
-import { acquireWriterLease, WriterLeaseTimeoutError } from '@/platform/persistence/writerLease'
+import {
+  acquireWriterLeaseWithStatus,
+  WriterLeaseTimeoutError,
+} from '@/platform/persistence/writerLease'
 import { withScopedLogger } from './helpers/scopedLogger'
 
 function scratchDb(): DbClient {
@@ -135,56 +137,43 @@ describe('RFC-359 —— 统一事务原语（SQLite）', () => {
   }, 5_000)
 })
 
+const acquireLease = async (client: object, timeoutMs?: number): Promise<() => void> =>
+  (await acquireWriterLeaseWithStatus(client, timeoutMs)).release
+
 describe('RFC-359 —— 写者租约的有界等待', () => {
   test('等不到租约时抛可诊断的错误，而不是无界挂住', async () => {
     const client = {}
-    const held = await acquireWriterLease(client)
-    await expect(acquireWriterLease(client, 20)).rejects.toBeInstanceOf(WriterLeaseTimeoutError)
+    const held = await acquireLease(client)
+    await expect(acquireLease(client, 20)).rejects.toBeInstanceOf(WriterLeaseTimeoutError)
     held()
   })
 
   test('超时的等待者会放行链条，不把一处故障放大成全进程停摆', async () => {
     const client = {}
-    const held = await acquireWriterLease(client)
-    await expect(acquireWriterLease(client, 20)).rejects.toThrow(WriterLeaseTimeoutError)
+    const held = await acquireLease(client)
+    await expect(acquireLease(client, 20)).rejects.toThrow(WriterLeaseTimeoutError)
     // 持有者正常释放后，后来的等待者必须仍能取到——超时者已把自己从链上放行。
     held()
-    const next = await acquireWriterLease(client, 1_000)
+    const next = await acquireLease(client, 1_000)
     expect(typeof next).toBe('function')
     next()
   })
 
   test('release 幂等：重复调用不会把链条提前放行', async () => {
     const client = {}
-    const first = await acquireWriterLease(client)
+    const first = await acquireLease(client)
     first()
+    const second = await acquireLease(client, 1_000)
     first()
-    const second = await acquireWriterLease(client, 1_000)
+    // 第一位持有者重复释放：第二位仍持有，第三位必须照等。
+    await expect(acquireLease(client, 20)).rejects.toBeInstanceOf(WriterLeaseTimeoutError)
     second()
-    expect(true).toBe(true)
   })
 })
 
-// 过渡期里 `dbTxSync` 与统一原语跑在同一条连接上。这一组锁的是它们的共存语义——
-// 尤其是那个**静默**的危险形态：旁观者的写入被卷进别人开着的事务并随它回滚。
-describe('RFC-359 —— 与 dbTxSync 的共存', () => {
-  test('同一上下文里嵌套 dbTxSync 合法，且随外层一起回滚', async () => {
-    const db = scratchDb()
-    const session = createSqliteDatabaseSession(db)
-    await expect(
-      session.transaction(async () => {
-        insert(db, 'G1')
-        await new Promise((resolve) => setTimeout(resolve, 2))
-        dbTxSync(db, (tx) => {
-          rawExec(tx, sql.raw("insert into rfc359_scratch(v) values ('G2')"))
-          return 1
-        })
-        throw new Error('outer boom')
-      }),
-    ).rejects.toThrow('outer boom')
-    expect(values(db), 'bun:sqlite 对已开事务走 SAVEPOINT——内层必须随外层一起回滚').toEqual([])
-  })
-
+// 全进程共用一条连接。这一组锁的是那个**静默**的危险形态：
+// 旁观者的写入被卷进别人开着的事务并随它回滚。
+describe('RFC-359 —— 旁观者的写入', () => {
   test('跨上下文的旁观者写入被拦下，而不是被静默卷入并回滚', async () => {
     const db = scratchDb()
     const session = createSqliteDatabaseSession(db)
@@ -197,16 +186,14 @@ describe('RFC-359 —— 与 dbTxSync 的共存', () => {
     await new Promise((resolve) => setTimeout(resolve, 5))
     try {
       // 另一个 async 上下文：它不知道有事务开着，也不持有租约。
-      dbTxSync(db, (tx) => {
-        rawExec(tx, sql.raw("insert into rfc359_scratch(v) values ('H2')"))
-        return 1
-      })
+      insert(db, 'H2')
     } catch (error) {
       bystander = error
     }
     await expect(outer).rejects.toThrow('outer boom')
+    // drizzle 把语句层的错误包成 DrizzleError，守卫错误在 cause 上。
     expect(
-      bystander,
+      (bystander as { cause?: unknown } | null)?.cause,
       '旁观者必须拿到明确错误。放它过去的话它会落进别人的事务并随之回滚——不报错、行消失',
     ).toBeInstanceOf(CrossContextTransactionError)
     expect(values(db)).toEqual([])
@@ -218,10 +205,7 @@ describe('RFC-359 —— 与 dbTxSync 的共存', () => {
     await session.transaction(async () => {
       insert(db, 'I1')
     })
-    dbTxSync(db, (tx) => {
-      rawExec(tx, sql.raw("insert into rfc359_scratch(v) values ('I2')"))
-      return 1
-    })
+    insert(db, 'I2')
     expect(values(db)).toEqual(['I1', 'I2'])
   })
 })
@@ -241,13 +225,13 @@ describe('RFC-359 W2-T11d —— 旁观者隔离：事务在新的事件循环�
     const woken = new Promise<void>((resolve) => {
       wake = resolve
     })
-    // 旁观者：等着被唤醒，然后立刻做一笔同步写事务——修复前它会在事务体第一个 await 处插进来。
-    const bystander = woken.then(() =>
-      dbTxSync(db, (tx) => {
-        rawExec(tx, sql.raw("insert into rfc359_scratch(v) values ('bystander')"))
-        return 1
-      }),
-    )
+    // 旁观者：等着被唤醒，再过几个微任务（仍在同一轮里）同步写一条——事务若不等这一轮微任务跑完就 BEGIN，
+    // 这一条就会落在 BEGIN 之后。
+    const bystander = woken.then(async () => {
+      for (let hop = 0; hop < 20; hop += 1) await Promise.resolve()
+      insert(db, 'bystander')
+      return 1
+    })
     // 本上下文：唤醒旁观者后**同一个宏任务里**开事务，事务体只 await 数据库操作。
     wake()
     await session.transaction(async (tx) => {
@@ -308,7 +292,6 @@ describe('RFC-359 W2-T11d —— 旁观者隔离：事务在新的事件循环�
         })
         await new Promise((resolve) => setTimeout(resolve, 5))
         try {
-          // 不是 dbTxSync，是一条裸语句——同样会落进别人开着的事务，同样必须被拦。
           insert(db, 'bystander')
         } catch (error) {
           bystander = error
@@ -523,12 +506,10 @@ describe('SQLite 写事务批量排空（maintenance-soak-nightly 47340322433 �
     const bystanderGate = new Promise<void>((resolve) => {
       wakeBystander = resolve
     })
-    const bystander = bystanderGate.then(() =>
-      dbTxSync(db, (tx) => {
-        rawExec(tx, sql.raw("insert into rfc359_scratch(v) values ('bystander-before-batch')"))
-        return 1
-      }),
-    )
+    const bystander = bystanderGate.then(() => {
+      insert(db, 'bystander-before-batch')
+      return 1
+    })
 
     let immediateTicks = 0
     let done = false
@@ -568,7 +549,7 @@ describe('SQLite 写事务批量排空（maintenance-soak-nightly 47340322433 �
     const observed: string[] = []
 
     // 外部直接持有 writerLease 时，批量排空必须等待释放后才进入。
-    const releaseExternal = await acquireWriterLease(db)
+    const releaseExternal = await acquireLease(db)
     let firstEntered = false
     const first = als.run('ctx-1', () =>
       session.transaction(async (tx) => {

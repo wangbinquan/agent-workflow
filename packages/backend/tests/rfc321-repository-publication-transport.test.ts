@@ -35,9 +35,9 @@ import {
   composeRepositoryTransportCredentials,
   bindEmployeeCaseWorkspaceParticipant,
   createRepositoryPublicationTransport,
-  type RepositoryPublicationSession,
   createFileEmployeeCaseWorkspaceEffectsFactory,
 } from '../src/modules/source-control/composition'
+import type { RepositoryPublicationSession } from '../src/modules/source-control/public/types'
 // RFC-475: the composition re-export only served the retired runner; the classifier lives in domain.
 import { classifyRepositoryPushFailure } from '../src/modules/source-control/domain/repositoryPushFailure'
 import { DrizzleRepositoryTransportCredentialRepository } from '../src/modules/source-control/infrastructure/repositoryTransportCredentialRepository'

@@ -24,13 +24,10 @@ import { ulid } from 'ulid'
 import type { Actor } from './helpers/auth/actor'
 import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  createIdentityAccessRuntime,
-  composeIdentityAccess,
-} from '@/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 
 import { createIntegrationTriggerResources } from '@/modules/integration/infrastructure/integrationTriggerResources'
-import { composeMemoryCatalogOperations } from '@/modules/memory/composition'
+import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
 import { composeIntegrationTriggerSnapshots } from '@/modules/resource-catalog/composition/integrationTrigger'
 import {
@@ -340,7 +337,10 @@ describeEachProvider('RFC-359 W7 —— Identity Access / Auth / Memory 组合�
       realtime: createMemoriesRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
-      contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,
+      contexts: createIdentityAccessRuntime({
+        db: harness.db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      }).contexts,
       authorization: composeResourceScopeAccessParticipant(),
       repositoryScopes: composeRepositoryScopeAuthorization(),
     })

@@ -170,7 +170,7 @@ import { TASK_LINEAGE } from '@/modules/task-execution/infrastructure/migration/
 import { initialTaskExecutionGeneration } from '@/modules/task-execution/application/ports/taskExecutionGenerations'
 import { createTaskDetailQueries } from '@/modules/task-execution/infrastructure/taskDetailQueries'
 import {
-  loadTaskProjection,
+  loadTask,
   taskListSummariesProjection,
 } from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { createTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/page'
@@ -286,7 +286,7 @@ describeV2Providers(
               workflowName: null,
             })
             expect(
-              await loadTaskProjection({ db: target.db, createWorkflowExecutionQueries }, id),
+              await loadTask({ db: target.db, createWorkflowExecutionQueries }, id),
             ).toMatchObject({
               id,
               workflowId: anchor,

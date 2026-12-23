@@ -245,17 +245,3 @@ export async function listAssignments(db: PersistenceDb): Promise<AssignmentRow[
     .orderBy(asc(repositoryEmployeeAssignments.createdAt), asc(repositoryEmployeeAssignments.id))
   return rows.map(assignmentOf)
 }
-
-/** §3.8 唯一解析：exact repository > repository-group > global default。 */
-export async function resolveAdmissionAssignment(
-  db: PersistenceDb,
-  scope: { readonly repositoryId: string; readonly repositoryGroupId: string | null },
-): Promise<AssignmentRow | null> {
-  const repo = await findAssignment(db, 'repository', scope.repositoryId)
-  if (repo !== null) return repo
-  if (scope.repositoryGroupId !== null) {
-    const group = await findAssignment(db, 'repository-group', scope.repositoryGroupId)
-    if (group !== null) return group
-  }
-  return findAssignment(db, 'global-default', null)
-}

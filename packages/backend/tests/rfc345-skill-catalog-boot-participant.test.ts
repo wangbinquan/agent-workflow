@@ -76,7 +76,6 @@ describe('RFC-345 provider-owned Skill Catalog boot participant', () => {
     )
     expect(adapter).not.toContain('runSkillIdentityMigrationBarrier(')
     expect(adapter).toContain('reconcileSkillLiveFiles(input.db, selected)')
-    expect(adapter).not.toContain('backfillLegacySkillVersions(')
     expect(adapter).toContain('runBootSnapshotReverify(input.db, selected)')
     for (const port of [
       'lifecycleContent',

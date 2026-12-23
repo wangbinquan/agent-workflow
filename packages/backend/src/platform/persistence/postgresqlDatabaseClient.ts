@@ -58,7 +58,9 @@ interface WriteState {
 }
 const markedGenerations = new WeakSet<PostgresqlDatabaseRuntime>()
 /** Test fixture reinstall keeps the runtime but replaces its generation metadata. */
-export function resetPostgresqlGenerationWriteCache(runtime: PostgresqlDatabaseRuntime): void {
+export function resetPostgresqlGenerationWriteCacheForTests(
+  runtime: PostgresqlDatabaseRuntime,
+): void {
   markedGenerations.delete(runtime)
 }
 

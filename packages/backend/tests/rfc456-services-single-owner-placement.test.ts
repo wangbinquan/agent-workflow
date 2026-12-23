@@ -6,7 +6,7 @@
 //    `infrastructure` 那一份；`platform` 的三个新文件不取 `modules/`。
 // ③ 插件代际 GC 的兼容包装并入 resource-catalog composition 后，包装函数没有第二份定义，`runPluginGenerationGc` 的默认宽限、
 //    `now` 转发与回执映射不变。
-// ④ 守护进程代际：进程内稳定，显式代际优先，空串与缺省回落到本进程这一代。
+// ④ 守护进程代际：一个 ULID，进程内稳定。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -19,7 +19,7 @@ import type {
   PluginGenerationGcCommand,
   PluginGenerationGcInput,
 } from '@/modules/resource-catalog/public/commands'
-import { DAEMON_GENERATION, resolveDaemonGeneration } from '@/platform/execution/daemonGeneration'
+import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
 import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
@@ -208,12 +208,9 @@ describe('RFC-456 —— 插件代际 GC 包装并入 resource-catalog compositi
 })
 
 describe('RFC-456 —— 守护进程代际', () => {
-  test('进程内稳定，显式代际优先，空串与缺省回落到本进程这一代', async () => {
+  test('是一个 ULID，进程内稳定', async () => {
     expect(DAEMON_GENERATION).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
     const again = await import('@/platform/execution/daemonGeneration')
     expect(again.DAEMON_GENERATION).toBe(DAEMON_GENERATION)
-    expect(resolveDaemonGeneration('parent-generation')).toBe('parent-generation')
-    expect(resolveDaemonGeneration('')).toBe(DAEMON_GENERATION)
-    expect(resolveDaemonGeneration(undefined)).toBe(DAEMON_GENERATION)
   })
 })

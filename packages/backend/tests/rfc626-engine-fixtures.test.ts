@@ -17,7 +17,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { column as c, foreignKey, retention } from '@/platform/persistence/schema/dsl'
-import { expr } from '@/platform/persistence/schema/targetDefinition'
 import type { SchemaRegistry } from '@/platform/persistence/schema/registry'
 import type { LogicalTableContract } from '@/platform/persistence/schema/contractTypes'
 import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/contract'
@@ -74,6 +73,7 @@ import type {
 } from '@/platform/persistence/migration/conversion/types'
 import { emptyV2Content } from './helpers/rfc395V2PureFixtures'
 import { r2Owner, r2Registry } from './helpers/rfc395R2Schema'
+import { expr } from './helpers/schemaExpressions'
 
 // ---- synthetic target ---------------------------------------------------------------------
 

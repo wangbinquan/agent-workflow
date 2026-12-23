@@ -95,7 +95,7 @@ import type {
 import type { ProcessTextItem } from '@/platform/contracts/processFacts'
 // I-16
 import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
-import { composeFileApplicationConfigurationQueries } from '@/modules/system-operations/composition'
+import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { isRuntimeMcpTestEligible } from '@/modules/runtime-management/public/queries'
 import { AuthorityClaimRegistry } from '../src/modules/identity-access/application/operationContext'
 import { composeMcpCatalog } from '../src/modules/resource-catalog/composition/mcpOperations'
@@ -734,7 +734,10 @@ function runtimeTestDependencies(db: PersistenceDb, root: string): RuntimeTestIn
     isRuntimeEligible: isRuntimeMcpTestEligible,
     loadMcp: (mcpId) => getMcpById(mcp, mcpId),
     loadRuntime: (name) => runtimeRegistry.getRuntime(name),
-    configuration: composeFileApplicationConfigurationQueries(join(root, 'config.json')),
+    configuration: composeApplicationConfigurationBinding({
+      kind: 'file',
+      configPath: join(root, 'config.json'),
+    }).queries,
     appHome: root,
   }
 }

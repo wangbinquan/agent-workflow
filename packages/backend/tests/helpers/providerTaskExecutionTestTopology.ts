@@ -4,10 +4,8 @@ import type { RunTaskOptions } from '../../src/modules/task-execution/compositio
 import { join } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import {
-  DefaultTaskDriveCoordinator,
-  skipRepositoryPreparation,
-} from '../../src/modules/task-execution/application/drive/taskDriveCoordinator'
+import { DefaultTaskDriveCoordinator } from '../../src/modules/task-execution/application/drive/taskDriveCoordinator'
+import { skipRepositoryPreparation } from './taskDriveTestApplication'
 import { resolveTaskDriveConfig } from '../../src/modules/task-execution/application/drive/taskDriveTypes'
 import type { ProviderDatabaseHarness } from './eachProvider'
 import { createProviderHttpApplication } from './providerHttpApplication'

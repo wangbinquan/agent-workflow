@@ -281,7 +281,7 @@ describe('RFC-473 —— 新位置的形状', () => {
     })
   })
 
-  test('资源会话文件：七个函数与六个类型，不再转出任何东西', () => {
+  test('资源会话文件：五个函数与五个类型，不再转出任何东西', () => {
     expect(exportShape(RESOURCES, read(RESOURCES))).toEqual({
       names: [
         'TaskAgentInjectionResolution',
@@ -289,14 +289,11 @@ describe('RFC-473 —— 新位置的形状', () => {
         'TaskAgentResourceSession',
         'TaskExecutionInjectionResolution',
         'TaskExecutionResolvedInjectionSpec',
-        'TaskExecutionResourceSession',
         'createTaskAgentResourceSession',
-        'createTaskExecutionResourceSession',
         'loadTaskExecutionResourceSnapshot',
         'resolveSyntheticTaskAgentInjection',
         'resolveSyntheticTaskExecutionInjection',
         'resolveTaskAgentInjection',
-        'resolveTaskExecutionInjection',
       ],
       reExports: 0,
     })

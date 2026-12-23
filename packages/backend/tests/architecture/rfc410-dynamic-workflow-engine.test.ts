@@ -43,7 +43,6 @@ const INVENTORY_MARKERS = [
 const OWNERS = new Map([
   ['runDynamicWorkflowGenerate', ENGINE],
   ['DW_MAX_GENERATE_ATTEMPTS', GENERATION],
-  ['DW_MAX_REJECT_ROUNDS', GENERATION],
   ['DW_GENERATE_CAUSE', GENERATION],
   ['DW_GATE_CAUSE', GENERATION],
   ['extractJsonPayload', GENERATION],

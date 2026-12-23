@@ -21,7 +21,6 @@ import type {
   DistillPolicy,
   DistillSourceKind,
   Language,
-  MemoryDistillJob,
   MemoryDistillJobWsMessage,
   ResolvedDistillScope,
   SourceContextBudget,
@@ -302,12 +301,9 @@ export function agentIdOfSnapshotNode(workflowSnapshot: string, nodeId: string):
 }
 
 /**
- * RFC-366: scope resolution off an already-read task row.
- *
- * Split out of {@link computeEligibleScopes} so `enqueueDistillJob` can read the
- * task once and use it for both the admission gate and the scope — the two used
- * to be one call, and adding a second `findTaskScope` would have let the gate
- * and the scope see different rows.
+ * RFC-366: scope resolution off an already-read task row: `enqueueDistillJob`
+ * reads the task once and uses it for both the admission gate and the scope, so
+ * the two cannot see different rows.
  *
  * `narrowAgentId` (D11) restricts the agent scopes to the agent whose run just
  * settled. Null means "no narrowing" and reproduces the pre-RFC-366 behaviour
@@ -341,14 +337,6 @@ export function scopeFromTaskRow(
     repoId,
     includeGlobal: true,
   }
-}
-
-export async function computeEligibleScopes(
-  store: MemoryDistillWorkStore,
-  taskId: string | null,
-): Promise<ResolvedDistillScope> {
-  if (taskId === null) return scopeFromTaskRow(null)
-  return scopeFromTaskRow(await store.findTaskScope(taskId))
 }
 
 // ---------------------------------------------------------------------------
@@ -538,14 +526,6 @@ export async function cancelPendingJob(
   jobId: string,
 ): Promise<boolean> {
   return store.cancelPending(jobId, Date.now())
-}
-
-export async function listDistillJobs(
-  store: MemoryDistillWorkStore,
-  filter: { status?: string } = {},
-): Promise<MemoryDistillJob[]> {
-  const rows = await store.listJobs(filter.status)
-  return rows.map(rowToDistillJob)
 }
 
 // ---------------------------------------------------------------------------

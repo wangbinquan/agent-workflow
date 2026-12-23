@@ -8,14 +8,14 @@
 // edit (design.md finding 4). `db` is a required dep (not derivable from configPath),
 // so it is an explicit parameter (design.md R2-e).
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
-import { createFileTaskLaunchConfigurationQueries } from '@/modules/task-execution/composition/launchConfiguration'
+import { createFileTaskLaunchConfigurationQueries } from '@/modules/task-execution/infrastructure/local/fileTaskLaunchConfiguration'
 import { resolveTaskSubagentLiveCaptureFromReader } from '@/modules/task-execution/application/launchConfiguration'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { resolveLaunchRuntimeConfig } from './launchRuntimeConfig'
 import type { TestTaskLaunchOptions } from './productionTaskLaunch'
 import type { SchedulerDriverPort } from '@/modules/task-execution/public/commands'
-import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/composition/taskExecutionPersistence'
 
 /**

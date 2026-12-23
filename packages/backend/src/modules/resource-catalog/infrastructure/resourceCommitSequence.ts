@@ -33,10 +33,3 @@ export function forEachResourceCommit<Value>(
   }
   return advance()
 }
-
-/** Synchronous participants retain their void contract and cannot discard pending work. */
-export function finishSynchronousResourceCommit(result: void | Promise<void>): void {
-  if (result instanceof Promise) {
-    throw new Error('synchronous resource commit received an asynchronous step')
-  }
-}

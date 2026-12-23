@@ -62,8 +62,8 @@ async function freezeClosureForLaunch(
  */
 /**
  * RFC-470: the static validation the preview runs, injected by the route (the production value is the
- * agent-launch resource seam's `validateHostWorkflow` — resource-catalog's `validateWorkflowDef` over
- * `loadWorkflowValidationContext(db, candidate)`). Written structurally here so the query does not take
+ * agent-launch resource seam's `validateHostWorkflow` — resource-catalog's `validateWorkflowDef` over what
+ * `loadWorkflowValidationContext` reads for the candidate). Written structurally here so the query does not take
  * another module's internal port.
  */
 export type WorkflowSyncPreviewValidation = (

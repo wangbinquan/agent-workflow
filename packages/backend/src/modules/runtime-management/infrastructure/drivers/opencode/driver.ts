@@ -18,11 +18,6 @@ import { observeSystemEvent, parseEvent } from './events'
 import { detectOpencodeSessionNotFound, probeOpencode } from './util'
 import { evictOpencodeModelsCache, listOpencodeModelsNatural } from './models'
 import { opencodeLocalAgentMaterial } from '../../local/opencodeAgentMaterial'
-export {
-  renderOpencodeInjection,
-  assembleOpencodePersonaSpawn,
-  assembleOpencodeBusinessSpawn,
-} from '../../local/opencodeAgentMaterial'
 
 export const opencodeDriver: RuntimeDriver = {
   kind: 'opencode',

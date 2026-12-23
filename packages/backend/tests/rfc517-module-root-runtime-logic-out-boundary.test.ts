@@ -112,14 +112,16 @@ const LISTED: readonly (readonly [string, string])[] = Object.entries(NEW_FILES)
 )
 /** design D2: the module roots still offer the moved names their consumers import from them. */
 const ROOT_OFFERS: Readonly<Record<string, readonly string[]>> = {
-  'modules/digital-employee/composition': NEW_FILES[PLATFORM]!.offered,
-  'modules/task-execution/composition': NEW_FILES[MODULE]!.offered,
+  'modules/digital-employee/composition': ['composeDigitalEmployeePlatformInventoryParticipant'],
+  'modules/task-execution/composition': NEW_FILES[MODULE]!.offered.filter(
+    (name) => name !== 'ProviderTaskExecutionModule',
+  ),
 }
 /** design D2: how each module root (and the one infrastructure consumer) takes the new places. */
 const ROOT_EDGES: Readonly<Record<string, readonly string[]>> = {
   'modules/digital-employee/composition': [
     `import ${VIEW}: createEmployeeDefinitionViewProjection`,
-    `export ${PLATFORM}: composeDigitalEmployeePlatformInventoryParticipant, DigitalEmployeePlatformInventoryAccess`,
+    `export ${PLATFORM}: composeDigitalEmployeePlatformInventoryParticipant`,
   ],
   'modules/system-operations/composition': [
     `import ${BOOT}: prepareFileDatabaseProviderForBoot, FileDatabaseBootPreparation, PreparedFileDatabase`,
@@ -128,7 +130,7 @@ const ROOT_EDGES: Readonly<Record<string, readonly string[]>> = {
   ],
   'modules/task-execution/composition': [
     `import ${MODULE}: ProviderTaskExecutionModule, TaskExecutionModule`,
-    `export ${MODULE}: DEFAULT_OWNERSHIP_HEARTBEAT_MS, DEFAULT_OWNERSHIP_LEASE_MS, ProviderTaskExecutionModule, TaskExecutionModule, createTaskExecutionShutdownController, ClaimedTaskExecution`,
+    `export ${MODULE}: DEFAULT_OWNERSHIP_HEARTBEAT_MS, DEFAULT_OWNERSHIP_LEASE_MS, TaskExecutionModule, createTaskExecutionShutdownController, ClaimedTaskExecution`,
   ],
   'modules/task-execution/infrastructure/childTaskLifecycleParticipant': [
     `import ${MODULE}: ProviderTaskExecutionModule`,

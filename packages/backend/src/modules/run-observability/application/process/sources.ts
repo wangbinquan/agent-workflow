@@ -25,7 +25,6 @@ import {
   type ProcessSubjectEvents,
   type ProcessTaskFacts,
   type ProcessTaskGateRoundRow,
-  type ProcessViewer,
   type ProcessWorkgroupFacts,
   type ProcessWrapperRow,
 } from '@/platform/contracts/processFacts'
@@ -60,8 +59,6 @@ export interface ProcessSources {
   readonly identities: ProcessIdentityDirectory
   readonly workflowNames: ProcessWorkflowNames
 }
-
-export type { ProcessViewer }
 
 /** `list`: cheap facts for one row per subject. `full`: everything a subject page shows. */
 export type ProcessDepth = 'list' | 'full'

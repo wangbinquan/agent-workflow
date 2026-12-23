@@ -18,18 +18,3 @@ export function dayIndex(epochMs: number, offsetMinutes: number): number {
 export function dayLabel(index: number): string {
   return new Date(index * DAY_MS).toISOString().slice(0, 10)
 }
-
-/** Every day index touched by [from, to), so a chart axis has no gaps. */
-export function dayIndexes(from: number, to: number, offsetMinutes: number): number[] {
-  const first = dayIndex(from, offsetMinutes)
-  const last = dayIndex(to - 1, offsetMinutes)
-  const days: number[] = []
-  for (let day = first; day <= last; day++) days.push(day)
-  return days
-}
-
-export function chunks<T>(items: readonly T[], size: number): T[][] {
-  const result: T[][] = []
-  for (let i = 0; i < items.length; i += size) result.push(items.slice(i, i + size))
-  return result
-}

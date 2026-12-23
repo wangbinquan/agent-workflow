@@ -25,7 +25,7 @@ import {
   type CommitPushParams,
 } from '../src/modules/task-execution/infrastructure/commitPushAttempt'
 import type { CommitPushMeta } from '@agent-workflow/shared'
-import type { RepositoryPublicationTransport } from '../src/modules/source-control/composition'
+import type { RepositoryPublicationTransport } from '../src/modules/source-control/public/types'
 import { composeSqliteCommitPushDeps } from './helpers/commitPush'
 import { GitWorkspaceStore, MappedGitWorkspaceFactory } from './helpers/repositoryGitWorkspace'
 import { held } from './helpers/portArtifactContent'

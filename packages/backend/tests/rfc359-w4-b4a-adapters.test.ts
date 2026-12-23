@@ -16,7 +16,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { DrizzleOwnerIdentityPersistence } from '@/modules/identity-access/infrastructure/ownerIdentityQueries'
 import { createWebhookTerminalWorkspaceAttributionQueries } from '@/modules/integration/infrastructure/terminalWorkspaceAttribution'
 import { createWebhookLaunchAdmission } from '@/modules/integration/application/webhookAdmission'
-import { createWebhookDispatchOrchestrationRuntime } from '@/modules/integration/infrastructure/webhookDispatchRuntime'
+import { createWebhookDispatchExecutionRuntime } from '@/modules/integration/infrastructure/webhookDispatchRuntime'
 import { createWebhookEndpointAdministration } from '@/modules/integration/infrastructure/webhookEndpointAdministration'
 import { createWebhookTriggerAdministration } from '@/modules/integration/infrastructure/webhookTriggerAdministration'
 import { DrizzleMemoryDistillReadStore } from '@/modules/memory/infrastructure/memoryDistillReadStore'
@@ -454,13 +454,18 @@ describeEachProvider('RFC-359 W4-B4a —— webhook 端点与触发器管理', (
   })
 })
 
-test('派发运行时装配只是对中立执行运行时的两种绑定', () => {
-  const runtime = createWebhookDispatchOrchestrationRuntime({
+test('派发运行时装配只是对中立执行运行时的绑定', () => {
+  const runtime = createWebhookDispatchExecutionRuntime({
     taskExecutions: {
       async launch() {
         throw new Error('unused')
       },
       async cancel() {},
+    },
+    digitalEmployeeWorkStart: {
+      async launch() {
+        throw new Error('unused')
+      },
     },
   })
   expect(typeof runtime.launch).toBe('function')

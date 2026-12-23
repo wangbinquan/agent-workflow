@@ -17,8 +17,8 @@ import {
   type DaemonFusionModules,
 } from '@/bootstrap/daemonModules/fusion'
 import { composeTaskLaunchConfiguration } from '@/modules/task-execution/composition/launchConfiguration'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
-import { composeMemoryCatalogOperations } from '@/modules/memory/composition'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/memoryCatalogOperations'
 import type {
   TaskDriveRequest,
   SchedulerDriverPort,
@@ -54,7 +54,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
-import type { ResolvedTaskDriveConfig } from '@/modules/task-execution/composition/taskDriveLegacy'
+import type { ResolvedTaskDriveConfig } from '@/modules/task-execution/application/drive/taskDriveTypes'
 import { resolveLaunchRuntimeConfig } from './helpers/launchRuntimeConfig'
 import { createTestTaskDriveCoordinator } from './helpers/legacyTaskDrive'
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
@@ -245,8 +245,10 @@ describeEachProvider('RFC-381 CFG-45 fusion live configuration', (harness) => {
             realtime: createMemoriesRealtimeTopic(),
             accounts: createAccountDirectoryReads,
             db: harness.db,
-            contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests())
-              .contexts,
+            contexts: createIdentityAccessRuntime({
+              db: harness.db,
+              runtimeTests: composeDisabledOwnerRuntimeTests(),
+            }).contexts,
             authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
             repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
           }),

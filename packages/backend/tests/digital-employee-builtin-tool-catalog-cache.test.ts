@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { developmentEmployeeTypePackage } from '@/modules/development-automation/composition/employeeTypePackage'
-import { readPersistedDigitalEmployeeTypePackageDescriptorJsons } from '@/modules/digital-employee/composition'
+import { composeDigitalEmployeeBootstrapReadsFor } from '@/modules/digital-employee/composition'
 import { composeDigitalEmployeeAgentTemplateCatalogParticipant } from '@/modules/digital-employee/composition/agentTemplateCatalog'
 import { composeDigitalEmployeeAgentTemplateCatalogFor } from '@/modules/resource-catalog/composition/digitalEmployeeAgentTemplateCatalog'
 import { composeDigitalEmployeeBuiltinToolCatalog } from '@/modules/digital-employee/composition'
@@ -54,7 +54,9 @@ describeEachProvider('digital employee builtin tool catalog boot snapshot', (har
       },
       agentTemplates,
       typePackageDescriptorJsons: [
-        ...(await readPersistedDigitalEmployeeTypePackageDescriptorJsons(countedDb)),
+        ...(await composeDigitalEmployeeBootstrapReadsFor(
+          countedDb,
+        ).listTypePackageDescriptorJsons()),
         developmentEmployeeTypePackage.descriptorJson,
       ],
     })

@@ -13,10 +13,8 @@ import {
   skillBootEnvironment,
 } from '@/modules/resource-catalog/composition/conversion'
 import { conversion as intent } from '@/modules/intent/composition/conversion'
-import {
-  conversion as contentConversion,
-  convertFrozenSkillContent,
-} from '@/platform/content/migration'
+import { conversion as contentConversion } from '@/platform/content/migration'
+import { convertFrozenSkillContent } from '@/platform/content/migration/skillContent'
 import { conversion as archives } from '@/platform/persistence/migration/archives'
 import { conversion as generic } from '@/platform/persistence/migration/conversion/generic'
 import { conversion as alignment } from '@/platform/persistence/migration/conversion/alignment'

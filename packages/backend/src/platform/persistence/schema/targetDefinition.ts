@@ -1,31 +1,6 @@
-// Shared schema expressions and NULL-semantics metadata; migration lookup stays explicit.
+// NULL-semantics metadata of the target schema; migration lookup stays explicit.
 import type { TableDefinition } from './contribution'
-import type { SchemaExpression } from './expressions'
 import type { SchemaRegistry } from './registry'
-
-/** Explicit expression constructors for new constraints and indexes. */
-export const expr = {
-  column: (name: string): SchemaExpression => ({ kind: 'column', name }),
-  value: (value: string | number | boolean | null): SchemaExpression => ({
-    kind: 'literal',
-    value,
-  }),
-  binary: (
-    op: Extract<SchemaExpression, { kind: 'binary' }>['op'],
-    left: SchemaExpression,
-    right: SchemaExpression,
-  ): SchemaExpression => ({ kind: 'binary', op, left, right }),
-  isNull: (name: string): SchemaExpression => ({
-    kind: 'unary',
-    op: 'IS NULL',
-    value: { kind: 'column', name },
-  }),
-  isNotNull: (name: string): SchemaExpression => ({
-    kind: 'unary',
-    op: 'IS NOT NULL',
-    value: { kind: 'column', name },
-  }),
-}
 
 /** Compile owner-declared NULL semantics; the contribution retains the original table identity. */
 export function resolveColumnUniqueNulls<D extends TableDefinition>(

@@ -367,7 +367,7 @@ export const LISTED_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
     'MergeConflictEntry.path',
     'RepositoryGitWorkspaceScope.subrepository(relativePath)',
     'RepositoryPreparationEffects.resolveCommits(facts).layout.repos.subdir',
-    'RepositoryPublicationLogFields.subPath',
+
     'RepositoryPublicationLogger.warn(fields).subPath',
     'RevisionChangeEntry.oldPath',
     'RevisionChangeEntry.path',
@@ -409,8 +409,6 @@ export const LISTED_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
     'HostedVolumeLocation.path',
     'HostedVolumeLocation.relative',
     'hostedVolumeLocation(relative)',
-    'WorkspaceLocation.path',
-    'WorkspaceLocation.relative',
     'WorkspaceLocations.reference(path)',
     'WorkspaceLocations.resolve(relative)',
     'WorkspaceLocations.resolve=>.path',
@@ -615,7 +613,6 @@ export const BRANDED_RECORDS = [
   'TaskDeletionWorkspaces',
   'TaskInsightRepository',
   'TaskInsightSnapshot',
-  'TaskMountReadRow',
   'TaskResumeTaskRow',
   'TaskRollbackRepositorySnapshot',
   'TaskRollbackTargetSnapshot',
@@ -748,7 +745,6 @@ export const BRANDED_RECORDS = [
   // artifact read's fallback
   'CollaborationReviewDispatchInput',
   'DispatchReviewArgs',
-  'NativeReadPortArtifactOptions',
   'PortArtifactReadRequest',
   'Preflight',
   'RepairAction',

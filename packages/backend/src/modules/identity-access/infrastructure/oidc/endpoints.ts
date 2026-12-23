@@ -20,8 +20,6 @@ import { fetchDiscoveryDocument, type OidcMetadata } from './discovery'
 // RFC-639: declared beside the probe port, whose ProbeResult names it (application cannot import infrastructure).
 import type { EndpointSource } from '../../application/ports/oidcProviderProbe'
 
-export type { EndpointSource }
-
 export interface EffectiveEndpoints {
   authorizationEndpoint: string | null
   tokenEndpoint: string | null
@@ -76,7 +74,7 @@ const positiveCache = new Map<string, PositiveEntry>()
 const negativeCache = new Map<string, NegativeEntry>()
 const jwksInstances = new Map<string, ReturnType<typeof createRemoteJWKSet>>()
 
-export function clearEndpointCaches(): void {
+export function clearEndpointCachesForTests(): void {
   positiveCache.clear()
   negativeCache.clear()
   jwksInstances.clear()

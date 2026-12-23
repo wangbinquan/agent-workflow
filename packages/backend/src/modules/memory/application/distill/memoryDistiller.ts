@@ -77,14 +77,6 @@ import {
   type DistillerOutputLang,
 } from '@/modules/memory/domain/distillPrompt'
 
-// 迁位期兼容：既有 consumer（调度器与多条测试）仍从这里取提示词常量。
-export {
-  DISTILLER_AGENT_NAME,
-  DISTILLER_OUTPUT_LANG_DIRECTIVE,
-  DISTILLER_SYSTEM_PROMPT,
-  type DistillerOutputLang,
-}
-
 /** RFC-461: the run family's own contract types — the protocol its requests take and the evidence its results carry. */
 type RuntimeKind = Parameters<SystemAgentRunFamily['run']>[0]['protocol']
 type SystemAgentOutputEvidence = SystemAgentRunResult['outputEvidence']

@@ -227,6 +227,12 @@ interface SeedOverrides {
   readonly gitUserName?: string | null
   readonly gitUserEmail?: string | null
   readonly parentTriggerContextJson?: string
+  readonly sourceTermination?: Readonly<{
+    sourceTerminationBinding: string
+    sourceTerminationLaunchRev: number
+    sourceTerminationFence: null
+    sourceTerminationEffectRev: number
+  }>
 }
 
 async function seed(db: PersistenceDb, overrides: SeedOverrides = {}): Promise<void> {
@@ -275,6 +281,7 @@ async function seed(db: PersistenceDb, overrides: SeedOverrides = {}): Promise<v
       ...(overrides.parentTriggerContextJson === undefined
         ? {}
         : { triggerContextJson: overrides.parentTriggerContextJson }),
+      ...overrides.sourceTermination,
       rootTaskId: parent.id,
       executionLineageId: parent.id,
       // **必须显式写**（RFC-359 AC-1，plan §5hn 批次二 ⑤ 实撞）：这一列留空时两个引擎的父行
@@ -716,6 +723,19 @@ describeEachProvider('RFC-359 W8-A child execution launch', (harness: ProviderHa
         : (JSON.parse(row.triggerContextJson) as unknown),
       '子任务必须拿到补过 contract 的那一份——抄父行会把 contract 整块丢掉',
     ).toEqual(RUNTIME_TRIGGER_CONTEXT)
+  })
+
+  // RFC-303：子任务和父任务属于同一条 MR / PR 流，之后的关闭或合入要能同时停下两者。
+  test('子任务照抄父任务的源终止快照', async () => {
+    const snapshot = {
+      sourceTerminationBinding: 'st1:parent-stream',
+      sourceTerminationLaunchRev: 4,
+      sourceTerminationFence: null,
+      sourceTerminationEffectRev: 2,
+    }
+    await seed(harness.db, { sourceTermination: snapshot })
+    expect(await launchError(harness)).toBeNull()
+    expect((await readTaskFixtures(harness.db, { id: CHILD_TASK_ID }))[0]).toMatchObject(snapshot)
   })
 
   // 两侧共有的准入：父任务不存在。

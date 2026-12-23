@@ -6,4 +6,3 @@
 // RFC-359 W4-D8：OIDC 身份操作与 owner 身份查询各只剩一份 provider-中立实现，入口名不再带 provider。
 
 export { composeOidcIdentityOperations } from '../infrastructure/oidcIdentityCrossContext'
-export { composeOwnerIdentityQueries } from './ownerIdentityQueries'

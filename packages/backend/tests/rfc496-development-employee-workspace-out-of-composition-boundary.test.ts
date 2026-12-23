@@ -118,7 +118,7 @@ const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
   planSchema: ['modules/task-execution/application/digitalEmployeeExecution'],
   attemptSchema: ['modules/task-execution/application/digitalEmployeeExecution'],
   inputEnvelopeSchema: ['modules/task-execution/application/digitalEmployeeExecution'],
-  RepositoryPreparationPort: ['modules/task-execution/application/ports/taskEngine'],
+
   contextRecordSchema: [`${DA}/application/digitalEmployeeToolContractProjectionV2`],
   mergeRequestContextSchema: [`${DA}/application/employeeTypePackage`],
   contextsOf: [`${DA}/application/employeePlatformWorkItems`],

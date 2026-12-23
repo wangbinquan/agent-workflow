@@ -14,8 +14,6 @@ export type {
   HumanGateNodeRunSetRequest,
   HumanGateNodeRunTransitionRequest,
   HumanGateTaskNodeStatusesRequest,
-  HumanGateTaskTransitionRequest,
-  HumanGateTaskTransitionResult,
   WorkgroupAssignmentRequeueRequest,
 } from '../application/ports/humanGateTaskParticipants'
 export type { TaskExecutionPostCommitEventRef } from '../domain/postCommitEventRef'
@@ -48,12 +46,7 @@ import {
   type CodeHostProbeOutcome,
   type CodeHostRecoveryDescriptor,
 } from '../domain/codeHostRecovery'
-import {
-  humanGateNodeProjectionFence as humanGateNodeProjectionFenceInternal,
-  type HumanGateContinuationLineage,
-  type HumanGateNodeProjectionFence,
-  type HumanGateWorkspaceRollbackRef,
-} from '../domain/humanGateContinuation'
+import { humanGateNodeProjectionFence as humanGateNodeProjectionFenceInternal } from '../domain/humanGateContinuation'
 // RFC-724: the terminal-maintenance claim vocabulary (the recoverable claim, the claim and its operation, its state and its
 // member snapshot) left with its only outside consumer (source-control's workspace maintenance port); the reclamation
 // protocol that drives it is task-execution's application now, and the claim capability lives with its constructor in
@@ -92,9 +85,6 @@ export type {
   AcceptedHumanGateDecision,
   CodeHostProbeOutcome,
   CodeHostRecoveryDescriptor,
-  HumanGateContinuationLineage,
-  HumanGateNodeProjectionFence,
-  HumanGateWorkspaceRollbackRef,
 }
 
 declare const taskNodeStatusEventsParticipantBrand: unique symbol
@@ -183,7 +173,6 @@ export type {
   GateWorkspaceRollbackExecutor,
   GateWorkspaceRollbackOutcome,
   GateWorkspaceRollbackPlanView,
-  GateWorkspaceRollbackReceipt,
   GateWorkspaceRollbackRef,
   GateWorkspaceRollbackTargetReceipt,
 } from '../application/ports/gateWorkspaceRollback'
@@ -205,17 +194,10 @@ export type {
  * RFC-730 (RFC-294 W4-E5 step one): the change narrative's model run offered to workspace-insight in the place of the
  * system agent run family it consumed (no process / model handle, retained content or workspace scope crosses).
  */
-export type {
-  ChangeNarrativeRunParticipant,
-  ChangeNarrativeRunRequest,
-  ChangeNarrativeRunResult,
-} from '../application/ports/changeNarrativeRun'
+export type { ChangeNarrativeRunParticipant } from '../application/ports/changeNarrativeRun'
 export { classifyMissingEnvelope } from '../application/systemAgentRun'
 
-export type {
-  ConsumedInputsParticipantInTx,
-  ConsumedInputsWrite,
-} from '../application/ports/consumedInputs'
+export type { ConsumedInputsParticipantInTx } from '../application/ports/consumedInputs'
 export { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
 
 // RFC-482: the consumed-inputs and human-gate persistence participants and the clarify-directive persistence reach

@@ -6,7 +6,8 @@
 import { describe, expect, test } from 'bun:test'
 import { BunSQLDatabase } from 'drizzle-orm/bun-sql'
 import { buildActor } from './helpers/auth/actor'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { createTaskOverviewQuery } from '@/modules/task-execution/composition/taskOverview'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import {
@@ -111,17 +112,20 @@ describe('RFC-359 W19 overview provider dispatch', () => {
           },
           source: 'session',
         })
-        const identityAccess = composeIdentityAccess(probe.db, composeDisabledOwnerRuntimeTests())
-        const context = identityAccess.contexts.fromAuthenticatedPrincipal(
-          { userId: actor.user.id, source: actor.source },
-          'http',
-        )
+        const identityAccess = createIdentityAccessRuntime({
+          db: probe.db,
+          runtimeTests: composeDisabledOwnerRuntimeTests(),
+        })
+        const authority = new AuthorityClaimRegistry().mintLocalAuthority({
+          userId: actor.user.id,
+          source: actor.source,
+        })
         const query = createProductionOverviewQuery(probe.db, identityAccess)
         expect(probe.statements).toEqual([])
 
         const response =
           entryPoint === 'constructed'
-            ? query.execute({ actor, authority: context.authority })
+            ? query.execute({ actor, authority })
             : runProductionOverview(probe.db, actor)
         await expectStoppedBeforeSql(response, probe.stop)
         const observed = taskCountStatements(probe.statements)

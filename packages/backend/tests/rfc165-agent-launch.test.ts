@@ -84,13 +84,16 @@ import {
   launchAgentTaskViaParticipant,
   testTaskExecutionResourceAuthority,
 } from './helpers/participantLaunch'
-import { composeDatabaseAgentResourceIntegrity } from '@/modules/resource-catalog/composition/agentResourceIntegrity'
+import {
+  composeAgentResourceIntegrity,
+  composeDatabaseAgentResourceInventorySource,
+} from '@/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createAgentRouteLaunch } from '@/modules/task-execution/application/launch/taskLaunchArms'
 import { composeAgentLaunchResourceOperations } from '../src/modules/resource-catalog/composition/agentLaunchResources'
 import { autoResumeInterruptedTasks } from '../src/modules/task-execution/application/recovery/autoResume'
 import { createUser } from './helpers/userFixture'
-import { buildWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/legacy/workflow.validator'
+import { loadWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/legacy/workflow.validator'
 import { validateWorkflowDef } from '../src/modules/resource-catalog/domain/workflowValidator'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { remoteUrlFor, startGitHttpRemote } from './helpers/gitHttpRemote'
@@ -200,7 +203,7 @@ describe('RFC-165 §4 — agent host snapshot (A1/A2)', () => {
     expect(agentNode.promptTemplate).toBe(`{{${AGENT_HOST_INPUT_KEY}}}`)
     // input→agent edge + the two clarify edges.
     expect(onDef.edges.length).toBe(3)
-    const ctx = await buildWorkflowValidationContext(db)
+    const ctx = await loadWorkflowValidationContext(db)
     expect(validateWorkflowDef(onDef, ctx).ok).toBe(true)
 
     const off = buildAgentHostSnapshot({ id: solo.id, name: 'solo' }, false)
@@ -213,7 +216,7 @@ describe('RFC-165 §4 — agent host snapshot (A1/A2)', () => {
   })
 
   test('A2 negative matrix: missing agent / skill / plugin all fail validation', async () => {
-    const ctxNoAgent = await buildWorkflowValidationContext(db)
+    const ctxNoAgent = await loadWorkflowValidationContext(db)
     const ghost = WorkflowDefinitionSchema.parse(
       buildAgentHostSnapshot({ id: 'no-such-agent-id', name: 'no-such-agent' }, true),
     )
@@ -243,7 +246,7 @@ describe('RFC-165 §4 — agent host snapshot (A1/A2)', () => {
     const skillDef = WorkflowDefinitionSchema.parse(
       buildAgentHostSnapshot({ id: skillyId, name: 'skilly' }, true),
     )
-    expect(validateWorkflowDef(skillDef, await buildWorkflowValidationContext(db)).ok).toBe(false)
+    expect(validateWorkflowDef(skillDef, await loadWorkflowValidationContext(db)).ok).toBe(false)
 
     // createAgent validates plugin refs at SAVE time — simulate the historical
     // case (plugin deleted after the agent was saved) via a direct row insert.
@@ -268,7 +271,7 @@ describe('RFC-165 §4 — agent host snapshot (A1/A2)', () => {
     )
     // The load-bearing R3-3 case: with a partial {agents,skills} ctx this
     // passed silently; the full production ctx must reject it.
-    expect(validateWorkflowDef(plugDef, await buildWorkflowValidationContext(db)).ok).toBe(false)
+    expect(validateWorkflowDef(plugDef, await loadWorkflowValidationContext(db)).ok).toBe(false)
   })
 })
 
@@ -483,14 +486,16 @@ describe('RFC-165 §4 — startAgentTask (A3/A4/A5/A8)', () => {
             return row
           },
         },
-        integrity: composeDatabaseAgentResourceIntegrity({
-          db,
-          authorization: composeResourceCatalogFor({
-            aclContributions: composeResourceAclContributions(),
-            accounts: createAccountDirectoryReads,
+        integrity: composeAgentResourceIntegrity(
+          composeDatabaseAgentResourceInventorySource({
             db,
-          }).authorization,
-        }).launch,
+            authorization: composeResourceCatalogFor({
+              aclContributions: composeResourceAclContributions(),
+              accounts: createAccountDirectoryReads,
+              db,
+            }).authorization,
+          }),
+        ).launch,
         agentLaunches,
       },
       gitCommitIdentity: {

@@ -19,7 +19,7 @@ import { engineIsoHandle } from './helpers/workspaceRefs'
 //     第一道门是 `detectSubmodules`（纯 existsSync）；拓扑记录为空时后续全部短路。
 
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -121,6 +121,32 @@ describe('RFC-210 iso submodule topology', () => {
     })
     expect(handle.repos[0]?.subBases).toEqual({})
     expect(handle.repos[0]?.poolDirs).toEqual({})
+    await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(handle))
+  }, 60_000)
+
+  // AC-12, observed: git writes every process it starts to the trace file, so the zero is counted, not inferred.
+  test('a repo without .gitmodules starts no `git submodule` process, from iso creation to the final snapshot', async () => {
+    const canon = tmp('aw-rfc210-plain-argv-')
+    await initRepo(canon, 'base.txt', 'base\n')
+    const trace = join(tmp('aw-rfc210-trace-'), 'events.json')
+    scopedEnv.set('GIT_TRACE2_EVENT', trace)
+    const handle = await createNodeIso({
+      appHome,
+      taskId: 'targv',
+      nodeRunId: 'rargv',
+      canonRepos: [canonRepo(canon)],
+    })
+    writeFileSync(join(handle.repos[0]!.isoWorktreePath, 'base.txt'), 'edited\n')
+    await snapshotNodeIsoFinal(handle)
+    scopedEnv.unset('GIT_TRACE2_EVENT')
+    const started = readFileSync(trace, 'utf8')
+      .split('\n')
+      .filter((line) => line.length > 0)
+      .map((line) => JSON.parse(line) as { event: string; argv?: string[] })
+      .filter((event) => event.event === 'start')
+      .map((event) => event.argv ?? [])
+    expect(started.some((argv) => argv.includes('worktree'))).toBe(true)
+    expect(started.filter((argv) => argv.includes('submodule'))).toEqual([])
     await discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(handle))
   }, 60_000)
 

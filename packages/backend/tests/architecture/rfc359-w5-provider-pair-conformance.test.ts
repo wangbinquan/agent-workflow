@@ -146,7 +146,7 @@ export const PROVIDER_PAIR_CONFORMANCE_LEDGER: readonly string[] = [
   // 只有三处真分叉，而且一处也不是引擎差异：①手动执行门（SQLite 那份少一道「工作流还在不在」，
   // 上半刀合掉）；②`syncWorkflow`（SQLite 那份是 `services/task.ts` 的第二台机器，下半刀合掉）；
   // ③启动参与者的取用位置（PG 那个绑定除了收 `launches` 还自己再造第二个实例，本刀收掉）。
-  // 其余全是命名（`loadTask` / `loadTaskProjection` 这类纯别名）或「谁来构造」。
+  // 其余全是命名（`loadTask` 两侧各叫一个名字这类）或「谁来构造」。
   // 两份 provider 前缀文件退役，换成中立的 `createTaskRouteOperations`；两份对拍留任并翻面。
   // RFC-359 W8：判**读出 / 编码面该合、冻结围栏面不该合**（两侧都是活的生产代码，逐条见对拍
   // 文件头）。本刀只补对拍并把两条实测差异按强侧抬齐（SQLite 关闭后的裸驱动错误、PG 的引用式
@@ -491,7 +491,7 @@ describe('RFC-359 W5 —— 成对 provider 适配器：合一进度 + 对拍覆
         `成对共存的 provider 适配器还剩 ${String(SCANNED_ROWS.length)} 对，账本记的是 ` +
           `${String(PROVIDER_PAIR_COUNT)}。这个数只降不升。**完工线不是 0**（plan §5fq 的裁决）：` +
           '留下来的每一对必须指名它命中三条「差异源于引擎本身」里的哪一条——' +
-          '①只有一个引擎有的原语（advisory lock / PRAGMA / `$client` / `dbTxSync` / PG 的只读可重复读快照）；' +
+          '①只有一个引擎有的原语（advisory lock / PRAGMA / `$client` / `nativeTransactionSync` / PG 的只读可重复读快照）；' +
           '②只有一个引擎有的资源形态（SQLite 是一个**文件**，PostgreSQL 是一台**服务器**）；' +
           '③驱动强加的线上差异（占位符 / 类型编解码）。指不出来就是漂移，处方是各取更强的一半合成一份。',
       ).toBe(PROVIDER_PAIR_COUNT)

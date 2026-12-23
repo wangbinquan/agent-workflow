@@ -24,20 +24,6 @@ export function lstatOrNull(p: string): Stats | null {
   }
 }
 
-/**
- * Existence check that does NOT follow symlinks (`lstat`, not `stat`/`existsSync`):
- * a dangling symlink, a live symlink, a file, or a dir all count as "taken".
- * RFC-107 (Codex impl-gate): the upload writer must use this — `existsSync`
- * FOLLOWS links and reports a *dangling* symlink as absent, so a committed leaf
- * symlink (e.g. `inputs/refs/x.txt -> /outside`) in an untrusted URL-cloned repo
- * would be seen as "no collision" and then `writeFileSync` would follow it and
- * create/truncate the outside target. Treating any entry as a collision makes
- * `resolveUniqueName` rename around it so the write lands on a fresh real file.
- */
-export function entryExists(p: string): boolean {
-  return lstatOrNull(p) !== null
-}
-
 /** Confirm `child` resolves to a path under `root`. Throws ValidationError. */
 export function assertInsideWorktree(root: string, child: string): string {
   if (isAbsolute(child)) {

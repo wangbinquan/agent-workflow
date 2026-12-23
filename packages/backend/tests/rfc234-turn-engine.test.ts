@@ -45,7 +45,7 @@ import {
 } from '@/modules/intent/composition/maintenance'
 import { sha256Hex } from '../src/platform/contracts/hash'
 import { normalizeIntentWorkflowCreateLayouts } from '../src/modules/intent/domain/workflowCreateLayout'
-import { insertUserTurn } from '@/modules/intent/application/session'
+import { insertUserTurnAndReserve } from '@/modules/intent/application/session'
 import {
   createIntentSessionAndReserveTurnForTest as createIntentSessionAndReserveTurn,
   createIntentSessionForTest as createIntentSession,
@@ -654,9 +654,14 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
         ).questionRounds,
       ).toBe(1)
 
-      await insertUserTurn(persistence, actor, session.id, 'answers', {
-        answers: [{ id: 'q1', picked: ['per-file'] }],
-      })
+      const { reservation } = await insertUserTurnAndReserve(
+        persistence,
+        actor,
+        session.id,
+        'answers',
+        { answers: [{ id: 'q1', picked: ['per-file'] }] },
+        50,
+      )
 
       let seenDoc = ''
       const second = await runIntentTurn(
@@ -669,10 +674,11 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
             return okResult(envelope(nonce, { summary: 'ok', changeset: MINIMAL_CHANGESET }))
           }),
         },
-        { sessionId: session.id, actor },
+        { sessionId: session.id, actor, reservation },
       )
       expect(second.kind).toBe('changeset')
-      expect(seenDoc).toContain('per-file')
+      // The answer itself: `per-file` alone is also one of the question's options, which the document repeats.
+      expect(seenDoc).toContain('"picked":["per-file"]')
       expect(seenDoc).toContain('Pending questions you asked')
       expect(seenDoc).toContain('which sharding?')
     })
@@ -873,7 +879,14 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
         await new Promise((r) => setTimeout(r, 10))
       }
       await expect(
-        insertUserTurn(persistence, actor, session.id, 'message', { message: 'more' }),
+        insertUserTurnAndReserve(
+          persistence,
+          actor,
+          session.id,
+          'message',
+          { message: 'more' },
+          50,
+        ),
       ).rejects.toThrow(/intent-turn-in-flight|generation turn is already running/)
       expect(turnActivity.abort(session.id)).toBe(true)
       releaseRun()
@@ -1414,9 +1427,14 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
       expect(seenDoc).toContain('## Requested artifact type')
       expect(seenDoc).toContain('The user pre-selected **workflow** in the composer.')
 
-      await insertUserTurn(persistence, actor, session.id, 'message', {
-        message: 'also add a review step',
-      })
+      const { reservation } = await insertUserTurnAndReserve(
+        persistence,
+        actor,
+        session.id,
+        'message',
+        { message: 'also add a review step' },
+        50,
+      )
       seenDoc = ''
       await runIntentTurn(
         {
@@ -1428,7 +1446,7 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
             return okResult(envelope(nonce, { summary: 'ok', changeset: MINIMAL_CHANGESET }))
           }),
         },
-        { sessionId: session.id, actor },
+        { sessionId: session.id, actor, reservation },
       )
       expect(seenDoc).toContain('The user pre-selected **workflow** in the composer.')
     })

@@ -1,4 +1,4 @@
-import * as epochBoot from '@/modules/system-operations/composition/epochBootAdmission'
+import * as epochBoot from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 // RFC-394: exercise the real startup sequence for listen precedence, profile forwarding and fatal probes.
 import { expect, mock, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'

@@ -501,6 +501,16 @@ describeEachProvider('RFC-359 W8 —— 源终止参与者在两个引擎上同�
     expect(await taskRow(harness.db, taskId)).toMatchObject({ fence: 'merged', effectRevision: 9 })
   })
 
+  test('⑩b 先关闭后合入：围栏从 closed 升为 merged', async () => {
+    const { taskId } = await seed(harness.db)
+
+    await apply(harness, effect('fence-closed', 5))
+    const receipts = await apply(harness, effect('fence-merged', 6))
+
+    expect(receipts[0]).toMatchObject({ fenceOutcome: 'fenced-merged' })
+    expect(await taskRow(harness.db, taskId)).toMatchObject({ fence: 'merged', effectRevision: 6 })
+  })
+
   test('⑫ merged 之后再来一个 closed：围栏不降级（合入是终局，后续关闭不改写它）', async () => {
     const { taskId } = await seed(harness.db, { fence: 'merged', effectRevision: 3 })
 
@@ -527,9 +537,12 @@ describeEachProvider('RFC-359 W8 —— 源终止参与者在两个引擎上同�
 
   test('⑫ 事件之后才启动的任务不受影响（launchRev ≥ streamRevision 直接跳过，无收据）', async () => {
     const { taskId } = await seed(harness.db, { launchRevision: 9 })
+    // 恰好在同一个修订号启动的任务也不受影响。
+    const { taskId: atTheEvent } = await seed(harness.db, { launchRevision: 5 })
 
     expect(await apply(harness, effect('fence-closed', 5))).toEqual([])
-    expect(await taskRow(harness.db, taskId)).toMatchObject({ status: 'running', fence: null })
+    for (const id of [taskId, atTheEvent])
+      expect(await taskRow(harness.db, id)).toMatchObject({ status: 'running', fence: null })
   })
 
   test('⑬ 绑定不匹配的任务一个都不碰（扫描面就是绑定本身）', async () => {

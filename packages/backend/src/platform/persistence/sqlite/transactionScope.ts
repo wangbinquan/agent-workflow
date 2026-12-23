@@ -1,17 +1,15 @@
-// RFC-359 W2 —— 显式事务作用域：新旧两套事务机制在同一条 SQLite 连接上的共存判据。
+// RFC-359 W2 —— 显式事务作用域：同一条 SQLite 连接上，一条语句是不是落进了**别人**开着的事务。
 //
-// 过渡期里两套机制并存：`dbTxSync`（同步，走 bun:sqlite 的包装器）与
-// `platform/persistence/databaseTransaction.ts` 的统一原语（显式 BEGIN IMMEDIATE，体内可 await）。
-// 它们跑在**同一条连接**上，于是有一个静默的危险形态（2026-09-04 实测）：
+// `platform/persistence/databaseTransaction.ts` 的统一原语用显式 BEGIN IMMEDIATE 划边界，体内可以 await。
+// 全进程共用**同一条连接**，于是有一个静默的危险形态（2026-09-04 实测）：
 //
-//   新原语 BEGIN 之后进入 await 让渡窗口 → **另一个 async 上下文**调 dbTxSync 写入 →
+//   事务 BEGIN 之后进入 await 让渡窗口 → **另一个 async 上下文**在这条连接上写入 →
 //   该写入落进别人开着的事务 → 外层回滚时把它一起带走。**不报错，数据凭空消失。**
 //
-// 同一 async 上下文里的嵌套则是合法的：bun:sqlite 对已开事务用 SAVEPOINT，语义正确
-//（实测：内层随外层一起回滚）。所以判据不是「有没有事务开着」，而是
+// 事务体自己发的语句当然合法。所以判据不是「有没有事务开着」，而是
 // **「有事务开着，且我不在它的 async 上下文里」**——那才是旁观者被卷入。
 //
-// RFC-733：本模块随 SQLite 客户端从 `db/` 迁入这里；它不 import 本仓任何模块，客户端、`txSync` 与统一原语都能取它。
+// RFC-733：本模块随 SQLite 客户端从 `db/` 迁入这里；它不 import 本仓任何模块，客户端与统一原语都能取它。
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 
@@ -33,9 +31,9 @@ export function observeDbTransaction(client: object, ms: number): void {
 }
 
 export class CrossContextTransactionError extends Error {
-  constructor(operation: 'dbTxSync' | 'statement' = 'dbTxSync') {
+  constructor() {
     super(
-      `${operation === 'dbTxSync' ? 'dbTxSync was called' : 'a statement was executed'} while an ` +
+      'a statement was executed while an ' +
         'explicit transaction is open on this client from another async context. The write would ' +
         'join that transaction and be rolled back with it. Explicit transactions start on a fresh ' +
         'event-loop task, so this only happens when a transaction body awaited something that is ' +

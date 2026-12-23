@@ -1,7 +1,6 @@
 import type { BundleResourceType, ResourceVisibility } from '@agent-workflow/shared'
 import type { Actor } from '../ports/actor'
 import type { CommandContext } from '@/modules/identity-access/public/participants'
-import type { PackageResourceKind } from '../../domain/resourceKinds'
 
 export interface ResourcePackageExportReceipt {
   readonly packageId: string
@@ -30,7 +29,7 @@ export interface ResourcePackageResultIdFactory {
  */
 export interface ResourcePackageOwnedResourceLookupPort {
   findOwnedIdsByName(input: {
-    readonly kind: PackageResourceKind
+    readonly kind: BundleResourceType
     readonly ownerUserId: string
     readonly name: string
   }): Promise<readonly string[]>
@@ -73,7 +72,7 @@ export interface ResourcePackageHumanMemberMapping {
 }
 
 export interface ResourcePackageSecretInput {
-  readonly resourceType: PackageResourceKind
+  readonly resourceType: BundleResourceType
   readonly resourceName: string
   readonly field: string
   readonly value: string

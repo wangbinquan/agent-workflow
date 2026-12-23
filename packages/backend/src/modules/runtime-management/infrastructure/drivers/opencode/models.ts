@@ -42,11 +42,6 @@ export interface ListOpencodeModelsResult {
 // also evicted on runtime delete / binary change (evictOpencodeModelsCache).
 const cache = new Map<string, OpencodeModel[]>()
 
-/** Test hook: drop the entire in-memory cache. */
-export function clearOpencodeModelsCache(): void {
-  cache.clear()
-}
-
 /** RFC-114 P3-6: drop one binary's slot (call on runtime delete / binary change). */
 export function evictOpencodeModelsCache(binary: string): void {
   cache.delete(binary)

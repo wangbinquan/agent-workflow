@@ -1,3 +1,4 @@
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import { reencodeIntentApplyArtifacts } from '@/modules/intent/infrastructure/migration/applyJournalRule'
 import { intentApplyArtifactCodecs } from '@/modules/intent/infrastructure/intentApplyArtifactCodec'
 import { contentRefColumns } from '@/platform/content/contentStore'
@@ -20,7 +21,6 @@ import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { canonicalIntentJson, parseIntentChangeset } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import type { IntentApplyInput } from '@/modules/intent/application/ports/intentApplyOperations'
 import type { IntentArtifactContentPort } from '@/modules/intent/application/ports/intentArtifactContent'
 import { INTENT_APPLY_COMMITTED_ROLL_FORWARD_RETRYABLE } from '@/modules/intent/application/journalConvergence'
@@ -30,10 +30,8 @@ import {
 } from '@/modules/intent/composition/apply'
 import { composeIntentApplyRecoveryScene } from '@/modules/intent/composition/applyMaintenance'
 import { composeIntentMaintenanceCommandsForDatabase } from './helpers/atomicApplyMaintenance'
-import {
-  encodeIntentJournalArtifacts,
-  type IntentJournalArtifactV1,
-} from '@/modules/intent/infrastructure/migration/intentApplyLegacyCodec'
+import { legacyIntentJournal } from './helpers/legacyIntentJournal'
+import type { IntentJournalArtifactV1 } from '@/modules/intent/domain/journalArtifacts'
 import type { IntentApplyArtifact } from '@/modules/resource-catalog/public/types'
 import type {
   IntentPluginArtifactOwner,
@@ -54,7 +52,6 @@ import {
   createPluginCachedPathReads,
 } from '@/modules/resource-catalog/composition/intentApply'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const ownerId = 'intent-storage-owner'
 const hash = 'a'.repeat(64)
 const actor = buildActor({
@@ -83,10 +80,10 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     const { users, intentSessions, intentDrafts } = tablesOf(harness.db)
     const { skills, skillVersions, intentApplyJournal } = tablesOf(harness.db)
     await insertOne(harness.db, users, { ...actor.user, createdAt: 1, updatedAt: 1 })
-    const authority = composeIdentityAccess(
-      harness.db,
-      composeDisabledOwnerRuntimeTests(),
-    ).contexts.fromAuthenticatedPrincipal({ userId: ownerId, source: 'session' }, 'http').authority
+    const authority = new AuthorityClaimRegistry().mintLocalAuthority({
+      userId: ownerId,
+      source: 'session',
+    })
     const sessionId = ulid(),
       draftId = ulid(),
       existingSkillId = ulid()
@@ -734,7 +731,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     })
     // RFC-395 II-a A6：已删除技能完成处置，暂存内容仍交给 storage owner 丢弃。
     const converted = intentApplyArtifactCodecs.decode(
-      reencodeIntentApplyArtifacts(encodeIntentJournalArtifacts([artifact])),
+      reencodeIntentApplyArtifacts(legacyIntentJournal([artifact])),
     )
     expect(await lifecycle.rollForward(converted, log)).toBe(true)
     expect(discarded).toEqual([{ artifact: converted[0], version: 2 }])
@@ -794,7 +791,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
       draftId: 'draft',
       draftHash: 'hash',
       state: 'committed',
-      preparedArtifactsJson: reencodeIntentApplyArtifacts(encodeIntentJournalArtifacts(artifacts)),
+      preparedArtifactsJson: reencodeIntentApplyArtifacts(legacyIntentJournal(artifacts)),
       createdAt: 1,
       updatedAt: 1,
       error: 'retryable',
@@ -890,7 +887,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     }
     for (const [id, preparedArtifactsJson] of [
       ['native', intentApplyArtifactCodecs.encode([native])],
-      ['legacy', reencodeIntentApplyArtifacts(encodeIntentJournalArtifacts([legacy]))],
+      ['legacy', reencodeIntentApplyArtifacts(legacyIntentJournal([legacy]))],
       ['active', intentApplyArtifactCodecs.encode([native])],
     ] as const) {
       const { intentApplyJournal } = tablesOf(harness.db)

@@ -27,7 +27,7 @@
 //      ordering / consumption-mismatch bugs are dissolved — §18.3).
 //   3. Resume is the CALLER's job (resumeTask), mirroring the clarify route.
 //
-// The dispatched_at stamp + the frontier mints commit TOGETHER in one dbTxSync (a crash
+// The dispatched_at stamp + the frontier mints commit TOGETHER in one transaction (a crash
 // between would either strand a released-but-un-minted frontier node — its draft is fresh
 // so it never re-runs — or orphan a pending rerun while the gate still parks it; a
 // concurrent dispatcher's SELECT-still-NULL guard sees a short group, throws, and rolls
@@ -118,12 +118,9 @@ import type {
 import type { TaskQuestionEntry } from '../ports/taskQuestionBoard'
 
 export type {
-  DispatchedRerun,
   DispatchTaskQuestionsActor,
-  DispatchTaskQuestionsCommittedEventIdentity,
   DispatchTaskQuestionsDecisionArgs,
   DispatchTaskQuestionsDecisionResult,
-  DispatchTaskQuestionsResult,
 }
 
 // RFC-311 (audit L2-5) — this file's per-task run fetches never consume the
@@ -917,7 +914,7 @@ async function prepareQuestionDispatchDecision(input: {
   }
 }
 
-/** RFC-217 T9 (§8.3 拆函数) — step 7 锁编排: the ONE dbTxSync (terminal recheck
+/** RFC-217 T9 (§8.3 拆函数) — step 7 锁编排: the ONE transaction (terminal recheck
  *  → CAS stamp → snapshot re-verify → in-tx in-flight recheck → mint) + the
  *  retryable-error mapping and post-commit broadcasts/result assembly. Runs
  *  with question-write lock B held by the dispatchTaskQuestions entry. */
@@ -939,7 +936,7 @@ async function commitDispatchPlan(
 ): Promise<DispatchTaskQuestionsResult> {
   const { dispatchEntries, deferredEntries, affected, mintPlans } = plan
   const { mintCauseByTarget, mintShardsByTarget, shardOf } = plan
-  // 7. ONE dbTxSync: CAS-stamp dispatched_at on the requested entries + insert the frontier
+  // 7. ONE transaction: CAS-stamp dispatched_at on the requested entries + insert the frontier
   //    node_runs. A concurrent dispatcher that already claimed ≥1 → ConcurrentClaim →
   //    rollback (no stamp, no mint, no orphan). The open-dispatch check is RE-RUN
   //    synchronously here as the concurrency net (SAME oracle as the async pre-check): two

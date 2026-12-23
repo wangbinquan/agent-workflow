@@ -36,7 +36,7 @@ import {
   type ComposedResourcePackageCatalog,
   type ResourcePackageProviderComposition,
 } from '@/modules/resource-catalog/composition/resourcePackageOperations'
-import type { PostgresqlResourcePackageApplyReceipt } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
+import type { ResourcePackageArtifactReceipt as PostgresqlResourcePackageApplyReceipt } from '@/modules/resource-catalog/application/package/artifactOwners'
 import { createAgentPersistenceValues } from '@/modules/resource-catalog/infrastructure/agentPersistence'
 import type { ResourcePackageImportDecision } from '@/modules/resource-catalog/application/package/ports'
 import { createResourcePackageAtomicApplyOperations } from '@/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'

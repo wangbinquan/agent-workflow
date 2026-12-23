@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
-import type { EventCenterModule } from '../src/modules/event-center/composition'
+import type { EventCenterModule } from '../src/modules/event-center/application/ports/eventCenterModule'
 import type { WebhookIngressEventCenter } from '../src/modules/integration/application/ports/webhookIngressEventCenter'
 import { repoTsFiles } from './architecture/census'
 

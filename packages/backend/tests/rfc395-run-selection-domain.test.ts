@@ -1,6 +1,6 @@
 // RFC-395 II-a A3：锁住槽位、选择变更和旧 attempt/role 规则；不把迁移推导当作消费事实。
 import { describe, expect, test } from 'bun:test'
-import { RERUN_CAUSES, compareNodeRunMintOrder } from '@agent-workflow/shared'
+import { RERUN_CAUSES } from '@agent-workflow/shared'
 import {
   deriveNodeRunRole,
   type NodeRunRoleFacts,
@@ -15,15 +15,10 @@ import {
   runSlotsEqual,
   type RunSlot,
 } from '@/modules/task-execution/domain/runSelection/slots'
+import { compareRunSequence } from '@/modules/task-execution/domain/runSelection/ordering'
 import {
-  compareRunSequence,
-  aggregatorInputsMatch,
-} from '@/modules/task-execution/domain/runSelection/ordering'
-import {
-  applySelectionChanges,
   validateSelectionChange,
   type SelectionChange,
-  type SelectionState,
 } from '@/modules/task-execution/domain/runSelection/changes'
 import { createRunSelectionParticipantInTx } from '@/modules/task-execution/infrastructure/migration/oracle/participant'
 import { compareLegacyNodeRunMintOrder } from '@/modules/task-execution/infrastructure/migration/oracle/legacyOrder'
@@ -211,11 +206,7 @@ describe('RFC-395 II-a A3 G8 allocation parity', () => {
   })
 })
 
-function selection(
-  slot: RunSlot,
-  id: string,
-  extra: Partial<NonNullable<SelectionState['run']>> = {},
-): SelectionChange {
+function selection(slot: RunSlot, id: string): SelectionChange {
   return {
     kind: 'select',
     taskId: 't',
@@ -230,93 +221,12 @@ function selection(
       containerRunId: null,
       parentNodeRunId: null,
       shardKey: null,
-      ...extra,
     },
   }
 }
 
 describe('RFC-395 II-a A3 selection changes', () => {
-  test('clear retains revision and never invalidates another task', () => {
-    const change = selection(slots[0]!, 'r')
-    const other = applySelectionChanges([], [change]).map((entry) => ({
-      ...entry,
-      taskId: 'other',
-    }))
-    const state = applySelectionChanges(other, [change])
-    const cleared = applySelectionChanges(state, [
-      {
-        kind: 'clear',
-        taskId: 't',
-        slot: change.slot,
-        expectedRevision: 1,
-        generationSeq: 2,
-        cause: 'clear',
-      },
-    ])
-    expect(cleared.find((entry) => entry.taskId === 't')?.selectedRunId).toBeNull()
-    expect(cleared.find((entry) => entry.taskId === 't')?.revision).toBe(2)
-    expect(cleared.find((entry) => entry.taskId === 'other')?.selectedRunId).toBe('r')
-  })
-  test('new attempt selects and revisions; shard-less node preserves cross-generation shard selections', () => {
-    const shard: RunSlot = { kind: 'shard', nodeId: 'n', iteration: 1, shardKey: 'a' }
-    const other: RunSlot = { kind: 'shard', nodeId: 'n', iteration: 2, shardKey: 'a' }
-    const node: RunSlot = {
-      kind: 'node',
-      nodeId: 'n',
-      frame: { containerRunId: 'outer', iteration: 1 },
-    }
-    const initial = applySelectionChanges([], [selection(shard, 's'), selection(other, 's2')])
-    const state = applySelectionChanges(initial, [selection(node, 'n1')])
-    expect(initial[0]?.selectedRunId).toBe('s')
-    expect(state.find((entry) => runSlotsEqual(entry.slot, shard))?.selectedRunId).toBe('s')
-    expect(state.find((entry) => runSlotsEqual(entry.slot, shard))?.revision).toBe(1)
-    expect(state.find((entry) => runSlotsEqual(entry.slot, other))?.selectedRunId).toBe('s2')
-    const next = applySelectionChanges(state, [{ ...selection(node, 'n2'), expectedRevision: 1 }])
-    expect(next.find((entry) => runSlotsEqual(entry.slot, node))?.selectedRunId).toBe('n2')
-  })
-  test('replaced container preserves cross-generation shards and independent body frames', () => {
-    const container: RunSlot = {
-      kind: 'container',
-      nodeId: 'w',
-      frame: { containerRunId: null, iteration: 0 },
-    }
-    const child: RunSlot = { kind: 'shard', nodeId: 'n', iteration: 0, shardKey: 'a' }
-    const deep: RunSlot = {
-      kind: 'node',
-      nodeId: 'deep',
-      frame: { containerRunId: 's', iteration: 0 },
-    }
-    const body: RunSlot = {
-      kind: 'node',
-      nodeId: 'body',
-      frame: { containerRunId: 'w1', iteration: 0 },
-    }
-    const state = applySelectionChanges(
-      [],
-      [
-        selection(container, 'w1'),
-        selection(body, 'loop-body', { containerRunId: 'w1', parentNodeRunId: null }),
-        selection(child, 's', { parentNodeRunId: 'w1', containerRunId: 'w1', shardKey: 'a' }),
-        selection(deep, 'd', { parentNodeRunId: 's', containerRunId: 's' }),
-      ],
-    )
-    const replaced = applySelectionChanges(state, [
-      { ...selection(container, 'w2'), expectedRevision: 1 },
-    ])
-    expect(replaced.find((entry) => runSlotsEqual(entry.slot, child))?.selectedRunId).toBe('s')
-    expect(replaced.find((entry) => runSlotsEqual(entry.slot, body))?.selectedRunId).toBe(
-      'loop-body',
-    )
-    expect(replaced.find((entry) => runSlotsEqual(entry.slot, deep))?.selectedRunId).toBe('d')
-    const reused = applySelectionChanges(replaced, [
-      {
-        ...selection(child, 's', { containerRunId: 'w1', parentNodeRunId: 'w1', shardKey: 'a' }),
-        expectedRevision: 1,
-      },
-    ])
-    expect(reused.find((entry) => runSlotsEqual(entry.slot, child))?.selectedRunId).toBe('s')
-  })
-  test('invalid kind, slot/task mismatch and stale revision are rejected before state changes', () => {
+  test('invalid kind, slot/task mismatch and a negative revision are rejected before state changes', () => {
     const change = selection(slots[0]!, 'r')
     expect(() =>
       validateSelectionChange({ ...change, kind: 'replace' } as unknown as SelectionChange),
@@ -329,9 +239,6 @@ describe('RFC-395 II-a A3 selection changes', () => {
     )
     expect(() => validateSelectionChange({ ...change, expectedRevision: -1 })).toThrow(
       'invalid-selection-revision',
-    )
-    expect(() => applySelectionChanges(applySelectionChanges([], [change]), [change])).toThrow(
-      'selection-revision-conflict',
     )
   })
   test('II-a apply reads/writes nothing and does not pretend to persist a revision', async () => {
@@ -351,48 +258,5 @@ describe('RFC-395 II-a A3 selection changes', () => {
     await expect(participant.apply(tx, [{ ...change, slot: slots[1]! }])).rejects.toThrow(
       'selection-run-slot-mismatch',
     )
-  })
-})
-
-describe('RFC-395 II-a A3 aggregator criterion evidence', () => {
-  test('set equality equals every-shard-is-older for fixed participating slots and newly minted aggregation', () => {
-    const next = random(3956)
-    const shards = new Map([
-      ['a', { id: 's-a', seq: -3 }],
-      ['b', { id: 's-b', seq: -2 }],
-    ])
-    let aggregator = { id: 'agg', seq: -1 }
-    let consumed = [...shards.values()].map((row) => row.id)
-    for (let seq = 1; seq <= 200; seq += 1) {
-      if (next(3) === 0) {
-        aggregator = { id: `agg-${seq}`, seq }
-        consumed = [...shards.values()].map((row) => row.id)
-      } else shards.set(next(2) === 0 ? 'a' : 'b', { id: `shard-${seq}`, seq })
-      expect(
-        aggregatorInputsMatch(
-          consumed,
-          [...shards.values()].map((row) => row.id),
-        ),
-      ).toBe([...shards.values()].every((row) => compareNodeRunMintOrder(aggregator, row) > 0))
-    }
-    expect(aggregatorInputsMatch(['a', 'b', 'a'], ['b', 'a'])).toBe(true)
-    expect(aggregatorInputsMatch([], [])).toBe(true)
-  })
-  test('today has no recorded shard set: shrinking inputs disproves unconditional equivalence', () => {
-    const aggregator = { id: 'agg', seq: 3 }
-    const remaining = [{ id: 'a', seq: 1 }]
-    expect(remaining.every((row) => compareNodeRunMintOrder(aggregator, row) > 0)).toBe(true)
-    expect(
-      aggregatorInputsMatch(
-        ['a', 'b'],
-        remaining.map((row) => row.id),
-      ),
-    ).toBe(false)
-  })
-  test('in-place aggregator rerun can consume newer shards without advancing its mint seq', () => {
-    const aggregator = { id: 'agg', seq: 3 }
-    const shard = { id: 'new-shard', seq: 4 }
-    expect(aggregatorInputsMatch([shard.id], [shard.id])).toBe(true)
-    expect(compareNodeRunMintOrder(aggregator, shard) > 0).toBe(false)
   })
 })

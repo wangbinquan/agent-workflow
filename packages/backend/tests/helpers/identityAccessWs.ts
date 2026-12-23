@@ -5,7 +5,7 @@ import type {
   DirectRequestAuthority,
 } from '../../src/modules/identity-access/public/participants'
 import { createAuthorityFence } from '../../src/modules/identity-access/application/authorityFence'
-import type { RealtimePresence } from '../../src/modules/runtime-management/composition'
+import type { RealtimePresence } from '../../src/modules/runtime-management/application/ports/realtimePresence'
 import type { WebSocketAccountFence } from '../../src/platform/websocket/ports'
 import { admitTestDirectAuthority } from './identityAccessAuthority'
 

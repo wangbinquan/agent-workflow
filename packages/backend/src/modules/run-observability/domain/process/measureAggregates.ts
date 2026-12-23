@@ -113,7 +113,7 @@ export interface MeasureAggregates {
   readonly runMs: QuantileAggregate
   /** Over every unit. */
   readonly runMsTotal: number
-  /** Every failure code with its runs; the finish keeps the top `MEASURE_FAILURE_CODES`. */
+  /** Every failure code with its runs; the finish keeps the top `FAILURE_CODES_LISTED`. */
   readonly failureCodes: ReadonlyMap<string, number>
   readonly gates: ReadonlyMap<ProcessGateKind, GateAggregate>
   readonly gateWaits: QuantileAggregate
@@ -165,7 +165,7 @@ export function aggregatesOfSamples(samples: MeasureSamples): MeasureAggregates 
   }
 }
 
-/** At most this many failure codes are listed (`measures.ts` `MEASURE_FAILURE_CODES`). */
+/** At most this many failure codes are listed. */
 const FAILURE_CODES_LISTED = 10
 
 /** Finish the aggregates: the one place a measure is derived from its sums. */

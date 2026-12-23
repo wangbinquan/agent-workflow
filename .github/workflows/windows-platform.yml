@@ -52,7 +52,7 @@ on:
       # resolution is under platform/execution/local/** below.
       - 'packages/backend/src/modules/task-execution/infrastructure/local/scriptRun.ts'
       - 'packages/backend/src/platform/embedded/embeddedFiles.generated.ts'
-      # RFC-617 / RFC-619: fileTrust.ts, win32Acl.ts, gitHardening.ts and the git credential lease / helper entry moved here from util/.
+      # RFC-617 / RFC-619: fileTrust.ts, gitHardening.ts and the git credential lease / helper entry moved here from util/.
       - 'packages/backend/src/platform/execution/local/**'
       - 'packages/backend/tests/rfc254-*.test.ts'
       - 'packages/backend/tests/rfc328-process-preactivation.test.ts'
@@ -524,7 +524,7 @@ on:
       # resolution is under platform/execution/local/** below.
       - 'packages/backend/src/modules/task-execution/infrastructure/local/scriptRun.ts'
       - 'packages/backend/src/platform/embedded/embeddedFiles.generated.ts'
-      # RFC-617 / RFC-619: fileTrust.ts, win32Acl.ts, gitHardening.ts and the git credential lease / helper entry moved here from util/.
+      # RFC-617 / RFC-619: fileTrust.ts, gitHardening.ts and the git credential lease / helper entry moved here from util/.
       - 'packages/backend/src/platform/execution/local/**'
       - 'packages/backend/tests/rfc254-*.test.ts'
       - 'packages/backend/tests/rfc328-process-preactivation.test.ts'
@@ -1120,8 +1120,6 @@ jobs:
           packages/backend/tests/rfc310-event-center.test.ts
           packages/backend/tests/rfc359-w12-event-center-composition.test.ts
           packages/backend/tests/rfc254-version-probe-cmd-wrapper.test.ts
-          packages/backend/tests/rfc254-win32-acl.test.ts
-          packages/backend/tests/rfc254-win32-acl-integration.test.ts
           packages/backend/tests/rfc254-plugin-file-url.test.ts
           packages/backend/tests/rfc258-code-intel.test.ts
           packages/backend/tests/structural-diff-scip-parse.test.ts
@@ -1163,30 +1161,6 @@ jobs:
           echo "== sqlite3 (expected ABSENT; see RFC-254 D15) =="
           where sqlite3 || echo "sqlite3 not on PATH (as expected)"
           echo "== SystemRoot =="; echo "$SystemRoot"
-
-      # RFC-254 T40b evidence: the live icacls suites pass on real ARM64
-      # Windows 11 but FAIL on this x64 runner (store-unsafe / not-private). This
-      # dumps what the runner's icacls seal actually produces, so the divergence
-      # can be diagnosed without SSH into the runner. Non-gating evidence only.
-      - name: RFC-254 T40b — icacls privacy behaviour (evidence, non-gating)
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $sid = ([System.Security.Principal.WindowsIdentity]::GetCurrent()).User.Value
-          "USER_SID=$sid"
-          "TEMP=$env:TEMP"
-          $root = Join-Path $env:TEMP "aw-t40b-evi"
-          Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force $root | Out-Null
-          $f0 = Join-Path $root "default.json"; Set-Content -Path $f0 -Value "{}" -NoNewline
-          "DEFAULT_FILE_SDDL=" + (Get-Acl $f0).Sddl
-          $out = & icacls "$root" /inheritance:r /grant:r ("*{0}:(OI)(CI)F" -f $sid) "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" 2>&1
-          "ICACLS_EXIT=$LASTEXITCODE"
-          "ICACLS_OUT=$out"
-          "SEALED_DIR_SDDL=" + (Get-Acl $root).Sddl
-          $f1 = Join-Path $root "child.json"; Set-Content -Path $f1 -Value "{}" -NoNewline
-          "SEALED_CHILD_SDDL=" + (Get-Acl $f1).Sddl
-          Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 
   typecheck-and-build:
     # RFC-635 Track D5: per-push Windows binary 4-item smoke moved into `ci-work.yml:build-binary-windows`;

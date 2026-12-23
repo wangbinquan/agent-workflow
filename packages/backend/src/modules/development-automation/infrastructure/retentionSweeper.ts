@@ -172,5 +172,3 @@ export async function sweepDevelopmentRetention(
     expiredBundleRefsPending: Number(pending?.n ?? 0),
   }
 }
-
-export const RETENTION_DAY_MS = DAY_MS

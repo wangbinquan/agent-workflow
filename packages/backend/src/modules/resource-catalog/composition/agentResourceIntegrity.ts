@@ -68,10 +68,3 @@ export function composeDatabaseAgentResourceInventorySource(input: {
     authorization: input.authorization,
   })
 }
-
-export function composeDatabaseAgentResourceIntegrity(input: {
-  readonly db: PersistenceDb
-  readonly authorization: ResourceAuthorizationApplication
-}): AgentResourceIntegrityComposition {
-  return composeAgentResourceIntegrity(composeDatabaseAgentResourceInventorySource(input))
-}

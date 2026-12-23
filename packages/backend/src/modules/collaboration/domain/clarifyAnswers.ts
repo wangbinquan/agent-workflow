@@ -113,23 +113,6 @@ export function classifyClarifyReseal(
   return { fresh, resealed, rejected: null }
 }
 
-export function saveClarifyQuestionDraft(
-  state: ClarifyAnswerState,
-  questionId: string,
-  value: ClarifyDraftValue,
-  editor: { userId: string; role: TaskActorRole },
-  now: number,
-): ClarifyAnswerState {
-  return {
-    ...state,
-    drafts: { ...state.drafts, [questionId]: value },
-    attributions: {
-      ...state.attributions,
-      [questionId]: { userId: editor.userId, role: editor.role, updatedAt: now },
-    },
-  }
-}
-
 function draftMatchesAnswer(draft: ClarifyDraftValue | undefined, answer: ClarifyAnswer): boolean {
   if (draft === undefined) return false
   const a = [...(draft.selectedOptionIndices ?? [])].sort((x, y) => x - y)

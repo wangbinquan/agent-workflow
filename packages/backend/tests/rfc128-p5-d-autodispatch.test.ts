@@ -61,7 +61,7 @@ import {
   sealRoundQuestions,
 } from './helpers/clarifyUseCases'
 import { composeGateContinuationPreDrive as createGateContinuationPreDriveStep } from '../src/modules/task-execution/composition/gateContinuationPreDrive'
-import { createTaskExecutionContext } from '../src/modules/task-execution/composition/sqliteTaskExecutionContext'
+import { createTaskExecutionContext } from '../src/modules/task-execution/application/taskExecutionContext'
 import { resolveTaskDriveConfig } from '../src/modules/task-execution/application/drive/taskDriveTypes'
 import { dispatchTaskQuestions } from './helpers/questionUseCases'
 import {
@@ -318,15 +318,16 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
       taskId,
       intentKind: claimed.intentKind,
       execution: createTaskExecutionContext({
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        humanGateOpen: composeHumanGateOpenParticipantFactory(),
-        historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        collaborationReads: o2Ports(db).collaborationReads,
-        activeUsers: o2Ports(db).memberAdmission.activeUsers,
-        recoveryEvents: o2Ports(db).recoveryEvents,
         intentId: intent.id,
         token: claimed.token,
-        db,
+        persistence: createTaskExecutionPersistence(db, {
+          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+          humanGateOpen: composeHumanGateOpenParticipantFactory(),
+          historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+          collaborationReads: o2Ports(db).collaborationReads,
+          activeUsers: o2Ports(db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(db).recoveryEvents,
+        }),
       }),
       signal: new AbortController().signal,
       runtime: resolveTaskDriveConfig({ appHome: '/tmp/rfc341-clarify-convergence' }),
@@ -431,15 +432,16 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
         taskId,
         intentKind: claimed.intentKind,
         execution: createTaskExecutionContext({
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-          humanGateOpen: composeHumanGateOpenParticipantFactory(),
-          historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-          collaborationReads: o2Ports(db).collaborationReads,
-          activeUsers: o2Ports(db).memberAdmission.activeUsers,
-          recoveryEvents: o2Ports(db).recoveryEvents,
           intentId: intent.id,
           token: claimed.token,
-          db,
+          persistence: createTaskExecutionPersistence(db, {
+            terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+            humanGateOpen: composeHumanGateOpenParticipantFactory(),
+            historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+            collaborationReads: o2Ports(db).collaborationReads,
+            activeUsers: o2Ports(db).memberAdmission.activeUsers,
+            recoveryEvents: o2Ports(db).recoveryEvents,
+          }),
         }),
         signal: new AbortController().signal,
         runtime: resolveTaskDriveConfig({ appHome: '/tmp/rfc341-clarify-convergence-fault' }),

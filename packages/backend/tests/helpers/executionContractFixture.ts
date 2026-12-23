@@ -1,8 +1,8 @@
-import type {
-  ExecutionContractRegistration,
-  ExecutionContractRef,
-} from '@/modules/execution-contract/public/types'
-import { executionContractGuideSchema } from '@/modules/execution-contract/domain/model'
+import type { ExecutionContractRegistration } from '@/modules/execution-contract/public/types'
+import {
+  executionContractGuideSchema,
+  type ExecutionContractRef,
+} from '@/modules/execution-contract/domain/model'
 import type { ExecutionContractProgramFixturePort } from '@/modules/execution-contract/composition/required-ports'
 
 /** Simulated mechanism for authoring-only tests; EC still validates the real guide and pairing. */

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
   continueResourceCommit,
-  finishSynchronousResourceCommit,
   forEachResourceCommit,
 } from '@/modules/resource-catalog/infrastructure/resourceCommitSequence'
 
@@ -14,7 +13,6 @@ describe('resource commit sequencing', () => {
       }),
     )
     expect(result).toBeUndefined()
-    finishSynchronousResourceCommit(result)
     expect(observed).toEqual(['read:1', 'write:1', 'read:2', 'write:2'])
   })
 
@@ -28,9 +26,7 @@ describe('resource commit sequencing', () => {
       })
     })
     expect(observed).toEqual(['start:1'])
-    expect(() => finishSynchronousResourceCommit(result)).toThrow(
-      'synchronous resource commit received an asynchronous step',
-    )
+    expect(result).toBeInstanceOf(Promise)
     release.resolve()
     await result
     expect(observed).toEqual(['start:1', 'finish:1', 'start:2', 'finish:2'])

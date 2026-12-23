@@ -9,7 +9,7 @@ import { describe, expect, test } from 'bun:test'
 import { composeDevelopmentAutomationMaintenanceCommands } from '@/modules/development-automation/composition'
 import {
   composeDigitalEmployeeMaintenanceCommands,
-  composeDigitalEmployeeWriterCutover,
+  composeDigitalEmployeeWriterCutoverFor,
 } from '@/modules/digital-employee/composition'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
@@ -210,7 +210,7 @@ describe('RFC-349 Digital/Development PostgreSQL maintenance owners', () => {
 
   test('installed writer facts never issue retired PostgreSQL state queries', async () => {
     const fake = writerFixture()
-    const writer = composeDigitalEmployeeWriterCutover(fake.db, {
+    const writer = composeDigitalEmployeeWriterCutoverFor(fake.db, {
       activeGeneration: 1,
       updatedAt: 2000,
     })

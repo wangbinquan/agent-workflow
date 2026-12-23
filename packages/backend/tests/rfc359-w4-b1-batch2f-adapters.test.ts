@@ -39,7 +39,7 @@ import {
 } from '@/modules/task-execution/infrastructure/taskCatalogSources'
 import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
 import { taskListViewerOf } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { describeEachProvider } from './helpers/eachProvider'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'

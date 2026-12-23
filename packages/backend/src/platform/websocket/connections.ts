@@ -108,7 +108,7 @@ export function createWebSocketConnections<
 
   // RFC-212 impl-gate finding 2 (Codex 2026-07-22): a monotonic counter bumped on
   // every revocation. A connection captures it at the START of its upgrade (before
-  // resolveActor); if it differs by the time the connection is tracked, a
+  // its credential is resolved); if it differs by the time the connection is tracked, a
   // revocation raced the upgrade and this connection — resolved with a possibly
   // stale actor and NOT seen by that rescan's live snapshot — must be re-checked.
   let revalidationEpoch = 0

@@ -14,17 +14,17 @@ import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
-  canGovernResource,
-  requireResourceView,
-} from '../src/modules/resource-catalog/composition/resourceAcl'
-import {
   canViewResource,
   filterVisibleRows,
   requireResourceGovern,
 } from '../src/modules/resource-catalog/composition/resourceAcl'
+import { createResourceAuthorizationApplication } from '../src/modules/resource-catalog/application/resourceAuthorization'
 import { resolveTaskRole } from '../src/modules/resource-catalog/application/resourceDefaults'
 import { isVisibleRow, type AclRow } from '../src/modules/resource-catalog/domain/resourceAccess'
-import { listGrantedResourceIds } from '../src/modules/resource-catalog/infrastructure/sqliteResourceGrantRepository'
+import {
+  createResourceGrantReadPort,
+  listGrantedResourceIds,
+} from '../src/modules/resource-catalog/infrastructure/resourceVisibility'
 import { ForbiddenError, NotFoundError } from '../src/platform/errors/domainErrors'
 
 function actorOfUser(id: string, role: 'admin' | 'user' | 'guest', patScopes?: string[]): Actor {
@@ -120,26 +120,21 @@ describeEachProvider('resourceAcl — visibility matrix', (harness) => {
     const guest = actorOfUser(guestId, 'guest')
     expect(await canViewResource(db, guest, 'agent', privateAgent)).toBe(false)
     expect(await canViewResource(db, guest, 'agent', publicAgent)).toBe(true)
-    expect(
-      canGovernResource(guest, {
-        id: privateAgent.id,
-        ownerUserId: guestId,
-        visibility: 'private',
-      }),
-    ).toBe(false)
+    const ownPrivate: AclRow = {
+      id: privateAgent.id,
+      ownerUserId: guestId,
+      visibility: 'private',
+    }
+    await expect(requireResourceGovern(db, guest, 'agent', ownPrivate)).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
 
     const upgraded: Actor = {
       ...guest,
       permissions: new Set([...guest.permissions, 'resource-acl:private']),
     }
     expect(await canViewResource(db, upgraded, 'agent', privateAgent)).toBe(true)
-    expect(
-      canGovernResource(upgraded, {
-        id: privateAgent.id,
-        ownerUserId: guestId,
-        visibility: 'private',
-      }),
-    ).toBe(true)
+    await expect(requireResourceGovern(db, upgraded, 'agent', ownPrivate)).resolves.toBeUndefined()
   })
 
   test('session preset may include bypass; PAT strips that system-domain permission', async () => {
@@ -197,11 +192,14 @@ describeEachProvider('resourceAcl — visibility matrix', (harness) => {
   })
 
   test('requireResourceView: invisible → NotFoundError (404, not 403 — D1 existence isolation)', async () => {
+    const { requireResourceView } = createResourceAuthorizationApplication(
+      createResourceGrantReadPort(db),
+    )
     await expect(
-      requireResourceView(db, actorOfUser(strangerId, 'user'), 'agent', privateAgent),
+      requireResourceView(actorOfUser(strangerId, 'user'), 'agent', privateAgent),
     ).rejects.toBeInstanceOf(NotFoundError)
     await expect(
-      requireResourceView(db, actorOfUser(grantedId, 'user'), 'agent', privateAgent),
+      requireResourceView(actorOfUser(grantedId, 'user'), 'agent', privateAgent),
     ).resolves.toBeUndefined()
   })
 
@@ -220,13 +218,21 @@ describeEachProvider('resourceAcl — visibility matrix', (harness) => {
     ).rejects.toBeInstanceOf(NotFoundError)
   })
 
-  test('canGovernResource: owner / admin true; granted + stranger false; null owner only admin', () => {
-    expect(canGovernResource(actorOfUser(ownerId, 'user'), privateAgent)).toBe(true)
-    expect(canGovernResource(actorOfUser(adminId, 'admin'), privateAgent)).toBe(true)
-    expect(canGovernResource(actorOfUser(grantedId, 'user'), privateAgent)).toBe(false)
+  test('requireResourceGovern: a row without an owner is governed by an admin only', async () => {
     const orphan: AclRow = { id: 'x', ownerUserId: null, visibility: 'private' }
-    expect(canGovernResource(actorOfUser(ownerId, 'user'), orphan)).toBe(false)
-    expect(canGovernResource(actorOfUser(adminId, 'admin'), orphan)).toBe(true)
+    const publicOrphan: AclRow = { ...orphan, visibility: 'public' }
+    // Invisible reads as absent; visible but not governed is a refusal.
+    await expect(
+      requireResourceGovern(db, actorOfUser(ownerId, 'user'), 'agent', orphan),
+    ).rejects.toBeInstanceOf(NotFoundError)
+    await expect(
+      requireResourceGovern(db, actorOfUser(ownerId, 'user'), 'agent', publicOrphan),
+    ).rejects.toBeInstanceOf(ForbiddenError)
+    for (const row of [orphan, publicOrphan]) {
+      await expect(
+        requireResourceGovern(db, actorOfUser(adminId, 'admin'), 'agent', row),
+      ).resolves.toBeUndefined()
+    }
   })
 })
 

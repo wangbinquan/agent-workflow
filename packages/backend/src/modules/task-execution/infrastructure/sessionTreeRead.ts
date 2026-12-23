@@ -175,7 +175,7 @@ export async function getSessionTree(
 }
 
 /** RFC-311 T21:字段刻意**不叫** promptText——那个名字从此只指数据库那一列。
- *  这里装的是已经过 `readNodeRunPrompt` 双读解析的正文,改名让「读了列」与
+ *  这里装的是已经过 prompt 操作（`NodeRunPromptOperations.read`）双读解析的正文,改名让「读了列」与
  *  「读了正文」在类型层就分得开,守卫因此可以简单地禁掉一切 `.promptText` 读。 */
 interface InlineSiblingRow {
   id: string

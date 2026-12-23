@@ -17,7 +17,3 @@ export function statisticsUnavailable(reason: StatisticsUnavailableReason): Doma
     { reason },
   )
 }
-
-export function isStatisticsUnavailable(error: unknown): error is DomainError {
-  return error instanceof DomainError && error.code === OBSERVATION_STATISTICS_UNAVAILABLE_CODE
-}

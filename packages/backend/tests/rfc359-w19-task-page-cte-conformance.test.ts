@@ -16,7 +16,7 @@ import { rawRows } from '@/platform/persistence/queryHelpers'
 import { expect, test } from 'bun:test'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
 import type { TaskListViewer } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
 import type { TaskOperationsRawQuery } from '@/modules/task-execution/infrastructure/taskListPage/filters'

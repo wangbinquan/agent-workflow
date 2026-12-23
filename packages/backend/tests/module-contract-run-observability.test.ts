@@ -24,7 +24,7 @@ import { composeRunObservation } from '@/modules/run-observability/composition/r
 import type {
   CallObservationStart,
   CallObservedUsage,
-} from '@/modules/run-observability/public/participants'
+} from '@/modules/run-observability/application/callObservations'
 import { describeEachProvider } from './helpers/eachProvider'
 import { fakeProcessSources } from './helpers/processMetricsFakes'
 

@@ -119,7 +119,7 @@ export function createMcpMutationParticipant(
       if (description !== current.description) set.description = description
       if (enabled !== current.enabled) set.enabled = enabled
       if (configChanged) set.config = JSON.stringify(config)
-      const updated = await updateMcpRowInTx(transaction, { kind: 'captured-row', row }, set)
+      const updated = await updateMcpRowInTx(transaction, row, set)
       if (updated.length !== 1) {
         throw staleConflictError('mcp', 'the MCP changed while saving; reload and retry')
       }

@@ -17,7 +17,6 @@ import {
   forensicCandidates,
   forensicDuplicateOf,
   interruptedPhase,
-  isBackupId,
   LegacyArchiveCheckSchema,
   protectedBackupFamilyOf,
   rankRecoveryCandidates,
@@ -78,9 +77,12 @@ function facts(name: string, overrides: Partial<BackupCatalogFacts> = {}): Backu
 
 describe('identity and shapes', () => {
   test('backup ids are bkp_ + a ULID; file stems are unchanged', () => {
-    expect(isBackupId('bkp_01KD00000000000000000000AB')).toBe(true)
-    expect(isBackupId('bkp_01kd00000000000000000000ab')).toBe(false)
-    expect(isBackupId('dbm_backup_x')).toBe(false)
+    // The receipt schema applies the rule (the attempt and its record use the same id schema).
+    expect(receipt({ backupId: 'bkp_01KD00000000000000000000AB' }).backupId).toBe(
+      'bkp_01KD00000000000000000000AB',
+    )
+    expect(() => receipt({ backupId: 'bkp_01kd00000000000000000000ab' })).toThrow()
+    expect(() => receipt({ backupId: 'dbm_backup_x' })).toThrow()
     expect(backupFileStem('manual')).toBe('agent-workflow')
     expect(backupFileStem('scheduled')).toBe('scheduled')
     expect(backupFileStem('pre-restore-fs')).toBe('pre-restore-fs')

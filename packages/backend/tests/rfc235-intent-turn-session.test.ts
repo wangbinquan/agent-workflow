@@ -4,7 +4,7 @@ import { first } from '@/platform/persistence/queryHelpers'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createIntentPersistence } from '../src/modules/intent/composition/persistence'
+import { createIntentPersistence } from '../src/modules/intent/infrastructure/intentPersistence'
 import {
   INTENT_TURN_EVENT_BYTE_LIMIT,
   IntentTurnSessionEventSink,

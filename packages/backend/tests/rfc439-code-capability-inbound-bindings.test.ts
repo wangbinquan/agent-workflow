@@ -12,12 +12,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { CODE_CAPABILITIES } from '@/modules/development-automation/domain/capability-templates/stageContract'
-import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { importEdges, inboundBoundaryEdges, repoTsFiles, sourceUnit } from './architecture/census'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
+import { routeDeclaration } from './helpers/routeDeclarations'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MODULE = join(SRC, 'modules', 'development-automation')
@@ -145,26 +145,26 @@ describeEachProviderHttpApplication(
         ['GET', '/api/code/capabilities/:capability/graph'],
         ['GET', '/api/code/metrics'],
       ] as const) {
-        expect(lookupRouteMeta(method, path), `${method} ${path}`).toMatchObject({
+        expect(routeDeclaration(method, path), `${method} ${path}`).toMatchObject({
           permissions: ['repos:read'],
           tokenAccess: 'allow',
         })
       }
-      expect(lookupRouteMeta('GET', '/api/capability-templates')).toMatchObject({
+      expect(routeDeclaration('GET', '/api/capability-templates')).toMatchObject({
         permissions: ['capability-templates:read'],
         tokenAccess: 'allow',
       })
-      expect(lookupRouteMeta('POST', '/api/capability-templates')).toMatchObject({
+      expect(routeDeclaration('POST', '/api/capability-templates')).toMatchObject({
         permissions: ['capability-templates:create'],
       })
-      expect(lookupRouteMeta('POST', '/api/capability-templates/:id/upstream/merge')).toMatchObject(
-        { permissions: ['capability-templates:update'] },
-      )
-      expect(lookupRouteMeta('DELETE', '/api/capability-templates/:id')).toMatchObject({
+      expect(
+        routeDeclaration('POST', '/api/capability-templates/:id/upstream/merge'),
+      ).toMatchObject({ permissions: ['capability-templates:update'] })
+      expect(routeDeclaration('DELETE', '/api/capability-templates/:id')).toMatchObject({
         permissions: ['capability-templates:delete'],
       })
-      expect(lookupRouteMeta('GET', '/api/capability-templates/:id/acl')).toBeDefined()
-      expect(lookupRouteMeta('PUT', '/api/capability-templates/:id/acl')).toBeDefined()
+      expect(routeDeclaration('GET', '/api/capability-templates/:id/acl')).toBeDefined()
+      expect(routeDeclaration('PUT', '/api/capability-templates/:id/acl')).toBeDefined()
     })
 
     test('未登录 401；能力目录与图投影照常应答', async () => {

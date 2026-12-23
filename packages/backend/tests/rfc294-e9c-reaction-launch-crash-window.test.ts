@@ -36,7 +36,7 @@ import {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { DigitalEmployeeExecutionCore } from '@/modules/task-execution/application/ports/digitalEmployeeExecutionCore'
 import { composeReactionExecutionPortV1 } from '@/modules/task-execution/application/adapters/reaction-execution-adapter'
-import { digitalEmployeeExecutionIsLive } from '@/modules/task-execution/composition/digitalEmployeeExecution'
+import { digitalEmployeeExecutionIsLive } from '@/modules/task-execution/application/digitalEmployeeExecution'
 import { createReactionAdmissionStore } from '@/modules/task-execution/infrastructure/reactionExecutionAdmissions'
 import { DAEMON_RESTART_ERROR_SUMMARY } from '@agent-workflow/shared'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'

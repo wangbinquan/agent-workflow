@@ -14,7 +14,7 @@ import { rawRows } from '@/platform/persistence/queryHelpers'
 import { projectLaunchedTask } from '@/modules/task-execution/infrastructure/rootTaskAdmission'
 import { getTask } from './helpers/taskDetailRead'
 import {
-  loadTaskProjection,
+  loadTask,
   taskListSummariesProjection,
 } from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { createDatabaseTaskLifecycleWsProjection } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
@@ -249,7 +249,7 @@ describeEachProvider('RFC-395 II-a A2 repository surface', (harness) => {
       expect(stored.repos).toHaveLength(spec.repos!.length)
       for (const actual of [
         await getTask(harness.db, spec.id),
-        await loadTaskProjection({ db: harness.db, createWorkflowExecutionQueries }, spec.id),
+        await loadTask({ db: harness.db, createWorkflowExecutionQueries }, spec.id),
       ]) {
         expect(actual).not.toBeNull()
         expect(JSON.stringify(repositoryFields(actual!))).toBe(

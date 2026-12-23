@@ -12,13 +12,13 @@ import {
 } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import type { MemoryDistillEnqueuer } from '@/modules/memory/public/participants'
-import {
-  skipRepositoryPreparation,
-  type AdmittedContinuationStep,
-  type GateContinuationPreDriveStep,
-  type RepositoryPreparationStep,
-  type TaskDriveFailureReporter,
+import type {
+  AdmittedContinuationStep,
+  GateContinuationPreDriveStep,
+  RepositoryPreparationStep,
+  TaskDriveFailureReporter,
 } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+import { skipRepositoryPreparation } from './taskDriveTestApplication'
 import {
   createTaskDriveCoordinatorFactory,
   type TaskDriveCoordinatorFactory,

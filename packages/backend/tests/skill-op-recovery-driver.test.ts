@@ -2,8 +2,8 @@ import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 // RFC-170 §6a / T-BOOT — boot recovery driver orchestration.
 //
-// Uses the real op primitives (beginOperation/advancePhase) to plant crashed
-// ops at chosen (kind, phase) states, then asserts the driver dispatches each to
+// Plants crashed ops at chosen (kind, phase) states (the shared fixture, then the
+// real advancePhase) and asserts the driver dispatches each to
 // the right terminal via recoveryDirection: pre-db-committed → rollbackFs +
 // abandon (lock freed); ≥ db-committed → rollForwardFs + finish (lock freed);
 // impossible phase → quarantine (skill version_state) + retire; missing handler
@@ -19,9 +19,9 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   advancePhase,
-  beginOperation,
-  getActiveOp,
+  type SkillOpKind,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import {
   recoverSkillOperations,
   type OpRecoveryRegistry,
@@ -51,13 +51,9 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
     return (await db.select().from(skillOperationLocks)).filter((l) => l.lockedSkillId === skillId)
       .length
   }
-  async function plant(
-    skillId: string,
-    kind: Parameters<typeof beginOperation>[1]['kind'],
-    phase: string,
-  ) {
+  async function plant(skillId: string, kind: SkillOpKind, phase: string) {
     const opId = await databaseSessionFor(db).transaction(
-      async (tx) => await beginOperation(tx, { skillId, kind }),
+      async (tx) => await plantSkillOperation(tx, { skillId, kind }),
     )
     if (phase !== 'intent')
       await databaseSessionFor(db).transaction(
@@ -79,7 +75,7 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
     }
     const rep = await recoverSkillOperations(db, FS, registry)
     expect(calls).toEqual([`rb:${opId}`])
-    expect(await getActiveOp(db, skillId)).toBeNull()
+    expect(await activeSkillOperation(db, skillId)).toBeNull()
     expect(await locksFor(skillId)).toBe(0)
     expect(rep.rolledBack).toBe(1)
   })
@@ -97,7 +93,7 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
     }
     const rep = await recoverSkillOperations(db, FS, registry)
     expect(calls).toEqual([`rf:${opId}`])
-    expect(await getActiveOp(db, skillId)).toBeNull()
+    expect(await activeSkillOperation(db, skillId)).toBeNull()
     expect(await locksFor(skillId)).toBe(0)
     expect(rep.rolledForward).toBe(1)
   })
@@ -111,7 +107,7 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
     const { skills } = tablesOf(db)
     const skill = await first(db.select().from(skills).where(eq(skills.id, skillId)))
     expect(skill?.versionState).toBe('quarantined')
-    expect(await getActiveOp(db, skillId)).toBeNull()
+    expect(await activeSkillOperation(db, skillId)).toBeNull()
     expect(await locksFor(skillId)).toBe(0)
   })
 
@@ -147,7 +143,7 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
       /handler-missing.*active row and lock preserved/,
     )
     expect(await locksFor(skillId)).toBe(1)
-    expect((await getActiveOp(db, skillId))?.phase).toBe('fs-staged')
+    expect((await activeSkillOperation(db, skillId))?.phase).toBe('fs-staged')
   })
 
   test('orphan locks (op already done) are GC-cleared after active recovery', async () => {

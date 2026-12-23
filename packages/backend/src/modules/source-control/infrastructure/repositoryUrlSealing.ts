@@ -1,4 +1,5 @@
-// RFC-638（RFC-294 S14 第一步）—— 仓库 URL 的封存、解封与无密钥时的“易失 URL”，原样取自 `services/repoCredentials.ts`。
+// RFC-638（RFC-294 S14 第一步）—— 仓库 URL 的解封与无密钥时的“易失 URL”，原样取自 `services/repoCredentials.ts`；
+// 封存就是各写入点上的一句 `secretBox.seal(url)`。
 //
 // RFC-204 T7 — Git credential sealing for `cached_repos`.
 //
@@ -56,11 +57,6 @@ export function rememberVolatileRepoUrl(
 
 export function forgetVolatileRepoUrl(scope: VolatileRepositoryScope, id: string): void {
   volatileRepoUrls.get(volatileScopeIdentity(scope))?.delete(id)
-}
-
-/** Seal a repo URL for storage. */
-export function sealRepoUrl(secretBox: SecretBox, url: string): string {
-  return secretBox.seal(url)
 }
 
 /**

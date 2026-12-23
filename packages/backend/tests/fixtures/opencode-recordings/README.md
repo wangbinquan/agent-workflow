@@ -5,8 +5,7 @@ The first line is a magic recording header
 (`{"__recording__":{...}}`); subsequent lines are opencode's raw stdout
 events. Files are committed to git so CI replays them through the
 runner's protocol parsers (`extractTextFromEvent` / `inferEventKind` /
-`accumulateTokens` / `extractLastEnvelope` / `parseEnvelope`) on every
-build.
+`parseEvent` / `extractLastEnvelope` / `parseEnvelope`) on every build.
 
 ## Why
 

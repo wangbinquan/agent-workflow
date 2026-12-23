@@ -29,11 +29,12 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import type { Actor } from './helpers/auth/actor'
 import { composeIntentApplyOperations } from '../src/modules/intent/composition/apply'
-import { createIntentSession as createSession } from '../src/modules/intent/application/session'
+import { createIntentSession as createSession } from './helpers/intentSession'
 import { intentResourceVisibility } from '../src/modules/intent/application/resourceCatalog'
 import { composeIntentPersistence } from '../src/modules/intent/composition/persistence'
 import type { IntentApplyInput } from '../src/modules/intent/application/ports/intentApplyOperations'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeIntentContextResourceAuthorizationFactory } from '../src/modules/resource-catalog/composition/intentContextAuthorization'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
@@ -57,10 +58,10 @@ const actor: Actor = {
 }
 
 function deps() {
-  const { authority } = composeIdentityAccess(
-    db,
-    composeDisabledOwnerRuntimeTests(),
-  ).contexts.fromAuthenticatedPrincipal({ userId: actor.user.id, source: actor.source }, 'http')
+  const authority = new AuthorityClaimRegistry().mintLocalAuthority({
+    userId: actor.user.id,
+    source: actor.source,
+  })
   return {
     authority,
     // RFC-359 —— 两个 provider 同一份装配。此处此前是 `isolation === 'exclusive'` 的二分：
@@ -91,7 +92,10 @@ async function createIntentSession(
   input: Parameters<typeof createSession>[3],
   _appHome: string,
 ): ReturnType<typeof createSession> {
-  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+  const identityAccess = createIdentityAccessRuntime({
+    db,
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+  })
   const current = await admitTestDirectAuthority(identityAccess.directAuthority, {
     userId: actor.user.id,
     source: 'session',

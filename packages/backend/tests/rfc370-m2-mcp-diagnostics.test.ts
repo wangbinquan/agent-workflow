@@ -3,7 +3,7 @@ import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/c
 import { expect, test } from 'bun:test'
 import type { Mcp } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createCrewStationMcpDiagnosticsEffects } from '@/modules/resource-catalog/composition/crewstationMcpDiagnostics'
+import { createCrewStationMcpDiagnosticsEffects } from '@/modules/resource-catalog/infrastructure/crewstation/mcpDiagnosticsEffects'
 import type {
   McpDiagnosticRuntime,
   McpDiagnosticEventSink,

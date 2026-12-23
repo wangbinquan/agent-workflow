@@ -21,7 +21,7 @@ import {
   postgresqlMigrationDigest,
   replayPostgresqlMigrationHistory,
   type PostgresqlMigrationHistory,
-} from '@/platform/persistence/postgresqlMigrationSequence'
+} from '@/platform/persistence/migration/legacy/postgresqlMigrationSequence'
 import { readPostgresqlMigrationHistoryPrefix } from '@/platform/persistence/migration/legacy/postgresqlMigrationHistory'
 
 const FOLDER = resolve(import.meta.dir, '..', 'db', 'postgresql-migrations')

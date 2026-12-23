@@ -42,9 +42,9 @@ import { launchMissionWithoutUploads } from '@/modules/development-automation/ap
 import {
   composeDevelopmentAdmissionLookup,
   composeDevelopmentAutomation,
-  createDevelopmentMissionExecutionTerminalObserver,
   createFileRepositoryBaselineEffectsFactory,
 } from '@/modules/development-automation/composition'
+import { createDevelopmentMissionExecutionTerminalObserver } from '@/modules/development-automation/composition/executionTerminalObserver'
 import { composeDevelopmentMissionOperations } from '@/modules/development-automation/composition/missionOperations'
 import { createLocalVerificationCommandEffectsFactory } from '@/modules/development-automation/composition/localVerificationCommands'
 import { createMissionPersistence } from '@/modules/development-automation/infrastructure/missionStore'

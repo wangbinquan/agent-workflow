@@ -24,7 +24,7 @@ import {
   resolveCachedRepo,
 } from '../src/modules/source-control/infrastructure/local/repositoryMirrorCache'
 import { startGitHttpRemote, remoteUrlFor } from './helpers/gitHttpRemote'
-import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { useScopedEnv } from './helpers/scopedEnv'
 

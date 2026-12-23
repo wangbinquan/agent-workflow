@@ -20,7 +20,7 @@ import { resolve } from 'node:path'
 import { StartTaskSchema } from '@agent-workflow/shared'
 import { selectDueRepos } from '@/modules/source-control/infrastructure/local/repositoryMirrorAutoRefresh'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { ulid } from 'ulid'
 
 function startBody(repoUrl: string): Record<string, unknown> {

@@ -4,7 +4,6 @@
 import {
   captureRouteMetaRegistryForTests,
   registerRoute,
-  resetRouteMetaRegistry,
   restoreRouteMetaRegistryForTests,
   type RouteMetaRegistrySnapshot,
 } from '@/platform/http/routeRegistry'
@@ -13,6 +12,7 @@ import {
   restoreOperationCatalogForTests,
   type OperationCatalogTestCheckpoint,
 } from '@/platform/operations/catalog'
+import type { OperationId } from '@/platform/operations/contracts'
 
 interface RegistryFrame {
   readonly routeSnapshot: RouteMetaRegistrySnapshot
@@ -38,6 +38,26 @@ function restoreFrame(frame: RegistryFrame): void {
   restoreOperationCatalogForTests(frame.catalogSnapshot)
 }
 
+/**
+ * Forget every route, as before an application is built: both registries lose their routes and the catalog loses the
+ * declarations it derived from them. Static operation declarations and MCP bindings stay.
+ */
+function forgetRoutes(): void {
+  const catalog = captureOperationCatalogForTests()
+  const derived = new Set(catalog.routeDerivedDeclarationIds)
+  const isStatic = (entry: readonly [string, { readonly id: OperationId }]): boolean =>
+    !derived.has(entry[1].id)
+  restoreRouteMetaRegistryForTests({ entries: [] })
+  restoreOperationCatalogForTests({
+    ...catalog,
+    declarationsById: catalog.declarationsById.filter(isStatic),
+    declarationsByRoute: catalog.declarationsByRoute.filter(isStatic),
+    routeDerivedDeclarationIds: [],
+    routesById: [],
+    routesByKey: [],
+  })
+}
+
 export interface ScopedRouteRegistryHandle {
   readonly registerRoute: typeof registerRoute
   reset(): void
@@ -54,12 +74,12 @@ export function useScopedRouteRegistry(options?: {
   const frame = captureFrame()
   activeUseFrames.push(frame)
   if (options?.reset) {
-    resetRouteMetaRegistry()
+    forgetRoutes()
   }
   return {
     registerRoute,
     reset(): void {
-      resetRouteMetaRegistry()
+      forgetRoutes()
     },
     restore(): void {
       const idx = activeUseFrames.lastIndexOf(frame)

@@ -4,10 +4,8 @@ import { createMaterializingSpaces } from '@/platform/workspace/materializingSpa
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { o2Ports } from './o2Closure'
 import { withLocalRepositoryPreparation } from './sourceControlTaskPorts'
-import {
-  createRootTaskLaunchPorts,
-  createTaskRouteWorkspaceParticipant,
-} from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 // RFC-359 AC-1（plan §5hn 批次二 ⑦）—— webhook 触发的 TaskExecution 参与者，**照生产装配**。
 //
@@ -27,13 +25,17 @@ import { composeAgentLaunchResourceOperations } from '../../src/modules/resource
 import { createAgentLaunchReservation } from '../../src/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeWorkgroupLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/workgroupLaunchResources'
 import { composeDeferredRepositoryPreparation } from '../../src/modules/task-execution/composition/deferredRepositoryPreparation'
-import { createTaskExecutionLaunchParticipant } from '../../src/modules/task-execution/composition/taskRouteLaunch'
+import { createTaskExecutionLaunchParticipant } from '../../src/modules/task-execution/application/launch/taskExecutionLaunchParticipant'
 import { createTaskExecutionTriggerParticipant } from '../../src/modules/task-execution/infrastructure/taskExecutionTrigger'
 import { createTaskExecutionPersistence } from '../../src/modules/task-execution/composition/taskExecutionPersistence'
-import { composeDatabaseAgentResourceIntegrity } from '../../src/modules/resource-catalog/composition/agentResourceIntegrity'
+import {
+  composeAgentResourceIntegrity,
+  composeDatabaseAgentResourceInventorySource,
+} from '../../src/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/composition/providerResourceCatalog'
 // RFC-556: the webhook participant port is exposed once, through Integration's required ports.
 import type { WebhookTaskExecutionParticipant } from '../../src/modules/integration/composition/required-ports'
+import type { DigitalEmployeeWorkStartPort } from '../../src/modules/integration/public/participants'
 import type { TaskExecutionResourceAuthority } from '../../src/modules/task-execution/application/ports/taskExecutionResourceSnapshots'
 import type { ExecutionInvoker } from '../../src/modules/task-execution/public/commands'
 import { resolveLaunchRuntimeConfig } from './launchRuntimeConfig'
@@ -49,6 +51,13 @@ import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { taskMembershipSubquery } from './taskMembershipFacts'
+
+/** The work-start port of a test whose webhooks only start tasks: a digital employee target there is a mistake. */
+export const noDigitalEmployeeWorkStart: DigitalEmployeeWorkStartPort = Object.freeze({
+  async launch(): Promise<never> {
+    throw new Error('this test starts no digital employee')
+  },
+})
 
 /** SQLite test composition for Integration's closed TaskExecution participant. */
 export function createSqliteWebhookTaskExecutionParticipant(input: {
@@ -70,10 +79,12 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
     accounts: createAccountDirectoryReads,
     db: input.db,
   })
-  const integrity = composeDatabaseAgentResourceIntegrity({
-    db: input.db,
-    authorization: resourceCatalog.authorization,
-  }).launch
+  const integrity = composeAgentResourceIntegrity(
+    composeDatabaseAgentResourceInventorySource({
+      db: input.db,
+      authorization: resourceCatalog.authorization,
+    }),
+  ).launch
   const persistence = createTaskExecutionPersistence(input.db, {
     terminalWorkspacePrune,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),

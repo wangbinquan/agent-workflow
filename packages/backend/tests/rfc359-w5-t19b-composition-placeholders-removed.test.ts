@@ -52,9 +52,9 @@ import { resolve } from 'node:path'
 import type { packageCommand } from '@/cli/package'
 import {
   createProviderTaskExecutionModule,
-  ProviderTaskExecutionModule,
   TaskExecutionModule,
 } from '@/modules/task-execution/composition'
+import { ProviderTaskExecutionModule } from '@/modules/task-execution/infrastructure/taskExecutionModule'
 import type { driveTaskEngineApplication } from '@/modules/task-execution/composition/taskEngineApplication'
 import type { TaskExecutionProviderRuntimeDependencies } from '@/modules/task-execution/composition/providerRuntime'
 import type { createTaskExecutionRuntimeParticipants } from '@/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants'

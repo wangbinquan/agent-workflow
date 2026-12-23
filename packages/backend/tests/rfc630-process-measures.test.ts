@@ -14,9 +14,9 @@
 //   - the six causes are totals whose tokens and cost add up to the totals;
 //   - run durations: the median and P90 over succeeded units (RFC-616), the total over every
 //     unit like the count beside it (implementation gate, finding A5);
-//   - gates are the own closed, non-void rounds, with decisions and rejections;
-//   - samples of disjoint units add up, and a merged row's quantiles are
-//     recomputed from the merged samples, never averaged.
+//   - gates are the own closed, non-void rounds, with decisions and rejections.
+// A row over several capabilities, whose quantiles are taken over all their units,
+// is in rfc630-process-breakdown.
 import { describe, expect, test } from 'bun:test'
 import {
   OBSERVATION_UNIT_STATUSES,
@@ -24,18 +24,15 @@ import {
   observationMetricValue,
   observationTokenTotal,
 } from '@agent-workflow/shared'
-import {
-  UNIT_MEASURES,
-  mergedMeasuresOf,
-  samplesOf,
-  unitMeasuresOf,
-} from '@/modules/run-observability/domain/process/measures'
+import { measuresOf, samplesOf } from '@/modules/run-observability/domain/process/measures'
 import { unitEnded } from '@/modules/run-observability/domain/process/model'
+import { partMeasuresOf } from '@/modules/run-observability/domain/process/parts'
 import {
   NO_ROW_EXTRAS,
   unitCounts,
   unitNumbers,
   unitRowOf,
+  type ProcessUnitNumbers,
 } from '@/modules/run-observability/domain/process/unitSummary'
 import { invokedOf } from '@/modules/run-observability/domain/process/unitView'
 import {
@@ -52,6 +49,9 @@ import {
   unitOf,
 } from './helpers/rfc630ProcessBuilders'
 
+/** The measures of whole runs, as a unit's page reads them: no "only" part. */
+const unitMeasures = (items: readonly ProcessUnitNumbers[]) => partMeasuresOf(items, [], [], NOW)
+
 describe('RFC-630 statuses', () => {
   test('five classes; the success rate is over succeeded, failed and canceled only', () => {
     expect([...PROCESS_UNIT_STATUSES]).toEqual([...OBSERVATION_UNIT_STATUSES])
@@ -64,7 +64,7 @@ describe('RFC-630 statuses', () => {
       }),
       factsOf({ unit: unitOf({ id: 'a', status: 'active', outcome: 'running', endedAt: null }) }),
     ])
-    const measures = unitMeasuresOf(list)
+    const measures = unitMeasures(list)
     expect(measures.units).toBe(5)
     expect(measures.statuses).toEqual({
       succeeded: 1,
@@ -107,13 +107,13 @@ describe('RFC-630 statuses', () => {
       endedAt: null,
       leadMs: NOW - 10 * HOUR,
     })
-    expect(unitMeasuresOf([item]).lead).toMatchObject({ n: 0, p50: null })
+    expect(unitMeasures([item]).lead).toMatchObject({ n: 0, p50: null })
   })
 })
 
 describe('RFC-630 usage', () => {
   test('totals cover every unit, running ones up to now; per unit only ended units with a record', () => {
-    const measures = unitMeasuresOf(
+    const measures = unitMeasures(
       numbersOf([
         factsOf({
           unit: unitOf({ id: 'a' }),
@@ -164,7 +164,7 @@ describe('RFC-630 usage', () => {
         invokedTask({ taskId: 'child', stageKey: 'call', tokens: 1_000, costNano: 10_000 }),
       ],
     })
-    const measures = unitMeasuresOf(numbersOf([facts]))
+    const measures = unitMeasures(numbersOf([facts]))
     expect(observationTokenTotal(measures.tokens)).toBe(10)
     expect(measures.costNano).toBe(100)
     expect(measures.causes.reduce((sum, cause) => sum + cause.tokens, 0)).toBe(10)
@@ -208,7 +208,7 @@ describe('RFC-630 interventions and waiting', () => {
       { kind: 'review', ms: HOUR },
       { kind: 'clarify', ms: 2 * HOUR },
     ])
-    const measures = unitMeasuresOf([item])
+    const measures = unitMeasures([item])
     expect(measures.interventions).toEqual({ sample: 1, gates: 1, manualRetries: 0, operations: 0 })
     expect(measures.time).toMatchObject({ sample: 1, leadMs: 10 * HOUR, waitMs: 3 * HOUR })
     expect(measures.time!.waits).toEqual([
@@ -223,7 +223,7 @@ describe('RFC-630 interventions and waiting', () => {
 
 describe('RFC-630 composition', () => {
   test('the six causes are totals; their tokens and cost add up to the totals', () => {
-    const measures = unitMeasuresOf(
+    const measures = unitMeasures(
       numbersOf([
         factsOf({
           unit: unitOf({ id: 'a' }),
@@ -278,7 +278,7 @@ describe('RFC-630 composition', () => {
       code: `c${String(index).padStart(2, '0')}`,
       runs: 20 - index,
     }))
-    const measures = unitMeasuresOf(
+    const measures = unitMeasures(
       numbersOf([
         factsOf({
           unit: unitOf({ id: 'a' }),
@@ -337,7 +337,7 @@ describe('RFC-630 composition', () => {
         executions: executions(50),
       }),
     ])
-    const measures = unitMeasuresOf(list)
+    const measures = unitMeasures(list)
     expect(measures.runs.count).toBe(5)
     expect(measures.runMs).toMatchObject({ n: 1, p50: 10 * MIN, p90: 10 * MIN })
     expect(measures.runMs.total).toBe((10 + 20 + 30 + 40 + 50) * MIN)
@@ -350,32 +350,24 @@ describe('RFC-630 composition', () => {
       gates: false,
       wrapperKey: null,
     } as const
-    const byCalls = mergedMeasuresOf(
-      [
-        samplesOf(
-          numbersOf([
-            factsOf({ unit: unitOf({ id: 'a' }), usage: [callOf({ durationMs: 3 * MIN })] }),
-            factsOf({
-              unit: unitOf({ id: 'b', status: 'failed', outcome: 'failed' }),
-              usage: [callOf({ durationMs: 4 * MIN })],
-            }),
-          ]),
-          calls,
-        ),
-      ],
+    const byCalls = measuresOf(
+      samplesOf(
+        numbersOf([
+          factsOf({ unit: unitOf({ id: 'a' }), usage: [callOf({ durationMs: 3 * MIN })] }),
+          factsOf({
+            unit: unitOf({ id: 'b', status: 'failed', outcome: 'failed' }),
+            usage: [callOf({ durationMs: 4 * MIN })],
+          }),
+        ]),
+        calls,
+      ),
       calls,
     )
     expect(byCalls.runMs).toMatchObject({ n: 1, p50: 3 * MIN, total: 7 * MIN })
-    // Disjoint sets merged: the totals add up, the quantiles are recomputed.
-    const merged = mergedMeasuresOf(
-      [samplesOf(list.slice(0, 2), UNIT_MEASURES), samplesOf(list.slice(2), UNIT_MEASURES)],
-      UNIT_MEASURES,
-    )
-    expect(merged.runMs).toEqual(measures.runMs)
   })
 
   test('stability counts', () => {
-    const measures = unitMeasuresOf(
+    const measures = unitMeasures(
       numbersOf([
         factsOf({
           unit: unitOf({ id: 'a', status: 'canceled', outcome: 'canceled', limitCanceled: true }),
@@ -413,7 +405,7 @@ describe('RFC-630 composition', () => {
 
 describe('RFC-630 human gates', () => {
   test('own closed, non-void rounds per kind, with decisions, rejections and first rounds', () => {
-    const measures = unitMeasuresOf(
+    const measures = unitMeasures(
       numbersOf([
         factsOf({
           gates: [
@@ -489,50 +481,5 @@ describe('RFC-630 human gates', () => {
     expect(observationMetricValue(measures, 'reviewRejectRate')).toBe(1 / 3)
     expect(observationMetricValue(measures, 'gateRejectRate')).toBe(2 / 4)
     expect(observationMetricValue(measures, 'reviewFirstPassRate')).toBe(1 / 2)
-  })
-})
-
-describe('RFC-630 merging', () => {
-  const groupA = () =>
-    numbersOf([
-      factsOf({
-        unit: unitOf({ id: 'a1', endedAt: HOUR, autoMs: HOUR / 2 }),
-        usage: [callOf({ tokenClasses: tokens(10, 1), costNano: 7 })],
-        executions: [execOf({ activeMs: 3 * MIN })],
-        failureCodes: [{ stageKey: 'design', code: 'x', runs: 1 }],
-      }),
-      factsOf({
-        unit: unitOf({ id: 'a2', endedAt: 2 * HOUR, autoMs: HOUR }),
-        gates: [gateOf({ openedAt: 0, closedAt: HOUR / 4 })],
-      }),
-    ])
-  const groupB = () =>
-    numbersOf([
-      factsOf({
-        unit: unitOf({ id: 'b1', endedAt: 9 * HOUR, autoMs: 2 * HOUR }),
-        usage: [callOf({ cause: 'system', systemKind: 'commit-push', tokenClasses: tokens(5) })],
-        failureCodes: [{ stageKey: 'design', code: 'x', runs: 2 }],
-      }),
-      factsOf({ unit: unitOf({ id: 'b2', status: 'failed', outcome: 'failed' }) }),
-    ])
-
-  test('two disjoint sets add up to the measures of their union', () => {
-    expect(
-      mergedMeasuresOf(
-        [samplesOf(groupA(), UNIT_MEASURES), samplesOf(groupB(), UNIT_MEASURES)],
-        UNIT_MEASURES,
-      ),
-    ).toEqual(unitMeasuresOf([...groupA(), ...groupB()]))
-  })
-
-  test('the quantiles of a merged set are recomputed, not averaged', () => {
-    const merged = mergedMeasuresOf(
-      [samplesOf(groupA(), UNIT_MEASURES), samplesOf(groupB(), UNIT_MEASURES)],
-      UNIT_MEASURES,
-    )
-    // Lead times 1 h, 2 h | 9 h: the median of the three is 2 h (not the mean of 1 h and 9 h).
-    expect(unitMeasuresOf(groupA()).lead!.p50).toBe(HOUR)
-    expect(unitMeasuresOf(groupB()).lead!.p50).toBe(9 * HOUR)
-    expect(merged.lead).toMatchObject({ n: 3, p50: 2 * HOUR, p90: 9 * HOUR })
   })
 })

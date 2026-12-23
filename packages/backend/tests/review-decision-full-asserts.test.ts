@@ -1,10 +1,8 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { legacyContentRef } from '@/platform/content/contentRef'
-import {
-  contentRowColumns,
-  inlineContentColumns,
-} from '@/platform/content/infrastructure/contentStore'
+import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { withO2Closure } from './helpers/o2Closure'
 // RFC-053 PR-A T1g — full-field assertions for review decision paths.
@@ -41,7 +39,7 @@ import { submitReviewDecision } from './helpers/reviewUseCases'
 // RFC-476: the queue is task-execution's; collaboration's scoped entry (spied below) is its review-lock adapter.
 import * as reviewMutationLock from '../src/modules/collaboration/infrastructure/reviewMutationLock'
 import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
-import { acquireWriterLease } from '../src/platform/persistence/writerLease'
+import { acquireWriterLeaseWithStatus } from '../src/platform/persistence/writerLease'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import {
@@ -75,8 +73,8 @@ describeEachProvider('RFC-359 W25 review decision providers', (harness) => {
 
   async function holdReviewWrites(h: Harness): Promise<() => Promise<void>> {
     if (harness.capabilities.isolation === 'exclusive') {
-      const release = await acquireWriterLease(h.db)
-      return async () => release()
+      const lease = await acquireWriterLeaseWithStatus(h.db)
+      return async () => lease.release()
     }
 
     const acquired = gate()

@@ -17,10 +17,8 @@ import {
 } from '@agent-workflow/shared'
 import type { DbClient } from '../../src/platform/persistence/sqlite/databaseClient'
 import { createRepoGroup } from '../../src/modules/source-control/application/repositoryGroups'
-import {
-  composeSqliteRepositoryWorkspaceStore,
-  localRepositoryUrlImport,
-} from '../../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
+import { localRepositoryUrlImport } from '../../src/modules/source-control/infrastructure/repositoryUrlImport'
 import { remoteUrlFor, startGitHttpRemote } from './gitHttpRemote'
 
 export type RepoGroupAttachmentSpec =

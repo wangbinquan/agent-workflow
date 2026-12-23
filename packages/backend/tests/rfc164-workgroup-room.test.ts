@@ -34,7 +34,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { TaskWsMessage, WorkgroupRuntimeConfig } from '@agent-workflow/shared'
 import { createSession } from './helpers/auth/sessionStore'
-import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
+import type { TaskRealtimeTopic } from '@/modules/task-execution/infrastructure/realtimeTopics'
 import type { Hono } from 'hono'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -45,7 +45,7 @@ import {
 } from './helpers/legacyWorkgroupState'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createUser, disableUser, findById } from './helpers/userFixture'
-import { resolveMentions } from '../src/modules/task-execution/inbound/http/workgroupTaskRoutes'
+import { mentions } from '@/modules/task-execution/domain/workgroup/roomRules'
 import { createLogger } from '../src/platform/logging/logger'
 import { createAgent } from './helpers/model/resourceWrites'
 
@@ -104,13 +104,13 @@ async function seedAgent(db: PersistenceDb, name: string): Promise<string> {
 }
 
 // 纯函数，不碰库——不给它套双引擎 harness，否则白开一个 PostgreSQL 库跑字符串断言。
-describe('RFC-164 room — resolveMentions', () => {
+describe('RFC-164 room — mentions', () => {
   test('roster tokens only, dedup, order-stable, unknown ignored', () => {
-    const out = resolveMentions('@coder please, and @coder again; @ghost no; cc @planner', cfg())
+    const out = mentions('@coder please, and @coder again; @ghost no; cc @planner', cfg())
     expect(out.map((m) => m.displayName)).toEqual(['coder', 'planner'])
   })
   test('no tokens → empty', () => {
-    expect(resolveMentions('plain note without mentions', cfg())).toEqual([])
+    expect(mentions('plain note without mentions', cfg())).toEqual([])
   })
 })
 

@@ -6,10 +6,8 @@ import type {
   DevelopmentConfigResourceKind,
   DevelopmentConfigResourceOperations,
 } from '@/modules/development-automation/application/configOperations'
-import {
-  composeDigitalEmployeePlatformInventoryParticipant,
-  type DigitalEmployeeQueries,
-} from '@/modules/digital-employee/composition'
+import { composeDigitalEmployeePlatformInventoryParticipant } from '@/modules/digital-employee/composition'
+import type { DigitalEmployeeQueries } from '@/modules/digital-employee/application/ports/digitalEmployeeModule'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import { createIntentPlatformInventoryParticipant } from '@/modules/intent/application/platformInventoryParticipant'
 import type { IntentDigitalEmployeeInventoryQueries } from '@/modules/intent/application/ports/platformInventorySources'

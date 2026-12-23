@@ -15,9 +15,6 @@ import { GitWorkspaceRollbackSnapshotInspector } from './infrastructure/gitWorks
 export function composeLocalWorkspaceRollbackSnapshots(): WorkspaceRollbackSnapshotInspector {
   return new GitWorkspaceRollbackSnapshotInspector()
 }
-// RFC-388：修复参与者只有中立工厂，两个部署共用。
-export { createClarifyRepairParticipant } from './infrastructure/clarifyRepairParticipant'
-export { createReviewRepairParticipant } from './infrastructure/reviewRepairParticipant'
 // RFC-482: bootstrap composes the route context's clarify-directive store from task-execution's directive persistence.
 export { createClarifyDirectiveStore } from './infrastructure/clarifyDirectiveStore'
 // RFC-697 (RFC-294 S20, collaboration): bootstrap builds the application's follow-up registry once (the task bundle) and
@@ -28,7 +25,6 @@ export { createCollaborationRuntimeMechanics } from './infrastructure/collaborat
 // RFC-693: the sweep's use case is application's; the binding factory stays (its two provider aliases had no user).
 export { createHumanGateTerminalSweepCommand } from './infrastructure/humanGateTerminalSweep'
 export { createCollaborationCommandContext } from './infrastructure/collaborationCommandContext'
-export { composeWorkgroupTaskRoomClarifyParticipantFactory } from './composition/workgroupTaskRoomClarify'
 
 // 这里只导出装配工厂；domain / application 函数由消费者直接引用定义模块。
 export { createCommittedHumanInputQueries } from './infrastructure/committedHumanInputQueries'

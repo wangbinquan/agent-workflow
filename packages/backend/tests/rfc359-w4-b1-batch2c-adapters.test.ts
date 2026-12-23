@@ -35,11 +35,7 @@ import {
   createWorkerIdentity,
   type OwnershipToken,
 } from '@/modules/task-execution/domain/ownership'
-import {
-  createSqliteTaskIdleTimeoutPersistence,
-  createPostgresqlTaskIdleTimeoutPersistence,
-  createTaskIdleTimeoutPersistence,
-} from '@/modules/task-execution/composition/taskIdleTimeout'
+import { createTaskIdleTimeoutPersistence } from '@/modules/task-execution/composition/taskIdleTimeout'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { composeNodeRunRuntimePersistence } from './helpers/nodeRunRuntime'
 import {
@@ -368,10 +364,8 @@ describeEachProvider('RFC-359 W4-B1 批 2c —— wrapper run 持久化', (harne
 })
 
 describeEachProvider('RFC-359 W4-B1 批 2c —— 不活跃超时持久化', (harness) => {
-  test('两个 provider 具名工厂就是同一份实现', async () => {
+  test('空库里没有不活跃超时的候选根任务', async () => {
     const db = harness.db
-    expect(createSqliteTaskIdleTimeoutPersistence).toBe(createTaskIdleTimeoutPersistence)
-    expect(createPostgresqlTaskIdleTimeoutPersistence).toBe(createTaskIdleTimeoutPersistence)
     const persistence = createTaskIdleTimeoutPersistence(
       db,
       composeTaskRecoveryHumanGateFacts(db),

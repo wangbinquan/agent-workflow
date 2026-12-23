@@ -30,39 +30,6 @@ export function nullDevice(platform: NodeJS.Platform): string {
 }
 
 /**
- * The `GIT_CONFIG_GLOBAL` value that means "no global config" for git — and,
- * unlike a host null-device redirect, it is ALWAYS the POSIX `/dev/null`.
- *
- * git-for-Windows is an MSYS2 build: it understands `/dev/null`, but chokes on
- * the Windows `NUL` device as a *config path* (`fatal: unable to access 'NUL':
- * Invalid argument`, observed on the RFC-254 ARM64 VM). Pointing
- * `GIT_CONFIG_GLOBAL` at `NUL` therefore makes EVERY git invocation fail — most
- * visibly, OpenCode's worktree detection can fall back to the "global" project
- * at `/`. `/dev/null` is correct on
- * POSIX too, so this is host-independent. (The `NUL` device is still right for
- * `git diff --no-index -- NUL`, which git special-cases — that stays
- * `nullDevice()`.)
- */
-export const GIT_NULL_CONFIG_PATH = '/dev/null'
-
-/**
- * Join directories into one PATH-style search list. Windows separates with `;`
- * because `:` is the drive-letter separator (`C:\bin` would split into two
- * meaningless entries).
- */
-export function pathListJoin(dirs: readonly string[], platform: NodeJS.Platform): string {
-  return dirs.join(platform === 'win32' ? ';' : ':')
-}
-
-/**
- * Split a PATH-style search list back into directories, dropping empties.
- * Callers that must extend an inherited PATH need the same separator rule.
- */
-export function pathListSplit(list: string, platform: NodeJS.Platform): string[] {
-  return list.split(platform === 'win32' ? ';' : ':').filter((entry) => entry.length > 0)
-}
-
-/**
  * Spawn options every production child needs on the host platform.
  *
  * `windowsHide` keeps a console-subsystem child from flashing (and, for a
@@ -125,56 +92,6 @@ export function platformSpawnOptionsForHost(): { windowsHide?: true } {
 
 export function isLexicallyInsideForHost(root: string, candidate: string): boolean {
   return isLexicallyInside(root, candidate, process.platform)
-}
-
-// --- explicit cross-platform PATH assembly utilities -------------------------
-
-/**
- * Minimal system directories for callers that deliberately construct a PATH.
- *
- * POSIX base utilities normally live in `/usr/bin:/bin`; Windows spreads
- * the equivalents across four directories under `%SystemRoot%`, and omitting
- * `System32` alone leaves the child unable to start at all.
- *
- * `WindowsPowerShell\v1.0` is included because OpenCode's own shell selection
- * probes `pwsh` then `powershell` before falling back to `cmd`
- * (opencode `core/src/shell.ts:98-106`); without it the agent silently drops to
- * the weakest shell dialect on the list.
- */
-export function controlledSystemPathEntries(
-  platform: NodeJS.Platform,
-  systemRoot: string | undefined,
-): string[] {
-  if (platform !== 'win32') return ['/usr/bin', '/bin']
-  const root = systemRoot !== undefined && systemRoot.length > 0 ? systemRoot : 'C:\\Windows'
-  return [
-    `${root}\\System32`,
-    root,
-    `${root}\\System32\\Wbem`,
-    `${root}\\System32\\WindowsPowerShell\\v1.0`,
-  ]
-}
-
-/**
- * RFC-254 T23 — the PATH a script node's interpreter runs with.
- *
- * The interpreter's own directory comes first, followed by platform base
- * directories. This keeps an explicitly resolved interpreter first.
- * POSIX keeps the historical five-entry list byte-for-byte.
- */
-export function buildScriptPath(
-  interpreterDir: string,
-  platform: NodeJS.Platform,
-  systemRoot: string | undefined,
-): string {
-  const base =
-    platform === 'win32'
-      ? controlledSystemPathEntries('win32', systemRoot)
-      : ['/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']
-  return pathListJoin(
-    [interpreterDir, ...base].filter((p) => p.length > 0),
-    platform,
-  )
 }
 
 /**

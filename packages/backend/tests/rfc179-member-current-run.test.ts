@@ -9,7 +9,7 @@ import {
   deriveWorkgroupRunHistory,
   deriveMemberCurrentRuns,
   type HostRunLite,
-  type MemberLite,
+  type WorkgroupRoomMember,
 } from './helpers/workgroupSelection'
 // RFC-395 II-a: exercise the surviving production builders and constant leaf.
 import {
@@ -22,7 +22,7 @@ const A1 = 'M_agent1'
 const A2 = 'M_agent2'
 const H1 = 'M_human1'
 
-const members: MemberLite[] = [
+const members: WorkgroupRoomMember[] = [
   { id: LEADER, memberType: 'agent', agentId: 'ag-leader' },
   { id: A1, memberType: 'agent', agentId: 'ag-a1' },
   { id: A2, memberType: 'agent', agentId: 'ag-a2' },
@@ -270,7 +270,7 @@ describe('message-turn shardKey prefix contract (RFC-179 §8.2)', () => {
 // ---------------------------------------------------------------------------
 
 describe('deriveWorkgroupRunHistory (RFC-182)', () => {
-  const namedMembers: MemberLite[] = [
+  const namedMembers: WorkgroupRoomMember[] = [
     { id: LEADER, memberType: 'agent', agentId: 'ag-leader', displayName: 'planner' },
     { id: A1, memberType: 'agent', agentId: 'ag-a1', displayName: 'coder' },
     { id: A2, memberType: 'agent', agentId: 'ag-a2', displayName: 'reviewer' },
@@ -452,7 +452,7 @@ describe('deriveWorkgroupRunHistory (RFC-182)', () => {
 
 describe('RFC-182 实现门 P2 — fc 卡回收后的历史归属', () => {
   test('现任 assignee 丢失 → 铸造期 agent 身份唯一回退；歧义则弃条目不误标', async () => {
-    const roster: MemberLite[] = [
+    const roster: WorkgroupRoomMember[] = [
       {
         id: A1,
         memberType: 'agent',
@@ -515,7 +515,7 @@ describe('RFC-182 实现门 P2 — fc 卡回收后的历史归属', () => {
     expect(withNew[1]?.memberId).toBe(A2)
 
     // 歧义 agent（两成员同 agent）→ 弃条目，不误标。
-    const dup: MemberLite[] = [
+    const dup: WorkgroupRoomMember[] = [
       {
         id: A1,
         memberType: 'agent',

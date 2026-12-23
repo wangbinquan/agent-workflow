@@ -1,10 +1,5 @@
 import { ProbeResultSchema } from './switchReceipt'
-export {
-  createSwitchReceipt,
-  parseSwitchReceipt,
-  type SwitchReceiptPayload,
-  type SwitchReceipt,
-} from './switchReceipt'
+export { createSwitchReceipt, parseSwitchReceipt, type SwitchReceipt } from './switchReceipt'
 import { z } from 'zod'
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
 import {

@@ -14,7 +14,8 @@ import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 
 import { createSession } from './helpers/auth/sessionStore'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import { admittedCommandContext } from './helpers/identityAccessAuthority'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
 
@@ -119,10 +120,13 @@ describeEachProviderHttpApplication(
       ).toBe(403)
       expect((await request(app, session.token, '/api/cached-repos')).status).toBe(403)
 
-      const identity = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-      const context = identity.contexts.fromAuthenticatedPrincipal(
+      const identity = createIdentityAccessRuntime({
+        db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      })
+      const context = await admittedCommandContext(
+        identity,
         { userId: admin.id, source: 'session' },
-        'http',
         1_000,
       )
       await identity.updateUserAccess.execute(context, {

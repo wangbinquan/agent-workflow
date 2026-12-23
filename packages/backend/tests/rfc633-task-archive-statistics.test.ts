@@ -13,10 +13,8 @@ import { expect, test } from 'bun:test'
 import { eq, inArray, sql } from 'drizzle-orm'
 
 import { createDrizzleTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/taskArchiveMaintenance'
-import type {
-  TaskArchiveObservationPort,
-  TaskArchiveObservationTree,
-} from '@/modules/task-execution/composition/taskArchiveMaintenance'
+import type { TaskArchiveObservationPort } from '@/modules/task-execution/composition/taskArchiveMaintenance'
+import type { TaskArchiveObservationTree } from '@/modules/task-execution/application/ports/taskStatisticsProjection'
 import type { TaskArchiveContentPort } from '@/modules/task-execution/application/ports/taskArchiveContent'
 import { createArchiveParticipant } from '@/modules/run-observability/application/projection/projection'
 import { PROJECTION_STATE_KEYS } from '@/modules/run-observability/application/projection/jobs'

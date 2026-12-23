@@ -29,7 +29,6 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createCollaborationCommandContext,
   type CollaborationCommandContextInput,
-  type PostgresqlCollaborationCommandContextInput,
 } from '@/modules/collaboration/infrastructure/collaborationCommandContext'
 import {
   createCollaborationCommandContextFromPersistence,
@@ -47,9 +46,6 @@ import {
   createReviewDecisionCommand,
 } from '@/modules/collaboration/composition/decisionCommands'
 import { DatabaseCommittedReviewArtifactReader } from '@/modules/collaboration/infrastructure/committedReviewArtifactReader'
-import type { createClarifyDecisionCommandContext } from '@/modules/collaboration/infrastructure/clarifyDecisionCommand'
-import type { createQuestionDispatchCommandContext } from '@/modules/collaboration/infrastructure/questionDispatchCommand'
-import type { createReviewDecisionCommandContext } from '@/modules/collaboration/infrastructure/reviewDecisionCommand'
 import {
   createManualQuestionOpen,
   type dispatchTaskQuestions,
@@ -326,7 +322,7 @@ function constructionTypeContracts(
     }),
     taskExecutionParticipants,
   })
-  const pgOptionalInput: PostgresqlCollaborationCommandContextInput = withO2Closure({
+  const pgOptionalInput: CollaborationCommandContextInput = withO2Closure({
     db: pgDb,
     ...capabilities,
   })
@@ -397,20 +393,6 @@ const selectedRuntimeCarriesNoCollaboration: 'collaboration' extends keyof Selec
   ? never
   : true = true
 void [providerRoutesCarryNoCollaboration, selectedRuntimeCarriesNoCollaboration]
-
-function legacyBridgeTypeContracts(
-  review: ReturnType<typeof createReviewDecisionCommandContext>,
-  question: ReturnType<typeof createQuestionDispatchCommandContext>,
-  clarify: ReturnType<typeof createClarifyDecisionCommandContext>,
-) {
-  const publicContexts: [ReviewContext, QuestionContext, ClarifyContext] = [
-    review,
-    question,
-    clarify,
-  ]
-  void publicContexts
-}
-void legacyBridgeTypeContracts
 
 describeEachProvider('RFC-359 W12 collaboration context capabilities', (harness) => {
   let appHome = ''

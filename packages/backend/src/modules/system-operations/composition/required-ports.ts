@@ -33,5 +33,4 @@ export type { RestoreNormalizationParticipant } from '../application/ports/resto
 export type {
   BackupArchiveMembers,
   WorkflowArchiveExport,
-  WorktreeCaptureSummary,
 } from '../application/ports/backupArchiveMembers'

@@ -69,7 +69,7 @@ import {
 } from '@/modules/source-control/infrastructure/local/repositoryBatchImport'
 import { resolveCachedRepo } from '@/modules/source-control/infrastructure/local/repositoryMirrorCache'
 import type { RepositoryWorkspaceStore } from '@/modules/source-control/ports/repositoryWorkspaceStore'
-import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'

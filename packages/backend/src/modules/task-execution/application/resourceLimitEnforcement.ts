@@ -14,8 +14,7 @@
 //
 // RFC-477: moved from services/limits.ts. The policy is task-execution application code over its own ports: task facts
 // (`TaskResourceLimitFacts`) and the cancel audit (`TaskResourceLimitAudit`, implemented by system-operations and
-// handed in by bootstrap). The re-exports of `readTaskResourceUsage` / `parseCallHumanWait` the legacy file carried
-// are gone (callers take task-execution `public/queries`).
+// handed in by bootstrap).
 
 import type { TaskResourceLimitFacts } from './ports/taskResourceLimitFacts'
 import type { TaskResourceLimitAudit } from './ports/taskResourceLimitAudit'

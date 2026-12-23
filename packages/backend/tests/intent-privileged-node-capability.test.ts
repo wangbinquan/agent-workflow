@@ -53,7 +53,7 @@ import {
 } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { Actor } from './helpers/auth/actor'
-import { createIntentSession } from '@/modules/intent/application/session'
+import { createIntentSession } from './helpers/intentSession'
 import { intentResourceVisibility } from '@/modules/intent/application/resourceCatalog'
 import { intentApplyResourceBinding } from './helpers/intentApplyResourceBinding'
 import type { IntentContextManifest } from '@/modules/intent/application/manifest'
@@ -131,7 +131,7 @@ async function installDraft(
 }
 
 function deps(actor: Actor): ApplyIntentDeps {
-  return { db, appHome, actor, ...intentApplyResourceBinding(db, actor) }
+  return { db, appHome, actor, ...intentApplyResourceBinding(actor) }
 }
 
 /** As STORED: a real env value, which only ever gets there through the confirm

@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import { canonicalJson } from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { appendCommittedEvent, readCommittedEventCutover } from '@/platform/events/committed/append'
+import { appendCommittedEvent } from '@/platform/events/committed/append'
 import { appendCommittedEventProgram } from '@/platform/events/committed/appendProgram'
 import { driveAsyncProgram } from '@/platform/persistence/transactionProgram'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
@@ -189,10 +189,8 @@ describeEachProvider('RFC-359 W28 retained append transaction boundaries', (h) =
     await expect(
       h.session.transaction(async (tx) => {
         const receipt = await appendCommittedEvent(tx, event())
-        expect(await readCommittedEventCutover(tx, 'collaboration', 'review')).toEqual(
-          receipt.cutover,
-        )
-        const { maintenanceState } = tablesOf(tx)
+        const { committedEventFamilyCutovers: routing, maintenanceState } = tablesOf(tx)
+        expect(await tx.select().from(routing).where(family(tx))).toMatchObject([receipt.cutover])
         await tx
           .insert(maintenanceState)
           .values({ key: 'w28-companion', value: 'written', updatedAt: NOW })

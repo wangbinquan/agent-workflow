@@ -28,16 +28,6 @@ export interface ContainerRunRow {
   readonly iteration: number
 }
 
-export const TOP_FRAME: FrameCoordinate = Object.freeze({ containerRunId: null, iteration: 0 })
-
-export function frameKey(frame: FrameCoordinate): string {
-  return `${frame.containerRunId ?? ''}#${frame.iteration}`
-}
-
-export function sameFrame(a: FrameCoordinate, b: FrameCoordinate): boolean {
-  return a.containerRunId === b.containerRunId && a.iteration === b.iteration
-}
-
 /**
  * The derived `scope_path` breadcrumb of a row minted inside the frame whose
  * generation row is (`containerNodeId`, `containerScopePath`) at round
@@ -61,20 +51,6 @@ export type SourceFrameResolution =
       readonly reason: 'container-row-missing' | 'scope-not-enclosing' | 'containment-cycle'
       readonly scopeId: string | null
     }
-
-/**
- * One hop outward: the frame that encloses `frame`. Reads the generation row
- * `frame.containerRunId` points at; its own coordinate IS the parent frame.
- */
-export function parentFrameOf(
-  frame: FrameCoordinate,
-  containerRowById: (id: string) => ContainerRunRow | undefined,
-): FrameCoordinate | null {
-  if (frame.containerRunId === null) return null
-  const row = containerRowById(frame.containerRunId)
-  if (row === undefined) return null
-  return { containerRunId: row.containerRunId, iteration: row.iteration }
-}
 
 /**
  * Resolve the frame in which `sourceNodeId` must be read by a consumer

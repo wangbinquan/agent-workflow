@@ -20,7 +20,7 @@ import {
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
-import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 
 const TOKEN = 'a'.repeat(64)
 

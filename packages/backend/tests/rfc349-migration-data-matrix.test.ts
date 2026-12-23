@@ -23,8 +23,8 @@ import {
   type LogicalDatabaseRestoreTarget,
   type LogicalTargetTableVerification,
 } from '@/platform/persistence/migration/legacy/logicalDatabaseRestore'
+import type { LogicalCodec } from '@/platform/persistence/schema/contractTypes'
 import type {
-  LogicalCodec,
   LogicalColumnContract,
   LogicalSchemaContract,
   LogicalTableContract,

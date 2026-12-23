@@ -32,7 +32,11 @@ import {
   type WindowsOutputSpool,
 } from './managedProcessLauncher'
 
-/** Per-line cap (code units)——数值单点；runner.ts 的 MAX_STREAM_LINE_CHARS 是本值的 re-export（RFC-284 §3.5）。 */
+/**
+ * Per-line cap (code units). A child that writes without any newline would otherwise grow the line buffer without
+ * bound and take down the daemon every task shares. One line above it is never a valid event: it is cut with a marker
+ * and the rest is dropped until the next newline (design/test-guard-audit-2026-07-21 gap B4-runtime-6 / Top-14).
+ */
 export const MANAGED_PROCESS_MAX_LINE_CHARS = 1024 * 1024
 /** Rolling-tail cap for the retained raw stream text. */
 export const MANAGED_PROCESS_MAX_STREAM_CHARS = 8 * 1024 * 1024

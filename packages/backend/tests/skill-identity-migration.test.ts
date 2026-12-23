@@ -424,11 +424,8 @@ import {
   skillVersionRelPath,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
 
-import {
-  advancePhase,
-  beginOperation,
-  getActiveOp,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import {
   opBackupDir,
   opStagedDir,
@@ -484,7 +481,7 @@ describeEachProvider(
           })
           const opId = await databaseSessionFor(db).transaction(
             async (tx) =>
-              await beginOperation(tx, {
+              await plantSkillOperation(tx, {
                 skillId: id,
                 kind: 'reserve',
                 preconditionJson: JSON.stringify({ skillId: id }),
@@ -522,7 +519,7 @@ describeEachProvider(
           expect(report.recoveredOperations).toBe(1)
           expect(readFileSync(join(planted.filesDir, 'SKILL.md'), 'utf-8')).toContain('new-v2')
           expect(hashDir(planted.filesDir)).toBe(hashDir(planted.versionDir))
-          expect(await getActiveOp(db, row.id)).toBeNull()
+          expect(await activeSkillOperation(db, row.id)).toBeNull()
           expect(await lockCount(db)).toBe(0)
           expect(
             readdirSync(skillRootAbs(appHome, row.id)).filter((name) =>
@@ -540,7 +537,7 @@ describeEachProvider(
         await expect(recoverNormalOperations(db, { appHome })).rejects.toThrow(
           /does not match committed content hash/,
         )
-        expect((await getActiveOp(db, row.id))?.phase).toBe('db-committed')
+        expect((await activeSkillOperation(db, row.id))?.phase).toBe('db-committed')
         expect(await lockCount(db)).toBe(1)
         expect(existsSync(planted.staging)).toBe(true)
       })
@@ -578,7 +575,7 @@ describeEachProvider(
                 ? /disagrees with version authority/
                 : /target row files_path does not match its candidate/,
             )
-            expect((await getActiveOp(isolatedDb, row.id))?.phase).toBe('db-committed')
+            expect((await activeSkillOperation(isolatedDb, row.id))?.phase).toBe('db-committed')
             expect(await lockCount(isolatedDb)).toBe(1)
           } finally {
             rmSync(isolatedHome, { recursive: true, force: true })
@@ -598,7 +595,7 @@ describeEachProvider(
           /not a real directory/,
         )
         expect(readFileSync(join(planted.filesDir, 'SKILL.md'), 'utf-8')).toContain('old-v1')
-        expect((await getActiveOp(db, row.id))?.phase).toBe('db-committed')
+        expect((await activeSkillOperation(db, row.id))?.phase).toBe('db-committed')
         expect(await lockCount(db)).toBe(1)
         expect(lstatSync(planted.versionDir).isSymbolicLink()).toBe(true)
       })
@@ -617,7 +614,7 @@ describeEachProvider(
         )
         expect(hashDir(externalVersions)).toBe(externalHash)
         expect(readFileSync(join(planted.filesDir, 'SKILL.md'), 'utf-8')).toContain('old-v1')
-        expect((await getActiveOp(db, row.id))?.phase).toBe('db-committed')
+        expect((await activeSkillOperation(db, row.id))?.phase).toBe('db-committed')
         expect(await lockCount(db)).toBe(1)
       })
     })
@@ -677,7 +674,7 @@ async function plantCommittedVersionWrite(
   const hash = hashDir(versionDir)
   const opId = await databaseSessionFor(db).transaction(
     async (tx) =>
-      await beginOperation(tx, {
+      await plantSkillOperation(tx, {
         skillId,
         kind: 'version-write',
         targetVersion: 2,

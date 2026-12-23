@@ -30,7 +30,6 @@ import { expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeSqliteFusionPersistence } from '../src/modules/knowledge-evolution/composition/fusion'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { listAgents } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
 import { seedFusionResources } from '../src/modules/knowledge-evolution/application/fusionOrchestration'
@@ -40,16 +39,14 @@ import {
   excludeBuiltinAgents,
   excludeBuiltinWorkflows,
 } from '../src/modules/resource-catalog/domain/systemResources'
-import { listWorkflows } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { readWorkflowFixtures } from './helpers/model'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
 import type { Agent, Workflow } from '@agent-workflow/shared'
-import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { fusionPersistenceFor } from './helpers/fusionParticipants'
 
-import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const TOKEN = 'a'.repeat(64) // 64-char hex → resolves to the __system__ admin actor
 
 async function buildApp(
@@ -65,16 +62,6 @@ async function api(app: Hono, path: string, init?: RequestInit): Promise<Respons
   return app.request(path, {
     ...init,
     headers: { Authorization: `Bearer ${TOKEN}`, ...(init?.headers ?? {}) },
-  })
-}
-
-function fusionPersistence(db: PersistenceDb) {
-  return composeSqliteFusionPersistence({
-    createSkillRows: createFusionSkillRows,
-    db,
-    createWorkflowExecutionQueries,
-    appHome: '/tmp',
-    ...TEST_SQLITE_FUSION_PARTICIPANTS,
   })
 }
 
@@ -108,7 +95,7 @@ describeEachProviderHttpApplication(
   (scope) => {
     test('GET /api/agents (as daemon/admin) excludes the system-owned aw-skill-merger', async () => {
       const { db, app } = await buildApp(scope)
-      await seedFusionResources(fusionPersistence(db))
+      await seedFusionResources(fusionPersistenceFor(db))
 
       // Sanity: the row really is seeded, system-owned, and still resolvable at
       // the service layer (the fusion engine resolves it by name there).
@@ -124,9 +111,9 @@ describeEachProviderHttpApplication(
 
     test('GET /api/workflows (as daemon/admin) excludes the system-owned aw-skill-fusion', async () => {
       const { db, app } = await buildApp(scope)
-      await seedFusionResources(fusionPersistence(db))
+      await seedFusionResources(fusionPersistenceFor(db))
 
-      const fusion = (await listWorkflows(db)).find((w) => w.name === SKILL_FUSION_WORKFLOW_NAME)
+      const [fusion] = await readWorkflowFixtures(db, { name: SKILL_FUSION_WORKFLOW_NAME })
       expect(fusion).toBeDefined()
       expect(fusion?.ownerUserId).toBe(SYSTEM_USER_ID)
 
@@ -142,7 +129,7 @@ describeEachProviderHttpApplication(
       // it is NOT a built-in and must remain in the list. The name+owner
       // conjunction keeps it; the owner-only filter wrongly dropped it.
       const { db, app } = await buildApp(scope)
-      await seedFusionResources(fusionPersistence(db))
+      await seedFusionResources(fusionPersistenceFor(db))
       const created = await api(app, '/api/agents', {
         method: 'POST',
         body: JSON.stringify(samplePayload('my-coder')),

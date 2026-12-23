@@ -21,7 +21,7 @@ import { resolve } from 'node:path'
 import {
   DISTILLER_OUTPUT_LANG_DIRECTIVE,
   DISTILLER_SYSTEM_PROMPT,
-} from '../src/modules/memory/application/distill/memoryDistiller'
+} from '../src/modules/memory/domain/distillPrompt'
 
 const SRC_PATH = resolve(
   import.meta.dir,

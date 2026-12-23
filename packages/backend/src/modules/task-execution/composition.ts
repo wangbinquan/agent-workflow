@@ -27,7 +27,6 @@ export { mountWorkgroupTaskRoutes } from './inbound/http/workgroupTaskRoutes'
 export {
   createTaskRealtimeTopic,
   createTasksListRealtimeTopic,
-  type TaskRealtimeTopic,
   type TasksListRealtimeTopic,
 } from './infrastructure/realtimeTopics'
 // RFC-671: the two lifecycle alert frame writers (the session relays a maintenance Worker's delta through them).
@@ -58,7 +57,6 @@ import {
 export {
   DEFAULT_OWNERSHIP_HEARTBEAT_MS,
   DEFAULT_OWNERSHIP_LEASE_MS,
-  ProviderTaskExecutionModule,
   TaskExecutionModule,
   createTaskExecutionShutdownController,
   type ClaimedTaskExecution,
@@ -223,19 +221,14 @@ export {
 } from './infrastructure/taskGateQueries'
 // RFC-477: the daemon's resource-limit tick runs task-execution's policy; bootstrap composes its operations (task facts
 // plus system-operations' cancel audit) and schedules it.
-export {
-  enforceLimits,
-  type EnforceLimitsResult,
-  type ResourceLimitOperations,
-} from './application/resourceLimitEnforcement'
+export { enforceLimits, type ResourceLimitOperations } from './application/resourceLimitEnforcement'
 
 // RFC-456: the terminal-watch hook the daemon root calls from committed-event callbacks (the root reaches it here, not
 // in infrastructure/). RFC-533: the child-task budget is the session's — the daemon builds one per Task Execution
 // assembly and calls it from the lifecycle consumer and the settings hot apply.
 export {
   createChildTaskBudgetRuntime,
-  type ChildTaskBudgetLimits,
   type ChildTaskBudgetRuntime,
 } from './infrastructure/childBudget'
 // RFC-535: the session's terminal watch (built next to its child-task budget).
-export { createTaskTerminalWatch, type TaskTerminalWatch } from './infrastructure/executionWatch'
+export { createTaskTerminalWatch } from './infrastructure/executionWatch'

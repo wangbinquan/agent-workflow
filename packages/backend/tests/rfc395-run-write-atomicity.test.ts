@@ -923,7 +923,7 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
         async (scopedLogger) => {
           scopedLogger.setStdoutWriter((line) => logs.push(line))
           const text = '\uFEFF' + 'prompt'.repeat(1024)
-          const storage = storeNodeRunPromptContent(promptContent, 't', 'r', text)
+          const storage = await storeNodeRunPromptContent(promptContent, 't', 'r', text)
           expect(storage.promptText).toBeNull()
           expect(storage.promptPath).not.toBeNull()
           await transaction((tx) =>
@@ -931,11 +931,11 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
           )
           const snapshot = await readNodeRunSnapshot(h.db, 'r', contentStore)
           expect(snapshot).toMatchObject(storage)
-          expect(readNodeRunPromptContent(promptContent, snapshot)).toBe(text)
+          expect(await readNodeRunPromptContent(promptContent, snapshot)).toBe(text)
 
-          promptContent.write(storage.promptPath!, '')
+          await promptContent.write(storage.promptPath!, '')
           expect(
-            readNodeRunPromptContent(
+            await readNodeRunPromptContent(
               promptContent,
               await readNodeRunSnapshot(h.db, 'r', contentStore),
             ),
@@ -943,14 +943,14 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
           rmSync(join(runs, storage.promptPath!))
           const missing = await readNodeRunSnapshot(h.db, 'r', contentStore)
           expect(missing).toMatchObject(storage)
-          expect(readNodeRunPromptContent(promptContent, missing)).toBeNull()
+          expect(await readNodeRunPromptContent(promptContent, missing)).toBeNull()
 
           // A directory at the stored file path deterministically fails the real file read.
           mkdirSync(join(runs, storage.promptPath!))
           const unreadable = await readNodeRunSnapshot(h.db, 'r', contentStore)
           expect(unreadable).toMatchObject(storage)
           expect(logs).toEqual([])
-          expect(readNodeRunPromptContent(promptContent, unreadable)).toBeNull()
+          expect(await readNodeRunPromptContent(promptContent, unreadable)).toBeNull()
           expect(logs.join('\n')).toContain('prompt file unreadable')
           expect(logs.join('\n')).toContain(storage.promptPath!)
         },

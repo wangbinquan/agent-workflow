@@ -13,8 +13,7 @@ import { createLogger } from '@/platform/logging/logger'
 const log = createLogger('demo-seed')
 
 export const DEMO_AGENT_ID = `${DEMO_RESOURCE_ID_PREFIX}reviewer`
-export const DEMO_TEMPLATE_ID = `${DEMO_RESOURCE_ID_PREFIX}template-mr-review`
-export const DEMO_ROUND_ID = `${DEMO_RESOURCE_ID_PREFIX}round`
+
 export const DEMO_WORKFLOW_REVIEW_ID = `${DEMO_RESOURCE_ID_PREFIX}workflow-review`
 export const DEMO_WORKFLOW_FANOUT_ID = `${DEMO_RESOURCE_ID_PREFIX}workflow-fanout`
 

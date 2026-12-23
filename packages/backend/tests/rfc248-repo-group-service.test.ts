@@ -28,10 +28,8 @@ import {
   repoGroupNodesFromAttachments,
   type RepoGroupAttachmentSpec,
 } from './helpers/repoGroupFixture'
-import {
-  composeSqliteRepositoryWorkspaceStore,
-  type RepositoryWorkspaceStore,
-} from '../src/modules/source-control/composition'
+import { type RepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 
 interface TestGroupWrite {
   name: string

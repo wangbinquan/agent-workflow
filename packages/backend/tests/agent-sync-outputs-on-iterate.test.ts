@@ -87,7 +87,7 @@ describeEachProvider('agent.syncOutputsOnIterate (RFC-014 T0)', (harness) => {
 
   test('raw insert without syncOutputsOnIterate inherits column DEFAULT (true)', async () => {
     // Simulates an older agent row written by code that predates RFC-014 —
-    // drizzle column-level DEFAULT (1) supplies the value, rowToAgent surfaces
+    // drizzle column-level DEFAULT (1) supplies the value, the row decoder surfaces
     // it as true. This is the load-bearing assertion for the A8b
     // migration-backfill contract.
     const id = ulid()

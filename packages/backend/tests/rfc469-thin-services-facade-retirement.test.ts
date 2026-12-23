@@ -4,7 +4,7 @@
 // ① 三个 `services/` 文件不在；src / 用例 / 脚本零 import 它们（TypeScript `preProcessFile` 取文件的全部模块引用：空 `import {}`、
 //    副作用 import、转出、类型、动态 import 与 require 都认，相对路径按所在文件解析；带负对照）。census 的 `importEdges` 按绑定逐条
 //    出边，`import {} from` 零条边——生产里正好有过这种写法（`services/task.ts` 的空导入），所以这里不用它。
-// ② 会话 sink 的类型由 runtime-management `public/participants` 转出（含补上的 `SessionCaptureTerminalState`）：`services/` 的两个消费方
+// ② 会话 sink 的类型由 runtime-management `public/participants` 转出（RFC-735：没人经那里取的 `SessionCaptureTerminalState` 不再转出）：`services/` 的两个消费方
 //    取那里；memory 的两个 infrastructure 文件取 memory 自己的蒸馏端口（它已经从 runtime-management 取这些类型，再转出），不新增
 //    off-DAG offered 文件对。
 // ③ 生产不可达的旧 SQLite 任务授权（原先只经那行空导入可达）迁入 `tests/helpers/`。
@@ -108,10 +108,10 @@ describe('RFC-469 —— 三个薄转出不在、零引用', () => {
 })
 
 describe('RFC-469 —— 会话 sink 类型经 runtime-management public', () => {
-  test('public/participants 转出三个会话 sink 类型', () => {
+  test('public/participants 转出有人取的两个会话 sink 类型', () => {
     const participants = read('modules/runtime-management/public/participants.ts')
     expect(participants).toMatch(
-      /export type \{\s*SessionCaptureIncompleteReason,\s*SessionCaptureTerminalState,\s*SystemAgentEventSinkV1,\s*\} from '\.\.\/application\/ports\/agentSessionEvents'/,
+      /export type \{\s*SessionCaptureIncompleteReason,\s*SystemAgentEventSinkV1,\s*\} from '\.\.\/application\/ports\/agentSessionEvents'/,
     )
   })
 

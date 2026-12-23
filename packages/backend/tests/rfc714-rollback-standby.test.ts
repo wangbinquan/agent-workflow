@@ -14,11 +14,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sql } from 'drizzle-orm'
-import { openDb } from './helpers/sqliteDatabase'
-import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { adoptPreparedDatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
-import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import {
+  prepareEpoch2DatabaseProviderRuntime,
+  requireDatabaseProviderRuntime,
+} from '@/platform/persistence/databaseProviderRuntime'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createDatabaseMigrationApplication } from '@/modules/system-operations/application/databaseMigrationApplication'
@@ -423,39 +423,19 @@ describe('the runtime session write fence', () => {
 describe('the SQLite runtime fence on a real database', () => {
   test('engaged, it refuses writes and BEGIN IMMEDIATE while reads keep working; released, writes work again', async () => {
     const root = mkdtempSync(join(tmpdir(), 'rfc714-fence-'))
-    const sqlitePath = join(root, 'db.sqlite')
-    const client = openDb({ path: sqlitePath })
+    // The boot's own preparation: an empty home gets its database, its pointer and the runtime a daemon session holds.
+    const prepared = await prepareEpoch2DatabaseProviderRuntime({
+      config: { provider: 'sqlite' },
+      sqlitePath: join(root, 'db.sqlite'),
+      generationPointerPath: join(root, 'database-generation.json'),
+      operationsRoot: join(root, 'database-migrations'),
+      contract: getLogicalSchemaContract(),
+      liveSchema: persistenceSchemaBinding,
+      sqliteOptions: {},
+    })
+    const runtime = requireDatabaseProviderRuntime(prepared.runtime, 'sqlite')
     try {
-      const head = persistenceHead()
-      const pointerPath = join(root, 'database-generation.json')
-      writeGenerationPointerV2({
-        pointerPath,
-        payload: {
-          version: 2,
-          schemaEpoch: 2,
-          generationId: 'dbg_rfc714_fence',
-          provider: 'sqlite',
-          role: 'installed',
-          database: { kind: 'sqlite-file', relativePath: 'db.sqlite' },
-          contractDigest: head.contract.contract.digest,
-          planDigest: head.sqlite.digest,
-          operationId: null,
-          manifestDigest: null,
-          activatedAt: 1,
-          previous: null,
-        },
-      })
-      const runtime = adoptPreparedDatabaseProviderRuntime(
-        {
-          config: { provider: 'sqlite' } as never,
-          sqlitePath,
-          generationPointerPath: pointerPath,
-          operationsRoot: join(root, 'database-migrations'),
-          contract: getLogicalSchemaContract(),
-          liveSchema: persistenceSchemaBinding,
-        },
-        { provider: 'sqlite', client },
-      )
+      const client = runtime.openClient({})
       const write = () =>
         databaseSessionFor(client).transaction(async (tx) => {
           await tx
@@ -472,7 +452,7 @@ describe('the SQLite runtime fence on a real database', () => {
       await write()
       expect(runtime.liveWriteHorizon.rollbackWindowOpen()).toBe(false)
     } finally {
-      client.$client.close()
+      await runtime.close()
       rmSync(root, { recursive: true, force: true })
     }
   })

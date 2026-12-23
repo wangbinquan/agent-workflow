@@ -1,14 +1,11 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createMissionInputUploadOperations,
-  type MissionInputBlobPersistence,
   type MissionInputUploadOperations,
 } from '../application/missionInputUploadOperations'
 import { createMissionInputUploadPersistence } from '../infrastructure/missionInputUploadPersistence'
 
 import type { EvidenceArtifactPort } from '../application/ports/evidenceArtifacts'
-
-export type { MissionInputBlobPersistence }
 
 /**
  * RFC-359 W4-D11：一份装配，两个 provider 共用（persistence 已是中立实现）。

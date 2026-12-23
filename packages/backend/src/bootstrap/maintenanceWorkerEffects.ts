@@ -42,8 +42,6 @@ export interface MaintenanceWorkerEffectsSelections {
   readonly workspaceMaintenance?: WorkspaceMaintenanceEffects
 }
 
-export type MaintenanceWorkerEffectsCapability = keyof MaintenanceWorkerEffectsSelections
-
 /** RFC-528: the families a standalone worker builds itself — the standalone profile has a constructor for each. */
 export type StandaloneMaintenanceWorkerFamily =
   | 'contentStore'

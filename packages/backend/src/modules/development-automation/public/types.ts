@@ -3,7 +3,6 @@
 // the module's own composition reads it from the port.
 export type {
   EvidenceStagingFactory,
-  EvidenceStagingLease,
   EvidenceStagingNamespace,
   EvidenceStagingReference,
 } from '../application/ports/evidenceStaging'

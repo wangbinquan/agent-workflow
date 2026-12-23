@@ -254,9 +254,3 @@ export class DefaultTaskDriveCoordinator implements TaskDriveCoordinator {
     })
   }
 }
-
-export const skipRepositoryPreparation: RepositoryPreparationStep = Object.freeze({
-  async run() {
-    return { kind: 'ready' as const }
-  },
-})

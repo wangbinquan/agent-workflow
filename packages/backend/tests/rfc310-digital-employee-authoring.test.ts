@@ -17,7 +17,7 @@ import {
 } from '@/modules/development-automation/application/employeeTypePackage'
 import {
   composeDigitalEmployee,
-  readPersistedDigitalEmployeeTypePackageDescriptorJsons,
+  composeDigitalEmployeeBootstrapReadsFor,
 } from '@/modules/digital-employee/composition'
 import { composeDigitalEmployeeAgentTemplateCatalogParticipant } from '@/modules/digital-employee/composition/agentTemplateCatalog'
 import { isEmployeeReactionEventEnabled } from '@/modules/digital-employee/application/runtimeService'
@@ -34,7 +34,7 @@ import {
   validateTypePackage,
 } from '@/modules/digital-employee/domain/model'
 import { employeeWorkIntakeSchema } from '@/modules/digital-employee/domain/runtimeModel'
-import { buildDigitalEmployeeFixedPrompt } from '@/modules/task-execution/composition/digitalEmployeeExecution'
+import { buildDigitalEmployeeFixedPrompt } from '@/modules/task-execution/application/digitalEmployeeExecution'
 import { composeDigitalEmployeeBuiltinToolCatalog } from '@/modules/digital-employee/composition'
 import { composeDigitalEmployeeAgentTemplateCatalogFor } from '@/modules/resource-catalog/composition/digitalEmployeeAgentTemplateCatalog'
 import {
@@ -852,7 +852,7 @@ describeEachProviderHttpApplication(
             createRuntimeAvailabilityLookup,
           ),
           typePackageDescriptorJsons: [
-            ...(await readPersistedDigitalEmployeeTypePackageDescriptorJsons(db)),
+            ...(await composeDigitalEmployeeBootstrapReadsFor(db).listTypePackageDescriptorJsons()),
             developmentEmployeeTypePackage.descriptorJson,
           ],
         })

@@ -113,7 +113,7 @@ const CLOSED = [
     'resource-catalog/infrastructure/aggregateAdapters/resourceScopeAuthorization.ts',
   ],
   ['resourceGrants', 'resource-catalog/infrastructure/intentContextResourceAuthorization.ts'],
-  ['resourceGrants', 'resource-catalog/infrastructure/legacy/resourceRefs.ts'],
+
   ['resourceGrants', 'resource-catalog/infrastructure/referenceUsability.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/resourceAclRepository.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/resourceAclTransaction.ts'],
@@ -151,7 +151,9 @@ const unitAt = (path: string) => {
 const moduleOf = (owner: string) => `${MODULES}${owner}/`
 
 describe('RFC-656 — the four owners are registered where the data lives', () => {
-  test('the live registry, the definition files and the composition exits name the new owners', () => {
+  // RFC-735: the composition exits hand on their context's contribution only, no table object any more (rfc376's "every
+  // table exporter" lists the two files that still do), so the contribution is what names the owner there.
+  test('the live registry and the definition files name the new owners', () => {
     for (const [symbol, id, from, to] of CORRECTIONS) {
       const table = persistenceSchema.tables.find((candidate) => candidate.id === id)!
       expect([id, table.owner, table.schemaSymbol]).toEqual([id, to, symbol])
@@ -166,13 +168,8 @@ describe('RFC-656 — the four owners are registered where the data lives', () =
         id,
         read(`${moduleOf(from)}infrastructure/persistence/schema.ts`).includes(declaration),
       ]).toEqual([id, false])
-      expect([id, read(`${moduleOf(to)}composition/schema.ts`).includes(`  ${symbol},\n`)]).toEqual(
-        [id, true],
-      )
-      expect([
-        id,
-        read(`${moduleOf(from)}composition/schema.ts`).includes(`  ${symbol},\n`),
-      ]).toEqual([id, false])
+      const previous = persistenceSchema.contributions.find((entry) => entry.owner === from)!
+      expect([id, previous.tables.some((candidate) => candidate.id === id)]).toEqual([id, false])
     }
   })
 
@@ -201,7 +198,8 @@ describe('RFC-656 — the table-ownership gate', () => {
     expect(units.length).toBeGreaterThanOrEqual(701)
   })
 
-  test('the 21 keys are neither live crossings nor ledger entries; the other resource_grants readers name the new owner', () => {
+  // RFC-735: 20 keys — `legacy/resourceRefs.ts` lost its own grant read with the functions nobody called.
+  test('the 20 keys are neither live crossings nor ledger entries; the other resource_grants readers name the new owner', () => {
     const live = new Set(crossings(units))
     expect(CLOSED_KEYS.filter((pair) => live.has(pair))).toEqual([])
     const ledger = new Set(MODULE_DEBT.map(key))
@@ -255,7 +253,7 @@ describe('RFC-656 — the table-ownership gate', () => {
     expect(crossings(owners).filter((pair) => MOVED.has(pair.split('|')[0]!))).toEqual([])
   })
 
-  test('negative control: a read re-added to an old owner is reported, and the old owners would reopen the 21 keys', () => {
+  test('negative control: a read re-added to an old owner is reported, and the old owners would reopen the 20 keys', () => {
     const probes = [
       [
         `${MODULES}system-operations/infrastructure/processRecoveryEventFacts.ts`,

@@ -13,7 +13,7 @@
 // start's `oidcLoginFlows`; the candidate session's maintenance invalidates the source session's cache; a second daemon
 // start of the same profile keeps the profile's cache but builds a new login flow table (the two host scopes: profile and
 // daemon start); another profile brings its own cache.
-import * as epochBoot from '@/modules/system-operations/composition/epochBootAdmission'
+import * as epochBoot from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 import { afterAll, expect, mock, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

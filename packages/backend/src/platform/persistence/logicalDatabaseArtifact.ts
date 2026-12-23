@@ -626,12 +626,11 @@ export function verifyLegacyArchiveManifest(value: unknown): LegacyArchiveManife
 /**
  * RFC-349 —— 逐块折叠出表级 artifact entry，**不保留任何一行**。
  *
- * 原来的 `summarizeLogicalTableChunks` 走 `chunks.flatMap(chunk => chunk.payload.rows)`，
- * 也就是把整张表的所有行同时物化在内存里（外加调用方为它攒的整份 chunk 数组）。
+ * 原来的一次性汇总走 `chunks.flatMap(chunk => chunk.payload.rows)`，也就是把整张表的所有行
+ * 同时物化在内存里（外加调用方为它攒的整份 chunk 数组）。
  * `node_run_events` 在 full 种子下是 1000 万行——托管取证跑的 daemon 因此在拷贝阶段被
  * 运行环境按内存杀掉（exit 143，种子完成后静默 30 分钟）。entry 的每一个字段都是可折叠的
- * 累计量，所以这里改成流式累加器；`summarizeLogicalTableChunks` 保留为它的一次性包装，
- * 既有调用方与用例逐字不变。
+ * 累计量，所以这里是流式累加器。
  */
 export interface LogicalTableChunkSummary {
   add(chunk: LogicalTableChunk): void
@@ -686,19 +685,6 @@ export function createLogicalTableChunkSummary(
       })
     },
   }
-}
-
-export function summarizeLogicalTableChunks(input: {
-  readonly table: LogicalTableContract
-  readonly chunks: readonly LogicalTableChunk[]
-}): LogicalTableArtifactEntry {
-  const summary = createLogicalTableChunkSummary(input.table)
-  for (const chunk of [...input.chunks].sort(
-    (left, right) => left.payload.chunkIndex - right.payload.chunkIndex,
-  )) {
-    summary.add(chunk)
-  }
-  return summary.finish()
 }
 
 export function logicalArtifactFileDigest(path: string): string {

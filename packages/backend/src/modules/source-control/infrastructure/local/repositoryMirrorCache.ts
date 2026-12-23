@@ -1093,16 +1093,6 @@ async function refTaskCount(
   return await store.cachedRepoReferenceCount(cachedRepoId)
 }
 
-/**
- * RFC-190: cardinality-only count for /api/overview. listCachedRepos runs a
- * per-repo referencing-task count (1+N queries) + full DTO assembly that a
- * plain "how many repos" question does not need; the overview oracle test
- * locks `countCachedRepos == listCachedRepos().length`.
- */
-export async function countCachedRepos(store: RepositoryWorkspaceStore): Promise<number> {
-  return await store.countCachedRepos()
-}
-
 export async function listCachedRepos(store: RepositoryWorkspaceStore): Promise<CachedRepo[]> {
   const rows = await store.listCachedRepos()
   const counts = await store.cachedRepoReferenceCounts(rows.map((row) => row.id))

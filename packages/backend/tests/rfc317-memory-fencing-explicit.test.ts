@@ -1,7 +1,6 @@
 // RFC-317 T39（CC-13）—— 记忆正文的围栏模式必须**被说出来**，不能是默认值。
 //
-// 改造前 `formatMemoryBlock` / `formatMemoryBlockWithSnapshot` /
-// `formatMemoryBlockFromSnapshot` 三个函数都带 `envelopeNonce = ''`，而空 nonce 走的是
+// 改造前内核里的格式化函数个个都带 `envelopeNonce = ''`，而空 nonce 走的是
 // 「原样拼接、不加围栏」的分支（`fenceUntrusted` 遇到空 nonce 也原样返回）。也就是说
 // **安全路径是你得记得去要的那一条**。当时唯一的生产调用点确实传了真 nonce、还被
 // RFC-200 的源码锁钉着；但默认值意味着任何新调用点都会静默继承不加围栏——把「历史
@@ -82,7 +81,6 @@ function parametersWithDefaults(text: string, functionName: string): string[] {
 }
 
 const FENCED_FORMATTERS = [
-  'formatMemoryBlock',
   'formatMemoryBlockWithSnapshot',
   'formatMemoryBlockFromSnapshot',
 ] as const
@@ -95,7 +93,7 @@ describe('RFC-317 T39（CC-13）—— 记忆围栏模式必传', () => {
     for (const name of FENCED_FORMATTERS) expect(kernelText).toContain(`export function ${name}(`)
   })
 
-  test('三个格式化函数的 fencing 形参都没有默认值', () => {
+  test('两个格式化函数的 fencing 形参都没有默认值', () => {
     const offenders = FENCED_FORMATTERS.flatMap((name) =>
       parametersWithDefaults(kernelText, name).filter((entry) =>
         /fencing|envelopeNonce/.test(entry),

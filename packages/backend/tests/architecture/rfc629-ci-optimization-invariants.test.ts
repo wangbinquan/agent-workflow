@@ -1184,10 +1184,11 @@ export function collectTransitiveBackendFrontendRefs(
 describe('RFC-631 backend shared batch purity & frontend-contract bidirectional invariants', () => {
   test('RFC-673 pool-safe files are ledgered with mutable state and carry a reason', () => {
     // CI batching reads this set: a ledger or pool-safe change that moves a file in or out of it must be deliberate
-    // (update this list and re-run the RFC-631 / RFC-634 / RFC-635 / RFC-696 pool-purity cases). 18 files
+    // (update this list and re-run the RFC-631 / RFC-634 / RFC-635 / RFC-696 pool-purity cases). 17 files
     // (RFC-696 T2c made `schemaFixture.ts` truly immutable & read-only via `PRAGMA query_only = ON`; RFC-698 made the
     // OIDC login flow table the daemon start's instance; RFC-699 made intent's turn activity the application's; RFC-706 made
-    // the agent-launch reservation the application's; RFC-711 made the owner heartbeats the driver lifecycle port's).
+    // the agent-launch reservation the application's; RFC-711 made the owner heartbeats the driver lifecycle port's;
+    // RFC-735 deleted win32Acl.ts, which no production file imported).
     expect([...MUTABLE_SINGLETON_FILES].sort()).toEqual([
       'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
       'packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts',
@@ -1195,7 +1196,6 @@ describe('RFC-631 backend shared batch purity & frontend-contract bidirectional 
       'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts',
       'packages/backend/src/platform/configuration/fileConfiguration.ts',
       'packages/backend/src/platform/execution/local/process.ts',
-      'packages/backend/src/platform/execution/local/win32Acl.ts',
       'packages/backend/src/platform/execution/local/windowsJobObject.ts',
       'packages/backend/src/platform/health/recoveryCounters.ts',
       'packages/backend/src/platform/http/routeRegistry.ts',
@@ -1449,7 +1449,7 @@ describe('RFC-631 shared batch purity & frontend-contract invariants — negativ
     expect(
       analyzeSharedBatchPurity(
         'packages/backend/tests/clean-ps.test.ts',
-        `import { persistenceSchema, getPostgresqlPlan } from '@/bootstrap/persistenceSchema'\nvoid persistenceSchema\nvoid getPostgresqlPlan`,
+        `import { persistenceSchema, getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'\nvoid persistenceSchema\nvoid getLogicalSchemaContract`,
         mockResolve,
       ).violations,
     ).toEqual([])
@@ -2817,7 +2817,7 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
     ).toContain('provider-override')
 
     // RFC-691 T1b-3 / H3: pure read-only `allRouteMeta` is allowed in app pool,
-    // while `registerRoute` and `resetRouteMetaRegistry` remain strictly banned.
+    // while `registerRoute` and `restoreRouteMetaRegistryForTests` (which can empty it) remain strictly banned.
     expect(
       analyzeSqliteAppBatchPurity(
         'packages/backend/tests/clean-route-meta.test.ts',
@@ -2828,9 +2828,9 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
     expect(
       analyzeSqliteAppBatchPurity(
         'packages/backend/tests/bad-route-reset.test.ts',
-        `import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'\nexport const f = () => resetRouteMetaRegistry()`,
+        `import { restoreRouteMetaRegistryForTests } from '@/platform/http/routeRegistry'\nexport const f = () => restoreRouteMetaRegistryForTests({ entries: [] })`,
         mockResolve,
-      ).violations.some((v) => v.includes('resetRouteMetaRegistry')),
+      ).violations.some((v) => v.includes('restoreRouteMetaRegistryForTests')),
     ).toBe(true)
     expect(
       analyzeSqliteAppBatchPurity(

@@ -45,11 +45,15 @@ export class PortValidationError extends ValidationError {
 }
 
 /**
- * Detailed variant of {@link resolvePortContent} that ALSO reports the
- * worktree-relative path the body was read from, when one was used. Callers
- * that just want the body should keep using `resolvePortContent`; callers
- * that need to remember the source file path (e.g. dispatchReviewNode
- * snapshotting onto doc_versions for the iterate prompt) use this.
+ * Resolve the on-the-wire content of a port to the value downstream nodes
+ * actually consume, plus the worktree-relative path the body was read from,
+ * when one was used (dispatchReviewNode snapshots it onto doc_versions for
+ * the iterate prompt).
+ *
+ * - `string` / `markdown` → handler passthrough (rawContent unchanged).
+ * - `markdown_file` → handler treats rawContent as a worktree-relative path,
+ *   verifies containment + .md/.markdown extension + non-empty file, then
+ *   reads the file as UTF-8.
  *
  * `sourcePath` is set when the OutputKindHandler.validate that ran reports
  * one (today: `markdown_file` always; pure-text kinds never).

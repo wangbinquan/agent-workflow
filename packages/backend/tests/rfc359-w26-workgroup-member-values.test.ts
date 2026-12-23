@@ -27,21 +27,18 @@ import {
   type WorkgroupDraftMember,
 } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import type { IntentApplyInput } from '@/modules/intent/application/ports/intentApplyOperations'
 import type { IntentManifestEntry } from '@/modules/intent/application/manifest'
-import {
-  composeIntentApplyOperations,
-  type ApplyIntentFaults,
-} from '@/modules/intent/composition/apply'
+import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
+import type { ApplyIntentFaults } from '@/modules/intent/infrastructure/intentApplyEngine'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createAgentPersistenceValues } from '@/modules/resource-catalog/infrastructure/agentPersistence'
 import { workgroupMemberPersistenceValues } from '@/modules/resource-catalog/infrastructure/workgroupPersistence'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 type MemberRow = PersistenceTables['workgroupMembers']['$inferInsert']
 type MemberValues = (
@@ -200,10 +197,10 @@ const actor = buildActor({
 // SQLite 走 `composeSqliteIntentApplyOperations` + legacy 资源会话，PostgreSQL 走
 // `createIntentApplyEngine` + PG 资源会话。
 function composeFor(harness: ProviderHarness, appHome: string) {
-  const { authority } = composeIdentityAccess(
-    harness.db,
-    composeDisabledOwnerRuntimeTests(),
-  ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
+  const authority = new AuthorityClaimRegistry().mintLocalAuthority({
+    userId: OWNER,
+    source: 'session',
+  })
   const operations = composeIntentApplyOperations({
     ...composeStandaloneIntentApply({
       db: harness.db,

@@ -24,13 +24,16 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
   definitionAnchorId,
   TASK_DEFINITION_HOSTS,
+  type TaskSubject,
 } from '@/modules/task-execution/domain/taskSubject'
-import type { TaskSubject } from '@/modules/task-execution/public/types'
 import {
-  loadTaskProjection,
+  loadTask,
   taskListSummariesProjection,
 } from '@/modules/task-execution/infrastructure/taskRouteReads'
-import { composeTaskRouteCommandReads } from '@/modules/task-execution/composition/taskRouteOperations'
+import { composeTaskRouteCommandStore } from '@/modules/task-execution/composition/taskRouteOperations'
+import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
+import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { assertManualExecutionAllowedProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteGates'
 import {
   assertTaskWorkflowSyncable,
@@ -39,14 +42,11 @@ import {
 import { createDatabaseTaskLifecycleWsProjection } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import { getTask } from './helpers/taskDetailRead'
 import { layoutBuiltinWorkflowSnapshot } from '@/modules/task-execution/domain/builtinWorkflowLayout'
-import {
-  getWorkflow,
-  listWorkflows,
-} from '@/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
 import { createWorkflowMutationParticipant } from '@/modules/resource-catalog/infrastructure/workflowMutationParticipant'
 import { createTaskExecutionCatalogSourceFactory } from '@/modules/task-execution/infrastructure/taskExecutionCatalogSources'
 import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 // RFC-717: the backup's workflow export is Resource Catalog's archive member.
 import { createWorkflowArchiveExport } from '@/modules/resource-catalog/infrastructure/local/archiveMembers'
 import { listReviewSummaries, getReviewDetail } from './helpers/reviewUseCases'
@@ -54,11 +54,7 @@ import { countPendingReviews } from '@/modules/collaboration/infrastructure/revi
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import { injectMemoryForRun } from '@/modules/memory/application/injection/injectMemory'
 import { resourceScopeAccessReads } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/resourceScopeAuthorization'
-import {
-  getAclResourceAccessRow,
-  loadAclResourceNamesByIds,
-  listAclResourceIdentityRowsByNames,
-} from '@/modules/resource-catalog/infrastructure/aclReadRepository'
+import { createResourceAclReadPort } from '@/modules/resource-catalog/infrastructure/aclReadRepository'
 import { createResourcePackageReadPort } from '@/modules/resource-catalog/infrastructure/packageResourceRows'
 import { createResourceCatalogOverviewCountPort } from '@/modules/resource-catalog/infrastructure/resourceCatalogOverview'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -79,6 +75,7 @@ import {
   createReviewFeedbackSourceQueries,
 } from '@/modules/collaboration/composition'
 import { createWorkflow } from './helpers/model/resourceWrites'
+import { workflowAuthorityFor, workflowCatalogFor } from './helpers/workflowCatalog'
 import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
@@ -131,6 +128,14 @@ const activity = { awaitReleasedSettled: async () => {}, isActive: () => false }
 const resourceAuthorityFor = () => {
   throw new Error('host subject must not load a workflow resource')
 }
+/** The reads of the store the task routes' commands run on. */
+const commandReads = (db: PersistenceDb) =>
+  composeTaskRouteCommandStore({
+    db,
+    createWorkflowExecutionQueries,
+    historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+    workspaceGitOperations: localWorkspaceGitOperations,
+  }).reads
 
 describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
   test('context ancestors keep the subject of the listed source, including the all-sources composition', async () => {
@@ -238,24 +243,31 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
     }
     const hostIds = Object.values(hosts).map((host) => host.id)
     const hostNames = Object.values(hosts).map((host) => host.name)
-    for (const id of hostIds) expect(await getAclResourceAccessRow(db, 'workflow', id)).toBeNull()
-    expect(await loadAclResourceNamesByIds(db, 'workflow', ['authored', ...hostIds])).toEqual(
-      new Map([['authored', 'Authored']]),
-    )
-    expect(await listAclResourceIdentityRowsByNames(db, 'workflow', hostNames)).toEqual([])
+    // The ACL panel's read: a host row is as absent as an unknown id, the authored row is there.
+    const acl = createResourceAclReadPort(db, createAccountDirectoryReads, null)
+    const aclIdentity = async (id: string) =>
+      (await acl.readSnapshot('workflow', id, { id, ownerUserId: null, visibility: 'public' }))
+        ?.identity.id
+    expect(await aclIdentity('authored')).toBe('authored')
+    for (const id of hostIds) expect(await aclIdentity(id)).toBeUndefined()
     const packages = createResourcePackageReadPort(
       db,
       createAccountDirectoryReads,
       createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
     )
-    expect(await packages.listByIds('workflow', hostIds)).toEqual([])
-    expect(await packages.listByNames('workflow', hostNames)).toEqual([])
+    expect(
+      (await packages.listByIds('workflow', ['authored', ...hostIds])).map((row) => row.name),
+    ).toEqual(['Authored'])
+    expect(
+      (await packages.listByNames('workflow', ['Authored', ...hostNames])).map((row) => row.id),
+    ).toEqual(['authored'])
     const counts = createResourceCatalogOverviewCountPort(db)
     expect(await counts.countVisible(actor, 'workflow', { excludeBuiltin: false })).toBe(1)
     expect(
       await counts.countVisibleMany(actor, [{ kind: 'workflow', excludeBuiltin: false }]),
     ).toEqual(new Map([['workflow', 1]]))
-    expect((await listWorkflows(db)).map((row) => row.id)).toEqual(['authored'])
+    const listed = await workflowCatalogFor(db).queries.list(workflowAuthorityFor(actor.user.id))
+    expect(listed.map((row) => row.id)).toEqual(['authored'])
     const directory = mkdtempSync(join(tmpdir(), 'rfc395-subject-export-'))
     try {
       expect(await createWorkflowArchiveExport().exportWorkflows(directory, db)).toBe(1)
@@ -293,7 +305,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
       expect(subjects.get(row.id!)).toEqual(expected)
       for (const detail of [
         await getTask(db, row.id!),
-        await loadTaskProjection({ db: db, createWorkflowExecutionQueries }, row.id!),
+        await loadTask({ db: db, createWorkflowExecutionQueries }, row.id!),
       ]) {
         expect(detail).toMatchObject({
           ...expected,
@@ -428,7 +440,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
       }
       const validateHostWorkflow = seam.validateHostWorkflow
       const dependencies = {
-        reads: composeTaskRouteCommandReads({ db, createWorkflowExecutionQueries }),
+        reads: commandReads(db),
         activity,
         resourceAuthorityFor,
         canViewWorkflow,
@@ -456,7 +468,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
     })
     await assertManualExecutionAllowedProjection(
       {
-        reads: composeTaskRouteCommandReads({ db, createWorkflowExecutionQueries }),
+        reads: commandReads(db),
         resourceAuthorityFor,
       },
       actor,

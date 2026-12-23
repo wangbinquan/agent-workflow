@@ -274,9 +274,3 @@ export async function installConversionHistoryHead(
   )
   return { deferred }
 }
-export function installConversionHead(
-  session: HistorySession,
-  options: InstallConversionHeadOptions,
-) {
-  return session.transaction((connection) => installConversionHistoryHead(connection, options))
-}

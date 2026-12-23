@@ -6,7 +6,7 @@
 // 同一个连接上如果这时有第二个写者发语句，它会**落进别人的事务**。
 //
 // 这把租约把那个窗口关上：同一客户端上的写事务串行化。它不是新增的并发约束——RFC-351 之后
-// 每一笔 SQLite 写事务本来就 `BEGIN IMMEDIATE` 预占 writer（`sqlite/txSync.ts` 的 `dbTxSync`），SQLite 自己
+// 每一笔 SQLite 写事务本来就 `BEGIN IMMEDIATE` 预占 writer，SQLite 自己
 // 在连接层也只允许一个写事务；这里只是把那份隐式串行**显式化**，好让等待发生在应用层的队列里
 // 而不是驱动层的 busy-wait。
 //
@@ -88,13 +88,4 @@ export async function acquireWriterLeaseWithStatus(
     if (timer !== undefined) clearTimeout(timer)
   }
   return { release: releaseOnce, contended }
-}
-
-/** 取得写者租约（兼容旧调用方，直接返回幂等 release）。 */
-export async function acquireWriterLease(
-  client: object,
-  timeoutMs: number = WRITER_LEASE_TIMEOUT_MS,
-): Promise<() => void> {
-  const { release } = await acquireWriterLeaseWithStatus(client, timeoutMs)
-  return release
 }

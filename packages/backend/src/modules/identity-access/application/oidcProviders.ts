@@ -129,9 +129,9 @@ export function createOidcProvidersService(deps: {
       // identities; rows written under the old namespace could then miss
       // (duplicate accounts) or collide with another user's old subject (login
       // as someone else). While ANY identity exists the change is refused; the
-      // zero-identity predicate and the provider update share one synchronous
-      // transaction so an in-flight callback's identity insert (also dbTxSync,
-      // userIdentities.ts) serializes strictly before or after us — either we
+      // zero-identity predicate and the provider update share one serializable
+      // transaction so an in-flight callback's identity insert (one too,
+      // oidcIdentityCrossContext.ts) serializes strictly before or after us — either we
       // 409 here or the callback's write-time recheck rejects with
       // provider-config-changed. Equal-value rewrites pass untouched.
       const subjectClaimChanges =

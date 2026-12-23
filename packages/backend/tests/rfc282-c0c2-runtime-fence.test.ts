@@ -31,15 +31,15 @@ describe('RFC-282 C0 — laundering channel closed', () => {
     expect(existsSync(resolve(SRC, 'services/runner.ts'))).toBe(false)
   })
 
-  test('ProbeOpts has ONE definition (runtime/types); the opencode util re-exports it', () => {
+  test('ProbeOpts has ONE definition (runtime/types); the opencode util takes it from there', () => {
     // C3 relocated util/opencode.ts → services/runtime/opencode/util.ts; RFC-492 moved the driver family into
-    // runtime-management's infrastructure (`modules/runtime-management/infrastructure/drivers/`), where the util re-exports from the sibling types.
+    // runtime-management's infrastructure (`modules/runtime-management/infrastructure/drivers/`), next to the types.
     expect(read('modules/runtime-management/infrastructure/drivers/types.ts')).toContain(
       'export interface ProbeOpts',
     )
     const util = read('modules/runtime-management/infrastructure/drivers/opencode/util.ts')
     expect(util).not.toContain('export interface ProbeOpts')
-    expect(util).toContain("export type { ProbeOpts } from '../types'")
+    expect(util).toContain("import type { ProbeOpts } from '../types'")
   })
 })
 

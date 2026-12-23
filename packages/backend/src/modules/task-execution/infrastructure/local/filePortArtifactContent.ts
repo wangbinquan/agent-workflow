@@ -28,13 +28,12 @@ import type {
 
 const log = createLogger('port-artifacts')
 
-/** Construction has no filesystem effects; compatibility locations stay native-only. */
+/** Construction has no filesystem effects. */
 export function createFilePortArtifactContent(
   appHome: string,
-  sourceLocations?: WeakMap<PortArtifactWorkspaceFile, string>,
 ): SynchronousPortArtifactContentEffects {
   const sourcePath = (source: PortArtifactWorkspaceFile): string =>
-    sourceLocations?.get(source) ?? resolve(source.workspaceRef, source.relativePath)
+    resolve(source.workspaceRef, source.relativePath)
   const portRel = (namespace: PortArtifactArchiveNamespace): string =>
     join(
       portArchiveRootRel(namespace.taskId, namespace.nodeRunId),

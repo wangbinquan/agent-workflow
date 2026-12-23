@@ -57,7 +57,6 @@ const COMPOSITION = RC + 'composition.ts'
 const PARTICIPANTS = RC + 'public/participants.ts'
 const SEMANTICS = RC + 'infrastructure/agentPersistenceSemantics.ts'
 const CLASSIC = RC + 'composition/classicCatalogs.ts'
-const AGENT_OPERATIONS = RC + 'composition/agentOperations.ts'
 const ROOT = SRC + 'bootstrap/daemonApplication.ts'
 const CATALOG_BUNDLE = SRC + 'bootstrap/daemonModules/resourceCatalog.ts'
 const OBSERVATION = SRC + 'bootstrap/daemonModules/observation.ts'
@@ -284,12 +283,6 @@ export const ANCHORS: readonly Anchor[] = [
     match: prop(LAUNCHES, `input.${LAUNCHES}`, 'createAgentPersistenceSemantics'),
   },
   {
-    id: 'database agent catalog → agent persistence semantics',
-    file: AGENT_OPERATIONS,
-    count: 1,
-    match: prop(LAUNCHES, `input.${LAUNCHES}`, 'createAgentPersistenceSemantics'),
-  },
-  {
     id: 'the delete transaction hands its input to the reference check',
     file: SEMANTICS,
     count: 1,
@@ -429,7 +422,7 @@ const ONLY_AT: Readonly<Record<string, readonly string[]>> = {
   composePluginCatalog: [CATALOG_BUNDLE],
   composeMcpProbeOperations: [HTTP],
   composeClassicCatalogs: [CATALOG_BUNDLE],
-  createAgentPersistenceSemantics: [AGENT_OPERATIONS, CLASSIC],
+  createAgentPersistenceSemantics: [CLASSIC],
   createAgentRouteLaunch: [LAUNCH_PARTICIPANT, ROUTE_LAUNCH],
   createTaskRouteLaunchOperations: [PROVIDER_RUNTIME],
   createTaskExecutionLaunchParticipant: [PROVIDER_RUNTIME],
@@ -452,7 +445,6 @@ const REQUIRED: readonly (readonly [file: string, container: string, field: stri
   [CATALOG_BUNDLE, BUNDLE_FUNCTION, MCP],
   [CLASSIC, 'ClassicCatalogCompositionDependencies', LAUNCHES],
   [SEMANTICS, 'createAgentPersistenceSemantics', LAUNCHES],
-  [AGENT_OPERATIONS, 'composeDatabaseAgentCatalog', LAUNCHES],
   [ARMS, 'AgentRouteLaunchDependencies', LAUNCHES],
 ]
 /** Every binding of these names in these files is the anchored one (no fresh instance, no default). */
@@ -464,7 +456,6 @@ const BINDINGS: readonly (readonly [file: string, name: string, allowed: readonl
   [CATALOG_BUNDLE, MCP, [MCP]],
   [HTTP, 'coordinator', [MCP]],
   [CLASSIC, LAUNCHES, [`input.${LAUNCHES}`]],
-  [AGENT_OPERATIONS, LAUNCHES, [`input.${LAUNCHES}`]],
   [TASK_BUNDLE, LAUNCHES, [`input.resources.${LAUNCHES}`]],
 ]
 
@@ -894,11 +885,6 @@ const FORGED: Readonly<Record<string, string>> = {
   [CLASSIC]: [
     'export interface ClassicCatalogCompositionDependencies { readonly agentLaunches: AgentLaunchReservation }',
     'export function composeClassicCatalogs(input) {',
-    '  return createAgentPersistenceSemantics({ db: input.db, agentLaunches: input.agentLaunches })',
-    '}',
-  ].join('\n'),
-  [AGENT_OPERATIONS]: [
-    'export function composeDatabaseAgentCatalog(input: { readonly agentLaunches: AgentLaunchReservation }) {',
     '  return createAgentPersistenceSemantics({ db: input.db, agentLaunches: input.agentLaunches })',
     '}',
   ].join('\n'),

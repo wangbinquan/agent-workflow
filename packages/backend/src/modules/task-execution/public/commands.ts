@@ -53,18 +53,13 @@ export type ExecutionInvoker =
     }>
 
 export type {
-  InheritableRunConfig,
   SchedulerDriverPort,
-  TaskDriveRequest,
-  TaskDriveRuntimeOptions,
   TaskExecutionContextRef,
 } from '../application/ports/taskExecutionTopology'
 export type {
   TaskExecutionResourceAuthority,
   TaskExecutionResourceBinding,
 } from '../application/ports/taskExecutionResourceSnapshots'
-/** RFC-395 II-a：状态转移的伴随写（按目标表分组），legacy 生命周期 writer 经此取用。 */
-export type { NodeRunLifecycleWrite } from '../application/ports/nodeRunWrites'
 
 // RFC-333 temporary legacy-facing command seam. The service bridge supplies
 // the required participant; consumers never reach task-execution internals.

@@ -19,7 +19,7 @@ import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { previewRepoGroupLayout as previewRepoGroupLayoutImpl } from '../src/modules/source-control/application/repositoryGroups'
 import {
   repoGroupNodesFromAttachments,

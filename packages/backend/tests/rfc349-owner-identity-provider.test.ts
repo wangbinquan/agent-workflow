@@ -10,7 +10,7 @@ import { resolve } from 'node:path'
 
 import { describeEachProvider } from './helpers/eachProvider'
 import { createOwnerIdentityQueries } from '@/modules/identity-access/application/ports/ownerIdentityQueries'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { isOwnerScopedNameConflict } from '@/modules/resource-catalog/application/ownerScopedName'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {

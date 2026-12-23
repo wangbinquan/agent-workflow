@@ -15,15 +15,11 @@ import { join } from 'node:path'
 import {
   planScriptPortEnv,
   readScriptBody,
-  readScriptDependencies,
   readScriptEnv,
   readScriptLanguage,
-  resolveScriptReadonly,
   scriptEnvSuffix,
   scriptOutputMode,
   scriptReservedEnvKeyIssue,
-  SCRIPT_DEFAULT_OUTPUT_PORT,
-  SCRIPT_ENV_FILE_PREFIX,
   type ScriptFailureCode,
   type ScriptLanguage,
   type WorkflowNode,
@@ -280,11 +276,4 @@ export function classifyScriptOutcome(result: ManagedProcessResult): ScriptFailu
     case 'exited':
       return result.exitCode === 0 ? null : 'script-nonzero-exit'
   }
-}
-
-export {
-  SCRIPT_DEFAULT_OUTPUT_PORT,
-  SCRIPT_ENV_FILE_PREFIX,
-  readScriptDependencies,
-  resolveScriptReadonly,
 }

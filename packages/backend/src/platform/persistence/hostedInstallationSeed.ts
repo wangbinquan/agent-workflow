@@ -3,37 +3,6 @@ import { tablesOf } from './sessionTables'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from './persistenceDb'
 import type { LogicalSchemaContract } from './schemaContract'
-interface SeedTable {
-  readonly name: string
-  readonly references: readonly string[]
-}
-/** Parents before children; a reference outside the seed set is already satisfied. */
-export function orderSeedTables<T extends Pick<SeedTable, 'name' | 'references'>>(
-  tables: readonly T[],
-): T[] {
-  const names = new Set(tables.map((table) => table.name))
-  const pending = [...tables]
-  const ordered: T[] = []
-  const placed = new Set<string>()
-  while (pending.length > 0) {
-    const ready = pending.filter((table) =>
-      table.references.every(
-        (reference) => reference === table.name || placed.has(reference) || !names.has(reference),
-      ),
-    )
-    if (ready.length === 0) {
-      throw new Error(
-        `seed tables form a foreign-key cycle: ${pending.map((table) => table.name).join(', ')}`,
-      )
-    }
-    for (const table of ready) {
-      ordered.push(table)
-      placed.add(table.name)
-      pending.splice(pending.indexOf(table), 1)
-    }
-  }
-  return ordered
-}
 
 export interface HostedInstallationSeedReceipt {
   readonly seeded: boolean

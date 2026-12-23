@@ -14,10 +14,8 @@ import {
   bindRepositoryGitWorkspace,
   selectRepositoryGitWorkspaceFactory,
 } from '@/modules/source-control/public/participants'
-import type {
-  RepositoryGitWorkspaceFactory,
-  RepositoryGitWorkspaceScope,
-} from '@/modules/source-control/public/types'
+import type { RepositoryGitWorkspaceFactory } from '@/modules/source-control/public/types'
+import type { RepositoryGitWorkspaceScope } from '@/modules/source-control/application/ports/repositoryGitWorkspace'
 import type { TaskMechanicsState } from '@/modules/task-execution/composition/taskMechanicsState'
 // RFC-412: the commit&push tail and the read-only inspection moved into task-execution engine files on ports.
 import { runAutoCommitPush } from '@/modules/task-execution/engine/node/commit-push/runCommitPush'

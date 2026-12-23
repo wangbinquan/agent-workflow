@@ -1,4 +1,3 @@
-import type { SubjectScheduleReferencePort, SubjectTaskReferencePort } from './required-ports'
 import type { Agent } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
@@ -11,8 +10,6 @@ import {
   createAgentRepository,
   type AgentPersistenceSemantics,
 } from '../infrastructure/agentRepository'
-import { createAgentPersistenceSemantics } from '../infrastructure/agentPersistenceSemantics'
-import type { AgentLaunchReservation } from '../application/agents/agentLaunchReservation'
 import type { AgentRuntimeProfileLookup } from '../infrastructure/agentMutationParticipant'
 import { createAgentOperationDescriptors } from './catalogOperationDescriptors'
 import type { AgentOperationContext } from '../public/participants'
@@ -107,38 +104,5 @@ export function composeAgentCatalog(
     acl,
     importQueries: input.importQueries,
     resourceIntegrityQueries: input.resourceIntegrityQueries,
-  })
-}
-
-/**
- * Bootstrap 装配：从数据库句柄直接装出 Agent 目录——语义层在这里装，bootstrap 不碰 infrastructure
- * （RFC-294 §3.1 的 offered 边只允许 bootstrap → composition）。
- */
-export function composeDatabaseAgentCatalog(input: {
-  readonly taskReferences: SubjectTaskReferencePort
-  readonly scheduleReferences: SubjectScheduleReferencePort
-  readonly db: PersistenceDb
-  readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
-  readonly runtimeProfiles: AgentRuntimeProfileLookup
-  readonly importQueries: AgentImportQueries
-  readonly resourceIntegrityQueries: AgentResourceIntegrityQueries
-  readonly aclChangeNotice: ResourceAclChangeNotice
-  /** RFC-706: the application's agent-launch reservation, read by the agent delete check. */
-  readonly agentLaunches: AgentLaunchReservation
-}): AgentCatalogModule {
-  return composeAgentCatalog({
-    db: input.db,
-    persistence: createAgentPersistenceSemantics({
-      taskReferences: input.taskReferences,
-      scheduleReferences: input.scheduleReferences,
-      db: input.db,
-      authorization: input.resourceCatalog.authorization,
-      agentLaunches: input.agentLaunches,
-    }),
-    runtimeProfiles: input.runtimeProfiles,
-    resourceCatalog: input.resourceCatalog,
-    importQueries: input.importQueries,
-    resourceIntegrityQueries: input.resourceIntegrityQueries,
-    aclChangeNotice: input.aclChangeNotice,
   })
 }

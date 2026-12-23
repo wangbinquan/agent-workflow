@@ -61,17 +61,6 @@ function* uniqueNamePolicy(
   )
 }
 
-/** Native legacy helper probes the same naming policy without preparing a directory. */
-export function resolveUniqueUploadNameSync(
-  filename: string,
-  isTaken: (candidate: string) => boolean,
-): string {
-  const policy = uniqueNamePolicy(filename, (candidate) => effect(() => isTaken(candidate)))
-  let step = policy.next()
-  while (!step.done) step = policy.next(step.value())
-  return step.value
-}
-
 export function* workspaceUploadPolicy(
   plan: WorkspaceUploadPlan,
   /** RFC-527: the deployment's upload content (required). */

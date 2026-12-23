@@ -34,7 +34,7 @@ import * as ulidModule from 'ulid'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { composeTaskReviewersPort } from '@/modules/collaboration/composition'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import {
   workflowNameExpression,

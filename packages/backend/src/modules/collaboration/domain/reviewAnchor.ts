@@ -72,9 +72,6 @@ export type ReviewAnchorErrorCode =
   | 'review-anchor-crosses-heading'
   | 'review-anchor-budget-exceeded'
 
-/** Re-exported so consumers of the module's public types need not reach for shared. */
-export type { ReviewAnchorWarning }
-
 export interface ReviewAnchorSuccess {
   ok: true
   anchor: ReviewCommentAnchor

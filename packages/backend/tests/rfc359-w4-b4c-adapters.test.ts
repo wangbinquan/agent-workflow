@@ -18,6 +18,7 @@ import { DrizzleOidcProviderRepository } from '@/modules/identity-access/infrast
 import type { InsertOidcProviderRecord } from '@/modules/identity-access/application/ports/oidcProviderPersistence'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import { describeEachProvider } from './helpers/eachProvider'
+import { memoryDistillQueriesFor } from './helpers/memoryDistill'
 import {
   createClarifyAnswerQueries,
   createReviewFeedbackSourceQueries,
@@ -225,6 +226,8 @@ describeEachProvider('RFC-359 W4-B4c —— 记忆蒸馏工作存储', (harness)
         }
       },
     )
+    const listed = async (status?: string) =>
+      await memoryDistillQueriesFor(db).listJobs(status === undefined ? {} : { status })
     const debounceKey = `k_${ulid()}`
     const scope = { agentIds: [], workflowId: null, repoId: null, includeGlobal: true }
     const job1 = `job_${ulid()}`
@@ -253,23 +256,23 @@ describeEachProvider('RFC-359 W4-B4c —— 记忆蒸馏工作存储', (harness)
     ])
 
     await store.markRunning([job1], 11)
-    expect((await store.listJobs('running')).map((row) => row.id)).toEqual([job1])
+    expect((await listed('running')).map((row) => row.id)).toEqual([job1])
     expect((await store.listPendingSiblings(debounceKey)).map((row) => row.id)).toEqual([job2])
     expect(await store.recoverRunning()).toBe(1)
-    expect((await store.listJobs('running')).length).toBe(0)
+    expect((await listed('running')).length).toBe(0)
 
     await store.markRunning([job1], 12)
     await store.markFailed({ ids: [job1], attempts: 1, error: 'retry me', retryAt: 30, now: 13 })
     expect((await store.listDue(29, 10)).map((row) => row.id)).toEqual([])
     expect((await store.listDue(30, 10)).map((row) => row.id)).toEqual([job1])
     await store.markFailed({ ids: [job1], attempts: 2, error: 'give up', retryAt: null, now: 14 })
-    expect((await store.listJobs('failed')).map((row) => row.id)).toEqual([job1])
+    expect((await listed('failed')).map((row) => row.id)).toEqual([job1])
     expect((await store.retryFailed(job1, 15))?.attempts).toBe(0)
     expect(await store.retryFailed(job1, 16)).toBeNull()
     expect(await store.cancelPending(job2, 17)).toBe(true)
     expect(await store.cancelPending(job2, 18)).toBe(false)
     await store.markDone([job1], 19)
-    expect((await store.listJobs()).map((row) => row.status)).toEqual(['done', 'canceled'])
+    expect((await listed()).map((row) => row.status)).toEqual(['done', 'canceled'])
 
     await store.savePrompt(job1, '# prompt', '["m1"]')
     await store.saveSpawnResult(job1, { sessionId: 'ses-1', exitCode: 0, stderrExcerpt: null })

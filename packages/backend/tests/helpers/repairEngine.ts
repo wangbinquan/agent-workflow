@@ -19,10 +19,8 @@ import { join } from 'node:path'
 
 import { buildActor, type Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  createClarifyRepairParticipant,
-  createReviewRepairParticipant,
-} from '@/modules/collaboration/composition'
+import { createClarifyRepairParticipant } from '@/modules/collaboration/infrastructure/clarifyRepairParticipant'
+import { createReviewRepairParticipant } from '@/modules/collaboration/infrastructure/reviewRepairParticipant'
 import { createCollaborationRuntimeMechanics } from '@/modules/collaboration/infrastructure/collaborationRuntimeMechanics'
 import type { ActiveTaskExecutionParticipant } from '@/modules/task-execution/application/ports/taskExecutionRuntimeParticipants'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'

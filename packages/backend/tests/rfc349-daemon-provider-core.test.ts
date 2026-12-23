@@ -297,8 +297,6 @@ describe('RFC-349 daemon provider core', () => {
     const compose = source.slice(composeStart, namedEntries)
 
     expect(boundary).toContain('readonly core: TCore')
-    expect(boundary).toContain("AppHttpProviderCore & { readonly provider: 'sqlite' }")
-    expect(boundary).toContain("AppHttpProviderCore & { readonly provider: 'postgresql' }")
     expect(compose).toContain('input: ProviderAppCompositionInput<TCore>')
     expect(compose).toContain('return freezeComposedAppDeps({')
     expect(compose).not.toMatch(/\bDbClient\b|PostgresqlDatabaseClient|\bopenDb\b/)

@@ -23,7 +23,7 @@
 //   · LIKE 转义符：本轮对账 P1-28（SQLite 无默认转义符 / PG 默认是 `\`；两侧都显式带 ESCAPE 才一致）
 //   · 错误分类：`postgresqlSerializationRetry.ts` 的 `errno` 判据——Bun.SQL 把 SQLSTATE 放在
 //     `errno`，`code` 恒为 ERR_POSTGRES_SERVER_ERROR。本轮对账 F-I-13 发现
-//     `isPostgresqlUniqueViolation` 只看 `code`，在真 PG 上恒为 false ⇒ 并发同名拿 500 而非 409。
+//     唯一冲突的判据只看 `code`，在真 PG 上恒为 false ⇒ 并发同名拿 500 而非 409。
 //   · 行锁与 advisory lock：任务聚合根的行锁（成员替换、节点运行投影）与已提交事件 append 的
 //     聚合序号互斥（RFC-359 W7 起是 `platform/events/committed/append.ts` 里的
 //     `engineOf(tx).advisoryLock`；此前是已删除的 `committed/postgresqlPersistence.ts` 的私有写法）。
@@ -526,7 +526,7 @@ export function postgresqlSqlState(error: unknown): string | undefined {
  * 沿 cause 链找 PostgreSQL 唯一冲突（SQLSTATE 23505），命中返回约束名（可能为空串）。
  * **Bun.SQL 把 SQLSTATE 放在 `errno`**，`code` 恒为 `ERR_POSTGRES_SERVER_ERROR`（2026-09-04 真库实测：
  * `PostgresError{code:'ERR_POSTGRES_SERVER_ERROR', errno:'23505', constraint:'…'}`）。对账 F-I-13：
- * `isPostgresqlUniqueViolation` 此前只看 `code`，在真 PG 上恒 false ⇒ 并发同名拿 500 而非 409。
+ * 判据此前只看 `code`，在真 PG 上恒 false ⇒ 并发同名拿 500 而非 409。
  * 本仓在 `postgresqlSerializationRetry.ts` 已按 errno 修好 40001，这里是同一判据的唯一冲突版。
  */
 export function postgresqlUniqueViolationConstraint(error: unknown): string | undefined {

@@ -20,7 +20,6 @@ import {
 import {
   candidateReceiptRef,
   checkForbiddenCandidatePaths,
-  verifyUploadLineage,
 } from '../src/modules/source-control/domain/changeCandidate'
 import { sha256Hex } from '../src/platform/contracts/hash'
 import { createLocalRepositoryCandidateEffects } from '@/modules/source-control/composition'
@@ -411,7 +410,7 @@ describe('rfc310 pr4 T48 — change candidate derivation', () => {
   })
 })
 
-describe('rfc310 pr4 T48 — pure verdict functions', () => {
+describe('rfc310 pr4 T48 — candidate verdicts', () => {
   test('forbidden path check flags platform dir and protected roots only', () => {
     const violations = checkForbiddenCandidatePaths(
       {
@@ -427,23 +426,31 @@ describe('rfc310 pr4 T48 — pure verdict functions', () => {
     ])
   })
 
-  test('editable target missing from tree is typed', () => {
-    const verdict = verifyUploadLineage(
-      [
-        {
-          targetPath: 'notes/gone.md',
-          contentPolicy: 'agent-editable',
-          fileMode: 'regular',
-          disposition: 'create',
-          uploadSha256: null,
-        },
-      ],
-      { changed: new Set(['notes/gone.md']), blobSha256Of: () => null },
-    )
+  test('editable target missing from tree is typed', async () => {
+    // The upload replaced a tracked file and the agent deleted it: the path is in the delta, the tree has no blob.
+    const verdict = await deriveChangeCandidate({
+      baselineRepoPath: baselineRepo,
+      baselineSha: headSha(),
+      overlayRoot: makeOverlay({ 'README.md': '# baseline\n', '.gitignore': 'dist/\n' }),
+      excludePolicyDigest: 'x'.repeat(64),
+      agentOutcomeRef: 'outcome-gone',
+      uploadPlan: {
+        planDigest: 'p'.repeat(64),
+        entries: [
+          {
+            targetPath: 'src/keep.ts',
+            contentPolicy: 'agent-editable',
+            fileMode: 'regular',
+            disposition: 'replace',
+            uploadSha256: null,
+          },
+        ],
+      },
+    })
     expect(verdict).toEqual({
       ok: false,
       code: 'upload-editable-target-missing',
-      targetPath: 'notes/gone.md',
+      detail: 'src/keep.ts',
     })
   })
 

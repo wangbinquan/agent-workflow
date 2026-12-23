@@ -115,9 +115,7 @@ test('seal participant is typed in ports and domain transition commits inside th
   for (const source of [writer, read(co + 'infrastructure/clarifyFollowupStore.ts')]) {
     expect(source).not.toMatch(/\.lockTask\(|getTaskQuestionWriteSem/)
   }
-  expect(writer).not.toMatch(
-    /answersJson|draftAnswersJson|answerAttributionsJson|saveClarifyQuestionDraft/,
-  )
+  expect(writer).not.toMatch(/answersJson|draftAnswersJson|answerAttributionsJson/)
   expect(writer).toContain('eq(clarifyAnswerDrafts.revision, draft.revision)')
   expect(
     read('modules/task-execution/infrastructure/humanGatePersistenceParticipant.ts'),

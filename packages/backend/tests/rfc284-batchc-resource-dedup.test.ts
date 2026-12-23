@@ -9,8 +9,9 @@ import { type PersistenceTables, tablesOf } from '@/platform/persistence/session
 // T9  §2.2 scheduled 引用扫描：三域收编 scheduledTaskRefs.scheduledRowsReferencing
 //     ——kind 过滤/payload 键匹配/损坏 payload 跳过；叶子模块零 service 依赖
 //     （workflow⇄scheduledTasks 成环的规避是该落位的存在理由）。
-// T10 §2.3 grant 单点：grantsOfResourceWhere / listResourceGrantUserIds(InTx)
-//     与直查等价；§2.4 快照式可见性 isVisibleToAudienceSnapshot 的
+// T10 §2.3 grant 单点：「谁被授权了这个资源」按类型 + 资源 id 取（RFC-735：断言改在生产的
+//     `foreignResourceGrantRows.ts` 上，原先的两个自由函数没有生产读者，已删）；
+//     §2.4 快照式可见性 isVisibleToAudienceSnapshot 的
 //     角色×关系×可见性 全矩阵（迁移前后判定不变的快照锁——admin 分支入函数，
 //     ws/registry 对上游 aclBypassShortCircuit 的正确性依赖就此消除）。
 // T11 §2.5 skill 唯一性：ownerScopedNameWhere 三态（占用/他人同名不占用/
@@ -21,23 +22,20 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { createInMemoryDb } from './helpers/sqliteDatabase'
-import { dbTxSync } from '../src/platform/persistence/sqlite/txSync'
+import type { PersistenceDb } from '../src/platform/persistence/persistenceDb'
+import { describeEachProvider } from './helpers/eachProvider'
 import {
   createAgentMcpReferenceLookup,
   createAgentPluginReferenceLookup,
   createAgentSkillReferenceLookup,
   createAgentDependencyReferenceLookup,
 } from '../src/modules/resource-catalog/infrastructure/referenceLookup'
-import { listResourceGrantUserIds } from '../src/modules/resource-catalog/infrastructure/sqliteResourceGrantRepository'
+import { createForeignResourceGrantRows } from '../src/modules/resource-catalog/infrastructure/foreignResourceGrantRows'
 import { findAgentsUsingManagedSkill } from '../src/modules/resource-catalog/infrastructure/legacy/skillReferenceGuard'
 import { findAgentsDependingOn } from './helpers/agentDeps'
 import { isOwnerNameUniqueViolation } from '../src/modules/resource-catalog/infrastructure/ownerScopedName'
 import { isVisibleToAudienceSnapshot } from '../src/modules/resource-catalog/domain/resourceAccess'
-import {
-  grantsOfResourceWhere,
-  listResourceGrantUserIdsInTx,
-} from '../src/modules/resource-catalog/infrastructure/sqliteResourceGrantRepository'
+import { loadGrantLevel } from '../src/modules/resource-catalog/infrastructure/resourceVisibility'
 import { scheduledRowsReferencing } from '../src/modules/resource-catalog/domain/scheduledTaskRefs'
 import { isSkillNameOccupiedForOwner } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
 
@@ -58,11 +56,7 @@ function agentRow(overrides: Partial<AgentFixtureSpec>): AgentFixtureSpec {
   }
 }
 
-function findArrayReferences(
-  db: ReturnType<typeof createInMemoryDb>,
-  kind: 'mcp' | 'plugin' | 'agent',
-  id: string,
-) {
+function findArrayReferences(db: PersistenceDb, kind: 'mcp' | 'plugin' | 'agent', id: string) {
   const lookup =
     kind === 'mcp'
       ? createAgentMcpReferenceLookup(db)
@@ -72,9 +66,9 @@ function findArrayReferences(
   return lookup.find(id)
 }
 
-describe('rfc284 批C T9 §2.1 — 反查泛型四域行为锁', () => {
+describeEachProvider('rfc284 批C T9 §2.1 — 反查泛型四域行为锁', (harness) => {
   test('mcp/plugin 数组域：命中、未命中、损坏行 fail-closed、结构误报被 matcher 拒', async () => {
-    const db = createInMemoryDb()
+    const db = harness.db
     const hit = agentRow({ name: 'hit', mcp: '["M1","M2"]', plugins: '["P1"]' })
     const miss = agentRow({ name: 'miss', mcp: '["M9"]', plugins: '["P9"]' })
     // 损坏 JSON：LIKE 命中但 parse 抛 → fail-closed 空处理
@@ -98,7 +92,7 @@ describe('rfc284 批C T9 §2.1 — 反查泛型四域行为锁', () => {
   })
 
   test('managed-skill 对象域：skillId 精确匹配；非 managed 或它键同值不命中（LIKE 误报拒）', async () => {
-    const db = createInMemoryDb()
+    const db = harness.db
     const hit = agentRow({
       name: 'hit',
       skills: '[{"kind":"managed","skillId":"S1"}]',
@@ -118,7 +112,7 @@ describe('rfc284 批C T9 §2.1 — 反查泛型四域行为锁', () => {
   })
 
   test('dependsOn 字符串数组域：includes 精确匹配（前缀相似 id 不误报）', async () => {
-    const db = createInMemoryDb()
+    const db = harness.db
     const hit = agentRow({ name: 'hit', dependsOn: '["A1","A2"]' })
     // "A1x" 含子串 A1 但整串不等 → 不误报（LIKE `%"A1"%` 也不命中该行，属双保险）
     const near = agentRow({ name: 'near', dependsOn: '["A1x"]' })
@@ -137,7 +131,9 @@ describe('rfc284 批C T9 §2.1 — 反查泛型四域行为锁', () => {
       ),
     ).toEqual([{ id: hit.id, name: 'hit' }])
   })
+})
 
+describe('rfc284 批C T9 §2.1 — 反查泛型四域结构锁', () => {
   test('结构锁：四域反查统一走关系表，workflow 走当前 revision 的依赖索引', () => {
     for (const f of ['modules/resource-catalog/infrastructure/legacy/skillReferenceGuard.ts']) {
       expect(SRC(f)).not.toContain('like(agents.')
@@ -249,9 +245,9 @@ describe('rfc284 批C T9 §2.2 — scheduled 引用扫描单点', () => {
   })
 })
 
-describe('rfc284 批C T10 §2.3 — grant 单点等价', () => {
-  test('listResourceGrantUserIds 与 InTx 双形态、跨类型隔离', async () => {
-    const db = createInMemoryDb()
+describeEachProvider('rfc284 批C T10 §2.3 — grant 单点等价', (harness) => {
+  test('被授权人按类型 + 资源 id 取、跨类型隔离；单行档位走同一个条件', async () => {
+    const db = harness.db
     const { users, resourceGrants } = tablesOf(db)
     // FK：user_id → users.id（cascade），先立最小用户行
     await db.insert(users).values(
@@ -283,14 +279,14 @@ describe('rfc284 批C T10 §2.3 — grant 单点等价', () => {
       g('workflow', 'W2', 'u3'),
       g('mcp', 'W1', 'u4'), // 同 id 异类型
     ])
-    expect((await listResourceGrantUserIds(db, 'workflow', 'W1')).sort()).toEqual(['u1', 'u2'])
-    expect(await listResourceGrantUserIds(db, 'workflow', 'W9')).toEqual([])
-    dbTxSync(db, (tx) => {
-      expect(listResourceGrantUserIdsInTx(tx, 'workflow', 'W1').sort()).toEqual(['u1', 'u2'])
-      expect(listResourceGrantUserIdsInTx(tx, 'mcp', 'W1')).toEqual(['u4'])
-    })
-    // where 形状可组合（canView 点查在用）——直接消费不抛即可
-    expect(grantsOfResourceWhere(db, 'workflow', 'W1')).toBeDefined()
+    const { granteeUserIds } = createForeignResourceGrantRows(db)
+    expect([...(await granteeUserIds('workflow', 'W1'))].sort()).toEqual(['u1', 'u2'])
+    expect(await granteeUserIds('workflow', 'W9')).toEqual([])
+    expect(await granteeUserIds('mcp', 'W1')).toEqual(['u4'])
+    // `grantsOfResourceWhere` 的消费者：某人对某一行的档位（可见 / 可编辑判定的点查）。
+    expect(await loadGrantLevel(db, 'workflow', 'W1', 'u1')).toBe('read')
+    expect(await loadGrantLevel(db, 'mcp', 'W1', 'u1')).toBeNull()
+    expect(await loadGrantLevel(db, 'workflow', 'W2', 'u1')).toBeNull()
   })
 })
 
@@ -384,9 +380,9 @@ describe('rfc284 批C T10 §2.4 — 快照式可见性全矩阵（迁移快照�
   })
 })
 
-describe('rfc284 批C T11 — skill 唯一性三态 + 错误识别收编', () => {
+describeEachProvider('rfc284 批C T11 — skill 唯一性三态', (harness) => {
   test('占用/他人同名不占用/NULL-owner 域隔离', async () => {
-    const db = createInMemoryDb()
+    const db = harness.db
     const { skills } = tablesOf(db)
     await db.insert(skills).values([
       {
@@ -412,7 +408,9 @@ describe('rfc284 批C T11 — skill 唯一性三态 + 错误识别收编', () =>
     expect(await isSkillNameOccupiedForOwner(db, 'sysdup', null)).toBe(true) // NULL 域占用
     expect(await isSkillNameOccupiedForOwner(db, 'free', 'u1')).toBe(false)
   })
+})
 
+describe('rfc284 批C T11 — 错误识别收编', () => {
   test('isOwnerNameUniqueViolation 识别新（表达式索引）旧（单列）两代文案、拒无关错误', () => {
     expect(
       isOwnerNameUniqueViolation(

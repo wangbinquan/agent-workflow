@@ -1,20 +1,20 @@
-// Locks in RFC-005 PR-B T9: envelope.resolvePortContent path resolution +
+// Locks in RFC-005 PR-B T9: the port content's path resolution +
 // markdown_file traversal hardening.
 //
 // 5 attack vectors covered, plus the happy path and a no-op for legacy
 // `string` ports. If this goes red, check
-// packages/backend/src/modules/task-execution/composition/portOutputValidation.ts:resolvePortContent — silent
+// packages/backend/src/modules/task-execution/infrastructure/local/filePortOutputValidation.ts — silent
 // rewrites of the containment logic regress remote-code-read.
 
 import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolvePortContent } from '../src/modules/task-execution/composition/portOutputValidation'
+import { resolveNativePortContentDetailed } from '../src/modules/task-execution/infrastructure/local/filePortOutputValidation'
 import { parseEnvelope, extractLastEnvelope } from '@agent-workflow/shared'
 import { ValidationError } from '../src/platform/errors/domainErrors'
 
-describe('RFC-005 resolvePortContent', () => {
+describe('RFC-005 port content', () => {
   let worktree: string
   let outside: string
 
@@ -30,12 +30,22 @@ describe('RFC-005 resolvePortContent', () => {
   })
 
   test('kind=string / undefined / markdown → rawContent passes through unchanged', () => {
-    expect(resolvePortContent({ rawContent: 'hello', worktreePath: worktree })).toBe('hello')
     expect(
-      resolvePortContent({ rawContent: 'hello', kind: 'string', worktreePath: worktree }),
+      resolveNativePortContentDetailed({ rawContent: 'hello', worktreePath: worktree }).body,
     ).toBe('hello')
     expect(
-      resolvePortContent({ rawContent: '# title\nbody', kind: 'markdown', worktreePath: worktree }),
+      resolveNativePortContentDetailed({
+        rawContent: 'hello',
+        kind: 'string',
+        worktreePath: worktree,
+      }).body,
+    ).toBe('hello')
+    expect(
+      resolveNativePortContentDetailed({
+        rawContent: '# title\nbody',
+        kind: 'markdown',
+        worktreePath: worktree,
+      }).body,
     ).toBe('# title\nbody')
   })
 
@@ -43,17 +53,17 @@ describe('RFC-005 resolvePortContent', () => {
     mkdirSync(join(worktree, 'design'), { recursive: true })
     writeFileSync(join(worktree, 'design', 'spec.md'), '# Spec\nbody')
 
-    const out = resolvePortContent({
+    const out = resolveNativePortContentDetailed({
       rawContent: 'design/spec.md',
       kind: 'markdown_file',
       worktreePath: worktree,
-    })
+    }).body
     expect(out).toBe('# Spec\nbody')
   })
 
   test('attack 1: ../etc/passwd traversal → ValidationError', () => {
     expect(() =>
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: '../etc/passwd',
         kind: 'markdown_file',
         worktreePath: worktree,
@@ -63,7 +73,7 @@ describe('RFC-005 resolvePortContent', () => {
 
   test('attack 2: deep ../../../../../../etc/passwd → ValidationError', () => {
     expect(() =>
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: '../../../../../../etc/passwd',
         kind: 'markdown_file',
         worktreePath: worktree,
@@ -73,7 +83,7 @@ describe('RFC-005 resolvePortContent', () => {
 
   test('attack 3: absolute path /etc/passwd → ValidationError', () => {
     expect(() =>
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: '/etc/passwd',
         kind: 'markdown_file',
         worktreePath: worktree,
@@ -88,7 +98,7 @@ describe('RFC-005 resolvePortContent', () => {
     // file through; now it is closed (aligns with worktreeFiles' realpath guard).
     symlinkSync(join(outside, 'secrets.txt'), join(worktree, 'evil-link.md'))
     expect(() =>
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: 'evil-link.md',
         kind: 'markdown_file',
         worktreePath: worktree,
@@ -98,16 +108,24 @@ describe('RFC-005 resolvePortContent', () => {
 
   test('attack 5: empty / whitespace-only path → ValidationError', () => {
     expect(() =>
-      resolvePortContent({ rawContent: '', kind: 'markdown_file', worktreePath: worktree }),
+      resolveNativePortContentDetailed({
+        rawContent: '',
+        kind: 'markdown_file',
+        worktreePath: worktree,
+      }),
     ).toThrow(ValidationError)
     expect(() =>
-      resolvePortContent({ rawContent: '   ', kind: 'markdown_file', worktreePath: worktree }),
+      resolveNativePortContentDetailed({
+        rawContent: '   ',
+        kind: 'markdown_file',
+        worktreePath: worktree,
+      }),
     ).toThrow(ValidationError)
   })
 
   test('missing file → ValidationError (port-validation-markdown_file-missing-file)', () => {
     expect(() =>
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: 'does-not-exist.md',
         kind: 'markdown_file',
         worktreePath: worktree,
@@ -117,7 +135,11 @@ describe('RFC-005 resolvePortContent', () => {
 
   test('worktree root itself is not readable (containment passes but read fails)', () => {
     expect(() =>
-      resolvePortContent({ rawContent: '.', kind: 'markdown_file', worktreePath: worktree }),
+      resolveNativePortContentDetailed({
+        rawContent: '.',
+        kind: 'markdown_file',
+        worktreePath: worktree,
+      }),
     ).toThrow(ValidationError)
   })
 })

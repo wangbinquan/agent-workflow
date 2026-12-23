@@ -71,7 +71,7 @@
 //
 // **已知假阳性来源**（下面账本逐条注明，不要因为「看着像债」就去改代码）：
 //   · **归一 / 串行化住在调用方，不在本文件**。`skillVersion.ts` 是最典型的一例：版本号自增确实是
-//     这个形状，但同一条路径在 `stageSkillVersion` 里先经 `beginOperation` → `acquireOpLocks` 拿了
+//     这个形状，但同一条路径在 skill 写入场景（`skillAtomicApply.ts` 的 claim 事务）里先经 `acquireOpLocks` 拿了
 //     `skill_operation_locks` 的排他行，而那处的 PK 冲突**已经**归一成 409；第二个并发保存根本走不到
 //     版本插入。跨函数的事实这条判据看不见（它只在单个作用域内配对）。
 //   · **同理，锁在别的函数里**：`append.ts:235` 的 `committedEvents` 插入前，序号是

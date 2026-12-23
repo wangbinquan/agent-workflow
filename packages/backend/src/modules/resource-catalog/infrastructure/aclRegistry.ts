@@ -33,6 +33,3 @@ export const OWNER_NAME_UNIQUE_CONSTRAINTS = [
   'digital_employees_owner_name_unique',
   'automation_policies_owner_name_unique',
 ] as const
-
-/** RFC-359：旧名保留为别名，PG 侧原子改名后删除。 */
-export const POSTGRESQL_ACL_TABLES = ACL_TABLES

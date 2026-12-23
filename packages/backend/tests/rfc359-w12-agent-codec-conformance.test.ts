@@ -3,6 +3,8 @@ import { agentFixtureReferences, type AgentFixtureRow } from './helpers/model/ag
 // RFC-359 AC1: preserve both established Agent row-decoding contracts while
 // removing the duplicate projection. These cases ran against both old entry
 // points before extraction; database rows remain real on each selected provider.
+// RFC-735: the stored-JSON decoding is read the way production reads it — the persisted
+// row by id, with its reference rows — not through a mapper only this file called.
 
 import { readAgentFixtures } from './helpers/model'
 import { expect, test } from 'bun:test'
@@ -10,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import type { Agent } from '@agent-workflow/shared'
 import { agentFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/agentPersistence'
-import { rowToAgent } from '@/modules/resource-catalog/infrastructure/legacy/agent'
+import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const T0 = 1_700_000_000_000
@@ -59,7 +61,6 @@ const baseAgent: Agent = {
   createdAt: T0,
   updatedAt: T0 + 8,
 }
-const decoders = [agentFromPersistenceRow, rowToAgent]
 
 describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
   async function persisted(patch: Partial<AgentFixtureRow> = {}) {
@@ -76,6 +77,18 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
     )
     return Object.freeze(loaded)
   }
+
+  /** The normalized decoding of a row the caller already holds. */
+  const readNormalized = (row: AgentFixtureRow): Agent =>
+    agentFromPersistenceRow(row, agentFixtureReferences(row))
+
+  /** The stored-JSON decoding: production's own read of the persisted row. */
+  async function readStored(row: AgentFixtureRow): Promise<Agent> {
+    const agent = await getAgentById(harness.db, row.id)
+    if (agent === null) throw new Error('agent codec row disappeared')
+    return agent
+  }
+  const readers = [readNormalized, readStored]
 
   test('both entry points project every stored field and lift all four sidecars', async () => {
     const row = await persisted({
@@ -113,16 +126,15 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
       outputWrapperPortNames: { report: 'final' },
       branchPorts: ['done'],
     }
-    for (const decode of decoders)
-      expect(decode(row, agentFixtureReferences(row))).toEqual(expected)
+    for (const read of readers) expect(await read(row)).toEqual(expected)
     expect((await readAgentFixtures(harness.db, { id: row.id }))[0]).toEqual(row)
   })
 
   for (const runtime of [null, '', 'custom-runtime']) {
     test(`runtime ${JSON.stringify(runtime)} retains its value or stays absent`, async () => {
       const row = await persisted({ runtime })
-      for (const decode of decoders) {
-        const agent = decode(row, agentFixtureReferences(row))
+      for (const read of readers) {
+        const agent = await read(row)
         if (runtime === null || runtime === '') {
           expect(agent).toEqual(baseAgent)
           expect(Object.hasOwn(agent, 'runtime')).toBe(false)
@@ -143,12 +155,14 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
         branchPorts: [],
       }),
     })
-    for (const decode of decoders) {
-      const agent = decode(row, agentFixtureReferences(row))
+    const bare = await persisted({ id: 'agent-codec-bare', name: 'agent-codec-bare' })
+    for (const read of readers) {
+      const agent = await read(row)
+      const bareAgent = await read(bare)
       expect(agent).toEqual({ ...baseAgent, frontmatterExtra: { kept: 1 } })
       for (const key of ['outputKinds', 'role', 'outputWrapperPortNames', 'branchPorts']) {
         expect(Object.hasOwn(agent, key)).toBe(false)
-        expect(Object.hasOwn(decode(baseRow, agentFixtureReferences(baseRow)), key)).toBe(false)
+        expect(Object.hasOwn(bareAgent, key)).toBe(false)
       }
     }
   })
@@ -163,8 +177,8 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
         branchPorts: ['done', '', 1, null, 'done'],
       }),
     })
-    for (const decode of decoders) {
-      expect(decode(row, agentFixtureReferences(row))).toEqual({
+    for (const read of readers) {
+      expect(await read(row)).toEqual({
         ...baseAgent,
         frontmatterExtra: { kept: ['x'] },
         outputKinds: { report: 'path<md>' },
@@ -183,8 +197,7 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
           branchPorts: value,
         }),
       })
-      for (const decode of decoders)
-        expect(decode(row, agentFixtureReferences(row))).toEqual(baseAgent)
+      for (const read of readers) expect(await read(row)).toEqual(baseAgent)
     })
   }
 
@@ -196,13 +209,13 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
         outputWrapperPortNames: ['first', false, 'last'],
       }),
     })
-    expect(rowToAgent(row, agentFixtureReferences(row))).toEqual({
+    expect(await readStored(row)).toEqual({
       ...baseAgent,
       frontmatterExtra: { kept: true },
       outputKinds: { '0': 'path<md>', '2': 'signal' },
       outputWrapperPortNames: { '0': 'first', '2': 'last' },
     })
-    expect(agentFromPersistenceRow(row, agentFixtureReferences(row))).toEqual({
+    expect(readNormalized(row)).toEqual({
       ...baseAgent,
       frontmatterExtra: { kept: true },
     })
@@ -213,8 +226,8 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
       inputs:
         '[{"name":"same","ignored":1},{"name":"same","kind":"markdown","required":false,"description":"kept"}]',
     })
-    for (const decode of decoders) {
-      expect(decode(row, agentFixtureReferences(row)).inputs).toEqual([
+    for (const read of readers) {
+      expect((await read(row)).inputs).toEqual([
         { name: 'same', kind: 'string' },
         { name: 'same', kind: 'markdown', required: false, description: 'kept' },
       ])
@@ -224,8 +237,7 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
   for (const inputs of ['', 'not-json', 'null', '{}', '[42]', '[{"name":"x"},{"name":""}]']) {
     test(`invalid inputs ${JSON.stringify(inputs)} become an empty list`, async () => {
       const row = await persisted({ inputs })
-      for (const decode of decoders)
-        expect(decode(row, agentFixtureReferences(row)).inputs).toEqual([])
+      for (const read of readers) expect((await read(row)).inputs).toEqual([])
     })
   }
 
@@ -234,8 +246,8 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
       skills:
         '[{"kind":"managed","skillId":"skill-id","ignored":true},{"kind":"project","name":"notes"},null,"old-name",{"kind":"managed","skillId":""},{"kind":"unknown"},{"kind":"project","name":"notes"}]',
     })
-    for (const decode of decoders) {
-      expect(decode(row, agentFixtureReferences(row)).skills).toEqual([
+    for (const read of readers) {
+      expect((await read(row)).skills).toEqual([
         { kind: 'managed', skillId: 'skill-id' },
         { kind: 'project', name: 'notes' },
         { kind: 'project', name: 'notes' },
@@ -246,8 +258,8 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
   for (const raw of ['', 'not-json', 'null', '{}', 'false', '42']) {
     test(`invalid reference columns ${JSON.stringify(raw)} become empty lists`, async () => {
       const row = await persisted({ skills: raw, dependsOn: raw, mcp: raw, plugins: raw })
-      for (const decode of decoders) {
-        const agent = decode(row, agentFixtureReferences(row))
+      for (const read of readers) {
+        const agent = await read(row)
         expect([agent.skills, agent.dependsOn, agent.mcp, agent.plugins]).toEqual([[], [], [], []])
       }
     })
@@ -256,8 +268,8 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
   test('string reference columns filter by type and preserve empty strings and duplicates', async () => {
     const raw = '["first",42,null,"","first"]'
     const row = await persisted({ dependsOn: raw, mcp: raw, plugins: raw })
-    for (const decode of decoders) {
-      const agent = decode(row, agentFixtureReferences(row))
+    for (const read of readers) {
+      const agent = await read(row)
       expect([agent.dependsOn, agent.mcp, agent.plugins]).toEqual([
         ['first', '', 'first'],
         ['first', '', 'first'],
@@ -269,27 +281,23 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
   test('outputs retain stored JSON values on the old entry and strings on the normalized entry', async () => {
     const outputs = '["report",42,null,"","report"]'
     const row = await persisted({ outputs })
-    expect(JSON.stringify(rowToAgent(row, agentFixtureReferences(row)).outputs)).toBe(outputs)
-    expect(agentFromPersistenceRow(row, agentFixtureReferences(row)).outputs).toEqual([
-      'report',
-      '',
-      'report',
-    ])
+    expect(JSON.stringify((await readStored(row)).outputs)).toBe(outputs)
+    expect(readNormalized(row).outputs).toEqual(['report', '', 'report'])
   })
 
   for (const outputs of ['null', '{}', 'false', '42', '"stored-text"']) {
     test(`non-array outputs ${outputs} preserve the two existing JSON contracts`, async () => {
       const row = await persisted({ outputs })
-      expect(JSON.stringify(rowToAgent(row, agentFixtureReferences(row)).outputs)).toBe(outputs)
-      expect(agentFromPersistenceRow(row, agentFixtureReferences(row)).outputs).toEqual([])
+      expect(JSON.stringify((await readStored(row)).outputs)).toBe(outputs)
+      expect(readNormalized(row).outputs).toEqual([])
     })
   }
 
   for (const outputs of ['', 'not-json']) {
     test(`malformed outputs ${JSON.stringify(outputs)} preserve SyntaxError versus empty list`, async () => {
       const row = await persisted({ outputs })
-      expect(() => rowToAgent(row, agentFixtureReferences(row))).toThrow(SyntaxError)
-      expect(agentFromPersistenceRow(row, agentFixtureReferences(row)).outputs).toEqual([])
+      await expect(readStored(row)).rejects.toThrow(SyntaxError)
+      expect(readNormalized(row).outputs).toEqual([])
     })
   }
 
@@ -305,31 +313,29 @@ describeEachProvider('RFC-359 Agent row codec preservation', (harness) => {
   for (const value of frontmatterValues) {
     test(`non-record frontmatter ${value.raw} preserves stored spread versus normalized empty record`, async () => {
       const row = await persisted({ frontmatterExtra: value.raw })
-      expect(rowToAgent(row, agentFixtureReferences(row)).frontmatterExtra).toEqual(
-        value.storedExtra,
-      )
-      expect(agentFromPersistenceRow(row, agentFixtureReferences(row)).frontmatterExtra).toEqual({})
+      expect((await readStored(row)).frontmatterExtra).toEqual(value.storedExtra)
+      expect(readNormalized(row).frontmatterExtra).toEqual({})
     })
   }
 
   for (const frontmatterExtra of ['', 'not-json']) {
     test(`malformed frontmatter ${JSON.stringify(frontmatterExtra)} preserves SyntaxError versus empty record`, async () => {
       const row = await persisted({ frontmatterExtra })
-      expect(() => rowToAgent(row, agentFixtureReferences(row))).toThrow(SyntaxError)
-      expect(agentFromPersistenceRow(row, agentFixtureReferences(row))).toEqual(baseAgent)
+      await expect(readStored(row)).rejects.toThrow(SyntaxError)
+      expect(readNormalized(row)).toEqual(baseAgent)
     })
   }
 
   test('JSON null frontmatter preserves the stored-entry TypeError', async () => {
     const row = await persisted({ frontmatterExtra: 'null' })
-    expect(() => rowToAgent(row, agentFixtureReferences(row))).toThrow(TypeError)
-    expect(agentFromPersistenceRow(row, agentFixtureReferences(row))).toEqual(baseAgent)
+    await expect(readStored(row)).rejects.toThrow(TypeError)
+    expect(readNormalized(row)).toEqual(baseAgent)
   })
 
   test('frontmatter is decoded before outputs when both columns would fail', async () => {
     const row = await persisted({ frontmatterExtra: 'null', outputs: 'not-json' })
-    expect(() => rowToAgent(row, agentFixtureReferences(row))).toThrow(TypeError)
-    expect(agentFromPersistenceRow(row, agentFixtureReferences(row))).toEqual({
+    await expect(readStored(row)).rejects.toThrow(TypeError)
+    expect(readNormalized(row)).toEqual({
       ...baseAgent,
       outputs: [],
     })
@@ -388,17 +394,18 @@ test('both Agent row entries use one projection and the obsolete decoders are re
         ].includes(name ?? ''),
       ),
   ).toEqual([])
-  expect(delegatedCall(legacy, 'rowToAgent')).toEqual({
-    name: 'agentFromStoredJsonRow',
-    arguments: ['row', 'references'],
-  })
+  // Every legacy read asks the common loader for the stored-JSON decoding.
+  for (const [reader, loader] of [
+    ['listAgents', 'loadAgentPersistenceRows'],
+    ['getAgentById', 'loadAgentPersistenceRow'],
+  ] as const) {
+    const call = delegatedCall(legacy, reader)
+    expect(call.name).toBe(loader)
+    expect(call.arguments.at(-1)).toBe("'stored-json'")
+  }
   expect(delegatedCall(common, 'agentFromPersistenceRow')).toEqual({
     name: 'decodeAgentPersistenceRow',
     arguments: ['row', 'references', "'normalized'"],
-  })
-  expect(delegatedCall(common, 'agentFromStoredJsonRow')).toEqual({
-    name: 'decodeAgentPersistenceRow',
-    arguments: ['row', 'references', "'stored-json'"],
   })
   expect(
     declaration(common, 'decodeAgentPersistenceRow').statements.filter(

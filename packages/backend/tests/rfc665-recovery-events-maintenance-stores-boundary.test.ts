@@ -45,9 +45,7 @@ import {
 import type { createDevelopmentMigrationPersistence } from '@/modules/development-automation/infrastructure/migrationAssets'
 import { parseCutoverState } from '@/modules/development-automation/domain/cutover'
 import { attachTaskFactChanges } from '@/modules/task-execution/composition/processFacts'
-import type { createTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/providerRuntime'
 import type { TaskExecutionProviderRuntimeDependencies } from '@/modules/task-execution/composition/providerRuntime'
-import type { createTaskExecutionContext } from '@/modules/task-execution/composition/sqliteTaskExecutionContext'
 import type { createDrizzleTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import type { TaskExecutionPersistenceDependencies } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import {
@@ -130,10 +128,6 @@ const REQUIRED: readonly 'required'[] = [
     TaskExecutionProviderRuntimeDependencies,
     'archiveRecoveryEvents'
   >,
-  'required' satisfies RequiredKey<
-    Parameters<typeof createTaskExecutionContext>[0],
-    'recoveryEvents'
-  >,
   'required' satisfies RequiredArgument<
     Parameters<typeof createTaskRecoveryOperations>,
     [never, never]
@@ -148,10 +142,6 @@ const REQUIRED: readonly 'required'[] = [
   >,
   'required' satisfies RequiredArgument<
     Parameters<typeof createDrizzleTaskArchiveMaintenanceCommand>,
-    [never, never, never]
-  >,
-  'required' satisfies RequiredArgument<
-    Parameters<typeof createTaskArchiveMaintenanceCommand>,
     [never, never, never]
   >,
   'required' satisfies RequiredArgument<
@@ -279,7 +269,7 @@ describe('RFC-665 — the seven crossings stay closed', () => {
 
 describe('RFC-665 — wiring', () => {
   test('every new dependency is required', () => {
-    expect(REQUIRED).toHaveLength(15)
+    expect(REQUIRED).toHaveLength(13)
     expect(PORT_POSITIONS).toHaveLength(3)
   })
 

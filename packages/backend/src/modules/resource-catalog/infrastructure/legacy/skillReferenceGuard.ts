@@ -1,7 +1,7 @@
 // RFC-223 — canonical-id reverse-reference scan for managed skills.
 //
 // Kept independent from skill.ts / skillDeleteOp.ts so the crash-safe delete
-// state machine can run the exact same matcher inside its final dbTxSync
+// state machine can run the exact same matcher inside its final transaction
 // without introducing a module cycle.
 //
 // RFC-395 II-a A5：预检查与事务内终检均注入 typed reference lookup。

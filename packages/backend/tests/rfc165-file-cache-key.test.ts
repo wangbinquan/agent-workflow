@@ -29,7 +29,7 @@ import {
   parseGitUrl,
 } from '@agent-workflow/shared'
 
-import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { resolveCachedRepo } from '../src/modules/source-control/infrastructure/local/repositoryMirrorCache'
 import { runGit } from '../src/platform/execution/local/gitProcess'

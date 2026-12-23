@@ -3,7 +3,6 @@ import { describe, expect, test } from 'bun:test'
 import {
   createLazyPausableDaemonRuntimeServiceBindings,
   createManagedWorkerRuntimeHandleFactory,
-  createPausableDaemonRuntimeServiceBindings,
   createPollingDaemonRuntimeHandleFactory,
   type PausableDaemonRuntimeService,
 } from '../src/bootstrap/daemonProviderRuntimeHandles'
@@ -149,12 +148,11 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
     expect(ticks).toBe(2)
   })
 
-  test('freezes a pausable service and gives every resume an exact pause drain', async () => {
+  test('leaves a pausable service alone until it is started and gives every resume an exact pause drain', async () => {
     const events: string[] = []
-    const initialPause = deferred()
     const firstRuntimePause = deferred()
     const secondRuntimePause = deferred()
-    const pauses = [initialPause, firstRuntimePause, secondRuntimePause]
+    const pauses = [firstRuntimePause, secondRuntimePause]
     let pauseIndex = 0
     const service: PausableDaemonRuntimeService = {
       pause() {
@@ -169,21 +167,23 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
       },
     }
 
-    const bindingPromise = createPausableDaemonRuntimeServiceBindings({
+    const bindings = createLazyPausableDaemonRuntimeServiceBindings({
       runtimeId: 'maintenance',
       closeParticipantId: 'maintenance-close',
+      start() {
+        events.push('start')
+      },
       service,
     })
-    expect(events).toEqual(['pause:0'])
-    initialPause.resolve()
-    const bindings = await bindingPromise
+    expect(events).toEqual([])
 
     expect(Object.isFrozen(bindings)).toBe(true)
     expect(Object.isFrozen(bindings.runtimeFactory)).toBe(true)
     expect(Object.isFrozen(bindings.closeParticipant)).toBe(true)
 
     const firstHandle = await bindings.runtimeFactory.start(lifecycle)
-    expect(events).toEqual(['pause:0', 'resume'])
+    expect(Object.isFrozen(firstHandle)).toBe(true)
+    expect(events).toEqual(['start'])
     await expect(firstHandle.drain()).rejects.toMatchObject({
       code: 'daemon-provider-runtime-handle-drain-before-stop',
     })
@@ -199,7 +199,7 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
     expect(secondHandle.drain()).toBe(secondRuntimePause.promise)
     secondRuntimePause.resolve()
     await Promise.all([secondStop, secondHandle.drain()])
-    expect(events).toEqual(['pause:0', 'resume', 'pause:1', 'resume', 'pause:2'])
+    expect(events).toEqual(['start', 'pause:0', 'resume', 'pause:1'])
   })
 
   test('preserves receiver binding for stateful pause, resume and stop methods', async () => {
@@ -219,38 +219,26 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
       }
     }
 
-    const eagerService = new StatefulService()
-    const eager = await createPausableDaemonRuntimeServiceBindings({
-      runtimeId: 'stateful-eager',
-      closeParticipantId: 'stateful-eager-close',
-      service: eagerService,
+    const service = new StatefulService()
+    const bindings = createLazyPausableDaemonRuntimeServiceBindings({
+      runtimeId: 'stateful',
+      closeParticipantId: 'stateful-close',
+      start() {
+        service.events.push('start')
+      },
+      service,
     })
-    const eagerHandle = await eager.runtimeFactory.start(lifecycle)
-    await eagerHandle.stop()
-    await eagerHandle.drain()
-    await eager.closeParticipant.close({
+    for (let resume = 0; resume < 2; resume += 1) {
+      const handle = await bindings.runtimeFactory.start(lifecycle)
+      await handle.stop()
+      await handle.drain()
+    }
+    await bindings.closeParticipant.close({
       reason: 'daemon-shutdown',
       provider: 'postgresql',
       generationId: 'pg-1',
     })
-    expect(eagerService.events).toEqual(['pause', 'resume', 'pause', 'stop'])
-
-    const lazyService = new StatefulService()
-    const lazy = createLazyPausableDaemonRuntimeServiceBindings({
-      runtimeId: 'stateful-lazy',
-      closeParticipantId: 'stateful-lazy-close',
-      start: () => lazyService.resume(),
-      service: lazyService,
-    })
-    const lazyHandle = await lazy.runtimeFactory.start(lifecycle)
-    await lazyHandle.stop()
-    await lazyHandle.drain()
-    await lazy.closeParticipant.close({
-      reason: 'daemon-shutdown',
-      provider: 'postgresql',
-      generationId: 'pg-1',
-    })
-    expect(lazyService.events).toEqual(['resume', 'pause', 'stop'])
+    expect(service.events).toEqual(['start', 'pause', 'resume', 'pause', 'stop'])
   })
 
   test('keeps a lazily started service frozen until the provider session resumes', async () => {
@@ -300,16 +288,16 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
     const service: PausableDaemonRuntimeService = {
       pause() {
         pauseCalls += 1
-        if (pauseCalls === 1) return Promise.resolve()
-        if (pauseCalls === 2) return Promise.reject(new Error('maintenance-pause-failed'))
+        if (pauseCalls === 1) return Promise.reject(new Error('maintenance-pause-failed'))
         return retryDrain.promise
       },
       resume: () => Promise.resolve(),
       stop: () => Promise.resolve(),
     }
-    const bindings = await createPausableDaemonRuntimeServiceBindings({
+    const bindings = createLazyPausableDaemonRuntimeServiceBindings({
       runtimeId: 'maintenance',
       closeParticipantId: 'maintenance-close',
+      start: () => undefined,
       service,
     })
     const handle = await bindings.runtimeFactory.start(lifecycle)
@@ -323,7 +311,7 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
     expect(handle.drain()).toBe(retryDrain.promise)
     retryDrain.resolve()
     await Promise.all([retryStop, handle.drain()])
-    expect(pauseCalls).toBe(3)
+    expect(pauseCalls).toBe(2)
   })
 
   test('retries final service stop after failure and never repeats it after success', async () => {
@@ -338,9 +326,10 @@ describe('RFC-349 daemon provider runtime handle adapters', () => {
           : Promise.resolve()
       },
     }
-    const bindings = await createPausableDaemonRuntimeServiceBindings({
+    const bindings = createLazyPausableDaemonRuntimeServiceBindings({
       runtimeId: 'maintenance',
       closeParticipantId: 'maintenance-close',
+      start: () => undefined,
       service,
     })
 

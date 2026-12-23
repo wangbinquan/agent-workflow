@@ -10,8 +10,9 @@
 // plugin list via the `config(cfg)` hook, then write a single JSON file at
 // `process.env.OPENCODE_AW_INVENTORY_OUT`.
 //
-// JS twin of `transcoder.ts` — kept aligned by
-// `tests/inventory-dump-twin-parity.test.ts`.
+// `tests/inventory-plugin-runtime.test.ts` loads this file and calls `server`
+// the way opencode does; the field mapping below is asserted there on the JSON
+// it writes.
 
 function str(v, fallback) {
   if (typeof v === 'string') return v
@@ -25,6 +26,11 @@ function nullableStr(v) {
   return String(v)
 }
 
+/**
+ * opencode `Agent.Info` → framework `InventoryAgent` (opencode 1.15): top-level
+ * `name` and `mode`, `model.providerID` / `model.modelID`, `source.type`
+ * ('inline' | 'project' | 'global' | 'native' | …).
+ */
 function transcodeAgent(raw) {
   const r = raw ?? {}
   const model = r.model ?? {}
@@ -38,6 +44,7 @@ function transcodeAgent(raw) {
   }
 }
 
+/** opencode `Skill.Info` → framework `InventorySkill`. */
 function transcodeSkill(raw) {
   const r = raw ?? {}
   const source = r.source ?? {}
@@ -49,6 +56,11 @@ function transcodeSkill(raw) {
   }
 }
 
+/**
+ * `mcp.status()` returns `Record<name, MCP.Status>`: the key is the name, `type`
+ * comes from `config.type` when there is one, and `hint` falls back across
+ * `error` → `url` → null so the UI shows the most actionable string.
+ */
 function transcodeMcp(name, raw) {
   const r = raw ?? {}
   const config = r.config ?? {}
@@ -60,6 +72,11 @@ function transcodeMcp(name, raw) {
   }
 }
 
+/**
+ * `ConfigPlugin.Origin` → `InventoryPlugin`. opencode's own `pluginSpecifier`
+ * cannot be imported here, so a tuple spec (`[specStr, options]`) gives its
+ * first element and a plain string passes through as it is.
+ */
 function transcodePluginOrigin(raw) {
   const r = raw ?? {}
   const spec = r.spec

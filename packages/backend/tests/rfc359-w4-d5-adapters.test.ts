@@ -16,16 +16,10 @@ import { ulid } from 'ulid'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeFusionPersistenceFor } from '@/modules/knowledge-evolution/composition/fusion'
-
-import { composeSkillMemoryFusionParticipantFactory } from '@/modules/memory/composition'
-
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeStandaloneSkillVersionCommitParticipantFactory } from './helpers/resourceCatalog'
+import { fusionPersistenceFor } from './helpers/fusionParticipants'
 import type { FusionPersistenceRecord } from '@/modules/knowledge-evolution/domain/fusionRow'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
-import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -144,15 +138,7 @@ function seedSkillFiles(appHome: string, skillId: string): { live: string; propo
 }
 
 describeEachProvider('RFC-359 W4-D5 —— 融合仓库与技能版本提交 participant', (harness) => {
-  const persistenceOf = (appHome: string) =>
-    composeFusionPersistenceFor({
-      createSkillRows: createFusionSkillRows,
-      db: harness.db,
-      createWorkflowExecutionQueries,
-      appHome,
-      memoryMembership: composeSkillMemoryFusionParticipantFactory(),
-      skillVersionCommit: composeStandaloneSkillVersionCommitParticipantFactory(),
-    })
+  const persistenceOf = (appHome: string) => fusionPersistenceFor(harness.db, appHome)
 
   test('apply：技能版本、记忆成员关系、提案发布与操作账本一个序列落地；重复操作锁经能力矩阵归类', async () => {
     const db = harness.db

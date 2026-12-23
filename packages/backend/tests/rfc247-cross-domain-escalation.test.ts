@@ -30,8 +30,9 @@ import { describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { SYSTEM_DOMAIN_POINTS, type Permission } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
+import { routeDeclaration } from './helpers/routeDeclarations'
 import { errorHandler } from '@/platform/http/errorResponse'
-import { lookupRouteMeta, routeMetaGate, type RouteMeta } from '@/platform/http/routeRegistry'
+import { routeMetaGate, type RouteMeta } from '@/platform/http/routeRegistry'
 import { mountFusionRoutes } from '@/modules/knowledge-evolution/inbound/http/fusionRoutes'
 import { mountWorkgroupTaskRoutes } from '@/modules/task-execution/inbound/http/workgroupTaskRoutes'
 import { mountScheduledTaskRoutes } from '@/modules/integration/inbound/http/scheduledTaskRoutes'
@@ -128,7 +129,7 @@ function mountAll(): void {
 
 function meta(method: string, path: string): RouteMeta {
   mountAll()
-  const m = lookupRouteMeta(method, path)
+  const m = routeDeclaration(method, path)
   if (m === undefined) throw new Error(`no RouteMeta for ${method} ${path} — did the route move?`)
   return m
 }

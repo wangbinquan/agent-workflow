@@ -329,9 +329,10 @@ describe('RFC-487 ④ 挂载规则与原生内容记录的类型各在 owner 声
         'modules/resource-catalog/public/types.ts',
         '../domain/nativeAgentMaterialContents',
       ),
-    ).toEqual(['NativeSkillContent', 'RuntimePlugin', 'SkillSource'])
+    ).toEqual(['NativeSkillContent', 'RuntimePlugin'])
+    // RFC-735: nobody took the source type through the driver contract.
     expect(reExportsFrom(`${DRIVERS}/types.ts`, '@/modules/resource-catalog/public/types')).toEqual(
-      ['SkillSource'],
+      [],
     )
     expect(declarationsOf('ResolvedSkill', PRODUCTION)).toEqual([`${DRIVERS}/types.ts`])
     const family = parse(`${DRIVERS}/types.ts`, read(`${DRIVERS}/types.ts`))

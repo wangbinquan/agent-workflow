@@ -10,9 +10,9 @@ import ts from 'typescript'
 
 export const TRANSACTION_PRIMITIVES: Readonly<Record<string, string>> = {
   'platform/persistence/sqlite/txSync.ts':
-    'RFC-093 的同步事务原语 `dbTxSync` 的定义处：它就是那个包住 bun:sqlite 同步包装器的地方' +
-    '（在类型层把返回 promise 的回调塌成 never、运行期对 thenable 抛错回滚，并补 { behavior: "immediate" }）。' +
-    '它自己必须调驱动的 db.transaction，否则无从实现。它的**调用点**由 rfc359-sync-transaction-highwater 单独清点。',
+    'RFC-093 的同步事务原语 `nativeTransactionSync` 的定义处：往一个新建的 SQLite 库里写基线时用的' +
+    '那笔事务，包住 bun:sqlite 的同步包装器（在类型层把返回 promise 的回调塌成 never、运行期对 thenable 抛错回滚，' +
+    '以 immediate 开启）。它自己必须调驱动的 transaction，否则无从实现。',
   'platform/persistence/databaseTransaction.ts':
     'RFC-359 W2 的中立原语本体：`createPostgresqlDatabaseSession` 的 transaction / snapshotRead / ' +
     'serializable 三处直接调 PG 驱动的 db.transaction，那正是「中立会话在 PG 上的实现」。' +

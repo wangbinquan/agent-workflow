@@ -3,7 +3,7 @@ import { assertEvidenceStagingFactory, assertEvidenceStagingLease } from './evid
 // RFC-310 PR-3 T33/T35/T38/T38a —— RequirementMaterializePort 的生产实现。
 //
 // 分工（design §5.2/§5.3）：外部程序只把文件落进 one-shot sink 并转述
-// envelope 事实（integration 的 RequirementSourceExecution，经**结构同形**
+// envelope 事实（integration 的 SelectedRequirementSourceExecution，经**结构同形**
 // 依赖注入——本模块不得 import integration 内部，见 rfc294 preflight）；
 // 平台侧在这里做全部可信工作：EvidenceArtifactPort safe-walk import（byte 事实以
 // 我们重扫为准，adapter 自报不作数）、RequirementBundleManifestV1 生成与
@@ -86,8 +86,8 @@ export function directSubmissionDigest(doc: DirectSubmissionDoc): string {
 }
 
 /**
- * integration 的 RequirementSourceExecution 的结构同形窄依赖（本模块不
- * import provider 内部；装配点/测试把 createRequirementSourceAdapter 的
+ * integration 的 SelectedRequirementSourceExecution 的结构同形窄依赖（本模块不
+ * import provider 内部；装配点/测试把 composeSelectedRequirementSourceRunnerFor 的
  * 返回值原样注入——两边形状由 rfc310-pr3-adapter-runner 测试配对锁定）。
  */
 export interface RequirementSourceRunnerDep {

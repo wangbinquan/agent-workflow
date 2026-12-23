@@ -26,7 +26,7 @@ import { createRealtimeChannelAccess } from '@/modules/runtime-management/applic
 import { DrizzleRealtimeStore } from '@/modules/runtime-management/infrastructure/realtimeStore'
 import type { RealtimeChannelAccess } from '@/modules/runtime-management/public/participants'
 import type { WebSocketAuthenticationParticipant as RealtimeCredentialAccess } from '@/modules/identity-access/public/participants'
-import type { RealtimePresence } from '@/modules/runtime-management/composition'
+import type { RealtimePresence } from '@/modules/runtime-management/application/ports/realtimePresence'
 import { createAuthorityFence } from '@/modules/identity-access/application/authorityFence'
 import { testChannelTable, testSpecOf } from './helpers/realtimeWebSocketChannels'
 import type {

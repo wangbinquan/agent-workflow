@@ -3,7 +3,7 @@ import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/c
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
-import { composeFileApplicationConfigurationQueries } from '@/modules/system-operations/composition'
+import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { isRuntimeMcpTestEligible } from '@/modules/runtime-management/public/queries'
 import { afterEach, expect, test } from 'bun:test'
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -208,7 +208,10 @@ describeEachProvider('RFC-238 真实进程多轮夹具（双引擎）', (harness
           isRuntimeEligible: isRuntimeMcpTestEligible,
           loadMcp: (mcpId) => getMcpById(mcpBinding, mcpId),
           loadRuntime: (name) => runtimeRegistry.getRuntime(name),
-          configuration: composeFileApplicationConfigurationQueries(join(root, 'config.json')),
+          configuration: composeApplicationConfigurationBinding({
+            kind: 'file',
+            configPath: join(root, 'config.json'),
+          }).queries,
           appHome: root,
           // RFC-488: Task Execution's local runner does the runtime work (real runs, no fixture).
           execution: composeLocalMcpDiagnosticRunnerSelection({}),

@@ -15,10 +15,8 @@ import {
   readGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
 import { settleEpochSwitchBeforePointerReplacement } from '@/modules/system-operations/infrastructure/epochSwitch/pointerReplacement'
-import {
-  classifyEpochInstallation,
-  readEpochBootFacts,
-} from '@/modules/system-operations/composition/epochBootAdmission'
+import { classifyEpochInstallation } from '@/modules/system-operations/composition/epochBootAdmission'
+import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 
 test('AF-D7 refuses an open rollback window, then completes and records a used switch before pointer replacement', async () => {
   const f = await plannedFixture()

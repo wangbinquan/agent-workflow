@@ -55,11 +55,7 @@ import type {
 import type { RepositoryWorkspaceStore } from '../ports/repositoryWorkspaceStore'
 import { bindWorkspaceExcludeParticipant } from './workspaceExcludeBinding'
 export type {
-  MaterializedRepo,
   MaterializedSpace,
-  MaterializedSpaceCleanup,
-  ResolvedRepoSource,
-  WorkspaceCleanupFailure,
   WorkspaceCleanupHookEvent,
   WorkspaceCleanupReport,
 } from '../application/workspaceMaterialization'

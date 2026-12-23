@@ -33,18 +33,6 @@ function admittedPatCredential(input: {
 
 const ADMITTED_DAEMON_CREDENTIAL = Object.freeze({}) as AdmittedDaemonCredential
 
-/**
- * RFC-212 — classify a raw token into a WebSocket credential fingerprint, WITHOUT
- * its expiry (the frame-path expiry check needs expiry; the revalidation lookup
- * does not). Mirrors `resolveActor`'s prefix dispatch exactly so the two can
- * never disagree about which store a credential belongs to.
- */
-export function describeCredential(raw: string): WsCredentialFingerprint {
-  if (raw.startsWith(SESSION_TOKEN_PREFIX)) return { kind: 'session', hash: hashAuthToken(raw) }
-  if (raw.startsWith(PAT_TOKEN_PREFIX)) return { kind: 'pat', hash: hashAuthToken(raw) }
-  return { kind: 'daemon' }
-}
-
 export type WsCredentialFingerprint =
   | { readonly kind: 'session' | 'pat'; readonly hash: string }
   | { readonly kind: 'daemon' }
@@ -56,11 +44,9 @@ export type WsCredentialWithExpiry =
 /**
  * WS 升级专用：**一次解析同时产出 actor 与凭据指纹**。
  *
- * 为什么要有这个函数：`tryUpgrade` 原本先 `resolveActor(db, token)` 再
- * `buildWsCredential(db, token)`，两者**对同一个 token 各跑一遍 lookup**——
+ * 为什么要有这个函数：`tryUpgrade` 原本先解析 actor、再单独算一次凭据，两者**对同一个 token 各跑一遍 lookup**——
  * session 因此每次升级查 4 次、**写两次 `last_used_at`**（rolling renewal 被执行了两遍）。
- * `ws/server.ts`（RFC-650 起 `platform/websocket/server.ts`）那行注释当时自己就写着 "Computed from the same token resolveActor just consumed"（RFC-647 起那里
- * 携带的是签发方的不透明句柄，注释已改写），只是没把结果传下来。合并后每次升级 **5 读 2 写 → 3 读 1 写**，对所有 WS 连接生效。
+ * 合并后每次升级 **5 读 2 写 → 3 读 1 写**，对所有 WS 连接生效。
  *
  * 语义与拆开时逐字一致：
  *   · session —— lookup 仍 touch 一次（原本两次里保留一次，rolling renewal 不受影响）；
@@ -119,7 +105,7 @@ export async function resolveActorWithWsCredential(
       credential,
     }
   }
-  // Legacy daemon token —— 与 resolveActor 同判据，凭据无需查库。
+  // Legacy daemon token —— 与 resolveIdentity 同判据，凭据无需查库。
   if (!safeEqual(Buffer.from(raw, 'utf8'), daemonTokenBuf)) {
     return { actor: null, authority: null, credential: { kind: 'daemon' } }
   }
@@ -227,20 +213,9 @@ export function actorOfDirectAuthority(
   return identity.actor
 }
 
-export async function resolveActor(
-  auth: AuthRuntime,
-  raw: string,
-  daemonTokenBuf: Buffer,
-  identityAccess: DirectAuthorityAdmissionRuntime,
-  now: number = Date.now(),
-): Promise<AuthenticatedAuthoritySnapshot | null> {
-  const identity = await resolveIdentity(auth, raw, daemonTokenBuf, identityAccess, now)
-  return identity === null ? null : actorOfDirectAuthority(identity)
-}
-
 /**
- * RFC-212 — re-resolve an actor from a stored credential FINGERPRINT (see
- * describeCredential), for the revocation rescan. Read-only: it never writes
+ * RFC-212 — re-resolve an actor from a stored credential FINGERPRINT (what
+ * resolveActorWithWsCredential returned at the upgrade), for the revocation rescan. Read-only: it never writes
  * `last_used_at` (the rescan runs once per live socket on every revocation).
  * Returns null when the credential is revoked / expired / the user is disabled
  * — the caller closes the socket on null. The daemon-kind fingerprint has no

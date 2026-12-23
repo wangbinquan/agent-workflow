@@ -1,15 +1,12 @@
 import type { DeclaredInjectionManifest, StartupObservation } from '@agent-workflow/shared'
 import type {
-  AgentMaterialIntent,
   AgentMaterialWorkspace,
   SessionCaptureIncompleteReason,
   StartupInventory,
   SystemAgentEventSinkV1,
   SystemAgentOutputEvidence,
 } from '@/modules/runtime-management/public/participants'
-import type { Logger } from '@/platform/logging/logger'
 import type { AgentInvocationBinding } from './agentInvocation'
-import type { AgentInvocationPreparation } from './agentInvocationPreparation'
 import type {
   SystemAgentObservationDemand,
   SystemAgentObservationRun,
@@ -72,15 +69,6 @@ export interface SystemAgentRunPolicy {
   readonly observationDemand?: SystemAgentObservationDemand
   readonly runtimeObservationIdentity?: RuntimeObservationIdentity
   readonly resumeSessionId?: string
-}
-
-export interface PreparedSystemAgentRunOptions extends SystemAgentRunPolicy {
-  readonly preparation: AgentInvocationPreparation
-  readonly intent: AgentMaterialIntent
-  readonly seedFiles?: readonly { readonly path: string; readonly content: string }[]
-  readonly timeoutMs?: number
-  readonly maxEventTextBytes?: number
-  readonly log?: Logger
 }
 
 /** Internal composition seam also preserves raw native fixtures with no declaration. */

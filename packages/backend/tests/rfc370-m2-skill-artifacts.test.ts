@@ -17,7 +17,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { buildActor } from './helpers/auth/actor'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { createDatabaseSkillArtifactOwners } from '@/modules/resource-catalog/infrastructure/crewstation/skillArtifacts'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
 import { getSkillById } from '@/modules/resource-catalog/infrastructure/legacy/skill'
@@ -47,7 +47,10 @@ describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
     })
     const { users } = tablesOf(harness.db)
     await insertOne(harness.db, users, { ...actor.user, createdAt: 1, updatedAt: 1 })
-    const registry = composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests())
+    const registry = createIdentityAccessRuntime({
+      db: harness.db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
     const admitted = await admitTestDirectAuthority(registry.directAuthority, {
       userId: 'owner',
       source: 'session',

@@ -18,8 +18,8 @@ import {
   createLegacyArchiveManifest,
   createLogicalArtifactManifest,
   createLogicalTableChunk,
+  createLogicalTableChunkSummary,
   encodeLogicalRow,
-  summarizeLogicalTableChunks,
   writeDurableLogicalArtifact,
   writeLogicalArtifactManifest,
   writeLogicalTableChunk,
@@ -128,8 +128,10 @@ function preservedArchive() {
     rows: [encodeLogicalRow(ARCHIVE, { id: 'legacy-1', value: 'history' })],
   })
   writeLogicalTableChunk(artifactRoot, archiveChunk)
-  const activeEntry = summarizeLogicalTableChunks({ table: ACTIVE, chunks: [] })
-  const archiveEntry = summarizeLogicalTableChunks({ table: ARCHIVE, chunks: [archiveChunk] })
+  const activeEntry = createLogicalTableChunkSummary(ACTIVE).finish()
+  const archive = createLogicalTableChunkSummary(ARCHIVE)
+  archive.add(archiveChunk)
+  const archiveEntry = archive.finish()
   const manifest = createLogicalArtifactManifest({
     operationId,
     sourceProvider: 'sqlite',

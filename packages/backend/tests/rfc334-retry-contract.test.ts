@@ -14,9 +14,7 @@ import {
 } from '../src/modules/task-execution/domain/envelopeRetryPolicy'
 import {
   RETRY_ATTEMPT_CAP_CEILING,
-  RetryAttemptCapPolicyV1Schema,
   retryAttemptCap,
-  retryAttemptCapFromPolicy,
 } from '../src/platform/contracts/retryAttemptCap'
 import { ASSEMBLY_MAX_ATTEMPTS } from '../src/modules/task-execution/engine/kernel/assembly'
 
@@ -30,20 +28,6 @@ const followupable = (
 const notFollowupable: EnvelopeFollowupOutcome = { followup: false }
 
 describe('RFC-334 neutral retry-attempt-cap contract', () => {
-  test('strict V1 codec accepts the exact shape and rejects drift', () => {
-    const policy = RetryAttemptCapPolicyV1Schema.parse({
-      schemaVersion: 1,
-      followupBudget: 3,
-      restartBudget: 1,
-    })
-    expect(retryAttemptCapFromPolicy(policy)).toBe(8)
-    expect(() => RetryAttemptCapPolicyV1Schema.parse({ ...policy, extra: true })).toThrow()
-    expect(() =>
-      RetryAttemptCapPolicyV1Schema.parse({ schemaVersion: 1, followupBudget: 3 }),
-    ).toThrow()
-    expect(() => RetryAttemptCapPolicyV1Schema.parse({ ...policy, restartBudget: '1' })).toThrow()
-  })
-
   test('normalization, defaults, R=0 compatibility and ceiling stay exact', () => {
     expect(retryAttemptCap(-5, -5)).toBe(1)
     expect(retryAttemptCap(Number.NaN, 2)).toBe(3)

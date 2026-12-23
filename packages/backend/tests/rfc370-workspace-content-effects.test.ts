@@ -1,10 +1,8 @@
 import { expect, test } from 'bun:test'
 import { WORKTREE_FILE_MAX_BYTES } from '@agent-workflow/shared'
 import { createWorkspaceContentScope } from '@/modules/source-control/composition'
-import type {
-  WorkspaceContentEffects,
-  WorkspaceContentEffectsFactory,
-} from '@/modules/source-control/composition'
+import type { WorkspaceContentEffectsFactory } from '@/modules/source-control/composition'
+import type { WorkspaceContentEffects } from '@/modules/source-control/application/ports/workspaceContentEffects'
 import type {
   WorkspaceListRequest,
   WorkspaceReadRequest,

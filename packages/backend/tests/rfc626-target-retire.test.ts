@@ -15,10 +15,10 @@ import { join } from 'node:path'
 import { describeV3Providers } from './helpers/rfc395V3Harness'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
-import { markFirstLiveWrite } from '@/platform/persistence/schema/history/markers'
 import { openConversionTarget } from '@/platform/persistence/migration/target/connection'
 import type { MigrationMetaStore } from '@/modules/system-operations/infrastructure/epochSwitch/metaStore'
 import { createTargetGenerationPort } from '@/modules/system-operations/infrastructure/epochSwitch/targetGeneration'
+import { recordFirstLiveWrite } from './helpers/firstWriteMarker'
 import { SYSTEM_USER } from './rfc626-engine-fixtures.test'
 import {
   convertedTarget,
@@ -123,7 +123,7 @@ describeV3Providers(
     test('a generation that has taken its first write is not retired', async () => {
       const meta = await installFixtureTarget(h)
       await register(meta)
-      await h.target.transaction((tx) => markFirstLiveWrite(tx, h.generationId, 456))
+      await h.target.transaction((tx) => recordFirstLiveWrite(tx, h.generationId, 456))
       expect(await port().retire(identity())).toBe('written')
       expect(await generation(meta)).toMatchObject({ state: 'prepared', retiredAt: null })
     })

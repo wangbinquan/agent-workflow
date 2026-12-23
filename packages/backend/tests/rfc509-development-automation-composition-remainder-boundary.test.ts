@@ -169,30 +169,27 @@ const ROOTS: Readonly<
       'composeGraphDeliveryLifecycleRuntimeCodec',
     ],
     offers: [
-      'GRAPH_DELIVERY_EMPLOYEE_TYPE',
       'composeGraphDeliveryLifecycleTypePackage',
       'composeGraphDeliveryLifecycleRuntimeCodec',
     ],
     takes: [
       `import ${LIFECYCLE}: createGraphDeliveryLifecycleRuntimeCodec, createGraphDeliveryLifecycleTypePackage, GraphDeliveryLifecycleRuntimeCodec`,
-      `export ${LIFECYCLE}: GRAPH_DELIVERY_EMPLOYEE_TYPE`,
     ],
     shapes: [],
   },
   [JOB_ROOT]: {
     declares: [],
-    offers: ['buildGraphDeliveryJobs', 'GRAPH_MR_JOB_ID', 'GRAPH_MR_PIPELINE_JOB_ID'],
-    takes: [`export ${JOBS}: buildGraphDeliveryJobs, GRAPH_MR_JOB_ID, GRAPH_MR_PIPELINE_JOB_ID`],
+    offers: ['buildGraphDeliveryJobs'],
+    takes: [`export ${JOBS}: buildGraphDeliveryJobs`],
     shapes: [],
   },
   [ACTIVITY_ROOT]: {
     declares: ['composeDevelopmentActivityOperations'],
-    offers: ['DevelopmentActivityWorker', 'composeDevelopmentActivityOperations'],
+    offers: ['composeDevelopmentActivityOperations'],
     // RFC-550: the operations type left development-automation's public (no other module read it); the root takes it
     // from the application beside the worker cycle.
     takes: [
       `import ${ACTIVITY}: createDevelopmentActivityWorkerCycle, DevelopmentActivityOperations, DevelopmentActivityWorker`,
-      `export ${ACTIVITY}: DevelopmentActivityWorker`,
     ],
     shapes: [],
   },
@@ -205,12 +202,6 @@ const ROOTS: Readonly<
       'createLocalGraphDevelopmentArtifactPort',
       'createLocalEvidenceStagingFactory',
       'createLocalEvidenceStagingNamespace',
-      'LocalEvidenceStagingNamespace',
-      'EvidenceStagingFactory',
-      'EvidenceStagingLease',
-      'EvidenceStagingNamespace',
-      'EvidenceStagingReference',
-      'createFileEvidenceDocumentCommands',
       'createFileEvidenceDocumentCommandsOnFirstWrite',
     ],
     takes: [],
@@ -230,13 +221,9 @@ const ROOTS: Readonly<
   },
   [OBSERVER_ROOT]: {
     declares: ['createDevelopmentMissionExecutionTerminalObserver'],
-    offers: [
-      'DevelopmentMissionExecutionTerminalObserver',
-      'createDevelopmentMissionExecutionTerminalObserver',
-    ],
+    offers: ['createDevelopmentMissionExecutionTerminalObserver'],
     takes: [
       `import ${OBSERVER}: createMissionExecutionTerminalObserver, DevelopmentMissionExecutionTerminalObserver`,
-      `export ${OBSERVER}: DevelopmentMissionExecutionTerminalObserver`,
     ],
     // The id and the clock handed to the wake, once each (design D4).
     shapes: ['ulid()', 'Date.now'],

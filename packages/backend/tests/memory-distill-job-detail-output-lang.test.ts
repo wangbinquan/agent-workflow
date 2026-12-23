@@ -1,5 +1,4 @@
-import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
-// RFC-050 — getDistillJobDetail surfaces the per-job output language.
+// RFC-050 — the distill job detail surfaces the per-job output language.
 //
 // The detail page header renders "Output language: zh-CN / en-US / default".
 // Behaviour locked here:
@@ -17,19 +16,10 @@ import { ulid } from 'ulid'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeMemoryDistillQueries } from '../src/modules/memory/composition'
-import {
-  createClarifyAnswerQueries,
-  createReviewFeedbackSourceQueries,
-} from '@/modules/collaboration/composition'
+import { memoryDistillQueriesFor } from './helpers/memoryDistill'
 
-function getDistillJobDetail(db: PersistenceDb, jobId: string) {
-  return composeMemoryDistillQueries(
-    db,
-    createClarifyAnswerQueries(db, taskExecutionParticipants),
-    createReviewFeedbackSourceQueries(db),
-  ).getJobDetail(jobId)
-}
+const jobDetail = (db: PersistenceDb, jobId: string) =>
+  memoryDistillQueriesFor(db).getJobDetail(jobId)
 
 async function seedJob(db: PersistenceDb, outputLang: string | null | undefined): Promise<string> {
   const id = ulid()
@@ -50,7 +40,7 @@ async function seedJob(db: PersistenceDb, outputLang: string | null | undefined)
   return id
 }
 
-describeEachProvider('RFC-050 getDistillJobDetail — outputLang', (harness) => {
+describeEachProvider('RFC-050 the distill job detail — outputLang', (harness) => {
   let db: PersistenceDb
   beforeEach(() => {
     db = harness.db
@@ -58,25 +48,25 @@ describeEachProvider('RFC-050 getDistillJobDetail — outputLang', (harness) => 
 
   test('zh-CN job → detail.job.outputLang === "zh-CN"', async () => {
     const jobId = await seedJob(db, 'zh-CN')
-    const detail = await getDistillJobDetail(db, jobId)
+    const detail = await jobDetail(db, jobId)
     expect(detail.job.outputLang).toBe('zh-CN')
   })
 
   test('en-US job → detail.job.outputLang === "en-US"', async () => {
     const jobId = await seedJob(db, 'en-US')
-    const detail = await getDistillJobDetail(db, jobId)
+    const detail = await jobDetail(db, jobId)
     expect(detail.job.outputLang).toBe('en-US')
   })
 
   test('legacy row (NULL) → detail.job.outputLang === null', async () => {
     const jobId = await seedJob(db, null)
-    const detail = await getDistillJobDetail(db, jobId)
+    const detail = await jobDetail(db, jobId)
     expect(detail.job.outputLang).toBeNull()
   })
 
   test('omitted on insert (driver default) → detail.job.outputLang === null', async () => {
     const jobId = await seedJob(db, undefined)
-    const detail = await getDistillJobDetail(db, jobId)
+    const detail = await jobDetail(db, jobId)
     expect(detail.job.outputLang).toBeNull()
   })
 
@@ -88,7 +78,7 @@ describeEachProvider('RFC-050 getDistillJobDetail — outputLang', (harness) => 
       .update(memoryDistillJobs)
       .set({ outputLang: 'ja-JP' })
       .where(eq(memoryDistillJobs.id, jobId))
-    const detail = await getDistillJobDetail(db, jobId)
+    const detail = await jobDetail(db, jobId)
     expect(detail.job.outputLang).toBeNull()
   })
 })

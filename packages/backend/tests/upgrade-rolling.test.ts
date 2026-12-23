@@ -46,10 +46,8 @@ import { runAutomaticEpochUpgrade } from '@/bootstrap/epochMigrationAuto'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
-import {
-  classifyEpochInstallation,
-  readEpochBootFacts,
-} from '@/modules/system-operations/composition/epochBootAdmission'
+import { classifyEpochInstallation } from '@/modules/system-operations/composition/epochBootAdmission'
+import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 import type { PersistenceDb as DbClient } from '@/platform/persistence/persistenceDb'
 import { agentFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'

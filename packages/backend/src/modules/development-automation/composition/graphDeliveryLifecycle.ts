@@ -5,7 +5,6 @@ import {
   type GraphDeliveryLifecycleRuntimeCodec,
 } from '../application/graph-development/deliveryLifecycle'
 import { developmentEmployeeTypePackage } from './employeeTypePackage'
-export { GRAPH_DELIVERY_EMPLOYEE_TYPE } from '../application/graph-development/deliveryLifecycle'
 
 /** Graph MR-delivery type package: the development package registration validates the non-graph contract fixtures. */
 export function composeGraphDeliveryLifecycleTypePackage(

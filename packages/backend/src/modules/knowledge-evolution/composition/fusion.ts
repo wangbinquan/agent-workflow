@@ -28,8 +28,8 @@ export interface FusionParticipants {
   readonly createSkillRows: FusionSkillRowsFactory
   readonly memoryMembership: FusionMemoryMembership
   readonly skillVersionCommit: FusionSkillVersionCommit
-  /** Restore-only recovery does not seed catalog resources. */
-  readonly resourceSeed?: { bind(db: PersistenceDb): FusionResourceSeedParticipant }
+  /** Resource Catalog's seeding of the built-in fusion agent and workflow. */
+  readonly resourceSeed: { bind(db: PersistenceDb): FusionResourceSeedParticipant }
 }
 
 /**
@@ -39,7 +39,7 @@ export interface FusionParticipants {
  * public 面又不许直接点名 provider 适配器（RFC-349 的 provider-cutover 账本「只能缩不能涨」）。
  * 两条约束叠起来只剩一个自洽解——**跨 context 的 provider 装配在 bootstrap /
  * system-operation 根上完成**，模块之间只传 provider 中性的端口。
- * RFC-359 W4-D5 起仓库实现只有一份，provider 只在交来的数据库客户端上体现；旧 provider 名保留为装配别名。
+ * RFC-359 W4-D5 起仓库实现只有一份，provider 只在交来的数据库客户端上体现。
  * RFC-370 §10 V20：版本提交工厂在这里绑上本仓的数据库句柄（与 appHome——本地文件存储的根），
  * 绑出的同一个 participant 同时给仓库（暂存 / 提交 / 发布）与编排（种子树 / 候选树）。
  */
@@ -58,9 +58,7 @@ function persistenceOf(
     createSkillRows: input.createSkillRows,
     memoryMembership,
     skillVersionCommit: skillTrees,
-    ...(input.resourceSeed === undefined
-      ? {}
-      : { resourceSeed: input.resourceSeed.bind(input.db) }),
+    resourceSeed: input.resourceSeed.bind(input.db),
     // RFC-353 T6/T7：provenance 修复也走 memory 的同一个 participant。逐条各自开事务——
     // 单条 UPDATE 与此前的裸写等价，但不再需要把 provider 的原始 client 泄漏到 public 面上。
     fusedSkillReassignment: Object.freeze({
@@ -72,23 +70,8 @@ function persistenceOf(
   })
 }
 
-export function composeFusionPersistenceFor(
-  input: {
-    readonly db: PersistenceDb
-    readonly appHome: string
-  } & FusionParticipants,
-): FusionPersistence {
-  return persistenceOf(
-    input,
-    input.skillVersionCommit.bind({ db: input.db, appHome: input.appHome }),
-  )
-}
-
 export function composeFusionOperationsFor(
-  input: FusionCompositionDependencies & {
-    readonly db: PersistenceDb
-  } & FusionParticipants &
-    Required<Pick<FusionParticipants, 'resourceSeed'>>,
+  input: FusionCompositionDependencies & { readonly db: PersistenceDb } & FusionParticipants,
 ): FusionOperations {
   const skillTrees = input.skillVersionCommit.bind({ db: input.db, appHome: input.appHome })
   return Object.freeze({
@@ -98,9 +81,6 @@ export function composeFusionOperationsFor(
     skillTrees,
   })
 }
-
-/** RFC-381 起两个 provider 的融合运营都经 `composeFusionOperationsFor`；持久化旧名仍由系统运维恢复使用。 */
-export { composeFusionPersistenceFor as composeSqliteFusionPersistence }
 
 // RFC-552 (RFC-294 S9): the fusion maintenance steps bootstrap runs — built-in resource seeding, provenance repair at
 // boot, rollback of half-applied decisions, and the reconcile loop body (their order matters; see the application). They

@@ -1,7 +1,7 @@
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { composeFileApplicationConfigurationQueries } from '@/modules/system-operations/composition'
+import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { isRuntimeMcpTestEligible } from '@/modules/runtime-management/public/queries'
 import { afterEach, expect, test } from 'bun:test'
 import { canonicalBinaryPath } from './fixtures/platformPaths'
@@ -113,7 +113,10 @@ function runtimeTestDependencies(db: PersistenceDb, root: string): McpDiagnostic
     isRuntimeEligible: isRuntimeMcpTestEligible,
     loadMcp: (mcpId) => getMcpById(mcp, mcpId),
     loadRuntime: (name) => runtimeRegistry.getRuntime(name),
-    configuration: composeFileApplicationConfigurationQueries(join(root, 'config.json')),
+    configuration: composeApplicationConfigurationBinding({
+      kind: 'file',
+      configPath: join(root, 'config.json'),
+    }).queries,
     appHome: root,
   }
 }

@@ -36,7 +36,6 @@ import {
 import {
   claudeExpressibleAuthorDirs,
   claudeWriteBoundaryAvailability,
-  composeClaudeBoundarySettings,
   isClaudeRuleExpressible,
   renderClaudeBoundary,
 } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/boundary'
@@ -158,9 +157,9 @@ describe('composeOpencodeBoundary — author external_directory handling', () =>
 // claude side (T2/T3) — write-only boundary, no deny lists
 // ---------------------------------------------------------------------------
 
-describe('composeClaudeBoundarySettings — write boundary only', () => {
+describe('renderClaudeBoundary — write boundary only', () => {
   test('emits sandbox with allowWrite for this task’s mounts and nothing else', () => {
-    const s = composeClaudeBoundarySettings({
+    const { settings: s } = renderClaudeBoundary({
       taskMounts: ['/home/aw/iso/T1/R1'],
       explicitPermission: false,
     })
@@ -175,7 +174,7 @@ describe('composeClaudeBoundarySettings — write boundary only', () => {
   })
 
   test('NEVER emits denyWrite or a deny list (T0 §5-2: it would kill the agent’s own cwd)', () => {
-    const s = composeClaudeBoundarySettings({
+    const { settings: s } = renderClaudeBoundary({
       taskMounts: ['/home/aw/iso/T1/R1', '/home/aw/iso/T1/R2'],
       gitMetaDirs: ['/home/user/repo/.git/worktrees/iso'],
       authorAllowDirs: ['/home/user/refrepo'],
@@ -192,7 +191,7 @@ describe('composeClaudeBoundarySettings — write boundary only', () => {
   })
 
   test('explicit-permission nodes get additionalDirectories so multi-repo mounts stay readable (B4)', () => {
-    const s = composeClaudeBoundarySettings({
+    const { settings: s } = renderClaudeBoundary({
       taskMounts: ['/mnt/a', '/mnt/b'],
       authorAllowDirs: ['/ref'],
       explicitPermission: true,
@@ -209,7 +208,7 @@ describe('composeClaudeBoundarySettings — write boundary only', () => {
   })
 
   test('dedupes and strips trailing slashes across mounts / git dirs / author dirs', () => {
-    const s = composeClaudeBoundarySettings({
+    const { settings: s } = renderClaudeBoundary({
       taskMounts: ['/mnt/a/', '/mnt/a'],
       gitMetaDirs: ['/mnt/a'],
       authorAllowDirs: ['/ref/', ''],
@@ -421,7 +420,7 @@ describe('AC-8 — platform-sensitive paths are outside the re-allow set', () =>
   })
 
   test('claude: no platform path enters allowWrite (write stays cwd+tmp+mounts)', () => {
-    const s = composeClaudeBoundarySettings({
+    const { settings: s } = renderClaudeBoundary({
       taskMounts: ['/home/aw/iso/T1/R1'],
       explicitPermission: true,
     })
@@ -530,7 +529,7 @@ describe('2nd impl-gate P1-1/P1-2 — claude 默认形态也要挡住 Edit/Write
   })
 
   test('autoAllowBashIfSandboxed is pinned false (opening the sandbox must not widen reads)', () => {
-    const s = composeClaudeBoundarySettings({ taskMounts: [OWN], explicitPermission: true })
+    const { settings: s } = renderClaudeBoundary({ taskMounts: [OWN], explicitPermission: true })
     // claude 默认 true：sandbox 一开 Bash 自动放行、不再过 permission 判定 ⇒
     // 实测「开 sandbox 反而读到了兄弟 secret」。钉 false 后实测被拒、cwd 内照常。
     expect(s.sandbox.autoAllowBashIfSandboxed).toBe(false)
@@ -647,7 +646,7 @@ describe('gitMetaDirs 已接线（业务误伤检视 P2-1）', () => {
   })
 
   test('claude puts them in allowWrite (git needs to WRITE index.lock / objects)', () => {
-    const s = composeClaudeBoundarySettings({
+    const { settings: s } = renderClaudeBoundary({
       taskMounts: ['/mnt/a'],
       gitMetaDirs: ['/src/repo/.git'],
       explicitPermission: false,

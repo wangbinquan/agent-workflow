@@ -39,7 +39,6 @@ import {
   coverageOf,
 } from '@/modules/run-observability/application/projection/jobs'
 import type { ProcessTaskGateRoundRow } from '@/platform/contracts/processFacts'
-import { OBSERVATION_FIGURE_RULES } from '@/modules/run-observability/application/statistics/summary'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   gateRound,
@@ -153,19 +152,6 @@ function smallWorld(input: {
 const flowTask = (over: Parameters<typeof taskUnit>[0]): FakeTask => ({
   kind: 'workflow',
   row: taskUnit({ autoMs: HOUR / 2, ...over }),
-})
-
-test('T4: every design §8.3 figure rule is declared once with non-empty fields', () => {
-  expect(OBSERVATION_FIGURE_RULES.length).toBeGreaterThanOrEqual(20)
-  const keys = OBSERVATION_FIGURE_RULES.map((rule) => rule.id)
-  expect(new Set(keys).size).toBe(keys.length)
-  for (const rule of OBSERVATION_FIGURE_RULES) {
-    expect(rule.sample.length).toBeGreaterThan(0)
-    expect(rule.filter.length).toBeGreaterThan(0)
-    expect(rule.aggregation.length).toBeGreaterThan(0)
-    expect(rule.partRule.length).toBeGreaterThan(0)
-    expect(rule.reference.length).toBeGreaterThan(0)
-  }
 })
 
 describeEachProvider('RFC-633 statistics oracle: the rules', (harness) => {

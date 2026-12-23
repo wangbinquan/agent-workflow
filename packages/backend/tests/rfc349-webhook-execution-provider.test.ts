@@ -1,10 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
-import {
-  createWebhookDispatchExecutionRuntime,
-  createWebhookDispatchOrchestrationRuntime,
-} from '@/modules/integration/infrastructure/webhookDispatchRuntime'
+import { createWebhookDispatchExecutionRuntime } from '@/modules/integration/infrastructure/webhookDispatchRuntime'
 import type { WebhookExecutionRuntimeDependencies } from '@/modules/integration/infrastructure/webhookExecutionRuntime'
 import type { DigitalEmployeeWorkStartPort } from '@/modules/integration/public/participants'
 import type { ProtectedMrLaunchGuard } from '@/modules/integration/application/ports/mrTerminalControl'
@@ -165,32 +162,30 @@ describe('RFC-349 Webhook execution provider composition', () => {
     expect(events).toEqual([])
   })
 
-  test('orchestration-only PostgreSQL runtime fails closed for Digital Employee targets', async () => {
-    const runtime = createWebhookDispatchOrchestrationRuntime({
-      taskExecutions: taskExecutions([]),
+  test('a Digital Employee target that no Event Center delivery carries is refused before any work starts', async () => {
+    const events: string[] = []
+    const runtime = createWebhookDispatchExecutionRuntime({
+      taskExecutions: taskExecutions(events),
+      digitalEmployeeWorkStart: {
+        async launch() {
+          events.push('employee')
+          return { caseId: 'case-1' }
+        },
+      },
     })
     await expect(
       runtime.launch(
         actor,
+        employeeTarget,
         {
-          kind: 'digital-employee',
-          refId: 'employee-1',
-          intake: {
-            kind: 'body',
-            target: {},
-            body: null,
-            externalId: null,
-            uploads: [],
-          },
-        },
-        {
-          type: 'event',
-          eventSubscriptionId: 'subscription-1',
-          eventDeliveryId: 'delivery-1',
+          type: 'webhook',
+          webhookTriggerId: 'trigger-1',
+          webhookFireId: 'fire-1',
           triggerContext,
         },
         Object.freeze({}) as never,
       ),
     ).rejects.toThrow('digital employee webhook work-start requires Event Center delivery')
+    expect(events).toEqual([])
   })
 })

@@ -4,12 +4,12 @@
 // topic it hands the publisher or the table.
 import { createRealtimeTopics } from '../../src/bootstrap/realtimeTopics'
 import type { RealtimeWebSocketTopics } from '../../src/modules/runtime-management/composition'
-import type { MemoryRealtimeTopics } from '../../src/modules/memory/composition'
+import type { MemoryRealtimeTopics } from '../../src/modules/memory/infrastructure/realtimeTopics'
 import {
   createTaskRealtimeTopic,
   createTasksListRealtimeTopic,
-  type TaskRealtimeTopic,
 } from '../../src/modules/task-execution/composition'
+import type { TaskRealtimeTopic } from '../../src/modules/task-execution/infrastructure/realtimeTopics'
 import type { TaskWsMessage } from '@agent-workflow/shared'
 
 export { createRealtimeTopics as testRealtimeTopics }

@@ -21,7 +21,6 @@ import { createSecretBox } from '@/platform/crypto/secretBox'
 import { openDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { checkSealedCredentials } from '../src/modules/system-operations/infrastructure/local/doctorDiagnostics'
-import { sealRepoUrl } from '../src/modules/source-control/infrastructure/repositoryUrlSealing'
 import { listSealedRepositoryUrls } from '../src/modules/source-control/composition/sealedRepositoryUrls'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
@@ -67,7 +66,7 @@ function seed(appHome: string): void {
   insertOne(db, cachedRepos, {
     id: ulid(),
     urlHash: 'abcd1234',
-    urlEnc: sealRepoUrl(box, 'https://user:token@github.com/a/b.git'),
+    urlEnc: box.seal('https://user:token@github.com/a/b.git'),
     localPath: '/x',
     lastFetchedAt: 0,
     createdAt: 0,

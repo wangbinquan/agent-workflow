@@ -531,7 +531,7 @@ export async function runChildCallNode(
 
   // ---- F: copy the child's projected outputs onto the call row (idempotent —
   // the merge_state-staged replay re-enters here). archiveJson rides along so
-  // forcedPortPathsForTask keeps covering child-produced gitignored files.
+  // the forced paths (`TaskArtifactPathQueries`) keep covering child-produced gitignored files.
   // 实现门 P1-3 — a call-workgroup node declares EXACTLY one output (`result`).
   // dw-mode children project raw workflow ports; collapse them into `result`
   // (lexicographic `## name` sections, design §6.3) so the declared port is

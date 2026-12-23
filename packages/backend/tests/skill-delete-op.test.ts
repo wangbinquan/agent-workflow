@@ -22,11 +22,8 @@ import {
   listSkills,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  advancePhase,
-  beginOperation,
-  getActiveOp,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
 
@@ -70,7 +67,7 @@ describeEachProvider('RFC-170 delete op', (harness) => {
     await deleteSkill(db, fsOpts, skill!.id, T6_ACTOR)
     expect(await getSkill(db, 'foo')).toBeNull()
     expect(existsSync(root())).toBe(false)
-    expect(await getActiveOp(db, skill!.id)).toBeNull()
+    expect(await activeSkillOperation(db, skill!.id)).toBeNull()
     const { skillApplyJournal, skillOperationLocks } = tablesOf(db)
     expect(
       (
@@ -95,7 +92,7 @@ describeEachProvider('RFC-170 delete op', (harness) => {
     // Plant a crashed op at fs-staged: root moved to trash, row still present.
     const opId = await databaseSessionFor(db).transaction(
       async (tx) =>
-        await beginOperation(tx, {
+        await plantSkillOperation(tx, {
           skillId: currentSkillId,
           kind: 'delete',
           preconditionJson: JSON.stringify({ skillId: currentSkillId }),
@@ -115,7 +112,7 @@ describeEachProvider('RFC-170 delete op', (harness) => {
     expect(existsSync(root())).toBe(true)
     expect(readFileSync(join(root(), 'files', 'SKILL.md'), 'utf-8')).toContain('body')
     expect(await getSkill(db, 'foo')).not.toBeNull()
-    expect(await getActiveOp(db, currentSkillId)).toBeNull()
+    expect(await activeSkillOperation(db, currentSkillId)).toBeNull()
     expect(existsSync(trash)).toBe(false)
   })
 
@@ -124,7 +121,7 @@ describeEachProvider('RFC-170 delete op', (harness) => {
     const currentSkillId = skill!.id
     const opId = await databaseSessionFor(db).transaction(
       async (tx) =>
-        await beginOperation(tx, {
+        await plantSkillOperation(tx, {
           skillId: currentSkillId,
           kind: 'delete',
           preconditionJson: JSON.stringify({ skillId: currentSkillId }),
@@ -149,6 +146,6 @@ describeEachProvider('RFC-170 delete op', (harness) => {
     // Trash dropped, skill stays deleted, lock freed — the delete completes.
     expect(existsSync(trash)).toBe(false)
     expect(await getSkill(db, 'foo')).toBeNull()
-    expect(await getActiveOp(db, currentSkillId)).toBeNull()
+    expect(await activeSkillOperation(db, currentSkillId)).toBeNull()
   })
 })

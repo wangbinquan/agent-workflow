@@ -12,9 +12,9 @@ import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import {
   createRunHistorySnapshot,
   loadFrameChain,
-  type ContainerRunRow,
   type RunHistoryFacts,
 } from '@/modules/task-execution/public/queries'
+import type { ContainerRunRow } from '@/modules/task-execution/domain/environmentChain'
 
 describe('task-execution public history and frame contracts', () => {
   test('history combines frame identity with inclusive and exclusive sequence bounds without mutating source rows', async () => {

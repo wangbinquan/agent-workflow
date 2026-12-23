@@ -184,8 +184,7 @@ describe('intent apply 的 MCP update 分支已经带上围栏（源码层）', 
   // RFC-359 —— 两台 apply 引擎合一，这条判据挪到**生产在用的那一份**上。
   //
   // 围栏的形态变了、挡的东西没变。合一之前 legacy 那份在 preflight 期读到行、把
-  // `expectedOwnerUserId: existing.ownerUserId` 带进提交期，由 `commitLegacyMcpUpdateInTx`
-  // 在事务里比对；现行这份**在事务里自己重读那一行**（`transaction.select().from(mcps)`），
+  // `expectedOwnerUserId: existing.ownerUserId` 带进提交期、在事务里比对；现行这份**在事务里自己重读那一行**（`transaction.select().from(mcps)`），
   // 于是不需要把 owner 当参数带过去——重读拿到的就是提交那一刻的真值，比「带一个快照过去」
   // 更直接。两者挡的都是「授权之后 owner 变了」。
   //
@@ -218,8 +217,8 @@ describe('intent apply 的 MCP update 分支已经带上围栏（源码层）', 
     const fence = participant.indexOf('input.guard?.(current)', reread)
     expect(fence, 'owner 核对必须在重读之后').toBeGreaterThan(reread)
     // 写回以重读到的那一行做整行 CAS：重读与写回之间行又变了就落空。
-    expect(
-      participant.indexOf("updateMcpRowInTx(transaction, { kind: 'captured-row', row }", fence),
-    ).toBeGreaterThan(fence)
+    expect(participant.indexOf('updateMcpRowInTx(transaction, row, set)', fence)).toBeGreaterThan(
+      fence,
+    )
   })
 })

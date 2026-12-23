@@ -33,7 +33,6 @@ const OWNERS = new Map([
   ['createSystemAgentRunFamily', SYSTEM_AGENT],
   ['createRuntimeSmokeRunFamily', SMOKE],
   ['createRuntimeSmokeMaterialIntent', SMOKE],
-  ['runPreparedRuntimeSmoke', SMOKE],
   ['bindNativeAgentInvocation', LOCAL_INVOCATION],
   ['createLocalAgentInvocationPreparation', LOCAL_PREPARATION],
 ])

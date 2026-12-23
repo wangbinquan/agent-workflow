@@ -214,7 +214,8 @@ export const DAEMON_CADENCE = {
  * 的「数千台机器同刻打同一后端」场景。
  *
  * 不变量（`tests/rfc322-maintenance-cadence.test.ts` 锁定）：
- *   ① `0 < offset < 对应 intervalMs`；② 两两互异；③ 相邻间隔 ≥ `MIN_PHASE_GAP_MS`。
+ *   ① `0 < offset < 对应 intervalMs`；② 两两互异；③ 相邻间隔 ≥ 3 分钟——它不是「一拍最多
+ *   跑多久」的保证，只是让重叠面从 14 降到 2。
  * 新增 hourly 维护循环必须在此登记，否则守卫转红。加到第 15 个时需要重新排布间距，
  * 这是有意的——让「又多一个整点任务」成为一次显式决策，而不是悄悄挤进同一秒。
  */
@@ -248,9 +249,6 @@ export const MAINTENANCE_PHASE = {
   /** modules/task-execution/application/lifecycleAlerts/lifecycleInvariants.ts —— 纯扫描，排最后。 */
   lifecycleInvariants: 56 * MINUTE_MS,
 } as const satisfies Record<string, number>
-
-/** 相邻相位的最小间距。它不是「一拍最多跑多久」的保证，只是让重叠面从 14 降到 2。 */
-export const MIN_PHASE_GAP_MS = 3 * MINUTE_MS
 
 /**
  * 一拍耗时超过它就 warn 一行（带任务名与耗时）。

@@ -12,13 +12,14 @@
 // the user. The other reasons keep the path they had — a resource limit still retries.
 import { describe, expect, test } from 'bun:test'
 import { taskFixture, workflowFixture } from './helpers/model'
+import type { ReactionStopReceiptV1 } from '@/modules/digital-employee/composition/required-ports'
+import { digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import {
   composeDatabaseDigitalEmployeeExecutionPorts,
-  composeDigitalEmployeeExecutionCore,
   type DigitalEmployeeExecutionDependencies,
 } from '@/modules/task-execution/composition/digitalEmployeeExecution'
 import { taskStopProjection } from '@/modules/task-execution/domain/sourceTermination'
@@ -112,8 +113,8 @@ describeEachProvider(
         ]),
       })
     }
-    function core() {
-      return composeDigitalEmployeeExecutionCore({
+    function execution() {
+      return digitalEmployeeExecution(harness.db, {
         ...composeDatabaseDigitalEmployeeExecutionPorts(harness.db),
         ...composeDigitalEmployeeTestTasks(
           harness.db,
@@ -127,12 +128,13 @@ describeEachProvider(
       // The literal the conversion writes into `tasks.error_summary`.
       await seed({ id: 'task-upgrade', status: 'canceled', errorSummary: 'ended by upgrade' })
       await seed({ id: 'task-user', status: 'canceled', errorSummary: 'canceled by user' })
-      const ended = await core().inspect('task-upgrade')
-      const canceled = await core().inspect('task-user')
+      const ended = await execution().inspect('task-upgrade')
+      const canceled = await execution().inspect('task-user')
       if (canceled.kind !== 'stopped') throw new Error(`a user cancellation is ${canceled.kind}`)
       expect(canceled.metering.sourceRef).toBe('task:task-user')
       expect(ended).toEqual({
         kind: 'stopped',
+        receipt: 'stopped:task-upgrade' as ReactionStopReceiptV1,
         metering: { ...canceled.metering, sourceRef: 'task:task-upgrade' },
       })
     })
@@ -143,7 +145,7 @@ describeEachProvider(
         status: 'canceled',
         errorSummary: taskStopProjection({ kind: 'upgrade' }).summary,
       })
-      expect((await core().inspect('task-projected')).kind).toBe('stopped')
+      expect((await execution().inspect('task-projected')).kind).toBe('stopped')
     })
 
     test('canceled for any other reason keeps its path: a failure that may be retried', async () => {
@@ -157,13 +159,13 @@ describeEachProvider(
       for (const [index, errorSummary] of reasons.entries()) {
         const id = `task-other-${index}`
         await seed({ id, status: 'canceled', errorSummary })
-        expect((await core().inspect(id)).kind).toBe('failed')
+        expect((await execution().inspect(id)).kind).toBe('failed')
       }
     })
 
     test('the reason alone does not make a task stopped: it has to be canceled', async () => {
       await seed({ id: 'task-failed', status: 'failed', errorSummary: 'ended by upgrade' })
-      expect((await core().inspect('task-failed')).kind).toBe('failed')
+      expect((await execution().inspect('task-failed')).kind).toBe('failed')
     })
   },
 )

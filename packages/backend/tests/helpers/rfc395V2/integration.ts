@@ -1,4 +1,5 @@
 // Stage C uses the real bootstrap assembly. No replacement rules, lookups or sourceScope.
+import type { AgentSkillRef } from '@agent-workflow/shared'
 import { expect } from 'bun:test'
 import {
   composeConversionInput,
@@ -35,13 +36,13 @@ import { projectConvertedClarifyAnswers } from '@/modules/collaboration/infrastr
 import { decodeLegacyClarifyAnswerColumns } from '@/modules/collaboration/infrastructure/clarifyAnswerCodec'
 import { projectClarifyAnswers } from '@/modules/collaboration/domain/clarifyAnswers'
 import { clarifyAnswerContentForPrompt } from '@/modules/collaboration/domain/clarifyAnswerContent'
-import { decodeAgentSkillReferenceKey } from '@/modules/resource-catalog/domain/agentReferenceKey'
 import { createRunSelectionOracleSnapshot } from '@/modules/task-execution/infrastructure/migration/oracle/snapshot'
 import { oracleRow } from '@/modules/task-execution/infrastructure/migration/run/source'
 import { encodeCanonicalRunSlot } from '@/modules/task-execution/domain/runSelection/slotKey'
 import type { RunSlot } from '@/modules/task-execution/domain/runSelection/slots'
 import type { V2Harness } from '../rfc395V2Harness'
 import { V2MemorySink } from '../rfc395V2MemorySink'
+import { storedSkillReferenceKey } from './collabFixtures'
 import { FakeContentInventory } from './contentFixtures'
 import { assertTaskProjection } from './taskFixtures'
 
@@ -344,11 +345,10 @@ export function assertAgentReplay(result: IntegrationResult): void {
       expect(ordered(table).map((row) => row[key])).toEqual(
         JSON.parse(String(source.values[column])),
       )
-    expect(
-      ordered('agent_skill_refs').map((row) =>
-        decodeAgentSkillReferenceKey(String(row.reference_key)),
-      ),
-    ).toEqual(JSON.parse(String(source.values.skills)))
+    const skills: AgentSkillRef[] = JSON.parse(String(source.values.skills))
+    expect(ordered('agent_skill_refs').map((row) => row.reference_key)).toEqual(
+      skills.map(storedSkillReferenceKey),
+    )
   }
 }
 

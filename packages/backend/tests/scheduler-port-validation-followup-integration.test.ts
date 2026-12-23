@@ -3,7 +3,7 @@ import { initializeTaskWorkspace } from './helpers/taskWorkspaceFixture'
 //
 // End-to-end smoke against mock-opencode. The agent emits a markdown_file
 // port whose path is never persisted on disk; the runner's eager
-// resolvePortContent throws PortValidationError, the scheduler reads back
+// port validation throws PortValidationError, the scheduler reads back
 // the structured failures, schedules a same-session follow-up attempt,
 // inserts a `[rfc049/port-validation-followup]` audit row, and passes
 // `--session <id>` to the next opencode spawn.

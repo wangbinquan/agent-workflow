@@ -47,18 +47,14 @@ import {
   createFileFusionWorkspaceEffects,
   fusionWorkDirectory,
 } from '@/modules/source-control/infrastructure/local/fileFusionWorkspaceEffects'
-import {
-  getWorkflow,
-  workflowDraftSnapshotOf,
-} from '@/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
+import { workflowDraftSnapshotOf } from '@/modules/resource-catalog/infrastructure/workflowPersistence'
 
 import { createRepoGroup } from '@/modules/source-control/application/repositoryGroups'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
-import {
-  composeSqliteRepositoryWorkspaceStore,
-  localRepositoryUrlImport,
-} from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
+import { localRepositoryUrlImport } from '../src/modules/source-control/infrastructure/repositoryUrlImport'
 import {
   createWorkflow,
   updateWorkflow,

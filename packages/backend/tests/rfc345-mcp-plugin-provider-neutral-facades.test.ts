@@ -71,7 +71,7 @@ describe('RFC-345 MCP and Plugin provider-neutral compatibility facades', () => 
 
     expect(binding).toContain('command: PluginGenerationGcCommand')
     expect(binding).toContain('await opts.command.run({')
-    expect(binding).toContain('createPluginGenerationFilesystemGcPort,')
+    expect(binding).toContain('export { createPluginGenerationFilesystemGcPort } from')
     expect(binding).not.toMatch(DATABASE_MECHANISM)
   })
 

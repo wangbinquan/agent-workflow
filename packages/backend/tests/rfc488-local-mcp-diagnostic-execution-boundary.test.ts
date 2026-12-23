@@ -28,7 +28,7 @@ import {
   type DeclaredInjectionManifest,
   type Mcp,
 } from '@agent-workflow/shared'
-import type { LocalMcpDiagnosticExecution } from '@/modules/resource-catalog/composition/required-ports'
+import type { LocalMcpDiagnosticExecution } from '@/modules/resource-catalog/application/ports/localMcpDiagnosticExecution'
 import { createLocalMcpDiagnosticRunner } from '@/modules/task-execution/composition/localMcpDiagnosticRunner'
 // RFC-491: the runner and its two pure halves read the driver through bootstrap's native system-agent run providers.
 import { localNativeSystemAgentRunProviders } from '@/bootstrap/runFamilyProviders'
@@ -220,14 +220,13 @@ describe('RFC-488 ② 本机执行体只经端口做运行时相关的工作', (
     expect(members.has('runFn')).toBe(false)
   })
 
-  test('端口只在 resource-catalog 的 application/ports 声明一次，经 required-ports 转出；观测类型与托管端口共用', () => {
+  // RFC-735：`required-ports` 不再转出它——没有一个 owner 按名字取这个类型，实现方按结构满足，由 bootstrap 绑定处的编译核对。
+  test('端口只在 resource-catalog 的 application/ports 声明一次；观测类型与托管端口共用', () => {
     expect(declarationsOf('LocalMcpDiagnosticExecution', PRODUCTION)).toEqual([PORT])
     expect(declarationsOf('McpDiagnosticObservation', PRODUCTION)).toEqual([
       'modules/resource-catalog/application/ports/mcpDiagnosticExecution.ts',
     ])
-    expect(read('modules/resource-catalog/composition/required-ports.ts')).toContain(
-      "export type { LocalMcpDiagnosticExecution } from '../application/ports/localMcpDiagnosticExecution'",
-    )
+
     expect(read(PORT)).toContain(
       "import type { McpDiagnosticObservation } from './mcpDiagnosticExecution'",
     )

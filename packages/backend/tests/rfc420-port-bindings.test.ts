@@ -4,7 +4,6 @@
 // the call node's delegated actor and child runtime, the call row's iso rebuild order and the collaborator projection.
 import { expect, test } from 'bun:test'
 import { encodeConsumedEdges } from '@/modules/task-execution/domain/consumedInputs'
-import { TOP_FRAME } from '@/modules/task-execution/domain/environmentChain'
 import { nodeOutputSlot } from '@/modules/task-execution/domain/runSelection/nodeOutputSlot'
 import { collaboratorUserIdsOf } from '@/modules/task-execution/domain/taskCollaborators'
 import {
@@ -27,6 +26,8 @@ import {
 import { restoreNodeIso } from '@/modules/task-execution/engine/kernel/mergeRecovery'
 import { declaredPorts } from '@agent-workflow/shared'
 import { wsRef } from './helpers/workspaceRefs'
+
+const TOP_FRAME = { containerRunId: null, iteration: 0 }
 
 function portPersistence(input: {
   readonly containerRows?: Record<string, Record<string, unknown>>

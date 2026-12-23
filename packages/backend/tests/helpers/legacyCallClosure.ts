@@ -17,14 +17,18 @@
 // names are display data the launcher may not be entitled to echo).
 
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { callEdgeKey, type FrozenCallClosure } from '@/modules/resource-catalog/domain/callClosure'
-import type { FrozenWorkflowRef, FrozenWorkgroupRef } from '@/modules/resource-catalog/public/types'
+import {
+  callEdgeKey,
+  type FrozenCallClosure,
+  type FrozenWorkflowRef,
+} from '@/modules/resource-catalog/domain/callClosure'
+import type { FrozenWorkgroupRef } from '@/modules/resource-catalog/public/types'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { asc, inArray } from 'drizzle-orm'
 import type { Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { isVisibleRow } from '@/modules/resource-catalog/domain/resourceAccess'
-import { listGrantedResourceIds } from '@/modules/resource-catalog/infrastructure/sqliteResourceGrantRepository'
+import { listGrantedResourceIds } from '@/modules/resource-catalog/infrastructure/resourceVisibility'
 import { getWorkgroupById } from '@/modules/resource-catalog/infrastructure/legacy/workgroups'
 import { pickCallTarget } from '@agent-workflow/shared'
 import { ValidationError } from '@/platform/errors/domainErrors'

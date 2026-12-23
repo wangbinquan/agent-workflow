@@ -17,11 +17,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  composeMemoryCatalogOperations,
-  composeSkillMemoryFusionParticipantFactory,
-} from '../src/modules/memory/composition'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import { composeSkillMemoryFusionParticipantFactory } from '../src/modules/memory/composition'
+import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { databaseSessionFor } from '../src/platform/persistence/databaseTransaction'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
@@ -209,7 +207,10 @@ describeEachProvider('RFC-101 memory fusion and skill restore', (harness) => {
           realtime: createMemoriesRealtimeTopic(),
           accounts: createAccountDirectoryReads,
           db: h.db,
-          contexts: composeIdentityAccess(h.db, composeDisabledOwnerRuntimeTests()).contexts,
+          contexts: createIdentityAccessRuntime({
+            db: h.db,
+            runtimeTests: composeDisabledOwnerRuntimeTests(),
+          }).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
           repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
         }).commands.patch(a, { title: 'new title' })

@@ -1,5 +1,5 @@
 import { sha256Hex } from '@/platform/contracts/hash'
-import { inlineContentColumns } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
 // RFC-359 W1-T1（前置）—— human-gate 操作日志（journal）与其 db-owning 端口实现在两个引擎上各跑一遍。

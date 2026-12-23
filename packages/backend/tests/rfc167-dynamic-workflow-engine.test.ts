@@ -27,7 +27,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 //               + dw.phase='executing' atomically (resumeKick extra) and
 //               closes the holder; reject requires a comment, resets the pass
 //               (phase='generating', attempts=0, rejectRounds+1, generatedDef
-//               dropped); DW_MAX_REJECT_ROUNDS hard-cap fails the task; a
+//               dropped); the tenth reject fails the task; a
 //               closed gate 409s. POST dw-save-as-workflow persists the
 //               generated DAG as a reusable workflows row.
 
@@ -70,7 +70,6 @@ import {
   DW_GATE_CAUSE,
   DW_GENERATE_CAUSE,
   DW_MAX_GENERATE_ATTEMPTS,
-  DW_MAX_REJECT_ROUNDS,
   extractJsonPayload,
 } from '../src/modules/task-execution/domain/dynamicWorkflowGeneration'
 import { runDynamicWorkflowGenerate as runDynamicWorkflowGenerateWithPorts } from '../src/modules/task-execution/engine/task/dynamicWorkflowGenerate'
@@ -1327,14 +1326,18 @@ describe('RFC-167 — dw-confirm gate + save-as (HTTP)', () => {
     expect(row?.status).toBe('awaiting_review')
   })
 
-  test('reject at the DW_MAX_REJECT_ROUNDS cap fails the task (dw-reject-exhausted)', async () => {
-    const { taskId } = await seedConfirmable({
-      dwOverrides: { rejectRounds: DW_MAX_REJECT_ROUNDS - 1 },
-    })
-    const res = await req(`/api/workgroup-tasks/${taskId}/dw-confirm`, {
-      method: 'POST',
-      body: JSON.stringify({ decision: 'reject', comment: '还是不行' }),
-    })
+  test('the tenth reject fails the task (dw-reject-exhausted)', async () => {
+    const rejectAfter = async (rejectRounds: number) => {
+      const { taskId } = await seedConfirmable({ dwOverrides: { rejectRounds } })
+      const res = await req(`/api/workgroup-tasks/${taskId}/dw-confirm`, {
+        method: 'POST',
+        body: JSON.stringify({ decision: 'reject', comment: '还是不行' }),
+      })
+      return { taskId, res }
+    }
+    // The ninth one still wants another draft, so it needs the worktree this fixture does not have.
+    expect((await rejectAfter(8)).res.status).toBe(410)
+    const { taskId, res } = await rejectAfter(9)
     expect(res.status).toBe(200)
     expect(((await res.json()) as { exhausted?: boolean }).exhausted).toBe(true)
     const row = (await readTaskFixtures(db, { id: taskId }))[0]
@@ -1342,7 +1345,7 @@ describe('RFC-167 — dw-confirm gate + save-as (HTTP)', () => {
     expect(row?.errorSummary).toBe('dw-reject-exhausted')
     const dw = await readDw(db, taskId)
     expect(dw?.phase).toBe('rejected')
-    expect(dw?.rejectRounds).toBe(DW_MAX_REJECT_ROUNDS)
+    expect(dw?.rejectRounds).toBe(10)
   })
 
   test('gate not open (phase=generating) → 409; non-dynamic task → 409', async () => {

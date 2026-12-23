@@ -16,10 +16,7 @@ import type {
   NodeExecutor,
   NodeExecutorMap,
 } from '../src/modules/task-execution/engine/node/nodeExecutor'
-import {
-  ClosedNodeExecutorRegistry,
-  NODE_EXECUTOR_SPECS,
-} from '../src/modules/task-execution/engine/node/nodeExecutorRegistry'
+import { ClosedNodeExecutorRegistry } from '../src/modules/task-execution/engine/node/nodeExecutorRegistry'
 import { NodeExecutionGateway } from '../src/modules/task-execution/engine/node/nodeExecutionGateway'
 
 const OK: NodeStepOutcome = { kind: 'ok', summary: '', message: '' }
@@ -44,12 +41,12 @@ function request<K extends NodeKind>(kind: K, signal?: AbortSignal): NodeStepReq
 }
 
 describe('RFC-334 closed NodeKind inventory', () => {
-  test('schema, behavior and executor specs expose the exact same 14 keys', () => {
+  test('schema, behavior and executor registry cover the exact same 14 kinds', () => {
     expect(NODE_KIND).toHaveLength(14)
     expect(Object.keys(NODE_KIND_BEHAVIORS).sort()).toEqual([...NODE_KIND].sort())
-    expect(Object.keys(NODE_EXECUTOR_SPECS).sort()).toEqual([...NODE_KIND].sort())
     expect(SYNTHESIZED_ONLY_NODE_KINDS).toEqual(['code-round'])
-    for (const kind of NODE_KIND) expect(NODE_EXECUTOR_SPECS[kind].kind).toBe(kind)
+    const registry = new ClosedNodeExecutorRegistry(fakeExecutors())
+    for (const kind of NODE_KIND) expect(registry.resolve(kind).kind).toBe(kind)
   })
 
   test('missing, extra and wrong-kind runtime mutations fail construction', () => {
@@ -81,7 +78,6 @@ describe('RFC-334 closed NodeKind inventory', () => {
     const original = registry.resolve('input')
     ;(supplied as unknown as Record<string, NodeExecutor>).input = fakeExecutor('input')
     expect(registry.resolve('input')).toBe(original)
-    expect(Object.isFrozen(NODE_EXECUTOR_SPECS)).toBe(true)
   })
 })
 

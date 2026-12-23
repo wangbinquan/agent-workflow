@@ -7,8 +7,7 @@
 // forward-compatible, so unknown fields (metadata, external_symbols, syntax
 // kind, …) in a real index are ignored cleanly. We deliberately avoid the full
 // generated schema package: a 3-field subset + the ubiquitous `protobufjs`
-// round-trips real indexer output AND lets tests mint fixtures in code (no
-// committed binary blobs).
+// reads real indexer output.
 
 import protobuf from 'protobufjs'
 
@@ -121,20 +120,4 @@ export function buildSymbolIndex(documents: ScipDocument[]): ScipGraph['bySymbol
     }
   }
   return m
-}
-
-/** Encode documents back to SCIP bytes — used by tests to mint fixtures in code
- *  (deterministic, no committed binary). */
-export function encodeScipFixture(documents: ScipDocument[]): Uint8Array {
-  const obj = {
-    documents: documents.map((d) => ({
-      relativePath: d.relativePath,
-      occurrences: d.occurrences.map((o) => ({
-        range: o.range,
-        symbol: o.symbol,
-        symbolRoles: o.isDefinition ? SYMBOL_ROLE_DEFINITION : 0,
-      })),
-    })),
-  }
-  return INDEX_TYPE.encode(INDEX_TYPE.fromObject(obj)).finish()
 }

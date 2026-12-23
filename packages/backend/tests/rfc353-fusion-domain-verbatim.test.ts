@@ -24,7 +24,6 @@ import {
   serializeMemoriesForPrompt,
 } from '../src/modules/knowledge-evolution/domain/fusionPrompt'
 import { canonicalFusionWorkflowDefinition } from '../src/modules/knowledge-evolution/domain/fusionWorkflowSeed'
-import { isValidFusionTransition } from '../src/modules/knowledge-evolution/domain/fusionStateMachine'
 
 /** 16 位就够当绊线；全长哈希在失败信息里只是噪音。 */
 const digest = (text: string): string =>
@@ -154,34 +153,5 @@ describe('RFC-353 T4 — 内建工作流图', () => {
       'intent:false',
       'memories:true',
     ])
-  })
-})
-
-describe('RFC-353 T4 — 状态机逐字不变', () => {
-  test('允许的转移与迁移前完全一致', () => {
-    const allowed: ReadonlyArray<readonly [string, string]> = [
-      ['running', 'awaiting_approval'],
-      ['running', 'failed'],
-      ['running', 'canceled'],
-      ['awaiting_approval', 'applying'],
-      ['awaiting_approval', 'running'],
-      ['awaiting_approval', 'canceled'],
-      ['awaiting_approval', 'failed'],
-      ['applying', 'done'],
-      ['applying', 'failed'],
-    ]
-    for (const [from, to] of allowed) {
-      expect(`${from}→${to}:${isValidFusionTransition(from as never, to as never)}`).toBe(
-        `${from}→${to}:true`,
-      )
-    }
-  })
-
-  test('终态出不去，且 applying 不能倒回 awaiting_approval', () => {
-    for (const from of ['done', 'canceled', 'failed', 'rejected'] as const) {
-      expect(`${from}:${isValidFusionTransition(from, 'running')}`).toBe(`${from}:false`)
-    }
-    expect(isValidFusionTransition('applying', 'awaiting_approval')).toBe(false)
-    expect(isValidFusionTransition('running', 'applying')).toBe(false)
   })
 })

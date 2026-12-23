@@ -38,7 +38,8 @@ import {
   scriptEnvSuffix,
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
-import { buildIntentDoc, INTENT_TURN_GUIDANCE } from '@/modules/intent/domain/intentDoc'
+import { buildIntentDoc } from '@/modules/intent/domain/intentDoc'
+import { INTENT_TURN_GUIDANCE } from '@/modules/intent/domain/teaching/render'
 import { validateDraftChangeset } from '@/modules/intent/application/resolveChangeset'
 import {
   validateWorkflowDef,

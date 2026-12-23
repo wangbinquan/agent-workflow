@@ -16,11 +16,11 @@
 // RFC-052 approve 半提交事故正是此类。
 //
 // 【守卫层】RFC-093（WP-7）已落地：调研基线的五处装饰性 async 事务（review.ts、
-// memory.ts ×2、plugin.ts、mcp.ts）已全部改写为 platform/persistence/sqlite/txSync.ts 的 dbTxSync
-// （类型层拒绝 async 回调 + 运行时 Promise 守卫即回滚），守卫从此零容忍——
-// src 内任何非注释行出现 `.transaction(async` 本测试即红，强迫作者面对本文件
-// 行为证明层的事实并改用 dbTxSync。原语自身的行为锁定（提交/回滚/运行时守卫/
-// review 三步序列红绿对照）见 rfc093-db-tx-sync.test.ts。
+// memory.ts ×2、plugin.ts、mcp.ts）已全部改写；RFC-359 起业务写事务走
+// `databaseSessionFor(db).transaction`（自己发 BEGIN IMMEDIATE / COMMIT，体内可以 await）。守卫零容忍——
+// src 内任何非注释行出现裸驱动的 `.transaction(async` 本测试即红，强迫作者面对本文件
+// 行为证明层的事实并改用那个原语。原语自身的行为锁定（提交/回滚/review 三步序列红绿对照）
+// 见 rfc093-db-tx-sync.test.ts 与 rfc359-database-transaction.test.ts。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { describe, expect, test } from 'bun:test'

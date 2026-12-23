@@ -17,10 +17,8 @@ import { configGetCommand, configSetCommand } from '../src/cli/config-cli'
 import {
   composeConfigCommandPersistence,
   composeStatusCommandDaemonRuntime,
+  runDoctorCommand,
 } from '../src/bootstrap/commandBootstraps'
-import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
-import { formatDoctor } from '../src/modules/system-operations/domain/doctorDiagnostics'
-import { doctorCommand } from '../src/bootstrap/doctorDiagnostics'
 import { migrateCommand } from '../src/bootstrap/migrate'
 import { statusCommand, formatStatus } from '../src/cli/status'
 import { stopCommand } from '../src/cli/stop'
@@ -185,15 +183,16 @@ describe('CLI subcommands (P-1-05)', () => {
   // --- doctor ---
 
   test('doctor returns ok when opencode + git present', async () => {
-    const result = await doctorCommand(getLogicalSchemaContract())
+    // RFC-735: the command `main.ts` runs; its report is what the user reads.
+    const result = await runDoctorCommand()
     // We trust the dev box has executable OpenCode and Git installations.
     // If a particular check fails, surface its message for easier debugging.
     if (!result.ok) {
-      console.error(formatDoctor(result))
+      console.error(result.output)
     }
     expect(result.ok).toBe(true)
-    expect(result.checks.find((c) => c.name === 'opencode binary')?.ok).toBe(true)
-    expect(result.checks.find((c) => c.name === 'git version')?.ok).toBe(true)
+    expect(result.output).toContain('  ✓ opencode binary: ')
+    expect(result.output).toContain('  ✓ git version: ')
   })
 
   test('doctor flags missing migrations folder', async () => {
@@ -203,24 +202,26 @@ describe('CLI subcommands (P-1-05)', () => {
     // a child process with a custom PATH for `node:fs.readdirSync` — too
     // invasive. Instead, just verify token-file mode check works:
     writeFileSync(join(tmp, 'token'), 'a'.repeat(64), { mode: 0o644 })
-    const result = await doctorCommand(getLogicalSchemaContract())
+    const result = await runDoctorCommand()
     // RFC-254 T7/D19: the check now covers every at-rest secret and reports the
     // protection the PLATFORM actually offers. On POSIX that is still mode 600
     // and a 644 token still fails; on Windows the same file is not insecure and
     // must not be reported as such (see rfc254-control-listener.test.ts).
-    const secretCheck = result.checks.find((c) => c.name === 'secret file protection')
+    const secretCheck = result.output
+      .split('\n')
+      .find((line) => line.slice(4).startsWith('secret file protection: '))
     // RFC-254 T32: the comment above already stated the platform semantics; this
     // assertion had not been wired to them yet, so it demanded a POSIX verdict
     // on Windows and failed for being right.
     if (statMetadataIsAuthoritative(process.platform)) {
-      expect(secretCheck?.ok).toBe(false)
-      expect(secretCheck?.message).toContain('600')
+      expect(secretCheck).toStartWith('  ✗ ')
+      expect(secretCheck).toContain('600')
     } else {
       // Mode bits are not the guarantee there, so a 0o644 token is NOT a finding
       // — reporting one would be a false alarm an operator cannot act on.
-      expect(secretCheck?.ok).toBe(true)
+      expect(secretCheck).toStartWith('  ✓ ')
     }
-    expect(secretCheck?.message).toContain('token')
+    expect(secretCheck).toContain('token')
   })
 
   // --- status / stop (require a real daemon subprocess) ---

@@ -15,11 +15,8 @@ import {
   reserveIntentCurrentAction,
   reserveIntentIteration,
 } from '@/modules/intent/application/iteration'
-import {
-  createIntentSession,
-  insertUserTurnAndReserve,
-  sessionManifest,
-} from '@/modules/intent/application/session'
+import { insertUserTurnAndReserve, sessionManifest } from '@/modules/intent/application/session'
+import { createIntentSession } from './helpers/intentSession'
 import {
   cancelIntentTurn,
   createIntentTurnActivity,

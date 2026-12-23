@@ -3148,16 +3148,6 @@ function hasCycle(edges: Array<{ from: string; to: string }>, nodeIds: string[])
   return false
 }
 
-export function extractTemplateVars(template: string): string[] {
-  return extractTemplateRefs(template).flatMap((ref) =>
-    ref.kind === 'local'
-      ? [ref.name]
-      : ref.kind === 'trigger'
-        ? [`trigger.${ref.source}.${ref.field}`]
-        : [],
-  )
-}
-
 /**
  * RFC-069: NodeKind-agnostic pre-pass for agent-level clarify attachment
  * multiplicity rules. Invoked from validateWorkflowDef §4b.5 — runs before

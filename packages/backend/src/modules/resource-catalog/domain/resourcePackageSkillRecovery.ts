@@ -13,7 +13,7 @@
 //     换进 live**。旧格式的操作（RFC-401 之前写下，不存在不变跳过）仍按缺失代际报错留痕。
 //   - 相等                                            ⇒ `roll-forward-current`：正常换进去。
 //
-// 此前只有 PostgreSQL 侧有这四分支（`postgresqlResourcePackageSkillRecoveryDisposition`）；
+// 此前只有 PostgreSQL 侧有这四分支；
 // SQLite 的 `publishStagedVersion` 从头到尾不读 `content_version`、也不看技能行还在不在，
 // 于是后三格全部静默走错（陈旧代际被换回、已删技能目录被复活、未知代际被当成功换入）。
 // 判定是纯算术、与引擎无关，所以合一而不是各写一份；两侧的用户可见结果由

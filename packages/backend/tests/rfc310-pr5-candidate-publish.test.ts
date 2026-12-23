@@ -20,7 +20,6 @@ import {
   bindCandidateDeliveryParticipant,
 } from '@/modules/source-control/application/repositoryCandidateParticipants'
 import { missionCandidateRef } from '../src/modules/source-control/application/deliverCandidate'
-import { missionSourceBranch } from '../src/modules/source-control/domain/deliveryPolicy'
 import { createLocalRepositoryCandidateEffects } from '@/modules/source-control/composition'
 
 const { derive: deriveChangeCandidate } = bindChangeCandidateParticipant({
@@ -129,7 +128,7 @@ describe('rfc310 pr5 — candidate commit + CAS publish', () => {
     expect(replayedCommit.ok && replayedCommit.reused).toBe(true)
     if (replayedCommit.ok) expect(replayedCommit.commitSha).toBe(committed.commitSha)
 
-    const branch = missionSourceBranch(MISSION)
+    const branch = `aw/mission/${MISSION}`
     const pushed = await pushCandidate({
       baselineRepoPath: baselineRepo,
       commitSha: committed.commitSha,
@@ -184,7 +183,7 @@ describe('rfc310 pr5 — candidate commit + CAS publish', () => {
 
   test('remote head moved by someone else → typed remote-head-changed, never an overwrite', async () => {
     const missionId = '01M09RACEULID0000000000000'
-    const branch = missionSourceBranch(missionId)
+    const branch = `aw/mission/${missionId}`
     const overlay = makeOverlay({ ...BASE_FILES, 'src/race.ts': 'export const r = 1\n' })
     const receipt = await derivedReceipt(overlay)
     const committed = await commitCandidate({

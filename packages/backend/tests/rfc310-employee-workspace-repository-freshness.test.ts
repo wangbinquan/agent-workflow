@@ -17,13 +17,12 @@ import { createEmployeeReactionRoundQueries } from '@/modules/digital-employee/c
 import {
   bindConflictMergeParticipant,
   bindEmployeeCaseWorkspaceParticipant,
-  composeSqliteRepositoryWorkspaceStore,
   createFileConflictMergeWorkspaceEffects,
   createFileEmployeeCaseWorkspaceEffectsFactory,
 } from '@/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import {
   assertDevelopmentWorkspaceRepositoryFreshness,
-  buildDevelopmentWorkspaceRepositoryPreparation,
   createDevelopmentWorkspaceRepositoryPreparation,
 } from '@/modules/source-control/infrastructure/local/developmentWorkspaceRepositoryPreparation'
 import { resolveCachedRepo } from '@/modules/source-control/infrastructure/local/repositoryMirrorCache'
@@ -225,12 +224,10 @@ describeEachProvider('RFC-310 Digital Employee workspace repository freshness', 
     })
 
     let preparationCalls = 0
-    const productionPreparation = buildDevelopmentWorkspaceRepositoryPreparation(
-      createDevelopmentWorkspaceRepositoryPreparation({
-        store: repositoryStore,
-        appHome,
-      }),
-    )
+    const productionPreparation = createDevelopmentWorkspaceRepositoryPreparation({
+      store: repositoryStore,
+      appHome,
+    })
     const workspaceInput = {
       graphDelivery: graphDeliveryWithoutDesign(),
       automationWorkspaceEffects: createFileAutomationWorkspaceEffectsFactory(),

@@ -39,14 +39,10 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { getAgentById } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
 import { composeTestWorkgroupTaskRoom } from './helpers/workgroupTaskRoom'
-import {
-  getWorkflow,
-  workflowDraftSnapshotOf,
-} from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
-import {
-  getWorkgroupById,
-  workgroupDraftSnapshotOf,
-} from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { workflowDraftSnapshotOf } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
+import { getWorkgroupById } from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { workgroupDraftSnapshotOf } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import {
   createAgent,
   updateAgent,

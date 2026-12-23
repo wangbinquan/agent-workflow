@@ -19,10 +19,6 @@ import type {
   MissionRow,
 } from '@/modules/development-automation/application/ports/missionStore'
 import {
-  evaluateWake,
-  nextAttemptOrdinal,
-} from '@/modules/development-automation/domain/deferredWake'
-import {
   createMissionReadModelQueries,
   listMissionSummariesPage,
 } from '@/modules/development-automation/infrastructure/missionReadModels'
@@ -393,7 +389,7 @@ describeEachProvider('RFC-359 W4-D10 —— Mission 持久化', (harness) => {
     ).toEqual({ id: `c3-${missionId}`, missionId: other.id, state: 'released' })
   })
 
-  test('wake hint 按 delivery key 去重并可消费；deferred wake 的 fire / early / ordinal 语义', async () => {
+  test('wake hint 按 delivery key 去重并可消费；deferred wake 到期才列出、只 fire 一次、ordinal 原样保留', async () => {
     const { store, missionId } = await newStore(harness.db)
     const hint = {
       id: ulid(),
@@ -419,16 +415,14 @@ describeEachProvider('RFC-359 W4-D10 —— Mission 持久化', (harness) => {
       attemptOrdinal: 3,
       now: 0,
     })
-    const row = (await store.getWake(missionId, decisionId))!
-    expect(evaluateWake(row, { kind: 'timer', now: 500 })).toEqual({ fire: false, code: 'not-due' })
-    expect(evaluateWake(row, { kind: 'external', source: 'pipeline' })).toEqual({
-      fire: true,
-      early: true,
-    })
-    expect(nextAttemptOrdinal(row)).toBe(4)
+    expect((await store.listDueWakes(500)).map((w) => w.id)).not.toContain(wakeId)
     expect((await store.listDueWakes(2_000)).map((w) => w.id)).toContain(wakeId)
     expect(await store.fireWake(wakeId, 600)).toBe(true)
     expect(await store.fireWake(wakeId, 601)).toBe(false)
+    expect(await store.getWake(missionId, decisionId)).toMatchObject({
+      state: 'fired',
+      attemptOrdinal: 3,
+    })
     expect((await store.listDueWakes(2_000)).map((w) => w.id)).not.toContain(wakeId)
     await store.settleWake(wakeId, 700)
     expect((await store.getWake(missionId, decisionId))?.state).toBe('settled')

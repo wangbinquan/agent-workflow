@@ -33,7 +33,7 @@ import { ulid } from 'ulid'
 
 import { buildActor, type Actor } from '../auth/actor'
 import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
-import { composeDatabaseAgentCatalog } from '@/modules/resource-catalog/composition/agentOperations'
+import { composeAgentCatalog } from '@/modules/resource-catalog/composition/agentOperations'
 import { composeAgentImportQueries } from '@/modules/resource-catalog/composition/agentImportQueries'
 import {
   composeAgentResourceIntegrity,
@@ -127,11 +127,17 @@ function agentCatalogFor(db: PersistenceDb) {
     accounts: createAccountDirectoryReads,
     db,
   })
-  return composeDatabaseAgentCatalog({
+  return composeAgentCatalog({
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
-    taskReferences: composeSubjectTaskReferencePort,
-    scheduleReferences: createScheduledTaskReferenceFacts,
     db,
+    persistence: createAgentPersistenceSemantics({
+      taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
+      db,
+      authorization: resourceCatalog.authorization,
+      // RFC-706: a fresh reservation per catalog (no launch holds it here).
+      agentLaunches: createAgentLaunchReservation(),
+    }),
     resourceCatalog,
     runtimeProfiles: runtimeProfiles(db),
     importQueries: composeAgentImportQueries(db, createAccountDirectoryReads),
@@ -141,8 +147,6 @@ function agentCatalogFor(db: PersistenceDb) {
         authorization: resourceCatalog.authorization,
       }),
     ).queries,
-    // RFC-706: a fresh reservation per catalog (no launch holds it here).
-    agentLaunches: createAgentLaunchReservation(),
   })
 }
 

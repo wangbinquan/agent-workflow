@@ -8,11 +8,7 @@ import { createCodeHostEventResponseDirectory } from './infrastructure/codeHostE
 import type { CodeHostEventContinuationPort } from './application/ports/codeHostEventResponse'
 import type { CodeHostEventResponseDirectoryPort } from './application/ports/codeHostEventResponse'
 
-export {
-  createRepositoryEndpointDiscovery,
-  type RepositoryEndpointConnection,
-  type RepositoryEndpointFetch,
-} from './infrastructure/codeHost/repositoryEndpointDiscovery'
+export { createRepositoryEndpointDiscovery } from './infrastructure/codeHost/repositoryEndpointDiscovery'
 // RFC-450：代码平台连接服务、两个路由合同与两组请求实现。
 export {
   codeHostNodeRequests,

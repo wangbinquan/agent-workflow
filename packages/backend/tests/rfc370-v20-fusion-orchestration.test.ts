@@ -40,11 +40,9 @@ import type {
   FusionEngineTaskOperations,
 } from '../src/modules/knowledge-evolution/application/ports/fusionEngineTasks'
 import type { FusionEngineTaskResult } from '../src/modules/knowledge-evolution/application/ports/fusionEngineTasks'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
-import {
-  composeMemoryCatalogOperations,
-  composeSkillMemoryFusionParticipantFactory,
-} from '../src/modules/memory/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import { composeSkillMemoryFusionParticipantFactory } from '../src/modules/memory/composition'
+import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 
 import { selectSkillContentDependencies } from '../src/modules/resource-catalog/composition/skillContentBinding'
 import { composeSkillVersionCommitParticipantFactory } from '../src/modules/resource-catalog/composition/skillVersionCommit'
@@ -185,7 +183,10 @@ describeEachProvider(
           realtime: createMemoriesRealtimeTopic(),
           accounts: createAccountDirectoryReads,
           db,
-          contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
+          contexts: createIdentityAccessRuntime({
+            db,
+            runtimeTests: composeDisabledOwnerRuntimeTests(),
+          }).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
           repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
         }),
@@ -223,7 +224,7 @@ describeEachProvider(
       createFusion(
         { skillId: h.skillId, memoryIds: [h.memoryId], intent: 'tidy up' },
         h.deps,
-        resourceScopeAuthority(h.db, adminActor),
+        resourceScopeAuthority(adminActor),
         'api',
       )
 

@@ -11,7 +11,6 @@ import {
 import {
   HistoryCatalogCache,
   postgresqlCatalogLoader,
-  supportedPostgresqlMajors,
 } from '@/platform/persistence/schema/history/catalog'
 import {
   SchemaHistoryError,
@@ -61,18 +60,7 @@ export function persistencePostgresqlCatalogs() {
     ),
   ))
 }
-export function persistencePostgresqlMajors(): readonly number[] {
-  const catalogs = persistencePostgresqlCatalogs()
-  // A major is supported only when every embedded version has its catalog.
-  return supportedPostgresqlMajors(catalogs).filter((major) =>
-    persistenceHistory().every((version) =>
-      catalogs.some(
-        (artifact) =>
-          artifact.planDigest === version.postgresql.digest && artifact.postgresqlMajor === major,
-      ),
-    ),
-  )
-}
+
 function getPostgresqlCatalogLoader(): ReturnType<typeof postgresqlCatalogLoader> {
   return (cachedPostgresqlLoader ??= postgresqlCatalogLoader(persistencePostgresqlCatalogs()))
 }

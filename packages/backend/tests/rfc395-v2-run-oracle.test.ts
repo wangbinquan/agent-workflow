@@ -5,7 +5,6 @@ import {
   encodeCanonicalRunSlot,
   decodeCanonicalRunSlot,
 } from '@/modules/task-execution/domain/runSelection/slotKey'
-import { decodeSyntheticOwner } from '@/modules/task-execution/domain/runSelection/syntheticOwner'
 import { createRunSelectionOracleSnapshot } from '@/modules/task-execution/infrastructure/migration/oracle/snapshot'
 import { oracleRow } from '@/modules/task-execution/infrastructure/migration/run/source'
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
@@ -96,12 +95,13 @@ describeV2Providers(
               })
               expect(target.slot_key).toBe(key)
               if (slot.kind === 'synthetic')
-                expect(decodeSyntheticOwner(String(target.synthetic_owner))).toEqual(slot.owner)
+                expect(target.synthetic_owner).toBe(
+                  JSON.stringify(['so1', slot.owner.kind, slot.owner.id]),
+                )
               if (slot.kind === 'workgroup-host')
-                expect(decodeSyntheticOwner(String(target.synthetic_owner))).toEqual({
-                  kind: 'task',
-                  id: String(source.values.task_id),
-                })
+                expect(target.synthetic_owner).toBe(
+                  JSON.stringify(['so1', 'task', source.values.task_id]),
+                )
             }
             expect(
               [...new Set([...expectedSlots.values()].map(({ slot }) => slot.kind))].sort(),

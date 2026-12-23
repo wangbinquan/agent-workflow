@@ -17,15 +17,20 @@ import { eq } from 'drizzle-orm'
 //
 // ② awaiting_human 成因链（用户实报困惑：wrap-up 停机被「等待回答」文案误导）：
 //    引擎在返回 awaiting_human 前把 outcome.reason 写进 workgroup_task_state.
-//    pause_reason（RFC-217 T2 出 JSON 槽，setPauseReason 单列写）；房间 API 经
-//    resolveRoomPauseReason 输出——读方门槛：仅任务当前停在 awaiting_human 时
-//    非 null，陈值永不外泄（列因此无需清理）。
+//    pause_reason（RFC-217 T2 出 JSON 槽，setPauseReason 单列写）；房间查询
+//    （`createWorkgroupTaskRoomQueries().room`）输出它——读方门槛：仅任务当前停在
+//    awaiting_human 时非 null，陈值永不外泄（列因此无需清理）。
 
 import { taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
-import type { WorkgroupAssignment, WorkgroupRuntimeConfig } from '@agent-workflow/shared'
+import {
+  decodeTaskWorkgroupConfig,
+  type TaskStatus,
+  type WorkgroupAssignment,
+  type WorkgroupRuntimeConfig,
+} from '@agent-workflow/shared'
 import { describeEachProvider } from './helpers/eachProvider'
 // RFC-359 W4-D19c-tail：判据改指两个 provider 真正在跑的那份（中立驱动）；
 // 夹具经 `wakeSnapshotOf` 翻成它要的 (snapshot, inflight)，断言原样保留。
@@ -37,7 +42,12 @@ import { wakeSnapshotOf, type LegacyWakeInput as WakeInput } from './helpers/wor
 // RFC-359 W4-D19c-tail：「只读成员」判据（edit 与 write 均显式 deny）合一后住在中立的
 // 回合持久化里，由它算出 `memberAgents[].readonly` 交给驱动。
 import { readonlyPermission as isReadonlyAgentPermission } from '@/modules/task-execution/infrastructure/workgroupTurnsPersistence'
-import { resolveRoomPauseReason } from '../src/modules/task-execution/inbound/http/workgroupTaskRoutes'
+import type {
+  WorkgroupOperationContext,
+  WorkgroupTaskRoomSession,
+  WorkgroupTaskRoomTaskParticipantInTx,
+} from '@/modules/task-execution/application/ports/workgroupTaskRoom'
+import { createWorkgroupTaskRoomQueries } from '@/modules/task-execution/application/workgroup/taskRoomQueries'
 import { loadWorkgroupTaskState, setPauseReason } from './helpers/legacyWorkgroupState'
 /** 旧夹具形状 → 中立驱动的两参调用（RFC-359 W4-D19c-tail）。 */
 async function deriveWake(input: WakeInput) {
@@ -255,23 +265,55 @@ describe('fc 新认领跳过只读成员（2026-07-21 ROLE-MISROUTE 回归）', 
 })
 
 // ---------------------------------------------------------------------------
-// ② resolveRoomPauseReason —— 读方门槛矩阵
+// ② 房间响应的 pauseReason —— 读方门槛矩阵
 // ---------------------------------------------------------------------------
 
-describe('resolveRoomPauseReason — 仅 awaiting_human 时外泄，陈值屏蔽', () => {
-  test('awaiting_human + 有值 ⇒ reason', () => {
-    expect(resolveRoomPauseReason('awaiting_human', 'max-rounds-wrapup')).toBe('max-rounds-wrapup')
+/** What the room answers for a task in `status` whose state row still holds `stored` (its reads are doubles). */
+async function roomPauseReason(status: TaskStatus, stored: string | null): Promise<unknown> {
+  const room = {
+    loadState: async () => ({
+      gateStatus: 'idle',
+      gateSummary: null,
+      gateRejectedComment: null,
+      pauseReason: stored,
+      dw: null,
+    }),
+    listMessages: async () => [],
+    listAssignmentsOrdered: async () => [],
+  } as unknown as WorkgroupTaskRoomSession
+  const participant = {
+    loadVisible: async () => ({
+      id: 't1',
+      subject: { kind: 'workgroup', sourceId: 'wg1' },
+      status,
+      workgroupConfig: decodeTaskWorkgroupConfig(JSON.stringify(fcCfg())),
+    }),
+    listHostRuns: async () => [],
+    loadClarifyProjection: async () => ({ askingNodeRunIds: [], stopDirectives: [] }),
+  } as unknown as WorkgroupTaskRoomTaskParticipantInTx
+  const answer = await createWorkgroupTaskRoomQueries((body) => body(room, participant)).room(
+    { user: { id: 'u1' } } as unknown as WorkgroupOperationContext,
+    { taskId: 't1' },
+  )
+  const projection = JSON.parse(answer.body) as { taskStatus: unknown; pauseReason: unknown }
+  expect(projection.taskStatus).toBe(status)
+  return projection.pauseReason
+}
+
+describe('房间响应的 pauseReason — 仅 awaiting_human 时外泄，陈值屏蔽', () => {
+  test('awaiting_human + 有值 ⇒ reason', async () => {
+    expect(await roomPauseReason('awaiting_human', 'max-rounds-wrapup')).toBe('max-rounds-wrapup')
   })
 
-  test('非 awaiting_human ⇒ 恒 null（陈值屏蔽——running/done/interrupted 全覆盖）', () => {
-    for (const st of ['running', 'done', 'failed', 'interrupted', 'awaiting_review']) {
-      expect(resolveRoomPauseReason(st, 'max-rounds-wrapup')).toBeNull()
+  test('非 awaiting_human ⇒ 恒 null（陈值屏蔽——running/done/interrupted 全覆盖）', async () => {
+    for (const st of ['running', 'done', 'failed', 'interrupted', 'awaiting_review'] as const) {
+      expect(await roomPauseReason(st, 'max-rounds-wrapup')).toBeNull()
     }
   })
 
-  test('列空 / 空串 ⇒ null', () => {
-    expect(resolveRoomPauseReason('awaiting_human', null)).toBeNull()
-    expect(resolveRoomPauseReason('awaiting_human', '')).toBeNull()
+  test('列空 / 空串 ⇒ null', async () => {
+    expect(await roomPauseReason('awaiting_human', null)).toBeNull()
+    expect(await roomPauseReason('awaiting_human', '')).toBeNull()
   })
 })
 

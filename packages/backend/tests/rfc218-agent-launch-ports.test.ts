@@ -57,7 +57,7 @@ import {
 } from './helpers/integrationTriggerResourceBinding'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { createUser } from './helpers/userFixture'
-import { buildWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/legacy/workflow.validator'
+import { loadWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/legacy/workflow.validator'
 import { validateWorkflowDef } from '../src/modules/resource-catalog/domain/workflowValidator'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createAgent } from './helpers/model/resourceWrites'
@@ -199,7 +199,7 @@ describe('B1/B2 — host snapshot shapes', () => {
         target: { nodeId: AGENT_HOST_AGENT_NODE_ID, portName: 'style_guide' },
       },
     ])
-    const ctx = await buildWorkflowValidationContext(db)
+    const ctx = await loadWorkflowValidationContext(db)
     expect(validateWorkflowDef(def, ctx).ok).toBe(true)
   }, 30_000)
 

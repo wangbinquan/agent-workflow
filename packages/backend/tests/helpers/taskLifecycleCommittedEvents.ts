@@ -16,16 +16,14 @@ import {
   decodeTaskLifecycleCommittedEvent,
   TASK_LIFECYCLE_COMMITTED_EVENT_TYPES,
 } from '@/modules/task-execution/domain/taskLifecycleCommittedEvent'
-import { createDatabaseTaskLifecycleWsProjector } from '@/modules/task-execution/composition/committedEvents'
+import { createDatabaseTaskLifecycleWsProjector } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import { createAfterCommitEventPump } from '@/platform/events/committed/afterCommitEventPump'
 import { combineCommittedEventCodecRegistries } from '@/platform/events/committed/dispatcherWorker'
 import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import { createCommittedEventDeliveryPersistence } from '@/platform/events/committed/deliveryPersistence'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import type {
-  TaskRealtimeTopic,
-  TasksListRealtimeTopic,
-} from '@/modules/task-execution/composition'
+import type { TasksListRealtimeTopic } from '@/modules/task-execution/composition'
+import type { TaskRealtimeTopic } from '@/modules/task-execution/infrastructure/realtimeTopics'
 import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './realtimeTopics'
 
 export interface TaskLifecycleAfterCommitTestCallbacks {

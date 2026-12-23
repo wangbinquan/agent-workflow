@@ -58,7 +58,6 @@ describe('RFC-612 —— source-control 组合层里的两份实现归 infrastru
     expect(specifiers(groups)).not.toContain('../infrastructure/local/repositoryMirrorCache')
     const root = specifiers(SC + 'composition.ts')
     expect(root).toContain('./infrastructure/cachedRepositoryOperations')
-    expect(root).toContain('./infrastructure/repositoryUrlImport')
     expect(root).not.toContain('./composition/cachedRepositoryOperations')
   })
 

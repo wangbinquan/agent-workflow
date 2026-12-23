@@ -11,11 +11,9 @@ import {
   buildPostgresqlSchemaPlan,
   renderPostgresqlBaselineSql,
 } from '@/platform/persistence/migration/legacy/postgresqlSchema'
-import {
-  canonicalSchemaJson,
-  RFC349_ARCHIVE_THEN_OMIT_TABLES,
-} from '@/platform/persistence/schemaContract'
+import { canonicalSchemaJson } from '@/platform/persistence/schemaContract'
 import { buildFrozenEpoch1LogicalSchemaContract as buildLogicalSchemaContract } from '@/platform/persistence/migration/epoch1/contract'
+import { ARCHIVE_ONLY_TABLES } from './helpers/archiveOnlyTables'
 
 // Slowest case took 3.38 s on CI run 40433510287 including hooks (2.80 s before RFC-395 II-b); allow 20 s.
 
@@ -71,7 +69,7 @@ describe('RFC-349 PostgreSQL schema projection', () => {
 
   test('omits exactly the six approved legacy tables', () => {
     const sql = renderPostgresqlBaselineSql(buildPostgresqlSchemaPlan(buildLogicalSchemaContract()))
-    for (const table of RFC349_ARCHIVE_THEN_OMIT_TABLES) {
+    for (const table of ARCHIVE_ONLY_TABLES) {
       expect(sql).not.toContain(`CREATE TABLE "agent_workflow"."${table}"`)
     }
     expect(sql).toContain('CREATE TABLE "agent_workflow"."tasks"')

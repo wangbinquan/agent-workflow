@@ -31,10 +31,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { WORKSPACE_PRUNING_LEASE_MS } from '@/modules/task-execution/domain/taskWorkspacePrunePlan'
 import { workspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
 import { getTask } from './helpers/taskDetailRead'
-import {
-  snapshotRefName,
-  snapshotRefPrefix,
-} from '../src/modules/source-control/infrastructure/local/gitRepository'
+import { snapshotRefName } from './helpers/legacyStashSnapshot'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 
 const ulid = monotonicFactory()
@@ -148,7 +145,7 @@ describeEachProvider('RFC-300 workspace pruning', (harness) => {
         const refs = await runGit(task.repo, [
           'for-each-ref',
           '--format=%(refname)',
-          snapshotRefPrefix(task.id),
+          task.snapshotRef,
         ])
         expect(refs.stdout.trim()).toBe('')
         expect((await rowOf(task.id)).workspacePrunedAt).toBe(200)
@@ -293,7 +290,7 @@ describeEachProvider('RFC-300 workspace pruning', (harness) => {
         const refs = await runGit(repo.source, [
           'for-each-ref',
           '--format=%(refname)',
-          snapshotRefPrefix(id),
+          repo.snapshotRef,
         ])
         expect(refs.stdout).not.toContain(repo.snapshotRef)
       }
@@ -330,13 +327,7 @@ describeEachProvider('RFC-300 workspace pruning', (harness) => {
       ).toBe(0)
       expect(existsSync(task.worktree)).toBe(false)
       expect(
-        (
-          await runGit(task.repo, [
-            'for-each-ref',
-            '--format=%(refname)',
-            snapshotRefPrefix(task.id),
-          ])
-        ).stdout,
+        (await runGit(task.repo, ['for-each-ref', '--format=%(refname)', task.snapshotRef])).stdout,
       ).toContain(task.snapshotRef)
 
       // The generic GC's legacy missing-directory healer must not steal this
@@ -352,13 +343,7 @@ describeEachProvider('RFC-300 workspace pruning', (harness) => {
       expect(generic.scanned).toBe(0)
       expect((await rowOf(task.id)).workspacePrunedAt).toBeNull()
       expect(
-        (
-          await runGit(task.repo, [
-            'for-each-ref',
-            '--format=%(refname)',
-            snapshotRefPrefix(task.id),
-          ])
-        ).stdout,
+        (await runGit(task.repo, ['for-each-ref', '--format=%(refname)', task.snapshotRef])).stdout,
       ).toContain(task.snapshotRef)
 
       expect(
@@ -366,11 +351,7 @@ describeEachProvider('RFC-300 workspace pruning', (harness) => {
       ).toBeUndefined()
       expect(
         (
-          await runGit(task.repo, [
-            'for-each-ref',
-            '--format=%(refname)',
-            snapshotRefPrefix(task.id),
-          ])
+          await runGit(task.repo, ['for-each-ref', '--format=%(refname)', task.snapshotRef])
         ).stdout.trim(),
       ).toBe('')
       expect((await rowOf(task.id)).workspacePrunedAt).toBe(212)

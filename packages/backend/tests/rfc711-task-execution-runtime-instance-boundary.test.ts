@@ -91,8 +91,6 @@ const EXPORTS: ReadonlyMap<string, readonly string[]> = new Map([
       'EnsureDepsInput',
       'ScriptDepsBuilds',
       'ScriptDepsEnv',
-      'ScriptDepsInstallError',
-      'collectScriptDepsEnvs',
       BUILDS_FACTORY,
       'ensureScriptDepsEnv',
       'scriptEnvsRoot',

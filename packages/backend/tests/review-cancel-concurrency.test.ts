@@ -2,8 +2,8 @@ import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBin
 import {
   databaseContentText,
   contentRowColumns,
-  inlineContentColumns,
 } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { legacyContentRef } from '@/platform/content/contentRef'
 
@@ -66,10 +66,8 @@ import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { attachTestTaskRuntime } from './helpers/taskRuntimeRegistry'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { createHumanGateTerminalSweepCommand } from '../src/modules/collaboration/infrastructure/humanGateTerminalSweep'
-import type {
-  TaskRealtimeTopic,
-  TasksListRealtimeTopic,
-} from '../src/modules/task-execution/composition'
+import type { TasksListRealtimeTopic } from '../src/modules/task-execution/composition'
+import type { TaskRealtimeTopic } from '../src/modules/task-execution/infrastructure/realtimeTopics'
 import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 import { drainCommittedEventDeliveriesForTests } from './helpers/committedEventHarness'

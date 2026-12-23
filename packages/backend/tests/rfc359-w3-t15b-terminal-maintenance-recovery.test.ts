@@ -28,10 +28,12 @@ import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeWorkspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
-import { createTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/providerRuntime'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createFileTaskArchiveContent } from '@/modules/task-execution/composition/taskArchiveMaintenance'
+import {
+  createDrizzleTaskArchiveMaintenanceCommand,
+  createFileTaskArchiveContent,
+} from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 const NOW = 1_788_278_400_000
@@ -106,7 +108,7 @@ describeEachProvider('RFC-359 W3-T15-B —— 归档恢复（archive.recover）'
       mkdirSync(join(dirs.archiveDir, `.tmp-${gone}`, 'db'), { recursive: true })
       writeFileSync(join(dirs.archiveDir, `.tmp-${gone}`, 'manifest.json'), '{}', 'utf-8')
 
-      const recovered = await createTaskArchiveMaintenanceCommand(
+      const recovered = await createDrizzleTaskArchiveMaintenanceCommand(
         db,
         o2Ports(db).collaborationReads.archive,
         o2Ports(db).recoveryEvents,
@@ -155,7 +157,7 @@ describeEachProvider('RFC-359 W3-T15-B —— 归档恢复（archive.recover）'
       mkdirSync(join(dirs.archiveDir, `.tmp-${taskId}`, 'db'), { recursive: true })
       writeFileSync(join(dirs.archiveDir, `.tmp-${taskId}`, 'manifest.json'), '{}', 'utf-8')
 
-      const recovered = await createTaskArchiveMaintenanceCommand(
+      const recovered = await createDrizzleTaskArchiveMaintenanceCommand(
         db,
         o2Ports(db).collaborationReads.archive,
         o2Ports(db).recoveryEvents,

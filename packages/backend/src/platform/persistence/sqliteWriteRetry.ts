@@ -25,7 +25,6 @@ export interface RetrySqliteWriteOptions {
 
 interface ErrorLike {
   code?: unknown
-  message?: unknown
   cause?: unknown
 }
 
@@ -64,25 +63,6 @@ export function retryableSqliteWriteErrorCode(error: unknown): string | undefine
     }
   }
   return undefined
-}
-
-/**
- * A diagnostic that prefers the coded SQLite cause. Drizzle wrapper
- * messages may contain the full SQL and bound values, so callers should mask
- * and cap this string before logging or persistence.
- */
-export function sqliteWriteDiagnostic(error: unknown): string {
-  for (const candidate of errorChain(error)) {
-    const code = sqliteCode(candidate)
-    if (code === undefined) continue
-    const message =
-      typeof candidate.message === 'string' && candidate.message.length > 0
-        ? candidate.message
-        : 'SQLite write failed'
-    return `[${code}] ${message}`
-  }
-  if (error instanceof Error) return error.message
-  return String(error)
 }
 
 export async function retrySqliteWrite<T>(

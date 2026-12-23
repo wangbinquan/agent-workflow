@@ -39,10 +39,7 @@ import {
 import { codeHostEventCatalogJson } from '../src/modules/integration/public/events'
 import { composeTaskSourceTermination } from '../src/modules/task-execution/composition/sourceTermination'
 import { mountWebhookIngressRoutes } from '../src/modules/integration/inbound/http/webhookIngressRoutes'
-import {
-  createWebhookDispatcher,
-  renderedLaunchPayload,
-} from '../src/modules/integration/application/webhookDispatch'
+import { createWebhookDispatcher } from '../src/modules/integration/application/webhookDispatch'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { composeEventCenter, standaloneEventCenterSelections } from './helpers/eventCenter'
 import {
@@ -159,7 +156,8 @@ async function seedFixture(providerHarness: ProviderHarness) {
     terminalControl,
     launch: async (actor, rendered, invoker) => {
       if (invoker.type !== 'event') throw new Error('expected Event Center invoker')
-      const renderedName = (renderedLaunchPayload(rendered) as never as { name: string }).name
+      if (rendered.kind === 'digital-employee') throw new Error('expected a task launch')
+      const renderedName = rendered.payload.name
       if (failLaunchNames.has(renderedName))
         throw new Error(`fixture launch failed: ${renderedName}`)
       if (accountFailLaunchNames.has(renderedName) || accountFailLaunchNames.has('*'))

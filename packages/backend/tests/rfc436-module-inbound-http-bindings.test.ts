@@ -13,7 +13,6 @@
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -40,6 +39,7 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
+import { routeDeclaration } from './helpers/routeDeclarations'
 import { createUser } from './helpers/userFixture'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -299,11 +299,11 @@ describeEachProviderHttpApplication(
         .catch(() => null)) as { code?: string } | null
       expect(visibleBody?.code).not.toBe('employee-case-not-found')
 
-      const activity = lookupRouteMeta('POST', '/api/employee-cases/worker/run-one')
+      const activity = routeDeclaration('POST', '/api/employee-cases/worker/run-one')
       expect(activity?.permissions).toEqual(['development-missions:retry'])
       expect(activity?.tokenAccess).toBe('never')
       expect(activity?.executionGroup).toBe('digital-employee')
-      expect(lookupRouteMeta('GET', '/api/employee-cases/:caseId/design')).toBeDefined()
+      expect(routeDeclaration('GET', '/api/employee-cases/:caseId/design')).toBeDefined()
       const anonymous = await app.request('/api/employee-cases/worker/run-one', { method: 'POST' })
       expect(anonymous.status).toBe(401)
     })

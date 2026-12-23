@@ -40,9 +40,7 @@ export { createResourceCatalogMaintenanceJobHandlers } from './application/maint
 // bootstrap builds each application's MCP and plugin coordinator with this factory.
 export {
   composeMcpProbeOperations,
-  createMcpProbeEnvironment,
   type McpProbeEnvironment,
-  type McpProbeOptions,
 } from './composition/mcpProbeOperations'
 export { createResourceOperationCoordinator } from './composition/resourceOperationCoordinators'
 export { getProbeByMcpId } from './application/mcps/probeRecords'
@@ -81,7 +79,6 @@ export {
   createMcpRuntimeTestsRealtimeTopic,
   createWorkflowsRealtimeTopic,
   createWorkgroupsRealtimeTopic,
-  type McpRuntimeTestsRealtimeTopic,
   type WorkflowsRealtimeTopic,
   type WorkgroupsRealtimeTopic,
 } from './infrastructure/realtimeTopics'

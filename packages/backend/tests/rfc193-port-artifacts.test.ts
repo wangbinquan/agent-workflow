@@ -6,7 +6,7 @@
 // review 死锁）。本文件锁定根治的第一环：runner 校验窗口（节点 iso 存活的
 // 唯一可靠时刻）把文件内容以原始字节归档 + content 规范化为 repo0 相对。
 //
-//  - 模块层：archivePortArtifacts / readPortArtifact / encodePortSegment 的
+//  - 模块层：composePortArtifactOperations 的归档与读取、encodePortSegment 的
 //    字节保真、截断注警、containment、回退链契约。
 //  - 端到端层（真 git worktree + mock opencode + runTask，含 RFC-130 iso）：
 //    归档引用落库、content 规范化（./ 前缀、绝对路径清洗）、两阶段无孤儿
@@ -44,8 +44,8 @@ import {
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import {
-  archivePortArtifacts,
-  readPortArtifact,
+  composePortArtifactOperations,
+  createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
 import {
   encodePortSegment,
@@ -62,6 +62,10 @@ import { canonicalizeWorkflowAgentIds } from './helpers/canonicalWorkflowFixture
 import { wsRef } from './helpers/workspaceRefs'
 
 const ulid = monotonicFactory()
+
+/** The operations a local daemon runs with (bootstrap/standalone.ts). */
+const portArtifacts = (home: string) =>
+  composePortArtifactOperations(createFilePortArtifactContent(home))
 
 // ---------------------------------------------------------------------------
 // 模块层
@@ -88,30 +92,32 @@ describe('RFC-193 encodePortSegment / toContainerRelative', () => {
   })
 })
 
-describe('RFC-193 archivePortArtifacts (module)', () => {
+describe('RFC-193 port artifact archive (module)', () => {
   let home: string
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'aw-rfc193-mod-'))
   })
   afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-  function src(rel: string, content: string | Buffer): string {
+  function src(rel: string, content: string | Buffer): void {
     const abs = join(home, 'wt', rel)
     mkdirSync(join(abs, '..'), { recursive: true })
     writeFileSync(abs, content)
-    return abs
   }
 
-  test('text file archived byte-identical; archiveJson shape; roster returned', () => {
-    const abs = src('report.md', '# hello 世界\n')
-    const res = archivePortArtifacts({
-      appHome: home,
+  test('text file archived byte-identical; archiveJson shape; roster returned', async () => {
+    src('report.md', '# hello 世界\n')
+    const res = await portArtifacts(home).archive({
       taskId: 't1',
       nodeRunId: 'r1',
       portName: 'doc',
-      items: [{ sourceAbs: abs, sourcePath: 'report.md' }],
+      items: [
+        {
+          source: { workspaceRef: join(home, 'wt'), relativePath: 'report.md' },
+          sourcePath: 'report.md',
+        },
+      ],
       mountPath: '',
-      worktreeRootAbs: join(home, 'wt'),
     })
     const parsed = parseArchiveJson(res.archiveJson)
     expect(parsed).not.toBeNull()
@@ -125,35 +131,41 @@ describe('RFC-193 archivePortArtifacts (module)', () => {
     expect(res.portFilePaths).toEqual(['report.md'])
   })
 
-  test('binary bytes survive round-trip untouched (case 3c core)', () => {
+  test('binary bytes survive round-trip untouched (case 3c core)', async () => {
     // PNG magic + a 0x00 and invalid-UTF-8 continuation bytes — a utf8
     // decode+re-encode would mangle these.
     const bin = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x80])
-    const abs = src('img.png', bin)
-    const res = archivePortArtifacts({
-      appHome: home,
+    src('img.png', bin)
+    const res = await portArtifacts(home).archive({
       taskId: 't1',
       nodeRunId: 'r1',
       portName: 'img',
-      items: [{ sourceAbs: abs, sourcePath: 'img.png' }],
+      items: [
+        {
+          source: { workspaceRef: join(home, 'wt'), relativePath: 'img.png' },
+          sourcePath: 'img.png',
+        },
+      ],
       mountPath: '',
-      worktreeRootAbs: join(home, 'wt'),
     })
     const it = parseArchiveJson(res.archiveJson)!.items[0]!
     expect(Buffer.compare(readFileSync(join(home, it.file!)), bin)).toBe(0)
   })
 
-  test('oversized TEXT: truncated copy + visible notice appended (case 3)', () => {
+  test('oversized TEXT: truncated copy + visible notice appended (case 3)', async () => {
     const big = 'x'.repeat(WORKTREE_FILE_MAX_BYTES + 100)
-    const abs = src('big.md', big)
-    const res = archivePortArtifacts({
-      appHome: home,
+    src('big.md', big)
+    const res = await portArtifacts(home).archive({
       taskId: 't1',
       nodeRunId: 'r1',
       portName: 'doc',
-      items: [{ sourceAbs: abs, sourcePath: 'big.md' }],
+      items: [
+        {
+          source: { workspaceRef: join(home, 'wt'), relativePath: 'big.md' },
+          sourcePath: 'big.md',
+        },
+      ],
       mountPath: '',
-      worktreeRootAbs: join(home, 'wt'),
     })
     const it = parseArchiveJson(res.archiveJson)!.items[0]!
     expect(it.truncated).toBe(true)
@@ -163,34 +175,40 @@ describe('RFC-193 archivePortArtifacts (module)', () => {
     expect(stored.length).toBeGreaterThan(WORKTREE_FILE_MAX_BYTES)
   })
 
-  test('oversized BINARY: metadata only, no corrupt copy (case 3c/D12)', () => {
+  test('oversized BINARY: metadata only, no corrupt copy (case 3c/D12)', async () => {
     const big = Buffer.alloc(WORKTREE_FILE_MAX_BYTES + 10)
     big[0] = 0 // NUL in首 8KB ⇒ binary
-    const abs = src('big.bin', big)
-    const res = archivePortArtifacts({
-      appHome: home,
+    src('big.bin', big)
+    const res = await portArtifacts(home).archive({
       taskId: 't1',
       nodeRunId: 'r1',
       portName: 'blob',
-      items: [{ sourceAbs: abs, sourcePath: 'big.bin' }],
+      items: [
+        {
+          source: { workspaceRef: join(home, 'wt'), relativePath: 'big.bin' },
+          sourcePath: 'big.bin',
+        },
+      ],
       mountPath: '',
-      worktreeRootAbs: join(home, 'wt'),
     })
     const it = parseArchiveJson(res.archiveJson)!.items[0]!
     expect(it.file).toBeNull()
     expect(it.truncated).toBe(true)
   })
 
-  test('hostile portName stays inside the nodeRun archive root (case 3d)', () => {
-    const abs = src('a.md', 'A')
-    const res = archivePortArtifacts({
-      appHome: home,
+  test('hostile portName stays inside the nodeRun archive root (case 3d)', async () => {
+    src('a.md', 'A')
+    const res = await portArtifacts(home).archive({
       taskId: 't1',
       nodeRunId: 'r1',
       portName: '../evil',
-      items: [{ sourceAbs: abs, sourcePath: 'a.md' }],
+      items: [
+        {
+          source: { workspaceRef: join(home, 'wt'), relativePath: 'a.md' },
+          sourcePath: 'a.md',
+        },
+      ],
       mountPath: '',
-      worktreeRootAbs: join(home, 'wt'),
     })
     const it = parseArchiveJson(res.archiveJson)!.items[0]!
     const rootAbs = resolve(home, portArchiveRootRel('t1', 'r1'))
@@ -198,16 +216,19 @@ describe('RFC-193 archivePortArtifacts (module)', () => {
     expect(existsSync(join(home, it.file!))).toBe(true)
   })
 
-  test('multi-repo: archive path is container-relative (case 3f archive face)', () => {
-    const abs = src('report.md', 'A')
-    const res = archivePortArtifacts({
-      appHome: home,
+  test('multi-repo: archive path is container-relative (case 3f archive face)', async () => {
+    src('report.md', 'A')
+    const res = await portArtifacts(home).archive({
       taskId: 't1',
       nodeRunId: 'r1',
       portName: 'doc',
-      items: [{ sourceAbs: abs, sourcePath: 'report.md' }],
+      items: [
+        {
+          source: { workspaceRef: join(home, 'wt'), relativePath: 'report.md' },
+          sourcePath: 'report.md',
+        },
+      ],
       mountPath: 'repoA',
-      worktreeRootAbs: join(home, 'wt'),
     })
     expect(parseArchiveJson(res.archiveJson)!.items[0]!.path).toBe('repoA/report.md')
     // roster stays repo0-relative (feeds repo0's snapshot force-include).
@@ -215,83 +236,82 @@ describe('RFC-193 archivePortArtifacts (module)', () => {
   })
 })
 
-describe('RFC-193 readPortArtifact (module — fallback chain, case 6 core)', () => {
+describe('RFC-193 port artifact read (module — fallback chain, case 6 core)', () => {
   let home: string
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'aw-rfc193-read-'))
   })
   afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-  test('archive hit wins; worktree not consulted', () => {
+  test('archive hit wins; worktree not consulted', async () => {
     const abs = join(home, 'wt', 'r.md')
     mkdirSync(join(home, 'wt'), { recursive: true })
     writeFileSync(abs, 'WORKTREE OLD')
-    const arch = archivePortArtifacts({
-      appHome: home,
+    const arch = await portArtifacts(home).archive({
       taskId: 't1',
       nodeRunId: 'r1',
       portName: 'doc',
-      items: [{ sourceAbs: abs, sourcePath: 'r.md' }],
+      items: [
+        {
+          source: { workspaceRef: join(home, 'wt'), relativePath: 'r.md' },
+          sourcePath: 'r.md',
+        },
+      ],
       mountPath: '',
-      worktreeRootAbs: join(home, 'wt'),
     })
     writeFileSync(abs, 'WORKTREE NEW') // diverge after emit
-    const read = readPortArtifact({
-      appHome: home,
+    const read = await portArtifacts(home).read({
       taskId: 't1',
       archiveJson: arch.archiveJson,
       content: 'r.md',
       kind: 'path<md>',
-      fallbackWorktreeRoot: wsRef(join(home, 'wt')),
+      fallbackWorkspaceRef: wsRef(join(home, 'wt')),
     })
     expect(read.items[0]!.source).toBe('archive')
     expect(read.items[0]!.body).toBe('WORKTREE OLD')
   })
 
-  test('legacy row (archiveJson null): pathish content read from fallback root', () => {
+  test('legacy row (archiveJson null): pathish content read from fallback root', async () => {
     mkdirSync(join(home, 'scope', 'sub'), { recursive: true })
     writeFileSync(join(home, 'scope', 'sub', 'a.md'), 'FROM SCOPE')
-    const read = readPortArtifact({
-      appHome: home,
+    const read = await portArtifacts(home).read({
       taskId: 't1',
       archiveJson: null,
       content: 'sub/a.md',
       kind: 'path<md>',
-      fallbackWorktreeRoot: wsRef(join(home, 'scope')),
+      fallbackWorkspaceRef: wsRef(join(home, 'scope')),
     })
     expect(read.items[0]!.source).toBe('worktree')
     expect(read.items[0]!.body).toBe('FROM SCOPE')
   })
 
-  test('legacy list row: one item per line, each independently resolved', () => {
+  test('legacy list row: one item per line, each independently resolved', async () => {
     mkdirSync(join(home, 'scope'), { recursive: true })
     writeFileSync(join(home, 'scope', 'a.md'), 'A')
-    const read = readPortArtifact({
-      appHome: home,
+    const read = await portArtifacts(home).read({
       taskId: 't1',
       archiveJson: null,
       content: 'a.md\nmissing.md',
       kind: 'list<path<md>>',
-      fallbackWorktreeRoot: wsRef(join(home, 'scope')),
+      fallbackWorkspaceRef: wsRef(join(home, 'scope')),
     })
     expect(read.items.map((i) => i.source)).toEqual(['worktree', 'missing'])
     expect(read.items[0]!.body).toBe('A')
   })
 
-  test('non-pathish kind: content IS the body (no disk access)', () => {
-    const read = readPortArtifact({
-      appHome: home,
+  test('non-pathish kind: content IS the body (no disk access)', async () => {
+    const read = await portArtifacts(home).read({
       taskId: 't1',
       archiveJson: null,
       content: '# inline doc',
       kind: 'markdown',
-      fallbackWorktreeRoot: null,
+      fallbackWorkspaceRef: null,
     })
     expect(read.items[0]!.body).toBe('# inline doc')
     expect(read.items[0]!.source).toBe('archive')
   })
 
-  test('poisoned archive file reference (../ escape) is refused → fallback/missing', () => {
+  test('poisoned archive file reference (../ escape) is refused → fallback/missing', async () => {
     const evil = JSON.stringify({
       v: 1,
       items: [
@@ -304,28 +324,26 @@ describe('RFC-193 readPortArtifact (module — fallback chain, case 6 core)', ()
       ],
     })
     writeFileSync(join(home, 'secret'), 'TOP SECRET')
-    const read = readPortArtifact({
-      appHome: home,
+    const read = await portArtifacts(home).read({
       taskId: 't1',
       archiveJson: evil,
       content: 'a.md',
       kind: 'path<md>',
-      fallbackWorktreeRoot: null,
+      fallbackWorkspaceRef: null,
     })
     expect(read.items[0]!.source).toBe('missing')
     expect(read.items[0]!.body).not.toContain('TOP SECRET')
   })
 
-  test('legacy multi-repo fallback prefixes repos[0] dirName (impl-gate P1)', () => {
+  test('legacy multi-repo fallback prefixes repos[0] dirName (impl-gate P1)', async () => {
     mkdirSync(join(home, 'container', 'repoA', 'sub'), { recursive: true })
     writeFileSync(join(home, 'container', 'repoA', 'sub', 'a.md'), 'FROM REPO A')
-    const read = readPortArtifact({
-      appHome: home,
+    const read = await portArtifacts(home).read({
       taskId: 't1',
       archiveJson: null,
       content: 'sub/a.md', // repo0 相对（存量行形态）
       kind: 'path<md>',
-      fallbackWorktreeRoot: wsRef(join(home, 'container')),
+      fallbackWorkspaceRef: wsRef(join(home, 'container')),
       legacyRepoDirName: 'repoA',
     })
     expect(read.items[0]!.source).toBe('worktree')
@@ -333,57 +351,59 @@ describe('RFC-193 readPortArtifact (module — fallback chain, case 6 core)', ()
     expect(read.items[0]!.path).toBe('repoA/sub/a.md')
   })
 
-  test("only:'meta' reads zero bytes; only:index reads just that item (impl-gate P2)", () => {
+  test("only:'meta' reads zero bytes; only:index reads just that item (impl-gate P2)", async () => {
     const abs = join(home, 'wt', 'r.md')
     mkdirSync(join(home, 'wt'), { recursive: true })
     writeFileSync(abs, 'BODY')
-    const arch = archivePortArtifacts({
-      appHome: home,
+    const arch = await portArtifacts(home).archive({
       taskId: 't1',
       nodeRunId: 'r1',
       portName: 'doc',
-      items: [{ sourceAbs: abs, sourcePath: 'r.md' }],
+      items: [
+        {
+          source: { workspaceRef: join(home, 'wt'), relativePath: 'r.md' },
+          sourcePath: 'r.md',
+        },
+      ],
       mountPath: '',
-      worktreeRootAbs: join(home, 'wt'),
     })
-    const meta = readPortArtifact({
-      appHome: home,
+    const meta = await portArtifacts(home).read({
       taskId: 't1',
       archiveJson: arch.archiveJson,
       content: 'r.md',
       kind: 'path<md>',
-      fallbackWorktreeRoot: null,
+      fallbackWorkspaceRef: null,
       only: 'meta',
     })
     expect(meta.items[0]!.source).toBe('archive')
     expect(meta.items[0]!.bytes.length).toBe(0)
     expect(meta.items[0]!.size).toBe(4)
-    const item = readPortArtifact({
-      appHome: home,
+    const item = await portArtifacts(home).read({
       taskId: 't1',
       archiveJson: arch.archiveJson,
       content: 'r.md',
       kind: 'path<md>',
-      fallbackWorktreeRoot: null,
+      fallbackWorkspaceRef: null,
       only: 0,
     })
     expect(item.items[0]!.body).toBe('BODY')
   })
 
-  test('fallback containment refuses absolute + traversal + symlink-out paths', () => {
+  test('fallback containment refuses absolute + traversal + symlink-out paths', async () => {
     mkdirSync(join(home, 'scope'), { recursive: true })
     writeFileSync(join(home, 'outside.txt'), 'OUT')
-    const rd = (content: string) =>
-      readPortArtifact({
-        appHome: home,
-        taskId: 't1',
-        archiveJson: null,
-        content,
-        kind: 'path<md>',
-        fallbackWorktreeRoot: wsRef(join(home, 'scope')),
-      }).items[0]!
-    expect(rd('../outside.txt').source).toBe('missing')
-    expect(rd(join(home, 'outside.txt')).source).toBe('missing')
+    const rd = async (content: string) =>
+      (
+        await portArtifacts(home).read({
+          taskId: 't1',
+          archiveJson: null,
+          content,
+          kind: 'path<md>',
+          fallbackWorkspaceRef: wsRef(join(home, 'scope')),
+        })
+      ).items[0]!
+    expect((await rd('../outside.txt')).source).toBe('missing')
+    expect((await rd(join(home, 'outside.txt'))).source).toBe('missing')
   })
 })
 

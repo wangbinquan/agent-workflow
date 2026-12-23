@@ -4,7 +4,7 @@
 // ① 清单里交出的名字与端口接口在全部生产文件、用例与 e2e 里只在各自的新文件声明（`identityView` 另有 development-automation 的那一份，
 //    逐个钉住）；改名前的四个 `compose…` 名字没有声明；每个新文件恰好声明、交出清单列的名字。
 // ② 四个组合文件只声明、交出允许的装配入口，没有 if / for / while / do / switch / try / throw 语句；各自从新文件取工厂；
-//    `approvalGateway.ts` 恰好调用投影两次（两条装配各一次）；工具连接 store 从端口文件取接口、自己不声明不转出；bootstrap 从四个组合
+//    `approvalGateway.ts` 恰好调用投影一次；工具连接 store 从端口文件取接口、自己不声明不转出；bootstrap 从四个组合
 //    文件取装配入口照旧（带负对照）。
 // ③ 全部生产文件、用例与 e2e 从四个组合文件只取允许的装配入口：命名 import、type-only、默认与副作用 import、re-export、命名空间成员与
 //    动态 import 都认，带负对照。
@@ -41,7 +41,6 @@ const NEW_FILES: Readonly<
       'DevelopmentAdapterGrantReads',
       'DevelopmentAdapterConfigOperationsDeps',
       'createDevelopmentAdapterConfigOperations',
-      'DevelopmentAdapterConfigOperations',
     ],
     internal: [
       'AdapterCreateInput',
@@ -84,10 +83,7 @@ const KEPT: Readonly<Record<string, readonly string[]>> = {
     'composeDevelopmentAdapterConfigOperationsFor',
   ],
   [`${COMP}/codeHostEffects`]: ['composeDevelopmentCodeHostDelivery'],
-  [`${COMP}/approvalGateway`]: [
-    'composeApprovalGatewayRunnerFor',
-    'composeSelectedApprovalGatewayRunnerFor',
-  ],
+  [`${COMP}/approvalGateway`]: ['composeSelectedApprovalGatewayRunnerFor'],
   [`${COMP}/digitalEmployeeToolConnections`]: ['composeDevelopmentToolConnectionCatalog'],
 }
 /** The import each composition file takes its factory through (design D3). */
@@ -454,12 +450,10 @@ describe('RFC-502 ② composition 只装配', () => {
     }
   })
 
-  test('审批的两条装配各把自己的执行适配器交给同一份投影', () => {
+  test('审批的装配把按选定绑定的执行适配器交给投影', () => {
     const path = sourceOf(`${COMP}/approvalGateway`)
     const calls = callArguments(path, text(path), 'createDevelopmentApprovalGateway')
-    expect(calls).toHaveLength(2)
     expect(calls.map((args) => [args.length, args[0]!.split('(')[0]])).toEqual([
-      [1, 'createApprovalExecutionAdapter'],
       [1, 'createSelectedApprovalExecutionAdapter'],
     ])
   })

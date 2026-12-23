@@ -28,7 +28,8 @@ import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 
 import { createLogger } from '../src/platform/logging/logger'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import { admittedCommandContext } from './helpers/identityAccessAuthority'
 import { PerformanceMonotonicClock } from '../src/modules/identity-access/infrastructure/inMemoryPresence'
 import {
   admitWsIdentity,
@@ -119,8 +120,10 @@ describe('RFC-312 实现门 —— presence 计数不得因关闭时序泄漏', 
   test('handleClose 置 closing ⇒ 随后迟到的 installPresence 不再登记', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'ghost')
-    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-    const { getUserPresence } = identityAccess
+    const identityAccess = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
     const realtime = composeTestSqliteRealtimeRuntime({ db, identityAccess })
     const adapter = buildWebSocketAdapter({
       connections: createWebSocketConnections(),
@@ -140,19 +143,20 @@ describe('RFC-312 实现门 —— presence 计数不得因关闭时序泄漏', 
 
     // await 回来了，才轮到登记——此时必须是空操作，否则永远等不到第二次 close 回调。
     installPresence(ws, identity)
-    expect(getUserPresence.stateOf('ghost')).toBe('offline')
-    expect(getUserPresence.snapshot()).not.toContain('ghost')
+    expect(identityAccess.presenceQuery.snapshot()).not.toContain('ghost')
   })
 
   test('未关闭时正常登记，仍是在线（守卫没有误杀正向路径）', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'alive')
-    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-    const { getUserPresence } = identityAccess
+    const identityAccess = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
     const identity = await admitWsIdentity(identityAccess, 'alive')
     const { ws } = fakeWs(identity.actor, undefined, identity)
     installPresence(ws, identity)
-    expect(getUserPresence.stateOf('alive')).toBe('online')
+    expect(identityAccess.presenceQuery.snapshot()).toContain('alive')
   })
 })
 
@@ -186,10 +190,13 @@ describe('RFC-312 实现门 —— 系统默认授权的归因', () => {
   test('默认 grant 记 NULL、显式勾选记操作者，两条来路归因不再打架', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'admin-1', 'admin')
-    const module = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-    const context = module.contexts.fromAuthenticatedPrincipal(
+    const module = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
+    const context = await admittedCommandContext(
+      module,
       { userId: 'admin-1', source: 'session' },
-      'http',
       4_000,
     )
 
@@ -276,7 +283,10 @@ describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
     expect(granted.map((g) => g.permission)).toContain('users:presence')
     const { token } = await createSession({ db, userId: user.id })
 
-    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+    const identityAccess = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
     const identity = await admitWsIdentity(identityAccess, user.id)
     const realtime = composeTestSqliteRealtimeRuntime({ db, identityAccess })
     // RFC-647: the credential is a handle the same local adapter issued at upgrade.

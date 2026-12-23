@@ -3,7 +3,6 @@ import {
   type DevelopmentActivityOperations,
   type DevelopmentActivityWorker,
 } from '../application/activityOperations'
-export type { DevelopmentActivityWorker } from '../application/activityOperations'
 
 /**
  * 装配就是**把 worker 交进来**这一件事——一个必填的构造参数，没有第二步。

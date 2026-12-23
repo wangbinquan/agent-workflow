@@ -26,11 +26,11 @@ import {
   resolveBorrowForNode as resolveBorrowForNodeUseCase,
   resolveEntryShardKeys as resolveEntryShardKeysUseCase,
   type DispatchTaskQuestionsActor,
-  type DispatchTaskQuestionsCommittedEventIdentity,
   type DispatchTaskQuestionsDecisionArgs,
   type DispatchTaskQuestionsDecisionResult,
-  type DispatchTaskQuestionsResult,
 } from '@/modules/collaboration/application/questions/questionDispatch'
+import type { DispatchTaskQuestionsResult } from '@/modules/collaboration/domain/questionDispatchPlan'
+import type { DispatchTaskQuestionsCommittedEventIdentity } from '@/modules/collaboration/application/ports/questionDispatch'
 import type { TaskQuestionEntry } from '@/modules/collaboration/application/ports/taskQuestionBoard'
 import {
   createQuestionDispatchDependencies,

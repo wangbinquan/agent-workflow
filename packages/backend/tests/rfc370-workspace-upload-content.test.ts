@@ -1,15 +1,13 @@
 // RFC-370: retain the original upload policy and native timing while selected content waits for ACKs.
 import { wsRef } from './helpers/workspaceRefs'
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyWorkspaceUploads } from '@/modules/task-execution/composition/workspaceUploads'
-import { resolveUniqueUploadNameSync } from '@/modules/task-execution/application/workspaceUploads'
 import type { WorkspaceUploadPlan } from '@/modules/task-execution/application/ports/workspaceUploads'
 import { selectWorkspaceUploadContentFactory } from '@/modules/source-control/public/participants'
 import type { WorkspaceUploadContentFactory } from '@/modules/source-control/public/types'
-import { resolveUniqueName } from '@/modules/task-execution/infrastructure/local/nativeWorkspaceUploads'
 // RFC-527: the native entry moved to a test helper (only tests used it).
 import { applyUploadsToWorktree } from './helpers/nativeWorkspaceUploads'
 import { applyUploadsToWorktree as nativeUpload } from './helpers/nativeWorkspaceUploads'
@@ -308,31 +306,33 @@ test('explicit null/incomplete selections and incomplete bound receivers never s
   await expect(applyWorkspaceUploads(plan(), factory)).rejects.toThrow('complete content receiver')
 })
 
-test('the shared name policy preserves original probing and the 999-candidate bound', () => {
-  const calls: string[] = []
-  expect(
-    resolveUniqueUploadNameSync('report.pdf', (name) => {
-      calls.push(name)
-      return calls.length < 3
-    }),
-  ).toBe('report (2).pdf')
-  expect(calls).toEqual(['report.pdf', 'report (1).pdf', 'report (2).pdf'])
-  let count = 0
-  expect(() =>
-    resolveUniqueUploadNameSync('a.txt', () => {
-      count++
-      return true
-    }),
-  ).toThrow('after 999 attempts')
-  expect(count).toBe(1000)
+test('the name policy probes in the original order and stops after 999 candidates', async () => {
+  const content = new MemoryWorkspaceUploadContent(),
+    factory = new MemoryWorkspaceUploadFactory(content)
+  const take = (name: string) =>
+    content.entries.set(content.key('inputs', name), { kind: 'file', bytes: Uint8Array.of(1) })
+  const probed = () => content.calls.filter((call) => call.startsWith('entry:'))
+  for (const name of ['report.pdf', 'report (1).pdf']) take(name)
+  const report = plan({ files: [{ ...plan().files[0]!, filename: 'report.pdf' }] })
+  expect((await applyWorkspaceUploads(report, factory)).packedByKey.get('refs')).toEqual([
+    'inputs/report (2).pdf',
+  ])
+  expect(probed()).toEqual(
+    ['report.pdf', 'report (1).pdf', 'report (2).pdf'].map(
+      (name) => 'entry:' + content.key('inputs', name),
+    ),
+  )
+  take('a.txt')
+  for (let i = 1; i < 1000; i++) take(`a (${i}).txt`)
+  content.calls.length = 0
+  await expect(applyWorkspaceUploads(plan(), factory)).rejects.toThrow('after 999 attempts')
+  expect(probed()).toHaveLength(1000)
+  expect(content.calls.some((call) => call.startsWith('write:'))).toBe(false)
 })
 
 test('legacy native calls keep synchronous batch timing, helper identity and the same mutable Map API', async () => {
   const root = mkdtempSync(join(tmpdir(), 'aw-upload-native-'))
   try {
-    const absent = join(root, 'absent')
-    expect(resolveUniqueName(absent, 'a.txt')).toBe('a.txt')
-    expect(existsSync(absent)).toBe(false)
     expect(applyUploadsToWorktree).toBe(nativeUpload)
     const request = plan(),
       nativePlan = {

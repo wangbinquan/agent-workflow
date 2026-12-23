@@ -1,12 +1,10 @@
 import { promptPath } from '@/platform/content/locations/prompt'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { SynchronousNodeRunPromptContentEffects } from '../../application/ports/nodeRunPromptContent'
+import type { NodeRunPromptContentEffects } from '../../application/ports/nodeRunPromptContent'
 
 /** The entire native prompt receiver captures one runs namespace. */
-export function createFileNodeRunPromptContent(
-  runsDir: string,
-): SynchronousNodeRunPromptContentEffects {
+export function createFileNodeRunPromptContent(runsDir: string): NodeRunPromptContentEffects {
   return Object.freeze({
     reference(taskId: string, nodeRunId: string) {
       // Keep durable prompts outside the runner's temporary node-run directory.

@@ -9,7 +9,6 @@ import {
 import {
   taskReadColumns,
   taskReadSql,
-  taskSubjectKindSql,
   taskSubjectSqlColumns,
 } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
@@ -18,7 +17,7 @@ import { taskMembershipSubquery } from '../taskMembershipFacts'
 export async function readTaskSubjectSqlFixtures(db: PersistenceDb) {
   return rawRows<{ id: string; kind: string }>(
     db,
-    sql`SELECT t.id, ${taskSubjectKindSql(taskSubjectSqlColumns('t'))} AS kind FROM ${taskReadSql(db, 't')}`,
+    sql`SELECT t.id, ${taskSubjectSqlColumns('t').subjectKind} AS kind FROM ${taskReadSql(db, 't')}`,
   )
 }
 

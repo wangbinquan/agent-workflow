@@ -4,10 +4,10 @@
 //   ERROR [maintenance-service] maintenance worker degraded error=maintenance-worker-already-initialised
 //   ERROR [maintenance-service] maintenance worker degraded error=maintenance-worker-first-message-must-be-init
 //
-// Daemon boot starts the maintenance service and immediately pauses it until
-// the first provider session resume (cli/start.ts ->
-// createPausableDaemonRuntimeServiceBindings), so `drain` reaches the Worker
-// while `init` is still in flight. The Worker used to route every pre-ready
+// Daemon boot started the maintenance service and immediately paused it until
+// the first provider session resume (the eager service binding of the time; the
+// service now starts with that resume), so `drain` reached the Worker
+// while `init` was still in flight. The Worker used to route every pre-ready
 // frame into initialise(), which reported `already-initialised`, ran
 // closeConnection() over the connection the in-flight init was still opening
 // ("Cannot use a closed database"), and left the generation unable to answer

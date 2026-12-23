@@ -13,6 +13,8 @@ import { join, relative, resolve } from 'node:path'
 import { mcpOperationConfigHash, pluginOperationConfigHash } from '@agent-workflow/shared'
 import * as mcpRevision from '@/modules/resource-catalog/domain/mcpOperationRevision'
 import * as pluginRevision from '@/modules/resource-catalog/domain/pluginOperationRevision'
+import { mcpCatalogResource } from '@/modules/resource-catalog/infrastructure/mcpPersistence'
+import { pluginCatalogResource } from '@/modules/resource-catalog/infrastructure/pluginPersistence'
 import * as rcQueries from '@/modules/resource-catalog/public/queries'
 import { decodeZip, ZIP_LIMITS } from '@/modules/resource-catalog/domain/zipArchive'
 import { encodeZip } from '@/platform/content/zip'
@@ -211,12 +213,10 @@ describe('RFC-455 —— 修订摘要与 zip 解码的行为', () => {
     const mcpHash = mcpRevision.mcpOperationConfigHashOf(mcp)
     expect(mcpHash).toMatch(/^[0-9a-f]{64}$/)
     expect(mcpHash).toBe(await mcpOperationConfigHash(mcp))
-    expect(mcpRevision.withMcpOperationConfigHash(mcp).operationConfigHash).toBe(mcpHash)
+    expect(mcpCatalogResource(mcp).operationConfigHash).toBe(mcpHash)
     const pluginHash = pluginRevision.pluginOperationConfigHashOf(plugin)
     expect(pluginHash).toBe(await pluginOperationConfigHash(plugin))
-    expect(pluginRevision.withPluginOperationConfigHash(plugin).operationConfigHash).toBe(
-      pluginHash,
-    )
+    expect(pluginCatalogResource(plugin).operationConfigHash).toBe(pluginHash)
   })
 
   test('zip 解码：编码后解回同样的条目，拒绝路径穿越', () => {

@@ -22,8 +22,6 @@ import { ORCHESTRATOR_WORKFLOW_PORT } from './dynamicWorkflowOrchestrator'
  *  Rides the cross-engine DEFAULT_PROTOCOL_RETRY_BUDGET (here read as TOTAL
  *  attempts, not retries-after-first). */
 export const DW_MAX_GENERATE_ATTEMPTS = DEFAULT_PROTOCOL_RETRY_BUDGET
-/** Hard cap on human reject→regenerate rounds (design §8 — no infinite loop). */
-export const DW_MAX_REJECT_ROUNDS = 10
 /** node_runs.rerun_cause of orchestrator generation runs. */
 export const DW_GENERATE_CAUSE = 'dw-generate'
 /** node_runs.rerun_cause of the confirm-gate holder run (lifecycle invariant:

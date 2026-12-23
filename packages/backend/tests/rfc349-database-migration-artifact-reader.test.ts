@@ -16,9 +16,9 @@ import {
   createLegacyArchiveManifest,
   createLogicalArtifactManifest,
   createLogicalTableChunk,
+  createLogicalTableChunkSummary,
   encodeLogicalRow,
   logicalChunkPath,
-  summarizeLogicalTableChunks,
   writeDurableLogicalArtifact,
   writeLogicalArtifactManifest,
   writeLogicalTableChunk,
@@ -113,8 +113,10 @@ function fixture() {
     rows: [encodeLogicalRow(ARCHIVE, { id: 'legacy-1', value: 'preserved' })],
   })
   const chunkPath = writeLogicalTableChunk(operationRoot, archiveChunk)
-  const archiveEntry = summarizeLogicalTableChunks({ table: ARCHIVE, chunks: [archiveChunk] })
-  const activeEntry = summarizeLogicalTableChunks({ table: ACTIVE, chunks: [] })
+  const archive = createLogicalTableChunkSummary(ARCHIVE)
+  archive.add(archiveChunk)
+  const archiveEntry = archive.finish()
+  const activeEntry = createLogicalTableChunkSummary(ACTIVE).finish()
   const logical = createLogicalArtifactManifest({
     operationId: OPERATION_ID,
     sourceProvider: 'sqlite',

@@ -39,7 +39,7 @@ import {
 import { eq } from 'drizzle-orm'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { McpTransactionLifecycle } from '../mcpRepository'
-import { type PostgresqlResourceCatalogTransaction } from '../postgresql/repositorySupport'
+import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 
 import type { ResourceCatalogAccountReadsFactory } from '../../application/ports/accountReads'
 import { createWorkgroupMutationParticipant } from '../workgroupMutationParticipant'
@@ -75,7 +75,7 @@ export interface PostgresqlResourcePackagePendingName {
 }
 
 interface MutationArmInput<TMutation> {
-  readonly transaction: PostgresqlResourceCatalogTransaction
+  readonly transaction: PersistenceTx
   readonly reader: PostgresqlResourcePackageTransactionReader
   readonly context: PostgresqlResourcePackageMutationRequestContext
   readonly mutation: TMutation
@@ -847,7 +847,7 @@ function humanMappingSlug(
 }
 
 async function resolvedWorkgroupMembers(input: {
-  readonly transaction: PostgresqlResourceCatalogTransaction
+  readonly transaction: PersistenceTx
   readonly reader: PostgresqlResourcePackageTransactionReader
   readonly context: PostgresqlResourcePackageMutationRequestContext
   readonly mutation: WorkgroupPackageMutation

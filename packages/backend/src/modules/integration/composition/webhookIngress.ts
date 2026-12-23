@@ -30,8 +30,6 @@ import type { WebhookDeliverySpool } from '../application/ports/webhookDeliveryS
 import { createWebhookSpoolReplay } from '../application/webhookSpoolReplay'
 import { createLocalWebhookDeliverySpool } from '../infrastructure/local/webhookDeliverySpool'
 
-export type { WebhookDeliveryRuntime }
-
 /** RFC-712: the host-level webhook spool under the application home (the switch's source and candidate share it). */
 export function composeLocalWebhookDeliverySpool(appHome: string): WebhookDeliverySpool {
   return createLocalWebhookDeliverySpool(appHome)

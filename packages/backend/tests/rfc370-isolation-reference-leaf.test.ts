@@ -10,7 +10,9 @@ import type { WorkspaceRef } from '@/modules/source-control/public/types'
 
 test('native isolation addresses retain one shared leaf function identity', () => {
   expect(native.isoKeyOf).toBe(leaf.isoKeyOf)
-  expect(native.isoWorktreePathFor).toBe(leaf.isoWorktreePathFor)
+  // RFC-735: nobody takes the path from the native file any more, so it holds neither a copy nor a second name of it.
+  expect(typeof leaf.isoWorktreePathFor).toBe('function')
+  expect('isoWorktreePathFor' in native).toBe(false)
 })
 
 test('the real selected native reader preserves persisted generation and pre-column fallback references', async () => {

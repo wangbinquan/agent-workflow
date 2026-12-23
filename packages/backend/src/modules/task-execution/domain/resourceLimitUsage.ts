@@ -38,10 +38,6 @@ export function callHumanWaitMs(wait: CallHumanWait, now: number): number {
   return wait.accumulatedMs + (wait.openSince === null ? 0 : Math.max(0, now - wait.openSince))
 }
 
-export function parseCallHumanWait(json: string | null, now: number): number {
-  return callHumanWaitMs(decodeCallHumanWait(json), now)
-}
-
 /** Aggregate expressions are not column-decoded by every provider driver. */
 export function decodeResourceLimitTokenTotal(value: unknown): number {
   if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : 0

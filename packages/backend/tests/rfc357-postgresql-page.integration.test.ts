@@ -12,7 +12,7 @@
 
 import { describe, test } from 'bun:test'
 
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createPostgresqlTestDatabase } from './helpers/testDatabase'

@@ -38,7 +38,7 @@ import {
   staleConflictError,
 } from '@/platform/errors/domainErrors'
 import { encodeSkillToken } from '../../application/skills/skillToken'
-import type { CatalogSelectorKind } from '../../domain/resourceKinds'
+import type { IntentResourceType } from '@agent-workflow/shared'
 import type { VersionedIntentResourceChangesetPlan } from '../../public/types'
 import { loadAgentPersistenceRow } from '../agentPersistence'
 import { mcpConfigHash } from '../mcpPersistence'
@@ -63,12 +63,12 @@ import {
 import { createMcpMutationParticipant } from '../mcpMutationParticipant'
 import { createPluginMutationParticipant } from '../pluginMutationParticipant'
 
-type PlanOf<K extends CatalogSelectorKind> = Extract<
+type PlanOf<K extends IntentResourceType> = Extract<
   VersionedIntentResourceChangesetPlan,
   { readonly kind: K }
 >
-type UpdatePlanOf<K extends CatalogSelectorKind> = Extract<PlanOf<K>, { readonly action: 'update' }>
-type ReceiptOf<K extends CatalogSelectorKind> = Extract<
+type UpdatePlanOf<K extends IntentResourceType> = Extract<PlanOf<K>, { readonly action: 'update' }>
+type ReceiptOf<K extends IntentResourceType> = Extract<
   IntentResourceChangesetReceipt,
   { readonly kind: K }
 >
@@ -207,13 +207,13 @@ function workgroupReceipt(
   })
 }
 
-function notFound(kind: CatalogSelectorKind, id: string): NotFoundError {
+function notFound(kind: IntentResourceType, id: string): NotFoundError {
   return new NotFoundError(`${kind}-not-found`, `${kind} '${id}' not found`)
 }
 
 function requireOwner(
   actor: DirectAuthenticatedAuthority,
-  kind: CatalogSelectorKind,
+  kind: IntentResourceType,
   row: {
     readonly id: string
     readonly ownerUserId?: string | null

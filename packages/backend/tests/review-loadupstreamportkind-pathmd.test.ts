@@ -5,7 +5,7 @@ import { o2Ports } from './helpers/o2Closure'
 // Bug: loadUpstreamPortKind (review.ts) hand-rolled a literal
 // {markdown, markdown_file, string} recognition list that silently dropped the
 // equivalent parametric `path<md>` spelling → returned undefined →
-// dispatchReviewNode passed `kind: undefined` to resolvePortContentDetailed,
+// dispatchReviewNode passed `kind: undefined` to the port content validation,
 // which raw-passes the content through (RFC-049 PR-B removed the forgiveness
 // file-read). So the review saw "docs/design.md" as the body instead of the
 // file's content. Fix: delegate to the canonical isReviewableBodyKindString
@@ -51,7 +51,7 @@ describeEachProvider(
       db = harness.db
     })
 
-    test('path<md> port → returned (so resolvePortContentDetailed reads the .md file)', async () => {
+    test('path<md> port → returned (so the port content validation reads the .md file)', async () => {
       const agent = await createAgent(db, agentPayload('a-pathmd', { doc: 'path<md>' }))
       const k = await loadUpstreamPortKind(
         o2Ports(db).upstreamAgents,

@@ -22,7 +22,7 @@ import type {
   FrozenRepositoryPreparationRef,
   RepositoryLaunchSource,
 } from '@/modules/source-control/public/types'
-import { createTaskWorkspaceMaterializer } from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createTaskWorkspaceMaterializer } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
 import { describeEachProvider } from './helpers/eachProvider'
 import { repositoryLaunchContracts, repositoryRevision } from './helpers/repositoryLaunchContracts'
 

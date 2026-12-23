@@ -2,13 +2,15 @@ import { wsRef } from './workspaceRefs'
 import type { RepositoryGit } from '@/modules/source-control/application/repositoryCommit'
 import type {
   RepositoryGitOptions,
-  RepositoryGitWorkspaceBinding,
   RepositoryGitWorkspaceFactory,
-  RepositoryGitWorkspaceScope,
   RepositoryPublicationTransport,
   RepositoryPublicationSession,
   WorkspaceRef,
 } from '@/modules/source-control/public/types'
+import type {
+  RepositoryGitWorkspaceBinding,
+  RepositoryGitWorkspaceScope,
+} from '@/modules/source-control/application/ports/repositoryGitWorkspace'
 import type { RepositoryPreviewIndexScope } from '@/modules/source-control/application/ports/repositoryPreviewIndex'
 import { selectRepositoryGitWorkspaceFactory } from '@/modules/source-control/public/participants'
 import { createFileRepositoryGitWorkspaceFactory } from '@/modules/source-control/composition'

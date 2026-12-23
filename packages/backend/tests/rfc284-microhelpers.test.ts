@@ -87,7 +87,6 @@ describe('RFC-284 T7 — 唯一性文本锁', () => {
         'modules/development-automation/infrastructure/local/fileEvidenceStore.ts',
         'modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects.ts',
         'modules/development-automation/application/actionWorkspace.ts',
-        'modules/development-automation/infrastructure/local/fileActionWorkspaceEffects.ts',
         'modules/development-automation/infrastructure/uploadPlacement.ts',
         // RFC-371: streams every original receipt into one digest, without a full-population array.
         // RFC-371 calculation rows are hashed incrementally across bounded pages on read and import.

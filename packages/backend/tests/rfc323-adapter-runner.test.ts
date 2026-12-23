@@ -7,7 +7,8 @@ import {
   type DevelopmentAdapterContent,
   validateAdapterContract,
 } from '@/modules/integration/domain/developmentAdapterDefinition'
-import { runPipelineCollect } from '@/modules/integration/infrastructure/developmentAdapterRunner'
+import { runPipelineCollect } from '@/modules/integration/application/developmentAdapterRunner'
+import { developmentAdapterFolders } from './helpers/developmentAdapterFolders'
 
 const roots: string[] = []
 const executableRef = resolve(import.meta.dir, 'fixtures', 'rfc323-adapter-env-probe.ts')
@@ -37,13 +38,38 @@ const content = (secretProjection: string[]): DevelopmentAdapterContent => ({
   timeoutMs: 5_000,
 })
 
+/** One collect by the env probe: what the local program starts it with, and what the runner makes of its answer. */
+function collect(input: {
+  readonly secretProjection?: string[]
+  readonly folder: string
+  readonly gateKeysCsv?: string
+  readonly secretSource?: Readonly<Record<string, string>>
+  readonly extraEnv?: Record<string, string>
+}) {
+  const folders = developmentAdapterFolders({
+    secretSource: input.secretSource ?? {},
+    ...(input.extraEnv === undefined ? {} : { extraEnv: input.extraEnv }),
+  })
+  return runPipelineCollect({
+    configuration: folders.pipeline.configurationFor(content(input.secretProjection ?? [])),
+    effects: folders.pipeline.effects,
+    staging: folders.stagingAt(input.folder),
+    operation: {
+      kind: 'pipeline.collect',
+      headSha,
+      targetSha,
+      gateKeysCsv: input.gateKeysCsv ?? 'ci',
+    },
+  })
+}
+
 describe('RFC-323 Adapter runner environment projection', () => {
   test('projects only the declared secret and frozen non-secret connection ref', async () => {
     const root = stagedRoot()
-    const result = await runPipelineCollect({
-      adapterContent: content(['RFC323_ALLOWED_SECRET']),
-      operation: { kind: 'pipeline.collect', headSha, targetSha, gateKeysCsv: 'ci,test' },
-      stagedRoot: root,
+    const result = await collect({
+      secretProjection: ['RFC323_ALLOWED_SECRET'],
+      gateKeysCsv: 'ci,test',
+      folder: root,
       secretSource: {
         RFC323_ALLOWED_SECRET: 'allowed-value',
         RFC323_UNDECLARED_SECRET: 'must-not-leak',
@@ -69,12 +95,7 @@ describe('RFC-323 Adapter runner environment projection', () => {
 
   test('fails before spawn when a declared daemon-boot secret is missing', async () => {
     const root = stagedRoot()
-    const result = await runPipelineCollect({
-      adapterContent: content(['RFC323_MISSING_SECRET']),
-      operation: { kind: 'pipeline.collect', headSha, targetSha, gateKeysCsv: 'ci' },
-      stagedRoot: root,
-      secretSource: {},
-    })
+    const result = await collect({ secretProjection: ['RFC323_MISSING_SECRET'], folder: root })
 
     expect(result).toMatchObject({
       ok: false,
@@ -95,10 +116,9 @@ describe('RFC-323 Adapter runner environment projection', () => {
       })
     }
     const root = stagedRoot()
-    const result = await runPipelineCollect({
-      adapterContent: content(['AW_TOKEN']),
-      operation: { kind: 'pipeline.collect', headSha, targetSha, gateKeysCsv: 'ci' },
-      stagedRoot: root,
+    const result = await collect({
+      secretProjection: ['AW_TOKEN'],
+      folder: root,
       secretSource: { AW_TOKEN: 'must-not-run' },
     })
     expect(result).toMatchObject({
@@ -115,12 +135,9 @@ describe('RFC-323 Adapter runner environment projection', () => {
       [5, { category: 'transient', retryability: 'same-input' }],
       [6, { category: 'stale-input', retryability: 'after-refresh' }],
     ] as const) {
-      const result = await runPipelineCollect({
-        adapterContent: content([]),
-        operation: { kind: 'pipeline.collect', headSha, targetSha, gateKeysCsv: 'ci' },
-        stagedRoot: stagedRoot(),
+      const result = await collect({
+        folder: stagedRoot(),
         extraEnv: { RFC323_ADAPTER_EXIT_CODE: String(exitCode) },
-        secretSource: {},
       })
       expect(result).toMatchObject({
         ok: false,
@@ -131,15 +148,12 @@ describe('RFC-323 Adapter runner environment projection', () => {
 
   test('never copies provider stderr into a failure receipt', async () => {
     const sensitive = 'Authorization: Bearer rfc323-super-secret'
-    const result = await runPipelineCollect({
-      adapterContent: content([]),
-      operation: { kind: 'pipeline.collect', headSha, targetSha, gateKeysCsv: 'ci' },
-      stagedRoot: stagedRoot(),
+    const result = await collect({
+      folder: stagedRoot(),
       extraEnv: {
         RFC323_ADAPTER_EXIT_CODE: '4',
         RFC323_ADAPTER_STDERR: sensitive,
       },
-      secretSource: {},
     })
 
     expect(result).toMatchObject({

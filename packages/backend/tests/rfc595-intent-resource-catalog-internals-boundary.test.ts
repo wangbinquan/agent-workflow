@@ -170,7 +170,7 @@ describe('RFC-595 —— intent 不再取 resource-catalog 的内部', () => {
           probe,
           `import { composeLegacyIntentSkillArtifactCompat } from '@/${RC_INTENT_APPLY}'\n` +
             "import type { IntentApplyResourceSession } from '../../resource-catalog/infrastructure/aggregateAdapters/intentApplyResourceParticipants'\n" +
-            `export type Kind = import('@/${RC}domain/resourceKinds').CatalogSelectorKind\n` +
+            `export type Ref = import('@/${RC}domain/resourceRef').ResourceRef\n` +
             `import type { IntentApplyArtifact } from '@/${RC}application/intent/artifactOwners'\n` +
             `import type { ResourceRequestContext } from '@/${RC}public/participants'\n`,
         ),
@@ -178,7 +178,7 @@ describe('RFC-595 —— intent 不再取 resource-catalog 的内部', () => {
     ).toEqual([
       RC_INTENT_APPLY,
       `${RC}infrastructure/aggregateAdapters/intentApplyResourceParticipants`,
-      `${RC}domain/resourceKinds`,
+      `${RC}domain/resourceRef`,
       `${RC}application/intent/artifactOwners`,
     ])
   })

@@ -6,8 +6,8 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 // RFC-101 PR-B — fusion engine.
 //
-// Validates the parts that don't need a live opencode: the fusion state
-// machine, createFusion's ACL/precondition rejections, and the
+// Validates the parts that don't need a live opencode: which decision a fusion
+// takes in which state, createFusion's ACL/precondition rejections, and the
 // launch → reconcile → approve happy path (the engine task is launched for
 // real — proving the built-in aw-skill-fusion workflow + aw-skill-merger agent
 // seed and pass launch-time validation — then the agent's worktree edits +
@@ -38,6 +38,7 @@ import {
   PLATFORM_FUSION_DIR,
   PLATFORM_FUSION_MANIFEST,
   resolveEffectiveAccountPermissions,
+  type FusionStatus,
 } from '@agent-workflow/shared'
 import type { Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
@@ -47,7 +48,6 @@ import {
   cancelFusion,
   createFusion as createFusionWithAuthority,
   getFusion,
-  isValidFusionTransition,
   reconcileFusion,
   recoverFusionDecisions,
   rejectFusion,
@@ -63,8 +63,8 @@ import {
   type SkillFsOptions,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
 import { getSkillVersionContent } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
-import { composeMemoryCatalogOperations } from '../src/modules/memory/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeFusionOperationsFor } from '../src/modules/knowledge-evolution/composition/fusion'
 import { composeTestFusionTaskBundle } from './helpers/fusionTaskBundle'
 import { createFileFusionWorkspaceEffects } from '../src/modules/source-control/composition'
@@ -91,12 +91,7 @@ function createFusion(
   actor: Actor,
   launchInitiator: Parameters<typeof createFusionWithAuthority>[3],
 ) {
-  return createFusionWithAuthority(
-    input,
-    deps,
-    resourceScopeAuthority(deps.db, actor),
-    launchInitiator,
-  )
+  return createFusionWithAuthority(input, deps, resourceScopeAuthority(actor), launchInitiator)
 }
 
 // RFC-254 T32 — WHY THIS FILE NEEDS AN EXPLICIT BUDGET, AND WHAT IT PREVENTS
@@ -211,7 +206,8 @@ async function build(): Promise<H> {
     realtime: createMemoriesRealtimeTopic(),
     accounts: createAccountDirectoryReads,
     db,
-    contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
+    contexts: createIdentityAccessRuntime({ db, runtimeTests: composeDisabledOwnerRuntimeTests() })
+      .contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })
@@ -307,17 +303,102 @@ function fusionWorkRoots(appHome: string): string[] {
   return workRoots
 }
 
-describe('isValidFusionTransition', () => {
-  test('legal transitions', async () => {
-    expect(isValidFusionTransition('running', 'awaiting_approval')).toBe(true)
-    expect(isValidFusionTransition('awaiting_approval', 'applying')).toBe(true)
-    expect(isValidFusionTransition('awaiting_approval', 'running')).toBe(true) // reject re-run
-    expect(isValidFusionTransition('applying', 'done')).toBe(true)
+type FusionPatch = Partial<PersistenceTables['fusions']['$inferInsert']>
+
+/** A stored fusion of the skill 'lint', which the case has created, in the state under test. */
+function insertFusion(db: DbClient, id: string, patch: FusionPatch): void {
+  const { fusions } = tablesOf(db)
+  insertOne(db, fusions, {
+    id,
+    skillId: skillIdOf(db, 'lint'),
+    skillName: 'lint',
+    baseSkillVersion: 1,
+    memoryIdsJson: '[]',
+    intent: '',
+    status: 'running',
+    iteration: 1,
+    currentTaskId: 'task-x',
+    ownerUserId: '__system__',
+    createdAt: Date.now(),
+    ...patch,
+  })
+}
+
+/** The stored status, not getFusion's: that one first settles a running fusion whose task is missing. */
+function storedStatus(db: DbClient, id: string): string | undefined {
+  const { fusions } = tablesOf(db)
+  return (
+    queryRows(
+      db.select({ status: fusions.status }).from(fusions).where(eq(fusions.id, id)),
+    ) as Array<{ status: string }>
+  )[0]?.status
+}
+
+// The way a fusion goes by itself (running → awaiting_approval → applying → done, or → failed) is the later suites';
+// here are the three moves a user makes, asked for in every state.
+describe('a fusion takes a decision only in the states that allow it', () => {
+  let h: H
+  beforeEach(async () => {
+    h = await build()
+    await createManagedSkill(h.db, { appHome: h.appHome } as SkillFsOptions, {
+      name: 'lint',
+      description: 'd',
+      bodyMd: 'v1',
+      frontmatterExtra: {},
+    })
   }, 60_000)
-  test('illegal transitions', async () => {
-    expect(isValidFusionTransition('done', 'running')).toBe(false)
-    expect(isValidFusionTransition('running', 'done')).toBe(false) // must pass awaiting_approval
-    expect(isValidFusionTransition('canceled', 'running')).toBe(false)
+  afterEach(() => h.cleanup(), 60_000)
+
+  /** Per state: the code the decision is refused with and the status that is still stored, or the status it led to. */
+  async function decidedIn(
+    decision: string,
+    states: readonly FusionStatus[],
+    decide: (id: string) => Promise<unknown>,
+  ): Promise<Record<string, string>> {
+    const outcomes: Record<string, string> = {}
+    for (const status of states) {
+      const id = `fz-${decision}-${status}`
+      insertFusion(h.db, id, { status, currentTaskId: null })
+      const refusal = await decide(id).then(
+        () => 'accepted',
+        (error: { code?: string }) => String(error.code),
+      )
+      outcomes[status] = `${refusal}: ${storedStatus(h.db, id)}`
+    }
+    return outcomes
+  }
+
+  test('approve and reject: only while it awaits approval', async () => {
+    const elsewhere = ['running', 'applying', 'done', 'rejected', 'canceled', 'failed'] as const
+    const refused = Object.fromEntries(
+      elsewhere.map((status) => [status, `fusion-not-awaiting: ${status}`]),
+    )
+    expect(
+      await decidedIn('approve', elsewhere, (id) => approveFusion(h.deps, id, adminActor)),
+    ).toEqual(refused)
+    expect(
+      await decidedIn('reject', elsewhere, (id) =>
+        rejectFusion(h.deps, id, 'again', adminActor, 'api'),
+      ),
+    ).toEqual(refused)
+  }, 60_000)
+
+  test('cancel: until an apply has begun', async () => {
+    expect(
+      await decidedIn(
+        'cancel',
+        ['running', 'awaiting_approval', 'applying', 'done', 'rejected', 'canceled', 'failed'],
+        (id) => cancelFusion(h.deps, id, adminActor),
+      ),
+    ).toEqual({
+      running: 'accepted: canceled',
+      awaiting_approval: 'accepted: canceled',
+      applying: 'fusion-terminal: applying',
+      done: 'fusion-terminal: done',
+      rejected: 'fusion-terminal: rejected',
+      canceled: 'fusion-terminal: canceled',
+      failed: 'fusion-terminal: failed',
+    })
   }, 60_000)
 })
 
@@ -872,39 +953,8 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
     })
   }, 60_000)
 
-  function seedFusion(
-    id: string,
-    patch: Partial<PersistenceTables['fusions']['$inferInsert']>,
-  ): void {
-    const { fusions } = tablesOf(h.db)
-    insertOne(h.db, fusions, {
-      id,
-      skillId: skillIdOf(h.db, 'lint'),
-      skillName: 'lint',
-      baseSkillVersion: 1,
-      memoryIdsJson: '[]',
-      intent: '',
-      status: 'running',
-      iteration: 1,
-      currentTaskId: 'task-x',
-      ownerUserId: '__system__',
-      createdAt: Date.now(),
-      ...patch,
-    })
-  }
-
-  // Read status DIRECTLY (getFusion lazily reconciles a running fusion whose task
-  // is missing, which would mask what recoverFusionDecisions actually did).
-  function rawStatus(id: string): string | undefined {
-    const { fusions } = tablesOf(h.db)
-    return (
-      queryRows(
-        h.db.select({ status: fusions.status }).from(fusions).where(eq(fusions.id, id)),
-      ) as Array<{
-        status: string
-      }>
-    )[0]?.status
-  }
+  const seedFusion = (id: string, patch: FusionPatch): void => insertFusion(h.db, id, patch)
+  const rawStatus = (id: string): string | undefined => storedStatus(h.db, id)
 
   test("'applying' whose version already committed rolls FORWARD to done", async () => {
     seedFusion('fz-fwd', { status: 'applying', currentTaskId: null })

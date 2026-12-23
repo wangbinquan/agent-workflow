@@ -14,11 +14,6 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createResourceAclReadPort,
   createResourceCatalogAclIdentityReadPort,
-  findOwnedAclResourceIdsByName,
-  getAclResourceAccessRow,
-  listAclResourceIdentityRowsByIds,
-  listAclResourceIdentityRowsByNames,
-  loadAclResourceNamesByIds,
 } from '@/modules/resource-catalog/infrastructure/aclReadRepository'
 import {
   createResourceAclMutationPort,
@@ -106,27 +101,16 @@ describeEachProvider('RFC-359 W4-D3 —— resource-catalog ACL 内核', (harnes
     })
     expect(await identities.getOwner('agent', 'agent-a')).toBe(owner)
     expect(await identities.getOwner('agent', 'missing')).toBeUndefined()
-    expect(await findOwnedAclResourceIdsByName(db, 'agent', other, 'shared-name')).toEqual([
-      'agent-b',
-    ])
-    expect(await loadAclResourceNamesByIds(db, 'agent', ['agent-a', 'nope'])).toEqual(
-      new Map([['agent-a', 'shared-name']]),
-    )
-    expect(await getAclResourceAccessRow(db, 'agent', 'agent-b')).toEqual({
-      id: 'agent-b',
-      ownerUserId: other,
-      visibility: 'private',
-    })
+    // 同名的另一行：读到的是它自己的 owner，不是第一行的。
     expect(
-      (await listAclResourceIdentityRowsByIds(db, 'agent', ['agent-a'])).map(
-        (row) => row.aclRevision,
-      ),
-    ).toEqual([0])
-    expect(
-      (await listAclResourceIdentityRowsByNames(db, 'agent', ['shared-name']))
-        .map((row) => row.id)
-        .sort(),
-    ).toEqual(['agent-a', 'agent-b'])
+      (
+        await reads.readSnapshot('agent', 'agent-b', {
+          id: 'agent-b',
+          ownerUserId: null,
+          visibility: 'public',
+        })
+      )?.identity,
+    ).toEqual({ id: 'agent-b', ownerUserId: other, visibility: 'private' })
     await expect(
       reads.readSnapshot('development_adapter', 'x', {
         id: 'x',
@@ -217,7 +201,8 @@ describeEachProvider('RFC-359 W4-D3 —— resource-catalog ACL 内核', (harnes
         resourceId: 'agent-a',
         actorUserId: grantee,
         referencedUserIds: [grantee],
-        candidateOwnerUserId: null,
+        // grantee 名下没有同名 agent（owner 与 other 各有一个）：撞名只看候选 owner 自己的行。
+        candidateOwnerUserId: grantee,
       },
       (snapshot) => {
         expect(snapshot.current.aclRevision).toBe(1)

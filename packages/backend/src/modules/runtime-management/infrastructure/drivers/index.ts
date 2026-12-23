@@ -13,7 +13,7 @@
 import type { RuntimeDriver, RuntimeKind } from './types'
 import { opencodeDriver } from './opencode/driver'
 import { claudeCodeDriver } from './claudeCode/driver'
-export type { RuntimeKind, RuntimeDriver } from './types'
+export type { RuntimeKind } from './types'
 
 const DRIVERS: Record<RuntimeKind, RuntimeDriver> = {
   opencode: opencodeDriver,
@@ -77,22 +77,3 @@ export { readSnapshotFromRunDir, runRootFor } from './opencode/inventory'
 // types; this re-export keeps existing importers working.
 // Frozen plugin runtime specifier projection used by startup inventory.
 export { pluginFileSpec } from './opencode/pluginSpec'
-
-import {
-  createLocalAgentMaterialEvidence,
-  type NativeAgentMaterialEvidenceHooks,
-  type NativeAgentMaterialEvidenceScope,
-} from '../local/agentMaterialEvidence'
-
-/** Existing native service APIs retain their compatibility scope here.
- * Normal selected material composition supplies the same neutral evidence
- * contract from its own binding; it never receives these physical callbacks. */
-export function bindNativeAgentMaterialEvidence(
-  hooks: NativeAgentMaterialEvidenceHooks,
-  scope: NativeAgentMaterialEvidenceScope,
-) {
-  return createLocalAgentMaterialEvidence({ hooks, scope })
-}
-
-// Native compatibility views of the neutral material content lifecycle.
-export { bindNativeAgentMaterialWorkspace } from '../local/agentMaterialWorkspace'

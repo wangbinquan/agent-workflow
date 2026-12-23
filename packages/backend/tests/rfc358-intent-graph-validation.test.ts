@@ -28,7 +28,7 @@ import { eq } from 'drizzle-orm'
 import { canonicalIntentJson } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { intentApplyResourceBinding } from './helpers/intentApplyResourceBinding'
-import { createIntentSession } from '@/modules/intent/application/session'
+import { createIntentSession } from './helpers/intentSession'
 import { withAgentSidecarsFrom } from '@/modules/resource-catalog/domain/agentSidecarBackfill'
 import {
   buildIntentGraphCandidates,
@@ -760,7 +760,7 @@ describeEachProvider('RFC-358 意图图校验与反馈（双引擎）', (harness
       // ……但提交不再拦。
       const draft = await installDraft(session.id, changeset)
       const receipt = await applyIntentChangeset(
-        { db, appHome, actor, ...intentApplyResourceBinding(db, actor) },
+        { db, appHome, actor, ...intentApplyResourceBinding(actor) },
         { sessionId: session.id, clientMutationId: ulid(), ...draft, decisions: [] },
       )
       const created = receipt.applied.find((each) => each.resourceType === 'workflow')

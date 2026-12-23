@@ -113,7 +113,7 @@ export interface TaskRouteOperationsPorts {
  *   ③**启动参与者的取用位置** —— PostgreSQL 那个绑定除了收 `launches`，还自己用
  *     `dependencies.launch` 再造**第二个**实例给 `launchWorkflow` 用；SQLite 一直是一台。
  *     这一处由本刀收：`launches` 一律由装配方交，两个启动动词共用同一台。
- * 其余全是命名（`loadTask` / `loadTaskProjection` 这类纯别名）或「谁来构造」
+ * 其余全是命名（`loadTask` 两侧各叫一个名字这类）或「谁来构造」
  *（`resumeTaskAs` / `cancelChildTaskForCascade` 折成 `children` + `resumeRuntimeFor` + `topology`）。
  *
  * RFC-682: the factory is task-execution's application; the read projections, the commands' and the repair's stores, the

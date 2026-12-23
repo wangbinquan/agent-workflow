@@ -27,15 +27,12 @@
 //   易抖形态（submodule file:// clone / npm / spawn 链），与同形态的
 //   git-snapshot.test.ts 同样不加门控。
 
-import { legacyStashSnapshotFixture } from './helpers/legacyStashSnapshot'
+import { legacyStashSnapshotFixture, snapshotRefName } from './helpers/legacyStashSnapshot'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  rollbackToSnapshot,
-  snapshotRefName,
-} from '../src/modules/source-control/infrastructure/local/gitRepository'
+import { rollbackToSnapshot } from '../src/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 
 interface Repo {

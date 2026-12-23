@@ -115,9 +115,11 @@ describe('RFC-349 collaboration route operations', () => {
       expect(composition).toContain(`export { ${factory} }`)
       expect(root).not.toContain(`export { ${factory} }`)
     }
-    expect(start).toContain('reviewDecisions: createReviewDecisionCommand')
-    expect(start).toContain('questionDispatches: createQuestionDispatchCommand')
-    expect(start).toContain('clarifyDecisions: createClarifyDecisionCommand')
+    // RFC-735: the daemon builds one context with all three commands; the per-command builders beside them are gone.
+    const context = start.slice(start.indexOf('createCollaborationCommandContext({'))
+    expect(context).toContain('reviewDecisions: createReviewDecisionCommand')
+    expect(context).toContain('questionDispatches: createQuestionDispatchCommand')
+    expect(context).toContain('clarifyDecisions: createClarifyDecisionCommand')
 
     for (const path of [
       'src/modules/collaboration/infrastructure/reviewDecisionCommand.ts',
@@ -125,7 +127,6 @@ describe('RFC-349 collaboration route operations', () => {
       'src/modules/collaboration/infrastructure/clarifyDecisionCommand.ts',
     ]) {
       const text = source(path)
-      expect(text, path).toContain('./collaborationCommandContext')
       expect(text, path).not.toContain('@/services/humanGateComposition')
       expect(text, path).toContain('await import(')
     }

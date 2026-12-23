@@ -35,7 +35,7 @@
 //      `openAgentClarify`），构造成本与预言力不成比例；② 已经把同一个机制（SERIALIZABLE 重放）
 //      在同一族形状上钉住了。
 //   ④ `legacy/skillVersion.commitSkillVersionInTx` 的版本号自增 —— **不可达**。同一条路径在
-//      `stageSkillVersion` → `beginOperation` → `acquireOpLocks` 先抢 `skill_operation_locks` 的排他行，
+//      skill 写入场景的 claim 事务（`skillAtomicApply.ts`）里 → `acquireOpLocks` 先抢 `skill_operation_locks` 的排他行，
 //      **那处的唯一冲突已经归一**成 `ConflictError('skill-operation-busy')`。普查笔记把这处归一说成
 //      「在另一条路径上」——不对，它就在同一条路径的上游，是这处的守门人。
 //

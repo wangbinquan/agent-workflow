@@ -516,10 +516,6 @@ LIMIT 1`,
   },
 ] as const
 
-export const POSTGRESQL_LOGICAL_TARGET_INVARIANT_IDS = Object.freeze(
-  BUSINESS_INVARIANTS.map((invariant) => invariant.id),
-)
-
 function bindTables(
   definition: BusinessInvariantDefinition,
   contract: LogicalSchemaContract,

@@ -1,15 +1,26 @@
 // RFC-584: moved verbatim from task-execution composition/systemAgentRun.ts — only the RFC-370 selected-run contract test uses
 // it; no production entry reaches it.
+import type { AgentMaterialIntent } from '@/modules/runtime-management/public/participants'
+import type { AgentInvocationPreparation } from '@/modules/task-execution/application/ports/agentInvocationPreparation'
 import type {
-  PreparedSystemAgentRunOptions,
   PreparedSystemAgentRunResult,
+  SystemAgentRunPolicy,
 } from '@/modules/task-execution/application/ports/systemAgentRun'
 import {
   DEFAULT_MAX_EVENT_TEXT_BYTES,
   DEFAULT_TIMEOUT_MS,
   runSystemAgentCore,
 } from '@/modules/task-execution/application/systemAgentRun'
-import { createLogger } from '@/platform/logging/logger'
+import { createLogger, type Logger } from '@/platform/logging/logger'
+
+interface PreparedSystemAgentRunOptions extends SystemAgentRunPolicy {
+  readonly preparation: AgentInvocationPreparation
+  readonly intent: AgentMaterialIntent
+  readonly seedFiles?: readonly { readonly path: string; readonly content: string }[]
+  readonly timeoutMs?: number
+  readonly maxEventTextBytes?: number
+  readonly log?: Logger
+}
 
 /** Run the selected preparation through the shared System business core. */
 export async function runPreparedSystemAgent(

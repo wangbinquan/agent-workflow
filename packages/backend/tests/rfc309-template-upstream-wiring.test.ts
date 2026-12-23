@@ -32,10 +32,8 @@ import {
   createCapabilityTemplatePersistence,
 } from '../src/modules/development-automation/composition/capabilityTemplateOperations'
 import { createTemplateUpstreamPersistence } from '../src/modules/development-automation/infrastructure/capability-templates/templateUpstreamPersistence'
-import {
-  mountCapabilityTemplateRoutes,
-  type CapabilityTemplateRouteDeps,
-} from '../src/modules/development-automation/composition'
+import { mountCapabilityTemplateRoutes } from '../src/modules/development-automation/composition'
+import type { CapabilityTemplateRouteDeps } from '../src/modules/development-automation/inbound/http/capabilityTemplateRoutes'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import {
   canViewResource,

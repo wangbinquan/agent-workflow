@@ -31,7 +31,7 @@ import {
   selectDueRepos,
   startConfiguredSubmoduleRefreshLoop,
 } from '@/modules/source-control/infrastructure/local/repositoryMirrorAutoRefresh'
-import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 
 const NOW = 1_800_000_000_000
 const DAY = 24 * 60 * 60 * 1000

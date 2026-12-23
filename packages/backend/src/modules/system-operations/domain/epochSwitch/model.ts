@@ -165,23 +165,6 @@ export const EpochSwitchArtifactReferenceSchema = z.strictObject({
   name: z.string().min(1),
   digest: EpochDigestSchema,
 })
-export const SourceArchiveInputSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('retained-epoch1-archive'),
-    path: z.string().min(1),
-    digest: EpochDigestSchema,
-  }),
-  z.strictObject({
-    kind: z.literal('never-installed'),
-    evidence: z.strictObject({
-      sourceBornOn: z.literal('postgresql'),
-      sourceGenerationId: z.string().min(1),
-      sourceWatermark: z.string().min(1),
-      catalogDigest: EpochDigestSchema,
-      expectedAbsent: z.array(z.string().min(1)).min(6).readonly(),
-    }),
-  }),
-])
 export const EpochSourceLocationSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('sqlite-file'),

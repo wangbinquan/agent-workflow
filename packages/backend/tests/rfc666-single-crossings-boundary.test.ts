@@ -46,10 +46,7 @@ import {
   createRuntimeAvailabilityLookup,
   createRuntimeProfileRows,
 } from '@/modules/runtime-management/composition/runtimeProfileRows'
-import type {
-  composeIdentityAccess,
-  CreateIdentityAccessRuntimeInput,
-} from '@/modules/identity-access/composition'
+import type { CreateIdentityAccessRuntimeInput } from '@/modules/identity-access/composition'
 import type { DisabledOwnerRuntimeTests } from '@/modules/identity-access/application/ports/disabledOwnerRuntimeTests'
 import {
   persistAccountOperations,
@@ -150,7 +147,6 @@ type RequiredArgument<
 > = Prefix extends Args ? 'optional' : 'required'
 const REQUIRED: readonly 'required'[] = [
   'required' satisfies RequiredKey<CreateIdentityAccessRuntimeInput, 'runtimeTests'>,
-  'required' satisfies RequiredArgument<Parameters<typeof composeIdentityAccess>, [never]>,
   'required' satisfies RequiredArgument<
     Parameters<typeof createUserAccessTransactionRunner>,
     [never, never]
@@ -310,7 +306,7 @@ describe('RFC-666 — the eight crossings stay closed', () => {
 
 describe('RFC-666 — wiring', () => {
   test('every new dependency is required', () => {
-    expect(REQUIRED).toHaveLength(24)
+    expect(REQUIRED).toHaveLength(23)
   })
 
   test('bootstrap hands the owners to every production root', () => {

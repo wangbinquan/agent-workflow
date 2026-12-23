@@ -4,7 +4,7 @@
 // post-dated the wiring, audit S-26).
 //
 // These are the two NOVEL predicates the dispatch frontier needs, on top
-// of fix A's computeReadyNodes / areTransitiveUpstreamsCompleted (freshness.ts).
+// of fix A's areTransitiveUpstreamsCompleted (application/runProvenance.ts).
 // They are the much-reviewed (3 adversarial rounds) corrections to the original
 // full-B sketch:
 //

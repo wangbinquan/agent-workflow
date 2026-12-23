@@ -17,6 +17,11 @@
 //
 // If a future SDK change removes a method or renames a field, the matching
 // case fails here loudly — before users see "清单插件内部报错" in the UI.
+//
+// RFC-735: the field mapping used to be asserted on a TypeScript twin that no
+// production file read, with a text comparison keeping the two alike. Those
+// cases run on the file itself now (CASE 11), and the checks on its text that
+// are left are CASE 12.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -87,8 +92,19 @@ interface Snapshot {
   captured: boolean
   schemaVersion?: number
   capturedAt?: number
-  agents?: Array<{ name: string; mode: string; source: string }>
-  skills?: Array<{ name: string; source: string; path: string | null }>
+  agents?: Array<{
+    name: string
+    mode: string
+    modelProviderId: string | null
+    modelId: string | null
+    source: string
+  }>
+  skills?: Array<{
+    name: string
+    source: string
+    path: string | null
+    description: string | null
+  }>
   mcps?: Array<{ name: string; type: string; status: string; hint: string | null }>
   plugins?: Array<{ specifier: string; source: string }>
   reason?: string
@@ -656,5 +672,153 @@ describe('aw-inventory-dump runtime: opencode SDK field mapping', () => {
     const snap = readSnapshot()
     expect(snap.mcps?.[0]?.hint).toBe('connection refused')
     expect(snap.mcps?.[0]?.status).toBe('failed')
+  })
+})
+
+// -------------------------------------------------------------------------
+// CASE 11: the whole record each raw response becomes — every field, what
+// stands in for a missing one, and the shapes a plugin spec can take.
+// -------------------------------------------------------------------------
+
+/** What the plugin writes for these raw responses; `origins` reach it through the config hook, like in opencode. */
+async function snapshotOf(raw: {
+  agents?: readonly unknown[]
+  skills?: readonly unknown[]
+  mcps?: Readonly<Record<string, unknown>>
+  origins?: readonly unknown[]
+}): Promise<Snapshot> {
+  const plugin = await loadPlugin()
+  const hooks = await plugin.server({
+    client: {
+      app: {
+        agents: () => Promise.resolve({ data: raw.agents ?? [] }),
+        skills: () => Promise.resolve({ data: raw.skills ?? [] }),
+      },
+      mcp: { status: () => Promise.resolve({ data: raw.mcps ?? {} }) },
+    },
+  })
+  // The first dump is fire-and-forget: wait for its file before asking for the second.
+  const first = await readSnapshotAt(outPath)
+  if (raw.origins === undefined) return first
+  await hooks.config?.({ plugin_origins: raw.origins })
+  await hooks['chat.message']?.()
+  return readSnapshot()
+}
+
+describe('aw-inventory-dump runtime: the record of each section', () => {
+  test('agent: model.providerID / model.modelID and source.type; (unnamed) / unknown / null for missing fields', async () => {
+    const snap = await snapshotOf({ agents: [RAW_AGENT_V1, {}] })
+    expect(snap.agents).toEqual([
+      {
+        name: 'reviewer',
+        mode: 'primary',
+        modelProviderId: 'anthropic',
+        modelId: 'claude-opus-4-7',
+        source: 'inline',
+      },
+      {
+        name: '(unnamed)',
+        mode: 'unknown',
+        modelProviderId: null,
+        modelId: null,
+        source: 'unknown',
+      },
+    ])
+  })
+
+  test('skill: source.type and source.path from the nested source; path and description nullable', async () => {
+    const snap = await snapshotOf({ skills: [RAW_SKILL, { name: 's' }] })
+    expect(snap.skills).toEqual([
+      { name: 'foo', source: 'managed', path: '/x/foo', description: 'a skill' },
+      { name: 's', source: 'unknown', path: null, description: null },
+    ])
+  })
+
+  test('mcp: config.type and status, unknown statuses verbatim; the hint is the error, then the url', async () => {
+    const snap = await snapshotOf({
+      mcps: {
+        memcache: { config: { type: 'local' }, status: 'connected' },
+        github: {
+          config: { type: 'remote' },
+          status: 'needs_auth',
+          error: 'token missing',
+          url: 'https://github.example/sse',
+        },
+        jira: { config: { type: 'remote' }, status: 'connected', url: 'https://jira.example' },
+        x: { status: 'brand-new' },
+      },
+    })
+    expect(snap.mcps).toEqual([
+      { name: 'memcache', type: 'local', status: 'connected', hint: null },
+      { name: 'github', type: 'remote', status: 'needs_auth', hint: 'token missing' },
+      { name: 'jira', type: 'remote', status: 'connected', hint: 'https://jira.example' },
+      { name: 'x', type: 'unknown', status: 'brand-new', hint: null },
+    ])
+  })
+
+  test('plugin: a string spec as it is, a tuple by its first element, anything else stringified, none → (unknown)', async () => {
+    const snap = await snapshotOf({
+      origins: [
+        { spec: 'file:///tmp/a.mjs', source: 'inline' },
+        { spec: ['file:///tmp/b.mjs', { foo: 1 }], source: 'global' },
+        { spec: { weird: true }, source: 'project' },
+        { source: 'inline' },
+      ],
+    })
+    expect(snap.plugins).toEqual([
+      { specifier: 'file:///tmp/a.mjs', source: 'inline' },
+      { specifier: 'file:///tmp/b.mjs', source: 'global' },
+      { specifier: '{"weird":true}', source: 'project' },
+      { specifier: '(unknown)', source: 'inline' },
+    ])
+  })
+})
+
+// -------------------------------------------------------------------------
+// CASE 12: the file's text — an opencode child process loads it, so it must
+// be one import-free ESM file with the entry and the SDK calls opencode knows.
+// -------------------------------------------------------------------------
+
+describe('aw-inventory-dump.mjs source', () => {
+  const MJS = readFileSync(PLUGIN_PATH, 'utf-8')
+
+  test('.mjs file is import-free (no node_modules deps survive)', () => {
+    // Allow only `node:fs/promises` as the writeFile fallback; anything else
+    // is a bug because the file is loaded by an opencode child process.
+    const importLines = MJS.split('\n').filter(
+      (l) => /^\s*(import|from)\s/.test(l) || /import\(/.test(l),
+    )
+    for (const line of importLines) {
+      const ok =
+        /node:fs\/promises/.test(line) || // dynamic fallback
+        /^\s*export\b/.test(line) // export default {...}
+      if (!ok) {
+        throw new Error(`Unexpected import in dump plugin: ${line}`)
+      }
+    }
+  })
+
+  test('exposes default plugin module with `server(input)` entry', () => {
+    expect(MJS).toContain('export default {')
+    expect(MJS).toContain("id: 'aw-inventory-dump'")
+    expect(MJS).toContain('async server(input)')
+  })
+
+  test('calls the three required opencode SDK methods (incl. v1 SDK fallback for skills)', () => {
+    // agents + mcp.status() are stable across v1/v2 SDK.
+    expect(MJS).toContain('input.client.app.agents()')
+    expect(MJS).toContain('input.client.mcp.status()')
+    // skills lives only on v2 SDK; the v1 SDK that PluginInput.client uses
+    // omits it, so the plugin defensively probes `app.skills` AND falls back
+    // to the underlying hey-api `_client.get({url:'/skill'})` HTTP route.
+    // Both shapes must remain present or skills silently degrade to [] in
+    // every install instead of just the absent-SDK-method case.
+    expect(MJS).toContain("typeof app.skills === 'function'")
+    expect(MJS).toContain("url: '/skill'")
+  })
+
+  test('reads OPENCODE_AW_INVENTORY_OUT and writes JSON', () => {
+    expect(MJS).toContain('process.env.OPENCODE_AW_INVENTORY_OUT')
+    expect(MJS).toContain('JSON.stringify(snapshot)')
   })
 })

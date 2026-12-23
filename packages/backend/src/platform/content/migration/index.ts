@@ -90,5 +90,3 @@ export const conversion: ConversionContribution = {
   lookups: [contentCatalogLookup, contentResourceTasksLookup],
   validators: [],
 }
-
-export { convertFrozenSkillContent } from './skillContent'

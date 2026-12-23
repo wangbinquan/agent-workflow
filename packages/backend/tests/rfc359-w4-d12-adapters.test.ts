@@ -18,19 +18,17 @@ import { createRepositoryIdentityQueries } from '@/modules/source-control/infras
 import { createMissionPersistence } from '@/modules/development-automation/infrastructure/missionStore'
 import { createRequirementBundleRefPersistence } from '@/modules/development-automation/infrastructure/requirementBundleRefPersistence'
 import {
-  RETENTION_DAY_MS,
   sweepDevelopmentRetention,
   type RetentionPolicyReader,
 } from '@/modules/development-automation/infrastructure/retentionSweeper'
 import { createUploadPlacementPersistence } from '@/modules/development-automation/infrastructure/uploadPlacementPersistence'
 import { insertUploadPlan } from '@/modules/development-automation/infrastructure/uploadPlanStore'
-import {
-  hasUploadPublicationReceipt,
-  recordUploadPublicationReceipt,
-} from '@/modules/development-automation/infrastructure/uploadPublicationReceipt'
+import { recordUploadPublicationReceipt } from '@/modules/development-automation/infrastructure/uploadPublicationReceipt'
 import { describeEachProvider } from './helpers/eachProvider'
+import { publicationReceiptIdsOf } from './helpers/uploadPublicationReceipts'
 
 const T0 = 1_700_000_000_000
+const DAY_MS = 24 * 60 * 60 * 1000
 
 function missionRow(overrides: Partial<MissionRow> = {}): MissionRow {
   return {
@@ -189,7 +187,7 @@ describeEachProvider('RFC-359 W4-D12 —— 上传 placement / publication recei
       entriesJson: '[]',
       createdAt: T0,
     })
-    expect(await hasUploadPublicationReceipt(harness.db, planId)).toBe(false)
+    expect(await publicationReceiptIdsOf(harness.db, planId)).toEqual([])
     const publish = (baseline: string, commit: string) =>
       recordUploadPublicationReceipt(harness.db, {
         planId,
@@ -202,11 +200,14 @@ describeEachProvider('RFC-359 W4-D12 —— 上传 placement / publication recei
       })
     const first = await publish('a', 'c')
     expect(first.created).toBe(true)
-    expect(await hasUploadPublicationReceipt(harness.db, planId)).toBe(true)
+    expect(await publicationReceiptIdsOf(harness.db, planId)).toEqual([first.receiptId])
     expect(await publish('a', 'c')).toEqual({ created: false, receiptId: first.receiptId })
     const rebased = await publish('d', 'e')
     expect(rebased.created).toBe(true)
     expect(rebased.receiptId).not.toBe(first.receiptId)
+    expect(await publicationReceiptIdsOf(harness.db, planId)).toEqual(
+      [first.receiptId, rebased.receiptId].sort(),
+    )
   })
 })
 
@@ -336,20 +337,12 @@ describeEachProvider('RFC-359 W4-D12 —— bundle 指针 / 仓库位置 / 保�
       },
     }
     // 只过 bundle 的保留期（1 天 < age < 2 天）：标指针，不删 attempt。
-    const firstSweep = await sweepDevelopmentRetention(
-      harness.db,
-      reader,
-      T0 + RETENTION_DAY_MS * 1.5,
-    )
+    const firstSweep = await sweepDevelopmentRetention(harness.db, reader, T0 + DAY_MS * 1.5)
     expect(firstSweep).toMatchObject({ prunedAttempts: 0, markedBundleRefs: 1 })
     expect(firstSweep.missionsScanned).toBeGreaterThanOrEqual(2)
     expect(firstSweep.expiredBundleRefsPending).toBeGreaterThanOrEqual(2)
     // 两个保留期都过：删已结算 attempt（在途的留下），指针已经标过不再重复。
-    const secondSweep = await sweepDevelopmentRetention(
-      harness.db,
-      reader,
-      T0 + RETENTION_DAY_MS * 3,
-    )
+    const secondSweep = await sweepDevelopmentRetention(harness.db, reader, T0 + DAY_MS * 3)
     expect(secondSweep).toMatchObject({ prunedAttempts: 1, markedBundleRefs: 0 })
     expect((await store.listAttempts(`run-${terminal}`)).map((row) => row.id)).toEqual([
       `att-1-${terminal}`,
@@ -365,16 +358,13 @@ describeEachProvider('RFC-359 W4-D12 —— bundle 指针 / 仓库位置 / 保�
           .where(eq(developmentBundleRefs.missionId, live))
       ).map((row) => row.state),
     ).toEqual(['active'])
-    expect(
-      await sweepDevelopmentRetention(harness.db, reader, T0 + RETENTION_DAY_MS * 3),
-    ).toMatchObject({
+    expect(await sweepDevelopmentRetention(harness.db, reader, T0 + DAY_MS * 3)).toMatchObject({
       prunedAttempts: 0,
       markedBundleRefs: 0,
     })
     // limit 兜住单轮扫描规模。
     expect(
-      (await sweepDevelopmentRetention(harness.db, reader, T0 + RETENTION_DAY_MS * 3, 1))
-        .missionsScanned,
+      (await sweepDevelopmentRetention(harness.db, reader, T0 + DAY_MS * 3, 1)).missionsScanned,
     ).toBe(1)
   })
 })

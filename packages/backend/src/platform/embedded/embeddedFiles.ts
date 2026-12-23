@@ -22,10 +22,6 @@ import {
 
 export { IS_EMBEDDED, SQLITE_MIGRATION_BUNDLE_DIGEST }
 
-export function listEmbeddedFrontendPaths(): string[] {
-  return Object.keys(FRONTEND_FILES)
-}
-
 /**
  * Count the .sql files embedded in the binary. `doctor` uses this when
  * IS_EMBEDDED=true to check that the binary actually carries migrations,
@@ -36,19 +32,11 @@ export function listEmbeddedFrontendPaths(): string[] {
  * `meta/_journal.json` is metadata, not a migration).
  */
 export function countEmbeddedSqlMigrations(): number {
-  return countSqlFiles(MIGRATION_FILES)
-}
-
-export function countEmbeddedPostgresqlSqlMigrations(): number {
-  return countSqlFiles(POSTGRESQL_MIGRATION_FILES)
+  return Object.keys(MIGRATION_FILES).filter((rel) => rel.endsWith('.sql')).length
 }
 
 export function embeddedPostgresqlMigrationBundleDigest(): string {
   return POSTGRESQL_MIGRATION_BUNDLE_DIGEST
-}
-
-function countSqlFiles(files: Readonly<Record<string, string>>): number {
-  return Object.keys(files).filter((rel) => rel.endsWith('.sql')).length
 }
 
 export interface EmbeddedAsset {

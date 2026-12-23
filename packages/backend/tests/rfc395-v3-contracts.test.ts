@@ -20,7 +20,6 @@ import {
   canonicalOperatorDecisions,
   ContentRootSpecSchema,
   EpochSwitchArtifactReferenceSchema,
-  SourceArchiveInputSchema,
   MigrationApprovalHistorySchema,
   type EpochSwitchFaults,
   type EpochSwitchJournalPayload,
@@ -45,9 +44,9 @@ import {
   HistoryRestrictionSchema,
   type MigrationPlanDocumentPayload,
   type ActivationReceiptPayload,
-  type SwitchReceiptPayload,
   type RollbackReceiptPayload,
 } from '@/modules/system-operations/domain/epochSwitch/documents'
+import type { SwitchReceiptPayload } from '@/modules/system-operations/domain/epochSwitch/switchReceipt'
 import {
   MIGRATION_META_TABLES,
   EPOCH2_META_TABLES,
@@ -733,34 +732,24 @@ describe('RFC-395 V3 durable contracts', () => {
     >().toEqualTypeOf<EpochSwitchArtifactPort>()
   })
   test('K-7 PostgreSQL archive inputs distinguish retained bytes from born-PostgreSQL catalog evidence', () => {
-    const inputs: SourceArchiveInput[] = [
-      { kind: 'retained-epoch1-archive', path: '/retained/archive', digest },
-      {
-        kind: 'never-installed',
-        evidence: {
-          sourceBornOn: 'postgresql',
-          sourceGenerationId: 'source-fixture',
-          sourceWatermark: digest,
-          catalogDigest: digest,
-          expectedAbsent: [
-            'code_artifacts',
-            'code_fix_attempts',
-            'code_mr_leases',
-            'code_produced_mrs',
-            'code_publish_intents',
-            'code_work_observations',
-          ],
-        },
-      },
-    ]
-    for (const input of inputs) expect(SourceArchiveInputSchema.parse(input)).toEqual(input)
-    for (const input of [
-      { kind: 'retained-epoch1-archive', path: '/archive' },
-      { kind: 'never-installed' },
-      { kind: 'never-installed', evidence: 'assumed empty' },
-      { ...inputs[1], evidence: { sourceBornOn: 'sqlite' } },
-    ])
-      expect(SourceArchiveInputSchema.safeParse(input).success).toBe(false)
+    // Nothing parses an archive input: bootstrap builds it in process (`epochSourceArchiveInput`) and the backup
+    // checks it against the frozen catalog (`resolvePostgresqlSourceArchive`: rfc395-v3-switch-backup and
+    // rfc395-v3-source-access). The type is the contract.
+    expectTypeOf<Extract<SourceArchiveInput, { kind: 'retained-epoch1-archive' }>>().toEqualTypeOf<{
+      readonly kind: 'retained-epoch1-archive'
+      readonly path: string
+      readonly digest: string
+    }>()
+    expectTypeOf<Extract<SourceArchiveInput, { kind: 'never-installed' }>>().toEqualTypeOf<{
+      readonly kind: 'never-installed'
+      readonly evidence: {
+        readonly sourceBornOn: 'postgresql'
+        readonly sourceGenerationId: string
+        readonly sourceWatermark: string
+        readonly catalogDigest: string
+        readonly expectedAbsent: readonly string[]
+      }
+    }>()
     expectTypeOf<Parameters<EpochBackupPort['create']>[0]['postgresqlArchive']>().toEqualTypeOf<
       SourceArchiveInput | undefined
     >()

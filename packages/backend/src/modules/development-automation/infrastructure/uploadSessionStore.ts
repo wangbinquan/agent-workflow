@@ -20,8 +20,6 @@ import type {
   UploadSessionRow,
 } from '../application/ports/uploadSessionStore'
 
-export type { UploadSessionPersistence, UploadSessionRow }
-
 export const UPLOAD_SESSION_TTL_MS = 2 * 60 * 60 * 1000
 export const UPLOAD_SESSION_SWEEP_LIMIT = 1_000
 

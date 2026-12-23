@@ -26,15 +26,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 
-import { createInMemoryDb } from './helpers/sqliteDatabase'
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
-import { dbTxSync } from '@/platform/persistence/sqlite/txSync'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  composeWorkgroupTaskRoomClarifyParticipantFactory,
-  createClarifyRepairParticipant,
-  createReviewRepairParticipant,
-} from '@/modules/collaboration/composition'
+import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
+import { createClarifyRepairParticipant } from '@/modules/collaboration/infrastructure/clarifyRepairParticipant'
+import { createReviewRepairParticipant } from '@/modules/collaboration/infrastructure/reviewRepairParticipant'
 import { createCollaborationRuntimeMechanics } from '@/modules/collaboration/infrastructure/collaborationRuntimeMechanics'
 import type { WorkgroupTaskRoomClarifyParticipantFactory as TaskExecutionClarifyParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
@@ -565,11 +560,11 @@ describe('RFC-349 collaboration runtime mechanics', () => {
     expect(typeof reservedTransactionFactory.inTransaction).toBe('function')
   })
 
-  describe('native reserved transaction', () => {
-    let db: DbClient
+  describeEachProvider('native reserved transaction', (harness) => {
+    let db: PersistenceDb
 
     beforeEach(() => {
-      db = createInMemoryDb()
+      db = harness.db
     })
 
     test('reserved transaction participant projects per-asker stops and CAS-cancels open self clarifies', async () => {
@@ -636,26 +631,22 @@ describe('RFC-349 collaboration runtime mechanics', () => {
         },
       ])
 
-      let projectionPromise!: ReturnType<
-        ReturnType<
-          ReturnType<typeof composeWorkgroupTaskRoomClarifyParticipantFactory>['inTransaction']
-        >['loadProjection']
-      >
-      let dismissalPromise!: ReturnType<
-        ReturnType<
-          ReturnType<typeof composeWorkgroupTaskRoomClarifyParticipantFactory>['inTransaction']
-        >['dismissOpenSelfClarifies']
-      >
-      dbTxSync(db, (transaction) => {
+      const { projection, dismissal } = await harness.session.transaction(async (transaction) => {
         const participant =
           composeWorkgroupTaskRoomClarifyParticipantFactory(
             taskExecutionParticipants,
           ).inTransaction(transaction)
-        projectionPromise = participant.loadProjection(taskId)
-        dismissalPromise = participant.dismissOpenSelfClarifies({ taskId, occurredAt: 4 })
+        return {
+          projection: await participant.loadProjection(taskId),
+          dismissal: await participant.dismissOpenSelfClarifies({ taskId, occurredAt: 4 }),
+        }
       })
 
-      await expect(projectionPromise).resolves.toEqual({
+      // Neither read names an order.
+      expect({
+        ...projection,
+        askingNodeRunIds: [...projection.askingNodeRunIds].sort(),
+      }).toEqual({
         askingNodeRunIds: ['asking-run-a', 'asking-run-b'],
         stopDirectives: [
           {
@@ -665,7 +656,10 @@ describe('RFC-349 collaboration runtime mechanics', () => {
           },
         ],
       })
-      await expect(dismissalPromise).resolves.toEqual({
+      expect({
+        ...dismissal,
+        parks: [...dismissal.parks].sort((a, b) => a.nodeRunId.localeCompare(b.nodeRunId)),
+      }).toEqual({
         dismissedSessions: 2,
         parks: [
           {

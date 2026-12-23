@@ -1,7 +1,11 @@
 // RFC-370 A-T5: exercise the actual shared smoke behavior with a selected
 // opaque material/execution family, retaining the original result policies.
 import { describe, expect, test } from 'bun:test'
-import { runPreparedRuntimeSmoke } from '../src/modules/task-execution/application/runtimeSmoke'
+import {
+  createRuntimeSmokeMaterialIntent,
+  createRuntimeSmokeRunFamily,
+} from '../src/modules/task-execution/application/runtimeSmoke'
+import type { RuntimeSmokeRunRequest } from '../src/modules/task-execution/application/ports/runtimeSmoke'
 import { createAgentInvocationPreparation } from '../src/modules/task-execution/application/agentInvocationPreparation'
 import type { AgentInvocationBinding } from '../src/modules/task-execution/application/ports/agentInvocation'
 import type {
@@ -152,14 +156,36 @@ function selectedSmoke(protocol: 'opencode' | 'claude-code' = 'opencode') {
     reference: 'selected:runtime',
     version: 11,
   }
-  const options = {
-    protocol,
-    preparation,
-    runtimeBinding,
-    timeoutMs: 42,
-    log: createLogger('selected-smoke-test'),
-  }
-  return { calls, state, workspace, runtimeBinding, options }
+  /** The production run family over this one selected invocation. */
+  const run = (
+    request: Partial<Pick<RuntimeSmokeRunRequest, 'model' | 'extraArgs' | 'isSandbox'>> = {},
+  ) =>
+    createRuntimeSmokeRunFamily({
+      invocations: {
+        open: (opened, log) => ({
+          materialize: () => ({
+            workspace,
+            prepareWorkspace: () => workspace.prepare(),
+            compile: (prompt) =>
+              preparation.compile(
+                createRuntimeSmokeMaterialIntent(
+                  { ...opened, runtimeBinding: opened.target.runtimeBinding },
+                  preparation,
+                  prompt,
+                  log,
+                ),
+              ),
+          }),
+        }),
+      },
+    }).run({
+      protocol,
+      target: { protocol, label: 'selected', receiptKey: 'revision:11', runtimeBinding },
+      timeoutMs: 42,
+      log: createLogger('selected-smoke-test'),
+      ...request,
+    })
+  return { calls, state, workspace, runtimeBinding, run }
 }
 
 describe('RFC-370 selected runtime smoke', () => {
@@ -167,12 +193,7 @@ describe('RFC-370 selected runtime smoke', () => {
     test(`${protocol}: one complete selected compilation and opaque ownerless execution retain nonce conformance`, async () => {
       const selected = selectedSmoke(protocol)
       const extraArgs = ['original-fork-arg', '']
-      const result = await runPreparedRuntimeSmoke({
-        ...selected.options,
-        model: 'selected-model',
-        extraArgs,
-        isSandbox: true,
-      })
+      const result = await selected.run({ model: 'selected-model', extraArgs, isSandbox: true })
       expect(result).toMatchObject({
         outcome: 'conforms',
         conforms: true,
@@ -229,14 +250,14 @@ describe('RFC-370 selected runtime smoke', () => {
     const selected = selectedSmoke(),
       marker = new Error('selected workspace preparation failed')
     selected.state.prepareError = marker
-    await expect(runPreparedRuntimeSmoke(selected.options)).rejects.toBe(marker)
+    await expect(selected.run()).rejects.toBe(marker)
     expect(selected.calls).toEqual(['prepare'])
   })
 
   test('compiler failure discards the same workspace without late binding or fallback', async () => {
     const selected = selectedSmoke()
     selected.state.compileError = new Error('selected material failed')
-    expect(await runPreparedRuntimeSmoke(selected.options)).toEqual({
+    expect(await selected.run()).toEqual({
       outcome: 'spawn-failed',
       conforms: false,
       detail: 'failed to prepare spawn: selected material failed',
@@ -251,7 +272,7 @@ describe('RFC-370 selected runtime smoke', () => {
     const selected = selectedSmoke(),
       marker = new Error('selected binding failed')
     selected.state.bindError = marker
-    await expect(runPreparedRuntimeSmoke(selected.options)).rejects.toBe(marker)
+    await expect(selected.run()).rejects.toBe(marker)
     expect(selected.calls).toEqual(['prepare', 'compile', 'bind'])
   })
 
@@ -262,7 +283,7 @@ describe('RFC-370 selected runtime smoke', () => {
         outcome === 'unreaped'
           ? { ...selected.state.result, outcome: 'unreaped', exitCode: null }
           : { ...selected.state.result, cleanupFailed: true }
-      expect(await runPreparedRuntimeSmoke(selected.options)).toMatchObject({
+      expect(await selected.run()).toMatchObject({
         outcome: 'spawn-failed',
         conforms: false,
         sawNonce: false,
@@ -284,7 +305,7 @@ describe('RFC-370 selected runtime smoke', () => {
       exitCode: null,
     }
     selected.state.discardError = marker
-    expect(await runPreparedRuntimeSmoke(selected.options)).toMatchObject({
+    expect(await selected.run()).toMatchObject({
       outcome: 'spawn-failed',
       conforms: false,
       detail: 'runtime process cleanup did not complete safely',
@@ -297,7 +318,7 @@ describe('RFC-370 selected runtime smoke', () => {
 
   test('default profiles and empty extra args keep their original omission semantics', async () => {
     const selected = selectedSmoke()
-    await runPreparedRuntimeSmoke({ ...selected.options, extraArgs: [] })
+    await selected.run({ extraArgs: [] })
     expect(selected.state.intent?.resolvedProfiles).toEqual([
       [
         'aw-smoke',
@@ -324,7 +345,7 @@ describe('RFC-370 selected runtime smoke', () => {
         rawLine: 'selected event',
       }),
     ]
-    expect(await runPreparedRuntimeSmoke(selected.options)).toMatchObject({
+    expect(await selected.run()).toMatchObject({
       outcome: 'stream-nonconforming',
       conforms: false,
       sawNonce: false,
@@ -343,7 +364,7 @@ describe('RFC-370 selected runtime smoke', () => {
       }),
     ]
     selected.state.result = { ...selected.state.result, outcome: 'nonzero-exit', exitCode: 1 }
-    expect(await runPreparedRuntimeSmoke(selected.options)).toMatchObject({
+    expect(await selected.run()).toMatchObject({
       outcome: 'network-blocked',
       conforms: false,
     })
@@ -363,7 +384,7 @@ describe('RFC-370 selected runtime smoke', () => {
         rawLine: 'selected event',
       }),
     ]
-    expect(await runPreparedRuntimeSmoke(selected.options)).toMatchObject({
+    expect(await selected.run()).toMatchObject({
       outcome: 'stream-nonconforming',
       conforms: false,
       sawNonce: true,
@@ -378,7 +399,7 @@ describe('RFC-370 selected smoke model diagnostic', () => {
       const selected = selectedSmoke()
       selected.state.eventFactory = () => []
       selected.state.stderr = 'model selected not found'
-      const result = await runPreparedRuntimeSmoke({ ...selected.options, model })
+      const result = await selected.run({ model })
       expect(result.outcome).toBe('model-call-failed')
       expect(result.conforms).toBe(false)
       if (model === undefined) {

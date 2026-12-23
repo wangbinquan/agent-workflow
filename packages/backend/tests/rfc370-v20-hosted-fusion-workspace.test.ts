@@ -27,7 +27,7 @@ import { ulid } from 'ulid'
 import { executeWorkspaceTaskImageOperation } from '@/bootstrap/workspaceTaskImage'
 import { createFileFusionWorkspaceEffects } from '@/modules/source-control/composition'
 import { createHostedFusionWorkspaces } from '@/modules/source-control/infrastructure/crewstation/fusionWorkspace'
-import type { FusionWorkspaceFile } from '@/modules/source-control/public/participants'
+import type { FusionWorkspaceFile } from '@/modules/source-control/application/ports/fusionWorkspaceEffects'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import { runGit } from '@/platform/execution/local/gitProcess'
 

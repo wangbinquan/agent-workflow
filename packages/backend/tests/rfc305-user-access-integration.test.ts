@@ -12,9 +12,10 @@ import {
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import {
-  composeIdentityAccess,
-  type IdentityAccessFixtureRuntime,
+  createIdentityAccessRuntime,
+  type IdentityAccessRuntime,
 } from '../src/modules/identity-access/composition'
+import type { CommandContext } from '../src/modules/identity-access/public/participants'
 import { UpdateUserAccess } from '../src/modules/identity-access/application/commands/updateUserAccess'
 import {
   subjectRefOf,
@@ -28,18 +29,22 @@ import {
 import { createUser, patchUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 import { createPat } from './helpers/auth/patStore'
-import { resolveActor } from '@/modules/identity-access/composition/authentication'
+import { resolveIdentity } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
+import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 describe('RFC-305 identity-access integration', () => {
   let db: DbClient
-  let identityAccess: IdentityAccessFixtureRuntime
+  let identityAccess: IdentityAccessRuntime
   let delegatedAttempt: number
 
   beforeEach(() => {
     db = createInMemoryDb()
-    identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+    identityAccess = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
     delegatedAttempt = 0
   })
 
@@ -60,6 +65,8 @@ describe('RFC-305 identity-access integration', () => {
   async function fixture(): Promise<{
     adminId: string
     userId: string
+    /** The administrator's command context as the HTTP edge mints it from the admitted session. */
+    asAdmin: (at: number) => CommandContext
     update: (
       expectedRevision: number,
       additionalPermissions: Permission[],
@@ -79,16 +86,17 @@ describe('RFC-305 identity-access integration', () => {
       password: 'longEnoughPassword',
     })
     const module = identityAccess
+    const admitted = await admitTestDirectAuthority(module.directAuthority, {
+      userId: admin.id,
+      source: 'session',
+    })
+    const asAdmin = (at: number) => module.contexts.fromAuthority(admitted!.authority, 'http', at)
     return {
       adminId: admin.id,
       userId: user.id,
+      asAdmin,
       update: async (expectedRevision, additionalPermissions, role = 'user') => {
-        const context = module.contexts.fromAuthenticatedPrincipal(
-          { userId: admin.id, source: 'session' },
-          'http',
-          1_000 + expectedRevision,
-        )
-        await module.updateUserAccess.execute(context, {
+        await module.updateUserAccess.execute(asAdmin(1_000 + expectedRevision), {
           targetUserId: user.id,
           access: { role, additionalPermissions, expectedRevision },
         })
@@ -186,13 +194,7 @@ describe('RFC-305 identity-access integration', () => {
       },
       observer,
     })
-    const context = identityAccess.contexts.fromAuthenticatedPrincipal(
-      { userId: f.adminId, source: 'session' },
-      'http',
-      1_500,
-    )
-
-    const result = await update.execute(context, {
+    const result = await update.execute(f.asAdmin(1_500), {
       targetUserId: f.userId,
       access: {
         role: 'user',
@@ -257,16 +259,17 @@ describe('RFC-305 identity-access integration', () => {
     })
     const daemon = Buffer.from('daemon-not-used')
     // RFC-639: admission takes an auth runtime; a fresh one per call, as the retired database-handle input built.
-    const auth = () => createTestAuthRuntime({ db })
+    const actorOf = async (token: string) =>
+      (await resolveIdentity(createTestAuthRuntime({ db }), token, daemon, identityAccess))?.actor
 
-    const beforeSession = await resolveActor(auth(), session.token, daemon, identityAccess)
-    const beforePat = await resolveActor(auth(), pat.token, daemon, identityAccess)
+    const beforeSession = await actorOf(session.token)
+    const beforePat = await actorOf(pat.token)
     expect(beforeSession?.permissions.has('repos:update')).toBe(false)
     expect(beforePat?.permissions.has('repos:update')).toBe(false)
 
     await f.update(0, ['repos:update', 'scripts:author'])
-    const grantedSession = await resolveActor(auth(), session.token, daemon, identityAccess)
-    const grantedPat = await resolveActor(auth(), pat.token, daemon, identityAccess)
+    const grantedSession = await actorOf(session.token)
+    const grantedPat = await actorOf(pat.token)
     expect(grantedSession?.permissions.has('repos:update')).toBe(true)
     expect(grantedSession?.permissions.has('scripts:author')).toBe(true)
     expect(grantedPat?.permissions.has('repos:update')).toBe(true)
@@ -274,8 +277,8 @@ describe('RFC-305 identity-access integration', () => {
     expect(grantedSession?.authorityRevision).toBe(1)
 
     await f.update(1, [])
-    const revokedSession = await resolveActor(auth(), session.token, daemon, identityAccess)
-    const revokedPat = await resolveActor(auth(), pat.token, daemon, identityAccess)
+    const revokedSession = await actorOf(session.token)
+    const revokedPat = await actorOf(pat.token)
     expect(revokedSession?.permissions.has('repos:update')).toBe(false)
     expect(revokedPat?.permissions.has('repos:update')).toBe(false)
     expect(revokedSession?.authorityRevision).toBe(2)
@@ -358,13 +361,8 @@ describe('RFC-305 identity-access integration', () => {
     const f = await fixture()
     await f.update(0, ['scripts:author'])
     const module = identityAccess
-    const stale = module.contexts.fromAuthenticatedPrincipal(
-      { userId: f.adminId, source: 'session' },
-      'http',
-      2_000,
-    )
     await expect(
-      module.updateUserAccess.execute(stale, {
+      module.updateUserAccess.execute(f.asAdmin(2_000), {
         targetUserId: f.userId,
         displayName: 'Must Not Commit',
         access: { role: 'user', additionalPermissions: [], expectedRevision: 0 },
@@ -384,23 +382,13 @@ describe('RFC-305 identity-access integration', () => {
     const f = await fixture()
     await f.update(0, ['scripts:author', 'repos:update'])
     const module = identityAccess
-    const promote = module.contexts.fromAuthenticatedPrincipal(
-      { userId: f.adminId, source: 'session' },
-      'http',
-      3_000,
-    )
-    await module.updateUserAccess.execute(promote, {
+    await module.updateUserAccess.execute(f.asAdmin(3_000), {
       targetUserId: f.userId,
       legacyRole: 'manager',
     })
     expect(grantsFor(db, f.userId)).toEqual([])
 
-    const downgrade = module.contexts.fromAuthenticatedPrincipal(
-      { userId: f.adminId, source: 'session' },
-      'http',
-      3_001,
-    )
-    await module.updateUserAccess.execute(downgrade, {
+    await module.updateUserAccess.execute(f.asAdmin(3_001), {
       targetUserId: f.userId,
       legacyRole: 'user',
     })
@@ -435,11 +423,7 @@ describe('RFC-305 identity-access integration', () => {
   test('invalid create and audit failure leave no user, grant or audit residue', async () => {
     const f = await fixture()
     const module = identityAccess
-    const context = module.contexts.fromAuthenticatedPrincipal(
-      { userId: f.adminId, source: 'session' },
-      'http',
-      4_000,
-    )
+    const context = f.asAdmin(4_000)
     const beforeUsers = tableCount(db, 'users')
     const beforeAudits = tableCount(db, 'user_access_audit')
     await expect(
@@ -545,7 +529,8 @@ describe('RFC-305 identity-access integration', () => {
 
     expect(module.diagnostics.snapshot()).toEqual({
       accessUpdate: { success: 1, noOp: 1, conflict: 1, rejected: 1 },
-      authorityReresolution: 2,
+      // The administrator's admission in the fixture and the two resolutions above.
+      authorityReresolution: 3,
       invalidStoredGrant: 1,
       wsTargetedRefreshFailure: 0,
     })

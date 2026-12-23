@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { ScipIndexCache } from '../src/modules/workspace-insight/infrastructure/deep/scipIndexCache'
 import { computeDeepStructuralDiff } from '../src/modules/workspace-insight/infrastructure/deep/deepStructuralDiff'
 import { DeepUnavailableError } from '../src/modules/workspace-insight/domain/deep/deepIndexing'
-import { encodeScipFixture } from '../src/modules/workspace-insight/domain/deep/scip'
+import { encodeScipFixture } from './helpers/scipFixture'
 import { computeSummary, type StructuralDiff, type SymbolNode } from '@agent-workflow/shared'
 import type { WorkspaceIndexTarget } from '@/modules/source-control/public/types'
 

@@ -849,7 +849,6 @@ export const TASK_EFFECT_OBSERVER_CALLEES = new Set([
   'createCodeHostEffectAttemptObserver',
   'createLocalEffectAttemptObserver',
   'createProcessEffectAttemptObserver',
-  'runTaskLocalEffect',
 ])
 
 interface TaskOwnedEffectEntry {
@@ -1185,9 +1184,7 @@ export function buildTaskOwnedEffectEntries(backend: readonly SourceUnit[]): {
         let effectKind: string | null = null
         if (callee === 'createProcessEffectAttemptObserver') effectKind = 'process'
         else if (callee === 'createCodeHostEffectAttemptObserver') effectKind = 'code-host-mutation'
-        else if (callee === 'createLocalEffectAttemptObserver' && symbol === 'runTaskLocalEffect') {
-          effectKind = 'local-provider-effect'
-        } else effectKind = literalText(objectProperty(argument, 'kind'))
+        else effectKind = literalText(objectProperty(argument, 'kind'))
         if (effectKind === null) {
           unknown.push({
             file: unit.path,
@@ -1391,9 +1388,10 @@ export function buildCodeHostRecoveryBindingManifest(
   }
   const recovery = required(`${MODULE_PREFIX}task-execution/domain/codeHostRecovery.ts`)
   const registry = required('packages/shared/src/codeHost/actions.ts')
+  const schemas = required('packages/shared/src/schemas/webhook.ts')
   const actions = dataLiteral(declarationInitializer(registry, 'CODE_HOST_ACTIONS')) as string[]
-  const providers = dataLiteral(declarationInitializer(recovery, 'CODE_HOST_PROVIDERS')) as string[]
-  const methods = dataLiteral(declarationInitializer(recovery, 'CUSTOM_METHODS')) as string[]
+  const providers = dataLiteral(declarationInitializer(schemas, 'CODE_HOST_PROVIDERS')) as string[]
+  const methods = dataLiteral(declarationInitializer(registry, 'CODE_HOST_METHODS')) as string[]
   const classes = dataLiteral(declarationInitializer(recovery, 'RECOVERY_BY_ACTION')) as Record<
     string,
     string

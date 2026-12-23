@@ -1,12 +1,12 @@
-// Workflow static validator — context loaders (P-2-01).
+// Workflow static validator — context loader (P-2-01).
 //
 // RFC-493 (RFC-294 S13): the validator itself (`validateWorkflowDef`, `validateWorkflowDefinition`, the context types,
-// candidate overlays and context projection / hashes) lives in `domain/workflowValidator.ts`; this file keeps the entry
-// points that read agents, skills, plugins, MCPs and the call-workflow closure to build a `ValidatorContext`.
+// candidate overlays and context projection / hashes) lives in `domain/workflowValidator.ts`; this file keeps the loader
+// that reads agents, skills, plugins, MCPs and the call-workflow closure to build a `ValidatorContext`.
 
 import { workflowCatalogPredicate } from '../workflowCatalogPredicate'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import type { WorkflowDefinition, WorkflowValidationResult } from '@agent-workflow/shared'
+import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { collectWorkflowCallRefs, collectWorkgroupCallRefs } from '@agent-workflow/shared'
 import { callEdgeKey, parseCallClosure } from '../../domain/callClosure'
 import { workflowReferenceFromPersistenceRow } from '../workflowPersistence'
@@ -15,9 +15,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { listAgents } from './agent'
 import { createPluginRepository } from '@/modules/resource-catalog/infrastructure/pluginRepository'
 import { listSkills } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import { getWorkflow } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
-import { NotFoundError } from '@/platform/errors/domainErrors'
-import { validateWorkflowDefinition, withValidationOverlays } from '../../domain/workflowValidator'
+import { withValidationOverlays } from '../../domain/workflowValidator'
 import type {
   ValidatorContext,
   ValidatorWorkflowRef,
@@ -25,7 +23,7 @@ import type {
 } from '../../domain/workflowValidator'
 
 // -----------------------------------------------------------------------------
-// Entry points
+// Entry point
 // -----------------------------------------------------------------------------
 
 /**
@@ -258,24 +256,4 @@ async function loadCallWorkflowClosure(
   for (const ref of byId.values()) out.set(ref.id, ref)
   for (const [name, ref] of nameWinner) out.set(name, ref)
   return out
-}
-
-/** @deprecated Use the canonical loader; retained for existing runtime callers. */
-export const buildWorkflowValidationContext = loadWorkflowValidationContext
-
-export async function validateWorkflowById(
-  db: PersistenceDb,
-  id: string,
-): Promise<WorkflowValidationResult> {
-  const wf = await getWorkflow(db, id)
-  if (wf === null) {
-    throw new NotFoundError('workflow-not-found', `workflow '${id}' not found`)
-  }
-  return validateWorkflowDefinition(
-    wf.definition,
-    await loadWorkflowValidationContext(db, {
-      definition: wf.definition,
-      currentWorkflow: { id: wf.id, name: wf.name },
-    }),
-  )
 }

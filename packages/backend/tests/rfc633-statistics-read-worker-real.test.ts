@@ -27,8 +27,9 @@ import {
 import { buildStatisticsReadPorts } from '@/modules/run-observability/infrastructure/statistics/readWorker/readPorts'
 import { createStatisticsReaders } from '@/modules/run-observability/infrastructure/statistics/readWorker/readers'
 import { startStatisticsReadSupervisor } from '@/modules/run-observability/infrastructure/statistics/readWorker/statisticsReadSupervisor'
-import { isStatisticsUnavailable } from '@/modules/run-observability/infrastructure/statistics/readWorker/unavailable'
+import { OBSERVATION_STATISTICS_UNAVAILABLE_CODE } from '@/modules/run-observability/infrastructure/statistics/readWorker/unavailable'
 import { createWorkerStatisticsReadPorts } from '@/modules/run-observability/infrastructure/statistics/readWorker/workerPorts'
+import { DomainError } from '@/platform/errors/domainErrors'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 
@@ -162,7 +163,7 @@ describe('RFC-633 real statistics read Workers', () => {
 
         const unknown = await failureOf(supervisor.call('statistics', 'missing', []))
         expect(unknown).toMatchObject({ code: STATISTICS_READ_ERRORS.unknownMethod })
-        expect(isStatisticsUnavailable(unknown)).toBe(false)
+        expect(unknown).not.toMatchObject({ code: OBSERVATION_STATISTICS_UNAVAILABLE_CODE })
 
         // The daemon commits another unit of the window: the next read sees it.
         await seedUnit(file.db, 'u3', {
@@ -206,8 +207,11 @@ describe('RFC-633 real statistics read Workers', () => {
         await readers.pause()
         expect(readers.state()).toEqual({ page: 'paused', jobs: 'paused' })
         const paused = await failureOf(readers.page.statistics.note(SCOPE))
-        expect(isStatisticsUnavailable(paused)).toBe(true)
-        expect(paused).toMatchObject({ category: 'unavailable' })
+        expect(paused).toBeInstanceOf(DomainError)
+        expect(paused).toMatchObject({
+          code: OBSERVATION_STATISTICS_UNAVAILABLE_CODE,
+          category: 'unavailable',
+        })
 
         readers.resume()
         expect(await readers.page.jobs.count(SCOPE)).toBe(2)

@@ -1,10 +1,6 @@
 import { sha256Hex } from '@/platform/contracts/hash'
 import {
-  CODE_HOST_ACTIONS,
-  codeHostActionDef,
-  codeHostBindingCandidates,
   isCodeHostAction,
-  isUnsupportedBinding,
   type CodeHostAction,
   type CodeHostProvider,
 } from '@agent-workflow/shared'
@@ -18,8 +14,6 @@ export type CodeHostRecoveryClass =
   | 'R-PARTIAL'
   | 'R-ACTOR'
 
-export type CodeHostTransportProfile = 'T-READ' | 'T-POST' | 'T-IDEMPOTENT-METHOD'
-
 export type CodeHostProbeProfile =
   | 'read-only'
   | 'exact-comment-body'
@@ -32,7 +26,6 @@ export type CodeHostProbeProfile =
   | 'run-generation-advanced'
   | 'pipeline-terminal-state'
   | 'actor-replay'
-  | 'unsupported'
 
 const RECOVERY_BY_ACTION = {
   'comment.reply-thread': 'R-ACTOR',
@@ -96,25 +89,7 @@ const PROBE_BY_ACTION = {
   'comment.list': 'read-only',
   'file.read': 'read-only',
   custom: 'actor-replay',
-} as const satisfies Record<CodeHostAction, Exclude<CodeHostProbeProfile, 'unsupported'>>
-
-const CODE_HOST_PROVIDERS = ['gitlab', 'github'] as const satisfies readonly CodeHostProvider[]
-const CUSTOM_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
-
-export interface CodeHostRecoveryBindingManifestEntry {
-  readonly id: string
-  readonly action: CodeHostAction
-  readonly provider: CodeHostProvider
-  readonly candidateId: string
-  readonly candidateIndex: number | null
-  readonly supported: boolean
-  readonly method: string | null
-  readonly path: string | null
-  readonly recoveryClass: CodeHostRecoveryClass | 'R-UNSUPPORTED'
-  readonly transportProfile: CodeHostTransportProfile | null
-  readonly compatibilityFallbackAvailable: boolean
-  readonly probeProfile: CodeHostProbeProfile
-}
+} as const satisfies Record<CodeHostAction, CodeHostProbeProfile>
 
 export interface CodeHostMutationRequestSnapshot {
   readonly provider: CodeHostProvider
@@ -607,118 +582,6 @@ export function classifyCodeHostProbeResponse(input: {
           responseBody: input.body,
         }
       : unknownProbe(proofCode, input.status, input.body)
-}
-
-export function codeHostTransportProfile(method: string): CodeHostTransportProfile {
-  if (method === 'GET') return 'T-READ'
-  if (method === 'POST') return 'T-POST'
-  if (method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
-    return 'T-IDEMPOTENT-METHOD'
-  }
-  throw new Error(`unsupported code-host transport method '${method}'`)
-}
-
-/**
- * Executable projection of RFC-328's action × provider × candidate matrix.
- * The action registry remains the source of methods, paths and candidate
- * order; this module owns only recovery/probe semantics.  Adding an action or
- * provider therefore fails typecheck or the structural validator instead of
- * silently falling into a generic safety default.
- */
-export function buildCodeHostRecoveryBindingManifest(): readonly CodeHostRecoveryBindingManifestEntry[] {
-  const entries: CodeHostRecoveryBindingManifestEntry[] = []
-  for (const action of CODE_HOST_ACTIONS) {
-    if (action === 'custom') {
-      for (const provider of CODE_HOST_PROVIDERS) {
-        for (const [index, method] of CUSTOM_METHODS.entries()) {
-          const recoveryClass = codeHostRecoveryClass(action, method)
-          entries.push({
-            id: `${action}:${provider}:${method}`,
-            action,
-            provider,
-            candidateId: `custom:${method.toLowerCase()}`,
-            candidateIndex: index,
-            supported: true,
-            method,
-            path: '<dynamic>',
-            recoveryClass,
-            transportProfile: codeHostTransportProfile(method),
-            compatibilityFallbackAvailable: false,
-            probeProfile: method === 'GET' ? 'read-only' : PROBE_BY_ACTION[action],
-          })
-        }
-      }
-      continue
-    }
-    for (const provider of CODE_HOST_PROVIDERS) {
-      const binding = codeHostActionDef(action).bindings[provider]
-      if (isUnsupportedBinding(binding)) {
-        entries.push({
-          id: `${action}:${provider}:unsupported`,
-          action,
-          provider,
-          candidateId: 'unsupported',
-          candidateIndex: null,
-          supported: false,
-          method: null,
-          path: null,
-          recoveryClass: 'R-UNSUPPORTED',
-          transportProfile: null,
-          compatibilityFallbackAvailable: false,
-          probeProfile: 'unsupported',
-        })
-        continue
-      }
-      const candidates = codeHostBindingCandidates(binding)
-      candidates.forEach((candidate, index) => {
-        entries.push({
-          id: `${action}:${provider}:c${index}`,
-          action,
-          provider,
-          candidateId: `${action}:c${index}`,
-          candidateIndex: index,
-          supported: true,
-          method: candidate.method,
-          path: candidate.path,
-          recoveryClass: codeHostRecoveryClass(action, candidate.method),
-          transportProfile: codeHostTransportProfile(candidate.method),
-          compatibilityFallbackAvailable: index + 1 < candidates.length,
-          probeProfile: PROBE_BY_ACTION[action],
-        })
-      })
-    }
-  }
-  return entries.sort((left, right) => left.id.localeCompare(right.id))
-}
-
-export function validateCodeHostRecoveryBindingManifest(
-  entries: readonly CodeHostRecoveryBindingManifestEntry[],
-): readonly string[] {
-  const errors: string[] = []
-  const ids = entries.map((entry) => entry.id)
-  if (entries.length === 0) errors.push('code-host recovery binding denominator is empty')
-  if (new Set(ids).size !== ids.length) errors.push('duplicate code-host recovery binding id')
-
-  const expected = buildCodeHostRecoveryBindingManifest()
-  const actualById = new Map(entries.map((entry) => [entry.id, entry]))
-  const expectedById = new Map(expected.map((entry) => [entry.id, entry]))
-  for (const entry of expected) {
-    const actual = actualById.get(entry.id)
-    if (actual === undefined) {
-      errors.push(`missing code-host recovery binding '${entry.id}'`)
-      continue
-    }
-    if (JSON.stringify(actual) !== JSON.stringify(entry)) {
-      errors.push(`drifted code-host recovery binding '${entry.id}'`)
-    }
-  }
-  for (const entry of entries) {
-    if (!expectedById.has(entry.id)) errors.push(`unknown code-host recovery binding '${entry.id}'`)
-    if (entry.action === 'mr.approve' && entry.recoveryClass !== 'R-ACTOR') {
-      errors.push(`mr.approve must remain actor-replay for ${entry.provider}`)
-    }
-  }
-  return [...new Set(errors)].sort()
 }
 
 export function codeHostRecoveryClass(

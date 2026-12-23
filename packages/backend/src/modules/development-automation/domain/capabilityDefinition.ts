@@ -169,7 +169,3 @@ export function capabilityDefinition(id: CapabilityId): CapabilityDefinition {
   if (found === undefined) throw new Error(`capability not in catalog: ${id}`)
   return found
 }
-
-export function isAgentCapability(id: CapabilityId): id is AgentCapabilityId {
-  return (AGENT_CAPABILITY_IDS as readonly string[]).includes(id)
-}

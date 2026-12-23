@@ -34,7 +34,6 @@ import {
   composeRemoteRepositoryMirrors,
   composeRepositoryWorkspaceStore,
   idleRepositoryMirrorRefresh,
-  type RepositoryRemoteEffects,
 } from '../src/modules/source-control/composition'
 import { executeTaskImageRepositoryRemote } from '../src/modules/source-control/composition/taskImageRepositoryRemote'
 import {
@@ -53,7 +52,10 @@ import { errorHandler } from '../src/platform/http/errorResponse'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { describeEachProvider } from './helpers/eachProvider'
 
-import type { RepositoryMirrors } from '@/modules/source-control/application/ports/repositoryMirrors'
+import type {
+  RepositoryMirrors,
+  RepositoryRemoteEffects,
+} from '@/modules/source-control/application/ports/repositoryMirrors'
 
 /** RFC-527: the registration of a remote mirror (the hosted assembly states its kind). */
 function remoteOf(mirrors: RepositoryMirrors) {

@@ -27,7 +27,7 @@ import { taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
-import { composeFileApplicationConfigurationQueries } from '@/modules/system-operations/composition'
+import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { randomBytes } from 'node:crypto'
 import type { CodeHostEvent } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
@@ -37,18 +37,19 @@ import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeApprovalGatewayRunnerFor } from '@/modules/integration/composition/approvalGateway'
+import { composeSelectedApprovalGatewayRunnerFor } from '@/modules/integration/composition/approvalGateway'
 import { composeDevelopmentToolConnectionCatalog } from '@/modules/integration/composition/digitalEmployeeToolConnections'
-import { composePipelineEvidenceRunnerFor } from '@/modules/integration/composition/pipelineEvidence'
-import { composeRequirementSourceRunnerFor } from '@/modules/integration/composition/requirementSource'
+import { composeSelectedPipelineEvidenceRunnerFor } from '@/modules/integration/composition/pipelineEvidence'
+import { composeSelectedRequirementSourceRunnerFor } from '@/modules/integration/composition/requirementSource'
 import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { composeScheduledTaskRuntimeFor } from '@/modules/integration/composition/scheduledTasks'
 import { composeWebhookTerminalWorkspacePrunePolicy } from '@/modules/integration/composition/terminalWorkspaceCleanup'
 import { composeWebhookDeliveryPersistenceFor } from '@/modules/integration/composition/webhookDelivery'
 import {
-  composeWebhookDispatchPersistenceFor,
+  composeWebhookDispatchCore,
   composeWebhookTriggerServiceDependenciesFor,
 } from '@/modules/integration/composition/webhookDispatch'
+import { createWebhookCachedRepositoryLookup } from '@/modules/source-control/composition'
 import { createWebhookTriggerAdministration } from '@/modules/integration/infrastructure/webhookTriggerAdministration'
 import { createVerifiedWebhookDeliveryPersistence } from '@/modules/integration/infrastructure/verifiedWebhookDeliveryPersistence'
 import { composeWebhookEndpointServiceDependencies } from '@/modules/integration/composition/webhookEndpoints'
@@ -61,7 +62,9 @@ import { composeMrTerminalControl } from '@/modules/integration/composition/webh
 import { composeIntegrationTriggerSnapshots } from '@/modules/resource-catalog/composition/integrationTrigger'
 import { composeTaskSourceTermination } from '@/modules/task-execution/composition/sourceTermination'
 import { assertNotBuiltin } from '@/modules/resource-catalog/domain/systemResources'
+import { developmentAdapterFolders } from './helpers/developmentAdapterFolders'
 import { describeEachProvider } from './helpers/eachProvider'
+import { scheduledTaskRuntime } from './helpers/integrationTriggerResourceBinding'
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { testTaskExecutionModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
@@ -84,6 +87,10 @@ function asPostgresql(db: PersistenceDb): PostgresqlDatabaseClient {
 }
 
 const secretBox = createSecretBoxFromKey(randomBytes(32))
+const configuration = composeApplicationConfigurationBinding({
+  kind: 'file',
+  configPath: '/tmp/aw-rfc359-w7.json',
+}).queries
 
 async function seedEndpoint(db: PersistenceDb): Promise<string> {
   const id = `we_${ulid()}`
@@ -278,20 +285,22 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
     })
     expect(updated).toMatchObject({ id: record.id, enabled: false })
 
-    // SQLite 别名同样是摆设；派发持久化只剩 PostgreSQL 这一个具名装配别名。
-    const dispatchPostgresql = composeWebhookDispatchPersistenceFor(
-      asPostgresql(harness.db),
-      createTaskTriggerQueries(asPostgresql(harness.db)),
+    // 派发持久化由分发器的装配带出，两个 provider 同一份。
+    const { persistence: dispatch } = composeWebhookDispatchCore(
+      harness.db,
+      createWebhookCachedRepositoryLookup({ db: harness.db, secretBox }),
+      scheduledTaskRuntime(harness.db).operations,
+      createTaskTriggerQueries(harness.db),
     )
-    expect(await dispatchPostgresql.triggerEnabled(record.id)).toBe(false)
-    expect(await dispatchPostgresql.triggerEnabled('wt_missing')).toBeNull()
-    expect((await dispatchPostgresql.getTrigger(record.id))?.name).toBe(record.name)
+    expect(await dispatch.triggerEnabled(record.id)).toBe(false)
+    expect(await dispatch.triggerEnabled('wt_missing')).toBeNull()
+    expect((await dispatch.getTrigger(record.id))?.name).toBe(record.name)
     // enabled=false 之后不再出现在端点的启用清单里。
-    expect(await dispatchPostgresql.listEnabledTriggers(endpointId)).toEqual([])
+    expect(await dispatch.listEnabledTriggers(endpointId)).toEqual([])
 
     const deliveryId = `wd_${ulid()}`
     const fireId = `wf_${ulid()}`
-    await dispatchPostgresql.recordFire({
+    await dispatch.recordFire({
       fireId,
       deliveryId,
       triggerId: record.id,
@@ -299,17 +308,17 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
       outcome: 'launched',
       taskId: null,
     })
-    expect(await dispatchPostgresql.fireExists(deliveryId, record.id)).toBe(true)
-    expect(await dispatchPostgresql.fireExists(deliveryId, 'wt_other')).toBe(false)
+    expect(await dispatch.fireExists(deliveryId, record.id)).toBe(true)
+    expect(await dispatch.fireExists(deliveryId, 'wt_other')).toBe(false)
     expect((await administration.listFires(record.id, 10)).map((row) => row.id)).toEqual([fireId])
 
-    await dispatchPostgresql.putTriggerStream({
+    await dispatch.putTriggerStream({
       triggerId: record.id,
       streamKey: 'stream-1',
       consecutiveFires: 2,
       lastFireAt: T0 + 9,
     })
-    expect(await dispatchPostgresql.getTriggerStream(record.id, 'stream-1')).toEqual({
+    expect(await dispatch.getTriggerStream(record.id, 'stream-1')).toEqual({
       consecutiveFires: 2,
       lastFireAt: T0 + 9,
     })
@@ -319,9 +328,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
       resetAt: T0 + 10,
       resetBy: owner.id,
     })
-    expect(
-      (await dispatchPostgresql.getTriggerStream(record.id, 'stream-1'))?.consecutiveFires,
-    ).toBe(0)
+    expect((await dispatch.getTriggerStream(record.id, 'stream-1'))?.consecutiveFires).toBe(0)
 
     await administration.delete(record.id)
     expect(await administration.get(record.id)).toBeNull()
@@ -352,10 +359,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
     // 「两个 provider 装出来的一致」由此得到的是比对读更强的证据。
     const deps = composeWebhookTriggerServiceDependenciesFor(
       harness.db,
-      createWebhookTriggerValidation(
-        scheduled.operations,
-        composeFileApplicationConfigurationQueries('/tmp/aw-rfc359-w7.json'),
-      ),
+      createWebhookTriggerValidation(scheduled.operations, configuration),
       createTaskTriggerQueries(harness.db),
     )
 
@@ -435,12 +439,12 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：端点 / 入口 
   test('webhookEndpoints 服务依赖：tryCreate / getByUrlToken / update / delete 走真库', async () => {
     const sqlite = composeWebhookEndpointServiceDependencies({
       db: asSqlite(harness.db),
-      configuration: composeFileApplicationConfigurationQueries('/tmp/aw-rfc359-w7.json'),
+      configuration,
       secretBox,
     })
     const postgresql = composeWebhookEndpointServiceDependencies({
       db: asPostgresql(harness.db),
-      configuration: composeFileApplicationConfigurationQueries('/tmp/aw-rfc359-w7.json'),
+      configuration,
       secretBox,
     })
     expect(typeof sqlite.configuration.read).toBe('function')
@@ -675,19 +679,30 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：端点 / 入口 
 describeEachProvider('RFC-359 W7 —— Integration 组合根：外部适配器运行器', (harness) => {
   test('requirementSource / pipelineEvidence / approvalGateway：绑定解析走真库，用途不符与未发布各成一条分支', async () => {
     const definitions = createDevelopmentAdapterDefinitionRows
-    const requirement = composeRequirementSourceRunnerFor(asPostgresql(harness.db), definitions)
-    const pipelineSqlite = composePipelineEvidenceRunnerFor(asSqlite(harness.db), definitions)
-    const pipelinePostgresql = composePipelineEvidenceRunnerFor(
-      asPostgresql(harness.db),
+    // 本机装配的三个 purpose；下面每一条都停在绑定解析上，不会启动 adapter 程序。
+    const folders = developmentAdapterFolders()
+    const staging = folders.stagingAt('/tmp/aw-rfc359-w7-sink')
+    const requirement = composeSelectedRequirementSourceRunnerFor(
+      harness.db,
+      folders.requirement,
       definitions,
     )
-    const approval = composeApprovalGatewayRunnerFor(asPostgresql(harness.db), definitions)
+    const pipeline = composeSelectedPipelineEvidenceRunnerFor(
+      harness.db,
+      folders.pipeline,
+      definitions,
+    )
+    const approval = composeSelectedApprovalGatewayRunnerFor(
+      harness.db,
+      folders.approval,
+      definitions,
+    )
 
     // ① 库里没有这条 revision ⇒ 绑定解析不出来（真查询回 null）。
     const missing = await requirement.acquire({
       adapterBindingRef: `da_${ulid()}@1`,
       externalId: 'REQ-1',
-      sinkPath: '/tmp/aw-rfc359-w7-sink',
+      staging,
     })
     expect(missing).toMatchObject({
       ok: false,
@@ -700,23 +715,21 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：外部适配器�
       await requirement.acquire({
         adapterBindingRef: `${gate.id}@${gate.revision}`,
         externalId: 'REQ-1',
-        sinkPath: '/tmp/aw-rfc359-w7-sink',
+        staging,
       }),
     ).toMatchObject({ ok: false, failure: { code: 'adapter-purpose-mismatch' } })
 
-    // ③ pipeline-gate 运行器读同一行时用途相符；两个别名对同一条绑定给同样的判断。
+    // ③ 反过来，pipeline-gate 运行器拒绝 requirement-source 的绑定。
     const source = await seedAdapter(harness.db, 'requirement-source')
-    for (const runner of [pipelineSqlite, pipelinePostgresql]) {
-      expect(
-        await runner.collect({
-          adapterBindingRef: `${source.id}@${source.revision}`,
-          headSha: 'a'.repeat(40),
-          targetSha: 'b'.repeat(40),
-          gateKeys: ['build'],
-          sinkPath: '/tmp/aw-rfc359-w7-sink',
-        }),
-      ).toMatchObject({ ok: false, failure: { code: 'adapter-purpose-mismatch' } })
-    }
+    expect(
+      await pipeline.collect({
+        adapterBindingRef: `${source.id}@${source.revision}`,
+        headSha: 'a'.repeat(40),
+        targetSha: 'b'.repeat(40),
+        gateKeys: ['build'],
+        staging,
+      }),
+    ).toMatchObject({ ok: false, failure: { code: 'adapter-purpose-mismatch' } })
 
     // ④ approval-gateway 的幂等键查询同样落在真库上：未发布的绑定返回 null 收据。
     expect(
@@ -775,16 +788,15 @@ test('本文件覆盖的组合根都来自生产装配面（不是测试里自�
   // 同一份中立实现的两个装配别名会是**同一个函数对象**（`export const composeSqliteX = composeXFor`），
   // 所以这里不比对象身份，只确认每个导出名都真的解析成了可调用的生产工厂。
   const roots: readonly unknown[] = [
-    composeApprovalGatewayRunnerFor,
+    composeSelectedApprovalGatewayRunnerFor,
     composeDevelopmentToolConnectionCatalog,
-    composePipelineEvidenceRunnerFor,
-    composePipelineEvidenceRunnerFor,
-    composeRequirementSourceRunnerFor,
+    composeSelectedPipelineEvidenceRunnerFor,
+    composeSelectedRequirementSourceRunnerFor,
     composeScheduledTaskRuntimeFor,
     composeWebhookTerminalWorkspacePrunePolicy,
     composeWebhookDeliveryPersistenceFor,
     composeWebhookDeliveryPersistenceFor,
-    composeWebhookDispatchPersistenceFor,
+    composeWebhookDispatchCore,
     composeWebhookTriggerServiceDependenciesFor,
     composeWebhookEndpointServiceDependencies,
     composeWebhookEndpointServiceDependencies,
@@ -796,6 +808,7 @@ test('本文件覆盖的组合根都来自生产装配面（不是测试里自�
   ]
   // RFC-359 AC-1（plan §5gb）：19 → 18。`composeSqlite/PostgresqlWebhookTriggerServiceDependencies`
   // 两个品牌入口合成一个 `composeWebhookTriggerServiceDependenciesFor`，清单里两条变一条。
-  expect(roots.length).toBe(18)
+  // RFC-735：18 → 17。流水线证据的运行器只剩按选定绑定的那一个装配，清单里两条变一条。
+  expect(roots.length).toBe(17)
   expect(roots.filter((root) => typeof root === 'function').length).toBe(roots.length)
 })

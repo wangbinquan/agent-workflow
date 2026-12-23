@@ -48,7 +48,6 @@ import { requestTransportOf, tryRequestPrincipalOf } from './requestPrincipal'
 import {
   declareHttpOperation,
   registerHttpOperationProjection,
-  resetOperationRouteProjections,
 } from '@/platform/operations/catalog'
 import type { HttpOperationRef } from '@/platform/operations/contracts'
 import {
@@ -190,10 +189,6 @@ function key(method: string, path: string): string {
 /** Everything registered so far. The doc generator and the self-check read this. */
 export function allRouteMeta(): ReadonlyArray<RouteMeta> {
   return [...REGISTRY.values()]
-}
-
-export function lookupRouteMeta(method: string, path: string): RouteMeta | undefined {
-  return REGISTRY.get(key(method, path))
 }
 
 export class RouteMetaError extends Error {}
@@ -481,12 +476,6 @@ export function registerRouteMiddleware<P extends string>(
     ...(reason === undefined ? {} : { exactPathReason: reason }),
   })
   app.use(path, handler)
-}
-
-/** Test-only: drop every registration so suites can build fresh apps. */
-export function resetRouteMetaRegistry(): void {
-  REGISTRY.clear()
-  resetOperationRouteProjections()
 }
 
 export interface RouteMetaRegistrySnapshot {

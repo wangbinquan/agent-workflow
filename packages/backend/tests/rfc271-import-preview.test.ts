@@ -20,6 +20,9 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { stringify } from 'yaml'
 import type { ResourceBundle } from '@agent-workflow/shared'
@@ -29,13 +32,16 @@ import { encodeZip } from '../src/platform/content/zip'
 import { parseResourcePackage } from '../src/modules/resource-catalog/application/package/parse'
 import { collectPackageRequirements } from '../src/modules/resource-catalog/application/package/requirements'
 import {
-  groupHumanMemberSlots,
   humanMemberBaselineOf,
   previewBaselineOf,
   signPreviewToken,
   verifyPreviewToken,
 } from '../src/modules/resource-catalog/application/package/preview'
-import { buildPackagePreview } from './helpers/resourcePackageProvider'
+import { packageCommand } from '../src/cli/package'
+import {
+  buildPackagePreview,
+  composeSqliteResourcePackageCatalogForTest,
+} from './helpers/resourcePackageProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -522,19 +528,64 @@ describeEachProvider('③ human 成员：wire 保留 alias，签名按源用户�
       importId: 'imp-human-aliases',
     })
 
-    expect(preview.humanMembers.map((m) => m.displayName)).toEqual(['reviewer', 'observer'])
-    expect(groupHumanMemberSlots(preview.humanMembers)).toEqual([
-      {
+    expect(preview.humanMembers).toEqual(
+      ['reviewer', 'observer'].map((displayName) => ({
         workgroupSlug: 'workgroup-squad',
         username: 'alice',
-        displayNames: ['reviewer', 'observer'],
+        displayName,
         suggestedUserId: null,
         required: false,
-      },
-    ])
+      })),
+    )
     expect(verifyPreviewToken(box, preview.previewToken).humanBaseline).toEqual([
       { workgroupSlug: 'workgroup-squad', username: 'alice', required: false },
     ])
+  })
+
+  test('CLI 计划对同一 username 只问一次，alias 全部列出', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aw-rfc271-import-plan-'))
+    try {
+      const file = join(dir, 'package.zip')
+      const planFile = join(dir, 'plan.json')
+      writeFileSync(
+        file,
+        packageZip({ ops: [workgroupOp(aliases)], rootRef: 'local:workgroup-squad' }),
+      )
+      const actor = actorOf('u1')
+      // Neither inspect nor preview reads the context; the real catalog resolves the staged actor.
+      const context = {} as never
+      const out = await packageCommand(
+        ['import', '--as-user', 'u1', '--file', file, '--plan', planFile],
+        async () => ({
+          identity: {
+            resolveLocalIdentityByUsername: async () => ({
+              status: 'active',
+              identity: { actor, commandContext: () => context, queryContext: () => context },
+            }),
+          },
+          catalog: composeSqliteResourcePackageCatalogForTest({
+            db: harness.db,
+            appHome: dir,
+            box,
+            actor,
+          }),
+          shutdown() {},
+        }),
+      )
+      expect(out).toMatchObject({ status: 'ok' })
+      expect(JSON.parse(readFileSync(planFile, 'utf8')).humanMemberMappings).toEqual([
+        {
+          workgroupSlug: 'workgroup-squad',
+          username: 'alice',
+          displayName: 'reviewer',
+          displayNames: ['reviewer', 'observer'],
+          required: false,
+          userId: null,
+        },
+      ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   test('旧 alias 基线的重复 tuple 按 key 去重，并对 required 做 OR', () => {

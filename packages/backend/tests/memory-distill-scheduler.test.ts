@@ -12,6 +12,7 @@ import {
   decodeTaskWorkgroupConfig,
   DEFAULT_SOURCE_CONTEXT_BUDGET,
   QUARANTINED_SNAPSHOT_AGENT_ID,
+  type ResolvedDistillScope,
 } from '@agent-workflow/shared'
 import {
   agentFixture,
@@ -27,6 +28,7 @@ import { createPollingDaemonRuntimeHandleFactory } from '../src/bootstrap/daemon
 import {
   defaultDistillPolicy,
   distillTick,
+  memoryDistillQueriesFor,
   runtimeManagementDistillRuntimes,
   type RunDistillOptions,
 } from './helpers/memoryDistill'
@@ -46,13 +48,11 @@ import { describeEachProvider } from './helpers/eachProvider'
 import {
   buildDebounceKey,
   cancelPendingJob,
-  computeEligibleScopes,
   DISTILL_BACKOFF_BASE_MS,
   DISTILL_MAX_ATTEMPTS,
   enqueueDistillJob,
   extractAgentIdsFromSnapshot,
   extractAgentIdsFromWorkgroupConfig,
-  listDistillJobs,
   recoverRunning,
   retryFailedJob,
 } from '../src/modules/memory/application/distill/schedule'
@@ -324,7 +324,7 @@ describe('extractAgentIdsFromWorkgroupConfig', () => {
   })
 })
 
-describeEachProvider('computeEligibleScopes', (harness) => {
+describeEachProvider('the scope a distill job is created with', (harness) => {
   let db: PersistenceDb
   let memory: MemoryTestContext
   beforeEach(() => {
@@ -332,8 +332,21 @@ describeEachProvider('computeEligibleScopes', (harness) => {
     memory = createMemoryDistillTestContext(db)
   })
   afterEach(() => memory.cleanup())
+  /** What the distiller may attach the job's memories to, as the enqueue stored it. */
+  async function enqueuedScope(taskId: string | null) {
+    const { jobId } = admitted(
+      await enqueueDistillJob(memory.store, defaultDistillPolicy, {
+        sourceKind: 'feedback',
+        sourceEventId: 'f1',
+        taskId,
+      }),
+    )
+    const { memoryDistillJobs } = tablesOf(db)
+    const rows = await db.select().from(memoryDistillJobs).where(eq(memoryDistillJobs.id, jobId))
+    return JSON.parse(rows[0]!.scopeResolvedJson) as ResolvedDistillScope
+  }
   test('null taskId → empty agentIds + workflowId=null + includeGlobal=true', async () => {
-    const r = await computeEligibleScopes(memory.store, null)
+    const r = await enqueuedScope(null)
     expect(r).toEqual({ agentIds: [], workflowId: null, repoId: null, includeGlobal: true })
   })
   test('resolves workflowId + agentIds from frozen ids only', async () => {
@@ -356,7 +369,7 @@ describeEachProvider('computeEligibleScopes', (harness) => {
         { name: 'no-such-agent' },
       ],
     })
-    const r = await computeEligibleScopes(memory.store, taskId)
+    const r = await enqueuedScope(taskId)
     expect(r.workflowId).toBe(workflowId)
     expect(r.agentIds).toEqual(['agent-codegen']) // unknown agent silently dropped
     expect(r.includeGlobal).toBe(true)
@@ -366,7 +379,7 @@ describeEachProvider('computeEligibleScopes', (harness) => {
       snapshotAgents: [{ name: 'workgroup-member' }],
       workgroupAgentIds: ['agent-lead', 'agent-worker', 'agent-lead'],
     })
-    const r = await computeEligibleScopes(memory.store, taskId)
+    const r = await enqueuedScope(taskId)
     expect(r.agentIds).toEqual(['agent-lead', 'agent-worker'])
   })
   // RFC-204: resolves through tasks.cached_repo_id. The previous URL join
@@ -387,13 +400,13 @@ describeEachProvider('computeEligibleScopes', (harness) => {
       repoUrl: 'https://github.com/acme/web.git',
       cachedRepoId: 'cr-1',
     })
-    const r = await computeEligibleScopes(memory.store, taskId)
+    const r = await enqueuedScope(taskId)
     expect(r.repoId).toBe('cr-1')
   })
 
   test('a task with no cached mirror resolves to no repo scope', async () => {
     const { taskId } = await seedTask(db, { repoUrl: 'https://github.com/acme/web.git' })
-    const r = await computeEligibleScopes(memory.store, taskId)
+    const r = await enqueuedScope(taskId)
     expect(r.repoId).toBeNull()
   })
 })
@@ -784,7 +797,7 @@ describeEachProvider('recoverRunning + manual control', (harness) => {
     expect(row.status).toBe('canceled')
   })
 
-  test('listDistillJobs filters by status', async () => {
+  test('the job list filters by status', async () => {
     const { memoryDistillJobs } = tablesOf(db)
     await insertOne(db, memoryDistillJobs, {
       id: 'a',
@@ -810,8 +823,9 @@ describeEachProvider('recoverRunning + manual control', (harness) => {
       nextRunAt: Date.now(),
       createdAt: Date.now(),
     })
-    expect((await listDistillJobs(memory.store, { status: 'failed' })).length).toBe(1)
-    expect((await listDistillJobs(memory.store, {})).length).toBe(2)
+    const { listJobs } = memoryDistillQueriesFor(db)
+    expect((await listJobs({ status: 'failed' })).map((job) => job.id)).toEqual(['b'])
+    expect((await listJobs({})).length).toBe(2)
   })
 })
 

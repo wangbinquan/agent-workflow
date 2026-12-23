@@ -26,7 +26,7 @@ describe('buildProtocolBlock', () => {
 
   // Locks in the markdown_file guidance: agents were observed to emit a
   // worktree-relative path on a markdown_file port without ever creating the
-  // file behind it, then resolvePortContent (envelope.ts) failed the run on
+  // file behind it, then the port validation failed the run on
   // the missing file. The protocol block now spells out the file-first
   // contract by name so the agent can't conflate markdown_file with
   // sibling string/markdown ports. If these assertions ever break, the agent

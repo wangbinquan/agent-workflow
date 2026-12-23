@@ -18,7 +18,7 @@ import { liveSqlitePath } from './storage'
 //   ② **后台清理**（OPS-039/040/041/042/043）——周期是 1 小时，**绝不能靠等**。
 //      本文件不等任何一个小时级周期拍，只用产品自己提供的三种可触发入口：
 //        * **boot 首拍**：事件归档器与终态任务 sweeper 都在 `T0 + 30s` 额外跑一次
-//          （`platform/background/daemonCadence.ts` 的 `MAINTENANCE_BOOT_FIRST_PASS_DELAY_MS`，
+//          （`platform/background/maintenanceSchedule.ts` 的 `catchUpDelayMs`，
 //          它存在的理由正是「重启比周期还频繁的部署一次都不会归档」）；
 //        * **boot 同步拍**：备份保留期修剪在 `startBackupScheduler` 里是**开机同步**
 //          执行的（`services/backupScheduler.ts:195` `safePrune('boot prune')`），
@@ -1043,7 +1043,7 @@ test('RFC-319 OPS-039: 超阈值的节点事件被归档成 JSONL 并从库里�
   const nodeRunId = '01RFC319OPS039RUN000000'
   const total = 12
   const keep = 3
-  // 归档器的 boot 首拍在 T0+30s（MAINTENANCE_BOOT_FIRST_PASS_DELAY_MS）。这里
+  // 归档器的 boot 首拍在 T0+30s（`maintenanceSchedule.ts` 的 `catchUpDelayMs`）。这里
   // **不等周期拍**（那是一小时），只等这一拍，再留一倍余量。
   const daemon = await startDaemon({
     home,

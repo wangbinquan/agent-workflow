@@ -34,11 +34,7 @@ export function decodePortArchive(
     return null
   }
 }
-export function encodePortArchive(
-  value: NonNullable<ReturnType<typeof decodePortArchive>>,
-): string {
-  return value.raw
-}
+
 export function copyPortArchive(raw: string | null): string | null {
   // A copy preserves every byte, including malformed historical payloads.
   return raw

@@ -16,25 +16,6 @@ import {
 } from '../infrastructure/taskAuthorization'
 import { createTaskLaunchUploads } from '../infrastructure/taskWorkspaceUploads'
 
-export {
-  createRootTaskLaunchKernel,
-  type RootTaskLaunchDependencies,
-  type RootTaskLaunchRequest,
-} from '../application/launch/rootTaskLaunch'
-export { createTaskExecutionLaunchParticipant } from '../application/launch/taskExecutionLaunchParticipant'
-export {
-  createTaskRouteLaunchOperations,
-  type TaskRouteLaunchDependencies,
-} from '../application/launch/taskRouteLaunchOperations'
-export {
-  type TaskRoutePreparedWorkspace,
-  type TaskRouteWorkspaceParticipant,
-} from '../application/ports/taskRouteLaunch'
-export {
-  createTaskRouteWorkspaceParticipant,
-  createTaskWorkspaceMaterializer,
-} from '../infrastructure/taskRouteWorkspaceParticipant'
-
 type TaskAutomationWorkStartProviderInput = Parameters<
   typeof bindTaskAutomationWorkStartProvider
 >[0]

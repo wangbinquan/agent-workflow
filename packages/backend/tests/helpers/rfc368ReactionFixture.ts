@@ -11,11 +11,11 @@ import type { ReactionArtifactPersistence } from '@/modules/digital-employee/app
 import type { RuntimeCasePersistence } from '@/modules/digital-employee/application/ports/runtimeStore'
 import { DigitalEmployeeRuntimeService } from '@/modules/digital-employee/application/runtimeService'
 import type {
-  PreparedReactionExecutionV1,
   ReactionExecutionAdmissionReceiptV1,
   ReactionExecutionPortV1,
   ReactionExecutionSnapshotV1,
 } from '@/modules/digital-employee/composition/required-ports'
+import type { PreparedReactionExecutionV1 } from '@/modules/digital-employee/domain/reactionExecutionRequest'
 import { DEFAULT_GLOBAL_EXECUTION_POLICY } from '@/modules/digital-employee/domain/model'
 import { createReactionArtifactPersistence } from '@/modules/digital-employee/infrastructure/reactionArtifactStore'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'

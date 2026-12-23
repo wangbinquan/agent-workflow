@@ -56,7 +56,7 @@ describe('RFC-462 —— 观测词汇只在 runtime-management 定义一次', ()
       expect([name, definers(name)]).toEqual([name, [RM_PORTS + 'agentProtocol.ts']])
   }, 30_000)
 
-  test('驱动的 types 只从两个声明文件再导出它们', () => {
+  test('驱动的 types 只从两个声明文件再导出驱动取用的几个', () => {
     const types = readFileSync(
       join(SRC, 'modules/runtime-management/infrastructure/drivers/types.ts'),
       'utf8',
@@ -66,10 +66,19 @@ describe('RFC-462 —— 观测词汇只在 runtime-management 定义一次', ()
         `export type \\{([^}]*)\\} from '\\.\\./\\.\\./application/ports/${port}'`,
       ).exec(types)
       expect([port, match === null]).toEqual([port, false])
-      return match![1]!.split(',').map((name) => name.trim())
+      return match![1]!
+        .split(',')
+        .map((name) => name.trim())
+        .filter((name) => name !== '')
     }
-    for (const name of OBSERVATIONS) expect(reexported('agentObservations')).toContain(name)
-    for (const name of CAPABILITIES) expect(reexported('agentProtocol')).toContain(name)
+    // RFC-735: exactly the names the drivers take from here; the rest is imported from the declaring file.
+    expect(reexported('agentObservations')).toEqual([
+      'NormalizedEventKind',
+      'NormalizedTokenDelta',
+      'NormalizedEvent',
+      'SystemEventObservation',
+    ])
+    expect(reexported('agentProtocol')).toEqual(['DeclarationFace'])
   })
 })
 

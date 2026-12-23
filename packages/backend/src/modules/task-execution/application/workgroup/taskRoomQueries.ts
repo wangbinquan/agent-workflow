@@ -116,6 +116,7 @@ export function createWorkgroupTaskRoomQueries(
             .filter((entry) => entry.directive === 'stop' && entry.shardKey !== '')
             .map((entry) => ({ nodeId: entry.nodeId, askerKey: entry.shardKey })),
           budgetUsed: rounded === null ? 0 : deriveBudgetUsed(rounded, hostRuns),
+          // The engine writes the reason before it parks the task and never clears it: only a parked task shows it.
           pauseReason:
             loaded.task.status === 'awaiting_human' && loaded.state.pauseReason
               ? loaded.state.pauseReason

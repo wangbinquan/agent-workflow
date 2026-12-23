@@ -17,8 +17,8 @@ import { readNodeRunOutputFixtures, readTaskFixtures, readNodeRunFixtures } from
 
 import { first, queryRows } from '@/platform/persistence/queryHelpers'
 import { DEFAULT_PROTOCOL_RETRY_BUDGET } from '@agent-workflow/shared'
-import { taskListItemsProjection } from '../src/modules/task-execution/infrastructure/taskRouteReads'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { listItems } from '../src/modules/task-execution/infrastructure/taskRouteReads'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -43,10 +43,7 @@ import {
   developmentExecutionContractRegistrations,
 } from '@/modules/development-automation/application/employeeTypePackage'
 import { ExecutionContractService } from '@/modules/execution-contract/application/executionContractService'
-import {
-  composeDatabaseDigitalEmployeeExecutionPorts,
-  composeDigitalEmployeeExecutionCore,
-} from '@/modules/task-execution/composition/digitalEmployeeExecution'
+import { composeDatabaseDigitalEmployeeExecutionPorts } from '@/modules/task-execution/composition/digitalEmployeeExecution'
 // RFC-414: the human-review gate snapshot reads the database, so it lives in task-execution infrastructure.
 import { inspectDigitalEmployeeHumanReviewSnapshot } from '@/modules/task-execution/infrastructure/digitalEmployeeExecutionReads'
 import {
@@ -64,6 +61,7 @@ import { addReviewComment } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
+import { digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
@@ -311,7 +309,7 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
       const admitted = await admitDaemonIdentity(identityAccess)
       if (admitted === null) throw new Error('human-review e2e daemon identity unavailable')
       const actor = actorOfDirectAuthority(admitted)
-      const execution = composeDigitalEmployeeExecutionCore({
+      const execution = digitalEmployeeExecution(db, {
         // RFC-526: the program tool source is required — the local one the execution used to build from the app home.
         programs: createFileProgramToolSource(appHome),
         resolveActor: async () => actor,
@@ -378,7 +376,6 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
       // RFC-368：执行身份由调用方（admission 事务）预分配，内核拿它当 taskId。
       const receipt = await execution.launch({
         plan,
-        attempt: { ordinal: 0, mode: 'initial', previousError: null },
         taskId: `human-review-e2e-${taskIds.length + 1}-${Date.now()}`,
       })
       const taskId = receipt.executionRef
@@ -392,7 +389,7 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
       })
       expect(
         (
-          await taskListItemsProjection(
+          await listItems(
             {
               db,
               workflowName: workflowNameExpression,
@@ -565,7 +562,7 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
       })
       expect(
         (
-          await taskListItemsProjection(
+          await listItems(
             {
               db,
               workflowName: workflowNameExpression,

@@ -48,14 +48,14 @@ import {
   synthesizeDigitalEmployeeScriptHostSnapshot,
   synthesizeReviewedDigitalEmployeeHostSnapshot,
 } from '@/modules/task-execution/domain/digitalEmployeeHost'
+import { composeDatabaseDigitalEmployeeExecutionPorts } from '@/modules/task-execution/composition/digitalEmployeeExecution'
 import {
   buildDigitalEmployeeFixedPrompt,
   buildDigitalEmployeePlanPrompt,
-  composeDatabaseDigitalEmployeeExecutionPorts,
-  composeDigitalEmployeeExecutionCore,
-} from '@/modules/task-execution/composition/digitalEmployeeExecution'
+} from '@/modules/task-execution/application/digitalEmployeeExecution'
 // RFC-414: the human-review gate snapshot reads the database, so it lives in task-execution infrastructure.
 import { inspectDigitalEmployeeHumanReviewSnapshot } from '@/modules/task-execution/infrastructure/digitalEmployeeExecutionReads'
+import { diagnosticsRef, digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAgent, updateAgent } from './helpers/model/resourceWrites'
 import { createFileProgramToolSource } from '@/modules/task-execution/infrastructure/local/fileProgramToolSource'
@@ -1083,7 +1083,7 @@ describeEachProvider('platform execution contracts — 数字员工执行端口'
       errorMessage: 'invalid prompt template ref: malformed-local-ref',
       failedNodeId: '__de_agent__',
     })
-    const execution = composeDigitalEmployeeExecutionCore({
+    const execution = digitalEmployeeExecution(db, {
       // RFC-359 AC-1（plan §5hl）：两份 composer 合成一份，库读收成端口。
       // 这条用例只走 `inspect`，所以启动面给 never、库内端口取缺省实现
       // （生产的两个 SQLite 组合根用的是同一个 `composeDatabaseDigitalEmployeeExecutionPorts`）。
@@ -1106,8 +1106,11 @@ describeEachProvider('platform execution contracts — 数字员工执行端口'
       kind: 'failed',
       errorClass: 'infrastructure',
       errorCode: 'execution-failed',
-      workspaceRoot: '/tmp/reviewed-execution-failure',
-      errorDetail: 'invalid prompt template ref: malformed-local-ref',
+      diagnostics: diagnosticsRef({
+        errorCode: 'execution-failed',
+        errorDetail: 'invalid prompt template ref: malformed-local-ref',
+        workspaceRoot: '/tmp/reviewed-execution-failure',
+      }),
       metering: { sourceRef: `task:${taskId}`, durationMs: 0, totalTokens: 0 },
     })
   })
@@ -1137,7 +1140,7 @@ describeEachProvider('platform execution contracts — 数字员工执行端口'
       errorMessage: 'daemon restarted while this task was running; please resume',
       autoRecoverySuspended: false,
     })
-    const execution = composeDigitalEmployeeExecutionCore({
+    const execution = digitalEmployeeExecution(db, {
       // RFC-359 AC-1（plan §5hl）：两份 composer 合成一份，库读收成端口。
       // 这条用例只走 `inspect`，所以启动面给 never、库内端口取缺省实现
       // （生产的两个 SQLite 组合根用的是同一个 `composeDatabaseDigitalEmployeeExecutionPorts`）。
@@ -1166,8 +1169,11 @@ describeEachProvider('platform execution contracts — 数字员工执行端口'
       kind: 'failed',
       errorClass: 'infrastructure',
       errorCode: 'execution-interrupted',
-      workspaceRoot: '/tmp/recovering-employee-execution',
-      errorDetail: 'daemon restarted while this task was running; please resume',
+      diagnostics: diagnosticsRef({
+        errorCode: 'execution-interrupted',
+        errorDetail: 'daemon restarted while this task was running; please resume',
+        workspaceRoot: '/tmp/recovering-employee-execution',
+      }),
       metering: { sourceRef: `task:${taskId}`, durationMs: 0, totalTokens: 0 },
     })
   })

@@ -39,10 +39,7 @@ const taskInput = (id: string): TaskCreationInput => ({
 })
 
 import { taskMountAtCreation } from '@/modules/task-execution/domain/taskCreation'
-import {
-  taskCheckpointMountPaths,
-  taskMountKeysReader,
-} from '@/modules/task-execution/infrastructure/taskCheckpointPersistence'
+import { taskMountKeysReader } from '@/modules/task-execution/infrastructure/taskCheckpointPersistence'
 import { taskAggregateWrite } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
 import { createTaskPreparationParticipantInTx } from '@/modules/task-execution/infrastructure/taskPreparationParticipant'
 import {
@@ -88,7 +85,6 @@ describeEachProvider('RFC-395 T requested source and actual mounts', (harness) =
     expect(projectStoredTaskRepositorySurface(row!).repos).toMatchObject([
       { repoIndex: 0, mountPath: '', worktreeDirName: '' },
     ])
-    expect(await taskCheckpointMountPaths(harness.db, 'zero')).toEqual([])
     expect(await harness.session.transaction((tx) => taskMountKeysReader.list(tx, 'zero'))).toEqual(
       [],
     )
@@ -104,7 +100,7 @@ describeEachProvider('RFC-395 T requested source and actual mounts', (harness) =
     )
     const before = await harness.session.transaction((tx) => taskMountKeysReader.list(tx, 'svc'))
     expect(isSingleRootRepository(before.map((row) => row.mountPath))).toBe(false)
-    expect(await taskCheckpointMountPaths(harness.db, 'svc')).toEqual(['svc'])
+    expect(before.map((row) => row.mountPath)).toEqual(['svc'])
     const { taskRepositoryMounts } = tablesOf(harness.db)
     const [row] = await harness.db
       .select(taskMountReadColumns(harness.db))
@@ -353,7 +349,9 @@ describeEachProvider(
         hasSubmodules: null,
         submoduleInitOk: null,
       })
-      expect(await taskCheckpointMountPaths(harness.db, 'borrowed')).toEqual([''])
+      expect(
+        (await taskMountKeysReader.list(harness.db, 'borrowed')).map((row) => row.mountPath),
+      ).toEqual([''])
       await insertOne(harness.db, tables.nodeRuns, {
         id: 'isolated-run',
         taskId: 'borrowed',

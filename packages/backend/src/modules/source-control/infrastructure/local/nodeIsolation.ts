@@ -23,7 +23,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isoWorktreePathFor } from './isolationReferences'
 
-export { isoKeyOf, isoWorktreePathFor } from './isolationReferences'
+export { isoKeyOf } from './isolationReferences'
 import { removeDirectoryWithRetry } from '@/platform/workspace/local/fsReclaim'
 import {
   alignWorktreeGitlinks,
@@ -257,8 +257,8 @@ export async function createNodeIso(opts: {
   dbNodeRunId?: string
   canonRepos: NativeCanonRepo[]
   /**
-   * RFC-193 K1：container-relative force-include roster (forcedPortPathsForTask
-   * 的产出，调用方聚合——本模块保持 git-only、不查 DB)。Split per-repo onto
+   * RFC-193 K1：container-relative force-include roster（task-execution 的
+   * `artifactPaths.forcedPaths` 给出，调用方传入——本模块保持 git-only、不查 DB）。Split per-repo onto
    * NativeIsoRepo.forcedRepoRelPaths; the BASE snapshot below already carries it so
    * a downstream iso checks out the gitignored port files of its upstreams.
    */
@@ -549,8 +549,7 @@ export async function snapshotNodeIsoFinal(
     // That trade-off is gone: publishSubmoduleHeads below commits the leftovers
     // under the platform identity and publishes them to the shared pool, and
     // materializeTree checks the merged gitlink out on the canonical side. The
-    // edits now survive, so there is nothing left to reject. (`hasDirtySubmoduleContent`
-    // itself stays — it is a cheap probe other code can still use.)
+    // edits now survive, so there is nothing left to reject.
     //
     // RFC-210 T15: publish every submodule's CURRENT head into the shared pool
     // before this iso can be discarded.

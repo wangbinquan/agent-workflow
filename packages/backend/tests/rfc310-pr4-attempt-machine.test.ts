@@ -1,34 +1,18 @@
-// RFC-310 PR-4 T42/T49 —— AgentAttempt 状态机与两级预算锁（§7.7 分类表）。
+// RFC-310 PR-4 T42/T49 —— AgentAttempt 的两级预算锁（§7.7 分类表）与 baseline ref 编码。
+//
+// RFC-735：状态转移表（`checkAttemptTransition`）与结构化反馈 schema 从未被生产读取，随名字删除；
+// 「已结算的 attempt 不再被收取」与「重试 prompt 带上一次的拒绝原因」由
+// `rfc310-pr4-orchestrator.test.ts` 在生产的收取路径上断言。
 
 import { describe, expect, test } from 'bun:test'
 
 import {
-  AGENT_ATTEMPT_STATUSES,
-  ATTEMPT_TRANSITIONS,
-  attemptFeedbackSchema,
-  checkAttemptTransition,
-  decodeAgentAttemptBaselineRef,
   encodeAgentAttemptBaselineRef,
   nonceDigestOf,
   planNextAttempt,
 } from '../src/modules/development-automation/domain/agentAttempt'
 
-describe('rfc310 pr4 — attempt state machine', () => {
-  test('transition table is exhaustive and terminal states absorb', () => {
-    for (const from of AGENT_ATTEMPT_STATUSES) {
-      expect(ATTEMPT_TRANSITIONS[from]).toBeDefined()
-    }
-    expect(checkAttemptTransition({ from: 'claimed', to: 'running' }).ok).toBe(true)
-    expect(checkAttemptTransition({ from: 'running', to: 'validated' }).ok).toBe(true)
-    expect(checkAttemptTransition({ from: 'running', to: 'rejected' }).ok).toBe(true)
-    expect(checkAttemptTransition({ from: 'claimed', to: 'validated' }).ok).toBe(false)
-    for (const terminal of ['rejected', 'validated', 'interrupted', 'discarded'] as const) {
-      for (const to of AGENT_ATTEMPT_STATUSES) {
-        expect(checkAttemptTransition({ from: terminal, to }).ok).toBe(false)
-      }
-    }
-  })
-
+describe('rfc310 pr4 — attempt budgets and refs', () => {
   test('protocol failures retry same-session until the budget, then go fresh with attemptSeq reset', () => {
     const budget = { sameSession: 2, freshSession: 1 }
     expect(planNextAttempt({ failure: 'protocol', budget, rerunSeq: 0, attemptSeq: 0 })).toEqual({
@@ -68,7 +52,7 @@ describe('rfc310 pr4 — attempt state machine', () => {
     })
   })
 
-  test('baseline composite ref round-trips and rejects tampering', () => {
+  test('baseline composite ref carries the snapshot, the seed and the prior change sets', () => {
     const baseline = {
       repositorySnapshotRef: 'git:' + 'a'.repeat(40),
       seedChangeRef: 'seed-1',
@@ -76,31 +60,12 @@ describe('rfc310 pr4 — attempt state machine', () => {
     }
     const ref = encodeAgentAttemptBaselineRef(baseline)
     expect(ref.startsWith('ab1:')).toBe(true)
-    expect(decodeAgentAttemptBaselineRef(ref)).toEqual(baseline)
-    expect(decodeAgentAttemptBaselineRef('ab1:not-base64-json')).toBeNull()
-    expect(decodeAgentAttemptBaselineRef('other:xxx')).toBeNull()
+    expect(JSON.parse(Buffer.from(ref.slice('ab1:'.length), 'base64url').toString('utf8'))).toEqual(
+      baseline,
+    )
   })
 
-  test('nonce ledger form is a digest; feedback stays structured and bounded', () => {
+  test('nonce ledger form is a digest', () => {
     expect(nonceDigestOf('nonce-0123456789abcdef')).toMatch(/^[0-9a-f]{64}$/)
-    expect(
-      attemptFeedbackSchema.safeParse({
-        code: 'schema-invalid',
-        jsonPointer: '/result/summary',
-        expected: 'non-empty string',
-        observedSummary: 'summary was empty',
-        retryOrdinal: 1,
-      }).success,
-    ).toBe(true)
-    expect(
-      attemptFeedbackSchema.safeParse({
-        code: 'schema-invalid',
-        jsonPointer: null,
-        expected: null,
-        observedSummary: 'x',
-        retryOrdinal: 0,
-        rawLog: 'leak',
-      }).success,
-    ).toBe(false)
   })
 })

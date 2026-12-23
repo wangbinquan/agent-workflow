@@ -6,14 +6,18 @@
 // → discarded + fresh；pending → guards 的 active-action wait）；③validated
 // 结算（candidate cell + run settled + currentActionRunId 清 + 诚实
 // action-stage-complete block——下一阶段属 PR-5/PR-6，不静默重复启动作）；
-// ④needs-information → agent 问题集入台账 → 澄清闭环接管。
+// ④needs-information → agent 问题集入台账 → 澄清闭环接管；⑤已结算的 attempt
+// （rejected / validated / interrupted / discarded）不再被收取。
 // 真实文件系统/子进程面归 rfc310-pr4-journey 与 fork J/K 专项。
 
 import { expect, test } from 'bun:test'
 
 import { runMissionReconcile } from '../src/modules/development-automation/application/missionReconciler'
-import { launchAgentAttempt } from '../src/modules/development-automation/application/agentActionOrchestrator'
-import { decodeAgentAttemptBaselineRef } from '../src/modules/development-automation/domain/agentAttempt'
+import {
+  collectAgentAttempt,
+  launchAgentAttempt,
+} from '../src/modules/development-automation/application/agentActionOrchestrator'
+import { encodeAgentAttemptBaselineRef } from '../src/modules/development-automation/domain/agentAttempt'
 import type {
   AgentActionLauncherPort,
   AgentExecutionSnapshot,
@@ -186,9 +190,13 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (launch half)', (harn
     expect(attempt.nonceDigest).not.toBe(nonce)
     expect(nonce.length).toBeGreaterThanOrEqual(16)
 
-    const baseline = decodeAgentAttemptBaselineRef(attempt.baselineRef)
-    expect(baseline).not.toBeNull()
-    expect(baseline!.repositorySnapshotRef).toBe(`git:${'a'.repeat(40)}`)
+    expect(attempt.baselineRef).toBe(
+      encodeAgentAttemptBaselineRef({
+        repositorySnapshotRef: `git:${'a'.repeat(40)}`,
+        seedChangeRef: null,
+        priorChangeSetRefs: [],
+      }),
+    )
 
     // prompt 组装含 facts 摘要与不可覆盖协议块。
     expect(scripted.prompts[0]).toContain('repository.languages')
@@ -196,6 +204,33 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (launch half)', (harn
     expect(scripted.platformInputPaths).toHaveLength(1)
     expect(scripted.platformInputPaths[0]).toHaveLength(1)
     expect(scripted.platformInputPaths[0]![0]).toMatch(/^\.agent-workflow\/inputs\/requirements\//)
+  }, 120_000)
+
+  test('a settled attempt is final: another collect neither reads its outcome nor touches the ledger', async () => {
+    const fx = await buildPr3Fixture({ db: harness.db })
+    const scripted = scriptedLauncher()
+    const deps = fx.deps({
+      repositoryFacts: repoCollector,
+      ...fakeAgentActionPorts({ db: fx.db, overrides: { agentLauncher: scripted.port } }),
+    })
+    const { missionId, actionRunId } = await launchToAction(fx, deps, 'orc-settled-1')
+    const [attempt] = await fx.store.listAttempts(actionRunId)
+    // Its execution has ended with an answer that would be refused and retried if it were collected again.
+    scripted.outcomes.set('exec-1', doneWithFrame('exec-1', 'no frame'))
+    const mission = (await fx.store.getMission(missionId))!
+    for (const status of ['rejected', 'validated', 'interrupted', 'discarded'] as const) {
+      await fx.store.settleAttempt({
+        id: attempt!.id,
+        status,
+        rejectionJson: null,
+        outcomeRef: null,
+        now: Date.now(),
+      })
+      const before = await fx.store.listAttempts(actionRunId)
+      expect(await collectAgentAttempt(deps, mission)).toEqual({ kind: 'no-op' })
+      expect(await fx.store.listAttempts(actionRunId)).toEqual(before)
+    }
+    expect(scripted.launched).toEqual(['exec-1'])
   }, 120_000)
 
   test('an action the platform cannot prepare is a typed block (not a silent skip)', async () => {

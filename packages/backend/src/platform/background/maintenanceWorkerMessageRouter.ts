@@ -1,10 +1,9 @@
 // RFC-338 — maintenance Worker inbound message routing.
 //
 // The supervisor legitimately posts `drain` before the Worker has answered
-// `init`: daemon boot starts the maintenance service and immediately pauses it
-// until the first provider session resume (cli/start.ts ->
-// createPausableDaemonRuntimeServiceBindings). Routing every pre-ready frame
-// into initialise() made that boot report
+// `init`: a session that is paused right after its first resume does, and daemon
+// boot did it every time while the maintenance service was started eagerly and
+// paused at once. Routing every pre-ready frame into initialise() made that boot report
 // `maintenance-worker-already-initialised`, close the connection the in-flight
 // init was still opening ("Cannot use a closed database"), leave the generation
 // unable to answer the supervisor's `wake` after `ready`

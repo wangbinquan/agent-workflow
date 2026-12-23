@@ -22,11 +22,13 @@ import type {
   RequestAuthority,
 } from '@/modules/identity-access/public/participants'
 import {
-  composeMemoryCatalogOperations,
   composeSkillMemoryFusionParticipantFactory,
   createMemoriesRealtimeTopic,
-  type MemoryCatalogTestHooks,
 } from '@/modules/memory/composition'
+import {
+  composeMemoryCatalogOperations,
+  type MemoryCatalogTestHooks,
+} from '@/modules/memory/infrastructure/memoryCatalogOperations'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 import { composeResourceScopeAccessParticipant } from '@/modules/resource-catalog/composition/resourceScopeAuthorization'
 import { describeEachProvider } from './helpers/eachProvider'

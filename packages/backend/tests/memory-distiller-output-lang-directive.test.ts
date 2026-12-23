@@ -26,11 +26,11 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { buildDistillerUserPrompt } from '../src/modules/memory/application/distill/memoryDistiller'
 import {
-  buildDistillerUserPrompt,
   DISTILLER_OUTPUT_LANG_DIRECTIVE,
   DISTILLER_SYSTEM_PROMPT,
-} from '../src/modules/memory/application/distill/memoryDistiller'
+} from '../src/modules/memory/domain/distillPrompt'
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type { SystemAgentRunOptions } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import { describeEachProvider } from './helpers/eachProvider'

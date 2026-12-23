@@ -1,10 +1,10 @@
 // Mount keys stay stable while ordinal and workspace paths remain projections.
 import { and, asc, eq } from 'drizzle-orm'
+import type { SelectResultFields } from 'drizzle-orm/query-builders/select.types'
 import { taskMountAtCreation } from '@/modules/task-execution/domain/taskCreation'
 import {
   taskMountReadColumns,
   projectTaskMountReadRow,
-  type TaskMountReadRow,
 } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { writeTaskWorkspaceDirectoriesInTx } from '@/modules/task-execution/infrastructure/taskWorkspaceDirectoryParticipant'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
@@ -19,7 +19,11 @@ import {
 } from './core'
 import type { TaskRepoFixtureSpec } from './taskRepo.spec'
 export type { TaskRepoFixtureSpec } from './taskRepo.spec'
-export type TaskRepoFixtureRow = Omit<TaskMountReadRow, 'worktreeDirName'>
+type SelectedMount = SelectResultFields<ReturnType<typeof taskMountReadColumns>>
+export type TaskRepoFixtureRow = Omit<
+  ReturnType<typeof projectTaskMountReadRow<SelectedMount>>,
+  'worktreeDirName'
+>
 export function taskRepoFixtureMount(spec: TaskRepoFixtureSpec) {
   return {
     ordinal: spec.repoIndex,

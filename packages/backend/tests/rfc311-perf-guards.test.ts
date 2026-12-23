@@ -83,7 +83,7 @@ import {
   listMissionSummariesPage,
   listMissionTerminalOutcomeGroups,
 } from '../src/modules/development-automation/infrastructure/missionReadModels'
-import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { archiveEvents } from './helpers/taskEventArchive'
 import { listCachedReposPage } from '../src/modules/source-control/infrastructure/local/repositoryMirrorCache'
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'

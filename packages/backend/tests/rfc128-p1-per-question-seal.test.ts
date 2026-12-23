@@ -422,8 +422,8 @@ describeEachProvider('RFC-128 per-question seal providers', (harness) => {
       const db = harness.db
       const { taskId, originNodeRunId } = await seedSelfRound(db, [makeQ('q1'), makeQ('q2')])
 
-      // Fire both seals "concurrently". With the dbTxSync (sync-body) wrapping, each runs to
-      // completion atomically — the SECOND observes the first's committed answers_json, so
+      // Fire both seals "concurrently". Each is one write transaction and they run one after the
+      // other — the SECOND observes the first's committed answers_json, so
       // neither answer is lost (pre-P2-1 the two interleaved read-merge-writes lost one).
       await Promise.all([
         sealRoundQuestions({

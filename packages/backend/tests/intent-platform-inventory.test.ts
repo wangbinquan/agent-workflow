@@ -19,7 +19,6 @@ import type { IntentResourceCatalogBinding } from '@/modules/intent/application/
 import { buildIntentDump } from '@/modules/intent/application/dumpBuilder'
 import {
   PLATFORM_INVENTORY_ROW_CAP,
-  platformInventoryTypes,
   renderPlatformInventoryFile,
 } from '@/modules/intent/application/platformInventory'
 
@@ -46,8 +45,7 @@ const EMPTY_RESOURCE_CATALOG = {
 } as unknown as IntentResourceCatalogBinding
 
 describe('RFC-348 — platform-only inventory', () => {
-  test('pure roster and renderer stay closed over the platform map', () => {
-    expect(platformInventoryTypes()).toEqual(platformOnlyResourceTypes())
+  test('the renderer caps the rows, says how many it left out and hands out no handle', () => {
     const many = Array.from({ length: PLATFORM_INVENTORY_ROW_CAP + 3 }, (_, index) => ({
       id: `id-${index}`,
       name: `row-${String(index).padStart(4, '0')}`,

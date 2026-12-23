@@ -7,13 +7,3 @@ export function compareRunSequence(
     throw new Error('run-sequence-required')
   return a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0
 }
-
-/** 集合判据；同一个 producer 经多个端口输入不重复计数。 */
-export function aggregatorInputsMatch(
-  recordedRunIds: readonly string[],
-  selectedRunIds: readonly string[],
-): boolean {
-  const recorded = new Set(recordedRunIds)
-  const selected = new Set(selectedRunIds)
-  return recorded.size === selected.size && [...recorded].every((id) => selected.has(id))
-}

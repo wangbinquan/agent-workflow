@@ -12,7 +12,7 @@ import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/public/pa
 import { composeWorkgroupTurnsOperations } from '@/modules/task-execution/composition/workgroupTurns'
 import { composeWorkgroupHostLedgerParticipantFactory } from '@/modules/task-execution/composition/workgroupHostLedger'
 import { publishNodeStatus } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
-import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
+import type { TaskRealtimeTopic } from '@/modules/task-execution/infrastructure/realtimeTopics'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import type { NodeRunStatus } from '@agent-workflow/shared'
 import type {

@@ -24,7 +24,6 @@ import ts from 'typescript'
 import { publicSurfaceViolations, sourceUnits } from './architecture/rfc294Gates'
 import * as sourceControlParticipants from '@/modules/source-control/public/participants'
 import { composeRepositoryScopeAuthorization } from '@/modules/source-control/composition/repositoryScopeAuthorization'
-import { isTrustedRepositoryScopeAuthorization } from '@/modules/source-control/application/repositoryScopeAuthorization'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const ARTIFACT_OWNERS = 'modules/resource-catalog/application/intent/artifactOwners.ts'
@@ -274,7 +273,7 @@ describe('RFC-648 ② 装配', () => {
     expect(reExports.map(srcRelative)).toEqual([])
   })
 
-  test('bootstrap 把 composeRepositoryScopeAuthorization() 交给目录绑定；铸出的是登记过的冻结对象', () => {
+  test('bootstrap 把 composeRepositoryScopeAuthorization() 交给目录绑定；铸出的是冻结对象', () => {
     const path = 'bootstrap/daemonModules/memory.ts'
     const source = parse(path)
     let found = 0
@@ -297,7 +296,6 @@ describe('RFC-648 ② 装配', () => {
     expect(found).toBe(1)
     const participant = composeRepositoryScopeAuthorization()
     expect(Object.isFrozen(participant)).toBe(true)
-    expect(isTrustedRepositoryScopeAuthorization(participant)).toBe(true)
   })
 })
 

@@ -47,8 +47,8 @@ import { mountPricingRoutes } from '@/modules/run-observability/inbound/http/pri
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { allOperationRoutes } from '@/platform/operations/catalog'
-import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { person } from './helpers/processMetricsFakes'
+import { routeDeclaration } from './helpers/routeDeclarations'
 
 const DAY = 86_400_000
 const window = `from=${DAY}&to=${8 * DAY}`
@@ -701,7 +701,7 @@ describe('RFC-630 observation routes: what was replaced and what stays', () => {
     const { app, seen } = appFor(admin)
     for (const [template, path] of REPLACED_ROUTES) {
       expect([path, (await app.request(path)).status]).toEqual([path, 404])
-      expect([template, lookupRouteMeta('GET', template)]).toEqual([template, undefined])
+      expect([template, routeDeclaration('GET', template)]).toEqual([template, undefined])
     }
     expect(seen).toEqual([])
   })

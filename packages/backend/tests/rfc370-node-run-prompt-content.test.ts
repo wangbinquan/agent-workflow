@@ -4,27 +4,19 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { PromptStorage } from '../src/modules/task-execution/public/types'
 // RFC-526: the composition takes the caller's content (no native root to ignore); the former `select*` helper is gone —
 // consumers check the selected operations with `requireNodeRunPromptOperations` and use them as given.
 import {
   composeNodeRunPromptOperations,
-  requireNodeRunPromptOperations,
+  createFileNodeRunPromptContent,
 } from '../src/modules/task-execution/composition/nodeRunPrompts'
+import { requireNodeRunPromptOperations } from '../src/modules/task-execution/application/nodeRunPrompt'
 import type {
   NodeRunPromptContentEffects,
   NodeRunPromptOperations,
   NodeRunPromptRow,
+  PromptStorage,
 } from '../src/modules/task-execution/application/ports/nodeRunPromptContent'
-import {
-  nodeRunPromptRelPath as publicNodeRunPromptRelPath,
-  storeNodeRunPrompt as publicStoreNodeRunPrompt,
-  readNodeRunPrompt as publicReadNodeRunPrompt,
-  nodeRunPromptRelPath,
-  storeNodeRunPrompt,
-  readNodeRunPrompt,
-  createFileNodeRunPromptContent,
-} from '@/modules/task-execution/composition/nodeRunPrompts'
 
 function held<T>() {
   let resolve!: (value: T) => void
@@ -316,20 +308,17 @@ describe('RFC-370 node-run prompt content', () => {
     }
   })
 
-  test('native sync helpers and async operations preserve durable reference and dual reads', async () => {
+  test('the operations over local files preserve durable reference and dual reads', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'aw-rfc370-prompt-'))
     try {
       const prompt = 'native prompt '.repeat(500)
-      const stored = storeNodeRunPrompt('task', 'run', prompt, runs)
-      expect(stored).not.toBeInstanceOf(Promise)
+      const operations = composeNodeRunPromptOperations(createFileNodeRunPromptContent(runs))
+      const stored = await operations.store('task', 'run', prompt)
       expect(stored).toEqual({
         promptText: null,
-        promptPath: nodeRunPromptRelPath('task', 'run'),
+        promptPath: join('task', 'prompts', 'run.md'),
       })
-      expect(stored.promptPath).toBe(join('task', 'prompts', 'run.md'))
       expect(readFileSync(join(runs, stored.promptPath!), 'utf-8')).toBe(prompt)
-      expect(readNodeRunPrompt(stored, runs)).toBe(prompt)
-      const operations = composeNodeRunPromptOperations(createFileNodeRunPromptContent(runs))
       expect(await operations.read(stored)).toBe(prompt)
       rmSync(join(runs, stored.promptPath!))
       expect(await operations.read(stored)).toBeNull()
@@ -348,10 +337,7 @@ describe('RFC-370 node-run prompt content', () => {
   })
 })
 
-test('public prompt contracts retain legacy function and complete operations identities and ACKs', async () => {
-  expect(publicNodeRunPromptRelPath).toBe(nodeRunPromptRelPath)
-  expect(publicStoreNodeRunPrompt).toBe(storeNodeRunPrompt)
-  expect(publicReadNodeRunPrompt).toBe(readNodeRunPrompt)
+test('public prompt contracts retain complete operations identities and ACKs', async () => {
   const storeAck = held<PromptStorage>()
   const readAck = held<string | null>()
   class PublicOperations implements NodeRunPromptOperations {

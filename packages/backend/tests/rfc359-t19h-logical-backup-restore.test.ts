@@ -119,7 +119,7 @@ async function nativeArtifact(
   version: 'root' | 'head' = 'root',
   taskState: 'done' | 'running' = 'done',
 ) {
-  const contract = version === 'root' ? history.root.contract : history.head.contract
+  const contract = version === 'root' ? history.versions[0]!.contract : history.head.contract
   const appHome = mkdtempSync(join(tmpdir(), 'rfc359-old-logical-restore-'))
   roots.push(appHome)
   const sourcePath = join(appHome, 'db.sqlite')
@@ -332,7 +332,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
       restoreOperationId: restoreOperation,
       contract: history.head.contract,
     })
-    expect(inspection.envelope.payload.schemaDigest).toBe(history.root.contract.digest)
+    expect(inspection.envelope.payload.schemaDigest).toBe(history.versions[0]!.contract.digest)
     expect(inspection.verification.archiveRows).toBe(0)
     const receiver = protocolTarget()
     const result = await restorePortableDatabaseBackup({
@@ -363,7 +363,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     expect(decodeLogicalRow(run.table, run.chunk.payload.rows[0]!).seq).toBe(1)
     expect(decodeLogicalRow(run.table, run.chunk.payload.rows[0]!).id).toBe('t19h-old-run')
     const task = receiver.chunks.find((item) => item.table.id === 'tasks')!
-    const oldTask = history.root.contract.tables.find((table) => table.id === 'tasks')!
+    const oldTask = history.versions[0]!.contract.tables.find((table) => table.id === 'tasks')!
     const original = fixture.preservedArchive.readChunk(oldTask, 0)
     const currentTask = history.head.contract.tables.find((table) => table.id === 'tasks')!
     expect(currentTask.columns.slice(-2).map((c) => c.name)).toEqual([
@@ -390,7 +390,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     // RFC-401: the tables the later history versions add have no source rows; the target census
     // still lists each of them, empty, and no chunk is copied for them.
     const added = history.head.contract.tables
-      .filter((table) => !history.root.contract.tables.some((old) => old.id === table.id))
+      .filter((table) => !history.versions[0]!.contract.tables.some((old) => old.id === table.id))
       .map((table) => table.id)
     expect(added.length).toBeGreaterThan(0)
     expect(receiver.chunks.some((item) => added.includes(item.table.id))).toBe(false)
@@ -406,7 +406,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
       archiveRowsPreserved: 0,
       completedAt: 59,
     })
-    expect(result.manifest.database.schemaDigest).toBe(history.root.contract.digest)
+    expect(result.manifest.database.schemaDigest).toBe(history.versions[0]!.contract.digest)
     expect(fileTree(fixture.artifactRoot)).toEqual(oldFiles)
     expect(digest(fixture.backup.path)).toBe(backupDigest)
   })
@@ -415,8 +415,8 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     const fixture = await protocolBackup()
     const receiver = protocolTarget()
     const changedSource = {
-      ...history.root.contract,
-      tables: history.root.contract.tables.map((table) =>
+      ...history.versions[0]!.contract,
+      tables: history.versions[0]!.contract.tables.map((table) =>
         table.id === 'task_definitions'
           ? { ...table, rationale: `${table.rationale} changed` }
           : table,
@@ -448,7 +448,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
         artifactRoot: fixture.artifactRoot,
         expectedEnvelopeFileDigest: fixture.exported.envelopeFileDigest,
         restoreOperationId: restoreOperation,
-        contract: history.root.contract,
+        contract: history.versions[0]!.contract,
         targetContract: changedTarget,
         target: receiver.target,
       }),
@@ -778,7 +778,7 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         throw new Error('selected PostgreSQL restore requires the real harness PostgreSQL URL')
       const fixture = await protocolBackup()
       const added = history.head.contract.tables
-        .filter((table) => !history.root.contract.tables.some((old) => old.id === table.id))
+        .filter((table) => !history.versions[0]!.contract.tables.some((old) => old.id === table.id))
         .map((table) => table.id)
       expect(added.length).toBeGreaterThan(0)
       const runtime = createPostgresqlDatabaseRuntime({

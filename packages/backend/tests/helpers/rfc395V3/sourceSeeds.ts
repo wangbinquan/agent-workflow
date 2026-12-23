@@ -1,7 +1,6 @@
 // Epoch-1 PostgreSQL installations received SQLite migration seeds through the
 // logical copy or the hosted install Job. Frozen PostgreSQL DDL alone is not an installation.
 import { Database } from 'bun:sqlite'
-import { orderSeedTables } from '@/platform/persistence/hostedInstallationSeed'
 import type { PostgresqlMigrationVersion } from '@/platform/persistence/migration/legacy/postgresqlMigrationSequence'
 import {
   decodeLogicalRow,
@@ -17,6 +16,24 @@ const seeds = new Map<
   string,
   readonly { table: LogicalTableContract; rows: readonly Record<string, unknown>[] }[]
 >()
+
+/** Parents before children; a reference outside the seeded tables is already satisfied. */
+function parentsFirst<T extends { readonly name: string; readonly references: readonly string[] }>(
+  tables: readonly T[],
+): T[] {
+  const ordered: T[] = []
+  let waiting = [...tables]
+  while (waiting.length > 0) {
+    const names = new Set(waiting.map((table) => table.name))
+    const ready = waiting.filter((table) =>
+      table.references.every((reference) => reference === table.name || !names.has(reference)),
+    )
+    if (ready.length === 0) throw new Error(`seeded tables form a cycle: ${[...names].join(', ')}`)
+    ordered.push(...ready)
+    waiting = waiting.filter((table) => !ready.includes(table))
+  }
+  return ordered
+}
 
 export async function seedFrozenPostgresqlSource(
   source: V2Harness,
@@ -44,7 +61,7 @@ export async function seedFrozenPostgresqlSource(
             ]
           : []
       })
-      ordered = orderSeedTables(tables)
+      ordered = parentsFirst(tables)
       seeds.set(key, ordered)
     } finally {
       database.close()

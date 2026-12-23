@@ -1,8 +1,8 @@
 // RFC-282 D2 — the "all grants of a type for a user" SQL exists exactly once
 // (resourceAcl.grantsOfUserWhere). importRefs / resourceRefs carried literal
 // copies; this locks the convergence two ways:
-//   1. behavior: the sync in-tx variant returns byte-identical sets to the
-//      async variant on the same DB state (the对拍 for the swap);
+//   1. behavior: the one query answers by user and by resource type. (It used to be compared with a
+//      sync in-transaction twin; RFC-735 deleted that twin, which nothing called.)
 //   2. source: no file outside resourceAcl.ts selects from resource_grants
 //      with the type+userId pair again (grep lock, scoped to the two files
 //      D2 converged — the global lock arrives with A2).
@@ -15,11 +15,8 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { createInMemoryDb } from './helpers/sqliteDatabase'
-import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
-import { dbTxSync } from '../src/platform/persistence/sqlite/txSync'
-import { listGrantedResourceIdsInTx } from '../src/modules/resource-catalog/infrastructure/sqliteResourceGrantRepository'
-import { listGrantedResourceIds } from '../src/modules/resource-catalog/infrastructure/sqliteResourceGrantRepository'
+import { describeEachProvider } from './helpers/eachProvider'
+import { listGrantedResourceIds } from '../src/modules/resource-catalog/infrastructure/resourceVisibility'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 
@@ -30,13 +27,14 @@ function actorOf(id: string): Actor {
   })
 }
 
-describe('RFC-282 D2 — grant-set query single source', () => {
-  let db: DbClient
+describeEachProvider('RFC-282 D2 — grant-set query single source', (harness) => {
   const userA = ulid()
   const userB = ulid()
+  const a1 = ulid()
+  const a2 = ulid()
 
   beforeEach(async () => {
-    db = createInMemoryDb()
+    const db = harness.db
     for (const id of [userA, userB]) {
       const { users } = tablesOf(db)
       await insertOne(db, users, {
@@ -49,8 +47,6 @@ describe('RFC-282 D2 — grant-set query single source', () => {
         updatedAt: Date.now(),
       })
     }
-    const a1 = ulid()
-    const a2 = ulid()
     const { resourceGrants } = tablesOf(db)
     await agentFixture(db, [
       { id: a1, name: `a-${a1.toLowerCase()}`, ownerUserId: userB, visibility: 'private' },
@@ -64,19 +60,19 @@ describe('RFC-282 D2 — grant-set query single source', () => {
     ])
   })
 
-  test('sync in-tx variant equals the async variant on the same state (对拍)', async () => {
-    for (const [actor, type] of [
-      [actorOf(userA), 'agent'],
-      [actorOf(userA), 'mcp'],
-      [actorOf(userA), 'workflow'],
-      [actorOf(userB), 'agent'],
+  test('the grant set answers by user and by resource type', async () => {
+    for (const [actor, type, expected] of [
+      [actorOf(userA), 'agent', [a1, a2]],
+      [actorOf(userA), 'mcp', [a1]],
+      [actorOf(userA), 'workflow', []],
+      [actorOf(userB), 'agent', []],
     ] as const) {
-      const asyncSet = await listGrantedResourceIds(db, actor, type)
-      const syncSet = dbTxSync(db, (tx) => listGrantedResourceIdsInTx(tx, actor, type))
-      expect([...syncSet].sort()).toEqual([...asyncSet].sort())
+      expect(await listGrantedResourceIds(harness.db, actor, type)).toEqual(new Set(expected))
     }
   })
+})
 
+describe('RFC-282 D2 — grant-set query single source (source lock)', () => {
   // RFC-401 T6 (proposal G5): `legacy/importRefs.ts` went with the test-only YAML import writer.
   // RFC-454: the `services/resourceRefs.ts` re-export (the file this lock read) is deleted outright.
   test('resourceRefs no longer carries the grant-set SQL', () => {

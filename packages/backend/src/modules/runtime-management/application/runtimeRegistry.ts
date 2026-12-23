@@ -654,5 +654,3 @@ export function createRuntimeRegistryApplication(effects: RuntimeRegistryEffects
     composeRuntimeRegistryOperations,
   })
 }
-
-export type { RuntimeRegistryOperations }

@@ -34,7 +34,7 @@ import {
 import type { postgresqlHistorySession as PostgresqlHistorySessionFn } from '@/platform/persistence/postgresql/historySession'
 import type {
   createPostgresqlDatabaseClient as CreatePostgresqlDatabaseClientFn,
-  resetPostgresqlGenerationWriteCache as ResetPostgresqlGenerationWriteCacheFn,
+  resetPostgresqlGenerationWriteCacheForTests as ResetPostgresqlGenerationWriteCacheFn,
 } from '@/platform/persistence/postgresqlDatabaseClient'
 import type { createPostgresqlDatabaseRuntime as CreatePostgresqlDatabaseRuntimeFn } from '@/platform/persistence/postgresqlRuntime'
 import type { installHistoryHead as InstallHistoryHeadFn } from '@/platform/persistence/schema/history/apply'
@@ -45,7 +45,7 @@ let pgModulesPromise:
   | Promise<{
       postgresqlHistorySession: typeof PostgresqlHistorySessionFn
       createPostgresqlDatabaseClient: typeof CreatePostgresqlDatabaseClientFn
-      resetPostgresqlGenerationWriteCache: typeof ResetPostgresqlGenerationWriteCacheFn
+      resetPostgresqlGenerationWriteCacheForTests: typeof ResetPostgresqlGenerationWriteCacheFn
       createPostgresqlDatabaseRuntime: typeof CreatePostgresqlDatabaseRuntimeFn
       installHistoryHead: typeof InstallHistoryHeadFn
       postgresqlHistoryConnection: typeof PostgresqlHistoryConnectionFn
@@ -67,7 +67,8 @@ function loadPgModules() {
     return {
       postgresqlHistorySession: historySession.postgresqlHistorySession,
       createPostgresqlDatabaseClient: pgClient.createPostgresqlDatabaseClient,
-      resetPostgresqlGenerationWriteCache: pgClient.resetPostgresqlGenerationWriteCache,
+      resetPostgresqlGenerationWriteCacheForTests:
+        pgClient.resetPostgresqlGenerationWriteCacheForTests,
       createPostgresqlDatabaseRuntime: pgRuntime.createPostgresqlDatabaseRuntime,
       installHistoryHead: historyApply.installHistoryHead,
       postgresqlHistoryConnection: historyConn.postgresqlHistoryConnection,
@@ -219,7 +220,7 @@ export async function createPostgresqlTestDatabase(
   const {
     postgresqlHistorySession,
     createPostgresqlDatabaseClient,
-    resetPostgresqlGenerationWriteCache,
+    resetPostgresqlGenerationWriteCacheForTests,
     installHistoryHead,
     postgresqlHistoryConnection,
     persistenceSchemaBinding,
@@ -229,7 +230,7 @@ export async function createPostgresqlTestDatabase(
   const pool = runtime.providerPool()
   let closed = false
   const install = async () => {
-    resetPostgresqlGenerationWriteCache(runtime)
+    resetPostgresqlGenerationWriteCacheForTests(runtime)
     await installHistoryHead(postgresqlHistorySession(pool), {
       version: head,
       generationId: runtime.generationId,

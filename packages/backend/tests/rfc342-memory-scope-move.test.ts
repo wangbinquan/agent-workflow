@@ -13,15 +13,16 @@ import { ulid } from 'ulid'
 import type { MemoryWsMessage } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
-import type {
-  CommandContext,
-  PrincipalSource,
-} from '../src/modules/identity-access/public/participants'
+import {
+  createIdentityAccessRuntime,
+  type IdentityAccessRuntime,
+} from '../src/modules/identity-access/composition'
+import type { CommandContext } from '../src/modules/identity-access/public/participants'
+import { admittedCommandContext } from './helpers/identityAccessAuthority'
 import {
   composeMemoryCatalogOperations,
   type MemoryCatalogTestHooks,
-} from '../src/modules/memory/composition'
+} from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 import type { MemoryCatalogOperations } from '../src/modules/memory/public/operations'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { loadInjectableMemories } from '../src/modules/memory/application/injection/injectMemory'
@@ -41,7 +42,7 @@ let memoryTopic = createMemoriesRealtimeTopic()
 
 function moveMemory(
   db: PersistenceDb,
-  contexts: ReturnType<typeof composeIdentityAccess>['contexts'],
+  contexts: IdentityAccessRuntime['contexts'],
   context: CommandContext,
   id: string,
   input: Parameters<MemoryCatalogOperations['commands']['move']>[2],
@@ -68,7 +69,8 @@ function captureBroadcasts(): { messages: MemoryWsMessage[]; stop: () => void } 
 
 describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
   let db: PersistenceDb
-  let contexts: ReturnType<typeof composeIdentityAccess>['contexts']
+  let identityAccess: IdentityAccessRuntime
+  let contexts: IdentityAccessRuntime['contexts']
   let ownerId = ''
   let otherOwnerId = ''
   let editorId = ''
@@ -82,7 +84,11 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
 
   beforeEach(async () => {
     db = harness.db
-    contexts = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts
+    identityAccess = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
+    contexts = identityAccess.contexts
     memoryTopic = createMemoriesRealtimeTopic()
 
     const makeUser = async (username: string, role: 'user' | 'manager'): Promise<string> =>
@@ -197,8 +203,11 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
     ])
   })
 
-  function contextFor(userId: string, source: PrincipalSource = 'session'): CommandContext {
-    return contexts.fromAuthenticatedPrincipal({ userId, source }, 'http', NOW)
+  function contextFor(
+    userId: string,
+    source: 'session' | 'pat' = 'session',
+  ): Promise<CommandContext> {
+    return admittedCommandContext(identityAccess, { userId, source }, NOW)
   }
 
   async function candidateAt(
@@ -215,7 +224,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
 
   test('owner move atomically writes scope+version+durable event, then emits WS', async () => {
     const memory = await candidateAt('agent', agentId)
-    const context = contextFor(ownerId)
+    const context = await contextFor(ownerId)
     const capture = captureBroadcasts()
 
     const result = await moveMemory(db, contexts, context, memory.id, {
@@ -263,7 +272,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
   test('old and destination scopes both require current write authority', async () => {
     const foreignDestination = await candidateAt('agent', agentId)
     await expect(
-      moveMemory(db, contexts, contextFor(ownerId), foreignDestination.id, {
+      moveMemory(db, contexts, await contextFor(ownerId), foreignDestination.id, {
         expectedVersion: foreignDestination.version,
         scopeType: 'workflow',
         scopeId: foreignWorkflowId,
@@ -272,7 +281,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
 
     const readOnlyCurrent = await candidateAt('agent', agentId)
     await expect(
-      moveMemory(db, contexts, contextFor(readerId), readOnlyCurrent.id, {
+      moveMemory(db, contexts, await contextFor(readerId), readOnlyCurrent.id, {
         expectedVersion: readOnlyCurrent.version,
         scopeType: 'workflow',
         scopeId: workflowId,
@@ -294,7 +303,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
 
   test('write grants permit agent→workflow, but ordinary users cannot cross to global', async () => {
     const granted = await candidateAt('agent', agentId)
-    const moved = await moveMemory(db, contexts, contextFor(editorId), granted.id, {
+    const moved = await moveMemory(db, contexts, await contextFor(editorId), granted.id, {
       expectedVersion: granted.version,
       scopeType: 'workflow',
       scopeId: workflowId,
@@ -303,7 +312,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
 
     const globalAttempt = await candidateAt('agent', agentId)
     await expect(
-      moveMemory(db, contexts, contextFor(ownerId), globalAttempt.id, {
+      moveMemory(db, contexts, await contextFor(ownerId), globalAttempt.id, {
         expectedVersion: globalAttempt.version,
         scopeType: 'global',
         scopeId: null,
@@ -314,21 +323,21 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
   test('session bypass can move global→repo→repo_group, while the same account PAT cannot borrow bypass', async () => {
     const memory = await candidateAt('global', null)
     await expect(
-      moveMemory(db, contexts, contextFor(managerId, 'pat'), memory.id, {
+      moveMemory(db, contexts, await contextFor(managerId, 'pat'), memory.id, {
         expectedVersion: memory.version,
         scopeType: 'repo',
         scopeId: repoId,
       }),
     ).rejects.toThrow(expect.objectContaining({ code: 'memory-scope-forbidden' }))
 
-    const result = await moveMemory(db, contexts, contextFor(managerId), memory.id, {
+    const result = await moveMemory(db, contexts, await contextFor(managerId), memory.id, {
       expectedVersion: memory.version,
       scopeType: 'repo',
       scopeId: repoId,
     })
     expect(result.memory).toMatchObject({ scopeType: 'repo', scopeId: repoId, version: 2 })
 
-    const grouped = await moveMemory(db, contexts, contextFor(managerId), memory.id, {
+    const grouped = await moveMemory(db, contexts, await contextFor(managerId), memory.id, {
       expectedVersion: result.memory.version,
       scopeType: 'repo_group',
       scopeId: repoGroupId,
@@ -343,7 +352,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
   test('destination target must exist, including bypass-managed repo scope', async () => {
     const memory = await candidateAt('global', null)
     await expect(
-      moveMemory(db, contexts, contextFor(managerId), memory.id, {
+      moveMemory(db, contexts, await contextFor(managerId), memory.id, {
         expectedVersion: memory.version,
         scopeType: 'repo',
         scopeId: 'missing-repo',
@@ -354,7 +363,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
   test('stale memory revision and approved/archived states cannot move', async () => {
     const stale = await candidateAt('agent', agentId)
     await expect(
-      moveMemory(db, contexts, contextFor(ownerId), stale.id, {
+      moveMemory(db, contexts, await contextFor(ownerId), stale.id, {
         expectedVersion: stale.version + 1,
         scopeType: 'workflow',
         scopeId: workflowId,
@@ -368,7 +377,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
       ownerId,
     )
     await expect(
-      moveMemory(db, contexts, contextFor(ownerId), approved.id, {
+      moveMemory(db, contexts, await contextFor(ownerId), approved.id, {
         expectedVersion: approved.version,
         scopeType: 'workflow',
         scopeId: workflowId,
@@ -378,7 +387,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
     const { memories } = tablesOf(db)
     await db.update(memories).set({ status: 'archived' }).where(eq(memories.id, approved.id))
     await expect(
-      moveMemory(db, contexts, contextFor(ownerId), approved.id, {
+      moveMemory(db, contexts, await contextFor(ownerId), approved.id, {
         expectedVersion: approved.version,
         scopeType: 'workflow',
         scopeId: workflowId,
@@ -389,7 +398,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
   test('same-scope no-op does not bump version, append event, or emit WS', async () => {
     const memory = await candidateAt('agent', agentId)
     const capture = captureBroadcasts()
-    const result = await moveMemory(db, contexts, contextFor(ownerId), memory.id, {
+    const result = await moveMemory(db, contexts, await contextFor(ownerId), memory.id, {
       expectedVersion: memory.version,
       scopeType: 'agent',
       scopeId: agentId,
@@ -408,7 +417,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
       moveMemory(
         db,
         contexts,
-        contextFor(ownerId),
+        await contextFor(ownerId),
         memory.id,
         {
           expectedVersion: memory.version,
@@ -444,7 +453,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
       moveMemory(
         db,
         contexts,
-        contextFor(editorId),
+        await contextFor(editorId),
         memory.id,
         {
           expectedVersion: memory.version,
@@ -489,7 +498,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
       moveMemory(
         db,
         contexts,
-        contextFor(ownerId),
+        await contextFor(ownerId),
         raced.id,
         {
           expectedVersion: raced.version,
@@ -514,7 +523,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
       moveMemory(
         db,
         contexts,
-        contextFor(ownerId),
+        await contextFor(ownerId),
         faulted.id,
         {
           expectedVersion: faulted.version,
@@ -562,7 +571,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
 
   test('after move+approval, prompt injection sees only the new scope audience', async () => {
     const memory = await candidateAt('agent', agentId)
-    const moved = await moveMemory(db, contexts, contextFor(ownerId), memory.id, {
+    const moved = await moveMemory(db, contexts, await contextFor(ownerId), memory.id, {
       expectedVersion: memory.version,
       scopeType: 'workflow',
       scopeId: workflowId,

@@ -19,7 +19,7 @@ import { o2Ports } from './helpers/o2Closure'
 // 这条用例锁的就是那一段：融合启动时必须把清单路径登记进任务的
 // **force-include 名册**（`tasks.platform_input_paths_json`），
 // 那是被 ignore 的路径能被 merge-back 带回来的唯一逃生门
-// （`services/portArtifacts.ts:535` `forcedPortPathsForTask`）。
+// （`TaskArtifactPathQueries.forcedPaths`，逐节点隔离的四处都从它取）。
 //
 // 端到端那一半由 `e2e/fusion-lifecycle.spec.ts` 用真实 agent 跑完整条链验证；
 // 这里留一条快的、不依赖运行时的判据，让「谁把这行删了」当场变红。
@@ -46,10 +46,9 @@ import {
   createFusion as createFusionWithAuthority,
   type FusionDeps,
 } from '../src/modules/knowledge-evolution/application/fusionOrchestration'
-import { forcedPortPathsForTask } from '@/modules/task-execution/application/portArtifacts'
 import { createRuntime } from './helpers/runtimeRegistryApplication'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
-import { composeMemoryCatalogOperations } from '../src/modules/memory/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeFusionOperationsFor } from '../src/modules/knowledge-evolution/composition/fusion'
 import {
   createManagedSkill,
@@ -82,12 +81,7 @@ function createFusion(
   actor: Actor,
   launchInitiator: Parameters<typeof createFusionWithAuthority>[3],
 ) {
-  return createFusionWithAuthority(
-    input,
-    deps,
-    resourceScopeAuthority(deps.db, actor),
-    launchInitiator,
-  )
+  return createFusionWithAuthority(input, deps, resourceScopeAuthority(actor), launchInitiator)
 }
 
 const adminActor: Actor = {
@@ -143,7 +137,8 @@ async function build(): Promise<Harness> {
     realtime: createMemoriesRealtimeTopic(),
     accounts: createAccountDirectoryReads,
     db,
-    contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
+    contexts: createIdentityAccessRuntime({ db, runtimeTests: composeDisabledOwnerRuntimeTests() })
+      .contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })
@@ -239,17 +234,14 @@ describe('RFC-319 —— 融合结果清单穿越隔离边界', () => {
     ).toContain(PLATFORM_FUSION_MANIFEST)
 
     expect(
-      await forcedPortPathsForTask(
-        createTaskExecutionPersistence(h.db, {
-          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-          humanGateOpen: composeHumanGateOpenParticipantFactory(),
-          historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          collaborationReads: o2Ports(h.db).collaborationReads,
-          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
-          recoveryEvents: o2Ports(h.db).recoveryEvents,
-        }).artifactPaths,
-        taskId!,
-      ),
+      await createTaskExecutionPersistence(h.db, {
+        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+        humanGateOpen: composeHumanGateOpenParticipantFactory(),
+        historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
+        collaborationReads: o2Ports(h.db).collaborationReads,
+        activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
+      }).artifactPaths.forcedPaths(taskId!),
       '名册的消费端（createNodeIso / snapshotNodeIsoFinal 的 force-include 清单）' +
         '必须真的看到这条路径——只写进任务行而消费端读不到，等于没登记',
     ).toContain(PLATFORM_FUSION_MANIFEST)

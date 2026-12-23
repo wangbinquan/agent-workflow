@@ -11,10 +11,8 @@ import { Hono } from 'hono'
 import { READ_POINTS, type Permission, SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { actorOf } from './helpers/auth/actor'
 import { createPat } from './helpers/auth/patStore'
-import {
-  composeHttpAuthenticationMiddleware,
-  composeLocalHttpAuthentication,
-} from '@/modules/identity-access/composition/authentication'
+import { composeHttpAuthenticationMiddleware } from '@/modules/identity-access/composition/authentication'
+import { createLocalHttpAuthentication as composeLocalHttpAuthentication } from '@/modules/identity-access/infrastructure/local/httpAuthentication'
 import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'

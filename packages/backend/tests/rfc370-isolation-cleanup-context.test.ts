@@ -31,9 +31,8 @@ import {
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { createTaskExecutionContext as createSqliteDaemonContext } from '@/modules/task-execution/composition/sqliteTaskExecutionContext'
 import {
-  createTaskExecutionContext as createProviderContext,
+  createTaskExecutionContext,
   runWithTaskExecutionContext,
 } from '@/modules/task-execution/application/taskExecutionContext'
 import {
@@ -157,7 +156,7 @@ describeEachProvider(
   (harness) => {
     test('a PostgreSQL daemon context discards without taking the cleanup fence', async () => {
       const seeded = await seedClaimedTask(harness.db)
-      const context = createProviderContext({
+      const context = createTaskExecutionContext({
         intentId: seeded.intentId,
         token: seeded.token,
         persistence: seeded.persistence,
@@ -170,16 +169,13 @@ describeEachProvider(
 
     test('the SQLite daemon context still records the cleanup receipt', async () => {
       const seeded = await seedClaimedTask(harness.db)
-      const context = createSqliteDaemonContext({
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        humanGateOpen: composeHumanGateOpenParticipantFactory(),
-        historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-        collaborationReads: o2Ports(harness.db).collaborationReads,
-        activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
-        recoveryEvents: o2Ports(harness.db).recoveryEvents,
+      const context = createTaskExecutionContext({
         intentId: seeded.intentId,
         token: seeded.token,
-        db: harness.db,
+        persistence: seeded.persistence,
+        // What the task driver adds for a daemon that holds one (infrastructure/taskDriverLifecycle.ts).
+        legacyConnection: harness.db,
+        compatibility: { db: harness.db },
       })
       await runWithTaskExecutionContext(context, () =>
         discardNodeIso(nativeIsolationCleanup(), engineIsoHandle(seeded.handle)),

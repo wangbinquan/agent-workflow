@@ -23,7 +23,12 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { and, asc, eq, inArray, ne } from 'drizzle-orm'
-import type { AclResourceType, ImportRefType } from '@agent-workflow/shared'
+import type {
+  AclResourceType,
+  ImportRefType,
+  IntentResourceType,
+  BundleResourceType,
+} from '@agent-workflow/shared'
 import { sourceUnit, BOOTSTRAP_FILES } from './architecture/census'
 import {
   crossingKey as key,
@@ -55,8 +60,6 @@ import type {
   ResourceCatalogOwnedAclType,
   ResourceCatalogTableAclType,
 } from '@/modules/resource-catalog/application/ports/providerResourceCatalogPersistence'
-import type { CatalogSelectorKind } from '@/modules/resource-catalog/domain/resourceKinds'
-import type { BundleResourceType } from '@agent-workflow/shared'
 import { ACL_TABLES } from '@/modules/resource-catalog/infrastructure/aclRegistry'
 import { createResourceAclReadPort } from '@/modules/resource-catalog/infrastructure/aclReadRepository'
 import { createResourceAclMutationPort } from '@/modules/resource-catalog/infrastructure/resourceAclRepository'
@@ -101,7 +104,6 @@ const ROSTER_USERS = [
   'resource-catalog/infrastructure/aclRegistry.ts',
   'resource-catalog/infrastructure/aclReadRepository.ts',
   'resource-catalog/infrastructure/resourceAclRepository.ts',
-  'resource-catalog/infrastructure/sqliteAclReadRepository.ts',
   'resource-catalog/infrastructure/intentContextResourceAuthorization.ts',
   'resource-catalog/infrastructure/agentImportQueries.ts',
   'resource-catalog/infrastructure/packageResourceRows.ts',
@@ -166,7 +168,7 @@ export type ContributionsAreExhaustive = Assert<
 // Intent context authorization and the overview take `CatalogSelectorKind`, agent import `ImportRefType`; the package
 // reads take `BundleResourceType`, whose only non-catalog member is the contributed capability template.
 export type SelectorKindsAreCatalogTables = Assert<
-  CatalogSelectorKind extends ResourceCatalogTableAclType ? true : false
+  IntentResourceType extends ResourceCatalogTableAclType ? true : false
 >
 export type ImportRefTypesAreCatalogTables = Assert<
   ImportRefType extends ResourceCatalogTableAclType ? true : false

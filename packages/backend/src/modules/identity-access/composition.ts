@@ -57,12 +57,7 @@ import type {
   PresenceConnectionTracker,
   PresenceQuery,
 } from './public/participants'
-import type {
-  PublicUserDirectory,
-  UserAccessFenceReader,
-  UserAccessReadRepository,
-} from './application/ports/userAccessRepository'
-import type { UserAccessTransactionRunner } from './application/ports/userAccessTransaction'
+import type { PublicUserDirectory } from './application/ports/userAccessRepository'
 import type { DisabledOwnerRuntimeTests } from './application/ports/disabledOwnerRuntimeTests'
 
 interface RuntimeIdentityAccessEventSink {
@@ -103,12 +98,6 @@ export interface IdentityAccessRuntime {
 }
 
 export type IdentityAccessModule = IdentityAccessRuntime
-export type IdentityAccessFixtureRuntime = Omit<IdentityAccessRuntime, 'contexts'> & {
-  /** Explicit test-only plain-principal context seam. */
-  readonly contexts: DirectOperationContextFactory
-  readonly trackUserPresence: TrackUserPresence
-  readonly getUserPresence: GetUserPresence
-}
 
 export interface CreateIdentityAccessRuntimeInput {
   /** 两个 provider 同一份持久化（RFC-359 W4-D8）；装配入口收中立句柄。 */
@@ -125,35 +114,15 @@ export interface CreateIdentityAccessRuntimeInput {
   readonly now?: () => number
 }
 
-interface IdentityAccessPersistence {
-  readonly repository: UserAccessReadRepository & UserAccessFenceReader
-  readonly transactions: UserAccessTransactionRunner
-}
-
 /** Pure composition factory（两个 provider 同一份实现，RFC-359 W4-D8）.  Runtime lifetime belongs to
  * the caller; there is deliberately no DB-keyed cache and no WS import in this module. */
 export function createIdentityAccessRuntime(
   input: CreateIdentityAccessRuntimeInput,
 ): IdentityAccessRuntime {
-  return buildIdentityAccessRuntime(input, neutralPersistence(input.db, input.runtimeTests), false)
-}
-
-function buildIdentityAccessRuntime(
-  input: Omit<CreateIdentityAccessRuntimeInput, 'db' | 'runtimeTests'>,
-  persistence: IdentityAccessPersistence,
-  exposeFixtures: false,
-): IdentityAccessRuntime
-function buildIdentityAccessRuntime(
-  input: Omit<CreateIdentityAccessRuntimeInput, 'db' | 'runtimeTests'>,
-  persistence: IdentityAccessPersistence,
-  exposeFixtures: true,
-): IdentityAccessFixtureRuntime
-function buildIdentityAccessRuntime(
-  input: Omit<CreateIdentityAccessRuntimeInput, 'db' | 'runtimeTests'>,
-  persistence: IdentityAccessPersistence,
-  exposeFixtures: boolean,
-): IdentityAccessRuntime | IdentityAccessFixtureRuntime {
-  const { repository, transactions } = persistence
+  // 围栏缓存与写事务绑在同一份：提交后刷新的就是围栏读的那份。
+  const fenceCache = new AuthorityFenceCache()
+  const repository = createUserAccessRepository(input.db, fenceCache)
+  const transactions = createUserAccessTransactionRunner(input.db, fenceCache, input.runtimeTests)
   const observability = new IdentityAccessObservability()
   const resolveAuthority = new ResolveAuthority({ repository, observer: observability })
   const factoryDeps = { id: input.id ?? ulid, now: input.now ?? Date.now }
@@ -190,7 +159,7 @@ function buildIdentityAccessRuntime(
     resolveQueryContext: contexts.resolveQueryContext.bind(contexts),
   })
 
-  const runtime: IdentityAccessRuntime = Object.freeze({
+  return Object.freeze({
     contexts: publicContexts,
     taskPreparationContext: contexts.forTaskPreparation.bind(contexts),
     directAuthority,
@@ -253,37 +222,9 @@ function buildIdentityAccessRuntime(
       batchTimer.clear()
     },
   })
-  if (!exposeFixtures) return runtime
-  return Object.freeze({
-    ...runtime,
-    contexts,
-    trackUserPresence,
-    getUserPresence,
-  })
-}
-
-/** Explicit local/test fixture factory. Production daemon/server code receives
- * one createIdentityAccessRuntime result from its bootstrap root. */
-export function composeIdentityAccess(
-  db: PersistenceDb,
-  runtimeTests: DisabledOwnerRuntimeTests,
-): IdentityAccessFixtureRuntime {
-  return buildIdentityAccessRuntime({}, neutralPersistence(db, runtimeTests), true)
 }
 
 export { createEventAutomationDelegatedContextBinding } from './application/adapters/event-automation-adapter'
-
-function neutralPersistence(
-  db: PersistenceDb,
-  runtimeTests: DisabledOwnerRuntimeTests,
-): IdentityAccessPersistence {
-  // 围栏缓存与写事务绑在同一份：提交后刷新的就是围栏读的那份。
-  const fenceCache = new AuthorityFenceCache()
-  return {
-    repository: createUserAccessRepository(db, fenceCache),
-    transactions: createUserAccessTransactionRunner(db, fenceCache, runtimeTests),
-  }
-}
 
 // RFC-359 W4-D9 —— 认证运行时与 PAT 审计的装配：两个 provider 同一份实现，入口收中立句柄。
 // RFC-639: moved here from the legacy `auth/composition.ts` (RFC-294 design §2: the module root is the assembly file).

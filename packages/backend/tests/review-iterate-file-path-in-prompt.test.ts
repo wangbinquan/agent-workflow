@@ -14,13 +14,13 @@ import { withO2Closure } from './helpers/o2Closure'
 // resolved to body text by the time the prompt was assembled).
 //
 // Wiring locked here:
-//   dispatchReviewNode → resolvePortContentDetailed → captures sourcePath
+//   dispatchReviewNode → portOutputValidationPolicy → captures sourcePath
 //     → createDocVersion writes doc_versions.source_file_path
 //     → submitReviewDecision passes it to renderCommentsForPrompt
 //     → buildReviewPromptContext returns it via decisionReason
 //     → scheduler/runner inject it into the upstream re-run prompt.
 //
-// If this goes red, see task-execution composition/portOutputValidation.ts (resolvePortContentDetailed),
+// If this goes red, see task-execution application/portOutputValidation.ts (portOutputValidationPolicy),
 // services/review.ts (createDocVersion + renderCommentsForPrompt +
 // submitReviewDecision), and the doc_versions schema migration that adds
 // the source_file_path column.
@@ -157,7 +157,7 @@ async function buildHarness(): Promise<Harness> {
   const stubOpencode = makeStubOpencode(tmp)
 
   // Designer agent emitting `markdown_file` kind on `design` — the strict
-  // branch in resolvePortContentDetailed will read the file and report its
+  // branch of the port content validation will read the file and report its
   // path, which is what dispatchReviewNode snapshots.
   const designer = await createAgent(db, {
     name: 'designer',

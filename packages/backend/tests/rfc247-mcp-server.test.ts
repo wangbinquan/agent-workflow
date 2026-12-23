@@ -20,7 +20,7 @@ import { describe, expect, test } from 'bun:test'
 import { type Permission, type WorkflowInput } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import {} from '@/modules/collaboration/composition/decisionCommands'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import {
   ALL_TOOLS,
@@ -286,7 +286,10 @@ describeEachProviderHttpApplication(
     test('the trusted MCP authority clears purpose and NOTHING else', async () => {
       const h = await harness(scope)
       const actor = tokenActor(h, ['agents:create'])
-      const identityAccess = composeIdentityAccess(h.db, composeDisabledOwnerRuntimeTests())
+      const identityAccess = createIdentityAccessRuntime({
+        db: h.db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      })
       const identity = await admitTestDirectAuthority(identityAccess.directAuthority, {
         userId: actor.user.id,
         source: 'pat',

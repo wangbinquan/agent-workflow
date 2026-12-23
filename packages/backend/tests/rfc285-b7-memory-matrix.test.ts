@@ -93,7 +93,7 @@ describeEachProvider('RFC-285 B7 — 现状矩阵（读面）', (harness) => {
       for (const role of ['admin', 'manager', 'user'] as const) {
         const actor = actorOfRole(role)
         expect(
-          await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, actor), {
+          await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(actor), {
             scopeType,
             scopeId: 's1',
           }),
@@ -108,20 +108,20 @@ describeEachProvider('RFC-285 B7 — 现状矩阵（读面）', (harness) => {
     const stranger = actorOfRole('user', 'u_stranger')
     const agentId = await seedAgent(db, owner.user.id)
     const scope = { scopeType: 'agent' as const, scopeId: agentId }
-    expect(
-      await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, owner), scope),
-    ).toBe(true)
-    expect(
-      await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, stranger), scope),
-    ).toBe(false)
+    expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(owner), scope)).toBe(
+      true,
+    )
+    expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(stranger), scope)).toBe(
+      false,
+    )
     const admin = actorOfRole('admin')
     const manager = actorOfRole('manager')
-    expect(
-      await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, admin), scope),
-    ).toBe(true)
-    expect(
-      await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, manager), scope),
-    ).toBe(true)
+    expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(admin), scope)).toBe(
+      true,
+    )
+    expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(manager), scope)).toBe(
+      true,
+    )
   })
 
   test('资源 scope 资源行消失：非管理员 fail-closed、管理员保留（清理面）', async () => {
@@ -129,12 +129,12 @@ describeEachProvider('RFC-285 B7 — 现状矩阵（读面）', (harness) => {
     const scope = { scopeType: 'agent' as const, scopeId: 'agt_vanished' }
     const user = actorOfRole('user')
     const admin = actorOfRole('admin')
-    expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, user), scope)).toBe(
+    expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(user), scope)).toBe(
       false,
     )
-    expect(
-      await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, admin), scope),
-    ).toBe(true)
+    expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(admin), scope)).toBe(
+      true,
+    )
   })
 })
 
@@ -147,14 +147,14 @@ describeEachProvider('RFC-285 B7 — 现状矩阵（管理面）', (harness) => 
       const manager = actorOfRole('manager')
       const user = actorOfRole('user')
       expect(
-        await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(db, admin), scope),
+        await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(admin), scope),
       ).toBe(true)
       expect(
-        await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(db, manager), scope),
+        await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(manager), scope),
       ).toBe(true)
-      expect(
-        await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(db, user), scope),
-      ).toBe(false)
+      expect(await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(user), scope)).toBe(
+        false,
+      )
     }
   })
 
@@ -164,15 +164,15 @@ describeEachProvider('RFC-285 B7 — 现状矩阵（管理面）', (harness) => 
     const stranger = actorOfRole('user', 'u_stranger')
     const agentId = await seedAgent(db, owner.user.id)
     const scope = { scopeType: 'agent' as const, scopeId: agentId }
+    expect(await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(owner), scope)).toBe(
+      true,
+    )
     expect(
-      await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(db, owner), scope),
-    ).toBe(true)
-    expect(
-      await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(db, stranger), scope),
+      await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(stranger), scope),
     ).toBe(false)
     const manager = actorOfRole('manager')
     expect(
-      await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(db, manager), scope),
+      await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(manager), scope),
     ).toBe(true)
   })
 })
@@ -188,25 +188,25 @@ describeEachProvider('RFC-352 W4-E2 迁移 oracle — 补齐的格子', (harness
     const stranger = actorOfRole('user', 'u_stranger')
     const workflowId = await seedWorkflow(db, owner.user.id)
     const scope = { scopeType: 'workflow' as const, scopeId: workflowId }
+    expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(owner), scope)).toBe(
+      true,
+    )
+    expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(stranger), scope)).toBe(
+      false,
+    )
+    expect(await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(owner), scope)).toBe(
+      true,
+    )
     expect(
-      await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, owner), scope),
-    ).toBe(true)
-    expect(
-      await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, stranger), scope),
-    ).toBe(false)
-    expect(
-      await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(db, owner), scope),
-    ).toBe(true)
-    expect(
-      await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(db, stranger), scope),
+      await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(stranger), scope),
     ).toBe(false)
     for (const role of ['admin', 'manager'] as const) {
       const bypass = actorOfRole(role)
+      expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(bypass), scope)).toBe(
+        true,
+      )
       expect(
-        await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, bypass), scope),
-      ).toBe(true)
-      expect(
-        await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(db, bypass), scope),
+        await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(bypass), scope),
       ).toBe(true)
     }
   })
@@ -218,12 +218,12 @@ describeEachProvider('RFC-352 W4-E2 迁移 oracle — 补齐的格子', (harness
     const agentId = await seedAgent(db, owner.user.id)
     await seedWriteGrant(db, 'agent', agentId, writer.user.id, owner.user.id)
     const scope = { scopeType: 'agent' as const, scopeId: agentId }
-    expect(
-      await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(db, writer), scope),
-    ).toBe(true)
-    expect(
-      await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(db, writer), scope),
-    ).toBe(true)
+    expect(await memoryCatalogOf(db).queries.canView(resourceScopeAuthority(writer), scope)).toBe(
+      true,
+    )
+    expect(await memoryCatalogOf(db).queries.canManage(resourceScopeAuthority(writer), scope)).toBe(
+      true,
+    )
   })
 
   // RFC-352 修掉的一处 provider 漂移（用户 2026-09-03 裁定按 `write|own` 对齐）。
@@ -243,7 +243,7 @@ describeEachProvider('RFC-352 W4-E2 迁移 oracle — 补齐的格子', (harness
     const agentId = await seedAgent(db, owner.user.id)
     await seedWriteGrant(db, 'agent', agentId, writer.user.id, owner.user.id)
     const scope = { scopeType: 'agent' as const, scopeId: agentId }
-    const authority = resourceScopeAuthority(db, writer)
+    const authority = resourceScopeAuthority(writer)
     expect(await memoryCatalogOf(db).queries.canManage(authority, scope)).toBe(true)
     const [stamped] = await memoryCatalogOf(db).queries.annotateManageRights(authority, [scope])
     expect(stamped?.canManage).toBe(true)
@@ -258,12 +258,12 @@ describeEachProvider('RFC-352 W4-E2 迁移 oracle — 补齐的格子', (harness
       scopeId: 's1',
     }))
     const stampedForUser = await memoryCatalogOf(db).queries.annotateManageRights(
-      resourceScopeAuthority(db, user),
+      resourceScopeAuthority(user),
       rows,
     )
     expect(stampedForUser.map((r) => r.canManage)).toEqual([false, false, false])
     const stampedForAdmin = await memoryCatalogOf(db).queries.annotateManageRights(
-      resourceScopeAuthority(db, admin),
+      resourceScopeAuthority(admin),
       rows,
     )
     expect(stampedForAdmin.map((r) => r.canManage)).toEqual([true, true, true])
@@ -275,7 +275,7 @@ describeEachProvider('RFC-352 W4-E2 迁移 oracle — 补齐的格子', (harness
     const stranger = actorOfRole('user', 'u_stranger')
     const agentId = await seedAgent(db, owner.user.id)
     const scope = { scopeType: 'agent' as const, scopeId: agentId }
-    const authority = resourceScopeAuthority(db, stranger)
+    const authority = resourceScopeAuthority(stranger)
     expect(await memoryCatalogOf(db).queries.canView(authority, scope)).toBe(false)
     expect(await memoryCatalogOf(db).queries.canManage(authority, scope)).toBe(false)
     const [stamped] = await memoryCatalogOf(db).queries.annotateManageRights(authority, [scope])

@@ -1,4 +1,4 @@
-// RFC-310 PR-4 T42/T49 —— AgentAttempt 状态机、两级预算与 baseline 复合 ref。
+// RFC-310 PR-4 T42/T49 —— AgentAttempt 的两级预算与 baseline 复合 ref。
 //
 // 业务层 attempt（§7.1）：属于哪个 ActionRun、rerunSeq/attemptSeq、协议拒绝、
 // 最终 outcome。机制层（Task/session/进程）归 task-execution，两边只用
@@ -11,42 +11,9 @@
 // same-session、允许 fresh 但计入同一 fresh 预算（安全预算不单列，收紧留后续）。
 
 import { z } from 'zod'
-import { utf16MaxLength } from '@agent-workflow/shared'
 
 import { canonicalStringify } from './canonicalJson'
 import { sha256Hex } from '@/platform/contracts/hash'
-
-export const AGENT_ATTEMPT_STATUSES = [
-  'claimed',
-  'running',
-  'rejected',
-  'validated',
-  'interrupted',
-  'discarded',
-] as const
-
-export type AgentAttemptStatus = (typeof AGENT_ATTEMPT_STATUSES)[number]
-
-/** 终态吸收：rejected/validated/interrupted/discarded 均不再转移。 */
-export const ATTEMPT_TRANSITIONS: Readonly<
-  Record<AgentAttemptStatus, readonly AgentAttemptStatus[]>
-> = {
-  claimed: ['running', 'interrupted', 'discarded'],
-  running: ['rejected', 'validated', 'interrupted', 'discarded'],
-  rejected: [],
-  validated: [],
-  interrupted: [],
-  discarded: [],
-}
-
-export function checkAttemptTransition(input: {
-  readonly from: AgentAttemptStatus
-  readonly to: AgentAttemptStatus
-}): { readonly ok: true } | { readonly ok: false; readonly code: 'illegal-transition' } {
-  return ATTEMPT_TRANSITIONS[input.from].includes(input.to)
-    ? { ok: true }
-    : { ok: false, code: 'illegal-transition' }
-}
 
 /**
  * baseline 复合 ref（§7.2 尾段）：不总等于 Git head——精确表示
@@ -74,34 +41,10 @@ export function encodeAgentAttemptBaselineRef(baseline: AgentAttemptBaseline): s
   )
 }
 
-export function decodeAgentAttemptBaselineRef(ref: string): AgentAttemptBaseline | null {
-  if (!ref.startsWith(BASELINE_REF_PREFIX)) return null
-  try {
-    const json: unknown = JSON.parse(
-      Buffer.from(ref.slice(BASELINE_REF_PREFIX.length), 'base64url').toString('utf8'),
-    )
-    const parsed = agentAttemptBaselineSchema.safeParse(json)
-    return parsed.success ? parsed.data : null
-  } catch {
-    return null
-  }
-}
-
 /** nonce 明文只在 protocol block 与 parser 内存中存在；台账只持 digest（§7.1）。 */
 export function nonceDigestOf(nonce: string): string {
   return sha256Hex(nonce)
 }
-
-/** structured feedback（§7.7 尾）：不是自由文本、不含 secret/raw log。 */
-export const attemptFeedbackSchema = z
-  .object({
-    code: z.string().min(1).check(utf16MaxLength(120)),
-    jsonPointer: z.string().check(utf16MaxLength(500)).nullable(),
-    expected: z.string().check(utf16MaxLength(500)).nullable(),
-    observedSummary: z.string().min(1).check(utf16MaxLength(500)),
-    retryOrdinal: z.number().int().nonnegative(),
-  })
-  .strict()
 
 export type AttemptFailureKind =
   /** missing/multiple envelope、schema、semantic mismatch（§7.7 表第 1 行）。 */

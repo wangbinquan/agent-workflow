@@ -13,7 +13,7 @@ import { runValues } from './helpers/rfc395V2/runFixtures'
 import { upgradeEpoch1Copy } from '@/platform/persistence/migration/offlineSourceUpgrade'
 import type { openEpoch1SqliteSource } from '@/platform/persistence/migration/sqliteSourceReader'
 import { openEpoch1LogicalArtifactSource } from '@/platform/persistence/migration/artifactSourceReader'
-import { RFC349_ARCHIVE_THEN_OMIT_TABLES } from '@/platform/persistence/schema/contractTypes'
+import { ARCHIVE_ONLY_TABLES } from './helpers/archiveOnlyTables'
 
 describeV2Providers(
   'RFC-395 V2 real source chains (pre-seq)',
@@ -169,10 +169,10 @@ describeV2Providers(
         // Native PostgreSQL omits these physical tables; its logical artifact has
         // verified archive entries even when this fresh-install fixture has no rows.
         expect(native.preflight.expectedAbsent).toEqual(
-          h.sourceHarness.provider === 'postgresql' ? [...RFC349_ARCHIVE_THEN_OMIT_TABLES] : [],
+          h.sourceHarness.provider === 'postgresql' ? [...ARCHIVE_ONLY_TABLES] : [],
         )
         expect(logical.preflight.expectedAbsent).toEqual([])
-        for (const table of RFC349_ARCHIVE_THEN_OMIT_TABLES)
+        for (const table of ARCHIVE_ONLY_TABLES)
           expect(logical.preflight.tables.find((entry) => entry.table === table)).toMatchObject({
             disposition: 'archived',
             rows: 0,

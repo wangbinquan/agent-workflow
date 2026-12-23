@@ -87,6 +87,19 @@ describe('RFC-146: task engine 三处表接线形态锁', () => {
     ),
     'utf8',
   )
+  const executorSrc = readFileSync(
+    resolve(
+      import.meta.dir,
+      '..',
+      'src',
+      'modules',
+      'task-execution',
+      'engine',
+      'node',
+      'nodeExecutor.ts',
+    ),
+    'utf8',
+  )
   // RFC-408: the task control plane (node-kind admission included) moved to engine/task/runTask.ts.
   const applicationSrc = readFileSync(
     resolve(
@@ -145,7 +158,9 @@ describe('RFC-146: task engine 三处表接线形态锁', () => {
   })
 
   test('NodeExecutorRegistry 用 NodeKind 映射与运行时 key/kind 对拍取代 agent fall-through', () => {
-    expect(registrySrc).toContain('satisfies NodeExecutorSpecMap')
+    // RFC-735: the registry takes the executors as the mapped type over NodeKind (no separate table of kinds).
+    expect(registrySrc).toContain('constructor(executors: Readonly<NodeExecutorMap>) {')
+    expect(executorSrc).toMatch(/export type NodeExecutorMap = \{\s*readonly \[K in NodeKind\]:/)
     expect(registrySrc).toContain('const expected = [...NODE_KIND].sort()')
     expect(registrySrc).toContain('node-executor-registry-kind-mismatch')
     expect(registrySrc).not.toContain('unhandled-node-kind')

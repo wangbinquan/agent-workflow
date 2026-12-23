@@ -48,14 +48,12 @@ import {
   type DaemonTaskExecutionInput,
 } from '@/bootstrap/daemonModules/taskExecution'
 import { DAEMON_TASK_EXECUTION_ADAPTERS } from '@/bootstrap/daemonModules/adapters'
-import type {
-  TaskDriveRequest,
-  SchedulerDriverPort,
-} from '@/modules/task-execution/public/commands'
+import type { SchedulerDriverPort } from '@/modules/task-execution/public/commands'
+import type { TaskDriveRequest } from '@/modules/task-execution/application/ports/taskExecutionTopology'
 import type { ProviderDatabaseHarness } from './eachProvider'
 import { composeRuntimeRegistryOperations } from './runtimeRegistryComposition'
 import { createSqliteMemoryDistillEnqueuer, defaultDistillPolicy } from './memoryDistill'
-import type { MemoryDistillPolicySource } from '@/modules/memory/composition'
+import type { MemoryDistillPolicySource } from '@/modules/memory/application/distill/schedule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createTestRepositoryPublicationTransport } from './taskExecutionTestTopology'
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'

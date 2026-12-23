@@ -6,8 +6,8 @@ import type { TaskArchiveContentBinding } from '@/modules/task-execution/composi
 import type { ResourcePackageRecoveryEffectsFactory } from '@/modules/resource-catalog/public/types'
 import {
   openMaintenanceWorkerEffectsScope,
-  type MaintenanceWorkerEffectsCapability,
   type MaintenanceWorkerEffectsEnvironment,
+  type MaintenanceWorkerEffectsSelections,
 } from '@/bootstrap/maintenanceWorkerEffects'
 import { type MaintenanceWorkerEffectsDescriptor } from '@/platform/background/maintenanceWorkerEffects'
 import {
@@ -28,7 +28,7 @@ function gate() {
 }
 
 const descriptor = (
-  capabilities: readonly MaintenanceWorkerEffectsCapability[],
+  capabilities: readonly (keyof MaintenanceWorkerEffectsSelections)[],
 ): MaintenanceWorkerEffectsDescriptor => ({
   moduleSpecifier: 'fixture:worker-effects',
   exportName: 'createEffects',
@@ -73,7 +73,7 @@ test('hosted object maintenance is selected in the Worker environment and requir
   await incomplete.dispose()
   for (const retired of ['developmentArtifacts', 'employeeArtifacts']) {
     const scope = openMaintenanceWorkerEffectsScope({
-      descriptor: descriptor([retired as MaintenanceWorkerEffectsCapability]),
+      descriptor: descriptor([retired as keyof MaintenanceWorkerEffectsSelections]),
       context,
       importModule: async () => ({ createEffects: () => ({ dispose() {} }) }),
     })

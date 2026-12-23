@@ -23,7 +23,7 @@ import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 import { CachedRepoSchema } from '@agent-workflow/shared'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
-import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { listCachedRepos } from '../src/modules/source-control/infrastructure/local/repositoryMirrorCache'
 import { normalizeStartTaskRepos } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 

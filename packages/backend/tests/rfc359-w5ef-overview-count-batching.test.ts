@@ -31,12 +31,12 @@ import { ulid } from 'ulid'
 
 import { buildActor } from './helpers/auth/actor'
 import { createResourceCatalogOverviewCountPort } from '@/modules/resource-catalog/infrastructure/resourceCatalogOverview'
-import type { CatalogSelectorKind } from '@/modules/resource-catalog/domain/resourceKinds'
+import type { IntentResourceType } from '@agent-workflow/shared'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
 const OWNER = 'user_w5ef_owner'
 
-const REQUESTS: ReadonlyArray<{ kind: CatalogSelectorKind; excludeBuiltin: boolean }> = [
+const REQUESTS: ReadonlyArray<{ kind: IntentResourceType; excludeBuiltin: boolean }> = [
   { kind: 'agent', excludeBuiltin: true },
   { kind: 'skill', excludeBuiltin: false },
   { kind: 'mcp', excludeBuiltin: false },

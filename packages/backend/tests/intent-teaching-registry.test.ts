@@ -48,14 +48,11 @@ import {
 } from '../src/modules/intent/domain/teaching/platformMap'
 import {
   authorableNodeKinds,
-  collectFieldNames,
-  collectOmittedFieldNames,
   renderCommonMistakes,
   renderDeliveryBudget,
   renderNodeForm,
   renderOutputContract,
   renderOutputDeclarations,
-  renderPermissionGrammar,
   renderPlatformCapabilityMap,
   renderPlatformModel,
   renderRequestedArtifactType,
@@ -65,17 +62,19 @@ import {
   renderSupportedNodeForms,
   renderWorkingDirectoryLayout,
   withheldPrivilegedNodeKinds,
+  type collectFieldNotes,
   type IntentDocPrivileges,
 } from '../src/modules/intent/domain/teaching/render'
+import { renderPermissionGrammar } from '../src/modules/intent/domain/teaching/permissionGrammar'
 import { INTENT_RESOURCE_TEACHING } from '../src/modules/intent/domain/teaching/resourceTypes'
 import type { IntentPassthroughFieldSource } from '../src/modules/intent/domain/teaching/types'
 import {
-  INPUT_FIELD_OWNERSHIP,
   WORKFLOW_EDGE_TEACHING,
   WORKFLOW_INPUT_BASE_TEACHING,
   WORKFLOW_INPUT_TEACHING,
   WORKFLOW_OUTPUT_TEACHING,
   WORKFLOW_PORT_REF_TEACHING,
+  type WorkflowInputKind,
 } from '../src/modules/intent/domain/teaching/workflowParts'
 import { privilegedNodeLensFor } from '@agent-workflow/shared'
 
@@ -83,11 +82,37 @@ const ALL: IntentDocPrivileges = { mayAuthorScripts: true, mayAuthorCodeHostCall
 const NONE: IntentDocPrivileges = { mayAuthorScripts: false, mayAuthorCodeHostCalls: false }
 const REPO_ROOT = resolve(import.meta.dir, '../../..')
 
-type LooseFields = Parameters<typeof collectFieldNames>[0]
-const nodeFields = (kind: NodeKind): LooseFields =>
-  ((INTENT_NODE_TEACHING[kind] as { fields?: LooseFields }).fields ?? {}) as LooseFields
-const resourceFields = (type: (typeof INTENT_RESOURCE_TYPES)[number]): LooseFields =>
-  INTENT_RESOURCE_TEACHING[type].fields as unknown as LooseFields
+/** One teaching table: a field per key, or a table per variant. */
+type TeachingTable = Parameters<typeof collectFieldNotes>[0]
+type VariantTables = Extract<TeachingTable, { readonly discriminator: string }>
+const nodeFields = (kind: NodeKind): TeachingTable =>
+  ((INTENT_NODE_TEACHING[kind] as { fields?: TeachingTable }).fields ?? {}) as TeachingTable
+const resourceFields = (type: (typeof INTENT_RESOURCE_TYPES)[number]): TeachingTable =>
+  INTENT_RESOURCE_TEACHING[type].fields as unknown as TeachingTable
+
+/** The field names of a table, nested and variant tables included: those it teaches and those it marks `omit`. */
+function fieldNames(table: TeachingTable): { taught: string[]; omitted: string[] } {
+  const taught: string[] = []
+  const omitted: string[] = []
+  const hasVariants = (t: TeachingTable): t is VariantTables =>
+    'discriminator' in t && 'variants' in t
+  const visit = (t: TeachingTable): void => {
+    if (hasVariants(t)) {
+      for (const variant of Object.values(t.variants)) visit(variant)
+      return
+    }
+    for (const [name, field] of Object.entries(t)) {
+      if ('omit' in field) {
+        omitted.push(name)
+        continue
+      }
+      taught.push(name)
+      if (field.nested !== undefined) visit(field.nested)
+    }
+  }
+  visit(table)
+  return { taught, omitted }
+}
 
 // ---------------------------------------------------------------------------
 // AST helpers (comments are not in the AST, so a name in a comment never counts)
@@ -211,10 +236,9 @@ describe('RFC-348 — node-kind registry', () => {
       const form = renderNodeForm(kind)
       expect(form.startsWith(`{id,kind:'${kind}'`), kind).toBe(true)
       expect(form).not.toContain('??')
-      for (const name of collectFieldNames(nodeFields(kind))) {
-        expect(form, `${kind}.${name}`).toContain(name)
-      }
-      for (const name of collectOmittedFieldNames(nodeFields(kind))) {
+      const { taught, omitted } = fieldNames(nodeFields(kind))
+      for (const name of taught) expect(form, `${kind}.${name}`).toContain(name)
+      for (const name of omitted) {
         expect(form, `${kind}.${name} is omitted`).not.toContain(name)
       }
     }
@@ -388,6 +412,44 @@ const LAUNCH_BASELINE = [
   'multiSelect',
 ]
 const INPUT_BASE_KEYS = Object.keys(WORKFLOW_INPUT_BASE_TEACHING)
+/**
+ * Every field an input declaration can carry beyond the base ones, and the kinds it belongs to. Checked three ways: each
+ * authorable (field, kind) pair is taught in that kind's `extra` and no other pair is, and every name the launch code and
+ * the frontend read is listed. `authorable: false` = derived by the platform (`DerivedLaunchInput`), never taught.
+ */
+const INPUT_FIELD_OWNERSHIP: Readonly<
+  Record<
+    string,
+    {
+      readonly kinds: readonly WorkflowInputKind[]
+      readonly authorable: boolean
+      readonly why?: string
+    }
+  >
+> = {
+  multiline: { kinds: ['text'], authorable: true },
+  maxLength: { kinds: ['text'], authorable: true },
+  minCount: { kinds: ['files', 'upload'], authorable: true },
+  maxCount: { kinds: ['files', 'upload'], authorable: true },
+  accept: { kinds: ['files', 'upload'], authorable: true },
+  choices: { kinds: ['enum'], authorable: true },
+  multiSelect: { kinds: ['enum'], authorable: true },
+  allowOther: { kinds: ['enum'], authorable: true },
+  gitKind: { kinds: ['git'], authorable: true },
+  targetDir: { kinds: ['upload'], authorable: true },
+  maxFileSize: { kinds: ['upload'], authorable: true },
+  onConflict: { kinds: ['upload'], authorable: true },
+  presentation: {
+    kinds: ['text'],
+    authorable: false,
+    why: 'synthesized when an agent is launched directly (packages/shared/src/agentLaunchForm.ts)',
+  },
+  agentKind: {
+    kinds: ['text', 'upload'],
+    authorable: false,
+    why: 'carried on both the text and the upload derived input (packages/shared/src/agentLaunchForm.ts)',
+  },
+}
 /** Frontend files that read input-declaration fields (authoring + launch surfaces). */
 const FRONTEND_INPUT_READERS = [
   'packages/frontend/src/components/canvas/inspector/InputEdit.tsx',
@@ -425,12 +487,8 @@ const FRONTEND_BASELINE = [
 ]
 
 function taughtNodeFieldNames(): Set<string> {
-  const out = new Set<string>()
-  for (const kind of NODE_KIND)
-    for (const name of collectFieldNames(nodeFields(kind))) out.add(name)
-  for (const kind of NODE_KIND)
-    for (const name of collectOmittedFieldNames(nodeFields(kind))) out.add(name)
-  return out
+  const tables = NODE_KIND.map((kind) => fieldNames(nodeFields(kind)))
+  return new Set(tables.flatMap(({ taught, omitted }) => [...taught, ...omitted]))
 }
 function taughtInputFieldNames(): Set<string> {
   const out = new Set<string>(INPUT_BASE_KEYS)
@@ -513,12 +571,12 @@ describe('RFC-348 — read sites name nothing the registries do not teach (AST r
 // ---------------------------------------------------------------------------
 // input field ownership (three-way)
 // ---------------------------------------------------------------------------
-describe('RFC-348 — INPUT_FIELD_OWNERSHIP', () => {
+describe('RFC-348 — input field ownership', () => {
   test("authorable (field, kind) pairs appear in that kind's extra; derived fields appear nowhere", () => {
     for (const [field, ownership] of Object.entries(INPUT_FIELD_OWNERSHIP)) {
       for (const kind of WORKFLOW_INPUT_KIND) {
         const taughtHere = field in WORKFLOW_INPUT_TEACHING[kind].extra
-        const owned = (ownership.kinds as readonly string[]).includes(kind)
+        const owned = ownership.kinds.includes(kind)
         expect(taughtHere, `${kind}.${field}`).toBe(owned && ownership.authorable)
       }
       if (!ownership.authorable) expect(ownership.why, field).toBeTruthy()
@@ -556,7 +614,7 @@ describe('RFC-348 — resource-type registry', () => {
       const line = renderResourceLine(type, ALL)
       expect(line.startsWith(`- **${type}**: `)).toBe(true)
       expect(line).not.toContain('??')
-      for (const name of collectFieldNames(resourceFields(type))) {
+      for (const name of fieldNames(resourceFields(type)).taught) {
         expect(line, `${type}.${name}`).toContain(name)
       }
     }

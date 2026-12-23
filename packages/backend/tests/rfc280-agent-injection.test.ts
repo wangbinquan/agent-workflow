@@ -39,8 +39,8 @@ function toClaudeMcpConfig(
   return entries === null ? null : { mcpServers: entries }
 }
 import type { Agent } from '@agent-workflow/shared'
-import { renderOpencodeInjection } from '../src/modules/runtime-management/infrastructure/drivers/opencode/driver'
-import { renderClaudeInjection } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/driver'
+import { renderOpencodeInjection } from '../src/modules/runtime-management/infrastructure/local/opencodeAgentMaterial'
+import { renderClaudeInjection } from '../src/modules/runtime-management/infrastructure/local/claudeAgentMaterial'
 
 function localMcp(name: string, extra: Partial<Mcp> = {}): Mcp {
   return {

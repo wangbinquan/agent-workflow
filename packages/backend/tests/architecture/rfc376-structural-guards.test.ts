@@ -997,7 +997,12 @@ describe('RFC-376 counts speed bump', () => {
 describe('RFC-661 persistence surface completeness', () => {
   test('every table exporter is persistence surface', () => {
     const exporters = [...persistenceTableExports(CORPUS).keys()]
-    expect(exporters.length).toBeGreaterThanOrEqual(35)
+    // RFC-735: the definition files and their composition exits stopped exporting a table object each (nobody took one there;
+    // code reads tables through `tablesOf`). The two table sets are what is left, so the list is exact instead of a floor.
+    expect(exporters).toEqual([
+      BACKEND_PREFIX + 'bootstrap/persistenceSchema.ts',
+      BACKEND_PREFIX + 'platform/persistence/migration/epoch1/tables.ts',
+    ])
     expect(exporters.filter((path) => !PERSISTENCE_SURFACE.test(path))).toEqual([])
   })
   test('depcheck targets are the persistence surface plus the SQLite client (two copies of one definition)', () => {

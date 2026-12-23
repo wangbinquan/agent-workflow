@@ -52,7 +52,7 @@ import { nonInteractiveGitEnv } from '../src/platform/execution/local/gitProcess
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { repoGroupNodesFromAttachments } from './helpers/repoGroupFixture'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
-import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { createWorkflow } from './helpers/model/resourceWrites'
 
 const scopedEnv = useScopedEnv()

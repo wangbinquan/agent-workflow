@@ -357,7 +357,7 @@ export function agentToDraft(a: Agent): CreateAgent {
   // them (and masked that switching the global default no longer moved them).
   if (a.runtime !== undefined) out.runtime = a.runtime
   // RFC-155 (same shape as the runtime fix above): role + outputWrapperPortNames
-  // are real GET fields (RFC-060 PR-B, projected back to top level by rowToAgent)
+  // are real GET fields (RFC-060 PR-B, projected back to top level by the stored row decoder)
   // but were never copied into the draft — editing an aggregator showed
   // role=normal and an empty rename map, and the Advanced section would not
   // auto-open for it. Data was never lost (updateAgent keeps the stored role
@@ -370,7 +370,7 @@ export function agentToDraft(a: Agent): CreateAgent {
   if (a.branchPorts !== undefined) out.branchPorts = a.branchPorts
   // RFC-166 round-trip (same shape as role/runtime above): carry declared input
   // ports into the draft so the InputsEditor shows them and a subsequent save
-  // doesn't silently clear them. rowToAgent always populates inputs ([] or a
+  // doesn't silently clear them. The row decoder always populates inputs ([] or a
   // value); the guard keeps hand-built agents without the field lossless too.
   if (a.inputs !== undefined) out.inputs = a.inputs
   return out

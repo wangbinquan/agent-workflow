@@ -9,7 +9,8 @@
 // 私有 brand，只能由这一个工厂铸造（RFC-294 capability-forge 守卫要求 brand + readonly +
 // 唯一工厂 + `Object.freeze` + 私有运行时注册表）。provider 差异被收窄到「怎么把这批行读出来、
 // 怎么把这组列写回去」这一件事（`MemoryMembershipWrites`），它不是 capability，
-// 两个 provider 各实现一份；**判据（选中规则与返回顺序）只有 `domain/fusionMembership` 那一处**。
+// RFC-359 W4-D4 起两个 provider 同一份实现（`infrastructure/skillMemoryFusionParticipant.ts`）：退回哪几条就是它的
+// WHERE；标记谁、写哪几列、按什么顺序返回只有 `domain/fusionMembership` 那一处。
 //
 // 为什么要有这个工厂：在它之前，PostgreSQL 侧的技能回滚已经经参与者注入拿到 memory 的半边，
 // SQLite 侧却是 resource-catalog 的 `legacy/skillVersion.ts` 直接

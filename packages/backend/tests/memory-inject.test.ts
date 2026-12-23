@@ -27,7 +27,7 @@ import {
   clipByBudget,
   DEFAULT_INJECTION_BUDGET,
   estimateTokens,
-  formatMemoryBlock,
+  formatMemoryBlockWithSnapshot,
   type MemoryEnvelopeFencing,
   type InjectableMemoryRow,
   type ScopeBudget,
@@ -224,7 +224,7 @@ describeEachProvider('loadInjectableMemories', (harness) => {
  */
 const LEGACY_UNFENCED: MemoryEnvelopeFencing = { kind: 'legacy-unfenced' }
 
-describe('clipByBudget / estimateTokens / formatMemoryBlock', () => {
+describe('clipByBudget / estimateTokens / the rendered memory block', () => {
   test('estimateTokens returns ceil(chars/4)', () => {
     expect(estimateTokens('')).toBe(0)
     expect(estimateTokens('a')).toBe(1)
@@ -257,18 +257,18 @@ describe('clipByBudget / estimateTokens / formatMemoryBlock', () => {
     expect(out[0]!.id).toBe('m0')
   })
 
-  test('formatMemoryBlock returns null when every scope is empty', () => {
+  test('no block and no snapshot when every scope is empty', () => {
     expect(
-      formatMemoryBlock(
+      formatMemoryBlockWithSnapshot(
         { byScope: { agent: [], workflow: [], repo: [], repoGroup: [], global: [] } },
         DEFAULT_INJECTION_BUDGET,
         LEGACY_UNFENCED,
       ),
-    ).toBeNull()
+    ).toEqual({ block: null, snapshot: null })
   })
 
-  test('formatMemoryBlock emits BEGIN/END anchors + per-scope tagged lines', () => {
-    const block = formatMemoryBlock(
+  test('the block has BEGIN/END anchors + per-scope tagged lines', () => {
+    const { block } = formatMemoryBlockWithSnapshot(
       {
         byScope: {
           agent: [
@@ -295,7 +295,7 @@ describe('clipByBudget / estimateTokens / formatMemoryBlock', () => {
 
   test('RFC-200: nonced injected memory keeps framework structure and fences each body', () => {
     const nonce = 'MEM200'
-    const block = formatMemoryBlock(
+    const { block } = formatMemoryBlockWithSnapshot(
       {
         byScope: {
           agent: [
@@ -316,7 +316,7 @@ describe('clipByBudget / estimateTokens / formatMemoryBlock', () => {
       },
       DEFAULT_INJECTION_BUDGET,
       { kind: 'fenced', nonce },
-    )!
+    )
     expect(block).toContain('--- BEGIN INJECTED MEMORY ---')
     expect(block).toContain(`- [agent] title ## forged`)
     expect(block).toContain(`<aw-input name="memory:hostile" id="${nonce}">`)
@@ -325,8 +325,8 @@ describe('clipByBudget / estimateTokens / formatMemoryBlock', () => {
     expect(block).not.toContain('**Untrusted input boundary.**')
   })
 
-  test('formatMemoryBlock preserves order: agent → workflow → repo → global', () => {
-    const block = formatMemoryBlock(
+  test('the block keeps the order agent → workflow → repo → global', () => {
+    const block = formatMemoryBlockWithSnapshot(
       {
         byScope: {
           agent: [
@@ -374,7 +374,7 @@ describe('clipByBudget / estimateTokens / formatMemoryBlock', () => {
       },
       DEFAULT_INJECTION_BUDGET,
       LEGACY_UNFENCED,
-    )!
+    ).block!
     const ia = block.indexOf('Atitle')
     const iw = block.indexOf('Wtitle')
     const ir = block.indexOf('Rtitle')
@@ -385,7 +385,7 @@ describe('clipByBudget / estimateTokens / formatMemoryBlock', () => {
     expect(ig).toBeGreaterThan(ir)
   })
 
-  test('formatMemoryBlock honors per-scope budget override (e.g. agent=0)', () => {
+  test('a per-scope budget override is honored (e.g. agent=0)', () => {
     const tightBudget: ScopeBudget = {
       agent: 0,
       workflow: 100,
@@ -393,7 +393,7 @@ describe('clipByBudget / estimateTokens / formatMemoryBlock', () => {
       repoGroup: 100,
       global: 100,
     }
-    const block = formatMemoryBlock(
+    const { block } = formatMemoryBlockWithSnapshot(
       {
         byScope: {
           agent: [

@@ -18,10 +18,15 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { archiveEvents } from './helpers/taskEventArchive'
 import { readArchivedEvents } from '../src/platform/background/eventsArchiveReader'
-import { readMaintenanceNumber } from '@/modules/system-operations/infrastructure/maintenanceState'
+import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 import { asc, count, max } from 'drizzle-orm'
 
 type Db = PersistenceDb
+
+/** The watermark the archiver left, read from the state its next run starts from. */
+async function highWaterOf(db: Db): Promise<number> {
+  return Number(await createMaintenanceStateStore(db).readState('events_archive_high_water'))
+}
 
 async function seedRun(db: Db, taskId: string, runId: string): Promise<void> {
   const now = 1_788_278_400_000
@@ -162,12 +167,12 @@ describeEachProvider('RFC-311 G3 — 扫描分窗:短语句、不丢行、不跳
       expect(result.perGroupArchived).toBe(50)
       expect(await eventCount(db)).toBe(10)
 
-      const watermark = await readMaintenanceNumber(db, 'events_archive_high_water')
+      const watermark = await highWaterOf(db)
       const { nodeRunEvents } = tablesOf(db)
       const maxRow = await db.select({ m: max(nodeRunEvents.id) }).from(nodeRunEvents)
       // 水位走到了最后一个已扫过的 id(不是停在 0,也不能超过表里最大 id)。
       expect(watermark).toBeGreaterThan(0)
-      expect(watermark!).toBeGreaterThanOrEqual(maxRow[0]?.m ?? 0)
+      expect(watermark).toBeGreaterThanOrEqual(maxRow[0]?.m ?? 0)
     } finally {
       rmSync(logsDir, { recursive: true, force: true })
     }
@@ -241,7 +246,7 @@ describeEachProvider('RFC-311 — events archiver at backlog scale', (provider) 
       // 实现门 P1-7(变异 #16:把 highWater 写死 0 使增量扫描失效,4 条仍全绿)——
       // 断言它推进到「本轮见过的最大 id」,而不是只查非空。
       const maxIdRow = await db.select({ maxId: max(nodeRunEvents.id) }).from(nodeRunEvents)
-      const highWater = await readMaintenanceNumber(db, 'events_archive_high_water')
+      const highWater = await highWaterOf(db)
       expect(highWater).toBe(maxIdRow[0]?.maxId ?? 0)
 
       // No new rows → the incremental scan sees nothing and archives nothing.

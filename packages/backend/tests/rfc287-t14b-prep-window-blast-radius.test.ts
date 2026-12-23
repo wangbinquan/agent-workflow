@@ -15,7 +15,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { FILE_CONTENT_MAX_BYTES } from '@/modules/workspace-insight/application/fileContent'
 // RFC-725: the contained read workspace-insight wrapped is source-control's local primitive (the wrapper left).
 import { openContainedFileWithin } from '@/modules/source-control/infrastructure/local/containedFileRead'

@@ -10,7 +10,7 @@
 // concurrency cap, and — pre-RFC-108 — no hard-timeout floor (Codex impl gate
 // P2). Hoisting it here lets all routes share one resolver.
 
-import { createFileTaskLaunchConfigurationQueries } from '@/modules/task-execution/composition/launchConfiguration'
+import { createFileTaskLaunchConfigurationQueries } from '@/modules/task-execution/infrastructure/local/fileTaskLaunchConfiguration'
 import {
   resolveTaskCommitPushFromReader,
   resolveTaskLaunchRuntimeFromReader,

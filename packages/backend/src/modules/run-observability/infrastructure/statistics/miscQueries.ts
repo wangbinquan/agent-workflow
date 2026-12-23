@@ -19,13 +19,11 @@ import type {
 } from '../../application/statistics/ports'
 import { sampleSqlInternals } from './sampleQueries'
 import {
-  LIVE_CALL_HORIZON_MS,
   NO_LIVE_CALLS,
   factsSatisfyScope,
   findUnabsorbedLiveCalls,
   int,
   joinSql,
-  liveUnitUsageSql,
   partGroupKey,
   presentFactKinds,
   scopeConditions,
@@ -539,9 +537,6 @@ export async function queryAttributeKeys(
   )
   return found.map((row) => text(row.k))
 }
-
-/** Live usage added to a set of units since their projection (unit lists use it per row). */
-export { liveUnitUsageSql, LIVE_CALL_HORIZON_MS }
 
 /** Units of the scope by a run attribute (`workflowSummary`'s origin counts). */
 export async function queryAttributeCounts(

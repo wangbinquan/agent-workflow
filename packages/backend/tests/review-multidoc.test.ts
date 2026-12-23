@@ -1,7 +1,7 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { epoch2ReviewReader } from './helpers/epoch2RuntimePorts'
 import type { TaskReadRow } from '@/modules/task-execution/infrastructure/taskRepositorySql'
-import { inlineContentColumns } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { withO2Closure, o2Ports } from './helpers/o2Closure'
@@ -53,7 +53,7 @@ import {
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
-import { acquireWriterLease } from '../src/platform/persistence/writerLease'
+import { acquireWriterLeaseWithStatus } from '../src/platform/persistence/writerLease'
 import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 
 import { describeEachProvider } from './helpers/eachProvider'
@@ -93,8 +93,8 @@ describeEachProvider('RFC-079 — review multi-document mode', (harness) => {
     if (harness.capabilities.isolation === 'exclusive') {
       // Hold the actual writer lease before BEGIN, leaving ordinary scope
       // SELECTs outside any foreign SQLite transaction free to finish.
-      const release = await acquireWriterLease(db)
-      return async () => release()
+      const lease = await acquireWriterLeaseWithStatus(db)
+      return async () => lease.release()
     }
 
     const acquired = gate()

@@ -7,7 +7,8 @@
 // ② census 的 `R1` 里没有它们；负对照：同一规则把 `services/` 文件取 task-execution application 端口的合成样例判为 `R1`。
 // ③ 方向：source-control 的发布用例、binder、合同与 domain 不取 task-execution；task-execution 的提交记账只经 source-control `public/` 取发布
 //    （带负对照）。
-// ④ 合同：`public/participants` 转出 binder 与参与方类型、`public/types` 转出合同类型；public surface 偏差判据对新合同不报任何一条（带负对照）；
+// ④ 合同：`public/participants` 转出 binder、`public/types` 只转出有人取的那一个合同类型（RFC-735：其余经公开面没有读者的合同类型
+//    不再转出）；public surface 偏差判据对新合同不报任何一条（带负对照）；
 //    模块根 `composition.ts` 转出的提交 binder 与 `application/repositoryCommitParticipant.ts`（RFC-622 起从组合层迁入）的是同一函数，`classifyRepositoryPushFailure` 不再经
 //    composition 转出。
 // ⑤ 记账与转手：`commitPushBinding` 取 `infrastructure/commitPushAttempt` 与 `domain/commitAgent`；task-execution `public/queries` 不再转出
@@ -319,14 +320,14 @@ describe('RFC-475 —— R1 销账与方向', () => {
 describe('RFC-475 —— source-control 的发布合同', () => {
   const CONTRACT = '../application/ports/workspaceChangePublication'
 
-  test('public 入口转出 binder、参与方类型与合同类型', () => {
+  test('public 入口转出 binder 与外面取的合同类型', () => {
     expect(
       reExportedNamesFrom(
         SC + 'public/participants.ts',
         read(SC + 'public/participants.ts'),
         CONTRACT,
       ),
-    ).toEqual(['WorkspaceChangePublicationParticipant'])
+    ).toEqual([])
     expect(sourceControlParticipants.bindWorkspaceChangePublication).toBe(
       bindWorkspaceChangePublication,
     )
@@ -334,18 +335,7 @@ describe('RFC-475 —— source-control 的发布合同', () => {
     expect('bindRepositoryGitSubworkspace' in sourceControlParticipants).toBe(false)
     expect(
       reExportedNamesFrom(SC + 'public/types.ts', read(SC + 'public/types.ts'), CONTRACT),
-    ).toEqual([
-      'RepositoryPublicationLogFields',
-      'RepositoryPublicationLogger',
-      'WorkspaceChangeMessage',
-      'WorkspaceChangeMessageAuthor',
-      'WorkspaceChangeMessageContext',
-      'WorkspaceChangePublicationRequest',
-      'WorkspaceChangePublicationResult',
-      'WorkspaceChangeRepairContext',
-      'WorkspaceWriteLease',
-      'WorkspaceWriteLock',
-    ])
+    ).toEqual(['WorkspaceChangeMessage'])
   })
 
   test('public surface 偏差判据对新合同不报任何一条', () => {

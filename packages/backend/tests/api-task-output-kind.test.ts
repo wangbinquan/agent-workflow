@@ -14,7 +14,7 @@ import {
   taskFixture,
   workflowFixture,
 } from './helpers/model'
-import { loadTaskProjection } from '@/modules/task-execution/infrastructure/taskRouteReads'
+import { loadTask } from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
 import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { beforeEach, expect, test } from 'bun:test'
@@ -153,7 +153,7 @@ describeEachProvider('RFC-072 — taskNodeRunsProjection surfaces output kind', 
       kind: 'string',
     })
 
-    const task = await loadTaskProjection({ db: db, createWorkflowExecutionQueries }, taskId)
+    const task = await loadTask({ db: db, createWorkflowExecutionQueries }, taskId)
     expect(task?.codeRoundId).toBe(codeRoundId)
     expect(taskExecutionKind(task!)).toBe('code-round')
     const projection = await taskNodeRunsProjection(

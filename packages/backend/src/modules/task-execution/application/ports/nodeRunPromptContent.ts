@@ -7,12 +7,6 @@ export interface NodeRunPromptContentEffects {
   read(reference: string): string | null | Promise<string | null>
 }
 
-/** Internal native compatibility contract; the deployment contract remains async-capable. */
-export interface SynchronousNodeRunPromptContentEffects extends NodeRunPromptContentEffects {
-  write(reference: string, prompt: string): void
-  read(reference: string): string | null
-}
-
 export type NodeRunPromptRow = Pick<NodeRunConfigView, 'promptText' | 'promptPath'>
 
 export interface PromptStorage {

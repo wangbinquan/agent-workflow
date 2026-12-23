@@ -4,7 +4,7 @@ import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspace
 import type { StartTask } from '@agent-workflow/shared'
 import type { TestTaskLaunchOptions } from './productionTaskLaunch'
 import { Paths } from '@/platform/configuration/installationPaths'
-import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { loadFrozenSpaceLayout } from '@/modules/task-execution/infrastructure/frozenWorkspaceLayout'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import {
@@ -12,8 +12,8 @@ import {
   resolveRepoSourceSingleWithProvider,
   type MaterializedSpace,
   type RepoSourceSpec,
-  type ResolvedRepoSource,
 } from '@/modules/source-control/infrastructure/workspaceMaterializer'
+import type { ResolvedRepoSource } from '@/modules/source-control/application/workspaceMaterialization'
 function repositoryWorkspaceFor(deps: Pick<TestTaskLaunchOptions, 'db' | 'repositoryWorkspace'>) {
   return (
     deps.repositoryWorkspace ??

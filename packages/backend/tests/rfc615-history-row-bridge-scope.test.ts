@@ -3,18 +3,11 @@
 // In particular, successful validation is not a license to cache mutable history across calls.
 import { describe, expect, test } from 'bun:test'
 import {
-  createPostgresqlAdditiveUpgrade,
-  postgresqlSqliteMigrationIdentity,
   resolvePostgresqlAdditiveRowBridge,
-  resolvePostgresqlIndexOnlyRowBridge,
   type PostgresqlMigrationHistory,
   type PostgresqlMigrationVersion,
 } from '@/platform/persistence/postgresqlMigrationSequence'
-import { createPostgresqlAdditiveUpgrade as createFrozenAdditiveUpgrade } from '@/platform/persistence/migration/legacy/postgresqlMigrationSequence'
-import {
-  buildPostgresqlSchemaPlan,
-  POSTGRESQL_BASELINE_ID,
-} from '@/platform/persistence/schema/postgresqlPlan'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/schema/postgresqlPlan'
 import {
   canonicalSchemaJson,
   createCanonicalFragmentCache,
@@ -95,8 +88,7 @@ function table(id: string, archived = false): LogicalTableContract {
 
 function version(
   tables: readonly LogicalTableContract[],
-  sequence: number,
-  schemaEdge?: SchemaEdge | null,
+  schemaEdge: SchemaEdge | null,
 ): PostgresqlMigrationVersion {
   const payload = {
     contractVersion: 2,
@@ -108,25 +100,13 @@ function version(
     tables,
   }
   const contract = { ...payload, digest: digestSchemaContract(payload) }
-  const sqliteMigrations = Array.from({ length: sequence + 1 }, (_, index) => ({
-    index,
-    tag: `rfc615_fixture_${index}`,
-    hash: String(index).padStart(64, '0'),
-    folderMillis: index + 1,
-  }))
-  return {
-    contract,
-    plan: buildPostgresqlSchemaPlan(contract),
-    sqliteMigrations,
-    sqliteMigration: postgresqlSqliteMigrationIdentity(sqliteMigrations),
-    ...(schemaEdge === undefined ? {} : { schemaEdge }),
-  }
+  return { contract, plan: buildPostgresqlSchemaPlan(contract), schemaEdge }
 }
 
 function historyFixture(): MutableHistory {
-  const baseline = version([table('original'), table('other'), table('archived', true)], 0, null)
+  const baseline = version([table('original'), table('other'), table('archived', true)], null)
   const baselineTables = structuredClone(baseline.contract.tables)
-  const added = version([baselineTables[0]!, table('added'), ...baselineTables.slice(1)], 1, {
+  const added = version([baselineTables[0]!, table('added'), ...baselineTables.slice(1)], {
     kind: 'add-table',
     tableId: 'added',
   })
@@ -137,21 +117,13 @@ function historyFixture(): MutableHistory {
     columns: ['id'],
     where: null,
   })
-  const indexed = version(indexedTables, 2, {
+  const indexed = version(indexedTables, {
     kind: 'add-index',
     tableId: 'original',
     name: 'idx_rfc615_covering',
   })
-  // The bridge reads the contract/edge history, not the root's SQL artifacts.
   const history: PostgresqlMigrationHistory = {
-    root: {
-      ...baseline,
-      version: 1,
-      baselineSqlDigest: UNUSED_DIGEST,
-      legacyJournalDigest: UNUSED_DIGEST,
-    },
     versions: [baseline, added, indexed],
-    steps: [],
     head: indexed,
   }
   // structuredClone gives these mutation cases their own writable graph and preserves
@@ -273,7 +245,7 @@ const mutations: readonly {
 ]
 
 describe('RFC-615 row bridge invocation scope', () => {
-  test('SQLite compiled heads preserve the exact row contracts admitted by additive and index-only bridges', async () => {
+  test('SQLite compiled heads preserve the exact row contracts the bridge admits', async () => {
     const indexName = 'idx_rfc615_parent_name'
     const indexedParent = { ...parentTable, indexes: [index(indexName, ['name'])] }
     const registries = [
@@ -334,11 +306,8 @@ describe('RFC-615 row bridge invocation scope', () => {
     expect(resolvePostgresqlAdditiveRowBridge(history, endpoints(history)).target).toBe(
       history.head.contract,
     )
-    expect(resolvePostgresqlIndexOnlyRowBridge(history, endpoints(history, 1)).target).toBe(
+    expect(resolvePostgresqlAdditiveRowBridge(history, endpoints(history, 1)).target).toBe(
       history.head.contract,
-    )
-    expect(() => resolvePostgresqlIndexOnlyRowBridge(history, endpoints(history))).toThrow(
-      ROW_CHANGED,
     )
 
     // A SQLite column change changes real DDL and must still invalidate the same
@@ -364,24 +333,18 @@ describe('RFC-615 row bridge invocation scope', () => {
       versions: [...history.versions.slice(0, -1), changedHead],
       head: changedHead,
     }
-    for (const resolve of [resolvePostgresqlAdditiveRowBridge, resolvePostgresqlIndexOnlyRowBridge])
-      expect(() => resolve(changedHistory, endpoints(changedHistory, 1))).toThrow(ROW_CHANGED)
+    expect(() =>
+      resolvePostgresqlAdditiveRowBridge(changedHistory, endpoints(changedHistory, 1)),
+    ).toThrow(ROW_CHANGED)
   })
 
-  test('keeps source/target identity and both bridge modes across insertion and index edges', () => {
+  test('keeps source/target identity across insertion and index edges', () => {
     const history = historyFixture()
     for (let from = 0; from < history.versions.length; from += 1) {
       const result = resolvePostgresqlAdditiveRowBridge(history, endpoints(history, from))
       expect(result.source).toBe(history.versions[from]!.contract)
       expect(result.target).toBe(history.head.contract)
-      expect(result.steps).toEqual([])
     }
-    expect(() => resolvePostgresqlIndexOnlyRowBridge(history, endpoints(history))).toThrow(
-      ROW_CHANGED,
-    )
-    expect(resolvePostgresqlIndexOnlyRowBridge(history, endpoints(history, 1)).target).toBe(
-      history.head.contract,
-    )
   })
 
   for (const mutation of mutations) {
@@ -401,21 +364,16 @@ describe('RFC-615 row bridge invocation scope', () => {
   test('archive-only indexes remain exact even though row projections omit indexes', () => {
     const history = historyFixture()
     const input = endpoints(history, 1)
-    resolvePostgresqlIndexOnlyRowBridge(history, input)
+    resolvePostgresqlAdditiveRowBridge(history, input)
     history.head.contract.tables.at(-1)!.indexes.push({
       name: 'idx_changed_archive',
       unique: false,
       columns: ['id'],
       where: null,
     })
-    for (const resolve of [
-      resolvePostgresqlIndexOnlyRowBridge,
-      resolvePostgresqlAdditiveRowBridge,
-    ]) {
-      expect(() => resolve(history, input)).toThrow(
-        'historical archive-only table contract changed',
-      )
-    }
+    expect(() => resolvePostgresqlAdditiveRowBridge(history, input)).toThrow(
+      'historical archive-only table contract changed',
+    )
   })
 
   test('a stale outer canonical cache cannot admit mutated rows and is restored after failure', () => {
@@ -457,23 +415,5 @@ describe('RFC-615 row bridge invocation scope', () => {
         'unsupported historical index-only row bridge',
       )
     }
-  })
-
-  test('artifact-producing additive upgrades still match the frozen epoch-1 bytes and digests', () => {
-    const base = version([table('original')], 0)
-    const added = version([table('original'), table('added')], 1)
-    const input = {
-      from: { ...base, plan: { ...base.plan, baselineId: POSTGRESQL_BASELINE_ID } },
-      to: { ...added, plan: { ...added.plan, baselineId: POSTGRESQL_BASELINE_ID } },
-      id: '0001_rfc615_additive_probe',
-      sequence: 1,
-      previousEntryDigest: UNUSED_DIGEST,
-    } satisfies Parameters<typeof createFrozenAdditiveUpgrade>[0]
-    const generated = createPostgresqlAdditiveUpgrade(input)
-    const frozen = createFrozenAdditiveUpgrade(input)
-    expect(canonicalSchemaJson(generated)).toBe(canonicalSchemaJson(frozen))
-    expect(generated.to.contractDigest).toBe(added.contract.digest)
-    expect(generated.digest).toBe(frozen.digest)
-    expect(generated.sqlDigest).toBe(frozen.sqlDigest)
   })
 })

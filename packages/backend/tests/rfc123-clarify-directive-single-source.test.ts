@@ -531,7 +531,7 @@ describe('RFC-123 D: 源码 wiring 守卫', () => {
     // RFC-132 ②b: legacy submit* 两写点随 immediate-mint 删除,统一 seal 原语
     // (sealRoundQuestions) 是唯一「答 stop → 节点 directive」写点(self 的 asking = 自身、
     // cross 的 asking = questioner——同一字段覆盖两 kind)。RFC-341 将它收进同一个 seal
-    // dbTxSync，避免 answer 已提交但 stop directive 丢失。prettier 可能换行,归一化匹配。
+    // 事务，避免 answer 已提交但 stop directive 丢失。prettier 可能换行,归一化匹配。
     const norm = (s: string) => s.replace(/\s+/g, ' ')
     // RFC-683 改锚：事务体在 application（`sealRound.ts`），写点是会话的 `setDirective` 成员，成员体在
     // `sealStore.ts` 里用同一个事务句柄构造 task-execution 的指令持久化再 setInTx；仍在 seal 事务内、

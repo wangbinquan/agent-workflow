@@ -25,8 +25,8 @@ import {
   subSlug,
   syncSubmodules,
   worktreeRefName,
-  type SubmoduleEntry,
 } from '@/modules/source-control/infrastructure/local/gitSubmodule'
+import type { SubmoduleEntry } from '@/modules/source-control/application/ports/repositoryGitWorkspace'
 // RFC-475: the two pure list helpers live with the other submodule primitives in util/git.
 import { bottomUp, usableSubmodules } from '@/modules/source-control/domain/gitRepositoryModel'
 

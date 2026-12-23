@@ -45,14 +45,6 @@ export function assertDevelopmentWorkspaceRepositoryFreshness(input: {
   return defaultBranch
 }
 
-export function buildDevelopmentWorkspaceRepositoryPreparation(
-  provider: DevelopmentWorkspaceRepositoryPreparation,
-): DevelopmentWorkspaceRepositoryPreparation {
-  return Object.freeze({
-    prepare: (input: { readonly repositoryId: string }) => provider.prepare(input),
-  })
-}
-
 /** Provider-neutral cache mechanics; bootstrap supplies the selected store. */
 export function createDevelopmentWorkspaceRepositoryPreparation(input: {
   readonly store: RepositoryWorkspaceStore

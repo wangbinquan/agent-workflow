@@ -8,7 +8,7 @@
 // 两份并存的唯一后果就是「改一份、漂另一份」，且漂完两条路径各自的用例都还绿着。归中立那侧
 // 只需要一个不带 provider 前缀的名字，零新增跨上下文边（同目录、同 bounded context）。
 // 单一定义点由 `tests/architecture/rfc359-converged-twins.test.ts` 双向棘轮把守。
-import { CATALOG_SELECTOR_KINDS, type CatalogSelectorKind } from '../../domain/resourceKinds'
+import { INTENT_RESOURCE_TYPES, type IntentResourceType } from '@agent-workflow/shared'
 import type { ResourceCatalogAclIdentityReadPort } from '../../application/ports/providerResourceCatalogPersistence'
 
 export interface IntentApplyManifestEntry {
@@ -29,8 +29,8 @@ export interface IntentApplyResourcePreflight {
   readonly copyOnlyTargets: ReadonlyMap<string, string>
 }
 
-function isCatalogSelectorKind(value: string): value is CatalogSelectorKind {
-  return CATALOG_SELECTOR_KINDS.some((kind) => kind === value)
+function isCatalogSelectorKind(value: string): value is IntentResourceType {
+  return INTENT_RESOURCE_TYPES.some((kind) => kind === value)
 }
 
 /**

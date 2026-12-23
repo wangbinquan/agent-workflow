@@ -14,9 +14,9 @@ import { join, relative, resolve } from 'node:path'
 import { createMcpProbeOperations } from '@/modules/resource-catalog/application/mcps/probeOperations'
 import {
   composeMcpProbeOperations,
-  createMcpProbeEnvironment,
   createResourceOperationCoordinator,
 } from '@/modules/resource-catalog/composition'
+import { createMcpProbeEnvironment } from '@/modules/resource-catalog/composition/mcpProbeOperations'
 import { ResourceOperationCoordinator } from '@/modules/resource-catalog/infrastructure/resourceOperationCoordinator'
 import type {
   McpAclIdentityParticipant,

@@ -20,11 +20,9 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import {
-  DefaultTaskDriveCoordinator,
-  resolveTaskDriveConfig,
-  skipRepositoryPreparation,
-} from '@/modules/task-execution/composition/taskDriveLegacy'
+import { DefaultTaskDriveCoordinator } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+import { skipRepositoryPreparation } from './helpers/taskDriveTestApplication'
+import { resolveTaskDriveConfig } from '@/modules/task-execution/application/drive/taskDriveTypes'
 import { createGateContinuationDriver } from '@/modules/task-execution/public/participants'
 import {
   autoDispatchClarifyRound,

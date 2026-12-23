@@ -63,8 +63,6 @@ describe('RFC-371 v2 observation boundaries', () => {
   test('frozen generators are reached only by the PostgreSQL migration machinery', () => {
     const allowed = new Set([
       ...FROZEN_GENERATORS,
-      'packages/backend/src/platform/persistence/postgresqlMigrationHistory.ts',
-      'packages/backend/src/platform/persistence/postgresqlMigrationSequence.ts',
       'packages/backend/src/platform/persistence/schema/postgresqlPlan.ts',
       'packages/backend/src/platform/persistence/schema/contractTypes.ts',
       'packages/backend/src/platform/persistence/migration/legacy/postgresqlMigrationHistory.ts',

@@ -6,7 +6,7 @@ import {
   validateConfigurationPatch,
   mergeValidatedConfigurationPatch,
 } from '@/platform/configuration/configurationValues'
-import { composeApplicationConfiguration } from '@/modules/system-operations/composition'
+import { createApplicationConfiguration } from '@/modules/system-operations/application/applicationConfiguration'
 import type { ApplicationConfigurationDependencies } from '@/modules/system-operations/application/ports/applicationConfiguration'
 
 function fixture() {
@@ -77,7 +77,7 @@ function fixture() {
     defaults,
     invalidated,
     applied,
-    application: composeApplicationConfiguration(dependencies),
+    application: createApplicationConfiguration(dependencies),
   }
 }
 

@@ -11,9 +11,12 @@ import { sql } from 'drizzle-orm'
 import { createLiveWriteHorizon, runUncountedWrites } from '@/platform/persistence/liveWriteHorizon'
 import {
   createPostgresqlDatabaseClient,
-  resetPostgresqlGenerationWriteCache,
+  resetPostgresqlGenerationWriteCacheForTests,
 } from '@/platform/persistence/postgresqlDatabaseClient'
-import { adoptPreparedDatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
+import {
+  requireDatabaseProviderRuntime,
+  resolveDatabaseProviderRuntime,
+} from '@/platform/persistence/databaseProviderRuntime'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
@@ -43,7 +46,7 @@ describeEachProvider(
       async () => {
         const binding = h.applicationBinding
         if (binding.provider !== 'postgresql') throw new Error('PostgreSQL only')
-        resetPostgresqlGenerationWriteCache(binding.runtime)
+        resetPostgresqlGenerationWriteCacheForTests(binding.runtime)
         expect(await marker()).toBeNull()
         const horizon = createLiveWriteHorizon({ rollbackWindow: true })
         // A daemon session's composition holds it until its `resume` serves.
@@ -110,7 +113,7 @@ describeEachProvider(
         const root = mkdtempSync(join(tmpdir(), 'rfc714-cli-'))
         try {
           await resetMarker()
-          resetPostgresqlGenerationWriteCache(binding.runtime)
+          resetPostgresqlGenerationWriteCacheForTests(binding.runtime)
           const head = persistenceHead()
           const pointerPath = join(root, 'database-generation.json')
           writeGenerationPointerV2({
@@ -133,23 +136,26 @@ describeEachProvider(
               previous: null,
             },
           })
-          const runtime = adoptPreparedDatabaseProviderRuntime(
-            {
+          // What a CLI command resolves from the pointer, on this harness's own pool.
+          const runtime = requireDatabaseProviderRuntime(
+            resolveDatabaseProviderRuntime({
               config: binding.databaseConfig,
               sqlitePath: join(root, 'db.sqlite'),
               generationPointerPath: pointerPath,
               operationsRoot: join(root, 'ops'),
               contract: getLogicalSchemaContract(),
               liveSchema: persistenceSchemaBinding,
-            },
-            { provider: 'postgresql', runtime: binding.runtime },
+              env: { [binding.databaseConfig.urlEnv]: 'postgresql://fixture.invalid/unused' },
+              postgresqlPoolFactory: () => ({ ...pool, async close() {} }),
+            }),
+            'postgresql',
           )
           const db = runtime.openClient()
           await db.delete(tablesOf(db).maintenanceRuns).where(sql`1 = 0`)
           expect(await marker()).not.toBeNull()
         } finally {
           await resetMarker()
-          resetPostgresqlGenerationWriteCache(binding.runtime)
+          resetPostgresqlGenerationWriteCacheForTests(binding.runtime)
           rmSync(root, { recursive: true, force: true })
         }
       },
@@ -195,12 +201,12 @@ describeEachProvider(
             operationsRoot: join(root, 'ops'),
             contract: getLogicalSchemaContract(),
             liveSchema: persistenceSchemaBinding,
+            // The pointer names the URL variable and the generation; the pool is this harness's own.
+            env: { AW_RFC714_PRIME_URL: 'postgresql://fixture.invalid/unused' },
+            postgresqlPoolFactory: () => ({ ...pool, async close() {} }),
           }
           const runtimeFor = () =>
-            adoptPreparedDatabaseProviderRuntime(
-              { ...options, config: { ...binding.databaseConfig, urlEnv: 'AW_RFC714_PRIME_URL' } },
-              { provider: 'postgresql', runtime: { ...binding.runtime, generationId } },
-            )
+            requireDatabaseProviderRuntime(resolveDatabaseProviderRuntime(options), 'postgresql')
           // No retained source pointer: not a rollback target.
           expect(runtimeFor().liveWriteHorizon.rollbackWindowOpen()).toBe(false)
           writeFileSync(join(root, `.${operationId}-previous-pointer.json`), '{}')

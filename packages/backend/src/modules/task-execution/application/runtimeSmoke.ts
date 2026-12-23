@@ -4,13 +4,14 @@ import type { AgentMaterialIntent } from '@/modules/runtime-management/public/pa
 import { createLogger, type Logger } from '@/platform/logging/logger'
 import { outputTail } from '@/platform/execution/local/spawnDiagnostics'
 import { createSystemAgentUsageCapture } from './systemAgentUsageCapture'
+import type { AgentInvocationPreparation } from './ports/agentInvocationPreparation'
 import type {
-  PreparedRuntimeSmokeOptions,
   RuntimeSmokeCoreInput,
   RuntimeSmokeCompiledInvocation,
   RuntimeSmokeCorePolicy,
   RuntimeSmokeInvocationFamily,
   RuntimeSmokeRunFamily,
+  RuntimeSmokeRunRequest,
   SmokeResult,
   SmokeOutcome,
 } from './ports/runtimeSmoke'
@@ -373,11 +374,10 @@ export async function runRuntimeSmokeCore(
 /** Shared complete smoke declaration. Callers choose its original read boundary;
  * this helper performs no driver lookup, materialization or execution. */
 export function createRuntimeSmokeMaterialIntent(
-  opts: Pick<
-    PreparedRuntimeSmokeOptions,
-    'protocol' | 'model' | 'isSandbox' | 'extraArgs' | 'runtimeBinding'
-  >,
-  preparation: PreparedRuntimeSmokeOptions['preparation'],
+  opts: Pick<RuntimeSmokeRunRequest, 'protocol' | 'model' | 'isSandbox' | 'extraArgs'> & {
+    readonly runtimeBinding: NonNullable<AgentMaterialIntent['runtimeBinding']>
+  },
+  preparation: AgentInvocationPreparation,
   prompt: string,
   log: Logger,
 ): AgentMaterialIntent {
@@ -410,27 +410,6 @@ export function createRuntimeSmokeMaterialIntent(
     nodeRunId: 'runtime-smoke',
     log,
   }
-}
-
-/** The caller/root already selected the compatible material/execution family. */
-export async function runPreparedRuntimeSmoke(
-  opts: PreparedRuntimeSmokeOptions,
-): Promise<SmokeResult> {
-  const log = opts.log ?? createLogger('runtimeSmoke')
-  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const nonce = `awsmoke-${randomBytes(8).toString('hex')}`
-  const preparation = opts.preparation
-  return runRuntimeSmokeCore(opts, {
-    log,
-    timeoutMs,
-    nonce,
-    invocation: {
-      workspace: preparation.workspace,
-      prepareWorkspace: () => preparation.workspace.prepare(),
-      compile: (prompt) =>
-        preparation.compile(createRuntimeSmokeMaterialIntent(opts, preparation, prompt, log)),
-    },
-  })
 }
 
 // RFC-421: moved verbatim from composition/runtimeSmokeRunFamily.ts (`composeRuntimeSmokeRunFamily`).

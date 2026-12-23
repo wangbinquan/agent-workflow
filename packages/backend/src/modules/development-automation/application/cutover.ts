@@ -3,8 +3,8 @@
 // 状态机判定在 domain/cutover.ts；这里是命令执行（读→判→写）与 adoptActiveMr
 // 编排。存储经 CutoverStore port——maintenance_state 按 RFC-311 约定只存
 // 「维护性水位与一次性闸门」，cutover phase 正属后者（与
-// ensureCredentialsSealed 的 sealed 闸门同类）：删表后果只是 admission gate
-// 退回 pre（最保守放行面），mission 行零丢失。
+// ensureCredentialsSealed 的 sealed 闸门同类）：删表后果只是 phase
+// 退回 pre，mission 行零丢失。
 
 import { decideCutoverTransition, type CutoverCommand, type CutoverState } from '../domain/cutover'
 import { terminalStatusForMr } from '../domain/mission'

@@ -28,10 +28,6 @@ import { buildPluginSpecArray } from './pluginSpec'
 import type { BoundaryCtx } from '../workspaceBoundary'
 import { composeOpencodeBoundary } from './boundary'
 
-// (RFC-282 实现门 P3-3：`buildInlineMcpEntry` 别名 re-export 已删——零消费方，
-//  且正是 A2 新增 import-specifier 锁要抓的别名逃逸形态。)
-export { renderOpencodeAgentEntry as buildInlineAgentEntry } from '../agentInjection'
-
 export function buildInlineConfig(
   agent: Agent,
   // RFC-113: resolved runtime profile per agent name (root + each dependent).

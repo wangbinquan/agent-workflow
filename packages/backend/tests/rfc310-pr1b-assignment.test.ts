@@ -16,10 +16,10 @@ import {
   publishAutomationPolicy,
   publishDigitalEmployee,
 } from './helpers/digitalEmployeeStore'
+import { createAdmissionLookup } from '../src/modules/development-automation/infrastructure/admissionLookup'
 import {
   deleteAssignment,
   listAssignments,
-  resolveAdmissionAssignment,
   upsertAssignment,
 } from '../src/modules/development-automation/infrastructure/assignmentStore'
 
@@ -158,19 +158,20 @@ describeEachProvider('T17 assignment store', (harness) => {
       updatedBy: 'admin',
     })
 
-    const exact = await resolveAdmissionAssignment(db, {
+    const lookup = createAdmissionLookup(db)
+    const exact = await lookup.resolveAssignment({
       repositoryId: 'repo-1',
       repositoryGroupId: 'group-1',
     })
     expect(exact?.defaultRequirementSourceKey).toBe('repo-source')
 
-    const group = await resolveAdmissionAssignment(db, {
+    const group = await lookup.resolveAssignment({
       repositoryId: 'repo-other',
       repositoryGroupId: 'group-1',
     })
     expect(group?.defaultRequirementSourceKey).toBe('group-source')
 
-    const global = await resolveAdmissionAssignment(db, {
+    const global = await lookup.resolveAssignment({
       repositoryId: 'repo-other',
       repositoryGroupId: null,
     })
@@ -189,7 +190,7 @@ describeEachProvider('T17 assignment store', (harness) => {
     expect((await listAssignments(db)).filter((a) => a.scopeKind === 'repository')).toHaveLength(1)
 
     await deleteAssignment(db, 'repository', 'repo-1')
-    const afterDelete = await resolveAdmissionAssignment(db, {
+    const afterDelete = await lookup.resolveAssignment({
       repositoryId: 'repo-1',
       repositoryGroupId: 'group-1',
     })

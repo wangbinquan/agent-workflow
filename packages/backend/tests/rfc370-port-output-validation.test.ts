@@ -3,16 +3,13 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { composePortOutputContentValidation } from '@/modules/task-execution/composition/portOutputValidation'
 import {
-  composePortOutputContentValidation,
-  createNativePortOutputValidationContent,
-} from '@/modules/task-execution/composition/portOutputValidation'
-import type { PortOutputValidationContent } from '@/modules/task-execution/application/ports/portOutputValidation'
-import {
+  createFilePortOutputValidationContent as createNativePortOutputValidationContent,
   NODE_VALIDATE_IO,
-  resolvePortContent,
-  resolvePortContentDetailed,
-} from '@/modules/task-execution/composition/portOutputValidation'
+  resolveNativePortContentDetailed,
+} from '@/modules/task-execution/infrastructure/local/filePortOutputValidation'
+import type { PortOutputValidationContent } from '@/modules/task-execution/application/ports/portOutputValidation'
 import { PortValidationError } from '@/modules/task-execution/application/portOutputValidation'
 
 function held<T>() {
@@ -281,7 +278,7 @@ describe('RFC-370 selected port output validation', () => {
     ).toEqual({ body: 'thenable body', sourcePath: 'report.md' })
   })
 
-  test('legacy resolution stays synchronous and the real native selected content matches it', async () => {
+  test('the task image resolution stays synchronous and the real native selected content matches it', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'aw-rfc370-validation-'))
     try {
       writeFileSync(join(directory, 'report.md'), '# Native\n\nbody\n')
@@ -291,9 +288,8 @@ describe('RFC-370 selected port output validation', () => {
         kind: 'markdown_file' as const,
         port: 'report',
       }
-      const legacy = resolvePortContentDetailed(opts)
-      expect(legacy).toEqual({ body: '# Native\n\nbody\n', sourcePath: 'report.md' })
-      expect(resolvePortContent(opts)).toBe(legacy.body)
+      const native = resolveNativePortContentDetailed(opts)
+      expect(native).toEqual({ body: '# Native\n\nbody\n', sourcePath: 'report.md' })
       expect(NODE_VALIDATE_IO.resolveWorktreePath(directory, 'report.md')).toMatchObject({
         relativePath: 'report.md',
         insideWorktree: true,
@@ -307,7 +303,7 @@ describe('RFC-370 selected port output validation', () => {
             port: opts.port,
           },
         ),
-      ).toEqual(legacy)
+      ).toEqual(native)
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }

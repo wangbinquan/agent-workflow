@@ -79,7 +79,6 @@ test('provider recompose keeps the acquired lease and both boot roots wait for i
   const adapters = load('bootstrap/daemonSessionAdapters.ts').text
   expect(adapters).toContain('recoveryProofGeneration: () => DAEMON_GENERATION')
   expect(adapters).toContain('recoveryProofGeneration: (provider) => provider.runtime.generationId')
-  expect(calls(start, 'createDaemonLockProof')).toHaveLength(0)
   expect(calls(start, 'createDaemonRecoveryAuthorityProof')).toHaveLength(1)
   expect(calls(pg, 'createDaemonRecoveryAuthorityProof')).toHaveLength(1)
 })

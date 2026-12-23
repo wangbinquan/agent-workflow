@@ -20,7 +20,7 @@ import { composeRunObservationCalls } from '@/modules/run-observability/composit
 import { createCallPersistence } from '@/modules/run-observability/infrastructure/callPersistence'
 import { createInsightPersistence } from '@/modules/run-observability/infrastructure/insightPersistence'
 import { createOperationPersistence } from '@/modules/run-observability/infrastructure/operationPersistence'
-import type { CallObservationStart } from '@/modules/run-observability/public/participants'
+import type { CallObservationStart } from '@/modules/run-observability/application/callObservations'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'

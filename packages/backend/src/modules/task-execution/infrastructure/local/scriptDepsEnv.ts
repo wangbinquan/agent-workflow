@@ -93,7 +93,6 @@ export interface EnsureDepsInput {
   log?: Logger
 }
 
-export { ScriptDepsInstallError } from '../../application/ports/taskScriptRunFamily'
 import { ScriptDepsInstallError } from '../../application/ports/taskScriptRunFamily'
 
 /**

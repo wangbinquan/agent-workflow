@@ -28,10 +28,8 @@ import {
   readGenerationPointerV2,
   writeGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
-import {
-  classifyEpochInstallation,
-  readEpochBootFacts,
-} from '@/modules/system-operations/composition/epochBootAdmission'
+import { classifyEpochInstallation } from '@/modules/system-operations/composition/epochBootAdmission'
+import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 import { epochMigrationKeys } from '@/bootstrap/epochMigrationKeys'
 import type { BootUpgradeCaptureInput } from '@/platform/persistence/migration/freeze/bootUpgradeEnvironment'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'

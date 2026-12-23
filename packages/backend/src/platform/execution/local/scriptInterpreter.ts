@@ -119,20 +119,6 @@ export function gitBashCandidatesFromGitPath(
   return out
 }
 
-/**
- * Back-compat single-answer form: the FIRST candidate, or null.
- *
- * Kept because it names the canonical `<root>\cmd\git.exe` → `<root>\bin\bash.exe`
- * shape that most Windows installs still hit; callers that need the full
- * PATH-order-independent set use {@link gitBashCandidatesFromGitPath}.
- */
-export function gitBashFromGitPath(
-  gitPath: string,
-  dirnameOf: (p: string) => string,
-): string | null {
-  return gitBashCandidatesFromGitPath(gitPath, dirnameOf)[0] ?? null
-}
-
 /** Deadline for the one-shot `--version` probe (impl-gate 3.4). */
 export const INTERPRETER_PROBE_TIMEOUT_MS = 10_000
 

@@ -32,7 +32,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
-import { SYSTEM_USER_ID } from '@agent-workflow/shared'
+import { QUARANTINED_FUSION_SKILL_ID, SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   describeEachProviderHttpApplication,
@@ -41,7 +41,6 @@ import {
 
 import { seedFusionResources } from '../src/modules/knowledge-evolution/application/fusionOrchestration'
 import {
-  QUARANTINED_FUSION_SKILL_ID,
   SKILL_FUSION_WORKFLOW_ID,
   SKILL_FUSION_WORKFLOW_NAME,
   SKILL_MERGER_AGENT_ID,
@@ -49,15 +48,11 @@ import {
   assertNotBuiltin,
   isBuiltinRow,
 } from '../src/modules/resource-catalog/domain/systemResources'
-import { composeSqliteFusionPersistence } from '../src/modules/knowledge-evolution/composition/fusion'
 import { createRuntime } from './helpers/runtimeRegistryApplication'
-import { listWorkflows } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import { ForbiddenError } from '../src/platform/errors/domainErrors'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
-import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { fusionPersistenceFor } from './helpers/fusionParticipants'
 
-import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const TOKEN = 'a'.repeat(64) // 64-char hex → the __system__ ADMIN daemon actor
 const SRC = resolve(import.meta.dir, '..', 'src')
 
@@ -68,15 +63,7 @@ async function buildApp(
 }
 
 function seedFusionResourcesForDb(db: PersistenceDb): Promise<void> {
-  return seedFusionResources(
-    composeSqliteFusionPersistence({
-      createSkillRows: createFusionSkillRows,
-      ...TEST_SQLITE_FUSION_PARTICIPANTS,
-      db,
-      createWorkflowExecutionQueries,
-      appHome: '/tmp',
-    }),
-  )
+  return seedFusionResources(fusionPersistenceFor(db))
 }
 
 async function api(app: Hono, path: string, init?: RequestInit): Promise<Response> {
@@ -102,9 +89,7 @@ function agentPayload(name: string): Record<string, unknown> {
 }
 
 async function builtinWorkflowId(db: PersistenceDb): Promise<string> {
-  const wf = (await listWorkflows(db)).find(
-    (w) => w.name === SKILL_FUSION_WORKFLOW_NAME && w.builtin,
-  )
+  const [wf] = await readWorkflowFixtures(db, { name: SKILL_FUSION_WORKFLOW_NAME, builtin: true })
   if (!wf) throw new Error('built-in workflow not seeded')
   return wf.id
 }
@@ -624,7 +609,7 @@ describeEachProviderHttpApplication(
         builtin: false,
       })
 
-      const all = (await listWorkflows(db)).filter((w) => w.name === SKILL_FUSION_WORKFLOW_NAME)
+      const all = await readWorkflowFixtures(db, { name: SKILL_FUSION_WORKFLOW_NAME })
       expect(all.length).toBe(2)
       // fusionWorkflowId selects by builtin=true → exactly one match, unambiguous.
       expect(all.filter((w) => w.builtin).length).toBe(1)
@@ -741,7 +726,7 @@ describe('RFC-104 — source-level guard anchors (regression: do not delete the 
     )
     expect(manualGate).toContain('export async function assertManualExecutionAllowedProjection(')
     expect(manualGate).toContain("assertNotBuiltin('workflow', candidate)")
-    // The binding the factory's store hands the gate (the commands' tests' read binding has the same text).
+    // The binding the factory's store hands the gate.
     // RFC-682: the composition builds the commands' store (with the read adapter's task detail) and the application's
     // factory takes it as a port; the built-in candidate read is the application's.
     const assembly = readFileSync(

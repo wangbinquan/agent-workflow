@@ -15,7 +15,7 @@ import {
   createAuthRuntimeFor,
   createIdentityAccessRuntime,
 } from '@/modules/identity-access/composition'
-import { composeLocalWebSocketAuthentication } from '@/modules/identity-access/composition/authentication'
+import { createLocalWebSocketAuthentication as composeLocalWebSocketAuthentication } from '@/modules/identity-access/infrastructure/local/webSocketAuthentication'
 import { createCrewStationCredentialAdapters } from '@/modules/identity-access/infrastructure/crewstation/crewStationAuthentication'
 import { CREWSTATION_IDENTITY_HEADER } from '@/modules/identity-access/infrastructure/crewstation/crewStationIdentityToken'
 import { describeEachProvider } from './helpers/eachProvider'

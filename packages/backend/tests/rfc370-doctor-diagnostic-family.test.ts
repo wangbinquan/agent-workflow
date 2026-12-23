@@ -385,7 +385,7 @@ describe('RFC-370 Doctor native pairing and actual standalone root', () => {
     )
     expect(arm.roots).toBe(1)
     expect(arm.calls.filter((value) => value === 'runDoctorCommand()')).toHaveLength(1)
-    expect(arm.calls.filter((value) => value === 'doctorCommand()')).toHaveLength(0)
+
     const run = callsIn(
       'bootstrap/commandBootstraps.ts',
       (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'runDoctorCommand',

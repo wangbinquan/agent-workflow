@@ -25,16 +25,6 @@ export async function readMaintenanceValue(db: PersistenceDb, key: string): Prom
   return rows[0]?.value ?? null
 }
 
-export async function readMaintenanceNumber(
-  db: PersistenceDb,
-  key: string,
-): Promise<number | null> {
-  const raw = await readMaintenanceValue(db, key)
-  if (raw === null) return null
-  const parsed = Number(raw)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
 export async function writeMaintenanceValue(
   db: PersistenceDb,
   key: string,

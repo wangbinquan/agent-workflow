@@ -1,14 +1,16 @@
 // RFC-395 II-pre：生产启动 / 延续依赖及工作区租约改接线，保留既有断言。
 // RFC-332 — TaskEngine contracts, single-consumer cutover and architecture locks.
 
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, expectTypeOf, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { ulid } from 'ulid'
 import { decodeTaskWorkgroupConfig } from '@agent-workflow/shared'
-import { taskDriveSubmission } from '@/modules/task-execution/application/drive/taskDriveTypes'
-import { resolveTaskDriveConfig } from '../src/modules/task-execution/application/drive/taskDriveTypes'
+import {
+  resolveTaskDriveConfig,
+  type TaskDriveSubmission,
+} from '../src/modules/task-execution/application/drive/taskDriveTypes'
 import {
   TASK_ENGINE_KINDS,
   type TaskEngine,
@@ -18,7 +20,7 @@ import {
   ClosedTaskEngineRegistry,
   resolveTaskEngineSelection,
 } from '../src/modules/task-execution/engine/task/taskEngineRegistry'
-import type { TaskDriveRuntimeOptions } from '../src/modules/task-execution/public/commands'
+import type { TaskDriveRuntimeOptions } from '../src/modules/task-execution/application/ports/taskExecutionTopology'
 import {
   createNoopTaskDriveCoordinator,
   createPoisonTaskDriveCoordinator,
@@ -73,20 +75,10 @@ function fakeEngine(kind: TaskEngineKind): TaskEngine {
 }
 
 describe('RFC-332 T3-T4 — additive drive and engine contracts', () => {
-  test('submission has exactly three durable fields and rejects blank ids', () => {
-    const submission = taskDriveSubmission({
-      taskId: 'task-1',
-      intentId: 'intent-1',
-      completionMode: 'background',
-    })
-    expect(Object.keys(submission).sort()).toEqual(['completionMode', 'intentId', 'taskId'])
-    expect(Object.isFrozen(submission)).toBe(true)
-    expect(() => taskDriveSubmission({ ...submission, taskId: '' })).toThrow(
-      'task drive submission requires taskId',
-    )
-    expect(() => taskDriveSubmission({ ...submission, intentId: '' })).toThrow(
-      'task drive submission requires intentId',
-    )
+  test('a submission is exactly three durable fields', () => {
+    expectTypeOf<keyof TaskDriveSubmission>().toEqualTypeOf<
+      'taskId' | 'intentId' | 'completionMode'
+    >()
   })
 
   test('resolved runtime is one frozen instance snapshot', () => {
@@ -115,11 +107,11 @@ describe('RFC-332 T3-T4 — additive drive and engine contracts', () => {
       kind: 'settled',
       taskId: input.taskId,
     }))
-    const submission = taskDriveSubmission({
+    const submission: TaskDriveSubmission = {
       taskId: 'task-1',
       intentId: 'intent-1',
       completionMode: 'await-settle',
-    })
+    }
     await expect(first.coordinator.submit(submission)).resolves.toEqual({
       kind: 'accepted',
       taskId: 'task-1',

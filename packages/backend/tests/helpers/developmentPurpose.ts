@@ -4,10 +4,10 @@ import type { EvidenceArtifactPort } from '@/modules/development-automation/appl
 import type { EvidenceDocumentCommands } from '@/modules/development-automation/application/evidenceDocumentCommands'
 import type {
   EvidenceStagingFactory,
-  EvidenceStagingLease,
   EvidenceStagingNamespace,
   EvidenceStagingReference,
 } from '@/modules/development-automation/public/types'
+import type { EvidenceStagingLease } from '@/modules/development-automation/application/ports/evidenceStaging'
 import type {
   EvidenceBudget,
   EvidenceBundleRecord,
@@ -19,7 +19,7 @@ import type {
   RequirementAdapterEffects,
   PipelineAdapterEffects,
   ApprovalAdapterEffects,
-} from '@/modules/integration/public/participants'
+} from '@/modules/integration/application/ports/developmentAdapterEffects'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 
 export const held = <T>() => Promise.withResolvers<T>()

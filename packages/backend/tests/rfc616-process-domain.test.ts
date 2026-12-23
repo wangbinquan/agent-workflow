@@ -15,13 +15,12 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PROCESS_SYSTEM_WORK_KINDS, type WorkflowDefinition } from '@agent-workflow/shared'
+import { taskUnitFacts } from '@/modules/run-observability/application/process/kinds/taskUnits'
 import {
   classifyExecutions,
-  classifyFailureCodes,
   executionInputOfRun,
   judgeCause,
   judgeWrapperInvocations,
-  NO_WRAPPERS,
 } from '@/modules/run-observability/domain/process/causes'
 import { comparedMetrics, previousWindow } from '@/modules/run-observability/domain/process/compare'
 import {
@@ -63,10 +62,13 @@ import {
   unitRowOf,
   NO_ROW_EXTRAS,
 } from '@/modules/run-observability/domain/process/unitSummary'
+import { nodeRun } from './helpers/processMetricsFakes'
 
 const M = 60_000
 const H = 60 * M
 const NOW = 100 * H
+/** What a task without wrappers is judged with. */
+const NO_WRAPPERS = judgeWrapperInvocations([])
 
 function unit(over: Partial<ProcessUnit> = {}): ProcessUnit {
   return {
@@ -535,14 +537,43 @@ describe('RFC-616 execution causes', () => {
   })
 
   test('failure codes are merged by stage and skip placeholder rows', () => {
-    expect(
-      classifyFailureCodes([
-        { stageKey: 'code', rerunCause: 'initial', code: 'envelope-missing', runs: 2 },
-        { stageKey: 'code', rerunCause: 'process-retry', code: 'envelope-missing', runs: 1 },
-        { stageKey: 'code', rerunCause: 'retry-node', code: 'queued', runs: 4 },
-        { stageKey: 'audit', rerunCause: null, code: 'timeout', runs: 1 },
-      ]),
-    ).toEqual([
+    const failed = (
+      nodeRunId: string,
+      nodeId: string,
+      rerunCause: string | null,
+      failureCode: string,
+    ) => nodeRun({ taskId: 'u1', nodeRunId, nodeId, rerunCause, status: 'failed', failureCode })
+    const { failureCodes } = taskUnitFacts({
+      unit: unit(),
+      bundle: {
+        descendants: new Map(),
+        executions: new Map(),
+        nodeRuns: new Map([
+          [
+            'u1',
+            [
+              failed('c1', 'code', 'initial', 'envelope-missing'),
+              failed('c2', 'code', 'initial', 'envelope-missing'),
+              failed('c3', 'code', 'process-retry', 'envelope-missing'),
+              failed('c4', 'code', 'retry-node', 'queued'),
+              failed('a1', 'audit', null, 'timeout'),
+            ],
+          ],
+        ]),
+        wrappers: new Map(),
+        gates: new Map(),
+        calls: new Map(),
+        models: new Map(),
+        usageTotals: new Map(),
+        followups: new Map(),
+        taskOperations: new Map(),
+        runOperations: new Map(),
+      },
+      depth: 'full',
+      usageSince: null,
+      resolvers: { stageOfNode: (nodeId) => nodeId },
+    })
+    expect(failureCodes).toEqual([
       { stageKey: 'code', code: 'envelope-missing', runs: 3 },
       { stageKey: 'audit', code: 'timeout', runs: 1 },
     ])

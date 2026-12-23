@@ -338,9 +338,11 @@ export const EFFECT_TARGET_ROWS: readonly EffectTargetRow[] = [
       t.name === 'changed',
   },
   {
+    // RFC-735 deleted the backend's last caller (`platform/execution/local/win32Acl.ts`): processes start through
+    // `Bun.spawn`. A new call is still found; rfc653 proves the matcher on its fixture.
     id: 'node:child_process',
     category: 'process',
-    live: true,
+    live: false,
     matches: (t) => nodeTypes(t, /\/@types\/node\/child_process\.d\.ts$/),
   },
   {
@@ -546,8 +548,7 @@ function primitiveEntry(node: ts.Node, where: Located, name: string): string | n
           ? 'DatabaseSession'
           : null
       case 'platform/persistence/sqlite/txSync.ts':
-        return ts.isFunctionDeclaration(node) &&
-          ['dbTxSync', 'nativeTransactionSync'].includes(name)
+        return ts.isFunctionDeclaration(node) && name === 'nativeTransactionSync'
           ? 'sqlite/txSync'
           : null
       case 'platform/persistence/nativeTransaction.ts':

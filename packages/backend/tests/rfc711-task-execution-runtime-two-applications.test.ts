@@ -47,8 +47,8 @@ import { createTaskReviewMutationQueue } from '@/modules/task-execution/infrastr
 import {
   createScriptDepsBuilds,
   ensureScriptDepsEnv,
-  ScriptDepsInstallError,
 } from '@/modules/task-execution/infrastructure/local/scriptDepsEnv'
+import { ScriptDepsInstallError } from '@/modules/task-execution/application/ports/taskScriptRunFamily'
 import * as intervalTimer from '@/platform/background/intervalTimer'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'

@@ -2,7 +2,6 @@
 import { expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { sha256Hex } from '@/platform/contracts/hash'
-import { encodeLegacyContent } from '@/platform/content/contentRef'
 import {
   decodePrompt,
   encodePrompt,
@@ -13,7 +12,6 @@ import {
 } from '@/platform/content/locations/prompt'
 import {
   decodePortArchive,
-  encodePortArchive,
   copyPortArchive,
   decodePortArchiveFile,
   portSegment,
@@ -28,7 +26,7 @@ import {
   reviewStagedPath,
 } from '@/platform/content/locations/review'
 import {
-  decodeEventArchive,
+  eventAppendJournal,
   eventArchivePath,
   eventArchiveChunkPath,
   hostedEventArchiveReference,
@@ -50,13 +48,13 @@ import {
   decodeHostedObject,
   hostedObjectReference,
 } from '@/platform/content/locations/hostedObject'
-import { decodeHostedArchive } from '@/platform/content/locations/hostedArchive'
+import { normalizeHostedArchive } from '@/platform/content/locations/hostedArchive'
 import {
-  decodeTaskRetention,
+  parseTaskRetention,
   taskRetentionReference,
 } from '@/platform/content/locations/taskRetention'
 import {
-  decodePlugin,
+  parsePluginReference,
   pluginGenerationReference,
   pluginCachedReference,
 } from '@/platform/content/locations/plugin'
@@ -97,12 +95,12 @@ test('archive JSON copies preserve whitespace, unknown keys, invalid payloads an
   const raw =
     ' { "v":1, "items": [ { "path":"docs/a.md", "file":"runs/child/ports/n/p/item_0.md", "size":9999999, "truncated":true } ], "future":2 }\n'
   const decoded = decodePortArchive(raw)!
-  expect(encodePortArchive(decoded)).toBe(raw)
+  expect(decoded.raw).toBe(raw)
   expect(copyPortArchive(raw)).toBe(raw)
   for (const invalid of [null, '', '{bad', '{"v":2,"items":[]}'])
     expect(copyPortArchive(invalid)).toBe(invalid)
   const file = decodePortArchiveFile(decoded.archive.items[0]!.file!)
-  expect(encodeLegacyContent(file)).toBe('runs/child/ports/n/p/item_0.md')
+  expect(file.location.value).toBe('runs/child/ports/n/p/item_0.md')
   expect(file.size).toBeNull() // The source size is not the truncated stored length.
   const segment = `${'a/b'.replace(/[^A-Za-z0-9_-]/g, '_')}_${sha256Hex('a/b').slice(0, 16)}`
   expect(portSegment('a/b')).toBe(segment)
@@ -128,22 +126,16 @@ test('review legacy, gate manifest/final path and staged path retain their formu
   expect(reviewBodyPath({ ...input, itemIndex: 0, operationId: 'op' })).toBe(journaled)
   expect(reviewStagedPath('op', 'doc')).toBe(staged)
   for (const path of [legacy, journaled, staged, `${staged}.writing`])
-    expect(encodeLegacyContent(decodeReviewBody(path))).toBe(path)
+    expect(decodeReviewBody(path).location.value).toBe(path)
 })
 
 test('both event layouts and directory archives round-trip without rebasing', () => {
   expect(eventArchivePath('/logs', 't', 'n')).toBe(join('/logs', 't', 'n.jsonl'))
   expect(eventArchiveChunkPath('n', 12, 29)).toBe('n.events/12-29.jsonl')
   expect(hostedEventArchiveReference('digest')).toBe('aw-event-archive:digest')
-  for (const path of [
-    'logs/t/n.jsonl',
-    'logs/t/n.jsonl.append-journal.json',
-    'logs/t/n.events/12-29.jsonl',
-    'aw-event-archive:digest',
-  ])
-    expect(encodeLegacyContent(decodeEventArchive(path))).toBe(path)
+  expect(eventAppendJournal('logs/t/n.jsonl')).toBe('logs/t/n.jsonl.append-journal.json')
   for (const path of ['/archive/.tmp-t/runs/t', 'cs-archive:tasks/t/logs/t'])
-    expect(encodeLegacyContent(decodeContentDirectory(path))).toBe(path)
+    expect(decodeContentDirectory(path).location.value).toBe(path)
 })
 
 test('skill identities, all five database namespaces and FS-shaped references preserve spelling', () => {
@@ -167,7 +159,7 @@ test('skill identities, all five database namespaces and FS-shaped references pr
     'skills/s/candidates/c/files',
   ]) {
     for (const storage of ['local-file', 'database-bytes'] as const)
-      expect(encodeLegacyContent(decodeSkillPath(path, storage))).toBe(path)
+      expect(decodeSkillPath(path, storage).location.value).toBe(path)
   }
   const trees = [
     'live',
@@ -184,31 +176,44 @@ test('skill identities, all five database namespaces and FS-shaped references pr
     'candidate:c',
   ])
   for (const tree of trees)
-    expect(encodeLegacyContent(decodeSkillTree('s', tree, 'SKILL.md'))).toEqual({
+    expect(decodeSkillTree('s', tree, 'SKILL.md').location.value).toEqual({
       skillId: 's',
       tree,
       path: 'SKILL.md',
     })
 })
 
-test('hosted object, archive, retention and plugin strings re-encode byte-identically', () => {
+test('hosted object, archive, retention and plugin strings are read back without a change', () => {
   const object = { id: '12345678-1234-1234-1234-123456789abc', size: 0, sha256: 'a'.repeat(64) }
   const objectRef = `aw-object:v2:employee-input:${object.id}:0:${object.sha256}`
   expect(hostedObjectReference('employee-input', object)).toBe(objectRef)
-  expect(encodeLegacyContent(decodeHostedObject('employee-input', objectRef))).toBe(objectRef)
+  expect(decodeHostedObject('employee-input', objectRef).location.value).toBe(objectRef)
   for (const path of [
     'cs-archive:tasks/.tmp-t/db/tasks.jsonl',
     'cs-archive:runs/t',
     'cs-archive:logs/t',
   ])
-    expect(encodeLegacyContent(decodeHostedArchive(path))).toBe(path)
+    expect(normalizeHostedArchive(path)).toBe(path)
   expect(taskRetentionReference('owner x', 'child', 'logs')).toBe(
     'aw-hosted-task-retention:owner%20x/child/logs',
   )
-  const retention = 'aw-hosted-task-retention:owner%2fx/child/logs'
-  expect(encodeLegacyContent(decodeTaskRetention(retention))).toBe(retention)
+  // Percent escapes of either case name the same owner.
+  for (const owner of ['owner%2fx', 'owner%2Fx'])
+    expect(parseTaskRetention(`aw-hosted-task-retention:${owner}/child/logs`)).toEqual({
+      owner: 'owner/x',
+      taskId: 'child',
+      kind: 'logs',
+    })
   expect(pluginGenerationReference('p', 'g')).toBe('cs-plugin:p/g')
   expect(pluginCachedReference('cs-plugin:p/g', 'dir/a')).toBe('cs-plugin:p/g/dir%2Fa')
-  for (const path of ['cs-plugin:p/g', 'cs-plugin:p/g/dir%2fa'])
-    expect(encodeLegacyContent(decodePlugin(path))).toBe(path)
+  for (const [path, entry] of [
+    ['cs-plugin:p/g', null],
+    ['cs-plugin:p/g/dir%2fa', 'dir/a'],
+  ] as const)
+    expect(parsePluginReference(path)).toEqual({
+      pluginId: 'p',
+      generationId: 'g',
+      root: 'cs-plugin:p/g',
+      entry,
+    })
 })

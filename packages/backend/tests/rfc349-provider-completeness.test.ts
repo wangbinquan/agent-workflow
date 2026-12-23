@@ -24,7 +24,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { DATABASE_PROVIDERS } from '@/platform/persistence/schemaContract'
+import { DATABASE_PROVIDERS } from '@/platform/persistence/databaseProviders'
 import { DATABASE_PROVIDER_TRAITS } from '@/platform/persistence/providerTraits'
 
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
@@ -139,8 +139,9 @@ const PROVIDER_FORK_LEDGER = {
   // RFC-398 §3: the automatic-upgrade composition root provisions a server database only;
   // SQLite returns early and every other provider sinks into `unhandledDatabaseProvider`.
   'bootstrap/epochMigrationAuto.ts': { forks: 1, fence: 'fenced-dispatch' },
-  // T18: three current runtime/provider preparation forks; the retired branch is gone.
-  'platform/persistence/databaseProviderRuntime.ts': { forks: 3, fence: 'fenced-dispatch' },
+  // T18: the one place that prepares a runtime from the configuration. (RFC-735: the two forks that adopted an already
+  // prepared mechanism had no reader but tests and are gone.)
+  'platform/persistence/databaseProviderRuntime.ts': { forks: 1, fence: 'fenced-dispatch' },
   // RFC-359：统一事务原语按客户端品牌挑会话实现（$provider 缺失 = bun:sqlite），残余分支沉入 never 汇。
   'platform/persistence/databaseTransaction.ts': { forks: 2, fence: 'fenced-dispatch' },
   // RFC-626 §4.3: the freeze record is a union keyed by the provider of the old database

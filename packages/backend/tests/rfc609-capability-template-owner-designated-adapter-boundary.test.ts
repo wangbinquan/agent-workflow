@@ -191,12 +191,12 @@ describe('RFC-609 —— 负对照（伪造源码）', () => {
       [
         "import type { PersistenceDb } from '@/platform/persistence/persistenceDb'",
         `import type { ${CONTRACT} } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'`,
-        "import type { PostgresqlResourceCatalogTransaction } from '@/modules/resource-catalog/infrastructure/postgresql/repositorySupport'",
+        "import type { ResourceCatalogTransaction } from '@/modules/resource-catalog/infrastructure/resourceCatalogTransaction'",
       ].join('\n'),
     )
     expect(ownerFindings(owner)).toEqual([
       'resource-catalog import:@/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants',
-      'resource-catalog import:@/modules/resource-catalog/infrastructure/postgresql/repositorySupport',
+      'resource-catalog import:@/modules/resource-catalog/infrastructure/resourceCatalogTransaction',
       'contract not taken from the designated adapter',
       'transaction not typed by the platform',
     ])

@@ -1,10 +1,7 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SQLWrapper } from 'drizzle-orm'
 import type { RawRowCodecs } from '@/platform/persistence/queryHelpers'
-import {
-  driveAsyncProgram as driveAsyncTransactionProgram,
-  driveSyncProgram as driveSyncTransactionProgram,
-} from '@/platform/persistence/transactionProgram'
+import { driveAsyncProgram as driveAsyncTransactionProgram } from '@/platform/persistence/transactionProgram'
 import type {
   IntentContextResourceAuthorization,
   IntentContextResourceAuthorityPair,
@@ -72,13 +69,6 @@ export interface IntentSqlProgramRunner {
   readonly db: PersistenceDb
   read<T>(program: () => IntentSqlProgram<T>): Promise<T>
   transaction<T>(program: () => IntentSqlProgram<T>): Promise<T>
-}
-
-export function driveSyncProgram<T>(
-  program: IntentSqlProgram<T>,
-  execute: (statement: IntentSqlStatement) => unknown,
-): T {
-  return driveSyncTransactionProgram(program, execute)
 }
 
 export async function driveAsyncProgram<T>(

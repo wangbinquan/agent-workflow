@@ -10,7 +10,8 @@ import { ulid } from 'ulid'
 import { grantableAdditionalPermissions, REDACTED, ROLE_PERMISSIONS } from '@agent-workflow/shared'
 
 import { createSession } from './helpers/auth/sessionStore'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import { admittedCommandContext } from './helpers/identityAccessAuthority'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
 
@@ -120,10 +121,13 @@ describeEachProviderHttpApplication(
       expect(node(before, 'script').script).toBe(REDACTED)
       expect((node(before, 'code-host').request as Record<string, unknown>).path).toBe(REDACTED)
 
-      const identity = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-      const context = identity.contexts.fromAuthenticatedPrincipal(
+      const identity = createIdentityAccessRuntime({
+        db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      })
+      const context = await admittedCommandContext(
+        identity,
         { userId: admin.id, source: 'session' },
-        'http',
         1_000,
       )
       await identity.updateUserAccess.execute(context, {

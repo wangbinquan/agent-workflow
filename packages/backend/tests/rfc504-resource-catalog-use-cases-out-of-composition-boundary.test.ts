@@ -117,7 +117,7 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
   ],
   [`${COMP}/resourcePackageOperations`]: [
     `import ${APP}/package/stagedExecution: createResourcePackageStagedExecution, ResourcePackageExecutionAdapter, ResourcePackageTransport`,
-    `export ${APP}/package/stagedExecution: ResourcePackageExecutionAdapter, ResourcePackageTransport`,
+    `export ${APP}/package/stagedExecution: ResourcePackageExecutionAdapter`,
   ],
   [`${TE}/composition/workgroupTaskRoom`]: [
     `export ${TE}/application/workgroup/taskRoomActiveUsers: createWorkgroupTaskRoomActiveUsers`,
@@ -670,7 +670,7 @@ describe('RFC-504 ④ 新代码的依赖面是闭集、不用进程全局', () =
       `import { ConflictError } from '@/platform/errors/domainErrors'`,
       `import { canonicalJson } from '@agent-workflow/shared'`,
       `import type { ResourcePackageExecutionPort } from './ports'`,
-      `import { PACKAGE_RESOURCE_KINDS } from '../../domain/resourceKinds'`,
+      `import type { ResourceRef } from '../../domain/resourceRef'`,
       `import type { PackageResourceRef } from '../../public/types'`,
       `import { ulid } from 'ulid'`,
       `import { runResourceCatalogTransaction } from '../../infrastructure/resourceCatalogTransaction'`,

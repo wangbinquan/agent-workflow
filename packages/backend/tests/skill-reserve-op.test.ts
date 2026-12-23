@@ -24,11 +24,8 @@ import {
   createManagedSkillWithFiles,
   listSkills,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
-import {
-  advancePhase,
-  beginOperation,
-  getActiveOp,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -106,7 +103,7 @@ describeEachProvider('RFC-170 reserve op', (harness) => {
         ...contentRowColumns(legacyContentRef('skill-path', 'local-file', 'skills/half/files')),
         reservationState: 'reserving',
       })
-      return await beginOperation(tx, {
+      return await plantSkillOperation(tx, {
         skillId: id,
         kind: 'reserve',
         preconditionJson: JSON.stringify({ name: 'half' }),
@@ -137,7 +134,7 @@ describeEachProvider('RFC-170 reserve op', (harness) => {
         ...contentRowColumns(legacyContentRef('skill-path', 'local-file', 'skills/done1/files')),
         reservationState: 'reserving',
       })
-      return await beginOperation(tx, {
+      return await plantSkillOperation(tx, {
         skillId: id,
         kind: 'reserve',
         preconditionJson: JSON.stringify({ name: 'done1' }),
@@ -191,7 +188,7 @@ describeEachProvider('RFC-170 reserve op', (harness) => {
     expect(existsSync(join(appHome, 'skills', row.id, 'versions', 'v1', 'files', 'SKILL.md'))).toBe(
       true,
     )
-    expect(await getActiveOp(db, row.id)).toBeNull()
+    expect(await activeSkillOperation(db, row.id)).toBeNull()
     expect(await db.select().from(skillOperationLocks)).toHaveLength(1)
 
     expect(

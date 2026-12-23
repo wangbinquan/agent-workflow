@@ -1,4 +1,4 @@
-// RFC-359 W47: one mint program must retain both callers' terminal and completion contracts.
+// RFC-359 W47: the mint program keeps its terminal and completion contracts through the entry production uses.
 // These extracted-function controls execute no database or record/path derivation helper.
 //
 // RFC-369: the program no longer reads same-frame prior generations nor abandons them (that
@@ -11,15 +11,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 
-import {
-  driveAsyncProgram,
-  driveSyncProgram,
-  executeTransactionStepSync,
-  transactionStep,
-  type TransactionProgramStep,
-} from '@/platform/persistence/transactionProgram'
+import { driveAsyncProgram, transactionStep } from '@/platform/persistence/transactionProgram'
 
-type Mode = 'sync' | 'async'
 type Stage =
   | 'record'
   | 'generation'
@@ -137,7 +130,7 @@ function encode(value: unknown): unknown {
 
 export const mintControlRecords: unknown[] = []
 
-function control(mode: Mode, scenario: Scenario, options: { fail?: Stage; hold?: Stage } = {}) {
+function control(scenario: Scenario, options: { fail?: Stage; hold?: Stage } = {}) {
   const events: unknown[] = []
   const completed: Stage[] = []
   const failure = new Error(`controlled ${options.fail ?? 'unused'} failure`)
@@ -180,14 +173,11 @@ function control(mode: Mode, scenario: Scenario, options: { fail?: Stage; hold?:
     log('terminal', stage)
     completed.push(stage)
     if (stage === options.fail) throw failure
-    if (mode === 'async') {
-      if (stage === options.hold) {
-        entered?.()
-        return held.then(() => value)
-      }
-      return Promise.resolve(value)
+    if (stage === options.hold) {
+      entered?.()
+      return held.then(() => value)
     }
-    return value
+    return Promise.resolve(value)
   }
   const nodeRuns = Object.fromEntries(
     [
@@ -336,8 +326,6 @@ function control(mode: Mode, scenario: Scenario, options: { fail?: Stage; hold?:
     },
     transactionStep,
     driveAsyncProgram,
-    driveSyncProgram,
-    executeTransactionStepSync,
     buildNodeRunMintRecord(value: unknown) {
       log('record', value, value === input)
       if (options.fail === 'record') throw failure
@@ -363,31 +351,11 @@ function control(mode: Mode, scenario: Scenario, options: { fail?: Stage; hold?:
     ports,
     'typeof nodeRunMintProgram === "function" ? nodeRunMintProgram : undefined',
   )
-  // RFC-359：生产里那个**同步**铸行参与者（`sqliteNodeRunMintParticipant.ts`）已退役——它在 src
-  // 侧唯一的到达路径是零调用方的 `mintNodeRunTx`。本判据锁的从来不是那个文件，而是
-  // **同一个 `nodeRunMintProgram` 在两种解释下终结契约一致**；异步那一面仍取生产工厂，
-  // 同步那一面改由本判据自己用公共驱动器组装（`driveSyncProgram` + `executeTransactionStepSync`，
-  // 与其余仍在跑同步解释的生产调用方同一对）。两面驱动的是同一个 `shared` program。
-  const factory =
-    mode === 'sync'
-      ? (handle: unknown) => ({
-          mint(value: unknown) {
-            return driveSyncProgram(
-              (
-                shared as (
-                  tx: unknown,
-                  input: unknown,
-                ) => Generator<TransactionProgramStep, unknown, unknown>
-              )(handle, value),
-              executeTransactionStepSync,
-            )
-          },
-        })
-      : evaluate(
-          neutralSource,
-          { ...ports, nodeRunMintProgram: shared },
-          'createNodeRunMintParticipantInTx',
-        )
+  const factory = evaluate(
+    neutralSource,
+    { ...ports, nodeRunMintProgram: shared },
+    'createNodeRunMintParticipantInTx',
+  )
   if (typeof factory !== 'function') throw new Error('missing actual mint factory')
   const participant: unknown = factory(tx)
   if (
@@ -410,7 +378,7 @@ function control(mode: Mode, scenario: Scenario, options: { fail?: Stage; hold?:
       return mint(input)
     },
     snapshot(result: unknown) {
-      const value = encode({ scenario: scenario.name, mode, result, events, inserted, abandoned })
+      const value = encode({ scenario: scenario.name, result, events, inserted, abandoned })
       mintControlRecords.push(value)
       return value
     },
@@ -456,42 +424,36 @@ function control(mode: Mode, scenario: Scenario, options: { fail?: Stage; hold?:
 
 describe('RFC-359 W47 node-run mint completion contracts', () => {
   test('a missing container fails before allocation, identity, companions or selection', async () => {
-    for (const mode of ['sync', 'async'] as const) {
-      const run = control(mode, scenarios[3]!)
-      await expect((async () => run.mint())()).rejects.toThrow('node-run-container-missing')
-      expect(run.completed).toEqual(['generation', 'container'])
-      expect(run.inserted).toBeUndefined()
-    }
+    const run = control(scenarios[3]!)
+    await expect((async () => run.mint())()).rejects.toThrow('node-run-container-missing')
+    expect(run.completed).toEqual(['generation', 'container'])
+    expect(run.inserted).toBeUndefined()
   })
-  test('both entries preserve complete inserted values and conditional operation order', async () => {
+  test('the entry preserves complete inserted values and conditional operation order', async () => {
     for (const scenario of scenarios.filter((value) => !value.missingContainer)) {
-      for (const mode of ['sync', 'async'] as const) {
-        const run = control(mode, scenario)
-        const pending = run.mint()
-        expect(pending instanceof Promise).toBe(mode === 'async')
-        const result = await pending
-        expect(result).toBe('minted-id')
-        expect(run.inserted).toEqual(run.expectedValues)
-        // RFC-369 AC-1: prior rows exist in some scenarios, yet nothing is read or abandoned.
-        expect(run.abandoned).toBeUndefined()
-        expect<readonly string[]>(run.completed).toEqual([
-          'generation',
-          ...(scenario.scopePath === null && scenario.containerRunId !== null ? ['container'] : []),
-          ...(scenario.lineageSlotPathJson === null ? ['task'] : []),
-          'allocate',
-          'insert',
-          'companions',
-          'selection',
-        ])
-        expect(
-          run.events.filter((event) => (event as { operation?: unknown }).operation === 'update'),
-        ).toEqual([])
-        run.snapshot(result)
-      }
+      const run = control(scenario)
+      const result = await run.mint()
+      expect(result).toBe('minted-id')
+      expect(run.inserted).toEqual(run.expectedValues)
+      // RFC-369 AC-1: prior rows exist in some scenarios, yet nothing is read or abandoned.
+      expect(run.abandoned).toBeUndefined()
+      expect<readonly string[]>(run.completed).toEqual([
+        'generation',
+        ...(scenario.scopePath === null && scenario.containerRunId !== null ? ['container'] : []),
+        ...(scenario.lineageSlotPathJson === null ? ['task'] : []),
+        'allocate',
+        'insert',
+        'companions',
+        'selection',
+      ])
+      expect(
+        run.events.filter((event) => (event as { operation?: unknown }).operation === 'update'),
+      ).toEqual([])
+      run.snapshot(result)
     }
   })
 
-  test('native errors remain immediate and asynchronous errors reject with the same identity', async () => {
+  test('an error at any stage rejects with the same identity and stops the program there', async () => {
     const scenario = scenarios[1]!
     for (const stage of [
       'record',
@@ -503,46 +465,34 @@ describe('RFC-359 W47 node-run mint completion contracts', () => {
       'companions',
       'selection',
     ] as const) {
-      for (const mode of ['sync', 'async'] as const) {
-        const run = control(mode, scenario, { fail: stage })
-        let error: unknown
-        let returned: unknown
-        try {
-          returned = run.mint()
-        } catch (caught) {
-          error = caught
-        }
-        if (mode === 'sync') {
-          expect(error).toBe(run.failure)
-          expect(returned).toBeUndefined()
-        } else {
-          expect(error).toBeUndefined()
-          expect(returned).toBeInstanceOf(Promise)
-          try {
-            await returned
-          } catch (caught) {
-            error = caught
-          }
-          expect(error).toBe(run.failure)
-        }
-        const allStages: readonly Stage[] = [
-          'generation',
-          'container',
-          'task',
-          'allocate',
-          'insert',
-          'companions',
-          'selection',
-        ]
-        expect(run.completed).toEqual(
-          stage === 'record' ? [] : allStages.slice(0, allStages.indexOf(stage) + 1),
-        )
-        run.snapshot({
-          sameError: error === run.failure,
-          name: run.failure.name,
-          message: run.failure.message,
-        })
+      const run = control(scenario, { fail: stage })
+      // Called outside the try: the mint must hand every failure over as a rejection.
+      const returned = run.mint()
+      expect(returned).toBeInstanceOf(Promise)
+      let error: unknown
+      try {
+        await returned
+      } catch (caught) {
+        error = caught
       }
+      expect(error).toBe(run.failure)
+      const allStages: readonly Stage[] = [
+        'generation',
+        'container',
+        'task',
+        'allocate',
+        'insert',
+        'companions',
+        'selection',
+      ]
+      expect(run.completed).toEqual(
+        stage === 'record' ? [] : allStages.slice(0, allStages.indexOf(stage) + 1),
+      )
+      run.snapshot({
+        sameError: error === run.failure,
+        name: run.failure.name,
+        message: run.failure.message,
+      })
     }
   })
 
@@ -557,7 +507,7 @@ describe('RFC-359 W47 node-run mint completion contracts', () => {
       'selection',
     ]
     for (const stage of stages) {
-      const run = control('async', scenarios[1]!, { hold: stage })
+      const run = control(scenarios[1]!, { hold: stage })
       const pending = run.mint()
       let settled = false
       const complete = Promise.resolve(pending).then((value) => {

@@ -26,7 +26,7 @@ const OWNERS = new Map([
   ['HostTaskLaunchDependencies', HOST_LAUNCH],
   ['createTaskRecoveryAdministration', RECOVERY],
   ['createActionExecutionEnvironment', ACTION_ENVIRONMENT],
-  ['composeDigitalEmployeeExecutionCore', DIGITAL_EMPLOYEE],
+  ['composeReactionExecutionProvider', DIGITAL_EMPLOYEE],
   ['createTaskExecutionPersistence', PERSISTENCE],
 ])
 /** Launch request, borrowed workspace and recovery steps the three bindings no longer contain. */

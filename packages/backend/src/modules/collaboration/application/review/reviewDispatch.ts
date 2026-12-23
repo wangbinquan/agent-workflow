@@ -110,7 +110,7 @@ export interface DispatchReviewArgs {
   readonly iteration: number
   /**
    * RFC-193 D9 — the CONTAINING SCOPE's canonical root, used ONLY as the
-   * readPortArtifact fallback for pre-RFC-193 rows (archive_json NULL). The
+   * port artifact read's fallback for pre-RFC-193 rows (archive_json NULL). The
    * scheduler passes state.scopeRoot (top level: the task worktree; inside a
    * git/loop wrapper: the wrapper-canonical container — reading the TASK
    * worktree there was THE wrapper-review deadlock this RFC roots out). S1
@@ -147,7 +147,7 @@ export interface DispatchReviewResult {
  *   1. Read inputSource from node config.
  *   2. Validate upstream is done at this iteration; otherwise fail (scheduler
  *      should have ordered correctly, so this is a guardrail).
- *   3. Resolve port content (handles markdown_file kind via resolvePortContent).
+ *   3. Resolve port content (a markdown_file port's body comes from its file).
  *   4. Find or create the review node_run row. If it already exists with
  *      status=awaiting_review and a pending doc_version, re-emit the
  *      broadcast and exit (idempotent on resume).
@@ -1191,14 +1191,14 @@ export async function loadUpstreamPortKind(
       const v = (kinds as Record<string, unknown>)[portName]
       if (typeof v !== 'string') return undefined
       // 'string' = opaque passthrough (legacy; not markdown but harmless —
-      // resolvePortContentDetailed passes it through unchanged).
+      // the port content validation passes it through unchanged).
       if (v === 'string') return v
       // Single-document markdownish input: base 'markdown' or path<md> /
       // path<markdown> (the legacy 'markdown_file' folds to path<md> at parse).
       // Use the canonical kindParser predicate so this never drifts from the
-      // validator / resolvePortContentDetailed. CRITICAL: a bare path<md> MUST
+      // port content validation. CRITICAL: a bare path<md> MUST
       // resolve here and be returned — otherwise dispatchReviewNode passes
-      // `kind: undefined` to resolvePortContentDetailed, which raw-passes the
+      // `kind: undefined` to that validation, which raw-passes the
       // worktree path string through as the document body instead of reading
       // the .md file from disk (the reported bug: review sees the path, not the
       // file content).

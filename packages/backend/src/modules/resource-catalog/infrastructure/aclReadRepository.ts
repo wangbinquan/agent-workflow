@@ -3,7 +3,7 @@
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { AclResourceType, UserPublic } from '@agent-workflow/shared'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type {
@@ -18,7 +18,6 @@ import type {
   ResourceAclContributions,
 } from '../application/ports/resourceAclContributions'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
-import type { AclRow } from '../domain/resourceAccess'
 import { ACL_TABLES } from './aclRegistry'
 import { runResourceCatalogTransaction } from './resourceCatalogTransaction'
 import { catalogResourcePredicate } from './workflowCatalogPredicate'
@@ -67,46 +66,7 @@ export function ownedAclTable(db: object, type: AclResourceType) {
   return ACL_TABLES(db)[type]
 }
 
-export interface AclResourceIdentitySnapshot extends AclRow {
-  readonly name: string
-  readonly aclRevision: number
-}
-
-export async function findOwnedAclResourceIdsByName(
-  db: PersistenceDb,
-  type: AclResourceType,
-  ownerUserId: string,
-  name: string,
-): Promise<string[]> {
-  const table = ownedAclTable(db, type)
-  const rows = await db
-    .select({ id: table.id })
-    .from(table)
-    .where(
-      catalogResourcePredicate(
-        type,
-        table.id,
-        and(eq(table.name, name), eq(table.ownerUserId, ownerUserId)),
-      ),
-    )
-  return rows.map((row) => row.id)
-}
-
-export async function loadAclResourceNamesByIds(
-  db: PersistenceDb,
-  type: AclResourceType,
-  ids: readonly string[],
-): Promise<Map<string, string>> {
-  if (ids.length === 0) return new Map()
-  const table = ownedAclTable(db, type)
-  const rows = await db
-    .select({ id: table.id, name: table.name })
-    .from(table)
-    .where(catalogResourcePredicate(type, table.id, inArray(table.id, [...ids])))
-  return new Map(rows.map((row) => [row.id, row.name]))
-}
-
-export async function getAclResourceOwner(
+async function getAclResourceOwner(
   db: PersistenceDb,
   type: AclResourceType,
   id: string,
@@ -118,75 +78,6 @@ export async function getAclResourceOwner(
     .where(catalogResourcePredicate(type, table.id, eq(table.id, id)))
     .limit(1)
   return rows[0]?.ownerUserId
-}
-
-export async function listOwnedAclResourceNames(
-  db: PersistenceDb,
-  type: AclResourceType,
-  ownerUserId: string,
-): Promise<string[]> {
-  const table = ownedAclTable(db, type)
-  const rows = await db
-    .select({ name: table.name })
-    .from(table)
-    .where(catalogResourcePredicate(type, table.id, eq(table.ownerUserId, ownerUserId)))
-  return rows.map((row) => row.name)
-}
-
-export async function getAclResourceAccessRow(
-  db: PersistenceDb,
-  type: AclResourceType,
-  id: string,
-): Promise<AclRow | null> {
-  const table = ownedAclTable(db, type)
-  const rows = await db
-    .select({ id: table.id, ownerUserId: table.ownerUserId, visibility: table.visibility })
-    .from(table)
-    .where(catalogResourcePredicate(type, table.id, eq(table.id, id)))
-    .limit(1)
-  return rows[0] ?? null
-}
-
-export async function listAclResourceIdentityRowsByIds(
-  db: PersistenceDb,
-  type: AclResourceType,
-  ids: readonly string[],
-): Promise<AclResourceIdentitySnapshot[]> {
-  if (ids.length === 0) return []
-  const table = ownedAclTable(db, type)
-  return (await db
-    .select({
-      id: table.id,
-      name: table.name,
-      ownerUserId: table.ownerUserId,
-      visibility: table.visibility,
-      aclRevision: table.aclRevision,
-    })
-    .from(table)
-    .where(
-      catalogResourcePredicate(type, table.id, inArray(table.id, [...ids])),
-    )) as AclResourceIdentitySnapshot[]
-}
-
-export async function listAclResourceIdentityRowsByNames(
-  db: PersistenceDb,
-  type: AclResourceType,
-  names: readonly string[],
-): Promise<AclResourceIdentitySnapshot[]> {
-  if (names.length === 0) return []
-  const table = ownedAclTable(db, type)
-  return (await db
-    .select({
-      id: table.id,
-      name: table.name,
-      ownerUserId: table.ownerUserId,
-      visibility: table.visibility,
-      aclRevision: table.aclRevision,
-    })
-    .from(table)
-    .where(
-      catalogResourcePredicate(type, table.id, inArray(table.name, [...names])),
-    )) as AclResourceIdentitySnapshot[]
 }
 
 /**

@@ -1,3 +1,4 @@
+import { ulid } from 'ulid'
 import { readWorkflowFixtures } from './model'
 import { createWorkflowValidationPort } from '@/modules/resource-catalog/infrastructure/workflowValidation'
 import type { IntentWorkflowGraphValidationPort } from '@/modules/intent/application/ports/intentWorkflowGraphValidation'
@@ -5,14 +6,17 @@ import type { Actor } from './auth/actor'
 // RFC-359 AC-6：整份夹具的 `db` 放宽到中立客户端——它转手给的那些工厂
 // （`createWorkflowValidationPort` / 资源目录 / intent 装配）形参本来就是中立的。
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeIdentityAccess } from '../../src/modules/identity-access/composition'
+import {
+  AuthorityClaimRegistry,
+  DirectOperationContextFactory,
+} from '../../src/modules/identity-access/application/operationContext'
 import type { DirectAuthenticatedAuthority } from '../../src/modules/identity-access/public/participants'
-import { createResourceCatalogQuery } from '../../src/modules/resource-catalog/infrastructure/catalogQuery'
+import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { createMcpRepository } from '../../src/modules/resource-catalog/infrastructure/mcpRepository'
 import { createPluginRepository } from '../../src/modules/resource-catalog/infrastructure/pluginRepository'
 import { getAgentById } from '../../src/modules/resource-catalog/infrastructure/legacy/agent'
-import { withMcpOperationConfigHash } from '../../src/modules/resource-catalog/domain/mcpOperationRevision'
-import { withPluginOperationConfigHash } from '../../src/modules/resource-catalog/domain/pluginOperationRevision'
+import { mcpCatalogResource } from '../../src/modules/resource-catalog/infrastructure/mcpPersistence'
+import { pluginCatalogResource } from '../../src/modules/resource-catalog/infrastructure/pluginPersistence'
 import {
   listSkillFiles,
   readSkillContent,
@@ -44,14 +48,10 @@ import {
   resumeQueuedIntentWorkingSets,
   type IntentDispatchDeps,
 } from '@/modules/intent/application/dispatcher'
-import {
-  createIntentSession,
-  createIntentSessionAndReserveTurn,
-} from '@/modules/intent/application/session'
-import {
-  composeIntentPersistence,
-  type IntentPersistence,
-} from '../../src/modules/intent/composition/persistence'
+import { createIntentSessionAndReserveTurn } from '@/modules/intent/application/session'
+import { createIntentSession } from './intentSession'
+import { composeIntentPersistence } from '../../src/modules/intent/composition/persistence'
+import type { IntentPersistence } from '../../src/modules/intent/application/ports/intentPersistence'
 import { composeIntentContextResourceAuthorizationFactory } from '../../src/modules/resource-catalog/composition/intentContextAuthorization'
 import {
   composeIntentDumpAuxiliaryQueries,
@@ -62,8 +62,9 @@ import type {
   IntentPlatformInventoryParticipant,
 } from '../../src/modules/intent/application/ports/intentAuxiliaryQueries'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 type AgentDetailInput = Parameters<IntentResourceCatalogDetailQueries['agents']['get']>[0]
 type SkillContentInput = Parameters<IntentResourceCatalogDetailQueries['skills']['content']>[0]
 type SkillFileListInput = Parameters<IntentResourceCatalogDetailQueries['skillFiles']['list']>[0]
@@ -133,8 +134,11 @@ export function intentResourceCatalogBinding(
   actor: Actor,
   appHome: string = Paths.root,
 ): IntentResourceCatalogBinding {
-  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-  const context = identityAccess.contexts.queryFromAuthenticatedPrincipal(
+  const contexts = new DirectOperationContextFactory(
+    { id: ulid, now: Date.now },
+    new AuthorityClaimRegistry(),
+  )
+  const context = contexts.queryFromAuthenticatedPrincipal(
     { userId: actor.user.id, source: actor.source },
     'http',
   )
@@ -163,13 +167,13 @@ export function intentResourceCatalogBinding(
     mcps: Object.freeze({
       async get(input: McpDetailInput) {
         const mcp = await mcps.get(input.id)
-        return mcp === null ? null : withMcpOperationConfigHash(mcp)
+        return mcp === null ? null : mcpCatalogResource(mcp)
       },
     }),
     plugins: Object.freeze({
       async get(input: PluginDetailInput) {
         const plugin = await plugins.get(input.id)
-        return plugin === null ? null : withPluginOperationConfigHash(plugin)
+        return plugin === null ? null : pluginCatalogResource(plugin)
       },
     }),
     workflows: Object.freeze({
@@ -185,9 +189,13 @@ export function intentResourceCatalogBinding(
       authority: context.authority,
       actor: actor as DirectAuthenticatedAuthority,
     }),
-    query: createResourceCatalogQuery(db, {
+    query: composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
+      accounts: createAccountDirectoryReads,
+      db,
+    }).createQuery({
       resolveActor: (candidate) => {
-        const principal = identityAccess.contexts.resolveQueryContext(candidate)
+        const principal = contexts.resolveQueryContext(candidate)
         if (principal.userId !== actor.user.id || principal.source !== actor.source) {
           throw new Error('intent-resource-catalog-test-context-mismatch')
         }

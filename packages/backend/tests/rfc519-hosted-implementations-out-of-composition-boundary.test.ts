@@ -56,7 +56,6 @@ const NEW_FILES: Readonly<
     ],
     offered: [
       'HostedRuntimeCapabilitiesSchema',
-      'HostedRuntimeCapabilities',
       'HostedRuntimeProfileMapping',
       'createCrewStationRuntimeManagementEffects',
     ],
@@ -104,7 +103,8 @@ const NEW_FILES: Readonly<
 const LISTED: readonly (readonly [string, string])[] = Object.entries(NEW_FILES).flatMap(
   ([location, { declared }]) => declared.map((name) => [location, name] as const),
 )
-/** design D2: the four composition files export exactly what they exported at HEAD. */
+/** design D2: the four composition files export exactly what they exported at HEAD, less the second names nobody took from
+ * them (RFC-735). */
 const COMPOSITION_EXPORTS: Readonly<Record<string, readonly string[]>> = {
   'modules/intent/composition/crewstationArtifacts': [
     'composeCrewStationIntentArtifacts',
@@ -112,26 +112,18 @@ const COMPOSITION_EXPORTS: Readonly<Record<string, readonly string[]>> = {
   ],
   'modules/resource-catalog/composition/crewstationMcpDiagnostics': [
     'createCrewStationMcpDiagnostics',
-    'createCrewStationMcpDiagnosticsEffects',
   ],
   'modules/runtime-management/composition/crewstationRuntimeManagement': [
-    'HostedRuntimeCapabilities',
     'HostedRuntimeCapabilitiesSchema',
-    'HostedRuntimeProfileMapping',
     'composeCrewStationRuntimeManagement',
-    'createCrewStationRuntimeManagementEffects',
   ],
   'modules/system-operations/composition/crewstationDeployment': [
-    'CREWSTATION_DATABASE_URL_ENV',
-    'CrewStationDeploymentEnvironment',
-    'CrewStationEnvironmentError',
     'CrewStationSystemSelections',
     'HOSTED_TASK_CONTRACT_VERSION',
     'composeCrewStationDatabaseWriteBarrier',
     'composeCrewStationMigrationInstallation',
     'composeCrewStationSystemSelections',
     'composeCrewStationWorkerFence',
-    'crewStationControlClient',
     'crewStationDatabaseConfig',
     'prepareCrewStationDatabase',
     'readCrewStationDatabaseEnvironment',
@@ -140,19 +132,13 @@ const COMPOSITION_EXPORTS: Readonly<Record<string, readonly string[]>> = {
 }
 /** design D2: the moved values each composition file hands on, with the file they come from. */
 const REEXPORTS: Readonly<Record<string, readonly [string, readonly string[]]>> = {
-  'modules/resource-catalog/composition/crewstationMcpDiagnostics': [
-    'modules/resource-catalog/infrastructure/crewstation/mcpDiagnosticsEffects',
-    ['createCrewStationMcpDiagnosticsEffects'],
-  ],
   'modules/runtime-management/composition/crewstationRuntimeManagement': [
     'modules/runtime-management/infrastructure/crewstation/runtimeManagementEffects',
-    ['HostedRuntimeCapabilitiesSchema', 'createCrewStationRuntimeManagementEffects'],
+    ['HostedRuntimeCapabilitiesSchema'],
   ],
   'modules/system-operations/composition/crewstationDeployment#env': [
     'modules/system-operations/infrastructure/crewstation/deploymentEnvironment',
     [
-      'CREWSTATION_DATABASE_URL_ENV',
-      'CrewStationEnvironmentError',
       'HOSTED_TASK_CONTRACT_VERSION',
       'readCrewStationDatabaseEnvironment',
       'readCrewStationEnvironment',
@@ -160,7 +146,7 @@ const REEXPORTS: Readonly<Record<string, readonly [string, readonly string[]]>> 
   ],
   'modules/system-operations/composition/crewstationDeployment#db': [
     'modules/system-operations/infrastructure/crewstation/deploymentDatabase',
-    ['crewStationControlClient', 'crewStationDatabaseConfig', 'prepareCrewStationDatabase'],
+    ['crewStationDatabaseConfig', 'prepareCrewStationDatabase'],
   ],
 }
 const MODULE_LOADERS: Readonly<Record<string, () => Promise<Record<string, unknown>>>> = {

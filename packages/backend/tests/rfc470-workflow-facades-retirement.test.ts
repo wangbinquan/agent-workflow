@@ -86,14 +86,6 @@ const sameAclRow: Equal<
   ResourceCatalogImplementation.AgentLaunchWorkflowAclRow,
   TaskExecutionPort.AgentLaunchWorkflowAclRow
 > = true
-const sameAgentQuery: Equal<
-  ResourceCatalogImplementation.AgentLaunchVisibleAgentQuery,
-  TaskExecutionPort.AgentLaunchVisibleAgentQuery
-> = true
-const sameValidation: Equal<
-  ResourceCatalogImplementation.AgentLaunchWorkflowValidation,
-  TaskExecutionPort.AgentLaunchWorkflowValidation
-> = true
 // The assembly root hands the composed value to task-execution as its port.
 const handOver = (
   operations: ReturnType<typeof composeAgentLaunchResourceOperations>,
@@ -136,14 +128,7 @@ describe('RFC-470 —— 退役的文件不在、零引用', () => {
 
 describe('RFC-470 —— 启动资源适配器归 resource-catalog', () => {
   test('编译期锁：resource-catalog 的实现与 task-execution 的端口逐项相同', () => {
-    expect([
-      sameOperations,
-      sameIssue,
-      sameCandidate,
-      sameAclRow,
-      sameAgentQuery,
-      sameValidation,
-    ]).toEqual([true, true, true, true, true, true])
+    expect([sameOperations, sameIssue, sameCandidate, sameAclRow]).toEqual([true, true, true, true])
     expect(typeof handOver).toBe('function')
   })
 
@@ -209,7 +194,7 @@ describe('RFC-470 —— 同步预览与同步门经端口读、经注入的校�
   // RFC-478: the sync preview left services/task.ts for task-execution `application/workflowSyncPreviewQuery.ts`.
   test('同步预览经注入的 validateHostWorkflow 校验并透传冻结闭包', () => {
     const task = read('modules/task-execution/application/workflowSyncPreviewQuery.ts')
-    expect(task).not.toMatch(/\b(?:validateWorkflowDef|buildWorkflowValidationContext)\(/)
+    expect(task).not.toMatch(/\b(?:validateWorkflowDef|loadWorkflowValidationContext)\(/)
     expect(task).toContain('  validateHostWorkflow: WorkflowSyncPreviewValidation,\n')
     expect(task).toContain(
       '  const validation = await validateHostWorkflow(newDef, {\n' +

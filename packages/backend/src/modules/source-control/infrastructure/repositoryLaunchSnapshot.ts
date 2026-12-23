@@ -1,10 +1,6 @@
 import type { RepositoryWorkspaceTaskPorts } from '../composition/required-ports'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  createRepositoryLaunchSnapshot,
-  readRepositoryPreparationFactsFromJournal,
-} from '../application/repositoryLaunchSnapshot'
-import type { FrozenRepositoryPreparationRef } from '../public/types'
+import { createRepositoryLaunchSnapshot } from '../application/repositoryLaunchSnapshot'
 import { createRepositoryPreparationJournal } from './repositoryPreparationJournal'
 import { composeRepositoryWorkspaceStore } from './repositoryWorkspaceStore'
 
@@ -20,13 +16,4 @@ export function createRepositoryLaunchSnapshotInTx(
     journal: createRepositoryPreparationJournal(input.transaction),
     store: composeRepositoryWorkspaceStore(input.transaction, input.taskPorts),
   })
-}
-export function readRepositoryPreparationFacts(
-  db: PersistenceDb,
-  reference: FrozenRepositoryPreparationRef,
-) {
-  return readRepositoryPreparationFactsFromJournal(
-    createRepositoryPreparationJournal(db),
-    reference,
-  )
 }

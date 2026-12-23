@@ -11,8 +11,8 @@ import type { Actor } from './helpers/auth/actor'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { errorHandler } from '../src/platform/http/errorResponse'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
+import { routeOperationId } from './helpers/routeDeclarations'
 import { mountDaemonRoutes } from '../src/modules/system-operations/inbound/http/daemonRoutes'
-import { lookupDeclaredHttpOperation } from '../src/platform/operations/catalog'
 import { createBoundOperationInvoker } from '../src/platform/operations/boundOperationInvoker'
 import {
   assertExecutionAvailable,
@@ -185,14 +185,13 @@ describe('RFC-370 v2 execution availability gate', () => {
 
   test('bound operations (MCP) hit the same gate without Hono middleware', async () => {
     const app = gatedApp(() => STANDBY)
-    const operation = lookupDeclaredHttpOperation('POST', '/api/rfc370-v2/execute')
-    expect(operation).toBeDefined()
+    const operationId = routeOperationId('POST', '/api/rfc370-v2/execute')
     const actor = {
       user: { id: 'u-rfc370', role: 'admin', status: 'active' },
       source: 'daemon',
       permissions: new Set(),
     } as unknown as Actor
-    const result = await createBoundOperationInvoker(app, actor)(operation!.id)
+    const result = await createBoundOperationInvoker(app, actor)(operationId)
     expect(result.status).toBe(503)
     expect(result.body).toMatchObject({ ok: false, code: 'execution-standby' })
   })

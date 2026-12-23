@@ -65,7 +65,6 @@ import { createSqliteMigrationSafetyBackup } from '@/modules/system-operations/i
 import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 import {
   checkConfiguredDatabase,
-  checkDbIntegrity,
   checkSealedCredentials,
 } from '@/modules/system-operations/infrastructure/local/doctorDiagnostics'
 import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
@@ -429,7 +428,6 @@ test('doctorDiagnostics credentials, integrity and lifecycle readers use the pub
     ok: true,
     message: 'no sealed credentials',
   })
-  expect(checkDbIntegrity()).toMatchObject({ ok: true, message: 'quick_check ok' })
   let lifecycleRead = false
   const checks = await checkConfiguredDatabase(
     getLogicalSchemaContract(),
@@ -458,6 +456,7 @@ test('doctorDiagnostics credentials, integrity and lifecycle readers use the pub
     'lifecycle',
     'repo credentials',
   ])
+  expect(checks[0]?.message).toContain('sqlite-quick-check=ok')
   expect(checks.every((check) => check.ok && !check.message.includes('unavailable'))).toBe(true)
   f.unchanged()
 })

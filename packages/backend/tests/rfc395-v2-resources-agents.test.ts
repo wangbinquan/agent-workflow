@@ -1,15 +1,16 @@
 import { expect, test } from 'bun:test'
 import type { AgentSkillRef } from '@agent-workflow/shared'
 import { describeV2Providers, fixtureLookup } from './helpers/rfc395V2Harness'
-import { convertFixtures, readFixtureRows } from './helpers/rfc395V2/collabFixtures'
+import {
+  convertFixtures,
+  readFixtureRows,
+  storedSkillReferenceKey,
+} from './helpers/rfc395V2/collabFixtures'
 import {
   agentsRule,
   AGENT_REFERENCE_IDS,
 } from '@/modules/resource-catalog/infrastructure/migration/agentsRule'
-import {
-  encodeAgentSkillReferenceKey,
-  decodeAgentSkillReferenceKey,
-} from '@/modules/resource-catalog/domain/agentReferenceKey'
+import { encodeAgentSkillReferenceKey } from '@/modules/resource-catalog/domain/agentReferenceKey'
 
 const conversion = {
   rules: [agentsRule],
@@ -18,20 +19,15 @@ const conversion = {
 }
 
 test('ar1 is structured, versioned and injective across kinds, separators and Unicode', () => {
-  for (const value of ['', 'x:y/z', '["ar1","managed","x"]', '汉字', 'e\u0301', 'é']) {
-    const managed = { kind: 'managed' as const, skillId: value }
-    const project = { kind: 'project' as const, name: value }
-    expect(decodeAgentSkillReferenceKey(encodeAgentSkillReferenceKey(managed))).toEqual(managed)
-    expect(decodeAgentSkillReferenceKey(encodeAgentSkillReferenceKey(project))).toEqual(project)
-    expect(encodeAgentSkillReferenceKey(managed)).not.toBe(encodeAgentSkillReferenceKey(project))
-  }
-  for (const key of [
-    '["ar2","managed","x"]',
-    '["ar1","managed","x",0]',
-    '["ar1","managed",null]',
-    '[ "ar1", "managed", "x" ]',
-  ])
-    expect(() => decodeAgentSkillReferenceKey(key)).toThrow()
+  const refs = ['', 'x:y/z', '["ar1","managed","x"]', '汉字', 'e\u0301', 'é'].flatMap(
+    (value): AgentSkillRef[] => [
+      { kind: 'managed', skillId: value },
+      { kind: 'project', name: value },
+    ],
+  )
+  const keys = refs.map(encodeAgentSkillReferenceKey)
+  expect(keys).toEqual(refs.map(storedSkillReferenceKey))
+  expect(new Set(keys).size).toBe(refs.length)
 })
 
 describeV2Providers(
@@ -64,11 +60,9 @@ describeV2Providers(
       expect(summary.status).toBe('converted')
       const ordered = (table: string) =>
         [...sink.rows(table)].sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
-      expect(
-        ordered('agent_skill_refs').map((r) =>
-          decodeAgentSkillReferenceKey(String(r.reference_key)),
-        ),
-      ).toEqual(skills)
+      expect(ordered('agent_skill_refs').map((r) => r.reference_key)).toEqual(
+        skills.map(storedSkillReferenceKey),
+      )
       expect(ordered('agent_skill_refs').map((r) => r.occurrence)).toEqual([0, 0, 1])
       expect(ordered('agent_dependencies').map((r) => r.dependency_agent_id)).toEqual([
         'dep',

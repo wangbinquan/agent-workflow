@@ -273,8 +273,8 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc275-schema-admission.test.ts: 6', // real-file-database
   'rfc276-readonly-script-stall-regression.test.ts: 1', // sqlite-execution-engine
   'rfc279-database-redundancy-cleanup.test.ts: 1', // frozen-migration-revision
-  'rfc282-d2-granted-ids-single-source.test.ts: 1', // sqlite-only-primitive
-  'rfc284-batchc-resource-dedup.test.ts: 5', // sqlite-only-primitive
+  // RFC-735（A1）：`rfc282-d2-granted-ids-single-source`（1）与 `rfc284-batchc-resource-dedup`（5）**真迁**——把它们钉在
+  // 单引擎上的是同步事务里的那份授权读法，它没有生产读者、已删；剩下的读法两个引擎共用。
   'rfc287-t13-deferred-prep.test.ts: 27', // sqlite-execution-engine
   'rfc291-unavailable-mount.test.ts: 1', // sync-client-fault-injection
   // RFC-294 AC-17: SQLite rolls the transaction back itself when a statement fills the disk; PostgreSQL has no counterpart
@@ -309,14 +309,17 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc319-fusion-manifest-merge-back.test.ts: 1', // sqlite-execution-engine
   'rfc321-repository-transport-http.test.ts: 1', // sqlite-only-primitive
   'rfc326-review-decision-transaction.test.ts: 1', // sqlite-execution-engine
-  'rfc326-tx-primitives-equivalence.test.ts: 2', // sqlite-only-primitive
+  // RFC-735（A1）：`rfc326-tx-primitives-equivalence`（2）**真迁**——它从来没有用过同步事务，只是在一条断言的文字里写到
+  // `dbTxSync(`，判据把那行字当成了理由；两边都收中立句柄，现在每个引擎各拿两个库对拍。
   'rfc330-migration-backfill.test.ts: 1', // real-file-database
   'rfc335-oidc-git-name-migration.test.ts: 1', // real-file-database
   'rfc336-employee-case-advanced-migration.test.ts: 1', // real-file-database
   'rfc338-maintenance-slices.test.ts: 4', // sqlite-only-primitive
   'rfc347-identity-access-runtime.test.ts: 4', // sqlite-only-primitive
   'rfc349-boolean-expression-parity.test.ts: 1', // real-file-database
-  'rfc349-collaboration-runtime-mechanics.test.ts: 1', // sqlite-only-primitive
+  // RFC-735（A1）：`rfc349-collaboration-runtime-mechanics`（1）、`rfc351-sqlite-write-transaction-immediate`（1）与
+  // `rfc395-query-helpers`（1）**真迁**——把它们钉在单引擎上的是同步事务 `dbTxSync`，它没有生产读者、已删；那几条用例
+  // 现在经统一事务在两个引擎上跑。
   'rfc349-daemon-provider-core.test.ts: 1', // existing open migration debt
   'rfc349-database-migration-coordinator.integration.test.ts: 3', // sqlite-only-primitive
   'rfc349-database-operational-adapter.test.ts: 1', // real-file-database
@@ -330,7 +333,6 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc349-sqlite-logical-source.test.ts: 2', // real-file-database
   'rfc349-sqlite-migration-compatibility.test.ts: 2', // real-file-database
   'rfc349-task-execution-provider-adapters.test.ts: 3', // existing open migration debt
-  'rfc351-sqlite-write-transaction-immediate.test.ts: 1', // sqlite-only-primitive
   'rfc354-clarify-idle-skip.test.ts: 1', // sqlite-execution-engine
   'rfc354-nested-depth3-frames.test.ts: 1', // sqlite-execution-engine
   'rfc354-nested-failure-modes.test.ts: 1', // sqlite-execution-engine
@@ -359,9 +361,8 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc395-boot-drift-guidance.test.ts: 1', // real-file-database
   'rfc395-epoch2-activation-wiring.test.ts: 4', // real-file-database
   'rfc395-provider-catalog-equivalence.test.ts: 2', // real-file-database
-  'rfc395-query-helpers.test.ts: 1', // sqlite-only-primitive
   'rfc395-query-surface.test.ts: 1', // real-file-database
-  'rfc395-r2-pointer.test.ts: 2', // real-file-database
+  'rfc395-r2-pointer.test.ts: 1', // real-file-database
   'rfc395-target-test-database.test.ts: 1', // frozen-migration-revision
   'rfc395-v1-offline-upgrade.test.ts: 1', // real-file-database
   'rfc395-v1-source-readers.test.ts: 1', // real-file-database
@@ -538,7 +539,7 @@ function callSiteRows(): readonly string[] {
  * · `real-file-database` —— `new Database(` 开的是**磁盘上的真库**（备份 / 还原 / `VACUUM INTO` /
  *   外部 store）。这类判据的被测物就是 SQLite 文件格式本身。
  * · `sqlite-only-primitive` —— 用了 bun:sqlite 独有的面：`$client` 仪器（语句计数、
- *   `EXPLAIN QUERY PLAN`）、`PRAGMA`、同步事务原语 `dbTxSync`。
+ *   `EXPLAIN QUERY PLAN`）、`PRAGMA`、同步事务原语 `nativeTransactionSync`。
  *
  * 剩下的就是 `OPEN_MIGRATION_DEBT`：**没有任何机械理由**留在单引擎上的文件。这才是待办量，
  * 也是唯一需要往下压的数字。它同样只降不升——新写一条没有正当理由的单引擎判据会让它变长。
@@ -777,7 +778,7 @@ const SANCTIONED_SINGLE_ENGINE: readonly {
       // PostgreSQL 对应的是 `information_schema`，形状与列名都不同）。大写的 `PRAGMA` 语句
       // 与它是一回事，判据不该只认其中一种写法。
       code.includes('pragma_table_info') ||
-      /(?<![A-Za-z0-9_.])dbTxSync\s*\(/.test(code),
+      /(?<![A-Za-z0-9_.])nativeTransactionSync\s*\(/.test(code),
   },
 ]
 

@@ -1,6 +1,6 @@
 import { deleteAgent, deleteWorkflow, deleteWorkgroup } from './helpers/resourceCatalogDeletion'
 // RFC-223 final implementation gate — scheduled writes must re-check their
-// canonical target in the SAME dbTxSync as INSERT/UPDATE. The hooks below
+// canonical target in the SAME transaction as INSERT/UPDATE. The hooks below
 // deterministically open the former async target-gate→write window.
 //
 // Create covers all three target kinds with the target's real delete service

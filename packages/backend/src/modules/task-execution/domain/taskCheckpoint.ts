@@ -13,12 +13,6 @@ export interface TaskCheckpointJsonObject extends Readonly<
   Record<string, TaskCheckpointJsonValue>
 > {}
 
-export interface TaskCheckpointRollbackRequest {
-  readonly v: 1
-  readonly runId: string
-  readonly snapshots: TaskCheckpointJsonValue
-}
-
 /** A missing component is unrecorded; the empty string is a recorded clean tree. */
 export interface TaskRepositoryCheckpoint {
   readonly mountPath: string

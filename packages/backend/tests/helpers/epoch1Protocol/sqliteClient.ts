@@ -170,14 +170,13 @@ export function guardForeignStatements(sqlite: Database, client: object): void {
   for (const method of ['prepare', 'query'] as const) {
     const orig = (sqlite[method] as (...a: unknown[]) => object).bind(sqlite)
     ;(sqlite as unknown as Record<string, unknown>)[method] = (...args: unknown[]) => {
-      if (foreignExplicitTransactionOpen(client))
-        throw new CrossContextTransactionError('statement')
+      if (foreignExplicitTransactionOpen(client)) throw new CrossContextTransactionError()
       return orig(...args)
     }
   }
   const origExec = (sqlite.exec as (...a: unknown[]) => unknown).bind(sqlite)
   ;(sqlite as unknown as Record<string, unknown>).exec = (...args: unknown[]) => {
-    if (foreignExplicitTransactionOpen(client)) throw new CrossContextTransactionError('statement')
+    if (foreignExplicitTransactionOpen(client)) throw new CrossContextTransactionError()
     return origExec(...args)
   }
 }

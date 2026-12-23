@@ -38,11 +38,8 @@ import {
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
 import { hashDir } from '../src/modules/resource-catalog/infrastructure/legacy/skillHash'
 import { opStagedDir } from '../src/modules/resource-catalog/infrastructure/legacy/skillFsPublish'
-import {
-  advancePhase,
-  beginOperation,
-  getActiveOp,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
 import { ConflictError } from '../src/platform/errors/domainErrors'
@@ -109,7 +106,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
       },
       { source: 'editor', authorUserId: 'u' },
     )
-    expect(await getActiveOp(db, skillId)).toBeNull()
+    expect(await activeSkillOperation(db, skillId)).toBeNull()
     expect((await versionJournal())?.state).toBe('committed')
     expect(await locks()).toEqual([])
   })
@@ -117,7 +114,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
   test('a held lock makes a concurrent commit busy (409)', async () => {
     // Someone else holds the skill's op lock.
     await databaseSessionFor(db).transaction(
-      async (tx) => await beginOperation(tx, { skillId, kind: 'delete' }),
+      async (tx) => await plantSkillOperation(tx, { skillId, kind: 'delete' }),
     )
     await expect(
       commitSkillVersion(db, fsOpts, skillId, () => {}, {
@@ -135,7 +132,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
     mkdirSync(versionDir, { recursive: true })
     const opId = await databaseSessionFor(db).transaction(
       async (tx) =>
-        await beginOperation(tx, {
+        await plantSkillOperation(tx, {
           skillId,
           kind: 'version-write',
           targetVersion: 2,
@@ -152,7 +149,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
 
     expect(existsSync(staging)).toBe(false) // staged discarded
     expect(existsSync(versionDir)).toBe(false) // orphan version dir discarded
-    expect(await getActiveOp(db, skillId)).toBeNull() // lock freed
+    expect(await activeSkillOperation(db, skillId)).toBeNull() // lock freed
   })
 
   test('pre-commit cleanup fault preserves the lock until recovery proves cleanup', async () => {
@@ -202,7 +199,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
     const contentHash = hashDir(versionDir)
     const opId = await databaseSessionFor(db).transaction(
       async (tx) =>
-        await beginOperation(tx, {
+        await plantSkillOperation(tx, {
           skillId,
           kind: 'version-write',
           targetVersion: 2,
@@ -236,7 +233,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
 
     await recoverSkillOperations(db, fsOpts, SKILL_OP_RECOVERY_REGISTRY)
 
-    expect(await getActiveOp(db, skillId)).toBeNull() // lock freed, op finished
+    expect(await activeSkillOperation(db, skillId)).toBeNull() // lock freed, op finished
     expect(existsSync(staging)).toBe(false) // leftover staged cleaned
     expect(readFileSync(join(filesDir, 'SKILL.md'), 'utf-8')).toContain('recovered-v2')
   })

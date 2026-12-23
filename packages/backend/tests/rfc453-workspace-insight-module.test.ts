@@ -24,10 +24,10 @@ import {
   type StructuralDiff,
 } from '@agent-workflow/shared'
 import {
-  composeStructuralDeepIndexing,
   composeTaskWorkspaceInsight,
   createCallGraphIndexCache,
 } from '@/modules/workspace-insight/composition'
+import { composeStructuralDeepIndexing } from '@/modules/workspace-insight/composition/structuralDeepIndexing'
 import { EXT_RESOLUTION, resolveLang } from '@/modules/workspace-insight/domain/lang/languages'
 import { ScipIndexCache } from '@/modules/workspace-insight/infrastructure/deep/scipIndexCache'
 import type { CodeReviewArtifactStore } from '@/modules/workspace-insight/public/types'

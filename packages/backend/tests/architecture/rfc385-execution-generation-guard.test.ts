@@ -46,7 +46,6 @@ test('execution module, provider runtime, fusion, run configuration and standalo
   expect(compact(recovery)).toContain(
     'createDaemonRecoveryAuthorityProof(awaitreadDaemonStartupRecoveryAuthority(requireStartupLease(input.daemonStartupLease),adapter.recoveryProofGeneration(input.provider),),)',
   )
-  expect(recovery).not.toContain('createDaemonLockProof')
 })
 
 test('negative fixtures reject the former database/adapter wiring and missing sites', () => {

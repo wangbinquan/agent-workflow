@@ -5,11 +5,11 @@
 // 用例改经 `MemoryCatalogOperations` 合同——与路由 / MCP 面走的是同一条路。
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeIdentityAccess } from '../../src/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '../../src/modules/identity-access/composition'
 import {
   composeMemoryCatalogOperations,
   type MemoryCatalogTestHooks,
-} from '../../src/modules/memory/composition'
+} from '../../src/modules/memory/infrastructure/memoryCatalogOperations'
 import type { MemoryCatalogOperations } from '../../src/modules/memory/public/operations'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
@@ -18,10 +18,8 @@ import {
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
-import {
-  createMemoriesRealtimeTopic,
-  type MemoriesRealtimeTopic,
-} from '../../src/modules/memory/composition'
+import { createMemoriesRealtimeTopic } from '../../src/modules/memory/composition'
+import type { MemoriesRealtimeTopic } from '../../src/modules/memory/infrastructure/realtimeTopics'
 export function memoryCatalogOf(
   // RFC-359：入参就是中立库。下面两个 composer 收的都是 `PersistenceDb`，
   // 这里此前写 `DbClient` 纯属类型债——它把这个夹具挡在双引擎用例之外。
@@ -34,7 +32,8 @@ export function memoryCatalogOf(
     realtime,
     accounts: createAccountDirectoryReads,
     db,
-    contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
+    contexts: createIdentityAccessRuntime({ db, runtimeTests: composeDisabledOwnerRuntimeTests() })
+      .contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     ...(testHooks === undefined ? {} : { testHooks }),

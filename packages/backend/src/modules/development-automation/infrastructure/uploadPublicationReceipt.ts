@@ -77,24 +77,3 @@ export async function recordUploadPublicationReceipt(
     return { created: false, receiptId: winner.id }
   })
 }
-
-/** 读侧：该 plan 是否已有 publication receipt（arm 幂等判定 / 事实投影用）。 */
-export async function hasUploadPublicationReceipt(
-  db: PersistenceDb,
-  planId: string,
-): Promise<boolean> {
-  const { developmentRepositoryUploadReceipts } = tablesOf(db)
-  const row = (
-    await db
-      .select({ id: developmentRepositoryUploadReceipts.id })
-      .from(developmentRepositoryUploadReceipts)
-      .where(
-        and(
-          eq(developmentRepositoryUploadReceipts.planId, planId),
-          eq(developmentRepositoryUploadReceipts.receiptKind, 'publication'),
-        ),
-      )
-      .limit(1)
-  )[0]
-  return row !== undefined
-}

@@ -36,8 +36,8 @@ import {
   createDevelopmentAdapter,
   publishDevelopmentAdapter,
 } from '../src/modules/integration/application/developmentAdapterCommands'
-import { createPipelineEvidenceAdapter } from '../src/modules/integration/infrastructure/local/legacyPipelineAdapter'
-import { createAsyncDbAdapterBindingResolver } from '../src/modules/integration/infrastructure/local/legacyRequirementSourceAdapter'
+import { composeSelectedPipelineEvidenceRunnerFor } from '../src/modules/integration/composition/pipelineEvidence'
+import { developmentAdapterFolders } from './helpers/developmentAdapterFolders'
 import { createDevelopmentAdapterDefinitionRows } from '../src/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import type { DevelopmentAdapterOperation } from '../src/modules/integration/domain/developmentAdapterDefinition'
 
@@ -92,15 +92,30 @@ async function publishAdapter(input: {
   return `${created.id}@${published.revision}`
 }
 
-function runner(): ReturnType<typeof createPipelineEvidenceAdapter> {
-  const store = createDevelopmentAdapterDefinitionRows(db)
-  return createPipelineEvidenceAdapter({
-    resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
-      store.getRevision(id, revision),
-    ),
-    extraEnv: { AW_PIPELINE_MOCK_URL: provider.url },
-  })
+type PipelineRunner = ReturnType<typeof composeSelectedPipelineEvidenceRunnerFor>
+
+/** The selected runner, asked with the folder an operation stages into. */
+function runner(extraEnv: Record<string, string> = { AW_PIPELINE_MOCK_URL: provider.url }) {
+  const folders = developmentAdapterFolders({ extraEnv })
+  const selected = composeSelectedPipelineEvidenceRunnerFor(
+    db,
+    folders.pipeline,
+    createDevelopmentAdapterDefinitionRows,
+  )
+  type Asked<K extends keyof PipelineRunner> = Omit<Parameters<PipelineRunner[K]>[0], 'staging'> & {
+    readonly sink: string
+  }
+  return {
+    collect: ({ sink, ...input }: Asked<'collect'>) =>
+      selected.collect({ ...input, staging: folders.stagingAt(sink) }),
+    trigger: ({ sink, ...input }: Asked<'trigger'>) =>
+      selected.trigger({ ...input, staging: folders.stagingAt(sink) }),
+    rerun: ({ sink, ...input }: Asked<'rerun'>) =>
+      selected.rerun({ ...input, staging: folders.stagingAt(sink) }),
+  }
 }
+
+const newSink = (): string => mkdtempSync(join(tmpdir(), 'rfc310-pr6-sink-'))
 
 beforeAll(async () => {
   provider = await startPipelineProviderMock()
@@ -144,13 +159,13 @@ describeEachProvider('RFC-310 PR-6 流水线 adapter（双引擎）', (harness: 
         purpose: 'pipeline-gate',
         operations: ['collect', 'trigger', 'rerun'],
       })
-      const sink = mkdtempSync(join(tmpdir(), 'rfc310-pr6-sink-'))
+      const sink = newSink()
       const out = await runner().collect({
         adapterBindingRef: binding,
         headSha: HEAD,
         targetSha: TARGET,
         gateKeys: ['unit'],
-        sinkPath: sink,
+        sink,
       })
       expect(out.ok).toBe(true)
       if (!out.ok) return
@@ -172,7 +187,7 @@ describeEachProvider('RFC-310 PR-6 流水线 adapter（双引擎）', (harness: 
         headSha: HEAD,
         gateKeys: ['deploy-check'],
         idempotencyKey: 'trig-a',
-        sinkPath: mkdtempSync(join(tmpdir(), 'rfc310-pr6-sink-')),
+        sink: newSink(),
       })
       expect(t1.ok).toBe(true)
       if (!t1.ok) return
@@ -182,7 +197,7 @@ describeEachProvider('RFC-310 PR-6 流水线 adapter（双引擎）', (harness: 
         headSha: HEAD,
         gateKeys: ['deploy-check'],
         idempotencyKey: 'trig-a',
-        sinkPath: mkdtempSync(join(tmpdir(), 'rfc310-pr6-sink-')),
+        sink: newSink(),
       })
       expect(t2.ok).toBe(true)
       if (!t2.ok) return
@@ -196,7 +211,7 @@ describeEachProvider('RFC-310 PR-6 流水线 adapter（双引擎）', (harness: 
         gateKey: 'unit',
         headSha: HEAD,
         idempotencyKey: 'rerun-a',
-        sinkPath: mkdtempSync(join(tmpdir(), 'rfc310-pr6-sink-')),
+        sink: newSink(),
       })
       expect(r1.ok).toBe(true)
       if (!r1.ok) return
@@ -233,7 +248,7 @@ describeEachProvider('RFC-310 PR-6 流水线 adapter（双引擎）', (harness: 
         headSha: head,
         targetSha: TARGET,
         gateKeys: ['unit'],
-        sinkPath: mkdtempSync(join(tmpdir(), 'rfc310-pr6-sink-')),
+        sink: newSink(),
       })
       expect(out.ok).toBe(true)
       if (!out.ok) return
@@ -252,7 +267,7 @@ describeEachProvider('RFC-310 PR-6 流水线 adapter（双引擎）', (harness: 
         headSha: HEAD,
         gateKeys: ['unit'],
         idempotencyKey: 'nope',
-        sinkPath: mkdtempSync(join(tmpdir(), 'rfc310-pr6-sink-')),
+        sink: newSink(),
       })
       expect(trigger.ok).toBe(false)
       if (trigger.ok) return
@@ -268,7 +283,7 @@ describeEachProvider('RFC-310 PR-6 流水线 adapter（双引擎）', (harness: 
         headSha: HEAD,
         targetSha: TARGET,
         gateKeys: ['unit'],
-        sinkPath: mkdtempSync(join(tmpdir(), 'rfc310-pr6-sink-')),
+        sink: newSink(),
       })
       expect(out.ok).toBe(false)
       if (out.ok) return
@@ -279,7 +294,7 @@ describeEachProvider('RFC-310 PR-6 流水线 adapter（双引擎）', (harness: 
         headSha: HEAD,
         targetSha: TARGET,
         gateKeys: ['unit'],
-        sinkPath: mkdtempSync(join(tmpdir(), 'rfc310-pr6-sink-')),
+        sink: newSink(),
       })
       expect(missing.ok).toBe(false)
       if (missing.ok) return
@@ -310,25 +325,19 @@ describeEachProvider('RFC-310 PR-6 流水线 adapter（双引擎）', (harness: 
           logFiles: { 'logs/unit/fx.log': 'hello logs\n' },
         }),
       )
-      const store = createDevelopmentAdapterDefinitionRows(db)
-      const adapter = createPipelineEvidenceAdapter({
-        resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
-          store.getRevision(id, revision),
-        ),
-        extraEnv: { AW_PIPELINE_FIXTURE_JSON: fixturePath },
-      })
+      const adapter = runner({ AW_PIPELINE_FIXTURE_JSON: fixturePath })
       const binding = await publishAdapter({
         name: 'pg-fixture',
         purpose: 'pipeline-gate',
         operations: ['collect'],
       })
-      const sink = mkdtempSync(join(tmpdir(), 'rfc310-pr6-sink-'))
+      const sink = newSink()
       const out = await adapter.collect({
         adapterBindingRef: binding,
         headSha: HEAD,
         targetSha: TARGET,
         gateKeys: ['unit'],
-        sinkPath: sink,
+        sink,
       })
       expect(out.ok).toBe(true)
       if (!out.ok) return

@@ -3,8 +3,7 @@
 // 合一前 `legacyTaskExecutionResourceSnapshots.ts`（494 行，同步 `DbTxSync` + 注入 legacy 行映射器）
 // 与 `postgresqlTaskExecutionResourceSnapshots.ts`（529 行）逐行同一套逻辑，差别只有三处：
 // ①事务句柄与 await；②可见性判据 —— legacy 注入 `canViewResourceInTx`，PG 自己内联了一份等价查询；
-// ③行映射 —— legacy 注入 `rowToAgent` / `rowToMcp` / `rowToPlugin` / `rowToWorkflowDetail` /
-// `rowToWorkgroup`，PG 直接调 `*FromPersistenceRow`。逐条对账后取中立形态：可见性走中立异步
+// ③行映射 —— legacy 注入五类资源各自的 legacy 行映射器，PG 直接调 `*FromPersistenceRow`。逐条对账后取中立形态：可见性走中立异步
 // `canViewResourceForTx`（与 legacy 的 `canViewResourceInTx` 同一条判据：audience → 私有才查授权
 // → `resolveAccessFrom` → `canViewAccess`），行映射一律用 `*Persistence` 里的中立映射器
 // （与 legacy 映射器逐字段等价，含 sidecar 提升与 runtime 列的规则）。

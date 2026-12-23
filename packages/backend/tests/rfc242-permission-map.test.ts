@@ -18,7 +18,7 @@ import {
   claudeToolsValue,
   mapAgentPermissionToClaudeTools,
 } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/permissionMap'
-import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/driver'
+import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/local/claudeAgentMaterial'
 
 const gate = (permission: Record<string, unknown>) =>
   mapAgentPermissionToClaudeTools(permission as never)

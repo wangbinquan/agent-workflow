@@ -4,8 +4,8 @@
 import { expect, test } from 'bun:test'
 import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { buildActor } from './helpers/auth/actor'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
-import { composeMemoryCatalogOperations } from '@/modules/memory/composition'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/memoryCatalogOperations'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -23,7 +23,10 @@ describeEachProvider('module contract — memory catalog', (harness) => {
       realtime: createMemoriesRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
-      contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,
+      contexts: createIdentityAccessRuntime({
+        db: harness.db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      }).contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
       repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     })
@@ -31,7 +34,6 @@ describeEachProvider('module contract — memory catalog', (harness) => {
 
   function authority() {
     return resourceScopeAuthority(
-      harness.db,
       buildActor({
         user: {
           id: 'contract-admin',
@@ -137,7 +139,10 @@ describeEachProvider('module contract — memory catalog', (harness) => {
       realtime: createMemoriesRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
-      contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,
+      contexts: createIdentityAccessRuntime({
+        db: harness.db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      }).contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
       repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
       testHooks: {

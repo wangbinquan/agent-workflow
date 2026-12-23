@@ -8,7 +8,7 @@ import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolvePortContent } from '../src/modules/task-execution/composition/portOutputValidation'
+import { resolveNativePortContentDetailed } from '../src/modules/task-execution/infrastructure/local/filePortOutputValidation'
 import { ValidationError } from '../src/platform/errors/domainErrors'
 
 describe('RFC-103 T7 端口 symlink realpath 包含', () => {
@@ -29,24 +29,32 @@ describe('RFC-103 T7 端口 symlink realpath 包含', () => {
   test('worktree 内 symlink → 仓外文件：抛 ValidationError（不读穿）', () => {
     symlinkSync(join(outside, 'secrets.txt'), join(worktree, 'evil.md'))
     expect(() =>
-      resolvePortContent({ rawContent: 'evil.md', kind: 'markdown_file', worktreePath: worktree }),
+      resolveNativePortContentDetailed({
+        rawContent: 'evil.md',
+        kind: 'markdown_file',
+        worktreePath: worktree,
+      }),
     ).toThrow(ValidationError)
   })
 
   test('worktree 内 symlink → 仓内文件：放行（realpath 仍在界内）', () => {
     symlinkSync(join(worktree, 'real.md'), join(worktree, 'inside-link.md'))
     expect(
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: 'inside-link.md',
         kind: 'markdown_file',
         worktreePath: worktree,
-      }),
+      }).body,
     ).toBe('INSIDE OK')
   })
 
   test('普通界内文件不受影响', () => {
     expect(
-      resolvePortContent({ rawContent: 'real.md', kind: 'markdown_file', worktreePath: worktree }),
+      resolveNativePortContentDetailed({
+        rawContent: 'real.md',
+        kind: 'markdown_file',
+        worktreePath: worktree,
+      }).body,
     ).toBe('INSIDE OK')
   })
 })

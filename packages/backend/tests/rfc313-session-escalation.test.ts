@@ -37,7 +37,7 @@ import { DrizzleNodeExecutionPersistence } from '../src/modules/task-execution/i
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
 import { ASSEMBLY_MAX_ATTEMPTS } from '../src/modules/task-execution/engine/kernel/assembly'
-import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { readNodeRunPrompt } from './helpers/nodeRunPromptRead'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 const RESTART_NOTICE_MARK = 'Note on an earlier attempt'
@@ -210,9 +210,9 @@ describe('RFC-313 会话升级', () => {
 
     // ⑤ prompt：升级是**完整重渲染 + 告知**；接续是短纠错提示、且绝不带告知。
     const runsDir = join(h.appHome, 'runs')
-    const restartPrompt = readNodeRunPrompt(restartRow, runsDir) ?? ''
-    const followupPrompt = readNodeRunPrompt(followupRow, runsDir) ?? ''
-    const firstPrompt = readNodeRunPrompt(rows[0]!, runsDir) ?? ''
+    const restartPrompt = (await readNodeRunPrompt(restartRow, runsDir)) ?? ''
+    const followupPrompt = (await readNodeRunPrompt(followupRow, runsDir)) ?? ''
+    const firstPrompt = (await readNodeRunPrompt(rows[0]!, runsDir)) ?? ''
     expect(restartPrompt).toContain(PROMPT_TEMPLATE)
     expect(restartPrompt).toContain('<workflow-output')
     expect(restartPrompt).toContain(RESTART_NOTICE_MARK)
@@ -251,7 +251,7 @@ describe('RFC-313 会话升级', () => {
     for (const row of rows) {
       const payloads = await payloadsOf(h, row.id)
       expect(payloads.some((p) => p.includes('[rfc313/session-restart]'))).toBe(false)
-      expect(readNodeRunPrompt(row, join(h.appHome, 'runs')) ?? '').not.toContain(
+      expect((await readNodeRunPrompt(row, join(h.appHome, 'runs'))) ?? '').not.toContain(
         RESTART_NOTICE_MARK,
       )
     }

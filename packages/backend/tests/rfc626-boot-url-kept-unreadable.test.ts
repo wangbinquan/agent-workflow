@@ -18,8 +18,10 @@ import {
   KEPT_UNREADABLE_URL_REASONS,
   URL_KEPT_UNREADABLE,
 } from '@/modules/source-control/infrastructure/migration/repositoryUrlRule'
-import { LINKABLE_UNREADABLE_URL_REASONS } from '@/modules/integration/infrastructure/migration/scheduledPayloadRule'
-import { createBootUpgradeFacts } from '@/platform/persistence/migration/conversion/bootUpgradeFacts'
+import {
+  createBootUpgradeFacts,
+  LINKABLE_UNREADABLE_URL_REASONS,
+} from '@/platform/persistence/migration/conversion/bootUpgradeFacts'
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
 import type { ConversionInput } from '@/platform/persistence/migration/conversion/plan'
@@ -48,7 +50,7 @@ test('legacy escrow readability matches what the new backup preparation can deco
 })
 
 test('the schedule rule links by hash for exactly the reasons the cached repository is kept', () => {
-  // The two modules keep their own copy (no cross-module import of migration code).
+  // Both rules read the list of `bootUpgradeFacts`; the source-control rule gives it its own name.
   expect([...LINKABLE_UNREADABLE_URL_REASONS].sort()).toEqual(
     [...KEPT_UNREADABLE_URL_REASONS].sort(),
   )

@@ -1,11 +1,9 @@
-import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 // RFC-349 — memory distill monitoring uses the same Promise query contract for
 // SQLite and PostgreSQL; only the infrastructure adapter sees the DB client.
 
 import { withNativeTransactions } from './helpers/nativeTransactions'
 import { describe, expect, test } from 'bun:test'
 
-import { composePostgresqlMemoryDistillQueries } from '@/modules/memory/composition'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
   PostgresqlDatabaseRuntime,
@@ -13,11 +11,8 @@ import type {
   PostgresqlReservedConnection,
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
-import {
-  createClarifyAnswerQueries,
-  createReviewFeedbackSourceQueries,
-} from '@/modules/collaboration/composition'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { memoryDistillQueriesFor } from './helpers/memoryDistill'
 
 function rows(values: readonly (readonly unknown[])[]): SqlRows {
   return Object.assign(Promise.resolve([] as readonly Record<string, unknown>[]), {
@@ -60,15 +55,8 @@ function fixture(responses: Array<readonly (readonly unknown[])[]>) {
     async close() {},
   }
   return {
-    queries: composePostgresqlMemoryDistillQueries(
+    queries: memoryDistillQueriesFor(
       createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
-      createClarifyAnswerQueries(
-        createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
-        taskExecutionParticipants,
-      ),
-      createReviewFeedbackSourceQueries(
-        createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
-      ),
     ),
     executions,
   }

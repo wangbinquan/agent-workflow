@@ -16,7 +16,7 @@ import type {
   EventCenterCodeHostDeliveryDispatcher,
   WebhookDispatcher,
 } from '../src/modules/integration/application/ports/webhookDispatcher'
-import type { EventCenterModule } from '../src/modules/event-center/composition'
+import type { EventCenterModule } from '../src/modules/event-center/application/ports/eventCenterModule'
 import { createWebhookDeliveryPersistence } from '../src/modules/integration/infrastructure/webhookDeliveryPersistence'
 import { composeWebhookIngressPersistenceFor } from '../src/modules/integration/composition/webhookIngress'
 import { composeEventCenter, standaloneEventCenterSelections } from './helpers/eventCenter'

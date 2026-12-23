@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { readNodeRunPrompt } from './helpers/nodeRunPromptRead'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -555,9 +555,9 @@ function registerProviderCases3(provider: ProviderHarness) {
     // The agent node's prompt should contain both inputs separated by ---.
     const runs = await readNodeRunFixtures(h.db, { taskId })
     const aRun = runs.find((r) => r.nodeId === 'a')
-    expect(readNodeRunPrompt(aRun, join(h.appHome, 'runs'))).toContain('AAA')
-    expect(readNodeRunPrompt(aRun, join(h.appHome, 'runs'))).toContain('BBB')
-    expect(readNodeRunPrompt(aRun, join(h.appHome, 'runs'))).toContain('---')
+    expect(await readNodeRunPrompt(aRun, join(h.appHome, 'runs'))).toContain('AAA')
+    expect(await readNodeRunPrompt(aRun, join(h.appHome, 'runs'))).toContain('BBB')
+    expect(await readNodeRunPrompt(aRun, join(h.appHome, 'runs'))).toContain('---')
   }, 60_000)
 
   test('two read-only agents at the same level run in parallel under the global semaphore', async () => {

@@ -32,10 +32,8 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import {
-  composeRepositoryWorkspaceOperations,
-  composeSqliteRepositoryWorkspaceStore,
-} from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceOperations } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { composeIntegrationTriggerSnapshots } from '../src/modules/resource-catalog/composition/integrationTrigger'
 import { composeResourceCatalogOverviewQuery } from '../src/modules/resource-catalog/composition/resourceCatalogOverview'
 import { composeScheduledTaskRuntimeFor } from '../src/modules/integration/composition/scheduledTasks'
@@ -89,7 +87,7 @@ function buildOverview(db: PersistenceDb, actor: Actor, now?: () => number) {
     tasks: createTaskOverviewQuery(db, taskMembershipSubquery),
     ...(now === undefined ? {} : { now }),
   })
-  return query.execute(resourceScopeAuthority(db, actor))
+  return query.execute(resourceScopeAuthority(actor))
 }
 
 interface Harness {

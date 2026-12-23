@@ -53,8 +53,8 @@ import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence
 import type { BusinessNodeSpawnContext } from '../src/modules/runtime-management/infrastructure/drivers/types'
 import { stageSkills } from '../src/modules/runtime-management/infrastructure/drivers/stageSkills'
 import { createLogger } from '../src/platform/logging/logger'
-import { assembleOpencodeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/drivers/opencode/driver'
-import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/driver'
+import { assembleOpencodeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/local/opencodeAgentMaterial'
+import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/local/claudeAgentMaterial'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
 

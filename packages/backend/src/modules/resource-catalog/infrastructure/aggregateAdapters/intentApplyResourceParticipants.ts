@@ -5,7 +5,7 @@ import type {
   VersionedIntentResourceChangesetPlan,
 } from '../../public/types'
 import type { ResourceRequestContext } from '../../public/participants'
-import type { CatalogSelectorKind } from '../../domain/resourceKinds'
+import type { IntentResourceType } from '@agent-workflow/shared'
 import type { ResourceCatalogAclIdentityReadPort } from '../../application/ports/providerResourceCatalogPersistence'
 import {
   resolveIntentApplyResourcePreflight,
@@ -13,13 +13,13 @@ import {
   type IntentApplyManifestEntry,
   type IntentApplyResourcePreflight,
 } from './intentApplyResourcePreflight'
-import type { PostgresqlResourceCatalogTransaction } from '../postgresql/repositorySupport'
+import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 
-type PlanOf<K extends CatalogSelectorKind> = Extract<
+type PlanOf<K extends IntentResourceType> = Extract<
   VersionedIntentResourceChangesetPlan,
   { readonly kind: K }
 >
-type ReceiptOf<K extends CatalogSelectorKind> = Extract<
+type ReceiptOf<K extends IntentResourceType> = Extract<
   IntentResourceChangesetReceipt,
   { readonly kind: K }
 >
@@ -51,7 +51,7 @@ export interface IntentApplyCommitContext {
  * staging happen before the owning Intent transaction; commit receives the
  * exact reserved PostgreSQL transaction and cannot open a shadow transaction.
  */
-export interface IntentApplyMutationPort<K extends CatalogSelectorKind, TPrepared extends object> {
+export interface IntentApplyMutationPort<K extends IntentResourceType, TPrepared extends object> {
   prepare(plan: PlanOf<K>, context: IntentApplyPrepareContext): Promise<TPrepared>
   prestage?(
     plan: PlanOf<K>,
@@ -59,7 +59,7 @@ export interface IntentApplyMutationPort<K extends CatalogSelectorKind, TPrepare
     context: IntentApplyPrestageContext,
   ): Promise<void>
   commitInTransaction(input: {
-    readonly transaction: PostgresqlResourceCatalogTransaction
+    readonly transaction: PersistenceTx
     readonly authority: ResourceRequestContext
     readonly plan: PlanOf<K>
     readonly prepared: TPrepared
@@ -111,7 +111,7 @@ export interface IntentApplyResourceParticipantInTransaction {
  * RC 自己的提交臂与 intent 的编排之间流动，而 intent 拿到它是经
  * `IntentApplyResourceSession` 这个 infrastructure 合同，不是经 `public/`。
  */
-interface IntentResourceChangesetReceiptOf<K extends CatalogSelectorKind> {
+interface IntentResourceChangesetReceiptOf<K extends IntentResourceType> {
   readonly kind: K
   readonly operationId: string
   readonly resourceId: string
@@ -119,11 +119,11 @@ interface IntentResourceChangesetReceiptOf<K extends CatalogSelectorKind> {
   readonly revision: ResourceSummaryRevision<K>
 }
 
-type DistributedIntentResourceChangesetReceipt<K extends CatalogSelectorKind> =
-  K extends CatalogSelectorKind ? IntentResourceChangesetReceiptOf<K> : never
+type DistributedIntentResourceChangesetReceipt<K extends IntentResourceType> =
+  K extends IntentResourceType ? IntentResourceChangesetReceiptOf<K> : never
 
 export type IntentResourceChangesetReceipt =
-  DistributedIntentResourceChangesetReceipt<CatalogSelectorKind>
+  DistributedIntentResourceChangesetReceipt<IntentResourceType>
 
 export interface IntentApplyResourceTransactionAttempt {
   readonly participant: IntentApplyResourceParticipantInTransaction
@@ -145,7 +145,7 @@ export interface IntentApplyResourceSession {
     context: IntentApplyPrestageContext,
   ): Promise<void>
   createTransactionAttempt(
-    transaction: PostgresqlResourceCatalogTransaction,
+    transaction: PersistenceTx,
     context: IntentApplyCommitContext,
   ): IntentApplyResourceTransactionAttempt
   rollForwardCommitted(): Promise<void>
@@ -309,7 +309,7 @@ export function createIntentApplyResourceSession<
       }
     },
     createTransactionAttempt(
-      transaction: PostgresqlResourceCatalogTransaction,
+      transaction: PersistenceTx,
       context: IntentApplyCommitContext,
     ): IntentApplyResourceTransactionAttempt {
       const attemptTail: Array<() => Promise<void>> = []

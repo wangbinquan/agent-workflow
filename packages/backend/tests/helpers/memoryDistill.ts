@@ -11,6 +11,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { DatabaseCommittedReviewArtifactReader } from '@/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import { composeRuntimeRegistryOperations } from './runtimeRegistryComposition'
 import { distillRuntimeProfile } from '@/modules/memory/application/distill/distillRuntimeProfile'
+import { createMemoryDistillQueries } from '@/modules/memory/application/distillQueries'
+import { DrizzleMemoryDistillReadStore } from '@/modules/memory/infrastructure/memoryDistillReadStore'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import type { MemoryDistillEnqueuer } from '@/modules/memory/public/participants'
 import {
@@ -184,6 +186,17 @@ export function createSqliteMemoryDistillTestContext(db: PersistenceDb, root = a
     ),
     reviewedArtifacts,
   })
+}
+
+/** The distill reads of memory's composition (`composeMemoryOperationsFor(…).distillQueries`), without the rest of it. */
+export function memoryDistillQueriesFor(db: PersistenceDb) {
+  return createMemoryDistillQueries(
+    new DrizzleMemoryDistillReadStore(
+      db,
+      createClarifyAnswerQueries(db, taskExecutionParticipants),
+      createReviewFeedbackSourceQueries(db),
+    ),
+  )
 }
 
 /** RFC-534: the fresh-install distill policy, for tests that do not exercise the admission gate. */

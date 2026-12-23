@@ -69,38 +69,12 @@ export interface SkillVersionFsOptions {
 type SkillRow = PersistenceTables['skills']['$inferSelect']
 type SkillVersionRow = PersistenceTables['skillVersions']['$inferSelect']
 
-export { skillVersionRelPath } from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
-
-// --- pure helpers (unit-tested) --------------------------------------------
-
-/**
- * Given the fused memories of a skill and a restore target version N, return
- * the ids of memories that must be UN-fused because the restored content (=
- * version N) predates their absorption. Invariant: fused ⟺ knowledge is in the
- * current version, so memories fused at a version > N no longer apply.
- * Pure；状态翻转由 restore 路径实际执行（RFC-101 已 Done；RFC-317 T66 把原来的
- * 「PR-B wires the actual status flip」改成陈述——那是施工期的将来时）。
- */
-export function memoriesToUnfuseOnRestore(
-  fused: ReadonlyArray<{ id: string; fusedIntoSkillVersion: number | null }>,
-  targetVersion: number,
-): string[] {
-  return fused
-    .filter((m) => m.fusedIntoSkillVersion !== null && m.fusedIntoSkillVersion > targetVersion)
-    .map((m) => m.id)
-}
-
-// RFC-170: hashing primitives moved to the leaf `skillHash` module so
-// skillBootVerify can share them without a skillVersion↔skillBootVerify cycle (RFC-652: skillVersion marks through the
-// session instance it looks up on its database handle).
-// Re-exported here for existing importers of `hashDir` from this module.
-export { hashDir } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
 import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 
 import { skillApplyContentFor } from '../skillApplyContent'
 import { createSkillApplyScene } from '../skillAtomicApply'
 
-export type { SkillVersionTextEntry as TreeEntry } from '../../application/skills/textView'
+// --- pure helpers (unit-tested) --------------------------------------------
 
 function sameEntry(a: TreeEntry | undefined, b: TreeEntry | undefined): boolean {
   if (a === undefined || b === undefined) return false
@@ -176,15 +150,6 @@ function rowToSkillVersion(row: SkillVersionRow, skillName: string): SkillVersio
     contentHash: row.contentHash,
     createdAt: row.createdAt,
   }
-}
-
-// --- backfill --------------------------------------------------------------
-
-export async function backfillLegacySkillVersions(
-  _db: SkillVersionDb,
-  _opts: SkillVersionFsOptions,
-): Promise<{ backfilled: number; husksRemoved: number }> {
-  throw new Error('skill-legacy-upgrade-requires-conversion')
 }
 
 // --- the funnel ------------------------------------------------------------
@@ -563,13 +528,12 @@ export async function restoreSkillVersion(
   return { version, unfusedMemoryIds }
 }
 
-// --- live-files reconciler (crash recovery + legacy backfill) --------------
+// --- live-files reconciler (crash recovery) --------------------------------
 
 /**
- * Startup self-heal: for every managed skill, ensure a v1 snapshot exists
- * (legacy backfill) and restore live files/ from the current version snapshot
- * ONLY when live is lost entirely (files/SKILL.md missing — e.g. deleted
- * out-of-band). Idempotent; safe to call repeatedly.
+ * Startup self-heal: for every managed skill, restore live files/ from the
+ * current version snapshot ONLY when live is lost entirely (files/SKILL.md
+ * missing — e.g. deleted out-of-band). Idempotent; safe to call repeatedly.
  *
  * Deliberately does NOT clobber an existing-but-differing live files/ from the
  * snapshot (Codex P1): an out-of-band writer (manual edits under ~/.agent-workflow;

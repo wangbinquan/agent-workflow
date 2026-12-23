@@ -17,12 +17,12 @@ import { tmpdir } from 'node:os'
 import {
   DatabaseGenerationError,
   digestDatabaseArtifact,
-  digestGenerationPayload,
   readDatabaseGeneration,
   readDatabaseGenerationForBootstrap,
   writeDatabaseGenerationAtomic,
   type DatabaseGenerationPayload,
 } from '@/platform/persistence/generationStore'
+import { digestGenerationPayload } from '@/platform/persistence/generationValidation'
 
 const roots: string[] = []
 const SCHEMA_DIGEST = `sha256:${'a'.repeat(64)}`

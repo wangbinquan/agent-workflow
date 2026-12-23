@@ -27,10 +27,10 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { DEFAULT_CONFIG, canonicalIntentJson, type Config } from '@agent-workflow/shared'
 import {
-  admitDurableWorkOwner,
   actorOfDirectAuthority,
   composeDurableWorkOwnerAdmission,
 } from '@/modules/identity-access/composition/authentication'
+import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import {
   composeDaemonIntentModules,
   type DaemonIntentInput,
@@ -43,7 +43,8 @@ import {
 } from '@/modules/intent/composition/apply'
 import { mountIntentSessionRoutes } from '@/modules/intent/composition/routes'
 import { intentResourceVisibility } from '@/modules/intent/application/resourceCatalog'
-import { createIntentSession, insertUserTurnAndReserve } from '@/modules/intent/application/session'
+import { insertUserTurnAndReserve } from '@/modules/intent/application/session'
+import { createIntentSession } from './helpers/intentSession'
 import { cancelIntentTurn } from '@/modules/intent/application/turnEngine'
 import { submitIntentWorkingSetChange } from '@/modules/intent/application/workingSet'
 import { composeLocalIntentResourceArtifacts } from '@/modules/resource-catalog/composition/intentApply'

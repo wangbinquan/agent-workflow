@@ -29,7 +29,7 @@ import { join, relative, sep } from 'node:path'
  * `sql.raw(` 是 2026-09-07（RFC-359 W7 第二波）补进来的：判据初版只认模板字面量
  * `` sql` `` 与查询构造器调用，于是**整篇只用 `sql.raw('…')` 的文件一个都不进语料**——
  * 它们恰恰是最该被陷阱守卫看住的一类，因为 raw 文本不经查询构造器；原生驱动不替业务 SQL 做方言适配。实例：
- * `modules/resource-catalog/infrastructure/postgresql/repositorySupport.ts` 的
+ * 当时的 `modules/resource-catalog/infrastructure/postgresql/repositorySupport.ts` 的
  * `SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`（W5-T20 头注释把它记成了已知盲区）。
  * 扩面实测只多 2 个文件（275 → 277），四条共用守卫都没有因此暴露新债。
  */

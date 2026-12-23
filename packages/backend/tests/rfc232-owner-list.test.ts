@@ -5,8 +5,8 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import { taskListItemsProjection } from '../src/modules/task-execution/infrastructure/taskRouteReads'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { listItems } from '../src/modules/task-execution/infrastructure/taskRouteReads'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
@@ -215,7 +215,7 @@ describeEachProvider('RFC-232 — task owner list projection', (harness) => {
     ).rejects.toThrow()
     await db.delete(users).where(eq(users.id, 'departing-owner'))
 
-    const rows = await taskListItemsProjection(
+    const rows = await listItems(
       {
         db,
         workflowName: workflowNameExpression,

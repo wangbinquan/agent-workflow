@@ -6,7 +6,7 @@ import type { ConversionContribution } from '@/platform/persistence/migration/co
 import type { SourceRow } from '@/platform/persistence/migration/conversion/types'
 import type { DecodedSourceRow } from '@/platform/persistence/migration/sourceTypes'
 import type { TaskFacts, RunFrame } from '@/platform/persistence/migration/conversion/lookups/keys'
-import type { ClarifyQuestion } from '@agent-workflow/shared'
+import type { AgentSkillRef, ClarifyQuestion } from '@agent-workflow/shared'
 
 export const taskClasses = [
   ['pending', 'executable'],
@@ -127,6 +127,11 @@ export function gateRow(
     updated_at: 120,
     ...overrides,
   }
+}
+
+/** What `agent_skill_refs.reference_key` holds, spelled out here: a versioned tuple with the literal selector. */
+export function storedSkillReferenceKey(ref: AgentSkillRef): string {
+  return JSON.stringify(['ar1', ref.kind, ref.kind === 'managed' ? ref.skillId : ref.name])
 }
 
 export async function readFixtureRows(h: V2Harness, table: string): Promise<SourceRow[]> {

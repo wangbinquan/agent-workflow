@@ -194,21 +194,3 @@ export function createLocalEffectAttemptObserver(input: {
     },
   }
 }
-
-export async function runTaskLocalEffect<T>(
-  input: Parameters<typeof createLocalEffectAttemptObserver>[0] & {
-    act: () => Promise<T>
-    receipt?: (result: T) => Readonly<Record<string, unknown>>
-  },
-): Promise<T> {
-  const observer = createLocalEffectAttemptObserver(input)
-  await observer?.beforeAct()
-  try {
-    const result = await input.act()
-    await observer?.succeed(input.receipt?.(result) ?? {})
-    return result
-  } catch (error) {
-    await observer?.fail(error)
-    throw error
-  }
-}

@@ -1,6 +1,6 @@
 // GET /api/tasks/:taskId/port-artifacts/:nodeRunId/:portName[?item=N] — RFC-193 §4.7.
 //
-// 阅读语义的统一出口：path 形端口的内容从 emit-time 归档读出（readPortArtifact
+// 阅读语义的统一出口：path 形端口的内容从 emit-time 归档读出（`PortArtifactReader.read`
 // 三级链：archive → task worktree 回退〔存量行〕→ missing），与 worktree 生命
 // 周期解耦——wrapper 内节点的输出、worktree 已被 GC 的历史任务都照常可读。
 //
@@ -9,7 +9,7 @@
 //     截断副本带 `X-AW-Artifact-Truncated: 1` 响应头；missing → 404。
 //
 // 门：canViewTask（任务成员制，RFC-099 D20——与 worktree-files.ts 同形）+
-// nodeRun 归属校验（防跨任务读）。读取全程走 readPortArtifact（archive 引用
+// nodeRun 归属校验（防跨任务读）。读取全程走 `PortArtifactReader.read`（archive 引用
 // containment + worktree lexical/realpath 双防御在原语内部，API 不自己拼根）。
 
 import type { Hono } from 'hono'

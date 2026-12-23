@@ -34,8 +34,6 @@ import {
   type ApplicationConfigurationBinding,
 } from './applicationConfiguration'
 import {
-  CREWSTATION_DATABASE_URL_ENV,
-  CrewStationEnvironmentError,
   HOSTED_TASK_CONTRACT_VERSION,
   readCrewStationDatabaseEnvironment,
   readCrewStationEnvironment,
@@ -50,15 +48,11 @@ import {
 } from '../infrastructure/crewstation/deploymentDatabase'
 // RFC-519: the deployment environment and the hosted database live in infrastructure/crewstation; this file assembles them.
 export {
-  CREWSTATION_DATABASE_URL_ENV,
-  CrewStationEnvironmentError,
   HOSTED_TASK_CONTRACT_VERSION,
-  crewStationControlClient,
   crewStationDatabaseConfig,
   prepareCrewStationDatabase,
   readCrewStationDatabaseEnvironment,
   readCrewStationEnvironment,
-  type CrewStationDeploymentEnvironment,
 }
 
 /** A worker's write window: it starts after its owner serves, so it enforces from the start. */

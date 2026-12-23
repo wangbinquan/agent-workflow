@@ -19,17 +19,15 @@ import { join } from 'node:path'
 import {
   composeDigitalEmployee,
   type ComposeDigitalEmployeeOptions,
-  type ComposePostgresqlDigitalEmployeeOptions,
   type DigitalEmployeeCompositionOptions,
   type DigitalEmployeeModuleWithRuntime,
 } from '@/modules/digital-employee/composition'
 import type { ExecutionContractParticipant } from '@/modules/execution-contract/public/types'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import {
   composeMemoryInjectionQueriesFor,
   composeMemoryOperationsFor,
   composePostgresqlMemoryOperations,
-  composeSqliteMemoryOperations,
   type ComposeMemoryOperationsOptions,
   type MemoryOperationsWithCatalog,
 } from '@/modules/memory/composition'
@@ -112,7 +110,10 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
       distillPolicy: defaultDistillPolicy,
       realtime: memoryRealtimeOf(),
       catalogBinding: {
-        contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,
+        contexts: createIdentityAccessRuntime({
+          db: harness.db,
+          runtimeTests: composeDisabledOwnerRuntimeTests(),
+        }).contexts,
         accounts: createAccountDirectoryReads,
         authorization: composeResourceScopeAccessParticipant(),
         repositoryScopes: composeRepositoryScopeAuthorization(),
@@ -121,7 +122,6 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
     // Every entry must typecheck without a cast or a catalog-presence check.
     const modules: readonly MemoryOperationsWithCatalog[] = [
       composeMemoryOperationsFor(options),
-      composeSqliteMemoryOperations(options),
       composePostgresqlMemoryOperations(options),
     ]
     for (const [index, module] of modules.entries()) {
@@ -176,7 +176,6 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
     for (const module of [
       omitted,
       optional,
-      composeSqliteMemoryOperations(options),
       composePostgresqlMemoryOperations(options),
       composeMemoryOperationsFor({
         ...options,
@@ -234,22 +233,23 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
     const optionalInput: ComposeDigitalEmployeeOptions = options
     const optional = composeDigitalEmployee(optionalInput)
     await optional.maintenance.ready()
-    const historicalInput: ComposePostgresqlDigitalEmployeeOptions = {
+    // The one options type takes a PostgreSQL client as well.
+    const postgresqlInput: ComposeDigitalEmployeeOptions = {
       ...options,
       db: harness.db as PostgresqlDatabaseClient,
     }
-    const historical = composeDigitalEmployee(historicalInput)
-    await historical.maintenance.ready()
+    const postgresql = composeDigitalEmployee(postgresqlInput)
+    await postgresql.maintenance.ready()
     // @ts-expect-error An omitted runtime does not promise the runtime capability.
     const omittedAsComplete: DigitalEmployeeModuleWithRuntime = omitted
     // @ts-expect-error An optional runtime must remain nullable.
     const optionalAsComplete: DigitalEmployeeModuleWithRuntime = optional
-    // @ts-expect-error The historical provider name preserves the same nullable contract.
-    const historicalAsComplete: DigitalEmployeeModuleWithRuntime = historical
+    // @ts-expect-error A PostgreSQL client gets the same nullable contract.
+    const postgresqlAsComplete: DigitalEmployeeModuleWithRuntime = postgresql
     void omittedAsComplete
     void optionalAsComplete
-    void historicalAsComplete
-    for (const module of [omitted, optional, historical]) {
+    void postgresqlAsComplete
+    for (const module of [omitted, optional, postgresql]) {
       expect(module.runtime).toBeNull()
       expect(await module.queries.listEmployees()).toEqual([])
       expect(await module.inputUploads.sweepExpired()).toBe(0)

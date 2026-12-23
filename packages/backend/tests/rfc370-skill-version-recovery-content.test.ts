@@ -13,11 +13,8 @@ import { ulid } from 'ulid'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { SkillVersionRecoveryContentStore } from '@/modules/resource-catalog/application/skills/versionRecoveryContentStore'
 import { createManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import {
-  advancePhase,
-  beginOperation,
-  getActiveOp,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -79,7 +76,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
   afterEach(() => rmSync(directory, { recursive: true, force: true }))
   async function seed(committed: boolean) {
     return await databaseSessionFor(harness.db).transaction(async (tx) => {
-      const opId = await beginOperation(tx, {
+      const opId = await plantSkillOperation(tx, {
         skillId,
         kind: 'version-write',
         targetVersion: 2,
@@ -136,7 +133,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     )
     try {
       await reached(entered, pending)
-      expect(await getActiveOp(harness.db, skillId)).toMatchObject({
+      expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({
         active: 1,
         phase: 'fs-versioned',
       })
@@ -148,7 +145,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     expect(
       (await harness.db.select().from(skills).where(eq(skills.id, skillId)))[0]?.contentVersion,
     ).toBe(1)
-    expect(await getActiveOp(harness.db, skillId)).toBeNull()
+    expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
     expect(existsSync(appHome)).toBe(false)
   })
 
@@ -175,7 +172,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     )
     try {
       await reached(entered, pending)
-      expect(await getActiveOp(harness.db, skillId)).toMatchObject({
+      expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({
         active: 1,
         phase: 'db-committed',
       })
@@ -183,7 +180,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
       ready.release()
     }
     expect(await pending).toMatchObject({ rolledForward: 1, rolledBack: 0 })
-    expect(await getActiveOp(harness.db, skillId)).toBeNull()
+    expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
     const { skillVersions } = tablesOf(harness.db)
     expect(
       await harness.db.select().from(skillVersions).where(eq(skillVersions.skillId, skillId)),
@@ -208,7 +205,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
         SKILL_OP_RECOVERY_REGISTRY,
       ),
     ).rejects.toBe(failure)
-    expect(await getActiveOp(harness.db, skillId)).toMatchObject({ opId, active: 1 })
+    expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({ opId, active: 1 })
     const { skills } = tablesOf(harness.db)
     await harness.db.update(skills).set({ contentVersion: 1 }).where(eq(skills.id, skillId))
     await expect(

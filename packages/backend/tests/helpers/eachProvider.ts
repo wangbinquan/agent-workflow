@@ -33,7 +33,7 @@ import {
   type DatabaseSession,
 } from '@/platform/persistence/databaseTransaction'
 import {
-  resetPostgresqlGenerationWriteCache,
+  resetPostgresqlGenerationWriteCacheForTests,
   type PostgresqlDatabaseClient,
 } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
@@ -2424,7 +2424,7 @@ function registerPostgresql(
       const pristineState = POSTGRESQL_RAW_PRISTINE_STATE.get(query)
       if (pristineState !== undefined) pristineState.isPristineFromTemplate = false
       await resetToSnapshot(query, snapshot, options)
-      resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
+      resetPostgresqlGenerationWriteCacheForTests(database.applicationBinding.runtime)
     }
   }
 
@@ -2570,7 +2570,7 @@ function registerPostgresql(
             await runProviderHarnessLifecycleStep(phase, 'fixture.reset', () =>
               resetToSnapshot(database.raw, database.snapshot, options),
             )
-            resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
+            resetPostgresqlGenerationWriteCacheForTests(database.applicationBinding.runtime)
             bindPostgresqlState(index, database)
           }
         }
@@ -2626,7 +2626,7 @@ function registerPostgresql(
             await runProviderHarnessLifecycleStep(phase, 'fixture.reset', () =>
               resetToSnapshot(raw, snapshot, options),
             )
-            resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
+            resetPostgresqlGenerationWriteCacheForTests(database.applicationBinding.runtime)
             const state = states[index]!
             state.applicationBinding = database.applicationBinding
             bindPostgresqlState(index, database)

@@ -18,9 +18,9 @@ import {
   createFileNodeRunPromptContent,
 } from '@/modules/task-execution/composition/nodeRunPrompts'
 import { createFileReviewArtifactContent } from '@/modules/collaboration/infrastructure/local/fileReviewArtifactContent'
-import { composeLocalHttpAuthentication } from '@/modules/identity-access/composition/authentication'
+import { createLocalHttpAuthentication as composeLocalHttpAuthentication } from '@/modules/identity-access/infrastructure/local/httpAuthentication'
 import { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
-import { composeFileApplicationConfigurationQueries } from '@/modules/system-operations/composition'
+import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { createExecutionContractProgramFixtureAdapter } from '@/modules/task-execution/composition/executionContractFixture'
 // RFC-359 AC11: the original HTTP transport around the real measured owner graph.
 // Construction completes before callers time app.request and consume its response.
@@ -51,7 +51,7 @@ import {
 import { composeExecutionContract } from '@/modules/execution-contract/composition'
 import { createExecutionContractResourceAdapter } from '@/modules/resource-catalog/composition/executionContractResource'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { composeWebhookIngressPersistenceFor } from '@/modules/integration/composition/webhookIngress'
 import { composeMemoryOperationsFor } from '@/modules/memory/composition'
 import {
@@ -115,6 +115,7 @@ export async function createProductionPerformanceApplication(
   input: ProductionPerformanceApplicationInput,
 ): Promise<Hono> {
   const { db, appHome, configPath } = input
+  const configuration = composeApplicationConfigurationBinding({ kind: 'file', configPath }).queries
   const session = databaseSessionFor(db)
   // RFC-669: this application's task topic (draft / follow-up frames; nothing subscribes in the performance runs).
   const taskRealtime = testTaskRealtimeTopic()
@@ -293,7 +294,7 @@ export async function createProductionPerformanceApplication(
         ),
       wellKnown: (app) =>
         mountWellKnownRoutes(app, {
-          configuration: composeFileApplicationConfigurationQueries(configPath),
+          configuration,
           // RFC-719: the docs' REST example path rides on the same dependencies; discovery does not read it.
           restExamplePath: '/api/tasks',
         }),
@@ -319,7 +320,7 @@ export async function createProductionPerformanceApplication(
           work: openApplicationWork(),
           store: repositoryStore,
           mirrors: composeLocalRepositoryMirrors({ store: repositoryStore }),
-          configuration: composeFileApplicationConfigurationQueries(configPath),
+          configuration,
           batchImports: createRepositoryBatchImports(),
           realtime: testRealtimeTopics().repoImport,
           appHome,

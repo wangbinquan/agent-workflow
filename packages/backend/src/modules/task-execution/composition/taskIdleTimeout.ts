@@ -14,12 +14,8 @@ import type {
 } from '../application/ports/taskIdleTimeoutPersistence'
 
 export { runTaskIdleTimeoutSweep } from '../application/taskIdleTimeoutReaper'
-// RFC-359 W4-B1：实现只有一份；两个 provider 具名工厂只做绑定（bootstrap 收敛后一并删）。
-export {
-  createTaskIdleTimeoutPersistence,
-  createTaskIdleTimeoutPersistence as createSqliteTaskIdleTimeoutPersistence,
-  createTaskIdleTimeoutPersistence as createPostgresqlTaskIdleTimeoutPersistence,
-} from '../infrastructure/taskIdleTimeoutPersistence'
+// RFC-359 W4-B1：实现只有一份，两个 provider 共用。
+export { createTaskIdleTimeoutPersistence } from '../infrastructure/taskIdleTimeoutPersistence'
 export type { TaskIdleTimeoutOperations } from '../application/ports/taskIdleTimeoutPersistence'
 
 /**

@@ -321,9 +321,8 @@ export class DirectOperationContextFactory
     })
   }
 
-  /** Explicit local/test fixture surface.  It is intentionally absent from
-   * the public Direct*ContextFactory contracts and has no production HTTP/MCP
-   * consumer after RFC-347. */
+  /** The local operator's contexts (`LocalOperatorContextFactory` below).  Intentionally absent from
+   * the public Direct*ContextFactory contracts: HTTP/MCP have no consumer after RFC-347. */
   fromAuthenticatedPrincipal(
     principal: AuthenticatedPrincipal,
     transport: DirectTransport,
@@ -334,25 +333,6 @@ export class DirectOperationContextFactory
       principal.source,
       transport,
       at,
-    )
-  }
-
-  fromAuthenticatedPrincipalWithIdempotency(
-    principal: AuthenticatedPrincipal,
-    transport: DirectTransport,
-    key: ValidatedIdempotencyKey,
-  ): IdempotentCommandContext {
-    const authority = this.registry.mintLocalAuthority(principal)
-    const operationId = this.deps.id()
-    return this.registry.mintContext<IdempotentCommandContext>(
-      {
-        authority,
-        operationId,
-        correlationId: operationId,
-        now: this.deps.now(),
-        idempotencyKey: key,
-      },
-      { source: principal.source, transport },
     )
   }
 

@@ -47,17 +47,3 @@ export async function firstLiveWriteAt(
   const value = rows[0]!.first_live_write_at
   return value === null ? null : Number(value)
 }
-/** Pass the caller's business transaction. Failed/rolled-back writes leave no marker. */
-export async function markFirstLiveWrite(
-  connection: HistoryConnection,
-  generationId: string,
-  now: number,
-): Promise<void> {
-  const placeholders = parameters(connection, 2).split(', ')
-  await connection.execute(
-    `UPDATE ${metaTableName(connection.provider, 'first_write')} SET first_live_write_at = ${placeholders[0]} WHERE generation_id = ${placeholders[1]} AND first_live_write_at IS NULL`,
-    [now, generationId],
-  )
-  if ((await firstLiveWriteAt(connection, generationId)) === null)
-    throw new Error('generation-first-write-not-recorded')
-}

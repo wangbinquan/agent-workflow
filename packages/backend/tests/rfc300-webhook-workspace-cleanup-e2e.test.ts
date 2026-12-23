@@ -31,7 +31,7 @@ import { createIdentityAccessRuntime } from '../src/modules/identity-access/comp
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
 import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import { composeMrTerminalControl } from '../src/modules/integration/composition/webhookTerminalControl'
-import { createWebhookDispatchOrchestrationRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
+import { createWebhookDispatchExecutionRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
 import { composeTaskSourceTermination } from '../src/modules/task-execution/composition/sourceTermination'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { remoteUrlFor, startGitHttpRemote } from './helpers/gitHttpRemote'
@@ -41,7 +41,10 @@ import {
 } from './helpers/integrationTriggerResourceBinding'
 import { createProviderHttpApplicationFromBinding } from './helpers/providerHttpApplication'
 import { composeTaskExecutionTestRuntime } from './helpers/taskExecutionTestTopology'
-import { createSqliteWebhookTaskExecutionParticipant } from './helpers/webhookTaskExecution'
+import {
+  createSqliteWebhookTaskExecutionParticipant,
+  noDigitalEmployeeWorkStart,
+} from './helpers/webhookTaskExecution'
 
 import { composeWebhookTerminalWorkspacePrunePolicy } from '../src/modules/integration/composition/terminalWorkspaceCleanup'
 import { getTask } from './helpers/taskDetailRead'
@@ -283,7 +286,8 @@ test('real Webhook remote/scratch done/canceled delete while failed/interrupted 
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),
-    ...createWebhookDispatchOrchestrationRuntime({
+    ...createWebhookDispatchExecutionRuntime({
+      digitalEmployeeWorkStart: noDigitalEmployeeWorkStart,
       taskExecutions: createSqliteWebhookTaskExecutionParticipant({
         db,
         configPath,
@@ -567,7 +571,8 @@ test('RFC-303 real GitLab close stops the task driver and prunes its remote work
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),
-    ...createWebhookDispatchOrchestrationRuntime({
+    ...createWebhookDispatchExecutionRuntime({
+      digitalEmployeeWorkStart: noDigitalEmployeeWorkStart,
       taskExecutions: createSqliteWebhookTaskExecutionParticipant({
         db,
         configPath,

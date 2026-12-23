@@ -1,5 +1,4 @@
 import type { TaskExecutionParticipantBindings } from './taskExecutionParticipantBindings'
-import type { CollaborationTaskRolePolicy } from '../application/ports/collaborationTaskRolePolicy'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // RFC-359 W1-T2a（F-H2-1 之一）—— collaboration 的问题派发命令端口：一份实现，两个引擎。
@@ -14,13 +13,8 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // 这处延迟并不推迟派发的载入（用例与依赖工厂经 `composition.ts` → `clarifyContinuationConvergence.ts` →
 // `clarify/autoDispatchStore.ts` 早在启动的静态闭包里），只有入口本身在第一次派发时载入。
 
-import type { Actor } from '../application/ports/actor'
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'
 import type { QuestionDispatchCommandPort } from '@/modules/collaboration/application/ports/questionDispatchCommand'
-import type { TaskActorRole } from '@agent-workflow/shared'
-import { createCollaborationCommandContext } from './collaborationCommandContext'
 
 export function createQuestionDispatchCommand(
   db: PersistenceDb,
@@ -61,27 +55,4 @@ export function createQuestionDispatchCommand(
       }
     },
   }
-}
-
-/** Legacy test bridge; production routes use the bootstrap-owned context. */
-export function createQuestionDispatchCommandContext(input: {
-  readonly taskExecutionParticipants: TaskExecutionParticipantBindings
-  readonly taskRolePolicy: CollaborationTaskRolePolicy
-  readonly taskLock: HumanGateTaskLockPort
-  readonly historyRestrictions: HistoryRestrictionPort
-  readonly db: DbClient
-  readonly actor: Actor
-  readonly role: TaskActorRole
-}): CollaborationCommandContext<'questionDispatches'> {
-  return createCollaborationCommandContext({
-    taskExecutionParticipants: input.taskExecutionParticipants,
-    taskRolePolicy: input.taskRolePolicy,
-    taskLock: input.taskLock,
-    historyRestrictions: input.historyRestrictions,
-    db: input.db,
-    questionDispatches: createQuestionDispatchCommand(input.db, input.taskLock, {
-      taskExecutionParticipants: input.taskExecutionParticipants,
-      historyRestrictions: input.historyRestrictions,
-    }),
-  })
 }

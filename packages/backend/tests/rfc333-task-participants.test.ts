@@ -22,7 +22,10 @@ import {
   readNodeRunFixtures,
 } from './helpers/model'
 
-import { createTaskRuntimeLifecyclePersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
+import {
+  createTaskExecutionPersistence,
+  createTaskRuntimeLifecyclePersistence,
+} from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { expect, test } from 'bun:test'
@@ -48,7 +51,7 @@ import { DrizzleTaskExecutionEffectPersistence } from '@/modules/task-execution/
 import { resolveTaskDriveConfig } from '@/modules/task-execution/application/drive/taskDriveTypes'
 import { DatabaseHumanGateTaskLifecyclePersistence } from '@/modules/task-execution/infrastructure/humanGateTaskLifecyclePersistence'
 import type { GateWorkspaceRollbackExecutor } from '@/modules/task-execution/application/ports/gateWorkspaceRollback'
-import { createTaskExecutionContext } from '@/modules/task-execution/composition/sqliteTaskExecutionContext'
+import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
 
 import { acceptHumanGateDecisionTx } from '@/modules/task-execution/infrastructure/taskDecisionParticipant'
 import { humanGateNodeProjectionFence } from '@/modules/task-execution/domain/humanGateContinuation'
@@ -937,15 +940,16 @@ describeEachProvider('RFC-333 T5 TaskDecisionParticipantInTx', (harness) => {
       executor,
     )
     const execution = createTaskExecutionContext({
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      humanGateOpen: composeHumanGateOpenParticipantFactory(),
-      historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      collaborationReads: o2Ports(db).collaborationReads,
-      activeUsers: o2Ports(db).memberAdmission.activeUsers,
-      recoveryEvents: o2Ports(db).recoveryEvents,
       intentId: decision.continuationRef,
       token: claimed.token,
-      db,
+      persistence: createTaskExecutionPersistence(db, {
+        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+        humanGateOpen: composeHumanGateOpenParticipantFactory(),
+        historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+        collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
+      }),
     })
     const context = {
       taskId,
@@ -1014,15 +1018,16 @@ describeEachProvider('RFC-333 T5 TaskDecisionParticipantInTx', (harness) => {
       taskId,
       intentKind: claimed.intentKind,
       execution: createTaskExecutionContext({
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        humanGateOpen: composeHumanGateOpenParticipantFactory(),
-        historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        collaborationReads: o2Ports(db).collaborationReads,
-        activeUsers: o2Ports(db).memberAdmission.activeUsers,
-        recoveryEvents: o2Ports(db).recoveryEvents,
         intentId: submitted.intentId,
         token: claimed.token,
-        db,
+        persistence: createTaskExecutionPersistence(db, {
+          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+          humanGateOpen: composeHumanGateOpenParticipantFactory(),
+          historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+          collaborationReads: o2Ports(db).collaborationReads,
+          activeUsers: o2Ports(db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(db).recoveryEvents,
+        }),
       }),
       signal: new AbortController().signal,
       runtime: resolveTaskDriveConfig({ appHome: '/tmp/rfc333-legacy-task-gate' }),

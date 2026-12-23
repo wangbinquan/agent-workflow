@@ -66,7 +66,7 @@ const actor: Actor = {
 
 function deps(over: Partial<ApplyIntentDeps> = {}): ApplyIntentDeps {
   const resolved = { db, appHome, actor, ...over }
-  return { ...resolved, ...intentApplyResourceBinding(db, resolved.actor) }
+  return { ...resolved, ...intentApplyResourceBinding(resolved.actor) }
 }
 
 async function installDraft(

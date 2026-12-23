@@ -5,10 +5,10 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC359 W27: actual W25 PG root_prefix still scanned 100,000 tasks after a 204-row
 // physical prefix. Compare exact original SQL and real rows; no latency assertion.
 import type { TaskListViewer } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
-import type { TaskOperationsRawQuery } from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import {
   encodeCursor,
   parseTaskOperationsQuery,
+  type TaskOperationsRawQuery,
 } from '@/modules/task-execution/infrastructure/taskListPage/filters'
 import { fastFilteredRootQuery } from '@/modules/task-execution/infrastructure/taskListPage/query'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

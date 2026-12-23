@@ -3,9 +3,9 @@
 // from unit facts and nowhere else.
 //
 // Measures are built in two steps: the samples (sums and raw duration samples) of
-// a set of units, then the finished measures. Samples of disjoint unit sets add
-// up, so a merged row ("rest") is finished from merged samples — its quantiles
-// are recomputed, never averaged.
+// a set of units, then the finished measures. A row that covers several
+// capabilities is finished from the samples of all their units, so its quantiles
+// are never averaged.
 //
 // Samples (proposal §6.3):
 //   - counts: every unit; success rate: ended units (in `observationMetricValue`);
@@ -89,7 +89,7 @@ interface CauseSample {
   activeMs: number
 }
 
-/** Everything a set of measures is finished from. Samples of disjoint units add up. */
+/** Everything a set of measures is finished from. */
 export interface MeasureSamples {
   units: number
   readonly statuses: Record<ObservationUnitStatus, number>
@@ -479,95 +479,10 @@ export function addPlatformSamples(
   }
 }
 
-/** The samples of two disjoint sets of units, added. */
-export function mergeSamples(a: MeasureSamples, b: MeasureSamples): MeasureSamples {
-  const merged = emptySamples()
-  for (const samples of [a, b]) {
-    merged.units += samples.units
-    for (const status of Object.keys(samples.statuses) as ObservationUnitStatus[])
-      merged.statuses[status] += samples.statuses[status]
-    merged.tokens = addTokenClasses(merged.tokens, samples.tokens)
-    merged.costNano += samples.costNano
-    merged.calls += samples.calls
-    merged.endedCalls += samples.endedCalls
-    merged.failedCalls += samples.failedCalls
-    merged.incompleteCalls += samples.incompleteCalls
-    merged.unpricedCalls += samples.unpricedCalls
-    merged.perUnit.sample += samples.perUnit.sample
-    merged.perUnit.tokens += samples.perUnit.tokens
-    merged.perUnit.costNano += samples.perUnit.costNano
-    merged.lead.push(...samples.lead)
-    merged.time.sample += samples.time.sample
-    merged.time.leadMs += samples.time.leadMs
-    merged.time.autoMs += samples.time.autoMs
-    merged.time.waitMs += samples.time.waitMs
-    merged.time.otherMs += samples.time.otherMs
-    for (const [kind, ms] of samples.time.waits)
-      merged.time.waits.set(kind, (merged.time.waits.get(kind) ?? 0) + ms)
-    merged.firstPass.sample += samples.firstPass.sample
-    merged.firstPass.passed += samples.firstPass.passed
-    merged.interventions.sample += samples.interventions.sample
-    merged.interventions.gates += samples.interventions.gates
-    merged.interventions.manualRetries += samples.interventions.manualRetries
-    merged.interventions.operations += samples.interventions.operations
-    for (const [group, value] of samples.causes) {
-      const entry = causeOf(merged, group)
-      entry.tokens += value.tokens
-      entry.costNano += value.costNano
-      entry.runs += value.runs
-      entry.activeMs += value.activeMs
-    }
-    for (const [kind, value] of samples.system) {
-      const entry = systemOf(merged, kind)
-      entry.tokens += value.tokens
-      entry.costNano += value.costNano
-      entry.calls += value.calls
-    }
-    merged.runs.count += samples.runs.count
-    merged.runs.ended += samples.runs.ended
-    merged.runs.failed += samples.runs.failed
-    merged.runs.retries += samples.runs.retries
-    merged.runs.interrupted += samples.runs.interrupted
-    merged.runMs.push(...samples.runMs)
-    merged.runMsTotal += samples.runMsTotal
-    for (const [code, runs] of samples.failureCodes)
-      merged.failureCodes.set(code, (merged.failureCodes.get(code) ?? 0) + runs)
-    for (const [kind, value] of samples.gates) {
-      const entry = gateOf(merged, kind)
-      entry.waits.push(...value.waits)
-      entry.judged += value.judged
-      entry.rejected += value.rejected
-    }
-    merged.gateWaits.push(...samples.gateWaits)
-    merged.review.firstRounds += samples.review.firstRounds
-    merged.review.firstPassed += samples.review.firstPassed
-    merged.clarify.units += samples.clarify.units
-    merged.clarify.rounds += samples.clarify.rounds
-    merged.stability.recoveries += samples.stability.recoveries
-    merged.stability.manualRetries += samples.stability.manualRetries
-    merged.stability.limitCancellations += samples.stability.limitCancellations
-    merged.stability.repairs += samples.stability.repairs
-  }
-  return merged
-}
-
 /**
  * Finish the samples. RFC-633: through the aggregates the SQL engine also fills, so both engines
  * derive every measure the same way (`measureAggregates.ts`).
  */
 export function measuresOf(samples: MeasureSamples, spec: MeasureSpec): ObservationMeasures {
   return measuresOfAggregates(aggregatesOfSamples(samples), spec)
-}
-
-/** RFC-630 §4.2 — the measures of whole runs. */
-export function unitMeasuresOf(items: readonly ProcessUnitNumbers[]): ObservationMeasures {
-  return measuresOf(samplesOf(items, UNIT_MEASURES), UNIT_MEASURES)
-}
-
-/** Measures of two disjoint unit sets, added (quantiles recomputed from the merged samples). */
-export function mergedMeasuresOf(
-  parts: readonly MeasureSamples[],
-  spec: MeasureSpec,
-): ObservationMeasures {
-  return measuresOf(parts.reduce(mergeSamples, emptySamples()), spec)
 }

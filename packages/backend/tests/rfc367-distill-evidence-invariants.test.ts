@@ -4,7 +4,11 @@ import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-ex
 import { readTaskFixtures, taskFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { runDistill, type RunDistillOptions } from './helpers/memoryDistill'
+import {
+  memoryDistillQueriesFor,
+  runDistill,
+  type RunDistillOptions,
+} from './helpers/memoryDistill'
 import {
   composeNodeRunPromptOperations,
   createFileNodeRunPromptContent,
@@ -36,11 +40,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
+import type { MemoryDistillSessionView } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { rowToDistillJob } from '../src/modules/memory/application/distill/memoryDistiller'
 import { DistillerProtocolError } from '../src/modules/memory/application/distill/distillerOutput'
 import { DrizzleMemoryDistillWorkStore } from '../src/modules/memory/infrastructure/memoryDistillWorkStore'
-import { composeMemoryDistillQueries } from '../src/modules/memory/composition'
 import { DatabaseCommittedReviewArtifactReader } from '../src/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type {
@@ -206,11 +210,7 @@ describeEachProvider('RFC-367 distill evidence invariants (AC-7/AC-8/AC-10)', (h
   })
 
   const assistantTexts = (
-    tree: NonNullable<
-      Awaited<
-        ReturnType<ReturnType<typeof composeMemoryDistillQueries>['getJobSessionView']>
-      >['attempts'][number]['tree']
-    >,
+    tree: NonNullable<MemoryDistillSessionView['attempts'][number]['tree']>,
   ): string[] => tree.messages.flatMap((m) => (m.kind === 'assistant-text' ? [m.text] : []))
 
   test('AC-7: the session tab renders the exact envelope the parser consumed', async () => {
@@ -225,11 +225,7 @@ describeEachProvider('RFC-367 distill evidence invariants (AC-7/AC-8/AC-10)', (h
     const persisted = await db.select().from(memories).where(eq(memories.distillJobId, job.id))
     expect(persisted).toHaveLength(1)
 
-    const view = await composeMemoryDistillQueries(
-      db,
-      createClarifyAnswerQueries(db, taskExecutionParticipants),
-      createReviewFeedbackSourceQueries(db),
-    ).getJobSessionView(job.id)
+    const view = await memoryDistillQueriesFor(db).getJobSessionView(job.id)
     expect(view.attempts).toHaveLength(1)
     expect(view.attempts[0]!.captureFailed).toBe(false)
     const tree = view.attempts[0]!.tree
@@ -260,11 +256,7 @@ describeEachProvider('RFC-367 distill evidence invariants (AC-7/AC-8/AC-10)', (h
     expect(rows.length).toBeGreaterThan(0)
     expect(rows.some((r) => r.payload === envelope && r.kind === 'text')).toBe(true)
 
-    const view = await composeMemoryDistillQueries(
-      db,
-      createClarifyAnswerQueries(db, taskExecutionParticipants),
-      createReviewFeedbackSourceQueries(db),
-    ).getJobSessionView(job.id)
+    const view = await memoryDistillQueriesFor(db).getJobSessionView(job.id)
     const tree = view.attempts[0]!.tree
     expect(tree).not.toBeNull()
     expect(assistantTexts(tree!)).toEqual([envelope])

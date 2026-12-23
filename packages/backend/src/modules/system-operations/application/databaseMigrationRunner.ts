@@ -518,7 +518,7 @@ export function createDatabaseMigrationRunner(deps: {
       }
       await deps.source.assertUnchanged(sourceSnapshot)
       // RFC-349 —— 逐块折叠，绝不把整张表攒在内存里。原来这里把每个 chunk 都 push 进数组
-      // 再交给 `summarizeLogicalTableChunks`（它内部还要 `flatMap` 出所有行），
+      // 再一次性汇总（汇总时还要 `flatMap` 出所有行），
       // `node_run_events` 在 full 种子下是 1000 万行，托管取证跑的 daemon 因此在拷贝
       // 阶段被运行环境按内存杀掉（exit 143）。entry 的每个字段都是可折叠的累计量。
       const summary = createLogicalTableChunkSummary(table)

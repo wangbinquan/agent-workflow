@@ -2,9 +2,10 @@
 //
 // Codifies the lifecycle of a `node_runs` row as an explicit (status, event)
 // → status transition table. Every site that writes `node_runs.status` is
-// supposed to go through `transitionNodeRunStatus()` (backend) or call
-// `nextNodeRunStatus()` directly (pure / tests). Illegal transitions throw
-// at the service layer, never reach the DB.
+// supposed to go through the backend's node-run lifecycle persistence
+// (`transition` / `transitionNodeRunStatusTx`) or call `nextNodeRunStatus()`
+// directly (pure / tests). Illegal transitions throw at the service layer,
+// never reach the DB.
 //
 // New status or new event? Add it to the union here and the `switch` in
 // `nextNodeRunStatus` will fail at compile time (`never` exhaustiveness)

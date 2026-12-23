@@ -17,7 +17,7 @@ import { join, relative, resolve } from 'node:path'
 import { Hono, type Context } from 'hono'
 
 import { buildActor } from './helpers/auth/actor'
-import type { EventCenterModule } from '@/modules/event-center/composition'
+import type { EventCenterModule } from '@/modules/event-center/application/ports/eventCenterModule'
 import type { AcceptedVerifiedDelivery } from '@/modules/integration/application/acceptVerifiedWebhookDelivery'
 import type { VerifiedWebhookDeliveryInput } from '@/modules/integration/application/acceptVerifiedWebhookDelivery'
 import type { WebhookDeliveryInsertInput } from '@/modules/integration/application/ports/webhookDeliveryPersistence'
@@ -43,7 +43,6 @@ import {
 } from '@/modules/integration/composition/webhookIngress'
 import { mountWebhookDeliveryRoutes } from '@/modules/integration/inbound/http/webhookDeliveryRoutes'
 import { mountWebhookIngressRoutes } from '@/modules/integration/inbound/http/webhookIngressRoutes'
-import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { errorHandler } from '@/platform/http/errorResponse'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createSession } from './helpers/auth/sessionStore'
@@ -51,6 +50,7 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
+import { routeDeclaration } from './helpers/routeDeclarations'
 import { createUser } from './helpers/userFixture'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -918,27 +918,27 @@ describeEachProviderHttpApplication(
       expect(detail.status).toBe(404)
       expect(((await detail.json()) as { code?: string }).code).toBe('webhook-delivery-not-found')
 
-      expect(lookupRouteMeta('GET', '/api/webhook-deliveries')).toMatchObject({
+      expect(routeDeclaration('GET', '/api/webhook-deliveries')).toMatchObject({
         permissions: ['webhook-endpoints:read'],
         tokenAccess: 'allow',
       })
-      expect(lookupRouteMeta('POST', '/api/webhook-deliveries/:id/replay')).toMatchObject({
+      expect(routeDeclaration('POST', '/api/webhook-deliveries/:id/replay')).toMatchObject({
         permissions: ['webhook-endpoints:manage'],
         tokenAccess: 'never',
       })
-      expect(lookupRouteMeta('POST', '/api/webhook-endpoints')).toMatchObject({
+      expect(routeDeclaration('POST', '/api/webhook-endpoints')).toMatchObject({
         permissions: ['webhook-endpoints:manage'],
         tokenAccess: 'never',
       })
-      expect(lookupRouteMeta('GET', '/api/webhook-triggers')).toMatchObject({
+      expect(routeDeclaration('GET', '/api/webhook-triggers')).toMatchObject({
         permissions: ['event-automation-rules:read'],
         tokenAccess: 'allow',
       })
-      expect(lookupRouteMeta('POST', '/api/webhook-triggers')).toMatchObject({
+      expect(routeDeclaration('POST', '/api/webhook-triggers')).toMatchObject({
         permissions: ['event-automation-rules:create', 'tasks:execute'],
         tokenAccess: 'allow',
       })
-      const ingress = lookupRouteMeta('POST', '/webhooks/:provider/:urlToken')
+      const ingress = routeDeclaration('POST', '/webhooks/:provider/:urlToken')
       expect(ingress?.permissions).toEqual([])
       expect(ingress?.tokenAccess).toBe('allow')
       expect(ingress?.publicReason?.startsWith('code-host webhook ingress;')).toBe(true)

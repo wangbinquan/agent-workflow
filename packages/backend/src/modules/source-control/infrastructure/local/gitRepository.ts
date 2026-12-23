@@ -146,49 +146,6 @@ export async function isGitWorkTree(path: string): Promise<boolean> {
 }
 
 /**
- * Resolve a worktree's git COMMON dir (the `objects/` + `refs/` store every
- * linked worktree shares) by reading the on-disk pointers, with no subprocess.
- *
- * This synchronous helper is used in hot paths where spawning git solely to
- * resolve the common directory would be wasteful, so it reads the two files
- * git itself reads:
- *
- *   <worktree>/.git            dir  → that IS the common dir (a normal repo)
- *                              file → `gitdir: <admin dir>` (a linked worktree)
- *   <admin dir>/commondir      → path (usually relative) to the common dir
- *
- * The task shapes include a skill-fusion engine task
- * (`fusions/{id}/iter{n}/work`) and a call-workflow child of a scratch parent
- * (whose common dir carries the PARENT
- * task id) — resolved to a masked path, so every git command an agent ran in
- * its isolated worktree died with `fatal: not a git repository` (2026-08-04
- * audit; the literal form was itself the patch for the 2026-07-22 incident
- * where members declared the workspace unusable and went to work elsewhere).
- *
- * Returns null when the path is not a worktree or the pointers are unreadable —
- * callers treat that as "nothing extra to allow", never as an error.
- */
-export function resolveGitCommonDirSync(worktreePath: string): string | null {
-  try {
-    const dotGit = join(worktreePath, '.git')
-    const stats = statSync(dotGit)
-    if (stats.isDirectory()) return dotGit
-    if (!stats.isFile()) return null
-    const pointer = readFileSync(dotGit, 'utf8').trim()
-    const match = /^gitdir:\s*(.+)$/.exec(pointer)
-    if (match === null) return null
-    const adminDir = resolve(worktreePath, match[1]!.trim())
-    const commonDirFile = join(adminDir, 'commondir')
-    if (!existsSync(commonDirFile)) return adminDir
-    const commonDir = readFileSync(commonDirFile, 'utf8').trim()
-    if (commonDir === '') return adminDir
-    return resolve(adminDir, commonDir)
-  } catch {
-    return null
-  }
-}
-
-/**
  * Collapse a `git diff` failure into one actionable line. When the worktree
  * dir exists but isn't a git repo (source repo moved/deleted, `.git` removed),
  * git falls back to its `--no-index` path and writes a hundreds-of-lines usage
@@ -1748,44 +1705,11 @@ export async function gitGrepFiles(worktreePath: string, patterns: string[]): Pr
     .filter((s) => s.length > 0)
 }
 
-/**
- * RFC-083 — names of files that differ between two refs (`git diff --name-only
- * <fromRef> <toRef>`). Used by the per-node structural diff to bound the
- * changed-file set between two snapshots. Throws on git failure (e.g. a pruned
- * snapshot object) so the caller can surface a typed 'pruned' status.
- */
-export async function gitChangedFilesBetween(
-  worktreePath: string,
-  fromRef: string,
-  toRef: string,
-): Promise<string[]> {
-  const r = await runGit(worktreePath, [
-    '-c',
-    'core.quotepath=false',
-    'diff',
-    '--name-only',
-    fromRef,
-    toRef,
-    '--',
-  ])
-  if (r.exitCode !== 0) {
-    throw new DomainError(
-      'structural-diff-refs-failed',
-      `git diff --name-only ${fromRef} ${toRef} failed: ${r.stderr.trim()}`,
-      'internal',
-    )
-  }
-  return r.stdout
-    .split('\n')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
-}
-
 // ---------------------------------------------------------------------------
 // RFC-239 — typed change enumeration with rename detection.
 //
-// A SEPARATE API on purpose: `gitChangedFiles`/`gitChangedFilesBetween` return
-// `string[]` that callers (scheduler fan-out, wrapper progress) consume as
+// A SEPARATE API on purpose: `gitChangedFiles` returns a `string[]` that
+// callers (scheduler fan-out, wrapper progress) consume as
 // literal blob paths — changing their shape or letting `--find-renames` fold a
 // delete+add pair into one entry would silently change those consumers. The
 // structural-diff pipeline alone migrates to the typed entries.
@@ -2114,17 +2038,12 @@ export async function worktreeFilesChanged(
 }
 
 /**
- * RFC-098 WP-9 (audit S-11): canonical ref name pinning a node_run's
- * pre-snapshot stash commit in the (shared) source-repo object database.
- * The `{taskId}` path segment exists so the worktree GC can batch-delete
- * every ref of a task with one `for-each-ref` prefix scan
- * (`deleteSnapshotRefs` below).
+ * RFC-098 WP-9 (audit S-11): prefix of the refs that pin the pre-snapshot stash
+ * commits of a task's node runs (`{prefix}/{nodeRunId}`) in the shared
+ * source-repo object database. Runs stopped writing them with RFC-130; tasks
+ * from before still have them, and `deleteSnapshotRefs` below deletes them all
+ * with one `for-each-ref` prefix scan.
  */
-export function snapshotRefName(taskId: string, nodeRunId: string): string {
-  return `refs/agent-workflow/snapshots/${taskId}/${nodeRunId}`
-}
-
-/** Prefix under which all of a task's snapshot refs live (see snapshotRefName). */
 export function snapshotRefPrefix(taskId: string): string {
   return `refs/agent-workflow/snapshots/${taskId}`
 }
@@ -2443,7 +2362,7 @@ export function isoRefName(taskId: string, nodeRunId: string, kind: 'base' | 'no
 }
 
 /** All RFC-130 iso refs for a task (GC / cleanup glob root). */
-export function isoRefGlob(taskId: string): string {
+function isoRefGlob(taskId: string): string {
   return `refs/agent-workflow/iso/${taskId}`
 }
 
@@ -2459,38 +2378,6 @@ export function isoRefGlob(taskId: string): string {
  * see the full canonical state incl. untracked upstream outputs) and for the node
  * snapshot (a node's new files are untracked in its iso worktree).
  */
-/**
- * RFC-130 D22 — does the worktree have submodule(s) with UNCOMMITTED CONTENT (edits
- * inside a submodule's own working tree)? `snapshotFullState` captures only the
- * parent's gitlink commit for a submodule, NOT uncommitted content inside it, so
- * such edits would be SILENTLY LOST on merge-back. Callers fail loudly instead.
- * Fast path: a repo with no submodules returns false without the per-submodule scan.
- */
-export async function hasDirtySubmoduleContent(worktreePath: string): Promise<boolean> {
-  // RFC-210 AC-11/AC-12: gate on the filesystem probe FIRST. Every other
-  // submodule-aware path in the platform starts with `detectSubmodules`
-  // (`existsSync('.gitmodules')`, zero processes); this one used to spawn
-  // `submodule status --recursive` unconditionally, so a repo with no
-  // submodules — the overwhelming majority — paid one git process per call
-  // and `gitRecurseSubmodules='never'` could not reach "zero submodule argv".
-  // Keep the zero-process probe before the submodule scan. RFC-377 places
-  // the shared submodule primitives in this leaf module; policy is injected
-  // by callers that need settings or capability resolution.
-  if (!existsSync(join(worktreePath, '.gitmodules'))) return false
-  const status = await runGit(worktreePath, ['submodule', 'status', '--recursive'])
-  if (status.exitCode !== 0 || status.stdout.trim() === '') return false // no submodules
-  // Ask each submodule (recursively) for its own dirty/untracked porcelain. --quiet
-  // suppresses the "Entering '<path>'" banner, so any stdout ⟹ a dirty submodule.
-  const r = await runGit(worktreePath, [
-    'submodule',
-    'foreach',
-    '--quiet',
-    '--recursive',
-    'git status --porcelain --untracked-files=all',
-  ])
-  return r.stdout.trim() !== ''
-}
-
 export async function snapshotFullState(
   worktreePath: string,
   opts?: {
@@ -3680,7 +3567,7 @@ export async function resolveSubmodulePool(
   return existsSync(guess) ? guess : null
 }
 
-/** A submodule's state at a point in time, restorable by `rollbackSubmodule`. */
+/** A submodule's state at a point in time. */
 export interface SubSnapshot {
   /** HEAD before the platform touched anything. */
   head: string

@@ -16,7 +16,6 @@ import type { IntentJournalArtifact } from '../domain/journalArtifacts'
 import { INTENT_APPLY_DIAGNOSTICS } from '../application/journalConvergence'
 import type { Logger } from '@/platform/logging/logger'
 import type { IntentApplyArtifactLifecycle, IntentApplyRecoveryArtifact } from './intentApplyEngine'
-export type { IntentApplyRecoveryArtifact }
 
 function referencePath(ref: ContentRef, skillId: string, version: number | null): string {
   if (

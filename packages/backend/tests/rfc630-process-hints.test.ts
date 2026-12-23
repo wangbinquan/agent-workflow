@@ -21,9 +21,9 @@ import {
   observationHintOf,
   type HintFacts,
 } from '@/modules/run-observability/domain/process/hints'
-import { unitMeasuresOf } from '@/modules/run-observability/domain/process/measures'
+import { partMeasuresOf } from '@/modules/run-observability/domain/process/parts'
 import { waitShareOf } from '@/modules/run-observability/domain/process/unitSummary'
-import { factsOf, gateOf, numbersOf, unitOf } from './helpers/rfc630ProcessBuilders'
+import { NOW, factsOf, gateOf, numbersOf, unitOf } from './helpers/rfc630ProcessBuilders'
 
 const H = 3_600_000
 
@@ -102,7 +102,9 @@ describe('RFC-630 the share of waiting the hints read', () => {
     expect(waitShareOf(numbersOf([timed]))).toBe(0.6)
     const numbers = numbersOf([timed, untimed, failed])
     expect(waitShareOf(numbers)).toBe(0.6)
-    expect(waitShareOf(numbers)).toBe(observationMetricValue(unitMeasuresOf(numbers), 'waitShare'))
+    expect(waitShareOf(numbers)).toBe(
+      observationMetricValue(partMeasuresOf(numbers, [], [], NOW), 'waitShare'),
+    )
     // Without a sample there is no share.
     expect(waitShareOf(numbersOf([untimed, failed]))).toBeNull()
   })

@@ -82,11 +82,6 @@ export function mergeResolveNodeId(conflictNodeId: string, iter: number): string
   return `${MERGE_RESOLVE_NODE_PREFIX}:${conflictNodeId}:${iter}`
 }
 
-/** True if `nodeId` is a framework merge-resolve child run id. */
-export function isMergeResolveNodeId(nodeId: string): boolean {
-  return nodeId === MERGE_RESOLVE_NODE_PREFIX || nodeId.startsWith(`${MERGE_RESOLVE_NODE_PREFIX}:`)
-}
-
 // ---------------------------------------------------------------------------
 // Conflict manifest (design §6.2③ — 5 conflict classes)
 // ---------------------------------------------------------------------------
@@ -97,11 +92,7 @@ export function isMergeResolveNodeId(nodeId: string): boolean {
  * that only eyeballs the working tree cannot see them, so they MUST be surfaced
  * via the injected manifest and judged by per-path state (not marker grep).
  */
-export type {
-  MergeConflictType,
-  MergeConflictEntry,
-  MergeConflictManifest,
-} from './isolationConflict'
+export type { MergeConflictEntry, MergeConflictManifest } from './isolationConflict'
 import type {
   MergeConflictType,
   MergeConflictEntry,

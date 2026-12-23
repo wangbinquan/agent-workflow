@@ -14,7 +14,6 @@ import { join, relative, resolve } from 'node:path'
 // runtime-management's public (only the driver family read them); read their declaration sites.
 import type {
   AgentSessionCaptureRequest,
-  SystemAgentSessionSweepOutcome as RuntimeManagementSweepOutcome,
   SystemAgentSessionSweepRequest,
 } from '@/modules/runtime-management/application/ports/agentMaterialEvidence'
 import type { RuntimeSessionCaptureEvent } from '@/modules/runtime-management/application/ports/runtimeSessionCapturePersistence'
@@ -23,7 +22,6 @@ import type { NodeExecutionEventSnapshot } from '@/modules/task-execution/applic
 import type {
   SessionCaptureContext,
   SystemAgentSessionSweepContext,
-  SystemAgentSessionSweepOutcome,
 } from '@/modules/runtime-management/infrastructure/drivers/types'
 import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 
@@ -126,7 +124,7 @@ describe('RFC-465 —— 驱动侧形状由 runtime-management 合同给出', ()
     expect(text).toContain(
       'export type SystemAgentSessionSweepContext = SystemAgentSessionSweepRequest\n',
     )
-    expect(text).toContain('export type { SystemAgentSessionSweepOutcome }\n')
+
     expect(text).not.toContain('RuntimeSessionCapturePersistence')
     expect(text).not.toContain('export interface SystemAgentSessionSweepOutcome')
   })
@@ -138,7 +136,6 @@ describe('RFC-465 —— 驱动侧形状由 runtime-management 合同给出', ()
     const request: Same<Omit<SessionCaptureContext, Location>, AgentSessionCaptureRequest> = true
     const sweep: Same<SystemAgentSessionSweepContext, SystemAgentSessionSweepRequest> = true
     const sink: Same<SystemAgentSessionSweepRequest['sink'], SystemAgentEventSinkV1> = true
-    const outcome: Same<SystemAgentSessionSweepOutcome, RuntimeManagementSweepOutcome> = true
-    expect([kind, request, sweep, sink, outcome]).toEqual([true, true, true, true, true])
+    expect([kind, request, sweep, sink]).toEqual([true, true, true, true])
   })
 })

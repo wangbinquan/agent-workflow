@@ -15,9 +15,7 @@ import {
   BUNDLE_RESOURCE_TYPES,
   GRANT_RESOURCE_TYPES,
   INTENT_RESOURCE_TYPES,
-  type AclResourceType,
-  type BundleResourceType,
-  type GrantResourceType,
+  asIntentResourceType,
   type IntentResourceType,
   type Workgroup,
 } from '@agent-workflow/shared'
@@ -34,19 +32,7 @@ import {
   type TaskExecutionResourceRequest,
   type VersionedIntentResourceChangesetPlan,
 } from '../src/modules/resource-catalog/public/types'
-import { type PackageResourceKind } from '@/modules/resource-catalog/domain/resourceKinds'
-import {
-  ACL_CATALOG_KINDS,
-  CATALOG_SELECTOR_KINDS,
-  GRANT_TARGET_KINDS,
-  PACKAGE_RESOURCE_KINDS,
-  asAclCatalogKind,
-  asCatalogSelectorKind,
-  type AclCatalogKind,
-  type GrantTargetKind,
-} from '../src/modules/resource-catalog/domain/resourceKinds'
 import type { IntentResourceChangesetReceipt } from '../src/modules/resource-catalog/infrastructure/aggregateAdapters/intentApplyResourceParticipants'
-import { resourceRef } from '../src/modules/resource-catalog/domain/resourceRef'
 import type {
   SkillFileCommands,
   SkillVersionCommands,
@@ -109,9 +95,6 @@ function assertType<T extends true>(value: T): void {
   void value
 }
 
-assertType<Equal<AclCatalogKind, AclResourceType>>(true)
-assertType<Equal<GrantTargetKind, GrantResourceType>>(true)
-assertType<Equal<PackageResourceKind, BundleResourceType>>(true)
 assertType<Equal<CatalogSelectorKind, IntentResourceType>>(true)
 assertType<
   Equal<
@@ -315,19 +298,14 @@ void pluginResourceTypeProbe
 void workgroupResourceTypeProbe
 
 describe('RFC-345 T1 resource-catalog contracts', () => {
-  test('the 15/16/7/6 rosters are the shared canonical tuple objects', () => {
-    expect(ACL_CATALOG_KINDS).toBe(ACL_RESOURCE_TYPES)
-    expect(GRANT_TARGET_KINDS).toBe(GRANT_RESOURCE_TYPES)
-    expect(PACKAGE_RESOURCE_KINDS).toBe(BUNDLE_RESOURCE_TYPES)
-    expect(CATALOG_SELECTOR_KINDS).toBe(INTENT_RESOURCE_TYPES)
-
-    expect(ACL_CATALOG_KINDS).toHaveLength(15)
-    expect(GRANT_TARGET_KINDS).toHaveLength(16)
-    expect(PACKAGE_RESOURCE_KINDS).toHaveLength(7)
-    expect(CATALOG_SELECTOR_KINDS).toHaveLength(6)
-    expect(GRANT_TARGET_KINDS.at(-1)).toBe('scheduled_task')
-    expect(PACKAGE_RESOURCE_KINDS.at(-1)).toBe('capability_template')
-    expect(CATALOG_SELECTOR_KINDS).toEqual([
+  test('the rosters of shared hold 15, 16, 7 and 6 kinds', () => {
+    expect(ACL_RESOURCE_TYPES).toHaveLength(15)
+    expect(GRANT_RESOURCE_TYPES).toHaveLength(16)
+    expect(BUNDLE_RESOURCE_TYPES).toHaveLength(7)
+    expect(INTENT_RESOURCE_TYPES).toHaveLength(6)
+    expect(GRANT_RESOURCE_TYPES.at(-1)).toBe('scheduled_task')
+    expect(BUNDLE_RESOURCE_TYPES.at(-1)).toBe('capability_template')
+    expect(INTENT_RESOURCE_TYPES).toEqual([
       'agent',
       'skill',
       'mcp',
@@ -338,18 +316,10 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
   })
 
   test('cross-roster conversion only happens through named narrowings', () => {
-    expect(asAclCatalogKind('scheduled_task')).toBeNull()
-    expect(asAclCatalogKind('employee_tool')).toBe('employee_tool')
-    // RFC-359（apply 引擎合一，plan §5dw）：`asPackageResourceKind` 这个**公共面**窄化点的
-    // 唯一生产消费者是 legacy 提交路径（`legacyResourcePackageCommit.ts`），随合一退役后
-    // 它零消费者。公共面不留没人跨的窄化点——同名的内部版本仍在
-    // `domain/resourceKinds.ts`，需要时由模块内自己用。
-    expect(asCatalogSelectorKind('workgroup')).toBe('workgroup')
-    expect(asCatalogSelectorKind('capability_template')).toBeNull()
-    expect(resourceRef('scheduled_task', 'schedule-1')).toEqual({
-      kind: 'scheduled_task',
-      id: 'schedule-1',
-    })
+    // RFC-735: the one narrowing production crosses is shared's ACL type -> selector (`schemas/intentChangeset.ts`);
+    // the module's own copies of it had no caller.
+    expect(asIntentResourceType('workgroup')).toBe('workgroup')
+    expect(asIntentResourceType('capability_template')).toBeNull()
   })
 
   test('public entrypoints stay data-only and cannot grow a generic loader or writer', () => {
@@ -478,7 +448,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(composition).not.toContain('createSqliteResourceAclReadPort')
     expect(composition).toContain('export function composeProviderResourceAclOperationApplication<')
     expect(composition).not.toContain('withSqliteResourceAclMutation')
-    expect(composition).not.toContain('getAclResourceAccessRowInTx')
 
     const providerAclStart = composition.indexOf(
       'export function composeProviderResourceAclOperationApplication<',
@@ -514,8 +483,6 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'listSkills(',
       'listMcps(',
       'listPlugins(',
-      'listWorkflows(',
-      'listWorkgroups(',
       'filterVisibleRows(',
     ]) {
       expect(selector).not.toContain(duplicateLoader)
@@ -969,7 +936,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(adapter).not.toContain("from '@/services/")
     expect(dependencies).not.toContain("from '@/services/resourceAcl'")
     expect(resources).not.toContain('modules/resource-catalog/composition')
-    expect(resources).toContain('createTaskExecutionResourceSession')
+    expect(resources).toContain('export function createTaskAgentResourceSession(')
     expect(task).not.toContain('participant.loadAuthorized')
     expect(task).toContain(CLOSURE_FREEZE_BODY)
     expect(binding).toContain("from '@/modules/resource-catalog/public/participants'")
@@ -2256,8 +2223,8 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       ),
       'utf8',
     )
-    const catalogQuery = readFileSync(
-      resolve(sourceRoot, 'modules/resource-catalog/infrastructure/catalogQuery.ts'),
+    const catalogComposition = readFileSync(
+      resolve(sourceRoot, 'modules/resource-catalog/composition/providerResourceCatalog.ts'),
       'utf8',
     )
     const maintenanceWorker = readFileSync(
@@ -2376,20 +2343,13 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(authorization).toContain('export function createResourceScopeAccessParticipant')
     expect(authorization).toContain('interface ResourceScopeAccessReads')
     expect(authorization).not.toContain('trustedResourceAuthorizations')
-    expect(catalogQuery).toContain('interface ResourceCatalogQueryDependencies')
-    expect(catalogQuery).toContain("from '../public/queries'")
+    // RFC-735: what the query needs from its host is declared beside the one place that builds it.
+    expect(catalogComposition).toContain('export interface ResourceCatalogQueryFactory')
+    expect(catalogComposition).toContain("from '../public/queries'")
     for (const retiredExport of [
-      '  ACL_CATALOG_KINDS,',
-      '  CATALOG_SELECTOR_KINDS,',
-      '  GRANT_TARGET_KINDS,',
       '  type GrantTargetRef,',
       '  type ResourceSummaryRevisionByKind,',
-      '  type AclCatalogKind,',
       '  type CatalogResourceRef,',
-      '  type GrantTargetKind,',
-      '  asAclCatalogKind,',
-      '  asCatalogSelectorKind,',
-      '  resourceRef,',
       '  resourceSummaryRevisionEquals,',
     ]) {
       expect(publicTypes).not.toContain(retiredExport)

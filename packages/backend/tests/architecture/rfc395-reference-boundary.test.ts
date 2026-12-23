@@ -138,7 +138,7 @@ describe('RFC-395 F target reference boundaries', () => {
       expect(writer).toContain(`transaction.delete(${table})`)
     }
     expect(reader).toContain('orderBy(asc(agentSkillRefs.ordinal))')
-    expect(reader).not.toMatch(/decodeAgentSkillReferences|row\.(?:skills|dependsOn|mcp|plugins)\b/)
+    expect(reader).not.toMatch(/row\.(?:skills|dependsOn|mcp|plugins)\b/)
     const lookup = read(catalog + 'referenceLookup.ts')
     expect(lookup).not.toMatch(
       /\blike\s*\(|\bLIKE\b|JSON\.parse|decodeWorkflowReferenceDocument|matchesStoredAgentReference/,

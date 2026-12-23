@@ -795,20 +795,6 @@ export function contentRefOf(row: {
   return ref
 }
 
-export function inlineContentColumns(bytes: Uint8Array, mediaType: string | null = null) {
-  return contentRowColumns({
-    version: 1,
-    kind: 'inline',
-    location: { codec: 'inline', value: null },
-    bytes,
-    contentId: null,
-    contentVersion: 1,
-    sha256: sha256Hex(bytes),
-    size: bytes.byteLength,
-    mediaType,
-  })
-}
-
 /** Database bytes have no transport side effects and can join an owner's transaction. */
 export async function databaseContentColumnsInTx(
   tx: PersistenceTx,

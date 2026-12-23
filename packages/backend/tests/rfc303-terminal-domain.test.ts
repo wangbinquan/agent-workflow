@@ -1,5 +1,6 @@
 // RFC-303 domain locks: stable provider-neutral stream identity, exact-body
-// fact dedupe, absorbing merged state, and monotonic task fences.
+// fact dedupe and absorbing merged state. The task fence itself is written in
+// SQL: rfc359-w8-source-termination-conformance.
 import { describe, expect, test } from 'bun:test'
 
 import type { CodeHostEvent } from '@agent-workflow/shared'
@@ -12,13 +13,9 @@ import {
   stableMrIdentityOf,
 } from '@/modules/integration/domain/mrTerminalControl'
 import {
-  applySourceTerminationFence,
-  clearClosedSourceTerminationFence,
-  inheritSourceTerminationSnapshot,
   sourceTerminationRevivalError,
   sourceTerminationTargetDisposition,
   taskStopProjection,
-  type SourceTerminationSnapshot,
 } from '@/modules/task-execution/domain/sourceTermination'
 
 function event(overrides: Partial<CodeHostEvent> = {}): CodeHostEvent {
@@ -143,27 +140,7 @@ describe('RFC-303 integration domain', () => {
 })
 
 describe('RFC-303 task-execution domain', () => {
-  const snapshot: SourceTerminationSnapshot = {
-    binding: 'st1:x',
-    launchRevision: 2,
-    fence: null,
-    effectRevision: null,
-  }
-
-  test('target cutoff is strict, merged is monotonic, and reopen clears only closed', () => {
-    expect(applySourceTerminationFence(snapshot, 'closed', 2)).toBe(snapshot)
-    const closed = applySourceTerminationFence(snapshot, 'closed', 3)
-    expect(closed).toEqual({ ...snapshot, fence: 'closed', effectRevision: 3 })
-    const merged = applySourceTerminationFence(closed, 'merged', 4)
-    expect(merged.fence).toBe('merged')
-    expect(clearClosedSourceTerminationFence(merged, 5).fence).toBe('merged')
-    expect(clearClosedSourceTerminationFence(closed, 4).fence).toBeNull()
-  })
-
-  test('children inherit an immutable value snapshot and revival errors are stable', () => {
-    const inherited = inheritSourceTerminationSnapshot(snapshot)
-    expect(inherited).toEqual(snapshot)
-    expect(inherited).not.toBe(snapshot)
+  test('revival errors are stable', () => {
     expect(sourceTerminationRevivalError('closed')).toBe('task-source-terminal-closed')
     expect(sourceTerminationRevivalError('merged')).toBe('task-source-terminal-merged')
     expect(sourceTerminationRevivalError(null)).toBeNull()

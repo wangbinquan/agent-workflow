@@ -50,9 +50,7 @@ import {
   SKILL_MERGER_AGENT_NAME,
 } from '@/modules/resource-catalog/public/types'
 // RFC-353 T4（RFC-294 W4-E3）—— 纯判据 / 纯文本已迁进 knowledge-evolution 的 domain 层。
-// 这里只剩编排；`isValidFusionTransition` 继续从本模块再导出，既有 import 面不变
-// （consumer 在 T8 随路由与恢复入口一起切到 KE public）。
-import { isValidFusionTransition } from '@/modules/knowledge-evolution/domain/fusionStateMachine'
+// 这里只剩编排。
 import { jsonArray, rowToFusion } from '@/modules/knowledge-evolution/domain/fusionRow'
 import {
   MERGER_BODY,
@@ -67,7 +65,6 @@ import type {
   FusionPersistencePatch,
 } from './ports/fusionPersistence'
 import type { FusionPersistenceRecord } from '../domain/fusionRow'
-export { isValidFusionTransition }
 
 /**
  * 内建融合资源的身份。`resource-catalog/domain/systemResources` 是它们的单一事实源（同一份清单还喂着
@@ -92,14 +89,6 @@ export interface FusionDeps {
   /** Deterministic pre-launch failure injection for ownership regression tests. */
   beforeStartTaskHandoff?: (event: { phase: 'create' | 'reject' }) => void | Promise<void>
 }
-
-// ---------------------------------------------------------------------------
-// Fusion state machine (pure — unit-tested)
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Row mapping
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // ACL
@@ -329,7 +318,10 @@ export async function createFusion(
 const TERMINAL_TASK: ReadonlySet<string> = new Set(TERMINAL_TASK_STATUSES)
 const CANCELABLE_TASK: ReadonlySet<string> = new Set(CANCELABLE_TASK_STATUSES)
 
-/** FUSION 自身状态机的终态（与任务终态是不同枚举——fusion 无 interrupted）。 */
+/**
+ * FUSION 自身状态机的终态（与任务终态是不同枚举——fusion 无 interrupted）。`rejected` 是保留态：拒绝会带着反馈回到
+ * `running` 重跑，没有写点会写它，只为与 wire 上的枚举一致而留着。
+ */
 const FUSION_TERMINAL_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'canceled'])
 
 /** Settle a running fusion against its engine task's terminal state. */
@@ -591,7 +583,7 @@ async function claimFusionDecision(
  * `currentTaskId`. This makes every non-claim writer (reconcile write-back / fail,
  * cancel, reject's task attach) a generation-CAS keyed on (status, currentTaskId),
  * so a writer that raced a concurrent decision does NOT clobber it. Returns whether
- * it applied. dbTxSync + bun:sqlite single-writer make the read+update atomic.
+ * it applied; the persistence makes the read+update atomic.
  */
 async function casFusionStatus(
   persistence: FusionPersistence,

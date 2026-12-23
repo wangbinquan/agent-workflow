@@ -32,14 +32,12 @@ import { ulid } from 'ulid'
 import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createAtomicApplyLock } from '@/platform/atomic-apply/keyedLock'
-import {
-  decodeIntentJournalArtifacts,
-  encodeIntentJournalArtifacts,
-  type IntentJournalArtifactV1,
-} from '@/modules/intent/infrastructure/migration/intentApplyLegacyCodec'
+import { decodeIntentJournalArtifacts } from '@/modules/intent/infrastructure/migration/intentApplyLegacyCodec'
+import type { IntentJournalArtifactV1 } from '@/modules/intent/domain/journalArtifacts'
 import { createManagedSkillWithFiles } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
 import { type StagedSkillVersion } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { composeStandaloneIntentArtifacts } from './helpers/intentApply'
+import { legacyIntentJournal } from './helpers/legacyIntentJournal'
 
 const OWNER_ID = 'rfc343-intent-owner'
 
@@ -170,13 +168,11 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
   })
 
   describe('versioned journal artifact codec', () => {
-    test('round-trips the complete skill-version publish oracle', async () => {
+    test('reads the complete skill-version publish oracle back', async () => {
       const artifacts: IntentJournalArtifactV1[] = [
         { kind: 'skill-version-stage', staged: stagedFixture() },
       ]
-      const encoded = encodeIntentJournalArtifacts(artifacts)
-      expect(JSON.parse(encoded)).toMatchObject({ version: 1 })
-      expect(decodeIntentJournalArtifacts(encoded)).toEqual(artifacts)
+      expect(decodeIntentJournalArtifacts(legacyIntentJournal(artifacts))).toEqual(artifacts)
     })
 
     test('rejects malformed envelopes and the lossy legacy skill-version shape', async () => {
@@ -202,7 +198,7 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
 
     test('rejects a V1 artifact when any required publish-oracle field is removed', async () => {
       const envelope = JSON.parse(
-        encodeIntentJournalArtifacts([{ kind: 'skill-version-stage', staged: stagedFixture() }]),
+        legacyIntentJournal([{ kind: 'skill-version-stage', staged: stagedFixture() }]),
       ) as { artifacts: Array<{ staged: Record<string, unknown> }> }
       delete envelope.artifacts[0]!.staged.newHash
       expect(() => decodeIntentJournalArtifacts(JSON.stringify(envelope))).toThrow(

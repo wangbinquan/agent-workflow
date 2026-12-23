@@ -16,10 +16,8 @@ import {
   WINDOWS_INTERPRETER_CANDIDATES,
   describeInterpreterResolution,
   gitBashCandidatesFromGitPath,
-  gitBashFromGitPath,
   interpreterCandidatePaths,
 } from '@/platform/execution/local/scriptInterpreter'
-import { buildScriptPath } from '@/platform/execution/local/platformExec'
 import { SCRIPT_RESERVED_ENV_KEYS, scriptReservedEnvKeyIssue } from '@agent-workflow/shared'
 
 const win = (p: string) => p.replaceAll('/', '\\')
@@ -114,27 +112,18 @@ describe('RFC-254 T22 — interpreter resolution', () => {
   })
 
   test('the git → bash derivation is shape-checked, not string-glued', () => {
-    const dirname = (p: string): string => p.slice(0, Math.max(0, p.lastIndexOf('\\')))
-    expect(gitBashFromGitPath(win('C:/Program Files/Git/cmd/git.exe'), dirname)).toBe(
+    const bash = (git: string): string[] =>
+      interpreterCandidatePaths('bash', 'win32', 'bash', () => git)
+    expect(bash(win('C:/Program Files/Git/cmd/git.exe'))[0]).toBe(
       win('C:/Program Files/Git/bin/bash.exe'),
     )
-    expect(gitBashFromGitPath('', dirname)).toBeNull()
+    // A git that does not sit in Git for Windows' own layout yields nothing, not a path built from what is there.
+    expect(bash(win('C:/tools/git.exe'))).toEqual([])
+    expect(bash('')).toEqual([])
   })
 })
 
 describe('RFC-254 T23 — script environment', () => {
-  test('POSIX PATH is byte-for-byte the historical list', () => {
-    expect(buildScriptPath('/opt/py/bin', 'linux', undefined)).toBe(
-      '/opt/py/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
-    )
-  })
-
-  test('Windows PATH leads with the interpreter directory and joins with ;', () => {
-    const path = buildScriptPath(win('C:/Python'), 'win32', win('C:/Windows'))
-    expect(path.split(';')[0]).toBe(win('C:/Python'))
-    expect(path).toContain(win('C:/Windows/System32'))
-  })
-
   test('natural Windows profile/temp/tool keys stay authorable; product keys remain reserved', () => {
     for (const key of ['USERPROFILE', 'TEMP', 'TMP', 'APPDATA', 'PATHEXT']) {
       expect(SCRIPT_RESERVED_ENV_KEYS).not.toContain(key)

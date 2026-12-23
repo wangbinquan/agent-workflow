@@ -19,13 +19,8 @@ import { createFileReviewArtifactContent } from './local/fileReviewArtifactConte
 // 节点锁在同一轮请求（实现门 N1：分成两个顺序的延迟 import 时晚九个微任务轮次）。与 RFC-684 订正的澄清几处不同，
 // 这些模块（与 HEAD 的 `review.ts`）不在启动的静态闭包里，延迟确实推迟载入。
 
-import type { Actor } from '../application/ports/actor'
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { TaskActorRole } from '@agent-workflow/shared'
-import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'
 import type { ReviewDecisionCommandPort } from '@/modules/collaboration/application/ports/reviewDecisionCommand'
-import { createCollaborationCommandContext } from './collaborationCommandContext'
 
 export function createReviewDecisionCommand(input: {
   readonly taskExecutionParticipants: TaskExecutionParticipantBindings
@@ -92,41 +87,4 @@ export function createReviewDecisionCommand(input: {
       }
     },
   }
-}
-
-/** Legacy test bridge; production routes use the bootstrap-owned context. */
-export function createReviewDecisionCommandContext(input: {
-  readonly taskExecutionParticipants: TaskExecutionParticipantBindings
-  readonly taskRolePolicy: CollaborationTaskRolePolicy
-  readonly taskLock: HumanGateTaskLockPort
-  readonly historyRestrictions: HistoryRestrictionPort
-  readonly content?: ContentStore
-  readonly reviewArtifacts?: ReviewArtifactSelection
-  readonly upstreamAgents: ReviewUpstreamAgentPort
-  readonly db: DbClient
-  readonly appHome: string
-  readonly actor: Actor
-  readonly authorRole: TaskActorRole
-}): CollaborationCommandContext<'reviewDecisions'> {
-  return createCollaborationCommandContext({
-    taskExecutionParticipants: input.taskExecutionParticipants,
-    taskRolePolicy: input.taskRolePolicy,
-    taskLock: input.taskLock,
-    historyRestrictions: input.historyRestrictions,
-    content: input.content,
-    reviewArtifacts: input.reviewArtifacts,
-    db: input.db,
-    appHome: input.appHome,
-    reviewDecisions: createReviewDecisionCommand({
-      taskExecutionParticipants: input.taskExecutionParticipants,
-      db: input.db,
-      appHome: input.appHome,
-      taskRolePolicy: input.taskRolePolicy,
-      taskLock: input.taskLock,
-      historyRestrictions: input.historyRestrictions,
-      content: input.content,
-      reviewArtifacts: input.reviewArtifacts,
-      upstreamAgents: input.upstreamAgents,
-    }),
-  })
 }

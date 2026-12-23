@@ -1,14 +1,14 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 // Real-model acceptance found a designer result masking the later clarified result.
-// Exercise the production read model and execution core, including persisted generations.
+// Exercise the production read model and execution port, including persisted generations.
 import { nodeRunFixture, nodeRunOutputFixture, taskFixture, workflowFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
 import {
   composeDatabaseDigitalEmployeeExecutionPorts,
-  composeDigitalEmployeeExecutionCore,
   type DigitalEmployeeExecutionDependencies,
 } from '@/modules/task-execution/composition/digitalEmployeeExecution'
+import { digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 
@@ -89,7 +89,7 @@ describeEachProvider('RFC-396 workflow result belongs to the task output', (harn
             ]),
       ])
       const validated: (string | null)[] = []
-      const core = composeDigitalEmployeeExecutionCore({
+      const execution = digitalEmployeeExecution(harness.db, {
         ...composeDatabaseDigitalEmployeeExecutionPorts(harness.db),
         ...composeDigitalEmployeeTestTasks(
           harness.db,
@@ -103,7 +103,7 @@ describeEachProvider('RFC-396 workflow result belongs to the task output', (harn
           },
         },
       } as DigitalEmployeeExecutionDependencies)
-      const result = await core.inspect('task')
+      const result = await execution.inspect('task')
       if (terminal === 'done') {
         expect(result).toMatchObject({ kind: 'completed', outputJson: 'final clarified result' })
         expect(validated).toEqual(['final clarified result'])

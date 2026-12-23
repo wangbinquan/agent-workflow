@@ -10,7 +10,6 @@
 // 每一步都只经 provider 中立端口：`TaskExecutionRecoveryPersistence`（prepare / finalize）、
 // `TaskRecoveryOperations`（孤儿快照与 CAS）、`RuntimeSessionLeaseOperations`。provider 只在 bootstrap 选。
 
-import { sha256Hex } from '@/platform/contracts/hash'
 import { runBootExecutionRecovery } from '../application/bootExecutionRecovery'
 import type {
   BootExecutionRecoveryFactory,
@@ -24,23 +23,10 @@ import { createExclusiveDaemonLockProof, type ExclusiveDaemonLockProof } from '.
 // `task-delete-recovery` boot step from here, next to the execution recovery it follows.
 export { recoverInterruptedTaskDeletes } from '../infrastructure/taskDeleteRecovery'
 
-/** 单实例锁 + 本代 daemon 世代铸成的独占证明——successor 恢复的唯一权威来源。 */
-export function createDaemonLockProof(input: {
-  readonly lockPath: string
-  readonly lockPid: number
-  readonly daemonGeneration: string
-  readonly now?: number
-}): ExclusiveDaemonLockProof {
-  return createExclusiveDaemonLockProof({
-    daemonGeneration: input.daemonGeneration,
-    acquiredAt: input.now ?? Date.now(),
-    lockReceiptDigest: sha256Hex(
-      `${input.lockPath}\u0000${input.lockPid}\u0000${input.daemonGeneration}`,
-    ),
-  })
-}
-
-/** Bootstrap consumes an opaque acquired host receipt; native PID facts stay in its adapter. */
+/**
+ * 单实例锁 + 本代 daemon 世代铸成的独占证明——successor 恢复的唯一权威来源。
+ * Bootstrap consumes an opaque acquired host receipt; native PID facts stay in its adapter.
+ */
 export function createDaemonRecoveryAuthorityProof(input: {
   readonly daemonGeneration: string
   readonly acquiredAt: number

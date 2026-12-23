@@ -1410,40 +1410,6 @@ export class IntentSqlPersistence implements IntentPersistence {
     })
   }
 
-  async insertUserTurn(input: {
-    readonly ownerUserId: string
-    readonly sessionId: string
-    readonly turn: IntentTurnRecord
-  }): Promise<{ readonly turnId: string; readonly seq: number }> {
-    const persistenceDb = this.database
-
-    return await this.runner.transaction(function* () {
-      const session = yield* loadSession(persistenceDb, input.sessionId)
-      if (session === null) {
-        throw new NotFoundError(
-          'intent-session-not-found',
-          `intent session '${input.sessionId}' not found`,
-        )
-      }
-      assertWritable(session, input.ownerUserId)
-      if (session.inFlightTurnId !== null) {
-        throw new ConflictError('intent-turn-in-flight', 'a generation turn is already running')
-      }
-      yield* assertNoUnsettledApply(persistenceDb, input.sessionId)
-      const seq = session.turnSeq + 1
-      yield* mutation(
-        turnInsert(persistenceDb, { ...input.turn, seq, contextRevision: session.contextRevision }),
-      )
-      const { intentSessions } = tablesOf(persistenceDb)
-      yield* mutation(sql`
-        UPDATE ${intentSessions} SET ${columnIdentifier(intentSessions.turnSeq)} = ${seq},
-          ${columnIdentifier(intentSessions.updatedAt)} = ${input.turn.createdAt}
-        WHERE ${intentSessions.id} = ${input.sessionId}
-      `)
-      return { turnId: input.turn.id, seq }
-    })
-  }
-
   async commitMountSuggestionDecision(input: {
     readonly ownerUserId: string
     readonly sessionId: string

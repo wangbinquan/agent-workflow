@@ -1,31 +1,7 @@
 import { NODE_KIND, type NodeKind } from '@agent-workflow/shared'
 import type { NodeExecutor, NodeExecutorMap } from './nodeExecutor'
 
-export type NodeExecutorSpecMap = {
-  readonly [K in NodeKind]: Readonly<{ kind: K }>
-}
-
-/**
- * Closed production inventory. It describes which executor entries must be
- * supplied; composition binds the implementations and cannot register extras.
- */
-export const NODE_EXECUTOR_SPECS = Object.freeze({
-  'agent-single': Object.freeze({ kind: 'agent-single' }),
-  input: Object.freeze({ kind: 'input' }),
-  output: Object.freeze({ kind: 'output' }),
-  'wrapper-git': Object.freeze({ kind: 'wrapper-git' }),
-  'wrapper-loop': Object.freeze({ kind: 'wrapper-loop' }),
-  'wrapper-fanout': Object.freeze({ kind: 'wrapper-fanout' }),
-  review: Object.freeze({ kind: 'review' }),
-  clarify: Object.freeze({ kind: 'clarify' }),
-  'clarify-cross-agent': Object.freeze({ kind: 'clarify-cross-agent' }),
-  'call-workflow': Object.freeze({ kind: 'call-workflow' }),
-  'call-workgroup': Object.freeze({ kind: 'call-workgroup' }),
-  script: Object.freeze({ kind: 'script' }),
-  'code-host-call': Object.freeze({ kind: 'code-host-call' }),
-  'code-round': Object.freeze({ kind: 'code-round' }),
-}) satisfies NodeExecutorSpecMap
-
+/** Every node kind has exactly its executor: composition binds the implementations and cannot leave out or add one. */
 function assertClosedRegistry(executors: Readonly<NodeExecutorMap>): void {
   const actual = Object.keys(executors).sort()
   const expected = [...NODE_KIND].sort()

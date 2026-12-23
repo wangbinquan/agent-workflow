@@ -19,19 +19,6 @@ export function buildSystemMessage(input: WorkgroupSystemTemplate): BuiltWorkgro
   }
 }
 
-export function parseStoredSystemTemplate(
-  key: string | null,
-  paramsJson: string | null,
-): WorkgroupSystemTemplate | null {
-  if (key === null || paramsJson === null) return null
-  try {
-    const parsed = WorkgroupSystemTemplateSchema.safeParse({ key, params: JSON.parse(paramsJson) })
-    return parsed.success ? parsed.data : null
-  } catch {
-    return null
-  }
-}
-
 function renderEnglishFallback(template: WorkgroupSystemTemplate): string {
   switch (template.key) {
     case 'assignmentAgentUnresolvable':

@@ -12,10 +12,7 @@ export type {
   NormalizedEvent,
   SystemEventObservation,
 } from '../../application/ports/agentObservations'
-export type {
-  DeclarationFace,
-  RuntimeDriverCapabilities,
-} from '../../application/ports/agentProtocol'
+export type { DeclarationFace } from '../../application/ports/agentProtocol'
 
 import type { RuntimeUsageMeter, RuntimeUsageMeterInput } from '../../domain/usageMeter'
 import type {
@@ -23,9 +20,6 @@ import type {
   SystemAgentSessionSweepOutcome,
   SystemAgentSessionSweepRequest,
 } from '../../application/ports/agentMaterialEvidence'
-// RFC-465 (RFC-294 W9-D): the capture request and the system-agent sweep contract are runtime-management's
-// (application/ports/agentMaterialEvidence); the driver context below adds the native location fields.
-export type { SystemAgentSessionSweepOutcome }
 // RFC-111 PR-A — runtime abstraction types.
 //
 // The platform drives one agent CLI per node_run. Today that CLI is opencode,
@@ -45,13 +39,7 @@ export type { SystemAgentSessionSweepOutcome }
 // compile-time module (no runtime edge into db/log/shared).
 
 import type { Logger } from '@/platform/logging/logger'
-import type {
-  Agent,
-  FaceSupport,
-  InventorySnapshot,
-  Mcp,
-  RuntimeConfigDirProfile,
-} from '@agent-workflow/shared'
+import type { Agent, InventorySnapshot, Mcp, RuntimeConfigDirProfile } from '@agent-workflow/shared'
 import type { LivePollOptions, LivePollerHandle } from './opencode/subagentLiveCapture'
 // Type-only (erased at runtime): runtimeRegistry value-imports runtime/index,
 // so a VALUE import here would close a module-init cycle. RuntimeProfile is the
@@ -113,15 +101,6 @@ export interface ResolvedSkill extends NativeSkillContent {
 export interface RuntimeBinaryConfig {
   opencodePath?: string | null
   claudeCodePath?: string | null
-}
-
-/** Running per-run token totals (mirrors RunResult['tokenUsage']). */
-export interface RuntimeTokenUsage {
-  input: number
-  output: number
-  cacheCreate: number
-  cacheRead: number
-  total: number
 }
 
 /**
@@ -532,16 +511,6 @@ export interface BusinessNodeSpawnContext {
  * `buildBusinessSpawn` + optional `readInventory?`/`startLiveCapture?` land in
  * later RFC-143 PRs; this interface reflects PR-1's surface.
  */
-
-/**
- * RFC-297 T1 — the authoritative definition moved to shared so the frontend can
- * pick columns off a driver's declaration; re-exported here so every existing
- * import site of the driver types keeps resolving. Semantics are
- * unchanged: supported = the runtime has this face and it can be observed;
- * unsupported = the runtime has no such concept (e.g. claude × plugin);
- * unobservable = injected, but no observation channel (e.g. opencode × plugin).
- */
-export type { FaceSupport }
 
 export interface RuntimeDriver {
   readonly kind: RuntimeKind

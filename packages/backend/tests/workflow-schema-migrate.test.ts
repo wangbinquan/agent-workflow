@@ -3,19 +3,19 @@
 // both upgraded on read to v3.
 //
 // Contract:
-//   - GET path: rowToWorkflow → migrateDefinitionToLatest. Old docs come back
-//     as the latest version in-memory; the on-disk row is not modified until
-//     the next PUT.
-//   - POST / PUT paths: normalize via migrateDefinitionToLatest before
+//   - GET path: the stored row decoder → migrateWorkflowDefinitionToLatest. Old
+//     docs come back as the latest version in-memory; the on-disk row is not
+//     modified until the next PUT.
+//   - POST / PUT paths: normalize via migrateWorkflowDefinitionToLatest before
 //     storing, so new writes always land at the latest version.
 //   - Pure helper: idempotent (latest → latest is identity).
 //
-// If this goes red, check packages/backend/src/modules/resource-catalog/infrastructure/legacy/workflow.ts and
-// packages/shared/src/schemas/workflow.ts in lock-step.
+// If this goes red, check packages/backend/src/modules/resource-catalog/infrastructure/workflowPersistence.ts and
+// packages/shared/src/workflowMigration.ts in lock-step.
 
 import { readWorkflowFixtures, workflowFixture } from './helpers/model'
 import type { Workflow, WorkflowDefinition } from '@agent-workflow/shared'
-import { WORKFLOW_SCHEMA_VERSION } from '@agent-workflow/shared'
+import { migrateWorkflowDefinitionToLatest, WORKFLOW_SCHEMA_VERSION } from '@agent-workflow/shared'
 import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 import { mkdtempSync } from 'node:fs'
 import { removeTempDirSync } from './fixtures/tempDir'
@@ -24,13 +24,10 @@ import { join } from 'node:path'
 import { openDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { ulid } from 'ulid'
-import {
-  getWorkflow,
-  migrateDefinitionToLatest,
-} from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import { createWorkflow, updateWorkflow } from './helpers/model/resourceWrites'
 
-describe('migrateDefinitionToLatest pure helper', () => {
+describe('migrateWorkflowDefinitionToLatest pure helper', () => {
   test('v1 walks up to the latest version, preserving shape', () => {
     const v1: WorkflowDefinition = {
       $schema_version: 1,
@@ -38,7 +35,7 @@ describe('migrateDefinitionToLatest pure helper', () => {
       nodes: [{ id: 'in_1', kind: 'input', inputKey: 'topic' }],
       edges: [],
     }
-    const out = migrateDefinitionToLatest(v1)
+    const out = migrateWorkflowDefinitionToLatest(v1)
     // RFC-023 bumped the latest to 3; RFC-056 bumped again to 4. Intermediate
     // versions (v2, v3) are invisible to callers — the walk runs through them.
     expect(out.$schema_version).toBe(WORKFLOW_SCHEMA_VERSION)
@@ -54,7 +51,7 @@ describe('migrateDefinitionToLatest pure helper', () => {
       nodes: [],
       edges: [],
     }
-    const out = migrateDefinitionToLatest(latest)
+    const out = migrateWorkflowDefinitionToLatest(latest)
     expect(out.$schema_version).toBe(WORKFLOW_SCHEMA_VERSION)
     expect(out.inputs).toEqual(latest.inputs)
     expect(out.nodes).toEqual(latest.nodes)
@@ -68,7 +65,7 @@ describe('migrateDefinitionToLatest pure helper', () => {
       nodes: [],
       edges: [],
     }
-    const out = migrateDefinitionToLatest(v1)
+    const out = migrateWorkflowDefinitionToLatest(v1)
     expect(v1.$schema_version).toBe(1) // original untouched
     expect(out.$schema_version).toBe(WORKFLOW_SCHEMA_VERSION)
     expect(out).not.toBe(v1)

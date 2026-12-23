@@ -1,14 +1,8 @@
 // RFC-395 I-a: stable epoch-1 contract API; the schema registry is supplied by callers.
 import type { LogicalSchemaContract, OwnerContext } from './schema/contractTypes'
 export {
-  RFC349_SOURCE_TABLES,
-  RFC349_ARCHIVE_THEN_OMIT_TABLES,
-  DATABASE_PROVIDERS,
   type DatabaseProvider,
-  type OwnerContext,
-  type LogicalCodec,
   type LogicalColumnContract,
-  type LogicalIndexContract,
   type LogicalTableContract,
   type LogicalSchemaContract,
 } from './schema/contractTypes'

@@ -16,9 +16,9 @@
 // Produces a ndjson file whose first line is a magic recording header
 // `{"__recording__":{...}}` followed by one JSON line per opencode stdout
 // event. The parser-guard test ingests this file and replays the lines
-// through `accumulateTokens` / `extractTextFromEvent` / `inferEventKind`
-// (from runner.ts) and `extractLastEnvelope` / `parseEnvelope` (from
-// envelope.ts) to assert the protocol shape still parses cleanly.
+// through `parseEvent` / `extractTextFromEvent` / `inferEventKind` (the
+// opencode driver's events.ts) and `extractLastEnvelope` / `parseEnvelope`
+// (from envelope.ts) to assert the protocol shape still parses cleanly.
 //
 // CI does NOT run this script — fixtures are committed pre-built. Maintainers
 // only re-run it when bumping the pinned opencode version, and the resulting

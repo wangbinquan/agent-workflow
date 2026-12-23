@@ -202,7 +202,7 @@ describe('RFC-292 trigger namespace source locks', () => {
     const sharedTaskProjection = sliceBetween(
       shared,
       'async function taskProjection(',
-      '\nexport async function loadTaskProjection(',
+      '\nexport async function loadTask(',
     )
     const sharedSummaryProjection = sliceBetween(
       shared,

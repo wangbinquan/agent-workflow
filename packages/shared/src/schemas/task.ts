@@ -1373,7 +1373,7 @@ export const NodeRunSchema = z.object({
   /**
    * RFC-046: post-budget-clip snapshot of the approved memories injected into
    * this agent run's inline prompt (the `## Learned context` block produced
-   * by `formatMemoryBlock`). NULL for pre-RFC-046 rows, for non-agent kinds
+   * by `formatMemoryBlockWithSnapshot`). NULL for pre-RFC-046 rows, for non-agent kinds
    * that never call inject (input/output/wrapper/review/clarify), and for
    * runs where every scope returned zero memories (block was null — the
    * prompt was byte-for-byte unchanged). For envelope-followup retries

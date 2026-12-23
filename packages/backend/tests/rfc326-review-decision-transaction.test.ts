@@ -13,7 +13,7 @@ import { withO2Closure } from './helpers/o2Closure'
 // WHY THIS FILE EXISTS (regression intent):
 //   - AC-17: every persisted review write of a decision — archive, batch
 //     comments / selections, outputs, status CAS, re-run mints, upstream
-//     cancels — lands inside exactly one `dbTxSync` (the statement recorder
+//     cancels — lands inside exactly one transaction (the statement recorder
 //     sees ONE write `BEGIN` / `COMMIT`; split-table reads may use read-only
 //     snapshot transactions). The distill row is a separate write
 //     AFTER the commit and its failure never touches the decision (N10 / P14).

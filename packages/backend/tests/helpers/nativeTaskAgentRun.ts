@@ -17,21 +17,18 @@ import { detectPluginLoadFailure } from '@/modules/runtime-management/infrastruc
 import {
   composeNodeRunPromptOperations,
   createFileNodeRunPromptContent,
-  requireNodeRunPromptOperations,
 } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { requireNodeRunPromptOperations } from '@/modules/task-execution/application/nodeRunPrompt'
 import {
   composePortArtifactOperations,
   createFilePortArtifactContent,
-  requirePortArtifactOperations,
 } from '@/modules/task-execution/composition/portArtifacts'
 import { resolveNativePortContentDetailed } from '@/modules/task-execution/infrastructure/local/filePortOutputValidation'
 import { bindNativeAgentInvocation } from '@/modules/task-execution/infrastructure/local/agentInvocation'
 import type { NativeMaterialDefinitions } from '@/modules/task-execution/infrastructure/local/nativeRunFamilyProviders'
 import { bindNativeAgentWorkspaceGitControlObservation } from '@/modules/source-control/composition/agentWorkspaceGitControl'
-import {
-  bindNativeAgentMaterialWorkspace,
-  getRuntimeDriver,
-} from '@/modules/runtime-management/infrastructure/drivers'
+import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
+import { bindNativeAgentMaterialWorkspace } from '@/modules/runtime-management/infrastructure/local/agentMaterialWorkspace'
 import type { AgentSpawnPlan } from '@/modules/runtime-management/infrastructure/drivers/types'
 import { resolveBoundaryMounts } from '@/modules/source-control/domain/taskAgentMounts'
 
@@ -66,11 +63,10 @@ export function bindNativeTaskAgentRunPurpose(
       return operations
     },
     get portArtifacts() {
-      const operations =
+      return (
         opts.portArtifacts ??
         composePortArtifactOperations(createFilePortArtifactContent(opts.appHome))
-      requirePortArtifactOperations(operations)
-      return operations
+      )
     },
     get workspace() {
       materialWorkspace = bindNativeAgentMaterialWorkspace({

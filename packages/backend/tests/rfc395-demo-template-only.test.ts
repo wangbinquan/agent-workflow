@@ -4,11 +4,13 @@ import { eq } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { composeCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/composition/capabilityTemplateDemoSeed'
 import { createCapabilityTemplateDemoSeedParticipant } from '@/modules/development-automation/application/capability-templates/demoSeed'
-import { seedDemoContent, DEMO_TEMPLATE_ID } from '@/bootstrap/demoSeed'
+import { seedDemoContent } from '@/bootstrap/demoSeed'
 import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
 import { describeEachProvider } from './helpers/eachProvider'
 import { seedCodeHistoryRows, historyFixtureReader } from './helpers/legacyCapabilitySeed'
 
+/** The id users find the demo template by; the seed participant owns it. */
+const DEMO_TEMPLATE_ID = 'aw-demo-template-mr-review'
 const expected = {
   capabilityTemplateId: DEMO_TEMPLATE_ID,
   workItemId: null,

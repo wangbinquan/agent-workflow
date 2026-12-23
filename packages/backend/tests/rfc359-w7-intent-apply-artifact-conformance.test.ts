@@ -39,11 +39,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 
-import {
-  decodeIntentJournalArtifacts,
-  encodeIntentJournalArtifacts,
-  type IntentJournalArtifact,
-} from '@/modules/intent/infrastructure/migration/intentApplyLegacyCodec'
+import { decodeIntentJournalArtifacts } from '@/modules/intent/infrastructure/migration/intentApplyLegacyCodec'
+import type { IntentJournalArtifact } from '@/modules/intent/domain/journalArtifacts'
 import {
   createIntentApplyArtifactLifecycle,
   decodeIntentApplyRecoveryArtifacts,
@@ -54,6 +51,7 @@ import type {
 } from '@/modules/intent/ports/skillArtifactCompensation'
 import type { Logger } from '@/platform/logging/logger'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
+import { legacyIntentJournal } from './helpers/legacyIntentJournal'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 夹具
@@ -402,7 +400,7 @@ function legacySkillVersionStageArtifact(): IntentJournalArtifact {
 function convertedVersion() {
   return decodeIntentApplyRecoveryArtifacts(
     reencodeIntentApplyArtifacts(
-      encodeIntentJournalArtifacts([
+      legacyIntentJournal([
         legacySkillVersionStageArtifact() as Exclude<
           IntentJournalArtifact,
           { kind: 'legacy-plugin-install-untracked' }
@@ -447,15 +445,13 @@ test('工件词汇 ②：现行词汇的 skill-version-stage 被旧解码器判�
 })
 
 test('工件词汇 ③：旧信封经 converter 升级后可恢复，旧解码器仍拒绝新形状', () => {
-  const sqliteEnvelope = encodeIntentJournalArtifacts([
+  const sqliteEnvelope = legacyIntentJournal([
     { kind: 'plugin-install', pluginId: 'p', generationId: 'g', generationDir: '/tmp/g' },
   ])
+  // 反向（现行引擎写的裸数组进旧解码器）见词汇 ①/②：一条都过不去。
   expect(decodeIntentApplyRecoveryArtifacts(reencodeIntentApplyArtifacts(sqliteEnvelope))).toEqual([
     { kind: 'plugin-install', pluginId: 'p', generationId: 'g', generationDir: '/tmp/g' },
   ])
-  // 反向：现行引擎写的是**裸数组**，旧解码器把裸数组当 pre-v1 处理，
-  // 于是现行形状在那条路径上一条都过不去（见词汇 ①/②）。
-  expect(JSON.parse(sqliteEnvelope)).toHaveProperty('version', 1)
 })
 
 test('工件词汇 ④：**裸数组**里的 skill-version-stage 是 pre-v1 残骸，解码器明确拒收', () => {

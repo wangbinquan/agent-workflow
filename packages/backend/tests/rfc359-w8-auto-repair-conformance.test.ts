@@ -35,7 +35,7 @@ import {
   createProviderTaskExecutionModule,
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
-import { createDaemonLockProof } from '@/modules/task-execution/composition/bootRecovery'
+import { createDaemonRecoveryAuthorityProof } from '@/modules/task-execution/composition/bootRecovery'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createTaskLifecycleAutoRepairCommand } from '@/modules/task-execution/composition/taskLifecycleRepair'
 import { createTaskRepairOperations } from '@/modules/task-execution/application/taskRepair'
@@ -464,11 +464,10 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
     // and hide the historical S4 refusal of an already-revoked predecessor.
     expect(
       await persistence.recovery.prepare({
-        lockProof: createDaemonLockProof({
-          lockPath: '/tmp/aw-s4.lock',
-          lockPid: process.pid,
+        lockProof: createDaemonRecoveryAuthorityProof({
           daemonGeneration: `s4-new-${ulid()}`,
-          now: NOW,
+          acquiredAt: NOW,
+          receiptDigest: 'startup-lease-receipt',
         }),
         now: NOW,
       }),

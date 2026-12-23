@@ -218,9 +218,7 @@ export type {
 export type {
   RepositoryGitOptions,
   RepositoryGitOutcome,
-  RepositoryGitWorkspaceBinding,
   RepositoryGitWorkspaceFactory,
-  RepositoryGitWorkspaceScope,
   SubmoduleEntry,
 } from '../application/ports/repositoryGitWorkspace'
 

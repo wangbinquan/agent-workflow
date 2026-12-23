@@ -41,7 +41,6 @@ const EVENT_CENTER = join(SRC, 'modules', 'event-center', 'composition.ts')
 const REQUIRED: readonly (readonly [string, string, readonly string[]])[] = [
   [DIGITAL_EMPLOYEE, 'DigitalEmployeeCompositionOptions', ['inputArtifacts', 'programArtifacts']],
   [DIGITAL_EMPLOYEE, 'ComposeDigitalEmployeeOptions', ['writerCutover']],
-  [DIGITAL_EMPLOYEE, 'ComposePostgresqlDigitalEmployeeOptions', ['writerCutover']],
   [EVENT_CENTER, 'ComposeEventCenterOptions', ['observer', 'customObserverPrograms']],
 ]
 

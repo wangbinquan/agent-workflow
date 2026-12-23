@@ -2,10 +2,8 @@
 // preserve attribution-before-config ordering, and retain lifecycle fallback.
 import { describe, expect, test } from 'bun:test'
 import { createWebhookTerminalWorkspacePrunePolicy } from '@/modules/integration/application/terminalWorkspaceCleanup'
-import {
-  resolveTerminalWorkspacePruneDecision,
-  type TerminalWorkspacePruneCandidate,
-} from '@/modules/task-execution/infrastructure/terminalWorkspacePrune'
+import { resolveTerminalWorkspacePruneDecision } from '@/modules/task-execution/infrastructure/terminalWorkspacePrune'
+import type { TerminalWorkspacePruneCandidate } from '@/modules/task-execution/domain/terminalWorkspacePrune'
 
 function deferred<T>() {
   let resolve!: (value: T) => void

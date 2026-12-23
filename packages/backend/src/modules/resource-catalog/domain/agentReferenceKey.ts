@@ -5,24 +5,6 @@ export function encodeAgentSkillReferenceKey(ref: AgentSkillRef): string {
   return JSON.stringify(['ar1', ref.kind, ref.kind === 'managed' ? ref.skillId : ref.name])
 }
 
-export function decodeAgentSkillReferenceKey(key: string): AgentSkillRef {
-  const value: unknown = JSON.parse(key)
-  if (
-    !Array.isArray(value) ||
-    value.length !== 3 ||
-    value[0] !== 'ar1' ||
-    (value[1] !== 'managed' && value[1] !== 'project') ||
-    typeof value[2] !== 'string'
-  )
-    throw new Error('agent-reference-key-invalid')
-  const ref: AgentSkillRef =
-    value[1] === 'managed'
-      ? { kind: 'managed', skillId: value[2] }
-      : { kind: 'project', name: value[2] }
-  if (encodeAgentSkillReferenceKey(ref) !== key) throw new Error('agent-reference-key-noncanonical')
-  return ref
-}
-
 /**
  * RFC-401 design §2.4 —— agent 四个引用字段在共同写入层去重：`dependsOn` / `mcp` / `plugins` 按 id，`skills` 按
  * （kind, skillId / name），保留第一次出现的位置，其余按输入顺序。重复引用在运行时没有含义；此前三条入口各不相同

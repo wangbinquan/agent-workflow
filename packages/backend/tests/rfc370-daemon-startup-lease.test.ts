@@ -10,8 +10,8 @@ import {
   readDaemonStartupRecoveryAuthority,
   runDaemonStartupWithLease,
   type DaemonStartupLease,
-  type DaemonStartupLeasePort,
 } from '../src/modules/system-operations/composition'
+import type { DaemonStartupLeasePort } from '../src/modules/system-operations/application/ports/daemonStartupLease'
 import { acquireDaemonStartupLease } from '../src/modules/system-operations/application/daemonStartupLease'
 import { createDaemonRecoveryAuthorityProof } from '../src/modules/task-execution/composition/bootRecovery'
 

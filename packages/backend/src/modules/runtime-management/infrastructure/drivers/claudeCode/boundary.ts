@@ -100,10 +100,6 @@ export interface ClaudeBoundaryRender {
   unexpressibleDirs: string[]
 }
 
-export function composeClaudeBoundarySettings(ctx: ClaudeBoundaryCtx): ClaudeBoundarySettings {
-  return renderClaudeBoundary(ctx).settings
-}
-
 export function renderClaudeBoundary(ctx: ClaudeBoundaryCtx): ClaudeBoundaryRender {
   const allowWrite = dedupeNonEmpty([
     ...ctx.taskMounts,

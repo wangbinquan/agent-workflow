@@ -77,7 +77,7 @@ describe('RFC-313 源码层锁', () => {
     expect(occurrences(nodeMechanics, 'retryAttemptCap(followupBudget, restartBudget)')).toBe(1)
     const platform = read(BACKEND_SRC, 'platform', 'contracts', 'retryAttemptCap.ts')
     expect(occurrences(platform, 'export function retryAttemptCap(')).toBe(1)
-    expect(occurrences(platform, 'export function retryAttemptCapFromPolicy(')).toBe(1)
+    expect(occurrences(platform, 'export function ')).toBe(1)
     expect(occurrences(platform, '(1 + normalizeBudget(followupBudget)) *')).toBe(1)
     // 公式必须只在 platform contract；node mechanics 里再出现就是复制了单源。
     expect(nodeMechanics).not.toContain('(1 + followupBudget) * (1 + restartBudget)')

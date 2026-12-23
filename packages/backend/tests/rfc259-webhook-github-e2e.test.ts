@@ -19,10 +19,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createUser } from './helpers/userFixture'
 import { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
-import {
-  createWebhookDispatcher,
-  renderedLaunchPayload,
-} from '../src/modules/integration/application/webhookDispatch'
+import { createWebhookDispatcher } from '../src/modules/integration/application/webhookDispatch'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
 import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
@@ -112,10 +109,11 @@ async function seedFixture(providerHarness: ProviderHarness) {
     getDefaultRuntime: async () => null,
     launch: async (actor, rendered, invoker) => {
       if (invoker.type !== 'event') throw new Error('bad invoker')
+      if (rendered.kind === 'digital-employee') throw new Error('expected a task launch')
       const taskId = ulid()
       await taskFixture(db, {
         id: taskId,
-        name: (renderedLaunchPayload(rendered) as never as { name: string }).name,
+        name: rendered.payload.name,
         workflowId,
         workflowSnapshot: '{}',
         repoPath: '/repo',

@@ -7,20 +7,24 @@ import {
   composeIntentApplyArtifactLifecycle,
   composeIntentApplyOperations,
   composeLocalIntentArtifactContent,
-  type ApplyIntentFaults,
 } from '../../src/modules/intent/composition/apply'
 import type { IntentArtifactContentPort } from '../../src/modules/intent/application/ports/intentArtifactContent'
-import type { IntentApplyEngine } from '../../src/modules/intent/infrastructure/intentApplyEngine'
+import type {
+  IntentApplyEngine,
+  ApplyIntentFaults,
+} from '../../src/modules/intent/infrastructure/intentApplyEngine'
 import type { LegacyIntentSkillArtifactCompat } from '../../src/modules/intent/ports/skillArtifactCompensation'
 import type { ResourceCatalogAclIdentityReadPort } from '../../src/modules/resource-catalog/application/ports/providerResourceCatalogPersistence'
 import {
   composeIntentApplyResourceBinding,
   composeLegacyIntentSkillArtifactCompat,
   composePostgresqlSkillArtifactCompensation,
-  createFileIntentPluginArtifactOwner,
-  createFileIntentSkillArtifactOwner,
   createSkillContentLocationQuery,
 } from '../../src/modules/resource-catalog/composition/intentApply'
+import {
+  createFileIntentPluginArtifactOwner,
+  createFileIntentSkillArtifactOwner,
+} from '../../src/modules/resource-catalog/infrastructure/local/fileIntentApplyArtifactOwners'
 import { createMcpTransactionLifecycle } from '../../src/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createResourceCatalogAclIdentityReadPort } from '../../src/modules/resource-catalog/infrastructure/aclReadRepository'
 import type {

@@ -2,10 +2,9 @@
 //
 // Locks: every managed-skill write funnels through commitSkillVersion (a v1 on
 // create, v+1 on each real edit, empty-write short-circuit), full history is
-// browsable + diffable, restore is forward-only, legacy skills lazily backfill
-// to v1, and the live-files reconciler self-heals a stale files/. The pure
-// oracles (memoriesToUnfuseOnRestore, gitStyleDirDiff, hashDir) are unit-tested
-// directly so PR-B can build the fusion flow on a trusted base.
+// browsable + diffable, restore is forward-only and un-fuses the memories the
+// restored version predates, and the live-files reconciler self-heals a stale files/. The pure
+// oracles (gitStyleDirDiff, hashDir) are unit-tested directly.
 
 import { TEST_SKILL_RESTORE_MEMBERSHIP } from './helpers/skillRestoreMembership'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -14,6 +13,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { insertOne } from '@/platform/persistence/singleInsert'
+import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
   createManagedSkill,
   deleteSkillFile,
@@ -29,14 +30,13 @@ import {
   diffSkillVersions,
   getSkillVersionContent,
   gitStyleDirDiff,
-  hashDir,
   listSkillVersions,
-  memoriesToUnfuseOnRestore,
   reconcileSkillLiveFiles,
   restoreSkillVersion,
-  skillVersionRelPath,
-  type TreeEntry,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
+import type { SkillVersionTextEntry as TreeEntry } from '../src/modules/resource-catalog/application/skills/textView'
+import { skillVersionRelPath } from '../src/platform/content/locations/skill'
+import { hashDir } from '../src/modules/resource-catalog/infrastructure/legacy/skillHash'
 
 async function getSkill(db: PersistenceDb, name: string) {
   return (await listSkills(db)).find((skill) => skill.name === name) ?? null
@@ -61,23 +61,6 @@ const liveSkillMd = (h: H, skillId: string) =>
   readFileSync(join(h.fsOpts.appHome, 'skills', skillId, 'files', 'SKILL.md'), 'utf-8')
 
 // --- pure oracles ----------------------------------------------------------
-
-describe('memoriesToUnfuseOnRestore', () => {
-  const fused = [
-    { id: 'a', fusedIntoSkillVersion: 2 },
-    { id: 'b', fusedIntoSkillVersion: 3 },
-    { id: 'c', fusedIntoSkillVersion: 5 },
-    { id: 'd', fusedIntoSkillVersion: null },
-  ]
-  test('restoring to N un-fuses only memories fused at version > N', async () => {
-    expect(memoriesToUnfuseOnRestore(fused, 3).sort()).toEqual(['c'])
-    expect(memoriesToUnfuseOnRestore(fused, 1).sort()).toEqual(['a', 'b', 'c'])
-    expect(memoriesToUnfuseOnRestore(fused, 5)).toEqual([])
-  })
-  test('null fusedIntoSkillVersion is never un-fused', async () => {
-    expect(memoriesToUnfuseOnRestore([{ id: 'd', fusedIntoSkillVersion: null }], 0)).toEqual([])
-  })
-})
 
 describe('gitStyleDirDiff', () => {
   const text = (content: string): TreeEntry => ({ kind: 'text', content })
@@ -267,6 +250,61 @@ describeEachProvider('RFC-101 skill version persistence', (harness) => {
       await expect(
         readSkillContent(h.db, h.fsOpts, created.id).then((c) => c.bodyMd),
       ).resolves.toContain('original')
+    })
+
+    test('restoring to N un-fuses only memories fused at version > N', async () => {
+      const { id: skillId } = await createManagedSkill(h.db, h.fsOpts, {
+        name: 'lint',
+        description: 'd',
+        bodyMd: 'v1',
+        frontmatterExtra: {},
+      })
+      for (const bodyMd of ['v2', 'v3', 'v4', 'v5'])
+        await writeSkillContent(h.db, h.fsOpts, skillId, { bodyMd }, 'u')
+      const { memories } = tablesOf(h.db)
+      // `d` was fused before versions were recorded: without one, no restore can tell that it is newer.
+      for (const [id, version] of [
+        ['a', 2],
+        ['b', 3],
+        ['c', 5],
+        ['d', null],
+      ] as const)
+        await insertOne(h.db, memories, {
+          id,
+          scopeType: 'global',
+          scopeId: null,
+          title: id,
+          bodyMd: `knowledge ${id}`,
+          tags: '[]',
+          sourceKind: 'manual',
+          version: 1,
+          createdAt: 1,
+          status: 'fused',
+          fusedIntoSkillId: skillId,
+          fusedIntoSkill: 'lint',
+          fusedIntoSkillVersion: version,
+          fusedAt: 1,
+          fusedByUserId: 'u',
+          fusedFusionId: `fusion-${id}`,
+        })
+      const restore = async (target: number) =>
+        (
+          await restoreSkillVersion(
+            h.db,
+            h.fsOpts,
+            skillId,
+            target,
+            'u',
+            TEST_SKILL_RESTORE_MEMBERSHIP,
+          )
+        ).unfusedMemoryIds
+      const statuses = async () =>
+        Object.fromEntries((await h.db.select().from(memories)).map((row) => [row.id, row.status]))
+      expect(await restore(5)).toEqual([])
+      expect(await restore(3)).toEqual(['c'])
+      expect(await statuses()).toEqual({ a: 'fused', b: 'fused', c: 'approved', d: 'fused' })
+      expect(await restore(1)).toEqual(['a', 'b'])
+      expect(await statuses()).toEqual({ a: 'approved', b: 'approved', c: 'approved', d: 'fused' })
     })
 
     test('OCC: commitSkillVersion rejects a stale expectedVersion', async () => {

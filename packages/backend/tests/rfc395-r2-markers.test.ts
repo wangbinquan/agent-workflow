@@ -14,11 +14,45 @@ import { createHistoryVersion } from '@/platform/persistence/schema/history/comp
 import {
   firstLiveWriteAt,
   initializeFirstWriteMarker,
-  markFirstLiveWrite,
   installTargetSentinel,
 } from '@/platform/persistence/schema/history/markers'
-import { describeR2Providers } from './helpers/rfc395R2Harness'
+import { sql } from 'drizzle-orm'
+import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
+import {
+  createPostgresqlDatabaseSession,
+  createSqliteDatabaseSession,
+  type DatabaseSession,
+} from '@/platform/persistence/databaseTransaction'
+import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
+import { rawExec, rawRows } from '@/platform/persistence/queryHelpers'
+import { guardSqliteGenerationWrites } from '@/platform/persistence/sqliteGenerationFence'
+import { describeR2Providers, type R2TargetHarness } from './helpers/rfc395R2Harness'
 import { r2Registry } from './helpers/rfc395R2Schema'
+import { bindSqliteClient } from './helpers/sqliteDatabase'
+
+/** The sessions of a live daemon on the installed generation: this process, and the next one, which knows no marker. */
+function liveSessions(
+  h: R2TargetHarness,
+  generationId: string,
+): { readonly current: DatabaseSession; restarted(): DatabaseSession } {
+  if (h.provider === 'sqlite') {
+    const forgetMarker = guardSqliteGenerationWrites(h.sqlite, generationId)
+    const current = createSqliteDatabaseSession(bindSqliteClient(h.sqlite))
+    return {
+      current,
+      restarted() {
+        forgetMarker()
+        return current
+      },
+    }
+  }
+  const open = () =>
+    createPostgresqlDatabaseSession(
+      createPostgresqlDatabaseClient({ ...h.runtime }, { liveSchema: persistenceSchemaBinding }),
+    )
+  return { current: open(), restarted: open }
+}
 
 describeR2Providers('RFC-395 R2 target markers', (h) => {
   test('the real epoch-1 migration/admission path refuses a target database', async () => {
@@ -76,30 +110,34 @@ describeR2Providers('RFC-395 R2 target markers', (h) => {
     expect(await h.native.execute(`SELECT id FROM ${h.table('r2_items')}`)).toEqual([])
   })
   test('read-only work and rollback do not mark; the first committed business write is permanent', async () => {
-    await h.apply(createHistoryVersion({ registry: r2Registry(), slug: 'baseline' }))
-    const generation = 'dbg_rfc395_firstwrite'
-    await initializeFirstWriteMarker(h.native, generation)
+    const generation = h.provider === 'sqlite' ? 'dbg_rfc395_firstwrite' : h.runtime.generationId
+    await h.installHead(createHistoryVersion({ registry: r2Registry(), slug: 'baseline' }), {
+      generationId: generation,
+      metaTables: EPOCH2_META_TABLES,
+    })
+    const live = liveSessions(h, generation)
+    const insert = async (session: DatabaseSession, id: string) =>
+      session.transaction(async (tx) => {
+        await rawExec(tx, sql.raw(`INSERT INTO ${h.table('r2_items')} (id) VALUES ('${id}')`))
+        if (id === 'rolled-back') throw new Error('rollback')
+      })
     expect(await firstLiveWriteAt(h.native, generation)).toBeNull()
-    await h.native.execute(`SELECT id FROM ${h.table('r2_items')}`)
+    await live.current.transaction(async (tx) => {
+      expect(await rawRows(tx, sql.raw(`SELECT id FROM ${h.table('r2_items')}`))).toEqual([])
+    })
     expect(await firstLiveWriteAt(h.native, generation)).toBeNull()
-    await expect(
-      h.transaction(async (transaction) => {
-        await transaction.execute(`INSERT INTO ${h.table('r2_items')} (id) VALUES ('rolled-back')`)
-        await markFirstLiveWrite(transaction, generation, 10)
-        throw new Error('rollback')
-      }),
-    ).rejects.toThrow('rollback')
+    await expect(insert(live.current, 'rolled-back')).rejects.toThrow('rollback')
     expect(await firstLiveWriteAt(h.native, generation)).toBeNull()
     expect(await h.native.execute(`SELECT id FROM ${h.table('r2_items')}`)).toEqual([])
-    await h.transaction(async (transaction) => {
-      await transaction.execute(`INSERT INTO ${h.table('r2_items')} (id) VALUES ('committed')`)
-      await markFirstLiveWrite(transaction, generation, 11)
-    })
-    await h.transaction(async (transaction) => {
-      await markFirstLiveWrite(transaction, generation, 99)
-    })
+    await insert(live.current, 'committed')
+    const first = await firstLiveWriteAt(h.native, generation)
+    expect(first).not.toBeNull()
+    // The marker holds the clock's milliseconds: let it move on, so that a second marking would show.
+    await Bun.sleep(5)
+    await insert(live.current, 'later')
+    await insert(live.restarted(), 'after-restart')
     await initializeFirstWriteMarker(h.native, generation)
-    expect(await firstLiveWriteAt(h.native, generation)).toBe(11)
+    expect(await firstLiveWriteAt(h.native, generation)).toBe(first)
     await expect(firstLiveWriteAt(h.native, 'missing')).rejects.toThrow('marker-missing')
   })
 })

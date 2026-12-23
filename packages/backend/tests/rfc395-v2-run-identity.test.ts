@@ -1,9 +1,6 @@
 import { expect, test } from 'bun:test'
 import { overrideSourceValues } from './helpers/rfc395V2/sourceOverride'
-import {
-  encodeSyntheticOwner,
-  decodeSyntheticOwner,
-} from '@/modules/task-execution/domain/runSelection/syntheticOwner'
+import { encodeSyntheticOwner } from '@/modules/task-execution/domain/runSelection/syntheticOwner'
 import {
   extractWriterFacts,
   type WriterEvidenceIndex,
@@ -58,19 +55,11 @@ function identities(
 test('D25 owner codec is a versioned canonical tuple mirroring rs1 task/attempt positions', () => {
   for (const kind of ['task', 'attempt'] as const)
     for (const id of ['', 'a:b/[]', '中', 'e\u0301', '\u0000']) {
-      const encoded = encodeSyntheticOwner({ kind, id })
-      expect(encoded).toBe(JSON.stringify(['so1', kind, id]))
-      expect(decodeSyntheticOwner(encoded)).toEqual({ kind, id })
+      expect(encodeSyntheticOwner({ kind, id })).toBe(JSON.stringify(['so1', kind, id]))
     }
-  for (const value of [
-    'null',
-    '[]',
-    '["so2","task","a"]',
-    '["so1","task","a",0]',
-    '["so1", "task","a"]',
-    '["so1","node","a"]',
-  ])
-    expect(() => decodeSyntheticOwner(value)).toThrow('invalid-synthetic-owner')
+  expect(() => encodeSyntheticOwner({ kind: 'node' as 'task', id: 'a' })).toThrow(
+    'invalid-synthetic-owner',
+  )
 })
 test('D5 name and cause alone prove no writer; same-named user nodes and __wg_clarify__ retain frozen ordinary identity', () => {
   const rows = [

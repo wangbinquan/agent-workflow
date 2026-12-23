@@ -41,10 +41,8 @@ import {
   TASK_RESUME_FAILURE,
   type TaskDriveCoordinatorFactory,
 } from '@/modules/task-execution/application/drive/taskDriveCoordinatorFactory'
-import {
-  DefaultTaskDriveCoordinator,
-  skipRepositoryPreparation,
-} from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+import { DefaultTaskDriveCoordinator } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+import { skipRepositoryPreparation } from './helpers/taskDriveTestApplication'
 import { resolveTaskDriveConfig } from '@/modules/task-execution/application/drive/taskDriveTypes'
 import {
   pickInheritableRunConfig,

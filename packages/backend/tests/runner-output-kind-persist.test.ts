@@ -2,7 +2,7 @@ import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 // RFC-072 — runNode persists the resolved output kind into node_run_outputs.kind.
 //
 // The runner already resolves agent.outputKinds[port] to validate file-path
-// ports (envelope.ts resolvePortContent); before RFC-072 it dropped the kind on
+// ports (portOutputValidationPolicy); before RFC-072 it dropped the kind on
 // the floor. This locks that a file-path port lands with a persisted kind and a
 // port the agent declared no kind for lands with kind=null — that NULL is what
 // the Outputs tab treats as "plain text, no download button".
@@ -113,7 +113,7 @@ function registerCases(provider: ProviderHarness) {
 
   test('markdown_file port → kind persisted; undeclared port → kind null', async () => {
     // markdown_file ports carry a worktree-relative path in the envelope;
-    // resolvePortContent validates the file exists, so create it first.
+    // the port validation reads the file, so create it first.
     writeFileSync(join(h.worktreePath, 'report.md'), '# Report\n')
     const agent = makeAgent({
       outputs: ['report', 'note'],

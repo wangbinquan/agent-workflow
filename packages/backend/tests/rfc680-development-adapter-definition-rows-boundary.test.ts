@@ -55,18 +55,9 @@ import type {
   RequirementAdapterBinding,
 } from '@/modules/integration/application/ports/developmentPurposeBinding'
 import type { DevelopmentToolGrantees } from '@/modules/integration/application/ports/developmentToolConnectionStore'
-import type {
-  composeRequirementSourceRunnerFor,
-  composeSelectedRequirementSourceRunnerFor,
-} from '@/modules/integration/composition/requirementSource'
-import type {
-  composePipelineEvidenceRunnerFor,
-  composeSelectedPipelineEvidenceRunnerFor,
-} from '@/modules/integration/composition/pipelineEvidence'
-import type {
-  composeApprovalGatewayRunnerFor,
-  composeSelectedApprovalGatewayRunnerFor,
-} from '@/modules/integration/composition/approvalGateway'
+import type { composeSelectedRequirementSourceRunnerFor } from '@/modules/integration/composition/requirementSource'
+import type { composeSelectedPipelineEvidenceRunnerFor } from '@/modules/integration/composition/pipelineEvidence'
+import type { composeSelectedApprovalGatewayRunnerFor } from '@/modules/integration/composition/approvalGateway'
 import type { DevelopmentAdapterConfigCompositionInput } from '@/modules/integration/composition/developmentAdapterConfigOperations'
 import type { composeDevelopmentToolConnectionCatalog } from '@/modules/integration/composition/digitalEmployeeToolConnections'
 import { ConflictError } from '@/platform/errors/domainErrors'
@@ -291,24 +282,12 @@ type RequiredArgument<
 > = Prefix extends Args ? 'optional' : 'required'
 const REQUIRED: readonly 'required'[] = [
   'required' satisfies RequiredArgument<
-    Parameters<typeof composeRequirementSourceRunnerFor>,
-    [PersistenceDb]
-  >,
-  'required' satisfies RequiredArgument<
     Parameters<typeof composeSelectedRequirementSourceRunnerFor>,
     [PersistenceDb, RequirementAdapterBinding]
   >,
   'required' satisfies RequiredArgument<
-    Parameters<typeof composePipelineEvidenceRunnerFor>,
-    [PersistenceDb]
-  >,
-  'required' satisfies RequiredArgument<
     Parameters<typeof composeSelectedPipelineEvidenceRunnerFor>,
     [PersistenceDb, PipelineAdapterBinding]
-  >,
-  'required' satisfies RequiredArgument<
-    Parameters<typeof composeApprovalGatewayRunnerFor>,
-    [PersistenceDb]
   >,
   'required' satisfies RequiredArgument<
     Parameters<typeof composeSelectedApprovalGatewayRunnerFor>,
@@ -436,7 +415,7 @@ describe('RFC-680 — the four crossings stay closed', () => {
 
 describe('RFC-680 — wiring', () => {
   test('the factory is a required input of every composition and the owner satisfies the port', () => {
-    expect(REQUIRED).toHaveLength(8)
+    expect(REQUIRED).toHaveLength(5)
     expect(PORT_TYPED).toHaveLength(1)
   })
 

@@ -1,33 +1,35 @@
-// RFC-093 (audit S-10, WP-7) — dbTxSync primitive locks.
+// RFC-093 (audit S-10, WP-7) — a SQLite write transaction is atomic.
 //
 // What this locks in:
-//   1. dbTxSync commits a synchronous body atomically.
+//   1. A business transaction (`databaseSessionFor(db).transaction`, RFC-359)
+//      commits its body atomically and hands the body's value back.
 //   2. A throw anywhere in the body rolls back EVERYTHING (the property the
 //      old `db.transaction(async …)` form silently lacked — see the behavior
 //      proof in scheduler-audit-s10-async-transaction-decorative.test.ts).
-//   3. A runtime-smuggled async callback (cast past the type system) throws
-//      loudly AND rolls back — it can never half-commit.
-//   4. The type system rejects async callbacks outright (@ts-expect-error).
-//   5. Red/green contrast for the review.ts three-step retire sequence
-//      (delete comments → flip decision → stamp provenance): with dbTxSync a
-//      step-3 failure leaves steps 1-2 fully rolled back. The async-form
-//      half-commit counterpart is locked in the S-10 behavior-proof file;
-//      the two files cross-reference each other.
+//   3. Red/green contrast for the review.ts three-step retire sequence
+//      (delete comments → flip decision → stamp provenance): a step-3 failure
+//      leaves steps 1-2 fully rolled back. The async-form half-commit
+//      counterpart is locked in the S-10 behavior-proof file; the two files
+//      cross-reference each other.
+//   4. nativeTransactionSync, the synchronous transaction that installs a
+//      SQLite baseline, refuses an asynchronous body: a smuggled promise
+//      throws loudly AND rolls back, and the type system rejects async
+//      callbacks outright (@ts-expect-error).
 //
-// The five rewritten call sites (review/memory×2/plugin/mcp) keep their
-// behavior nets in the existing memory/plugin/mcp/review suites; this file
-// only owns the primitive.
+// Nesting, bystanders and queueing of the business transaction are in
+// rfc359-database-transaction.test.ts.
 
 import { inheritDatabaseHandle } from '@/platform/persistence/sessionTables'
 import { schemaFixtureDb } from './helpers/schemaFixture'
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { queryWrite, queryRows, rawExec } from '@/platform/persistence/queryHelpers'
+import { queryRows, rawExec } from '@/platform/persistence/queryHelpers'
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { eq, sql } from 'drizzle-orm'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { dbTxSync, nativeTransactionSync } from '../src/platform/persistence/sqlite/txSync'
+import { databaseSessionFor } from '../src/platform/persistence/databaseTransaction'
+import { nativeTransactionSync } from '../src/platform/persistence/sqlite/txSync'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 
 const docs = sqliteTable('docs', {
@@ -53,57 +55,34 @@ function makeDb(): { raw: Database; db: DbClient } {
   return { raw, db: inheritDatabaseHandle(drizzle(raw), schemaFixtureDb()) as unknown as DbClient }
 }
 
-describe('RFC-093 dbTxSync — the sanctioned synchronous transaction primitive', () => {
-  test('commits a synchronous body atomically and returns its value', () => {
+describe('RFC-093 — a business transaction on SQLite', () => {
+  test('commits its body atomically and returns its value', async () => {
     const { db } = makeDb()
-    const out = dbTxSync(db, (tx) => {
-      insertOne(tx, docs, { id: 1, decision: 'pending' })
-      insertOne(tx, comments, { id: 1, docId: 1, body: 'c1' })
-      return queryRows(tx.select().from(docs)).length
+    const out = await databaseSessionFor(db).transaction(async (tx) => {
+      await insertOne(tx, docs, { id: 1, decision: 'pending' })
+      await insertOne(tx, comments, { id: 1, docId: 1, body: 'c1' })
+      return (await tx.select().from(docs)).length
     })
     expect(out).toBe(1)
     expect(queryRows(db.select().from(comments))).toHaveLength(1)
   })
 
-  test('a throw mid-body rolls back every prior statement', () => {
+  test('a throw mid-body rolls back every prior statement', async () => {
     const { db } = makeDb()
     insertOne(db, docs, { id: 1, decision: 'pending' })
-    expect(() =>
-      dbTxSync(db, (tx) => {
-        queryWrite(tx.update(docs).set({ decision: 'superseded' }).where(eq(docs.id, 1)))
-        insertOne(tx, comments, { id: 9, docId: 1, body: 'orphan' })
+    await expect(
+      databaseSessionFor(db).transaction(async (tx) => {
+        await tx.update(docs).set({ decision: 'superseded' }).where(eq(docs.id, 1))
+        await insertOne(tx, comments, { id: 9, docId: 1, body: 'orphan' })
         throw new Error('boom')
       }),
-    ).toThrow('boom')
+    ).rejects.toThrow('boom')
     expect(queryRows(db.select().from(docs))[0]!.decision).toBe('pending')
     expect(queryRows(db.select().from(comments))).toHaveLength(0)
   })
 
-  test('runtime guard: a smuggled async callback throws AND rolls back (never half-commits)', () => {
-    const { raw, db } = makeDb()
-    const smuggled = (async (tx: Parameters<Parameters<typeof dbTxSync>[1]>[0]) => {
-      // Statement issued synchronously before the first await — exactly the
-      // shape that half-commits under `db.transaction(async …)`.
-      insertOne(tx, docs, { id: 1, decision: 'pending' })
-    }) as unknown as Parameters<typeof dbTxSync>[1]
-    expect(() => dbTxSync(db, smuggled)).toThrow(/dbTxSync callback returned a Promise/)
-    expect(queryRows(db.select().from(docs))).toHaveLength(0)
-    expect(raw.query('SELECT 1').get()).toBeTruthy() // connection still usable post-rollback
-  })
-
-  test('type guard: async callbacks do not compile', () => {
-    const { db } = makeDb()
-    void ((): void => {
-      // @ts-expect-error — RFC-093: a Promise-returning callback collapses
-      // NotPromise<T> to never; async bodies must not reach db transactions.
-      dbTxSync(db, async (tx) => {
-        queryRows(tx.select().from(docs))
-      })
-    })
-  })
-
-  test('review.ts three-step retire sequence: step-3 failure rolls steps 1-2 back (green half of the S-10 contrast)', () => {
-    // Mirror of services/review.ts:505 (delete stale comments → flip pending
+  test('review.ts three-step retire sequence: step-3 failure rolls steps 1-2 back (green half of the S-10 contrast)', async () => {
+    // Mirror of the review retire sequence (delete stale comments → flip pending
     // doc_versions to superseded → stamp consumed provenance). The RED half —
     // the async form COMMITting step 1-2 despite a step-3 throw — is locked in
     // scheduler-audit-s10-async-transaction-decorative.test.ts (behavior
@@ -112,21 +91,20 @@ describe('RFC-093 dbTxSync — the sanctioned synchronous transaction primitive'
     insertOne(db, docs, { id: 1, decision: 'pending', consumed: null })
     insertOne(db, comments, { id: 1, docId: 1, body: 'anchored' })
 
-    expect(() =>
-      dbTxSync(db, (tx) => {
-        const stale = queryRows(
-          tx.select({ id: docs.id }).from(docs).where(eq(docs.decision, 'pending')),
-        )
+    await expect(
+      databaseSessionFor(db).transaction(async (tx) => {
+        const stale = await tx
+          .select({ id: docs.id })
+          .from(docs)
+          .where(eq(docs.decision, 'pending'))
         for (const s of stale) {
-          queryWrite(tx.delete(comments).where(eq(comments.docId, s.id)))
+          await tx.delete(comments).where(eq(comments.docId, s.id))
         }
-        queryWrite(
-          tx.update(docs).set({ decision: 'superseded' }).where(eq(docs.decision, 'pending')),
-        )
+        await tx.update(docs).set({ decision: 'superseded' }).where(eq(docs.decision, 'pending'))
         // Step 3 (provenance stamp) fails — e.g. malformed SQL / constraint.
-        rawExec(tx, sql`UPDATE no_such_table SET x = 1`)
+        await rawExec(tx, sql`UPDATE no_such_table SET x = 1`)
       }),
-    ).toThrow()
+    ).rejects.toThrow('no_such_table')
 
     // Atomicity: the anchored comment survives and the decision is untouched.
     expect(queryRows(db.select().from(comments))).toHaveLength(1)

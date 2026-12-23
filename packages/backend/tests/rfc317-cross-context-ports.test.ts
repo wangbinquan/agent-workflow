@@ -21,7 +21,7 @@ import { describe, expect, test } from 'bun:test'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { createEmployeeReactionRoundQueries } from '@/modules/digital-employee/composition'
 import { createUser } from './helpers/userFixture'
 
@@ -42,7 +42,10 @@ describe('RFC-317 T41 · TP-03 —— identity-access 的同步授权围栏读',
       password: 'longEnoughPassword',
     })
     // RFC-650: the runtime offers the judgement, not the record.
-    const fence = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).accountFence
+    const fence = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    }).accountFence
 
     expect(fence.verdict({ user: { id: user.id } })).toBe('current')
     expect(fence.verdict({ user: { id: user.id }, authorityRevision: 3 })).toEqual({ stale: 0 })
@@ -57,7 +60,10 @@ describe('RFC-317 T41 · TP-03 —— identity-access 的同步授权围栏读',
       role: 'user',
       password: 'longEnoughPassword',
     })
-    const fence = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).accountFence
+    const fence = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    }).accountFence
 
     const { users } = tablesOf(db)
     // 直接写库而不是走命令：这里要锁的是「围栏读到的是**已提交的**行」，
@@ -68,10 +74,10 @@ describe('RFC-317 T41 · TP-03 —— identity-access 的同步授权围栏读',
 
   test('**同步**返回，不是 Promise —— 异步化会让判定落到帧发出之后', () => {
     const db = createInMemoryDb()
-    const result = composeIdentityAccess(
+    const result = createIdentityAccessRuntime({
       db,
-      composeDisabledOwnerRuntimeTests(),
-    ).accountFence.verdict({ user: { id: 'anyone' } })
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    }).accountFence.verdict({ user: { id: 'anyone' } })
     expect(result instanceof Promise).toBe(false)
   })
 })

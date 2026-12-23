@@ -8,8 +8,6 @@ import { appendCommittedEvent } from '@/platform/events/committed/append'
 import type { AppendCommittedEventInput } from '@/platform/events/committed/types'
 import {
   driveAsyncProgram,
-  driveSyncProgram,
-  executeTransactionStepSync,
   transactionStep,
   type TransactionProgramStep,
 } from '@/platform/persistence/transactionProgram'
@@ -406,19 +404,7 @@ describeEachProvider(
 )
 
 describe('RFC-359 typed transaction program mechanics', () => {
-  test('rejecting an asynchronous sync step also settles its rejected promise', async () => {
-    expect(() =>
-      driveSyncProgram(
-        transactionStep(async () => {
-          throw new Error('rejected asynchronous operation')
-        }),
-        executeTransactionStepSync,
-      ),
-    ).toThrow('synchronous transaction program received an asynchronous step')
-    await new Promise<void>((resolve) => setImmediate(resolve))
-  })
-
-  test('sync steps retain receivers, undefined values and immediate return', () => {
+  test('steps retain receivers and undefined values', async () => {
     const receiver = {
       value: 42,
       read() {
@@ -430,7 +416,7 @@ describe('RFC-359 typed transaction program mechanics', () => {
       const empty = yield* transactionStep(() => undefined)
       return [value, empty]
     }
-    expect(driveSyncProgram(sequence(), executeTransactionStepSync)).toEqual([42, undefined])
+    expect(await driveAsyncProgram(sequence(), (step) => step())).toEqual([42, undefined])
   })
 
   test('async driver awaits a structural thenable before advancing and propagates rejection', async () => {
@@ -456,13 +442,7 @@ describe('RFC-359 typed transaction program mechanics', () => {
     expect(trace).toEqual(['resolved:7'])
   })
 
-  test('sync driver refuses async operations and both generic loops preserve step errors', async () => {
-    expect(() =>
-      driveSyncProgram(
-        transactionStep(async () => 1),
-        executeTransactionStepSync,
-      ),
-    ).toThrow('synchronous transaction program received an asynchronous step')
+  test('a step resumed before it completed is refused, and the driver preserves step errors', async () => {
     const premature = transactionStep(() => 1)
     premature.next()
     expect(() => premature.next()).toThrow('transaction program resumed before its step completed')
@@ -475,11 +455,6 @@ describe('RFC-359 typed transaction program mechanics', () => {
         trace.push('generator finally')
       }
     }
-    expect(() =>
-      driveSyncProgram(program(), () => {
-        throw failure
-      }),
-    ).toThrow(failure)
     await expect(
       driveAsyncProgram(program(), async () => {
         throw failure

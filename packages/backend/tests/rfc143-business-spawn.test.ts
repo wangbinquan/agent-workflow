@@ -30,8 +30,8 @@ import { renderClaudeMcpInjection } from '../src/modules/runtime-management/infr
 import { claudeBusinessGate } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/permissionMap'
 import { createLogger } from '../src/platform/logging/logger'
 import type { RuntimeProfile } from './helpers/runtimeRegistryApplication'
-import { assembleOpencodeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/drivers/opencode/driver'
-import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/driver'
+import { assembleOpencodeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/local/opencodeAgentMaterial'
+import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/local/claudeAgentMaterial'
 
 function mkAgent(name: string, overrides: Partial<Agent> = {}): Agent {
   return {

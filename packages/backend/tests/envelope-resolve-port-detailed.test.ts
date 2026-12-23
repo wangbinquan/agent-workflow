@@ -1,11 +1,11 @@
-// Locks in resolvePortContentDetailed — the variant of resolvePortContent
-// that also reports the worktree-relative file path the body was read from.
+// Locks in the worktree-relative file path that resolving a port's content
+// reports beside the body it read.
 //
 // dispatchReviewNode uses this to snapshot the source file path onto
 // doc_versions.source_file_path so renderCommentsForPrompt can cite the
 // file the comments target in the iterate re-run prompt.
 //
-// If this goes red, see packages/backend/src/modules/task-execution/composition/portOutputValidation.ts. The
+// If this goes red, see packages/backend/src/modules/task-execution/application/portOutputValidation.ts. The
 // security boundary (containment / passthrough behavior) is locked
 // separately by envelope-parse-md-edge-cases.test.ts and
 // envelope-resolve-port-md-path.test.ts; this file focuses on the
@@ -15,9 +15,9 @@ import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolvePortContentDetailed } from '../src/modules/task-execution/composition/portOutputValidation'
+import { resolveNativePortContentDetailed } from '../src/modules/task-execution/infrastructure/local/filePortOutputValidation'
 
-describe('resolvePortContentDetailed sourcePath', () => {
+describe('resolved port content: sourcePath', () => {
   let worktree: string
   let outside: string
 
@@ -34,7 +34,7 @@ describe('resolvePortContentDetailed sourcePath', () => {
   test('kind=markdown_file + relative path → sourcePath = relative path', () => {
     mkdirSync(join(worktree, 'docs'), { recursive: true })
     writeFileSync(join(worktree, 'docs', 'spec.md'), '# Spec\nbody')
-    const result = resolvePortContentDetailed({
+    const result = resolveNativePortContentDetailed({
       rawContent: 'docs/spec.md',
       kind: 'markdown_file',
       worktreePath: worktree,
@@ -46,7 +46,7 @@ describe('resolvePortContentDetailed sourcePath', () => {
   test('kind=markdown_file + absolute path inside worktree → sourcePath normalized to relative', () => {
     mkdirSync(join(worktree, 'design'), { recursive: true })
     writeFileSync(join(worktree, 'design', 'spec.md'), '# abs')
-    const result = resolvePortContentDetailed({
+    const result = resolveNativePortContentDetailed({
       rawContent: join(worktree, 'design', 'spec.md'),
       kind: 'markdown_file',
       worktreePath: worktree,
@@ -60,7 +60,7 @@ describe('resolvePortContentDetailed sourcePath', () => {
     // returns the raw content verbatim with no sourcePath.
     mkdirSync(join(worktree, 'notes'), { recursive: true })
     writeFileSync(join(worktree, 'notes', 'todo.md'), 'never read after PR-B')
-    const result = resolvePortContentDetailed({
+    const result = resolveNativePortContentDetailed({
       rawContent: 'notes/todo.md',
       worktreePath: worktree,
     })
@@ -74,7 +74,7 @@ describe('resolvePortContentDetailed sourcePath', () => {
     mkdirSync(join(worktree, 'docs'), { recursive: true })
     writeFileSync(join(worktree, 'docs', 'design.md'), 'abs (never read)')
     const absPath = join(worktree, 'docs', 'design.md')
-    const result = resolvePortContentDetailed({
+    const result = resolveNativePortContentDetailed({
       rawContent: absPath,
       worktreePath: worktree,
     })
@@ -84,7 +84,7 @@ describe('resolvePortContentDetailed sourcePath', () => {
 
   test('kind=markdown + multi-line body → sourcePath undefined, body verbatim', () => {
     const body = '# Title\n\nMulti-line markdown body, not a path.\n'
-    const result = resolvePortContentDetailed({
+    const result = resolveNativePortContentDetailed({
       rawContent: body,
       kind: 'markdown',
       worktreePath: worktree,
@@ -95,7 +95,7 @@ describe('resolvePortContentDetailed sourcePath', () => {
 
   test('kind=undefined + path-shaped string that does not exist → sourcePath undefined', () => {
     const raw = 'does-not-exist.md'
-    const result = resolvePortContentDetailed({ rawContent: raw, worktreePath: worktree })
+    const result = resolveNativePortContentDetailed({ rawContent: raw, worktreePath: worktree })
     expect(result.body).toBe(raw)
     expect(result.sourcePath).toBeUndefined()
   })
@@ -103,7 +103,7 @@ describe('resolvePortContentDetailed sourcePath', () => {
   test('kind=undefined + absolute .md path OUTSIDE worktree → sourcePath undefined, passthrough', () => {
     writeFileSync(join(outside, 'leak.md'), 'TOP SECRET')
     const raw = join(outside, 'leak.md')
-    const result = resolvePortContentDetailed({ rawContent: raw, worktreePath: worktree })
+    const result = resolveNativePortContentDetailed({ rawContent: raw, worktreePath: worktree })
     expect(result.body).toBe(raw)
     expect(result.sourcePath).toBeUndefined()
   })
@@ -111,7 +111,7 @@ describe('resolvePortContentDetailed sourcePath', () => {
   test('kind=undefined + symlink inside worktree pointing outside → sourcePath undefined, passthrough', () => {
     writeFileSync(join(outside, 'leak.md'), 'TOP SECRET')
     symlinkSync(join(outside, 'leak.md'), join(worktree, 'evil.md'))
-    const result = resolvePortContentDetailed({
+    const result = resolveNativePortContentDetailed({
       rawContent: 'evil.md',
       worktreePath: worktree,
     })
@@ -120,7 +120,7 @@ describe('resolvePortContentDetailed sourcePath', () => {
   })
 })
 
-// RFC-080: resolvePortContentDetailed now dispatches through the parametric
+// RFC-080: the validation policy dispatches through the parametric
 // registry. Before the migration, any of these kinds threw
 // `outputKind handler not registered`; now path<ext> / list<T> / signal all
 // validate correctly and the errCode namespace is the handler displayName.
@@ -136,7 +136,7 @@ describe('RFC-080 — parametric kinds resolve via the registry', () => {
 
   test('kind=path<json> + .json file → body read, sourcePath = relative path', () => {
     writeFileSync(join(worktree, 'data.json'), '{"k":1}')
-    const result = resolvePortContentDetailed({
+    const result = resolveNativePortContentDetailed({
       rawContent: 'data.json',
       kind: 'path<json>',
       worktreePath: worktree,
@@ -148,7 +148,7 @@ describe('RFC-080 — parametric kinds resolve via the registry', () => {
   test('kind=path<json> + wrong extension → PortValidationError with `path` namespace (D2)', () => {
     writeFileSync(join(worktree, 'data.txt'), 'nope')
     expect(() =>
-      resolvePortContentDetailed({
+      resolveNativePortContentDetailed({
         rawContent: 'data.txt',
         kind: 'path<json>',
         worktreePath: worktree,
@@ -159,7 +159,7 @@ describe('RFC-080 — parametric kinds resolve via the registry', () => {
   test('kind=list<path<md>> + two .md paths → validates each item, body = joined paths', () => {
     writeFileSync(join(worktree, 'a.md'), '# A')
     writeFileSync(join(worktree, 'b.md'), '# B')
-    const result = resolvePortContentDetailed({
+    const result = resolveNativePortContentDetailed({
       rawContent: 'a.md\nb.md',
       kind: 'list<path<md>>',
       worktreePath: worktree,
@@ -170,7 +170,7 @@ describe('RFC-080 — parametric kinds resolve via the registry', () => {
   test('kind=list<path<md>> + one item points to a missing file → list errCode namespace', () => {
     writeFileSync(join(worktree, 'a.md'), '# A')
     expect(() =>
-      resolvePortContentDetailed({
+      resolveNativePortContentDetailed({
         rawContent: 'a.md\nmissing.md',
         kind: 'list<path<md>>',
         worktreePath: worktree,
@@ -179,7 +179,7 @@ describe('RFC-080 — parametric kinds resolve via the registry', () => {
   })
 
   test('kind=signal + any content → normalized to empty body, never throws', () => {
-    const result = resolvePortContentDetailed({
+    const result = resolveNativePortContentDetailed({
       rawContent: 'the agent wrote something here',
       kind: 'signal',
       worktreePath: worktree,

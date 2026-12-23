@@ -7,7 +7,6 @@
 import { withNativeTransactions } from './helpers/nativeTransactions'
 import { describe, expect, test } from 'bun:test'
 import {
-  POSTGRESQL_LOGICAL_TARGET_INVARIANT_IDS,
   PostgresqlLogicalTargetInvariantError,
   verifyPostgresqlLogicalTargetBusinessInvariants,
   verifyPostgresqlLogicalTargetIdentitySequences,
@@ -107,8 +106,10 @@ describe('RFC-349 PostgreSQL logical-target business invariants', () => {
       contract: getLogicalSchemaContract(),
     })
 
-    expect(statements).toHaveLength(POSTGRESQL_LOGICAL_TARGET_INVARIANT_IDS.length)
-    expect(POSTGRESQL_LOGICAL_TARGET_INVARIANT_IDS).toEqual([
+    // One statement per invariant, each naming its own.
+    expect(
+      statements.map((statement) => /rfc349-invariant:([a-z-]+)/.exec(statement)?.[1]),
+    ).toEqual([
       'task-ownership-epoch',
       'task-effect-attempt-chain',
       'task-effect-fence-epoch',

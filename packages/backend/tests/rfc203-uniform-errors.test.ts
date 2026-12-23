@@ -13,10 +13,10 @@ import { withO2Closure } from './helpers/o2Closure'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import {
-  taskListItemsProjection,
+  listItems,
   taskListSummariesProjection,
 } from '../src/modules/task-execution/infrastructure/taskRouteReads'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
@@ -113,7 +113,7 @@ describeEachProvider('RFC-203 T4 — failureCode projection', (harness) => {
     const row = rows.find((r) => r.id === taskId)
     expect(row?.failureCode).toBe('port-validation-failed')
 
-    const ownerRows = await taskListItemsProjection(
+    const ownerRows = await listItems(
       {
         db,
         workflowName: workflowNameExpression,

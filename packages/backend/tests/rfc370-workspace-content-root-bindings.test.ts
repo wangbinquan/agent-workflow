@@ -8,10 +8,8 @@ import {
   worktreeFileResponseSchema,
   worktreeTreeResponseSchema,
 } from '@agent-workflow/shared'
-import type {
-  WorkspaceContentEffects,
-  WorkspaceContentEffectsFactory,
-} from '@/modules/source-control/composition'
+import type { WorkspaceContentEffectsFactory } from '@/modules/source-control/composition'
+import type { WorkspaceContentEffects } from '@/modules/source-control/application/ports/workspaceContentEffects'
 import type {
   WorkspaceListRequest,
   WorkspaceReadRequest,

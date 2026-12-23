@@ -19,18 +19,17 @@
 //   WHOLE structural ancestor chain is `completed`. The questioner now waits
 //   until designer re-settles AND rev1 is re-approved (the A→R→C cascade).
 //
-// The two oracles below (`oneHopReady` = the OLD gate, `computeReadyNodes` = the
-// fix) are run against the IDENTICAL bug-window state; the divergence on
-// `questioner` is exactly the bug this file locks. If `computeReadyNodes` ever
-// regresses to one-hop, the first test goes red.
+// `oneHopReady` is the OLD gate; `deriveFrontier` is the production frontier with
+// the fix. Both judge the IDENTICAL bug-window state (the node_runs the incident
+// left behind); the divergence on `questioner` is exactly the bug this file
+// locks. If the frontier ever regresses to one-hop, the first test goes red.
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import {
-  areTransitiveUpstreamsCompleted,
-  computeReadyNodes,
-} from '../src/modules/task-execution/application/runProvenance'
+import type { NodeRunStatus, WorkflowDefinition } from '@agent-workflow/shared'
+import { areTransitiveUpstreamsCompleted } from '../src/modules/task-execution/application/runProvenance'
+import { deriveFrontier, type FrontierRunRow } from './helpers/frontierSelection'
 
 // Structural upstreams for the incident graph, exactly as buildScopeUpstreams
 // would yield them: the cross-clarify back-edges (to_designer / to_questioner →
@@ -49,80 +48,129 @@ function incidentUpstreams(): Map<string, string[]> {
   ])
 }
 
-// The OLD one-hop gate, re-implemented here so the test pins the exact behavior
-// the fix replaces (and proves the bug-window state genuinely reproduces it).
-function oneHopReady<N extends { id: string }>(
-  remaining: Iterable<N>,
-  upstreamsOf: Map<string, string[]>,
-  completed: ReadonlySet<string>,
-): N[] {
-  const ready: N[] = []
-  for (const n of remaining) {
-    const ups = upstreamsOf.get(n.id) ?? []
-    if (ups.every((u) => completed.has(u))) ready.push(n)
+const INCIDENT_NODES = [
+  { id: 'in', kind: 'input' },
+  { id: 'designer', kind: 'agent-single' },
+  { id: 'rev1', kind: 'review' },
+  { id: 'questioner', kind: 'agent-single' },
+  { id: 'rev2', kind: 'review' },
+  { id: 'out', kind: 'output' },
+  { id: 'cross1', kind: 'clarify-cross-agent' },
+] as unknown as WorkflowDefinition['nodes']
+
+/** One top-level node_run; `consumed` = the upstream runs it read. Later in the list = minted later. */
+function run(
+  id: string,
+  nodeId: string,
+  status: NodeRunStatus,
+  consumed: Record<string, string> = {},
+): Omit<FrontierRunRow, 'seq'> {
+  return {
+    id,
+    nodeId,
+    status,
+    iteration: 0,
+    parentNodeRunId: null,
+    containerRunId: null,
+    mergeState: null,
+    shardKey: null,
+    consumedUpstreamRunsJson: JSON.stringify(consumed),
+    supersededByReview: null,
+    wrapperProgressJson: null,
   }
-  return ready
 }
 
-const ids = (ns: { id: string }[]): string[] => ns.map((n) => n.id).sort()
-const nodes = (...xs: string[]): { id: string }[] => xs.map((id) => ({ id }))
+const none: ReadonlySet<string> = new Set()
+const frontierOf = (runs: ReturnType<typeof run>[]) =>
+  deriveFrontier(
+    runs.map((row, index) => ({ ...row, seq: index + 1 })),
+    { nodes: INCIDENT_NODES, edges: [] } as unknown as WorkflowDefinition,
+    INCIDENT_NODES,
+    new Set(INCIDENT_NODES.map((node) => node.id)),
+    { containerRunId: null, iteration: 0 },
+    incidentUpstreams(),
+    none,
+    none,
+    none,
+  )
+
+// The OLD one-hop gate, re-implemented here so the test pins the exact behavior
+// the fix replaces (and proves the bug-window state genuinely reproduces it).
+const oneHopReady = (completed: ReadonlySet<string>): string[] =>
+  [...incidentUpstreams()]
+    .filter(([id, ups]) => !completed.has(id) && ups.every((u) => completed.has(u)))
+    .map(([id]) => id)
+    .sort()
 
 describe('RFC-074 follow-up — transitive dispatch gate (incident 01KT1HDYV6RA8EJGY5BSE20MH9)', () => {
-  test('bug window: grandchild questioner is held while grandparent designer re-runs (one-hop would dispatch it)', () => {
-    const ups = incidentUpstreams()
+  // The first pass of the incident graph, up to the question the questioner asked back.
+  const firstPass = [
+    run('in-1', 'in', 'done'),
+    run('designer-1', 'designer', 'done', { in: 'in-1' }),
+    run('rev1-1', 'rev1', 'done', { designer: 'designer-1' }),
+    run('questioner-1', 'questioner', 'done', { rev1: 'rev1-1' }),
+    run('cross1-1', 'cross1', 'done', { questioner: 'questioner-1' }),
+  ]
+
+  test('bug window: grandchild questioner is held while grandparent designer re-runs (one-hop would dispatch it)', async () => {
     // Cross-clarify answer just landed:
     //   - designer re-minted as a fresh pending row → NOT in completed
     //   - rev1 still carries its stale `done` (one-hop-fresh, not yet demoted)
-    //   - questioner re-minted pending (to_questioner back-channel) → in remaining
+    //   - questioner re-minted pending (to_questioner back-channel) → not completed
     //   - cross1 already done (it produced the answer)
-    const completed = new Set<string>(['in', 'rev1', 'cross1'])
-    const remaining = nodes('designer', 'questioner', 'rev2', 'out')
+    const { completed, ready } = await frontierOf([
+      ...firstPass,
+      run('designer-2', 'designer', 'pending'),
+      run('questioner-2', 'questioner', 'pending'),
+    ])
+    expect([...completed].sort()).toEqual(['cross1', 'in', 'rev1'])
 
     // The OLD gate dispatches BOTH designer AND the questioner — the questioner
     // riding rev1's stale approval. THIS is the incident.
-    expect(ids(oneHopReady(remaining, ups, completed))).toEqual(['designer', 'questioner'])
+    expect(oneHopReady(completed)).toEqual(['designer', 'questioner'])
 
     // The fix: only designer is ready. The questioner waits because its
     // transitive ancestor `designer` is not yet settled, so rev1's approval is
     // about to be invalidated and must be re-reviewed first.
-    expect(ids(computeReadyNodes(remaining, ups, completed))).toEqual(['designer'])
+    expect(ready).toEqual(['designer'])
   })
 
-  test('cascade order A→R→C: questioner only dispatches after designer re-settles AND rev1 is re-approved', () => {
-    const ups = incidentUpstreams()
-
-    // Step 1 — designer rerun finished; per-batch demote pulled rev1 out of
-    // completed (its consumed designer run is no longer freshest) → rev1 back in
-    // remaining for re-review. completed = { in, designer }.
-    let completed = new Set<string>(['in', 'designer'])
-    let remaining = nodes('rev1', 'questioner', 'rev2', 'out')
+  test('cascade order A→R→C: questioner only dispatches after designer re-settles AND rev1 is re-approved', async () => {
+    // Step 1 — designer rerun finished: the designer run rev1 consumed is no
+    // longer the freshest → rev1 is no longer completed.
+    const designerSettled = [
+      ...firstPass,
+      run('designer-2', 'designer', 'done', { in: 'in-1' }),
+      run('questioner-2', 'questioner', 'pending'),
+    ]
     // Only the re-review is ready; the questioner is still gated on rev1.
-    expect(ids(computeReadyNodes(remaining, ups, completed))).toEqual(['rev1'])
+    expect((await frontierOf(designerSettled)).ready).toEqual(['rev1'])
 
     // Step 2 — rev1 is re-dispatched and parks awaiting_review (not done → not
     // in completed). Nothing downstream is ready: the task correctly bubbles
     // awaiting_review to the human instead of running the questioner.
-    completed = new Set<string>(['in', 'designer'])
-    remaining = nodes('questioner', 'rev2', 'out') // rev1 mid-review, removed from remaining
-    expect(ids(computeReadyNodes(remaining, ups, completed))).toEqual([])
+    const reviewing = await frontierOf([
+      ...designerSettled,
+      run('rev1-2', 'rev1', 'awaiting_review', { designer: 'designer-2' }),
+    ])
+    expect(reviewing.ready).toEqual([])
+    expect(reviewing.awaitingReview).toEqual(['rev1'])
 
     // Step 3 — human re-approves rev1 → rev1 done again, in completed. NOW the
     // questioner dispatches, consuming the re-reviewed approval. Correct order.
-    completed = new Set<string>(['in', 'designer', 'rev1'])
-    remaining = nodes('questioner', 'rev2', 'out')
-    expect(ids(computeReadyNodes(remaining, ups, completed))).toEqual(['questioner'])
+    const approved = await frontierOf([
+      ...designerSettled,
+      run('rev1-2', 'rev1', 'done', { designer: 'designer-2' }),
+    ])
+    expect(approved.ready).toEqual(['questioner'])
   })
 
-  test('steady state is unchanged: transitive gate equals one-hop when the chain is fully settled', () => {
-    const ups = incidentUpstreams()
-    const completed = new Set<string>(['in', 'designer', 'rev1'])
-    const remaining = nodes('questioner', 'rev2', 'out')
+  test('steady state is unchanged: transitive gate equals one-hop when the chain is fully settled', async () => {
     // No mid-run rerun → both gates agree (the fix only diverges in the bug
     // window, so existing happy-path scheduler behavior is preserved).
-    expect(ids(computeReadyNodes(remaining, ups, completed))).toEqual(
-      ids(oneHopReady(remaining, ups, completed)),
-    )
-    expect(ids(computeReadyNodes(remaining, ups, completed))).toEqual(['questioner'])
+    const { completed, ready } = await frontierOf(firstPass.slice(0, 3))
+    expect(ready).toEqual(oneHopReady(completed))
+    expect(ready).toEqual(['questioner'])
   })
 })
 
@@ -206,8 +254,8 @@ describe('source guard — runScope wires the transitive gate', () => {
     'utf8',
   )
 
-  // RFC-076 PR-B moved dispatch off the batch model: runScope no longer calls
-  // `computeReadyNodes` directly nor hand-rolls a ready loop. It re-derives the
+  // RFC-076 PR-B moved dispatch off the batch model: runScope no longer
+  // hand-rolls a ready loop. It re-derives the
   // frontier each tick via `deriveFrontier`, which is where the transitive gate
   // (`areTransitiveUpstreamsCompleted`) now lives — so the incident-01KT1HDYV6
   // grandchild-races-stale-review fix is preserved structurally. These guards
@@ -225,12 +273,11 @@ describe('source guard — runScope wires the transitive gate', () => {
   test('runScope is completion-driven (deriveFrontier + Promise.race, no batch barrier)', () => {
     // deriveFrontier is the dispatch brain; Promise.race makes a finished node's
     // downstream dispatch the instant its last upstream settles. The old batch
-    // barrier (`Promise.all(ready.map((node) => runOneNode...))`) is gone, as is
-    // the direct computeReadyNodes call — both replaced by per-tick re-derivation.
+    // barrier (`Promise.all(ready.map((node) => runOneNode...))`) is gone,
+    // replaced by per-tick re-derivation.
     expect(DAG_SCOPE_SRC).toContain('deriveFrontier(')
     expect(DAG_SCOPE_SRC).toContain('Promise.race(')
     expect(DAG_SCOPE_SRC).not.toContain('ready.map((node) => runOneNode')
-    expect(DAG_SCOPE_SRC).not.toContain('computeReadyNodes(remaining.values()')
   })
 
   test('RFC-076 T5 — the batch-model reconcile passes are deleted', () => {

@@ -292,8 +292,8 @@ export function buildWebSocketAdapter<P extends WebSocketPrincipal, A>(
       // RFC-247 D2 / §3.5 — the token gates for WebSocket.
       //
       // `/ws/*` is upgraded here in Bun.serve's fetch handler, entirely OUTSIDE
-      // `multiAuth` (which is mounted on `/api/*`), and `resolveActor` above
-      // accepts PATs. So none of the three gates the route-metadata layer applies
+      // `multiAuth` (which is mounted on `/api/*`), and the credential resolution
+      // above accepts PATs. So none of the three gates the route-metadata layer applies
       // to HTTP reach this path — they have to be restated.
       //
       //   · purpose: an `mcp_only` token is for `/api/mcp` and nothing else. Left

@@ -22,17 +22,15 @@ import type {
   IntegrationTriggerValidationRuntime,
   ScheduledTaskOperations,
 } from '@/modules/integration/application/scheduledTasks'
-import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import { assertWorkflowLaunchInputs } from '@/modules/resource-catalog/domain/workflowLaunchInputs'
-import {
-  createScheduledTasksRealtimeTopic,
-  type ScheduledTasksRealtimeTopic,
-} from '@/modules/integration/composition/scheduledTasks'
+import { createScheduledTasksRealtimeTopic } from '@/modules/integration/composition/scheduledTasks'
+import type { ScheduledTasksRealtimeTopic } from '@/modules/integration/infrastructure/realtimeTopics'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
+import { routeDeclaration } from './helpers/routeDeclarations'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const INTEGRATION = join(SRC, 'modules', 'integration')
@@ -254,16 +252,16 @@ describeEachProviderHttpApplication(
   (scope: ProviderHttpApplicationScope) => {
     test('路由元数据不变；未登录调用 401', async () => {
       const app = (await scope.open()).app
-      expect(lookupRouteMeta('GET', '/api/scheduled-tasks')).toMatchObject({
+      expect(routeDeclaration('GET', '/api/scheduled-tasks')).toMatchObject({
         permissions: ['scheduled-tasks:read'],
         tokenAccess: 'allow',
       })
-      expect(lookupRouteMeta('POST', '/api/scheduled-tasks/:id/run-now')).toMatchObject({
+      expect(routeDeclaration('POST', '/api/scheduled-tasks/:id/run-now')).toMatchObject({
         permissions: ['scheduled-tasks:execute', 'tasks:execute'],
         tokenAccess: 'allow',
         executionGroup: 'task',
       })
-      expect(lookupRouteMeta('PUT', '/api/scheduled-tasks/:id/acl')).toBeDefined()
+      expect(routeDeclaration('PUT', '/api/scheduled-tasks/:id/acl')).toBeDefined()
       const anonymous = await app.request('/api/scheduled-tasks')
       expect(anonymous.status).toBe(401)
     })

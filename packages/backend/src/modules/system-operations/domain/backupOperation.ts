@@ -31,7 +31,6 @@ export const BACKUP_RECORD_PHASES = ['requested', ...BACKUP_PHASES] as const
 
 /** `bkp_` + a ULID (Crockford base32, time-ordered: lexical order is creation order). */
 export const BACKUP_ID_PATTERN = /^bkp_[0-9A-HJKMNP-TV-Z]{26}$/
-export const isBackupId = (value: string): boolean => BACKUP_ID_PATTERN.test(value)
 
 /** Pid-named temporaries whose writer cannot be shown alive are removed after this long without a write. */
 export const STALE_TEMPORARY_AGE_MS = 24 * 60 * 60 * 1000

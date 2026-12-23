@@ -19,7 +19,6 @@ import {
   synthesizeReviewedDigitalEmployeeHostSnapshot,
 } from '@/modules/task-execution/domain/digitalEmployeeHost'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeFusionPersistenceFor } from '@/modules/knowledge-evolution/composition/fusion'
 import { buildAgentHostSnapshot } from '@/modules/task-execution/domain/agentHostWorkflow'
 import { synthesizeCodeRoundSnapshot } from './helpers/codeRoundHistory'
 import { seedFusionResources } from '@/modules/knowledge-evolution/application/fusionOrchestration'
@@ -30,10 +29,8 @@ import {
 } from '@/modules/task-execution/domain/builtinWorkflowLayout'
 // RFC-395 II-a: exercise the surviving production builders and constant leaf.
 import { buildWorkgroupHostSnapshot } from '@/modules/task-execution/domain/workgroupRuntimeConfig'
-import { TEST_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { fusionPersistenceFor } from './helpers/fusionParticipants'
 
-import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 function withoutGeometry(definition: WorkflowDefinition): unknown {
   return {
     ...definition,
@@ -187,13 +184,7 @@ describe('built-in workflow automatic layout', () => {
 describeEachProvider('built-in workflow automatic layout', (harness) => {
   test('the persisted built-in seeder lays out new rows and repairs legacy geometry once', async () => {
     const db = harness.db
-    const fusion = composeFusionPersistenceFor({
-      createSkillRows: createFusionSkillRows,
-      db,
-      createWorkflowExecutionQueries,
-      appHome: '/tmp',
-      ...TEST_FUSION_PARTICIPANTS,
-    })
+    const fusion = fusionPersistenceFor(db)
     await seedFusionResources(fusion)
     const first = (await readWorkflowFixtures(db, { builtin: true }))[0]!
     const firstDefinition = WorkflowDefinitionSchema.parse(JSON.parse(first.definition))

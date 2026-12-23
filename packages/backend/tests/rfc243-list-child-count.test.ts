@@ -16,8 +16,8 @@ import { taskFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { rawExec } from '@/platform/persistence/queryHelpers'
 import { describe, expect, test } from 'bun:test'
-import { taskListItemsProjection } from '../src/modules/task-execution/infrastructure/taskRouteReads'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { listItems } from '../src/modules/task-execution/infrastructure/taskRouteReads'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import type { Database } from 'bun:sqlite'
 import { sql } from 'drizzle-orm'
 
@@ -133,7 +133,7 @@ describe('RFC-243 — list childCount', () => {
         { id: 'g-a', owner: null, parent: 'c-a' },
       ])
 
-      const rows = await taskListItemsProjection(
+      const rows = await listItems(
         {
           db,
           workflowName: workflowNameExpression,
@@ -162,7 +162,7 @@ describe('RFC-243 — list childCount', () => {
       // exactly the rows a user most needs to open when diagnosing a failure.
       expect(
         countOf(
-          await taskListItemsProjection(
+          await listItems(
             {
               db,
               workflowName: workflowNameExpression,
@@ -192,7 +192,7 @@ describe('RFC-243 — list childCount', () => {
       { id: 'c-bob', owner: 'bob', parent: 'p-alice' },
     ])
 
-    const asAlice = await taskListItemsProjection(
+    const asAlice = await listItems(
       {
         db,
         workflowName: workflowNameExpression,
@@ -210,7 +210,7 @@ describe('RFC-243 — list childCount', () => {
     // Unfiltered (admin scope=all) sees the true total.
     expect(
       countOf(
-        await taskListItemsProjection(
+        await listItems(
           {
             db,
             workflowName: workflowNameExpression,
@@ -235,7 +235,7 @@ describe('RFC-243 — list childCount', () => {
         { id: 'leaf', owner: null, parent: 'mid' },
       ])
 
-      const children = await taskListItemsProjection(
+      const children = await listItems(
         {
           db,
           workflowName: workflowNameExpression,
@@ -247,7 +247,7 @@ describe('RFC-243 — list childCount', () => {
       expect(children.map((r) => r.id)).toEqual(['mid'])
       expect(countOf(children, 'mid')).toBe(1)
 
-      const grandchildren = await taskListItemsProjection(
+      const grandchildren = await listItems(
         {
           db,
           workflowName: workflowNameExpression,
@@ -286,7 +286,7 @@ describe('RFC-243 — list childCount', () => {
       return realPrepare(text, ...(rest as []))
     }) as typeof raw.prepare
 
-    const rows = await taskListItemsProjection(
+    const rows = await listItems(
       {
         db,
         workflowName: workflowNameExpression,

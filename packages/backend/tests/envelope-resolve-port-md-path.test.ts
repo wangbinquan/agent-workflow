@@ -8,15 +8,15 @@
 // upstream designer agent emitted an absolute path and the doc_version body
 // rendered as a one-line path string. PR-B's "fix" is to declare the kind.
 //
-// If any of these go red, check packages/backend/src/modules/task-execution/composition/portOutputValidation.ts:
-// resolvePortContentDetailed should be a single early-return passthrough
+// If any of these go red, check packages/backend/src/modules/task-execution/application/portOutputValidation.ts:
+// portOutputValidationPolicy should be a single early-return passthrough
 // when kind === undefined; no fs probe.
 
 import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolvePortContent } from '../src/modules/task-execution/composition/portOutputValidation'
+import { resolveNativePortContentDetailed } from '../src/modules/task-execution/infrastructure/local/filePortOutputValidation'
 import { ValidationError } from '../src/platform/errors/domainErrors'
 
 describe('RFC-049 PR-B raw-passthrough (kind=undefined never reads file)', () => {
@@ -37,15 +37,18 @@ describe('RFC-049 PR-B raw-passthrough (kind=undefined never reads file)', () =>
     mkdirSync(join(worktree, 'docs'), { recursive: true })
     writeFileSync(join(worktree, 'docs', 'design.md'), '# Spec\nbody')
     const absPath = join(worktree, 'docs', 'design.md')
-    expect(resolvePortContent({ rawContent: absPath, worktreePath: worktree })).toBe(absPath)
+    expect(
+      resolveNativePortContentDetailed({ rawContent: absPath, worktreePath: worktree }).body,
+    ).toBe(absPath)
   })
 
   test('kind=undefined + relative path inside worktree → raw passthrough (the path string)', () => {
     mkdirSync(join(worktree, 'docs'), { recursive: true })
     writeFileSync(join(worktree, 'docs', 'design.md'), '# rel')
-    expect(resolvePortContent({ rawContent: 'docs/design.md', worktreePath: worktree })).toBe(
-      'docs/design.md',
-    )
+    expect(
+      resolveNativePortContentDetailed({ rawContent: 'docs/design.md', worktreePath: worktree })
+        .body,
+    ).toBe('docs/design.md')
   })
 
   test('kind=string + relative .md path inside worktree → still passthrough (no auto-promote)', () => {
@@ -55,23 +58,27 @@ describe('RFC-049 PR-B raw-passthrough (kind=undefined never reads file)', () =>
     mkdirSync(join(worktree, 'docs'), { recursive: true })
     writeFileSync(join(worktree, 'docs', 'a.md'), 'auto')
     expect(
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: 'docs/a.md',
         kind: 'string',
         worktreePath: worktree,
-      }),
+      }).body,
     ).toBe('docs/a.md')
   })
 
   test('kind=undefined + path-shaped string but file does not exist → passthrough', () => {
     const raw = 'does-not-exist.md'
-    expect(resolvePortContent({ rawContent: raw, worktreePath: worktree })).toBe(raw)
+    expect(resolveNativePortContentDetailed({ rawContent: raw, worktreePath: worktree }).body).toBe(
+      raw,
+    )
   })
 
   test('kind=undefined + absolute path OUTSIDE worktree → passthrough (no read, no throw)', () => {
     writeFileSync(join(outside, 'secrets.md'), 'TOP SECRET')
     const raw = join(outside, 'secrets.md')
-    expect(resolvePortContent({ rawContent: raw, worktreePath: worktree })).toBe(raw)
+    expect(resolveNativePortContentDetailed({ rawContent: raw, worktreePath: worktree }).body).toBe(
+      raw,
+    )
   })
 
   test('kind=undefined + symlink inside worktree pointing outside → passthrough', () => {
@@ -82,31 +89,36 @@ describe('RFC-049 PR-B raw-passthrough (kind=undefined never reads file)', () =>
     writeFileSync(join(outside, 'secrets.md'), 'TOP SECRET')
     symlinkSync(join(outside, 'secrets.md'), join(worktree, 'evil.md'))
     expect(
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: 'evil.md',
         worktreePath: worktree,
-      }),
+      }).body,
     ).toBe('evil.md')
   })
 
   test('kind=undefined + multi-line markdown body containing ".md" → passthrough', () => {
     const body = '# Title\n\nsee design/spec.md for details\n'
-    expect(resolvePortContent({ rawContent: body, worktreePath: worktree })).toBe(body)
+    expect(
+      resolveNativePortContentDetailed({ rawContent: body, worktreePath: worktree }).body,
+    ).toBe(body)
   })
 
   test('kind=undefined + single line not ending in .md → passthrough', () => {
-    expect(resolvePortContent({ rawContent: 'just a status string', worktreePath: worktree })).toBe(
-      'just a status string',
-    )
+    expect(
+      resolveNativePortContentDetailed({
+        rawContent: 'just a status string',
+        worktreePath: worktree,
+      }).body,
+    ).toBe('just a status string')
   })
 
   test('kind=undefined + path points to a directory ending in .md → passthrough', () => {
     mkdirSync(join(worktree, 'weird.md'), { recursive: true })
     expect(
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: 'weird.md',
         worktreePath: worktree,
-      }),
+      }).body,
     ).toBe('weird.md')
   })
 
@@ -115,11 +127,15 @@ describe('RFC-049 PR-B raw-passthrough (kind=undefined never reads file)', () =>
     writeFileSync(join(outside, 'escape.md'), 'leaked')
     // Even with the file existing outside, lexical containment fails so we
     // never even attempt the read.
-    expect(resolvePortContent({ rawContent: raw, worktreePath: worktree })).toBe(raw)
+    expect(resolveNativePortContentDetailed({ rawContent: raw, worktreePath: worktree }).body).toBe(
+      raw,
+    )
   })
 
   test('kind=undefined + empty string → passthrough (no probe)', () => {
-    expect(resolvePortContent({ rawContent: '', worktreePath: worktree })).toBe('')
+    expect(resolveNativePortContentDetailed({ rawContent: '', worktreePath: worktree }).body).toBe(
+      '',
+    )
   })
 
   test('kind=markdown_file + absolute path INSIDE worktree → reads file body', () => {
@@ -132,18 +148,18 @@ describe('RFC-049 PR-B raw-passthrough (kind=undefined never reads file)', () =>
     mkdirSync(join(worktree, 'docs'), { recursive: true })
     writeFileSync(join(worktree, 'docs', 'design.md'), '# Spec')
     expect(
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: join(worktree, 'docs', 'design.md'),
         kind: 'markdown_file',
         worktreePath: worktree,
-      }),
+      }).body,
     ).toBe('# Spec')
   })
 
   test('kind=markdown_file + absolute path OUTSIDE worktree → ValidationError', () => {
     writeFileSync(join(outside, 'secrets.md'), 'TOP SECRET')
     expect(() =>
-      resolvePortContent({
+      resolveNativePortContentDetailed({
         rawContent: join(outside, 'secrets.md'),
         kind: 'markdown_file',
         worktreePath: worktree,

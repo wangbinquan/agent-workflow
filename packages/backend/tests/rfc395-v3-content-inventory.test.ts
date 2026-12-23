@@ -45,10 +45,8 @@ import {
   frozenValues,
 } from './helpers/rfc395V2/contentFixtures'
 import { readInventorySource } from '@/platform/content/inventory/databaseTrees'
-import {
-  conversion as contentConversion,
-  convertFrozenSkillContent,
-} from '@/platform/content/migration'
+import { conversion as contentConversion } from '@/platform/content/migration'
+import { convertFrozenSkillContent } from '@/platform/content/migration/skillContent'
 import { createSkillBootConversion } from '@/modules/resource-catalog/infrastructure/migration/skillBootRules'
 import { skillBootEnvironment } from '@/modules/resource-catalog/infrastructure/migration/skillBootFacts'
 import { digestSortedTree } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'

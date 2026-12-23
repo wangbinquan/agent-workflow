@@ -1,7 +1,6 @@
 // RFC-395 II-b W0: T implements; N/all subordinate writers consume. Locks dormant contracts.
 import { describe, expect, expectTypeOf, test } from 'bun:test'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
-import type { EngineCapabilities } from '@/platform/persistence/capabilities'
 import {
   INITIAL_TASK_EXECUTION_GENERATION,
   TASK_EXECUTION_GENERATION_CAUSES,
@@ -10,11 +9,7 @@ import {
   type TaskExecutionGenerationCause,
   type TaskExecutionGenerationsParticipantInTx,
 } from '@/modules/task-execution/application/ports/taskExecutionGenerations'
-import {
-  TASK_AGGREGATE_LOCK_ORDER,
-  type TaskAggregateLockCapabilities,
-  type TaskAggregateWritePort,
-} from '@/modules/task-execution/application/ports/taskAggregateWrite'
+import type { TaskAggregateWritePort } from '@/modules/task-execution/application/ports/taskAggregateWrite'
 import type {
   TaskMountKey,
   TaskMountKeysReaderInTx,
@@ -56,19 +51,10 @@ describe('RFC-395 W0 task contracts', () => {
     >().toEqualTypeOf<[PersistenceTx, OpenTaskExecutionGeneration]>()
   })
 
-  test('aggregate acquisition keeps owner fence before task root, subordinate rows, runs and selections', () => {
-    expect(TASK_AGGREGATE_LOCK_ORDER).toEqual([
-      'task_execution_owners',
-      'tasks',
-      'task-subordinate-rows',
-      'node_runs',
-      'node_run_selections',
-    ])
+  // The order of the locks is read off the writers themselves: architecture/rfc395-task-definition-boundary.
+  test('the aggregate root is locked in the caller transaction, by task id', () => {
     expectTypeOf<Parameters<TaskAggregateWritePort['lockTaskAggregateRoot']>>().toEqualTypeOf<
       [PersistenceTx, string]
-    >()
-    expectTypeOf<TaskAggregateLockCapabilities['lockAggregateRoot']>().toEqualTypeOf<
-      EngineCapabilities['lockAggregateRoot']
     >()
   })
 

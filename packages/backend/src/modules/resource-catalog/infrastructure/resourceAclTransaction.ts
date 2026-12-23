@@ -1,6 +1,6 @@
 // RFC-359 W4-D27 —— 事务内的资源可见性判据：一份实现，两个引擎共用。
 //
-// 蓝本是 `composition/resourceAcl.ts` 的同步 `canViewResourceInTx`（跑得最久的那条）：
+// 蓝本是 `composition/resourceAcl.ts` 曾有的同步判据（跑得最久的那条，RFC-735 随它最后的读者删去）：
 // 先取 audience 权威，只有「非 bypass 且私有」才去查这一行对该用户的授权级别，
 // 再交给 `resolveAccessFrom` / `canViewAccess` 判定。合一前 PostgreSQL 侧在
 // `postgresqlTaskExecutionResourceSnapshots.ts` 里内联了一份逐字等价的副本；现在两边都用这一份。

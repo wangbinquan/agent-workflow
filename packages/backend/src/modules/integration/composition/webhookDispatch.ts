@@ -3,7 +3,6 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WebhookDispatchDeps } from '../application/webhookDispatch'
 import type { WebhookTriggerServiceDeps } from '../application/webhookTriggers'
 import type { ScheduledTaskOperations } from '../application/scheduledTasks'
-import type { WebhookDispatchPersistencePort } from '../application/ports/webhookDispatchPersistence'
 import { createWebhookDeliveryPersistence } from '../infrastructure/webhookDeliveryPersistence'
 import { createWebhookDispatchPersistence } from '../infrastructure/webhookDispatchPersistence'
 import { createWebhookTriggerAdministration } from '../infrastructure/webhookTriggerAdministration'
@@ -22,24 +21,6 @@ export { createWebhookDispatchExecutionRuntime } from '../infrastructure/webhook
 
 /** RFC-565: the two trigger reads the dispatch persistence takes from Task Execution (bootstrap builds them on the root db). */
 export type WebhookDispatchTaskTriggers = Pick<TaskTriggerQueries, 'findByOrigin' | 'status'>
-
-export function composeWebhookDispatchPersistence(
-  persistence: WebhookDispatchPersistencePort,
-): WebhookDispatchPersistencePort {
-  return persistence
-}
-
-/**
- * RFC-359 AC-1（plan §5gb）—— 从 `db` 造出 dispatch 持久化端口的那一份，两个 provider 共用。
- * 旁边的 `composeWebhookDispatchPersistence` 是**恒等函数**（收端口、原样返回），
- * 两者本来就不是一对「provider 实现」，只是同一族的两层。
- */
-export function composeWebhookDispatchPersistenceFor(
-  db: PersistenceDb,
-  taskTriggers: WebhookDispatchTaskTriggers,
-): WebhookDispatchPersistencePort {
-  return composeWebhookDispatchPersistence(createWebhookDispatchPersistence(db, taskTriggers))
-}
 
 export function composeWebhookTriggerServiceDependencies(
   dependencies: WebhookTriggerServiceDeps,

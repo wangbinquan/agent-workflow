@@ -1,7 +1,7 @@
 // RFC-054 W1-1 — parser-guard test for real opencode --format json recordings.
 //
 // LOCKS: RFC-054 W1-1 — opencode 协议解析器 (extractTextFromEvent /
-// inferEventKind / accumulateTokens / extractLastEnvelope / parseEnvelope)
+// inferEventKind / parseEvent / extractLastEnvelope / parseEnvelope)
 // 喂真 opencode 录制 ndjson 后行为契约。若 opencode 升级改了 stdout 事件 shape，
 // 录制 fixture 重录时 (`bun run record:opencode`) 任何一条断言失败即提示协议
 // 漂移——开发者必须或更新 fixture（[recording-refresh] commit）或修解析器。
@@ -17,9 +17,9 @@ import { describe, test, expect } from 'bun:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
-  accumulateTokens,
   extractTextFromEvent,
   inferEventKind,
+  parseEvent,
 } from '../src/modules/runtime-management/infrastructure/drivers/opencode/events'
 import { extractLastEnvelope, parseEnvelope } from '@agent-workflow/shared'
 
@@ -40,7 +40,6 @@ interface TokenUsage {
   output: number
   cacheCreate: number
   cacheRead: number
-  total: number
 }
 
 interface ReplayResult {
@@ -75,7 +74,6 @@ function replay(eventLines: string[]): ReplayResult {
     output: 0,
     cacheCreate: 0,
     cacheRead: 0,
-    total: 0,
   }
   const eventKinds: string[] = []
   const agentText: string[] = []
@@ -92,7 +90,13 @@ function replay(eventLines: string[]): ReplayResult {
       sessionIds.add(evt.sessionID)
       if (capturedSessionId === null) capturedSessionId = evt.sessionID
     }
-    accumulateTokens(evt, tokenUsage)
+    const tokens = parseEvent(line)?.tokens
+    if (tokens) {
+      tokenUsage.input += tokens.input
+      tokenUsage.output += tokens.output
+      tokenUsage.cacheCreate += tokens.cacheCreate
+      tokenUsage.cacheRead += tokens.cacheRead
+    }
     const text = extractTextFromEvent(evt)
     if (text !== null) agentText.push(text)
     eventKinds.push(inferEventKind(evt))
@@ -177,14 +181,6 @@ for (const file of fixtures) {
       // catches the protocol drift and our PerNodeMaxTotalTokens limits would
       // silently stop being enforced.
       expect(result.tokenUsage.input).toBeGreaterThan(0)
-      expect(result.tokenUsage.total).toBeGreaterThan(0)
-      // total must equal sum of components (the assertion in accumulateTokens)
-      const sum =
-        result.tokenUsage.input +
-        result.tokenUsage.output +
-        result.tokenUsage.cacheCreate +
-        result.tokenUsage.cacheRead
-      expect(result.tokenUsage.total).toBe(sum)
     })
 
     if (header.expectedEnvelope !== null) {

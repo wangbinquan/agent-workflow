@@ -26,7 +26,7 @@
 //   无网络/clone——不属于 RUN_GIT_NETWORK 门控形态（8859a67）。
 
 import { localWorkspaceGitOperations } from './helpers/workspaceGitOperations'
-import { legacyStashSnapshotFixture } from './helpers/legacyStashSnapshot'
+import { legacyStashSnapshotFixture, snapshotRefName } from './helpers/legacyStashSnapshot'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { resolveSubmoduleParams } from '@/modules/source-control/infrastructure/local/submoduleParams'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -42,7 +42,6 @@ import type { RollbackTarget } from '../src/modules/task-execution/infrastructur
 import {
   createWorktree,
   isoRefName,
-  snapshotRefName,
   snapshotRefPrefix,
 } from '../src/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '../src/platform/execution/local/gitProcess'

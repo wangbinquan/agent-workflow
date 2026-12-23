@@ -19,8 +19,8 @@ import { insertUploadPlan } from '@/modules/development-automation/infrastructur
 import {
   createUploadSessionPersistence,
   UPLOAD_SESSION_TTL_MS,
-  type UploadSessionPersistence,
 } from '@/modules/development-automation/infrastructure/uploadSessionStore'
+import type { UploadSessionPersistence } from '@/modules/development-automation/application/ports/uploadSessionStore'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const T0 = 1_700_000_000_000

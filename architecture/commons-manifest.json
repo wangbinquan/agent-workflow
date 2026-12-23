@@ -31,7 +31,7 @@
     },
     {
       "auditedBy": "critic",
-      "claimAudit": "Header states verbatim 'the ONLY sanctioned way to get transactional atomicity in this codebase'. DOES NOT HOLD: 37 raw `db.transaction(` sites exist in packages/backend/src outside txSync.ts, and two of them are re-exported as generic transaction-boundary PORTS (`inTx<T>(fn: () => T): T`, `transact: <T>(fn: () => T) => T`) with no NotPromise constraint. AUDITED BY NOBODY.",
+      "claimAudit": "Since RFC-735 the header claims only the synchronous transaction that installs a SQLite baseline (sqlite/baseline.ts is its one caller); the synchronous business transaction dbTxSync is gone. Business writes run in DatabaseSession.transaction (platform/persistence/databaseTransaction.ts); tests/architecture/rfc629-shared-program-guards.test.ts names the files that may call a driver's `transaction(` and refuses every other one.",
       "core": false,
       "files": [
         "packages/backend/src/platform/persistence/sqlite/txSync.ts"
@@ -40,7 +40,7 @@
       "id": "transaction-atomicity-kernel",
       "layer": "infrastructure",
       "owner": "platform",
-      "singleSourceOf": "dbTxSync — type-level (NotPromise<T>) plus runtime rejection of async transaction bodies, which under bun:sqlite COMMIT at their first await and provide zero atomicity.",
+      "singleSourceOf": "nativeTransactionSync — type-level (NotPromise<T>) plus runtime rejection of async transaction bodies, which under bun:sqlite COMMIT at their first await and provide zero atomicity.",
       "title": "Transaction-atomicity kernel"
     },
     {
@@ -386,12 +386,12 @@
       "id": "resourceacl-ts",
       "layer": "application",
       "owner": "resource-catalog",
-      "singleSourceOf": "ACL_TABLES registry (12 types → drizzle table) + the visibility predicates isVisibleRow / canViewResource / canViewResourceInTx / filterVisibleRows / visibleRowsCondition / requireResourceView / requireResourceOwner, the grant-set SQL (grantsOfUserWhere / grantsOfResourceWhere), the create-default triple (initialPrivateResourceAcl / initialBuiltinResourceAcl / assertInitialResourceOwner), and updateResourceAcl (the OCC-fenced PUT /acl kernel).",
+      "singleSourceOf": "ACL_TABLES registry (12 types → drizzle table) + the visibility predicates isVisibleRow / canViewResource / canViewResourceForTx / filterVisibleRows / visibleRowsCondition / requireResourceView / requireResourceOwner, the grant-set SQL (grantsOfUserWhere / grantsOfResourceWhere), the create defaults (initialPrivateResourceAcl / assertInitialResourceOwner), and updateResourceAcl (the OCC-fenced PUT /acl kernel).",
       "title": "resourceAcl.ts — the single ACL oracle"
     },
     {
       "auditedBy": "resource-acl-catalog",
-      "claimAudit": "Save-time reference checks remain table-driven off ACL_TABLES with the required id/name token-domain tag. RFC-395 II-a moves reverse lookups to resource-catalog infrastructure/referenceLookup.ts: MCP, plugin and skill ports share agentJsonLookup (LIKE prefilter plus exact JSON matching); agent-dependency and workflow reverse ports retain their distinct historical matching policies.",
+      "claimAudit": "Save-time reference checks live in the write participants (workflowMutationParticipant.ts, agentMutationParticipant.ts, referenceUsability.ts for workgroups), each with the required id/name token-domain tag; what stays in legacy/resourceRefs.ts is how a workflow definition's call references are read (RFC-735 removed the last resolver there, which nothing called). RFC-395 II-a moves reverse lookups to resource-catalog infrastructure/referenceLookup.ts: the four agent ports share agentRelationLookup, which reads the agents' reference tables; the two workflow ports read the workflow dependency index of the current version.",
       "core": false,
       "files": [
         "packages/backend/src/modules/resource-catalog/infrastructure/legacy/resourceRefs.ts",
@@ -401,8 +401,8 @@
       "id": "resourcerefs-ts",
       "layer": "application",
       "owner": "resource-catalog",
-      "singleSourceOf": "assertNewRefsUsable (async preflight) / assertRefsUsableInTx (the commit-time linearization fence) / resolveRefsUsableById / resolveRefsUsableByName; reverse lookups now belong to the typed ports in referenceLookup.ts: createAgentMcpReferenceLookup / createAgentPluginReferenceLookup / createAgentSkillReferenceLookup share agentJsonLookup and matchesStoredAgentReference, while createAgentDependencyReferenceLookup / createWorkflowAgentReferenceLookup / createWorkflowCallReferenceLookup preserve their original policies.",
-      "title": "resourceRefs.ts + referenceLookup.ts — save-time reference checks and typed reverse lookups"
+      "singleSourceOf": "extractWorkflowWorkflowRefs / extractWorkflowWorkgroupRefs (the names a workflow definition calls); reverse lookups now belong to the typed ports in referenceLookup.ts: createAgentMcpReferenceLookup / createAgentPluginReferenceLookup / createAgentSkillReferenceLookup / createAgentDependencyReferenceLookup share agentRelationLookup, createWorkflowAgentReferenceLookup / createWorkflowCallReferenceLookup share the workflow dependency index.",
+      "title": "resourceRefs.ts + referenceLookup.ts — call reference extraction and typed reverse lookups"
     },
     {
       "auditedBy": "runtime-driver-port",
@@ -521,7 +521,7 @@
     },
     {
       "auditedBy": "critic",
-      "claimAudit": "Claims (comment at :223, and the guard's own preamble at packages/backend/tests/rfc311-task-archive.test.ts:479-485) that every table that vanishes with the archive is either exported or explicitly exempt. DOES NOT HOLD: the guard walks exactly one FK hop, and review_comments (a transitive cascade descendant) is in neither list. AUDITED BY NOBODY. RFC-375 deleted the superseded services/taskArchive.ts; ARCHIVED_TABLES / ARCHIVE_EXEMPT_TABLES now live in the task-execution archive content coordinator.",
+      "claimAudit": "Claims (comment at :223, and the guard's own preamble at packages/backend/tests/rfc311-task-archive.test.ts:479-485) that every table that vanishes with the archive is either exported or explicitly exempt. DOES NOT HOLD: the guard walks exactly one FK hop, and review_comments (a transitive cascade descendant) is in neither list. AUDITED BY NOBODY. RFC-375 deleted the superseded services/taskArchive.ts; the task-execution archive content coordinator writes the tables of TASK_ARCHIVE_V3_TABLES, and the guard names the one exempt table (runtime_session_leases) with its reason.",
       "core": false,
       "files": [
         "packages/backend/src/modules/task-execution/infrastructure/taskArchiveContentCoordinator.ts"
@@ -530,7 +530,7 @@
       "id": "task-archive-cascade-table-registry",
       "layer": "infrastructure",
       "owner": "task-execution",
-      "singleSourceOf": "ARCHIVED_TABLES + ARCHIVE_EXEMPT_TABLES declare which tables must be exported to JSONL before a terminal task tree is deleted from the DB (archive = export + delete, deletion by FK cascade).",
+      "singleSourceOf": "TASK_ARCHIVE_V3_TABLES (platform/contracts/taskArchive.ts) declares which tables are exported to JSONL before a terminal task tree is deleted from the DB (archive = export + delete, deletion by FK cascade).",
       "title": "Task-archive cascade-table registry"
     },
     {
@@ -565,7 +565,7 @@
     },
     {
       "auditedBy": "execution-kernel",
-      "claimAudit": "Holds as a platform kernel. It does host caller-family-specific helpers (buildScriptPath for script nodes, GIT_NULL_CONFIG_PATH for git, disabledShellCommand for drivers), but each is named for its family and takes no hidden identity branch — honest placement debt, not a smuggled special case.",
+      "claimAudit": "Holds as a platform kernel: null device, spawn options, lexical containment, home variable and portable relative paths. The helpers that served one caller family (script-node PATH, git config, drivers) are gone since RFC-735; nothing read them any more.",
       "core": false,
       "files": [
         "packages/backend/src/platform/execution/local/platformExec.ts"

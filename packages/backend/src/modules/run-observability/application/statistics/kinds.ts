@@ -16,7 +16,6 @@ import { hintsOf } from '../../domain/process/hints'
 import type { ProcessStage } from '../../domain/process/model'
 import { stageRowsOfAggregates } from '../../domain/process/stageSummary'
 import {
-  AGENT_STAGE,
   agentStageCatalog,
   completeStages,
   workflowStageCatalog,
@@ -424,5 +423,3 @@ export const workflowStatistics: KindStatistics = {
     )
   },
 }
-
-export { AGENT_STAGE }

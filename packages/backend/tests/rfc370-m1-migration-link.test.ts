@@ -5,7 +5,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { postgresqlMigrationDigest } from '@/platform/persistence/postgresqlMigrationSequence'
+import { postgresqlMigrationDigest } from '@/platform/persistence/migration/legacy/postgresqlMigrationSequence'
 
 test('hosted PostgreSQL history links to the exact published M0 migration entry', () => {
   const directory = resolve(import.meta.dir, '../db/postgresql-migrations/meta')

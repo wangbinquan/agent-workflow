@@ -1,8 +1,6 @@
 import { legacyContentRef } from '@/platform/content/contentRef'
-import {
-  contentRowColumns,
-  inlineContentColumns,
-} from '@/platform/content/infrastructure/contentStore'
+import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 // Locks in RFC-013-T2: GET /api/reviews/:nodeRunId/versions/:versionId now
 // returns the doc_version's body plus the review_comments captured against
 // that specific version (not the currentVersion's comments, not the union

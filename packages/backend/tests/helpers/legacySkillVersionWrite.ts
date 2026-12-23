@@ -10,10 +10,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq } from 'drizzle-orm'
-import {
-  advancePhase,
-  beginOperation,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { plantSkillOperation } from './skillOperation'
 import type { StagedSkillVersion } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
 import { createSkillMutationParticipant } from '@/modules/resource-catalog/infrastructure/skillMutationParticipant'
@@ -35,7 +33,7 @@ export async function stageCommittedLegacyVersionWrite(input: {
   const plan = content.plan({ skillId, version, publicationId: publishId })
   const session = databaseSessionFor(db)
   const opId = await session.transaction((tx) =>
-    beginOperation(tx, {
+    plantSkillOperation(tx, {
       skillId,
       kind: 'version-write',
       targetVersion: version,

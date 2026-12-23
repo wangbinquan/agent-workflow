@@ -33,7 +33,7 @@ describe('RFC-349 PostgreSQL Intent resource apply binding', () => {
         new RegExp(`${kind}: create${kind[0]!.toUpperCase()}${kind.slice(1)}Port\\(\\s*options`),
       )
     }
-    expect(source).toContain('readonly transaction: PostgresqlResourceCatalogTransaction')
+    expect(source).toContain('readonly transaction: PersistenceTx')
     expect(source).not.toContain('runPostgresqlResourceCatalogTransaction')
     expect(ports).not.toContain('runPostgresqlResourceCatalogTransaction')
     expect(source).not.toContain("from '@/platform/persistence/sqlite/databaseClient'")

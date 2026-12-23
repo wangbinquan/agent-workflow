@@ -229,13 +229,7 @@ describe('RFC-565 —— 裸句柄的读撤出两个 owner 的 public', () => {
   test('正对照：同一读法看得见仍留在 public 的闭合读类型与别的符号', () => {
     const queries = 'modules/task-execution/public/queries.ts'
     const kept = exportedNames(queries, read(queries))
-    for (const name of [
-      'TaskKnowledgeQueries',
-      'TaskTriggerQueries',
-      'TaskDistillationEvent',
-      'TaskDistillationScope',
-      'TaskTerminalWorkspace',
-    ])
+    for (const name of ['TaskKnowledgeQueries', 'TaskTriggerQueries'])
       expect([name, kept.includes(name)]).toEqual([name, true])
     // RFC-725: `hostedWorkspaceOwnerFromReference` left the public too (the hosted `WorkspaceLocations` answers the owner);
     // the location participant's type stays.

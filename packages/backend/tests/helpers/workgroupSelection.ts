@@ -4,11 +4,11 @@ import * as room from '@/modules/task-execution/domain/workgroup/roomProjection'
 
 /** Fixture rows may leave seq out; the selection fixture derives it from ID order. */
 type FixtureSeq = { readonly seq: number | null }
-export type HostRunLite = Omit<room.HostRunLite, 'selection' | 'seq'> & FixtureSeq
+export type HostRunLite = Omit<room.WorkgroupRoomHostRun, 'selection' | 'seq'> & FixtureSeq
 export type RoundLedgerRow = Omit<room.RoundLedgerRow, 'selection' | 'seq'> & FixtureSeq
 export type {
-  MemberLite,
   RoundedWorkgroupMode,
+  WorkgroupRoomMember,
 } from '@/modules/task-execution/domain/workgroup/roomProjection'
 export { roundedModeOf } from '@/modules/task-execution/domain/workgroup/roomProjection'
 

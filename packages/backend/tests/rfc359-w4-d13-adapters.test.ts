@@ -21,10 +21,7 @@ import { createPlaybookSagaPersistence } from '@/modules/development-automation/
 import type { CodeHostConnectionsService } from '@/modules/integration/application/ports/codeHostConnections'
 import { codeHostRequests } from '@/modules/integration/composition'
 import { createDevelopmentCodeHostBinding } from '@/modules/integration/application/developmentCodeHostDelivery'
-import {
-  rememberVolatileRepoUrl,
-  sealRepoUrl,
-} from '@/modules/source-control/infrastructure/repositoryUrlSealing'
+import { rememberVolatileRepoUrl } from '@/modules/source-control/infrastructure/repositoryUrlSealing'
 import { createDevelopmentRepositoryRemotes } from '@/modules/source-control/composition'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -352,10 +349,7 @@ describeEachProvider('RFC-359 W4-D13 —— 交付目录 / 旧 Mission 排空视
       remoteUrl: 'https://volatile.example/repo.git',
       defaultBranch: 'main',
     })
-    const sealed = await seedRepo(
-      harness.db,
-      sealRepoUrl(box, 'https://token@sealed.example/repo.git'),
-    )
+    const sealed = await seedRepo(harness.db, box.seal('https://token@sealed.example/repo.git'))
     expect(await provider.resolveRepository(sealed)).toEqual({
       remoteUrl: 'https://token@sealed.example/repo.git',
       defaultBranch: 'main',

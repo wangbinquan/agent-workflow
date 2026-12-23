@@ -16,11 +16,11 @@ import {
   assertExactSchemaRoster,
   canonicalSchemaJson,
   digestSchemaContract,
-  RFC349_ARCHIVE_THEN_OMIT_TABLES,
-  RFC349_SOURCE_TABLES,
 } from '@/platform/persistence/schemaContract'
+import { RFC349_SOURCE_TABLES } from '@/platform/persistence/schema/contractTypes'
 import { buildFrozenEpoch1LogicalSchemaContract as buildLogicalSchemaContract } from '@/platform/persistence/migration/epoch1/contract'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
+import { ARCHIVE_ONLY_TABLES } from '../helpers/archiveOnlyTables'
 import { packageSrcUnits } from './census'
 import { isSchemaDeclarationFile } from './schemaRoles'
 
@@ -183,7 +183,7 @@ describe('RFC-349 canonical schema contract', () => {
       .filter((table) => table.disposition === 'ARCHIVE_THEN_OMIT')
       .map((table) => table.id)
       .sort()
-    expect(actual).toEqual([...RFC349_ARCHIVE_THEN_OMIT_TABLES].sort())
+    expect(actual).toEqual([...ARCHIVE_ONLY_TABLES].sort())
   })
 
   test('the six archive-only tables still have zero production consumer', () => {
@@ -195,7 +195,7 @@ describe('RFC-349 canonical schema contract', () => {
     )
     expect(units.length).toBeGreaterThanOrEqual(1000)
     const byId = new Map(contract.tables.map((table) => [table.id, table]))
-    for (const id of RFC349_ARCHIVE_THEN_OMIT_TABLES) {
+    for (const id of ARCHIVE_ONLY_TABLES) {
       const table = byId.get(id)
       if (!table) throw new Error(`missing archive contract for ${id}`)
       const consumers = units

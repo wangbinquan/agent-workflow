@@ -27,7 +27,7 @@ import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
 import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
-import { createWebhookDispatchOrchestrationRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
+import { createWebhookDispatchExecutionRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
 import { createWebhookDispatcher } from '../src/modules/integration/application/webhookDispatch'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import {
@@ -37,7 +37,10 @@ import {
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
 import { composeTaskExecutionTestRuntime } from './helpers/taskExecutionTestTopology'
 import { createUser } from './helpers/userFixture'
-import { createSqliteWebhookTaskExecutionParticipant } from './helpers/webhookTaskExecution'
+import {
+  createSqliteWebhookTaskExecutionParticipant,
+  noDigitalEmployeeWorkStart,
+} from './helpers/webhookTaskExecution'
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 
@@ -222,7 +225,8 @@ test('RFC-268 · workflow / agent / workgroup webhook fires create real empty sc
           scheduledTaskRuntime(db).operations,
           createTaskTriggerQueries(db),
         ),
-        ...createWebhookDispatchOrchestrationRuntime({
+        ...createWebhookDispatchExecutionRuntime({
+          digitalEmployeeWorkStart: noDigitalEmployeeWorkStart,
           taskExecutions: createSqliteWebhookTaskExecutionParticipant({
             db,
             configPath,

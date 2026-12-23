@@ -1,10 +1,6 @@
-// RFC-370: preserve the full mutable native API; one Task-owned upload policy. RFC-527: the native
-// `applyUploadsToWorktree` (only tests used it) moved to tests/helpers/nativeWorkspaceUploads.ts.
-import { resolve } from 'node:path'
-import type { UploadLimits } from '../../domain/uploads'
-import { resolveUniqueUploadNameSync } from '../../application/workspaceUploads'
-import type { UploadInputDef, UploadFile } from '../../domain/uploads'
-import { entryExists } from '@/platform/content/local/uploadPaths'
+// RFC-370: the native plan and its mutable result; the policy is the one in application/workspaceUploads.ts. RFC-527: the
+// native `applyUploadsToWorktree` (only tests used it) moved to tests/helpers/nativeWorkspaceUploads.ts.
+import type { UploadFile, UploadInputDef, UploadLimits } from '../../domain/uploads'
 
 export interface UploadPlan {
   /** Task-owned recovery journal; absent preserves the original upload path. */
@@ -28,9 +24,4 @@ export interface UploadPlan {
 export interface UploadResult {
   /** key → repo-relative paths in the same order the files were submitted. */
   packedByKey: Map<string, string[]>
-}
-
-/** Pick the original name without creating a directory, using the single policy. */
-export function resolveUniqueName(dir: string, filename: string): string {
-  return resolveUniqueUploadNameSync(filename, (candidate) => entryExists(resolve(dir, candidate)))
 }

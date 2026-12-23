@@ -32,7 +32,7 @@ import {
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
 import { planConversion } from '@/platform/persistence/migration/conversion/plan'
 import { installConversionTarget } from '@/platform/persistence/migration/target/install'
-import { markFirstLiveWrite, EPOCH2_SENTINEL } from '@/platform/persistence/schema/history/markers'
+import { EPOCH2_SENTINEL } from '@/platform/persistence/schema/history/markers'
 import { metaTableName } from '@/platform/persistence/schema/history/meta'
 import { parseGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { createTargetGenerationHandle } from '@/modules/system-operations/infrastructure/epochSwitch/targetGeneration'
@@ -40,6 +40,7 @@ import { createMigrationMetaStore } from '@/modules/system-operations/infrastruc
 import { createDryRunSink } from '@/modules/system-operations/infrastructure/epochSwitch/dryRunSink'
 import { createEpochSwitchApplication } from '@/modules/system-operations/application/epochSwitch/application'
 import type { TargetGenerationHandle } from '@/modules/system-operations/application/ports/epochSwitch'
+import { recordFirstLiveWrite } from './firstWriteMarker'
 import { makeSwitchFixture } from './rfc395V3SwitchFixture'
 
 function providerJourney(h: V3Harness, selected: string) {
@@ -425,7 +426,7 @@ function providerJourney(h: V3Harness, selected: string) {
               h.targetProvider === 'sqlite' ? '' : 'agent_workflow.',
             ),
           )
-          await markFirstLiveWrite(tx, result.targetGenerationId!, 124)
+          await recordFirstLiveWrite(tx, result.targetGenerationId!, 124)
         })
         await expect(app.rollback({ operationId: f.operationId })).rejects.toThrow(
           'reverse-migration-required',

@@ -1,4 +1,3 @@
-import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 // RFC-367 T5 — the live distill event sink.
 //
 // It replaces the RFC-043 post-run opencode SQLite walk. The invariant it must
@@ -22,12 +21,8 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createMemoryDistillSessionEventSink } from '../src/modules/memory/infrastructure/memoryDistillSessionEventSink'
 import { DISTILL_CAPTURE_FAILED_KIND } from '../src/modules/memory/domain/distillCapture'
-import { composeMemoryDistillQueries } from '../src/modules/memory/composition'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  createClarifyAnswerQueries,
-  createReviewFeedbackSourceQueries,
-} from '@/modules/collaboration/composition'
+import { memoryDistillQueriesFor } from './helpers/memoryDistill'
 
 async function seedJob(db: PersistenceDb): Promise<string> {
   const id = ulid()
@@ -212,11 +207,7 @@ describeEachProvider(
       })
       await sink.markTerminal('complete')
 
-      const view = await composeMemoryDistillQueries(
-        db,
-        createClarifyAnswerQueries(db, taskExecutionParticipants),
-        createReviewFeedbackSourceQueries(db),
-      ).getJobSessionView(jobId)
+      const view = await memoryDistillQueriesFor(db).getJobSessionView(jobId)
       expect(view.attempts).toHaveLength(1)
       const tree = view.attempts[0]!.tree
       expect(tree).not.toBeNull()

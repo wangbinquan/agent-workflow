@@ -89,15 +89,6 @@ export interface HumanMemberSlot {
   required: boolean
 }
 
-/** 同一源用户可以用多个组内 alias 出现；UI / CLI 按这个形态展示一次、列出全部 alias。 */
-export interface HumanMemberSlotGroup {
-  workgroupSlug: string
-  username: string
-  displayNames: string[]
-  suggestedUserId: string | null
-  required: boolean
-}
-
 export interface HumanMemberBaselineEntry {
   workgroupSlug: string
   username: string
@@ -552,46 +543,6 @@ async function collectHumanMemberSlots(
     })
   }
   return slots
-}
-
-/**
- * 展示层分组：保留全部 alias，同时把同一 `(workgroupSlug, username)` 的决定收成一条。
- * `suggestedUserId` 理论上由同一个 username 查询而恒等；这里取首个非 null，兼容旧数据。
- */
-export function groupHumanMemberSlots(slots: readonly HumanMemberSlot[]): HumanMemberSlotGroup[] {
-  const byWorkgroup = new Map<string, Map<string, HumanMemberSlotGroup>>()
-  for (const slot of slots) {
-    let byUsername = byWorkgroup.get(slot.workgroupSlug)
-    if (byUsername === undefined) {
-      byUsername = new Map()
-      byWorkgroup.set(slot.workgroupSlug, byUsername)
-    }
-    const existing = byUsername.get(slot.username)
-    if (existing === undefined) {
-      byUsername.set(slot.username, {
-        workgroupSlug: slot.workgroupSlug,
-        username: slot.username,
-        displayNames: [slot.displayName],
-        suggestedUserId: slot.suggestedUserId,
-        required: slot.required,
-      })
-      continue
-    }
-    if (!existing.displayNames.includes(slot.displayName)) {
-      existing.displayNames.push(slot.displayName)
-    }
-    existing.required ||= slot.required
-    if (existing.suggestedUserId === null && slot.suggestedUserId !== null) {
-      existing.suggestedUserId = slot.suggestedUserId
-    }
-  }
-  return [...byWorkgroup.values()]
-    .flatMap((byUsername) => [...byUsername.values()])
-    .sort((a, b) =>
-      a.workgroupSlug === b.workgroupSlug
-        ? a.username.localeCompare(b.username)
-        : a.workgroupSlug.localeCompare(b.workgroupSlug),
-    )
 }
 
 /** 旧 token 可能含重复键；commit 也必须用同一套 OR 归一化，不能让「最后一行赢」。 */

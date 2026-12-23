@@ -13,7 +13,6 @@ import { targetSentinelStatements } from './markers'
 import { postgresqlHistoryConnection, type HistoryConnection } from './connection'
 import { SchemaHistoryError, type HistoryPlanArtifact } from './types'
 import type { HistoryCatalog, PostgresqlCatalogArtifact } from './catalogModel'
-export { sortHistoryCatalog } from './catalogModel'
 export type { HistoryCatalog, PostgresqlCatalogArtifact } from './catalogModel'
 
 export function verifyPostgresqlCatalogArtifact(
@@ -40,12 +39,6 @@ export function verifyPostgresqlCatalogArtifact(
       'catalog-postgresql-major',
       `artifact ${artifact.postgresqlMajor}; database ${postgresqlMajor}`,
     )
-}
-/** A may embed these JSON values; admission never constructs a reference database. */
-export function supportedPostgresqlMajors(
-  artifacts: readonly PostgresqlCatalogArtifact[],
-): readonly number[] {
-  return [...new Set(artifacts.map((artifact) => artifact.postgresqlMajor))].sort((a, b) => a - b)
 }
 export function postgresqlCatalogLoader(artifacts: readonly PostgresqlCatalogArtifact[]) {
   return async (

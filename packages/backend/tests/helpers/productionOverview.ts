@@ -12,13 +12,14 @@ import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/
 import type { OverviewResponse } from '@agent-workflow/shared'
 
 import type { Actor } from './auth/actor'
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
-  composeIdentityAccess,
+  createIdentityAccessRuntime,
   type IdentityAccessRuntime,
 } from '../../src/modules/identity-access/composition'
 import { composeScheduledTaskRuntimeFor } from '../../src/modules/integration/composition/scheduledTasks'
-import { composeMemoryCatalogOperations } from '../../src/modules/memory/composition'
+import { composeMemoryCatalogOperations } from '../../src/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeIntegrationTriggerSnapshots } from '../../src/modules/resource-catalog/composition/integrationTrigger'
 import { composeResourceCatalogOverviewQuery } from '../../src/modules/resource-catalog/composition/resourceCatalogOverview'
 import {
@@ -83,13 +84,15 @@ export function createProductionOverviewQuery(
 }
 
 export function runProductionOverview(db: PersistenceDb, actor: Actor): Promise<OverviewResponse> {
-  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-  const context = identityAccess.contexts.fromAuthenticatedPrincipal(
-    { userId: actor.user.id, source: actor.source },
-    'http',
-  )
+  const identityAccess = createIdentityAccessRuntime({
+    db,
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+  })
   return createProductionOverviewQuery(db, identityAccess).execute({
     actor,
-    authority: context.authority,
+    authority: new AuthorityClaimRegistry().mintLocalAuthority({
+      userId: actor.user.id,
+      source: actor.source,
+    }),
   })
 }

@@ -25,7 +25,7 @@ import type {
   ManualQuestionOpenStore,
 } from './ports/manualQuestionOpenWriter'
 
-export type { CreateManualQuestionOpenInput, CreatedManualQuestionOpen }
+export type { CreateManualQuestionOpenInput }
 
 export class ManualQuestionOpenCreation {
   constructor(private readonly store: ManualQuestionOpenStore) {}

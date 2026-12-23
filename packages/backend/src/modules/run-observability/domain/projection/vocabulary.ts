@@ -35,7 +35,10 @@ export const PROJECTION_MARK_REASONS = [
 ] as const
 export type ProjectionMarkReason = (typeof PROJECTION_MARK_REASONS)[number]
 
-/** Lower is more urgent. */
+/**
+ * Lower is more urgent. A clean row takes the reason of a new mark; a row that already waits keeps
+ * the more urgent of the two (design §5.1), so a background mark never hides a pending transition.
+ */
 export const PROJECTION_MARK_PRIORITY: Readonly<Record<ProjectionMarkReason, number>> = {
   transition: 0,
   live: 1,
@@ -47,25 +50,6 @@ export const PROJECTION_MARK_PRIORITY: Readonly<Record<ProjectionMarkReason, num
 
 /** Reasons whose backlog is the live lag the page reports. */
 export const PROJECTION_LIVE_REASONS: readonly ProjectionMarkReason[] = ['transition', 'live']
-
-/** Reasons the drain loop gives a guaranteed share of every slice (design §5.2). */
-export const PROJECTION_BACKGROUND_REASONS: readonly ProjectionMarkReason[] = [
-  'backfill',
-  'archive',
-]
-
-/**
- * The reason a mark leaves behind. A clean row takes the new reason; a dirty one keeps the more
- * urgent of the two (design §5.1), so a background mark never hides a pending transition.
- */
-export function nextMarkReason(
-  current: ProjectionMarkReason | null,
-  incoming: ProjectionMarkReason,
-  clean: boolean,
-): ProjectionMarkReason {
-  if (clean || current === null) return incoming
-  return PROJECTION_MARK_PRIORITY[incoming] < PROJECTION_MARK_PRIORITY[current] ? incoming : current
-}
 
 /** The kinds of fact rows (design §3.2). */
 export const PROJECTION_FACT_KINDS = [

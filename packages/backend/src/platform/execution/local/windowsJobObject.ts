@@ -89,28 +89,12 @@ const BASIC_LIMIT_FLAGS_OFFSET = 16
  * cleanup to race a live descendant. It survived every macOS run (no FFI
  * there) and the ARM64 real machine (no dlopen in that Bun build); the x64
  * Windows CI leg caught it on its first execution. Offsets are written out
- * field by field now, and `rfc254-process-tree-ownership.test.ts` asserts each
- * one against this table.
+ * field by field now, and `rfc254-process-tree-ownership.test.ts` lets this
+ * module talk to a kernel32 stand-in that is laid out like this table: a wrong
+ * offset does not throw, it returns a plausible number from the wrong field.
  */
 const ACCOUNTING_STRUCT_BYTES = 48
 const ACTIVE_PROCESSES_OFFSET = 40
-
-/**
- * The struct offsets above, exported so they can be asserted rather than
- * trusted. A wrong offset does not throw — it returns a plausible number from
- * the wrong field, which is how the `ActiveProcesses` bug survived review.
- */
-export const WIN32_JOB_LAYOUT: {
-  extendedLimitStructBytes: number
-  basicLimitFlagsOffset: number
-  accountingStructBytes: number
-  activeProcessesOffset: number
-} = {
-  extendedLimitStructBytes: EXTENDED_LIMIT_STRUCT_BYTES,
-  basicLimitFlagsOffset: BASIC_LIMIT_FLAGS_OFFSET,
-  accountingStructBytes: ACCOUNTING_STRUCT_BYTES,
-  activeProcessesOffset: ACTIVE_PROCESSES_OFFSET,
-}
 
 type Kernel32 = {
   symbols: {
@@ -264,11 +248,6 @@ export function adoptProcessTree(pid: number): ProcessTreeOwnership | null {
     }
     return null
   }
-}
-
-/** True when this platform can provide an authoritative tree-liveness answer. */
-export function processTreeOwnershipAvailable(platform: NodeJS.Platform): boolean {
-  return platform !== 'win32' || loadKernel32() !== null
 }
 
 /**

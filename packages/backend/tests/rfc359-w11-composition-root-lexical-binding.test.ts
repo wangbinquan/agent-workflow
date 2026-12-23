@@ -33,7 +33,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import * as activityComposition from '../src/modules/development-automation/composition/activityOperations'
-import type { DevelopmentActivityWorker } from '../src/modules/development-automation/composition/activityOperations'
+import type { DevelopmentActivityWorker } from '../src/modules/development-automation/application/activityOperations'
 
 /** 记录调用顺序的假 worker；每个动作都可以被单独调成「有活儿」。 */
 function recordingWorker(

@@ -4,11 +4,10 @@
 // (a fresh set by default, so nothing leaks between cases). RFC-671: the channel kinds are the table's catalog.
 import {
   buildRealtimeWebSocketChannels,
-  type RealtimePresence,
-  type RealtimeWebSocketChannelTable,
   type RealtimeWebSocketTopics,
 } from '../../src/modules/runtime-management/composition'
-import type { RealtimeChannelKind } from '../../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
+import type { RealtimePresence } from '../../src/modules/runtime-management/application/ports/realtimePresence'
+import type { RealtimeWebSocketChannelTable } from '../../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import type { RealtimeChannelAccess } from '../../src/modules/runtime-management/public/participants'
 import { erasedSpecOf, type ErasedChannelSpec } from '../../src/platform/websocket/registry'
 import type { DirectRequestAuthority } from '../../src/modules/identity-access/public/participants'
@@ -16,6 +15,14 @@ import type { Actor } from './auth/actor'
 import { STUB_PRESENCE } from './identityAccessWs'
 import { STUB_REALTIME_CHANNELS } from './realtimeRuntime'
 import { testRealtimeTopics } from './realtimeTopics'
+
+/** The channel kinds, in path match order: the keys of the table. */
+export type RealtimeChannelKind = keyof RealtimeWebSocketChannelTable
+
+/** The path parameters a connection of one of the channel kinds carries: what the table's `parse` hands back. */
+export type RealtimeChannelParams = NonNullable<
+  ReturnType<RealtimeWebSocketChannelTable[RealtimeChannelKind]['parse']>
+>
 
 export function testChannelTable(
   channels: RealtimeChannelAccess = STUB_REALTIME_CHANNELS,

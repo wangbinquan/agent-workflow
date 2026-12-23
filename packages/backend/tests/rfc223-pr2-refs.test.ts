@@ -11,7 +11,7 @@ import { deleteAgent } from './helpers/resourceCatalogDeletion'
 //   - PR-7 workgroup writes REQUIRE each member's agent_id; the id survives a
 //     rename (rename-safe), and launch readiness refuses a roster whose member
 //     agent was deleted (validated by id);
-//   - the portable YAML selector helpers (strip on export / resolve on import);
+//   - an exported workflow points at its agents by reference, never by the internal id;
 //   - a source-level lock on the scheduler dispatching by getAgentById.
 //
 // If this reds, PR-2's id-canonicalization of the non-agent references broke.
@@ -40,7 +40,7 @@ import {
   launchWorkgroupTaskViaParticipant,
 } from './helpers/participantLaunch'
 import { extractWorkflowAgentRefs } from '@agent-workflow/shared'
-import { stripWorkflowNodeAgentIds } from '../src/modules/resource-catalog/infrastructure/legacy/resourceRefs'
+import { serializeClosure } from '../src/modules/resource-catalog/application/package/serialize'
 import { createUser } from './helpers/userFixture'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createAgent, renameAgent, createWorkgroup } from './helpers/model/resourceWrites'
@@ -291,7 +291,7 @@ describe('RFC-223 PR-7 — workgroup member writes and launch target use canonic
 })
 
 // --------------------------------------------------------------------------
-describe('RFC-223 PR-2 — portable YAML selector helpers', () => {
+describe('RFC-223 PR-2 — a workflow outside this installation carries no internal agent id', () => {
   const def = (extra: Record<string, unknown> = {}): WorkflowDefinition => ({
     $schema_version: 4,
     inputs: [],
@@ -302,13 +302,36 @@ describe('RFC-223 PR-2 — portable YAML selector helpers', () => {
     edges: [],
   })
 
-  test('stripWorkflowNodeAgentIds removes internal agentId from agent-single nodes only', () => {
-    const stripped = stripWorkflowNodeAgentIds(def({ agentId: 'FOREIGN_ID' }))
-    const n1 = stripped.nodes.find((n) => n.id === 'n1') as Record<string, unknown>
-    const in1 = stripped.nodes.find((n) => n.id === 'in1') as Record<string, unknown>
-    expect(n1.agentId).toBeUndefined()
-    expect(n1.agentName).toBe('a1') // portable name kept
-    expect(in1.inputKey).toBe('req') // non-agent node untouched
+  // RFC-271 retired the single-file YAML export; the resource package is the export production has.
+  test('a package export replaces agentId on agent-single nodes only', () => {
+    const workflow = {
+      type: 'workflow' as const,
+      id: 'W1',
+      name: 'flow',
+      row: { id: 'W1', name: 'flow', definition: JSON.stringify(def({ agentId: 'INTERNAL_ID' })) },
+      referencedBy: [],
+    }
+    const agent = {
+      type: 'agent' as const,
+      id: 'INTERNAL_ID',
+      name: 'a1',
+      row: { id: 'INTERNAL_ID', name: 'a1' },
+      referencedBy: ['workflow:W1'],
+    }
+    const { bundle } = serializeClosure({
+      root: workflow,
+      resources: [workflow, agent],
+      callRefs: [],
+    })
+    const exported = bundle.ops.find((op) => op.kind === 'workflow-create')!.payload as unknown as {
+      definition: { nodes: Array<Record<string, unknown>> }
+    }
+    const node = (id: string) => exported.definition.nodes.find((entry) => entry.id === id)!
+    expect(node('n1').agentId).toBeUndefined()
+    expect(node('n1').agentRef).toBe('local:agent-a1')
+    expect(node('n1').agentName).toBe('a1') // display name kept
+    expect(node('in1')).toEqual({ id: 'in1', kind: 'input', inputKey: 'req' }) // non-agent node untouched
+    expect(JSON.stringify(exported)).not.toContain('INTERNAL_ID')
   })
 
   test('ordinary persisted ref extraction rejects a portable name-only node', () => {

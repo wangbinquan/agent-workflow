@@ -1,14 +1,5 @@
 import { join } from 'node:path'
-import { legacyContentRef, type ContentRef } from '../contentRef'
 
-export function decodeEventArchive(path: string): ContentRef<string> {
-  return legacyContentRef(
-    'event-archive',
-    path.startsWith('aw-event-archive:') ? 'object' : 'local-file',
-    path,
-    { mediaType: 'application/x-ndjson' },
-  )
-}
 export function eventArchivePath(logsDir: string, taskId: string, nodeRunId: string): string {
   return join(logsDir, taskId, `${nodeRunId}.jsonl`)
 }

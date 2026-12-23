@@ -119,9 +119,9 @@ const CONVERSION_LOCKS: readonly ConversionLock[] = [
   },
   {
     face: 'boundary-claude',
-    fn: 'composeClaudeBoundarySettings',
+    fn: 'renderClaudeBoundary',
     definedIn: 'modules/runtime-management/infrastructure/drivers/claudeCode/boundary.ts',
-    callers: [],
+    callers: ['modules/runtime-management/infrastructure/drivers/claudeCode/spawn.ts'],
   },
 ]
 

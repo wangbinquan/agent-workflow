@@ -15,10 +15,7 @@
 import { describe, expect, test } from 'bun:test'
 import { limitStatisticsReadPorts } from '@/modules/run-observability/infrastructure/statistics/readLimiter'
 import type { StatisticsReadPorts } from '@/modules/run-observability/infrastructure/statistics/readWorker/readPorts'
-import {
-  OBSERVATION_STATISTICS_UNAVAILABLE_CODE,
-  isStatisticsUnavailable,
-} from '@/modules/run-observability/infrastructure/statistics/readWorker/unavailable'
+import { OBSERVATION_STATISTICS_UNAVAILABLE_CODE } from '@/modules/run-observability/infrastructure/statistics/readWorker/unavailable'
 import { DomainError } from '@/platform/errors/domainErrors'
 
 async function flush(): Promise<void> {
@@ -46,7 +43,6 @@ function expectUnavailable(error: unknown): void {
     code: OBSERVATION_STATISTICS_UNAVAILABLE_CODE,
     category: 'unavailable',
   })
-  expect(isStatisticsUnavailable(error)).toBe(true)
 }
 
 /** Ports whose calls run until the test finishes them, counting how many run at once. */

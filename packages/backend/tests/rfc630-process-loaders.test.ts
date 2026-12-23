@@ -34,8 +34,8 @@ import {
   workflowSummary,
 } from '@/modules/run-observability/application/process/kinds/workflow'
 import type { ProcessSources } from '@/modules/run-observability/application/process/sources'
-import { unitMeasuresOf } from '@/modules/run-observability/domain/process/measures'
 import { capabilityGroupKey } from '@/modules/run-observability/domain/process/model'
+import { partMeasuresOf } from '@/modules/run-observability/domain/process/parts'
 import { unitNumbers } from '@/modules/run-observability/domain/process/unitSummary'
 import { invokedOf } from '@/modules/run-observability/domain/process/unitView'
 import {
@@ -186,7 +186,7 @@ describe('RFC-630 agent tasks', () => {
     expect(facts!.usage).toMatchObject([
       { stageKey: 'agent', runId: 'n1', agentKey: 'agent-1', runtimeKey: 'rt-1', tokens: 100 },
     ])
-    const measures = unitMeasuresOf([unitNumbers(facts!, NOW)])
+    const measures = partMeasuresOf([unitNumbers(facts!, NOW)], [], [], NOW)
     expect(measures.clarify).toEqual({ units: 1, rounds: 1 })
     expect(measures.review).toEqual({ firstRounds: 0, firstPassed: 0 })
     // One unit is too few for any rule; the agent rules run without error.
@@ -305,7 +305,12 @@ describe('RFC-630 a task started through a call node', () => {
     expect(parentNumbers.interventions).toBe(0)
     expect(parentNumbers.time.waits).toEqual([{ kind: 'clarify', ms: H }])
     // Both units in one scope: every call once.
-    const measures = unitMeasuresOf(load.facts.map((facts) => unitNumbers(facts, NOW)))
+    const measures = partMeasuresOf(
+      load.facts.map((facts) => unitNumbers(facts, NOW)),
+      [],
+      [],
+      NOW,
+    )
     expect(observationTokenTotal(measures.tokens)).toBe(500)
     expect(measures.clarify).toEqual({ units: 1, rounds: 1 })
     // "What it started spent": the parent alone says 400; the child is a unit of a scope holding both.
@@ -823,7 +828,7 @@ describe('RFC-630 a case folds in its internal host tasks only', () => {
       kind: 'clarify',
       ms: H / 2,
     })
-    const measures = unitMeasuresOf([numbers])
+    const measures = partMeasuresOf([numbers], [], [], NOW)
     expect(measures.gates.map((gate) => gate.kind)).toEqual(['review'])
     expect(measures.clarify).toEqual({ units: 0, rounds: 0 })
   })

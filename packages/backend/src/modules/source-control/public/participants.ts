@@ -39,13 +39,10 @@ export interface WorkspaceExcludeProfileFactory {
 // bootstrap hands it to task-execution (node rollback, canonical delta) and, through the participant bindings, to
 // collaboration's review gate. `WorkspaceLocations` interprets references for the named hosted last-hop adapters.
 export type { WorkspaceGitOperations } from '../application/ports/workspaceGitOperations'
-export type { WorkspaceLocation, WorkspaceLocations } from '../application/ports/workspaceLocations'
+export type { WorkspaceLocations } from '../application/ports/workspaceLocations'
 // RFC-733: the last hop itself, moved here from task-execution when development automation's hosted adapters took the
 // participant too: a reference that must live in a volume, or the refusal.
-export {
-  hostedVolumeLocation,
-  type HostedVolumeLocation,
-} from '../application/hostedVolumeLocation'
+export { hostedVolumeLocation } from '../application/hostedVolumeLocation'
 
 /** 一个仓库 scope 或仓库组 scope 的目标。 */
 export interface RepositoryScopeTarget {
@@ -157,13 +154,10 @@ export type { HostedWorkspaceCommands } from '../application/ports/hostedWorkspa
  * to a task's workspace reference. */
 export type {
   RepositoryClassIndex,
-  RepositoryPresence,
   RepositoryRevisionContent,
   RepositoryRevisionContentFactory,
   RevisionChangeEntry,
-  RevisionChanges,
   RevisionFileRead,
-  RevisionLineStat,
   WorktreeFileRead,
 } from '../application/ports/repositoryRevisionContent'
 // RFC-725: the local revision content and its contained file read left the public — workspace-insight reads only the
@@ -173,19 +167,8 @@ export type {
  * baseline), prepared, collected and released for task-execution. */
 export type {
   FusionWorkspaceEffects,
-  FusionWorkspaceFile,
-  FusionWorkspaceManifest,
   FusionWorkspacePreparation,
-  FusionWorkspaceResult,
 } from '../application/ports/fusionWorkspaceEffects'
-
-/**
- * RFC-475 — the automatic commit&push's git half (RFC-075 / RFC-210 / RFC-321):
- * bound to one selected workspace scope and the publication transport,
- * `publish` stages, commits and pushes and returns the attempt's
- * `CommitPushMeta`. task-execution keeps the commit node run and its effect.
- */
-export type { WorkspaceChangePublicationParticipant } from '../application/ports/workspaceChangePublication'
 
 // RFC-586: the merge-resolver template Task Execution's merge-conflict port binds (agent, node id and prompt share the
 // agent's output port, so they stay with the conflict parsing in Source Control's domain).

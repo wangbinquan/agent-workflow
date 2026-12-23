@@ -13,7 +13,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { createTaskExecutionContext } from '@/modules/task-execution/composition/sqliteTaskExecutionContext'
+import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
 import { createCodeHostEffectAttemptObserver } from '@/modules/task-execution/application/codeHostEffectObserver'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { operationFamilyKey, requestHash } from '@/modules/task-execution/domain/executionEffect'
@@ -22,14 +22,18 @@ import { executeCodeHostCall } from '@/modules/integration/infrastructure/codeHo
 import { probeCodeHostMutation } from '@/modules/integration/infrastructure/codeHost/recoveryProbe'
 import {
   CODE_HOST_ACTIONS,
+  CODE_HOST_METHODS,
+  CODE_HOST_PROVIDERS,
+  codeHostActionDef,
+  codeHostBindingCandidates,
+  isUnsupportedBinding,
   type CodeHostAction,
   type CodeHostProvider,
 } from '@agent-workflow/shared'
 import {
   buildCodeHostRecoveryDescriptor,
-  buildCodeHostRecoveryBindingManifest,
   classifyCodeHostProbeResponse,
-  validateCodeHostRecoveryBindingManifest,
+  codeHostRecoveryClass,
 } from '@/modules/task-execution/domain/codeHostRecovery'
 import { createVerifiedOutcomeUnknownClosure } from '@/modules/task-execution/domain/ownership'
 import { submitTaskContinuation as submitTaskContinuationInTransaction } from '@/modules/task-execution/infrastructure/taskContinuationAdmission'
@@ -87,15 +91,16 @@ async function fixture(
   const claim = await module.claim({ db, intentId: intent.intentId })
   module.claimGate.leave(claim.permit)
   const context = createTaskExecutionContext({
-    terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-    humanGateOpen: composeHumanGateOpenParticipantFactory(),
-    historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-    collaborationReads: o2Ports(db).collaborationReads,
-    activeUsers: o2Ports(db).memberAdmission.activeUsers,
-    recoveryEvents: o2Ports(db).recoveryEvents,
     intentId: intent.intentId,
     token: claim.token,
-    db,
+    persistence: createTaskExecutionPersistence(db, {
+      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      humanGateOpen: composeHumanGateOpenParticipantFactory(),
+      historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+      collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
+    }),
   })
   const family = operationFamilyKey({
     executionLineageId: taskId,
@@ -297,36 +302,61 @@ function submitIntent(
 }
 
 describeEachProvider('RFC-328 code-host per-send attempt ledger', (harness) => {
-  test('all registry actions/providers/candidates have an exact recovery and transport profile', () => {
-    const manifest = buildCodeHostRecoveryBindingManifest()
-    expect(validateCodeHostRecoveryBindingManifest(manifest)).toEqual([])
-    expect([...new Set(manifest.map((entry) => entry.action))].sort()).toEqual(
+  test('every registry action, provider and candidate gets a recovery class and the probe that class needs', () => {
+    // Every request the registry can send: the declared candidates, and any method for a custom call.
+    const sends = CODE_HOST_ACTIONS.flatMap((action) =>
+      CODE_HOST_PROVIDERS.flatMap((provider) => {
+        const binding = codeHostActionDef(action).bindings[provider]
+        const requests: readonly { readonly method: string; readonly path: string }[] =
+          action === 'custom'
+            ? CODE_HOST_METHODS.map((method) => ({ method, path: '/any' }))
+            : isUnsupportedBinding(binding)
+              ? []
+              : codeHostBindingCandidates(binding)
+        return requests.map(({ method, path }) => ({ action, provider, method, path }))
+      }),
+    )
+    expect([...new Set(sends.map((send) => send.action))].sort()).toEqual(
       [...CODE_HOST_ACTIONS].sort(),
     )
-    expect(manifest.filter((entry) => entry.supported).length).toBeGreaterThan(50)
-    expect(manifest.filter((entry) => !entry.supported).length).toBeGreaterThan(0)
-    expect(manifest.filter((entry) => entry.action === 'custom')).toHaveLength(10)
-    expect(
-      manifest
-        .filter((entry) => entry.action === 'mr.approve')
-        .every((entry) => entry.recoveryClass === 'R-ACTOR'),
-    ).toBe(true)
-
-    const missing = structuredClone(manifest).slice(1)
-    expect(validateCodeHostRecoveryBindingManifest(missing)).toContain(
-      `missing code-host recovery binding '${manifest[0]!.id}'`,
-    )
-    const weakened = manifest.map((entry) =>
-      entry.action === 'mr.approve' && entry.provider === 'gitlab'
-        ? { ...entry, recoveryClass: 'R-STATE' as const }
-        : entry,
-    )
-    const approve = weakened.find(
-      (entry) => entry.action === 'mr.approve' && entry.provider === 'gitlab',
-    )!
-    expect(validateCodeHostRecoveryBindingManifest(weakened)).toContain(
-      `mr.approve must remain actor-replay for ${approve.provider}`,
-    )
+    expect(sends.length).toBeGreaterThan(50)
+    const probesByClass = {
+      'R-READ': ['actor-replay'],
+      'R-ACTOR': ['actor-replay'],
+      'R-EXACT': ['exact-body'],
+      'R-PARTIAL': ['draft-existence-partial'],
+      'R-RUN-RETRY': ['run-generation-advanced'],
+      'R-STATE': [
+        'discussion-resolved',
+        'commit-status-projection',
+        'labels-contain',
+        'assignees',
+        'merge-state',
+        'pipeline-terminal-state',
+      ],
+    } as const
+    for (const { action, provider, method, path } of sends) {
+      const recoveryClass = codeHostRecoveryClass(action, method)
+      const { probe } = buildCodeHostRecoveryDescriptor({
+        provider,
+        action,
+        candidateId: `${action}:c0`,
+        method,
+        pathname: path,
+        query: {},
+        body: {},
+        baseUrl: 'https://code-host.example',
+      })
+      expect([action, provider, method, recoveryClass === 'R-READ']).toEqual([
+        action,
+        provider,
+        method,
+        method === 'GET',
+      ])
+      expect(probesByClass[recoveryClass] as readonly string[]).toContain(probe.kind)
+      // An approval leaves nothing behind that could be read back: a person repeats it.
+      if (action === 'mr.approve') expect(recoveryClass).toBe('R-ACTOR')
+    }
 
     const githubDefaultStatus = buildCodeHostRecoveryDescriptor({
       provider: 'github',
@@ -515,15 +545,16 @@ describeEachProvider('RFC-328 code-host per-send attempt ledger', (harness) => {
         recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).effects,
       context: createTaskExecutionContext({
-        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-        humanGateOpen: composeHumanGateOpenParticipantFactory(),
-        historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-        collaborationReads: o2Ports(h.db).collaborationReads,
-        activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
-        recoveryEvents: o2Ports(h.db).recoveryEvents,
-        db: h.db,
         intentId: manualIntentId,
         token: claim.token,
+        persistence: createTaskExecutionPersistence(h.db, {
+          terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+          humanGateOpen: composeHumanGateOpenParticipantFactory(),
+          historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
+          collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
+        }),
       }),
       action: 'mr.approve',
       nodeRunId: nextNodeRunId,

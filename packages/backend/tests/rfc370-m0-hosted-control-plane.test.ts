@@ -30,11 +30,11 @@ import { invokeOperation } from '@/platform/operations/invoke'
 import { runDaemonHostApplication } from '@/modules/system-operations/application/daemonHostApplication'
 import type { ExecutionFence } from '@/modules/system-operations/application/ports/executionAuthority'
 import {
-  CrewStationEnvironmentError,
   crewStationDatabaseConfig,
   readCrewStationDatabaseEnvironment,
   readCrewStationEnvironment,
 } from '@/modules/system-operations/composition/crewstationDeployment'
+import { CrewStationEnvironmentError } from '@/modules/system-operations/infrastructure/crewstation/deploymentEnvironment'
 import {
   createCrewStationExecutionAuthority,
   CREWSTATION_STANDBY_REASONS,

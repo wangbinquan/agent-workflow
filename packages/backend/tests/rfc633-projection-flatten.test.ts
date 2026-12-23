@@ -9,12 +9,14 @@
 //     columns copied onto each row;
 //   - rows that share a key add their counts up; a kind without counts refuses a repeated key;
 //   - the unit row's columns (names, the time split only for an ended unit, usage and execution
-//     totals, interventions), and the rows of a task that belongs to no unit or is gone;
+//     totals, interventions), and the row of a task that belongs to no unit;
 //   - design §2.2 #7: a workgroup's rows as the two kinds of viewers read them — a row both views
 //     have alike is written once (variant ''), any other once per view ('raw' / 'folded');
 //   - the identity of a row is (kind, row key, variant), and a re-projection writes only the rows
 //     whose values changed (design §3.7 "只写变了的行");
 //   - the mark reasons' priority (design §5.1) and the scope keys of a unit (design §8.10).
+// What the store does with them is in rfc633-projection-store-marks (the reason a waiting unit
+// keeps, the background share) and rfc633-projection-pipeline (the tombstone of a task that is gone).
 import { describe, expect, test } from 'bun:test'
 
 import { scopesOfUnit } from '@/modules/run-observability/application/projection/ports'
@@ -23,14 +25,12 @@ import { unitNumbers } from '@/modules/run-observability/domain/process/unitSumm
 import {
   flattenUnit,
   nonUnitRow,
-  tombstoneRow,
   withMemberVariants,
   type FlattenInput,
 } from '@/modules/run-observability/domain/projection/flatten'
 import {
   diffFactRows,
   diffViewers,
-  isEmptyDiff,
   sameRow,
   stableJson,
 } from '@/modules/run-observability/domain/projection/rowDiff'
@@ -41,11 +41,9 @@ import {
   type ProjectedFactRow,
 } from '@/modules/run-observability/domain/projection/rows'
 import {
-  PROJECTION_BACKGROUND_REASONS,
   PROJECTION_LIVE_REASONS,
   PROJECTION_MARK_PRIORITY,
   PROJECTION_MARK_REASONS,
-  nextMarkReason,
 } from '@/modules/run-observability/domain/projection/vocabulary'
 import {
   HOUR,
@@ -731,7 +729,7 @@ describe('RFC-633 flattening a unit into projection rows', () => {
     ).toThrow(/produced twice/)
   })
 
-  test('a task that belongs to no unit, and a task that is gone', () => {
+  test('a task that belongs to no unit', () => {
     const marker = nonUnitRow({
       taskId: 'host-1',
       ownerUserId: 'alice',
@@ -751,16 +749,7 @@ describe('RFC-633 flattening a unit into projection rows', () => {
       calls: 0,
       costNano: 0,
     })
-    expect(tombstoneRow('gone')).toMatchObject({
-      unitId: 'gone',
-      rowState: 'tombstone',
-      unitKind: 'task',
-    })
-    expect(tombstoneRow('case-gone', 'case')).toMatchObject({
-      rowState: 'tombstone',
-      unitKind: 'case',
-    })
-    // Neither is in any scope but everything.
+    // It is in no scope but everything.
     expect(scopesOfUnit(marker)).toEqual(['all'])
   })
 })
@@ -818,7 +807,11 @@ describe('RFC-633 design §2.2 #7 — a workgroup’s rows in two views', () => 
     expect(factIdentity(rowOf(rows, 'wg-round', '1', 'raw'))).not.toBe(
       factIdentity(rowOf(rows, 'wg-round', '1', 'folded')),
     )
-    expect(isEmptyDiff(diffFactRows(rows, flattenUnit(twoViews()).facts))).toBe(true)
+    expect(diffFactRows(rows, flattenUnit(twoViews()).facts)).toEqual({
+      insert: [],
+      update: [],
+      remove: [],
+    })
   })
 
   test('twins that differ only in their assembly order are one shared row', () => {
@@ -855,7 +848,11 @@ describe('RFC-633 §4 step 3 — what a re-projection writes', () => {
 
   test('nothing changed: nothing to write', () => {
     const before = flattenUnit(richInput()).facts
-    expect(isEmptyDiff(diffFactRows(before, flattenUnit(richInput()).facts))).toBe(true)
+    expect(diffFactRows(before, flattenUnit(richInput()).facts)).toEqual({
+      insert: [],
+      update: [],
+      remove: [],
+    })
   })
 
   test('a value that changed rewrites that row alone', () => {
@@ -931,17 +928,8 @@ describe('RFC-633 §5.1 / §8.10 — mark reasons and scope keys', () => {
     expect(order.slice(0, 4)).toEqual(['transition', 'live', 'sweep', 'review'])
     expect(PROJECTION_MARK_PRIORITY.backfill).toBe(PROJECTION_MARK_PRIORITY.archive)
     expect(PROJECTION_MARK_PRIORITY.review).toBeLessThan(PROJECTION_MARK_PRIORITY.backfill)
-    // Only the live part counts toward "统计延迟"; backfill and archive get the guaranteed share.
+    // Only the live part counts toward "统计延迟".
     expect([...PROJECTION_LIVE_REASONS]).toEqual(['transition', 'live'])
-    expect([...PROJECTION_BACKGROUND_REASONS].sort()).toEqual(['archive', 'backfill'])
-  })
-
-  test('a clean row takes the new reason; a waiting row keeps the more urgent one', () => {
-    expect(nextMarkReason('transition', 'backfill', true)).toBe('backfill')
-    expect(nextMarkReason(null, 'review', false)).toBe('review')
-    expect(nextMarkReason('review', 'live', false)).toBe('live')
-    expect(nextMarkReason('live', 'review', false)).toBe('live')
-    expect(nextMarkReason('backfill', 'archive', false)).toBe('backfill')
   })
 
   test('a unit’s numbers move everything, its type and its capability', () => {

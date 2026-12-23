@@ -16,7 +16,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import {
+  createIdentityAccessRuntime,
+  type IdentityAccessRuntime,
+} from '../src/modules/identity-access/composition'
 import { projectOwnerlessLegacyActor } from '../src/modules/identity-access/application/legacyActorProjection'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
@@ -45,10 +48,7 @@ async function seedUser(
   })
 }
 
-async function resolveCallOwner(
-  runtime: ReturnType<typeof composeIdentityAccess>,
-  ownerUserId: string,
-) {
+async function resolveCallOwner(runtime: IdentityAccessRuntime, ownerUserId: string) {
   return (
     (
       await runtime.delegatedRequests.forCall({
@@ -61,7 +61,7 @@ async function resolveCallOwner(
   )
 }
 
-// RFC-359 AC-6：判定单源的四分支在**两个引擎**上各钉一遍。`composeIdentityAccess` 收的是
+// RFC-359 AC-6：判定单源的四分支在**两个引擎**上各钉一遍。`createIdentityAccessRuntime` 收的是
 // 中立句柄、两个 provider 同一份实现，而这四条分支读的都是真 `users` 行 + 权限围栏缓存——
 // 只跑 SQLite 等于 PostgreSQL 部署上「失活 owner 不再替其新启子任务」从未被验证过。
 describeEachProvider('delegated authority 判定单源（双引擎）', (harness) => {
@@ -71,7 +71,10 @@ describeEachProvider('delegated authority 判定单源（双引擎）', (harness
 
   describe('RFC-285 B3 — delegated authority 判定单源', () => {
     test('active owner → 真实用户行重建（daemon 源 + 角色基线权限）', async () => {
-      const runtime = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+      const runtime = createIdentityAccessRuntime({
+        db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      })
       await seedUser(db, 'u1', 'active')
       const actor = await resolveCallOwner(runtime, 'u1')
       expect(actor).not.toBeNull()
@@ -81,13 +84,13 @@ describeEachProvider('delegated authority 判定单源（双引擎）', (harness
     })
 
     test('active owner → 每次按 grant + revision 重建，撤销无需重启后台', async () => {
-      const runtime = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+      const runtime = createIdentityAccessRuntime({
+        db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      })
       await seedUser(db, 'u-grant', 'active')
-      const context = runtime.contexts.fromAuthenticatedPrincipal(
-        { userId: SYSTEM_USER_ID, source: 'cli' },
-        'cli',
-        1_000,
-      )
+      const operator = (await runtime.localOperator.forUser(SYSTEM_USER_ID))!
+      const context = operator.commandContext(1_000)
       await runtime.updateUserAccess.execute(context, {
         targetUserId: 'u-grant',
         access: {
@@ -110,13 +113,19 @@ describeEachProvider('delegated authority 判定单源（双引擎）', (harness
     })
 
     test('失活 owner → null（错误形态归调用方）', async () => {
-      const runtime = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+      const runtime = createIdentityAccessRuntime({
+        db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      })
       await seedUser(db, 'u2', 'disabled')
       expect(await resolveCallOwner(runtime, 'u2')).toBeNull()
     })
 
     test('owner 行缺失 → null', async () => {
-      const runtime = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+      const runtime = createIdentityAccessRuntime({
+        db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      })
       expect(await resolveCallOwner(runtime, 'ghost')).toBeNull()
     })
 
@@ -128,7 +137,10 @@ describeEachProvider('delegated authority 判定单源（双引擎）', (harness
     })
 
     test("字符串 '__system__' owner → 真身查行臂（有意的行为变化，实现门 P3-3 定界）", async () => {
-      const runtime = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+      const runtime = createIdentityAccessRuntime({
+        db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      })
       // 迁移链自带 __system__ 系统用户行（admin/active）——两个引擎的 harness 起点
       // 都是「刚迁移完」的库，PostgreSQL 侧的种子行同样来自那条迁移链。
       const actor = await resolveCallOwner(runtime, SYSTEM_USER_ID)

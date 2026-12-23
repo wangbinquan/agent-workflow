@@ -1,5 +1,4 @@
 import type { TaskExecutionParticipantBindings } from './taskExecutionParticipantBindings'
-import type { CollaborationTaskRolePolicy } from '../application/ports/collaborationTaskRolePolicy'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // RFC-359 W1-T2b（F-H2-1 之二）—— collaboration 的快速澄清决定命令端口：一份实现，两个引擎。
@@ -16,15 +15,10 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // 收口为一个——静态绑定用例与依赖工厂的入口 `clarify/clarifyDecisionEntry.ts`，用例在调用里就开始（等待次数同 RFC-683
 // 之前只 `await import('./clarify/autoDispatch')` 一次的写法）；只有入口本身在第一次决定时载入。
 
-import type { Actor } from '../application/ports/actor'
-import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ClarifyDecisionCommandPort } from '@/modules/collaboration/application/ports/clarifyDecisionCommand'
-import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'
 import type { CollaborationMemoryDistillPort } from '../application/ports/taskFeedbackMemoryDistill'
 import type { ClarifyFollowupActivity } from '../application/ports/clarifyFollowup'
-import type { TaskActorRole } from '@agent-workflow/shared'
-import { createCollaborationCommandContext } from './collaborationCommandContext'
 
 export function createClarifyDecisionCommand(
   db: PersistenceDb,
@@ -86,35 +80,4 @@ export function createClarifyDecisionCommand(
       }
     },
   }
-}
-
-/** Legacy test bridge; production routes use the bootstrap-owned context. */
-export function createClarifyDecisionCommandContext(input: {
-  readonly taskExecutionParticipants: TaskExecutionParticipantBindings
-  readonly taskRolePolicy: CollaborationTaskRolePolicy
-  readonly taskLock: HumanGateTaskLockPort
-  readonly historyRestrictions: HistoryRestrictionPort
-  readonly db: DbClient
-  readonly actor: Actor
-  readonly role: TaskActorRole
-  readonly memoryDistillEnqueuer: CollaborationMemoryDistillPort
-  readonly clarifyFollowups: ClarifyFollowupActivity
-}): CollaborationCommandContext<'clarifyDecisions'> {
-  return createCollaborationCommandContext({
-    taskExecutionParticipants: input.taskExecutionParticipants,
-    taskRolePolicy: input.taskRolePolicy,
-    taskLock: input.taskLock,
-    historyRestrictions: input.historyRestrictions,
-    db: input.db,
-    clarifyDecisions: createClarifyDecisionCommand(
-      input.db,
-      input.memoryDistillEnqueuer,
-      input.taskLock,
-      {
-        taskExecutionParticipants: input.taskExecutionParticipants,
-        historyRestrictions: input.historyRestrictions,
-        clarifyFollowups: input.clarifyFollowups,
-      },
-    ),
-  })
 }

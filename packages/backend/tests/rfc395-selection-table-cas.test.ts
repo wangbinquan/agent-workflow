@@ -58,16 +58,15 @@ describeEachProvider('RFC-395 selection table CAS', (h) => {
       status: 'done',
     })
   }
-  async function seed() {
-    const definition = {
-      $schema_version: 2,
-      nodes: [{ id: 'worker', kind: 'agent-single', agentName: 'worker' }],
-      edges: [],
-      inputs: [],
-    }
-    await workflowFixture(h.db, { id: 'w', name: 'w', definition })
+  const definition = {
+    $schema_version: 2,
+    nodes: [{ id: 'worker', kind: 'agent-single', agentName: 'worker' }],
+    edges: [],
+    inputs: [],
+  }
+  async function seedTask(id: string) {
     await taskFixture(h.db, {
-      id: 't',
+      id,
       workflowId: 'w',
       workflowSnapshot: definition,
       repoPath: '',
@@ -78,6 +77,10 @@ describeEachProvider('RFC-395 selection table CAS', (h) => {
       inputs: {},
       startedAt: 1,
     })
+  }
+  async function seed() {
+    await workflowFixture(h.db, { id: 'w', name: 'w', definition })
+    await seedTask('t')
     const { nodeRuns, taskExecutionGenerations } = tablesOf(h.db)
     await insertOne(h.db, taskExecutionGenerations, {
       taskId: 't',
@@ -102,6 +105,42 @@ describeEachProvider('RFC-395 selection table CAS', (h) => {
         envelopeNonce: `nonce-${id}`,
         status: 'pending',
       })
+  }
+  /** Insert one executable run of a slot and return the change that selects it for the first time. */
+  async function runToSelect(
+    id: string,
+    seq: number,
+    runSlot: Exclude<RunSlot, { kind: 'synthetic' }>,
+    at: { taskId?: string; parentNodeRunId?: string; containerRunId?: string } = {},
+  ): Promise<SelectionChange> {
+    const { taskId = 't', parentNodeRunId = null, containerRunId = null } = at
+    const shardKey = runSlot.kind === 'shard' ? runSlot.shardKey : null
+    await insertOne(h.db, tablesOf(h.db).nodeRuns, {
+      id,
+      taskId,
+      nodeId: runSlot.nodeId,
+      seq,
+      role: runSlot.kind === 'container' ? 'container' : 'node-attempt',
+      slotKey: encodeCanonicalRunSlot(runSlot),
+      historicalParentId: parentNodeRunId,
+      containerRunId,
+      shardKey,
+      generationSeq: 0,
+      attemptIndex: 0,
+      recordMode: 'executable',
+      provenanceQuality: 'recorded',
+      envelopeNonce: `nonce-${id}`,
+      status: 'pending',
+    })
+    return {
+      kind: 'select',
+      taskId,
+      slot: runSlot,
+      run: { id, taskId, slot: runSlot, containerRunId, parentNodeRunId, shardKey },
+      expectedRevision: 0,
+      generationSeq: 0,
+      cause: 'test-selection',
+    }
   }
   const participant = createRunSelectionParticipantInTx(() => 23)
   test('insert, stale CAS, clear tombstone and reselect keep monotonically increasing revisions', async () => {
@@ -137,6 +176,61 @@ describeEachProvider('RFC-395 selection table CAS', (h) => {
       id: 'r2',
       revision: 3,
     })
+  })
+  test('a clear leaves the same slot of another task selected', async () => {
+    await seed()
+    await seedTask('other-task')
+    const other = await runToSelect('other-run', 1, slot, { taskId: 'other-task' })
+    await transaction((tx) => participant.apply(tx, [change('r1', 0), other]))
+    await transaction((tx) =>
+      participant.apply(tx, [
+        { kind: 'clear', taskId: 't', slot, expectedRevision: 1, generationSeq: 0, cause: 'clear' },
+      ]),
+    )
+    const reader = createRunSelectionReader(h.db)
+    expect(await reader.current('t', slot)).toBeNull()
+    expect(await reader.current('other-task', slot)).toMatchObject({ id: 'other-run', revision: 1 })
+  })
+  test('a node that runs again and a replaced container leave shard and body-frame selections alone', async () => {
+    await seed()
+    const container = {
+      kind: 'container',
+      nodeId: 'wrapper',
+      frame: { containerRunId: null, iteration: 0 },
+    } as const
+    const body = {
+      kind: 'node',
+      nodeId: 'body',
+      frame: { containerRunId: 'w1', iteration: 0 },
+    } as const
+    const shard = { kind: 'shard', nodeId: 'worker', iteration: 0, shardKey: 'a' } as const
+    const laterShard = { ...shard, iteration: 1 } as const
+    const inShard = {
+      kind: 'node',
+      nodeId: 'deep',
+      frame: { containerRunId: 's1', iteration: 0 },
+    } as const
+    const first = [
+      await runToSelect('w1', 11, container),
+      await runToSelect('b1', 12, body, { containerRunId: 'w1' }),
+      await runToSelect('s1', 13, shard, { parentNodeRunId: 'w1', containerRunId: 'w1' }),
+      await runToSelect('s2', 14, laterShard, { parentNodeRunId: 'w1', containerRunId: 'w1' }),
+      await runToSelect('d1', 15, inShard, { parentNodeRunId: 's1', containerRunId: 's1' }),
+      change('r1', 0),
+    ]
+    await transaction((tx) => participant.apply(tx, first))
+    const replaced = { ...(await runToSelect('w2', 16, container)), expectedRevision: 1 }
+    await transaction((tx) => participant.apply(tx, [replaced, change('r2', 1)]))
+    const reader = createRunSelectionReader(h.db)
+    expect(await reader.current('t', container)).toMatchObject({ id: 'w2', revision: 2 })
+    expect(await reader.current('t', slot)).toMatchObject({ id: 'r2', revision: 2 })
+    for (const [kept, id] of [
+      [body, 'b1'],
+      [shard, 's1'],
+      [laterShard, 's2'],
+      [inShard, 'd1'],
+    ] as const)
+      expect(await reader.current('t', kept)).toMatchObject({ id, revision: 1 })
   })
   test('failed second change rolls back prior selection and companion writes', async () => {
     await seed()

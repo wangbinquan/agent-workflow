@@ -19,11 +19,9 @@ import { composeRepositoryPreparation } from '@/modules/source-control/compositi
 import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/composition/taskExecution'
 import { createTaskExecutionResourceBinding } from '@/modules/task-execution/infrastructure/taskExecutionResourceSnapshots'
 import { taskExecutionResourceDependencies } from '@/bootstrap/taskExecutionResourceDependencies'
-import {
-  createRootTaskLaunchKernel,
-  createRootTaskLaunchKernelPorts,
-  createTaskRouteWorkspaceParticipant,
-} from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createRootTaskLaunchKernelPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
+import { createRootTaskLaunchKernel } from '@/modules/task-execution/application/launch/rootTaskLaunch'
 import { applyTaskWorkspaceUploads } from '@/modules/task-execution/infrastructure/taskWorkspaceUploads'
 import { createWorkspacePreparationJournal } from '@/modules/task-execution/infrastructure/workspacePreparationJournal'
 import type { UploadPlan } from '@/modules/task-execution/infrastructure/local/nativeWorkspaceUploads'

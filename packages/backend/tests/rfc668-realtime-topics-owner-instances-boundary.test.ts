@@ -40,7 +40,7 @@ import { erasedSpecOf, gatedSubscribe, type WsConnectionData } from '@/platform/
 import type {
   RealtimeChannelKind,
   RealtimeChannelParams,
-} from '@/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
+} from './helpers/realtimeWebSocketChannels'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   STUB_PRESENCE,

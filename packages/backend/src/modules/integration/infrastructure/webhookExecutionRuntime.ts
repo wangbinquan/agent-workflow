@@ -11,7 +11,7 @@ export interface WebhookExecutionRuntimeDependencies {
     TaskExecutionResourceAuthority,
     ExecutionInvoker
   >
-  readonly digitalEmployeeWorkStart: DigitalEmployeeWorkStartPort | null
+  readonly digitalEmployeeWorkStart: DigitalEmployeeWorkStartPort
 }
 
 /** Provider-neutral dispatch runtime shared by the explicit SQLite and PostgreSQL compositions. */
@@ -22,7 +22,7 @@ export function createWebhookExecutionRuntime(
     cancel: (taskId: string) => dependencies.taskExecutions.cancel(taskId),
     async launch(actor, rendered, invoker, resources, guard) {
       if (rendered.kind === 'digital-employee') {
-        if (dependencies.digitalEmployeeWorkStart === null || invoker.type !== 'event') {
+        if (invoker.type !== 'event') {
           throw new Error('digital employee webhook work-start requires Event Center delivery')
         }
         return {

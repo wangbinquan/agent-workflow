@@ -37,7 +37,7 @@ import {
   type HistoryConnection,
 } from '@/platform/persistence/schema/history/connection'
 import {
-  installConversionHead,
+  installConversionHistoryHead,
   installHistoryHead,
 } from '@/platform/persistence/schema/history/apply'
 import {
@@ -277,12 +277,14 @@ async function ensureV3ConversionTargetClusterTemplate(
           }),
         )
         try {
-          await installConversionHead(postgresqlHistorySession(templateRuntime.providerPool()), {
-            version: targetHead,
-            metaTables,
-            generationId: V3_CONV_TEMPLATE_GENERATION_ID,
-            now: () => 0,
-          })
+          await postgresqlHistorySession(templateRuntime.providerPool()).transaction((connection) =>
+            installConversionHistoryHead(connection, {
+              version: targetHead,
+              metaTables,
+              generationId: V3_CONV_TEMPLATE_GENERATION_ID,
+              now: () => 0,
+            }),
+          )
         } finally {
           await templateRuntime.close()
         }

@@ -1,17 +1,14 @@
 // RFC-111 PR-A — locks that `parseEvent` (the new normalized stdout-event
 // entry the generic pump consumes) is byte-faithful to the pre-RFC-111 inline
 // pump logic in runner.ts: same kind, same text extraction, same session-id
-// capture, same token delta (cross-checked against accumulateTokens), and the
-// SAME null-vs-event branch selection (`if (evt) {...} else {...}`). If this
+// capture, same token delta, and the SAME null-vs-event branch selection (`if (evt) {...} else {...}`). If this
 // drifts, the opencode runtime's behavior changed under the abstraction.
 
 import { describe, expect, it } from 'bun:test'
 import {
-  accumulateTokens,
   observeSystemEvent,
   parseEvent,
 } from '@/modules/runtime-management/infrastructure/drivers/opencode/events'
-import type { RuntimeTokenUsage } from '@/modules/runtime-management/infrastructure/drivers/types'
 
 describe('parseEvent — kind / text / session / timestamp (RFC-111 PR-A)', () => {
   it('extracts nested part.text and kind=text', () => {
@@ -93,31 +90,37 @@ describe('RFC-273 system event observation', () => {
   })
 })
 
-describe('parseEvent token delta == accumulateTokens (RFC-111 PR-A + RFC-103)', () => {
-  // For each representative token-bearing event, the delta parseEvent returns
-  // must equal what accumulateTokens would add to a zeroed accumulator.
-  const cases: Array<{ name: string; evt: Record<string, unknown> }> = [
-    { name: 'flat snake_case', evt: { type: 'step_finish', tokens: { input: 10, output: 5 } } },
+describe('parseEvent token delta by event shape (RFC-111 PR-A + RFC-103)', () => {
+  // What each representative event adds to a run's totals.
+  const cases: Array<{
+    name: string
+    evt: Record<string, unknown>
+    tokens: { input: number; output: number; cacheCreate: number; cacheRead: number } | undefined
+  }> = [
+    {
+      name: 'flat snake_case',
+      evt: { type: 'step_finish', tokens: { input: 10, output: 5 } },
+      tokens: { input: 10, output: 5, cacheCreate: 0, cacheRead: 0 },
+    },
     {
       name: 'nested cache object (RFC-103)',
       evt: { type: 'step_finish', tokens: { input: 10, output: 5, cache: { read: 3, write: 2 } } },
+      tokens: { input: 10, output: 5, cacheCreate: 2, cacheRead: 3 },
     },
     {
       name: 'message.usage shape',
       evt: { type: 'step_finish', message: { usage: { input_tokens: 7, output_tokens: 1 } } },
+      tokens: { input: 7, output: 1, cacheCreate: 0, cacheRead: 0 },
     },
-    { name: 'no tokens', evt: { type: 'text', part: { type: 'text', text: 'x' } } },
+    {
+      name: 'no tokens',
+      evt: { type: 'text', part: { type: 'text', text: 'x' } },
+      tokens: undefined,
+    },
   ]
   for (const c of cases) {
     it(c.name, () => {
-      const acc: RuntimeTokenUsage = { input: 0, output: 0, cacheCreate: 0, cacheRead: 0, total: 0 }
-      accumulateTokens(c.evt, acc)
-      const ev = parseEvent(JSON.stringify(c.evt))
-      const delta = ev?.tokens ?? { input: 0, output: 0, cacheCreate: 0, cacheRead: 0 }
-      expect(delta.input).toBe(acc.input)
-      expect(delta.output).toBe(acc.output)
-      expect(delta.cacheCreate).toBe(acc.cacheCreate)
-      expect(delta.cacheRead).toBe(acc.cacheRead)
+      expect(parseEvent(JSON.stringify(c.evt))?.tokens).toEqual(c.tokens)
     })
   }
 })
@@ -141,10 +144,4 @@ it('includes native OpenCode reasoning once while generic completion totals rema
       }),
     )?.tokens?.output,
   ).toBe(54)
-  const totals: RuntimeTokenUsage = { input: 0, output: 0, cacheRead: 0, cacheCreate: 0, total: 0 }
-  accumulateTokens(
-    { type: 'step_finish', tokens: { input: 9013, output: 53, reasoning: 1 } },
-    totals,
-  )
-  expect(totals.output).toBe(54)
 })

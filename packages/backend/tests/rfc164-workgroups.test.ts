@@ -36,14 +36,11 @@ import { createUser } from './helpers/userFixture'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
-import {
-  diffNewAgentMemberIds,
-  getWorkgroupById,
-  listWorkgroups,
-  workgroupDraftSnapshotOf,
-} from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { getWorkgroupById } from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { workgroupDraftSnapshotOf } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import { ConflictError, NotFoundError, ValidationError } from '../src/platform/errors/domainErrors'
 import { createWorkgroup, renameWorkgroup, saveWorkgroup } from './helpers/model/resourceWrites'
+import { workgroupByName } from './helpers/workgroupByName'
 
 // RFC-203 T6: reference-disclosure needs a principal — an admin actor keeps
 // these service-level tests' original full-visibility expectations.
@@ -55,11 +52,6 @@ const T6_ACTOR = buildActor({
 const DAEMON_TOKEN = 'a'.repeat(64)
 const agentId = (name: string): string => `agent-${name}`
 const AGENT_NAMES = ['planner-agent', 'coder-a', 'a', 'b', 'auditor', 'lead-agent'] as const
-
-async function getWorkgroupForTest(db: PersistenceDb, name: string) {
-  const row = (await listWorkgroups(db)).find((candidate) => candidate.name === name)
-  return row === undefined ? null : getWorkgroupById(db, row.id)
-}
 
 function groupInput(overrides: Partial<CreateWorkgroup> = {}): CreateWorkgroup {
   return CreateWorkgroupSchema.parse({
@@ -94,7 +86,7 @@ async function saveByName(
   name: string,
   next: (snapshot: WorkgroupDraftSnapshot) => WorkgroupDraftSnapshot,
 ) {
-  const current = await getWorkgroupForTest(db, name)
+  const current = await workgroupByName(db, name)
   if (current === null) throw new Error(`missing fixture workgroup ${name}`)
   return (
     await saveWorkgroup(
@@ -116,7 +108,7 @@ async function renameByName(
   newName: string,
   description?: string,
 ) {
-  const current = await getWorkgroupForTest(db, name)
+  const current = await workgroupByName(db, name)
   if (current === null) throw new Error(`missing fixture workgroup ${name}`)
   return (
     await renameWorkgroup(
@@ -319,9 +311,8 @@ describe('RFC-164 — services/workgroups.ts CRUD', () => {
       expect(g.maxRounds).toBe(12)
       expect(g.completionGate).toBe(true)
 
-      const fetched = await getWorkgroupForTest(db, 'payment-squad')
+      const fetched = await workgroupByName(db, 'payment-squad')
       expect(fetched?.id).toBe(g.id)
-      expect((await listWorkgroups(db)).map((x) => x.name)).toEqual(['payment-squad'])
     })
 
     test('name conflict → ConflictError', async () => {
@@ -449,12 +440,12 @@ describe('RFC-164 — services/workgroups.ts CRUD', () => {
       await createWorkgroup(db, groupInput())
       const renamed = await renameByName(db, 'payment-squad', 'pay-squad')
       expect(renamed.name).toBe('pay-squad')
-      expect(await getWorkgroupForTest(db, 'payment-squad')).toBeNull()
+      expect(await workgroupByName(db, 'payment-squad')).toBeNull()
 
       await createWorkgroup(db, groupInput())
       await expect(renameByName(db, 'pay-squad', 'payment-squad')).rejects.toThrow(ConflictError)
 
-      const current = await getWorkgroupForTest(db, 'pay-squad')
+      const current = await workgroupByName(db, 'pay-squad')
       if (current === null) throw new Error('missing pay-squad')
       await deleteWorkgroup(
         db,
@@ -462,7 +453,7 @@ describe('RFC-164 — services/workgroups.ts CRUD', () => {
         { expectedVersion: current.version, clientMutationId: ulid(), confirm: current.name },
         { kind: 'actor', actor: T6_ACTOR },
       )
-      expect(await getWorkgroupForTest(db, 'pay-squad')).toBeNull()
+      expect(await workgroupByName(db, 'pay-squad')).toBeNull()
       await expect(
         deleteWorkgroup(
           db,
@@ -507,36 +498,6 @@ describe('RFC-164 — services/workgroups.ts CRUD', () => {
       const noop = await renameByName(db, 'pay-team', 'pay-team')
       expect(noop.name).toBe('pay-team')
       expect(noop.description).toBe('blurb v2')
-    })
-  })
-
-  // 纯函数预言：不碰库，两个引擎上是同一件事，因此只注册一遍。
-  describe('diffNewAgentMemberIds (pure)', () => {
-    test('diffNewAgentMemberIds — only new agent refs, humans ignored, dedup', () => {
-      const prev = {
-        members: [
-          {
-            id: '1',
-            memberType: 'agent' as const,
-            agentId: 'agent-a',
-            agentName: 'a',
-            userId: null,
-            displayName: 'a',
-            roleDesc: '',
-            sortOrder: 0,
-          },
-        ],
-      }
-      const next = {
-        members: [
-          { memberType: 'agent', agentId: 'agent-a' },
-          { memberType: 'agent', agentId: 'agent-b' },
-          { memberType: 'agent', agentId: 'agent-b' },
-          { memberType: 'human', agentId: undefined },
-        ],
-      }
-      expect(diffNewAgentMemberIds(prev, next)).toEqual(['agent-b'])
-      expect(diffNewAgentMemberIds(null, next)).toEqual(['agent-a', 'agent-b'])
     })
   })
 })
@@ -622,6 +583,10 @@ describeEachProviderHttpApplication(
       const body = (await res.json()) as { ownerUserId: string; visibility: string }
       expect(body.ownerUserId).toBe(alice.id)
       expect(body.visibility).toBe('private')
+      const listed = (await (await req(alice.token, '/api/workgroups')).json()) as Array<{
+        name: string
+      }>
+      expect(listed.map((group) => group.name)).toEqual(['payment-squad'])
 
       // RFC-264 RE-JUDGEMENT: 'BAD NAME!' is a legal human-readable name now, so
       // the invalid-body fixture moves to a name the current rule rejects
@@ -773,6 +738,26 @@ describeEachProviderHttpApplication(
         body: saveBody(group),
       })
       expect(keep.status).toBe(200)
+
+      // A save checks the agents it adds and no others: the kept private member is not named,
+      // the human is no agent, and an agent added twice is named once.
+      const kept = await detail(bob.token, created.id)
+      const extended = await req(bob.token, `/api/workgroups/${created.id}`, {
+        method: 'PUT',
+        body: saveBody(kept, {
+          members: [
+            ...workgroupDraftSnapshotOf(kept).members,
+            { memberType: 'human', userId: bob.id, displayName: 'bob', roleDesc: '' },
+            { memberType: 'agent', agentId: privateAgent.id, displayName: 'one', roleDesc: '' },
+            { memberType: 'agent', agentId: privateAgent.id, displayName: 'two', roleDesc: '' },
+          ],
+        }),
+      })
+      expect(extended.status).toBe(422)
+      expect(await extended.json()).toMatchObject({
+        code: 'acl-missing-refs',
+        details: { missing: [{ type: 'agent', name: privateAgent.id }] },
+      })
     })
 
     test('rename via route + acl endpoint round-trip', async () => {

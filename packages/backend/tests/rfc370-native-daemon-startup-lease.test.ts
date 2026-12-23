@@ -1,13 +1,11 @@
 import { afterEach, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DaemonStartupLease } from '../src/modules/system-operations/composition'
 import { createNativeDaemonStartupLease } from '../src/modules/system-operations/infrastructure/local/nativeDaemonStartupLease'
-import {
-  createDaemonLockProof,
-  createDaemonRecoveryAuthorityProof,
-} from '../src/modules/task-execution/composition/bootRecovery'
+import { createDaemonRecoveryAuthorityProof } from '../src/modules/task-execution/composition/bootRecovery'
 
 const roots: string[] = []
 const leases: DaemonStartupLease[] = []
@@ -48,15 +46,14 @@ test('native PID file and recovery digest retain the exact standalone representa
     now: 42,
   })
   const proof = createDaemonRecoveryAuthorityProof(receipt)
-  const original = createDaemonLockProof({
-    lockPath: f.lockPath,
-    lockPid: process.pid,
-    daemonGeneration: 'original-generation',
-    now: 42,
-  })
-  expect(proof.daemonGeneration).toBe(original.daemonGeneration)
-  expect(proof.acquiredAt).toBe(original.acquiredAt)
-  expect(proof.lockReceiptDigest).toBe(original.lockReceiptDigest)
+  expect(proof.daemonGeneration).toBe('original-generation')
+  expect(proof.acquiredAt).toBe(42)
+  // The digest a daemon before RFC-370 computed itself: lock path, PID and generation joined by NUL.
+  expect(proof.lockReceiptDigest).toBe(
+    createHash('sha256')
+      .update(`${f.lockPath}\u0000${process.pid}\u0000original-generation`)
+      .digest('hex'),
+  )
   await lease.release()
   expect(existsSync(f.lockPath)).toBe(false)
   await lease.release()

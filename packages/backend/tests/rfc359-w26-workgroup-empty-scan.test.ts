@@ -11,8 +11,10 @@ import type { TaskExecutionTransaction } from '@/modules/task-execution/infrastr
 import type { WorkgroupTaskRoomTaskSnapshot } from '@/modules/task-execution/application/ports/workgroupTaskRoom'
 import { taskSubjectFromDefinition } from '@/modules/task-execution/public/queries'
 import { taskWorkgroupConfigSelection } from '@/modules/task-execution/infrastructure/taskWorkgroupConfig'
-import { TASK_DEFINITION_HOSTS } from '@/modules/task-execution/domain/taskSubject'
-import type { TaskDefinitionSubject } from '@/modules/task-execution/public/types'
+import {
+  TASK_DEFINITION_HOSTS,
+  type TaskDefinitionSubject,
+} from '@/modules/task-execution/domain/taskSubject'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import {

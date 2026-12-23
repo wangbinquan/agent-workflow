@@ -24,7 +24,6 @@ import {
   foreignKey,
 } from '@/platform/persistence/schema/dsl'
 import { createSchemaRegistry } from '@/platform/persistence/schema/registry'
-import { expr } from '@/platform/persistence/schema/targetDefinition'
 import { targetTopology } from '@/platform/persistence/migration/conversion/topology'
 import { executionClass } from '@/platform/persistence/migration/conversion/lookups/keys'
 import { TASK_STATUS } from '@agent-workflow/shared'
@@ -37,6 +36,7 @@ import {
 import { legacyLocationToContentRef } from '@/platform/persistence/migration/conversion/content'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import type { TargetRow } from '@/platform/persistence/migration/conversion/types'
+import { expr } from './helpers/schemaExpressions'
 
 const owner = defineContribution('v2-fixture')
 const definition = owner.table({

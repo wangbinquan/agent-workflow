@@ -1,10 +1,8 @@
 // Output payloads use the production content codec, preserving the original UTF-8 bytes.
 import { and, eq } from 'drizzle-orm'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import {
-  inlineContentColumns,
-  databaseContentText,
-} from '@/platform/content/infrastructure/contentStore'
+import { databaseContentText } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from '../inlineContentColumns'
 import {
   createFixtureAdapter,
   physicalFixtureValues,

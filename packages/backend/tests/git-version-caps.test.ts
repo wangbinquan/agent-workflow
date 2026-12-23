@@ -7,7 +7,7 @@ import {
   capabilitiesFromVersion,
   gitVersionAtLeast,
   parseGitVersion,
-} from '../src/platform/workspace/local/gitVersion'
+} from '../src/platform/contracts/gitVersion'
 
 describe('parseGitVersion', () => {
   test('parses macOS Apple git', () => {
@@ -83,11 +83,13 @@ describe('gitVersionAtLeast / capabilities', () => {
   })
 })
 
-// RFC-370: extracting pure version values must keep the old facade identities.
-test('the native facade re-exports the one complete pure Git version contract', () => {
-  expect(compatibility.parseGitVersion).toBe(pure.parseGitVersion)
-  expect(compatibility.gitVersionAtLeast).toBe(pure.gitVersionAtLeast)
-  expect(compatibility.capabilitiesFromVersion).toBe(pure.capabilitiesFromVersion)
+// RFC-370: the native probe and the pure version contract are one contract. RFC-735: the probe's file hands on only the two
+// values its callers take there; a second copy of the other three under the same name would show up as a member of it.
+test('the native probe hands on two of the pure Git version values and holds no second copy of the rest', () => {
+  for (const name of ['parseGitVersion', 'gitVersionAtLeast', 'capabilitiesFromVersion'] as const) {
+    expect(typeof pure[name]).toBe('function')
+    expect(name in compatibility, name).toBe(false)
+  }
   expect(compatibility.MIN_GIT_VERSION).toBe(pure.MIN_GIT_VERSION)
   expect(compatibility.mergeTreeGateError).toBe(pure.mergeTreeGateError)
   expect(Object.keys(pure).sort()).toEqual([

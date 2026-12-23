@@ -8,7 +8,6 @@ import {
 } from '../application/executionTerminalObserver'
 import { missionIdOfExecutionRef } from '../infrastructure/reconcilerReaders'
 import { createMissionPersistence } from '../infrastructure/missionStore'
-export type { DevelopmentMissionExecutionTerminalObserver } from '../application/executionTerminalObserver'
 
 /** 两个 provider 同一份（RFC-359 W4-D10）：终态观察者只依赖中立的 Mission 持久化与执行引用读面。 */
 export function createDevelopmentMissionExecutionTerminalObserver(deps: {

@@ -1,6 +1,7 @@
 import { isSingleRootRepository } from '@agent-workflow/shared'
 import type {
   TaskCheckpointComponent,
+  TaskPendingSubResolves,
   TaskRepositoryCheckpoint,
   TaskCheckpointJsonValue,
 } from '../../../domain/taskCheckpoint'
@@ -139,6 +140,39 @@ export function decodeTaskCheckpoints(
   return [...found.values()]
 }
 
+/** Storage columns are removed before a run crosses a business port. */
+export function projectTaskCheckpoints<T extends object>(row: T, mountPaths: readonly string[]) {
+  const projection = { ...row }
+  for (const [, scalar, map] of taskCheckpointColumns) {
+    Reflect.deleteProperty(projection, scalar)
+    Reflect.deleteProperty(projection, map)
+  }
+  return {
+    ...(projection as Omit<T, keyof TaskCheckpointColumns>),
+    checkpoints: decodeTaskCheckpoints(row, mountPaths),
+  }
+}
+
+export function taskCheckpointProjectionPatch<
+  T extends {
+    readonly checkpoints?: readonly TaskRepositoryCheckpoint[]
+    readonly checkpointComponents?: readonly TaskCheckpointComponent[]
+    readonly checkpointMountPaths?: readonly string[]
+  },
+>(values: T, mountPaths: readonly string[]) {
+  const { checkpoints, checkpointComponents, checkpointMountPaths, ...rest } = values
+  return {
+    ...rest,
+    ...(checkpoints === undefined
+      ? {}
+      : encodeTaskCheckpointPatch(
+          checkpoints,
+          checkpointMountPaths ?? mountPaths,
+          checkpointComponents,
+        )),
+  }
+}
+
 /** Preserve the historical resume fallback and malformed-map no-op at the storage boundary. */
 export function decodeTaskRollbackCheckpoints(
   row: { id: string; preSnapshot: string | null; preSnapshotReposJson: string | null },
@@ -180,4 +214,46 @@ export function decodeTaskCheckpointInheritance(row: {
   readonly preSnapshot: string | null
 }): TaskRepositoryCheckpoint[] {
   return decodeTaskCheckpoints({ preSnapshot: row.preSnapshot }, [''])
+}
+
+/** Preserve the existing submodule map order when a conflict park adds pending resolutions. */
+export function encodePendingSubResolves(
+  row: Pick<TaskCheckpointColumns, 'isoSubmodulesJson' | 'isoSubmodulesReposJson'>,
+  mountPaths: readonly string[],
+  repos: readonly TaskPendingSubResolves[],
+): Partial<TaskCheckpointColumns> {
+  const withPending = (
+    raw: string | null,
+    repo: TaskPendingSubResolves | undefined,
+  ): string | null => {
+    if (repo === undefined) return raw
+    let base: object = { poolDirs: repo.poolDirs, subBases: repo.subBases }
+    if (raw !== null && raw !== '') {
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        if (parsed !== null && typeof parsed === 'object') base = parsed
+      } catch {
+        /* Reconstruct the topology from the live handle. */
+      }
+    }
+    return JSON.stringify({ ...base, pendingSubResolves: repo.pendingSubResolves })
+  }
+  if (taskCheckpointLayout(mountPaths) === 'single-root') {
+    return { isoSubmodulesJson: withPending(row.isoSubmodulesJson, repos[0]) }
+  }
+  let multi: Record<string, unknown> = {}
+  if (row.isoSubmodulesReposJson !== null && row.isoSubmodulesReposJson !== '') {
+    try {
+      const parsed: unknown = JSON.parse(row.isoSubmodulesReposJson)
+      if (parsed !== null && typeof parsed === 'object') multi = parsed as Record<string, unknown>
+    } catch {
+      /* Rebuild the map below. */
+    }
+  }
+  for (const repo of repos) {
+    const previous = multi[repo.mountPath]
+    const next = withPending(previous === undefined ? null : JSON.stringify(previous), repo)
+    if (next !== null) multi[repo.mountPath] = JSON.parse(next) as unknown
+  }
+  return { isoSubmodulesReposJson: JSON.stringify(multi) }
 }

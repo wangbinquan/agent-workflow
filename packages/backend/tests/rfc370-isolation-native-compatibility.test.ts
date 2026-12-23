@@ -11,10 +11,8 @@ import { join } from 'node:path'
 
 import * as native from '@/modules/source-control/infrastructure/local/nodeIsolation'
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
-import { repoRelForcedPaths as taskPaths } from '@/modules/task-execution/domain/portArtifacts'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { removeTempDirSync } from './fixtures/tempDir'
-import { repoRelForcedPaths as sourcePaths } from '@/platform/workspace/forcedWorkspacePaths'
 
 describe('RFC-370 isolation native compatibility', () => {
   test('the former native facade is gone and cleanup belongs to the Task kernel', () => {
@@ -31,10 +29,6 @@ describe('RFC-370 isolation native compatibility', () => {
     expect(error.message).toBe(
       'workspace-missing: canonical worktree does not exist: original-workspace',
     )
-  })
-
-  test('the old Task path mapper is the same source-control domain function', () => {
-    expect(taskPaths).toBe(sourcePaths)
   })
 
   test('cleanup decides passthrough once before its receipt await', async () => {

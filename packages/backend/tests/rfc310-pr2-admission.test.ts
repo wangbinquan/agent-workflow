@@ -24,13 +24,9 @@ import {
   publishAutomationPolicy,
   createDigitalEmployee,
   publishDigitalEmployee,
-  getDigitalEmployeeRevision,
-  getAutomationPolicyRevision,
 } from './helpers/digitalEmployeeStore'
-import {
-  resolveAdmissionAssignment,
-  upsertAssignment,
-} from '../src/modules/development-automation/infrastructure/assignmentStore'
+import { createAdmissionLookup } from '../src/modules/development-automation/infrastructure/admissionLookup'
+import { upsertAssignment } from '../src/modules/development-automation/infrastructure/assignmentStore'
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
 import { createMissionInputUploadPersistence } from '../src/modules/development-automation/infrastructure/missionInputUploadPersistence'
 import { createUploadSessionPersistence } from '../src/modules/development-automation/infrastructure/uploadSessionStore'
@@ -41,7 +37,6 @@ import {
 } from '../src/modules/integration/application/developmentAdapterCommands'
 import { createDevelopmentAdapterDefinitionRows } from '../src/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { defaultAutomationPolicyContent } from '../src/modules/development-automation/domain/automationPolicy'
-import type { AdmissionLookup } from '../src/modules/development-automation/application/ports/admissionLookup'
 import {
   cancelMission,
   launchMission,
@@ -60,36 +55,6 @@ interface Fixture {
   employees: { single: string; multi: string; none: string }
   policyId: string
   uploads: UploadSessionPersistence
-}
-
-function lookupOf(db: PersistenceDb): AdmissionLookup {
-  return {
-    async resolveAssignment(scope) {
-      const row = await resolveAdmissionAssignment(db, {
-        repositoryId: scope.repositoryId,
-        repositoryGroupId: scope.repositoryGroupId,
-      })
-      if (row === null) return null
-      return {
-        scopeKind: row.scopeKind,
-        employeeId: row.employeeId,
-        employeeRevision: row.employeeRevision,
-        selectionPolicyId: row.selectionPolicyId,
-        selectionPolicyRevision: row.selectionPolicyRevision,
-        executionPolicyId: row.executionPolicyId,
-        executionPolicyRevision: row.executionPolicyRevision,
-        defaultRequirementSourceKey: row.defaultRequirementSourceKey,
-      }
-    },
-    async getEmployeeRevisionContent(id, revision) {
-      const row = await getDigitalEmployeeRevision(db, id, revision)
-      return row === null ? null : JSON.parse(row.contentJson)
-    },
-    async getPolicyRevisionContent(id, revision) {
-      const row = await getAutomationPolicyRevision(db, id, revision)
-      return row === null ? null : JSON.parse(row.contentJson)
-    },
-  }
 }
 
 async function buildFixture(db: PersistenceDb): Promise<Fixture> {
@@ -210,7 +175,7 @@ async function buildFixture(db: PersistenceDb): Promise<Fixture> {
     db,
     deps: {
       store,
-      lookup: lookupOf(db),
+      lookup: createAdmissionLookup(db),
       now,
       uploadAdmission: {
         uploads: createMissionInputUploadPersistence(db),

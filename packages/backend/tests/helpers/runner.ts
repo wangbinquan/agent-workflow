@@ -11,7 +11,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createTaskExecutionPersistence } from '../../src/modules/task-execution/composition/taskExecutionPersistence'
 import { composeRuntimeRegistryOperations } from './runtimeRegistryComposition'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
-import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
+import type { TaskRealtimeTopic } from '@/modules/task-execution/infrastructure/realtimeTopics'
 import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
 
 /**

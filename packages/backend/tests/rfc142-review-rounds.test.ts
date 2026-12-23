@@ -5,10 +5,8 @@ import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import type { TaskReadRow } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
-import {
-  inlineContentColumns,
-  contentRowColumns,
-} from '@/platform/content/infrastructure/contentStore'
+import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { withO2Closure } from './helpers/o2Closure'
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。

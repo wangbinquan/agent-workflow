@@ -5,7 +5,6 @@ import type {
 } from '../application/ports/writerCutoverPersistence'
 export type {
   DigitalEmployeeMigrationStatus,
-  DigitalEmployeeWriterState,
   DigitalEmployeeWriterInstallation,
 } from '../application/ports/writerCutoverPersistence'
 export interface DigitalEmployeeWriterCutoverOperations {

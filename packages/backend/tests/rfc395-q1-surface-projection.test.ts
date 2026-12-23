@@ -4,9 +4,9 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
-  loadTaskProjection,
+  listItems,
+  loadTask,
   taskListSummariesProjection,
-  taskListItemsProjection,
 } from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { loadAgentPersistenceRows } from '@/modules/resource-catalog/infrastructure/agentPersistence'
 import { createDatabaseTaskLifecycleWsProjection } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
@@ -47,7 +47,7 @@ describeEachProvider('RFC-395 Q-1 design section 8 projection fields', (h) => {
       repos: [],
     })
     const task = TaskSchema.parse(
-      await loadTaskProjection({ db: h.db, createWorkflowExecutionQueries }, 'q1-t'),
+      await loadTask({ db: h.db, createWorkflowExecutionQueries }, 'q1-t'),
     )
     expect(task).toMatchObject({
       id: 'q1-t',
@@ -74,7 +74,7 @@ describeEachProvider('RFC-395 Q-1 design section 8 projection fields', (h) => {
       status: task.status,
       repoCount: 1,
     })
-    const items = await taskListItemsProjection(
+    const items = await listItems(
       {
         db: h.db,
         workflowName: workflowNameExpression,
@@ -89,8 +89,7 @@ describeEachProvider('RFC-395 Q-1 design section 8 projection fields', (h) => {
     })
     await h.db.delete(tablesOf(h.db).workflows).where(eq(tablesOf(h.db).workflows.id, 'q1-w'))
     expect(
-      (await loadTaskProjection({ db: h.db, createWorkflowExecutionQueries }, 'q1-t'))
-        ?.workflowName,
+      (await loadTask({ db: h.db, createWorkflowExecutionQueries }, 'q1-t'))?.workflowName,
     ).toBeNull()
     const { taskDefinitions } = tablesOf(h.db)
     await h.db

@@ -35,7 +35,7 @@ export interface PortArtifactContentEffects {
   existsWorkspace(source: PortArtifactWorkspaceFile): Effect<boolean>
 }
 
-/** Used exclusively by the native synchronous compatibility composition. */
+/** Local files answer at once: the task image reads size and link target from them without awaiting. */
 export type SynchronousPortArtifactContentEffects = {
   [K in keyof PortArtifactContentEffects]: (
     ...args: Parameters<PortArtifactContentEffects[K]>
@@ -52,7 +52,7 @@ export interface PortArchiveItem {
   truncated: boolean
   /**
    * D19（Codex 实现门 P2）：端口值为 symlink 且目标在 worktree 内时，目标的
-   * 容器相对路径。必达清单从 archive_json 重建（forcedPortPathsForTask）——
+   * 容器相对路径。必达清单从 archive_json 重建（`TaskArtifactPathQueries.forcedPaths`）——
    * 不持久化目标的话，下游 base 快照只 add -f 链接本体、丢掉被 ignore 的
    * 目标，得到悬挂 symlink。
    */
@@ -111,23 +111,4 @@ export interface PortArtifactReader {
 
 export interface PortArtifactOperations extends PortArtifactReader {
   archive(request: PortArtifactArchiveRequest): Promise<ArchivePortArtifactsResult>
-}
-
-export interface NativeArchivePortArtifactsOptions extends PortArtifactArchiveNamespace {
-  appHome: string
-  items: Array<{ sourceAbs: string; sourcePath: string }>
-  mountPath: string
-  worktreeRootAbs: string
-}
-
-/** The legacy synchronous shape is explicit; its field types retain the async reader contract. */
-export interface NativeReadPortArtifactOptions {
-  appHome: string
-  readonly taskId: string
-  readonly archiveJson: string | null
-  readonly content: string
-  readonly kind: string | null
-  fallbackWorktreeRoot: PortArtifactReadRequest['fallbackWorkspaceRef']
-  readonly legacyRepoDirName?: string
-  readonly only?: 'meta' | number
 }

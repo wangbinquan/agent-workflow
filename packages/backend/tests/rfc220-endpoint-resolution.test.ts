@@ -12,7 +12,7 @@
 
 import { beforeEach, describe, expect, test } from 'bun:test'
 import {
-  clearEndpointCaches,
+  clearEndpointCachesForTests,
   getJwksInstance,
   loginViable,
   resolveEndpoints,
@@ -78,7 +78,7 @@ const FULL_DOC = {
 }
 
 describe('RFC-220 S3 — resolveEndpoints', () => {
-  beforeEach(() => clearEndpointCaches())
+  beforeEach(() => clearEndpointCachesForTests())
 
   test('full discovery document wins every field over manual', async () => {
     const { fetcher } = stubFetch(() => ({ body: FULL_DOC }))

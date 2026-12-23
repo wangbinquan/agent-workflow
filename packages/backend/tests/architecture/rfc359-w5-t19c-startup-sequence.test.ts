@@ -81,8 +81,8 @@ const CORPUS_SKIP_DIRS: ReadonlySet<string> = new Set([
  * PG 侧那份完整装配（`composePostgresqlDaemonApplication`）、以及永不返回的监听 + 关机
  * 序列（`serveDaemon`）。
  *
- * 刻意**不**收 `createDaemonProviderBootstrap`：它是 bootstrap **对象**的工厂，
- * `rfc349-daemon-provider-bootstrap.test.ts` 正常地在单测里构造它四次；那不是启动路径，
+ * 刻意**不**收 `composeDaemonProviderBootstrap`：它是 bootstrap **对象**的工厂，
+ * `rfc349-daemon-provider-bootstrap.test.ts` 正常地在单测里构造它；那不是启动路径，
  * 而真正的门（会话装配）已经被 `composeDaemonProviderSession` 的 exact 2 钉住了。
  */
 const STARTUP_SEQUENCE_ENTRYPOINTS: readonly string[] = [

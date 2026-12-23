@@ -19,8 +19,9 @@ import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
-  runRetentionSweep,
+  runRetentionSweepSlice,
   type RetentionConfig,
+  type RetentionSweepResult,
 } from '@/platform/persistence/sqlite/systemMaintenanceRetention'
 
 const DAY = 86_400_000
@@ -31,6 +32,27 @@ type Db = ReturnType<typeof createInMemoryDb>
 const OFF: RetentionConfig = {
   eventStreamRetentionDays: 0,
   webhookTriggerFiresRetentionDays: 0,
+}
+
+/** One hourly sweep as the maintenance worker runs it: slice after slice until the last phase is done. */
+async function sweep(db: PersistenceDb, config: RetentionConfig): Promise<RetentionSweepResult> {
+  const phases = composeRetentionSweepPhases(db)
+  const totals: RetentionSweepResult = {
+    distillEvents: 0,
+    intentTurnEvents: 0,
+    mcpRuntimeTestEvents: 0,
+    webhookTriggerFires: 0,
+    userAccessAudit: 0,
+  }
+  let cursor: unknown = null
+  for (let slices = 0; slices < 100; slices += 1) {
+    const slice = await runRetentionSweepSlice(phases, config, cursor, NOW)
+    for (const counter of Object.keys(totals) as (keyof RetentionSweepResult)[])
+      totals[counter] += slice.counters[counter]
+    if (slice.done) return totals
+    cursor = slice.cursor
+  }
+  throw new Error('the retention sweep did not end')
 }
 
 async function rowsIn(
@@ -78,11 +100,10 @@ describe('RFC-311 — retention sweep', () => {
     // 锁双向——触发器仍在,且 sweep 结果恒 0。
     const db = createInMemoryDb()
     await seedAudit(db, NOW - 100 * DAY)
-    const swept = await runRetentionSweep(
-      composeRetentionSweepPhases(db),
-      { ...OFF, eventStreamRetentionDays: 30, webhookTriggerFiresRetentionDays: 90 },
-      NOW,
-    )
+    const swept = await sweep(db, {
+      eventStreamRetentionDays: 30,
+      webhookTriggerFiresRetentionDays: 90,
+    })
     expect(swept.userAccessAudit).toBe(0)
     const { userAccessAudit } = tablesOf(db)
     expect(await rowsIn(db, userAccessAudit)).toBe(1)
@@ -141,11 +162,7 @@ describeEachProvider('RFC-311 — retention sweep', (harness) => {
       .insert(memoryDistillEvents)
       .values([event(NOW - 40 * DAY), event(NOW - 35 * DAY), event(NOW - 2 * DAY)])
 
-    const swept = await runRetentionSweep(
-      composeRetentionSweepPhases(db),
-      { ...OFF, eventStreamRetentionDays: 30 },
-      NOW,
-    )
+    const swept = await sweep(db, { ...OFF, eventStreamRetentionDays: 30 })
     expect(swept.distillEvents).toBe(2)
     expect(await rowsIn(db, memoryDistillEvents)).toBe(1)
   })
@@ -200,11 +217,7 @@ describeEachProvider('RFC-311 C6 — webhook_trigger_fires retention', (harness)
     const db = harness.db
     await seedUser(db, 'u1')
     await seedFires(db, [200, 120, 91, 89, 1])
-    const result = await runRetentionSweep(
-      composeRetentionSweepPhases(db),
-      { ...OFF, webhookTriggerFiresRetentionDays: 90 },
-      NOW,
-    )
+    const result = await sweep(db, { ...OFF, webhookTriggerFiresRetentionDays: 90 })
     expect(result.webhookTriggerFires).toBe(3)
     expect(await fireCount(db)).toBe(2)
   })
@@ -253,11 +266,7 @@ describeEachProvider('RFC-311 C6 — webhook_trigger_fires retention', (harness)
       .set({ taskId: 'settled' })
       .where(eq(webhookTriggerFires.id, 'fire-1'))
 
-    const result = await runRetentionSweep(
-      composeRetentionSweepPhases(db),
-      { ...OFF, webhookTriggerFiresRetentionDays: 90 },
-      NOW,
-    )
+    const result = await sweep(db, { ...OFF, webhookTriggerFiresRetentionDays: 90 })
     expect(result.webhookTriggerFires).toBe(1)
     const left = await db.select({ id: webhookTriggerFires.id }).from(webhookTriggerFires)
     expect(left.map((r) => r.id)).toEqual(['fire-0'])
@@ -267,7 +276,7 @@ describeEachProvider('RFC-311 C6 — webhook_trigger_fires retention', (harness)
     const db = harness.db
     await seedUser(db, 'u1')
     await seedFires(db, [500, 400])
-    const result = await runRetentionSweep(composeRetentionSweepPhases(db), OFF, NOW)
+    const result = await sweep(db, OFF)
     expect(result.webhookTriggerFires).toBe(0)
     expect(await fireCount(db)).toBe(2)
   })
@@ -307,28 +316,14 @@ describeEachProvider('RFC-311 C6 — the other two event streams share the windo
       return r[0]?.n ?? 0
     }
     expect(await counted()).toBe(5)
-    expect(
-      (await runRetentionSweep(composeRetentionSweepPhases(db), OFF, NOW)).intentTurnEvents,
-    ).toBe(0)
+    expect((await sweep(db, OFF)).intentTurnEvents).toBe(0)
     expect(await counted()).toBe(5)
     // 会话仍 active ⇒ 即便超期也一条不删(否则 UI 会「N events」而面板空白)。
-    expect(
-      (
-        await runRetentionSweep(
-          composeRetentionSweepPhases(db),
-          { ...OFF, eventStreamRetentionDays: 30 },
-          NOW,
-        )
-      ).intentTurnEvents,
-    ).toBe(0)
+    expect((await sweep(db, { ...OFF, eventStreamRetentionDays: 30 })).intentTurnEvents).toBe(0)
     expect(await counted()).toBe(5)
 
     await db.update(intentSessions).set({ status: 'archived' }).where(eq(intentSessions.id, 's1'))
-    const result = await runRetentionSweep(
-      composeRetentionSweepPhases(db),
-      { ...OFF, eventStreamRetentionDays: 30 },
-      NOW,
-    )
+    const result = await sweep(db, { ...OFF, eventStreamRetentionDays: 30 })
     expect(result.intentTurnEvents).toBe(3)
     expect(await counted()).toBe(2)
   })

@@ -12,9 +12,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
-import { composeSystemOperationsWithRecoveryAdapter } from '@/modules/system-operations/composition'
-import { createLocalBackupOperations } from '@/modules/system-operations/infrastructure/local/localBackupOperations'
+import type { AdminBackupCoordinatorPort } from '@/modules/system-operations/application/ports/adminBackupCoordinator'
 import { syntheticArchive } from './helpers/backups'
+import { systemOperationsWithBackup } from './helpers/selectedBackupSystemOperations'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -23,10 +23,8 @@ afterEach(() => {
   for (const close of cleanup.splice(0)) close()
 })
 
-type RecoveryAdapter = Parameters<typeof composeSystemOperationsWithRecoveryAdapter>[0]['adapter']
-
-/** A standalone application over a recovery adapter fixture (the subject here is HTTP, not the database engine). */
-async function standaloneApplication(appHome: string, adapter: RecoveryAdapter) {
+/** A standalone application (no hosted catalog) over a backup fixture: the subject here is HTTP, not the engine. */
+async function standaloneApplication(appHome: string, backup: AdminBackupCoordinatorPort) {
   return (
     await openTestApplication(
       {
@@ -39,7 +37,7 @@ async function standaloneApplication(appHome: string, adapter: RecoveryAdapter) 
         dbVersion: 1,
         opencodeVersion: '1.14.25',
         secretBox: createSecretBoxFromKey(Buffer.alloc(32, 9)),
-        systemOperations: composeSystemOperationsWithRecoveryAdapter({ appHome, adapter }),
+        systemOperations: systemOperationsWithBackup(appHome, backup),
       },
     )
   ).app
@@ -49,30 +47,17 @@ test('a standalone HTTP backup never reads its body and never captures worktrees
   const appHome = mkdtempSync(join(tmpdir(), 'rfc370-standalone-backup-'))
   cleanup.push(() => rmSync(appHome, { recursive: true, force: true }))
   const calls: unknown[] = []
-  const unused = (): never => {
-    throw new Error('restore must not be invoked')
-  }
   const app = await standaloneApplication(appHome, {
-    backup: {
-      async request(input) {
-        calls.push(input)
-        return {
-          path: join(appHome, 'backup.tar.gz'),
-          sizeBytes: 1,
-          contents: { db: true, config: true, workflows: 0, skills: 0 },
-          backupId: 'bkp_01KD0000000000000000000000',
-          archiveDigest: `sha256:${'f'.repeat(64)}`,
-        }
-      },
+    async request(input) {
+      calls.push(input)
+      return {
+        path: join(appHome, 'backup.tar.gz'),
+        sizeBytes: 1,
+        contents: { db: true, config: true, workflows: 0, skills: 0 },
+        backupId: 'bkp_01KD0000000000000000000000',
+        archiveDigest: `sha256:${'f'.repeat(64)}`,
+      }
     },
-    restore: {
-      plan: unused,
-      stage: unused,
-      cancel: unused,
-      status: unused,
-      activateLocal: unused,
-    },
-    scheduledBackup: unused,
   })
   const post = (body?: string) =>
     app.fetch(
@@ -95,16 +80,13 @@ test('a standalone HTTP backup never reads its body and never captures worktrees
   ]
   for (const body of bodies) expect((await post(body)).status).toBe(200)
   expect(calls).toEqual(bodies.map(() => ({ includeWorktrees: false })))
-  // Standalone has no hosted backup catalog; its local catalog (RFC-716, `GET /api/backup/local`) is registered only when
-  // the composition hands one over — this adapter fixture has none (the next test has one).
-  for (const path of ['/api/backup', '/api/backup/local']) {
-    const catalog = await app.fetch(
-      new Request(`http://localhost${path}`, {
-        headers: { Authorization: 'Bearer daemon-backup' },
-      }),
-    )
-    expect(catalog.status).not.toBe(200)
-  }
+  // Standalone has no hosted backup catalog; its local one (RFC-716) has its own route (the next test).
+  const catalog = await app.fetch(
+    new Request('http://localhost/api/backup', {
+      headers: { Authorization: 'Bearer daemon-backup' },
+    }),
+  )
+  expect(catalog.status).not.toBe(200)
 })
 
 // RFC-716: a standalone installation lists its local catalog — receipts, failed or interrupted attempts, stale
@@ -118,20 +100,10 @@ test('a standalone installation serves its local backup catalog at GET /api/back
     join(appHome, 'backups', 'agent-workflow-2026-01-01T00-00-00-000.tar.gz'),
     syntheticArchive('an archive an older binary wrote'),
   )
-  const unused = (): never => {
-    throw new Error('not invoked')
-  }
   const app = await standaloneApplication(appHome, {
-    backup: { request: unused },
-    restore: {
-      plan: unused,
-      stage: unused,
-      cancel: unused,
-      status: unused,
-      activateLocal: unused,
+    request() {
+      throw new Error('not invoked')
     },
-    scheduledBackup: unused,
-    localBackups: createLocalBackupOperations({ appHome }),
   })
   const get = (path: string) =>
     app.fetch(

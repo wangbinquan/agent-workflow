@@ -347,7 +347,7 @@ describe('RFC-550 —— 未消费符号撤出十个 context 的 public', () => 
       [EC + 'public/types.ts', 'EventDeliveryEnvelope', false],
       ['modules/execution-contract/public/types.ts', 'EXECUTION_CONTRACT_RESULT_PORT', true],
       [IN + 'public/events.ts', 'codeHostEventCatalogJson', true],
-      [IN + 'public/participants.ts', 'AdapterConfigurationReference', false],
+      [IN + 'public/participants.ts', 'RequirementAdapterBinding', false],
       // RFC-578: isMemoryHiddenCandidate left memory's public with the memory route; MemoryScopeRef (a type) stays.
       ['modules/memory/public/types.ts', 'MemoryScopeRef', false],
       // RFC-589: AgentOperationDescriptors left with the agent HTTP binding; the MCP descriptors stay.

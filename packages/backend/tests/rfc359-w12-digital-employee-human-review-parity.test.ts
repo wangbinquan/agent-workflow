@@ -20,16 +20,14 @@ import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  composeDatabaseDigitalEmployeeExecutionPorts,
-  composeDigitalEmployeeExecutionCore,
-} from '@/modules/task-execution/composition/digitalEmployeeExecution'
+import { composeDatabaseDigitalEmployeeExecutionPorts } from '@/modules/task-execution/composition/digitalEmployeeExecution'
 // RFC-414: the human-review gate snapshot reads the database, so it lives in task-execution infrastructure.
 import { inspectDigitalEmployeeHumanReviewSnapshot } from '@/modules/task-execution/infrastructure/digitalEmployeeExecutionReads'
 import {
   DIGITAL_EMPLOYEE_PLAN_PROMPT_KEY,
   DIGITAL_EMPLOYEE_PLAN_REVIEW_NODE_ID,
 } from '@/modules/task-execution/domain/digitalEmployeeHost'
+import { digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileProgramToolSource } from '@/modules/task-execution/infrastructure/local/fileProgramToolSource'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
@@ -132,7 +130,7 @@ describeEachProvider('RFC-359 —— 计划人审闸门状态两个引擎一致'
         composeHumanGateOpenParticipantFactory(),
       ),
     }
-    const execution = composeDigitalEmployeeExecutionCore({
+    const execution = digitalEmployeeExecution(db, {
       // 只看端口在不在 / 通不通——别的依赖一个都不碰，所以全给 never。
       programs: createFileProgramToolSource('/tmp/rfc359-human-review'),
       resolveActor: null as never,
@@ -143,7 +141,6 @@ describeEachProvider('RFC-359 —— 计划人审闸门状态两个引擎一致'
       workflows: null as never,
       executionContracts: null as never,
     })
-    expect(typeof execution.inspectHumanReview).toBe('function')
     expect(await execution.inspectHumanReview(taskId)).toBe(
       await inspectDigitalEmployeeHumanReviewSnapshot(db, taskId),
     )
@@ -152,7 +149,7 @@ describeEachProvider('RFC-359 —— 计划人审闸门状态两个引擎一致'
 
   test('端口确实被转交（装什么就读到什么）', async () => {
     const calls: string[] = []
-    const execution = composeDigitalEmployeeExecutionCore({
+    const execution = digitalEmployeeExecution(harness.db, {
       programs: createFileProgramToolSource('/tmp/rfc359-human-review'),
       resolveActor: null as never,
       resourceAuthorityFor: null as never,

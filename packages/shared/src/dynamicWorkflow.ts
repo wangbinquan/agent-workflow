@@ -68,7 +68,7 @@ export const DwStateSchema = z.object({
   phase: z.enum(DW_PHASES),
   /** Failed generation attempts THIS pass (bad JSON / schema / validation). */
   generateAttempts: z.number().int().min(0).default(0),
-  /** Completed human reject rounds (bounded by DW_MAX_REJECT_ROUNDS). */
+  /** Completed human reject rounds; the tenth one fails the task. */
   rejectRounds: z.number().int().min(0).default(0),
   /** Human feedback from the last rejection — injected into the regen prompt. */
   rejectionComment: z.string().optional(),

@@ -57,7 +57,8 @@ import {
 
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeDevelopmentEmployeePlatformWorkItems } from '@/modules/development-automation/composition/digitalEmployeePlatformWorkItems'
-import type { PipelineEvidencePort } from '@/modules/development-automation/application/ports/reconcilerPorts'
+import { composeSelectedDevelopmentPipelineEvidence } from '@/modules/development-automation/composition/pipelineEvidence'
+import { composeLocalDevelopmentPurposes } from '@/bootstrap/developmentPurposeRoot'
 import { composeDevelopmentEmployeeWorkspace } from '@/modules/development-automation/composition/digitalEmployeeWorkspace'
 import { developmentEmployeeTypePackage } from '@/modules/development-automation/composition/employeeTypePackage'
 import {
@@ -69,11 +70,9 @@ import {
   createDevelopmentAdapter,
   publishDevelopmentAdapter,
 } from '@/modules/integration/application/developmentAdapterCommands'
-import { composeApprovalGatewayRunnerFor } from '@/modules/integration/composition/approvalGateway'
+import { composeSelectedApprovalGatewayRunnerFor } from '@/modules/integration/composition/approvalGateway'
+import { composeSelectedPipelineEvidenceRunnerFor } from '@/modules/integration/composition/pipelineEvidence'
 import { createDevelopmentMrEffects } from '@/modules/integration/application/developmentCodeHostDelivery'
-import { createPipelineEvidenceAdapter } from '@/modules/integration/infrastructure/local/legacyPipelineAdapter'
-import type { AdapterFailureReceipt } from '@/modules/integration/infrastructure/developmentAdapterRunner'
-import { createAsyncDbAdapterBindingResolver } from '@/modules/integration/infrastructure/local/legacyRequirementSourceAdapter'
 import { collectMergeRequestFacts } from '@/modules/integration/application/mrFacts'
 import { staticCachedRepositoryPreparation } from './helpers/staticCachedRepositoryPreparation'
 import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
@@ -108,7 +107,6 @@ import {
 import { mountWebhookIngressRoutes } from '@/modules/integration/inbound/http/webhookIngressRoutes'
 import { createUser } from './helpers/userFixture'
 import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
-import { createLocalEvidenceStagingNamespace } from '../src/modules/development-automation/composition/evidenceStaging'
 import { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
 import { exampleProgramFixture } from './helpers/executionContractFixture'
 import { createWebhookDispatcher } from '@/modules/integration/application/webhookDispatch'
@@ -129,6 +127,21 @@ setDefaultTimeout(180_000)
 
 const SYSTEM_MOCKS = resolve(import.meta.dir, '..', '..', 'system-mocks', 'src', 'development')
 let sharedPgSuite: StartedSystemMockSuite | undefined
+
+/** The standalone development purposes; they read the addresses of the mocks from the environment once, when composed. */
+function purposesOnMocks(suite: StartedSystemMockSuite, appHome: string) {
+  process.env.AW_PIPELINE_MOCK_URL = suite.endpoints.developmentPipelineBaseUrl
+  process.env.AW_APPROVAL_MOCK_URL = suite.endpoints.developmentApprovalBaseUrl
+  try {
+    return composeLocalDevelopmentPurposes({
+      appHome,
+      evidenceArtifacts: new EvidenceStore(join(appHome, 'evidence')),
+    })
+  } finally {
+    delete process.env.AW_PIPELINE_MOCK_URL
+    delete process.env.AW_APPROVAL_MOCK_URL
+  }
+}
 /** 每次运行自己的磁盘夹具根：baseline 仓库带提交，复用会让第二遍的 `git commit` 空提交失败。 */
 const roots: string[] = []
 
@@ -494,73 +507,20 @@ async function runDigitalEmployeeSystemMockJourney(
     'pipeline-gate': pipelineConnectionRef,
     'approval-gateway': approvalAdapterRef,
   } as const
-  const approvalGateway = composeApprovalGatewayRunnerFor(
+  const purposes = purposesOnMocks(suite, appHome)
+  const approvalGateway = composeSelectedApprovalGatewayRunnerFor(
     db,
+    purposes.approval,
     createDevelopmentAdapterDefinitionRows,
-    {
-      approvalMockUrl: suite.endpoints.developmentApprovalBaseUrl,
-    },
   )
-  const pipelineRunner = createPipelineEvidenceAdapter({
-    resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
-      adapterStore.getRevision(id, revision),
+  const { pipelineEvidence } = composeSelectedDevelopmentPipelineEvidence(
+    composeSelectedPipelineEvidenceRunnerFor(
+      db,
+      purposes.pipeline,
+      createDevelopmentAdapterDefinitionRows,
     ),
-    extraEnv: { AW_PIPELINE_MOCK_URL: suite.endpoints.developmentPipelineBaseUrl },
-    secretSource: {},
-  })
-  const pipelineFailure = (failure: AdapterFailureReceipt) => ({
-    ok: false as const,
-    failure,
-  })
-  const pipelineEvidence: PipelineEvidencePort = {
-    async collect(input) {
-      const stagedRoot = mkdtempSync(join(tmpdir(), 'rfc323-system-mock-pipeline-'))
-      const result = await pipelineRunner.collect({ ...input, sinkPath: stagedRoot })
-      if (!result.ok) {
-        rmSync(stagedRoot, { recursive: true, force: true })
-        return pipelineFailure(result.failure)
-      }
-      return {
-        ok: true as const,
-        envelope: result.envelope,
-        staging: createLocalEvidenceStagingNamespace(
-          () => new EvidenceStore(join(appHome, 'evidence')),
-        ).adopt(stagedRoot),
-        outputBudget: result.outputBudget,
-        cleanup: () => rmSync(stagedRoot, { recursive: true, force: true }),
-      }
-    },
-    async trigger(input) {
-      const stagedRoot = mkdtempSync(join(tmpdir(), 'rfc323-system-mock-trigger-'))
-      try {
-        const result = await pipelineRunner.trigger({ ...input, sinkPath: stagedRoot })
-        if (!result.ok) return pipelineFailure(result.failure)
-        return {
-          ok: true,
-          runRef: result.envelope.runRef,
-          providerReceiptRef: result.envelope.providerReceiptRef,
-          adopted: result.envelope.adopted,
-        }
-      } finally {
-        rmSync(stagedRoot, { recursive: true, force: true })
-      }
-    },
-    async rerun(input) {
-      const stagedRoot = mkdtempSync(join(tmpdir(), 'rfc323-system-mock-rerun-'))
-      try {
-        const result = await pipelineRunner.rerun({ ...input, sinkPath: stagedRoot })
-        if (!result.ok) return pipelineFailure(result.failure)
-        return {
-          ok: true,
-          runRef: result.envelope.runRef,
-          attempt: result.envelope.attempt,
-          providerReceiptRef: result.envelope.providerReceiptRef,
-        }
-      } finally {
-        rmSync(stagedRoot, { recursive: true, force: true })
-      }
-    },
-  }
+    purposes.pipeline.staging,
+  )
 
   const completed = new Map<
     string,

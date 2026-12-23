@@ -28,10 +28,8 @@ import {
   GRAPH_MR_JOB_ID,
   GRAPH_MR_PIPELINE_JOB_ID,
 } from '@/modules/development-automation/application/graph-development/deliveryJobs'
-import {
-  composeGraphDeliveryLifecycleTypePackage,
-  GRAPH_DELIVERY_EMPLOYEE_TYPE,
-} from '@/modules/development-automation/composition/graphDeliveryLifecycle'
+import { composeGraphDeliveryLifecycleTypePackage } from '@/modules/development-automation/composition/graphDeliveryLifecycle'
+import { GRAPH_DELIVERY_EMPLOYEE_TYPE } from '@/modules/development-automation/application/graph-development/deliveryLifecycle'
 import { ensureDigitalEmployeeAgentTemplates } from '@/modules/development-automation/application/digitalEmployeeAgentTemplates'
 import { describeEachProvider } from './helpers/eachProvider'
 import { employeeAutomationFixture } from './helpers/daemonEmployeeAutomationBundle'

@@ -1,10 +1,9 @@
 // RFC-458 — workflow-output 信封解析器归 shared、端口内容解析归 task-execution（RFC-294 W9-D 第五步）。
 //
-// 锁四件事：
+// 锁三件事：
 // ① `services/envelope.ts` 与 `services/scriptPorts.ts` 已删除，新位置都在；`src/` 与用例零 import 旧路径（census AST，带负对照）。
 // ② 解析器的每个导出在后端与 shared 的源码里只有 shared `workflowOutputEnvelope.ts` 一处定义，shared 入口导出的就是它。
-// ③ task-execution 的端口内容包装就是 composition 里原生解析的薄包装：同一输入结果相同，`resolvePortContent` 取其 `body`。
-// ④ `node_runs.port_validation_failures_json` 的形状不变：序列化往返，坏 JSON 与非数组回落 null，缺字段的条目跳过。
+// ③ `node_runs.port_validation_failures_json` 的形状不变：序列化往返，坏 JSON 与非数组回落 null，缺字段的条目跳过。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -15,11 +14,6 @@ import {
   serializePortValidationFailures,
   type PortValidationFailure,
 } from '@/modules/task-execution/application/portOutputValidation'
-import {
-  resolveNativePortContentDetailed,
-  resolvePortContent,
-  resolvePortContentDetailed,
-} from '@/modules/task-execution/composition/portOutputValidation'
 import { importEdges, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
@@ -149,18 +143,7 @@ describe('RFC-458 —— 解析器只在 shared 定义一份', () => {
   })
 })
 
-describe('RFC-458 —— task-execution 的端口内容包装与校验失败形状', () => {
-  test('包装与原生解析对同一输入结果相同，resolvePortContent 取 body', () => {
-    for (const input of [
-      { rawContent: 'plain text', worktreePath: '/nonexistent-worktree' },
-      { rawContent: '# heading', kind: 'markdown' as const, worktreePath: '/nonexistent-worktree' },
-    ]) {
-      const native = resolveNativePortContentDetailed(input)
-      expect(resolvePortContentDetailed(input)).toEqual(native)
-      expect(resolvePortContent(input)).toBe(native.body)
-    }
-  })
-
+describe('RFC-458 —— task-execution 的端口校验失败形状', () => {
   test('校验失败 JSON 往返不变；坏 JSON、非数组回落 null；缺字段的条目跳过', () => {
     const failures: PortValidationFailure[] = [
       { port: 'report', kind: 'markdown_file', subReason: 'not-found', detail: 'missing.md' },

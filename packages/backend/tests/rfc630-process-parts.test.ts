@@ -15,7 +15,11 @@
 // units that have something in the part.
 import { describe, expect, test } from 'bun:test'
 import { observationModelKey, observationTokenTotal } from '@agent-workflow/shared'
-import { unitMeasuresOf } from '@/modules/run-observability/domain/process/measures'
+import {
+  UNIT_MEASURES,
+  measuresOf,
+  samplesOf,
+} from '@/modules/run-observability/domain/process/measures'
 import {
   combinedSpecOf,
   partMeasuresOf,
@@ -360,7 +364,9 @@ describe('RFC-630 measures of a part', () => {
     expect(partMeasuresOf(list, [{ kind: 'stage', key: 'design' }], STAGES, NOW).units).toBe(1)
     expect(partMeasuresOf(list, [{ kind: 'stage', key: 'code' }], STAGES, NOW).units).toBe(2)
     // No part: the whole runs.
-    expect(partMeasuresOf(list, [], STAGES, NOW)).toEqual(unitMeasuresOf(list))
+    expect(partMeasuresOf(list, [], STAGES, NOW)).toEqual(
+      measuresOf(samplesOf(list, UNIT_MEASURES), UNIT_MEASURES),
+    )
   })
 
   test('two parts at once count calls when either does, and have gates only when both do', () => {

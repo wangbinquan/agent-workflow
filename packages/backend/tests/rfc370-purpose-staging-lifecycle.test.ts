@@ -6,7 +6,7 @@ import type { DevelopmentAdapterContent } from '@/modules/integration/domain/dev
 // RFC-566: the execution type left Integration's public (Development Automation uses its own runner port); read it where
 // it is defined.
 import type { SelectedPipelineEvidenceExecution } from '@/modules/integration/application/developmentPipelineAdapter'
-import type { AdapterConfigurationReference } from '@/modules/integration/public/participants'
+import type { AdapterConfigurationReference } from '@/modules/integration/application/ports/developmentAdapterEffects'
 import {
   held,
   MemoryPurposeContent,

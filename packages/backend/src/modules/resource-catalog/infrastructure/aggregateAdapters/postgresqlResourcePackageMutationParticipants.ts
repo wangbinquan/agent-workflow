@@ -10,11 +10,7 @@ import type {
   ResourcePackageSkillArtifactOwner as PostgresqlResourcePackageSkillArtifactOwner,
   ResourcePackageArtifactReceipt as PostgresqlResourcePackageApplyReceipt,
 } from '../../application/package/artifactOwners'
-export type {
-  ResourcePackageArtifactContext as PostgresqlResourcePackageMutationRequestContext,
-  ResourcePackageMutationArtifact as PostgresqlResourcePackageMutationArtifact,
-  ResourcePackageArtifactReceipt as PostgresqlResourcePackageApplyReceipt,
-} from '../../application/package/artifactOwners'
+export type { ResourcePackageArtifactContext as PostgresqlResourcePackageMutationRequestContext } from '../../application/package/artifactOwners'
 import { decodeBundleIdentityRef, type ResourceVisibility } from '@agent-workflow/shared'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -28,7 +24,7 @@ import type {
 } from '../../application/package/ports'
 import type { ResourceCurrentAuthorityResolver } from '../../application/participants/resourceAuthorization'
 import { canViewAccess, resolveResourceAccess } from '../../domain/resourceAccess'
-import type { PackageResourceKind } from '../../domain/resourceKinds'
+import type { BundleResourceType } from '@agent-workflow/shared'
 import type { ResourceRequestContext } from '../../public/participants'
 import {
   assertTrustedResourcePackageCapability,
@@ -43,7 +39,7 @@ import {
 import { mcpConfigHash, mcpFromPersistenceRow } from '../mcpPersistence'
 import { pluginConfigHash, pluginFromPersistenceRow } from '../pluginPersistence'
 import type { McpTransactionLifecycle } from '../mcpRepository'
-import type { PostgresqlResourceCatalogTransaction } from '../postgresql/repositorySupport'
+import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import {
   assertPostgresqlCapabilityTemplatePackageOverwrite,
   commitPostgresqlAgentPackageMutation,
@@ -162,7 +158,7 @@ export interface PostgresqlResourcePackageActiveUserId {
 }
 
 type PostgresqlResourcePackageSelectionInput<
-  TType extends PackageResourceKind,
+  TType extends BundleResourceType,
   TFence extends PostgresqlResourcePackageSelectionFence,
 > = Readonly<{
   action: 'reuse' | 'overwrite'
@@ -202,12 +198,12 @@ export type PostgresqlResourcePackageSelectedResource =
     >
 
 export interface PostgresqlResourcePackageTransactionReader {
-  getById(type: PackageResourceKind, id: string): Promise<PostgresqlResourcePackageResource | null>
+  getById(type: BundleResourceType, id: string): Promise<PostgresqlResourcePackageResource | null>
   findBuiltin(
-    type: PackageResourceKind,
+    type: BundleResourceType,
     name: string,
   ): Promise<PostgresqlResourcePackageResource | null>
-  assertVisible(type: PackageResourceKind, id: string): Promise<PostgresqlResourcePackageResource>
+  assertVisible(type: BundleResourceType, id: string): Promise<PostgresqlResourcePackageResource>
   assertSelected(
     input: PostgresqlResourcePackageSelectedResource,
   ): Promise<PostgresqlResourcePackageResource>
@@ -233,10 +229,10 @@ function resourceBase(row: {
 }
 
 async function getResourceById(
-  transaction: PostgresqlResourceCatalogTransaction,
+  transaction: PersistenceTx,
   /** RFC-667: the owner's capability template rows, read on this transaction. */
   capabilityTemplates: CapabilityTemplatePackageRows,
-  type: PackageResourceKind,
+  type: BundleResourceType,
   id: string,
 ): Promise<PostgresqlResourcePackageResource | null> {
   switch (type) {
@@ -344,10 +340,10 @@ async function getResourceById(
 }
 
 async function findBuiltinResource(
-  transaction: PostgresqlResourceCatalogTransaction,
+  transaction: PersistenceTx,
   /** RFC-667: the owner's capability template rows, read on this transaction. */
   capabilityTemplates: CapabilityTemplatePackageRows,
-  type: PackageResourceKind,
+  type: BundleResourceType,
   name: string,
 ): Promise<PostgresqlResourcePackageResource | null> {
   let id: string | undefined
@@ -428,7 +424,7 @@ function fenceMatches(
 }
 
 export function bindPostgresqlResourcePackageTransactionReader(
-  transaction: PostgresqlResourceCatalogTransaction,
+  transaction: PersistenceTx,
   actor: Actor,
   /** RFC-659: identity-access's account reads (bootstrap binds them), bound to the apply's transaction. */
   accounts: ResourceCatalogAccountReadsFactory,
@@ -436,7 +432,7 @@ export function bindPostgresqlResourcePackageTransactionReader(
   capabilityTemplates: CapabilityTemplatePackageRows,
 ): PostgresqlResourcePackageTransactionReader {
   async function visibleResource(
-    type: PackageResourceKind,
+    type: BundleResourceType,
     id: string,
   ): Promise<PostgresqlResourcePackageResource | null> {
     const resource = await getResourceById(transaction, capabilityTemplates, type, id)
@@ -460,7 +456,7 @@ export function bindPostgresqlResourcePackageTransactionReader(
   }
 
   async function assertVisible(
-    type: PackageResourceKind,
+    type: BundleResourceType,
     id: string,
   ): Promise<PostgresqlResourcePackageResource> {
     const resource = await visibleResource(type, id)
@@ -604,9 +600,7 @@ export interface PostgresqlResourcePackageRollForwardInput {
 export interface PostgresqlResourcePackageMutationSession {
   readonly request: PostgresqlResourcePackageMutationRequestContext
   readonly participants: PostgresqlResourcePackagePreparationParticipants
-  bindTransaction(
-    transaction: PostgresqlResourceCatalogTransaction,
-  ): PostgresqlResourcePackageTransactionSession
+  bindTransaction(transaction: PersistenceTx): PostgresqlResourcePackageTransactionSession
   prestage(
     prepared: PreparedPackageMutation,
     input: PostgresqlResourcePackagePrestageInput,
@@ -647,7 +641,7 @@ export interface PostgresqlResourcePackageMutationSessionFactoryInput {
 
 function pendingIds(id: () => string): PostgresqlResourcePackageRequestIds {
   const byKey = new Map<string, PostgresqlResourcePackagePendingResourceId>()
-  const keyOf = (input: { readonly type: PackageResourceKind; readonly localSlug: string }) =>
+  const keyOf = (input: { readonly type: BundleResourceType; readonly localSlug: string }) =>
     `${input.type}\u0000${input.localSlug}`
   const ids: PostgresqlResourcePackageRequestIds = {
     mintCreate(input) {
@@ -718,14 +712,14 @@ type PostgresqlResourcePackageMutationIdentity =
       payload: Readonly<{ name: string }>
     }>
 
-function pendingNameKey(type: PackageResourceKind, localSlug: string): string {
+function pendingNameKey(type: BundleResourceType, localSlug: string): string {
   return `${type}\u0000${localSlug}`
 }
 
 function mutationResourceId(input: {
   readonly context: PostgresqlResourcePackageMutationRequestContext
   readonly pendingNames: Map<string, PostgresqlResourcePackagePendingName>
-  readonly type: PackageResourceKind
+  readonly type: BundleResourceType
   readonly mutation: PostgresqlResourcePackageMutationIdentity
 }): string {
   if ('slug' in input.mutation) {
@@ -791,7 +785,7 @@ function preparationParticipants(input: {
   readonly pendingNames: Map<string, PostgresqlResourcePackagePendingName>
 }): PostgresqlResourcePackagePreparationParticipants {
   const resourceId = (
-    type: PackageResourceKind,
+    type: BundleResourceType,
     mutation: PostgresqlResourcePackageMutationIdentity,
   ) =>
     mutationResourceId({ context: input.context, pendingNames: input.pendingNames, type, mutation })
@@ -888,7 +882,7 @@ function preparationParticipants(input: {
 }
 
 function transactionParticipants(input: {
-  readonly transaction: PostgresqlResourceCatalogTransaction
+  readonly transaction: PersistenceTx
   readonly reader: PostgresqlResourcePackageTransactionReader
   readonly context: PostgresqlResourcePackageMutationRequestContext
   readonly states: WeakMap<object, PostgresqlResourcePackagePreparedState>

@@ -116,7 +116,7 @@ export interface WsConnectionData<P extends WebSocketPrincipal = WebSocketPrinci
   resyncing?: boolean
   /**
    * RFC-212 impl-gate finding 2 (Codex 2026-07-22): the revocation epoch captured
-   * at the START of this connection's upgrade (before resolveActor).
+   * at the START of this connection's upgrade (before its credential is resolved).
    */
   upgradeEpoch: number
   unsubscribe: () => void

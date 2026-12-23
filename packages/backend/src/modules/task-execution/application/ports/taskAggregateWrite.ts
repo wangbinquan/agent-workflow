@@ -1,20 +1,11 @@
-// RFC-395 II-b W0: T implements; every task-subordinate writer consumes this order. Dormant.
-import type { EngineCapabilities } from '@/platform/persistence/capabilities'
+// RFC-395 II-b W0: T implements; every task-subordinate writer keeps this order.
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 
-/** Owned writers fence first; ownerless writers start at the task root.
+/** Lock order: task_execution_owners, tasks, the rows below a task, node_runs, node_run_selections.
+ * Owned writers fence first; ownerless writers start at the task root.
  * Acquisition order, not UPDATE order: the final task CAS follows subordinate writes.
  * Multi-task writers take every root in task-id order before any owned-row update.
  */
-export const TASK_AGGREGATE_LOCK_ORDER = [
-  'task_execution_owners',
-  'tasks',
-  'task-subordinate-rows',
-  'node_runs',
-  'node_run_selections',
-] as const
-export type TaskAggregateLockCapabilities = Pick<EngineCapabilities, 'lockAggregateRoot'>
-
 export interface TaskAggregateWritePort {
   /** T delegates to engine.lockAggregateRoot(tx, tasks, tasks.id, taskId), using
    * tablesOf(tx) before A-1 and tablesOf(tx) afterwards. No nested transaction.

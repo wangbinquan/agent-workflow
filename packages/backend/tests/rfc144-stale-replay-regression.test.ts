@@ -25,7 +25,7 @@ import { o2Ports } from './helpers/o2Closure'
 //   MF. merge-failed 行为补齐（RFC-130 测试缺口 + isolating→merge-failed
 //      新边）：agent 成功但 snapshot-pin/merge-back 抛错 → 行 merge-failed、
 //      任务 fail-loud（而非 done+isolating 卡 blocked 桶）。
-//   源码锁：mintNodeRun 必须在 dbTxSync 内先 abandon 再 insert（P1-1）；
+//   源码锁：mintNodeRun 必须在一笔事务内先 abandon 再 insert（P1-1）；
 //      taskQuestionDispatch 的同步 mint 同样接线。
 //
 // RFC-369：「作废」不再由铸造事务写出（那次同帧范围读在 PostgreSQL SERIALIZABLE 下让同任务的并发

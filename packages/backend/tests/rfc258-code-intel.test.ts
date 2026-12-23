@@ -19,11 +19,8 @@ import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import {
-  encodeScipFixture,
-  occurrencesOf,
-  parseScip,
-} from '../src/modules/workspace-insight/domain/deep/scip'
+import { occurrencesOf, parseScip } from '../src/modules/workspace-insight/domain/deep/scip'
+import { encodeScipFixture } from './helpers/scipFixture'
 import { ScipIndexCache } from '../src/modules/workspace-insight/infrastructure/deep/scipIndexCache'
 import { worktreeSnapshotDigest } from '../src/modules/source-control/infrastructure/local/worktreeSnapshotDigest'
 import {

@@ -17,18 +17,16 @@ import {
 } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import { buildActor, type Actor } from './auth/actor'
-import {
-  createIdentityAccessRuntime,
-  composeIdentityAccess,
-} from '@/modules/identity-access/composition'
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import {
   materializeSpaceWithProvider,
   cleanupMaterializedSpaceLease,
   type MaterializedSpace,
-  type ResolvedRepoSource,
 } from '@/modules/source-control/infrastructure/workspaceMaterializer'
-import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import type { ResolvedRepoSource } from '@/modules/source-control/application/workspaceMaterialization'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import {
   createMaterializingSpaces,
   type MaterializingSpaces,
@@ -260,11 +258,10 @@ export async function launchTestTask(
   const actor = await fixtureActor(options)
   const authority = options.launchResources ?? {
     actor,
-    authority: composeIdentityAccess(
-      db,
-      composeDisabledOwnerRuntimeTests(),
-    ).contexts.fromAuthenticatedPrincipal({ userId: actor.user.id, source: actor.source }, 'http')
-      .authority,
+    authority: new AuthorityClaimRegistry().mintLocalAuthority({
+      userId: actor.user.id,
+      source: actor.source,
+    }),
     resources: createTaskExecutionResourceBinding(
       db,
       composeTaskExecutionResourceBinding(taskExecutionResourceDependencies),

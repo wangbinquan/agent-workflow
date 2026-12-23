@@ -2,14 +2,14 @@
 //
 // 此前 `sqliteAclRegistry` / `postgresqlAclRegistry` 各登记一份逐字相同的表注册，
 // `sqliteResourceGrantRepository` / `postgresqlResourceGrantRepository` 各写一份逐字相同的可见性阶梯 SQL。
-// 这里是唯一的一份；SQLite 侧仍保留给 legacy 同步调用方的 `*InTx` 读法（dbTxSync 归零时删）。
+// 这里是唯一的一份。
 //
 // **W4-B2 这句「唯一的一份」当时只对 `visibleRowsCondition` 成立**（RFC-359 W10 逐行对过）：
 // `listGrantedResourceIds` / `loadGrantLevel` / `loadGrantLevelsForUser` 三个 async 读法在
 // `sqliteResourceGrantRepository.ts` 里还留着逐字相同的第二份，且两份在同一个 SQLite 进程里
-// 同时被调用。W10 把那三份收回这里、由 legacy 文件按名 re-export，这句话才真正成立。
-// 教训写在这里而不是删掉：**文件头写「已经只有一份」不构成证据**，判据要么是函数同一性断言，
-// 要么是一条能红的守卫。
+// 同时被调用。W10 把那三份收回这里，这句话才真正成立。
+// 教训写在这里而不是删掉：**文件头写「已经只有一份」不构成证据**，判据要么是一条能红的守卫，
+// 要么自己 grep 一遍函数名。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { AclResourceType, GrantResourceType, ResourceGrantLevel } from '@agent-workflow/shared'
@@ -46,9 +46,7 @@ export const ACL_TABLES = (db: object) => {
   } as const satisfies Readonly<Record<ResourceCatalogTableAclType, object>>
 }
 
-export type AclTableFor<K extends ResourceCatalogTableAclType> = ReturnType<typeof ACL_TABLES>[K]
-
-/** The canonical grant-set predicate, shared by async and in-transaction reads. */
+/** The canonical grant-set predicate: one user's grants of one resource type. */
 export function grantsOfUserWhere(db: object, type: GrantResourceType, userId: string) {
   const { resourceGrants } = tablesOf(db)
   return and(eq(resourceGrants.resourceType, type), eq(resourceGrants.userId, userId))
@@ -101,9 +99,8 @@ export function visibleRowsCondition(
  * 由两条代码路径回答，改一边漏一边就是用户可见的漂移：列表页的 access 徽章、编辑按钮的
  * 可用性、以及授权者能不能收到实时刷新推送。
  *
- * 现在拷贝那一份按名 re-export 这里（`sqliteResourceGrantRepository.ts`），实现只剩一份；
- * `tests/rfc359-w10-grant-read-conformance.test.ts` 用**函数同一性**钉住，谁再 fork 回来
- * `toBe` 立刻红。
+ * 现在实现只剩这一份，`sqliteResourceGrantRepository.ts` 里连名字都没有；
+ * `tests/rfc359-w10-grant-read-conformance.test.ts` 钉住这一点，谁再 fork 回来立刻红。
  */
 export async function listGrantedResourceIds(
   db: PersistenceDb,

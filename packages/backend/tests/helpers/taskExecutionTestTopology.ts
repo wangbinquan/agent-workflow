@@ -22,14 +22,13 @@ import { testReviewMutationQueue } from './reviewMutationQueue'
 import { join } from 'node:path'
 import {
   composePortArtifactOperations,
-  requirePortArtifactOperations,
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
 import {
   composeNodeRunPromptOperations,
-  requireNodeRunPromptOperations,
   createFileNodeRunPromptContent,
 } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { requireNodeRunPromptOperations } from '@/modules/task-execution/application/nodeRunPrompt'
 import {
   createFileRepositoryGitWorkspaceFactory,
   createFileWorkspacePresenceQueries,
@@ -70,7 +69,10 @@ import { composeWorkgroupLaunchResourceOperations } from '../../src/modules/reso
 import { createChildExecutionLaunchOperations } from './childFusionLaunch'
 
 import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/composition/providerResourceCatalog'
-import { composeDatabaseAgentResourceIntegrity } from '../../src/modules/resource-catalog/composition/agentResourceIntegrity'
+import {
+  composeAgentResourceIntegrity,
+  composeDatabaseAgentResourceInventorySource,
+} from '../../src/modules/resource-catalog/composition/agentResourceIntegrity'
 import { createLogger } from '../../src/platform/logging/logger'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeDynamicWorkflowPersistence } from '../../src/modules/task-execution/composition/dynamicWorkflowPersistence'
@@ -90,7 +92,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
-import type { TaskRealtimeTopic } from '../../src/modules/task-execution/composition'
+import type { TaskRealtimeTopic } from '../../src/modules/task-execution/infrastructure/realtimeTopics'
 import { createNodeStatusEvents } from '../../src/modules/task-execution/infrastructure/nodeStatusEvents'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 type TaskDriveRequest = Parameters<SchedulerDriverPort['drive']>[0]
@@ -141,14 +143,16 @@ export function createTaskExecutionTestIdentity(db: DbClient) {
 export function composeTestChildLaunchWorkgroup(db: PersistenceDb) {
   return composeWorkgroupLaunchResourceOperations({
     db,
-    integrity: composeDatabaseAgentResourceIntegrity({
-      db,
-      authorization: composeResourceCatalogFor({
-        aclContributions: composeResourceAclContributions(),
-        accounts: createAccountDirectoryReads,
+    integrity: composeAgentResourceIntegrity(
+      composeDatabaseAgentResourceInventorySource({
         db,
-      }).authorization,
-    }).launch,
+        authorization: composeResourceCatalogFor({
+          aclContributions: composeResourceAclContributions(),
+          accounts: createAccountDirectoryReads,
+          db,
+        }).authorization,
+      }),
+    ).launch,
   })
 }
 
@@ -414,7 +418,6 @@ export function runTaskWithRealTestTopology(
   const portArtifacts =
     options.portArtifacts ??
     composePortArtifactOperations(createFilePortArtifactContent(options.appHome))
-  requirePortArtifactOperations(portArtifacts)
   const nodeRunRuntime = options.nodeRunRuntime ?? composeNodeRunRuntimePersistence(options.db)
   const runtimeRegistry = options.runtimeRegistry ?? composeRuntimeRegistryOperations(options.db)
   // RFC-669: the drive's task topic and the node status port over it (a case that reads frames passes `realtime`).

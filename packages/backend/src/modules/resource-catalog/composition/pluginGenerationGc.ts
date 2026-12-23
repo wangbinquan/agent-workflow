@@ -4,8 +4,6 @@ import type { PluginGenerationFilesystemGcPort } from '../application/ports/plug
 import type { PluginGenerationGcCommand } from '../public/commands'
 import { createPluginGenerationReferenceReadPort } from '../infrastructure/pluginGenerationGc'
 
-export type { PluginGenerationFilesystemGcPort }
-
 /** RFC-359 W4-D17 —— 插件代际清扫命令一份装配（此前 SQLite / PG 各一份只做绑定的具名装配）。 */
 export function composePluginGenerationGcCommand(
   db: PersistenceDb,
@@ -17,12 +15,7 @@ export function composePluginGenerationGcCommand(
   })
 }
 
-export {
-  createPluginGenerationFilesystemGcPort,
-  hasPluginGenerationGcCandidates,
-  type PluginGenerationFilesystemGcInput,
-  type PluginGenerationFilesystemGcAdapter,
-} from '../infrastructure/local/filePluginGenerationGc'
+export { createPluginGenerationFilesystemGcPort } from '../infrastructure/local/filePluginGenerationGc'
 
 // RFC-456 (RFC-294 W9-D): the maintenance binding below moved here from `services/pluginGenerationGc.ts`, whose
 // other exports were identity forwards of the ones above.

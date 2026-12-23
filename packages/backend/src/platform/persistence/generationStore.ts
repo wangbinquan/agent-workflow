@@ -30,7 +30,6 @@ import {
 export {
   DatabaseGenerationError,
   digestDatabaseArtifact,
-  digestGenerationPayload,
   type DatabaseGenerationPayload,
   type DatabaseGenerationBootstrapCandidate,
 } from './generationValidation'

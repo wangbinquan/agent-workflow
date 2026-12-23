@@ -34,12 +34,12 @@ import {
   assembleOpencodeBusinessSpawn,
   assembleOpencodePersonaSpawn,
   renderOpencodeInjection,
-} from '../src/modules/runtime-management/infrastructure/drivers/opencode/driver'
+} from '../src/modules/runtime-management/infrastructure/local/opencodeAgentMaterial'
 import {
   assembleClaudeBusinessSpawn,
   assembleClaudePersonaSpawn,
   renderClaudeInjection,
-} from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/driver'
+} from '../src/modules/runtime-management/infrastructure/local/claudeAgentMaterial'
 
 const log = createLogger('rfc282-b1a')
 

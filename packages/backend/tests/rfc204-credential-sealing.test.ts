@@ -33,7 +33,7 @@ import { gitUrlCacheKeyWith, parseGitUrl, redactGitUrl } from '@agent-workflow/s
 import { createHash } from 'node:crypto'
 import { ensureCredentialsSealed } from '../src/modules/source-control/application/repositoryCredentialSealing'
 import { unsealRepoUrl } from '../src/modules/source-control/infrastructure/repositoryUrlSealing'
-import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 
 /** The real cache key for a URL — the gate links task rows by exactly this. */
 function hashOf(url: string): string {

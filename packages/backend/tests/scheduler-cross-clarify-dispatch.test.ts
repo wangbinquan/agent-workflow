@@ -39,7 +39,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 
-import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { readNodeRunPrompt } from './helpers/nodeRunPromptRead'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import {
@@ -695,13 +695,13 @@ function registerProviderCases1(provider: ProviderHarness) {
     const designerRow = (await readNodeRunFixtures(h.db, { id: designerRunId }))[0]
     // RFC-132 (PR-C): the designer's cross Q&A rides the SINGLE flat `## Clarify Q&A` block (§5 ②b) —
     // no separate `## External Feedback` / `### From '...'` section.
-    expect(readNodeRunPrompt(designerRow, join(h.appHome, 'runs')) ?? '').toContain(
+    expect((await readNodeRunPrompt(designerRow, join(h.appHome, 'runs'))) ?? '').toContain(
       '## Clarify Q&A',
     )
-    expect(readNodeRunPrompt(designerRow, join(h.appHome, 'runs')) ?? '').not.toContain(
+    expect((await readNodeRunPrompt(designerRow, join(h.appHome, 'runs'))) ?? '').not.toContain(
       '## External Feedback',
     )
-    expect(readNodeRunPrompt(designerRow, join(h.appHome, 'runs')) ?? '').toContain('Why?')
+    expect((await readNodeRunPrompt(designerRow, join(h.appHome, 'runs'))) ?? '').toContain('Why?')
   }, 60_000)
 
   // RFC-074 PR-C regression lock — bad case from production task
@@ -835,7 +835,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     // The rerun prompt MUST carry the prior cross-clarify Q&A so the questioner
     // does not re-ask. RED today: cci=0 → isQuestionerCrossClarifyRerun gate
     // drops it. GREEN once PR-C makes the gate session-state-based.
-    expect(readNodeRunPrompt(rerun, join(h.appHome, 'runs')) ?? '').toContain(
+    expect((await readNodeRunPrompt(rerun, join(h.appHome, 'runs'))) ?? '').toContain(
       'CCQ_TITLE_MARKER_为何',
     )
   }, 60_000)

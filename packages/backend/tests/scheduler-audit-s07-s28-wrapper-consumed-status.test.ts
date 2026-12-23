@@ -55,7 +55,7 @@ import { isNodeRunFresh } from '../src/modules/task-execution/application/runPro
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
-import type { TaskRealtimeTopic } from '../src/modules/task-execution/composition'
+import type { TaskRealtimeTopic } from '../src/modules/task-execution/infrastructure/realtimeTopics'
 import { canonicalizeWorkflowAgentIds } from './helpers/canonicalWorkflowFixture'
 import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 

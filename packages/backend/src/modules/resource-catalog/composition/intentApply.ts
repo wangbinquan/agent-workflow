@@ -52,14 +52,6 @@ export function composeIntentApplyResourceBinding(
   })
 }
 
-// RFC-355 T6 —— 技能 / 插件工件 owner：实现的是 RC 的端口、用的是 RC 自己的技能文件机制，所以从意图模块迁进
-// RC，从 composition 出（**不从 `public/` 出 provider 适配器**——RFC-349 的 provider-cutover 账本「只能缩不能涨」，
-// 形态同 RFC-353 立下的口径）。RFC-734：两个 PostgreSQL 时代的第二名字随转手文件一并删去，两个引擎用同一对工厂。
-export {
-  createFileIntentPluginArtifactOwner,
-  createFileIntentSkillArtifactOwner,
-} from '../infrastructure/local/fileIntentApplyArtifactOwners'
-
 // RFC-355 T6 —— intent 恢复路径要的技能工件补偿原语，由 RC 提供、bootstrap 注入。
 //
 // intent 的 `ArtifactLifecycle` 负责编排「补偿 / 前滚」，但被补偿的对象是 RC 的技能工件。

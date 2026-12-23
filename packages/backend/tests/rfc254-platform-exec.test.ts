@@ -17,9 +17,6 @@ import {
   toPortableRelativePath,
   isLexicallyInside,
   nullDevice,
-  GIT_NULL_CONFIG_PATH,
-  pathListJoin,
-  pathListSplit,
   platformSpawnOptions,
 } from '@/platform/execution/local/platformExec'
 
@@ -28,43 +25,6 @@ describe('RFC-254 platformExec', () => {
     expect(nullDevice('linux')).toBe('/dev/null')
     expect(nullDevice('darwin')).toBe('/dev/null')
     expect(nullDevice('win32')).toBe('NUL')
-  })
-
-  test('the git-config null is /dev/null on EVERY platform, never the host NUL', () => {
-    // RFC-254 (ARM64 VM): git — including git-for-Windows, an MSYS2 build —
-    // understands the POSIX /dev/null but treats the Windows NUL device as a
-    // literal filename for a *config path* and fails `unable to access 'NUL':
-    // Invalid argument`. GIT_CONFIG_GLOBAL=NUL therefore broke every git call
-    // under the sealed env, collapsing opencode's worktree detection to the
-    // "global" project. Unlike a host redirect (nullDevice), the git-config null
-    // is host-independent.
-    expect(GIT_NULL_CONFIG_PATH).toBe('/dev/null')
-    expect(GIT_NULL_CONFIG_PATH).not.toBe(nullDevice('win32'))
-  })
-
-  test('PATH lists join with the platform separator', () => {
-    const dirs = ['/usr/bin', '/bin']
-    expect(pathListJoin(dirs, 'linux')).toBe('/usr/bin:/bin')
-    expect(pathListJoin(['C:\\Windows\\System32', 'C:\\Windows'], 'win32')).toBe(
-      'C:\\Windows\\System32;C:\\Windows',
-    )
-  })
-
-  test('splitting a Windows PATH does not shred drive letters', () => {
-    // The whole reason `;` exists on Windows: splitting on ':' would turn one
-    // entry into the meaningless pair ["C", "\\Windows"].
-    expect(pathListSplit('C:\\Windows;C:\\Windows\\System32', 'win32')).toEqual([
-      'C:\\Windows',
-      'C:\\Windows\\System32',
-    ])
-    expect(pathListSplit('/usr/bin:/bin', 'linux')).toEqual(['/usr/bin', '/bin'])
-  })
-
-  test('empty PATH entries are dropped rather than becoming ""', () => {
-    // A trailing separator is common in inherited PATHs; an empty entry means
-    // "current directory" to some resolvers, which is a search-order hazard.
-    expect(pathListSplit('/usr/bin::/bin:', 'linux')).toEqual(['/usr/bin', '/bin'])
-    expect(pathListSplit('C:\\a;;C:\\b;', 'win32')).toEqual(['C:\\a', 'C:\\b'])
   })
 
   test('spawn options hide the console only on Windows', () => {

@@ -621,7 +621,7 @@ test.describe('队列里有任务之后', () => {
       '创建时间渲染的不是这一行的 createdAt ⇒ 「这条卡了多久」判断错，救援优先级全乱',
     ).toHaveText(expectedCreated)
 
-    // 顺序也由 createdAt 决定（listDistillJobs 按 createdAt 升序）。乱序的表
+    // 顺序也由 createdAt 决定（作业列表按 createdAt 升序）。乱序的表
     // 会让管理员误以为最新的那条在最上面。
     const domIds = await table
       .locator('tbody tr')

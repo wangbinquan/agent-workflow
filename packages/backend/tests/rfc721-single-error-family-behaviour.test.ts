@@ -41,7 +41,6 @@ import { SkillQuarantinedError } from '@/modules/resource-catalog/domain/skillQu
 import { errorHandler } from '@/platform/http/errorResponse'
 import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
 import { assertRouteMetaCoverage, RouteMetaError } from '@/platform/http/routeRegistry'
-import { lookupDeclaredHttpOperation } from '@/platform/operations/catalog'
 import { createBoundOperationInvoker } from '@/platform/operations/boundOperationInvoker'
 import { defineQueryOperation } from '@/platform/operations/definitions'
 import { invokeOperation, OperationContractViolation } from '@/platform/operations/invoke'
@@ -57,7 +56,7 @@ import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/inf
 import { runUserCommand } from '../src/cli/userBootstrap'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import {
-  composeIdentityAccess,
+  createIdentityAccessRuntime,
   createAuthRuntimeFor,
   hashPassword,
 } from '@/modules/identity-access/composition'
@@ -69,6 +68,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { nodeRunFixture, patchAgentFixture, taskFixture, workflowFixture } from './helpers/model'
 import { createAgent } from './helpers/model/resourceWrites'
+import { routeOperationId } from './helpers/routeDeclarations'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { createUser } from './helpers/userFixture'
@@ -299,7 +299,7 @@ function boundRenderer(): (error: unknown) => Promise<Rendered> {
     },
   )
   app.onError(errorHandler)
-  const operation = lookupDeclaredHttpOperation('GET', '/api/rfc721-render')!
+  const operationId = routeOperationId('GET', '/api/rfc721-render')
   const actor = {
     user: { id: 'u-rfc721', role: 'admin', status: 'active' },
     source: 'daemon',
@@ -308,7 +308,7 @@ function boundRenderer(): (error: unknown) => Promise<Rendered> {
   const invoke = createBoundOperationInvoker(app, actor as never)
   return async (error) => {
     next = error
-    const result = await invoke(operation.id, {})
+    const result = await invoke(operationId, {})
     return { status: result.status, body: result.body }
   }
 }
@@ -927,19 +927,20 @@ describeEachProvider(
     test('a taken username, a missing account and a self-disable', async () => {
       const db = harness.db
       const auth = createAuthRuntimeFor({ db, onCredentialRevoked: () => undefined })
-      const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+      const identityAccess = createIdentityAccessRuntime({
+        db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      })
       const operations = composeIdentityUserOperations({ auth, identityAccess })
-      const principal = { userId: SYSTEM_USER_ID, source: 'cli' } as const
+      const operator = (await identityAccess.localOperator.forUser(SYSTEM_USER_ID))!
       const run = (args: string[]) =>
         runUserCommand(args, {
           auth,
           hashPassword,
           identity: {
             operations,
-            commandContext: () =>
-              identityAccess.contexts.fromAuthenticatedPrincipal(principal, 'cli'),
-            queryContext: () =>
-              identityAccess.contexts.queryFromAuthenticatedPrincipal(principal, 'cli'),
+            commandContext: () => operator.commandContext(),
+            queryContext: () => operator.queryContext(),
           },
         })
       await createUser(db, {

@@ -540,19 +540,3 @@ export function composeTaskExecutionProviderRuntime(
     background,
   })
 }
-
-/**
- * 归档维护命令（boot 恢复 / 测试用）。
- *
- * RFC-359 W8-A 合一后这里不再按品牌分派：`createDrizzleTaskArchiveMaintenanceCommand` 是两个
- * provider 共用的**同一份**实现，客户端只是它的中立入参。保留这个具名工厂是为了让 boot 与测试
- * 有一个稳定的取用点（此前的分派语义见 W3-T15-B）。
- */
-export function createTaskArchiveMaintenanceCommand(
-  db: PersistenceDb,
-  collaboration: TaskArchiveCollaborationSectionsPort,
-  recoveryEvents: TaskRecoveryEventRowsFactory,
-  archive: TaskArchiveContentBinding,
-): TaskArchiveMaintenanceCommand {
-  return createDrizzleTaskArchiveMaintenanceCommand(db, collaboration, recoveryEvents, archive)
-}

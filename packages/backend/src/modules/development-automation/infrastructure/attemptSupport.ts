@@ -27,8 +27,6 @@ import {
 import { GIT_METADATA_SKIP_PREFIXES } from '../domain/gitMetadataOwnership'
 import type { CapabilityWorkspaceMode } from '../domain/capabilityDefinition'
 
-export { createAttemptContextStore } from './local/fileAttemptContextStore'
-
 /** launch/collect 两轮共用的 protected roots 约定。 */
 function protectedRootsOf(
   workspacePath: string,

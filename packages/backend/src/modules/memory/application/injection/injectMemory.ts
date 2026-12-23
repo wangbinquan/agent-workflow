@@ -54,8 +54,8 @@ export interface LoadInjectableMemoriesOptions {
  * the migration declares.
  *
  * Returns rows ordered by `createdAt DESC` per scope — runner clips with
- * `formatMemoryBlock(...)`, which trims oldest entries first when over
- * budget. Superseded / archived / candidate / rejected rows are excluded
+ * `formatMemoryBlockWithSnapshot(...)`, which trims oldest entries first
+ * when over budget. Superseded / archived / candidate / rejected rows are excluded
  * by the WHERE clause.
  */
 export async function loadInjectableMemories(

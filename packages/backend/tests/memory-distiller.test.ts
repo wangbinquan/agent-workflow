@@ -25,13 +25,13 @@ import type {
   SystemAgentRunResult,
 } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import {
-  DISTILLER_SYSTEM_PROMPT,
   buildDistillerUserPrompt,
   IndeterminateRuntimeProcessError,
   loadScopeContexts,
   loadSourceEvents,
   validateAndPersistCandidate,
 } from '../src/modules/memory/application/distill/memoryDistiller'
+import { DISTILLER_SYSTEM_PROMPT } from '../src/modules/memory/domain/distillPrompt'
 import { rowToDistillJob } from '../src/modules/memory/application/distill/memoryDistiller'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { injectMemoryForRun } from '../src/modules/memory/application/injection/injectMemory'

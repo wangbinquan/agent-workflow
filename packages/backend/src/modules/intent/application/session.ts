@@ -168,7 +168,8 @@ function turnRecord(input: {
   }
 }
 
-async function createIntentSessionInternal(
+/** Stores a session with its first message and, in the same transaction, the running turn that answers it. */
+export async function createIntentSessionAndReserveTurn(
   persistence: IntentPersistence,
   authorization: IntentContextResourceAuthorization,
   actor: Actor,
@@ -177,8 +178,7 @@ async function createIntentSessionInternal(
     hint?: string
     mounts?: readonly IntentContextResourceReference[]
   },
-  reserve: boolean,
-): Promise<{ session: IntentSessionRow; turnId: string; reservation?: ReservedIntentTurn }> {
+): Promise<{ session: IntentSessionRow; turnId: string; reservation: ReservedIntentTurn }> {
   const message = input.message.trim()
   if (message.length === 0) {
     throw new ValidationError('intent-message-empty', 'intent message must not be empty')
@@ -188,8 +188,8 @@ async function createIntentSessionInternal(
   const now = Date.now()
   const sessionId = ulid()
   const userTurnId = ulid()
-  const agentTurnId = reserve ? ulid() : null
-  const envelopeNonce = reserve ? generateEnvelopeNonce() : null
+  const agentTurnId = ulid()
+  const envelopeNonce = generateEnvelopeNonce()
   const session: IntentSessionRecord = {
     id: sessionId,
     ownerUserId: actor.user.id,
@@ -200,7 +200,7 @@ async function createIntentSessionInternal(
     handleWatermarkJson: JSON.stringify(handleWatermarkOf(createHandleAllocator(manifest))),
     currentDraftId: null,
     inFlightTurnId: agentTurnId,
-    turnSeq: reserve ? 2 : 1,
+    turnSeq: 2,
     commitSeq: 0,
     budgetJson: JSON.stringify({ generateRounds: 0, questionRounds: 0 }),
     createdAt: now,
@@ -219,93 +219,35 @@ async function createIntentSessionInternal(
     contextRevision: 0,
     createdAt: now,
   })
-  const agentTurn =
-    agentTurnId === null || envelopeNonce === null
-      ? undefined
-      : turnRecord({
-          id: agentTurnId,
-          sessionId,
-          seq: 2,
-          role: 'agent',
-          kind: 'running',
-          contentJson: '{}',
-          contextRevision: 0,
-          envelopeNonce,
-          captureState: 'live',
-          createdAt: now,
-        })
+  const agentTurn = turnRecord({
+    id: agentTurnId,
+    sessionId,
+    seq: 2,
+    role: 'agent',
+    kind: 'running',
+    contentJson: '{}',
+    contextRevision: 0,
+    envelopeNonce,
+    captureState: 'live',
+    createdAt: now,
+  })
   await persistence.createSessionWithAuthorizedResources({
     session,
     userTurn,
-    ...(agentTurn === undefined ? {} : { agentTurn }),
+    agentTurn,
     authorization,
     resources: mounts,
   })
   return {
     session,
     turnId: userTurnId,
-    ...(agentTurnId === null || envelopeNonce === null
-      ? {}
-      : {
-          reservation: {
-            turnId: agentTurnId,
-            envelopeNonce,
-            launchSession: session,
-            budget: { generateRounds: 0, questionRounds: 0 },
-          },
-        }),
+    reservation: {
+      turnId: agentTurnId,
+      envelopeNonce,
+      launchSession: session,
+      budget: { generateRounds: 0, questionRounds: 0 },
+    },
   }
-}
-
-export async function createIntentSession(
-  persistence: IntentPersistence,
-  authorization: IntentContextResourceAuthorization,
-  actor: Actor,
-  input: {
-    message: string
-    hint?: string
-    mounts?: readonly IntentContextResourceReference[]
-  },
-): Promise<{ session: IntentSessionRow; turnId: string }> {
-  return await createIntentSessionInternal(persistence, authorization, actor, input, false)
-}
-
-export async function createIntentSessionAndReserveTurn(
-  persistence: IntentPersistence,
-  authorization: IntentContextResourceAuthorization,
-  actor: Actor,
-  input: {
-    message: string
-    hint?: string
-    mounts?: readonly IntentContextResourceReference[]
-  },
-): Promise<{ session: IntentSessionRow; turnId: string; reservation: ReservedIntentTurn }> {
-  const created = await createIntentSessionInternal(persistence, authorization, actor, input, true)
-  if (created.reservation === undefined) throw new Error('intent reservation missing after create')
-  return { ...created, reservation: created.reservation }
-}
-
-export async function insertUserTurn(
-  persistence: IntentPersistence,
-  actor: Actor,
-  sessionId: string,
-  kind: 'message' | 'answers' | 'mount-approval',
-  content: Record<string, unknown>,
-): Promise<{ turnId: string; seq: number }> {
-  return await persistence.insertUserTurn({
-    ownerUserId: actor.user.id,
-    sessionId,
-    turn: turnRecord({
-      id: ulid(),
-      sessionId,
-      seq: 0,
-      role: 'user',
-      kind,
-      contentJson: JSON.stringify(content),
-      contextRevision: 0,
-      createdAt: Date.now(),
-    }),
-  })
 }
 
 function mountRequestKey(request: { resourceType: AclResourceType; name: string }): string {

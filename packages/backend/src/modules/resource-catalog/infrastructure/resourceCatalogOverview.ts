@@ -8,13 +8,13 @@ import type {
   ResourceCatalogOverviewCountRequest,
 } from '../application/ports/resourceCatalogOverview'
 import type { ResourceAclActorProjection } from '../domain/resourceAccess'
-import type { CatalogSelectorKind } from '../domain/resourceKinds'
+import type { IntentResourceType } from '@agent-workflow/shared'
 import { ACL_TABLES, visibleRowsCondition } from './resourceVisibility'
 import { catalogResourcePredicate } from './workflowCatalogPredicate'
 
 function builtinCondition(
   db: object,
-  kind: CatalogSelectorKind,
+  kind: IntentResourceType,
   exclude: boolean,
 ): SQL<unknown> | undefined {
   if (!exclude) return undefined
@@ -31,7 +31,7 @@ export function createResourceCatalogOverviewCountPort(
   return Object.freeze({
     async countVisible(
       actor: ResourceAclActorProjection,
-      kind: CatalogSelectorKind,
+      kind: IntentResourceType,
       options: Readonly<{ excludeBuiltin: boolean }>,
     ): Promise<number> {
       const table = ACL_TABLES(db)[kind]
@@ -61,8 +61,8 @@ export function createResourceCatalogOverviewCountPort(
     async countVisibleMany(
       actor: ResourceAclActorProjection,
       requests: readonly ResourceCatalogOverviewCountRequest[],
-    ): Promise<ReadonlyMap<CatalogSelectorKind, number>> {
-      const totals = new Map<CatalogSelectorKind, number>()
+    ): Promise<ReadonlyMap<IntentResourceType, number>> {
+      const totals = new Map<IntentResourceType, number>()
       if (requests.length === 0) return totals
       const branchFor = (request: ResourceCatalogOverviewCountRequest) => {
         const table = ACL_TABLES(db)[request.kind]
@@ -92,7 +92,7 @@ export function createResourceCatalogOverviewCountPort(
               head,
             )
       for (const row of rows as ReadonlyArray<{ kind: string; total: unknown }>) {
-        totals.set(row.kind as CatalogSelectorKind, Number(row.total ?? 0))
+        totals.set(row.kind as IntentResourceType, Number(row.total ?? 0))
       }
       return totals
     },

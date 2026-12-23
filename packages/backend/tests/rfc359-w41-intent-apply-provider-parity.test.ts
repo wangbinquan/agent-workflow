@@ -40,14 +40,13 @@ import { WORKFLOW_SCHEMA_VERSION } from '@agent-workflow/shared'
 
 import type { Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const OWNER = 'user_rfc359_w41_owner'
 
@@ -138,10 +137,10 @@ async function installDraft(
 }
 
 async function applyDraft(sessionId: string, draft: { draftRevision: number; draftHash: string }) {
-  const { authority } = composeIdentityAccess(
-    db,
-    composeDisabledOwnerRuntimeTests(),
-  ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
+  const authority = new AuthorityClaimRegistry().mintLocalAuthority({
+    userId: OWNER,
+    source: 'session',
+  })
   return await composeIntentApplyOperations({
     ...composeStandaloneIntentApply({
       db: db,

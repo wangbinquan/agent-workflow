@@ -17,7 +17,6 @@ import {
   runtimeConfigEnvironment,
   RUNTIME_DEFAULTS_NOT_CARRIED,
 } from '@/modules/runtime-management/infrastructure/migration/runtimeConfigRule'
-import { judgeRuntimeConfigFile as composed } from '@/modules/runtime-management/composition/conversion'
 import { createBootUpgradeFacts } from '@/platform/persistence/migration/conversion/bootUpgradeFacts'
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
@@ -63,7 +62,7 @@ test.each([
   if (reason === null) expect(judged.reason).toBeNull()
   else expect(String(judged.reason)).toStartWith(reason)
 })
-test('an invalid binary path still yields the parsed object; the composition exports the same judge', () => {
+test('an invalid binary path still yields the parsed object', () => {
   expect(
     judgeRuntimeConfigFile({ bytes: bytes('{"defaultModel":"m","claudeCodePath":1}') }),
   ).toEqual({
@@ -72,7 +71,6 @@ test('an invalid binary path still yields the parsed object; the composition exp
     reason: 'config-binary-invalid: claudeCodePath',
     object: { defaultModel: 'm', claudeCodePath: 1 },
   })
-  expect(composed).toBe(judgeRuntimeConfigFile)
 })
 
 function captureInput(input: ConversionInput, root: string): BootUpgradeCaptureInput {

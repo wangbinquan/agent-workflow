@@ -1,5 +1,3 @@
-import { legacyContentRef, type ContentRef } from '../contentRef'
-
 export function normalizeHostedArchive(reference: string): string {
   const parts = reference.split('/')
   if (
@@ -19,9 +17,6 @@ export function hostedArchiveSource(
   return match ? { kind: match[1] as 'runs' | 'logs', taskId: match[2]! } : null
 }
 
-export function decodeHostedArchive(reference: string): ContentRef<string> {
-  return legacyContentRef('cs-archive', 'object', normalizeHostedArchive(reference))
-}
 export function hostedArchiveRoot(kind: 'tasks' | 'runs' | 'logs'): string {
   return `cs-archive:${kind}`
 }

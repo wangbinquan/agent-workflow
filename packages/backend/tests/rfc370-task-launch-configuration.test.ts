@@ -21,7 +21,8 @@ import {
   type DefaultTaskDriveCoordinatorOptions,
 } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
 import { resolveTaskDriveConfig } from '@/modules/task-execution/application/drive/taskDriveTypes'
-import { createTaskExecutionContext } from '@/modules/task-execution/composition/sqliteTaskExecutionContext'
+import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
+import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import {
   createOwnershipToken,
   createWorkerIdentity,
@@ -420,13 +421,6 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
               attachment: {
                 intentKind: 'launch',
                 execution: createTaskExecutionContext({
-                  terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-                  humanGateOpen: composeHumanGateOpenParticipantFactory(),
-                  historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-                  collaborationReads: o2Ports(harness.db).collaborationReads,
-                  activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
-                  recoveryEvents: o2Ports(harness.db).recoveryEvents,
-                  db: harness.db,
                   intentId: request.intentId,
                   token: createOwnershipToken({
                     taskId: request.taskId,
@@ -437,6 +431,14 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
                     epoch: 1,
                     leaseUntil: Date.now() + 60000,
                     ownerRevision: 1,
+                  }),
+                  persistence: createTaskExecutionPersistence(harness.db, {
+                    terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+                    humanGateOpen: composeHumanGateOpenParticipantFactory(),
+                    historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+                    collaborationReads: o2Ports(harness.db).collaborationReads,
+                    activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+                    recoveryEvents: o2Ports(harness.db).recoveryEvents,
                   }),
                 }),
               },
@@ -529,13 +531,6 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
             attachment: {
               intentKind: 'launch',
               execution: createTaskExecutionContext({
-                terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-                humanGateOpen: composeHumanGateOpenParticipantFactory(),
-                historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-                collaborationReads: o2Ports(harness.db).collaborationReads,
-                activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
-                recoveryEvents: o2Ports(harness.db).recoveryEvents,
-                db: harness.db,
                 intentId: request.intentId,
                 token: createOwnershipToken({
                   taskId: request.taskId,
@@ -546,6 +541,14 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
                   epoch: 1,
                   leaseUntil: Date.now() + 60000,
                   ownerRevision: 1,
+                }),
+                persistence: createTaskExecutionPersistence(harness.db, {
+                  terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+                  humanGateOpen: composeHumanGateOpenParticipantFactory(),
+                  historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+                  collaborationReads: o2Ports(harness.db).collaborationReads,
+                  activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+                  recoveryEvents: o2Ports(harness.db).recoveryEvents,
                 }),
               }),
             },

@@ -69,7 +69,7 @@ describe('RFC-345 classic facade provider neutralization', () => {
 
   // RFC-345 T9: bootstrap used to hand Resource Catalog its OWN row mappers back
   // through the compatibility services (server.ts / bootstrap/daemonStart.ts imported
-  // rowToAgent / rowToWorkflowDetail / rowToWorkgroup only to pass them into
+  // the agent, workflow and workgroup mappers only to pass them into
   // composeIntegrationTriggerResourceBinding). The PostgreSQL twin never needed
   // them, which is the proof the SQLite adapter can read its own legacy module.
   test('integration-trigger snapshots read their own row mappers, not bootstrap-injected ones', () => {
@@ -81,7 +81,6 @@ describe('RFC-345 classic facade provider neutralization', () => {
     expect(adapter).toContain("from '../workflowPersistence'")
     expect(adapter).toContain("from '../workgroupRepository'")
     for (const mapper of [
-      'rowToAgent',
       'rowToWorkflowDetail',
       'rowToWorkgroup',
       'agentFromPersistenceRow',

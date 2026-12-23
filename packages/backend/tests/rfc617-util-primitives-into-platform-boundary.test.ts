@@ -3,20 +3,24 @@
 // 为什么存在：`util/` 是横向目录（`legacy-horizontal-files` 计数），六个模块与 platform 自己都直接取它。六个文件原样迁入 platform——
 // `redact` → `platform/logging/`，`safePath` → `platform/workspace/local/`，`fileTrust`、`win32Acl`、`gitHardening` → `platform/execution/local/`
 // （git 运行器 RFC-591 起就在那里，加固参数是它的环境策略），`gitRef` → `platform/contracts/`（纯函数，development-automation、
-// digital-employee、source-control 都在用）——读者一次改指，旧位置不留转出。只改了两条模块内相对路径与一处注释，没有任何逻辑改动。锁三件事：
+// digital-employee、source-control 都在用）——读者一次改指，旧位置不留转出。只改了两条模块内相对路径与一处注释，没有任何逻辑改动。
+// `win32Acl` 后来没有生产读者，RFC-735 删掉了它，新旧两处都不许再出现（`RFC617_REMOVED`）。锁三件事：
 // ① 旧位置不在、新位置在；backend 的 `src`、`tests`、`scripts` 与仓库根的 `scripts`、`tests`（性能基准）里没有文件再经任何写法（别名、相对路径、
 //    动态 import、`mock.module`、`require`）取旧位置（语料下限 3,000）。
-// ② 六个新文件只取 node 内置、shared 与 platform，不取任何模块或 legacy 目录。
+// ② 新文件只取 node 内置、shared 与 platform，不取任何模块或 legacy 目录。
 // ③ 负对照：判据认得出别名、相对路径与 `mock.module` 三种写法。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { RFC617_MOVED as MOVED } from './helpers/rfc624MigrationReferenceRules'
+import {
+  RFC617_MOVED as MOVED,
+  RFC617_REMOVED as REMOVED,
+} from './helpers/rfc624MigrationReferenceRules'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
-const OLD = new Set(MOVED.map(([old]) => old))
+const OLD = new Set<string>([...MOVED.map(([old]) => old), ...REMOVED])
 
 /**
  * Every module specifier a file names on the syntax tree — imports, re-exports, `import('…')`, `require('…')` and
@@ -83,16 +87,18 @@ function foreignImports(path: string, text: string): string[] {
 }
 
 describe('RFC-617 —— util/ 的六个通用原语原样归 platform', () => {
-  test('旧位置不在、新位置在', () => {
+  test('旧位置不在、新位置在；删掉的那个两处都不在', () => {
     for (const [old, next] of MOVED) {
       expect([old, existsSync(join(SRC, `${old}.ts`))]).toEqual([old, false])
       expect([next, existsSync(join(SRC, `${next}.ts`))]).toEqual([next, true])
     }
+    for (const gone of REMOVED)
+      expect([gone, existsSync(join(SRC, `${gone}.ts`))]).toEqual([gone, false])
   })
 
   // RFC-629: this rule's full-corpus scan is registered in architecture/rfc624-migration-reference-guard.test.ts.
 
-  test('六个新文件只取 node 内置、shared 与 platform', () => {
+  test('新文件只取 node 内置、shared 与 platform', () => {
     for (const [, next] of MOVED) {
       const path = join(SRC, `${next}.ts`)
       expect([next, foreignImports(path, readFileSync(path, 'utf8'))]).toEqual([next, []])

@@ -1,9 +1,7 @@
 import { createNodeRunQueries } from '@/modules/task-execution/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
-import {
-  inlineContentColumns,
-  databaseContentText,
-} from '@/platform/content/infrastructure/contentStore'
+import { databaseContentText } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import {
   composeHumanGateTaskLockPort,
   createConsumedInputsParticipantInTx,

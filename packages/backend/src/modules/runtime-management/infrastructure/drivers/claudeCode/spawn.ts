@@ -208,7 +208,7 @@ export function buildClaudeSpawn(ctx: ClaudeSpawnContext): SpawnPlan {
   ]
   if (ctx.model !== undefined && ctx.model.length > 0) cmd.push('--model', ctx.model)
   // RFC-281: settings layer is merged per key by the CLI; we only pin the
-  // sandbox write boundary (see composeClaudeBoundarySettings).
+  // sandbox write boundary (see renderClaudeBoundary).
   if (settingsFile !== undefined) cmd.push('--settings', settingsFile)
   cmd.push('--append-system-prompt-file', systemPromptFile)
   if (ctx.mcpConfigJson !== undefined && ctx.mcpConfigJson.length > 0) {

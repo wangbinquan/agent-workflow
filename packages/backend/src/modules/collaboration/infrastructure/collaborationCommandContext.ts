@@ -4,7 +4,6 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { ContentStore } from '@/platform/content/contentStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type { ReviewArtifactSelection } from '../application/ports/reviewArtifactSelection'
 import { createLocalReviewArtifacts } from './contentReviewArtifacts'
 import { DatabaseClarifyQuestionSnapshotReader } from '../infrastructure/clarifyQuestionSnapshotReader'
@@ -39,18 +38,10 @@ export type CollaborationCommandContextInput = Omit<
   readonly taskExecutionParticipants: TaskExecutionParticipantBindings
 }
 
-export type PostgresqlCollaborationCommandContextInput = Omit<
-  CollaborationCommandContextInput,
-  'db'
-> & {
-  readonly db: PostgresqlDatabaseClient
-}
-
 /**
  * RFC-359 AC-1（plan §5ga）—— 两个 provider 唯一的一份。旁边那个
  * `createPostgresqlCollaborationCommandContext` 的函数体与这里**逐字节相同**，
- * 只差它收的是 `PostgresqlCollaborationCommandContextInput`（= 本输入把 `db` 收窄成
- * `PostgresqlDatabaseClient`）。而 PG 客户端本来就可赋值给 `PersistenceDb`，
+ * 只差它收的输入把 `db` 收窄成 `PostgresqlDatabaseClient`。而 PG 客户端本来就可赋值给 `PersistenceDb`，
  * 所以这一份直接收得下 PG 的输入，品牌那份已退役。
  */
 export function createCollaborationCommandContext<I extends CollaborationCommandContextInput>(

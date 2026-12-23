@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 
+import { digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   REACTION_CASE,
@@ -39,7 +40,6 @@ import type {
 import { composeReactionExecutionAdmissionParticipantInTx } from '@/modules/task-execution/application/adapters/reaction-admission-adapter'
 import {
   composeDatabaseDigitalEmployeeExecutionPorts,
-  composeDigitalEmployeeExecutionCore,
   type DigitalEmployeeExecutionDependencies,
 } from '@/modules/task-execution/composition/digitalEmployeeExecution'
 import { taskStopProjection } from '@/modules/task-execution/domain/sourceTermination'
@@ -309,7 +309,7 @@ describe('RFC-368 实现门 findings', () => {
         errorSummary: 'task-time-limit-exceeded',
         errorMessage: 'task ran 61000ms, exceeding configured limit 60000ms',
       })
-      const core = composeDigitalEmployeeExecutionCore({
+      const execution = digitalEmployeeExecution(harness.db, {
         ...composeDatabaseDigitalEmployeeExecutionPorts(harness.db),
         ...composeDigitalEmployeeTestTasks(
           harness.db,
@@ -317,7 +317,7 @@ describe('RFC-368 实现门 findings', () => {
           composeHumanGateOpenParticipantFactory(),
         ),
       } as unknown as DigitalEmployeeExecutionDependencies)
-      expect((await core.inspect('task-reaped')).kind).toBe('failed')
+      expect((await execution.inspect('task-reaped')).kind).toBe('failed')
     })
   })
 

@@ -174,7 +174,7 @@ describe('RFC-582 —— 绑定只取本模块与登记过的别的模块 public
           "import type { MemoryOperations } from '@/modules/memory/public/operations'\n" +
           "import { compose } from '@/modules/task-execution/composition'\n" +
           "import type { Store } from '../../infrastructure/portArtifactStore'\n" +
-          "import { readPortArtifact } from '@/services/portArtifacts'\n" +
+          "import { portArtifacts } from '@/services/portArtifacts'\n" +
           "import { openDb } from '@/platform/persistence/sqlite/databaseClient'\n",
       ),
     ).toEqual([

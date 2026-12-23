@@ -21,10 +21,8 @@ import type {
   RuntimeUsageMeter,
   RuntimeUsageSnapshot,
 } from '@/modules/runtime-management/public/participants'
-import type {
-  CallObservationStart,
-  CallObservations,
-} from '@/modules/run-observability/public/participants'
+import type { CallObservations } from '@/modules/run-observability/public/participants'
+import type { CallObservationStart } from '@/modules/run-observability/application/callObservations'
 import type { Logger } from '@/platform/logging/logger'
 
 function meterWith(finish?: () => RuntimeUsageSnapshot | null) {

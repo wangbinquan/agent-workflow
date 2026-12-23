@@ -4,8 +4,9 @@
 // （默认第一谓词读 requirement.bundleComplete——这正是触发 reconciler
 // requirement 重派的形状）；②真实发布的 integration adapter（executableRef
 // 指向 system-mocks 的 requirement-adapter-cli，真子进程）；③真实
-// EvidenceStore + requirementMaterializer + createRequirementSourceAdapter
-// 全链装配。外部世界只剩 requirement mock HTTP 服务与 repository facts fake。
+// EvidenceStore + requirementMaterializer + requirement-source runner
+// 全链装配（同生产的本机装配 `composeLocalDevelopmentPurposes`）。外部世界只剩
+// requirement mock HTTP 服务与 repository facts fake。
 
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,16 +24,21 @@ import {
   publishAutomationPolicy,
   createDigitalEmployee,
   publishDigitalEmployee,
-  getDigitalEmployeeRevision,
-  getAutomationPolicyRevision,
 } from './digitalEmployeeStore'
-import { resolveAdmissionAssignment } from '../../src/modules/development-automation/infrastructure/assignmentStore'
+import { createAdmissionLookup } from '../../src/modules/development-automation/infrastructure/admissionLookup'
 import { createMissionPersistence } from '../../src/modules/development-automation/infrastructure/missionStore'
 import { createFactSnapshotReader } from '../../src/modules/development-automation/infrastructure/reconcilerReaders'
 import { createRequirementBundleRefPersistence } from '../../src/modules/development-automation/infrastructure/requirementBundleRefPersistence'
 import { EvidenceStore } from '../../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
-import type { RequirementMaterializer } from '../../src/modules/development-automation/application/requirementMaterializer'
-import { createRequirementMaterializer } from './legacyRequirementMaterializer'
+import {
+  createSelectedRequirementMaterializer,
+  type RequirementMaterializer,
+} from '../../src/modules/development-automation/application/requirementMaterializer'
+import {
+  createLocalEvidenceStagingFactory,
+  createLocalEvidenceStagingNamespace,
+} from '../../src/modules/development-automation/composition/evidenceStaging'
+import { createFileEvidenceDocumentCommands } from '../../src/modules/development-automation/infrastructure/local/fileEvidenceDocumentCommands'
 import { defaultAutomationPolicyContent } from '../../src/modules/development-automation/domain/automationPolicy'
 import type { AdmissionLookup } from '../../src/modules/development-automation/application/ports/admissionLookup'
 import type { MissionPersistence } from '../../src/modules/development-automation/application/ports/missionStore'
@@ -48,10 +54,8 @@ import {
   publishDevelopmentAdapter,
 } from '../../src/modules/integration/application/developmentAdapterCommands'
 import { createDevelopmentAdapterDefinitionRows } from '../../src/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
-import {
-  createAsyncDbAdapterBindingResolver,
-  createRequirementSourceAdapter,
-} from '../../src/modules/integration/infrastructure/local/legacyRequirementSourceAdapter'
+import { createLocalDevelopmentAdapterEffects } from '../../src/modules/integration/composition/developmentAdapterProgram'
+import { composeSelectedRequirementSourceRunnerFor } from '../../src/modules/integration/composition/requirementSource'
 
 export const ADAPTER_CLI = Bun.resolveSync(
   '@agent-workflow/system-mocks/development/requirement-adapter-cli',
@@ -128,33 +132,6 @@ export interface Pr3Fixture<Database extends PersistenceDb = DbClient> {
 }
 
 export type ProviderPr3Fixture = Pr3Fixture<PersistenceDb>
-
-function lookupOf(db: PersistenceDb): AdmissionLookup {
-  return {
-    async resolveAssignment(scope) {
-      const row = await resolveAdmissionAssignment(db, scope)
-      if (row === null) return null
-      return {
-        scopeKind: row.scopeKind,
-        employeeId: row.employeeId,
-        employeeRevision: row.employeeRevision,
-        selectionPolicyId: row.selectionPolicyId,
-        selectionPolicyRevision: row.selectionPolicyRevision,
-        executionPolicyId: row.executionPolicyId,
-        executionPolicyRevision: row.executionPolicyRevision,
-        defaultRequirementSourceKey: row.defaultRequirementSourceKey,
-      }
-    },
-    async getEmployeeRevisionContent(id, revision) {
-      const row = await getDigitalEmployeeRevision(db, id, revision)
-      return row === null ? null : JSON.parse(row.contentJson)
-    },
-    async getPolicyRevisionContent(id, revision) {
-      const row = await getAutomationPolicyRevision(db, id, revision)
-      return row === null ? null : JSON.parse(row.contentJson)
-    },
-  }
-}
 
 export async function buildPr3Fixture(
   options: Pr3FixtureOptions<PersistenceDb>,
@@ -430,30 +407,42 @@ export async function buildPr3Fixture(
   const store = createMissionPersistence(db)
   const persistence = createMissionPersistence(db)
   const snapshots = createFactSnapshotReader(db)
-  const admissionLookup = lookupOf(db)
+  const admissionLookup = createAdmissionLookup(db)
 
   const evidenceRoot = mkdtempSync(join(tmpdir(), 'rfc310-pr3-evidence-'))
   const stagingRoot = mkdtempSync(join(tmpdir(), 'rfc310-pr3-staging-'))
   const evidence = new EvidenceStore(evidenceRoot)
-  const source =
-    options.external === undefined
-      ? undefined
-      : createRequirementSourceAdapter({
-          resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
-            adapterStore.getRevision(id, revision),
-          ),
-          extraEnv: {
-            AW_REQUIREMENT_MOCK_URL: options.external.mockUrl,
-            ...(options.external.extraEnv ?? {}),
-          },
-        })
-  const materializer = createRequirementMaterializer({
+  const folders = createLocalEvidenceStagingNamespace(evidence)
+  const adapters = createLocalDevelopmentAdapterEffects({
+    namespace: folders.namespace,
+    resolveStaging: (reference) => folders.resolve(reference),
+  })
+  const materializer = createSelectedRequirementMaterializer({
     bundleRefs: createRequirementBundleRefPersistence(db),
     store: persistence,
     snapshots,
     evidence,
-    stagingRoot,
-    source,
+    staging: createLocalEvidenceStagingFactory(folders, { kind: 'requirement', root: stagingRoot }),
+    documentCommands: createFileEvidenceDocumentCommands({ evidence, stagingRoot }),
+    source: composeSelectedRequirementSourceRunnerFor(
+      db,
+      {
+        effects: adapters.requirement,
+        configurationFor: (adapterContent) =>
+          adapters.configurationFor({
+            adapterContent,
+            ...(options.external === undefined
+              ? {}
+              : {
+                  extraEnv: {
+                    AW_REQUIREMENT_MOCK_URL: options.external.mockUrl,
+                    ...options.external.extraEnv,
+                  },
+                }),
+          }),
+      },
+      createDevelopmentAdapterDefinitionRows,
+    ),
     now,
   })
 

@@ -76,7 +76,7 @@ describe('RFC-338 maintenance architecture', () => {
       'startLifecycleInvariantsLoop(',
       'startStuckTaskDetectorLoop(',
       'startWalCheckpointLoop(',
-      'checkpointWal(',
+      'checkpointSqliteWal(',
       'sweepIntentScratch(',
       'pruneTokenAudit(',
       'recoverPendingHumanGateContinuations(',

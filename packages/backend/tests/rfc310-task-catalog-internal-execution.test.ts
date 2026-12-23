@@ -3,7 +3,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // executions remain durable and directly addressable without entering public
 // pagination, hierarchy or facets.
 
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import type { TaskCatalogVisibility } from '@agent-workflow/shared'
@@ -11,7 +11,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
-  taskListItemsProjection,
+  listItems,
   taskListSummariesProjection,
 } from '../src/modules/task-execution/infrastructure/taskRouteReads'
 import { taskFixture, workflowFixture } from './helpers/model'
@@ -145,7 +145,7 @@ describeEachProvider('task catalog internal execution boundary', (harness) => {
       taskListSummariesProjection(db, workflowNameExpression, taskMembershipSubquery, {
         catalogVisibility: 'public',
       }),
-      taskListItemsProjection(
+      listItems(
         {
           db,
           workflowName: workflowNameExpression,

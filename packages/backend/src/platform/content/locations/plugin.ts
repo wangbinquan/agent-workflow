@@ -1,5 +1,4 @@
 import { sha256Hex } from '@/platform/contracts/hash'
-import { legacyContentRef, type ContentRef } from '../contentRef'
 
 export function isHostedPluginReference(reference: string): boolean {
   return reference.startsWith('cs-plugin:')
@@ -25,11 +24,6 @@ export const pluginFileKey = (reference: string, path: string) =>
 export const pluginManifestKey = (reference: string) => `${reference}/manifest`
 export const pluginCachedReference = (reference: string, entry: string) =>
   `${reference}/${encodeURIComponent(entry)}`
-
-export function decodePlugin(reference: string): ContentRef<string> {
-  parsePluginReference(reference)
-  return legacyContentRef('cs-plugin', 'object', reference)
-}
 
 /** The publication lookup historically checks the root without decoding entry bytes. */
 export function pluginPublicationRoot(

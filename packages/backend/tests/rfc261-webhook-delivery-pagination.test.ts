@@ -3,7 +3,7 @@
 // 锁定：{items,total,page,pageCount} 封套、(received_at DESC, id DESC) tie-break
 // 的跨页无重/漏、四过滤 AND 与 total 一致、参数钳制姿态（catch/coerce 不 422）、
 // /repos distinct 选项源（读权限 + PAT 可读）、迁移 0139 索引组与 body 末列、
-// 保留天数可配（gcDeliveries 参数化 + PUT /api/config 保存门 body ≤ row）。
+// 保留天数可配（投递清理作业按传入天数生效 + PUT /api/config 保存门 body ≤ row）。
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { rawRows } from '@/platform/persistence/queryHelpers'
@@ -27,7 +27,6 @@ import { createSession } from './helpers/auth/sessionStore'
 import { createPat } from './helpers/auth/patStore'
 import { createWebhookDeliveryPersistence } from '../src/modules/integration/infrastructure/webhookDeliveryPersistence'
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
-import { gcDeliveries } from '../src/modules/integration/application/webhookDeliveryStore'
 import type { WebhookDeliveryStatus } from '@agent-workflow/shared'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -418,16 +417,39 @@ describe('RFC-261 · 源码层文本锁（行为等价面的兜底，CLAUDE.md �
 // 不能嵌在里面：嵌套两层 provider 注册会交叉积，跑出 `[postgresql] > … > [postgresql]`
 // 这种形态（本轮实撞，判据同 pre-flight 的 NESTED-EACHPROVIDER）。
 describeEachProvider('RFC-261 delivery retention', (harness) => {
-  test('gcDeliveries 按传入 retention 生效（body 清空 / 整行删除分层）', async () => {
+  type Commands = ReturnType<typeof composeIntegrationMaintenanceCommands>
+
+  /** One sweep as the maintenance worker runs it: a slice per call until the job names no continuation. */
+  async function sweep(
+    commands: Commands,
+    now: number,
+    days: { readonly body: number; readonly row: number },
+  ): Promise<{ bodiesCleared: number; rowsDeleted: number }> {
+    const counters = { bodiesCleared: 0, rowsDeleted: 0 }
+    let cursor: unknown
+    do {
+      const result = await runWebhookDeliveryMaintenanceJob({
+        commands,
+        bodyRetentionDays: days.body,
+        rowRetentionDays: days.row,
+        now,
+        cursor,
+      })
+      counters.bodiesCleared += result.counters.bodiesCleared ?? 0
+      counters.rowsDeleted += result.counters.rowsDeleted ?? 0
+      cursor = result.continuation?.cursor
+    } while (cursor !== undefined)
+    return counters
+  }
+
+  test('清理作业按传入 retention 生效（body 清空 / 整行删除分层）', async () => {
     const db = harness.db
     const now = 100 * DAY
     const dead = await seed(db, { receivedAt: now - 25 * DAY, bodyJson: '{"a":1}' })
     const pruned = await seed(db, { receivedAt: now - 15 * DAY, bodyJson: '{"b":2}' })
     const fresh = await seed(db, { receivedAt: now - 5 * DAY, bodyJson: '{"c":3}' })
-    const res = await gcDeliveries(createWebhookDeliveryPersistence(db), now, {
-      bodyRetentionMs: 10 * DAY,
-      rowRetentionMs: 20 * DAY,
-    })
+    const commands = composeIntegrationMaintenanceCommands(createWebhookDeliveryPersistence(db))
+    const res = await sweep(commands, now, { body: 10, row: 20 })
     // dead 行先被 body 段清空再被 row 段删除 → bodiesCleared 计 2（既有段序语义）
     expect(res).toEqual({ bodiesCleared: 2, rowsDeleted: 1 })
     const { webhookDeliveries } = tablesOf(db)
@@ -445,12 +467,19 @@ describeEachProvider('RFC-261 delivery retention', (harness) => {
       await seed(db, { receivedAt: now - 25 * DAY, bodyJson: `{"i":${i}}` })
     }
     await seed(db, { receivedAt: now - 1 * DAY, bodyJson: '{"keep":1}' })
-    const res = await gcDeliveries(
-      createWebhookDeliveryPersistence(db),
-      now,
-      { bodyRetentionMs: 10 * DAY, rowRetentionMs: 20 * DAY },
-      10, // 25 行 → 3 批（10/10/5），锁跨批推进与终止条件
-    )
+    const commands = composeIntegrationMaintenanceCommands(createWebhookDeliveryPersistence(db))
+    const res = { bodiesCleared: 0, rowsDeleted: 0 }
+    let slice: Awaited<ReturnType<Commands['gcWebhookDeliveries']>> | undefined
+    do {
+      slice = await commands.gcWebhookDeliveries({
+        now,
+        retention: { bodyRetentionMs: 10 * DAY, rowRetentionMs: 20 * DAY },
+        cursor: slice?.cursor ?? null,
+        batchSize: 10, // 25 行 → 3 批（10/10/5），锁跨批推进与终止条件
+      })
+      res.bodiesCleared += slice.counters.bodiesCleared
+      res.rowsDeleted += slice.counters.rowsDeleted
+    } while (!slice.done)
     expect(res).toEqual({ bodiesCleared: 25, rowsDeleted: 25 })
     const { webhookDeliveries } = tablesOf(db)
     const left = await db.select().from(webhookDeliveries)
@@ -462,32 +491,13 @@ describeEachProvider('RFC-261 delivery retention', (harness) => {
     const db = harness.db
     const now = Date.now()
     await seed(db, { receivedAt: now - 50 * DAY, bodyJson: '{"old":1}' })
-    let days = { webhookDeliveryBodyRetentionDays: 3650, webhookDeliveryRowRetentionDays: 3650 }
     const commands = composeIntegrationMaintenanceCommands(createWebhookDeliveryPersistence(db))
-    const sweep = async () => {
-      const counters = { bodiesCleared: 0, rowsDeleted: 0 }
-      let cursor: unknown
-      do {
-        const result = await runWebhookDeliveryMaintenanceJob({
-          commands,
-          bodyRetentionDays: days.webhookDeliveryBodyRetentionDays,
-          rowRetentionDays: days.webhookDeliveryRowRetentionDays,
-          now,
-          cursor,
-        })
-        counters.bodiesCleared += result.counters.bodiesCleared ?? 0
-        counters.rowsDeleted += result.counters.rowsDeleted ?? 0
-        cursor = result.continuation?.cursor
-      } while (cursor !== undefined)
-      return counters
-    }
-    expect(await sweep()).toEqual({
+    expect(await sweep(commands, now, { body: 3650, row: 3650 })).toEqual({
       bodiesCleared: 0,
       rowsDeleted: 0,
     })
     // 两次 sweep 之间收缩保留期——不重启、不重建 ticker，直接生效
-    days = { webhookDeliveryBodyRetentionDays: 30, webhookDeliveryRowRetentionDays: 40 }
-    expect(await sweep()).toEqual({
+    expect(await sweep(commands, now, { body: 30, row: 40 })).toEqual({
       bodiesCleared: 1,
       rowsDeleted: 1,
     })

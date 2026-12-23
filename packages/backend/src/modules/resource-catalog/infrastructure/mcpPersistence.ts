@@ -1,18 +1,11 @@
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import {
-  McpSchema,
-  mcpOperationConfigHashWith,
-  type CreateMcp,
-  type Mcp,
-} from '@agent-workflow/shared'
+import { McpSchema, mcpOperationConfigHashWith, type Mcp } from '@agent-workflow/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
-import { NotFoundError, ValidationError, staleConflictError } from '@/platform/errors/domainErrors'
+import { ValidationError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
-import type { initialPrivateResourceAcl } from '../application/resourceDefaults'
 import type { McpCreateRecord, McpProjection } from '../application/mcps/ports'
 import type { McpCatalogResource } from '../public/types'
-import { transitionMcpRuntimeTests } from './mcpRuntimeTestTransitions'
 
 export interface McpPersistenceRow {
   readonly id: string
@@ -60,32 +53,9 @@ export const mcpProjection: McpProjection = Object.freeze({
   resourceOf: mcpCatalogResource,
 })
 
-/**
- * SQLite transaction-local mutation values retained only for the two legacy
- * aggregate adapters. Public MCP callers use the provider-neutral repository;
- * these values never cross the Resource Catalog infrastructure boundary.
- */
-export interface LegacyPreparedMcpCreate {
-  readonly id: string
-  readonly input: CreateMcp
-  readonly initialAcl: ReturnType<typeof initialPrivateResourceAcl>
-  readonly now: number
-}
-
-export interface LegacyPreparedMcpUpdate {
-  readonly id: string
-  readonly set: Partial<PersistenceTables['mcps']['$inferInsert']>
-  readonly expectedConfigHash?: string
-  readonly expectedOwnerUserId?: string | null
-}
-
 export type McpInsertRecord = Omit<McpCreateRecord, 'ownerUserId'> & {
   readonly ownerUserId: string | null
 }
-
-export type McpRowMatch =
-  | { readonly kind: 'id'; readonly id: string }
-  | { readonly kind: 'captured-row'; readonly row: PersistenceTables['mcps']['$inferSelect'] }
 
 /** The caller retains its explicit schema version or database-default mechanism. */
 export function createMcpInsertValues(record: McpInsertRecord) {
@@ -136,60 +106,12 @@ function fullMcpRowWhere(db: object, row: PersistenceTables['mcps']['$inferSelec
   )
 }
 
+/** Writes only while the row is still exactly the one the caller read. */
 export async function updateMcpRowInTx(
   tx: PersistenceTx,
-  match: McpRowMatch,
+  captured: PersistenceTables['mcps']['$inferSelect'],
   set: Partial<PersistenceTables['mcps']['$inferInsert']>,
 ): Promise<McpPersistenceRow[]> {
   const { mcps } = tablesOf(tx)
-  return await tx
-    .update(mcps)
-    .set(set)
-    .where(match.kind === 'id' ? eq(mcps.id, match.id) : fullMcpRowWhere(tx, match.row))
-    .returning()
-}
-
-export async function commitLegacyMcpCreateInTx(
-  tx: PersistenceTx,
-  prepared: LegacyPreparedMcpCreate,
-): Promise<void> {
-  await insertMcpRowInTx(tx, {
-    id: prepared.id,
-    input: prepared.input,
-    ...prepared.initialAcl,
-    now: prepared.now,
-  })
-}
-
-export async function commitLegacyMcpUpdateInTx(
-  tx: PersistenceTx,
-  prepared: LegacyPreparedMcpUpdate,
-): Promise<void> {
-  const { mcps } = tablesOf(tx)
-  const row = (await tx.select().from(mcps).where(eq(mcps.id, prepared.id)).limit(1))[0]
-  if (row === undefined) throw new NotFoundError('mcp-not-found', 'mcp not found')
-  if (
-    prepared.expectedOwnerUserId !== undefined &&
-    row.ownerUserId !== prepared.expectedOwnerUserId
-  ) {
-    throw staleConflictError(
-      'mcp',
-      'the MCP is no longer owned by the authorizing user; reload before saving',
-    )
-  }
-  if (prepared.expectedConfigHash !== undefined) {
-    const currentConfigHash = mcpConfigHash(mcpFromPersistenceRow(row))
-    if (currentConfigHash !== prepared.expectedConfigHash) {
-      throw staleConflictError('mcp', 'the MCP changed; reload before saving', {
-        expectedConfigHash: prepared.expectedConfigHash,
-        currentConfigHash,
-      })
-    }
-  }
-  await updateMcpRowInTx(tx, { kind: 'id', id: prepared.id }, prepared.set)
-  await transitionMcpRuntimeTests(tx, {
-    mcpId: prepared.id,
-    reason: (prepared.set.enabled ?? row.enabled) ? 'mcp-config-changed' : 'mcp-disabled',
-    now: typeof prepared.set.updatedAt === 'number' ? prepared.set.updatedAt : Date.now(),
-  })
+  return await tx.update(mcps).set(set).where(fullMcpRowWhere(tx, captured)).returning()
 }

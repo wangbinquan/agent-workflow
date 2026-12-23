@@ -3,8 +3,8 @@ import { humanGateBadgeViewer } from '@/modules/collaboration/application/humanG
 import {
   databaseContentText,
   contentRowColumns,
-  inlineContentColumns,
 } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import { legacyContentRef } from '@/platform/content/contentRef'
 
 import { tablesOf } from '@/platform/persistence/sessionTables'

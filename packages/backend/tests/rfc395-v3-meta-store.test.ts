@@ -22,7 +22,6 @@ import {
   collectMigrationRows,
 } from '@/modules/system-operations/infrastructure/epochSwitch/metaStore'
 import { createTargetConversionSink } from '@/modules/system-operations/infrastructure/epochSwitch/conversionSink'
-import { createTaskRestrictionQuery } from '@/modules/system-operations/infrastructure/epochSwitch/historyRestrictions'
 import { createMigrationApproval } from '@/modules/system-operations/domain/epochSwitch/documents'
 import { metaTableName } from '@/platform/persistence/schema/history/meta'
 
@@ -333,20 +332,16 @@ describeV3Providers(
       expect(
         Buffer.from((await f.meta.archive({ runId: f.row.runId, ref: archiveRef }))!.bytes),
       ).toEqual(archiveBytes)
-      const restrictions = await createTaskRestrictionQuery(f.meta)({
-        operationId: h.operationId,
-        taskId: 'task',
-      })
-      expect(restrictions.restrictions).toHaveLength(1)
-      expect(restrictions.restrictions[0]).toMatchObject({
+      // The task trace asks for one task's restrictions in the operation's run (`application/epochSwitch/application.ts`).
+      const restrictions = await f.meta.restrictions({ taskId: 'task', runId: f.row.runId })
+      expect(restrictions).toHaveLength(1)
+      expect(restrictions[0]).toMatchObject({
         runId: f.row.runId,
         unitId: base.receipt.unitId,
         history: { runId: 'node-run' },
       })
-      expect(
-        (await createTaskRestrictionQuery(f.meta)({ operationId: 'different', taskId: 'task' }))
-          .restrictions,
-      ).toEqual([])
+      expect(await f.meta.restrictions({ taskId: 'task', runId: 'different' })).toEqual([])
+      expect(await f.meta.restrictions({ taskId: 'other', runId: f.row.runId })).toEqual([])
       expect(
         await f.meta.unitSources({
           runId: f.row.runId,

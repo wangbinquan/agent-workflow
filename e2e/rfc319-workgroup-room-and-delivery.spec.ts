@@ -27,7 +27,7 @@ import { liveSqlitePath } from './storage'
 //  WG-29  房间发言是人推动一个已经停机的组任务的唯一手段。不带 @ 的话若只写进消息表而不
 //         kickResume，任务就永远停在 awaiting_human——界面上消息发出去了、看起来一切正常，
 //         实际没有任何人被叫醒（而 `pause.leaderIdle` 的文案正明写着「发一条消息即可继续」）。
-//         带 @ 的话若 resolveMentions 失灵，被点名的人收不到卡，用户以为派活了其实没有。
+//         带 @ 的话若花名册解析（`mentions`）失灵，被点名的人收不到卡，用户以为派活了其实没有。
 //  WG-30  别名补全是「@ 到底该写谁」的唯一提示。弹层不出、或方向键 / Enter 不接管，用户只能
 //         凭记忆手打别名——打错一个字符就静默变成一条谁也没 @ 到的黑板留言。
 //  WG-31  人类成员的卡是「轮到你了」的唯一入口。交付若不落库，卡永远停在 dispatched、组任务
@@ -48,8 +48,8 @@ import { liveSqlitePath } from './storage'
 //
 // 判据取自（纯文本引用，勿改成外链）：
 //   packages/backend/src/services/workgroup/taskActions.ts:196-266   —— postRoomMessage：@ 派单 + 无 @ 落黑板 + kickResumeIfResumable
-//   packages/backend/src/services/workgroup/taskActions.ts:52-55     —— isWorkgroupKickResumable（awaiting_human / interrupted）
-//   packages/backend/src/services/workgroup/taskActions.ts:509-524   —— resolveMentions（花名册 token、去重、顺序稳定）
+//   packages/backend/src/modules/task-execution/domain/workgroup/roomRules.ts —— isResumable（awaiting_human / interrupted）
+//   packages/backend/src/modules/task-execution/domain/workgroup/roomRules.ts —— mentions（花名册 token、去重、顺序稳定）
 //   packages/backend/src/services/workgroup/taskActions.ts:268-336   —— deliverAssignment：双形态归一 + dispatched→delivered CAS + 409
 //   packages/backend/src/services/workgroup/taskActions.ts:338-430   —— confirmGate：approve / reject（ConfirmSchema 的 refine 要求 reject 必带 comment）
 //   packages/backend/src/services/workgroup/taskActions.ts:432-479   —— cancelAssignment：open|dispatched → canceled，其余 409

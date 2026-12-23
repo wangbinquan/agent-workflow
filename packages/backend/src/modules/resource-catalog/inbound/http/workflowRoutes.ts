@@ -217,8 +217,8 @@ export function mountWorkflowRoutes(
     },
     async (c) => {
       // ACL, revision guard and validation all consume this one immutable detail.
-      // In particular, do not replace this with validateWorkflowById after the
-      // guard: that would re-read latest and admit a check-vN/validate-vN+1 race.
+      // In particular, do not load the workflow by id again after the guard:
+      // that would re-read latest and admit a check-vN/validate-vN+1 race.
       const workflow = await loadVisibleWorkflow(requestPrincipalOf<Actor>(c), c.req.param('id'))
       const parsed = WorkflowValidationRequestSchema.safeParse(await safeJsonOrEmpty(c.req.raw))
       if (!parsed.success) {

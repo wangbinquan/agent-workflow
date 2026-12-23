@@ -2,7 +2,6 @@ import { applicationSceneRoot, sceneLocation } from './application/sceneLocation
 import type { EvidenceStagingFactory } from './application/ports/evidenceStaging'
 import { selectedRequirementMaterializerContent } from './application/evidenceStaging'
 import type { AutomationWorkspaceEffectsFactory } from './application/ports/automationWorkspaceEffects'
-export type { AutomationWorkspaceEffectsFactory }
 import { selectedAutomationWorkspaceEffects } from './infrastructure/automationWorkspaceEffects'
 import type { ActionWorkspaceEffects } from './application/ports/actionWorkspaceEffects'
 import { selectActionWorkspaceEffects } from './infrastructure/actionWorkspaceEffects'
@@ -81,8 +80,6 @@ import type { EvidenceDocumentCommands } from './application/evidenceDocumentCom
 export type { EvidenceDocumentCommands }
 import type { EvidenceArtifactPort } from './application/ports/evidenceArtifacts'
 export type { EvidenceArtifactPort }
-import type { AttemptContextStorePort } from './application/ports/attemptContextStore'
-export type { AttemptContextStorePort }
 // RFC-566: the development purpose selection (the deployment's three purposes) is declared in bootstrap, which is the only
 // reader — this root no longer names Integration's adapter bindings or its pipeline execution type. The selection's
 // pipeline staging is this module's, handed to bootstrap as a type.
@@ -128,11 +125,6 @@ import { createUploadPlacementPersistence } from './infrastructure/uploadPlaceme
 import { createSelectedPipelineImportAdapter } from './application/pipelineEvidenceImport'
 export { createMissionCodeHostEventContinuation } from './infrastructure/missionCodeHostEventContinuation'
 
-export {
-  createDevelopmentMissionExecutionTerminalObserver,
-  type DevelopmentMissionExecutionTerminalObserver,
-} from './composition/executionTerminalObserver'
-
 /** pipeline evidence 平台收编上限（adapter outputBudget 之外的最后防线）。 */
 const PIPELINE_IMPORT_BUDGET = {
   maxFiles: 10_000,
@@ -140,14 +132,10 @@ const PIPELINE_IMPORT_BUDGET = {
   maxTotalBytes: 16 * 1024 * 1024 * 1024,
 } as const
 
-export type DevelopmentAdmissionLookup = AdmissionLookup
-
 /** 一份装配，两个 provider 共用（RFC-359 W4-D12）。 */
 export function composeDevelopmentAdmissionLookup(db: PersistenceDb): AdmissionLookup {
   return createAdmissionLookup(db)
 }
-
-export const composePlaybookSaga = createPlaybookSagaPersistence
 
 /** Worker-bootstrap composition for the context-owned maintenance slice（一份装配，两个 provider 共用）. */
 export function composeDevelopmentAutomationMaintenanceCommands(
@@ -517,10 +505,7 @@ export { mountDevelopmentConfigRoutes } from './inbound/http/developmentConfigRo
 export { mountDevelopmentMissionRoutes } from './inbound/http/developmentMissionRoutes'
 export { mountMissionInputUploadRoutes } from './inbound/http/missionInputUploadRoutes'
 // RFC-439: the capability templates' and the read-only code history's HTTP bindings.
-export {
-  mountCapabilityTemplateRoutes,
-  type CapabilityTemplateRouteDeps,
-} from './inbound/http/capabilityTemplateRoutes'
+export { mountCapabilityTemplateRoutes } from './inbound/http/capabilityTemplateRoutes'
 export { mountCodeRoutes } from './inbound/http/codeRoutes'
 
 // RFC-518: the CrewStation / task-image adapters live in infrastructure/crewstation; bootstrap takes them here.

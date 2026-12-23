@@ -438,7 +438,12 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // task-source-terminal-closed / -merged 5 → 4), and the task-status writer refuses to bring a terminal task back instead
       // of admitting it (concurrent-task-transition 6 → 5, illegal-task-transition 4 → 5, task-source-terminal-closed / -merged
       // 4 → 3, workspace-pruned 3 → 1, workspace-pruning 3 → 2); statuses and code count again unchanged.
-      expect(Object.keys(frozen.codes).length).toBe(1138)
+      // RFC-735: names only tests read left production with their construction sites (acl-missing-refs 7 → 6,
+      // employee-type-ref-invalid 3 → 1, intent-session-not-found 21 → 20, intent-turn-in-flight 11 → 10, mcp-config-invalid
+      // 2 → 1, mcp-name-in-use 3 → 2, mcp-not-found and workflow-not-found 404 11 → 10, user-not-found 10 → 9).
+      // structural-diff-refs-failed (500) had its one site in gitChangedFilesBetween, which nothing called; 1138 → 1137. No
+      // status changed.
+      expect(Object.keys(frozen.codes).length).toBe(1137)
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,
   )

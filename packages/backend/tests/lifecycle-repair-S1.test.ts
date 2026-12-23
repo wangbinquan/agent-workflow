@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
 
 import { createRepairEngine } from './helpers/repairEngine'
-import { isoWorktreePathFor } from '@/modules/source-control/infrastructure/local/nodeIsolation'
+import { isoWorktreePathFor } from '@/modules/source-control/infrastructure/local/isolationReferences'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 
 import { testReviewMutationQueue } from './helpers/reviewMutationQueue'

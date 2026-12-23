@@ -9,7 +9,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // dispatchReviewNode 恒用 `task.worktreePath` 解析——review 又是 wrapper 的
 // 暂停点，wrapper 永远等不到「整体完成」把文件带回主 worktree ⇒ 死锁级
 // 「file not found in worktree」占位。修复后 review 读 emit-time 归档
-// （readPortArtifact），scope 嵌套彻底无关。
+// （端口产物读取，`PortArtifactReader.read`），scope 嵌套彻底无关。
 //
 // 锁定：loop wrapper 内 writer(path<md>) → review 的 doc_version body 必须
 // 是文件内容（单文档 + list<path<md>> 多文档两形态），并且绝不含 RFC-079

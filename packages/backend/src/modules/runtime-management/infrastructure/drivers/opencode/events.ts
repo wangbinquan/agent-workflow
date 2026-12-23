@@ -1,9 +1,8 @@
 // RFC-111 PR-A — opencode stdout event parsing, extracted from runner.ts
-// WITHOUT behavior change. `extractTextFromEvent` / `inferEventKind` /
-// `accumulateTokens` are moved here verbatim (runner.ts re-exports them so the
-// existing import sites — tests, memoryDistiller — keep working). `parseEvent`
-// is the new normalized entry the generic pump will consume; it reuses the
-// exact same extraction so the pump's behavior is preserved.
+// WITHOUT behavior change. `extractTextFromEvent` / `inferEventKind` are moved
+// here verbatim. `parseEvent` is the normalized entry the generic pump
+// consumes; it reuses the exact same extraction so the pump's behavior is
+// preserved, and hands on each event's token delta — the pump adds them up.
 //
 // Leaf module: imports ONLY runtime types (no runner.ts / scheduler.ts), so it
 // can't form a module-init cycle (see reference_binary_build_module_cycle).
@@ -12,7 +11,6 @@ import type {
   NormalizedEvent,
   NormalizedEventKind,
   NormalizedTokenDelta,
-  RuntimeTokenUsage,
   SystemEventObservation,
 } from '../types'
 
@@ -101,7 +99,8 @@ export function inferEventKind(evt: Record<string, unknown>): NormalizedEventKin
 }
 
 /**
- * P-4-05: token accumulation across opencode `--format json` events.
+ * P-4-05: the token delta of one opencode `--format json` event, or `null` when
+ * the event carries no token fields.
  *
  * opencode emits step-finish events with token usage at several possible
  * paths. We probe in priority order:
@@ -113,26 +112,8 @@ export function inferEventKind(evt: Record<string, unknown>): NormalizedEventKin
  * and within each, accept both snake_case (`input/output/cache_creation/
  * cache_read`) and camelCase. The first event with token fields wins per
  * field — we don't double-count if multiple shapes appear in one event.
- *
- * Mutates `acc` in place (kept for the existing import sites that accumulate
- * directly). `parseEvent` uses the shared `computeTokenDelta` under the hood.
  */
-export function accumulateTokens(evt: Record<string, unknown>, acc: RuntimeTokenUsage): void {
-  const delta = computeTokenDelta(evt)
-  if (!delta) return
-  acc.input += delta.input
-  acc.output += delta.output
-  acc.cacheCreate += delta.cacheCreate
-  acc.cacheRead += delta.cacheRead
-  acc.total = acc.input + acc.output + acc.cacheCreate + acc.cacheRead
-}
-
-/**
- * Extract the per-event token delta from one opencode event, or `null` when the
- * event carries no token fields. Single source shared by `accumulateTokens`
- * (mutating) and `parseEvent` (normalized) so both stay byte-identical.
- */
-export function computeTokenDelta(evt: Record<string, unknown>): NormalizedTokenDelta | null {
+function computeTokenDelta(evt: Record<string, unknown>): NormalizedTokenDelta | null {
   const tokens = pickTokens([
     evt,
     evt.part as Record<string, unknown> | undefined,

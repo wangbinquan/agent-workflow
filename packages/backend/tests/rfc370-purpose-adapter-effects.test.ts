@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import * as runner from '@/modules/integration/application/developmentAdapterRunner'
-import * as legacy from '@/modules/integration/infrastructure/developmentAdapterRunner'
+import { createLocalDevelopmentAdapterEffects } from '@/modules/integration/composition/developmentAdapterProgram'
 import type { DevelopmentAdapterOperation } from '@/modules/integration/application/developmentAdapterOperation'
 import type {
   AdapterConfigurationReference,
   AdapterProgramFactory,
   AdapterProgramReference,
-} from '@/modules/integration/public/participants'
+} from '@/modules/integration/application/ports/developmentAdapterEffects'
 import { held, MemoryPurposeContent, PurposeEffects } from './helpers/developmentPurpose'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 
@@ -353,35 +353,60 @@ describe('RFC-370 selected nine operation effects', () => {
   })
 })
 
-// SOURCE60-R1 found legacy Promise rejection and native getter timing regressions.
+// SOURCE60-R1 found Promise rejection and native getter timing regressions.
 // All these inputs stop before native spawn; the original result policy is the oracle.
-describe('RFC-370 legacy native adapter input behavior', () => {
+describe('RFC-370 native adapter input behavior', () => {
   const adapterContent = {
     executableRef: 'unused-native-adapter',
     timeoutMs: 100,
     connectionRef: null,
     secretProjection: [],
   }
+  const operation = { kind: 'acquire' as const, externalId: 'ext' }
 
-  test('all nine existing APIs return a rejected Promise when reading operation fails', async () => {
+  /** The local program over one stage; `folder` answers every read of that stage's folder. */
+  function native(content: typeof adapterContent, folder: () => string) {
+    const namespace = {
+      kind: 'evidence-staging-namespace' as const,
+      reference: mintOpaqueIdentity<'evidence-staging-namespace'>(),
+    }
+    const staging = {
+      kind: 'evidence-staging' as const,
+      namespace,
+      reference: mintOpaqueIdentity<'evidence-staging'>(),
+    }
+    const effects = createLocalDevelopmentAdapterEffects({
+      namespace,
+      resolveStaging(reference) {
+        expect(reference).toBe(staging)
+        return folder()
+      },
+    })
+    return {
+      configuration: effects.configurationFor({ adapterContent: content }),
+      staging,
+      effects: effects.requirement,
+    }
+  }
+
+  test('all nine runs return a rejected Promise when reading operation fails', async () => {
     const runs: readonly ((
-      input: legacy.AdapterRunInput & { readonly operation: never },
+      input: runner.AdapterRunInput & { readonly operation: never },
     ) => Promise<unknown>)[] = [
-      legacy.runRequirementAcquire,
-      legacy.runQuestionsWriteback,
-      legacy.runAnswersCollect,
-      legacy.runPipelineCollect,
-      legacy.runPipelineTrigger,
-      legacy.runPipelineRerun,
-      legacy.runApprovalSubmit,
-      legacy.runApprovalLookup,
-      legacy.runApprovalObserve,
+      runner.runRequirementAcquire,
+      runner.runQuestionsWriteback,
+      runner.runAnswersCollect,
+      runner.runPipelineCollect,
+      runner.runPipelineTrigger,
+      runner.runPipelineRerun,
+      runner.runApprovalSubmit,
+      runner.runApprovalLookup,
+      runner.runApprovalObserve,
     ]
     for (const run of runs) {
-      const failure = new Error('legacy-operation-getter')
+      const failure = new Error('operation-getter')
       const input = {
-        adapterContent,
-        stagedRoot: 'unused-native-stage',
+        ...native(adapterContent, () => 'unused-native-stage'),
         get operation(): never {
           expect(this).toBe(input)
           throw failure
@@ -397,57 +422,47 @@ describe('RFC-370 legacy native adapter input behavior', () => {
   })
 
   test('executable input is read before staging and preserves its original Error', async () => {
-    const executableFailure = new Error('legacy-executable-getter')
-    const stagingFailure = new Error('legacy-stage-getter')
+    const executableFailure = new Error('executable-getter')
+    const stagingFailure = new Error('stage-folder')
     let stagingReads = 0
-    const input = {
-      adapterContent: {
+    const input = native(
+      {
         ...adapterContent,
         get executableRef(): string {
           throw executableFailure
         },
       },
-      operation: { kind: 'acquire' as const, externalId: 'ext' },
-      get stagedRoot(): string {
-        expect(this).toBe(input)
+      () => {
         stagingReads += 1
         throw stagingFailure
       },
-    }
-    await expect(legacy.runRequirementAcquire(input)).rejects.toBe(executableFailure)
+    )
+    await expect(runner.runRequirementAcquire({ ...input, operation })).rejects.toBe(
+      executableFailure,
+    )
     expect(stagingReads).toBe(0)
   })
 
   test('the first staging read still propagates its original raw Error', async () => {
-    const failure = new Error('legacy-first-stage-getter')
+    const failure = new Error('first-stage-folder')
     let stagingReads = 0
-    const input = {
-      adapterContent,
-      operation: { kind: 'acquire' as const, externalId: 'ext' },
-      get stagedRoot(): string {
-        expect(this).toBe(input)
-        stagingReads += 1
-        throw failure
-      },
-    }
-    await expect(legacy.runRequirementAcquire(input)).rejects.toBe(failure)
+    const input = native(adapterContent, () => {
+      stagingReads += 1
+      throw failure
+    })
+    await expect(runner.runRequirementAcquire({ ...input, operation })).rejects.toBe(failure)
     expect(stagingReads).toBe(1)
   })
 
   test('the second staging read remains inside the original native launch catch', async () => {
-    const failure = new Error('legacy-second-stage-getter')
+    const failure = new Error('second-stage-folder')
     let stagingReads = 0
-    const input = {
-      adapterContent,
-      operation: { kind: 'acquire' as const, externalId: 'ext' },
-      get stagedRoot(): string {
-        expect(this).toBe(input)
-        stagingReads += 1
-        if (stagingReads === 2) throw failure
-        return 'unused-native-stage'
-      },
-    }
-    await expect(legacy.runRequirementAcquire(input)).resolves.toEqual({
+    const input = native(adapterContent, () => {
+      stagingReads += 1
+      if (stagingReads === 2) throw failure
+      return 'unused-native-stage'
+    })
+    await expect(runner.runRequirementAcquire({ ...input, operation })).resolves.toEqual({
       ok: false,
       failure: {
         category: 'configuration',

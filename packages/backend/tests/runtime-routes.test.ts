@@ -11,7 +11,6 @@ import {
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
 import { applyConfigPatch } from '../src/platform/configuration/fileConfiguration'
-import { clearOpencodeModelsCache } from '../src/modules/runtime-management/infrastructure/drivers/opencode/models'
 import { createRuntime, seedBuiltinRuntimes } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 
@@ -166,7 +165,6 @@ describeEachProviderHttpApplication('GET /api/runtime/models', SCOPE_OPTIONS, (s
       ].join('\n'),
     })
     h = await makeHarness(scope, { binary: bin })
-    clearOpencodeModelsCache()
   })
 
   test('first call returns parsed list with cached=false', async () => {
@@ -287,7 +285,6 @@ describeEachProviderHttpApplication(
       const defaultBin = stubBinaryPath(dir)
       writeBinary(defaultBin, { modelsStdout: 'default/d-model' })
       h = await makeHarness(scope, { binary: defaultBin })
-      clearOpencodeModelsCache()
       await seedBuiltinRuntimes(runtimeRegistryPersistence(h.db))
       customBin = stubBinaryPath(h.tmp, 'oc-fork')
       writeBinary(customBin, { modelsStdout: 'fork/special' })

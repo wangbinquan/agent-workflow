@@ -23,11 +23,9 @@ import {
   admitDaemonIdentity,
 } from '@/modules/identity-access/composition/authentication'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
-import {
-  createRootTaskLaunchKernel,
-  createRootTaskLaunchKernelPorts,
-  createTaskRouteWorkspaceParticipant,
-} from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createRootTaskLaunchKernelPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
+import { createRootTaskLaunchKernel } from '@/modules/task-execution/application/launch/rootTaskLaunch'
 import { createWorkspacePreparationJournal } from '@/modules/task-execution/infrastructure/workspacePreparationJournal'
 import { compensatePreMaterializedRepository } from '@/modules/task-execution/infrastructure/preMaterializedRepositoryWorkspace'
 import { compensateScratchWorkspace } from '@/modules/task-execution/infrastructure/scratchWorkspacePreparation'

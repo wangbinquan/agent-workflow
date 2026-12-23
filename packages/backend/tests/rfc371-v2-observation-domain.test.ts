@@ -2,7 +2,7 @@
 // the pure rules every statistic relies on — usage snapshots (unknown is never
 // zero, reasoning is a subset of output), integer CNY costing, the price-version
 // selection that freezes a call's price without a snapshot table, and the
-// percentile / continuous-day helpers.
+// percentile, the continuous days of a trend and the batches ids are read in.
 import { describe, expect, test } from 'bun:test'
 import {
   formatObservationCny,
@@ -21,13 +21,11 @@ import {
   selectPrice,
   type PriceVersion,
 } from '@/modules/run-observability/domain/pricing'
-import {
-  chunks,
-  dayIndex,
-  dayIndexes,
-  dayLabel,
-  nearestRank,
-} from '@/modules/run-observability/domain/statistics'
+import { chunked } from '@/modules/run-observability/application/process/sources'
+import { trendPointsOf } from '@/modules/run-observability/domain/process/buckets'
+import { UNIT_MEASURES } from '@/modules/run-observability/domain/process/measures'
+import { dayIndex, dayLabel, nearestRank } from '@/modules/run-observability/domain/statistics'
+import { PROCESS_FACT_ID_BATCH } from '@/platform/contracts/processFacts'
 
 const usage = (
   model: string,
@@ -198,15 +196,31 @@ describe('RFC-371 v2 statistics', () => {
   test('daily buckets are continuous at the requested offset', () => {
     const day = 86_400_000
     const from = Date.UTC(2026, 9, 1, 0, 0) // 2026-10-01T00:00Z
+    const daysOf = (to: number, tzOffset: number) =>
+      trendPointsOf({ units: [], spec: UNIT_MEASURES, from, to, tzOffset, bucket: 'day' }).map(
+        (point) => dayLabel(dayIndex(point.start, tzOffset)),
+      )
     // UTC+8: 2026-10-01T00:00Z is 08:00 local on Oct 1; the 3-day window ends on Oct 4 local.
-    const days = dayIndexes(from, from + 3 * day, 480)
-    expect(days.map(dayLabel)).toEqual(['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04'])
+    expect(daysOf(from + 3 * day, 480)).toEqual([
+      '2026-10-01',
+      '2026-10-02',
+      '2026-10-03',
+      '2026-10-04',
+    ])
     expect(dayLabel(dayIndex(Date.UTC(2026, 9, 1, 17, 0), 480))).toBe('2026-10-02')
-    expect(dayIndexes(from, from + day, 0).map(dayLabel)).toEqual(['2026-10-01'])
+    expect(daysOf(from + day, 0)).toEqual(['2026-10-01'])
   })
 
-  test('id batches split at the requested size', () => {
-    expect(chunks([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]])
-    expect(chunks([], 500)).toEqual([])
+  test('ids are read in batches of 500, in order; no id reads nothing', async () => {
+    const batches: number[] = []
+    const read = async (chunk: readonly string[]) => {
+      batches.push(chunk.length)
+      return chunk
+    }
+    const ids = Array.from({ length: 2 * PROCESS_FACT_ID_BATCH + 1 }, (_, index) => `id-${index}`)
+    expect(await chunked(ids, read)).toEqual(ids)
+    expect(batches).toEqual([500, 500, 1])
+    expect(await chunked([], read)).toEqual([])
+    expect(batches).toHaveLength(3)
   })
 })

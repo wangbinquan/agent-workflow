@@ -50,7 +50,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { and, eq } from 'drizzle-orm'
-import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { readNodeRunPrompt } from './helpers/nodeRunPromptRead'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 
@@ -395,8 +395,8 @@ describe('review-iterate rerun drops prior clarify Q&A from the prompt', () => {
       .filter((r) => r.retryIndex >= 1)
     expect(tops.length).toBeGreaterThanOrEqual(1)
     const fresh = tops.sort((a, b) => b.retryIndex - a.retryIndex)[0]!
-    expect(readNodeRunPrompt(fresh)).not.toBeNull()
-    const prompt = readNodeRunPrompt(fresh)!
+    expect(await readNodeRunPrompt(fresh)).not.toBeNull()
+    const prompt = (await readNodeRunPrompt(fresh))!
 
     // CORE assertion: the prior clarify Q&A is dropped.
     //   - `Which database?` was the question text rendered into questionsBlock.

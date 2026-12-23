@@ -42,7 +42,7 @@ const COPY_CONTRACT = (
     schemaHistory: persistenceSchemaBinding.history,
     headContract: getLogicalSchemaContract(),
   })
-).root.contract
+).versions[0]!.contract
 const ARTIFACT_DIGEST = `sha256:${'b'.repeat(64)}`
 const OPERATION_ID = 'dbm_operation_0001'
 const TARGET = {

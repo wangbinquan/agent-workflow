@@ -69,7 +69,7 @@ import {
   listMissionTerminalOutcomeGroups,
 } from '@/modules/development-automation/infrastructure/missionReadModels'
 import type { WorkgroupOperationContext } from '@/modules/resource-catalog/public/participants'
-import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createPostgresqlTestDatabase } from './helpers/testDatabase'
 import {

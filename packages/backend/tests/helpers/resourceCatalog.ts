@@ -19,8 +19,8 @@ import {
   composeLocalResourcePackageArtifactRecovery,
   composeResourcePackageApplyMaintenance,
   requireExclusiveRecoverySelection,
-  type ResourcePackageApplyArtifactRecoveryPort,
 } from '@/modules/resource-catalog/composition/resourcePackageMaintenance'
+import type { ResourcePackageApplyArtifactRecoveryPort } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
 import type { SkillVersionCommitParticipantFactory } from '@/modules/resource-catalog/composition/skillVersionCommit'
 import { createFileSkillContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
 import { createFileSkillCreationContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillCreationContentStore'

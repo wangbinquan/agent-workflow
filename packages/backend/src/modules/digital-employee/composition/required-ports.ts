@@ -146,12 +146,7 @@ import type {
   ReactionRetryFeedbackRef,
 } from '../domain/reactionExecutionRequest'
 
-export type {
-  PreparedReactionExecutionV1,
-  ReactionOperationRef,
-  ReactionRequestHash,
-  ReactionRetryFeedbackRef,
-}
+export type { ReactionOperationRef, ReactionRequestHash }
 
 export type ReactionClaimEpoch = number & {
   readonly __reactionClaimEpoch: 'reaction-claim-epoch-v1'

@@ -3,10 +3,14 @@
 import { expect, test } from 'bun:test'
 import { TASK_DEFINITION_HOSTS } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
+import { ulid } from 'ulid'
 import { buildActor } from './helpers/auth/actor'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
+import {
+  AuthorityClaimRegistry,
+  DirectOperationContextFactory,
+} from '@/modules/identity-access/application/operationContext'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import { decodeSkillToken } from '@/modules/resource-catalog/application/skills/skillToken'
+import { decodeSkillToken } from '@/modules/resource-catalog/infrastructure/legacy/skillToken'
 import type {
   CatalogSelectorKind,
   ResourceCatalogCursor,
@@ -19,7 +23,6 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { agentFixture, readWorkflowFixtures, workflowFixture } from './helpers/model'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const kinds = ['agent', 'skill', 'mcp', 'plugin', 'workflow', 'workgroup'] as const
 
@@ -89,8 +92,11 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
       },
       source: 'session',
     })
-    const identity = composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests())
-    const context = identity.contexts.queryFromAuthenticatedPrincipal(
+    const contexts = new DirectOperationContextFactory(
+      { id: ulid, now: Date.now },
+      new AuthorityClaimRegistry(),
+    )
+    const context = contexts.queryFromAuthenticatedPrincipal(
       { userId: actor.user.id, source: actor.source },
       'http',
     )

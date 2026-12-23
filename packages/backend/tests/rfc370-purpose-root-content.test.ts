@@ -7,10 +7,8 @@ import { createSelectedRequirementMaterializer } from '@/modules/development-aut
 import { createRequirementBundleRefPersistence } from '@/modules/development-automation/infrastructure/requirementBundleRefPersistence'
 import { composeSelectedRequirementSourceRunnerFor } from '@/modules/integration/composition/requirementSource'
 import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
-import type {
-  AdapterConfigurationReference,
-  RequirementAdapterBinding,
-} from '@/modules/integration/public/participants'
+import type { RequirementAdapterBinding } from '@/modules/integration/public/participants'
+import type { AdapterConfigurationReference } from '@/modules/integration/application/ports/developmentAdapterEffects'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createProviderHttpApplication } from './helpers/providerHttpApplication'
 import { buildPr3Fixture } from './helpers/rfc310Pr3Fixture'

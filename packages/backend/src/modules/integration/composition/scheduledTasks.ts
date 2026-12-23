@@ -23,18 +23,10 @@ import type { ScheduledTaskGrantRowsFactory } from '../application/ports/schedul
 import { createIntegrationTriggerResources } from '../infrastructure/integrationTriggerResources'
 import { createScheduledTaskPersistence } from '../infrastructure/scheduledTaskPersistence'
 
-export type {
-  BuildScheduleLaunch,
-  IntegrationTriggerResourceQueries,
-  ScheduleAuthorityRuntime,
-  ScheduledTaskRuntime,
-}
+export type { BuildScheduleLaunch, IntegrationTriggerResourceQueries, ScheduleAuthorityRuntime }
 
 // RFC-668: the realtime topic this context publishes on; bootstrap builds it once per daemon application.
-export {
-  createScheduledTasksRealtimeTopic,
-  type ScheduledTasksRealtimeTopic,
-} from '../infrastructure/realtimeTopics'
+export { createScheduledTasksRealtimeTopic } from '../infrastructure/realtimeTopics'
 
 export function composeScheduledTaskRuntime(input: {
   readonly persistence: ScheduledTaskOperations['persistence']

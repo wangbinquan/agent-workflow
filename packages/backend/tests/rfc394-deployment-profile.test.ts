@@ -13,6 +13,7 @@ import type {
   HostProbeInput,
 } from '@/bootstrap/deploymentProfile'
 import * as git from '@/platform/workspace/local/gitVersion'
+import { capabilitiesFromVersion, parseGitVersion } from '@/platform/contracts/gitVersion'
 import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
 import * as hosted from '@/modules/system-operations/composition/crewstationDeployment'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
@@ -171,7 +172,7 @@ test('selection projection preserves all receivers and excludes session-only fie
 for (const version of ['git version 2.37.9', null])
   test('incompatible standalone git returns the unchanged fatal message: ' + version, async () => {
     const f = probeInput('claude-code')
-    const caps = git.capabilitiesFromVersion(version === null ? null : git.parseGitVersion(version))
+    const caps = capabilitiesFromVersion(version === null ? null : parseGitVersion(version))
     const detect = scopedSpies.spy(git, 'detectGitCapabilities').mockResolvedValue(caps)
     const runtime = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
     try {
@@ -194,7 +195,7 @@ for (const version of ['git version 2.37.9', null])
 for (const compatible of [false, true])
   test('the configured claude-code probe remains soft: ' + compatible, async () => {
     const f = probeInput('claude-code')
-    const caps = git.capabilitiesFromVersion(git.parseGitVersion('git version 2.38.0'))
+    const caps = capabilitiesFromVersion(parseGitVersion('git version 2.38.0'))
     const detect = scopedSpies.spy(git, 'detectGitCapabilities').mockResolvedValue(caps)
     const driver = getRuntimeDriver('claude-code')
     const probe = scopedSpies.spy(driver, 'probe').mockResolvedValue({
@@ -234,7 +235,7 @@ test('another default runtime does not trigger a claude-code probe', async () =>
   const f = probeInput()
   const detect = scopedSpies
     .spy(git, 'detectGitCapabilities')
-    .mockResolvedValue(git.capabilitiesFromVersion(git.parseGitVersion('git version 2.50.1')))
+    .mockResolvedValue(capabilitiesFromVersion(parseGitVersion('git version 2.50.1')))
   const probe = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
   try {
     expect(await composeStandaloneProfile().probeHost(f.input)).toBeNull()

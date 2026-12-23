@@ -203,7 +203,6 @@ export interface MemoryDistillWorkStore {
   recoverRunning(): Promise<number>
   retryFailed(jobId: string, now: number): Promise<MemoryDistillJobRecord | null>
   cancelPending(jobId: string, now: number): Promise<boolean>
-  listJobs(status?: string): Promise<readonly MemoryDistillJobRecord[]>
 
   listClarifySources(ids: readonly string[]): Promise<readonly MemoryDistillClarifyWorkRecord[]>
   listReviewSources(ids: readonly string[]): Promise<readonly MemoryDistillReviewWorkRecord[]>

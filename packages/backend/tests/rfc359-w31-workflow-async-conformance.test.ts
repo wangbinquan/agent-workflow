@@ -6,12 +6,12 @@ import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import {
-  getWorkflow,
   workflowDraftSnapshotOf,
   workflowRevisionOf,
   workflowSnapshotHashOf,
-} from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+} from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 
 import { describeEachProvider } from './helpers/eachProvider'
 import { copyWorkflow, createWorkflow, updateWorkflow } from './helpers/model/resourceWrites'

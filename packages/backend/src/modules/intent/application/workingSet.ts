@@ -3,19 +3,12 @@
 import type { IntentWorkingSetChangeDto, PostIntentWorkingSetChange } from '@agent-workflow/shared'
 
 import type { Actor } from './ports/actor'
-import {
-  applyIntentWorkingSetDelta,
-  type AppliedIntentWorkingSetDelta,
-} from '@/modules/intent/application/intentWorkingSetDelta'
 import type {
   IntentContextResourceAuthorization,
   IntentPersistence,
   IntentWorkingSetChangeRecord,
   ReservedIntentTurnRecord,
 } from '@/modules/intent/application/ports/intentPersistence'
-
-export { applyIntentWorkingSetDelta }
-export type { AppliedIntentWorkingSetDelta }
 
 export interface SubmittedIntentWorkingSetChange {
   change: IntentWorkingSetChangeDto

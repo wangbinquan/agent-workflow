@@ -2,7 +2,7 @@ import { existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync, statSync 
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { prepareCompressedSchemaHistory, renderGenerated } from '../../../scripts/build-binary'
-import { persistenceHead, persistencePostgresqlMajors } from '@/bootstrap/persistenceHead'
+import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { resolve } from 'node:path'
 
 import { describe, expect, test } from 'bun:test'
@@ -72,12 +72,12 @@ test('standalone bundle contains both frozen histories and the epoch-2 embedded 
       entry,
       `
       import { readFileSync } from 'node:fs'
-      import { persistenceHead, persistencePostgresqlMajors } from ${JSON.stringify(join(backend, 'bootstrap/persistenceHead.ts'))}
+      import { persistenceHead, persistencePostgresqlCatalogs } from ${JSON.stringify(join(backend, 'bootstrap/persistenceHead.ts'))}
       import { MIGRATION_FILES, POSTGRESQL_MIGRATION_FILES, SCHEMA_HISTORY_FILES, SQLITE_MIGRATION_BUNDLE_DIGEST, IS_EMBEDDED } from ${JSON.stringify(generatedModule)}
       const count = (files) => Object.values(files).map((path) => readFileSync(path)).length
       console.log(JSON.stringify({ embedded: IS_EMBEDDED, digest: persistenceHead().contract.contract.digest,
         sqliteDigest: SQLITE_MIGRATION_BUNDLE_DIGEST.startsWith('sha256:'),
-        majors: persistencePostgresqlMajors(), sqlite: count(MIGRATION_FILES), postgresql: count(POSTGRESQL_MIGRATION_FILES), history: count(SCHEMA_HISTORY_FILES) }))
+        catalogs: persistencePostgresqlCatalogs().map((catalog) => [catalog.version, catalog.postgresqlMajor]), sqlite: count(MIGRATION_FILES), postgresql: count(POSTGRESQL_MIGRATION_FILES), history: count(SCHEMA_HISTORY_FILES) }))
     `,
     )
     const outfile = join(directory, process.platform === 'win32' ? 'history.exe' : 'history')
@@ -102,7 +102,10 @@ test('standalone bundle contains both frozen histories and the epoch-2 embedded 
       embedded: true,
       digest: persistenceHead().contract.contract.digest,
       sqliteDigest: true,
-      majors: persistencePostgresqlMajors(),
+      catalogs: persistencePostgresqlCatalogs().map((catalog) => [
+        catalog.version,
+        catalog.postgresqlMajor,
+      ]),
       sqlite: generated.counts.migrationCount,
       postgresql: generated.counts.postgresqlMigrationCount,
       history: generated.counts.schemaHistoryCount,

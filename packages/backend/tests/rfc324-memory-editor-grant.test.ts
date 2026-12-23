@@ -110,7 +110,7 @@ describeEachProvider('RFC-324 D9 —— 记忆管理权随资源写权分档', (
   const agentScope = { scopeType: 'agent' as const, scopeId: agentId }
   const workflowScope = { scopeType: 'workflow' as const, scopeId: workflowId }
   const authorityFor = (id: string, role: 'user' | 'manager' = 'user') =>
-    resourceScopeAuthority(db, actorFor(id, role))
+    resourceScopeAuthority(actorFor(id, role))
 
   test('前提复核：两档被授权者都看得见这个 agent 的记忆（否则下面测的不是写权）', async () => {
     expect(await memoryCatalogOf(db).queries.canView(authorityFor(reader), agentScope)).toBe(true)

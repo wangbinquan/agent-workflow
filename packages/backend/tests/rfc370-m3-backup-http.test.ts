@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { composeSystemOperationsWithRecoveryAdapter } from '@/modules/system-operations/composition'
+import { systemOperationsWithBackup } from './helpers/selectedBackupSystemOperations'
 import { createStandbyExecutionAuthority } from './helpers/standbyExecutionAuthority'
 import { HostedBackupWorktreesUnsupportedError } from '@/modules/system-operations/infrastructure/crewstation/databaseBackups'
 import { DomainError, NotFoundError } from '@/platform/errors/domainErrors'
@@ -36,71 +36,54 @@ async function setup(standby = false) {
   const db = createInMemoryDb()
   const backupId = crypto.randomUUID()
   const calls: unknown[] = []
-  const unused = (): never => {
-    throw new Error('live restore must not be invoked')
-  }
-  const systemOperations = composeSystemOperationsWithRecoveryAdapter({
-    appHome,
-    adapter: {
-      backup: {
-        async request(input) {
-          calls.push(input)
-          if (input.includeWorktrees) throw new HostedBackupWorktreesUnsupportedError()
-          return {
-            path: 'object-reference',
-            sizeBytes: 1,
-            contents: { db: true, config: true, workflows: 1, skills: 0 },
-            backupId: '00000000-0000-4000-8000-000000000001',
-            archiveDigest: `sha256:${'f'.repeat(64)}`,
-          }
-        },
-        catalog: {
-          async list() {
-            calls.push('list')
-            return { backups: [], hasMore: false }
-          },
-          async verify(id) {
-            calls.push(id)
-            return {
-              backupId: id,
-              verifiedAt: 1,
-              reference: 'object-reference',
-              schemaDigest: `sha256:${'a'.repeat(64)}`,
-              sourceGenerationId: 'dbg_hosted',
-              sizeBytes: 1,
-              workflows: 1,
-              skills: 0,
-            }
-          },
-        },
-        async retire(id) {
-          calls.push(`delete:${id}`)
-          if (id === PROTECTED)
-            throw new DomainError(
-              'backup-restore-source-protected',
-              'The backup this database was restored from is retained.',
-              'conflict',
-              undefined,
-            )
-          if (id === BUILDING)
-            throw new DomainError(
-              'backup-not-ready',
-              'Only a completed backup can be removed.',
-              'conflict',
-              undefined,
-            )
-          if (id === UNKNOWN)
-            throw new NotFoundError('backup-not-found', 'The backup does not exist.')
-        },
+  const systemOperations = systemOperationsWithBackup(appHome, {
+    async request(input) {
+      calls.push(input)
+      if (input.includeWorktrees) throw new HostedBackupWorktreesUnsupportedError()
+      return {
+        path: 'object-reference',
+        sizeBytes: 1,
+        contents: { db: true, config: true, workflows: 1, skills: 0 },
+        backupId: '00000000-0000-4000-8000-000000000001',
+        archiveDigest: `sha256:${'f'.repeat(64)}`,
+      }
+    },
+    catalog: {
+      async list() {
+        calls.push('list')
+        return { backups: [], hasMore: false }
       },
-      restore: {
-        plan: unused,
-        stage: unused,
-        cancel: unused,
-        status: unused,
-        activateLocal: unused,
+      async verify(id) {
+        calls.push(id)
+        return {
+          backupId: id,
+          verifiedAt: 1,
+          reference: 'object-reference',
+          schemaDigest: `sha256:${'a'.repeat(64)}`,
+          sourceGenerationId: 'dbg_hosted',
+          sizeBytes: 1,
+          workflows: 1,
+          skills: 0,
+        }
       },
-      scheduledBackup: unused,
+    },
+    async retire(id) {
+      calls.push(`delete:${id}`)
+      if (id === PROTECTED)
+        throw new DomainError(
+          'backup-restore-source-protected',
+          'The backup this database was restored from is retained.',
+          'conflict',
+          undefined,
+        )
+      if (id === BUILDING)
+        throw new DomainError(
+          'backup-not-ready',
+          'Only a completed backup can be removed.',
+          'conflict',
+          undefined,
+        )
+      if (id === UNKNOWN) throw new NotFoundError('backup-not-found', 'The backup does not exist.')
     },
   })
   const app = (

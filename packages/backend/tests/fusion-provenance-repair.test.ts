@@ -10,7 +10,7 @@ import { runConversion } from '@/platform/persistence/migration/conversion/engin
 import { describeV2Providers, fixtureLookup } from './helpers/rfc395V2Harness'
 import { frozenValues } from './helpers/rfc395V2/contentFixtures'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
-import { QUARANTINED_FUSION_SKILL_ID } from '@/modules/resource-catalog/domain/systemResources'
+import { QUARANTINED_FUSION_SKILL_ID } from '@agent-workflow/shared'
 
 describeV2Providers(
   'fusion provenance converter preserves the old proof matrix',

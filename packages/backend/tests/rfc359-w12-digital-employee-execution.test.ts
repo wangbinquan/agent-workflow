@@ -36,18 +36,16 @@ import { developmentExecutionContractRegistrations } from '@/modules/development
 import { composeExecutionContract } from '@/modules/execution-contract/composition'
 import { createExecutionContractResourceAdapter } from '@/modules/resource-catalog/composition/executionContractResource'
 import { executionContractGuideSchema } from '@/modules/execution-contract/domain/model'
-import {
-  composeDatabaseDigitalEmployeeExecutionPorts,
-  composeDigitalEmployeeExecutionCore,
-} from '@/modules/task-execution/composition/digitalEmployeeExecution'
+import { composeDatabaseDigitalEmployeeExecutionPorts } from '@/modules/task-execution/composition/digitalEmployeeExecution'
 import type { DigitalEmployeeWorkspacePort } from '@/modules/task-execution/composition/required-ports'
 import {
   DIGITAL_EMPLOYEE_PROMPT_KEY,
   DIGITAL_EMPLOYEE_RESULT_PORT,
 } from '@/modules/task-execution/domain/digitalEmployeeHost'
 import type { TaskDriveRuntimeOptions } from '@/modules/task-execution/application/ports/taskExecutionTopology'
-import type { DigitalEmployeeExecutionCoreSnapshot } from '@/modules/task-execution/application/ports/digitalEmployeeExecutionCore'
+import type { ReactionExecutionSnapshotV1 } from '@/modules/digital-employee/composition/required-ports'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createEachProviderTaskExecution } from './helpers/eachProviderTaskExecution'
 import { createTestHostTaskLaunchKernel } from './helpers/hostTaskLaunchKernel'
@@ -216,7 +214,7 @@ describeEachProvider('RFC-359 W12 Digital Employee real execution', (harness) =>
         })
         // RFC-361: resource and fixture providers are identical for both database bindings.
         const compose = () =>
-          composeDigitalEmployeeExecutionCore({
+          digitalEmployeeExecution(harness.db, {
             // RFC-526: the program tool source is required — the local one the execution used to build from the app home.
             programs: createFileProgramToolSource(appHome),
             resolveActor: async () => actor,
@@ -328,7 +326,6 @@ describeEachProvider('RFC-359 W12 Digital Employee real execution', (harness) =>
         // RFC-368：执行身份由调用方（admission 事务）预分配，内核拿它当 taskId。
         const launched = await participant.launch({
           plan,
-          attempt: JSON.parse(attempt) as { ordinal: 0; mode: 'initial'; previousError: null },
           taskId: `de-w12-${kind}-${Date.now()}`,
         })
         // RFC-395 II-a A2: both execution implementations leave host rows absent.
@@ -394,7 +391,7 @@ describeEachProvider('RFC-359 W12 Digital Employee real execution', (harness) =>
             durationMs: task!.runningMs,
             totalTokens: runs.reduce((sum, run) => sum + (run.tokTotal ?? 0), 0),
           },
-        } satisfies DigitalEmployeeExecutionCoreSnapshot
+        } satisfies ReactionExecutionSnapshotV1
         expect(await participant.inspect(launched.executionRef)).toEqual(expected)
         expect(await compose().inspect(launched.executionRef)).toEqual(expected)
         expect(prepared).toHaveLength(1)

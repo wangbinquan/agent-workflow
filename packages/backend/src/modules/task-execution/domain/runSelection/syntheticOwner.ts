@@ -9,23 +9,3 @@ export function encodeSyntheticOwner(owner: SyntheticOwner): string {
     throw new Error('invalid-synthetic-owner')
   return JSON.stringify([SYNTHETIC_OWNER_VERSION, owner.kind, owner.id])
 }
-
-export function decodeSyntheticOwner(encoded: string): SyntheticOwner {
-  let value: unknown
-  try {
-    value = JSON.parse(encoded)
-  } catch {
-    throw new Error('invalid-synthetic-owner')
-  }
-  if (
-    !Array.isArray(value) ||
-    value.length !== 3 ||
-    value[0] !== SYNTHETIC_OWNER_VERSION ||
-    (value[1] !== 'task' && value[1] !== 'attempt') ||
-    typeof value[2] !== 'string'
-  )
-    throw new Error('invalid-synthetic-owner')
-  const owner: SyntheticOwner = { kind: value[1], id: value[2] }
-  if (encodeSyntheticOwner(owner) !== encoded) throw new Error('invalid-synthetic-owner')
-  return owner
-}

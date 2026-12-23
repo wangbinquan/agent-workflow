@@ -9,7 +9,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  countEmbeddedPostgresqlSqlMigrations,
   embeddedPostgresqlMigrationBundleDigest,
   extractFilesTo,
   extractMigrationsTo,
@@ -17,16 +16,11 @@ import {
   getEmbeddedAsset,
   getEmbeddedFrontendResponse,
   IS_EMBEDDED,
-  listEmbeddedFrontendPaths,
 } from '../src/platform/embedded/embeddedFiles'
 
 describe('embed (dev stub)', () => {
   test('IS_EMBEDDED is false in dev', () => {
     expect(IS_EMBEDDED).toBe(false)
-  })
-
-  test('listEmbeddedFrontendPaths returns []', () => {
-    expect(listEmbeddedFrontendPaths()).toEqual([])
   })
 
   test('getEmbeddedAsset returns null for any path in dev', async () => {
@@ -40,7 +34,7 @@ describe('embed (dev stub)', () => {
       expect(await extractMigrationsTo(join(dir, 'm1'))).toBe(0)
       expect(await extractMigrationsTo(join(dir, 'm1'))).toBe(0)
       expect(await extractPostgresqlMigrationsTo(join(dir, 'pg1'))).toBe(0)
-      expect(countEmbeddedPostgresqlSqlMigrations()).toBe(0)
+
       expect(embeddedPostgresqlMigrationBundleDigest()).toBe('')
     } finally {
       rmSync(dir, { recursive: true, force: true })

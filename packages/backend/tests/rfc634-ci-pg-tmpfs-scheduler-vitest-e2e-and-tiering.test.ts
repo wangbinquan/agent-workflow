@@ -44,7 +44,6 @@ import {
 } from '../../../scripts/ci/run-backend-file-list'
 import { buildShardExecutionUnits } from '../../../scripts/ci/run-backend-shard'
 import { effectiveObserverPollIntervalMs } from '@/platform/background/daemonCadence'
-import { effectiveObserverPollIntervalMs as eventStoreReexportObserverPollMs } from '@/modules/event-center/infrastructure/eventStore'
 
 const ROOT = resolve(import.meta.dir, '../../..')
 
@@ -920,8 +919,7 @@ describe('RFC-634 A4 / A8 / A9: PG tmpfs tuning, dual catalog cache isolation, t
     expect(backendTs.compilerOptions?.composite).toBeUndefined()
   })
 
-  test('effectiveObserverPollIntervalMs lives in daemonCadence.ts, is re-exported by eventStore.ts, and is wired into playbookStepCoordinator.ts', () => {
-    expect(effectiveObserverPollIntervalMs).toBe(eventStoreReexportObserverPollMs)
+  test('effectiveObserverPollIntervalMs lives in daemonCadence.ts and is wired into playbookStepCoordinator.ts', () => {
     expect(effectiveObserverPollIntervalMs(30_000)).toBe(30_000)
 
     const coordinatorSrc = readFileSync(

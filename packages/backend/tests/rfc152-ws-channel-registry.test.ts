@@ -30,11 +30,7 @@ import {
   type ErasedChannelSpec,
   type WsConnectionData,
 } from '../src/platform/websocket/registry'
-import {
-  observationFrameVisible,
-  type RealtimeChannelKind,
-  type RealtimeChannelParams,
-} from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
+import { observationFrameVisible } from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import { createAuthorityFence } from '../src/modules/identity-access/application/authorityFence'
 import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
 import {
@@ -47,8 +43,10 @@ import {
   testSpecOf,
   WS_CHANNELS,
   WS_CHANNEL_KINDS,
+  type RealtimeChannelKind,
+  type RealtimeChannelParams,
 } from './helpers/realtimeWebSocketChannels'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import {
   composeTestSqliteRealtimeRuntime,
   STUB_REALTIME_RUNTIME,
@@ -307,7 +305,10 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
 
 describe('RFC-152 — upgrade gates', () => {
   const db = createInMemoryDb()
-  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+  const identityAccess = createIdentityAccessRuntime({
+    db,
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+  })
   const table = testChannelTable(composeTestSqliteRealtimeRuntime({ db, identityAccess }).channels)
   // RFC-650: the gate closes over the table's channel access; the platform runs the connection's declaration.
   const gateOf = (
@@ -407,7 +408,10 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
   }
 
   const db = createInMemoryDb()
-  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+  const identityAccess = createIdentityAccessRuntime({
+    db,
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+  })
   // RFC-668: the table subscribes on these topics; the cases below publish on the same ones.
   const topics = testRealtimeTopics()
   const table = testChannelTable(

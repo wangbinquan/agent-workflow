@@ -27,13 +27,7 @@ import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import {
-  DEMO_AGENT_ID,
-  DEMO_TEMPLATE_ID,
-  DEMO_ROUND_ID,
-  DEMO_WORKFLOW_REVIEW_ID,
-  seedDemoContent,
-} from '../src/bootstrap/demoSeed'
+import { DEMO_AGENT_ID, DEMO_WORKFLOW_REVIEW_ID, seedDemoContent } from '../src/bootstrap/demoSeed'
 import { lookupStageContract } from '../src/modules/development-automation/domain/capability-templates/capabilityRegistry'
 import { composeCapabilityTemplateDemoSeedParticipant } from '../src/modules/development-automation/composition/capabilityTemplateDemoSeed'
 import { composeDemoResourceCatalogSeedParticipant } from '../src/modules/resource-catalog/composition/demoResourceCatalogSeed'
@@ -260,7 +254,7 @@ describeEachProvider('RFC-307 示例内容（双引擎）', (harness) => {
         agentId: DEMO_AGENT_ID,
       })
       expect(receipt).toEqual({
-        capabilityTemplateId: DEMO_TEMPLATE_ID,
+        capabilityTemplateId: 'aw-demo-template-mr-review',
         workItemId: null,
         roundId: null,
         stageIds: [],
@@ -348,9 +342,18 @@ describeEachProvider('RFC-307 示例内容（双引擎）', (harness) => {
 
     test('ids are stable and readable, so a user can find every trace of the demo', async () => {
       await seed()
-      for (const id of [DEMO_AGENT_ID, DEMO_TEMPLATE_ID, DEMO_TEMPLATE_ID, DEMO_ROUND_ID]) {
-        expect(id.startsWith('aw-demo-')).toBe(true)
-      }
+      const { agents, capabilityTemplates, workflows } = tablesOf(db)
+      const ids = [
+        ...(await db.select({ id: agents.id }).from(agents)),
+        ...(await db.select({ id: capabilityTemplates.id }).from(capabilityTemplates)),
+        ...(await db.select({ id: workflows.id }).from(workflows)),
+      ].map((row) => row.id)
+      expect(ids.sort()).toEqual([
+        'aw-demo-reviewer',
+        'aw-demo-template-mr-review',
+        'aw-demo-workflow-fanout',
+        'aw-demo-workflow-review',
+      ])
     })
   })
 })

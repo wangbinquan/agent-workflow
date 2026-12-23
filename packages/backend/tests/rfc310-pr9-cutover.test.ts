@@ -37,7 +37,6 @@ import { describeEachProviderHttpApplication } from './helpers/providerHttpAppli
 import {
   INITIAL_CUTOVER_STATE,
   decideCutoverTransition,
-  legacyAdmissionAllowedIn,
   parseCutoverState,
 } from '../src/modules/development-automation/domain/cutover'
 import {
@@ -76,19 +75,16 @@ function freshDeps(db: PersistenceDb) {
 describe('RFC-310 PR-9 — cutover state machine (domain)', () => {
   const tick = { now: NOW, mintGeneration: () => 'gen-1' }
 
-  test('the happy path is pre → frozen → live and admission closes at freeze', () => {
-    expect(legacyAdmissionAllowedIn(INITIAL_CUTOVER_STATE)).toBe(true)
+  test('the happy path is pre → frozen → live', () => {
     const frozen = decideCutoverTransition(INITIAL_CUTOVER_STATE, 'freeze', tick)
     if (!frozen.ok) throw new Error('freeze should succeed from pre')
     expect(frozen.next.phase).toBe('frozen')
     expect(frozen.next.frozenAt).toBe(NOW)
-    expect(legacyAdmissionAllowedIn(frozen.next)).toBe(false)
 
     const live = decideCutoverTransition(frozen.next, 'flip', tick)
     if (!live.ok) throw new Error('flip should succeed from frozen')
     expect(live.next.phase).toBe('live')
     expect(live.next.generation).toBe('gen-1')
-    expect(legacyAdmissionAllowedIn(live.next)).toBe(false)
   })
 
   test('illegal transitions are typed rejections, not silent no-ops', () => {
@@ -112,7 +108,6 @@ describe('RFC-310 PR-9 — cutover state machine (domain)', () => {
     const rolled = decideCutoverTransition(frozen, 'rollback', tick)
     if (!rolled.ok) throw new Error('rollback from frozen should succeed')
     expect(rolled.next.phase).toBe('pre')
-    expect(legacyAdmissionAllowedIn(rolled.next)).toBe(true)
 
     const live = { ...frozen, phase: 'live' as const, flippedAt: NOW, generation: 'g' }
     const refused = decideCutoverTransition(live, 'rollback', tick)

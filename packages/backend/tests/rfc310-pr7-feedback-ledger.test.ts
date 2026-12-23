@@ -3,7 +3,7 @@
 // 锁：①观察入账幂等（(mission,thread,revision,head) 唯一键——webhook 重放/
 // 重复采集 created:false，不重复起 action）；②obsolete 只打旧 head 的未终结
 // （observed/selected）行——addressed/needs-human 是历史事实不被涂改；③作者
-// 三分类 closed（self-marker 防自循环、bot 命名启发式、其余 human）；④可选集
+// 三分类在采集时判定（integration 的 mrFacts，见 `rfc310-self-marker-authority`）；④可选集
 // 语义：requireLatestRevision **先**折叠 thread 到最大 revision（旧修订即便
 // observed 也永不入选），再过滤 state/authorClass，createdAt 升序截 batchLimit；
 // ⑤MR 投影：approvalHold/targetSha 读不到就不产 cell（indeterminate 让规则
@@ -14,8 +14,6 @@ import { ulid } from 'ulid'
 
 import type { FeedbackLedgerRow } from '../src/modules/development-automation/application/ports/missionStore'
 import {
-  classifyFeedbackAuthor,
-  feedbackClosedRefs,
   feedbackFingerprint,
   selectableFeedback,
 } from '../src/modules/development-automation/domain/feedbackLedger'
@@ -166,35 +164,12 @@ describeEachProvider('rfc310 pr7 T73 — feedback ledger store', (harness) => {
 })
 
 describe('rfc310 pr7 T73 — pure judgements', () => {
-  test('fingerprint stability, author classification, selectable semantics', () => {
+  test('fingerprint stability, selectable semantics', () => {
     // 指纹：同输入恒同、任一维变即变。
     const base = { threadRef: 't-1', revision: 'r-1', headSha: HEAD_A, bodyDigest: 'd'.repeat(64) }
     expect(feedbackFingerprint(base)).toBe(feedbackFingerprint({ ...base }))
     expect(feedbackFingerprint(base)).not.toBe(feedbackFingerprint({ ...base, revision: 'r-2' }))
     expect(feedbackFingerprint(base)).toMatch(/^[0-9a-f]{64}$/)
-
-    // 作者分类：self-marker 逐字命中 > bot 命名 > human。
-    expect(
-      classifyFeedbackAuthor({
-        body: 'auto note <!-- aw-self:m-123 --> end',
-        authorUsername: 'anyone',
-        selfMarker: 'm-123',
-      }),
-    ).toBe('self')
-    expect(
-      classifyFeedbackAuthor({ body: 'x', authorUsername: 'ci-runner[bot]', selfMarker: 'm-1' }),
-    ).toBe('bot')
-    expect(
-      classifyFeedbackAuthor({ body: 'x', authorUsername: 'renovate-bot', selfMarker: 'm-1' }),
-    ).toBe('bot')
-    // 别家 marker 不互认；普通人类。
-    expect(
-      classifyFeedbackAuthor({
-        body: '<!-- aw-self:other-mission -->',
-        authorUsername: 'alice',
-        selfMarker: 'm-123',
-      }),
-    ).toBe('human')
 
     // 可选集。
     const row = (over: Partial<FeedbackLedgerRow>): FeedbackLedgerRow => ({
@@ -234,11 +209,6 @@ describe('rfc310 pr7 T73 — pure judgements', () => {
       { ...policy, batchLimit: 2 },
     )
     expect(picked.map((r) => r.id)).toEqual(['d', 'c'])
-    // 闭集素材投影。
-    expect(feedbackClosedRefs(picked)).toEqual([
-      { threadRef: 't-3', revision: 'r-1' },
-      { threadRef: 't-2', revision: 'r-1' },
-    ])
   }, 120_000)
 })
 

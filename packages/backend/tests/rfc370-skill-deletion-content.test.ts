@@ -24,11 +24,8 @@ import {
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { skillApplyRecoveryContentFor } from '@/modules/resource-catalog/infrastructure/skillApplyContent'
 import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skillApplyRecovery'
-import {
-  advancePhase,
-  beginOperation,
-  getActiveOp,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -167,7 +164,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
     }
     await pending
     expect(await journal()).toMatchObject({ state: 'committed', tail: 'complete', locked: false })
-    expect(await getActiveOp(harness.db, skillId)).toBeNull()
+    expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
     expect(existsSync(appHome)).toBe(false)
   })
 
@@ -254,7 +251,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
 
   test('restart rollback restores selected content and retains the op when storage fails', async () => {
     const opId = await databaseSessionFor(harness.db).transaction(async (tx) => {
-      const id = await beginOperation(tx, {
+      const id = await plantSkillOperation(tx, {
         skillId,
         kind: 'delete',
         preconditionJson: JSON.stringify({ skillId }),
@@ -279,7 +276,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
       ),
     ).rejects.toBe(failure)
     expect(await row()).toBeDefined()
-    expect(await getActiveOp(harness.db, skillId)).toMatchObject({ opId, active: 1 })
+    expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({ opId, active: 1 })
     const ready = barrier(),
       entered = barrier()
     const pending = recoverSkillOperations(
@@ -298,13 +295,13 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
     )
     try {
       await reached(entered, pending)
-      expect(await getActiveOp(harness.db, skillId)).not.toBeNull()
+      expect(await activeSkillOperation(harness.db, skillId)).not.toBeNull()
     } finally {
       ready.release()
     }
     expect(await pending).toMatchObject({ rolledBack: 1, rolledForward: 0 })
     expect(await row()).toBeDefined()
-    expect(await getActiveOp(harness.db, skillId)).toBeNull()
+    expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
   })
 
   test('production boot barrier forwards the selected recovery store and awaits real residue cleanup', async () => {
@@ -366,7 +363,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
       .where(eq(skills.id, skillId))
     await databaseSessionFor(harness.db).transaction(
       async (tx) =>
-        await beginOperation(tx, {
+        await plantSkillOperation(tx, {
           skillId,
           kind: 'reserve',
           preconditionJson: JSON.stringify({ skillId }),
@@ -397,13 +394,13 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
     try {
       await reached(entered, pending)
       expect(await row()).toMatchObject({ reservationState: 'reserving' })
-      expect(await getActiveOp(harness.db, skillId)).toMatchObject({ active: 1 })
+      expect(await activeSkillOperation(harness.db, skillId)).toMatchObject({ active: 1 })
     } finally {
       ready.release()
     }
     expect(await pending).toMatchObject({ rolledBack: 1, rolledForward: 0 })
     expect(await row()).toBeUndefined()
-    expect(await getActiveOp(harness.db, skillId)).toBeNull()
+    expect(await activeSkillOperation(harness.db, skillId)).toBeNull()
     expect(existsSync(appHome)).toBe(false)
   })
 })

@@ -18,12 +18,10 @@
 // hosted probe now has one budget for the whole request and the turn gets
 // what provisioning left (`rfc370-runtime-smoke-family` covers the core).
 import { expect, test } from 'bun:test'
-import {
-  createCrewStationRuntimeManagementEffects,
-  type HostedRuntimeCapabilities,
-} from '@/modules/runtime-management/composition/crewstationRuntimeManagement'
+import { createCrewStationRuntimeManagementEffects } from '@/modules/runtime-management/infrastructure/crewstation/runtimeManagementEffects'
+import type { HostedRuntimeCapabilities } from '@/modules/runtime-management/public/types'
 import { composeRuntimeManagement } from '@/modules/runtime-management/composition/runtimeManagement'
-import { HOSTED_RUNTIME_PROBE_BUDGET_MS } from '@/modules/task-execution/composition/crewstationRuntimeSmoke'
+import { HOSTED_RUNTIME_PROBE_BUDGET_MS } from '@/modules/task-execution/infrastructure/crewstation/runtimeSmokeRunFamily'
 import { DEFAULT_TIMEOUT_MS } from '@/modules/task-execution/application/runtimeSmoke'
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
 import { describeEachProvider } from './helpers/eachProvider'

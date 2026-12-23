@@ -4,7 +4,8 @@ import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { describe, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import { schemaFixtureDb } from './helpers/schemaFixture'
-import { createTaskExecutionContext } from '../src/modules/task-execution/composition/sqliteTaskExecutionContext'
+import { createTaskExecutionContext } from '../src/modules/task-execution/application/taskExecutionContext'
+import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import {
   createOwnershipToken,
   createWorkerIdentity,
@@ -60,15 +61,16 @@ function applicationFixture(input?: {
         attachment: {
           intentKind: 'launch',
           execution: createTaskExecutionContext({
-            terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-            humanGateOpen: composeHumanGateOpenParticipantFactory(),
-            historyRestrictions: epoch2RuntimeTestPorts(schemaFixtureDb()).historyRestrictions,
-            collaborationReads: o2Ports(schemaFixtureDb()).collaborationReads,
-            activeUsers: o2Ports(schemaFixtureDb()).memberAdmission.activeUsers,
-            recoveryEvents: o2Ports(schemaFixtureDb()).recoveryEvents,
             intentId: request.intentId,
             token,
-            db: schemaFixtureDb(),
+            persistence: createTaskExecutionPersistence(schemaFixtureDb(), {
+              terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+              humanGateOpen: composeHumanGateOpenParticipantFactory(),
+              historyRestrictions: epoch2RuntimeTestPorts(schemaFixtureDb()).historyRestrictions,
+              collaborationReads: o2Ports(schemaFixtureDb()).collaborationReads,
+              activeUsers: o2Ports(schemaFixtureDb()).memberAdmission.activeUsers,
+              recoveryEvents: o2Ports(schemaFixtureDb()).recoveryEvents,
+            }),
           }),
         },
       }

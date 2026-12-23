@@ -1,9 +1,9 @@
 import type { ResourceAclActorProjection } from '../../domain/resourceAccess'
-import type { CatalogSelectorKind } from '../../domain/resourceKinds'
+import type { IntentResourceType } from '@agent-workflow/shared'
 
 /** One requested count: which table, and whether framework built-ins are excluded. */
 export interface ResourceCatalogOverviewCountRequest {
-  readonly kind: CatalogSelectorKind
+  readonly kind: IntentResourceType
   readonly excludeBuiltin: boolean
 }
 
@@ -11,7 +11,7 @@ export interface ResourceCatalogOverviewCountRequest {
 export interface ResourceCatalogOverviewCountPort {
   countVisible(
     actor: ResourceAclActorProjection,
-    kind: CatalogSelectorKind,
+    kind: IntentResourceType,
     options: Readonly<{ excludeBuiltin: boolean }>,
   ): Promise<number>
   /**
@@ -29,5 +29,5 @@ export interface ResourceCatalogOverviewCountPort {
   countVisibleMany(
     actor: ResourceAclActorProjection,
     requests: readonly ResourceCatalogOverviewCountRequest[],
-  ): Promise<ReadonlyMap<CatalogSelectorKind, number>>
+  ): Promise<ReadonlyMap<IntentResourceType, number>>
 }

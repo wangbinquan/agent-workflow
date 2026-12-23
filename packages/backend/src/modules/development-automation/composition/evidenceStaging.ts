@@ -5,9 +5,6 @@ export {
   createLocalEvidenceStagingNamespace,
 } from '../infrastructure/local/evidenceStaging'
 
-import {
-  createFileEvidenceDocumentCommands,
-  createFileEvidenceDocumentCommandsOnFirstWrite,
-} from '../infrastructure/local/fileEvidenceDocumentCommands'
+import { createFileEvidenceDocumentCommandsOnFirstWrite } from '../infrastructure/local/fileEvidenceDocumentCommands'
 
-export { createFileEvidenceDocumentCommands, createFileEvidenceDocumentCommandsOnFirstWrite }
+export { createFileEvidenceDocumentCommandsOnFirstWrite }

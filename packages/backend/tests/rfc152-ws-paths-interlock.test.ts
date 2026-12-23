@@ -10,11 +10,11 @@
 import { describe, expect, test } from 'bun:test'
 import { WS_PATHS } from '@agent-workflow/shared'
 import { parseWsChannel } from '../src/platform/websocket/registry'
-import type {
-  RealtimeChannelKind,
-  RealtimeChannelParams,
-} from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
-import { WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
+import {
+  WS_CHANNELS,
+  type RealtimeChannelKind,
+  type RealtimeChannelParams,
+} from './helpers/realtimeWebSocketChannels'
 
 // RFC-671: the transport parses into its erased params; the channel table's catalog types them.
 const parse = (path: string) =>

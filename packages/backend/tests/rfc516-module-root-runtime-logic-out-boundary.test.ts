@@ -365,9 +365,9 @@ describe('RFC-516 ③ 新文件的依赖面是闭集、不用进程全局', () =
     const source = [
       `import type { PresenceLease } from '../public/participants'`,
       `import { createInMemoryPresence } from '../infrastructure/inMemoryPresence'`,
-      `import { composeIdentityAccess } from '../composition'`,
+      `import { createIdentityAccessRuntime } from '../composition'`,
       `import type { PersistenceDb } from '@/platform/persistence/persistenceDb'`,
-      `export const at = () => [Date.now(), process.env, createInMemoryPresence, composeIdentityAccess]`,
+      `export const at = () => [Date.now(), process.env, createInMemoryPresence, createIdentityAccessRuntime]`,
     ].join('\n')
     expect(purityFindings(file, source, SAME_MODULE)).toEqual([
       'import ../infrastructure/inMemoryPresence',

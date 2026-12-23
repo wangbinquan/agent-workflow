@@ -403,7 +403,6 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/resource-catalog/infrastructure/agentImportSnapshot.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/infrastructure/aggregateAdapters/intentApplyResourceParticipants.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/infrastructure/aggregateAdapters/intentApplyResourcePorts.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/modules/resource-catalog/infrastructure/catalogQuery.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/infrastructure/mcpDiagnosticsContexts.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/public/operations.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/public/participants.ts -> @/modules/identity-access/public/participants',

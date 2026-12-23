@@ -169,19 +169,14 @@ const EXACT_COMPATIBILITY_DEBT: readonly ObservedCompatibilityDebt[] = [
 ]
 
 const RETIRED_RESOURCE_ACL_SYMBOLS = [
-  'AclResourceIdentitySnapshot',
   'DEFAULT_USER_RESOURCE_VISIBILITY',
   'DisclosedRefs',
   'ResourceAclActorProjection',
   'ResourceAclAudienceAuthority',
   'canEditResourceInTx',
   'canGovernResource',
-  'findOwnedAclResourceIdsByName',
   'grantsOfUserWhere',
   'hasPrivateResourceAccess',
-  'listResourceGrantsInTx',
-  'listResourceGrantUserIds',
-  'loadGrantLevelInTx',
   'loadGrantLevelsForUser',
   'resolveAccessFrom',
   'resolveResourceAccess',
@@ -667,7 +662,6 @@ test('resource ACL compatibility barrels retire only consumer-zero symbols', () 
   expect(packageProviderComposition).toContain(
     'resources: createResourcePackageOwnedResourceLookup(input.db, input.capabilityTemplates)',
   )
-  expect(packageComposition).not.toContain('findOwnedAclResourceIdsByName(deps.db,')
 
   expect(
     explicitRelativeReexports(publicOperationsPath),

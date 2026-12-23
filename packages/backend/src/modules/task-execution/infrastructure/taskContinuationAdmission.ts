@@ -4,7 +4,7 @@ import { taskReadColumns } from './taskRepositorySql'
 //
 // 以前 `sqliteTaskExecutionIntent.ts` + `sqliteTaskExecutionIntentAdmission.ts`（同步）与
 // `postgresqlTaskExecutionIntentPersistence.ts`（异步）各抄一份逐字相同的逻辑。这里是那份逻辑的
-// 唯一 async 版本；同步版本在其余 dbTxSync 调用方迁完之前保留。调用方在
+// 唯一一份；同步版本已删除。调用方在
 // `DatabaseSession.transaction` 体内传 `tx`；同任务的并发准入由 CAS（active intent 检查 +
 // lineage 复核）与调用方的聚合根行锁共同保证。
 

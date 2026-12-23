@@ -1,6 +1,5 @@
-import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
-import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type { ExecutionContractParticipant } from '@/modules/execution-contract/public/types'
 import type { EventCenterParticipant } from '@/modules/event-center/public/participants'
 import {
@@ -74,7 +73,6 @@ import type { EmployeeCaseProjectionDocument } from './application/ports/caseRun
 import type {
   DigitalEmployeeModule,
   DigitalEmployeeModuleWithRuntime,
-  DigitalEmployeeQueries,
   ExecutionPolicyView,
   JobTemplateView,
   ToolRegistrationView,
@@ -85,27 +83,19 @@ import type { DigitalEmployeeMaintenanceCommands } from './public/commands'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from './infrastructure/integrationTriggerParticipant'
 
 export { createDigitalEmployeeIntegrationTriggerParticipantIn }
-/** RFC-359 W4-D1：两个 provider 共用一份；旧名保留为装配别名，bootstrap 收敛后删除。 */
-export const createPostgresqlDigitalEmployeeIntegrationTriggerParticipant =
-  createDigitalEmployeeIntegrationTriggerParticipantIn
 
 export { composeDigitalEmployeeTaskCatalogSource } from './application/adapters/task-catalog-adapter'
 export { runDigitalEmployeeOsCycle } from './application/osWorker'
 export { composeDigitalEmployeeAgentTemplateCatalogParticipant } from './composition/agentTemplateCatalog'
 // RFC-370 M2: hosted employee program / input content (CrewStation objects).
 export { composeCrewStationEmployeeContent } from './infrastructure/crewstation/crewstationContent'
-export type {
-  DigitalEmployeeMigrationStatus,
-  DigitalEmployeeWriterCutoverOperations,
-  DigitalEmployeeWriterState,
-  DigitalEmployeeWriterInstallation,
-} from './composition/writerCutover'
+export type { DigitalEmployeeWriterInstallation } from './composition/writerCutover'
 export { createFileEmployeeInputArtifactStore as createEmployeeInputArtifactStore } from './infrastructure/local/fileEmployeeInputArtifactStore'
 /**
  * RFC-436: the route-facing handle lives in `application/ports`; bootstrap
  * keeps reaching it through this composition entry.
  */
-export type { DigitalEmployeeModule, DigitalEmployeeModuleWithRuntime, DigitalEmployeeQueries }
+export type { DigitalEmployeeModuleWithRuntime }
 /**
  * RFC-436: this module's HTTP binding and the case authorization it shares
  * with development-automation's case-scoped routes; bootstrap mounts the
@@ -145,17 +135,10 @@ export function composeDigitalEmployeeWriterCutoverFor(
   )
 }
 
-/** RFC-349 期的 PostgreSQL 入口名，与中立入口同一实现。 */
-export const composeDigitalEmployeeWriterCutover = composeDigitalEmployeeWriterCutoverFor
-
-/** Bootstrap projection owned by Digital Employee; consumers never read its tables directly. */
-export async function readPersistedDigitalEmployeeTypePackageDescriptorJsons(
-  db: PersistenceDb,
-): Promise<readonly string[]> {
-  return await createDigitalEmployeeAuthoringPersistence(db).listTypePackageDescriptorJsons()
-}
-
-/** Bootstrap consumes this provider-neutral async projection, never a database handle. */
+/**
+ * Bootstrap projection owned by Digital Employee: bootstrap consumes this provider-neutral async projection, never a
+ * database handle, and never reads the context's tables.
+ */
 export interface DigitalEmployeeBootstrapReads {
   listTypePackageDescriptorJsons(): Promise<readonly string[]>
 }
@@ -169,21 +152,6 @@ export function composeDigitalEmployeeBootstrapReadsFor(
     listTypePackageDescriptorJsons: () => authoring.listTypePackageDescriptorJsons(),
   })
 }
-
-/**
- * Owner composition for the integration-trigger snapshot participant.
- *
- * Persistence closures stay inside the Digital Employee owner. Resource Catalog
- * receives only the branded, data-only participant and therefore cannot import
- * employee tables, authoring stores, or schema-shaped rows.
- */
-export function composeDigitalEmployeeIntegrationTriggerParticipant(tx: PersistenceTx) {
-  return createDigitalEmployeeIntegrationTriggerParticipantIn(tx)
-}
-
-/** RFC-359 W4-D1：同步参与者已退役，async 与「默认」参与者是同一份；旧名保留为装配别名。 */
-export const composeAsyncDigitalEmployeeIntegrationTriggerParticipant =
-  composeDigitalEmployeeIntegrationTriggerParticipant
 
 type EmployeeTypeRuntimeCodec = EmployeeTypeContextCodec &
   EmployeeTypeReactionCodec &
@@ -252,13 +220,6 @@ export interface ComposeDigitalEmployeeOptions extends DigitalEmployeeCompositio
   readonly typePackageDriftPolicy?: 'reject' | 'draft-overlay'
 }
 
-export interface ComposePostgresqlDigitalEmployeeOptions extends DigitalEmployeeCompositionOptions {
-  readonly db: PostgresqlDatabaseClient
-  readonly writerCutover: ReturnType<typeof composeDigitalEmployeeWriterCutoverFor>
-  /** 与 SQLite 装配同一语义：Bun-dev 的类型包草稿覆盖只在显式要求时打开。 */
-  readonly typePackageDriftPolicy?: 'reject' | 'draft-overlay'
-}
-
 interface DigitalEmployeePersistenceBundle {
   readonly authoring: DigitalEmployeeAuthoringPersistence
   readonly runtime: RuntimeCasePersistence
@@ -288,34 +249,8 @@ export function createEmployeeReactionRoundQueries(
   return createReactionRoundQueries(db)
 }
 
-/**
- * RFC-348 —— intent 平台库存（`modules/intent/application/platformInventory.ts`）列出真实数字人行时读的
- * 授权面切片：类型包 / 工具 / 岗位模板 / 员工定义的只读 list。
- *
- * 同 DE-02：调用方只认这个装配工厂，不直接 import `infrastructure/sqliteAuthoringStore`
- * 或 `application/ports/authoringStore`（RFC-310 manifest 只放行 composition / public）。
- * 正解仍是 bootstrap 装配 `IntentPlatformInventory` 后注入，见 commons-debt.json 对应条目。
- */
-export type DigitalEmployeeAuthoringReads = Pick<
-  DigitalEmployeeAuthoringPersistence,
-  | 'listTypePackages'
-  | 'listTypePackageDescriptorJsons'
-  | 'listTools'
-  | 'listJobTemplates'
-  | 'listEmployeeDefinitions'
->
-
-export function createDigitalEmployeeAuthoringReads(
-  db: PersistenceDb,
-): DigitalEmployeeAuthoringReads {
-  return createDigitalEmployeeAuthoringPersistence(db)
-}
-
 // RFC-517: Intent's platform inventory participant (and its authorization face) lives in application.
-export {
-  composeDigitalEmployeePlatformInventoryParticipant,
-  type DigitalEmployeePlatformInventoryAccess,
-} from './application/platformInventoryParticipant'
+export { composeDigitalEmployeePlatformInventoryParticipant } from './application/platformInventoryParticipant'
 
 function runtimePackageOf(
   registration: EmployeeTypePackageRegistration,

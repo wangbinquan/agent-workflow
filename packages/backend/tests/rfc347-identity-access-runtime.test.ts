@@ -112,8 +112,7 @@ describe('RFC-347 direct authority runtime', () => {
       'foreign-direct-request-authority',
     )
 
-    // Production runtime objects do not carry the plain-principal/raw-presence
-    // fixture faces.  Their explicit test peer is composeIdentityAccess().
+    // Production runtime objects do not carry a plain-principal or raw-presence face.
     expect('fromAuthenticatedPrincipal' in runtime.contexts).toBe(false)
     expect('delegatedContexts' in runtime).toBe(false)
     expect('trackUserPresence' in runtime).toBe(false)
@@ -126,7 +125,7 @@ describe('RFC-347 direct authority runtime', () => {
       )
       // @ts-expect-error direct admission accepts only an inbound-adapter credential brand
       productionRuntime.directAuthority.fromSession({ userId: 'x' })
-      // @ts-expect-error raw presence tracker is an explicit fixture-only face
+      // @ts-expect-error the raw presence tracker stays inside the runtime
       void productionRuntime.trackUserPresence
     }
     void compileOnlyProductionSurface
@@ -266,9 +265,6 @@ describe('RFC-347 delegated and presence participants', () => {
 
 describe('RFC-347 exact production source locks', () => {
   test('runtime composition has one explicit root family and no ambient/WS cycle', () => {
-    expect(callPaths('composeIdentityAccess(')).toEqual([
-      'src/modules/identity-access/composition.ts',
-    ])
     // RFC-427: the CLI command assembly moved from main.ts to bootstrap/commandBootstraps.ts.
     expect(callPaths('createIdentityAccessRuntime(')).toEqual([
       'src/bootstrap/commandBootstraps.ts',
@@ -312,7 +308,7 @@ describe('RFC-347 exact production source locks', () => {
     expect(transport.length).toBeGreaterThanOrEqual(6)
     for (const file of transport) {
       expect(file.source).not.toContain('identity-access/composition')
-      expect(file.source).not.toContain('composeIdentityAccess(')
+      expect(file.source).not.toContain('createIdentityAccessRuntime(')
     }
   })
 

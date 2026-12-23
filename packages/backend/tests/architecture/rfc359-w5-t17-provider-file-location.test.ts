@@ -94,10 +94,9 @@ export const PROVIDER_NAMED_FILE_DEBT: readonly string[] = [
   // │       `PersistenceDb`。
   // │     **改名不在本刀**：会牵动 5–7 份 architecture ledger，波尾单独一刀做。
   // │
-  // │  ③ **机制本质不同（不该合，只该有对拍）—— 3 条**
-  // │     · `sqliteAclReadRepository.ts` —— 七个 async 读**已经是 `export … from
-  // │       './aclReadRepository'`**（W8 做的），结构上不可能漂；留下的五个 `*InTx` 吃 `DbTxSync`，
-  // │       PG 上没有这个形态。**它不是分叉，只是落位债。**
+  // │  ③ **机制本质不同（不该合，只该有对拍）—— 2 条**
+  // │     · `sqliteAclReadRepository.ts` **已销账**（RFC-735）：余下的一处转出与五个 `*InTx` 都没有生产读者，
+  // │       整个文件删掉。
   // │     · `sqliteResourcePackageMaintenance.ts` / `postgresqlResourcePackageMaintenance.ts` ——
   // │       两套互不认识的落盘工件 JSON（sqlite 的 `{staged:{…}}` vs PG 的扁平 + receipt 复核），
   // │       合一要数据迁移。已由 `rfc359-w5-artifact-format-portability.test.ts` 12 格矩阵 +
@@ -108,15 +107,14 @@ export const PROVIDER_NAMED_FILE_DEBT: readonly string[] = [
   // │
   // │  ④ **死代码 —— 已在本刀清掉 1 处**：`infrastructure/postgresql/repositorySupport.ts` 的
   // │     `runPostgresqlResourceCatalogTransaction`（零生产调用方）。它同时占着 W5-T18 与 W5-T20
-  // │     两本账本各一行，随删除一并销账。另有 `sqliteResourceGrantRepository.ts` 的
-  // │     `listResourceGrantUserIds` / `listResourceGrants` 也是零调用方，但退役会改动
-  // │     `rfc349-provider-cutover.test.ts` 的导出账本（并发刀正在改那份），留给下一刀。
+  // │     两本账本各一行，随删除一并销账。`sqliteResourceGrantRepository.ts` 里零调用方的读法由 RFC-735 删掉，
+  // │     只剩 ② 那一个。
   // └─
   'modules/resource-catalog/composition/postgresqlResourcePackageCatalog.ts',
   'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationArms.ts',
   'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
   'modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance.ts',
-  'modules/resource-catalog/infrastructure/sqliteAclReadRepository.ts',
+
   'modules/resource-catalog/infrastructure/sqliteResourceGrantRepository.ts',
   // RFC-716 (W9-E second batch): the backup use case left platform — the SQLite snapshot (`createBackup`'s VACUUM INTO +
   // logical export, `platform/persistence/sqlite/systemProviderBackup.ts`) became `local/sqliteBackupSnapshot.ts`, the
@@ -156,11 +154,9 @@ export const PROVIDER_NAMED_FILE_DEBT: readonly string[] = [
 
 /**
  * 还落在 `platform/persistence/` 之外的 provider 命名**目录**（相对 `src`），按路径字典序。只降不升。
- * 这些目录里的文件自己不带 provider 前缀，逃得过上面那条账本，分叉却是同一种。
+ * 这些目录里的文件自己不带 provider 前缀，逃得过上面那条账本，分叉却是同一种。最后一个随 RFC-735 清空。
  */
-export const PROVIDER_NAMED_DIRECTORY_DEBT: readonly string[] = [
-  'modules/resource-catalog/infrastructure/postgresql',
-]
+export const PROVIDER_NAMED_DIRECTORY_DEBT: readonly string[] = []
 
 type Entry = { readonly rel: string; readonly isDirectory: boolean }
 

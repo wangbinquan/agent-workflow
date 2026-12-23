@@ -9,14 +9,7 @@
 import { runGit } from '@/platform/execution/local/gitProcess'
 import type { GitCapabilities, GitSemver } from '@/platform/contracts/gitVersion'
 import { capabilitiesFromVersion, parseGitVersion } from '@/platform/contracts/gitVersion'
-export type { GitCapabilities, GitSemver } from '@/platform/contracts/gitVersion'
-export {
-  capabilitiesFromVersion,
-  gitVersionAtLeast,
-  MIN_GIT_VERSION,
-  mergeTreeGateError,
-  parseGitVersion,
-} from '@/platform/contracts/gitVersion'
+export { MIN_GIT_VERSION, mergeTreeGateError } from '@/platform/contracts/gitVersion'
 
 let cached: GitCapabilities | null = null
 

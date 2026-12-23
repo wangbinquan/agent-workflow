@@ -23,7 +23,6 @@ import {
 } from '@/modules/task-execution/application/nodeRunPrompt'
 import {
   requirePortArtifactContentEffects,
-  requirePortArtifactOperations,
   requirePortArtifactReader,
 } from '@/modules/task-execution/application/portArtifacts'
 import { requirePortOutputValidationContent } from '@/modules/task-execution/application/portOutputValidation'
@@ -57,7 +56,6 @@ const root = (name: string) => `${TE}/composition/${name}`
 /** design §3: every listed name with the one file that declares it. */
 const LISTED: readonly (readonly [string, string])[] = [
   [ARTIFACTS, 'requirePortArtifactContentEffects'],
-  [ARTIFACTS, 'requirePortArtifactOperations'],
   [ARTIFACTS, 'requirePortArtifactReader'],
   [DELETION, 'requireTaskDeletionContentEffects'],
   [DELETION, 'requireTaskDeletionEffects'],
@@ -84,7 +82,8 @@ const NEW_FILES: Readonly<Record<string, readonly string[]>> = {
   ],
 }
 const LOCATIONS = [ARTIFACTS, DELETION, PROMPTS, OUTPUT, RUNS, LAUNCH, RUN_PORTS]
-/** design D3: each composition file's offered names (unchanged), its control flow and its edges to the new locations. */
+/** design D3: each composition file's offered names (as before the move, less the second names nobody took there: RFC-735),
+ * its control flow and its edges to the new locations. */
 const ROOTS: Readonly<
   Record<
     string,
@@ -97,55 +96,32 @@ const ROOTS: Readonly<
 > = {
   [root('portArtifacts')]: {
     offers: [
-      'archivePortArtifacts',
       'composePortArtifactOperations',
-      'readPortArtifact',
       'createFilePortArtifactContent',
-      'requirePortArtifactContentEffects',
-      'requirePortArtifactOperations',
       'selectPortArtifactReader',
     ],
     shapes: [],
     takes: [
       // RFC-526: `selectPortArtifactOperations` is gone (its check now runs where the selection is used).
-      `import ${ARTIFACTS}: archivePortArtifactPolicy, readPortArtifactPolicy, requirePortArtifactContentEffects, requirePortArtifactReader, runNativePortArtifactPolicy, runPortArtifactPolicy`,
-      `export ${ARTIFACTS}: requirePortArtifactContentEffects, requirePortArtifactOperations`,
+      `import ${ARTIFACTS}: archivePortArtifactPolicy, readPortArtifactPolicy, requirePortArtifactContentEffects, requirePortArtifactReader, runPortArtifactPolicy`,
     ],
   },
   [root('taskDeletionEffects')]: {
-    offers: ['composeLocalTaskDeletionEffects', 'requireTaskDeletionContentEffects'],
+    offers: ['composeLocalTaskDeletionEffects'],
     shapes: [],
     // RFC-526: `selectedTaskDeletionEffects` is gone; its consumers check with the application's `requireTaskDeletionEffects`.
-    takes: [`export ${DELETION}: requireTaskDeletionContentEffects`],
+    takes: [],
   },
   [root('nodeRunPrompts')]: {
-    offers: [
-      'PromptStorage',
-      'composeLocalNodeRunPromptOperations',
-      'composeNodeRunPromptOperations',
-      'createFileNodeRunPromptContent',
-      'nodeRunPromptRelPath',
-      'readNodeRunPrompt',
-      'requireNodeRunPromptContentEffects',
-      'requireNodeRunPromptOperations',
-      'storeNodeRunPrompt',
-    ],
+    offers: ['composeNodeRunPromptOperations', 'createFileNodeRunPromptContent'],
     shapes: [],
     takes: [
       // RFC-526: `selectNodeRunPromptOperations` is gone (its check now runs where the selection is used).
       `import ${PROMPTS}: readNodeRunPromptContent, requireNodeRunPromptContentEffects, storeNodeRunPromptContent`,
-      `export ${PROMPTS}: requireNodeRunPromptContentEffects, requireNodeRunPromptOperations`,
     ],
   },
   [root('portOutputValidation')]: {
-    offers: [
-      'NODE_VALIDATE_IO',
-      'composePortOutputContentValidation',
-      'createNativePortOutputValidationContent',
-      'resolveNativePortContentDetailed',
-      'resolvePortContent',
-      'resolvePortContentDetailed',
-    ],
+    offers: ['composePortOutputContentValidation'],
     shapes: [],
     takes: [
       `import ${OUTPUT}: bindPortOutputValidationEffects, portOutputValidationPolicy, requirePortOutputValidationContent`,
@@ -154,7 +130,6 @@ const ROOTS: Readonly<
   [root('taskRunSelection')]: {
     offers: [
       'TaskRunDriveBinding',
-      'TaskRunRootBinding',
       'TaskRunRootSelection',
       'bindTaskRunRootSelection',
       'taskRunBindingPending',
@@ -163,11 +138,11 @@ const ROOTS: Readonly<
     takes: [
       `import ${RUN_PORTS}: BoundTaskRunFamilies, TaskRunDriveBinding, TaskRunFamilyBinding, TaskRunRootBinding, TaskRunRootSelection`,
       `import ${RUNS}: requireTaskRunConfiguration, requireTaskRunRootSelection`,
-      `export ${RUN_PORTS}: TaskRunDriveBinding, TaskRunRootBinding, TaskRunRootSelection`,
+      `export ${RUN_PORTS}: TaskRunDriveBinding, TaskRunRootSelection`,
     ],
   },
   [root('launchConfiguration')]: {
-    offers: ['composeTaskLaunchConfiguration', 'createFileTaskLaunchConfigurationQueries'],
+    offers: ['composeTaskLaunchConfiguration'],
     // The local start reads the native options only for a local-sync selection (runtime, not a check).
     shapes: ['if'],
     takes: [
@@ -198,7 +173,6 @@ const CALLS: Readonly<Record<string, readonly [readonly string[], readonly strin
   requirePortArtifactContentEffects: [[`${root('portArtifacts')} x1`], ['content']],
   // RFC-526: the operations `select*` is gone and the reader selection only checks the given reader; the prompt and
   // deletion checks now run where task-execution's infrastructure receives its required selections.
-  requirePortArtifactOperations: [[], null],
   requirePortArtifactReader: [[`${root('portArtifacts')} x1`], ['selected']],
   requireTaskDeletionContentEffects: [
     [`${DELETION} x1`, `${TE}/infrastructure/taskDeleteRecovery x1`],
@@ -454,7 +428,7 @@ describe('RFC-510 ① 清单里的名字只在各自的位置声明', () => {
           )
           .map(corpusPath)
           .sort()
-      expect(LISTED).toHaveLength(15)
+      expect(LISTED).toHaveLength(14)
       for (const [location, name] of LISTED)
         expect([name, declaring(name)]).toEqual([name, [`packages/backend/src/${location}.ts`]])
     },
@@ -592,7 +566,7 @@ const ARTIFACT_EFFECTS = [
 ]
 
 describe('RFC-510 ④ 端口完整性核对', () => {
-  test('产物端口：内容收发 11 个方法、操作的 archive / read、只读读取器的 read，缺一就抛原文', () => {
+  test('产物端口：内容收发 11 个方法、只读读取器的 read，缺一就抛原文', () => {
     expect(() => requirePortArtifactContentEffects(methods(ARTIFACT_EFFECTS))).not.toThrow()
     for (const missing of ARTIFACT_EFFECTS) {
       const partial = methods(ARTIFACT_EFFECTS.filter((name) => name !== missing))
@@ -600,11 +574,6 @@ describe('RFC-510 ④ 端口完整性核对', () => {
         new TypeError('Port artifacts require a complete content effects receiver'),
       )
     }
-    for (const value of [null, 'x', methods(['archive'])])
-      expect(() => requirePortArtifactOperations(value)).toThrow(
-        new TypeError('Port artifacts require complete operations'),
-      )
-    expect(() => requirePortArtifactOperations(methods(['archive', 'read']))).not.toThrow()
     expect(() => requirePortArtifactReader(methods(['read']) as never)).not.toThrow()
     for (const value of [null, {}, { read: 'x' }])
       expect(() => requirePortArtifactReader(value as never)).toThrow(

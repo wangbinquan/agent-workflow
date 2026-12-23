@@ -68,7 +68,7 @@ import {
 import type { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
 import type { composeTaskExecutionCatalogSources } from '@/modules/task-execution/infrastructure/taskCatalogSources'
 import { createDatabaseTaskExecutionCatalogSourceFactory } from '@/modules/task-execution/infrastructure/taskCatalogSources'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { buildActor } from './helpers/auth/actor'
 import type { createTaskChildrenRead } from '@/modules/task-execution/infrastructure/taskChildrenRead'
 import type { createTaskOverviewQuery } from '@/modules/task-execution/infrastructure/taskOverviewQuery'

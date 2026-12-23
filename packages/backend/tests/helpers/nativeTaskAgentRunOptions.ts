@@ -94,7 +94,7 @@ import type { MemoryInjectionQueries } from '@/modules/memory/application/memory
 
 import type { TaskExecutionPersistence } from '@/modules/task-execution/application/ports/taskExecutionPersistence'
 
-import { type RuntimeSessionLeaseOperations } from '@/modules/task-execution/application/runtimeSessionLease'
+import type { RuntimeSessionLeaseOperations } from '@/modules/task-execution/application/ports/runtimeSessionLeaseOperations'
 
 // RFC-143 PR-4: SkillSource / ResolvedSkill moved to runtime/types.ts (drivers
 // type their skill inputs there); re-exported so scheduler/tests keep resolving.

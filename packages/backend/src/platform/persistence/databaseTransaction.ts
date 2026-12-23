@@ -242,8 +242,8 @@ function withFrame<T>(
     ...(frames.getStore() ?? []),
     { client, tx, afterCommit },
   ]
-  // 同时登记进 `sqlite/transactionScope`：`dbTxSync` 据此判断「有事务开着且我不在它的上下文里」，
-  // 把过渡期最危险的那个形态（旁观者写入被静默卷入并回滚）变成一条明确的错误。
+  // 同时登记进 `sqlite/transactionScope`：SQLite 客户端的语句守卫（`guardForeignStatements`）据此判断
+  // 「有事务开着且我不在它的上下文里」，把旁观者写入被静默卷入并回滚的形态变成一条明确的错误。
   return runInExplicitTransactionScope(client, async () => await frames.run(next, run))
 }
 
@@ -324,7 +324,7 @@ export function createSqliteDatabaseSession(db: DbClient): DatabaseSession {
       )
     } finally {
       release()
-      // 与 dbTxSync 同一个观测点（RFC-311 的事务时长守卫读它），迁过来的事务不能从指标里消失。
+      // RFC-338：维护 Worker 的事务时长指标读这个观测点；每一笔 SQLite 写事务都必须经过它。
       observeDbTransaction(db, lockHeldMs)
       // RFC-633 D8：提交之后、租约释放之后、在调用方的 async 上下文里（帧已不在）执行。
       if (outcome.committed !== null) runAfterCommit(outcome.committed)
@@ -332,7 +332,7 @@ export function createSqliteDatabaseSession(db: DbClient): DatabaseSession {
   }
   // BEGIN IMMEDIATE 下整个库独占，已是最强隔离；serializable 与 transaction 是同一条路。
   // （写成同一个局部函数而不是 `this.transaction(...)` 自调：S-10 / RFC-317 T37 守卫按词法扫
-  // `.transaction(`，自调会被误记成一处绕过 dbTxSync 的裸 drizzle 事务。）
+  // `.transaction(`，自调会被误记成一处裸 drizzle 事务。）
   return Object.freeze({
     engine: engineForHandle(db),
     tables: databaseHandleContext(db).tables,

@@ -314,7 +314,7 @@ describe('RFC-349 provider cutover', () => {
       'packages/backend/src/services/orders.ts',
       [
         "import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'",
-        "export { dbTxSync } from '@/platform/persistence/sqlite/txSync'",
+        "export { nativeTransactionSync } from '@/platform/persistence/sqlite/txSync'",
         "const dialect = await import('drizzle-orm/pg-core')",
         "const sqlite = require('bun:sqlite')",
       ].join('\n'),

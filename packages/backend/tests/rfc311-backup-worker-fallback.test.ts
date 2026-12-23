@@ -16,7 +16,8 @@ import { join, resolve } from 'node:path'
 
 import { vacuumIntoOffThread } from '../src/platform/persistence/sqlite/systemProviderBackup'
 import { createFileSnapshotTracker } from '../src/platform/persistence/fileSnapshots'
-import { runWalCheckpointTick } from '../src/platform/background/providerBackupScheduler'
+import { startCheckpointBeat } from './helpers/maintenanceCheckpointBeat'
+import { withScopedSpy } from './helpers/scopedSpy'
 
 describe('RFC-311 P0-1 — off-thread backup vacuum', () => {
   test('the compile step lists the worker as its own entrypoint', () => {
@@ -96,23 +97,27 @@ describe('RFC-311 P0-1 — off-thread backup vacuum', () => {
 
 // 实现门 P0-2:备份的只读快照期间,checkpoint(TRUNCATE) 会阻塞满 busy_timeout
 // (实测 5310ms)并冻结整个同步主连接——正是 §6.6 要消灭的那件事。快照期间必须跳过。
+// RFC-735:跳不跳由维护服务的那一拍决定,这里驱动它。
 describe('RFC-311 P0-2 — checkpoint yields to an in-flight snapshot', () => {
   test('the tick skips while a DB snapshot holds a reader, and resumes after', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'aw-ckpt-'))
     const dbPath = join(dir, 'src.sqlite')
     const raw = new Database(dbPath)
     raw.exec('PRAGMA journal_mode = WAL; CREATE TABLE t (id INTEGER PRIMARY KEY);')
-    const db = { $client: raw } as unknown as Parameters<typeof runWalCheckpointTick>[0]
     // RFC-539: the snapshot and the checkpoint share the database's tracker (a raw connection: a tracker of its own).
     const snapshots = createFileSnapshotTracker()
+    const checkpoints = await withScopedSpy((spies) =>
+      startCheckpointBeat(snapshots.inFlight, spies),
+    )
 
-    expect(runWalCheckpointTick(db, snapshots)).toBe('checkpointed')
+    expect(await checkpoints.look()).toBe('queued')
     const slow = vacuumIntoOffThread(raw, dbPath, join(dir, 'copy.sqlite'), snapshots)
     expect(snapshots.inFlight()).toBe(true)
-    expect(runWalCheckpointTick(db, snapshots)).toBe('skipped-snapshot')
+    expect(await checkpoints.look()).toBe('skipped')
     await slow
     expect(snapshots.inFlight()).toBe(false)
-    expect(runWalCheckpointTick(db, snapshots)).toBe('checkpointed')
+    expect(await checkpoints.look()).toBe('queued')
+    await checkpoints.stop()
     raw.close()
   })
 })

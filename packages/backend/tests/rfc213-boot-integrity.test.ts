@@ -22,6 +22,11 @@ import { ulid } from 'ulid'
 import { openDb } from './helpers/sqliteDatabase'
 import { DbCorruptionError, type DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { quickCheckDbFile } from '../src/platform/persistence/sqlite/integrity'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
+import { checkConfiguredDatabase } from '@/modules/system-operations/infrastructure/local/doctorDiagnostics'
+import { composeSystemOperationsTaskPorts } from '@/modules/task-execution/composition'
+import { publishLiveSqlitePointer } from './helpers/restoreLiveHome'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
 
@@ -141,15 +146,27 @@ describe('RFC-213 doctor DB-integrity check (AC-10, read-only)', () => {
     const dbPath = join(home, 'db.sqlite')
     const rootPage = await seedManyPages(dbPath)
 
-    const { checkDbIntegrity } =
-      await import('../src/modules/system-operations/infrastructure/local/doctorDiagnostics')
-    const healthy = checkDbIntegrity()
+    // A booted home: the doctor follows the pointer to the installed file.
+    publishLiveSqlitePointer(home, dbPath)
+    const databaseCheck = async () => {
+      const checks = await checkConfiguredDatabase(
+        getLogicalSchemaContract(),
+        persistenceSchemaBinding,
+        composeSystemOperationsTaskPorts(),
+        { listSealedUrls: listSealedRepositoryUrls },
+      )
+      return checks.find((check) => check.name === 'database provider')!
+    }
+
+    const healthy = await databaseCheck()
+    expect(healthy.message).toContain('sqlite-quick-check=ok')
     expect(healthy.ok).toBe(true)
 
     const bytes = corruptBtreeRootPage(dbPath, rootPage)
-    const corrupt = checkDbIntegrity()
+    const corrupt = await databaseCheck()
     expect(corrupt.ok).toBe(false)
-    expect(corrupt.message).toContain('restore')
+    expect(corrupt.message).not.toContain('sqlite-quick-check=ok')
+    expect(corrupt.message).toContain('agent-workflow restore')
     // The check must NOT have repaired/rewritten the file (read-only).
     expect(readFileSync(dbPath)).toEqual(bytes)
   })

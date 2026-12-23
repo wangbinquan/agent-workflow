@@ -10,8 +10,6 @@ import type { WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskRepositoryCheckpoint } from '../../domain/taskCheckpoint'
 import type { TaskInsightNodeIntent } from '../../domain/taskNodeIntents'
 
-export type { TaskInsightNodeIntent }
-
 /** RFC-726: references branded where the rows are read, in their stored spelling (`''` is unbound). */
 export interface TaskInsightRepository {
   readonly mountPath: string

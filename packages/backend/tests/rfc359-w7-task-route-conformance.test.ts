@@ -42,7 +42,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -1102,7 +1102,7 @@ describeEachProvider('rfc359-w7 task route · B 段实测分叉', (harness) => {
   })
 
   // **账已销**（RFC-359 AC-1，plan §5hn 之后的盘点第 3 刀）：`get` 两个引擎共用
-  // `loadTaskProjection` 之后，行投影的严格度也只剩一档。原来的分叉是：PG 走
+  // `loadTask` 之后，行投影的严格度也只剩一档。原来的分叉是：PG 走
   // `TaskSchema.parse`，枚举外的 `space_kind` 让整条详情 500；SQLite 走 `rowToTask`
   // 不解析，原样上线。epoch-2 将合法枚举纳入库级 CHECK；写入拒绝且原投影保持不变。
   // 这条从 B 段（实测分叉）变成了相等断言，留在这里作为「不许再分家」的锁。

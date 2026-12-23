@@ -9,7 +9,7 @@ import type { TaskOperationsPage } from '@agent-workflow/shared'
 
 import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/database'
 import { taskListViewerOf } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
 import type {

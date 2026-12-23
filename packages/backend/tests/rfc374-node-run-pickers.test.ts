@@ -42,15 +42,13 @@ import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { createBoundMcpOperationHandles } from '@/platform/mcp/operationClient'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import { ALL_TOOLS, toolNamed } from './helpers/mcpToolSurface'
-import {
-  composeDatabaseDigitalEmployeeExecutionPorts,
-  composeDigitalEmployeeExecutionCore,
-} from '@/modules/task-execution/composition/digitalEmployeeExecution'
+import { composeDatabaseDigitalEmployeeExecutionPorts } from '@/modules/task-execution/composition/digitalEmployeeExecution'
 import {
   DIGITAL_EMPLOYEE_PLAN_AGENT_NODE_ID,
   DIGITAL_EMPLOYEE_PLAN_PROMPT_KEY,
   DIGITAL_EMPLOYEE_RESULT_PORT,
 } from '@/modules/task-execution/domain/digitalEmployeeHost'
+import { digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { deriveFrontier } from './helpers/frontierSelection'
 import { isTargetNodeConsumed } from '@/modules/collaboration/application/clarify/rerunLedger'
@@ -414,7 +412,7 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
         content: '{}',
       },
     ])
-    const core = composeDigitalEmployeeExecutionCore({
+    const execution = digitalEmployeeExecution(db, {
       programs: createFileProgramToolSource('/tmp/rfc374'),
       ...composeDatabaseDigitalEmployeeExecutionPorts(db),
       ...composeDigitalEmployeeTestTasks(
@@ -429,9 +427,9 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
       workflows: null as never,
       executionContracts: null as never,
     })
-    expect((await core.inspect(taskId)).kind).toBe('completed')
+    expect((await execution.inspect(taskId)).kind).toBe('completed')
     await mintSequenceRun(db, taskId, { id: '0', nodeId: DIGITAL_EMPLOYEE_PLAN_AGENT_NODE_ID })
-    expect(await core.inspect(taskId)).toMatchObject({
+    expect(await execution.inspect(taskId)).toMatchObject({
       kind: 'failed',
       errorCode: 'implementation-plan-path-mismatch',
     })

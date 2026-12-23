@@ -197,90 +197,12 @@ export function createPollingDaemonRuntimeHandleFactory(
   })
 }
 
-export interface PausableDaemonRuntimeServiceBindingsInput {
+export interface LazyPausableDaemonRuntimeServiceBindingsInput {
   readonly runtimeId: string
   readonly closeParticipantId: string
-  readonly service: PausableDaemonRuntimeService
-}
-
-export interface LazyPausableDaemonRuntimeServiceBindingsInput extends Omit<
-  PausableDaemonRuntimeServiceBindingsInput,
-  'service'
-> {
   /** Bind/start the provider-owned service on the first session resume only. */
   readonly start: () => MaybePromise<void>
   readonly service: PausableDaemonRuntimeService
-}
-
-/**
- * Freeze an already-composed service, then bind each provider-session resume
- * to a fresh terminal handle. A failed pause or final stop is retryable; a
- * successful final stop is never repeated.
- */
-export async function createPausableDaemonRuntimeServiceBindings(
-  input: PausableDaemonRuntimeServiceBindingsInput,
-): Promise<PausableDaemonRuntimeServiceBindings> {
-  await input.service.pause()
-
-  const runtimeFactory: DaemonProviderRuntimeHandleFactory = Object.freeze({
-    id: input.runtimeId,
-    async start() {
-      await input.service.resume()
-      let pausePromise: Promise<void> | null = null
-
-      const handle: DaemonProviderRuntimeHandle = {
-        stop(reason?: 'provider-switch' | 'daemon-shutdown') {
-          if (pausePromise !== null) return pausePromise
-
-          const attempt = invokeAsPromise(() => input.service.pause(reason))
-          pausePromise = attempt
-          void attempt.then(
-            () => undefined,
-            () => {
-              if (pausePromise === attempt) pausePromise = null
-            },
-          )
-          return attempt
-        },
-        drain() {
-          if (pausePromise === null) {
-            return Promise.reject(
-              new DaemonProviderRuntimeHandleAdapterError(
-                'daemon-provider-runtime-handle-drain-before-stop',
-                `daemon provider runtime handle ${input.runtimeId} cannot drain before stop`,
-              ),
-            )
-          }
-          return pausePromise
-        },
-      }
-      return Object.freeze(handle)
-    },
-  })
-
-  let stopped = false
-  let stopPromise: Promise<void> | null = null
-  const closeParticipant: DaemonProviderCloseParticipant = Object.freeze({
-    id: input.closeParticipantId,
-    close() {
-      if (stopped) return Promise.resolve()
-      if (stopPromise !== null) return stopPromise
-
-      const attempt = invokeAsPromise(() => input.service.stop())
-      stopPromise = attempt
-      void attempt.then(
-        () => {
-          stopped = true
-        },
-        () => {
-          if (stopPromise === attempt) stopPromise = null
-        },
-      )
-      return attempt
-    },
-  })
-
-  return Object.freeze({ runtimeFactory, closeParticipant })
 }
 
 /**
@@ -288,7 +210,9 @@ export async function createPausableDaemonRuntimeServiceBindings(
  * first `start` binds runtime dependencies and admits work.  The provider
  * session factory can therefore return a genuinely frozen candidate: the
  * first controller resume calls `start`, later rollbacks call `resume`, and
- * final close is the only terminal `stop`.
+ * final close is the only terminal `stop`.  Each resume is bound to a fresh
+ * terminal handle. A failed pause or final stop is retryable; a successful
+ * final stop is never repeated.
  */
 export function createLazyPausableDaemonRuntimeServiceBindings(
   input: LazyPausableDaemonRuntimeServiceBindingsInput,

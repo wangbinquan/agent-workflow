@@ -2,9 +2,9 @@
 //
 // 台账行由 MR facts 采集入账（store.upsertFeedbackObservation，唯一键含
 // thread revision 与 head——webhook 重放/重复采集不重复起 action）；这里只做
-// 三类纯判定：指纹（同内容跨采集稳定去重）、作者分类（self-marker 防自循环）、
-// 可选集（policy 的 allowed/batch/latest-revision 语义）。bot/self 是否处理由
-// policy 决定，判定本身不做业务选择。
+// 两类纯判定：指纹（同内容跨采集稳定去重）与可选集（policy 的 allowed/batch/
+// latest-revision 语义）。作者分类随观察而来（integration 的 mrFacts 采集时判定）；
+// bot/self 是否处理由 policy 决定，判定本身不做业务选择。
 
 import { sha256Hex } from '@/platform/contracts/hash'
 
@@ -24,9 +24,6 @@ export interface FeedbackLedgerRow {
   readonly updatedAt: number
 }
 
-/** 平台自身评论的隐形标记前缀（reply effect 写入，分类器识别防循环）。 */
-export const FEEDBACK_SELF_MARKER_PREFIX = '<!-- aw-self:'
-
 /**
  * 观察指纹：thread/revision/head + 正文 digest 的稳定组合。同一 (thread,
  * revision, head) 的重复采集恒同指纹；正文被平台外编辑产生新 revision，
@@ -41,28 +38,6 @@ export function feedbackFingerprint(input: {
   return sha256Hex(
     `${input.threadRef}\u0000${input.revision}\u0000${input.headSha}\u0000${input.bodyDigest}`,
   )
-}
-
-/**
- * 作者三分类（closed）：正文带本平台 self-marker（`<!-- aw-self:<marker> -->`）
- * ⇒ self（防自循环，§10.2「默认忽略自身 marker」）；用户名以 `[bot]` 结尾或
- * 含 `-bot` 后缀段 ⇒ bot；其余 human。marker 命中要求逐字（不同 mission 的
- * marker 不互认——平台多实例共库时不误吞别家评论）。
- */
-export function classifyFeedbackAuthor(input: {
-  readonly body: string
-  readonly authorUsername: string
-  readonly selfMarker: string
-}): 'human' | 'bot' | 'self' {
-  if (
-    input.selfMarker.length > 0 &&
-    input.body.includes(`${FEEDBACK_SELF_MARKER_PREFIX}${input.selfMarker}`)
-  ) {
-    return 'self'
-  }
-  const name = input.authorUsername.toLowerCase()
-  if (name.endsWith('[bot]') || name.endsWith('-bot') || name.includes('-bot-')) return 'bot'
-  return 'human'
 }
 
 /**
@@ -95,15 +70,4 @@ export function selectableFeedback(
     )
     .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .slice(0, policy.batchLimit)
-}
-
-/**
- * `mr.feedback.apply` 的输入闭集素材：validator 经 manifest.feedbackSnapshot
- * 的 (threadRef, revision) 双射对拍（PR-4 已实现），launch 编排把选中行投影成
- * snapshot items（snapshotRef 由编排侧给内容寻址 ref）。
- */
-export function feedbackClosedRefs(
-  selected: readonly FeedbackLedgerRow[],
-): readonly { readonly threadRef: string; readonly revision: string }[] {
-  return selected.map((row) => ({ threadRef: row.threadRef, revision: row.revision }))
 }

@@ -35,7 +35,6 @@ import {
 } from '@agent-workflow/shared'
 import { INTENT_NODE_TEACHING } from './nodeKinds'
 import { INTENT_PLATFORM_RESOURCE_MAP, platformOnlyResourceTypes } from './platformMap'
-import { renderPermissionGrammar } from './permissionGrammar'
 import { INTENT_RESOURCE_TEACHING } from './resourceTypes'
 import type { IntentNodeAvailability, KeysOf } from './types'
 import {
@@ -45,8 +44,6 @@ import {
   WORKFLOW_INPUT_TEACHING,
   WORKFLOW_OUTPUT_TEACHING,
 } from './workflowParts'
-
-export { renderPermissionGrammar }
 
 /**
  * RFC-253 / RFC-269 — whether the session initiator may author the two
@@ -145,41 +142,6 @@ export function collectFieldNotes(nested: LooseNested): string[] {
       if (field.note !== undefined) out.push(field.note)
       if (field.mistake !== undefined) out.push(field.mistake)
       if (field.nested !== undefined) visitNested(field.nested)
-    }
-  }
-  const visitNested = (n: LooseNested): void => {
-    if (isVariants(n)) for (const variant of Object.values(n.variants)) visit(variant)
-    else visit(n)
-  }
-  visitNested(nested)
-  return out
-}
-
-/** Every non-omitted field NAME, including nested / variant sub-tables. */
-export function collectFieldNames(nested: LooseNested): string[] {
-  const out: string[] = []
-  const visit = (fields: LooseFields): void => {
-    for (const [name, field] of Object.entries(fields)) {
-      if (isOmitted(field)) continue
-      out.push(name)
-      if (field.nested !== undefined) visitNested(field.nested)
-    }
-  }
-  const visitNested = (n: LooseNested): void => {
-    if (isVariants(n)) for (const variant of Object.values(n.variants)) visit(variant)
-    else visit(n)
-  }
-  visitNested(nested)
-  return out
-}
-
-/** Every omitted field NAME (top level and nested). */
-export function collectOmittedFieldNames(nested: LooseNested): string[] {
-  const out: string[] = []
-  const visit = (fields: LooseFields): void => {
-    for (const [name, field] of Object.entries(fields)) {
-      if (isOmitted(field)) out.push(name)
-      else if (field.nested !== undefined) visitNested(field.nested)
     }
   }
   const visitNested = (n: LooseNested): void => {

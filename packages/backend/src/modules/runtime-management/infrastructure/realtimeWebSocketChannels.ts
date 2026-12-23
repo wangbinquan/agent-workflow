@@ -115,10 +115,6 @@ type RealtimeChannelCatalog = {
   }
 }
 
-/** RFC-671: the channel kinds (path match order) and their path parameters — the catalog's, for fixtures and the table. */
-export type RealtimeChannelKind = keyof RealtimeChannelCatalog
-export type RealtimeChannelParams = RealtimeChannelCatalog[RealtimeChannelKind]['params']
-
 /** The table this context hands bootstrap: typed by identity-access's principal and opaque authority. */
 export type RealtimeWebSocketChannelTable = WsChannelTable<
   Actor,

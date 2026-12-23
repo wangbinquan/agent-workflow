@@ -71,7 +71,7 @@ import {
 import { validateWorkflowDef } from '@/modules/resource-catalog/domain/workflowValidator'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
 import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { eq } from 'drizzle-orm'
 import { join } from 'node:path'
 import {
@@ -105,10 +105,8 @@ import { loadAgentPersistenceRows } from '@/modules/resource-catalog/infrastruct
 import { mcpFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/mcpPersistence'
 import { createPluginRepository } from '@/modules/resource-catalog/infrastructure/pluginRepository'
 import { listSkills } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import {
-  DefaultTaskDriveCoordinator,
-  skipRepositoryPreparation,
-} from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+import { DefaultTaskDriveCoordinator } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+import { skipRepositoryPreparation } from './taskDriveTestApplication'
 import {
   resolveTaskDriveConfig,
   type TaskDriveCompletionMode,

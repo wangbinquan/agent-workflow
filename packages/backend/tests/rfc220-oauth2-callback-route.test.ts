@@ -25,7 +25,7 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { clearEndpointCaches } from '../src/modules/identity-access/infrastructure/oidc/endpoints'
+import { clearEndpointCachesForTests } from '../src/modules/identity-access/infrastructure/oidc/endpoints'
 import { setOidcDefaultRole } from './helpers/auth/loginPolicy'
 import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 // Nothing listens here — discovery probes fail with an instant connection
@@ -92,7 +92,7 @@ async function buildHarness(
   scope: ProviderHttpApplicationScope,
   overrides?: Record<string, unknown>,
 ): Promise<Harness> {
-  clearEndpointCaches()
+  clearEndpointCachesForTests()
   // RFC-698: no flow table to clear — each application `scope.open()` composes brings its own, and its start and
   // callback routes share it (this file is the route-level proof).
   const db = scope.harness.db

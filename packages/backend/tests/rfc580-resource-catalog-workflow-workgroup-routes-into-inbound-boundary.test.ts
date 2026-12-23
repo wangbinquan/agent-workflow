@@ -5,7 +5,7 @@
 // ① 三个旧路径不存在；`src` / `tests` / `scripts` 里没有任何说明符再解析到它们（判据带负对照）。
 // ② 三个绑定对模块的 import 只取本模块（别名只到本模块 public，相对路径只到本模块 application / domain / public）与登记过的别的模块 public
 //    （资源包路由：identity-access `public/participants`）；不取 `@/db` 与 `services/`（判据带负对照）。
-// ③ resource-catalog 的四个 public 文件不再导出这 22 个名字；两个新的 application 文件与 `domain/resourceKinds.ts` 声明了它们。
+// ③ resource-catalog 的四个 public 文件不再导出这 21 个名字；两个新的 application 文件声明了它们。
 // ④ `bootstrap/httpRoutes.ts` 从 composition 取三个挂载函数，不再取 `@/routes/` 下的这三个文件。
 //
 // 覆盖范围（C12）：① 覆盖 backend 的 `src`、`tests`、`scripts` 与仓库根 `scripts` 的全部 TS / MJS 文件；② 只读三个绑定；③ 只读四个 public 文件与
@@ -69,7 +69,6 @@ const RELOCATED: ReadonlyArray<readonly [string, string, readonly string[]]> = [
   [ROOM_CONTRACTS, `${RC}/public/operations`, ['WorkgroupTaskRoomModule']],
   [ROOM_CONTRACTS, `${RC}/public/commands`, ['WorkgroupTaskRoomCommands']],
   [ROOM_CONTRACTS, `${RC}/public/queries`, ['WorkgroupTaskRoomQueries']],
-  [`${RC}/domain/resourceKinds`, `${RC}/public/types`, ['PackageResourceKind']],
 ]
 
 /**
@@ -190,7 +189,7 @@ describe('RFC-580 —— 三个绑定离开 routes/', () => {
     expect(
       resolvedSpecifiers(
         join(BACKEND, 'tests', 'helpers', 'probe.ts'),
-        "import { resolveMentions } from '../../src/routes/workgroupTasks'\n",
+        "import { mountWorkgroupTaskRoutes } from '../../src/routes/workgroupTasks'\n",
       ).filter((target) => OLD.has(target)),
     ).toEqual(['routes/workgroupTasks'])
   })
@@ -220,13 +219,13 @@ describe('RFC-580 —— 绑定只取本模块与登记过的别的模块 public
         ['@/modules/identity-access/public/participants'],
         'modules/resource-catalog/inbound/http/probe.ts',
         "import type { WorkflowOperationDescriptors } from '../../application/workflows/operationContracts'\n" +
-          "import type { PackageResourceKind } from '../../domain/resourceKinds'\n" +
+          "import type { ResourceRef } from '../../domain/resourceRef'\n" +
           "import type { WorkflowQueries } from '@/modules/resource-catalog/public/queries'\n" +
           "import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'\n" +
           "import type { WorkgroupRouteTaskLaunchOperations } from '@/modules/task-execution/public/commands'\n" +
           "import { compose } from '@/modules/resource-catalog/composition'\n" +
           "import type { Store } from '../../infrastructure/workgroupRepository'\n" +
-          "import { listWorkflows } from '@/services/workflow'\n" +
+          "import { getWorkflow } from '@/services/workflow'\n" +
           "import { openDb } from '@/platform/persistence/sqlite/databaseClient'\n",
       ),
     ).toEqual([
@@ -240,7 +239,7 @@ describe('RFC-580 —— 绑定只取本模块与登记过的别的模块 public
 })
 
 describe('RFC-580 —— public 面、落位与装配根', () => {
-  test('四个 public 文件不再导出这 22 个名字，落位文件声明了它们', () => {
+  test('四个 public 文件不再导出这 21 个名字，落位文件声明了它们', () => {
     let listed = 0
     for (const [home, publicFile, names] of RELOCATED) {
       const offered = offeredNames(
@@ -255,7 +254,7 @@ describe('RFC-580 —— public 面、落位与装配根', () => {
         expect([home, name, declared.includes(name)]).toEqual([home, name, true])
       }
     }
-    expect(listed).toBe(22)
+    expect(listed).toBe(21)
   })
 
   test('负对照：转出、type 转出、带 type 修饰的转出与声明都会被认出', () => {
@@ -263,11 +262,11 @@ describe('RFC-580 —— public 面、落位与装配根', () => {
       offeredNames(
         'probe.ts',
         "export { type WorkgroupTaskRef } from '../application/workgroups/taskRoomContracts'\n" +
-          "export type { PackageResourceKind } from '../domain/resourceKinds'\n" +
+          "export type { ResourceRef } from '../domain/resourceRef'\n" +
           'export interface WorkflowOperationDescriptors { readonly list: unknown }\n' +
           'interface NotOffered { readonly id: string }\n',
       ),
-    ).toEqual(['PackageResourceKind', 'WorkflowOperationDescriptors', 'WorkgroupTaskRef'])
+    ).toEqual(['ResourceRef', 'WorkflowOperationDescriptors', 'WorkgroupTaskRef'])
   })
 
   test('bootstrap/httpRoutes.ts 从 composition 取三个挂载函数，不再取 @/routes/ 下的这三个文件', () => {

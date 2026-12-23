@@ -1,49 +1,10 @@
-import { createHash } from 'node:crypto'
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PLATFORM_WORKSPACE_DIR } from '@agent-workflow/shared'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import type { ActionWorkspaceEffects } from '../../application/ports/actionWorkspaceEffects'
 import { createFileAutomationWorkspaceEffectsFactory } from './fileAutomationWorkspaceEffects'
-
-/** 业务树 digest：排除 .git 与 .agent-workflow 的稳定内容 hash。 */
-export function businessTreeDigestOf(root: string): string {
-  const hash = createHash('sha256')
-  const files: string[] = []
-  const walk = (rel: string): void => {
-    const abs = rel === '' ? root : join(root, rel)
-    const st = lstatSync(abs)
-    if (st.isDirectory()) {
-      for (const name of readdirSync(abs).sort()) {
-        const childRel = rel === '' ? name : `${rel}/${name}`
-        if (childRel === '.git' || childRel === PLATFORM_WORKSPACE_DIR) continue
-        walk(childRel)
-      }
-      return
-    }
-    if (st.isFile()) files.push(rel)
-  }
-  walk('')
-  for (const rel of files.sort()) {
-    hash.update(`${rel}\n`)
-    hash.update(
-      createHash('sha256')
-        .update(readFileSync(join(root, rel)))
-        .digest('hex'),
-    )
-    hash.update('\n')
-  }
-  return hash.digest('hex')
-}
 
 /** 整树回退：废弃 workspace（含其父临时目录）。 */
 export function discardWorkspace(workspacePath: string): void {

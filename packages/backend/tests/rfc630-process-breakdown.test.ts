@@ -4,8 +4,9 @@
 // Locks the additivity the page promises (proposal AC-6): in every dimension the
 // rows add up to the scope's tokens and cost — platform calls included
 // under "everything" — a capability is the sum of its units and a type the sum of
-// its capabilities; the model rows split tokens and cost exactly while their call
-// counts overlap (`countsAdditive: false`); an active "only" filter makes the rows
+// its capabilities, its quantiles taken over all their units; the model rows split
+// tokens and cost exactly while their call counts overlap (`countsAdditive: false`);
+// an active "only" filter makes the rows
 // of other dimensions unclickable (`drill: false`) while type and capability rows
 // still change the position; RFC-633: every row is kept, the most costly first — no
 // row limit and no merged `rest` row any more (design §8.4); stages keep the
@@ -27,9 +28,7 @@ import {
   UNIT_MEASURES,
   addPlatformSamples,
   measuresOf,
-  mergedMeasuresOf,
   samplesOf,
-  unitMeasuresOf,
   type PlatformCallTotals,
   type PlatformCalls,
 } from '@/modules/run-observability/domain/process/measures'
@@ -37,7 +36,9 @@ import type {
   ProcessUnit,
   ProcessUnitFacts,
 } from '@/modules/run-observability/domain/process/model'
+import type { ProcessUnitNumbers } from '@/modules/run-observability/domain/process/unitSummary'
 import {
+  HOUR,
   MIN,
   NOW,
   RUNTIME,
@@ -190,6 +191,10 @@ function totals(): ObservationMeasures {
   return measuresOf(samples, UNIT_MEASURES)
 }
 
+/** The measures of whole runs of some units. */
+const measuresOfUnits = (units: readonly ProcessUnitNumbers[]) =>
+  measuresOf(samplesOf(units, UNIT_MEASURES), UNIT_MEASURES)
+
 /** RFC-633: the rows are every value of the dimension (there is no rest row any more). */
 const rowsAndRest = (dimension: ObservationDimension, over: Partial<BreakdownContext> = {}) =>
   breakdownOf(context(over), dimension).rows.map((row) => row.measures)
@@ -250,7 +255,7 @@ describe('RFC-630 breakdowns add up', () => {
     const row = (key: string) => breakdown.rows.find((item) => item.key === key)!
     const flowOne = units.filter((item) => item.facts.unit.subjectId === 'wf-1')
     const flowTwo = units.filter((item) => item.facts.unit.subjectId === 'wf-2')
-    expect(row('workflow:wf-1').measures).toEqual(unitMeasuresOf(flowOne))
+    expect(row('workflow:wf-1').measures).toEqual(measuresOfUnits(flowOne))
     expect(row('workflow:wf-1')).toMatchObject({
       label: 'Flow one',
       sub: 'workflow',
@@ -258,12 +263,36 @@ describe('RFC-630 breakdowns add up', () => {
       capability: { type: 'workflow', id: 'wf-1', name: 'Flow one', deleted: false },
     })
     const types = breakdownOf(context({ platform: null }), 'type')
-    expect(types.rows.find((item) => item.key === 'workflow')!.measures).toEqual(
-      mergedMeasuresOf(
-        [samplesOf(flowOne, UNIT_MEASURES), samplesOf(flowTwo, UNIT_MEASURES)],
-        UNIT_MEASURES,
-      ),
-    )
+    const workflows = types.rows.find((item) => item.key === 'workflow')!.measures
+    expect(workflows).toEqual(measuresOfUnits([...flowOne, ...flowTwo]))
+    // Its units, tokens and cost are those of its capabilities' rows, added up.
+    const flows = [row('workflow:wf-1').measures, row('workflow:wf-2').measures]
+    expect([workflows.units, observationTokenTotal(workflows.tokens), workflows.costNano]).toEqual([
+      flows.reduce((sum, measures) => sum + measures.units, 0),
+      tokenSum(flows),
+      costSum(flows),
+    ])
+  })
+
+  test("a type's quantiles are taken over all its units, not averaged over its capabilities", () => {
+    const flow = (id: string, subjectId: string, hours: number) =>
+      factsOf({
+        unit: unitOf({ id, taskId: id, subjectId, endedAt: hours * HOUR, autoMs: HOUR / 2 }),
+      })
+    const units = numbersOf([flow('a1', 'wf-1', 1), flow('a2', 'wf-1', 2), flow('b1', 'wf-2', 9)])
+    const leads = (dimension: ObservationDimension) =>
+      breakdownOf(context({ units, platform: null }), dimension).rows.map((item) => ({
+        key: item.key,
+        lead: item.measures.lead,
+      }))
+    // Lead times 1 h, 2 h | 9 h: the median of the three is 2 h (not the mean of 1 h and 9 h).
+    expect(leads('capability')).toMatchObject([
+      { key: 'workflow:wf-1', lead: { n: 2, p50: HOUR } },
+      { key: 'workflow:wf-2', lead: { n: 1, p50: 9 * HOUR } },
+    ])
+    expect(leads('type')).toMatchObject([
+      { key: 'workflow', lead: { n: 3, p50: 2 * HOUR, p90: 9 * HOUR } },
+    ])
   })
 
   test('platform calls are their own type, one capability per system kind, one row by origin', () => {
@@ -369,7 +398,7 @@ describe('RFC-630 breakdown rows', () => {
     // The cheapest ones, which RFC-630 merged, are the last rows.
     expect(breakdown.rows.slice(-5).map((row) => row.measures.costNano)).toEqual([5, 4, 3, 2, 1])
     const list = breakdown.rows.map((row) => row.measures)
-    expect(costSum(list)).toBe(unitMeasuresOf(many).costNano)
+    expect(costSum(list)).toBe(measuresOfUnits(many).costNano)
     expect(tokenSum(list)).toBe(RFC630_BREAKDOWN_ROWS + 5)
   })
 

@@ -46,7 +46,6 @@ const BUCKET_MS: Readonly<Record<ObservationBucket, number>> = {
 /** Calls that started before this many milliseconds ago are never "still running" (design §8.1). */
 export const LIVE_CALL_HORIZON_MS = 6 * 3_600_000
 
-export const raw = (text: string): SQL => sql.raw(text)
 export const joinSql = (parts: readonly SQL[], separator: string): SQL =>
   sql.join(parts as SQL[], sql.raw(separator))
 export const andAll = (parts: readonly (SQL | null | undefined)[]): SQL => {

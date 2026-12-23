@@ -15,7 +15,6 @@ import {
   HOUR_MS,
   MAINTENANCE_PHASE,
   MAINTENANCE_SLOW_TICK_MS,
-  MIN_PHASE_GAP_MS,
 } from '../src/platform/background/daemonCadence'
 import { MAINTENANCE_JOB_CATALOG } from '../src/platform/background/maintenanceCatalog'
 import { startMaintenanceTicker, type TimerApi } from '../src/platform/background/maintenanceTicker'
@@ -88,6 +87,8 @@ class FakeClock {
 }
 
 const MINUTE = 60_000
+/** 相邻相位的最小间距（`MAINTENANCE_PHASE` 上方注释的不变量 ③）。 */
+const MIN_PHASE_GAP_MS = 3 * MINUTE
 
 describe('RFC-322 相位注册表不变量', () => {
   const entries = Object.entries(MAINTENANCE_PHASE)

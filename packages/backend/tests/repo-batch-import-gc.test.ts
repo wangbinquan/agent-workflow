@@ -14,7 +14,7 @@ import {
   type RepoBatchImportDeps,
 } from '../src/modules/source-control/infrastructure/local/repositoryBatchImport'
 import type { resolveCachedRepo } from '../src/modules/source-control/infrastructure/local/repositoryMirrorCache'
-import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 
 type Resolver = typeof resolveCachedRepo
 

@@ -10,8 +10,8 @@ import { graphEmployeeTypePackage } from '@/modules/development-automation/appli
 import {
   composeGraphDeliveryLifecycleRuntimeCodec,
   composeGraphDeliveryLifecycleTypePackage,
-  GRAPH_DELIVERY_EMPLOYEE_TYPE,
 } from '@/modules/development-automation/composition/graphDeliveryLifecycle'
+import { GRAPH_DELIVERY_EMPLOYEE_TYPE } from '@/modules/development-automation/application/graph-development/deliveryLifecycle'
 import { developmentEmployeeTypePackage } from '@/modules/development-automation/composition/employeeTypePackage'
 import {
   developmentEmployeeRuntimeCodec,

@@ -4,11 +4,8 @@
 // disambiguated by resolved symbol, which a `name(` text match cannot do).
 
 import { describe, expect, test } from 'bun:test'
-import {
-  parseScip,
-  encodeScipFixture,
-  type ScipDocument,
-} from '../src/modules/workspace-insight/domain/deep/scip'
+import { parseScip, type ScipDocument } from '../src/modules/workspace-insight/domain/deep/scip'
+import { encodeScipFixture } from './helpers/scipFixture'
 import {
   computePreciseImpact,
   resolveChangedScipSymbol,

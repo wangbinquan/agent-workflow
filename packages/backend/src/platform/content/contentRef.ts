@@ -45,8 +45,3 @@ export function legacyContentRef<T>(
     ...metadata,
   }
 }
-
-/** Re-encoding a decoded legacy value never normalizes or serializes it again. */
-export function encodeLegacyContent<T>(ref: ContentRef<T>): T {
-  return ref.location.value
-}

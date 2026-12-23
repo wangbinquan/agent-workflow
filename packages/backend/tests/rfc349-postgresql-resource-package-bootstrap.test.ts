@@ -13,10 +13,8 @@ import {
   createFileResourcePackagePluginArtifactOwner as createPostgresqlResourcePackagePluginArtifactOwner,
   createFileResourcePackageSkillArtifactOwner as createPostgresqlResourcePackageSkillArtifactOwner,
 } from '@/modules/resource-catalog/infrastructure/local/fileResourcePackageArtifacts'
-import type {
-  PostgresqlResourcePackageApplyReceipt,
-  PostgresqlResourcePackageMutationRequestContext,
-} from '../src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
+import type { PostgresqlResourcePackageMutationRequestContext } from '../src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
+import type { ResourcePackageArtifactReceipt as PostgresqlResourcePackageApplyReceipt } from '../src/modules/resource-catalog/application/package/artifactOwners'
 import {
   skillFilesAbs,
   skillVersionAbs,

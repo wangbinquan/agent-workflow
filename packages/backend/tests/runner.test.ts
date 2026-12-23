@@ -342,6 +342,51 @@ describeEachProvider('runNode', (harness) => {
     expect(models[0]).toMatchObject({ model: '', inputTokens: 200, costNano: null })
   })
 
+  // P-4-05 / RFC-735: the pump adds up what each event carries; the resource limits and the task page read these columns.
+  test('the token totals of a run are the sum over its events', async () => {
+    const nodeRunId = await insertNodeRun(h.db, h.taskId)
+    const result = await withEnv(
+      {
+        MOCK_OPENCODE_OUTPUTS: JSON.stringify({ summary: 'counted' }),
+        MOCK_OPENCODE_EVENTS: JSON.stringify([
+          { type: 'step_finish', tokens: { input: 10, output: 5, cache: { read: 3, write: 2 } } },
+          { type: 'text', text: 'no tokens here' },
+          { type: 'step_finish', tokens: { input: 7, output: 3, cache: { read: 40, write: 1 } } },
+        ]),
+      },
+      () =>
+        runNode({
+          memorySnapshots: composeTaskMemorySnapshotPort(),
+          taskId: h.taskId,
+          nodeRunId,
+          nodeId: 'node1',
+          agent: makeAgent(),
+          inputs: {},
+          worktreePath: h.worktreePath,
+          skills: [],
+          appHome: h.appHome,
+          db: h.db,
+          templateMeta: { repoPath: '/tmp/repo', baseBranch: 'main', taskId: h.taskId },
+          binaryOverride: ['bun', 'run', MOCK_OPENCODE],
+        }),
+    )
+    expect(result.status).toBe('done')
+    expect(result.tokenUsage).toEqual({
+      input: 17,
+      output: 8,
+      cacheCreate: 3,
+      cacheRead: 43,
+      total: 71,
+    })
+    expect((await readNodeRunFixtures(h.db, { id: nodeRunId }))[0]).toMatchObject({
+      tokInput: 17,
+      tokOutput: 8,
+      tokCacheCreate: 3,
+      tokCacheRead: 43,
+      tokTotal: 71,
+    })
+  })
+
   test('happy path: parses envelope, persists outputs, status=done', async () => {
     const agent = makeAgent({ outputs: ['summary', 'findings'] })
     const nodeRunId = await insertNodeRun(h.db, h.taskId)

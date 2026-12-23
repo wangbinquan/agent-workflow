@@ -6,10 +6,8 @@ import type { Actor } from './auth/actor'
 // （`composeResourceCatalogFor` / `composeScheduledTaskRuntimeFor`——`composeSqlite*` 本来就只是
 // 它们的装配别名，函数体逐字相同）。定时任务这一族的三个测试文件全卡在这个夹具上。
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  composeIdentityAccess,
-  type IdentityAccessRuntime,
-} from '../../src/modules/identity-access/composition'
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
+import type { IdentityAccessRuntime } from '../../src/modules/identity-access/composition'
 import { composeIntegrationTriggerSnapshots } from '../../src/modules/resource-catalog/composition/integrationTrigger'
 import { composeTaskExecutionResourceBinding } from '../../src/modules/resource-catalog/composition/taskExecution'
 import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/composition/providerResourceCatalog'
@@ -35,7 +33,6 @@ import { assertWorkflowSnapshotLaunchable } from '../../src/modules/resource-cat
 import { assertAgentResourceIntegrity } from '../../src/modules/resource-catalog/application/agents/agentResourceIntegrity'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 export function integrationTriggerResourceBinding() {
   return composeIntegrationTriggerSnapshots(
@@ -86,13 +83,12 @@ export function integrationTriggerResourceAuthority(
   actor: Actor,
   runtime = scheduledTaskRuntime(db),
 ): IntegrationTriggerResourceAuthority {
-  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-  const context = identityAccess.contexts.fromAuthenticatedPrincipal(
-    { userId: actor.user.id, source: actor.source },
-    'http',
-  )
+  const authority = new AuthorityClaimRegistry().mintLocalAuthority({
+    userId: actor.user.id,
+    source: actor.source,
+  })
   return Object.freeze({
-    authority: context.authority,
+    authority,
     actor,
     resources: runtime.integrationTriggerResources,
     taskExecutionResources: taskExecutionResourceBinding(db),

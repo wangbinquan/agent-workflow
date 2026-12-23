@@ -23,10 +23,8 @@ import {
   publishDigitalEmployee,
   getDigitalEmployeeRevision,
 } from './helpers/digitalEmployeeStore'
-import {
-  resolveAdmissionAssignment,
-  upsertAssignment,
-} from '../src/modules/development-automation/infrastructure/assignmentStore'
+import { createAdmissionLookup } from '../src/modules/development-automation/infrastructure/admissionLookup'
+import { upsertAssignment } from '../src/modules/development-automation/infrastructure/assignmentStore'
 import {
   createDevelopmentAdapter,
   publishDevelopmentAdapter,
@@ -234,13 +232,14 @@ describeEachProvider('rfc310 pr1b employee journey', (harness) => {
       updatedBy: 'u-admin',
     })
 
-    const exact = await resolveAdmissionAssignment(db, {
+    const lookup = createAdmissionLookup(db)
+    const exact = await lookup.resolveAssignment({
       repositoryId: 'repo-1',
       repositoryGroupId: 'group-1',
     })
     expect(exact?.scopeKind).toBe('repository')
     expect(exact?.employeeId).toBe(javaEmployee.id)
-    const groupOnly = await resolveAdmissionAssignment(db, {
+    const groupOnly = await lookup.resolveAssignment({
       repositoryId: 'repo-other',
       repositoryGroupId: 'group-1',
     })

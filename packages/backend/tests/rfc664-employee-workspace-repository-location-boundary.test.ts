@@ -44,7 +44,6 @@ import type { getMissionMergeRequestView } from '@/modules/development-automatio
 import { createEmployeePlatformWorkItemRows } from '@/modules/digital-employee/infrastructure/employeePlatformWorkItemRows'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/composition'
 import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
-import { sealRepoUrl } from '@/modules/source-control/infrastructure/repositoryUrlSealing'
 import {
   checkPostgresqlSealedCredentials,
   checkSealedCredentials,
@@ -816,7 +815,7 @@ describeEachProvider('RFC-664 — the doctor’s report over the owner’s read'
       const box = createSecretBox(Paths.secretKeyFile)
       const { cachedRepos } = tablesOf(file)
       for (const [id, urlEnc] of [
-        ['doctor-good', sealRepoUrl(box, 'https://user:token@git.example.test/a.git')],
+        ['doctor-good', box.seal('https://user:token@git.example.test/a.git')],
         ['doctor-empty', ''],
       ] as const)
         await insertOne(file, cachedRepos, {
@@ -862,7 +861,7 @@ describeEachProvider('RFC-664 — the doctor’s report over the owner’s read'
     await insertOne(harness.db, cachedRepos, {
       id: 'doctor-good',
       urlHash: 'doctor-good',
-      urlEnc: sealRepoUrl(box, 'https://user:token@git.example.test/a.git'),
+      urlEnc: box.seal('https://user:token@git.example.test/a.git'),
       localPath: '/tmp/doctor-good',
       lastFetchedAt: T0,
       createdAt: T0,

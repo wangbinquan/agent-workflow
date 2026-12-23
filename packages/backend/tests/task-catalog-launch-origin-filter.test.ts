@@ -23,8 +23,8 @@
 import { taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { taskListItemsProjection } from '../src/modules/task-execution/infrastructure/taskRouteReads'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { listItems } from '../src/modules/task-execution/infrastructure/taskRouteReads'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import {
   TASK_LIST_ORIGINS,
   TASK_LIST_VISIBLE_ORIGINS,
@@ -145,7 +145,7 @@ async function seed(db: Db): Promise<void> {
 }
 
 async function idsFor(db: Db, origin: TaskListOrigin | undefined): Promise<string[]> {
-  const items = await taskListItemsProjection(
+  const items = await listItems(
     {
       db,
       workflowName: workflowNameExpression,

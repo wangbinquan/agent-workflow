@@ -30,10 +30,8 @@ import {
   createManagedSkill,
   listSkills,
 } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import {
-  beginOperation,
-  listActiveOps,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { listActiveOps } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { plantSkillOperation } from './helpers/skillOperation'
 import { describeEachProvider } from './helpers/eachProvider'
 
 test('PostgreSQL daemon：屏障紧跟 restore、fail-closed、闸在 HTTP 之前，后台 reverify 在 HTTP 之后', () => {
@@ -131,7 +129,7 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
           createdAt: Date.now(),
           updatedAt: Date.now(),
         })
-        return await beginOperation(tx, {
+        return await plantSkillOperation(tx, {
           skillId,
           kind: 'reserve',
           preconditionJson: JSON.stringify({ skillId }),

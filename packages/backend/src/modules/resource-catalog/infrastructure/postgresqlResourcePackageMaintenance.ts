@@ -64,9 +64,6 @@ function skillArtifactVersion(artifact: PostgresqlSkillArtifact): number {
   return artifact.kind === 'skill-stage' ? 1 : artifact.version
 }
 
-export const postgresqlResourcePackageSkillRecoveryDisposition =
-  resourcePackageSkillRecoveryDisposition
-
 function assertSkillArtifactPaths(input: {
   readonly artifact: PostgresqlSkillArtifact
   readonly appHome: string

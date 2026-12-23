@@ -20,7 +20,7 @@
 // 请求返回 200、界面一切正常。越界 index 同理：被丢掉、退化成「没答」，不是报错。
 //
 // 判据一律取**提示词本身**（`GET …/node-runs/:id/session` 的 `promptText`，即
-// RFC-311 externalize 之后经 `readNodeRunPrompt` 双读解析出的正文）——那是 agent
+// RFC-311 externalize 之后经 `NodeRunPromptOperations.read` 双读解析出的正文）——那是 agent
 // 真正读到的字节，比任何中间态都更接近用户的实际损失。
 //
 // 判据取自源码单一事实源：
@@ -179,7 +179,7 @@ interface NodeRunRow {
  * 等任务收尾，取 designer 的**最后一次** node_run（即答完之后的那一轮重跑）
  * 的提示词正文。读的是 session 视图而不是 node-runs 列表的 `promptText` 列：
  * RFC-311 之后新行只写 `prompt_path`、列留空，只有 session 视图才走
- * `readNodeRunPrompt` 的双读（`services/nodeRunPrompt.ts:82-86`）。
+ * `NodeRunPromptOperations.read` 的双读（task-execution `application/nodeRunPrompt.ts`）。
  */
 async function finalDesignerPrompt(taskId: string): Promise<string> {
   await expect

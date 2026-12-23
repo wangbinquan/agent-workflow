@@ -6,10 +6,8 @@
 import type { TaskInsightSnapshotQuery } from '@/modules/task-execution/public/types'
 // RFC-725: the standalone revision content comes from source-control's composition (it left the public surface).
 import { composeLocalRepositoryRevisionContent } from '@/modules/source-control/composition/repositoryRevisionContent'
-import {
-  composeLocalCodeReviewArtifacts,
-  composeStructuralDeepIndexing,
-} from '@/modules/workspace-insight/composition'
+import { composeLocalCodeReviewArtifacts } from '@/modules/workspace-insight/composition'
+import { composeStructuralDeepIndexing } from '@/modules/workspace-insight/composition/structuralDeepIndexing'
 import type { CodeReviewReads } from '@/modules/workspace-insight/application/structuralDiff/taskStructuralDiff'
 
 /** RFC-725: the standalone revision content the workspace-insight use cases take as a required input. */

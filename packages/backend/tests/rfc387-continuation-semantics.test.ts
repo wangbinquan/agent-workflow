@@ -29,10 +29,8 @@ import { REPO_PREP_NODE_ID } from '@agent-workflow/shared'
 import { composeDaemonTaskExecutionModules } from '@/bootstrap/daemonModules/taskExecution'
 import { createLogger } from '@/platform/logging/logger'
 import { createTaskDriveCoordinatorFactory } from '@/modules/task-execution/application/drive/taskDriveCoordinatorFactory'
-import {
-  DefaultTaskDriveCoordinator,
-  skipRepositoryPreparation,
-} from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+import { DefaultTaskDriveCoordinator } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+import { skipRepositoryPreparation } from './helpers/taskDriveTestApplication'
 import {
   resolveTaskDriveConfig,
   type TaskDriveCoordinator,

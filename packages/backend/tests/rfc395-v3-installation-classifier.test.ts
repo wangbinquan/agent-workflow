@@ -1,5 +1,5 @@
 import { createSqliteBaseline } from './helpers/persistenceBaseline'
-import { readEpochBootFacts } from '@/modules/system-operations/composition/epochBootAdmission'
+import { readEpochBootFacts } from '@/modules/system-operations/infrastructure/epochSwitch/bootAdmission'
 import { unpublishedSqliteInstallation } from '@/platform/persistence/unpublishedInstallation'
 import { expect, test } from 'bun:test'
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'

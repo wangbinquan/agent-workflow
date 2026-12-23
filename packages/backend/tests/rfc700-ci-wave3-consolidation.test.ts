@@ -1005,8 +1005,9 @@ describe('RFC-700 Wave 3 — Core Tail Pooling, Hotspots & Frontend Corpus (T3a�
     // RFC-699 (S20, intent): the turn activity became the application's instance (15 → 14, 21 → 20).
     // RFC-706 (S20, resource-catalog): the agent-launch reservation became the application's instance (14 → 13, 20 → 19).
     // RFC-711 (S20, task-execution): the owner heartbeats became the driver lifecycle port's (13 → 12, 19 → 18).
+    // RFC-735 (A1): the Windows ACL module went with its cached probe (12, 18 → 17).
     expect(MUTABLE_SINGLETON_HAND_FILES).toHaveLength(12)
-    expect(MUTABLE_SINGLETON_FILES.size).toBe(18)
+    expect(MUTABLE_SINGLETON_FILES.size).toBe(17)
 
     const allPools = [
       SHARED_BATCH_POOL_FILES,

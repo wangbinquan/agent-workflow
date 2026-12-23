@@ -68,10 +68,7 @@ export function createFilePortOutputValidationContent(): PortOutputValidationCon
   }
 }
 
-/**
- * Compatibility entry: the original native API remains synchronous. RFC-414: moved from composition/portOutputValidation.ts
- * — it binds this module's native IO into the validation policy (the composition re-exports it).
- */
+/** The validation policy over this module's native IO, answered at once: the hosted task image runs it on its volume. */
 export function resolveNativePortContentDetailed(
   opts: ResolvePortContentOptions,
 ): PortOutputValidationResult {

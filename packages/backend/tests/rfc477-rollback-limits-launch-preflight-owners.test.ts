@@ -503,7 +503,6 @@ describe('RFC-477 —— 落位与 public 收口', () => {
       [TE + 'public/queries.ts', taskExecutionQueries, 'taskRollbackPlan'],
       [TE + 'public/queries.ts', taskExecutionQueries, 'callRowHumanWait'],
       [TE + 'public/queries.ts', taskExecutionQueries, 'readTaskResourceUsage'],
-      [TE + 'public/queries.ts', taskExecutionQueries, 'parseCallHumanWait'],
       [TE + 'public/types.ts', taskExecutionTypes, 'TaskResourceLimitFacts'],
       ['modules/system-operations/public/operations.ts', systemOperations, 'ResourceLimitAudit'],
       // The trigger preflight was the last outside reader of the call-closure codec; the plugin-disabled code's last

@@ -1,5 +1,5 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import type { ResourceGrantLevel } from '@agent-workflow/shared'
+import type { ResourceGrantLevel, IntentResourceType } from '@agent-workflow/shared'
 import { and, eq } from 'drizzle-orm'
 
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
@@ -7,7 +7,6 @@ import type {
   IntentContextResourceAuthorizationReadPort,
   IntentContextResourceAuthorizationRow,
 } from '../application/ports/intentContextResourceAuthorization'
-import type { CatalogSelectorKind } from '../domain/resourceKinds'
 import { ACL_TABLES } from './aclRegistry'
 import { catalogResourcePredicate } from './workflowCatalogPredicate'
 
@@ -22,7 +21,7 @@ export function createIntentContextResourceAuthorizationReadPort(
 ): IntentContextResourceAuthorizationReadPort {
   const port: IntentContextResourceAuthorizationReadPort = {
     async loadIdentity(
-      resourceType: CatalogSelectorKind,
+      resourceType: IntentResourceType,
       resourceId: string,
     ): Promise<IntentContextResourceAuthorizationRow | null> {
       const table = ACL_TABLES(transaction)[resourceType]
@@ -49,7 +48,7 @@ export function createIntentContextResourceAuthorizationReadPort(
           })
     },
     async loadGrantLevel(
-      resourceType: CatalogSelectorKind,
+      resourceType: IntentResourceType,
       resourceId: string,
       userId: string,
     ): Promise<ResourceGrantLevel | null> {

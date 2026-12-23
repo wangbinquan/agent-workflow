@@ -699,11 +699,6 @@ export function nonUnitRow(input: {
   }
 }
 
-/** A row for a task that is gone (design §4 step 2, §7.2). */
-export function tombstoneRow(taskId: string, kind: ProjectionUnitKind = 'task'): ProjectedUnitRow {
-  return { ...EMPTY_UNIT_NUMBERS, unitId: taskId, rowState: 'tombstone', unitKind: kind }
-}
-
 const EMPTY_UNIT_NUMBERS: Omit<ProjectedUnitRow, 'unitId' | 'rowState' | 'unitKind'> = {
   type: null,
   subjectId: null,

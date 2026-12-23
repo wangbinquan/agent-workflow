@@ -18,9 +18,6 @@
 
 import type { RetentionSweepPhase } from '@/platform/background/retentionSweepPhase'
 import { BOUNDED_DELETE_MAX_ROWS } from '@/platform/persistence/capabilities'
-import { createLogger } from '@/platform/logging/logger'
-
-const log = createLogger('maintenance-retention')
 
 const DAY_MS = 86_400_000
 
@@ -31,6 +28,13 @@ export interface RetentionConfig {
   webhookTriggerFiresRetentionDays: number
 }
 
+/**
+ * user_access_audit 有 append-only 触发器（user_access_audit_append_only，RFC-305 防篡改审计设计）——
+ * 保留清理与之冲突,落地裁决:尊重既有设计、不清理该表,所以 `userAccessAudit` 恒 0（proposal C6 的该项按此勘误）。
+ * 其增长驱动是人工权限变更,量级与「无界流水」不同档。
+ * mcp_probes 有 UNIQUE(mcp_id)——它是「每 MCP 最新一次探测」的 upsert 单行表,不是历史流水；审计把它列为无界表属误报,
+ * 无需清理,这里也没有它的计数。
+ */
 export interface RetentionSweepResult {
   distillEvents: number
   intentTurnEvents: number
@@ -156,34 +160,4 @@ export async function runRetentionSweepSlice(
   counters[phase.counter] = deleted
   const next = deleted < batchSize ? advanceRetentionPhase(cursor) : cursor
   return { done: next.phase === 'done', cursor: next, counters }
-}
-
-/** One hourly retention pass. Every stage is independent and fail-soft. */
-export async function runRetentionSweep(
-  phases: readonly RetentionSweepPhase[],
-  config: RetentionConfig,
-  now: number = Date.now(),
-): Promise<RetentionSweepResult> {
-  const result = zeroRetentionResult()
-  let cursor: RetentionSweepCursorV1 | null = null
-  for (;;) {
-    const slice = await runRetentionSweepSlice(phases, config, cursor, now)
-    for (const key of Object.keys(result) as Array<keyof RetentionSweepResult>) {
-      result[key] += slice.counters[key]
-    }
-    if (slice.done) break
-    cursor = slice.cursor
-  }
-
-  // user_access_audit 有 append-only 触发器（user_access_audit_append_only，
-  // RFC-305 防篡改审计设计）——保留清理与之冲突,落地裁决:尊重既有安全设计、
-  // 不清理该表。其增长驱动是人工权限变更,量级与「无界流水」不同档。
-  // （proposal C6 的该项按此勘误;RetentionSweepResult 字段保留恒 0。）
-
-  // mcp_probes 有 UNIQUE(mcp_id)——它是「每 MCP 最新一次探测」的 upsert 单行
-  // 表,不是历史流水;审计把它列为无界表属误报,无需清理。
-
-  const totalDeleted = Object.values(result).reduce((a, b) => a + b, 0)
-  if (totalDeleted > 0) log.info('retention sweep', { ...result })
-  return result
 }

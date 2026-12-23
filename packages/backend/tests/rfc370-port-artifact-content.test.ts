@@ -1,14 +1,13 @@
-// RFC-370: archive and fallback rules use one selected content receiver; native helpers stay synchronous.
+// RFC-370: archive and fallback rules use one selected content receiver.
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WORKTREE_FILE_MAX_BYTES } from '@agent-workflow/shared'
-// RFC-526: the composition takes the caller's content (no native home to ignore); the internal operations `select*` is
-// gone (consumers check with `requirePortArtifactOperations`), and the public reader selection only checks a given reader.
+// RFC-526: the composition takes the caller's content (no native home to ignore), and the public reader selection only
+// checks a given reader.
 import {
   composePortArtifactOperations,
-  requirePortArtifactOperations,
   selectPortArtifactReader,
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
@@ -20,14 +19,7 @@ import type {
   PortArtifactReader,
 } from '@/modules/task-execution/application/ports/portArtifactContent'
 import { readInsideRoot } from '@/platform/content/local/rootFileQueries'
-import {
-  archivePortArtifacts,
-  readPortArtifact,
-  archivePortArtifacts as publicArchive,
-  readPortArtifact as publicRead,
-} from '@/modules/task-execution/composition/portArtifacts'
 import { truncationNotice, parseArchiveJson } from '@/modules/task-execution/domain/portArtifacts'
-import { readInsideRoot as nativeReadInsideRoot } from '@/platform/content/local/rootFileQueries'
 import { held, callablePromise, MemoryPortArtifactContent } from './helpers/portArtifactContent'
 import { wsRef } from './helpers/workspaceRefs'
 
@@ -360,11 +352,6 @@ describe('RFC-370 port artifact content', () => {
         composePortArtifactOperations(value as unknown as PortArtifactContentEffects),
       ).toThrow('complete content effects receiver')
     }
-    for (const value of [null, {}, { read: async () => ({ items: [] }) }]) {
-      expect(() =>
-        requirePortArtifactOperations(value as unknown as PortArtifactOperations),
-      ).toThrow('complete operations')
-    }
     expect(() => selectPortArtifactReader(null as unknown as PortArtifactReader)).toThrow(
       'complete reader',
     )
@@ -389,14 +376,13 @@ describe('RFC-370 port artifact content', () => {
       }
     }
     const receiver = Object.freeze(new Operations())
-    expect(() => requirePortArtifactOperations(receiver)).not.toThrow()
     expect(selectPortArtifactReader(receiver)).toBe(receiver)
     expect((await selectPortArtifactReader(receiver).read(readRequest(null))).items[0]!.body).toBe(
       'receiver body',
     )
   })
 
-  test('native construction performs no IO; sync helpers preserve original sourceAbs and repeat overwrite', async () => {
+  test('native construction performs no IO; archiving again overwrites the same file', async () => {
     const root = mkdtempSync(join(tmpdir(), 'aw-port-native-'))
     try {
       const appHome = join(root, 'not-created'),
@@ -404,54 +390,29 @@ describe('RFC-370 port artifact content', () => {
       const selected = composePortArtifactOperations(createFilePortArtifactContent(appHome))
       expect(existsSync(appHome)).toBe(false)
       mkdirSync(wt)
-      const original = join(root, 'actual-source.md')
-      writeFileSync(original, 'from explicit sourceAbs')
-      writeFileSync(join(wt, 'report.md'), 'from relative workspace binding')
-      // Keep the legacy Buffer contract, including its byte methods, through the exact public query.
-      const publicBytes: Buffer | null = nativeReadInsideRoot(wt, 'report.md')
-      const legacyBytes: Buffer | null = readInsideRoot(wt, 'report.md')
-      expect(nativeReadInsideRoot).toBe(readInsideRoot)
-      expect(Buffer.isBuffer(publicBytes)).toBe(true)
-      expect(publicBytes?.equals(legacyBytes!)).toBe(true)
-      expect(publicBytes?.toString('utf8')).toBe('from relative workspace binding')
-      const legacy = archivePortArtifacts({
-        taskId: 'task',
-        nodeRunId: 'run',
-        portName: 'report',
-        appHome,
-        items: [{ sourceAbs: original, sourcePath: 'report.md' }],
-        mountPath: '',
-        worktreeRootAbs: wt,
-      })
-      const file = parseArchiveJson(legacy.archiveJson)!.items[0]!.file!
-      expect(readFileSync(join(appHome, file), 'utf8')).toBe('from explicit sourceAbs')
-      expect(
-        readPortArtifact({
-          ...readRequest(legacy.archiveJson),
-          appHome,
-          fallbackWorktreeRoot: null,
-        }).items[0]!.body,
-      ).toBe('from explicit sourceAbs')
-      const asyncResult = await selected.archive({
+      const request = {
         ...archiveRequest(),
         mountPath: '',
         items: [
           { source: { workspaceRef: wt, relativePath: 'report.md' }, sourcePath: 'report.md' },
         ],
-      })
-      expect(parseArchiveJson(asyncResult.archiveJson)!.items[0]!.file).toBe(file)
-      expect((await selected.read(readRequest(asyncResult.archiveJson))).items[0]!.body).toBe(
-        'from relative workspace binding',
+      }
+      writeFileSync(join(wt, 'report.md'), 'first body')
+      const bytes: Buffer | null = readInsideRoot(wt, 'report.md')
+      expect(Buffer.isBuffer(bytes)).toBe(true)
+      expect(bytes?.toString('utf8')).toBe('first body')
+      const first = await selected.archive(request)
+      const file = parseArchiveJson(first.archiveJson)!.items[0]!.file!
+      expect(readFileSync(join(appHome, file), 'utf8')).toBe('first body')
+      expect((await selected.read(readRequest(first.archiveJson))).items[0]!.body).toBe(
+        'first body',
       )
-      expect(
-        readPortArtifact({
-          ...readRequest(asyncResult.archiveJson),
-          appHome,
-          fallbackWorktreeRoot: null,
-        }).items[0]!.body,
-      ).toBe('from relative workspace binding')
-      expect(publicArchive).toBe(archivePortArtifacts)
-      expect(publicRead).toBe(readPortArtifact)
+      writeFileSync(join(wt, 'report.md'), 'second body')
+      const second = await selected.archive(request)
+      expect(parseArchiveJson(second.archiveJson)!.items[0]!.file).toBe(file)
+      expect((await selected.read(readRequest(second.archiveJson))).items[0]!.body).toBe(
+        'second body',
+      )
       expect(
         parseArchiveJson((await selected.archive({ ...archiveRequest(), items: [] })).archiveJson),
       ).toEqual({ v: 1, items: [] })

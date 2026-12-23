@@ -14,7 +14,7 @@
 import { describe, expect, test } from 'bun:test'
 import { buildRuntimeInventoryObservation, emptyDeclaredManifest } from '@agent-workflow/shared'
 import type { DeclaredManifestV1 } from '@/modules/runtime-management/infrastructure/drivers/agentInjection'
-import type { RuntimeDriverCapabilities } from '@/modules/runtime-management/infrastructure/drivers/types'
+import type { RuntimeDriverCapabilities } from '@/modules/runtime-management/application/ports/agentProtocol'
 import type { InventorySnapshot } from '@agent-workflow/shared'
 
 const caps = (over: Partial<RuntimeDriverCapabilities> = {}): RuntimeDriverCapabilities =>

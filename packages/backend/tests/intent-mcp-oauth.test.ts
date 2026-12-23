@@ -28,7 +28,7 @@ import {
   deriveIntentSlots,
   validateDraftChangeset,
 } from '@/modules/intent/application/resolveChangeset'
-import { createIntentSession } from '@/modules/intent/application/session'
+import { createIntentSession } from './helpers/intentSession'
 import { intentApplyResourceBinding } from './helpers/intentApplyResourceBinding'
 import { composeIntentPersistence } from '../src/modules/intent/composition/persistence'
 import type { IntentDumpAuxiliaryQueries } from '../src/modules/intent/application/ports/intentAuxiliaryQueries'
@@ -112,7 +112,7 @@ const deps = (): ApplyIntentDeps => ({
   db,
   appHome,
   actor,
-  ...intentApplyResourceBinding(db, actor),
+  ...intentApplyResourceBinding(actor),
 })
 
 const dumpAuxiliary: IntentDumpAuxiliaryQueries = Object.freeze({

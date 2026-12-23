@@ -3,7 +3,7 @@
 //
 // Bug recap (task 01KS045BYZ9H52K3H2D10DBV6D, agent `doc`):
 //   - DB row had `frontmatter_extra = {"outputKinds":{"docpath":"markdown_file"}}`.
-//   - scheduler.ts carried its OWN `loadAgent` that mirrored agent.ts/rowToAgent
+//   - scheduler.ts carried its OWN `loadAgent` that mirrored agent.ts's row decoder
 //     but missed the lift of `outputKinds` from frontmatter_extra to top-level.
 //   - runner.ts gates `agentOutputKinds` on `opts.agent.outputKinds !== undefined`
 //     — so the file-first markdown_file guidance (prompt.ts

@@ -25,7 +25,9 @@ import { ulid } from 'ulid'
 
 import { buildActor } from './helpers/auth/actor'
 import { createSession } from './helpers/auth/sessionStore'
-import { projectVisibleRowsWithAccess } from '../src/modules/resource-catalog/composition/resourceAcl'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
@@ -517,20 +519,26 @@ describeEachProviderHttpApplication(
       const rows = await db.select().from(employeeToolRegistrations)
       const byId = (out: Array<{ id: string; access: string }>): Record<string, string> =>
         Object.fromEntries(out.map((row) => [row.id, row.access]))
+      // The projection the digital employee routes are given (bootstrap/daemonModules/digitalEmployee.ts).
+      const { projectVisibleRowsWithAccess } = composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
+        accounts: createAccountDirectoryReads,
+        db,
+      }).authorization
 
-      expect(byId(await projectVisibleRowsWithAccess(db, viewer, 'employee_tool', rows))).toEqual({
+      expect(byId(await projectVisibleRowsWithAccess(viewer, 'employee_tool', rows))).toEqual({
         [shared]: 'read',
         [editable]: 'write',
         [open]: 'read',
       })
-      expect(byId(await projectVisibleRowsWithAccess(db, owner, 'employee_tool', rows))).toEqual({
+      expect(byId(await projectVisibleRowsWithAccess(owner, 'employee_tool', rows))).toEqual({
         [mine]: 'own',
         [shared]: 'own',
         [editable]: 'own',
         [open]: 'own',
         [hidden]: 'own',
       })
-      const asAdmin = byId(await projectVisibleRowsWithAccess(db, admin, 'employee_tool', rows))
+      const asAdmin = byId(await projectVisibleRowsWithAccess(admin, 'employee_tool', rows))
       expect(Object.keys(asAdmin).length).toBe(5)
       expect(new Set(Object.values(asAdmin))).toEqual(new Set(['own']))
     })

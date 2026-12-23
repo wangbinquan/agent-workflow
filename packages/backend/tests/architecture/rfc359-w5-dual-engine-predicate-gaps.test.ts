@@ -149,14 +149,13 @@
 //   · 技能已删 ⇒ 已删技能的 `skills/{id}/files` **原地复活**成一棵没有数据库行的孤儿树；
 //   · 账面更旧 ⇒ 库根本不认识的代际被换进 live 并**报成功**。
 // 修法：四分支判定抽成中立的 `modules/resource-catalog/domain/resourcePackageSkillRecovery.ts`
-// （`resourcePackageSkillRecoveryDisposition`，纯算术、零引擎差异），**两个引擎调同一份**——
-// PostgreSQL 侧的 `postgresqlResourcePackageSkillRecoveryDisposition` 退化成别名。四格 × 两引擎
+// （`resourcePackageSkillRecoveryDisposition`，纯算术、零引擎差异），**两个引擎调同一份**。四格 × 两引擎
 // 的用户可见结果由 `tests/rfc359-w9-resource-package-skill-recovery-conformance.test.ts` 钉住
 // （补之前跑过：PG 4 格全绿、SQLite 后 3 格全红，与上面逐条对上）。
 //
 // 销账前按本文件「锚是按函数作用域匹配的」那条规矩验过：合一确实让这条**先红**才删——守卫同时
 // 报了「缺口已补（SQLite 现在含 `cleanup-superseded` / `reject-missing-generation`）」与
-// 「有判据一侧锚点漂移（`postgresqlResourcePackageSkillRecoveryDisposition` 不再是函数）」两类，
+// 「有判据一侧锚点漂移（PostgreSQL 侧原来那个判定函数不再是函数）」两类，
 // 没有出现「抽了辅助函数于是账本静默保持绿」那种假绿。
 //
 // **不实的那一半**：原 `consequence` 还写着「缺**路径 / 版本哈希校验**」——不成立。SQLite 两样都有，

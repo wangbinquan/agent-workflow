@@ -11,14 +11,16 @@
 // What IS provable here, and matters just as much:
 //   * ordinary POSIX process-group cleanup does not drift;
 //   * the win32 branch reports `null` ("cannot tell") rather than `false`
-//     when no Job Object was adopted.
+//     when no Job Object was adopted;
+//   * the two structures exchanged with kernel32 are read and written where
+//     Win32 documents their fields (kernel32 replaced by a stand-in).
 
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+import * as ffi from 'bun:ffi'
 import {
   adoptProcessTree,
-  processTreeOwnershipAvailable,
   processTreeOwnershipDiagnosis,
-  WIN32_JOB_LAYOUT,
+  resetKernel32CacheForTests,
 } from '@/platform/execution/local/windowsJobObject'
 import {
   adoptSpawnedProcessTree,
@@ -39,12 +41,29 @@ function isProcessAliveOnHost(pid: number): boolean {
   }
 }
 
-describe('RFC-254 T4 — process tree ownership', () => {
-  test('POSIX needs no job object to answer authoritatively', () => {
-    expect(processTreeOwnershipAvailable('linux')).toBe(true)
-    expect(processTreeOwnershipAvailable('darwin')).toBe(true)
-  })
+/**
+ * Runs `act` as a Windows host whose kernel32 is `symbols`. The host's own platform and library are back afterwards.
+ */
+function onKernel32(symbols: Record<string, (...args: number[]) => number>, act: () => void): void {
+  const host = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const dlopen = spyOn(ffi, 'dlopen').mockReturnValue({ symbols, close: () => {} } as never)
+  Object.defineProperty(process, 'platform', { ...host, value: 'win32' })
+  resetKernel32CacheForTests()
+  try {
+    act()
+  } finally {
+    Object.defineProperty(process, 'platform', host)
+    dlopen.mockRestore()
+    resetKernel32CacheForTests()
+  }
+}
 
+/** The memory a caller hands to kernel32 as (pointer, byte length). */
+function memoryAt(pointer: number, bytes: number): DataView {
+  return new DataView(ffi.toArrayBuffer(pointer as ffi.Pointer, 0, bytes))
+}
+
+describe('RFC-254 T4 — process tree ownership', () => {
   test('adoption is inert on POSIX and real on Windows', async () => {
     // NEVER adopt `process.pid`: a KILL_ON_JOB_CLOSE job terminates every
     // member when its last handle closes, so adopting the TEST RUNNER kills the
@@ -128,12 +147,10 @@ describe('RFC-254 T4 — process tree ownership', () => {
     const totalProcesses = totalPageFaultCount + DWORD
     const activeProcesses = totalProcesses + DWORD
     const totalTerminated = activeProcesses + DWORD
-    expect(WIN32_JOB_LAYOUT.activeProcessesOffset).toBe(activeProcesses)
-    expect(WIN32_JOB_LAYOUT.accountingStructBytes).toBe(totalTerminated + DWORD)
+    const accountingBytes = totalTerminated + DWORD
 
     // JOBOBJECT_BASIC_LIMIT_INFORMATION, then _EXTENDED_ around it.
     const limitFlags = LARGE_INTEGER * 2
-    expect(WIN32_JOB_LAYOUT.basicLimitFlagsOffset).toBe(limitFlags)
     const basicLimitBytes =
       LARGE_INTEGER * 2 + // PerProcess/PerJob user time limits
       DWORD + // LimitFlags
@@ -144,8 +161,39 @@ describe('RFC-254 T4 — process tree ownership', () => {
       SIZE_T + // Affinity
       DWORD * 2 // PriorityClass, SchedulingClass
     const ioCounters = 8 * 6 // six ULONGLONGs
-    expect(WIN32_JOB_LAYOUT.extendedLimitStructBytes).toBe(
-      basicLimitBytes + ioCounters + SIZE_T * 4,
+    const extendedLimitBytes = basicLimitBytes + ioCounters + SIZE_T * 4
+
+    // The stand-in does what the kernel does with these two calls: it refuses a
+    // buffer of another size, reads LimitFlags at its place, and fills every
+    // DWORD of the accounting structure, each with a number of its own.
+    const KILL_ON_JOB_CLOSE = 0x2000
+    const flagsReceived: number[] = []
+    onKernel32(
+      {
+        CreateJobObjectW: () => 11,
+        OpenProcess: () => 12,
+        AssignProcessToJobObject: () => 1,
+        TerminateJobObject: () => 1,
+        CloseHandle: () => 1,
+        SetInformationJobObject: (_job, _class, info, bytes) => {
+          if (bytes !== extendedLimitBytes) return 0
+          flagsReceived.push(memoryAt(info!, bytes).getUint32(limitFlags, true))
+          return 1
+        },
+        QueryInformationJobObject: (_job, _class, info, bytes) => {
+          if (bytes !== accountingBytes) return 0
+          const accounting = memoryAt(info!, bytes)
+          for (let at = 0; at < bytes; at += DWORD) accounting.setUint32(at, 1_000 + at, true)
+          accounting.setUint32(activeProcesses, 3, true)
+          return 1
+        },
+      },
+      () => {
+        const owned = adoptProcessTree(4242)
+        expect(flagsReceived).toEqual([KILL_ON_JOB_CLOSE])
+        expect(owned?.liveCount()).toBe(3)
+        owned?.dispose()
+      },
     )
   })
 

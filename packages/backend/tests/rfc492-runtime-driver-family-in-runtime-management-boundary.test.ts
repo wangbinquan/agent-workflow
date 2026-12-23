@@ -131,9 +131,10 @@ describe('RFC-492 ① 一族不在 services/', () => {
     expect(existsSync(join(import.meta.dir, 'helpers', 'driverLease.ts'))).toBe(true)
   })
 
-  test('一族在 runtime-management 的 infrastructure/drivers（不少于 38 个文件，含库存插件）', () => {
+  // RFC-735: 38 → 37, `opencode/plugin/transcoder.ts` (only tests read it) is gone.
+  test('一族在 runtime-management 的 infrastructure/drivers（不少于 37 个文件，含库存插件）', () => {
     const all = filesOf(DRIVERS, /.*/)
-    expect(all.length).toBeGreaterThanOrEqual(38)
+    expect(all.length).toBeGreaterThanOrEqual(37)
     for (const path of [
       `${DRIVERS}/index.ts`,
       `${DRIVERS}/types.ts`,

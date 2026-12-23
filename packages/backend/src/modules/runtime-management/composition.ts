@@ -45,20 +45,14 @@ export function composeRealtimeRuntimeFor(input: {
 
 // RFC-650: the WebSocket channel table; bootstrap builds it with the selected channel access and presence and hands it
 // to the platform adapter.
-export {
-  buildRealtimeWebSocketChannels,
-  type RealtimeWebSocketChannelTable,
-} from './infrastructure/realtimeWebSocketChannels'
-export type { RealtimePresence } from './application/ports/realtimePresence'
+export { buildRealtimeWebSocketChannels } from './infrastructure/realtimeWebSocketChannels'
 // RFC-668: the topics the table subscribes on (bootstrap builds each once per daemon application) and the three this
 // context declares itself.
 export {
   createAuthorityRealtimeTopic,
   createObservationRealtimeTopic,
   createPresenceRealtimeTopic,
-  type ObservationBroadcastContext,
   type ObservationRealtimeTopic,
-  type PresenceRealtimeTopic,
   type RealtimeWebSocketTopics,
 } from './infrastructure/realtimeTopics'
 

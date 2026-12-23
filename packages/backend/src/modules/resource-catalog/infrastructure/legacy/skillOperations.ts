@@ -20,11 +20,13 @@
 // RFC-359 W4-D23b：这一层从 `dbTxSync` 的**同步** SQLite 面迁到中立事务原语
 // （`platform/persistence/databaseTransaction.ts`），两个 provider 才可能共用同一套崩溃安全机器。
 // 语义逐条不变：阶段边界仍是各自独立的一笔提交，锁仍与意图行同事务、活到 done 为止。
+//
+// RFC-401 T5：写入改走 skill 写入场景的 journal 之后，没有代码再开新的 operation。这里留下的是把旧版本留下的 operation
+// 推进、收尾、放弃的几步，以及两种写入共用的技能锁。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { and, eq, inArray } from 'drizzle-orm'
-import { ulid } from 'ulid'
+import { eq, inArray } from 'drizzle-orm'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
@@ -32,7 +34,7 @@ import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 /**
  * The managed structural op kinds. RFC-178 removed `replace` (source-conflict —
  * source skills gone) and `adopt-managed` (external adoption — external skills
- * gone); neither was ever produced (no beginOperation emitted them). The DB CHECK
+ * gone); neither was ever produced (no operation was ever opened with them). The DB CHECK
  * from migration 0090 keeps the wider superset (harmless — no row ever carries the
  * removed kinds). RFC-279 narrowed the physical CHECK to this same set.
  */
@@ -50,27 +52,13 @@ export type SkillOpPhase =
   | 'db-committed'
   | 'done'
 
-export interface BeginOperationSpec {
-  skillId: string
-  kind: SkillOpKind
-  stagingPath?: string
-  backupPath?: string
-  candidatePath?: string
-  candidateFingerprint?: string
-  backupFingerprint?: string
-  targetVersion?: number
-  generation?: number
-  ownerUserId?: string
-  /** adopt-managed (§7a G10-1): full serialized precondition for phase-B CAS. */
-  preconditionJson?: string
-}
-
 export type SkillOperationRow = PersistenceTables['skillOperations']['$inferSelect']
 
 /**
  * Acquire the exclusion locks for an op: one row per affected skillId. PK
  * conflict on ANY id (another active op holds it) → ConflictError. Must run in
- * the SAME tx as the op-row INSERT (intent tx).
+ * the SAME tx as the INSERT of the row that owns `opId` (for a write that is the
+ * journal row of the skill write scene).
  */
 export async function acquireOpLocks(
   tx: PersistenceTx,
@@ -100,36 +88,6 @@ export async function acquireOpLocks(
 export async function releaseOpLocks(tx: PersistenceTx, opId: string): Promise<void> {
   const { skillOperationLocks } = tablesOf(tx)
   await tx.delete(skillOperationLocks).where(eq(skillOperationLocks.opId, opId))
-}
-
-/**
- * §6a step ①: durably record intent. INSERTs the op row at phase='intent',
- * active=1, and acquires the lock for the skill in
- * the SAME tx — so a crash after this leaves a recoverable, locked op. Returns
- * the generated opId. Wrap in a session transaction; a busy-lock throw rolls the
- * whole tx back (no orphan op row).
- */
-export async function beginOperation(tx: PersistenceTx, spec: BeginOperationSpec): Promise<string> {
-  const opId = ulid()
-  await acquireOpLocks(tx, opId, [spec.skillId])
-  const { skillOperations } = tablesOf(tx)
-  await insertOne(tx, skillOperations, {
-    opId,
-    skillId: spec.skillId,
-    kind: spec.kind,
-    phase: 'intent',
-    active: 1,
-    stagingPath: spec.stagingPath ?? null,
-    backupPath: spec.backupPath ?? null,
-    candidatePath: spec.candidatePath ?? null,
-    candidateFingerprint: spec.candidateFingerprint ?? null,
-    backupFingerprint: spec.backupFingerprint ?? null,
-    targetVersion: spec.targetVersion ?? null,
-    generation: spec.generation ?? null,
-    ownerUserId: spec.ownerUserId ?? null,
-    preconditionJson: spec.preconditionJson ?? null,
-  })
-  return opId
 }
 
 /**
@@ -202,20 +160,6 @@ export async function abandonOperation(tx: PersistenceTx, opId: string): Promise
 
 function ops(dbOrTx: PersistenceDb | PersistenceTx): PersistenceTx {
   return dbOrTx as PersistenceTx
-}
-
-/** The single active op for a skill (its own skill_id), if any. Recovery reads. */
-export async function getActiveOp(
-  dbOrTx: PersistenceDb | PersistenceTx,
-  skillId: string,
-): Promise<SkillOperationRow | null> {
-  const { skillOperations } = tablesOf(ops(dbOrTx))
-  const rows = await ops(dbOrTx)
-    .select()
-    .from(skillOperations)
-    .where(and(eq(skillOperations.skillId, skillId), eq(skillOperations.active, 1)))
-    .limit(1)
-  return rows[0] ?? null
 }
 
 /** All active ops (boot recovery iterates these while locks are still held). */

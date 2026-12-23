@@ -31,16 +31,15 @@ import {
 
 import { buildActor } from './helpers/auth/actor'
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import type { IntentApplyInput } from '@/modules/intent/application/ports/intentApplyOperations'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
 import { composeIntentMaintenanceSnapshotQueriesFor } from '@/modules/intent/composition/maintenance'
 import { composeIntentMaintenanceCommandsForDatabase } from './helpers/atomicApplyMaintenance'
+import { composeIntentApplyResourceBinding } from '@/modules/resource-catalog/composition/intentApply'
 import {
-  composeIntentApplyResourceBinding,
   createFileIntentPluginArtifactOwner,
   createFileIntentSkillArtifactOwner,
-} from '@/modules/resource-catalog/composition/intentApply'
+} from '@/modules/resource-catalog/infrastructure/local/fileIntentApplyArtifactOwners'
 import { createResourcePackageApplyActivityRegistry } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/infrastructure/mcpTransactionLifecycle'
@@ -49,9 +48,9 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { composeStandaloneResourcePackageApplyMaintenance } from './helpers/resourceCatalog'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import {
   createRuntimeAvailabilityLookup,
   createRuntimeProfileRows,
@@ -83,10 +82,10 @@ function signal() {
 // PostgreSQL 走 `createIntentApplyEngine` + PG 资源会话 + `composePostgresql…`。
 function composeFor(harness: ProviderHarness, appHome: string, prepared?: () => Promise<void>) {
   const pluginsDir = join(appHome, 'plugins')
-  const { authority } = composeIdentityAccess(
-    harness.db,
-    composeDisabledOwnerRuntimeTests(),
-  ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
+  const authority = new AuthorityClaimRegistry().mintLocalAuthority({
+    userId: OWNER,
+    source: 'session',
+  })
   const binding = composeIntentApplyResourceBinding({
     runtimeLookup: createRuntimeAvailabilityLookup,
     accounts: createAccountDirectoryReads,

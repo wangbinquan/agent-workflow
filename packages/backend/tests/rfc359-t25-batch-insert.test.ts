@@ -1,7 +1,5 @@
-import {
-  databaseContentText,
-  inlineContentColumns,
-} from '@/platform/content/infrastructure/contentStore'
+import { databaseContentText } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 
 import {
   nodeRunFixture,

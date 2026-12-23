@@ -194,14 +194,13 @@ export function createFusionPersistence(input: {
   readonly memoryMembership: FusionMemoryMembership
   readonly fusedSkillReassignment: FusedSkillReassignment
   readonly skillVersionCommit: FusionSkillTrees
-  readonly resourceSeed?: FusionResourceSeedParticipant
+  readonly resourceSeed: FusionResourceSeedParticipant
 }): FusionPersistence {
   const { db, memoryMembership, skillVersionCommit } = input
   const skillRows = input.createSkillRows
   const session = databaseSessionFor(db)
 
   async function seedResources(seed: FusionResourceSeed): Promise<void> {
-    if (input.resourceSeed === undefined) throw new Error('fusion resource seeding is not bound')
     await input.resourceSeed.seed(seed, { repair: repairFusionWorkflowDefinition })
   }
 
@@ -547,5 +546,3 @@ export function createFusionPersistence(input: {
     recoverDecisions,
   })
 }
-
-/** 旧名保留为装配别名，PG 装配收敛后删除。 */

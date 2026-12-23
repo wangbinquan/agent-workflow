@@ -2,11 +2,7 @@ export type { ResourcePackageApplyArtifactRecoveryPort } from '../application/re
 export type { ResourcePackageRecoveryEffectsFactory } from '../application/package/recoveryContentEffects'
 export type { PluginGenerationFilesystemGcPort } from '../application/ports/pluginGenerationGc'
 // RFC-487: native skill / plugin content records this module produces for a task agent's local material compiler.
-export type {
-  NativeSkillContent,
-  RuntimePlugin,
-  SkillSource,
-} from '../domain/nativeAgentMaterialContents'
+export type { NativeSkillContent, RuntimePlugin } from '../domain/nativeAgentMaterialContents'
 
 import type { BundleResourceType } from '@agent-workflow/shared'
 // RFC-352 T9 —— `resource-acl:bypass` 判定经 public 暴露。
@@ -597,11 +593,7 @@ export {
 } from '../domain/systemResources'
 // RFC-454 — the stored call-closure shapes (`domain/callClosure.ts`).
 // RFC-477: `FrozenCallClosure` left with `parseCallClosure` (it was public only as that function's result type).
-export type {
-  FrozenWorkflowRef,
-  FrozenWorkgroupGroup,
-  FrozenWorkgroupRef,
-} from '../domain/callClosure'
+export type { FrozenWorkgroupGroup, FrozenWorkgroupRef } from '../domain/callClosure'
 // RFC-668: the delivery contexts the realtime channel table's frame gates read beside this context's frames.
 export type {
   McpRuntimeTestBroadcastContext,

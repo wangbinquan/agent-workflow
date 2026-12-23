@@ -109,16 +109,6 @@ export const OPEN_END_MS = 60_000
 /** Design §8.10: the window start of an open window is aligned to this. */
 export const WINDOW_ALIGN_MS = 30_000
 
-/** The key part of a window: an open window by its aligned start, a closed one as it is. */
-export function windowKeyOf(
-  window: { readonly from: number; readonly to: number },
-  now: number,
-  alignMs: number = WINDOW_ALIGN_MS,
-): string {
-  if (window.to >= now - OPEN_END_MS) return `open:${Math.floor(window.from / alignMs)}`
-  return `closed:${window.from}:${window.to}`
-}
-
 /**
  * Splits a window into a stable cache entry key and a 30-second freshness bucket.
  *

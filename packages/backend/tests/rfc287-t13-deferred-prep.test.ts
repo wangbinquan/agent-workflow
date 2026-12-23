@@ -23,7 +23,7 @@ import {
   type TestTaskLaunchOptions,
 } from './helpers/productionTaskLaunch'
 import { workspaceMaintenanceFilesystemForTest } from './helpers/workspaceMaintenance'
-import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 // RFC-287 T13（G7 核心）—— 仓库准备推迟到任务行落库之后。
@@ -66,11 +66,14 @@ import {
   scheduledTaskRuntime,
   withIntegrationTriggerResources,
 } from './helpers/integrationTriggerResourceBinding'
-import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { composeAgentLaunchResourceOperations } from '../src/modules/resource-catalog/composition/agentLaunchResources'
 import { createAgentLaunchReservation } from '../src/modules/resource-catalog/application/agents/agentLaunchReservation'
-import { composeDatabaseAgentResourceIntegrity } from '../src/modules/resource-catalog/composition/agentResourceIntegrity'
+import {
+  composeAgentResourceIntegrity,
+  composeDatabaseAgentResourceInventorySource,
+} from '../src/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
@@ -1168,8 +1171,10 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
     // RFC-359 AC-1（plan §5hn 批次二 ①②）：`services/scheduleLaunch.ts` 已删除
     // ——它是 `startExecution` 三分支 switch 的第三份写法。定时启动改走与路由同一份编排，
     // 本条的判据面（「失败也留任务行 + `__repo_prep__` 失败行」）一字未动。
-    const { createRootTaskLaunchPorts, createTaskExecutionLaunchParticipant } =
+    const { createRootTaskLaunchPorts } =
       await import('@/modules/task-execution/composition/taskRouteLaunch')
+    const { createTaskExecutionLaunchParticipant } =
+      await import('@/modules/task-execution/application/launch/taskExecutionLaunchParticipant')
     const { createBuildScheduleLaunch, createTaskExecutionTriggerParticipant } =
       await import('@/modules/task-execution/infrastructure/taskExecutionTrigger')
     const { composeWorkgroupLaunchResourceOperations } =
@@ -1225,10 +1230,12 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
       accounts: createAccountDirectoryReads,
       db: db2,
     })
-    const agentIntegrity = composeDatabaseAgentResourceIntegrity({
-      db: db2,
-      authorization: resourceCatalog.authorization,
-    })
+    const agentIntegrity = composeAgentResourceIntegrity(
+      composeDatabaseAgentResourceInventorySource({
+        db: db2,
+        authorization: resourceCatalog.authorization,
+      }),
+    )
     const identityAccess2 = createIdentityAccessRuntime({
       runtimeTests: composeDisabledOwnerRuntimeTests(),
       db: db2,

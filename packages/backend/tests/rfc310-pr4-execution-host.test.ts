@@ -43,10 +43,8 @@ import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
 import { createTestHostTaskLaunchKernel } from './helpers/hostTaskLaunchKernel'
 import { AGENT_RESULT_PORT } from '../src/modules/development-automation/domain/agentEnvelope'
-import {
-  composeAgentActionExecution,
-  type AgentActionExecutionRunner,
-} from '../src/modules/task-execution/composition/agentActionExecution'
+import { composeAgentActionExecution } from '../src/modules/task-execution/composition/agentActionExecution'
+import type { AgentActionExecutionRunner } from '../src/modules/task-execution/application/ports/actionExecution'
 import { DIGITAL_EMPLOYEE_RESULT_PORT } from '../src/modules/task-execution/domain/digitalEmployeeHost'
 import { getAgentById } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
 import { nonInteractiveGitEnv } from '../src/platform/execution/local/gitProcess'

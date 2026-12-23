@@ -14,7 +14,7 @@
 // 确定性：纯本地 git（init/commit/stash create/gc/reset），无网络/clone（同
 // scheduler-audit-s11 不加 RUN_GIT_NETWORK 门控）。
 
-import { legacyStashSnapshotFixture } from './helpers/legacyStashSnapshot'
+import { legacyStashSnapshotFixture, snapshotRefName } from './helpers/legacyStashSnapshot'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,7 +28,6 @@ import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 
 import { getTask } from './helpers/taskDetailRead'
-import { snapshotRefName } from '../src/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createResumeEngine } from './helpers/resumeEngine'

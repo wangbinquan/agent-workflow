@@ -26,11 +26,10 @@ import {
   type WsChannelParams,
   type WsConnectionData,
 } from '@/platform/websocket/registry'
-import { testSpecOf } from './helpers/realtimeWebSocketChannels'
+import { testSpecOf, type RealtimeChannelKind } from './helpers/realtimeWebSocketChannels'
 // RFC-719: the owners' revalidation triggers (the dead `user-patched` reason is gone; identity-access labels are plain).
 import { RESOURCE_ACL_REVALIDATION } from '@/modules/resource-catalog/composition/resourceAcl'
 import { TASK_MEMBERS_REVALIDATION } from '@/modules/collaboration/composition'
-import type { RealtimeChannelKind } from '@/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import { testRealtimeTopics } from './helpers/realtimeTopics'
 import { createAuthorityFence } from '@/modules/identity-access/application/authorityFence'
 import { buildActor } from './helpers/auth/actor'

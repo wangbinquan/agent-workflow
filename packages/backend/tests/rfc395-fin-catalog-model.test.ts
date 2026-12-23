@@ -4,9 +4,8 @@ import {
   sortHistoryCatalog,
   type CatalogEntry,
 } from '@/platform/persistence/schema/history/catalogModel'
-import { sortHistoryCatalog as offeredSort } from '@/platform/persistence/schema/history/catalog'
 
-test('catalog sorting keeps complete entries, duplicate stability and the existing public function', () => {
+test('catalog sorting keeps complete entries and duplicate stability', () => {
   const column: CatalogEntry = {
     kind: 'column',
     relation: 'MixedCase',
@@ -21,7 +20,7 @@ test('catalog sorting keeps complete entries, duplicate stability and the existi
     definition: 'CREATE INDEX idx ON MixedCase(id)',
   }
   const rows = [column, index, duplicate]
-  expect(offeredSort).toBe(sortHistoryCatalog)
+
   expect(sortHistoryCatalog(rows)).toBe(rows)
   expect(rows).toEqual([index, column, duplicate])
   expect(rows.indexOf(column)).toBeLessThan(rows.indexOf(duplicate))

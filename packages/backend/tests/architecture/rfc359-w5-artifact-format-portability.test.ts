@@ -89,7 +89,7 @@ import {
   skillRootAbs,
   skillVersionAbs,
 } from '../../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
-import type { PostgresqlResourcePackageMutationArtifact } from '../../src/modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants'
+import type { ResourcePackageMutationArtifact as PostgresqlResourcePackageMutationArtifact } from '../../src/modules/resource-catalog/application/package/artifactOwners'
 import { createAtomicApplyRecovery } from '../../src/platform/atomic-apply/convergence'
 import { tablesOf } from '../../src/platform/persistence/sessionTables'
 import { insertOne } from '../../src/platform/persistence/singleInsert'

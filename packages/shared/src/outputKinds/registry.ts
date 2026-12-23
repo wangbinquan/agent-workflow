@@ -11,7 +11,7 @@
 // `outputKinds/markdownFile.ts`，作为 follow-up 如实记在下面。
 //
 // RFC-080 现状：agent-output 的运行时调用方——shared/prompt.ts
-// `buildProtocolBlock`、backend `envelope.ts resolvePortContentDetailed`、
+// `buildProtocolBlock`、backend task-execution `portOutputValidationPolicy`、
 // `runner.ts` repair——**已切到本注册表**（经 `groupPortsByParsedKind` /
 // `getHandlerForParsedKind` / `composePerParsedKindRepairBlocks`）。
 // outputKinds/index.ts 的旧 `HANDLERS` Record 仅余自身单测调用、无 agent-output

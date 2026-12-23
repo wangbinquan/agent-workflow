@@ -31,7 +31,7 @@ import {
 import type { NextDecision } from '../src/modules/development-automation/domain/decision'
 import type { FactCellValue } from '../src/modules/development-automation/domain/facts'
 import type { FactCell } from '../src/modules/development-automation/domain/factCell'
-import { createAttemptContextStore } from '../src/modules/development-automation/infrastructure/attemptSupport'
+import { createAttemptContextStore } from '../src/modules/development-automation/infrastructure/local/fileAttemptContextStore'
 import { createAutomationPolicy, publishAutomationPolicy } from './helpers/digitalEmployeeStore'
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
 import { buildPr3Fixture } from './helpers/rfc310Pr3Fixture'

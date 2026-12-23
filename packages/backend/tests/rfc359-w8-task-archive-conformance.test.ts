@@ -8,9 +8,9 @@ import { o2Ports } from './helpers/o2Closure'
 // 归档管线本身。这份对拍先在两个旧实现上跑，把纸面「零分叉」实际测出来的差异钉死；
 // 合一之后同一批断言必须继续全绿——它就是合一的验收面。
 //
-// 为什么用 `createTaskArchiveMaintenanceCommand(db)` 而不是直接 import 某个实现：
-// 它是 bootstrap 真正用的那条选择路径（providerRuntime.ts），对拍因此打在**产品装配**上，
-// 换实现不用改测试。
+// 为什么用 `createDrizzleTaskArchiveMaintenanceCommand` 而不是直接 import 某个实现：
+// 它是 daemon 与维护 Worker 真正装配归档命令的那个工厂（composition/taskArchiveMaintenance.ts），
+// 对拍因此打在**产品装配**上，换实现不用改测试。
 
 import { nodeRunFixture, taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -30,10 +30,12 @@ import { join } from 'node:path'
 import { count, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/providerRuntime'
 import type { TaskArchiveMaintenanceOptions } from '@/modules/task-execution/application/ports/taskArchiveMaintenanceCommand'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { createFileTaskArchiveContent } from '@/modules/task-execution/composition/taskArchiveMaintenance'
+import {
+  createDrizzleTaskArchiveMaintenanceCommand,
+  createFileTaskArchiveContent,
+} from '@/modules/task-execution/composition/taskArchiveMaintenance'
 
 const DAY = 86_400_000
 const NOW = 1_788_278_400_000
@@ -185,7 +187,7 @@ describeEachProvider(
   'RFC-359 W8-A task archive maintenance command',
   (harness: ProviderHarness) => {
     const command = () =>
-      createTaskArchiveMaintenanceCommand(
+      createDrizzleTaskArchiveMaintenanceCommand(
         harness.db,
         o2Ports(harness.db).collaborationReads.archive,
         o2Ports(harness.db).recoveryEvents,

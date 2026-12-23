@@ -14,7 +14,6 @@ import { ALL_TOOLS } from './helpers/mcpToolSurface'
 import {
   operationDependencies,
   operationId,
-  lookupDeclaredHttpOperation,
   registerHttpOperationProjection,
   validateOperationCatalogSnapshot,
   type DeclaredHttpOperation,
@@ -36,6 +35,7 @@ import { HTTP_STATUS_BY_CATEGORY } from '../src/platform/http/errorStatus'
 import { APP_ERROR_CATEGORIES, type AppErrorCategory } from '../src/platform/errors/errorCategory'
 import { registerRouteMiddleware } from '../src/platform/http/routeRegistry'
 import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
+import { routeOperationId } from './helpers/routeDeclarations'
 import { registerOperationRoute } from '../src/platform/http/operationRoute'
 import {
   AuthorityClaimRegistry,
@@ -427,13 +427,12 @@ describe('RFC-344 direct bound handler invocation', () => {
           body: await context.req.json(),
         }),
     )
-    const operation = lookupDeclaredHttpOperation('POST', '/api/rfc344-bound/:id')
-    expect(operation).toBeDefined()
+    const mountedId = routeOperationId('POST', '/api/rfc344-bound/:id')
     const { directAuthority, identity } = await trustedDirectFixture()
     const authority = directAuthority.authenticatedAuthorityForLegacyProjection(
       identity.actor as Actor,
     )
-    const result = await createBoundOperationInvoker(app, authority)(operation!.id, {
+    const result = await createBoundOperationInvoker(app, authority)(mountedId, {
       params: { id: 'a/b' },
       query: { q: 'value' },
       body: { exact: true },
@@ -467,13 +466,13 @@ describe('RFC-344 direct bound handler invocation', () => {
         return context.json({ id: context.req.param('id') })
       },
     )
-    const operation = lookupDeclaredHttpOperation('GET', '/api/rfc344-owned/:id/detail')!
+    const mountedId = routeOperationId('GET', '/api/rfc344-owned/:id/detail')
     const actor = {
       user: { id: 'u-rfc344', role: 'admin', status: 'active' },
       source: 'daemon',
       permissions: new Set(),
     } as unknown as Actor
-    const result = await createBoundOperationInvoker(app, actor)(operation.id, {
+    const result = await createBoundOperationInvoker(app, actor)(mountedId, {
       params: { id: 'owned' },
     })
     expect(order).toEqual(['middleware', 'handler'])
@@ -500,7 +499,7 @@ describe('RFC-344 direct bound handler invocation', () => {
       },
     )
     app.onError(errorHandler)
-    const operation = lookupDeclaredHttpOperation('GET', '/api/rfc344-error/:category')!
+    const mountedId = routeOperationId('GET', '/api/rfc344-error/:category')
     const actor = {
       user: { id: 'u-rfc344', role: 'admin', status: 'active' },
       source: 'daemon',
@@ -510,7 +509,7 @@ describe('RFC-344 direct bound handler invocation', () => {
 
     for (const category of APP_ERROR_CATEGORIES) {
       const http = await app.request(`/api/rfc344-error/${category}`)
-      const direct = await invoke(operation.id, { params: { category } })
+      const direct = await invoke(mountedId, { params: { category } })
       expect(http.status).toBe(HTTP_STATUS_BY_CATEGORY[category])
       expect(direct.status).toBe(HTTP_STATUS_BY_CATEGORY[category])
       expect(direct.body).toEqual(await http.json())

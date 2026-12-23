@@ -14,7 +14,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { beforeEach, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { clearEndpointCaches } from '../src/modules/identity-access/infrastructure/oidc/endpoints'
+import { clearEndpointCachesForTests } from '../src/modules/identity-access/infrastructure/oidc/endpoints'
 import { type OidcProvidersService } from '../src/modules/identity-access/application/oidcProviders'
 import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
@@ -71,7 +71,7 @@ function stubFetch(opts: {
 describeEachProvider('RFC-220 S2 — probe readiness', (harness) => {
   let h: Harness
   beforeEach(() => {
-    clearEndpointCaches()
+    clearEndpointCachesForTests()
     h = buildHarness(harness.db)
   })
 
@@ -153,7 +153,7 @@ describeEachProvider('RFC-220 S2 — probe readiness', (harness) => {
     expect(r.jwksReachable).toBeUndefined()
     expect(calls.some((u) => u.includes('dead-jwks'))).toBe(false)
     // …and without userinfo the same mode is NOT ready
-    clearEndpointCaches()
+    clearEndpointCachesForTests()
     const p2 = await h.svc.create({
       ...BASE,
       slug: 'idp2',
@@ -171,7 +171,7 @@ describeEachProvider('RFC-220 S2 — probe readiness', (harness) => {
       ['idp-username', { usernameClaim: 'login' }],
       ['idp-email', { emailClaim: 'mail' }],
     ] as const) {
-      clearEndpointCaches()
+      clearEndpointCachesForTests()
       const p = await h.svc.create({
         ...BASE,
         slug,

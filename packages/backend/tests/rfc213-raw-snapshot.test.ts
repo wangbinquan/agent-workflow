@@ -5,7 +5,7 @@ import { persistenceHead } from '@/bootstrap/persistenceHead'
 // design/RFC-213-disaster-recovery/design.md §3.1 (design-gate blocker #1/#3):
 // the pre-restore / pre-migration safety backup MUST be a byte copy, NOT
 // createBackup/VACUUM INTO — because it has to snapshot the very corrupt (or
-// new-binary-vs-old-schema) DB that VACUUM/listWorkflows would throw on.
+// new-binary-vs-old-schema) DB that VACUUM / the workflow export would throw on.
 //
 // MUTATION CHECKS (manually verified):
 //   - make rawCopyDb open+VACUUM instead of byte-copy → the corrupt-DB case
@@ -274,7 +274,7 @@ describe('RFC-213 rawCopyDb — corrupt DB (the whole point)', () => {
   test('a non-sqlite / corrupt file is still snapshotted, identity is null, bytes preserved', async () => {
     const appHome = tmp('rfc213-raw-corrupt-')
     const dbPath = join(appHome, 'db.sqlite')
-    // Not a database at all — VACUUM INTO / listWorkflows would throw on this.
+    // Not a database at all — VACUUM INTO / the workflow export would throw on this.
     const garbage = Buffer.from('this is definitely not a sqlite database\x00\x01\x02', 'utf-8')
     writeFileSync(dbPath, garbage)
 

@@ -3,11 +3,7 @@ import type {
   RuntimeKind,
   RuntimeObservationIdentity,
 } from '@/modules/runtime-management/public/types'
-import type {
-  AgentMaterialWorkspace,
-  AgentMaterialIntent,
-} from '@/modules/runtime-management/public/participants'
-import type { AgentInvocationPreparation } from './agentInvocationPreparation'
+import type { AgentMaterialWorkspace } from '@/modules/runtime-management/public/participants'
 import type { AgentInvocationBinding } from './agentInvocation'
 import type { RuntimeDiagnosticTarget } from '@/modules/runtime-management/public/participants'
 import type { SystemAgentObservationRun } from './systemAgentObservation'
@@ -56,16 +52,6 @@ export interface RuntimeSmokeCoreInput {
     compile(prompt: string): Promise<RuntimeSmokeCompiledInvocation>
     observe?(nonce: string, startedAt: number): Promise<SystemAgentObservationRun>
   }
-}
-
-export interface PreparedRuntimeSmokeOptions extends RuntimeSmokeCorePolicy {
-  readonly preparation: AgentInvocationPreparation
-  readonly runtimeBinding: NonNullable<AgentMaterialIntent['runtimeBinding']>
-  readonly model?: string
-  readonly extraArgs?: readonly string[]
-  readonly isSandbox?: boolean
-  readonly timeoutMs?: number
-  readonly log?: Logger
 }
 
 /** An ordinary smoke invocation carries a selected target, never a command or

@@ -7,9 +7,10 @@
 // 要消灭的事。修复（快照期间 checkpoint 让路 + VACUUM INTO 移出主线程）落在实现门
 // 里，但没有护栏：没有测试的话，下一个人把「快照在途」这层判断删掉
 // 不会有任何信号。RFC-539：在途计数是被快照的那个库的（`fileSnapshotTrackerOf(db)`）。
+// RFC-735：判断它的是维护服务的那一拍（排不排 Worker 的 `walCheckpoint` 作业），这里就驱动那一拍。
 //
 // 本文件锁三件事：
-//   1. 快照进行中时 checkpoint tick **跳过**而不是阻塞；
+//   1. 快照进行中时 checkpoint 那一拍**跳过**而不是去撞快照的 reader；
 //   2. 快照期间照常取页，且耗时不被快照拖住（真做一次 VACUUM INTO 计时）；
 //   3. 快照结束后 checkpoint 恢复正常执行（让路是临时的，不是永久关闭）。
 
@@ -25,7 +26,8 @@ import { join } from 'node:path'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { openDb } from './helpers/sqliteDatabase'
 import { vacuumIntoOffThread } from '../src/platform/persistence/sqlite/systemProviderBackup'
-import { runWalCheckpointTick } from '../src/platform/background/providerBackupScheduler'
+import { startCheckpointBeat } from './helpers/maintenanceCheckpointBeat'
+import { withScopedSpy } from './helpers/scopedSpy'
 import { listTaskOperationsPage } from './helpers/taskListPage'
 
 function admin(): Actor {
@@ -78,8 +80,11 @@ describe('RFC-311 §6.6 — a running backup must not freeze the task list', () 
         })
       }
 
+      const checkpoints = await withScopedSpy((spies) =>
+        startCheckpointBeat(snapshots.inFlight, spies),
+      )
       expect(snapshots.inFlight()).toBe(false)
-      expect(runWalCheckpointTick(db, snapshots)).toBe('checkpointed')
+      expect(await checkpoints.look()).toBe('queued')
 
       // 真做一次快照，并在**快照进行中**打页面 + 打 checkpoint。
       const sqlite = new Database(dbPath)
@@ -90,7 +95,7 @@ describe('RFC-311 §6.6 — a running backup must not freeze the task list', () 
       })
       // 快照期间(计数器 >0)取一次页并给 checkpoint 一拍。
       while (!snapshots.inFlight()) await new Promise((r) => setTimeout(r, 1))
-      const tick = runWalCheckpointTick(db, snapshots)
+      const tick = await checkpoints.look()
       const t0 = performance.now()
       const page = await listTaskOperationsPage(db, admin(), { limit: '50' })
       const pageMs = performance.now() - t0
@@ -98,14 +103,15 @@ describe('RFC-311 §6.6 — a running backup must not freeze the task list', () 
       await snapshot
 
       // ① checkpoint 让路而不是阻塞满 busy_timeout。
-      expect(duringSnapshot.tick).toBe('skipped-snapshot')
+      expect(duringSnapshot.tick).toBe('skipped')
       // ② 页面照常回答，且没有被快照拖住(阻塞形态是秒级；这里给 2s 的宽裕上限,
       //    它抓的是「冻结」而不是「慢一点」)。
       expect(duringSnapshot.items).toBe(50)
       expect(duringSnapshot.pageMs).toBeLessThan(2_000)
       // ③ 让路是临时的:快照结束后 checkpoint 必须恢复执行。
       expect(snapshots.inFlight()).toBe(false)
-      expect(runWalCheckpointTick(db, snapshots)).toBe('checkpointed')
+      expect(await checkpoints.look()).toBe('queued')
+      await checkpoints.stop()
     } finally {
       rmSync(home, { recursive: true, force: true })
     }

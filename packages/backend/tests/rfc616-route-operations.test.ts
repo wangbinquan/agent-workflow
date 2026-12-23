@@ -15,7 +15,6 @@ import { buildActor, type Actor } from './helpers/auth/actor'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { createBoundOperationInvoker } from '@/platform/operations/boundOperationInvoker'
-import { lookupDeclaredHttpOperation } from '@/platform/operations/catalog'
 import {
   attachRouteOperationSink,
   RouteMetaError,
@@ -26,6 +25,7 @@ import {
   useScopedRouteRegistry,
   type ScopedRouteRegistryHandle,
 } from './helpers/scopedRouteRegistry'
+import { routeOperationId } from './helpers/routeDeclarations'
 
 const admin = buildActor({
   user: { id: 'u-alice', username: 'alice', displayName: 'Alice', role: 'admin', status: 'active' },
@@ -203,9 +203,8 @@ describe('RFC-616 route operations over bound (MCP) invocations', () => {
     const records: RouteOperationRecord[] = []
     const app = appWith(null, records)
     route(app, 'bound-ok', (c) => c.json({ resumed: c.req.param('id') }))
-    const operation = lookupDeclaredHttpOperation('POST', '/api/rfc616-ops/bound-ok/:id')
-    expect(operation).toBeDefined()
-    const result = await createBoundOperationInvoker(app, admin)(operation!.id, {
+    const operationId = routeOperationId('POST', '/api/rfc616-ops/bound-ok/:id')
+    const result = await createBoundOperationInvoker(app, admin)(operationId, {
       params: { id: 'task-42' },
     })
     expect(result).toMatchObject({ status: 200, body: { resumed: 'task-42' } })
@@ -226,15 +225,13 @@ describe('RFC-616 route operations over bound (MCP) invocations', () => {
     })
     route(app, 'bound-status', (c) => c.json({ ok: false }, 422))
     const invoke = createBoundOperationInvoker(app, admin)
-    const thrown = await invoke(
-      lookupDeclaredHttpOperation('POST', '/api/rfc616-ops/bound-thrown/:id')!.id,
-      { params: { id: 'task-1' } },
-    )
+    const thrown = await invoke(routeOperationId('POST', '/api/rfc616-ops/bound-thrown/:id'), {
+      params: { id: 'task-1' },
+    })
     expect(thrown.status).toBe(409)
-    const status = await invoke(
-      lookupDeclaredHttpOperation('POST', '/api/rfc616-ops/bound-status/:id')!.id,
-      { params: { id: 'task-1' } },
-    )
+    const status = await invoke(routeOperationId('POST', '/api/rfc616-ops/bound-status/:id'), {
+      params: { id: 'task-1' },
+    })
     expect(status.status).toBe(422)
     expect(records).toEqual([])
   })

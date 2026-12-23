@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test'
 import { desc, eq, getTableName, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
-import { dbTxSync } from '@/platform/persistence/sqlite/txSync'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -96,6 +96,12 @@ describeEachProvider('RFC-395 I-b session-native column identity', (harness) => 
         { id: 'session-native-primary', at: NOW },
         { id: 'session-native-sqlite', at: NOW },
       ])
+      // The second database is SQLite whatever the harness runs on: its own driver reads what the bound column wrote.
+      expect(
+        sqlite.$client
+          .query('SELECT created_at FROM users WHERE id = ?')
+          .get('session-native-sqlite'),
+      ).toEqual({ created_at: NOW })
       expect(tablesOf(harness.db)).toBe(originalTables)
       expect(harness.session.tables).toBe(originalTables)
       expect(originalTables.users.createdAt).toBe(originalColumn)
@@ -104,7 +110,7 @@ describeEachProvider('RFC-395 I-b session-native column identity', (harness) => 
       await harness.session.transaction(async (tx) => {
         expect(tablesOf(tx)).toBe(originalTables)
       })
-      dbTxSync(sqlite, (tx) => {
+      await databaseSessionFor(sqlite).transaction(async (tx) => {
         expect(tablesOf(tx)).toBe(sqliteTables)
       })
       expect(

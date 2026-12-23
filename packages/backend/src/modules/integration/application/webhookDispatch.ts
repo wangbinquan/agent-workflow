@@ -289,17 +289,6 @@ function fireTaskName(triggerName: string, event: CodeHostEvent): string {
 
 export type RenderedLaunch = WorkStartTarget
 
-/**
- * RFC-304. Carries only the capability: a round reads its MR, commit and diff
- * from the frozen trigger context, so copying them here would make a second
- * copy of the same fact — and two copies eventually disagree.
- */
-
-/** The launch payload（T104 后三种 kind 全部携带 payload）。 */
-export function renderedLaunchPayload(rendered: RenderedLaunch): unknown {
-  return rendered.kind === 'digital-employee' ? rendered.intake : rendered.payload
-}
-
 export function renderWebhookLaunch(
   trigger: Pick<ParsedTrigger, 'launchKind' | 'launchRefId' | 'payloadTemplate'>,
   triggerName: string,

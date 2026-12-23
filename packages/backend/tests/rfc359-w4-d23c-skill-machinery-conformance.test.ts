@@ -40,12 +40,12 @@ import {
 import {
   abandonOperation,
   advancePhase,
-  beginOperation,
   finishOperation,
   gcOrphanLocks,
   listActiveOps,
   listOrphanLocks,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { plantSkillOperation } from './helpers/skillOperation'
 import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
 import {
@@ -96,7 +96,7 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
 
     const opId = await session.transaction(
       async (tx) =>
-        await beginOperation(tx, {
+        await plantSkillOperation(tx, {
           skillId: id,
           kind: 'version-write',
           preconditionJson: JSON.stringify({ skillId: id }),
@@ -108,7 +108,7 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
     await expect(
       session.transaction(
         async (tx) =>
-          await beginOperation(tx, {
+          await plantSkillOperation(tx, {
             skillId: id,
             kind: 'delete',
             preconditionJson: JSON.stringify({ skillId: id }),
@@ -122,7 +122,7 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
     // 放弃之后锁真的释放了——同一技能可以再开 op。
     const second = await session.transaction(
       async (tx) =>
-        await beginOperation(tx, {
+        await plantSkillOperation(tx, {
           skillId: id,
           kind: 'delete',
           preconditionJson: JSON.stringify({ skillId: id }),
@@ -171,7 +171,7 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
         createdAt: Date.now(),
         updatedAt: Date.now(),
       })
-      return await beginOperation(tx, {
+      return await plantSkillOperation(tx, {
         skillId: orphanId,
         kind: 'reserve',
         ownerUserId: OWNER,
@@ -230,7 +230,7 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
 
     const liveOp = await session.transaction(
       async (tx) =>
-        await beginOperation(tx, {
+        await plantSkillOperation(tx, {
           skillId: id,
           kind: 'version-write',
           preconditionJson: JSON.stringify({ skillId: id }),
@@ -240,7 +240,7 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
     const orphan = await seed(harness.db, appHome, 'orphan-locks-2')
     const orphanOp = await session.transaction(
       async (tx) =>
-        await beginOperation(tx, {
+        await plantSkillOperation(tx, {
           skillId: orphan.id,
           kind: 'delete',
           preconditionJson: JSON.stringify({ skillId: orphan.id }),
@@ -274,7 +274,7 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
 
     const opId = await session.transaction(
       async (tx) =>
-        await beginOperation(tx, {
+        await plantSkillOperation(tx, {
           skillId: id,
           kind: 'version-write',
           targetVersion: 2,

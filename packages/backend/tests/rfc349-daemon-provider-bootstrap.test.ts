@@ -1,7 +1,10 @@
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 
-import { createDaemonProviderBootstrap } from '../src/bootstrap/daemonProviderBootstrap'
+import {
+  composeDaemonProviderBootstrap,
+  type ComposeDaemonProviderBootstrapInput,
+} from '../src/bootstrap/daemonProviderBootstrap'
 import {
   type DaemonProviderListenerRuntimeSession,
   type DaemonProviderRuntimeWebSocketHandlers,
@@ -93,6 +96,19 @@ async function session(input: {
   })
 }
 
+/** RFC-735: the daemon's own composition, over an initial session that is already built. */
+async function bootstrapFor(
+  initial: TestSession,
+  sessionFactory: ComposeDaemonProviderBootstrapInput<null, TestWebSocket>['sessionFactory'],
+) {
+  const { bootstrap } = await composeDaemonProviderBootstrap<null, TestWebSocket>({
+    initial: { provider: initial.provider, generationId: initial.generationId },
+    composeInitial: async () => ({ application: null, session: initial }),
+    sessionFactory,
+  })
+  return bootstrap
+}
+
 function upgradeServer(): DaemonProviderUpgradeServer {
   return {
     upgrade() {
@@ -125,10 +141,7 @@ describe('RFC-349 root-owned daemon provider bootstrap', () => {
       runtimeEvents: postgresqlRuntime,
       lifecycleEvents,
     })
-    const bootstrap = createDaemonProviderBootstrap<TestWebSocket>({
-      initialSession: sqlite,
-      sessionFactory: { create: async () => postgresql },
-    })
+    const bootstrap = await bootstrapFor(sqlite, { create: async () => postgresql })
     const stableFetch = bootstrap.fetch
     const stableTryUpgrade = bootstrap.tryUpgrade
     const stableHandlers = bootstrap.websocketHandlers
@@ -207,10 +220,7 @@ describe('RFC-349 root-owned daemon provider bootstrap', () => {
       runtimeEvents,
       lifecycleEvents,
     })
-    const bootstrap = createDaemonProviderBootstrap<TestWebSocket>({
-      initialSession: sqlite,
-      sessionFactory: { create: async () => sqlite },
-    })
+    const bootstrap = await bootstrapFor(sqlite, { create: async () => sqlite })
     const active = deferred<Response>()
     const activeRequest = bootstrap.runBusinessRequest(
       new Request('http://localhost/api/tasks'),
@@ -275,13 +285,10 @@ describe('RFC-349 root-owned daemon provider bootstrap', () => {
       runtimeEvents: postgresqlRuntime,
       lifecycleEvents,
     })
-    const bootstrap = createDaemonProviderBootstrap<TestWebSocket>({
-      initialSession: sqlite,
-      sessionFactory: {
-        async create(input) {
-          factoryCalls.push(`${input.provider}:${input.generationId}`)
-          return postgresql
-        },
+    const bootstrap = await bootstrapFor(sqlite, {
+      async create(input) {
+        factoryCalls.push(`${input.provider}:${input.generationId}`)
+        return postgresql
       },
     })
 
@@ -332,10 +339,7 @@ describe('RFC-349 root-owned daemon provider bootstrap', () => {
         }
       },
     })
-    const bootstrap = createDaemonProviderBootstrap<TestWebSocket>({
-      initialSession: sqlite,
-      sessionFactory: { create: async () => sqlite },
-    })
+    const bootstrap = await bootstrapFor(sqlite, { create: async () => sqlite })
 
     await expect(bootstrap.stop()).rejects.toThrow('failed to close daemon provider sessions')
     expect(bootstrap.live().phase).toBe('stopped')

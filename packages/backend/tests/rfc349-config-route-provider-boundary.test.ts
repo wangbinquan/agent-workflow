@@ -1,5 +1,4 @@
-import { composeFileApplicationConfiguration } from '@/modules/system-operations/composition'
-import { createConfigAppliedListeners } from '@/platform/configuration/configAppliedListeners'
+import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { createRuntimeProfileConfigurationCommands } from '@/modules/runtime-management/application/runtimeConfiguration'
 import { composeRuntimeProbeConfigFence } from '@/modules/runtime-management/composition/runtimeManagement'
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -43,10 +42,11 @@ function harness(): {
     concurrency: [] as ConfigConcurrencyHotApplyInput[],
   }
   const deps: ConfigRouteDependencies = {
-    configuration: composeFileApplicationConfiguration({
+    // RFC-536: the binding notifies its own applied listeners (no process-level table keyed by the path).
+    configuration: composeApplicationConfigurationBinding({
+      kind: 'file',
       configPath,
-      // RFC-536: the caller's own applied listeners (no process-level table keyed by the path).
-      listeners: createConfigAppliedListeners(configPath),
+    }).composeCommands({
       withRuntimeProbeConfigFence: composeRuntimeProbeConfigFence(configPath),
       runtimeRegistry: createRuntimeProfileConfigurationCommands({
         async getRuntime(name) {

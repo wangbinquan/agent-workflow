@@ -122,8 +122,6 @@ const ALLOWED_SKIP_COUNTS: Record<string, number> = {
   // the PostgreSQL leg of the same suite has nothing of the kind to construct.
   'packages/backend/tests/rfc626-target-retire.test.ts#skipIf': 1,
   'packages/backend/tests/rfc135-runtimes-status.test.ts#skipIf': 2,
-  // The live icacls/whoami round-trip requires a Windows kernel.
-  'packages/backend/tests/rfc254-win32-acl-integration.test.ts#skipIf': 1,
   'packages/backend/tests/rfc208-unbounded-git-and-permits.test.ts#skipIf': 1,
   'packages/backend/tests/rfc193-force-include.test.ts#skipIf': 1,
   'packages/backend/tests/rfc253-script-snippets.test.ts#skipIf': 5,

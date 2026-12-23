@@ -41,7 +41,7 @@ import { claudeExplicitPermissionArgv } from '../src/modules/runtime-management/
 import type { BusinessNodeSpawnContext } from '../src/modules/runtime-management/infrastructure/drivers/types'
 import type { RuntimeProfile } from './helpers/runtimeRegistryApplication'
 import { createLogger } from '../src/platform/logging/logger'
-import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/driver'
+import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/local/claudeAgentMaterial'
 
 const tempDirs: string[] = []
 const log = createLogger('claude-dependency-injection-test')

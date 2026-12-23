@@ -245,9 +245,9 @@ async function writeJsonl(
 /**
  * 归档目录里逐表导出的全部行。
  *
- * 对账口径：凡 `references(() => tasks.id, onDelete: 'cascade')` 的表都会随删库消失，所以除
- * `ARCHIVE_EXEMPT_TABLES` 一处例外，它们**必须**在这里各占一行，否则就是「没导出却被删掉」的
- * 静默丢失。`review_comments` 是**两跳**级联后代（`review_comments` → `doc_versions` → `tasks`），
+ * 对账口径：凡 `references(() => tasks.id, onDelete: 'cascade')` 的表都会随删库消失，所以它们**必须**在这里
+ * 各占一行，否则就是「没导出却被删掉」的静默丢失（`rfc311-task-archive` 拿级联闭包对账；唯一的例外
+ * `runtime_session_leases` 与理由记在那里）。`review_comments` 是**两跳**级联后代（`review_comments` → `doc_versions` → `tasks`），
  * 按 doc_version id 归属回到 task 维度；`collaboration_gate_artifacts` 同理按 operation id。
  * lineage 表是软引用，必须按每一种可能的 task / effect 锚各查一遍（RFC-328 D12）。
  *
@@ -554,16 +554,6 @@ async function loadArchiveRows(
   rows.clarify_disposition_evidence = collaborationSection.dispositionEvidence ?? []
   return rows
 }
-
-/** 归档目录里会出现的全部表名（供 `rfc311-task-archive` 的级联对账守卫比对）。 */
-export const ARCHIVED_TABLES: readonly string[] = Object.values(TASK_ARCHIVE_V3_TABLES).flatMap(
-  (section) => Object.keys(section),
-)
-
-/** 会随删库级联消失、但**故意**不归档的表。
- *  `runtime_session_leases` 是「哪个进程当前持有该原生会话」的活跃运行态租约，对一棵整树终态的
- *  任务没有任何事后价值，归档它等于归档一把过期的锁。加进来必须写清为什么。 */
-export const ARCHIVE_EXEMPT_TABLES: readonly string[] = ['runtime_session_leases']
 
 /**
  * 删库：一笔事务、认领的事务内 CAS 与删除同生共死。

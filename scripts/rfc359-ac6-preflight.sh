@@ -32,7 +32,7 @@ for f in "$@"; do
   grep -qE "^\s+describe\(" "$f" && r="$r LOOP-OR-NESTED-DESCRIBE"
   grep -qE "writeFileSync\(.*config|applyConfigPatch\(|loadConfig\(" "$f" && r="$r WRITES-OWN-CONFIG(需 open({config}))"
   grep -q "AGENT_WORKFLOW_HOME" "$f" && r="$r OWN-APPHOME(需用 opened.appHome)"
-  grep -q "resetRouteMetaRegistry" "$f" && r="$r ROUTE-META-POISON(已知雷)"
+  grep -q "restoreRouteMetaRegistryForTests" "$f" && r="$r ROUTE-META-POISON(已知雷)"
   # 「睡一觉等写入」：在 bun:sqlite 上够（同 tick 落盘），在 PostgreSQL 的真实往返上
   # 本机够、忙分片不够——`rfc247-token-audit` 的 AC-20 因此推红一格，而它在本机 3/3 全绿。
   # 迁之前就得换掉：正向用 helpers/eventually 读到为止，负向补因果屏障。
@@ -127,7 +127,7 @@ PYEOF
   # （rfc327-memory-filter-and-facets 实撞）。夹具要先上提进 describe 才谈得上迁。
   grep -qE "^(let|var) [A-Za-z_$]+: *Harness|^let h\b" "$f" && r="$r MODULE-LEVEL-HARNESS(夹具需上提)"
   # 纯函数 describe（整块一行 DB 都不碰）不该被整文件包进双引擎 harness——白开一个 PG 库跑
-  # 字符串断言（rfc164-workgroup-room 的 `resolveMentions` 实撞）。这类 describe 保持普通
+  # 字符串断言（rfc164-workgroup-room 的 `mentions` 实撞）。这类 describe 保持普通
   # `describe`，只有真的要库的那几块才包。判据是**逐块**扫，不是「文件里有 describe」。
   pure=$(python3 - "$f" <<'PYEOF'
 import re, sys

@@ -24,15 +24,9 @@ import {
   treeExists,
 } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
 import { createManagedSkillWithFiles } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import {
-  commitSkillVersion,
-  backfillLegacySkillVersions,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
-import {
-  beginOperation,
-  advancePhase,
-  getActiveOp,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { commitSkillVersion } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
+import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skillCatalogBootAdapter'
 import { selectSkillContentDependencies } from '@/modules/resource-catalog/composition/skillContentBinding'
 import {
@@ -176,7 +170,7 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
       const boot = createSkillCatalogBootAdapter({ db: harness.db, ...options })
       expect(await boot.recoverOperations()).toMatchObject({ total: 0 })
       expect(await harness.db.select().from(skillOperationLocks)).toEqual([])
-      expect(await getActiveOp(harness.db, skill.id)).toBeNull()
+      expect(await activeSkillOperation(harness.db, skill.id)).toBeNull()
       expect(await boot.reverifySnapshots()).toMatchObject({ verified: 1, quarantined: 0 })
       if (profile === 'database') {
         expect(await database.versionReader.readTree({ skillId: skill.id, version: 1 })).toEqual(
@@ -192,9 +186,6 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
       }
       expect('runIdentityMigrationBarrier' in boot).toBe(false)
       expect('backfillLegacyVersions' in boot).toBe(false)
-      await expect(backfillLegacySkillVersions(harness.db, options)).rejects.toThrow(
-        'skill-legacy-upgrade-requires-conversion',
-      )
     })
   }
 
@@ -553,7 +544,7 @@ describeEachProvider('RFC-395 native reserve proof before retirement', (harness)
       },
     )
     const opId = await harness.session.transaction(async (tx) => {
-      const id = await beginOperation(tx, {
+      const id = await plantSkillOperation(tx, {
         kind: 'reserve',
         skillId: skill.id,
         preconditionJson: JSON.stringify({ skillId: skill.id }),
@@ -590,10 +581,10 @@ describeEachProvider('RFC-395 native reserve proof before retirement', (harness)
           throw new Error('retired before storage proof')
         }),
       ])
-      expect((await getActiveOp(harness.db, skill.id))?.opId).toBe(opId)
+      expect((await activeSkillOperation(harness.db, skill.id))?.opId).toBe(opId)
       release()
       expect(await pending).toMatchObject({ total: 1, rolledForward: 1 })
-      expect(await getActiveOp(harness.db, skill.id)).toBeNull()
+      expect(await activeSkillOperation(harness.db, skill.id)).toBeNull()
     } finally {
       release()
       await pending.catch(() => {})

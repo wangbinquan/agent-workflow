@@ -9,10 +9,10 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import {
-  taskListItemsProjection,
+  listItems,
   taskListSummariesProjection,
 } from '../src/modules/task-execution/infrastructure/taskRouteReads'
-import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
+import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -79,7 +79,7 @@ describeEachProvider('RFC-108 T22 — listTasks openAlertCount', (harness) => {
     expect(byId.get(stuck)).toBe(2)
     expect(byId.get(healthy)).toBe(0)
 
-    const ownerRows = await taskListItemsProjection(
+    const ownerRows = await listItems(
       {
         db,
         workflowName: workflowNameExpression,

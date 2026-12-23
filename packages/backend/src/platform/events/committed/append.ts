@@ -3,24 +3,8 @@
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { driveAsyncProgram } from '@/platform/persistence/transactionProgram'
-import { appendCommittedEventProgram, readCommittedEventCutoverProgram } from './appendProgram'
-import type {
-  AppendCommittedEventInput,
-  AppendCommittedEventReceipt,
-  CommittedEventCutover,
-  CommittedEventFamily,
-  CommittedEventProducer,
-} from './types'
-
-export async function readCommittedEventCutover(
-  tx: PersistenceTx,
-  producer: CommittedEventProducer,
-  family: CommittedEventFamily,
-): Promise<CommittedEventCutover> {
-  return await driveAsyncProgram(readCommittedEventCutoverProgram(tx, producer, family), (step) =>
-    step(),
-  )
-}
+import { appendCommittedEventProgram } from './appendProgram'
+import type { AppendCommittedEventInput, AppendCommittedEventReceipt } from './types'
 
 export async function appendCommittedEvent<TType extends string, TPayload>(
   tx: PersistenceTx,

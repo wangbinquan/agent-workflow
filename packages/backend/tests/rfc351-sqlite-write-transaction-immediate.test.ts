@@ -7,12 +7,12 @@
 //
 // 机制：store 层用的是**裸 deferred** 事务（`db.transaction((tx) => …)`）。它先 SELECT
 // 取读快照，再 INSERT/UPDATE 去升级；只要另一个连接在这中间完成一次短提交，升级就以
-// `SQLITE_BUSY_SNAPSHOT` **立即**失败——`platform/persistence/sqlite/txSync.ts`（RFC-338 AC-2）写明它会
-// **绕过 busy_timeout**，实测 0ms。裸 `SQLiteError` 不是 `DomainError`，于是
+// `SQLITE_BUSY_SNAPSHOT` **立即**失败——它会**绕过 busy_timeout**（RFC-338 AC-2），
+// 实测 0ms。裸 `SQLiteError` 不是 `DomainError`，于是
 // `platform/errors/domainErrors.ts` 把它兜成 500 `internal-error`，调用方只看到「内部服务器错误」。
 //
-// `dbTxSync` 传 `{ behavior: 'immediate' }`，在事务边界就取 writer：竞争者还在写时它
-// 在 BEGIN 处等（此时 busy_timeout 生效），拿到锁后读到的是最新快照，不存在升级这一步。
+// 统一事务原语（`platform/persistence/databaseTransaction.ts`）发的是 `BEGIN IMMEDIATE`，在事务边界就取
+// writer：竞争者还在写时它在 BEGIN 处等（此时 busy_timeout 生效），拿到锁后读到的是最新快照，不存在升级这一步。
 //
 // 改造前本文件红（publishTool 抛 SQLITE_BUSY_SNAPSHOT），改造后绿。
 //
@@ -22,15 +22,16 @@
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { queryWrite, queryRows } from '@/platform/persistence/queryHelpers'
+import { queryRows } from '@/platform/persistence/queryHelpers'
 import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createInMemoryDb, openDb } from './helpers/sqliteDatabase'
-import { dbTxSync } from '@/platform/persistence/sqlite/txSync'
+import { openDb } from './helpers/sqliteDatabase'
+import { describeEachProvider } from './helpers/eachProvider'
+import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { createDigitalEmployeeAuthoringPersistence } from '@/modules/digital-employee/infrastructure/authoringStore'
 
 const TOOL_ID = 'rfc351-contended'
@@ -129,16 +130,27 @@ describe('RFC-351 —— 竞争提交下的 store 写事务', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+})
 
-  // RFC-351 —— 本 RFC 把若干**互相嵌套**的裸事务一起改成了 dbTxSync（典型：mission store 的
-  // `commitMissionLaunch` 在自己的事务里再调 `createMission`，而后者也有自己的事务）。
-  // `BEGIN IMMEDIATE` 只对最外层生效，内层由 bun:sqlite 走 SAVEPOINT——这条测试把该语义钉死：
-  // 嵌套照常提交，内层抛错整体回滚。没有它，这次改动在一条**零测试覆盖**的路径上就是盲改。
-  test('嵌套 dbTxSync 仍是一个原子单位：一起提交，内层抛错一起回滚', () => {
-    const db = createInMemoryDb()
-    const seed = (id: string, revision: number | null): void => {
+// RFC-351 —— store 的写事务会**互相嵌套**：外层在自己的事务里再调一个自带事务的方法。
+// BEGIN 只由最外层发，内层并进同一笔——这条测试把该语义钉死：嵌套照常提交，内层抛错整体回滚。
+describeEachProvider('RFC-351 —— 嵌套的 store 写事务', (harness) => {
+  test('嵌套的写事务仍是一个原子单位：一起提交，内层抛错一起回滚', async () => {
+    const { db, session } = harness
+    const setRevision = async (
+      tx: PersistenceTx,
+      id: string,
+      publishedRevision: number,
+    ): Promise<void> => {
+      const { employeeToolRegistrations } = tablesOf(tx)
+      await tx
+        .update(employeeToolRegistrations)
+        .set({ publishedRevision })
+        .where(eq(employeeToolRegistrations.id, id))
+    }
+    const seed = async (id: string, revision: number | null): Promise<void> => {
       const { employeeToolRegistrations } = tablesOf(db)
-      insertOne(db, employeeToolRegistrations, {
+      await insertOne(db, employeeToolRegistrations, {
         id,
         typeId: 'development',
         typeRevision: 10,
@@ -150,55 +162,34 @@ describe('RFC-351 —— 竞争提交下的 store 写事务', () => {
         updatedAt: 1,
       })
     }
-    const publishedRevisions = (): Array<number | null> => {
+    const publishedRevisions = async (): Promise<Array<number | null>> => {
       const { employeeToolRegistrations } = tablesOf(db)
-      return queryRows(
-        db
-          .select({ v: employeeToolRegistrations.publishedRevision })
-          .from(employeeToolRegistrations),
-      ).map((row) => row.v)
+      const rows = await db
+        .select({ v: employeeToolRegistrations.publishedRevision })
+        .from(employeeToolRegistrations)
+      return rows.map((row) => row.v).sort()
     }
 
-    seed('outer', null)
-    seed('inner', null)
+    await seed('outer', null)
+    await seed('inner', null)
 
-    dbTxSync(db, () => {
-      const { employeeToolRegistrations } = tablesOf(db)
-      queryWrite(
-        db
-          .update(employeeToolRegistrations)
-          .set({ publishedRevision: 1 })
-          .where(eq(employeeToolRegistrations.id, 'outer')),
-      )
-      dbTxSync(db, () => {
-        queryWrite(
-          db
-            .update(employeeToolRegistrations)
-            .set({ publishedRevision: 2 })
-            .where(eq(employeeToolRegistrations.id, 'inner')),
-        )
-        return null
+    await session.transaction(async (outer) => {
+      await setRevision(outer, 'outer', 1)
+      await session.transaction(async (inner) => {
+        await setRevision(inner, 'inner', 2)
       })
-      return null
     })
-    expect(publishedRevisions().sort()).toEqual([1, 2])
+    expect(await publishedRevisions()).toEqual([1, 2])
 
-    expect(() =>
-      dbTxSync(db, () => {
-        const { employeeToolRegistrations } = tablesOf(db)
-        queryWrite(
-          db
-            .update(employeeToolRegistrations)
-            .set({ publishedRevision: 9 })
-            .where(eq(employeeToolRegistrations.id, 'outer')),
-        )
-        dbTxSync(db, () => {
+    await expect(
+      session.transaction(async (outer) => {
+        await setRevision(outer, 'outer', 9)
+        await session.transaction(async () => {
           throw new Error('inner fails')
         })
-        return null
       }),
-    ).toThrow('inner fails')
+    ).rejects.toThrow('inner fails')
     // 内层失败必须把外层那次写一起带走，否则就是半提交。
-    expect(publishedRevisions().sort()).toEqual([1, 2])
+    expect(await publishedRevisions()).toEqual([1, 2])
   })
 })

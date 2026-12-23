@@ -1,4 +1,3 @@
-import { TASK_AGGREGATE_LOCK_ORDER } from '@/modules/task-execution/application/ports/taskAggregateWrite'
 // RFC-395 II-a A2: definition mutations and workgroup config reads stay behind their ports.
 import { expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
@@ -567,19 +566,11 @@ test(
   TEST_TIMEOUT_MS,
 )
 test(
-  'aggregate lock adapter follows the exported W0 lock order and preserves final-CAS rollback',
+  'aggregate lock adapter locks the task root and nothing else, and preserves final-CAS rollback',
   () => {
-    expect(TASK_AGGREGATE_LOCK_ORDER).toEqual([
-      'task_execution_owners',
-      'tasks',
-      'task-subordinate-rows',
-      'node_runs',
-      'node_run_selections',
-    ])
     const text = readFileSync(resolve(root, writer), 'utf8')
     expect(text).toContain('engineOf(tx).lockAggregateRoot(tx, tasks, tasks.id, taskId)')
     const file = sourceUnit(writer, text).source
-    const rootStage = TASK_AGGREGATE_LOCK_ORDER[1]
     const roots: string[] = []
     const visit = (node: ts.Node): void => {
       if (
@@ -591,7 +582,7 @@ test(
       ts.forEachChild(node, visit)
     }
     visit(file)
-    expect(roots).toEqual([rootStage])
+    expect(roots).toEqual(['tasks'])
     expect(text).toContain('throw new TaskAggregateCasMiss(input.taskId)')
     expect(text).toContain('[...new Set(taskIds)].sort()')
   },

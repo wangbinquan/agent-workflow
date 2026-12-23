@@ -38,7 +38,7 @@ import { createPat } from './helpers/auth/patStore'
 import { createSession } from './helpers/auth/sessionStore'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
-import { createTaskExecutionLaunchParticipant } from '../src/modules/task-execution/composition/taskRouteLaunch'
+import { createTaskExecutionLaunchParticipant } from '../src/modules/task-execution/application/launch/taskExecutionLaunchParticipant'
 import {
   createBuildScheduleLaunch,
   createTaskExecutionTriggerParticipant,
@@ -60,16 +60,17 @@ import {
 import { createUser } from './helpers/userFixture'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
 import type { Hono } from 'hono'
-import {
-  createRootTaskLaunchPorts,
-  createTaskRouteWorkspaceParticipant,
-} from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
+import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeAgentLaunchResourceOperations } from '../src/modules/resource-catalog/composition/agentLaunchResources'
 import { createAgentLaunchReservation } from '../src/modules/resource-catalog/application/agents/agentLaunchReservation'
-import { composeDatabaseAgentResourceIntegrity } from '../src/modules/resource-catalog/composition/agentResourceIntegrity'
+import {
+  composeAgentResourceIntegrity,
+  composeDatabaseAgentResourceInventorySource,
+} from '../src/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
 import { taskStatusWriter } from './helpers/taskStatusWriter'
@@ -108,10 +109,9 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
     accounts: createAccountDirectoryReads,
     db,
   })
-  const integrity = composeDatabaseAgentResourceIntegrity({
-    db,
-    authorization: catalog.authorization,
-  })
+  const integrity = composeAgentResourceIntegrity(
+    composeDatabaseAgentResourceInventorySource({ db, authorization: catalog.authorization }),
+  )
   const identityAccess = createIdentityAccessRuntime({
     runtimeTests: composeDisabledOwnerRuntimeTests(),
     db,

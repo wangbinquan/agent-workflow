@@ -34,13 +34,10 @@ import { expect, test } from 'bun:test'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeSqliteFusionPersistence } from '../src/modules/knowledge-evolution/composition/fusion'
 import { seedFusionResources } from '../src/modules/knowledge-evolution/application/fusionOrchestration'
 import { expectTokenOf } from '../src/modules/resource-catalog/application/package/preview'
-import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
-import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { fusionPersistenceFor } from './helpers/fusionParticipants'
 
-import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const agentRow = async (
   db: PersistenceDb,
   name: string,
@@ -64,15 +61,7 @@ async function freshDb(db: PersistenceDb): Promise<PersistenceDb> {
 }
 
 function seed(db: PersistenceDb): Promise<void> {
-  return seedFusionResources(
-    composeSqliteFusionPersistence({
-      createSkillRows: createFusionSkillRows,
-      db,
-      createWorkflowExecutionQueries,
-      appHome: '/tmp',
-      ...TEST_SQLITE_FUSION_PARTICIPANTS,
-    }),
-  )
+  return seedFusionResources(fusionPersistenceFor(db))
 }
 
 describeEachProvider('AC-12 · built-in 归一改变导出语义 ⇒ 必须推进 token', (harness) => {

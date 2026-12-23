@@ -18,10 +18,10 @@ import {
   chooseIsoWorkspaceKey,
   createNodeIso,
   isoKeyOf,
-  isoWorktreePathFor,
   MAX_ISO_KEY_GENERATIONS,
   rebuildIsoHandle,
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
+import { isoWorktreePathFor } from '@/modules/source-control/infrastructure/local/isolationReferences'
 // RFC-585: the isolation errors are declared in Source Control's domain and offered through its public types.
 import { IsoWorkspaceBlockedError } from '@/modules/source-control/public/types'
 import { runGit } from '../src/platform/execution/local/gitProcess'

@@ -23,8 +23,6 @@ import type {
 import { createResourceAuthorizationApplication } from '../application/resourceAuthorization'
 import type { ResourceAuthorizationApplication } from '../application/resourceAuthorization'
 import {
-  canGovernAccess,
-  resolveResourceAccess,
   resourceAclAudienceAuthority,
   type AclRow,
   type DisclosedRefs,
@@ -89,24 +87,6 @@ export function filterVisibleRows<T extends AclRow>(
   return applicationsFor(db).authorization.filterVisibleRows(actor, type, rows)
 }
 
-export function projectVisibleRowsWithAccess<T extends AclRow>(
-  db: PersistenceDb,
-  actor: Actor,
-  type: AclResourceType,
-  rows: readonly T[],
-): Promise<Array<T & { readonly access: ResourceAccess }>> {
-  return applicationsFor(db).authorization.projectVisibleRowsWithAccess(actor, type, rows)
-}
-
-export function resolveResourceAccessFor(
-  db: PersistenceDb,
-  actor: Actor,
-  type: AclResourceType,
-  row: AclRow,
-): Promise<ResourceAccess> {
-  return applicationsFor(db).authorization.resolveResourceAccessFor(actor, type, row)
-}
-
 export function canViewResource(
   db: PersistenceDb,
   actor: Actor,
@@ -123,19 +103,6 @@ export function canEditResource(
   row: AclRow,
 ): Promise<boolean> {
   return applicationsFor(db).authorization.canEditResource(actor, type, row)
-}
-
-export function canGovernResource(actor: Actor, row: AclRow): boolean {
-  return canGovernAccess(resolveResourceAccess(actor, row, null))
-}
-
-export function requireResourceView(
-  db: PersistenceDb,
-  actor: Actor,
-  type: AclResourceType,
-  row: AclRow,
-): Promise<void> {
-  return applicationsFor(db).authorization.requireResourceView(actor, type, row)
 }
 
 export function requireResourceGovern(

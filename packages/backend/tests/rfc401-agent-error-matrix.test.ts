@@ -24,7 +24,7 @@ import { CreateAgentSchema, type ResourceBundle } from '@agent-workflow/shared'
 
 import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
@@ -48,7 +48,6 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
 import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const OWNER = 'rfc401-owner'
@@ -321,10 +320,10 @@ describeEachProvider('RFC-401 A1 agent error matrix', (harness) => {
       .update(intentSessions)
       .set({ currentDraftId: draftId, contextManifestJson: JSON.stringify(manifest) })
       .where(eq(intentSessions.id, sessionId))
-    const { authority: requestAuthority } = composeIdentityAccess(
-      db,
-      composeDisabledOwnerRuntimeTests(),
-    ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
+    const requestAuthority = new AuthorityClaimRegistry().mintLocalAuthority({
+      userId: OWNER,
+      source: 'session',
+    })
     return composeIntentApplyOperations({
       ...composeStandaloneIntentApply({
         db: db,

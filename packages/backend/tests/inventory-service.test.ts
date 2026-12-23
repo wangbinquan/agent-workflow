@@ -133,7 +133,7 @@ describe('readSnapshotFromRunDir — file reading', () => {
         skills: [],
         // dump plugin already transcodes to top-level `type`; tests the
         // services/normalize path, not the SDK→inventory mapping (that's
-        // covered in inventory-transcode.test.ts).
+        // covered in inventory-plugin-runtime.test.ts).
         mcps: [{ name: 'memcache', type: 'local', status: 'connected', hint: null }],
         plugins: [{ specifier: 'file:///a.mjs', source: 'inline' }],
       }),

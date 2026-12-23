@@ -177,14 +177,6 @@ export function agentFromPersistenceRow(
   return decodeAgentPersistenceRow(row, references, 'normalized')
 }
 
-/** Keep the established JSON parsing contract of the legacy row loader. */
-export function agentFromStoredJsonRow(
-  row: AgentPersistenceRow,
-  references: AgentReferences,
-): Agent {
-  return decodeAgentPersistenceRow(row, references, 'stored-json')
-}
-
 function persistedFrontmatter(
   agent: Pick<
     Agent,

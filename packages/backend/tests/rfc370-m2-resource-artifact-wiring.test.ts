@@ -1,3 +1,4 @@
+import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import { resourcePackageArtifactCodecs } from '@/modules/resource-catalog/infrastructure/resourcePackageArtifactCodec'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-395 II-pre：hosted 工件恢复改接生产 journal convergence，保留远端内容断言。
@@ -11,7 +12,6 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { INTENT_CHANGESET_SCHEMA_VERSION } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
 import { composeIntentApplyRecoveryScene } from '@/modules/intent/composition/applyMaintenance'
 import {
@@ -40,7 +40,6 @@ import {
   composeStandaloneIntentApply,
 } from './helpers/intentApply'
 
-import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 describeEachProvider('RFC-370 hosted resource production families', (harness) => {
   test('real skill and plugin Intent commits recover after authority loss using fresh content owners', async () => {
     const actor = buildActor({
@@ -56,13 +55,10 @@ describeEachProvider('RFC-370 hosted resource production families', (harness) =>
     const { users, intentSessions, intentDrafts, plugins } = tablesOf(harness.db)
     const { skills, intentApplyJournal } = tablesOf(harness.db)
     await insertOne(harness.db, users, { ...actor.user, createdAt: 1, updatedAt: 1 })
-    const authority = composeIdentityAccess(
-      harness.db,
-      composeDisabledOwnerRuntimeTests(),
-    ).contexts.fromAuthenticatedPrincipal(
-      { userId: actor.user.id, source: 'session' },
-      'http',
-    ).authority
+    const authority = new AuthorityClaimRegistry().mintLocalAuthority({
+      userId: actor.user.id,
+      source: 'session',
+    })
     const f = objectFixture()
     const bytes = Buffer.from('export default {}')
     let held = true

@@ -9,11 +9,6 @@ export interface AgentLaunchValidationIssue {
   readonly [key: string]: unknown
 }
 
-/** Provider-selected visible Agent projection bound to the current authority model. */
-export interface AgentLaunchVisibleAgentQuery {
-  get(actor: Actor, agentId: string): Promise<Agent | null>
-}
-
 /**
  * 启动期静态校验的候选上下文（RFC-359 AC-1，plan §5hn 批次二 ④）。
  *
@@ -31,17 +26,6 @@ export interface AgentLaunchWorkflowValidationCandidate {
    * (resource-catalog's validation context reads it when present).
    */
   readonly frozenClosureJson?: string | null
-}
-
-/** Provider-selected full Resource Catalog validation context. */
-export interface AgentLaunchWorkflowValidation {
-  validate(
-    definition: WorkflowDefinition,
-    candidate?: AgentLaunchWorkflowValidationCandidate,
-  ): Promise<{
-    readonly ok: boolean
-    readonly issues: readonly AgentLaunchValidationIssue[]
-  }>
 }
 
 /** The ACL facts of a workflow row that the visibility check reads (RFC-099). */

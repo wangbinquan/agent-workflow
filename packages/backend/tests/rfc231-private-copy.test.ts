@@ -43,11 +43,9 @@ import {
 } from './helpers/mcpServiceBinding'
 import { nextResourceCopyName } from '../src/modules/resource-catalog/domain/resourceCopyName'
 import { createManagedSkill } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
-import {
-  getWorkflow,
-  workflowRevisionOf,
-} from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
-import { workgroupRevisionOf } from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { workflowRevisionOf } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
+import { workgroupRevisionOf } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import {
   createAgent,
   copyWorkflow,

@@ -325,7 +325,7 @@ export interface RenderPromptInput {
    *
    * Without this hint, agents have been observed to emit a path string with
    * no corresponding file on disk; the framework then fails the run when
-   * `resolvePortContent` tries to read it. Surfacing the file-first rule in
+   * the port validation tries to read it. Surfacing the file-first rule in
    * the protocol block (alongside the existing port list) makes the contract
    * unmissable to the agent. Ports absent from the map default to `string`
    * (legacy behaviour — no extra wording).
@@ -844,7 +844,7 @@ export function renderUserPrompt(input: RenderPromptInput): string {
  * additionally emits explicit "write the file first, then emit only the
  * worktree-relative path" instructions for those ports. This fixes the
  * observed failure mode where agents return a path with no corresponding
- * file on disk and the framework's later `resolvePortContent` read fails.
+ * file on disk and the framework's later read of the port's file fails.
  */
 /**
  * RFC-200 (T2) — the envelope open tags, optionally nonce-scoped. Empty/absent

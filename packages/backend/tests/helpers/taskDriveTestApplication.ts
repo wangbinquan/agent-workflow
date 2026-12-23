@@ -3,6 +3,14 @@ import type {
   TaskDriveSubmission,
 } from '@/modules/task-execution/application/drive/taskDriveTypes'
 import type { TaskDriveCoordinator } from '@/modules/task-execution/application/drive/taskDriveTypes'
+import type { RepositoryPreparationStep } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
+
+/** The step of a task whose workspace is already there: nothing to prepare. */
+export const skipRepositoryPreparation: RepositoryPreparationStep = Object.freeze({
+  async run() {
+    return { kind: 'ready' as const }
+  },
+})
 
 export interface RecordingTaskDriveCoordinator {
   readonly coordinator: TaskDriveCoordinator

@@ -11,8 +11,8 @@ import { composeRepositoryWorkspaceStore } from '@/modules/source-control/compos
 import {
   cleanupMaterializedSpace,
   materializeSpaceWithProvider,
-  type ResolvedRepoSource,
 } from '@/modules/source-control/infrastructure/workspaceMaterializer'
+import type { ResolvedRepoSource } from '@/modules/source-control/application/workspaceMaterialization'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { repoRef } from './helpers/workspaceRefs'

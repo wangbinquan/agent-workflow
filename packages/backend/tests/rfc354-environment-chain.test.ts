@@ -18,14 +18,16 @@ let fixtureRunSequence = 0
 
 import { describe, expect, test } from 'bun:test'
 import {
-  frameKey,
-  parentFrameOf,
   resolveSourceFrame,
   resolveSourceFrameInScope,
-  sameFrame,
-  TOP_FRAME,
   type ContainerRunRow,
 } from '../src/modules/task-execution/domain/environmentChain'
+import {
+  buildFreshestSettledPerNode,
+  type NodeRunRow,
+} from '../src/modules/task-execution/application/runProvenance'
+
+const TOP_FRAME = { containerRunId: null, iteration: 0 }
 
 // Containment: outer ⊃ git ⊃ inner ⊃ worker; `top` and `sibling_loop` at root.
 const parents = new Map<string, string>([
@@ -84,6 +86,18 @@ describe('resolveSourceFrame — lexical environment walk', () => {
     expect(res).toEqual({ ok: true, frame: { containerRunId: 'R_git', iteration: 0 }, hops: 1 })
   })
 
+  test('every hop takes the round its generation row was started in', () => {
+    // `git` itself sits in the outer body: two hops out, and R_git was started in round 1 of R_outer.
+    const res = resolveSourceFrame({
+      sourceNodeId: 'git',
+      targetNodeId: 'worker',
+      parents,
+      frame: workerFrame,
+      containerRows: { get: byId },
+    })
+    expect(res).toEqual({ ok: true, frame: { containerRunId: 'R_outer', iteration: 1 }, hops: 2 })
+  })
+
   test('a node in a sibling wrapper is not lexically visible → scope-not-enclosing', () => {
     const res = resolveSourceFrame({
       sourceNodeId: 'other',
@@ -104,6 +118,16 @@ describe('resolveSourceFrame — lexical environment walk', () => {
       containerRows: { get: byId },
     })
     expect(res).toEqual({ ok: false, reason: 'container-row-missing', scopeId: 'inner' })
+    // The top frame has nothing further out, so a reader inside a wrapper cannot be there.
+    expect(
+      resolveSourceFrame({
+        sourceNodeId: 'top',
+        targetNodeId: 'worker',
+        parents,
+        frame: TOP_FRAME,
+        containerRows: { get: byId },
+      }),
+    ).toEqual({ ok: false, reason: 'container-row-missing', scopeId: 'inner' })
   })
 
   test('a generation row that belongs to a different wrapper than the scope fails closed', () => {
@@ -140,22 +164,37 @@ describe('resolveSourceFrame — lexical environment walk', () => {
   })
 })
 
-describe('parentFrameOf / frameKey / sameFrame', () => {
-  test('parentFrameOf reads the enclosing coordinate off the generation row', () => {
-    expect(parentFrameOf(workerFrame, byId)).toEqual({ containerRunId: 'R_git', iteration: 0 })
-    expect(parentFrameOf({ containerRunId: 'R_git', iteration: 0 }, byId)).toEqual({
-      containerRunId: 'R_outer',
-      iteration: 1,
+describe('buildFreshestSettledPerNode — one frame is one generation row and one round', () => {
+  test('a newer run of another round or another generation is not the settled run of this frame', async () => {
+    const settled = (
+      id: string,
+      seq: number,
+      frame: { containerRunId: string | null; iteration: number },
+    ): NodeRunRow => ({
+      id,
+      seq,
+      nodeId: 'worker',
+      status: 'done',
+      parentNodeRunId: null,
+      mergeState: null,
+      shardKey: null,
+      consumedUpstreamRunsJson: null,
+      supersededByReview: null,
+      wrapperProgressJson: null,
+      ...frame,
     })
-    expect(parentFrameOf(TOP_FRAME, byId)).toBeNull()
-    expect(parentFrameOf({ containerRunId: 'R_gone', iteration: 0 }, byId)).toBeNull()
-  })
-
-  test('frameKey distinguishes rounds and containers; top frame has an empty container', () => {
-    expect(frameKey(TOP_FRAME)).toBe('#0')
-    expect(frameKey(workerFrame)).toBe('R_inner#2')
-    expect(sameFrame(workerFrame, { containerRunId: 'R_inner', iteration: 2 })).toBe(true)
-    expect(sameFrame(workerFrame, { containerRunId: 'R_inner', iteration: 1 })).toBe(false)
+    const runs = [
+      settled('this-frame', 1, workerFrame),
+      settled('other-round', 2, { containerRunId: 'R_inner', iteration: 1 }),
+      settled('other-generation', 3, { containerRunId: 'R_inner_2', iteration: 2 }),
+      settled('top', 4, TOP_FRAME),
+    ]
+    const settledIn = async (frame: { containerRunId: string | null; iteration: number }) =>
+      (await buildFreshestSettledPerNode(runs, new Set(['worker']), frame)).get('worker')?.id
+    expect(await settledIn(workerFrame)).toBe('this-frame')
+    expect(await settledIn({ containerRunId: 'R_inner', iteration: 1 })).toBe('other-round')
+    expect(await settledIn(TOP_FRAME)).toBe('top')
+    expect(await settledIn({ containerRunId: 'R_inner', iteration: 3 })).toBeUndefined()
   })
 })
 

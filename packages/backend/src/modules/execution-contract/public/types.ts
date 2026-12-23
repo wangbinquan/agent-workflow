@@ -1,6 +1,5 @@
 export type {
   ExecutionContractField,
-  ExecutionContractRef,
   ExecutionContractRegistration,
   ExecutionContractRuntimeView,
 } from '../domain/model'

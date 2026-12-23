@@ -26,88 +26,93 @@ import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 
 import {
-  nodeRunPromptRelPath,
-  storeNodeRunPrompt,
-  readNodeRunPrompt,
+  composeNodeRunPromptOperations,
+  createFileNodeRunPromptContent,
 } from '@/modules/task-execution/composition/nodeRunPrompts'
 
+/** The daemon's prompt operations over the files of one runs directory. */
+const promptsIn = (runs: string) =>
+  composeNodeRunPromptOperations(createFileNodeRunPromptContent(runs))
+
 describe('RFC-311 T21 — node_run prompt spill', () => {
-  test('a large prompt spills to a file and reads back through the dual read', () => {
+  test('a large prompt spills to a file and reads back through the dual read', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'aw-rfc311-prompt-'))
     try {
       // 阈值以上才外置(见 PROMPT_SPILL_MIN_BYTES 的理由)。
       const prompt = 'analyse the diff\n'.repeat(500)
-      const stored = storeNodeRunPrompt('task-1', 'run-1', prompt, runs)
+      const stored = await promptsIn(runs).store('task-1', 'run-1', prompt)
 
       // 行里不再带正文,只带路径。
       expect(stored.promptText).toBeNull()
-      expect(stored.promptPath).toBe(nodeRunPromptRelPath('task-1', 'run-1'))
+      expect(stored.promptPath).toBe(
+        createFileNodeRunPromptContent(runs).reference('task-1', 'run-1'),
+      )
       const abs = join(runs, stored.promptPath!)
       expect(existsSync(abs)).toBe(true)
       expect(readFileSync(abs, 'utf-8')).toBe(prompt)
 
-      expect(readNodeRunPrompt(stored, runs)).toBe(prompt)
+      expect(await promptsIn(runs).read(stored)).toBe(prompt)
     } finally {
       rmSync(runs, { recursive: true, force: true })
     }
   })
 
-  test('a small prompt stays in the column — spilling it would cost a file and save nothing', () => {
+  test('a small prompt stays in the column — spilling it would cost a file and save nothing', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'aw-rfc311-prompt-'))
     try {
       const small = 'do the thing'
-      const stored = storeNodeRunPrompt('task-s', 'run-s', small, runs)
+      const stored = await promptsIn(runs).store('task-s', 'run-s', small)
       expect(stored.promptText).toBe(small)
       expect(stored.promptPath).toBeNull()
-      expect(readNodeRunPrompt(stored, runs)).toBe(small)
+      expect(await promptsIn(runs).read(stored)).toBe(small)
       expect(existsSync(join(runs, 'task-s'))).toBe(false)
     } finally {
       rmSync(runs, { recursive: true, force: true })
     }
   })
 
-  test('legacy rows keep working — the column wins when it has a value', () => {
+  test('legacy rows keep working — the column wins when it has a value', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'aw-rfc311-prompt-'))
     try {
       // 旧行:列里有正文、没有路径。不回填是刻意的,所以这条形态必须永久可读。
-      expect(readNodeRunPrompt({ promptText: 'legacy body', promptPath: null }, runs)).toBe(
+      expect(await promptsIn(runs).read({ promptText: 'legacy body', promptPath: null })).toBe(
         'legacy body',
       )
       // 两者都有时以列为准(理论上不会同时出现,但读点不该在这种行上说谎)。
-      const stored = storeNodeRunPrompt('t', 'r', 'from file '.repeat(500), runs)
+      const stored = await promptsIn(runs).store('t', 'r', 'from file '.repeat(500))
       expect(
-        readNodeRunPrompt({ promptText: 'from column', promptPath: stored.promptPath }, runs),
+        await promptsIn(runs).read({ promptText: 'from column', promptPath: stored.promptPath }),
       ).toBe('from column')
     } finally {
       rmSync(runs, { recursive: true, force: true })
     }
   })
 
-  test('a spill failure falls back to the column instead of losing the prompt', () => {
+  test('a spill failure falls back to the column instead of losing the prompt', async () => {
     const root = mkdtempSync(join(tmpdir(), 'aw-rfc311-prompt-ro-'))
     const runs = join(root, 'runs')
     mkdirSync(runs)
     try {
       // 只读目录 ⇒ mkdir/write 必失败。prompt 是执行事实,宁可让这一行胖一点。
       chmodSync(runs, 0o500)
-      const stored = storeNodeRunPrompt('task-x', 'run-x', 'must survive '.repeat(500), runs)
+      const stored = await promptsIn(runs).store('task-x', 'run-x', 'must survive '.repeat(500))
       expect(stored.promptPath).toBeNull()
       expect(stored.promptText).toBe('must survive '.repeat(500))
-      expect(readNodeRunPrompt(stored, runs)).toBe('must survive '.repeat(500))
+      expect(await promptsIn(runs).read(stored)).toBe('must survive '.repeat(500))
     } finally {
       chmodSync(runs, 0o700)
       rmSync(root, { recursive: true, force: true })
     }
   })
 
-  test('a missing file degrades to null rather than throwing', () => {
+  test('a missing file degrades to null rather than throwing', async () => {
     const runs = mkdtempSync(join(tmpdir(), 'aw-rfc311-prompt-'))
     try {
-      const stored = storeNodeRunPrompt('task-2', 'run-2', 'body '.repeat(1000), runs)
+      const stored = await promptsIn(runs).store('task-2', 'run-2', 'body '.repeat(1000))
       rmSync(join(runs, stored.promptPath!))
-      expect(readNodeRunPrompt(stored, runs)).toBeNull()
+      expect(await promptsIn(runs).read(stored)).toBeNull()
       // 路径为空的空行同样不该抛。
-      expect(readNodeRunPrompt({ promptText: null, promptPath: null }, runs)).toBeNull()
+      expect(await promptsIn(runs).read({ promptText: null, promptPath: null })).toBeNull()
     } finally {
       rmSync(runs, { recursive: true, force: true })
     }
@@ -119,7 +124,7 @@ describe('RFC-311 T21 — node_run prompt spill', () => {
 // 发现 Prompt 面板空白。
 //
 // 判据放在**文件级**而不是行级:凡是引用了 `nodeRuns` 表、又读 `.promptText` 的
-// 生产文件,必须导入 `readNodeRunPrompt`。行级正则试过,会把三类东西误判——MCP
+// 生产文件,必须走 `NodeRunPromptOperations.read`。行级正则试过,会把三类东西误判——MCP
 // 运行测试的**同名字段**(那是另一张表,不引用 nodeRuns)、注释、以及已经过双读
 // 解析的值(`inlineSiblings[0].promptText`)。文件级判据对「新加的读点」同样
 // fail-closed,而误判为零。
@@ -161,7 +166,7 @@ describe('RFC-311 T21 — 生产代码只能通过双读拿 prompt', () => {
     expect(
       offenders,
       `这些行把 node_run 的 promptText **列**当正文用了。新行的正文在文件里、列是\n` +
-        `null,必须改走 readNodeRunPrompt();已解析的值请用别的字段名(见 sessionView\n` +
+        `null,必须改走 NodeRunPromptOperations.read;已解析的值请用别的字段名(见 sessionView\n` +
         `的 promptBody),让两者在类型层就分得开:\n${offenders.join('\n')}`,
     ).toEqual([])
   })

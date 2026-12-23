@@ -9,9 +9,6 @@ import { buildFrozenEpoch1LogicalSchemaContract as buildLogicalSchemaContract } 
 import { frozenEpoch1Registry } from '@/platform/persistence/migration/epoch1/definitions'
 import {
   persistenceSchema,
-  getSchemaContract,
-  sqlitePlan,
-  getPostgresqlPlan,
   nativeTableSets,
   persistenceSchemaBinding,
 } from '@/bootstrap/persistenceSchema'
@@ -20,6 +17,7 @@ import destinations from '@/bootstrap/targetColumnDestinations.json'
 import { compileContract } from '@/platform/persistence/schema/contract'
 import type { ColumnDefinition, TableDefinition } from '@/platform/persistence/schema/contribution'
 import { canonicalSchemaJson, digestSchemaContract } from '@/platform/persistence/schema/canonical'
+import { compileSqlitePlan } from '@/platform/persistence/schema/sqlitePlan'
 import {
   compilePostgresqlPlan,
   buildPostgresqlSchemaPlan,
@@ -47,6 +45,10 @@ import {
 import type { NativeTableSets } from '@/platform/persistence/schema/tables'
 import { decodeLegacyClarifyAnswerColumns } from '@/modules/collaboration/infrastructure/clarifyAnswerCodec'
 import { clarifyAnswerContentForPrompt } from '@/modules/collaboration/domain/clarifyAnswerContent'
+
+// RFC-735: compiled here from the live registry; the memoized copies in `bootstrap/persistenceSchema.ts` had no other reader.
+const schemaContract = compileContract(persistenceSchema)
+const sqlitePlan = compileSqlitePlan(persistenceSchema)
 
 describe('RFC-395 II-b R1 target contract', () => {
   test('clarify attribution is an independent ordered map with a round-level presence fact', () => {
@@ -143,27 +145,22 @@ describe('RFC-395 II-b R1 target contract', () => {
       { kind: 'requested-source' }
     >
     expectTypeOf<RequestedSourceDocument['version']>().toEqualTypeOf<1 | 2>()
-    const workspace = getSchemaContract().tables.find((table) => table.id === 'task_workspaces')!
+    const workspace = schemaContract.tables.find((table) => table.id === 'task_workspaces')!
     expect(workspace.columns.requestedSource?.document).toEqual({
       kind: 'requested-source',
       version: 2,
     })
   })
   test('both compiled forms carry the same epoch-2 canonical contract and declared column order', () => {
-    const postgresqlPlan = getPostgresqlPlan()
-    expect(getPostgresqlPlan()).toBe(postgresqlPlan)
-    expect(getSchemaContract().schemaEpoch).toBe(2)
-    expect(canonicalSchemaJson(sqlitePlan().contract)).toBe(
-      canonicalSchemaJson(getSchemaContract()),
-    )
-    expect(canonicalSchemaJson(postgresqlPlan.contract)).toBe(
-      canonicalSchemaJson(getSchemaContract()),
-    )
-    expect(sqlitePlan().contractDigest).toBe(getSchemaContract().digest)
-    expect(postgresqlPlan.contractDigest).toBe(getSchemaContract().digest)
-    expect(getSchemaContract().digest).not.toBe(compileContract(frozenEpoch1Registry).digest)
+    const postgresqlPlan = compilePostgresqlPlan(persistenceSchema)
+    expect(schemaContract.schemaEpoch).toBe(2)
+    expect(canonicalSchemaJson(sqlitePlan.contract)).toBe(canonicalSchemaJson(schemaContract))
+    expect(canonicalSchemaJson(postgresqlPlan.contract)).toBe(canonicalSchemaJson(schemaContract))
+    expect(sqlitePlan.contractDigest).toBe(schemaContract.digest)
+    expect(postgresqlPlan.contractDigest).toBe(schemaContract.digest)
+    expect(schemaContract.digest).not.toBe(compileContract(frozenEpoch1Registry).digest)
     for (const definition of persistenceSchema.tables) {
-      const sqlite = sqlitePlan().statements.find(
+      const sqlite = sqlitePlan.statements.find(
         (statement) => statement.kind === 'table' && statement.logicalId === definition.id,
       )!
       const pg = postgresqlPlan.statements.find(
@@ -184,9 +181,7 @@ describe('RFC-395 II-b R1 target contract', () => {
           definition.id,
         ).toBe(true)
       }
-      const compiledDefinition = getSchemaContract().tables.find(
-        (table) => table.id === definition.id,
-      )!
+      const compiledDefinition = schemaContract.tables.find((table) => table.id === definition.id)!
       for (const column of Object.values(compiledDefinition.columns)) {
         if (!column.unique) continue
         if (column.nullable)
@@ -250,7 +245,7 @@ describe('RFC-395 II-b R1 target contract', () => {
       for (const index of definition.indexes) {
         if (index.unique) expect(['distinct', 'not-distinct']).toContain(index.nulls)
         for (const [provider, statements] of [
-          ['sqlite', sqlitePlan().statements],
+          ['sqlite', sqlitePlan.statements],
           ['postgresql', postgresqlPlan.statements],
         ] as const) {
           const statement = statements.find(
@@ -314,7 +309,7 @@ describe('RFC-395 II-b R1 target contract', () => {
       'hosted_database_backups',
     ]) {
       expect(byId.get(tableId)).toEqual(source.get(tableId))
-      const compiled = getSchemaContract().tables.find((table) => table.id === tableId)!
+      const compiled = schemaContract.tables.find((table) => table.id === tableId)!
       for (const column of Object.values(compiled.columns))
         if (column.unique && column.nullable) expect(column.uniqueNulls).toBe('distinct')
     }

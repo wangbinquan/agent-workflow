@@ -26,7 +26,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 //
 // # 这份对拍照出的差异（先在两个旧实现上跑出来的红）
 //
-// PostgreSQL 侧有 `postgresqlResourcePackageSkillRecoveryDisposition` 的四分支；**SQLite 侧的
+// PostgreSQL 侧有四分支的代际判定；**SQLite 侧的
 // `publishStagedVersion` 从头到尾不读 `skills.content_version`、也不看技能行还在不在**，无条件
 // `swapInStaged`。于是后三格全错，且都是静默的：
 //

@@ -45,12 +45,8 @@ export {
   TASK_IMAGE_OBSERVER_OPERATIONS,
 } from './infrastructure/crewstation/taskImageObserver'
 export type { CustomObserverProgramFactory }
-/**
- * RFC-436: the route-facing handle lives in `application/ports`; bootstrap and
- * integration keep reaching it through this composition entry. The HTTP
- * binding is this module's own inbound adapter, mounted by `bootstrap/httpRoutes.ts`.
- */
-export type { EventCenterModule }
+/** RFC-436: the HTTP binding is this module's own inbound adapter, mounted by
+ * `bootstrap/httpRoutes.ts`. */
 export { mountEventCenterRoutes } from './inbound/http/eventCenterRoutes'
 
 /**

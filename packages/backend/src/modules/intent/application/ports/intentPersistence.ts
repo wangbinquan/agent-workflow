@@ -195,11 +195,6 @@ export interface IntentSessionPersistence {
     readonly authorization: IntentContextResourceAuthorization
     readonly resources: readonly IntentContextResourceReference[]
   }): Promise<void>
-  insertUserTurn(input: {
-    readonly ownerUserId: string
-    readonly sessionId: string
-    readonly turn: IntentTurnRecord
-  }): Promise<{ readonly turnId: string; readonly seq: number }>
   commitMountSuggestionDecision(input: {
     readonly ownerUserId: string
     readonly sessionId: string

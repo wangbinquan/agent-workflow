@@ -5,8 +5,8 @@
 //   * 事务：新增 `DatabaseSession.snapshotRead` —— SQLite 是 BEGIN IMMEDIATE（合一前 `dbTxSync`
 //     本来就是它），PG 是 REPEATABLE READ READ ONLY（合一前 PG 绑定本来就是它）。
 //   * 可见性：中立 `canViewResourceForTx`（与 legacy `canViewResourceInTx` 同一条判据）。
-//   * 行映射：`*Persistence` 里的中立映射器，与 legacy 的 `rowToAgent` / `rowToWorkflowDetail` /
-//     `rowToWorkgroup` 逐字段等价（含 sidecar 提升、快照哈希与 runtime 列规则）。
+//   * 行映射：`*Persistence` 里的中立映射器，与 legacy 的 agent / workflow / workgroup 行映射器
+//     逐字段等价（含 sidecar 提升、快照哈希与 runtime 列规则）。
 //
 // 这套断言两个引擎各跑一遍读面的核心判据：启动工作流可见性、调用目标按名解析、agent 注入闭包
 // 展开与依赖缺失，以及闭包冻结的产物在两个引擎上逐字相同。

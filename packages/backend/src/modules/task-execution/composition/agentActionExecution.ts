@@ -11,14 +11,6 @@ import {
   type ActionExecutionEnvironmentDependencies,
 } from './actionExecutionEnvironment'
 
-export {
-  type ActionLaunchResult,
-  type AgentActionExecutionRunner,
-  type AgentExecutionFailure,
-  type DigitalEmployeeExecutionSnapshot,
-  type DigitalEmployeeLaunchInput,
-} from '../application/ports/actionExecution'
-
 /**
  * RFC-359 AC-1（plan §5hi）：**两个 provider 装配面合成一个**，走启动内核那半。
  * 内核在两个引擎上都真启动过（§5hh），SQLite 侧不再走 `startTask`。

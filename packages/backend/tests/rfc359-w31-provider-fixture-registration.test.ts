@@ -136,7 +136,7 @@ function postgresqlResetLoop(text: string): string[] {
   if (reset < 0) throw new Error('missing the awaited fixture reset')
   if (
     statements[reset + 1] !==
-    'resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)'
+    'resetPostgresqlGenerationWriteCacheForTests(database.applicationBinding.runtime)'
   )
     throw new Error('the generation write cache must reset right after the database')
   if (!statements.includes('state.applicationBinding=database.applicationBinding'))

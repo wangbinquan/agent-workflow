@@ -24,10 +24,8 @@ import {
   RepoGroupHasReferencesError,
   deleteRepoGroup,
 } from '../src/modules/source-control/application/repositoryGroups'
-import {
-  composeSqliteRepositoryWorkspaceStore,
-  type RepositoryWorkspaceStore,
-} from '../src/modules/source-control/composition'
+import { type RepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { httpStatusOf } from '@/platform/http/errorStatus'
 
 let db: PersistenceDb

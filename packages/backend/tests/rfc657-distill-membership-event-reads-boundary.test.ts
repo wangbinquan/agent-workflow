@@ -37,10 +37,7 @@ import {
   createReviewFeedbackSourceQueries,
   createTaskMembershipProbe,
 } from '@/modules/collaboration/composition'
-import type {
-  ComposeMemoryOperationsOptions,
-  composeMemoryDistillQueries,
-} from '@/modules/memory/composition'
+import type { ComposeMemoryOperationsOptions } from '@/modules/memory/composition'
 import { DrizzleMemoryDistillReadStore } from '@/modules/memory/infrastructure/memoryDistillReadStore'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import { composeWebhookDeliveryRuntimeFor } from '@/modules/integration/composition/webhookIngress'
@@ -54,8 +51,8 @@ import {
   contentRowColumns,
   databaseContentColumnsInTx,
   databaseContentText,
-  inlineContentColumns,
 } from '@/platform/content/infrastructure/contentStore'
+import { inlineContentColumns } from './helpers/inlineContentColumns'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -117,7 +114,6 @@ type RequiredKey<T, K extends keyof T> =
   Pick<T, K> extends Required<Pick<T, K>> ? 'required' : 'optional'
 type DeliveryArgs = Parameters<typeof createWebhookDeliveryQueries>
 type RuntimeArgs = Parameters<typeof composeWebhookDeliveryRuntimeFor>
-type DistillQueryArgs = Parameters<typeof composeMemoryDistillQueries>
 type ReadStoreArgs = ConstructorParameters<typeof DrizzleMemoryDistillReadStore>
 type WorkStoreArgs = ConstructorParameters<typeof DrizzleMemoryDistillWorkStore>
 
@@ -200,12 +196,10 @@ describe('RFC-657 — the owners are bound into the consumers', () => {
     const verdicts = [
       ((): RequiredArgument<DeliveryArgs, [DeliveryArgs[0], DeliveryArgs[1]]> => 'required')(),
       ((): RequiredArgument<RuntimeArgs, [RuntimeArgs[0], RuntimeArgs[1]]> => 'required')(),
-      ((): RequiredArgument<DistillQueryArgs, [DistillQueryArgs[0], DistillQueryArgs[1]]> =>
-        'required')(),
       ((): RequiredArgument<ReadStoreArgs, [ReadStoreArgs[0], ReadStoreArgs[1]]> => 'required')(),
       ((): RequiredKey<ComposeMemoryOperationsOptions, 'reviewFeedbackSources'> => 'required')(),
     ]
-    expect(verdicts).toEqual(['required', 'required', 'required', 'required', 'required'])
+    expect(verdicts).toEqual(['required', 'required', 'required', 'required'])
     // The work store takes the record right after the clarify answers (before the task-execution reads).
     const third: WorkStoreArgs[2] extends { listReviewComments: unknown } ? 'sources' : 'other' =
       'sources'
@@ -234,9 +228,6 @@ describe('RFC-657 — the owners are bound into the consumers', () => {
 
   test('memory’s composition and stores delegate to the record they are given', () => {
     const composition = read(`${MODULES}memory/composition.ts`)
-    expect(composition).toMatch(
-      /new DrizzleMemoryDistillReadStore\(db, clarifyAnswers, reviewFeedbackSources\)/,
-    )
     expect(composition).toMatch(
       /readStore: new DrizzleMemoryDistillReadStore\(\s*input\.db,\s*input\.clarifyAnswers,\s*input\.reviewFeedbackSources,\s*\)/,
     )

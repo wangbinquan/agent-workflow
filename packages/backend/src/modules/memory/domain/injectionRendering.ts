@@ -67,16 +67,9 @@ export interface InjectableMemorySet {
 }
 
 /**
- * Render the markdown block the runner appends to the primary agent's
- * inline prompt. Returns null when *every* scope is empty after the
- * budget clip — the caller skips the append, leaving the prompt
- * byte-for-byte identical to legacy (pre-RFC-041) behavior. Order:
- *   agent (most-specific, listed first) → workflow → repo → global.
- */
-/**
  * RFC-317 T39（CC-13）—— 记忆正文的围栏模式，**必传的闭合判别式**。
  *
- * 改造前这三个函数都是 `envelopeNonce = ''`：空 nonce 走「原样拼接、不加围栏」的分支
+ * 改造前这几个函数都是 `envelopeNonce = ''`：空 nonce 走「原样拼接、不加围栏」的分支
  * （`fenceUntrusted` 遇到空 nonce 同样原样返回）。也就是说**安全路径是你得记得去要的
  * 那一条**，而不加围栏是默认。今天唯一的生产调用点传了真 nonce、且被 RFC-200 的源码锁
  * 钉着那一行；但默认值意味着**任何**新调用点、以及每一行 nonce 为 '' 的历史 node_run，
@@ -106,21 +99,14 @@ export function memoryFencingForNonce(nonce: string | null | undefined): MemoryE
     : { kind: 'fenced', nonce }
 }
 
-export function formatMemoryBlock(
-  set: InjectableMemorySet,
-  budget: ScopeBudget = DEFAULT_BUDGET,
-  fencing: MemoryEnvelopeFencing,
-): string | null {
-  return formatMemoryBlockWithSnapshot(set, budget, fencing).block
-}
-
 /**
- * RFC-046: render the block AND return the post-clip rows as
+ * Render the markdown block the runner appends to the primary agent's inline
+ * prompt — order agent (most-specific, listed first) → workflow → repo →
+ * repo group → global — AND return the post-clip rows as
  * `InjectedMemorySnapshot[]` so the runner can persist them to
- * `node_runs.injected_memories_json`. When `block === null` the snapshot
- * is also `null` (mirrors the legacy "skip append" contract). The block
- * text is byte-for-byte identical to the legacy `formatMemoryBlock` path
- * (grep-guarded in memory-inject.test.ts).
+ * `node_runs.injected_memories_json` (RFC-046). Both are null when *every*
+ * scope is empty after the budget clip: the caller skips the append, leaving
+ * the prompt byte-for-byte identical to pre-RFC-041 behavior.
  */
 export function formatMemoryBlockWithSnapshot(
   set: InjectableMemorySet,

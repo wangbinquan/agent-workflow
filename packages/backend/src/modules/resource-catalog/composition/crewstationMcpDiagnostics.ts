@@ -10,8 +10,6 @@ import {
   reconcileWhenFenceHeld,
   type HostedInput,
 } from '../infrastructure/crewstation/mcpDiagnosticsEffects'
-// RFC-519: the hosted effects live in infrastructure/crewstation.
-export { createCrewStationMcpDiagnosticsEffects } from '../infrastructure/crewstation/mcpDiagnosticsEffects'
 
 /** Resource Catalog retains admission, ACL, turn/session leases and UI events;
  * only its selected execution and workspace effects differ. */

@@ -7,10 +7,10 @@ import { composeDaemonScheduledTaskModules } from '@/bootstrap/daemonModules/sch
 import { composeDaemonIntegrationModules } from '@/bootstrap/daemonModules/integration'
 import { composeDaemonFusionModules } from '@/bootstrap/daemonModules/fusion'
 import {
-  composeIdentityAccess,
+  createIdentityAccessRuntime,
   createEventAutomationDelegatedContextBinding,
 } from '@/modules/identity-access/composition'
-import { composeMemoryCatalogOperations } from '@/modules/memory/composition'
+import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { composeDevelopmentPurposeRoot } from '@/bootstrap/developmentPurposeRoot'
 import { standaloneSelections } from '@/bootstrap/standalone'
@@ -57,7 +57,7 @@ export function integrationBundleFixture(
     assertAgentIntegrity: async () => {},
   })
   const identityAccess = Object.freeze({
-    ...composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()),
+    ...createIdentityAccessRuntime({ db, runtimeTests: composeDisabledOwnerRuntimeTests() }),
     integrationTriggerResources:
       scheduledTaskModules.scheduledTaskRuntime.integrationTriggerResources,
     taskExecutionResources: taskExecutionResourceBinding(db),

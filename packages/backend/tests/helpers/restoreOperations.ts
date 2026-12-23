@@ -5,10 +5,8 @@ import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/
 import { composeRestoreNormalization } from '@/bootstrap/restoreDrivers'
 import { composeBackupArchiveMembers } from '@/bootstrap/backupArchiveMembers'
 import type { DatabaseConfig } from '@agent-workflow/shared'
-import {
-  composeLocalRestoreOperations,
-  type LocalRestoreOperationsInput,
-} from '@/modules/system-operations/composition/restoreOperations'
+import { type LocalRestoreOperationsInput } from '@/modules/system-operations/composition/restoreOperations'
+import { createLocalRestoreOperations as composeLocalRestoreOperations } from '@/modules/system-operations/infrastructure/local/localRestoreOperations'
 import type {
   BackupArchiveMembers,
   RestoreNormalizationParticipant,

@@ -14,7 +14,7 @@
 //    on the way from the bundle to a seal store has only its anchored callers;
 // ③ the same binding reaches every consumer: bundle → quick decision command, continuation support and the bundle's
 //    return; HTTP → route operations → follow-up operations and the route seal → seal entry → seal store; decision command
-//    (and its legacy bridge) → decision entry → dispatch dependencies → seal store; continuation support → convergence →
+//    → decision entry → dispatch dependencies → seal store; continuation support → convergence →
 //    dispatch dependencies; the seal store's check reads the instance it was given;
 // ④ two registries share nothing: begin, release, the stale release and the idle check are per instance, the abort still
 //    unblocks the seal, and both busy refusals keep their code and text;
@@ -192,12 +192,7 @@ export const ANCHORS: readonly Anchor[] = [
     count: 1,
     match: prop(BINDING, `options.${BINDING}`, 'submitClarifyDecisionCommand'),
   },
-  {
-    id: 'legacy decision bridge → decision command',
-    file: DECISION,
-    count: 1,
-    match: prop(BINDING, `input.${BINDING}`, 'createClarifyDecisionCommand'),
-  },
+
   {
     id: 'decision entry → dispatch dependencies',
     file: DECISION_ENTRY,
@@ -236,7 +231,7 @@ const ONLY_AT: Readonly<Record<string, readonly string[]>> = {
   createClarifyFollowupOperations: [ROUTES_COMPOSITION],
   createCollaborationRouteOperations: [ROUTES_COMPOSITION],
   composeCollaborationRouteOperations: [HTTP],
-  createClarifyDecisionCommand: [DECISION, TASK_BUNDLE],
+  createClarifyDecisionCommand: [TASK_BUNDLE],
   composeGateContinuationSupport: [TASK_BUNDLE],
   createClarifyContinuationConvergence: [COMPOSITION],
 }
@@ -529,9 +524,6 @@ const FORGED: Readonly<Record<string, string>> = {
   [DECISION]: [
     'export function createClarifyDecisionCommand(db, memory, lock, options) {',
     '  return { submit: async () => submitClarifyDecisionCommand({ db, clarifyFollowups: options.clarifyFollowups }, {}) }',
-    '}',
-    'export function createClarifyDecisionCommandContext(input) {',
-    '  return createClarifyDecisionCommand(input.db, memory, lock, { clarifyFollowups: input.clarifyFollowups })',
     '}',
   ].join('\n'),
   [DECISION_ENTRY]: [

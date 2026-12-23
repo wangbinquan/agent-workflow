@@ -48,7 +48,7 @@ import { monotonicFactory } from 'ulid'
 // the rerun and flake the assertion. A shared monotonicFactory guarantees the
 // later-seeded rerun always sorts freshest — mirrors scheduler-clarify-mid-batch.test.ts.
 const ulid = monotonicFactory()
-import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
+import { readNodeRunPrompt } from './helpers/nodeRunPromptRead'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { allocateNodeRunSeq } from './helpers/rfc374Fixtures'
@@ -563,8 +563,10 @@ function registerCases(provider: ProviderHarness) {
     const rerunRow = (await readNodeRunFixtures(h.db, { id: rerunId }))[0]!
     expect(rerunRow.status).toBe('done')
     // RFC-132 (PR-C): the flat `## Clarify Q&A` block carries the answer as an equal peer.
-    expect(readNodeRunPrompt(rerunRow, join(h.appHome, 'runs')) ?? '').toContain('Clarify Q&A')
-    expect(readNodeRunPrompt(rerunRow, join(h.appHome, 'runs')) ?? '').toContain('Postgres')
+    expect((await readNodeRunPrompt(rerunRow, join(h.appHome, 'runs'))) ?? '').toContain(
+      'Clarify Q&A',
+    )
+    expect((await readNodeRunPrompt(rerunRow, join(h.appHome, 'runs'))) ?? '').toContain('Postgres')
     // Explicit budget, as for the other cases in this file: two task runs plus fixture writes. PostgreSQL CI took
     // 1215 ms on b84ac06c2 but 5857 ms on 959b13557 (shard 42/44, same code), past bun's default 5 s.
   }, 20_000)
@@ -726,7 +728,7 @@ function registerCases(provider: ProviderHarness) {
     // The fresh rerun must actually run — not be shadowed by the retry=6 row.
     const rerunRow = (await readNodeRunFixtures(h.db, { id: rerunId }))[0]!
     expect(rerunRow.status).toBe('done')
-    expect(readNodeRunPrompt(rerunRow, join(h.appHome, 'runs')) ?? '').toContain('Postgres')
+    expect((await readNodeRunPrompt(rerunRow, join(h.appHome, 'runs'))) ?? '').toContain('Postgres')
 
     // And the task must reach done via the rerun, not by short-circuiting on
     // the stale retry=6 done row.
@@ -896,8 +898,8 @@ function registerCases(provider: ProviderHarness) {
     const fresh = dRuns[0]!
     expect(fresh.id).not.toBe(rerunId)
     expect(fresh.status).toBe('done')
-    expect(readNodeRunPrompt(fresh, join(h.appHome, 'runs')) ?? '').toContain('Clarify Q&A')
-    expect(readNodeRunPrompt(fresh, join(h.appHome, 'runs')) ?? '').toContain('Postgres')
+    expect((await readNodeRunPrompt(fresh, join(h.appHome, 'runs'))) ?? '').toContain('Clarify Q&A')
+    expect((await readNodeRunPrompt(fresh, join(h.appHome, 'runs'))) ?? '').toContain('Postgres')
   }, 20_000)
 
   // RFC-100 (Codex review #2 / documented limitation-1 fix): a 'stop' (finalize)
@@ -1043,10 +1045,10 @@ function registerCases(provider: ProviderHarness) {
       .sort((a, b) => b.retryIndex - a.retryIndex)[0]!
     expect(fresh.id).not.toBe(rerunId)
     // RELEASED: the revived finalize round got the output format, NOT ask-back.
-    expect(readNodeRunPrompt(fresh, join(h.appHome, 'runs')) ?? '').toContain(
+    expect((await readNodeRunPrompt(fresh, join(h.appHome, 'runs'))) ?? '').toContain(
       'You MUST end your reply with a',
     )
-    expect(readNodeRunPrompt(fresh, join(h.appHome, 'runs')) ?? '').not.toContain(
+    expect((await readNodeRunPrompt(fresh, join(h.appHome, 'runs'))) ?? '').not.toContain(
       'MANDATORY ASK-BACK (clarify) mode',
     )
     // And it actually finalized (output accepted, not clarify-required looped).
@@ -1276,7 +1278,7 @@ function registerCases(provider: ProviderHarness) {
     const fresh = dRuns[0]!
     expect(fresh.id).not.toBe(ci2Id)
     expect(fresh.status).toBe('done')
-    const prompt = readNodeRunPrompt(fresh, join(h.appHome, 'runs')) ?? ''
+    const prompt = (await readNodeRunPrompt(fresh, join(h.appHome, 'runs'))) ?? ''
     // RFC-132 (PR-C): both rounds render as EQUAL peers in the single flat `## Clarify Q&A` block —
     // no `### Round N` grouping. Both answers still accumulate (derived aging keeps both un-aged).
     expect(prompt).toContain('## Clarify Q&A')

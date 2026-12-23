@@ -44,8 +44,8 @@ import type { MissionDriveOutcome } from '@/modules/development-automation/appli
 import {
   composeDevelopmentAdmissionLookup,
   composeDevelopmentAutomation,
-  createDevelopmentMissionExecutionTerminalObserver,
 } from '@/modules/development-automation/composition'
+import { createDevelopmentMissionExecutionTerminalObserver } from '@/modules/development-automation/composition/executionTerminalObserver'
 import { agentOutcomeEnvelopeSchema } from '@/modules/development-automation/domain/agentEnvelope'
 import { defaultAutomationPolicyContent } from '@/modules/development-automation/domain/automationPolicy'
 import { createActionTemplatePersistence } from '@/modules/development-automation/infrastructure/configResourceStore'

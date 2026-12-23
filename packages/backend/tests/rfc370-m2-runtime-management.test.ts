@@ -1,10 +1,8 @@
 // RFC-370 M2: use exact platform profile mappings and their compatibility
 // receipts; never claim a binary version or inspect a service-host executable.
 import { expect, test } from 'bun:test'
-import {
-  createCrewStationRuntimeManagementEffects,
-  type HostedRuntimeCapabilities,
-} from '@/modules/runtime-management/composition/crewstationRuntimeManagement'
+import { createCrewStationRuntimeManagementEffects } from '@/modules/runtime-management/infrastructure/crewstation/runtimeManagementEffects'
+import type { HostedRuntimeCapabilities } from '@/modules/runtime-management/public/types'
 
 test('hosted model/status views follow tested profiles, and probe target identity tracks revisions', async () => {
   const id = '01a13e6d-3e00-7000-9e3c-6a69d77164b3'

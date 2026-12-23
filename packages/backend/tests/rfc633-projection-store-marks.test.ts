@@ -206,6 +206,23 @@ describeEachProvider('RFC-633 projection store — claims', (harness) => {
     ])
   })
 
+  test('the background share is the archive’s marks, then the backfill’s', async () => {
+    const store = createProjectionStore(harness.db)
+    await store.mark(
+      ['t1', 't2', 't3'].map((id) => mark(id, 'transition')),
+      T0,
+    )
+    await store.mark([mark('b1', 'backfill')], T0)
+    await store.mark([mark('a1', 'archive')], T0 + 1)
+    const claimed = await store.claim(claimInput(T0 + 2, { live: 2, background: 2 }))
+    expect(claimed.map((unit) => [unit.unitId, unit.reason])).toEqual([
+      ['t1', 'transition'],
+      ['t2', 'transition'],
+      ['a1', 'archive'],
+      ['b1', 'backfill'],
+    ])
+  })
+
   test('the background fills what the live part leaves of a slice', async () => {
     const store = createProjectionStore(harness.db)
     await store.mark([mark('t1', 'transition')], T0)

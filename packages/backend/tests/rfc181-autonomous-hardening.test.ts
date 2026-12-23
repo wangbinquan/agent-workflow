@@ -55,11 +55,7 @@ import {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
-import {
-  getWorkgroupById,
-  listWorkgroups,
-  workgroupDraftSnapshotOf,
-} from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { workgroupDraftSnapshotOf } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 
 import { WORKGROUP_TURN_ASSIGNMENT_TRANSITIONS } from '@/modules/task-execution/domain/workgroup/turnTransitions'
 
@@ -122,6 +118,7 @@ const dismissOpenClarifyParksForAutonomous = (
     mode,
   })
 import { createWorkgroup, saveWorkgroup } from './helpers/model/resourceWrites'
+import { workgroupByName } from './helpers/workgroupByName'
 import {
   composePortArtifactOperations,
   createFilePortArtifactContent,
@@ -129,11 +126,6 @@ import {
 
 const SRC = (p: string): string => readFileSync(resolve(import.meta.dir, '..', 'src', p), 'utf8')
 const PLANNER_AGENT_ID = '01HPLANNERAGENT000000000000'
-
-async function getWorkgroupForTest(db: PersistenceDb, name: string) {
-  const row = (await listWorkgroups(db)).find((candidate) => candidate.name === name)
-  return row === undefined ? null : getWorkgroupById(db, row.id)
-}
 
 function groupInput(
   overrides: Record<string, unknown> = {},
@@ -205,7 +197,7 @@ describeEachProvider(
       await createWorkgroup(db, groupInput({ name: 'g-false', clarifyBudget: 0 }))
       await createWorkgroup(db, groupInput({ name: 'g-true', clarifyBudget: 9 }))
       const saveDescription = async (name: string, description: string, clarifyBudget?: number) => {
-        const current = await getWorkgroupForTest(db, name)
+        const current = await workgroupByName(db, name)
         if (current === null) throw new Error(`missing ${name}`)
         await saveWorkgroup(
           db,
@@ -224,11 +216,11 @@ describeEachProvider(
       }
       await saveDescription('g-false', 'edited')
       await saveDescription('g-true', 'edited')
-      expect((await getWorkgroupForTest(db, 'g-false'))?.clarifyBudget).toBe(0)
-      expect((await getWorkgroupForTest(db, 'g-true'))?.clarifyBudget).toBe(9)
+      expect((await workgroupByName(db, 'g-false'))?.clarifyBudget).toBe(0)
+      expect((await workgroupByName(db, 'g-true'))?.clarifyBudget).toBe(9)
       // 显式值仍然生效。
       await saveDescription('g-false', 'edited again', 5)
-      expect((await getWorkgroupForTest(db, 'g-false'))?.clarifyBudget).toBe(5)
+      expect((await workgroupByName(db, 'g-false'))?.clarifyBudget).toBe(5)
     })
   },
 )

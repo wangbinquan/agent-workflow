@@ -1,7 +1,6 @@
 import type { AtomicApplySkillRecovery } from '@/platform/contracts/atomicApply'
-import type { PluginSourceKind } from '@agent-workflow/shared'
+import type { PluginSourceKind, BundleResourceType } from '@agent-workflow/shared'
 import type { Actor } from '../ports/actor'
-import type { PackageResourceKind } from '../../domain/resourceKinds'
 import type { ResourceRequestContext } from '../../public/participants'
 import type { ResourcePackageHumanMemberMapping, ResourcePackageSecretInput } from './ports'
 import type {
@@ -15,15 +14,15 @@ import type {
 // only the selected content adapter interprets them as filesystem paths.
 
 export interface ResourcePackagePendingResourceId {
-  readonly type: PackageResourceKind
+  readonly type: BundleResourceType
   readonly localSlug: string
   readonly resourceId: string
 }
 
 export interface ResourcePackageRequestIds {
-  mintCreate(input: { readonly type: PackageResourceKind; readonly localSlug: string }): string
+  mintCreate(input: { readonly type: BundleResourceType; readonly localSlug: string }): string
   findCreate(input: {
-    readonly type: PackageResourceKind
+    readonly type: BundleResourceType
     readonly localSlug: string
   }): string | null
   listPending(): readonly ResourcePackagePendingResourceId[]
@@ -61,7 +60,7 @@ export interface ResourcePackageArtifactReceipt {
     action: 'create' | 'update' | 'reuse'
   }>
   readonly skippedSecrets?: readonly Readonly<{
-    resourceType: PackageResourceKind
+    resourceType: BundleResourceType
     resourceName: string
     field: string
   }>[]

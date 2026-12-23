@@ -4,19 +4,8 @@ export type {
   NodeRunCheckpointSnapshot,
   NodeRunDispatchFacts,
   NodeRunFactSnapshot,
-  NodeRunFactsQuery,
 } from '../application/ports/nodeRunQueries'
 export type { PortArtifactReader } from '../application/ports/portArtifactContent'
-// RFC-482: `ShardSetView` was reached only through the table reader factory's return type; the factory left the public
-// entries, so it left with it (the closed `TaskRunSelectionReads` in public/types does not use it).
-export type {
-  FamilyRef,
-  Frame,
-  HistoryFilter,
-  RunRef,
-  RunSlot,
-  SelectedRun,
-} from '../application/ports/runSelection'
 export { isPathishKindString, subsetArchiveJson } from '../domain/portArtifacts'
 // RFC-453: the node-run timeline order (review rows by their round anchor) for workspace-insight's node scope.
 export { compareNodeRunsForTimeline } from '../application/reviewRoundTiming'
@@ -33,13 +22,8 @@ export type { RunHistoryFacts } from '../application/runHistory'
 // predicates (dispatchFrontier / freshness / runLiveness) until they move in.
 // Only the symbols a legacy consumer actually reads are public; the rest of
 // the environment-chain vocabulary stays inside the context.
-export { loadFrameChain, type FrameChain } from '../application/frameChain'
-export {
-  resolveSourceFrame,
-  type ContainerRunRow,
-  type FrameCoordinate,
-  type SourceFrameResolution,
-} from '../domain/environmentChain'
+export { loadFrameChain } from '../application/frameChain'
+export { resolveSourceFrame } from '../domain/environmentChain'
 
 // RFC-730: `readWrapperGitBaseline` left with its only outside reader (workspace-insight takes the baseline decoded in
 // the task insight snapshot); it lives in `domain/wrapperProgress.ts`.
@@ -75,24 +59,15 @@ export type {
 // `nonTerminalTaskExists`. Bootstrap builds them on the root handle from task-execution's composition and hands them to
 // memory and integration, which type their inputs with the closed reads below.
 
-export type {
-  TaskDistillationEvent,
-  TaskDistillationScope,
-  TaskDistillationSource,
-  TaskKnowledgeContext,
-  TaskKnowledgeQueries,
-} from '../application/ports/taskKnowledgeQueries'
-export type {
-  TaskTerminalWorkspace,
-  TaskTriggerQueries,
-} from '../application/ports/taskTriggerQueries'
+export type { TaskKnowledgeQueries } from '../application/ports/taskKnowledgeQueries'
+export type { TaskTriggerQueries } from '../application/ports/taskTriggerQueries'
 
 // RFC-478：两个查询工厂撤出后，它们的返回类型 `TaskDetailQueries` / `TaskPreparationQueries` 也没有模块外读者，一并撤出。
 
 // RFC-730: `TaskWorktreeLocator` / `TaskWorktreeLocation` left with their only outside reader (workspace-insight's file
 // content reads the task insight snapshot); the worktree files route reads the port from `application/ports`.
 
-// RFC-477: `callRowHumanWait` / `readTaskResourceUsage` / `parseCallHumanWait` left public with their only outside
-// consumer — the resource-limit policy, now task-execution's `application/resourceLimitEnforcement.ts`.
+// RFC-477: `callRowHumanWait` / `readTaskResourceUsage` left public with their only outside consumer — the
+// resource-limit policy, now task-execution's `application/resourceLimitEnforcement.ts`.
 
 export { nextRetryIndex } from '../application/nextRetryIndex'

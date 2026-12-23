@@ -10,11 +10,7 @@ import { z } from 'zod'
  */
 export const INTENT_JOURNAL_ARTIFACT_VERSION = 1 as const
 
-import {
-  StagedSkillVersionSchema,
-  type IntentJournalArtifact,
-  type IntentJournalArtifactV1,
-} from '../../domain/journalArtifacts'
+import { StagedSkillVersionSchema, type IntentJournalArtifact } from '../../domain/journalArtifacts'
 
 const NonEmptyString = z.string().min(1)
 
@@ -74,15 +70,6 @@ export class IntentJournalArtifactCodecError extends Error {
     super(message, options)
     this.name = 'IntentJournalArtifactCodecError'
   }
-}
-
-export function encodeIntentJournalArtifacts(
-  artifacts: readonly IntentJournalArtifactV1[],
-): string {
-  return JSON.stringify({
-    version: INTENT_JOURNAL_ARTIFACT_VERSION,
-    artifacts,
-  })
 }
 
 /**
@@ -169,5 +156,3 @@ export function decodeLegacyIntentApplyArtifacts(
     return old
   })
 }
-
-export type { IntentJournalArtifact, IntentJournalArtifactV1 } from '../../domain/journalArtifacts'

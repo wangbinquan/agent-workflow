@@ -15,7 +15,7 @@ import { renderClaudeManagedSkillAttachments } from '../src/modules/runtime-mana
 import type { BusinessNodeSpawnContext } from '../src/modules/runtime-management/infrastructure/drivers/types'
 import type { RuntimeProfile } from './helpers/runtimeRegistryApplication'
 import { createLogger } from '../src/platform/logging/logger'
-import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/driver'
+import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/local/claudeAgentMaterial'
 
 const roots: string[] = []
 const log = createLogger('claude-skill-attachment-test')

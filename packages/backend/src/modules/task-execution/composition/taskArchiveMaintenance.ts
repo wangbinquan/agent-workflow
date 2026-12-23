@@ -17,7 +17,6 @@ export { createFileTaskArchiveContent }
 /** RFC-633 §7.2 / §7.3: the ports bootstrap binds run observation's deletion and archive halves to. */
 export type {
   TaskArchiveObservationPort,
-  TaskArchiveObservationTree,
   TaskDeletionObservationPort,
 } from '../application/ports/taskStatisticsProjection'
 

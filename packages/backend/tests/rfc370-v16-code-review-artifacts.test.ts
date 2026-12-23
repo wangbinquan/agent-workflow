@@ -23,8 +23,8 @@ import { composeLocalCodeReviewArtifacts } from '@/modules/workspace-insight/com
 import {
   composeCrewStationCodeReviewArtifacts,
   composeCrewStationCodeReviewObjectSweep,
-  HOSTED_CODE_REVIEW_OWNER,
 } from '@/modules/workspace-insight/composition/crewstationCodeReviewArtifacts'
+import { HOSTED_CODE_REVIEW_OWNER } from '@/modules/workspace-insight/infrastructure/crewstation/objectCodeReviewArtifacts'
 import type { HostedCodeReviewPublications } from '@/modules/workspace-insight/infrastructure/crewstation/objectCodeReviewArtifacts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'

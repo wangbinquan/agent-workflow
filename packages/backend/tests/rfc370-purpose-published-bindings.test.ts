@@ -6,7 +6,7 @@ import type {
   AdapterConfigurationReference,
   AdapterProgramFactory,
   AdapterProgramReference,
-} from '@/modules/integration/public/participants'
+} from '@/modules/integration/application/ports/developmentAdapterEffects'
 import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import {
   createDevelopmentAdapter,

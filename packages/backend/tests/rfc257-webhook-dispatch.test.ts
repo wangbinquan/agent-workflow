@@ -31,7 +31,7 @@ import {
   migrateTriggerRowTemplateToV2,
   parseTriggerRow,
   renderWebhookLaunch,
-  renderedLaunchPayload,
+  type RenderedLaunch,
   type WebhookDispatchDeps,
 } from '../src/modules/integration/application/webhookDispatch'
 import type { WebhookEndpointRow } from '../src/modules/integration/application/ports/webhookDispatcher'
@@ -45,6 +45,12 @@ let db: PersistenceDb
 
 function seedFixture(providerHarness: ProviderHarness): void {
   db = providerHarness.db
+}
+
+/** What a rendered launch hands to the task launch (the one digital employee case of this file has its own launch). */
+function taskPayload(rendered: RenderedLaunch): Record<string, unknown> {
+  if (rendered.kind === 'digital-employee') throw new Error('expected a task launch')
+  return { ...rendered.payload }
 }
 
 const HTTP_URL = 'https://gitlab.example.com/platform/api.git'
@@ -163,7 +169,7 @@ async function harness(): Promise<Harness> {
         taskId,
         kind: rendered.kind,
         fireId: invoker.webhookFireId,
-        payload: renderedLaunchPayload(rendered) as never,
+        payload: taskPayload(rendered),
         // RFC-269 regression: the context must already be part of the launch
         // request. A post-launch UPDATE races scheduler's one-time task read.
         triggerContext: (invoker as typeof invoker & { triggerContext?: unknown }).triggerContext,
@@ -266,7 +272,7 @@ describe('RFC-257 T6 · renderWebhookLaunch（纯装配）', () => {
       cachedRepoId: 'repo-1',
     })
     expect(r.kind).toBe('workflow')
-    const p = renderedLaunchPayload(r) as never as Record<string, unknown>
+    const p = taskPayload(r)
     expect(p['workflowId']).toBe('wf-1')
     expect(p['name']).toBe('[审计] platform/api!42')
     expect(p['cachedRepoId']).toBe('repo-1')
@@ -288,7 +294,7 @@ describe('RFC-257 T6 · renderWebhookLaunch（纯装配）', () => {
       ev(),
       { kind: 'url', repoUrl: HTTP_URL },
     )
-    const p = renderedLaunchPayload(r) as never as Record<string, unknown>
+    const p = taskPayload(r)
     expect(p['agentId']).toBe('ag-1')
     expect(p['description']).toBe('修 platform/api 的 !42')
     expect(p['repoUrl']).toBe(HTTP_URL)
@@ -320,7 +326,7 @@ describe('RFC-257 T6 · renderWebhookLaunch（纯装配）', () => {
     ]
     for (const trigger of cases) {
       const rendered = renderWebhookLaunch(trigger, '临时任务', ev(), { kind: 'scratch' })
-      const payload = renderedLaunchPayload(rendered) as never as unknown as Record<string, unknown>
+      const payload = taskPayload(rendered)
       expect(payload['scratch']).toBe(true)
       if (rendered.kind === 'workflow') {
         const inputs = payload['inputs'] as Record<string, string>

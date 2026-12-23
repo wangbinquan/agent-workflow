@@ -37,9 +37,9 @@ import { join } from 'node:path'
 
 import { detectEnvelopeKind, extractLastEnvelope, parseEnvelope } from '@agent-workflow/shared'
 import {
-  accumulateTokens,
   extractTextFromEvent,
   inferEventKind,
+  parseEvent,
 } from '@/modules/runtime-management/infrastructure/drivers/opencode/events'
 import { resolveAutoApproveFlag } from '@/modules/runtime-management/infrastructure/drivers/opencode/spawn'
 import { probeOpencode } from '@/modules/runtime-management/infrastructure/drivers/opencode/util'
@@ -269,25 +269,27 @@ describe.skipIf(SKIP)('RFC-054 W2-1 — real opencode integration', () => {
     expect(parsed.undeclared).toEqual([])
   }, 120_000)
 
-  // Case 5: token accumulation. accumulateTokens() is the framework's
-  // billing path — it reads step_finish events and adds up input / output
-  // / cache tokens into RunResult.tokenUsage. Lock that the shape on the
-  // current opencode build still feeds the accumulator (non-zero output
-  // after a real call). If opencode renames `tokens.input` / `tokens.output`
-  // / `tokens.cache`, the daemon's per-task billing silently zeros out
-  // until someone notices — this test catches that.
-  test('accumulateTokens collects non-zero usage from a real opencode run', async () => {
+  // Case 5: token accounting. A run adds up the token delta parseEvent reads
+  // from each stdout line into RunResult.tokenUsage. Lock that the shape on the
+  // current opencode build still carries it (non-zero output after a real
+  // call). If opencode renames `tokens.input` / `tokens.output` /
+  // `tokens.cache`, the daemon's per-task billing silently zeros out until
+  // someone notices — this test catches that.
+  test('parseEvent reads non-zero usage from a real opencode run', async () => {
     const res = await runOpencode('Reply with the single English word "tok" and nothing else.')
     expect(res.exitCode).toBe(0)
-    // Shape matches packages/backend/src/services/runner.ts RunResult.tokenUsage.
-    const usage = { input: 0, output: 0, cacheCreate: 0, cacheRead: 0, total: 0 }
-    for (const e of res.events) accumulateTokens(e, usage)
+    let input = 0
+    let output = 0
+    for (const e of res.events) {
+      const tokens = parseEvent(JSON.stringify(e))?.tokens
+      input += tokens?.input ?? 0
+      output += tokens?.output ?? 0
+    }
     // input + output must both be positive — a real LLM call always consumes
     // some prompt tokens and emits some response tokens. Cache fields stay
     // 0 unless the provider supports prompt caching, so don't gate on those.
-    expect(usage.input + usage.output).toBeGreaterThan(0)
-    expect(usage.output).toBeGreaterThan(0)
-    expect(usage.total).toBeGreaterThanOrEqual(usage.input + usage.output)
+    expect(input + output).toBeGreaterThan(0)
+    expect(output).toBeGreaterThan(0)
   }, 120_000)
 })
 

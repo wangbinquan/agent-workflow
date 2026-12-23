@@ -6,11 +6,11 @@
 import { describe, expect, test } from 'bun:test'
 import {
   parseScip,
-  encodeScipFixture,
   buildSymbolIndex,
   ScipParseError,
   type ScipDocument,
 } from '../src/modules/workspace-insight/domain/deep/scip'
+import { encodeScipFixture } from './helpers/scipFixture'
 
 const SYM = 'scip-typescript npm . . `a.ts`/A#foo().'
 

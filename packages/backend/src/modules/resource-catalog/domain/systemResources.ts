@@ -34,7 +34,7 @@
 // (e.g. for skills: ZIP/source-conflict import, reconcile, commitSkillVersion
 // fusion approval).
 
-import { QUARANTINED_FUSION_SKILL_ID, type AclResourceType } from '@agent-workflow/shared'
+import { type AclResourceType } from '@agent-workflow/shared'
 import { ForbiddenError } from '@/platform/errors/domainErrors'
 
 export const SKILL_MERGER_AGENT_NAME = 'aw-skill-merger'
@@ -42,7 +42,6 @@ export const SKILL_FUSION_WORKFLOW_NAME = 'aw-skill-fusion'
 /** RFC-223 PR-4: deterministic framework identities, outside generated ULID time space. */
 export const SKILL_MERGER_AGENT_ID = '00000000000000000000000001'
 export const SKILL_FUSION_WORKFLOW_ID = '00000000000000000000000002'
-export { QUARANTINED_FUSION_SKILL_ID }
 
 /** Minimal row shape every check accepts; full rows AND mapped DTOs superset it. */
 interface BuiltinCandidate {

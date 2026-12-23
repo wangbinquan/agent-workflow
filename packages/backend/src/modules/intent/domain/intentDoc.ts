@@ -32,7 +32,6 @@ import {
   type PrivilegedNodeLens,
 } from '@agent-workflow/shared'
 import {
-  INTENT_TURN_GUIDANCE,
   renderCapabilityLimits,
   renderCommonMistakes,
   renderDeliveryBudget,
@@ -46,11 +45,8 @@ import {
   type IntentDocPrivileges,
 } from '@/modules/intent/domain/teaching/render'
 
-export type { IntentDocPrivileges }
-
 export const RECENT_TURNS_VERBATIM = 8
 const HISTORY_VERBATIM_TURN_CAP_BYTES = 16 * 1024
-export { INTENT_TURN_GUIDANCE }
 
 export interface IntentDocTurn {
   seq: number

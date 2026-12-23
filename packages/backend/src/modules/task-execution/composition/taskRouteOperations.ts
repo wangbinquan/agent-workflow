@@ -37,10 +37,7 @@ import type {
 import type { TaskMembershipOperationsPort } from '../application/ports/taskMembershipOperations'
 import type { TaskMemorySnapshotPort } from '../application/ports/taskMemorySnapshots'
 import type { TaskReviewersPort } from '../application/ports/taskReviewers'
-import type {
-  TaskRouteCommandReads,
-  TaskRouteCommandStore,
-} from '../application/ports/taskRouteCommands'
+import type { TaskRouteCommandStore } from '../application/ports/taskRouteCommands'
 import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
 import type { TaskRepairOperations } from '../application/taskRepair'
 import { deleteTask } from '../application/taskDeletion'
@@ -57,10 +54,7 @@ import type { TaskMembershipSubquery } from '../infrastructure/taskAuthorization
 import { createTaskDeletionDependencies } from '../infrastructure/taskDeletionStore'
 import { createTaskRepairStore } from '../infrastructure/taskRepairStore'
 import type { WorkflowNameExpression } from '../infrastructure/taskRepositorySql'
-import {
-  createTaskRouteCommandReads,
-  createTaskRouteCommandStore,
-} from '../infrastructure/taskRouteCommandSession'
+import { createTaskRouteCommandStore } from '../infrastructure/taskRouteCommandSession'
 import { createTaskDetailReads, createTaskRouteReads } from '../infrastructure/taskRouteReads'
 import type { TaskNodeRunClarifyNavPort } from './required-ports'
 
@@ -151,19 +145,9 @@ export interface TaskRouteOperationsDependencies {
 }
 
 /**
- * RFC-681 / RFC-682 —— the task route commands' reads on the root handle, with the task detail and the workflow identity
- * of the read adapter (the commands' tests build their read port with it).
+ * RFC-681 / RFC-682 —— the task route commands' whole store (transactions, reads, workspace effects, publication) on the
+ * root handle, with the task detail and the workflow identity of the read adapter.
  */
-export function composeTaskRouteCommandReads(source: WorkflowReadSource): TaskRouteCommandReads {
-  const detail = createTaskDetailReads(source)
-  return createTaskRouteCommandReads({
-    ...source,
-    loadTask: detail.loadTask,
-    workflowIdentity: (workflowId) => builtinCandidateWorkflow(detail, workflowId),
-  })
-}
-
-/** RFC-681 / RFC-682 —— the task route commands' whole store (transactions, reads, workspace effects, publication). */
 export function composeTaskRouteCommandStore(
   source: WorkflowReadSource &
     Readonly<{

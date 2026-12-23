@@ -21,7 +21,7 @@ import { bootImplementation, bootDeclaration } from './helpers/daemonProgramSour
 // 常量**确实**会被同一个注册表拒掉——把「为什么不能手捏」钉进测试而不是靠注释；③daemon
 // 组合根不许再退回手捏。
 //
-// 注：注册表本身与 provider 无关（两个 provider 共用 `buildIdentityAccessRuntime`，只有仓库
+// 注：注册表本身与 provider 无关（两个 provider 共用 `createIdentityAccessRuntime`，只有仓库
 // 实现不同），所以 ①② 用内存 SQLite 起同一套运行时即可；缺陷落在**接线**上，由 ③ 锁住。
 
 import { beforeEach, expect, test } from 'bun:test'

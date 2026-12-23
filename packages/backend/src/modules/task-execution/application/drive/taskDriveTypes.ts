@@ -35,12 +35,6 @@ export function resolveTaskDriveConfig(options: TaskDriveRuntimeOptions): Resolv
   })
 }
 
-export function taskDriveSubmission(input: TaskDriveSubmission): TaskDriveSubmission {
-  if (input.taskId.length === 0) throw new Error('task drive submission requires taskId')
-  if (input.intentId.length === 0) throw new Error('task drive submission requires intentId')
-  return Object.freeze({ ...input })
-}
-
 export interface TaskDriveCoordinator {
   submit(input: TaskDriveSubmission): Promise<TaskDriveReceipt>
 }

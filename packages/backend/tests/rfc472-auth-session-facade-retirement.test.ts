@@ -16,10 +16,8 @@ import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { buildActor } from './helpers/auth/actor'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
-import {
-  admitDurableWorkOwner,
-  composeDurableWorkOwnerAdmission,
-} from '@/modules/identity-access/composition/authentication'
+import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
+import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import { parseLocalBearerHeader } from '@/modules/identity-access/domain/localBearerCredential'
 import type { IntentDispatchDeps } from '@/modules/intent/application/dispatcher'
 import type { IntentOwnerAdmissionPort } from '@/modules/intent/application/ports/intentOwnerAdmission'

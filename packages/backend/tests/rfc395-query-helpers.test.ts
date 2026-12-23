@@ -3,22 +3,15 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
 import { eq, sql } from 'drizzle-orm'
-import { createInMemoryDb } from './helpers/sqliteDatabase'
-import { dbTxSync } from '@/platform/persistence/sqlite/txSync'
 import {
   affectedRows,
   decodeRawValue,
   first,
-  queryRows,
   rawExec,
   rawFirst,
   rawRows,
 } from '@/platform/persistence/queryHelpers'
-import {
-  driveSyncProgram,
-  executeTransactionStepSync,
-  transactionStep,
-} from '@/platform/persistence/transactionProgram'
+import { driveAsyncProgram, transactionStep } from '@/platform/persistence/transactionProgram'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const row = (id: string) => ({ id, username: id, displayName: id, createdAt: 1, updatedAt: 1 })
@@ -49,29 +42,6 @@ describe('RFC-395 I-b raw contract codecs', () => {
     for (const result of [null, undefined, {}, { count: -1 }, { changes: '1' }, { count: NaN }])
       expect(affectedRows(result)).toBe(0)
   })
-
-  test('the synchronous transaction-program driver still observes writes immediately', () => {
-    const db = createInMemoryDb()
-    try {
-      function* program() {
-        const result = yield* transactionStep(() => {
-          const { users } = tablesOf(db)
-          return insertOne(db, users, row('sync-helper'))
-        })
-        expect(affectedRows(result)).toBe(1)
-        const rows = yield* transactionStep(() => {
-          const { users } = tablesOf(db)
-          return queryRows(db.select().from(users).where(eq(users.id, 'sync-helper')))
-        })
-        return rows[0]
-      }
-      expect(dbTxSync(db, () => driveSyncProgram(program(), executeTransactionStepSync))?.id).toBe(
-        'sync-helper',
-      )
-    } finally {
-      db.$client.close()
-    }
-  })
 })
 
 describeEachProvider('RFC-395 I-b native query helper parity', (h) => {
@@ -86,6 +56,22 @@ describeEachProvider('RFC-395 I-b native query helper parity', (h) => {
     }>(h.db, query, codecs)
     expect(rows).toEqual([{ moment: 1788278410000, enabled: true, ratio: 0.25, absent: null }])
     expect(await rawFirst(h.db, sql`select 1 as n where 1 = 0`, { n: 'int' })).toBeUndefined()
+  })
+
+  test('a transaction program sees the write of its previous step', async () => {
+    const read = await h.session.transaction((tx) => {
+      const { users } = tablesOf(tx)
+      function* program() {
+        // The builder only runs once it is awaited: the driver has to finish this step before the next one.
+        const result = yield* transactionStep(() => tx.insert(users).values(row('program-helper')))
+        expect(affectedRows(result)).toBe(1)
+        return yield* transactionStep(() =>
+          first(tx.select().from(users).where(eq(users.id, 'program-helper'))),
+        )
+      }
+      return driveAsyncProgram(program(), (step) => step())
+    })
+    expect(read?.id).toBe('program-helper')
   })
 
   test('first bounds selects, preserves empty results and does not truncate RETURNING mutations', async () => {

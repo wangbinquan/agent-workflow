@@ -9,10 +9,8 @@
 
 import { describe, expect, test } from 'bun:test'
 import type { Agent } from '@agent-workflow/shared'
-import {
-  buildInlineAgentEntry,
-  buildInlineConfig,
-} from '../src/modules/runtime-management/infrastructure/drivers/opencode/inlineConfig'
+import { buildInlineConfig } from '../src/modules/runtime-management/infrastructure/drivers/opencode/inlineConfig'
+import { renderOpencodeAgentEntry as buildInlineAgentEntry } from '../src/modules/runtime-management/infrastructure/drivers/agentInjection'
 import type { RuntimeProfile } from './helpers/runtimeRegistryApplication'
 
 function mkAgent(overrides: Partial<Agent> = {}): Agent {

@@ -256,13 +256,6 @@ export function lookupHttpOperationById(
   return ROUTES_BY_ID.get(id)
 }
 
-export function lookupDeclaredHttpOperation(
-  method: HttpMethod,
-  path: string,
-): DeclaredHttpOperation | undefined {
-  return DECLARED_BY_ROUTE.get(routeKey(method, path))
-}
-
 export function lookupDeclaredHttpOperationById(
   id: OperationId,
 ): DeclaredHttpOperation | undefined {
@@ -603,20 +596,6 @@ export function assertOperationCatalogClosed(): void {
     routes: [...ROUTES_BY_ID.values()],
     tools: TOOL_PROJECTION,
   })
-}
-
-/** Test-only: routes are per-app; static declarations and MCP bindings remain. */
-export function resetOperationRouteProjections(): void {
-  ROUTES_BY_ID.clear()
-  ROUTES_BY_KEY.clear()
-  for (const id of ROUTE_DERIVED_DECLARATION_IDS) {
-    const declaration = DECLARED_BY_ID.get(id)
-    if (declaration !== undefined) {
-      DECLARED_BY_ROUTE.delete(routeKey(declaration.method, declaration.path))
-    }
-    DECLARED_BY_ID.delete(id)
-  }
-  ROUTE_DERIVED_DECLARATION_IDS.clear()
 }
 
 /**

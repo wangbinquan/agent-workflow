@@ -18,13 +18,12 @@ import { resolve } from 'node:path'
 import { evaluateGitCheck } from '../src/modules/system-operations/domain/doctorDiagnostics'
 import {
   __setCachedGitCapabilitiesForTesting,
-  capabilitiesFromVersion,
   detectGitCapabilities,
   getCachedGitCapabilities,
   MIN_GIT_VERSION,
   mergeTreeGateError,
-  parseGitVersion,
 } from '../src/platform/workspace/local/gitVersion'
+import { capabilitiesFromVersion, parseGitVersion } from '../src/platform/contracts/gitVersion'
 
 describe('mergeTreeGateError — RFC-130 D7 boot gate (pure)', () => {
   test('git 2.34.1 (Ubuntu 22.04, the incident shape) → refusal names found version + floor', () => {

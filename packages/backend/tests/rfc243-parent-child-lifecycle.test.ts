@@ -43,14 +43,16 @@ import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 import type { StartTask } from '@agent-workflow/shared'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
-import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
+import { describeEachProvider } from './helpers/eachProvider'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TaskContinuationDependencies } from './helpers/taskContinuationDependencies'
 import { selectResumeRollbackTargets } from './helpers/resumeRollbackTargets'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { deleteTask } from './helpers/taskDelete'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
 import { enforceLimits } from './helpers/resourceLimits'
-import { parseCallHumanWait } from '../src/modules/task-execution/domain/resourceLimitUsage'
+import { readTaskResourceUsage } from '../src/modules/task-execution/application/taskResourceUsage'
+import { createTaskResourceLimitFacts } from '../src/modules/task-execution/infrastructure/taskResourceLimitFacts'
 
 import { reconcileDeadRunningRuns } from '../src/modules/task-execution/infrastructure/local/deadRunReconcile'
 import { resolveRunLiveness } from '../src/modules/task-execution/application/recovery/runLiveness'
@@ -79,7 +81,7 @@ interface SeedOpts {
   snapshot?: string
 }
 
-async function seedWorkflow(db: DbClient): Promise<string> {
+async function seedWorkflow(db: PersistenceDb): Promise<string> {
   const id = ulid()
   await workflowFixture(db, {
     id,
@@ -89,7 +91,7 @@ async function seedWorkflow(db: DbClient): Promise<string> {
   return id
 }
 
-async function seedTask(db: DbClient, wfId: string, opts: SeedOpts = {}): Promise<string> {
+async function seedTask(db: PersistenceDb, wfId: string, opts: SeedOpts = {}): Promise<string> {
   const id = ulid()
   await taskFixture(db, {
     id,
@@ -116,7 +118,7 @@ async function seedTask(db: DbClient, wfId: string, opts: SeedOpts = {}): Promis
 }
 
 async function seedRun(
-  db: DbClient,
+  db: PersistenceDb,
   taskId: string,
   nodeId: string,
   over: Partial<NodeRunFixtureSpec> = {},
@@ -417,17 +419,32 @@ describe('RFC-243 §4.1 — liveness delegation to the child task', () => {
   })
 })
 
-describe('RFC-243 §4.5 — duration limit human-wait deduction', () => {
-  test('parseCallHumanWait sums the ledger and the live segment', () => {
+describeEachProvider('RFC-243 §4.5 — the human-wait ledger in the running time', (harness) => {
+  test('the stored ledger and the live segment both come off the running time', async () => {
+    const db = harness.db
+    const wf = await seedWorkflow(db)
     const now = 1_000_000
-    expect(parseCallHumanWait(null, now)).toBe(0)
-    expect(parseCallHumanWait('{"callHumanWaitMs":5000}', now)).toBe(5000)
-    expect(
-      parseCallHumanWait(`{"callHumanWaitMs":5000,"callHumanWaitSince":${now - 2000}}`, now),
-    ).toBe(7000)
-    expect(parseCallHumanWait('not json', now)).toBe(0)
+    const runningMsWith = async (wrapperProgressJson: string | null) => {
+      const parent = await seedTask(db, wf, {
+        status: 'running',
+        runningMs: 10_000,
+        runningSince: null,
+      })
+      const child = await seedTask(db, wf, { status: 'running', parentTaskId: parent })
+      await seedRun(db, parent, 'call1', { childTaskId: child, wrapperProgressJson })
+      return (await readTaskResourceUsage(createTaskResourceLimitFacts(db), parent, now))
+        ?.effectiveRunningMs
+    }
+    expect(await runningMsWith(null)).toBe(10_000)
+    expect(await runningMsWith('{"callHumanWaitMs":5000}')).toBe(5_000)
+    expect(await runningMsWith(`{"callHumanWaitMs":5000,"callHumanWaitSince":${now - 2000}}`)).toBe(
+      3_000,
+    )
+    expect(await runningMsWith('not json')).toBe(10_000)
   })
+})
 
+describe('RFC-243 §4.5 — duration limit human-wait deduction', () => {
   test('ledger deduction keeps the parent alive; awaiting child defers the kill', async () => {
     const db = createInMemoryDb()
     const wf = await seedWorkflow(db)
@@ -492,10 +509,9 @@ describe('RFC-243 §4.5 — humanWaitMs 台账不跨代双记（实现门 P2-1�
     const child2 = await seedTask(db, wf, { status: 'running', parentTaskId: parent })
     await seedRun(db, parent, 'call1', { childTaskId: child2, retryIndex: 1 })
     // 台账合计只应来自真实存在的账，不因换代翻倍：70s（旧代）+0（新代）。
-    const { parseCallHumanWait } =
-      await import('../src/modules/task-execution/domain/resourceLimitUsage')
-    expect(parseCallHumanWait(JSON.stringify({ callHumanWaitMs: 70_000 }), Date.now())).toBe(70_000)
-    expect(parseCallHumanWait(null, Date.now())).toBe(0)
+    expect(await readTaskResourceUsage(createTaskResourceLimitFacts(db), parent)).toMatchObject({
+      effectiveRunningMs: 30_000,
+    })
     // 源码锁：新 mint 的行不得继承被取代行的台账（否则同段等待计两次）。
     // RFC-404：调用节点主体迁到 engine/node/shared/child-call/，台账改用 domain 的同一份编解码。
     const src = readFileSync(

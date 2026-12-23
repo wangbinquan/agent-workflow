@@ -16,7 +16,10 @@ import type { ServerWebSocket } from 'bun'
 import { eq } from 'drizzle-orm'
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
-import { describeCredential } from '@/modules/identity-access/composition/authentication'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import { resolveActorWithWsCredential } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 import { createSession, hashToken, lookupActiveSessionByHash } from './helpers/auth/sessionStore'
 import { createPat, lookupActivePatByHash } from './helpers/auth/patStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -27,8 +30,7 @@ import {
   type WebSocketConnections,
 } from '../src/platform/websocket/connections'
 import type { WsConnectionData } from '../src/platform/websocket/registry'
-import type { RealtimeChannelKind } from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
-import { WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
+import { WS_CHANNELS, type RealtimeChannelKind } from './helpers/realtimeWebSocketChannels'
 
 function fakeWs(): ServerWebSocket<WsConnectionData> {
   return { data: {} } as unknown as ServerWebSocket<WsConnectionData>
@@ -99,7 +101,19 @@ describe('RFC-212 T1 — live connection set', () => {
 })
 
 describeEachProvider('RFC-212 T2 — credential fingerprint, never the raw token', (harness) => {
-  test('classifies session / pat / daemon exactly like resolveActor does', async () => {
+  /** The upgrade resolves the actor and the credential from the token once. */
+  const upgrade = (raw: string) =>
+    resolveActorWithWsCredential(
+      createTestAuthRuntime({ db: harness.db }),
+      raw,
+      Buffer.from('daemon-token'),
+      createIdentityAccessRuntime({
+        db: harness.db,
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+      }),
+    )
+
+  test('classifies session / pat / daemon exactly like the actor it resolves', async () => {
     const db = harness.db
     const user = await createUser(db, {
       username: 'alice',
@@ -116,12 +130,13 @@ describeEachProvider('RFC-212 T2 — credential fingerprint, never the raw token
       purpose: 'general',
     })
 
-    expect(describeCredential(sessionToken)).toEqual({
-      kind: 'session',
-      hash: hashToken(sessionToken),
-    })
-    expect(describeCredential(patToken).kind).toBe('pat')
-    expect(describeCredential('a'.repeat(64))).toEqual({ kind: 'daemon' })
+    const session = await upgrade(sessionToken)
+    expect(session.actor?.source).toBe('session')
+    expect(session.credential).toMatchObject({ kind: 'session', hash: hashToken(sessionToken) })
+    const pat = await upgrade(patToken)
+    expect(pat.actor?.source).toBe('pat')
+    expect(pat.credential).toMatchObject({ kind: 'pat', hash: hashToken(patToken) })
+    expect((await upgrade('a'.repeat(64))).credential).toEqual({ kind: 'daemon' })
   })
 
   test('the fingerprint is a hash — the raw token is not recoverable from it', async () => {
@@ -133,8 +148,9 @@ describeEachProvider('RFC-212 T2 — credential fingerprint, never the raw token
       password: 'longEnoughPassword',
     })
     const { token } = await createSession({ db, userId: user.id })
-    const fingerprint = describeCredential(token)
-    expect(JSON.stringify(fingerprint).includes(token)).toBe(false)
+    const { credential } = await upgrade(token)
+    expect(credential).toHaveProperty('hash')
+    expect(JSON.stringify(credential).includes(token)).toBe(false)
   })
 
   test('WsConnectionData declares no raw-credential field', () => {

@@ -160,14 +160,6 @@ export interface ScheduledPayloadDecision {
   readonly factIds: readonly string[]
   readonly changes: readonly string[]
 }
-/**
- * RFC-626 §3.4 rows 4–5: reasons for which the cached repository is converted although its
- * address could not be read back (key missing or another one, damaged legacy escrow). A
- * schedule naming such a repository by URL still links to it by URL hash, as v0.19.2 did at
- * boot. Equal to the source-control rule's list; a guard test compares the two, because a
- * module does not import another module's migration code.
- */
-export { LINKABLE_UNREADABLE_URL_REASONS }
 export const SCHEDULE_KEPT_DISABLED_INVALID = 'v2-boot-schedule-kept-disabled-invalid'
 /** The cached repository a blocked URL fact still names by hash, when its address only is unreadable. */
 function unreadableRepositoryOf(

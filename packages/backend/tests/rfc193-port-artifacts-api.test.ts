@@ -14,7 +14,10 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
-import { archivePortArtifacts } from '@/modules/task-execution/composition/portArtifacts'
+import {
+  composePortArtifactOperations,
+  createFilePortArtifactContent,
+} from '@/modules/task-execution/composition/portArtifacts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
@@ -97,22 +100,23 @@ async function seedArchivedPort(
   portName: string,
   files: Record<string, string | Buffer>,
 ) {
-  const items: Array<{ sourceAbs: string; sourcePath: string }> = []
   for (const [rel, content] of Object.entries(files)) {
     const abs = join(h.worktree, rel)
     mkdirSync(join(abs, '..'), { recursive: true })
     writeFileSync(abs, content)
-    items.push({ sourceAbs: abs, sourcePath: rel })
   }
-  const res = archivePortArtifacts({
-    appHome: h.appHome,
-    taskId: h.taskId,
-    nodeRunId: h.runId,
-    portName,
-    items,
-    mountPath: '',
-    worktreeRootAbs: h.worktree,
-  })
+  const res = await composePortArtifactOperations(createFilePortArtifactContent(h.appHome)).archive(
+    {
+      taskId: h.taskId,
+      nodeRunId: h.runId,
+      portName,
+      items: Object.keys(files).map((rel) => ({
+        source: { workspaceRef: h.worktree, relativePath: rel },
+        sourcePath: rel,
+      })),
+      mountPath: '',
+    },
+  )
   await nodeRunOutputFixture(h.db, {
     nodeRunId: h.runId,
     portName,

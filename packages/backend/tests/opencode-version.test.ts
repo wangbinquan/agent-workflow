@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  compareSemver,
-  extractVersion,
-  probeOpencode,
-} from '../src/modules/runtime-management/infrastructure/drivers/opencode/util'
+import { probeOpencode } from '../src/modules/runtime-management/infrastructure/drivers/opencode/util'
+import { compareSemver, extractVersion } from '../src/platform/contracts/semver'
 
 describe('semver helpers', () => {
   test('extractVersion grabs first X.Y.Z in output', () => {

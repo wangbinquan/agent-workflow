@@ -1,6 +1,6 @@
-// RFC-359 AC1: legacy publication, the neutral repository and PostgreSQL package
-// mutation share the same insert/CAS atoms. Preserve real package publication,
-// transaction rollback and the captured-row behavior established before merging.
+// RFC-359 AC1: the repository and the package mutation share the same insert/CAS
+// atoms. Preserve real package publication, transaction rollback and the
+// captured-row behavior established before merging.
 // RFC-401 A2: the neutral repository and the package arm both publish through the one plugin
 // mutation participant; a package overwrite that keeps the spec no longer reinstalls.
 
@@ -27,10 +27,9 @@ import {
 } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
 import type { ComposedResourcePackageCatalog } from '@/modules/resource-catalog/composition/resourcePackageOperations'
 import {
-  commitLegacyPluginCreateInTx,
-  commitLegacyPluginPublishInTx,
+  insertPluginRowInTx,
   pluginConfigHash,
-  type LegacyPreparedPluginCreate,
+  publishPluginRowInTx,
   type PluginPersistenceRow,
 } from '@/modules/resource-catalog/infrastructure/pluginPersistence'
 import { createPluginRepository } from '@/modules/resource-catalog/infrastructure/pluginRepository'
@@ -449,18 +448,20 @@ describeEachProvider('RFC-359 plugin publication through shared mutation atoms',
   })
 })
 
-describeEachProvider('RFC-359 captured-row publication preserves the old contract', (harness) => {
-  const prepared: LegacyPreparedPluginCreate = {
+describeEachProvider('RFC-359 plugin row atoms on the caller transaction', (harness) => {
+  const prepared: Parameters<typeof insertPluginRowInTx>[1] = {
     id: 'captured-plugin',
-    parsed: {
-      name: 'captured-plugin',
-      spec: 'file:/original',
-      options: { n: 1 },
-      description: 'original',
-      enabled: true,
-    },
-    initialAcl: { ownerUserId: 'plugin-owner', visibility: 'private', aclRevision: 0 },
-    install: { sourceKind: 'file', cachedPath: '/original', resolvedVersion: null },
+    name: 'captured-plugin',
+    spec: 'file:/original',
+    options: { n: 1 },
+    description: 'original',
+    enabled: true,
+    ownerUserId: 'plugin-owner',
+    visibility: 'private',
+    aclRevision: 0,
+    sourceKind: 'file',
+    cachedPath: '/original',
+    resolvedVersion: null,
     now: 1700000000000,
   }
   const publication = {
@@ -486,9 +487,12 @@ describeEachProvider('RFC-359 captured-row publication preserves the old contrac
       createdAt: prepared.now,
       updatedAt: prepared.now,
     })
-    await harness.session.transaction((tx) => commitLegacyPluginCreateInTx(tx, input))
+    await harness.session.transaction((tx) => insertPluginRowInTx(tx, input))
     return readRow()
   }
+
+  const publish = (captured: PluginPersistenceRow) =>
+    harness.session.transaction((tx) => publishPluginRowInTx(tx, captured, publication))
 
   async function readRow(): Promise<PluginPersistenceRow> {
     const { plugins } = tablesOf(harness.db)
@@ -501,20 +505,15 @@ describeEachProvider('RFC-359 captured-row publication preserves the old contrac
     return row
   }
 
-  test('old captured-row publication preserves explicit null fields and exact timestamps', async () => {
+  test('captured-row publication preserves explicit null fields and exact timestamps', async () => {
     const original = await fixture()
-    const published = await harness.session.transaction((tx) =>
-      commitLegacyPluginPublishInTx(tx, original, publication),
-    )
-    expect(original.resolvedVersion).toBeNull()
-    const { optionsJson, ...publishedFields } = publication
-    expect(published).toMatchObject({
+    expect(original).toMatchObject({
       id: prepared.id,
-      name: prepared.parsed.name,
+      name: prepared.name,
+      resolvedVersion: null,
       createdAt: prepared.now,
-      options: JSON.parse(optionsJson),
-      ...publishedFields,
     })
+    expect(await publish(original)).toEqual([{ ...original, ...publication }])
     expect(await readRow()).toEqual({ ...original, ...publication })
   })
 
@@ -523,43 +522,31 @@ describeEachProvider('RFC-359 captured-row publication preserves the old contrac
     { cachedPath: '/newer-path' },
     { resolvedVersion: 'newer-version' },
     { installedAt: prepared.now + 99 },
-  ])('old captured-row publication rejects a changed non-clock field %p', async (newer) => {
+  ])('captured-row publication writes nothing over a changed non-clock field %p', async (newer) => {
     const original = await fixture()
     const { plugins } = tablesOf(harness.db)
     await harness.db.update(plugins).set(newer).where(eq(plugins.id, prepared.id))
-    await expect(
-      harness.session.transaction((tx) => commitLegacyPluginPublishInTx(tx, original, publication)),
-    ).rejects.toThrow(
-      "plugin 'captured-plugin' changed while the operation was running; reload and retry",
-    )
+    expect(await publish(original)).toEqual([])
     expect(await readRow()).toEqual({ ...original, ...newer })
   })
 
-  test('old captured-row publication keeps its missing-row error', async () => {
+  test('captured-row publication does not bring a deleted plugin back', async () => {
     const original = await fixture()
     const { plugins } = tablesOf(harness.db)
     await harness.db.delete(plugins).where(eq(plugins.id, prepared.id))
-    await expect(
-      harness.session.transaction((tx) => commitLegacyPluginPublishInTx(tx, original, publication)),
-    ).rejects.toThrow(
-      "plugin 'captured-plugin' changed while the operation was running; reload and retry",
-    )
+    expect(await publish(original)).toEqual([])
     expect(await harness.db.select().from(plugins)).toEqual([])
   })
 
-  test('old create and publication both roll back with the containing transaction', async () => {
+  test('insert and publication both roll back with the containing transaction', async () => {
     const original = await fixture()
     await expect(
       harness.session.transaction(async (tx) => {
-        await commitLegacyPluginCreateInTx(tx, {
-          ...prepared,
-          id: 'second-plugin',
-          parsed: { ...prepared.parsed, name: 'second-plugin' },
-        })
-        await commitLegacyPluginPublishInTx(tx, original, publication)
-        throw new Error('abort legacy writes')
+        await insertPluginRowInTx(tx, { ...prepared, id: 'second-plugin', name: 'second-plugin' })
+        await publishPluginRowInTx(tx, original, publication)
+        throw new Error('abort plugin writes')
       }),
-    ).rejects.toThrow('abort legacy writes')
+    ).rejects.toThrow('abort plugin writes')
     const { plugins } = tablesOf(harness.db)
     expect(await harness.db.select().from(plugins)).toEqual([original])
   })
@@ -567,14 +554,8 @@ describeEachProvider('RFC-359 captured-row publication preserves the old contrac
   test.each([null, 'initial-version'])(
     'captured-row publication matches null owner and resolvedVersion=%p',
     async (resolvedVersion) => {
-      const original = await fixture({
-        ...prepared,
-        initialAcl: { ...prepared.initialAcl, ownerUserId: null },
-        install: { ...prepared.install, resolvedVersion },
-      })
-      await harness.session.transaction((tx) =>
-        commitLegacyPluginPublishInTx(tx, original, publication),
-      )
+      const original = await fixture({ ...prepared, ownerUserId: null, resolvedVersion })
+      expect(await publish(original)).toEqual([{ ...original, ...publication }])
       expect(await readRow()).toEqual({ ...original, ...publication })
     },
   )
@@ -583,20 +564,13 @@ describeEachProvider('RFC-359 captured-row publication preserves the old contrac
     { originalOwner: null, newerOwner: 'plugin-owner' },
     { originalOwner: 'plugin-owner', newerOwner: null },
   ])('captured-row publication rejects owner nullability change %p', async (owners) => {
-    const original = await fixture({
-      ...prepared,
-      initialAcl: { ...prepared.initialAcl, ownerUserId: owners.originalOwner },
-    })
+    const original = await fixture({ ...prepared, ownerUserId: owners.originalOwner })
     const { plugins } = tablesOf(harness.db)
     await harness.db
       .update(plugins)
       .set({ ownerUserId: owners.newerOwner })
       .where(eq(plugins.id, prepared.id))
-    await expect(
-      harness.session.transaction((tx) => commitLegacyPluginPublishInTx(tx, original, publication)),
-    ).rejects.toThrow(
-      "plugin 'captured-plugin' changed while the operation was running; reload and retry",
-    )
+    expect(await publish(original)).toEqual([])
     expect(await readRow()).toEqual({ ...original, ownerUserId: owners.newerOwner })
   })
 })

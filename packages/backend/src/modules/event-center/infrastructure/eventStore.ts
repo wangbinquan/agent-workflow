@@ -29,8 +29,6 @@ import {
 
 import { effectiveObserverPollIntervalMs } from '@/platform/background/daemonCadence'
 
-export { effectiveObserverPollIntervalMs }
-
 function sourceWhere(db: object, ref: EventExactRef) {
   const { eventSources } = tablesOf(db)
   return and(eq(eventSources.sourceId, ref.id), eq(eventSources.revision, ref.revision))

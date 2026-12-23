@@ -55,7 +55,7 @@ const NEW_FILES: Readonly<Record<string, readonly string[]>> = {
 }
 const LOCATIONS = Object.keys(NEW_FILES)
 /** design §3 / D3: what the composition file declares, offers and takes from the new locations. */
-const GRAPH_DECLARES = ['GraphDevelopment', 'composeGraphDevelopment']
+const GRAPH_DECLARES = ['composeGraphDevelopment']
 const GRAPH_OFFERS = [
   ...GRAPH_DECLARES,
   'createGraphCaseIntake',

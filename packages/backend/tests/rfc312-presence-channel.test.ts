@@ -18,7 +18,7 @@ import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { checkUpgradeGate, type WsConnectionData } from '../src/platform/websocket/registry'
 import { testChannelTable, testSpecOf, WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { admitWsIdentity } from './helpers/identityAccessWs'
 import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
@@ -104,9 +104,13 @@ describe('rfc312 /ws/presence channel', () => {
   test('连接建立即收到一次全量快照，内容 = 当前在线者', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'viewer')
-    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-    const { trackUserPresence } = identityAccess
-    trackUserPresence.opened('someone-else')
+    const identityAccess = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
+    seedUser(db, 'someone-else')
+    const other = await admitWsIdentity(identityAccess, 'someone-else')
+    identityAccess.presenceConnections.open(other.authority)
 
     const identity = await admitWsIdentity(identityAccess, 'viewer')
     const { ws, sent } = fakeWs(identity)
@@ -123,33 +127,38 @@ describe('rfc312 /ws/presence channel', () => {
   test('onOpenExtra 会登记本连接：登记后自己也出现在快照里，释放后消失', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'me')
-    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-    const { getUserPresence } = identityAccess
+    const identityAccess = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
+    const online = () => identityAccess.presenceQuery.snapshot()
     const identity = await admitWsIdentity(identityAccess, 'me')
     const { ws } = fakeWs(identity)
 
-    expect(getUserPresence.stateOf('me')).toBe('offline')
+    expect(online()).toEqual([])
     await presenceTable(identity).presence.onOpenExtra?.(ws, { kind: 'presence' })
-    expect(getUserPresence.stateOf('me')).toBe('online')
+    expect(online()).toEqual(['me'])
 
     // 释放句柄已装上，且只应生效一次
     expect(typeof ws.data.lease?.release).toBe('function')
     ws.data.lease?.release()
     // 宽限期内仍是 online——这是"刷新不闪烁"的语义，不是 bug
-    expect(getUserPresence.stateOf('me')).toBe('online')
+    expect(online()).toEqual(['me'])
   })
 
   test('PAT 凭据不计入在线（那是脚本在跑，不是人在看）', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'bot')
-    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-    const { getUserPresence } = identityAccess
+    const identityAccess = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
     const identity = await admitWsIdentity(identityAccess, 'bot', 'pat')
     const { ws, sent } = fakeWs(identity)
     ws.data.credential = stubRealtimeCredential({ kind: 'pat', hash: 'h', expiresAt: null })
 
     await presenceTable(identity).presence.onOpenExtra?.(ws, { kind: 'presence' })
-    expect(getUserPresence.stateOf('bot')).toBe('offline')
+    expect(identityAccess.presenceQuery.snapshot()).toEqual([])
     expect(ws.data.lease).toBeUndefined()
     // 但快照照发——它有权限看别人
     expect(sent).toHaveLength(1)

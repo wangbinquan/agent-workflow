@@ -14,9 +14,9 @@
 //     携带、TaskContinuationDependencies 缺席、runtimeConfigOpts 丢弃），根侧修通 + 子任务
 //     下传一并落地（proposal C9）。
 //   - codeHostConnections / codeHostFetch：**刻意不下传（T30 更正原「疑似漏配」
-//     判读）**——scheduler 在消费点自带 keyfile 自解析兜底
-//     （`opts.codeHostConnections ?? resolveCodeHostConnectionsFromKeyFile`，
-//     scheduler.ts）；opts 注入是纯测试缝，子任务与根任务同样走自解析，无断线。
+//     判读）**——凭据服务由任务运行时逐次交给每个被驱动的任务
+//     （`createTaskExecutionRuntimeParticipants` 的 drive），子任务与根任务取同一份，
+//     无断线；codeHostFetch 是纯测试缝。
 //   - fanoutMaxShardTotal：仍回落引擎默认常量（256），会话配置投影不提供此键。
 //   - RFC-386: 内建 commit/merge Agent 设置与提炼观察者
 //     由工厂每次读会话实时配置（session-live），不经父快照继承；以前实际上回落

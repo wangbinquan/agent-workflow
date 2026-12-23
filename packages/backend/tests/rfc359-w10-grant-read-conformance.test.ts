@@ -12,15 +12,14 @@
 //     同名**——这一对一侧叫 `sqliteResourceGrantRepository`、另一侧叫 `resourceVisibility`，
 //     **判据当场失明**，于是它只以一个「独苗」的面目出现。
 // 分叉却是同一种，而且比一般的两侧分叉更险：**两份在同一个 SQLite 进程里同时被调用**
-// （中立那份喂授权应用层，legacy 那份被 `legacy/agent.ts` / `legacy/resourceRefs.ts` /
-// `task-execution/infrastructure/legacyCallClosure.ts` 直接调用）。
+// （中立那份喂授权应用层，另一份当时被三个 legacy 调用点直接调用）。
 //
 // # 为什么这是**用户可见**的面
 //
 // 这三个读法的答案直接决定用户在界面上看到什么：
 //   - `listGrantedResourceIds` —— 私有资源出不出现在「代理 / 技能 / 工作流」等列表里
 //     （`application/resourceAuthorization.ts` 的 `filterVisibleRows`），以及工作流引用检查
-//     判不判「引用了你无权使用的资源」（`legacy/resourceRefs.ts`）；
+//     判不判「引用了你无权使用的资源」（`workflowMutationParticipant.ts`）；
 //   - `loadGrantLevel` —— 单行的 access 档位，即「编辑」按钮能不能点（read ⇒ 只读）；
 //   - `loadGrantLevelsForUser` —— 列表页每一行的 access 徽章（批量版）。
 // 所以「同一份授权数据，在两个引擎上答不答得一样」是一条纯用户可见的判据。
@@ -32,8 +31,9 @@
 // 只断言「都为空 / 都为 null」的用例，被一个「永远返回空集」的实现也能满足；所以每一条否定
 // 断言旁边都钉着一条肯定断言，用同一次种数据同时验两侧。
 //
-// 另有一条**函数同一性锁**（不进双引擎块，纯静态）：legacy 那份必须**就是**中立那份，
-// 谁再 fork 一份逐字相同的回来，`toBe` 立刻红——这比任何行为断言都早一步拦住漂移。
+// 另有一条**单一实现锁**（不进双引擎块，纯静态）：RFC-735 之后没有人再从 `sqliteResourceGrantRepository.ts`
+// 取这三个读法，那里连名字都不许有。谁再 fork 一份逐字相同的回来，这条立刻红——这比任何行为断言都早
+// 一步拦住漂移。那里原有的四个同步 `*InTx` 读法没有生产读者，同一刀删除。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -89,27 +89,18 @@ async function grant(
   })
 }
 
-// 谁再 fork 一份逐字相同的实现回来，`toBe` 立刻红——那会是另一个函数对象。
 // 这条锁不需要库，所以放在双引擎块外面，一次就够。
-test('实现同一性锁：授权集的三个 async 读只有一份实现', () => {
+test('单一实现锁：授权集的三个读只在中立模块里', () => {
   for (const name of [
     'listGrantedResourceIds',
     'loadGrantLevel',
     'loadGrantLevelsForUser',
   ] as const) {
     expect(typeof neutralGrants[name], `${name} 在中立模块里应当是个函数`).toBe('function')
-    expect(sqliteGrants[name], `${name} 又被 fork 成了第二份实现`).toBe(neutralGrants[name])
+    expect(name in sqliteGrants, `${name} 又被 fork 成了第二份实现`).toBe(false)
   }
-  // `*InTx` 只在 SQLite 侧存在：中立模块不该长出同名的东西（否则上面那条锁会变成自证）。
-  for (const name of [
-    'listGrantedResourceIdsInTx',
-    'listResourceGrantsInTx',
-    'listResourceGrantUserIdsInTx',
-    'loadGrantLevelInTx',
-  ] as const) {
-    expect(typeof sqliteGrants[name], `${name} 应当仍是 SQLite 侧的同步读`).toBe('function')
-    expect(name in neutralGrants, `${name} 不该出现在中立模块里`).toBe(false)
-  }
+  // 正对照：上面的 `in` 查的确实是那个还在的文件，不是一个空对象。
+  expect(Object.keys(sqliteGrants)).toEqual(['listWritableGrantedResourceIds'])
 })
 
 describeEachProvider('RFC-359 W10 —— 授权集读法的双引擎对拍', (harness) => {
@@ -124,21 +115,21 @@ describeEachProvider('RFC-359 W10 —— 授权集读法的双引擎对拍', (ha
     await grant(db, { type: 'workflow', resourceId: workflowId, userId: grantee, level: 'write' })
 
     // 肯定断言（正向对照的另一半）：被授权的那一个确实回来了……
-    expect(await sqliteGrants.listGrantedResourceIds(db, actorFor(grantee), 'agent')).toEqual(
+    expect(await neutralGrants.listGrantedResourceIds(db, actorFor(grantee), 'agent')).toEqual(
       new Set([agentId]),
     )
     // ……而且**只**回来那一个：另一个资源类型的授权不许串味。
-    expect(await sqliteGrants.listGrantedResourceIds(db, actorFor(grantee), 'workflow')).toEqual(
+    expect(await neutralGrants.listGrantedResourceIds(db, actorFor(grantee), 'workflow')).toEqual(
       new Set([workflowId]),
     )
-    expect(await sqliteGrants.listGrantedResourceIds(db, actorFor(grantee), 'skill')).toEqual(
+    expect(await neutralGrants.listGrantedResourceIds(db, actorFor(grantee), 'skill')).toEqual(
       new Set(),
     )
     // 否定断言：没被授权的人拿到空集。
-    expect(await sqliteGrants.listGrantedResourceIds(db, actorFor(stranger), 'agent')).toEqual(
+    expect(await neutralGrants.listGrantedResourceIds(db, actorFor(stranger), 'agent')).toEqual(
       new Set(),
     )
-    expect(await sqliteGrants.listGrantedResourceIds(db, actorFor(owner), 'agent')).toEqual(
+    expect(await neutralGrants.listGrantedResourceIds(db, actorFor(owner), 'agent')).toEqual(
       new Set(),
     )
   })
@@ -152,13 +143,13 @@ describeEachProvider('RFC-359 W10 —— 授权集读法的双引擎对拍', (ha
     await grant(db, { type: 'agent', resourceId: agentId, userId: reader, level: 'read' })
     await grant(db, { type: 'agent', resourceId: agentId, userId: writer, level: 'write' })
 
-    expect(await sqliteGrants.loadGrantLevel(db, 'agent', agentId, reader)).toBe('read')
-    expect(await sqliteGrants.loadGrantLevel(db, 'agent', agentId, writer)).toBe('write')
-    expect(await sqliteGrants.loadGrantLevel(db, 'agent', agentId, stranger)).toBeNull()
+    expect(await neutralGrants.loadGrantLevel(db, 'agent', agentId, reader)).toBe('read')
+    expect(await neutralGrants.loadGrantLevel(db, 'agent', agentId, writer)).toBe('write')
+    expect(await neutralGrants.loadGrantLevel(db, 'agent', agentId, stranger)).toBeNull()
     // 同一个 (resourceId, userId) 换个资源类型：不许命中。
-    expect(await sqliteGrants.loadGrantLevel(db, 'workflow', agentId, reader)).toBeNull()
+    expect(await neutralGrants.loadGrantLevel(db, 'workflow', agentId, reader)).toBeNull()
     // 不存在的资源 id：null，不是抛错。
-    expect(await sqliteGrants.loadGrantLevel(db, 'agent', `a_${ulid()}`, reader)).toBeNull()
+    expect(await neutralGrants.loadGrantLevel(db, 'agent', `a_${ulid()}`, reader)).toBeNull()
   })
 
   test('批量档位跨过 500 的分批边界：两个引擎给同一张表，且未授权的 id 不出现在结果里', async () => {
@@ -183,7 +174,7 @@ describeEachProvider('RFC-359 W10 —— 授权集读法的双引擎对拍', (ha
       )
     }
     const ungranted = `a_w10_ungranted`
-    const levels = await sqliteGrants.loadGrantLevelsForUser(
+    const levels = await neutralGrants.loadGrantLevelsForUser(
       db,
       'agent',
       [...grantedIds, ungranted],
@@ -199,7 +190,7 @@ describeEachProvider('RFC-359 W10 —— 授权集读法的双引擎对拍', (ha
     expect(levels.has(ungranted)).toBe(false)
   })
 
-  test('legacy 名字与中立端口在同一个库上答案逐字相同（名字已经只是名字）', async () => {
+  test('自由函数与中立端口在同一个库上答案逐字相同（名字已经只是名字）', async () => {
     const db = harness.db
     const grantee = await seedUser(db)
     const agentId = `a_${ulid()}`
@@ -208,13 +199,13 @@ describeEachProvider('RFC-359 W10 —— 授权集读法的双引擎对拍', (ha
     const actor = actorFor(grantee)
 
     expect(await port.listGrantedResourceIds(actor, 'agent')).toEqual(
-      await sqliteGrants.listGrantedResourceIds(db, actor, 'agent'),
+      await neutralGrants.listGrantedResourceIds(db, actor, 'agent'),
     )
     expect(await port.loadGrantLevel('agent', agentId, grantee)).toBe(
-      await sqliteGrants.loadGrantLevel(db, 'agent', agentId, grantee),
+      await neutralGrants.loadGrantLevel(db, 'agent', agentId, grantee),
     )
     expect(await port.loadGrantLevelsForUser('agent', [agentId], grantee)).toEqual(
-      await sqliteGrants.loadGrantLevelsForUser(db, 'agent', [agentId], grantee),
+      await neutralGrants.loadGrantLevelsForUser(db, 'agent', [agentId], grantee),
     )
     // 正向对照：上面三条在「两侧都返回空」时也会过，所以这里钉住它们不是空的。
     expect(await port.loadGrantLevel('agent', agentId, grantee)).toBe('write')

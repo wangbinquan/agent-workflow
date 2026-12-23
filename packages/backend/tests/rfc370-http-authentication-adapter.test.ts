@@ -7,11 +7,9 @@ import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
 import { createHttpRequestApp } from '@/bootstrap/httpApplication'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
-import {
-  admitDurableWorkOwner,
-  composeHttpAuthenticationMiddleware,
-  composeLocalHttpAuthentication,
-} from '@/modules/identity-access/composition/authentication'
+import { composeHttpAuthenticationMiddleware } from '@/modules/identity-access/composition/authentication'
+import { createLocalHttpAuthentication as composeLocalHttpAuthentication } from '@/modules/identity-access/infrastructure/local/httpAuthentication'
+import { admitDurableWorkOwner } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 import type { HttpAuthenticationParticipant } from '@/modules/identity-access/public/participants'
 import { UnauthorizedError } from '@/platform/errors/domainErrors'
 import { errorHandler } from '@/platform/http/errorResponse'

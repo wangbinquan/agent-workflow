@@ -79,8 +79,8 @@ import {
   resourceScopeAuthority,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
-import { composeMemoryCatalogOperations } from '../src/modules/memory/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeFusionOperationsFor } from '../src/modules/knowledge-evolution/composition/fusion'
 import { composeTestFusionTasks } from './helpers/fusionTaskBundle'
 import { createFileFusionWorkspaceEffects } from '../src/modules/source-control/composition'
@@ -113,12 +113,7 @@ function createFusion(
   actor: Actor,
   launchInitiator: Parameters<typeof createFusionWithAuthority>[3],
 ) {
-  return createFusionWithAuthority(
-    input,
-    deps,
-    resourceScopeAuthority(deps.db, actor),
-    launchInitiator,
-  )
+  return createFusionWithAuthority(input, deps, resourceScopeAuthority(actor), launchInitiator)
 }
 
 const ADMIN_ACTOR: Actor = {
@@ -402,7 +397,10 @@ describe('RFC-223 PR-9 cross-tenant same-name adversarial suite', () => {
             realtime: createMemoriesRealtimeTopic(),
             accounts: createAccountDirectoryReads,
             db,
-            contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
+            contexts: createIdentityAccessRuntime({
+              db,
+              runtimeTests: composeDisabledOwnerRuntimeTests(),
+            }).contexts,
             authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
             repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
           }),

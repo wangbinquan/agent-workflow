@@ -12,10 +12,6 @@
 //   wakes it after each scheduled backup settles. Platform keeps the timer.
 
 import { createLogger } from '@/platform/logging/logger'
-import {
-  checkpointSqliteWal,
-  runSqliteWalCheckpointTick,
-} from '@/platform/persistence/sqlite/systemMaintenanceOperations'
 
 const log = createLogger('backupScheduler')
 
@@ -79,15 +75,3 @@ export function startBackupScheduler(
     },
   }
 }
-
-/** RFC-213 G4c — one `wal_checkpoint(TRUNCATE)` on the live DB. Exported so the
- *  truncation behaviour is unit-tested directly (the ticker is just a timer). */
-export const checkpointWal = checkpointSqliteWal
-
-/** One checkpoint tick. Returns what it did so the behaviour is testable
- *  without waiting on a timer.
- *
- *  实现门 P0-2:备份持有的只读快照会让 `wal_checkpoint(TRUNCATE)` 阻塞满
- *  `busy_timeout`(5 秒,实测 5310ms),而它跑在 daemon 的同步主连接上 ⇒ 全站冻结
- *  5 秒。快照期间直接跳过这一拍:WAL 多长 10 分钟无害,冻结 5 秒不可接受。 */
-export const runWalCheckpointTick = runSqliteWalCheckpointTick

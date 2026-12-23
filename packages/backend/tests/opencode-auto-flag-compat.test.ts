@@ -39,7 +39,7 @@ import { createLogger } from '@/platform/logging/logger'
 import {
   assembleOpencodeBusinessSpawn,
   assembleOpencodePersonaSpawn,
-} from '../src/modules/runtime-management/infrastructure/drivers/opencode/driver'
+} from '../src/modules/runtime-management/infrastructure/local/opencodeAgentMaterial'
 
 const LEGACY = '--dangerously-skip-permissions'
 

@@ -18,7 +18,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   deriveWorkgroupRunHistory,
   type HostRunLite,
-  type MemberLite,
+  type WorkgroupRoomMember,
 } from './helpers/workgroupSelection'
 // RFC-395 II-a: exercise the surviving production builders and constant leaf.
 import {
@@ -29,7 +29,7 @@ import {
 const LEADER = 'M_leader'
 const A1 = 'M_agent1'
 
-const members: MemberLite[] = [
+const members: WorkgroupRoomMember[] = [
   { id: LEADER, memberType: 'agent', displayName: 'planner' },
   { id: A1, memberType: 'agent', displayName: 'writer' },
 ]

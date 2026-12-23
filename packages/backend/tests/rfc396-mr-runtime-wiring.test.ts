@@ -27,16 +27,15 @@ import {
 import {
   composeGraphDeliveryLifecycleRuntimeCodec,
   composeGraphDeliveryLifecycleTypePackage,
-  GRAPH_DELIVERY_EMPLOYEE_TYPE,
 } from '@/modules/development-automation/composition/graphDeliveryLifecycle'
-import { GRAPH_MR_JOB_ID } from '@/modules/development-automation/composition/graphDeliveryJob'
+import { GRAPH_DELIVERY_EMPLOYEE_TYPE } from '@/modules/development-automation/application/graph-development/deliveryLifecycle'
+import { GRAPH_MR_JOB_ID } from '@/modules/development-automation/application/graph-development/deliveryJobs'
 import { employeeTypePackageDescriptorSchema } from '@/modules/digital-employee/domain/model'
 import { createRuntimePersistence } from '@/modules/digital-employee/infrastructure/runtimeStore'
 import { createEventStore } from '@/modules/event-center/infrastructure/eventStore'
 import { composeExecutionContract } from '@/modules/execution-contract/composition'
 import { EXECUTION_CONTRACT_SCRIPT_INPUT_PORT } from '@/modules/execution-contract/public/types'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
-import { composeDigitalEmployeeExecutionCore } from '@/modules/task-execution/composition/digitalEmployeeExecution'
 import {
   DIGITAL_EMPLOYEE_PROMPT_KEY,
   DIGITAL_EMPLOYEE_RESULT_PORT,
@@ -44,6 +43,7 @@ import {
 import type { RootTaskLaunchRequest } from '@/modules/task-execution/application/launch/rootTaskLaunch'
 import { ensureDigitalEmployeeAgentTemplates } from '@/modules/development-automation/application/digitalEmployeeAgentTemplates'
 import { employeeAutomationFixture } from './helpers/daemonEmployeeAutomationBundle'
+import { digitalEmployeeExecution } from './helpers/digitalEmployeeExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeEventCenter, standaloneEventCenterSelections } from './helpers/eventCenter'
 import { wsRef } from './helpers/workspaceRefs'
@@ -496,7 +496,7 @@ describeEachProvider('RFC-396 MR catalog and runtime wiring', (harness) => {
       const captures: RootTaskLaunchRequest[] = []
       const prepared: string[] = []
       const launchBoundary = new Error('captured task launch boundary')
-      const core = composeDigitalEmployeeExecutionCore({
+      const execution = digitalEmployeeExecution(harness.db, {
         resolveActor: async () => actor,
         resourceAuthorityFor: () => ({
           actor,
@@ -518,7 +518,7 @@ describeEachProvider('RFC-396 MR catalog and runtime wiring', (harness) => {
         },
         tasks: {
           async get() {
-            throw new Error('launch does not inspect tasks')
+            return null
           },
           async cancel() {
             throw new Error('launch does not cancel tasks')
@@ -616,11 +616,7 @@ describeEachProvider('RFC-396 MR catalog and runtime wiring', (harness) => {
       }
       const frozenPlan = JSON.stringify(plan)
       await expect(
-        core.launch({
-          plan,
-          attempt: { ordinal: 0, mode: 'initial', previousError: null },
-          taskId: `material-${implementationKind}`,
-        }),
+        execution.launch({ plan, taskId: `material-${implementationKind}` }),
       ).rejects.toBe(launchBoundary)
       expect(prepared).toEqual([frozenPlan])
       expect(JSON.stringify(plan)).toBe(frozenPlan)

@@ -86,7 +86,7 @@ async function seedAgent(
     permission: '{}',
     skills: '[]',
     // RFC-306: branchPorts rides frontmatter_extra, same sidecar path as
-    // outputKinds — seeding it here exercises the real read (rowToAgent).
+    // outputKinds — seeding it here exercises the real read (getAgentById).
     frontmatterExtra: JSON.stringify(branchPorts === undefined ? {} : { branchPorts }),
     bodyMd: '',
     createdAt: Date.now(),

@@ -6,17 +6,14 @@
 // fs touch, no path resolution — even for inputs that look like worktree-
 // relative paths to real files.
 //
-// If these go red, see resolvePortContentDetailed: it should be a single
+// If these go red, see portOutputValidationPolicy: it should be a single
 // early-return passthrough for kind === undefined.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  resolvePortContent,
-  resolvePortContentDetailed,
-} from '../src/modules/task-execution/composition/portOutputValidation'
+import { resolveNativePortContentDetailed } from '../src/modules/task-execution/infrastructure/local/filePortOutputValidation'
 
 describe('RFC-049 PR-B kind=undefined raw passthrough contract', () => {
   let worktree: string
@@ -32,7 +29,10 @@ describe('RFC-049 PR-B kind=undefined raw passthrough contract', () => {
   test('rawContent looks like a relative .md path AND the file exists → still passthrough', () => {
     mkdirSync(join(worktree, 'docs'), { recursive: true })
     writeFileSync(join(worktree, 'docs', 'design.md'), '# would-be body')
-    const out = resolvePortContent({ rawContent: 'docs/design.md', worktreePath: worktree })
+    const out = resolveNativePortContentDetailed({
+      rawContent: 'docs/design.md',
+      worktreePath: worktree,
+    }).body
     // Pre-PR-B this would have returned '# would-be body' via forgiveness;
     // post-PR-B the only path to get the body delivered is to declare
     // outputKinds.<port> = 'markdown_file' explicitly on the agent.
@@ -40,14 +40,17 @@ describe('RFC-049 PR-B kind=undefined raw passthrough contract', () => {
   })
 
   test('rawContent is an arbitrary string → returned verbatim', () => {
-    const out = resolvePortContent({ rawContent: 'just a status update', worktreePath: worktree })
+    const out = resolveNativePortContentDetailed({
+      rawContent: 'just a status update',
+      worktreePath: worktree,
+    }).body
     expect(out).toBe('just a status update')
   })
 
-  test('resolvePortContentDetailed reports no sourcePath in the passthrough case', () => {
+  test('no sourcePath is reported in the passthrough case', () => {
     mkdirSync(join(worktree, 'docs'), { recursive: true })
     writeFileSync(join(worktree, 'docs', 'design.md'), 'never read')
-    const r = resolvePortContentDetailed({
+    const r = resolveNativePortContentDetailed({
       rawContent: 'docs/design.md',
       worktreePath: worktree,
     })

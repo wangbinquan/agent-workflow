@@ -1,7 +1,5 @@
-import {
-  convertFrozenSkillContent,
-  conversion as contentConversion,
-} from '@/platform/content/migration'
+import { conversion as contentConversion } from '@/platform/content/migration'
+import { convertFrozenSkillContent } from '@/platform/content/migration/skillContent'
 import { contentLookups } from './helpers/rfc395V2/contentFixtures'
 // RFC-395 B-2: frozen source trees and deterministic initial versions. X's publication seam is injected.
 import { expect, test } from 'bun:test'

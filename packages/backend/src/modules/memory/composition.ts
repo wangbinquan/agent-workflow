@@ -28,9 +28,6 @@ import {
   retryFailedJob,
   type MemoryDistillPolicySource,
 } from './application/distill/schedule'
-
-// RFC-534: the distill policy is a required input of the composition below (no process-level registration).
-export type { MemoryDistillPolicySource } from './application/distill/schedule'
 import { DrizzleMemoryDistillReadStore } from './infrastructure/memoryDistillReadStore'
 import {
   DrizzleMemoryDistillWorkStore,
@@ -44,7 +41,6 @@ import {
 import {
   composeMemoryCatalogOperations,
   type MemoryCatalogTestHooks,
-  type MemoryTransaction,
 } from './infrastructure/memoryCatalogOperations'
 import type { MemoryOperations } from './application/memoryOperationContracts'
 import type { MemoryRealtimeTopics } from './infrastructure/realtimeTopics'
@@ -60,27 +56,14 @@ import {
 } from './application/injection/injectMemory'
 
 // RFC-359 W4-D4：memory 的目录 / 融合 participant / 蒸馏运行时解析都只有一份实现，两个 provider 共用；
-// provider 只在 bootstrap 交来的数据库客户端上体现。旧的 provider 命名入口保留为装配别名。
+// provider 只在 bootstrap 交来的数据库客户端上体现。
 export { composeSkillMemoryFusionParticipantFactory } from './infrastructure/skillMemoryFusionParticipant'
-export { composeMemoryCatalogOperations, type MemoryCatalogTestHooks, type MemoryTransaction }
-/** 旧名保留为装配别名，PG 装配收敛后删除。 */
 
 // RFC-353 T6/T7：legacy 技能回滚要的 SQLite 同步解融合核心同样从 composition 出。
 // **不从 `public/participants` 出**——那会让 public 面直接点名一个 provider 适配器
 // （RFC-349 的 provider-cutover 账本明写「只能缩不能涨」）。跨 context 的 provider 装配
 // 一律在 bootstrap / system-operation 根上完成，模块之间只交换 provider 中性的端口。
 // RFC-359 W4-D5：融合提交的成员关系写入面只剩中立的 `composeSkillMemoryFusionParticipantFactory`。
-
-export function composeMemoryDistillQueries(
-  db: PersistenceDb,
-  clarifyAnswers: ClarifyAnswerQueries,
-  reviewFeedbackSources: ReviewFeedbackSourceQueries,
-) {
-  return createMemoryDistillQueries(
-    new DrizzleMemoryDistillReadStore(db, clarifyAnswers, reviewFeedbackSources),
-  )
-}
-export { composeMemoryDistillQueries as composePostgresqlMemoryDistillQueries }
 
 function composeMemoryOperations(input: {
   readonly readStore: MemoryDistillReadStore
@@ -144,7 +127,6 @@ export function composeMemoryInjectionQueriesFor(
     new DrizzleMemoryInjectionReadStore(db, taskNodeRuns, taskKnowledge, repositories),
   )
 }
-export {}
 
 /**
  * 目录绑定：identity-access 的命令上下文工厂 + resource-catalog 的 scope 访问 participant + source-control 的仓库 / 仓库组 scope
@@ -241,17 +223,12 @@ export function composeMemoryOperationsFor(
         }),
   })
 }
-export {
-  composeMemoryOperationsFor as composePostgresqlMemoryOperations,
-  composeMemoryOperationsFor as composeSqliteMemoryOperations,
-}
+export { composeMemoryOperationsFor as composePostgresqlMemoryOperations }
 
 // RFC-668: the two realtime topics this context publishes on; bootstrap builds each once per daemon application.
 export {
   createMemoriesRealtimeTopic,
   createMemoryDistillJobsRealtimeTopic,
-  type MemoriesRealtimeTopic,
-  type MemoryRealtimeTopics,
 } from './infrastructure/realtimeTopics'
 
 export { createDistillEventRetentionPhase } from './infrastructure/retentionPhase'

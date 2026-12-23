@@ -18,10 +18,8 @@ import {
   publishAutomationPolicy,
   createDigitalEmployee,
   publishDigitalEmployee,
-  getDigitalEmployeeRevision,
-  getAutomationPolicyRevision,
 } from './digitalEmployeeStore'
-import { resolveAdmissionAssignment } from '../../src/modules/development-automation/infrastructure/assignmentStore'
+import { createAdmissionLookup } from '../../src/modules/development-automation/infrastructure/admissionLookup'
 import { createMissionPersistence } from '../../src/modules/development-automation/infrastructure/missionStore'
 import { createFactSnapshotReader } from '../../src/modules/development-automation/infrastructure/reconcilerReaders'
 import { defaultAutomationPolicyContent } from '../../src/modules/development-automation/domain/automationPolicy'
@@ -46,33 +44,6 @@ export interface Pr2Fixture {
   /** RFC-603: the ports the test gives; the rest come from `reconcilerPortsFor`. */
   deps(ports?: Partial<ReconcilerPorts>): ReconcileDeps
   launch(idempotencyKey: string): Promise<string>
-}
-
-function lookupOf(db: PersistenceDb): AdmissionLookup {
-  return {
-    async resolveAssignment(scope) {
-      const row = await resolveAdmissionAssignment(db, scope)
-      if (row === null) return null
-      return {
-        scopeKind: row.scopeKind,
-        employeeId: row.employeeId,
-        employeeRevision: row.employeeRevision,
-        selectionPolicyId: row.selectionPolicyId,
-        selectionPolicyRevision: row.selectionPolicyRevision,
-        executionPolicyId: row.executionPolicyId,
-        executionPolicyRevision: row.executionPolicyRevision,
-        defaultRequirementSourceKey: row.defaultRequirementSourceKey,
-      }
-    },
-    async getEmployeeRevisionContent(id, revision) {
-      const row = await getDigitalEmployeeRevision(db, id, revision)
-      return row === null ? null : JSON.parse(row.contentJson)
-    },
-    async getPolicyRevisionContent(id, revision) {
-      const row = await getAutomationPolicyRevision(db, id, revision)
-      return row === null ? null : JSON.parse(row.contentJson)
-    },
-  }
 }
 
 export async function buildPr2Fixture(db: PersistenceDb): Promise<Pr2Fixture> {
@@ -160,7 +131,7 @@ export async function buildPr2Fixture(db: PersistenceDb): Promise<Pr2Fixture> {
   const store = createMissionPersistence(db)
   const persistence = createMissionPersistence(db)
   const snapshots = createFactSnapshotReader(db)
-  const admissionLookup = lookupOf(db)
+  const admissionLookup = createAdmissionLookup(db)
 
   return {
     db,

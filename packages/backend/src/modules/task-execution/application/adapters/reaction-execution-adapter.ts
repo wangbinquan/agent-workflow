@@ -10,7 +10,7 @@
 //   · **四个方法全必选**：`inspectHumanReview` 不适用时返回 `not-applicable`。
 //   · **失败详情只回 ref**：正文交给数字员工的 diagnostics sink 裁剪存档（G5）。
 //   · **取消单列成 `stopped`**（G7）：只有「用户取消」才算；资源上限 / 空闲收割也把任务置成
-//     canceled，但它们仍按失败走重试（判据在核心里，见 `composeDigitalEmployeeExecutionCore`）。
+//     canceled，但它们仍按失败走重试（判据在核心里，见 `createDigitalEmployeeExecutionCore`）。
 //
 // `access` 只有 `{operation, executionRef}`（设计 D6）：回执在事务外重建不出来，于是由这里
 // 查 TaskExecution 自己的 admission 日志核对两者对得上，不回读数字员工任何东西。日志里查不到

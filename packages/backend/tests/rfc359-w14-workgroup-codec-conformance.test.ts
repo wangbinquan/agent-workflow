@@ -15,13 +15,13 @@ import { ZodError } from 'zod'
 import { serializeWorkgroupEditableSnapshotV1, type Workgroup } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { workgroupRepositoryDependencies } from '@/modules/resource-catalog/composition/workgroupOperations'
+import { rowToWorkgroup } from '@/modules/resource-catalog/infrastructure/legacy/workgroups'
 import {
-  rowToWorkgroup,
   workgroupDraftSnapshotOf,
   workgroupRevisionOf,
   workgroupSnapshotHashOf,
   workgroupToDetail,
-} from '@/modules/resource-catalog/infrastructure/legacy/workgroups'
+} from '@/modules/resource-catalog/infrastructure/workgroupPersistence'
 import {
   createWorkgroupRepository,
   workgroupFromRows,

@@ -5,7 +5,6 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  clearOpencodeModelsCache,
   evictOpencodeModelsCache,
   listOpencodeModels,
   parseModelsOutput,
@@ -81,7 +80,6 @@ describe('listOpencodeModels cache', () => {
     tmp = mkdtempSync(join(tmpdir(), 'aw-opencode-stub-'))
     stub = fakeBinaryPath(tmp, 'stub-opencode')
     writeStub(stub, '/* default */')
-    clearOpencodeModelsCache()
   })
 
   afterEach(() => {

@@ -29,7 +29,7 @@ import { ulid } from 'ulid'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { type IntentApplyReceipt } from '@/modules/intent/composition/apply'
+import type { IntentApplyReceipt } from '@/modules/intent/application/ports/intentApplyOperations'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { parseResourcePackage } from '@/modules/resource-catalog/application/package/parse'
 import { encodeZip } from '@/platform/content/zip'
@@ -302,7 +302,7 @@ describeEachProvider('RFC-294 apply 重放 / 恢复平价（双引擎）', (harn
             db,
             appHome,
             actor: actorOf(OWNER_ID),
-            ...intentApplyResourceBinding(db, actorOf(OWNER_ID)),
+            ...intentApplyResourceBinding(actorOf(OWNER_ID)),
           },
           {
             sessionId,
@@ -351,7 +351,7 @@ describeEachProvider('RFC-294 apply 重放 / 恢复平价（双引擎）', (harn
           db,
           appHome,
           actor: actorOf(OWNER_ID),
-          ...intentApplyResourceBinding(db, actorOf(OWNER_ID)),
+          ...intentApplyResourceBinding(actorOf(OWNER_ID)),
         },
         {
           sessionId,
@@ -386,7 +386,7 @@ describeEachProvider('RFC-294 apply 重放 / 恢复平价（双引擎）', (harn
             db,
             appHome,
             actor: actorOf('rfc294-other-user'),
-            ...intentApplyResourceBinding(db, actorOf('rfc294-other-user')),
+            ...intentApplyResourceBinding(actorOf('rfc294-other-user')),
           },
           {
             sessionId,

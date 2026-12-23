@@ -14,8 +14,8 @@ import { mountedWorktreePath } from '@/modules/task-execution/infrastructure/mig
 import { decodeTaskRepositoryMount } from '@/modules/task-execution/domain/taskRepositoryCodec'
 import {
   decodeRequestedSourceJson,
-  requestedSourceView,
   requestedSourcePrimary,
+  requestedSourceView,
 } from '@/modules/task-execution/domain/requestedSourceCodec'
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
 import { columnLookup, idSetLookup } from '@/platform/persistence/migration/conversion/lookups'

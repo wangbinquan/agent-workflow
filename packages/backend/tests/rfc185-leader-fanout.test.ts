@@ -50,11 +50,7 @@ import {
   WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,
   WORKGROUP_TURN_MEMBER_NODE_ID as WG_MEMBER_NODE_ID,
 } from '@agent-workflow/shared'
-import {
-  getWorkgroupById,
-  listWorkgroups,
-  workgroupDraftSnapshotOf,
-} from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
+import { workgroupDraftSnapshotOf } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import type {
   WorkgroupTurnHostRequest as WorkgroupHostRunRequest,
   WorkgroupTurnHostResult as WorkgroupHostRunResult,
@@ -75,6 +71,7 @@ import { createWorkgroupTurnsOperations } from '@/modules/task-execution/engine/
 import type { WorkgroupTurnsPersistencePort } from '@/modules/task-execution/application/ports/workgroupTurns'
 import { createWorkgroupTurnsPersistence } from '@/modules/task-execution/infrastructure/workgroupTurnsPersistence'
 import { createAgent, createWorkgroup, saveWorkgroup } from './helpers/model/resourceWrites'
+import { workgroupByName } from './helpers/workgroupByName'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
 /** 旧夹具形状 → 中立驱动的两参调用（RFC-359 W4-D19c-tail）。 */
@@ -86,11 +83,6 @@ async function deriveWake(input: WakeInput) {
 const log = createLogger('rfc185-fanout-test')
 const PLANNER_AGENT_ID = 'wg-agent-planner'
 const CODER_AGENT_ID = 'wg-agent-coder'
-
-async function getWorkgroupForTest(db: PersistenceDb, name: string) {
-  const row = (await listWorkgroups(db)).find((candidate) => candidate.name === name)
-  return row === undefined ? null : getWorkgroupById(db, row.id)
-}
 
 // ---------------------------------------------------------------------------
 // fixtures (mirrors rfc164-workgroup-core.test.ts shapes, trimmed to what the
@@ -1084,12 +1076,12 @@ describeEachProvider('RFC-185 D4 — fanOut CRUD roundtrip + launch freeze', (ha
 
   test('create defaults fanOut to FALSE (opt-in — never an implicit behavior change)', async () => {
     await createWorkgroup(db, groupInput())
-    expect((await getWorkgroupForTest(db, 'squad'))?.fanOut).toBe(false)
+    expect((await workgroupByName(db, 'squad'))?.fanOut).toBe(false)
   })
 
   test('explicit create ON + an unrelated autosave preserves the stored value', async () => {
     await createWorkgroup(db, groupInput({ fanOut: true }))
-    const current = await getWorkgroupForTest(db, 'squad')
+    const current = await workgroupByName(db, 'squad')
     expect(current?.fanOut).toBe(true)
     if (current === null) return
     await saveWorkgroup(
@@ -1105,12 +1097,12 @@ describeEachProvider('RFC-185 D4 — fanOut CRUD roundtrip + launch freeze', (ha
       },
       { kind: 'system', reason: 'rfc185 test' },
     )
-    expect((await getWorkgroupForTest(db, 'squad'))?.fanOut).toBe(true)
+    expect((await workgroupByName(db, 'squad'))?.fanOut).toBe(true)
   })
 
   test('launch freezes fanOut into the task runtime config', async () => {
     await createWorkgroup(db, groupInput({ fanOut: true }))
-    const g = await getWorkgroupForTest(db, 'squad')
+    const g = await workgroupByName(db, 'squad')
     expect(g).not.toBeNull()
     if (g === null) return
     const rc = buildWorkgroupRuntimeConfig(g, 'goal text')

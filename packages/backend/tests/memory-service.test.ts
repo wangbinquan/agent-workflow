@@ -11,8 +11,8 @@ import { describeEachProvider } from './helpers/eachProvider'
 import {
   composeMemoryCatalogOperations,
   type MemoryCatalogTestHooks,
-} from '../src/modules/memory/composition'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+} from '../src/modules/memory/infrastructure/memoryCatalogOperations'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
@@ -30,7 +30,8 @@ function memoryCatalogOf(db: PersistenceDb, testHooks?: MemoryCatalogTestHooks) 
     realtime: memories,
     accounts: createAccountDirectoryReads,
     db,
-    contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
+    contexts: createIdentityAccessRuntime({ db, runtimeTests: composeDisabledOwnerRuntimeTests() })
+      .contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     ...(testHooks === undefined ? {} : { testHooks }),

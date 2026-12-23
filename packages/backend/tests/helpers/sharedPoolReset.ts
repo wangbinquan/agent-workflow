@@ -4,9 +4,8 @@
 // test helpers' own driver lifecycle ports (`driverHeartbeatPorts.ts`).
 // RFC-670: no MCP binding preload — the routes a tool binds declare their own operation ids.
 
-import { clearEndpointCaches } from '@/modules/identity-access/infrastructure/oidc/endpoints'
+import { clearEndpointCachesForTests } from '@/modules/identity-access/infrastructure/oidc/endpoints'
 import { resetNpmProbeCacheForTests } from '@/modules/resource-catalog/infrastructure/local/filePluginInstallation'
-import { clearOpencodeModelsCache } from '@/modules/runtime-management/infrastructure/drivers/opencode/models'
 import { resetOpencodeBinaryVersionsForTests } from '@/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry'
 import { stopTestDriverHeartbeats } from './driverHeartbeatPorts'
 import { resetKernel32CacheForTests } from '@/platform/execution/local/windowsJobObject'
@@ -16,8 +15,7 @@ import { resetTarProbeForTests } from '@/platform/persistence/archive'
 
 /** Reset all audited process-global mutable singletons between tests in shared app pool runs. */
 export function resetBackendSharedPoolSingletons(): void {
-  clearEndpointCaches()
-  clearOpencodeModelsCache()
+  clearEndpointCachesForTests()
   // RFC-711: the owner heartbeats are per port now; an application's dispose stops its own, the legacy helpers' ports
   // are stopped here (the process-wide hook this replaced stopped both).
   stopTestDriverHeartbeats()

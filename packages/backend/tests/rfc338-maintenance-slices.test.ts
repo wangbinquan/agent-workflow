@@ -9,7 +9,7 @@ import { o2Ports } from './helpers/o2Closure'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { queryWrite, queryRows, first as firstRow } from '@/platform/persistence/queryHelpers'
+import { queryRows, first as firstRow } from '@/platform/persistence/queryHelpers'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,7 +17,7 @@ import { join } from 'node:path'
 
 import { createInMemoryDb, openDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
-import { dbTxSync } from '@/platform/persistence/sqlite/txSync'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createEmployeeInputUploadPersistence } from '@/modules/digital-employee/infrastructure/inputUploadStore'
 import { createUploadSessionPersistence } from '@/modules/development-automation/infrastructure/uploadSessionStore'
 import { createActionTemplatePersistence } from '@/modules/development-automation/infrastructure/configResourceStore'
@@ -34,7 +34,6 @@ import { runMaintenanceJob } from '@/platform/background/maintenanceJobRunner'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { composeEventsArchiveStore } from '@/bootstrap/eventsArchiveStore'
 import { runRetentionSweepSlice } from '@/platform/persistence/sqlite/systemMaintenanceRetention'
-import { gcDeliveriesSlice } from '@/modules/integration/application/webhookDeliveryStore'
 import { MIGRATIONS } from './migration-freeze'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -239,9 +238,9 @@ describe('RFC-338 bounded maintenance owner slices', () => {
         statusCode: 200,
         createdAt: 1,
       })
-      dbTxSync(db, (tx) => {
+      await databaseSessionFor(db).transaction(async (tx) => {
         const { tokenAudit } = tablesOf(tx)
-        queryWrite(tx.delete(tokenAudit))
+        await tx.delete(tokenAudit)
       })
       expect(statements.length).toBeGreaterThanOrEqual(2)
       expect(statements.every((ms) => Number.isFinite(ms) && ms >= 0)).toBe(true)
@@ -359,25 +358,27 @@ describe('RFC-338 bounded maintenance owner slices', () => {
         })),
       )
       const retention = { bodyRetentionMs: 10, rowRetentionMs: 20 }
-      const persistence = createWebhookDeliveryPersistence(db)
-      const first = await gcDeliveriesSlice(persistence, 100, retention, null, 2)
+      const commands = composeIntegrationMaintenanceCommands(createWebhookDeliveryPersistence(db))
+      const slice = (cursor: Parameters<typeof commands.gcWebhookDeliveries>[0]['cursor']) =>
+        commands.gcWebhookDeliveries({ now: 100, retention, cursor, batchSize: 2 })
+      const first = await slice(null)
       expect(first).toMatchObject({
         done: false,
         cursor: { version: 1, phase: 'bodies', bodyCutoff: 90, rowCutoff: 80 },
         counters: { bodiesCleared: 2, rowsDeleted: 0 },
       })
-      const second = await gcDeliveriesSlice(persistence, 100, retention, first.cursor, 2)
+      const second = await slice(first.cursor)
       expect(second).toMatchObject({
         done: false,
         cursor: { version: 1, phase: 'rows' },
         counters: { bodiesCleared: 1, rowsDeleted: 0 },
       })
-      const third = await gcDeliveriesSlice(persistence, 100, retention, second.cursor, 2)
+      const third = await slice(second.cursor)
       expect(third).toMatchObject({
         done: false,
         counters: { bodiesCleared: 0, rowsDeleted: 2 },
       })
-      const fourth = await gcDeliveriesSlice(persistence, 100, retention, third.cursor, 2)
+      const fourth = await slice(third.cursor)
       expect(fourth).toMatchObject({
         done: true,
         counters: { bodiesCleared: 0, rowsDeleted: 1 },
@@ -555,7 +556,7 @@ describe('RFC-338 bounded maintenance owner slices', () => {
     }
   })
 
-  test('foreground dbTxSync waits at BEGIN IMMEDIATE instead of failing a read-snapshot upgrade', async () => {
+  test('a foreground write transaction waits at BEGIN IMMEDIATE instead of failing a read-snapshot upgrade', async () => {
     const root = mkdtempSync(join(tmpdir(), 'rfc338-foreground-contention-'))
     const dbPath = join(root, 'db.sqlite')
     const primary = openDb({
@@ -588,13 +589,11 @@ describe('RFC-338 bounded maintenance owner slices', () => {
       expect(await locked).toEqual({ type: 'locked' })
       const released = nextMessage()
       const startedAt = performance.now()
-      expect(() =>
-        dbTxSync(primary, (tx) => {
-          const { tokenAudit } = tablesOf(tx)
-          expect(firstRow(tx.select().from(tokenAudit))?.statusCode).toBe(201)
-          queryWrite(tx.update(tokenAudit).set({ statusCode: 202 }))
-        }),
-      ).not.toThrow()
+      await databaseSessionFor(primary).transaction(async (tx) => {
+        const { tokenAudit } = tablesOf(tx)
+        expect((await firstRow(tx.select().from(tokenAudit)))?.statusCode).toBe(201)
+        await tx.update(tokenAudit).set({ statusCode: 202 })
+      })
       expect(performance.now() - startedAt).toBeLessThan(1_000)
       expect(await released).toEqual({ type: 'released' })
       expect((await primary.select().from(tokenAudit))[0]?.statusCode).toBe(202)

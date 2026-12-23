@@ -6,16 +6,13 @@ import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, asc, eq, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import type { Actor } from '../application/ports/actor'
-import type { QueryContext } from '@/modules/identity-access/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   ResourceCatalogSummaryReadPort,
   ResourceCatalogSummaryReadQuery,
 } from '../application/ports/providerResourceCatalogPersistence'
-import { createResourceCatalogQueryApplication } from '../application/resourceCatalogQuery'
 import { encodeSkillToken } from '../application/skills/skillToken'
-import type { CatalogSelectorKind } from '../domain/resourceKinds'
-import type { ResourceCatalogQuery } from '../public/queries'
+import type { IntentResourceType } from '@agent-workflow/shared'
 import type { ResourceSummary } from '../public/types'
 import { mcpConfigHash, mcpFromPersistenceRow } from './mcpPersistence'
 import { pluginConfigHash, pluginFromPersistenceRow } from './pluginPersistence'
@@ -49,7 +46,7 @@ function afterCondition(
 function catalogWhere(
   db: PersistenceDb,
   actor: Actor,
-  kind: CatalogSelectorKind,
+  kind: IntentResourceType,
   columns: CatalogColumns,
   query: SummaryReadSelection,
 ): SQL<unknown> | undefined {
@@ -74,7 +71,7 @@ function catalogWhere(
 async function readKind(
   db: PersistenceDb,
   actor: Actor,
-  kind: CatalogSelectorKind,
+  kind: IntentResourceType,
   query: SummaryReadSelection,
 ): Promise<ResourceSummary[]> {
   switch (kind) {
@@ -245,19 +242,4 @@ export function createResourceCatalogSummaryReadPort(
     listKind: (actor, kind, query) => readKind(db, actor, kind, query),
   }
   return Object.freeze(port)
-}
-
-export interface ResourceCatalogQueryDependencies {
-  resolveActor(context: QueryContext): Actor
-}
-
-/** 精确 public ResourceCatalogQuery 合同的工厂（两个 provider 共用）。 */
-export function createResourceCatalogQuery(
-  db: PersistenceDb,
-  dependencies: ResourceCatalogQueryDependencies,
-): ResourceCatalogQuery {
-  return createResourceCatalogQueryApplication({
-    summaries: createResourceCatalogSummaryReadPort(db),
-    resolveActor: dependencies.resolveActor,
-  })
 }

@@ -19,7 +19,7 @@ import { composeResourceCatalogFor } from '@/modules/resource-catalog/compositio
 import {
   WORKFLOW_NAME_INVALID_MESSAGE,
   assertCanonicalWorkflowAgentIds,
-} from '@/modules/resource-catalog/infrastructure/legacy/workflow'
+} from '@/modules/resource-catalog/infrastructure/workflowPersistence'
 import { createWorkflowPersistenceSemantics } from '@/modules/resource-catalog/infrastructure/workflowPersistenceSemantics'
 import { createWorkflowRepository } from '@/modules/resource-catalog/infrastructure/workflowRepository'
 import { createWorkflowValidationPort } from '@/modules/resource-catalog/infrastructure/workflowValidation'

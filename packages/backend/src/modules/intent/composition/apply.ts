@@ -21,11 +21,6 @@ import type {
 } from '../ports/skillArtifactCompensation'
 import { createFileIntentArtifactContent } from '../infrastructure/local/fileIntentArtifactContent'
 
-import type { IntentApplyOperations } from '../application/ports/intentApplyOperations'
-
-export type { ApplyIntentFaults } from '../infrastructure/intentApplyEngine'
-export type { IntentApplyReceipt } from '../application/ports/intentApplyOperations'
-
 /**
  * RFC-359 —— Intent apply **一台引擎两个 provider**。
  *
@@ -144,16 +139,6 @@ export function composeIntentApplyOperations(
     ...(dependencies.id === undefined ? {} : { id: dependencies.id }),
     ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
   })
-}
-
-/**
- * RFC-359 —— 两个根此前各有一个「把引擎包成窄端口」的适配函数
- * （`composeSqliteIntentApplyOperations` / `composeIntentApplyOperations`）。
- * 引擎合一之后只剩这一个：`IntentApplyEngine` 本来就 extends
- * `IntentApplyOperations`，窄化是为了让路由层只看见 `apply`。
- */
-export function narrowIntentApplyOperations(operations: IntentApplyEngine): IntentApplyOperations {
-  return operations
 }
 
 /**

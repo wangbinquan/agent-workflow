@@ -98,13 +98,17 @@ async function seed(db: PersistenceDb) {
   const projection = async () => readClarifyAnswerProjection(db, await round())
   // RFC-693: the draft's transaction (round hold, read, refusals) is the draft use case's; contenders still enter the
   // real transaction and the per-question lock of the answer write port's `saveDraft`.
-  const save = (questionId: string, customText = questionId) =>
+  const save = (
+    questionId: string,
+    customText = questionId,
+    by: Parameters<typeof writeClarifyDraft>[1]['editor'] = editor,
+  ) =>
     writeClarifyDraft(db, {
       roundId: id,
       intermediaryNodeRunId: origin,
       questionId,
       value: { selectedOptionIndices: [], customText },
-      editor,
+      editor: by,
     })
   const seal = async (ids: string[], freeze = false) =>
     databaseSessionFor(db).transaction(async (tx) => {
@@ -186,6 +190,22 @@ describeEachProvider('RFC-395 C target clarify writes', (h) => {
     expect(rows.find((row) => row.questionId === 'b')?.revision).toBe(1)
     expect(new Set(rows.map((row) => row.ordinal)).size).toBe(2)
     expect(rows.every((row) => row.occurrence === 0)).toBe(true)
+  })
+  test('two editors: each question carries its last editor, and the other question keeps its own', async () => {
+    const f = await seed(h.db)
+    const member = { userId: 'member', displayName: 'Member', role: 'user' as const }
+    await f.save('a', 'first')
+    await f.save('b', 'second')
+    await f.save('a', 'last', member)
+    const { draftAnswers, answerAttributions } = await f.projection()
+    expect(draftAnswers).toEqual({
+      a: { selectedOptionIndices: [], customText: 'last' },
+      b: { selectedOptionIndices: [], customText: 'second' },
+    })
+    expect(answerAttributions).toMatchObject({
+      a: { userId: 'member', role: 'user' },
+      b: { userId: editor.userId, role: editor.role },
+    })
   })
   test('unknown keys roll back and abandoned rounds retain their editing evidence', async () => {
     const f = await seed(h.db)

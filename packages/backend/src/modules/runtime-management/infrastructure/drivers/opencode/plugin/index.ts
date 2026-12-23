@@ -1,8 +1,4 @@
-// RFC-029: opencode plugin module — entry points used by the framework.
-//
-// `transcoder.ts` exposes the TS twin of `aw-inventory-dump.mjs`'s pure
-// conversion functions so that unit tests can exercise the field mapping
-// without spawning an opencode process.
+// RFC-029: opencode plugin module — the entry point used by the framework.
 //
 // `materializeInventoryPlugin(runRoot)` copies the dump plugin's .mjs into
 // the per-run dir so opencode can load it via inline

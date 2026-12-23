@@ -8,7 +8,6 @@ import {
   persistenceHead,
   persistenceHistory,
   persistencePostgresqlCatalogs,
-  persistencePostgresqlMajors,
 } from '@/bootstrap/persistenceHead'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'
 import { compileContract } from '@/platform/persistence/schema/contract'
@@ -47,7 +46,14 @@ describe('RFC-395 A-3 activated schema artifacts', () => {
   // PostgreSQL 16 target took the whole copy and then failed final admission. A history append
   // that skips one admitted major's catalog turns this red instead of narrowing support silently.
   test('embedded PostgreSQL majors exactly match the majors admitted by preflight', () => {
-    expect(persistencePostgresqlMajors()).toEqual([...SUPPORTED_POSTGRESQL_MAJORS])
+    const catalogs = persistencePostgresqlCatalogs()
+    for (const version of persistenceHistory())
+      expect(
+        catalogs
+          .filter((catalog) => catalog.planDigest === version.postgresql.digest)
+          .map((catalog) => catalog.postgresqlMajor)
+          .sort((a, b) => a - b),
+      ).toEqual([...SUPPORTED_POSTGRESQL_MAJORS])
   })
   // RFC-602 grows history from 3 to 13 versions and catalogs from 12 to 52.
   // Give each major's history loader its own default test budget instead of
@@ -88,8 +94,7 @@ describe('RFC-395 A-3 activated schema artifacts', () => {
       (a, b) => a - b,
     )
     expect(majors).toContain(17)
-    // The separate exact-set case verifies persistencePostgresqlMajors against
-    // this same admitted set without rereading all catalogs inside this case.
+    // The separate exact-set case checks every version against this same admitted set.
     expect(majors).toEqual([...SUPPORTED_POSTGRESQL_MAJORS])
     const matches = catalogs.filter(
       (entry) => entry.postgresqlMajor === 17 && entry.planDigest === head.postgresql.digest,

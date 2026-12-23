@@ -1165,8 +1165,8 @@ async function upstreamPortArchiveJson(
 
 /**
  * Single-document approve payload: `approved_doc` mirrors the SHAPE upstream
- * emitted (a worktree-relative path for markdown_file ports, so downstream's
- * resolvePortContent re-reads the file; the body verbatim for inline markdown)
+ * emitted (a worktree-relative path for markdown_file ports, so downstream
+ * re-reads the file; the body verbatim for inline markdown)
  * plus the `approval_meta` blob. RFC-072: a path-shaped doc persists kind
  * 'path<md>' (canonical, never the legacy alias) so the Outputs tab offers a
  * Download; RFC-193 D16: it also carries the upstream port's archive slice.

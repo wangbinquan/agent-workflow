@@ -46,8 +46,8 @@ import {
   type TargetRow,
 } from '@/platform/persistence/migration/conversion/types'
 import { openConversionTarget } from '@/platform/persistence/migration/target/connection'
-import { markFirstLiveWrite } from '@/platform/persistence/schema/history/markers'
 import { validateConversionRun } from '@/modules/system-operations/infrastructure/epochSwitch/validation'
+import { recordFirstLiveWrite } from './helpers/firstWriteMarker'
 
 // Native loading, catalog validation and integrity checks take about 11 s per CI-scaled case; allow 35 s.
 ensureMinDefaultTimeout(35000)
@@ -429,7 +429,7 @@ describeV3Providers(
       })
       await handle.writeSwitchReceipt(completed)
       expect((await f.meta.migrationRun(f.row.runId))?.state).toBe('activated')
-      await h.target.transaction((tx) => markFirstLiveWrite(tx, h.generationId, 456))
+      await h.target.transaction((tx) => recordFirstLiveWrite(tx, h.generationId, 456))
       await handle.writeSwitchReceipt(switchReceipt)
       await handle.writeSwitchReceipt(completed)
       await expect(

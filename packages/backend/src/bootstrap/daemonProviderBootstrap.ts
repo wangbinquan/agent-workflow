@@ -21,7 +21,6 @@ import {
   createDaemonProviderSessionController,
   DaemonProviderSessionError,
   type DaemonProviderSessionController,
-  type DaemonProviderSessionFactory,
   type DaemonProviderSessionLifecycleInput,
 } from './daemonProviderSession'
 
@@ -36,21 +35,6 @@ export interface DaemonProviderBootstrap<WebSocket = DaemonProviderListenerWebSo
   readonly live: DaemonProviderMigrationAdmission['live']
   /** Fence admission first, then retry every incomplete provider close stage. */
   readonly stop: DaemonProviderMigrationAdmission['stop']
-}
-
-export interface CreateDaemonProviderBootstrapInput<WebSocket = DaemonProviderListenerWebSocket> {
-  readonly initialSession: DaemonProviderListenerRuntimeSession<WebSocket>
-  readonly sessionFactory: DaemonProviderSessionFactory<
-    DaemonProviderListenerRuntimeSession<WebSocket>
-  >
-  /** Production passes the public System Operations factory explicitly. */
-  readonly createMigrationAdmission?: DatabaseMigrationDaemonAdmissionFactory
-  /**
-   * Notified with the session that owns the listener after every composition
-   * attempt. Bootstrap uses it to keep process-wide provider selection pinned
-   * to the serving composition, including after a failed cutover.
-   */
-  readonly onCurrentSelected?: (session: DaemonProviderListenerRuntimeSession<WebSocket>) => void
 }
 
 export interface DaemonProviderBootstrapBindings {
@@ -70,9 +54,6 @@ export interface ComposedDaemonProviderInitialSession<
 export interface ComposeDaemonProviderBootstrapInput<
   Application,
   WebSocket = DaemonProviderListenerWebSocket,
-> extends Pick<
-  CreateDaemonProviderBootstrapInput<WebSocket>,
-  'createMigrationAdmission' | 'onCurrentSelected'
 > {
   readonly initial: DaemonProviderMigrationInitialGeneration
   /** Compose a frozen session; migration lifecycle calls require the completed bootstrap. */
@@ -85,6 +66,14 @@ export interface ComposeDaemonProviderBootstrapInput<
       bindings: DaemonProviderBootstrapBindings,
     ): Promise<DaemonProviderListenerRuntimeSession<WebSocket>>
   }
+  /** Production passes the public System Operations factory explicitly. */
+  readonly createMigrationAdmission?: DatabaseMigrationDaemonAdmissionFactory
+  /**
+   * Notified with the session that owns the listener after every composition
+   * attempt. Bootstrap uses it to keep process-wide provider selection pinned
+   * to the serving composition, including after a failed cutover.
+   */
+  readonly onCurrentSelected?: (session: DaemonProviderListenerRuntimeSession<WebSocket>) => void
 }
 
 type DaemonProviderBootstrapInitialization =
@@ -99,40 +88,6 @@ type DaemonProviderBootstrapInitialization =
  * anyway — a stuck request must never be able to strand a migration.
  */
 const LISTENER_QUIESCE_MS = 2_000
-
-export function createDaemonProviderBootstrap<WebSocket = DaemonProviderListenerWebSocket>(
-  input: CreateDaemonProviderBootstrapInput<WebSocket>,
-): DaemonProviderBootstrap<WebSocket> {
-  // One tracker shared by the listener delegates and the cutover: the router
-  // counts in-flight calls, the controller drains them before it moves
-  // process-wide provider state.
-  const traffic = createDaemonProviderListenerTraffic()
-  const controller = createDaemonProviderSessionController({
-    initial: input.initialSession,
-    factory: input.sessionFactory,
-    quiesceListener: () => traffic.quiesce(LISTENER_QUIESCE_MS),
-    ...(input.onCurrentSelected === undefined
-      ? {}
-      : { onCurrentSelected: input.onCurrentSelected }),
-  })
-  const admission = createDaemonProviderMigrationAdmission({
-    controller,
-    ...(input.createMigrationAdmission === undefined
-      ? {}
-      : { createAdmission: input.createMigrationAdmission }),
-  })
-  const router = createDaemonProviderRuntimeRouter<WebSocket>(controller, traffic)
-
-  return Object.freeze({
-    fetch: router.fetch,
-    tryUpgrade: router.tryUpgrade,
-    websocketHandlers: router.websocketHandlers,
-    databaseMigration: admission.migration,
-    runBusinessRequest: admission.runBusinessRequest,
-    live: admission.live,
-    stop: admission.stop,
-  })
-}
 
 /**
  * Admission owns its real open phase before the initial application is built.
@@ -266,6 +221,9 @@ export async function composeDaemonProviderBootstrap<
       }
       throw mismatch
     }
+    // One tracker shared by the listener delegates and the cutover: the router
+    // counts in-flight calls, the controller drains them before it moves
+    // process-wide provider state.
     const traffic = createDaemonProviderListenerTraffic()
     const controller = createDaemonProviderSessionController({
       initial: initial.session,

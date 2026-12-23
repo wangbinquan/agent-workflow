@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { executeWorkspaceTaskImageOperation } from '@/bootstrap/workspaceTaskImage'
 import {
+  actionTreeDigest,
   adoptActionWorkspace,
   materializeActionWorkspace,
 } from '@/modules/development-automation/application/actionWorkspace'
@@ -37,7 +38,7 @@ import {
   businessTreeSnapshot,
   validateWorkspaceOutcome,
 } from '@/modules/development-automation/infrastructure/workspaceValidator'
-import { businessTreeDigestOf } from '@/modules/development-automation/infrastructure/local/fileActionWorkspaceEffects'
+import { createFileActionWorkspaceEffects } from '@/modules/development-automation/infrastructure/local/fileActionWorkspaceEffects'
 import { createHostedWorkspaceLocations } from '@/modules/source-control/infrastructure/crewstation/workspaceLocations'
 import {
   hostedWorkspaceReference,
@@ -178,7 +179,9 @@ test('scene preparation and digest are one command each and match the native sce
     expect(readFileSync(join(scene, '.git', 'info', 'exclude'), 'utf8')).toContain(
       '.agent-workflow',
     )
-    expect(materialized.businessTreeDigest).toBe(businessTreeDigestOf(scene))
+    expect(materialized.businessTreeDigest).toBe(
+      await actionTreeDigest(scene, createFileActionWorkspaceEffects()),
+    )
     expect(v.operations).toEqual([
       'development-tree:action-scene-prepare',
       'development-tree:action-tree-digest',

@@ -28,7 +28,7 @@ import {
   processSystemWorkOfRerunCause,
   type ProcessCause,
 } from '@agent-workflow/shared'
-import type { ProcessExecution, ProcessFailureCode } from './model'
+import type { ProcessExecution } from './model'
 
 const REPO_PREP_STAGE = 'system:repo-prep'
 
@@ -49,8 +49,6 @@ export interface WrapperJudgement {
   /** Manual retries aimed at a wrapper: one per `retry-node` placeholder on its slot. */
   readonly manualRetries: number
 }
-
-export const NO_WRAPPERS: WrapperJudgement = { innerCause: new Map(), manualRetries: 0 }
 
 /** Judge the wrapper rows of one unit: which are invocations, and what a run inside each one is. */
 export function judgeWrapperInvocations(wrappers: readonly WrapperFrameRow[]): WrapperJudgement {
@@ -211,28 +209,4 @@ export function executionInputOfRun(run: {
     interruptedRuns: run.status === 'interrupted' ? 1 : 0,
     activeMs: ended ? Math.max(0, run.finishedAt! - run.startedAt!) : 0,
   }
-}
-
-/** Failure codes of real executions, merged by (stage, code); placeholder rows carry none. */
-export function classifyFailureCodes(
-  rows: readonly {
-    readonly stageKey: string
-    readonly rerunCause: string | null
-    readonly code: string
-    readonly runs: number
-  }[],
-): ProcessFailureCode[] {
-  const merged = new Map<string, ProcessFailureCode>()
-  for (const row of rows) {
-    const judgement = judgeCause({ ...row, containerRunId: null }, NO_WRAPPERS)
-    if (judgement.cause === null) continue
-    const key = `${row.stageKey}\u0000${row.code}`
-    const previous = merged.get(key)
-    merged.set(key, {
-      stageKey: row.stageKey,
-      code: row.code,
-      runs: (previous?.runs ?? 0) + row.runs,
-    })
-  }
-  return [...merged.values()]
 }

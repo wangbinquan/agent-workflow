@@ -52,10 +52,10 @@ describeEachProvider('A4 content persistence', (harness) => {
       const content = createFileNodeRunPromptContent(join(home, 'runs'))
       for (const prompt of ['中'.repeat(1365), '中'.repeat(1365) + 'x']) {
         const id = ulid()
-        const stored = storeNodeRunPromptContent(content, taskId, id, prompt)
+        const stored = await storeNodeRunPromptContent(content, taskId, id, prompt)
         await nodeRunFixture(harness.db, { id, taskId, nodeId: 'agent', status: 'done', ...stored })
         const row = (await readNodeRunFixtures(harness.db, { id }))[0]!
-        expect(readNodeRunPromptContent(content, row)).toBe(prompt)
+        expect(await readNodeRunPromptContent(content, row)).toBe(prompt)
         if (Buffer.byteLength(prompt) < 4096)
           expect(stored).toEqual({ promptText: prompt, promptPath: null })
         else {
@@ -66,12 +66,14 @@ describeEachProvider('A4 content persistence', (harness) => {
           expect(readFileSync(join(home, 'runs', stored.promptPath!))).toEqual(Buffer.from(prompt))
         }
       }
-      expect(readNodeRunPromptContent(content, { promptText: '', promptPath: 'missing' })).toBe('')
       expect(
-        readNodeRunPromptContent(content, { promptText: null, promptPath: 'missing' }),
+        await readNodeRunPromptContent(content, { promptText: '', promptPath: 'missing' }),
+      ).toBe('')
+      expect(
+        await readNodeRunPromptContent(content, { promptText: null, promptPath: 'missing' }),
       ).toBeNull()
       expect(
-        storeNodeRunPromptContent(
+        await storeNodeRunPromptContent(
           {
             ...content,
             write() {

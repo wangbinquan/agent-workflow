@@ -4,7 +4,7 @@ import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspace
 import { expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import type { Config } from '@agent-workflow/shared'
-import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import { composeRepositoryWorkspaceStore as composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import { startConfiguredSubmoduleRefreshLoop } from '@/modules/source-control/infrastructure/local/repositoryMirrorAutoRefresh'
 import { describeEachProvider } from './helpers/eachProvider'
 

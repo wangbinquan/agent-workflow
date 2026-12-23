@@ -83,7 +83,6 @@ const CONFIG_COMPOSITION_NAMES = [
   'DevelopmentConfigCompositionDependencies',
   'composeDevelopmentConfigOperationsFromPersistence',
   'composeDevelopmentConfigOperationsFor',
-  'composeDevelopmentConfigOperations',
 ]
 /** The one type the configuration composition forwards for bootstrap (design D5). */
 const CONFIG_FORWARDED = ['DevelopmentConfigResourceAccess']

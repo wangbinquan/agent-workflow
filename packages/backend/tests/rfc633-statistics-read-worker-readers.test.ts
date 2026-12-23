@@ -16,7 +16,8 @@ import {
   type StatisticsReaderName,
 } from '@/modules/run-observability/infrastructure/statistics/readWorker/readers'
 import type { StatisticsReadWorkerLike } from '@/modules/run-observability/infrastructure/statistics/readWorker/statisticsReadSupervisor'
-import { isStatisticsUnavailable } from '@/modules/run-observability/infrastructure/statistics/readWorker/unavailable'
+import { OBSERVATION_STATISTICS_UNAVAILABLE_CODE } from '@/modules/run-observability/infrastructure/statistics/readWorker/unavailable'
+import { DomainError } from '@/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -151,6 +152,14 @@ async function failureOf(read: Promise<unknown>): Promise<unknown> {
   )
 }
 
+function expectUnavailable(error: unknown): void {
+  expect(error).toBeInstanceOf(DomainError)
+  expect(error).toMatchObject({
+    code: OBSERVATION_STATISTICS_UNAVAILABLE_CODE,
+    category: 'unavailable',
+  })
+}
+
 describeEachProvider('RFC-633 statistics readers', (harness) => {
   test('without a file both readers read the projection in process; pause, resume and close follow the session', async () => {
     const db = harness.db
@@ -168,17 +177,14 @@ describeEachProvider('RFC-633 statistics readers', (harness) => {
       failureOf(readers.page.statistics.note(SCOPE)),
       failureOf(readers.jobs.jobs.count(SCOPE)),
     ])
-    for (const error of paused) {
-      expect(isStatisticsUnavailable(error)).toBe(true)
-      expect(error).toMatchObject({ category: 'unavailable' })
-    }
+    for (const error of paused) expectUnavailable(error)
     readers.resume()
     expect(readers.state()).toEqual({ page: 'ready', jobs: 'ready' })
     expect(await readers.page.jobs.count(SCOPE)).toBe(2)
 
     await readers.close()
     expect(readers.state()).toEqual({ page: 'closed', jobs: 'closed' })
-    expect(isStatisticsUnavailable(await failureOf(readers.jobs.statistics.note(SCOPE)))).toBe(true)
+    expectUnavailable(await failureOf(readers.jobs.statistics.note(SCOPE)))
   })
 
   test('the engine’s capability decides: read Workers over the named file when transactions are exclusive, in process on a pool', async () => {
@@ -241,7 +247,7 @@ describeEachProvider('RFC-633 statistics readers', (harness) => {
     try {
       expect(readers.state()).toEqual({ page: 'paused', jobs: 'paused' })
       expect(spawned).toEqual([])
-      expect(isStatisticsUnavailable(await failureOf(readers.page.jobs.count(SCOPE)))).toBe(true)
+      expectUnavailable(await failureOf(readers.page.jobs.count(SCOPE)))
       readers.resume()
       if (harness.capabilities.isolation === 'exclusive') {
         expect(spawned).toEqual(['page', 'jobs'])

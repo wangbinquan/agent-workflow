@@ -49,8 +49,11 @@ import { ClarifyGateOpenPreparation } from '@/modules/collaboration/application/
 import { DatabaseClarifyQuestionSnapshotReader } from '@/modules/collaboration/infrastructure/clarifyQuestionSnapshotReader'
 import { DatabaseHumanGateOperationPersistence } from '@/modules/collaboration/infrastructure/humanGateOperationPersistence'
 
-import { createTaskExecutionContext } from '@/modules/task-execution/composition/sqliteTaskExecutionContext'
-import { createTaskRuntimeLifecyclePersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
+import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
+import {
+  createTaskExecutionPersistence,
+  createTaskRuntimeLifecyclePersistence,
+} from '@/modules/task-execution/composition/taskExecutionPersistence'
 import {
   encodeLineageSlotPath,
   type LineageSlot,
@@ -184,15 +187,16 @@ async function seedOwnedSiblingAskers(db: PersistenceDb, taskId: string) {
     token: claimed.token,
     // The scheduler hands gate opens the driver's registered execution context.
     executionContext: createTaskExecutionContext({
-      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-      humanGateOpen: composeHumanGateOpenParticipantFactory(),
-      historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      collaborationReads: o2Ports(db).collaborationReads,
-      activeUsers: o2Ports(db).memberAdmission.activeUsers,
-      recoveryEvents: o2Ports(db).recoveryEvents,
       intentId: intent.intentId,
       token: claimed.token,
-      db,
+      persistence: createTaskExecutionPersistence(db, {
+        terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+        humanGateOpen: composeHumanGateOpenParticipantFactory(),
+        historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+        collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
+      }),
     }),
   }
 }

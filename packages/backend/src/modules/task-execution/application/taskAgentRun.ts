@@ -118,10 +118,7 @@ import {
 // RFC-297 T18 —— 结算时构造统一清单观测（与 verifyStartup 共用同一套对账语义）。
 // RFC-297 T18 —— 结算时构造统一清单观测（与 verifyStartup 共用同一套对账语义）。
 import { buildRuntimeInventoryObservation } from '@agent-workflow/shared'
-import {
-  FINAL_REAP_MARGIN_MS,
-  MANAGED_PROCESS_MAX_LINE_CHARS,
-} from '@/platform/execution/local/managedProcess'
+import { FINAL_REAP_MARGIN_MS } from '@/platform/execution/local/managedProcess'
 
 /** SIGTERM → SIGKILL grace for a node's process group. */
 const KILL_ESCALATION_GRACE_MS = 10_000
@@ -2334,19 +2331,6 @@ export async function runNode(
 // at the bottom of this file); buildOpencodeSpawn there assembles argv + env.
 
 /** RFC-098 WP-8: SIGTERM → SIGKILL escalation grace. */
-
-/**
- * Per-line cap (code units) for a child's stdout/stderr. A runaway or hostile
- * child that emits data with NO newline would otherwise grow `buffer`
- * without bound and OOM the daemon (which is shared by every concurrent task).
- * A single >1 MiB "line" is never a valid `--format json` event, so truncate it
- * with a marker and discard the rest of that monster line until the next
- * newline resumes normal parsing.
- * See design/test-guard-audit-2026-07-21 gap B4-runtime-6 / Top-14.
- */
-// RFC-284 §3.5 尾项：数值单点在 managedProcess（RFC-280 起真正的 pump 实现），
-// 本名保留 re-export——历史消费方（含测试锁）零改动，两处漂移不再可能。
-export const MAX_STREAM_LINE_CHARS = MANAGED_PROCESS_MAX_LINE_CHARS
 
 /**
  * Rolling-tail cap (code units) for the accumulated agent text the envelope is

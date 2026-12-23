@@ -28,10 +28,7 @@ import {
   createDevelopmentRepositoryRemotes,
   createWebhookCachedRepositoryLookup,
 } from '@/modules/source-control/composition'
-import {
-  rememberVolatileRepoUrl,
-  sealRepoUrl,
-} from '@/modules/source-control/infrastructure/repositoryUrlSealing'
+import { rememberVolatileRepoUrl } from '@/modules/source-control/infrastructure/repositoryUrlSealing'
 import { LEGACY_URL_ESCROW_PREFIX } from '@/modules/source-control/domain/repositoryUrlEscrow'
 import { createWebhookRepositoryResolver } from '@/modules/integration/application/webhookRepositoryResolution'
 import type { WebhookCachedRepositoryLookup } from '@/modules/integration/application/ports/webhookCachedRepositoryLookup'
@@ -186,7 +183,6 @@ describe('RFC-638 ② —— 新文件按层', () => {
         if (
           [
             'unsealRepoUrl',
-            'sealRepoUrl',
             'rememberVolatileRepoUrl',
             'forgetVolatileRepoUrl',
             'ensureCredentialsSealed',
@@ -198,7 +194,6 @@ describe('RFC-638 ② —— 新文件按层', () => {
       ensureCredentialsSealed: [SEALING_APP],
       forgetVolatileRepoUrl: [URL_SEALING],
       rememberVolatileRepoUrl: [URL_SEALING],
-      sealRepoUrl: [URL_SEALING],
       unsealRepoUrl: [URL_SEALING],
     })
   }, 60_000)
@@ -501,7 +496,7 @@ describeEachProvider('RFC-638 ⑤ —— source-control 的两个读取实现', 
     )
     expect(await remotes.resolve(elsewhere)).toBeNull()
     const sealed = await seedCachedRepo(harness.db, {
-      urlEnc: sealRepoUrl(box, 'https://token@sealed.example/repo.git'),
+      urlEnc: box.seal('https://token@sealed.example/repo.git'),
     })
     expect(await remotes.resolve(sealed)).toEqual({
       remoteUrl: 'https://token@sealed.example/repo.git',
@@ -516,12 +511,12 @@ describeEachProvider('RFC-638 ⑤ —— source-control 的两个读取实现', 
     expect(await lookup.findByUrlHash('nothing-here')).toBeNull()
     const url = 'https://token@hooks.example/acme/widget.git'
     const sealed = await seedCachedRepo(harness.db, {
-      urlEnc: sealRepoUrl(box, url),
+      urlEnc: box.seal(url),
       urlHash: 'rfc638-sealed',
     })
     expect(await lookup.findByUrlHash('rfc638-sealed')).toEqual({ id: sealed, url })
     const foreign = await seedCachedRepo(harness.db, {
-      urlEnc: sealRepoUrl(otherBox, url),
+      urlEnc: otherBox.seal(url),
       urlHash: 'rfc638-foreign',
     })
     expect(await lookup.findByUrlHash('rfc638-foreign')).toEqual({ id: foreign, url: null })

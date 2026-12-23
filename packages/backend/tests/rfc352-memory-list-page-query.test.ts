@@ -18,12 +18,13 @@ import { expect, test } from 'bun:test'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
-import { composeMemoryCatalogOperations } from '../src/modules/memory/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
+import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 import type { MemoryCatalogOperations } from '../src/modules/memory/public/operations'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
+  resourceScopeAuthority,
 } from './helpers/resourceScopeAuthority'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
@@ -40,19 +41,11 @@ function catalogOf(db: PersistenceDb): MemoryCatalogOperations {
     realtime: createMemoriesRealtimeTopic(),
     accounts: createAccountDirectoryReads,
     db,
-    contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
+    contexts: createIdentityAccessRuntime({ db, runtimeTests: composeDisabledOwnerRuntimeTests() })
+      .contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })
-}
-
-function scopeAuthorityOf(db: PersistenceDb, actor: Actor) {
-  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-  const context = identityAccess.contexts.fromAuthenticatedPrincipal(
-    { userId: actor.user.id, source: actor.source },
-    'http',
-  )
-  return Object.freeze({ authority: context.authority, actor })
 }
 
 /** 造 n 条 global scope 的 approved 记忆；createdAt 递减，且**故意让部分同毫秒**。 */
@@ -81,7 +74,7 @@ describeEachProvider('RFC-352 T8 — 分页与全量等价', (harness) => {
     const db = harness.db
     await seedGlobal(db, 37)
     const catalog = catalogOf(db)
-    const authority = scopeAuthorityOf(db, actorOfRole('admin'))
+    const authority = resourceScopeAuthority(actorOfRole('admin'))
 
     const full = await catalog.queries.list({ status: 'approved' })
     const paged: string[] = []
@@ -107,7 +100,7 @@ describeEachProvider('RFC-352 T8 — 分页与全量等价', (harness) => {
     const db = harness.db
     await seedGlobal(db, 5)
     const catalog = catalogOf(db)
-    const authority = scopeAuthorityOf(db, actorOfRole('admin'))
+    const authority = resourceScopeAuthority(actorOfRole('admin'))
 
     const full = await catalog.queries.annotateManageRights(
       authority,
@@ -130,7 +123,7 @@ describeEachProvider('RFC-352 T8 — 分页与全量等价', (harness) => {
     const db = harness.db
     await seedGlobal(db, 20)
     const catalog = catalogOf(db)
-    const authority = scopeAuthorityOf(db, actorOfRole('admin'))
+    const authority = resourceScopeAuthority(actorOfRole('admin'))
 
     const filter = { status: 'approved' as const, tags: ['alpha'] }
     const full = await catalog.queries.list(filter)
@@ -170,7 +163,7 @@ describeEachProvider('RFC-352 T8 — 分页与全量等价', (harness) => {
       createdAt: 1_700_000_000_000,
     })
     const catalog = catalogOf(db)
-    const authority = scopeAuthorityOf(db, actorOfRole('user'))
+    const authority = resourceScopeAuthority(actorOfRole('user'))
 
     const withCandidates = await catalog.queries.listPage(
       authority,
@@ -216,7 +209,7 @@ describeEachProvider('RFC-352 T8 — 分页与全量等价', (harness) => {
       })
     }
     const catalog = catalogOf(db)
-    const stranger = scopeAuthorityOf(db, actorOfRole('user', 'u_stranger'))
+    const stranger = resourceScopeAuthority(actorOfRole('user', 'u_stranger'))
 
     const page = await catalog.queries.listPage(
       stranger,
@@ -235,7 +228,7 @@ describeEachProvider('RFC-352 T8 — 分页与全量等价', (harness) => {
     const db = harness.db
     await seedGlobal(db, 3)
     const catalog = catalogOf(db)
-    const authority = scopeAuthorityOf(db, actorOfRole('admin'))
+    const authority = resourceScopeAuthority(actorOfRole('admin'))
     await expect(
       catalog.queries.listPage(
         authority,

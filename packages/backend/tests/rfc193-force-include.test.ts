@@ -38,7 +38,10 @@ import { monotonicFactory } from 'ulid'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
-import { archivePortArtifacts } from '@/modules/task-execution/composition/portArtifacts'
+import {
+  composePortArtifactOperations,
+  createFilePortArtifactContent,
+} from '@/modules/task-execution/composition/portArtifacts'
 import { parseArchiveJson } from '@/modules/task-execution/domain/portArtifacts'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { snapshotFullState } from '../src/modules/source-control/infrastructure/local/gitRepository'
@@ -114,18 +117,24 @@ describe('RFC-193 symlink port artifact (case 8f)', () => {
   })
   afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-  test('archives the TARGET content; roster gains link AND worktree-internal target', () => {
-    writeFileSync(join(home, 'wt', 'notes', 'real.md'), 'REAL BODY')
-    symlinkSync(join('notes', 'real.md'), join(home, 'wt', 'link.md'))
-    const res = archivePortArtifacts({
-      appHome: home,
+  const archiveLink = () =>
+    composePortArtifactOperations(createFilePortArtifactContent(home)).archive({
       taskId: 't1',
       nodeRunId: 'r1',
       portName: 'doc',
-      items: [{ sourceAbs: join(home, 'wt', 'link.md'), sourcePath: 'link.md' }],
+      items: [
+        {
+          source: { workspaceRef: join(home, 'wt'), relativePath: 'link.md' },
+          sourcePath: 'link.md',
+        },
+      ],
       mountPath: '',
-      worktreeRootAbs: join(home, 'wt'),
     })
+
+  test('archives the TARGET content; roster gains link AND worktree-internal target', async () => {
+    writeFileSync(join(home, 'wt', 'notes', 'real.md'), 'REAL BODY')
+    symlinkSync(join('notes', 'real.md'), join(home, 'wt', 'link.md'))
+    const res = await archiveLink()
     const it = parseArchiveJson(res.archiveJson)!.items[0]!
     expect(readFileSync(join(home, it.file!), 'utf8')).toBe('REAL BODY')
     expect(res.portFilePaths).toContain('link.md')
@@ -136,18 +145,10 @@ describe('RFC-193 symlink port artifact (case 8f)', () => {
     expect(it.linkTarget).toBe('notes/real.md')
   })
 
-  test('absolute-target symlink: content archived, target NOT rostered (warn path)', () => {
+  test('absolute-target symlink: content archived, target NOT rostered (warn path)', async () => {
     writeFileSync(join(home, 'outside.md'), 'OUTSIDE')
     symlinkSync(join(home, 'outside.md'), join(home, 'wt', 'link.md'))
-    const res = archivePortArtifacts({
-      appHome: home,
-      taskId: 't1',
-      nodeRunId: 'r1',
-      portName: 'doc',
-      items: [{ sourceAbs: join(home, 'wt', 'link.md'), sourcePath: 'link.md' }],
-      mountPath: '',
-      worktreeRootAbs: join(home, 'wt'),
-    })
+    const res = await archiveLink()
     expect(res.portFilePaths).toEqual(['link.md'])
   })
 })

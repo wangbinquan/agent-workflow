@@ -28,10 +28,7 @@ import {
   runWithTaskExecutionContext,
 } from '@/modules/task-execution/application/taskExecutionContext'
 import { canonicalJson } from '@/modules/task-execution/domain/executionIntent'
-import {
-  createLocalEffectAttemptObserver,
-  runTaskLocalEffect,
-} from '@/modules/task-execution/application/localEffectObserver'
+import { createLocalEffectAttemptObserver } from '@/modules/task-execution/application/localEffectObserver'
 import type { TaskMechanicsState } from '@/modules/task-execution/composition/taskMechanicsState'
 import { createAgentNodeExecutionPorts } from '@/modules/task-execution/composition/agentNodeExecution'
 import { runWorkgroupHost } from '@/modules/task-execution/engine/node/agent-single/runWorkgroupHost'
@@ -1130,29 +1127,20 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
         const f = await fixture(harness.db)
         try {
           await runWithTaskExecutionContext(f.context, async () => {
-            await expect<unknown>(
-              runTaskLocalEffect({
+            const observe = (action: 'fail' | 'retry') =>
+              createLocalEffectAttemptObserver({
                 persistence: f.persistence.effects,
                 taskId: f.taskId,
                 kind: 'repository',
-                stableActionOrdinal: 'unprintable-fail',
+                stableActionOrdinal: `unprintable-${action}`,
                 candidateId: 'fixture',
                 request: { v: 1 },
-                resourceKeys: ['failure:' + f.taskId],
-                act: async () => {
-                  throw reason
-                },
-              }),
-            ).rejects.toBe(reason)
-            const observer = createLocalEffectAttemptObserver({
-              persistence: f.persistence.effects,
-              taskId: f.taskId,
-              kind: 'repository',
-              stableActionOrdinal: 'unprintable-retry',
-              candidateId: 'fixture',
-              request: { v: 1 },
-              resourceKeys: ['retry:' + f.taskId],
-            })!
+                resourceKeys: [`${action}:${f.taskId}`],
+              })!
+            const failing = observe('fail')
+            await failing.beforeAct()
+            await failing.fail(reason)
+            const observer = observe('retry')
             await observer.beforeAct()
             await observer.retry(reason, 'transport-policy')
             await observer.succeed()

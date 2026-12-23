@@ -1,7 +1,8 @@
 // RFC-170 §6a — skill_operations / skill_operation_locks primitive layer.
 //
 // Locks in the two-phase-commit invariants:
-//   - beginOperation writes phase='intent'+active=1 AND acquires locks same-tx;
+//   - acquireOpLocks takes one lock per skill for its holder (a left-over op or the
+//     write scene's journal), in the holder's own transaction;
 //   - the UNIVERSAL exclusion is the locks table; RFC-279 removed the retired
 //     two-id slot, so every current op acquires exactly its primary skill lock;
 //   - locks live until finishOperation (done), released same-tx; abandon also
@@ -15,13 +16,17 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { eq } from 'drizzle-orm'
 import {
   abandonOperation,
+  acquireOpLocks,
   advancePhase,
-  beginOperation,
   finishOperation,
   gcOrphanLocks,
-  getActiveOp,
   listActiveOps,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
+import {
+  activeSkillOperation,
+  plantSkillOperation,
+  type PlantedSkillOperation,
+} from './helpers/skillOperation'
 import { ConflictError, ValidationError } from '../src/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -31,8 +36,10 @@ describeEachProvider('skillOperations primitives', (harness) => {
     db = harness.db
   })
 
-  async function begin(spec: Parameters<typeof beginOperation>[1]): Promise<string> {
-    return await databaseSessionFor(db).transaction(async (tx) => await beginOperation(tx, spec))
+  async function begin(spec: PlantedSkillOperation): Promise<string> {
+    return await databaseSessionFor(db).transaction(
+      async (tx) => await plantSkillOperation(tx, spec),
+    )
   }
   async function locksFor(skillId: string): Promise<number> {
     const { skillOperationLocks } = tablesOf(db)
@@ -40,14 +47,16 @@ describeEachProvider('skillOperations primitives', (harness) => {
       .length
   }
 
-  test('beginOperation records intent + acquires a lock', async () => {
-    const skillId = ulid()
-    const opId = await begin({ skillId, kind: 'delete' })
-    const op = await getActiveOp(db, skillId)
-    expect(op?.opId).toBe(opId)
-    expect(op?.phase).toBe('intent')
-    expect(op?.active).toBe(1)
-    expect(await locksFor(skillId)).toBe(1)
+  test('acquireOpLocks takes exactly one lock per skill for its holder', async () => {
+    const [one, other, holder] = [ulid(), ulid(), ulid()]
+    await databaseSessionFor(db).transaction(
+      async (tx) => await acquireOpLocks(tx, holder, [one, other, one]),
+    )
+    const { skillOperationLocks } = tablesOf(db)
+    const held = await db.select().from(skillOperationLocks)
+    expect(held.map((lock) => `${lock.lockedSkillId}:${lock.opId}`).sort()).toEqual(
+      [`${one}:${holder}`, `${other}:${holder}`].sort(),
+    )
   })
 
   test('a second op on a locked skill is rejected as busy (ConflictError)', async () => {
@@ -69,7 +78,7 @@ describeEachProvider('skillOperations primitives', (harness) => {
           targetVersion: 2,
         }),
     )
-    const op = await getActiveOp(db, skillId)
+    const op = await activeSkillOperation(db, skillId)
     expect(op?.phase).toBe('fs-versioned')
     expect(op?.candidateFingerprint).toBe('sha256:abc')
     expect(op?.targetVersion).toBe(2)
@@ -85,7 +94,7 @@ describeEachProvider('skillOperations primitives', (harness) => {
     const skillId = ulid()
     const opId = await begin({ skillId, kind: 'reserve' })
     await databaseSessionFor(db).transaction(async (tx) => await finishOperation(tx, opId))
-    expect(await getActiveOp(db, skillId)).toBeNull()
+    expect(await activeSkillOperation(db, skillId)).toBeNull()
     expect(await locksFor(skillId)).toBe(0)
     // A fresh op on the same skill now succeeds (lock freed).
     await expect(begin({ skillId, kind: 'delete' })).resolves.toBeDefined()
@@ -95,7 +104,7 @@ describeEachProvider('skillOperations primitives', (harness) => {
     const skillId = ulid()
     const opId = await begin({ skillId, kind: 'delete' })
     await databaseSessionFor(db).transaction(async (tx) => await abandonOperation(tx, opId))
-    expect(await getActiveOp(db, skillId)).toBeNull()
+    expect(await activeSkillOperation(db, skillId)).toBeNull()
     expect(await locksFor(skillId)).toBe(0)
   })
 

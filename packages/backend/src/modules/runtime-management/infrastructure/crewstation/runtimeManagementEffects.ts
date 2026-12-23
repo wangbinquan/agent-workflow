@@ -33,7 +33,6 @@ export const HostedRuntimeCapabilitiesSchema = z.object({
     }),
   ),
 })
-export type { HostedRuntimeCapabilities }
 export interface HostedRuntimeProfileMapping {
   readonly protocol: RuntimeKind
   readonly model: string | null

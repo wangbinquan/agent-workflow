@@ -14,10 +14,7 @@ import {
   type UploadFile,
   type UploadInputDef,
 } from '../src/modules/task-execution/domain/uploads'
-import {
-  resolveUniqueName,
-  type UploadPlan,
-} from '../src/modules/task-execution/infrastructure/local/nativeWorkspaceUploads'
+import type { UploadPlan } from '../src/modules/task-execution/infrastructure/local/nativeWorkspaceUploads'
 // RFC-527: the native entry moved to a test helper (only tests used it).
 import { applyUploadsToWorktree } from './helpers/nativeWorkspaceUploads'
 import { assertInsideWorktree } from '../src/platform/content/local/uploadPaths'
@@ -54,19 +51,23 @@ const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
 // RFC-262: the `sanitizeFilename` cases moved with the function itself to
 // packages/shared/tests/upload-naming.test.ts (verbatim) — it is shared with the
 // launcher's duplicate check now, so its tests live beside its owner.
-describe('resolveUniqueName', () => {
-  test('returns same name when no collision', () => {
-    const d = mkdtempSync(join(tmpdir(), 'uniq-'))
-    expect(resolveUniqueName(d, 'report.pdf')).toBe('report.pdf')
-    rmSync(d, { recursive: true, force: true })
+describe('the name an upload gets in its target directory', () => {
+  async function uploadReport(): Promise<string[] | undefined> {
+    const out = await applyUploadsToWorktree({
+      worktreePath: root,
+      defs: makeDefs({ key: 'refs', targetDir: '.' }),
+      files: [fileOf('refs', 'report.pdf', PDF_BYTES)],
+      limits: DEFAULT_UPLOAD_LIMITS,
+    })
+    return out.packedByKey.get('refs')
+  }
+  test('returns same name when no collision', async () => {
+    expect(await uploadReport()).toEqual(['report.pdf'])
   })
-  test('inserts " (1)" then " (2)" suffix', () => {
-    const d = mkdtempSync(join(tmpdir(), 'uniq-'))
-    writeFileSync(join(d, 'report.pdf'), 'x')
-    expect(resolveUniqueName(d, 'report.pdf')).toBe('report (1).pdf')
-    writeFileSync(join(d, 'report (1).pdf'), 'x')
-    expect(resolveUniqueName(d, 'report.pdf')).toBe('report (2).pdf')
-    rmSync(d, { recursive: true, force: true })
+  test('inserts " (1)" then " (2)" suffix', async () => {
+    writeFileSync(join(root, 'report.pdf'), 'x')
+    expect(await uploadReport()).toEqual(['report (1).pdf'])
+    expect(await uploadReport()).toEqual(['report (2).pdf'])
   })
 })
 

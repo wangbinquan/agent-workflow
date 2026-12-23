@@ -5,6 +5,8 @@ import { schemaFixtureDb } from './helpers/schemaFixture'
 // RFC-395 wave 2 follow-ups: exercise the actual factories with controlled
 // downstream collaborators, without installing process-wide module mocks.
 // FX-1 also covers the profile content store when reviewArtifacts is omitted.
+// RFC-735: the three test-only context bridges are gone; the first case reads the one context production builds
+// (`bootstrap/daemonModules/taskExecution.ts`) and pins that it and its three commands hold the same providers.
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -13,7 +15,6 @@ import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { ContentStore } from '@/platform/content/contentStore'
-import type { CollaborationCommandContextInput } from '@/modules/collaboration/infrastructure/collaborationCommandContext'
 import type { HumanGateTaskLockPort } from '@/modules/collaboration/composition/required-ports'
 import type { ClarifyDecisionCommandPort } from '@/modules/collaboration/application/ports/clarifyDecisionCommand'
 import type { ReviewArtifactSelection } from '@/modules/collaboration/application/ports/reviewArtifactSelection'
@@ -51,18 +52,59 @@ const restrictions: HistoryRestrictionPort = {
   },
 }
 
-test('clarify factory and context bridge forward the same restriction provider into submission', async () => {
-  const contexts: CollaborationCommandContextInput[] = []
+test('the application context and its three decision commands take the same restriction, content and artifact providers', () => {
+  const path = 'bootstrap/daemonModules/taskExecution.ts'
+  const source = ts.createSourceFile(
+    path,
+    readFileSync(resolve(import.meta.dir, '../src', path), 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+  )
+  const contexts: ts.CallExpression[] = []
+  const visit = (node: ts.Node, found: (node: ts.Node) => void): void => {
+    found(node)
+    node.forEachChild((child) => visit(child, found))
+  }
+  visit(source, (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(source) === 'createCollaborationCommandContext'
+    )
+      contexts.push(node)
+  })
+  expect(contexts).toHaveLength(1)
+  /** Every value handed under this name anywhere in the call, by the function that takes it. */
+  const handed = (name: string) => {
+    const at: string[] = []
+    visit(contexts[0]!, (node) => {
+      if (!ts.isPropertyAssignment(node) || node.name.getText(source) !== name) return
+      let call: ts.Node = node.parent
+      while (!ts.isCallExpression(call)) call = call.parent
+      at.push(`${call.expression.getText(source)}: ${node.initializer.getText(source)}`)
+    })
+    return at.sort()
+  }
+  expect(handed('historyRestrictions')).toEqual([
+    'createClarifyDecisionCommand: input.historyRestrictions',
+    'createCollaborationCommandContext: input.historyRestrictions',
+    'createQuestionDispatchCommand: input.historyRestrictions',
+    'createReviewDecisionCommand: input.historyRestrictions',
+  ])
+  expect(handed('content')).toEqual([
+    'createCollaborationCommandContext: input.content',
+    'createReviewDecisionCommand: input.content',
+  ])
+  expect(handed('reviewArtifacts')).toEqual([
+    'createCollaborationCommandContext: selection.reviewArtifacts',
+    'createReviewDecisionCommand: selection.reviewArtifacts',
+  ])
+})
+
+test('clarify factory forwards the restriction provider and the follow-up registry into submission', async () => {
   const seen: unknown[] = []
   const commands = factory<typeof ClarifyCommands>(
     'modules/collaboration/infrastructure/clarifyDecisionCommand.ts',
     {
-      './collaborationCommandContext': {
-        createCollaborationCommandContext: (input: CollaborationCommandContextInput) => {
-          contexts.push(input)
-          return {}
-        },
-      },
       // RFC-683: the use case is application's and takes the dependencies the store builds. RFC-689 (RFC-685
       // implementation gate N1): the entry that binds the two is the one module the adapter loads on submit.
       './clarify/clarifyDecisionEntry': {
@@ -73,7 +115,7 @@ test('clarify factory and context bridge forward the same restriction provider i
           },
         ) {
           expect(dependencyInput.taskExecutionParticipants).toBe(taskExecutionParticipants)
-          // RFC-697: the factory and the bridge hand the decision's seal the registry they were given.
+          // RFC-697: the factory hands the decision's seal the registry it was given.
           expect(dependencyInput.clarifyFollowups).toBe(clarifyFollowups)
           seen.push(input.historyRestrictions)
           if (!input.historyRestrictions)
@@ -104,19 +146,6 @@ test('clarify factory and context bridge forward the same restriction provider i
       })
       .submit(input),
   ).rejects.toBe(denied)
-  commands.createClarifyDecisionCommandContext({
-    taskExecutionParticipants,
-    taskRolePolicy: composeCollaborationTaskRolePolicy(),
-    db,
-    actor,
-    role: 'owner',
-    taskLock,
-    memoryDistillEnqueuer,
-    historyRestrictions: restrictions,
-    clarifyFollowups,
-  })
-  expect(contexts[0]!.historyRestrictions).toBe(restrictions)
-  await expect(contexts[0]!.clarifyDecisions!.submit(input)).rejects.toBe(denied)
   await expect(
     commands
       // @ts-expect-error Verify runtime refusal for an untyped caller without a provider.
@@ -126,21 +155,14 @@ test('clarify factory and context bridge forward the same restriction provider i
       })
       .submit(input),
   ).rejects.toThrow('gate-history-restriction-provider-required')
-  expect(seen).toEqual([restrictions, restrictions, undefined])
+  expect(seen).toEqual([restrictions, undefined])
 })
 
-test('question dispatch factory and context bridge forward restriction options without a default provider', async () => {
-  const contexts: CollaborationCommandContextInput[] = []
+test('question dispatch factory forwards restriction options without a default provider', async () => {
   const seen: unknown[] = []
   const commands = factory<typeof QuestionCommands>(
     'modules/collaboration/infrastructure/questionDispatchCommand.ts',
     {
-      './collaborationCommandContext': {
-        createCollaborationCommandContext: (input: CollaborationCommandContextInput) => {
-          contexts.push(input)
-          return {}
-        },
-      },
       // RFC-689: the use case is application's and takes the dependencies the store builds from the command's handle;
       // the entry that binds the two is the one module the adapter loads on dispatch (RFC-685 implementation gate N1).
       './questions/questionDispatchEntry': {
@@ -172,28 +194,16 @@ test('question dispatch factory and context bridge forward restriction options w
       })
       .dispatch(input),
   ).rejects.toBe(denied)
-  commands.createQuestionDispatchCommandContext({
-    taskExecutionParticipants,
-    taskRolePolicy: composeCollaborationTaskRolePolicy(),
-    db,
-    actor,
-    role: 'owner',
-    taskLock,
-    historyRestrictions: restrictions,
-  })
-  expect(contexts[0]!.historyRestrictions).toBe(restrictions)
-  await expect(contexts[0]!.questionDispatches!.dispatch(input)).rejects.toBe(denied)
   await expect(
     commands
       // @ts-expect-error Verify runtime refusal for an untyped caller without a provider.
       .createQuestionDispatchCommand(db, taskLock, { taskExecutionParticipants })
       .dispatch(input),
   ).rejects.toThrow('gate-history-restriction-provider-required')
-  expect(seen).toEqual([restrictions, restrictions, undefined])
+  expect(seen).toEqual([restrictions, undefined])
 })
 
-test('review factory and context bridge share the selected content reader and restriction provider', async () => {
-  const contexts: CollaborationCommandContextInput[] = []
+test('review factory reads through the selected content reader and forwards the restriction provider', async () => {
   const bytes = Buffer.from('\ufeff评审正文\n')
   const content: ContentStore = {
     ...epoch2RuntimeTestPorts(schemaFixtureDb()).content,
@@ -223,12 +233,6 @@ test('review factory and context bridge share the selected content reader and re
   const commands = factory<typeof ReviewCommands>(
     'modules/collaboration/infrastructure/reviewDecisionCommand.ts',
     {
-      './collaborationCommandContext': {
-        createCollaborationCommandContext: (input: CollaborationCommandContextInput) => {
-          contexts.push(input)
-          return {}
-        },
-      },
       './committedReviewArtifactReader': {
         DatabaseCommittedReviewArtifactReader: class {
           constructor(
@@ -292,15 +296,6 @@ test('review factory and context bridge share the selected content reader and re
     expectedReviewIteration: 0,
   }
   await expect(commands.createReviewDecisionCommand(options).submit(input)).rejects.toBe(denied)
-  commands.createReviewDecisionCommandContext({
-    ...options,
-    actor,
-    authorRole: 'owner',
-  })
-  expect(contexts[0]!.content).toBe(content)
-  expect(contexts[0]!.reviewArtifacts).toBe(reviewArtifacts)
-  expect(contexts[0]!.historyRestrictions).toBe(restrictions)
-  await expect(contexts[0]!.reviewDecisions!.submit(input)).rejects.toBe(denied)
   await expect(
     commands
       .createReviewDecisionCommand({
@@ -310,8 +305,8 @@ test('review factory and context bridge share the selected content reader and re
       })
       .submit(input),
   ).rejects.toThrow('gate-history-restriction-provider-required')
-  expect(seen).toEqual([restrictions, restrictions, undefined])
-  expect(readers).toHaveLength(3)
+  expect(seen).toEqual([restrictions, undefined])
+  expect(readers).toHaveLength(2)
   for (const [readerDb, legacy, profile] of readers) {
     expect(readerDb).toBe(db)
     expect(legacy).toBe(reviewArtifacts.content)
@@ -323,23 +318,12 @@ test('review factory and context bridge share the selected content reader and re
   await expect(commands.createReviewDecisionCommand(contentOnlyOptions).submit(input)).rejects.toBe(
     denied,
   )
-  commands.createReviewDecisionCommandContext({
-    ...contentOnlyOptions,
-    actor,
-    authorRole: 'owner',
-  })
-  expect(contexts[1]!.content).toBe(content)
-  expect(contexts[1]!.reviewArtifacts).toBeUndefined()
-  expect(contexts[1]!.historyRestrictions).toBe(restrictions)
-  await expect(contexts[1]!.reviewDecisions!.submit(input)).rejects.toBe(denied)
-  expect(seen).toEqual([restrictions, restrictions, undefined, restrictions, restrictions])
-  expect(readers).toHaveLength(5)
-  for (const [readerDb, legacy, profile] of readers.slice(3)) {
-    expect(readerDb).toBe(db)
-    expect(legacy).toBe(fileContent)
-    expect(profile).toBe(content)
-  }
-  expect(fileHomes).toEqual([options.appHome, options.appHome])
+  expect(seen).toEqual([restrictions, undefined, restrictions])
+  expect(readers).toHaveLength(3)
+  expect(readers[2]).toEqual([db, fileContent, content])
+  expect(readers[2]![1]).toBe(fileContent)
+  expect(readers[2]![2]).toBe(content)
+  expect(fileHomes).toEqual([options.appHome])
 })
 
 test('hosted recovery forwards restrictions and preserves the transaction fence', async () => {

@@ -45,11 +45,11 @@ import type { DaemonProviderCore } from '@/bootstrap/daemonModules/providerCore'
 import { getReviewNodeReviewerConfig } from '@/modules/collaboration/application/reviewNodeReviewers'
 import { DrizzleReviewNodeReviewerStore } from '@/modules/collaboration/infrastructure/reviewNodeReviewerStore'
 import { createScheduledTaskPersistence } from '@/modules/integration/infrastructure/scheduledTaskPersistence'
-import {
-  composeMemoryCatalogOperations,
-  type MemoryCatalogBinding,
-} from '@/modules/memory/composition'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
+import { type MemoryCatalogBinding } from '@/modules/memory/composition'
+import { composeMemoryCatalogOperations } from '@/modules/memory/infrastructure/memoryCatalogOperations'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import type { CommandContext } from '@/modules/identity-access/public/participants'
+import { admittedCommandContext } from './helpers/identityAccessAuthority'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
@@ -826,14 +826,23 @@ describeEachProvider('RFC-659 — the owner reads do what the removed statements
     await seedUser(db, 'u-mem-granted', 'active')
     await grant(db, 'u-mem-granted', 'resource-acl:bypass')
     await seedUser(db, 'u-mem-plain', 'active')
-    const contexts = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts
+    const identityAccess = createIdentityAccessRuntime({
+      db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
+    const contextOf = (userId: string) =>
+      admittedCommandContext(identityAccess, { userId, source: 'session' }, NOW)
+    const granted = await contextOf('u-mem-granted')
+    const plain = await contextOf('u-mem-plain')
+    // Admitted while the account was active; the move reads the account again in its own transaction.
+    const disabledLater = await contextOf('u-mem-granted')
     const inTransaction = await transactionHandleIsRoot(db)
     const spy = spyFactory()
     const catalog = composeMemoryCatalogOperations({
       realtime: createMemoriesRealtimeTopic(),
       db,
       accounts: spy.factory,
-      contexts,
+      contexts: identityAccess.contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
       repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     })
@@ -843,18 +852,18 @@ describeEachProvider('RFC-659 — the owner reads do what the removed statements
       title: 'rfc659',
       bodyMd: 'rfc659',
     })
-    const move = (userId: string) =>
-      catalog.commands.move(
-        contexts.fromAuthenticatedPrincipal({ userId, source: 'session' }, 'http', NOW),
-        memory.id,
-        { expectedVersion: memory.version, scopeType: 'global', scopeId: null },
-      )
+    const move = (context: CommandContext) =>
+      catalog.commands.move(context, memory.id, {
+        expectedVersion: memory.version,
+        scopeType: 'global',
+        scopeId: null,
+      })
     // A global scope needs resource-acl:bypass: a user role has it only through the stored grant.
-    expect((await move('u-mem-granted')).moved).toBe(false)
-    await expect(move('u-mem-plain')).rejects.toMatchObject({ code: 'memory-scope-forbidden' })
+    expect((await move(granted)).moved).toBe(false)
+    await expect(move(plain)).rejects.toMatchObject({ code: 'memory-scope-forbidden' })
     const { users } = tablesOf(db)
     await db.update(users).set({ status: 'disabled' }).where(eq(users.id, 'u-mem-granted'))
-    await expect(move('u-mem-granted')).rejects.toThrow('request authority is no longer active')
+    await expect(move(disabledLater)).rejects.toThrow('request authority is no longer active')
     expect(spy.handles.map((handle) => handle === db)).toEqual([
       inTransaction,
       inTransaction,

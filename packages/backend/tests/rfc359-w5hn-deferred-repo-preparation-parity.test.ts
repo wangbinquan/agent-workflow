@@ -24,7 +24,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // SQLite 用户看到一行可重试的任务，PostgreSQL 用户什么都看不到。
 //
 // 修法：延后准备接进根启动内核（占位工作区）+ PostgreSQL 的根把
-// `skipRepositoryPreparation` 换成真正的准备步骤（两个引擎共用
+// 空的准备步骤换成真正的准备步骤（两个引擎共用
 // `composeDeferredRepositoryPreparation`）。判据因此**不只看落行**，还要看完整的 G7 闭环：
 // 任务先 `pending`、第 0 步跑完转 `failed`、git 原文留在行上、并且留下一条可重试的
 // `__repo_prep__` 合成节点行——缺任何一环，AC-11 的「重试准备仓库」就是个死按钮。

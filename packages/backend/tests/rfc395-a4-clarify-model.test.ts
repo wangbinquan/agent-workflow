@@ -12,7 +12,6 @@ import {
   freezeAnswerAttributions,
   isClarifyQuestionSealed,
   projectClarifyAnswers,
-  saveClarifyQuestionDraft,
   sealedClarifyQuestionIds,
   sealClarifyAnswers,
 } from '@/modules/collaboration/domain/clarifyAnswers'
@@ -42,6 +41,20 @@ const a = (id: string, text = ''): ClarifyAnswer => ({
 const owner = { userId: 'owner', role: 'owner' as const }
 const member = { userId: 'member', role: 'user' as const }
 const questions = [q('a'), q('b')]
+/** Saved drafts as the reader hands them to the seal: one value and one attribution per question. */
+const drafted = (
+  drafts: Record<
+    string,
+    { value: ClarifyAnswer; editor: typeof owner | typeof member; at: number }
+  >,
+) =>
+  clarifyAnswerState(
+    null,
+    Object.fromEntries(Object.entries(drafts).map(([id, draft]) => [id, draft.value])),
+    Object.fromEntries(
+      Object.entries(drafts).map(([id, { editor, at }]) => [id, { ...editor, updatedAt: at }]),
+    ),
+  )
 const seal = (
   state: ReturnType<typeof clarifyAnswerState>,
   incoming: ClarifyAnswer[],
@@ -60,32 +73,14 @@ const seal = (
     ...extra,
   })
 
-describe('逐题编辑 / 封口状态转移', () => {
-  test('two editors on different questions and same-question LWW do not mutate the prior state', () => {
-    const initial = clarifyAnswerState(null)
-    const first = saveClarifyQuestionDraft(initial, 'a', a('a', 'first'), owner, 1)
-    const second = saveClarifyQuestionDraft(first, 'b', a('b', 'second'), member, 2)
-    const last = saveClarifyQuestionDraft(second, 'a', a('a', 'last'), member, 3)
-    expect(projectClarifyAnswers(last).draftAnswers).toEqual({
-      a: a('a', 'last'),
-      b: a('b', 'second'),
-    })
-    expect(last.attributions).toEqual({
-      a: { ...member, updatedAt: 3 },
-      b: { ...member, updatedAt: 2 },
-    })
-    expect(initial.drafts).toBeNull()
-    expect(first.drafts).toEqual({ a: a('a', 'first') })
-  })
-
+// RFC-735: drafts are rows, not a state transition — two editors, last write wins and the attribution of the last editor
+// are asserted where production does them (`rfc395-clarify-target-concurrency`, `rfc099-membership-attribution`).
+describe('封口状态转移', () => {
   test('partial seal preserves live drafts; full seal freezes matching editor and proxy submitter in seal order', () => {
-    const state = saveClarifyQuestionDraft(
-      saveClarifyQuestionDraft(clarifyAnswerState(null), 'a', a('a', 'draft'), owner, 1),
-      'b',
-      a('b', 'kept'),
-      member,
-      2,
-    )
+    const state = drafted({
+      a: { value: a('a', 'draft'), editor: owner, at: 1 },
+      b: { value: a('b', 'kept'), editor: member, at: 2 },
+    })
     const partial = seal(state, [a('b', 'kept')], { requestedDirective: 'stop' })
     expect(partial.flipNow).toBe(false)
     expect(partial.freeze).toBe(false)
@@ -120,7 +115,7 @@ describe('逐题编辑 / 封口状态转移', () => {
   })
 
   test('full seal without both actor facts retains draft bytes and live attribution', () => {
-    const state = saveClarifyQuestionDraft(clarifyAnswerState(null), 'a', a('a'), member, 1)
+    const state = drafted({ a: { value: a('a'), editor: member, at: 1 } })
     for (const facts of [{ sealedBy: undefined }, { sealedByRole: undefined }]) {
       const full = seal(state, [a('a'), a('b')], facts)
       expect(full.flipNow).toBe(true)

@@ -9,10 +9,8 @@ import {
   type WorkgroupSystemTemplate,
 } from '@agent-workflow/shared'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
-import {
-  buildSystemMessage,
-  parseStoredSystemTemplate,
-} from '../src/modules/task-execution/domain/workgroup/systemMessages'
+import { buildSystemMessage } from '../src/modules/task-execution/domain/workgroup/systemMessages'
+import { parseStoredTemplateMetadata } from '../src/modules/task-execution/domain/workgroup/roomProjection'
 import { messageDraft as draftSystemMessage } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'
 
 const EXAMPLES: WorkgroupSystemTemplate[] = [
@@ -78,12 +76,14 @@ describe('RFC-274 typed room-system-message registry', () => {
       const built = buildSystemMessage(example)
       expect(built.templateKey).toBe(example.key)
       expect(built.bodyMd.length).toBeGreaterThan(0)
-      expect(parseStoredSystemTemplate(built.templateKey, built.templateParamsJson)).toEqual(
+      expect(parseStoredTemplateMetadata(built.templateKey, built.templateParamsJson)).toEqual(
         example,
       )
     }
-    expect(parseStoredSystemTemplate('futureKey', '{}')).toBeNull()
-    expect(parseStoredSystemTemplate('leaderNudge', '{')).toBeNull()
+    // A key of a later version is handed on: the page falls back to the stored body text.
+    expect(parseStoredTemplateMetadata('futureKey', '{}')).toEqual({ key: 'futureKey', params: {} })
+    expect(parseStoredTemplateMetadata('leaderNudge', '{')).toBeNull()
+    expect(parseStoredTemplateMetadata('leaderNudge', null)).toBeNull()
   })
 
   // RFC-359 W4-D19c-tail：判据改指生产那份（中立驱动的 `messageDraft`）。合一时这条分类判据

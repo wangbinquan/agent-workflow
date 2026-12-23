@@ -11,7 +11,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import { analyzeLegacyAssets } from '@/modules/development-automation/application/migrationAnalyzer'
-import { resolveAdmissionAssignment } from '@/modules/development-automation/infrastructure/assignmentStore'
+import { createAdmissionLookup } from '@/modules/development-automation/infrastructure/admissionLookup'
 import {
   createActionTemplatePersistence,
   createVerificationProfilePersistence,
@@ -477,19 +477,16 @@ describeEachProvider('RFC-359 W4-D6b —— development-automation 配置族', (
     expect((await config.assignments.list()).map((row) => row.id).sort()).toEqual(
       [repoScoped.id, globalDefault.id].sort(),
     )
-    expect(
-      (await resolveAdmissionAssignment(db, { repositoryId: 'repo-1', repositoryGroupId: null }))
-        ?.id,
-    ).toBe(repoScoped.id)
-    expect(
-      (await resolveAdmissionAssignment(db, { repositoryId: 'repo-x', repositoryGroupId: null }))
-        ?.id,
-    ).toBe(globalDefault.id)
+    // The admission's own lookup: the exact repository first, the global default for any other and after a delete.
+    const { resolveAssignment } = createAdmissionLookup(db)
+    const ofRepository = { scopeKind: 'repository', defaultRequirementSourceKey: 'jira' }
+    const ofDefault = { scopeKind: 'global-default', defaultRequirementSourceKey: 'gitlab' }
+    const at = (repositoryId: string) =>
+      resolveAssignment({ repositoryId, repositoryGroupId: null })
+    expect(await at('repo-1')).toMatchObject(ofRepository)
+    expect(await at('repo-x')).toMatchObject(ofDefault)
     await config.assignments.delete('repository', 'repo-1')
-    expect(
-      (await resolveAdmissionAssignment(db, { repositoryId: 'repo-1', repositoryGroupId: null }))
-        ?.id,
-    ).toBe(globalDefault.id)
+    expect(await at('repo-1')).toMatchObject(ofDefault)
     expect(await codeOf(() => config.assignments.delete('repository', 'repo-1'))).toBe(
       'assignment-not-found',
     )

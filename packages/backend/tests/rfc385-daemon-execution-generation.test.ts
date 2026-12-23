@@ -15,7 +15,7 @@ import {
   createTaskExecutionShutdownController,
 } from '@/modules/task-execution/composition'
 import {
-  createDaemonLockProof,
+  createDaemonRecoveryAuthorityProof,
   runTaskExecutionBootRecovery,
 } from '@/modules/task-execution/composition/bootRecovery'
 import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/composition/taskExecutionPersistence'
@@ -94,10 +94,10 @@ describeEachProvider('RFC-385 process execution generation', (harness) => {
           recoveryEffects: createLocalBootExecutionRecoveryFactory(),
           persistence,
           runtimeSessionLeases: createRuntimeSessionLeaseOperations(harness.db),
-          lockProof: createDaemonLockProof({
-            lockPath: join(appHome, 'daemon.lock'),
-            lockPid: process.pid,
+          lockProof: createDaemonRecoveryAuthorityProof({
             daemonGeneration: generation,
+            acquiredAt: Date.now(),
+            receiptDigest: 'startup-lease-receipt',
           }),
           log,
         }),

@@ -92,15 +92,6 @@ test('both provider aggregates use the selected binding with their original data
       'dependencies.archiveObservation',
     ])
   }
-  const helper = declaration(provider, 'createTaskArchiveMaintenanceCommand')
-  const archive = calls(helper, provider, 'createDrizzleTaskArchiveMaintenanceCommand')
-  expect(archive).toHaveLength(1)
-  expect(archive[0]!.arguments.map((item) => compact(item, provider))).toEqual([
-    'db',
-    'collaboration',
-    'recoveryEvents',
-    'archive',
-  ])
 })
 
 test('PostgreSQL boot and HTTP retain the same selected command', () => {

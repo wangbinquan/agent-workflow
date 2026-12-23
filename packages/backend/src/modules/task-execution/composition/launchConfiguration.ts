@@ -1,5 +1,3 @@
-export { createFileTaskLaunchConfigurationQueries } from '../infrastructure/local/fileTaskLaunchConfiguration'
-
 import {
   resolveTaskLaunchRuntimeConfiguration,
   resolveTaskLaunchRuntimeFromReader,

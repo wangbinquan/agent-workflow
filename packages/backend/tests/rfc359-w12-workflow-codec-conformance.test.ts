@@ -23,13 +23,7 @@ import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import {
-  rowToWorkflowDetail,
-  workflowDraftSnapshotOf as legacyDraft,
-  workflowRevisionOf as legacyRevision,
-  workflowSnapshotHashOf as legacyHash,
-  workflowToDetail as legacyDetail,
-} from '@/modules/resource-catalog/infrastructure/legacy/workflow'
+import { rowToWorkflowDetail } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
 import {
   workflowDetailOf,
   workflowDraftSnapshotOf,
@@ -52,6 +46,18 @@ function emptyDefinition(
   version: (typeof VERSIONS)[number] = WORKFLOW_SCHEMA_VERSION,
 ): WorkflowDefinition {
   return { $schema_version: version, inputs: [], nodes: [], edges: [] }
+}
+
+/** The hash a stored workflow is published under: production migrates its draft first and hashes the result. */
+function publishedHash(snapshot: WorkflowDraftSnapshot): string {
+  return workflowRevisionOf({
+    ...snapshot,
+    id: 'codec-probe',
+    version: 1,
+    schemaVersion: 1,
+    createdAt: T0,
+    updatedAt: T0,
+  }).snapshotHash
 }
 
 async function storedRow(db: PersistenceDb, definition: string) {
@@ -142,7 +148,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
         const workflow = workflowFromPersistenceRow(row)
         const detail = workflowDetailOf(workflow)
         expect(detail).toEqual(legacy)
-        expect(legacyDetail(workflow)).toEqual(detail)
+
         expect(detail).toEqual({
           id: row.id,
           name: '  Legacy  工作流  ',
@@ -157,8 +163,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
           updatedAt: T0 + 123,
           snapshotHash: expect.stringMatching(/^[0-9a-f]{64}$/),
         })
-        expect(workflowDraftSnapshotOf(workflow)).toEqual(legacyDraft(workflow))
-        expect(workflowRevisionOf(workflow)).toEqual(legacyRevision(workflow))
+
         expect(workflowRevisionOf(workflow)).toEqual({
           workflowId: row.id,
           version: 7,
@@ -240,7 +245,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
     expect(await readRow(harness.db, row.id)).toEqual(row)
   })
 
-  test('legacy 先迁移再 hash，neutral raw hash 保持原始草稿输入阶段', () => {
+  test('发布修订先迁移再 hash，raw hash 保持原始草稿输入阶段', () => {
     const latestHash = 'e75aa11915c08092d6e0fbe751d0711a20d73fd52d5b59080fa840b39d8ab652'
     const rawHashes = [
       'cf3a666ae11b138d81691c1cf27299ec708b68ac22a537ec6077de5797cd26b2',
@@ -258,7 +263,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
         definition: emptyDefinition(version),
       }
       const before = JSON.stringify(snapshot)
-      expect(legacyHash(snapshot)).toBe(latestHash)
+      expect(publishedHash(snapshot)).toBe(latestHash)
       expect(workflowSnapshotHashOf(snapshot)).toBe(rawHashes[version - 1]!)
       expect(JSON.stringify(snapshot)).toBe(before)
     }
@@ -288,7 +293,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
       name: 'key order',
     }
     expect(workflowSnapshotHashOf(snapshot)).toBe(workflowSnapshotHashOf(reordered))
-    expect(legacyHash(snapshot)).toBe(workflowSnapshotHashOf(snapshot))
+    expect(publishedHash(snapshot)).toBe(workflowSnapshotHashOf(snapshot))
     expect(workflowSnapshotHashOf(snapshot)).not.toBe(
       workflowSnapshotHashOf({
         ...snapshot,
@@ -297,7 +302,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
     )
     const withExtra = { ...snapshot, obsolete: true }
     expect(() => workflowSnapshotHashOf(withExtra)).toThrow()
-    expect(legacyHash(withExtra)).toBe(legacyHash(snapshot))
+    expect(publishedHash(withExtra)).toBe(publishedHash(snapshot))
   })
 
   test('真实仓库 create/get/save/replay/stale 的回执与持久化投影一致', async () => {
@@ -314,7 +319,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
     expect(created).toMatchObject({ version: 1, createdAt: T0, updatedAt: T0 })
 
     now += 500
-    const snapshot = { ...legacyDraft(created), description: 'second' }
+    const snapshot = { ...workflowDraftSnapshotOf(created), description: 'second' }
     const clientMutationId = ulid()
     const saved = await repository.update(actor, created.id, {
       expectedVersion: 1,
@@ -327,7 +332,7 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
       clientMutationId,
       requestedBaseVersion: 1,
       snapshot,
-      revision: legacyRevision(rowToWorkflowDetail(stored)),
+      revision: workflowRevisionOf(rowToWorkflowDetail(stored)),
     })
     expect(saved.revision).toMatchObject({ version: 2, updatedAt: T0 + 500 })
     expect(stored.createdAt).toBe(T0)
@@ -370,11 +375,11 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
         const saved = await repository.update(actor, created.id, {
           expectedVersion: 1,
           clientMutationId: ulid(),
-          snapshot: { ...legacyDraft(created), description: 'rolled back' },
+          snapshot: { ...workflowDraftSnapshotOf(created), description: 'rolled back' },
         })
         const inTransaction = await readRow(tx, created.id)
         expect(inTransaction).toMatchObject({ version: 2, updatedAt: T0 + 999 })
-        expect(saved.revision).toEqual(legacyRevision(rowToWorkflowDetail(inTransaction)))
+        expect(saved.revision).toEqual(workflowRevisionOf(rowToWorkflowDetail(inTransaction)))
         throw sentinel
       }),
     ).rejects.toBe(sentinel)

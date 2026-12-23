@@ -43,8 +43,6 @@ function bindingFixture(): SourceUnit[] {
     unit(
       'modules/task-execution/domain/codeHostRecovery.ts',
       `
-      const CODE_HOST_PROVIDERS = ['gitlab', 'github'] as const
-      const CUSTOM_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
       const RECOVERY_BY_ACTION = { 'comment.update': 'R-EXACT', 'review.submit': 'R-ACTOR', custom: 'R-ACTOR' }
       const PROBE_BY_ACTION = { 'comment.update': 'exact-comment-body', 'review.submit': 'actor-replay', custom: 'actor-replay' }
     `,
@@ -52,6 +50,7 @@ function bindingFixture(): SourceUnit[] {
     sourceUnit(
       'packages/shared/src/codeHost/actions.ts',
       `
+      export const CODE_HOST_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
       export const CODE_HOST_ACTIONS = ['comment.update', 'review.submit', 'custom'] as const
       export const CODE_HOST_ACTION_DEFS = {
         'comment.update': { bindings: { gitlab: { method: 'PUT', path: '/comments' }, github: { method: 'PATCH', path: '/comments', compatibilityFallbacks: [{ method: 'POST', path: '/fallback' }] } } },
@@ -60,12 +59,16 @@ function bindingFixture(): SourceUnit[] {
       } as const
     `,
     ),
+    sourceUnit(
+      'packages/shared/src/schemas/webhook.ts',
+      `export const CODE_HOST_PROVIDERS = ['gitlab', 'github'] as const`,
+    ),
   ]
 }
 describe('RFC-376 independent RFC-328 builders', () => {
   test('durable authority and control classifications preserve the original contract', () => {
     expect(TASK_EXECUTION_DURABLE_TABLES.has('nodeRuns')).toBe(true)
-    expect(TASK_EFFECT_OBSERVER_CALLEES.has('runTaskLocalEffect')).toBe(true)
+    expect(TASK_EFFECT_OBSERVER_CALLEES.has('createLocalEffectAttemptObserver')).toBe(true)
     expect(
       classifyTaskExecutionAuthority({
         file: PREFIX + 'modules/task-execution/infrastructure/crewstation/bootRecovery.ts',
@@ -104,10 +107,10 @@ describe('RFC-376 independent RFC-328 builders', () => {
       export function act() {
         createProcessEffectAttemptObserver({ resourceKeys: keys });
         createCodeHostEffectAttemptObserver({ resourceKeys: keys });
-        runTaskLocalEffect({ kind: 'git', resourceKeys: keys });
-        runTaskLocalEffect(policy);
-        runTaskLocalEffect({ kind });
-        runTaskLocalEffect({ kind: 'git' });
+        createLocalEffectAttemptObserver({ kind: 'git', resourceKeys: keys });
+        createLocalEffectAttemptObserver(policy);
+        createLocalEffectAttemptObserver({ kind });
+        createLocalEffectAttemptObserver({ kind: 'git' });
       }
     `,
     )

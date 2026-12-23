@@ -3,12 +3,13 @@
 // defeat the same-name delete/recreate ABA + metadata-only bypass.
 
 import { describe, expect, test } from 'bun:test'
+import { encodeSkillToken as encodeCatalogSkillToken } from '../src/modules/resource-catalog/application/skills/skillToken'
 import {
   decodeSkillToken,
   encodeSkillToken,
   skillTokenMatches,
   type SkillPreconditionToken,
-} from '../src/modules/resource-catalog/application/skills/skillToken'
+} from '../src/modules/resource-catalog/infrastructure/legacy/skillToken'
 
 const T = (
   skillId: string,
@@ -25,6 +26,8 @@ describe('encode/decode round-trip', () => {
     const tok = T('sk_01ABC', 3, 7)
     const decoded = decodeSkillToken(encodeSkillToken(tok))
     expect(decoded).toEqual(tok)
+    // The catalog query and Intent apply write the same bytes; the one decoder reads them too.
+    expect(encodeCatalogSkillToken(tok)).toBe(encodeSkillToken(tok))
   })
 
   test('the encoded token is an opaque non-empty string (base64url, no JSON structure visible)', () => {

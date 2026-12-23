@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { canonicalJson } from '@agent-workflow/shared'
+import { canonicalJson, decodeTaskWorkgroupLaunchConfig } from '@agent-workflow/shared'
 import { decodeRequestedSource } from '@/modules/task-execution/domain/storedTaskRepositorySurface'
 import {
   encodeRequestedSource,
@@ -8,10 +8,7 @@ import {
   REQUESTED_SOURCE_CODEC,
   type PersistedRequestedSource,
 } from '@/modules/task-execution/domain/requestedSourceCodec'
-import {
-  encodeWorkgroupLaunchConfig,
-  decodeWorkgroupLaunchConfigJson,
-} from '@/modules/task-execution/domain/workgroupLaunchConfigCodec'
+import { encodeWorkgroupLaunchConfig } from '@/modules/task-execution/domain/workgroupLaunchConfigCodec'
 
 describe('RFC-395 V2-T persisted codecs', () => {
   test('requestedSource v2 round-trips all request facts with exact stored URL and resolved-ref provenance', () => {
@@ -108,7 +105,7 @@ describe('RFC-395 V2-T persisted codecs', () => {
       ...launch,
     })
     expect(encoded).toBe(canonicalJson(launch))
-    expect(decodeWorkgroupLaunchConfigJson(encoded)).toEqual(launch)
-    expect(() => decodeWorkgroupLaunchConfigJson('{"mode":"unknown"}')).toThrow()
+    // The reader of the stored column: an empty goal is stored as written and shown as "no goal".
+    expect(decodeTaskWorkgroupLaunchConfig(encoded)).toEqual({ ...launch, goal: null })
   })
 })

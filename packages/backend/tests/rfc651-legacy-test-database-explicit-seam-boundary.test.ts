@@ -16,8 +16,11 @@ import { mutableSingletons } from './architecture/architectureReport'
 import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeIdentityAccess, createAuthRuntimeFor } from '@/modules/identity-access/composition'
-import { resolveActor } from '@/modules/identity-access/composition/authentication'
+import {
+  createIdentityAccessRuntime,
+  createAuthRuntimeFor,
+} from '@/modules/identity-access/composition'
+import { resolveIdentity } from '@/modules/identity-access/infrastructure/local/localCredentialAdmission'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const REPO = resolve(import.meta.dir, '../../..')
@@ -116,15 +119,18 @@ describe('RFC-651 ① —— 登记表不在', () => {
 
 const TOKEN = 'rfc651-daemon-token'
 async function daemonSource(db: PersistenceDb, access?: boolean) {
-  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+  const identityAccess = createIdentityAccessRuntime({
+    db,
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+  })
   try {
     const auth = createAuthRuntimeFor({
       db,
       onCredentialRevoked: () => undefined,
       ...(access === undefined ? {} : { legacyDaemonTestAccess: access }),
     })
-    const actor = await resolveActor(auth, TOKEN, Buffer.from(TOKEN), identityAccess)
-    return { flag: auth.allowLegacyDaemonTestAccess, source: actor?.source ?? null }
+    const identity = await resolveIdentity(auth, TOKEN, Buffer.from(TOKEN), identityAccess)
+    return { flag: auth.allowLegacyDaemonTestAccess, source: identity?.actor.source ?? null }
   } finally {
     identityAccess.shutdown()
   }

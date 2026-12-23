@@ -6,10 +6,7 @@
 // would select a persistence provider inside the consumer and would bypass the
 // owners' public authorization projections.
 
-import {
-  platformOnlyResourceTypes,
-  type PlatformOnlyResourceType,
-} from '../domain/teaching/platformMap'
+import type { PlatformOnlyResourceType } from '../domain/teaching/platformMap'
 import type {
   IntentPlatformInventoryParticipant,
   IntentPlatformInventoryRow,
@@ -39,9 +36,4 @@ export function renderPlatformInventoryFile(
     ),
   ]
   return `${lines.join('\n')}\n`
-}
-
-/** Roster order, for callers that write one file per type. */
-export function platformInventoryTypes(): readonly PlatformOnlyResourceType[] {
-  return platformOnlyResourceTypes()
 }

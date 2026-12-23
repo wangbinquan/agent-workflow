@@ -1,7 +1,5 @@
 import { decodeRunSlot, encodeRunSlot, type RunSlot } from './slots'
 
-export const RUN_SLOT_KEY_VERSION = 'rs1' as const
-
 /** Keep the II-a rs1 bytes; later codecs must use a different version tag. */
 export function encodeCanonicalRunSlot(slot: RunSlot): string {
   const iteration =

@@ -18,7 +18,6 @@ import {
   getRuntimeDriver,
   isKnownRuntimeKind,
   RUNTIME_KINDS,
-  type RuntimeDriver,
 } from '@/modules/runtime-management/infrastructure/drivers'
 import { BUILTIN_RUNTIMES, RUNTIME_PROTOCOLS } from './helpers/runtimeRegistryApplication'
 
@@ -37,8 +36,11 @@ const RUNTIME_DRIVER_MATERIAL_FILES = new Set([
   'modules/task-execution/infrastructure/crewstation/nativeMaterial.ts',
 ])
 import { emptyDeclaredManifest } from '@agent-workflow/shared'
-import { assembleOpencodePersonaSpawn } from '../src/modules/runtime-management/infrastructure/drivers/opencode/driver'
-import type { AgentSpawnContext } from '../src/modules/runtime-management/infrastructure/drivers/types'
+import { assembleOpencodePersonaSpawn } from '../src/modules/runtime-management/infrastructure/local/opencodeAgentMaterial'
+import type {
+  AgentSpawnContext,
+  RuntimeDriver,
+} from '../src/modules/runtime-management/infrastructure/drivers/types'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
 
@@ -498,10 +500,6 @@ describe('RFC-143 (E) PR-5 dedup 收尾（resolveOpencodeCmd 零份 + semver 单
       expect(src).not.toContain('export function extractVersion')
       expect(src).not.toContain('export function compareSemver(')
     }
-    // 搬迁后（RFC-282 C3）对既有 import 面保持 re-export（opencode-version.test.ts 锚定行为）。
-    expect(SRC('modules/runtime-management/infrastructure/drivers/opencode/util.ts')).toContain(
-      "compareSemver, extractVersion } from '@/platform/contracts/semver'",
-    )
   })
 
   it('resolveInternalAgentRuntime legacyModel 是显式 opencode-only 活转移段（PR-5 审计结论文档锁）', () => {

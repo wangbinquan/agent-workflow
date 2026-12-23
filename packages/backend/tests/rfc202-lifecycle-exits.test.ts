@@ -41,7 +41,7 @@ import { listReviewSummaries } from './helpers/reviewUseCases'
 import { countPendingReviews } from '@/modules/collaboration/infrastructure/review/pendingReviewCount'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { listClarifyRoundSummaries } from '../src/modules/collaboration/infrastructure/clarifyRounds'
-import { scheduledRowsReferencingWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+import { scheduledRowsReferencing } from '../src/modules/resource-catalog/domain/scheduledTaskRefs'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import { buildActor } from './helpers/auth/actor'
 import { taskStatusWriter } from './helpers/taskStatusWriter'
@@ -447,7 +447,8 @@ describeEachProvider('RFC-202 T5 — deleteWorkflow scheduled-task guard', (prov
       { id: 'c', launchKind: 'workflow', launchPayload: '{not json' },
       { id: 'd', launchKind: 'workflow', launchPayload: JSON.stringify({ workflowId: 'W2' }) },
     ]
-    expect(scheduledRowsReferencingWorkflow(rows, 'W1').map((r) => r.id)).toEqual(['a'])
+    const target = { launchKind: 'workflow', payloadKey: 'workflowId', id: 'W1' }
+    expect(scheduledRowsReferencing(rows, target).map((r) => r.id)).toEqual(['a'])
   })
 
   test('delete is 409-blocked; details list only principal-visible schedules + hiddenCount', async () => {

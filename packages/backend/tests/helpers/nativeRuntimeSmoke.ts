@@ -19,10 +19,10 @@
 import { randomBytes } from 'node:crypto'
 import {
   getRuntimeDriver,
-  bindNativeAgentMaterialEvidence,
-  bindNativeAgentMaterialWorkspace,
   type RuntimeKind,
 } from '@/modules/runtime-management/infrastructure/drivers'
+import { createLocalAgentMaterialEvidence } from '@/modules/runtime-management/infrastructure/local/agentMaterialEvidence'
+import { bindNativeAgentMaterialWorkspace } from '@/modules/runtime-management/infrastructure/local/agentMaterialWorkspace'
 import type { SpawnPlan } from '@/modules/runtime-management/infrastructure/drivers/types'
 import { createLogger, type Logger } from '@/platform/logging/logger'
 import { bindNativeAgentInvocation } from '@/modules/task-execution/infrastructure/local/agentInvocation'
@@ -177,10 +177,13 @@ export async function smokeRuntime(opts: SmokeOptions): Promise<SmokeResult> {
               cleanupReceiver: 'executor',
               // RFC-489: the family's own evidence and reference wrappers over the same driver and scope.
               get evidence() {
-                return bindNativeAgentMaterialEvidence(driver, {
-                  environment: () => plan.env,
-                  runContent: () => runDir,
-                  sessionLocation: () => ({ worktreePath: worktreeDir }),
+                return createLocalAgentMaterialEvidence({
+                  hooks: driver,
+                  scope: {
+                    environment: () => plan.env,
+                    runContent: () => runDir,
+                    sessionLocation: () => ({ worktreePath: worktreeDir }),
+                  },
                 })
               },
               materialReference: () => materialReferences.reference(plan),

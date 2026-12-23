@@ -21,7 +21,7 @@ import {
 } from './helpers/providerHttpApplicationScope'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 import type { WebhookDispatcher } from '../src/modules/integration/application/ports/webhookDispatcher'
@@ -317,12 +317,12 @@ describeEachProviderHttpApplication('RFC-257 · 触发器面错误码', SCOPE_OP
 
     expect((await edit('still-denied')).status).toBe(404)
 
-    const identityAccess = composeIdentityAccess(h.db, composeDisabledOwnerRuntimeTests())
-    const context = identityAccess.contexts.fromAuthenticatedPrincipal(
-      { userId: SYSTEM_USER_ID, source: 'cli' },
-      'cli',
-      Date.now(),
-    )
+    const identityAccess = createIdentityAccessRuntime({
+      db: h.db,
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+    })
+    const operator = (await identityAccess.localOperator.forUser(SYSTEM_USER_ID))!
+    const context = operator.commandContext()
     await identityAccess.updateUserAccess.execute(context, {
       targetUserId: editor.id,
       access: {

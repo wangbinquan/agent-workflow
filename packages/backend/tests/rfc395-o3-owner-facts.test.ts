@@ -12,7 +12,7 @@ import {
 } from '@/modules/task-execution/composition'
 // RFC-477: the usage reader left task-execution public with the policy that was its only outside consumer.
 import { readTaskResourceUsage } from '@/modules/task-execution/application/taskResourceUsage'
-import { taskCheckpointMountPaths } from '@/modules/task-execution/infrastructure/taskCheckpointPersistence'
+import { taskMountKeysReader } from '@/modules/task-execution/infrastructure/taskCheckpointPersistence'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, taskRepoFixture, nodeRunFixture, patchTaskFixture } from './helpers/model'
 
@@ -33,6 +33,10 @@ async function seedTask(db: PersistenceDb, id: string) {
     runningSince: null,
   })
 }
+
+/** The mounts a checkpoint is written for. */
+const mountPaths = async (db: PersistenceDb, taskId: string) =>
+  (await taskMountKeysReader.list(db, taskId)).map((mount) => mount.mountPath)
 
 describeEachProvider('RFC-395 II-b O3 owner facts', (harness) => {
   test('workspace preserves the root fallback, missing rows and NULL-first timeline', async () => {
@@ -66,7 +70,7 @@ describeEachProvider('RFC-395 II-b O3 owner facts', (harness) => {
       { mountPath: '', worktreePath: '/work/workspace', baseCommit: 'base' },
     ])
     expect((await queries.find('workspace'))?.nodeRuns).toBeUndefined()
-    expect(await taskCheckpointMountPaths(db, 'workspace')).toEqual([''])
+    expect(await mountPaths(db, 'workspace')).toEqual([''])
     const runs = (await queries.find('workspace', { nodeRuns: true }))?.nodeRuns ?? []
     expect(runs.map((run) => run.id)).toEqual(['pending', 'started', 'wrapper'])
     expect(runs[1]?.checkpoints).toEqual([{ mountPath: '', preSnapshot: 'saved' }])
@@ -109,7 +113,7 @@ describeEachProvider('RFC-395 II-b O3 owner facts', (harness) => {
       ],
     })
     const queries = createTaskInsightSnapshotQuery(db)
-    expect(await taskCheckpointMountPaths(db, 'mounts')).toEqual(['a', 'z'])
+    expect(await mountPaths(db, 'mounts')).toEqual(['a', 'z'])
     expect<unknown>((await queries.find('mounts'))?.repos).toEqual([
       { mountPath: 'a', worktreePath: '/work/mounts/a', baseCommit: null },
       { mountPath: 'z', worktreePath: '/work/mounts/z', baseCommit: 'z-base' },

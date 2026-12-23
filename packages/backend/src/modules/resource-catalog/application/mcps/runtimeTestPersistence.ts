@@ -257,7 +257,7 @@ export interface McpRuntimeTestBroadcastSnapshot {
 /**
  * Aggregate-specific async persistence boundary. Every mutating method owns
  * its complete provider transaction; application code never receives a DB or
- * transaction handle and SQLite never has to await inside dbTxSync.
+ * transaction handle.
  */
 export interface McpRuntimeTestPersistence {
   readonly identity: object

@@ -22,10 +22,7 @@ import {
   DatabaseGenerationPayloadSchema,
   hostedDatabaseGeneration,
 } from '@/platform/persistence/generationValidation'
-import {
-  orderSeedTables,
-  seedHostedInstallation,
-} from '@/platform/persistence/hostedInstallationSeed'
+import { seedHostedInstallation } from '@/platform/persistence/hostedInstallationSeed'
 import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -109,21 +106,6 @@ test('the hosted installation port has no SQLite migration capabilities', async 
       advancePointer: async () => {},
     }),
   ).rejects.toThrow(HostedDatabaseInstallationError)
-})
-
-test('seed tables are ordered parents first and a cycle is refused', () => {
-  const ordered = orderSeedTables([
-    { name: 'child', references: ['parent'] },
-    { name: 'parent', references: ['grandparent', 'parent'] },
-    { name: 'grandparent', references: ['outside'] },
-  ])
-  expect(ordered.map((table) => table.name)).toEqual(['grandparent', 'parent', 'child'])
-  expect(() =>
-    orderSeedTables([
-      { name: 'a', references: ['b'] },
-      { name: 'b', references: ['a'] },
-    ]),
-  ).toThrow('foreign-key cycle')
 })
 
 /** Tables that exist on PostgreSQL: archive-only tables are never created there. */

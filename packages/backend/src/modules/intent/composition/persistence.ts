@@ -1,13 +1,8 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  createAuthorizedIntentPersistence,
-  createIntentPersistence,
-} from '../infrastructure/intentPersistence'
+import { createAuthorizedIntentPersistence } from '../infrastructure/intentPersistence'
 import type { IntentAgentQueriesFactory } from '../infrastructure/intentSqlPersistence'
 import type { IntentContextResourceAuthorizationFactoryDependency } from '../infrastructure/intentSqlProgramRunner'
 import type { IntentRuntimeRowsFactory } from '../application/ports/intentRuntimeRows'
-
-export { createIntentPersistence }
 
 /**
  * RFC-359 W7 —— 生产装配，两个 provider 共用一条：上下文变更不可能漏掉 RC 绑定，
@@ -23,5 +18,3 @@ export function composeIntentPersistence(input: {
 }) {
   return createAuthorizedIntentPersistence(input)
 }
-
-export type { IntentPersistence } from '../application/ports/intentPersistence'

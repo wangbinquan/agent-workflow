@@ -16,7 +16,7 @@ import {
 } from '@/modules/task-execution/domain/runSelection/families'
 import { compareRunSequence } from '@/modules/task-execution/domain/runSelection/ordering'
 import { planNodeRunSeqBackfill } from '@/modules/task-execution/infrastructure/migration/run/legacySequencePlan'
-import { applySelectionChanges } from '@/modules/task-execution/domain/runSelection/changes'
+import { selectionRevision } from '@/modules/task-execution/domain/runSelection/changes'
 import type { RunSlot } from '@/modules/task-execution/domain/runSelection/slots'
 import { createRunSelectionOracleSnapshot } from '@/modules/task-execution/infrastructure/migration/oracle/snapshot'
 import type { OracleRunRow } from '@/modules/task-execution/infrastructure/migration/oracle/rows'
@@ -102,26 +102,27 @@ function latestBySlot(rows: readonly Identified[]) {
     if (previous === undefined || compareRunSequence(candidate.row, previous.row) > 0)
       selected.set(key, candidate)
   }
-  const state = applySelectionChanges(
-    [],
-    [...selected.values()].map(({ row, slot }) => ({
-      kind: 'select' as const,
-      taskId: row.taskId,
-      slot,
-      expectedRevision: 0,
-      generationSeq: 0,
-      cause: 'legacy-materialization',
-      run: {
-        id: row.id,
+  return new Map(
+    [...selected.values()].map(({ row, slot }) => {
+      const revision = selectionRevision({
+        kind: 'select',
         taskId: row.taskId,
         slot,
-        containerRunId: row.containerRunId,
-        parentNodeRunId: row.parentNodeRunId,
-        shardKey: row.shardKey,
-      },
-    })),
+        expectedRevision: 0,
+        generationSeq: 0,
+        cause: 'legacy-materialization',
+        run: {
+          id: row.id,
+          taskId: row.taskId,
+          slot,
+          containerRunId: row.containerRunId,
+          parentNodeRunId: row.parentNodeRunId,
+          shardKey: row.shardKey,
+        },
+      })
+      return [encodeCanonicalRunSlot(revision.slot), revision.selectedRunId]
+    }),
   )
-  return new Map(state.map((entry) => [encodeCanonicalRunSlot(entry.slot), entry.selectedRunId]))
 }
 
 function seedFacts(
@@ -250,21 +251,16 @@ describeEachProvider(
               expect(selections.get(key)).not.toBe(oldCurrent)
               repoPrepExceptions++
               const chosen = members.find(({ row }) => row.id === oldCurrent)!
-              const initialized = applySelectionChanges(
-                [],
-                [
-                  {
-                    kind: 'select',
-                    taskId: history.taskId,
-                    slot: chosen.slot,
-                    expectedRevision: 0,
-                    generationSeq: 0,
-                    cause: 'legacy-oracle-selection',
-                    run: { ...chosen.row, slot: chosen.slot },
-                  },
-                ],
-              )
-              expect(initialized[0]!.selectedRunId).toBe(oldCurrent)
+              const initialized = selectionRevision({
+                kind: 'select',
+                taskId: history.taskId,
+                slot: chosen.slot,
+                expectedRevision: 0,
+                generationSeq: 0,
+                cause: 'legacy-oracle-selection',
+                run: { ...chosen.row, slot: chosen.slot },
+              })
+              expect(initialized.selectedRunId).toBe(oldCurrent)
             } else expect(selections.get(key)).toBe(oldCurrent)
             const ordered = [...members].sort((a, b) => compareRunSequence(a.row, b.row))
             expect((await exactHistory()).map((row) => row.id)).toEqual(

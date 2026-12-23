@@ -108,7 +108,6 @@ const PLACED: Readonly<Record<string, readonly string[]>> = {
   ],
   [ASSEMBLY]: [
     'TaskRouteOperationsDependencies',
-    'composeTaskRouteCommandReads',
     'composeTaskRouteCommandStore',
     'composeTaskRouteOperations',
   ],
@@ -124,10 +123,8 @@ const ADAPTER_EXPORTS = [
   'createTaskRouteReads',
   'listItems',
   'loadTask',
-  'loadTaskProjection',
   'nodeRunEventsPage',
   'nodeRunStdoutTail',
-  'taskListItemsProjection',
   'taskListSummariesProjection',
 ]
 /** Unrelated task-execution declarations that share a placed name (they predate RFC-682), pinned one by one. */

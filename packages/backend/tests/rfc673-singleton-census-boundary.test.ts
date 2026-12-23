@@ -112,10 +112,10 @@ describe('RFC-673 ② 真实语料：platform 的 reset 钩子', () => {
       const hooks = platformResetHooks(units)
       // Witnesses: a registry hook, an RFC-546 exception and two hooks only the widened census sees.
       for (const witness of [
-        `${PLATFORM}http/routeRegistry.ts#resetRouteMetaRegistry`,
+        `${PLATFORM}http/routeRegistry.ts#restoreRouteMetaRegistryForTests`,
         `${PLATFORM}persistence/archive.ts#resetTarProbeForTests`,
         `${PLATFORM}health/recoveryCounters.ts#__resetRecoveryCountersForTest`,
-        `${PLATFORM}execution/local/win32Acl.ts#__resetUserSidCacheForTests`,
+        `${PLATFORM}workspace/local/gitVersion.ts#__setCachedGitCapabilitiesForTesting`,
       ])
         expect(hooks).toContain(witness)
       expect(resetHookFindings(hooks, mutableSingletons(units), ledger)).toEqual([])
@@ -148,7 +148,10 @@ describe('RFC-673 ② 负对照：reset 钩子规则', () => {
       `${PLATFORM}websocket/hub.ts`,
       'const seen = new Set<string>()\nexport function __resetHubForTests(): void { seen.clear() }',
     ),
-    sourceUnit(`${PLATFORM}http/routeRegistry.ts`, 'export function resetRouteMetaRegistry() {}'),
+    sourceUnit(
+      `${PLATFORM}http/routeRegistry.ts`,
+      'export function restoreRouteMetaRegistryForTests() {}',
+    ),
     sourceUnit(
       `${PLATFORM}fs/files.ts`,
       'export function writeMarkerForTest(path: string) { void path }',
@@ -162,7 +165,7 @@ describe('RFC-673 ② 负对照：reset 钩子规则', () => {
       `${STATE}#clearThingCacheForTests`,
       `${STATE}#resetOther`,
       `${PLATFORM}fs/files.ts#writeMarkerForTest`,
-      `${PLATFORM}http/routeRegistry.ts#resetRouteMetaRegistry`,
+      `${PLATFORM}http/routeRegistry.ts#restoreRouteMetaRegistryForTests`,
       `${PLATFORM}websocket/hub.ts#__resetHubForTests`,
     ])
   })

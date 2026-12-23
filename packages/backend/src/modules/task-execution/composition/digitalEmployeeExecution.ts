@@ -9,7 +9,6 @@ import { projectExecutionOutcome } from '../infrastructure/executionOutcome'
 import { composeReactionExecutionAdmissionParticipantInTx } from '../application/adapters/reaction-admission-adapter'
 import { composeReactionExecutionPortV1 } from '../application/adapters/reaction-execution-adapter'
 import { createDigitalEmployeeExecutionCore } from '../application/digitalEmployeeExecution'
-import type { DigitalEmployeeExecutionCore } from '../application/ports/digitalEmployeeExecutionCore'
 import type { DigitalEmployeeExecutionPorts } from '../application/ports/digitalEmployeeExecution'
 import type { ProgramToolSource } from '../application/ports/scriptFixture'
 import { readTaskResourceUsage } from '../application/taskResourceUsage'
@@ -18,13 +17,6 @@ import { createTaskExecutionOwnReadModels } from '../infrastructure/taskExecutio
 import { createTaskResourceLimitFacts } from '../infrastructure/taskResourceLimitFacts'
 import type { RootTaskLaunchKernel } from '../application/launch/rootTaskLaunch'
 import { launchDigitalEmployeeHost } from '../infrastructure/hostTaskLaunch'
-
-// RFC-415: the execution core and its pure helpers are task-execution application; these exports keep their callers.
-export {
-  buildDigitalEmployeeFixedPrompt,
-  buildDigitalEmployeePlanPrompt,
-  digitalEmployeeExecutionIsLive,
-} from '../application/digitalEmployeeExecution'
 
 /**
  * What the composition roots hand the digital employee execution: the core's read ports, plus the provider's root
@@ -59,13 +51,6 @@ function digitalEmployeeExecutionPorts(
     launchHost: (request) =>
       launchDigitalEmployeeHost({ resolveActor, resourceAuthorityFor, launch }, request),
   }
-}
-
-/** RFC-368 T7 —— typed 核心，供 `ReactionExecutionPortV1` 适配器经端口注入。 */
-export function composeDigitalEmployeeExecutionCore(
-  deps: DigitalEmployeeExecutionDependencies,
-): DigitalEmployeeExecutionCore {
-  return createDigitalEmployeeExecutionCore(digitalEmployeeExecutionPorts(deps))
 }
 
 type ReactionExecutionPortDependencies = Parameters<typeof composeReactionExecutionPortV1>[0]

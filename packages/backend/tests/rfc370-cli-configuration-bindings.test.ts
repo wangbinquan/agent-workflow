@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { configGetCommand, configSetCommand } from '@/cli/config-cli'
-import type { ApplicationConfigurationPersistencePort } from '@/modules/system-operations/composition/cliConfiguration'
+import type { ApplicationConfigurationPersistencePort } from '@/modules/system-operations/application/ports/applicationConfiguration'
 import { composeConfigCommandPersistence } from '@/bootstrap/commandBootstraps'
 import {
   mergeValidatedConfigurationPatch,

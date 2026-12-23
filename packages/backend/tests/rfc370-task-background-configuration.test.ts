@@ -20,7 +20,7 @@ import { createTaskExecutionPersistence } from '@/modules/task-execution/composi
 import type { TaskBackgroundConfigurationQuery } from '@/modules/task-execution/application/ports/taskBackgroundConfiguration'
 import type { TaskLifecycleAutoRepairPolicy } from '@/modules/task-execution/application/ports/taskLifecycleAutoRepairCommand'
 import { createFileTaskBackgroundConfigurationQuery } from '@/modules/task-execution/infrastructure/local/fileTaskBackgroundConfiguration'
-import { composeIdentityAccess } from '@/modules/identity-access/composition'
+import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import { composeScheduledTaskRunner } from '@/modules/integration/composition/scheduledTasks'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -61,7 +61,10 @@ function fixture(
     activeUsers: o2Ports(db).memberAdmission.activeUsers,
     recoveryEvents: o2Ports(db).recoveryEvents,
   }).recoveryAdministration
-  const identity = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
+  const identity = createIdentityAccessRuntime({
+    db,
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+  })
   const calls = {
     resumed: [] as Array<{ readonly maxPerWindow: number; readonly windowMs: number }>,
     repaired: [] as TaskLifecycleAutoRepairPolicy[],

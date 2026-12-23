@@ -2,8 +2,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-359 W1-T2c —— 任务可见性判定的**一份**实现，两个引擎共用。
 //
 // 此前 `sqliteTaskAuthorization.ts`（同步 DbTxSync 孪生）与 `postgresqlTaskAuthorization.ts`
-// 各一份，查询逐字相同。PostgreSQL 那份由本文件替代；SQLite 的同步孪生在其余 dbTxSync
-// 调用方迁完前保留（W4 pair-deletion）。
+// 各一份，查询逐字相同；两份都由本文件替代，已删除。
 //
 // RFC-676（RFC-294 S17 收门）：成员行归 collaboration。本文件保留可见性规则（`owner = 我 OR 成员`、
 // `tasks:read:all` 放行）并声明成员事实的类型；成员子查询与成员行读由 collaboration 构造、bootstrap

@@ -20,6 +20,7 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
+  migrateWorkflowDefinitionToLatest,
   serializeWorkflowDefinitionStorageV1,
   WorkflowDefinitionSchema,
   WORKFLOW_SCHEMA_VERSION,
@@ -34,12 +35,11 @@ import { getTask } from './helpers/taskDetailRead'
 import { ulid } from 'ulid'
 import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import {
-  getWorkflow,
-  migrateDefinitionToLatest,
   workflowDraftSnapshotOf,
   workflowSnapshotHashOf,
-} from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
+} from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createWorkflowsRealtimeTopic } from '../src/modules/resource-catalog/composition'
@@ -134,7 +134,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
         )
       )[0]
       expect(raw?.definition).toBe(
-        serializeWorkflowDefinitionStorageV1(migrateDefinitionToLatest(legacy)),
+        serializeWorkflowDefinitionStorageV1(migrateWorkflowDefinitionToLatest(legacy)),
       )
       expect(workflow.snapshotHash).toBe(workflowSnapshotHashOf(workflowDraftSnapshotOf(workflow)))
       expect(workflow.snapshotHash).toMatch(/^[0-9a-f]{64}$/)
@@ -241,7 +241,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
         )
       )[0]
       expect(raw?.definition).toBe(
-        serializeWorkflowDefinitionStorageV1(migrateDefinitionToLatest(legacy)),
+        serializeWorkflowDefinitionStorageV1(migrateWorkflowDefinitionToLatest(legacy)),
       )
 
       const afterHeal = await getWorkflow(db, id)

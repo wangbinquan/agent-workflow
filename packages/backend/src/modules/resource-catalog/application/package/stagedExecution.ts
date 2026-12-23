@@ -18,8 +18,8 @@ import {
   type ExportResourcePackage,
   type InspectResourcePackage,
 } from '../../public/types'
-import { type PackageResourceKind } from '../../domain/resourceKinds'
-import { PACKAGE_RESOURCE_KINDS } from '../../domain/resourceKinds'
+import type { BundleResourceType } from '@agent-workflow/shared'
+import { BUNDLE_RESOURCE_TYPES } from '@agent-workflow/shared'
 
 export interface ResourcePackageExportFence {
   readonly expectedVersion?: number
@@ -76,7 +76,7 @@ export interface ResourcePackageExecutionAdapter {
 export interface ResourcePackageTransport {
   findOwnedResourceIdsByName(
     actor: Actor,
-    input: Readonly<{ kind: PackageResourceKind; name: string }>,
+    input: Readonly<{ kind: BundleResourceType; name: string }>,
   ): Promise<readonly string[]>
   stageInspect(actor: Actor, bytes: Uint8Array): InspectResourcePackage
   stageApply(
@@ -108,7 +108,7 @@ export function createResourcePackageStagedExecution(deps: {
   const nextId = deps.id
   const staged = new Map<string, StagedResourcePackageInput>()
   const exports = new Map<string, Uint8Array>()
-  const packageKinds = new Set<PackageResourceKind>(PACKAGE_RESOURCE_KINDS)
+  const packageKinds = new Set<BundleResourceType>(BUNDLE_RESOURCE_TYPES)
 
   const stage = (input: StagedResourcePackageInput): string => {
     const handle = nextId()
@@ -145,7 +145,7 @@ export function createResourcePackageStagedExecution(deps: {
   const transport: ResourcePackageTransport = Object.freeze({
     findOwnedResourceIdsByName(
       actor: Actor,
-      input: Readonly<{ kind: PackageResourceKind; name: string }>,
+      input: Readonly<{ kind: BundleResourceType; name: string }>,
     ): Promise<readonly string[]> {
       return deps.resources.findOwnedIdsByName({
         kind: input.kind,

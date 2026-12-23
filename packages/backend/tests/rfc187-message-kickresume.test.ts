@@ -9,19 +9,18 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { isWorkgroupKickResumable } from '../src/modules/task-execution/inbound/http/workgroupTaskRoutes'
+import { isResumable } from '@/modules/task-execution/domain/workgroup/roomRules'
 
-describe('RFC-187 F2 — isWorkgroupKickResumable', () => {
+describe('RFC-187 F2 — isResumable', () => {
   test('awaiting_human and interrupted are resumable (message/delivery/patch re-drive)', () => {
-    expect(isWorkgroupKickResumable('awaiting_human')).toBe(true)
-    expect(isWorkgroupKickResumable('interrupted')).toBe(true)
+    expect(isResumable('awaiting_human')).toBe(true)
+    expect(isResumable('interrupted')).toBe(true)
   })
 
   test('running and terminal states are NOT kicked (no double-drive / no revive of a dead task)', () => {
     for (const s of ['running', 'pending', 'done', 'failed', 'canceled', 'awaiting_review']) {
-      expect(isWorkgroupKickResumable(s)).toBe(false)
+      expect(isResumable(s)).toBe(false)
     }
-    expect(isWorkgroupKickResumable(undefined)).toBe(false)
   })
 })
 
@@ -41,7 +40,7 @@ describe('RFC-187 F2 — source lock (all gated kick sites use the resumable gat
   test('the message/delivery/patch sites gate on the resumable predicate, not awaiting_human alone', () => {
     // 旧的「只认 awaiting_human」判据必须已经消失。
     expect(SRC).not.toMatch(/status === 'awaiting_human'\)\s*(kickResume|continueTask)/)
-    // 判据本身与 `isWorkgroupKickResumable` 同形：两个可恢复态，其余一律不驱动。
+    // 判据本身就是上面那个 `isResumable`：两个可恢复态，其余一律不驱动。
     expect(SRC).toContain("status === 'awaiting_human' || status === 'interrupted'")
     // 判据只写在 `wake` 里一处；三条房间路径（发言 / 交付 / 改配置）和「人都走了」的补驱动都经它。
     const count = (text: string): number => SRC.split(text).length - 1

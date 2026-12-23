@@ -36,8 +36,7 @@ import {
 import { RESOURCE_ACL_REVALIDATION } from '../src/modules/resource-catalog/composition/resourceAcl'
 import { TASK_MEMBERS_REVALIDATION } from '../src/modules/collaboration/composition'
 import type { WsConnectionData, WsCredential } from '../src/platform/websocket/registry'
-import type { RealtimeChannelParams } from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
-import { testSpecOf } from './helpers/realtimeWebSocketChannels'
+import { testSpecOf, type RealtimeChannelParams } from './helpers/realtimeWebSocketChannels'
 import type { Actor } from './helpers/auth/actor'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import {

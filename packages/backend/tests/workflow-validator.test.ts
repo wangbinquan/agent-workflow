@@ -6,10 +6,7 @@
 
 import type { Agent, Skill, WorkflowDefinition } from '@agent-workflow/shared'
 import { describe, expect, test } from 'bun:test'
-import {
-  extractTemplateVars,
-  validateWorkflowDef,
-} from '../src/modules/resource-catalog/domain/workflowValidator'
+import { validateWorkflowDef } from '../src/modules/resource-catalog/domain/workflowValidator'
 
 // RFC-223 (PR-1): agent refs are stored BY ID. This helper takes skill /
 // dependsOn NAMES and maps them to the `skill-<name>` / `agent-<name>` id
@@ -481,6 +478,28 @@ describe('rule 5: prompt template', () => {
     expect(codes).toContain('prompt-template-unresolved')
   })
 
+  function promptIssues(promptTemplate: string) {
+    const def = makeDef({
+      nodes: [{ id: 'a1', kind: 'agent-single', agentName: 'coder', promptTemplate }],
+    })
+    return validateWorkflowDef(def, {
+      agents: [agent('coder', ['result'])],
+      skills: [],
+    }).issues.filter((issue) => issue.code.startsWith('prompt-template-'))
+  }
+
+  test('extracts unique {{name}} tokens with optional whitespace', () => {
+    expect(promptIssues('a {{x}} b {{ y }} c {{x}}').map((issue) => issue.message)).toEqual(
+      ['x', 'y'].map(
+        (name) => `node 'a1' prompt references {{${name}}} but has no matching inbound port`,
+      ),
+    )
+  })
+
+  test('ignores malformed braces', () => {
+    expect(promptIssues('{}{x}}{{{}')).toEqual([])
+  })
+
   // RFC-060 PR-E: agent-multi removed; the sourcePort-as-template-var case
   // is no longer applicable. wrapper-fanout puts the shard value into the
   // inner node's inbound port via a boundary-input edge, so the standard
@@ -820,19 +839,5 @@ describe('rule 4b: review node (RFC-005)', () => {
       .map((i) => i.code)
     expect(codes).not.toContain('edge-source-port-missing')
     expect(codes).not.toContain('binding-port-missing')
-  })
-})
-
-// ---------------------------------------------------------------------------
-// extractTemplateVars unit
-// ---------------------------------------------------------------------------
-
-describe('extractTemplateVars', () => {
-  test('extracts unique {{name}} tokens with optional whitespace', () => {
-    expect(extractTemplateVars('a {{x}} b {{ y }} c {{x}}')).toEqual(['x', 'y'])
-  })
-
-  test('ignores malformed braces', () => {
-    expect(extractTemplateVars('{}{x}}{{{}')).toEqual([])
   })
 })
