@@ -29,6 +29,7 @@ import { restoreSkillVersion } from '@/modules/resource-catalog/infrastructure/l
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeStandaloneSkillVersionCommitParticipantFactory } from './helpers/resourceCatalog'
+import { rejectionOf } from './helpers/rejectionOf'
 
 const enc = (text: string) => new TextEncoder().encode(text)
 const dec = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
@@ -197,14 +198,16 @@ describeEachProvider('RFC-370 §10 V20 skill tree versions', (harness) => {
           },
           hooks,
         )
-      await expect(
-        stale(() => ({
-          before: () => {
-            throw new ConflictError('fusion-not-applying', 'checked first')
-          },
-        })),
-      ).rejects.toMatchObject({ code: 'fusion-not-applying' })
-      await expect(stale()).rejects.toMatchObject({
+      expect(
+        await rejectionOf(
+          stale(() => ({
+            before: () => {
+              throw new ConflictError('fusion-not-applying', 'checked first')
+            },
+          })),
+        ),
+      ).toMatchObject({ code: 'fusion-not-applying' })
+      expect(await rejectionOf(stale())).toMatchObject({
         code: 'resource-operation-stale',
         message: 'fusion target skill changed; reload and retry',
       })

@@ -17,6 +17,7 @@ import { graphExecutionContractRegistrations } from '@/modules/development-autom
 import { graphEmployeeRuntimeCodec } from '@/modules/development-automation/application/graph-development/employeeCodec'
 import { describeEachProvider } from './helpers/eachProvider'
 import { employeeAutomationFixture } from './helpers/daemonEmployeeAutomationBundle'
+import { rejectionOf } from './helpers/rejectionOf'
 import { INTERPRETER_SPEC } from '@/platform/execution/local/scriptInterpreter'
 import { ensureDigitalEmployeeAgentTemplates } from '@/modules/development-automation/application/digitalEmployeeAgentTemplates'
 
@@ -130,7 +131,8 @@ describeEachProvider('RFC-396 registered graph resources and legacy compatibilit
         Promise.all([agents.get(GRAPH_REVIEW_IDS.designer), agents.get(GRAPH_REVIEW_IDS.clarifier)])
       const before = await installed()
       if (version === 'edited') {
-        await expect(f.employee.platformTools.load()).rejects.toThrow(
+        expect(await rejectionOf(f.employee.platformTools.load())).toHaveProperty(
+          'message',
           'graph-builtin-agent-content-conflict:' + GRAPH_REVIEW_IDS.designer,
         )
       } else {

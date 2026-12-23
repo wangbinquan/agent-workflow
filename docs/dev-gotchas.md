@@ -744,6 +744,13 @@ RFC-717 的池同步让共享单元重新分组，`rfc370-m3-event-inbox` 先在
 集中复验按导入面取了 821 个受影响文件，`tests/rfc370-v9-sqlite-root-selections.test.ts` 红——它用只带 `provider` 的假运行时断言“打开数据库是部署检查之后的第一个效果”，不在门的清单里。
 并入门的补丁之后，按改动文件的导入面（`grep -l` 出 import 了它们的用例）复跑，再加全部守卫，不要只跑门报告里列的文件。
 
+## `await expect(promise).rejects` 会睡到下一个定时器到期：被等的代码用 `setImmediate` 让出时别这么写（2026-12-23 实撞）
+
+- **症状**：一条只读写几次内存库的用例，单跑也要 5～7 秒，压着默认 5 秒的时限时红时绿；兄弟用例不到 0.1 秒，被测代码本身 25 毫秒。
+- **原因**：Bun 1.4.3 的 `expect(promise).rejects` / `.resolves` 在嵌套的事件循环里等。被等的代码用 `setImmediate` 让出过（每笔 SQLite 事务都会），这个循环就要睡到下一个活着的定时器到期才醒，常常正好是用例自己的时限。
+  最小复现：一个 0.7 秒的 `setInterval` 加一两次 `setImmediate`，等了 0.7 秒；没有活着的定时器时不发作。
+- **做法**：先等出结果再断言：`expect(await rejectionOf(work)).toMatchObject(…)`（`packages/backend/tests/helpers/rejectionOf.ts`）。耗时刚好 5 秒左右的用例先怀疑这一条，不要加时限。
+
 ## 被墙钟上限或手动中断杀掉的 `bun test` 会留下孤儿子进程：负载异常时先查 PPID 为 1 的测试进程（2026-12-09 实撞）
 
 **现象**：本机集中验证时负载异常偏高，查出两个孤儿：`tests/fixtures/mock-mcp-stdio.ts hang`（PPID 1，已运行 6 天，一直占满一个核）与
