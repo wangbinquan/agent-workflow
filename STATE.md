@@ -48,6 +48,12 @@
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。
 - **本 RFC**：四线 12 项零防护降级优化全部交付——Track 1：`eachProvider` 共享 PG 批跑新鲜 `DatabaseHandleContext`、`pgIsolated` 工作窃取、16 GiB 内存重型非独占拆分、`transactionEffects`/`rfc629` 加速、`source-manifest` 进程内深冻结缓存、PG Gate 缓存与 `.github/frontend-test-timings.json`（915 份）自动闭环及 19 处前端防抖改造；Track 2：88 份 Migration V2/V3/626 共享 PG 批跑池、`release-upgrade-matrix` 负控并行与双 SQLite 模板缓存、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/26 份 `SQLITE_GIT_HTTP_BATCH_POOL_FILES` 收回 Core 隔离池；Track 3：E2E 门控节拍接线、`OS_CORE` 队首并发、4 份重型 spec 拆分与 `sharedBasicTest` 扩至 88 份（`a11y` 保持隔离）；Track 4：PG Gate 7 文件共享批跑、前端 `setup.ts` 跳首轮恢复与 25 份 `dom-isolated → dom-shared`（129→104）、`rfc630`/`rfc633` 热点瘦身。
 
+## 2026-12-23 RFC-733 W9-D 第一步：写清终态，`db/`、`config/` 归位，清掉没有生产读者的副本（RFC-294）（Draft；`design/RFC-733-end-state-and-top-level-folders/`）
+
+- **依据**（只读 subagent 的调研，八步都在 scratch 副本里实做、可在后来的提交上重放）：目标树之外还剩 `db/`、`config/`、`cli/` 与顶层几个文件，终态一直只有要求、没有定义；任务状态有两份写入实现，旧的一份只剩一个生产调用者，却有 13 个测试文件靠它。
+- **裁定**（design §0、§1）：顶层最终只有 `bootstrap/ cli/ main.ts modules/ platform/`；操作目录的 `compatibility` 改认作常驻形态；闲置导出只数真有代价的两类；守卫登记表加可核对的退役条件；测试伸进第二个模块的只减不增；`*Entry.ts` 保留、形状可查。本 RFC 只执行不需要再裁定的部分。
+- **下一步**：设计门（派生只读 subagent，只审功能）；实现在 RFC-732 落地后的 `main` 上重放。
+
 ## 2026-12-22 RFC-732 code-capability 兼容岛并入 development-automation（RFC-294 W4-E8 收口）（In Progress；`design/RFC-732-code-capability-merge/`）
 
 - **依据**（只读 subagent 的调研，HEAD `8b9c918c7`，整批搬迁在 scratch 副本里实做、两个引擎跑过用例）：代码能力模板与归档的代码历史仍在用，报告、表归属与操作 id 早已算在 development-automation 名下，余下的是物理目录与一处测试约定。
