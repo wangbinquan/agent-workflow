@@ -11,6 +11,7 @@ import {
   readFileSync,
   readdirSync,
   mkdirSync,
+  statSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -127,7 +128,7 @@ test('AF-D10 report and doctor follow the SQLite pointer even when configuration
     expect(existsSync(join(root, 'db.sqlite'))).toBeFalse()
   }))
 // RFC-734: one function of bootstrap opens, analyses and closes. An installation older than this program is the usual case for
-// the report (it is read before the upgrade), so it neither upgrades nor refuses it, and it leaves no open file behind.
+// the report (it is read before the upgrade), so it neither upgrades nor refuses it, and it closes what it opened.
 test('migration-report reads an installation one schema version behind, changes nothing and closes it', () =>
   withHome(async (root) => {
     const pointerPath = join(root, 'database-generation.json')
@@ -142,9 +143,14 @@ test('migration-report reads an installation one schema version behind, changes 
     })
     await prepared.runtime.close()
     const file = currentSqlitePath(pointerPath, join(root, 'db.sqlite'))
+    // SQLite's -wal and -shm are no trace of a change: on macOS they stay beside a closed database, on Linux until its last
+    // statement is collected. Changes that did not reach the file yet would be in the -wal.
     const state = () => ({
-      files: readdirSync(dirname(file)).sort(),
+      files: readdirSync(dirname(file))
+        .filter((name) => !/-(?:wal|shm)$/.test(name))
+        .sort(),
       content: createHash('sha256').update(readFileSync(file)).digest('hex'),
+      changesInWal: existsSync(`${file}-wal`) ? statSync(`${file}-wal`).size : 0,
     })
     const before = state()
     const head = persistenceHead()
@@ -153,7 +159,6 @@ test('migration-report reads an installation one schema version behind, changes 
       head: () => successor,
       history: () => [head, successor],
     }))
-    // The files do not tell: SQLite may keep its -wal and -shm beside a closed database.
     const closed: string[] = []
     const close = Database.prototype.close
     const closing = spyOn(Database.prototype, 'close').mockImplementation(function (
