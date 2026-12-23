@@ -8,10 +8,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runManagedProcess } from '../src/platform/execution/local/managedProcess'
 import {
+  MANAGED_PROCESS_LAUNCHER_SUBCOMMAND,
   MANAGED_PROCESS_LAUNCH_NONCE_ENV,
+  MANAGED_PROCESS_LAUNCH_NONCE_FLAG,
   MANAGED_PROCESS_LAUNCH_OUTPUT_PREFIX,
   MANAGED_PROCESS_LAUNCH_READY_PREFIX,
+  MANAGED_PROCESS_TARGET_SEPARATOR,
 } from '../src/platform/execution/local/managedProcessLauncher'
+import {
+  isProcessAlive,
+  killProcessTree,
+  killStaleRunProcessTree,
+} from '../src/platform/execution/local/process'
 
 const roots: string[] = []
 const compiledTarget = process.env.AW_RFC328_COMPILED_TARGET ?? ''
@@ -96,6 +104,67 @@ describe('RFC-328 managed-process pre-activation launcher', () => {
     expect(result.spawnError).toContain('receipt-db-failed')
     expect(existsSync(marker)).toBe(false)
   })
+
+  // The daemon can be killed after it gave the go-ahead and before the launcher is up. The launcher then wrote its
+  // readiness into a pipe nobody reads, ended on the error and left the target alone: the next daemon found the recorded
+  // process gone, called the run interrupted and let a resume work beside the live one. Started as the binary starts it
+  // (`main.ts`): the small entry of a source run outlives such an error by its pending top-level await.
+  test.skipIf(process.platform === 'win32')(
+    'the daemon is killed right after the go-ahead: the launcher stays, and its group can be ended through it',
+    async () => {
+      const root = fixtureRoot()
+      const started = join(root, 'target-pid')
+      const nonce = crypto.randomUUID()
+      const launcherArgv = [
+        process.execPath,
+        join(import.meta.dir, '../src/main.ts'),
+        MANAGED_PROCESS_LAUNCHER_SUBCOMMAND,
+        MANAGED_PROCESS_LAUNCH_NONCE_FLAG,
+        nonce,
+        MANAGED_PROCESS_TARGET_SEPARATOR,
+        process.execPath,
+        '-e',
+        `await Bun.write(${JSON.stringify(started)}, String(process.pid)); await Bun.sleep(60_000)`,
+      ]
+      const goAhead = JSON.stringify({ v: 1, launchNonce: nonce, stdin: { mode: 'ignore' } })
+      const daemon = Bun.spawn({
+        cmd: [
+          process.execPath,
+          '-e',
+          `const launcher = Bun.spawn({ cmd: ${JSON.stringify(launcherArgv)},
+             stdin: 'pipe', stdout: 'pipe', stderr: 'pipe', detached: true })
+           launcher.stdin.write(${JSON.stringify(goAhead)})
+           await launcher.stdin.end()
+           require('node:fs').writeSync(1, String(launcher.pid))
+           process.kill(process.pid, 'SIGKILL')`,
+        ],
+        stdout: 'pipe',
+        stderr: 'inherit',
+      })
+      const launcherPid = Number(await new Response(daemon.stdout).text())
+      await daemon.exited
+      expect(launcherPid).toBeGreaterThan(0)
+      try {
+        const deadline = Date.now() + 60_000
+        while (!existsSync(started) && Date.now() < deadline) await Bun.sleep(20)
+        const targetPid = Number(readFileSync(started, 'utf8'))
+        // Time for the launcher to have reported the start; it must still be there afterwards.
+        await Bun.sleep(300)
+        expect(isProcessAlive(targetPid)).toBe(true)
+        expect(
+          await killStaleRunProcessTree({
+            pid: launcherPid,
+            startedAt: Date.now(),
+            spawnBinaryPath: process.execPath,
+            spawnLaunchNonce: nonce,
+          }),
+        ).toBe('killed')
+        expect(isProcessAlive(targetPid)).toBe(false)
+      } finally {
+        killProcessTree(launcherPid, 'SIGKILL')
+      }
+    },
+  )
 
   test('activation forwards task stdin byte-for-byte after receipt', async () => {
     const root = fixtureRoot()

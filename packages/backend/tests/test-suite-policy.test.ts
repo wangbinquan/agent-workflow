@@ -109,8 +109,9 @@ const ALLOWED_SKIP_COUNTS: Record<string, number> = {
   // Bun's detached `.cmd` pipe behaviour requires a real Windows kernel.
   'packages/backend/tests/rfc254-version-probe-cmd-wrapper.test.ts#skipIf': 1,
   // The activation-frame and compiled Bun target/output relay regressions require
-  // a real Windows kernel; the latter also requires a compiled artifact.
-  'packages/backend/tests/rfc328-process-preactivation.test.ts#skipIf': 2,
+  // a real Windows kernel; the latter also requires a compiled artifact. The third is POSIX only:
+  // a daemon killed by a signal, whose launcher keeps leading the target's process group.
+  'packages/backend/tests/rfc328-process-preactivation.test.ts#skipIf': 3,
   // RFC-625: GetProcessTimes/WaitForSingleObject need a real Windows kernel; windows-platform.yml
   // explicitly runs all four native cases in this suite. Its platform-neutral cases run everywhere.
   'packages/backend/tests/rfc625-daemon-process-identity.test.ts#skipIf': 1,

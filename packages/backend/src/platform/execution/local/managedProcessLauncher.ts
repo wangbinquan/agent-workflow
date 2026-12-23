@@ -304,7 +304,11 @@ function writeAllToFd(fd: number, bytes: Uint8Array): void {
 
 function writeTextToFd(fd: 1 | 2, text: string): void {
   if (process.platform !== 'win32') {
-    ;(fd === 1 ? process.stdout : process.stderr).write(text)
+    const stream = fd === 1 ? process.stdout : process.stderr
+    // The daemon may have been killed since it gave the go-ahead. A write error nobody listens to would end this process
+    // and leave the target without the group leader through which the next daemon ends it.
+    stream.once('error', () => {})
+    stream.write(text)
     return
   }
   writeAllToFd(fd, new TextEncoder().encode(text))
