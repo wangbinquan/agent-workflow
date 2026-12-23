@@ -1,6 +1,6 @@
 # RFC-719 platform 去业务词汇第二轮（第一步）：platform 侧与可判定的退出门（RFC-294 S21）
 
-- **状态**：Draft（2026-12-18）。调研完成（只读 subagent，origin/main `70348108`；读码与实测分开标注，SQLite）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
+- **状态**：Done（2026-12-18；实现 `85558fb97`，CI 修复 `ce945273f`）。Draft 时的记载：Draft（2026-12-18）。调研完成（只读 subagent，origin/main `70348108`；读码与实测分开标注，SQLite）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0，记录见 design §6）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S21（[review-2026-12-09](../RFC-294-backend-layered-target-architecture/review-2026-12-09.md) F41 / R28）。
   来源是 S18 各步 design §3 的余项：[RFC-670](../RFC-670-route-declared-operation-ids/proposal.md)（兼容 id、development-automation 的操作引用）、[RFC-671](../RFC-671-tasks-list-topic-websocket-exit/proposal.md)（撤销原因、员工案例受众）、

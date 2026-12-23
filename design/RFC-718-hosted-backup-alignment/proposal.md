@@ -1,6 +1,6 @@
 # RFC-718 托管备份与恢复对齐（RFC-294 W9-E 第四批，RFC-370 一线）
 
-- **状态**：Draft（2026-12-18）。调研与 RFC-717 同一轮（只读 subagent，origin/main `8bb0cc3fd`，两个引擎实测，报告 §3）；CrewStation 一侧的合同由本会话读 CrewStation 源码核对（design §1）。
+- **状态**：Done（2026-12-18；实现 `1a840ada5`）。Draft 时的记载：Draft（2026-12-18）。调研与 RFC-717 同一轮（只读 subagent，origin/main `8bb0cc3fd`，两个引擎实测，报告 §3）；CrewStation 一侧的合同由本会话读 CrewStation 源码核对（design §1）。
   用户 2026-12-18 成组批准本 RFC 的 (a)～(e)（proposal §4）；其余取舍按用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」由本会话裁定（design §0），可推翻。
   设计门在 RFC-717 落地之后跑过（2026-12-18，通过、无 blocking，应改已折入 design §0 / §3，记录见 design §5）；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §4.6 W9-E、§7.1 AC-17；[RFC-370](../RFC-370-crewstation-hosted-deployment/proposal.md)（托管部署）。

@@ -149,6 +149,7 @@ binding`），**HEAD `712a0a6d7` 上同样失败**；自拼的 413 个文件的�
 ## 8. CI 与 AC-15 的证据（2026-12-16）
 
 - **CI**：exact SHA `b86b5040` 的主 CI run 49804775764（完整档）第 1 次尝试**红**——26 个作业通过（后端四分片、迁移八分片、真实 PostgreSQL、前端两分片、lint / 类型检查 / 格式、静态检查、ubuntu 与 windows 的二进制构建、Playwright e2e ubuntu 四分片与 windows 两分片）、3 个按档跳过、1 个取消：Playwright e2e（macos-latest 分片 1/1）没分到 runner（0 步、空 runner 名，13:12:45 排队、13:27:46 取消，整 15 分钟），`full-ci` 记为 abandoned，汇总作业 `CI required` 随之红。**不归本 RFC**：该作业没有执行任何步骤，属 `docs/audit-backlog.md` 环境性红格里“macOS 作业没分到 runner、0 步取消”一类（owner 未指定，RFC-294 review R31），已记入该条；未重跑、不以重跑转绿为据。同 SHA 的 windows-platform run 49804775803 与推送触发的 maintenance-soak-nightly run 49804775699 通过。**后继证据**（不是本提交的 CI，按 CLAUDE.md 标明）：`43616370`（`b86b5040` 的子提交，只改 5 个测试与账本文件，生产代码与本 RFC 的测试逐字保留）的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过，macOS e2e 在内。
+- **macOS 夜跑**（2026-12-22 补记，RFC-294 review-2026-12-22 F59）：守卫 `rfc711-task-execution-runtime-instance-boundary` 的两条负对照在分到机器的 5 次夜跑里 4 次超过 60 秒上限（26～155 秒）——每条负对照都把整份语料重走一遍；修复见 RFC-294 plan §5。
 - **AC-15**（RFC-294 plan §7.1）：
   - 同范围共享与隔离：一个应用的评论（HTTP）、决定、取消、驱动接管与引擎的终态取消（真实 bash 驱动被停）都在该应用的队列里排，另一个应用同一任务 id 上的同样入口不受影响；心跳按应用各刷各的属主行，围栏只中止
     本应用的驱动；一个配置交给两个应用（同一 home）时同一哈希只装一次，两个配置两个 home 各装一次（`rfc711-task-execution-runtime-two-applications`，两个引擎，推送跑 SQLite 半边、夜间跑 PostgreSQL 半边）。经真实

@@ -93,8 +93,9 @@ packages/backend/src/
 └── bootstrap/                  # 唯一模块工厂图、provider 与部署 profile 选择、生命周期程序、各薄入口根
 ```
 
-- **composition 的含义**：`composition.ts` 与 `composition/required-ports.ts` 是仅有的装配文件。`composition/` 下其余文件
-  一律视为待归位的实现，按内容迁往 engine / application / domain / infrastructure；新代码不得再放进去（proposal C1）。
+- **composition 的含义**：`composition.ts`、`composition/required-ports.ts` 与 `composition/` 下其余文件都是供 bootstrap 取用的装配面，
+  只允许构造与注入（§3.2 第 8 条），由“composition 内实现 = 0”的门计数；实现按内容落在 engine / application / domain / infrastructure（proposal C1）。
+  （2026-12-22 就地修订，review-2026-12-22 F66、R56：原文“其余文件一律视为待归位的实现，……新代码不得再放进去” → 本句。理由：S10 之后那里已没有实现，余下的是装配，原句与 §3.2 第 8 条冲突。）
   `public/*` 不得 re-export composition 内部实现；infrastructure 不得 import 本模块或他模块的 composition。
 - **infrastructure 的含义**（2026-11-09 增补）：infrastructure 文件实现 application / engine 声明的端口——持久化仓储与查询
   projection、持久化写入协议（CAS、转移表、同事务事件，例如 §12 所说的任务生命周期写入序列）、部署 profile 适配器、外部 effect。
@@ -105,7 +106,8 @@ packages/backend/src/
   `inbound/` 或 `adapters/inbound` 的薄绑定；`util/` 中的通用原语归 `platform/`，`util/git` 归 source-control 的 infrastructure
   并恢复为叶子；`auth/` 归 identity-access；`server.ts`、`cli/start.ts`、`cli/postgresqlDaemonApplication.ts` 中的装配收进
   `bootstrap/` 的工厂图，入口文件只剩参数解析与 profile 选择；`db/schema.ts` 目标上按 context 拆分 schema contribution，
-  迁移编号与 schema admission 仍由 `platform/persistence` 统一。
+  迁移编号与 schema admission 仍由 `platform/persistence` 统一。（2026-12-22 补注：`services/`、`routes/`、`util/`、`auth/`、`ws/`、`mcp/` 与点名的两个 `cli/` 装配文件、`db/schema.ts` 都已删除；
+  `db/`、`config/`、`cli/` 与顶层入口的终态由 W9-D 第一步定，见 plan §4.6。）
 - **不建垃圾桶**：不建 `common/`、`misc/`、`helpers/`；共享物必须有 owner 与 consumer。
 - `modules/code-capability/` 不是目标 context，是待吸收的兼容岛（§8）。
 
@@ -283,7 +285,7 @@ RFC-400 进一步把 collaboration → task-execution 的 17 个内部文件对�
 其余 type-only 越 DAG offered 边与跨 context 内部文件对仍作为 S5/S6 待清偿债；本表与生成器常量是唯一的目标边集。
 2026-11-09：S5 / S6 已关闭，余下 43 个内部文件对与 55 对 type-only 越 DAG 边重新指定 owner——task-execution → runtime-management
 的 18 对随运行时驱动一族（plan §4.7），指向 source-control 的 5 对随 W5，其余与全部越 DAG 边归 plan S9。
-2026-12-13 补注：W5 仍须处理 `source-control/application/ports/workspaceMaintenance.ts` 对 task-execution 终态维护类型的依赖。
+2026-12-13 补注：W5 仍须处理 `source-control/application/ports/workspaceMaintenance.ts` 对 task-execution 终态维护类型的依赖。（2026-12-18 由 RFC-724 了结，越 DAG 边归零。）
 值依赖无环与类型合同归位分别核验。
 
 ### 3.2 受控 public entrypoints
@@ -619,7 +621,8 @@ RFC-310 的 development effect journal 是领域恢复，不计作 AtomicApply �
 - **integration**：webhook / schedule / code-host / adapter connection；WebhookTrigger 与 Event Center 的 EventResponseRule 只共享
   授权词汇，不合并 aggregate。`services/developmentDeliveryDeps.ts` 一类跨域翻译迁为 integration 的 provider adapter。
 - **source-control**：repo / cache / group / worktree / submodule / publication / credential 与工作区 GC 策略；`util/git` 迁为本域
-  infrastructure 叶子；对外只给 opaque `WorkspaceRef` 一类引用，不暴露绝对路径。
+  infrastructure 叶子；对外只给 opaque `WorkspaceRef` 一类引用，不暴露绝对路径。（2026-12-22 补注，review-2026-12-22 F61、R51，同样适用于 §3.4 该行的“绝对路径”：以品牌类型达成——引用只由
+  source-control 与守卫点名的文件铸造，运行时的值不变，消费方仍可把它当字符串读；仍为裸字符串的成员与余项见 plan §4.3。）
 - **runtime-management**：profile / probe / diagnostic 与 runtime 选择（RFC-360 已落）。
 - **run-observability**：按 RFC-371 v2 形态保持：一次调用一行、按需聚合；它消费的任务事实端口作为 required 端口登记。
 - **workspace-insight**：从 `services/structuralDiff/`、`services/codeIntel/`、`services/changeNarrative.ts` 抽成模块，并接管
@@ -847,7 +850,7 @@ RFC-376 阶段 B 将治理切换为硬结构门、文件内双向精确例外与
 
 ## 14. 架构不变量与终局判据
 
-当前值见最近一次 dated review（最近为 [2026-12-16](./review-2026-12-16.md) §3）或按需报告（命令见 [status.md](./status.md)）；本表只保留“不变量 → 终局”。
+当前值见最近一次 dated review（最近为 [2026-12-22](./review-2026-12-22.md) §3）或按需报告（命令见 [status.md](./status.md)）；本表只保留“不变量 → 终局”。
 
 | 不变量                                                               | 终局                                            |
 | -------------------------------------------------------------------- | ----------------------------------------------- |

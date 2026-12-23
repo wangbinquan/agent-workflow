@@ -36,7 +36,7 @@
 ## 2026-12-13 RFC-294 运行时合同与关闭条件刷新（In Progress）
 
 - 按用户要求刷新 [总纲](design/RFC-294-backend-layered-target-architecture/proposal.md)。保留目标 DAG、18 个目标业务上下文和执行职责。D11 改为按生命周期实例与共享键唯一构造，D21～D24 补事务重放、副作用恢复、变更影响与治理边界。
-- [计划 §7～8](design/RFC-294-backend-layered-target-architecture/plan.md#7-验证栈) 分列结构与运行时证据。S17 已关闭，S15 恢复与维护待下次独立对账定段，S20 继续（RFC-697 Done、698 进行中、699 Draft）。本次仅文档，不计迁移完成或独立对账，不改变后继批准状态。
+- [计划 §7～8](design/RFC-294-backend-layered-target-architecture/plan.md#7-验证栈) 分列结构与运行时证据。S17 已关闭，S15 恢复与维护待下次独立对账定段，S20 继续（RFC-697 Done、698 进行中、699 Draft）。本次仅文档，不计迁移完成或独立对账，不改变后继批准状态。其后的进展见 2026-12-16、2026-12-22 两次对账。
 
 ## 2026-12-13 RFC-700 后 RFC-696 CI 三波零防护降级调度均衡、Nightly 加速与深度用例合并（Done；`f10db9cd3` / `3471faa7d` / `5094ea742` / `9fb52188b`；`design/RFC-700-ci-wave3-scheduling-nightly-and-consolidation/`）
 
@@ -47,6 +47,14 @@
 
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。
 - **本 RFC**：四线 12 项零防护降级优化全部交付——Track 1：`eachProvider` 共享 PG 批跑新鲜 `DatabaseHandleContext`、`pgIsolated` 工作窃取、16 GiB 内存重型非独占拆分、`transactionEffects`/`rfc629` 加速、`source-manifest` 进程内深冻结缓存、PG Gate 缓存与 `.github/frontend-test-timings.json`（915 份）自动闭环及 19 处前端防抖改造；Track 2：88 份 Migration V2/V3/626 共享 PG 批跑池、`release-upgrade-matrix` 负控并行与双 SQLite 模板缓存、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/26 份 `SQLITE_GIT_HTTP_BATCH_POOL_FILES` 收回 Core 隔离池；Track 3：E2E 门控节拍接线、`OS_CORE` 队首并发、4 份重型 spec 拆分与 `sharedBasicTest` 扩至 88 份（`a11y` 保持隔离）；Track 4：PG Gate 7 文件共享批跑、前端 `setup.ts` 跳首轮恢复与 25 份 `dom-isolated → dom-shared`（129→104）、`rfc630`/`rfc633` 热点瘦身。
+
+## 2026-12-22 RFC-294 独立对账（`design/RFC-294-backend-layered-target-architecture/review-2026-12-22.md`）
+
+- **到期与范围**：2026-12-16 对账分隔行之后的第 20 个后继 RFC-730 收口时到期，随即执行；源码基线 `0d3d1c834`。由一个没有实施被抽查后继的只读 subagent 起草（只给源码与问题），本会话抽核关键结论后落档；本文只改文档。范围：RFC-711～730（S20 收尾、提供方切换三批、W9-E、S21、W9-C2、W5、W4-E5 第一步）。
+- **结论**：20 个后继的退出门按源码与实测都成立，没有提交抬高门计数，越 DAG 的 offered 边到 0；design §14 的 23 行 22 行达标，未达的是减速带上限（RFC-653 的下限落后 3 个）。发现 F58～F68：AC-16 / AC-17 五行没有对照也没有 owner；两个后继的夜跑从落地起就红、没有登记；分片 2/4 的内存峰值由 RFC-710 的守卫稳定抬高 1.4～3.7 GB；W5 退出门的改写没有登记；两个守卫比标题窄；RFC-715 的修复只钉住一半；W9-D 的终态没有定义。
+- **裁定**（R48～R58，见该文 §0）：采纳，三处不同——AC-16 / AC-17 的证据不另立 RFC，直接以只加用例的提交补；RFC-653 的下限收紧到 654，但不改成“落后即红”；发布升级夜跑的 Windows 浅克隆来自 RFC-705，本会话不代改。进度从此只写在 RFC-294 plan 的 §1.2 与 §5。
+- **下一步**（plan §5）：只改测试的收紧（夜间两条红、两个守卫的负对照内存、两个偏窄的守卫、RFC-715 的两条用例、RFC-698 的断言、下限）→ RFC-732（W4-E8，code-capability 并入 development-automation；设计门可同时进行）→ AC-16 / AC-17 的证据（可穿插）→ W9-D 第一步 RFC-733 → 收口 RFC-734。下一次对账不晚于 2027-01-05。
+- **待用户**：RFC-731（W4-E5 第二步：可取消、可续的叙述作业）的七个产品默认值；发布升级夜跑的 Windows 浅克隆由谁修；R31——CI 环境性红格的 owner。
 
 ## 2026-12-16 RFC-294 独立对账（`design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md`）
 

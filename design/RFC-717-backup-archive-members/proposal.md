@@ -1,6 +1,6 @@
 # RFC-717 物理恢复第三批：归档成员归各 owner 参与方（RFC-294 W9-E）
 
-- **状态**：Draft（2026-12-18）。调研完成（只读 subagent，origin/main `8bb0cc3fd`；两个引擎上的真实运行与探针，读码与实测分开标注）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
+- **状态**：Done（2026-12-18；实现 `70348108`）。Draft 时的记载：Draft（2026-12-18）。调研完成（只读 subagent，origin/main `8bb0cc3fd`；两个引擎上的真实运行与探针，读码与实测分开标注）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   按授权记为已批准，取舍由本会话裁定（design §0），可推翻；§4 的能力影响清单已于 2026-12-18 呈用户逐项确认。设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §4.6 W9-E、§7.1 AC-17。前两批 [RFC-715](../RFC-715-restore-operation-protocol/proposal.md)（恢复）、[RFC-716](../RFC-716-backup-publication-protocol/proposal.md)（备份）已 Done；
   托管（RFC-370）的对齐项另立 RFC-718（用户 2026-12-18 已批准其一组变化）。
