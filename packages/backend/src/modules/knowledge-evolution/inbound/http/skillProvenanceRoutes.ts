@@ -11,10 +11,10 @@
 
 import type { Hono } from 'hono'
 
-import type { Actor } from '../application/ports/actor'
+import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 // RFC-353 T12：理由同 `fusionRoutes.ts`——自家 inbound 直接取 `application/`。
-import { bindSkillProvenanceDeps, getSkillProvenance } from '../application/skillProvenanceQuery'
+import { bindSkillProvenanceDeps, getSkillProvenance } from '../../application/skillProvenanceQuery'
 import type { FusedIntoSkillMemory } from '@/modules/memory/public/types'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 import type { SkillOperationContext } from '@/modules/resource-catalog/public/participants'

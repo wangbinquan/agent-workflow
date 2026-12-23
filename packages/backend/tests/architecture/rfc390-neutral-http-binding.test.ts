@@ -220,7 +220,7 @@ describe('RFC-390 neutral HTTP binding', () => {
     expect(calls(server.source, 'composeDatabaseMigrationModule')).toHaveLength(0)
     expect(server.text).toContain('operations: input.databaseMigration')
     const fusion = units.find(
-      (unit) => unit.path === PREFIX + 'modules/knowledge-evolution/inbound/fusionRoutes.ts',
+      (unit) => unit.path === PREFIX + 'modules/knowledge-evolution/inbound/http/fusionRoutes.ts',
     )!
     const contract = fusion.source.statements.find(
       (node) => ts.isInterfaceDeclaration(node) && node.name.text === 'FusionRouteDependencies',

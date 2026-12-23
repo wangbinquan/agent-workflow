@@ -431,7 +431,7 @@ describe('RFC-143 (E) PR-5 dedup 收尾（resolveOpencodeCmd 零份 + semver 单
     // RFC-588: the structural diff endpoints and their deep-config helper moved to workspace-insight's task binding,
     // which reads the settings through its own configuration shape (the assembly root passes the same query object).
     const insightRoute = SRC('modules/workspace-insight/inbound/http/taskWorkspaceInsightRoutes.ts')
-    const fusionsRoute = SRC('modules/knowledge-evolution/inbound/fusionRoutes.ts')
+    const fusionsRoute = SRC('modules/knowledge-evolution/inbound/http/fusionRoutes.ts')
     expect(tasksRoute).not.toContain('resolveOpencodeCmd')
     expect(insightRoute).not.toContain('resolveOpencodeCmd')
     expect(insightRoute).toMatch(

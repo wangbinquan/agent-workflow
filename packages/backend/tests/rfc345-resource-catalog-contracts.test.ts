@@ -557,7 +557,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const fusionRoute = readFileSync(
-      resolve(sourceRoot, 'modules/knowledge-evolution/inbound/fusionRoutes.ts'),
+      resolve(sourceRoot, 'modules/knowledge-evolution/inbound/http/fusionRoutes.ts'),
       'utf8',
     )
     // RFC-650: the gates live in runtime-management's channel table; the frame ctx in the platform registry.
@@ -652,7 +652,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const route = readFileSync(
-      resolve(sourceRoot, 'modules/intent/inbound/intentSessionRoutes.ts'),
+      resolve(sourceRoot, 'modules/intent/inbound/http/intentSessionRoutes.ts'),
       'utf8',
     )
     const composition = readFileSync(

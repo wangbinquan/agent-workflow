@@ -74,7 +74,7 @@ describe('RFC-553 —— 启动人经 public 类型与路由自有端口', () =>
   })
 
   test('融合路由的依赖有 directTaskInitiator，两处启动人都经它取，路由不再出现投影函数', () => {
-    const routes = read('modules/knowledge-evolution/inbound/fusionRoutes.ts')
+    const routes = read('modules/knowledge-evolution/inbound/http/fusionRoutes.ts')
     expect(routes).toContain('readonly directTaskInitiator: (actor: Actor) => DirectTaskInitiator')
     expect(routes.split('deps.directTaskInitiator(actor)').length - 1).toBe(2)
     expect(routes).not.toContain('directTaskInitiatorFromActorSource')

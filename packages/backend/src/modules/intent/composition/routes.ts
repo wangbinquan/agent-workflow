@@ -2,4 +2,4 @@
 export {
   mountIntentSessionRoutes,
   type IntentSessionRouteDependencies,
-} from '../inbound/intentSessionRoutes'
+} from '../inbound/http/intentSessionRoutes'

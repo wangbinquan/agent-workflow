@@ -17,7 +17,7 @@
 
 import { FusionStatusSchema, LaunchFusionSchema, RejectFusionSchema } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import type { Actor } from '../application/ports/actor'
+import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { DirectTaskInitiator } from '@/modules/task-execution/public/types'
 import { registerRoute } from '@/platform/http/routeRegistry'
@@ -30,20 +30,20 @@ import {
   createFusion,
   rejectFusion,
   type FusionDeps,
-} from '../application/fusionOrchestration'
+} from '../../application/fusionOrchestration'
 import {
   countVisibleAwaitingApprovalFusions,
   getVisibleFusion,
   listVisibleFusionSummaries,
   type FusionViewer,
-} from '../application/fusionViews'
+} from '../../application/fusionViews'
 import { hasResourceAclBypass } from '@/modules/resource-catalog/public/types'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 
-import type { FusionOperations } from '../application/ports/fusionOperations'
+import type { FusionOperations } from '../../application/ports/fusionOperations'
 import { FUSION_OPERATION_REFS } from './operationRefs'
 
 export interface FusionRouteDependencies {

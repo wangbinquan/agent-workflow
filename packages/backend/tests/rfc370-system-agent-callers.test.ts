@@ -20,7 +20,7 @@ import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/comp
 import {
   mountIntentSessionRoutes,
   type IntentSessionRouteDependencies,
-} from '@/modules/intent/inbound/intentSessionRoutes'
+} from '@/modules/intent/inbound/http/intentSessionRoutes'
 import { rowToDistillJob, runDistill } from '@/modules/memory/application/distill/memoryDistiller'
 import type {
   PreparedSystemAgentRunResult,

@@ -223,7 +223,7 @@ describe('RFC-472 —— 结构同形与依赖方向', () => {
       [],
     )
     const dispatcher = read('modules/intent/application/dispatcher.ts')
-    const routes = read('modules/intent/inbound/intentSessionRoutes.ts')
+    const routes = read('modules/intent/inbound/http/intentSessionRoutes.ts')
     for (const text of [dispatcher, routes]) {
       expect(text).not.toContain('identityAccess')
       expect(text).not.toContain('DirectAuthorityAdmissionRuntime')

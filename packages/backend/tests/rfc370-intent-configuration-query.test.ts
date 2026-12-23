@@ -14,7 +14,7 @@ import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/comp
 import {
   mountIntentSessionRoutes,
   type IntentSessionRouteDependencies,
-} from '@/modules/intent/inbound/intentSessionRoutes'
+} from '@/modules/intent/inbound/http/intentSessionRoutes'
 import { createIntentTurnActivity } from '@/modules/intent/application/turnEngine'
 import { createUser } from './helpers/userFixture'
 import { errorHandler } from '@/platform/http/errorResponse'

@@ -17,10 +17,10 @@
 // ③ moved, no forwarding: `revalidation.ts` declares no reason union and exports only the four mechanism types;
 //    `connections.ts` forwards no reason type; `RevocationReason` is declared nowhere; each owner's trigger label is
 //    spelled once, in its owner's composition, and every revocation call passes a trigger (bootstrap's exact calls);
-//    development-automation's routes, ref and tool and (since RFC-734) runtime-management's routes are in `inbound/`. A
-//    route, a route ref and an MCP tool are declared in a module's `inbound/` and nowhere else (RFC-734; until then the
-//    rule only looked below `infrastructure/`); what is registered without a declaration is the three places named below.
-//    No inbound file imports a composition (the graph-design routes' handle is an application port now — RFC-436's
+//    a route and a route ref are declared in a module's `inbound/http/`, an MCP tool in its `inbound/mcp/`, and nowhere
+//    else (RFC-734, which moved the last six files; until then the rule only looked below `infrastructure/`, which
+//    development-automation's had left with RFC-719); what is registered without a declaration is the three places named
+//    below. No inbound file imports a composition (the graph-design routes' handle is an application port now — RFC-436's
 //    prerequisite — and must stay one).
 // ④ operation id prefixes: every registered prefix is spelled only under its owner (`operationIdPrefixes.ts`); the
 //    identity oracle checks the composed catalog against the same registry at runtime.
@@ -455,13 +455,14 @@ function revocationCalls(units: readonly SourceUnit[]): string[] {
   return calls.sort()
 }
 
-const BINDING_CALLS = [
-  'registerRoute',
-  'registerOperationRoute',
-  'httpOperationRef',
-  'defineMcpTool',
-  'mcpToolsByName',
-]
+/** What declares a route, a route ref or an MCP tool, and the one folder of a module's `inbound/` each belongs to. */
+const BINDINGS: Readonly<Record<string, 'http' | 'mcp'>> = {
+  registerRoute: 'http',
+  registerOperationRoute: 'http',
+  httpOperationRef: 'http',
+  defineMcpTool: 'mcp',
+  mcpToolsByName: 'mcp',
+}
 /** The platform's files that define those functions, on top of one another. */
 const BINDING_MECHANISMS = new Set(
   ['http/operationRoute', 'http/routeRegistry', 'mcp/tools', 'operations/catalog'].map(
@@ -469,19 +470,21 @@ const BINDING_MECHANISMS = new Set(
   ),
 )
 
-/** Files outside a module's `inbound/` that declare a route, a route ref or an MCP tool. */
+/** Files that name one of those functions (a call, an alias, a member of a namespace) outside its folder. */
 function bindingsOutsideInbound(units: readonly SourceUnit[]): string[] {
   const found: string[] = []
   for (const unit of units) {
-    if (/^packages\/backend\/src\/modules\/[a-z0-9-]+\/inbound\//.test(unit.path)) continue
     if (BINDING_MECHANISMS.has(unit.path)) continue
+    const folder = /^packages\/backend\/src\/modules\/[a-z0-9-]+\/inbound\/(http|mcp)\//.exec(
+      unit.path,
+    )?.[1]
     const visit = (node: ts.Node): void => {
       if (
-        ts.isCallExpression(node) &&
-        ts.isIdentifier(node.expression) &&
-        BINDING_CALLS.includes(node.expression.text)
+        ts.isIdentifier(node) &&
+        Object.hasOwn(BINDINGS, node.text) &&
+        BINDINGS[node.text] !== folder
       )
-        found.push(`${unit.path}: ${node.expression.text}`)
+        found.push(`${unit.path}: ${node.text}`)
       node.forEachChild(visit)
     }
     visit(unit.source)
@@ -640,7 +643,7 @@ describe('RFC-719 ③ moved, no forwarding', () => {
     ])
   })
 
-  test('the two moved modules bind in inbound/; a route, a ref or a tool is declared in inbound/ and nowhere else', () => {
+  test('a route and a ref are declared in inbound/http/, a tool in inbound/mcp/, and nowhere else', () => {
     for (const file of [
       'development-automation/inbound/http/graphDesignRoutes.ts',
       'development-automation/inbound/http/operationRefs.ts',
@@ -829,10 +832,28 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
         ),
         fabricated('platform/http/health.ts', 'registerOperationRoute(a, b, c)\n'),
         fabricated('modules/memory/inbound/http/operationRefs.ts', 'httpOperationRef({})\n'),
+        fabricated('modules/memory/inbound/mcp/tools.ts', 'defineMcpTool({})\n'),
         fabricated('platform/http/routeRegistry.ts', 'registerRoute(a, b, c)\n'),
+        // Directly in inbound/ (where three modules' files stood until RFC-734), and in the other folder of it.
+        fabricated('modules/intent/inbound/intentSessionRoutes.ts', 'registerRoute(a, b, c)\n'),
+        fabricated('modules/intent/inbound/mcp/tools.ts', 'registerRoute(a, b, c)\n'),
+        fabricated('modules/intent/inbound/http/tools.ts', 'defineMcpTool({})\n'),
+        fabricated(
+          'bootstrap/alias.ts',
+          "import { registerRoute as declare } from '@/platform/http/routeRegistry'\ndeclare(a, b, c)\n",
+        ),
+        fabricated(
+          'bootstrap/namespace.ts',
+          "import * as registry from '@/platform/http/routeRegistry'\nregistry.registerRoute(a, b, c)\n",
+        ),
       ]),
     ).toEqual([
+      `${SRC}bootstrap/alias.ts: registerRoute`,
+      `${SRC}bootstrap/namespace.ts: registerRoute`,
       `${SRC}modules/development-automation/infrastructure/http/graphDesignRoutes.ts: registerRoute`,
+      `${SRC}modules/intent/inbound/http/tools.ts: defineMcpTool`,
+      `${SRC}modules/intent/inbound/intentSessionRoutes.ts: registerRoute`,
+      `${SRC}modules/intent/inbound/mcp/tools.ts: registerRoute`,
       `${SRC}modules/memory/infrastructure/mcp/tools.ts: defineMcpTool`,
       `${SRC}modules/runtime-management/composition/runtimeRoutes.ts: registerRoute`,
       `${SRC}modules/runtime-management/infrastructure/http/runtimeRoutes.ts: registerRoute`,

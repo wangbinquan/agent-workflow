@@ -34,7 +34,7 @@ const DAEMON_TOKEN = 'a'.repeat(64)
 // RFC-359 AC-6 —— 原来是**模块级** beforeEach/afterEach（对整文件生效，混两种引擎必错，
 // pre-flight 的 MODULE-LEVEL-HARNESS）+ 两个普通 describe。整段钩子上提进注册面。
 //
-// 关键判据：`runTurn` 是**逐请求**取的（`src/modules/intent/inbound/intentSessionRoutes.ts`
+// 关键判据：`runTurn` 是**逐请求**取的（`src/modules/intent/inbound/http/intentSessionRoutes.ts`
 // 在 `dispatchIntentTurn(...)` 入参里现取 `deps.runTurn`），**不是**装载期捕获。所以文件里
 // 那两处「换一套 stub 重建应用」可以直接塌成「换 `currentRunFn` 目标」——不必重开应用
 // （重开会换掉 app home，把用例中途写进去的东西一起丢掉）。

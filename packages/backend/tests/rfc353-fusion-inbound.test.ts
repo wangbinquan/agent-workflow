@@ -63,6 +63,7 @@ describe('RFC-353 T8 路由只 decode-call-map', () => {
       'modules',
       'knowledge-evolution',
       'inbound',
+      'http',
       'fusionRoutes.ts',
     ),
     'utf-8',

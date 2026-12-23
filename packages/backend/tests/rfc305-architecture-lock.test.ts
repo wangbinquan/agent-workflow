@@ -370,11 +370,11 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/intent/application/ports/platformInventorySources.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/intent/application/resourceCatalog.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/intent/composition/resourceCatalog.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/modules/intent/inbound/intentSessionRoutes.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/intent/inbound/http/intentSessionRoutes.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/knowledge-evolution/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       // RFC-552: the fusion persistence port (and the authority snapshot it takes) left knowledge-evolution's public.
       'packages/backend/src/modules/knowledge-evolution/application/ports/fusionPersistence.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/modules/knowledge-evolution/inbound/fusionRoutes.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/knowledge-evolution/inbound/http/fusionRoutes.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/memory/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/memory/application/ports/resourceScopeAccess.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/memory/composition.ts -> @/modules/identity-access/public/participants',

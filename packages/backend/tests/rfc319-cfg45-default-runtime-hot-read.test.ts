@@ -334,7 +334,7 @@ test('RFC-381 roots connect fusion adapters and routes to the same live session 
   const http = source('bootstrap/daemonHttpComposition.ts')
   expect(pg).toContain('tasks: taskExecutionProvider.fusion')
   expect(http).toContain('operations: fusionOperations')
-  expect(source('modules/knowledge-evolution/inbound/fusionRoutes.ts')).not.toContain(
+  expect(source('modules/knowledge-evolution/inbound/http/fusionRoutes.ts')).not.toContain(
     'launchConfiguration',
   )
   expect(bundle).toContain('const fresh = await taskLaunchConfiguration.start()')

@@ -57,7 +57,7 @@ import { mountClarifyRoutes } from '@/modules/collaboration/inbound/http/clarify
 import { mountTaskQuestionRoutes } from '@/modules/collaboration/inbound/http/taskQuestionRoutes'
 import { mountTaskClarifyDirectiveRoutes } from '@/modules/collaboration/inbound/http/taskClarifyDirectiveRoutes'
 import { mountWorkgroupTaskRoutes } from '@/modules/task-execution/inbound/http/workgroupTaskRoutes'
-import { mountFusionRoutes } from '@/modules/knowledge-evolution/inbound/fusionRoutes'
+import { mountFusionRoutes } from '@/modules/knowledge-evolution/inbound/http/fusionRoutes'
 import { mountRepoRoutes } from '@/modules/source-control/inbound/http/repoRoutes'
 import { mountCachedRepoRoutes } from '@/modules/source-control/inbound/http/cachedRepoRoutes'
 import { mountRepoGroupRoutes } from '@/modules/source-control/inbound/http/repoGroupRoutes'
@@ -77,7 +77,7 @@ const DIRECTIVES = 'modules/collaboration/inbound/http/taskClarifyDirectiveRoute
 // RFC-678: the workgroup task routes moved with the room into task-execution (ids unchanged then); RFC-719 gave their
 // ids task-execution's prefix.
 const WORKGROUP_TASKS = 'modules/task-execution/inbound/http/workgroupTaskRoutes.ts'
-const FUSIONS = 'modules/knowledge-evolution/inbound/fusionRoutes.ts'
+const FUSIONS = 'modules/knowledge-evolution/inbound/http/fusionRoutes.ts'
 const REPOS = 'modules/source-control/inbound/http/repoRoutes.ts'
 const CACHED_REPOS = 'modules/source-control/inbound/http/cachedRepoRoutes.ts'
 const REPO_GROUPS = 'modules/source-control/inbound/http/repoGroupRoutes.ts'
@@ -300,7 +300,7 @@ const REF_FILES = [
   'modules/collaboration/inbound/http/operationRefs.ts',
   'modules/development-automation/inbound/http/operationRefs.ts',
   'modules/integration/inbound/http/operationRefs.ts',
-  'modules/knowledge-evolution/inbound/operationRefs.ts',
+  'modules/knowledge-evolution/inbound/http/operationRefs.ts',
   'modules/memory/inbound/http/operationRefs.ts',
   'modules/resource-catalog/inbound/http/operationRefs.ts',
   'modules/source-control/inbound/http/operationRefs.ts',

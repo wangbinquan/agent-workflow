@@ -6,7 +6,7 @@
 import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'
 import { defineMcpTool, mcpToolsByName, unwrap } from '@/platform/mcp/tools'
-import { FUSION_OPERATION_REFS } from '../operationRefs'
+import { FUSION_OPERATION_REFS } from '../http/operationRefs'
 
 export const KNOWLEDGE_EVOLUTION_MCP_TOOLS = mcpToolsByName([
   // ---------------------------------------------------------------------------

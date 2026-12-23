@@ -36,7 +36,7 @@ import {
 } from '@agent-workflow/shared'
 import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'
-import type { Actor } from '../application/ports/actor'
+import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { Config } from '@agent-workflow/shared'

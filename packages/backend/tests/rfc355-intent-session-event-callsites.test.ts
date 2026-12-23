@@ -4,7 +4,7 @@
 // 为什么这条测试存在：`rfc355-intent-session-events-port.test.ts` 只锁了
 // port → broadcaster 那一跳（投影实现把事件原样播出去）。实现门第二路做了变异实验，
 // 把 intent 的**六个** `events.publish(...)` 调用点逐个删成 `void`——
-// `dispatcher.ts` 四处、`inbound/intentSessionRoutes.ts` 两处——**1122 条测试全绿**。
+// `dispatcher.ts` 四处、`inbound/http/intentSessionRoutes.ts` 两处——**1122 条测试全绿**。
 //
 // 也就是说「前端从此再也收不到任何会话推送」这个最大号的用户可见回归，当时没有任何
 // 东西挡得住；端口化在立项时写的理由（「广播第一次成为可断言的数据」）只兑现了一半。

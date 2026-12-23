@@ -474,10 +474,9 @@ describe('RFC-672 ③ —— bootstrap 汇总一次、按 HEAD 顺序；路由�
 /**
  * Each owner's `composition/mcp.ts` only re-exports from its own module: its MCP factories and kind data
  * (`'../inbound/mcp/…'`; RFC-719 moved development-automation's out of `infrastructure/`) and the operation refs the
- * composition root hands to composite tools and the API docs (`'../inbound/http/operationRefs'`, knowledge-evolution
- * `'../inbound/operationRefs'`). No import,
- * no local code, nothing from another module: a composition file that bound a tool itself, or took another owner's refs,
- * would bypass the bootstrap assembly.
+ * composition root hands to composite tools and the API docs (`'../inbound/http/operationRefs'`). No import, no local
+ * code, nothing from another module: a composition file that bound a tool itself, or took another owner's refs, would
+ * bypass the bootstrap assembly.
  */
 function compositionMcpProblems(units: ReadonlyArray<SourceUnit>): string[] {
   const problems: string[] = []
@@ -492,7 +491,7 @@ function compositionMcpProblems(units: ReadonlyArray<SourceUnit>): string[] {
           : null
       if (
         specifier === null ||
-        !/^\.\.\/inbound\/(?:mcp\/[^/]+|(?:http\/)?operationRefs)$/.test(specifier)
+        !/^\.\.\/inbound\/(?:mcp\/[^/]+|http\/operationRefs)$/.test(specifier)
       )
         problems.push(`${unit.path}: ${statement.getText(unit.source).split('\n')[0]}`)
     }

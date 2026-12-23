@@ -96,10 +96,10 @@ describe('RFC-301 task launch-origin architecture ratchets', () => {
 
   test('Fusion has one route-owned create/reject face and both map trusted actor source', () => {
     expect(Object.fromEntries(identifierCalls('createFusion'))).toEqual({
-      'modules/knowledge-evolution/inbound/fusionRoutes.ts': 1,
+      'modules/knowledge-evolution/inbound/http/fusionRoutes.ts': 1,
     })
     expect(Object.fromEntries(identifierCalls('rejectFusion'))).toEqual({
-      'modules/knowledge-evolution/inbound/fusionRoutes.ts': 1,
+      'modules/knowledge-evolution/inbound/http/fusionRoutes.ts': 1,
     })
     expect(Object.fromEntries(identifierCalls('directTaskInitiatorFromActorSource'))).toEqual({
       // RFC-553: the fusion routes take the initiator through their own port; bootstrap binds the same projection once.

@@ -48,7 +48,7 @@ describe('RFC-713 the long work runs inside the application work admission', () 
         /readonly work: ApplicationWork$/m,
       ],
       [
-        'modules/intent/inbound/intentSessionRoutes.ts',
+        'modules/intent/inbound/http/intentSessionRoutes.ts',
         'IntentSessionRouteDependencies',
         /readonly work: ApplicationWork$/m,
       ],
@@ -156,12 +156,12 @@ describe('RFC-713 the long work runs inside the application work admission', () 
 
   test('no Intent turn is fired outside the admission', () => {
     for (const path of [
-      'modules/intent/inbound/intentSessionRoutes.ts',
+      'modules/intent/inbound/http/intentSessionRoutes.ts',
       'modules/intent/application/dispatcher.ts',
     ]) {
       expect(detachedIntentTurns(read(path)), path).toEqual([])
     }
-    const routes = read('modules/intent/inbound/intentSessionRoutes.ts')
+    const routes = read('modules/intent/inbound/http/intentSessionRoutes.ts')
     expect(routes.match(/await fireTurn\(/g)?.length).toBe(10)
     expect(routes).toContain('return launchReservedIntentTurn(')
     const dispatcher = read('modules/intent/application/dispatcher.ts')

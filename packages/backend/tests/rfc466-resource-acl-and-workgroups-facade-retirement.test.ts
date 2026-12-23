@@ -123,7 +123,7 @@ describe('RFC-466 —— 原消费方改取 owner 的合同', () => {
     expect(read('modules/integration/application/developmentToolConnectionCatalog.ts')).toContain(
       "import { isVisibleToAudienceSnapshot } from '@/modules/resource-catalog/public/queries'",
     )
-    expect(read('modules/knowledge-evolution/inbound/fusionRoutes.ts')).toContain(
+    expect(read('modules/knowledge-evolution/inbound/http/fusionRoutes.ts')).toContain(
       "import { hasResourceAclBypass } from '@/modules/resource-catalog/public/types'",
     )
   })
@@ -202,7 +202,7 @@ describe('RFC-466 —— 失去模块外消费方的两个 public 符号收回',
     expect(canAuditIntentSessions({ permissions: new Set<Permission>() })).toBe(false)
     for (const file of [
       'modules/intent/application/session.ts',
-      'modules/intent/inbound/intentSessionRoutes.ts',
+      'modules/intent/inbound/http/intentSessionRoutes.ts',
     ])
       expect([file, read(file)]).toEqual([
         file,

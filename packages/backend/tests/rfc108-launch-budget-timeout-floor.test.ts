@@ -103,7 +103,7 @@ describe('RFC-108 T4 源码层接线断言（floor 覆盖全部 TaskContinuation
     expect(src('modules/knowledge-evolution/application/fusionOrchestration.ts')).toContain(
       'completionMode: deps.completionMode',
     )
-    expect(src('modules/knowledge-evolution/inbound/fusionRoutes.ts')).not.toContain(
+    expect(src('modules/knowledge-evolution/inbound/http/fusionRoutes.ts')).not.toContain(
       'resolveLaunchRuntimeConfig',
     )
   })

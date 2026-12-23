@@ -426,7 +426,7 @@ describe('RFC-339 WrapperRuntime cutover', () => {
       'packages/backend/src/modules/task-execution/inbound/http/agentTaskLaunchRoutes.ts',
       'packages/backend/src/modules/collaboration/inbound/http/clarifyRoutes.ts',
       'packages/backend/src/modules/development-automation/inbound/http/developmentMissionRoutes.ts',
-      'packages/backend/src/modules/knowledge-evolution/inbound/fusionRoutes.ts',
+      'packages/backend/src/modules/knowledge-evolution/inbound/http/fusionRoutes.ts',
       'packages/backend/src/modules/collaboration/inbound/http/reviewRoutes.ts',
       'packages/backend/src/modules/integration/inbound/http/scheduledTaskRoutes.ts',
       'packages/backend/src/modules/collaboration/inbound/http/taskQuestionRoutes.ts',
