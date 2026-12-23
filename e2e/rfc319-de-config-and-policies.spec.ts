@@ -86,7 +86,7 @@
 //   packages/backend/src/routes/capabilityTemplates.ts:179-200     copy
 //   packages/backend/src/routes/capabilityTemplates.ts:242-277     upstream/merge + scripts-forbidden
 //   packages/backend/src/services/capabilityTemplates.ts:376-411   copyTemplate：私有 + 记基线快照
-//   packages/backend/src/modules/development-automation/application/capability-templates/templateUpstreamStatus.ts:156-215  三方合并
+//   packages/backend/src/modules/development-automation/application/capability-templates/templateUpstreamStatus.ts:107-168  三方合并
 //
 // ## 执行模型
 //

@@ -17,7 +17,9 @@
    装配不变：ACL 身份、资源包 owner 与目录行都由 bootstrap 交给 resource-catalog。
 5. **守卫不丢牙齿**：靠目录名找到兼容岛的守卫改为找两个族与族外的单个文件。哪些文件算，只在 `tests/architecture/capabilityFamilies.ts` 定义一处，`rfc308`、`rfc349`、`rfc655` 与新守卫共用，并带下限（一个文件也找不到时要失败）；
    各写各的模式会漏掉单个文件（`migration/probes.ts` import source-control 时没有一处报）。`rfc655`（CC、integration、source-control 互不 import）不改就会“绿着、什么也不查”，因为 DA → source-control 是允许的边，通用的边守卫不再反对。
-   设计门植入 48 处违规：并入前抓得到的并入后都抓得到，除了变成同模块 import 的两处。新守卫：目录不回来、生产 import 不解析到它、不是模块的 owner 只有这两个标签、两个标签恰好是今天的表。
+   族目录在任何一层、任何深度都算，带族名的文件与 `infrastructure/migration/` 也算，族外名字中性的三个文件逐个列出并核对存在。
+   设计门植入 48 处违规：并入前抓得到的并入后都抓得到，除了变成同模块 import 的两处，以及 integration 取并入来的公开类型——integration → development-automation 是图上允许的边，DA 的公开合同（含并入的两个类型）它本来就可以用。
+   退役写者的棘轮（`rfc310-architecture-lock` 的 T104 / T105）原来按旧目录点名六个文件，改为在本模块里按名字拦；这份锁的 import 读取由正则改为语法树。新守卫：目录不回来、生产 import 不解析到它、不是模块的 owner 只有这两个标签、两个标签恰好是今天的表。
 6. **同一模块里的重复与没有读者的导出一并收掉**（对外不可见，§3）。
 7. **名字**：“代码能力”（RFC-304 的概念，`CODE_CAPABILITIES`、`CodeCapabilityId`）保留；只是模块名的改掉——`CodeCapabilityDemoSeed*` → `CapabilityTemplateDemoSeed*`、`CodeCapabilityCodeHostPorts` 与 `bootstrap/codeCapabilityCodeHost.ts` →
    `CodeHistoryCodeHostPorts` 与 `bootstrap/codeHistoryCodeHost.ts`。
@@ -42,7 +44,7 @@
 | inbound / composition | `http/capabilityTemplateRoutes`、`composition/capabilityTemplateOperations`、`capabilityTemplateDemoSeed` | `http/codeRoutes`、`composition/codeHistoryQueries`                                                                               | 并入 `composition.ts`、`composition/{mcp,schema}`、`http/operationRefs`、`public/types`；`composition/conversion` 新增                   |
 
 schema 文件名必须以 `Schema.ts` 结尾（持久化面守卫的模式），两个贡献在 `bootstrap/persistenceSchema.ts` 的次序不变（次序进契约摘要）。
-两处守卫只认名叫 `schema` 的文件（`rfc395-session-table-imports`、`tableOwnership.ts`），放宽到 `*Schema`，带负对照：不放宽，绕过 `tablesOf(db)` 直接 import 表对象就没有守卫拦——SQLite 用例全过，PostgreSQL 上每次写都失败。
+两处守卫只认名叫 `schema` 的文件（`rfc395-session-table-imports`、`tableOwnership.ts`），放宽到 `*Schema`，各带负对照；Windows 平台工作流按路径触发的两处清单同样补上 `*Schema.ts`：不放宽，绕过 `tablesOf(db)` 直接 import 表对象就没有守卫拦——SQLite 用例全过，PostgreSQL 上每次写都失败。
 
 ## 3. 清理（对外不可见）
 
@@ -59,7 +61,7 @@ schema 文件名必须以 `Schema.ts` 结尾（持久化面守卫的模式），
     它们仍证明四份冻结合同成立、索引与归档一致。
   - 留下：索引读者的 `rows` 与 `find`。它们没有生产读者，但那是 RFC-602 定的诊断面，去留要连同它们读的两张表一起定（那是契约改动），不在本 RFC。
 - **文档与账本**：删去 `docs/env-flags.md` 描述已删文件的 `AW_CWI_*` 一节；`commons-debt.json` 的 `DE-12` 已不成立（保留该行并写 `resolvedIn`，RFC-317 的清单要求 P3 行逐条对应；基线不变），`ACL-05` 换锚点；`guard-manifest.json` 加新守卫并把行数重算；提到兼容岛的十来处注释改写。
-- **关波**：架构报告里还记在 W4-E8 名下的 165 条改记 W9-D，同此前关闭的波。
+- **关波**：架构报告里还记在 W4-E8 名下的 168 条改记 W9-D（合并掉的文件少 4 条），同此前关闭的波。
 
 ## 4. 测试策略
 
@@ -87,3 +89,12 @@ W4-E8 收口：物理模块 19 → 18，全部是目标上下文；兼容岛在 
 - **用例**：提交二两个引擎 339 个文件 5,570 过、0 败；迁移层 295 个文件里 7 条 PostgreSQL 用例在忙的机器上超时，四个文件单独重跑 64 / 64；守卫 472 个文件 4,293 过、0 败。
 - **应修**：S1 两处守卫认不出改了名的 schema 文件（§2）；S2 兼容岛的文件集只能有一处定义（§0 第 5 条）；S3 `DE-12` 不能删行（§3）；S4 摘要与快照要有用例钉住（§3、§4）。
 - **没有守卫拦、并入前也没有的**：历史表在建索引之外被写、应用层 import 数据库客户端，不在本 RFC 扩大。
+
+## 8. 实现门（2026-12-23，只读 subagent，只审功能）
+
+结论：通过，没有阻断项；两条应修与五条小项都已折入。
+
+- **行为、数据与 schema**：并入前后没有差别。两个引擎各回答同样的 381 个请求（只差 `/api/docs/api` 里守护进程自己的端口），之后的表相同；生产二进制（SQLite）与旧 → 新 → 旧互相打开也相同；旧安装各自转换一次，表与回答相同；契约摘要、255 张表与次序逐位相同。
+- **用例**：36,318 → 36,316——删 10 条（只测已删代码）、加 8 条，其余保留或改名；植入重写部分的 17 处故障都被抓到。
+- **应修（两个守卫比并入前窄）**：退役写者的棘轮还按旧目录点名六个文件，在新目录里回来没人拦；族的定义只列了四种层，`composition/code-history/`、`inbound/http/code-history/` 与 `infrastructure/migration/` 里的新文件三个守卫都看不见，清空单个文件的名单也没有用例失败。修法见 §0 第 5 条，都带负对照。
+- **小项**：`tableOwnership.ts` 放宽的模式补负对照；Windows 工作流的触发路径；integration 取公开类型的例外写明；登记表里 `rfc310-architecture-lock` 的机制改为 `ast`；两处过期的数字与行号。

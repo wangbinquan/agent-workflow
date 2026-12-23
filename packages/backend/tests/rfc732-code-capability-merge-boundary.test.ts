@@ -5,11 +5,12 @@
 // ② A persistence owner is a label written into the schema contract, not a directory. Every owner outside `platform/` is a module,
 //    except the two labels that module left behind; both belong to development-automation.
 // ③ The two labels are closed: exactly the fourteen tables they had at the merge. A new table takes the owner of its module.
+// ④ The definition the re-rooted guards share (`architecture/capabilityFamilies.ts`) covers the two families in every layer.
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { importEdges, packageSrcUnits, sourceUnit, targetModule } from './architecture/census'
-import { isCapabilityFamilyFile } from './architecture/capabilityFamilies'
+import { CAPABILITY_SINGLE_FILES, isCapabilityFamilyFile } from './architecture/capabilityFamilies'
 import { TARGET_PUBLIC_CONTEXTS } from './architecture/rfc294Target'
 import { tableOwnerContext } from './architecture/tableOwnership'
 
@@ -86,6 +87,34 @@ describe('RFC-732 — code-capability stays merged into development-automation',
     expect(
       probe("// from '@/modules/code-capability/domain/stageGraph'\nexport const a = 1\n"),
     ).toEqual([])
+  })
+
+  test('the shared definition covers both families in every layer, and every file it names exists', () => {
+    const paths = new Set(units.map((unit) => unit.path))
+    expect(CAPABILITY_SINGLE_FILES.filter((path) => !paths.has(path))).toEqual([])
+    const at = (rest: string) => `${MODULES}development-automation/${rest}`
+    const covered = [
+      'domain/capability-templates/stageGraph.ts',
+      'application/ports/code-history/codeRoundReads.ts',
+      // Folders and names neither family has today: a new file there belongs all the same.
+      'composition/code-history/exportQueries.ts',
+      'inbound/http/code-history/exportRoutes.ts',
+      'engine/capability-templates/runner.ts',
+      'infrastructure/crewstation/codeHistoryMirror.ts',
+      'infrastructure/persistence/capabilityTemplateSchema.ts',
+      'infrastructure/migration/historyProbes.ts',
+      // The single files: dropping one from the definition fails here.
+      'application/adapters/resource-catalog-adapter.ts',
+      'composition/conversion.ts',
+      'inbound/mcp/resourceKinds.ts',
+    ].map(at)
+    expect(covered.filter((path) => !isCapabilityFamilyFile(path))).toEqual([])
+    const foreign = [
+      ...['composition.ts', 'composition/schema.ts', 'public/types.ts'].map(at),
+      at('application/adapters/integration-adapter.ts'),
+      `${MODULES}integration/application/code-history/reader.ts`,
+    ]
+    expect(foreign.filter(isCapabilityFamilyFile)).toEqual([])
   })
 
   test('the only persistence owners that are not modules are the two labels, and both belong to development-automation', () => {

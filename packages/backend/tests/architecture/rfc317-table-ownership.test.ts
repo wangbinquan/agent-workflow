@@ -415,6 +415,9 @@ describe('RFC-395 II-a A7 全表负向控制', () => {
       "import * as persistence from '@/platform/persistence/sessionTables'; type Row = persistence.PersistenceTables['futureTaskSubjects']",
       'db.query.futureTaskSubjects.findMany()',
       "import * as schema from '@/db/schema'; use(schema['futureTaskSubjects'])",
+      // RFC-732：一个模块的表可以分在几个 `<名字>Schema.ts` 里，直接从那里取也要认得出来。
+      "import { futureTaskSubjects } from '../infrastructure/persistence/futureTaskSchema'; use(futureTaskSubjects)",
+      "import * as own from '@/modules/task-execution/infrastructure/persistence/futureTaskSchema'; use(own.futureTaskSubjects)",
       "import { tablesOf as tables } from '@/platform/persistence/sessionTables'; const { futureTaskSubjects: subject } = tables(db)",
       "import { tablesOf } from '@/platform/persistence/sessionTables'; const first = tablesOf(tx); const second = first; use(second.futureTaskSubjects)",
       "import { tablesOf } from '@/platform/persistence/sessionTables'; use(tablesOf(db)['futureTaskSubjects'])",

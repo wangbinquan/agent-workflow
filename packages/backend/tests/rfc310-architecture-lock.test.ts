@@ -15,11 +15,12 @@
 // 变异实证（2026-08-18，开发期手工做过一轮）：在 domain 下临时放一个
 // `import { Hono } from 'hono'` 文件 → 第 3 条红；在 services/ 下临时 import
 // composition.ts → 第 2 条红；public/ 下临时建 misc.ts → 第 1 条红。
+import { isCapabilityFamilyFile } from './architecture/capabilityFamilies'
 import { importEdges, sourceUnit } from './architecture/census'
 import { isSchemaDeclarationFile } from './architecture/schemaRoles'
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { basename, join, relative, resolve } from 'node:path'
 import { readTaskServiceSuccessors } from './helpers/taskServiceSuccessors'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
@@ -235,15 +236,30 @@ describe('rfc310 development-automation architecture lock', () => {
       'src/services/codeCapabilityGate.ts',
       'src/services/codeRoundLease.ts',
       'src/services/codeCiEventTarget.ts',
-      'src/modules/code-capability/application/stageEngine.ts',
-      'src/modules/code-capability/application/monitorLoop.ts',
-      'src/modules/code-capability/application/enableCommand.ts',
-      'src/modules/code-capability/application/launchRoundCommand.ts',
-      'src/modules/code-capability/infrastructure/gitAdapter.ts',
-      'src/modules/code-capability/infrastructure/codeHostAdapter.ts',
     ]
     const revived = retiredFiles.filter((rel) => existsSync(join(BACKEND_SRC, '..', rel)))
     expect(revived).toEqual([])
+    // RFC-732：兼容岛并入本模块之后，它的六个写者若回来，只会出现在这里（旧目录本身由 rfc732-code-capability-merge-boundary 拦）。
+    // 四个名字是那套运行时独有的，整个模块都不许有；`gitAdapter` 与 `codeHostAdapter` 太通用，只在并入的两个族里拦。
+    const revivedWriters = (paths: readonly string[]) =>
+      paths.filter((path) => {
+        const name = basename(path, '.ts')
+        return (
+          /^(?:stageEngine|monitorLoop|enableCommand|launchRoundCommand)$/.test(name) ||
+          (/^(?:gitAdapter|codeHostAdapter)$/.test(name) && isCapabilityFamilyFile(path))
+        )
+      })
+    const inModule = (path: string) => `packages/backend/src/modules/development-automation/${path}`
+    expect(revivedWriters(walk(MODULE_ROOT).map((file) => relative(REPO_ROOT, file)))).toEqual([])
+    const planted = [
+      'application/code-history/stageEngine.ts',
+      'application/monitorLoop.ts',
+      'application/capability-templates/enableCommand.ts',
+      'engine/launchRoundCommand.ts',
+      'infrastructure/code-history/gitAdapter.ts',
+      'infrastructure/capability-templates/codeHostAdapter.ts',
+    ].map(inModule)
+    expect(revivedWriters([...planted, inModule('infrastructure/gitAdapter.ts')])).toEqual(planted)
 
     const retiredModuleSpecifiers = retiredFiles.map((file) =>
       file.replace(/^src\//, '@/').replace(/\.ts$/, ''),
