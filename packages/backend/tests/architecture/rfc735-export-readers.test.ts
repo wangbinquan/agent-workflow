@@ -1,7 +1,7 @@
 // RFC-735 (RFC-733 design §1.3, §1.5) — every name a backend file exports has a reader.
 //
-// 991 exported names had none and 868 re-exports offered a second name nobody took. They cost reading time (which of two is the
-// real one?), and 553 of them were read by tests only: those tests proved a copy that the product never runs. A name goes when its
+// 990 exported names had none, and 868 re-exports offered a second name nobody took. They cost reading time (which of two is the
+// real one?), and 515 of the 990 were read by tests: those tests proved a copy that the product never runs. A name goes when its
 // last reader goes; what only a test needs belongs in `tests/helpers/`. The limits are in `architecture/counts.json`, measured by
 // the same function; this file names the offenders and proves that the function sees every form of reading.
 //
@@ -88,10 +88,10 @@ describe('RFC-735 what reads a name', () => {
       expect(found.unread.filter((id) => id.startsWith('modules/x/domain/a.ts'))).toEqual(idle)
       // The same from a script: a reader whose own exports are not judged.
       const script = sourceUnit(
-        'scripts/b.ts',
-        text.replaceAll("'./a'", `'../${SRC}modules/x/domain/a'`),
+        'packages/backend/scripts/b.ts',
+        text.replaceAll("'./a'", "'../src/modules/x/domain/a'"),
       )
-      if (!text.includes('@/')) expect(exportReaders([DECLARES], [script]).unread).toEqual(idle)
+      expect(exportReaders([DECLARES], [script]).unread).toEqual(idle)
     })
 
   test('a module handed on as a whole counts as read as a whole', () => {

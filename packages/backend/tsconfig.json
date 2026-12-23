@@ -9,5 +9,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*", "tests/**/*", "db/**/*"]
+  "include": ["src/**/*", "tests/**/*", "scripts/**/*", "db/**/*"]
 }

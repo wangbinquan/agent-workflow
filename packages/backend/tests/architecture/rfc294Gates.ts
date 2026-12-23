@@ -127,8 +127,11 @@ export function resolveImport(
   exports: Readonly<Record<string, string>> = {},
 ): string {
   let candidate: string
-  if (specifier.startsWith('@/')) candidate = `${from.split('/src/')[0]}/src/${specifier.slice(2)}`
-  else if (specifier.startsWith('.'))
+  if (specifier.startsWith('@/')) {
+    // The importer's own package, for its tests and scripts as well.
+    const home = from.includes('/src/') ? from.split('/src/')[0] : from.split('/', 2).join('/')
+    candidate = `${home}/src/${specifier.slice(2)}`
+  } else if (specifier.startsWith('.'))
     candidate = posix.normalize(posix.join(posix.dirname(from), specifier))
   else if (specifier === '@agent-workflow/shared') candidate = 'packages/shared/src/index'
   else if (specifier.startsWith('@agent-workflow/shared/'))

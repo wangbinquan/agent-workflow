@@ -23,7 +23,7 @@
 //   provisioning = auto   (so any IdP login auto-creates a local user)
 //   enabled      = on
 
-import { exportJWK, generateKeyPair, SignJWT, type JWK, type KeyLike } from 'jose'
+import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose'
 import { createHash } from 'node:crypto'
 
 const PORT = Number(getArg('--port') ?? '9001')
@@ -32,7 +32,7 @@ const CLIENT_ID = 'mock-client'
 const CLIENT_SECRET = 'mock-secret'
 
 interface KeyState {
-  privateKey: KeyLike
+  privateKey: CryptoKey
   publicJwk: JWK
   kid: string
 }
