@@ -151,6 +151,14 @@ async function writeDeleteSnapshot(
   }
 }
 
+/**
+ * A caller can spell a NUL, as `%00` in an address or `\u0000` in a tool's `id`. SQLite keeps it, PostgreSQL refuses the row, and
+ * moving the data from one to the other stops on it, so the record spells it the way an address does.
+ */
+function asRequested(value: string | undefined): string | null {
+  return value?.replaceAll('\u0000', '%00') ?? null
+}
+
 export function createTokenCallAuditParticipant(
   persistence: TokenCallAuditPersistence,
 ): TokenCallAuditParticipant {
@@ -166,9 +174,9 @@ export function createTokenCallAuditParticipant(
           channel: record.channel,
           toolName: record.toolName ?? null,
           method: record.method ?? null,
-          path: record.path ?? null,
+          path: asRequested(record.path),
           resourceKind: record.resourceKind ?? null,
-          resourceId: record.resourceId ?? null,
+          resourceId: asRequested(record.resourceId),
           statusCode: record.statusCode,
           snapshotFailed: false,
           createdAt: now,

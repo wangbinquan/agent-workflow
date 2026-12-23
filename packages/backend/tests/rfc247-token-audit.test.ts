@@ -155,6 +155,23 @@ describeEachProviderHttpApplication(
       // Structural, not just this payload: there is no body column to fill.
       expect(Object.keys(rows[0] ?? {})).not.toContain('body')
     })
+
+    // SQLite kept the decoded NUL, and one such row stopped a later move to PostgreSQL for good (`22021`); PostgreSQL refused
+    // the row, so there the call left no record at all.
+    test('an address that spells a NUL is recorded the way it was asked for', async () => {
+      const h = await harness(scope)
+      const res = await h.app.request('/api/agents/a%00b', {
+        headers: { Authorization: `Bearer ${h.patToken}` },
+      })
+      const rows = await eventuallyAtLeast(
+        () => h.audit.listForUser(h.userId),
+        1,
+        'the audit row of the odd address',
+      )
+      expect(rows.map((row) => [row.path, row.statusCode])).toEqual([
+        ['/api/agents/a%00b', res.status],
+      ])
+    })
   },
 )
 
@@ -198,6 +215,37 @@ describeEachProviderHttpApplication(
       // …and the transport request itself did NOT also produce a REST row: one
       // call should read as one thing in the log.
       expect(rows.some((r) => r.path === '/api/mcp')).toBe(false)
+    })
+
+    test('a NUL in the arguments a row names is recorded the way an address spells it', async () => {
+      const h = await harness(scope)
+      const res = await h.app.request('/api/mcp', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${h.patToken}`,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: {
+            name: 'resource_read',
+            arguments: { kind: 'agents', method: 'get', id: 'a\u0000b' },
+          },
+        }),
+      })
+      expect(res.status).toBe(200)
+      await res.text()
+      const rows = await eventually(
+        () => h.audit.listForUser(h.userId),
+        (found) => found.some((r) => r.channel === 'mcp'),
+        { what: 'the audit row of the odd argument' },
+      )
+      expect(
+        rows.filter((r) => r.channel === 'mcp').map((r) => [r.toolName, r.resourceId]),
+      ).toEqual([['resource_read', 'a%00b']])
     })
   },
 )
