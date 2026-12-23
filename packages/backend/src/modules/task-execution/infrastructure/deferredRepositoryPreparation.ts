@@ -4,7 +4,6 @@
 // 归 source-control）只经 consumer 自有的 `TaskRepositoryPreparationBinding`（bootstrap 装配），不取 source-control 的
 // composition 或内部。函数体除注明的 RFC-478 / RFC-725 改动外原样迁来。
 import {
-  DAEMON_SHUTDOWN_ABORT_REASON,
   REPO_PREP_NODE_ID,
   isDaemonInterruptionAbortReason,
   isRetryableGitFailure,
@@ -670,9 +669,10 @@ async function runDeferredRepoPreparation(args: {
     // **F4——准备行不能留在 running**。本分支此前只清物化产物就返回，那条合成行永远
     // 停在 running。同一函数的取消分支注释里已经写明理由（恢复扫描会把它当还在跑），
     // 这里漏了。状态跟着任务的真实归宿走：任务 interrupted ⇒ 行也 interrupted（保持
-    // 可重试）；其余（canceled / 被删）⇒ canceled。
+    // 可重试）；其余（canceled / 被删）⇒ canceled。守护进程一侧的打断（停机、会话暂停、会话关闭）
+    // 与上面 clone 失败的那个出口同一个判断：任务还没来得及改状态，行也必须保持可重试。
     const leftStatus =
-      (stillPending ?? '') === 'interrupted' || signal.reason === DAEMON_SHUTDOWN_ABORT_REASON
+      (stillPending ?? '') === 'interrupted' || isDaemonInterruptionAbortReason(signal.reason)
         ? 'interrupted'
         : 'canceled'
     try {

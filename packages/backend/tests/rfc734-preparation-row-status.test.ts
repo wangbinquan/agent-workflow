@@ -3,8 +3,13 @@
 // preparation that fails is in `rfc733-preparation-failure-keeps-status.test.ts`; here are the two other ways to end early.
 // Only source-text checks looked at the first one (`rfc287-t13-deferred-prep` F1 / F4): the preparation succeeds, but the
 // task has left meanwhile, so the folder is given back and the row must not stay `running`.
+// A session that is paused or closed (the database is exchanged) interrupts like a daemon that stops. The branch for a clone
+// that worked knew the stopping daemon alone and wrote `canceled`, which no retry accepts (`repo-prep-not-retryable`): the
+// task could only be deleted and started again.
 import {
   DAEMON_SHUTDOWN_ABORT_REASON,
+  PROVIDER_SESSION_CLOSE_ABORT_REASON,
+  PROVIDER_SESSION_PAUSE_ABORT_REASON,
   REPO_PREP_NODE_ID,
   TASK_STATUS,
   type TaskStatus,
@@ -146,6 +151,8 @@ describeEachProvider('RFC-734 the preparation row when the preparation ends earl
   for (const [who, reason, row] of [
     ['the user cancels', 'task-canceled', 'canceled'],
     ['the daemon stops', DAEMON_SHUTDOWN_ABORT_REASON, 'interrupted'],
+    ['the session is paused', PROVIDER_SESSION_PAUSE_ABORT_REASON, 'interrupted'],
+    ['the session is closed', PROVIDER_SESSION_CLOSE_ABORT_REASON, 'interrupted'],
   ] as const) {
     test(`${who} during a clone that worked: the row ends ${row}, the task's status is not touched`, async () => {
       expect(
