@@ -25,7 +25,6 @@ import {
   runScheduleNow as runScheduleNowService,
   updateScheduledTask as updateScheduledTaskService,
 } from '../../src/modules/integration/application/scheduledTasks'
-
 import type { IntegrationTriggerResourceAuthority } from '../../src/modules/integration/application/ports/scheduledTaskPersistence'
 import { taskExecutionResourceDependencies } from '../../src/bootstrap/taskExecutionResourceDependencies'
 import { composeScheduledTaskRuntimeFor } from '../../src/modules/integration/composition/scheduledTasks'

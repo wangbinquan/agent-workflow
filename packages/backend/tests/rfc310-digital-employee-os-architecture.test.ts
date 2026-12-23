@@ -375,11 +375,12 @@ describe('RFC-310 Digital Employee OS architecture manifest', () => {
     ]) {
       expect(source).not.toMatch(/webhookDispatcher\s*\.\s*dispatch\s*\(/)
     }
-    expect(integrationComposition).toContain('dispatcher: EventCenterCodeHostDeliveryDispatcher')
-    expect(dispatcherTypes).toContain(
-      'export interface EventCenterCodeHostDeliveryDispatcher {\n  dispatchSubscription',
-    )
-    expect(dispatcherTypes).not.toContain('dispatchEventTarget')
+    expect(integrationComposition).toContain('dispatcher.dispatchSubscription(input)')
+    // The port has this one operation: one delivery, one matched rule. Nothing scans an endpoint's rules again.
+    const operations = /export interface WebhookDispatcher \{\n([\s\S]*?)\n\}/.exec(
+      dispatcherTypes,
+    )?.[1]
+    expect(operations?.match(/^ {2}(\w+)\(/gm)).toEqual(['  dispatchSubscription('])
     expect(requiredPorts).toContain('export interface TaskAutomationWorkStartPort')
     expect(requiredPorts).toContain('export interface EmployeeAutomationWorkStartPort')
     expect(taskProvider).toContain('createTaskAutomationWorkStartProvider')

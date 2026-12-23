@@ -116,7 +116,6 @@ export function startWorkerLife(
   })
   let cycles = 0
   const worker = createCommittedEventDispatcherWorkerDefinition({
-    persistence,
     dispatcher: {
       ...dispatcher,
       async drain(limit) {
@@ -131,7 +130,6 @@ export function startWorkerLife(
   return {
     closed: closed as readonly string[],
     cycles: () => cycles,
-    health: () => worker.definition.health(),
     stop: async () => await running.stop(),
   }
 }

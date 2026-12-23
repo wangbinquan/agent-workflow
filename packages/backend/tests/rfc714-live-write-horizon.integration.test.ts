@@ -216,7 +216,6 @@ describeEachProvider(
           // Unheld (a CLI command) it counts every write; a daemon session's composition holds it until `resume` serves.
           expect(open.liveWriteHorizon.countsAsLiveWrite()).toBe(true)
           open.liveWriteHorizon.holdUntilServing()
-          expect(open.liveWriteHorizon.isServing()).toBe(false)
           expect(open.liveWriteHorizon.countsAsLiveWrite()).toBe(false)
           await pool.unsafe(
             'UPDATE "agent_workflow_meta"."first_write" SET first_live_write_at = 1 WHERE generation_id = $1',

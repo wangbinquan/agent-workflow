@@ -27,6 +27,7 @@ import { inFlightOfLatestAttempts } from '@/modules/development-automation/infra
 import { createMissionExecutionTerminalObserver } from '@/modules/development-automation/application/executionTerminalObserver'
 import type { MissionDriveOptions } from '@/modules/development-automation/application/missionDriver'
 import type { ReconcileDeps } from '@/modules/development-automation/application/missionReconciler'
+import { workInFlight } from './helpers/applicationWorkFixture'
 
 describe('RFC-714 — the development-wake tick is admitted, abortable work', () => {
   test('refused while the admission is closed: nothing runs and the tick answers false', async () => {
@@ -53,7 +54,7 @@ describe('RFC-714 — the development-wake tick is admitted, abortable work', ()
     const tick = createMissionWakeTick({
       work: admission.work,
       recover: async ({ signal }) => {
-        inFlightDuringRecovery = admission.control.inFlight()
+        inFlightDuringRecovery = await workInFlight(admission.control)
         calls.push({ name: 'recover', signal })
       },
       sweepWakes: async ({ signal }) => {
@@ -64,7 +65,7 @@ describe('RFC-714 — the development-wake tick is admitted, abortable work', ()
     expect(calls.map(({ name }) => name)).toEqual(['recover', 'sweep'])
     expect(calls[0]!.signal).toBe(calls[1]!.signal)
     expect(inFlightDuringRecovery).toEqual({ [MISSION_WAKE_SWEEP_WORK_KIND]: 1 })
-    expect(admission.control.inFlight()).toEqual({})
+    expect(await workInFlight(admission.control)).toEqual({})
 
     calls.length = 0
     expect(await tick({ recover: false })).toBe(true)
@@ -100,7 +101,7 @@ describe('RFC-714 — the development-wake tick is admitted, abortable work', ()
     await Bun.sleep(30)
     expect(abortedWith).not.toBeNull()
     expect(drainSettled).toBe(false)
-    expect(admission.control.inFlight()).toEqual({ [MISSION_WAKE_SWEEP_WORK_KIND]: 1 })
+    expect(await workInFlight(admission.control)).toEqual({ [MISSION_WAKE_SWEEP_WORK_KIND]: 1 })
     release()
     expect(await drained).toEqual({ drained: true })
     expect(await running).toBe(true)
@@ -116,7 +117,7 @@ describe('RFC-714 — the development-wake tick is admitted, abortable work', ()
       sweepWakes: async () => undefined,
     })
     await expect(tick({ recover: true })).rejects.toThrow('recovery failed')
-    expect(admission.control.inFlight()).toEqual({})
+    expect(await workInFlight(admission.control)).toEqual({})
   })
 })
 

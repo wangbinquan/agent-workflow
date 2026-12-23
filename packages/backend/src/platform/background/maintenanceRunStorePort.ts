@@ -87,7 +87,6 @@ export interface MaintenanceRunStore {
     readonly errorMessage?: string
     readonly nextAttemptAt?: number
   }): Promise<boolean>
-  read(runId: string): Promise<MaintenanceRunRecord | null>
   readProjection(): Promise<{
     readonly active: MaintenanceRunRecord | null
     readonly last: MaintenanceRunRecord | null

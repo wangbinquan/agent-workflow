@@ -44,15 +44,13 @@ describeEachProvider('RFC-159 — scheduled-tasks WS frame gate', (_harness) => 
     const stop = first.subscribe(first.key, (message) => {
       received.push(message)
     })
-    expect(first.subscriberCount()).toBe(1)
-    expect(second.subscriberCount()).toBe(0)
-
     second.publish(msg)
     expect(received).toEqual([])
     first.publish(msg)
     expect(received).toEqual([msg])
 
     stop()
-    expect(first.subscriberCount()).toBe(0)
+    first.publish(msg)
+    expect(received).toEqual([msg])
   })
 })

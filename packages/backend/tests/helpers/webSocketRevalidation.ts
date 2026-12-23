@@ -20,6 +20,48 @@ export const QUIET_MEMBERSHIP_REALTIME: TaskMembershipRealtimeRevalidation = Obj
   announceMembersChanged() {},
 })
 
+interface HeldSocket {
+  readonly data: { closing: boolean; revalidating: boolean }
+}
+interface Revalidating {
+  readonly revalidation: WebSocketRevalidation
+}
+
+/**
+ * Whether a registry still holds each of these sockets: a revocation freezes every socket it holds before anything
+ * else, so this starts one and reads the freeze (which skips a closed socket, so each is re-opened for the look). The
+ * pass itself may close what is held: look at the end of a case.
+ */
+export async function holdsSockets(
+  connections: Revalidating,
+  ...sockets: readonly HeldSocket[]
+): Promise<boolean[]> {
+  for (const { data } of sockets) {
+    data.closing = false
+    data.revalidating = false
+  }
+  const pass = connections.revalidation.revokedAndWait({ reason: 'held-sockets' })
+  const held = sockets.map(({ data }) => data.revalidating)
+  await pass.catch(() => undefined)
+  return held
+}
+
+/** One targeted authority pass, waited for: it is over once it has thawed or closed every socket it froze. */
+export async function authorityPass(
+  connections: Revalidating,
+  userId: string,
+  revision: number,
+  ...sockets: readonly HeldSocket[]
+): Promise<void> {
+  let failure: unknown
+  connections.revalidation.authorityChanged(userId, revision, (error) => {
+    failure = error
+  })
+  while (failure === undefined && sockets.some(({ data }) => data.revalidating && !data.closing))
+    await Bun.sleep(1)
+  if (failure !== undefined) throw failure
+}
+
 /** Records every ACL change announcement. */
 export function recordingAclChangeNotice(): ResourceAclChangeNotice & {
   readonly count: () => number

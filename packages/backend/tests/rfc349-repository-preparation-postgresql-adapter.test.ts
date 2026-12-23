@@ -73,7 +73,6 @@ describeEachProvider('RFC-349 repository preparation retry', (harness) => {
         expect((await readTaskFixtures(db, { id: 'task-1' }))[0]?.status).toBe('pending')
         trace.push('event:publish')
       },
-      nudge() {},
     })
     const ids = ['operation-1', 'intent-1', 'prep-1']
     const command = createRepositoryPreparationRetryCommand({

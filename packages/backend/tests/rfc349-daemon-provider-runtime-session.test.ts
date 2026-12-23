@@ -123,22 +123,12 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       closeProvider: append(events, 'provider:close'),
     })
 
-    expect(session.state()).toMatchObject({
-      phase: 'frozen',
-      activeHandleIds: [],
-      steps: [],
-      jobs: expect.any(Array),
-    })
     expect('db' in session.runtime).toBe(false)
     expect(events).toEqual(['admission:writer:close', 'admission:ws:close'])
 
     events.length = 0
     await session.resume(lifecycle)
     await session.resume(lifecycle)
-    expect(session.state()).toMatchObject({
-      phase: 'running',
-      activeHandleIds: ['runtime', 'background'],
-    })
     expect(events).toEqual([
       'start:runtime-1',
       'start:background-1',
@@ -149,12 +139,6 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
     events.length = 0
     await session.pause(lifecycle)
     await session.pause(lifecycle)
-    expect(session.state()).toMatchObject({
-      phase: 'frozen',
-      activeHandleIds: [],
-      steps: [],
-      jobs: expect.any(Array),
-    })
     expect(events).toEqual([
       'admission:writer:close',
       'admission:ws:close',
@@ -200,12 +184,6 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
     events.length = 0
 
     await expect(session.resume(lifecycle)).rejects.toThrow('background-start-failed')
-    expect(session.state()).toMatchObject({
-      phase: 'frozen',
-      activeHandleIds: [],
-      steps: [],
-      jobs: expect.any(Array),
-    })
     expect(events).toEqual([
       'start:runtime-1',
       'start:background',
@@ -215,10 +193,6 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
 
     events.length = 0
     await session.resume(lifecycle)
-    expect(session.state()).toMatchObject({
-      phase: 'running',
-      activeHandleIds: ['runtime', 'background'],
-    })
     expect(events).toEqual([
       'start:runtime-2',
       'start:background',
@@ -272,7 +246,6 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
     await expect(session.close({ reason: 'provider-switch' })).rejects.toThrow(
       'persistence-close-failed',
     )
-    expect(session.state().phase).toBe('closing')
     expect(events).toEqual([
       'admission:writer:close',
       'admission:ws:close',
@@ -281,6 +254,10 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       'close:runtime',
       'close:persistence',
     ])
+    await expect(session.resume(lifecycle)).rejects.toMatchObject({
+      code: 'daemon-provider-runtime-session-closing',
+      message: 'cannot resume daemon provider runtime while closing',
+    })
 
     events.length = 0
     await expect(session.close({ reason: 'daemon-shutdown' })).rejects.toThrow(
@@ -291,15 +268,10 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
     events.length = 0
     await session.close({ reason: 'daemon-shutdown' })
     await session.close({ reason: 'daemon-shutdown' })
-    expect(session.state()).toMatchObject({
-      phase: 'closed',
-      activeHandleIds: [],
-      steps: [],
-      jobs: expect.any(Array),
-    })
     expect(events).toEqual(['provider:close'])
     await expect(session.resume(lifecycle)).rejects.toMatchObject({
       code: 'daemon-provider-runtime-session-closing',
+      message: 'cannot resume daemon provider runtime while closed',
     })
   })
 

@@ -31,6 +31,7 @@ import {
 } from '../src/platform/websocket/connections'
 import type { WsConnectionData } from '../src/platform/websocket/registry'
 import { WS_CHANNELS, type RealtimeChannelKind } from './helpers/realtimeWebSocketChannels'
+import { holdsSockets } from './helpers/webSocketRevalidation'
 
 function fakeWs(): ServerWebSocket<WsConnectionData> {
   return { data: {} } as unknown as ServerWebSocket<WsConnectionData>
@@ -43,28 +44,23 @@ beforeEach(() => {
 })
 
 describe('RFC-212 T1 — live connection set', () => {
-  test('tracks and untracks, and untracking twice is a no-op', () => {
+  test('tracks and untracks, and untracking twice is a no-op', async () => {
     const a = fakeWs()
     const b = fakeWs()
-    expect(connections.count()).toBe(0)
     connections.track(a)
     connections.track(b)
-    expect(connections.count()).toBe(2)
     connections.untrack(a)
     connections.untrack(a)
-    expect(connections.count()).toBe(1)
-    expect(connections.live()).toEqual([b])
+    expect(await holdsSockets(connections, a, b)).toEqual([false, true])
   })
 
-  test('liveConnections returns a COPY so the rescan can close while iterating', () => {
-    // The rescan closes sockets, and handleClose untracks from under it. If this
-    // returned the live Set the iteration would be mutated mid-flight.
-    const a = fakeWs()
-    connections.track(a)
-    const snapshot = connections.live()
-    connections.untrack(a)
-    expect(snapshot).toEqual([a])
-    expect(connections.count()).toBe(0)
+  test('a rescan reaches every socket it holds although closing one untracks it under the rescan', async () => {
+    // None of these sockets carries a credential, so the rescan closes each of them.
+    const sockets = [fakeWs(), fakeWs(), fakeWs()]
+    for (const socket of sockets) connections.track(socket)
+    await connections.revalidation.revokedAndWait({ reason: 'pat-revoked' })
+    expect(sockets.map(({ data }) => data.closing)).toEqual([true, true, true])
+    expect(await holdsSockets(connections, ...sockets)).toEqual([false, false, false])
   })
 
   test('both hooks are wired into the ws server (and nowhere channel-specific)', () => {

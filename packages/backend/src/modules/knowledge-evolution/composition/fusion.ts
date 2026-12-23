@@ -1,6 +1,5 @@
 import type { FusionResourceSeedParticipant } from '@/modules/resource-catalog/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-
 import {
   createFusionPersistence,
   type FusionMemoryMembership,

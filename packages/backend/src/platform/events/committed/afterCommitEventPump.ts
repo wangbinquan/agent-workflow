@@ -17,7 +17,6 @@ const log = createLogger('after-commit-event-pump')
 
 export interface AfterCommitEventPump {
   publishNow(eventRefs: readonly CommittedEventRef[]): Promise<void>
-  nudge(eventRefs?: readonly CommittedEventRef[]): void
 }
 
 export interface TrackedAfterCommitEventPump extends AfterCommitEventPump {
@@ -46,10 +45,6 @@ export function createAfterCommitEventPump(input: {
   const projectionLedger =
     input.projectionLedger ?? createCommittedEventProjectionLedger(dedupeLimit)
   let projectionTail: Promise<void> = Promise.resolve()
-
-  const nudge = (): void => {
-    input.nudgeDispatcher()
-  }
 
   const project = async (
     stored: Awaited<ReturnType<CommittedEventDeliveryPersistencePort['getStored']>>,
@@ -97,13 +92,12 @@ export function createAfterCommitEventPump(input: {
         } finally {
           // Durable delivery must be woken even when the immediate read or an
           // ephemeral projection fails.
-          nudge()
+          input.nudgeDispatcher()
         }
       })
       projectionTail = current.catch(() => undefined)
       await current
     },
-    nudge,
     awaitDrained: () => projectionTail,
   }
 }

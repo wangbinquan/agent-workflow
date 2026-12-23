@@ -9,6 +9,7 @@ import { expect, test } from 'bun:test'
 
 import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import { describeEachProvider } from './helpers/eachProvider'
+import { readMaintenanceRun } from './helpers/maintenanceRuns'
 
 describeEachProvider('RFC-338 durable maintenance run store', (harness) => {
   test('deduplicates an exact slot and coalesces a later slot while one run is outstanding', async () => {
@@ -90,7 +91,7 @@ describeEachProvider('RFC-338 durable maintenance run store', (harness) => {
         outcome: 'failed',
       }),
     ).toBe(false)
-    expect(await store.read('recovery')).toMatchObject({
+    expect(await readMaintenanceRun(harness.db, 'recovery')).toMatchObject({
       state: 'succeeded',
       countersJson: '{"scanned":4}',
     })
@@ -192,8 +193,8 @@ describeEachProvider('RFC-338 durable maintenance run store', (harness) => {
     })
 
     expect(await store.recoverRunning(3)).toBe(1)
-    expect(await store.read('restart-next')).toBeNull()
-    expect(await store.read('restart-current')).toMatchObject({
+    expect(await readMaintenanceRun(harness.db, 'restart-next')).toBeNull()
+    expect(await readMaintenanceRun(harness.db, 'restart-current')).toMatchObject({
       state: 'deferred',
       errorCode: 'worker-restarted',
     })
@@ -230,8 +231,8 @@ describeEachProvider('RFC-338 durable maintenance run store', (harness) => {
         nextAttemptAt: 50,
       }),
     ).toBe(true)
-    expect(await store.read('busy-next')).toBeNull()
-    expect(await store.read('busy-current')).toMatchObject({
+    expect(await readMaintenanceRun(harness.db, 'busy-next')).toBeNull()
+    expect(await readMaintenanceRun(harness.db, 'busy-current')).toMatchObject({
       state: 'deferred',
       scheduledAt: 50,
     })

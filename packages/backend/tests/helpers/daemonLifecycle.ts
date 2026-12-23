@@ -29,6 +29,9 @@ export function lifecycleFixture(
   profile: 'standalone' | 'crewstation' = 'standalone',
 ) {
   const events: string[] = []
+  const lines: Record<string, unknown>[] = []
+  const record = (message: string, fields?: Record<string, unknown>) =>
+    void lines.push({ message, ...fields })
   const factory = (id: string) => ({
     id,
     start: () => {
@@ -84,9 +87,10 @@ export function lifecycleFixture(
       profile === 'crewstation'
         ? DAEMON_BACKGROUND_JOBS.filter((job) => 'profile' in job).map(({ id }) => factory(id))
         : [],
-    log: { info() {}, warn() {} },
+    log: { info: record, warn: record },
   }
-  return { input, events, compose: () => composeDaemonLifecycle(input) }
+  /** `lines`: what the program logged — one line per step, and one more when detached work fails or is abandoned. */
+  return { input, events, lines, compose: () => composeDaemonLifecycle(input) }
 }
 export const lifecycle = {
   provider: 'sqlite' as const,

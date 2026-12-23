@@ -43,7 +43,7 @@ import {
 import type { HostedObjectPublications } from '@/platform/content/hostedObjectPublications'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { describeEachProvider } from './helpers/eachProvider'
-import { objectFixture } from './helpers/rfc370Objects'
+import { objectFixture, putObject } from './helpers/rfc370Objects'
 import { CrewStationApiError } from '@/platform/crewstation/platformApi'
 import { hostedArchiveManifest, writeHostedBackupArchive } from './helpers/hostedBackupArchive'
 import { composeCrewStationDatabaseBackups } from '@/modules/system-operations/composition/crewstationDatabaseBackups'
@@ -223,7 +223,7 @@ describeEachProvider('RFC-718 hosted backup alignment', (harness) => {
         bytes: Uint8Array,
         row: { id?: string; sourceGenerationId?: string; sha256?: string } = {},
       ) {
-        const object = await objects.objects.put('external-owner', bytes)
+        const object = await putObject(objects.objects, 'external-owner', bytes)
         const id = row.id ?? crypto.randomUUID()
         await insertOne(harness.db, hostedDatabaseBackups, {
           id,

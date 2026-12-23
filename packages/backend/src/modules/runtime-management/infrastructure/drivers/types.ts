@@ -170,7 +170,6 @@ export interface RuntimeModelList {
 export interface ListModelsOpts {
   refresh?: boolean
   timeoutMs?: number
-
   /** Optional subprocess environment (OpenCode only). */
   env?: Record<string, string>
   /** Optional diagnostic working directory. */

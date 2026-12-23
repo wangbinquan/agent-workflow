@@ -6,7 +6,6 @@ import {
   type ManagedWorkerDefinition,
 } from '@/platform/background/definitions'
 import type { CommittedEventDispatcher } from './dispatcherWorker'
-import type { CommittedEventDeliveryPersistencePort } from './persistence'
 
 interface WakeLatch {
   wait(ms: number, signal: AbortSignal): Promise<void>
@@ -45,19 +44,14 @@ export function createWakeLatch(): WakeLatch {
 }
 
 export function createCommittedEventDispatcherWorkerDefinition(input: {
-  readonly persistence: CommittedEventDeliveryPersistencePort
   readonly dispatcher: CommittedEventDispatcher
   readonly reconcileMs?: number
-  readonly now?: () => number
 }): Readonly<{
   definition: Readonly<ManagedWorkerDefinition>
   nudge: () => void
 }> {
-  const now = input.now ?? Date.now
   const reconcileMs = input.reconcileMs ?? 1_000
   const latch = createWakeLatch()
-  let readiness: 'starting' | 'ready' | 'stopped' | 'degraded' = 'stopped'
-  let lastError: string | null = null
 
   const definition = defineManagedWorker({
     id: 'committed-event-dispatcher',
@@ -65,40 +59,14 @@ export function createCommittedEventDispatcherWorkerDefinition(input: {
     kind: 'long-running',
     phase: 'after-ready',
     dependencies: ['sqlite', 'event-center'],
-    start() {
-      readiness = 'starting'
-    },
     async run(context) {
-      readiness = 'ready'
-      try {
-        while (!context.signal.aborted) {
-          const result = await input.dispatcher.drain(32)
-          if (!result.madeProgress) await latch.wait(reconcileMs, context.signal)
-        }
-      } catch (error) {
-        lastError = error instanceof Error ? error.message : String(error)
-        readiness = 'degraded'
-        throw error
-      } finally {
-        if (readiness !== 'degraded') readiness = 'stopped'
+      while (!context.signal.aborted) {
+        const result = await input.dispatcher.drain(32)
+        if (!result.madeProgress) await latch.wait(reconcileMs, context.signal)
       }
     },
     stop() {
       latch.wake()
-      readiness = 'stopped'
-    },
-    async health() {
-      const health = await input.persistence.health()
-      const unhealthy = health.deadLetter > 0 || readiness === 'degraded'
-      return {
-        status: readiness === 'stopped' ? 'stopped' : unhealthy ? 'unhealthy' : 'healthy',
-        checkedAt: new Date(now()).toISOString(),
-        ...(unhealthy
-          ? {
-              reason: health.lastErrorSummary ?? lastError ?? 'committed event dead-letter present',
-            }
-          : {}),
-      }
     },
   })
   return { definition, nudge: () => latch.wake() }
@@ -110,11 +78,8 @@ export function startManagedWorkerDefinition(
 ): Readonly<{
   stop(reason?: string): Promise<void>
   done: Promise<void>
-  health: ManagedWorkerDefinition['health']
 }> {
   const controller = new AbortController()
-  // `start` 是点火、`run` 才是可 join 的那一半（下面作为 `done` 返回）——这里的不等待是刻意的。
-  void definition.start({ signal: controller.signal, daemonGeneration })
   const done = definition.run({ signal: controller.signal, daemonGeneration })
   return {
     async stop(reason = 'daemon-stopping') {
@@ -123,6 +88,5 @@ export function startManagedWorkerDefinition(
       await done
     },
     done,
-    health: definition.health,
   }
 }

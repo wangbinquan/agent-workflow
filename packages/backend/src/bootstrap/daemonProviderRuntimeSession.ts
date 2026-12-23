@@ -49,7 +49,6 @@ export interface DaemonProviderRuntimeAdmission {
  */
 export interface DaemonProviderRuntimeHandle {
   readonly ready?: Promise<void>
-  readonly health?: () => DaemonJobHealth
   readonly stop: (reason?: 'provider-switch' | 'daemon-shutdown') => MaybePromise<void>
   readonly drain: () => MaybePromise<void>
 }
@@ -73,25 +72,7 @@ export interface DaemonProviderCloseParticipant {
   }) => MaybePromise<void>
 }
 
-export type DaemonProviderRuntimeSessionPhase = 'frozen' | 'running' | 'closing' | 'closed'
-
-export interface DaemonJobHealth {
-  readonly lastRunAt?: number
-  readonly lastSuccessAt?: number
-  readonly lastError?: string
-  readonly consecutiveFailures?: number
-  readonly status?: string
-  readonly checkedAt?: string
-  readonly reason?: string
-}
-export interface DaemonBootStepReceipt {
-  readonly id: string
-  readonly phase: 'prepare' | 'execution-recovery' | 'post-ready'
-  readonly outcome: 'ok' | 'failed' | 'skipped' | 'running' | 'abandoned'
-  readonly durationMs: number
-  readonly error?: string
-}
-export interface DaemonJobReceipt {
+interface DaemonJobReceipt {
   readonly id: string
   startedAt: number
   readyAt?: number
@@ -99,13 +80,6 @@ export interface DaemonJobReceipt {
   stopOutcome?: 'stopped' | 'timeout' | 'error'
   stopDurationMs?: number
   error?: string
-  health?: DaemonJobHealth
-}
-export interface DaemonProviderRuntimeSessionState {
-  readonly phase: DaemonProviderRuntimeSessionPhase
-  readonly activeHandleIds: readonly string[]
-  readonly jobs: readonly DaemonJobReceipt[]
-  readonly steps: readonly DaemonBootStepReceipt[]
 }
 
 export interface DaemonProviderRuntimeSession<
@@ -114,7 +88,6 @@ export interface DaemonProviderRuntimeSession<
 > extends ManagedDaemonProviderSession {
   /** No provider client is present on this deliberately closed payload. */
   readonly runtime: DaemonProviderRuntimePayload<UpgradeServer, WebSocketHandlers>
-  readonly state: () => DaemonProviderRuntimeSessionState
   readonly postReady: () => Promise<void>
 }
 
@@ -141,7 +114,6 @@ export interface CreateDaemonProviderRuntimeSessionInput<
   /** RFC-712 (I-19): awaited by `pause` before it freezes — the detached boot steps' writes settle first. */
   readonly beforePause?: () => MaybePromise<void>
   readonly beforeClose?: (reason: 'provider-switch' | 'daemon-shutdown') => MaybePromise<void>
-  readonly bootSteps?: () => readonly DaemonBootStepReceipt[]
   readonly postReady?: () => Promise<void>
   readonly shutdownIdentity: () => MaybePromise<void>
   readonly closeProvider: () => MaybePromise<void>
@@ -232,7 +204,7 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
     websocketHandlers: input.runtime.websocketHandlers,
   })
 
-  let phase: DaemonProviderRuntimeSessionPhase = 'frozen'
+  let phase: 'frozen' | 'running' | 'closing' | 'closed' = 'frozen'
   let activeHandles: ActiveHandle[] = []
   let writerAdmissionMayBeOpen = true
   let webSocketAdmissionMayBeOpen = true
@@ -451,19 +423,6 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
     provider: input.provider,
     generationId: input.generationId,
     runtime,
-    state: () =>
-      Object.freeze({
-        phase,
-        activeHandleIds: Object.freeze(activeHandles.map(({ id }) => id)),
-        jobs: jobs.map((receipt) => {
-          const active = activeHandles.find((handle) => handle.receipt === receipt)
-          return {
-            ...receipt,
-            ...(active?.handle.health === undefined ? {} : { health: active.handle.health() }),
-          }
-        }),
-        steps: input.bootSteps?.() ?? [],
-      }),
 
     postReady: () =>
       phase === 'closing' || phase === 'closed'

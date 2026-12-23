@@ -83,9 +83,6 @@ describe('RFC-349 async committed-event projection', () => {
       async deliveryPage() {
         throw new Error('deliveryPage is outside this projection fixture')
       },
-      async health() {
-        throw new Error('health is outside this projection fixture')
-      },
     }
     const projector: CommittedEventConsumerDefinition = {
       id: 'async-provider-projector',

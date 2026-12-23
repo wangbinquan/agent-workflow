@@ -106,7 +106,6 @@ export interface HumanGateOperationJournal {
     readonly leaseMs: number
     readonly limit: number
   }): Promise<readonly HumanGateOperationSnapshot[]>
-
   markPreparedTx(input: {
     readonly tx: PersistenceTx
     readonly operationId: string

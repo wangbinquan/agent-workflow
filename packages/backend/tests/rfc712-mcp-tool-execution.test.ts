@@ -10,6 +10,7 @@ import { createApplicationWork } from '@/platform/background/applicationWork'
 import { buildMcpServer, type McpToolCallAuditRecord } from '@/platform/mcp/server'
 import type { McpToolContext, McpToolSurface } from '@/platform/mcp/tools'
 import { watchUntilSettled } from '@/platform/mcp/watch'
+import { workInFlight } from './helpers/applicationWorkFixture'
 
 type Tool = McpToolSurface['tools'][number]
 type Execution = Parameters<typeof buildMcpServer>[3]
@@ -96,12 +97,12 @@ describe('RFC-712 an MCP tool execution and its audit run inside the work admiss
       ])
       // The audit is still writing: the answer waits for it, and a drain would wait for this execution.
       expect(await stateOf(calling)).toBe('pending')
-      expect(admission.control.inFlight()).toEqual({ 'mcp-tool': 1 })
+      expect(await workInFlight(admission.control)).toEqual({ 'mcp-tool': 1 })
       held.resolve()
       const result = await calling
       expect(result.isError).toBeFalsy()
       expect(JSON.parse(textOf(result))).toEqual({ written: true })
-      expect(admission.control.inFlight()).toEqual({})
+      expect(await workInFlight(admission.control)).toEqual({})
     } finally {
       held.resolve()
       await mcp.close()

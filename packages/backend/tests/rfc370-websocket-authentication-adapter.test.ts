@@ -139,11 +139,12 @@ describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) =>
       expect(first.sent.some((frame) => JSON.parse(frame).type === 'presence.snapshot')).toBe(true)
       const second = await upgrade()
       await adapter.handlers.open(second.socket)
-      expect(await connections.revalidateAll(TASK_MEMBERS_REVALIDATION)).toMatchObject({
-        scanned: 2,
-        refreshed: 2,
-        closedAuth: 0,
-      })
+      await connections.revalidation.revokedAndWait(TASK_MEMBERS_REVALIDATION)
+      // Both were frozen, refreshed by one resolution and thawed.
+      for (const { socket, closed } of [first, second]) {
+        expect(socket.data.revalidating).toBe(false)
+        expect(closed).toEqual([])
+      }
       expect(resolutions).toBe(2)
 
       const beforeExpiry = first.sent.length

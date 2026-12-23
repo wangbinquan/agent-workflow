@@ -139,6 +139,7 @@ import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { defaultDistillPolicy, runtimeManagementDistillRuntimes } from './helpers/memoryDistill'
 import { taskFixture, workflowFixture } from './helpers/model'
 import { useScopedEnv } from './helpers/scopedEnv'
+import { workInFlight } from './helpers/applicationWorkFixture'
 
 const scopedEnv = useScopedEnv()
 
@@ -329,7 +330,7 @@ describe('RFC-713 I-10: the late dismissed-humans kick is the application’s ad
     await room.dismissLastHuman()
     expect(room.continued).toEqual([])
     expect(admission.admitted).toEqual([WORKGROUP_LATE_KICK_WORK_KIND])
-    expect(admission.control.inFlight()).toEqual({ [WORKGROUP_LATE_KICK_WORK_KIND]: 1 })
+    expect(await workInFlight(admission.control)).toEqual({ [WORKGROUP_LATE_KICK_WORK_KIND]: 1 })
     await eventually(
       async () => room.continued.length,
       (count) => count === 1,
@@ -340,18 +341,14 @@ describe('RFC-713 I-10: the late dismissed-humans kick is the application’s ad
     // The beat waits its 2.5 s before it reads (timer jitter aside).
     expect(late.at - started).toBeGreaterThanOrEqual(2_400)
     expect(room.drives).toHaveLength(1)
-    await eventually(
-      async () => admission.control.inFlight(),
-      (inFlight) => Object.keys(inFlight).length === 0,
-      { what: 'the late kick settled' },
-    )
+    expect(await admission.control.drain(Date.now() + 5_000)).toEqual({ drained: true })
   }, 15_000)
 
   test('a provider switch’s close cuts the wait short: the kick lands at once and the drain waits for it', async () => {
     const admission = recordedWork()
     const room = lateKickRoom(admission.work, ['running', 'awaiting_human'])
     await room.dismissLastHuman()
-    expect(admission.control.inFlight()).toEqual({ [WORKGROUP_LATE_KICK_WORK_KIND]: 1 })
+    expect(await workInFlight(admission.control)).toEqual({ [WORKGROUP_LATE_KICK_WORK_KIND]: 1 })
     const closedAt = performance.now()
     admission.control.close()
     const drain = await admission.control.drain(Date.now() + 5_000)
@@ -394,7 +391,7 @@ describe('RFC-713 I-10: the late dismissed-humans kick is the application’s ad
     // The late kick asked and was refused: nothing admitted, nothing counted.
     expect(admission.kinds).toEqual([WORKGROUP_LATE_KICK_WORK_KIND])
     expect(admission.admitted).toEqual([])
-    expect(admission.control.inFlight()).toEqual({})
+    expect(await workInFlight(admission.control)).toEqual({})
     await sleep(2_700)
     expect(room.continued).toHaveLength(1)
     expect(room.loads()).toBe(1)
@@ -465,7 +462,9 @@ describeEachProvider(
       world.projection.deletion.afterDeletedCommit([UNIT])
       await entered.promise
       expect(admission.admitted).toEqual([OBSERVATION_VERSION_BUMP_WORK_KIND])
-      expect(admission.control.inFlight()).toEqual({ [OBSERVATION_VERSION_BUMP_WORK_KIND]: 1 })
+      expect(await workInFlight(admission.control)).toEqual({
+        [OBSERVATION_VERSION_BUMP_WORK_KIND]: 1,
+      })
       // The freeze: close, then drain — it does not resolve while the bump is held.
       admission.control.close()
       let drained = false
@@ -505,7 +504,7 @@ describeEachProvider(
       expect(world.recorded.count('bumpVersions')).toBe(0)
       expect(admission.kinds).toEqual([OBSERVATION_VERSION_BUMP_WORK_KIND])
       expect(admission.admitted).toEqual([])
-      expect(admission.control.inFlight()).toEqual({})
+      expect(await workInFlight(admission.control)).toEqual({})
       expect(world.frames.filter((frame) => frame.type === 'observation.changed')).toEqual([])
       expect(await scopesOf(world.real)).toEqual(before)
     })

@@ -120,7 +120,6 @@ function commandContexts() {
     fromAuthority() {
       throw new Error('not used')
     },
-
     resolveCommandContext(context) {
       const principal = principals.get(context)
       if (principal === undefined) throw new Error('untrusted-operation-context')

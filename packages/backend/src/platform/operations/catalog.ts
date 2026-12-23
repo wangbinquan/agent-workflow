@@ -31,7 +31,7 @@ const OPERATION_ID_PATTERN = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*\.v[1-9][0-9]*$/
 
 export interface DeclaredHttpOperation {
   readonly id: OperationId
-  readonly kind: Extract<OperationKind, 'command' | 'idempotent-command' | 'query'>
+  readonly kind: OperationKind
   readonly method: HttpMethod
   readonly path: string
   /** The two forms of the header above. */
@@ -329,14 +329,6 @@ function expectedContextKind(kind: OperationKind): OperationContextKind {
       return 'authenticated-command'
     case 'query':
       return 'authenticated-query'
-    case 'credential-authentication':
-      return 'credential'
-    case 'verified-ingress':
-      return 'verified-ingress'
-    case 'bootstrap-admin':
-      return 'bootstrap'
-    case 'public-liveness':
-      return 'public'
   }
 }
 

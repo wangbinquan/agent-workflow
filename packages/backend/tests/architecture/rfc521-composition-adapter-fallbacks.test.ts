@@ -34,7 +34,6 @@ type Entry = readonly [callee: string, kind: Kind]
 const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
   'digital-employee/composition.ts': [
     ['Date.now', 'clock'],
-    ['Date.now', 'clock'],
     ['service.getExecutionPolicy', 'option'],
   ],
   'event-center/composition.ts': [['service.initialize', 'memo']],

@@ -8,6 +8,7 @@ import { column as c, defineContribution, retention } from '@/platform/persisten
 import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 import type { NeutralTable } from '@/platform/persistence/schema/neutral'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/querySurface'
+import { renderedQuery } from './helpers/renderedQuery'
 
 const owner = defineContribution('example')
 const definition = owner.table({
@@ -148,11 +149,11 @@ describe('RFC-395 I-b native query surface', () => {
       const details = materializeDrizzle(detailDefinition)
       const sqliteQueries = queries(common.sqliteDb, examples.sqlite, details.sqlite)
       const pgQueries = queries(common.pgDb, examples.postgresql, details.postgresql)
-      expect(sqliteQueries.flat.toSQL().sql).toContain('left join')
-      expect(pgQueries.flat.toSQL().sql).toContain('"agent_workflow".')
-      expect(pgQueries.insert.toSQL().sql).toContain('on conflict')
-      expect(sqliteQueries.upsert.toSQL().sql).toContain('on conflict')
-      expect(pgQueries.union.toSQL().sql).toContain('union all')
+      expect(renderedQuery(sqliteQueries.flat).sql).toContain('left join')
+      expect(renderedQuery(pgQueries.flat).sql).toContain('"agent_workflow".')
+      expect(renderedQuery(pgQueries.insert).sql).toContain('on conflict')
+      expect(renderedQuery(sqliteQueries.upsert).sql).toContain('on conflict')
+      expect(renderedQuery(pgQueries.union).sql).toContain('union all')
     } finally {
       client.close()
     }

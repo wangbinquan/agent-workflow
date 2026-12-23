@@ -48,11 +48,6 @@ class TypedBroadcaster<M, C = never> {
       }
     }
   }
-
-  /** Test helper. */
-  subscriberCount(channel: ChannelKey): number {
-    return this.subs.get(channel)?.size ?? 0
-  }
 }
 
 /**
@@ -72,11 +67,6 @@ export class RealtimeTopic<M, C = never> {
   subscribe(channel: ChannelKey, listener: Listener<M, C>): () => void {
     return this.#broadcaster.subscribe(channel, listener)
   }
-
-  /** Test helper. */
-  subscriberCount(): number {
-    return this.#broadcaster.subscriberCount(this.key)
-  }
 }
 
 /** RFC-668 — a parameterized channel's topic (one key per member, e.g. one import batch). */
@@ -91,10 +81,5 @@ export class RealtimeTopicFamily<M, C = never> {
 
   subscribe(channel: ChannelKey, listener: Listener<M, C>): () => void {
     return this.#broadcaster.subscribe(channel, listener)
-  }
-
-  /** Test helper. */
-  subscriberCount(member: string): number {
-    return this.#broadcaster.subscriberCount(this.keyOf(member))
   }
 }

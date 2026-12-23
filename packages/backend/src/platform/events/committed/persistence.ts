@@ -1,6 +1,6 @@
 // RFC-349 — provider-neutral Promise surface for committed-event delivery.
 // Producer-owned append atoms remain separate; this port owns recovery reads,
-// lease/CAS settlement, operator retry/page projections, and health.
+// lease/CAS settlement, and operator retry/page projections.
 import type {
   ClaimedCommittedEventDelivery,
   CommittedEventDeliveryPage,
@@ -11,14 +11,6 @@ import type {
   ManualCommittedEventRetryReceipt,
   StoredCommittedEvent,
 } from './types'
-
-export type CommittedEventDeliveryHealth = Readonly<{
-  pending: number
-  claimed: number
-  deadLetter: number
-  oldestPendingAt: number | null
-  lastErrorSummary: string | null
-}>
 
 export type CommittedEventDeliveryPageInput = Readonly<{
   page: number
@@ -52,5 +44,4 @@ export interface CommittedEventDeliveryPersistencePort {
   }): Promise<'retried' | 'dead-letter'>
   retry(input: ManualCommittedEventRetryInput): Promise<ManualCommittedEventRetryReceipt>
   deliveryPage(input: CommittedEventDeliveryPageInput): Promise<CommittedEventDeliveryPage>
-  health(): Promise<CommittedEventDeliveryHealth>
 }

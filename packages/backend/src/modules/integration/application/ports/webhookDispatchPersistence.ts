@@ -105,7 +105,6 @@ export interface WebhookDispatchPersistencePort {
     readonly taskId: string | null
     readonly now: number
   }): Promise<void>
-
   deliveryControlEffectId(deliveryId: string): Promise<string | null>
   subscriptionEnvelope(deliveryId: string): Promise<WebhookSubscriptionEnvelope | null>
 }

@@ -176,7 +176,6 @@ export interface DigitalEmployeeQueries {
     readonly ownerUserId: string | null
     readonly visibility: 'private' | 'public'
   } | null>
-
   getMigrationStatus(): Promise<DigitalEmployeeMigrationStatus>
 }
 
@@ -197,7 +196,6 @@ export interface DigitalEmployeeModule {
       readonly idempotencyKey: string | null
     }): Promise<EmployeeInputUploadRecord>
     delete(uploadRef: string, actorUserId: string | null): Promise<void>
-    sweepExpired(): Promise<number>
   }
   readonly runtime: {
     readonly commands: {
@@ -230,7 +228,6 @@ export interface DigitalEmployeeModule {
         caseId: string,
         userId: string,
       ): ReturnType<DigitalEmployeeRuntimeService['getCaseMemberRole']>
-
       listTerminalOutcomeGroups(): Promise<string>
       listCasePage(
         input: Parameters<DigitalEmployeeRuntimeService['listCasePage']>[0],

@@ -110,18 +110,6 @@ export interface ContentPublicationLedger {
   release(tx: PersistenceTx, selection: ContentPublicationSelection, now: number): Promise<number>
   /** Maintenance calls this after physical release, behind history/backup retention. */
   released(tx: PersistenceTx, fence: ContentPublicationFence, now: number): Promise<void>
-  retry(
-    tx: PersistenceTx,
-    input: ContentPublicationFence & { readonly nextAttemptAt: number; readonly now: number },
-  ): Promise<void>
-  pending(page: {
-    readonly now: number
-    readonly limit: number
-  }): Promise<readonly ContentPublication[]>
-  scopes(
-    owner: string,
-    page: { readonly before: number; readonly after?: string; readonly limit: number },
-  ): Promise<readonly string[]>
 }
 
 export type ContentSource =

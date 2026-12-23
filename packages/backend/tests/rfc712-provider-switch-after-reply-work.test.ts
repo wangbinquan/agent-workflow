@@ -27,6 +27,7 @@ import {
 import { createUser } from './helpers/userFixture'
 import { createPat } from './helpers/auth/patStore'
 import { taskFixture, workflowFixture } from './helpers/model'
+import { workInFlight } from './helpers/applicationWorkFixture'
 
 const TOKEN = 'rfc712-switch-token'
 const SECRET = 'rfc712-webhook-secret'
@@ -235,7 +236,8 @@ describeEachProvider('RFC-712 a provider switch drains after-reply work', (h) =>
       details: { activeBusinessRequests: 0, applicationWork: { 'mcp-tool': 1 } },
     })
     expect(fx.admission.live().phase).toBe('open')
-    expect(fx.app.applicationWork.isOpen()).toBe(true)
+    const later = await fx.fetch(mcpCall(fx.pat, 'describe_capabilities', {}))
+    expect(await later.text()).toContain('toolsAvailable')
     fx.releaseInstall()
     expect(await (await responding).text()).toContain('rfc712-plugin')
     expect(await pluginRows(h)).toBe(1)
@@ -467,11 +469,11 @@ describeEachProvider('RFC-712 a provider switch drains after-reply work', (h) =>
     // The response does not wait for the detached effects (the last-delivery touch, the nudge): wait until only the
     // held notification is left instead of assuming they settle within a fixed sleep (implementation gate N-4).
     for (let turn = 0; turn < 1_000; turn += 1) {
-      const live = fx.app.applicationWork.inFlight()
+      const live = await workInFlight(fx.app.applicationWork)
       if (live['event-notify'] === 1 && Object.keys(live).length === 1) break
       await Bun.sleep(2)
     }
-    expect(fx.app.applicationWork.inFlight()).toEqual({ 'event-notify': 1 })
+    expect(await workInFlight(fx.app.applicationWork)).toEqual({ 'event-notify': 1 })
     setTimeout(() => hold.resolve(), 150)
     const started = Date.now()
     await fx.admission.migration.freezeAndDrain(freezeInput(5_000))

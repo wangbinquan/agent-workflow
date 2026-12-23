@@ -28,6 +28,7 @@ import {
 import { createCrewStationObjectStorage } from '@/platform/crewstation/objectStorage'
 import { createHash } from 'node:crypto'
 import type { JsonObject } from '@/platform/contracts/json'
+import { putObject } from './helpers/rfc370Objects'
 
 test('SSE accepts split UTF-8 and multiple large frames in one network chunk', async () => {
   const text = '中' + 'a'.repeat(200_000)
@@ -412,7 +413,8 @@ test('object bytes are committed and digest-checked before pinning their durable
       return Response.json({ id: 'object', revision: 1, size: bytes.byteLength, sha256 })
     }) as typeof fetch,
   })
-  expect((await objects.put('runs/task/ports/run/output/item_0.txt', bytes)).sha256).toBe(sha256)
+  const object = await putObject(objects, 'runs/task/ports/run/output/item_0.txt', bytes)
+  expect(object.sha256).toBe(sha256)
   expect(calls).toEqual([
     'POST /v3/objects/uploads',
     'PUT /v3/objects/uploads/upload/content',

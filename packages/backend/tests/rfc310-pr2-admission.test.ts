@@ -314,18 +314,18 @@ describeEachProvider('rfc310 pr2 admission', (harness) => {
       }),
     )
     // TOCTOU 注入：预读谎报 stolen 仍 pending，让失败落在事务内的真实 claim 上。
-    const lyingSessions = {
-      ...f.uploads,
-      getUpload: async (id: string) => {
-        const row = await f.uploads.getUpload(id)
-        return row !== null && row.id === stolen
-          ? { ...row, state: 'pending', claimedByMissionId: null }
-          : row
-      },
-    }
-    const deps = {
+    const admission = f.deps.uploadAdmission
+    const deps: LaunchDeps = {
       ...f.deps,
-      uploadAdmission: { ...f.deps.uploadAdmission!, sessions: lyingSessions },
+      uploadAdmission: {
+        ...admission,
+        uploads: {
+          get: async (id) => {
+            const row = await admission.uploads.get(id)
+            return row?.id === stolen ? { ...row, state: 'pending', claimedByMissionId: null } : row
+          },
+        },
+      },
     }
     try {
       await launchMission(

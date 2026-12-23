@@ -18,7 +18,6 @@ export interface LimitedStatisticsReadPorts {
   /** The same ports, at most `limit` calls at once. */
   readonly ports: StatisticsReadPorts
   state(): 'ready' | 'paused' | 'closed'
-
   /** Takes no calls until resumed, fails the waiting ones, resolves once the running ones ended. */
   pause(): Promise<void>
   resume(): void
@@ -109,7 +108,6 @@ export function limitStatisticsReadPorts(
   return Object.freeze({
     ports: Object.freeze(limited) as unknown as StatisticsReadPorts,
     state: () => (closed ? 'closed' : paused ? 'paused' : 'ready'),
-
     pause(): Promise<void> {
       if (!closed && !paused) {
         paused = true

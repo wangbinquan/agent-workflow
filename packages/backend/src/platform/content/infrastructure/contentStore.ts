@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lte, min, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import type { ContentRef } from '../contentRef'
@@ -249,54 +249,6 @@ export function createContentPublicationLedger(db: PersistenceDb): ContentPublic
         .update(contentPublications)
         .set({ state: 'released', updatedAt: now })
         .where(eq(contentPublications.id, row.id))
-    },
-    async retry(tx, input) {
-      const row = assertFence(await publicationRow(tx, input, true), input)
-      if (row.state !== 'pending' && row.state !== 'releasing')
-        throw new Error('content-publication-not-retryable')
-      const { contentPublications } = tablesOf(tx)
-      await tx
-        .update(contentPublications)
-        .set({
-          attempts: row.attempts + 1,
-          nextAttemptAt: input.nextAttemptAt,
-          updatedAt: input.now,
-        })
-        .where(eq(contentPublications.id, row.id))
-    },
-    async pending(page) {
-      const { contentPublications } = tablesOf(db)
-      const rows = await db
-        .select()
-        .from(contentPublications)
-        .where(
-          and(
-            inArray(contentPublications.state, ['pending', 'releasing']),
-            lte(contentPublications.nextAttemptAt, page.now),
-          ),
-        )
-        .orderBy(asc(contentPublications.nextAttemptAt), asc(contentPublications.id))
-        .limit(page.limit)
-      return rows.map(publicationOf)
-    },
-    async scopes(owner, page) {
-      const { contentPublications: table } = tablesOf(db)
-      const rows = await db
-        .select({ scope: table.scope })
-        .from(table)
-        .where(
-          and(
-            eq(table.owner, owner),
-            inArray(table.state, ['pending', 'ready']),
-            sql`${table.scope} IS NOT NULL`,
-            page.after === undefined ? undefined : gt(table.scope, page.after),
-          ),
-        )
-        .groupBy(table.scope)
-        .having(lte(min(table.createdAt), page.before))
-        .orderBy(asc(table.scope))
-        .limit(page.limit)
-      return rows.flatMap((row) => (row.scope === null ? [] : [row.scope]))
     },
   }
 }

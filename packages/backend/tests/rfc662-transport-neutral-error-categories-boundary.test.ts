@@ -443,7 +443,12 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // 2 → 1, mcp-name-in-use 3 → 2, mcp-not-found and workflow-not-found 404 11 → 10, user-not-found 10 → 9).
       // structural-diff-refs-failed (500) had its one site in gitChangedFilesBetween, which nothing called; 1138 → 1137. No
       // status changed.
-      expect(Object.keys(frozen.codes).length).toBe(1137)
+      // RFC-735: the operations nobody calls left with theirs. Fourteen codes had no other site: ten skill-migration-* of the
+      // finished skill identity move (path-unreadable 2 → 1 stays), employee-case-state-invalid, node-run-node-mismatch,
+      // node-run-task-mismatch, task-id-filesystem-unsafe; 1137 → 1123. Fewer sites: identity-not-found 3 → 2,
+      // intent-session-not-found 20 → 19, intent-turn-in-flight 10 → 9, mcp-not-found 404 10 → 9, source-task-not-replayable
+      // 4 → 2, task-continuation-conflict 20 → 19. No status changed.
+      expect(Object.keys(frozen.codes).length).toBe(1123)
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,
   )

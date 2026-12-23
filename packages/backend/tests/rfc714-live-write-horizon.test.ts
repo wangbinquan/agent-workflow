@@ -20,7 +20,6 @@ describe('the horizon', () => {
     // see it restores the source and loses the user.
     const horizon = createLiveWriteHorizon({ rollbackWindow: true })
     expect(horizon.countsAsLiveWrite()).toBe(true)
-    expect(horizon.isServing()).toBe(true)
   })
 
   test('nothing counts between the hold and serving or inside the uncounted scope, including what the scope awaits and schedules', async () => {

@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import {
   composeDaemonProviderBootstrap,
   type ComposeDaemonProviderBootstrapInput,
+  type DaemonProviderBootstrap,
   type DaemonProviderBootstrapBindings,
 } from '../src/bootstrap/daemonProviderBootstrap'
 import {
@@ -13,7 +14,6 @@ import {
   type DaemonProviderMigrationLifecycle,
 } from '../src/bootstrap/daemonProviderMigrationAdmission'
 import type { DaemonProviderListenerRuntimeSession } from '../src/bootstrap/daemonProviderRuntimeRouter'
-import type { DaemonProviderRuntimeSessionPhase } from '../src/bootstrap/daemonProviderRuntimeSession'
 import type {
   DaemonProviderSessionLifecycleInput,
   ManagedDaemonProviderSession,
@@ -28,12 +28,10 @@ function session(
   events: string[],
   close?: () => void | Promise<void>,
 ): TestSession {
-  let phase: DaemonProviderRuntimeSessionPhase = 'frozen'
   const result = Object.freeze<TestSession>({
     provider,
     generationId,
     ...fakeSessionApplicationWork(),
-    state: () => ({ phase, activeHandleIds: [], jobs: [], steps: [] }),
     postReady: async () => {},
     runtime: Object.freeze({
       fetch: async () => new Response(`${provider}:${generationId}`),
@@ -43,22 +41,25 @@ function session(
     async pause(input: DaemonProviderSessionLifecycleInput) {
       expect(this).toBe(result)
       events.push(`pause:${provider}:${input.operationId}`)
-      phase = 'frozen'
     },
     async resume(input: DaemonProviderSessionLifecycleInput) {
       expect(this).toBe(result)
       events.push(`resume:${provider}:${input.operationId}`)
-      phase = 'running'
     },
     async close(input: { readonly reason: 'provider-switch' | 'daemon-shutdown' }) {
       expect(this).toBe(result)
       events.push(`close:${provider}:${input.reason}`)
-      phase = 'closing'
       await close?.()
-      phase = 'closed'
     },
   })
   return result
+}
+
+/** A business request's answer: the serving session's while admission is open, the maintenance notice otherwise. */
+async function businessAnswer(bootstrap: DaemonProviderBootstrap): Promise<string> {
+  const request = new Request('http://localhost/api/tasks')
+  const answer = await bootstrap.runBusinessRequest(request, async () => bootstrap.fetch(request))
+  return await answer.text()
 }
 
 describe('RFC-359 complete asynchronous daemon bootstrap', () => {
@@ -114,7 +115,7 @@ describe('RFC-359 complete asynchronous daemon bootstrap', () => {
       })
 
       expect(composed.initial.application).toBe(application)
-      expect(composed.bootstrap.live()).toMatchObject({ phase: 'open', ...initialGeneration })
+      expect(await businessAnswer(composed.bootstrap)).toBe(`${provider}:${provider}-initial`)
       expect(events).toEqual([])
       expect(Object.isFrozen(composed)).toBe(true)
       expect(Object.isFrozen(composed.bootstrap)).toBe(true)
@@ -165,7 +166,7 @@ describe('RFC-359 complete asynchronous daemon bootstrap', () => {
       },
       sessionFactory: { create: async () => session('postgresql', 'target', events) },
     })
-    expect(composed.bootstrap.live()).toMatchObject({ phase: 'open', operationId: null })
+    expect(await businessAnswer(composed.bootstrap)).toBe('sqlite:source')
     await composed.bootstrap.stop()
   })
 
@@ -273,7 +274,6 @@ describe('RFC-359 complete asynchronous daemon bootstrap', () => {
       }),
     ).rejects.toMatchObject({ code: 'daemon-provider-session-mismatch' })
     expect(events).toEqual(['close:postgresql:daemon-shutdown'])
-    expect(wrongGeneration.state().phase).toBe('closed')
   })
 
   test('the same admission and exact source session survive a target rollback', async () => {
@@ -342,7 +342,7 @@ describe('RFC-359 complete asynchronous daemon bootstrap', () => {
     let closeFailures = 1
     const source = session('sqlite', 'source', events)
     const target = session('postgresql', 'target', events, () => {
-      expect(composed.bootstrap.live().phase).toBe('stopped')
+      expect(bindings[0]?.sourceWriteWindow.writable()).toBe(false)
       if (closeFailures > 0) {
         closeFailures -= 1
         throw new Error('target close failed')

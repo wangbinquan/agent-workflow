@@ -174,7 +174,6 @@ export interface UserAccessTransactionParticipant {
   insertUser(record: InsertManagedUserRecord): void
   updateUserConditional(update: ConditionalUserUpdate): boolean
   deleteGrantValue(userId: string, permission: string): void
-
   insertGrant(record: {
     readonly userId: string
     readonly permission: Permission

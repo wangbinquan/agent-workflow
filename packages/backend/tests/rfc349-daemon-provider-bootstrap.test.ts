@@ -117,6 +117,13 @@ function upgradeServer(): DaemonProviderUpgradeServer {
   }
 }
 
+/** What a business request gets now: its own answer while admission is open, 503 otherwise. */
+const business = (
+  bootstrap: Awaited<ReturnType<typeof bootstrapFor>>,
+  request = new Request('http://localhost/api/tasks'),
+): Promise<Response> =>
+  bootstrap.runBusinessRequest(request, async () => await bootstrap.fetch(request))
+
 async function responseText(result: true | false | Response): Promise<string> {
   if (!(result instanceof Response)) throw new Error('expected an upgrade response')
   return await result.text()
@@ -198,7 +205,6 @@ describe('RFC-349 root-owned daemon provider bootstrap', () => {
     expect(Object.keys(bootstrap).sort()).toEqual([
       'databaseMigration',
       'fetch',
-      'live',
       'runBusinessRequest',
       'stop',
       'tryUpgrade',
@@ -226,17 +232,17 @@ describe('RFC-349 root-owned daemon provider bootstrap', () => {
       new Request('http://localhost/api/tasks'),
       async () => await active.promise,
     )
-    const freezing = bootstrap.databaseMigration.freezeAndDrain({
-      operationId: 'op-drain',
-      sourceGenerationId: 'sqlite-drain',
-      timeoutMs: 1_000,
-    })
+    let frozen = false
+    const freezing = bootstrap.databaseMigration
+      .freezeAndDrain({
+        operationId: 'op-drain',
+        sourceGenerationId: 'sqlite-drain',
+        timeoutMs: 1_000,
+      })
+      .then(() => {
+        frozen = true
+      })
 
-    expect(bootstrap.live()).toMatchObject({
-      phase: 'draining',
-      provider: 'sqlite',
-      activeBusinessRequests: 1,
-    })
     const rejected = await bootstrap.runBusinessRequest(
       new Request('http://localhost/api/tasks/new', { method: 'POST' }),
       async () => new Response('unexpected'),
@@ -253,15 +259,18 @@ describe('RFC-349 root-owned daemon provider bootstrap', () => {
       ).toBe('sqlite-drain:fetch')
     }
 
+    // The freeze waits for the request that was admitted before it.
+    await Bun.sleep(5)
+    expect(frozen).toBe(false)
     active.resolve(new Response('complete'))
     expect((await activeRequest).status).toBe(200)
     await freezing
-    expect(bootstrap.live()).toMatchObject({ phase: 'frozen', activeBusinessRequests: 0 })
+    expect((await business(bootstrap)).status).toBe(503)
     await bootstrap.databaseMigration.reopenSqlite({
       operationId: 'op-drain',
       sourceGenerationId: 'sqlite-drain',
     })
-    expect(bootstrap.live().phase).toBe('open')
+    expect(await (await business(bootstrap)).text()).toBe('sqlite-drain:fetch')
 
     await bootstrap.stop()
   })
@@ -306,17 +315,13 @@ describe('RFC-349 root-owned daemon provider bootstrap', () => {
       sourceGenerationId: 'sqlite-source-generation',
     })
 
-    expect(await (await bootstrap.fetch(new Request('http://localhost/rolled-back'))).text()).toBe(
-      'sqlite-exact-source:fetch',
-    )
+    // Admission is open again, and the request reaches the source session.
+    expect(
+      await (await business(bootstrap, new Request('http://localhost/rolled-back'))).text(),
+    ).toBe('sqlite-exact-source:fetch')
     expect(factoryCalls).toEqual(['postgresql:pg-candidate-generation'])
     expect(postgresqlRuntime).toEqual([])
     expect(lifecycleEvents).toContain('postgresql-candidate:provider:close')
-    expect(bootstrap.live()).toMatchObject({
-      phase: 'open',
-      provider: 'sqlite',
-      generationId: 'sqlite-source-generation',
-    })
 
     await bootstrap.stop()
   })
@@ -331,8 +336,8 @@ describe('RFC-349 root-owned daemon provider bootstrap', () => {
       runtimeId: 'sqlite-stop',
       runtimeEvents,
       lifecycleEvents,
-      closeProvider() {
-        lifecycleEvents.push(`close-observed-admission:${bootstrap.live().phase}`)
+      async closeProvider() {
+        lifecycleEvents.push(`business-during-close:${(await business(bootstrap)).status}`)
         if (closeFailures > 0) {
           closeFailures -= 1
           throw new Error('provider-close-failed')
@@ -342,20 +347,13 @@ describe('RFC-349 root-owned daemon provider bootstrap', () => {
     const bootstrap = await bootstrapFor(sqlite, { create: async () => sqlite })
 
     await expect(bootstrap.stop()).rejects.toThrow('failed to close daemon provider sessions')
-    expect(bootstrap.live().phase).toBe('stopped')
-    const rejected = await bootstrap.runBusinessRequest(
-      new Request('http://localhost/api/tasks'),
-      async () => new Response('unexpected'),
-    )
-    expect(rejected.status).toBe(503)
+    expect((await business(bootstrap)).status).toBe(503)
     await bootstrap.stop()
     await bootstrap.stop()
 
     expect(lifecycleEvents.filter((event) => event === 'sqlite-stop:provider:close')).toHaveLength(
       2,
     )
-    expect(
-      lifecycleEvents.filter((event) => event === 'close-observed-admission:stopped'),
-    ).toHaveLength(2)
+    expect(lifecycleEvents.filter((event) => event === 'business-during-close:503')).toHaveLength(2)
   })
 })

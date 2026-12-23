@@ -50,7 +50,6 @@ export async function startCheckpointBeat(
       pause: async () => undefined,
       resume: async () => undefined,
       stop: async () => undefined,
-      drain: async () => undefined,
     }),
   })
   await service.captureBootSnapshot()

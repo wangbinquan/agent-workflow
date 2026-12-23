@@ -956,7 +956,8 @@ describe('RFC-669 ③ frames through the real topic and table are HEAD-identical
     createNodeStatusEvents(first.task).broadcastNodeStatus(TASK, 'nr', 'n', 'running')
     expect(one.messages).toHaveLength(1)
     one.stop()
-    expect(first.task.subscriberCount(TASK)).toBe(0)
+    createNodeStatusEvents(first.task).broadcastNodeStatus(TASK, 'nr', 'n', 'running')
+    expect(one.messages).toHaveLength(1)
   })
 })
 

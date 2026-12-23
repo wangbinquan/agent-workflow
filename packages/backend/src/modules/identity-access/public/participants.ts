@@ -180,7 +180,6 @@ export interface DirectCommandContextFactory {
     transport: DirectTransport,
     at?: number,
   ): CommandContext
-
   resolveCommandContext(context: CommandContext): AuthenticatedPrincipal
 }
 

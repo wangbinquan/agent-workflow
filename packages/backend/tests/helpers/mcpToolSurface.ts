@@ -17,6 +17,7 @@ import type {
   McpPrincipal,
   McpResourceDescription,
   McpResourceKindDef,
+  McpToolContext,
   McpToolDef,
 } from '@/platform/mcp/tools'
 import type { HttpOperationRef, OperationId } from '@/platform/operations/contracts'
@@ -37,14 +38,16 @@ export function describeResource(kind: string): McpResourceDescription {
   return MCP_TOOL_SURFACE.describeResource(kind)
 }
 
-export function describeCapabilities(actor: McpPrincipal): McpCapabilities {
-  return MCP_TOOL_SURFACE.describeCapabilities(actor)
-}
-
 export function toolNamed(name: string): McpToolDef {
   const tool = MCP_TOOL_SURFACE.tools.find((entry) => entry.name === name)
   if (tool === undefined) throw new Error(`${name}: no such MCP tool`)
   return tool
+}
+
+/** What the `describe_capabilities` tool answers this actor. */
+export async function describeCapabilities(actor: McpPrincipal): Promise<McpCapabilities> {
+  const context = { actor } as McpToolContext
+  return (await toolNamed('describe_capabilities').handler({}, context)) as McpCapabilities
 }
 
 function kindNamed(kind: string): McpResourceKindDef {

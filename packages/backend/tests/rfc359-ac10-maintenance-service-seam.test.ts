@@ -91,7 +91,6 @@ async function startHarness(
     stop: async () => {
       supervisorStops.count += 1
     },
-    drain: async () => undefined,
   }
 
   const service = createMaintenanceService({

@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { adoptActionWorkspace } from './helpers/developmentActionWorkspace'
 import { placeUploadSeed } from '@/modules/development-automation/infrastructure/uploadPlacement'
@@ -21,6 +22,7 @@ import { GatedEvidenceArtifacts } from './helpers/rfc370EvidenceArtifacts'
 import { wsRef } from './helpers/workspaceRefs'
 
 const bytes = new Uint8Array([0, 255, 10, 65, 42])
+const workspace = createFileAutomationWorkspaceEffectsFactory()
 const budget = { maxFiles: 2, maxFileBytes: 1024, maxTotalBytes: 1024 }
 
 test('the independent file adapter preserves complete binary capture, read and materialization faces', async () => {
@@ -153,7 +155,7 @@ for (const outcome of ['saved', 'failure', 'missing'] as const) {
       const seedsRoot = join(root, 'seeds')
       let settled = false
       pending = placeUploadSeed(
-        { persistence, evidence: selected, seedsRoot, now: () => 17 },
+        { persistence, evidence: selected, seedsRoot, now: () => 17, workspace },
         { planId: 'plan' },
       ).finally(() => {
         settled = true
@@ -258,7 +260,7 @@ for (const initialOutcome of ['saved', 'failure'] as const) {
         },
       }
       const seedsRoot = join(root, 'seeds')
-      const deps = { persistence, evidence: selected, seedsRoot, now: () => 17 }
+      const deps = { persistence, evidence: selected, seedsRoot, now: () => 17, workspace }
       const first = placeUploadSeed(deps, { planId: 'plan' }).then(
         (result) => ({ result }),
         (error) => ({ error }),
@@ -358,7 +360,7 @@ test('different plan IDs that publish the same seed reference share one asynchro
       },
     }
     const seedsRoot = join(root, 'seeds'),
-      deps = { persistence, evidence: selected, seedsRoot, now: () => 17 }
+      deps = { persistence, evidence: selected, seedsRoot, now: () => 17, workspace }
     const first = placeUploadSeed(deps, { planId: 'plan-1' }).then(
       (result) => ({ result }),
       (error) => ({ error }),

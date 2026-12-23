@@ -6,7 +6,6 @@ import type {
   GetColumnData,
   InferInsertModel,
   Placeholder,
-  Query,
   SQL,
   SQLWrapper,
   Subquery,
@@ -39,9 +38,7 @@ type InitialNullability<N extends string | undefined> = N extends string
   ? Record<N, 'not-null'>
   : Record<never, never>
 type SetOperatorClauses = 'where' | 'having' | 'groupBy' | 'innerJoin' | 'leftJoin'
-interface QueryResult<R> extends Promise<R>, SQLWrapper {
-  toSQL(): Query
-}
+type QueryResult<R> = Promise<R> & SQLWrapper
 
 // Keep result and subquery selection as separate parameters, as Drizzle's HKT does.
 // Clauses preserve those parameters; a join computes a new nullability map and selection.

@@ -16,7 +16,6 @@ import type {
 } from '../application/ports/inputUploadStore'
 
 export const EMPLOYEE_INPUT_UPLOAD_TTL_MS = 2 * 60 * 60 * 1_000
-export const EMPLOYEE_INPUT_UPLOAD_SWEEP_LIMIT = 1_000
 
 function recordOf(
   row: PersistenceTables['employeeInputUploads']['$inferSelect'],
@@ -136,7 +135,7 @@ export function createEmployeeInputUploadPersistence(
       }
     },
 
-    async sweepExpired(now, limit = EMPLOYEE_INPUT_UPLOAD_SWEEP_LIMIT) {
+    async sweepExpired(now, limit) {
       const { employeeInputUploads } = tablesOf(db)
       const expired = await db
         .select({ id: employeeInputUploads.id })

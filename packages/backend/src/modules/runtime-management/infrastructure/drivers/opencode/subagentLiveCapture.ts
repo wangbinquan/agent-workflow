@@ -49,7 +49,6 @@ export type LivePollerHandle = AgentLiveCaptureHandle
  *  falls back cleanly when a runtime (claude) doesn't implement live capture. */
 export const NOOP_HANDLE: LivePollerHandle = {
   stop: () => {},
-
   stats: () => ({
     ticks: 0,
     insertedRows: 0,

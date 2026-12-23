@@ -714,7 +714,8 @@ describe('RFC-668 ③ frames through the real topics and table are HEAD-identica
     first.workflows.publish({ type: 'workflow.acl.updated', workflowId: 'w' })
     expect(one.messages).toEqual([{ type: 'workflow.acl.updated', workflowId: 'w' }])
     one.stop()
-    expect(first.workflows.subscriberCount()).toBe(0)
+    first.workflows.publish({ type: 'workflow.acl.updated', workflowId: 'w' })
+    expect(one.messages).toHaveLength(1)
   })
 })
 

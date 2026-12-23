@@ -47,7 +47,7 @@ import {
   hostedPublicationId,
 } from '@/platform/content/infrastructure/hostedObjectPublications'
 import { describeEachProvider } from './helpers/eachProvider'
-import { objectFixture } from './helpers/rfc370Objects'
+import { objectFixture, putObject } from './helpers/rfc370Objects'
 import {
   composePortArtifactOperations,
   createFilePortArtifactContent,
@@ -60,9 +60,10 @@ test('object pin replay is idempotent for one owner lifetime and release is idem
   const f = objectFixture()
   f.losePinReply()
   const bytes = Buffer.from('immutable review content')
-  await expect(f.objects.put('review:lost-reply', bytes)).rejects.toThrow('pin reply lost')
-  const object = await f.objects.put('review:lost-reply', bytes)
-  expect(await f.objects.put('review:lost-reply', bytes)).toEqual(object)
+  const put = () => putObject(f.objects, 'review:lost-reply', bytes)
+  await expect(put()).rejects.toThrow('pin reply lost')
+  const object = await put()
+  expect(await put()).toEqual(object)
   expect(f.pins).toEqual(['review:lost-reply'])
   await f.objects.release('review:lost-reply', object)
   await f.objects.release('review:lost-reply', object)

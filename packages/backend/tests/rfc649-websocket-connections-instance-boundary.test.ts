@@ -35,6 +35,7 @@ import {
   STUB_REALTIME_RUNTIME,
   stubRealtimeCredential,
 } from './helpers/realtimeRuntime'
+import { holdsSockets } from './helpers/webSocketRevalidation'
 
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
@@ -190,13 +191,13 @@ describe('RFC-649 — 行为', () => {
     const b = createWebSocketConnections()
     const onA = fake(a)
     a.track(onA.ws)
-    expect([a.count(), b.count()]).toEqual([1, 0])
     b.revalidation.revoked({ reason: 'pat-revoked' })
     await b.revalidation.revokedAndWait(TASK_MEMBERS_REVALIDATION)
     expect([a.epoch(), b.epoch()]).toEqual([0, 2])
     expect(onA.ws.data.revalidating).toBe(false)
+    expect(await holdsSockets(b, onA.ws)).toEqual([false])
     b.untrack(onA.ws)
-    expect(a.live()).toEqual([onA.ws])
+    expect(await holdsSockets(a, onA.ws)).toEqual([true])
   })
 
   test('每次撤销代数加一，先于冻结与重扫；三个方法都算', async () => {
@@ -247,7 +248,7 @@ describe('RFC-649 — 行为', () => {
     expect(bystander.ws.data.revalidating).toBe(false)
   })
 
-  test('帧路径过期经连接数据上的生命周期槽以 4401 auth-expired 关闭，只从所属实例撤出', () => {
+  test('帧路径过期经连接数据上的生命周期槽以 4401 auth-expired 关闭，只从所属实例撤出', async () => {
     const owner = createWebSocketConnections()
     const other = createWebSocketConnections()
     const conn = fake(owner, { expiresAt: Date.now() - 1 })
@@ -263,8 +264,8 @@ describe('RFC-649 — 行为', () => {
     topics.tasksList.publish({ type: 'task.members.changed', taskId: 't' })
     expect(conn.closes).toEqual([{ code: WS_CLOSE_AUTH_REVOKED, reason: 'auth-expired' }])
     expect(conn.ws.data.closing).toBe(true)
-    expect(owner.count()).toBe(0)
-    expect(other.count()).toBe(1)
+    expect(await holdsSockets(owner, conn.ws)).toEqual([false])
+    expect(await holdsSockets(other, conn.ws)).toEqual([true])
   })
 
   test('授权围栏读不到账户或账户不再有效：经生命周期槽以 4401 auth-expired 关闭，只从所属实例撤出', async () => {
@@ -284,7 +285,8 @@ describe('RFC-649 — 行为', () => {
       // The tasks-list gate may decide asynchronously; the fence runs when the frame is sent.
       await Bun.sleep(5)
       expect(conn.closes).toEqual([{ code: WS_CLOSE_AUTH_REVOKED, reason: 'auth-expired' }])
-      expect([owner.count(), other.count()]).toEqual([0, 1])
+      expect(await holdsSockets(owner, conn.ws)).toEqual([false])
+      expect(await holdsSockets(other, conn.ws)).toEqual([true])
     }
   })
 })

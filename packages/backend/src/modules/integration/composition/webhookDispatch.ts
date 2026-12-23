@@ -3,7 +3,6 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WebhookDispatchDeps } from '../application/webhookDispatch'
 import type { WebhookTriggerServiceDeps } from '../application/webhookTriggers'
 import type { ScheduledTaskOperations } from '../application/scheduledTasks'
-
 import { createWebhookDispatchPersistence } from '../infrastructure/webhookDispatchPersistence'
 import { createWebhookTriggerAdministration } from '../infrastructure/webhookTriggerAdministration'
 import { createWebhookLaunchAdmission } from '../application/webhookAdmission'
@@ -64,7 +63,6 @@ export function composeWebhookDispatchCore(
 ): Pick<WebhookDispatchDeps, 'persistence' | 'resolveRepo' | 'admitLaunch'> {
   return {
     persistence: createWebhookDispatchPersistence(db, taskTriggers),
-
     resolveRepo: createWebhookRepositoryResolver(repositoryLookup),
     admitLaunch: createWebhookLaunchAdmission(scheduledTasks),
   }

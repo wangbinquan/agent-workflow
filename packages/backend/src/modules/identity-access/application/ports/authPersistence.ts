@@ -117,7 +117,6 @@ export interface AuthPersistence {
   findSessionOwner(sessionId: string): Promise<string | null>
   revokeSession(sessionId: string, now: number): Promise<void>
   revokeSessionsForUser(userId: string, now: number): Promise<void>
-
   listActiveSessionsForUser(userId: string, now: number): Promise<ReadonlyArray<AuthSessionRecord>>
 
   insertPat(pat: AuthPatRecord): Promise<void>

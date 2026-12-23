@@ -66,6 +66,7 @@ import {
 } from './helpers/developmentAutomation'
 import { recordOwnStatements } from './helpers/ownStatements'
 import { publishLegacyMissionConfiguration } from './helpers/rfc714MissionConfiguration'
+import { workInFlight } from './helpers/applicationWorkFixture'
 
 const CHILD = resolve(import.meta.dir, 'fixtures', 'mock-opencode-legacy-mission.ts')
 const WRITE = /^(insert|update|delete|replace)\b/i
@@ -482,7 +483,7 @@ describeEachProvider('RFC-714 A — mission drives under a provider switch freez
       const observed: string[] = []
       const source = world.application(observed)
       expect((await source.automation.drive(missionId)).stop).toBe('async-boundary')
-      expect(source.work.control.inFlight()).toEqual({ 'action-terminal-watch': 1 })
+      expect(await workInFlight(source.work.control)).toEqual({ 'action-terminal-watch': 1 })
       expect(await closeAndDrain(source.work.control)).toEqual({ drained: true })
       // The task ends after the freeze: the aborted watch never notifies, nothing development-owned is written.
       const recording = harness.recordStatements()
@@ -547,7 +548,7 @@ describeEachProvider('RFC-714 A — mission drives under a provider switch freez
         const hints = await hintsOf(world.db, missionId)
         return (
           hints.some((hint) => hint.source === 'agent-execution' && hint.consumedAt !== null) &&
-          Object.keys(app.work.control.inFlight()).length === 0
+          (await app.work.control.drain(Date.now())).drained
         )
       }, 'terminal observation')
       // Task execution may still close its launch intent meanwhile (seen once on PostgreSQL in RFC-715's centralized

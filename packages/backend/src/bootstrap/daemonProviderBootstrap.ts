@@ -32,7 +32,6 @@ export interface DaemonProviderBootstrap<WebSocket = DaemonProviderListenerWebSo
   readonly databaseMigration: DaemonProviderMigrationAdmission['migration']
   /** Listener admission wrapper for business HTTP and WebSocket requests. */
   readonly runBusinessRequest: DaemonProviderMigrationAdmission['runBusinessRequest']
-  readonly live: DaemonProviderMigrationAdmission['live']
   /** Fence admission first, then retry every incomplete provider close stage. */
   readonly stop: DaemonProviderMigrationAdmission['stop']
 }
@@ -242,7 +241,6 @@ export async function composeDaemonProviderBootstrap<
       websocketHandlers: router.websocketHandlers,
       databaseMigration: migrationAdmission,
       runBusinessRequest: admission.runBusinessRequest,
-      live: admission.live,
       stop: admission.stop,
     })
     initialization = { phase: 'ready' }

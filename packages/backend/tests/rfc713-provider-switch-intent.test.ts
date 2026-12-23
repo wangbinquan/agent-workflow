@@ -44,6 +44,7 @@ import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 import { seedBuiltinRuntimes, updateRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
+import { workInFlight } from './helpers/applicationWorkFixture'
 
 const TOKEN = 'rfc713-intent-token'
 const open = registerProviderHttpApplicationLifetime()
@@ -335,7 +336,7 @@ describeEachProvider('RFC-713 a provider switch covers Intent turns', (h) => {
     const hold = fx.runner.holdNext()
     const session = await createSessionThrough(fx)
     await hold.entered.promise
-    expect(fx.app.applicationWork.inFlight()).toEqual({ 'intent-turn': 1 })
+    expect(await workInFlight(fx.app.applicationWork)).toEqual({ 'intent-turn': 1 })
 
     const started = Date.now()
     await fx.admission.migration.freezeAndDrain(FREEZE)
@@ -348,7 +349,7 @@ describeEachProvider('RFC-713 a provider switch covers Intent turns', (h) => {
       code: 'intent-run-provider-switch',
     })
     expect(await inFlightOf(h, session.id)).toBeNull()
-    expect(fx.app.applicationWork.inFlight()).toEqual({})
+    expect(await workInFlight(fx.app.applicationWork)).toEqual({})
 
     const recording = h.recordStatements()
     hold.release.resolve()
@@ -364,7 +365,6 @@ describeEachProvider('RFC-713 a provider switch covers Intent turns', (h) => {
     // The switch fails and the source reopens: the user retries the interrupted turn.
     await fx.admission.migration.reopenSqlite(REOPEN)
     expect(fx.admission.live().phase).toBe('open')
-    expect(fx.app.applicationWork.isOpen()).toBe(true)
     const detail = (await (
       await fx.request('GET', `/api/intent-sessions/${session.id}`)
     ).json()) as {
@@ -451,7 +451,7 @@ describeEachProvider('RFC-713 a provider switch covers Intent turns', (h) => {
     expect(writesOf(afterMessage.statements)).toEqual([])
     // The runtime never ran for either refused turn.
     expect(fx.runner.state.calls).toBe(callsBefore)
-    expect(fx.app.applicationWork.inFlight()).toEqual({})
+    expect(await workInFlight(fx.app.applicationWork)).toEqual({})
   })
 
   test('a queued working-set change stays queued through the freeze; the restarted queued resumption re-lists it and runs it', async () => {
@@ -546,7 +546,6 @@ describeEachProvider('RFC-713 a provider switch covers Intent turns', (h) => {
         )
       expect(failure).toMatchObject({ code: 'database-admission-drain-timeout' })
       expect(fx.admission.live().phase).toBe('open')
-      expect(fx.app.applicationWork.isOpen()).toBe(true)
       expect(lastAgentTurn(await turnsOf(h, session.id))).toMatchObject({
         kind: 'error',
         code: 'intent-run-provider-switch',
@@ -698,18 +697,14 @@ describeEachProvider('RFC-713 a provider switch covers Intent turns', (h) => {
     const hold = fx.runner.holdNext()
     const session = await createSessionThrough(fx)
     await hold.entered.promise
-    expect(fx.app.applicationWork.inFlight()).toEqual({ 'intent-turn': 1 })
+    expect(await workInFlight(fx.app.applicationWork)).toEqual({ 'intent-turn': 1 })
     hold.release.resolve()
     await eventually(
       () => turnsOf(h, session.id),
       (turns) => lastAgentTurn(turns)?.kind === 'changeset',
       { what: 'the turn settles' },
     )
-    await eventually(
-      async () => fx.app.applicationWork.inFlight(),
-      (inFlight) => Object.keys(inFlight).length === 0,
-      { what: 'the admission count returns to zero' },
-    )
+    expect(await fx.app.applicationWork.drain(Date.now() + 5_000)).toEqual({ drained: true })
 
     const cancelHold = fx.runner.holdNext()
     const canceled = await createSessionThrough(fx, 'cancel me')
@@ -724,12 +719,7 @@ describeEachProvider('RFC-713 a provider switch covers Intent turns', (h) => {
     )
     expect(lastAgentTurn(turns)).toMatchObject({ kind: 'error', code: 'intent-run-aborted' })
     expect(fx.admission.live().phase).toBe('open')
-    expect(fx.app.applicationWork.isOpen()).toBe(true)
-    await eventually(
-      async () => fx.app.applicationWork.inFlight(),
-      (inFlight) => Object.keys(inFlight).length === 0,
-      { what: 'the canceled turn leaves the admission' },
-    )
+    expect(await fx.app.applicationWork.drain(Date.now() + 5_000)).toEqual({ drained: true })
   })
 })
 

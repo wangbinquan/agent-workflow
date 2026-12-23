@@ -20,6 +20,7 @@ import { createMaintenanceRunStore } from '@/modules/system-operations/infrastru
 import { describeEachProvider } from './helpers/eachProvider'
 import { openProviderMaintenanceWorkerDatabase } from './helpers/providerMaintenanceWorker'
 import { MIGRATIONS } from './migration-freeze'
+import { readMaintenanceRun } from './helpers/maintenanceRuns'
 
 const effectsModule = new URL(
   './fixtures/rfc370-maintenance-worker-channel-effects.mjs',
@@ -161,7 +162,10 @@ describeEachProvider('RFC-370 actual selected maintenance Worker', (harness) => 
         const factory = await phases.wait('factory-entered')
         expect((await phases.wait('recovery-remove-entered')).instanceRef).toBe(factory.instanceRef)
         expect((await phases.wait('content-close-entered')).instanceRef).toBe(factory.instanceRef)
-        expect(await store.read(runId)).toMatchObject({ state: 'running', attempt: 1 })
+        expect(await readMaintenanceRun(database.db, runId)).toMatchObject({
+          state: 'running',
+          attempt: 1,
+        })
         expect(
           (
             await first(
@@ -174,7 +178,7 @@ describeEachProvider('RFC-370 actual selected maintenance Worker', (harness) => 
         ).toBe('prepared')
         expect(events.some((event) => event.type === 'completed')).toBe(false)
         let drained = false
-        const draining = supervisor.drain(15_000).then(() => {
+        const draining = supervisor.stop(15_000).then(() => {
           drained = true
         })
         await phases.wait('drain-received')
@@ -194,7 +198,10 @@ describeEachProvider('RFC-370 actual selected maintenance Worker', (harness) => 
             )
           )?.state,
         ).toBe(closeFailure ? 'prepared' : 'failed')
-        expect(await store.read(runId)).toMatchObject({ state: 'succeeded', attempt: 1 })
+        expect(await readMaintenanceRun(database.db, runId)).toMatchObject({
+          state: 'succeeded',
+          attempt: 1,
+        })
         expect(drained).toBe(false)
         expect(events.some((event) => event.type === 'drained')).toBe(false)
         phases.release('dispose')
@@ -314,14 +321,20 @@ describeEachProvider('RFC-370 actual selected maintenance Worker', (harness) => 
         })
         const factory = await phases.wait('factory-entered')
         expect(supervisor.live().state).toBe('starting')
-        expect(await store.read(runId)).toMatchObject({ state: 'pending', attempt: 0 })
+        expect(await readMaintenanceRun(database.db, runId)).toMatchObject({
+          state: 'pending',
+          attempt: 0,
+        })
         phases.release('init')
         const collecting = await phases.wait('gc-collect-entered')
         expect(collecting.instanceRef).toBe(factory.instanceRef)
-        expect(await store.read(runId)).toMatchObject({ state: 'running', attempt: 1 })
+        expect(await readMaintenanceRun(database.db, runId)).toMatchObject({
+          state: 'running',
+          attempt: 1,
+        })
         expect(events.some((event) => event.type === 'completed')).toBe(false)
         let drained = false
-        const drain = supervisor.drain(15_000).then(() => {
+        const drain = supervisor.stop(15_000).then(() => {
           drained = true
         })
         await phases.wait('drain-received')
@@ -332,7 +345,7 @@ describeEachProvider('RFC-370 actual selected maintenance Worker', (harness) => 
         expect(result.outcome).toBe(collectFailure ? 'failed' : 'succeeded')
         if (collectFailure) expect(result.errorMessage).toBe('selected-gc-failure')
         else expect(result.counters.removed).toBe(1)
-        expect(await store.read(runId)).toMatchObject({
+        expect(await readMaintenanceRun(database.db, runId)).toMatchObject({
           state: collectFailure ? 'failed' : 'succeeded',
           attempt: 1,
         })
@@ -404,7 +417,10 @@ describeEachProvider('RFC-370 actual selected maintenance Worker', (harness) => 
           (event) => event.type === 'ready' || event.type === 'active' || event.type === 'drained',
         ),
       ).toBe(false)
-      expect(await store.read(runId)).toMatchObject({ state: 'pending', attempt: 0 })
+      expect(await readMaintenanceRun(database.db, runId)).toMatchObject({
+        state: 'pending',
+        attempt: 0,
+      })
       phases.release('dispose')
       await paused
       expect(events.filter((event) => event.type === 'drained')).toHaveLength(1)

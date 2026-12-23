@@ -186,7 +186,6 @@ export function createFusionPersistence(input: {
   /** RFC-666: Resource Catalog's skill rows (target skill, grant, recorded versions), handed over by bootstrap. */
   readonly createSkillRows: FusionSkillRowsFactory
   readonly memoryMembership: FusionMemoryMembership
-
   readonly skillVersionCommit: FusionSkillTrees
   readonly resourceSeed: FusionResourceSeedParticipant
 }): FusionPersistence {
@@ -532,7 +531,6 @@ export function createFusionPersistence(input: {
       })
     },
     apply,
-
     recoverDecisions,
   })
 }

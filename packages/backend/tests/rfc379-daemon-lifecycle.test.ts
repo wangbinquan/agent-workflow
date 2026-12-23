@@ -256,7 +256,7 @@ for (const provider of ['sqlite', 'postgresql'] as const)
       expect(fixture.events).not.toContain('bootstrap-admin-hint')
       await session.postReady()
       await session.close({ reason: 'provider-switch' })
-      expect(session.state().steps.map(({ id }) => id)).toEqual(
+      expect(fixture.lines.map(({ id }) => id)).toEqual(
         expectedSteps.filter((id) => id !== 'hosted-targeted-resume'),
       )
       const target = fixture.compose()
@@ -305,12 +305,10 @@ test('fail-closed aborts its phase; best-effort records error and continues', as
   const program = fatal.compose()
   await expect(program.runPhase('prepare')).rejects.toThrow('identity failed')
   expect(fatal.events).not.toContain('employee-tool-catalog')
-  expect(
-    program
-      .sessionOptions()
-      .bootSteps()
-      .find(({ id }) => id === 'skill-operation-recovery'),
-  ).toMatchObject({ outcome: 'failed', error: 'Error: identity failed' })
+  expect(fatal.lines.find(({ id }) => id === 'skill-operation-recovery')).toMatchObject({
+    outcome: 'failed',
+    error: 'Error: identity failed',
+  })
   const best = lifecycleFixture()
   best.input.steps['skill-live-files'] = () => {
     throw new Error('files failed')
@@ -318,12 +316,9 @@ test('fail-closed aborts its phase; best-effort records error and continues', as
   const continuing = best.compose()
   await continuing.initialize()
   expect(best.events).toContain('task-execution-recovery')
-  expect(
-    continuing
-      .sessionOptions()
-      .bootSteps()
-      .find(({ id }) => id === 'skill-live-files'),
-  ).toMatchObject({ outcome: 'failed' })
+  expect(best.lines.find(({ id }) => id === 'skill-live-files')).toMatchObject({
+    outcome: 'failed',
+  })
 })
 
 test('tracked post-ready work is drained, rejected work is observed, and shutdown abandons stuck work', async () => {
@@ -337,12 +332,11 @@ test('tracked post-ready work is drained, rejected work is observed, and shutdow
     if (outcome === 'ok') work.resolve()
     if (outcome === 'failed') work.reject(new Error('verification failed'))
     await program.sessionOptions().beforeClose('daemon-shutdown')
-    expect(
-      program
-        .sessionOptions()
-        .bootSteps()
-        .find(({ id }) => id === 'resource-reverify')?.outcome,
-    ).toBe(outcome)
+    // The step's own line says it runs; what became of it follows when it failed or was left behind.
+    expect(fixture.lines.filter(({ id }) => id === 'resource-reverify')).toMatchObject([
+      { message: 'lifecycle step', outcome: 'running' },
+      ...(outcome === 'ok' ? [] : [{ message: `lifecycle detached ${outcome}`, outcome }]),
+    ])
     work.resolve()
   }
 })

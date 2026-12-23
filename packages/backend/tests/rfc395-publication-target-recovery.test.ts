@@ -81,7 +81,7 @@ describeEachProvider('RFC-395 publication target recovery', (harness) => {
     expect((await put).kind).toBe('object')
   })
 
-  test('every transition checks attempt and epoch; retry keeps one lifetime and release waits for maintenance', async () => {
+  test('every transition checks attempt and epoch; a repeated publication keeps one lifetime and release waits for maintenance', async () => {
     const store = createContentStore({
       db: harness.db,
       policy: { inlineMaxBytes: 0, externalKind: 'database-bytes' },
@@ -108,19 +108,7 @@ describeEachProvider('RFC-395 publication target recovery', (harness) => {
           store.publications.begin(tx, { ...stale, sourceSealed: null, now: 2 }),
         ),
       ).rejects.toThrow('content-publication-stale-attempt')
-      await expect(
-        harness.session.transaction((tx) =>
-          store.publications.retry(tx, { ...stale, nextAttemptAt: 50, now: 2 }),
-        ),
-      ).rejects.toThrow('content-publication-stale-attempt')
     }
-    await harness.session.transaction((tx) =>
-      store.publications.retry(tx, { ...facts, nextAttemptAt: 50, now: 2 }),
-    )
-    expect(await store.publications.pending({ now: 49, limit: 10 })).toEqual([])
-    expect(await store.publications.pending({ now: 50, limit: 10 })).toMatchObject([
-      { attempts: 1 },
-    ])
     const ref = await store.put(
       {
         publication: facts,

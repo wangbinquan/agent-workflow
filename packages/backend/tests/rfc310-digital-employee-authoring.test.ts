@@ -127,7 +127,6 @@ function fixtureModule() {
     appHome,
     typePackages: [developmentEmployeeTypePackage],
     executionContracts: developmentExecutionContracts(),
-
     id: () => `resource-${++ordinal}`,
     now: () => 1_000 + ordinal,
     connectionCatalog: {

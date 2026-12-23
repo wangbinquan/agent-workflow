@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { readCommittedArchitectureSource } from '../../../../scripts/lib/committed-architecture-source'
 import type { ArchitectureSource } from './architectureReport'
-import { sourceUnit, type SourceUnit } from './census'
+import { sourceUnit } from './census'
 
 type CachedReportSource = ArchitectureSource
 

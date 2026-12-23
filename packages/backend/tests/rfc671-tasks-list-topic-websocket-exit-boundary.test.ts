@@ -1435,7 +1435,8 @@ describe('RFC-671 ③ frames through the real topics and table are HEAD-identica
     createTaskLifecycleAlertNotices(first.tasksList).resolved('t-x')
     expect(seen).toEqual(['{"type":"lifecycle.alert.resolved","taskId":"t-x"}'])
     stop()
-    expect(first.tasksList.subscriberCount()).toBe(0)
+    createTaskLifecycleAlertNotices(first.tasksList).resolved('t-x')
+    expect(seen).toHaveLength(1)
   })
 })
 

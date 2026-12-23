@@ -52,7 +52,6 @@ describe('RFC-519 ④ 行为', () => {
     await expect(content.discardSkill({ artifact: staged, version: 2 } as never)).rejects.toThrow(
       'hosted-intent-skill-reference-mismatch',
     )
-
     expect(calls).toHaveLength(4)
   })
 

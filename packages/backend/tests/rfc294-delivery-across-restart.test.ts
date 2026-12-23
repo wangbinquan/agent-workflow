@@ -416,13 +416,15 @@ describeEachProvider('RFC-294 AC-17: a delivery across a process restart', (harn
       expect(await world.roundStatus()).toBe('awaiting_human')
       expect(await world.sweeps()).toEqual([])
       // Visible to an operator, with everything a retry needs.
-      expect(await second.health()).toMatchObject({ status: 'unhealthy' })
       const application = await world.application()
-      const page = await application.request(
-        'GET',
-        '/api/event-center/committed-deliveries/page?state=dead-letter',
-      )
-      expect(page.body['items']).toMatchObject([
+      const deadLetters = async () =>
+        (
+          await application.request(
+            'GET',
+            '/api/event-center/committed-deliveries/page?state=dead-letter',
+          )
+        ).body['items']
+      expect(await deadLetters()).toMatchObject([
         { consumerId: CONSUMER, canRetry: true, attemptCount: MAX_ATTEMPTS },
       ])
 
@@ -449,7 +451,7 @@ describeEachProvider('RFC-294 AC-17: a delivery across a process restart', (harn
       expect(await world.roundStatus()).toBe('canceled')
       expect(await world.sweeps()).toEqual([`terminal-sweep:${world.taskId}:task-canceled`])
       expect((await retry()).status).toBe(409)
-      expect(await second.health()).toMatchObject({ status: 'healthy' })
+      expect(await deadLetters()).toEqual([])
     })
   })
 })

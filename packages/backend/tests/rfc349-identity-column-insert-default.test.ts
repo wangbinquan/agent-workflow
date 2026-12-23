@@ -31,13 +31,11 @@ import type { PersistenceDb } from '@/platform/persistence/querySurface'
 import { nativeQueryFixture } from './helpers/nativeQueryFixture'
 import { buildFrozenEpoch1LogicalSchemaContract as buildLogicalSchemaContract } from '@/platform/persistence/migration/epoch1/contract'
 import type { DatabaseProvider } from '@/platform/persistence/schemaContract'
+import { renderedQuery } from './helpers/renderedQuery'
 
 /** Column list + first VALUES tuple of a rendered single-table insert. */
 function renderedInsert(db: PersistenceDb, table: object): { columns: string[]; values: string[] } {
-  const { sql } = db
-    .insert(table as Table)
-    .values({})
-    .toSQL()
+  const { sql } = renderedQuery(db.insert(table as Table).values({}))
   const match = /^insert into\s+\S+\s+\(([^)]*)\)\s+values\s+\(([^)]*)\)/iu.exec(sql)
   expect(match, `无法解析渲染出的 insert：${sql}`).not.toBeNull()
   return {
@@ -114,13 +112,12 @@ describe('RFC-349 identity columns render DEFAULT on PostgreSQL', () => {
   test('the hot path — a multi-row node_run_events insert — carries no null id', () => {
     {
       const { db, tables } = nativeQueryFixture('postgresql')
-      const { sql } = db
-        .insert(tables.nodeRunEvents)
-        .values([
+      const { sql } = renderedQuery(
+        db.insert(tables.nodeRunEvents).values([
           { nodeRunId: 'nr1', ts: 1, kind: 'text', payload: 'a' },
           { nodeRunId: 'nr1', ts: 2, kind: 'stderr', payload: 'b' },
-        ])
-        .toSQL()
+        ]),
+      )
       expect(sql).toContain('values (default,')
       expect(
         sql,

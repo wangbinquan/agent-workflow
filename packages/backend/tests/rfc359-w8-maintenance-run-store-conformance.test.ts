@@ -209,7 +209,7 @@ describeEachProvider('RFC-359 W8 —— 认领优先级与租约围栏', (harnes
         outcome: 'failed',
       }),
     ).toBe(false)
-    expect(await store.read('recovery')).toMatchObject({
+    expect(await rowOf(harness.db, 'recovery')).toMatchObject({
       state: 'succeeded',
       countersJson: '{"scanned":4}',
       sliceNo: 1,
@@ -348,7 +348,7 @@ describeEachProvider('RFC-359 W8 —— 崩溃恢复与 deferred 吸收补课', 
 
     expect(await store.recoverRunning(3)).toBe(1)
     expect(await rowOf(harness.db, 'restart-next')).toBeUndefined()
-    expect(await store.read('restart-current')).toMatchObject({
+    expect(await rowOf(harness.db, 'restart-current')).toMatchObject({
       state: 'deferred',
       errorCode: 'worker-restarted',
       errorMessage: 'maintenance worker restarted before completion receipt',
@@ -411,7 +411,7 @@ describeEachProvider('RFC-359 W8 —— 崩溃恢复与 deferred 吸收补课', 
       }),
     ).toBe(true)
     expect(await rowOf(harness.db, 'busy-next')).toBeUndefined()
-    expect(await store.read('busy-current')).toMatchObject({
+    expect(await rowOf(harness.db, 'busy-current')).toMatchObject({
       state: 'deferred',
       scheduledAt: 50,
       sliceNo: 1,
@@ -617,9 +617,8 @@ describeEachProvider('RFC-359 W8 —— 边界与拒绝分支', (harness) => {
 })
 
 describeEachProvider('RFC-359 W8 —— 状态投影与读面', (harness) => {
-  test('空库的投影与读', async () => {
+  test('空库的投影', async () => {
     const store = storeFor(harness.db)
-    expect(await store.read('missing')).toBeNull()
     expect(await store.readProjection()).toEqual({ active: null, last: null, backlog: [] })
   })
 
@@ -800,7 +799,7 @@ describeEachProvider('RFC-359 W8 —— 状态投影与读面', (harness) => {
     ])
     expect(projection.last?.id).toBe('failed-run')
     expect(projection.active).toBeNull()
-    expect(await store.read('failed-run')).toMatchObject({
+    expect(await rowOf(harness.db, 'failed-run')).toMatchObject({
       state: 'failed',
       errorCode: 'boom',
       errorMessage: 'exploded',

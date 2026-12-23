@@ -12,22 +12,9 @@ declare const OPERATION_ID: unique symbol
 /** Stable application contract id: `<bounded-context>.<verb-subject>.v<major>`. */
 export type OperationId = string & { readonly [OPERATION_ID]: true }
 
-export type OperationKind =
-  | 'command'
-  | 'idempotent-command'
-  | 'query'
-  | 'credential-authentication'
-  | 'verified-ingress'
-  | 'bootstrap-admin'
-  | 'public-liveness'
+export type OperationKind = 'command' | 'idempotent-command' | 'query'
 
-export type OperationContextKind =
-  | 'authenticated-command'
-  | 'authenticated-query'
-  | 'credential'
-  | 'verified-ingress'
-  | 'bootstrap'
-  | 'public'
+export type OperationContextKind = 'authenticated-command' | 'authenticated-query'
 
 /**
  * A versioned codec at an application boundary. Implementations must reject
@@ -80,55 +67,10 @@ export interface QueryOperationDescriptor<I, O, C = unknown> extends OperationDe
   invoke(context: C, input: I): Promise<O> | O
 }
 
-export interface CredentialAuthenticationOperationDescriptor<
-  I,
-  O,
-  C = unknown,
-> extends OperationDescriptorBase<I, O> {
-  readonly kind: 'credential-authentication'
-  readonly contextKind: 'credential'
-  invoke(context: C, input: I): Promise<O> | O
-}
-
-export interface VerifiedIngressOperationDescriptor<
-  S extends string,
-  I,
-  O,
-  C = unknown,
-> extends OperationDescriptorBase<I, O> {
-  readonly kind: 'verified-ingress'
-  readonly contextKind: 'verified-ingress'
-  readonly ingressSource: S
-  invoke(context: C, input: I): Promise<O> | O
-}
-
-export interface BootstrapAdminOperationDescriptor<
-  I,
-  O,
-  C = unknown,
-> extends OperationDescriptorBase<I, O> {
-  readonly kind: 'bootstrap-admin'
-  readonly contextKind: 'bootstrap'
-  invoke(context: C, input: I): Promise<O> | O
-}
-
-export interface PublicLivenessOperationDescriptor<O, C = unknown> extends OperationDescriptorBase<
-  Record<never, never>,
-  O
-> {
-  readonly kind: 'public-liveness'
-  readonly contextKind: 'public'
-  invoke(context: C, input: Record<never, never>): Promise<O> | O
-}
-
 export type OperationDescriptor<I = unknown, O = unknown, C = unknown> =
   | CommandOperationDescriptor<I, O, C>
   | IdempotentCommandOperationDescriptor<I, O, C>
   | QueryOperationDescriptor<I, O, C>
-  | CredentialAuthenticationOperationDescriptor<I, O, C>
-  | VerifiedIngressOperationDescriptor<string, I, O, C>
-  | BootstrapAdminOperationDescriptor<I, O, C>
-  | PublicLivenessOperationDescriptor<O, C>
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 export type TokenAccess = 'allow' | 'never'

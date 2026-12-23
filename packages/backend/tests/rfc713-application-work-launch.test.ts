@@ -12,6 +12,7 @@ import {
   APPLICATION_WORK_SHUTDOWN_REASON,
   applicationWorkAbortCause,
 } from '@/platform/contracts/applicationWork'
+import { workInFlight } from './helpers/applicationWorkFixture'
 
 describe('RFC-713 application work launch', () => {
   test('launch admits synchronously: the work started before launch returned and counts until it settles', async () => {
@@ -25,11 +26,11 @@ describe('RFC-713 application work launch', () => {
     order.push('launch-returned')
     expect(order).toEqual(['work-started', 'launch-returned'])
     expect(launched.admitted).toBe(true)
-    expect(control.inFlight()).toEqual({ 'intent-turn': 1 })
+    expect(await workInFlight(control)).toEqual({ 'intent-turn': 1 })
     release.resolve('done')
     if (!launched.admitted) throw new Error('unreachable')
     expect(await launched.settled).toBe('done')
-    expect(control.inFlight()).toEqual({})
+    expect(await workInFlight(control)).toEqual({})
   })
 
   test('the count is down by the time the caller sees the outcome', async () => {
@@ -37,11 +38,16 @@ describe('RFC-713 application work launch', () => {
     const launched = work.launch('kind', async () => 1)
     if (!launched.admitted) throw new Error('unreachable')
     await launched.settled
-    expect(control.inFlight()).toEqual({})
-    expect(await control.drain(Date.now())).toEqual({ drained: true })
+    // Only a drain that finds nothing to wait for answers within one microtask.
+    let answer: unknown
+    void control.drain(Date.now()).then((drained) => {
+      answer = drained
+    })
+    await Promise.resolve()
+    expect(answer).toEqual({ drained: true })
   })
 
-  test('a closed admission refuses synchronously, never runs the work, and names why', () => {
+  test('a closed admission refuses synchronously, never runs the work, and names why', async () => {
     const { work, control } = createApplicationWork()
     control.close()
     let ran = false
@@ -50,7 +56,7 @@ describe('RFC-713 application work launch', () => {
     })
     expect(refused).toEqual({ admitted: false, reason: 'provider-switch' })
     expect(ran).toBe(false)
-    expect(control.inFlight()).toEqual({})
+    expect(await workInFlight(control)).toEqual({})
     control.reopen()
     control.close('daemon-shutdown')
     expect(work.launch('intent-turn', async () => {})).toEqual({
@@ -67,13 +73,13 @@ describe('RFC-713 application work launch', () => {
     })
     if (!rejected.admitted) throw new Error('unreachable')
     await expect(rejected.settled).rejects.toBe(failure)
-    expect(control.inFlight()).toEqual({})
+    expect(await workInFlight(control)).toEqual({})
     const thrown = work.launch('kind', (() => {
       throw failure
     }) as unknown as () => Promise<void>)
     if (!thrown.admitted) throw new Error('unreachable')
     await expect(thrown.settled).rejects.toBe(failure)
-    expect(control.inFlight()).toEqual({})
+    expect(await workInFlight(control)).toEqual({})
   })
 
   test('run is launch plus the value: admitted with the value, refused without running', async () => {
@@ -124,7 +130,7 @@ describe('RFC-713 application work launch', () => {
     })
     await Bun.sleep(60)
     expect(drainedYet).toBe(false)
-    expect(control.inFlight()).toEqual({ 'intent-turn': 1 })
+    expect(await workInFlight(control)).toEqual({ 'intent-turn': 1 })
     settledAfterAbort.resolve()
     expect(await drained).toEqual({ drained: true })
     if (!plain.admitted) throw new Error('unreachable')

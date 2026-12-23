@@ -32,7 +32,7 @@ import {
   WEBHOOK_SPOOL_FAILED_DIRECTORY,
   type WebhookSpoolFileSystem,
 } from '@/modules/integration/infrastructure/local/webhookDeliverySpool'
-import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
+import { memoryWebhookDeliverySpool, workInFlight } from './helpers/applicationWorkFixture'
 import type { CodeHostEvent } from '@agent-workflow/shared'
 import { createVerifiedWebhookIngress } from '@/modules/integration/application/verifiedWebhookIngress'
 
@@ -745,7 +745,7 @@ describe("RFC-712 the recording's detached effects are admitted work", () => {
       'touch',
     ])
     // Every notification and the nudge are `event-notify` work; the touch is `webhook-ingress` work.
-    expect(fx.admission.control.inFlight()).toEqual({
+    expect(await workInFlight(fx.admission.control)).toEqual({
       'event-notify': notifications + 1,
       'webhook-ingress': 1,
     })
@@ -758,7 +758,7 @@ describe("RFC-712 the recording's detached effects are admitted work", () => {
     expect(await fx.receive()).toEqual({ deliveryId: 'd-1', status: 'received' })
     await Bun.sleep(5)
     expect(fx.effects).toEqual([])
-    expect(fx.admission.control.inFlight()).toEqual({})
+    expect(await workInFlight(fx.admission.control)).toEqual({})
     fx.held.resolve()
   })
 })

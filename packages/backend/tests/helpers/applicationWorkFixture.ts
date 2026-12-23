@@ -11,6 +11,18 @@ export function openApplicationWork(): ApplicationWork {
   return createApplicationWork().work
 }
 
+/** The work an admission still counts, by kind: a drain whose deadline is now reports it and stops nothing. */
+export async function workInFlight(
+  control: ApplicationWorkControl,
+): Promise<Readonly<Record<string, number>>> {
+  const drained = await control.drain(Date.now())
+  return drained.drained ? {} : drained.inFlight
+}
+
+/** Whether an admission is open: it refuses an empty launch while it is closed. */
+export const admitsWork = (work: ApplicationWork): boolean =>
+  work.launch('probe', async () => undefined).admitted
+
 /** The application-work steps of a fake managed provider session (one admission per fake session by default). */
 export function fakeSessionApplicationWork(
   control: ApplicationWorkControl = createApplicationWork().control,

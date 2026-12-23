@@ -247,7 +247,6 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
     for (const module of [omitted, optional, postgresql]) {
       expect(module.runtime).toBeNull()
       expect(await module.queries.listEmployees()).toEqual([])
-      expect(await module.inputUploads.sweepExpired()).toBe(0)
     }
   })
 })

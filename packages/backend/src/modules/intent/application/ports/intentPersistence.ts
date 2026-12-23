@@ -183,7 +183,6 @@ export interface IntentSessionPersistence {
     readonly resolutions: readonly IntentDraftResolutionRecord[]
     readonly commits: readonly IntentApplyJournalRecord[]
   }>
-
   createSessionWithAuthorizedResources(input: {
     readonly session: IntentSessionRecord
     readonly userTurn: IntentTurnRecord
@@ -218,7 +217,6 @@ export interface IntentSessionPersistence {
     readonly seq: number
     readonly reservation: ReservedIntentTurnRecord
   }>
-
   updateManifest(input: {
     readonly ownerUserId: string
     readonly sessionId: string

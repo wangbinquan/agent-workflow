@@ -16,7 +16,6 @@ import {
   restoreLogicalDatabaseBackup,
   resolveLogicalDatabaseRestoreSourceContract,
   type LogicalDatabaseArtifactVerification,
-  type LogicalDatabaseRestoreProgress,
   type LogicalDatabaseRestoreReceipt,
   type LogicalDatabaseRestoreTarget,
 } from '@/platform/persistence/logicalDatabaseRestore'
@@ -236,7 +235,6 @@ export async function replayExtractedPortableDatabaseBackup(options: {
   readonly restoreOperationId: string
   readonly target: LogicalDatabaseRestoreTarget
   readonly now?: () => number
-  readonly onProgress?: (progress: LogicalDatabaseRestoreProgress) => void
 }): Promise<LogicalDatabaseRestoreReceipt> {
   const { manifest, sourceContract } = await readExtractedPortableDatabaseBackup(options)
   return await restoreLogicalDatabaseBackup({
@@ -249,6 +247,5 @@ export async function replayExtractedPortableDatabaseBackup(options: {
     schemaHistory: options.schemaHistory,
     target: options.target,
     now: options.now,
-    onProgress: options.onProgress,
   })
 }

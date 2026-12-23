@@ -40,7 +40,6 @@ export interface LiveWriteHorizon {
   holdUntilServing(): void
   /** The runtime session started serving (`resume`): later writes count unless exempted. Idempotent. */
   startServing(): void
-  isServing(): boolean
   /** The rollback window of a moved-in generation is still open (no counted write, not finalized, not rolled back). */
   rollbackWindowOpen(): boolean
   /** Hear the window close once; a closed window calls back at once. Returns the unsubscribe. */
@@ -96,7 +95,6 @@ export function createLiveWriteHorizon(input: {
     startServing() {
       serving = true
     },
-    isServing: () => serving,
     rollbackWindowOpen: () => closedFor === null,
     onWindowClosed(listener: (reason: LiveWriteWindowCloseReason) => void) {
       if (closedFor !== null) {

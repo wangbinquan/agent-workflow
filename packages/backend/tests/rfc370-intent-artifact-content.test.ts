@@ -292,7 +292,6 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
       discardPlugin: async () => {},
       publishSkill: async () => {},
       discardSkill: async () => {},
-
       ...overrides,
     }
   }

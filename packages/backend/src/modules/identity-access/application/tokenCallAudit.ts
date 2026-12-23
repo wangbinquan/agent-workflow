@@ -84,7 +84,6 @@ export interface TokenCallAuditParticipant {
   record(record: TokenCallRecord, now?: number): Promise<string | null>
   listForUser(userId: string, limit?: number): Promise<ReadonlyArray<TokenAuditRecord>>
   list(limit?: number): Promise<ReadonlyArray<TokenAuditRecord>>
-
   pruneSlice(
     retentionDays: number,
     cursorValue: unknown,
@@ -189,7 +188,6 @@ export function createTokenCallAuditParticipant(
     },
     listForUser: (userId, limit = 200) => persistence.listForUser(userId, limit),
     list: (limit = 200) => persistence.list(limit),
-
     async pruneSlice(
       retentionDays,
       cursorValue,

@@ -192,7 +192,6 @@ export const ANCHORS: readonly Anchor[] = [
     count: 1,
     match: prop(BINDING, `options.${BINDING}`, 'submitClarifyDecisionCommand'),
   },
-
   {
     id: 'decision entry → dispatch dependencies',
     file: DECISION_ENTRY,

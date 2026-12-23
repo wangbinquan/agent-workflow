@@ -137,7 +137,6 @@ function recordingPump(name: string, published: string[], fail = false): AfterCo
       published.push(`${name}:${eventRefs.map((ref) => ref.eventId).join(',')}`)
       if (fail) throw new Error('rfc537 projection failure')
     },
-    nudge() {},
   }
 }
 const ref = (eventId: string) => ({ eventId }) as unknown as CommittedEventRef

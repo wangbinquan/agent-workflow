@@ -365,7 +365,6 @@ describeEachProvider('RFC-395 II-a A5 reference ports', (harness) => {
       db: harness.db,
       createWorkflowExecutionQueries,
       memoryMembership: unusedPort(),
-
       skillVersionCommit: unusedPort(),
       resourceSeed: {
         async seed(seed, repairDefinition) {

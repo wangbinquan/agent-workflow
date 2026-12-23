@@ -527,7 +527,6 @@ function composeDigitalEmployeeFromPersistence(
       },
       delete: async (uploadRef, actorUserId) =>
         await inputUploadStore.delete(uploadRef, actorUserId),
-      sweepExpired: async () => await inputUploadStore.sweepExpired(options.now?.() ?? Date.now()),
     },
     queries: {
       listTypes: () => service.listTypes(),
@@ -586,7 +585,6 @@ function composeDigitalEmployeeFromPersistence(
           visibility: record.visibility,
         }
       },
-
       getMigrationStatus: () => persistence.migrationStatus(),
     },
     commands: {
@@ -659,7 +657,6 @@ function composeDigitalEmployeeFromPersistence(
               listCaseMembers: (caseId) => runtimeService.listCaseMembers(caseId),
               getCaseMemberRole: (caseId, userId) =>
                 runtimeService.getCaseMemberRole(caseId, userId),
-
               listTerminalOutcomeGroups: async () =>
                 JSON.stringify(await runtimeService.listTerminalOutcomeGroups()),
               listCasePage: async (input) =>

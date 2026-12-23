@@ -1412,7 +1412,6 @@ function recordingRuntime(
   ): PostgresqlReservedConnection => ({
     unsafe: wrap(connection.unsafe.bind(connection) as never, 'reserved'),
     release: () => connection.release(),
-    close: connection.close?.bind(connection),
     async begin(body) {
       const begin = dispatch('BEGIN')
       let entered = false

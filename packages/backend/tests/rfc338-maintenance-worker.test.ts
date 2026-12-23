@@ -18,6 +18,7 @@ import {
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import { MIGRATIONS } from './migration-freeze'
+import { readMaintenanceRun } from './helpers/maintenanceRuns'
 
 const roots: string[] = []
 afterEach(() => {
@@ -197,7 +198,7 @@ describe('RFC-338 maintenance Worker', () => {
     expect(second.terminated).toBe(false)
     expect(supervisor.live()).toMatchObject({ state: 'ready', error: null })
 
-    const drained = supervisor.drain()
+    const drained = supervisor.stop()
     expect(second.messages.at(-1)).toMatchObject({ type: 'drain' })
     second.emit({ type: 'drained', version: MAINTENANCE_PROTOCOL_VERSION, at: 200 })
     await drained
@@ -281,7 +282,7 @@ describe('RFC-338 maintenance Worker', () => {
     first.emitClose(0)
     expect(supervisor.live()).toMatchObject({ state: 'ready', error: null })
 
-    const drained = supervisor.drain()
+    const drained = supervisor.stop()
     second.emit({ type: 'drained', version: MAINTENANCE_PROTOCOL_VERSION, at: 300 })
     await drained
     expect(second.terminated).toBe(true)
@@ -432,7 +433,7 @@ describe('RFC-338 maintenance Worker', () => {
     expect(second.terminated).toBe(false)
     expect(supervisor.live()).toMatchObject({ state: 'ready', error: null })
 
-    const drained = supervisor.drain()
+    const drained = supervisor.stop()
     second.emit({ type: 'drained', version: MAINTENANCE_PROTOCOL_VERSION, at: now })
     await drained
   })
@@ -491,7 +492,7 @@ describe('RFC-338 maintenance Worker', () => {
     const result = await Promise.race([completed, timeout])
     expect(result).toEqual({ outcome: 'succeeded', error: undefined })
     expect(deferredSlices).toBe(1)
-    const settled = await createMaintenanceRunStore(db).read('worker-run')
+    const settled = await readMaintenanceRun(db, 'worker-run')
     expect(settled).toMatchObject({
       state: 'succeeded',
       attempt: 2,
@@ -504,7 +505,7 @@ describe('RFC-338 maintenance Worker', () => {
       dbStatementCount: 2,
     })
 
-    await supervisor.drain()
+    await supervisor.stop()
     ;(db as unknown as { $client: { close(): void } }).$client.close()
   }, 15_000)
 
@@ -601,7 +602,7 @@ describe('RFC-338 maintenance Worker', () => {
       expect(degraded).toEqual([])
     } finally {
       if (inTransaction) sqlite.exec('ROLLBACK;')
-      await supervisor.drain()
+      await supervisor.stop()
       sqlite.close()
     }
   }, 25_000)

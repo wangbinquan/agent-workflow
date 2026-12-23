@@ -4,7 +4,6 @@
 import { expect, test } from 'bun:test'
 
 import { createCodeHostFactQueries } from '@/modules/integration/infrastructure/codeHostFactQueries'
-
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -50,7 +49,6 @@ describeEachProvider('the triggers of an endpoint keep creation order', (harness
         updatedAt: at,
       })
     const expected = ['first', 'second-a', 'second-b', 'third']
-
     const covering = await createCodeHostFactQueries(db).listCodeRoundTriggers('endpoint')
     expect(covering.map((trigger) => trigger.id)).toEqual(expected)
   })

@@ -39,6 +39,8 @@ import {
 } from '@/platform/background/maintenanceCatalog'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { readMaintenanceRun } from './maintenanceRuns'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { timeoutSignal } from '@/platform/contracts/timeoutSignal'
@@ -1743,7 +1745,7 @@ async function enqueuePostgresqlMaintenance(input: {
   readonly archiveTargetRows: number
 }): Promise<{
   readonly runtime: ReturnType<typeof createPostgresqlDatabaseRuntime>
-  readonly store: ReturnType<typeof createMaintenanceRunStore>
+  readonly db: PersistenceDb
   readonly queued: readonly { readonly runId: string; readonly job: MaintenanceJobKey }[]
 }> {
   const runtime = createPostgresqlDatabaseRuntime({
@@ -1758,9 +1760,8 @@ async function enqueuePostgresqlMaintenance(input: {
     generationId: input.generationId,
     env: { RFC349_DATABASE_URL: input.url },
   })
-  const store = createMaintenanceRunStore(
-    createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
-  )
+  const db = createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding })
+  const store = createMaintenanceRunStore(db)
   const payloads = heavyPayloads(input.expectedEvents, input.archiveTargetRows)
   const runTag = randomUUID()
   const now = Date.now()
@@ -1780,7 +1781,7 @@ async function enqueuePostgresqlMaintenance(input: {
     if (!receipt.inserted) throw new Error(`PostgreSQL maintenance ${job} was coalesced`)
     queued.push({ runId, job })
   }
-  return { runtime, store, queued: Object.freeze(queued) }
+  return { runtime, db, queued: Object.freeze(queued) }
 }
 
 function parseCounters(value: string): Record<string, number> {
@@ -1794,7 +1795,7 @@ function parseCounters(value: string): Record<string, number> {
 }
 
 async function waitForMaintenanceJobs(
-  store: ReturnType<typeof createMaintenanceRunStore>,
+  db: PersistenceDb,
   queued: readonly { readonly runId: string; readonly job: MaintenanceJobKey }[],
 ): Promise<readonly MaintenanceJobReport[]> {
   // RFC-349 —— 判据是「还在推进吗」，不是「多少秒内做完」。
@@ -1815,7 +1816,7 @@ async function waitForMaintenanceJobs(
   let lastProgressAt = Date.now()
   let lastSignature = ''
   while (Date.now() < deadline) {
-    const rows = await Promise.all(queued.map(async ({ runId }) => await store.read(runId)))
+    const rows = await Promise.all(queued.map(({ runId }) => readMaintenanceRun(db, runId)))
     const signature = rows.map((row) => `${row?.state ?? '-'}:${row?.sliceNo ?? 0}`).join('|')
     if (signature !== lastSignature) {
       lastSignature = signature
@@ -1970,7 +1971,7 @@ async function runLargeSoak(
       taskIds: taskIds.slice(Math.floor((taskIds.length * 2) / 3)),
       postgresqlUrl: url,
     })
-    const maintenanceJobs = await waitForMaintenanceJobs(maintenance.store, maintenance.queued)
+    const maintenanceJobs = await waitForMaintenanceJobs(maintenance.db, maintenance.queued)
     const finalized = databaseMigrationStatusViewSchema.parse(
       await apiJson(daemon, `/api/database/migrations/${migration.operationId}/finalize`, {
         method: 'POST',

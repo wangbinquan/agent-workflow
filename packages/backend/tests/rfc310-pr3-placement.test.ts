@@ -24,6 +24,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { createFileAutomationWorkspaceEffectsFactory } from '../src/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { EvidenceStore } from '../src/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { insertUploadPlan } from '../src/modules/development-automation/infrastructure/uploadPlanStore'
 import { createUploadPlacementPersistence } from '../src/modules/development-automation/infrastructure/uploadPlacementPersistence'
@@ -54,6 +55,7 @@ interface Rig {
     evidence: EvidenceStore
     seedsRoot: string
     now: () => number
+    workspace: ReturnType<typeof createFileAutomationWorkspaceEffectsFactory>
   }
 }
 
@@ -104,6 +106,7 @@ async function rig(db: PersistenceDb): Promise<Rig> {
       evidence,
       seedsRoot,
       now: () => T0,
+      workspace: createFileAutomationWorkspaceEffectsFactory(),
     },
   }
 }

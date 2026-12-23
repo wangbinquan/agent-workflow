@@ -24,6 +24,8 @@ import { createDaemonProviderMigrationAdmission } from '../src/bootstrap/daemonP
 import { createPollingDaemonRuntimeHandleFactory } from '../src/bootstrap/daemonProviderRuntimeHandles'
 import { createDatabaseMigrationDaemonAdmission } from '@/modules/system-operations/infrastructure/databaseMigrationDaemonAdmission'
 import { classifyDatabaseMigrationFailure } from '@/modules/system-operations/application/databaseMigrationRunner'
+import { admitsWork } from './helpers/applicationWorkFixture'
+import { withLogLines } from './helpers/logLines'
 
 type DrainBehaviour =
   | 'ok'
@@ -184,10 +186,9 @@ describe('RFC-713 the provider switch pause is bounded and recoverable', () => {
     expect(fx.events).not.toContain('start')
     fx.release()
     await waitFor(() => fx.admission.live().phase === 'open')
-    expect(fx.session.state().phase).toBe('running')
     expect(fx.events.filter((event) => event === 'start')).toHaveLength(1)
     expect(fx.events.at(-1)).toBe('http:open')
-    expect(fx.work.control.isOpen()).toBe(true)
+    expect(admitsWork(fx.work.work)).toBe(true)
     expect(await (await fx.business()).text()).toBe('served')
     // The next freeze of the same operation works.
     expect(await freeze(fx, 'dbm_op_hang', 1_000)).toBeNull()
@@ -197,19 +198,23 @@ describe('RFC-713 the provider switch pause is bounded and recoverable', () => {
   test('a pause whose drain rejects reports the real failure and the source session recovers', async () => {
     const fx = await fixture({ drain: 'reject-once' })
     fx.events.length = 0
-    const error = (await freeze(fx, 'dbm_op_reject', 1_000)) as Error & { readonly code?: string }
+    const { result, lines } = await withLogLines('lifecycle job stopped', () =>
+      freeze(fx, 'dbm_op_reject', 1_000),
+    )
+    const error = result as Error & { readonly code?: string }
     // Before RFC-713 this was `daemon-provider-session-operation-conflict` (the recovery's own failure).
     expect(error).toBeInstanceOf(Error)
     expect(error.message).toBe('probe-drain-failed')
     expect(error.code).toBeUndefined()
     await waitFor(() => fx.admission.live().phase === 'open')
-    expect(fx.session.state().phase).toBe('running')
-    expect(fx.session.state().activeHandleIds).toEqual(['probe-writer'])
     expect(fx.events.filter((event) => event === 'start')).toHaveLength(1)
-    expect(fx.work.control.isOpen()).toBe(true)
+    expect(fx.events.slice(fx.events.lastIndexOf('start'))).not.toContain('stop')
+    expect(admitsWork(fx.work.work)).toBe(true)
     expect(await (await fx.business()).text()).toBe('served')
     // The receipt records the drain's failure.
-    expect(fx.session.state().jobs[0]?.stopOutcome).toBe('error')
+    expect(lines).toMatchObject([
+      { id: 'probe-writer', stopOutcome: 'error', error: 'Error: probe-drain-failed' },
+    ])
   })
 
   // A drain that rejects has settled (its work ended with that failure): the recovery must not re-drain it forever.
@@ -219,7 +224,6 @@ describe('RFC-713 the provider switch pause is bounded and recoverable', () => {
     const error = (await freeze(fx, 'dbm_op_reject_always', 1_000)) as Error
     expect(error.message).toBe('probe-drain-failed')
     await waitFor(() => fx.admission.live().phase === 'open')
-    expect(fx.session.state().phase).toBe('running')
     expect(fx.events.filter((event) => event === 'start')).toHaveLength(1)
     expect(fx.drains()).toBe(1)
     expect(await (await fx.business()).text()).toBe('served')
@@ -233,7 +237,7 @@ describe('RFC-713 the provider switch pause is bounded and recoverable', () => {
       fx.controller.resumeBackgroundWriters({ ...op, operationId: 'dbm_op_other' }),
     ).rejects.toMatchObject({ code: 'daemon-provider-session-operation-conflict' })
     await fx.controller.resumeBackgroundWriters(op)
-    expect(fx.session.state().phase).toBe('running')
+    expect(admitsWork(fx.work.work)).toBe(true)
   })
 
   test('the pause gets the remaining freeze deadline when it exceeds the floor', async () => {
@@ -263,7 +267,7 @@ describe('RFC-713 the provider switch pause is bounded and recoverable', () => {
     steps.resolve()
     await waitFor(() => fx.admission.live().phase === 'open')
     expect(fx.stopReasons).toEqual(['provider-switch'])
-    expect(fx.session.state().phase).toBe('running')
+    expect(admitsWork(fx.work.work)).toBe(true)
   })
 })
 

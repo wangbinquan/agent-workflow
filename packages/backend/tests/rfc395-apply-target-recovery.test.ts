@@ -99,7 +99,6 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     const content: IntentArtifactContentPort = {
       pluginExists: () => true,
       discardPlugin() {},
-
       publishSkill: (value) => {
         published.push(value)
       },
@@ -624,7 +623,6 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
       content: {
         pluginExists: () => true,
         discardPlugin() {},
-
         discardSkill: ({ artifact, version }) =>
           owners.recovery.discard({
             skillId: artifact.skillId,
@@ -721,7 +719,6 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
           content: {
             pluginExists: () => true,
             discardPlugin() {},
-
             discardSkill() {},
             publishSkill() {
               effects += 1

@@ -157,8 +157,9 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // folder: 650 -> 648 -> 647.
 // RFC-735 (A1): three more transactions that only tests opened left production: the synchronous transaction, the one around
 // the installation of a conversion head and the insert of a user turn without a reservation: 647 -> 644, 236 -> 235, 93 -> 92;
-// unresolved callbacks and every other scope unchanged.
-const SCOPES_FLOOR = 644
+// unresolved callbacks and every other scope unchanged. RFC-735 (T2): twenty transactions left with the operations nobody
+// called, in twelve files of eight modules; none came: 644 -> 624, the other three unchanged.
+const SCOPES_FLOOR = 624
 const ENTRY_DECLARATIONS_FLOOR = 235
 const FORWARDERS_FLOOR = 92
 const UNRESOLVED_CALLBACKS_CEILING = 25

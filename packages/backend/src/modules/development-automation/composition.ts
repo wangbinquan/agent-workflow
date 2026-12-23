@@ -27,7 +27,6 @@ export type { VerificationCommandEffectsFactory }
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 export { createDevelopmentDeliveryProvider } from './infrastructure/developmentDeliveryProvider'
-
 import {
   createDeferredMissionDrive,
   createMissionDriveCoalescer,
@@ -70,7 +69,6 @@ import type {
 } from './application/ports/configResourceStore'
 import type { RequirementBundleRefPersistence } from './application/ports/requirementBundleRefStore'
 import type { RepositoryLocationRead } from './application/ports/repositoryLocationRead'
-
 import type { UploadPlacementPersistence } from './application/ports/uploadPlacementStore'
 import type { RecoveryReaders } from './application/missionRecovery'
 import type { WakeSweepReaders } from './application/missionWakeSweep'
@@ -161,7 +159,6 @@ export interface DevelopmentAutomationModule extends DevelopmentMissionAutomatio
    * RFC-714：`development-wake` 句柄每拍调用；`signal` 是句柄的停止信号（冻结时在步与步之间停下）。
    */
   sweepWakes(options?: { readonly signal?: AbortSignal }): Promise<{ reconciled: number }>
-
   /**
    * daemon 启动恢复：fence 悬挂 / epoch 过期 effect / 到期 wake。RFC-714：`development-wake` 句柄每次启动之后的第一个获准入的
    * 一拍执行（不放 `beforeStart`：那会让启动、候选的 resume 与失败冻结后的重开都等全部恢复）；`signal` 是那一拍的准入工作信号。
@@ -421,7 +418,6 @@ function composeDevelopmentAutomationFromPersistence(
         drive,
         ...(options?.signal === undefined ? {} : { signal: options.signal }),
       }),
-
     recover: (options) =>
       recoverMissions(reconcileDeps, persistence.recoveryReaders, drive, options?.signal),
   }

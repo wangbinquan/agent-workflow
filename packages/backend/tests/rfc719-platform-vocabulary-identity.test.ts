@@ -25,10 +25,12 @@ import {
   AUTHORITY_REVALIDATION,
   createWebSocketConnections,
   WS_CLOSE_AUTH_REVOKED,
+  type WebSocketConnections,
 } from '@/platform/websocket/connections'
 import type { RevalidationTrigger } from '@/platform/websocket/revalidation'
 import { RESOURCE_ACL_REVALIDATION } from '@/modules/resource-catalog/composition/resourceAcl'
 import { TASK_MEMBERS_REVALIDATION } from '@/modules/collaboration/composition'
+import { authorityPass } from './helpers/webSocketRevalidation'
 
 // ---------------------------------------------------------------------------
 // ① API docs
@@ -246,6 +248,12 @@ function probe(
   return { ws, sent, closes }
 }
 
+/** One whole pass of the label's trigger: the authority trigger's is targeted, every other one reaches all sockets. */
+const pass = (connections: WebSocketConnections, label: Label, live: Probe): Promise<void> =>
+  label === 'authority-changed'
+    ? authorityPass(connections, 'u-719', 3, live.ws)
+    : connections.revalidation.revokedAndWait(trigger(label))
+
 function recordingLog(): { readonly log: Logger; readonly lines: string[] } {
   const lines: string[] = []
   const base = createLogger('ws.revalidate')
@@ -284,9 +292,7 @@ describe('RFC-719 ② WebSocket revalidation: frames, closes and log labels per 
         const connections = createWebSocketConnections({ log })
         const live = probe(true, delivery)
         connections.track(live.ws as never)
-        const target = label === 'authority-changed' ? { userId: 'u-719', revision: 3 } : undefined
-        const stats = await connections.revalidateAll(trigger(label), 1, target)
-        expect(stats).toEqual({ scanned: 1, closedAuth: 0, closedGate: 0, refreshed: 1 })
+        await pass(connections, label, live)
         expect(live.sent).toEqual(FRAME[label] === undefined ? [] : [FRAME[label]])
         const closeReason = delivery === 'sent' ? undefined : UNDELIVERED[label]?.[delivery]
         expect(live.closes).toEqual(
@@ -299,8 +305,7 @@ describe('RFC-719 ② WebSocket revalidation: frames, closes and log labels per 
         const connections = createWebSocketConnections({ log })
         const live = probe(false, delivery)
         connections.track(live.ws as never)
-        const stats = await connections.revalidateAll(trigger(label), 1)
-        expect(stats).toEqual({ scanned: 1, closedAuth: 1, closedGate: 0, refreshed: 0 })
+        await pass(connections, label, live)
         expect(live.sent).toEqual([])
         expect(live.closes).toEqual([{ code: WS_CLOSE_AUTH_REVOKED, reason: 'auth-revoked' }])
         expect(lines).toEqual([
@@ -355,7 +360,9 @@ describe('RFC-719 ② WebSocket revalidation: frames, closes and log labels per 
       const connections = createWebSocketConnections({ log: recordingLog().log })
       const live = probe(true, 'sent', principalRevision)
       connections.track(live.ws as never)
-      await connections.revalidateAll(trigger('authority-changed'), 1, target)
+      if (target === undefined)
+        await connections.revalidation.revokedAndWait(trigger('authority-changed'))
+      else await authorityPass(connections, target.userId, target.revision, live.ws)
       expect([principalRevision, target?.revision, live.sent]).toEqual([
         principalRevision,
         target?.revision,

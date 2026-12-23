@@ -124,7 +124,6 @@ describeEachProvider('RFC-602 durable code history index', (h) => {
       })
       const reader = createCodeHistoryQueryReader({ db: h.db, installation: empty })
       expect(await reader.workItems.readPage({})).toEqual({ items: [], nextCursor: null })
-
       expect(await reader.deliveries.byCorrelation('missing')).toEqual([])
       expect(await reader.metrics.loadSince(0)).toEqual({ findings: [], rounds: [] })
       expect(recording.statements).toEqual([])

@@ -3,7 +3,6 @@ import type { DaemonProviderKind } from './daemonProviderSession'
 import type {
   DaemonProviderRuntimeHandleFactory,
   DaemonProviderCloseParticipant,
-  DaemonBootStepReceipt,
 } from './daemonProviderRuntimeSession'
 import { validateDaemonJobFactories } from './daemonProviderRuntimeSession'
 import { startOnExecutionActive } from './executionActivation'
@@ -233,6 +232,14 @@ export interface DaemonLifecycleInput {
   readonly log?: Pick<ReturnType<typeof createLogger>, 'info' | 'warn'>
 }
 
+interface DaemonBootStepReceipt {
+  readonly id: string
+  readonly phase: DaemonPhase
+  readonly outcome: 'ok' | 'failed' | 'skipped' | 'running' | 'abandoned'
+  readonly durationMs: number
+  readonly error?: string
+}
+
 export type DaemonLifecycle = ReturnType<typeof composeDaemonLifecycle>
 export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
   const profile = input.profile ?? 'standalone'
@@ -453,7 +460,6 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
           await Promise.allSettled([...executingDetached])
         },
         beforeClose: drain,
-        bootSteps: () => receipts.map((receipt) => ({ ...receipt })),
         // RFC-714: the post-ready steps (resource reverify, the admin hint) re-derive what the source derives itself —
         // uncounted, so a candidate's own start never closes its rollback window.
         postReady: () => runUncountedWrites(() => runPhase('post-ready')),

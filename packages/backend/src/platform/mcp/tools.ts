@@ -300,7 +300,6 @@ export interface McpToolSurface {
    */
   toolsFor(actor: McpPrincipal): ReadonlyArray<McpToolDef>
   describeResource(kind: string): McpResourceDescription
-  describeCapabilities(actor: McpPrincipal): McpCapabilities
 }
 
 const DESCRIBE_RESOURCE_OPERATION = 'mcp.describe-resource.v1'
@@ -564,7 +563,6 @@ export function assembleMcpToolSurface(input: {
         tool.permissions.every((permission) => actor.permissions.has(permission)),
       ),
     describeResource,
-    describeCapabilities,
   })
 }
 

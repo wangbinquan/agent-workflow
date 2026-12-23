@@ -23,7 +23,7 @@ import { createInMemoryDb } from './helpers/sqliteDatabase'
 import { installLease, type WsConnectionData } from '../src/platform/websocket/registry'
 import { testChannelTable, testSpecOf, WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
 import { buildWebSocketAdapter } from '../src/platform/websocket/server'
-import { AUTHORITY_REVALIDATION, WS_CLOSE_NOT_VISIBLE } from '../src/platform/websocket/connections'
+import { WS_CLOSE_NOT_VISIBLE } from '../src/platform/websocket/connections'
 import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 
@@ -47,6 +47,7 @@ import {
 import { createWebSocketConnections } from '@/platform/websocket/connections'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { authorityPass } from './helpers/webSocketRevalidation'
 function seedUser(db: ReturnType<typeof createInMemoryDb>, id: string, role = 'admin'): void {
   db.$client
     .query(
@@ -321,22 +322,15 @@ describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
     // 正向对照：持有该权限时，复核**不得**关掉它。
     // RFC-719: the dead `user-patched` reason is gone; a revoked per-account grant reaches live sockets as the
     // targeted authority pass (identity-access's authorityRevisionChanged).
-    const before = await connections.revalidateAll(AUTHORITY_REVALIDATION, Date.now(), {
-      userId: user.id,
-      revision: 0,
-    })
+    await authorityPass(connections, user.id, 0, ws)
+    expect(data.actor).not.toBe(identity.actor)
     expect(closes).toEqual([])
-    expect(before.closedGate).toBe(0)
 
     // 撤权后：整连接级权限门在复核里重跑，连接必须被 4403 关掉。
     db.$client
       .query(`DELETE FROM user_permission_grants WHERE user_id = ? AND permission = ?`)
       .run(user.id, 'users:presence')
-    const after = await connections.revalidateAll(AUTHORITY_REVALIDATION, Date.now(), {
-      userId: user.id,
-      revision: 0,
-    })
-    expect(after.closedGate).toBe(1)
+    await authorityPass(connections, user.id, 0, ws)
     expect(closes).toEqual([{ code: WS_CLOSE_NOT_VISIBLE, reason: 'permission-required' }])
   })
 })

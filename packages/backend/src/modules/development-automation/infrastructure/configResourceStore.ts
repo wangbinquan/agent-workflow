@@ -177,7 +177,6 @@ export function createActionTemplatePersistence(db: PersistenceDb): ActionTempla
       )[0]
       return row === undefined ? null : revisionRecord(resourceId, row)
     },
-
     async archive(id, now) {
       const { actionTemplates } = tablesOf(db)
       const updated = await db
@@ -302,7 +301,6 @@ export function createVerificationProfilePersistence(
       )[0]
       return row === undefined ? null : revisionRecord(resourceId, row)
     },
-
     async archive(id, now) {
       const { verificationProfiles } = tablesOf(db)
       const updated = await db

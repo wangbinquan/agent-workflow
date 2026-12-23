@@ -25,6 +25,7 @@ import {
   lifecycleFixture,
   runtimeSession,
 } from './helpers/daemonLifecycle'
+import { admitsWork, workInFlight } from './helpers/applicationWorkFixture'
 
 const SRC = join(import.meta.dir, '..', 'src')
 const read = (path: string): string => readFileSync(join(SRC, path), 'utf8')
@@ -32,23 +33,28 @@ const read = (path: string): string => readFileSync(join(SRC, path), 'utf8')
 describe('RFC-712 application work admission', () => {
   test('admits work, returns its value and counts it by kind while it runs', async () => {
     const { work, control } = createApplicationWork()
-    const release = Promise.withResolvers<string>()
-    const running = work.run('mcp-tool', async () => await release.promise)
-    const second = work.run('mcp-tool', async () => 'second')
-    const notify = work.run('event-notify', async () => 'notified')
-    expect(control.inFlight()).toEqual({ 'event-notify': 1, 'mcp-tool': 2 })
-    expect(await second).toEqual({ admitted: true, value: 'second' })
+    const [first, second, notified] = [
+      Promise.withResolvers<string>(),
+      Promise.withResolvers<string>(),
+      Promise.withResolvers<string>(),
+    ]
+    const running = work.run('mcp-tool', async () => await first.promise)
+    const other = work.run('mcp-tool', async () => await second.promise)
+    const notify = work.run('event-notify', async () => await notified.promise)
+    expect(await workInFlight(control)).toEqual({ 'event-notify': 1, 'mcp-tool': 2 })
+    second.resolve('second')
+    notified.resolve('notified')
+    expect(await other).toEqual({ admitted: true, value: 'second' })
     expect(await notify).toEqual({ admitted: true, value: 'notified' })
-    expect(control.inFlight()).toEqual({ 'mcp-tool': 1 })
-    release.resolve('first')
+    expect(await workInFlight(control)).toEqual({ 'mcp-tool': 1 })
+    first.resolve('first')
     expect(await running).toEqual({ admitted: true, value: 'first' })
-    expect(control.inFlight()).toEqual({})
+    expect(await workInFlight(control)).toEqual({})
   })
 
   test('refuses new work while closed without running it, and reopens', async () => {
     const { work, control } = createApplicationWork()
     control.close()
-    expect(control.isOpen()).toBe(false)
     let ran = false
     expect(
       await work.run('webhook-ingress', async () => {
@@ -135,7 +141,6 @@ describe('RFC-712 application work admission', () => {
         throw failure
       }),
     ).rejects.toBe(failure)
-    expect(control.inFlight()).toEqual({})
     expect(await control.drain(Date.now())).toEqual({ drained: true })
   })
 })
@@ -251,7 +256,7 @@ describe('RFC-712 freeze order and failure recovery', () => {
     expect(String((failure as Error).message)).toContain('mcp-tool=1')
     expect(admission.live()).toMatchObject({ phase: 'open', operationId: null })
     expect(calls).toEqual(['close-work', 'drain-work', 'reopen-work'])
-    expect(work.control.isOpen()).toBe(true)
+    expect(admitsWork(work.work)).toBe(true)
     request.resolve(new Response('late'))
     tool.resolve()
     await Promise.all([held, running])
@@ -368,27 +373,27 @@ describe('RFC-712 the controller and the runtime session forward the work admiss
       applicationWork: work.control,
       admission: {
         closeWriterAdmission() {
-          events.push(`writer:close:${work.control.isOpen()}`)
+          events.push(`writer:close:${admitsWork(work.work)}`)
         },
         openWriterAdmission() {
-          events.push(`writer:open:${work.control.isOpen()}`)
+          events.push(`writer:open:${admitsWork(work.work)}`)
         },
         closeWebSocketAdmission() {},
         openWebSocketAdmission() {},
       },
     })
-    expect(work.control.isOpen()).toBe(false)
+    expect(admitsWork(work.work)).toBe(false)
     session.reopenApplicationWork()
-    expect(work.control.isOpen(), 'a frozen session admits no work').toBe(false)
+    expect(admitsWork(work.work), 'a frozen session admits no work').toBe(false)
     await session.resume(lifecycleInput)
-    expect(work.control.isOpen()).toBe(true)
+    expect(admitsWork(work.work)).toBe(true)
     expect(events.at(-1)).toBe('writer:open:true')
     session.closeApplicationWork()
-    expect(work.control.isOpen()).toBe(false)
+    expect(admitsWork(work.work)).toBe(false)
     session.reopenApplicationWork()
-    expect(work.control.isOpen(), 'a running session reopens').toBe(true)
+    expect(admitsWork(work.work), 'a running session reopens').toBe(true)
     await session.pause(lifecycleInput)
-    expect(work.control.isOpen()).toBe(false)
+    expect(admitsWork(work.work)).toBe(false)
     await session.close({ reason: 'daemon-shutdown' })
   })
 

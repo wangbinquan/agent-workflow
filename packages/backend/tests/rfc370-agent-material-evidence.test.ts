@@ -258,7 +258,6 @@ describe('RFC-370 selected material evidence', () => {
     const dedupe = new Map([['child', new Set(['original-part'])]])
     const handle = {
       stop() {},
-
       stats: () => ({
         ticks: 1,
         insertedRows: 1,

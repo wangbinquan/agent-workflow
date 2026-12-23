@@ -60,6 +60,7 @@ export interface ApplicationWork {
   ): Promise<ApplicationWorkOutcome<T>>
 }
 
+/** `inFlight`: the work left at the deadline, by kind (kinds with none are absent). */
 export type ApplicationWorkDrain =
   | { readonly drained: true }
   | { readonly drained: false; readonly inFlight: Readonly<Record<string, number>> }
@@ -78,9 +79,6 @@ export interface ApplicationWorkControl {
   drain(deadline: number): Promise<ApplicationWorkDrain>
   /** Admit work again. */
   reopen(): void
-  isOpen(): boolean
-  /** In-flight work by kind (kinds with none are absent). */
-  inFlight(): Readonly<Record<string, number>>
 }
 
 /** The abort reason an `abortOnClose` work's signal carries when a provider switch closes the admission. */

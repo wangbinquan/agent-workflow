@@ -737,7 +737,7 @@ describeEachProviderHttpApplication(
     // `tasks:execute` 上——这条把「工具被藏起来」与「该去申请什么」对上。
     test('read-only token: describe_capabilities names tasks:execute as the missing point', async () => {
       h = await harness(scope)
-      const caps = describeCapabilities(patActor(h, []))
+      const caps = await describeCapabilities(patActor(h, []))
       // 空矩阵 PAT 仍持有全部读点(RFC-247 D3「读面恒开」),但写点一个都没有。
       expect(caps.granted).not.toContain('tasks:execute')
       const unavailable = new Map(caps.toolsUnavailable.map((u) => [u.tool, u.missing]))

@@ -32,7 +32,6 @@ export interface HostedObjectUploadOptions {
 }
 
 export interface CrewStationObjectStorage {
-  put(reference: string, bytes: Uint8Array): Promise<HostedStoredObject>
   read(objectId: string): Promise<Uint8Array>
 }
 
@@ -254,17 +253,6 @@ export function createCrewStationObjectStorage(input: {
     return { id: object.id, sha256: object.sha256, size: object.size }
   }
   return {
-    put(owner, bytes) {
-      return uploadContent(
-        owner,
-        {
-          sha256: sha256Hex(bytes),
-          size: bytes.byteLength,
-          open: () => new Blob([Uint8Array.from(bytes)]).stream(),
-        },
-        undefined,
-      )
-    },
     putStream: uploadContent,
     async resolve(owner, facts, options) {
       try {

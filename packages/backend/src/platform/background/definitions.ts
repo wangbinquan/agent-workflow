@@ -5,12 +5,6 @@
 
 export type BackgroundPhase = 'before-ready' | 'after-ready'
 
-export interface BackgroundHealth {
-  readonly status: 'degraded' | 'healthy' | 'stopped' | 'unhealthy'
-  readonly checkedAt: string
-  readonly reason?: string
-}
-
 export interface BackgroundLifecycleContext {
   readonly signal: AbortSignal
   readonly daemonGeneration: string
@@ -21,9 +15,7 @@ interface ManagedBackgroundDefinition {
   readonly owner: string
   readonly phase: BackgroundPhase
   readonly dependencies: readonly string[]
-  readonly start: (context: BackgroundLifecycleContext) => Promise<void> | void
   readonly stop: (reason: string) => Promise<void> | void
-  readonly health: () => Promise<BackgroundHealth> | BackgroundHealth
 }
 
 export interface ManagedWorkerDefinition extends ManagedBackgroundDefinition {

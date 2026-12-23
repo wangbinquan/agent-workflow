@@ -14,7 +14,6 @@ import type {
 
 export interface ReactionArtifactPortsV1 {
   readonly retryFeedback: ReactionRetryFeedbackReaderV1
-
   readonly diagnosticsSink: ReactionDiagnosticsSinkV1
 }
 
@@ -23,7 +22,6 @@ export function composeReactionArtifactPorts(
   now: () => number,
 ): ReactionArtifactPortsV1 {
   const retryFeedback: ReactionRetryFeedbackReaderV1 = { read: (ref) => persistence.read(ref) }
-
   const diagnosticsSink: ReactionDiagnosticsSinkV1 = {
     async put(input) {
       const ref = await persistence.put('diagnostics', sanitizeReactionText(input), now())
@@ -32,7 +30,6 @@ export function composeReactionArtifactPorts(
   }
   return Object.freeze({
     retryFeedback: Object.freeze(retryFeedback),
-
     diagnosticsSink: Object.freeze(diagnosticsSink),
   })
 }

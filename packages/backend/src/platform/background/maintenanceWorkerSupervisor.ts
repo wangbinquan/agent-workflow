@@ -95,8 +95,6 @@ export interface MaintenanceWorkerSupervisor {
   pause(timeoutMs?: number): Promise<void>
   resume(): Promise<void>
   stop(timeoutMs?: number): Promise<void>
-  /** RFC-338 compatibility name for the permanent stop operation. */
-  drain(timeoutMs?: number): Promise<void>
 }
 
 const FAILURE_DRAIN_TIMEOUT_MS = 10_000
@@ -436,12 +434,6 @@ export function startMaintenanceWorkerSupervisor(
       spawn()
     },
     stop(timeoutMs = 10_000) {
-      if (stopped) return lifecycleDrain ?? Promise.resolve()
-      stopped = true
-      paused = false
-      return drainWorker(timeoutMs)
-    },
-    drain(timeoutMs = 10_000) {
       if (stopped) return lifecycleDrain ?? Promise.resolve()
       stopped = true
       paused = false

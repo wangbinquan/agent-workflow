@@ -199,7 +199,6 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
           // Preserve the original terminal-winner scenario using the real row.
           await patchTaskFixture(fixture.db, { id: 'child-task' }, { status: 'done' })
         },
-        nudge() {},
       })
       const persistence = createTaskExecutionPersistence(fixture.db, {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,

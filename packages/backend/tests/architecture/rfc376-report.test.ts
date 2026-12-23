@@ -411,7 +411,7 @@ describe('RFC-376 committed report contract', () => {
       first.moduleSymbolOwners.some((entry) => entry.file.startsWith('packages/system-mocks/')),
     ).toBe(false)
     expect(first.counts['node-runs-insert-sites']).toBe(1)
-    // 23 counts of the whole tree (four of them RFC-735's), one composition control-flow count per module that has a
+    // 24 counts of the whole tree (five of them RFC-735's), one composition control-flow count per module that has a
     // `composition/` directory in the source (RFC-479), one unconsumed-symbol count per context that has a public surface (RFC-480).
     const compositionIds = Object.keys(first.counts).filter((id) =>
       id.startsWith('composition-control-flow-'),
@@ -419,7 +419,7 @@ describe('RFC-376 committed report contract', () => {
     const unconsumedIds = Object.keys(first.counts).filter((id) =>
       id.startsWith('unconsumed-public-symbols-'),
     )
-    expect(Object.keys(first.counts).length - compositionIds.length - unconsumedIds.length).toBe(23)
+    expect(Object.keys(first.counts).length - compositionIds.length - unconsumedIds.length).toBe(24)
     const publicContexts = new Set(first.publicSurfaces.map((entry) => entry.context))
     // RFC-590: task-catalog is assembled through its composition only and has no public surface (18 modules, 17 with one).
     expect(publicContexts.size).toBeGreaterThanOrEqual(17)

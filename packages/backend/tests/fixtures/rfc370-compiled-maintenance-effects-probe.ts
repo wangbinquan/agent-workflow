@@ -1,6 +1,8 @@
 // The test compiles this text as an entry file below `src/`, so a relative specifier would not resolve.
+import { eq } from 'drizzle-orm'
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { tablesOf } from '@/platform/persistence/sessionTables'
 import { openDb } from '@/platform/persistence/sqlite/databaseClient'
 import type { MaintenanceWorkerEvent } from '@/platform/background/maintenanceProtocol'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
@@ -69,9 +71,10 @@ const timeout = setTimeout(() => {
 }, 20_000)
 try {
   const event = await completed
-  await supervisor.drain()
+  await supervisor.stop()
   await disposing
-  const settled = await store.read(runId)
+  const { maintenanceRuns } = tablesOf(db)
+  const [settled] = await db.select().from(maintenanceRuns).where(eq(maintenanceRuns.id, runId))
   if (
     event.type !== 'completed' ||
     event.outcome !== 'succeeded' ||

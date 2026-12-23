@@ -20,7 +20,6 @@ test('catalog sorting keeps complete entries and duplicate stability', () => {
     definition: 'CREATE INDEX idx ON MixedCase(id)',
   }
   const rows = [column, index, duplicate]
-
   expect(sortHistoryCatalog(rows)).toBe(rows)
   expect(rows).toEqual([index, column, duplicate])
   expect(rows.indexOf(column)).toBeLessThan(rows.indexOf(duplicate))

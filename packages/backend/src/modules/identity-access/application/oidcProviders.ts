@@ -23,7 +23,6 @@ type PatchOidcProviderRecord = Parameters<OidcProviderRepository['patch']>[0]['u
 
 export interface OidcProvidersService {
   list(): Promise<OidcProvider[]>
-
   findById(id: string): Promise<OidcProvider | null>
   findBySlug(slug: string): Promise<OidcProvider | null>
   /** Returns the *raw* client_secret value — only call from token-exchange code paths. */
@@ -73,7 +72,6 @@ export function createOidcProvidersService(deps: {
       const rows = await repository.list()
       return rows.map(materialize)
     },
-
     async findById(id) {
       const row = await repository.findById(id)
       return row === null ? null : materialize(row)

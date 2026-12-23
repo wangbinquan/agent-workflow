@@ -63,13 +63,6 @@ export const AUTHORITY_REVALIDATION: RevalidationTrigger = Object.freeze({
   }),
 })
 
-export interface RevalidateStats {
-  scanned: number
-  closedAuth: number
-  closedGate: number
-  refreshed: number
-}
-
 /**
  * RFC-649 — the live set, the revocation epoch, the close sequence and the revalidation pass of one daemon
  * application. The composition root builds it once (`createWebSocketConnections`), hands it to
@@ -85,16 +78,8 @@ export interface WebSocketConnections<
   untrack(ws: ServerWebSocket<WsConnectionData<P, A>>): void
   /** Close a connection, dropping in-flight frames synchronously first. */
   close(ws: ServerWebSocket<WsConnectionData<P, A>>, code: number, reason: string): void
-  /** Snapshot of the live set. A COPY: the rescan closes sockets while iterating. */
-  live(): ServerWebSocket<WsConnectionData<P, A>>[]
-  count(): number
   /** RFC-212 impl-gate finding 2 — bumped on every revocation. */
   epoch(): number
-  revalidateAll(
-    trigger: RevalidationTrigger,
-    now?: number,
-    target?: RevalidationTarget,
-  ): Promise<RevalidateStats>
   readonly revalidation: WebSocketRevalidation
 }
 
@@ -122,6 +107,7 @@ export function createWebSocketConnections<
     releaseLease(ws)
   }
 
+  /** Snapshot of the live set. A COPY: the rescan closes sockets while iterating. */
   const liveConnections = (): Ws[] => [...live]
 
   const closeConnection = (ws: Ws, code: number, reason: string): void => {
@@ -182,11 +168,11 @@ export function createWebSocketConnections<
    */
   const revalidateAll = async (
     trigger: RevalidationTrigger,
-    now: number = Date.now(),
     target?: RevalidationTarget,
-  ): Promise<RevalidateStats> => {
+  ): Promise<void> => {
     const reason = trigger.reason
-    const stats: RevalidateStats = { scanned: 0, closedAuth: 0, closedGate: 0, refreshed: 0 }
+    const now = Date.now()
+    const stats = { scanned: 0, closedAuth: 0, closedGate: 0, refreshed: 0 }
     // One pass observes one committed provider snapshot at one `now`. Connections
     // carrying the same credential therefore have the same actor verdict.
     // Resolve that credential once while still running every socket's cache
@@ -280,7 +266,6 @@ export function createWebSocketConnections<
     if (stats.closedAuth > 0 || stats.closedGate > 0) {
       log.info('ws-revalidate', { reason, ...stats })
     }
-    return stats
   }
 
   // RFC-212 T6 — the write points fan out here through `revalidation`. Fire-and-forget for `revoked`: the write
@@ -301,26 +286,24 @@ export function createWebSocketConnections<
     for (const ws of frozen) {
       if (!ws.data.closing) ws.data.revalidating = true
     }
-    return revalidateAll(trigger, Date.now(), target)
-      .then(() => undefined)
-      .catch((err) => {
-        log.warn('ws-revalidate-threw', {
-          reason: trigger.reason,
-          err: err instanceof Error ? err.message : String(err),
-        })
-        // A failed pass must never leave a live socket frozen indefinitely or
-        // restore it under an actor we did not finish checking. Fail closed for
-        // every connection captured by this trigger that is still unresolved.
-        for (const ws of frozen) {
-          if (!ws.data.closing && ws.data.revalidating) {
-            closeConnection(ws, WS_CLOSE_AUTH_REVOKED, 'auth-revalidation-failed')
-          }
-        }
-        // Legacy fire-and-forget callers suppress this after the fail-closed
-        // cleanup. Targeted RFC-305 callers attach an onFailure observer and
-        // must receive the failure for health diagnostics.
-        throw err
+    return revalidateAll(trigger, target).catch((err) => {
+      log.warn('ws-revalidate-threw', {
+        reason: trigger.reason,
+        err: err instanceof Error ? err.message : String(err),
       })
+      // A failed pass must never leave a live socket frozen indefinitely or
+      // restore it under an actor we did not finish checking. Fail closed for
+      // every connection captured by this trigger that is still unresolved.
+      for (const ws of frozen) {
+        if (!ws.data.closing && ws.data.revalidating) {
+          closeConnection(ws, WS_CLOSE_AUTH_REVOKED, 'auth-revalidation-failed')
+        }
+      }
+      // Legacy fire-and-forget callers suppress this after the fail-closed
+      // cleanup. Targeted RFC-305 callers attach an onFailure observer and
+      // must receive the failure for health diagnostics.
+      throw err
+    })
   }
 
   const revalidation: WebSocketRevalidation = Object.freeze({
@@ -345,10 +328,7 @@ export function createWebSocketConnections<
     track,
     untrack,
     close: closeConnection,
-    live: liveConnections,
-    count: () => live.size,
     epoch: () => revalidationEpoch,
-    revalidateAll,
     revalidation,
     // RFC-212 T7 — the frame path (registry.ts) detects an expired credential but delegates the close here, where
     // the close sequence lives (`WsConnectionData.lifecycle`).

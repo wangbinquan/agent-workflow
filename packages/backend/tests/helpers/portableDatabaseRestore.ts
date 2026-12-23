@@ -9,7 +9,6 @@ import { extractTarGz } from '@/platform/persistence/archive'
 import type { LogicalDatabaseBackupEnvelope } from '@/platform/persistence/logicalDatabaseExport'
 import {
   restoreLogicalDatabaseBackup,
-  type LogicalDatabaseRestoreProgress,
   type LogicalDatabaseRestoreReceipt,
   type LogicalDatabaseRestoreTarget,
 } from '@/platform/persistence/logicalDatabaseRestore'
@@ -60,7 +59,6 @@ export type RestorePortableDatabaseBackupOptions = {
   readonly contract: LogicalSchemaContract
   readonly filesystem: PortableRestoreFilesystemAssets
   readonly now?: () => number
-  readonly onProgress?: (progress: LogicalDatabaseRestoreProgress) => void
 } & (
   | Readonly<{ target: LogicalDatabaseRestoreTarget; openTarget?: never }>
   | Readonly<{
@@ -120,7 +118,6 @@ export async function restorePortableDatabaseBackup(
         schemaHistory: options.schemaHistory,
         target,
         now: options.now,
-        onProgress: options.onProgress,
       })
       const filesystem = (await options.filesystem.apply({ stagingDirectory, manifest })) ?? {
         config: false,

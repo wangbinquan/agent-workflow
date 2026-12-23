@@ -275,7 +275,6 @@ export function createPlaybookSagaPersistence(db: PersistenceDb): PlaybookSagaPe
       )[0]
       return row === undefined ? null : approval(row)
     },
-
     async listApprovalSagas(missionId) {
       const { developmentApprovalSagas } = tablesOf(db)
       return (

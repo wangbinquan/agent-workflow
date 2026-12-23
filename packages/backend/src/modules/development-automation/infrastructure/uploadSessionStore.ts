@@ -173,7 +173,6 @@ export function createUploadSessionPersistence(db: PersistenceDb): UploadSession
         .returning({ id: missionInputUploads.id })
       if (deleted.length !== 1) throw new NotFoundError('upload-not-found', 'upload not found')
     },
-
     async sweepExpired(now, limit = UPLOAD_SESSION_SWEEP_LIMIT) {
       const { missionInputUploads } = tablesOf(db)
       // 「子查询取一批 id + DELETE … RETURNING」一条语句，两引擎同形；只清 pending。

@@ -461,29 +461,5 @@ export function createCommittedEventDeliveryPersistence(
         pageCount: Math.max(1, Math.ceil(total / input.limit)),
       }
     },
-
-    async health() {
-      const { committedEventDeliveries } = tablesOf(db)
-      const rows = await db
-        .select({
-          state: committedEventDeliveries.state,
-          createdAt: committedEventDeliveries.createdAt,
-          updatedAt: committedEventDeliveries.updatedAt,
-          lastErrorSummary: committedEventDeliveries.lastErrorSummary,
-        })
-        .from(committedEventDeliveries)
-      const pendingRows = rows.filter((row) => row.state === 'pending')
-      const lastError = [...rows]
-        .filter((row) => row.lastErrorSummary !== null)
-        .sort((left, right) => right.updatedAt - left.updatedAt)[0]
-      return {
-        pending: pendingRows.length,
-        claimed: rows.filter((row) => row.state === 'claimed').length,
-        deadLetter: rows.filter((row) => row.state === 'dead-letter').length,
-        oldestPendingAt:
-          pendingRows.length === 0 ? null : Math.min(...pendingRows.map((row) => row.createdAt)),
-        lastErrorSummary: lastError?.lastErrorSummary ?? null,
-      }
-    },
   }
 }

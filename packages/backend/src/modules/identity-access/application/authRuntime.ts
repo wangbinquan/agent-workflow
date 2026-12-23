@@ -103,7 +103,6 @@ export interface AuthRuntime {
   assertBootstrapComplete(): Promise<AuthLoginPolicy>
   updateLoginPolicy(patch: UpdateAuthLoginPolicyBody, now?: number): Promise<AuthLoginPolicy>
   setPasswordLoginEnabled(enabled: boolean, now?: number): Promise<AuthLoginPolicy>
-
   completeBootstrap(input: PreparedBootstrapAdmin, now?: number): Promise<AuthUserRecord>
   createPasswordLoginSession(input: CreatePasswordLoginSessionInput): Promise<{
     readonly token: string
@@ -123,7 +122,6 @@ export interface AuthRuntime {
   findSessionOwner(sessionId: string): Promise<string | null>
   revokeSession(sessionId: string, now?: number): Promise<void>
   revokeAllSessionsForUser(userId: string, now?: number): Promise<void>
-
   listActiveSessionsForUser(userId: string, now?: number): Promise<ReadonlyArray<SessionView>>
   createPat(input: CreatePatOptions): Promise<CreatePatResult>
   lookupActivePat(raw: string, now?: number): Promise<ResolvedPat | null>
@@ -299,7 +297,6 @@ export function createAuthRuntime(input: {
     async setPasswordLoginEnabled(enabled, now = Date.now()) {
       return await persistence.updateLoginPolicy({ passwordLoginEnabled: enabled, now })
     },
-
     async completeBootstrap(admin, now = Date.now()) {
       const created = await persistence.completeBootstrap({
         id: admin.id ?? ulid(),
@@ -350,7 +347,6 @@ export function createAuthRuntime(input: {
       await persistence.revokeSessionsForUser(userId, now)
       notify('sessions-revoked-bulk')
     },
-
     async listActiveSessionsForUser(userId, now = Date.now()) {
       return (await persistence.listActiveSessionsForUser(userId, now)).map(sessionView)
     },

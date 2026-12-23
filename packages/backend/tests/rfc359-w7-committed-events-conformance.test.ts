@@ -33,10 +33,7 @@ import { canonicalJson } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { appendCommittedEvent } from '@/platform/events/committed/append'
 import { createCommittedEventDeliveryPersistence } from '@/platform/events/committed/deliveryPersistence'
-import type {
-  CommittedEventDeliveryPersistencePort,
-  CommittedEventDeliveryHealth,
-} from '@/platform/events/committed/persistence'
+import type { CommittedEventDeliveryPersistencePort } from '@/platform/events/committed/persistence'
 import {
   type AppendCommittedEventInput,
   type ClaimedCommittedEventDelivery,
@@ -939,19 +936,6 @@ describeEachProvider('RFC-359 W7 —— 已提交事件出站存储 · 运维投
     )
   })
 
-  test('健康：三个计数 + 最旧 pending 的 createdAt + 最近一次错误摘要', async () => {
-    const db = harness.db
-    await seedProjectionFixture(db)
-    const health: CommittedEventDeliveryHealth = await persistenceFor(harness).health()
-    expect(health).toEqual({
-      pending: 1,
-      claimed: 1,
-      deadLetter: 1,
-      oldestPendingAt: NOW,
-      lastErrorSummary: 'boom-latest',
-    })
-  })
-
   test('页：stage 筛子与 stage 投影必须给同一个答案（LIKE 的大小写语义两引擎相反）', async () => {
     // `stage` 投影在 JS 里按 `startsWith('event-center.')` 算（大小写敏感），筛子却是 SQL `LIKE`
     // ——SQLite 的 LIKE 对 ASCII 不敏感、PostgreSQL 敏感。大小写不同的消费者 id 会让「筛出来的
@@ -990,16 +974,5 @@ describeEachProvider('RFC-359 W7 —— 已提交事件出站存储 · 运维投
     }
     const page = await persistenceFor(harness).deliveryPage({ page: 1, limit: 10 })
     expect(page.items.map((item) => item.eventId)).toEqual(['evt_a', 'evtA', 'evt-b'])
-  })
-
-  test('健康：空库给零计数与空游标（数值列必须是 number，不能是驱动回来的字符串）', async () => {
-    const health = await persistenceFor(harness).health()
-    expect(health).toEqual({
-      pending: 0,
-      claimed: 0,
-      deadLetter: 0,
-      oldestPendingAt: null,
-      lastErrorSummary: null,
-    })
   })
 })

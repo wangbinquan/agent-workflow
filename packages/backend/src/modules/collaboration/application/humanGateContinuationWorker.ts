@@ -27,8 +27,6 @@ export function createHumanGateContinuationWorkerDefinition(input: {
   const now = input.now ?? Date.now
   const reconcileMs = input.reconcileMs ?? 1_000
   const latch = createWakeLatch()
-  let readiness: 'starting' | 'ready' | 'stopped' | 'degraded' = 'stopped'
-  let lastError: string | null = null
   let artifactRecoveryAt = Number.NEGATIVE_INFINITY
 
   const runCycle = async (): Promise<void> => {
@@ -37,15 +35,13 @@ export function createHumanGateContinuationWorkerDefinition(input: {
       input.artifacts !== null &&
       now() - artifactRecoveryAt >= 60_000
     ) {
-      const report = await input.artifacts.runOnce()
+      await input.artifacts.runOnce()
       artifactRecoveryAt = now()
-      if (report.failed > 0) lastError = report.errors.join('; ')
     }
     for (const continuation of await input.listPending()) {
       try {
         await input.drive(continuation)
       } catch (error) {
-        lastError = error instanceof Error ? error.message : String(error)
         input.onError?.({ ...continuation, error })
       }
     }
@@ -57,35 +53,14 @@ export function createHumanGateContinuationWorkerDefinition(input: {
     kind: 'long-running',
     phase: 'after-ready',
     dependencies: ['task-execution'],
-    start() {
-      readiness = 'starting'
-    },
     async run(context) {
-      readiness = 'ready'
-      try {
-        while (!context.signal.aborted) {
-          await runCycle()
-          await latch.wait(reconcileMs, context.signal)
-        }
-      } catch (error) {
-        lastError = error instanceof Error ? error.message : String(error)
-        readiness = 'degraded'
-        throw error
-      } finally {
-        if (readiness !== 'degraded') readiness = 'stopped'
+      while (!context.signal.aborted) {
+        await runCycle()
+        await latch.wait(reconcileMs, context.signal)
       }
     },
     stop() {
       latch.wake()
-      readiness = 'stopped'
-    },
-    health() {
-      return {
-        status:
-          readiness === 'stopped' ? 'stopped' : readiness === 'degraded' ? 'unhealthy' : 'healthy',
-        checkedAt: new Date(now()).toISOString(),
-        ...(lastError === null ? {} : { reason: lastError }),
-      }
     },
   })
   return { definition, nudge: () => latch.wake() }

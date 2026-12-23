@@ -150,7 +150,6 @@ export interface PlaybookSagaStore {
     readonly now: number
   }): { readonly created: boolean; readonly row: ApprovalSagaRow }
   getApprovalSaga(id: string): ApprovalSagaRow | null
-
   listApprovalSagas(missionId: string): ApprovalSagaRow[]
   recordApprovalSubmitted(input: {
     readonly id: string

@@ -96,7 +96,6 @@ export const UNATTENDED_VOID_PROMISE_DEBT: readonly string[] = [
   'modules/workspace-insight/application/structuralDiff/taskStructuralDiff.ts: 2',
   'platform/background/maintenanceService.ts: 1',
   'platform/background/maintenanceWorkerRuntime.ts: 3',
-  'platform/events/committed/workerDefinitions.ts: 1',
   // RFC-456: moved unchanged from services/controlListener.ts.
   'platform/execution/local/controlListener.ts: 1',
   'platform/execution/local/managedProcess.ts: 4',

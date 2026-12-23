@@ -151,7 +151,6 @@ describe('RFC-341 human-gate continuation worker', () => {
     await driven
     await running.stop()
     expect(scans).toBeGreaterThanOrEqual(2)
-    expect(worker.definition.health()).toMatchObject({ status: 'stopped' })
   })
 
   test('shutdown stops new scans and waits for the current bounded drive to hand off', async () => {
@@ -188,7 +187,6 @@ describe('RFC-341 human-gate continuation worker', () => {
     releaseDrive()
     await stopping
     expect(scans).toBe(1)
-    expect(worker.definition.health()).toMatchObject({ status: 'stopped' })
   })
 })
 

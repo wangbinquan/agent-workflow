@@ -297,7 +297,6 @@ export function createClarifyFollowupOperations(
   }
   return {
     start: async (nodeRunId, request, editor) => await launch(nodeRunId, request, editor).accepted,
-
     status(nodeRunId) {
       const pending = activity.current(nodeRunId)
       if (pending?.generating && !pending.abort.signal.aborted)

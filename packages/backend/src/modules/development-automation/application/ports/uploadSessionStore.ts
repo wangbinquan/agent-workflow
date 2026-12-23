@@ -26,6 +26,5 @@ export interface UploadSessionPersistence {
   getUpload(id: string): Promise<UploadSessionRow | null>
   /** 仅本人 + pending 可删；他人 ref 与不存在同形（404）。 */
   deleteUpload(id: string, actorUserId: string | null): Promise<void>
-
   sweepExpired(now: number, limit?: number): Promise<number>
 }

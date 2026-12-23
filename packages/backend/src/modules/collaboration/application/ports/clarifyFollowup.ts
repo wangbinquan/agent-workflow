@@ -132,7 +132,6 @@ export interface ClarifyFollowupOperations {
     request: ClarifyFollowup,
     editor: SaveClarifyDraftInput['editor'],
   ): Promise<ClarifyFollowupStart>
-
   /** The running generation, or the last failed one until it expires or another starts. */
   status(nodeRunId: string): ClarifyFollowupStatus | undefined
   cancel(nodeRunId: string, requestId: string): Promise<void>

@@ -32,6 +32,7 @@ import {
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { withLogLines } from './helpers/logLines'
 
 interface Harness {
   db: PersistenceDb
@@ -228,12 +229,14 @@ describeEachProvider('gracefulShutdown', (harness) => {
       },
     })
     await session.resume({ ...lifecycle, provider: harness.applicationBinding.provider })
-    await session.close({ reason: 'daemon-shutdown' })
+    const { lines } = await withLogLines('lifecycle job stopped', () =>
+      session.close({ reason: 'daemon-shutdown' }),
+    )
     expect(aborted).toBe(true)
     expect(providerClosed).toBe(true)
     expect(module.claimGate.isSealed).toBe(true)
     expect(unrelated.claimGate.isSealed).toBe(false)
-    expect(session.state().jobs[0]!.stopOutcome).toBe('timeout')
+    expect(lines).toMatchObject([{ id: 'task-execution', stopOutcome: 'timeout' }])
     const row = (await readTaskFixtures(h.db, { id: taskId }))[0]!
     expect(row.status).toBe('interrupted')
     expect(row.errorSummary).toBe('daemon-restart')

@@ -125,8 +125,6 @@ export function createApplicationWork(): ApplicationWorkAdmission {
     reopen() {
       open = true
     },
-    isOpen: () => open,
-    inFlight: snapshot,
   })
 
   return Object.freeze({ work, control })

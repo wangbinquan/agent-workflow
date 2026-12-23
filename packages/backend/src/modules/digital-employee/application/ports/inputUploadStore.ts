@@ -29,5 +29,5 @@ export interface EmployeeInputUploadPersistence {
     readonly now: number
   }): Promise<EmployeeInputUploadRecord[]>
   delete(id: string, actorUserId: string | null): Promise<void>
-  sweepExpired(now: number, limit?: number): Promise<number>
+  sweepExpired(now: number, limit: number): Promise<number>
 }

@@ -428,7 +428,6 @@ describeEachProvider('RFC-359 intent apply and maintenance composition', (harnes
     const scratch = writeScratch(appHome, turnId, stale)
     const admitted = await composition.snapshots.bootTurnIds()
     expect(admitted).toEqual([turnId])
-
     const laterSession = await seedSession(harness)
     const laterTurn = await seedTurn(harness, laterSession, stale)
     const laterScratch = writeScratch(appHome, laterTurn, stale)

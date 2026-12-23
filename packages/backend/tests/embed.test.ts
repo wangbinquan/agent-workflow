@@ -34,7 +34,6 @@ describe('embed (dev stub)', () => {
       expect(await extractMigrationsTo(join(dir, 'm1'))).toBe(0)
       expect(await extractMigrationsTo(join(dir, 'm1'))).toBe(0)
       expect(await extractPostgresqlMigrationsTo(join(dir, 'pg1'))).toBe(0)
-
       expect(embeddedPostgresqlMigrationBundleDigest()).toBe('')
     } finally {
       rmSync(dir, { recursive: true, force: true })

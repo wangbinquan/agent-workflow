@@ -26,7 +26,6 @@ export const CODE_HOST_TEST_CODES = [
   'bad-response',
 ] as const
 export const CodeHostTestCodeSchema = z.enum(CODE_HOST_TEST_CODES)
-export type CodeHostTestCode = z.infer<typeof CodeHostTestCodeSchema>
 
 export const CodeHostTestResultSchema = z.object({
   ok: z.boolean(),

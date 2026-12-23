@@ -114,7 +114,6 @@ export const PROVIDER_NAMED_FILE_DEBT: readonly string[] = [
   'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationArms.ts',
   'modules/resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts',
   'modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance.ts',
-
   'modules/resource-catalog/infrastructure/sqliteResourceGrantRepository.ts',
   // RFC-716 (W9-E second batch): the backup use case left platform — the SQLite snapshot (`createBackup`'s VACUUM INTO +
   // logical export, `platform/persistence/sqlite/systemProviderBackup.ts`) became `local/sqliteBackupSnapshot.ts`, the

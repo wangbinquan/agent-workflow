@@ -23,7 +23,6 @@ import type {
 import type { WebhookDispatcher, WebhookEndpointRow } from './ports/webhookDispatcher'
 import { CODE_HOST_ADAPTERS, replayHeaders } from '../domain/codeHostAdapters'
 import type { IntegrationTriggerResourceQueries } from './ports/scheduledTaskPersistence'
-
 import {
   evaluateCircuit,
   matchTrigger,
@@ -65,7 +64,6 @@ import type {
   WebhookDispatchPersistencePort,
   WebhookTriggerRecord,
 } from './ports/webhookDispatchPersistence'
-
 import type { MrTerminalControl, ProtectedMrLaunchGuard } from './ports/mrTerminalControl'
 import type { WorkStartReceipt } from './ports/workStartReceipt'
 
@@ -73,7 +71,6 @@ const log = createLogger('webhook-dispatch')
 
 export type WebhookDispatchDeps = {
   persistence: WebhookDispatchPersistencePort
-
   identityAccess: Readonly<{
     delegatedRequests: DelegatedRequestAuthorityFactory
     integrationTriggerResources: IntegrationTriggerResourceQueries

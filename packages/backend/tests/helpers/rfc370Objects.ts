@@ -2,8 +2,21 @@ import { expect } from 'bun:test'
 import { createHash } from 'node:crypto'
 import {
   createCrewStationObjectStorage,
+  type CrewStationStreamObjectStorage,
   type HostedStoredObject,
 } from '@/platform/crewstation/objectStorage'
+
+/** One object uploaded and pinned for `reference`, from bytes in memory. */
+export const putObject = (
+  objects: CrewStationStreamObjectStorage,
+  reference: string,
+  bytes: Uint8Array,
+): Promise<HostedStoredObject> =>
+  objects.putStream(reference, {
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    size: bytes.byteLength,
+    open: () => new Blob([Uint8Array.from(bytes)]).stream(),
+  })
 
 export function objectFixture() {
   type Upload = {

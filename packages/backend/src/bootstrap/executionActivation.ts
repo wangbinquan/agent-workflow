@@ -33,7 +33,6 @@ export function startOnExecutionActive(
         }
       })
       return Object.freeze({
-        health: () => handle?.health?.() ?? {},
         async stop(reason) {
           const previous = phase
           phase = 'stopped'

@@ -57,14 +57,12 @@ export interface HumanGateOperationStore {
     readonly leaseMs: number
     readonly limit: number
   }): Promise<readonly HumanGateOperationSnapshot[]>
-
   markPrepared(input: {
     readonly operationId: string
     readonly expectedClaimEpoch: number
     readonly manifestJson: string
     readonly now: number
   }): Promise<HumanGateOperationSnapshot>
-
   complete(input: {
     readonly operationId: string
     readonly expectedClaimEpoch: number

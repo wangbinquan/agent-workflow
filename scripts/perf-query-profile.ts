@@ -248,7 +248,6 @@ export function profilePostgresqlQueries(runtime: PostgresqlDatabaseRuntime) {
       return {
         unsafe: wrap(connection.unsafe.bind(connection)),
         release: () => connection.release(),
-        close: connection.close?.bind(connection),
         async begin(body) {
           const finish = capture.start('BEGIN', [])
           let finishBoundary: ReturnType<typeof capture.start> | undefined

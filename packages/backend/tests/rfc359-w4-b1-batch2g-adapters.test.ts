@@ -193,7 +193,6 @@ describeEachProvider('RFC-359 W4-B1 批 2g —— 任务运行时状态迁移', 
             .filter((id) => refs.some((ref) => ref.eventId === id)),
         })
       },
-      nudge() {},
     })
     try {
       const before = await taskRow(db, taskId)

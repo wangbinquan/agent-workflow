@@ -330,7 +330,6 @@ async function faultedPostgresql(
     const reserved = (connection: PostgresqlReservedConnection): PostgresqlReservedConnection => ({
       unsafe: guard(connection.unsafe.bind(connection)),
       release: () => connection.release(),
-      close: connection.close?.bind(connection),
       async begin(body) {
         const elsewhere = dueElsewhere(faults)
         if (elsewhere !== null) await direct.unsafe(elsewhere)

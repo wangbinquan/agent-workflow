@@ -8,6 +8,7 @@ import {
   postgresqlStatementOperation,
   PostgresqlSqlCompatibilityError,
 } from '@/platform/persistence/postgresqlSql'
+import { renderedQuery } from './helpers/renderedQuery'
 
 describe('RFC-349 PostgreSQL native SQL and statement classification', () => {
   test('numbers AST bindings while preserving quoted/comment/dollar content', () => {
@@ -25,11 +26,12 @@ describe('RFC-349 PostgreSQL native SQL and statement classification', () => {
       db,
       tables: { employeeOsSettings },
     } = nativeQueryFixture('postgresql')
-    const query = db
-      .insert(employeeOsSettings)
-      .values({ singletonKey: 'global', updatedAt: 1, executionPolicyRevision: 1 })
-      .onConflictDoUpdate({ target: employeeOsSettings.singletonKey, set: { updatedAt: 2 } })
-      .toSQL()
+    const query = renderedQuery(
+      db
+        .insert(employeeOsSettings)
+        .values({ singletonKey: 'global', updatedAt: 1, executionPolicyRevision: 1 })
+        .onConflictDoUpdate({ target: employeeOsSettings.singletonKey, set: { updatedAt: 2 } }),
+    )
     expect(query.sql).toContain('insert into "agent_workflow"."employee_os_settings"')
     expect(query.sql).toContain('on conflict ("singleton_key") do update set "updated_at" = ')
     expect(query.params.at(-1)).toBe(2)

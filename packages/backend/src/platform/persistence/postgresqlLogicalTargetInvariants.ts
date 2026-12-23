@@ -39,7 +39,6 @@ export class PostgresqlLogicalTargetInvariantError extends Error {
 }
 
 interface BoundTables {
-  readonly name: (logicalId: string) => string
   readonly sql: (logicalId: string) => string
 }
 
@@ -531,17 +530,17 @@ function bindTables(
   if (missing !== undefined) {
     throw new PostgresqlLogicalTargetInvariantError(definition.id, missing, 'contract-missing')
   }
-  const name = (logicalId: string): string => {
-    const physical = active.get(logicalId)
-    if (physical === undefined) {
-      throw new PostgresqlLogicalTargetInvariantError(definition.id, logicalId, 'contract-missing')
-    }
-    return physical
-  }
   return Object.freeze({
-    name,
     sql(logicalId: string): string {
-      return applicationTable(name(logicalId))
+      const physical = active.get(logicalId)
+      if (physical === undefined) {
+        throw new PostgresqlLogicalTargetInvariantError(
+          definition.id,
+          logicalId,
+          'contract-missing',
+        )
+      }
+      return applicationTable(physical)
     },
   })
 }

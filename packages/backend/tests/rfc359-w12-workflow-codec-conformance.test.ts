@@ -148,7 +148,6 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
         const workflow = workflowFromPersistenceRow(row)
         const detail = workflowDetailOf(workflow)
         expect(detail).toEqual(legacy)
-
         expect(detail).toEqual({
           id: row.id,
           name: '  Legacy  工作流  ',
@@ -163,7 +162,6 @@ describeEachProvider('RFC-359 W12 —— workflow codec', (harness) => {
           updatedAt: T0 + 123,
           snapshotHash: expect.stringMatching(/^[0-9a-f]{64}$/),
         })
-
         expect(workflowRevisionOf(workflow)).toEqual({
           workflowId: row.id,
           version: 7,

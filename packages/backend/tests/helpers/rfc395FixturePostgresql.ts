@@ -96,6 +96,11 @@ export async function createRfc395FixtureDatabase(
   }
 }
 
+/** Bun's ReservedSQL closes this physical channel, not the original pool; production only releases one. */
+interface ClosableReservation extends PostgresqlReservedConnection {
+  close?(options?: { readonly timeout?: number }): Promise<void>
+}
+
 /** Bun's test timeout does not cancel the test Promise. Close its physical sessions before DDL cleanup. */
 export function createRfc395FixtureRuntime(
   input: Parameters<typeof createPostgresqlDatabaseRuntime>[0],
@@ -197,7 +202,7 @@ export function createRfc395FixtureRuntime(
           opened = true
           const connection = await physical.reserve(options)
           if (closing) {
-            await connection.close?.({ timeout: 1 })
+            await (connection as ClosableReservation).close?.({ timeout: 1 })
             connection.release()
             throw new Error('RFC-395 fixture closed during reservation')
           }
@@ -216,20 +221,12 @@ export function createRfc395FixtureRuntime(
             assertOpen()
             return connection.begin((nested) => body(transaction(nested)))
           }
-          const close: NonNullable<PostgresqlReservedConnection['close']> = async (options) => {
-            try {
-              await connection.close?.(options)
-            } finally {
-              release()
-            }
-          }
           // Instrument the real reserved driver object; retain its native capabilities and session.
           const owned = new Proxy(connection, {
             get(target, key) {
               if (key === 'unsafe') return unsafe
               if (key === 'begin') return begin
               if (key === 'release') return release
-              if (key === 'close') return close
               const value: unknown = Reflect.get(target, key, target)
               return typeof value === 'function' ? value.bind(target) : value
             },

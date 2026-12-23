@@ -475,7 +475,6 @@ export async function composeDaemonSession(
     },
   })
   const committedEventWorker = createCommittedEventDispatcherWorkerDefinition({
-    persistence: committedEventPersistence,
     dispatcher: committedEventDispatcher,
   })
   const committedEventRuntimeFactory = createManagedWorkerRuntimeHandleFactory({

@@ -24,6 +24,7 @@ import { nativeQueryFixture } from './helpers/nativeQueryFixture'
 import { ilike } from 'drizzle-orm'
 
 import { postgresqlExecutionSurface } from './architecture/postgresqlSurface'
+import { renderedQuery } from './helpers/renderedQuery'
 
 const backendRoot = resolve(import.meta.dir, '..')
 const read = (path: string): string => readFileSync(resolve(backendRoot, path), 'utf8')
@@ -75,11 +76,9 @@ describe('RFC-349 user search stays case-insensitive on both providers', () => {
   test('ilike is rendered natively with PostgreSQL bindings', () => {
     const { db, tables } = nativeQueryFixture('postgresql')
     const { memories } = tables
-    const query = db
-      .select({ id: memories.id })
-      .from(memories)
-      .where(ilike(memories.title, '%x%'))
-      .toSQL()
+    const query = renderedQuery(
+      db.select({ id: memories.id }).from(memories).where(ilike(memories.title, '%x%')),
+    )
     expect(query.sql).toContain(' ilike $1')
     expect(query.params).toEqual(['%x%'])
   })

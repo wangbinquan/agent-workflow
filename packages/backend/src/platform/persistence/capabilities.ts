@@ -34,7 +34,7 @@
 // 8 并发满速冲突率 81.2%；READ COMMITTED + 聚合根 FOR UPDATE 后 0%。所以矩阵给的是行锁，
 // 不是隔离级别。
 
-import { rawExec, rawFirst } from '@/platform/persistence/queryHelpers'
+import { rawExec } from '@/platform/persistence/queryHelpers'
 import { inArray, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core'
 import type { Column, Table } from 'drizzle-orm'
@@ -159,8 +159,6 @@ export interface EngineCapabilities {
    * the exclusive side cannot starve). PG: `pg_advisory_xact_lock_shared`; SQLite no-op.
    */
   advisoryLockShared(tx: PersistenceTx, key: string): Promise<void>
-  /** A live original report snapshot fences recovery without blocking another process. */
-  tryAdvisoryLock(tx: PersistenceTx, key: string): Promise<boolean>
 
   /**
    * 手写 SQL 里 `FROM <table>` 之后的索引提示。SQLite：`INDEXED BY "<index>"`（让聚合扫覆盖索引而不是
@@ -422,9 +420,6 @@ export function createSqliteCapabilities(): EngineCapabilities {
     async advisoryLockShared() {
       // 同 advisoryLock。
     },
-    async tryAdvisoryLock() {
-      return true
-    },
     indexHint: (indexName) => sql`INDEXED BY ${sql.identifier(indexName)}`,
     greatest: (left, right) => sql`max(${left}, ${right})`,
     instr: (value, needle) => sql<number | null>`instr(${value}, ${needle})`.mapWith(Number),
@@ -581,13 +576,6 @@ export function createPostgresqlCapabilities(): EngineCapabilities {
     },
     async advisoryLockShared(tx, key) {
       await rawExec(tx, sql`select pg_advisory_xact_lock_shared(hashtextextended(${key}, 0))`)
-    },
-    async tryAdvisoryLock(tx, key) {
-      const row = (await rawFirst(
-        tx,
-        sql`select pg_try_advisory_xact_lock(hashtextextended(${key}, 0)) as acquired`,
-      )) as { acquired?: boolean } | undefined
-      return row?.acquired === true
     },
     indexHint: () => sql``,
     greatest: (left, right) => sql`greatest(${left}, ${right})`,

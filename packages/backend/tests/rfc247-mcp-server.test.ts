@@ -377,7 +377,7 @@ describeEachProviderHttpApplication(
   (scope) => {
     test('it names the missing point for each unavailable tool', async () => {
       const h = await harness(scope)
-      const described = describeCapabilities(tokenActor(h, []))
+      const described = await describeCapabilities(tokenActor(h, []))
       const launch = described.toolsUnavailable.find((t) => t.tool === 'launch_task')
       expect(launch?.missing).toEqual(['tasks:execute'])
       expect(described.toolsAvailable).toContain('get_task')
@@ -387,7 +387,7 @@ describeEachProviderHttpApplication(
       const h = await harness(scope)
       // The owner is an admin, so `users:read` etc. are in the ROLE baseline —
       // the token must still not carry them (D7).
-      const granted = describeCapabilities(tokenActor(h, [])).granted
+      const { granted } = await describeCapabilities(tokenActor(h, []))
       expect(granted).not.toContain('users:read')
       expect(granted).not.toContain('settings:write')
       expect(granted).not.toContain('account:self')

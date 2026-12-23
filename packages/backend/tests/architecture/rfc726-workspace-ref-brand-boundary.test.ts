@@ -367,7 +367,6 @@ export const LISTED_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
     'MergeConflictEntry.path',
     'RepositoryGitWorkspaceScope.subrepository(relativePath)',
     'RepositoryPreparationEffects.resolveCommits(facts).layout.repos.subdir',
-
     'RepositoryPublicationLogger.warn(fields).subPath',
     'RevisionChangeEntry.oldPath',
     'RevisionChangeEntry.path',

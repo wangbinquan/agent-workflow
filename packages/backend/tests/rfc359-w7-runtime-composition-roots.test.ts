@@ -20,7 +20,10 @@ import type { Actor } from './helpers/auth/actor'
 import type { DbClient } from '@/platform/persistence/sqlite/databaseClient'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { developmentEmployeeTypePackage } from '@/modules/development-automation/composition/employeeTypePackage'
-import { composeDigitalEmployee } from '@/modules/digital-employee/composition'
+import {
+  composeDigitalEmployee,
+  composeDigitalEmployeeMaintenanceCommands,
+} from '@/modules/digital-employee/composition'
 import { employeeTypePackageDescriptorSchema } from '@/modules/digital-employee/domain/model'
 import type { ExecutionContractParticipant } from '@/modules/execution-contract/public/types'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
@@ -137,8 +140,9 @@ describeEachProvider('RFC-359 W7 —— digital-employee 组合根', (harness) =
     expect((await module.queries.listTypes()).map((item) => item.typeRef.typeId)).toContain(
       descriptor.typeRef.typeId,
     )
-    // 空库上的过期上传清扫是一次真删除扫描，回 0 而不是抛错。
-    expect(await module.inputUploads.sweepExpired()).toBe(0)
+    // 空库上的过期上传清扫（维护作业那一份）是一次真删除扫描，回 0 而不是抛错。
+    const maintenance = composeDigitalEmployeeMaintenanceCommands(harness.db)
+    expect(await maintenance.sweepExpiredInputUploads(Date.now(), 10)).toBe(0)
     // 员工清单同样落真库：还没建任何员工时是空表。
     expect(await module.queries.listEmployees()).toEqual([])
     // 第二次 ready() 幂等（同一个类型包 digest 不漂移）。

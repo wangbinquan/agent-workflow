@@ -1,12 +1,13 @@
-// RFC-379: dependency ordering, ready/health and shutdown-only stop budgets.
+// RFC-379: dependency ordering, readiness and shutdown-only stop budgets. A stopped job's receipt is its log line.
 import { expect, test } from 'bun:test'
 import { startOnExecutionActive } from '../src/bootstrap/executionActivation'
 import type { ExecutionFence } from '../src/modules/system-operations/public/participants'
-import {
-  createPollingDaemonRuntimeHandleFactory,
-  createManagedWorkerRuntimeHandleFactory,
-} from '../src/bootstrap/daemonProviderRuntimeHandles'
+import { createPollingDaemonRuntimeHandleFactory } from '../src/bootstrap/daemonProviderRuntimeHandles'
 import { deferred, runtimeSession, lifecycle } from './helpers/daemonLifecycle'
+import { withLogLines } from './helpers/logLines'
+
+const stoppedJobs = async (run: () => Promise<void>) =>
+  (await withLogLines('lifecycle job stopped', run)).lines
 
 const factory = (id: string, dependsOn?: readonly string[]) => ({
   id,
@@ -19,10 +20,19 @@ for (const dependencies of [['missing'], ['second'], ['first']])
       runtimeSession({ runtimeFactories: [factory('first', dependencies), factory('second')] }),
     ).rejects.toThrow('non-earlier')
   })
-test('dependencies cross runtime/background boundary, ready waits, and receipts survive stop', async () => {
+test('dependencies cross the runtime/background boundary, a resume waits for ready, and every stopped job leaves a receipt', async () => {
   const ready = deferred(),
     started = deferred()
+  let serving = false
   const session = await runtimeSession({
+    admission: {
+      closeWriterAdmission() {},
+      openWriterAdmission() {
+        serving = true
+      },
+      closeWebSocketAdmission() {},
+      openWebSocketAdmission() {},
+    },
     runtimeFactories: [
       {
         id: 'first',
@@ -42,16 +52,19 @@ test('dependencies cross runtime/background boundary, ready waits, and receipts 
   })
   const resume = session.resume(lifecycle)
   await started.promise
-  expect(session.state().phase).toBe('frozen')
-  expect(session.state().jobs[0]!.readyAt).toBeUndefined()
+  const waitedUntil = Date.now()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  expect(serving).toBe(false)
   ready.resolve()
   await resume
-  await session.close({ reason: 'daemon-shutdown' })
-  expect(session.state().jobs).toHaveLength(2)
-  for (const job of session.state().jobs) {
-    expect(job.readyAt).toBeGreaterThanOrEqual(job.startedAt)
-    expect(job.stopOutcome).toBe('stopped')
-    expect(job.stopDurationMs).toBeGreaterThanOrEqual(0)
+  expect(serving).toBe(true)
+  const jobs = await stoppedJobs(() => session.close({ reason: 'daemon-shutdown' }))
+  expect(jobs.map(({ id }) => id)).toEqual(['second', 'first'])
+  for (const job of jobs) {
+    expect(job['startedAt']).toBeGreaterThan(0)
+    expect(job['readyAt']).toBeGreaterThan(waitedUntil)
+    expect(job['stopOutcome']).toBe('stopped')
+    expect(job['stopDurationMs']).toBeGreaterThanOrEqual(0)
   }
 })
 test('ready rejection rolls back the admitted handle', async () => {
@@ -93,9 +106,9 @@ for (const operation of ['stop', 'drain'] as const)
       },
     })
     await session.resume(lifecycle)
-    await session.close({ reason: 'daemon-shutdown' })
+    const jobs = await stoppedJobs(() => session.close({ reason: 'daemon-shutdown' }))
     expect(closed).toBe(true)
-    expect(session.state().jobs[0]).toMatchObject({ stopOutcome: 'timeout' })
+    expect(jobs).toMatchObject([{ id: 'stuck', stopOutcome: 'timeout' }])
     stuck.resolve()
   })
 for (const operation of ['pause', 'switch'] as const)
@@ -119,29 +132,27 @@ for (const operation of ['pause', 'switch'] as const)
       ],
     })
     await session.resume(lifecycle)
-    const waiting = (
-      operation === 'pause'
-        ? session.pause(lifecycle)
-        : session.close({ reason: 'provider-switch' })
-    ).then(() => {
+    const jobs = stoppedJobs(async () => {
+      if (operation === 'pause') await session.pause(lifecycle)
+      else await session.close({ reason: 'provider-switch' })
       completed = true
     })
     await stopping.promise
     await new Promise((resolve) => setTimeout(resolve, 15))
     expect(completed).toBe(false)
     stuck.resolve()
-    await waiting
-    expect(session.state().jobs[0]!.stopOutcome).toBe('stopped')
+    expect(await jobs).toMatchObject([{ id: 'slow', stopOutcome: 'stopped' }])
   })
 test('stop errors remain retryable and retain the provider', async () => {
   let closed = false
+  let failures = 1
   const session = await runtimeSession({
     runtimeFactories: [
       {
         id: 'bad',
         start: () => ({
           stop() {
-            throw new Error('stop failed')
+            if (failures-- > 0) throw new Error('stop failed')
           },
           drain() {},
         }),
@@ -154,15 +165,13 @@ test('stop errors remain retryable and retain the provider', async () => {
   await session.resume(lifecycle)
   await expect(session.close({ reason: 'daemon-shutdown' })).rejects.toThrow('stop failed')
   expect(closed).toBe(false)
-  expect(session.state().jobs[0]).toMatchObject({
-    stopOutcome: 'error',
-    error: 'Error: stop failed',
-  })
+  const jobs = await stoppedJobs(() => session.close({ reason: 'daemon-shutdown' }))
+  expect(closed).toBe(true)
+  expect(jobs).toMatchObject([{ id: 'bad', stopOutcome: 'error', error: 'Error: stop failed' }])
 })
-test('polling health records errors and resets the consecutive failure streak after success', async () => {
-  const failed = deferred(),
-    recovered = deferred(),
-    finish = deferred()
+test('a failed tick is reported and the polling loop goes on', async () => {
+  const recovered = deferred()
+  const reported: unknown[] = []
   let runs = 0
   const handle = await createPollingDaemonRuntimeHandleFactory({
     id: 'poll',
@@ -171,37 +180,15 @@ test('polling health records errors and resets the consecutive failure streak af
     async run() {
       if (++runs === 1) throw new Error('tick failed')
       recovered.resolve()
-      await finish.promise
     },
-    onError() {
-      failed.resolve()
+    onError(error) {
+      reported.push(error)
     },
   }).start(lifecycle)
-  await failed.promise
-  expect(handle.health?.()).toMatchObject({
-    consecutiveFailures: 1,
-    lastError: 'Error: tick failed',
-  })
   await recovered.promise
-  finish.resolve()
   await handle.stop()
   await handle.drain()
-  expect(handle.health?.()).toMatchObject({ consecutiveFailures: 0 })
-  expect(handle.health?.().lastSuccessAt).toBeGreaterThan(0)
-})
-test('managed worker adapter forwards the worker health', async () => {
-  const handle = await createManagedWorkerRuntimeHandleFactory({
-    id: 'managed',
-    stopReason: 'test',
-    start: () => ({
-      done: Promise.resolve(),
-      stop: async () => {},
-      health: () => ({ status: 'healthy', checkedAt: 'now' }),
-    }),
-  }).start(lifecycle)
-  expect(handle.health?.()).toMatchObject({ status: 'healthy', checkedAt: 'now' })
-  await handle.stop()
-  await handle.drain()
+  expect(reported).toEqual([new Error('tick failed')])
 })
 
 // An activation wrapper must observe the real handle's readiness rejection.

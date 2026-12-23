@@ -608,7 +608,6 @@ export function createMissionPersistence(db: PersistenceDb): MissionPersistence 
         .returning({ id: developmentDeferredWakes.id })
       return updated.length === 1
     },
-
     async listDueWakes(now) {
       const { developmentDeferredWakes } = tablesOf(db)
       return (
@@ -801,7 +800,6 @@ export function createMissionPersistence(db: PersistenceDb): MissionPersistence 
     async failEffect(id, failureJson, now) {
       await transitionEffect(id, 'failed', { failureJson, settledAt: now })
     },
-
     async listUnsettledEffects(missionId) {
       const { developmentEffects } = tablesOf(db)
       return (

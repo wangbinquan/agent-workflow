@@ -369,7 +369,7 @@ describe('the runtime session write fence', () => {
         {
           id: 'writer',
           start: () => {
-            events.push(`start:serving=${horizon.isServing()}`)
+            events.push(`start:serving=${horizon.countsAsLiveWrite()}`)
             if (options.failStart === true) throw new Error('start failed')
             return {
               stop: () => {
@@ -444,7 +444,6 @@ describe('the SQLite runtime fence on a real database', () => {
             .where(sql`1 = 0`)
         })
       runtime.writeFence.engage()
-      expect(runtime.writeFence.engaged()).toBe(true)
       await expect(write()).rejects.toThrow()
       expect(() => client.$client.exec('BEGIN IMMEDIATE')).toThrow(/readonly/)
       expect(await client.select().from(tablesOf(client).maintenanceRuns).limit(1)).toEqual([])

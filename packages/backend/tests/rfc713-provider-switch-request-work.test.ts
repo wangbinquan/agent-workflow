@@ -82,6 +82,7 @@ import { createUser } from './helpers/userFixture'
 import { useScopedEnv } from './helpers/scopedEnv'
 import { graphFixture, bookingView } from './helpers/graphDesign'
 import { appendFollowup } from './helpers/clarifyFollowups'
+import { workInFlight } from './helpers/applicationWorkFixture'
 
 const scopedEnv = useScopedEnv()
 const dirs: string[] = []
@@ -272,7 +273,7 @@ describeEachProvider(
       const request = await fixture.request()
 
       expect(await followup.start(fixture.nodeRunId, request, editor)).toEqual({ state: 'running' })
-      expect(admission.control.inFlight()).toEqual({ 'clarify-followup': 1 })
+      expect(await workInFlight(admission.control)).toEqual({ 'clarify-followup': 1 })
 
       const { drained, ms } = await closeAndDrain(admission.control)
       expect(drained).toEqual({ drained: true })
@@ -299,7 +300,7 @@ describeEachProvider(
       model.runs[1]!.finish(generated)
       expect(await again).toEqual({ questionIds: [`fq-${request.requestId}-0`] })
       // The work settles a beat after the request's answer (its change frame goes out first).
-      await eventually(() => Object.keys(admission.control.inFlight()).length === 0, 'settle')
+      expect(await admission.control.drain(Date.now() + 5_000)).toEqual({ drained: true })
     })
 
     test('a closed admission refuses a new generation with 503 `database-maintenance`; nothing registers', async () => {
@@ -312,11 +313,10 @@ describeEachProvider(
         code: 'database-maintenance',
         category: 'unavailable',
       })
-
       expect(activity.current(fixture.nodeRunId)).toBeUndefined()
       expect(model.runs).toHaveLength(0)
       expect(followup.status(fixture.nodeRunId)).toBeUndefined()
-      expect(admission.control.inFlight()).toEqual({})
+      expect(await workInFlight(admission.control)).toEqual({})
     })
 
     test('outside a switch: a generation appends; a user cancel stays `canceled` and its request id stays refused', async () => {
@@ -328,7 +328,7 @@ describeEachProvider(
       const appended = appendFollowup(followup, fixture.nodeRunId, first, editor)
       model.runs[0]!.finish(generated)
       expect(await appended).toEqual({ questionIds: [`fq-${first.requestId}-0`] })
-      await eventually(() => Object.keys(admission.control.inFlight()).length === 0, 'settle')
+      expect(await admission.control.drain(Date.now() + 5_000)).toEqual({ drained: true })
 
       const second = await fixture.request()
       await followup.start(fixture.nodeRunId, second, editor)
@@ -339,7 +339,7 @@ describeEachProvider(
       await expect(followup.start(fixture.nodeRunId, second, editor)).rejects.toMatchObject({
         code: 'clarify-followup-canceled',
       })
-      await eventually(() => Object.keys(admission.control.inFlight()).length === 0, 'settle')
+      expect(await admission.control.drain(Date.now() + 5_000)).toEqual({ drained: true })
     })
   },
 )
@@ -520,7 +520,7 @@ describeEachProvider('RFC-713 I-6: a change narrative is abortable application w
     ).toBe('generating')
     await model.entered
     expect(model.requests[0]!.abortSignal).toBeDefined()
-    expect(admission.control.inFlight()).toEqual({ 'change-narrative': 1 })
+    expect(await workInFlight(admission.control)).toEqual({ 'change-narrative': 1 })
 
     const { drained, ms } = await closeAndDrain(admission.control)
     expect(drained).toEqual({ drained: true })
@@ -565,7 +565,7 @@ describeEachProvider('RFC-713 I-6: a change narrative is abortable application w
     const state = createChangeNarrativeState()
     await triggerChangeNarrative(narrativeDeps(admission, model.family, state), task.id)
     await model.entered
-    expect(admission.control.inFlight()).toEqual({ 'change-narrative': 1 })
+    expect(await workInFlight(admission.control)).toEqual({ 'change-narrative': 1 })
     model.release()
     await eventually(
       async () =>
@@ -573,7 +573,7 @@ describeEachProvider('RFC-713 I-6: a change narrative is abortable application w
           ?.status === 'ready',
       'the narrative to be ready',
     )
-    expect(admission.control.inFlight()).toEqual({})
+    expect(await workInFlight(admission.control)).toEqual({})
     expect(model.requests[0]!.abortSignal?.aborted).toBe(false)
     expect(existsSync(join(home, 'structural-diffs', task.id, 'narrative-task.json'))).toBe(true)
   })
@@ -620,7 +620,7 @@ describeEachProvider('RFC-713 I-7: a design-assist action is abortable applicati
     const planner = createGraphViewPlanning({ ...f, work: admission.work, assist: model.assist })
     const started = await planner.start(document.id, replan('freeze', document.revision))
     expect(started.status).toBe('running')
-    expect(admission.control.inFlight()).toEqual({ 'design-assist': 1 })
+    expect(await workInFlight(admission.control)).toEqual({ 'design-assist': 1 })
 
     const { drained, ms } = await closeAndDrain(admission.control)
     expect(drained).toEqual({ drained: true })
@@ -660,7 +660,7 @@ describeEachProvider('RFC-713 I-7: a design-assist action is abortable applicati
     expect(record.status).toBe('interrupted')
     expect((await f.store.record(document.id, 'action:refused'))?.status).toBe('interrupted')
     expect(model.calls).toHaveLength(0)
-    expect(admission.control.inFlight()).toEqual({})
+    expect(await workInFlight(admission.control)).toEqual({})
     admission.control.reopen()
     await planner.retry(document.id, 'refused')
     await eventually(() => model.calls.length === 1, 'the retried generation')
@@ -680,7 +680,7 @@ describeEachProvider('RFC-713 I-7: a design-assist action is abortable applicati
     await planner.settled(document.id, 'cancel')
     expect((await f.store.record(document.id, 'action:cancel'))?.status).toBe('canceled')
     expect(model.calls[0]!.signal.reason).not.toBe(APPLICATION_WORK_CLOSED_REASON)
-    await eventually(() => Object.keys(admission.control.inFlight()).length === 0, 'settle')
+    expect(await admission.control.drain(Date.now() + 5_000)).toEqual({ drained: true })
   })
 })
 
@@ -784,7 +784,7 @@ describeEachProvider('RFC-713 I-9: each batch-import row is abortable applicatio
     )
     await eventually(() => model.calls.length === 2, 'the slow row to clone')
     expect(model.calls.every((call) => call.signal !== undefined)).toBe(true)
-    expect(admission.control.inFlight()).toEqual({ 'repository-import': 1 })
+    expect(await workInFlight(admission.control)).toEqual({ 'repository-import': 1 })
 
     const { drained, ms } = await closeAndDrain(admission.control)
     expect(drained).toEqual({ drained: true })
@@ -864,7 +864,7 @@ describeEachProvider('RFC-713 I-9: each batch-import row is abortable applicatio
       getBatchSnapshot(imports, started.batchId)!.rows.every((row) => row.status === 'done'),
     ).toBe(true)
     expect(model.calls.every((call) => call.signal?.aborted === false)).toBe(true)
-    expect(admission.control.inFlight()).toEqual({})
+    expect(await workInFlight(admission.control)).toEqual({})
   })
 })
 

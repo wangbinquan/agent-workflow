@@ -17,6 +17,7 @@ import {
   STUB_REALTIME_CREDENTIALS,
   stubRealtimeCredential,
 } from './helpers/realtimeRuntime'
+import { holdsSockets } from './helpers/webSocketRevalidation'
 
 const ACTOR = buildActor({
   user: {
@@ -114,12 +115,11 @@ describe('RFC-349 provider-session WebSocket admission', () => {
     const adapter = createAdapter()
     const { socket, closes } = await acceptUpgrade(adapter)
     await adapter.handlers.open(socket)
-    expect(adapter.connections.count()).toBe(1)
 
     await adapter.admission.close()
 
-    expect(adapter.connections.count()).toBe(0)
     expect(closes).toEqual([{ code: WS_CLOSE_PROVIDER_TRANSITION, reason: 'provider-transition' }])
+    expect(await holdsSockets(adapter.connections, socket)).toEqual([false])
   })
 
   test('close waits for an accepted upgrade that has not reached open', async () => {
@@ -136,8 +136,8 @@ describe('RFC-349 provider-session WebSocket admission', () => {
     await drain
 
     expect(drained).toBe(true)
-    expect(adapter.connections.count()).toBe(0)
     expect(closes).toEqual([{ code: WS_CLOSE_PROVIDER_TRANSITION, reason: 'provider-transition' }])
+    expect(await holdsSockets(adapter.connections, socket)).toEqual([false])
   })
 
   test('reopening is allowed only after the prior live set drained', async () => {
@@ -145,11 +145,13 @@ describe('RFC-349 provider-session WebSocket admission', () => {
     await adapter.admission.close()
     adapter.admission.open()
 
-    const { socket } = await acceptUpgrade(adapter)
+    const { socket, closes } = await acceptUpgrade(adapter)
     await adapter.handlers.open(socket)
-    expect(adapter.connections.count()).toBe(1)
+    expect(closes).toEqual([])
     adapter.handlers.close(socket)
-    expect(adapter.connections.count()).toBe(0)
+    // The client's own close leaves nothing for the next transition to close.
+    await adapter.admission.close()
+    expect(closes).toEqual([])
   })
 })
 

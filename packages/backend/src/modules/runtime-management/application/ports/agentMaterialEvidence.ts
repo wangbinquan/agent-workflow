@@ -46,7 +46,6 @@ export interface AgentMaterialLiveCaptureStats {
 
 export interface AgentMaterialLiveCaptureHandle {
   stop(): void
-
   stats(): AgentMaterialLiveCaptureStats
 }
 

@@ -14,6 +14,7 @@ import { buildActor, type Actor } from './helpers/auth/actor'
 import { TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
 import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
 import { testSpecOf, WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
+import { holdsSockets } from './helpers/webSocketRevalidation'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const PLATFORM_WS = 'platform/websocket'
@@ -187,7 +188,7 @@ describe('RFC-650 ③ 账户围栏经 identity-access 判定', () => {
     expect(closes).toEqual([])
   })
 
-  test('关闭（查无此人 / 停用）与读失败：4401 auth-expired', () => {
+  test('关闭（查无此人 / 停用）与读失败：4401 auth-expired', async () => {
     for (const fence of [
       () => null,
       () => ({ status: 'disabled' as const, accessRevision: 2 }),
@@ -195,10 +196,10 @@ describe('RFC-650 ③ 账户围栏经 identity-access 判定', () => {
         throw new Error('fence read failed')
       },
     ]) {
-      const { sent, closes, connections } = fenced(fence)
+      const { ws, sent, closes, connections } = fenced(fence)
       expect(sent).toEqual([])
       expect(closes).toEqual([{ code: WS_CLOSE_AUTH_REVOKED, reason: 'auth-expired' }])
-      expect(connections.count()).toBe(0)
+      expect(await holdsSockets(connections, ws)).toEqual([false])
     }
   })
 

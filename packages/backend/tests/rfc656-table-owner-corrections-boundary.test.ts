@@ -113,7 +113,6 @@ const CLOSED = [
     'resource-catalog/infrastructure/aggregateAdapters/resourceScopeAuthorization.ts',
   ],
   ['resourceGrants', 'resource-catalog/infrastructure/intentContextResourceAuthorization.ts'],
-
   ['resourceGrants', 'resource-catalog/infrastructure/referenceUsability.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/resourceAclRepository.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/resourceAclTransaction.ts'],

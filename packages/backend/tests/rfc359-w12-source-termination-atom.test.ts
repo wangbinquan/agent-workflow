@@ -746,7 +746,6 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
         publishNow: async (refs) => {
           published.push(...refs.map((ref) => ref.eventId))
         },
-        nudge: () => {},
       })
       await expect(apply(harness)).rejects.toBe(failure)
       expect(await rows(harness.db, taskId)).toEqual(before)
@@ -780,7 +779,6 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
         )
         publishedRows = await rows(harness.db, seeded.taskId)
       },
-      nudge: () => {},
     })
     controller.signal.addEventListener('abort', () => {
       order.push('stop')

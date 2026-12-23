@@ -21,7 +21,10 @@ import {
   type ResourcePackageApplyJournalSnapshot,
 } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
 import { createResourcePackageApplyJournalPort } from '@/modules/resource-catalog/infrastructure/resourcePackageApplyJournal'
-import type { MaintenanceRunStore } from '@/platform/background/maintenanceRunStorePort'
+import type {
+  MaintenanceRunRecord,
+  MaintenanceRunStore,
+} from '@/platform/background/maintenanceRunStorePort'
 import { createCommittedEventDeliveryPersistence } from '@/platform/events/committed/deliveryPersistence'
 import type { CommittedEventDeliveryPersistencePort } from '@/platform/events/committed/persistence'
 
@@ -132,7 +135,7 @@ function createScriptedPostgresqlFixture(
 const BEGIN: SqlStep = { label: 'BEGIN', sql: /^BEGIN$/i }
 const COMMIT: SqlStep = { label: 'COMMIT', sql: /^COMMIT$/i }
 const ROLLBACK: SqlStep = { label: 'ROLLBACK', sql: /^ROLLBACK$/i }
-type MaintenanceRow = Awaited<ReturnType<MaintenanceRunStore['read']>> & object
+type MaintenanceRow = MaintenanceRunRecord
 
 function maintenanceRow(input: {
   state: 'pending' | 'running' | 'succeeded'

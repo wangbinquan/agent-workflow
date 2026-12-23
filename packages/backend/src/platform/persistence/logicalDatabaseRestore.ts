@@ -75,15 +75,6 @@ export interface VerifiedLogicalDatabaseArtifactSource {
   readChunk(table: LogicalTableContract, chunkIndex: number): LogicalTableChunk
 }
 
-export interface LogicalDatabaseRestoreProgress {
-  readonly operationId: string
-  readonly table: string
-  readonly chunk: number
-  readonly chunksRestored: number
-  readonly chunksTotal: number
-  readonly rowsRestored: number
-}
-
 export interface LogicalDatabaseRestoreReceipt {
   readonly version: 1
   readonly operationId: string
@@ -502,7 +493,6 @@ export async function restoreLogicalDatabaseArtifact(input: {
   readonly target: LogicalDatabaseRestoreTarget
   readonly envelope?: LogicalDatabaseBackupEnvelope
   readonly now?: () => number
-  readonly onProgress?: (progress: LogicalDatabaseRestoreProgress) => void
 }): Promise<LogicalDatabaseRestoreReceipt> {
   if (input.target.operationId !== input.restoreOperationId) {
     throw new LogicalDatabaseRestoreError(
@@ -558,15 +548,6 @@ export async function restoreLogicalDatabaseArtifact(input: {
   if ('schemaEpoch' in input.contract && input.contract.schemaEpoch === 2 && !metadata)
     corrupt('epoch-2 metadata absent')
   const now = input.now ?? Date.now
-  const targetIds = new Set(targetContract.tables.map((table) => table.id))
-  const chunksTotal = verified.manifest.payload.tables.reduce(
-    (total, table) =>
-      total +
-      (table.disposition !== 'ARCHIVE_THEN_OMIT' && targetIds.has(table.table)
-        ? table.chunkCount
-        : 0),
-    0,
-  )
   await input.target.prepare(now())
   let chunksRestored = 0
   let rowsRestored = 0
@@ -609,14 +590,6 @@ export async function restoreLogicalDatabaseArtifact(input: {
       await input.target.copyChunk(copyTable, targetChunk, now())
       chunksRestored += 1
       rowsRestored += targetChunk.payload.rows.length
-      input.onProgress?.({
-        operationId: input.restoreOperationId,
-        table: table.id,
-        chunk: chunkIndex + 1,
-        chunksRestored,
-        chunksTotal,
-        rowsRestored,
-      })
     }
   }
   if (metadata) await input.target.restoreMetadata!(metadata)
@@ -665,7 +638,6 @@ export async function restoreLogicalDatabaseBackup(input: {
   readonly targetContract?: LogicalSchemaContract
   readonly target: LogicalDatabaseRestoreTarget
   readonly now?: () => number
-  readonly onProgress?: (progress: LogicalDatabaseRestoreProgress) => void
 }): Promise<LogicalDatabaseRestoreReceipt> {
   let envelope: LogicalDatabaseBackupEnvelope
   try {

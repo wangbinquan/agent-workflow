@@ -23,8 +23,6 @@ export interface PostgresqlReservedConnection {
   begin<T>(body: (connection: PostgresqlTransactionConnection) => Promise<T>): Promise<T>
   unsafe(query: string, parameters?: readonly unknown[]): SqlRows
   release(): void
-  /** Bun ReservedSQL closes this physical channel, not the original pool. */
-  close?(options?: { readonly timeout?: number }): Promise<void>
 }
 
 export interface PostgresqlPool {

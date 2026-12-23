@@ -328,16 +328,6 @@ export function createMaintenanceRunStore(db: PersistenceDb): MaintenanceRunStor
       return updated.length === 1
     },
 
-    async read(runId) {
-      const { maintenanceRuns } = tablesOf(db)
-      const rows = await db
-        .select()
-        .from(maintenanceRuns)
-        .where(eq(maintenanceRuns.id, runId))
-        .limit(1)
-      return rows[0] === undefined ? null : record(rows[0])
-    },
-
     async readProjection() {
       // NULL 落位按 SQLite 语义显式渲染（见文件头注释）。
       const { descNullsLast } = session.engine

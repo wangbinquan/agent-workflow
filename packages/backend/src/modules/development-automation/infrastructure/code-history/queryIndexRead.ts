@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, lt, sql, type SQL } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-
 import type { CodeHistoryQueryReader } from '../../application/ports/code-history/historyQueryIndex'
 import type { DeliveryRow } from '../../application/ports/code-history/deliveryChainRead'
 import type {

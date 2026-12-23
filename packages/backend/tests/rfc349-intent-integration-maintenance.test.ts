@@ -60,7 +60,6 @@ describe('RFC-349 Intent and Integration maintenance ports', () => {
         excludedTurnIds: ['turn-running', 'turn-failed'],
       },
     ])
-
     await expect(
       commands.recovery.recover({
         recoverTurnIds: ['turn-orphan'],

@@ -62,16 +62,16 @@ const ARTIFACT_SRC = resolve(
   'migration',
   'intentApplyLegacyCodec.ts',
 )
-const ARTIFACT_LIFECYCLE_SRC = resolve(
+const INTENT_INFRASTRUCTURE = resolve(
   import.meta.dir,
   '..',
   'src',
   'modules',
   'intent',
   'infrastructure',
-  'local',
-  'fileIntentArtifactContent.ts',
 )
+const ARTIFACT_LIFECYCLE_SRC = resolve(INTENT_INFRASTRUCTURE, 'intentApplyArtifactLifecycle.ts')
+const ARTIFACT_CONTENT_SRC = resolve(INTENT_INFRASTRUCTURE, 'local', 'fileIntentArtifactContent.ts')
 
 const actorOf = (id: string) =>
   buildActor({
@@ -277,11 +277,11 @@ describe('T17 · plugin 半边的两条要害（源码层）', () => {
   test('收敛器只按完整 codec 的精确 generation 目录补偿', () => {
     const codec = readFileSync(ARTIFACT_SRC, 'utf8')
     const converger = readFileSync(ARTIFACT_LIFECYCLE_SRC, 'utf8')
-    // 旧词汇的行仍按精确的生成代目录补偿（兼容面，见
-    // `rfc359-w7-intent-apply-artifact-conformance`）；现行词汇的行走上面那一支。
-    expect(converger).toContain(
-      'rmSync(input.artifact.generationDir, { recursive: true, force: true })',
-    )
+    const content = readFileSync(ARTIFACT_CONTENT_SRC, 'utf8')
+    // 补偿把解码出来的生成代目录原样交给内容面，内容面只删这一个目录（行为见
+    // `rfc359-w7-intent-apply-artifact-conformance`）。
+    expect(converger).toContain('await content.discardPlugin(artifact.generationDir)')
+    expect(content).toContain('rmSync(reference, { recursive: true, force: true })')
     expect(codec).toContain('generationId: NonEmptyString')
     expect(codec).toContain('generationDir: NonEmptyString')
     expect(codec).toContain('INTENT_JOURNAL_ARTIFACT_VERSION = 1')

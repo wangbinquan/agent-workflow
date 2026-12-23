@@ -87,7 +87,6 @@ describe('RFC-465 —— 驱动侧形状由 runtime-management 合同给出', ()
     expect(text).toContain(
       'export type SystemAgentSessionSweepContext = SystemAgentSessionSweepRequest\n',
     )
-
     expect(text).not.toContain('RuntimeSessionCapturePersistence')
     expect(text).not.toContain('export interface SystemAgentSessionSweepOutcome')
   })

@@ -133,7 +133,7 @@ export interface PlacementDeps {
   readonly seedsRoot: string
   readonly now: () => number
   /** The selected automation workspace; a volume selection carries tree operations. */
-  readonly workspace?: AutomationWorkspaceEffectsFactory
+  readonly workspace: AutomationWorkspaceEffectsFactory
 }
 
 export interface PlacementResult {
@@ -154,7 +154,7 @@ export async function placeUploadSeed(
   const plan = await deps.persistence.load(input.planId)
   if (plan === null) throw new Error(`upload plan not found: ${input.planId}`)
   const trees =
-    deps.workspace?.treeOperations === undefined
+    deps.workspace.treeOperations === undefined
       ? localSeedTrees
       : volumeSeedTrees(deps.workspace, deps.workspace.treeOperations)
   const seedRoot = trees.resolve(deps.seedsRoot, plan.planDigest)

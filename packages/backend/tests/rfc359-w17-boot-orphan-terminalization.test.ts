@@ -241,7 +241,6 @@ describeEachProvider(
         async publishNow() {
           publications.push(await snapshot(harness.db))
         },
-        nudge() {},
       })
       await withWriteTrigger(harness, 'observe-order', async () => {
         const clock = scopedSpies.spy(Date, 'now').mockReturnValue(WALL_NOW)
@@ -301,7 +300,6 @@ describeEachProvider(
         async publishNow() {
           published = true
         },
-        nudge() {},
       })
       expect(
         await createTaskExecutionPersistence(harness.db, {

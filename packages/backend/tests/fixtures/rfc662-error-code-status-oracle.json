@@ -626,9 +626,6 @@
     "employee-case-observer-read-only": {
       "403": 1
     },
-    "employee-case-state-invalid": {
-      "422": 1
-    },
     "employee-case-subject-conflict": {
       "409": 1
     },
@@ -1353,7 +1350,7 @@
       "409": 2
     },
     "identity-not-found": {
-      "404": 3
+      "404": 2
     },
     "identity-unlink-disabled": {
       "403": 1
@@ -1466,7 +1463,7 @@
       "409": 4
     },
     "intent-session-not-found": {
-      "404": 20
+      "404": 19
     },
     "intent-slot-unknown": {
       "422": 1
@@ -1478,7 +1475,7 @@
       "422": 1
     },
     "intent-turn-in-flight": {
-      "409": 10
+      "409": 9
     },
     "intent-turn-not-found": {
       "404": 3
@@ -1607,7 +1604,7 @@
       "409": 2
     },
     "mcp-not-found": {
-      "404": 10,
+      "404": 9,
       "422": 1
     },
     "mcp-probe-invalid": {
@@ -1787,14 +1784,8 @@
     "node-run-envelope-unavailable": {
       "409": 1
     },
-    "node-run-node-mismatch": {
-      "409": 1
-    },
     "node-run-not-found": {
       "404": 19
-    },
-    "node-run-task-mismatch": {
-      "409": 1
     },
     "not-asking-node": {
       "422": 1
@@ -2547,40 +2538,10 @@
     "skill-md-protected": {
       "409": 1
     },
-    "skill-migration-filesystem-boundary": {
-      "422": 3
-    },
-    "skill-migration-fingerprint-mismatch": {
-      "422": 2
-    },
     "skill-migration-operation-authority-invalid": {
       "422": 10
     },
-    "skill-migration-operation-residue": {
-      "422": 2
-    },
     "skill-migration-path-unreadable": {
-      "422": 2
-    },
-    "skill-migration-physical-ownership-collision": {
-      "422": 5
-    },
-    "skill-migration-postcondition-failed": {
-      "422": 4
-    },
-    "skill-migration-root-collision": {
-      "422": 2
-    },
-    "skill-migration-root-invalid": {
-      "422": 4
-    },
-    "skill-migration-root-missing": {
-      "422": 2
-    },
-    "skill-migration-unclaimed-legacy-residue": {
-      "422": 1
-    },
-    "skill-migration-untracked-canonical-root": {
       "422": 1
     },
     "skill-name-in-use": {
@@ -2629,7 +2590,7 @@
       "500": 1
     },
     "source-task-not-replayable": {
-      "422": 4
+      "422": 2
     },
     "source-termination-capability-invalid": {
       "409": 1
@@ -2686,7 +2647,7 @@
       "422": 1
     },
     "task-continuation-conflict": {
-      "409": 20
+      "409": 19
     },
     "task-continuation-stale": {
       "409": 18
@@ -2726,9 +2687,6 @@
     },
     "task-host-sync-unsupported": {
       "422": 1
-    },
-    "task-id-filesystem-unsafe": {
-      "409": 1
     },
     "task-internal": {
       "409": 1

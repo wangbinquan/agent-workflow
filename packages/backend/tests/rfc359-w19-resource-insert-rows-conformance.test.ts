@@ -21,6 +21,7 @@ import {
   insertPluginRowInTx,
 } from '@/modules/resource-catalog/infrastructure/pluginPersistence'
 import { describeEachProvider } from './helpers/eachProvider'
+import { renderedQuery } from './helpers/renderedQuery'
 
 const OWNER = 'resource-insert-owner'
 const AT = 1_700_000_000_123
@@ -138,20 +139,11 @@ describeEachProvider('RFC-359 shared resource INSERT rows', (harness) => {
       expect(values).toEqual(expected)
       expect(Object.hasOwn(values, 'schemaVersion')).toBe(false)
       const { mcps } = tablesOf(harness.db)
-      const originalSql = harness.db.insert(mcps).values(expected).returning().toSQL()
-      expect(harness.db.insert(mcps).values(values).returning().toSQL()).toEqual(originalSql)
-      expect(
-        harness.db
-          .insert(mcps)
-          .values({ ...values, schemaVersion: 1 })
-          .returning()
-          .toSQL(),
-      ).toEqual(
-        harness.db
-          .insert(mcps)
-          .values({ ...expected, schemaVersion: 1 })
-          .returning()
-          .toSQL(),
+      const insertSql = (row: typeof mcps.$inferInsert) =>
+        renderedQuery(harness.db.insert(mcps).values(row).returning())
+      expect(insertSql(values)).toEqual(insertSql(expected))
+      expect(insertSql({ ...values, schemaVersion: 1 })).toEqual(
+        insertSql({ ...expected, schemaVersion: 1 }),
       )
       const expectedRow = { ...expected, schemaVersion: 1 }
       const rows = await harness.session.transaction((tx) => insertMcpRowInTx(tx, record))
@@ -185,20 +177,11 @@ describeEachProvider('RFC-359 shared resource INSERT rows', (harness) => {
       expect(values).toEqual(expected)
       expect(Object.hasOwn(values, 'schemaVersion')).toBe(false)
       const { plugins } = tablesOf(harness.db)
-      const originalSql = harness.db.insert(plugins).values(expected).returning().toSQL()
-      expect(harness.db.insert(plugins).values(values).returning().toSQL()).toEqual(originalSql)
-      expect(
-        harness.db
-          .insert(plugins)
-          .values({ ...values, schemaVersion: 1 })
-          .returning()
-          .toSQL(),
-      ).toEqual(
-        harness.db
-          .insert(plugins)
-          .values({ ...expected, schemaVersion: 1 })
-          .returning()
-          .toSQL(),
+      const insertSql = (row: typeof plugins.$inferInsert) =>
+        renderedQuery(harness.db.insert(plugins).values(row).returning())
+      expect(insertSql(values)).toEqual(insertSql(expected))
+      expect(insertSql({ ...values, schemaVersion: 1 })).toEqual(
+        insertSql({ ...expected, schemaVersion: 1 }),
       )
       const rows = await harness.session.transaction((tx) => insertPluginRowInTx(tx, record))
       expect(rows).toEqual([{ ...expected, schemaVersion: 1 }])

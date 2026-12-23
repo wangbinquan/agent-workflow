@@ -520,7 +520,6 @@ const FORGED: Readonly<Record<string, string>> = {
     '  return {',
     '    start(providerId, opts) { const state = String(Math.random()); pending.set(state, { providerId, expiresAt: Date.now() + TTL_MS }); return { state } },',
     '    consume(state) { const flow = pending.get(state); pending.delete(state); return flow ?? null },',
-
     '  }',
     '}',
   ].join('\n'),
@@ -801,7 +800,6 @@ describe('RFC-698 ⑤ negative controls', () => {
         }),
       ),
     ).toEqual(['start → the session input (shorthand): 0 (want 1)'])
-
     expect(
       loginFlowFindings([
         ...forged(),

@@ -137,7 +137,6 @@ describe('RFC-349 shutdown seals task execution before the provider session clos
       'provider:close',
     ])
     expect(gate.isSealed).toBe(true)
-    expect(session.state().phase).toBe('closed')
   })
 })
 

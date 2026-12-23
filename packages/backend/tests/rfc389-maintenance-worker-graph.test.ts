@@ -23,6 +23,7 @@ import { objectFixture } from './helpers/rfc370Objects'
 import { existsSync, mkdirSync } from 'node:fs'
 import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { runMaintenanceJob } from '@/platform/background/maintenanceJobRunner'
+import { readMaintenanceRun } from './helpers/maintenanceRuns'
 
 type MaintenanceWorkerGraph = Awaited<ReturnType<typeof composeMaintenanceWorkerGraph>>
 
@@ -139,7 +140,7 @@ describeEachProvider('RFC-389 neutral maintenance Worker graph', (harness) => {
     })
   })
   test('one passive graph preserves owner keys and does not recover/admit jobs during construction', async () => {
-    await fixture(harness, async ({ compose, mainStore, request }) => {
+    await fixture(harness, async ({ db, compose, mainStore, request }) => {
       await mainStore.enqueue({
         id: 'passive',
         jobKey: 'walCheckpoint',
@@ -166,7 +167,7 @@ describeEachProvider('RFC-389 neutral maintenance Worker graph', (harness) => {
         'tokenAudit',
         'workspace',
       ])
-      expect(await mainStore.read('passive')).toMatchObject({
+      expect(await readMaintenanceRun(db, 'passive')).toMatchObject({
         state: 'running',
         leaseToken: 'original-lease',
         attempt: 1,
@@ -314,35 +315,35 @@ describeEachProvider('RFC-389 neutral maintenance Worker graph', (harness) => {
   })
 
   test('SQLite observers receive real statement/transaction timings and close releases only the Worker connection', async () => {
-    await fixture(
-      harness,
-      async ({ compose, close, mainStore, request, statements, transactions }) => {
-        const graph = await compose()
-        statements.length = 0
-        transactions.length = 0
-        await graph.store.enqueue({
-          id: 'observed',
-          jobKey: 'walCheckpoint',
-          jobClass: 'checkpoint',
-          slotKey: 'observed',
-          payload: {},
-          scheduledAt: 1,
-          now: 1,
-        })
-        if ('database' in request) {
-          expect(statements).toEqual([])
-          expect(transactions).toEqual([])
-        } else {
-          expect(statements.length).toBeGreaterThan(0)
-          expect(statements.some(({ sql }) => sql?.includes('maintenance_runs'))).toBe(true)
-          expect(statements.every(({ ms }) => Number.isFinite(ms) && ms >= 0)).toBe(true)
-          expect(transactions.length).toBeGreaterThan(0)
-          expect(transactions.every((ms) => Number.isFinite(ms) && ms >= 0)).toBe(true)
-        }
-        await close()
-        await expect(graph.store.read('observed')).rejects.toThrow()
-        expect(await mainStore.read('observed')).toMatchObject({ state: 'pending', attempt: 0 })
-      },
-    )
+    await fixture(harness, async ({ db, compose, close, request, statements, transactions }) => {
+      const graph = await compose()
+      statements.length = 0
+      transactions.length = 0
+      await graph.store.enqueue({
+        id: 'observed',
+        jobKey: 'walCheckpoint',
+        jobClass: 'checkpoint',
+        slotKey: 'observed',
+        payload: {},
+        scheduledAt: 1,
+        now: 1,
+      })
+      if ('database' in request) {
+        expect(statements).toEqual([])
+        expect(transactions).toEqual([])
+      } else {
+        expect(statements.length).toBeGreaterThan(0)
+        expect(statements.some(({ sql }) => sql?.includes('maintenance_runs'))).toBe(true)
+        expect(statements.every(({ ms }) => Number.isFinite(ms) && ms >= 0)).toBe(true)
+        expect(transactions.length).toBeGreaterThan(0)
+        expect(transactions.every((ms) => Number.isFinite(ms) && ms >= 0)).toBe(true)
+      }
+      await close()
+      await expect(graph.store.readProjection()).rejects.toThrow()
+      expect(await readMaintenanceRun(db, 'observed')).toMatchObject({
+        state: 'pending',
+        attempt: 0,
+      })
+    })
   })
 })

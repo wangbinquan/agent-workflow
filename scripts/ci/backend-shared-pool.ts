@@ -999,7 +999,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (410 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (409 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1297,7 +1297,6 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc374-node-run-seq-boot.test.ts',
   'packages/backend/tests/rfc374-node-run-sequence.test.ts',
   'packages/backend/tests/rfc379-daemon-lifecycle.test.ts',
-  'packages/backend/tests/rfc379-runtime-receipts.test.ts',
   'packages/backend/tests/rfc395-a2-task-creation.test.ts',
   'packages/backend/tests/rfc395-a3-grouped-writes.test.ts',
   'packages/backend/tests/rfc395-a3-identity-mint.test.ts',
@@ -1431,7 +1430,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1460 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1458 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2734,7 +2733,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc712-mcp-tool-execution.test.ts',
   'packages/backend/tests/rfc712-provider-switch-after-reply-work.test.ts',
   'packages/backend/tests/rfc712-webhook-spool.test.ts',
-  'packages/backend/tests/rfc713-bounded-pause.test.ts',
   'packages/backend/tests/rfc713-migration-failure-detail.test.ts',
   'packages/backend/tests/rfc713-provider-switch-detached-work.test.ts',
   'packages/backend/tests/rfc713-provider-switch-intent.test.ts',
@@ -2836,7 +2834,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/security-fuzz.test.ts',
   'packages/backend/tests/session-capture-sqlite.test.ts',
   'packages/backend/tests/settings-timeout-boundary.test.ts',
-  'packages/backend/tests/shutdown.test.ts',
   'packages/backend/tests/skill-boot-verify.test.ts',
   'packages/backend/tests/skill-combined-save.test.ts',
   'packages/backend/tests/skill-delete-op.test.ts',
@@ -2946,7 +2943,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (634 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (632 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3409,7 +3406,6 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc374-node-run-seq-boot.test.ts',
   'packages/backend/tests/rfc377-submodule-policy-injection.test.ts',
   'packages/backend/tests/rfc379-daemon-lifecycle.test.ts',
-  'packages/backend/tests/rfc379-runtime-receipts.test.ts',
   'packages/backend/tests/rfc394-start-sequence.test.ts',
   'packages/backend/tests/rfc395-a2-subject-call-closure.test.ts',
   'packages/backend/tests/rfc395-maintenance-soak-dataset.test.ts',
@@ -3527,7 +3523,6 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc712-task-execution-drain.test.ts',
   'packages/backend/tests/rfc712-webhook-spool.test.ts',
   'packages/backend/tests/rfc713-application-work-launch.test.ts',
-  'packages/backend/tests/rfc713-bounded-pause.test.ts',
   'packages/backend/tests/rfc713-migration-failure-detail.test.ts',
   'packages/backend/tests/rfc714-live-write-horizon.test.ts',
   'packages/backend/tests/rfc714-mission-wake-tick.test.ts',

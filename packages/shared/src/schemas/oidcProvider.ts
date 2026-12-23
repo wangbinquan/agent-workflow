@@ -91,8 +91,6 @@ export const OidcProviderPublicSchema = OidcProviderSchema.pick({
   iconUrl: true,
 })
 
-export type OidcProviderPublic = z.infer<typeof OidcProviderPublicSchema>
-
 export const CreateOidcProviderBodySchema = OidcProviderSchema.omit({
   id: true,
   createdAt: true,

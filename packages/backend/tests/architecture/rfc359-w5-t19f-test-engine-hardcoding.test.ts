@@ -262,7 +262,6 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc248-materialize-group.test.ts: 1', // sqlite-execution-engine
   'rfc248-readonly-dirty-visible.test.ts: 1', // sqlite-only-primitive
   'rfc249-migration-repo-group-nodes.test.ts: 1', // frozen-migration-revision
-  'rfc257-webhook-error-codes.test.ts: 1', // existing open migration debt
   'rfc261-webhook-delivery-pagination.test.ts: 2', // sqlite-only-primitive
   'rfc266-script-pool-independence.test.ts: 1', // sqlite-execution-engine
   'rfc268-webhook-scratch-launch.test.ts: 1', // sqlite-execution-engine
@@ -892,7 +891,6 @@ export const OPEN_MIGRATION_DEBT: readonly string[] = [
   //   · **库侧夹具要按用例建**——`describeEachProvider` 每个用例前会把 PostgreSQL 整库快照
   //     回滚，放 `beforeAll` 的铺陈会被抹掉。注册顺序即执行顺序：harness 的 `beforeEach`
   //     在 body 之前就登记了，所以 body 里的 `beforeEach` 一定跑在回滚之后。
-  'rfc257-webhook-error-codes.test.ts',
   // RFC-370 v3 V5: `POST /api/backup` boundary locks through the SQLite HTTP root
   // with a stubbed backup adapter; migrate to the dual-provider HTTP application
   // harness next wave.

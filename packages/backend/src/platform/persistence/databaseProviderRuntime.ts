@@ -176,7 +176,6 @@ export type ResolvedDatabaseProviderRuntime =
 export interface DatabaseWriteFence {
   engage(): void
   release(): void
-  engaged(): boolean
 }
 
 export interface ResolveDatabaseProviderRuntimeOptions {
@@ -274,7 +273,6 @@ function composeSqliteProviderRuntime(
 ): SqliteDatabaseProviderRuntime {
   const path = options.sqlitePath
   let client = initialClient
-  let fenceEngaged = false
   return Object.freeze({
     provider: 'sqlite' as const,
     sqlitePath: path,
@@ -296,14 +294,11 @@ function composeSqliteProviderRuntime(
       engage() {
         if (client === null) return
         client.$client.exec('PRAGMA query_only = ON')
-        fenceEngaged = true
       },
       release() {
         if (client === null) return
         client.$client.exec('PRAGMA query_only = OFF')
-        fenceEngaged = false
       },
-      engaged: () => fenceEngaged,
     }),
     async primeRollbackWindow() {},
     async close() {
@@ -316,7 +311,6 @@ function composeSqliteProviderRuntime(
 const NO_WRITE_FENCE: DatabaseWriteFence = Object.freeze({
   engage() {},
   release() {},
-  engaged: () => false,
 })
 
 /**

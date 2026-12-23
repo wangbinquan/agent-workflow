@@ -291,7 +291,6 @@ describe('RFC-552 —— knowledge-evolution 的连锁撤出（运维函数离�
       'FusionDecisionRecoveryReceipt',
       'FusionPersistence',
       'FusionPersistencePatch',
-
       'FusionResourceSeed',
       'FusionSkillAccess',
       'FusionSkillIdentity',

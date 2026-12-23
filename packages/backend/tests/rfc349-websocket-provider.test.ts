@@ -240,15 +240,15 @@ describe('RFC-349 WebSocket provider boundary', () => {
         close() {},
       }) as unknown as ServerWebSocket<WsConnectionData>
     const connections = createWebSocketConnections({ log: createLogger('rfc349-ws-test') })
-    connections.track(connection())
-    connections.track(connection())
+    const sockets = [connection(), connection()]
+    for (const socket of sockets) connections.track(socket)
 
-    await expect(connections.revalidateAll(TASK_MEMBERS_REVALIDATION)).resolves.toEqual({
-      scanned: 2,
-      closedAuth: 0,
-      closedGate: 0,
-      refreshed: 2,
-    })
+    await connections.revalidation.revokedAndWait(TASK_MEMBERS_REVALIDATION)
+    // Both were frozen, refreshed by one resolution and thawed.
+    for (const { data } of sockets) {
+      expect(data.revalidating).toBe(false)
+      expect(data.closing).toBe(false)
+    }
     expect(resolutions).toBe(1)
   })
 
