@@ -9,6 +9,7 @@ import type { ApplicationWorkDrain } from '@/platform/contracts/applicationWork'
 import { createLogger } from '@/platform/logging/logger'
 import type { DatabaseMigrationAdmissionPort } from '../application/databaseMigrationRunner'
 import { isDatabaseMaintenanceControlRequest } from '../domain/maintenanceControlRequest'
+import { databaseMaintenanceResponse } from './databaseMaintenanceResponse'
 
 export type DatabaseAdmissionProvider = DatabaseProvider
 export type DatabaseAdmissionPhase =
@@ -131,17 +132,6 @@ function describeInFlight(details: DatabaseAdmissionDrainTimeoutDetails): string
     .map(([kind, count]) => `${kind}=${count}`)
     .join(', ')
   return `${details.activeBusinessRequests} business request(s), application work {${work}}`
-}
-
-function maintenanceResponse(): Response {
-  return new Response(
-    JSON.stringify({
-      ok: false,
-      code: 'database-maintenance',
-      message: 'database migration maintenance is in progress',
-    }),
-    { status: 503, headers: { 'Content-Type': 'application/json' } },
-  )
 }
 
 export function createDatabaseMigrationDaemonAdmission(
@@ -479,7 +469,8 @@ export function createDatabaseMigrationDaemonAdmission(
     migration,
     async runBusinessRequest(request: Request, next: () => Promise<Response>) {
       if (isDatabaseMaintenanceControlRequest(request)) return await next()
-      if (phase !== 'open') return maintenanceResponse()
+      if (phase !== 'open')
+        return databaseMaintenanceResponse('database migration maintenance is in progress')
       activeBusinessRequests += 1
       try {
         return await next()

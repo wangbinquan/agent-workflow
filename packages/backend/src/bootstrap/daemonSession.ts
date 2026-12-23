@@ -16,7 +16,7 @@ import {
 import { composeDaemonLifecycle, type DaemonLifecycle } from '@/bootstrap/daemonLifecycleProgram'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { ExecutionAuthorityPort } from '@/modules/system-operations/public/participants'
-import { isDatabaseMaintenanceControlRequest } from '@/modules/system-operations/public/types'
+import { createProviderSessionHttpAdmission } from '@/modules/system-operations/composition'
 import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
 import { runUncountedWrites, type LiveWriteHorizon } from '@/platform/persistence/liveWriteHorizon'
 import type { DatabaseWriteFence } from '@/platform/persistence/databaseProviderRuntime'
@@ -81,7 +81,6 @@ import {
 import {
   createDaemonProviderRuntimeSession,
   type DaemonProviderCloseParticipant,
-  type DaemonProviderRuntimeAdmission,
   type DaemonProviderRuntimeHandleFactory,
 } from '@/bootstrap/daemonProviderRuntimeSession'
 import {
@@ -102,47 +101,6 @@ import {
 } from '@/modules/task-execution/composition'
 import type { MaintenanceWorkerDelta } from '@/platform/background/maintenanceProtocol'
 import { composeScheduledTaskRunner } from '@/modules/integration/composition/scheduledTasks'
-
-interface DaemonProviderHttpAdmission {
-  readonly lifecycle: Pick<
-    DaemonProviderRuntimeAdmission,
-    'closeWriterAdmission' | 'openWriterAdmission'
-  >
-  readonly run: (request: Request, next: () => Promise<Response>) => Promise<Response>
-}
-
-/**
- * Provider-session HTTP fence. It is deliberately independent from the
- * migration state machine: the runtime session closes this gate before it
- * drains background writers and opens it only after every selected-provider
- * handle has started. Migration-control and health routes remain reachable so
- * a failed switch can report/recover without reopening business traffic.
- */
-function createDaemonProviderHttpAdmission(): DaemonProviderHttpAdmission {
-  let open = false
-  return Object.freeze({
-    lifecycle: Object.freeze({
-      closeWriterAdmission() {
-        open = false
-      },
-      openWriterAdmission() {
-        open = true
-      },
-    }),
-    async run(request: Request, next: () => Promise<Response>) {
-      // RFC-712: the same classification as the migration admission (one copy, system-operations' public types).
-      if (open || isDatabaseMaintenanceControlRequest(request)) return await next()
-      return new Response(
-        JSON.stringify({
-          ok: false,
-          code: 'database-maintenance',
-          message: 'database provider runtime is not accepting business requests',
-        }),
-        { status: 503, headers: { 'Content-Type': 'application/json' } },
-      )
-    },
-  })
-}
 
 interface DaemonProviderRuntimeComposition {
   readonly provider: DatabaseProvider
@@ -200,7 +158,7 @@ function executionActivationOf(
 async function _createComposedDaemonProviderRuntimeSession(
   input: DaemonProviderRuntimeComposition,
 ) {
-  const httpAdmission = createDaemonProviderHttpAdmission()
+  const httpAdmission = createProviderSessionHttpAdmission()
   return await createDaemonProviderRuntimeSession({
     provider: input.provider,
     generationId: input.generationId,

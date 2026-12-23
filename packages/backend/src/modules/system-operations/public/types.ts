@@ -256,5 +256,5 @@ export type EpochSwitchPlanInput = {
 // RFC-398 design §1: public result contract for the automatic-upgrade CLI adapter.
 export type { AutoUpgradeConclusion } from '../domain/epochSwitch/autoUpgrade'
 
-// RFC-712 design §0 item 7: the one maintenance control-request classification both provider-switch HTTP gates read.
-export { isDatabaseMaintenanceControlRequest } from '../domain/maintenanceControlRequest'
+// RFC-349 / RFC-734: which requests the daemon's listener lets through while the incoming composition is being built.
+export { servesDuringProviderHandover } from '../domain/maintenanceControlRequest'

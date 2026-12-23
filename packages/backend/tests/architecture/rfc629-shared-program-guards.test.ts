@@ -12,12 +12,15 @@
 //   3. RFC-395 D4 mint order boundary reuses the already-parsed SourceFiles from both programs.
 //   4. RFC-653 (RFC-294 S16) transaction-callback effects reuse the backend + shared program and
 //      its checker (`transactionEffects.ts`; fixtures in `rfc653-transaction-effects.test.ts`).
+//   5. RFC-734: `bootstrap/` reads no request and builds no answer (`bootstrapRequests.ts`; fixtures in
+//      `rfc734-bootstrap-requests.test.ts`).
 //
 // Each original guard file retains its isolated negative fixtures, unit tests and behavior proofs.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { requestDecisions } from './bootstrapRequests'
 import { sourceUnit } from './census'
 import { exactAllowlist } from './rfc294Gates'
 import {
@@ -460,6 +463,33 @@ describe('RFC-629 shared TypeScript program guards', () => {
       ).toEqual([])
     }
   }, 30_000)
+
+  test('RFC-734: bootstrap/ hands a request on; it reads nothing of it and builds no answer', () => {
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
+    const decisions = (rel: string): string[] => {
+      const source = backendSharedProgram.getSourceFile(join(BACKEND_SRC, rel))
+      if (source === undefined) throw new Error(`RFC-734 corpus missing ${rel}`)
+      return requestDecisions(source, backendChecker).map((found) => `${rel}: ${found}`)
+    }
+    const files = BACKEND_FILES.map((file) => slash(relative(BACKEND_SRC, file))).filter((rel) =>
+      rel.startsWith('bootstrap/'),
+    )
+    expect(files.length).toBeGreaterThan(60)
+    expect(
+      files.flatMap(decisions),
+      'a step that looks at a request belongs to platform/http, to the inbound HTTP of the module that owns the ' +
+        'decision, or to system-operations while the database moves; bootstrap/ only puts the steps in a row',
+    ).toEqual([])
+    // Where those steps are now, the rule sees them: the real types of Bun and Hono still resolve.
+    for (const rel of [
+      'platform/http/requestLog.ts',
+      'platform/http/unmatchedRequest.ts',
+      'modules/identity-access/inbound/http/tokenCallRecord.ts',
+      'modules/system-operations/domain/maintenanceControlRequest.ts',
+      'modules/system-operations/infrastructure/databaseMaintenanceResponse.ts',
+    ])
+      expect([rel, decisions(rel).length > 0]).toEqual([rel, true])
+  }, 60_000)
 
   // Last on purpose: the scan resolves nearly every call of the backend program and grows the
   // checker's heap by about 3 GB; RFC-374 and RFC-395 D4 should not run on that heap. (CI passes

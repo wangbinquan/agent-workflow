@@ -1783,7 +1783,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts",
       "id": "rfc629-shared-program-guards",
-      "lines": 559,
+      "lines": 589,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,
@@ -1942,6 +1942,18 @@
       "lines": 634,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": false,
+      "file": "packages/backend/tests/architecture/rfc734-bootstrap-requests.test.ts",
+      "id": "rfc734-bootstrap-requests",
+      "lines": 134,
+      "mechanism": "ast",
+      "minCorpusFiles": null,
       "negativeFixture": true,
       "runner": "bun"
     },

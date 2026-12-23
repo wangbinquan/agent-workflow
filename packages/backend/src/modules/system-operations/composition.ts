@@ -159,6 +159,7 @@ export {
   type DatabaseMigrationDaemonAdmission,
   type DatabaseMigrationDaemonAdmissionLiveState,
 } from './infrastructure/databaseMigrationDaemonAdmission'
+export { createProviderSessionHttpAdmission } from './infrastructure/providerSessionHttpAdmission'
 
 /** Boot/manual-command preparation; the returned provider owns the prepared mechanism. */
 export interface SelectedDatabaseBootPreparation<TPrepared> {

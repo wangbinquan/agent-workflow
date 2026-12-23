@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { APPLICATION_WORK_CLOSED_REASON } from '@/platform/contracts/applicationWork'
 import { createDatabaseMigrationDaemonAdmission } from '@/modules/system-operations/infrastructure/databaseMigrationDaemonAdmission'
-import { isDatabaseMaintenanceControlRequest } from '@/modules/system-operations/public/types'
+import { isDatabaseMaintenanceControlRequest } from '@/modules/system-operations/domain/maintenanceControlRequest'
 import {
   createDaemonProviderSessionController,
   type DaemonProviderSessionLifecycleInput,
@@ -494,7 +494,7 @@ describe('RFC-712 one maintenance control-request classification', () => {
     const migration = read(
       'modules/system-operations/infrastructure/databaseMigrationDaemonAdmission.ts',
     )
-    const session = read('bootstrap/daemonSession.ts')
+    const session = read('modules/system-operations/infrastructure/providerSessionHttpAdmission.ts')
     // Each gate's whole condition is the shared classification — no extra clause can make the two disagree.
     expect(migration).toContain(
       'if (isDatabaseMaintenanceControlRequest(request)) return await next()',

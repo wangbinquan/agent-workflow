@@ -9,6 +9,7 @@ import type {
   DaemonProviderRuntimePayload,
   DaemonProviderRuntimeSession,
 } from './daemonProviderRuntimeSession'
+import { servesDuringProviderHandover } from '@/modules/system-operations/public/types'
 import type { WebSocketAdapter } from '@/platform/websocket/server'
 
 export type DaemonProviderUpgradeServer = Parameters<WebSocketAdapter['tryUpgrade']>[1]
@@ -105,26 +106,6 @@ export function createDaemonProviderListenerTraffic(): DaemonProviderListenerTra
       idleWaiters = idleWaiters.filter((waiter) => waiter !== onIdle)
     },
   })
-}
-
-/**
- * Read-only migration observation the outgoing composition keeps answering while the target is
- * composed: the `/api/database*` control plane, health and maintenance status. RFC-349 requires
- * migration status to stay live through the cutover, and the epoch-2 PostgreSQL composition build
- * grows with the dataset (4.9 s on the weekly evidence corpus, postgresql-evidence run
- * 40893688180). Since RFC-395 I-b binds tables to the session handle, the outgoing composition
- * still agrees with its own client; it has served exactly these requests through every earlier
- * frozen phase. Writes still wait, so a mid-switch rollback or cancel cannot race the switch.
- */
-export function servesDuringProviderHandover(request: Request): boolean {
-  if (request.method !== 'GET' && request.method !== 'HEAD') return false
-  const path = new URL(request.url).pathname
-  return (
-    path === '/api/database' ||
-    path.startsWith('/api/database/') ||
-    path === '/api/health' ||
-    path === '/api/maintenance/status'
-  )
 }
 
 export function createDaemonProviderRuntimeRouter<WebSocket = DaemonProviderListenerWebSocket>(

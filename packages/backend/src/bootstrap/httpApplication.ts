@@ -1,8 +1,8 @@
 // The HTTP application of one daemon: the steps every request passes through, in their order (RFC-734, from `server.ts`).
 //
-// This file only puts steps in a row. It reads no request: what a step decides about one belongs to the platform's HTTP
-// mechanisms or to the module that owns the decision. Which routes exist and in which order they are mounted is
-// `httpRoutes.ts`.
+// This file only puts steps in a row. It reads nothing of a request and builds no answer, like all of `bootstrap/`
+// (`tests/architecture/bootstrapRequests.ts`): what a step decides about one belongs to the platform's HTTP mechanisms or
+// to the module that owns the decision. Which routes exist and in which order they are mounted is `httpRoutes.ts`.
 import { Hono } from 'hono'
 import {
   mountApiRoutes,
