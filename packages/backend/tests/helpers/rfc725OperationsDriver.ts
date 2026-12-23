@@ -102,7 +102,11 @@ export function rfc725ReclaimMechanics(input: {
   readonly appHome: string
   readonly deps: Pick<
     DeferredRepositoryPreparationDependencies,
-    'db' | 'createWorkflowExecutionQueries' | 'runtimeLifecycle' | 'loadFrozenSpaceLayout'
+    | 'db'
+    | 'createWorkflowExecutionQueries'
+    | 'runtimeLifecycle'
+    | 'nodeRuns'
+    | 'loadFrozenSpaceLayout'
   >
 }) {
   const bridge = composeRepositoryPreparation(

@@ -1,5 +1,5 @@
 // RFC-053 PR-B integration boundary — ConcurrentNodeRunTransition (CAS
-// race in `transitionNodeRunStatus`) and IllegalNodeRunTransition
+// race of a node-run status write) and IllegalNodeRunTransition
 // (legality check in `nextNodeRunStatus`) thrown inside a Hono handler
 // must propagate to the shared errorHandler as HTTP 409 / 422 with the
 // structured payload `{ code, message }`.
@@ -16,10 +16,8 @@ import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  ConcurrentNodeRunTransition,
-  transitionNodeRunStatus,
-} from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
+import { ConcurrentNodeRunTransition } from '@/platform/persistence/nodeRunLifecycleCore'
 import { errorHandler } from '../src/platform/http/errorResponse'
 
 async function seedNodeRun(
@@ -73,8 +71,7 @@ describeEachProvider(
       app.onError(errorHandler)
       app.post('/test/approve/:id', async (c) => {
         const id = c.req.param('id')
-        await transitionNodeRunStatus({
-          db,
+        await new DrizzleNodeRunLifecyclePersistence(db).transition({
           nodeRunId: id,
           event: { kind: 'approve-review' }, // only legal from awaiting_review
         })
@@ -94,8 +91,7 @@ describeEachProvider(
       app.onError(errorHandler)
       app.post('/test/start/:id', async (c) => {
         const id = c.req.param('id')
-        await transitionNodeRunStatus({
-          db,
+        await new DrizzleNodeRunLifecyclePersistence(db).transition({
           nodeRunId: id,
           event: { kind: 'mark-running' },
           extra: {
@@ -136,8 +132,7 @@ describeEachProvider(
       app.onError(errorHandler)
       app.post('/test/missing/:id', async (c) => {
         const id = c.req.param('id')
-        await transitionNodeRunStatus({
-          db,
+        await new DrizzleNodeRunLifecyclePersistence(db).transition({
           nodeRunId: id,
           event: { kind: 'mark-running' },
         })

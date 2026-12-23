@@ -33,6 +33,7 @@ import type { TaskContinuationDependencies } from './taskContinuationDependencie
 import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/application/repositoryPreparationRetry'
 import { createRepositoryPreparationRetryStore } from '@/modules/task-execution/infrastructure/taskContinuationStore'
 import { composeDeferredRepositoryPreparation } from '@/modules/task-execution/composition/deferredRepositoryPreparation'
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import type { TaskRepositoryPreparationBinding } from '@/modules/task-execution/infrastructure/repositoryPreparationBinding'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { composeTestTaskDriveFactory } from './legacyTaskDrive'
@@ -301,6 +302,7 @@ async function retryRepositoryPreparation(
       db,
       createWorkflowExecutionQueries,
       runtimeLifecycle: taskStatusWriter(db),
+      nodeRuns: new DrizzleNodeRunLifecyclePersistence(db),
       ...(deps.secretBox === undefined ? {} : { secretBox: deps.secretBox }),
       ...(deps.cloneTimeoutMs === undefined ? {} : { cloneTimeoutMs: deps.cloneTimeoutMs }),
       ...(deps.gitBaselineSyncWindowMs === undefined

@@ -1,8 +1,9 @@
-// RFC-053 PR-B P-1 — transitionNodeRunStatus / setNodeRunStatus CAS behavior.
+// RFC-053 PR-B P-1 — what the node-run status writes admit: `transition` (by event) and `set` (explicit `to` and
+// `allowedFrom`) of the production writer, `infrastructure/nodeRunLifecyclePersistence.ts`.
 //
-// Each test seeds a node_run row, then exercises one race scenario against
-// the helper. The CAS predicate `WHERE id = ? AND status = expectedFrom`
-// guarantees only one of two concurrent writers can succeed.
+// Each test seeds a node_run row and asks for one write. RFC-734: until then the cases called the two functions of
+// `infrastructure/taskLifecycle.ts`, a second copy of these writes of which production still used one call; it is deleted.
+// The compare-and-set itself losing to another writer is in `rfc395-a3-grouped-writes.test.ts`.
 
 import { nodeRunFixture, patchNodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -13,14 +14,11 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import {
-  ConcurrentNodeRunTransition,
-  transitionNodeRunStatus,
-} from '@/modules/task-execution/infrastructure/taskLifecycle'
-import { setNodeRunStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
+import { ConcurrentNodeRunTransition } from '@/platform/persistence/nodeRunLifecycleCore'
 // RFC-721: the shared state machine's `IllegalNodeRunTransition` is translated by task-execution's domain into
-// `ValidationError('illegal-node-run-transition', <same message>)` at both call sites, so a refusal read through these
-// helpers is that validation error (the HTTP answer, 422 with the same body, is unchanged).
+// `ValidationError('illegal-node-run-transition', <same message>)` at both call sites, so a refusal read through the
+// writer is that validation error (the HTTP answer, 422 with the same body, is unchanged).
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -90,17 +88,17 @@ async function seedRun(
   return id
 }
 
-describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
+describeEachProvider('RFC-053 PR-B — node-run status writes', (harness) => {
   let h: Harness
+  const nodeRunWrites = () => new DrizzleNodeRunLifecyclePersistence(h.db)
   beforeEach(async () => {
     h = await buildHarness(harness.db)
   })
   afterEach(() => h.cleanup())
 
-  test('transitionNodeRunStatus: happy path writes new status + extra', async () => {
+  test('transition: happy path writes new status + extra', async () => {
     const id = await seedRun(h.db, h.taskId, 'pending')
-    const r = await transitionNodeRunStatus({
-      db: h.db,
+    const r = await nodeRunWrites().transition({
       nodeRunId: id,
       event: { kind: 'mark-running' },
       extra: {
@@ -117,12 +115,11 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     expect(after.startedAt).toBe(12345)
   })
 
-  test('transitionNodeRunStatus: illegal event from done is refused as illegal-node-run-transition (terminal)', async () => {
+  test('transition: illegal event from done is refused as illegal-node-run-transition (terminal)', async () => {
     const id = await seedRun(h.db, h.taskId, 'done')
     let err: unknown = null
     try {
-      await transitionNodeRunStatus({
-        db: h.db,
+      await nodeRunWrites().transition({
         nodeRunId: id,
         event: { kind: 'mark-running' },
       })
@@ -137,12 +134,11 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     expect(after.status).toBe('done')
   })
 
-  test('transitionNodeRunStatus: illegal event from pending → approve-review is refused as illegal-node-run-transition', async () => {
+  test('transition: illegal event from pending → approve-review is refused as illegal-node-run-transition', async () => {
     const id = await seedRun(h.db, h.taskId, 'pending')
     let err: unknown = null
     try {
-      await transitionNodeRunStatus({
-        db: h.db,
+      await nodeRunWrites().transition({
         nodeRunId: id,
         event: { kind: 'approve-review' },
       })
@@ -153,28 +149,18 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     expect((err as ValidationError).code).toBe('illegal-node-run-transition')
   })
 
-  test('transitionNodeRunStatus: race — second concurrent transition throws ConcurrentNodeRunTransition', async () => {
+  test('transition: a second mark-running on a row that already runs is refused as illegal-node-run-transition', async () => {
     const id = await seedRun(h.db, h.taskId, 'pending')
-    // Simulate "another writer" flipped the row out from under us between
-    // our SELECT and our UPDATE: read status (would be pending), then sneak
-    // an UPDATE so the CAS WHERE no longer matches, then attempt to land
-    // the original update — but the helper does its own SELECT, so we
-    // can't easily inject the race here. Instead, drive two helper calls
-    // and assert behavior: both run, only one succeeds — the second sees
-    // status=running already and throws Illegal (cur != pending for
-    // mark-running). The CAS failure path (status changed BETWEEN our
-    // own SELECT and UPDATE) is hit when an external writer changes
-    // status to a value that's still legal for the event.
-    const first = await transitionNodeRunStatus({
-      db: h.db,
+    // Two writers, one after the other: the second reads status=running and is
+    // refused by the transition table (mark-running starts from pending).
+    const first = await nodeRunWrites().transition({
       nodeRunId: id,
       event: { kind: 'mark-running' },
     })
     expect(first.to).toBe('running')
     let err: unknown = null
     try {
-      await transitionNodeRunStatus({
-        db: h.db,
+      await nodeRunWrites().transition({
         nodeRunId: id,
         event: { kind: 'mark-running' },
       })
@@ -185,30 +171,15 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     expect((err as ValidationError).code).toBe('illegal-node-run-transition')
   })
 
-  test('transitionNodeRunStatus: CAS lost race — status changes between select and update', async () => {
+  test('set: a stale allowedFrom is refused — the row moved on since the caller looked', async () => {
     const id = await seedRun(h.db, h.taskId, 'running')
-    // To exercise the CAS path, monkey-patch the db `update` to first mutate
-    // the row's status before the helper's UPDATE lands. We do this by
-    // racing: kick off a transition (which will SELECT status=running,
-    // then attempt UPDATE WHERE status=running), but BEFORE that UPDATE
-    // resolves, swap status to 'awaiting_review' so the CAS predicate
-    // misses.
-    //
-    // bun:sqlite is synchronous, so to actually race we'd need to run two
-    // Promise.all calls — but inside a single thread they serialize.
-    // Instead, simulate by manually pre-changing status, then call
-    // setNodeRunStatus with a stale allowedFrom — easier path that
-    // exercises the same CAS predicate.
-    //
-    // First: change row out-of-band.
-    // (bypass helper for setup — this is test infra, not production code)
+    // Another writer moved the row after the caller had looked at it.
     // rfc053-allow-direct-status-write -- test setup
     await patchNodeRunFixture(h.db, { id }, { status: 'awaiting_review' })
 
     let err: unknown = null
     try {
-      await setNodeRunStatus({
-        db: h.db,
+      await nodeRunWrites().set({
         nodeRunId: id,
         to: 'done',
         // Stale allowlist: caller still thinks row is running.
@@ -217,18 +188,16 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     } catch (e) {
       err = e
     }
-    // Caller sees IllegalTransition because the helper's SELECT shows
-    // status='awaiting_review' which isn't in allowedFrom.
+    // The writer reads status='awaiting_review' itself, and that is not in allowedFrom.
     expect(err).not.toBeNull()
     expect((err as { code?: string }).code).toBe('illegal-node-run-transition')
   })
 
-  test('setNodeRunStatus: refuses terminal source by default', async () => {
+  test('set: refuses terminal source by default', async () => {
     const id = await seedRun(h.db, h.taskId, 'done')
     let err: unknown = null
     try {
-      await setNodeRunStatus({
-        db: h.db,
+      await nodeRunWrites().set({
         nodeRunId: id,
         to: 'failed',
         allowedFrom: ['done'],
@@ -240,10 +209,9 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     expect((err as { code?: string }).code).toBe('illegal-node-run-transition')
   })
 
-  test('setNodeRunStatus: allowTerminal=true lets fixup scripts overwrite terminal', async () => {
+  test('set: allowTerminal=true lets fixup scripts overwrite terminal', async () => {
     const id = await seedRun(h.db, h.taskId, 'awaiting_review')
-    await setNodeRunStatus({
-      db: h.db,
+    await nodeRunWrites().set({
       nodeRunId: id,
       to: 'done',
       allowedFrom: ['awaiting_review'],
@@ -255,11 +223,10 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     expect(after.status).toBe('done')
   })
 
-  test('setNodeRunStatus: NotFound when row missing', async () => {
+  test('set: NotFound when row missing', async () => {
     let err: unknown = null
     try {
-      await setNodeRunStatus({
-        db: h.db,
+      await nodeRunWrites().set({
         nodeRunId: 'no-such-row',
         to: 'done',
         allowedFrom: ['running'],

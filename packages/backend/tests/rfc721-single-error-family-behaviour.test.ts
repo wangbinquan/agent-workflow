@@ -46,12 +46,13 @@ import { createBoundOperationInvoker } from '@/platform/operations/boundOperatio
 import { defineQueryOperation } from '@/platform/operations/definitions'
 import { invokeOperation, OperationContractViolation } from '@/platform/operations/invoke'
 import { CrewStationApiError } from '@/platform/crewstation/platformApi'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { ConcurrentNodeRunTransition } from '@/platform/persistence/nodeRunLifecycleCore'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { UserAccessError } from '@/modules/identity-access/domain/userAccessError'
 import { launchTask } from '@/modules/task-execution/application/launch/launchTask'
-import { transitionNodeRunStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { transitionNodeRunStatusTx } from '@/modules/task-execution/infrastructure/nodeRunLifecycleTransition'
 import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { runUserCommand } from '../src/cli/userBootstrap'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
@@ -505,7 +506,9 @@ describeEachProvider('RFC-721 ③ a transition refusal from the shared state mac
     const running = await seedRun(db, 'running')
     const done = await seedRun(db, 'done')
     const viaTransaction = await refusalOf(() =>
-      transitionNodeRunStatus({ db, nodeRunId: running, event: { kind: 'approve-review' } }),
+      databaseSessionFor(db).transaction((tx) =>
+        transitionNodeRunStatusTx({ tx, nodeRunId: running, event: { kind: 'approve-review' } }),
+      ),
     )
     const viaPersistence = await refusalOf(() =>
       new DrizzleNodeRunLifecyclePersistence(db).transition({
@@ -544,7 +547,9 @@ describeEachProvider('RFC-721 ③ a transition refusal from the shared state mac
     const db = harness.db
     const running = await seedRun(db, 'running')
     const refusal = await refusalOf(() =>
-      transitionNodeRunStatus({ db, nodeRunId: running, event: { kind: 'approve-review' } }),
+      databaseSessionFor(db).transaction((tx) =>
+        transitionNodeRunStatusTx({ tx, nodeRunId: running, event: { kind: 'approve-review' } }),
+      ),
     )
     expect(refusal).toBeInstanceOf(ValidationError)
     expect(await admittedAs(refusal)).toBe('validation-failed')

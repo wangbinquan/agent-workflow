@@ -4,18 +4,20 @@ import { withTargetMintIdentity } from './helpers/rfc395Mint'
 // async originals (proposal AC-19; design §6.2).
 //
 // WHY THIS FILE EXISTS: the review decision now commits in ONE dbTxSync, so the
-// row moves it used to make through `transitionNodeRunStatus` / `mintNodeRun` /
-// `hasActingMembership` (each its own autocommit or transaction) go through
-// `…Tx` twins that take the caller's handle. The async originals became pure
-// wrappers around the twins. This file pins:
+// row moves it used to make through writes of their own (each its own autocommit
+// or transaction) go through `…Tx` twins that take the caller's handle. The writes
+// that open their own transaction are the node-run writer's `transition`
+// (`infrastructure/nodeRunLifecyclePersistence.ts`; until RFC-734 this file compared
+// the twin with a third body in `taskLifecycle.ts` that production no longer called)
+// and `mintNodeRun`. This file pins:
 //   - same input → byte-identical resulting rows (ALL node_runs rows, including
 //     the prior generations — RFC-369: the mint no longer writes them; their
 //     supersession is derived on read) and the same return value;
 //   - same refusal → same DomainError subclass + code (not found / illegal
 //     transition / RFC-303 source-termination fence);
-//   - the originals really are wrappers (no second direct write in the async
-//     bodies — the lifecycle-grep-guard count `KERNEL_DIRECT_WRITES = 3` and the
-//     s10 `RAW_TRANSACTION_SITES` ledger stay untouched by construction).
+//   - neither side writes a row directly (one compare-and-write, one insert — the
+//     lifecycle-grep-guard count `KERNEL_DIRECT_WRITES = 3` and the s10
+//     `RAW_TRANSACTION_SITES` ledger stay untouched by construction).
 
 import {
   nodeRunFixture,
@@ -39,12 +41,13 @@ import {
 
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
-import {
-  transitionNodeRunStatus,
-  transitionNodeRunStatusTx,
-} from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
+import { transitionNodeRunStatusTx } from '@/modules/task-execution/infrastructure/nodeRunLifecycleTransition'
 import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
-import type { NodeRunMintInput } from '../src/modules/task-execution/application/ports/nodeRunLifecyclePersistence'
+import type {
+  NodeRunMintInput,
+  NodeRunStatusMutation,
+} from '../src/modules/task-execution/application/ports/nodeRunLifecyclePersistence'
 import { createNodeRunMintParticipantInTx } from '@/modules/task-execution/infrastructure/nodeRunMintParticipant'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { hasActingMembership } from '@/modules/collaboration/infrastructure/taskMembershipStore'
@@ -184,10 +187,12 @@ async function refusalOf(fn: () => unknown): Promise<Refusal> {
   throw new Error('expected a coded refusal')
 }
 
-describe('RFC-326 AC-19 — transitionNodeRunStatus ≡ transitionNodeRunStatusTx', () => {
-  test.each<
-    [NodeRunTransitionEvent, NonNullable<Parameters<typeof transitionNodeRunStatus>[0]['extra']>]
-  >([
+/** The write that opens its own transaction (engine, repair, wrappers); the twin runs inside its caller's. */
+const transition = (db: DbClient, nodeRunId: string, event: NodeRunTransitionEvent, extra = {}) =>
+  new DrizzleNodeRunLifecyclePersistence(db).transition({ nodeRunId, event, extra })
+
+describe("RFC-326 AC-19 — the node-run writer's transition ≡ transitionNodeRunStatusTx", () => {
+  test.each<[NodeRunTransitionEvent, NodeRunStatusMutation]>([
     [{ kind: 'approve-review' }, { identity: { finishedAt: NOW + 5 } }],
     [{ kind: 'iterate-review' }, { identity: { reviewIteration: 1 } }],
     [{ kind: 'reject-review' }, { identity: { reviewIteration: 1 } }],
@@ -196,7 +201,7 @@ describe('RFC-326 AC-19 — transitionNodeRunStatus ≡ transitionNodeRunStatusT
     const before = await dump(a)
     expect(await dump(b)).toEqual(before)
 
-    const viaAsync = await transitionNodeRunStatus({ db: a, nodeRunId: REVIEW, event, extra })
+    const viaAsync = await transition(a, REVIEW, event, extra)
     const viaTx = await databaseSessionFor(b).transaction((tx) =>
       transitionNodeRunStatusTx({ tx, nodeRunId: REVIEW, event, extra }),
     )
@@ -214,7 +219,7 @@ describe('RFC-326 AC-19 — transitionNodeRunStatus ≡ transitionNodeRunStatusT
     {
       const [a, b] = await pair()
       const event: NodeRunTransitionEvent = { kind: 'approve-review' }
-      const ra = await refusalOf(() => transitionNodeRunStatus({ db: a, nodeRunId: 'nope', event }))
+      const ra = await refusalOf(() => transition(a, 'nope', event))
       const rb = await refusalOf(() =>
         databaseSessionFor(b).transaction((tx) =>
           transitionNodeRunStatusTx({ tx, nodeRunId: 'nope', event }),
@@ -227,9 +232,7 @@ describe('RFC-326 AC-19 — transitionNodeRunStatus ≡ transitionNodeRunStatusT
     {
       const [a, b] = await pair()
       const event: NodeRunTransitionEvent = { kind: 'approve-review' }
-      const ra = await refusalOf(() =>
-        transitionNodeRunStatus({ db: a, nodeRunId: DOC_PRIOR, event }),
-      )
+      const ra = await refusalOf(() => transition(a, DOC_PRIOR, event))
       const rb = await refusalOf(() =>
         databaseSessionFor(b).transaction((tx) =>
           transitionNodeRunStatusTx({ tx, nodeRunId: DOC_PRIOR, event }),
@@ -244,7 +247,7 @@ describe('RFC-326 AC-19 — transitionNodeRunStatus ≡ transitionNodeRunStatusT
       const [a, b] = await pair('closed')
       const event: NodeRunTransitionEvent = { kind: 'iterate-review' }
       const before = await dump(a)
-      const ra = await refusalOf(() => transitionNodeRunStatus({ db: a, nodeRunId: REVIEW, event }))
+      const ra = await refusalOf(() => transition(a, REVIEW, event))
       const rb = await refusalOf(() =>
         databaseSessionFor(b).transaction((tx) =>
           transitionNodeRunStatusTx({ tx, nodeRunId: REVIEW, event }),
@@ -371,18 +374,9 @@ describe('RFC-326 AC-19 — 行动权谓词（合一后只剩异步一个面）'
   })
 })
 
-describe('RFC-326 T7 — the async originals are pure wrappers (guard ledgers untouched)', () => {
+describe('RFC-326 T7 — neither side writes a row directly (guard ledgers untouched)', () => {
   // RFC-468: the mint entry moved from `services/nodeRunMint.ts` to task-execution infrastructure.
   const SRC = resolve(import.meta.dir, '..', 'src', 'modules', 'task-execution', 'infrastructure')
-  const SQLITE_TASK_LIFECYCLE = resolve(
-    import.meta.dir,
-    '..',
-    'src',
-    'modules',
-    'task-execution',
-    'infrastructure',
-    'taskLifecycle.ts',
-  )
 
   function bodyOf(source: string, signature: string): string {
     const start = source.indexOf(signature)
@@ -391,24 +385,21 @@ describe('RFC-326 T7 — the async originals are pure wrappers (guard ledgers un
     return source.slice(start, next < 0 ? source.length : next)
   }
 
-  test('transitionNodeRunStatus delegates to transitionNodeRunStatusTx and writes nothing itself', () => {
-    const src = readFileSync(SQLITE_TASK_LIFECYCLE, 'utf8')
-    const body = bodyOf(src, 'export async function transitionNodeRunStatus(')
-    // Epoch 2 funnels both context forms through the same task-root transaction.
-    expect(body.match(/transitionNodeRunStatusInTransaction\(\{/g)?.length ?? 0).toBe(1)
-    expect(body).toContain('return withTaskExecutionWrite(args.db, async (tx) => {')
-    expect(body).toContain('await fenceTaskWrite(tx, { taskId: row.taskId, context })')
-    expect(body).toContain('await lockNodeRunTaskRootInTx(tx, args.nodeRunId)')
+  test('transition and transitionNodeRunStatusTx both write through the one compare-and-write', () => {
+    const src = readFileSync(resolve(SRC, 'nodeRunLifecyclePersistence.ts'), 'utf8')
+    const start = src.indexOf('  async transition(')
+    const body = src.slice(start, src.indexOf('\n  }\n', start))
+    expect(start).toBeGreaterThan(-1)
+    // One task write transaction (`withTaskExecutionWrite`), owner fence and task root lock first, then one CAS on the
+    // status that was read.
+    expect(body).toContain('return await withTaskExecutionWrite(this.db, async (tx) => {')
+    expect(body).toContain('await fence(tx, row.taskId, input.executionContext, Date.now())')
+    expect(body.match(/compareAndWriteNodeRunInTx\(/g)?.length ?? 0).toBe(1)
+    expect(body).toContain('eq(nodeRuns.status, row.status)')
+    expect(body).toContain('{ ...input.extra?.identity, status: to }')
     expect(body).not.toContain('.update(nodeRuns)')
-    // A standalone CAS is one statement: the wrapper must NOT open a transaction
-    // of its own (an extra BEGIN/COMMIT per transition changed the session-lease
-    // retry behaviour — runner.test.ts on CI, 430717cae).
     expect(body).not.toContain('dbTxSync(')
     expect(body).not.toContain('.transaction(')
-    // The single allow-listed writer for this event family sits in the Tx twin.
-    expect(src).toContain(
-      'export const transitionNodeRunStatusTx = transitionNodeRunStatusInTransaction',
-    )
     const twin = readFileSync(
       new URL(
         '../src/modules/task-execution/infrastructure/nodeRunLifecycleTransition.ts',

@@ -3,6 +3,7 @@
 
 import { afterEach, expect, test } from 'bun:test'
 
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -102,10 +103,7 @@ describeEachProvider('RFC-057 — U1.cancel-older-keep-newest', (provider) => {
     const setup = await setupDuplicateActives(provider.db, { count: 2 })
     h = setup.h
     // Drift: cancel one of them manually before the operator clicks apply.
-    const { transitionNodeRunStatus } =
-      await import('../src/modules/task-execution/infrastructure/taskLifecycle')
-    await transitionNodeRunStatus({
-      db: h.db,
+    await new DrizzleNodeRunLifecyclePersistence(h.db).transition({
       nodeRunId: setup.runIds[0]!,
       event: { kind: 'cancel-by-supersede', reason: 'test-drift' },
     })

@@ -23,6 +23,7 @@ import {
 } from './helpers/productionTaskLaunch'
 import { workspaceMaintenanceFilesystemForTest } from './helpers/workspaceMaintenance'
 import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/composition/taskRouteLaunch'
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 // RFC-287 T13（G7 核心）—— 仓库准备推迟到任务行落库之后。
 //
@@ -1288,6 +1289,7 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
               db: db2,
               createWorkflowExecutionQueries,
               runtimeLifecycle: taskStatusWriter(db2),
+              nodeRuns: new DrizzleNodeRunLifecyclePersistence(db2),
               gitBaselineSyncWindowMs: 0,
               cloneTimeoutMs: 3000,
             }),
@@ -1865,7 +1867,7 @@ describe('RFC-287 三轮门并发面 —— 准备窗口的两条 P0', () => {
     const body = src.slice(i, src.indexOf('\n  }\n', i))
     // F4 同处：准备行不得留在 running（恢复扫描会把它当还在跑）。
     expect(body, '该出口必须终结准备行').toMatch(
-      /setNodeRunStatus\(\{[\s\S]{0,300}nodeRunId: prepRunId/,
+      /deps\.nodeRuns\.set\(\{[\s\S]{0,300}nodeRunId: prepRunId/,
     )
     expect(body).toContain('repo-prep-task-left-window')
     // RFC-332：租约释放成为 coordinator 的唯一 finally，不再由准备分支各自释放。
@@ -2459,7 +2461,7 @@ describe('RFC-287 五轮门 —— 回填与准备行 done 的原子性', () => 
     )
     // 反向：事务**之后**不得再有一次异步的 prep-done 写入（那就是旧形态）。
     expect(after.slice(0, 600), '事务后不得再异步置 done').not.toMatch(
-      /await setNodeRunStatus\(\{[\s\S]{0,200}nodeRunId: prepRunId[\s\S]{0,120}to: 'done'/,
+      /await deps\.nodeRuns\.set\(\{[\s\S]{0,200}nodeRunId: prepRunId[\s\S]{0,120}to: 'done'/,
     )
   })
 })

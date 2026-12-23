@@ -534,14 +534,6 @@ export function classifyTaskExecutionAuthority(input: {
       requiredBrandedProof: 'TerminalMaintenanceClaim+MaintenanceExecutionFence',
     }
   }
-  if (/modules\/task-execution\/infrastructure\/taskLifecycle\.ts/.test(value)) {
-    return {
-      authorityKind: 'control-revision',
-      controlSubtype: 'terminal-control',
-      revisionPredicate: 'task-or-node-lifecycle-status-cas',
-      requiredBrandedProof: 'CanonicalControlTransaction',
-    }
-  }
   // RFC-359 W16 moves both physical task-status CAS bodies into this exact
   // shared program; the original native/async entries still own their transaction.
   if (

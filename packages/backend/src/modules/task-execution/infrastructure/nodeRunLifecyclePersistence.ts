@@ -1,11 +1,12 @@
 import { resolveTaskExecutionGenerationInTx } from './taskExecutionGeneration'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-359 W4-B1 批 2g —— node run 生命周期（mint / transition / set + 事务内参与者）：一份实现，两个 provider 共用。
-// 此前 SQLite 侧薄壳套 `modules/task-execution/infrastructure/taskLifecycle.ts` 的同步内核；现在端口两侧都走统一写事务 + owner 围栏。
+// 端口两侧都走统一写事务 + owner 围栏。
 
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { databaseContentColumnsInTx } from '@/platform/content/infrastructure/contentStore'
-import { allowedFromStatusesForEvent, type NodeRunStatus } from '@agent-workflow/shared'
+import { assertNodeRunSourceTerminationAdmission } from '@/platform/persistence/nodeRunLifecycleCore'
+import type { NodeRunStatus } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import { createRunSelectionParticipantInTx } from './runSelection/table/selectionWrite'
 
@@ -27,10 +28,6 @@ import {
   withTaskExecutionWrite,
 } from './ownedTaskExecution'
 import { appendTaskNodeStatusesCommittedEvent } from './taskLifecycleCommittedEvents'
-
-const SOURCE_TERMINATION_BLOCKED_NODE_STATUSES = new Set(
-  allowedFromStatusesForEvent({ kind: 'mark-canceled' }),
-)
 
 async function fence(
   tx: TaskExecutionTransaction,
@@ -70,20 +67,6 @@ async function rowForUpdate(
     throw new NotFoundError('node-run-not-found', `node_run ${nodeRunId} not found`)
   }
   return { ...row, status: row.status as NodeRunStatus }
-}
-
-function assertSourceTerminationAdmission(input: {
-  readonly taskId: string
-  readonly fence: 'closed' | 'merged' | null
-  readonly to: NodeRunStatus
-}): void {
-  if (input.fence === null || !SOURCE_TERMINATION_BLOCKED_NODE_STATUSES.has(input.to)) {
-    return
-  }
-  throw new ConflictError(
-    input.fence === 'closed' ? 'task-source-terminal-closed' : 'task-source-terminal-merged',
-    `task ${input.taskId} is fenced by an MR/PR ${input.fence} event; cannot move a node run to ${input.to}`,
-  )
 }
 
 /**
@@ -193,11 +176,7 @@ export class DrizzleNodeRunLifecyclePersistence implements NodeRunLifecyclePersi
       if (input.executionGeneration)
         await resolveTaskExecutionGenerationInTx(tx, row.taskId, input.executionGeneration)
       const to = nodeRunTransitionTarget(row.status, input.event)
-      assertSourceTerminationAdmission({
-        taskId: row.taskId,
-        fence: row.sourceTerminationFence,
-        to,
-      })
+      assertNodeRunSourceTerminationAdmission(row.taskId, row.sourceTerminationFence, to)
       const { nodeRuns } = tablesOf(tx)
       await compareAndWriteNodeRunInTx(
         tx,

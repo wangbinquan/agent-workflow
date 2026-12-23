@@ -20,8 +20,8 @@ const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 type GuardUnit = Pick<SourceUnit, 'path' | 'text' | 'source'>
 
 const WORKER_MUTATION_FILES = new Set([
-  'packages/backend/src/modules/task-execution/infrastructure/taskLifecycle.ts',
   // RFC-468: `services/nodeRunMint.ts` is deleted (it never wrote rows itself; `mintNodeRunTx` retired with RFC-359).
+  // RFC-734: `infrastructure/taskLifecycle.ts` is deleted (its writes went through `nodeRunWriteProtocol.ts` as well).
   // RFC-454: the runner body (the `services/runner.ts` re-export it was listed under is deleted).
   // RFC-491: the native compatibility run left production for tests/helpers (contract tests only).
   'packages/backend/src/modules/task-execution/infrastructure/local/scriptRun.ts',
@@ -200,10 +200,6 @@ const TASK_EFFECT_BOUNDARIES = new Map<string, readonly TaskEffectBoundaryContra
   ],
 ])
 const CANONICAL_MUTATION_SYMBOLS = new Map<string, ReadonlySet<string>>([
-  [
-    'packages/backend/src/modules/task-execution/infrastructure/taskLifecycle.ts',
-    new Set(['setNodeRunStatus', 'setNodeRunStatusTx', 'transitionNodeRunStatusTx']),
-  ],
   [
     'packages/backend/src/modules/task-execution/infrastructure/taskPreparationParticipant.ts',
     new Set(['writeWorkspace']),

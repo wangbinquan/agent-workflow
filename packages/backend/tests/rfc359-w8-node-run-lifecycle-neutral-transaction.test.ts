@@ -1,16 +1,17 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
-// RFC-359 W8 —— `transitionNodeRunStatus` / `setNodeRunStatus` 的「有执行上下文」分支从
-// `withOwnedTaskTx`（`dbTxSync` + inline owner CAS，bun:sqlite 独有的**同步**事务）改走中立事务原语
-// （`withTaskExecutionWrite` + `fenceTaskWrite` + 中立异步 CAS）。同步事务面账本
-// `modules/task-execution/infrastructure/taskLifecycle.ts` 4 → 2。
+// RFC-359 W8 —— node_run 状态写（按事件的 `transition`、显式 `to` / `allowedFrom` 的 `set`）的「有执行上下文」
+// 分支从 `withOwnedTaskTx`（`dbTxSync` + inline owner CAS，bun:sqlite 独有的**同步**事务）改走中立事务原语
+// （`withTaskExecutionWrite` + `fenceTaskWrite` + 中立异步 CAS）。
+//
+// RFC-734：这几条原来打在 `infrastructure/taskLifecycle.ts` 的 `transitionNodeRunStatus` / `setNodeRunStatus` 上，
+// 那是这两个写的第二份，已删除；现在打在生产的写点 `infrastructure/nodeRunLifecyclePersistence.ts` 上，判据一条没变。
 //
 // 为什么这份用例存在（别在重构时删掉它）：
 //
 // 1. **它是这两处迁移的唯一双引擎判据。** 迁移前这条分支在 PostgreSQL 上根本跑不动
-//    （`dbTxSync` 要的是 bun:sqlite 的同步 `db.transaction`）。同批还把 `transitionNodeRunStatus`
-//    开头那条 `.get()` 预读（SQLite 独有的同步游标）换成中立形态，本函数至此两个引擎都跑得动。
+//    （`dbTxSync` 要的是 bun:sqlite 的同步 `db.transaction`）。
 //
 // 2. **失败回滚那两条是本文件的核心。** 同步事务改异步，最容易错的地方就是漏 `await`：
 //    围栏（`fenceTaskWrite`）先把 owner 的 `revision` +1，随后 CAS 抛错，整笔必须回滚、
@@ -42,10 +43,7 @@ import {
   type CanonicalContinuationRequest,
   type LineageSlot,
 } from '@/modules/task-execution/domain/executionIntent'
-import {
-  setNodeRunStatus,
-  transitionNodeRunStatus,
-} from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 
@@ -168,14 +166,13 @@ async function revokeOwner(db: PersistenceDb, taskId: string): Promise<void> {
     .where(eq(taskExecutionOwners.taskId, taskId))
 }
 
-describeEachProvider('RFC-359 W8 —— node_run 生命周期写事务中立化（taskLifecycle 4 → 2）', (h) => {
-  // ── transitionNodeRunStatus（原 :180 的 withOwnedTaskTx）─────────────────────
-  test('transitionNodeRunStatus：围栏命中则 CAS 落库，且 owner revision 在同一笔里被推进', async () => {
+describeEachProvider('RFC-359 W8 —— node_run 状态写与 owner 围栏同在一笔中立事务里', (h) => {
+  // ── transition：按事件 ─────────────────────────────────────────────────────
+  test('transition：围栏命中则 CAS 落库，且 owner revision 在同一笔里被推进', async () => {
     const s = await seedClaimedTask(h.db, 'pending')
     const before = await ownerRevisionOf(h.db, s.taskId)
 
-    const moved = await transitionNodeRunStatus({
-      db: h.db,
+    const moved = await new DrizzleNodeRunLifecyclePersistence(h.db).transition({
       nodeRunId: s.runId,
       event: { kind: 'mark-running' },
       extra: {
@@ -192,15 +189,14 @@ describeEachProvider('RFC-359 W8 —— node_run 生命周期写事务中立化�
     expect(await ownerRevisionOf(h.db, s.taskId)).toBe((before ?? 0) + 1)
   })
 
-  test('transitionNodeRunStatus：CAS 抛错时整笔回滚——围栏推进的 revision 必须一并撤销', async () => {
+  test('transition：CAS 抛错时整笔回滚——围栏推进的 revision 必须一并撤销', async () => {
     // 终态行 + mark-running ⇒ 共享转移表直接抛（`nextNodeRunStatus`：cur is terminal）。
     // 抛点在围栏**之后**，所以这条同时锁住「回滚覆盖围栏那次写」。
     const s = await seedClaimedTask(h.db, 'done')
     const before = await ownerRevisionOf(h.db, s.taskId)
 
     await expect(
-      transitionNodeRunStatus({
-        db: h.db,
+      new DrizzleNodeRunLifecyclePersistence(h.db).transition({
         nodeRunId: s.runId,
         event: { kind: 'mark-running' },
         executionContext: s.context,
@@ -212,13 +208,12 @@ describeEachProvider('RFC-359 W8 —— node_run 生命周期写事务中立化�
     expect(await ownerRevisionOf(h.db, s.taskId)).toBe(before)
   })
 
-  test('transitionNodeRunStatus：owner 被撤销后围栏拒绝，node_run 一格不动', async () => {
+  test('transition：owner 被撤销后围栏拒绝，node_run 一格不动', async () => {
     const s = await seedClaimedTask(h.db, 'pending')
     await revokeOwner(h.db, s.taskId)
 
     await expectRejectionCode(
-      transitionNodeRunStatus({
-        db: h.db,
+      new DrizzleNodeRunLifecyclePersistence(h.db).transition({
         nodeRunId: s.runId,
         event: { kind: 'mark-running' },
         executionContext: s.context,
@@ -229,13 +224,12 @@ describeEachProvider('RFC-359 W8 —— node_run 生命周期写事务中立化�
     expect(await statusOf(h.db, s.runId)).toBe('pending')
   })
 
-  // ── setNodeRunStatus（原 :325 的 withOwnedTaskTx）───────────────────────────
-  test('setNodeRunStatus：围栏命中则显式 to/allowedFrom 的 CAS 落库，revision 同笔推进', async () => {
+  // ── set：显式 to / allowedFrom ─────────────────────────────────────────────
+  test('set：围栏命中则显式 to/allowedFrom 的 CAS 落库，revision 同笔推进', async () => {
     const s = await seedClaimedTask(h.db, 'pending')
     const before = await ownerRevisionOf(h.db, s.taskId)
 
-    const moved = await setNodeRunStatus({
-      db: h.db,
+    const moved = await new DrizzleNodeRunLifecyclePersistence(h.db).set({
       nodeRunId: s.runId,
       to: 'running',
       allowedFrom: ['pending'],
@@ -253,13 +247,12 @@ describeEachProvider('RFC-359 W8 —— node_run 生命周期写事务中立化�
     expect(await ownerRevisionOf(h.db, s.taskId)).toBe((before ?? 0) + 1)
   })
 
-  test('setNodeRunStatus：allowedFrom 不含当前状态时整笔回滚——revision 必须一并撤销', async () => {
+  test('set：allowedFrom 不含当前状态时整笔回滚——revision 必须一并撤销', async () => {
     const s = await seedClaimedTask(h.db, 'pending')
     const before = await ownerRevisionOf(h.db, s.taskId)
 
     await expectRejectionCode(
-      setNodeRunStatus({
-        db: h.db,
+      new DrizzleNodeRunLifecyclePersistence(h.db).set({
         nodeRunId: s.runId,
         to: 'done',
         allowedFrom: ['running'], // 当前是 pending ⇒ illegal-node-run-transition
@@ -273,13 +266,12 @@ describeEachProvider('RFC-359 W8 —— node_run 生命周期写事务中立化�
     expect(await ownerRevisionOf(h.db, s.taskId)).toBe(before)
   })
 
-  test('setNodeRunStatus：owner 被撤销后围栏拒绝，node_run 一格不动', async () => {
+  test('set：owner 被撤销后围栏拒绝，node_run 一格不动', async () => {
     const s = await seedClaimedTask(h.db, 'pending')
     await revokeOwner(h.db, s.taskId)
 
     await expectRejectionCode(
-      setNodeRunStatus({
-        db: h.db,
+      new DrizzleNodeRunLifecyclePersistence(h.db).set({
         nodeRunId: s.runId,
         to: 'running',
         allowedFrom: ['pending'],

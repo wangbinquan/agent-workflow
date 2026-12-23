@@ -1,6 +1,6 @@
 // RFC-359 AC-1（命名债收尾 §5hj）—— 终态工作区回收策略，**provider 中立**。
 //
-// 它从 `modules/task-execution/infrastructure/taskLifecycle.ts` 拆出来。那段代码的注释自己就写着
+// 它从 SQLite 侧原来的任务状态写点拆出来。那段代码的注释自己就写着
 // 「Provider-neutral policy evaluation **shared by** the SQLite lifecycle writer **and** the
 // PostgreSQL task-execution adapter」——一段自述中立的策略住在 `sqlite/` 目录里，是位置债。
 //

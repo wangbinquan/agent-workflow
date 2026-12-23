@@ -1,6 +1,7 @@
 // RFC-303: every node-run writer must honor the task-owned terminal fence.
-// Lock all three lifecycle APIs so review/human repair and retry paths cannot
-// revive external work after an MR / PR terminal fact committed.
+// Lock all three lifecycle APIs — `transition`, `set` and the kernel other modules'
+// transactions call — so review/human repair and retry paths cannot revive
+// external work after an MR / PR terminal fact committed.
 import { nodeRunFixture, patchTaskFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -11,11 +12,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { fenceTaskWrite } from '@/modules/task-execution/infrastructure/ownedTaskExecution'
 import { lockNodeRunTaskRootInTx } from '@/modules/task-execution/infrastructure/nodeRunWriteProtocol'
-import {
-  setNodeRunStatusTx,
-  transitionNodeRunStatus,
-} from '@/modules/task-execution/infrastructure/taskLifecycle'
-import { setNodeRunStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
+import { setNodeRunStatusTx } from '@/modules/task-execution/infrastructure/nodeRunLifecycleTransition'
 
 async function fixture(db: PersistenceDb, status: 'pending' | 'done') {
   await workflowFixture(db, { id: 'workflow-1', name: 'workflow', definition: '{}' })
@@ -55,7 +53,10 @@ describeEachProvider('RFC-303 node-run terminal fence', (harness) => {
   test('named transition cannot dispatch a pending node', async () => {
     const db = await fixture(harness.db, 'pending')
     await expectClosed(() =>
-      transitionNodeRunStatus({ db, nodeRunId: 'run-1', event: { kind: 'mark-running' } }),
+      new DrizzleNodeRunLifecyclePersistence(db).transition({
+        nodeRunId: 'run-1',
+        event: { kind: 'mark-running' },
+      }),
     )
     const { nodeRuns } = tablesOf(db)
     expect((await db.select().from(nodeRuns).where(eq(nodeRuns.id, 'run-1')))[0]?.status).toBe(
@@ -66,8 +67,7 @@ describeEachProvider('RFC-303 node-run terminal fence', (harness) => {
   test('async and transactional lower-level revival paths fail with the stable code', async () => {
     const db = await fixture(harness.db, 'done')
     await expectClosed(() =>
-      setNodeRunStatus({
-        db,
+      new DrizzleNodeRunLifecyclePersistence(db).set({
         nodeRunId: 'run-1',
         to: 'pending',
         allowedFrom: ['done'],
@@ -93,7 +93,10 @@ describeEachProvider('RFC-303 node-run terminal fence', (harness) => {
     const db = await fixture(harness.db, 'pending')
     await patchTaskFixture(db, { id: 'task-1' }, { sourceTerminationFence: null })
     await expect(
-      transitionNodeRunStatus({ db, nodeRunId: 'run-1', event: { kind: 'mark-running' } }),
+      new DrizzleNodeRunLifecyclePersistence(db).transition({
+        nodeRunId: 'run-1',
+        event: { kind: 'mark-running' },
+      }),
     ).resolves.toEqual({ from: 'pending', to: 'running' })
   })
 })

@@ -319,15 +319,18 @@ describe('RFC-317 T66 —— 过期断言不变量（散文与源码脱钩即红
   })
 
   test('④ 「async helper 进不了同步事务」这个理由不得与同步内核入口共存', () => {
-    // 派生端：SQLite lifecycle persistence 是否导出同步事务版内核入口。
+    // 派生端：事务内内核入口确实存在——有了它，「加入不了调用方的事务」就不成立。
     // findings LC-12：三处直写拿这句话当理由，而它写下三天后就有了 setNodeRunStatusTx。
-    const lifecycle = CORPUS.find(
+    // RFC-734：派生端原来读 `taskLifecycle.ts`、找 `export function`；内核迁走、改成 async 之后找不到，用例就直接
+    // return，什么都没查。现在读内核自己的文件，找不到就红。
+    const kernel = CORPUS.find(
       (u) =>
-        u.path === 'packages/backend/src/modules/task-execution/infrastructure/taskLifecycle.ts',
+        u.path ===
+        'packages/backend/src/modules/task-execution/infrastructure/nodeRunLifecycleTransition.ts',
     )
-    expect(lifecycle, '派生端文件不存在：SQLite taskLifecycle persistence').toBeDefined()
-    const hasSyncEntry = /export function setNodeRunStatusTx/.test(lifecycle!.text)
-    if (!hasSyncEntry) return
+    expect(kernel?.text, '派生端不存在：node_run 状态写的事务内内核入口').toMatch(
+      /export async function setNodeRunStatusTx/,
+    )
 
     const offenders = CORPUS.filter((unit) =>
       /cannot\s+join\s+a\s+sync\s+transaction/i.test(commentText(unit)),
@@ -335,7 +338,7 @@ describe('RFC-317 T66 —— 过期断言不变量（散文与源码脱钩即红
     expect(
       offenders,
       '这些文件仍用「异步生命周期 helper 无法加入同步事务」为直写辩护，' +
-        '而同步事务版内核入口 setNodeRunStatusTx 就在 SQLite taskLifecycle persistence 里。' +
+        '而能加入调用方事务的内核入口 setNodeRunStatusTx 就在 nodeRunLifecycleTransition.ts 里。' +
         '一个已经失效的技术理由比一条记在账上的债更坏：它让下一个 reviewer 得到「不能」这个答案。',
     ).toEqual([])
   })

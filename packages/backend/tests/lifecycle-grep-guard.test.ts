@@ -139,9 +139,8 @@ function findDirectStatusWrites(): Match[] {
 }
 
 /**
- * 内核自己的直写条数：`transitionNodeRunStatus` / `setNodeRunStatus` 各一处，
- * 外加 CAS 争用时的重试写。单独提出来是因为下面两条断言都要用到同一个数字——
- * 写死两遍的话，改内核时只改一处会得到一个说谎的绿。
+ * 内核自己的直写条数：所有状态写共用的那一条 compare-and-write（`compareAndWriteNodeRunInTx`）。
+ * 单独提出来是因为下面两条断言都要用到同一个数字——写死两遍的话，改内核时只改一处会得到一个说谎的绿。
  */
 const KERNEL_DIRECT_WRITES = 1
 
@@ -151,8 +150,7 @@ const KERNEL_DIRECT_WRITES = 1
  * 改造前这条守卫的形态是：扫到直写 → 检查前 5 行有没有
  * `rfc053-allow-direct-status-write` → 有就当作没看见。任意文件、任意状态、任意次数。
  * 而它的两个兄弟棘轮（`tasks.status` 的 s14、`merge_state` 的 rfc144）**都是**逐文件
- * 精确计数的硬 allowlist（`{ 'modules/task-execution/infrastructure/taskLifecycle.ts': 1 }` / `{ …: 2 }`，并各自单独断言
- * 那个数字，防止空绿）。三台状态机里，调度器实际驱动的那一台防线最弱。
+ * 精确计数的硬 allowlist（并各自单独断言那个数字，防止空绿）。三台状态机里，调度器实际驱动的那一台防线最弱。
  *
  * 每一条被标记逃逸的直写同时绕过 `assertNodeRunSourceTerminationAdmission`
  * （RFC-303 的 MR/PR 围栏）与终态覆写闸。今天这几处写的都是未设防的状态
@@ -163,7 +161,7 @@ const KERNEL_DIRECT_WRITES = 1
  * 计数表给**。新增文件或增加次数 ⇒ 红；修掉一处却不销账 ⇒ 也红。
  */
 const DIRECT_STATUS_WRITE_ALLOWLIST: Readonly<Record<string, number>> = {
-  // 内核：`transitionNodeRunStatus` 与 `setNodeRunStatus` 各一处，外加 CAS 的重试写。
+  // 内核：`compareAndWriteNodeRunInTx`，`transition` / `set` 与两个事务内入口都经它写。
   'modules/task-execution/infrastructure/nodeRunWriteProtocol.ts': KERNEL_DIRECT_WRITES,
   // RFC-395 II-a A7：原 terminal sweep 的 2 处 + clarify seal 的 1 处迁入 owner。
   // 写点、CAS 与调用方事务不变，精确总数仍为 3。
@@ -201,7 +199,8 @@ describe('RFC-053 PR-B / RFC-317 T48 —— node_runs.status 直写的逐文件�
     for (const match of matches) counts[match.file] = (counts[match.file] ?? 0) + 1
     expect(
       Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))),
-      '新增了 node_runs.status 直写站点——改用 transitionNodeRunStatus() / setNodeRunStatus()；' +
+      '新增了 node_runs.status 直写站点——改用 NodeRunLifecyclePersistence 的 transition / set，' +
+        '已在事务里的用 transitionNodeRunStatusTx / setNodeRunStatusTx；' +
         '确有必要则在 allowlist 里显式加一条并说清它写的是哪个状态。' +
         '反过来，修掉一处却没把数字改小也会红：差额会变成下一个人的免费槽位。',
     ).toEqual(

@@ -32,7 +32,7 @@ import { ulid } from 'ulid'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { createInMemoryDb } from './helpers/sqliteDatabase'
 import type { DbClient } from '../src/platform/persistence/sqlite/databaseClient'
-import { transitionNodeRunStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
@@ -160,7 +160,7 @@ async function supersedeWrapperWhenRunning(
     )
     const running = rows.find((r) => r.status === 'running')
     if (running !== undefined) {
-      await transitionNodeRunStatus({ db, nodeRunId: running.id, event })
+      await new DrizzleNodeRunLifecyclePersistence(db).transition({ nodeRunId: running.id, event })
       return
     }
     await Bun.sleep(10)

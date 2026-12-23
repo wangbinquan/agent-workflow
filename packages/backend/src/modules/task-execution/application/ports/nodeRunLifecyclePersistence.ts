@@ -136,12 +136,22 @@ export interface NodeRunLifecyclePersistence {
     readonly executionGeneration?: NodeRunMintGeneration
     readonly executionContext?: TaskExecutionContextRef
   }): Promise<{ readonly from: NodeRunStatus; readonly to: NodeRunStatus }>
+  /**
+   * An explicit `to` from an explicit `allowedFrom`, for a decision the shared transition table has no event for (the exit of
+   * a runtime, the end of a wrapper). Where the move has a name there, use `transition`.
+   */
   set(input: {
     readonly nodeRunId: string
     readonly to: NodeRunStatus
     readonly allowedFrom: readonly NodeRunStatus[]
     readonly extra?: NodeRunStatusMutation
+    /**
+     * Lets the write replace a terminal status; without it that is refused. Not only repairs use it: a superseded review and
+     * its reopened siblings do too. Before you add a site, read the ledger that lists every one of them with what it rewrites
+     * (`tests/architecture/rfc317-allow-terminal-ledger.test.ts`, falling only).
+     */
     readonly allowTerminal?: boolean
+    /** Diagnostic label for the error text. */
     readonly reason?: string
     readonly executionGeneration?: NodeRunMintGeneration
     readonly executionContext?: TaskExecutionContextRef

@@ -47,6 +47,8 @@ export function composeDeferredRepositoryPreparation(input: {
   readonly createWorkflowExecutionQueries: DeferredRepositoryPreparationDependencies['createWorkflowExecutionQueries']
   /** RFC-733: the session's writer of `tasks.status` (`TaskExecutionPersistence.runtimeLifecycle`). */
   readonly runtimeLifecycle: DeferredRepositoryPreparationDependencies['runtimeLifecycle']
+  /** RFC-734: and its writer of `node_runs.status` (`TaskExecutionPersistence.nodeRuns`). */
+  readonly nodeRuns: DeferredRepositoryPreparationDependencies['nodeRuns']
   readonly secretBox?: SecretBox
   readonly cloneTimeoutMs?: number
   readonly gitBaselineSyncWindowMs?: number
@@ -58,6 +60,7 @@ export function composeDeferredRepositoryPreparation(input: {
       db: input.db,
       createWorkflowExecutionQueries: input.createWorkflowExecutionQueries,
       runtimeLifecycle: input.runtimeLifecycle,
+      nodeRuns: input.nodeRuns,
       repositoryPreparation: input.repositoryPreparation,
       loadFrozenSpaceLayout: (sourceTaskId) => loadFrozenSpaceLayout(input.db, sourceTaskId),
       ...(input.secretBox === undefined ? {} : { secretBox: input.secretBox }),

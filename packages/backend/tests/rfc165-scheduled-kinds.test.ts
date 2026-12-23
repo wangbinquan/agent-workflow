@@ -45,6 +45,7 @@ import {
 } from '../src/modules/task-execution/infrastructure/taskExecutionTrigger'
 import { composeWorkgroupLaunchResourceOperations } from '../src/modules/resource-catalog/composition/workgroupLaunchResources'
 import { composeDeferredRepositoryPreparation } from '../src/modules/task-execution/composition/deferredRepositoryPreparation'
+import { DrizzleNodeRunLifecyclePersistence } from '../src/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { createTestTaskDriveCoordinator } from './helpers/legacyTaskDrive'
 
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
@@ -155,6 +156,7 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
         db,
         createWorkflowExecutionQueries,
         runtimeLifecycle: taskStatusWriter(db),
+        nodeRuns: new DrizzleNodeRunLifecyclePersistence(db),
       }),
       engineFailureMessage: 'rfc165 scheduled kinds drive threw',
       failureReporter: { report: () => undefined },

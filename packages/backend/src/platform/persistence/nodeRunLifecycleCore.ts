@@ -1,21 +1,10 @@
-// RFC-359 W8 —— node_run 状态转移的**共享内核**：判据、错误类型、可随状态一起写的字段白名单。
-// provider 无关、零向上依赖，是这条链上的叶子。
+// node_run 状态写的两件共用之物：源头终止（MR/PR 关闭或合并）之后还能不能动这一行的判据，和 CAS 没抢到时的错误。
 //
-// 为什么要单独一层：`node_run` 的 CAS 现在有两份实现——
-//   · `modules/task-execution/infrastructure/taskLifecycle.ts` 的**同步**版（`DbTxSync`，bun:sqlite 独有，
-//     RFC-303 / RFC-326 仍直接验证其事务与异步孪生的等价性，本波保留）；
-//   · `modules/task-execution/infrastructure/nodeRunLifecycleTransition.ts` 的**中立异步孪生**
-//     （两个引擎共用）。
-// 两份共用同一张转移表、同一个 MR/PR 围栏判据、同一个终态覆写闸——这三个符号就是那份共用面。
+// 判据有两类读者，所以不能各写一份（RFC-326）：task-execution 写状态的两处
+//（`infrastructure/nodeRunLifecycleTransition.ts` 与 `infrastructure/nodeRunLifecyclePersistence.ts`；后者到 RFC-734 为止
+// 自带一份相同的判据），以及协作侧评审决定在回滚工作树之前的预检（`application/review/reviewDecision.ts`）。
 //
-// 它们此前住在 `taskLifecycle.ts` 里，中立孪生经 `@/services/lifecycle` 这个 re-export facade
-// 反向取用。那条边本身无环，但它**挡住了反方向**：`taskLifecycle.ts` 只要 import 中立孪生，就闭出
-//   taskLifecycle → nodeRunLifecycleTransition → services/lifecycle → taskLifecycle
-// 于是 `taskLifecycle.ts` 里那几处同步事务一直没法转成中立异步形态。把共用面下沉到这里之后，
-// 两份实现都**向下**依赖本文件，反向边消失，同步事务面才迈得动（W8：该文件 4 → 2 处）。
-//
-// ⚠️ 本文件必须保持叶子：只许依赖 `@agent-workflow/shared` / `@/db/schema` 的类型 / `@/platform/errors/domainErrors`。
-// 往这里加任何指向 services/ 或 modules/ 的 import 都会把上面那条环装回来。
+// 本文件是叶子：只依赖 `@agent-workflow/shared` 与 `@/platform/errors/domainErrors`。
 
 import type { NodeRunStatus } from '@agent-workflow/shared'
 

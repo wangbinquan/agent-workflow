@@ -11,6 +11,7 @@ import { expect, test } from 'bun:test'
 
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import type { TaskRuntimeLifecyclePersistence } from '@/modules/task-execution/application/ports/taskRuntimeLifecyclePersistence'
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   patchTaskFixture,
@@ -68,6 +69,7 @@ describeEachProvider(
           db,
           createWorkflowExecutionQueries,
           runtimeLifecycle,
+          nodeRuns: new DrizzleNodeRunLifecyclePersistence(db),
           loadFrozenSpaceLayout: async () => {
             throw new Error('rfc733-no-frozen-layout')
           },

@@ -57,6 +57,7 @@ import {
 } from '@/modules/task-execution/application/workspaceUploads'
 import { warnIfZeroDelta } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'
 import { taskStatusWriter } from './helpers/taskStatusWriter'
+import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/infrastructure/nodeRunLifecyclePersistence'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -660,6 +661,7 @@ describeEachProvider('RFC-725 parity: stale preparation reclaim', (h) => {
           db: h.db,
           createWorkflowExecutionQueries,
           runtimeLifecycle: taskStatusWriter(h.db),
+          nodeRuns: new DrizzleNodeRunLifecyclePersistence(h.db),
           loadFrozenSpaceLayout: async () => {
             throw new Error('rfc725-no-frozen-layout')
           },

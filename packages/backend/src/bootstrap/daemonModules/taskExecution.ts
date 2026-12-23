@@ -382,6 +382,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
           // RFC-568: Resource Catalog's workflow read factory (the prepared task's detail names its workflow).
           createWorkflowExecutionQueries,
           runtimeLifecycle: persistence.runtimeLifecycle,
+          nodeRuns: persistence.nodeRuns,
           secretBox,
           repositoryPreparation,
           cloneTimeoutMs: fresh.cloneTimeoutMs,

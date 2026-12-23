@@ -32,7 +32,7 @@ import {
 } from '@/modules/task-execution/infrastructure/taskDecisionParticipant'
 import { appendCommittedEvent } from '@/platform/events/committed/append'
 import { committedEventGroupId } from '@/platform/events/committed/types'
-import { ConcurrentTaskTransition } from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { ConcurrentTaskTransition } from '@/modules/task-execution/domain/concurrentTaskTransition'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { derivedSupersededIds } from './helpers/nodeRunSupersession'
@@ -249,6 +249,7 @@ describeEachProvider('RFC-359 T1 —— human-gate 决定的接受原子', (harn
       )
     expect(error).toBeInstanceOf(ConcurrentTaskTransition)
     expect(error).toBeInstanceOf(ConflictError)
+    expect((error as ConcurrentTaskTransition).code).toBe('concurrent-task-transition')
     const task = (
       await readTaskFixtures(harness.db, { id: TASK_ID }).then((rows) =>
         rows.map((row) => ({ status: row.status, revision: row.lifecycleEventRevision })),

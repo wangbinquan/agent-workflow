@@ -153,7 +153,8 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // dated review tightens it (plan §0 item 9); a feature that adds a transaction does not have to.
 // RFC-733 step 3: the aggregate transaction only tests opened left production: 654 -> 653, 237 -> 236, 94 -> 93.
 // RFC-733 step 4: the second task-status writer's three transactions and the owned-write wrapper only it used: 653 -> 650.
-const SCOPES_FLOOR = 650
+// RFC-734: the second node-run status writer's two transactions: 650 -> 648.
+const SCOPES_FLOOR = 648
 const ENTRY_DECLARATIONS_FLOOR = 236
 const FORWARDERS_FLOOR = 93
 const UNRESOLVED_CALLBACKS_CEILING = 25

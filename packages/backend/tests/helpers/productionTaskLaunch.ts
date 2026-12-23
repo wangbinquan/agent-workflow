@@ -362,6 +362,7 @@ export async function launchTestTask(
       createWorkflowExecutionQueries,
       ...options,
       runtimeLifecycle: persistence.runtimeLifecycle,
+      nodeRuns: persistence.nodeRuns,
       repositoryPreparation,
       loadFrozenSpaceLayout: (id) => loadFrozenSpaceLayout(db, id),
     },

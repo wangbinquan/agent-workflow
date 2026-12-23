@@ -35,6 +35,7 @@ import type {
   WorkspaceCleanupHookEvent,
 } from '../application/ports/preparedWorkspace'
 import type { TaskLaunchConfigurationQueries } from '../application/ports/taskLaunchConfiguration'
+import type { NodeRunLifecyclePersistence } from '../application/ports/nodeRunLifecyclePersistence'
 import type { TaskRuntimeLifecyclePersistence } from '../application/ports/taskRuntimeLifecyclePersistence'
 import { currentTaskExecutionContext } from '../application/taskExecutionContext'
 import {
@@ -50,7 +51,6 @@ import { fenceTaskWrite, withTaskExecutionWrite } from './ownedTaskExecution'
 import type { TaskRepositoryPreparationBinding } from './repositoryPreparationBinding'
 import type { WorkflowExecutionQueriesFactory } from './executionResourceReads'
 import { getTask } from './taskDetailRead'
-import { setNodeRunStatus } from './taskLifecycle'
 import { createTaskPreparationParticipantInTx } from './taskPreparationParticipant'
 import { createTaskPreparationQueries } from './taskPreparationQueries'
 
@@ -72,6 +72,8 @@ export interface DeferredRepositoryPreparationDependencies {
   readonly createWorkflowExecutionQueries: WorkflowExecutionQueriesFactory
   /** RFC-733: the session's writer of `tasks.status`; a failed preparation moves the task from `pending` to `failed`. */
   readonly runtimeLifecycle: Pick<TaskRuntimeLifecyclePersistence, 'trySet'>
+  /** RFC-734: the session's writer of `node_runs.status`; the preparation's own row starts, fails and is given up through it. */
+  readonly nodeRuns: Pick<NodeRunLifecyclePersistence, 'set'>
   /** source-control 的物化、清理、组解析与重试前的残骸回收都经它（bootstrap 装配的 task 自有绑定）。 */
   readonly repositoryPreparation: TaskRepositoryPreparationBinding
   /** 重放（`sourceTaskId`）用的冻结布局读取，由装配方交。 */
@@ -363,8 +365,7 @@ async function runDeferredRepoPreparation(args: {
     retryIndex: prepRetryIndex,
     iteration: 0,
   })
-  await setNodeRunStatus({
-    db: deps.db,
+  await deps.nodeRuns.set({
     nodeRunId: prepRunId,
     to: 'running',
     allowedFrom: ['pending'],
@@ -509,8 +510,7 @@ async function runDeferredRepoPreparation(args: {
     // 这行任务的每次重试都撞 `task-still-running`。
     await settlePrepFailure(new Error(prepared.earlyError), 'aborted')
     try {
-      await setNodeRunStatus({
-        db: deps.db,
+      await deps.nodeRuns.set({
         nodeRunId: prepRunId,
         // 停机 ⇒ interrupted（保持可重试，与 boot reap 对齐）；用户取消 ⇒ canceled。
         to: daemonShutdown ? 'interrupted' : 'canceled',
@@ -550,8 +550,7 @@ async function runDeferredRepoPreparation(args: {
     try {
       // 合成行先落 failed，且 errorMessage 是 git 的原话——时间线上点开这一步能
       // 看到「fatal: unable to access …」，而不是一句无从下手的「启动失败」。
-      await setNodeRunStatus({
-        db: deps.db,
+      await deps.nodeRuns.set({
         nodeRunId: prepRunId,
         to: 'failed',
         allowedFrom: ['running'],
@@ -677,8 +676,7 @@ async function runDeferredRepoPreparation(args: {
         ? 'interrupted'
         : 'canceled'
     try {
-      await setNodeRunStatus({
-        db: deps.db,
+      await deps.nodeRuns.set({
         nodeRunId: prepRunId,
         to: leftStatus,
         allowedFrom: ['running'],

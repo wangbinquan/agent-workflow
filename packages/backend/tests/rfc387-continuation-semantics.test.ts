@@ -351,6 +351,7 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
         db: harness.db,
         createWorkflowExecutionQueries,
         runtimeLifecycle: bundle.persistence.runtimeLifecycle,
+        nodeRuns: bundle.persistence.nodeRuns,
         gitBaselineSyncWindowMs: 0,
         repositoryPreparation: { ...binding, legacy: { ...binding.legacy, prepare } },
       })

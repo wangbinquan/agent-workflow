@@ -8,7 +8,7 @@
 //     从表里派生 allowedFrom 的只有具名原子（`syncWorkflow`、`transitionHumanGateTaskTx`）。
 //     （开账时这里点名的是旧写点 `setTaskStatus` 与它的薄封装 `transitionTaskStatusByEvent`；
 //     两者早已没有生产调用方，RFC-733 删除。）
-//   · node 侧同形：`setNodeRunStatus` 从不调 `nextNodeRunStatus`，且它有 49 个生产
+//   · node 侧同形：显式 `to` 的写点（`setNodeRunStatusTx`、端口的 `nodeRuns.set`）从不调 `nextNodeRunStatus`，且它有 49 个生产
 //     调用点，事件路径只有 25 个；`mark-done` / `mark-failed` / `mark-canceled` /
 //     `iterate-review` / `reject-review` / `mark-exhausted` 六个事件**零生产构造点**。
 //
@@ -133,12 +133,15 @@ function nodeOracle(to: string): ReadonlySet<string> {
 // `trySetWithGuard`（同一笔事务里先过调用方的围栏）与 `trySetWhenNoManualQuestionParks`（人工问题围栏）。
 // 它们此前不在集合里，任务收场的四笔（两次解除停泊、评审停泊、`done`）和房间唤醒那一笔都看不见。
 const TASK_WRITERS = new Set(['trySet', 'trySetWithGuard', 'trySetWhenNoManualQuestionParks'])
-// RFC-359 W10 —— `setNodeRunStatusInTransaction` 是中立异步孪生
+// RFC-359 W10 —— `setNodeRunStatusInTransaction` 是事务内内核
 // （`modules/task-execution/infrastructure/nodeRunLifecycleTransition.ts` 的 `setNodeRunStatusTx`）
-// 在调用方那边的惯用别名：`taskLifecycle.ts` / `services/task.ts` 都按这个名字 import，用来跟
-// `@/services/lifecycle` 上同名的 bun:sqlite 专属同步版区分。本扫描器按**被调用的标识符名**认站点，
-// 漏掉这个别名就等于每有一处事务中立化、语料就少一处（本条加进来之前 services/task.ts 的
-// 仓库准备回填站点正是这样从语料里消失的）。
+// 在仓库准备那边（`infrastructure/deferredRepositoryPreparation.ts`）的别名。本扫描器按**被调用的标识符名**认站点，
+// 漏掉这个别名，准备行回填的站点就从语料里消失。
+//
+// RFC-734：node 侧端口 `NodeRunLifecyclePersistence` 的方法名就叫 `set`，按名字认会把任何 `.set()` 都算进来；所以它按
+// **接收者**认：`….nodeRuns.set({ … })`。仓库准备的两个字面站点改走端口时本来会这样消失；同一条规则也让修复、运行时
+// 退出、提交推送、wrapper 账本那些一直在语料之外的站点回到预言里。
+const NODE_RUN_PORT_SET = 'nodeRuns.set'
 const NODE_WRITERS = new Set([
   'setNodeRunStatus',
   'setNodeRunStatusTx',
@@ -152,6 +155,14 @@ interface CasSite {
   readonly writer: string
   readonly to: string
   readonly allowedFrom: readonly string[]
+}
+
+/** `nodeRuns.set(…)` / `<anything>.nodeRuns.set(…)`: the explicit write of the node-run writer's port. */
+function isNodeRunPortSet(callee: ts.Expression): boolean {
+  if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'set') return false
+  const receiver = callee.expression
+  if (ts.isIdentifier(receiver)) return receiver.text === 'nodeRuns'
+  return ts.isPropertyAccessExpression(receiver) && receiver.name.text === 'nodeRuns'
 }
 
 function literalStrings(node: ts.Expression): string[] | null {
@@ -173,15 +184,17 @@ export function casSites(units: readonly SourceUnit[]): CasSite[] {
   for (const unit of units) {
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
-        const callee = ts.isIdentifier(node.expression)
-          ? node.expression.text
-          : ts.isPropertyAccessExpression(node.expression)
-            ? node.expression.name.text
-            : null
+        const callee = isNodeRunPortSet(node.expression)
+          ? NODE_RUN_PORT_SET
+          : ts.isIdentifier(node.expression)
+            ? node.expression.text
+            : ts.isPropertyAccessExpression(node.expression)
+              ? node.expression.name.text
+              : null
         const arg = node.arguments[0]
         if (
           callee !== null &&
-          (TASK_WRITERS.has(callee) || NODE_WRITERS.has(callee)) &&
+          (TASK_WRITERS.has(callee) || NODE_WRITERS.has(callee) || callee === NODE_RUN_PORT_SET) &&
           arg !== undefined &&
           ts.isObjectLiteralExpression(arg)
         ) {
@@ -297,6 +310,11 @@ const OFF_TABLE_DEVIATIONS: readonly OffTableDeviation[] = [
     why: 'RFC-402 具名 ledger 方法恢复了原包装器遮住的 call-adoption 站点：接管仍在执行的子任务时把 canceled/interrupted 的父 call 行恢复 running，保留原 allowedFrom、allowTerminal 与接管顺序；本次不修改这条既有恢复策略。RFC-404 只把它随调用节点主体从 nodeMechanics.ts 迁到 engine/node/shared/child-call/。',
   },
   {
+    site: 'modules/task-execution/engine/wrapper/wrapperRunLedger.ts:running',
+    offTable: ['awaiting_human', 'awaiting_review', 'canceled', 'interrupted'],
+    why: 'wrapper 的同一代行被重新认领：停在人工门、被取消或被打断的 git / loop / fanout wrapper 续跑时原地回到 running（allowTerminal 账本里同址那一条）。RFC-734 之前就在生产里，只是写成端口的 `nodeRuns.set`，扫描器看不见；这里登记既有恢复路径，不增加可恢复状态。',
+  },
+  {
     site: 'modules/task-execution/application/taskRepair.ts:interrupted',
     offTable: ['done', 'failed'],
     why: '修复动作把已经走到终态的任务打回 interrupted 续跑：CR-1 从 failed（误判失败）、T3 / S3 从 done（误判完成）。表里 `interrupt` 只允许从 pending|running 出发——修复动作的存在前提正是「行已经走到了表说不该到的地方」。RFC-359 第 8 刀把两份修复实现合成一份，同一批边此前记在退役那一份的逐选项站点上；RFC-675 只把站点随 preflight 从 infrastructure 迁到 application。',
@@ -362,7 +380,8 @@ describe('RFC-317 T47 —— CAS 站点的 allowedFrom 必须能从转移表推�
     // RFC-386: the session, child-launch and resume reporters share one factory CAS (40 -> 38).
     // RFC-387 removes three duplicate legacy/fusion CAS sites; off-table entries remain exact.
     // RFC-733: measured 54 with the writer's two guarded entries (49 before them); 35 let a third of the corpus go.
-    expect(sites.length).toBeGreaterThanOrEqual(50)
+    // RFC-734: measured 62 with the explicit write of the node-run port, recognised by its receiver.
+    expect(sites.length).toBeGreaterThanOrEqual(58)
     expect(
       sites.filter(
         (site) =>
@@ -385,8 +404,8 @@ describe('RFC-317 T47 —— CAS 站点的 allowedFrom 必须能从转移表推�
     // RFC-382: six root failure reporters collapse into one bundle reporter; measured 37 -> 32.
     // The exact off-table ledger below remains unchanged.
     // RFC-386: the three table-conforming reporters now have one shared implementation (32 -> 30).
-    // RFC-733: measured 42.
-    expect(onTable.length).toBeGreaterThanOrEqual(38)
+    // RFC-733: measured 42. RFC-734: measured 49.
+    expect(onTable.length).toBeGreaterThanOrEqual(45)
   })
 
   test('越界站点与偏离账本**逐条相等**（新增一条 ⇒ 红；改对一条不销账 ⇒ 也红）', () => {
@@ -440,6 +459,22 @@ describe('RFC-317 T47 负向 fixture —— 预言与抽取判据真的会咬', 
     ])
     expect(sites).toHaveLength(1)
     expect(offTableSources(sites[0]!)).toEqual(['done'])
+  })
+
+  test('RFC-734: the node-run port write is recognised by its receiver, not by the name `set`', () => {
+    const sites = casSites([
+      sourceUnit(
+        'packages/backend/src/x.ts',
+        `await nodeRuns.set({ nodeRunId, to: 'done', allowedFrom: ['pending'] })
+         await deps.persistence.nodeRuns.set({ nodeRunId, to: 'failed', allowedFrom: ['done'] })
+         await cache.set({ to: 'failed', allowedFrom: ['done'] })
+         await nodeRuns.transition({ to: 'failed', allowedFrom: ['done'] })`,
+      ),
+    ])
+    expect(sites.map((site) => [site.writer, site.to, offTableSources(site)])).toEqual([
+      ['nodeRuns.set', 'done', ['pending']],
+      ['nodeRuns.set', 'failed', ['done']],
+    ])
   })
 
   test('表内的边不报（pending → running 是 claim 事件）', () => {

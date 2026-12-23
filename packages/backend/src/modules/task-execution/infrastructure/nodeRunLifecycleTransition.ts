@@ -1,11 +1,17 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
-// RFC-359 W1-T2c —— node_run 状态 CAS 的**一份**事务内实现，两个引擎共用。
+// RFC-359 W1-T2c —— node_run 状态 CAS 的**一份**事务内实现，两个引擎共用：同一张转移表、同一个 MR/PR 围栏判定、同一个
+// 终态覆写闸。没有自己事务的写者走 `NodeRunLifecyclePersistence`（`nodeRunLifecyclePersistence.ts`，它的 `set` 委托到这里）；
+// 已经在别的事务里的写者（人工门、恢复、仓库准备的回填）直接调用这两个函数，owner 围栏与任务根锁由它们先拿。
 //
-// 此前 SQLite 侧是 `modules/task-execution/infrastructure/taskLifecycle.ts` 的同步
-// `setNodeRunStatusTx` / `transitionNodeRunStatusTx`（dbTxSync），PostgreSQL 侧是
-// `postgresqlNodeRunLifecyclePersistence.ts` 里另一份 CAS。同一张转移表、同一个 MR/PR 围栏
-// 判定、同一个终态覆写闸——这里只写一次：PG participant 的 `set` 委托到这里，SQLite 的同步
-// 版本在其余 dbTxSync 调用方迁完前保留（W4 pair-deletion）。不广播：调用方提交后再发。
+// RFC-734：`infrastructure/taskLifecycle.ts` 里自己开事务的那一份（`transitionNodeRunStatus` / `setNodeRunStatus`）已删除，
+// 生产里只剩仓库准备还在用它。那份文件头上仍然有效的两条搬到这里：
+//
+// · 广播顺序（RFC-098 B3，审计 S-28）：**先写库，再广播**。`node.status` 的 WS 通知必须跟在产生它的那次 CAS 之后——监听方
+//   收到就同步重读该行（useTaskSync 的失效、s07-s28 的测试台），写之前先播，界面会显示一个库里还没有的状态，刷新后又弹回去。
+//   本文件不广播：调用方提交后再发。
+// · 没有哪条 lint 规则拦着直写 `node_runs.status`（RFC-317 T49 订正过一句说有的注释）。防线是
+//   `packages/backend/tests/lifecycle-grep-guard.test.ts` 的源码扫描，按文件精确计数；`rfc053-allow-direct-status-write`
+//   这个标记只是说明，不放行。
 
 import {
   isTerminalNodeRunStatus,
@@ -15,10 +21,6 @@ import {
 import { eq } from 'drizzle-orm'
 
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
-// RFC-359 W8 —— 判据 / 错误类型 / 字段白名单取自叶子 `platform/persistence/nodeRunLifecycleCore.ts`，
-// **不要**改成经 `taskLifecycle.ts` 的转出取（RFC-454 前经 `@/services/lifecycle`）：那条边本身无环，
-// 但它挡住反方向——`taskLifecycle.ts` 一旦 import 本文件就闭出
-// taskLifecycle → 本文件 → taskLifecycle，同步事务面就再也转不动。
 import {
   ConcurrentNodeRunTransition,
   assertNodeRunSourceTerminationAdmission,

@@ -3,8 +3,8 @@ import { taskAggregateWrite } from './taskDefinitionWriteParticipant'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { taskReadColumns, taskWorkspaceRootMatchesSql } from './taskRepositorySql'
 // RFC-359 W4-B1 批 2g —— 任务运行时状态迁移（tasks.status 的 CAS + lifecycle committed event）：一份实现，两个 provider 共用。
-// 端口两侧都走统一写事务 + owner 围栏（PG READ COMMITTED：CAS 与围栏都是行级条件 UPDATE）。RFC-733 删掉了
-// `taskLifecycle.ts` 里那份只剩一个生产调用方的旧写点（`setTaskStatus` / `trySetTaskStatus`），没有自己事务的写手都走这里。
+// 端口两侧都走统一写事务 + owner 围栏（PG READ COMMITTED：CAS 与围栏都是行级条件 UPDATE）。RFC-733 删掉了只剩一个生产
+// 调用方的旧写点（`setTaskStatus` / `trySetTaskStatus`），没有自己事务的写手都走这里。
 
 import { first } from '@/platform/persistence/queryHelpers'
 
@@ -31,7 +31,7 @@ import {
   withTaskExecutionWrite,
   type TaskExecutionTransaction,
 } from './ownedTaskExecution'
-import { ConcurrentTaskTransition } from './taskLifecycle'
+import { ConcurrentTaskTransition } from '../domain/concurrentTaskTransition'
 import { appendTaskLifecycleTransitionCommittedEvent } from './taskLifecycleCommittedEvents'
 import {
   taskLifecycleWriteSequence,
