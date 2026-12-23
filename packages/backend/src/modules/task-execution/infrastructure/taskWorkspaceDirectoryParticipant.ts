@@ -1,4 +1,4 @@
-import { taskRepositoryNodePaths } from '@/platform/taskRepository'
+import { taskRepositoryNodePaths } from '../domain/taskRepository'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 

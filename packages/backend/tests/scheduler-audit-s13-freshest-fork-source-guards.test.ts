@@ -347,9 +347,9 @@ describe('S-13 freshest-run comparator forks — source-text guards (all forks c
     // 上面那条经 review 判定「本处该用 retryIndex」的 `__repo_prep__` 门随之搬进**留下的那一份**
     // （`taskRouteOperations.ts` 的 `retryNodeProjection`）。判定未变，位置变了：
     // RFC-395 II-a A3：分配器迁到共享值函数；准备重试的边界比较迁到 oracle。
-    // 白名单跟着实现走，总数仍是 2。
+    // 白名单跟着实现走，总数仍是 2。RFC-734：分配器从平台归位到 task-execution 的 domain。
     expect(srcInventory('retryIndex > ')).toEqual({
-      'platform/nodeRunAttempt.ts': 1,
+      'modules/task-execution/domain/nodeRunAttempt.ts': 1,
       'modules/task-execution/infrastructure/runSelection/selectionWrite.ts': 1,
     })
   })

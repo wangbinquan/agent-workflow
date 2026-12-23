@@ -5,7 +5,7 @@ import { taskReadColumns, type WorkflowNameExpression } from './taskRepositorySq
 
 import { eq } from 'drizzle-orm'
 import { projectTaskSubject, taskReadSubjectFromDefinition } from '../domain/taskSubject'
-import { projectStoredTaskRepositorySummary } from './taskRepositorySurface'
+import { projectStoredTaskRepositorySummary } from '../domain/storedTaskRepositorySurface'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 

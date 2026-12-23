@@ -26,10 +26,8 @@ import type {
 import type { AutoCommitPushRequest } from '@/modules/task-execution/application/ports/commitPush'
 import type { IsoHandle } from '@/modules/task-execution/application/ports/isolationHandle'
 import { persistIsoBase } from '@/modules/task-execution/engine/kernel/isolation'
-import {
-  projectStoredTaskRepositoryMounts,
-  projectTaskEngineMounts,
-} from '@/modules/task-execution/infrastructure/taskRepositorySurface'
+import { projectStoredTaskRepositoryMounts } from '@/modules/task-execution/domain/storedTaskRepositorySurface'
+import { projectTaskEngineMounts } from '@/modules/task-execution/infrastructure/taskRepositorySurface'
 import { createNodeRunQueries } from '@/modules/task-execution/infrastructure/nodeRunQueries'
 import { DrizzleNodeExecutionPersistence } from '@/modules/task-execution/infrastructure/nodeExecutionPersistence'
 import { DrizzleTaskEngineApplicationPersistence } from '@/modules/task-execution/infrastructure/taskEngineApplicationPersistence'

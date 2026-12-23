@@ -5,7 +5,7 @@ import { taskMountReadColumns, taskReadColumns } from './taskRepositorySql'
 
 import { asc, eq } from 'drizzle-orm'
 import { storedWorkspaceRef } from '@/modules/source-control/public/types'
-import { projectStoredTaskRepositorySurface } from './taskRepositorySurface'
+import { projectStoredTaskRepositorySurface } from '../domain/storedTaskRepositorySurface'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {

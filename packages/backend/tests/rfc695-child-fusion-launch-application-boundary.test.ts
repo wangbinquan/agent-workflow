@@ -112,14 +112,6 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
   [HOST_SNAPSHOT]: ['buildWorkgroupHostSnapshot'],
 }
 const MOVED_NAMES = Object.values(MOVED).flat()
-/**
- * Same-named declarations elsewhere that are other things: `platform/persistence/taskRepositorySurface.ts` keeps its own
- * private `StoredTaskRepositoryMount` alias (the platform cannot take a module's domain); collaboration's clarify, the
- * question board and the human gate preparation each have a private `validateCollaborators`-free vocabulary (none).
- */
-const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
-  StoredTaskRepositoryMount: ['platform/persistence/taskRepositorySurface'],
-}
 
 /** The session's members (one HEAD call each, on the transaction) and the call each makes. */
 const SESSION: readonly (readonly [string, string])[] = [
@@ -420,8 +412,7 @@ function placementFindings(
   for (const [rel, names] of Object.entries(MOVED))
     for (const name of names) {
       const got = (declared.get(name) ?? []).sort()
-      const want = [rel, ...(HOMONYMS[name] ?? [])].sort()
-      if (JSON.stringify(got) !== JSON.stringify(want))
+      if (JSON.stringify(got) !== JSON.stringify([rel]))
         findings.push(`${name}: declared in ${got.join(', ') || 'nothing'}`)
     }
   return findings
@@ -772,9 +763,15 @@ describe('RFC-695 ① placement', () => {
     const base = [CHILD, FUSION, PORT, STORE, CODEC, HOST_SNAPSHOT].map((rel) =>
       probe(rel, read(rel)),
     )
-    expect(placementFindings(base)).toEqual([
-      'StoredTaskRepositoryMount: declared in modules/task-execution/domain/taskRepositoryCodec',
-    ])
+    expect(placementFindings(base)).toEqual([])
+    // RFC-734: the platform's repository surface had an alias of its own under this name (it could not take a module's
+    // domain); it is domain now and reads the codec's type, so a second declaration is a finding.
+    expect(
+      placementFindings([
+        ...base,
+        probe(`${TE}infrastructure/probe`, 'type StoredTaskRepositoryMount = object\n'),
+      ]),
+    ).toEqual([`StoredTaskRepositoryMount: declared in ${CODEC}, ${TE}infrastructure/probe`])
     const findings = placementFindings([
       ...base,
       probe(

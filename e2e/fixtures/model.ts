@@ -11,7 +11,7 @@ import {
   taskDefinitionOrigin,
 } from '../../packages/backend/src/modules/task-execution/domain/taskSubject'
 import { decodeTaskSubject } from '../../packages/backend/src/modules/task-execution/infrastructure/migration/task/subject'
-import { taskRepositoryNodePaths } from '../../packages/backend/src/platform/taskRepository'
+import { taskRepositoryNodePaths } from '../../packages/backend/src/modules/task-execution/domain/taskRepository'
 import { nodeRunLineageColumns } from '../../packages/backend/src/modules/task-execution/application/buildNodeRunMintRecord'
 import { nodeRunRowPresence } from '../../packages/backend/src/modules/task-execution/domain/nodeRunRowPresence'
 import { nodeRunFixtureIdentity } from '../../packages/backend/tests/helpers/model/identity'

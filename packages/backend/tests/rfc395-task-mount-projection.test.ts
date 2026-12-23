@@ -50,12 +50,12 @@ import {
   projectTaskMountReadRow,
   taskReadColumns,
 } from '@/modules/task-execution/infrastructure/taskRepositorySql'
-import { projectStoredTaskRepositorySurface } from '@/platform/persistence/taskRepositorySurface'
+import { projectStoredTaskRepositorySurface } from '@/modules/task-execution/domain/storedTaskRepositorySurface'
 import {
   decodeRequestedSourceJson,
   encodeRequestedSource,
   requestedSourceAtCreation,
-} from '@/platform/taskRepository'
+} from '@/modules/task-execution/domain/requestedSourceCodec'
 import { isSingleRootRepository } from '@agent-workflow/shared'
 
 const mount = (ordinal: number, mountPath: string) => ({

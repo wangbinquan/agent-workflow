@@ -1,17 +1,18 @@
-import { renderSchemaExpression, type SchemaExpression } from './schema/expressions'
-import { engineForHandle } from './sessionTables'
-import { sql } from 'drizzle-orm'
+// RFC-395 II-a: the stored columns of a task's source and mounts, projected onto the read contract. RFC-734: from
+// `platform/persistence/taskRepositorySurface.ts`; its one SQL expression is in `infrastructure/taskRepositorySql.ts`.
+import { mountDepth, redactGitUrl } from '@agent-workflow/shared'
 import {
   decodeRequestedSourceJson,
-  projectTaskRepositorySurface,
   requestedSourcePrimary,
   requestedSourceView,
+} from './requestedSourceCodec'
+import {
+  projectTaskRepositorySurface,
   taskBranch,
   type RequestedSource,
   type TaskRepositoryMount,
-} from '@/platform/taskRepository'
-import { mountDepth, redactGitUrl } from '@agent-workflow/shared'
-type StoredTaskRepositoryMount = TaskRepositoryMount & { readonly worktreeDirName?: string }
+} from './taskRepository'
+import type { StoredTaskRepositoryMount } from './taskRepositoryCodec'
 
 /** Epoch-1 input; optional fields allow the existing narrow list queries to stay narrow. */
 export interface TaskRepositorySourceColumns {
@@ -139,20 +140,4 @@ export function projectStoredTaskRepositoryMounts(
   return projectStoredTaskRepositorySurface(row, [], [], 'stored').repos.map(
     ({ repoIndex, worktreeDirName: _directoryName, ...repo }) => ({ ...repo, ordinal: repoIndex }),
   )
-}
-
-/** requestedSource@v2 has already validated this nullable string. The expression is
- * shared with its index so requested-only probes stay bounded on both engines. */
-export const requestedSourceCachedRepoExpression: SchemaExpression = {
-  kind: 'raw',
-  reason:
-    'RFC-395 T: index the validated requestedSource@v2 cached repository without a mirror column.',
-  sqlite: "json_extract(requested_source, '$.cachedRepoId')",
-  postgresql: "(requested_source::jsonb ->> 'cachedRepoId')",
-}
-
-export function requestedSourceCachedRepoSql(db: object) {
-  return sql<
-    string | null
-  >`${sql.raw(renderSchemaExpression(requestedSourceCachedRepoExpression, engineForHandle(db).provider))}`
 }

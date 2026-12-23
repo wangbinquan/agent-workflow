@@ -816,7 +816,7 @@ export const MINT_SITES: Readonly<Record<string, readonly Mint[]>> = {
     'boundWorkspaceRef',
     'storedRepositoryRef',
   ],
-  // readers of the task detail DTO (shared type) and the legacy mount-less surface (platform projection)
+  // readers of the task detail DTO (shared type) and the legacy mount-less surface (the domain's stored projection)
   'modules/task-execution/application/taskRoutes/taskRouteQueries.ts': ['workspaceRefFromStored'],
   'modules/task-execution/application/worktreeResumePreflight.ts': ['workspaceRefFromStored'],
   // the cleanup plan's targets: decoded from the deleted tree's rows, then those with both locations set kept (the

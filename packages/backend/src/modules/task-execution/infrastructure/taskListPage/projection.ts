@@ -14,7 +14,7 @@ import type {
   TaskStatus,
 } from '@agent-workflow/shared'
 import { and, eq, inArray } from 'drizzle-orm'
-import { projectStoredTaskRepositorySummary } from '../taskRepositorySurface'
+import { projectStoredTaskRepositorySummary } from '../../domain/storedTaskRepositorySurface'
 
 import {
   defaultTaskListRowRef,

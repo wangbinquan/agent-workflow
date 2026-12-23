@@ -33,7 +33,7 @@ import { createTaskExecutionCatalogSourceFactory } from '@/modules/task-executio
 import {
   decodeRequestedSource,
   projectStoredTaskRepositorySurface,
-} from '@/modules/task-execution/infrastructure/taskRepositorySurface'
+} from '@/modules/task-execution/domain/storedTaskRepositorySurface'
 import {
   taskWorkspaceUnboundSql,
   taskWorkspaceRootMatchesSql,

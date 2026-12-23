@@ -31,12 +31,12 @@ import type {
   VersionedSourceReader,
   DecodedSourceRow,
 } from '@/platform/persistence/migration/sourceTypes'
-import { projectStoredTaskRepositorySurface } from '@/platform/persistence/taskRepositorySurface'
+import { projectStoredTaskRepositorySurface } from '@/modules/task-execution/domain/storedTaskRepositorySurface'
 import {
   projectTaskRepositorySurface,
   taskRepositoryNodePaths,
   type TaskRepositoryMount,
-} from '@/platform/taskRepository'
+} from '@/modules/task-execution/domain/taskRepository'
 
 export const TASK_SNAPSHOT =
   '{ "$schema_version": 7, "inputs": [], "nodes": [], "edges": [], "frozenUnknown": "retained" }'

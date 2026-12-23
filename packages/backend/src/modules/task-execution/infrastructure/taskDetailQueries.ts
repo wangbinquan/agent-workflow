@@ -1,7 +1,7 @@
 import { projectTaskMountReadRow } from './taskRepositorySql'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { projectStoredTaskRepositorySurface } from '@/platform/persistence/taskRepositorySurface'
+import { projectStoredTaskRepositorySurface } from '../domain/storedTaskRepositorySurface'
 import {
   type Task,
   type WebhookTaskSourceLink,

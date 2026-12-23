@@ -9,6 +9,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   taskExecutionKind,
   decodeTaskWorkgroupLaunchConfig,
+  isTaskWorkspaceUnbound,
   workgroupLaunchMode,
 } from '@agent-workflow/shared'
 import {
@@ -24,7 +25,6 @@ import {
   projectTaskRepositorySurface,
   taskBranch,
   taskRepositoryNodePaths,
-  isTaskWorkspaceUnbound,
   type TaskRepositoryMount,
   type RequestedSource,
 } from '@/modules/task-execution/domain/taskRepository'

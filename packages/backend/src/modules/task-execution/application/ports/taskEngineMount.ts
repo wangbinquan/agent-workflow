@@ -5,8 +5,8 @@
 // synthesizes the one of a task without mount rows (`infrastructure/taskRepositorySurface.ts`): a drive runs only after
 // its repository preparation answered `ready`, so the task root — and every mount worktree derived from it — is bound.
 // The repository reference keeps the stored spelling: a mount-less legacy task's synthesized mount falls back to `''`
-// when its stored source has no path (`platform/persistence/taskRepositorySurface.ts`).
-// The platform's `TaskRepositoryMount` stays the creation path's and the DTO's shape.
+// when its stored source has no path (`domain/storedTaskRepositorySurface.ts`).
+// The domain's `TaskRepositoryMount` stays the creation path's and the DTO's shape.
 import type { RepositoryRef, WorkspaceRef } from '@/modules/source-control/public/types'
 import type { TaskRepositoryMount } from '../../domain/taskRepository'
 

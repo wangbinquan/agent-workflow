@@ -15,7 +15,7 @@
 //    case over the store's factory; the composition binds the delete without control flow;
 // ② the layering: the application, port and domain files take no infrastructure / inbound / composition, no drizzle, no
 //    persistence surface or handle type, no realtime topic, no execution module, no runtime publication, and hold no state
-//    (the delete takes the pure repository surface projection, `platform/persistence/taskRepositorySurface`, as HEAD did);
+//    (the delete's pure repository surface projection is the module's own domain since RFC-734, so nothing is excepted);
 // ③ the statements live in the stores: the reads and session members are one HEAD call each (non-async, no `.then`,
 //    deciding nothing), on the root handle or the transaction as HEAD; each runner forwards inline once to HEAD's
 //    primitive; the stores build and throw no error;
@@ -218,7 +218,7 @@ function specifiers(abs: string, text: string): Site[] {
   return out
 }
 
-/** What an application, port or domain file may not take (the delete's pure repository surface projection excepted). */
+/** What an application, port or domain file may not take. */
 function forbidden(rel: string, text: string): string[] {
   return specifiers(join(SRC, `${rel}.ts`), text)
     .filter(
@@ -229,12 +229,7 @@ function forbidden(rel: string, text: string): string[] {
         /^modules\/task-execution\/public(?:\/|$)/.test(target) ||
         /^(?:drizzle-orm|hono|bun:sqlite|ulid)(?:\/|$)/.test(target) ||
         /^(?:node:)?(?:fs|fs\/promises|child_process|path|timers)$/.test(target) ||
-        (/^platform\/persistence(?:\/|$)/.test(target) &&
-          !(
-            rel === DELETE &&
-            !typeOnly &&
-            target === 'platform/persistence/taskRepositorySurface'
-          )) ||
+        /^platform\/persistence(?:\/|$)/.test(target) ||
         /^platform\/websocket(?:\/|$)/.test(target) ||
         /^platform\/content(?:\/|$)/.test(target) ||
         /^platform\/events\/committed\/(?:runtime|committedEventReads)$/.test(target) ||
@@ -941,13 +936,14 @@ describe('RFC-692 ② the layering', () => {
         `${read(CANCEL_PORT)}\nimport type { PersistenceTables } from '@/platform/persistence/sessionTables'`,
       ),
     ).toEqual([`${CANCEL_PORT} -> platform/persistence/sessionTables`])
-    // The pure repository surface projection is the delete's only persistence take; the cancel may not take it.
+    // RFC-734: the delete had one persistence take, the pure repository surface projection; it is domain now and the
+    // delete is judged like every other file.
     expect(
       forbidden(
-        CANCEL,
-        `${read(CANCEL)}\nimport { projectStoredTaskRepositorySurface } from '@/platform/persistence/taskRepositorySurface'`,
+        DELETE,
+        `${read(DELETE)}\nimport { engineForHandle } from '@/platform/persistence/sessionTables'`,
       ),
-    ).toEqual([`${CANCEL} -> platform/persistence/taskRepositorySurface`])
+    ).toEqual([`${DELETE} -> platform/persistence/sessionTables`])
     expect(
       forbidden(
         DELETE,

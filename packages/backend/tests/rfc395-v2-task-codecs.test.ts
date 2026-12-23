@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { canonicalJson } from '@agent-workflow/shared'
-import { decodeRequestedSource } from '@/platform/persistence/taskRepositorySurface'
+import { decodeRequestedSource } from '@/modules/task-execution/domain/storedTaskRepositorySurface'
 import {
   encodeRequestedSource,
   decodeRequestedSourceJson,

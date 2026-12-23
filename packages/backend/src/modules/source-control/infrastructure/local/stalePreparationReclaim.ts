@@ -7,8 +7,6 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Logger } from '@/platform/logging/logger'
 import { runGit } from '@/platform/execution/local/gitProcess'
-import { decodeRequestedSource } from '@/platform/persistence/taskRepositorySurface'
-import type { TaskRepositorySourceColumns } from '@/platform/persistence/taskRepositorySurface'
 import { removeDirectoryWithRetry } from '@/platform/workspace/local/fsReclaim'
 import { resolveRepoGroupLayout } from '../../application/repositoryGroups'
 import { createRepositoryPreparationLookup } from '../repositoryPreparationLookup'
@@ -16,8 +14,12 @@ import { composeRepositoryWorkspaceStore } from '../repositoryWorkspaceStore'
 import { reclaimStaleRefLocks, withWorktreeRegistryLock } from './gitRepository'
 import type { RepositoryPreparationInput } from './repositoryPreparation'
 
-/** What the reclaim reads of the task: its id and its requested repository source. */
-export type StalePreparationTask = TaskRepositorySourceColumns & { readonly id: string }
+/** What the reclaim reads of the task: its id and which cached repository or repository group it was launched from. */
+export interface StalePreparationTask {
+  readonly id: string
+  readonly cachedRepoId?: string | null
+  readonly repoGroupId?: string | null
+}
 
 /**
  * RFC-287 四轮门(用户拍板)—— 重跑准备**之前**,把上一次准备留下的残骸定向清掉。
@@ -40,18 +42,17 @@ export async function reclaimStalePrepArtifacts(
 ): Promise<void> {
   const appHome = input.appHome
   const lookup = createRepositoryPreparationLookup(input.db)
-  const requestedSource = decodeRequestedSource(task)
   // ① 候选镜像:单仓来自 tasks.cached_repo_id;组来自成员的 cachedRepoId。
   const mirrorIds = new Set<string>()
-  if (typeof requestedSource.cachedRepoId === 'string' && requestedSource.cachedRepoId.length > 0) {
-    mirrorIds.add(requestedSource.cachedRepoId)
+  if (typeof task.cachedRepoId === 'string' && task.cachedRepoId.length > 0) {
+    mirrorIds.add(task.cachedRepoId)
   }
-  if (typeof requestedSource.repoGroupId === 'string' && requestedSource.repoGroupId.length > 0) {
+  if (typeof task.repoGroupId === 'string' && task.repoGroupId.length > 0) {
     try {
       // RFC-478：组成员与绑定的 `groupName` 同源：同一个 `resolveRepoGroupLayout`、同一个仓库工作区存储（RFC-725：在本模块内解析）。
       const layout = await resolveRepoGroupLayout(
         composeRepositoryWorkspaceStore(input.db, input.taskPorts),
-        requestedSource.repoGroupId,
+        task.repoGroupId,
       )
       for (const cachedRepoId of layout.repos.map((repository) => repository.cachedRepoId)) {
         if (cachedRepoId.length > 0) mirrorIds.add(cachedRepoId)

@@ -1,4 +1,4 @@
-import { taskRepositoryNodePaths } from '@/platform/taskRepository'
+import { taskRepositoryNodePaths } from '../../../domain/taskRepository'
 import type { SourceRow, TargetRow } from '@/platform/persistence/migration/conversion/types'
 import { text } from './values'
 

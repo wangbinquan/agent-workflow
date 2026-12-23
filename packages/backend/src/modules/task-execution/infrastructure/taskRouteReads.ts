@@ -46,7 +46,7 @@ import { decodeTaskRepositoryMount } from '../domain/taskRepositoryCodec'
 import {
   projectStoredTaskRepositorySummary,
   projectStoredTaskRepositorySurface,
-} from './taskRepositorySurface'
+} from '../domain/storedTaskRepositorySurface'
 import { taskWorkgroupConfigFromRow, taskWorkgroupLaunchSelection } from './taskWorkgroupConfig'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TaskRouteReads } from '../application/ports/taskRouteReads'

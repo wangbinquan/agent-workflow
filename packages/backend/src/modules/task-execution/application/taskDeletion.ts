@@ -43,7 +43,7 @@
 // for cold connections is a documented follow-up.
 
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
-import { projectStoredTaskRepositorySurface } from '@/platform/persistence/taskRepositorySurface'
+import { projectStoredTaskRepositorySurface } from '../domain/storedTaskRepositorySurface'
 import { storedRepositoryRef, storedWorkspaceRef } from '@/modules/source-control/public/types'
 import { isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'

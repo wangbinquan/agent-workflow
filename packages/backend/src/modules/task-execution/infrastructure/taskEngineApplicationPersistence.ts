@@ -8,7 +8,7 @@ import { first } from '@/platform/persistence/queryHelpers'
 
 import { and, asc, eq } from 'drizzle-orm'
 import { taskSubjectFromDefinition } from '../domain/taskSubject'
-import { projectStoredTaskRepositorySurface } from './taskRepositorySurface'
+import { projectStoredTaskRepositorySurface } from '../domain/storedTaskRepositorySurface'
 import { taskWorkgroupConfigFromRow } from './taskWorkgroupConfig'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

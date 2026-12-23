@@ -21,7 +21,7 @@ import { readWrapperGitBaseline } from '../domain/wrapperProgress'
 import { readNodeRunRows } from './nodeRunQueries'
 import { createRunSelectionReader } from './runSelection/table/reader'
 import { projectTaskMountReadRow, taskMountReadColumns, taskReadColumns } from './taskRepositorySql'
-import { projectStoredTaskRepositorySurface } from './taskRepositorySurface'
+import { projectStoredTaskRepositorySurface } from '../domain/storedTaskRepositorySurface'
 
 const TERMINAL = new Set<string>(TERMINAL_TASK_STATUSES)
 

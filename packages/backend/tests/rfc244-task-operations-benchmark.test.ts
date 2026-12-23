@@ -21,7 +21,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { DatabaseSession } from '@/platform/persistence/databaseTransaction'
 import { splitTaskCreation } from '@/modules/task-execution/domain/taskCreation'
-import { taskRepositoryNodePaths } from '@/platform/taskRepository'
+import { taskRepositoryNodePaths } from '@/modules/task-execution/domain/taskRepository'
 import { count, getTableColumns, type Table } from 'drizzle-orm'
 import { describe, expect, test } from 'bun:test'
 

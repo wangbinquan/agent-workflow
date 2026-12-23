@@ -367,7 +367,7 @@ test('detail, launch, lists and WS keep the repository projection boundary', () 
     )
   expect(
     callsProjection(
-      source('platform/persistence/taskRepositorySurface.ts'),
+      source('modules/task-execution/domain/storedTaskRepositorySurface.ts'),
       'projectTaskRepositorySurface',
     ),
   ).toBe(true)
@@ -378,4 +378,84 @@ test('detail, launch, lists and WS keep the repository projection boundary', () 
   expect(
     source('modules/task-execution/infrastructure/taskDefinitionWriteParticipant.ts'),
   ).toContain('taskWorkspaceRootMatchesSql(tasks.workspaceRootRef, input.expectedWorktreePath)')
+})
+
+/**
+ * RFC-734 (RFC-294 design §3: the platform holds no task policy): RFC-395 kept these rules in `platform/` while several
+ * modules read them; task-execution was the last reader, so they are its domain now. One declaration each.
+ */
+const TASK_RULES: Readonly<Record<string, readonly string[]>> = {
+  nodeRunAttempt: ['nodeRunAttemptIndex'],
+  taskCheckpoint: ['taskCheckpointRefs', 'inheritTaskPreSnapshots'],
+  taskRepository: [
+    'taskRepositoryCount',
+    'taskBranch',
+    'taskRepositoryNodePaths',
+    'projectTaskRepositorySurface',
+  ],
+  requestedSourceCodec: [
+    'encodeRequestedSource',
+    'decodeRequestedSourceJson',
+    'requestedSourceView',
+    'requestedSourcePrimary',
+    'requestedSourceAtCreation',
+  ],
+  storedTaskRepositorySurface: [
+    'decodeRequestedSource',
+    'projectStoredTaskRepositorySurface',
+    'projectStoredTaskRepositorySummary',
+    'projectStoredTaskRepositoryMounts',
+  ],
+}
+const TASK_RULE_HOMES = new Map(
+  Object.entries(TASK_RULES).flatMap(([file, names]) =>
+    names.map(
+      (name) => [name, `packages/backend/src/modules/task-execution/domain/${file}.ts`] as const,
+    ),
+  ),
+)
+
+/** The functions, classes and constants a statement of a file declares. */
+function declaredNames(statement: ts.Statement): string[] {
+  if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement))
+    return statement.name === undefined ? [] : [statement.name.text]
+  if (!ts.isVariableStatement(statement)) return []
+  return statement.declarationList.declarations.flatMap(({ name }) =>
+    ts.isIdentifier(name) ? [name.text] : [],
+  )
+}
+
+/** Every task rule declared anywhere but in its one file, declared twice, or missing. */
+function taskRuleHomeProblems(units: readonly SourceUnit[]): string[] {
+  const found = new Map<string, string[]>()
+  for (const unit of units)
+    for (const name of unit.source.statements.flatMap(declaredNames))
+      if (TASK_RULE_HOMES.has(name)) found.set(name, [...(found.get(name) ?? []), unit.path])
+  return [...TASK_RULE_HOMES]
+    .filter(([name, home]) => JSON.stringify(found.get(name)) !== JSON.stringify([home]))
+    .map(([name]) => `${name}: ${(found.get(name) ?? ['nowhere']).join(', ')}`)
+}
+
+test('the task rules RFC-734 took out of the platform have one declaration each, in task-execution’s domain', () => {
+  const units = packageSrcUnits(root, 'backend')
+  expect(taskRuleHomeProblems(units)).toEqual([])
+  // Negative controls: a rule back in the platform (beside its home, or instead of it) is reported.
+  const planted = sourceUnit(
+    'packages/backend/src/platform/taskRepository.ts',
+    'export function taskBranch(taskId: string) { return taskId }',
+  )
+  const home = 'packages/backend/src/modules/task-execution/domain/taskRepository.ts'
+  expect(taskRuleHomeProblems([...units, planted])).toEqual([
+    `taskBranch: ${home}, ${planted.path}`,
+  ])
+  expect(taskRuleHomeProblems([...units.filter((unit) => unit.path !== home), planted])).toContain(
+    `taskBranch: ${planted.path}`,
+  )
+  const constant = sourceUnit(
+    'packages/backend/src/platform/nodeRunAttempt.ts',
+    'export const nodeRunAttemptIndex = () => 0',
+  )
+  expect(taskRuleHomeProblems([...units, constant])).toEqual([
+    `nodeRunAttemptIndex: packages/backend/src/modules/task-execution/domain/nodeRunAttempt.ts, ${constant.path}`,
+  ])
 })

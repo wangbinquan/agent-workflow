@@ -157,7 +157,7 @@ describe('RFC-187 §4 — source locks', () => {
       'utf8',
     )
     // RFC-395 II-a A2: per-repository base comes from the shared TaskRepo contract. RFC-727: the engine's own mount type
-    // (task-execution ports) keeps every field of the platform mount but the two references, which it brands.
+    // (task-execution ports) keeps every field of the domain's mount but the two references, which it brands.
     expect(mechanicsState).toContain('readonly repos: TaskEngineMount[]')
     const engineMount = readFileSync(
       resolve(
@@ -170,7 +170,7 @@ describe('RFC-187 §4 — source locks', () => {
       "TaskEngineMount extends Omit<TaskRepositoryMount, 'repoPath' | 'worktreePath'>",
     )
     const repositoryContract = readFileSync(
-      resolve(import.meta.dir, '../src/platform/taskRepository.ts'),
+      resolve(import.meta.dir, '../src/modules/task-execution/domain/taskRepository.ts'),
       'utf8',
     )
     expect(repositoryContract).toContain(

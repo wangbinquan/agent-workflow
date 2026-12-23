@@ -1,7 +1,10 @@
 import { taskMountWorktreePath } from '../domain/taskMountPath'
 import { storedWorkspaceRef, type WorkspaceRef } from '@/modules/source-control/public/types'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { requestedSourceCachedRepoSql } from '@/platform/persistence/taskRepositorySurface'
+import {
+  renderSchemaExpression,
+  type SchemaExpression,
+} from '@/platform/persistence/schema/expressions'
 import { engineForHandle, tablesOf } from '@/platform/persistence/sessionTables'
 import { TASK_DEFINITION_HOSTS } from '@agent-workflow/shared'
 import {
@@ -189,6 +192,22 @@ export function taskWorkspaceUnboundSql(root: SQLWrapper) {
 }
 export function taskWorkspaceRootMatchesSql(root: SQLWrapper, expected: string) {
   return expected === '' ? taskWorkspaceUnboundSql(root) : eq(root, expected)
+}
+
+/** requestedSource@v2 has already validated this nullable string. The expression is
+ * shared with its index so requested-only probes stay bounded on both engines. */
+const requestedSourceCachedRepoExpression: SchemaExpression = {
+  kind: 'raw',
+  reason:
+    'RFC-395 T: index the validated requestedSource@v2 cached repository without a mirror column.',
+  sqlite: "json_extract(requested_source, '$.cachedRepoId')",
+  postgresql: "(requested_source::jsonb ->> 'cachedRepoId')",
+}
+
+export function requestedSourceCachedRepoSql(db: object) {
+  return sql<
+    string | null
+  >`${sql.raw(renderSchemaExpression(requestedSourceCachedRepoExpression, engineForHandle(db).provider))}`
 }
 
 export function taskRequestedSourceReferenceSql(db: object, cachedRepoId: SQLWrapper) {

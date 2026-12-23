@@ -26,10 +26,13 @@ import type {
   PlannedSpaceLayout,
 } from '../application/ports/preparedWorkspace'
 import type { Logger } from '@/platform/logging/logger'
-import type { TaskRepositorySourceColumns } from '@/platform/persistence/taskRepositorySurface'
 
-/** What the reclaim reads of a task: its id and its requested repository source. */
-export type StalePreparationTask = TaskRepositorySourceColumns & { readonly id: string }
+/** What the reclaim reads of a task: its id and which cached repository or repository group it was launched from. */
+export interface StalePreparationTask {
+  readonly id: string
+  readonly cachedRepoId?: string | null
+  readonly repoGroupId?: string | null
+}
 
 /** Provider-private binding assembled by the root. Task retains its transaction and owner. */
 export interface TaskRepositoryPreparationBinding {

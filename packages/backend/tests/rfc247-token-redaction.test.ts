@@ -224,7 +224,8 @@ describe('RFC-247 — every redactor has an outlet', () => {
       expect(source).toContain('repos: repository.repos')
     }
     expect(routes).toContain('projectStoredTaskRepositorySummary(row)')
-    const stored = read('platform/persistence/taskRepositorySurface.ts')
+    // RFC-734: the stored projection and the repository contract moved from the platform into task-execution's domain.
+    const stored = read('modules/task-execution/domain/storedTaskRepositorySurface.ts')
     expect(stored).toContain(
       'const primaryUrl = row.repoUrl === undefined ? requestedSource.repoUrl : row.repoUrl',
     )
@@ -239,7 +240,9 @@ describe('RFC-247 — every redactor has an outlet', () => {
     expect(read('modules/task-execution/domain/taskRepositoryCodec.ts')).toContain(
       'repoUrl: row.repoUrl === null ? null : redactGitUrl(row.repoUrl)',
     )
-    expect(read('platform/taskRepository.ts')).toContain('repoUrl: source.repoUrl')
+    expect(read('modules/task-execution/domain/taskRepository.ts')).toContain(
+      'repoUrl: source.repoUrl',
+    )
   })
 
   test('no redactor is left with zero callers (RFC-643: rules in shared, outlets with their owners)', () => {

@@ -9,7 +9,7 @@ import {
 } from '@/modules/task-execution/domain/taskCreation'
 import { taskDefinitionOrigin } from '@/modules/task-execution/domain/taskSubject'
 import { decodeTaskSubject } from '@/modules/task-execution/infrastructure/migration/task/subject'
-import { taskRepositoryNodePaths } from '@/platform/taskRepository'
+import { taskRepositoryNodePaths } from '@/modules/task-execution/domain/taskRepository'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import {
   encodeFixture,

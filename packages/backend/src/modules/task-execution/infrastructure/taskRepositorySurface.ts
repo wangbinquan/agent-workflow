@@ -1,19 +1,9 @@
-/** RFC-395 II-a: retain execution exports over the shared storage projection. */
 import { boundWorkspaceRef, storedRepositoryRef } from '@/modules/source-control/public/types'
 import type { TaskEngineMount } from '../application/ports/taskEngineMount'
 import {
   projectStoredTaskRepositoryMounts,
   type TaskRepositorySurfaceColumns,
-} from '@/platform/persistence/taskRepositorySurface'
-
-export {
-  decodeRequestedSource,
-  projectStoredTaskRepositorySurface,
-  projectStoredTaskRepositorySummary,
-  projectStoredTaskRepositoryMounts,
-  type TaskRepositorySourceColumns,
-  type TaskRepositorySurfaceColumns,
-} from '@/platform/persistence/taskRepositorySurface'
+} from '../domain/storedTaskRepositorySurface'
 
 /**
  * RFC-727: the drive's mounts as the engine holds them. Stored mounts pass through (the drive's loader branded them); a

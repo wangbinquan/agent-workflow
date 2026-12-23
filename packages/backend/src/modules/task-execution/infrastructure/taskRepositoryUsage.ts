@@ -1,4 +1,4 @@
-import { requestedSourceCachedRepoSql } from '@/platform/persistence/taskRepositorySurface'
+import { requestedSourceCachedRepoSql } from './taskRepositorySql'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { rawRows, type RawRowCodecs } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'

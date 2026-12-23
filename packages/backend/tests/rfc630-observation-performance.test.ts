@@ -34,7 +34,7 @@ import type { DatabaseSession } from '@/platform/persistence/databaseTransaction
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import type { PersistenceInsertValues } from '@/platform/persistence/singleInsert'
-import { taskRepositoryNodePaths } from '@/platform/taskRepository'
+import { taskRepositoryNodePaths } from '@/modules/task-execution/domain/taskRepository'
 import { describeEachProvider } from './helpers/eachProvider'
 import { nodeRunFixtureIdentity } from './helpers/model/identity'
 import { projectObservationDatabase } from './helpers/statisticsProjection'

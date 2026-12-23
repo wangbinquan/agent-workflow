@@ -8,7 +8,7 @@
 // 现在只剩一份：provider 差异全部收进传进来的 `TaskListPage`（`taskListPage/database.ts`
 // 一份中立装配，RFC-359 起两个 provider 共用），这里连数据库客户端都拿不到。
 
-import { projectStoredTaskRepositorySummary } from './taskRepositorySurface'
+import { projectStoredTaskRepositorySummary } from '../domain/storedTaskRepositorySurface'
 import type { TaskCatalogListItem, TaskOperationsListItem } from '@agent-workflow/shared'
 
 import type {

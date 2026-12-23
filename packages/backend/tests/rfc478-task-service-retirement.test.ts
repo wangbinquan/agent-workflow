@@ -428,7 +428,7 @@ describe('RFC-478 —— 准备绑定与清理账本', () => {
     expect(reclaim).toContain(
       '      const layout = await resolveRepoGroupLayout(\n' +
         '        composeRepositoryWorkspaceStore(input.db, input.taskPorts),\n' +
-        '        requestedSource.repoGroupId,\n' +
+        '        task.repoGroupId,\n' +
         '      )\n' +
         '      for (const cachedRepoId of layout.repos.map((repository) => repository.cachedRepoId)) {\n',
     )

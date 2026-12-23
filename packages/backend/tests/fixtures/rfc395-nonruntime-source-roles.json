@@ -35,7 +35,7 @@
     {
       "path": "packages/backend/src/modules/task-execution/infrastructure/migration/run/legacyCheckpointCodec.ts",
       "role": "frozen-epoch1",
-      "sha256": "06210dd1f6146dca8f8cff38a91c1fdb3adc248795fb4632cd25f4db14511894",
+      "sha256": "3c2e5ea6c7389243edd0c8a05925ddff2534c58fcf31d04a6869d201e9ea8b24",
       "evidence": "Frozen scalar/map checkpoint decoder; tests/rfc395-a2-checkpoint-bytes.test.ts:19 and rfc395-a2-task-domain.test.ts:36 keep byte and malformed-storage oracles."
     },
     {

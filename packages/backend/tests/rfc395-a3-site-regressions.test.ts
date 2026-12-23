@@ -12,7 +12,7 @@ import {
   taskReadColumns,
   taskRequestedSourceColumns,
 } from '@/modules/task-execution/infrastructure/taskRepositorySql'
-import { decodeRequestedSource } from '@/platform/persistence/taskRepositorySurface'
+import { decodeRequestedSource } from '@/modules/task-execution/domain/storedTaskRepositorySurface'
 import { createRunHistorySnapshot } from '@/modules/task-execution/public/queries'
 import { createTaskPreparationQueries } from '@/modules/task-execution/infrastructure/taskPreparationQueries'
 import { prepareConsumedInputs } from '@/modules/task-execution/public/participants'

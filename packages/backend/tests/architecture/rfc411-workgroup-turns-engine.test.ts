@@ -179,7 +179,7 @@ test('negative fixtures: fabricated sources alone are judged by the same checks'
       'deleted-file:' + path,
     )
   for (const [from, target] of [
-    [ENGINE, '@/platform/nodeRunAttempt'],
+    [ENGINE, '@/platform/contracts/hash'],
     [ENGINE, 'ulid'],
     [PROMPTS, '@/modules/resource-catalog/public/queries'],
     [PROTOCOL, '../../application/ports/workgroupTurns'],
