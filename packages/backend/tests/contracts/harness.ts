@@ -11,8 +11,8 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 // target real ids without each re-seeding.
 //
 // Shared by:
-//   - packages/backend/tests/api-contract.test.ts          (drives the registry)
-//   - packages/backend/tests/api-contract-coverage.test.ts (scans + matches)
+//   - packages/backend/tests/api-contract.test.ts                               (drives the registry)
+//   - packages/backend/tests/architecture/rfc317-route-contract-oracle.test.ts  (registry ↔ mounted routes)
 
 import { agentFixture, nodeRunFixture, taskFixture, workflowFixture } from '../helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'

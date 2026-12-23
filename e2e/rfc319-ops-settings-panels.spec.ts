@@ -89,7 +89,15 @@ import { liveSqlitePath } from './storage'
 //     OPS-033 那次备份的时间点，前面所有用例的语料都会消失。
 
 import { taskFixtureSql, patchTaskFixtureSql } from './fixtures/model'
-import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
@@ -262,6 +270,13 @@ async function restorePending(): Promise<{
     pending: { requestedAt: number } | null
     failed: Array<{ dir: string }>
   }
+}
+
+/** 盘上还留着备份副本的恢复操作：arm 时把包复制进 `restore-operations/<操作 id>/`，撤销或恢复完成后删掉。 */
+function stagedBackupCopies(): string[] {
+  const root = join(homeDir, 'restore-operations')
+  if (!existsSync(root)) return []
+  return readdirSync(root).filter((entry) => existsSync(join(root, entry, 'artifact.tar.gz')))
 }
 
 async function taskStatusCode(taskId: string): Promise<number> {
@@ -991,6 +1006,8 @@ test('RFC-319 OPS-035：已 arm 的回滚在设置页亮成告警条并能两击
     (await jsonOf(armed, 'arm restore')) as { status: string },
     'POST /api/restore 没有把备份 arm 成 staged',
   ).toMatchObject({ status: 'staged' })
+  // 前提：撤销要删的那一份此刻确实在盘上，否则用例末尾的“没有了”什么也没有证明。
+  expect(stagedBackupCopies(), 'arm 之后盘上没有备份副本 ⇒ 下面查错了目录').toHaveLength(1)
 
   // 失败恢复的隔离现场：旧版 boot 的 apply 炸了，目录被改名留在盘上（设置页至今照列，
   // 见 fileRestoreOperationJournal.ts 的 `listLegacyFailedRestores`）。它是运维找回现场的唯一线索。
@@ -1054,9 +1071,9 @@ test('RFC-319 OPS-035：已 arm 的回滚在设置页亮成告警条并能两击
     '界面说撤销了，服务端仍然 arm 着 ⇒ 下次重启照样回滚',
   ).toBeNull()
   expect(
-    existsSync(join(homeDir, '.restore-pending')),
-    '撤销之后 staged 目录仍留在盘上 ⇒ 下一次 arm 会撞上 409',
-  ).toBe(false)
+    stagedBackupCopies(),
+    '撤销之后备份副本仍留在盘上 ⇒ 每误 arm 一次就多占一份全库大小的磁盘',
+  ).toEqual([])
 
   // 隔离目录是本用例自己造的现场，用完清掉，免得污染 OPS-034 的页面。
   rmSync(quarantineDir, { recursive: true, force: true })

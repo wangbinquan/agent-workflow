@@ -1,23 +1,10 @@
-// RFC-317 T52 · findings TP-01 —— 契约覆盖改用**运行期预言**。
+// RFC-317 T52 · findings TP-01 —— 契约登记与挂载的接口两个方向都相等，问的是**组好的应用**。
 //
-// `api-contract-coverage.test.ts` 用两条正则扫 `src/routes/*.ts` 找路由。两条正则都要求
-// `path: '<字面量>'`，于是**计算出来的路径整族看不见**：`developmentConfig.ts` 用
-// `path: cfg.base` / `path: \`${cfg.base}/:id/publish\`` 注册一个六路由家族，
-// 而这个家族被挂了 **5 次**（action-templates / verification-profiles / digital-employees /
-// automation-policies / development-adapters），外加一次计算路径的 `mountAclEndpoints`。
+// 原来的做法是用正则扫源码找路由（`api-contract-coverage.test.ts` 的那一半，RFC-735 删去）。正则要求 `path: '<字面量>'`，计算
+// 出来的路径整族看不见：研发配置的六路由家族用 `path: cfg.base` 注册、挂了五次，四十来个端点从未进入视野，而盲点自查同样看不见
+// 它们，一直报“全部已注册”。`allRouteMeta()` 是框架实际持有的声明表，计算路径、helper 挂载与文件的位置都逃不掉。
 //
-// 最坏的部分是**它自己的元守卫也看不见**：盲点检测器的 `[^}]*?` 跨不过
-// `${cfg.base}` 里的那个 `}`，所以「所有盲点都已登记」那条断言照绿——一边报告
-// 「全部已注册」，一边有四十来个端点从未进入视野。那个文件的头注释自己写着这种失败模式：
-// 「A guard that cannot see a route reports 'all registered' — the failure mode is
-// silent completeness.」
-//
-// 本文件换一个提问对象：**问框架**。`createApp` 之后 `allRouteMeta()` 是框架实际持有的
-// 声明表，计算路径、helper 挂载、`src/routes/` 之外的文件都逃不掉。
-//
-// 现状：462 条声明 vs 420 条契约条目，**43 条挂了却没有契约条目**（finding 估的 ~41
-// 精确命中）。补齐 43 条契约（每条要写请求/响应规格）是另一件独立工程，本次先把差距
-// 变成**只减不增**的账本——今天谁都说不出「我们有多少端点没有契约」。
+// 缺契约的端点写成**只减不增**的账本。
 
 import { describe, expect, test } from 'bun:test'
 import { allRouteMeta } from '@/platform/http/routeRegistry'
@@ -30,8 +17,7 @@ import { ENDPOINTS } from '../contracts/registry'
  * **只减不增**：新增一条 ⇒ 红（新路由必须带契约）；补上一条却不销账 ⇒ 也红
  * （差额会变成下一个人的免费槽位）。
  *
- * 这 43 条的成因高度集中：`developmentConfig.ts` 的六路由通用家族被挂了 5 次，
- * 每次带一对 ACL 端点——正则扫描器对 `path: cfg.base` 这种计算路径整族失明。
+ * 成因高度集中：研发配置的六路由通用家族被挂了 5 次，每次带一对 ACL 端点，当年的扫描看不见计算出来的路径。
  */
 const ENDPOINTS_WITHOUT_CONTRACT: readonly string[] = [
   'GET /api/code/action-templates',
@@ -120,22 +106,5 @@ describe('RFC-317 T52 —— 每个挂载的端点都该有契约条目（运行
     const mounted = new Set(allRouteMeta().map((meta) => `${meta.method} ${meta.path}`))
     const phantom = ENDPOINTS_WITHOUT_CONTRACT.filter((entry) => !mounted.has(entry))
     expect(phantom, '账本里有已经不存在的端点——它占着一个永远不会被销的坑').toEqual([])
-  })
-
-  test('正则扫描器的失明是**可复现的**：计算路径家族一条都扫不到', () => {
-    // 这条把 TP-01 的成因钉住，免得有人把上面的账本误读成「契约写漏了」。
-    // 两条扫描正则都要求 `path: '<字面量>'`；`developmentConfig.ts` 用的是 `cfg.base`。
-    const computedFamilies = ENDPOINTS_WITHOUT_CONTRACT.filter(
-      (entry) =>
-        entry.includes('/api/code/action-templates') ||
-        entry.includes('/api/code/verification-profiles') ||
-        entry.includes('/api/code/automation-policies') ||
-        entry.includes('/api/integrations/development-adapters'),
-    )
-    expect(
-      computedFamilies.length,
-      '账本里那批「计算路径家族」不见了——如果是补齐了契约，把这条断言一起改；' +
-        '如果是路由被删了，同样要改。两种都不该静默通过',
-    ).toBeGreaterThan(20)
   })
 })

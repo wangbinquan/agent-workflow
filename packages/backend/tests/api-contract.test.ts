@@ -5,7 +5,7 @@
 // body — unless `public: true` — and (b) where a `happy` fixture is declared,
 // respond with the declared status + a body that matches the Zod schema.
 //
-// Coverage of registry completeness lives in `api-contract-coverage.test.ts`.
+// That the registry is complete is checked in `architecture/rfc317-route-contract-oracle.test.ts`.
 //
 // W1-2 deliberately limits happy fixtures to a curated set so this PR stays
 // shippable. Adding `happy: {...}` to an existing entry in registry.ts is the

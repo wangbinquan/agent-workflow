@@ -8,11 +8,14 @@ contract test entry points:
   canonical `ErrorResponse` body (unless the entry is `public: true`),
   and (b) if a `happy` fixture is declared, sends an authenticated request
   and validates the 2xx response against the declared Zod schema.
-- [`api-contract-coverage.test.ts`](../api-contract-coverage.test.ts) —
-  greps every `packages/backend/src/routes/*.ts` for `app.<verb>('...')`
-  registrations and asserts that each method+path is also in
-  `registry.ts ENDPOINTS`. New routes that land without a registry entry
-  → CI red.
+- [`rfc317-route-contract-oracle.test.ts`](../architecture/rfc317-route-contract-oracle.test.ts) —
+  asks the composed application for its routes and compares them with
+  `registry.ts ENDPOINTS` both ways. A new route without an entry, or an
+  entry without a route → CI red.
+
+[`api-contract-coverage.test.ts`](../api-contract-coverage.test.ts) checks the
+registry itself: no entry twice, and every daemon endpoint an end-to-end test
+calls is in it.
 
 ## Files
 
@@ -23,7 +26,7 @@ contract test entry points:
 
 ## Adding a new route
 
-When you mount a new route under `packages/backend/src/routes/*.ts`:
+When you mount a new route in a module's `inbound/http/`:
 
 1. Add the entry to `registry.ts ENDPOINTS`. Minimum form:
 
@@ -75,12 +78,12 @@ registry layer is on top of those:
 ```sh
 bun test packages/backend/tests/api-contract.test.ts \
          packages/backend/tests/api-contract-coverage.test.ts \
+         packages/backend/tests/architecture/rfc317-route-contract-oracle.test.ts \
          packages/backend/tests/shared-no-any.test.ts
 ```
 
-When the coverage test surfaces a missing endpoint, the failure message
-prints the exact `method path (defined in <file>)` you need to copy into
-`registry.ts`.
+When the oracle surfaces a missing endpoint, the failure message prints the
+exact `method path` you need to copy into `registry.ts`.
 
 When a registry entry yields a 401 mismatch (e.g. the response body
 changed), update `packages/shared/src/schemas/apiError.ts` plus the

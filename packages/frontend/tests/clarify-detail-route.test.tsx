@@ -494,6 +494,38 @@ describe('/clarify/$nodeRunId draft durability (RFC-250 T15-T17)', () => {
     serverWrite.resolve()
   })
 
+  test('blocked navigation Leave without saving goes at once and deletes the round’s draft after the last write', async () => {
+    const localWrite = deferred<void>()
+    vi.spyOn(clarifyDraftStore, 'getClarifyDraft').mockResolvedValue(null)
+    vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockImplementation(() => localWrite.promise)
+    const deleteDraft = vi
+      .spyOn(clarifyDraftStore, 'deleteClarifyDraft')
+      .mockResolvedValue(undefined)
+    vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
+    mockApi(mkSession(), [], { nodes: [] })
+    renderRoute()
+
+    const question = await screen.findByTestId('clarify-question-q1')
+    fireEvent.click(within(question).getAllByRole('radio')[0]!)
+    await waitFor(() => expect(clarifyDraftStore.setClarifyDraft).toHaveBeenCalledTimes(1))
+    fireEvent.click(await screen.findByRole('link', { name: 'fixture-task' }))
+    const guard = await screen.findByTestId('unsaved-guard-dialog')
+    fireEvent.click(within(guard).getByTestId('unsaved-discard'))
+
+    // The page is gone while the write is still open; a deletion now would be overwritten by it.
+    await waitFor(() => expect(screen.queryByTestId('clarify-detail-page')).toBeNull())
+    expect(deleteDraft).not.toHaveBeenCalled()
+
+    localWrite.resolve()
+    await waitFor(() =>
+      expect(deleteDraft).toHaveBeenCalledWith({
+        taskId: 'task_a',
+        intermediaryNodeRunId: 'nr_clarify',
+        roundId: 'sess_1',
+      }),
+    )
+  })
+
   test('submit success waits for an active IDB transaction before deleting the draft key', async () => {
     const localWrite = deferred<void>()
     const session = mkSession()

@@ -16,8 +16,7 @@
 /**
  * 调用侧的通配段标记：A 方向用它顶替 e2e 源码里的模板插值段；B 方向用不到。
  *
- * 刻意用一个**不可能出现在真实路径里**的控制字符——与本模块抽取前
- * `api-contract-coverage.test.ts` 内联的哨兵值逐字相同。用空串会和
+ * 刻意用一个**不可能出现在真实路径里**的控制字符。用空串会和
  * `'/api/x'.split('/')` 产生的前导空段撞车，于是 `/api//agents` 这种双斜杠路径
  * 会意外匹配上 `/api/:id/agents`：通配标记必须落在路径字母表之外。
  */
@@ -67,8 +66,6 @@ function segmentsMatch(pattern: readonly string[], called: readonly string[]): b
 
 /**
  * A 方向：这条（可能带通配段的）调用命中了任何一条注册路由吗。
- *
- * 语义与 `api-contract-coverage.test.ts` 原有的内联 `known()` 逐字一致。
  */
 export function callIsRegistered(
   compiled: readonly CompiledPattern[],

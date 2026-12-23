@@ -331,11 +331,6 @@ export function routeMetaGate(meta: RouteMeta): MiddlewareHandler {
  * Replaces the "register the handler here, mount its middleware over there"
  * pair, so a route physically cannot exist without a declaration — which is what
  * makes the forward self-check meaningful rather than aspirational.
- *
- * (Deliberately no literal `app.<verb>('/path'…)` example anywhere in this file:
- * until RFC-640 it lived in `src/routes/`, where `tests/api-contract-coverage.test.ts`
- * discovers routes by regex and its `stripLineComments` does not strip block
- * comments, so an example in a doc comment was discovered as a real endpoint.)
  */
 export function registerRoute<P extends string>(
   app: Hono,

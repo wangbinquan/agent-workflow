@@ -12,7 +12,8 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 //   1. The endpoints are mounted through `mountAclEndpoints` with a COMPUTED
 //      path, so the contract registry's route scanner (literal-only) never saw
 //      them: all twelve were absent from the registry and had no 401 gate, no
-//      shape check, nothing. Fixed in api-contract-coverage.test.ts + registry.
+//      shape check, nothing. The registry has them now, and the composed
+//      application is asked for its routes (rfc317-route-contract-oracle).
 //   2. Behavioural coverage existed for exactly ONE of the six types (agents, in
 //      rfc099-resource-routes.test.ts). skills / mcps / plugins / workflows /
 //      workgroups had their ACL endpoints exercised only under the daemon token,

@@ -1,10 +1,9 @@
 // RFC-054 W1-2 — API contract registry.
 //
-// Every endpoint mounted under `packages/backend/src/routes/*.ts` must
-// appear in `ENDPOINTS` below. The coverage-guard test
-// (`api-contract-coverage.test.ts`) greps the routes/*.ts sources and asserts
-// no method+path appears in production that is missing here. New routes that
-// land without a registry entry → CI red.
+// Every endpoint the daemon mounts must appear in `ENDPOINTS` below.
+// `architecture/rfc317-route-contract-oracle.test.ts` asks the composed
+// application for its routes and compares both ways: a new route without an
+// entry → CI red, an entry without a route → CI red.
 //
 // Each entry can also declare:
 //   - `public: true`          — public route; multiAuth skips it (no 401 case).
@@ -262,9 +261,7 @@ export const ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/api/code/missions' },
   { method: 'GET', path: '/api/code/missions' },
   { method: 'GET', path: '/api/code/missions/outcome-summaries' },
-  // RFC-310 的 mission 预览端点。本行由 RFC-311 顺手补:两个 session 同时改
-  // routes/developmentMissions.ts（我加分页、他们加这条），提交时必然一起带上，
-  // 缺这一行会让 `api-contract-coverage` 恒红。
+  // RFC-310 的 mission 预览端点。
   { method: 'POST', path: '/api/code/missions/preview' },
   { method: 'GET', path: '/api/code/missions/:id' },
   { method: 'POST', path: '/api/code/missions/:id/requirement-source' },
@@ -1277,13 +1274,11 @@ export const ENDPOINTS: EndpointSpec[] = [
   // ---- RFC-099 resource ACL (mounted via mountAclEndpoints in resource-catalog's resourceAclRoutes.ts) ----
   //
   // These twelve were absent for their entire life: `mountAclEndpoints` builds
-  // the path at runtime (`${cfg.base}/:${cfg.param}/acl`), and the coverage
-  // guard's route scanner only matches string literals — so it reported the
-  // registry as complete while the owner-transfer and grant-editing entry point
-  // of every ACL'd resource type sat outside the contract suite entirely (no
-  // 401 gate, no shape check, nothing). The scanner now reconstructs them from
-  // the call sites; see api-contract-coverage.test.ts and
-  // design/test-guard-audit-2026-07-21 gap B1-routes-3.
+  // the path at runtime (`${cfg.base}/:${cfg.param}/acl`), and the scanner of
+  // that time only matched string literals — so it reported the registry as
+  // complete while the owner-transfer and grant-editing entry point of every
+  // ACL'd resource type sat outside the contract suite entirely (no 401 gate,
+  // no shape check, nothing). See design/test-guard-audit-2026-07-21 gap B1-routes-3.
   { method: 'GET', path: '/api/agents/:id/acl' },
   { method: 'PUT', path: '/api/agents/:id/acl' },
   { method: 'GET', path: '/api/skills/:id/acl' },
