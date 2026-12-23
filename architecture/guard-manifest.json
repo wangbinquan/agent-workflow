@@ -1961,6 +1961,18 @@
       "assertsAbsence": true,
       "classified": true,
       "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc734-file-shapes.test.ts",
+      "id": "rfc734-file-shapes",
+      "lines": 424,
+      "mechanism": "ast",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
       "file": "packages/backend/tests/rfc709-call-graph-index-host-instance-boundary.test.ts",
       "id": "rfc709-call-graph-index-host-instance-boundary",
       "lines": 1103,
