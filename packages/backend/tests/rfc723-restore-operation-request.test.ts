@@ -10,7 +10,7 @@
 //     byte-identical to HEAD's (pinned literals).
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Database } from 'bun:sqlite'
 import type { DatabaseConfig } from '@agent-workflow/shared'
@@ -48,7 +48,11 @@ import {
 import { SCHEDULED_BACKUP_REQUEST } from '@/modules/system-operations/domain/backup'
 import { createBackup, syntheticArchive } from './helpers/backups'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
-import { restoreOperationsForTest } from './helpers/restoreOperations'
+import {
+  applyDueRestoreForTest,
+  failAt,
+  restoreOperationsForTest,
+} from './helpers/restoreOperations'
 import { publishLiveSqlitePointer } from './helpers/restoreLiveHome'
 
 setDefaultTimeout(120_000)
@@ -782,6 +786,49 @@ describe('RFC-723 end to end: the command context reaches the journal, the view 
     expect((await restoreOperationCommand('status', [], commands)).output).toContain(
       '  request:    http (request id req-rfc723-0001)\n',
     )
+  })
+
+  // RFC-294 AC-17 (plan §7.1, "physical recovery and diagnosis"): from the request id of the command that asked for the
+  // restore to the step that failed, the process that drove it, both generations and the operation. The cases above pin
+  // these fields on a constructed failure; here a real restore fails where a staged one does, at the next boot.
+  test('sqlite: a restore accepted over HTTP fails at the next boot: the view and restore status lead from the request id to the failed step', async () => {
+    const home = await providerHome('sqlite')
+    const { http } = await commandContexts()
+    const { application, commands } = systemOperationsOver(home)
+    const { operationId } = await application.commands.stageRestore.execute(http, STAGE_INPUT)
+    const accepted = journalOf(home.appHome, operationId).payload
+    const failing = new Set(['restore-after-config-swapped'])
+    const boot = { appHome: home.appHome, checkpoint: failAt(failing) }
+    await expect(applyDueRestoreForTest(boot)).rejects.toMatchObject({
+      code: 'restore-operation-incomplete',
+      details: { operationId },
+    })
+    const { operation } = await application.queries.getRecoveryStatus.execute({} as never)
+    expect(operation).toMatchObject({
+      operationId,
+      request: HTTP,
+      status: 'open',
+      phase: 'staged',
+      failure: { phase: 'staged', step: 'replace:config-swapped' },
+      owner: { pid: process.pid, host: hostname() },
+      previousGenerationId: accepted.boundGenerationId,
+      generationId: accepted.generationId,
+    })
+    const printed = (await restoreOperationCommand('status', [], commands)).output
+    for (const line of [
+      `restore operation ${operationId}\n`,
+      `  generation: ${accepted.boundGenerationId} -> ${accepted.generationId}\n`,
+      '  failure:    replace:config-swapped ',
+      '  request:    http (request id req-rfc723-0001)\n',
+    ])
+      expect(printed).toContain(line)
+    // The boot after that continues the same operation; it still names the request.
+    failing.clear()
+    await applyDueRestoreForTest(boot)
+    expect(journalOf(home.appHome, operationId).payload).toMatchObject({
+      status: 'verified',
+      request: HTTP,
+    })
   })
 
   test('sqlite: a cold CLI restore records the CLI; an operation directory without the field is read as it is', async () => {

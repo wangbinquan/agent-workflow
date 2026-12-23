@@ -100,7 +100,7 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
     expect(strandedPurePg).toEqual([])
   })
 
-  test('TEST_BACKEND_POSTGRESQL_FILES (31 files) all exist and drive ci-work.yml:test-backend-postgresql via run-postgresql-gate.ts', () => {
+  test('TEST_BACKEND_POSTGRESQL_FILES (36 files) all exist and drive ci-work.yml:test-backend-postgresql via run-postgresql-gate.ts', () => {
     // RFC-717: + the archive member oracle and behaviour (their PostgreSQL halves).
     // RFC-718: + the hosted backup alignment (its PostgreSQL half) and the hosted restore integration suite (the restore
     // receipt's facts on every push; it also stays in the migration tier).
@@ -108,7 +108,9 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
     // RFC-722: + the remaining task commands' context. RFC-724: + the workspace-prune parity transcript (P3 / P4).
     // RFC-725: + the source-control operations parity transcript and the hosted archive sources.
     // RFC-727: + the isolation family references (the iso-root decode and the drive's mount load).
-    expect(TEST_BACKEND_POSTGRESQL_FILES).toHaveLength(31)
+    // RFC-294 AC-15 - AC-17: + write conflicts, the replayed and the unacknowledged review decision, deliveries across a
+    // restart, two reclamation instances on one workspace.
+    expect(TEST_BACKEND_POSTGRESQL_FILES).toHaveLength(36)
     expect(pgGateSet.size).toBe(TEST_BACKEND_POSTGRESQL_FILES.length)
     for (const file of [
       'packages/backend/tests/rfc108-auto-resume.test.ts',

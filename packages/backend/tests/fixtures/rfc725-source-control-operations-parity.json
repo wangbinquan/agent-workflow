@@ -341,6 +341,104 @@
     "freshLockKept": true,
     "staleLockKept": false
   },
+  "reclaim/postgresql/group-members": {
+    "order": [
+      "reclaimed a stale prep worktree before retry",
+      "reclaimed a stale git ref lock",
+      "reclaimed stale branch ref locks before retry",
+      "reclaimed a stale prep branch before retry",
+      "reclaimed a stale git ref lock",
+      "reclaimed stale branch ref locks before retry",
+      "reclaimed a stale prep branch before retry"
+    ],
+    "lines": [
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale git ref lock",
+        "lockPath": "<root>/mirror-nested/.git/refs/heads/agent-workflow/01JR725TASK000000000000000-3.lock",
+        "staleAge": true
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale git ref lock",
+        "lockPath": "<root>/mirror-twice/.git/refs/heads/agent-workflow/01JR725TASK000000000000000-3.lock",
+        "staleAge": true
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000-2"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000-2"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep worktree before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "path": "<root>/home/worktrees/group-slug/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed stale branch ref locks before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "count": 1
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed stale branch ref locks before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "count": 1
+      }
+    ],
+    "worktrees": ["group-slug", "group-slug/other-task"],
+    "twice": {
+      "branches": ["refs/heads/agent-workflow/keep-me", "refs/heads/main", "refs/heads/scratch-wt"],
+      "locks": [],
+      "registered": ["<root>/mirror-twice"]
+    },
+    "nested": {
+      "branches": ["refs/heads/agent-workflow/keep-me", "refs/heads/main", "refs/heads/scratch-wt"],
+      "locks": [],
+      "registered": ["<root>/mirror-nested"]
+    },
+    "outsider": {
+      "branches": [
+        "refs/heads/agent-workflow/01JR725TASK000000000000000",
+        "refs/heads/agent-workflow/01JR725TASK000000000000000-2",
+        "refs/heads/agent-workflow/keep-me",
+        "refs/heads/main",
+        "refs/heads/scratch-wt"
+      ],
+      "locks": [".git/refs/heads/agent-workflow/01JR725TASK000000000000000-3.lock"],
+      "registered": ["<root>/gone-outsider", "<root>/mirror-outsider"]
+    }
+  },
   "reclaim/postgresql/unreadable-root": {
     "order": ["could not scan worktrees root while reclaiming stale prep state"],
     "lines": [
@@ -413,6 +511,104 @@
     },
     "freshLockKept": true,
     "staleLockKept": false
+  },
+  "reclaim/sqlite/group-members": {
+    "order": [
+      "reclaimed a stale prep worktree before retry",
+      "reclaimed a stale git ref lock",
+      "reclaimed stale branch ref locks before retry",
+      "reclaimed a stale prep branch before retry",
+      "reclaimed a stale git ref lock",
+      "reclaimed stale branch ref locks before retry",
+      "reclaimed a stale prep branch before retry"
+    ],
+    "lines": [
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale git ref lock",
+        "lockPath": "<root>/mirror-nested/.git/refs/heads/agent-workflow/01JR725TASK000000000000000-3.lock",
+        "staleAge": true
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale git ref lock",
+        "lockPath": "<root>/mirror-twice/.git/refs/heads/agent-workflow/01JR725TASK000000000000000-3.lock",
+        "staleAge": true
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000-2"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000-2"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep branch before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "ref": "refs/heads/agent-workflow/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed a stale prep worktree before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "path": "<root>/home/worktrees/group-slug/01JR725TASK000000000000000"
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed stale branch ref locks before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "count": 1
+      },
+      {
+        "level": "info",
+        "service": "task",
+        "message": "reclaimed stale branch ref locks before retry",
+        "taskId": "01JR725TASK000000000000000",
+        "count": 1
+      }
+    ],
+    "worktrees": ["group-slug", "group-slug/other-task"],
+    "twice": {
+      "branches": ["refs/heads/agent-workflow/keep-me", "refs/heads/main", "refs/heads/scratch-wt"],
+      "locks": [],
+      "registered": ["<root>/mirror-twice"]
+    },
+    "nested": {
+      "branches": ["refs/heads/agent-workflow/keep-me", "refs/heads/main", "refs/heads/scratch-wt"],
+      "locks": [],
+      "registered": ["<root>/mirror-nested"]
+    },
+    "outsider": {
+      "branches": [
+        "refs/heads/agent-workflow/01JR725TASK000000000000000",
+        "refs/heads/agent-workflow/01JR725TASK000000000000000-2",
+        "refs/heads/agent-workflow/keep-me",
+        "refs/heads/main",
+        "refs/heads/scratch-wt"
+      ],
+      "locks": [".git/refs/heads/agent-workflow/01JR725TASK000000000000000-3.lock"],
+      "registered": ["<root>/gone-outsider", "<root>/mirror-outsider"]
+    }
   },
   "reclaim/sqlite/unreadable-root": {
     "order": ["could not scan worktrees root while reclaiming stale prep state"],

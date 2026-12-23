@@ -577,7 +577,7 @@ describeEachProvider('RFC-725 parity: stale preparation reclaim', (h) => {
   const TASK = '01JR725TASK000000000000000'
   const REPO = '01JR725REPO000000000000000'
 
-  async function seed(input: { appHome: string; mirror: string | null; group?: boolean }) {
+  async function seed(input: { appHome: string; mirror: string | null; group?: string }) {
     await workflowFixture(h.db, {
       id: WF,
       name: 'rfc725 parity',
@@ -602,8 +602,8 @@ describeEachProvider('RFC-725 parity: stale preparation reclaim', (h) => {
       workflowId: WF,
       workflowSnapshot: { $schema_version: 3, nodes: [], edges: [] },
       repoPath: '',
-      cachedRepoId: input.group === true ? null : REPO,
-      repoGroupId: input.group === true ? '01JR725GONEGROUP0000000000' : null,
+      cachedRepoId: input.group === undefined ? REPO : null,
+      repoGroupId: input.group ?? null,
       worktreePath: '',
       baseBranch: 'main',
       branch: '',
@@ -638,7 +638,10 @@ describeEachProvider('RFC-725 parity: stale preparation reclaim', (h) => {
     return { branches, locks: locks.sort(), registered }
   }
 
-  async function reclaim(appHome: string) {
+  async function reclaim(
+    appHome: string,
+    source: Record<string, string> = { kind: 'cached-repo', cachedRepoId: REPO },
+  ) {
     const lines: unknown[] = []
     const outcome = await withScopedLogger(async (logger) => {
       logger.configure({ jsonMode: true, level: 'info' })
@@ -668,7 +671,7 @@ describeEachProvider('RFC-725 parity: stale preparation reclaim', (h) => {
             taskId: TASK,
             workflowId: WF,
             taskName: 'rfc725',
-            source: { kind: 'cached-repo', cachedRepoId: REPO },
+            source,
             workingBranch: null,
             requestedRef: null,
             spaceKind: 'remote',
@@ -730,12 +733,94 @@ describeEachProvider('RFC-725 parity: stale preparation reclaim', (h) => {
     )
   })
 
+  // RFC-294 F61 (plan §4.3): a task on a repository group names no mirror itself; the group's members do.
+  test('a retried preparation of a repository group reclaims in the mirror of every member, and only there', async () => {
+    const root = tempRoot('rc3')
+    const appHome = join(root, 'home')
+    const GROUP = '01JR725GROUP00000000000000'
+    const CHILD = '01JR725CHILD00000000000000'
+    // `twice` is mounted at two paths, `nested` through a child group; `outsider` belongs to no member.
+    const mirrors = {
+      twice: '01JR725TWICE00000000000000',
+      nested: '01JR725NESTED0000000000000',
+      outsider: '01JR725OUTSIDE000000000000',
+    }
+    const pathOf = (name: string) => join(root, `mirror-${name}`)
+    await seed({ appHome, mirror: null, group: GROUP })
+    const { cachedRepos, repoGroups, repoGroupNodes } = tablesOf(h.db)
+    const old = new Date(Date.now() - 10 * 60 * 1_000)
+    for (const [name, id] of Object.entries(mirrors)) {
+      const mirror = pathOf(name)
+      await initRepo(mirror)
+      // The same leftovers in all three: the task's branches, another task's branch, a stale lock, a gone worktree.
+      for (const branch of [TASK, `${TASK}-2`, 'keep-me'])
+        await runGit(mirror, ['branch', `agent-workflow/${branch}`])
+      const lock = join(mirror, '.git', 'refs', 'heads', 'agent-workflow', `${TASK}-3.lock`)
+      writeFileSync(lock, '')
+      utimesSync(lock, old, old)
+      const gone = join(root, `gone-${name}`)
+      await runGit(mirror, ['worktree', 'add', '-q', '-b', 'scratch-wt', gone])
+      rmSync(gone, { recursive: true, force: true })
+      await insertOne(h.db, cachedRepos, {
+        id,
+        urlHash: `rfc725-${name}`,
+        urlRedacted: `https://example.invalid/${name}.git`,
+        localPath: mirror,
+        defaultBranch: 'main',
+        lastFetchedAt: 1,
+        createdAt: 1,
+      })
+    }
+    for (const id of [GROUP, CHILD])
+      await insertOne(h.db, repoGroups, {
+        id,
+        name: id,
+        version: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        schemaVersion: 2,
+      })
+    const directory = { attachmentKind: null, cachedRepoId: null, childGroupId: null }
+    const repository = { attachmentKind: 'repo' as const, childGroupId: null }
+    await h.db.insert(repoGroupNodes).values([
+      { groupId: GROUP, path: '', ...directory },
+      { groupId: GROUP, path: 'one', ...repository, cachedRepoId: mirrors.twice },
+      { groupId: GROUP, path: 'two', ...repository, cachedRepoId: mirrors.twice },
+      {
+        groupId: GROUP,
+        path: 'libs',
+        attachmentKind: 'group',
+        cachedRepoId: null,
+        childGroupId: CHILD,
+      },
+      { groupId: CHILD, path: '', ...directory },
+      { groupId: CHILD, path: 'core', ...repository, cachedRepoId: mirrors.nested },
+    ])
+    mkdirSync(join(appHome, 'worktrees', 'group-slug', TASK, 'one'), { recursive: true })
+    mkdirSync(join(appHome, 'worktrees', 'group-slug', 'other-task'), { recursive: true })
+    const result = await reclaim(appHome, { kind: 'repo-group', repoGroupId: GROUP })
+    // A group whose layout does not resolve is skipped without a word: the recording must not be of that.
+    expect(result.order).toContain('reclaimed a stale prep branch before retry')
+    check(
+      `reclaim/${h.capabilities.provider}/group-members`,
+      {
+        order: result.order,
+        lines: result.lines,
+        worktrees: readdirSync(join(appHome, 'worktrees'), { recursive: true }).map(String).sort(),
+        twice: await mirrorState(pathOf('twice')),
+        nested: await mirrorState(pathOf('nested')),
+        outsider: await mirrorState(pathOf('outsider')),
+      },
+      root,
+    )
+  })
+
   test('an unreadable worktrees root and a vanished group only warn', async () => {
     const root = tempRoot('rc2')
     const appHome = join(root, 'home')
     mkdirSync(appHome, { recursive: true })
     writeFileSync(join(appHome, 'worktrees'), 'not a directory\n')
-    await seed({ appHome, mirror: null, group: true })
+    await seed({ appHome, mirror: null, group: '01JR725GONEGROUP0000000000' })
     const result = await reclaim(appHome)
     check(
       `reclaim/${h.capabilities.provider}/unreadable-root`,

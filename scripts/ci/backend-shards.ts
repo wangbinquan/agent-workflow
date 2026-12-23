@@ -208,6 +208,13 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   // RFC-727: the node run's isolation root decode and the drive's mount / task-root load (they read node-run and task
   // rows) on PostgreSQL on every push; the core shards run the SQLite half.
   'packages/backend/tests/rfc727-isolation-family-references.test.ts',
+  // RFC-294 AC-15 - AC-17 (plan §7.1): a write conflict, a replay and a lost commit acknowledgement behave differently per
+  // engine, and a restart has to be shown on both; the core shards run the SQLite halves.
+  'packages/backend/tests/rfc294-write-conflict-exhaustion.test.ts',
+  'packages/backend/tests/rfc294-review-decision-replay.test.ts',
+  'packages/backend/tests/rfc294-review-decision-unknown-commit.test.ts',
+  'packages/backend/tests/rfc294-delivery-across-restart.test.ts',
+  'packages/backend/tests/rfc294-workspace-prune-takeover.test.ts',
 ] as const)
 
 /**
@@ -245,6 +252,8 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/rfc359-t19h-logical-backup-restore\.test\.ts$/,
   /^packages\/backend\/tests\/rfc370-m0-hosted-postgresql\.integration\.test\.ts$/,
   /^packages\/backend\/tests\/rfc370-m3-hosted-database-restore\.integration\.test\.ts$/,
+  // RFC-294 AC-17: the hosted restore Job killed at six points on real processes (a pure-PostgreSQL gated suite).
+  /^packages\/backend\/tests\/rfc294-hosted-restore-kill-matrix\.integration\.test\.ts$/,
   /^packages\/backend\/tests\/rfc370-v3-hosted-standby-boot\.integration\.test\.ts$/,
   /^packages\/backend\/tests\/rfc370-v3-hosted-write-window\.integration\.test\.ts$/,
   /^packages\/backend\/tests\/rfc374-node-run-seq-migration\.test\.ts$/,

@@ -1419,7 +1419,7 @@ development-automation 的 candidate / delivery / conflict adapter 改用 opaque
   `PortArtifactReadRequest.fallbackWorkspaceRef`，由 collaboration 产出）归 W9-D 第一步（RFC-733）；
 - 托管部署交给 development-automation 与 resource-catalog 的七处 `locate` / `reference` 闭包（`bootstrap/crewstation.ts`、`bootstrap/crewstationMaintenance.ts`，RFC-725 留下）换成 source-control 的位置参与方：归 RFC-733；
 - 消费侧两处直接当路径用：`taskLifecycle.ts:457` 随旧写入副本在 RFC-733 删除，`worktreeFilesRoutes.ts:129` 只按词法比较，允许；
-- 分组成员的镜像回收缺一个对拍场景（RFC-725 design §5）：随 §7.1 的证据补（RFC-294 自己）。
+- 分组成员的镜像回收缺一个对拍场景（RFC-725 design §5）：已补（2026-12-22，`rfc725-source-control-operations-parity`；见 [证据](./acceptance-ac16-ac17-2026-12-22.md) §11）。
 
 ### 4.4 W8（可选）
 
@@ -1684,7 +1684,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 | 次序 | 责任与范围 | 交付与前置 |
 | --- | --- | --- |
 | 1 | 只改测试的收紧（review-2026-12-22 R49、R50、R52～R55） | **已提交（2026-12-22 两次：`5810e190e`，以及守卫共用一份语料的 R50 第二步；记录见表后）**。owner：RFC-294，直接提交、不立 RFC。夜间两条红（RFC-714 的 PostgreSQL 用例、RFC-711 的守卫）、RFC-710 / 711 负对照的内存、引用品牌与 workspace-insight 两个偏窄的守卫、`rfc712` / `rfc713` 的负对照、RFC-715 的两条用例、RFC-698 的运行期断言、RFC-653 的下限 |
-| 2 | AC-16 / AC-17 的证据（R48） | owner：RFC-294，直接提交、不立 RFC：只加用例，对照写进 §7.1；含托管恢复按阶段的进程击杀与分组成员镜像回收的对拍。与其余各项不相交，可穿插 |
+| 2 | AC-16 / AC-17 的证据（R48） | **已提交（2026-12-22）**：逐分句的对照见 [acceptance-ac16-ac17-2026-12-22.md](./acceptance-ac16-ac17-2026-12-22.md)，记录见表后。owner：RFC-294，直接提交、不立 RFC；含托管恢复按阶段的进程击杀与分组成员镜像回收的对拍 |
 | 3 | W4-E8：code-capability 并入 development-automation（RFC-732） | 在 RFC-730 之后（已满足）；与 development-automation 的在制改动逐文件避让 |
 | 4 | W9-D 第一步（RFC-733，§4.6） | 在 RFC-732 之后 |
 | 5 | W9-D 收口（RFC-734，§4.6） | 1～4 与 W4-E5 第二步全部完成之后，含 AC-18 |
@@ -1707,6 +1707,14 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 - **`rfc712`、`rfc713`** 的两类判断抽成函数并喂伪造源码；**RFC-715** 见其 design §9 的补记；**RFC-698** 见 §3 S20；**RFC-653** 的下限 651 → 654。
 - **顺带修了 RFC-712 的一条负对照**（`rfc712-real-provider-switch`，迁移层）：放行时机由“源已冻结”改为“源快照已取”，并让在途工具成为唯一的写者。此前机器忙时写可能赶在快照之前、照常被复制，对照什么也没证明
   （本机 9 次里 4 次因此失败，改动前后的代码都出现）。
+
+第 2 项的记录（2026-12-22）：
+
+- **对照**：每个分句都有用例，两个引擎都过，没有找到与约定不符的生产行为。原来没有用例的分句由新用例补上：六个新文件（`rfc294-write-conflict-exhaustion`、`rfc294-review-decision-replay`、`rfc294-review-decision-unknown-commit`、
+  `rfc294-delivery-across-restart`、`rfc294-workspace-prune-takeover`、`rfc294-hosted-restore-kill-matrix.integration`）与三处补充（`rfc725-source-control-operations-parity`、`rfc723-restore-operation-request`、e2e 的重启用例在重启之后用同一个键重发决定）。
+- **顺带修了四处“失败不留真正的原因”**（先于用例单独提交；都是诊断，业务结果不变）：PostgreSQL 上失败的查询，死信、恢复日志与失败的备份只记下语句；取消任务的失败日志写成 `errorCode=Error`；失败的投递不说是哪个实例；
+  SQLite 自己回滚了事务之后（例如库写满）再发 `ROLLBACK`，原因被换成“no transaction is active”——业务事务与升级的几处手写事务都是。业务事务那一处还收掉没提交成的 `COMMIT` 留下的事务。
+- **仍弱的地方**列在该文 §9，不当作已覆盖。
 
 <details>
 <summary>完整依赖图与历次排期依据</summary>
@@ -1891,16 +1899,23 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 
 它完成之前 AC-16、AC-17 不勾。
 
+2026-12-22 补齐：逐分句的“场景 → 用例 → 基线 → 引擎 → 注入 → 断言”、RFC-716 / 718 / 723 的结论与仍弱的地方见 [acceptance-ac16-ac17-2026-12-22.md](./acceptance-ac16-ac17-2026-12-22.md)（单独成文，本节只留场景与结论）：
+
+| 场景 | 结论 |
+| --- | --- |
+| 物理资源（W5 的一半） | 有证据；两个实例共用一个目标时，由库里的认领决定谁能落戳 |
+| 回滚与重放 | 有证据；评审决定在三个写点各真实冲突一次，结果与没有受扰的逐行相同；取消与评审决定重试耗尽时没有结果、没有通知 |
+| 提交结果未知 | 有证据；同一个键取回原回执，真实守护进程被杀之后也是；读不出记录时不说成败 |
+| 提交后中断 | 有证据；消费生效后、确认前被杀，重新投递不重复业务效果 |
+| 死信与恢复 | 有证据；重启不动死信，两个同时的重试一成一败，后继等前序 |
+| 外部动作 | 六个分支都有证据；资源应用没有真的杀进程（该文 §9） |
+| 物理恢复与诊断 | 有证据；托管恢复在六处被杀，重跑同一条命令都完成 |
+
 共用业务用例在真实 SQLite 和 PostgreSQL 上比较最终可观察结果。针对可重试入口分别制造写争用或可重试事务冲突，
 保留 PostgreSQL 普通事务在会话层不自动重试的对照。共用行为另用可控回放验证首次尝试已执行到目标写点，不能仅证明开始事务前发生过等待。
 涉及部署差异时按实际支持的 profile 验证，不适用项附能力依据。日志与测试桩均不能单独证明持久恢复。
 
-现有测试入口包括 [澄清双应用](../../packages/backend/tests/rfc697-clarify-followup-two-applications.test.ts)、
-[切库回源判定](../../packages/backend/tests/rfc349-database-migration-runner.test.ts)、
-[终态人工门重放](../../packages/backend/tests/transaction-replay-accumulation.test.ts)、
-[提交后队列](../../packages/backend/tests/rfc633-after-commit-queue.test.ts)、
-[双库投递状态](../../packages/backend/tests/rfc359-w7-committed-events-conformance.test.ts) 和
-[死信重试](../../packages/backend/tests/rfc341-committed-event-store.test.ts)。这些用例分别提供局部证据，不代表上表已验收。
+AC-15 的用例见各后继的 design（S20 七族 §8、RFC-711～714），AC-16 与 AC-17 的用例见上面的证据文件。
 
 ## 8. 全计划完成判据
 

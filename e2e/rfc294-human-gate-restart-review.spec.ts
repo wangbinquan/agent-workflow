@@ -100,18 +100,19 @@ test('clarify and review continuations recover when SIGKILL lands after commit b
       },
     })
     const review = await pendingReview(daemonB, taskId)
-    const approveRequest = observeInterruptedRequest(
-      fetch(`${daemonB.baseUrl}/api/reviews/${review.nodeRunId}/decision`, {
+    const approve = (daemon: DaemonHandle) =>
+      fetch(`${daemon.baseUrl}/api/reviews/${review.nodeRunId}/decision`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${daemonB.token}`,
+          Authorization: `Bearer ${daemon.token}`,
           'Content-Type': 'application/json',
           'Idempotency-Key': 'rfc333-e2e-review-commit-wake',
         },
         body: JSON.stringify({ decision: 'approved', reviewIteration: review.reviewIteration }),
-      }),
-    )
-    expect(await waitForDecisionCommitBarrier(barrierDir, 'review')).toMatchObject({ taskId })
+      })
+    const approveRequest = observeInterruptedRequest(approve(daemonB))
+    const committed = await waitForDecisionCommitBarrier(barrierDir, 'review')
+    expect(committed).toMatchObject({ taskId })
     await daemonB.killChild('SIGKILL')
     daemonB = undefined
     expect(await approveRequest).toBe('error')
@@ -120,6 +121,13 @@ test('clarify and review continuations recover when SIGKILL lands after commit b
       home,
       stubMode: 'clarify',
       extraEnv: { CLARIFY_STUB_STATE: stubState, AW_E2E_OS_CADENCE_MS: '150' },
+    })
+    // RFC-294 AC-16: the caller never heard of the commit, so it sends the same decision again. It gets the receipt of
+    // the decision on record, not a second decision.
+    const repeated = await approve(daemonC)
+    expectOk(repeated, 'send the committed review decision again')
+    expect((await repeated.json()) as { receipt: unknown }).toMatchObject({
+      receipt: { operationId: committed.operationId, replayed: true },
     })
     await waitForTaskStatus(daemonC, taskId, 'done')
     const runsResponse = await fetch(`${daemonC.baseUrl}/api/tasks/${taskId}/node-runs`, {
