@@ -5,7 +5,7 @@
 // application remains the only owner of deriveReadiness and repair actions.
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { eq, inArray } from 'drizzle-orm'
+import { asc, eq, inArray } from 'drizzle-orm'
 
 import type { CapabilityAgentExistence } from '../../application/ports/code-history/existingResources'
 import type { CodeHistoryCodeHostPorts } from '../../application/ports/code-history/repoEndpointRead'
@@ -50,6 +50,7 @@ export function createCapabilityMatrixRead(
         })
         .from(repoCapabilityConfig)
         .where(eq(repoCapabilityConfig.repoId, repoId))
+        .orderBy(asc(repoCapabilityConfig.capability))
       if (cells.length === 0) return []
 
       const endpoint = await resolveRepoEndpoint(codeHost.endpoints, repoId)

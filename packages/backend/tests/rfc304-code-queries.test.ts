@@ -152,6 +152,19 @@ describeEachProvider('RFC-304 — the capability matrix a page renders', (harnes
     }
   })
 
+  // Both engines read the cells through the unique index on (repository, capability), so they came in this order before
+  // the query asked for it; the ORDER BY makes that the contract instead of the planner's choice.
+  test('the cells are in capability order and an edit does not move one', async () => {
+    const seed = async (capability: string, enabled: boolean) =>
+      seedCapabilityCell(db, { repoId: REPO, capability, templateId: null, enabled, now: NOW })
+    for (const capability of ['mr-review', 'ci-fix', 'mr-comment-fix']) await seed(capability, true)
+    const capabilities = async () =>
+      (await createCodeMatrixQuery(db).forRepo(REPO)).map((cell) => cell.capability)
+    expect(await capabilities()).toEqual(['ci-fix', 'mr-comment-fix', 'mr-review'])
+    await seed('ci-fix', false)
+    expect(await capabilities()).toEqual(['ci-fix', 'mr-comment-fix', 'mr-review'])
+  })
+
   test('another repository’s cells are not returned', async () => {
     await seedCapabilityCell(db, {
       repoId: REPO,

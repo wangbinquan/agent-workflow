@@ -25,6 +25,7 @@ import { composeCapabilityTemplateOperations } from '../src/modules/development-
 
 import type { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
 import type { Actor } from './helpers/auth/actor'
 import { createCapabilityTemplatePersistence } from '../src/modules/development-automation/infrastructure/capability-templates/capabilityTemplatePersistence'
 import {
@@ -357,6 +358,22 @@ describeEachProvider(
     let db: PersistenceDb
     beforeEach(() => {
       db = harness.db
+    })
+
+    // Without an ORDER BY the list follows the table: SQLite answers in insertion order, PostgreSQL moves an edited row
+    // to the end. The other resource lists are in name order (`catalogQuery.ts`), and so is this one.
+    test('the list is in name order and an edit does not move a row', async () => {
+      for (const [index, name] of ['charlie', 'alpha', 'bravo'].entries())
+        await createTemplate(db, { ...PLAIN_INPUT, name }, AUTHOR, NOW + index)
+      const names = async () =>
+        (await templateOperations(db).list(AUTHOR)).map((template) => template.name)
+      expect(await names()).toEqual(['alpha', 'bravo', 'charlie'])
+      const { capabilityTemplates } = tablesOf(db)
+      await db
+        .update(capabilityTemplates)
+        .set({ description: 'edited' })
+        .where(eq(capabilityTemplates.name, 'alpha'))
+      expect(await names()).toEqual(['alpha', 'bravo', 'charlie'])
     })
 
     test('two OWNERS may each have one of the same name', async () => {

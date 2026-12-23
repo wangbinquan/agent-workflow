@@ -2,7 +2,7 @@
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
@@ -33,7 +33,11 @@ export function createCapabilityTemplatePersistence(
   return {
     async list() {
       const { capabilityTemplates } = tablesOf(db)
-      return (await db.select().from(capabilityTemplates)).map(record)
+      const rows = await db
+        .select()
+        .from(capabilityTemplates)
+        .orderBy(asc(capabilityTemplates.name), asc(capabilityTemplates.id))
+      return rows.map(record)
     },
     async load(id) {
       const { capabilityTemplates } = tablesOf(db)
