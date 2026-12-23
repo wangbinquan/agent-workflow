@@ -1,6 +1,6 @@
 # RFC-730 workspace-insight 的快照参与方与叙述运行端口（RFC-294 W4-E5 第一步）
 
-- **状态**：In Progress（2026-12-20，设计门之后；同日 Draft）。依据：只读 subagent 的调研（HEAD `9fb911a36`，Q1～Q5，`file:line` 逐条）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
+- **状态**：Done（2026-12-22，实现 `0d3d1c834`，CI 除依赖审计门报无关的新公告外全过，design §8；2026-12-20 Draft、设计门）。依据：只读 subagent 的调研（HEAD `9fb911a36`，Q1～Q5，`file:line` 逐条）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   本 RFC 只动架构（参与方、端口、依赖方向），按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。W4-E5 的第二步（持久、幂等、可取消的叙述作业）
   改变用户可见的行为，等用户回答产品问题后另立 RFC-731。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-20 通过（无 blocking，应改已折入 design §0～§4，记录见 design §5）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan 的 W4-E5（design §3.4：workspace-insight “消费 task / source-control / runtime 的不可变快照 participant”，
