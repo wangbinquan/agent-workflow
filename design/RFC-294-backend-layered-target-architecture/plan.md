@@ -1325,7 +1325,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   合同——幂等的叙述生成与取消（现为进程内单飞）、只消费 task / source-control / runtime 的不可变快照 participant；生产切换与
   source-control 快照一起完成。
   2026-12-04 对账：未开工，叙述生成仍是按任务的进程内去重（`modules/workspace-insight/application/changeNarrative.ts:62-66`、`:345-374`）。
-  2026-12-20：拆两步——第一步 [RFC-730](../RFC-730-workspace-insight-snapshot-participants/proposal.md)（Done，`0d3d1c834`：快照参与方与叙述运行参与方，只动架构）；第二步 RFC-731（持久、幂等、可取消的叙述作业）涉及用户可见的产品选择，等用户回答后另立。
+  2026-12-20：拆两步——第一步 [RFC-730](../RFC-730-workspace-insight-snapshot-participants/proposal.md)（Done，`0d3d1c834`：快照参与方与叙述运行参与方，只动架构）；第二步 [RFC-731](../RFC-731-change-narrative-record/proposal.md)（持久、幂等、可取消的叙述记录）2026-12-23 起草，用户可见的七条行为等用户确认。
 - **E8 development-automation**（2026-11-04 入站绑定部分由 [RFC-439](../RFC-439-code-capability-inbound-bindings/proposal.md)
   Done，`ce164ed44`：两个 HTTP 绑定归入兼容岛自己的 `inbound/http`；整体吸收仍开放）：把 26 成员可选袋拆为按用例、非可选的 required 端口与 exact provider adapter；
   `services/developmentDeliveryDeps.ts` 迁为 integration 的 provider adapter；mission / config / activity 路由只调 public；
@@ -1707,7 +1707,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 | 5 | W9-D 的结构一半（[RFC-734](../RFC-734-entry-layer-and-task-rules/proposal.md)，§4.6） | 4 已落地；2026-12-23 立项，待设计门 |
 | 6 | W9-D 的清理一半（RFC-735，§4.6） | 5 落地之后 |
 | 7 | W9-D 收口（§4.6） | 1～6 与 W4-E5 第二步全部完成之后，含 AC-18 |
-| 等用户 | W4-E5 第二步：持久、可取消的叙述作业（RFC-731） | 用户可见的产品选择；不挡 1～4。第 5 项要求它完成，或由用户裁定移出必选范围 |
+| 等用户 | W4-E5 第二步：持久、可取消的叙述记录（[RFC-731](../RFC-731-change-narrative-record/proposal.md)） | 2026-12-23 草案已写好，等用户确认它的 proposal §4；不挡 1～6。第 7 项要求它完成，或由用户裁定移出必选范围 |
 | 不归本线 | 发布升级夜跑在 Windows 上恒为浅克隆（RFC-705 的 `69b8b871a`） | 待用户指定谁来修。分片 2/4 的估算与并发上限不必再动：R50 第二步之后，两个语料单元合计峰值由 14～16 GB 降到 7～8 GB（见表后） |
 
 第 1 项的记录（2026-12-22）：
@@ -1956,7 +1956,7 @@ AC-15 的用例见各后继的 design（S20 七族 §8、RFC-711～714），AC-1
 - [x] S21 业务规则归位（2026-12-18：RFC-719、RFC-720 Done；余项按 §3 S21 的“余项与 owner”交 W9-C2 与 run-observability）；
 - [x] W9-E（2026-12-18，RFC-715～718）、W9-C2（2026-12-18，RFC-721～723）、W5（2026-12-20，RFC-724～729）按退出门完成（2026-12-22 对账复核成立；W5 的余项见 §4.3）；
 - [x] W4-E8（2026-12-23，RFC-732）；
-- [ ] W4-E5 第二步（RFC-731，等用户的产品回答）完成，再完成 W9-D 最终收口（RFC-733～735 与 §4.6 的核对）。W8 仍为另行批准的可选能力；
+- [ ] W4-E5 第二步（RFC-731，草案等用户确认）完成，再完成 W9-D 最终收口（RFC-733～735 与 §4.6 的核对）。W8 仍为另行批准的可选能力；
 - [ ] design §14 的终局判据全部成立（含 2026-11-09 新增的 5 条）；
 - [x] AC-15～AC-17 的 §7.1 场景逐项有证据，未覆盖的失败分支明确留作缺口（2026-12-23：AC-15 见各后继的 design，AC-16、AC-17 见 [acceptance-ac16-ac17-2026-12-22.md](./acceptance-ac16-ac17-2026-12-22.md)，仍弱的地方在该文 §9）；
 - [ ] 在途 task、历史行、API / MCP / WS 兼容与完整 E2E 有证据；
