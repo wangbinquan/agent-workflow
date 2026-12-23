@@ -319,6 +319,8 @@ describe('RFC-317 T26 —— R1 正反 fixture', () => {
       '@/modules/task-execution/composition',
       '@/modules/task-execution/domain/model',
       '@/modules/task-execution/infrastructure/store',
+      // RFC-733: a file under public/ that is no exact entry. RFC-331's allowance for this one outlived the file.
+      '@/modules/task-execution/public/topology',
     ]) {
       const unit = fixtureUnit(
         'packages/backend/src/services/probe.ts',

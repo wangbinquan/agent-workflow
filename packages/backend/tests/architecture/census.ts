@@ -48,12 +48,6 @@ export const PUBLIC_ENTRYPOINTS = [
   'types',
 ] as const
 
-/** RFC-331 DEV-1: one context-local compatibility surface, removed in W2-B/D. */
-export const TEMPORARY_PUBLIC_COMPATIBILITY_ENTRYPOINTS: ReadonlyMap<
-  string,
-  ReadonlySet<string>
-> = new Map([['task-execution', new Set(['topology'])]] as const)
-
 /**
  * RFC-733 (RFC-294 design §2): everything directly under `packages/backend/src/`. A folder or file added here is a new
  * layer of the target tree, which needs an RFC; the horizontal folders (`services/`, `routes/`, `db/`, `config/`…) are gone.
@@ -632,17 +626,6 @@ function isExactPublicEntry(rest: string): boolean {
   return (PUBLIC_ENTRYPOINTS as readonly string[]).includes(entry)
 }
 
-function isAcceptedInboundPublicEntry(location: ModuleLocation): boolean {
-  if (isExactPublicEntry(location.rest)) return true
-  const parts = location.rest.split('/')
-  if (parts.length !== 2 || parts[0] !== 'public') return false
-  return (
-    TEMPORARY_PUBLIC_COMPATIBILITY_ENTRYPOINTS.get(location.context)?.has(
-      withoutTsExtension(parts[1] ?? ''),
-    ) === true
-  )
-}
-
 function isCompositionEntry(rest: string): boolean {
   return rest === 'composition' || rest.startsWith('composition/')
 }
@@ -682,7 +665,7 @@ export function inboundBoundaryEdges(units: readonly SourceUnit[]): BoundaryEdge
       }
       const target = targetModule(edge)
       if (target === null) continue
-      if (isAcceptedInboundPublicEntry(target)) continue
+      if (isExactPublicEntry(target.rest)) continue
       if (isCompositionEntry(target.rest) && bootstrap.has(unit.path)) continue
       out.push({
         rule: 'R1-inbound-module-internals',

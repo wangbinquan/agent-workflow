@@ -210,7 +210,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc317-module-boundary.test.ts",
       "id": "rfc317-module-boundary",
-      "lines": 566,
+      "lines": 568,
       "mechanism": "ast",
       "minCorpusFiles": 500,
       "negativeFixture": true,
