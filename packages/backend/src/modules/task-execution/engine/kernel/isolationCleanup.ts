@@ -2,7 +2,6 @@
 import { isolationCleanupRequest } from './isolationEffectRequest'
 import type { IsoHandle, DiscardLock } from '../../application/ports/isolationHandle'
 import type { IsolationCleanupBinding, Logger } from '../../application/ports/executionKernel'
-import { sha256Hex } from '@/platform/contracts/hash'
 
 export async function discardNodeIso(
   binding: IsolationCleanupBinding,
@@ -22,10 +21,10 @@ export async function discardNodeIso(
     stableActionOrdinal: 'isolation-cleanup',
     candidateId: 'node-isolation-discard',
     request: isolationCleanupRequest(handle.dbNodeRunId, handle.nodeRunId, handle.repos),
-    resourceKeys: [
-      `isolation:${handle.taskId}:${handle.nodeRunId}`,
-      ...handle.repos.map((repo) => `workspace:${sha256Hex(repo.canonWorktreePath)}`),
-    ],
+    // The run's own isolation only. Submodule anchors are handed over under the task's write lock, taken while this
+    // fence is held, and whoever has that lock — creating or merging — waits for the fence of the canonical worktree:
+    // claiming that worktree here as well made the two wait for each other for ever.
+    resourceKeys: [`isolation:${handle.taskId}:${handle.nodeRunId}`],
   })
   await effect?.beforeAct()
   let partialFailures = 0

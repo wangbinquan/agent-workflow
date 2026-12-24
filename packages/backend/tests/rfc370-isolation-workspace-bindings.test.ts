@@ -1170,6 +1170,57 @@ describeEachProvider('RFC-370 complete isolation scope in real Task mechanics', 
     TIMEOUT,
   )
 
+  // Until 2026-12 a removal claimed the canonical worktree and then waited for the task's write lock, under which it
+  // hands the anchors of submodules over, while whoever created or merged had that lock and waited for the claim. With
+  // submodules and nodes in parallel, a task whose context has a local database then stood still for ever.
+  test(
+    'a removal that waits for the write lock does not hold up the creation that has it',
+    async () => {
+      const f = await fixture(harness.db)
+      try {
+        await runWithTaskExecutionContext(f.context, async () => {
+          const ended = await create(f, await f.row('ended'))
+          const next = await f.row('next')
+          const locked = Promise.withResolvers<void>()
+          const queued = Promise.withResolvers<void>()
+          f.store.before = async (call) => {
+            if (call.method === 'chooseGeneration') {
+              locked.resolve()
+              await queued.promise
+            }
+            if (call.method === 'discard') {
+              const turn = f.state.writeSem.run(async () => {})
+              queued.resolve()
+              await turn
+            }
+          }
+          const creating = create(f, next)
+          await locked.promise
+          const removing = discardNodeIso(
+            bindIsolationCleanup(),
+            ended,
+            f.state.log,
+            f.state.writeSem,
+          )
+          const both = Promise.all([creating, removing]).then(() => 'both went on')
+          expect(await Promise.race([both, Bun.sleep(10_000).then(() => 'they stand still')])).toBe(
+            'both went on',
+          )
+          expect(
+            (await f.ledger()).map((effect) => `${effect.kind} ${effect.state}`).sort(),
+          ).toEqual([
+            'isolation-create succeeded',
+            'isolation-create succeeded',
+            'workspace-cleanup succeeded',
+          ])
+        })
+      } finally {
+        f.reset()
+      }
+    },
+    TIMEOUT,
+  )
+
   // RFC-370 (2026-10-17 hosted acceptance): a handoff — like a daemon crash —
   // can stop a merge-back after the run went `done` but before its final
   // snapshot pinned the node tree. The kept workspace still holds the run's

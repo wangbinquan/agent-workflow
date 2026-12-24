@@ -24,13 +24,14 @@ export function bindIsolationKernel(
   }
 }
 
-/** Preserve SQLite compatibility-context participation, including lazy lookup after passthrough. */
+/** Only a context that carries its database handle leaves a cleanup receipt; it is looked up after the passthrough check. */
 export function bindIsolationCleanup(): IsolationCleanupBinding {
   return {
     discardIsolatedWorkspace,
     cleanupEffectFactory(taskId) {
-      // Hosted contexts intentionally do not acquire a cleanup receipt before the write window:
-      // that would invert the merge/create window -> fence order (RFC-370 acceptance).
+      // RFC-370's acceptance kept hosted contexts from claiming anything here: the claim then named the canonical
+      // worktree and turned the lock -> claim order of creating and merging around. It names the run's own isolation
+      // now (isolationCleanup.ts), for every context that leaves a receipt.
       const context = currentTaskExecutionContext(taskId)
       return context === undefined
         ? undefined
