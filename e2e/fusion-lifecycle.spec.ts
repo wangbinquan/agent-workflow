@@ -32,6 +32,7 @@
 //   modules/memory/infrastructure/memoryInjectionReadStore.ts
 //     每个 scope（含全局）的注入只取 status='approved'
 //   modules/knowledge-evolution/inbound/http/fusionRoutes.ts  POST /api/fusions/:id/approve
+//   modules/knowledge-evolution/inbound/http/skillProvenanceRoutes.ts  GET /api/skills/:id/provenance
 
 import { expect, test, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -340,4 +341,16 @@ test('INTENT-54 / MEM-X1 / MEM-50: 批准后技能版本 +1，被吸收的记忆
     '被吸收的记忆仍在注入 ⇒ 同一条知识既在技能正文里又在每次 prompt 里，' +
       '两份内容此后各自演化，冲突时模型看到自相矛盾的上下文',
   ).toEqual([SKIPPED_TITLE])
+
+  // 技能自己的历史页说得出新版本吸收了什么：只有被吸收的那条，跳过的不在里面。
+  await openApp(page, `/skills/${skillId}`)
+  await page.getByTestId('skill-tab-history').click()
+  const history = page.getByTestId('skill-panel-history')
+  await history
+    .getByRole('button', { name: `Show what v${after.contentVersion} absorbed`, exact: true })
+    .click()
+  await expect(
+    history.getByRole('listitem'),
+    '历史页说不出这一版从哪来 ⇒ 正文变了，却查不到是哪条记忆改的',
+  ).toHaveText([new RegExp(KEPT_TITLE)])
 })
