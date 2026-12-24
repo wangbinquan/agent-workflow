@@ -14,7 +14,6 @@ function gateModuleLocation(path: string): { context: string; rest: string } | n
 export const BACKEND_PREFIX = 'packages/backend/src/'
 export const ARCHITECTURE_FILES = [
   'commons-manifest.json',
-  'commons-debt.json',
   'guard-manifest.json',
   'counts.json',
   'e2e-capability-ledger.json',

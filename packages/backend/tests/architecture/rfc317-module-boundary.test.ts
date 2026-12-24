@@ -1,31 +1,20 @@
-// RFC-395 II-a A3: resolveNodeActivation now uses the run-selection port; retire its freshness edge.
-// RFC-395 II-pre：改接生产启动 / 读取路径，保留原断言意图。
 // RFC-317 T22–T24 / T26 —— 模块边界三条规则（R1 inbound / R2 outbound / R3 模块形状）。
 //
-// 为什么要有这三条
-// ----------------
 // RFC-294 定的目标架构里，跨 bounded context 只允许走 exact
-// `public/{commands,queries,participants,events,operations,types}` 合同，模块内部与 composition
-// 入口对外不可见。这个约束此前**只写在设计文档里**——没有任何机器在数它，于是：
+// `public/{commands,queries,participants,events,operations,types}` 合同，模块内部与 composition 入口对外不可见：
 //
-//   - **R1（inbound）**：legacy 层（`services/` `routes/` `ws/` `auth/`）直接 import 模块
-//     内部或 composition 的边，实测 **94 条**。每一条都等价于把模块的装配面 / 内部结构
-//     摊给了调用方，模块此后无法独立演进。
-//   - **R2（outbound）**：模块内部反向 import legacy 层的边，实测 **22 条**，全部在
-//     `application` 层。方向和 R1 相反，危害相同：模块声称自己是 bounded context，
-//     实际仍长在旧的横向平铺层上。
-//   - **R3（模块形状）**：目录形状（顶层只允许固定几类、public 必须是 exact 入口）没人守，
-//     于是「多一个顶层目录」「public 下多一个非 exact 文件」都能悄悄进来。
+//   - **R1（inbound）**：模块之外的文件 import 模块内部或 composition 的边。每一条都等价于把模块的装配面 / 内部结构摊给了
+//     调用方，模块此后无法独立演进。立规则那天有 94 条。
+//   - **R2（outbound）**：模块的内层反向 import 传输层与旧的横向层的边。模块声称自己是 bounded context，实际仍长在平铺层上。
+//     立规则那天有 22 条。
+//   - **R3（模块形状）**：目录形状（顶层只允许固定几类、public 必须是 exact 入口）。
 //
-// 判据形态：**逐条精确相等**（`toEqual`），不是 `<=`。
-// 新增一条边 ⇒ 红（要么改对，要么带 why + removeAfterWave 入账）；
-// **销账一条边不改账本 ⇒ 也红**——收敛必须留下记录，否则差额会变成下一个人的免费槽位
-// （RFC-317 T18 在 rfc217 G5 上实测漏过 3 个）。
+// 两类边都已清零（RFC-465、RFC-492），所以 R1 / R2 直接不许有；从前逐条登记它们的 `architecture/commons-debt.json` 随之退役。
 //
-// 采数走 `census.ts` 的单一实现，与生成 `commons-debt.json` 的是同一份代码。
+// 采数走 `census.ts` 的单一实现。
 
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -42,99 +31,38 @@ import {
   outboundBoundaryEdges,
   sourceUnit,
   targetModule,
+  type BoundaryEdge,
   type SourceUnit,
 } from './census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
 
-interface DebtEntry {
-  readonly rule: string
-  readonly from: string
-  readonly specifier: string
-  readonly edgeKind: string
-  readonly syntax: string
-  readonly why: string
-  readonly removeAfterWave: string
-}
-
-const DEBT = JSON.parse(
-  readFileSync(resolve(REPO_ROOT, 'architecture', 'commons-debt.json'), 'utf8'),
-) as {
-  readonly entries: readonly DebtEntry[]
-}
-
 const UNITS = backendUnits(REPO_ROOT)
 const INBOUND = inboundBoundaryEdges(UNITS)
 const OUTBOUND = outboundBoundaryEdges(UNITS)
 
-/**
- * 唯一标识一条边：起点文件 + 说明符 + 值/类型 + 语法形态。
- *
- * 参数刻意用**结构化的宽类型**而不是 `Pick<BoundaryEdge, …>`：它同时要吃实测出来的
- * `BoundaryEdge`（`edgeKind` 是窄联合）和账本里读出来的 `DebtEntry`（JSON 解出来是
- * `string`）。用窄联合会让账本那一侧编译不过——而 `bun test` 不做类型检查，这个错
- * 只有 `tsc` 抓得到（本批实测：用例全绿、门禁 typecheck 红）。
- */
-const edgeKey = (edge: {
-  readonly from: string
-  readonly specifier: string
-  readonly edgeKind: string
-  readonly syntax: string
-}): string => `${edge.from} -> ${edge.specifier} [${edge.edgeKind}:${edge.syntax}]`
-
-const ledgerKeys = (rule: string): string[] =>
-  DEBT.entries
-    .filter((entry) => entry.rule === rule)
-    .map((entry) => edgeKey(entry))
-    .sort()
+/** One line per edge: from where, through which specifier, as a type or a value, in which syntax. */
+const edgeLine = (edge: BoundaryEdge): string =>
+  `${edge.from} -> ${edge.specifier} [${edge.edgeKind}:${edge.syntax}]`
 
 describe('RFC-317 T22 —— R1：legacy 层不得 import 模块内部 / composition', () => {
   test('语料非空：backend 源码单元确实扫到了（扫成空时本 describe 零预言力）', () => {
     expect(UNITS.length).toBeGreaterThanOrEqual(500)
   })
 
-  test('inbound 越界边与债务账本**逐条相等**（新增红、销账不改账本也红）', () => {
+  test('没有一条 inbound 越界边', () => {
     expect(
-      INBOUND.map(edgeKey).sort(),
-      'legacy 层指向模块内部 / composition 的边发生了变化。' +
-        '**多**了：要么改走 exact public 合同，要么带 why + removeAfterWave 进 commons-debt.json；' +
-        '**少**了：债还掉了，把账本那条一并删除——不删的话差额会变成下一个人的免费槽位',
-    ).toEqual(ledgerKeys('R1-inbound-module-internals'))
-  })
-
-  test('每条 R1 债务都写清了 why 与**具名**清偿波次', () => {
-    const bad = DEBT.entries
-      .filter((entry) => entry.rule === 'R1-inbound-module-internals')
-      .filter(
-        (entry) =>
-          entry.why.trim().length < 20 ||
-          entry.removeAfterWave.trim().length < 6 ||
-          !/RFC-\d{3}|W\d/.test(entry.removeAfterWave),
-      )
-      .map((entry) => edgeKey(entry))
-    expect(bad, 'removeAfterWave 必须点名具体 RFC / 波次，不接受「以后再说」').toEqual([])
+      INBOUND.map(edgeLine),
+      'legacy 层取了模块内部 / composition：改走那个模块的 exact public 合同',
+    ).toEqual([])
   })
 })
 
 describe('RFC-317 T23 —— R2：模块内部不得反向 import legacy 层', () => {
-  test('outbound 越界边与债务账本**逐条相等**', () => {
+  test('没有一条 outbound 越界边', () => {
     expect(
-      OUTBOUND.map(edgeKey).sort(),
-      '模块反向依赖 legacy 层的边发生了变化。方向与 R1 相反，危害相同：' +
-        '模块声称自己是 bounded context，实际仍长在旧的横向平铺层上',
-    ).toEqual(ledgerKeys('R2-outbound-module-to-legacy'))
-  })
-
-  // RFC-465 (RFC-294 W9-D) retired the last R2 edge, so the measured layer set is empty; what this locks is that no
-  // R2 debt ever sits outside the application layer (the equality test above keeps the edge set itself at the ledger).
-  test('R2 债务**全部**落在 application 层（B0 实测口径；换层说明形态变了，要重新审）', () => {
-    const outside = [...new Set(OUTBOUND.map((edge) => edge.layer))]
-      .filter((layer) => layer !== 'application')
-      .sort()
-    expect(
-      outside,
-      'B0 采数时 22 条 outbound 债务全在 application 层。出现别的层意味着' +
-        'domain / engine 也开始反向依赖 legacy——那比 application 严重得多，必须单独审',
+      OUTBOUND.map(edgeLine),
+      '模块反过来取了 legacy 层：由装配传进来，或把那段代码搬进模块',
     ).toEqual([])
   })
 })

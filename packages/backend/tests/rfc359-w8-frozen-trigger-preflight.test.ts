@@ -4,8 +4,7 @@
 //
 // `assertFrozenTaskTriggerPreflight` 此前在仓里有**两份逐字相同**的文件私有副本，两条 provider
 // 路由路径各揣一份，差别只有 `db` 的类型标注。W8 把它们合成
-// `modules/task-execution/infrastructure/frozenTaskTriggerPreflight.ts` 的一份；合一前后的落位
-// 与代价记在 `architecture/commons-debt.json` 的对应条目里。RFC-694：判据与 422 迁入 application
+// `modules/task-execution/infrastructure/frozenTaskTriggerPreflight.ts` 的一份。RFC-694：判据与 422 迁入 application
 // （`application/taskRoutes/taskRouteGates.ts`），那一行读是命令读端口的 `frozenTrigger`（根句柄）——
 // 这里经生产的命令存储驱动它，语义与语句预算不变。
 //

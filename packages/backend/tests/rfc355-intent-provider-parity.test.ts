@@ -154,7 +154,6 @@ describe('RFC-355 T1 —— 纯判据不许被抄成两份', () => {
 describe('RFC-355 T6 —— intent 深取 resource-catalog 内部实现的账本（只准缩，不准涨）', () => {
   // T6 之前这里是「必须为空」的断言，于是它在 T6 落地前一直红——**而红的主干是全员的**。
   // 改成账本逐条相等：**新增一条立刻红**（压力一点没丢），T6 逐条销账时把对应行删掉即可。
-  // 形态与仓里既有的 exact-debt 账本一致（`architecture/commons-debt.json` 等）。
   //
   // 这些边全部是 RFC-317 R2 禁止的跨 context 内部 import：intent 的 apply 直接取
   // resource-catalog 的技能文件机制（路径解析 / 内容哈希 / 文件发布 / 版本提交 / boot 校验）。

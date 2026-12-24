@@ -95,6 +95,9 @@ L1  边界规则              R1..R12（AST / dep-graph / 类型层 / 源码文�
 
 ### 3.2 `architecture/commons-debt.json` —— 精确债务账本
 
+> **2026-12-23 退役**：R1 / R2 的边由 RFC-465、RFC-492 清零，规则改为直接不许有；79 条 P3 逐条复核，结论在
+> [`review-2026-12-23.md`](./review-2026-12-23.md)。以下是当时的设计。
+
 承载 R1/R2/R3 的存量边与 79 条 P3。schema 直接采用 RFC-294 W0-R 规定的 exact exception schema：
 
 ```jsonc

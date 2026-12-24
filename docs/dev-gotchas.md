@@ -84,11 +84,13 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
 - 要按模块分派的 platform 机制（例如维护作业）：处理器放回 owner 模块，bootstrap 只装「键 → 处理器」表，platform 只按键调用。
 - 不算修好的做法：改走 `@/services/*` 的 `export *` facade（门不数 `services/`，依赖还在——RFC-399 实测经 `services/` 绕行的
   越界 context 对仍有 18 对）、写一份同形的本地类型、在原位置留转导出、把 import 改成 `import type` 却仍在用对方的值。
-- 模块文件搬家或改依赖时，RFC-317 的 R1 / R2 精确账本（`architecture/commons-debt.json`）、`architecture/guard-manifest.json`、
-  RFC-395 横向表引用债务（`tests/fixtures/rfc395-horizontal-table-ownership-debt.json`）与 `rfc294-review-offered-edge-dag` 的例外
-  清单都按文件路径钉死，要同批改；原来藏在 platform / composition 里的 `services/` 依赖搬进模块 `application/` 后会在 R2 里现形，
-  优先改成由 bootstrap 注入，不要加账本。同一文件里 `registeredFindings` 的锚点（RFC-317 的 P3 登记）没有用例校验，搬走锚定的代码后
-  要自己改指（RFC-488 全仓扫描查出 RT-13 的两个锚点早已指向一个 8 行的转出文件）。
+- 模块文件搬家或改依赖时，`architecture/guard-manifest.json`、`architecture/commons-manifest.json`、RFC-395 横向表引用债务
+  （`tests/fixtures/rfc395-horizontal-table-ownership-debt.json`）与 `rfc294-review-offered-edge-dag` 的例外清单都按文件路径钉死，要同批
+  改。RFC-317 的 R1 / R2（模块之外取模块内部、模块内层取旧的横向层）已经清零且没有账本可加：原来藏在 platform / composition 里的依赖
+  搬进模块 `application/` 后会在 R2 里现形，改成由 bootstrap 注入。
+- **不要给“以后再清”的发现建带 `文件:行号` 锚点的账本**（2026-12-23 退役 `commons-debt.json` 时量到）：RFC-317 把 79 条小问题这样
+  登记了四个月，没有任何用例校验锚点与内容，结果 431 个锚点里 152 个指向已不存在的文件、9 条早已消失还写着没修、3 条从来就不成立。
+  要么当时修掉，要么写成一段带日期的复核（位置写 `文件#符号`），用到时重新核对。
 - 账本按 ratchet 清零时，先查钉「剩余债务落在哪」的用例：形如 `expect(layers).toEqual(['application'])` 的断言把「债务非空」也一并钉了，
   销掉最后一条当场就红（2026-11-07 RFC-465 把 `R2` 清零时 `rfc317-module-boundary` 实撞，集中验证才查出）。这类不变量写成「指定范围
   之外为空」（例如 `filter((layer) => layer !== 'application')` 等于 `[]`）：债务还在时约束不变，清零后照样成立。
@@ -1072,7 +1074,7 @@ bun 报出的用例时长包含 `beforeEach` / `afterEach`（实测：700ms 的 
 把 `util/` 的六个文件挪进 platform 时，按旧路径（`util/process` 一类）在 `src` / `tests` / 脚本 / workflow 里搜过一遍、逐处改了，集中验证里仍然红了
 四个用例。漏的都不是 import，而是：
 
-- **已提交的 JSON 账本**：`architecture/commons-manifest.json` 把公共内核按文件路径登记，`commons-debt.json` 里有 `文件:行号` 锚点；
+- **已提交的 JSON 账本**：`architecture/commons-manifest.json` 把公共内核按文件路径登记；
   `rfc317-architecture-ledgers` 与 `rfc473` 会查“清单里的文件都在”。
 - **分段拼出来的路径**：`readSource('util', 'process.ts')`、`resolve(SRC, 'util', 'lock.ts')` 这类写法里没有 `util/process` 这个子串。按
   `'util',\s*'<文件名>` 再搜一遍。
@@ -1295,9 +1297,8 @@ RFC-454 删 30 个 `services/` 一跳转出，tsc / eslint 全过，集中验证
   extinction；`block`、`clock`、`deadlock` 里的 lock 不算）认守卫。名字里没有这些词、却在 `guard-manifest.json` 登了，RFC-317 的三本守卫账本（`rfc317-architecture-ledgers`、
   `rfc317-guard-corpus-floor`、`rfc317-guard-negative-fixture`）一起报“账本比磁盘多一条”。RFC 改名时连带改用例文件名最容易丢掉后缀；
   按 RFC-488～493 的写法以 `-boundary.test.ts` 结尾。
-- **迁移文件后，账本里的 `路径:起-止` 锚点要按内容逐行重定位，不能只改路径**（RFC-494 实撞，2026-11-13）：`architecture/commons-debt.json`
-  的锚点写的是行号，RFC-317 的账本用例不校验行号与内容，改错、漏改都不会红（RFC-494 只改了一个锚点的路径、行号照旧，另一个锚点
-  漏改，转 Done 后才补正）。迁移时把被迁文件的路径（含 `路径:` 形式）在 `architecture/*.json` 与各 RFC 的清单里全部 grep 出来，用脚本把原文件
+- **迁移文件后，清单里的 `路径:起-止` 锚点要按内容逐行重定位，不能只改路径**（RFC-494 实撞，2026-11-13，当时是已退役的
+  `commons-debt.json`）：没有用例校验行号与内容，改错、漏改都不会红。迁移时把被迁文件的路径（含 `路径:` 形式）在 `architecture/*.json` 与各 RFC 的清单里全部 grep 出来，用脚本把原文件
   的锚点行段与新文件逐行比对，取逐字对应的新行号——新文件头的 import 块变了、加了 `export` 都会让正文整体平移；同一个文件有几个锚点
   就核几个。
 - **给 `services/` 文件挑落点前先量两本账（RFC-456 实撞，2026-11-06）**：`R1`（census `inboundBoundaryEdges`）数的是**一切非模块文件**
@@ -2804,8 +2805,7 @@ grep -rn "\b$old\b" packages/backend/tests                   # ③ 只提文件�
 漏了它，perf 门报 `Cannot find module …/services/envelope`（2026-11-06）。
 
 `architecture/` 也要在搜索范围里（RFC-463，2026-11-07）：`commons-manifest.json` 的公共内核 `files` 有存在性断言
-（`rfc317-architecture-ledgers`，会红），`commons-debt.json` 的 `registeredFindings[].anchors`（`文件:行号`）**没有任何断言**，文件搬走后
-静默过期——按内容在新文件里重新定位行号改指。清点消费方的 grep 也不要接 `| head`：RFC-463 清点 `EMPTY_RUNTIME_PROFILE` 时 `head` 截掉了
+（`rfc317-architecture-ledgers`，会红）。清点消费方的 grep 也不要接 `| head`：RFC-463 清点 `EMPTY_RUNTIME_PROFILE` 时 `head` 截掉了
 opencode 集成用例（`packages/backend/tests/integration-opencode/`，只在 integration-opencode workflow 里跑，本地全量与主 CI 的后端分片都
 不跑它），靠 backend `tsc` 才报出。
 

@@ -1,9 +1,9 @@
-// RFC-395 II-pre：GC 旧债以真实计划阶段销账，保留 finding ID 与原有双向守卫。
-// RFC-317 B0 — 三份机器账本的闭合守卫。
+// RFC-317 — 两份机器清单（`commons-manifest.json`、`guard-manifest.json`）的闭合守卫。
 //
-// 这一批只落账本与闭合断言，**不落 R1/R2 的边相等断言**（那是 B3，连同它的
-// 正反 fixture 一起落）。即便如此，本文件已经关掉一个真实的洞：
-// `architecture/guard-manifest.json` 与磁盘上的守卫文件**两向钉死**——今天删掉
+// 第三份 `commons-debt.json` 在 2026-12-23 退役：它的边早已清零（`rfc317-module-boundary` 现在直接不许有），登记的 79 条 P3
+// 逐条复核后写在 `design/RFC-317-commons-boundary-hardening/review-2026-12-23.md`。
+//
+// `architecture/guard-manifest.json` 与磁盘上的守卫文件**两向钉死**——没有这条时删掉
 // 或改名任何一个架构守卫，`git rm` 是一个比它所防的违规更小、更绿的 diff，
 // 没有任何测试会红（findings.md CC-07）。加上这条之后，删守卫必须显式改账本。
 //
@@ -43,28 +43,6 @@ interface CommonsKernel {
   readonly guards: readonly string[]
 }
 
-interface DebtEntry {
-  readonly rule: string
-  readonly from: string
-  readonly to: string
-  readonly specifier: string
-  readonly edgeKind: 'type' | 'value'
-  readonly syntax: string
-  readonly owner: string
-  readonly why: string
-  readonly removeAfterWave: string
-  readonly findingId: string
-}
-
-interface RegisteredFinding {
-  readonly findingId: string
-  readonly title: string
-  readonly why: string
-  readonly removeWhen: string
-  /** RFC-317 T67 —— 在本 RFC 内被修掉的条目在此点名任务号（见下方断言）。 */
-  readonly resolvedIn?: string
-}
-
 interface GuardEntry {
   readonly id: string
   readonly file: string
@@ -102,20 +80,9 @@ function readJson<T>(relativePath: string): T {
 }
 
 const commons = readJson<{ kernels: CommonsKernel[] }>('architecture/commons-manifest.json')
-const debt = readJson<{
-  baseline: {
-    inboundEdges: number
-    outboundEdges: number
-    registeredFindings: number
-  }
-  entries: DebtEntry[]
-  registeredFindings: RegisteredFinding[]
-}>('architecture/commons-debt.json')
 const guardManifest = readJson<{ guards: GuardEntry[]; invariants: Invariant[] }>(
   'architecture/guard-manifest.json',
 )
-
-const FINDINGS_PATH = 'design/RFC-317-commons-boundary-hardening/findings.md'
 
 // ---------------------------------------------------------------------------
 // RFC-735 —— 守卫为什么留着：四条判据，都是喂得进伪造登记表的纯函数
@@ -268,127 +235,6 @@ describe('RFC-317 — 公共内核清单（architecture/commons-manifest.json）
 
   test('core 内核非空——D4 的字面量预算归零面必须真实存在', () => {
     expect(commons.kernels.filter((kernel) => kernel.core).length).toBeGreaterThan(20)
-  })
-})
-
-describe('RFC-317 — 精确债务账本（architecture/commons-debt.json）', () => {
-  test('baseline 计数与数组长度一致（账本自身不能撒谎）', () => {
-    const inbound = debt.entries.filter((entry) => entry.rule === 'R1-inbound-module-internals')
-    const outbound = debt.entries.filter((entry) => entry.rule === 'R2-outbound-module-to-legacy')
-    expect(inbound.length).toBe(debt.baseline.inboundEdges)
-    expect(outbound.length).toBe(debt.baseline.outboundEdges)
-    expect(debt.registeredFindings.length).toBe(debt.baseline.registeredFindings)
-    expect(inbound.length + outbound.length).toBe(debt.entries.length)
-  })
-
-  test('每条债务的起点文件存在，且 why / removeAfterWave 非空且点名具体波次', () => {
-    const bad = debt.entries
-      .filter(
-        (entry) =>
-          !existsSync(resolve(REPO_ROOT, entry.from)) ||
-          entry.why.trim() === '' ||
-          entry.removeAfterWave.trim() === '' ||
-          !/RFC-\d{3}|W\d/.test(entry.removeAfterWave),
-      )
-      .map((entry) => `${entry.rule} ${entry.from} -> ${entry.to}`)
-    expect(bad, 'removeAfterWave 必须点名具体波次 / RFC 号，不接受「以后再说」').toEqual([])
-  })
-
-  // 债务身份 = rule + from + specifier + edgeKind + syntax（RFC-294 W0-R 的 exact
-  // exception schema 把 edgeKind 算进身份）。同一文件对同一目标既有 value 边又有
-  // type 边是**两条**债：前者是运行时依赖，后者只泄漏形状，清偿波次可以不同。
-  test('债务条目不重复', () => {
-    const keys = debt.entries.map(
-      (entry) => `${entry.rule}|${entry.from}|${entry.specifier}|${entry.edgeKind}|${entry.syntax}`,
-    )
-    expect(keys.length - new Set(keys).size).toBe(0)
-  })
-
-  test('P3 登记面与 findings.md 的 gid 两向钉死', () => {
-    const findings = readFileSync(resolve(REPO_ROOT, FINDINGS_PATH), 'utf8')
-    const p3InDoc = [...findings.matchAll(/^### ([A-Z]+-\d+) · P3 ·/gm)].map((match) => match[1]!)
-    expect(
-      p3InDoc.length,
-      '扫到 0 条 P3 说明 findings.md 的标题格式变了，本断言已失效',
-    ).toBeGreaterThan(0)
-    const p3InLedger = debt.registeredFindings.map((finding) => finding.findingId)
-    expect(p3InLedger.sort(), '账本里的 P3 与 findings.md 不一致：漏登记或已修未销账').toEqual(
-      p3InDoc.sort(),
-    )
-  })
-
-  test('每条 P3 登记都带 why 与 removeWhen', () => {
-    const bad = debt.registeredFindings
-      .filter((finding) => finding.why.trim() === '' || finding.removeWhen.trim() === '')
-      .map((finding) => finding.findingId)
-    expect(bad).toEqual([])
-  })
-
-  /**
-   * RFC-317 T67 —— 账本自己不能变成过期断言。
-   *
-   * 79 条 P3 入账时统一写着「本 RFC 只登记不修」。到收口时其中 17 条**已经在本
-   * RFC 内被修掉**（T43 删死表、T61/T63 前端、T66 逐条改对过期断言…），账本却
-   * 还在说它们没修——这正是本 RFC 要治的那一类：**账本比代码老，而读者信账本**。
-   * 已解决的条目加 `resolvedIn` 并改写 `why`；这条断言钉死 `resolvedIn` 必须
-   * 点名一个**真实存在于本 RFC plan.md 里的任务号**，而不是一句好听的话。
-   */
-  test('已解决的 P3 必须点名原 RFC 或后继 RFC 中真实存在的任务号', () => {
-    const plan = readFileSync(
-      resolve(REPO_ROOT, 'design/RFC-317-commons-boundary-hardening/plan.md'),
-      'utf8',
-    )
-    const known = new Set([...plan.matchAll(/\bT(\d{1,3})\b/g)].map((match) => `T${match[1]!}`))
-    expect(known.size, 'plan.md 里一个任务号都没解析出来，本断言的派生端断了').toBeGreaterThan(20)
-
-    // RFC-392: a successor can close an old finding; its actual plan remains the authority.
-    const successor = readFileSync(
-      resolve(REPO_ROOT, 'design/RFC-392-unified-test-entry/plan.md'),
-      'utf8',
-    )
-    const databaseRebuild = readFileSync(
-      resolve(REPO_ROOT, 'design/RFC-395-database-target-schema-rebuild/plan.md'),
-      'utf8',
-    )
-    // RFC-650 closed TP-14 (the WebSocket lease and token admission became channel data).
-    const websocketMove = readFileSync(
-      resolve(REPO_ROOT, 'design/RFC-650-websocket-into-platform/plan.md'),
-      'utf8',
-    )
-    const knownByRfc = new Map([
-      ['RFC-317', known],
-      [
-        'RFC-650',
-        new Set([...websocketMove.matchAll(/\bT(\d{1,3})\b/g)].map((match) => `T${match[1]!}`)),
-      ],
-      [
-        'RFC-395',
-        new Set([...databaseRebuild.matchAll(/\b(?:T\d{1,3}|II-pre)\b/g)].map((match) => match[0])),
-      ],
-      [
-        'RFC-392',
-        new Set([...successor.matchAll(/\bT(\d{1,3})\b/g)].map((match) => `T${match[1]!}`)),
-      ],
-    ])
-    expect(knownByRfc.get('RFC-392')!.size).toBe(8)
-    expect(knownByRfc.get('RFC-650')!.has('T1')).toBe(true)
-    expect(knownByRfc.get('RFC-395')!.has('II-pre')).toBe(true)
-    const bad: string[] = []
-    for (const finding of debt.registeredFindings) {
-      const resolvedIn = finding.resolvedIn
-      if (resolvedIn === undefined) continue
-      const tasks = [...resolvedIn.matchAll(/\b(?:T\d{1,3}|II-pre)\b/g)].map((match) => match[0])
-      const rfc = resolvedIn.match(/RFC-\d+/)?.[0]
-      const declared = rfc === undefined ? undefined : knownByRfc.get(rfc)
-      if (
-        tasks.length === 0 ||
-        declared === undefined ||
-        tasks.some((task) => !declared.has(task))
-      ) {
-        bad.push(`${finding.findingId}: resolvedIn='${resolvedIn}'`)
-      }
-    }
-    expect(bad, 'resolvedIn 必须点名已登记的 RFC 与其 plan.md 中真实存在的任务或阶段').toEqual([])
   })
 })
 
