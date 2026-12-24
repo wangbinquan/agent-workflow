@@ -223,12 +223,14 @@ async function expectWrappedIdentityLayout(label: Locator): Promise<void> {
   })
 }
 
+/**
+ * The whole surface must have no serious violation, and axe must reach a verdict on the owner cells. The second question is
+ * asked about this file's own rows only: the daemon is shared with the specs that ran before on the same worker, and a row
+ * of theirs that the list cuts off at its lower edge is "partially obscured", which is no verdict and not about ownership.
+ */
 async function expectOwnerAxeClean(
   page: Page,
-  selectors: { surface: string; owner: string } = {
-    surface: 'table.data-table',
-    owner: '.data-table__owner-cell',
-  },
+  selectors: { surface: string; owners: readonly string[] },
 ): Promise<void> {
   const results = await new AxeBuilder({ page })
     .include(selectors.surface)
@@ -244,10 +246,9 @@ async function expectOwnerAxeClean(
     })),
   ).toEqual([])
 
-  const ownerResults = await new AxeBuilder({ page })
-    .include(selectors.owner)
-    .withTags(['wcag2a', 'wcag2aa'])
-    .analyze()
+  const owners = new AxeBuilder({ page })
+  for (const owner of selectors.owners) owners.include(owner)
+  const ownerResults = await owners.withTags(['wcag2a', 'wcag2aa']).analyze()
   expect(
     ownerResults.incomplete.flatMap((item) =>
       item.nodes.map((node) => ({
@@ -284,7 +285,9 @@ test('owner identity is visible, distinct, accessible, and reachable at 390px', 
   await expectWrappedIdentityLayout(adminTaskOwner.label)
   await expectOwnerAxeClean(page, {
     surface: '.task-operations',
-    owner: '.task-operations__owner',
+    owners: [fixtures.adminTaskId, fixtures.peerTaskId].map(
+      (id) => `[data-testid="task-row-${id}"] .task-operations__owner`,
+    ),
   })
 
   await page.goto(`${daemon.baseUrl}/scheduled`)
@@ -302,7 +305,12 @@ test('owner identity is visible, distinct, accessible, and reachable at 390px', 
   const adminScheduleOwner = await expectOwnerCell(adminSchedule, 'e2e_admin')
   await expectOwnerCell(peerSchedule, PEER_USERNAME)
   await expectLongIdentityLayout(adminScheduleOwner.label)
-  await expectOwnerAxeClean(page)
+  await expectOwnerAxeClean(page, {
+    surface: 'table.data-table',
+    owners: [fixtures.adminScheduleId, fixtures.peerScheduleId].map(
+      (id) => `[data-testid="scheduled-row-${id}"] .data-table__owner-cell`,
+    ),
+  })
 
   await page.setViewportSize({ width: 390, height: 844 })
 
