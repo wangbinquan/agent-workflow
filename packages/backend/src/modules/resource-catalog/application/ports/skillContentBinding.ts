@@ -20,8 +20,6 @@ import type { SkillContentKind } from './skillMutation'
  * is handed on whole and read by member: a binding may inherit its members, and a spread copy would lose them.
  */
 export interface SkillContentBinding {
-  /** Logical namespace for the owner's existing persisted content references. */
-  readonly rootReference: string
   /** Where the content lies. Every write records it, and a restart picks the stores by the record. */
   readonly contentKind: SkillContentKind
   readonly content: SkillContentReader

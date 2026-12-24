@@ -87,7 +87,7 @@ export function skillContentOf(db: PersistenceDb, content: SkillTestContent): Sk
   return { ...createFileSkillContentBinding(db, appHome), ...Object.fromEntries(given) }
 }
 
-type Store = Exclude<keyof SkillContentBinding, 'rootReference' | 'contentKind'>
+type Store = Exclude<keyof SkillContentBinding, 'contentKind'>
 type Step<S extends Store> = Extract<keyof SkillContentBinding[S], string>
 type Moment = () => void | Promise<void>
 

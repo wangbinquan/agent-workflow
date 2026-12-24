@@ -10,7 +10,9 @@
 //   file is written or deleted;
 // - a SKILL.md kept in rows that begins with a byte order mark and is saved unchanged makes no new version;
 // - a skill deleted by somebody else right after the commit no longer turns a save, a file or an import into an error;
-// - the export command finds what a standalone installation keeps in rows, as the daemon does.
+// - the export command finds what a standalone installation keeps in rows, as the daemon does;
+// - and one difference of the recording alone: the local store that deletes a skill used to call a second one of its own
+//   making for `plan` and `rollback`, and since every such store is watched, those steps stood there twice.
 //
 // The four worlds: `files` is the standalone deployment (content under the app home), `rows` the hosted one (content in
 // `skill_content_entries`), `moved` a standalone installation converted from a hosted one (what it was given lies in rows,
@@ -609,7 +611,7 @@ class World {
     return this.catalogOver(this.bindingOf(this.onDisk ? 'files' : 'rows'))
   }
   boot() {
-    return composeSkillCatalogBoot({ db: this.db, content: this.binding })
+    return composeSkillCatalogBoot({ db: this.db, appHome: this.home, content: this.binding })
   }
   maintenance() {
     return createAtomicApplyRecovery([

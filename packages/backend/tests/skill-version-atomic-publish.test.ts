@@ -11,7 +11,14 @@ import { expect, test, beforeEach, afterEach } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { eq } from 'drizzle-orm'
+
+import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
+import { publishStagedSkillVersion } from '@/modules/resource-catalog/infrastructure/skills/legacyIntentSkillPublication'
+import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/skills/skillBootAvailability'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { tablesOf } from '@/platform/persistence/sessionTables'
+import { stageCommittedLegacyVersionWrite } from './helpers/legacySkillVersionWrite'
 import { commitSkillVersion, createManagedSkill } from './helpers/skillUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -57,6 +64,78 @@ describeEachProvider('commitSkillVersion atomic publish', (harness) => {
     const entries = readdirSync(skillDir)
     expect(entries.sort()).toEqual(['files', 'versions'])
     expect(entries.some((e) => e.includes('.op-') || e.startsWith('.staging-'))).toBe(false)
+  })
+})
+
+// RFC-738: nothing told these three steps from their absence. A release before RFC-401 left the version committed and its
+// files staged, named by an Intent apply record; the process that finds the record publishes them.
+describeEachProvider('a version an older release staged for an Intent apply', (harness) => {
+  let appHome: string
+  let skillId: string
+  const live = () => readFileSync(join(appHome, 'skills', skillId, 'files', 'SKILL.md'), 'utf-8')
+  const operation = async () => {
+    const { skillOperations } = tablesOf(harness.db)
+    return (
+      await harness.db
+        .select({ phase: skillOperations.phase, active: skillOperations.active })
+        .from(skillOperations)
+        .where(eq(skillOperations.skillId, skillId))
+    )[0]
+  }
+  const staged = () =>
+    stageCommittedLegacyVersionWrite({
+      db: harness.db,
+      appHome,
+      skillId,
+      mainContent: '---\nname: foo\n---\nv2 body',
+      authorUserId: null,
+    })
+
+  beforeEach(async () => {
+    appHome = mkdtempSync(join(tmpdir(), 'aw-legacy-pub-'))
+    const skill = await createManagedSkill(
+      harness.db,
+      { appHome },
+      { name: 'foo', description: '', bodyMd: 'v1 body', frontmatterExtra: {} },
+    )
+    skillId = skill.id
+  })
+  afterEach(() => rmSync(appHome, { recursive: true, force: true }))
+
+  test('its files go live, the operation says so before it ends, and the skill may be handed out', async () => {
+    const version = await staged()
+    const availability = createSkillBootAvailability()
+    const detach = attachSkillBootAvailability(harness.db, availability)
+    const recording = harness.recordStatements()
+    try {
+      availability.activate()
+      expect(availability.isInjectable({ id: skillId, sourceKind: 'managed' })).toBe(false)
+      await publishStagedSkillVersion(harness.db, { appHome }, version)
+      expect(availability.isInjectable({ id: skillId, sourceKind: 'managed' })).toBe(true)
+    } finally {
+      recording.stop()
+      detach()
+    }
+    expect(live()).toContain('v2 body')
+    // Two commits: a crash between them finds a publication to finish, not one to make.
+    expect(
+      recording.statements
+        .filter(({ sql }) => /^update \S*"skill_operations"/i.test(sql))
+        .map(({ values }) => values[0]),
+    ).toEqual(['fs-published', 'done'])
+    expect(await operation()).toEqual({ phase: 'done', active: 0 })
+    expect(await harness.db.select().from(tablesOf(harness.db).skillOperationLocks)).toEqual([])
+  })
+
+  test('a save that changed nothing staged no version: nothing is published for it', async () => {
+    const version = await staged()
+    const { skillVersions } = tablesOf(harness.db)
+    const row = (
+      await harness.db.select().from(skillVersions).where(eq(skillVersions.skillId, skillId))
+    )[0]!
+    await publishStagedSkillVersion(harness.db, { appHome }, { ...version, noop: row })
+    expect(live()).toContain('v1 body')
+    expect(await operation()).toEqual({ phase: 'db-committed', active: 1 })
   })
 })
 

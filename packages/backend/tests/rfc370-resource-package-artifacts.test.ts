@@ -218,6 +218,7 @@ describeEachProvider('RFC-370 selected resource package artifacts', (harness) =>
                 managedPath: 'object-ref:skill-live',
                 filesPath: 'object-ref:skill-v1',
                 contentHash: hash,
+                contentKind: 'local-file' as const,
               }
             },
           }

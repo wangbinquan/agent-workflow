@@ -82,6 +82,30 @@ describe('gitStyleDirDiff', () => {
     expect(diff).toContain('+++ /dev/null') // removed file
     expect(diff).not.toContain('keep.md') // unchanged file omitted
   })
+  test('a change is shown with three lines around it, and far ones in hunks of their own', () => {
+    const lines = Array.from({ length: 20 }, (_, index) => `line ${index + 1}`)
+    const file = (...changed: number[]) =>
+      new Map<string, TreeEntry>([
+        [
+          'SKILL.md',
+          text(
+            lines
+              .map((line, index) => `${line}${changed.includes(index + 1) ? '!' : ''}\n`)
+              .join(''),
+          ),
+        ],
+      ])
+    expect(gitStyleDirDiff(file(), file(5, 16)).split('\n')).toEqual([
+      'diff --git a/SKILL.md b/SKILL.md',
+      '--- a/SKILL.md',
+      '+++ b/SKILL.md',
+      '@@ -2,7 +2,7 @@',
+      ...[' line 2', ' line 3', ' line 4', '-line 5', '+line 5!', ' line 6', ' line 7', ' line 8'],
+      '@@ -13,7 +13,7 @@',
+      ...[' line 13', ' line 14', ' line 15', '-line 16', '+line 16!'],
+      ...[' line 17', ' line 18', ' line 19'],
+    ])
+  })
   test('binary changes are noted, not patched', async () => {
     const a = new Map<string, TreeEntry>([['img', { kind: 'binary', hash: 'h1' }]])
     const b = new Map<string, TreeEntry>([['img', { kind: 'binary', hash: 'h2' }]])

@@ -8,7 +8,6 @@
 // publishing swaps the live tree atomically, so recovery never meets a
 // half-swapped tree, and a legacy name-keyed layout never exists here.
 import {
-  DATABASE_SKILL_ROOT,
   skillFilesRel,
   skillRootRel,
   skillStagingPath,
@@ -480,7 +479,6 @@ export function createDatabaseSkillContent(input: {
   } satisfies SkillPackageContentReader)
 
   return Object.freeze({
-    rootReference: DATABASE_SKILL_ROOT,
     contentKind: 'database-bytes' as const,
     content,
     versionReader,

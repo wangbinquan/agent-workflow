@@ -86,6 +86,7 @@ async function bootRecovery(rows: {
         .values(columnsOf(skillOperationLocks, row) as never)
     return await createSkillCatalogBootAdapter({
       db: fixture.db,
+      appHome,
       content: createFileSkillContentBinding(fixture.db, appHome),
     }).recoverOperations()
   } finally {

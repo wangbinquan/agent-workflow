@@ -87,9 +87,18 @@ describeEachProvider('skillOperations primitives', (harness) => {
   })
 
   test('advancePhase on an absent/inactive op throws ValidationError', async () => {
-    await expect(
-      databaseSessionFor(db).transaction(async (tx) => await advancePhase(tx, ulid(), 'fs-staged')),
-    ).rejects.toThrow(ValidationError)
+    const advance = (opId: string) =>
+      databaseSessionFor(db).transaction(async (tx) => await advancePhase(tx, opId, 'fs-staged'))
+    await expect(advance(ulid())).rejects.toThrow(ValidationError)
+
+    const skillId = ulid()
+    const opId = await begin({ skillId, kind: 'version-write' })
+    await databaseSessionFor(db).transaction(async (tx) => await abandonOperation(tx, opId))
+    await expect(advance(opId)).rejects.toThrow(ValidationError)
+    const { skillOperations } = tablesOf(db)
+    expect(await db.select({ phase: skillOperations.phase }).from(skillOperations)).toEqual([
+      { phase: 'intent' },
+    ])
   })
 
   test('finishOperation → done + inactive + locks released', async () => {

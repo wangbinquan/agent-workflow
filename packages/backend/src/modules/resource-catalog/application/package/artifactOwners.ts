@@ -1,6 +1,7 @@
 import type { AtomicApplySkillRecovery } from '@/platform/contracts/atomicApply'
 import type { PluginSourceKind, BundleResourceType } from '@agent-workflow/shared'
 import type { Actor } from '../ports/actor'
+import type { SkillContentKind } from '../ports/skillMutation'
 import type { ResourceRequestContext } from '../../public/participants'
 import type { ResourcePackageHumanMemberMapping, ResourcePackageSecretInput } from './ports'
 import type {
@@ -41,7 +42,8 @@ export interface ResourcePackageSkillPublication {
   readonly managedPath: string
   readonly filesPath: string
   readonly contentHash: string | null
-  readonly contentKind?: 'local-file' | 'database-bytes'
+  /** Where the staged bytes lie; the rows written with them say so. */
+  readonly contentKind: SkillContentKind
 }
 
 export interface ResourcePackagePluginPublication {

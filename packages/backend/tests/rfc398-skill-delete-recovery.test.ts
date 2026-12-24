@@ -58,6 +58,7 @@ describeEachProvider('RFC-398 released skill deletion recovery', (harness) => {
         })
       const boot = createSkillCatalogBootAdapter({
         db: harness.db,
+        appHome,
         content: createFileSkillContentBinding(harness.db, appHome),
       })
       const { skillOperations, skillOperationLocks } = tablesOf(harness.db)

@@ -9,11 +9,12 @@ import type { SkillCatalogBootParticipant } from '../public/participants'
  *
  * 此前是 21 行薄适配器（SQLite，套崩溃安全的状态机）对 1418 行原生重写
  * （PostgreSQL）。两侧同名的五个启动阶段里，PostgreSQL 那份**整条略过**了身份迁移屏障末尾的
- * 引用完整性复核——正是「一个好一个不好」。合一后两个数据库跑同一份状态机，PG 侧因此补齐了
- * 那道屏障（启动适配器的孤儿行查询）。
+ * 引用完整性复核——正是「一个好一个不好」。合一后两个数据库跑同一份状态机。
  */
 export function composeSkillCatalogBoot(input: {
   readonly db: PersistenceDb
+  /** The daemon's home: a write recorded in files is finished below it, whatever the deployment keeps its skills in. */
+  readonly appHome: string
   readonly content: SkillContentBinding
 }): SkillCatalogBootParticipant {
   return createSkillCatalogBootParticipant(createSkillCatalogBootAdapter(input))

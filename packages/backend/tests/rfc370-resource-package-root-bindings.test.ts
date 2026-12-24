@@ -29,7 +29,6 @@ function fileSkillContentWithPackage(
   const local = () => (file ??= createFileSkillContentBinding(db, process.env.AGENT_WORKFLOW_HOME!))
   const binding: Record<string, unknown> = {}
   for (const key of [
-    'rootReference',
     'contentKind',
     'content',
     'versionReader',
@@ -161,6 +160,7 @@ class SelectedPackageArtifacts
           managedPath: 'logical:skill-live',
           filesPath: 'logical:skill-version',
           contentHash,
+          contentKind: 'local-file' as const,
         }
       },
     }

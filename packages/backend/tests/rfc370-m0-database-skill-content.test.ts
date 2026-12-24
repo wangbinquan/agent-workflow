@@ -338,10 +338,12 @@ describeEachProviderHttpApplication(
 
       const boot = composeSkillCatalogBoot({
         db: scope.harness.db,
+        appHome,
         content: selection,
       })
       await createSkillCatalogBootAdapter({
         db: scope.harness.db,
+        appHome,
         content: selection,
       }).recoverOperations()
       await boot.reconcileLiveFiles()

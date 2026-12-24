@@ -90,6 +90,7 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     }
     const boot = composeSkillCatalogBoot({
       db: harness.db,
+      appHome,
       content: skillContentOf(harness.db, {
         appHome,
         lifecycleContent: lifecycle,

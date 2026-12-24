@@ -98,6 +98,16 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
     expect(rep.rolledForward).toBe(1)
   })
 
+  test('an op that says it is done but is still active → only retired, its lock freed', async () => {
+    const skillId = await seedSkill('done')
+    await plant(skillId, 'version-write', 'done')
+    // No handler: nothing of the skill is touched for it.
+    const rep = await recoverSkillOperations(db, noContent, {})
+    expect(rep).toMatchObject({ total: 1, rolledBack: 0, rolledForward: 0, quarantined: 0 })
+    expect(await activeSkillOperation(db, skillId)).toBeNull()
+    expect(await locksFor(skillId)).toBe(0)
+  })
+
   test('impossible (phase ∉ kind spine) → skill quarantined + op retired', async () => {
     const skillId = await seedSkill('qn')
     // delete's spine is intent/fs-staged/db-committed/done — fs-versioned is impossible.

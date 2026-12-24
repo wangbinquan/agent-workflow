@@ -248,6 +248,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
           managedPath: 'object-ref:skill-live',
           filesPath: `object-ref:skill-v${version}`,
           contentHash: hash,
+          contentKind: 'local-file' as const,
           async commitInTransaction(_transaction: unknown, versionIndex: number) {
             expect(versionIndex).toBe(version)
           },

@@ -130,6 +130,22 @@ describe('preview', () => {
     expect(beta).toMatchObject({ name: 'beta', overwriteCandidates: [] })
   })
 
+  test('says what of a candidate the import will not take as it is written', async () => {
+    const { skills } = await preview(
+      skillWorld(),
+      zip({ 'alpha/SKILL.md': '---\nname: other\ndescription: 7\n---\nbody\n' }),
+    )
+    expect(skills.map(({ name, warnings }) => [name, warnings])).toEqual([
+      [
+        'alpha',
+        [
+          'description must be string; ignored',
+          "SKILL.md name='other' will be replaced by directory name 'alpha' on import",
+        ],
+      ],
+    ])
+  })
+
   test('a name the caller has taken is a conflict, also when that skill cannot be used at the moment', async () => {
     for (const available of [true, false]) {
       const world = skillWorld()

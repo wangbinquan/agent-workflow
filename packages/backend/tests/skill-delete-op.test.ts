@@ -11,10 +11,20 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { buildActor } from './helpers/auth/actor'
 import { databaseSessionFor } from '../src/platform/persistence/databaseTransaction'
 import { expect, test, beforeEach, afterEach } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { eq } from 'drizzle-orm'
+import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createManagedSkill,
@@ -115,6 +125,86 @@ describeEachProvider('RFC-170 delete op', (harness) => {
     expect(await getSkill(db, 'foo')).not.toBeNull()
     expect(await activeSkillOperation(db, currentSkillId)).toBeNull()
     expect(existsSync(trash)).toBe(false)
+  })
+
+  // The record names the folder its files were moved to, and that folder carries the operation's id. One that names
+  // another folder is not this operation's to move back or to delete.
+  test.each(['fs-staged', 'db-committed'] as const)(
+    'recovery at %s: a record that names another operation’s trash stops, and nothing moves',
+    async (phase) => {
+      const opId = await databaseSessionFor(db).transaction(
+        async (tx) =>
+          await plantSkillOperation(tx, {
+            skillId,
+            kind: 'delete',
+            preconditionJson: JSON.stringify({ skillId }),
+          }),
+      )
+      const own = join(appHome, 'skills', '.trash', `${skillId}-${opId}`)
+      const other = join(appHome, 'skills', '.trash', `${skillId}-${ulid()}`)
+      for (const trash of [own, other]) {
+        mkdirSync(trash, { recursive: true })
+        writeFileSync(join(trash, 'SKILL.md'), trash)
+      }
+      rmSync(root(), { recursive: true })
+      await databaseSessionFor(db).transaction(
+        async (tx) => await advancePhase(tx, opId, phase, { backupPath: other }),
+      )
+
+      await expect(
+        recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY),
+      ).rejects.toThrow('backup path does not match its op identity')
+
+      expect(existsSync(root())).toBe(false)
+      expect([own, other].map((trash) => readFileSync(join(trash, 'SKILL.md'), 'utf-8'))).toEqual([
+        own,
+        other,
+      ])
+      expect((await activeSkillOperation(db, skillId))?.phase).toBe(phase)
+    },
+  )
+
+  test('undoing a deletion stops when it is not clear which files are the skill’s', async () => {
+    const store = skillContentOf(db, fsOpts).deletionContent
+    const main = (folder: string) => readFileSync(join(folder, 'files', 'SKILL.md'), 'utf-8')
+    expect(() => store.plan({ skillId, operationId: 'op-1' })).toThrow(
+      'delete operation has invalid op_id: op-1',
+    )
+
+    // Nothing written down about what was moved: the skill's folder as a whole is in one of the two places.
+    const whole = store.plan({ skillId, operationId: ulid() })
+    cpSync(root(), whole.backupRef, { recursive: true })
+    for (const [recovery, label] of [
+      [false, 'delete rollback'],
+      [true, 'delete recovery'],
+    ] as const)
+      await expect(store.rollback(whole, recovery)).rejects.toThrow(
+        `${label} collision for skill ${skillId}`,
+      )
+    expect([main(root()), main(whole.backupRef)]).toEqual([
+      expect.stringContaining('body'),
+      expect.stringContaining('body'),
+    ])
+    rmSync(whole.backupRef, { recursive: true })
+
+    // Written down: a folder that has appeared at the old place since then is not overwritten.
+    const listed = store.plan({ skillId, operationId: ulid() })
+    await store.stage(listed)
+    expect(existsSync(root())).toBe(false)
+    mkdirSync(join(root(), 'files'), { recursive: true })
+    writeFileSync(join(root(), 'files', 'SKILL.md'), 'newer')
+    await expect(store.rollback(listed, true)).rejects.toThrow(
+      `delete rollback collision for skill ${skillId}`,
+    )
+    expect([main(root()), main(join(listed.backupRef, '0'))]).toEqual([
+      'newer',
+      expect.stringContaining('body'),
+    ])
+
+    for (const folder of [root(), listed.backupRef]) rmSync(folder, { recursive: true })
+    await expect(store.rollback(whole, true)).rejects.toThrow(
+      `delete recovery lost both root and trash for skill ${skillId}`,
+    )
   })
 
   test('recovery ROLLFORWARD: crash post-db-committed drops the trash; skill stays gone', async () => {

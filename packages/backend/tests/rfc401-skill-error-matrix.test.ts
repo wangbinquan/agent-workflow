@@ -367,6 +367,7 @@ builtins: []
     const detach = attachSkillBootAvailability(db, createSkillBootAvailability())
     const boot = composeSkillCatalogBoot({
       db,
+      appHome,
       content: createFileSkillContentBinding(db, appHome),
     })
     try {

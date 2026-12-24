@@ -58,6 +58,8 @@ function selectedCatalog(
   expect(selected).toHaveLength(1)
   const input = compact(selected[0]!.arguments[0]!, file)
   expect(input).toContain('skillContent,')
+  // RFC-738: boot finishes a write recorded in files below the daemon's home, whatever the deployment selects.
+  expect(input).toContain(`appHome:${fallback},`)
   // RFC-432: the deployment's skill content factory, called once for this session's database.
   expect(compact(node, file)).toContain(
     `constsession=Object.freeze({db:${receiver}.db,appHome:${fallback}})`,
@@ -102,7 +104,7 @@ test('RFC-380 shared bundle passes the complete selection once to editing and on
   const root = declaration(bundle, 'composeDaemonResourceCatalogModules')
   for (const [name, handed] of [
     ['composeClassicCatalogs', 'skillContent:input.skillContent,'],
-    ['composeSkillCatalogBoot', 'content:input.skillContent,'],
+    ['composeSkillCatalogBoot', 'appHome:input.appHome,content:input.skillContent,'],
   ] as const) {
     const selected = calls(root, bundle, name)
     expect(selected).toHaveLength(1)

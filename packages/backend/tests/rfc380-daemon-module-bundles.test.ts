@@ -127,6 +127,7 @@ function graph(
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     // RFC-525: the standalone deployment's binding and installer (what the standalone daemon passes).
+    appHome,
     skillContent: createFileSkillContentBinding(db, appHome),
     pluginInstaller: createLocalPluginInstaller(),
     runtimeProfiles: { get: (name) => core.runtimeRegistry.getRuntime(name) },

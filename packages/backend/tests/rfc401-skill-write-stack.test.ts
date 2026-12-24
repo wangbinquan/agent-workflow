@@ -429,50 +429,55 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
     expect(await recovery().converge({ skill: [] })).toEqual({ failed: 0, rolledForward: 0 })
   })
 
-  test('the start finishes a write in the storage it was made in, whatever the deployment keeps its skills in now', async () => {
-    const rows = createDatabaseSkillContent({ db })
-    const skillId = await scene(rows).create({
-      name: 'notes',
-      description: 'd',
-      ownerUserId: null,
-      authorUserId: null,
-      initial: { kind: 'main', content: main('d', 'v1') },
-    })
-    await expect(
-      write(
-        skillId,
-        'v2',
-        beforeStep(rows, 'versionContent', 'publish', () => {
-          throw new Error('publish interrupted')
-        }),
-      ),
-    ).rejects.toThrow('publish interrupted')
-    const liveMain = async () => {
-      const { skillContentEntries: entries } = tablesOf(db)
-      const row = await first(
-        db
-          .select()
-          .from(entries)
-          .where(
-            and(
-              eq(entries.skillId, skillId),
-              eq(entries.tree, 'live'),
-              eq(entries.path, 'SKILL.md'),
-            ),
-          ),
-      )
-      return new TextDecoder().decode(row!.contentInlineBytes!)
-    }
-    expect(await liveMain()).toContain('v1')
-    // The same database, now started as a standalone deployment with its files below `appHome`.
-    const boot = composeSkillCatalogBoot({ db, content: skillContentOf(db, { appHome }) })
-    await boot.recoverOperations()
-    expect(await liveMain()).toContain('v2')
-    const pending = (await journals(skillId)).find((row) => row.operation === 'version')!
-    expect((await claim(pending.id))?.tailState).toBe('complete')
-    expect(await locks()).toEqual([])
-    expect(existsSync(join(appHome, 'skills'))).toBe(false)
-  })
+  // A database keeps its skills when its deployment changes, and with them the writes nobody has finished yet.
+  test.each(['rows', 'files'] as const)(
+    'the start finishes what was written in %s, whatever the deployment keeps its skills in now',
+    async (made) => {
+      const files = skillContentOf(db, { appHome })
+      const rows = createDatabaseSkillContent({ db })
+      const [origin, selected] = made === 'rows' ? [rows, files] : [files, rows]
+      const skillId = await scene(origin).create({
+        name: 'notes',
+        description: 'd',
+        ownerUserId: null,
+        authorUserId: null,
+        initial: { kind: 'main', content: main('d', 'v1') },
+      })
+      const interrupted = () => {
+        throw new Error('interrupted')
+      }
+      const liveMain = async () =>
+        new TextDecoder().decode(
+          (await origin.content.readMain({ id: skillId, name: 'notes', contentVersion: 0 }))!,
+        )
+      const finishedByTheStart = async (operation: 'version' | 'delete') => {
+        await composeSkillCatalogBoot({ db, appHome, content: selected }).recoverOperations()
+        const pending = (await journals(skillId)).find((row) => row.operation === operation)!
+        expect((await claim(pending.id))?.tailState).toBe('complete')
+        expect(await locks()).toEqual([])
+      }
+
+      await expect(
+        write(skillId, 'v2', beforeStep(origin, 'versionContent', 'publish', interrupted)),
+      ).rejects.toThrow('interrupted')
+      expect(await liveMain()).toContain('v1')
+      await finishedByTheStart('version')
+      expect(await liveMain()).toContain('v2')
+
+      await expect(
+        scene(beforeStep(origin, 'deletionContent', 'discard', interrupted)).delete({ skillId }),
+      ).rejects.toThrow('interrupted')
+      await finishedByTheStart('delete')
+
+      // Nothing is left in the storage it was made in, and nothing was ever put into the other one.
+      expect(await db.select().from(tablesOf(db).skillContentEntries)).toEqual([])
+      expect(
+        readdirSync(appHome, { recursive: true, withFileTypes: true }).filter((entry) =>
+          entry.isFile(),
+        ),
+      ).toEqual([])
+    },
+  )
 
   test('a committed write that a later version has overtaken: recovery keeps every version and the later live files', async () => {
     const skillId = await createSkill()

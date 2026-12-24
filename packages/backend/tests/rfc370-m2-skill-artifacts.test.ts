@@ -99,7 +99,6 @@ describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
       accounts: createAccountDirectoryReads,
       db: harness.db,
       skillArtifacts: owners.intent,
-      skillContentKind: 'database-bytes',
       pluginArtifacts: {
         planInstall: async () => {
           throw new Error('unused')

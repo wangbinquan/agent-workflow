@@ -1,6 +1,7 @@
 import type { PluginSourceKind, Skill } from '@agent-workflow/shared'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import type { VersionedIntentResourceChangesetPlan } from '../../public/types'
+import type { SkillContentKind } from '../ports/skillMutation'
 
 /** Closed recovery data carried by the resource owner across the Intent boundary. */
 export type IntentSkillRecovery =
@@ -72,7 +73,8 @@ export interface IntentSkillPublication<Transaction> {
   readonly managedPath: string
   readonly filesPath: string
   readonly contentHash: string | null
-  readonly contentKind?: 'local-file' | 'database-bytes'
+  /** Where the staged bytes lie; the rows written with them say so. */
+  readonly contentKind: SkillContentKind
   /** Consume the confirmed stage in AW's transaction; async storage effects
    * belong to stage/publication rather than this transaction callback. The
    * callback handle is derived from the neutral transaction, not its client. */

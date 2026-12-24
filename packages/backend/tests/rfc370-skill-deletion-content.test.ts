@@ -319,6 +319,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
       ready = barrier()
     const boot = composeSkillCatalogBoot({
       db: harness.db,
+      appHome: directory,
       content: skillContentOf(harness.db, {
         appHome: directory,
         deletionContent: {

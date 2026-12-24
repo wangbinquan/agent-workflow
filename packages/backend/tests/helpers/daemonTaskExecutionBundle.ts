@@ -100,6 +100,7 @@ export function taskBundleInput(
     realtime: { workflows: realtime.workflows, workgroups: realtime.workgroups },
     db,
     // RFC-525: the standalone deployment's binding and installer (what the standalone daemon passes).
+    appHome,
     skillContent: createFileSkillContentBinding(db, appHome),
     pluginInstaller: createLocalPluginInstaller(),
     runtimeProfiles: { get: (name) => runtimeRegistry.getRuntime(name) },

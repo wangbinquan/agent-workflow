@@ -163,7 +163,11 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
         (await harness.db.select().from(skillOperationLocks)).map((lock) => lock.opId),
       ).toEqual([pending!.id])
       detaches.push(attachSkillBootAvailability(harness.db, createSkillBootAvailability()))
-      const boot = createSkillCatalogBootAdapter({ db: harness.db, content: options })
+      const boot = createSkillCatalogBootAdapter({
+        db: harness.db,
+        appHome: '/unused',
+        content: options,
+      })
       expect(await boot.recoverOperations()).toMatchObject({ total: 0 })
       expect(await harness.db.select().from(skillOperationLocks)).toEqual([])
       expect(await activeSkillOperation(harness.db, skill.id)).toBeNull()
@@ -197,7 +201,11 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
     )
     await harness.session.transaction((tx) => deleteTree(tx, skill.id, 'live'))
     expect(await treeExists(harness.db, skill.id, 'live')).toBe(false)
-    await createSkillCatalogBootAdapter({ db: harness.db, content: options }).reconcileLiveFiles()
+    await createSkillCatalogBootAdapter({
+      db: harness.db,
+      appHome: '/unused',
+      content: options,
+    }).reconcileLiveFiles()
     expect(await treeExists(harness.db, skill.id, 'live')).toBe(true)
     expect(
       await database.content.readMain({ id: skill.id, name: skill.name, contentVersion: 1 }),
@@ -234,7 +242,11 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
       (await harness.db.select().from(skillApplyJournal)).find((row) => row.operation === 'version')
     expect((await journalOf())?.state).toBe('prepared')
     expect(
-      await createSkillCatalogBootAdapter({ db: harness.db, content: options }).recoverOperations(),
+      await createSkillCatalogBootAdapter({
+        db: harness.db,
+        appHome: '/unused',
+        content: options,
+      }).recoverOperations(),
     ).toMatchObject({ total: 0 })
     expect((await journalOf())?.state).toBe('failed')
     const query = createSkillContentLocationQuery(harness.db)
@@ -456,7 +468,11 @@ describeV2Providers(
           )
           const options = content
           detaches.push(attachSkillBootAvailability(target.db, createSkillBootAvailability()))
-          const boot = createSkillCatalogBootAdapter({ db: target.db, content: options })
+          const boot = createSkillCatalogBootAdapter({
+            db: target.db,
+            appHome: '/unused',
+            content: options,
+          })
           boot.activateAvailabilityGate()
           expect(await boot.reverifySnapshots()).toEqual({ verified: 1, quarantined: 0 })
           const snapshotReference = published!.snapshot!.content
@@ -557,6 +573,7 @@ describeEachProvider('RFC-395 native reserve proof before retirement', (harness)
     })
     const boot = createSkillCatalogBootAdapter({
       db: harness.db,
+      appHome: '/unused',
       content: {
         ...content,
         identityInspector: {

@@ -543,6 +543,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const resourceCatalogModules = composeDaemonResourceCatalogModules({
     db: input.db,
     accounts: core.accountReads,
+    appHome: input.appHome,
     skillContent,
     pluginInstaller: input.pluginInstaller,
     runtimeProfiles: { get: (name) => core.runtimeRegistry.getRuntime(name) },

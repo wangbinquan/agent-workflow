@@ -16,6 +16,8 @@ import { workflowFixture } from './helpers/model'
 import { describe, expect, test } from 'bun:test'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { tablesOf } from '@/platform/persistence/sessionTables'
+import { insertOne } from '@/platform/persistence/singleInsert'
 import { describeEachProvider } from './helpers/eachProvider'
 import { callEdgeKey } from '../src/modules/resource-catalog/domain/callClosure'
 import { loadWorkflowValidationContext } from '../src/modules/resource-catalog/infrastructure/workflowValidationContext'
@@ -127,6 +129,28 @@ describe('① 编辑器 / 保存期：advisory，走 live，不冻结', () => {
         }),
       )
       expect(errorCodes(launchTime)).toContain('call-workflow-input-unwired')
+    })
+
+    test('call-workgroup 指向的组是否存在，由库里说了算', async () => {
+      const db = harness.db
+      await insertOne(db, tablesOf(db).workgroups, {
+        id: '01GROUP0000000000000000000',
+        name: 'squad',
+        mode: 'free_collab',
+        ownerUserId: 'owner',
+      })
+      const calls = (...groups: readonly string[]) =>
+        def({
+          nodes: groups.map((workgroupName) =>
+            node({ id: `call_${workgroupName}`, kind: 'call-workgroup', workgroupName }),
+          ),
+        })
+      const missing = async (d: WorkflowDefinition) =>
+        validateWorkflowDef(d, await loadWorkflowValidationContext(db, { definition: d }))
+          .issues.filter((issue) => issue.code === 'call-workgroup-ref-missing')
+          .map((issue) => issue.pointer)
+      expect(await missing(calls('squad'))).toEqual([])
+      expect(await missing(calls('squad', 'nobody'))).toEqual(['call_nobody'])
     })
   })
 })

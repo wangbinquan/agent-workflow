@@ -42,6 +42,7 @@ import type {
   ResourcePackagePluginArtifactOwner,
   ResourcePackageSkillArtifact,
   ResourcePackageSkillArtifactOwner,
+  ResourcePackageSkillPublication,
 } from '../../application/package/artifactOwners'
 import type { SkillPackageMutation } from '../../application/package/preparedMutations'
 
@@ -123,11 +124,7 @@ interface SkillPlanState {
   readonly liveDirectory: string
   readonly versionDirectory: string
   readonly candidateDirectory: string
-  publication?: Readonly<{
-    managedPath: string
-    filesPath: string
-    contentHash: string
-  }>
+  publication?: ResourcePackageSkillPublication & { readonly contentHash: string }
   finalized: boolean
 }
 

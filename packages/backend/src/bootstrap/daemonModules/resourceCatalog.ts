@@ -63,6 +63,8 @@ export function composeDaemonResourceCatalogModules(input: {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (the provider core's factory reference). */
   readonly accounts: DaemonProviderCore['accountReads']
+  /** The daemon's home: boot finishes a skill write recorded in files below it. */
+  readonly appHome: string
   /** RFC-525: the deployment's content binding and plugin installer (both always selected). */
   readonly skillContent: SkillContentBinding
   readonly pluginInstaller: PluginInstallerPort
@@ -117,6 +119,7 @@ export function composeDaemonResourceCatalogModules(input: {
   const builtinWorkflowCatalog = composeBuiltinWorkflowCatalog(db, input.realtime.workflows)
   const skillCatalogBoot: SkillCatalogBootParticipant = composeSkillCatalogBoot({
     db,
+    appHome: input.appHome,
     content: input.skillContent,
   })
   const digitalEmployeeAgentTemplates = composeDigitalEmployeeAgentTemplateCatalogFor(

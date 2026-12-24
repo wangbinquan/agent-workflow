@@ -61,7 +61,7 @@ describeEachProvider('RFC-395 composition local skill binding', (h) => {
         })
         const binding = createFileSkillContentBinding(h.db, root)
         const reference = { id, name: id, contentVersion: 1 }
-        expect(binding).toMatchObject({ rootReference: root, contentKind: 'local-file' })
+        expect(binding.contentKind).toBe('local-file')
         expect(await binding.content.readMain(reference)).toEqual(files[0]!.bytes)
         expect(await binding.packageContent.readTree(reference)).toEqual(files)
       } finally {

@@ -80,10 +80,7 @@ interface MutationArmInput<TMutation> {
 }
 
 interface SkillMutationArmInput extends MutationArmInput<SkillPackageMutation> {
-  readonly contentKind?: 'local-file' | 'database-bytes'
-  readonly publication: ResourcePackageSkillPublication & {
-    readonly contentKind?: 'local-file' | 'database-bytes'
-  }
+  readonly publication: ResourcePackageSkillPublication
 }
 
 function pendingNameKey(type: BundleResourceType, localSlug: string): string {
@@ -449,7 +446,7 @@ export async function commitSkillPackageMutation(
 ): Promise<ResourcePackageMutationReceipt<'skill'>> {
   const parsed = CreateManagedSkillSchema.parse(input.mutation.payload)
   const skillWrites = createSkillMutationParticipant(input.transaction)
-  const contentKind = input.contentKind ?? input.publication.contentKind ?? 'local-file'
+  const { contentKind } = input.publication
   if (input.mutation.kind === 'skill-create') {
     await skillWrites.create({
       id: input.resourceId,

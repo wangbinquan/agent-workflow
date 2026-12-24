@@ -17,7 +17,6 @@ import { createFileSkillPackageContentReader } from './fileSkillPackageContentRe
 /** A selects this complete local profile binding, including converted references. */
 export function createFileSkillContentBinding(db: PersistenceDb, appHome: string) {
   return Object.freeze({
-    rootReference: appHome,
     contentKind: 'local-file' as const,
     content: createFileSkillContentReader(appHome, db),
     versionReader: createFileSkillVersionContentReader(appHome, db),

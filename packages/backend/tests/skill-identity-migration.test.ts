@@ -433,6 +433,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 async function recoverNormalOperations(db: PersistenceDb, { appHome }: { appHome: string }) {
   const report = await createSkillCatalogBootAdapter({
     db,
+    appHome,
     content: createFileSkillContentBinding(db, appHome),
   }).recoverOperations()
   return { recoveredOperations: report.total }

@@ -15,10 +15,6 @@ import { describeEachProviderHttpApplication } from './helpers/providerHttpAppli
 
 function inheritedBinding(store: SkillContentBinding): SkillContentBinding {
   class InheritedBinding implements SkillContentBinding {
-    get rootReference() {
-      expect<SkillContentBinding>(this).toBe(receiver)
-      return store.rootReference
-    }
     get contentKind() {
       expect<SkillContentBinding>(this).toBe(receiver)
       return store.contentKind
@@ -182,19 +178,12 @@ describeEachProviderHttpApplication(
           expect(existsSync(join(appHome, 'skills', created.id))).toBe(false)
           expect(
             existsSync(
-              join(
-                store.rootReference,
-                'skills',
-                created.id,
-                'versions',
-                'v1',
-                'files',
-                'SKILL.md',
-              ),
+              join(selectedHome!, 'skills', created.id, 'versions', 'v1', 'files', 'SKILL.md'),
             ),
           ).toBe(true)
           const boot = composeSkillCatalogBoot({
             db: scope.harness.db,
+            appHome,
             content: selection,
           })
           await boot.recoverOperations()
@@ -253,7 +242,7 @@ describeEachProviderHttpApplication(
         expect(existsSync(join(appHome, 'skills', created.id))).toBe(false)
         expect(
           existsSync(
-            join(store.rootReference, 'skills', created.id, 'versions', 'v1', 'files', 'SKILL.md'),
+            join(selectedHome!, 'skills', created.id, 'versions', 'v1', 'files', 'SKILL.md'),
           ),
         ).toBe(true)
       }, 20_000)

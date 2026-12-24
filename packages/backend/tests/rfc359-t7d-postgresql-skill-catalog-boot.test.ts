@@ -93,6 +93,7 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
       // W4-D23c：不再按引擎分叉装配——同一个 `composeSkillCatalogBoot` 两个引擎各跑一遍。
       const boot = composeSkillCatalogBoot({
         db: harness.db,
+        appHome: tmp,
         content: skillContentOf(harness.db, { appHome: tmp }),
       })
       const report = await boot.recoverOperations()
@@ -135,7 +136,11 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
         })
       })
       expect((await listActiveOps(db)).map((op) => op.opId)).toEqual([opId])
-      const boot = composeSkillCatalogBoot({ db, content: skillContentOf(db, { appHome }) })
+      const boot = composeSkillCatalogBoot({
+        db,
+        appHome,
+        content: skillContentOf(db, { appHome }),
+      })
       await boot.recoverOperations()
       // Observe actual persistence, independent of the barrier's receipt.
       expect(
@@ -198,7 +203,11 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
       detach()
       const availability = createSkillBootAvailability()
       detach = attachSkillBootAvailability(db, availability)
-      const boot = composeSkillCatalogBoot({ db, content: skillContentOf(db, { appHome }) })
+      const boot = composeSkillCatalogBoot({
+        db,
+        appHome,
+        content: skillContentOf(db, { appHome }),
+      })
       await boot.recoverOperations()
       boot.activateAvailabilityGate()
       expect(gateIsOn(availability)).toBe(true)

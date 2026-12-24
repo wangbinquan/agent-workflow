@@ -72,6 +72,18 @@ describe('skillTreePublish — op-scoped atomic publish', () => {
     expect(again.hadPrevious).toBe(true) // backup still present
   })
 
+  test('a run that broke off after moving the live tree aside: the next one keeps that tree', () => {
+    for (const halfPublished of [false, true]) {
+      seedDir(opBackupDir(filesDir, OP), 'OLD')
+      seedDir(opStagedDir(filesDir, OP), 'NEW')
+      if (halfPublished) seedDir(filesDir, 'HALF')
+      expect(swapInStaged(filesDir, OP)).toEqual({ hadPrevious: true })
+      expect(marker(filesDir)).toBe('NEW')
+      expect(marker(opBackupDir(filesDir, OP))).toBe('OLD')
+      rmSync(filesDir, { recursive: true })
+    }
+  })
+
   test('restoreFromBackup undoes a swap (roll-back before db-committed)', () => {
     seedDir(filesDir, 'OLD')
     seedDir(opStagedDir(filesDir, OP), 'NEW')

@@ -88,7 +88,6 @@ export interface IntentApplyResourcePortFactoryDependencies {
   readonly runtimeLookup: AgentRuntimeLookupFactory
   readonly mcpLifecycle: McpTransactionLifecycle
   readonly pluginArtifacts: PostgresqlIntentPluginArtifactLifecycle
-  readonly skillContentKind?: 'local-file' | 'database-bytes'
   readonly skillArtifacts: PostgresqlIntentSkillArtifactLifecycle<PersistenceTx>
   readonly id?: () => string
   readonly now?: () => number
@@ -116,11 +115,7 @@ interface PreparedPlugin {
 
 interface PreparedSkill {
   readonly stage: StagedArtifactCapability<PostgresqlIntentSkillStageResult<PersistenceTx>>
-  staged:
-    | (PostgresqlIntentSkillStageResult<PersistenceTx> & {
-        readonly contentKind?: 'local-file' | 'database-bytes'
-      })
-    | null
+  staged: PostgresqlIntentSkillStageResult<PersistenceTx> | null
   /** RFC-401 T5：提交时判定内容不变，没有写入新版本。 */
   noop?: boolean
 }
@@ -487,7 +482,6 @@ function createSkillPort(
   artifacts: PostgresqlIntentSkillArtifactLifecycle<PersistenceTx>,
   nextId: () => string,
   now: () => number,
-  contentKind?: 'local-file' | 'database-bytes',
 ): IntentApplyMutationPort<'skill', PreparedSkill> {
   const actor = exactActor(options)
   return Object.freeze({
@@ -534,7 +528,7 @@ function createSkillPort(
       if (prepared.staged === null) throw new Error('skill stage result missing')
       const at = now()
       const skillWrites = createSkillMutationParticipant(transaction)
-      const kind = contentKind ?? prepared.staged.contentKind ?? 'local-file'
+      const { contentKind } = prepared.staged
       if (plan.action === 'create') {
         await prepared.staged.commitInTransaction(transaction, 1)
         await skillWrites.create({
@@ -542,7 +536,7 @@ function createSkillPort(
           name: plan.payload.name,
           description: plan.payload.description,
           ownerUserId: actor.user.id,
-          contentKind: kind,
+          contentKind,
           contentHash: prepared.staged.contentHash,
           livePath: prepared.staged.managedPath,
           versionPath: prepared.staged.filesPath,
@@ -565,7 +559,7 @@ function createSkillPort(
       const written = await skillWrites.version({
         skillId: current.id,
         versionIndex,
-        contentKind: kind,
+        contentKind,
         contentHash: prepared.staged.contentHash,
         livePath: prepared.staged.managedPath,
         versionPath: prepared.staged.filesPath,
@@ -778,14 +772,7 @@ export function createIntentApplyResourcePortFactory(
     create(options) {
       return Object.freeze({
         agent: createAgentPort(options, input.runtimeLookup, now),
-        skill: createSkillPort(
-          options,
-          input.db,
-          input.skillArtifacts,
-          nextId,
-          now,
-          input.skillContentKind,
-        ),
+        skill: createSkillPort(options, input.db, input.skillArtifacts, nextId, now),
         mcp: createMcpPort(options, input.mcpLifecycle, now),
         plugin: createPluginPort(options, input.db, input.pluginArtifacts, now),
         workflow: createWorkflowPort(options, input.committed, now),

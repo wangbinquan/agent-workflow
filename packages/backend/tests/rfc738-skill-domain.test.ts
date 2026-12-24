@@ -523,9 +523,11 @@ describe('the definitions a workflow calls', () => {
       { id: 'c', workflow: 'two' },
       { id: 'd', workgroup: 'team' },
       { id: 'e' },
+      { id: 'f', workgroup: 'crew' },
+      { id: 'g', workgroup: 'team' },
     )
     expect(calledWorkflowNames(definition)).toEqual(['two', 'one'])
-    expect(calledWorkgroupNames(definition)).toEqual(['team'])
+    expect(calledWorkgroupNames(definition)).toEqual(['team', 'crew'])
   })
 
   const closure = (value: object) => JSON.stringify({ workflows: {}, workgroups: {}, ...value })
@@ -559,6 +561,38 @@ describe('the definitions a workflow calls', () => {
       workflows: [],
       workgroups: [],
     })
+  })
+
+  test('a workflow whose name reads like an edge is not taken for that edge', () => {
+    const json = closure({
+      closureVersion: 2,
+      workflows: {
+        [callEdgeKey('root', 'a')]: frozen('w1', calling()),
+        [callEdgeKey('root', 'b')]: frozen('w2', calling()),
+      },
+    })
+    const definition = calling({ id: 'a', workflow: callEdgeKey('root', 'b') })
+    expect(seen(frozenCallReferences(json, { id: 'root', definition })).workflows).toEqual([
+      ['w1', 'w1', 'root#b'],
+      ['root#b', 'w1', 'root#b'],
+    ])
+  })
+
+  test('calls are followed to the last one, however long the chain, and round once', () => {
+    const names = Array.from({ length: 60 }, (_, index) => `w${index}`)
+    const after = (index: number) => names[(index + 1) % names.length]!
+    const definition = (index: number) => calling({ id: 'next', workflow: after(index) })
+    const json = closure({
+      closureVersion: 2,
+      workflows: Object.fromEntries(
+        names.map((name, index) => [
+          callEdgeKey(name, 'next'),
+          frozen(after(index), definition((index + 1) % names.length)),
+        ]),
+      ),
+    })
+    const references = frozenCallReferences(json, { id: names[0]!, definition: definition(0) })
+    expect([...references!.workflows.keys()].sort()).toEqual([...names].sort())
   })
 
   test('an old closure answers by name, and a circle of calls ends', () => {
