@@ -84,6 +84,11 @@ async function volume(files = 3) {
   await git(baseline, ['init', '-b', 'main'])
   await git(baseline, ['config', 'user.name', 'Fixture'])
   await git(baseline, ['config', 'user.email', 'fixture@example.test'])
+  // The commit of 3,000 files below makes git tidy the repository in the background, and that writes `.git/info/refs`
+  // a second or two later: in the middle of a comparison of `.git`. A real action workspace is a clone, which starts
+  // no such thing.
+  await git(baseline, ['config', 'maintenance.auto', 'false'])
+  await git(baseline, ['config', 'gc.auto', '0'])
   for (let index = 0; index < files; index++)
     writeFileSync(
       join(baseline, 'src', `module-${String(index).padStart(5, '0')}.ts`),
