@@ -41,6 +41,7 @@ import {
   skillSource,
   versionSource,
 } from './helpers/rfc626SkillFixtures'
+import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 
 /** What the generic copy produced for these rows before RFC-626. */
 async function genericCopy(
@@ -83,7 +84,10 @@ async function bootRecovery(rows: {
       await fixture.db
         .insert(skillOperationLocks)
         .values(columnsOf(skillOperationLocks, row) as never)
-    return await createSkillCatalogBootAdapter({ db: fixture.db, appHome }).recoverOperations()
+    return await createSkillCatalogBootAdapter({
+      db: fixture.db,
+      content: createFileSkillContentBinding(fixture.db, appHome),
+    }).recoverOperations()
   } finally {
     await fixture.close()
     rmSync(appHome, { recursive: true, force: true })

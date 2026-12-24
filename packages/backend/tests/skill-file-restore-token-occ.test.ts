@@ -15,9 +15,9 @@ import {
   createManagedSkill,
   deleteSkillFile,
   getSkillPreconditionTokenById,
+  restoreSkillVersion,
   writeSkillFile,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
-import { restoreSkillVersion } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
+} from './helpers/skillUseCases'
 import { ConflictError, ValidationError } from '../src/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 

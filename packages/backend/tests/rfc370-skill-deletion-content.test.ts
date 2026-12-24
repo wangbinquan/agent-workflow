@@ -17,12 +17,9 @@ import type {
 } from '@/modules/resource-catalog/application/skills/deletionContentStore'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
 import { createFileSkillDeletionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillDeletionContentStore'
-import {
-  createManagedSkill,
-  deleteSkill,
-} from '@/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkill, deleteSkill, skillContentOf } from './helpers/skillUseCases'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
-import { skillApplyRecoveryContentFor } from '@/modules/resource-catalog/infrastructure/skillApplyContent'
+import { skillContentOfKind } from '@/modules/resource-catalog/infrastructure/skillContentOfKind'
 import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skillApplyRecovery'
 import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
@@ -121,7 +118,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
       createSkillApplyRecoveryScene({
         db: harness.db,
         content: (kind) => ({
-          ...skillApplyRecoveryContentFor(harness.db, appHome)(kind),
+          ...skillContentOfKind(harness.db, appHome)(kind),
           deletionContent,
         }),
       }),
@@ -174,6 +171,9 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
       failure = new Error('delete stopped before commit')
     const content: SkillDeletionContentStore = {
       ...storage(),
+      async stage() {
+        throw failure
+      },
       async rollback(plan, recovery) {
         expect(plan.skillId).toBe(skillId)
         expect(recovery).toBe(false)
@@ -181,18 +181,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
         await ready.pending
       },
     }
-    const pending = deleteSkill(
-      harness.db,
-      { appHome, deletionContent: content },
-      skillId,
-      actor,
-      undefined,
-      {
-        afterPhase(phase) {
-          if (phase === 'fs-staged') throw failure
-        },
-      },
-    )
+    const pending = deleteSkill(harness.db, { appHome, deletionContent: content }, skillId, actor)
     const outcome = pending.then(
       () => null,
       (error: unknown) => error,
@@ -271,7 +260,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
     await expect(
       recoverSkillOperations(
         harness.db,
-        { appHome, deletionContent: content },
+        skillContentOf(harness.db, { appHome, deletionContent: content }),
         SKILL_OP_RECOVERY_REGISTRY,
       ),
     ).rejects.toBe(failure)
@@ -281,7 +270,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
       entered = barrier()
     const pending = recoverSkillOperations(
       harness.db,
-      {
+      skillContentOf(harness.db, {
         appHome,
         deletionContent: {
           ...storage(),
@@ -290,7 +279,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
             await ready.pending
           },
         },
-      },
+      }),
       SKILL_OP_RECOVERY_REGISTRY,
     )
     try {
@@ -305,7 +294,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
   })
 
   test('production boot barrier forwards the selected recovery store and awaits real residue cleanup', async () => {
-    const local = createFileSkillDeletionContentStore(directory)
+    const local = createFileSkillDeletionContentStore(directory, harness.db)
     const failure = new Error('interrupted cleanup')
     let staged!: SkillDeletionContentPlan
     await expect(
@@ -330,16 +319,18 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
       ready = barrier()
     const boot = composeSkillCatalogBoot({
       db: harness.db,
-      appHome: directory,
-      deletionContent: {
-        ...local,
-        async discard(plan) {
-          expect(plan.backupRef).toBe(staged.backupRef)
-          entered.release()
-          await ready.pending
-          await local.discard(plan)
+      content: skillContentOf(harness.db, {
+        appHome: directory,
+        deletionContent: {
+          ...local,
+          async discard(plan) {
+            expect(plan.backupRef).toBe(staged.backupRef)
+            entered.release()
+            await ready.pending
+            await local.discard(plan)
+          },
         },
-      },
+      }),
     })
     const pending = boot.recoverOperations()
     try {
@@ -373,7 +364,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
       ready = barrier()
     const pending = recoverSkillOperations(
       harness.db,
-      {
+      skillContentOf(harness.db, {
         appHome,
         creationContent: {
           plan(id) {
@@ -385,7 +376,7 @@ describeEachProvider('RFC-370 skill deletion content', (harness) => {
             await ready.pending
           },
         },
-      },
+      }),
       SKILL_OP_RECOVERY_REGISTRY,
     )
     try {

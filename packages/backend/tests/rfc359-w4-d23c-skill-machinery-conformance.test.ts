@@ -34,9 +34,13 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import {
+  commitSkillVersion,
   createManagedSkill,
   deleteSkill,
-} from '@/modules/resource-catalog/infrastructure/legacy/skill'
+  listSkillVersions,
+  restoreSkillVersion,
+  skillContentOf,
+} from './helpers/skillUseCases'
 import {
   abandonOperation,
   advancePhase,
@@ -48,11 +52,6 @@ import {
 import { plantSkillOperation } from './helpers/skillOperation'
 import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
-import {
-  commitSkillVersion,
-  listSkillVersions,
-  restoreSkillVersion,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -180,7 +179,11 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
     })
     expect(await listActiveOps(harness.db)).toHaveLength(1)
 
-    const report = await recoverSkillOperations(harness.db, { appHome }, SKILL_OP_RECOVERY_REGISTRY)
+    const report = await recoverSkillOperations(
+      harness.db,
+      skillContentOf(harness.db, { appHome }),
+      SKILL_OP_RECOVERY_REGISTRY,
+    )
     expect(report).toMatchObject({ total: 1, rolledBack: 1, noHandler: 0, quarantined: 0 })
     expect(await listActiveOps(harness.db)).toHaveLength(0)
     const { skillOperationLocks } = tablesOf(harness.db),

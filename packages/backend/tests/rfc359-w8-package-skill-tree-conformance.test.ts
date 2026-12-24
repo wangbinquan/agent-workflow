@@ -61,6 +61,7 @@ import { join } from 'node:path'
 
 import type { ResourcePackageSkillTree } from '@/modules/resource-catalog/application/package/ports'
 // 合一后的那一份实现：同一段断言在两个引擎上各跑一遍。
+import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
 import { readPackageSkillTree } from '@/modules/resource-catalog/infrastructure/packageSkillTree'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
@@ -144,7 +145,11 @@ describeEachProvider('RFC-359 W8 —— 资源包技能树读出的双引擎对�
   }
 
   function readTree(appHome: string, skillId = SKILL_ID): Promise<ResourcePackageSkillTree> {
-    return readPackageSkillTree(harness.db, appHome, skillId)
+    return readPackageSkillTree(
+      harness.db,
+      createFileSkillPackageContentReader(appHome, harness.db),
+      skillId,
+    )
   }
 
   async function readError(appHome: string, skillId = SKILL_ID): Promise<string> {

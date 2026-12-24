@@ -28,13 +28,11 @@ import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   commitSkillZipBuffer,
-  type SkillZipFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill-zip'
-import {
   createManagedSkill,
   createManagedSkillWithFiles,
   listSkills,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { getSkill } from './helpers/resourceLookup'
 
 import {
@@ -59,7 +57,7 @@ const ALICE = actor('alice')
 
 interface H {
   db: PersistenceDb
-  fsOpts: SkillZipFsOptions
+  fsOpts: { readonly appHome: string }
   cleanup: () => void
 }
 
@@ -245,7 +243,7 @@ describeEachProvider('quarantine recovery via boot rescan', (harness) => {
     await h.db.update(skills).set({ versionState: 'quarantined' }).where(eq(skills.id, id))
     boot()
 
-    await runBootSnapshotReverify(h.db, { appHome: h.fsOpts.appHome })
+    await runBootSnapshotReverify(h.db, skillContentOf(h.db, h.fsOpts))
     expect((await mustRow(h.db, 'quar')).versionState).toBe('snapshot-authoritative')
     expect(await getSkill(h.db, 'quar')).not.toBeNull()
   })
@@ -270,7 +268,7 @@ describeEachProvider('quarantine recovery via boot rescan', (harness) => {
       .where(eq(skills.id, id))
     boot()
 
-    await runBootSnapshotReverify(h.db, { appHome: h.fsOpts.appHome })
+    await runBootSnapshotReverify(h.db, skillContentOf(h.db, h.fsOpts))
     const row = await mustRow(h.db, 'frozen')
     expect(row.versionState).toBe('quarantined')
     expect(isVerified(availability, id)).toBe(false) // never enters the injectable set
@@ -294,7 +292,7 @@ describeEachProvider('quarantine recovery via boot rescan', (harness) => {
     )
     boot()
 
-    await runBootSnapshotReverify(h.db, { appHome: h.fsOpts.appHome })
+    await runBootSnapshotReverify(h.db, skillContentOf(h.db, h.fsOpts))
     expect((await mustRow(h.db, 'rot')).versionState).toBe('quarantined')
     expect(await getSkill(h.db, 'rot')).toBeNull()
   })

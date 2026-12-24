@@ -71,21 +71,13 @@ describe('RFC-345 provider-owned Skill Catalog boot participant', () => {
       /composeSqliteSkillCatalogBoot|composePostgresqlSkillCatalogBoot/,
     )
     // RFC-370 selects storage effects once; both engines still use this machine.
-    expect(adapter).toContain(
-      'recoverSkillOperations(input.db, selected, SKILL_OP_RECOVERY_REGISTRY)',
-    )
+    expect(adapter).toContain('recoverSkillOperations(db, content, SKILL_OP_RECOVERY_REGISTRY)')
     expect(adapter).not.toContain('runSkillIdentityMigrationBarrier(')
-    expect(adapter).toContain('reconcileSkillLiveFiles(input.db, selected)')
-    expect(adapter).toContain('runBootSnapshotReverify(input.db, selected)')
-    for (const port of [
-      'lifecycleContent',
-      'snapshotInspector',
-      'deletionContent',
-      'versionRecovery',
-      'identityInspector',
-    ]) {
-      expect(adapter).toContain(`input.${port} ?? createFileSkill`)
-    }
+    expect(adapter).toContain('reconcileSkillLiveFiles(db, content)')
+    expect(adapter).toContain('runBootSnapshotReverify(db, content)')
+    // RFC-738: the deployment's content comes whole; nothing here falls back to the daemon's own disk.
+    expect(adapter).toContain('readonly content: SkillContentBinding')
+    expect(adapter).not.toMatch(/createFileSkill|\?\?/)
     expect(adapter).toContain('PersistenceDb')
     expect(adapter).not.toMatch(/\bDbClient\b|PostgresqlDatabaseClient|createSqlite|fallback/)
 

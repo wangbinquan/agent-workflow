@@ -5,6 +5,7 @@ import { createFileSkillVersionContentReader } from './fileSkillVersionContentRe
 import { createFileSkillVersionPresenceQueries } from './fileSkillVersionPresenceQueries'
 import { createFileSkillSnapshotInspector } from './fileSkillSnapshotInspector'
 import { createFileSkillLifecycleContentStore } from './fileSkillLifecycleContentStore'
+import { createFileSkillLiveFiles } from './fileSkillLiveFiles'
 import { createFileSkillVersionContentStore } from './fileSkillVersionContentStore'
 import { createFileSkillCreationContentStore } from './fileSkillCreationContentStore'
 import { createFileSkillDeletionContentStore } from './fileSkillDeletionContentStore'
@@ -17,17 +18,19 @@ import { createFileSkillPackageContentReader } from './fileSkillPackageContentRe
 export function createFileSkillContentBinding(db: PersistenceDb, appHome: string) {
   return Object.freeze({
     rootReference: appHome,
+    contentKind: 'local-file' as const,
     content: createFileSkillContentReader(appHome, db),
     versionReader: createFileSkillVersionContentReader(appHome, db),
     versionPresence: createFileSkillVersionPresenceQueries(appHome, db),
     snapshotInspector: createFileSkillSnapshotInspector(appHome, db),
     lifecycleContent: createFileSkillLifecycleContentStore(appHome, db),
-    versionContent: createFileSkillVersionContentStore(appHome, undefined, db),
+    versionContent: createFileSkillVersionContentStore(appHome, db),
+    liveFiles: createFileSkillLiveFiles(appHome, db),
     creationContent: createFileSkillCreationContentStore(appHome),
     deletionContent: createFileSkillDeletionContentStore(appHome, db),
     versionRecovery: createFileSkillVersionRecoveryContentStore(appHome),
     identityInspector: createFileSkillIdentityInspector(appHome),
     treeContent: createFileSkillTreeContentStore(appHome, db),
-    ...{ packageContent: createFileSkillPackageContentReader(appHome, db) },
+    packageContent: createFileSkillPackageContentReader(appHome, db),
   } satisfies SkillContentBinding)
 }

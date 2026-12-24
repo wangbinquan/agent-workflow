@@ -11,7 +11,6 @@ import {
   readSkillFile,
   saveSkillWithToken,
   writeSkillFile,
-  type SkillFsOptions,
 } from '@/modules/resource-catalog/infrastructure/legacy/skill'
 import {
   diffSkillVersions,
@@ -20,6 +19,7 @@ import {
   restoreSkillVersion,
   type SkillRestoreMembershipPort,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
+import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillRepository } from '../application/skills/ports'
 
 /**
@@ -33,7 +33,7 @@ import type { SkillRepository } from '../application/skills/ports'
  */
 export function createSkillRepository(
   db: PersistenceDb,
-  fsOptions: SkillFsOptions,
+  content: SkillContentBinding,
   // RFC-353 T7：回滚时「哪些记忆退回待用」由 knowledge-evolution 的协调器裁定，
   // bootstrap 注入。此前这里直接 import memory 的 infrastructure——跨 context 内部 import。
   restoreMembership: SkillRestoreMembershipPort,
@@ -42,7 +42,7 @@ export function createSkillRepository(
     list: () => listSkills(db),
     get: (id) => getSkillById(db, id),
     create: (authority, input) =>
-      createManagedSkill(db, fsOptions, input, {
+      createManagedSkill(db, content, input, {
         ownerUserId: authority.user.id,
         actor: authority,
       }),
@@ -50,7 +50,7 @@ export function createSkillRepository(
       const { expectedToken, ...patch } = input
       return saveSkillWithToken(
         db,
-        fsOptions,
+        content,
         current.id,
         patch,
         expectedToken,
@@ -59,18 +59,18 @@ export function createSkillRepository(
       )
     },
     delete: (authority, current, input) =>
-      deleteSkill(db, fsOptions, current.id, authority, {
+      deleteSkill(db, content, current.id, authority, {
         token: input.expectedToken,
         aclRevision: input.expectedAclRevision,
         ownerUserId: current.ownerUserId ?? null,
       }),
-    readContent: (id) => readSkillContent(db, fsOptions, id),
-    listFiles: (id) => listSkillFiles(db, fsOptions, id),
-    readFile: (id, path) => readSkillFile(db, fsOptions, id, path),
+    readContent: (id) => readSkillContent(db, content, id),
+    listFiles: (id) => listSkillFiles(db, content, id),
+    readFile: (id, path) => readSkillFile(db, content, id, path),
     async writeFile(authority, current, path, input) {
       await writeSkillFile(
         db,
-        fsOptions,
+        content,
         current.id,
         path,
         input.content,
@@ -87,7 +87,7 @@ export function createSkillRepository(
     async deleteFile(authority, current, path, expectedToken) {
       await deleteSkillFile(
         db,
-        fsOptions,
+        content,
         current.id,
         path,
         authority.user.id,
@@ -100,18 +100,18 @@ export function createSkillRepository(
       })
     },
     async listVersions(id) {
-      return await listSkillVersions(db, fsOptions, id)
+      return await listSkillVersions(db, id)
     },
     async diffVersions(id, from, to) {
-      return await diffSkillVersions(db, fsOptions, id, from, to)
+      return await diffSkillVersions(db, content, id, from, to)
     },
     async getVersionContent(id, version) {
-      return await getSkillVersionContent(db, fsOptions, id, version)
+      return await getSkillVersionContent(db, content, id, version)
     },
     async restoreVersion(authority, current, version, input) {
       const result = await restoreSkillVersion(
         db,
-        fsOptions,
+        content,
         current.id,
         version,
         authority.user.id,

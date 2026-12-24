@@ -9,10 +9,10 @@ import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createManagedSkill,
-  listSkills,
   getSkillPreconditionTokenById,
+  listSkills,
   readSkillContent,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+} from './helpers/skillUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   decodeSkillToken,

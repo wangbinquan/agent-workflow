@@ -30,12 +30,14 @@ function fileSkillContentWithPackage(
   const binding: Record<string, unknown> = {}
   for (const key of [
     'rootReference',
+    'contentKind',
     'content',
     'versionReader',
     'versionPresence',
     'snapshotInspector',
     'lifecycleContent',
     'versionContent',
+    'liveFiles',
     'creationContent',
     'deletionContent',
     'versionRecovery',

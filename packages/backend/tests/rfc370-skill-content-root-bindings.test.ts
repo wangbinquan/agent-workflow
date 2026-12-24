@@ -7,47 +7,21 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  selectSkillContentDependencies,
+  createFileSkillContentBinding,
   type SkillContentBinding,
 } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
-import { createFileSkillContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
-import { createFileSkillVersionContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentReader'
-import { createFileSkillCreationContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillCreationContentStore'
-import { createFileSkillDeletionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillDeletionContentStore'
-import { createFileSkillLifecycleContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillLifecycleContentStore'
-import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
-import { createFileSkillVersionPresenceQueries } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionPresenceQueries'
-import { createFileSkillSnapshotInspector } from '@/modules/resource-catalog/infrastructure/local/fileSkillSnapshotInspector'
-import { createFileSkillVersionRecoveryContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionRecoveryContentStore'
-import { createFileSkillIdentityInspector } from '@/modules/resource-catalog/infrastructure/local/fileSkillIdentityInspector'
-import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
-import { createFileSkillTreeContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillTreeContentStore'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 
-function binding(rootReference: string): SkillContentBinding {
-  return Object.freeze({
-    rootReference,
-    content: createFileSkillContentReader(rootReference),
-    versionReader: createFileSkillVersionContentReader(rootReference),
-    creationContent: createFileSkillCreationContentStore(rootReference),
-    deletionContent: createFileSkillDeletionContentStore(rootReference),
-    lifecycleContent: createFileSkillLifecycleContentStore(rootReference),
-    versionContent: createFileSkillVersionContentStore(rootReference),
-    versionPresence: createFileSkillVersionPresenceQueries(rootReference),
-    snapshotInspector: createFileSkillSnapshotInspector(rootReference),
-    versionRecovery: createFileSkillVersionRecoveryContentStore(rootReference),
-    identityInspector: createFileSkillIdentityInspector(rootReference),
-    // RFC-525: both are required members of a binding.
-    packageContent: createFileSkillPackageContentReader(rootReference),
-    treeContent: createFileSkillTreeContentStore(rootReference),
-  })
-}
 function inheritedBinding(store: SkillContentBinding): SkillContentBinding {
   class InheritedBinding implements SkillContentBinding {
     get rootReference() {
       expect<SkillContentBinding>(this).toBe(receiver)
       return store.rootReference
+    }
+    get contentKind() {
+      expect<SkillContentBinding>(this).toBe(receiver)
+      return store.contentKind
     }
     get content() {
       expect<SkillContentBinding>(this).toBe(receiver)
@@ -72,6 +46,10 @@ function inheritedBinding(store: SkillContentBinding): SkillContentBinding {
     get versionContent() {
       expect<SkillContentBinding>(this).toBe(receiver)
       return store.versionContent
+    }
+    get liveFiles() {
+      expect<SkillContentBinding>(this).toBe(receiver)
+      return store.liveFiles
     }
     get versionPresence() {
       expect<SkillContentBinding>(this).toBe(receiver)
@@ -127,7 +105,7 @@ describeEachProviderHttpApplication(
     })
     function selected() {
       selectedHome = mkdtempSync(join(tmpdir(), 'aw-rfc370-selected-skill-'))
-      return binding(selectedHome)
+      return createFileSkillContentBinding(scope.harness.db, selectedHome)
     }
     const headers = {
       Authorization: `Bearer ${'b'.repeat(64)}`,
@@ -217,7 +195,7 @@ describeEachProviderHttpApplication(
           ).toBe(true)
           const boot = composeSkillCatalogBoot({
             db: scope.harness.db,
-            ...selectSkillContentDependencies(selection),
+            content: selection,
           })
           await boot.recoverOperations()
           await boot.reconcileLiveFiles()

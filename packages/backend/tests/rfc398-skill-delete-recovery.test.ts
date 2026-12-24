@@ -12,6 +12,7 @@ import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infras
 import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { plantSkillOperation } from './helpers/skillOperation'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 
 const roots: string[] = []
 afterEach(() => {
@@ -55,7 +56,10 @@ describeEachProvider('RFC-398 released skill deletion recovery', (harness) => {
         mkdirSync(join(appHome, 'skills', variant === 'legacy-root' ? name : skillId), {
           recursive: true,
         })
-      const boot = createSkillCatalogBootAdapter({ db: harness.db, appHome })
+      const boot = createSkillCatalogBootAdapter({
+        db: harness.db,
+        content: createFileSkillContentBinding(harness.db, appHome),
+      })
       const { skillOperations, skillOperationLocks } = tablesOf(harness.db)
       if (variant === 'committed') {
         expect(await boot.recoverOperations()).toMatchObject({ rolledForward: 1 })

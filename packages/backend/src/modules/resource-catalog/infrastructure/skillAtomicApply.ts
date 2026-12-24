@@ -14,23 +14,19 @@ import { createAtomicApplyClaimStore } from '@/platform/atomic-apply/infrastruct
 import { createAtomicApply } from '@/platform/atomic-apply/stateMachine'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { NotFoundError, staleConflictError } from '@/platform/errors/domainErrors'
-import { createLogger, type Logger } from '@/platform/logging/logger'
+import { createLogger } from '@/platform/logging/logger'
 import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { eq } from 'drizzle-orm'
 
+import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type {
   SkillContentKind,
   SkillVersionMutation,
   SkillVersionMutationHooks,
   SkillVersionMutationResult,
 } from '../application/ports/skillMutation'
-import type {
-  SkillCreationContentStore,
-  SkillInitialContent,
-} from '../application/skills/creationContentStore'
-import type { SkillDeletionContentStore } from '../application/skills/deletionContentStore'
-import type { SkillTreeContentStore } from '../application/skills/treeContentStore'
+import type { SkillInitialContent } from '../application/skills/creationContentStore'
 import type {
   SkillVersionContentChange,
   SkillVersionContentStore,
@@ -55,33 +51,15 @@ import {
 import { createSkillMutationParticipant } from './skillMutationParticipant'
 import { readSkillVersionCompositeLive } from './skillVersionCommitParticipant'
 
-/** 一个部署选定的技能内容存储（本地文件或数据库字节）；写入与恢复用同一份选择。 */
-export interface SkillApplyContent {
-  readonly contentKind: SkillContentKind
-  readonly versionContent: SkillVersionContentStore
-  readonly creationContent: SkillCreationContentStore
-  readonly deletionContent: SkillDeletionContentStore
-  /** fusion 候选树的清理；没有 fusion 的装配可以不给。 */
-  readonly treeContent?: SkillTreeContentStore
-}
-
 export interface SkillApplySceneDependencies {
   readonly db: PersistenceDb
-  readonly content: SkillApplyContent
+  /** 部署选定的技能内容（本地文件或数据库字节）；写入与恢复用同一份选择。 */
+  readonly content: SkillContentBinding
   readonly now?: () => number
-  readonly id?: () => string
-  readonly log?: Logger
-}
-
-/** 测试用故障注入点：提交之后、发布之前；补偿之前。 */
-export interface SkillApplyFaults {
-  readonly afterCommit?: () => void
-  readonly beforeCompensate?: () => void
 }
 
 export interface SkillVersionWriteRequest {
   readonly skillId: string
-  readonly faults?: SkillApplyFaults
   readonly change: SkillVersionContentChange
   /** 普通编辑：暂存内容与 live 相同 → 不写版本（只复核前置条件）。restore 与 fusion 不比较。 */
   readonly compareLive?: boolean
@@ -96,8 +74,6 @@ export interface SkillVersionWriteRequest {
 }
 
 export interface SkillCreateWriteRequest {
-  readonly id?: string
-  readonly faults?: SkillApplyFaults
   readonly name: string
   readonly description: string
   readonly ownerUserId: string | null
@@ -107,13 +83,7 @@ export interface SkillCreateWriteRequest {
 
 export interface SkillDeleteWriteRequest {
   readonly skillId: string
-  readonly faults?: SkillApplyFaults
   readonly fence?: SkillVersionCompositeExpectation
-  /** 测试用阶段回调：claim 之后、移入 trash 之后、提交之后。 */
-  readonly afterPhase?: (
-    phase: 'intent' | 'fs-staged' | 'db-committed',
-    skillId: string,
-  ) => Promise<void> | void
 }
 
 interface PreparedVersion {
@@ -170,7 +140,7 @@ function staleSkill(skillId: string, message?: string): Error {
 
 /** 提交前按工件逆序补偿；返回未完成的错误（交给 AtomicApply 记为可重试）。 */
 export async function compensateSkillArtifacts(
-  content: Pick<SkillApplyContent, 'versionContent' | 'creationContent' | 'deletionContent'>,
+  content: Pick<SkillContentBinding, 'versionContent' | 'creationContent' | 'deletionContent'>,
   artifacts: readonly SkillApplyArtifact[],
   recovery: boolean,
 ): Promise<unknown[]> {
@@ -201,7 +171,7 @@ export async function compensateSkillArtifacts(
 
 export function createSkillApplyScene(dependencies: SkillApplySceneDependencies) {
   const now = dependencies.now ?? Date.now
-  const log = dependencies.log ?? createLogger('skillApply')
+  const log = createLogger('skillApply')
   const { db, content } = dependencies
   const machine = createAtomicApply({
     journal: createSkillApplyJournal(db),
@@ -213,7 +183,7 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
     },
     receipt: skillApplyReceiptCodec,
     errors: skillApplyErrors,
-    id: dependencies.id ?? ulid,
+    id: ulid,
     now,
   })
   const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -350,21 +320,17 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
         } else {
           // 数据库已指向 live 尚未发布的一代：先撤掉上一代的可用判定，发布并校验后再标记。
           skillBootAvailabilityOf(db).unmarkVerified(request.skillId)
-          request.faults?.afterCommit?.()
           await content.versionContent.publish(prepared.publication, prepared.contentHash)
           skillBootAvailabilityOf(db).markVerified(request.skillId)
         }
-        if (request.candidateId !== undefined && content.treeContent !== undefined)
+        if (request.candidateId !== undefined)
           await content.treeContent.discardCandidate({
             skillId: request.skillId,
             candidateId: request.candidateId,
           })
         return true
       },
-      compensate: (artifacts) => {
-        request.faults?.beforeCompensate?.()
-        return compensateSkillArtifacts(content, artifacts, false)
-      },
+      compensate: (artifacts) => compensateSkillArtifacts(content, artifacts, false),
       async committedFailure(error) {
         log.warn('skill-apply-publication-retryable', { journalId, err: errorText(error) })
       },
@@ -392,7 +358,7 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
   }
 
   async function create(request: SkillCreateWriteRequest): Promise<string> {
-    const skillId = request.id ?? ulid()
+    const skillId = ulid()
     const journalId = await claim(skillId, 'create')
     await machine.execute({
       journalId,
@@ -428,15 +394,11 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
         return { receipt: value, prepared }
       },
       async afterCommit({ prepared }) {
-        request.faults?.afterCommit?.()
         await content.versionContent.publish(prepared.publication, prepared.contentHash)
         skillBootAvailabilityOf(db).markVerified(skillId)
         return true
       },
-      compensate: (artifacts) => {
-        request.faults?.beforeCompensate?.()
-        return compensateSkillArtifacts(content, artifacts, false)
-      },
+      compensate: (artifacts) => compensateSkillArtifacts(content, artifacts, false),
       async committedFailure(error) {
         log.warn('skill-apply-publication-retryable', { journalId, err: errorText(error) })
       },
@@ -478,9 +440,7 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
           operationId: journalId,
           backupJournalRef: plan.backupJournalRef,
         })
-        await request.afterPhase?.('intent', request.skillId)
         await content.deletionContent.stage(plan)
-        await request.afterPhase?.('fs-staged', request.skillId)
         return plan
       },
       async commit(tx, _journalId, plan) {
@@ -499,15 +459,10 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
       },
       async afterCommit({ plan }) {
         skillBootAvailabilityOf(db).unmarkVerified(request.skillId)
-        await request.afterPhase?.('db-committed', request.skillId)
-        request.faults?.afterCommit?.()
         await content.deletionContent.discard(plan)
         return true
       },
-      compensate: (artifacts) => {
-        request.faults?.beforeCompensate?.()
-        return compensateSkillArtifacts(content, artifacts, false)
-      },
+      compensate: (artifacts) => compensateSkillArtifacts(content, artifacts, false),
       async committedFailure(error) {
         log.warn('skill-apply-delete-retryable', { journalId, err: errorText(error) })
       },
@@ -522,10 +477,5 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
     })
   }
 
-  return Object.freeze({
-    version,
-    create,
-    delete: remove,
-    activeJournalIds: machine.activeJournalIds,
-  })
+  return Object.freeze({ version, create, delete: remove })
 }

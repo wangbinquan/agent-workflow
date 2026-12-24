@@ -24,6 +24,7 @@ import {
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { describeEachProvider } from './helpers/eachProvider'
 import { gateIsOn, isVerified } from './helpers/skillBootAvailability'
+import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
@@ -322,7 +323,10 @@ describeEachProvider(
         availability.activate()
         // A skill marked after the gate step (an HTTP write, a resumed intent) that the scan will not re-mark.
         availability.markVerified('marked-after-the-gate')
-        await runBootSnapshotReverify(harness.database(0).db, { appHome })
+        await runBootSnapshotReverify(
+          harness.database(0).db,
+          createFileSkillContentBinding(harness.database(0).db, appHome),
+        )
         expect(gateIsOn(availability)).toBe(true)
         expect(isVerified(availability, 'marked-after-the-gate')).toBe(true)
       } finally {
@@ -333,9 +337,12 @@ describeEachProvider(
     test('没挂实例的句柄上复核以 skill-boot-availability-unattached 拒绝', async () => {
       const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc652-'))
       try {
-        await expect(runBootSnapshotReverify(harness.database(1).db, { appHome })).rejects.toThrow(
-          'skill-boot-availability-unattached',
-        )
+        await expect(
+          runBootSnapshotReverify(
+            harness.database(1).db,
+            createFileSkillContentBinding(harness.database(1).db, appHome),
+          ),
+        ).rejects.toThrow('skill-boot-availability-unattached')
       } finally {
         rmSync(appHome, { recursive: true, force: true })
       }

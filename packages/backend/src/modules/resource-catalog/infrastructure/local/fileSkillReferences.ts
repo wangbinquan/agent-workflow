@@ -7,7 +7,6 @@ import {
   readTreeRows,
   fileNodesOf,
   treeExists,
-  skillTreeReference,
 } from '../databaseSkillTrees'
 import type { SkillContentReference } from '../../application/skills/contentReader'
 import type { FileNode } from '@agent-workflow/shared'
@@ -17,7 +16,7 @@ import { ValidationError } from '@/platform/errors/domainErrors'
 /** File reads retain the original local semantics; a full-tree listing is not a file lookup. */
 export async function readFileSkillReferenceFile(
   appHome: string,
-  db: PersistenceDb | undefined,
+  db: PersistenceDb,
   ref: ContentRef | null,
   path: string,
 ): Promise<Uint8Array | null> {
@@ -38,22 +37,14 @@ export async function readFileSkillReferenceFile(
 }
 
 export async function fileSkillTreeReference(
-  appHome: string,
-  db: PersistenceDb | undefined,
+  db: PersistenceDb,
   skillId: string,
   version?: number,
 ): Promise<ContentRef | null> {
-  if (db)
-    return createSkillContentLocationQuery(db).locate(
-      skillId,
-      version === undefined ? { kind: 'live' } : { kind: 'version', version },
-    )
-  const tree = version === undefined ? 'live' : `version:${version}`
-  const path =
-    version === undefined
-      ? `skills/${skillId}/files`
-      : `skills/${skillId}/versions/v${version}/files`
-  return skillTreeReference(skillId, tree, 'local-file', path)
+  return createSkillContentLocationQuery(db).locate(
+    skillId,
+    version === undefined ? { kind: 'live' } : { kind: 'version', version },
+  )
 }
 export function fileSkillReferencePath(appHome: string, ref: ContentRef): string {
   if (
@@ -74,40 +65,33 @@ function databaseTree(ref: ContentRef): { skillId: string; tree: string } {
 }
 export async function fileSkillReferenceExists(
   appHome: string,
-  db: PersistenceDb | undefined,
+  db: PersistenceDb,
   ref: ContentRef | null,
 ): Promise<boolean> {
   if (!ref) return false
   if (ref.kind === 'local-file') return existsSync(fileSkillReferencePath(appHome, ref))
-  if (!db) throw new Error('skill-entry-reader-unavailable')
   const { skillId, tree } = databaseTree(ref)
   return treeExists(db, skillId, tree)
 }
 export async function currentFileSkillReference(
   appHome: string,
-  db: PersistenceDb | undefined,
+  db: PersistenceDb,
   reference: SkillContentReference,
 ): Promise<ContentRef | null> {
   if (reference.contentVersion > 0) {
-    const snapshot = await fileSkillTreeReference(
-      appHome,
-      db,
-      reference.id,
-      reference.contentVersion,
-    )
+    const snapshot = await fileSkillTreeReference(db, reference.id, reference.contentVersion)
     if (await fileSkillReferenceExists(appHome, db, snapshot)) return snapshot
   }
   // Epoch-1 serves live between the version row commit and snapshot publication.
-  return fileSkillTreeReference(appHome, db, reference.id)
+  return fileSkillTreeReference(db, reference.id)
 }
 export async function readFileSkillReference(
   appHome: string,
-  db: PersistenceDb | undefined,
+  db: PersistenceDb,
   ref: ContentRef | null,
 ): Promise<{ files: { path: string; bytes: Uint8Array }[]; nodes: FileNode[] } | null> {
   if (!(await fileSkillReferenceExists(appHome, db, ref)) || !ref) return null
   if (ref.kind === 'database-bytes') {
-    if (!db) throw new Error('skill-entry-reader-unavailable')
     const { skillId, tree } = databaseTree(ref)
     const rows = await readTreeRows(db, skillId, tree)
     return {

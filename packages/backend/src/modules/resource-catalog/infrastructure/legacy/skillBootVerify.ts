@@ -28,7 +28,6 @@ import { and, eq, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { SkillSnapshotInspector } from '../../application/skills/lifecycleContentStore'
-import { createFileSkillSnapshotInspector } from '../local/fileSkillSnapshotInspector'
 import { createLogger } from '@/platform/logging/logger'
 import type { SkillBootAvailability } from '../../domain/skills/skillBootAvailability'
 import { skillHistoryDefect } from '../../domain/skills/skillVersionHistory'
@@ -85,16 +84,9 @@ interface ReverifySkill {
 type VerifyOutcome = 'verified' | 'quarantined' | 'superseded'
 
 interface BootVerifyOptions {
-  appHome: string
   /** The session's instance; defaults to the one attached to the database handle. */
   availability?: SkillBootAvailability
-  snapshotInspector?: SkillSnapshotInspector
-  /** Test-only race seam, after filesystem inspection and before generation CAS. */
-  __beforeFinalizeForTest?: (event: {
-    skillId: string
-    contentVersion: number
-    verdict: 'verified' | 'quarantined'
-  }) => void | Promise<void>
+  snapshotInspector: SkillSnapshotInspector
 }
 
 /**
@@ -115,11 +107,6 @@ export async function verifyManagedSnapshot(
   // or unverify the new authoritative generation on an old verdict.
   for (let attempt = 0; attempt < 8; attempt++) {
     const result = await inspectManagedSnapshot(db, opts, inspected)
-    await opts.__beforeFinalizeForTest?.({
-      skillId: inspected.id,
-      contentVersion: inspected.contentVersion,
-      verdict: result.ok ? 'verified' : 'quarantined',
-    })
     if (result.ok) {
       const finalized = await databaseSessionFor(db).transaction(async (tx) => {
         const { skills } = tablesOf(tx)
@@ -243,8 +230,7 @@ async function inspectManagedSnapshot(
       reference: skillRowPath(version, skill.id, `version:${version.versionIndex}`)!,
       contentHash: version.contentHash!,
     }))
-    const inspector = opts.snapshotInspector ?? createFileSkillSnapshotInspector(opts.appHome, db)
-    return await inspector.inspect({
+    return await opts.snapshotInspector.inspect({
       skillId: skill.id,
       currentVersion: skill.contentVersion,
       versions: selected,
@@ -283,7 +269,8 @@ export async function runBootSnapshotReverify(
   db: PersistenceDb,
   opts: BootVerifyOptions,
 ): Promise<{ verified: number; quarantined: number }> {
-  const availability = opts.availability ?? skillBootAvailabilityOf(db)
+  // Named members, not a spread: the whole skill content binding comes in here, and its members may be inherited.
+  const { snapshotInspector, availability = skillBootAvailabilityOf(db) } = opts
   availability.ensureActive()
   const { skills } = tablesOf(db)
   const rows = (await db
@@ -312,7 +299,7 @@ export async function runBootSnapshotReverify(
       quarantined++ // op-recovery fail-closed on a never-published row — not ours to lift
       continue
     }
-    const outcome = await verifyManagedSnapshot(db, { ...opts, availability }, r)
+    const outcome = await verifyManagedSnapshot(db, { snapshotInspector, availability }, r)
     if (outcome === 'verified') {
       verified++
       if (r.versionState === 'quarantined') {

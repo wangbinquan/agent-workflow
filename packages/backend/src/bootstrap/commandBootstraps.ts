@@ -184,7 +184,7 @@ export async function composePackageCommandBootstrap() {
     }),
     // RFC-525: the package command is standalone — the local package content and artifact owners, built with the
     // arguments the provider used to default to.
-    skillPackageContent: createFileSkillPackageContentReader(Paths.root),
+    skillPackageContent: createFileSkillPackageContentReader(Paths.root, provider.db),
     skillArtifacts: createFileResourcePackageSkillArtifactOwner({
       db: provider.db,
       appHome: Paths.root,

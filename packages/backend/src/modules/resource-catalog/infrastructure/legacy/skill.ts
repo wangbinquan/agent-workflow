@@ -23,13 +23,10 @@ import {
 } from '@agent-workflow/shared'
 
 import { and, asc, eq } from 'drizzle-orm'
-import { realpathSync, statSync } from 'node:fs'
-import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   commitSkillVersion,
   tokenToVersionFence,
-  type SkillVersionFsOptions,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { skillFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/skillPersistence'
@@ -43,7 +40,6 @@ import {
   encodeSkillToken,
   skillTokenMatches,
 } from '../../domain/skills/skillToken'
-import { safeJoin } from '@/platform/workspace/local/safePath'
 import {
   ConflictError,
   NotFoundError,
@@ -53,56 +49,22 @@ import {
 import { assertInitialResourceOwner } from '@/modules/resource-catalog/application/resourceDefaults'
 import { resourceAuthorizationFor } from '@/modules/resource-catalog/infrastructure/databaseResourceAuthorization'
 import type { Actor } from '../../application/ports/actor'
-import { skillFilesAbs } from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
 import { findAgentsUsingManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skillReferenceGuard'
 import { createAgentSkillReferenceLookup } from '../referenceLookup'
 import { SkillDeleteReferencedError, skillNameInUse } from '../skillMutationParticipant'
-import { skillApplyContentFor } from '../skillApplyContent'
 import { createSkillApplyScene } from '../skillAtomicApply'
 import { ownerScopedNameWhere } from '../ownerScopedName'
-import type {
-  SkillContentReader,
-  SkillContentReference,
-} from '../../application/skills/contentReader'
-import { createFileSkillContentReader } from '../local/fileSkillContentReader'
-
-import type {
-  SkillCreationContentStore,
-  SkillInitialContent,
-} from '../../application/skills/creationContentStore'
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
+import type { SkillContentReference } from '../../application/skills/contentReader'
+import type { SkillInitialContent } from '../../application/skills/creationContentStore'
+import type { SkillLiveFiles } from '../../application/skills/ports'
 
 type SkillRow = PersistenceTables['skills']['$inferSelect']
-
-export interface SkillFsOptions extends SkillVersionFsOptions {
-  /** Selected reader; legacy history and recovery still use appHome. */
-  content?: SkillContentReader
-  creationContent?: SkillCreationContentStore
-}
-
-export interface SkillContentReadOptions {
-  readonly content: SkillContentReader
-}
-
-function contentReaderFor(
-  db: PersistenceDb,
-  opts: SkillFsOptions | SkillContentReadOptions,
-): SkillContentReader {
-  return 'appHome' in opts
-    ? (opts.content ?? createFileSkillContentReader(opts.appHome, db))
-    : opts.content
-}
 
 function contentReferenceOf(
   skill: Pick<Skill, 'id' | 'name' | 'contentVersion'>,
 ): SkillContentReference {
   return { id: skill.id, name: skill.name, contentVersion: skill.contentVersion }
-}
-
-export interface SkillDeleteHooks {
-  afterPhase?: (
-    phase: 'intent' | 'fs-staged' | 'db-committed',
-    skillId: string,
-  ) => Promise<void> | void
 }
 
 // --- query helpers ---
@@ -136,14 +98,6 @@ export async function getSkillById(db: PersistenceDb, skillId: string): Promise<
 }
 
 /**
- * Resolve the absolute root directory holding files/ for a (managed) skill:
- * `${appHome}/skills/{id}/files`. RFC-178: skills are managed-only.
- */
-export function skillRoot(skill: Skill, opts: SkillFsOptions): string {
-  return skillFilesAbs(opts.appHome, skill.id)
-}
-
-/**
  * RFC-223 AC19 — raw occupancy inside one owner's namespace. Hidden reserving
  * and quarantined rows still occupy the slot; another owner's same-named row
  * does not.
@@ -168,13 +122,13 @@ export async function isSkillNameOccupiedForOwner(
 
 export async function createManagedSkill(
   db: PersistenceDb,
-  opts: SkillFsOptions,
+  content: SkillContentBinding,
   input: CreateManagedSkill,
   aclOpts?: { ownerUserId?: string; actor?: Actor | null },
 ): Promise<Skill> {
   return createManagedSkillWithFiles(
     db,
-    opts,
+    content,
     {
       name: input.name,
       description: input.description,
@@ -205,13 +159,9 @@ export async function createManagedSkill(
  */
 export async function createManagedSkillWithFiles(
   db: PersistenceDb,
-  opts: SkillFsOptions,
+  content: SkillContentBinding,
   meta: { name: string; description: string; ownerUserId?: string; actor?: Actor | null },
-  produceFiles: SkillInitialContent | ((filesDir: string) => void),
-  hooks: {
-    /** Test-only fault seam after the database commit, before live publication. */
-    __afterDbCommitForTest?: () => void
-  } = {},
+  initial: SkillInitialContent,
 ): Promise<Skill> {
   // Fast-path occupancy check — RAW inside the target owner's namespace (any
   // row, even gate-hidden), so a squatted owner/name slot 409s before any content
@@ -219,34 +169,13 @@ export async function createManagedSkillWithFiles(
   const ownerUserId = meta.ownerUserId ?? null
   assertInitialResourceOwner(meta.actor, ownerUserId)
   if (await isSkillNameOccupiedForOwner(db, meta.name, ownerUserId)) throw skillNameInUse(meta.name)
-  if (typeof produceFiles === 'function' && opts.versionContent !== undefined)
-    throw new Error('legacy skill producer requires the local file creation store')
-  const scene = createSkillApplyScene({
-    db,
-    content: skillApplyContentFor(
-      db,
-      {
-        appHome: opts.appHome,
-        ...(opts.contentKind === undefined ? {} : { contentKind: opts.contentKind }),
-        ...(opts.versionContent === undefined ? {} : { versionContent: opts.versionContent }),
-        ...(opts.creationContent === undefined ? {} : { creationContent: opts.creationContent }),
-        ...(opts.deletionContent === undefined ? {} : { deletionContent: opts.deletionContent }),
-      },
-      typeof produceFiles === 'function' ? produceFiles : undefined,
-    ),
-  })
+  const scene = createSkillApplyScene({ db, content })
   const id = await scene.create({
     name: meta.name,
     description: meta.description,
     ownerUserId,
     authorUserId: ownerUserId,
-    initial:
-      typeof produceFiles === 'function'
-        ? { kind: 'main', content: skillTextBytes('') }
-        : produceFiles,
-    ...(hooks.__afterDbCommitForTest === undefined
-      ? {}
-      : { faults: { afterCommit: hooks.__afterDbCommitForTest } }),
+    initial,
   })
   const created = await getSkillById(db, id)
   if (created === null) throw new Error('skill disappeared right after create')
@@ -257,11 +186,10 @@ export async function createManagedSkillWithFiles(
 
 export async function deleteSkill(
   db: PersistenceDb,
-  opts: SkillFsOptions,
+  content: SkillContentBinding,
   skillId: string,
   actor: Actor,
   expected?: { token: string; aclRevision: number; ownerUserId: string | null },
-  hooks: SkillDeleteHooks = {},
 ): Promise<void> {
   const existing = await getSkillById(db, skillId)
   if (existing === null) throw new NotFoundError('skill-not-found', `skill '${skillId}' not found`)
@@ -337,15 +265,7 @@ export async function deleteSkill(
 
   // RFC-401 T5：经 skill 写入场景删除——取技能锁、把整棵根移入 trash，唯一 skill 写入参与者在提交事务里复查引用并删除行，
   // 提交后清掉 trash。提交前失败（包括复查到新引用）把根移回。
-  const scene = createSkillApplyScene({
-    db,
-    content: skillApplyContentFor(db, {
-      appHome: opts.appHome,
-      ...(opts.contentKind === undefined ? {} : { contentKind: opts.contentKind }),
-      ...(opts.versionContent === undefined ? {} : { versionContent: opts.versionContent }),
-      ...(opts.deletionContent === undefined ? {} : { deletionContent: opts.deletionContent }),
-    }),
-  })
+  const scene = createSkillApplyScene({ db, content })
   try {
     await scene.delete({
       skillId: existing.id,
@@ -360,7 +280,6 @@ export async function deleteSkill(
               expectedAclRevision: deleteFence.aclRevision,
             },
           }),
-      ...(hooks.afterPhase === undefined ? {} : { afterPhase: hooks.afterPhase }),
     })
   } catch (error) {
     if (error instanceof SkillDeleteReferencedError) {
@@ -379,12 +298,10 @@ export async function deleteSkill(
 
 /** 当前版本的 SKILL.md 原文；读不到（旧数据、缺文件）时为 null。 */
 export async function readSkillMainText(
-  db: PersistenceDb,
-  opts: SkillFsOptions | SkillContentReadOptions,
+  { content: reader }: Pick<SkillContentBinding, 'content'>,
   skill: Pick<Skill, 'id' | 'name' | 'contentVersion'>,
 ): Promise<string | null> {
   try {
-    const reader = contentReaderFor(db, opts)
     return skillTextView(await reader.readMain(contentReferenceOf(skill)), reader)
   } catch {
     return null
@@ -393,7 +310,7 @@ export async function readSkillMainText(
 
 export async function readSkillContent(
   db: PersistenceDb,
-  opts: SkillFsOptions | SkillContentReadOptions,
+  { content: reader }: Pick<SkillContentBinding, 'content'>,
   skillId: string,
 ): Promise<SkillContent> {
   const skill = await getSkillById(db, skillId)
@@ -401,7 +318,6 @@ export async function readSkillContent(
   // RFC-170 (G1-1): read the SKILL.md body + sign the token from the AUTHORITATIVE
   // version snapshot, not live — so the returned content always matches the token's
   // contentVersion and a torn live dir can't corrupt the read.
-  const reader = contentReaderFor(db, opts)
   const view = skillMarkdownView(
     skillTextView(await reader.readMain(contentReferenceOf(skill)), reader),
   )
@@ -477,7 +393,7 @@ export async function getSkillPreconditionTokenById(
 
 export async function writeSkillContent(
   db: PersistenceDb,
-  opts: SkillFsOptions,
+  content: SkillContentBinding,
   skillId: string,
   patch: UpdateSkillContent,
   authorUserId?: string | null,
@@ -502,7 +418,7 @@ export async function writeSkillContent(
   // Only a missing SKILL.md counts as "nothing there yet": saving is how it gets repaired. Any other
   // failure to read reaches the caller. Taken for an empty skill, it would write the parts this save
   // does not bring as empty, and the page never brings the rest of the frontmatter.
-  const current = await readSkillContent(db, opts, skillId).catch((error: unknown) => {
+  const current = await readSkillContent(db, content, skillId).catch((error: unknown) => {
     if (!(error instanceof NotFoundError && error.code === 'skill-md-missing')) throw error
     return {
       name: skill.name,
@@ -516,14 +432,14 @@ export async function writeSkillContent(
   const next = savedSkillDocument(patch, { ...current, name: skill.name })
 
   // RFC-401 T5：唯一字节合同（design §2.3）；与当前 SKILL.md 解析等价时保留原字节，内容不变即不推进版本。
-  const md = renderSkillMarkdown(next, await readSkillMainText(db, opts, skill))
+  const md = renderSkillMarkdown(next, await readSkillMainText(content, skill))
 
   // RFC-101: route through the single versioning funnel — archives the prior
   // files/ as a version, writes the new SKILL.md, bumps content_version, and
   // (when description changed) syncs the DB description in the same tx.
   await commitSkillVersion(
     db,
-    opts,
+    content,
     skillId,
     { kind: 'write-main', content: skillTextBytes(md) },
     {
@@ -558,7 +474,7 @@ export async function writeSkillContent(
  */
 export async function saveSkillWithToken(
   db: PersistenceDb,
-  opts: SkillFsOptions,
+  content: SkillContentBinding,
   skillId: string,
   patch: UpdateSkillContent,
   expectedToken: string,
@@ -598,7 +514,7 @@ export async function saveSkillWithToken(
   // managed: the six-writer version funnel. Feed the decoded token into
   // commitSkillVersion's IN-TX composite fence (F4) so the OCC is atomic with the
   // version bump — the outer skillTokenMatches above is only a pre-check.
-  await writeSkillContent(db, opts, skillId, patch, authorUserId, {
+  await writeSkillContent(db, content, skillId, patch, authorUserId, {
     skillId: decoded.skillId,
     contentVersion: decoded.contentVersion,
     metaRevision: decoded.metaRevision,
@@ -606,42 +522,41 @@ export async function saveSkillWithToken(
   })
   // Re-read so the response carries the FRESH token (writeSkillContent's return
   // omits it) — the client reuses it for the next save without a reload.
-  return readSkillContent(db, opts, skillId)
+  return readSkillContent(db, content, skillId)
 }
 
 // --- file tree ---
 
 export async function listSkillFiles(
   db: PersistenceDb,
-  opts: SkillFsOptions | SkillContentReadOptions,
+  { content: reader }: Pick<SkillContentBinding, 'content'>,
   skillId: string,
 ): Promise<FileNode[]> {
   const skill = await getSkillById(db, skillId)
   if (skill === null) throw new NotFoundError('skill-not-found', `skill '${skillId}' not found`)
   // RFC-170 (G1-1): the file tree reflects the AUTHORITATIVE snapshot, not live —
   // consistent with readSkillContent/readSkillFile.
-  return await contentReaderFor(db, opts).listFiles(contentReferenceOf(skill))
+  return await reader.listFiles(contentReferenceOf(skill))
 }
 
 export async function readSkillFile(
   db: PersistenceDb,
-  opts: SkillFsOptions | SkillContentReadOptions,
+  { content: reader }: Pick<SkillContentBinding, 'content'>,
   skillId: string,
   relPath: string,
 ): Promise<string> {
   const skill = await getSkillById(db, skillId)
   if (skill === null) throw new NotFoundError('skill-not-found', `skill '${skillId}' not found`)
   // RFC-170 (G1-1): read from the AUTHORITATIVE snapshot, not live.
-  const reader = contentReaderFor(db, opts)
   return skillTextView(await reader.readFile(contentReferenceOf(skill), relPath), reader)
 }
 
 export async function writeSkillFile(
   db: PersistenceDb,
-  opts: SkillFsOptions,
+  content: SkillContentBinding,
   skillId: string,
   relPath: string,
-  content: string,
+  text: string,
   authorUserId?: string | null,
   // RFC-170 (4th-review [high]): the owner the route authorized against — the
   // funnel 409s if it drifts before the version commits (owner-transfer race).
@@ -655,7 +570,7 @@ export async function writeSkillFile(
   // RFC-169: SKILL.md is edited exclusively through POST /save — the file tree
   // must never write it via an arbitrary path (before RFC-169 there was NO
   // check, so adding a file named `SKILL.md` / `./SKILL.md` truncated it).
-  assertNotSkillMainFile(skillRoot(skill, opts), relPath)
+  await assertNotSkillMainFile(content.liveFiles, skillId, relPath)
   const fence = tokenToVersionFence(expectedToken)
   if (fence === null) {
     throw new ValidationError(
@@ -666,9 +581,9 @@ export async function writeSkillFile(
   // RFC-101: support-file writes version the whole files/ tree too.
   await commitSkillVersion(
     db,
-    opts,
+    content,
     skillId,
-    { kind: 'write-file', path: relPath, content: skillTextBytes(content) },
+    { kind: 'write-file', path: relPath, content: skillTextBytes(text) },
     {
       source: 'editor',
       authorUserId: authorUserId ?? null,
@@ -680,7 +595,7 @@ export async function writeSkillFile(
 
 export async function deleteSkillFile(
   db: PersistenceDb,
-  opts: SkillFsOptions,
+  content: SkillContentBinding,
   skillId: string,
   relPath: string,
   authorUserId?: string | null,
@@ -694,13 +609,9 @@ export async function deleteSkillFile(
   // RFC-169: SKILL.md is special — refuse to delete it (users edit via /save).
   // The pre-RFC-169 raw `=== 'SKILL.md'` compare was bypassable via `./SKILL.md`,
   // a trailing separator, or a case variant on a case-insensitive filesystem.
-  assertNotSkillMainFile(skillRoot(skill, opts), relPath)
+  await assertNotSkillMainFile(content.liveFiles, skillId, relPath)
   // Asked of the store that keeps the live tree: a hosted deployment has no local copy of it.
-  const { versionContent } = skillApplyContentFor(db, {
-    appHome: opts.appHome,
-    ...(opts.versionContent === undefined ? {} : { versionContent: opts.versionContent }),
-  })
-  if (!(await versionContent.liveHas(skillId, relPath))) {
+  if (!(await content.liveFiles.has(skillId, relPath))) {
     throw new NotFoundError(
       'skill-file-not-found',
       `file '${relPath}' not found in skill '${skill.name}'`,
@@ -716,7 +627,7 @@ export async function deleteSkillFile(
   // RFC-101: deletion versions the tree (the removal IS the change).
   await commitSkillVersion(
     db,
-    opts,
+    content,
     skillId,
     { kind: 'delete-file', path: relPath },
     {
@@ -735,46 +646,19 @@ function rowToSkill(row: SkillRow): Skill {
 }
 
 /**
- * RFC-169 — reject any file-tree write/delete that targets the skill's main
- * `SKILL.md`. Two layers (design §5.2):
- *   1. lexical (`isProtectedSkillMainFile`, shared front+back) — catches pure
- *      aliases: `SKILL.md`, `./SKILL.md`, `SKILL.md/`, `skill.md`, dot-segments;
- *   2. filesystem identity — catches names the lexical layer can't see because
- *      they only collide on the actual filesystem: APFS folding `ſKILL.md`
- *      (U+017F) onto SKILL.md's inode, or a symlink already pointing at it. We
- *      compare realpath, then dev+inode, of the resolved target vs root
- *      SKILL.md. On a case-sensitive filesystem these are genuinely different
- *      files and correctly fall through.
+ * RFC-169 — reject any file-tree write/delete that targets the skill's main `SKILL.md`: first by the name alone
+ * (`isProtectedSkillMainFile`, shared front+back: `./SKILL.md`, `SKILL.md/`, `skill.md`, dot-segments), then by what the
+ * store finds under it (`SkillLiveFiles.isMain`).
  */
-function assertNotSkillMainFile(root: string, relPath: string): void {
-  if (isProtectedSkillMainFile(relPath) || resolvesToSkillMainFile(root, relPath)) {
+async function assertNotSkillMainFile(
+  live: SkillLiveFiles,
+  skillId: string,
+  relPath: string,
+): Promise<void> {
+  if (isProtectedSkillMainFile(relPath) || (await live.isMain(skillId, relPath))) {
     throw new ConflictError(
       'skill-md-protected',
       'cannot write or delete SKILL.md; edit content via POST /api/skills/:id/save',
     )
   }
-}
-
-function resolvesToSkillMainFile(root: string, relPath: string): boolean {
-  const mainFile = join(root, 'SKILL.md')
-  let target: string
-  try {
-    target = safeJoin(root, relPath)
-  } catch {
-    // Traversal / absolute / backslash — handled (and rejected) elsewhere.
-    return false
-  }
-  try {
-    if (realpathSync(target) === realpathSync(mainFile)) return true
-  } catch {
-    // target or main not present yet — fall through to the inode check.
-  }
-  try {
-    const st = statSync(target)
-    const sm = statSync(mainFile)
-    if (st.dev === sm.dev && st.ino === sm.ino) return true
-  } catch {
-    // not present on disk — nothing to collide with.
-  }
-  return false
 }

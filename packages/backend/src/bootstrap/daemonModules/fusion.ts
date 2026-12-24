@@ -22,7 +22,6 @@ export function composeDaemonFusionModules(
 ) {
   const fusionOperations = composeFusionOperationsFor({
     db: input.db,
-    appHome: input.appHome,
     memories: input.memories,
     tasks: input.tasks,
     resourceSeed: composeFusionResourceSeedParticipant(),

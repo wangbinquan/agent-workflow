@@ -38,10 +38,7 @@ import {
   encodeSkillToken,
   skillTokenMatches,
 } from '@/modules/resource-catalog/domain/skills/skillToken'
-import {
-  commitSkillVersion,
-  type SkillVersionFsOptions,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
+import { commitSkillVersion } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { resourceAuthorizationFor } from '@/modules/resource-catalog/infrastructure/databaseResourceAuthorization'
 import { canEditRow } from '@/modules/resource-catalog/domain/resourceAccess'
 import { listWritableGrantedResourceIds } from '@/modules/resource-catalog/infrastructure/writableGrantReads'
@@ -49,13 +46,9 @@ import { ConflictError } from '@/platform/errors/domainErrors'
 import { decodeZip } from '../../domain/zipArchive'
 import { createLogger } from '@/platform/logging/logger'
 import { preserveSkillMarkdownBytes, renderSkillMarkdown } from '../../domain/skills/skillMarkdown'
-import type { SkillCreationContentStore } from '../../application/skills/creationContentStore'
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
 
 const log = createLogger('skill-zip')
-
-export interface SkillZipFsOptions extends SkillVersionFsOptions {
-  creationContent?: SkillCreationContentStore
-}
 
 // RFC-455: `decodeZip` (and `ZIP_LIMITS`) live in `../../domain/zipArchive.ts`.
 
@@ -203,17 +196,10 @@ interface CommitOutcome {
 
 export async function commitSkillZipBuffer(
   db: PersistenceDb,
-  opts: SkillZipFsOptions,
+  content: SkillContentBinding,
   buffer: Uint8Array,
   decisions: SkillZipDecisionMap,
-  aclOpts: {
-    actor: Actor
-    /** Test-only race seam after preview checks, before the version funnel tx. */
-    __beforeOverwriteVersionForTest?: (target: {
-      skillId: string
-      candidateName: string
-    }) => void | Promise<void>
-  },
+  aclOpts: { actor: Actor },
 ): Promise<CommitSkillZipResponse> {
   // Re-parse only the archive at apply time. Existing DB rows are never
   // resolved again by name: overwrite decisions must bind the exact previewed
@@ -361,7 +347,7 @@ export async function commitSkillZipBuffer(
         // after insert" (unit tests passed — the gate is inactive there).
         const created = await createManagedSkillWithFiles(
           db,
-          opts,
+          content,
           {
             name: targetName,
             description: candidate.description,
@@ -377,10 +363,6 @@ export async function commitSkillZipBuffer(
         )
         outcome.created.push(created)
       } else {
-        await aclOpts.__beforeOverwriteVersionForTest?.({
-          skillId: overwriteTarget.id,
-          candidateName: candidate.name,
-        })
         // OVERWRITE: route through the version funnel (RFC-170 §2 "ZIP overwrite" as
         // a version writer) — op-scoped staging + atomic publish + crash rollback +
         // the in-tx composite/owner fence (expectedOwnerUserId = the owner we
@@ -390,7 +372,7 @@ export async function commitSkillZipBuffer(
         // the version, and it archives the tree as an immutable snapshot.
         await commitSkillVersion(
           db,
-          opts,
+          content,
           overwriteTarget.id,
           {
             kind: 'replace-files',
@@ -398,7 +380,7 @@ export async function commitSkillZipBuffer(
             // 与当前 SKILL.md 解析等价时保留原字节：同一份内容重导入不推进版本。
             mainContent: skillTextBytes(
               preserveSkillMarkdownBytes(
-                await readSkillMainText(db, opts, overwriteTarget),
+                await readSkillMainText(content, overwriteTarget),
                 candidateMainContent(candidate, targetName),
               ),
             ),

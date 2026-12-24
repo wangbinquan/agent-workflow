@@ -157,7 +157,7 @@ export interface FusionMemoryMembership {
  * 由本仓的数据库句柄 `bind` 出绑在选定内容绑定上的 participant。
  */
 export interface FusionSkillVersionCommit {
-  bind(input: { readonly db: PersistenceDb; readonly appHome: string }): FusionSkillTrees
+  bind(input: { readonly db: PersistenceDb }): FusionSkillTrees
 }
 
 /**

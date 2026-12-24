@@ -37,16 +37,14 @@ import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
+  commitSkillVersion,
   createManagedSkill,
   deleteSkillFile,
   readSkillContent,
+  restoreSkillVersion,
   saveSkillWithToken,
   writeSkillFile,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
-import {
-  commitSkillVersion,
-  restoreSkillVersion,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
+} from './helpers/skillUseCases'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 
 describeEachProvider(

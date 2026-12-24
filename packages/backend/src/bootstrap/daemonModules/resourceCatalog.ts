@@ -40,7 +40,7 @@ import {
   joinResourceAclEndpoints,
 } from '@/modules/resource-catalog/composition/resourceAcl'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
-import { selectSkillContentDependencies } from '@/modules/resource-catalog/composition/skillContentBinding'
+import type { SkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { composeWorkgroupCatalog } from '@/modules/resource-catalog/composition/workgroupOperations'
 import { type McpCatalogModule } from '@/modules/resource-catalog/public/operations'
 import { type SkillCatalogBootParticipant } from '@/modules/resource-catalog/public/participants'
@@ -64,7 +64,7 @@ export function composeDaemonResourceCatalogModules(input: {
   /** RFC-659: identity-access's account reads (the provider core's factory reference). */
   readonly accounts: DaemonProviderCore['accountReads']
   /** RFC-525: the deployment's content binding and plugin installer (both always selected). */
-  readonly skillContent: Parameters<typeof selectSkillContentDependencies>[0]
+  readonly skillContent: SkillContentBinding
   readonly pluginInstaller: PluginInstallerPort
   readonly runtimeProfiles: Parameters<typeof composeClassicCatalogs>[0]['runtimeProfiles']
   readonly mcpRuntime: Parameters<typeof composeMcpCatalog>[0]['runtime']
@@ -101,7 +101,7 @@ export function composeDaemonResourceCatalogModules(input: {
     accounts,
     // RFC-660: integration's scheduled tasks for the delete checks (each check binds its catalog transaction).
     scheduleReferences: createScheduledTaskReferenceFacts,
-    ...selectSkillContentDependencies(input.skillContent),
+    skillContent: input.skillContent,
     runtimeProfiles: input.runtimeProfiles,
     // The owner of memory membership supplies the same restore participant to
     // both providers; constructing this bundle performs no database or file IO.
@@ -117,7 +117,7 @@ export function composeDaemonResourceCatalogModules(input: {
   const builtinWorkflowCatalog = composeBuiltinWorkflowCatalog(db, input.realtime.workflows)
   const skillCatalogBoot: SkillCatalogBootParticipant = composeSkillCatalogBoot({
     db,
-    ...selectSkillContentDependencies(input.skillContent),
+    content: input.skillContent,
   })
   const digitalEmployeeAgentTemplates = composeDigitalEmployeeAgentTemplateCatalogFor(
     db,

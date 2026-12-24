@@ -17,11 +17,7 @@ import { createPluginRepository } from '../../src/modules/resource-catalog/infra
 import { getAgentById } from './agentRows'
 import { mcpCatalogResource } from '../../src/modules/resource-catalog/infrastructure/mcpPersistence'
 import { pluginCatalogResource } from '../../src/modules/resource-catalog/infrastructure/pluginPersistence'
-import {
-  listSkillFiles,
-  readSkillContent,
-  readSkillFile,
-} from '../../src/modules/resource-catalog/infrastructure/legacy/skill'
+import { listSkillFiles, readSkillContent, readSkillFile } from './skillUseCases'
 import { getWorkflow } from '../../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { getWorkgroupById } from '../../src/modules/resource-catalog/infrastructure/workgroupPersistence'
 import { Paths } from '../../src/platform/configuration/installationPaths'

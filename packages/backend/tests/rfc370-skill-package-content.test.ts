@@ -1,13 +1,13 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SkillContentReference } from '@/modules/resource-catalog/application/skills/contentReader'
 import type { SkillPackageContentReader } from '@/modules/resource-catalog/application/skills/packageContentReader'
 import { composeResourcePackageReads } from '@/modules/resource-catalog/composition/resourcePackageReads'
-import { createManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkill } from './helpers/skillUseCases'
 import {
   skillFilesAbs,
   skillVersionAbs,
@@ -27,10 +27,9 @@ function barrier() {
 const main = new TextEncoder().encode('---\nname: archived\nlicense: MIT\n---\n\nbyte tree\n')
 
 describeEachProvider('RFC-370 skill package content', (harness) => {
-  let directory: string, absentHome: string, skillId: string
+  let directory: string, skillId: string
   beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), 'aw-package-content-'))
-    absentHome = join(directory, 'absent-home')
     skillId = (
       await createManagedSkill(
         harness.db,
@@ -69,7 +68,6 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
       capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
         db: harness.db,
       }),
-      appHome: absentHome,
       skillPackageContent: content,
     })
     const pending = provider.readSkillTree(skillId)
@@ -95,7 +93,6 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
       expect(tree.files[0]!.bytes).not.toBe(binary)
       await provider.readSkillTree(skillId)
       expect(references[1]).toEqual({ id: skillId, name: 'renamed-package', contentVersion: 2 })
-      expect(existsSync(absentHome)).toBe(false)
     } finally {
       releaseRead.release()
       await pending.catch(() => {})
@@ -110,7 +107,6 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
       capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
         db: harness.db,
       }),
-      appHome: absentHome,
       skillPackageContent: {
         readTree: async () => {
           calls++
@@ -138,7 +134,6 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
       capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
         db: harness.db,
       }),
-      appHome: directory,
       skillPackageContent: {
         readTree: async () => {
           throw error
@@ -153,14 +148,13 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
     writeFileSync(join(skillVersionAbs(directory, skillId, 1), 'SKILL.md'), main)
     writeFileSync(join(skillVersionAbs(directory, skillId, 1), 'archive.bin'), binary)
     writeFileSync(join(skillFilesAbs(directory, skillId), 'SKILL.md'), 'live differs')
-    const content = createFileSkillPackageContentReader(directory)
+    const content = createFileSkillPackageContentReader(directory, harness.db)
     const provider = composeResourcePackageReads({
       accounts: createAccountDirectoryReads,
       db: harness.db,
       capabilityTemplates: createCapabilityTemplatePackageMutationOwner({
         db: harness.db,
       }),
-      appHome: absentHome,
       skillPackageContent: {
         readTree: async (reference) => await content.readTree(reference),
       },
@@ -169,6 +163,5 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
     expect(tree.bodyMd).toBe('byte tree')
     expect(tree.frontmatterExtra).toEqual({ license: 'MIT' })
     expect(tree.files).toEqual([{ path: 'archive.bin', bytes: binary }])
-    expect(existsSync(absentHome)).toBe(false)
   })
 })

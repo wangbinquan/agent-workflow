@@ -31,7 +31,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/workflowValidation'
 import { staleConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
-import { standaloneSkillVersionPresence } from './helpers/resourceCatalog'
+import { createFileSkillVersionPresenceQueries } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionPresenceQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
@@ -329,7 +329,7 @@ describeEachProvider('RFC-359 W4-D15 —— managed skill 可用性', (harness) 
     try {
       const availability = composeSkillContentAvailability({
         db: harness.db,
-        versionPresence: standaloneSkillVersionPresence(appHome),
+        versionPresence: createFileSkillVersionPresenceQueries(appHome, harness.db),
       })
       const skill = { id: `skill-${ulid()}`, contentVersion: 3 } as Parameters<
         typeof availability.isAvailable

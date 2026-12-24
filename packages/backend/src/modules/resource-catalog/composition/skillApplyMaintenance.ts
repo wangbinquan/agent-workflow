@@ -3,8 +3,8 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { Logger } from '@/platform/logging/logger'
 
-import { skillApplyRecoveryContentFor } from '../infrastructure/skillApplyContent'
 import { createSkillApplyRecoveryScene } from '../infrastructure/skillApplyRecovery'
+import { skillContentOfKind } from '../infrastructure/skillContentOfKind'
 
 export function composeSkillApplyRecoveryScene(input: {
   readonly db: PersistenceDb
@@ -14,7 +14,7 @@ export function composeSkillApplyRecoveryScene(input: {
 }) {
   return createSkillApplyRecoveryScene({
     db: input.db,
-    content: skillApplyRecoveryContentFor(input.db, input.appHome),
+    content: skillContentOfKind(input.db, input.appHome),
     ...(input.now === undefined ? {} : { now: input.now }),
     ...(input.log === undefined ? {} : { log: input.log }),
   })

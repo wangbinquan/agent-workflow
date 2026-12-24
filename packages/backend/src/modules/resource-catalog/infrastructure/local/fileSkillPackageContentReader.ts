@@ -12,7 +12,7 @@ import { ValidationError } from '@/platform/errors/domainErrors'
 /** Original snapshot preference, full-tree checks and byte reads. */
 export function createFileSkillPackageContentReader(
   appHome: string,
-  db?: PersistenceDb,
+  db: PersistenceDb,
 ): SkillPackageContentReader {
   return {
     async readTree(reference) {

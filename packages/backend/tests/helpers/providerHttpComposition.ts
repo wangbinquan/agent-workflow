@@ -139,7 +139,10 @@ export async function createProviderHttpCompositionFixture(
             appHome: application.appHome,
           }),
           // RFC-525: the package content the resource-package provider used to default to.
-          resourcePackageSkillContent: createFileSkillPackageContentReader(application.appHome),
+          resourcePackageSkillContent: createFileSkillPackageContentReader(
+            application.appHome,
+            harness.db,
+          ),
         },
       })
       return {

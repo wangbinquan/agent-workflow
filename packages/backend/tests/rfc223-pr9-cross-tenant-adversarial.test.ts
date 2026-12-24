@@ -63,12 +63,9 @@ import type {
 import { buildSiblingOutputsBlock } from './helpers/reviewUseCases'
 import {
   createManagedSkill,
-  type SkillFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
-import {
   getSkillVersionContent,
   restoreSkillVersion,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
+} from './helpers/skillUseCases'
 import { buildFrontierMintPlan } from './helpers/questionUseCases'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { getTask } from './helpers/taskDetailRead'
@@ -83,7 +80,7 @@ import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastruc
 import { composeFusionOperationsFor } from '../src/modules/knowledge-evolution/composition/fusion'
 import { composeTestFusionTasks } from './helpers/fusionTaskBundle'
 import { createFileFusionWorkspaceEffects } from '../src/modules/source-control/composition'
-import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
+import { testFusionParticipants } from './helpers/fusionParticipants'
 import { createAgent, renameAgent } from './helpers/model/resourceWrites'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
@@ -388,10 +385,9 @@ describe('RFC-223 PR-9 cross-tenant same-name adversarial suite', () => {
         db,
         operations: composeFusionOperationsFor({
           createSkillRows: createFusionSkillRows,
-          ...TEST_SQLITE_FUSION_PARTICIPANTS,
+          ...testFusionParticipants(db, appHome),
           db,
           createWorkflowExecutionQueries,
-          appHome,
           memories: composeMemoryCatalogOperations({
             realtime: createMemoriesRealtimeTopic(),
             accounts: createAccountDirectoryReads,
@@ -410,7 +406,7 @@ describe('RFC-223 PR-9 cross-tenant same-name adversarial suite', () => {
         }),
         completionMode: 'await-settle',
       }
-      const fsOpts: SkillFsOptions = { appHome }
+      const fsOpts = { appHome }
 
       try {
         await seedUser(db, 'owner-a')

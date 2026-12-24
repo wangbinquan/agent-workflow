@@ -11,35 +11,17 @@
 //     and finish. The skill is a complete, published skill.
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { rmSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
-import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
-import type { SkillOperationRow } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
-import type {
-  OpRecoveryHandler,
-  SkillOpFsOptions,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
+import type { OpRecoveryHandler } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { decodeSkillOperationIdentity } from '../../domain/skills/skillOperationRecovery'
-import {
-  legacySkillRootAbs,
-  skillRootAbs,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
 
 export const reserveRecoveryHandler: OpRecoveryHandler = {
   // phase < db-committed: discard the never-published files.
-  rollbackFs: async (fsOpts: SkillOpFsOptions, op: SkillOperationRow) => {
-    const identity = decodeSkillOperationIdentity(op.preconditionJson, op.skillId)
-    if (fsOpts.creationContent) {
-      await fsOpts.creationContent.discard(fsOpts.creationContent.plan(identity.skillId))
-      return
-    }
-    const root =
-      identity.legacyName === undefined
-        ? skillRootAbs(fsOpts.appHome, identity.skillId)
-        : legacySkillRootAbs(fsOpts.appHome, identity.legacyName)
-    rmSync(root, { recursive: true, force: true })
+  rollbackFs: async ({ creationContent }, op) => {
+    const { skillId } = decodeSkillOperationIdentity(op.preconditionJson, op.skillId)
+    await creationContent.discard(creationContent.plan(skillId))
   },
-  recoverDb: async (tx: PersistenceTx, op: SkillOperationRow, dir: 'rollback' | 'rollforward') => {
+  recoverDb: async (tx, op, dir) => {
     if (dir === 'rollback') {
       const { skills } = tablesOf(tx)
       // Drop the reserving row (the create never completed).

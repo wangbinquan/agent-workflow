@@ -23,8 +23,7 @@ import {
   readSkillFile,
   writeSkillContent,
   writeSkillFile,
-  type SkillFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+} from './helpers/skillUseCases'
 import { getSkill } from './helpers/resourceLookup'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { ConflictError, NotFoundError, ValidationError } from '../src/platform/errors/domainErrors'
@@ -151,7 +150,7 @@ async function req(app: Hono, path: string, init: RequestInit = {}): Promise<Res
 
 describeProviderSkills('skill service', (buildHarness) => {
   let h: ProviderSkillHarness
-  let fsOpts: SkillFsOptions
+  let fsOpts: { readonly appHome: string }
 
   beforeEach(() => {
     h = buildHarness()
@@ -257,7 +256,7 @@ describeProviderSkills('skill service', (buildHarness) => {
 // RFC-359 AC-6：本面的另一半此前只跑 SQLite，改成与上面同一个双引擎注册器。
 describeProviderSkills('skill service (formerly native fixture)', (buildHarness) => {
   let h: ProviderSkillHarness
-  let fsOpts: SkillFsOptions
+  let fsOpts: { readonly appHome: string }
 
   beforeEach(() => {
     h = buildHarness()
@@ -285,7 +284,7 @@ describeProviderSkills('skill service (formerly native fixture)', (buildHarness)
 
 describeProviderSkills('skill service (continued)', (buildHarness) => {
   let h: ProviderSkillHarness
-  let fsOpts: SkillFsOptions
+  let fsOpts: { readonly appHome: string }
 
   beforeEach(() => {
     h = buildHarness()

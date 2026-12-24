@@ -8,7 +8,7 @@
 // 场景，用实测差异代替纸面对账：D19b/D19c 的经验是「按端口数覆盖、不是按实现数」，一跑就照出
 // 用户可见的分叉。这个夹具只负责把两侧装配成同一个模块面；分叉本身留给断言去照。
 //
-// RFC-359 W4-D23c 起分叉没有了：装配只剩一份 `composeSkillCatalog({db, appHome, restoreMembership})`，
+// RFC-359 W4-D23c 起分叉没有了：装配只剩一份 `composeSkillCatalog`，
 // 两个引擎同一个入口——这个夹具因此不再需要按能力矩阵分派。它照到的分叉正是被合掉的那些。
 
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -17,7 +17,7 @@ import { join } from 'node:path'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeSkillCatalog } from '@/modules/resource-catalog/composition/skillOperations'
-import { standaloneSkillCatalogContent } from './resourceCatalog'
+import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 import type { SkillCatalogModule } from '@/modules/resource-catalog/application/catalogModules'
 import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
@@ -47,9 +47,8 @@ export function composeTestSkillCatalog(db: PersistenceDb): SkillCatalogFixture 
     catalog: composeSkillCatalog({
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
-      ...standaloneSkillCatalogContent({ appHome: appHome }),
       db,
-      appHome,
+      content: createFileSkillContentBinding(db, appHome),
       restoreMembership,
     }),
   }

@@ -4,14 +4,14 @@ import { fileSkillTreeReference, fileSkillReferenceExists } from './fileSkillRef
 
 export function createFileSkillVersionPresenceQueries(
   appHome: string,
-  db?: PersistenceDb,
+  db: PersistenceDb,
 ): SkillVersionPresenceQueries {
   return Object.freeze({
     exists: async (reference) =>
       fileSkillReferenceExists(
         appHome,
         db,
-        await fileSkillTreeReference(appHome, db, reference.id, reference.contentVersion),
+        await fileSkillTreeReference(db, reference.id, reference.contentVersion),
       ),
   } satisfies SkillVersionPresenceQueries)
 }

@@ -107,7 +107,7 @@ import { composeWorkgroupTurnsOperations } from '@/modules/task-execution/compos
 import { loadAgentPersistenceRows } from '@/modules/resource-catalog/infrastructure/agentPersistence'
 import { mcpFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/mcpPersistence'
 import { createPluginRepository } from '@/modules/resource-catalog/infrastructure/pluginRepository'
-import { listSkills } from '@/modules/resource-catalog/infrastructure/legacy/skill'
+import { listSkills } from './skillUseCases'
 import { DefaultTaskDriveCoordinator } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
 import { skipRepositoryPreparation } from './taskDriveTestApplication'
 import {

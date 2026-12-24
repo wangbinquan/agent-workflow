@@ -5,10 +5,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createAgentPersistenceSemantics } from '../infrastructure/agentPersistenceSemantics'
 import type { AgentLaunchReservation } from '../application/agents/agentLaunchReservation'
 import type { AgentRuntimeProfileLookup } from '../infrastructure/agentMutationParticipant'
-import type {
-  SkillContentAvailability,
-  SkillVersionPresenceQueries,
-} from '../application/skills/contentAvailability'
+import type { SkillContentBinding } from '../application/ports/skillContentBinding'
+import type { SkillContentAvailability } from '../application/skills/contentAvailability'
 import type { SkillRestoreMembershipPort } from '../infrastructure/legacy/skillVersion'
 import { composeAgentImportQueries } from './agentImportQueries'
 import {
@@ -45,25 +43,22 @@ export interface ClassicCatalogBundle {
 
 /**
  * The shared agent, skill and workflow composition for both daemon providers.
- *
- * `appHome` is the managed Resource Catalog artifact root. Callers never bind
- * filesystem/journal mechanics or persistence semantics themselves.
  */
 export interface ClassicCatalogCompositionDependencies extends Omit<
   SkillCatalogCompositionDependencies,
-  'db' | 'appHome' | 'restoreMembership'
+  'db' | 'content' | 'restoreMembership'
 > {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (bootstrap binds the factory): agent import and the skill ACL. */
   readonly accounts: ResourceCatalogAccountReadsFactory
-  readonly appHome: string
+  /** RFC-525: where the deployment keeps the content of its skills. */
+  readonly skillContent: SkillContentBinding
   readonly restoreMembership: SkillRestoreMembershipPort
   readonly taskReferences: SubjectTaskReferencePort
   /** RFC-660: integration's scheduled tasks for the agent and workflow delete checks (bootstrap binds the factory). */
   readonly scheduleReferences: SubjectScheduleReferencePort
   readonly runtimeProfiles: AgentRuntimeProfileLookup
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
-  readonly versionPresence: SkillVersionPresenceQueries
   /** RFC-668: the application's `/ws/workflows` topic (the workflow catalog's change frames). */
   readonly workflowsRealtime: WorkflowsRealtimeTopic
   /** RFC-706: the application's agent-launch reservation, read by the agent delete check. */
@@ -75,7 +70,7 @@ export function composeClassicCatalogs(
 ): ClassicCatalogBundle {
   const skillContent = composeSkillContentAvailability({
     db: input.db,
-    versionPresence: input.versionPresence,
+    versionPresence: input.skillContent.versionPresence,
   })
   const agentResourceInventory = composeDatabaseAgentResourceInventorySource({
     db: input.db,
@@ -100,14 +95,8 @@ export function composeClassicCatalogs(
   const skill = composeSkillCatalog({
     db: input.db,
     accounts: input.accounts,
-    appHome: input.appHome,
+    content: input.skillContent,
     restoreMembership: input.restoreMembership,
-    content: input.content,
-    versionReader: input.versionReader,
-    lifecycleContent: input.lifecycleContent,
-    deletionContent: input.deletionContent,
-    versionContent: input.versionContent,
-    creationContent: input.creationContent,
     aclChangeNotice: input.aclChangeNotice,
   })
   const workflow = composeDatabaseWorkflowCatalog({

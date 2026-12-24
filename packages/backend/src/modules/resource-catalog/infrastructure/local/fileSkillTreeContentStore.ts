@@ -35,14 +35,14 @@ function readTree(root: string): SkillPackageContentEntry[] {
 /** RFC-370 §10 V20 — the local skill storage's strict version trees and fusion candidates. */
 export function createFileSkillTreeContentStore(
   appHome: string,
-  db?: PersistenceDb,
+  db: PersistenceDb,
 ): SkillTreeContentStore {
   return Object.freeze({
     async readVersion(input: { readonly skillId: string; readonly version: number }) {
       const tree = await readFileSkillReference(
         appHome,
         db,
-        await fileSkillTreeReference(appHome, db, input.skillId, input.version),
+        await fileSkillTreeReference(db, input.skillId, input.version),
       )
       return tree?.files ?? null
     },

@@ -28,7 +28,7 @@ export async function stageCommittedLegacyVersionWrite(input: {
   const skill = await first(db.select().from(skills).where(eq(skills.id, skillId)))
   if (skill === undefined) throw new Error(`legacy fixture skill '${skillId}' missing`)
   const version = skill.contentVersion + 1
-  const content = createFileSkillVersionContentStore(input.appHome, undefined, db)
+  const content = createFileSkillVersionContentStore(input.appHome, db)
   const publishId = ulid()
   const plan = content.plan({ skillId, version, publicationId: publishId })
   const session = databaseSessionFor(db)

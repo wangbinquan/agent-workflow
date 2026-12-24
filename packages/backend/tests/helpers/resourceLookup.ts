@@ -1,7 +1,7 @@
 import type { Agent, Mcp, Skill } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { listAgents } from './agentRows'
-import { listSkills } from '../../src/modules/resource-catalog/infrastructure/legacy/skill'
+import { listSkills } from './skillUseCases'
 import { composeMcpServiceBindingForTest, listMcpsForTest as listMcps } from './mcpServiceBinding'
 
 /**

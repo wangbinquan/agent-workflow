@@ -22,13 +22,10 @@ import { join } from 'node:path'
 import { ulid } from 'ulid'
 import type { SkillTreeVersionFile } from '@/modules/resource-catalog/public/participants'
 import { composeSkillVersionCommitParticipantFactory } from '@/modules/resource-catalog/composition/skillVersionCommit'
-import { selectSkillContentDependencies } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
-import { createManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import { restoreSkillVersion } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
+import { createManagedSkill, restoreSkillVersion, skillContentOf } from './helpers/skillUseCases'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeStandaloneSkillVersionCommitParticipantFactory } from './helpers/resourceCatalog'
 import { rejectionOf } from './helpers/rejectionOf'
 
 const enc = (text: string) => new TextEncoder().encode(text)
@@ -54,20 +51,19 @@ describeEachProvider('RFC-370 §10 V20 skill tree versions', (harness) => {
     async function fixture() {
       const appHome = mkdtempSync(join(tmpdir(), 'aw-v20-trees-'))
       roots.push(appHome)
-      const binding =
-        storage === 'database' ? createDatabaseSkillContent({ db: harness.db }) : undefined
-      const opts = binding === undefined ? { appHome } : selectSkillContentDependencies(binding)
+      const opts =
+        storage === 'database'
+          ? createDatabaseSkillContent({ db: harness.db })
+          : skillContentOf(harness.db, { appHome })
       const skill = await createManagedSkill(harness.db, opts, {
         name: `v20-${storage}-${ulid().toLowerCase()}`,
         description: 'd',
         bodyMd: 'SNAPSHOT-BODY',
         frontmatterExtra: {},
       })
-      const trees = (
-        binding === undefined
-          ? composeStandaloneSkillVersionCommitParticipantFactory()
-          : composeSkillVersionCommitParticipantFactory({ skillContent: binding })
-      ).bind({ db: harness.db, appHome })
+      const trees = composeSkillVersionCommitParticipantFactory({ skillContent: opts }).bind({
+        db: harness.db,
+      })
       return { appHome, opts, skill, trees }
     }
     async function state(skillId: string) {

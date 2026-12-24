@@ -9,6 +9,7 @@ import {
 } from '../../src/modules/resource-catalog/composition/resourcePackageRuntime'
 import { createResourcePackageAtomicApplyOperations } from '../../src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply'
 import { createResourcePackageReadPort } from '../../src/modules/resource-catalog/infrastructure/packageResourceRows'
+import { createFileSkillPackageContentReader } from '../../src/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
 import { readPackageSkillTree } from '../../src/modules/resource-catalog/infrastructure/packageSkillTree'
 import { createResourcePackageExecutionAdapter } from '../../src/modules/resource-catalog/application/package/execution'
 import { createResourcePackagePluginInstaller } from '../../src/modules/resource-catalog/composition/resourcePackagePluginInstaller'
@@ -123,7 +124,8 @@ export function exportResourcePackage(
       createAccountDirectoryReads,
       createCapabilityTemplatePackageMutationOwner({ db }),
     ),
-    (skillId) => readPackageSkillTree(db, options.appHome, skillId),
+    (skillId) =>
+      readPackageSkillTree(db, createFileSkillPackageContentReader(options.appHome, db), skillId),
     actor,
     root,
     options,

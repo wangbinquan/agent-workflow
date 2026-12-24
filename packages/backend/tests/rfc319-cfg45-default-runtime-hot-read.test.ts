@@ -234,7 +234,6 @@ describeEachProvider('RFC-381 CFG-45 fusion live configuration', (harness) => {
         const tasks = bundle.fusion
         const fusionModules: DaemonFusionModules = composeDaemonFusionModules({
           db: harness.db,
-          appHome,
           // RFC-525: the standalone deployment's content binding (what the standalone daemon passes).
           skillContent: createFileSkillContentBinding(harness.db, appHome),
           tasks,

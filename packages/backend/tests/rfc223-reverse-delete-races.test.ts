@@ -28,10 +28,12 @@ import {
   getPluginById,
 } from './helpers/pluginServiceBinding'
 import {
+  afterStep,
   createManagedSkill,
   deleteSkill,
   getSkillById,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { activeSkillOperation } from './helpers/skillOperation'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 
@@ -185,7 +187,7 @@ describeEachProvider('RFC-223 reverse-reference delete transaction races', (harn
     expect(await getPluginById(pluginBinding, pluginId)).not.toBeNull()
   })
 
-  test('managed skill: a ref appearing after fs-staged restores root, empties trash, and releases op/lock', async () => {
+  test('managed skill: a ref appearing after the content moved to the trash restores root, empties trash, and releases op/lock', async () => {
     const skill = await createManagedSkill(
       db,
       { appHome },
@@ -201,17 +203,19 @@ describeEachProvider('RFC-223 reverse-reference delete transaction races', (harn
 
     let caught: unknown
     try {
-      await deleteSkill(db, { appHome }, skill.id, ACTOR, undefined, {
-        afterPhase: async (phase) => {
-          if (phase === 'fs-staged') {
-            expect(existsSync(root)).toBe(false)
-            await insertReferencingAgent(db, {
-              name: 'private-skill-user',
-              skillId: skill.id,
-            })
-          }
+      const content = afterStep(
+        skillContentOf(db, { appHome }),
+        'deletionContent',
+        'stage',
+        async () => {
+          expect(existsSync(root)).toBe(false)
+          await insertReferencingAgent(db, {
+            name: 'private-skill-user',
+            skillId: skill.id,
+          })
         },
-      })
+      )
+      await deleteSkill(db, content, skill.id, ACTOR)
     } catch (error) {
       caught = error
     }

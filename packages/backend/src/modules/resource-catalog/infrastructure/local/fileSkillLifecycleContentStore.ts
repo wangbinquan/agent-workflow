@@ -12,25 +12,23 @@ import type { SkillLifecycleContentStore } from '../../application/skills/lifecy
 /** Original live reconciliation effects. */
 export function createFileSkillLifecycleContentStore(
   appHome: string,
-  db?: PersistenceDb,
+  db: PersistenceDb,
 ): SkillLifecycleContentStore {
   return Object.freeze({
     async restoreLiveIfMissing(skillId, version) {
-      const liveRef = await fileSkillTreeReference(appHome, db, skillId)
+      const liveRef = await fileSkillTreeReference(db, skillId)
       if (!liveRef) return
-      if (liveRef.kind === 'database-bytes') {
-        if (!db) throw new Error('skill-entry-reader-unavailable')
+      if (liveRef.kind === 'database-bytes')
         return createDatabaseSkillContent({ db }).lifecycleContent.restoreLiveIfMissing(
           skillId,
           version,
         )
-      }
       const filesDir = fileSkillReferencePath(appHome, liveRef)
       if (existsSync(join(filesDir, 'SKILL.md'))) return
       const snapshot = await readFileSkillReference(
         appHome,
         db,
-        await fileSkillTreeReference(appHome, db, skillId, version),
+        await fileSkillTreeReference(db, skillId, version),
       )
       if (!snapshot) return
       rmSync(filesDir, { recursive: true, force: true })

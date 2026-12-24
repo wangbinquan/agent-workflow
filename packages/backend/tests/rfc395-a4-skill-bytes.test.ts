@@ -5,9 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
-import { createFileSkillContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
-import { createFileSkillVersionContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentReader'
-import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
+import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 import { skillTextView } from '@/modules/resource-catalog/application/skills/textView'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -24,11 +22,7 @@ describeEachProvider('A4 skill bytes', (harness) => {
       const home = mkdtempSync(join(tmpdir(), 'rfc395-a4-skills-'))
       try {
         const database = createDatabaseSkillContent({ db: harness.db })
-        const file = {
-          content: createFileSkillContentReader(home),
-          versionContent: createFileSkillVersionContentStore(home),
-          versionReader: createFileSkillVersionContentReader(home),
-        }
+        const file = createFileSkillContentBinding(harness.db, home)
         for (const store of [database, file]) {
           const skillId = ulid()
           const created = store.versionContent.plan({ skillId, version: 1, publicationId: ulid() })

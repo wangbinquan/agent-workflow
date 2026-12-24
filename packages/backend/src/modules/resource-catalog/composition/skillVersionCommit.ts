@@ -13,26 +13,14 @@ import {
 import type { SkillContentBinding } from './skillContentBinding'
 
 export interface SkillVersionCommitParticipantFactory {
-  bind(input: { readonly db: PersistenceDb; readonly appHome: string }): SkillTreeVersionParticipant
+  bind(input: { readonly db: PersistenceDb }): SkillTreeVersionParticipant
 }
 
 export function composeSkillVersionCommitParticipantFactory(selection: {
   readonly skillContent: SkillContentBinding
 }): SkillVersionCommitParticipantFactory {
   return Object.freeze({
-    bind(input: { readonly db: PersistenceDb; readonly appHome: string }) {
-      const binding = selection.skillContent
-      return createSkillTreeVersionParticipant({
-        db: input.db,
-        fs: {
-          appHome: binding.rootReference,
-          versionContent: binding.versionContent,
-          versionReader: binding.versionReader,
-          lifecycleContent: binding.lifecycleContent,
-          deletionContent: binding.deletionContent,
-        },
-        trees: binding.treeContent,
-      })
-    },
+    bind: ({ db }: { readonly db: PersistenceDb }) =>
+      createSkillTreeVersionParticipant({ db, content: selection.skillContent }),
   })
 }

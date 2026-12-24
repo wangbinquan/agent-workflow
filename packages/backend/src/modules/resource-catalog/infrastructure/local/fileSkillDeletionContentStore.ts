@@ -15,19 +15,28 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import type { SkillDeletionContentStore } from '../../application/skills/deletionContentStore'
+import type {
+  SkillDeletionContentPlan,
+  SkillDeletionContentStore,
+} from '../../application/skills/deletionContentStore'
 import {
   legacySkillRootAbs,
   rebaseSkillOperationPath,
   skillRootAbs,
 } from '../legacy/skillIdentityPaths'
 
-/** Original whole-root reversible delete, with compatible persisted trash paths. */
+/**
+ * Moving a skill's whole content aside and back. A converted skill may have file trees and a database initial snapshot,
+ * so what was moved is written beside the trash and a rollback puts the exact paths back.
+ */
 export function createFileSkillDeletionContentStore(
   appHome: string,
-  db?: PersistenceDb,
+  db: PersistenceDb,
 ): SkillDeletionContentStore {
-  if (db) return createReferencedDeletionStore(appHome, db)
+  const database = createDatabaseSkillContent({ db }).deletionContent
+  const journal = (backup: string) => join(backup, 'source-roots.json')
+  const rootsOf = (backup: string): string[] =>
+    JSON.parse(readFileSync(journal(backup), 'utf8')) as string[]
   return Object.freeze({
     plan(input) {
       const rootRef =
@@ -45,58 +54,6 @@ export function createFileSkillDeletionContentStore(
       }
       return { ...input, rootRef, backupRef, backupJournalRef: relative(appHome, backupRef) }
     },
-    stage(plan) {
-      if (pathEntryExists(plan.rootRef)) {
-        mkdirSync(dirname(plan.backupRef), { recursive: true })
-        renameSync(plan.rootRef, plan.backupRef)
-      }
-    },
-    rollback(plan, recovery) {
-      const label = recovery ? 'delete recovery' : 'delete rollback'
-      const rootExists = pathEntryExists(plan.rootRef)
-      const backupExists = pathEntryExists(plan.backupRef)
-      if (rootExists && backupExists)
-        throw new Error(`${label} collision for skill ${plan.skillId}`)
-      if (!rootExists && !backupExists)
-        throw new Error(`${label} lost both root and trash for skill ${plan.skillId}`)
-      if (backupExists) renameSync(plan.backupRef, plan.rootRef)
-    },
-    discard(plan) {
-      rmSync(plan.backupRef, { recursive: true, force: true })
-    },
-  } satisfies SkillDeletionContentStore)
-}
-
-function trashPath(appHome: string, skillId: string, opId: string): string {
-  if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(opId)) {
-    throw new Error(`delete operation has invalid op_id: ${opId}`)
-  }
-  return join(appHome, 'skills', '.trash', `${skillId}-${opId}`)
-}
-
-function pathEntryExists(path: string): boolean {
-  try {
-    lstatSync(path)
-    return true
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false
-    throw err
-  }
-}
-
-/** A converted skill may have file trees and a database initial snapshot.
- * The delete receipt records every moved root so rollback restores exact paths. */
-function createReferencedDeletionStore(
-  appHome: string,
-  db: PersistenceDb,
-): SkillDeletionContentStore {
-  const local = createFileSkillDeletionContentStore(appHome)
-  const database = createDatabaseSkillContent({ db }).deletionContent
-  const journal = (backup: string) => join(backup, 'source-roots.json')
-  const rootsOf = (backup: string): string[] =>
-    JSON.parse(readFileSync(journal(backup), 'utf8')) as string[]
-  return {
-    plan: local.plan,
     async stage(plan) {
       const { skills, skillVersions } = tablesOf(db)
       const rows = [
@@ -128,7 +85,7 @@ function createReferencedDeletionStore(
       await database.stage(plan)
     },
     async rollback(plan, recovery) {
-      if (!existsSync(journal(plan.backupRef))) return local.rollback(plan, recovery)
+      if (!existsSync(journal(plan.backupRef))) return rollbackWholeRoot(plan, recovery)
       for (const [index, root] of rootsOf(plan.backupRef).entries()) {
         const backup = join(plan.backupRef, String(index))
         if (pathEntryExists(backup)) {
@@ -146,5 +103,33 @@ function createReferencedDeletionStore(
       await database.discard(plan)
       rmSync(plan.backupRef, { recursive: true, force: true })
     },
+  } satisfies SkillDeletionContentStore)
+}
+
+/** A deletion that never got to write down what it moved, or an older record that did not: all of it is one root. */
+function rollbackWholeRoot(plan: SkillDeletionContentPlan, recovery: boolean): void {
+  const label = recovery ? 'delete recovery' : 'delete rollback'
+  const rootExists = pathEntryExists(plan.rootRef)
+  const backupExists = pathEntryExists(plan.backupRef)
+  if (rootExists && backupExists) throw new Error(`${label} collision for skill ${plan.skillId}`)
+  if (!rootExists && !backupExists)
+    throw new Error(`${label} lost both root and trash for skill ${plan.skillId}`)
+  if (backupExists) renameSync(plan.backupRef, plan.rootRef)
+}
+
+function trashPath(appHome: string, skillId: string, opId: string): string {
+  if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(opId)) {
+    throw new Error(`delete operation has invalid op_id: ${opId}`)
+  }
+  return join(appHome, 'skills', '.trash', `${skillId}-${opId}`)
+}
+
+function pathEntryExists(path: string): boolean {
+  try {
+    lstatSync(path)
+    return true
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw err
   }
 }

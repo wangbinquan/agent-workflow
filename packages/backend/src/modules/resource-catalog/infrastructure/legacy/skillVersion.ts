@@ -40,37 +40,18 @@ import {
 } from '../../domain/skills/skillToken'
 import { gitStyleDirDiff } from '../../domain/skills/skillTreeDiff'
 
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
 import type {
   SkillVersionContentChange,
-  SkillVersionContentStore,
   SkillVersionPublication,
 } from '../../application/skills/versionContentStore'
-import { createFileSkillVersionContentStore } from '../local/fileSkillVersionContentStore'
-
-import type { SkillVersionContentReader } from '../../application/skills/versionContentReader'
-import { createFileSkillVersionContentReader } from '../local/fileSkillVersionContentReader'
-
-import type { SkillLifecycleContentStore } from '../../application/skills/lifecycleContentStore'
-import { createFileSkillLifecycleContentStore } from '../local/fileSkillLifecycleContentStore'
-
-import type { SkillDeletionContentStore } from '../../application/skills/deletionContentStore'
-
-export interface SkillVersionFsOptions {
-  contentKind?: 'local-file' | 'database-bytes'
-  /** App home dir; managed skills live under `${appHome}/skills/{id}/...`. */
-  appHome: string
-  lifecycleContent?: SkillLifecycleContentStore
-  deletionContent?: SkillDeletionContentStore
-  versionContent?: SkillVersionContentStore
-  versionReader?: SkillVersionContentReader
-}
+import { publishFileSkillVersion } from '../local/fileSkillVersionContentStore'
 
 type SkillRow = PersistenceTables['skills']['$inferSelect']
 type SkillVersionRow = PersistenceTables['skillVersions']['$inferSelect']
 
 import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 
-import { skillApplyContentFor } from '../skillApplyContent'
 import { createSkillApplyScene } from '../skillAtomicApply'
 
 // --- db helpers ------------------------------------------------------------
@@ -156,10 +137,6 @@ export interface SkillVersionCommitOpts {
    * transaction as the version bump, given the new version number.
    */
   txExtra?: (tx: PersistenceTx, newVersion: number) => void | Promise<void>
-  /** Test-only fault seam: throw before pre-commit content compensation. */
-  __beforeRollbackCleanupForTest?: () => void
-  /** Test-only fault seam after DB authority commits, before live publish. */
-  __afterDbCommitForTest?: () => void
 }
 
 /**
@@ -203,13 +180,12 @@ function publicationOf(staged: StagedSkillVersion): SkillVersionPublication {
  */
 export async function publishStagedSkillVersion(
   db: SkillVersionDb,
-  opts: SkillVersionFsOptions,
+  opts: { readonly appHome: string },
   staged: StagedSkillVersion,
 ): Promise<void> {
   if (staged.noop !== null) return
   const { opId } = staged
-  const content = opts.versionContent ?? createFileSkillVersionContentStore(opts.appHome)
-  await content.publish(publicationOf(staged), staged.newHash)
+  publishFileSkillVersion(opts.appHome, publicationOf(staged), staged.newHash)
   if (opId) {
     const session = databaseSessionFor(db)
     await session.transaction(async (tx) => await advancePhase(tx, opId, 'fs-published'))
@@ -226,28 +202,16 @@ export async function publishStagedSkillVersion(
  */
 export async function commitSkillVersion(
   db: SkillVersionDb,
-  opts: SkillVersionFsOptions,
+  content: SkillContentBinding,
   skillId: string,
-  produce: SkillVersionContentChange | ((stagingDir: string) => void),
+  change: SkillVersionContentChange,
   commit: SkillVersionCommitOpts,
 ): Promise<SkillVersion> {
-  const scene = createSkillApplyScene({
-    db,
-    content: skillApplyContentFor(
-      db,
-      {
-        appHome: opts.appHome,
-        ...(opts.contentKind === undefined ? {} : { contentKind: opts.contentKind }),
-        ...(opts.versionContent === undefined ? {} : { versionContent: opts.versionContent }),
-        ...(opts.deletionContent === undefined ? {} : { deletionContent: opts.deletionContent }),
-      },
-      typeof produce === 'function' ? produce : undefined,
-    ),
-  })
+  const scene = createSkillApplyScene({ db, content })
   const editor = commit.source === 'editor'
   const written = await scene.version({
     skillId,
-    change: typeof produce === 'function' ? { kind: 'retain' } : produce,
+    change,
     compareLive: editor,
     mutation: {
       fence: {
@@ -279,14 +243,6 @@ export async function commitSkillVersion(
       // restore 总是推进一版；编辑与导入内容不变时不推进（proposal §5 第 9 项）。
       advance: editor || commit.source === 'import' ? 'on-change' : 'always',
     },
-    faults: {
-      ...(commit.__afterDbCommitForTest === undefined
-        ? {}
-        : { afterCommit: commit.__afterDbCommitForTest }),
-      ...(commit.__beforeRollbackCleanupForTest === undefined
-        ? {}
-        : { beforeCompensate: commit.__beforeRollbackCleanupForTest }),
-    },
     ...(commit.txExtra === undefined
       ? {}
       : {
@@ -308,7 +264,6 @@ export async function commitSkillVersion(
 
 export async function listSkillVersions(
   db: SkillVersionDb,
-  opts: SkillVersionFsOptions,
   skillId: string,
 ): Promise<SkillVersion[]> {
   const skill = await loadSkillRow(db, skillId)
@@ -334,7 +289,7 @@ async function requireVersionRow(
 
 export async function getSkillVersionContent(
   db: SkillVersionDb,
-  opts: SkillVersionFsOptions,
+  { versionReader: reader }: Pick<SkillContentBinding, 'versionReader'>,
   skillId: string,
   v: number,
 ): Promise<SkillVersionContent> {
@@ -343,7 +298,6 @@ export async function getSkillVersionContent(
     throw new NotFoundError('skill-not-found', `skill '${skillId}' not found`)
   }
   await requireVersionRow(db, skillId, v)
-  const reader = opts.versionReader ?? createFileSkillVersionContentReader(opts.appHome, db)
   const snapshot = await reader.readSnapshot({ skillId, version: v })
   const view = skillMarkdownView(snapshot.main === null ? '' : skillTextView(snapshot.main, reader))
   return {
@@ -355,7 +309,7 @@ export async function getSkillVersionContent(
 
 export async function diffSkillVersions(
   db: SkillVersionDb,
-  opts: SkillVersionFsOptions,
+  { versionReader: reader }: Pick<SkillContentBinding, 'versionReader'>,
   skillId: string,
   from: number,
   to: number,
@@ -365,7 +319,6 @@ export async function diffSkillVersions(
   }
   await requireVersionRow(db, skillId, from)
   await requireVersionRow(db, skillId, to)
-  const reader = opts.versionReader ?? createFileSkillVersionContentReader(opts.appHome, db)
   const a = await reader.readTree({ skillId, version: from })
   const b = await reader.readTree({ skillId, version: to })
   return {
@@ -410,7 +363,7 @@ export interface SkillRestoreMembershipPort {
 
 export async function restoreSkillVersion(
   db: SkillVersionDb,
-  opts: SkillVersionFsOptions,
+  content: SkillContentBinding,
   skillId: string,
   target: number,
   authorUserId: string | null,
@@ -433,14 +386,14 @@ export async function restoreSkillVersion(
   }
   let unfusedMemoryIds: string[] = []
   // The restored SKILL.md becomes current, and so does the description it declares.
-  const reader = opts.versionReader ?? createFileSkillVersionContentReader(opts.appHome, db)
+  const reader = content.versionReader
   const restoredMain = (await reader.readSnapshot({ skillId, version: target })).main
   const restoredDescription = skillMainDescription(
     restoredMain === null ? null : skillTextView(restoredMain, reader),
   )
   const version = await commitSkillVersion(
     db,
-    opts,
+    content,
     skillId,
     { kind: 'restore-version', version: target },
     {
@@ -488,16 +441,15 @@ export async function restoreSkillVersion(
  */
 export async function reconcileSkillLiveFiles(
   db: SkillVersionDb,
-  opts: SkillVersionFsOptions,
+  { lifecycleContent }: Pick<SkillContentBinding, 'lifecycleContent'>,
 ): Promise<void> {
-  const content = opts.lifecycleContent ?? createFileSkillLifecycleContentStore(opts.appHome, db)
   const { skills } = tablesOf(db)
   const rows = (await db.select().from(skills)) as SkillRow[]
   for (const skill of rows) {
     try {
       const fresh = await loadSkillRow(db, skill.id)
       if (!fresh) continue
-      await content.restoreLiveIfMissing(skill.id, fresh.contentVersion)
+      await lifecycleContent.restoreLiveIfMissing(skill.id, fresh.contentVersion)
     } catch {
       // best-effort per skill; never block startup
     }

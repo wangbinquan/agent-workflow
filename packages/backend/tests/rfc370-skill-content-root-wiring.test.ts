@@ -100,11 +100,12 @@ test('PostgreSQL HTTP and daemon boot choose the same store while retaining thei
 
 test('RFC-380 shared bundle passes the complete selection once to editing and once to boot', () => {
   const root = declaration(bundle, 'composeDaemonResourceCatalogModules')
-  for (const name of ['composeClassicCatalogs', 'composeSkillCatalogBoot']) {
+  for (const [name, handed] of [
+    ['composeClassicCatalogs', 'skillContent:input.skillContent,'],
+    ['composeSkillCatalogBoot', 'content:input.skillContent,'],
+  ] as const) {
     const selected = calls(root, bundle, name)
     expect(selected).toHaveLength(1)
-    expect(compact(selected[0]!.arguments[0]!, bundle)).toContain(
-      '...selectSkillContentDependencies(input.skillContent),',
-    )
+    expect(compact(selected[0]!.arguments[0]!, bundle)).toContain(handed)
   }
 })

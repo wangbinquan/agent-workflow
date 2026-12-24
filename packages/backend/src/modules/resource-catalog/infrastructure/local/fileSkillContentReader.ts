@@ -14,7 +14,7 @@ import type {
 /** Reads the explicit location for each live or immutable tree. */
 export function createFileSkillContentReader(
   appHome: string,
-  db?: PersistenceDb,
+  db: PersistenceDb,
 ): SkillContentReader {
   const tree = async (reference: SkillContentReference) =>
     readFileSkillReference(appHome, db, await currentFileSkillReference(appHome, db, reference))

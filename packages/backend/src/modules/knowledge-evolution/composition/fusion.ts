@@ -14,7 +14,6 @@ import type { FusionPersistence } from '../application/ports/fusionPersistence'
 import type { FusionSkillRowsFactory } from '../application/ports/fusionSkillRows'
 
 interface FusionCompositionDependencies {
-  readonly appHome: string
   readonly memories: MemoryCatalogOperations
   readonly tasks: FusionEngineTaskOperations
 }
@@ -39,7 +38,7 @@ export interface FusionParticipants {
  * 两条约束叠起来只剩一个自洽解——**跨 context 的 provider 装配在 bootstrap /
  * system-operation 根上完成**，模块之间只传 provider 中性的端口。
  * RFC-359 W4-D5 起仓库实现只有一份，provider 只在交来的数据库客户端上体现。
- * RFC-370 §10 V20：版本提交工厂在这里绑上本仓的数据库句柄（与 appHome——本地文件存储的根），
+ * RFC-370 §10 V20：版本提交工厂在这里绑上本仓的数据库句柄，
  * 绑出的同一个 participant 同时给仓库（暂存 / 提交 / 发布）与编排（种子树 / 候选树）。
  */
 function persistenceOf(
@@ -62,7 +61,7 @@ function persistenceOf(
 export function composeFusionOperationsFor(
   input: FusionCompositionDependencies & { readonly db: PersistenceDb } & FusionParticipants,
 ): FusionOperations {
-  const skillTrees = input.skillVersionCommit.bind({ db: input.db, appHome: input.appHome })
+  const skillTrees = input.skillVersionCommit.bind({ db: input.db })
   return Object.freeze({
     persistence: persistenceOf(input, skillTrees),
     memories: input.memories,

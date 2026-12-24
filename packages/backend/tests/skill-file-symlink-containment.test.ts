@@ -13,22 +13,21 @@ import { join } from 'node:path'
 import {
   createManagedSkill,
   deleteSkillFile,
+  getSkillVersionContent,
   readSkillContent,
   readSkillFile,
   skillRoot,
   writeSkillContent,
   writeSkillFile,
-  type SkillFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+} from './helpers/skillUseCases'
 import { getSkill } from './helpers/resourceLookup'
-import { getSkillVersionContent } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { ValidationError } from '../src/platform/errors/domainErrors'
 
 describeEachProvider('readSkillFile symlink containment', (harness) => {
   let db: PersistenceDb
   let appHome: string
   let outsideDir: string
-  let fsOpts: SkillFsOptions
+  let fsOpts: { readonly appHome: string }
   let skillId: string
 
   beforeEach(async () => {

@@ -422,6 +422,7 @@ import {
   skillVersionRelPath,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
 
+import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import {
@@ -430,8 +431,11 @@ import {
 } from '@/modules/resource-catalog/infrastructure/legacy/skillFsPublish'
 
 import { describeEachProvider } from './helpers/eachProvider'
-async function recoverNormalOperations(db: PersistenceDb, options: { appHome: string }) {
-  const report = await createSkillCatalogBootAdapter({ db, ...options }).recoverOperations()
+async function recoverNormalOperations(db: PersistenceDb, { appHome }: { appHome: string }) {
+  const report = await createSkillCatalogBootAdapter({
+    db,
+    content: createFileSkillContentBinding(db, appHome),
+  }).recoverOperations()
   return { recoveredOperations: report.total }
 }
 

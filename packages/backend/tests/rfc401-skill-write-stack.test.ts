@@ -23,10 +23,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
-import {
-  skillApplyContentFor,
-  skillApplyRecoveryContentFor,
-} from '@/modules/resource-catalog/infrastructure/skillApplyContent'
+import type { SkillContentBinding } from '@/modules/resource-catalog/application/ports/skillContentBinding'
+import { skillContentOfKind } from '@/modules/resource-catalog/infrastructure/skillContentOfKind'
 import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skillApplyRecovery'
 import { createSkillApplyScene } from '@/modules/resource-catalog/infrastructure/skillAtomicApply'
 import {
@@ -43,6 +41,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { describeEachProvider } from './helpers/eachProvider'
 import { agentFixture, patchAgentFixture } from './helpers/model'
+import { beforeStep, skillContentOf } from './helpers/skillUseCases'
 
 const encoder = new TextEncoder()
 const main = (description: string, body: string) =>
@@ -270,14 +269,14 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
   })
   afterEach(() => rmSync(appHome, { recursive: true, force: true }))
 
-  const scene = () =>
-    createSkillApplyScene({ db, content: skillApplyContentFor(db, { appHome }), now })
+  const scene = (content: SkillContentBinding = skillContentOf(db, { appHome })) =>
+    createSkillApplyScene({ db, content, now })
   const recovery = () =>
     createAtomicApplyRecovery(
       [
         createSkillApplyRecoveryScene({
           db,
-          content: skillApplyRecoveryContentFor(db, appHome),
+          content: skillContentOfKind(db, appHome),
           now,
         }),
       ],
@@ -316,8 +315,8 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
       authorUserId: null,
       initial: { kind: 'main', content: main('d', 'v1') },
     })
-  const write = (skillId: string, body: string, extra: object = {}) =>
-    scene().version({
+  const write = (skillId: string, body: string, content?: SkillContentBinding) =>
+    scene(content).version({
       skillId,
       change: { kind: 'write-main', content: main('d', body) },
       compareLive: true,
@@ -329,7 +328,6 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
         restoredFromVersion: null,
         authorUserId: null,
       },
-      ...extra,
     })
 
   test('create and save publish live, settle the journal and release the lock', async () => {
@@ -411,13 +409,13 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
   test('a post-commit publish failure keeps the lock until recovery rolls forward after the lease', async () => {
     const skillId = await createSkill()
     await expect(
-      write(skillId, 'v2', {
-        faults: {
-          afterCommit: () => {
-            throw new Error('publish interrupted')
-          },
-        },
-      }),
+      write(
+        skillId,
+        'v2',
+        beforeStep(skillContentOf(db, { appHome }), 'versionContent', 'publish', () => {
+          throw new Error('publish interrupted')
+        }),
+      ),
     ).rejects.toThrow('publish interrupted')
     const pending = (await journals(skillId)).find((row) => row.operation === 'version')!
     expect(pending.state).toBe('committed')
@@ -439,7 +437,15 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
 
   test('an incomplete compensation is finished by recovery, which then releases the lock', async () => {
     const skillId = await createSkill()
-    const stale = scene().version({
+    const interrupted = beforeStep(
+      skillContentOf(db, { appHome }),
+      'versionContent',
+      'abort',
+      () => {
+        throw new Error('compensation interrupted')
+      },
+    )
+    const stale = scene(interrupted).version({
       skillId,
       change: { kind: 'write-main', content: main('d', 'v2') },
       mutation: {
@@ -449,11 +455,6 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
         fusionId: null,
         restoredFromVersion: null,
         authorUserId: null,
-      },
-      faults: {
-        beforeCompensate: () => {
-          throw new Error('compensation interrupted')
-        },
       },
     })
     await expect(stale).rejects.toMatchObject({ code: 'resource-operation-stale' })

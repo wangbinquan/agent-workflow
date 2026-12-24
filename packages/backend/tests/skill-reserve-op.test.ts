@@ -20,17 +20,19 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
+  beforeStep,
   createManagedSkill,
   createManagedSkillWithFiles,
   listSkills,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { advancePhase } from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
-import { skillApplyRecoveryContentFor } from '../src/modules/resource-catalog/infrastructure/skillApplyContent'
+import { skillContentOfKind } from '../src/modules/resource-catalog/infrastructure/skillContentOfKind'
 import { createSkillApplyRecoveryScene } from '../src/modules/resource-catalog/infrastructure/skillApplyRecovery'
 
 describeEachProvider('RFC-170 reserve op', (harness) => {
@@ -116,7 +118,7 @@ describeEachProvider('RFC-170 reserve op', (harness) => {
       async (tx) => await advancePhase(tx, opId, 'fs-staged'),
     )
 
-    await recoverSkillOperations(db, fsOpts, SKILL_OP_RECOVERY_REGISTRY)
+    await recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY)
 
     const { skills } = tablesOf(db)
     // Reserving row + files gone — the create never completed.
@@ -153,7 +155,7 @@ describeEachProvider('RFC-170 reserve op', (harness) => {
       await advancePhase(tx, opId, 'db-committed')
     })
 
-    await recoverSkillOperations(db, fsOpts, SKILL_OP_RECOVERY_REGISTRY)
+    await recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY)
 
     // Skill stays ready + visible; the op finishes.
     expect(await rowState(id)).toBe('ready')
@@ -164,18 +166,15 @@ describeEachProvider('RFC-170 reserve op', (harness) => {
     await expect(
       createManagedSkillWithFiles(
         db,
-        fsOpts,
+        beforeStep(skillContentOf(db, fsOpts), 'versionContent', 'publish', () => {
+          throw new Error('finish-fault')
+        }),
         { name: 'committed-create', description: 'd' },
         (filesDir) => {
           writeFileSync(
             join(filesDir, 'SKILL.md'),
             '---\nname: committed-create\ndescription: d\n---\nbody',
           )
-        },
-        {
-          __afterDbCommitForTest: () => {
-            throw new Error('finish-fault')
-          },
         },
       ),
     ).rejects.toThrow('finish-fault')
@@ -193,7 +192,7 @@ describeEachProvider('RFC-170 reserve op', (harness) => {
 
     expect(
       await createAtomicApplyRecovery([
-        createSkillApplyRecoveryScene({ db, content: skillApplyRecoveryContentFor(db, appHome) }),
+        createSkillApplyRecoveryScene({ db, content: skillContentOfKind(db, appHome) }),
       ]).converge({ skill: [] }),
     ).toEqual({ failed: 0, rolledForward: 1 })
     expect(existsSync(join(appHome, 'skills', row.id, 'files', 'SKILL.md'))).toBe(true)

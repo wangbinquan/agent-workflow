@@ -51,10 +51,7 @@ import type { SkillContentBinding } from '@/modules/resource-catalog/application
 import type { SkillCatalogModule } from '@/modules/resource-catalog/application/catalogModules'
 import { composeSkillApplyRecoveryScene } from '@/modules/resource-catalog/composition/skillApplyMaintenance'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
-import {
-  createFileSkillContentBinding,
-  selectSkillContentDependencies,
-} from '@/modules/resource-catalog/composition/skillContentBinding'
+import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { composeResourcePackageReads } from '@/modules/resource-catalog/composition/resourcePackageReads'
 import { composeSkillCatalog } from '@/modules/resource-catalog/composition/skillOperations'
 import { composeSkillVersionCommitParticipantFactory } from '@/modules/resource-catalog/composition/skillVersionCommit'
@@ -70,6 +67,7 @@ import * as fileCreation from '@/modules/resource-catalog/infrastructure/local/f
 import * as fileDeletion from '@/modules/resource-catalog/infrastructure/local/fileSkillDeletionContentStore'
 import * as fileIdentity from '@/modules/resource-catalog/infrastructure/local/fileSkillIdentityInspector'
 import * as fileLifecycle from '@/modules/resource-catalog/infrastructure/local/fileSkillLifecycleContentStore'
+import * as fileLive from '@/modules/resource-catalog/infrastructure/local/fileSkillLiveFiles'
 import * as filePackage from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
 import * as fileSnapshot from '@/modules/resource-catalog/infrastructure/local/fileSkillSnapshotInspector'
 import * as fileTree from '@/modules/resource-catalog/infrastructure/local/fileSkillTreeContentStore'
@@ -270,6 +268,7 @@ const original = {
   deletionContent: fileDeletion.createFileSkillDeletionContentStore,
   identityInspector: fileIdentity.createFileSkillIdentityInspector,
   lifecycleContent: fileLifecycle.createFileSkillLifecycleContentStore,
+  liveFiles: fileLive.createFileSkillLiveFiles,
   packageContent: filePackage.createFileSkillPackageContentReader,
   snapshotInspector: fileSnapshot.createFileSkillSnapshotInspector,
   treeContent: fileTree.createFileSkillTreeContentStore,
@@ -307,6 +306,11 @@ mock.module(`${LOCAL}/fileSkillLifecycleContentStore`, () => ({
   ...fileLifecycle,
   createFileSkillLifecycleContentStore: (...args: Parameters<typeof original.lifecycleContent>) =>
     watched('files', 'lifecycleContent', original.lifecycleContent(...args)),
+}))
+mock.module(`${LOCAL}/fileSkillLiveFiles`, () => ({
+  ...fileLive,
+  createFileSkillLiveFiles: (...args: Parameters<typeof original.liveFiles>) =>
+    watched('files', 'liveFiles', original.liveFiles(...args)),
 }))
 mock.module(`${LOCAL}/fileSkillPackageContentReader`, () => ({
   ...filePackage,
@@ -575,7 +579,7 @@ class World {
       db: this.db,
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
-      ...selectSkillContentDependencies(binding),
+      content: binding,
       restoreMembership: TEST_SKILL_RESTORE_MEMBERSHIP,
     })
   }
@@ -596,10 +600,7 @@ class World {
     return this.catalogOver(this.bindingOf(this.onDisk ? 'files' : 'rows'))
   }
   boot() {
-    return composeSkillCatalogBoot({
-      db: this.db,
-      ...selectSkillContentDependencies(this.binding),
-    })
+    return composeSkillCatalogBoot({ db: this.db, content: this.binding })
   }
   maintenance() {
     return createAtomicApplyRecovery([
@@ -613,7 +614,6 @@ class World {
   fusion() {
     return composeSkillVersionCommitParticipantFactory({ skillContent: this.binding }).bind({
       db: this.db,
-      appHome: this.home,
     })
   }
 
@@ -1340,15 +1340,12 @@ scenario('files: refusals', BOTH_STORES, async (w) => {
 scenario('files: somebody else saves first', BOTH_STORES, async (w) => {
   const id = await w.seed('alpha', {}, { 'docs/a.md': 'a\n', 'docs/b.md': 'b\n' })
   const other = () => w.save(id, { bodyMd: `${state.drawn}\n` })
-  w.after('versionContent.liveHas', other)
+  w.after('liveFiles.has', other)
   await w.call('a file deleted without one', () => deleteFile(w, who.owner, id, 'docs/a.md'))
   const newer = await w.token(id)
-  w.after('versionContent.liveHas', other)
+  w.after('liveFiles.has', other)
   await w.call('a file deleted with one', () => deleteFile(w, who.owner, id, 'docs/b.md', newer))
-  w.after(
-    'versionContent.liveHas',
-    async () => void (await deleteFile(w, who.owner, id, 'docs/b.md')),
-  )
+  w.after('liveFiles.has', async () => void (await deleteFile(w, who.owner, id, 'docs/b.md')))
   await w.call('a file somebody else deletes first', () =>
     deleteFile(w, who.owner, id, 'docs/b.md'),
   )
@@ -1938,7 +1935,7 @@ scenario('package: the files of a skill', EVERYWHERE, async (w) => {
       ? { daemon: databaseContentModule.createDatabaseSkillContent({ db: w.db }).packageContent }
       : {
           daemon: filePackage.createFileSkillPackageContentReader(w.home, w.db),
-          command: filePackage.createFileSkillPackageContentReader(w.home),
+          command: filePackage.createFileSkillPackageContentReader(w.home, w.db),
         }
   const read = async (when: string) => {
     for (const [by, skillPackageContent] of Object.entries(readers))
@@ -1946,7 +1943,6 @@ scenario('package: the files of a skill', EVERYWHERE, async (w) => {
         composeResourcePackageReads({
           db: w.db,
           accounts: createAccountDirectoryReads,
-          appHome: w.home,
           skillPackageContent,
           capabilityTemplates: {} as never,
         }).readSkillTree(id),

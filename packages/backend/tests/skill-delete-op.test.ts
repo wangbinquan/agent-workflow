@@ -20,7 +20,8 @@ import {
   createManagedSkill,
   deleteSkill,
   listSkills,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 import { advancePhase } from '../src/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
@@ -106,7 +107,7 @@ describeEachProvider('RFC-170 delete op', (harness) => {
     )
     expect(existsSync(root())).toBe(false)
 
-    await recoverSkillOperations(db, fsOpts, SKILL_OP_RECOVERY_REGISTRY)
+    await recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY)
 
     // Root restored, row intact, lock freed — the delete never committed.
     expect(existsSync(root())).toBe(true)
@@ -141,7 +142,7 @@ describeEachProvider('RFC-170 delete op', (harness) => {
     })
     expect(existsSync(trash)).toBe(true)
 
-    await recoverSkillOperations(db, fsOpts, SKILL_OP_RECOVERY_REGISTRY)
+    await recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY)
 
     // Trash dropped, skill stays deleted, lock freed — the delete completes.
     expect(existsSync(trash)).toBe(false)

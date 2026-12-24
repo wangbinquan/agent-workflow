@@ -10,17 +10,15 @@
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 
+import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillPackageContentEntry } from '../application/skills/packageContentReader'
-import type { SkillTreeContentStore } from '../application/skills/treeContentStore'
 import type {
   SkillTreeVersionFile,
   SkillTreeVersionOperations,
   SkillTreeVersionStageRequest,
   SkillVersionCommitHooks,
 } from '../public/participants'
-import { type SkillVersionFsOptions } from './legacy/skillVersion'
 import { skillMainDescription } from '../domain/skills/skillMarkdown'
-import { skillApplyContentFor } from './skillApplyContent'
 import { createSkillApplyScene } from './skillAtomicApply'
 
 const MAIN = 'SKILL.md'
@@ -54,28 +52,17 @@ function mainContentOf(files: readonly SkillTreeVersionFile[]): string {
 
 export function createSkillTreeVersionParticipant(input: {
   readonly db: PersistenceDb
-  readonly fs: SkillVersionFsOptions
-  readonly trees: SkillTreeContentStore
+  readonly content: SkillContentBinding
 }): SkillTreeVersionParticipant {
-  const scene = createSkillApplyScene({
-    db: input.db,
-    content: skillApplyContentFor(input.db, {
-      appHome: input.fs.appHome,
-      ...(input.fs.contentKind === undefined ? {} : { contentKind: input.fs.contentKind }),
-      ...(input.fs.versionContent === undefined ? {} : { versionContent: input.fs.versionContent }),
-      ...(input.fs.deletionContent === undefined
-        ? {}
-        : { deletionContent: input.fs.deletionContent }),
-      treeContent: input.trees,
-    }),
-  })
+  const scene = createSkillApplyScene(input)
+  const trees = input.content.treeContent
 
   async function sourceFiles(
     request: SkillTreeVersionStageRequest,
   ): Promise<readonly SkillTreeVersionFile[]> {
     if (request.source.kind === 'tree') return request.source.files
     const candidate = toFiles(
-      await input.trees.readCandidate({
+      await trees.readCandidate({
         skillId: request.skillId,
         candidateId: request.source.candidateId,
       }),
@@ -90,24 +77,24 @@ export function createSkillTreeVersionParticipant(input: {
 
   return Object.freeze({
     async readVersionTree(request: { readonly skillId: string; readonly version: number }) {
-      return toFiles(await input.trees.readVersion(request))
+      return toFiles(await trees.readVersion(request))
     },
     async captureCandidate(request: {
       readonly skillId: string
       readonly candidateId: string
       readonly files: readonly SkillTreeVersionFile[]
     }) {
-      await input.trees.writeCandidate({
+      await trees.writeCandidate({
         skillId: request.skillId,
         candidateId: request.candidateId,
         files: request.files.map((file) => ({ path: file.path, bytes: file.content })),
       })
     },
     async readCandidate(request: { readonly skillId: string; readonly candidateId: string }) {
-      return toFiles(await input.trees.readCandidate(request))
+      return toFiles(await trees.readCandidate(request))
     },
     async discardCandidate(request: { readonly skillId: string; readonly candidateId: string }) {
-      await input.trees.discardCandidate(request)
+      await trees.discardCandidate(request)
     },
     async applyVersion(request, hooks) {
       const files = await sourceFiles(request)

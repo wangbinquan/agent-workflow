@@ -22,7 +22,7 @@ import type { Actor } from './helpers/auth/actor'
 import { handleBasename } from '@/modules/intent/application/dumpBuilder'
 import { buildIntentDumpForTest as buildIntentDump } from './helpers/intentResourceCatalogBinding'
 import { manifestEntryFor } from '@/modules/intent/application/manifest'
-import { createManagedSkill } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkill } from './helpers/skillUseCases'
 
 const SECRET = 'ghp_AAAABBBBCCCCDDDDEEEEFFFF111122223333' // gitleaks:allow — deliberate fake credential fixture
 

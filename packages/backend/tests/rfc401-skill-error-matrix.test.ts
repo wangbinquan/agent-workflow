@@ -24,11 +24,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { encodeSkillToken } from '@/modules/resource-catalog/domain/skills/skillToken'
-import {
-  createManagedSkill,
-  readSkillContent,
-  saveSkillWithToken,
-} from '@/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkill, readSkillContent, saveSkillWithToken } from './helpers/skillUseCases'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { first } from '@/platform/persistence/queryHelpers'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -48,6 +44,7 @@ import { AuthorityClaimRegistry } from './helpers/operationContext'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 const OWNER = 'rfc401-t5-owner'
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
 const roots: string[] = []
@@ -368,7 +365,10 @@ builtins: []
     )
     // RFC-652: the reverify fills the instance attached to the database it runs on.
     const detach = attachSkillBootAvailability(db, createSkillBootAvailability())
-    const boot = composeSkillCatalogBoot({ db, appHome })
+    const boot = composeSkillCatalogBoot({
+      db,
+      content: createFileSkillContentBinding(db, appHome),
+    })
     try {
       expect(await boot.reverifySnapshots()).toMatchObject({ quarantined: 0 })
     } finally {

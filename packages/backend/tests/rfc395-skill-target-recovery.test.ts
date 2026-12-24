@@ -23,12 +23,14 @@ import {
   renameTree,
   treeExists,
 } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
-import { createManagedSkillWithFiles } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import { commitSkillVersion } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
+import {
+  beforeStep,
+  commitSkillVersion,
+  createManagedSkillWithFiles,
+} from './helpers/skillUseCases'
 import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skillCatalogBootAdapter'
-import { selectSkillContentDependencies } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -112,7 +114,7 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
       roots.push(appHome)
       const database = createDatabaseSkillContent({ db: harness.db })
       const options =
-        profile === 'database' ? selectSkillContentDependencies(database) : { appHome }
+        profile === 'database' ? database : createFileSkillContentBinding(harness.db, appHome)
       const main = new Uint8Array([
         239,
         187,
@@ -137,16 +139,12 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
       await expect(
         commitSkillVersion(
           harness.db,
-          options,
+          beforeStep(options, 'versionContent', 'publish', () => {
+            throw new Error('crash-before-live')
+          }),
           skill.id,
           { kind: 'write-main', content: next },
-          {
-            source: 'editor',
-            authorUserId: null,
-            __afterDbCommitForTest() {
-              throw new Error('crash-before-live')
-            },
-          },
+          { source: 'editor', authorUserId: null },
         ),
       ).rejects.toThrow('crash-before-live')
       const query = createSkillContentLocationQuery(harness.db)
@@ -165,7 +163,7 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
         (await harness.db.select().from(skillOperationLocks)).map((lock) => lock.opId),
       ).toEqual([pending!.id])
       detaches.push(attachSkillBootAvailability(harness.db, createSkillBootAvailability()))
-      const boot = createSkillCatalogBootAdapter({ db: harness.db, ...options })
+      const boot = createSkillCatalogBootAdapter({ db: harness.db, content: options })
       expect(await boot.recoverOperations()).toMatchObject({ total: 0 })
       expect(await harness.db.select().from(skillOperationLocks)).toEqual([])
       expect(await activeSkillOperation(harness.db, skill.id)).toBeNull()
@@ -189,7 +187,7 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
 
   test('ordinary reconciliation restores missing live bytes from the committed snapshot without legacy backfill', async () => {
     const database = createDatabaseSkillContent({ db: harness.db })
-    const options = selectSkillContentDependencies(database)
+    const options = database
     const bytes = new Uint8Array([239, 187, 191, ...Buffer.from('retained snapshot')])
     const skill = await createManagedSkillWithFiles(
       harness.db,
@@ -199,7 +197,7 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
     )
     await harness.session.transaction((tx) => deleteTree(tx, skill.id, 'live'))
     expect(await treeExists(harness.db, skill.id, 'live')).toBe(false)
-    await createSkillCatalogBootAdapter({ db: harness.db, ...options }).reconcileLiveFiles()
+    await createSkillCatalogBootAdapter({ db: harness.db, content: options }).reconcileLiveFiles()
     expect(await treeExists(harness.db, skill.id, 'live')).toBe(true)
     expect(
       await database.content.readMain({ id: skill.id, name: skill.name, contentVersion: 1 }),
@@ -211,7 +209,7 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
 
   test('an uncommitted staged version rolls back without deleting the live or prior snapshot', async () => {
     const database = createDatabaseSkillContent({ db: harness.db })
-    const options = selectSkillContentDependencies(database)
+    const options = database
     const skill = await createManagedSkillWithFiles(
       harness.db,
       options,
@@ -223,17 +221,12 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
     await expect(
       commitSkillVersion(
         harness.db,
-        options,
+        beforeStep(options, 'versionContent', 'abort', () => {
+          throw new Error('rollback-interrupted')
+        }),
         skill.id,
         { kind: 'write-main', content: Buffer.from('candidate') },
-        {
-          source: 'editor',
-          authorUserId: null,
-          expectedMetaRevision: 9,
-          __beforeRollbackCleanupForTest: () => {
-            throw new Error('rollback-interrupted')
-          },
-        },
+        { source: 'editor', authorUserId: null, expectedMetaRevision: 9 },
       ),
     ).rejects.toMatchObject({ code: 'resource-operation-stale' })
     const { skillApplyJournal } = tablesOf(harness.db)
@@ -241,7 +234,7 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
       (await harness.db.select().from(skillApplyJournal)).find((row) => row.operation === 'version')
     expect((await journalOf())?.state).toBe('prepared')
     expect(
-      await createSkillCatalogBootAdapter({ db: harness.db, ...options }).recoverOperations(),
+      await createSkillCatalogBootAdapter({ db: harness.db, content: options }).recoverOperations(),
     ).toMatchObject({ total: 0 })
     expect((await journalOf())?.state).toBe('failed')
     const query = createSkillContentLocationQuery(harness.db)
@@ -461,9 +454,9 @@ describeV2Providers(
           expect(await content.treeContent!.readVersion({ skillId: 'frozen', version: 1 })).toEqual(
             [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
           )
-          const options = selectSkillContentDependencies(content)
+          const options = content
           detaches.push(attachSkillBootAvailability(target.db, createSkillBootAvailability()))
-          const boot = createSkillCatalogBootAdapter({ db: target.db, ...options })
+          const boot = createSkillCatalogBootAdapter({ db: target.db, content: options })
           boot.activateAvailabilityGate()
           expect(await boot.reverifySnapshots()).toEqual({ verified: 1, quarantined: 0 })
           const snapshotReference = published!.snapshot!.content
@@ -534,7 +527,7 @@ describeV2Providers(
 describeEachProvider('RFC-395 native reserve proof before retirement', (harness) => {
   test('awaits the selected storage proof and preserves the operation until it completes', async () => {
     const content = createDatabaseSkillContent({ db: harness.db })
-    const options = selectSkillContentDependencies(content)
+    const options = content
     const skill = await createManagedSkillWithFiles(
       harness.db,
       options,
@@ -564,14 +557,16 @@ describeEachProvider('RFC-395 native reserve proof before retirement', (harness)
     })
     const boot = createSkillCatalogBootAdapter({
       db: harness.db,
-      ...options,
-      identityInspector: {
-        ...content.identityInspector,
-        async assertPublishedReserve(input) {
-          expect(input).toMatchObject({ skillId: skill.id, operationId: opId })
-          reached()
-          await ready
-          await content.identityInspector.assertPublishedReserve(input)
+      content: {
+        ...content,
+        identityInspector: {
+          ...content.identityInspector,
+          async assertPublishedReserve(input) {
+            expect(input).toMatchObject({ skillId: skill.id, operationId: opId })
+            reached()
+            await ready
+            await content.identityInspector.assertPublishedReserve(input)
+          },
         },
       },
     })

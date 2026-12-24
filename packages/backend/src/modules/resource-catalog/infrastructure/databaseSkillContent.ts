@@ -29,6 +29,7 @@ import type {
   SkillSnapshotInspector,
 } from '../application/skills/lifecycleContentStore'
 import type { SkillPackageContentReader } from '../application/skills/packageContentReader'
+import type { SkillLiveFiles } from '../application/skills/ports'
 import type { SkillTreeContentStore } from '../application/skills/treeContentStore'
 import type {
   SkillVersionContentReader,
@@ -201,7 +202,6 @@ export function createDatabaseSkillContent(input: {
   }
 
   const versionContent = Object.freeze({
-    ...{ contentKind: 'database-bytes' as const },
     plan(planInput) {
       const liveRef = skillFilesRel(planInput.skillId)
       const staging = stagingRef(planInput.skillId, planInput.publicationId)
@@ -214,12 +214,6 @@ export function createDatabaseSkillContent(input: {
         stagingJournalRef: staging,
         versionJournalRef: versionRef,
       }
-    },
-    async liveHas(skillId, relPath) {
-      const path = normalizeSkillPath(relPath)
-      return (await readTreeRows(db, skillId, LIVE_TREE)).some(
-        (row) => row.path === path || isInsideSkillDirectory(row.path, path),
-      )
     },
     async stage(publication, change, compareLive) {
       return await tx(async (handle) => {
@@ -272,6 +266,17 @@ export function createDatabaseSkillContent(input: {
       })
     },
   } satisfies SkillVersionContentStore)
+
+  const liveFiles = Object.freeze({
+    async has(skillId, relPath) {
+      const path = normalizeSkillPath(relPath)
+      return (await readTreeRows(db, skillId, LIVE_TREE)).some(
+        (row) => row.path === path || isInsideSkillDirectory(row.path, path),
+      )
+    },
+    // Rows have one name each.
+    isMain: () => false,
+  } satisfies SkillLiveFiles)
 
   const deletionContent = Object.freeze({
     plan(planInput) {
@@ -471,11 +476,13 @@ export function createDatabaseSkillContent(input: {
 
   return Object.freeze({
     rootReference: DATABASE_SKILL_ROOT,
+    contentKind: 'database-bytes' as const,
     content,
     versionReader,
     lifecycleContent,
     deletionContent,
     versionContent,
+    liveFiles,
     creationContent,
     versionPresence,
     snapshotInspector,

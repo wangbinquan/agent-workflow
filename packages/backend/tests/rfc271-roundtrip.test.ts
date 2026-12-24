@@ -38,7 +38,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { Actor } from './helpers/auth/actor'
 import { decodeZip } from '../src/modules/resource-catalog/domain/zipArchive'
 import { encodeZip } from '../src/platform/content/zip'
-import { createManagedSkillWithFiles } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkillWithFiles } from './helpers/skillUseCases'
 import {
   MAX_DECLARED_BUILTINS,
   parseResourcePackage,

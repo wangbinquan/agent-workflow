@@ -25,12 +25,13 @@ import { join, resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { commitSkillVersion } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import {
+  afterStep,
+  commitSkillVersion,
   createManagedSkill,
   listSkills,
-  type SkillFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { getSkill } from './helpers/resourceLookup'
 import {
   attachSkillBootAvailability,
@@ -62,7 +63,7 @@ function snapshotSkillMd(appHome: string, skillId: string, v: number): string {
 describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
   let db: PersistenceDb
   let appHome: string
-  let fsOpts: SkillFsOptions
+  let fsOpts: { readonly appHome: string }
   let availability: SkillBootAvailability
   let detach: (() => void) | undefined
   /** RFC-652: a new boot is a new instance attached to the database (the old reset cleared the set + deactivated). */
@@ -114,7 +115,11 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     }
     expect(availability.isAvailable(row)).toBe(false) // authoritative but NOT in set
     expect(
-      await verifyManagedSnapshot(db, fsOpts, { id: skill!.id, name: 'foo', contentVersion: 1 }),
+      await verifyManagedSnapshot(db, skillContentOf(db, fsOpts), {
+        id: skill!.id,
+        name: 'foo',
+        contentVersion: 1,
+      }),
     ).toBe('verified')
     expect(availability.isAvailable(row)).toBe(true) // now verified → available
   })
@@ -124,7 +129,11 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     // Tamper the snapshot SKILL.md → hash no longer matches content_hash.
     writeFileSync(snapshotSkillMd(appHome, skill!.id, 1), '---\nname: foo\n---\nTAMPERED', 'utf-8')
     expect(
-      await verifyManagedSnapshot(db, fsOpts, { id: skill!.id, name: 'foo', contentVersion: 1 }),
+      await verifyManagedSnapshot(db, skillContentOf(db, fsOpts), {
+        id: skill!.id,
+        name: 'foo',
+        contentVersion: 1,
+      }),
     ).toBe('quarantined')
     expect(await versionStateOf(db, skill!.id)).toBe('quarantined')
     expect(isVerified(availability, skill!.id)).toBe(false)
@@ -141,7 +150,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     boot()
     // Corrupt bar's snapshot; foo stays intact.
     writeFileSync(snapshotSkillMd(appHome, bar!.id, 1), '---\nname: bar\n---\nCORRUPT', 'utf-8')
-    const r = await runBootSnapshotReverify(db, fsOpts)
+    const r = await runBootSnapshotReverify(db, skillContentOf(db, fsOpts))
     expect(r.verified).toBe(1)
     expect(r.quarantined).toBe(1)
     const foo = await getSkill(db, 'foo')
@@ -166,7 +175,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     const bar = await getSkill(db, 'bar')
     boot()
     writeFileSync(snapshotSkillMd(appHome, bar!.id, 1), '---\nname: bar\n---\nCORRUPT', 'utf-8')
-    await runBootSnapshotReverify(db, fsOpts) // foo → verified, bar → quarantined, gate ON
+    await runBootSnapshotReverify(db, skillContentOf(db, fsOpts)) // foo → verified, bar → quarantined, gate ON
     // foo (verified) is visible; bar (quarantined) is hidden by the gate.
     expect(await getSkill(db, 'foo')).not.toBeNull()
     expect(await getSkill(db, 'bar')).toBeNull()
@@ -181,7 +190,10 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     expect(await getSkill(db, 'foo')).toBeNull()
     expect(isVerified(availability, skill!.id)).toBe(false)
 
-    expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 1, quarantined: 0 })
+    expect(await runBootSnapshotReverify(db, skillContentOf(db, fsOpts))).toEqual({
+      verified: 1,
+      quarantined: 0,
+    })
     expect(await getSkill(db, 'foo')).not.toBeNull()
   })
 
@@ -197,7 +209,10 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     writeFileSync(snapshotSkillMd(appHome, skill!.id, 1), 'corrupt-old-v1')
     availability.activate()
 
-    expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 0, quarantined: 1 })
+    expect(await runBootSnapshotReverify(db, skillContentOf(db, fsOpts))).toEqual({
+      verified: 0,
+      quarantined: 1,
+    })
     expect(await versionStateOf(db, skill!.id)).toBe('quarantined')
   })
 
@@ -206,7 +221,10 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     writeFileSync(join(skillFilesAbs(appHome, skill!.id), 'SKILL.md'), 'live-only-tamper')
     availability.activate()
 
-    expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 0, quarantined: 1 })
+    expect(await runBootSnapshotReverify(db, skillContentOf(db, fsOpts))).toEqual({
+      verified: 0,
+      quarantined: 1,
+    })
     expect(isVerified(availability, skill!.id)).toBe(false)
   })
 
@@ -220,7 +238,10 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     expect(hashDir(snapshot)).toBe(before) // legacy hash deliberately skips it
     availability.activate()
 
-    expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 0, quarantined: 1 })
+    expect(await runBootSnapshotReverify(db, skillContentOf(db, fsOpts))).toEqual({
+      verified: 0,
+      quarantined: 1,
+    })
     expect(await versionStateOf(db, skill!.id)).toBe('quarantined')
   })
 
@@ -238,7 +259,10 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     symlinkSync(external, join(appHome, 'skills', bad!.id, 'versions'), 'dir')
     availability.activate()
 
-    expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 1, quarantined: 1 })
+    expect(await runBootSnapshotReverify(db, skillContentOf(db, fsOpts))).toEqual({
+      verified: 1,
+      quarantined: 1,
+    })
     expect(isVerified(availability, bad!.id)).toBe(false)
     expect(isVerified(availability, good.id)).toBe(true)
   })
@@ -250,20 +274,17 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     expect(
       await verifyManagedSnapshot(
         db,
-        {
-          appHome,
-          __beforeFinalizeForTest: async () => {
-            if (bumped) return
-            bumped = true
-            await commitSkillVersion(
-              db,
-              fsOpts,
-              skill!.id,
-              (staging) => writeFileSync(join(staging, 'SKILL.md'), 'concurrent-v2'),
-              { source: 'editor', authorUserId: '__system__' },
-            )
-          },
-        },
+        afterStep(skillContentOf(db, fsOpts), 'snapshotInspector', 'inspect', async () => {
+          if (bumped) return
+          bumped = true
+          await commitSkillVersion(
+            db,
+            fsOpts,
+            skill!.id,
+            (staging) => writeFileSync(join(staging, 'SKILL.md'), 'concurrent-v2'),
+            { source: 'editor', authorUserId: '__system__' },
+          )
+        }),
         { id: skill!.id, name: skill!.name, contentVersion: 1 },
       ),
     ).toBe('verified')
@@ -321,7 +342,10 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
         })
       }
       availability.activate()
-      expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 0, quarantined: 1 })
+      expect(await runBootSnapshotReverify(db, skillContentOf(db, fsOpts))).toEqual({
+        verified: 0,
+        quarantined: 1,
+      })
     })
   }
 

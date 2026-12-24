@@ -134,9 +134,11 @@ describeEachProvider('RFC-349 ResourcePackage bootstrap', (harness) => {
     expect(sharedReads).toContain(
       'createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates)',
     )
-    expect(sharedReads).toContain('readPackageSkillTree(input.db, input.appHome, skillId, content)')
     // RFC-525: the package content is required (the package command gives the local reader).
-    expect(sharedReads).toContain('const content = input.skillPackageContent\n')
+    expect(sharedReads).toContain('readonly skillPackageContent: SkillPackageContentReader')
+    expect(sharedReads).toContain(
+      'readPackageSkillTree(input.db, input.skillPackageContent, skillId)',
+    )
     expect(source).not.toMatch(
       /postgresql-resource-package-bootstrap-not-composed|\bas DbClient\b|\bas PostgresqlDatabaseClient\b|createSqlite|fallback|no-op/i,
     )

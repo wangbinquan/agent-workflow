@@ -107,7 +107,6 @@ export function integrationBundleFixture(
   if (webhookDispatcher === undefined) throw new Error('the bundle composed no webhook dispatcher')
   const fusionModules = composeDaemonFusionModules({
     db,
-    appHome,
     // RFC-525: the standalone deployment's content binding (what the standalone daemon passes).
     skillContent: createFileSkillContentBinding(db, appHome),
     memories: composeMemoryCatalogOperations({

@@ -20,17 +20,15 @@ import type {
 import { composeSkillCatalog } from '@/modules/resource-catalog/composition/skillOperations'
 import {
   createManagedSkill,
-  writeSkillContent,
-} from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import {
   diffSkillVersions,
   getSkillVersionContent,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
+  skillContentOf,
+  writeSkillContent,
+} from './helpers/skillUseCases'
 import { createFileSkillVersionContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentReader'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
-import { standaloneSkillCatalogContent } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
@@ -118,9 +116,8 @@ describeEachProvider('RFC-370 skill version reader', (harness) => {
     const catalog = composeSkillCatalog({
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
-      ...standaloneSkillCatalogContent({ appHome: unused, versionReader: reader }),
       db: harness.db,
-      appHome: unused,
+      content: skillContentOf(harness.db, { appHome: unused, versionReader: reader }),
       restoreMembership: { unfuseForRestore: async () => [] },
     })
     let settled = false
@@ -174,12 +171,11 @@ describeEachProvider('RFC-370 skill version reader', (harness) => {
     const catalog = composeSkillCatalog({
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
-      ...standaloneSkillCatalogContent({
+      db: harness.db,
+      content: skillContentOf(harness.db, {
         appHome: join(appHome, 'absent-home'),
         versionReader: reader,
       }),
-      db: harness.db,
-      appHome: join(appHome, 'absent-home'),
       restoreMembership: { unfuseForRestore: async () => [] },
     })
     let settled = false
@@ -241,7 +237,7 @@ describeEachProvider('RFC-370 skill version reader', (harness) => {
     writeFileSync(join(root, 'nested', 'note.txt'), 'old note')
     const binary = Buffer.from([0, 1, 255])
     writeFileSync(join(root, 'asset.bin'), binary)
-    const reader = createFileSkillVersionContentReader(appHome)
+    const reader = createFileSkillVersionContentReader(appHome, harness.db)
     const ref = { skillId: skill.id, version: 1 }
     const snapshot = await reader.readSnapshot(ref)
     expect(skillTextView(snapshot.main!, reader)).toContain('local first')

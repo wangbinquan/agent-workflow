@@ -24,10 +24,7 @@ import { ulid } from 'ulid'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
 import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
-import {
-  createManagedSkill,
-  listSkills,
-} from '@/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkill, listSkills, skillContentOf } from './helpers/skillUseCases'
 import { listActiveOps } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { plantSkillOperation } from './helpers/skillOperation'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -94,7 +91,10 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
     const detach = attachSkillBootAvailability(harness.db, availability)
     try {
       // W4-D23c：不再按引擎分叉装配——同一个 `composeSkillCatalogBoot` 两个引擎各跑一遍。
-      const boot = composeSkillCatalogBoot({ db: harness.db, appHome: tmp })
+      const boot = composeSkillCatalogBoot({
+        db: harness.db,
+        content: skillContentOf(harness.db, { appHome: tmp }),
+      })
       const report = await boot.recoverOperations()
       expect(report).toMatchObject({ total: 0, rolledBack: 0, rolledForward: 0 })
       boot.activateAvailabilityGate()
@@ -135,7 +135,7 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
         })
       })
       expect((await listActiveOps(db)).map((op) => op.opId)).toEqual([opId])
-      const boot = composeSkillCatalogBoot({ db, appHome })
+      const boot = composeSkillCatalogBoot({ db, content: skillContentOf(db, { appHome }) })
       await boot.recoverOperations()
       // Observe actual persistence, independent of the barrier's receipt.
       expect(
@@ -198,7 +198,7 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
       detach()
       const availability = createSkillBootAvailability()
       detach = attachSkillBootAvailability(db, availability)
-      const boot = composeSkillCatalogBoot({ db, appHome })
+      const boot = composeSkillCatalogBoot({ db, content: skillContentOf(db, { appHome }) })
       await boot.recoverOperations()
       boot.activateAvailabilityGate()
       expect(gateIsOn(availability)).toBe(true)

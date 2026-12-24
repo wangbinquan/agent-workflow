@@ -20,23 +20,21 @@ export interface ResourcePackageReadsComposition {
   readonly readSkillTree: (skillId: string) => Promise<ResourcePackageSkillTree>
 }
 
-/** Both mutation-session mechanisms share these exact readers and app-home
- * binding. Provider-specific artifact and transaction owners are added outside. */
+/** Both mutation-session mechanisms share these exact readers. Provider-specific
+ * artifact and transaction owners are added outside. */
 export function composeResourcePackageReads(input: {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (bootstrap binds the factory). */
   readonly accounts: ResourceCatalogAccountReadsFactory
-  readonly appHome: string
   /** RFC-525: the deployment's package content (the package command gives the local reader). */
   readonly skillPackageContent: SkillPackageContentReader
   /** RFC-667: the capability template rows of their owner (the package runtime's owner arm carries them). */
   readonly capabilityTemplates: CapabilityTemplatePackageRows
 }): ResourcePackageReadsComposition {
-  const content = input.skillPackageContent
   return Object.freeze({
     resources: createResourcePackageOwnedResourceLookup(input.db, input.capabilityTemplates),
     reads: createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates),
     readSkillTree: (skillId: string) =>
-      readPackageSkillTree(input.db, input.appHome, skillId, content),
+      readPackageSkillTree(input.db, input.skillPackageContent, skillId),
   })
 }

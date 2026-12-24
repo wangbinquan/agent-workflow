@@ -19,12 +19,12 @@ import {
   createManagedSkillWithFiles,
   getSkillById,
   listSkills,
-} from '@/modules/resource-catalog/infrastructure/legacy/skill'
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { createFileSkillCreationContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillCreationContentStore'
 import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
-import { standaloneSkillCatalogContent } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
@@ -66,7 +66,6 @@ function storage() {
       stagingJournalRef: `blob:${input.skillId}/${input.publicationId}/stage`,
       versionJournalRef: `blob:${input.skillId}/v${input.version}`,
     }),
-    liveHas: () => false,
     async stage(publication, change) {
       expect(change.kind).toBe('replace-files')
       if (change.kind === 'replace-files')
@@ -207,7 +206,7 @@ describeEachProvider('RFC-370 skill creation content store', (harness) => {
     })
   }
 
-  test('planning failure and a physical producer with selected storage leave no row', async () => {
+  test('a planning failure leaves no row', async () => {
     const { creation, versions } = storage()
     const failure = new Error('cannot plan content')
     await expect(
@@ -226,22 +225,6 @@ describeEachProvider('RFC-370 skill creation content store', (harness) => {
         input,
       ),
     ).rejects.toBe(failure)
-    let producerCalled = false
-    await expect(
-      createManagedSkillWithFiles(
-        harness.db,
-        {
-          appHome,
-          creationContent: creation,
-          versionContent: versions,
-        },
-        input,
-        () => {
-          producerCalled = true
-        },
-      ),
-    ).rejects.toThrow('legacy skill producer requires the local file creation store')
-    expect(producerCalled).toBe(false)
     expect(await rows()).toEqual([])
     expect(await locks()).toEqual([])
   })
@@ -255,15 +238,15 @@ describeEachProvider('RFC-370 skill creation content store', (harness) => {
         {
           appHome,
           creationContent: creation,
-          versionContent: versions,
+          versionContent: {
+            ...versions,
+            async publish() {
+              throw failure
+            },
+          },
         },
         input,
         { kind: 'main', content: Buffer.from('initial bytes') },
-        {
-          __afterDbCommitForTest() {
-            throw failure
-          },
-        },
       ),
     ).rejects.toBe(failure)
     const [row] = await rows()
@@ -296,13 +279,13 @@ describeEachProvider('RFC-370 skill creation content store', (harness) => {
     )
     if (admitted === null) throw new Error('creation fixture authority unavailable')
     const localCreation = createFileSkillCreationContentStore(appHome)
-    const localVersions = createFileSkillVersionContentStore(appHome)
+    const localVersions = createFileSkillVersionContentStore(appHome, harness.db)
     const staged: string[] = []
     const catalog = composeSkillCatalog({
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
-      ...standaloneSkillCatalogContent({
-        appHome: appHome,
+      content: skillContentOf(harness.db, {
+        appHome,
         creationContent: localCreation,
         versionContent: {
           ...localVersions,
@@ -322,7 +305,6 @@ describeEachProvider('RFC-370 skill creation content store', (harness) => {
         },
       }),
       db: harness.db,
-      appHome,
       restoreMembership: { unfuseForRestore: async () => [] },
     })
     const created = await catalog.operations.create.invoke(admitted.actor, {

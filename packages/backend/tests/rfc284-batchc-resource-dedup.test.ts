@@ -37,7 +37,7 @@ import { isOwnerNameUniqueViolation } from '../src/modules/resource-catalog/infr
 import { isVisibleToAudienceSnapshot } from '../src/modules/resource-catalog/domain/resourceAccess'
 import { loadGrantLevel } from '../src/modules/resource-catalog/infrastructure/resourceVisibility'
 import { scheduledRowsReferencing } from '../src/modules/resource-catalog/domain/scheduledTaskRefs'
-import { isSkillNameOccupiedForOwner } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+import { isSkillNameOccupiedForOwner } from './helpers/skillUseCases'
 
 const SRC = (p: string): string => readFileSync(resolve(import.meta.dir, '..', 'src', p), 'utf8')
 

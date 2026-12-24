@@ -6,28 +6,6 @@ import { createDatabaseSkillContent } from '../infrastructure/databaseSkillConte
 export type { SkillContentBinding } from '../application/ports/skillContentBinding'
 export { createFileSkillContentBinding } from '../infrastructure/local/fileSkillContentBinding'
 
-/** Read every capability explicitly; complete bindings may expose prototype getters. */
-export function selectSkillContentDependencies(binding: SkillContentBinding): Omit<
-  SkillContentBinding,
-  'rootReference' | 'packageContent' | 'treeContent'
-> & {
-  readonly appHome: string
-} {
-  return Object.freeze({
-    appHome: binding.rootReference,
-    content: binding.content,
-    versionReader: binding.versionReader,
-    lifecycleContent: binding.lifecycleContent,
-    deletionContent: binding.deletionContent,
-    versionContent: binding.versionContent,
-    creationContent: binding.creationContent,
-    versionPresence: binding.versionPresence,
-    snapshotInspector: binding.snapshotInspector,
-    versionRecovery: binding.versionRecovery,
-    identityInspector: binding.identityInspector,
-  })
-}
-
 /** RFC-370 — skill content selections of a CrewStation-hosted control plane.
  * Plugin installation and resource-package artifacts are the hosted artifact
  * owners (`composeCrewStationResourceArtifacts`, M2). */

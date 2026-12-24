@@ -28,8 +28,12 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createManagedSkill } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
-import { commitSkillVersion } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
+import {
+  beforeStep,
+  commitSkillVersion,
+  createManagedSkill,
+  skillContentOf,
+} from './helpers/skillUseCases'
 import {
   skillFilesAbs,
   skillRootAbs,
@@ -50,7 +54,7 @@ import {
 } from '../src/modules/resource-catalog/domain/skills/skillBootAvailability'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
-import { skillApplyRecoveryContentFor } from '../src/modules/resource-catalog/infrastructure/skillApplyContent'
+import { skillContentOfKind } from '../src/modules/resource-catalog/infrastructure/skillContentOfKind'
 import { createSkillApplyRecoveryScene } from '../src/modules/resource-catalog/infrastructure/skillApplyRecovery'
 import { isVerified } from './helpers/skillBootAvailability'
 
@@ -85,7 +89,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
 
   const recoverJournals = () =>
     createAtomicApplyRecovery([
-      createSkillApplyRecoveryScene({ db, content: skillApplyRecoveryContentFor(db, appHome) }),
+      createSkillApplyRecoveryScene({ db, content: skillContentOfKind(db, appHome) }),
     ]).converge({ skill: [] })
   const locks = async () => {
     const { skillOperationLocks } = tablesOf(db)
@@ -147,7 +151,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
       async (tx) => await advancePhase(tx, opId, 'fs-versioned'),
     )
 
-    await recoverSkillOperations(db, fsOpts, SKILL_OP_RECOVERY_REGISTRY)
+    await recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY)
 
     expect(existsSync(staging)).toBe(false) // staged discarded
     expect(existsSync(versionDir)).toBe(false) // orphan version dir discarded
@@ -158,18 +162,14 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
     await expect(
       commitSkillVersion(
         db,
-        fsOpts,
+        beforeStep(skillContentOf(db, fsOpts), 'versionContent', 'abort', () => {
+          throw new Error('cleanup-fault')
+        }),
         skillId,
         () => {
           throw new Error('producer-fault')
         },
-        {
-          source: 'editor',
-          authorUserId: 'u',
-          __beforeRollbackCleanupForTest: () => {
-            throw new Error('cleanup-fault')
-          },
-        },
+        { source: 'editor', authorUserId: 'u' },
       ),
     ).rejects.toThrow('producer-fault')
     expect((await versionJournal())?.state).toBe('prepared')
@@ -233,7 +233,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
       await advancePhase(tx, opId, 'db-committed')
     })
 
-    await recoverSkillOperations(db, fsOpts, SKILL_OP_RECOVERY_REGISTRY)
+    await recoverSkillOperations(db, skillContentOf(db, fsOpts), SKILL_OP_RECOVERY_REGISTRY)
 
     expect(await activeSkillOperation(db, skillId)).toBeNull() // lock freed, op finished
     expect(existsSync(staging)).toBe(false) // leftover staged cleaned
@@ -253,16 +253,18 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
         {
           source: 'editor',
           authorUserId: 'u',
-          txExtra: () => {
-            const staged = readdirSync(skillRootAbs(appHome, skillId)).find((name) =>
-              /^files\.op-.*\.staged$/.test(name),
-            )
-            if (staged === undefined) throw new Error('staged fixture missing')
-            rmSync(join(skillRootAbs(appHome, skillId), staged), {
-              recursive: true,
-              force: true,
-            })
-          },
+          hooks: () => ({
+            after: () => {
+              const staged = readdirSync(skillRootAbs(appHome, skillId)).find((name) =>
+                /^files\.op-.*\.staged$/.test(name),
+              )
+              if (staged === undefined) throw new Error('staged fixture missing')
+              rmSync(join(skillRootAbs(appHome, skillId), staged), {
+                recursive: true,
+                force: true,
+              })
+            },
+          }),
         },
       ),
     ).rejects.toThrow(/no staged tree|live publish does not match committed content hash/)
@@ -287,18 +289,14 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
     await expect(
       commitSkillVersion(
         db,
-        fsOpts,
+        beforeStep(skillContentOf(db, fsOpts), 'versionContent', 'publish', () => {
+          throw new Error('post-commit-fault')
+        }),
         skillId,
         (staging) => {
           writeFileSync(join(staging, 'SKILL.md'), '---\nname: foo\n---\nnew-v2')
         },
-        {
-          source: 'editor',
-          authorUserId: 'u',
-          __afterDbCommitForTest: () => {
-            throw new Error('post-commit-fault')
-          },
-        },
+        { source: 'editor', authorUserId: 'u' },
       ),
     ).rejects.toThrow('post-commit-fault')
     expect((await versionJournal())?.state).toBe('committed')

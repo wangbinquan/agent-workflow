@@ -16,7 +16,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { realpathWriteInside, safeJoin } from '@/platform/workspace/local/safePath'
 import { writeFileSkillTree } from './fileSkillTree'
 import type {
@@ -39,15 +39,29 @@ export function abortFileSkillVersionPublication(publication: SkillVersionPublic
   rmSync(publication.versionRef, { recursive: true, force: true })
 }
 
-/**
- * Filesystem effects from the existing four-phase version funnel. The optional
- * producer is only the old local API's compatibility seam; neutral callers use
- * the declarative change contract and never receive a physical directory.
- */
+/** The staged tree becomes the live one, and what is live then is what was committed. */
+export function publishFileSkillVersion(
+  appHome: string,
+  publication: SkillVersionPublication,
+  contentHash: string,
+): void {
+  const { liveRef, publicationId, skillId, version } = publication
+  mkdirSync(dirname(liveRef), { recursive: true })
+  swapInStaged(liveRef, publicationId)
+  const root = skillRootAbs(appHome, skillId)
+  if (realDirectoryChainState(root, liveRef) !== 'real-directory') {
+    throw new Error(`skill version ${version} live publish is not a real directory`)
+  }
+  if (hashRegularFileTree(liveRef) !== contentHash) {
+    throw new Error(`skill version ${version} live publish does not match committed content hash`)
+  }
+  cleanupOpDirs(liveRef, publicationId)
+}
+
+/** The steps of a version write on the local disk. */
 export function createFileSkillVersionContentStore(
   appHome: string,
-  legacyProducer?: (stagingDirectory: string) => void,
-  db?: PersistenceDb,
+  db: PersistenceDb,
 ): SkillVersionContentStore {
   return Object.freeze({
     plan(input) {
@@ -63,24 +77,11 @@ export function createFileSkillVersionContentStore(
         versionJournalRef: relative(appHome, versionRef),
       }
     },
-    async liveHas(skillId, path) {
-      const reference = await fileSkillTreeReference(appHome, db, skillId)
-      const root =
-        reference?.kind === 'local-file'
-          ? fileSkillReferencePath(appHome, reference)
-          : skillFilesAbs(appHome, skillId)
-      const target = safeJoin(root, path)
-      if (reference?.kind === 'local-file') return existsSync(target)
-      // A live tree still kept as rows, as a converted database leaves it.
-      const live = await readFileSkillReference(appHome, db, reference)
-      const name = relative(root, target).split(sep).join('/')
-      return live?.nodes.some((node) => node.path === name) ?? false
-    },
     async stage(publication, change, compareLive) {
       const { stagingRef } = publication
       rmSync(stagingRef, { recursive: true, force: true })
       mkdirSync(stagingRef, { recursive: true })
-      const liveReference = await fileSkillTreeReference(appHome, db, publication.skillId)
+      const liveReference = await fileSkillTreeReference(db, publication.skillId)
       const live = await readFileSkillReference(appHome, db, liveReference)
       if (liveReference?.kind === 'local-file' && live !== null) {
         // Preserve the original tree while staging; individual changes and the final
@@ -92,12 +93,11 @@ export function createFileSkillVersionContentStore(
           mkdirSync(dirname(path), { recursive: true })
           writeFileSync(path, file.bytes)
         }
-      if (legacyProducer) legacyProducer(stagingRef)
-      else if (change.kind === 'restore-version' && db) {
+      if (change.kind === 'restore-version') {
         const snapshot = await readFileSkillReference(
           appHome,
           db,
-          await fileSkillTreeReference(appHome, db, publication.skillId, change.version),
+          await fileSkillTreeReference(db, publication.skillId, change.version),
         )
         for (const entry of readdirSync(stagingRef))
           rmSync(join(stagingRef, entry), { recursive: true, force: true })
@@ -106,7 +106,7 @@ export function createFileSkillVersionContentStore(
           mkdirSync(dirname(path), { recursive: true })
           writeFileSync(path, file.bytes)
         }
-      } else applyChange(appHome, publication, change)
+      } else applyChange(stagingRef, change)
       const contentHash = hashRegularFileTree(stagingRef)
       return {
         contentHash,
@@ -122,31 +122,16 @@ export function createFileSkillVersionContentStore(
       cpSync(publication.stagingRef, publication.versionRef, { recursive: true })
       assertRegularFileTree(publication.versionRef)
     },
-    publish(publication, contentHash) {
-      const { liveRef, publicationId, skillId, version } = publication
-      mkdirSync(dirname(liveRef), { recursive: true })
-      swapInStaged(liveRef, publicationId)
-      const root = skillRootAbs(appHome, skillId)
-      if (realDirectoryChainState(root, liveRef) !== 'real-directory') {
-        throw new Error(`skill version ${version} live publish is not a real directory`)
-      }
-      if (hashRegularFileTree(liveRef) !== contentHash) {
-        throw new Error(
-          `skill version ${version} live publish does not match committed content hash`,
-        )
-      }
-      cleanupOpDirs(liveRef, publicationId)
-    },
+    publish: (publication, contentHash) =>
+      publishFileSkillVersion(appHome, publication, contentHash),
     abort: abortFileSkillVersionPublication,
   } satisfies SkillVersionContentStore)
 }
 
 function applyChange(
-  appHome: string,
-  publication: SkillVersionPublication,
-  change: SkillVersionContentChange,
+  staging: string,
+  change: Exclude<SkillVersionContentChange, { kind: 'restore-version' }>,
 ): void {
-  const staging = publication.stagingRef
   switch (change.kind) {
     case 'retain':
       return
@@ -172,13 +157,6 @@ function applyChange(
       }
       if (statSync(target).isDirectory()) rmSync(target, { recursive: true })
       else unlinkSync(target)
-      return
-    }
-    case 'restore-version': {
-      const targetDir = skillVersionAbs(appHome, publication.skillId, change.version)
-      for (const entry of readdirSync(staging))
-        rmSync(join(staging, entry), { recursive: true, force: true })
-      if (existsSync(targetDir)) cpSync(targetDir, staging, { recursive: true })
       return
     }
     case 'replace-files': {

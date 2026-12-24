@@ -49,10 +49,7 @@ import {
 import { createRuntime } from './helpers/runtimeRegistryApplication'
 import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeFusionOperationsFor } from '../src/modules/knowledge-evolution/composition/fusion'
-import {
-  createManagedSkill,
-  type SkillFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkill } from './helpers/skillUseCases'
 import { composeTestFusionTasks } from './helpers/fusionTaskBundle'
 import { createFileFusionWorkspaceEffects } from '../src/modules/source-control/composition'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
@@ -63,7 +60,7 @@ import {
   resourceScopeAuthority,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
-import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
+import { testFusionParticipants } from './helpers/fusionParticipants'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
@@ -147,10 +144,9 @@ async function build(): Promise<Harness> {
       db,
       operations: composeFusionOperationsFor({
         createSkillRows: createFusionSkillRows,
-        ...TEST_SQLITE_FUSION_PARTICIPANTS,
+        ...testFusionParticipants(db, appHome),
         db,
         createWorkflowExecutionQueries,
-        appHome,
         memories: memoryCatalog,
         tasks: composeTestFusionTasks({
           db,
@@ -191,12 +187,16 @@ describe('RFC-319 —— 融合结果清单穿越隔离边界', () => {
   afterEach(() => h.cleanup(), 60_000)
 
   test('融合任务把结果清单登记进 force-include 名册（否则 merge-back 会按 ignore 丢掉它）', async () => {
-    await createManagedSkill(h.db, { appHome: h.appHome } as SkillFsOptions, {
-      name: 'lint',
-      description: 'd',
-      bodyMd: 'v1',
-      frontmatterExtra: {},
-    })
+    await createManagedSkill(
+      h.db,
+      { appHome: h.appHome },
+      {
+        name: 'lint',
+        description: 'd',
+        bodyMd: 'v1',
+        frontmatterExtra: {},
+      },
+    )
     const { fusions } = tablesOf(h.db),
       { skills } = tablesOf(h.db)
     const skillId = first(

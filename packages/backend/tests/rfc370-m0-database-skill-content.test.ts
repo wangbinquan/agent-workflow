@@ -13,7 +13,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
-import { selectSkillContentDependencies } from '@/modules/resource-catalog/composition/skillContentBinding'
 import type { SkillTreeFiles } from '@/modules/resource-catalog/application/skills/creationContentStore'
 import {
   createDatabaseSkillContent,
@@ -242,10 +241,10 @@ describeEachProvider('RFC-370 M0 database skill content ports', (harness) => {
       ['doc', false],
       ['docs/deep/a', false],
     ] as const)
-      expect([path, await content.versionContent.liveHas(SKILL, path)]).toEqual([path, there])
-    expect(await content.versionContent.liveHas(CREATION, 'SKILL.md')).toBe(false)
+      expect([path, await content.liveFiles.has(SKILL, path)]).toEqual([path, there])
+    expect(await content.liveFiles.has(CREATION, 'SKILL.md')).toBe(false)
     await expect(
-      (async () => await content.versionContent.liveHas(SKILL, '../docs'))(),
+      (async () => await content.liveFiles.has(SKILL, '../docs'))(),
     ).rejects.toMatchObject({ code: 'skill-file-path-invalid' })
   })
 
@@ -339,11 +338,11 @@ describeEachProviderHttpApplication(
 
       const boot = composeSkillCatalogBoot({
         db: scope.harness.db,
-        ...selectSkillContentDependencies(selection),
+        content: selection,
       })
       await createSkillCatalogBootAdapter({
         db: scope.harness.db,
-        ...selectSkillContentDependencies(selection),
+        content: selection,
       }).recoverOperations()
       await boot.reconcileLiveFiles()
       expect(await boot.reverifySnapshots()).toEqual({ verified: 1, quarantined: 0 })

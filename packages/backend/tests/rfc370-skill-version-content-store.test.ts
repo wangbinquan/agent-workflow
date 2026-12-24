@@ -10,23 +10,23 @@ import { and, eq } from 'drizzle-orm'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { SkillLiveFiles } from '@/modules/resource-catalog/application/skills/ports'
 import type { SkillVersionContentStore } from '@/modules/resource-catalog/application/skills/versionContentStore'
 import {
+  commitSkillVersion,
   createManagedSkill,
   deleteSkillFile,
   readSkillContent,
   readSkillFile,
+  restoreSkillVersion,
+  skillContentOf,
   writeSkillContent,
   writeSkillFile,
-} from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import {
-  commitSkillVersion,
-  restoreSkillVersion,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
+} from './helpers/skillUseCases'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
-import { skillApplyContentFor } from '@/modules/resource-catalog/infrastructure/skillApplyContent'
 import { createSkillApplyRecoveryScene } from '@/modules/resource-catalog/infrastructure/skillApplyRecovery'
 import { writeTree } from '@/modules/resource-catalog/infrastructure/databaseSkillTrees'
+import { createFileSkillLiveFiles } from '@/modules/resource-catalog/infrastructure/local/fileSkillLiveFiles'
 import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -51,7 +51,6 @@ function memoryStore(overrides: Partial<SkillVersionContentStore> = {}): SkillVe
         versionJournalRef: `${prefix}/v${input.version}`,
       }
     },
-    liveHas: () => false,
     async stage() {
       return { contentHash: 'a'.repeat(64), matchesLive: false }
     },
@@ -259,7 +258,7 @@ describeEachProvider('RFC-370 skill version content store', (harness) => {
     expect(await currentVersion()).toBe(2)
     expect(await locks()).toHaveLength(1)
     // 恢复用同一份选定存储前滚（recovery 计划与 rollForward 交给它的 publish）。
-    const content = skillApplyContentFor(harness.db, opts)
+    const content = skillContentOf(harness.db, opts)
     const recovered = await createAtomicApplyRecovery([
       createSkillApplyRecoveryScene({
         db: harness.db,
@@ -343,41 +342,25 @@ describeEachProvider('RFC-370 skill version content store', (harness) => {
     expect(await locks()).toHaveLength(0)
   })
 
-  test('a selected neutral store never silently executes a legacy physical-directory callback', async () => {
-    let called = false
-    await expect(
-      commitSkillVersion(
-        harness.db,
-        { appHome, versionContent: memoryStore() },
-        skillId,
-        () => {
-          called = true
-        },
-        { source: 'editor', authorUserId: null },
-      ),
-    ).rejects.toThrow('legacy skill producer requires the local file content store')
-    expect(called).toBe(false)
-    expect(await operation()).toBeUndefined()
-    expect(await versions()).toHaveLength(1)
-    expect(await locks()).toHaveLength(0)
-  })
-
   // Deleting asked the local disk whether the file was there, whichever store the deployment keeps
   // its skills in: with the content in the database every deletion answered 404.
   test('the selected store says whether there is a file to delete', async () => {
     const asked: string[] = []
     const changes: string[] = []
-    const versionContent = memoryStore({
-      liveHas(id, path) {
+    const liveFiles: SkillLiveFiles = {
+      has(id, path) {
         asked.push(`${id === skillId ? 'this skill' : id} ${path}`)
         return path === 'docs/a.md'
       },
+      isMain: () => false,
+    }
+    const versionContent = memoryStore({
       async stage(_publication, change) {
         changes.push(change.kind === 'delete-file' ? `delete-file ${change.path}` : change.kind)
         return { contentHash: 'b'.repeat(64), matchesLive: false }
       },
     })
-    const opts = { appHome: 'database:skill_content_entries', versionContent }
+    const opts = { appHome: 'database:skill_content_entries', liveFiles, versionContent }
     await expect(deleteSkillFile(harness.db, opts, skillId, 'docs/b.md')).rejects.toMatchObject({
       code: 'skill-file-not-found',
     })
@@ -388,15 +371,15 @@ describeEachProvider('RFC-370 skill version content store', (harness) => {
     expect(await currentVersion()).toBe(2)
   })
 
-  test('the file store finds files and folders of the live tree, on disk or converted to rows', async () => {
-    const file = createFileSkillVersionContentStore(appHome, undefined, harness.db)
+  test('a standalone deployment finds files and folders of the live tree, on disk or converted to rows', async () => {
+    const live = createFileSkillLiveFiles(appHome, harness.db)
     await writeSkillFile(harness.db, { appHome }, skillId, 'docs/deep/a.md', 'a')
     const answers = async () =>
       Object.fromEntries(
         await Promise.all(
           ['docs/deep/a.md', './docs/deep', 'docs', 'doc', 'docs/deep/b.md'].map(async (path) => [
             path,
-            await file.liveHas(skillId, path),
+            await live.has(skillId, path),
           ]),
         ),
       )
@@ -408,7 +391,7 @@ describeEachProvider('RFC-370 skill version content store', (harness) => {
       'docs/deep/b.md': false,
     }
     expect(await answers()).toEqual(expected)
-    await expect((async () => await file.liveHas(skillId, '../a'))()).rejects.toMatchObject({
+    await expect((async () => await live.has(skillId, '../a'))()).rejects.toMatchObject({
       code: 'path-traversal',
     })
 
@@ -425,14 +408,14 @@ describeEachProvider('RFC-370 skill version content store', (harness) => {
     )
     rmSync(join(appHome, 'skills', skillId, 'files'), { recursive: true, force: true })
     expect(await answers()).toEqual(expected)
-    await deleteSkillFile(harness.db, { appHome, versionContent: file }, skillId, 'docs/deep/a.md')
+    await deleteSkillFile(harness.db, { appHome }, skillId, 'docs/deep/a.md')
     expect(await currentVersion()).toBe(3)
     // Published to disk again; the folder stays when its last file goes, as on disk before.
     expect(await answers()).toEqual({ ...expected, 'docs/deep/a.md': false })
   })
 
   test('editor and restore changes use the selected asynchronous file adapter end to end', async () => {
-    const file = createFileSkillVersionContentStore(appHome)
+    const file = createFileSkillVersionContentStore(appHome, harness.db)
     const changes: string[] = []
     const store: SkillVersionContentStore = {
       ...file,

@@ -3,8 +3,9 @@
 // 行为：选择助手只核对、原样交出，缺了或不全就报错；镜像两支的登记方式与手动刷新按 `kind` 分支；本机候选推送打开夹具会话、步骤替身不带；
 // 单机排除档案按应用根目录绑定。
 // 选项必填：composition 与 bootstrap 里的替身由 rfc521、rfc431 两条守卫管。任务差异、任务修复与上传的选择又变回可选、带一条“没接上”的分支时能过
-// 编译，也没有别的守卫或行为用例会说（RFC-735 植入过；差异会悄悄变空），所以由类型在编译期锁住。技能目录的六个内容存储与资源包导出读技能
-// 文件的那一个（RFC-525）也一样：少给一个，`infrastructure/` 里的缺省就悄悄读写守护进程本机的磁盘，不管部署选了哪个存储。
+// 编译，也没有别的守卫或行为用例会说（RFC-735 植入过；差异会悄悄变空），所以由类型在编译期锁住。技能目录的内容与资源包导出读技能文件的那
+// 一个（RFC-525）也一样：少给一个，`infrastructure/` 里的缺省就悄悄读写守护进程本机的磁盘，不管部署选了哪个存储。RFC-738 起技能目录把内容
+// 整个收下，里面的每一个存储也逐个必给。
 import { wsRef } from './helpers/workspaceRefs'
 import type { prepareRepositoryCommit } from '@/modules/source-control/application/repositoryCommit'
 import type { bindRepositoryCommitParticipant } from '@/modules/source-control/application/repositoryCommitParticipant'
@@ -32,6 +33,7 @@ import {
   createLocalRepositoryCandidateEffects,
 } from '@/modules/source-control/composition'
 import type { composeResourcePackageReads } from '@/modules/resource-catalog/composition/resourcePackageReads'
+import type { SkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import type { SkillCatalogCompositionDependencies } from '@/modules/resource-catalog/composition/skillOperations'
 import type { TaskRepairDependencies } from '@/modules/task-execution/application/taskRepair'
 import type { taskDiffProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
@@ -48,15 +50,6 @@ type ApplyUploads = Parameters<typeof applyTaskWorkspaceUploads>[0]
 type PackageReads = Parameters<typeof composeResourcePackageReads>[0]
 type CommitBinding = Parameters<typeof bindRepositoryCommitParticipant>[0]
 type CommitGit = Parameters<typeof prepareRepositoryCommit>[0]
-/** RFC-525: where a skill's files live is the deployment's choice, store by store. */
-type SkillStore =
-  | 'content'
-  | 'versionReader'
-  | 'lifecycleContent'
-  | 'deletionContent'
-  | 'versionContent'
-  | 'creationContent'
-
 test('RFC-527 — 任务差异、修复、上传与提交的选择必给，可空的输入文件也要明说（编译期）', () => {
   const diff: Stated<DiffReads, 'workspaceReads'> = true
   const repair: Stated<TaskRepairDependencies, 'workspaceReads'> = true
@@ -69,12 +62,13 @@ test('RFC-527 — 任务差异、修复、上传与提交的选择必给，可�
   expect([diff, repair, launch, apply, commits, commitGit, control].every(Boolean)).toBe(true)
 })
 
-test('RFC-525 — 技能目录的六个内容存储与资源包导出读技能文件的那一个，逐个必给（编译期）', () => {
-  const stores: Stated<SkillCatalogCompositionDependencies, SkillStore> = true
+test('RFC-525 — 技能目录的内容、内容里的每一个存储、资源包导出读技能文件的那一个，都必给（编译期）', () => {
+  const catalog: Stated<SkillCatalogCompositionDependencies, 'content'> = true
+  const stores: Stated<SkillContentBinding, keyof SkillContentBinding> = true
   const packages: Stated<PackageReads, 'skillPackageContent'> = true
   // @ts-expect-error 负对照：几个里只要有一个可选，就过不了编译
   const control: Stated<{ readonly a: object; readonly b?: object }, 'a' | 'b'> = true
-  expect([stores, packages, control]).toEqual([true, true, true])
+  expect([catalog, stores, packages, control]).toEqual([true, true, true, true])
 })
 
 describe('RFC-527 — 行为', () => {

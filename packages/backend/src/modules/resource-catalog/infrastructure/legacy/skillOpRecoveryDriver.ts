@@ -37,10 +37,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { recoveryDirection, type SkillOpKind } from '../../domain/skills/skillOperationRecovery'
 
-import type { SkillVersionRecoveryContentStore } from '../../application/skills/versionRecoveryContentStore'
-import type { SkillDeletionContentStore } from '../../application/skills/deletionContentStore'
-import type { SkillCreationContentStore } from '../../application/skills/creationContentStore'
-import type { SkillIdentityInspector } from '../../application/skills/identityInspector'
+import type { SkillContentBinding } from '../../application/ports/skillContentBinding'
 
 const log = createLogger('skill-op-recovery')
 
@@ -49,13 +46,13 @@ const log = createLogger('skill-op-recovery')
 export interface OpRecoveryHandler {
   /** Undo the half-done work (phase < db-committed). FS-side, non-transactional. */
   rollbackFs?: (
-    fsOpts: SkillOpFsOptions,
+    content: SkillOperationContent,
     op: SkillOperationRow,
     db: PersistenceDb,
   ) => void | Promise<void>
   /** Complete the publish (phase ≥ db-committed). FS-side, non-transactional. */
   rollForwardFs?: (
-    fsOpts: SkillOpFsOptions,
+    content: SkillOperationContent,
     op: SkillOperationRow,
     db: PersistenceDb,
   ) => void | Promise<void>
@@ -72,13 +69,11 @@ export interface OpRecoveryHandler {
 // Record<SkillOpKind, OpRecoveryHandler>` in skillOpRegistry.ts.
 export type OpRecoveryRegistry = Partial<Record<SkillOpKind, OpRecoveryHandler>>
 
-export interface SkillOpFsOptions {
-  appHome: string
-  deletionContent?: SkillDeletionContentStore
-  creationContent?: SkillCreationContentStore
-  versionRecovery?: SkillVersionRecoveryContentStore
-  identityInspector?: SkillIdentityInspector
-}
+/** The stores recovery puts content back with, or finishes a publication in. */
+export type SkillOperationContent = Pick<
+  SkillContentBinding,
+  'deletionContent' | 'creationContent' | 'versionRecovery'
+>
 
 export interface RecoveryReport {
   total: number
@@ -95,7 +90,7 @@ export interface RecoveryReport {
  */
 export async function recoverSkillOperations(
   db: PersistenceDb,
-  fsOpts: SkillOpFsOptions,
+  content: SkillOperationContent,
   registry: OpRecoveryRegistry,
 ): Promise<RecoveryReport> {
   const session = databaseSessionFor(db)
@@ -150,7 +145,7 @@ export async function recoverSkillOperations(
           `(op ${op.opId}, phase ${op.phase}); active row and lock preserved`,
       )
     }
-    await fsFn?.(fsOpts, op, db)
+    await fsFn?.(content, op, db)
 
     await session.transaction(async (tx) => {
       await handler.recoverDb?.(tx, op, dir)

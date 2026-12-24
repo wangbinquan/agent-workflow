@@ -16,23 +16,21 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
+  commitSkillVersion,
   createManagedSkill,
   deleteSkillFile,
-  listSkills,
-  readSkillContent,
-  writeSkillContent,
-  writeSkillFile,
-  type SkillFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
-import { describeEachProvider } from './helpers/eachProvider'
-import {
-  commitSkillVersion,
   diffSkillVersions,
   getSkillVersionContent,
   listSkillVersions,
-  reconcileSkillLiveFiles,
+  listSkills,
+  readSkillContent,
   restoreSkillVersion,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
+  skillContentOf,
+  writeSkillContent,
+  writeSkillFile,
+} from './helpers/skillUseCases'
+import { describeEachProvider } from './helpers/eachProvider'
+import { reconcileSkillLiveFiles } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { gitStyleDirDiff } from '../src/modules/resource-catalog/domain/skills/skillTreeDiff'
 import type { SkillVersionTextEntry as TreeEntry } from '../src/modules/resource-catalog/domain/skills/skillTreeDiff'
 import { skillVersionRelPath } from '../src/platform/content/locations/skill'
@@ -44,7 +42,7 @@ async function getSkill(db: PersistenceDb, name: string) {
 
 interface H {
   db: PersistenceDb
-  fsOpts: SkillFsOptions
+  fsOpts: { readonly appHome: string }
   cleanup: () => void
 }
 
@@ -350,12 +348,12 @@ describeEachProvider('RFC-101 skill version persistence', (harness) => {
       // Live present but DIFFERENT (e.g. an out-of-funnel ZIP overwrite): must NOT
       // be clobbered by the snapshot (Codex P1 — that would lose the write).
       writeFileSync(join(filesDir, 'SKILL.md'), 'EXTERNAL EDIT', 'utf-8')
-      await reconcileSkillLiveFiles(h.db, h.fsOpts)
+      await reconcileSkillLiveFiles(h.db, skillContentOf(h.db, h.fsOpts))
       expect(liveSkillMd(h, created.id)).toContain('EXTERNAL EDIT') // preserved
 
       // Live lost entirely (files/ deleted): restored from the current snapshot.
       rmSync(filesDir, { recursive: true, force: true })
-      await reconcileSkillLiveFiles(h.db, h.fsOpts)
+      await reconcileSkillLiveFiles(h.db, skillContentOf(h.db, h.fsOpts))
       expect(liveSkillMd(h, created.id)).toContain('good')
     })
   })

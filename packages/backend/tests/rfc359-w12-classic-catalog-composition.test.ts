@@ -23,10 +23,7 @@ import { composeResourceCatalogFor } from '@/modules/resource-catalog/compositio
 import { createAgentPersistenceValues } from '@/modules/resource-catalog/infrastructure/agentPersistence'
 import type { AgentOperationContext } from '@/modules/resource-catalog/public/participants'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  standaloneSkillCatalogContent,
-  standaloneSkillVersionPresence,
-} from './helpers/resourceCatalog'
+import { createFileSkillContentBinding } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentBinding'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
@@ -61,14 +58,12 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
       workflowsRealtime: createWorkflowsRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
-      ...standaloneSkillCatalogContent({ appHome: home }),
-      versionPresence: standaloneSkillVersionPresence(home),
+      skillContent: createFileSkillContentBinding(harness.db, home),
       taskReferences: composeSubjectTaskReferencePort,
       scheduleReferences: createScheduledTaskReferenceFacts,
       // RFC-706: the application's agent-launch reservation.
       agentLaunches: createAgentLaunchReservation(),
       db: harness.db,
-      appHome: home,
       resourceCatalog: composeResourceCatalogFor({
         aclContributions: composeResourceAclContributions(),
         accounts: createAccountDirectoryReads,
@@ -181,14 +176,12 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
         workflowsRealtime: createWorkflowsRealtimeTopic(),
         accounts: createAccountDirectoryReads,
         aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
-        ...standaloneSkillCatalogContent({ appHome: appHome }),
-        versionPresence: standaloneSkillVersionPresence(appHome),
+        skillContent: createFileSkillContentBinding(harness.db, appHome),
         taskReferences: composeSubjectTaskReferencePort,
         scheduleReferences: createScheduledTaskReferenceFacts,
         // RFC-706: the application's agent-launch reservation.
         agentLaunches: createAgentLaunchReservation(),
         db: harness.db,
-        appHome,
         runtimeProfiles: { get: async () => ({ enabled: true }) },
         restoreMembership: createAsyncSkillRestoreMembership(
           composeSkillMemoryFusionParticipantFactory(),

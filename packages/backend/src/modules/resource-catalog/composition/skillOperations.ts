@@ -12,32 +12,21 @@ import type {
 } from '../application/skills/ports'
 import type { SkillRestoreMembershipPort } from '../infrastructure/legacy/skillVersion'
 import { createSkillRepository } from '../infrastructure/skillRepository'
-import type { SkillVersionContentReader } from '../application/skills/versionContentReader'
-import type { SkillContentReader } from '../application/skills/contentReader'
-import type { SkillCreationContentStore } from '../application/skills/creationContentStore'
-import type { SkillVersionContentStore } from '../application/skills/versionContentStore'
 import { createSkillZipImportParticipant } from '../infrastructure/skillZipImportAdapter'
 import { createSkillOperationDescriptors } from '../application/catalogOperationDescriptors'
 import type { SkillOperationContext } from '../public/participants'
 import type { SkillZipImportParticipant } from '../application/skills/operationContracts'
 
-import type { SkillLifecycleContentStore } from '../application/skills/lifecycleContentStore'
-import type { SkillDeletionContentStore } from '../application/skills/deletionContentStore'
 import type { SkillCatalogModule } from '../application/catalogModules'
 import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
+import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 
 export interface SkillCatalogCompositionDependencies {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (bootstrap binds the factory) for the skill ACL. */
   readonly accounts: ResourceCatalogAccountReadsFactory
-  readonly appHome: string
-  /** RFC-525: the six content stores are the deployment's selections (the daemon takes them from its content binding). */
-  readonly content: SkillContentReader
-  readonly versionReader: SkillVersionContentReader
-  readonly lifecycleContent: SkillLifecycleContentStore
-  readonly deletionContent: SkillDeletionContentStore
-  readonly versionContent: SkillVersionContentStore
-  readonly creationContent: SkillCreationContentStore
+  /** RFC-525: where the deployment keeps the content of its skills. */
+  readonly content: SkillContentBinding
   /**
    * RFC-353 T7：回滚时「哪些记忆退回待用」由 knowledge-evolution 的协调器裁定。
    * 由 bootstrap 交进来——RFC-294 的目标边表里没有 `resource-catalog → knowledge-evolution`，
@@ -96,21 +85,7 @@ export function composeSkillCatalogFromAdapters(
 export function composeSkillCatalog(
   input: SkillCatalogCompositionDependencies,
 ): SkillCatalogModule {
-  const creationContent = input.creationContent
-  const versionContent = input.versionContent
-  const repository = createSkillRepository(
-    input.db,
-    {
-      appHome: input.appHome,
-      content: input.content,
-      versionReader: input.versionReader,
-      lifecycleContent: input.lifecycleContent,
-      deletionContent: input.deletionContent,
-      versionContent,
-      creationContent,
-    },
-    input.restoreMembership,
-  )
+  const repository = createSkillRepository(input.db, input.content, input.restoreMembership)
   const authorization = resourceAuthorizationFor(input.db)
   const access: SkillAccessPort = Object.freeze({
     filterVisible: (authority: SkillOperationContext, rows: readonly Skill[]) =>
@@ -140,11 +115,6 @@ export function composeSkillCatalog(
     access,
     confirmations,
     acl,
-    zipImport: createSkillZipImportParticipant({
-      db: input.db,
-      appHome: input.appHome,
-      versionContent,
-      creationContent,
-    }),
+    zipImport: createSkillZipImportParticipant({ db: input.db, content: input.content }),
   })
 }

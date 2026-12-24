@@ -42,7 +42,7 @@ import {
   type McpCatalogTestBinding as McpServiceBinding,
 } from './helpers/mcpServiceBinding'
 import { nextResourceCopyName } from '../src/modules/resource-catalog/domain/resourceCopyName'
-import { createManagedSkill } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkill } from './helpers/skillUseCases'
 import { getWorkflow } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { workflowRevisionOf } from '../src/modules/resource-catalog/infrastructure/workflowPersistence'
 import { workgroupRevisionOf } from '../src/modules/resource-catalog/infrastructure/workgroupPersistence'

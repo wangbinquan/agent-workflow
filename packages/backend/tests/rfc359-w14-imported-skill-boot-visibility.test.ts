@@ -29,8 +29,7 @@ import { ulid } from 'ulid'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createManagedSkillWithFiles } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import { getSkillById, listSkills } from '@/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkillWithFiles, getSkillById, listSkills } from './helpers/skillUseCases'
 import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import {
   createSkillBootAvailability,

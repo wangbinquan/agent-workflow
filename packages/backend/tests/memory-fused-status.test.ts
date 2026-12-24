@@ -25,18 +25,13 @@ import {
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  createManagedSkill,
-  writeSkillContent,
-  type SkillFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
-import { restoreSkillVersion } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
+import { createManagedSkill, restoreSkillVersion, writeSkillContent } from './helpers/skillUseCases'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
 
 interface H {
   db: PersistenceDb
-  fsOpts: SkillFsOptions
+  fsOpts: { readonly appHome: string }
   cleanup: () => void
 }
 function build(db: PersistenceDb): H {

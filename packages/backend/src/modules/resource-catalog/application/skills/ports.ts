@@ -60,6 +60,17 @@ export interface SkillRepository {
   ): Promise<RestoreSkillVersionCatalogReceipt>
 }
 
+/** The live tree as file writes address it: under each store's own rules for a path. */
+export interface SkillLiveFiles {
+  /** Whether it has this file or directory. */
+  has(skillId: string, path: string): boolean | Promise<boolean>
+  /**
+   * Whether the path is SKILL.md under another name (a link, or a file system that folds case). A path the store would
+   * refuse is not: `has` and the write that follows are the ones to refuse it.
+   */
+  isMain(skillId: string, path: string): boolean | Promise<boolean>
+}
+
 export interface SkillAccessPort {
   filterVisible(authority: SkillOperationContext, rows: readonly Skill[]): Promise<readonly Skill[]>
   canView(authority: SkillOperationContext, row: Skill): Promise<boolean>

@@ -23,16 +23,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  beforeStep,
+  commitSkillVersion,
   commitSkillZipBuffer,
-  parseSkillZipBuffer,
-  type SkillZipFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill-zip'
-import {
-  getSkillById,
   createManagedSkill,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+  getSkillById,
+  parseSkillZipBuffer,
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { getSkill } from './helpers/resourceLookup'
-import { commitSkillVersion } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { SkillZipDecision, SkillZipDecisionMap } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -50,7 +49,7 @@ const BOB = actor('bob')
 
 interface H<TDb extends PersistenceDb = PersistenceDb> {
   db: TDb
-  fsOpts: SkillZipFsOptions
+  fsOpts: { readonly appHome: string }
   cleanup: () => void
 }
 
@@ -593,6 +592,10 @@ describeEachProvider('commitSkillZipBuffer', (harness) => {
       })
     })
 
+    /** An overwrite reads the SKILL.md it replaces after its checks and right before it writes. */
+    const betweenChecksAndWrite = (change: () => Promise<void>) =>
+      beforeStep(skillContentOf(h.db, h.fsOpts), 'content', 'readMain', change)
+
     test('content version drift after preview fails closed without overwriting the newer tree', async () => {
       const target = await seed(ALICE, 'versioned', 'v1')
       const staleZip = buildZip({ 'versioned/SKILL.md': skillMd('versioned', 'stale') })
@@ -600,27 +603,24 @@ describeEachProvider('commitSkillZipBuffer', (harness) => {
 
       const staleResult = await commitSkillZipBuffer(
         h.db,
-        h.fsOpts,
+        betweenChecksAndWrite(async () => {
+          await commitSkillVersion(
+            h.db,
+            h.fsOpts,
+            target.id,
+            (staging) => {
+              writeFileSync(join(staging, 'SKILL.md'), skillMd('versioned', 'v2'))
+            },
+            {
+              source: 'editor',
+              authorUserId: ADMIN.user.id,
+              setDescription: 'v2',
+            },
+          )
+        }),
         staleZip,
         { versioned: staleDecision },
-        {
-          actor: ADMIN,
-          __beforeOverwriteVersionForTest: async ({ skillId }) => {
-            await commitSkillVersion(
-              h.db,
-              h.fsOpts,
-              skillId,
-              (staging) => {
-                writeFileSync(join(staging, 'SKILL.md'), skillMd('versioned', 'v2'))
-              },
-              {
-                source: 'editor',
-                authorUserId: ADMIN.user.id,
-                setDescription: 'v2',
-              },
-            )
-          },
-        },
+        { actor: ADMIN },
       )
       expect(staleResult.updated).toEqual([])
       expect(staleResult.failed.map((failure) => failure.code)).toEqual([
@@ -639,19 +639,16 @@ describeEachProvider('commitSkillZipBuffer', (harness) => {
 
       const result = await commitSkillZipBuffer(
         h.db,
-        h.fsOpts,
+        betweenChecksAndWrite(async () => {
+          const { skills } = tablesOf(h.db)
+          await h.db
+            .update(skills)
+            .set({ ownerUserId: BOB.user.id, aclRevision: decision.expectedAclRevision + 1 })
+            .where(eq(skills.id, target.id))
+        }),
         zip,
         { 'owner-drift': decision },
-        {
-          actor: ADMIN,
-          __beforeOverwriteVersionForTest: async ({ skillId }) => {
-            const { skills } = tablesOf(h.db)
-            await h.db
-              .update(skills)
-              .set({ ownerUserId: BOB.user.id, aclRevision: decision.expectedAclRevision + 1 })
-              .where(eq(skills.id, skillId))
-          },
-        },
+        { actor: ADMIN },
       )
       expect(result.updated).toEqual([])
       expect(result.failed.map((failure) => failure.code)).toEqual(['resource-operation-stale'])
@@ -670,19 +667,16 @@ describeEachProvider('commitSkillZipBuffer', (harness) => {
 
       const result = await commitSkillZipBuffer(
         h.db,
-        h.fsOpts,
+        betweenChecksAndWrite(async () => {
+          const { skills } = tablesOf(h.db)
+          await h.db
+            .update(skills)
+            .set({ visibility: 'private', aclRevision: decision.expectedAclRevision + 1 })
+            .where(eq(skills.id, target.id))
+        }),
         zip,
         { 'visibility-drift': decision },
-        {
-          actor: ADMIN,
-          __beforeOverwriteVersionForTest: async ({ skillId }) => {
-            const { skills } = tablesOf(h.db)
-            await h.db
-              .update(skills)
-              .set({ visibility: 'private', aclRevision: decision.expectedAclRevision + 1 })
-              .where(eq(skills.id, skillId))
-          },
-        },
+        { actor: ADMIN },
       )
       expect(result.updated).toEqual([])
       expect(result.failed.map((failure) => failure.code)).toEqual(['resource-operation-stale'])

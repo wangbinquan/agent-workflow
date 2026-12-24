@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { ulid } from 'ulid'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { SkillVersionRecoveryContentStore } from '@/modules/resource-catalog/application/skills/versionRecoveryContentStore'
-import { createManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkill, skillContentOf } from './helpers/skillUseCases'
 import { advancePhase } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperation'
 import { recoverSkillOperations } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
@@ -128,7 +128,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     }
     const pending = recoverSkillOperations(
       harness.db,
-      { appHome, versionRecovery: content },
+      skillContentOf(harness.db, { appHome, versionRecovery: content }),
       SKILL_OP_RECOVERY_REGISTRY,
     )
     try {
@@ -167,7 +167,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     }
     const pending = recoverSkillOperations(
       harness.db,
-      { appHome, versionRecovery: content },
+      skillContentOf(harness.db, { appHome, versionRecovery: content }),
       SKILL_OP_RECOVERY_REGISTRY,
     )
     try {
@@ -201,7 +201,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     await expect(
       recoverSkillOperations(
         harness.db,
-        { appHome, versionRecovery: content },
+        skillContentOf(harness.db, { appHome, versionRecovery: content }),
         SKILL_OP_RECOVERY_REGISTRY,
       ),
     ).rejects.toBe(failure)
@@ -211,7 +211,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     await expect(
       recoverSkillOperations(
         harness.db,
-        { appHome, versionRecovery: content },
+        skillContentOf(harness.db, { appHome, versionRecovery: content }),
         SKILL_OP_RECOVERY_REGISTRY,
       ),
     ).rejects.toThrow("target is not the skill's current committed version")
@@ -226,7 +226,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     await expect(
       recoverSkillOperations(
         harness.db,
-        { appHome, versionRecovery: mismatched },
+        skillContentOf(harness.db, { appHome, versionRecovery: mismatched }),
         SKILL_OP_RECOVERY_REGISTRY,
       ),
     ).rejects.toThrow('target row files_path does not match its candidate')
@@ -234,7 +234,7 @@ describeEachProvider('RFC-370 skill version recovery content', (harness) => {
     expect(
       await recoverSkillOperations(
         harness.db,
-        { appHome, versionRecovery: storage() },
+        skillContentOf(harness.db, { appHome, versionRecovery: storage() }),
         SKILL_OP_RECOVERY_REGISTRY,
       ),
     ).toMatchObject({ rolledForward: 1 })

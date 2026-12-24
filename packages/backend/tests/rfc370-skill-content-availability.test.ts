@@ -17,22 +17,15 @@ import { composeResourceCatalogFor } from '@/modules/resource-catalog/compositio
 import { composeSkillContentAvailability } from '@/modules/resource-catalog/composition/workflowOperations'
 import { attachSkillBootAvailability } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { createSkillBootAvailability } from '@/modules/resource-catalog/domain/skills/skillBootAvailability'
-import { createFileSkillContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
-import { createFileSkillCreationContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillCreationContentStore'
-import { createFileSkillDeletionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillDeletionContentStore'
-import { createFileSkillLifecycleContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillLifecycleContentStore'
-import { createFileSkillVersionContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentReader'
-import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
-import { createFileSkillVersionPresenceQueries } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionPresenceQueries'
 import type { SkillOperationContext } from '@/modules/resource-catalog/public/participants'
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
-import { standaloneSkillVersionPresence } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
+import { skillContentOf } from './helpers/skillUseCases'
 function barrier() {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
@@ -90,7 +83,6 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
       // RFC-706: the application's agent-launch reservation.
       agentLaunches: createAgentLaunchReservation(),
       db: harness.db,
-      appHome: fallbackHome,
       resourceCatalog: composeResourceCatalogFor({
         aclContributions: composeResourceAclContributions(),
         accounts: createAccountDirectoryReads,
@@ -98,13 +90,7 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
       }),
       runtimeProfiles: { get: async () => ({ enabled: true }) },
       restoreMembership: { unfuseForRestore: async () => [] },
-      content: createFileSkillContentReader(selectedHome),
-      versionReader: createFileSkillVersionContentReader(selectedHome),
-      lifecycleContent: createFileSkillLifecycleContentStore(selectedHome),
-      deletionContent: createFileSkillDeletionContentStore(selectedHome),
-      versionContent: createFileSkillVersionContentStore(selectedHome),
-      creationContent: createFileSkillCreationContentStore(selectedHome),
-      versionPresence: versionPresence ?? createFileSkillVersionPresenceQueries(selectedHome),
+      skillContent: skillContentOf(harness.db, { appHome: selectedHome, versionPresence }),
     })
   }
 
@@ -221,14 +207,14 @@ describeEachProvider('RFC-370 boot availability recheck', (harness) => {
       let queries = 0
       const availability = composeSkillContentAvailability({
         db,
-        versionPresence: standaloneSkillVersionPresence('unused', {
+        versionPresence: {
           async exists() {
             queries += 1
             entered.release()
             await ready.pending
             return true
           },
-        }),
+        },
       })
       expect(await availability.isAvailable(skill)).toBe(false)
       expect(queries).toBe(0)

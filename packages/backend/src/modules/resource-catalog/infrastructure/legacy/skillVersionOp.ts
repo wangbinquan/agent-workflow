@@ -17,7 +17,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SkillOperationRow } from './skillOperations'
-import type { OpRecoveryHandler, SkillOpFsOptions } from './skillOpRecoveryDriver'
+import type { OpRecoveryHandler, SkillOperationContent } from './skillOpRecoveryDriver'
 import {
   assertSkillVersionWritePhase,
   committedSkillVersionHash,
@@ -27,26 +27,26 @@ import type {
   SkillVersionRecoveryContentStore,
   SkillVersionRecoveryPlan,
 } from '../../application/skills/versionRecoveryContentStore'
-import { createFileSkillVersionRecoveryContentStore } from '../local/fileSkillVersionRecoveryContentStore'
 
-function selectedRecovery(fsOpts: SkillOpFsOptions, op: SkillOperationRow) {
+function recoveryOf({ versionRecovery }: SkillOperationContent, op: SkillOperationRow) {
   const target = skillVersionWriteTarget(op)
-  const content =
-    fsOpts.versionRecovery ?? createFileSkillVersionRecoveryContentStore(fsOpts.appHome)
-  return { content, plan: content.plan(target), version: target.version }
+  return { plan: versionRecovery.plan(target), version: target.version, versionRecovery }
 }
 
 export const versionWriteRecoveryHandler: OpRecoveryHandler = {
-  rollbackFs: async (fsOpts, op, db) => {
-    const { content, plan, version } = selectedRecovery(fsOpts, op)
+  rollbackFs: async (content, op, db) => {
+    const { versionRecovery, plan, version } = recoveryOf(content, op)
     assertSkillVersionWritePhase(op, 'rollback', (await versionRow(db, op, version)) !== undefined)
-    await content.rollback(plan)
+    await versionRecovery.rollback(plan)
   },
-  rollForwardFs: async (fsOpts, op, db) => {
-    const { content, plan, version } = selectedRecovery(fsOpts, op)
+  rollForwardFs: async (content, op, db) => {
+    const { versionRecovery, plan, version } = recoveryOf(content, op)
     const row = await versionRow(db, op, version)
     assertSkillVersionWritePhase(op, 'rollforward', row !== undefined)
-    await content.rollForward(plan, await committedHash(db, content, plan, op, version, row!))
+    await versionRecovery.rollForward(
+      plan,
+      await committedHash(db, versionRecovery, plan, op, version, row!),
+    )
   },
 }
 

@@ -3,13 +3,7 @@
 // ones explicitly). Tests that relied on the fallbacks give them through these helpers; each member is built only when the
 // test did not give it, with the same factories and arguments the fallback used.
 import { join } from 'node:path'
-import type { SkillContentReader } from '@/modules/resource-catalog/application/skills/contentReader'
-import type { SkillCreationContentStore } from '@/modules/resource-catalog/application/skills/creationContentStore'
-import type { SkillDeletionContentStore } from '@/modules/resource-catalog/application/skills/deletionContentStore'
-import type { SkillLifecycleContentStore } from '@/modules/resource-catalog/application/skills/lifecycleContentStore'
 import type { SkillPackageContentReader } from '@/modules/resource-catalog/application/skills/packageContentReader'
-import type { SkillVersionContentReader } from '@/modules/resource-catalog/application/skills/versionContentReader'
-import type { SkillVersionContentStore } from '@/modules/resource-catalog/application/skills/versionContentStore'
 import type {
   ResourcePackagePluginArtifactOwner,
   ResourcePackageSkillArtifactOwner,
@@ -21,69 +15,14 @@ import {
   requireExclusiveRecoverySelection,
 } from '@/modules/resource-catalog/composition/resourcePackageMaintenance'
 import type { ResourcePackageApplyArtifactRecoveryPort } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
-import type { SkillVersionCommitParticipantFactory } from '@/modules/resource-catalog/composition/skillVersionCommit'
-import { createFileSkillContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
-import { createFileSkillCreationContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillCreationContentStore'
-import { createFileSkillDeletionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillDeletionContentStore'
-import { createFileSkillLifecycleContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillLifecycleContentStore'
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
-import { createFileSkillTreeContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillTreeContentStore'
-import { createFileSkillVersionContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentReader'
-import { createFileSkillVersionContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionContentStore'
-import { createFileSkillVersionPresenceQueries } from '@/modules/resource-catalog/infrastructure/local/fileSkillVersionPresenceQueries'
 import {
   createFileResourcePackagePluginArtifactOwner,
   createFileResourcePackageSkillArtifactOwner,
   type FileResourcePackagePluginInstaller,
 } from '@/modules/resource-catalog/infrastructure/local/fileResourcePackageArtifacts'
-import { createSkillTreeVersionParticipant } from '@/modules/resource-catalog/infrastructure/skillTreeVersionParticipant'
-import type { SkillVersionPresenceQueries } from '@/modules/resource-catalog/application/skills/contentAvailability'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createLogger, type Logger } from '@/platform/logging/logger'
-
-/** `composeSkillCatalog`'s former fallbacks, in their former order: the six local file stores under `appHome`. */
-export function standaloneSkillCatalogContent(input: {
-  readonly appHome: string
-  readonly content?: SkillContentReader
-  readonly versionReader?: SkillVersionContentReader
-  readonly lifecycleContent?: SkillLifecycleContentStore
-  readonly deletionContent?: SkillDeletionContentStore
-  readonly versionContent?: SkillVersionContentStore
-  readonly creationContent?: SkillCreationContentStore
-}) {
-  const creationContent =
-    input.creationContent ?? createFileSkillCreationContentStore(input.appHome)
-  const versionContent = input.versionContent ?? createFileSkillVersionContentStore(input.appHome)
-  return {
-    content: input.content ?? createFileSkillContentReader(input.appHome),
-    versionReader: input.versionReader ?? createFileSkillVersionContentReader(input.appHome),
-    lifecycleContent: input.lifecycleContent ?? createFileSkillLifecycleContentStore(input.appHome),
-    deletionContent: input.deletionContent ?? createFileSkillDeletionContentStore(input.appHome),
-    versionContent,
-    creationContent,
-  }
-}
-
-/** `composeSkillContentAvailability`'s former fallback: the local version presence under `appHome`. */
-export function standaloneSkillVersionPresence(
-  appHome: string,
-  given?: SkillVersionPresenceQueries,
-): SkillVersionPresenceQueries {
-  return given ?? createFileSkillVersionPresenceQueries(appHome)
-}
-
-/** `composeSkillVersionCommitParticipantFactory()`'s former default branch, verbatim: a local tree participant at bind time. */
-export function composeStandaloneSkillVersionCommitParticipantFactory(): SkillVersionCommitParticipantFactory {
-  return Object.freeze({
-    bind(input: { readonly db: PersistenceDb; readonly appHome: string }) {
-      return createSkillTreeVersionParticipant({
-        db: input.db,
-        fs: { appHome: input.appHome },
-        trees: createFileSkillTreeContentStore(input.appHome),
-      })
-    },
-  })
-}
 
 /** The provider required an installer whenever it built the local plugin owner (the old dependency union). */
 function localPluginArtifacts(input: {
@@ -121,7 +60,7 @@ export function standaloneResourcePackageProviderSelections(input: {
     pluginArtifacts,
     skillArtifacts,
     skillPackageContent:
-      input.skillPackageContent ?? createFileSkillPackageContentReader(input.appHome),
+      input.skillPackageContent ?? createFileSkillPackageContentReader(input.appHome, input.db),
   }
 }
 

@@ -20,7 +20,7 @@ import {
   readSkillContent,
   saveSkillWithToken,
   writeSkillContent,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+} from './helpers/skillUseCases'
 import type { SkillContentReference } from '../src/modules/resource-catalog/application/skills/contentReader'
 import { createFileSkillContentReader } from '../src/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
 import { describeEachProvider } from './helpers/eachProvider'

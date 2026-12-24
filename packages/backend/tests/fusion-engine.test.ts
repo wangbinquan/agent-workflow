@@ -60,9 +60,9 @@ import { createRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import {
   createManagedSkill,
-  type SkillFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
-import { getSkillVersionContent } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
+  getSkillVersionContent,
+  writeSkillContent,
+} from './helpers/skillUseCases'
 import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 import { composeFusionOperationsFor } from '../src/modules/knowledge-evolution/composition/fusion'
 import { composeTestFusionTaskBundle } from './helpers/fusionTaskBundle'
@@ -74,7 +74,7 @@ import {
   resourceScopeAuthority,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
-import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
+import { testFusionParticipants } from './helpers/fusionParticipants'
 import { createWorkflowExecutionQueries } from './helpers/executionResourceQueries'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 
@@ -226,10 +226,9 @@ async function build(): Promise<H> {
       db,
       operations: composeFusionOperationsFor({
         createSkillRows: createFusionSkillRows,
-        ...TEST_SQLITE_FUSION_PARTICIPANTS,
+        ...testFusionParticipants(db, appHome),
         db,
         createWorkflowExecutionQueries,
-        appHome,
         memories: memoryCatalog,
         tasks: tasks.fusion,
       }),
@@ -338,12 +337,16 @@ describe('a fusion takes a decision only in the states that allow it', () => {
   let h: H
   beforeEach(async () => {
     h = await build()
-    await createManagedSkill(h.db, { appHome: h.appHome } as SkillFsOptions, {
-      name: 'lint',
-      description: 'd',
-      bodyMd: 'v1',
-      frontmatterExtra: {},
-    })
+    await createManagedSkill(
+      h.db,
+      { appHome: h.appHome },
+      {
+        name: 'lint',
+        description: 'd',
+        bodyMd: 'v1',
+        frontmatterExtra: {},
+      },
+    )
   }, 60_000)
   afterEach(() => h.cleanup(), 60_000)
 
@@ -406,12 +409,16 @@ describe('createFusion preconditions', () => {
   afterEach(() => h.cleanup(), 60_000)
 
   test('rejects a non-approved memory', async () => {
-    await createManagedSkill(h.db, { appHome: h.appHome } as SkillFsOptions, {
-      name: 'lint',
-      description: 'd',
-      bodyMd: 'v1',
-      frontmatterExtra: {},
-    })
+    await createManagedSkill(
+      h.db,
+      { appHome: h.appHome },
+      {
+        name: 'lint',
+        description: 'd',
+        bodyMd: 'v1',
+        frontmatterExtra: {},
+      },
+    )
     const mem = approvedGlobalMemory(h.db, 'm')
     const { memories } = tablesOf(h.db)
     queryWrite(h.db.update(memories).set({ status: 'archived' }).where(eq(memories.id, mem)))
@@ -430,12 +437,16 @@ describe('createFusion preconditions', () => {
   }, 60_000)
 
   test('seedWorktree git failure removes the owned root before startTask handoff', async () => {
-    await createManagedSkill(h.db, { appHome: h.appHome } as SkillFsOptions, {
-      name: 'lint',
-      description: 'd',
-      bodyMd: 'v1',
-      frontmatterExtra: {},
-    })
+    await createManagedSkill(
+      h.db,
+      { appHome: h.appHome },
+      {
+        name: 'lint',
+        description: 'd',
+        bodyMd: 'v1',
+        frontmatterExtra: {},
+      },
+    )
     const mem = approvedGlobalMemory(h.db, 'm')
     const deps = h.withSeedGit(async () => ({
       stdout: '',
@@ -464,7 +475,7 @@ describe('launch → reconcile → approve', () => {
   afterEach(() => h.cleanup(), 60_000)
 
   test('full happy path: skill bumps + incorporated memory fused', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     const createdSkill = await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -532,7 +543,7 @@ describe('launch → reconcile → approve', () => {
   }, 60_000)
 
   test('OCC: approve fails if the skill changed since the fusion started', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     const createdSkill = await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -559,8 +570,6 @@ describe('launch → reconcile → approve', () => {
     await reconcileFusion(h.deps, fusion.id)
 
     // A concurrent editor save bumps the skill (base was 1, now 2).
-    const { writeSkillContent } =
-      await import('../src/modules/resource-catalog/infrastructure/legacy/skill')
     await writeSkillContent(
       h.db,
       fsOpts,
@@ -583,7 +592,7 @@ describe('launch → reconcile → approve', () => {
   }, 60_000)
 
   test('reconcile fails when the manifest omits a selected memory (Codex P2 #5)', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -656,7 +665,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
   }
 
   test('createFusion persists a non-null composite token', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -674,7 +683,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
   }, 60_000)
 
   test('approve on a LEGACY (null-token) fusion is fail-closed (409), status preserved', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -697,7 +706,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
   }, 60_000)
 
   test('re-run (reject) on a drifted skill is a zero-side-effect 409 (no new task)', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     const createdSkill = await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -709,8 +718,6 @@ describe('RFC-170 T6 — fusion precondition token', () => {
     const taskBefore = fusion.currentTaskId
 
     // A concurrent editor bumps the skill (token drifts).
-    const { writeSkillContent } =
-      await import('../src/modules/resource-catalog/infrastructure/legacy/skill')
     await writeSkillContent(
       h.db,
       fsOpts,
@@ -730,7 +737,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
   }, 60_000)
 
   test('rejectFusion pre-startTask failure removes the next-iteration owned root', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -756,7 +763,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
   }, 60_000)
 
   test('happy path: an unchanged skill still approves (token matches)', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -775,7 +782,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
   // a fusion leaves awaiting_approval, no second decision can proceed (the loser's
   // claim fails), so a completed fusion can't be double-applied or overwritten.
   test('a second approve after one succeeds is rejected (no double-apply)', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -792,7 +799,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
   }, 60_000)
 
   test('reject after a decision already moved the fusion is rejected (atomic claim)', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -892,7 +899,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
   // RFC-170 T6 (Codex re-review F7): every fusion status writer is a generation-CAS
   // on (status, currentTaskId) — no writer clobbers a concurrent decision.
   test('cancel is rejected once a fusion is applying (F7 CAS — no cancel mid-approve)', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -943,12 +950,16 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
 
   beforeEach(async () => {
     // A real 'lint' skill so skill_versions FK inserts succeed.
-    await createManagedSkill(h.db, { appHome: h.appHome } as SkillFsOptions, {
-      name: 'lint',
-      description: 'd',
-      bodyMd: 'orig',
-      frontmatterExtra: {},
-    })
+    await createManagedSkill(
+      h.db,
+      { appHome: h.appHome },
+      {
+        name: 'lint',
+        description: 'd',
+        bodyMd: 'orig',
+        frontmatterExtra: {},
+      },
+    )
   }, 60_000)
 
   const seedFusion = (id: string, patch: FusionPatch): void => insertFusion(h.db, id, patch)
@@ -1064,7 +1075,7 @@ describe('RFC-170 T6 F10 — fusion seeds from the version snapshot, not live', 
   afterEach(() => h.cleanup(), 60_000)
 
   test('createFusion seeds from versions/v1, ignoring tampered live files', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     const createdSkill = await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -1092,7 +1103,7 @@ describe('RFC-170 T6 F10 — fusion seeds from the version snapshot, not live', 
   // RFC-170 T6 (Codex re-review F11): the seed is keyed to the token's skillId
   // (not just name+version), and fails closed with no live fallback.
   test('createFusion fails closed when the target has no version snapshot (F11)', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     const createdSkill = await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -1168,7 +1179,7 @@ describe('RFC-170 T6 F12 — cancel is generation-safe + covers parked tasks', (
   afterEach(() => h.cleanup(), 60_000)
 
   test('cancelFusion terminalizes the parked engine task (F12 parked handling)', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     await createManagedSkill(h.db, fsOpts, {
       name: 'lint',
       description: 'd',
@@ -1191,7 +1202,7 @@ describe('RFC-170 T6 F12 — cancel is generation-safe + covers parked tasks', (
   }, 60_000)
 
   test('awaiting_review engine cancel queues behind the shared review/cancel coordinator', async () => {
-    const fsOpts: SkillFsOptions = { appHome: h.appHome }
+    const fsOpts = { appHome: h.appHome }
     await createManagedSkill(h.db, fsOpts, {
       name: 'review-lock',
       description: 'd',

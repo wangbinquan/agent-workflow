@@ -1840,13 +1840,12 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(providerComposition).toContain(
       'reads: createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates)',
     )
-    // RFC-370：同一 provider 的数据库、appHome 和所选内容 reader 一起转交。
+    // RFC-370：同一 provider 的数据库和所选内容 reader 一起转交。
+    // RFC-525: the package content is required (the package command gives the local reader).
     expect(providerComposition).toContain("from '../infrastructure/packageSkillTree'")
     expect(providerComposition).toContain(
-      'readPackageSkillTree(input.db, input.appHome, skillId, content)',
+      'readPackageSkillTree(input.db, input.skillPackageContent, skillId)',
     )
-    // RFC-525: the package content is required (the package command gives the local reader).
-    expect(providerComposition).toContain('const content = input.skillPackageContent\n')
     for (const operationId of [
       'resource-catalog.inspect-package.v1',
       'resource-catalog.apply-package.v1',

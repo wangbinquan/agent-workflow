@@ -813,7 +813,6 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
 
   const fusionModules: DaemonFusionModules = composeDaemonFusionModules({
     db: input.db,
-    appHome: input.appHome,
     skillContent,
     memories: memoryCatalog,
     tasks: taskExecutionProvider.fusion,

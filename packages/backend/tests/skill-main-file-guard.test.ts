@@ -20,8 +20,7 @@ import {
   deleteSkillFile,
   skillRoot,
   writeSkillFile,
-  type SkillFsOptions,
-} from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+} from './helpers/skillUseCases'
 import { getSkill } from './helpers/resourceLookup'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 
@@ -59,7 +58,7 @@ describe('isProtectedSkillMainFile (lexical, shared)', () => {
 describeEachProvider('writeSkillFile / deleteSkillFile SKILL.md guard', (harness) => {
   let db: PersistenceDb
   let appHome: string
-  let fsOpts: SkillFsOptions
+  let fsOpts: { readonly appHome: string }
   let skillId: string
 
   beforeEach(async () => {

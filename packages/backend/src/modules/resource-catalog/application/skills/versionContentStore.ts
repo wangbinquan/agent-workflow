@@ -36,11 +36,6 @@ export interface SkillVersionContentStore {
     readonly version: number
     readonly publicationId: string
   }): SkillVersionContentPlan
-  /**
-   * Whether the live tree has this file or directory. The path follows the rules a `delete-file`
-   * change has in the same store, and an invalid one is refused the same way.
-   */
-  liveHas(skillId: string, path: string): boolean | Promise<boolean>
   stage(
     publication: SkillVersionPublication,
     change: SkillVersionContentChange,

@@ -1,14 +1,7 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createSkillCatalogBootParticipant } from '../application/skills/skillCatalogBootParticipant'
 import { createSkillCatalogBootAdapter } from '../infrastructure/skillCatalogBootAdapter'
-import type { SkillVersionRecoveryContentStore } from '../application/skills/versionRecoveryContentStore'
-import type { SkillIdentityInspector } from '../application/skills/identityInspector'
-import type { SkillCreationContentStore } from '../application/skills/creationContentStore'
-import type { SkillDeletionContentStore } from '../application/skills/deletionContentStore'
-import type {
-  SkillLifecycleContentStore,
-  SkillSnapshotInspector,
-} from '../application/skills/lifecycleContentStore'
+import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillCatalogBootParticipant } from '../public/participants'
 
 /**
@@ -21,13 +14,7 @@ import type { SkillCatalogBootParticipant } from '../public/participants'
  */
 export function composeSkillCatalogBoot(input: {
   readonly db: PersistenceDb
-  readonly appHome: string
-  readonly lifecycleContent?: SkillLifecycleContentStore
-  readonly snapshotInspector?: SkillSnapshotInspector
-  readonly deletionContent?: SkillDeletionContentStore
-  readonly creationContent?: SkillCreationContentStore
-  readonly versionRecovery?: SkillVersionRecoveryContentStore
-  readonly identityInspector?: SkillIdentityInspector
+  readonly content: SkillContentBinding
 }): SkillCatalogBootParticipant {
   return createSkillCatalogBootParticipant(createSkillCatalogBootAdapter(input))
 }

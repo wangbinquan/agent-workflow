@@ -17,36 +17,26 @@
 // External skills have no managed directory: their deletion is a single-tx DB
 // row drop (atomic, no op needed) — handled by the caller, not here.
 
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { SkillOperationRow } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
-import type {
-  OpRecoveryHandler,
-  SkillOpFsOptions,
-} from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
+import type { OpRecoveryHandler } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { decodeSkillOperationIdentity } from '../../domain/skills/skillOperationRecovery'
-import { createFileSkillDeletionContentStore } from '../local/fileSkillDeletionContentStore'
 
 /** §6a recovery for a crashed `delete` op (registered into the boot driver). */
 export const deleteRecoveryHandler: OpRecoveryHandler = {
-  rollbackFs: async (fsOpts: SkillOpFsOptions, op: SkillOperationRow, db: PersistenceDb) => {
+  rollbackFs: async ({ deletionContent }, op) => {
     const identity = decodeSkillOperationIdentity(op.preconditionJson, op.skillId)
-    const content =
-      fsOpts.deletionContent ?? createFileSkillDeletionContentStore(fsOpts.appHome, db)
-    const plan = content.plan({
+    const plan = deletionContent.plan({
       ...identity,
       operationId: op.opId,
       recordedBackupRef: op.backupPath,
     })
-    await content.rollback(plan, true)
+    await deletionContent.rollback(plan, true)
   },
-  rollForwardFs: async (fsOpts: SkillOpFsOptions, op: SkillOperationRow, db: PersistenceDb) => {
-    const content =
-      fsOpts.deletionContent ?? createFileSkillDeletionContentStore(fsOpts.appHome, db)
-    const plan = content.plan({
+  rollForwardFs: async ({ deletionContent }, op) => {
+    const plan = deletionContent.plan({
       skillId: op.skillId,
       operationId: op.opId,
       recordedBackupRef: op.backupPath,
     })
-    await content.discard(plan)
+    await deletionContent.discard(plan)
   },
 }

@@ -29,6 +29,7 @@ import { createSkillRepository } from '@/modules/resource-catalog/infrastructure
 import { createWorkflowValidationPort } from '@/modules/resource-catalog/infrastructure/workflowValidation'
 import type { WorkflowValidationCandidate } from '@/modules/resource-catalog/application/workflows/ports'
 import { describeEachProvider } from './helpers/eachProvider'
+import { skillContentOf } from './helpers/skillUseCases'
 
 // Original skillPersistence.ts:38-54 at cb0403df4fc92e6b5b481548dd1baa2d7311c1ba.
 function originalInlineProjection(row: SkillPersistenceRow): Skill {
@@ -169,10 +170,8 @@ describeEachProvider('RFC-359 Skill codec real consumers', (harness) => {
       const row = await insertRow(0, managedPath)
       const repository = createSkillRepository(
         harness.db,
-        { appHome },
-        {
-          unfuseForRestore: async () => [],
-        },
+        skillContentOf(harness.db, { appHome }),
+        { unfuseForRestore: async () => [] },
       )
       const fetched = await repository.get(row.id)
       expect(fetched).not.toBeNull()

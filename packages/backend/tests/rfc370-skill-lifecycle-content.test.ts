@@ -13,7 +13,7 @@ import type {
   SkillSnapshotInspector,
 } from '@/modules/resource-catalog/application/skills/lifecycleContentStore'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
-import { createManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkill, skillContentOf } from './helpers/skillUseCases'
 import { reconcileSkillLiveFiles } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import {
   attachSkillBootAvailability,
@@ -92,9 +92,11 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     }
     const boot = composeSkillCatalogBoot({
       db: harness.db,
-      appHome,
-      lifecycleContent: lifecycle,
-      snapshotInspector: inspector,
+      content: skillContentOf(harness.db, {
+        appHome,
+        lifecycleContent: lifecycle,
+        snapshotInspector: inspector,
+      }),
     })
     boot.activateAvailabilityGate()
     const pending = boot.reconcileLiveFiles()
@@ -146,16 +148,17 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
         throw new Error('snapshot unavailable')
       },
     }
-    expect(await runBootSnapshotReverify(harness.db, { appHome, snapshotInspector: fail })).toEqual(
-      { verified: 0, quarantined: 1 },
-    )
+    expect(await runBootSnapshotReverify(harness.db, { snapshotInspector: fail })).toEqual({
+      verified: 0,
+      quarantined: 1,
+    })
     expect(isVerified(availability, created.id)).toBe(false)
     const ok: SkillSnapshotInspector = {
       async inspect() {
         return { ok: true }
       },
     }
-    expect(await runBootSnapshotReverify(harness.db, { appHome, snapshotInspector: ok })).toEqual({
+    expect(await runBootSnapshotReverify(harness.db, { snapshotInspector: ok })).toEqual({
       verified: 1,
       quarantined: 0,
     })
@@ -168,9 +171,10 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
         return { ok: true }
       },
     }
-    expect(
-      await runBootSnapshotReverify(harness.db, { appHome, snapshotInspector: counted }),
-    ).toEqual({ verified: 0, quarantined: 1 })
+    expect(await runBootSnapshotReverify(harness.db, { snapshotInspector: counted })).toEqual({
+      verified: 0,
+      quarantined: 1,
+    })
     expect(inspected).toBe(false)
   })
 
@@ -189,14 +193,14 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     const id = created.id,
       live = join(home, 'skills', id, 'files')
     const original = readFileSync(join(live, 'SKILL.md'), 'utf8')
-    const content = createFileSkillLifecycleContentStore(home)
+    const content = createFileSkillLifecycleContentStore(home, harness.db)
     const snapshot = join(home, 'skills', id, 'versions', 'v1', 'files', 'SKILL.md')
     expect(readFileSync(snapshot, 'utf8')).toBe(original)
     writeFileSync(join(live, 'SKILL.md'), 'manual edit')
-    await reconcileSkillLiveFiles(harness.db, { appHome: home, lifecycleContent: content })
+    await reconcileSkillLiveFiles(harness.db, { lifecycleContent: content })
     expect(readFileSync(join(live, 'SKILL.md'), 'utf8')).toBe('manual edit')
     rmSync(live, { recursive: true })
-    await reconcileSkillLiveFiles(harness.db, { appHome: home, lifecycleContent: content })
+    await reconcileSkillLiveFiles(harness.db, { lifecycleContent: content })
     expect(readFileSync(join(live, 'SKILL.md'), 'utf8')).toBe(original)
   })
 })

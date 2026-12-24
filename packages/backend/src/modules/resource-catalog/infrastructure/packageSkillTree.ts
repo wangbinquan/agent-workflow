@@ -41,7 +41,6 @@ import { ValidationError } from '@/platform/errors/domainErrors'
 import type { ResourcePackageSkillTree } from '../application/package/ports'
 import { getSkillById } from './legacy/skill'
 import type { SkillPackageContentReader } from '../application/skills/packageContentReader'
-import { createFileSkillPackageContentReader } from './local/fileSkillPackageContentReader'
 
 /** 技能主文档：不进 `files`，其 frontmatter / 正文单独投影。 */
 export const SKILL_MAIN = 'SKILL.md'
@@ -51,9 +50,8 @@ export { assertRegularDirectory } from './local/fileSkillPackageContentReader'
 /** 读一个托管技能的可打包文件树。两个 provider 共用；差异与取舍见文件头。 */
 export async function readPackageSkillTree(
   db: PersistenceDb,
-  appHome: string,
+  content: SkillPackageContentReader,
   skillId: string,
-  content: SkillPackageContentReader = createFileSkillPackageContentReader(appHome),
 ): Promise<ResourcePackageSkillTree> {
   const skill = await getSkillById(db, skillId)
   if (skill === null) {

@@ -21,11 +21,11 @@ import {
   listSkillFiles,
   readSkillContent,
   readSkillFile,
-} from '@/modules/resource-catalog/infrastructure/legacy/skill'
+  skillContentOf,
+} from './helpers/skillUseCases'
 import { createFileSkillContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
-import { standaloneSkillCatalogContent } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from './helpers/accountDirectoryReads'
 import { composeTestIdentityAccess } from './helpers/identityAccessRuntime'
@@ -97,10 +97,9 @@ describeEachProvider('RFC-370 skill content reader', (harness) => {
     const catalog = composeSkillCatalog({
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
-      ...standaloneSkillCatalogContent({ appHome: join(appHome, 'unused-home'), content }),
       db: harness.db,
-      // Deliberately contains no local content. Reads must use the selected adapter.
-      appHome: join(appHome, 'unused-home'),
+      // The home deliberately contains no local content. Reads must use the selected adapter.
+      content: skillContentOf(harness.db, { appHome: join(appHome, 'unused-home'), content }),
       restoreMembership: { unfuseForRestore: async () => [] },
     })
     const pending = catalog.queries.content(authority, { id: skill.id })
@@ -150,14 +149,17 @@ describeEachProvider('RFC-370 skill content reader', (harness) => {
     ])
   })
 
-  test('reader-only calls need no home, retain content errors and reject missing skills first', async () => {
+  test('reads ask the selected reader alone, retain content errors and reject missing skills first', async () => {
     let reads = 0
     const failure = new Error('content service unavailable')
     const fail = async () => {
       reads += 1
       throw failure
     }
-    const opts = { content: { readMain: fail, listFiles: fail, readFile: fail } }
+    const opts = {
+      appHome: join(appHome, 'unused-home'),
+      content: { readMain: fail, listFiles: fail, readFile: fail },
+    }
     await expect(readSkillContent(harness.db, opts, 'missing')).rejects.toMatchObject({
       code: 'skill-not-found',
     })
@@ -169,6 +171,7 @@ describeEachProvider('RFC-370 skill content reader', (harness) => {
     const deleted = readSkillContent(
       harness.db,
       {
+        appHome: opts.appHome,
         content: {
           ...opts.content,
           async readMain() {
@@ -184,7 +187,7 @@ describeEachProvider('RFC-370 skill content reader', (harness) => {
   })
 
   test('file adapter retains snapshot reads, legacy fallback, tree metadata and missing-file outcomes', async () => {
-    const reader = createFileSkillContentReader(appHome)
+    const reader = createFileSkillContentReader(appHome, harness.db)
     const live = join(appHome, 'skills', skill.id, 'files')
     const snapshot = join(appHome, 'skills', skill.id, 'versions', 'v1', 'files')
     writeFileSync(join(live, 'SKILL.md'), 'live body')

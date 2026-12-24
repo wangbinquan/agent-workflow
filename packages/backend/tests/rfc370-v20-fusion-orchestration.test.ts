@@ -43,10 +43,9 @@ import type { FusionEngineTaskResult } from '../src/modules/knowledge-evolution/
 import { composeSkillMemoryFusionParticipantFactory } from '../src/modules/memory/composition'
 import { composeMemoryCatalogOperations } from '../src/modules/memory/infrastructure/memoryCatalogOperations'
 
-import { selectSkillContentDependencies } from '../src/modules/resource-catalog/composition/skillContentBinding'
 import { composeSkillVersionCommitParticipantFactory } from '../src/modules/resource-catalog/composition/skillVersionCommit'
 import { createDatabaseSkillContent } from '../src/modules/resource-catalog/infrastructure/databaseSkillContent'
-import { createManagedSkill } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
+import { createManagedSkill } from './helpers/skillUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { composeSkillApplyRecoveryScene } from '../src/modules/resource-catalog/composition/skillApplyMaintenance'
@@ -146,7 +145,7 @@ describeEachProvider(
           },
         },
       }
-      const skill = await createManagedSkill(db, selectSkillContentDependencies(binding), {
+      const skill = await createManagedSkill(db, binding, {
         name: 'lint',
         description: 'd',
         bodyMd: 'SNAPSHOT-BODY',
@@ -177,7 +176,6 @@ describeEachProvider(
         skillVersionCommit: composeSkillVersionCommitParticipantFactory({ skillContent: binding }),
         db,
         createWorkflowExecutionQueries,
-        appHome,
         memories: composeMemoryCatalogOperations({
           realtime: createMemoriesRealtimeTopic(),
           accounts: createAccountDirectoryReads,

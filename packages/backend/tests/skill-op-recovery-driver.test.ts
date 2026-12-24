@@ -23,10 +23,12 @@ import { activeSkillOperation, plantSkillOperation } from './helpers/skillOperat
 import {
   recoverSkillOperations,
   type OpRecoveryRegistry,
+  type SkillOperationContent,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { describeEachProvider } from './helpers/eachProvider'
 
-const FS = { appHome: '/tmp/aw-recovery-driver-noop' } // handlers here are spies; no real FS
+/** The handlers here are spies: none of them touches a store. */
+const noContent = {} as SkillOperationContent
 
 describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
   let db: PersistenceDb
@@ -71,7 +73,7 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
         },
       },
     }
-    const rep = await recoverSkillOperations(db, FS, registry)
+    const rep = await recoverSkillOperations(db, noContent, registry)
     expect(calls).toEqual([`rb:${opId}`])
     expect(await activeSkillOperation(db, skillId)).toBeNull()
     expect(await locksFor(skillId)).toBe(0)
@@ -89,7 +91,7 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
         },
       },
     }
-    const rep = await recoverSkillOperations(db, FS, registry)
+    const rep = await recoverSkillOperations(db, noContent, registry)
     expect(calls).toEqual([`rf:${opId}`])
     expect(await activeSkillOperation(db, skillId)).toBeNull()
     expect(await locksFor(skillId)).toBe(0)
@@ -100,7 +102,7 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
     const skillId = await seedSkill('qn')
     // delete's spine is intent/fs-staged/db-committed/done — fs-versioned is impossible.
     await plant(skillId, 'delete', 'fs-versioned')
-    const rep = await recoverSkillOperations(db, FS, {})
+    const rep = await recoverSkillOperations(db, noContent, {})
     expect(rep.quarantined).toBe(1)
     const { skills } = tablesOf(db)
     const skill = await first(db.select().from(skills).where(eq(skills.id, skillId)))
@@ -126,7 +128,7 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
         },
       },
     }
-    await recoverSkillOperations(db, FS, registry)
+    await recoverSkillOperations(db, noContent, registry)
     expect(dbCalls).toEqual(['rollforward'])
     const { skills } = tablesOf(db)
     expect(
@@ -137,7 +139,7 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
   test('no handler for a kind → fail closed with active row + lock preserved', async () => {
     const skillId = await seedSkill('nohand')
     await plant(skillId, 'reserve', 'fs-staged')
-    await expect(recoverSkillOperations(db, FS, {})).rejects.toThrow(
+    await expect(recoverSkillOperations(db, noContent, {})).rejects.toThrow(
       /handler-missing.*active row and lock preserved/,
     )
     expect(await locksFor(skillId)).toBe(1)
@@ -149,13 +151,13 @@ describeEachProvider('recoverSkillOperations — boot driver', (harness) => {
     const { skillOperationLocks } = tablesOf(db)
     // A lock whose op is inactive — simulate a crash that left it behind.
     await insertOne(db, skillOperationLocks, { lockedSkillId: skillId, opId: ulid() })
-    const rep = await recoverSkillOperations(db, FS, {})
+    const rep = await recoverSkillOperations(db, noContent, {})
     expect(rep.orphanLocksCleared).toBe(1)
     expect(await locksFor(skillId)).toBe(0)
   })
 
   test('empty (no active ops) → clean no-op report', async () => {
-    const rep = await recoverSkillOperations(db, FS, {})
+    const rep = await recoverSkillOperations(db, noContent, {})
     expect(rep).toMatchObject({ total: 0, rolledBack: 0, rolledForward: 0, quarantined: 0 })
   })
 })

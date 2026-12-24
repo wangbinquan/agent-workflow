@@ -13,16 +13,12 @@ import { first } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { Logger } from '@/platform/logging/logger'
 
+import type { SkillContentBinding } from '../application/ports/skillContentBinding'
 import type { SkillContentKind } from '../application/ports/skillMutation'
-import type { SkillVersionRecoveryContentStore } from '../application/skills/versionRecoveryContentStore'
 import { resourcePackageSkillRecoveryDisposition } from '../domain/resourcePackageSkillRecovery'
 import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
 import { releaseOpLocks } from './legacy/skillOperations'
-import {
-  compensateSkillArtifacts,
-  publicationOfSkillArtifact,
-  type SkillApplyContent,
-} from './skillAtomicApply'
+import { compensateSkillArtifacts, publicationOfSkillArtifact } from './skillAtomicApply'
 import {
   createSkillApplyJournal,
   SKILL_APPLY_SCENE,
@@ -31,21 +27,17 @@ import {
   type SkillApplyRow,
 } from './skillApplyJournal'
 
-export interface SkillApplyRecoveryContent extends SkillApplyContent {
-  readonly versionRecovery: SkillVersionRecoveryContentStore
-}
-
 export interface SkillApplyRecoveryInput {
   readonly db: PersistenceDb
-  /** 按工件的内容种类选存储；部署只有一种时两个键可以指向同一份。 */
-  readonly content: (kind: SkillContentKind) => SkillApplyRecoveryContent
+  /** 按工件记录的内容种类选存储。 */
+  readonly content: (kind: SkillContentKind) => SkillContentBinding
   readonly now?: () => number
   readonly log?: Pick<Logger, 'warn'>
 }
 
 async function rollForwardArtifact(
   db: PersistenceDb,
-  content: SkillApplyRecoveryContent,
+  content: SkillContentBinding,
   artifact: SkillApplyArtifact,
 ): Promise<void> {
   if (artifact.kind === 'skill-delete') {
@@ -59,7 +51,7 @@ async function rollForwardArtifact(
     return
   }
   if (artifact.kind === 'skill-candidate') {
-    await content.treeContent?.discardCandidate({
+    await content.treeContent.discardCandidate({
       skillId: artifact.skillId,
       candidateId: artifact.candidateId,
     })
